@@ -4,7 +4,8 @@
 # Developer Mode (Settings > System > For developers) so an unelevated shell
 # can create symlinks; the installer stops with that hint when it cannot.
 # Usage: ./install.sh [--now]
-# With --now Herdr's panels don't wait for a pause while someone is at the computer (herdr-app/install-mods.sh).
+# While someone is at the computer Herdr's panels wait for others to go in with, and for a pause, and it says when they go in
+# (herdr-app/panels-wait.mjs). With --now they do neither. --waited is for the ones that have waited.
 set -e
 
 DOTFILES="$(cd "$(dirname "$0")" && pwd -P)"
@@ -25,9 +26,15 @@ if [ "${DOTFILES_INSTALL_TURN:-}" != taken ]; then
     # Out here, so nothing of the repo is read before the pause, and installs that wait at once all go in at the same one.
     HERDR_APP_DIR="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
     . "$DOTFILES/herdr-app/install-mods.sh"
-    case " $* " in *" --now "*) ;; *) wait_for_pause ;; esac
-    DOTFILES_INSTALL_TURN=taken /usr/bin/perl "$DOTFILES/install-turn.pl" \
+    case " $* " in *" --now "* | *" --waited "*) ;; *) ask_when_panels_go_in ;; esac
+    [ -n "$PANELS_DUE" ] || case " $* " in *" --now "*) ;; *) wait_for_pause ;; esac
+    DOTFILES_PANELS_WAIT="$PANELS_DUE" DOTFILES_INSTALL_TURN=taken /usr/bin/perl "$DOTFILES/install-turn.pl" \
       "$HOME/.local/state/dotfiles/install.lock" 600 "$BASH" "$DOTFILES/install.sh" "$@" || exit $?
+    # Last, where nobody misses it.
+    if [ -n "$PANELS_DUE" ]; then
+      say_panels_wait "$PANELS_DUE"
+      exit 0
+    fi
     # Every install leaves its panels' code in Herdr's memory until they fail, so once some have piled up the panels start afresh.
     # Out here, since it can wait up to four minutes for you to pause, and the next install shouldn't. fresh-engine.mjs says more, and
     # when to take it out.
@@ -334,9 +341,13 @@ HERDR_APP_DIR="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
 snapshot="$(mktemp -d)"
 aside= # Set by copy_herdr_app_mods. One from the shell this runs in would name a folder of yours to delete.
 trap 'rm -rf "$snapshot" ${aside:+"$aside"}' EXIT
-snapshot_herdr_app "$snapshot"
-copy_herdr_app_mods
-note_panels_done
+if [ -n "${DOTFILES_PANELS_WAIT:-}" ]; then
+  keep_herdr_badge
+else
+  snapshot_herdr_app "$snapshot"
+  copy_herdr_app_mods
+  note_panels_done
+fi
 
 # The fonts in fonts/, installed for this user. Where each platform keeps them
 # and how it loads them is in install-fonts.sh.

@@ -24,8 +24,17 @@ const QUIET_MS = 60_000, // Without a key or the pointer.
   WAIT_MS = 4 * 60_000, // For that, since the installer's caller waits too.
   BACK_MS = 45_000; // For the fresh engine, on a busy computer.
 
-// How long nobody has pressed a key or moved the pointer. Null when that can't be read.
+// How long nobody has pressed a key or moved the pointer. Null when that can't be read. Neither way asks for a permission.
+export const idleIn = (ioreg) => {
+  const found = /"HIDIdleTime" = (\d+)/.exec(ioreg); // In billionths of a second.
+  return found && Math.floor(found[1] / 1e6);
+};
 export async function untouched() {
+  if (process.platform === "darwin")
+    return run("ioreg", ["-c", "IOHIDSystem"], { timeout: 30_000, maxBuffer: 1 << 26 }).then(
+      ({ stdout }) => idleIn(stdout),
+      () => null,
+    );
   const asks = `Add-Type -Namespace W -Name I -MemberDefinition '[StructLayout(LayoutKind.Sequential)] public struct L { public uint s; public uint t; } [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref L l);'; $l = New-Object W.I+L; $l.s = 8; if ([W.I]::GetLastInputInfo([ref]$l)) { ([long][Environment]::TickCount - [long]$l.t) -band 0xffffffffL }`;
   try {
     const { stdout } = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", asks], {
@@ -73,6 +82,8 @@ async function status(app) {
     return null;
   }
 }
+
+export const isOpen = async (app) => Boolean(await status(app));
 
 const REOPEN = "close Herdr's window and open it again, which leaves every terminal running";
 

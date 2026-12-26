@@ -520,8 +520,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     So the copy calls `staysDown` with the old scroll as it starts, or `staysAt` with a place it noted, and its list has `down(scroll)` as
     its first children (`shared/stays-down.js`). That draws the first frame shifted, and the page says it's where it was from the start.
   - **An install stops the window for about a second**, since each panel with a changed file loads all its code again. So while someone is
-    at the computer `./install.sh` waits for 20 seconds without a key or the pointer, five minutes at most, and puts every panel in at
-    once, along with what other sessions pulled meanwhile. `./install.sh --now` doesn't wait, for a fix to something that's broken.
+    at the computer updates go in together: about 27 minutes after the first, with all that's pulled by then, or once nobody has
+    touched the computer for three minutes. `./install.sh` says when, and the sidebar starts it (`herdr-app/panels-wait.mjs`), at the next 20
+    seconds without a key or the pointer, five minutes at most. `./install.sh --now` doesn't wait, for a fix to something that's broken
+    or for what was just asked for.
   - **A mark that turns is cheap in one place only**, about 3ms a step (seven agents at work, 2026-12-22): in the mod's own view, with no `Popup` (a closed one counts),
     `Popover`, `Menu`, `scrollBar` or `.hover()` that changes opacity anywhere in that view. With one of those, or in a view inside
     another, Herdr lays out the whole mod at each step, eight times a second for as long as an agent works: 21ms for the sidebar, 27ms

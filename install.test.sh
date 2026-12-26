@@ -14,7 +14,7 @@ home="$tmp/home"
 mkdir -p "$repo/chrome-devtools" "$repo/herdr-app/shared" "$repo/herdr-app/themes" "$repo/git" "$repo/bin" "$repo/opencode" "$home/AppData/Roaming" "$home/AppData/Local"
 cp "$here"/install*.sh "$here/install-turn.pl" "$here/machine-tools.sh" "$repo/"
 cp "$here/chrome-devtools/config.json" "$repo/chrome-devtools/"
-cp "$here/herdr-app/install-mods.sh" "$here/herdr-app/fresh-engine.mjs" "$repo/herdr-app/"
+cp "$here/herdr-app/install-mods.sh" "$here/herdr-app/fresh-engine.mjs" "$here/herdr-app/panels-wait.mjs" "$repo/herdr-app/"
 cp "$here/herdr-app/shared/serifs.js" "$repo/herdr-app/shared/"
 printf '{}\n' > "$repo/herdr-app/themes/demo.json"
 cp -R "$here/git/hooks" "$repo/git/"
@@ -272,6 +272,32 @@ rm -f "$tmp/meanwhile"
 waits "a newer Herdr has it to put in, so that one waits" "0 90000" 2 8
 waits "once" 0 0 8
 mv "$tmp/herdr-app.old" "$bin/herdr-app"
+
+# One that waits for others to go in with leaves the panels as they are, with the badge's link, and says so last. The install that's started
+# once it's time puts it in, and then nothing waits. panels-wait.test.mjs has when that is.
+cat > "$bin/node" <<STUB
+#!/bin/bash
+case "\$*" in
+  *--untouched*) echo 90000; exit ;;
+  *"panels-wait.mjs ask"*) [ -f "$tmp/together" ] && echo 5:32pm; exit ;;
+esac
+exec "$(command -v node)" "\$@"
+STUB
+badge="$home/herdr-app/mods/tc-side/badge.mjs"
+mkdir -p "${badge%/*}" && echo '// The badge.' > "$repo/herdr-app/badge.mjs"
+repo_git "$repo" checkout -q -- . > /dev/null
+was="$(cat "$panel/said.js")" had="$(cat "$home/herdr-app/panels.commit")"
+printf '{ "name": "demo", "version": "0.1.21" }\n' > "$tmp/next/herdr-app/mods/demo/mod.json"
+next_says 81 && eval "$pull"
+touch "$tmp/together"
+out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")" || fail "an install whose panels wait succeeds" "$out"
+[ "$(cat "$panel/said.js")" = "$was" ] && [ "$(cat "$home/herdr-app/panels.commit")" = "$had" ] || fail "panels that wait stay as they are" "$out"
+case "$(printf '%s\n' "$out" | tail -n 2)" in *"  WAIT  "*"5:32pm"*"panels-wait.mjs live"*) ;; *) fail "it ends with when they go in" "$out" ;; esac
+[ -L "$badge" ] || fail "the badge's link stays meanwhile" "$out"
+echo '{"since":1}' > "$home/herdr-app/panels-wait.json"
+out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig" --waited)" || fail "the install they waited for succeeds" "$out"
+[ "$(cat "$panel/said.js")" = 'export const said = 81;' ] && [ ! -f "$home/herdr-app/panels-wait.json" ] || fail "and puts them in, with nothing waiting after it" "$(cat "$panel/said.js") $out"
+case "$out" in *"5:32pm"*) fail "and doesn't wait again" "$out" ;; esac
 
 # What's being sent from Docs gets there before their code changes, and an install with nothing new has nothing to wait for.
 cat > "$bin/node" <<STUB
