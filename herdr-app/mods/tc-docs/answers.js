@@ -1134,6 +1134,8 @@ export class Answers {
   // Goes on with a send that a reload cut off (`left`), and with those that waited behind it (`behind`, their ids): what has arrived counts as
   // sent, and what hasn't is sent, as far as it's still what you sent. `words` are the message as it went, which it had only once it was about to go.
   async takeUp(doc, left, behind, cx) {
+    // Begun by a timer, whose work Herdr can stop at any save. Halfway through, this would say it's sending from here on, and never send.
+    await cx.sleep(NEXT);
     if (this.outgoing.has(doc.key)) return;
     // Both are this one's from here on, by names of its own, so nobody else finds them to finish.
     const waits = this.takes(doc, behind),

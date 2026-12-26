@@ -555,3 +555,30 @@ test("a send that marks a doc says first that what another one left there may ha
     ["c1"],
   );
 });
+// Herdr can stop a panel's timer at any save. One was going as Docs was loaded again, and one waited behind it.
+test("what a reload cut off still goes, once, at whichever save Herdr stops the page that finishes it", async () => {
+  for (let nth = 0, isCut = true; isCut; nth++)
+    await inWindow(async (it, { by }) => {
+      const { boxes } = host.state;
+      await it.pass(5000);
+      await adds(it, by, 0, "w1");
+      host.state.boxes = () => "draft"; // So the first one stays on its way.
+      await it.press(it.at("answers-send", by.pages[0]));
+      await adds(it, by, 1, "w2");
+      await it.press(it.at("answers-send", by.pages[1]));
+      await it.pass(1000);
+      let saves = 0;
+      isCut = false;
+      host.refuseShared = host.afterShared = (key) => {
+        if (key !== "tc.docs.answers" || !it.isTimer || saves++ !== nth) return;
+        isCut = true;
+        throw new Error(STOPPED);
+      };
+      await it.starts();
+      await it.pass(3000);
+      host.refuseShared = host.afterShared = null;
+      host.state.boxes = boxes;
+      await it.pass(150_000);
+      assert.deepEqual([timesGone(by, "w1"), timesGone(by, "w2")], [1, 1], `stopped at save ${nth}`);
+    });
+});
