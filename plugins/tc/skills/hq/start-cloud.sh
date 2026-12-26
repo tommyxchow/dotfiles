@@ -59,9 +59,17 @@ git check-ref-format --branch "$branch" >/dev/null 2>&1 || stop "\"$branch\" can
 never=""
 [ "$cloud" != claude ] ||
   never=" Never call list_repos, add_repo, search_sessions, list_sessions, list_events, create_environment or update_environment: each stops for a yes that nobody sees."
+# It says itself how it stands, for its row in the sidebar, where the repo has what does that. The leak check goes over each note.
+note=""
+if [ "$cloud" = claude ] && [ -f "$repo/bin/cloud-sessions.mjs" ] && [ -f "$repo/bin/leak-check.mjs" ]; then
+  case "$branch" in
+    *[!A-Za-z0-9._/-]*) ;;
+    *) note=" As each step starts, as you wait for a run or a review (--waits), and as your part is done (shipped), run: node bin/cloud-sessions.mjs note $branch <plan|build|review|uat|shipped> [--waits] \"<what you're doing, in a few plain words anyone may read, with no file or link>\"." ;;
+  esac
+fi
 message="$message
 
-You run in the cloud, on this one repo. Push your work to the branch $branch and to no other.$never Read another public repo with a plain git clone. When a site is blocked, say which in your last message and go on with the rest."
+You run in the cloud, on this one repo. Push your work to the branch $branch and to no other.$never Read another public repo with a plain git clone.$note When a site is blocked, say which in your last message and go on with the rest."
 
 # Nothing checks a push from the cloud in a public repo that has this.
 if [ -f "$repo/bin/leak-check.mjs" ]; then

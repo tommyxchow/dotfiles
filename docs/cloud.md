@@ -33,6 +33,14 @@ The order is the same on Windows and a Mac: the cloud wherever this computer has
 
 Another system in the file takes Claude's place in the middle column. How many sessions run here follows `start-worker.sh`, which looks at the computer's processor and memory before each start.
 
+## How one says where it stands
+
+A session here can't ask one in the cloud what it's doing, so that one says it: `node bin/cloud-sessions.mjs note <branch> <step> [--waits] "<a few words>"` leaves a small file on the branch `cloud-notes` of the repo, and the sidebar reads that within three minutes. `start-cloud.sh` asks for it in one sentence at the end of a brief, only in a repo that has both that script and `bin/leak-check.mjs`. In any other the row has no steps, and nothing extra is pushed.
+
+- **`cloud-notes` is never merged and has no history in common with `main`.** Deleting it loses only the steps on screen, and the next note makes it again.
+- **A note is public where the repo is.** So it takes plain words only: one with a slash, a file, a link or a session's id isn't left, and the leak check goes over the rest.
+- **It never holds up the work.** Two at the same moment both get there, and one that can't be left says so and to go on.
+
 ## Plug in another system
 
 `start` and `list` are each a program and its words, as a list. No shell reads them, so write a script as `["bash", "/full/path/start.sh"]` and give full paths, with forward slashes on Windows too. There, name Git's own `C:/Program Files/Git/bin/bash.exe`, since plain `bash` can be the one of WSL. Both run in your home folder.
@@ -55,7 +63,7 @@ It prints two lines, the new session's id (letters, digits and `_ . : / -`) and 
 { "sessions": [{ "id": "box-1", "name": "nav-flicker", "url": "https://box.example/s/1", "state": "needs", "started": 1798225200000 }] }
 ```
 
-`id`, `name` and `url` have to be there, and every time is in milliseconds. `state` is `needs` when it waits on me and `idle` when its turn is over but its work may not be, which stands last and quiet. Anything else counts as running. These can be left out: `goal`, `branch`, `started`, `since` (when its state last changed), `repo` as `{ host, owner, repo }`, `push` as `{ at, title, url }`, and `pr` as `{ number, title, url, draft }`.
+`id`, `name` and `url` have to be there, and every time is in milliseconds. `state` is `needs` when it waits on me and `idle` when its turn is over but its work may not be, which stands last and quiet. Anything else counts as running. These can be left out: `goal`, `branch`, `started`, `since` (when its state last changed), `repo` as `{ host, owner, repo }`, `push` as `{ at, title, url }`, `pr` as `{ number, title, url, draft }`, and `note` as `{ at, step, since, done, waits, says }`, where `step` is `plan`, `build`, `review`, `uat` or `shipped` and `done` the ones behind it.
 
 A small made-up one, for a system with a web API at `box.example`:
 

@@ -14,6 +14,8 @@
 //   cloud-sessions which             for start-cloud.sh: "claude" or "another", then the name it has here if any, or exit 1 with why it's off
 //   cloud-sessions hand-over <name> <goal> <folder> <branch> <model> <effort>   for start-cloud.sh too: gives another system the brief on
 //                                    stdin and prints the new session's id and page. Exit 1 means nothing was started, and 4 that one may run
+//   cloud-sessions note <branch> <step> [--waits] <words>   for a session in the cloud itself, in its checkout: leaves on GitHub how it
+//                                    stands, which `list` reads along with its last push. `step` is one of NOTE_STEPS
 //
 // Nothing tells a script here how a cloud session stands: `claude agents --json`, `claude mcp serve` and `claude -p` list only this
 // computer's (2.1.358, tried 2026-12-25). An open session's ListAgents tool does say it, and Claude Code writes that answer in the
@@ -24,6 +26,7 @@ import {
   closeSync,
   fstatSync,
   mkdirSync,
+  mkdtempSync,
   openSync,
   readFileSync,
   readSync,
@@ -163,6 +166,7 @@ function theirs(one, now) {
       Number.isInteger(pr?.number) && words(pr.title) && pageOf(pr.url)
         ? { number: pr.number, title: words(pr.title), url: pageOf(pr.url), draft: pr.draft === true }
         : null,
+    note: noteOf(one.note),
     other: true,
   };
 }
@@ -303,8 +307,9 @@ function rowsOf(noted, look) {
     });
 }
 
-// Since when one is idle: as old as the look that first saw it so, or its last push where it went on and stopped again between two looks.
-const idleSince = (one, row, github) => Math.max(row.since, github[one.id]?.push?.at ?? 0);
+// Since when one is idle: as old as the look that first saw it so, or its last push or note where it went on and stopped again between two looks.
+const lastOf = ({ push, note } = {}) => Math.max(push?.at ?? 0, note?.at ?? 0);
+const idleSince = (one, row, github) => Math.max(row.since, lastOf(github[one.id]));
 // Whether a session here has asked for its words since then. HQ can read one it knows is over right before that look. What stopped before
 // the reading was kept says nothing, so it counts as read.
 const wasRead = (one, since, reads) => !reads || since < reads.from || reads.by[one.id] >= since - 2 * MIN;
@@ -320,25 +325,25 @@ export function unreadOf({ noted = [], look = null, reads = null, github = {} },
 }
 
 // Those that aren't over: the ones that wait on the person first, the idle ones last, and in each the oldest first, so none moves as others
-// come. Each is { id, name, title, goal, started, url, state, since, seen, push, pr }: `state` is "needs", "running" or "idle" as of `seen`,
+// come. Each is { id, name, title, goal, started, url, state, since, seen, push, pr, note }: `state` is "needs", "running" or "idle" as of `seen`,
 // or null where nobody has looked since it started or last pushed. Idle isn't over: it can wait for its tests or a review, so it stays until a
 // session here has read its last words. One nobody noted has no id, and its url is the list of them all.
 export function sessionsNow({ noted = [], look = null, reads = null, github = {} }, now = Date.now()) {
   const rows = rowsOf(noted, look),
     taken = new Set(rows.map(({ row }) => row));
   const own = rows.flatMap(({ one, looked, row }) => {
-    const { push = null, pr = null, over = null } = github[one.id] ?? {};
+    const { push = null, pr = null, over = null, note = null } = github[one.id] ?? {};
     // It can go on after its pull request closed, which only a look from later says.
     if (over > one.started && !(isLive(row) && look.at > over)) return [];
     const settled = looked && look.at > one.started + NEW_MS,
-      moved = push?.at > (look?.at ?? 0), // It did something since that look.
+      moved = lastOf(github[one.id]) > (look?.at ?? 0), // It did something since that look.
       seen = isLive(row) || (settled && (row || look.whole)) ? look.at : null,
       stopped = Boolean(seen) && !moved && !isLive(row),
       idle = stopped && row ? idleSince(one, row, github) : null;
     if (stopped && (!row || wasRead(one, idle, reads))) return [];
-    if (now - Math.max(one.started, seen ?? 0, push?.at ?? 0) > QUIET_MS) return [];
+    if (now - Math.max(one.started, seen ?? 0, lastOf(github[one.id])) > QUIET_MS) return [];
     const state = !seen || moved ? null : stopped ? "idle" : row.status === NEEDS ? "needs" : "running";
-    return [{ ...one, url: urlOf(one.id), state, since: state ? (idle ?? row.since) : null, seen, push, pr }];
+    return [{ ...one, url: urlOf(one.id), state, since: state ? (idle ?? row.since) : null, seen, push, pr, note }];
   });
   const others = (look && now - look.at < QUIET_MS ? look.rows : [])
     .filter((row) => !taken.has(row) && [NEEDS, RUNS].includes(row.status))
@@ -363,6 +368,116 @@ function inOrder(sessions) {
   return sessions.sort((a, b) => first(a) - first(b) || (a.started ?? a.since) - (b.started ?? b.since));
 }
 
+// ---- the note a session leaves of how it stands
+
+// A cloud session can reach nothing of its owner's but GitHub, so there it says how it stands: a small file for each work branch, on one branch of the same
+// repo that's never merged. No push of a work branch or a pull request says anything between two pushes.
+export const NOTE_STEPS = ["plan", "build", "review", "uat", "shipped"]; // The sidebar's (herdr-app/shared/steps.js).
+const NOTES = "cloud-notes",
+  SAYS_LONG = 90,
+  NOTE_TRIES = 12;
+const fileOf = (branch) => `${branch}.json`;
+const before = (step, done) => {
+  const at = NOTE_STEPS.indexOf(step);
+  return NOTE_STEPS.filter((one, i) => i < at && done.includes(one));
+};
+// One as { at, step, since, done, waits, says }, or null for what's no note, or one from before `from`. It's only ever shown, and anyone who can push there writes it.
+function noteOf(one, from = 0) {
+  const isTime = (it) => Number.isFinite(it) && it > from;
+  if (!NOTE_STEPS.includes(one?.step) || !isTime(one.at) || one.at > Date.now() + 5 * MIN) return null;
+  return {
+    at: one.at,
+    step: one.step,
+    since: isTime(one.since) && one.since <= one.at ? one.since : one.at,
+    done: before(one.step, Array.isArray(one.done) ? one.done : []),
+    waits: one.waits === true,
+    says: (typeof one.says === "string" && clean(one.says).slice(0, SAYS_LONG)) || null,
+  };
+}
+function noteIn(text, from) {
+  try {
+    return noteOf(JSON.parse(text), from);
+  } catch {
+    return null;
+  }
+}
+// The one after `was`. The step it was at is behind it once it's at a later one.
+export function nextNote(was, { step, waits, says }, now = Date.now()) {
+  const known = NOTE_STEPS.includes(was?.step) ? was : null;
+  return {
+    at: now,
+    step,
+    since: known?.step === step ? known.since : now,
+    done: before(step, known ? [...known.done, known.step] : []),
+    waits,
+    says,
+  };
+}
+// The repo can be public, so a note is plain words. A list of what gives something away always missed some, and any folder, link or address has one of
+// these. bin/leak-check.mjs has the rest.
+const NOT_WORDS = /[\\/~$%@<>`]|\w\.[a-z]|\d\.\d+\.\d/i,
+  AN_ID = /(?=\w*\d)(?=\w*[a-z])\w{16,}|[\da-f]{8}-[\da-f]{4}-/i;
+function leaveNote(folder, branch, said) {
+  const git = (words, more = {}) =>
+    execFileSync("git", words, {
+      ...{ cwd: folder, encoding: "utf8", timeout: MIN, windowsHide: true, stdio: ["pipe", "pipe", "pipe"], ...more },
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...more.env },
+    }).trim();
+  const head = () => git(["ls-remote", "origin", `refs/heads/${NOTES}`]).split(/\s/)[0] || null;
+  const own = mkdtempSync(path.join(os.tmpdir(), "cloud-note-")),
+    env = { GIT_INDEX_FILE: path.join(own, "index") }; // Its own, so what the session has staged stays.
+  try {
+    for (let tries = 1; ; tries++) {
+      const on = head(),
+        file = fileOf(branch);
+      let was = null;
+      if (on) {
+        git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", `refs/heads/${NOTES}`]);
+        try {
+          was = noteIn(git(["show", `${on}:${file}`]));
+        } catch {} // Its first.
+      }
+      git(["read-tree", on ?? "--empty"], { env });
+      const blob = git(["hash-object", "-w", "--stdin"], { input: `${JSON.stringify(nextNote(was, said))}\n` });
+      git(["update-index", "--add", "--cacheinfo", `100644,${blob},${file}`], { env });
+      const tree = git(["write-tree"], { env }),
+        commit = git(["commit-tree", tree, ...(on ? ["-p", on] : []), "-m", `note: ${branch} is at ${said.step}`]);
+      const checked = spawnSync(
+        process.execPath,
+        [fileURLToPath(new URL("leak-check.mjs", import.meta.url)), "commits", "-1", commit],
+        { cwd: folder, encoding: "utf8", windowsHide: true },
+      );
+      if (checked.status !== 0)
+        throw new Error(`the leak check found something in it: ${checked.stdout || whyOf(checked)}`);
+      try {
+        return git(["push", "--quiet", "origin", `${commit}:refs/heads/${NOTES}`]);
+      } catch (error) {
+        // Another session's came first, so this one goes on top of it. Anything else won't get better by itself.
+        if (tries === NOTE_TRIES || head() === on) throw error;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100 + Math.random() * 300 * tries);
+      }
+    }
+  } finally {
+    rmSync(own, { recursive: true, force: true });
+  }
+}
+function note(words) {
+  const [branch = "", step, ...rest] = words.filter((one) => one !== "--waits"),
+    says = clean(rest.join(" "));
+  try {
+    if (!/^[\w][\w./-]*$/.test(branch) || branch.includes("..")) throw new Error(`"${branch}" is no branch's name`);
+    if (!NOTE_STEPS.includes(step)) throw new Error(`the step is one of ${NOTE_STEPS.join(", ")}`);
+    if (!says || says.length > SAYS_LONG) throw new Error(`it takes a few words, at most ${SAYS_LONG} letters`);
+    if (NOT_WORDS.test(says)) throw new Error("it takes plain words, with no slash, file, folder or link");
+    if (AN_ID.test(says) || AN_ID.test(branch)) throw new Error("it can't have a session's id in it");
+    leaveNote(process.cwd(), branch, { step, waits: words.includes("--waits"), says });
+    return 0;
+  } catch (error) {
+    console.error(`The note wasn't left: ${clean(error.stderr) || error.message.trim()}. Go on with the work.`);
+    return 1;
+  }
+}
+
 // ---- GitHub
 
 // The repo a remote names, as { host, owner, repo }, or null for one that isn't on a server.
@@ -377,10 +492,11 @@ export function questionFor(sessions) {
   const asks = sessions.map(
     (_, i) => `s${i}: repository(owner: $o${i}, name: $r${i}) {
       ref(qualifiedName: $q${i}) { target { ... on Commit { committedDate messageHeadline url } } }
+      note: object(expression: $n${i}) { ... on Blob { text } }
       pullRequests(headRefName: $b${i}, first: 1, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { number title url isDraft closedAt } }
     }`,
   );
-  const names = sessions.flatMap((_, i) => ["o", "r", "q", "b"].map((one) => `$${one}${i}: String!`));
+  const names = sessions.flatMap((_, i) => ["o", "r", "q", "b", "n"].map((one) => `$${one}${i}: String!`));
   return {
     query: `query(${names.join(", ")}) { ${asks.join("\n")} }`,
     fields: sessions.flatMap(({ repo, branch }, i) => [
@@ -388,6 +504,7 @@ export function questionFor(sessions) {
       `r${i}=${repo.repo}`,
       `q${i}=refs/heads/${branch}`,
       `b${i}=${branch}`,
+      `n${i}=${NOTES}:${fileOf(branch)}`,
     ]),
   };
 }
@@ -401,6 +518,7 @@ export function answerFor(said, { started }) {
     push: at > started ? { at, title: commit.messageHeadline, url: commit.url } : null,
     pr: pr && !over ? { number: pr.number, title: pr.title, url: pr.url, draft: pr.isDraft } : null,
     over,
+    note: noteIn(said?.note?.text, started),
   };
 }
 // As herdr-app/mods/tc-side/reviews.mjs asks it, whose notes say why the limit is so long.
@@ -540,6 +658,7 @@ async function main([command, ...words]) {
     write(path.join(dir, "noted", `${id}.json`), { ...one, repo: repoOf(remote), branch: branch || null });
     return 0;
   }
+  if (command === "note") return note(words);
   if (command === "which" || command === "hand-over") {
     const { off, claude, start, name: place } = cloudOf(home);
     if (off) {
@@ -589,7 +708,7 @@ async function main([command, ...words]) {
     return lines.length ? 0 : now.sessions.some(({ state }) => state !== "idle") ? 3 : 1;
   }
   console.error(
-    "usage: cloud-sessions list [--ask | --soon] | wait [--looks] | unread | add <id> <name> <title> <goal> <folder> [branch] | which | hand-over <name> <goal> <folder> <branch> <model> <effort>",
+    "usage: cloud-sessions list [--ask | --soon] | wait [--looks] | unread | add <id> <name> <title> <goal> <folder> [branch] | which | hand-over <name> <goal> <folder> <branch> <model> <effort> | note <branch> <step> [--waits] <words>",
   );
   return 64;
 }

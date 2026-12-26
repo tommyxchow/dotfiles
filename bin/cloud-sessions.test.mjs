@@ -5,9 +5,11 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
+import { STEPS } from "../herdr-app/shared/steps.js";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 import {
   LOOK_MS,
+  NOTE_STEPS,
   QUIET_MS,
   answerFor,
   cloudOf,
@@ -15,6 +17,7 @@ import {
   listNow,
   lookIn,
   newsOf,
+  nextNote,
   questionFor,
   repoOf,
   scan,
@@ -291,7 +294,7 @@ test("GitHub is asked for all of them in one question, with no name inside it", 
   ]);
   assert.match(query, /s0: repository.*s1: repository/s);
   assert.doesNotMatch(query, /me\/a|app|site/);
-  assert.deepEqual(fields.slice(4), ["o1=me", "r1=site", "q1=refs/heads/me/b", "b1=me/b"]);
+  assert.deepEqual(fields.slice(5), ["o1=me", "r1=site", "q1=refs/heads/me/b", "b1=me/b", "n1=cloud-notes:me/b.json"]);
 });
 
 test("a commit from before the session started isn't its push", () => {
@@ -303,6 +306,7 @@ test("a commit from before the session started isn't its push", () => {
     push: { at: NOW, title: "fix: it", url: "https://c" },
     pr: { number: 7, title: "Fix it", url: "https://p", draft: true },
     over: null,
+    note: null,
   });
   assert.equal(answerFor(said(NOW - 2 * MIN), { started: NOW - MIN }).push, null);
   const closed = answerFor(said(NOW, "2026-12-25T20:00:00Z"), { started: NOW - MIN });
@@ -311,6 +315,7 @@ test("a commit from before the session started isn't its push", () => {
     push: null,
     pr: null,
     over: null,
+    note: null,
   });
 });
 
@@ -325,6 +330,177 @@ test("a remote's address names its server and repo, without a sign-in that's in 
   assert.equal(repoOf("https://me:secret@example.com/me/my.app").host, "example.com");
   assert.equal(repoOf("/home/me/app"), null);
   assert.equal(repoOf(""), null);
+});
+
+// ---- the note a session leaves of how it stands
+
+const noteAt = (at, more = {}) => ({ at, step: "build", since: at, done: [], waits: false, says: "Building", ...more });
+test("a session's own note is read with its push, and only a whole one of its own time", () => {
+  const read = (note, started = NOW - 60 * MIN) =>
+    answerFor(
+      { ref: null, note: note && { text: typeof note === "string" ? note : JSON.stringify(note) } },
+      { started },
+    ).note;
+  const its = noteAt(NOW - MIN, { since: NOW - 9 * MIN, done: ["plan"], waits: true, says: "Runs the tests" });
+  assert.deepEqual(read(its), its);
+  assert.deepEqual(
+    read({ at: NOW, step: "review" }),
+    noteAt(NOW, { step: "review", says: null }),
+    "what it leaves out",
+  );
+  const odd = read({ ...its, since: NOW + 5, done: ["shipped", "plan", 7], says: `a\u001b[2J${"b".repeat(300)}` });
+  assert.deepEqual([odd.since, odd.done], [its.at, ["plan"]]);
+  assert.ok(odd.says.length <= 90 && odd.says.startsWith("a [2J"), odd.says);
+  for (const none of [
+    null,
+    "",
+    "{",
+    "[]",
+    "null",
+    { ...its, step: "dance" },
+    { ...its, at: "now" },
+    { ...its, at: String(its.at) },
+    { ...its, at: [its.at] },
+    { ...its, at: NOW - 61 * MIN },
+    { ...its, at: Date.now() + 60 * MIN },
+  ])
+    assert.equal(read(none), null, JSON.stringify(none));
+});
+
+test("a note newer than the look takes its place, and one that says something is heard from", () => {
+  const push = null,
+    pr = null,
+    over = null,
+    of = (note, seen, ago = 90) =>
+      sessionsNow(
+        {
+          noted: [noted("lists", ago)],
+          look: seen,
+          reads: { from: 0, by: {} },
+          github: { session_lists: { push, pr, over, note } },
+        },
+        NOW,
+      );
+  const idle = look(NOW - 30 * MIN, ["lists", "idle"]),
+    fresh = noteAt(NOW - 5 * MIN);
+  assert.deepEqual(
+    of(fresh, idle).map(({ state, note }) => [state, note]),
+    [[null, fresh]],
+    "it went on since",
+  );
+  const [stopped] = of(noteAt(NOW - 40 * MIN, { waits: true }), idle);
+  assert.deepEqual([stopped.state, stopped.note.waits], ["idle", true], "it stopped since, and still says what for");
+  assert.equal(of(noteAt(NOW - 11 * 60 * MIN), null, 14 * 60).length, 1, "quiet for less than twelve hours");
+  assert.equal(of(null, null, 14 * 60).length, 0);
+});
+
+test("a note keeps since when its step began and which are behind it", () => {
+  const first = nextNote(null, { step: "build", waits: false, says: "Builds" }, 100),
+    same = nextNote(first, { step: "build", waits: true, says: "Waits for its tests" }, 200),
+    on = nextNote(same, { step: "review", waits: false, says: "A review reads it" }, 300),
+    back = nextNote(on, { step: "build", waits: false, says: "Fixes what it found" }, 400);
+  assert.deepEqual(same, { at: 200, step: "build", since: 100, done: [], waits: true, says: "Waits for its tests" });
+  assert.deepEqual([on.since, on.done], [300, ["build"]]);
+  assert.deepEqual([back.since, back.done], [400, []], "what it goes back to isn't behind it, nor what comes after");
+  assert.deepEqual(nextNote("nonsense", { step: "uat", waits: false, says: "Tries it" }, 5).done, []);
+});
+
+test("its steps are the sidebar's", () => {
+  assert.deepEqual(
+    NOTE_STEPS,
+    STEPS.map(({ id }) => id),
+  );
+});
+
+const git = (folder, ...words) =>
+  execFileSync("git", ["-C", folder, ...words], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+// A repo on a server of its own, and `count` checkouts of it.
+function checkouts(count) {
+  const at = tempFolder("cloud-notes-"),
+    server = path.join(at, "server");
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", server]);
+  return Array.from({ length: count }, (_, i) => {
+    const folder = path.join(at, `c${i}`);
+    execFileSync("git", ["clone", "-q", server, folder], { stdio: "ignore" });
+    git(folder, "config", "user.name", "Someone");
+    git(folder, "config", "user.email", "someone@users.noreply.github.com");
+    writeFileSync(path.join(folder, "mine.txt"), "not committed");
+    return { folder, server };
+  });
+}
+const notes = (folder, words) =>
+  new Promise((resolve) => {
+    execFile(process.execPath, [SCRIPT, "note", ...words], { cwd: folder, encoding: "utf8" }, (error, out, err) =>
+      resolve({ code: error?.code ?? 0, out, err }),
+    );
+  });
+
+test("a session leaves its note on a branch of its own, and its checkout stays as it was", async () => {
+  const [{ folder, server }] = checkouts(1);
+  assert.equal((await notes(folder, ["me/lists", "plan", "Reads the list's code"])).code, 0);
+  const { code, out, err } = await notes(folder, ["me/lists", "build", "--waits", "Waits", "for its tests"]);
+  assert.deepEqual([code, err], [0, ""], out);
+  const said = JSON.parse(git(server, "show", "cloud-notes:me/lists.json"));
+  assert.deepEqual([said.step, said.done, said.waits, said.says], ["build", ["plan"], true, "Waits for its tests"]);
+  assert.equal(git(server, "log", "--format=%s", "-1", "cloud-notes"), "note: me/lists is at build");
+  assert.equal(git(folder, "status", "--short"), "?? mine.txt");
+  assert.equal(git(server, "branch", "--format=%(refname:short)"), "cloud-notes");
+});
+
+test("ordinary words get through, also on a branch the cloud named itself", async () => {
+  const [{ folder }] = checkouts(1);
+  for (const says of [
+    "Fixes 2 of 5: the cart's list, 1.5 times as fast (v2.1)",
+    "Waits for its tests, 12-minute run.",
+  ]) {
+    const { code, err } = await notes(folder, ["claude/cloud-session-status-tj50bz", "build", says]);
+    assert.equal(code, 0, err);
+  }
+});
+
+test("notes that go at the same moment all get there", async () => {
+  const all = checkouts(4),
+    done = await Promise.all(all.map(({ folder }, i) => notes(folder, [`me/job-${i}`, "build", `Job ${i}`])));
+  assert.deepEqual(
+    done.map(({ code }) => code),
+    [0, 0, 0, 0],
+    done.map(({ err }) => err).join(""),
+  );
+  assert.equal(git(all[0].server, "ls-tree", "-r", "--name-only", "cloud-notes").split("\n").length, 4);
+});
+
+test("a note that says too much, or that GitHub refuses, goes nowhere and stops nobody", async () => {
+  const [{ folder, server }] = checkouts(1);
+  for (const words of [
+    ["me/lists", "build", "See session_01AbcDefGhi"],
+    ["me/lists", "build", "Session 01AbcDefGhiJklMnoPqr"],
+    ["me/lists", "build", "See 3f2b8c1e-1a2b-4c3d-9e8f-001122334455"],
+    ["me/lists", "build", "Reads /home/someone/notes"],
+    ["me/lists", "build", 'In "/Users/someone/notes"'],
+    ["me/lists", "build", "Reads home/someone/notes"],
+    ["me/lists", "build", "Reads C:\\Users\\someone"],
+    ["me/lists", "build", "Reads ~someone"],
+    ["me/lists", "build", "Reads $HOME"],
+    ["me/lists", "build", "Reads %APPDATA%"],
+    ["me/lists", "build", "See https://claude.ai/code"],
+    ["me/lists", "build", "See example.com"],
+    ["me/lists", "build", "Runs on 10.0.0.12"],
+    ["me/session_01AbcDefGhi", "build", "Builds"],
+    ["me/lists", "build", `Ask ${["someone", "corp-mail.io"].join("@")}`],
+    ["me/lists", "build"],
+    ["me/lists", "dance", "Dances"],
+    ["../lists", "build", "Builds"],
+    ["-f", "build", "Builds"],
+  ]) {
+    const { code, err } = await notes(folder, words);
+    assert.equal(code, 1, words.join(" "));
+    assert.match(err, /Go on with the work\.\n$/, words.join(" "));
+  }
+  assert.equal(git(server, "branch"), "");
+  git(folder, "remote", "set-url", "origin", path.join(server, "gone"));
+  const { code, err } = await notes(folder, ["me/lists", "build", "Builds"]);
+  assert.equal(code, 1);
+  assert.match(err, /Go on with the work\.\n$/);
 });
 
 // The installer links it into ~/.local/bin, where a shell on macOS runs only an executable file.
@@ -505,11 +681,22 @@ test("where the cloud is off the list and the wait are quiet, whatever ran befor
 test("another system's own list is what's shown, with nothing in it that could break a row", async () => {
   const home = homeWith(),
     url = "https://box.example/s/1",
-    long = Date.now() - 60 * MIN;
+    long = Date.now() - 60 * MIN,
+    note = { at: long, step: "build", done: ["plan", "x"], waits: true, says: "Asks\n" };
   const list = {
     sessions: [
       { id: "1", name: "lists", url, started: long, goal: "It keeps\nits place", branch: "me/lists", more: 1 },
-      { id: 2, name: "nav\u001b[2J", url, state: "needs", since: long, push: { title: 3 }, pr: "x", repo: "shop" },
+      {
+        id: 2,
+        name: "nav\u001b[2J",
+        url,
+        state: "needs",
+        since: long,
+        push: { title: 3 },
+        pr: "x",
+        repo: "shop",
+        note,
+      },
       {
         id: "3",
         name: "feed",
@@ -540,7 +727,16 @@ test("another system's own list is what's shown, with nothing in it that could b
       ["3", "feed", "running"],
     ],
   );
-  const empty = { goal: null, repo: null, branch: null, push: null, pr: null, other: true, seen: NOW, title: "lists" };
+  assert.deepEqual(sessions[0].note, {
+    at: long,
+    step: "build",
+    since: long,
+    done: ["plan"],
+    waits: true,
+    says: "Asks",
+  });
+  const none = { goal: null, repo: null, branch: null, push: null, pr: null, note: null },
+    empty = { ...none, other: true, seen: NOW, title: "lists" };
   assert.deepEqual(sessions[1], {
     ...empty,
     ...{ id: "1", name: "lists", url, state: "running", started: long, since: long },

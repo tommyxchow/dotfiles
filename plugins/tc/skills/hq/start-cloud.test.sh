@@ -112,6 +112,17 @@ mkdir "$tmp/repo/bin"
 echo 'let text = ""; process.stdin.on("data", (d) => (text += d)).on("end", () => { if (/list\./.test(text)) { console.log("line 1: a name"); process.exit(1); } });' >"$tmp/repo/bin/leak-check.mjs"
 refused "a brief with something private in it" "can't go to this repo: line 1: a name" lists "$tmp/brief" Goal; nothing_ran "a leak"
 
+# How it stands, which only a repo that has the script for it can say.
+asks_note() { grep -q "cloud-sessions.mjs note" "$1"; }
+start lists "$tmp/dashes" "Goal"
+[ "$code" = 0 ] && ! asks_note "$tmp/run" || fail "a repo without the script is asked for no note, got $code: $out"
+: >"$tmp/repo/bin/cloud-sessions.mjs"
+start lists "$tmp/dashes" "Goal"
+grep -qF "node bin/cloud-sessions.mjs note me/lists <plan|build|review|uat|shipped> [--waits] \"" "$tmp/run" ||
+  fail "one with it is, by its branch, got: $(cat "$tmp/run")"
+start --branch "me/\$(x)" lists "$tmp/dashes" "Goal"
+[ "$code" = 0 ] && ! asks_note "$tmp/run" || fail "a branch that can't stand in a command as it is has none"
+
 # Another system: its own command has it all, and neither hc nor Claude is asked.
 cat >"$tmp/their start.sh" <<'EOF'
 #!/bin/bash
@@ -136,7 +147,7 @@ low
 $(git -C "$tmp/repo" rev-parse --show-toplevel)" ] || fail "and it has the rest, got: $(cat "$tmp/handed")"
 said=$(jq -r .brief "$tmp/handed" | tr -d '\r')
 [ "$(head -n 1 <<<"$said")" = "$(cat "$tmp/odd")" ] && [ ! -e "$tmp/ran" ] || fail "the brief goes as it is, got: $said"
-grep -q "to the branch ABC-1 and to no other. Read another" <<<"$said" && ! grep -q list_repos <<<"$said" ||
+grep -q "to the branch ABC-1 and to no other. Read another" <<<"$said" && ! grep -q "list_repos\|cloud-sessions.mjs" <<<"$said" ||
   fail "with its branch and none of Claude's tools, got: $said"
 rm "$tmp/handed"
 refused "a brief with something private in it, for another system" "can't go to this repo" lists "$tmp/brief" Goal
