@@ -5,21 +5,26 @@ import { findAll, host, loadMod, style, theme } from "../test/fake-host.mjs";
 
 const { linkTips, runsOf, spotsOf } = await loadMod("../shared/link-spots.js");
 
-// Every letter 10 wide and every line 20 high, in `wide` letters to a line, with a bullet 2 letters wide before the words. An item of a
-// list stands 4 under the one over it, and one in another 3 letters further in.
+// Every letter 10 wide and every line 20 high, in `wide` letters to a line, with a bullet 2 letters wide before the words. The space
+// after a word has to fit too, as in Herdr (seen in 0.1.21's window, 2026-12-26). An item of a list stands 4 under the one over it, and one in another 3 letters further in.
 const bare = (words) => words.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|`/g, "");
+const lined = (words, wide) => {
+  const all = words.split(" "),
+    lines = [""];
+  for (const [i, word] of all.entries()) {
+    const longer = lines.at(-1) ? `${lines.at(-1)} ${word}` : word;
+    if (longer.length + (i < all.length - 1 ? 1 : 0) <= wide) lines[lines.length - 1] = longer;
+    else lines.push(word);
+  }
+  return lines;
+};
 const listed = (ask, wide) => {
   let widest = 0,
     high = 0;
   for (const [i, line] of ask.words.split("\n").entries()) {
     const [, room, words] = /^( *)- (.*)$/.exec(line),
       inset = 2 + (room ? 3 : 0),
-      lines = [""];
-    for (const word of bare(words).split(" ")) {
-      const longer = lines.at(-1) ? `${lines.at(-1)} ${word}` : word;
-      if (ask.wide || longer.length + inset <= wide) lines[lines.length - 1] = longer;
-      else lines.push(word);
-    }
+      lines = lined(bare(words), ask.wide ? Infinity : wide - inset);
     widest = Math.max(widest, inset + Math.max(...lines.map((line) => line.length)));
     high += 20 * lines.length + (i ? 4 : 0);
   }
@@ -29,13 +34,7 @@ const layer = (wide) => async (list) =>
   list.map((ask) => {
     if (/^ *- /.test(ask.words)) return listed(ask, wide);
     const inset = /^- /.test(ask.words) ? 2 : 0,
-      said = bare(ask.words.replace(/^- /, "")),
-      lines = [""];
-    for (const word of said.split(" ")) {
-      const longer = lines.at(-1) ? `${lines.at(-1)} ${word}` : word;
-      if (ask.wide || longer.length + inset <= wide) lines[lines.length - 1] = longer;
-      else lines.push(word);
-    }
+      lines = lined(bare(ask.words.replace(/^- /, "")), ask.wide ? Infinity : wide - inset);
     return { width: 10 * (inset + Math.max(...lines.map((line) => line.length))), height: 20 * lines.length };
   });
 const spots = async (source, wide = 20) =>
@@ -80,7 +79,7 @@ test("a list in a list has each link where its own item is", async () => {
     ["c.md", 80, 48, 10],
   ]);
   // "One two three" / "four" and under it "Go on to a" / "link"
-  assert.deepEqual(await spots("- One two three four\n  - Go on to [a link](b.md)", 15), [
+  assert.deepEqual(await spots("- One two three four\n  - Go on to [a link](b.md)", 16), [
     ["b.md", 140, 44, 10],
     ["b.md", 50, 64, 40],
   ]);
