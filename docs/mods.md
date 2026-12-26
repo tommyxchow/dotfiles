@@ -569,7 +569,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     for Files. So put the other thing in a view of its own with `RowViews.part`, and draw a row's mark over it from the list, with
     `row`'s `over`, as the sidebar does with the ring of a session at work and the one of its step. Home's sections leave the place of theirs empty and the page
     draws them over (`tc-docs/home-rings.js`): seven there cost no more than none (12/25), and a card or tooltip still covers them. Where neither fits,
-    the mark is a circle half full, since a ring that stands still looks stuck, and one in a view within another is that by itself (`canTurn` in shared/work-states.js). A test of a panel that's on screen all day has
+    the mark is a circle half full, since a ring that stands still looks stuck, and one in a view within another is that by itself (`canTurn` in shared/work-states.js). A card
+    that opened on a row is the exception (`opened` there): it's up only while you point at it, so its rings turn and Herdr lays out the panel meanwhile. A test of a panel that's on screen all day has
     `dear` in `herdr-app/test/turning.mjs` say that none of its marks costs that: Home's did on 12/24, for a quarter of a core.
     Every mark turns by one clock, so where a turn starts can't be said, nor can it be held: what has to stop and go on needs a clock of its own,
     like the hills' (`tc-side/town-moves.js`).
