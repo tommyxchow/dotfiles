@@ -179,7 +179,7 @@ import { TodayPage } from "./today-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
 import { ASKING, HOME_ANSWERS, NEEDS, TO_SEND, heardOf, homeData } from "./shared/home-data.js";
 import { SETTLED } from "./shared/asked-settled.js";
-import { CLOSED } from "./shared/one-box.js";
+import { CLOSED, ownClosed } from "./shared/one-box.js";
 import { STARTED, TURNS } from "./shared/request-do.js";
 import {
   isOpen,
@@ -1076,7 +1076,9 @@ export default class Docs extends View {
       this.tidyOpen(cx);
       this.takeHandoff(cx);
     } // The row's list is here already, so no other doc flashes by.
-    hear(this, cx, [WHY, TESTING, HANDOFF, CLOSED], (cx) => cx.notify());
+    hear(this, cx, [WHY, TESTING, HANDOFF], (cx) => cx.notify());
+    const hasClosed = ownClosed();
+    hear(this, cx, [CLOSED], (cx) => hasClosed() && cx.notify());
     // Your answer in the Inbox can change where Next goes.
     hear(this, cx, [TO_SEND], (cx) => {
       const { doc, to } = this.upNext ?? {};
