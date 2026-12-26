@@ -15,6 +15,7 @@ final class Button: NSObject, NSApplicationDelegate {
     private var rest = Data()
     private var until: Date?
     private var over = false
+    private var macIsLeaving = false
     private var clock: Timer?
 
     func applicationDidFinishLaunching(_: Notification) {
@@ -132,8 +133,8 @@ final class Button: NSObject, NSApplicationDelegate {
         first.title = "Turning Off…"
         item.button?.title = "…"
         tell("off")
-        // It answers within a moment. Without an answer, ending this app closes its stdin, and killing it leaves nothing to get in by.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [self] in
+        // It answers within a moment. Without an answer, killing it leaves nothing to get in by.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [self] in
             if hold.isRunning { kill(hold.processIdentifier, SIGKILL) }
             over = true
             NSApp.terminate(nil)
@@ -142,6 +143,7 @@ final class Button: NSObject, NSApplicationDelegate {
 
     @objc private func leaving() {
         over = true
+        macIsLeaving = true
         tell("leaving")
     }
 
@@ -151,7 +153,11 @@ final class Button: NSObject, NSApplicationDelegate {
     }
 
     private func end(_ title: String, _ text: String) {
-        if over { return }
+        if over {
+            // Another app can still stop a restart, and then this mustn't go on saying it's on.
+            if macIsLeaving { NSApp.terminate(nil) }
+            return
+        }
         over = true
         item.button?.title = "Off"
         first.title = "Off"
@@ -167,6 +173,8 @@ final class Button: NSObject, NSApplicationDelegate {
         box.informativeText = text
         box.addButton(withTitle: button)
         if let other { box.addButton(withTitle: other) }
+        // One that nobody has read mustn't keep the Mac from restarting.
+        box.window.preventsApplicationTerminationWhenModal = false
         NSApp.activate(ignoringOtherApps: true)
         return box.runModal() == .alertFirstButtonReturn
     }

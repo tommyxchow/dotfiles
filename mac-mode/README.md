@@ -6,7 +6,7 @@ One press on a MacBook opens it to one PC for a day at most, with its lid shut a
 
 ## Setting it up
 
-Each step asks before it changes anything.
+Each step says what it does, and asks before it changes anything outside its own folder.
 
 1. **On the PC:** `node mac-mode/mac-mode.mjs setup`. It ends with a code of twelve letters and digits.
 2. **On the Mac:** the same command. It shows the PC's code to compare, builds the button into `~/Applications/Mac Mode.app`, and ends with a code of its own.
@@ -35,7 +35,7 @@ It turns itself off after 24 hours, after 8 minutes unplugged, when its internet
                                                      └─ held by the button's app
 ```
 
-- **`hold` is the door** (`mac.mjs`). It listens on 127.0.0.1 alone and hands each connection to an `sshd -i` of its own. Killed at any moment, there's nothing left to connect to. Remote Login stays off, and no admin password is needed.
+- **`hold` is the door** (`mac.mjs`). It listens on 127.0.0.1 alone and hands each connection to an `sshd -i` of its own. Every byte goes through it, so killed at any moment, there's nothing left to connect to and whoever was in is out. Remote Login stays off, and no admin password is needed.
 - **sshd takes one key and nothing else.** The key's line has an `expiry-time`, so even a copy that's left behind is worth nothing after the day.
 - **The path is a Cloudflare quick tunnel**, whose address is new each time. Someone who learns it meets sshd and needs the PC's key. Cloudflare carries what ssh has already encrypted.
 - **The PC pins the Mac's own key** at setup. Anyone else answering at the address is refused before anything is sent.
@@ -58,7 +58,8 @@ Agents you started in Herdr on the Mac keep going after it's off, as Herdr alway
 4. **The screen locked, and the VPN on at both ends.** It should connect as before.
 5. **Unplug it, lid open.** The menu says when it turns off, 8 minutes later. With the lid shut it falls asleep at once, and says so when you open it.
 6. **Restart while it's on**, with "Reopen windows when logging back in" ticked. Mac Mode shouldn't be running after you sign in, and `mac-mode` on the PC says it's off.
-7. **A session in Herdr.** Start Claude Code on the machine `mac` from the PC's window. It should be signed in as it is on the Mac.
+7. **Your own folders, lid shut.** Run `hc exec --on mac ls Documents` on the PC. macOS may ask on the Mac's own screen whether that's allowed, so do it once with the lid open first and say yes there.
+8. **A session in Herdr.** Start Claude Code on the machine `mac` from the PC's window. It should be signed in as it is on the Mac.
 
 ## Changing it
 

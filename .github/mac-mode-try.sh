@@ -64,8 +64,9 @@ const { execFileSync } = require("node:child_process");
 (async () => {
   const browser = await chromium.launch({ channel: "chrome" });
   const page = await browser.newPage({ viewport: { width: 760, height: 900 } });
-  await page.goto(url);
-  await page.waitForTimeout(12000);
+  await page.goto(url, { waitUntil: "commit", timeout: 90000 });
+  await page.getByText("live", { exact: true }).waitFor({ timeout: 90000 });
+  await page.waitForTimeout(8000);
   await page.screenshot({ path: "awake.jpg", type: "jpeg", quality: 45 });
   const mac = (line) => { try { return execFileSync(steps[0], ["-n", "-F", steps[1], "mac-mode", line], { encoding: "utf8", timeout: 60000 }); } catch (error) { return String(error.stderr); } };
   // The nearest thing here to a shut lid: the Mac runs on with its screen off.
@@ -75,7 +76,7 @@ const { execFileSync } = require("node:child_process");
   await browser.close();
 })();
 JS
-  (cd shots && timeout -k 5 240 node shot.cjs "$url" "$ssh_" "$conf") && { picture simulator-awake shots/awake.jpg; picture simulator-display-off shots/display-off.jpg; } || no "no picture of the simulator"
+  (cd shots && timeout -k 5 330 node shot.cjs "$url" "$ssh_" "$conf") && { picture simulator-awake shots/awake.jpg; picture simulator-display-off shots/display-off.jpg; } || no "no picture of the simulator"
   end
   if [ "$minutes" -gt 0 ]; then
     group "Stay for $minutes minutes"
@@ -105,8 +106,10 @@ fi
 app="$HOME/Applications/Mac Mode.app"
 ui() { osascript -e "tell application \"System Events\" to tell process \"Mac Mode\" to $1" 2>&1; }
 shot() { screencapture -x "$1.png" && sips -s format jpeg -s formatOptions 55 --resampleWidth "${2:-1100}" "$1.png" --out "$1.jpg" >/dev/null && picture "$1" "$1.jpg"; }
-is_open() { tail -n 1 "$home/log.txt" 2>/dev/null | grep -q -E 'opened|came in|left$'; }
+# Opened since the last press: one that was killed has "opened" as its last word too.
+is_open() { tail -n "+$((lines + 1))" "$home/log.txt" 2>/dev/null | grep -q opened; }
 press() {
+  lines=$(cat "$home/log.txt" 2>/dev/null | wc -l)
   open "$app"
   # The first time, and after it ended without being told to, it asks.
   for _ in $(seq 20); do ui 'click button "Turn On" of window 1' | grep -q 'button Turn On' && break; is_open && break; sleep 0.5; done
@@ -147,6 +150,8 @@ ui 'click menu bar item 1 of menu bar 1'; ui 'click menu item "Turn Off" of menu
 until_ 60 gone && ok "nothing is left" || { no "something is left"; left; mm off; }
 answers "$was" && no "it still answers" || ok "nobody answers at its address"
 address; cat "$home/log.txt"; ls "$home"
+check "it closed by itself, with its key gone" [ ! -e "$home/authorized_keys" ]
+check "its note says so" grep -q '"closed"' <(address)
 xcrun simctl list devices booted | grep Booted
 end
 [ "$minutes" = 0 ] || exit "$bad"

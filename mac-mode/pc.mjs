@@ -1,6 +1,7 @@
 // The PC's half, on Windows and Linux. One command finds the Mac while it's open, adds it to Herdr, shows its simulator in a
 // browser tab, and stays until the Mac closes or someone presses Ctrl+C. Then it takes back what it added.
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -30,6 +31,11 @@ import {
 import { checkRepo } from "./mac.mjs";
 
 const SECOND = 1000;
+/** What a note says, as it can be shown: a terminal does what some characters tell it to. */
+const plain = (text) =>
+  String(text ?? "")
+    .replaceAll(/\p{C}/gu, "")
+    .slice(0, 300);
 // Windows' own ssh. Git's, which can come first on PATH, doesn't start a ProxyCommand the same way.
 const sshFolders = windows ? [path.join(process.env.SystemRoot || "C:\\Windows", "System32", "OpenSSH")] : [];
 const ssh = () =>
@@ -104,7 +110,7 @@ export async function setup() {
   const key = cleanKey(fs.readFileSync(at("key.pub"), "utf8"));
   if (!(await yes(`\nLeave this PC's public key for the Mac in ${repo}? It's no secret.`)))
     throw new Told("The Mac can't know this PC without it. Run setup again if you want it.");
-  put("pc", { key, name: os.hostname().replace(/\.local$/, "") });
+  await put("pc", { key, name: os.hostname().replace(/\.local$/, "") });
   const command = commandFile();
   if (!fs.existsSync(command) && (await yes(`\nPut the mac-mode command in ${command}?`))) {
     fs.mkdirSync(path.dirname(command), { recursive: true });
@@ -114,6 +120,15 @@ export async function setup() {
   }
   console.log(`\nDone. This PC's code is  ${code(key)}  and the Mac asks for it.`);
   console.log("Now run mac-mode setup on the Mac, and press its button. After that, run mac-mode here.");
+}
+/** Whether a command there is the one setup made, and not someone's own. */
+function isOurs(command) {
+  const script = fileURLToPath(new URL("mac-mode.mjs", import.meta.url));
+  try {
+    return windows ? fs.readFileSync(command, "utf8").includes(script) : fs.readlinkSync(command) === script;
+  } catch {
+    return false;
+  }
 }
 const commandFile = () => path.join(os.homedir(), ".local", "bin", windows ? "mac-mode.cmd" : "mac-mode");
 
@@ -148,11 +163,11 @@ export function clear() {
 
 /** How it stands by the Mac's own note, in words for a person. */
 export function standing(note, now = Date.now()) {
-  if (note?.state === "open" && cleanAddress(note.address) && note.until > now)
+  if (note?.state === "open" && cleanAddress(note.address) && note.until > now && Number.isFinite(note.until))
     return { open: true, text: `open until ${time(note.until, now)}` };
   if (note?.state === "open") return { open: false, text: "Mac mode is off. Its 24 hours are over." };
-  if (note?.state === "closed")
-    return { open: false, text: `Mac mode is off since ${time(note.at, now)}: ${String(note.why).slice(0, 300)}.` };
+  if (note?.state === "closed" && Number.isFinite(note.at))
+    return { open: false, text: `Mac mode is off since ${time(note.at, now)}: ${plain(note.why)}.` };
   return { open: false, text: "Mac mode is off. Press its button on the Mac to turn it on." };
 }
 
@@ -205,13 +220,14 @@ function addToHerdr() {
   const name = readJson("config.json").name || "mac";
   const quote = (text) => (windows ? `"${text}"` : `'${text.replaceAll("'", "'\\''")}'`);
   if (readJson("added.json")?.machine === name) return undefined;
-  // Written first, so a crash in between still leaves something to clean up by.
-  if (
-    JSON.parse(run(hc, ["machine", "ls", "--json"], { timeout: 30 * SECOND })).machines?.some(
-      (machine) => machine.name === name,
-    )
-  )
+  const listed = tryRun(hc, ["machine", "ls", "--json"], { timeout: 30 * SECOND });
+  if (listed.status !== 0)
+    return console.log(
+      `Herdr didn't answer, so the Mac isn't added there: ${plain(listed.stderr || "it took too long")}`,
+    );
+  if (JSON.parse(listed.stdout).machines?.some((machine) => machine.name === name))
     throw new Told(`Herdr already has a machine called ${name}. Give this one another name: mac-mode name <name>`);
+  // Written first, so a crash in between still leaves something to clean up by.
   saveJson("added.json", { machine: name });
   const via = `${quote(ssh())} -F ${quote(slashes(at("ssh_config")))} mac-mode`;
   const added = tryRun(hc, ["machine", "add", "--temp", "--name", name, "--via", via], { timeout: 90 * SECOND });
@@ -254,8 +270,39 @@ function connected(config, hello, port) {
   return new Promise((done) => stay.on("error", () => done({ failed: true })).on("exit", () => done({ failed })));
 }
 
+/** One at a time on this PC, since the second would take away what the first added. The system lets go of it with this program. */
+async function alone() {
+  const door = windows
+    ? `\\\\.\\pipe\\mac-mode-${createHash("sha256").update(at()).digest("hex").slice(0, 16)}`
+    : at("running");
+  const take = () =>
+    new Promise((done) => {
+      const server = net.createServer((other) => other.destroy()).on("error", () => done(false));
+      server.listen(door, () => done(!!server.unref()));
+    });
+  if (await take()) return;
+  const there = await new Promise((done) => {
+    const other = net.connect(door, () => done(!!other.destroy())).on("error", () => done(false));
+  });
+  if (!there) {
+    // Left by one that was killed.
+    fs.rmSync(door, { force: true });
+    if (await take()) return;
+  }
+  throw new Told("mac-mode already runs on this PC. Use that one, or press Ctrl+C there first.");
+}
+
 export async function connect() {
-  const config = await pin();
+  makeHome();
+  await alone();
+  try {
+    await stayWith(await pin());
+  } finally {
+    clear();
+    remove("running");
+  }
+}
+async function stayWith(config) {
   const proxy = cloudflared();
   if (!proxy) throw new Told("cloudflared isn't on this PC. Run mac-mode setup again.");
   let leaving = false;
@@ -265,6 +312,7 @@ export async function connect() {
       leaving = true;
       stay?.kill();
       clear();
+      remove("running");
       console.log("\nLet go of the Mac. It stays on until you turn it off there or its day is over.");
       process.exit(0);
     });
@@ -273,26 +321,27 @@ export async function connect() {
     noSimulator = false,
     misses = 0;
   for (;;) {
-    const note = get("open");
-    const { open, text } = standing(note);
-    if (!open) {
-      clear();
-      throw new Told(text, 3);
+    let note;
+    try {
+      note = get("open");
+    } catch (error) {
+      // This PC may have slept, or be off the network for a while.
+      if (!greeted || ++misses >= 12) throw error;
+      await wait(5 * SECOND);
+      continue;
     }
+    const { open, text } = standing(note);
+    if (!open) throw new Told(text, 3);
     save("known_hosts", `mac-mode ${config.mac.hostKey}\n`);
     save("ssh_config", sshConfig({ address: cleanAddress(note.address), user: config.mac.user, proxy }));
     const { hello, stop, why } = knock(config);
-    if (stop) {
-      clear();
-      throw new Told(stop, 4);
-    }
+    if (stop) throw new Told(stop, 4);
     if (!hello) {
       // A new address takes a moment to be known everywhere.
       if (++misses < 12) {
         await wait(5 * SECOND);
         continue;
       }
-      clear();
       throw new Told(
         `The Mac said it's ${text}, but it doesn't answer. It may be asleep or off the network. (${why})`,
         5,
@@ -315,28 +364,31 @@ export async function connect() {
 }
 
 /** A Mac that was set up again has a new key, and only a person can say so. */
-export function forget() {
+export async function forget() {
+  await alone();
   clear();
   const { mac: _, ...config } = readJson("config.json") ?? {};
   saveJson("config.json", config);
   console.log("This PC no longer knows the Mac's key. The next mac-mode asks for its code again.");
 }
-export function name(text) {
+export async function name(text) {
   if (!/^[a-z][a-z0-9-]{0,30}$/.test(text ?? ""))
     throw new Told("usage: mac-mode name <small letters, digits and dashes>");
+  await alone();
   clear();
   saveJson("config.json", { ...readJson("config.json"), name: text });
   console.log(`In Herdr it'll be called ${text}.`);
 }
 export async function uninstall() {
   if (!(await yes("Take this PC's key, its note and the mac-mode command away?"))) return;
+  await alone();
   clear();
   try {
     drop(["pc"]);
   } catch (error) {
     console.log(`The note in the repo stays, since ${error.message}`);
   }
-  fs.rmSync(commandFile(), { force: true });
+  if (isOurs(commandFile())) fs.rmSync(commandFile());
   fs.rmSync(at(), { recursive: true, force: true });
   console.log("Gone. cloudflared stays, since something else may use it.");
 }

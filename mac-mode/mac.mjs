@@ -2,8 +2,8 @@
 // it ends. The button (button.swift) starts it and holds its stdin, so it also ends when the button does.
 //
 // What makes a crash safe is that the way in is this program's own socket on 127.0.0.1. Each connection gets an sshd of its own
-// (`sshd -i`) on a pipe from here. Killed at any moment, there's nothing left to connect to. The parts it starts watch a pipe
-// from it too and end when that closes, and what's left even so is swept away the next time.
+// (`sshd -i`), and every byte of it goes through here. Killed at any moment, there's nothing left to connect to, and whoever was in
+// is out. The parts it starts watch a pipe from it and end when that closes, and what's left even so is swept away the next time.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
@@ -49,8 +49,8 @@ export const limits = {
 };
 // The tests can't wait a day, or eight minutes.
 Object.assign(limits, JSON.parse(process.env.MAC_MODE_LIMITS || "{}"));
-// Someone with the address and no key can still knock. Past this many at once they're turned away unheard.
-const MOST_AT_ONCE = 40;
+// Someone with the address and no key can still knock. Past this many at once, the one who's been at it longest makes room.
+const MOST_KNOCKING = 40;
 
 /**
  * Why it has to close now, or undefined. `wall` is the time of day and `ran` a clock that nobody can set back, so neither one
@@ -219,7 +219,9 @@ export async function hold() {
   const say = (line) => process.stdout.write(`${JSON.stringify(line)}\n`);
   process.stdout.on("error", () => {});
   const sshds = new Set();
-  let closing, server, timer, opened, batterySince;
+  const doors = [];
+  const opening = new AbortController();
+  let closing, timer, opened, batterySince;
   let connected = 0;
   /** What the button shows. */
   const status = () => {
@@ -227,25 +229,33 @@ export async function hold() {
     if (opened && !closing) say({ ...opened, connected: connected > 0, pc: config.pcName, batteryUntil });
   };
 
+  const replaced = new AbortController();
+  /** Closes everything at once. What it waits for after that is only its last note to the PC. */
   async function close(why, how = {}) {
     if (closing) return undefined;
     closing = true;
     clearInterval(timer);
-    // The way in first, then what came through it, then the rest.
-    server?.close();
-    endTree([...sshds].map(({ pid }) => pid));
+    // The way in and the tunnel first, which takes no time. Whoever was in is out with that, since their bytes come through here.
+    for (const door of doors) door.close();
     endParts();
-    sweep();
+    // A note that says it's open could still be on its way.
+    opening.abort();
     const when = Date.now();
-    saveJson("last.json", { at: when, why, ask: !!how.ask });
-    log(`closed: ${why}`);
+    // The button only waits for this, and a Mac that's busy takes seconds to list its programs for the rest.
     say({ state: "closed", why, byHand: !!how.byHand });
-    // The PC says why from this. After a sleep the network takes a moment to come back, and nothing is open meanwhile.
-    saveJson("holding.json", { pid: process.pid, closing: true });
+    endTree([...sshds].map(({ pid }) => pid));
+    sweep();
+    // None of this may keep it from ending, like a disk that's full.
+    try {
+      saveJson("holding.json", { pid: process.pid, closing: true });
+      saveJson("last.json", { at: when, why, ask: !!how.ask });
+      log(`closed: ${why}`);
+    } catch {}
     shutSimulator();
+    // The PC says why from this. After a sleep the network takes a moment to come back, and nothing is open meanwhile.
     for (const end = Date.now() + (how.quick ? 5 : 60) * SECOND; ;) {
       try {
-        put("open", { state: "closed", at: when, why }, 15);
+        await put("open", { state: "closed", at: when, why }, { seconds: 15, stop: replaced.signal });
         break;
       } catch {
         if (Date.now() > end) break;
@@ -261,6 +271,12 @@ export async function hold() {
     process.on(signal, () =>
       close(signal === "SIGHUP" ? "its window was closed" : "it was turned off in a terminal", { byHand: true }),
     );
+  // A new press, whose note comes after this one's last.
+  process.on("SIGUSR2", () => {
+    if (!closing) return;
+    replaced.abort();
+    process.exit(0);
+  });
   process.on("uncaughtException", (error) => close(`something in it broke: ${error.message}`));
   process.on("unhandledRejection", (error) => close(`something in it broke: ${error?.message ?? error}`));
   const answers = [];
@@ -279,8 +295,8 @@ export async function hold() {
   if (other && !other.closing) throw new Told("It's already on.");
   if (other) {
     // Only its last note to the PC is left, and this one replaces that.
-    process.kill(other.pid, "SIGKILL");
-    await untilGone(other.pid, 5 * SECOND);
+    process.kill(other.pid, "SIGUSR2");
+    if (!(await untilGone(other.pid, 5 * SECOND))) process.kill(other.pid, "SIGKILL");
   }
   const last = readJson("holding.json");
   const crashed = !!last && !last.closing && !other;
@@ -347,9 +363,16 @@ export async function hold() {
     };
     timer = setInterval(tick, limits.tick);
 
-    server = net.createServer({ pauseOnConnect: true }, (socket) => {
+    const listen = (options, heard) =>
+      new Promise((done, failed) => {
+        const door = net.createServer(options, heard).once("error", failed);
+        doors.push(door);
+        door.listen(0, "127.0.0.1", () => done(door.address().port));
+      });
+    const inner = await listen({ pauseOnConnect: true }, (socket) => {
       socket.on("error", () => {});
-      if (closing || sshds.size >= MOST_AT_ONCE) return socket.destroy();
+      const from = socket.remotePort;
+      if (closing) return socket.destroy();
       // The socket itself, since a Mac's sshd stops on a pipe: it can't put the login on record without an address (macOS 26.7).
       const child = spawn(sshd, ["-i", "-e", "-f", at("sshd_config")], { stdio: [socket, socket, "pipe"] });
       // It's sshd's now. Held on to here, it would stay open after sshd is done.
@@ -361,6 +384,7 @@ export async function hold() {
         if (/^Authentication refused/.test(line)) log(`sshd: ${line.trim().slice(0, 200)}`);
         if (isIn || !/^Accepted publickey for /.test(line)) return;
         isIn = true;
+        knocking.delete(outsides.get(from));
         if (++connected === 1) log(`${config.pcName} came in`);
         status();
       });
@@ -374,15 +398,32 @@ export async function hold() {
       child.on("error", gone).on("exit", gone);
     });
     let knocks = 0;
-    // One line for many, so someone at the door can't fill the disk.
+    // One line for many, so someone at the door can't push the rest out of the log.
     const knocked = () => {
       if (++knocks === 1)
         setTimeout(() => {
           log(`turned away without the key: ${knocks}`);
           knocks = 0;
-        }, MINUTE).unref();
+        }, 60 * MINUTE).unref();
     };
-    await new Promise((done, failed) => server.once("error", failed).listen(0, "127.0.0.1", done));
+    // What the tunnel comes to. It carries each connection on to an sshd, so none outlives this program.
+    const outsides = new Map(),
+      knocking = new Set();
+    const door = await listen({}, (outside) => {
+      if (closing) return outside.destroy();
+      if (knocking.size >= MOST_KNOCKING) knocking.values().next().value.destroy();
+      knocking.add(outside);
+      const inside = net.connect({ port: inner, host: "127.0.0.1", localAddress: "127.0.0.1" });
+      inside.on("connect", () => outsides.set(inside.localPort, outside));
+      const done = () => {
+        knocking.delete(outside);
+        outsides.delete(inside.localPort);
+        outside.destroy();
+        inside.destroy();
+      };
+      for (const each of [outside, inside]) each.on("error", done).on("close", done).setNoDelay();
+      outside.pipe(inside).pipe(outside);
+    });
 
     const address = await new Promise((done, failed) => {
       let found;
@@ -390,14 +431,7 @@ export async function hold() {
       const lastSaid = [];
       start(
         cloudflared,
-        [
-          "tunnel",
-          "--config",
-          at("cloudflared.yml"),
-          "--no-autoupdate",
-          "--url",
-          `ssh://127.0.0.1:${server.address().port}`,
-        ],
+        ["tunnel", "--config", at("cloudflared.yml"), "--no-autoupdate", "--url", `ssh://127.0.0.1:${door}`],
         () => {
           clearTimeout(late);
           if (opened) close("the tunnel stopped");
@@ -417,7 +451,7 @@ export async function hold() {
     });
     await known(address);
     if (closing) return;
-    put("open", { state: "open", address, opened: wall, until });
+    await put("open", { state: "open", address, opened: wall, until }, { stop: opening.signal });
     if (closing) return;
     opened = { state: "open", until };
     log(`opened by the button on this Mac for ${config.pcName}, until ${new Date(until).toISOString()}`);
@@ -543,7 +577,7 @@ export function showLog() {
   if (fs.existsSync(at(LOG))) process.stdout.write(fs.readFileSync(at(LOG), "utf8"));
 }
 
-const app = () => path.join(process.env.MAC_MODE_APPS || path.join(os.homedir(), "Applications"), "Mac Mode.app");
+const app = () => path.join(os.homedir(), "Applications", "Mac Mode.app");
 const command = () => path.join(os.homedir(), ".local", "bin", "mac-mode");
 const quoted = (text) => `'${text.replaceAll("'", "'\\''")}'`;
 
@@ -611,7 +645,7 @@ export async function setup() {
     run("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "mac-mode", "-f", at("host_key")]);
   const hostKey = cleanKey(fs.readFileSync(at("host_key.pub"), "utf8"));
   const user = os.userInfo().username;
-  put("mac", { hostKey, user, run: at("run") });
+  await put("mac", { hostKey, user, run: at("run") });
   // A key it didn't have yet means the first-time words again: who gets in has changed.
   saveJson("config.json", { repo, pcKey, pcName, seen: config.pcKey === pcKey && !!config.seen });
 

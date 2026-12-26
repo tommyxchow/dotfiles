@@ -1,57 +1,13 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
-import net from "node:net";
 import path from "node:path";
-import test, { after } from "node:test";
-import { eventually, Pair, script } from "./fixture.mjs";
+import test from "node:test";
+import { answers, eventually, nothingLeft, open, Pair, pair, pairs, reach, script, skip } from "./fixture.mjs";
 import { expiry, limits, whyClose } from "./mac.mjs";
 import { cleanAddress, sshConfig, standing } from "./pc.mjs";
 import { address, onGithub } from "./note.mjs";
 import { cleanKey, code } from "./shared.mjs";
-
-// The Mac's half never runs on Windows, and there's no sshd there to run it with. The try on GitHub's machines has a real Windows PC.
-const skip =
-  process.platform === "win32"
-    ? "the Mac's half never runs on Windows"
-    : !fs.existsSync("/usr/sbin/sshd") && "this computer has no sshd";
-const pairs = [];
-const pair = () => pairs[pairs.push(new Pair().paired()) - 1];
-after(() => pairs.forEach((each) => each.end()));
-
-const port = (it) => +fs.readFileSync(path.join(it.dir, "relay"), "utf8");
-/** Whether anything answers as sshd at the tunnel's end. */
-const answers = (it) =>
-  new Promise((done) => {
-    const socket = net.connect(port(it), "127.0.0.1");
-    socket.on("data", (data) => (done(/^SSH-/.test(data)), socket.destroy()));
-    socket.on("error", () => done(false)).on("close", () => done(false));
-  });
-const open = async (it, hold = it.hold()) => {
-  await hold.until(({ state }) => state === "open");
-  return hold;
-};
-/** Writes the PC's ssh files, which it does itself once it connects. */
-function reach(it) {
-  const { mac } = it.json("pc", "config.json");
-  it.write("pc", "known_hosts", `mac-mode ${mac.hostKey}\n`);
-  const text = sshConfig({
-    address: "four-made-up-words.trycloudflare.com",
-    user: mac.user,
-    proxy: path.join(it.bin, "cloudflared"),
-  });
-  it.write(
-    "pc",
-    "ssh_config",
-    text.replaceAll(/"[^"\n]*\/(key|known_hosts)"/g, (_, name) => `"${it.file("pc", name)}"`),
-  );
-}
-const nothingLeft = async (it) => {
-  await eventually(() => it.left().length === 0);
-  assert.deepEqual(it.left(), []);
-  assert.equal(await answers(it), false);
-  assert.equal(fs.existsSync(it.file("mac", "authorized_keys")), false);
-};
 
 test("it closes after a day by either clock, after a sleep, and once unplugged or offline for long", () => {
   const now = Date.UTC(2026, 11, 26, 18);
@@ -300,12 +256,9 @@ test(
     assert.match(off.stderr, /Mac mode is off/);
 
     const hold = await open(it);
-    const pc = spawn(process.execPath, [script], { env: it.env("pc"), stdio: ["pipe", "pipe", "pipe"] });
-    let said = "";
-    for (const out of [pc.stdout, pc.stderr]) out.on("data", (text) => (said += text));
-    const ended = new Promise((done) => pc.on("exit", done));
-    const page = await eventually(() => /simulator is at (\S+)/.exec(said)?.[1]);
-    assert.equal(await (await fetch(page)).text(), "an iPhone", said);
+    const pc = it.connect();
+    const page = await eventually(() => /simulator is at (\S+)/.exec(pc.said)?.[1]);
+    assert.equal(await (await fetch(page)).text(), "an iPhone", pc.said);
     assert.notEqual(await (await fetch(new URL("/", page))).text(), "an iPhone");
     const machines = () => JSON.parse(fs.readFileSync(path.join(it.dir, "machines.json"), "utf8"));
     assert.deepEqual(
@@ -314,8 +267,8 @@ test(
     );
 
     hold.stdin.write("off\n");
-    assert.equal(await ended, 3, said);
-    assert.match(said, /Mac mode is off since .*turned off on the Mac/);
+    assert.equal(await pc.ended, 3, pc.said);
+    assert.match(pc.said, /Mac mode is off since .*turned off on the Mac/);
     assert.deepEqual(machines(), []);
     assert.deepEqual(fs.readdirSync(it.file("pc")).sort(), ["config.json", "key", "key.pub", "note.git"]);
     await hold.ended;

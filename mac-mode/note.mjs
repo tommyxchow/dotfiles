@@ -1,6 +1,7 @@
 // Where the two computers find each other: a git ref of its own in a private repo both can push to. No branch of that repo
 // changes, and a note replaces the one before it. There's no secret in it: an address nobody gets in at without the PC's key,
 // when it closes, and each side's public key from setup.
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { at, find, makeHome, need, readJson, run, Told } from "./shared.mjs";
 
@@ -11,21 +12,47 @@ const quiet = { GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GIT_SSH_COMM
 const author = { GIT_AUTHOR_NAME: "mac-mode", GIT_AUTHOR_EMAIL: "mac-mode@localhost" };
 const committer = { GIT_COMMITTER_NAME: "mac-mode", GIT_COMMITTER_EMAIL: "mac-mode@localhost" };
 
-function git(args, input, seconds = 30) {
-  const file = need("git", "Install it first.");
+const all = (args) => ["-c", `core.hooksPath=${hook}`, "--git-dir", at("note.git"), ...args];
+const program = () => need("git", "Install it first.");
+function env() {
   const env = { ...process.env, ...quiet, ...author, ...committer };
   // A checkout this was started from has no say here.
   for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]) delete env[name];
-  return run(file, ["-c", `core.hooksPath=${hook}`, "--git-dir", at("note.git"), ...args], {
-    env,
-    input: input ?? "",
-    timeout: seconds * 1000,
-  }).trim();
+  return env;
+}
+const git = (args, input = "") => run(program(), all(args), { env: env(), input, timeout: 30_000 }).trim();
+/** Beside everything else, since the Mac has to hear Turn Off meanwhile. Stopped, it and what it started are gone at once. */
+function push(args, seconds, stop) {
+  const group = process.platform !== "win32";
+  const child = spawn(program(), all(["push", "-q", ...args]), {
+    env: env(),
+    stdio: ["ignore", "ignore", "pipe"],
+    detached: group,
+    windowsHide: true,
+  });
+  return new Promise((done, failed) => {
+    let stderr = "";
+    const end = () => {
+      try {
+        process.kill(group ? -child.pid : child.pid, "SIGKILL");
+      } catch {}
+      failed(new Error("it took too long"));
+    };
+    const late = setTimeout(end, seconds * 1000);
+    if (stop?.aborted) end();
+    stop?.addEventListener("abort", end);
+    child.stderr.setEncoding("utf8").on("data", (text) => (stderr += text));
+    child.on("error", failed).on("close", (status) => {
+      clearTimeout(late);
+      stop?.removeEventListener("abort", end);
+      if (status === 0) done();
+      else failed(Object.assign(new Error("git push failed"), { stderr }));
+    });
+  });
 }
 
 /** `me/things` is a repo on GitHub, and anything else is what git itself takes. */
-export const address = (repo) =>
-  /^[\w.-]+\/[\w.-]+$/.test(repo) && !fs.existsSync(repo) ? `https://github.com/${repo}.git` : repo;
+export const address = (repo) => (/^[\w.-]+\/[\w.-]+$/.test(repo) ? `https://github.com/${repo}.git` : repo);
 
 function remote() {
   const repo = readJson("config.json")?.repo;
@@ -45,14 +72,14 @@ const said = (error) => {
   return lines.find((line) => /^(fatal|error|remote):/.test(line)) || lines.at(-1);
 };
 
-/** Puts a note in place of the last one, so it has no history. */
-export function put(name, value, seconds) {
+/** Puts a note in place of the last one, so it has no history. `stop` ends it early. */
+export async function put(name, value, { seconds = 30, stop } = {}) {
   const url = remote();
   try {
     const blob = git(["hash-object", "-w", "--stdin"], `${JSON.stringify(value, null, 2)}\n`);
     const tree = git(["mktree"], `100644 blob ${blob}\tnote.json\n`);
     const commit = git(["commit-tree", tree, "-m", "mac-mode"]);
-    git(["push", "-q", "--force", "--no-follow-tags", url, `${commit}:${ref(name)}`], "", seconds);
+    await push(["--force", "--no-follow-tags", url, `${commit}:${ref(name)}`], seconds, stop);
   } catch (error) {
     throw new Told(`Couldn't write to the repo you gave at setup: ${said(error)}`);
   }

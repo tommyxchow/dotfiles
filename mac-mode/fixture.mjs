@@ -1,11 +1,15 @@
 // A Mac and a PC in one temp folder for the tests, each with a home of its own. sshd, ssh and git are the real ones. What only a Mac
 // or the internet has is a small stand-in: the tunnel is a relay on 127.0.0.1 that says what cloudflared says.
+import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import readline from "node:readline";
+import { after } from "node:test";
 import { fileURLToPath } from "node:url";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
+import { sshConfig } from "./pc.mjs";
 
 export const script = fileURLToPath(new URL("mac-mode.mjs", import.meta.url));
 
@@ -43,6 +47,11 @@ if (verb === "add") {
   if (spawnSync("sh", ["-c", via + " 'echo ok'"], { encoding: "utf8" }).stdout !== "ok\\n") process.exit(1);
   put([...list, { name: after("--name"), via }]);
 }
+`,
+  // The real one, but slow to push while there's a file that says so, as over a bad network.
+  git: `#!/bin/sh
+case " $* " in *" push "*) [ -e "$(dirname "$0")/../git.slow" ] && sleep 3 ;; esac
+exec "${spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout?.trim()}" "$@"
 `,
   caffeinate: "#!/bin/sh\nexec sleep 600\n",
   pmset: `#!/bin/sh\necho "Now drawing from '$(cat "$(dirname "$0")/../power" 2>/dev/null || echo AC) Power'"\n`,
@@ -127,7 +136,8 @@ export class Pair {
     fs.mkdirSync(folder, { recursive: true });
     fs.writeFileSync(
       path.join(folder, "serve-sim.js"),
-      `const port = +process.argv[process.argv.indexOf("--port") + 1];
+      `if (!/--host 127.0.0.1 .*--require-token/.test(process.argv.join(" "))) throw new Error("anyone could look");
+const port = +process.argv[process.argv.indexOf("--port") + 1];
 require("node:http").createServer((ask, answer) => answer.end(ask.url === "/?token=FAKE-token" ? "an iPhone" : "no"))
   .listen(port, "127.0.0.1", () => console.log(JSON.stringify({ port, token: "FAKE-token" })));`,
     );
@@ -162,6 +172,15 @@ require("node:http").createServer((ask, answer) => answer.end(ask.url === "/?tok
     this.holds.push(child);
     return child;
   }
+  /** Runs mac-mode on the PC and keeps what it says. */
+  connect() {
+    const child = spawn(process.execPath, [script], { env: this.env("pc"), stdio: ["pipe", "pipe", "pipe"] });
+    child.said = "";
+    for (const out of [child.stdout, child.stderr]) out.on("data", (text) => (child.said += text));
+    child.ended = new Promise((done) => child.on("exit", done));
+    this.holds.push(child);
+    return child;
+  }
   ssh(...command) {
     return spawnSync("ssh", ["-F", this.file("pc", "ssh_config"), "mac-mode", ...command], {
       env: this.env("pc"),
@@ -187,3 +206,46 @@ export async function eventually(what, ms = 20_000) {
     await new Promise((done) => setTimeout(done, 50));
   }
 }
+
+// The Mac's half never runs on Windows, and there's no sshd there to run it with. The try on GitHub's machines has a real Windows PC.
+export const skip =
+  process.platform === "win32"
+    ? "the Mac's half never runs on Windows"
+    : !fs.existsSync("/usr/sbin/sshd") && "this computer has no sshd";
+export const pairs = [];
+export const pair = () => pairs[pairs.push(new Pair().paired()) - 1];
+after(() => pairs.forEach((each) => each.end()));
+
+export const port = (it) => +fs.readFileSync(path.join(it.dir, "relay"), "utf8");
+/** Whether anything answers as sshd at the tunnel's end. */
+export const answers = (it) =>
+  new Promise((done) => {
+    const socket = net.connect(port(it), "127.0.0.1");
+    socket.on("data", (data) => (done(/^SSH-/.test(data)), socket.destroy()));
+    socket.on("error", () => done(false)).on("close", () => done(false));
+  });
+export const open = async (it, hold = it.hold()) => {
+  await hold.until(({ state }) => state === "open");
+  return hold;
+};
+/** Writes the PC's ssh files, which it does itself once it connects. */
+export function reach(it) {
+  const { mac } = it.json("pc", "config.json");
+  it.write("pc", "known_hosts", `mac-mode ${mac.hostKey}\n`);
+  const text = sshConfig({
+    address: "four-made-up-words.trycloudflare.com",
+    user: mac.user,
+    proxy: path.join(it.bin, "cloudflared"),
+  });
+  it.write(
+    "pc",
+    "ssh_config",
+    text.replaceAll(/"[^"\n]*\/(key|known_hosts)"/g, (_, name) => `"${it.file("pc", name)}"`),
+  );
+}
+export const nothingLeft = async (it) => {
+  await eventually(() => it.left().length === 0);
+  assert.deepEqual(it.left(), []);
+  assert.equal(await answers(it), false);
+  assert.equal(fs.existsSync(it.file("mac", "authorized_keys")), false);
+};
