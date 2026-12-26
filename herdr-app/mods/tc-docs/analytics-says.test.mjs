@@ -126,6 +126,8 @@ test("the longest step is named with what it takes, and the one that changed the
   assert.equal(longestSays(first(NOW)), "Too few things shipped this week with all their times known.");
   const alone = week({ steps: { all: 20, parts: [{ id: "build-review", value: 20, usual: null }] } });
   assert.equal(longestSays(alone), "Building and review, mostly 20m.");
+  const quick = week({ steps: { all: 1, parts: [{ id: "build-review", value: 0.4, usual: null }] } });
+  assert.equal(longestSays(quick), "No step took as much as a minute.");
 });
 
 test("when agents wait is a stretch only when the numbers have one", () => {

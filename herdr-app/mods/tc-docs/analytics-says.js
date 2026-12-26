@@ -235,8 +235,9 @@ export const stepsIn = ({ steps }) =>
 const NEWS = { times: 1.5, minutes: 5 };
 export function longestSays(span) {
   if (!span.steps) return `Too few things shipped this ${periodOf(span)} with all their times known.`;
-  const parts = stepsIn(span),
-    [top] = [...parts].sort((a, b) => b.value - a.value),
+  const parts = stepsIn(span);
+  if (!parts.length) return "No step took as much as a minute.";
+  const [top] = [...parts].sort((a, b) => b.value - a.value),
     by = ({ value, usual }) => Math.abs(value - usual),
     [moved] = parts
       .filter(

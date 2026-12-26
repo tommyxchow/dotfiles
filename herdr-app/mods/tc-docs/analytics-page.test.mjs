@@ -504,3 +504,14 @@ test("of two presses the later one stands, though the first one's file comes las
   await turned();
   assert.equal(it.page.picked.it.title, it.page.span.ships.slowest[1].title);
 });
+
+test("a week whose steps all took under a minute says so, and the page stays up", async () => {
+  const it = open({
+    make: (now, many) => ({
+      ...numbers(now, many),
+      steps: { all: 1, parts: [{ id: "build-review", value: 0.4, usual: null }] },
+    }),
+  });
+  await it.tick();
+  assert.match(it.says(), /No step took as much as a minute\..*Under a minute each/);
+});
