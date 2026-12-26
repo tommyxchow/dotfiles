@@ -365,10 +365,12 @@ export class Answering {
   isUnsure(ask, answer = this.kept(ask)) {
     return isChanged(answer) && (Boolean(answer.maybe) || this.mayHave(ask));
   }
+  // By what's saved: a pick that's only pressed is worked out with this (`withPress`), so asking for it here never ends.
   mayHave(ask) {
     return (
       this.fails().some(
-        ({ maybe, asks }) => maybe && asks.some((was) => isOne(whereNow(was), ask) || this.isLeftOn(was, ask)),
+        ({ maybe, asks }) =>
+          maybe && asks.some((was) => isOne(whereNow(was), ask) || this.isLeftOn(was, ask, this.saved(ask))),
       ) || Boolean(ask.doc && answersTo(ask.doc).lost?.[ask.key]?.maybe)
     );
   }
@@ -1343,9 +1345,12 @@ export class Answering {
   // `now` with a pick that was pressed and isn't kept yet. Only the letter is held, never the whole answer, so words kept since stay on it. It
   // goes on top of the pick it was made over, and where that's another by now, like one made in Docs since, the newer one stands.
   withPress(one, now) {
-    return isKeptIn(one, now) || pickOf(now) !== one.over
-      ? now
-      : (this.picked(one.ask, one.letter, now, one.read)?.value ?? now);
+    if (isKeptIn(one, now) || pickOf(now) !== one.over) return now;
+    try {
+      return this.picked(one.ask, one.letter, now, one.read)?.value ?? now;
+    } catch {
+      return now; // A bug, which `catchUp` says. Every row, count and button asks for this, so none of them would show.
+    }
   }
   // Each stays among those pressed until it's kept, since Herdr stops whatever runs too long on a busy computer, and that lost the pick
   // (2026-12-25). So what's cut off is done over by the next that asks, and until then it still shows as picked and goes with Send.
@@ -1484,11 +1489,11 @@ export class Answering {
     return [...this.failed, ...own().lost];
   }
   // Whether `ask` is the line `was` went from, in other words now, and still has what went.
-  isLeftOn(was, ask) {
+  isLeftOn(was, ask, answer = this.answer(ask)) {
     return (
       Boolean(was.boardKey && ask.boardKey) &&
       this.keysOf(ask.boardKey).includes(was.boardKey) &&
-      isWhatWent(was, { ...this.answer(ask), asked: { of: sameAs({ id: ask.id, options: ask.options }) } })
+      isWhatWent(was, { ...answer, asked: { of: sameAs({ id: ask.id, options: ask.options }) } })
     );
   }
   // Why a send didn't go, under the first of its questions that still has that answer to send, with how many do.

@@ -1579,6 +1579,85 @@ test("a new answer to a reworded question isn't taken for the one that may have 
   }
 });
 
+// Whether an older send may have arrived was asked of the answer with the pick that's only pressed, which asks that again (2026-12-25).
+for (const [how, line] of [
+  ["reworded", "nav: which menu do you want (a, pick: x one / b: full / c: none)"],
+  ["given its number", "nav: how wide should the page be (a, pick: 900 wide / b: 1200 wide / c: full)"],
+])
+  test(`a changed answer still draws with a pick just pressed, where one sent to the question that was ${how} may have arrived`, async () => {
+    const files = { [BOARD]: lines(`10. ${MENU_LINE}`, "11. nav: the other one (a, pick: q / b: r)") },
+      { row, cx } = await pending(files);
+    unfold(row, "10", cx);
+    click(row("choice-10-a"), cx);
+    click(row("send-10"), cx);
+    await settle();
+    const Inbox = await startedOver(`loop-${how}`),
+      inbox = new Inbox(cx, true),
+      { answering } = inbox;
+    await inbox.load(cx);
+    host.state.shared["tc.side.answers"] = {
+      ...host.state.shared["tc.side.answers"],
+      sending: { hq: Date.now() - 60_000 },
+    };
+    for (let i = 0; i < 2; i++) answering.resume(cx);
+    await settle();
+    assert.equal(host.state.shared["tc.side.answers"].lost.length, 1);
+    files[BOARD] = lines(`10. ${line}`, "11. nav: the other one (a, pick: q / b: r)");
+    await inbox.load(cx);
+    host.state.hc = async () => ({ code: 0, stdout: "", stderr: "" });
+    const now = (id) => {
+      for (const group of inbox.answers().groups)
+        for (const ask of group.asks) if (ask.id === id) return { group, ask };
+    };
+    const press = (id, letter) => answering.press([{ ...now(id), letter }], cx);
+    cx.timer.after = () => {}; // So what's pressed is only pressed until `keepAll`.
+    press("10", "b");
+    answering.keepAll();
+    await answering.release(answering.hold([[now("10").group, [now("10").ask]]]), cx);
+    assert.ok(answering.answer(now("10").ask).sent, "it went");
+    press("10", "c");
+    answering.keepAll();
+    press("10", "a");
+    assert.equal(answering.answer(now("10").ask).pick, "a");
+    redraw(inbox, cx);
+    press("11", "b");
+    assert.equal(answering.answer(now("11").ask).pick, "b", "and another one can be answered");
+  });
+
+test("one row that can't be drawn says so in its place, and a pick that can't be worked out is left out, so the others still show", async (t) => {
+  const said = t.mock.method(console, "error", () => {}),
+    { row, cx, sections } = await pending({
+      [BOARD]: lines("10. nav: one (a, pick: x / b: y)", "11. nav: two (a, pick: q / b: r)"),
+    }),
+    { inbox } = sections,
+    { question } = inbox;
+  inbox.question = function (t, group, ask, ...rest) {
+    if (ask.id === "10") throw new Error("broken");
+    return question.call(this, t, group, ask, ...rest);
+  };
+  for (let i = 0; i < 3; i++) redraw(inbox, cx);
+  assert.match(text(row("cant-show-10")), /^Question 10 couldn't be shown here\. It still waits for you\.$/);
+  assert.ok(row("question-row-11"));
+  assert.equal(said.mock.callCount(), 1, "said once in the log, not at each draw");
+  // Send for all and Use recommended take only what you can see.
+  const keyOf = (id) => inbox.inSight.has(`question ${id}`);
+  assert.deepEqual([keyOf("10"), keyOf("11")], [false, true]);
+  delete inbox.question;
+  for (let i = 0; i < 2; i++) redraw(inbox, cx);
+  assert.deepEqual([keyOf("10"), row("cant-show-10")], [true, null]);
+
+  const { answering } = inbox,
+    [group] = inbox.answers().groups,
+    { picked } = answering;
+  answering.press([{ group, ask: group.asks[0], letter: "b" }], cx);
+  answering.picked = () => {
+    throw new Error("broken");
+  };
+  assert.equal(answering.answer(group.asks[0]).pick ?? null, null);
+  redraw(inbox, cx);
+  assert.ok(row("question-row-10") && row("question-row-11"));
+  answering.picked = picked;
+});
 test("words that didn't go say so on the reworded question, and stop once they went", async () => {
   const files = { [BOARD]: lines(`10. ${MENU_LINE}`) },
     ends = [],

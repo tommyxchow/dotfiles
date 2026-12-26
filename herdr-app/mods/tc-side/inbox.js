@@ -420,6 +420,7 @@ export class Inbox {
     this.said = JSON.stringify([[], [], [], [], 0, null, []]);
     this.goals = new Map(); // What each session a row names is for, by its name.
     this.leaves = []; // What the last draw had on its way out.
+    this.notShown = new Set(); // The rows that couldn't be drawn, each said once in the log.
     this.inSight = new Set(); // And every row it had, by key.
     this.tookAll = []; // The picks "Use recommended" made, as [id, letter], until one goes or its Undo is pressed.
     this.asOf = null; // What `answers` gives while this draws, as { at, answers }.
@@ -2210,7 +2211,7 @@ export class Inbox {
         place,
       ),
     );
-    this.inSight = new Set(items.map(({ key }) => key));
+    this.inSight = new Set(items.map(({ key }) => key).filter((key) => !this.notShown.has(key)));
     // What you answered shows its check until the pointer is off the sidebar's lists and their cards, however long it rests. Leaving moves
     // everything under it, and a click on the next one's A landed on its B. Anything else that was dealt with waits until the list lets go.
     const { still } = this.split,
@@ -2296,23 +2297,39 @@ export class Inbox {
             const tall = this.heights.get(item.key);
             const isOpen = ask ? this.answering.opened === idOf(group, ask) : request && this.todo === request.number;
             this.standing = tall && !isOpen ? tall - (apart ? APART : 0) : null;
-            return item.rests === "pick"
-              ? this.pickedRow(t, item, room).when(apart, (el) => el.mt(APART))
-              : agent
-                ? this.stoppedRow(t, agent, done)
-                : ask
-                  ? this.question(t, group, ask, room, done && item.answer, item.gone, item.rests === "aside" && !done)
-                  : request
-                    ? requestRow(this, t, request, room - this.lead + ICON + 2, {
-                        done,
-                        gone: item.gone,
-                        leaves: !open,
-                        check: request.check,
-                        away: item.rests === "aside" && !done,
-                      })
-                    : talk
-                      ? this.comments(t, talk, room, done)
-                      : this.doc(t, doc, now, apart, room - this.lead + ICON + 2, done);
+            const its = () =>
+              item.rests === "pick"
+                ? this.pickedRow(t, item, room).when(apart, (el) => el.mt(APART))
+                : agent
+                  ? this.stoppedRow(t, agent, done)
+                  : ask
+                    ? this.question(
+                        t,
+                        group,
+                        ask,
+                        room,
+                        done && item.answer,
+                        item.gone,
+                        item.rests === "aside" && !done,
+                      )
+                    : request
+                      ? requestRow(this, t, request, room - this.lead + ICON + 2, {
+                          done,
+                          gone: item.gone,
+                          leaves: !open,
+                          check: request.check,
+                          away: item.rests === "aside" && !done,
+                        })
+                      : talk
+                        ? this.comments(t, talk, room, done)
+                        : this.doc(t, doc, now, apart, room - this.lead + ICON + 2, done);
+            try {
+              const el = its();
+              this.notShown.delete(item.key);
+              return el;
+            } catch (e) {
+              return this.cantShow(t, item, e);
+            }
           },
           { margin: apart ? APART : 0, rests, line: item.rests === "pick", goes: !open },
         );
@@ -2333,6 +2350,18 @@ export class Inbox {
       ...(all && looks ? this.decisions(t, lately, width) : []),
       ...(all ? this.reads.inCard(t) : []),
     ];
+  }
+  // In place of a row that a bug keeps from being drawn, so the others still are (2026-12-25: one took the whole Inbox down).
+  cantShow(t, { key, ask }, e) {
+    if (!this.notShown.has(key)) console.error(`a row of the Inbox couldn't be drawn, ${key}: ${e?.message ?? e}`);
+    this.notShown.add(key);
+    this.inSight.delete(key); // So Send for all doesn't take it along.
+    return div()
+      .id(`cant-show-${ask?.id ?? key}`)
+      .px(8)
+      .py(6)
+      .text_color(t.muted)
+      .child(`${ask?.id ? `Question ${ask.id}` : "Something"} couldn't be shown here. It still waits for you.`);
   }
   // What waits, and whose project each is.
   waits({ only, stopped, waiting, requests, docs, comments }) {
