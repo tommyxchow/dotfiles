@@ -7,10 +7,20 @@
 // are stand-ins.mjs.
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  copyFileSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
-import { filled, theDay, withWords } from "../bin/today.mjs";
+import { filled, headOf, theDay, withWords } from "../bin/today.mjs";
+import { withFront } from "./shared/today-front.js";
 import { empty, heavy, numbers, things } from "./parts/tc-parts/made-up-numbers.js";
 
 const plan = `# Stop the nav flicker on sign-in
@@ -93,13 +103,13 @@ We know the hour an order comes in and how long each carrier takes, so we can do
 // Today (bin/today.mjs) as HQ and the log write it, and the program its page asks for the days before, which here has the same page for each.
 const TODAY_WORDS = `**TL;DR**
 
+- Nobody has to ask where their parcel is. Orders say when they left, help opens beside the cart, and that was half of the mail we got.
 - The invoice date holds up work, so answer that first.
 - The menu stops jumping today: one review is left.
-- An order says when its parcel left, and help opens beside the cart.
 
 ## Worth trying now
 
-- Open an old order: it says the day and the hour its parcel left.
+- [Open an old order](../parcel-dates/plan.md).
 - Press Help beside a full cart. The page opens next to it, and the cart stays.
 
 ## When you have a few minutes
@@ -110,24 +120,72 @@ const TODAY_WORDS = `**TL;DR**
 
 - Put the delivery date in the cart, since the hour an order comes in is known now.
 `;
+const SHOP = join(import.meta.dirname, "test/shop"); // Made-up pages of the made-up shop, drawn for this.
+// What went live on Today's front page, by the minute of the day it did. The log's own day begins at midnight and is told on other pages.
+const WENT = [40, 95, 200, 212, 260, 330, 345, 390, 475, 500, 505, 520, 535, 548, 560, 571, 640, 700];
 function today(home, put) {
   const page = (name) => `../${name}`,
+    size = [1280, 720],
+    picture = (name) => ({ src: page(`shop/${name}.webp`), size }),
+    stories = [
+      {
+        id: "ask-7",
+        title: "The order page says when a parcel left",
+        says: "The day and the time, under the parcel's number.",
+        link: page("parcel-dates/plan.md"),
+        picture: picture("parcel"),
+      },
+      {
+        id: "ask-8",
+        title: "The help pages open in the shop",
+        says: "They open beside the cart, which stays as it was.",
+        picture: picture("help"),
+      },
+      {
+        id: "invoices",
+        title: "Every invoice exports, also one with no email",
+        says: "The six that failed went out again.",
+        link: page("invoice-export/plan.md"),
+        picture: picture("invoices"),
+      },
+      { id: "ask-9", title: "The footer says this year", says: "It takes the year from the clock." },
+    ],
     facts = {
       waits: [
         { title: "41. Which date goes on a resent invoice?", link: page("invoice-export/report-failed-invoices.md") },
         { title: "Let the shop send mail from its own address", link: "https://domains.example.com/dns" },
       ],
       working: [
-        { title: "The menu stops jumping when you sign in", link: page("nav-flicker/plan.md") },
-        { title: "Why some invoices don't export" },
+        { title: "The menu stops jumping when you sign in", link: page("nav-flicker/plan.md"), by: "nav-flicker" },
+        { title: "Mail goes out from the shop's own address", by: "invoice-export" },
       ],
-      live: [
-        { title: "The order page says when a parcel left" },
-        { title: "The help pages open in the shop" },
-        { title: "The footer says this year" },
-      ],
+      live: stories,
+    },
+    before = {
+      day: theDay(Date.now() - 86_400_000),
+      title: "The menu knows who you are before it's drawn",
+      picture: picture("menu-after"),
+      next: {
+        says: "Read what the review of the menu found, since checkout waits for it.",
+        link: page("nav-flicker/plan.md"),
+      },
+    },
+    front = {
+      stories,
+      went: WENT.map((minutes, i) => [minutes, stories[i % stories.length].title]),
+      night: { from: 0, to: 0, shipped: 4, stories: stories.slice(1) },
+      working: facts.working,
+      under_way: 5,
+      waits: 2,
     };
-  put(join(home, "docs/today/plan.md"), withWords(filled("", facts, Date.now()), TODAY_WORDS));
+  mkdirSync(join(home, "docs/shop"), { recursive: true });
+  for (const name of readdirSync(SHOP)) copyFileSync(join(SHOP, name), join(home, "docs/shop", name));
+  put(
+    join(home, "docs/parcel-dates/plan.md"),
+    "# An order says when its parcel left\n\nVerdict: good, nothing for you\n\n![An order with the day and the hour](../shop/parcel.webp)\n",
+  );
+  const written = withWords(filled("", facts, Date.now()), TODAY_WORDS);
+  put(join(home, "docs/today/plan.md"), withFront(written, { ...front, says: headOf(written), before }));
   const days = Array.from({ length: 12 }, (_, i) => {
     const at = new Date(Date.now() - (i + 1) * 86_400_000);
     return {
@@ -137,7 +195,30 @@ function today(home, put) {
   });
   put(
     join(home, ".local/state/today", `${days[0].day}.md`),
-    `# ${days[0].title}\n\nVerdict: no question or request waits for you.\n\n**TL;DR**\n\n- The order page got its dates.\n`,
+    withFront(
+      `# ${days[0].title}\n\nVerdict: no question or request waits for you.\n\n**TL;DR**\n\n- ${before.title}.\n`,
+      {
+        says: {
+          title: before.title,
+          rest: "It waits for the session, so the links are right the first time. Six reviews came back clean.",
+        },
+        stories: [
+          {
+            id: "menu",
+            title: "The menu no longer jumps when you sign in",
+            says: "Gray bars hold its place until it knows.",
+            picture: {
+              src: `${home.replaceAll("\\", "/")}/docs/shop/menu-after.webp`,
+              size,
+            },
+          },
+        ],
+        went: WENT.slice(3, 11).map((minutes) => [minutes, "The menu no longer jumps when you sign in"]),
+        working: [],
+        under_way: 0,
+        waits: 0,
+      },
+    ),
   );
   put(
     join(home, ".local/bin/activity"),

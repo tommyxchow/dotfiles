@@ -4,6 +4,7 @@
 
 import { setOf } from "./sink-sessions.js";
 import { LONG, SENTENCE } from "./made-up.js";
+import { withFront } from "./shared/today-front.js";
 
 export const HOME = "C:/home",
   BOARD_FILE = `${HOME}/.local/state/hq/board.md`,
@@ -239,6 +240,45 @@ export const manyDocs = () => ({
     ]),
   ),
 });
+// The doc called Today, as bin/today.mjs keeps it: a busy day, or one nothing went live on. Its pictures would be read from a folder, so it has none.
+export function dayPage(isQuiet = false) {
+  const before = {
+      day: "2026-12-24",
+      title: "The menu knows who you are before it's drawn",
+      next: { says: "Read what the review of the menu found.", link: null },
+    },
+    story = (id, title, says) => ({ id, title, says, link: null }),
+    stories = [
+      story("a", "The order page says when a parcel left", "The day and the time, under the parcel's number."),
+      story("b", "The help pages open in the shop", "They open beside the cart, which stays as it was."),
+      story("c", LONG, SENTENCE),
+      story("d", "The footer says this year", "It takes the year from the clock."),
+    ];
+  const front = isQuiet
+    ? { stories: [], went: [], working: [], under_way: 0, waits: 0, before }
+    : {
+        says: {
+          title: "Nobody has to ask where their parcel is",
+          rest: "Orders say when they left, and help opens beside the cart.",
+        },
+        stories,
+        went: [400, 505, 510, 700, 790, 800, 815, 900].map((minute, i) => [minute, stories[i % 4].title]),
+        night: { shipped: 3, stories: [stories[1]] },
+        working: [{ title: "The menu stops jumping when you sign in", by: "nav-flicker", link: null }],
+        under_way: 4,
+        waits: 2,
+        before,
+      };
+  const words = isQuiet
+    ? "Nothing went live."
+    : "Nobody has to ask where their parcel is.\n\n## Worth trying now\n\n- [Open an old order](../nav-flicker/plan.md).\n- Press Help beside a full cart.\n\n## What I'd do tomorrow\n\n- Put the delivery date in the cart.";
+  return {
+    "today/plan.md": [
+      withFront(`# Today, Friday, December 25\n\nVerdict: good, nothing for you\n\n${words}\n`, front),
+      5,
+    ],
+  };
+}
 const BOARD = `# Board
 
 ## Needs you

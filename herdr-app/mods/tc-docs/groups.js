@@ -219,18 +219,21 @@ export class Groups {
   }
 
   // The small copy of a picture, or null until there is one. Drawn from the whole file, eleven 4K pictures would hold 360 MB.
-  smallOf(path, size, cx) {
+  // `as` is another size to have one at, as { wide, high, name }, and its file has that name.
+  smallOf(path, size, cx, as = undefined) {
     if (!path) return null;
-    if (!this.small.has(path)) {
-      const { wide, high } = smallSize(size),
+    const name = as?.name ?? "small",
+      key = as ? `${path}|${name}` : path;
+    if (!this.small.has(key)) {
+      const { wide, high } = as ?? smallSize(size),
         make = size && size.width > 3 * wide;
-      this.small.set(path, make ? null : path);
+      this.small.set(key, make ? null : path);
       if (make) {
-        this.waiting.push({ path, width: 2 * wide, height: 2 * high });
+        this.waiting.push({ path, key, name, width: 2 * wide, height: 2 * high });
         this.make(cx);
       }
     }
-    return this.small.get(path);
+    return this.small.get(key);
   }
   make(cx) {
     if (this.making) return;
@@ -239,22 +242,22 @@ export class Groups {
       const home = appHome().replace(/\\/g, "/"),
         folder = this.waiting[0].path.split("/")[0],
         there = async () => new Set(await fs.readdir(`${home}/${folder}`).catch(() => [])),
-        nameOf = (path) => path.replace(/\.\w+$/, "-small.png");
+        nameOf = ({ path, name }) => path.replace(/\.\w+$/, `-${name}.png`);
       await cx.sleep(0); // The rest of the group is asked for in the same draw.
       while (this.waiting.length) {
         const some = this.waiting.splice(0, FEW),
           before = await there(),
-          jobs = some.filter(({ path }) => !before.has(nameOf(path).split("/").at(-1)));
+          jobs = some.filter((one) => !before.has(nameOf(one).split("/").at(-1)));
         if (jobs.length)
           await helperOnPc(
             "tc-side/small-picture.mjs",
             [
               JSON.stringify(
-                jobs.map(({ path, width, height }) => ({
-                  from: `${home}/${path}`,
-                  to: `${home}/${nameOf(path)}`,
-                  width,
-                  height,
+                jobs.map((one) => ({
+                  from: `${home}/${one.path}`,
+                  to: `${home}/${nameOf(one)}`,
+                  width: one.width,
+                  height: one.height,
                 })),
               ),
             ],
@@ -262,8 +265,8 @@ export class Groups {
           ).catch((e) => console.log(`tc-docs: no small pictures: ${e?.message ?? e}`));
         const now = await there();
         // One that couldn't be made is drawn as it is.
-        for (const { path } of some)
-          this.small.set(path, now.has(nameOf(path).split("/").at(-1)) ? nameOf(path) : path);
+        for (const one of some)
+          this.small.set(one.key, now.has(nameOf(one).split("/").at(-1)) ? nameOf(one) : one.path);
         cx.notify();
       }
       this.making = false;
