@@ -21,6 +21,7 @@ import { asSquares, codeMarks, readIn, softMarks } from "./soft-marks.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
 import { TEXT, ROW, ICON, FLOAT_PAD, UI_FONT, lookOf, seenOver } from "./look.js";
 import { OVER, PULSE } from "./skeleton.js";
+import { partOf } from "./stalls.js";
 import { tipOn, tipRoom } from "./tip.js";
 import { hushed } from "./quiet.js";
 
@@ -1407,10 +1408,12 @@ export class Pieces {
       };
       // What's just above comes first, so scrolling up finds it there, and then what's below.
       const near = aim.length ? Math.max(...aim) : from;
-      let i = near,
-        up = near - 1;
-      while (up >= 0 && measure(up)) up--;
-      if (up < 0) while (i < all && measure(i)) i++;
+      partOf("a page", "its parts out of sight, to measure them", () => {
+        let i = near,
+          up = near - 1;
+        while (up >= 0 && measure(up)) up--;
+        if (up < 0) while (i < all && measure(i)) i++;
+      });
     }
     this.span = { from, to, all, tall, y, now, rest };
     this.where = where;

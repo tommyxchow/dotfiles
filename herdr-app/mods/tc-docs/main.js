@@ -487,7 +487,7 @@ import {
 } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { down, goesFree, isOnItsWay, standsAt, staysAt } from "./shared/stays-down.js";
-import { asksFor, counts as inLog, job } from "./shared/stalls.js";
+import { asksFor, counts as inLog, job, laps, partOf } from "./shared/stalls.js";
 import { earlier, lasting, lendTo, sizeAs, trying } from "./shared/carry-on.js";
 import { chosenWords, forgetChosen, pretty } from "./shared/pretty.js";
 import { watchFolder } from "./shared/where.js";
@@ -8646,6 +8646,7 @@ export default class Docs extends View {
     ];
   }
   page(t, doc, cx) {
+    const lap = laps("tc-docs"); // Each piece of a doc's draw has a name in the log.
     // Aa here or on another page changes it, and the text above would push what's being read away.
     if (this.font && this.font !== pageFont()) this.holdPlace();
     this.font = pageFont();
@@ -8717,11 +8718,15 @@ export default class Docs extends View {
           .pt(this.top())
           .child(this.header(t, doc, column)),
       );
+    lap("a doc, getting ready");
     const pieces = this.inTime(doc, cx, (i) =>
-        i ? child(i, apart(i - 1, this.seated(t, doc, i - 1, across, cx))) : header(),
+        i
+          ? child(i, apart(i - 1, this.seated(t, doc, i - 1, across, cx)))
+          : partOf("tc-docs", "a doc's header", header),
       ),
       [anchor] = this.anchors(doc);
-    return v_flex()
+    lap("a doc's parts");
+    const page = v_flex()
       .id(`page-${doc.key}|${LOADED}`)
       .flex_1()
       .min_h(0)
@@ -8777,6 +8782,8 @@ export default class Docs extends View {
       )
       .children(this.floats(t, doc, now, across))
       .children(this.quoteButton(t, doc));
+    lap("a doc, what's around its parts");
+    return page;
   }
 
   // The one bar of a doc, at the page's foot on every doc, short or long, so it's always on the same spot. It's there as
