@@ -3885,6 +3885,27 @@ test("the day before is there with no history to keep it, or one that can't just
   assert.match(openedIn(stuck, "2026-12-18"), /last words/);
 });
 
+test("the day before is told by its recap, on Today and on its own page", () => {
+  const home = docsHome({ "docs/today/plan.md": "# Today, December 18\n\n- What HQ said by noon.\n" });
+  cli(["today"], { home });
+  assert.doesNotMatch(todayIn(home), /Yesterday/, "none yet");
+  const said = cli(
+    [
+      ...["summary", "--theme", "Checkout became one page", "--happened", "Paying broke once. It works again."],
+      ...["--day", "2026-12-18"],
+    ],
+    { home },
+  );
+  assert.equal(said.status, 0, said.stderr);
+  assert.match(
+    todayIn(home),
+    /## Yesterday\n\n\*\*Checkout became one page\*\*\n\nPaying broke once\\. It works again\\.\n$/,
+  );
+  const page = openedIn(home, "2026-12-18");
+  assert.match(page, /^# Friday, December 18\n\n\*\*TL;DR\*\*\n\n\*\*Checkout became one page\*\*\n\nPaying broke/);
+  assert.doesNotMatch(page, /by noon/, "one text and not two");
+});
+
 test("a day whose page was deleted since, or was called only Today, is among the earlier ones", () => {
   const page = "docs/today/plan.md",
     home = docsHome({ [page]: "# Today, December 18\n\n- Its words.\n" });
