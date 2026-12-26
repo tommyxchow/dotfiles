@@ -1635,3 +1635,18 @@ test("on the hills HQ has its cap, and one that's only called hq is like anyone 
   assert.deepEqual(capsOf({ "tc.agent": "hq" }), [["t1", true]]);
   assert.deepEqual(capsOf({}), []);
 });
+
+test("Home's cards stand in the order of the sidebar's groups: those at work come before a finished one", async () => {
+  const states = { t1: "idle", t2: "done", t3: "working", t4: "blocked" };
+  reset({
+    agents: Object.entries(states).map(([address, state]) => agent(address, state)),
+    terminals: Object.keys(states).map((address) => ({ address, state: "live" })),
+    spaces: space(Object.keys(states).map((address) => `tab-${address}`)),
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    list = new AgentList(context().cx, false);
+  assert.deepEqual(
+    list.forHome().map(({ address }) => address),
+    ["t4", "t3", "t2", "t1"],
+  );
+});

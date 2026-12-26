@@ -122,6 +122,7 @@ import { asksFor } from "./shared/stalls.js";
 import { tipOn } from "./shared/tip.js";
 import { tell, toldKept } from "./shared/tell.js";
 import {
+  GROUPS,
   YOURS,
   groupOf,
   headColor,
@@ -1577,7 +1578,7 @@ export class AgentList {
     }));
     return [...own, ...hqs];
   }
-  // What the Home page shows of them (shared/home-data.js), worst first.
+  // What the Home page shows of them (shared/home-data.js), in the order of the sidebar's groups and in each the worst first.
   // With `helpers` it has every agent's, which only a window opened on one asks for.
   forHome(some = (_agent) => true, how = {}) {
     return this.everyone(how)
@@ -1610,7 +1611,13 @@ export class AgentList {
           ...(k && this.work ? this.work.more(k, work) : { finished: null, work: [], context: null, did: [] }),
         };
       })
-      .sort((a, b) => urgency(b.state) - urgency(a.state) || (b.since ?? 0) - (a.since ?? 0) || b.born - a.born);
+      .sort(
+        (a, b) =>
+          GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) ||
+          urgency(b.state) - urgency(a.state) ||
+          (b.since ?? 0) - (a.since ?? 0) ||
+          b.born - a.born,
+      );
   }
 
   // Those the Inbox has a card for: stopped on a prompt, or waiting on you with nothing else there to say so.
