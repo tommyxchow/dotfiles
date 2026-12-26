@@ -5,7 +5,6 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { home } from "herdr";
-import * as fs from "fs/promises";
 import { ACTIVITY_DIR, dayIn, dayOf } from "./shared/activity.js";
 import { iconButton, textButton } from "./shared/buttons.js";
 import { daysAgo, longDay } from "./shared/format.js";
@@ -14,6 +13,7 @@ import { FLOAT_ENDS, FLOAT_PAD, ICON, ROW, TEXT, lookOf, mix, nested } from "./s
 import { Menu } from "./shared/menu.js";
 import { only } from "./shared/projects.js";
 import { lights } from "./shared/motion.js";
+import { readdir } from "./shared/where.js";
 import { weekWords } from "./activity-week.js";
 import { TINTS } from "./activity-month.js";
 import { monthStart, monthWords, weeksIn } from "./month-days.js";
@@ -59,7 +59,7 @@ export class Dates extends Menu {
       this.calendar.month.recall();
       this.learn(); // At the press, since a draw has no time for it.
       cx.spawn(async (cx) => {
-        const files = await fs.readdir(`${home().replace(/\\/g, "/")}/${ACTIVITY_DIR}`).catch(() => []);
+        const files = await readdir(`${home().replace(/\\/g, "/")}/${ACTIVITY_DIR}`).catch(() => []);
         this.files = new Set(
           files
             .map((file) => (typeof file === "string" ? file : file.name))

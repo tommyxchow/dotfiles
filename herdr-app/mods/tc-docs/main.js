@@ -3293,12 +3293,13 @@ export default class Docs extends View {
   placeLeft() {
     const doc = this.doc(),
       at = doc && standsAt(this.scrolls.get(doc.key)),
-      // Activity starts on today again, and how far down it was on another day says nothing there.
-      pages = ["list", ANALYTICS, ...(this.activity.dayAt === null && this.activity.before === null ? [ACTIVITY] : [])];
+      // A search starts over, and how far down it was in one says nothing about the day under it.
+      pages = ["list", ANALYTICS, ...(this.activity.before === null ? [ACTIVITY] : [])];
     // Null for a page from before the last copy, whose scrolls Herdr let go of.
     if (!standsAt(this.scrolls.get("list"))) return null;
     return {
       pages: pages.map((key) => [key, standsAt(this.scrolls.get(key))]),
+      day: this.activity.dayAt,
       home: [...this.home.scrolls].map(([key, scroll]) => [key, standsAt(scroll)]),
       open: unfoldedOn(this.home),
       doc: at && { key: doc.key, hash: doc.hash, at },
@@ -3311,6 +3312,7 @@ export default class Docs extends View {
     if (!place && !this.standsAs) return;
     this.standsAs = place ? pane : null;
     unfold(this.home, place?.open);
+    this.activity.dayAt = place?.day ? this.activity.asDay(place.day) : null;
     const doc = this.doc();
     for (const [scrolls, places] of [
       [this.scrolls, new Map(place?.pages)],

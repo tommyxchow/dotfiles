@@ -347,6 +347,12 @@ export class ActivityPage {
     const reading = this.reading && this.log.entries.find((one) => one.id === this.reading);
     if (reading) this.fetch(reading, cx);
     if (!this.wanted || !this.log.ready) return;
+    if (this.wanted.newest) {
+      const { newest } = this.wanted;
+      this.wanted = null;
+      this.toNewest(newest);
+      return cx.notify();
+    }
     const { id, report, kind = this.kind, day } = this.wanted;
     if (day != null && this.coming()) return; // It's looked for once that day is read.
     // What was open can be a story too, which goes by an id of its own once it has more than one entry.
@@ -394,10 +400,16 @@ export class ActivityPage {
   showKind(kind, cx) {
     this.latest();
     this.pick(kind);
-    if (kind) this.dayAt = this.asDay(this.newestBefore(later(Date.now(), 1), kind) ?? Date.now());
+    this.wanted = null;
+    // A command can come before the log is read, and it's found then.
+    if (kind && this.log.ready) this.toNewest(kind);
+    else if (kind) this.wanted = { newest: kind };
     this.open(null); // It was opened for something else, and would stand open among these.
     this.toTop = true;
     cx.notify();
+  }
+  toNewest(kind) {
+    this.dayAt = this.asDay(this.newestBefore(later(Date.now(), 1), kind) ?? Date.now());
   }
   latest() {
     this.calendar.show("day");
@@ -603,6 +615,7 @@ export class ActivityPage {
   }
   // Goes to the day `at` is on, with what's picked still picked.
   goDay(at, cx) {
+    this.wanted = null; // What was still looked for on another day.
     this.dayAt = this.asDay(at);
     this.open(null);
     this.tried = null;
@@ -762,20 +775,24 @@ export class ActivityPage {
         : { all: this.ours(this.told().single.filter(within)), more: this.log.more },
       days = searching ? new Set(all.map((row) => dayOf(row.at))) : new Set([on]),
       found = this.kindsBy(all),
-      stories = searching ? [] : this.ours(this.told().stories.filter(({ day }) => day === on)),
-      // Each number is how many rows its press shows: a day's are its stories, and one kind's are single entries.
-      many = searching ? all.length : stories.length,
+      told = searching ? [] : this.ours(this.told().stories.filter(({ day }) => day === on)),
+      // A decision goes by its session's project and its story by where that shipped to, so a day can have only the decision in this one.
+      alone = searching || told.length ? [] : KINDS.flatMap(({ id }) => found.flatMap((kinds) => kinds[id])),
+      // What All shows: a day's stories, and in a search what it found, where a request stands for what's in it.
+      whole = searching
+        ? this.ours(this.hits).filter((row) => days.has(dayOf(row.at)))
+        : told.length
+          ? told
+          : alone.sort((a, b) => b.at - a.at),
+      // Each number is how many rows its press shows, and one kind's are single entries.
+      many = whole.length,
       // A day has every kind over it, also those it has nothing of, so they stand still as you go from day to day.
       kinds = KINDS.filter(({ id }) =>
         searching ? found.some((kinds) => kinds[id].length) : this.log.entries.length > 0,
       ).map((kind) => [kind, found.reduce((sum, kinds) => sum + kinds[kind.id].length, 0)]);
     const kind = kinds.some(([one]) => one.id === this.kind) ? this.kind : null,
       byStory = !kind && !searching;
-    const shown = byStory
-      ? stories
-      : kind
-        ? found.flatMap((kinds) => kinds[kind])
-        : this.ours(this.hits).filter((row) => days.has(dayOf(row.at)));
+    const shown = kind ? found.flatMap((kinds) => kinds[kind]) : whole;
     // The last day before it that has any of what's picked, for the way on.
     const older = searching ? null : this.newestBefore(starts, kind),
       isFirst = !searching && !more && (kind ? this.newestBefore(starts) : older) === null;
