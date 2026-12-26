@@ -12,7 +12,7 @@ import { ROW, TEXT, lookOf } from "./shared/look.js";
 import { bar, block, fainter } from "./shared/skeleton.js";
 import { tipOn } from "./shared/tip.js";
 import { requestsAs } from "./asked-board.js";
-import { GAP, MOST, PAD } from "./board-strip.js";
+import { GAP, PAD } from "./board-strip.js";
 import { MARKS, NAMES, UNDER, barsOf, cornersOf, drawBoard } from "./board-view.js";
 import { WORDS, heading, section } from "./home-parts.js";
 import { LEAD } from "./home-style.js";
@@ -31,9 +31,7 @@ export const NAME = "Your requests",
   SAYS = "What you asked for in chat, where it stands, and what came of it";
 const LABEL_MOST = 18,
   WORDS_LEAST = Math.ceil(textPx(NAME, LEAD) * 1.06 + 8 + textPx("88 open", LEAD)), // So the switch is in one place whichever list is up.
-  HEAD_LEAST = 420, // A narrower page has no room for the arrows beside the switch, and a swipe goes on all the same.
-  COLUMNS_MOST = 7, // Your requests', with something in each.
-  WIDER = 500; // A page wider than its two columns by this has room for more of the board, and lays it out from further left.
+  HEAD_LEAST = 420; // A narrower page has no room for the arrows beside the switch, and a swipe goes on all the same.
 
 // Which of them shows, kept on this computer. One that isn't there any more is the board, since that's the nearest to it.
 export const askedAs = (other) => {
@@ -42,16 +40,12 @@ export const askedAs = (other) => {
 };
 export const keepAskedAs = (id) => localStorage.setItem(KEPT, id);
 
-// How a page lies with a board on it, from `layoutOf`: `board` is { left, room, beyond }, all the page's width from its edge on, and with two columns
-// what's over it is as wide as both.
-export function boardAt(at, width) {
-  const both = at.two ? at.main + at.gap + at.side : at.main,
-    edge = Math.min(at.left, 76),
-    most = Math.min(width - 2 * edge, COLUMNS_MOST * (MOST + GAP) - GAP),
-    room = most >= both + WIDER ? most : both,
-    left = room > both ? Math.floor((width - room) / 2) : at.left;
-  return { ...at, left, both, board: { left, room, beyond: width - left - room } };
-}
+// How a page lies with a board on it, from `layoutOf`: as with a list, so nothing around it moves as you switch. `board` is { left, room, beyond }. It has
+// the wide column, and beside nothing it goes sideways to both edges of the page.
+export const boardAt = (at, width) => ({
+  ...at,
+  board: { room: at.main, ...(at.two ? { left: 0, beyond: 0 } : { left: at.left, beyond: width - at.left - at.main }) },
+});
 
 // The heading, the same over the list and the board. The switch comes right after the words and not at the page's edge, which is somewhere else in each,
 // so it stays under the pointer that pressed it.

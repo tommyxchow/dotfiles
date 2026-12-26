@@ -80,7 +80,7 @@ export function today(view) {
   if (!at.two || !log.ready) return null; // Until the log is read it has its bars (home-skeleton.js).
   const path = todayAt(),
     shown = numbersIn(log);
-  if (!shown.length && (!path || at.board)) return null; // A board has the way there at the headline.
+  if (!shown.length && !path) return null;
   view.lists?.("today", () =>
     shown.length
       ? shown.map(({ says, n }) => ({ lines: [drawnPx(says, TEXT)], end: figuresPx(n, TEXT), up: LINE_PAD }))

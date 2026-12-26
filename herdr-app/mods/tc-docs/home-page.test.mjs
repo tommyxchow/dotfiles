@@ -158,7 +158,7 @@ test("Today stands over the side column with a few numbers under it, and each li
   assert.equal(quiet.at("section-today"), null, "unpinned");
 });
 
-test("with no side column beside the headline only the way to Today is at its end, and a board keeps the numbers under it", async () => {
+test("with no side column beside the headline only the way to Today is at its end, and a board leaves it where a list has it", async () => {
   const noon = new Date(2026, 11, 24, 12).getTime(),
     at = (width) => mod({ ...withToday(asks([doc(1)]), work()), now: noon, entries: [tookIn(42, noon - 2)], width }),
     { request } = await import("../../shared/pages.js"),
@@ -169,19 +169,32 @@ test("with no side column beside the headline only the way to Today is at its en
   assert.equal(request().path, TODAY_PATH);
   const board = await at(1500);
   board.click("asked-as-board");
-  assert.ok(find(board.at("section-needs"), "today-doc"));
+  assert.equal(board.at("today-doc"), null);
   assert.match(text(board.at("home-side-0")), /^TodayOpenUsual time to ship42m/);
-  const bare = await mod({
-    ...withToday(asks([doc(1)]), work()),
-    now: noon,
-    entries: [],
-    asked: [want(1, "next")],
-    width: 1500,
-  });
-  assert.ok(bare.at("section-today"));
-  bare.click("asked-as-board");
-  assert.ok(find(bare.at("section-needs"), "today-doc"));
-  assert.equal(bare.at("section-today"), null, "with no numbers the way at the headline is enough");
+});
+
+test("switching between the list, the board and the timeline moves and draws nothing else", async () => {
+  for (const width of [1490, 1040, 700]) {
+    const page = await mod({
+        ...withToday(asks([doc(1)]), work()),
+        asked: [want(1, "needs-you"), want(2, "working"), want(3, "next"), want(4, "live", HOUR)],
+        entries: [tookIn(42, Date.now() - 2)],
+        width,
+        height: 1080,
+      }),
+      around = () => {
+        page.draw();
+        return ["home-main", "section-needs", "today-doc", "section-today", "home-side-0"].map((id) => {
+          const el = page.at(id);
+          return el && [id === "home-main" ? null : text(el), ...["w", "pt"].map((name) => style(el, name))];
+        });
+      },
+      was = around();
+    for (const id of ["board", "timeline", "list", "board"]) {
+      page.click(`asked-as-${id}`);
+      assert.deepEqual(around(), was, `${id} at ${width}`);
+    }
+  }
 });
 
 test("the way to Today goes before a word of the headline or its line is cut", async () => {

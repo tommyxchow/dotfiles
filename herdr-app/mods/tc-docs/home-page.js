@@ -845,10 +845,10 @@ export class HomePage {
       as = (part) => (part === asked && at.board ? board : part),
       over = at.board ? SECTIONS.main.slice(0, SECTIONS.main.indexOf(asked) + 1) : [],
       drawn = [],
-      draw = (sections, by = view) =>
+      draw = (sections) =>
         sections
           .map((part) => {
-            const el = this.part(t, by, as(part), cx),
+            const el = this.part(t, view, as(part), cx),
               rings = el && MEASURED.has(as(part)); // What turns on a board stands still there.
             if (rings) drawn.push(part);
             const all = rings ? this.rings.over(t, part.name, el, this.skeleton.lifts(part.name)) : el;
@@ -862,9 +862,7 @@ export class HomePage {
         .flex_none()
         .gap(at.short ? SECTION_SHORT : SECTION)
         .children(parts);
-    // A board has the room of both columns, and so has what's over it. The rest comes under it, beside the side column as ever.
-    const wide = at.two ? draw(over, { ...view, at: { ...at, main: at.both } }) : [],
-      main = draw(SECTIONS.main.slice(at.two ? over.length : 0));
+    const main = draw(SECTIONS.main);
     this.rings.at = {
       top: view.top,
       gap: at.short ? SECTION_SHORT : SECTION,
@@ -888,14 +886,12 @@ export class HomePage {
       );
     }
     const side = sides.map((parts, i) => comes(column(parts, at.side, `home-side-${i}`)));
-    if (at.two) {
-      const both = h_flex()
+    if (at.two)
+      return h_flex()
         .items_start()
         .gap(at.gap)
-        .children(main.length || !at.board ? [column(main, at.main)] : [])
-        .children(side.map((one) => (at.board ? one : one.pt(4)))); // Its first heading is level with the headline.
-      return at.board ? column([...wide, both], at.both) : both;
-    }
+        .child(column(main, at.main))
+        .children(side.map((one) => one.pt(4))); // Its first heading is level with the headline.
     return column([...main, ...(side.length ? [h_flex().items_start().gap(at.gap).children(side)] : [])], at.main);
   }
 

@@ -31,7 +31,7 @@ const want = (number, stands, ago = 2 * HOUR, more = {}) => ({
 const LOOKED = { "home.looked": JSON.stringify({ since: Date.now() - HOUR, at: Date.now() }) },
   BOARD = { ...LOOKED, "home.asked": "board" };
 // Half of a 4K screen with the sidebar open, as the page has it.
-async function mod(list, { localStorage = BOARD, width = 1084, height = 1650, ...state } = {}) {
+async function mod(list, { localStorage = BOARD, width = 1500, height = 1650, ...state } = {}) {
   const held = { list },
     page = await homePage({
       shared: { [NEEDS]: { at: Date.now(), ...CLEAR }, [WORK]: { at: Date.now(), agents: [], loose: [] } },
@@ -192,6 +192,7 @@ test("the columns are the list's groups by the same names, in the order work goe
   assert.deepEqual(inBoard, ["Not started21 starts later", "Working1", "Needs you1", "Finished2"]);
   assert.deepEqual(cards(page, "next"), ["asked-5", "asked-2"], "one that waits for a date is last");
   assert.match(text(page.at("asked-2")), /From \w+ \d+$/, "and says from when, as in the list");
+  page.it.board.strip.go(1, page.cx); // It doesn't fit beside the others.
   assert.deepEqual(cards(page, "finished"), ["asked-6", "asked-1"]);
   assert.ok(page.at("new-asked-6"));
   page.click("asked-as-list");
@@ -470,11 +471,9 @@ test("a page that's moving goes on as a column comes under the pointer, till the
 test("a swipe sideways over a long column moves the board, and the column not a pixel", async () => {
   const { page } = await longOne([...forty(), want(50, "working"), want(51, "needs-you"), want(52, "answered")]),
     { strip } = page.it.board;
-  if (!strip.fits) {
-    const was = strip.at;
-    assert.deepEqual(turnOver(page, "next", 0, { x: -90 }), { column: 0, page: 0 });
-    assert.ok(strip.at > was);
-  }
+  assert.equal(strip.fits, false);
+  assert.deepEqual(turnOver(page, "next", 0, { x: -90 }), { column: 0, page: 0 });
+  assert.ok(strip.at > 0);
   const { page: one } = await longOne();
   assert.ok(one.it.board.strip.fits);
   assert.equal(turnOver(one, "next", 0, { x: -90 }).column, 0, "nor with nowhere for the board to go");
