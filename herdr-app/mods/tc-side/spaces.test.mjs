@@ -318,15 +318,15 @@ test("the line under Spaces drags it taller or shorter, saved once it's let go",
     find(draw(), "sheet-spaces-part").handlers.on_window_mouse_move({ position: { x: 0, y }, pressed_button }, cx);
   grip().handlers.on_mouse_down({ position: { x: 0, y: 500 } }, cx);
   move(400);
-  assert.equal(most(), 235 - 50, "where the pointer is, in the layout's px");
+  assert.equal(most(), 225 - 50, "where the pointer is, in the layout's px");
   assert.equal(saved(), undefined, "saving draws every panel, so not on each step");
   move(-900);
   assert.equal(most(), 63, "never up to its heading, which would look folded");
   move(440);
   find(draw(), "sheet-spaces-part").handlers.on_window_mouse_up({}, cx);
-  assert.deepEqual(saved(), { cap: 205 });
+  assert.deepEqual(saved(), { cap: 195 });
   move(100);
-  assert.equal(most(), 205, "let go");
+  assert.equal(most(), 195, "let go");
   press();
   over();
   assert.equal(grip(), null, "folded there is nothing to give room to");

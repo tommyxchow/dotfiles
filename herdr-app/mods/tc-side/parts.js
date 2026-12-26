@@ -30,8 +30,9 @@ export const LINE_PX = 18;
 export const HEADING_TOP = 8,
   HEADING_BOTTOM = 2,
   LIST_END = HEADING_TOP; // Under the last thing in the sidebar.
-// Over the line that parts two sections, so there's about twice as much between them as between the groups in one.
-export const SECTION_END = 16;
+// Over the line that parts two sections. From the letters over it to the line is as far as from there to the next heading's, since a row has as much
+// room under its words as a heading has over its own, and some more (Tommy, 12/25: "make sure we're all even").
+export const SECTION_END = 6;
 // A heading inside a list, like Needs you: lower than a section's and nearer its own rows than the ones above.
 export const GROUP_TOP = 10,
   GROUP_H = 24;
