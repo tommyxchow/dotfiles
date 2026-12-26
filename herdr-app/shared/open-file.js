@@ -81,6 +81,16 @@ export async function isMissing(path) {
     return !isOutside(e);
   }
 }
+// Whether macOS would ask the person before anything looks at `path`, for what no press asked for. One in the same folder as `from`, a doc that's
+// open, has its yes already.
+const ASKED_FOR = ["downloads", "desktop", "documents", "pictures", "movies", "music", "library"];
+export function isAskedFor(path, from, { home: at = home(), platform = window()?.platform } = {}) {
+  const topOf = (one) => {
+    const [is, own] = [one ?? "", at].map((it) => it.replaceAll("\\", "/").toLowerCase());
+    return is.startsWith(`${own}/`) ? is.slice(own.length + 1).split("/")[0] : null;
+  };
+  return platform === "macos" && ASKED_FOR.includes(topOf(path)) && topOf(path) !== topOf(from);
+}
 // Which of some paths are missing for sure, with each folder read once. One that can't be read says nothing of what's in it, unless it's missing itself.
 const NO_FOLDER = /os error [23]\b|no such|cannot find|not found|ENOENT|ENOTDIR/i;
 export async function missingOf(paths) {
