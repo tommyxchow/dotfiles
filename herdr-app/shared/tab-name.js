@@ -63,6 +63,8 @@ function cut(name, room, parts, least) {
   const { head, fades } = fading(shown);
   return { all, head: start + head, fades };
 }
+// The least room a name is whole in.
+export const namePx = (name, size) => Math.floor(textEm(name) * size * drawn(name)) + 1;
 // Whether a name is cut there, for the tooltip that says it whole.
 export const isCut = (name, room, size) => cutAt(name, room, size).head !== name;
 

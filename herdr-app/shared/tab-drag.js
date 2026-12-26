@@ -163,9 +163,8 @@ export class TabDrag {
 
   // The stretch of the tabs that shows, of `all` px.
   view(all) {
-    const start = this.strip.px,
-      { pitch, whole } = this.strip;
-    return { start, end: pitch ? start + whole * pitch : all };
+    const start = this.strip.px;
+    return { start, end: Math.min(all, start + this.strip.seen) };
   }
 
   // Puts the dragged tab `by` from where it was pressed, inside what shows of the strip, and works out where it lands.
@@ -289,15 +288,17 @@ export class TabDrag {
     return sent.map((id) => tabs.find((tab) => idOf(tab) === id));
   }
 
-  // The row as it's about to be drawn: its tabs in order, each `pitch` from the next.
-  lay(ids, pitch, cx) {
+  // The row as it's about to be drawn: its tabs in order, and how far each is from the next, by its id.
+  lay(ids, takes, cx) {
     // It closed, or another row came up, mid-drag.
     if (this.press && !ids.includes(this.press.id)) this.press = null;
     if (this.rest && !ids.includes(this.rest.id)) this.rest = null;
-    // Tabs that take another width are all at their new place at once: they'd lie apart, or over each other, on a slide there.
-    if (this.widths.size && this.widths.values().next().value !== pitch) this.drawnAt.clear();
+    // Tabs that take another width as one comes or goes are all at their new place at once: they'd lie apart, or over each other, on a slide
+    // there. One that only moves slides, also where it gets narrower with it, as one does that was just pinned.
+    const isMove = ids.length === this.ids.length && ids.every((id) => this.widths.has(id));
+    if (!isMove && ids.some((id) => this.widths.has(id) && this.widths.get(id) !== takes.get(id))) this.drawnAt.clear();
     this.ids = ids;
-    this.widths = new Map(ids.map((id) => [id, pitch]));
+    this.widths = takes;
     this.settle(ids, cx);
     const drag = this.isOn ? this.press : null,
       { rest } = this,

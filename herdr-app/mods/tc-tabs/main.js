@@ -11,15 +11,16 @@
 // - A tab's name, picture and mark come from shared/tab.js: an agent is called and marked as its row in the sidebar is, a shell
 //   by its folder, and Home and Docs have their icons. Every icon keeps its color (Herdr fades those of closed tabs).
 // - A closed tab under the pointer lights up as a row does, and the open one stands clear of the sheet, with an edge of its own (Herdr's joins it).
-// - Every tab is one width, open or closed and whatever it says, so opening another moves none of them (Herdr's are as wide as their names,
-//   and the open one about 38px wider). Every tab ends in one slot: its mark, or else a × (Herdr has a × on the open tab only).
+// - A tab is as wide as its name, its mark and its ×, open or closed, so opening another moves none of them (Herdr's open one is about 38px
+//   wider). Every tab ends in one slot: its mark, or else a × (Herdr has a × on the open tab only).
 // - Color on a tab says how it's doing and nothing else: a red tint and a dot while it needs you, a check once it
 //   finished and until you look, amber while it works (Herdr has a mark on each, and no fill).
 // - Resting on an agent's tab opens the card its row in the sidebar has. The Docs tab goes by the doc in it, or by one that
 //   began to ask while it was behind another, with the dot and the tint an agent's has, or how many ask (shared/doc-tab.js). Every tooltip is ours (shared/tip.js), and any other tab's says its full name where that's cut
 //   (Herdr's is the open tab's name).
-// - No tab changes width while the pointer is on the row, so closing one after another stays under it.
-// - With less room they all get narrower together, and then the row goes sideways and rests on whole tabs (shared/tab-strip.js): a
+// - No tab changes width while the pointer is on the row, but the one that comes where another closed is as wide as that one was, so closing one
+//   after another stays under it.
+// - With less room the widest get narrower first, and then the row goes sideways and rests on whole tabs (shared/tab-strip.js): a
 //   thumb wheel, a swipe or Shift with the wheel moves it, and a plain wheel still goes from tab to tab. Herdr's row fades the
 //   tab it cuts at each end, and has a count of the hidden ones there.
 // - The new tab menu and the list of tabs hang under their button (Herdr's open over it, at the pointer), and
@@ -87,7 +88,7 @@ import { keysFor } from "./shared/shortcut.js";
 import { hear, tell, told } from "./shared/tell.js";
 import { tipOn } from "./shared/tip.js";
 import { rename, renameHere } from "./shared/rename.js";
-import { isCut, tabName } from "./shared/tab-name.js";
+import { isCut, namePx, tabName } from "./shared/tab-name.js";
 import { TabDrag } from "./shared/tab-drag.js";
 import { NARROW, TAB_MOST, TabStrip } from "./shared/tab-strip.js";
 import { SIDEBAR, findNode, lightsRoom, rememberWidth, toggleSidebar } from "./shared/sidebar.js";
@@ -149,6 +150,8 @@ const WHERE_MOST = 340,
 // words are here too. The tabs leave this much for it,
 // whatever it says and also beside a split, so none of them moves as you go from one to another. The three that show at the least come first.
 const PLACE = 90;
+// Its session's two names beside each other.
+const bothPx = ({ name, quiet }) => Math.ceil(textPx(name, TEXT) * 1.04) + QUIET_GAP + textPx(quiet, TEXT);
 const openTabs = (n) => count(n, "open tab");
 
 // How large a tab's × is.
@@ -210,13 +213,12 @@ export default class Tabs extends View {
       },
       off: {
         takes: ({ id, grab, far }, { position: at, bounds: row }) =>
-          takeOff(id, { grab, look: this.closed, at, row, far }),
+          takeOff(id, { grab, look: this.lookOf({ id, active: false }), at, row, far }),
         back: putBack,
         drop: letGo,
       },
     });
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
-    this.squeezed = false; // Whether tabs are too narrow for their usual insides.
     takeOver("the row of tabs", this, [], ["rowWidth"]); // Or its first draw after an update lays tabs and a notice over each other.
     startCounting(cx);
     // The keys that close or rename something, which ask as the × and a second press do, a paste a page passes on, and the
@@ -560,16 +562,13 @@ export default class Tabs extends View {
   }
   nameRoom(t, tab, face, { open, squeeze, wide }, ends = this.hasEnd(t, tab, face, open)) {
     if (!squeeze) return wide - around(face, tab, ends);
+    // Too narrow for its usual insides.
     return wide - 2 * 4 - (face.icon ? ICON + 4 : 0) - (tabMark(t, face) ? 4 + markPx(face) : 0);
   }
 
   // Whether its other name has room beside the first with neither of them cut, also once its × comes.
   quietIn(t, tab, face, look) {
-    return (
-      Boolean(face.quiet) &&
-      !look.squeeze &&
-      textPx(face.name, TEXT) * 1.04 + QUIET_GAP + textPx(face.quiet, TEXT) <= this.nameRoom(t, tab, face, look, true)
-    );
+    return Boolean(face.quiet) && !look.squeeze && bothPx(face) <= this.nameRoom(t, tab, face, look, true);
   }
 
   // A tab as the row has it and, `lifted`, as it is under the pointer.
@@ -723,7 +722,8 @@ export default class Tabs extends View {
       sidesPx = (named) => mySides.reduce((sum, side) => sum + sidePx(side, named) + NAV_GAP, apart() ? 2 * CAP_IN : 0);
     const panelWidths = sidesPx(true),
       iconWidths = sidesPx(false);
-    const ends = compact || !shown.length ? 0 : ENDS,
+    const gap = 2 * SIDE,
+      ends = compact || !shown.length ? 0 : ENDS,
       // What there is before the first tab's own room. Less than none on a card, whose edge that room would be 2px inside of.
       lead = first ? firstAt() - SIDE : ends,
       outside = lead + ends;
@@ -742,7 +742,8 @@ export default class Tabs extends View {
     const panelIcons = panelLabels || tabRoom >= least + iconWidths;
     const forTabs = tabRoom - (panelLabels ? panelWidths : panelIcons ? iconWidths : 0),
       isOnlySpace = spaces().length < 2,
-      place = isOnlySpace && panelLabels ? Math.max(0, Math.min(PLACE, forTabs - outside - button - 3 * NARROW)) : 0,
+      place =
+        isOnlySpace && panelLabels ? Math.max(0, Math.min(PLACE, forTabs - outside - button - 3 * (NARROW + gap))) : 0,
       tabWidth = forTabs - place;
 
     // A full-screen program that paints its own background (black, say) fills the sheet under the
@@ -753,35 +754,45 @@ export default class Tabs extends View {
     const sheet = sheetColor && { color: sheetColor, ink: inkOn(sheetColor) };
     const alone = onSheet.length === 1 ? onSheet[0] : null;
     const faces = new Map(shown.map((tab) => [tab.id, tabFace(tab, allPanes, live)]));
-    const gap = 2 * SIDE,
-      listed = tabWidth - button >= least;
-    const { fits, whole, each } = this.strip.share(Math.max(1, shown.length), tabWidth - outside - gap, {
-        least: NARROW - gap,
-        most: TAB_MOST,
+    const listed = tabWidth - button >= least,
+      names = shown.map((tab) => faces.get(tab.id).name);
+    const wants = (tab) => {
+      const face = faces.get(tab.id),
+        { name, quiet } = face,
+        usual = around(face, tab, true),
+        px = namePx(name, TEXT),
+        more = quiet ? bothPx(face) - px : 0; // Its session's other name comes only where every tab is whole with it.
+      return {
+        id: tab.id,
+        name: [name, quiet].join(),
+        want: usual + px,
+        besides: usual + px + more <= TAB_MOST ? more : 0,
+      };
+    };
+    this.strip.fit(
+      shown.map(wants),
+      tabWidth - outside - gap,
+      {
+        of: `${space?.id}|${rowWidth}`,
+        open: this.drag.isUp ? null : (selected ?? null),
         gap,
         button: listed ? button : 0,
-        of: `${space?.id}|${rowWidth}`,
-      }),
-      pitch = each + gap;
-    this.squeezed = pitch < NARROW - 10;
-    const names = shown.map((tab) => faces.get(tab.id).name);
-    const lookFor = ({ active: open }) => ({
-      names,
-      open,
-      sheet: open && sheet,
-      squeeze: this.squeezed,
-      wide: each,
-    });
-    this.closed = lookFor({ active: false });
-    this.strip.lay(fits ? { all: shown.length } : { all: shown.length, whole, pitch });
-    if (!this.drag.isUp) this.strip.keep(selected, active, cx);
+      },
+      cx,
+    );
+    const { fits, shown: tabsPx } = this.strip;
+    const lookFor = ({ id, active: open }) => {
+      const wide = this.strip.wide(id);
+      return { names, open, sheet: open && sheet, wide, squeeze: wide < NARROW - 14 && this.strip.cuts(id) };
+    };
+    this.lookOf = lookFor;
     // A card goes when the row starts to move, and when its tab goes or has no more to say, like an agent's that ended.
     // Herdr says of neither that the pointer left.
     const off = Boolean(this.strip.moving) && !this.wasMoving;
     this.wasMoving = Boolean(this.strip.moving);
     if (this.cards.on && (off || !faces.get(this.cards.on.slice("card-".length))?.about)) this.cards.reset();
     const ids = shown.map((tab) => tab.id);
-    this.drag.lay(ids, pitch, cx);
+    this.drag.lay(ids, this.strip.last.takes, cx);
     const drag = this.drag.isOn,
       away = offRow()?.shows ? offRow().id : null,
       up = this.drag.up?.id === away ? null : this.drag.up,
@@ -849,6 +860,7 @@ export default class Tabs extends View {
       return (
         this.drag
           .slot(id)
+          .map((el) => this.strip.sized(el, look.wide + gap))
           .when(!this.strip.moving && !this.strip.shows(i) && !hasLeft(id), (el) => el.invisible())
           // The dragged one leaves its room behind, which is the gap it would fill, with a soft slot to say so.
           .child(
@@ -924,7 +936,7 @@ export default class Tabs extends View {
       body = findNode(root, "panel-body");
     this.syncPanel(space, panel, body, enabled, cx);
     // What's left between + and the panels, past the stretch that moves the window.
-    const tabsWide = whole * pitch + outside + (fits || !listed ? 0 : button),
+    const tabsWide = tabsPx + outside + (fits || !listed ? 0 : button),
       rest = tabWidth + place - tabsWide,
       labelled = panelLabels && !(this.notice.one && rest + grab < NOTICE_PX),
       strapped = Boolean(alone?.terminal) && panelLabels,
@@ -935,7 +947,7 @@ export default class Tabs extends View {
       notice = this.notice.draw(t, noticeRoom, { end: after, top: (findNode(root, "tabs")?.size?.px ?? 46) + 4 });
     // Where the row starts in the window, and how wide the tabs' capsule is, which ends as far past the last of them as it starts before the first.
     const from = sidebar?.hidden ? 0 : (sidebar?.size?.px ?? 0),
-      capWide = Math.round(restore + lead + whole * pitch - SIDE + CAP_IN + (fits || !listed ? 0 : button));
+      capWide = Math.round(restore + lead + tabsPx - SIDE + CAP_IN + (fits || !listed ? 0 : button));
     // A view in this one draws again only as it's told to.
     if (this.corner && this.cornerAt !== from) {
       this.cornerAt = from;
@@ -1070,7 +1082,7 @@ export default class Tabs extends View {
             .px(ends)
             .ml(lead - ends) // What cuts the tabs begins as far before them as it always did, or a dragged one's shadow is cut there.
             .overflow_hidden()
-            .when(!fits, (el) => el.w(whole * pitch + 2 * ends).flex_none())
+            .when(!fits, (el) => el.w(tabsPx + 2 * ends).flex_none())
             .child(
               this.strip
                 .place(h_flex().id("tab-strip"))

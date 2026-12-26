@@ -26,8 +26,8 @@ import { at } from "./shapes.js";
 import { findKey, isKept } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
 import { TabDrag } from "./tab-drag.js";
-import { isCut, tabName } from "./tab-name.js";
-import { NARROW, TAB_MOST, TabStrip } from "./tab-strip.js";
+import { isCut, namePx, tabName } from "./tab-name.js";
+import { NARROW, TabStrip } from "./tab-strip.js";
 import { tipOn, tipRoom } from "./tip.js";
 import { hear, tellKept, toldKept } from "./tell.js";
 import { rowMark } from "./work-states.js";
@@ -55,6 +55,7 @@ const PLAIN = 10 + 10,
   TAB = 10 + 6 + 20 + 4,
   ARROW = ICON + 2,
   BUBBLED = ICON + 2, // The mark of comments that haven't gone.
+  DOTTED = 20, // The dot, where a pin is after it.
   PINNED = 24, // The pin of a tab, no smaller, and clear of the × beside it, which does the opposite.
   CLEAR = 4;
 // The docs that need you: one shape, with the count that lists them all and then Next, which in a very narrow row is only its arrow.
@@ -509,32 +510,39 @@ export class PageBar {
     });
   }
 
-  // The open docs, each tab as wide as the next (tab-strip.js), the one being read too, so going to another
-  // changes no width. Then the row goes sideways with that one in view. One open alone is a title, in all the room there is, and where only
-  // one would fit, it's the one being read, with the others in its list.
+  // The open docs, each tab as wide as its name and what it has at its end (tab-strip.js), also while it's not the one being read, so going to
+  // another changes no width. One open alone is a title, in all the room there is, and where only one would fit, it's the one being read, with
+  // the others in its list.
   docs(t, given, cx) {
     const { strip, asks, drag } = this,
       open = this.arrange(given),
       names = open.map((doc) => doc.name),
       at = open.findIndex((doc) => doc.on),
       room = this.room || Infinity;
-    const { fits, whole, each, kept } = strip.share(open.length, room, {
-        least: NARROW,
-        most: TAB_MOST,
+    const wants = ({ name, kept, asks, unsent }) => {
+      const marks = (unsent ? BUBBLED : 0) + (asks ? ARROW : 0);
+      return TAB + namePx(name, TEXT) + (kept ? marks + (asks ? DOTTED : 0) : Math.max(PINNED + CLEAR, marks));
+    };
+    strip.fit(
+      open.map((doc) => ({ id: doc.key, name: doc.name, want: wants(doc) })),
+      room,
+      {
+        of: this.width,
+        open: drag.isUp ? null : (open[at]?.key ?? null),
         gap: GAP,
         button: GAP + morePx(open.length, true),
-        of: this.width,
-      }),
-      alone = open.length === 1 && !kept, // The last one keeps its tab until the pointer has left, so its × is still under it.
-      solo = !fits && at >= 0 && whole < 2,
-      title = alone || solo;
-    strip.lay({ all: open.length, whole, pitch: fits || solo ? 0 : each + GAP });
-    if (at >= 0 && !drag.isUp) strip.keep(open[at].key, at, cx);
+      },
+      cx,
+    );
     if (this.regroups) strip.waits = true;
+    const { fits } = strip,
+      alone = open.length === 1 && !strip.last.closed, // The last one keeps its tab until the pointer has left, so its × is still under it.
+      solo = !fits && at >= 0 && strip.seen < 2 * (NARROW + GAP),
+      title = alone || solo;
     const drawn = solo ? [open[at]] : open;
     drag.lay(
       drawn.map((doc) => doc.key),
-      each + GAP,
+      strip.last.takes,
       cx,
     );
     const { up } = drag;
@@ -542,9 +550,8 @@ export class PageBar {
       pins = (doc) => this.pinSpot(doc) === "beside",
       held = (doc) => this.pinSpot(doc) === "end",
       marked = (doc) =>
-        (doc.unsent ? BUBBLED : 0) + (pins(doc) ? PINNED + CLEAR : 0) + (doc.asks && held(doc) ? 20 : 0),
-      wants = (doc) => TAB + textPx(doc.name, TEXT) + (lists(doc) ? ARROW : 0) + marked(doc),
-      wide = (doc) => (title ? Math.min(room, wants(doc)) : each);
+        (doc.unsent ? BUBBLED : 0) + (pins(doc) ? PINNED + CLEAR : 0) + (doc.asks && held(doc) ? DOTTED : 0),
+      wide = (doc) => (title ? Math.min(room, wants(doc) + (solo && !doc.asks ? ARROW : 0)) : strip.wide(doc.key));
     // Each press gives its own `cx`: Herdr refuses the draw's by then, and the press ended there, so it took a second one.
     const go = (command, doc, cx) => {
       asks.close(cx);
@@ -574,13 +581,14 @@ export class PageBar {
           : lit(t, id, h_flex(), { color: boxed ? NO_FILL : title ? t.hover : lookOf(t).tab.over })
       )
         .h(ROW)
-        .map((e) => (title ? e.min_w(0).max_w(wide(doc)) : strip.sized(e, each)))
+        .map((e) => (title ? e.min_w(0).max_w(wide(doc)) : strip.sized(e, wide(doc))))
         .flex_none()
         .pl(10)
         .pr(ends ? 4 : 10)
         .gap(6)
         .items_center()
-        .justify_between()
+        // A pin is right after its word, also in a tab with room to spare. A × stands at the end, under the pointer that closes one after another.
+        .when(!held(doc), (e) => e.justify_between())
         .cursor_pointer()
         .text_size(TEXT)
         .font_medium()
@@ -706,6 +714,7 @@ export class PageBar {
       const away = up?.id === doc.key;
       return drag
         .slot(doc.key)
+        .when(!title, (e) => strip.sized(e, wide(doc) + GAP))
         .child(
           div()
             .when(away, (e) => e.opacity(0))
@@ -745,7 +754,7 @@ export class PageBar {
             // Nothing is cut where all fit, so a lifted one has its whole shadow, and where they don't there's room for it over and under.
             .when(!drag.isUp || !fits, (e) => e.overflow_hidden())
             .when(drag.isUp && !fits, (e) => e.py(8).my(-8))
-            .map((e) => (fits || solo ? e : e.flex_none().w(whole * (each + GAP) - GAP)))
+            .map((e) => (fits || solo ? e : e.flex_none().w(strip.shown - GAP)))
             // In the same boxes however many fit and whether or not they have a list, or Herdr takes a tab for a new one and never says the pointer left it.
             .child(
               strip.draw(() =>
@@ -753,7 +762,6 @@ export class PageBar {
                   ? h_flex().id("open-strip").relative().min_w(0)
                   : strip.place(h_flex().id("open-strip")).flex_none()
                 )
-                  .gap(GAP)
                   // The one off the row is last, so it's over the ones it passes, on the row's own color, since the open one's fill is see-through.
                   .children([
                     ...drawn.map(placed),
