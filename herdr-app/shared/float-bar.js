@@ -65,7 +65,7 @@ export function findSteps(t, { typed, ready = true, at, count, more = "" }, back
       .id("find-count")
       .child(
         div()
-          .when(!count, (e) => e.text_color(none ? t.error_words : t.muted))
+          .when(!count, (e) => e.text_color(t.muted))
           .child(figures(says, TEXT)),
       ),
     Math.max(figuresPx(`${most} of ${most}${more}`, TEXT), textPx(NONE, TEXT)),
