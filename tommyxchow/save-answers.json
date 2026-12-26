@@ -1,1 +1,1 @@
-{"at":1798282087105,"step":"build","since":1798282087105,"done":["plan"],"waits":false,"says":"Changing how a doc is edited, after the second look"}
+{"at":1798282394871,"step":"review","since":1798282394871,"done":["plan","build"],"waits":true,"says":"The last look, at the path an answer takes"}
