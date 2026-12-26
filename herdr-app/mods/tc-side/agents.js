@@ -85,6 +85,7 @@ import {
   spoken,
   loading,
   headRoom,
+  iconFirst,
 } from "./parts.js";
 import { foldedSays } from "./shared/folded-says.js";
 import { ownTitle } from "./shared/titles.js";
@@ -1378,10 +1379,8 @@ export class AgentList {
           .items_center()
           .when(Boolean(pic), (el) =>
             el.child(
-              div()
+              iconFirst(pic)
                 .id(`agent-icon-${a.address}`)
-                .flex_none()
-                .child(pic)
                 .when(members.length > 0 && !forced, (icon) => icon.on_click(toggle)),
             ),
           )

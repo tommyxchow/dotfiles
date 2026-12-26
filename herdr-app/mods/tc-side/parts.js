@@ -25,6 +25,8 @@ export const TICK_MS = 5000;
 export const GAP = 8,
   INDENT_PX = ICON + GAP,
   SIDES_PX = 32;
+// A row's icon with the gap after it as one box. Each by itself is half a pixel over at 125%, and the name would start a pixel off its heading.
+export const iconFirst = (icon) => div().flex_none().w(INDENT_PX).mr(-GAP).child(icon);
 // A line of a row's words, as tall as an agent's status line.
 export const LINE_PX = 18;
 // The space around a heading, which a row's measured height leaves out.

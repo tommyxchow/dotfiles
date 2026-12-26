@@ -4655,7 +4655,7 @@ export class Inbox {
       .items_center()
       .text_color(t.muted)
       .child(div().w(this.lead).flex_none())
-      .child("Decided for you, change if you like");
+      .child(div().flex_1().min_w(0).truncate().child("Decided for you, change if you like"));
   }
   // How many you set aside, which opens them right under it.
   setAsideLine(t, many) {
