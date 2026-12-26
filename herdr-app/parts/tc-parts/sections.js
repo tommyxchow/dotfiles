@@ -68,6 +68,7 @@ import { harnessIcon } from "./shared/app-icon.js";
 import {
   hung,
   iconButton,
+  lowButton,
   sendWords,
   shortButton,
   solidButton,
@@ -360,6 +361,10 @@ const BUTTONS = {
           tipOn(t, "text-long", LONG, { cut: TEXT }),
         ),
       ],
+    ]),
+    part("Button with words in a row, 24 tall", (t, v) => [
+      ...v.held((end) => lowButton(`low${end}`, "Fix it", t, none)),
+      ["Quiet", lowButton("low-quiet", "Undo", t, none, true)],
     ]),
     part("Quiet button", (t, v) => [
       ...v.held((end) => textButton(`quiet${end}`, "Mark as done", t, none, null, true)),

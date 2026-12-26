@@ -5,7 +5,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { COLUMN, cardHead } from "./agent-card.js";
 import { linkTo } from "./activity-view.js";
-import { hung, solidButton, textButton, iconButton } from "./buttons.js";
+import { LOW, hung, iconButton, lowButton, solidButton, textButton } from "./buttons.js";
 import { CODE_TEXT, codeFont, codeWords } from "./code-font.js";
 import { lineCounts } from "./figures.js";
 import { goToSession } from "./doc-session.js";
@@ -27,7 +27,7 @@ import { called } from "./hq.js";
 
 const FIX = "Fix it";
 // Shorter than a row, so its fill has the row's highlight around it.
-export const FIX_TALL = 24;
+export const FIX_TALL = LOW;
 export const FIX_PX = Math.ceil(textPx(FIX, TEXT)) + 22;
 
 const whoIn = (id, { to }, linked) =>
@@ -55,14 +55,12 @@ function andFix(failure, has) {
 // The one thing to press on a row: Fix it, then Undo for a moment on one you dismissed, or nothing while someone has it.
 export function rowButton(t, id, failure, leaving = (_cx) => {}) {
   const has = whoHas(failure);
-  if (has.undo) return textButton(`${id}-undo`, "Undo", t, () => undismiss(failure)).h(FIX_TALL);
+  if (has.undo) return lowButton(`${id}-undo`, "Undo", t, () => undismiss(failure));
   return has.can
-    ? textButton(`${id}-fix`, FIX, t, (cx) => {
+    ? lowButton(`${id}-fix`, FIX, t, (cx) => {
         leaving(cx);
         startFix(failure, cx);
-      })
-        .h(FIX_TALL)
-        .map(tipOn(t, `${id}-fix`, goesTo(failure)))
+      }).map(tipOn(t, `${id}-fix`, goesTo(failure)))
     : null;
 }
 // Dismiss as an icon, for a row whose card can't open, like one in a card.

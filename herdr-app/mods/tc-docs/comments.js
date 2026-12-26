@@ -28,7 +28,7 @@ import {
   markCorner,
   tuckCorner,
 } from "./shared/comments.js";
-import { hung, solidButton, textButton } from "./shared/buttons.js";
+import { hung, lowButton, solidButton, textButton } from "./shared/buttons.js";
 import { tipOn } from "./shared/tip.js";
 import { ICON, TEXT, lookOf } from "./shared/look.js";
 import { textPx, wide } from "./shared/lines.js";
@@ -880,7 +880,7 @@ export class Comments {
           .gap(6)
           .items_center()
           .child(div().min_w(0).truncate().text_color(t.muted).child(removedWords(c.text)))
-          .child(textButton(`undo-${c.id}`, "Undo", t, () => this.undo(doc, c.id), null, true).h(24)),
+          .child(lowButton(`undo-${c.id}`, "Undo", t, () => this.undo(doc, c.id), true)),
       );
   }
   // As tall as the comment it becomes while it holds one line, with its buttons at the end of that line. Any more has the
