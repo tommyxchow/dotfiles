@@ -155,7 +155,8 @@ context fills but publishes no threshold, so 50% is a judgment call: 500K
 tokens is already two and a half full 200K windows of history, every turn re-
 sends all of it, and the flag only suggests a `/compact` at the next break, so
 an early one costs little. hq watches it for its own terminal; its workers
-compact on their own on `auto`, near 400K, and a
+compact on their own on `auto`, near 400K, or 250K for those on trial
+(`docs/decisions.md`), and a
 capped session reports `ctxhigh` from 80% of its cap, which leaves time to
 compact on purpose first. A smaller window has no soft ceiling and never
 reports `ctxhigh`, because auto-compact handles it well enough. The flag marks where a `/compact` at the next break

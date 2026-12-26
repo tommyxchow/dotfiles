@@ -1069,3 +1069,40 @@ test("run as a program, it prints the day and keeps what the rules found", () =>
   const kept = readFileSync(join(home, ".local", "state", "retro", "better.jsonl"), "utf8");
   assert.deepEqual(JSON.parse(kept), { day: "2026-12-01", found: {} });
 });
+
+test("a session on trial with a shorter chat says so in its row, and the digest how many have had it", () => {
+  const dir = tempFolder("retro-"),
+    project = join(dir, "projects", "C--worktree"),
+    begun = Date.parse(at(1));
+  mkdirSync(project, { recursive: true });
+  for (const name of ["nav", "cards"]) {
+    const file = join(project, `${name}.jsonl`),
+      entries = [{ type: "agent-name", agentName: name }, bash(`${name}1`, "ls", 1), bash(`${name}2`, "ls", 2)];
+    entries[1].message.usage = {
+      input_tokens: 1000,
+      cache_read_input_tokens: 220_000,
+      cache_creation_input_tokens: 9000,
+    };
+    writeFileSync(file, entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
+    utimesSync(file, new Date(DAY.since + 12 * 3600e3), new Date(DAY.since + 12 * 3600e3));
+  }
+  const digest = (kept) =>
+    render(collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false, kept }));
+  const note = (name, ago) => ({ at: begun + ago, shortens: 250_000, name });
+  const lines = digest([
+    { day: "2026-12-05", numbers: {} },
+    note("nav", 4000),
+    note("cards", -30 * 3600e3), // An older session of that name.
+    note("later", 48 * 3600e3),
+  ]);
+  const plain = digest([]);
+  rmSync(dir, { recursive: true, force: true });
+  const row = (name) => lines.find((l) => l.startsWith(`  ${name} `));
+  assert.match(row("nav"), /, largest call 230K, shortens at 250K$/);
+  assert.match(row("cards"), /, largest call 230K$/);
+  assert.ok(
+    lines.some((l) => l.startsWith("  On trial: 2 sessions so far started with a chat that shortens at 250K.")),
+    lines.join("\n"),
+  );
+  assert.doesNotMatch(plain.join("\n"), /shortens|On trial|largest call/);
+});

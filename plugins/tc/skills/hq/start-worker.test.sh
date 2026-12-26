@@ -192,6 +192,18 @@ start --from other --branch ABC-12 --model haiku --chrome --continue search "$tm
 printf '%s\n' "$ran" | grep -qx 'tc.plan=~/docs/ABC-12/plan.md' && [ -f "$HOME/docs/ABC-12/plan.md" ] && [ ! -e "$HOME/docs/search" ] || fail "a ticket's doc is in the ticket's folder"
 [ "$(word_after --disallowedTools)" = "Artifact,ReportFindings,ScheduleWakeup,Workflow" ] || fail "--chrome leaves Chrome in"
 [ -z "$(word_after --settings)" ] && [ "$(word_after --model)" = haiku ] || fail "--continue and --model"
+# The trial of a chat that's shortened at 250,000 tokens: only with --shorten, beside what else is set, and noted where the retro reads it.
+trial="$HOME/.local/state/retro/better.jsonl"
+[ ! -e "$trial" ] || fail "a start without --shorten notes no trial: $(cat "$trial")"
+start --shorten long "$tmp/brief.md" medium "g"
+[ "$code" = 0 ] && [ "$(word_after --settings)" = '{"autoContinueAtUsageLimit":false,"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"250000"}}' ] || fail "--shorten: $(word_after --settings) $said"
+[ "$(jq -c . "$trial" | tr -d '\r')" = "{\"at\":${NOW}000,\"shortens\":250000,\"name\":\"long\"}" ] || fail "--shorten notes who had it: $(cat "$trial")"
+start --shorten --continue --in "$tmp/app" long-two "$tmp/brief.md" medium "g"
+[ "$(word_after --settings)" = '{"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"250000"}}' ] || fail "--shorten with --continue: $(word_after --settings)"
+touch "$tmp/run.fails"
+start --shorten --in "$tmp/app" long-three "$tmp/brief.md" medium "g"
+rm "$tmp/run.fails"
+[ "$(jq -r .name "$trial" | tr -d '\r' | tr '\n' ' ')" = "long long-two " ] || fail "each start has a line, and one that never ran has none: $(cat "$trial")"
 # A branch someone else made can bring hooks, which would run as its session starts, and a git hook as it's checked out.
 branch_with() { # <branch> <file>
   git -C "$tmp/app" worktree add -q "$tmp/theirs" -b "$1" origin/trunk

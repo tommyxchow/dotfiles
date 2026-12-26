@@ -59,7 +59,7 @@ Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1
 
 **Where else.** For each red flag, repeat, and bug fixed that day whose cause could sit in other places, search for the same pattern across the repo it came from and, for a lesson about the setup, the dotfiles mods, scripts, skills, and rules. List the real hits as `file:line` with a count under the pick it belongs to, and say when there were none. When there are hits, fixing them is a pick of its own.
 
-**The loop.** Once the trend line is written, `better.mjs [date]` says how well the day turned out and names one number to work on. Find its cause, and make one change that should bring it down the first pick. Each earlier change or rule it says didn't help is a pick that takes it back. The numbers judge the setup, never the user.
+**The loop.** Once the trend line is written, `better.mjs [date]` says how well the day turned out and names one number to work on. Find its cause, and make one change that should bring it down the first pick. Each earlier change or rule it says didn't help is a pick that takes it back. Once six sessions the digest marks `shortens at 250K` had a largest call past 200K, compare them as "On trial since 2026-12-26" in dotfiles' `docs/decisions.md` says, and make keeping or ending it a pick marked `ask`. The numbers judge the setup, never the user.
 
 **Answered choices.** A kind of question it marks `BUILD THESE WITHOUT ASKING` becomes a pick to build that kind from then on, marked `ask`. Each such choice still goes on the board as a `(live now)` question with its why, which the Inbox lists under "Decided for you", where one press changes it. Never for what the global ask list names.
 
