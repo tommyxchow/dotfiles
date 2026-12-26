@@ -21,6 +21,17 @@ uv|optional|winget install --id astral-sh.uv -e|brew install uv|resync cannot sc
 zsh|optional||brew install zsh|shell-parse-guard cannot check a command before it runs
 '
 
+# how_to_get <tool>: the line that installs it on this computer, or on a Linux only what to install.
+how_to_get() {
+  local column
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) column=3 ;;
+    Darwin) column=4 ;;
+    *) echo "its own installer"; return ;;
+  esac
+  printf '%s\n' "$MACHINE_TOOLS" | awk -F'|' -v name="$1" -v column="$column" '$1 == name { print $column }'
+}
+
 # check_tools <windows|macos|other>: a WARN per missing needed tool, a NOTE
 # per missing optional one, then one OK line naming the tools on PATH. An
 # optional miss is a NOTE so that "a WARN is a failing check" stays true for

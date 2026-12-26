@@ -14,6 +14,7 @@ home="$tmp/home"
 mkdir -p "$repo/chrome-devtools" "$repo/herdr-app/shared" "$repo/herdr-app/themes" "$repo/git" "$repo/bin" "$repo/opencode" "$home/AppData/Roaming" "$home/AppData/Local"
 cp "$here"/install*.sh "$here/install-turn.pl" "$here/machine-tools.sh" "$repo/"
 cp "$here/bin/run-js" "$repo/bin/"
+cp "$here/.bun-version" "$repo/"
 cp "$here/chrome-devtools/config.json" "$repo/chrome-devtools/"
 cp "$here/herdr-app/install-mods.sh" "$here/herdr-app/fresh-engine.mjs" "$repo/herdr-app/"
 cp "$here/herdr-app/shared/serifs.js" "$repo/herdr-app/shared/"
@@ -77,6 +78,23 @@ out="$(install "$tmp/plain.gitconfig")" && fail "an install from a worktree fail
 [ "$(ls -lR "$home")" = "$before" ] || fail "an install from a worktree changes nothing" "$out"
 case "$out" in *"$(git -C "$tmp/main" rev-parse --show-toplevel)"*) ;; *) fail "it names the main checkout" "$out" ;; esac
 repo="$real"
+
+# Without Bun nothing here would run, so it changes nothing and says what to install, in one line. One too old for run-js is the same.
+no_bun="$(printf '%s\n' "$PATH" | tr ':' '\n' | while IFS= read -r folder; do [ -e "$folder/bun" ] || [ -e "$folder/bun.exe" ] || printf '%s:' "$folder"; done)"
+before="$(ls -lR "$home")"
+out="$(PATH="$no_bun" install "$tmp/plain.gitconfig")" && fail "an install without Bun fails" "$out"
+[ "$(ls -lR "$home")" = "$before" ] || fail "an install without Bun changes nothing" "$(ls -lR "$home" | diff - <(printf '%s\n' "$before"))"
+[ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 1 ] || fail "it says so in one line" "$out"
+case "$out" in "This setup runs on Bun, which isn't installed. Nothing was changed. "*"(https://bun.com), then run ./install.sh again.") ;; *) fail "it says what to install" "$out" ;; esac
+mkdir "$tmp/old-bun" && printf '#!/bin/sh\n[ "$1" = --version ] && echo 1.0.3 && exit\necho "error: Invalid Argument --no-env-file" >&2\nexit 1\n' > "$tmp/old-bun/bun" && chmod +x "$tmp/old-bun/bun"
+out="$(PATH="$tmp/old-bun:$no_bun" install "$tmp/plain.gitconfig")" && fail "an install with an old Bun fails" "$out"
+[ "$(ls -lR "$home")" = "$before" ] || fail "an install with an old Bun changes nothing" "$out"
+# As Bun really was: it passes over an option it doesn't know, so only what comes of it tells.
+real_bun="$(command -v bun)"
+printf '#!/bin/bash\n[ "$1" = --version ] && echo 1.0.3 && exit\nwhile [ "${1#--}" != "$1" ]; do shift; done\nexec "%s" "$@"\n' "$real_bun" > "$tmp/old-bun/bun"
+out="$(PATH="$tmp/old-bun:$no_bun" install "$tmp/plain.gitconfig")" && fail "an install with a Bun that takes in the folder it's in fails" "$out"
+[ "$(ls -lR "$home")" = "$before" ] || fail "and it changes nothing" "$out"
+case "$out" in "This setup can't run on the Bun that's here, 1.0.3. Nothing was changed. Update it to "[0-9]*", then run ./install.sh again.") ;; *) fail "it says to update it" "$out" ;; esac
 
 # Three real files in turn where one link belongs, as an app leaves when it saves
 # over the link. Each is kept, and .bak is the newest.

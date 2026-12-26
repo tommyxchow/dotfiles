@@ -17,6 +17,28 @@ if [ -f "$DOTFILES/.git" ] && grep -q '/worktrees/' "$DOTFILES/.git"; then
   exit 1
 fi
 
+# The scripts, the hooks and the step that puts Herdr's panels in all run on Bun, so without it this would be half a setup. An older
+# one passes over an option of bin/run-js that it doesn't know and says nothing, so here a script runs in a folder that nothing should be
+# taken from. It's asked first, before anything is linked.
+runs_on_bun() (
+  probe="$(mktemp -d)" && trap 'rm -rf "${probe:?}"' EXIT && mkdir "$probe/in" && cd "$probe/in" || exit
+  echo 'import { sep } from "node:path"; console.log(sep.length, process.env.DOTFILES_PROBE);' > ../probe.mjs
+  echo 'DOTFILES_PROBE=taken' > .env
+  echo 'preload = ["./theirs.js"]' > bunfig.toml
+  echo '{ "compilerOptions": { "paths": { "*": ["./theirs.js"] } } }' > tsconfig.json
+  echo 'console.log("taken"); export const sep = "taken";' > theirs.js
+  [ "$("$DOTFILES/bin/run-js" ../probe.mjs 2> /dev/null | tr -d '\r')" = "1 undefined" ]
+)
+if ! runs_on_bun; then
+  if have="$(bun --version 2>/dev/null)"; then
+    printf "This setup can't run on the Bun that's here, %s. Nothing was changed. Update it to %s or newer, then run ./install.sh again.\n" "$have" "$(cat "$DOTFILES/.bun-version")" >&2
+  else
+    . "$DOTFILES/machine-tools.sh"
+    printf "This setup runs on Bun, which isn't installed. Nothing was changed. Install it with %s (https://bun.com), then run ./install.sh again.\n" "$(how_to_get bun)" >&2
+  fi
+  exit 1
+fi
+
 # One install at a time: a second one waits here for the first, then runs this
 # file from the top, so it installs what the repo holds by then. Ten minutes
 # covers several in a row, at about a minute each. install-turn.pl says how.
