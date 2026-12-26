@@ -498,6 +498,16 @@ export function pageItems({ pieces, rewritten, total, isNew }, { opened = new Se
       if (heads) over = i;
     });
   }
+  // A before and its after are drawn as one, so they show together.
+  const otherSide = (i) => {
+    const { side, nth } = pieces[i]?.block ?? {};
+    if (!side) return -1;
+    const step = nth ? -1 : 1;
+    let k = i + step;
+    while (pieces[k] && !pieces[k].block) k += step;
+    return pieces[k]?.block.side ? k : -1;
+  };
+  for (const i of [...near]) if (otherSide(i) >= 0) near.add(otherSide(i));
   // A fold over one short piece hides less than it costs to read.
   for (let i = 1; i < pieces.length - 1; i++) if (!near.has(i) && near.has(i - 1) && near.has(i + 1)) near.add(i);
   const lineAt = (i) => {
@@ -594,6 +604,19 @@ export function pageItems({ pieces, rewritten, total, isNew }, { opened = new Se
   // The blue behind a new piece runs on to the next one that is.
   out.forEach((item, k) => {
     if (item.isNew) item.fresh = { above: Boolean(out[k - 1]?.isNew), below: Boolean(out[k + 1]?.isNew) };
+  });
+  // And the before is the one that has the pair, so it has what's said of either.
+  out.forEach((item, k) => {
+    const was = out.findLast((one, i) => i < k && one.kind === "piece");
+    if (
+      item.kind !== "piece" ||
+      !item.blocks[item.index].side ||
+      !item.blocks[item.index].nth ||
+      !was?.blocks[was.index].side
+    )
+      return;
+    was.pairFresh = was.fresh ?? item.fresh;
+    if (item.change) [was.change, item.change] = [true, false];
   });
   if (hidden) out.push({ kind: "more", line: out.findLast((item) => item.line)?.line ?? 1, changes: hidden });
   return out;

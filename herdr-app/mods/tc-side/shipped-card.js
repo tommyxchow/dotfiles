@@ -173,11 +173,11 @@ export class WhatShipped {
   // What the card has as it opens, which it keeps for as long as it's up.
   opened(t, log, nth) {
     const day = this.day(log),
-      lead = day.mine.find((one) => pictureIn(one) && this.copyOf(pictureOf(one), t)) ?? null;
+      lead = day.mine.find((one) => pictureIn(one) && this.copyOf(leadsWith(one), t)) ?? null;
     return {
       ...cardOf(day, lead),
       places: day.places,
-      picture: lead && pictureOf(lead),
+      picture: lead && leadsWith(lead),
       sides: lead && sidesOf(lead),
       since: this.look.nth === nth ? this.look.since : this.look.at,
     };
@@ -199,7 +199,9 @@ export class WhatShipped {
 const pictureIn = ({ links }) => links.find((link) => PICTURE.test(link)),
   pictureOf = (one, link = pictureIn(one)) => ({ file: fileOf(link), at: one.at }),
   // Its before and its after, where it came with both.
-  sidesOf = (one) => beforeAfter(one.links)?.map((link) => pictureOf(one, link)) ?? null;
+  sidesOf = (one) => beforeAfter(one.links)?.map((link) => pictureOf(one, link)) ?? null,
+  // The one it goes by, which with those is the before: no other of its pictures is read then.
+  leadsWith = (one) => sidesOf(one)?.[0] ?? pictureOf(one);
 
 // `all` is for one that has every project's things, as the card has, whichever project the pages are on.
 const ON_HOME = { command: "tc-docs.page=home", all: true };

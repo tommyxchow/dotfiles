@@ -415,3 +415,22 @@ test("text made to split forever stops in time", () => {
     pairs = under(500, () => align(was, now));
   assert.ok(pairs.every(([i, j], k) => !k || (i > pairs[k - 1][0] && j > pairs[k - 1][1])));
 });
+
+test("a before and an after show together, also where only one of them is by a change, and the pair is where the change is", () => {
+  const both = "![Before: a list](a.png) ![After: a menu](b.png)",
+    far = [long("One"), long("Two"), long("Three"), long("Four")],
+    items = (before, after) => pageItems(comparePages(doc(...before), doc(...after)));
+  const beside = items([...far, both, "It opens."], [...far, both, "It opens at once."]).filter(
+    ({ kind, blocks, index }) => kind === "piece" && blocks[index].side,
+  );
+  assert.deepEqual(
+    beside.map(({ blocks, index }) => blocks[index].side),
+    ["Before", "After"],
+    "neither is in the fold",
+  );
+  const [was, now] = items([...far, "![Before: a list](a.png)"], [...far, both]).filter(
+    ({ kind, blocks, index }) => kind === "piece" && blocks[index].side,
+  );
+  assert.ok(was.pairFresh, "one that's new marks the pair they're drawn as");
+  assert.deepEqual([was.change, now.change], [true, false], "which is what the change is at");
+});
