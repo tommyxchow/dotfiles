@@ -11150,8 +11150,84 @@ test("what was decided for you is one closed line that counts, opens by a press 
   press("live-now");
   goes();
   assert.match(list(), /Decided for you 2.*14/, "but one with an answer that hasn't gone stays in sight");
-  assert.doesNotMatch(list(), /15/);
+  assert.doesNotMatch(list(), /Font 15/);
   assert.equal(side.inbox.takes().length, 1);
+});
+
+test("nothing in the Inbox moves sideways as a part of it opens or closes, or as a question is answered", async (t) => {
+  localStorage.removeItem("inbox.decided-for-you");
+  const { setAside } = await loadMod("../shared/at-rest.js"),
+    { row, press, write, over, later, side, cx } = await pointed(t);
+  // How wide each row's place for its number or icon is, which its words come after.
+  const mark = (el) =>
+      kids(el)
+        .map((kid) => kid?.elementId)
+        .find((id) => String(id).startsWith("start-")),
+    starts = () => {
+      const list = row("inbox-list");
+      return new Map([
+        ...findAll(list, mark).map((el) => [mark(el), style(el, "w")]),
+        ...["live-now", "set-aside"]
+          .filter((id) => find(list, id))
+          .map((id) => [id, style(kids(find(list, id))[0], "w")]),
+      ]);
+    },
+    goes = () => {
+      for (let i = 0; i < 4; i++) {
+        later(1000);
+        row("inbox-list");
+        cx.frames?.();
+      }
+    },
+    holds = (says, act) => {
+      const was = starts();
+      act();
+      const now = starts(),
+        stayed = [...was.keys()].filter((id) => now.has(id));
+      assert.ok(stayed.length > 1, `${says}: rows to compare`);
+      for (const id of stayed) assert.equal(now.get(id), was.get(id), `${says}: ${id}`);
+      return now;
+    };
+  over(false);
+  await write(NINE, LIVE[0].replaceAll("14", "938"), "- 1042. nav: menu look (a, pick: three / b: one).");
+  const aside = side.inbox
+    .answers()
+    .groups.flatMap(({ asks }) => asks)
+    .find(({ id }) => id === "1042");
+  setAside(`question ${aside.boardKey}`, "nav");
+  goes();
+  assert.ok(starts().has("start-9"));
+  for (const [line, opened] of [
+    ["live-now", "start-938"],
+    ["set-aside", "start-1042"],
+  ]) {
+    assert.ok(holds(`${line} opens`, () => press(line)).has(opened));
+    holds(`${line} closes`, () => {
+      press(line);
+      goes();
+    });
+  }
+  // One answered is among what you decided next, where its number still counts.
+  await write(NINE);
+  side.inbox.lately = [{ row: "#947", id: "947", at: Date.now() }];
+  goes();
+  const wide = starts().get("start-9");
+  await write(NINE, "- 947. nav: menu look (a, pick: three / b: one).");
+  goes();
+  assert.equal(starts().get("start-947"), wide, "a question that comes finds its room there");
+  side.inbox.lately = [];
+  over(true);
+  row("inbox-list");
+  await write(NINE);
+  row("inbox-list");
+  assert.equal(
+    side.inbox.widest(side.inbox.answers()),
+    wide,
+    "one taken back under the pointer keeps its room, also over the list",
+  );
+  over(false);
+  goes();
+  assert.ok(starts().get("start-9") < wide, "with no such number anywhere, no room is kept for one");
 });
 
 test("the line of what was decided for you comes and goes only while the pointer is off the list", async (t) => {

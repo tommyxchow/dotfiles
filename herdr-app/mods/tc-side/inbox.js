@@ -2239,13 +2239,13 @@ export class Inbox {
     const list = all ? CARD_LIST : LIST,
       motion = motionOf(t);
     this.moves = motion; // For a press, which moves what was drawn last.
-    const answers = this.answers(),
-      missed = [...this.missed(t), ...this.leftOvers(t)];
+    const answers = this.answers();
+    this.lead = this.widest(answers);
+    const missed = [...this.missed(t), ...this.leftOvers(t)];
     this.top = missed; // The list has them over its fold, so they show while that's closed.
     if (!all && this.folded() && !motion?.folds.has(ALL)) {
       this.leaves = [];
       motion?.forget(list);
-      this.lead = ICON + 2;
       this.keepPast(answers, this.looking());
       this.split.still.drew("inbox", null);
       this.inSight = new Set();
@@ -2324,9 +2324,9 @@ export class Inbox {
     const before = new Set(this.leaves.map(({ key }) => key));
     this.leaves = drawn.filter(({ going }) => going).map(({ item }) => item);
     for (const item of this.leaves) if (!before.has(item.key)) this.left(item, motion, cx);
-    // The widest number sets where every row's words start.
+    // One on its way out keeps its room till it's gone.
     this.lead = Math.max(
-      ICON + 2,
+      this.lead,
       ...drawn.map(({ item }) => idBesideIcons(item.ask?.id ?? (item.doc && idsOf(item.doc)[0]))),
     );
     this.keepPast(answers, all ? this.card.look : this.looking());
@@ -2514,7 +2514,18 @@ export class Inbox {
   keepPast(answers, open) {
     Object.assign(this.past, { lately: this.decided(answers), going: answers.going, open });
   }
-  // Its numbers have a column of their own, or a wider one there would push what waits aside as it opens.
+  // Where every row's words start, past the widest number there is: also one under a closed line, or one you answered lately, so nothing
+  // moves sideways as a line opens or an answer goes.
+  widest({ groups, docs }) {
+    const ids = [
+      ...groups.flatMap(({ asks }) => asks.map(({ id }) => id)),
+      ...docs.map((doc) => idsOf(doc)[0]),
+      ...this.lately.map(({ id }) => id),
+      ...(this.split.still.of("inbox") ?? []).map(({ ask }) => ask?.id), // One taken back keeps its row under the pointer.
+    ];
+    return Math.max(ICON + 2, ...ids.map(idBesideIcons));
+  }
+  // Its numbers have a column of their own, so a wider one above moves none of them.
   decisions(t, lately, width) {
     const { lead } = this;
     this.lead = Math.max(ICON + 2, ...lately.map((one) => idBesideIcons(one.id)));
