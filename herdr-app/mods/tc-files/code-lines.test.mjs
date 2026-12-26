@@ -2,7 +2,8 @@
 // node --test herdr-app/mods/tc-files/code-lines.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host } from "../../test/fake-host.mjs";
+import { findAll, host, style } from "../../test/fake-host.mjs";
+const find = (el, is) => findAll(el, is)[0];
 
 const { CodeLines, Layout, wrapsOf } = await import("./code-lines.js"),
   { CodePlace, follow } = await import("./code-place.js"),
@@ -260,10 +261,101 @@ test("a letter's place is told by its own line's fonts, and a long line with ano
   assert.ok(Math.abs(code.placeOf(0, 1000).across - 1000.6) < 0.001);
 });
 
+// ---- the shapes behind the words
+
+const colors = {
+  background: "#000000",
+  foreground: "#ffffff",
+  match: "#fff000",
+  selection: "#444444",
+  hover: "#222222",
+};
+const viewOf = (source, more = {}, columns = 100) =>
+  Object.assign(Object.create(CodeView.prototype), {
+    code: read(source, { columns }),
+    letter: 10,
+    left: 0,
+    width: 800,
+    wraps: true,
+    anchor: START,
+    caret: START,
+    lit: null,
+    ...more,
+  });
+const look = { t: colors, pitch: 20 };
+const corners = (el) =>
+  ["tl", "tr", "bl", "br"].filter((at) => (style(el, `rounded_${at}`) ?? style(el, `rounded_${at[0]}`) ?? 0) > 0);
+
+test("what's picked is one shape: a corner is round only where it stands free", () => {
+  const view = viewOf("const from = 5;\nabcdefghijkl\nreturn from;", {
+    anchor: { line: 0, at: 6 },
+    caret: { line: 2, at: 6 },
+  });
+  const drawn = view.picked(look, 0, 3, 0);
+  assert.deepEqual(drawn.map(corners), [
+    ["tl", "tr", "br"], // Starts further in than the line under it, which goes on from there.
+    ["tl", "br"],
+    ["bl", "br"],
+  ]);
+  assert.deepEqual(
+    view.picked(look, 1, 3, 0).map(corners),
+    drawn.slice(1).map(corners),
+    "and the same where the rows are drawn in two pieces",
+  );
+});
+
+test("the line you're taken to is lit across the view as one shape, and one you pick yourself hugs its words", () => {
+  const view = viewOf("one two three four five six seven\nshort", {}, 16);
+  view.sees = () => true;
+  view.set_selected_range({ start: 0, end: 33 });
+  const rows = view.code.rowOf(1);
+  assert.ok(rows > 1);
+  const [lit, ...more] = view.litUp(look, 0, rows + 1, 0);
+  assert.equal(more.length, 0);
+  assert.deepEqual([style(lit, "h"), corners(lit)], [20 * rows, ["tl", "tr", "bl", "br"]]);
+  assert.deepEqual(view.picked(look, 0, rows + 1, 0), []);
+  assert.deepEqual(view.litUp(look, 0, 1, 0).map(corners), [["tl", "tr"]], "cut where another piece draws the rest");
+
+  for (const source of ["\tone two\nmore", "color: #ff0000;\nmore"]) {
+    const other = viewOf(source);
+    other.sees = () => true;
+    other.set_selected_range({ start: 0, end: source.indexOf("\n") });
+    assert.equal(other.litUp(look, 0, 2, 0).length, 1, `${source}, which is drawn wider than it's written`);
+  }
+
+  // An agent saves the file, with a line more over it.
+  const saved = viewOf("new\none two three four five six seven\nshort", { top: () => null }, 16);
+  saved.follow(
+    Object.assign(view, { scroll: { viewport_size: () => ({ height: 100 }) }, top: () => null }),
+    (line) => line + 1,
+  );
+  assert.equal(saved.wholeLine(), 1);
+
+  Object.assign(view, { anchor: { line: 0, at: 0 }, caret: { line: 0, at: 33 } }); // A sweep over the same letters.
+  assert.deepEqual(view.litUp(look, 0, rows + 1, 0), []);
+  assert.equal(view.picked(look, 0, rows + 1, 0).length, rows);
+});
+
 test("a row is a whole number of the screen's pixels at any zoom, so what's behind the words stays with them", () => {
   for (const zoom of [undefined, 0.9, 1, 1.1, 1.2, 1.25, 1.5]) {
     host.reset({ settings: { font_size: 14, zoom } });
     const tall = codePitch() * (zoom ?? 1);
     assert.ok(Math.abs(tall - Math.round(tall)) < 1e-9, `${zoom}: ${tall}`);
   }
+});
+
+test("a row is as tall as Herdr was seen to draw it, whatever the screen it's on makes of it", () => {
+  host.reset({ settings: { font_size: 14, zoom: 1 } });
+  assert.equal(codePitch(), 18);
+  let drawn = 0;
+  const cx = { notify: () => drawn++ },
+    ruler = find(
+      viewOf("a").ruler((el) => el, 14),
+      (el) => el.handlers?.on_size_change,
+    );
+  ruler.handlers.on_size_change({ width: 840, height: 20 * 18.4 }, cx); // Windows at 125%, where a row of 22.5 is drawn on 23.
+  assert.equal(codePitch(), 18.4);
+  assert.equal(drawn, 1);
+  host.reset({ settings: { font_size: 16, zoom: 1 } });
+  assert.equal(codePitch(), 21, "and not for another size of letters");
 });

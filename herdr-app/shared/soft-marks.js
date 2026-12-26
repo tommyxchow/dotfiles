@@ -404,7 +404,7 @@ export const codeMarks = (t, id, spots, char) =>
 // ---- lines of code
 
 export const CODE_LINE = { side: 4, round: 6 };
-const CODE_ROUND = 4;
+export const CODE_ROUND = 4;
 // A line's fill, which stands in from the sides. A run of filled lines is one shape: `above` and `below` say whether the next one there is
 // filled too, and only its ends are round.
 export const lineShape = (el, { above, below }) =>

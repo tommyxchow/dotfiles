@@ -162,7 +162,15 @@ import { pressed } from "./shared/counted.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor } from "./shared/status.js";
 import { saysIn } from "./shared/link-says.js";
-import { pageOf, pieceLines, resolvePath, sectionIn, sectionLink, withoutAddresses } from "./shared/markdown.js";
+import {
+  literal,
+  pageOf,
+  pieceLines,
+  resolvePath,
+  sectionIn,
+  sectionLink,
+  withoutAddresses,
+} from "./shared/markdown.js";
 import {
   TEXT_WIDTH,
   pageFont,
@@ -205,6 +213,7 @@ import { goesTo, isFolder, isOtherAddress, mayBeFolder, openFile, partsOf } from
 import { openOut, outArrow } from "./shared/outward.js";
 import { changeFrom, openChange } from "./shared/open-changes.js";
 import { pathTip } from "./shared/tip-face.js";
+import { CODE_ROUND, marksLayer, softly } from "./shared/soft-marks.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { findKey } from "./shared/shortcut.js";
 import { find as sessionAt, typeInto } from "./shared/type-into.js";
@@ -1364,7 +1373,12 @@ export default class Files extends View {
     if (this.side.now) this.side.now.front = false;
     // Back comes to the same words at the same height.
     if (this.file && target?.prev === this.file && this.code instanceof CodeView)
-      this.file.view = { top: this.code.top(), range: this.code.selected_range(), room: this.code.height };
+      this.file.view = {
+        top: this.code.top(),
+        range: this.code.selected_range(),
+        went: this.code.wholeLine() !== null,
+        room: this.code.height,
+      };
     this.edit.leave(cx); // What's typed is kept before its editor goes.
     this.place?.leave();
     this.place = null;
@@ -1445,6 +1459,7 @@ export default class Files extends View {
         if (file.view) {
           code.room = file.view.room;
           code.pick(file.view.range);
+          if (file.view.went) code.went = code.caret;
           code.stayAt(file.view.top);
         }
         file.view = file.word = null; // Opened again from here, it's at the line it's on by then.
@@ -1911,12 +1926,13 @@ export default class Files extends View {
   // The line a search found, tinted as the search's own hits are.
   markIn(block, index, t) {
     const { file, page } = this;
+    const look = lookOf(t).marks.found;
     if (block.kind === "image" || block.kind === "front") return [];
-    if (block.line !== undefined) return [[0, block.text.length, t.match + "55"]];
+    if (block.line !== undefined) return [[0, block.text.length, look.fill, look]];
     const lines = block.text.split("\n"),
       nth = Math.min(file.line - page.starts[index], lines.length - 1);
     const from = lines.slice(0, nth).join("\n").length + (nth ? 1 : 0);
-    return [[from, from + lines[nth].length, t.match + "55"]];
+    return [[from, from + lines[nth].length, look.fill, look]];
   }
 
   // Whether the open file shows as a page, or will once it's read.
@@ -1952,6 +1968,7 @@ export default class Files extends View {
           page.heights.set(i, size.height / zoom);
         })
         .child(el);
+    const { found } = lookOf(t).marks;
     const title = () =>
       div()
         .w(column)
@@ -1963,11 +1980,20 @@ export default class Files extends View {
         .text_color(t.foreground)
         .map(titled)
         .child(
-          markedWords(
+          softly(
+            t,
             `${file.abs}|title`,
-            page.title ?? "",
-            marked === -1 && page.title ? [[0, page.title.length, t.match + "55"]] : [],
-            chooses(`${file.abs}|title`, true),
+            literal(page.title ?? ""),
+            marked === -1 && page.title ? [[0, literal(page.title).length, found.fill, { ...found, found: true }]] : [],
+            { size: titleSize(column), line: 1.15, bold: true, font: titled },
+            // It's all of the title or none of it.
+            (left) =>
+              markedWords(
+                `${file.abs}|title`,
+                page.title ?? "",
+                left.map(([, , color]) => [0, page.title.length, color]),
+                chooses(`${file.abs}|title`, true),
+              ),
           ),
         );
     const piece = (block, i) =>
@@ -2008,7 +2034,8 @@ export default class Files extends View {
             this.swept.on = false;
           }),
       )
-      .child(this.codeButtons.ruler(cx));
+      .child(this.codeButtons.ruler(cx))
+      .children(marksLayer(t, cx));
   }
 
   // The page's pieces, with only those near the view drawn (shared/page.js), since Herdr lays out all of them again at each
@@ -2411,7 +2438,7 @@ export default class Files extends View {
       ? Math.floor((this.listWidth() - 12 - 16 - 7 - numberWidth - 4) / (size * 0.6)) - (row.hit.isMade ? 9 : 0)
       : 0;
     const text = hitText(row.hit.text.replace(/	/g, "  ").trimStart(), results.query, columns, results.whole);
-    const tint = (el) => el.bg(t.match + "55").rounded(2);
+    const tint = (el) => el.bg(lookOf(t).marks.found.fill).rounded(CODE_ROUND);
     const file = this.columned() ? this.file : null,
       here = file?.path === row.path && file.line === row.hit.line;
     return (
