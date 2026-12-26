@@ -5329,7 +5329,7 @@ async function partAt(part, width, on, zoom = 1, more = {}) {
     props: { part },
     window: on,
     settings: { font_size: 14, zoom },
-    layout: { id: "root", traffic_lights: [15, 20.5], children: [{ id: "sidebar", size: { px: width } }] },
+    layout: { id: "root", traffic_lights: [15, 19], children: [{ id: "sidebar", size: { px: width } }] },
   });
   const { default: SheetSide } = await loadMod("tc-side/main.js"),
     side = new SheetSide(),

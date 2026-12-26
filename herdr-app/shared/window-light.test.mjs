@@ -7,7 +7,7 @@ import { CORNER, pictures } from "../draw-light.mjs";
 import { COVERS, LIGHTS, strengthAt } from "./light-colors.js";
 
 const { theme } = await import("herdr"),
-  { contrast, dress, mix } = await import("./look.js"),
+  { LOOKS, contrast, dress, mix } = await import("./look.js"),
   { LIGHT, brightLine, lineColor, onLight, sayLight, windowLight } = await import("./window-light.js"),
   { sidePanel } = await import("./frame.js"),
   { div } = await import("gpui-kit"),
@@ -29,12 +29,13 @@ const cover = (y) => {
     [to, more] = COVERS[i];
   return some + ((more - some) * (y - from)) / (to - from);
 };
-// What's behind something in the window's frame, and in the sidebar's panel, whose top is 8px down.
+// What's behind something in the window's frame, and in the sidebar's panel, which covers the light from 8px down the window on, wherever it begins.
 const behind = (t, name, stands, x, y) => {
   const [color, strong] = LIGHTS[stands][name];
   return mix(t.canvas, color, strengthAt(x, y, strong));
 };
-const inPanel = (t, name, stands, x, y) => mix(behind(t, name, stands, x, y), t.chrome, cover(y - 8));
+const inPanel = (t, name, stands, x, y) => mix(behind(t, name, stands, x, y), t.chrome, cover(y - 8)),
+  inBox = (t) => LOOKS.approved(t).cap;
 
 const inPanelAtTop = (t, name, stands) => {
   const [color, strong] = LIGHTS[stands][name];
@@ -66,15 +67,15 @@ test("every word that can stand in the light reads well, in each of the three", 
   for (const name of THEMES) {
     const t = ours(name);
     for (const stands of STANDS)
-      for (const [says, color, ys] of [
-        ["the page buttons", t.foreground, [27]],
-        ["the red number on Agents", t.needs_count, [27]],
+      for (const [says, color, ys, on = inPanel] of [
+        ["the page buttons", t.muted, [27], inBox],
+        ["the red number on Agents", t.needs_count, [27], inBox],
         ["the Inbox's heading", onLight(t), [76]],
         ["a row's gray words", t.muted, [130, 182, 234, 340]],
       ])
         for (const y of ys)
           for (let x = 24; x < 472; x += 32) {
-            const ratio = contrast(color, inPanel(t, name, stands, x, y));
+            const ratio = contrast(color, on(t, name, stands, x, y));
             assert.ok(ratio >= 4.5, `${says} at ${x}, ${y} in ${stands}, ${name}: ${ratio.toFixed(2)}`);
           }
   }
@@ -143,10 +144,26 @@ test("the pieces of the light meet on whole pixels however large the screen or t
     for (const scale of [1, 1.2, 1.25, 1.5, 1.75, 2, 2.25]) {
       for (const piece of findAll(line, (n) => style(n, "h") === 1 && style(n, "left") !== undefined).slice(1))
         whole(style(piece, "left"), scale * zoom);
-      for (const slice of findAll(panel, (n) => style(n, "overflow") === "hidden" && style(n, "top") > 0))
+      for (const slice of findAll(panel, (n) => style(n, "overflow_hidden") !== undefined && style(n, "top") > 0))
         whole(style(slice, "top") + 54, scale * zoom);
     }
   }
+  host.reset();
+});
+
+test("with gaps the sidebar's panel begins level with the panes, and the light behind it is as covered as it was there", () => {
+  const t = ours("dark");
+  host.reset({
+    layoutOptions: { pane_gaps: true },
+    layout: { id: "root", children: [{ id: "tabs", size: { px: 46 } }] },
+  });
+  sayLight("needs");
+  const tops = findAll(
+    sidePanel(t, { y: 0, width: 480 }, div()),
+    (n) => style(n, "overflow_hidden") !== undefined && style(n, "top") > 0,
+  ).map((n) => [style(n, "top"), style(n, "left")]);
+  assert.deepEqual(tops[0], [54, 8]);
+  assert.ok(tops.some(([top]) => Math.abs(top - 138) <= 10) && tops.some(([top]) => Math.abs(top - 338) <= 10));
   host.reset();
 });
 
@@ -160,4 +177,32 @@ test("the bright line runs along a box in pieces that meet, and isn't there befo
   assert.ok(ends.length > 4);
   assert.deepEqual([ends[0][0], ends.at(-1)[1]], [0, 464]);
   ends.slice(1).forEach(([from], i) => assert.equal(from, ends[i][1]));
+});
+
+test("a small box's line starts past its bend and is as bright as can be over its middle", () => {
+  const t = ours("dark");
+  for (const zoom of [0.5, 0.8, 1, 1.2, 1.5])
+    for (const wide of [56, 60, 64, 68, 110]) {
+      host.reset({ settings: { zoom } });
+      const line = brightLine(t, { from: 408, to: 408 + wide, y: 8, ground: t.canvas, round: 19 }, "needs");
+      if (!line) {
+        assert.ok(zoom < 1, `none ${wide} wide at ${zoom}`);
+        continue;
+      }
+      // Each piece as where it is and how strong, by its gradient.
+      const pieces = findAll(line, (n) => style(n, "h") === 1 && style(n, "left") !== undefined)
+          .slice(1)
+          .map((n) => {
+            const [a, b] = findAll(n, (one) => one.kind === "paint_path")[0].arg.stops,
+              strong = ({ color }) => parseInt(color.slice(7), 16),
+              place = ({ position }) => style(n, "left") + style(n, "w") * position;
+            return [place(a), strong(a), place(b), strong(b)];
+          }),
+        most = Math.max(...pieces.flatMap(([, one, , other]) => [one, other]));
+      assert.ok(pieces[0][0] > 12 && pieces[0][1] === 0 && pieces.at(-1)[2] < wide - 12 && pieces.at(-1)[3] === 0);
+      const full = pieces.filter(([, one]) => one === most).map(([at]) => at),
+        middle = (Math.min(...full) + Math.max(...full)) / 2;
+      assert.ok(Math.abs(middle - wide / 2) <= 12, `${middle} of ${wide} at ${zoom}`);
+    }
+  host.reset();
 });

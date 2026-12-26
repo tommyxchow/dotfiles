@@ -68,9 +68,12 @@ import { Motion, NO_FILL, PICK, lights, lit } from "./shared/motion.js";
 import {
   BESIDE,
   BREAK,
+  CAP,
+  CAP_IN,
   GAP as NAV_GAP,
   TALL,
   buttonTall,
+  capsule,
   navButton,
   navCorner,
   navFace,
@@ -92,11 +95,7 @@ import { COVERS } from "./shared/light-colors.js";
 import { LIGHT, brightLine, shadeOver, windowLight } from "./shared/window-light.js";
 import { at as part } from "./shared/shapes.js";
 
-const TAB_HEIGHT = 35;
-// With gaps the tabs lie in a capsule that floats in the window's frame, and Files and Changes in one of their own (frame.js). This is how tall
-// it is, and how far in from its edge a tab is.
-const CAP = 38,
-  CAP_IN = (CAP - ROW) / 2;
+const TAB_HEIGHT = 36; // Even, or its name is half a pixel off the ones beside it.
 // The open tab is the same with Pane gaps on and off, under Settings > Look: as tall as a button, with a line around it, clear of the pane
 // under it. With no gaps the line that's the panes' top edge runs under the whole row, and nothing is ever over it: the open tab joined the
 // pane there until 12/24, and the line went away under it and came back.
@@ -152,19 +151,6 @@ const openTabs = (n) => count(n, "open tab");
 
 // How large a tab's × is.
 const CROSS = 22;
-// What floats in the frame at the window's top.
-const capsule = (t, left, wide) =>
-  div()
-    .absolute()
-    .left(left)
-    .map((el) => (wide === null ? el.right(0) : el.w(wide)))
-    .h(CAP)
-    .rounded(CAP / 2)
-    .bg(lookOf(t).cap)
-    .border_1()
-    .border_color(lookOf(t).capLine)
-    .map(raised.card);
-
 // Black or white text, whichever reads better on a program's background.
 function inkOn(hex) {
   const lin = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
@@ -709,7 +695,7 @@ export default class Tabs extends View {
     // With the sidebar there, nothing is before the first tab, and it stands where the pane does.
     const first = Boolean(shown.length) && !restore && !lightsPadding;
     const left = first ? 0 : Math.max(compact ? 4 : 11, lightsPadding);
-    const right = compact ? 4 : 12;
+    const right = apart() ? FRAME : compact ? 4 : 12; // Level with the panes under it.
     const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;
     const allRoom = rowWidth - left - right - restore - captionWidth - 28;
     // Keep room for the active tab before giving any of it to the panels.

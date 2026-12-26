@@ -85,7 +85,7 @@ import { FRAME, ROUND } from "./shared/frame.js";
 import { pageEdge } from "./shared/page-edge.js";
 import { at } from "./shared/shapes.js";
 import { brightLine, windowLight } from "./shared/window-light.js";
-import { CARD_RADIUS, ICON, RADIUS, TEXT, WORDS_TALL, isDark, lookOf, nested, raised } from "./shared/look.js";
+import { CARD_RADIUS, ICON, RADIUS, ROW, TEXT, WORDS_TALL, isDark, lookOf, nested, raised } from "./shared/look.js";
 import { taught } from "./shared/lessons.js";
 import { pageOf as docOf } from "./shared/markdown.js";
 import { Menu } from "./shared/menu.js";
@@ -96,6 +96,7 @@ import { CodeButtons, SectionLinks, copyButton, drawPiece, pictureBlock } from "
 import { codeBars, pageBars, rowBars } from "./shared/waits.js";
 import { PageBar } from "./shared/page-bar.js";
 import { wordsBox } from "./shared/own-words.js";
+import { CAP, CAP_IN, GAP, capsule } from "./shared/nav-button.js";
 import { pageColumn, pageLine, pageRow } from "./shared/page-buttons.js";
 import { PAGES } from "./shared/pages.js";
 import { MANY, SETTLED, manyRow, pickRow } from "./shared/pick-rows.js";
@@ -1024,6 +1025,17 @@ const ROWS = {
       return [
         ["430 pixels wide", h_flex().w(430).h(46).pt(6).pl(9).child(pageRow(t, 430))],
         ["268 pixels wide", h_flex().w(268).h(46).pt(6).pl(9).child(pageRow(alone, 268))],
+        [
+          "In the box they float in with gaps",
+          h_flex()
+            .relative()
+            .w(480 - 2 * (ROW + CAP_IN) - FRAME - GAP) // As wide as the row makes it in a sidebar of 480, with the two tools beside it.
+            .h(CAP)
+            .px(CAP_IN)
+            .items_center()
+            .child(capsule(t, 0, null))
+            .child(pageRow(alone, 480)),
+        ],
         ["Over a page, with no sidebar", h_flex().relative().w(268).h(46).pt(6).pl(9).child(pageLine(alone, 268))],
       ];
     }),

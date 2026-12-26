@@ -87,9 +87,10 @@ export function shadeBeside(t, y) {
 // Where two pieces of it may meet: the nearest spot that's a whole pixel of the screen at the zoom you have, or one piece ends a pixel before
 // the next begins. A screen draws at 125, 150 or 175 percent and tells no panel, and 20 is a whole number of pixels at all of those.
 const MEET = 20;
+const step = () => MEET / (settings()?.zoom ?? 1);
 export function meets(px) {
-  const step = MEET / (settings()?.zoom ?? 1);
-  return Math.round(px / step) * step;
+  const each = step();
+  return Math.round(px / each) * each;
 }
 
 // ---- the bright line
@@ -119,15 +120,45 @@ const along = (x) =>
   soft(Math.max(0, Math.min(1, (x - RISE[0]) / (RISE[1] - RISE[0]), (FALL[1] - x) / (FALL[1] - FALL[0]))));
 const STEPS = 12,
   CORNER = 64; // It goes out toward a box's round corner, as slowly from one box as it comes in on the next.
+// A small box is all corners and has room for few pieces, so it comes up in the first, stays, and goes out in the last.
+function shortLine(line, { from, to, x, y, level }) {
+  const wide = to - from,
+    up = Math.ceil((level + 4) / step()) * step(),
+    down = Math.floor((wide - level - 4) / step()) * step(),
+    full = part(line, along((from + to) / 2)),
+    none = part(line, 0);
+  if (down < up) return null; // Zoomed far out, two pieces can't meet in it.
+  const piece = (at, end, fill) =>
+    div()
+      .absolute()
+      .top(0)
+      .left(at)
+      .w(end - at)
+      .h(1)
+      .child(solid(box(0, 0, end - at, 1, 0), fill));
+  return div()
+    .absolute()
+    .top(y)
+    .left(from - x)
+    .w(wide)
+    .h(1)
+    .children([
+      piece(0, up, across(none, full, level / up)),
+      ...(down > up ? [piece(up, down, across(full, full))] : []),
+      piece(down, wide, across(full, none, 0, (wide - level - down) / (wide - down))),
+    ]);
+}
 // Along the top edge of a box that goes from `from` to `to` in the window, drawn in a block that starts at `x`, `y`. `ground` is the color behind the
 // light, or before it where the light is seen through `covers` of that.
 export function brightLine(t, { from, to, y = 0, x = 0, ground, round = 0, covers = 0 }, stands = lightNow()) {
-  if (!stands || to - from < 2 * CORNER) return null;
+  if (!stands || to - from < MEET) return null;
   const [color, strong] = LIGHTS[stands][themeOf(t)],
     line = lineColor(t, stands, mix(ground, color, strengthAt(MIDDLE.x, y, strong) * (1 - covers))),
     end = Math.min(to, FALL[1]),
+    // It starts where the box's edge is all but level, or it would hang in the air over the bend.
+    level = round * 0.7,
     ends = (at) =>
-      round ? soft(Math.max(0, Math.min(1, (at - from - round / 2) / CORNER, (to - round / 2 - at) / CORNER))) : 1,
+      round ? soft(Math.max(0, Math.min(1, (at - from - level) / CORNER, (to - level - at) / CORNER))) : 1,
     // Corners are finer than the rest, so its steps are closer there.
     stops = [
       ...new Set(
@@ -142,6 +173,7 @@ export function brightLine(t, { from, to, y = 0, x = 0, ground, round = 0, cover
     ]
       .filter((at, i, all) => (at === end ? i === all.length - 1 : at >= from && at < end))
       .sort((a, b) => a - b);
+  if (to - from < 2 * (CORNER + level)) return shortLine(line, { from, to, x, y, level });
   return div()
     .absolute()
     .top(y)

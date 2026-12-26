@@ -10,8 +10,9 @@ import { windowTall } from "./motion.js";
 
 export const SIDEBAR = { id: "sidebar" };
 export { DEFAULT_SIDEBAR_WIDTH };
-// The least it takes to show the names of the four pages, past where their row starts. page-buttons.test.mjs has it follow them.
-export const NAMES_ROOM = 377;
+// The least it takes to show the names of the four pages, past where their row starts. With gaps their two boxes take some more
+// (page-buttons.js). page-buttons.test.mjs has both follow them.
+export const namesRoom = () => (apart() ? 395 : 377);
 // Narrower than this it's a strip of icons.
 export const OPENS_AT = 160;
 export const expanded = (width) => typeof width === "number" && width >= OPENS_AT;
@@ -30,10 +31,12 @@ export function lightsRoom(root = layout()) {
 // With gaps the open sidebar is a panel in the window's frame (frame.js), and this is how wide what's in it is.
 export const floats = (narrow) => apart() && !narrow;
 export const insideOf = (width, narrow = !expanded(width)) => width - (floats(narrow) ? 2 * FRAME : 0);
-// Where its top row starts in it, so that Home's button is on the line the rows' under it start at, or after macOS's own buttons.
+// Where its top row starts in it, so that Home's button is on the line the rows' under it start at, or after macOS's own buttons. With gaps
+// it's a box over the panel (tc-side/top.js), which starts where that does, or as far after those buttons as two boxes are apart.
 export const rowStart = () => {
   const lights = lightsRoom();
-  return lights ? lights - (apart() ? FRAME : 0) : 9;
+  if (!apart()) return lights || 9;
+  return lights ? lights - 12 : 0;
 };
 // Where the panes start in the window with gaps: under the row of tabs and the frame's edge. Herdr says how tall a block is with none, whatever
 // Pane gaps makes of it, so both of these work it out as make-layout.mjs does.

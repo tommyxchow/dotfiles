@@ -5,7 +5,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { figures } from "./figures.js";
 import { apart } from "./gaps.js";
-import { ICON, ROW, TEXT, lookOf } from "./look.js";
+import { ICON, ROW, TEXT, isDark, lookOf, raised } from "./look.js";
 import { LIT, NO_FILL, lit, more } from "./motion.js";
 
 // How tall one is, a step over every other button in the row, since these are pressed all day, and the row has the room. With gaps each set
@@ -14,6 +14,22 @@ export const TALL = 32;
 export const buttonTall = () => (apart() ? ROW : TALL);
 // Its corner. In that box it's a pill like a tab, since the box's ends are round (5 in from an end of 19 leaves 14), and by itself on a flat row it's any button's.
 export const navCorner = (t) => (apart() ? ROW / 2 : lookOf(t).corner);
+// What fills the one that's up, or is held down, unless it's given its own. In a box it's what fills the open tab right beside it.
+const onFill = (t) => (apart() && !isDark(t) ? t.canvas : lookOf(t).page);
+// What floats in the window's frame along its top: a box with round ends, and what's in it lies as far in on every side.
+export const CAP = 38,
+  CAP_IN = (CAP - ROW) / 2;
+export const capsule = (t, left, wide) =>
+  div()
+    .absolute()
+    .left(left)
+    .map((el) => (wide === null ? el.right(0) : el.w(wide)))
+    .h(CAP)
+    .rounded(CAP / 2)
+    .bg(lookOf(t).cap)
+    .border_1()
+    .border_color(lookOf(t).capLine)
+    .map(raised.card);
 // What's between two of them, and between the last and the button of another kind beside it. They're closer to each other, so they read as one set.
 export const GAP = 2,
   BREAK = 4;
@@ -32,11 +48,11 @@ const comes = (t, el, room) => {
 export const navButton = (
   t,
   id,
-  { width, tall = buttonTall(), round = navCorner(t), on, up = on, moves = (el, _side) => el, down },
+  { width, tall = buttonTall(), round = navCorner(t), on, up = on, fill = onFill(t), moves = (el, _side) => el, down },
 ) =>
   // Held down it's filled as it will be once its part is there, so the press shows at once, and where it is. A fill that went over from
   // the one before came late, on top of the one under the pointer.
-  lit(t, id, h_flex(), { radius: round, ...(on ? more(t) : { press: lookOf(t).page }) })
+  lit(t, id, h_flex(), { radius: round, ...(on ? more(t) : { press: fill }) })
     .relative()
     .h(tall)
     .w(width)
@@ -59,7 +75,7 @@ export const navButton = (
     .font_medium()
     .text_color(up ? t.foreground : t.muted)
     .hover((s) => s.text_color(t.foreground))
-    .when(on, (e) => e.bg(lookOf(t).page))
+    .when(on, (e) => e.bg(fill))
     .when(up && !on, (e) =>
       e.child(
         // Its own, since a border on the button would push the icon in by its width.

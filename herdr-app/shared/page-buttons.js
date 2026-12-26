@@ -10,9 +10,10 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { focused, layout, run } from "herdr";
 import { PLACES, pressPage } from "./docs-open.js";
-import { BETWEEN, CELL, GLYPH } from "./folded.js";
+import { BETWEEN, CELL, FRAME, GLYPH } from "./folded.js";
 import { count } from "./format.js";
-import { BESIDE, BREAK, GAP, NAME_IN, TALL, buttonTall, navButton, navFace, navStop } from "./nav-button.js";
+import { apart } from "./gaps.js";
+import { BESIDE, BREAK, CAP_IN, GAP, NAME_IN, TALL, buttonTall, navButton, navFace, navStop } from "./nav-button.js";
 import { ICON, RAIL_W, ROW, TEXT, lookOf } from "./look.js";
 import { isStill, lit } from "./motion.js";
 import { menuTall, openMenu } from "./open-menu.js";
@@ -33,12 +34,15 @@ export { BREAK, TALL, buttonTall };
 // All six give way together in the narrowest sidebar, down to this. On Windows that's enough at every width it has, so the
 // four never leave the row, but for the narrowest with Pane gaps on.
 const LEAST_BUTTON = 22;
-const needs = (button) => (PAGES.length + ENDS) * button + (PAGES.length - 1) * GAP + BREAK;
+// What the row takes besides its six buttons and what's between the pages. With gaps the pages lie in a box with round ends that floats in the
+// window's frame, and search and the fold button in one beside it, as the tabs do in theirs (nav-button.js).
+const besides = () => rowStart() + (apart() ? 4 * CAP_IN + FRAME + GAP : BREAK + EDGE);
+const needs = (button) => (PAGES.length + ENDS) * button + (PAGES.length - 1) * GAP + besides();
 export { rowStart };
 // How wide search and the fold button are: the most that leaves each page as much. Even, or its icon would be half a pixel off.
 export function buttonPx(width) {
   let button = ROW;
-  while (button > LEAST_BUTTON && rowStart() + needs(button) + EDGE > width) button -= 2;
+  while (button > LEAST_BUTTON && needs(button) > width) button -= 2;
   return button;
 }
 
@@ -46,7 +50,7 @@ export const sidebarWidth = () => findNode(layout(), SIDEBAR.id)?.size?.px ?? DE
 // `inside` is how wide what's in the sidebar is.
 export function pagesPlace(width = sidebarWidth(), inside = insideOf(width)) {
   if (!expanded(width)) return "column";
-  return rowStart() + needs(LEAST_BUTTON) + EDGE <= inside ? "top" : "line";
+  return needs(LEAST_BUTTON) <= inside ? "top" : "line";
 }
 
 // How many docs are unread, which only tc-docs can tell.
@@ -164,7 +168,7 @@ function pageButton(
     ...look
   } = {},
 ) {
-  const tall = inRow ? buttonTall() : CELL,
+  const tall = inRow ? rowTall(width) : CELL,
     id = `page-${page.id}`,
     here = page.id === shownPage(),
     up = here || shownPages().includes(page.id),
@@ -221,8 +225,8 @@ const searchCell = (t) =>
     .accessibility_label(saysOf(searchTip()))
     .on_click(() => run(SEARCH.name, SEARCH.args))
     .child(svg("mods/tc-docs/search.svg").size(GLYPH));
-// A cell of the strip, like every other in it.
-const cellLook = (t) => ({ round: lookOf(t).corner });
+// A cell of the strip, like every other in it. The strip is the window's frame itself, so what fills one in a box wouldn't show there.
+const cellLook = (t) => ({ round: lookOf(t).corner, fill: lookOf(t).page });
 export const pageColumn = (t) => [
   searchCell(t),
   ...PAGES.map((page) =>
@@ -230,11 +234,12 @@ export const pageColumn = (t) => [
       .relative()
       .mt(BETWEEN)
       .flex_none()
-      .child(pageStop(t, page, div().absolute().inset_0(), cellLook(t)))
+      .child(pageStop(t, page, div().absolute().inset_0(), { round: cellLook(t).round }))
       .child(pageButton(t, page, { width: RAIL_W, glyph: GLYPH, ...cellLook(t) })),
   ),
 ];
-export const pageLine = (t, width = insideOf(sidebarWidth())) => pagesAt(t, spots(width - 2 * EDGE - 1, false).all);
+export const pageLine = (t, width = insideOf(sidebarWidth())) =>
+  pagesAt(t, spots(width - 2 * EDGE - (apart() ? 0 : 1), false).all, { fill: lookOf(t).page });
 
 // The page each view drew last, and in which tab.
 const drew = new WeakMap();
@@ -246,8 +251,11 @@ function waitsFor(motion) {
   drew.set(motion, now);
   if (was?.page && now.page && was.page !== now.page && was.tab === now.tab && !isStill()) hush(SLIDES);
 }
+// One too narrow for a pill is a circle, in the middle of the row.
+const rowTall = (width) => (apart() ? Math.min(buttonTall(), 2 * Math.floor(width / 2)) : buttonTall()),
+  rowTop = (width) => (buttonTall() - rowTall(width)) / 2;
 // The four in a row, each at its own place.
-function pagesAt(t, all, { slides = null, named = false, fades = null } = {}) {
+function pagesAt(t, all, { slides = null, named = false, fades = null, ...look } = /** @type {any} */ ({})) {
   waitsFor(t.motion);
   const moves = isStill() ? undefined : (el, side) => el.transition(side, slides ?? { duration: 1 });
   const lefts = all.map((_, i) => all.slice(0, i).reduce((sum, { width }) => sum + width + GAP, 0)),
@@ -260,7 +268,11 @@ function pagesAt(t, all, { slides = null, named = false, fades = null } = {}) {
     .children(
       all.map((spot, i) =>
         moved(
-          pageStop(t, PAGES[i], div().absolute().top(0).left(lefts[i]).w(spot.width).h(buttonTall())),
+          pageStop(
+            t,
+            PAGES[i],
+            div().absolute().top(rowTop(spot.width)).left(lefts[i]).w(spot.width).h(rowTall(spot.width)),
+          ),
           "left",
           "width",
         ),
@@ -269,9 +281,9 @@ function pagesAt(t, all, { slides = null, named = false, fades = null } = {}) {
     .children(
       all.map((spot, i) =>
         moved(
-          pageButton(t, PAGES[i], { ...spot, named, fades, inRow: true, makesRoom: Boolean(slides), moves })
+          pageButton(t, PAGES[i], { ...spot, named, fades, inRow: true, makesRoom: Boolean(slides), moves, ...look })
             .absolute()
-            .top(0)
+            .top(rowTop(spot.width))
             .left(lefts[i]),
           "left",
         ),
@@ -282,7 +294,7 @@ function pagesAt(t, all, { slides = null, named = false, fades = null } = {}) {
 // go, since each icon goes to or from the middle of its button, and where a number comes, goes or gets a digit, since what's in its button is
 // in the middle with it.
 export function pageRow(t, width) {
-  const { named, all } = spots(width - rowStart() - EDGE - ENDS * buttonPx(width) - BREAK);
+  const { named, all } = spots(width - ENDS * buttonPx(width) - besides());
   const put =
       t.motion?.aside?.("page-names", named, "top", (el, up) =>
         el.opacity(up ? 1 : 0).transition("opacity", named ? NAME_IN : NAME_OUT),

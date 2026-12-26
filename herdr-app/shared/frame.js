@@ -9,7 +9,7 @@ import { div } from "gpui-kit";
 import { isDark, lookOf } from "./look.js";
 import { FRAME } from "./folded.js";
 import { COVERS } from "./light-colors.js";
-import { floats, insideOf } from "./sidebar.js";
+import { floats, insideOf, panesAt } from "./sidebar.js";
 import { apart } from "./gaps.js";
 import { at as part, box, down, solid } from "./shapes.js";
 import { brightLine, meets, shadeBeside, windowLight } from "./window-light.js";
@@ -31,13 +31,14 @@ export function sidePanel(t, { y, width, narrow }, el) {
       .child(el);
   const free = floats(narrow),
     edge = free ? FRAME : 0,
-    high = windowTall() - 2 * edge,
+    over = free ? panesAt() : 0, // Level with the panes beside it. Over it are the page buttons, in the frame as the tabs are (tc-side/top.js).
+    high = windowTall() - over - edge,
     wide = width - 2 * edge,
     it = box(0, 0, wide, high, free ? ROUND : 0),
     slice = (from, to, fill, ring = 0) =>
       div()
         .absolute()
-        .top(edge + from - y)
+        .top(over + from - y)
         .left(edge)
         .w(wide)
         .h(to - from)
@@ -51,9 +52,11 @@ export function sidePanel(t, { y, width, narrow }, el) {
             .h(high)
             .child(solid(it, fill, ring)),
         );
-  const steps = [...COVERS.map(([at, some]) => [at && meets(edge + at) - edge, some]), [high, 1]].filter(
-    ([from]) => from <= high,
-  );
+  // The light is as far down the window with gaps as without, so it's covered from the window's top on, and the panel begins partway into that.
+  const ends = COVERS.map(([at, some]) => [at && meets(edge + at) - over, some]),
+    [[, least], [next, more]] = ends,
+    begins = free ? least + ((more - least) * -(edge - over)) / (next - (edge - over)) : least;
+  const steps = [[0, begins], ...ends.slice(1), [high, 1]].filter(([from]) => from <= high);
   return (
     div()
       .relative()
@@ -68,18 +71,9 @@ export function sidePanel(t, { y, width, narrow }, el) {
         }),
       )
       .children(
-        [
-          y
-            ? null
-            : brightLine(t, {
-                from: edge,
-                to: width - edge,
-                y: edge,
-                ground: free ? t.canvas : t.chrome,
-                covers: free ? 0 : COVERS[0][1],
-                round: free ? ROUND : 0,
-              }),
-        ].filter(Boolean),
+        [y || free ? null : brightLine(t, { from: 0, to: width, ground: t.chrome, covers: COVERS[0][1] })].filter(
+          Boolean,
+        ),
       )
       .child(
         div()

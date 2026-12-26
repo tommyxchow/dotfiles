@@ -875,7 +875,7 @@ test("on a Mac every count and the button under them fit in the shortest window 
     { side, at } = await folded(all, {
       window: { platform: "macos", titlebar: "none", fullscreen: false, visible: true },
     });
-  host.state.layout = { id: "root", traffic_lights: [15, 20.5], children: [{ id: "sidebar", size: { px: 48 } }] };
+  host.state.layout = { id: "root", traffic_lights: [15, 19], children: [{ id: "sidebar", size: { px: 48 } }] };
   const { foldedTall } = await loadMod("../shared/sidebar.js"),
     three = blocksTall(true)["sidebar-footer"];
   let window = 500;

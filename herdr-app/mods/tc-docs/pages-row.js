@@ -5,17 +5,20 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { layout, run } from "herdr";
 import { PAGES_OPEN, PAGES_TOP as TOP, blocksTall } from "./shared/folded.js";
-import { EDGE, TALL as BUTTON, pageColumn, pageLine, pagesPlace, sidebarWidth } from "./shared/page-buttons.js";
+import { EDGE, buttonTall, pageColumn, pageLine, pagesPlace, sidebarWidth } from "./shared/page-buttons.js";
 import { sidePanel } from "./shared/frame.js";
+import { apart } from "./shared/gaps.js";
 import { SIDEBAR, expanded, findNode, startOf } from "./shared/sidebar.js";
 
 const ID = "pages",
   UNDER = 6;
-const TALL = { top: PAGES_OPEN, line: TOP + BUTTON + UNDER, column: blocksTall(true)[ID] };
+// The line is under the top row, and with gaps first in the panel, as far from its edge as from its sides.
+const lineTop = () => (apart() ? PAGES_OPEN + EDGE : TOP),
+  tallAs = { top: () => PAGES_OPEN, line: () => lineTop() + buttonTall() + UNDER, column: () => blocksTall(true)[ID] };
 
 // The part is as tall as what's in it. Herdr keeps the height, so it's asked for only when it's off.
 export function fitPages() {
-  const px = TALL[pagesPlace()],
+  const px = tallAs[pagesPlace()](),
     now = findNode(layout(), ID)?.size?.px;
   if (now !== undefined && now !== px) run("layout.resize", { id: ID, px });
 }
@@ -33,9 +36,9 @@ function inRow(t) {
       ? v_flex().items_center().children(pageColumn(t))
       : h_flex()
           .items_start()
-          .pl(EDGE + 1)
+          .pl(EDGE + (apart() ? 0 : 1))
           .child(pageLine(t))
   )
     .size_full()
-    .pt(TOP);
+    .pt(place === "line" ? lineTop() : TOP);
 }

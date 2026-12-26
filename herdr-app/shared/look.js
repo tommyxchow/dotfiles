@@ -221,7 +221,7 @@ const today = (t) => ({
     glint: t.working,
   },
   dot: 8,
-  tab: { tall: 35, icon: 0.6, rest: NONE, over: t.hover },
+  tab: { tall: 36, icon: 0.6, rest: NONE, over: t.hover },
   clear: { icon: "mods/tc-docs/check.svg", of: 2 / 3 },
 });
 

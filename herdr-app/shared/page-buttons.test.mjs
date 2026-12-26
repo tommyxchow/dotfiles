@@ -1,25 +1,29 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { find, findAll, host, loadMod, style, text, theme } from "../test/fake-host.mjs";
 import { hush, hushed } from "./quiet.js";
 
 const { pageColumn, pageRow, sayNews, sayStuck, sayUnread } = await loadMod("../shared/page-buttons.js"),
   { Motion } = await loadMod("../shared/motion.js"),
-  { lookOf } = await loadMod("../shared/look.js"),
+  { dress, lookOf } = await loadMod("../shared/look.js"),
   { sidebarStart } = await loadMod("../shared/edges.js"),
-  { NAMES_ROOM, lightsRoom } = await loadMod("../shared/sidebar.js"),
+  { namesRoom, rowStart: startsAt, insideOf: inPanel } = await loadMod("../shared/sidebar.js"),
   { PAGES, sayPage } = await loadMod("../shared/pages.js");
 
 test("the width a double click keeps for the pages' names is the least that shows them", () => {
   const window = { platform: "macos", titlebar: "none", fullscreen: false, visible: true };
-  for (const more of [{}, { window, layout: { id: "root", traffic_lights: [15, 20.5], children: [] } }]) {
+  const mac = { window, layout: { id: "root", traffic_lights: [15, 19], children: [] } },
+    gaps = { layoutOptions: { pane_gaps: true } };
+  for (const more of [{}, mac, gaps, { ...mac, ...gaps }]) {
     host.reset(more);
-    const least = NAMES_ROOM + (lightsRoom() || 9),
+    const least = namesRoom() + startsAt(),
       named = (width) => text(pageRow(theme(), width)).includes("Activity");
     assert.deepEqual([named(least - 1), named(least)], [false, true]);
-    for (const zoom of [0.8, 0.9, 1, 1.1, 1.25, 1.5]) {
+    // Zoomed out beside macOS's buttons the boxes need more than the widest the sidebar gets.
+    for (const zoom of more.window && more.layoutOptions ? [1, 1.1, 1.25, 1.5] : [0.8, 0.9, 1, 1.1, 1.25, 1.5]) {
       host.state.settings = { zoom };
-      assert.ok(named(sidebarStart(1000, 0)), `at zoom ${zoom}`);
+      assert.ok(named(inPanel(sidebarStart(1000, 0))), `at zoom ${zoom}`);
     }
   }
 });
@@ -65,6 +69,23 @@ test("with gaps a page's button is as round as a tab in the row, and in the fold
   assert.deepEqual(rounds({ children: pageColumn(t) }), [corner, corner]);
 });
 
+test("the open page is told from what's behind it in the folded strip, which with gaps is the frame itself", () => {
+  host.reset({
+    layoutOptions: { pane_gaps: true },
+    spaces: [{ id: "s", active: true, tabs: [{ id: "t", name: "Docs", active: true }] }],
+    panes: [{ pane: "p", tab: "t", mod: "tc-docs" }],
+    focused: { tab: "t", pane: "p" },
+  });
+  sayPage("p", "docs");
+  for (const name of ["dark", "light"]) {
+    const file = new URL(`../themes/tidy-${name}.json`, import.meta.url),
+      { background, colors } = JSON.parse(readFileSync(file, "utf8")),
+      t = { ...dress(theme()), ...colors, background },
+      fill = style(find({ children: pageColumn(t) }, "page-docs"), "bg");
+    assert.ok(fill && fill !== t.canvas, `${name}: ${fill}`);
+  }
+});
+
 test("the button of the page you go to is filled in the first draw, where it is, and no other is", () => {
   host.reset({
     spaces: [{ id: "s", active: true, tabs: [{ id: "t", name: "Home", active: true }] }],
@@ -88,7 +109,8 @@ test("the button of the page you go to is filled in the first draw, where it is,
 });
 
 test("the row and the part under it agree on which of them has the pages, at every width, with gaps too", async () => {
-  const { pagesPlace } = await loadMod("../shared/page-buttons.js"),
+  const buttons = await loadMod("../shared/page-buttons.js"),
+    { pagesPlace } = buttons,
     { insideOf, rowStart } = await loadMod("../shared/sidebar.js"),
     mac = { platform: "macos", titlebar: "none", fullscreen: false, visible: true };
   for (const pane_gaps of [false, true])
@@ -97,13 +119,17 @@ test("the row and the part under it agree on which of them has the pages, at eve
         host.reset({
           ...(window && { window }),
           layoutOptions: { pane_gaps },
-          layout: { id: "root", traffic_lights: [15, 20.5], children: [{ id: "sidebar", size: { px } }] },
+          layout: { id: "root", traffic_lights: [15, 19], children: [{ id: "sidebar", size: { px } }] },
         });
         const drawn = pageRow(theme(), insideOf(px)),
           last = Math.max(
             ...PAGES.map(({ id }) => style(find(drawn, `page-${id}`), "left") + style(find(drawn, `page-${id}`), "w")),
           );
-        if (pagesPlace() === "top") assert.ok(rowStart() + last < insideOf(px), `gaps ${pane_gaps}, ${px} wide`);
-        else assert.ok(window || (pane_gaps && px < 200), "on Windows only the narrowest panel has no room");
+        if (pagesPlace() === "top") {
+          const { buttonPx } = buttons,
+            tools = pane_gaps ? 5 + 8 + 5 + 2 * buttonPx(insideOf(px)) + 2 + 5 : 2 * buttonPx(insideOf(px)); // Both boxes' ends, and what's between them.
+          const from = rowStart() + (pane_gaps ? 5 : 0);
+          assert.ok(from + last + tools <= insideOf(px) + 0.01, `gaps ${pane_gaps}, ${px} wide`);
+        } else assert.ok(window || (pane_gaps && px < 200), "on Windows only the narrowest panel has no room");
       }
 });

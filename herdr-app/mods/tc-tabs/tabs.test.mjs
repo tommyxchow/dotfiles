@@ -402,7 +402,7 @@ test("the open tab is as big with gaps and without, with an outline only without
       isJoined = !pane_gaps;
     assert.equal(Boolean(line), isJoined, "and nothing touches a card");
     if (line) assert.deepEqual([style(line, "left"), style(line, "right"), style(line, "bottom")], [0, 0, 0]);
-    assert.ok((35 - tall(r, "one")) / 2 >= 3, "no tab reaches it");
+    assert.ok((36 - tall(r, "one")) / 2 >= 3, "no tab reaches it");
   }
 });
 

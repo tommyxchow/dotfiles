@@ -80,10 +80,10 @@ const panelsAt = (panels, at) =>
     }));
 
 // Where macOS's own close, minimize and expand buttons sit. They're drawn 1 in from the left of this, so 15 starts them at 16,
-// where every heading under them starts and as far in as the fold icon is from the other side. They're 16 tall, so 20.5 puts
-// their middle on the line the page icons and the tab labels share, 28.5 down (tc-side/top.js). A layout can only name a fixed
+// where every heading under them starts and as far in as the fold icon is from the other side. They're 16 tall, so 19 puts
+// their middle on the line the page buttons and the tabs share in their boxes, 27 down (tc-side/top.js). A layout can only name a fixed
 // place, so zoomed in or out they leave that line: from about 60% down they cover what's under it.
-const LIGHTS = [15, 20.5];
+const LIGHTS = [15, 19];
 
 // Which of Herdr's choices for its layout ours offers, under Settings > Look. Our sidebar does only what its other ones
 // start at, so they'd change nothing here (Tommy, 12/23: "Keep only Pane gaps").

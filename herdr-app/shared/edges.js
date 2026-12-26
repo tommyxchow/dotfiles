@@ -10,7 +10,7 @@ import { layout, run, settings } from "herdr";
 import { FRAME } from "./folded.js";
 import { GAP_PX, apart } from "./gaps.js";
 import { NEXT, windowTall } from "./motion.js";
-import { DEFAULT_SIDEBAR_WIDTH, NAMES_ROOM, OPENS_AT, SIDEBAR, findNode, resizeSidebar, rowStart } from "./sidebar.js";
+import { DEFAULT_SIDEBAR_WIDTH, OPENS_AT, SIDEBAR, findNode, namesRoom, resizeSidebar, rowStart } from "./sidebar.js";
 import { onPc } from "./where.js";
 
 // As in Herdr's main layout.
@@ -208,7 +208,7 @@ export function sidebarStart(wide, panel) {
   const { font_size = 14, terminal_cell_width = 1 } = settings(),
     beside =
       wide - Math.min(panel, DEFAULT_PANEL_WIDTH) - COLUMNS * COLUMN_EM * font_size * terminal_cell_width - AROUND,
-    names = Math.ceil(NAMES_ROOM + rowStart() + (apart() ? 2 * FRAME : 0)); // macOS's buttons don't grow with the zoom, so theirs is a fraction.
+    names = Math.ceil(namesRoom() + rowStart() + (apart() ? 2 * FRAME : 0)); // macOS's buttons don't grow with the zoom, so theirs is a fraction.
   return Math.floor(Math.max(OPENS_AT, Math.min(DEFAULT_SIDEBAR_WIDTH, Math.max(beside, Math.min(names, wide / 2)))));
 }
 
