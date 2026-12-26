@@ -68,7 +68,7 @@ test("whether a week is normal is said of what's furthest from most weeks, and n
 test("a row ends with what most weeks had, or when there will be something", () => {
   assert.equal(mostWeeks(row("usage", 9, "less")), "$10 to $14");
   assert.equal(mostWeeks({ id: "wrong", usual: { low: 2, mid: 2, high: 2 } }), "2");
-  assert.equal(mostWeeks({ id: "full", usual: null, waits: new Date(2027, 0, 19).getTime() }), "Known from January 19");
+  assert.equal(mostWeeks({ id: "full", usual: null, waits: new Date(2027, 0, 19).getTime() }), "Ready on January 19");
   assert.equal(mostWeeks({ id: "full", usual: null, waits: "few" }), "Too few to say");
 });
 
@@ -162,7 +162,7 @@ test("one thing's time line starts each part where the last ended, and says from
   const from = new Date(2026, 11, 23, 14, 10).getTime(),
     it = {
       from,
-      at: from + 125 * 60_000,
+      to: from + 125 * 60_000,
       minutes: 125,
       parts: [
         ["start", 60],
@@ -178,8 +178,8 @@ test("one thing's time line starts each part where the last ended, and says from
   );
   assert.deepEqual(lineOf({ minutes: 9, parts: [] }), [{ name: "Asked to live", kind: "work", from: 0, value: 9 }]);
   assert.equal(whenSays(it), "Wed 2:10pm to 4:15pm");
-  assert.equal(whenSays({ ...it, at: from + 24 * 3_600_000 }), "Wed 2:10pm to Thu 2:10pm");
-  assert.equal(whenSays({ ...it, at: from + 8 * 24 * 3_600_000 }), "December 23 2:10pm to December 31 2:10pm");
+  assert.equal(whenSays({ ...it, to: from + 24 * 3_600_000 }), "Wed 2:10pm to Thu 2:10pm");
+  assert.equal(whenSays({ ...it, to: from + 8 * 24 * 3_600_000 }), "December 23 2:10pm to December 31 2:10pm");
 });
 
 test("a count in the thousands has its comma, and a week of a month's its part", () => {

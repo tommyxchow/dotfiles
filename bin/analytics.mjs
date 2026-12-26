@@ -141,8 +141,11 @@ const PART_OF = {
   "reviewed live": "review-land",
 };
 export function partsOfThing(took) {
-  // A review that began after it was called ready is part of getting it live.
-  const isIn = took.reviewed && (!took.ready || took.reviewed.at < took.ready.at),
+  // A review that began after it was called ready is part of getting it live, and one from before it was started is of other work.
+  const isIn =
+      took.reviewed &&
+      took.reviewed.at >= (took.started ?? took.asked).at &&
+      (!took.ready || took.reviewed.at < took.ready.at),
     known = POINTS.filter((name) => took[name] && (name !== "reviewed" || isIn)),
     parts = [];
   for (let i = 1; i < known.length; i++) {
@@ -165,6 +168,7 @@ export function reduceLog(texts, needing) {
         ...(repo && { repo }),
         ...(took && {
           from: (took.asked ?? took.started).at,
+          to: took.live.at, // `at` is when the entry last changed, which a later message does too.
           minutes: Math.max(1, Math.round(lengthOf(took) / MINUTE)),
           parts: partsOfThing(took),
           whole: Boolean(took.asked && took.started && took.ready),
@@ -249,7 +253,7 @@ const daysOf = (days, now, things) => {
 export const thingsOf = (days, { now, log = null }) => ({
   v: VERSION,
   days: daysOf(days, now, log?.things ?? []).map((some) =>
-    some.map(({ title, from, at, minutes, parts }) => ({ title, from, at, minutes, parts })),
+    some.map(({ title, from, at, to, minutes, parts }) => ({ title, from, at, to, minutes, parts })),
   ),
 });
 
@@ -393,8 +397,11 @@ export function spanOf(days, { now, usage = null, log = null, notes = {} }) {
   const row = (id, since, measure, { perWeek = true, isWhole = () => true } = {}) => {
     if (since === null) return [];
     if (!isWhole(from)) return [{ id, value: null, usual: null, waits: "reading" }];
-    // A month's four weeks each end at this time of day, as the ones before do, so a morning isn't held against whole days.
-    const value = perWeek ? sum(own.map((week) => measure(week.from, week.to))) / weeks : measure(from, now),
+    // A month's four weeks each end at this time of day, as the ones before do, so a morning isn't held against whole days. Those it wasn't kept
+    // for would only make it look like less.
+    const whole = own.filter((week) => dayStart(week.from) >= dayStart(since)),
+      had = whole.length ? whole : own.slice(0, 1),
+      value = perWeek ? sum(had.map((week) => measure(week.from, week.to))) / had.length : measure(from, now),
       kept = before.filter((week) => dayStart(week.from) >= dayStart(since) && isWhole(week.from)),
       usual = weeksUsual(kept.map((week) => measure(week.from, week.to)).filter((n) => n !== null)),
       isKeptLong = before.slice(0, 4).every((week) => dayStart(week.from) >= dayStart(since));

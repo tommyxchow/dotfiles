@@ -59,10 +59,10 @@ export function saveWhole(file, text) {
 
 // The ids of each day that's still open, read when a line of that day first comes.
 class Ids {
-  constructor(dir, isNew) {
+  constructor(dir) {
     this.dir = dir;
-    this.isNew = isNew; // With the sums started over, what's there says nothing.
     this.days = new Map();
+    this.beside = new Map(); // The days before and after each.
     this.changed = new Set();
   }
   file = (day) => path.join(this.dir, `ids-${day}.json`);
@@ -70,7 +70,7 @@ class Ids {
     if (!this.days.has(day)) {
       let ids = [];
       try {
-        if (!this.isNew) ids = JSON.parse(fs.readFileSync(this.file(day), "utf8"));
+        ids = JSON.parse(fs.readFileSync(this.file(day), "utf8"));
       } catch {
         /* None yet. */
       }
@@ -78,13 +78,32 @@ class Ids {
     }
     return this.days.get(day);
   }
-  // Whether it's the first time.
+  // Whether it's the first time. One reply is written as several lines, each with its own time, so around midnight it can be on two days.
   add(day, id) {
     const ids = this.of(day);
-    if (ids.has(id)) return false;
+    if (!this.beside.has(day))
+      this.beside.set(
+        day,
+        [-1, 1].map((n) => {
+          const [year, month, date] = day.split("-").map(Number);
+          return dayOf(new Date(year, month - 1, date + n, 12).getTime());
+        }),
+      );
+    if (ids.has(id) || this.beside.get(day).some((other) => this.of(other).has(id))) return false;
     ids.add(id);
     this.changed.add(day);
     return true;
+  }
+  // Those of the days up to `last`, or of all.
+  forget(last = "9") {
+    let names = [];
+    try {
+      names = fs.readdirSync(this.dir);
+    } catch {
+      /* Nothing was kept yet. */
+    }
+    for (const name of names)
+      if (/^ids-(.+)\.json$/.exec(name)?.[1] <= last) fs.rmSync(path.join(this.dir, name), { force: true });
   }
   save() {
     for (const day of this.changed) saveWhole(this.file(day), JSON.stringify([...this.days.get(day)]));
@@ -175,10 +194,11 @@ const nameOf = ({ file, id }) => file.slice(file.lastIndexOf(id));
 // some, by when it was last written.
 export function readUsage(dir, { projectsDir, now = Date.now(), ms = Infinity, clock = Date.now }) {
   const state = loadUsage(dir),
-    isNew = !Object.keys(state.files).length,
-    ids = new Ids(dir, isNew),
+    ids = new Ids(dir),
     from = windowStart(KEEP_DAYS, now),
     began = clock();
+  // With the sums started over, what was counted before says nothing.
+  if (!Object.keys(state.files).length) ids.forget();
   const files = listTranscripts(projectsDir, from),
     known = new Set(files.map(nameOf));
   // Newest week first, and in a week the oldest first, so a reply that a resumed session repeats counts for the session that made it.
@@ -231,6 +251,7 @@ export function readUsage(dir, { projectsDir, now = Date.now(), ms = Infinity, c
   // Since when all is counted: the day after the newest file that isn't read to its end.
   const since = unread.length ? windowStart(0, Math.max(...unread.map(({ mtimeMs }) => mtimeMs))) : from;
   if (state.whole === null || since < state.whole) state.whole = since;
+  const wasClosed = state.closed;
   if (!unread.length) state.closed = dayOf(windowStart(OPEN_DAYS + 1, now));
   const first = dayOf(from);
   for (const day of Object.keys(state.days)) if (day < first) delete state.days[day];
@@ -242,10 +263,11 @@ export function readUsage(dir, { projectsDir, now = Date.now(), ms = Infinity, c
   ]);
   for (const id of Object.keys(state.sessions)) if (!used.has(id)) delete state.sessions[id];
   // The sums first. Cut off between the two, a repeated reply can count twice, and the other way round it would be lost.
-  if (due.length && saveWhole(usageFile(dir), JSON.stringify(state))) ids.save();
-  if (!unread.length && fs.existsSync(dir))
-    for (const name of fs.readdirSync(dir))
-      if (/^ids-(.+)\.json$/.exec(name)?.[1] <= state.closed) fs.rmSync(path.join(dir, name), { force: true });
+  // And a day's ids go once it's written down that the day is closed.
+  if ((due.length || state.closed !== wasClosed) && saveWhole(usageFile(dir), JSON.stringify(state))) {
+    ids.save();
+    if (!unread.length) ids.forget(state.closed);
+  }
   return {
     state,
     left,

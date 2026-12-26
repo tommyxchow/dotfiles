@@ -222,7 +222,10 @@ export class AnalyticsPage {
         },
       );
       if (code === 0) this.left = JSON.parse(stdout)?.left ?? this.left; // It says null while another window has it at work.
-      else why = String(stderr).trim().split("\n").at(-1) || `It ended with ${code}`;
+      else {
+        const lines = String(stderr).trim().split("\n");
+        why = (lines.find((line) => /^\w*Error\b/.test(line)) ?? lines.at(-1)) || `It ended with ${code}`; // Node's last line is its version.
+      }
     } catch (e) {
       why = String(e?.message ?? e);
     }
