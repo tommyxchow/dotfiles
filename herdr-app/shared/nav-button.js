@@ -12,6 +12,8 @@ import { LIT, NO_FILL, lit, more } from "./motion.js";
 // lies in a box that floats, where one is as tall as a tab is in the tabs', so all that's filled along the window's top is one line of one height.
 export const TALL = 32;
 export const buttonTall = () => (apart() ? ROW : TALL);
+// Its corner. In that box it's a pill like a tab, since the box's ends are round (5 in from an end of 19 leaves 14), and by itself on a flat row it's any button's.
+export const navCorner = (t) => (apart() ? ROW / 2 : lookOf(t).corner);
 // What's between two of them, and between the last and the button of another kind beside it. They're closer to each other, so they read as one set.
 export const GAP = 2,
   BREAK = 4;
@@ -25,12 +27,16 @@ const comes = (t, el, room) => {
   return el.opacity(here || !room ? 1 : 0).transition("opacity", NAME_IN);
 };
 
-// The button, `width` wide. `on` is the part you're in, and `up` one that shows but isn't that. `moves` is how it gets from one width to the next, and
+// The button, `width` wide. `on` is the part you're in, and `up` one that shows but isn't that. `round` is its corner. `moves` is how it gets from one width to the next, and
 // `down` hears each press with its button.
-export const navButton = (t, id, { width, tall = buttonTall(), on, up = on, moves = (el, _side) => el, down }) =>
+export const navButton = (
+  t,
+  id,
+  { width, tall = buttonTall(), round = navCorner(t), on, up = on, moves = (el, _side) => el, down },
+) =>
   // Held down it's filled as it will be once its part is there, so the press shows at once, and where it is. A fill that went over from
   // the one before came late, on top of the one under the pointer.
-  lit(t, id, h_flex(), on ? more(t) : { press: lookOf(t).page })
+  lit(t, id, h_flex(), { radius: round, ...(on ? more(t) : { press: lookOf(t).page }) })
     .relative()
     .h(tall)
     .w(width)
@@ -57,7 +63,7 @@ export const navButton = (t, id, { width, tall = buttonTall(), on, up = on, move
     .when(up && !on, (e) =>
       e.child(
         // Its own, since a border on the button would push the icon in by its width.
-        div().absolute().top(0).left(0).size_full().rounded(lookOf(t).corner).border(1).border_color(lookOf(t).line),
+        div().absolute().top(0).left(0).size_full().rounded(round).border(1).border_color(lookOf(t).line),
       ),
     );
 
@@ -123,10 +129,10 @@ export const navFace = (
 
 // Where Tab stops for one, `el` in its button's place and size: a ring while it has the keyboard, and Enter or Space does what a press does.
 // It's drawn before the button, so a press gets to the button first and leaves the keyboard where it was.
-export const navStop = (t, id, el, { label, press }) =>
+export const navStop = (t, id, el, { label, press, round = navCorner(t) }) =>
   el
     .id(`${id}-stop`)
-    .rounded(lookOf(t).corner)
+    .rounded(round)
     .border(2)
     .border_color(NO_FILL)
     .role("button")

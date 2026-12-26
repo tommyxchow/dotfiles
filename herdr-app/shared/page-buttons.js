@@ -13,7 +13,7 @@ import { PLACES, pressPage } from "./docs-open.js";
 import { BETWEEN, CELL, GLYPH } from "./folded.js";
 import { count } from "./format.js";
 import { BESIDE, BREAK, GAP, NAME_IN, TALL, buttonTall, navButton, navFace, navStop } from "./nav-button.js";
-import { ICON, RAIL_W, ROW, TEXT } from "./look.js";
+import { ICON, RAIL_W, ROW, TEXT, lookOf } from "./look.js";
 import { isStill, lit } from "./motion.js";
 import { menuTall, openMenu } from "./open-menu.js";
 import { PAGES, shownPage, shownPages } from "./pages.js";
@@ -139,8 +139,8 @@ const wholeName = (page) => {
   return says ? `${page.name}, ${says[0].toLowerCase()}${says.slice(1)}` : page.name;
 };
 
-const pageStop = (t, page, el) =>
-  navStop(t, `page-${page.id}`, el, { label: wholeName(page), press: () => pressPage(page.id) });
+const pageStop = (t, page, el, look = {}) =>
+  navStop(t, `page-${page.id}`, el, { label: wholeName(page), press: () => pressPage(page.id), ...look });
 
 // Where a page can go, at the pointer.
 const openPlaces = (page, at) =>
@@ -161,6 +161,7 @@ function pageButton(
     inRow = false,
     makesRoom = false,
     moves = (el) => el,
+    ...look
   } = {},
 ) {
   const tall = inRow ? buttonTall() : CELL,
@@ -176,6 +177,7 @@ function pageButton(
     up,
     moves,
     down: (button, e) => button === "right" && openPlaces(page, e.position),
+    ...look,
   })
     .on_click((_e, cx) => {
       pressPage(page.id);
@@ -219,6 +221,8 @@ const searchCell = (t) =>
     .accessibility_label(saysOf(searchTip()))
     .on_click(() => run(SEARCH.name, SEARCH.args))
     .child(svg("mods/tc-docs/search.svg").size(GLYPH));
+// A cell of the strip, like every other in it.
+const cellLook = (t) => ({ round: lookOf(t).corner });
 export const pageColumn = (t) => [
   searchCell(t),
   ...PAGES.map((page) =>
@@ -226,8 +230,8 @@ export const pageColumn = (t) => [
       .relative()
       .mt(BETWEEN)
       .flex_none()
-      .child(pageStop(t, page, div().absolute().inset_0()))
-      .child(pageButton(t, page, { width: RAIL_W, glyph: GLYPH })),
+      .child(pageStop(t, page, div().absolute().inset_0(), cellLook(t)))
+      .child(pageButton(t, page, { width: RAIL_W, glyph: GLYPH, ...cellLook(t) })),
   ),
 ];
 export const pageLine = (t, width = insideOf(sidebarWidth())) => pagesAt(t, spots(width - 2 * EDGE - 1, false).all);

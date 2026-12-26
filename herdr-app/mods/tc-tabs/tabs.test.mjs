@@ -400,6 +400,26 @@ test("the open tab is as big with gaps and without, with an outline only without
   }
 });
 
+test("what's in a rounded box along the window's top is as round as it: a tab, its ×, Files and Changes, lit, open, pressed or with the keyboard", async () => {
+  const layout = (open) => ({
+    id: "root",
+    children: [{ id: "panel", hidden: !open, children: [{ id: "panel-body", active: open, children: [] }] }],
+  });
+  const r = await open({ layout: layout("changes") });
+  r.row.rowWidth = 1600;
+  const cornersOf = (id) => [find(r.draw(), id), find(r.draw(), `${id}-lit`)].map((el) => el && style(el, "rounded"));
+  for (const [pane_gaps, round, cross] of [
+    [false, 9, 6],
+    [true, 14, 11],
+  ]) {
+    host.state.layoutOptions = { pane_gaps };
+    for (const id of ["tab-one", "panel-files", "panel-changes"])
+      assert.deepEqual(cornersOf(id), [round, round], `${id}, gaps ${pane_gaps}`);
+    assert.equal(cornersOf("panel-files-stop")[0], round);
+    assert.deepEqual(cornersOf("close-one"), [cross, cross]);
+  }
+});
+
 test("the first tab stands 5px into its rounded box, or 4px from the line beside the sidebar", async () => {
   const at = (r) => {
     const row = r.draw(),

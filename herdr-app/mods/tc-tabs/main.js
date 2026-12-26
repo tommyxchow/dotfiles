@@ -61,9 +61,19 @@ import { drawnPx, textPx } from "./shared/lines.js";
 import { codeBeside, codeWords, codeWordsPx } from "./shared/code-font.js";
 import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
-import { TEXT, ROW, ICON, dress, isDark, liftedTab, lookOf, mix, raised } from "./shared/look.js";
+import { TEXT, ROW, ICON, dress, isDark, liftedTab, lookOf, mix, nested, raised } from "./shared/look.js";
 import { Motion, NO_FILL, PICK, lights, lit } from "./shared/motion.js";
-import { BESIDE, BREAK, GAP as NAV_GAP, TALL, buttonTall, navButton, navFace, navStop } from "./shared/nav-button.js";
+import {
+  BESIDE,
+  BREAK,
+  GAP as NAV_GAP,
+  TALL,
+  buttonTall,
+  navButton,
+  navCorner,
+  navFace,
+  navStop,
+} from "./shared/nav-button.js";
 import { NOTICES } from "./shared/notices.js";
 import { leaveChange } from "./shared/open-changes.js";
 import { keysFor } from "./shared/shortcut.js";
@@ -138,6 +148,8 @@ const WHERE_MOST = 340,
 const PLACE = 90;
 const openTabs = (n) => count(n, "open tab");
 
+// How large a tab's × is.
+const CROSS = 22;
 // What floats in the frame at the window's top.
 const capsule = (t, left, wide) =>
   div()
@@ -434,7 +446,7 @@ export default class Tabs extends View {
   // The end of a tab, one size whatever is in it but a dot with a count: its mark, or a × where it has none. The open one's mark gives way to the ×
   // under the pointer. A closed one's doesn't, so a press meant to open what needs you never closes it.
   ending(t, tab, face, { open, sheet, squeeze }, ink, lifted) {
-    const { corner, faint } = lookOf(t),
+    const { faint } = lookOf(t),
       mark = tabMark(t, face, !lifted && this.drag.isUp),
       close = !squeeze && (!mark || open),
       armed = this.closer.words("tab", tab.id),
@@ -468,8 +480,8 @@ export default class Tabs extends View {
             layer(
               "ending",
               shown,
-              lit(t, `close-${tab.id}`, div(), { radius: corner - 3 })
-                .size(22)
+              lit(t, `close-${tab.id}`, div(), { radius: nested(navCorner(t), (ROW - CROSS) / 2) })
+                .size(CROSS)
                 .flex_none()
                 .flex()
                 .items_center()
@@ -546,12 +558,11 @@ export default class Tabs extends View {
   // A tab as the row has it and, `lifted`, as it is under the pointer.
   tab(t, tab, face, { open, sheet, squeeze, wide, names }, lifted = false) {
     const {
-        corner,
         rim,
         tab: { tall, icon, rest, over },
       } = lookOf(t),
       free = apart(),
-      round = free ? ROW / 2 : corner,
+      round = navCorner(t),
       needs = !open && !lifted && face.state === "blocked",
       ink = open ? (sheet?.ink ?? t.foreground) : lifted || needs ? t.foreground : t.muted;
     const ends = this.hasEnd(t, tab, face, open);
@@ -816,7 +827,7 @@ export default class Tabs extends View {
                       .left(SIDE)
                       .right(SIDE)
                       .h(ROW)
-                      .rounded(apart() ? ROW / 2 : lookOf(t).corner)
+                      .rounded(navCorner(t))
                       .bg(t.selected),
                   )
               : inside,
@@ -838,7 +849,7 @@ export default class Tabs extends View {
         red = state === "blocked";
       const needs = red ? shown.filter((tab) => !tab.active && faces.get(tab.id).state === "blocked").length : 0,
         label = [openTabs(shown.length), needs && count(needs, "needs you", "need you")].filter(Boolean).join(", ");
-      const el = lit(t, "tab-list", h_flex())
+      const el = lit(t, "tab-list", h_flex(), { radius: navCorner(t) })
         .h(ROW)
         .min_w(button - 4)
         .px(8)
@@ -862,14 +873,18 @@ export default class Tabs extends View {
         .when(red || state === "wrong", (el) => el.child(rowMark(t, state)))
         .child(red ? `${needs} of ${shown.length}` : String(shown.length))
         .child(svg("mods/tc-docs/chevron-down.svg").size(12));
-      return div()
-        .h(TAB_HEIGHT)
-        .self_end()
-        .flex_none()
-        .flex()
-        .items_center()
-        .mr(4)
-        .child(el.map(tipOn(t, "tab-list", label)));
+      return (
+        div()
+          .h(TAB_HEIGHT)
+          .self_end()
+          .flex_none()
+          .flex()
+          .items_center()
+          // As far from the last tab as two tabs are, which leaves the box as much past it as over it.
+          .ml(SIDE)
+          .mr(4 - SIDE)
+          .child(el.map(tipOn(t, "tab-list", label)))
+      );
     };
     const panel = findNode(root, "panel"),
       body = findNode(root, "panel-body");

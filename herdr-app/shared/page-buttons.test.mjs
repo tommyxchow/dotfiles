@@ -5,6 +5,7 @@ import { hush, hushed } from "./quiet.js";
 
 const { pageColumn, pageRow, sayNews, sayStuck, sayUnread } = await loadMod("../shared/page-buttons.js"),
   { Motion } = await loadMod("../shared/motion.js"),
+  { lookOf } = await loadMod("../shared/look.js"),
   { sidebarStart } = await loadMod("../shared/edges.js"),
   { NAMES_ROOM, lightsRoom } = await loadMod("../shared/sidebar.js"),
   { PAGES, sayPage } = await loadMod("../shared/pages.js");
@@ -53,6 +54,15 @@ test("a number on a page's button says what waits there, in its color, and no bu
   assert.deepEqual(dots({ children: pageColumn(t) }), ["agents", "docs", "activity"], "folded, a dot for each");
   nothing();
   assert.deepEqual(dots({ children: pageColumn(t) }), []);
+});
+
+test("with gaps a page's button is as round as a tab in the row, and in the folded strip it has the corner of every other cell", () => {
+  host.reset({ layoutOptions: { pane_gaps: true } });
+  const t = theme(),
+    { corner } = lookOf(t),
+    rounds = (drawn) => ["page-home", "page-home-stop"].map((id) => style(find(drawn, id), "rounded"));
+  assert.deepEqual(rounds(pageRow(t, 464)), [14, 14]);
+  assert.deepEqual(rounds({ children: pageColumn(t) }), [corner, corner]);
 });
 
 test("the button of the page you go to is filled in the first draw, where it is, and no other is", () => {

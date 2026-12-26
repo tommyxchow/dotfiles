@@ -19,6 +19,8 @@
 //   key enter              or escape, backspace, tab, up, down, left, right, end, ctrl-s, ctrl-shift-z and the like, but never ctrl-c, x or v, which
 //                          have what you last copied (not on a Mac)
 //   theme dark|light
+//   gaps on|off            Pane gaps, under Settings > Look. The made-up window starts with them off, and mine has them on
+//   zoom <times>           how large everything is, like 1 or 1.25
 //   size 1920x2160         (not on a Mac; there TRY_SIZE on the first call)
 //   still [seconds]        until nothing has moved for that long, 2 unless it says, for what loads late
 //   shot <file> [x,y,w,h]  saves the window, or that part of it. With `after <seconds>` at its end it's taken that long after the last
@@ -64,7 +66,9 @@ const QUIET = 600,
 const SPOT = /^(-?\d+),(-?\d+)$/;
 const spot = (word = "") => SPOT.exec(word)?.slice(1).map(Number);
 // What `shot … after` counts from.
-const PRESSES = new Set("do click ctrl-move ctrl-click right double drag move down up wheel size theme".split(" "));
+const PRESSES = new Set(
+  "do click ctrl-move ctrl-click right double drag move down up wheel size theme gaps zoom".split(" "),
+);
 // What each step is, or why it isn't one. Every step is read before the first is done, so a typo costs nothing.
 export function stepOf(text, platform = process.platform) {
   const [name, ...words] = text.trim().split(/\s+/),
@@ -101,6 +105,11 @@ export function stepOf(text, platform = process.platform) {
       ? { name, at: spot(words[0]), by: Number(words[1]) }
       : bad("wheel needs a spot and how far, like wheel 900,500 -3");
   if (name === "theme") return ["dark", "light"].includes(rest) ? { name, theme: rest } : bad("theme is dark or light");
+  if (name === "gaps") return ["on", "off"].includes(rest) ? { name, on: rest === "on" } : bad("gaps are on or off");
+  if (name === "zoom")
+    return Number(rest) >= 0.5 && Number(rest) <= 3
+      ? { name, times: Number(rest) }
+      : bad("zoom takes a number from 0.5 to 3");
   if (name === "size") {
     const size = /^(\d+)x(\d+)$/.exec(rest)?.slice(1).map(Number);
     return size ? { name, size } : bad("size is a width and a height, like 1920x2160");
@@ -126,6 +135,16 @@ export function stepOf(text, platform = process.platform) {
   if (name === "close") return rest ? bad("close takes nothing") : { name };
   return bad("no such step");
 }
+
+// Herdr's settings with what such a step asks for. Our layout is `tc`, and Pane gaps is one of its options.
+export const withLook = (settings, { theme, on, times }) => ({
+  ...settings,
+  ...(theme && { appearance: theme }),
+  ...(times && { zoom: times }),
+  ...(on !== undefined && {
+    layouts: { ...settings.layouts, tc: { ...settings.layouts?.tc, pane_gaps: on } },
+  }),
+});
 
 export function cut({ width, height, data }, [x, y, w, h]) {
   const wide = Math.min(w, width - x),
@@ -447,13 +466,12 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
         else if (name === "type") await press(() => point(`type ${step.words}`));
         else if (name === "key") await press(() => point(`key ${step.key}`));
         else if (name === "size") await press(() => point(`size ${step.size.join(" ")}`));
-        else if (name === "theme") {
+        else if (name === "theme" || name === "gaps" || name === "zoom") {
           const file = `${home}/settings.json`,
-            settings = JSON.parse(readFileSync(file, "utf8"));
-          if (settings.appearance !== step.theme)
-            await press(() => writeFileSync(file, JSON.stringify({ ...settings, appearance: step.theme }, null, 2)), {
-              firstMs: 4000,
-            });
+            was = JSON.parse(readFileSync(file, "utf8")),
+            now = withLook(was, step);
+          if (JSON.stringify(now) !== JSON.stringify(was))
+            await press(() => writeFileSync(file, JSON.stringify(now, null, 2)), { firstMs: 4000 });
         } else if (name === "still")
           drawn(null, { quietMs: step.seconds * 1000, timeoutMs: step.seconds * 1000 + 10_000 });
         else if (name === "hold") herdr("do", `try-safe.hold=${step.seconds}`);

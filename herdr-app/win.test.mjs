@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { pointerFor } from "./pointer.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
-import { cut, goesOn, putIn, stepOf } from "./win.mjs";
+import { cut, goesOn, putIn, stepOf, withLook } from "./win.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -48,6 +48,9 @@ test("a step is read whole, and one with something missing or misspelled is refu
     "clik 3,4",
     "click 3",
     "theme blue",
+    "gaps 8",
+    "zoom",
+    "zoom 9",
     "size big",
     "shot a",
     "still 900",
@@ -57,6 +60,16 @@ test("a step is read whole, and one with something missing or misspelled is refu
     "open tc-nothing",
   ])
     assert.ok(stepOf(bad).error, bad);
+});
+
+test("Pane gaps, the zoom and the theme change in the window's settings, and nothing else there does", () => {
+  const was = { sounds: { enabled: false }, layouts: { main: { helpers: "show" }, tc: { docs_font: "allo" } } };
+  assert.deepEqual(withLook(was, stepOf("gaps on")).layouts, {
+    main: { helpers: "show" },
+    tc: { docs_font: "allo", pane_gaps: true },
+  });
+  assert.deepEqual(withLook(was, stepOf("zoom 1.25")), { ...was, zoom: 1.25 });
+  assert.deepEqual(withLook({}, stepOf("theme light")), { appearance: "light" });
 });
 
 test("what was saved since goes into the window, shared files before what draws with them, and the rest is left to try.sh", () => {
