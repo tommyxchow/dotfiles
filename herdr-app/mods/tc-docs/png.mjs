@@ -6,7 +6,7 @@
 
 import { crc32, deflateSync, inflateSync } from "node:zlib";
 
-const CHANNELS = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }; // By the PNG's color type: gray, RGB, palette, gray and RGBA with alpha.
+export const CHANNELS = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }; // By the PNG's color type: gray, RGB, palette, gray and RGBA with alpha.
 
 // Six 4K screens. Past that it takes gigabytes and longer than a message waits, in a browser too.
 const MOST_PIXELS = 50e6;
@@ -46,7 +46,7 @@ export function openPng(bytes) {
 }
 
 // Undoes each line's filter in place, down to the last one that's needed, since a line is told by the one above it.
-function unfilter(png, stride, step, lines) {
+export function unfilter(png, stride, step, lines) {
   const { raw } = png;
   for (let y = png.lines; y < lines; png.lines = ++y) {
     const from = y * (stride + 1) + 1,

@@ -21,6 +21,9 @@ import {
   stillThere,
   unreadable,
 } from "./docs-backup.fixture.mjs";
+import { withNote } from "../plugins/tc/skills/uat/picture.mjs";
+import { photo, shades } from "./docs-pictures.fixture.mjs";
+import { blobId, packPng } from "./docs-pictures.mjs";
 
 test("a report and a name that turn out to be about work go from the copy, and from GitHub's history once it's told to start over", (t) => {
   const c = computer(t);
@@ -256,8 +259,12 @@ test("a change to what looks for work words has everything looked through again"
   const c = computer(t),
     dir = path.join(path.dirname(c.docs), "bin");
   history(c);
-  fs.mkdirSync(dir);
-  for (const name of ["docs-backup.mjs", "leak-check.mjs"]) fs.copyFileSync(at(`./${name}`), path.join(dir, name));
+  // With what they load.
+  const others = ["docs-pictures.mjs", "../herdr-app/shared/markdown.js", "../herdr-app/mods/tc-docs/png.mjs"];
+  for (const name of ["docs-backup.mjs", "leak-check.mjs", ...others]) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.copyFileSync(at(`./${name}`), path.join(dir, name));
+  }
   const rules = () => {
     const r = spawnSync(process.execPath, [path.join(dir, "docs-backup.mjs"), "send"], {
       encoding: "utf8",
@@ -272,4 +279,88 @@ test("a change to what looks for work words has everything looked through again"
     seen.push(rules());
   }
   assert.equal(new Set(seen).size, 3);
+});
+
+test("a working picture stays here until a doc names it, and goes from the copy once none does", (t) => {
+  const c = computer(t, {
+      docs: {
+        "nav/plan.md": "![a sheet](sheet.png)\n",
+        "nav/sheet.png": "a sheet",
+        "nav/sheet-light.png": withNote(photo(4, 4, shades), { theme: "light" }),
+        "nav/other-light.png": "a photo of the light theme",
+        "nav/spec.mjs": 'export default { rows: [[{ img: "source.png" }]] };\n',
+        "nav/source.png": "a source",
+        "nav/spare.png": "a spare",
+        "nav/photo.jpg": "a photo",
+        "nav/card/dark-big.png": "a card",
+      },
+    }),
+    pictures = () => c.files("docs").filter((file) => /\.(?:png|jpg)$/.test(file));
+  c.put(`activity/${DAY}.jsonl`, day({ id: "a", title: "see nav/other-light.png" }));
+  sent(c);
+  assert.deepEqual(pictures(), ["nav/card/dark-big.png", "nav/other-light.png", "nav/photo.jpg", "nav/sheet.png"]);
+  assert.match(c.run("status").out, /Only here: 3 pictures no doc or log names, or that can be drawn again\./);
+  c.doc("nav/plan.md", "![a sheet](spare.png)\n");
+  sent(c);
+  assert.deepEqual(pictures(), ["nav/card/dark-big.png", "nav/other-light.png", "nav/photo.jpg", "nav/spare.png"]);
+  assert.ok(fs.existsSync(path.join(c.docs, "nav/sheet.png")));
+});
+
+test("a picture that must stay here is known once it's packed, and one taken off the list goes", (t) => {
+  const c = computer(t, { docs: { "nav/plan.md": "![a](a.png) ![b](b.png) ![c](c.png)\n" } }),
+    held = photo(300, 200, shades),
+    free = photo(200, 300, shades),
+    settled = (file) => fs.utimesSync(path.join(c.docs, file), new Date(0), new Date(0)),
+    pictures = () => c.files("docs").filter((file) => file.endsWith(".png"));
+  c.doc("held/a.png", held);
+  c.doc("held/c.png", free);
+  c.put("docs-backup/left-out", "docs/held\n");
+  sent(c);
+  assert.deepEqual(pictures(), []);
+  // Another copy of it is packed only after the first is gone.
+  fs.rmSync(path.join(c.docs, "held/a.png"));
+  c.doc("nav/b.png", held);
+  settled("nav/b.png");
+  settled("held/c.png");
+  sent(c);
+  assert.ok(fs.statSync(path.join(c.docs, "nav/b.png")).size < held.length / 2);
+  assert.deepEqual(pictures(), []);
+  c.doc("held/plan.md", "a plan\n");
+  c.put("docs-backup/left-out", "docs/held/plan.md\n");
+  sent(c);
+  assert.deepEqual(pictures(), ["held/c.png"]);
+});
+
+test("a picture that must stay here is known when it's packed in the middle of a send", async (t) => {
+  const c = computer(t, { docs: { "nav/plan.md": "![x](x.png)\n" } }),
+    held = photo(300, 200, shades),
+    packed = await packPng(held);
+  c.doc("held/a.png", held);
+  c.doc("nav/x.png", held);
+  c.put("docs-backup/left-out", "docs/held\n");
+  // What answers for `gh` runs in the send itself, so it can pack the picture right after the list was gone through.
+  fs.appendFileSync(
+    path.join(c.remote, "../../gh.cjs"),
+    `const fs = require("node:fs"), rename = fs.renameSync;
+fs.renameSync = (from, to) => {
+  rename(from, to);
+  if (!to.endsWith("left-out-ids.json")) return;
+  fs.mkdirSync(${JSON.stringify(c.state("../docs-pictures"))}, { recursive: true });
+  fs.writeFileSync(${JSON.stringify(c.state("../docs-pictures/was.json"))}, ${JSON.stringify(JSON.stringify({ [blobId(packed)]: [blobId(held)] }))});
+  fs.writeFileSync(${JSON.stringify(path.join(c.docs, "nav/x.png"))}, Buffer.from("${packed.toString("base64")}", "base64"));
+};\n`,
+  );
+  sent(c);
+  assert.deepEqual(fs.readFileSync(path.join(c.docs, "nav/x.png")), packed);
+  assert.deepEqual(c.files("docs"), ["nav/plan.md"]);
+});
+
+test("a repo that gets big is told of once", (t) => {
+  const c = computer(t),
+    told = () => c.log().filter(({ title }) => /is at 4\.5 GB/.test(title)).length;
+  c.github(`true ${4.5 * 1024 * 1024}`);
+  sent(c);
+  sent(c);
+  assert.equal(told(), 1);
+  assert.match(c.run("status").out, /GitHub had 4\.5 GB of it/);
 });

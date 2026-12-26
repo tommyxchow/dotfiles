@@ -98,6 +98,7 @@ test("every doc and note comes back from a clone as the header says, and nothing
     docs: {
       "nav/plan.md": "one\r\ntwo\r\n",
       "nav/unix.md": "one\ntwo\n",
+      "nav/pictures.md": "![a shot](shot.png)\n",
       "nav/shot.png": picture,
       "é x.md": "y",
       "nav/clip.mp4": "video",
@@ -111,7 +112,7 @@ test("every doc and note comes back from a clone as the header says, and nothing
   const before = fs.statSync(c.noteFile("MEMORY.md"));
   assert.equal(
     sent(c),
-    "Sent to me/copy: 8 docs files, 1 memory notes, and 0 files of the activity log and HQ's notes.\n",
+    "Sent to me/copy: 9 docs files, 1 memory notes, and 0 files of the activity log and HQ's notes.\n",
   );
   const clone = (branch) => {
     const to = path.join(path.dirname(c.remote), branch);

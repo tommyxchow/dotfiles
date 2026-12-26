@@ -210,6 +210,20 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   so one new word on the list could erase them all. A failed send is one line in the
   Activity log, and it tries again two hours later.
 
+- **Pictures are packed tighter in place, and the backup carries only the ones
+  something names (2026-12-25).** The backup had reached 1.2 GB in three days,
+  with 588 MB from one of them. `bin/docs-pictures.mjs` packs each PNG with every
+  pixel, name and time as it was, from the daily trim and before each send, so
+  there is no new hook. On 49 real ones that took 55% of the room. Lossless WebP
+  took 36% and lost, since every file would need a new name and the Activity log,
+  reports and specs name the old one. WebP at quality 96 took 33% and changes
+  colored words a little. A sheet from `picture.mjs` hardly shrinks, since Chrome
+  packs it well already. The backup leaves out the working shots no doc, log or
+  note of HQ's names, the photos only a sheet's spec names, and light copies,
+  which are drawn again. They stay on this computer, so a dead disk would take
+  them. A packed picture has another git id, and `was.json` ties it to the one it
+  had, so one that must stay off GitHub still does.
+
 - **The activity log and HQ's notes go to that repo too, with work kept out by
   line (2026-12-24, my 255a).** Only this PC has them, and they hold what I
   asked for, picked and why. They're a third branch, `state`, of the log and its

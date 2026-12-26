@@ -35,6 +35,10 @@
 //               it or in its name stays here. The log holds many entries in a file, so there only the entry stays, with
 //               its later changes and its report. So does an entry that names a file on the left-out list, there or in its
 //               report. HQ's notes aren't looked through for those names.
+// Of the pictures, only those go that a doc, the log or one of HQ's notes names, since the rest are working shots, and nearly all of the
+// repo's size is pictures (2026-12-25). A picture that only a drawn sheet's spec names stays, as does a sheet's light copy, which can be
+// drawn again. All of them stay on this computer. Each is packed tighter before it goes, with every pixel as it was (docs-pictures.mjs).
+//
 // What was sent before any of that was known is out of the copy from the next send on, but not out of its older days on GitHub,
 // which by then can be the only place that has a day of the log. `status` names what is still in them. `state` also holds back what leak-check takes for an employer's, like a
 // ticket's number, and what it can't check, like a picture; of those, GitHub keeps the version it had. An entry of the log
@@ -46,6 +50,8 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isLightCopy } from "../herdr-app/shared/markdown.js";
+import { FAILED, WAS, blobId, namer, shrinkPictures } from "./docs-pictures.mjs";
 
 // Windows looks for a program in the folder it starts in before PATH, and that can be a cloned repo with a gh.exe of its own.
 process.env.NoDefaultCurrentDirectoryInExePath = "1";
@@ -67,7 +73,8 @@ const LEFT_OUT = at("left-out"),
   LOG_SEEN = at("log-seen.json"),
   LEFT_OUT_IDS = at("left-out-ids.json"),
   STILL = at("still-there.json"),
-  HELD = at("held.json");
+  HELD = at("held.json"),
+  BIG = at("big");
 
 // What goes of ~/.local/state: the activity log, what a new HQ needs, and the retro's trend. Old copies, locks and logs don't,
 // and `status` lists them. A close is never an old copy, whatever it's called.
@@ -83,6 +90,8 @@ const PARTS = [
   { branch: "state", dir: at("state.git"), tree: path.join(os.homedir(), ".local", "state"), strict: true },
 ];
 const MAX_BYTES = 50 * 1024 * 1024; // GitHub warns over this, and refuses a push with a file over twice it.
+
+const MUCH_KB = 4 * 1024 * 1024; // GitHub asks for a repo under 10 GB, and this leaves weeks to do something about it.
 
 const DAY_MS = 24 * 60 * 60_000;
 const AGAIN_MS = 2 * 60 * 60_000; // After one that failed.
@@ -218,9 +227,18 @@ function mustBeMine(id, adopt) {
 
 // Asked before every push, since a repo can be made public later, and of github.com, where the push goes.
 function mustBePrivate(repo) {
-  const args = ["api", "--hostname", "github.com", `repos/${repo}`, "--jq", '.private and .visibility == "private"'];
+  const args = [
+    "api",
+    "--hostname",
+    "github.com",
+    `repos/${repo}`,
+    "--jq",
+    '"\\(.private and .visibility == "private") \\(.size)"',
+  ];
   const says = (TEST ? createRequire(import.meta.url)(path.join(TEST, "gh.cjs"))(args) : run("gh", args)).trim();
-  if (says !== "true") throw new Error(`GitHub doesn't say ${repo} is private, so nothing was sent to it`);
+  const [isPrivate, size] = says.split(" ");
+  if (isPrivate !== "true") throw new Error(`GitHub doesn't say ${repo} is private, so nothing was sent to it`);
+  return Number(size) || 0; // In KB.
 }
 const urlOf = (repo) => (TEST ? path.join(TEST, `${repo}.git`) : `https://github.com/${repo}.git`);
 const SIGN_IN = ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"];
@@ -293,7 +311,8 @@ function checkLeftOut({ preview = false } = {}) {
     wrong = lines.find((line) => !matched.includes(line));
   if (wrong) throw new Error(`the left-out list names ${wrong}, which isn't here, so nothing was sent`);
   // By the line that says so, so taking it off the list lets the file go.
-  const known = mustRead(LEFT_OUT_IDS) ?? {},
+  const alike = idsOfPictures(),
+    known = mustRead(LEFT_OUT_IDS) ?? {},
     ids = Object.fromEntries(lines.map((line) => [line, new Set(known[line])]));
   // A line written another way, like a folder in place of a file in it, still knows what the old one did, but for what is
   // there under its own name and on no line now.
@@ -303,7 +322,7 @@ function checkLeftOut({ preview = false } = {}) {
       for (const id of of) ids[line].add(id);
       for (const { at } of free)
         try {
-          ids[line].delete(blobId(fs.readFileSync(at)));
+          for (const id of alike(blobId(fs.readFileSync(at)))) ids[line].delete(id);
         } catch {}
     }
   for (const { name, at } of files)
@@ -317,11 +336,25 @@ function checkLeftOut({ preview = false } = {}) {
     save(LEFT_OUT_IDS, Object.fromEntries(Object.entries(ids).map(([line, of]) => [line, [...of]])));
   }
   return new Map(
-    Object.entries(ids).flatMap(([line, of]) => [...of].map((id) => [id, `copy:${encodeURIComponent(fold(line))}`])),
+    Object.entries(ids).flatMap(([line, of]) =>
+      [...of].flatMap(alike).map((id) => [id, `copy:${encodeURIComponent(fold(line))}`]),
+    ),
   );
 }
-// The id git gives these bytes.
-const blobId = (bytes) => createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+// A packed picture has another id than it had, so what is known of one id holds for all that picture has had.
+function idsOfPictures() {
+  const kin = new Map();
+  for (const [now, were] of Object.entries(mustRead(WAS) ?? {})) {
+    const all = new Set([now, ...were].flatMap((id) => [id, ...(kin.get(id) ?? [])]));
+    for (const id of all) kin.set(id, all);
+  }
+  return (id) => [...(kin.get(id) ?? [id])];
+}
+// Again once the files are staged, since one can be packed after the list was gone through. Its new id is written down before it changes.
+function addPacked(copies) {
+  const alike = idsOfPictures();
+  for (const [id, why] of [...copies]) for (const one of alike(id)) copies.set(one, why);
+}
 
 // Every file of a part by its path in it, and what can't go as { file, why }. Links aren't followed, since they lead out of the folder.
 function filesOf(part) {
@@ -384,6 +417,35 @@ function filesOf(part) {
   return { files, kept };
 }
 
+// The pictures of the docs that stay here because nothing says what they are. Only PNGs, which is what a tool draws: a photo is a JPEG.
+function sparesIn(docs, files, isOut) {
+  const texts = [];
+  for (const part of PARTS_HERE().filter(({ branch }) => branch !== "memory"))
+    for (const file of part === docs ? files : filesOf(part).files) {
+      if (PICTURE.test(file) || (part === docs && isOut(file))) continue;
+      try {
+        const text = fs.readFileSync(path.join(part.tree, file), "utf8");
+        if (!(/\.mjs$/.test(file) && /\brows\s*:/.test(text) && /\bimg\s*:/.test(text))) texts.push(text); // A sheet's spec.
+      } catch {}
+    }
+  const isNamed = namer(texts),
+    all = new Set(files);
+  const isLight = (file) => {
+    if (!/-light\.png$/i.test(file) || !all.has(file.replace(/-light(\.png)$/i, "$1"))) return false;
+    try {
+      return isLightCopy(fs.readFileSync(path.join(docs.tree, file)));
+    } catch {
+      return false;
+    }
+  };
+  // Home shows those in a card folder by where they are.
+  return new Set(
+    files.filter(
+      (file) => /\.png$/i.test(file) && !/(?:^|\/)card\/[^/]+$/.test(file) && (!isNamed(file) || isLight(file)),
+    ),
+  );
+}
+
 // Whether a file is still there. Its folder says so even for one that can't be opened, like one named `nul` on Windows.
 const isListed = (file) => {
   try {
@@ -426,7 +488,8 @@ async function commit(part, copies, { preview = false, startOver = false } = {})
     main = mainOf(part),
     { files, kept } = filesOf(part),
     here = [...files, ...kept.map(({ file }) => file)],
-    wanted = files.filter((file) => !isOut(file)),
+    spares = part.branch === "docs" ? sparesIn(part, files, isOut) : new Set(),
+    wanted = files.filter((file) => !isOut(file) && !spares.has(file)),
     isLog = (file) => part.strict && LOG.test(file);
   const bad = new Set(
       stage(
@@ -435,6 +498,7 @@ async function commit(part, copies, { preview = false, startOver = false } = {})
       ),
     ),
     judge = judgeOf(part, rules, copies);
+  addPacked(copies);
   let log = {
     texts: new Map(),
     kept: [],
@@ -457,7 +521,8 @@ async function commit(part, copies, { preview = false, startOver = false } = {})
   // What is gone goes. What only can't be read now keeps the version it had.
   const there = new Set(here),
     unread = kept.filter(({ why }) => why === "can't be read").map(({ file }) => `${file}/`);
-  const gone = (file) => isOut(file) || !(there.has(file) || unread.some((folder) => file.startsWith(folder)));
+  const gone = (file) =>
+    isOut(file) || spares.has(file) || !(there.has(file) || unread.some((folder) => file.startsWith(folder)));
   const goes = inIndex.filter(gone);
   if (goes.length) git(part, ["update-index", "--force-remove", "-z", "--stdin"], { input: goes.join("\0") });
   kept.push(...log.kept, ...(await holdBack(part, main, { judge, log })));
@@ -472,6 +537,7 @@ async function commit(part, copies, { preview = false, startOver = false } = {})
     changed: changed.map(({ file }) => file),
     files: list(git(part, ["ls-files", "-z"])),
     out: here.filter(isOut),
+    spares: spares.size,
   };
   if (preview) return done;
   report(part, stays, old);
@@ -1131,11 +1197,12 @@ async function preview() {
     mustHaveDocs();
     const copies = checkLeftOut({ preview: true });
     for (const part of PARTS_HERE()) {
-      const { old, stays, changed, files, out } = await commit(part, copies, { preview: true });
+      const { old, stays, changed, files, out, spares } = await commit(part, copies, { preview: true });
       console.log(
         `${part.branch}: ${files.length} files on GitHub after the next send, ${changed.length} of them new, changed or deleted`,
       );
       for (const file of changed) console.log(`  goes: ${part.branch}/${file}`);
+      if (spares) console.log(`  stays: ${sparesSay(spares)}`);
       for (const file of out) console.log(`  stays: ${part.branch}/${file} (on the left-out list)`);
       for (const { name, why } of stays) console.log(`  stays: ${name} (${why})`);
       for (const file of old) console.log(`  still in the older days: ${part.branch}/${file}`);
@@ -1143,12 +1210,15 @@ async function preview() {
   });
 }
 
+const sparesSay = (n) => `${n} picture${n === 1 ? "" : "s"} no doc or log names, or that can be drawn again`;
 const says = ({ docs = 0, memory = 0, state = 0 }) =>
   `${docs} docs files, ${memory} memory notes, and ${state} files of the activity log and HQ's notes`;
 
 async function send(startOver) {
-  if (mustRead(ON)) await alone(() => sendNow(startOver));
-  else onHere();
+  if (mustRead(ON)) {
+    if (isMine(json(ON))) await shrinkPictures().catch(() => {}); // They go as they are, then.
+    await alone(() => sendNow(startOver));
+  } else onHere();
 }
 // Has a copy go on from what GitHub has: one whose own branch is lost or half written, and one that was starting over when it was cut off,
 // which would leave the older days out. What GitHub has from anywhere else isn't here, and `push` leaves that alone.
@@ -1174,14 +1244,17 @@ async function sendNow(startOver) {
   try {
     const { repo } = onHere();
     fs.writeFileSync(TRIED, "");
-    mustBePrivate(repo);
+    const size = mustBePrivate(repo);
     mustHaveDocs();
     const copies = checkLeftOut(),
       heads = headsOn(repo),
       counts = {};
     for (const part of PARTS_HERE()) goOnFrom(part, heads[part.branch]);
     // All of them before the first goes, so one that can't be checked stops the others too.
-    for (const part of PARTS_HERE()) await commit(part, copies, { startOver: part.branch === startOver });
+    for (const part of PARTS_HERE()) {
+      const { spares } = await commit(part, copies, { startOver: part.branch === startOver });
+      if (spares) counts.spares = spares;
+    }
     save(CHECKED, { ...mustRead(CHECKED), hadWords: fs.existsSync(WORDS) });
     let failed = null; // One that can't go now doesn't hold up the others.
     for (const part of PARTS_HERE()) {
@@ -1199,7 +1272,15 @@ async function sendNow(startOver) {
       } catch {} // Only tidying, which the next one makes up for.
     }
     if (failed) throw failed;
-    save(LAST, { at: new Date().toISOString(), ...counts });
+    save(LAST, { at: new Date().toISOString(), size, ...counts });
+    if (size < MUCH_KB) fs.rmSync(BIG, { force: true });
+    else if (!fs.existsSync(BIG)) {
+      tell(
+        `The copy of your docs on GitHub is at ${gigabytes(size)}`,
+        `GitHub asks for a repo under 10 GB, and nearly all of it is older days of pictures. ${takesOut("docs")}`,
+      );
+      fs.writeFileSync(BIG, "");
+    }
     const trouble = json(TROUBLE);
     if (trouble)
       tell(
@@ -1246,9 +1327,11 @@ function isMine(on) {
     return false;
   }
 }
+const gigabytes = (kb) => `${(kb / 1024 / 1024).toFixed(1)} GB`;
 function status() {
   const on = json(ON),
     last = json(LAST),
+    unpacked = json(FAILED),
     trouble = json(TROUBLE),
     when = (at) => new Date(at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }),
     mine = isMine(on),
@@ -1261,6 +1344,9 @@ function status() {
           ? `On: sends to ${on.repo} once a day.`
           : "Off on this computer: it isn't the one it was switched on for, or can't say which it is.",
       last && `Last saved ${when(last.at)}: ${says(last)}.`,
+      last?.size && `GitHub had ${gigabytes(last.size)} of it before that.`,
+      last?.spares && `Only here: ${sparesSay(last.spares)}.`,
+      unpacked && `Its pictures weren't packed on ${when(unpacked.at)}: ${unpacked.why}.`,
       trouble && `Failing since ${when(trouble.since)}: ${trouble.why}.`,
       names.length > 0 && `${names.length} stay${names.length === 1 ? "s" : ""} off GitHub:`,
     ]

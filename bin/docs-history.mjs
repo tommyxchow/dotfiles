@@ -7,7 +7,8 @@
 //   docs-history hook    the same at the end of a turn: reads the hook's JSON, prints nothing, exits 0
 //   docs-history trim [--dry-run]
 //                        drops pictures that were replaced or deleted over a month ago, or only lists them,
-//                        and tidies git's files. The hook starts it once a day.
+//                        and tidies git's files. The hook starts it once a day. It also packs the pictures in ~/docs
+//                        tighter (docs-pictures.mjs), once the ones they were are saved here.
 //
 // Read an older version with plain git: `git -C ~/docs log -- <task>/plan.md`, then
 // `git -C ~/docs show <commit>:<task>/plan.md`.
@@ -591,7 +592,20 @@ function init() {
   else console.log(`  ${fresh ? "SET " : "OK  "}  ~/docs keeps older versions in ~/.local/state/docs-history`);
 }
 
-function main(command, option) {
+// Only ever after a save, so the picture as it was stays readable here for a month.
+async function packed() {
+  try {
+    save();
+    const { shrinkPictures } = await import("./docs-pictures.mjs"),
+      { count, saved } = await shrinkPictures();
+    save(); // Or the next turn to end would have to.
+    if (count) console.log(`Packed ${count} picture${count === 1 ? "" : "s"} tighter, ${megabytes(saved)} less.`);
+  } catch (err) {
+    console.error(`docs-history: the pictures weren't packed: ${err.message.split("\n")[0]}`);
+  }
+}
+
+async function main(command, option) {
   if (command === "hook") {
     // A failed save must never reach the turn it follows, and the next one takes what it missed.
     try {
@@ -619,8 +633,10 @@ function main(command, option) {
     else if (!isSetUp()) throw new Error("no history yet, so run docs-history init");
     else if (!fs.existsSync(DOCS)) throw new Error("there is no ~/docs to save");
     else if (isAnotherRepo()) throw new Error("~/docs is a git repo of its own, so its files stay out of this history");
-    else if (command === "trim") trim(dry);
-    else save();
+    else if (command === "trim") {
+      if (!dry) await packed();
+      trim(dry);
+    } else save();
     return 0;
   } catch (err) {
     const why =
@@ -633,4 +649,4 @@ function main(command, option) {
   }
 }
 
-process.exitCode = main(process.argv[2], process.argv[3]);
+process.exitCode = await main(process.argv[2], process.argv[3]);

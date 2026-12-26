@@ -1,0 +1,362 @@
+// docs-pictures: packs the PNGs in ~/docs tighter, in place, with every pixel, name and link as it was. A screenshot is saved in a
+// hurry, at up to five times the size it needs. docs-history's daily trim and docs-backup's send both run it, whichever is first, so
+// a picture is small before it's sent.
+//
+// A PNG, since lossless WebP takes a third less still but needs another name, and the Activity log, reports and specs all name
+// the picture they had (2026-12-25).
+//
+// ~/.local/state/docs-pictures holds `seen.json`, the pictures it has been through, and `was.json`, by the id git has for each packed picture, the ids
+// of what it was. docs-backup needs that one: a picture that must stay on this computer is known by its id. Two files with the same pixels can
+// end up the same, so there can be several. `failed.json` says why the last run stopped, for `docs-backup status`.
+import { createHash, randomUUID } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+import { crc32, deflate } from "node:zlib";
+import { CHANNELS, openPng, unfilter } from "../herdr-app/mods/tc-docs/png.mjs";
+
+const squeeze = promisify(deflate);
+const STATE = path.join(os.homedir(), ".local", "state", "docs-pictures");
+export const WAS = path.join(STATE, "was.json"),
+  FAILED = path.join(STATE, "failed.json");
+
+const SETTLED_MS = 10 * 60_000; // A session may still be drawing one that's newer.
+const LEAST = 20 * 1024; // Under this there's nothing to win.
+const WORTH = 0.95;
+const AT_ONCE = 4; // Each can take 100 MB.
+const TOGETHER = 100; // Docs reads the folder again when a file in it changes, so they're put in place in bursts.
+const MOST_MS = 20 * 60_000; // The rest is for the next day.
+const STALE_MS = MOST_MS + 10 * 60_000; // No run takes as long, so its lock is a killed one's, whoever has its number now.
+
+// The id git gives these bytes.
+export const blobId = (bytes) => createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+
+// ---- one picture
+
+// Its chunks as [kind, whole chunk], or null for one that doesn't end where its last chunk does.
+function chunksOf(bytes) {
+  const chunks = [];
+  for (let at = 8; at + 12 <= bytes.length;) {
+    const end = at + 12 + bytes.readUInt32BE(at);
+    chunks.push([bytes.toString("latin1", at + 4, at + 8), bytes.subarray(at, end)]);
+    if (chunks.at(-1)[0] === "IEND") return end === bytes.length ? chunks : null;
+    at = end;
+  }
+  return null;
+}
+function chunk(kind, data) {
+  const out = Buffer.alloc(12 + data.length);
+  out.writeUInt32BE(data.length);
+  out.write(kind, 4, "latin1");
+  data.copy(out, 8);
+  out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
+  return out;
+}
+
+// Its pixels, a byte for each channel, with no filter on them.
+function opened(bytes) {
+  const png = openPng(bytes),
+    step = CHANNELS[png.color],
+    stride = png.width * step,
+    pixels = Buffer.allocUnsafe(stride * png.height);
+  unfilter(png, stride, step, png.height);
+  for (let y = 0; y < png.height; y++) png.raw.copy(pixels, y * stride, y * (stride + 1) + 1, (y + 1) * (stride + 1));
+  return { width: png.width, height: png.height, color: png.color, step, pixels };
+}
+const isSolid = ({ step, pixels }) => {
+  for (let i = 3; i < pixels.length; i += step) if (pixels[i] !== 255) return false;
+  return true;
+};
+function withoutAlpha(picture) {
+  const { width, height, pixels } = picture,
+    out = Buffer.allocUnsafe(width * height * 3);
+  for (let from = 0, to = 0; to < out.length; from += 4, to += 3) {
+    out[to] = pixels[from];
+    out[to + 1] = pixels[from + 1];
+    out[to + 2] = pixels[from + 2];
+  }
+  return { ...picture, color: 2, step: 3, pixels: out };
+}
+// What a picture shows, the same for two files with the same pixels.
+export function pixelsOf(bytes) {
+  const picture = opened(bytes),
+    { width, height, color, pixels } = picture.color === 6 && isSolid(picture) ? withoutAlpha(picture) : picture;
+  return { width, height, color, hash: createHash("sha256").update(pixels).digest("hex") };
+}
+
+// The lines with no filter, which is best for flat screens, and each with the one that leaves the smallest numbers, best for photos.
+function lines({ width, height, step, pixels }) {
+  const stride = width * step,
+    plain = Buffer.alloc((stride + 1) * height),
+    least = Buffer.allocUnsafe((stride + 1) * height),
+    tries = Array.from({ length: 5 }, () => Buffer.allocUnsafe(stride));
+  for (let y = 0; y < height; y++) {
+    const from = y * stride,
+      to = y * (stride + 1);
+    pixels.copy(plain, to + 1, from, from + stride);
+    const sums = [0, 0, 0, 0, 0];
+    for (let i = 0; i < stride; i++) {
+      const it = pixels[from + i],
+        a = i >= step ? pixels[from + i - step] : 0,
+        b = y ? pixels[from + i - stride] : 0,
+        c = y && i >= step ? pixels[from + i - stride - step] : 0,
+        p = b - c,
+        q = a - c,
+        pa = p < 0 ? -p : p,
+        pb = q < 0 ? -q : q,
+        pc = p + q < 0 ? -p - q : p + q;
+      const put = (kind, value) => {
+        const byte = value & 255;
+        tries[kind][i] = byte;
+        sums[kind] += byte < 128 ? byte : 256 - byte;
+      };
+      put(0, it);
+      put(1, it - a);
+      put(2, it - b);
+      put(3, it - ((a + b) >> 1));
+      put(4, it - (pa <= pb && pa <= pc ? a : pb <= pc ? b : c));
+    }
+    const kind = sums.indexOf(Math.min(...sums));
+    least[to] = kind;
+    tries[kind].copy(least, to + 1);
+  }
+  return [plain, least];
+}
+
+// What else a PNG can have that's still right once its pixels are packed anew.
+const KEPT = new Set(
+  "IHDR PLTE IDAT IEND tRNS cHRM gAMA iCCP sBIT sRGB cICP mDCV cLLI bKGD hIST pHYs sPLT eXIf tIME tEXt zTXt iTXt".split(
+    " ",
+  ),
+);
+// A capital at the end says that a program which doesn't know the chunk can't keep it in a changed file.
+const isUnsafe = (kind) => !KEPT.has(kind) && /[A-Z]$/.test(kind);
+
+// The same picture in fewer bytes, or null for one that's fine as it is or isn't read here. Whatever else is in the file stays in its place.
+export async function packPng(bytes) {
+  try {
+    // Where the second half of the pixels starts, in a Mac's screenshots. It wouldn't be there any more, and Apple's own apps believe it.
+    const chunks = chunksOf(bytes)?.filter(([kind]) => kind !== "iDOT"),
+      kinds = new Set(chunks?.map(([kind]) => kind));
+    if (!chunks || [...kinds].some(isUnsafe)) return null; // One that moves has such chunks too.
+    let picture = opened(bytes);
+    // These say something for each channel there is.
+    if (picture.color === 6 && !["sBIT", "bKGD"].some((kind) => kinds.has(kind)) && isSolid(picture))
+      picture = withoutAlpha(picture);
+    const packed = await Promise.all(lines(picture).map((raw) => squeeze(raw, { level: 9, memLevel: 9 }))),
+      best = packed.sort((a, b) => a.length - b.length)[0],
+      head = Buffer.from(bytes.subarray(16, 29)),
+      first = chunks.findIndex(([kind]) => kind === "IDAT");
+    head[9] = picture.color;
+    const out = Buffer.concat([
+      bytes.subarray(0, 8),
+      ...chunks.flatMap(([kind, whole], i) =>
+        kind === "IHDR" ? [chunk("IHDR", head)] : kind !== "IDAT" ? [whole] : i === first ? [chunk("IDAT", best)] : [],
+      ),
+    ]);
+    if (out.length > bytes.length * WORTH) return null;
+    const [had, has] = [bytes, out].map(pixelsOf);
+    return Object.keys(had).every((key) => had[key] === has[key]) ? out : null;
+  } catch {
+    return null; // A broken one, or a kind that openPng leaves to a browser.
+  }
+}
+
+// ---- all of them
+
+const read = (file) => {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (err) {
+    if (err.code === "ENOENT") return {};
+    throw err;
+  }
+};
+// On the disk itself before it takes another's place, or a power cut could leave an empty file where that was.
+function putWhole(file, bytes) {
+  const to = fs.openSync(file, "w");
+  try {
+    fs.writeFileSync(to, bytes);
+    fs.fsyncSync(to);
+  } finally {
+    fs.closeSync(to);
+  }
+}
+const save = (file, value) => {
+  putWhole(`${file}.new`, JSON.stringify(value));
+  fs.renameSync(`${file}.new`, file);
+};
+function pngsIn(docs) {
+  const found = [];
+  const walk = (folder) => {
+    let inside;
+    try {
+      inside = fs.readdirSync(path.join(docs, folder), { withFileTypes: true });
+    } catch (err) {
+      if (!folder) throw err;
+      return; // It went meanwhile, or can't be read.
+    }
+    for (const one of inside) {
+      const file = folder ? `${folder}/${one.name}` : one.name;
+      if (one.isDirectory() && one.name !== "node_modules" && one.name !== ".git") walk(file);
+      else if (one.isFile() && /\.png$/i.test(one.name)) found.push(file);
+    }
+  };
+  walk("");
+  return found;
+}
+const isRunning = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err.code === "EPERM";
+  }
+};
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const holderOf = (lock) => {
+  try {
+    return { by: fs.readFileSync(lock, "utf8"), age: Date.now() - fs.statSync(lock).mtimeMs };
+  } catch {
+    return null;
+  }
+};
+// Waits for the other one, so a send doesn't go ahead of the packing.
+async function alone(lock, work) {
+  const me = `${process.pid} ${randomUUID()}`;
+  for (const end = Date.now() + STALE_MS; ; await sleep(200)) {
+    try {
+      fs.writeFileSync(lock, me, { flag: "wx" });
+      break;
+    } catch (err) {
+      if (err.code !== "EEXIST" && err.code !== "EPERM") throw err;
+      const it = holderOf(lock),
+        pid = Number.parseInt(it?.by, 10);
+      if (it && (it.age > STALE_MS || (pid && !isRunning(pid)))) fs.rmSync(lock, { force: true });
+      else if (Date.now() > end) throw new Error("another one is still packing");
+    }
+  }
+  try {
+    return await work(() => holderOf(lock)?.by === me);
+  } finally {
+    if (holderOf(lock)?.by === me) fs.rmSync(lock, { force: true });
+  }
+}
+
+// Packs what's new in the docs, and gives back how many it looked at, how many got smaller, and by how many bytes. `before` and `put` are for the tests.
+export async function shrinkPictures({
+  docs = path.join(os.homedir(), "docs"),
+  state = STATE,
+  before = () => {},
+  put = putWhole,
+} = {}) {
+  fs.mkdirSync(state, { recursive: true });
+  const failed = path.join(state, path.basename(FAILED));
+  try {
+    const done = await alone(path.join(state, "lock"), async (isMine) => {
+      // From ones that were killed.
+      for (const name of fs.readdirSync(state).filter((name) => name.startsWith("run-")))
+        fs.rmSync(path.join(state, name), { recursive: true, force: true });
+      const parts = fs.mkdtempSync(path.join(state, "run-")); // Its own, so no other run's pictures can be taken for its.
+      try {
+        return await packAll({ docs, state, parts, before, put, isMine });
+      } finally {
+        fs.rmSync(parts, { recursive: true, force: true });
+      }
+    });
+    fs.rmSync(failed, { force: true });
+    return done;
+  } catch (err) {
+    save(failed, { at: new Date().toISOString(), why: err.message.split("\n")[0] });
+    throw err;
+  }
+}
+async function packAll({ docs, state, parts, before, put, isMine }) {
+  const seenAt = path.join(state, "seen.json"),
+    wasAt = path.join(state, "was.json"),
+    had = read(seenAt),
+    was = read(wasAt),
+    seen = {},
+    fresh = [],
+    end = Date.now() + MOST_MS,
+    done = { looked: 0, count: 0, saved: 0 };
+  for (const file of pngsIn(docs)) {
+    let stat;
+    try {
+      stat = fs.statSync(path.join(docs, file));
+    } catch {
+      continue;
+    }
+    const mark = `${stat.size} ${stat.mtimeMs}`;
+    if (had[file] === mark) seen[file] = mark;
+    else if (stat.size >= LEAST && Date.now() - stat.mtimeMs > SETTLED_MS) fresh.push({ file, stat, mark });
+  }
+  while (fresh.length && Date.now() < end) {
+    const some = fresh.splice(0, TOGETHER),
+      ready = [];
+    // One that can't be read or written now is left for the next run, and none of this ends before all four are through.
+    const pack = async ({ file, stat, mark }) => {
+      const full = path.join(docs, file),
+        part = path.join(parts, `${done.looked++}.part`),
+        bytes = fs.readFileSync(full),
+        packed = await packPng(bytes);
+      if (!packed) {
+        seen[file] = mark;
+        return;
+      }
+      put(part, packed);
+      fs.utimesSync(part, stat.atime, stat.mtime);
+      const id = blobId(packed);
+      was[id] = [...new Set([...(was[id] ?? []), blobId(bytes)])];
+      ready.push({ file, full, part, stat, id, saved: bytes.length - packed.length });
+    };
+    await Promise.all(
+      Array.from({ length: AT_ONCE }, async (_, i) => {
+        for (let at = i; at < some.length; at += AT_ONCE) await pack(some[at]).catch(() => {});
+      }),
+    );
+    // After the PC slept through a run, another can have taken over, and has written more in there since.
+    if (!isMine()) throw new Error("another run took over");
+    if (ready.length) save(wasAt, was);
+    before();
+    for (const { file, full, part, stat, id, saved } of ready)
+      try {
+        if (blobId(fs.readFileSync(part)) !== id) continue;
+        const now = fs.statSync(full); // Last, so nothing saved meanwhile is written over.
+        if (now.size !== stat.size || now.mtimeMs !== stat.mtimeMs) continue;
+        fs.renameSync(part, full);
+        const { size, mtimeMs } = fs.statSync(full);
+        seen[file] = `${size} ${mtimeMs}`;
+        done.count++;
+        done.saved += saved;
+      } catch {} // Another program has it open. The next run finds it again.
+    save(seenAt, { ...had, ...seen });
+  }
+  save(seenAt, seen);
+  return done;
+}
+
+// ---- which ones a text names
+
+const NAME = /[^\s"'`()<>[\]{}|*?:,;=\\/]+\.png\b/gi;
+const decoded = (name) => {
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
+};
+// Whether any of these texts names a picture: after a slash, in a link, or on its own. In any folder, since a text can mean one from where it is.
+export function namer(texts) {
+  const names = new Set(texts.flatMap((text) => (text.match(NAME) ?? []).map((name) => decoded(name).toLowerCase())));
+  return (file) => {
+    const name = path.posix.basename(file).toLowerCase();
+    // One with a space or a bracket in it isn't found as one word.
+    return (
+      names.has(name) ||
+      (name.match(NAME)?.[0] !== name &&
+        texts.some((text) => [name, encodeURI(name)].some((as) => text.toLowerCase().includes(as.toLowerCase()))))
+    );
+  };
+}
