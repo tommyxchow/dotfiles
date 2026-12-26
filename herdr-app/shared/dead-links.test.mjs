@@ -108,3 +108,15 @@ test("a dead link has the wavy line once it's known where it is, and a paragraph
   const [wave] = findAll(draw(["late.md"]), (el) => style(el, "text_color") === t.error);
   assert.deepEqual([style(wave, "left"), style(wave, "w"), text(wave).trim()], [30, 70, ""]);
 });
+
+test("on a Mac a folder it asks you about is looked in only for a doc that is in it", async () => {
+  const { isAskedFor } = await loadMod("../shared/open-file.js"),
+    home = "/Users/me";
+  const asks = (path, from, platform = "macos") => isAskedFor(path, from, { home, platform });
+  assert.ok(asks(`${home}/Downloads/a.pdf`, `${home}/docs/x/plan.md`));
+  assert.ok(asks(`${home}/desktop/deep/a.png`, `${home}/docs/x/plan.md`));
+  assert.ok(!asks(`${home}/Documents/x/a.md`, `${home}/Documents/x/plan.md`), "it's open from there already");
+  assert.ok(asks(`${home}/Downloads/a.pdf`, `${home}/Documents/x/plan.md`), "but that says nothing of another");
+  assert.ok(!asks(`${home}/Downloader/a.pdf`, `${home}/docs/x/plan.md`));
+  assert.ok(!asks(`${home}/Downloads/a.pdf`, `${home}/docs/x/plan.md`, "windows"));
+});

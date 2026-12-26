@@ -5,7 +5,7 @@
 import { div } from "gpui-kit";
 import { home, settings } from "herdr";
 import { sectionOf, resolvePath } from "./markdown.js";
-import { isOtherAddress, missingOf, partsOf } from "./open-file.js";
+import { isAskedFor, isOtherAddress, missingOf, partsOf } from "./open-file.js";
 import { isWeb } from "./outward.js";
 import { marksFor, softMarks, wavy } from "./soft-marks.js";
 import { itemsOf, readRuns, runsOf } from "./word-boxes.js";
@@ -58,7 +58,9 @@ async function deadIn(doc) {
         .flatMap(({ text }) => readRuns(text).flatMap(({ url }) => (url ? [url] : []))),
     ),
     dead = new Set([...links].filter((url) => url.startsWith("#") && sectionOf(doc, url) === null)),
-    files = [...links].map((url) => [url, fileOf(url, doc.path)]).filter(([, path]) => path),
+    files = [...links]
+      .map((url) => [url, fileOf(url, doc.path)])
+      .filter(([, path]) => path && !isAskedFor(path, doc.path)),
     missing = files.length ? await missingOf(files.map(([, path]) => path)) : NONE,
     gone = files.filter(([, path]) => missing.has(path));
   for (const [url] of gone) dead.add(url);
