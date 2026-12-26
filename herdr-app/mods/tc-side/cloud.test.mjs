@@ -366,6 +366,12 @@ test("one whose list doesn't say since when has no time made up for it", async (
   assert.equal(text(row("work-cloud-session_idle")), "IdleIdle·The list keeps its place");
   assert.match(card("cloud-session_idle"), /Idle, last seen at/);
   assert.match(card("cloud-session_needs"), /Needs you, last seen at/);
+  const old = await sidebar({ kept: [session("needs", 90, { state: "needs", seen: Date.now() - 50 * 3_600_000 })] });
+  assert.match(
+    old.card("cloud-session_needs"),
+    /last seen \w{3} \d+:\d\d[ap]m/,
+    "one that waits for days says which day",
+  );
 });
 
 // What a session said of itself (bin/cloud-sessions.mjs), `minutes` ago.
@@ -502,10 +508,10 @@ test("the folded sidebar counts them, and only those that wait on you while any 
   assert.ok(!(await count([])));
 });
 
-test("one you opened is quiet until the next look says it still waits", async () => {
+test("one that needs you stays marked once you've opened it, until a look says it goes on", async () => {
   const now = Date.now(),
-    asks = (seen) => [session("lists", 42, { state: "needs", seen })];
-  let said = asks(now - 5 * MIN);
+    as = (state, seen) => [session("lists", 42, { state, seen })];
+  let said = as("needs", now - 5 * MIN);
   const { row, cx, tick, whole, side } = await sidebar({ kept: said, says: () => said });
   row("work-cloud-session_lists").handlers.on_click({}, cx);
   const waits = () => {
@@ -513,11 +519,11 @@ test("one you opened is quiet until the next look says it still waits", async ()
     assert.doesNotMatch(text(its), /Needs you/, "its dot says so alone, as an agent's does");
     return findAll(its, (n) => style(n, "bg") === stateColor(theme(), "blocked")).length;
   };
-  assert.equal(waits(), 0);
-  said = asks(now + MIN);
-  await tick(now + 2 * MIN);
   side.sections.clicks.last = null; // What the press said goes by itself after a moment.
   assert.equal(waits(), 1);
+  said = as("running", now + MIN);
+  await tick(now + 2 * MIN);
+  assert.equal(waits(), 0);
 });
 
 test("it's asked once a minute while the window shows, only a change draws, and no answer leaves what was there", async () => {

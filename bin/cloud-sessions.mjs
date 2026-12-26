@@ -49,8 +49,11 @@ export const LOOK_MS = 20 * MIN;
 const ASK_MS = 3 * MIN;
 // One this new may not be in the cloud's list yet.
 const NEW_MS = MIN;
-// With no look and no push for this long, nobody can say it still runs, so it goes.
+// With no look and no push for this long, nobody can say it still runs, so it goes. One that waits on the person stays: it does so until
+// it's answered.
 export const QUIET_MS = 12 * HOUR;
+// One that waits on the person stays far longer. But once no session is left in the cloud a look says nothing, so without this it never went.
+const FORGOT_MS = 7 * 24 * HOUR;
 // A log is read only from its end the first time: HQ's was 169 MB on 2026-12-25.
 const FIRST = 4 << 20;
 const NEEDS = "requires_action",
@@ -226,17 +229,27 @@ export function lookIn(line) {
   };
 }
 
-// The new look, where one that still stands as it did keeps the time that was first seen.
+// The new look, where one that still stands as it did keeps the time that was first seen. A page of a longer list says nothing of what it
+// leaves out, so one that waited on the person before it is kept as it was last seen, however many pages leave it out.
 export function joined(was, look) {
-  const before = new Map((was?.rows ?? []).map((row) => [`${row.ref} ${row.title}`, row]));
+  const keyOf = (row) => `${row.ref} ${row.title}`,
+    before = new Map((was?.rows ?? []).map((row) => [keyOf(row), row]));
+  const rows = look.rows.map((row) => {
+    const old = before.get(keyOf(row));
+    before.delete(keyOf(row));
+    return { ...row, since: old?.status === row.status ? old.since : look.at };
+  });
+  // One that's there under another name is no other one.
+  const refs = new Set(look.rows.map(({ ref }) => ref)),
+    left = [...(look.whole ? [] : before.values())]
+      .filter(({ ref }) => !ref || !refs.has(ref))
+      .map((row) => ({ ...row, seen: seenOf(row, was) }));
   return {
     ...look,
-    rows: look.rows.map((row) => {
-      const old = before.get(`${row.ref} ${row.title}`);
-      return { ...row, since: old?.status === row.status ? old.since : look.at };
-    }),
+    rows: [...rows, ...left.filter(({ status, seen }) => status === NEEDS && look.at - seen < FORGOT_MS)],
   };
 }
+const seenOf = (row, look) => row?.seen ?? look?.at ?? 0;
 
 // The cloud session whose words a line of a session's log asked for, as { at, ids }, or null for any other line.
 export function readIn(line) {
@@ -300,7 +313,9 @@ function rowsOf(noted, look) {
     .sort((a, b) => b.started - a.started)
     .map((one) => {
       const looked = look && look.at > one.started,
-        same = (looked ? look.rows : []).filter((row) => !taken.has(row) && [one.title, one.name].includes(row.title)),
+        same = (looked ? look.rows : []).filter(
+          (row) => !taken.has(row) && [one.title, one.name].includes(row.title) && seenOf(row, look) > one.started,
+        ),
         row = same.find(({ status }) => status === NEEDS) ?? same.find(isLive) ?? same[0];
       if (row) taken.add(row);
       return { one, looked, row };
@@ -334,19 +349,25 @@ export function sessionsNow({ noted = [], look = null, reads = null, github = {}
   const own = rows.flatMap(({ one, looked, row }) => {
     const { push = null, pr = null, over = null, note = null } = github[one.id] ?? {};
     // It can go on after its pull request closed, which only a look from later says.
-    if (over > one.started && !(isLive(row) && look.at > over)) return [];
+    const at = seenOf(row, look);
+    if (over > one.started && !(isLive(row) && at > over)) return [];
     const settled = looked && look.at > one.started + NEW_MS,
-      moved = lastOf(github[one.id]) > (look?.at ?? 0), // It did something since that look.
-      seen = isLive(row) || (settled && (row || look.whole)) ? look.at : null,
+      moved = lastOf(github[one.id]) > at, // It did something since that look.
+      seen = isLive(row) || (settled && (row || look.whole)) ? at : null,
       stopped = Boolean(seen) && !moved && !isLive(row),
       idle = stopped && row ? idleSince(one, row, github) : null;
     if (stopped && (!row || wasRead(one, idle, reads))) return [];
-    if (now - Math.max(one.started, seen ?? 0, lastOf(github[one.id])) > QUIET_MS) return [];
     const state = !seen || moved ? null : stopped ? "idle" : row.status === NEEDS ? "needs" : "running";
+    const last = Math.max(one.started, seen ?? 0, lastOf(github[one.id]));
+    if (now - last > (state === "needs" ? FORGOT_MS : QUIET_MS)) return [];
     return [{ ...one, url: urlOf(one.id), state, since: state ? (idle ?? row.since) : null, seen, push, pr, note }];
   });
-  const others = (look && now - look.at < QUIET_MS ? look.rows : [])
-    .filter((row) => !taken.has(row) && [NEEDS, RUNS].includes(row.status))
+  const others = (look?.rows ?? [])
+    .filter(
+      (row) =>
+        !taken.has(row) &&
+        (row.status === NEEDS ? now - seenOf(row, look) < FORGOT_MS : row.status === RUNS && now - look.at < QUIET_MS),
+    )
     .map((row) => ({
       id: null,
       ref: row.ref,
@@ -357,7 +378,7 @@ export function sessionsNow({ noted = [], look = null, reads = null, github = {}
       url: urlOf(),
       state: row.status === NEEDS ? "needs" : "running",
       since: row.since,
-      seen: look.at,
+      seen: seenOf(row, look),
       push: null,
       pr: null,
     }));
@@ -627,11 +648,15 @@ export function newsOf({ at, sessions }, told = {}, looks = false, now = Date.no
     keyOf = ({ id, ref, since }) => `${id ?? ref} ${since}`,
     fresh = waits.filter((one) => !told.waits?.includes(keyOf(one)));
   // From when one could last have been seen: the last look, or the start of the first where nobody has looked yet.
-  // Those that wait on the person and the idle ones stay as they are until somebody writes to them, and a push after that says so.
-  const unsure = sessions.filter(({ state }) => !["needs", "idle"].includes(state)),
+  // An idle one stays as it is until somebody writes to it, and a push after that says so. One that waits on the person can have its answer
+  // by now, from any device, and only a look says so.
+  const unsure = sessions.filter(({ state }) => state !== "idle"),
+    // One that only waits can wait for days, so when no new look comes of asking, it's asked half as often each time from the third on.
+    tries = told.at === at ? (told.tries ?? 0) : 0,
+    every = LOOK_MS * (unsure.every(({ state }) => state === "needs") ? 2 ** Math.max(0, Math.min(tries, 8) - 2) : 1),
     starts = unsure.flatMap(({ started }) => started ?? []),
     from = Math.max(at ?? 0, told.asked ?? 0, starts.length ? Math.min(...starts) : 0),
-    old = looks && unsure.length > 0 && now - from >= LOOK_MS;
+    old = looks && unsure.length > 0 && now - from >= every;
   return {
     lines: [
       ...fresh.map(
@@ -644,7 +669,7 @@ export function newsOf({ at, sessions }, told = {}, looks = false, now = Date.no
           ]
         : []),
     ],
-    told: { waits: waits.map(keyOf), asked: old ? now : (told.asked ?? 0) },
+    told: { waits: waits.map(keyOf), asked: old ? now : (told.asked ?? 0), at, tries: tries + (old ? 1 : 0) },
   };
 }
 

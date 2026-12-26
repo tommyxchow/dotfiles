@@ -323,6 +323,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   once a minute while the window shows. No script can ask how one stands, so that is what a session here last saw with `ListAgents`, and never said as if it were now, or its own note.
   **Its note** is how one started by `start-cloud.sh` says its step and what it's doing (`cloud-sessions note`): a small file on the branch `cloud-notes` of its repo, read in the same question at GitHub as its last push. Only a repo with
   the script has that, and the newer of the look and the note counts.
+  One that needs you keeps its mark, opened or not and for days, until a look, a push or its note says it goes on, or it's over.
   A row is an agent's (`AGENT_ROW` and `stepsPx` in `agents.js`), with what it says it's doing, or else its last push or what it's for, as the second line, and an agent's marks at the same places: its five steps with a note, and one mark without.
   A ring turns only while a look or a note from the last 25 minutes says it works. An idle one is dimmed, says "Idle for 12m" and stays under the rest until a session here has read its last words, since idle isn't over: it can wait for a review.
   The heading's tooltip says when it was last checked, which is when GitHub last answered, so there is no button to ask again.
