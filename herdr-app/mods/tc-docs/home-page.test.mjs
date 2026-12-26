@@ -4989,6 +4989,38 @@ test("a section drawn again on its own says the same, and one whose facts change
   assert.match(text(page.at("section-loose")), /Renamed/);
 });
 
+test("what goes beside the rest as the page gets wider fades in there, and so does what goes back under it", async () => {
+  const days = { [dayOf(Date.now())]: { one: 2 } },
+    commits = JSON.stringify({ monday: mondayOf(Date.now()), repos: 1, days }),
+    page = await mod({ ...shared(CLEAR, work()), height: 1000, width: 1490, localStorage: { commits } }),
+    seen = () => style(page.at("home-side-0"), "opacity"),
+    finish = waited(page),
+    goes = (width) => {
+      page.docs.width = width;
+      page.draw();
+      const first = seen();
+      finish();
+      later(300, () => page.draw()); // What went has faded by then.
+      return [first, seen()];
+    };
+  assert.equal(seen(), 1, "there from the start on a page that opens");
+  assert.deepEqual(goes(860), [0, 1], "not in the draw its sections don't know their width in yet");
+  assert.deepEqual(goes(1490), [0, 1]);
+  assert.deepEqual(goes(1400), [1, 1], "nothing fades while the layout is the same");
+  page.docs.showPage("agents", page.cx);
+  page.docs.width = 860;
+  page.draw();
+  page.docs.showPage("home", page.cx);
+  assert.equal(seen(), 1, "nor when the page opens again at another width");
+  const { setStill } = await import("../../shared/motion.js");
+  setStill(true);
+  try {
+    assert.deepEqual(goes(1490), [undefined, undefined], "nor with less motion");
+  } finally {
+    setStill(false);
+  }
+});
+
 test("with nothing beside it the wide column has the whole page", async () => {
   const { SECTIONS } = await import("./home-page.js"),
     its = { width: 1920, ...shared(CLEAR, work([agent("nav", "working")])) },

@@ -52,7 +52,7 @@ import { hasRoom } from "./shared/lists.js";
 import { textPx } from "./shared/lines.js";
 import { isPutAway } from "./shared/request-do.js";
 import { LINE_TALL, TEXT } from "./shared/look.js";
-import { NEXT } from "./shared/motion.js";
+import { NEXT, isStill } from "./shared/motion.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { SIDEBAR, expanded, findNode } from "./shared/sidebar.js";
 import {
@@ -823,8 +823,22 @@ export class HomePage {
           .child(el)
       : el;
   }
+  // What puts the smaller sections where this width has them: beside the rest, in two columns under it, or in one. In another place they fade
+  // in there. The page draws a moment before its sections know their new width, and they'd be drawn over each other until then. A page that opens
+  // has them there, and so has one with less motion.
+  comes(t, at) {
+    const now = at.two ? "beside" : at.abreast ? "abreast" : "under",
+      { draws } = t.motion;
+    if (!(this.cameIn >= draws - 1)) this.opened = draws;
+    this.cameIn = draws;
+    const put = ["beside", "abreast", "under"]
+      .map((one) => [one, t.motion.aside(`home-${one}`, one === now, this.opened)])
+      .find(([one]) => one === now)[1];
+    return isStill() ? (el) => el : put;
+  }
   home(t, its, cx) {
     const { at } = its,
+      comes = this.comes(t, at),
       hasNumbers = at.two && !at.board && its.log.ready && numbersIn(its.log).length > 0,
       view = { ...its, numbersOver: its.rest.keep("numbers", hasNumbers, at.two && !at.board) },
       as = (part) => (part === asked && at.board ? board : part),
@@ -840,8 +854,9 @@ export class HomePage {
             return over.includes(part) && part !== asked ? this.above(part, all) : all;
           })
           .filter(Boolean);
-    const column = (parts, width) =>
+    const column = (parts, width, id = "home-main") =>
       v_flex()
+        .id(id)
         .w(width)
         .flex_none()
         .gap(at.short ? SECTION_SHORT : SECTION)
@@ -873,7 +888,9 @@ export class HomePage {
     }
     // Today's numbers end the headline's row, which with a side column is over that. The rows under them keep their place under a pointer.
     const beside = view.numbersOver ? [this.views.row(t, "today-numbers-row", (t) => numbersOver(t, view))] : [],
-      side = (beside.length && !sides.length ? [[]] : sides).map((parts) => column([...beside, ...parts], at.side));
+      side = (beside.length && !sides.length ? [[]] : sides).map((parts, i) =>
+        comes(column([...beside, ...parts], at.side, `home-side-${i}`)),
+      );
     if (at.two) {
       const both = h_flex()
         .items_start()
