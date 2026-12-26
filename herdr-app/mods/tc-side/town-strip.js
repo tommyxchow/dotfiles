@@ -241,9 +241,7 @@ export class TownStrip {
     this.peopleView = undefined;
     this.others = () => false; // Whether something else in the sidebar moves, set by the view.
     this.turned = (_cx) => {}; // As the pointer comes or goes, set by the view, for the fold button.
-    this.outs = {}; // The cars on the road, here and on the card.
-    this.card = () => false; // Whether the card on what shipped is open.
-    this.onCard = new Map(); // Who stands where on it.
+    this.out = null; // The cars on the road.
     this.movedAt = -Infinity;
     this.scrolled = 0;
     this.states = new Map(); // How each session stood at the last draw.
@@ -500,7 +498,7 @@ export class TownStrip {
   // The cars go on by themselves wherever the hills can be seen, also behind the window you're in.
   mayIdle() {
     return (
-      (this.form === "town" || this.card()) &&
+      this.form === "town" &&
       !isStill() &&
       window()?.visible !== false &&
       !told(FULL) &&
@@ -756,20 +754,16 @@ export class TownStrip {
       .size_full()
       .overflow_hidden()
       .child(
-        this.traffic(t, its, wide, "cars")
+        this.traffic(t, its, wide)
           .id("town-cars")
           .opacity(this.isIn || this.under ? 1 : 0)
           .transition("opacity", COMES),
       );
   }
-  traffic(t, its, wide, name, there) {
-    const at = this.moves.seenBy(name, t, STEP, { by: "road", eases: true, there });
-    this.outs[name] = carsOut(its, at, this.outs[name], Date.now());
-    return layer(
-      its,
-      carsOf(its, at, { out: this.outs[name], lived: this.moves.lived, pace: paceAt(this.moves.glow) }),
-      wide,
-    );
+  traffic(t, its, wide) {
+    const at = this.moves.seenBy("cars", t, STEP, { by: "road", eases: true });
+    this.out = carsOut(its, at, this.out, Date.now());
+    return layer(its, carsOf(its, at, { out: this.out, lived: this.moves.lived, pace: paceAt(this.moves.glow) }), wide);
   }
   // Whoever stands there, as a picture alone.
   crew(t, wide) {
@@ -784,7 +778,7 @@ export class TownStrip {
         ),
       );
   }
-  stands(t, { casts, isDarkOut }, pet, { left, up, across, pose, next, late }, at, id = "town-crew") {
+  stands(t, { casts, isDarkOut }, pet, { left, up, across, pose, next, late }, at) {
     const long = Math.round(casts * SHADOW), // Longer to one side with the sun low.
       inks = isDarkOut && !isDark(t) ? onDark(t) : t;
     return [
@@ -799,23 +793,11 @@ export class TownStrip {
         .opacity(isDark(t) ? 0.34 : 0.2),
       // At rest a tool is on its work, wherever the clock stopped.
       div()
-        .id(`${id}-${pet.address}`)
+        .id(`town-crew-${pet.address}`)
         .absolute()
         .left(left)
         .bottom(up - airOf(pet))
         .child(figure(inks, pet, pose, pose.does === "works" ? beatOf(pose.tool, at, late) : null, next)),
-    ];
-  }
-  // The same on the card's hills for whoever of `pets` is at work now, with the cars, while the card is `there()`.
-  onCardAs(t, its, wide, pets, there) {
-    this.card = there;
-    const now = pets.filter(({ state }) => state === "working");
-    this.onCard = placesOf(this.onCard, now, placesIn(wide));
-    return [
-      this.traffic(t, its, wide, "card", there),
-      ...now
-        .filter(({ address }) => this.onCard.has(address))
-        .flatMap((pet) => this.stands(t, its, pet, this.spot(pet, wide, this.onCard), null, "card-crew")),
     ];
   }
   // Folds the hills away. It's there only while the pointer is on them, or the keyboard is on its stop, up in the sky and so over nobody.
@@ -869,10 +851,10 @@ export class TownStrip {
     );
   }
   // Where one stands, in px: its middle `x`, its `left`, how far `up`, and how much it takes `across` with what it works on.
-  spot(pet, wide, places = this.places) {
+  spot(pet, wide) {
     const size = sizeOf(pet),
-      isHere = places === this.places && this.isOpen && wide === this.roam.wide,
-      { as, isOut, left, up, next = [] } = isHere ? this.roam.where(pet.address) : this.homeAt(pet, wide, places),
+      isHere = this.isOpen && wide === this.roam.wide,
+      { as, isOut, left, up, next = [] } = isHere ? this.roam.where(pet.address) : this.homeAt(pet, wide),
       is = poseOf(pet),
       // On its way it has nothing in hand, and one at rest out there sits or grazes.
       pose = as
@@ -883,7 +865,7 @@ export class TownStrip {
     return {
       pose,
       next,
-      late: 3 * (places.get(pet.address) ?? 0), // Each works a little after the one beside it.
+      late: 3 * (this.places.get(pet.address) ?? 0), // Each works a little after the one beside it.
       across: Math.max(size, wideOf(pose)),
       left,
       up,
@@ -891,8 +873,8 @@ export class TownStrip {
     };
   }
   // Its place in the row at the front, as { left, up }.
-  homeAt(pet, wide, places = this.places) {
-    const place = places.get(pet.address),
+  homeAt(pet, wide) {
+    const place = this.places.get(pet.address),
       step = (wide - 2 * EDGE) / placesIn(wide),
       // By its own body, so it stays where it is as it starts and ends. What it works on stands to its right.
       left = CELL * Math.round((EDGE + step * (place + 0.5) - ROOM / 2) / CELL + ASIDE[place]),

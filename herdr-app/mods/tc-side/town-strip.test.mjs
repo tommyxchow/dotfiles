@@ -99,27 +99,6 @@ test("with nobody at work the light still goes on: one draw of the sidebar for e
   assert.equal(asks(12), 0, "none with the hills folded away");
 });
 
-test("the card keeps the hills it has until those for the next step of the light are made", async (t) => {
-  const { shippedHills } = await loadMod("tc-side/shipped-card.js");
-  let now = new Date(2026, 5, 22, 13).getTime();
-  t.mock.method(Date, "now", () => now);
-  const timers = [],
-    cx = { notify() {}, spawn() {}, timer: { after: (_ms, fn) => timers.push(fn) } },
-    th = new Motion().on(theme(), cx),
-    hills = () => shippedHills(th, [{}, {}], () => {}),
-    made = () => {
-      while (timers.length) timers.shift()(cx);
-    };
-  assert.equal(hills(), null, "there were none yet");
-  made();
-  const noon = hills();
-  assert.ok(noon);
-  now += 8 * 60 * MINUTE;
-  assert.equal(hills(), noon);
-  made();
-  assert.notEqual(hills(), noon);
-});
-
 test("while one hour goes over into the next both skies show, and never less than a whole one", (t) => {
   let now = 0;
   t.mock.method(Date, "now", () => now);
