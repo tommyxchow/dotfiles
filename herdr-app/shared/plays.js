@@ -2,7 +2,7 @@
 // no clock to keep, so this is a timer from one drawing to the next that differs. It's there only while a move plays, and with the last one it's gone.
 //
 // A row says in its draw which move it has (`frame`), and hears which drawing of it to show, or null for how it is at rest. The pointer that leaves
-// doesn't cut one off: it goes on to its end, a second or three later. One that needs you keeps its mark as it does, and one asleep only opens an eye.
+// doesn't cut one off: it goes on to its end, a second or three later. One that needs you keeps its mark as it does, and one asleep, which lies there, only opens an eye.
 //
 // Herdr shows nothing for a drawing it still has to read, so the first step has all of them read, out of sight, while the animal stands as it did. And
 // it ends the timers of a view that goes, without a word, so a step that's long overdue is one that will never come.
@@ -88,7 +88,7 @@ export class Plays {
   }
 }
 
-// `icon`, the small picture beside its name, and while it plays the large drawings at half their size in its place, so each cell is one pixel. They
+// `icon`, the small picture beside its name, and while it plays or sleeps the large drawings at half their size in its place, so each cell is one pixel. They
 // go a little past its box and take no more room, and they stay where they are, or a horse would run into the name.
 const HALF = { left: -0.5, top: 1.5, size: 15 };
 // HQ's dragon is only its face there, and its whole body in that room would be somebody else, so it nods and blinks instead.
@@ -104,36 +104,33 @@ function nods(icon, { as, up }) {
 }
 export function rowIcon(icon, wears, sleeps, moving) {
   const frame = moving(moveOf(wears, sleeps));
-  if (!frame || sleeps) return icon;
-  if (wears === HQ_WEARS) return nods(icon, frame);
-  if (!frame.as)
-    return div()
-      .relative()
-      .size(ICON)
-      .flex_none()
-      .child(icon)
-      .children(unseen(wears, frame, HALF.size));
+  if (wears === HQ_WEARS) return frame ? nods(icon, frame) : icon;
+  const large = frame?.as ?? (sleeps && isDrawn(wears) ? "naps" : null); // Asleep it lies there, as it does on the hills.
+  if (!frame && !large) return icon;
   return div()
     .relative()
     .size(ICON)
     .flex_none()
     .child(
-      div()
-        .absolute()
-        .left(HALF.left)
-        .top(HALF.top - frame.up)
-        .size(HALF.size)
-        .child(animal(wears, frame.as, HALF.size)),
-    );
+      large
+        ? div()
+            .absolute()
+            .left(HALF.left)
+            .top(HALF.top - (frame?.up ?? 0))
+            .size(HALF.size)
+            .child(animal(wears, large, HALF.size))
+        : icon,
+    )
+    .children(unseen(wears, frame, HALF.size));
 }
 // The drawings a move still has to have read, for what draws the animal.
 export const unseen = (wears, frame, size, today = null) =>
   (frame?.next ?? []).map((as) => animal(wears, as, size, today).absolute().opacity(0));
-// The icon of one agent as `dressedAs` gives it, in its row and at the top of its card. `is` is how it stands: { state, since, shippedAt }.
-export const agentIcon = (t, program, { state, since = null, shippedAt = null }, moving) =>
+// The icon of one agent as `dressedAs` gives it, in its row and at the top of its card. The third is how it stands, as `asleep` reads it (figure.js).
+export const agentIcon = (t, program, { state, since = null, finished = null, sleeps = undefined }, moving) =>
   rowIcon(
     appIcon(program, ICON, t),
     program?.wears,
-    program?.wears !== HQ_WEARS && asleep({ state, since, finished: shippedAt ? { at: shippedAt } : null }),
+    program?.wears !== HQ_WEARS && asleep({ state, since, sleeps, finished }),
     moving,
   );

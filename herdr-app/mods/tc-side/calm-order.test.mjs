@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 
-const { CalmOrder, RUNS_MS, SETTLES_MS, STARTS_MS } = await loadMod("tc-side/calm-order.js");
+const { CalmOrder, SETTLES_MS, STARTS_MS } = await loadMod("tc-side/calm-order.js");
 
 // Sessions named a, b, c… started in that order. `look` takes how each stands and gives the list from the top.
 function list(kept) {
@@ -39,7 +39,6 @@ test("a list that opens has each where it stands now, and moves none of them qui
 test("sessions at work stand in the order they were started, and a new one joins at the end", () => {
   const { look } = list();
   assert.equal(look({ c: "working", a: "working", b: "working" }), "abc");
-  assert.equal(look({ c: "working", a: "working", b: "waiting" }, 60_000), "abc");
   assert.equal(look({ d: "working", c: "working", a: "working", b: "working" }, 60_000), "abcd");
 });
 
@@ -74,21 +73,17 @@ test("one that goes on while your answer is still open stays with what needs you
   assert.equal(look({ a: "working", b: "working" }, 1000), "ab");
 });
 
-test("a command of its own still running keeps it up, but not forever", () => {
-  const { look } = list(),
-    runs = { a: { settles: RUNS_MS } };
-  look({ a: "working", b: "working" });
-  assert.equal(look({ a: "idle", b: "working" }, 1000, runs), "ab");
-  assert.equal(look({ a: "idle", b: "working" }, RUNS_MS - 1, runs), "ab");
-  assert.equal(look({ a: "idle", b: "working" }, 1, runs), "ba");
-
-  // As the command ends it's at rest for a moment before it goes on.
-  const other = list();
-  other.look({ a: "working", b: "working" });
-  other.look({ a: "idle", b: "working" }, 1000, runs);
-  assert.equal(other.look({ a: "idle", b: "working" }, RUNS_MS / 2), "ab");
-  assert.equal(other.look({ a: "idle", b: "working" }, SETTLES_MS - 1), "ab");
-  assert.equal(other.look({ a: "idle", b: "working" }, 1), "ba");
+test("one that comes to wait stands under those at work at once, by when it was started, and over what's finished", () => {
+  const { look, order } = list(),
+    all = { a: "working", b: "working", c: "working", d: "idle" };
+  look(all);
+  assert.equal(look({ ...all, b: "waiting" }, 1000), "acbd");
+  assert.equal(order.in("b"), "waiting");
+  assert.equal(look({ ...all, b: "waiting", a: "waiting" }, 1000), "cabd");
+  // Its command ends and it's through, which is a stop like any other.
+  assert.equal(look({ ...all, b: "done", a: "waiting" }, 1000), "cabd");
+  assert.equal(look({ ...all, b: "done", a: "waiting" }, SETTLES_MS), "cabd");
+  assert.equal(order.in("b"), "done");
 });
 
 test("several that stop close together make one move", () => {
@@ -131,10 +126,11 @@ test("the places outlive a reload of the panel, and opening a finished one moves
   assert.equal(other.look({ a: "idle", b: "idle", c: "idle" }, 1000), "bac");
 });
 
-test("one that went wrong is never late either, also with a command of its own running", () => {
+test("one that went wrong is never late either, also one that waited", () => {
   const { look } = list();
   look({ a: "working", b: "working", c: "idle" });
-  assert.equal(look({ a: "working", b: "wrong", c: "idle" }, 1000, { b: { settles: RUNS_MS } }), "bac");
+  assert.equal(look({ a: "working", b: "waiting", c: "idle" }, 1000), "abc");
+  assert.equal(look({ a: "working", b: "wrong", c: "idle" }, 1000), "bac");
   assert.equal(look({ a: "working", b: "wrong", c: "wrong" }, 1000), "bca");
 });
 
@@ -165,13 +161,14 @@ test("a finished one that did more while nobody looked is the latest, and a quic
   assert.equal(look(rest, 20 * 60_000, { a: { at: now() + 60_000 }, b: { at: 2 } }), "ab");
 });
 
-test("one that waited on its command and goes on comes up as soon as any other", () => {
+test("one that waited and goes on comes up once it's more than a word, and one that needs you at once", () => {
   const { look } = list(),
-    runs = { b: { settles: RUNS_MS } };
-  look({ a: "idle", b: "idle", c: "working" });
-  look({ a: "idle", b: "waiting", c: "working" }, 1000, runs);
-  assert.equal(look({ a: "idle", b: "working", c: "working" }, STARTS_MS - 1000), "cba");
-  assert.equal(look({ a: "idle", b: "working", c: "working" }, 1000), "bca");
+    all = { a: "waiting", b: "working", c: "waiting" };
+  look(all);
+  assert.equal(look({ ...all, a: "working" }, 60_000), "bac");
+  assert.equal(look({ ...all, a: "working" }, STARTS_MS - 1), "bac");
+  assert.equal(look({ ...all, a: "working" }, 1), "abc");
+  assert.equal(look({ ...all, a: "working", c: "blocked" }, 1000), "cab");
 });
 
 test("back from a while away one that finished again stands on top at once, and a stop just seen has its whole wait", () => {

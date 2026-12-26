@@ -13,7 +13,7 @@ export const homeData = (key) => told(key) ?? shared(key) ?? null;
 
 // { at, agents, loose, reviews, listed, cloud }, worst first. `cloud` are the sessions that run in the cloud, as the sidebar lists them (cloud-row.js), each with how it `stands`. `reviews` are teammates' pull requests that wait for you, as review-card.js takes them, and
 // `listed` the ids of those and of `loose` that the sidebar has in sight while it's open. Each agent is { address, name, app, state, since, says, task, steps, wrong },
-// where `state` is one of the six (work-states.js), "done" for a finished turn nobody has looked at, or "idle", `group` the heading it stands under in the sidebar and on the Agents page (`GROUPS` there), `app` is { icon, tint }, `since` when it came to
+// where `state` is one of those in work-states.js, "done" for a finished turn nobody has looked at, or "idle", `group` the heading it stands under in the sidebar and on the Agents page (`GROUPS` there), `app` is { icon, tint }, `since` when it came to
 // that state, `task` what it's on, `said` its last words, and `steps` the five (steps.js), or null while nothing is known of its work. HQ
 // isn't one of them: it has no work of its own. An agent also has what its card needs (tc-docs/home-cards.js): `folder` it runs in, `born`
 // when it started, `holds` what it has in hand in a few words each, like "+20 −11 in 2 commits to push", `plan` its plan file, `doc` that as its card has it (agent-card.js), `run` the page of a CI run or pull request still going or failed (`going` while it is), and `model`,

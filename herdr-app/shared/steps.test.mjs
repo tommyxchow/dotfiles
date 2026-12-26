@@ -194,7 +194,11 @@ test("the ring of a step turns only while a session works on it, right where it 
     ["working", "waiting", "blocked", "wrong", "done", null].map((status) => stepState(status, status === "wrong")),
     ["working", "waiting", "blocked", "wrong", "done", null],
   );
-  assert.equal(stateColor({ working: "#fa0" }, "waiting"), "#fa0", "waiting looks as it did, and holds still");
+  assert.equal(
+    stateColor({ working: "#fa0", waiting: "#a0f" }, "waiting"),
+    "#a0f",
+    "one that waits has a color of its own",
+  );
   const work = { now: "review", done: ["plan", "build"] };
   for (const large of [false, true]) {
     const { turns, plain } = await ringsOf(work, "working", { large }),

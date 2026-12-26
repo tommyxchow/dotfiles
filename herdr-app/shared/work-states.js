@@ -49,7 +49,7 @@ export const WORK_STATES = [
         ? svg(`${OWN}/circle-half.svg`).size(RING).flex_none().text_color(color)
         : turningRing(color, RING, Boolean(still)),
   },
-  { id: "waiting", name: "Waiting", color: (t) => t.working, icon: `${OWN}/circle-dots.svg` },
+  { id: "waiting", name: "Waiting", color: (t) => t.waiting, icon: `${OWN}/circle-dots.svg` },
   {
     id: "next",
     name: "Up next",
@@ -63,18 +63,17 @@ export const WORK_STATES = [
 // only its own words can say that of a plain session.
 const ENDED = { done: "Finished", idle: "Nothing new" };
 export const stateName = (id) => ENDED[id] ?? byId.get(id)?.name;
-// What the heading over a group of agents says, by the state of each in it. Working counts those at work, and beside that how many only wait. One that
-// just finished keeps its place there a while (calm-order.js) and has a number of its own, or "Working 7" could stand over two rings.
-// One that hasn't begun yet stands there too, and isn't finished: its state here is "new".
-const OVER_THERE = new Set(["done", "idle", "shipped"]);
+// The numbers of the heading over a group of agents, by the state of each in it: { count, waits }. Working counts only those at work, so "Working 7"
+// never stands over two rings, and beside that how many wait there still awake (tc-side/nods.js). One that just finished keeps its place
+// under Working or Waiting for a moment (calm-order.js) and one that hasn't begun yet stands under Working, and neither is counted. A count with
+// nothing in it is null, since "Working 0" says less than no number.
+const COUNTS_ITS_OWN = new Set(["working", "waiting"]);
 export function headed(group, states) {
-  const those = (state) => states.filter((one) => one === state).length,
-    works = group === "working" ? those("working") : 0,
-    waits = group === "working" ? those("waiting") : 0,
-    finished = works || waits ? states.filter((one) => OVER_THERE.has(one)).length : 0;
-  return works
-    ? { name: stateName(group), count: works, waits, finished }
-    : { name: stateName(waits ? "waiting" : group), count: waits || states.length, waits: 0, finished };
+  const those = (state) => states.filter((one) => one === state).length;
+  return {
+    count: COUNTS_ITS_OWN.has(group) ? those(group) || null : states.length,
+    waits: group === "working" ? those("waiting") : 0,
+  };
 }
 // A check says something is done or passed, like a finished turn or a CI run. That it's live is the rocket, and on the five steps a check in a disc
 // on the last of them (steps-view.js), which no turn that only finished has.
@@ -114,16 +113,16 @@ export function timeSaid(id, { since = null, worked = null, shippedAt = null } =
     .filter(Boolean)
     .join(", ");
 }
-// The groups agents stand in wherever they're listed by state, from the top. One that waits for CI or for a command of its own isn't finished,
-// so it's among those at work.
-export const GROUPS = ["blocked", "wrong", "working", "done", "idle"];
-export const groupOf = (status) => (status === "waiting" ? "working" : GROUPS.includes(status) ? status : "idle");
+// The groups agents stand in wherever they're listed by state, from the top. One that has waited for CI or a command of its own till it
+// fell asleep is neither at work nor finished, so it has a group between those two.
+export const GROUPS = ["blocked", "wrong", "working", "waiting", "done", "idle"];
+export const groupOf = (status) => (GROUPS.includes(status) ? status : "idle");
 // The one of several states that says where they all stand, like a session's and its helpers'.
 export const highest = (states) =>
   states.reduce((top, one) => (GROUPS.indexOf(groupOf(one)) < GROUPS.indexOf(groupOf(top)) ? one : top), "idle");
 // The words of a group's heading, in the color of its state, so each is known before it's read (Tommy, 12/25: "it's all gray, so it looks almost the
 // same"). Yellow and green have a deeper one for words, since the marks' own are 3:1 in light. Its count stays quiet, and one at rest has no color.
-const HEADS = { working: "working_words", waiting: "working_words", done: "finished_words", shipped: "finished_words" };
+const HEADS = { working: "working_words", waiting: "waiting_words", done: "finished_words", shipped: "finished_words" };
 export const headColor = (t, id) => t[HEADS[id]] ?? stateColor(t, id) ?? t.dim;
 export const workState = (id) => byId.get(id) ?? null;
 // The ones that say something about now, whatever the work behind it came to.

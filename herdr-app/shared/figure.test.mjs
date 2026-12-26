@@ -78,8 +78,9 @@ test("a still picture tells who works, who waits, who calls you and who rests, a
     pose = (state, more) => poseOf({ state, since: now - 60_000, ...more }, now);
   assert.deepEqual(
     ["working", "waiting", "blocked", "wrong", "done", "idle", "shipped"].map((state) => pose(state)),
-    ["works", "looks", "waves", "waves", "peek", "peek", "peek"],
+    ["works", "nap", "waves", "waves", "peek", "peek", "peek"],
   );
+  assert.equal(pose("waiting", { sleeps: false }), "looks", "it hasn't waited long");
   assert.equal(pose("idle", { since: now - 6 * 60_000 }), "nap");
   assert.equal(asleep({ state: "idle" }), false, "since when isn't known");
   assert.equal(pose("idle", { since: 1, hq: true }), "stands", "HQ is always awake");

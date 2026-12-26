@@ -1,5 +1,5 @@
 // Where each agent stands in the list by priority, so a move there means something: one goes up when it starts to need you, and down
-// when it's finished. Sessions at work keep the order they were started in, whatever each of them just did.
+// when it's finished. Sessions at work keep the order they were started in, whatever each of them just did, and so do those that wait.
 
 import { GROUPS, groupOf } from "./shared/work-states.js";
 
@@ -8,16 +8,14 @@ import { GROUPS, groupOf } from "./shared/work-states.js";
 export const SETTLES_MS = 30_000;
 // The same for one back at work, which can stand in a folded group until then.
 export const STARTS_MS = 10_000;
-// And for one with a command of its own still running, like the watch on its CI. It goes on as that ends, but a server it left running
-// never does, so it isn't forever.
-export const RUNS_MS = 15 * 60_000;
 // One that moves takes along those that will within this, and the next to move waits as long, so that several make one move.
 const TOGETHER_MS = 8_000;
 // The list is drawn at least twice a minute while it's in sight.
 const UNSEEN_MS = 60_000;
 
 const RESTS = new Set(["done", "idle"]),
-  NOW = new Set(["blocked", "wrong"]);
+  // One that waits goes down as it falls asleep, which has waited long enough already (nods.js).
+  NOW = new Set(["blocked", "wrong", "waiting"]);
 
 export class CalmOrder {
   // `kept` is what `keeps` gave before the panel loaded again.
@@ -28,15 +26,15 @@ export class CalmOrder {
     this.lookedAt = -Infinity;
   }
 
-  // `list` has each as { address, status, at, stays, settles }: `at` is since when it stands so, `stays` is
-  // set for one that isn't through with where it is, and `settles` is how long it has to have stopped. Gives whether any place changed.
+  // `list` has each as { address, status, at, stays }: `at` is since when it stands so, and `stays` is set for one that isn't through with where it
+  // is. Gives whether any place changed.
   // As the list `opens` nobody has a place in it in mind yet, so each goes where it stands.
   look(list, now = Date.now(), { opens = false } = {}) {
     const { places } = this,
       off = [];
     this.lookedAt = now;
     let moved = false;
-    for (const { address, status, at = now, stays = false, settles = SETTLES_MS } of list) {
+    for (const { address, status, at = now, stays = false } of list) {
       const to = groupOf(status),
         its = places.get(address);
       if (!its) {
@@ -55,9 +53,7 @@ export class CalmOrder {
         if (its.since === undefined)
           its.since =
             RESTS.has(to) && !(now - its.seen <= UNSEEN_MS) ? Math.min(now, Math.max(at, its.at, its.seen ?? 0)) : now;
-        else if (RESTS.has(to) && settles < its.settles) its.since = now; // Its command ended, so it goes on now or is through.
-        its.settles = settles;
-        off.push({ its, to, by: its.since + (to === "working" ? STARTS_MS : settles) });
+        off.push({ its, to, by: its.since + (to === "working" ? STARTS_MS : SETTLES_MS) });
       }
     }
     // What needs you or went wrong is never late, and one you've answered or opened has nothing more to say there.
@@ -102,7 +98,7 @@ export class CalmOrder {
     if (!one || !two) return Number(!one) - Number(!two);
     const by = GROUPS.indexOf(one.in) - GROUPS.indexOf(two.in);
     if (by) return by;
-    if (one.in === "working") return a.born - b.born;
+    if (one.in === "working" || one.in === "waiting") return a.born - b.born;
     return RESTS.has(one.in) ? two.at - one.at || b.born - a.born : one.at - two.at || a.born - b.born;
   }
 

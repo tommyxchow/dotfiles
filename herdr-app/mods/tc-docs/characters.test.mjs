@@ -14,8 +14,14 @@ const NOW = new Date(2026, 11, 22, 12).getTime(),
 test("only an agent at rest falls asleep, after five minutes, and one whose work shipped counts from then", () => {
   assert.equal(asleep({ state: "idle", since: NOW - 6 * MINUTE }, NOW), true);
   assert.equal(asleep({ state: "idle", since: NOW - 4 * MINUTE }, NOW), false);
-  for (const state of ["working", "blocked", "wrong", "waiting", "done"])
+  for (const state of ["working", "blocked", "wrong", "done"])
     assert.equal(asleep({ state, since: NOW - 60 * MINUTE }, NOW), false, state);
+  assert.equal(
+    asleep({ state: "waiting", sleeps: false }, NOW),
+    false,
+    "one that waits sleeps when the sidebar says so",
+  );
+  assert.equal(asleep({ state: "waiting", sleeps: true }, NOW), true);
   assert.equal(asleep({ state: "idle" }, NOW), false, "since when isn't known");
   assert.equal(asleep({ state: "shipped", since: NOW - 60 * MINUTE, finished: { at: NOW - MINUTE } }, NOW), false);
 });
@@ -279,7 +285,8 @@ test("an agent is its animal in every pose, whatever it runs, with the day's hat
     christmas = new Date(2026, 11, 25, 12);
   for (const app of [{ icon: "icons/claude.svg" }, { icon: "icons/opencode.svg" }, { icon: "icons/agent.svg" }, null]) {
     assert.deepEqual(drawn({ app }, plain), ["animal-wolf-howls"]);
-    assert.deepEqual(drawn({ app, state: "waiting" }, plain), ["animal-wolf-looks"]);
+    assert.deepEqual(drawn({ app, state: "waiting", sleeps: false }, plain), ["animal-wolf-looks"]);
+    assert.deepEqual(drawn({ app, state: "waiting", sleeps: true }, plain), ["animal-wolf-naps"]);
     assert.deepEqual(drawn({ app, state: "idle" }, plain), ["animal-wolf-naps"]);
     assert.deepEqual(drawn({ app, state: "idle" }, christmas), ["animal-wolf-naps", "santa-hat"]);
     assert.deepEqual(drawn({ app }, plain, "build"), ["animal-wolf-howls"]);

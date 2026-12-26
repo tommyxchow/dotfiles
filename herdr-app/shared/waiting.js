@@ -61,7 +61,8 @@ export function agentsNow(all = terminals()) {
 const SAYS_BY = 20_000;
 export const isHeldUp = (k, now = Date.now()) => !k.status && !k.turn && now - (k.created_ms ?? 0) > SAYS_BY;
 
-// A terminal's status as a row draws it: "waiting" in place of "working" when it only waits, and in place of "error" at its plan's limit.
+// A terminal's status as a row draws it: "waiting" in place of "working" as soon as it's out of its turn and only waits, and in place of "error" at
+// its plan's limit.
 export const shownStatus = (k) => (waitingOnly(k) || isLimited(k) ? "waiting" : k?.status);
 
 // The same in a few words, for its mark's tooltip. Null where it's no command of its own and no limit, which its work says.
@@ -71,21 +72,17 @@ export function waitsFor(k) {
   const titles = running(k).map(([, record]) => record.title ?? "");
   if (titles.some((title) => /\b(?:re-?)?(?:run|watch|wait for)\b.*\b(?:tests|test suite)\b/i.test(title)))
     return "Waiting for its tests";
-  return titles.some((title) => /\bCI\b/.test(title)) ? "Waiting for CI" : "Waiting for a command it runs";
+  return titles.some((title) => /\bCI\b/.test(title)) ? "Waiting for CI" : "Waiting for a command";
 }
 
-// What a waiting session waits on: the commands it left running, by the description each was started with. One that
-// never ends, like a dev server, keeps it waiting for good, so its last words alone would never say why. HQ always has
-// a wait of its own running, so there its words say more.
+// What a waiting session waits on, for the line under its name: the same words. HQ always has a wait of its own running, so there its own say more.
 export function waitingOn(k) {
   if (isLimited(k)) return resetSays(k);
-  const msg = ownReport(k)?.msg,
-    said = msg && !SHELLS_ONLY.test(msg) ? msg : null,
-    commands = waitingOnly(k)
-      ? running(k)
-          .map(([, record]) => record.title)
-          .filter(Boolean)
-      : [];
-  if (!commands.length || (said && k.labels?.["tc.agent"] === "hq")) return said;
-  return `Still running: ${commands[0]}${commands.length > 1 ? `, and ${commands.length - 1} more` : ""}`;
+  const said = saidBy(k);
+  return said && k?.labels?.["tc.agent"] === "hq" ? said : (waitsFor(k) ?? said);
+}
+// Its last words, or null where those are only Claude Code's count of what still runs, like "1 shell still running".
+export function saidBy(k) {
+  const { msg } = ownReport(k) ?? {};
+  return msg && !SHELLS_ONLY.test(msg) ? msg : null;
 }

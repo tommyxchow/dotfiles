@@ -10,7 +10,7 @@ import { LEAD_TALL, ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lights, lit, shy } from "./shared/motion.js";
 import { inRepo, showOnly } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
-import { GROUPS, groupOf, headColor, headed } from "./shared/work-states.js";
+import { GROUPS, groupOf, headColor, headed, stateName } from "./shared/work-states.js";
 import { LEAD, REACH } from "./home-style.js";
 
 // What the page says in place of the sidebar's facts, once those are known to be old.
@@ -124,24 +124,27 @@ export function inGroups({ all, was }) {
   })).filter(({ agents }) => agents.length);
 }
 export function groupHeading(t, { id, agents }) {
-  const { name, count, waits, finished } = headed(
-      id,
-      agents.map(({ state, isNew }) => (isNew ? "new" : state)),
-    ),
-    beside = (n, says) => (n ? ["\u00b7", h_flex().gap(4).child(figures(n, TEXT)).child(says)] : []);
+  const { count, waits } = headed(
+    id,
+    agents.map(({ state, isNew }) => (isNew ? "new" : state)),
+  );
   return h_flex()
     .id(`group-${id}`)
     .h(20)
     .flex_none()
     .gap(8)
     .items_center()
-    .child(div().font_medium().text_color(headColor(t, id)).child(name))
+    .child(div().font_medium().text_color(headColor(t, id)).child(stateName(id)))
     .child(
       h_flex()
         .gap(6)
         .text_color(t.dim)
-        .child(figures(count, TEXT))
-        .children([...beside(waits, "waiting"), ...beside(finished, "finished")]),
+        .children([
+          ...(count === null ? [] : [figures(count, TEXT)]),
+          ...(waits
+            ? [...(count === null ? [] : ["\u00b7"]), h_flex().gap(4).child(figures(waits, TEXT)).child("waiting")]
+            : []),
+        ]),
     );
 }
 export const section = (id, ...children) => v_flex().id(`section-${id}`).w_full().flex_none().gap(8).children(children);

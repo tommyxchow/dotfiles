@@ -58,6 +58,16 @@ export const KINDS = [
     ships: "The banner asks customers to check their email",
     labels: { "tc.step": "build,review,shipped", "tc.goal": "Customers check their email address", ...OPUS },
   },
+  // Its turn is over and it only waits for its CI, as Claude Code says that.
+  {
+    name: "search-box",
+    under: "hq",
+    says: ["working"],
+    line: "1 shell still running",
+    where: "shop",
+    runs: "Watch CI",
+    labels: { "tc.step": "build,review", "tc.goal": "The search box finds a customer by their email", ...OPUS },
+  },
   // A question with no change, in a session nobody named.
   {
     title: "✳ Git tags",

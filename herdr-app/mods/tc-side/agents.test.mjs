@@ -47,7 +47,8 @@ function context() {
 }
 
 const claude = { name: "Claude Code", key: "claude", agent: true };
-const { characterOf } = await import("../../shared/worn.js");
+const { characterOf } = await import("../../shared/worn.js"),
+  { asleep } = await import("../../shared/figure.js");
 const agent = (address, status, extra = {}) => ({
   address,
   status,
@@ -297,7 +298,7 @@ test("the pages have an agent that just stopped in the group the sidebar still h
   list.arrange();
   assert.equal(group(), "working");
   const heading = () => text(list.rows(theme()).find((row) => row.elementId === "agent-section-status-working"));
-  assert.equal(heading(), "Working1\u00b71finished", "though its heading counts it apart from the one at work");
+  assert.equal(heading(), "Working1", "though its heading counts only the one at work");
   t.mock.timers.tick(61_000);
   assert.equal(group(), "done");
 });
@@ -308,43 +309,194 @@ const HQ_WAITING = {
   records: { b4foqi6pe: { app: "claude-code", state: "working", title: "Wait on the two workers still running" } },
 };
 
-test("by priority, one that only waits stands among those at work, and folded the heading says how many do", async () => {
+// `rows` as the headings with what's under each: "Working 2: t1 t2".
+const under = (list) => {
+  const said = [];
+  for (const row of list.rows(theme())) {
+    const id = row.elementId ?? "";
+    if (id.startsWith("agent-section-")) said.push(`${text(row)}:`);
+    else if (/^agent-t\d+$/.test(id)) said.push(`${said.pop()} ${id.slice(6)}`);
+  }
+  return said;
+};
+const lies = (list, address) => {
+  const row = list.rows(theme()).find(({ elementId }) => elementId === `agent-${address}`);
+  return findAll(row, (n) => /-naps/.test(n.arg)).length > 0;
+};
+const WATCHES = {
+  report: { app: "claude-code", msg: "Pushed", state: "done" },
+  records: { b1: { app: "claude-code", state: "working", title: "Watch CI" } },
+};
+async function waiters(t, all, { persist = false } = {}) {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
   reset({
-    agents: [agent("t1", "working"), agent("t2", "working"), agent("t3", "idle")],
-    terminals: [
-      {
-        address: "t1",
-        state: "live",
-        status: "working",
-        report: { app: "claude-code", msg: "Running the tests", state: "working" },
-      },
-      { address: "t2", state: "live", status: "working", ...HQ_WAITING },
-      { address: "t3", state: "live" },
-    ],
-    spaces: space(["tab-t1", "tab-t2", "tab-t3"]),
+    agents: Object.keys(all).map((address) => agent(address, all[address].is ?? "working")),
+    terminals: Object.entries(all).map(([address, { is: status = "working", ...more }], i) => ({
+      address,
+      state: "live",
+      status,
+      program: claude,
+      created_ms: i + 1,
+      ...more,
+    })),
+    spaces: space(Object.keys(all).map((address) => `tab-${address}`)),
     localStorage: { "idle.open": "true" },
   });
-  const { AgentList } = await loadMod("tc-side/agents.js");
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    list = new AgentList(context().cx, persist);
+  list.width = 480;
+  host.state.shared["tc.side.worn"] = Object.fromEntries(
+    Object.keys(all).map((address, i) => [address, ["dog", "cat", "fox", "horse"][i]]),
+  );
+  return {
+    list,
+    next: () => new AgentList(context().cx, persist),
+    // The next draw, `ms` later, with `is` what each says now.
+    after(ms, is = {}) {
+      t.mock.timers.tick(ms);
+      for (const [address, more] of Object.entries(is)) {
+        Object.assign(
+          host.state.terminals.find((one) => one.address === address),
+          more,
+        );
+        if (more.status) host.state.agents.find((one) => one.address === address).status = more.status;
+      }
+      list.arrange();
+      return under(list);
+    },
+    // How it stands in each place that draws it.
+    stands: (address) => {
+      const home = list.forHome().find((one) => one.address === address),
+        town = list.pets().find((one) => one.address === address);
+      return {
+        state: [...new Set([home.state, town.state])].join(),
+        group: home.group,
+        asleep: [...new Set([asleep(home), asleep(town), lies(list, address)])].join(),
+      };
+    },
+  };
+}
+const OVER = { report: { app: "claude-code", msg: "Pushed", state: "done" }, records: {} },
+  AT_WORK = { report: { app: "claude-code", msg: "Reading", state: "working" }, records: {} };
 
-  const rows = new AgentList(context().cx, false).rows(theme());
+test("one that only waits says so at once and stays in its place awake, and after five minutes sleeps under Waiting", async (t) => {
+  const { after, stands } = await waiters(t, { t1: {}, t2: {}, t3: {}, t4: { is: "idle" } });
+  assert.deepEqual(after(0), ["Working3: t1 t2 t3", "Nothing new1: t4"]);
+  assert.deepEqual(after(1000, { t2: WATCHES }), ["Working2\u00b71waiting: t1 t2 t3", "Nothing new1: t4"]);
+  assert.deepEqual(stands("t2"), { state: "waiting", group: "working", asleep: "false" });
+  assert.deepEqual(after(5 * 60_000 - 1000), ["Working2\u00b71waiting: t1 t2 t3", "Nothing new1: t4"]);
+  assert.deepEqual(stands("t2"), { state: "waiting", group: "working", asleep: "false" });
+  assert.deepEqual(after(1000), ["Working2: t1 t3", "Waiting1: t2", "Nothing new1: t4"]);
+  assert.deepEqual(stands("t2"), { state: "waiting", group: "waiting", asleep: "true" });
+});
 
-  assert.deepEqual(
-    rows.map((r) => r.elementId),
-    ["agent-section-status-working", "agent-t1", "agent-t2", "agent-section-status-idle", "agent-t3"],
+test("an update while one waits doesn't put it to sleep, and one that closes while it waits is drawn for no more", async (t) => {
+  const { after, list, next } = await waiters(t, { t1: {}, t2: {} }, { persist: true });
+  after(0);
+  after(1000, { t2: WATCHES });
+  assert.deepEqual(after(31_000), ["Working1\u00b71waiting: t1 t2"]);
+  const updated = next();
+  updated.width = 480;
+  updated.arrange();
+  assert.deepEqual(under(updated), ["Working1\u00b71waiting: t1 t2"]);
+  assert.ok(list.due > Date.now());
+  host.state.terminals = host.state.terminals.filter(({ address }) => address !== "t2");
+  host.state.agents = host.state.agents.filter(({ address }) => address !== "t2");
+  updated.arrange();
+  assert.equal(updated.nods.due, null);
+});
+
+test("a wait whose session or helper is over is drawn for no more, with its terminal still there", async (t) => {
+  const { after, list } = await waiters(t, { t1: {}, t2: {}, t3: {} });
+  Object.assign(
+    host.state.terminals.find(({ address }) => address === "t3"),
+    { parent: "t1" },
   );
-  assert.equal(
-    text(rows[0]),
-    "Working1·1waiting",
-    "its number is of those at work, as many as there are rings under it",
+  after(0);
+  after(1000, { t2: WATCHES, t3: WATCHES });
+  assert.ok(list.nods.all.has("t2") && list.nods.all.has("t3"));
+  // One goes on as a shell, and the helper ended.
+  Object.assign(
+    host.state.terminals.find(({ address }) => address === "t2"),
+    { status: undefined, program: { name: "bash" }, report: undefined, records: {} },
   );
-  localStorage.setItem("working.open", "false");
-  assert.equal(
-    text(new AgentList(context().cx, false).rows(theme())[0]),
-    "Working1·1waiting1",
-    "and by name where it has no figure",
+  Object.assign(
+    host.state.terminals.find(({ address }) => address === "t3"),
+    { state: "exited", status: undefined },
   );
-  host.state.agents.shift();
-  assert.match(text(new AgentList(context().cx, false).rows(theme())[0]), /^Waiting11$/);
+  host.state.agents = host.state.agents.filter(({ address }) => address !== "t2");
+  after(60_000);
+  assert.ok(list.due === null || list.due > Date.now(), "nothing is due in the past");
+});
+
+test("by space one that waits is drawn again the moment it changes too", async (t) => {
+  const { after, list } = await waiters(t, { t1: {}, t2: {} });
+  host.state.shared["agents.sort"] = "grouped";
+  host.state.spaces = [...space(["tab-t1"]), { ...space(["tab-t2"])[0], id: "s2" }];
+  after(0);
+  after(1000, { t2: WATCHES });
+  const { cx } = context(),
+    waits = [];
+  cx.timer.after = (ms) => waits.push(ms);
+  assert.equal(list.arrange(cx).byPriority, false);
+  assert.deepEqual(waits, [5 * 60_000]);
+});
+
+test("work that's live is at rest, also while a server it left on runs", async (t) => {
+  const { after, list } = await waiters(t, { t1: {}, t2: {} });
+  const { STEPS } = await loadMod("../shared/steps.js"),
+    steps = STEPS.map((step) => ({ ...step, at: "done" }));
+  list.work = {
+    of: (k) => ({ steps: k?.address === "t2" ? steps : null }),
+    look() {},
+    finishedBy: () => null,
+    shippedAt: () => null,
+  };
+  after(0);
+  after(1000, { t2: WATCHES });
+  after(6 * 60_000);
+  assert.equal(list.order.in("t2"), "idle");
+});
+
+test("a short stop between two turns moves nothing, and the next one counts by itself", async (t) => {
+  const { after, stands } = await waiters(t, { t1: {}, t2: {} });
+  after(0);
+  after(1000, { t1: WATCHES });
+  assert.deepEqual(after(4 * 60_000), ["Working1\u00b71waiting: t1 t2"]);
+  after(0, { t1: AT_WORK });
+  after(25_000, { t1: WATCHES });
+  assert.deepEqual(after(4 * 60_000), ["Working1\u00b71waiting: t1 t2"]);
+  assert.equal(stands("t1").asleep, "false");
+});
+
+test("with nobody at work the heading has no number of its own, and no heading stands over nobody", async (t) => {
+  const { after } = await waiters(t, { t1: {} });
+  after(0);
+  after(1000, { t1: WATCHES });
+  assert.deepEqual(after(31_000), ["Working1waiting: t1"]);
+  assert.deepEqual(after(5 * 60_000), ["Waiting1: t1"]);
+});
+
+test("one that waits wakes as it works again, needs you at once, and is finished once its command is", async (t) => {
+  const { after, stands } = await waiters(t, { t1: {}, t2: {}, t3: {}, t4: {} });
+  after(0);
+  after(1000, { t2: WATCHES, t3: WATCHES, t4: WATCHES });
+  assert.deepEqual(after(6 * 60_000), ["Working1: t1", "Waiting3: t2 t3 t4"]);
+  after(1000, { t2: AT_WORK, t3: { status: "blocked", records: {} }, t4: { ...OVER, status: "done" } });
+  assert.deepEqual(stands("t2"), { state: "working", group: "waiting", asleep: "false" }, "awake at once");
+  assert.equal(stands("t3").group, "blocked");
+  assert.equal(stands("t3").asleep, "false");
+  assert.deepEqual(after(11_000), ["Needs you1: t3", "Working2: t1 t2", "Waiting: t4"]);
+  assert.deepEqual(after(40_000), ["Needs you1: t3", "Working2: t1 t2", "Finished1: t4"]);
+});
+
+test("what waited before the panel opened has waited long, like a server somebody left running", async (t) => {
+  const { after, stands } = await waiters(t, {
+    t1: {},
+    t2: { ...WATCHES, records: { b1: { app: "claude-code", state: "working", title: "Start the dev server" } } },
+  });
+  assert.deepEqual(after(0), ["Working1: t1", "Waiting1: t2"]);
+  assert.equal(stands("t2").asleep, "true");
 });
 
 test("the helper whose terminal is on screen is drawn and lit under its agent, HQ too", async () => {
@@ -368,39 +520,21 @@ test("the helper whose terminal is on screen is drawn and lit under its agent, H
   }
 });
 
-test("the Working heading counts who waits and who just finished as far as there's room, and not one that hasn't begun", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
-  const all = ["t1", "t2", "t3", "t4"];
-  reset({
-    agents: all.map((address) => agent(address, "working")),
-    terminals: all.map((address) => ({
-      address,
-      state: "live",
-      status: "working",
-      ...(address === "t2" ? HQ_WAITING : {}),
-    })),
-    spaces: space(all.map((address) => `tab-${address}`)),
-  });
-  const { AgentList } = await loadMod("tc-side/agents.js"),
-    list = new AgentList(context().cx, false),
-    heading = (width) => {
-      list.width = width;
-      list.arrange();
-      return text(list.rows(theme()).find((row) => row.elementId === "agent-section-status-working"));
-    };
-  list.arrange();
-  assert.equal(heading(480), "Working3\u00b71waiting");
-  t.mock.timers.tick(5000);
-  for (const at of [2, 3]) {
-    host.state.agents[at].status = "done";
-    host.state.terminals[at].status = "done";
-  }
-  assert.equal(heading(480), "Working1\u00b71waiting\u00b72finished", "as many as there are rows");
-  assert.equal(heading(240), "Working1\u00b71waiting", "the last one gives way");
-  assert.equal(heading(150), "Working1");
+test("the Working heading says how many wait there only where there's room, and counts none that hasn't begun", async (t) => {
+  const { list, after } = await waiters(t, { t1: {}, t2: {}, t3: {} });
+  after(0);
+  after(1000, { t2: WATCHES });
+  after(31_000);
+  const heading = (width) => {
+    list.width = width;
+    list.arrange();
+    return text(list.rows(theme()).find((row) => row.elementId === "agent-section-status-working"));
+  };
+  assert.equal(heading(480), "Working2\u00b71waiting");
+  assert.equal(heading(150), "Working2");
   host.state.agents.push(agent("t5", "idle"));
   host.state.terminals.push({ address: "t5", state: "live", parent: "gone" });
-  assert.equal(heading(480), "Working1\u00b71waiting\u00b72finished", "one just started isn't over");
+  assert.equal(heading(480), "Working2\u00b71waiting", "one just started is neither at work nor over");
 });
 
 test("folded, a group says who needs you, who's at work by their figures, and who finished last", async () => {
@@ -610,7 +744,12 @@ test("steps that turn up move no mark and no line of a row, and until then its n
     steps = STEPS.map((step, i) => ({ ...step, at: i < 1 ? "done" : i === 1 ? "now" : "ahead" }));
   // Half of them have steps, and then all do.
   let known = new Set();
-  list.work = { of: (k) => ({ steps: known.has(k?.address) ? steps : null }), look() {}, shippedAt: () => null };
+  list.work = {
+    of: (k) => ({ steps: known.has(k?.address) ? steps : null }),
+    look() {},
+    finishedBy: () => null,
+    shippedAt: () => null,
+  };
   const ids = [...names.map(address), "helped-kid"];
   let drawn = 0;
   // As the sidebar is dragged from its narrowest to its widest.
@@ -651,7 +790,13 @@ test("pointing at a row's marks says them in words, with the step and since when
     const one = { address: "t1", state: "live", program: claude, status, ...k };
     reset({ agents: [agent("t1", status)], terminals: [one], spaces: space(["tab-t1"]) });
     const list = new AgentList(context().cx, false);
-    list.work = { of: () => ({ steps }), look() {}, shippedAt: () => since.getTime(), timeOn: () => says };
+    list.work = {
+      of: () => ({ steps }),
+      look() {},
+      finishedBy: () => null,
+      shippedAt: () => since.getTime(),
+      timeOn: () => says,
+    };
     list.began = () => since.getTime();
     return list.standing(one, status);
   };
@@ -667,8 +812,8 @@ test("pointing at a row's marks says them in words, with the step and since when
   for (const [title, words] of [
     ["Run the test suite", "Waiting for its tests"],
     ["Watch CI", "Waiting for CI"],
-    ["Start the test server", "Waiting for a command it runs"],
-    ["Watch the test deploy", "Waiting for a command it runs"],
+    ["Start the test server", "Waiting for a command"],
+    ["Watch the test deploy", "Waiting for a command"],
   ])
     assert.deepEqual(tip("waiting", at(3), runs(title)), { title: `${words} since 12:01am`, under: [says] });
   const limited = { status: "error", report: { app: "claude-code", msg: "You've hit your 5-hour limit · resets 7pm" } };
@@ -743,7 +888,7 @@ test("a crowded row keeps room for its name: the project goes, and the machine m
     list = new AgentList(context().cx, false),
     seen = new Set();
   const steps = STEPS.map((step, i) => ({ ...step, at: i ? "next" : "now" }));
-  list.work = { of: () => ({ steps }), look() {}, shippedAt: () => null };
+  list.work = { of: () => ({ steps }), look() {}, finishedBy: () => null, shippedAt: () => null };
   for (let width = 250; width <= 480; width += 2) {
     list.width = width;
     const row = list
@@ -802,7 +947,11 @@ test("the line under a name has the row's whole width, and what went wrong comes
   const { AgentList } = await loadMod("tc-side/agents.js"),
     { STEPS } = await loadMod("../shared/steps.js"),
     list = new AgentList(context().cx, false);
-  list.work = { of: () => ({ steps: STEPS.map((step, i) => ({ ...step, at: i ? "ahead" : "now" })) }), look() {} };
+  list.work = {
+    of: () => ({ steps: STEPS.map((step, i) => ({ ...step, at: i ? "ahead" : "now" })) }),
+    look() {},
+    finishedBy: () => null,
+  };
   list.says = () => "The migration failed";
   list.width = 340;
   const line = (status, room = 220) => list.status(theme(), { address: kid }, status, { room, machine: "studio-mac" });
@@ -1302,7 +1451,12 @@ test("an agent that finishes has its bead on its row in front of you, and only i
     at("working");
     const list = new AgentList(cx, false),
       has = (id) => Boolean(find({ children: list.rows(Object.create(theme(), { motion: { value: motion } })) }, id));
-    list.work = { of: (k) => ({ steps: k?.address === "t1" ? steps : null }), look() {}, shippedAt: () => null };
+    list.work = {
+      of: (k) => ({ steps: k?.address === "t1" ? steps : null }),
+      look() {},
+      finishedBy: () => null,
+      shippedAt: () => null,
+    };
     const case_ = JSON.stringify({ tab, active, steps: Boolean(steps) });
     assert.equal(has("t1-bead"), false, case_);
     at("done");

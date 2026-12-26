@@ -273,14 +273,22 @@ test("one with no card moves once the pointer has rested on it as long, and not 
   assert.equal(plays.frame("hq", DIGS).as, "digs");
 });
 
-test("in a row the animal is as large beside its name as it was, and asleep it stays the small one", () => {
+test("in a row the animal is as large beside its name as it was, and asleep it lies there as on the hills", () => {
   const icon = div().size(14),
     at = (as) => () => ({ as, on: 5, up: 1 });
   assert.equal(
     rowIcon(icon, "horse", false, () => null),
     icon,
   );
-  assert.equal(rowIcon(icon, "horse", true, at("peeks")), icon);
+  const lies = rowIcon(icon, "horse", true, () => null);
+  assert.match(screenOf(lies), /animal-horse-naps/);
+  assert.equal(style(lies, "size"), 14, "in the same room");
+  assert.match(screenOf(rowIcon(icon, "horse", true, at("peeks"))), /animal-horse-peeks/);
+  assert.equal(
+    rowIcon(icon, null, true, () => null),
+    icon,
+    "a program's own icon has no way to lie",
+  );
   const el = rowIcon(icon, "horse", false, at(stillOf("horse")));
   assert.equal(style(el, "size"), 14);
   assert.match(screenOf(el), new RegExp(`animal-horse-${stillOf("horse")}`));
@@ -307,7 +315,7 @@ test("the same icon leads an agent's row and its card, with its move in it, and 
   assert.deepEqual(asked.at(-1), MOVES.dog);
   icon("dog", { state: "idle", since: hours });
   assert.deepEqual(new Set(asked.at(-1).goes), new Set(["peeks"]), "one asleep only opens an eye");
-  icon("dog", { state: "shipped", since: hours, shippedAt: Date.now() - 1000 });
+  icon("dog", { state: "shipped", since: hours, finished: { at: Date.now() - 1000 } });
   assert.deepEqual(asked.at(-1), MOVES.dog, "it went live only now");
   icon("dragon", { state: "idle", since: hours });
   assert.deepEqual(asked.at(-1), MOVES.dragon);

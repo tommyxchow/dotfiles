@@ -49,6 +49,8 @@
     "needs_words": "#b54b43",
     "needs_count": "#972f27",
     "wrong": "#ae5a15",
+    "waiting": "#735eb5",
+    "waiting_words": "#5e409d",
     "working_words": "#89680b",
     "finished": "#66800b",
     "finished_words": "#536907",

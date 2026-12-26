@@ -336,6 +336,10 @@ export const ROLES = {
   // An agent stopped with something wrong: halfway from the theme's red to its amber.
   wrong: (t) => mix(t.ansi1, t.ansi3, 0.5),
   working_words: (t) => t.ansi11,
+  // It only waits, for its tests, CI or a command of its own. A violet between the theme's blue and its magenta, which alone is close to red, so its
+  // group is told from Working's at a glance.
+  waiting: (t) => mix(t.ansi4, t.ansi5, 0.5),
+  waiting_words: (t) => mix(mix(t.ansi4, t.ansi5, 0.5), t.foreground, 0.2),
   // Done, sent, copied, connected, all clear.
   finished: (t) => t.ansi2,
   finished_words: (t) => deeper(t.ansi2, t.ansi10),
@@ -442,10 +446,10 @@ function untilRead(t, color, reads) {
 }
 // Every role, for a theme that names none, like Herdr's own. They aren't supported, so this only sees to it that what's written can be read:
 // each color words have, and the gray of details, on the sidebar, a page and what floats.
-const MARKS = new Set("needs finished decided added changed folder match nearly_full pane_edge".split(" ")),
+const MARKS = new Set("needs waiting finished decided added changed folder match nearly_full pane_edge".split(" ")),
   MADE_FROM = [
     ..."background foreground chrome popover dim accent blocked".split(" "),
-    ...[0, 1, 2, 3, 4, 6, 9, 10, 11, 12].map((i) => `ansi${i}`),
+    ...[0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 12].map((i) => `ansi${i}`),
     ...Object.keys(ROLES),
   ];
 const last = { key: "", colors: {} }; // Every panel asks for them at each draw.
@@ -497,5 +501,6 @@ export const onLane = (t) =>
       : {
           needs_words: mix(t.needs_words, t.foreground, 0.1),
           working_words: mix(t.working_words, t.foreground, 0.1),
+          waiting_words: mix(t.waiting_words, t.foreground, 0.1),
         },
   );

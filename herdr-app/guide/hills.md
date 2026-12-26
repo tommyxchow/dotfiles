@@ -18,7 +18,7 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
   holds the night dark, and whoever stands there clear of the ground's color all day.
 - **Who stands there** is HQ and every other session, each the same animal as on Home, as a miniature. `shared/figure.js` alone says who one is, what it does, the
   day's hat and when it's asleep, and both take it from there, which `figure.test.mjs` holds them to for every state and
-  holiday. Nobody holds a tool: the step is in words beside each. How each stands says how it is: at work it does what only its animal does, one that waits looks round,
+  holiday. Nobody holds a tool: the step is in words beside each. How each stands says how it is: at work it does what only its animal does, one that waits looks round, and sleeps after five minutes of it,
   one that's done lies down, one asleep has its Zs, one whose work went wrong sits, and one that needs you looks out at you under a red dot. That's `drawnAs` in `town-crew.js`.
   Resting on one opens the card of its row, and a right click that row's menu.
 - **The animals live on all of the hills**, by `tc-side/town-roam.js`: each has its own place in the row at the front, and `SPOTS` is where else one can be, by the

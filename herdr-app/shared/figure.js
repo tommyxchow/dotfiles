@@ -10,8 +10,9 @@ import { HEAD, holiday } from "./holidays.js";
 import { CLAUDE_INK } from "./program-mark.js";
 import { isDrawn } from "./worn.js";
 
-const DOZES = 5 * 60_000,
-  RESTS = new Set(["idle", "shipped"]);
+// How long one rests, or only waits (tc-side/nods.js), until it falls asleep.
+export const DOZES = 5 * 60_000;
+const RESTS = new Set(["idle", "shipped"]);
 // The harnesses with a character, by their icon. Any other's icon has the hop and the zs. `art` starts the name of its drawings in tc-docs, one
 // for each pose, for the parade and for the Halloween sheet, and it stands as its own icon (program-mark.js). A pose is
 // shown at one size, which is also how big its grid is, so its edges are on whole pixels: 30, or 36 for the parade's. `tinted`
@@ -45,16 +46,19 @@ export const drawing = (t, { art, tinted }, name, size) =>
     .text_color(tinted ? t.foreground : CLAUDE_INK)
     .size(size);
 
-export const asleep = ({ state, since, finished }, now = Date.now()) =>
-  RESTS.has(state) &&
-  now - Math.max(since ?? 0, state === "shipped" ? (finished?.at ?? 0) : 0) > DOZES &&
-  Boolean(since ?? finished);
-// What it does, so a still picture tells who works from who rests: at work what only its animal does (animal-moves.js), and while it waits for something
-// it started it looks round. One that needs you, or whose work went wrong, calls. The rest lie down, and sleep after a while. HQ is always awake, and looks
+// Whether one that waits `sleeps` is the sidebar's to say, which knows since when. One nobody says that of, like a session in the cloud, has waited long.
+export const asleep = ({ state, since, finished, sleeps = true }, now = Date.now()) =>
+  (state === "waiting" && sleeps) ||
+  (RESTS.has(state) &&
+    now - Math.max(since ?? 0, state === "shipped" ? (finished?.at ?? 0) : 0) > DOZES &&
+    Boolean(since ?? finished));
+// What it does, so a still picture tells who works from who rests: at work what only its animal does (animal-moves.js). One that needs
+// you, or whose work went wrong, calls. One that waits for something it started looks round until it sleeps, and the rest lie down, and
+// sleep after a while. HQ is always awake, and looks
 // where it's told to (`looks`).
 const DOES = { working: "works", waiting: "looks", blocked: "waves", wrong: "waves" };
 export const poseOf = (agent, now = Date.now()) =>
-  agent.hq ? (agent.looks ?? "stands") : (DOES[agent.state] ?? (asleep(agent, now) ? "nap" : "peek"));
+  agent.hq ? (agent.looks ?? "stands") : asleep(agent, now) ? "nap" : (DOES[agent.state] ?? "peek");
 // Whoever of `all` reported last, which HQ looks toward: it finished something, it needs you, or its work went wrong.
 const REPORTS = new Set(["done", "shipped", "blocked", "wrong"]);
 export const reporterOf = (all) =>

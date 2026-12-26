@@ -168,7 +168,7 @@ test("in a theme of Herdr's own every word can be read, and what needs you is as
     for (const role of [...words, "needs_count", ...Object.keys(ROLES).filter((one) => one.endsWith("_words"))])
       for (const [under, ground] of grounds)
         assert.ok(contrast(t[role], ground) >= 4.5, `${name}: ${role} on ${under} is ${contrast(t[role], ground)}`);
-    for (const role of ["needs", "finished", "working", "changed", "decided", "nearly_full"])
+    for (const role of ["needs", "finished", "working", "waiting", "changed", "decided", "nearly_full"])
       for (const [under, ground] of grounds)
         assert.ok(contrast(t[role], ground) >= 3, `${name}: ${role} on ${under} is ${contrast(t[role], ground)}`);
     assert.ok(contrast(t.look.faint, t.chrome) >= 4.5, `${name}: faint`);

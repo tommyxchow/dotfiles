@@ -48,7 +48,8 @@
 // - Idle draws no mark, in a slot of Herdr's width (Tommy's choice in 37d5f71), except a rocket on work that's live.
 // - A session out of its turn that only waits on a background shell command, like HQ's
 //   wait or a CI watch, or whose work waits on CI, a review, a merge or a push, draws a still, dashed ring,
-//   and its line says what it waits on (shared/waiting.js). It stands among those at work, since it isn't finished. So does one at its usage limit, which says when that resets, where Herdr says it's blocked.
+//   and its line says what it waits on (shared/waiting.js). After five minutes it falls asleep and goes to
+//   Waiting, a group of its own under Working (nods.js). So does one at its usage limit, which says when that resets, where Herdr says it's blocked.
 //   Herdr spins it, since Claude Code still reports it working.
 // - By priority a row holds its place (calm-order.js): those at work stand as they were started, and one moves only when it needs you or
 //   has been finished for some seconds (Herdr sorts by who changed last).
@@ -67,7 +68,8 @@ import { dressedAs, isNameFirst, namesOf, wearsAt, whoIs } from "./shared/who.js
 import { hasMark } from "./shared/program-mark.js";
 import { LABEL, WORN, labelOf, wornBy } from "./shared/worn.js";
 import { beingRedone } from "./answering.js";
-import { CalmOrder, RUNS_MS } from "./calm-order.js";
+import { CalmOrder } from "./calm-order.js";
+import { Nods } from "./nods.js";
 import { Finished, closePx } from "./finished.js";
 import { Progress } from "./progress.js";
 import {
@@ -103,7 +105,16 @@ import { PIN, UNPIN, trade } from "./shared/row-end.js";
 import { openSession } from "./shared/session-window.js";
 import { Slides } from "./shared/slides.js";
 import { NO_FILL, foldArrow, isStill, lights, lightsWords, picked } from "./shared/motion.js";
-import { agentsNow, cutOff, isLimited, shownStatus, waitingOn, waitingOnly, waitsFor } from "./shared/waiting.js";
+import {
+  agentsNow,
+  cutOff,
+  isLimited,
+  saidBy,
+  shownStatus,
+  waitingOn,
+  waitingOnly,
+  waitsFor,
+} from "./shared/waiting.js";
 import { failureFoot } from "./shared/failure-view.js";
 import { COLUMN, agentCard } from "./shared/agent-card.js";
 import { called } from "./shared/hq.js";
@@ -114,7 +125,7 @@ import { ROW_PX, STEPS_H, endPx, isShipped, markFrom, rowEnd, rowRing, whereIn }
 import { asksFor, partOf } from "./shared/stalls.js";
 import { staysShut } from "./shared/stays-shut.js";
 import { tipOn } from "./shared/tip.js";
-import { tell, toldKept } from "./shared/tell.js";
+import { tell, told, toldKept } from "./shared/tell.js";
 import {
   GROUPS,
   YOURS,
@@ -315,11 +326,10 @@ function labelsFor(list, ownName) {
   return labels;
 }
 
-// How many of a folded Nothing new have work left, after its count.
+// How many of a folded Nothing new have work left, after its count, and how many under Working wait there still awake.
 // `CLEAR` is what keeps those words off the button after them, or the two read as one phrase.
 const UNFINISHED = "unfinished",
-  WAITING = "waiting", // And how many under Working only wait, and how many there just finished.
-  FINISHED = "finished",
+  WAITING = "waiting",
   CLEAR = 8,
   leftOver = (t, n, words) => h_flex().flex_none().gap(4).text_color(t.dim).child(figures(n, TEXT)).child(words);
 // How many a folded group's card names, and one line of a card's words.
@@ -331,7 +341,7 @@ const GROUP_MOST = 8,
 const isNew = (k) => Boolean(k?.parent) && !k.status && !k.turn;
 const LABEL_AGAIN_MS = 5 * 60_000; // How long till a label that didn't take is tried again.
 export const wrongSign = (t) => ({ path: workState("wrong").icon, color: stateColor(t, "wrong") });
-const activity = (k) => (typeof k?.report === "string" ? k.report : k?.report?.msg) || null;
+const activity = (k) => (typeof k?.report === "string" ? k.report : (saidBy(k) ?? waitsFor(k))) || null;
 
 // "Fable · medium" from the model and effort labels the dotfiles status line publishes (the OpenCode plugin too); either part drops out when unknown.
 // Its picture is its animal and says no program, so this names it, but for Claude Code where a model of Claude's says that already.
@@ -465,6 +475,7 @@ function statusesOf(list, all) {
 
 // When the statuses were last looked at, for the next copy of the sidebar, and how long a gap leaves the start of one unknown.
 const LOOKED = "agents.looked",
+  NODS = "tc.side.nods",
   PLACES = "agents.places", // Where each stands in the list (calm-order.js), for that copy too.
   UNSEEN_MS = 60_000,
   STOOD_LEAST = 10_000; // Any shorter, and it was let through by itself or you were right there.
@@ -491,7 +502,10 @@ export class AgentList {
       places = JSON.parse(localStorage.getItem(PLACES) ?? "[]");
     } catch {}
     this.order = new CalmOrder(Array.isArray(places) ? places : []);
-    this.wakesAt = null; // When the list is drawn next for a row that moves then.
+    // Who only waits, and since when. The next copy of the panel goes on with it, or each update would put all who wait to sleep.
+    if (persist && !told(NODS)) tell(NODS, new Map(), { quiet: true });
+    this.nods = new Nods(persist ? told(NODS) : undefined);
+    this.wakesAt = null; // When the list is drawn next for a row that moves or falls asleep then.
     this.lined = new Set(); // Rows that have had a line under their name.
     this.cards = new HoverCards();
     this.finished = new Finished();
@@ -637,14 +651,28 @@ export class AgentList {
 
   // One that stopped with its work in trouble, like a failed CI run, isn't finished, and one whose CI or review is
   // still going, or that's approved and not merged, or whose commits only wait to be pushed, waits.
-  // One whose work is live and that only has a command running, like the watch on its CI, is at rest too: what's left is GitHub's part, which its last step shows.
+  // How long it has waited is kept as it's looked at, for when it falls asleep (nods.js).
   // One at rest that something open is asked for needs you, whatever its commits are.
   shownAs(k, status) {
+    const is = this.standsAs(k, status);
+    if (!k) return is;
+    // Its own turn ended when Herdr says. One that Herdr has at work waits from when we first saw that, so what waited before anyone looked has waited long,
+    // and one at its limit has no turn it could soon go on with.
+    const from = isLimited(k) ? 0 : k.status === "working" ? (this.seen ? null : 0) : (k.status_ms ?? 0);
+    this.nods.look(k.address, is === "waiting", from);
+    return is;
+  }
+  // Which group it belongs in: one that waits stays among those at work until it sleeps.
+  groupFor(address, status) {
+    return groupOf(status === "waiting" && !this.nods.sleeps(address) ? "working" : status);
+  }
+  standsAs(k, status) {
     if (yoursOf(this.yours, k?.address, status)) return "blocked";
     if (isLimited(k)) return status; // It stopped partway, so where its work stood is no news.
     if (!this.work || !["done", "idle", "waiting"].includes(status)) return status;
     const { row, steps, wrong, seenTo, ready } = this.work.of(k);
-    if (status === "waiting" && !wrong) return steps && isShipped(steps) ? "idle" : status;
+    // Work that's live is at rest, also with a command of its own still running, like a server it left on.
+    if (status === "waiting" && !wrong && steps && isShipped(steps)) return "idle";
     return wrong ? "wrong" : ready || seenTo || isPending(row?.state) ? "waiting" : status;
   }
   // What it stopped for, where that isn't a prompt of its own: { says, path, question }, or null.
@@ -696,7 +724,7 @@ export class AgentList {
         : {};
     // HQ can be holding it, and only then is there more to say than that it's ready.
     if (ready) return shared(HELD)?.[nameOf(k)] || "Ready to push";
-    if (row) return row.state === "running" ? "Waiting on CI" : wordsOf(row);
+    if (row) return row.state === "running" ? "Waiting for CI" : wordsOf(row);
     const says = spoken((status === "waiting" && waitingOn(k)) || activity(k)),
       ids =
         status !== "blocked" && (this.redone?.get(k?.address) ?? this.redone?.get(k?.name || k?.labels?.["tc.agent"]));
@@ -924,12 +952,7 @@ export class AgentList {
           since: this.began(k.address),
           worked: this.changed[k.address]?.worked ?? null,
           quiet: status === "working" ? this.progress.says(k.address) : "",
-          icon: agentIcon(
-            t,
-            dressedAs(k.program, k.address),
-            { state: status, since: this.began(k.address) },
-            this.cards.moving(id),
-          ),
+          icon: agentIcon(t, dressedAs(k.program, k.address), this.looksOf(k, status), this.cards.moving(id)),
           opened: this.cards.openingOf(id),
         },
         t.motion.cx,
@@ -1173,7 +1196,7 @@ export class AgentList {
       ...this.dressed(this.everyone().map(as)),
     ];
   }
-  // All its figure goes by, on Home and in the town (shared/figure.js).
+  // All its figure goes by, in its row and card, on Home and in the town (shared/figure.js), so it sleeps in all of them or in none.
   looksOf(k, status) {
     const work = this.work?.of(k) ?? {},
       state = this.marked(k, status),
@@ -1183,6 +1206,7 @@ export class AgentList {
       state: state === "done" && work.steps && isShipped(work.steps) ? "shipped" : state,
       steps: work.steps ?? null,
       since: this.began(k?.address),
+      sleeps: this.nods.sleeps(k?.address),
       finished: (k && this.work?.finishedBy(k)) ?? null,
       born: k?.created_ms ?? 0,
     };
@@ -1291,7 +1315,7 @@ export class AgentList {
       pic = agentIcon(
         t,
         its,
-        { state: a.status, since: this.began(a.address) },
+        this.looksOf(this.byAddr.get(a.address), a.status),
         this.cards.moving(`agent-${a.address}`),
       );
     const full = byPriority || a.pinned || lead;
@@ -1503,6 +1527,9 @@ export class AgentList {
     return onceADraw(this, () => this.currentNow(all));
   }
   currentNow(all) {
+    return this.nods.round(() => this.lookOver(all), loading());
+  }
+  lookOver(all) {
     this.redone = beingRedone();
     this.yours = toldKept(YOURS) ?? {};
     this.looked = byAddress(all);
@@ -1544,7 +1571,8 @@ export class AgentList {
   // hasn't been drawn. One whose helper needs you is with those that do, and `helpers` have those under each right after it.
   groups({ list, helpers }) {
     const groups = new Map(),
-      of = (all) => groupOf(highest(all.map(({ status }) => status)));
+      of = (all) =>
+        highest(all.map(({ address, terminal, status }) => this.groupFor(address ?? terminal.address, status)));
     for (const a of list) {
       const kids = helpers.get(a.address) ?? [];
       groups.set(a.address, this.order.shown(a.address) ?? of([a, ...kids]));
@@ -1640,7 +1668,9 @@ export class AgentList {
       .map((a) => marked(a.address, a.status))
       .filter(
         ([address, state]) =>
-          ["wrong", "waiting", "shipped"].includes(state) || this.waitsOnYou(this.byAddr.get(address), state),
+          ["wrong", "waiting", "shipped"].includes(state) ||
+          (state === "working" && this.byAddr.get(address)?.status !== "working") || // It only just stopped, and waits.
+          this.waitsOnYou(this.byAddr.get(address), state),
       );
     const others = [
       ...now.list.filter((a) => !a.pane),
@@ -1713,12 +1743,13 @@ export class AgentList {
         const shown = shownStatus(k),
           rests = (state) => state === "done" || state === "idle",
           // Herdr has one that only waits for a command of its own at work.
-          isOwn = (shown === status || (rests(shown) && rests(status))) && !waitingOnly(k);
+          isOwn = (shown === status || (rests(shown) && rests(status))) && !waitingOnly(k),
+          waits = status === "waiting" ? this.nods.since(address) : null;
         return {
           address,
           status,
-          own: (isOwn && k?.status_ms) || null,
-          stopped: (k?.status !== "working" && k?.status_ms) || null,
+          own: (isOwn && k?.status_ms) || waits,
+          stopped: (k?.status !== "working" && k?.status_ms) || waits,
           turn: k?.turn ?? 0,
           born: k?.created_ms ?? 0,
           // Where its work stands is Git's and GitHub's to say, and nobody asks them while the window is hidden.
@@ -1738,25 +1769,24 @@ export class AgentList {
   }
   // Settles where each one stands (calm-order.js), helpers too. Gives whether any moved.
   settle(cx, top, helpers, now, opens) {
-    const at = (address, status, k) => ({
+    const at = (address, status) => ({
       address,
       status,
       at: this.changed[address]?.at,
       // One that goes on with something else while your answer is still open.
       stays: this.order.in(address) === "blocked" && Boolean(this.yours?.[address]),
-      settles: waitingOnly(k) ? RUNS_MS : undefined,
     });
     // It begins to work within moments, so it's among those at work from its first draw.
     const moved = this.order.look(
       [
         ...top.map(({ agent: a, state }) => {
           const k = this.byAddr.get(a.address);
-          return at(a.address, isNew(k) && state === "idle" ? "working" : state, k);
+          return at(a.address, isNew(k) && state === "idle" ? "working" : state);
         }),
         ...[...helpers.values()]
           .flat()
           .filter(({ terminal: k }) => !isPlain(k))
-          .map(({ terminal: k, status }) => at(k.address, status ?? "idle", k)),
+          .map(({ terminal: k, status }) => at(k.address, this.groupFor(k.address, status ?? "idle"))),
       ],
       now,
       { opens },
@@ -1769,15 +1799,20 @@ export class AgentList {
     this.wake(cx, now);
     return moved;
   }
-  // Has the list drawn when the next one moves. One that has gone on meanwhile draws nothing.
+  // When the next one moves or falls asleep, or null. By space none moves.
+  get due() {
+    const all = [groupedBySpace() ? null : this.order.due, this.nods.due].filter((at) => at !== null);
+    return all.length ? Math.min(...all) : null;
+  }
+  // Has the list drawn then. One that has gone on meanwhile draws nothing.
   wake(cx, now = Date.now()) {
-    const { due } = this.order;
+    const { due } = this;
     if (due === null || !cx || (this.wakesAt !== null && this.wakesAt <= due)) return;
     this.wakesAt = due;
     cx.timer.after(Math.max(0, due - now), (cx) => {
       if (this.wakesAt !== due) return;
       this.wakesAt = null;
-      if (this.order.due !== null && this.order.due <= Date.now()) this.redraw(cx);
+      if (this.due !== null && this.due <= Date.now()) this.redraw(cx);
       else this.wake(cx);
     });
   }
@@ -1792,15 +1827,21 @@ export class AgentList {
       listed = new Map(list.map((a) => [a.address, a.status]));
     const byPriority = !groupedBySpace(),
       worst = (all) => all.reduce((top, next) => (urgency(next) > urgency(top) ? next : top), null),
-      states = (by) =>
-        list.map((a) => ({ agent: a, state: by([a.status, ...helpers.get(a.address).map((k) => k.status)]) }));
+      inGroup = ({ address, status }) => status && this.groupFor(address, status);
     const now = Date.now();
     named("what each did", () => this.trackAll({ list, helpers }, now));
-    const stands = states(highest),
-      top = byPriority ? stands : states(worst);
+    const stands = list.map((a) => ({
+        agent: a,
+        state: highest(
+          [a, ...helpers.get(a.address).map(({ terminal, status }) => ({ ...terminal, status }))].map(inGroup),
+        ),
+      })),
+      top = byPriority
+        ? stands
+        : list.map((a) => ({ agent: a, state: worst([a.status, ...helpers.get(a.address).map((k) => k.status)]) }));
     const rests = new Set(top.filter(({ state }) => (state ?? "idle") === "idle").map(({ agent }) => agent.address));
     // By space too, where none of it shows, so nothing is left to settle once the list is by priority again.
-    const moved = named("their places", () => this.settle(byPriority ? cx : null, stands, helpers, now, opens));
+    const moved = named("their places", () => this.settle(cx, stands, helpers, now, opens));
     if (byPriority) {
       if (moved) for (const [address, kids] of this.trees(list, all)) helpers.set(address, kids);
       for (const item of top) {
@@ -1987,8 +2028,8 @@ export class AgentList {
           { address: a.address, status: a.status },
           ...helpers.get(a.address).map(({ terminal, status }) => ({ ...terminal, status })),
         ]
-          .filter(({ status }) => status && MATTERS.has(groupOf(status)))
-          .map(({ address, status }) => `${address} ${groupOf(status)}`),
+          .filter(({ address, status }) => status && MATTERS.has(this.groupFor(address, status)))
+          .map(({ address, status }) => `${address} ${this.groupFor(address, status)}`),
       );
     // Not under the pointer, where rows would move as you press one.
     if (!this.within && !loading() && !this.still?.over.size) this.opensAgain(t, groups, mattersIn);
@@ -2097,16 +2138,18 @@ export class AgentList {
       const counts = members.flatMap(({ agent: a }) => {
         const own = { a, status: a.status },
           all = [own, ...helpers.get(a.address).filter(({ terminal: k }) => !isPlain(k))],
-          its = state ? all.filter(({ status }) => status && groupOf(status) === state) : all;
+          its = state
+            ? all.filter(({ a, terminal: k, status }) => status && this.groupFor((a ?? k).address, status) === state)
+            : all;
         return its.length ? its : [own];
       });
-      const { name, count, waits, finished } = headed(
+      const { count, waits } = headed(
           state,
           counts.map(({ a, terminal: k, status }) =>
             status === "idle" && isNew(k ?? this.byAddr.get(a.address)) ? "new" : status,
           ),
         ),
-        label = state ? name : group.label;
+        label = state ? stateName(state) : group.label;
       // Folded, the ones it counts are named on hover, helpers too.
       const named = () =>
           counts
@@ -2124,21 +2167,13 @@ export class AgentList {
             .map((one) => ({ ...one, left: idle ? this.unfinished(one.k) : null })),
         everyone = open ? [] : named();
       const unfinished = everyone.filter((one) => one.left).length,
-        whole = unfinished === count,
-        // After its count: how many and what they do, the first the one that stays where there's no room for both.
-        besides = (
-          unfinished
-            ? [{ n: unfinished, does: UNFINISHED }]
-            : [
-                { n: waits, does: WAITING },
-                { n: finished, does: FINISHED },
-              ]
-        ).filter(({ n }) => n > 0);
+        whole = unfinished === count || (waits > 0 && count === null),
+        beside = waits ? { n: waits, does: WAITING } : { n: unfinished, does: UNFINISHED }; // After its count.
       if (unfinished) everyone.sort((a, b) => Number(!a.left) - Number(!b.left));
       // How wide the heading is with `words` in it, and what it has.
       const needs = (words) => figuresPx(words, TEXT) + ICON + 18,
         room = this.width - SIDES_PX,
-        short = needs(`${label} ${count}`) > room - closePx() - CLEAR;
+        short = needs(`${label} ${count ?? ""}`) > room - closePx() - CLEAR;
       const close = idle
         ? this.finished.button(t, {
             arrow: !all,
@@ -2149,16 +2184,10 @@ export class AgentList {
           })
         : [];
       // Beside that button on a narrow sidebar there's no room for it, and the card has it.
-      const wordsOf = (many) =>
-          besides
-            .slice(0, many)
-            .map(({ n, does }) => `${n} ${does}`)
-            .join(" \u00b7 "),
-        fits = (many) =>
-          needs(`${label} ${whole ? "" : `${count} `}${wordsOf(many)}`) <=
-          room - (close.length ? closePx(short) + CLEAR : 0),
-        fitting = [2, 1].find((many) => many <= besides.length && fits(many)) ?? 0,
-        says = fitting > 0,
+      const says =
+          beside.n > 0 &&
+          needs(`${label} ${whole ? "" : `${count} `}${beside.n} ${beside.does}`) <=
+            room - (close.length ? closePx(short) + CLEAR : 0),
         marked = !open && !state && top && top !== "idle";
       // Those with nothing new have what they left instead, and the way to close them. A space, or Pinned, says who needs you or went wrong with their
       // sign before the name, so it has none of its own then.
@@ -2174,8 +2203,8 @@ export class AgentList {
               room: headRoom(
                 this.width,
                 label,
-                says && whole ? 0 : count,
-                (says ? textPx(`${whole ? "" : "\u00b7 "}${wordsOf(fitting)}`, TEXT) + 8 + 4 * fitting : 0) +
+                whole ? 0 : (count ?? 0),
+                (says ? textPx(`\u00b7 ${beside.n} ${beside.does}`, TEXT) + 12 : 0) +
                   (state === "blocked" ? ICON + 6 : 0) +
                   (signed ? ICON + 6 : 0),
               ),
@@ -2203,11 +2232,11 @@ export class AgentList {
             .child(label),
         )
         .when(!open && state === "blocked", (el) => el.child(rowMark(t, state)))
-        .when((byPriority || !open) && !(says && whole), (el) => el.child(div().child(figures(count, TEXT))))
-        .when(says && working, (el) =>
-          el.children(besides.slice(0, fitting).flatMap(({ n, does }) => ["\u00b7", leftOver(t, n, does)])),
+        .when((byPriority || !open) && !(says && whole) && count !== null, (el) =>
+          el.child(div().child(figures(count, TEXT))),
         )
-        .when(says && whole && !working, (el) => el.child(leftOver(t, besides[0].n, besides[0].does)))
+        .when(says && waits > 0 && !whole, (el) => el.child("\u00b7"))
+        .when(says && (whole || waits > 0), (el) => el.child(leftOver(t, beside.n, beside.does)))
         .when(!all, (el) =>
           el
             .cursor_pointer()
@@ -2215,8 +2244,8 @@ export class AgentList {
             .on_click(toggle),
         )
         .child(div().flex_1())
-        .when(says && !whole && !working, (el) =>
-          el.child(leftOver(t, besides[0].n, besides[0].does).when(close.length > 0, (one) => one.mr(CLEAR))),
+        .when(says && !whole && !waits, (el) =>
+          el.child(leftOver(t, beside.n, beside.does).when(close.length > 0, (one) => one.mr(CLEAR))),
         )
         .children(close)
         // A space's name doesn't say how its agents are, as a state's does, and neither does Pinned.

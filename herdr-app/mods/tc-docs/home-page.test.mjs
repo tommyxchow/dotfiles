@@ -2132,7 +2132,12 @@ test("the Agents page has every agent under a heading by how it stands, in the s
       agent("new", "idle", { group: "working", isNew: true }),
     ];
     host.state.shared["tc.home.work"] = { at: Date.now(), ...work(held) };
-    assert.deepEqual(heads(it), ["Working1\u00b71waiting\u00b73finished"], view);
+    assert.deepEqual(heads(it), ["Working1\u00b71waiting"], view);
+    // One that has waited long has a heading of its own, also with nobody at work.
+    host.state.shared["tc.home.work"] = { at: Date.now(), ...work([agent("waits", "waiting", { group: "waiting" })]) };
+    assert.deepEqual(heads(it), ["Waiting1"], view);
+    host.state.shared["tc.home.work"] = { at: Date.now(), ...work([agent("waits", "waiting", { group: "working" })]) };
+    assert.deepEqual(heads(it), ["Working1waiting"], view);
   }
 });
 

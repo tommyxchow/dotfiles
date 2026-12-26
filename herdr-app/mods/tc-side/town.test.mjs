@@ -667,9 +667,10 @@ test("one at work does what only its animal does, whatever its step, and how eac
       assert.equal(drawn(pet("working", id, { wears })), "works", "the words beside it say which step");
     assert.deepEqual(
       ["working", "waiting", "blocked", "wrong", "done", "idle"].map((state) => drawn(pet(state, "build", { wears }))),
-      ["works", "stands", "faces", "sits", "lies", "naps"],
+      ["works", "naps", "faces", "sits", "lies", "naps"],
       wears,
     );
+    assert.equal(drawn({ ...pet("waiting", "build", { wears }), sleeps: false }), "stands", "it hasn't waited long");
   }
   const hq = pet("idle", null, { hq: true, wears: HQ_WEARS });
   assert.equal(drawn(hq), "stands", "HQ never sleeps, as on Home");
@@ -677,7 +678,7 @@ test("one at work does what only its animal does, whatever its step, and how eac
 
 test("only one that needs you has the red mark, one asleep its zs, and nobody two marks", () => {
   const marks = (state, says) => {
-    const its = pet(state, "build", { wears: "wolf" }),
+    const its = pet(state, "build", { wears: "wolf", sleeps: false }),
       el = figure(theme(), its, drawn(its), "near", { says });
     return findAll(el, () => true).filter((n) => (n.calls ?? []).some(([name]) => name === "bg")).length;
   };

@@ -40,6 +40,8 @@ export const JOBS = [
       ["wrong", "stopped with trouble"],
       ["working", "at work"],
       ["working_words", "the same, as words"],
+      ["waiting", "it only waits, for its tests or CI"],
+      ["waiting_words", "the same, as words"],
       ["finished", "done, sent, all clear"],
       ["finished_words", "the same, as words"],
       ["verdict_words", "a doc's verdict"],

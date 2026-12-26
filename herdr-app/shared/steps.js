@@ -58,7 +58,7 @@ export const nameOf = ({ id, name, at }) => (at === "now" && id === "shipped" ? 
 export function whereOf(steps) {
   const at = steps.findIndex((step) => step.at === "now"),
     last = steps.length - 1;
-  if (at === last && steps[last].ci?.state === "running") return { name: "Waiting on CI", isOn: false };
+  if (at === last && steps[last].ci?.state === "running") return { name: "Waiting for CI", isOn: false };
   return at < 0 ? { name: STEPS[last].name, isOn: false } : { name: nameOf(steps[at]), isOn: at < last };
 }
 

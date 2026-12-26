@@ -580,7 +580,7 @@ test("an agent at rest whose fixes are in waits on the re-review, and one with c
     return [
       markOf("nav")[0],
       text(row("status-nav")).replace(/^#\d+ /, ""),
-      ["working", "wrong"]
+      ["working", "waiting", "wrong"]
         .map((state) => row(`agent-section-status-${state}`))
         .filter(Boolean)
         .map(text)
@@ -796,7 +796,7 @@ test("a branch merged since its push, and a tag on a commit main has, are finish
 });
 
 const READY = "Ready to push",
-  WAITING = "agent-section-status-working";
+  WAITING = "agent-section-status-waiting";
 // One that ended a turn, and its pull request.
 const rested = (name, more = {}) => worker(name, { turn: 1, ...more }),
   pull = (review) => ({
@@ -1946,7 +1946,7 @@ test("with nothing shipped today HQ's row has no count", async () => {
 // Tommy, 12/24: nothing he answers gets it going before the limit resets.
 test("a session at its usage limit waits, saying when that resets, and any other error still needs you", async () => {
   const NEEDS = "agent-section-status-blocked",
-    WAITS = "agent-section-status-working",
+    WAITS = "agent-section-status-waiting",
     failed = (msg, more = {}) =>
       worker("nav", { status: "error", report: { app: "claude-code", state: "error", msg }, ...more });
   const at = async (state, folders = {}) => {
@@ -1988,7 +1988,7 @@ test("a session at its usage limit waits, saying when that resets, and any other
     assert.deepEqual([heads, needs, stopped], [[true, false], 1, 1], other);
   }
   const working = await at(worker("nav", { status: "working", report: { msg: "Fixing it" } }));
-  assert.deepEqual([working.heads, working.says], [[false, true], "Fixing it"], "back at work");
+  assert.deepEqual([working.heads, working.says], [[false, false], "Fixing it"], "back at work");
 });
 
 test("what a session's last words ask is read off its terminal once a turn", async () => {

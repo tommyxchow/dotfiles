@@ -43,7 +43,7 @@ const MOVES = { duration: 320, delay: CHECKED_MS, easing: "ease-out" };
 // says "here, now" and never how far along it is. A light that ran on to the next step read as progress nobody had measured (Tommy, 12/26).
 
 // The room a row gives its five: ROW_PX at the end of an agent's name in the sidebar, and STATUS_PX under its status in words on Agents. All leave whole px between marks.
-// STATUS_PX holds the longest status with the longest time, "Waiting on CI 12:47am". The name comes first, so where it would have
+// STATUS_PX holds the longest status with the longest time, "Waiting for CI 12:47am". The name comes first, so where it would have
 // less than NAME_PX the status has less: enough for "Needs you 12:47am", then for "Finished 12:47am".
 export const STATUS_PX = 164,
   ROW_PX = 72;

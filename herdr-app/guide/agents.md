@@ -20,6 +20,11 @@ Its steps, state, names, icon, animal, doc and what it used, wherever it's drawn
   one, and it turns once it's there. A list draws it over the row (`rowRing`, for a row with `ring: false`).
   A step it skipped is a hollow dot in every row, a job with no plan too, so rows compare at a glance. What waits is a ring of six separate dots
   (`circle-dots`), since dashes ran together at that size and passed for the ring that turns.
+- **One that only waits has one story everywhere** (Tommy, 12/26: "why would something sleeping show up under working?"). It waits when it's out of its turn with its own tests, CI
+  or a command still running, or its work waits on CI, a review, a merge or a push, or it's at its usage limit. It has the six dots from the first moment, awake, and stays where it is, under
+  "Working 2 · 1 waiting". After five minutes it falls asleep in its row, card, the hills and Home, and in the same moment moves to Waiting, a group of its own between Working and Finished.
+  `tc-side/nods.js` keeps the clock and has the numbers the five minutes came from, `shownStatus` in `shared/waiting.js` says who waits, and `headed` in
+  `shared/work-states.js` counts for a heading. HQ always waits on something, so it never sleeps.
 - **How long an agent has been on its step is worked out in one place**, `tc-side/step-times.js`, and reaches every card as `time`.
   It keeps the last 40 lengths of a step and counts only time at work. It never says when a job will be done: past jobs were
   too uneven for that to hold.

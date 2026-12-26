@@ -190,20 +190,21 @@ test("each is an animal of its own among the agents, which it keeps through a re
   );
 });
 
-test("one of Claude's has its animal large in its card and does its move when you rest on it, and another system's has neither", async () => {
+test("one of Claude's has its animal in its card as in its row and does its move when you rest on it, and another system's has neither", async () => {
   const kept = [session("lists", 5), session("box", 5, { other: true })],
     { side, cx, row, card, waits } = await sidebar({ kept });
   side.agents.nameAll(cx);
   const { cards } = side.sections,
     drawn = (id) => findAll(row(id), (n) => /animal-/.test(String(n.arg))).map((n) => String(n.arg)),
-    large = (id) => drawn(id).filter((path) => !/-14/.test(path));
-  assert.deepEqual(large("work-cloud-session_lists"), [], "still, it's the small picture");
+    moves = (id) => drawn(id).filter((path) => !still.includes(path));
+  const still = drawn("work-cloud-session_lists");
+  assert.equal(still.length, 1);
   card("cloud-session_lists");
-  assert.ok(large("work-cloud-session_lists-inside").length, "its card has the large one");
+  assert.deepEqual(drawn("work-cloud-session_lists-inside"), still, "its card has the same one");
   for (let i = 0; i < 9 && !cards.plays.on.size; i++) waits();
   assert.ok(cards.plays.on.has("work-cloud-session_lists"), "and it plays");
-  for (let i = 0; i < 9 && !large("work-cloud-session_lists").length; i++) waits();
-  assert.ok(large("work-cloud-session_lists").length, "on its row as well");
+  for (let i = 0; i < 9 && !moves("work-cloud-session_lists").length; i++) waits();
+  assert.ok(moves("work-cloud-session_lists").length, "on its row as well");
   const other = await sidebar({ kept });
   other.side.agents.nameAll(other.cx);
   other.card("cloud-session_box");

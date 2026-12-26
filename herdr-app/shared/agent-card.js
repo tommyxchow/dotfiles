@@ -79,6 +79,8 @@ export const cardFacts = (
     since,
     worked,
     shippedAt,
+    sleeps,
+    finished,
     doc,
     quiet,
   },
@@ -87,7 +89,7 @@ export const cardFacts = (
 ) => ({
   id: address,
   name,
-  icon: app && agentIcon(t, dressedAs(app, address), { state, since, shippedAt }, moving),
+  icon: app && agentIcon(t, dressedAs(app, address), { state, since, sleeps, finished }, moving),
   state,
   ...stands(state, { since, worked, shippedAt, quiet: state === "working" ? quiet : "" }),
   task,

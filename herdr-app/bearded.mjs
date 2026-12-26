@@ -167,6 +167,7 @@ export function convert({ colors: ui, tokenColors }) {
     [, red, green, yellow, blue, magenta, cyan] = terminal(""),
     needs = trueRed(red),
     [good, busy] = [green, yellow].map(quiet),
+    waits = mix(blue, magenta, 0.5),
     accent = on(page, ui["textLink.foreground"]),
     clear = (color, from) => from.every((one) => apart(mark(color), mark(one)) >= APART);
   // What's new to you and a link are in the theme's own accent, unless that's too near a color that already means something, as ruby is
@@ -242,6 +243,8 @@ export function convert({ colors: ui, tokenColors }) {
       needs_words: word(needs),
       needs_count: word(needs, [mix(side, needs, 0.2)]),
       wrong: word(inCode("constant.numeric")),
+      waiting: mark(waits),
+      waiting_words: word(waits),
       working_words: word(busy),
       finished: mark(good),
       finished_words: word(good),
