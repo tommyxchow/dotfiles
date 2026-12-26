@@ -219,9 +219,11 @@ export class PageBar {
       this.asks.only([]);
       this.strip.gone();
     }
+    // Which project the page shows. An open doc has no use for it, so with tabs in the row it's after them, or they'd start further right on the Docs page.
+    const hasProjects = isMany() && !doc && page.id !== "analytics";
     // The least room the tools take is that of every one some open doc has, so going from one to another moves no tab.
     const least =
-      !doc || width < TIGHT || open.length < 2
+      !tabs || width < TIGHT || open.length < 2
         ? 0
         : 3 * TOOL - 2 + (pile ? pilePx(pile.rows.length, nextStays(bar), width, half) : 0);
     const row = h_flex()
@@ -234,7 +236,7 @@ export class PageBar {
       .child(tool("back", glyph("arrow-left"), toList ? "Back to all docs" : "Back", "back", { off: !back }))
       // There with nowhere to go too, dimmed as Back is, so the row never shifts under the pointer.
       .child(tool("forward", glyph("arrow-right"), "Forward", "forward", { off: !forward }))
-      .child(this.name(t, page, Boolean(doc), width < ROOMY, bar))
+      .child(this.name(t, page, Boolean(doc), (Boolean(doc) || tabs) && width < ROOMY, bar))
       .children(
         [changedDot(t, PAGE_PARTS[page.id] ?? page.id)].filter(Boolean).map((dot) =>
           div()
@@ -244,7 +246,7 @@ export class PageBar {
             .child(dot),
         ),
       )
-      .when(isMany() && !doc && page.id !== "analytics", (e) => e.child(this.project(t)))
+      .when(hasProjects && !tabs, (e) => e.child(this.project(t)))
       .child(tabs ? this.docs(t, open, cx) : div().flex_1())
       .child(
         h_flex()
@@ -255,6 +257,7 @@ export class PageBar {
           .items_center()
           .justify_end()
           .min_w(least)
+          .when(hasProjects && tabs, (e) => e.child(this.project(t)))
           // Not while the list is beside the text.
           .when(doc?.contents != null && !doc.beside, (e) =>
             e.child(tool("contents", glyph("list"), "On this page", "contents", { on: doc.contents })),
@@ -461,7 +464,7 @@ export class PageBar {
         .gap(7)
         .items_center()
         .child(svg(page.icon).size(ICON).flex_none())
-        .when(!(reading && short), (e) => e.child(page.name));
+        .when(!short, (e) => e.child(page.name));
     /** @type {MenuRow[]} */
     const rows = PAGES.map(({ id, name, icon }) => ({
       id: `page-${id}`,

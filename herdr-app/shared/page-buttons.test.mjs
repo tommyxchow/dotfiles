@@ -155,3 +155,39 @@ test("the row and the part under it agree on which of them has the pages, at eve
         } else assert.ok(window || px < (pane_gaps ? 208 : 183), "on Windows only the narrowest ones have no room");
       }
 });
+
+test("the open docs start at the same place on the Docs page and over a doc, and the menu of projects is after them", () => {
+  host.reset({ shared: { "tc.projects": { active: ["shop", "billing"], of: {}, names: {}, spaces: {} } } });
+  const cx = { notify() {}, focus_handle: () => ({}), spawn() {}, timer: { every: () => ({}), after: () => ({}) } },
+    docs = ["Today", "Invoices"].map((title) => ({
+      key: title,
+      title,
+      name: title,
+      on: false,
+      kept: false,
+      unsent: 0,
+      asks: false,
+    })),
+    drawn = (width, more) => {
+      const bar = new PageBar(cx);
+      bar.width = width;
+      const row = bar.motion.drawing(cx, () =>
+        bar.draw(dress(bar.motion.on(theme(), cx)), { pane: "p1", tab: "t1" }, { page: "docs", docs, ...more }, cx),
+      );
+      return { all: text(row), before: text(row).split("Today")[0], room: style(find(row, "doc-tools"), "min_w") };
+    },
+    tools = { contents: null, beside: null, wide: null, font: "allo", read: false, done: null };
+  for (const width of [1490, 800]) {
+    const list = drawn(width, { tools: null }),
+      doc = drawn(width, { tools });
+    assert.equal(list.before, doc.before, `at ${width}`);
+    assert.equal(list.room, doc.room, `the tools' room at ${width}`);
+    assert.match(list.all, /Invoices.*All projects/);
+    assert.doesNotMatch(doc.all, /All projects/);
+  }
+  assert.match(
+    drawn(1490, { tools: null, docs: [] }).before,
+    /^Docs.*All projects/,
+    "beside the page's name while no doc is open",
+  );
+});
