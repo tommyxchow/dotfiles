@@ -10,20 +10,8 @@
 // - Herdr's own list is in here, so nothing it has is out of reach.
 
 import { readdir, readFile } from "fs/promises";
-import {
-  commands,
-  focused,
-  layouts,
-  openOverlay,
-  panes,
-  run,
-  settings,
-  shared,
-  spaces,
-  themes,
-  window as win,
-} from "herdr";
-import { BEARDED } from "./shared/bearded.js";
+import { commands, focused, openOverlay, panes, run, settings, shared, spaces, themes, window as win } from "herdr";
+import { BEARDED, OUR_THEMES } from "./shared/bearded.js";
 import { closeHere } from "./shared/close-tab.js";
 import { renameHere } from "./shared/rename.js";
 import { formatShortcut } from "./shared/shortcut.js";
@@ -315,14 +303,14 @@ export function commandList(mods = []) {
   const at = focused()?.pane,
     zoom = list.find(({ name }) => name === "pane.zoom");
   if (zoom && at && panes().some((one) => one.pane === at && one.zoomed)) zoom.title = "Show all panes";
-  const shown = layouts();
+  // Only our own themes, and the one Herdr made for its layout of the same name, like win98, while that layout is on (as in Settings).
   // `app.theme` sets the half of its theme's lightness, so only the themes that can show now are offered: dark ones in a
-  // dark window, light ones in a light one. A theme named like a layout is that layout's own (as in Settings).
+  // dark window, light ones in a light one.
   const dark = Boolean(settings().dark);
   // The Bearded ones are found by that word too, which their names leave out.
   const bearded = BEARDED.map(([name]) => name);
   for (const { name, light } of themes()) {
-    if (Boolean(light) === dark || (name !== shared("layout") && shown.includes(name))) continue;
+    if (Boolean(light) === dark || !(OUR_THEMES.includes(name) || name === shared("layout"))) continue;
     list.push({
       name: "app.theme",
       args: { name },

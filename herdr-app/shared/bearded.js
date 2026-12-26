@@ -15,3 +15,6 @@ export const BEARDED = [
   ["Melle Julie Light", "feat-mellejulie-light"],
   ["Vivid Light", "vivid-light"],
 ];
+// Every theme we support, and the one list of them for whatever offers a choice (tc-search/commands.js). Herdr's own name none of our colors
+// (ROLES in look.js), so ours only keep them readable for somebody who has one on.
+export const OUR_THEMES = ["tidy-dark", "tidy-light", ...BEARDED.map(([name]) => name)];
