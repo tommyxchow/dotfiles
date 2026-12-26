@@ -64,7 +64,7 @@ import { whoWords } from "./shared/names.js";
 import { dressedAs, isNameFirst, namesOf, wearsAt, whoIs } from "./shared/who.js";
 import { LABEL, WORN, labelOf, wornBy } from "./shared/worn.js";
 import { beingRedone } from "./answering.js";
-import { CalmOrder, RUNS_MS, groupOf, highest } from "./calm-order.js";
+import { CalmOrder, RUNS_MS } from "./calm-order.js";
 import { Finished, closePx } from "./finished.js";
 import { Progress } from "./progress.js";
 import {
@@ -78,6 +78,7 @@ import {
   isHq,
   nameOf,
   nameWords,
+  noArrow,
   spoken,
   loading,
   headRoom,
@@ -122,6 +123,9 @@ import { tipOn } from "./shared/tip.js";
 import { tell, toldKept } from "./shared/tell.js";
 import {
   YOURS,
+  groupOf,
+  headColor,
+  highest,
   rowMark,
   stateColor,
   stateMark,
@@ -2071,17 +2075,16 @@ export class AgentList {
         .rounded(lookOf(t).corner)
         .relative()
         .text_color(t.dim)
-        .when(!all, (el) => el.child(headArrow(t, `agent-section-arrow-${id}`, open)))
-        .child(div().font_medium().truncate().child(label))
-        // Quiet, since the rows' marks have the color. Only a count of what's yours to act on takes it.
-        .when(!open && state === "blocked", (el) => el.child(rowMark(t, state)))
-        .when((byPriority || !open) && !(says && whole), (el) =>
-          el.child(
-            div()
-              .text_color(state === "blocked" || state === "wrong" ? statusText(t, state) : t.dim)
-              .child(figures(count, TEXT)),
-          ),
+        .child(all ? noArrow() : headArrow(t, `agent-section-arrow-${id}`, open))
+        .child(
+          div()
+            .font_medium()
+            .truncate()
+            .text_color(state ? headColor(t, state) : t.dim)
+            .child(label),
         )
+        .when(!open && state === "blocked", (el) => el.child(rowMark(t, state)))
+        .when((byPriority || !open) && !(says && whole), (el) => el.child(div().child(figures(count, TEXT))))
         .when(says && working && !whole, (el) => el.child("\u00b7"))
         .when(says && (whole || working), (el) => el.child(says))
         .when(!all, (el) =>

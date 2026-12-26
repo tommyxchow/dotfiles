@@ -94,6 +94,17 @@ export function timeSaid(id, { since = null, worked = null, shippedAt = null } =
     .filter(Boolean)
     .join(", ");
 }
+// The groups agents stand in wherever they're listed by state, from the top. One that waits for CI or for a command of its own isn't finished,
+// so it's among those at work.
+export const GROUPS = ["blocked", "wrong", "working", "done", "idle"];
+export const groupOf = (status) => (status === "waiting" ? "working" : GROUPS.includes(status) ? status : "idle");
+// The one of several states that says where they all stand, like a session's and its helpers'.
+export const highest = (states) =>
+  states.reduce((top, one) => (GROUPS.indexOf(groupOf(one)) < GROUPS.indexOf(groupOf(top)) ? one : top), "idle");
+// The words of a group's heading, in the color of its state, so each is known before it's read (Tommy, 12/25: "it's all gray, so it looks almost the
+// same"). Yellow and green have a deeper one for words, since the marks' own are 3:1 in light. Its count stays quiet, and one at rest has no color.
+const HEADS = { working: "working_words", waiting: "working_words", done: "finished_words", shipped: "finished_words" };
+export const headColor = (t, id) => t[HEADS[id]] ?? stateColor(t, id) ?? t.dim;
 export const workState = (id) => byId.get(id) ?? null;
 // The ones that say something about now, whatever the work behind it came to.
 export const LIVE = new Set(["blocked", "wrong", "working", "waiting"]);

@@ -134,7 +134,7 @@ import { thumbSize, thumbnail } from "./shared/thumbs.js";
 import { tipOn } from "./shared/tip.js";
 import { faceOf, pathTip } from "./shared/tip-face.js";
 import { tookLine } from "./shared/took-view.js";
-import { WORK_STATES, rowMark, stateMark, stepState } from "./shared/work-states.js";
+import { WORK_STATES, headColor, rowMark, stateMark, stateName, stepState } from "./shared/work-states.js";
 import { pretty } from "./shared/pretty.js";
 
 // A group's pictures, out of the pictures of the window's light: three wide ones and a tall one.
@@ -977,7 +977,16 @@ const ROWS = {
           "Of a day",
           wide(268, dayHeading(t, "h4", "Decided", { today: 22, width: 268, closed: false, onClick: none, all: none })),
         ],
-        ["Of a group", h_flex().h(GROUP_H).items_center().px(8).text_color(t.dim).child("Needs you")],
+        ...["blocked", "wrong", "working", "done", "idle"].map((state) => [
+          `Of a group, ${stateName(state)}`,
+          h_flex()
+            .h(GROUP_H)
+            .items_center()
+            .px(8)
+            .font_medium()
+            .text_color(headColor(t, state))
+            .child(stateName(state)),
+        ]),
       ];
     }),
     part("Folded section, with what it's worth opening for", (t) => {

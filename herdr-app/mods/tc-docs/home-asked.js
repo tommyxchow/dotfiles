@@ -21,7 +21,7 @@ import { sentences } from "./shared/gist.js";
 import { named, namedLines, namedPx } from "./shared/session-line.js";
 import { ROW, TEXT } from "./shared/look.js";
 import { foldArrow, shy } from "./shared/motion.js";
-import { stateMark } from "./shared/work-states.js";
+import { headColor, stateMark } from "./shared/work-states.js";
 import { inProject, placeOf, projectOf } from "./shared/projects.js";
 import { rowsIn } from "./shared/row-views.js";
 import { tipOn } from "./shared/tip.js";
@@ -116,16 +116,18 @@ export class LastLook {
 // just now, `mark` what its rows stand at, where its name doesn't say it all, `first` how many a group shows by itself, `next` how many more a press adds, a few at a time, since a list of hundreds takes too
 // long to draw while the pointer moves over it, and `news` whether one that isn't shown is new and unread.
 // A group starts open when it needs you, holds something you haven't seen, or is at work now, and otherwise it's closed to its name and count.
+// `head` is the state whose color its words have, for those that are the agents' groups by another name (`headColor`).
 // `hand` is what you opened or closed yourself (`ByHand`), and `firsts` how many each group that starts open shows.
+/** @type {{ id: string, name: string, mark: string | null, head?: string }[]} */
 export const GROUPS = [
-  { id: "needs-you", name: "Needs you", mark: "blocked" },
+  { id: "needs-you", name: "Needs you", mark: "blocked", head: "blocked" },
   // Finished and answered while you were away. They go under the closed ones once you've been away again.
   { id: "new", name: "New since you looked", mark: "done" },
-  { id: "working", name: "Being worked on", mark: "working" },
+  { id: "working", name: "Being worked on", mark: "working", head: "working" },
   { id: "waits", name: "Waiting their turn", mark: null }, // Begun or given to a session, and nobody is on it now.
   { id: "next", name: "Not started", mark: null },
   { id: "later", name: "Waits for a date", mark: null }, // Apart, so the count over it is what could be begun now.
-  { id: "today", name: "Finished today", mark: "done" },
+  { id: "today", name: "Finished today", mark: "done", head: "done" },
   { id: "answers", name: "Answered today", mark: "done" }, // What you asked and were told, apart from work that's done, to find it again.
   { id: "earlier", name: "Finished earlier", mark: "done" },
 ];
@@ -898,7 +900,7 @@ function drawn(whole, view, rows = null) {
       }),
     ];
   };
-  const group = ({ id, name, mark, open, first, shown, next, left, news, had }) => {
+  const group = ({ id, name, mark, head: state = undefined, open, first, shown, next, left, news, had }) => {
     const by = `asked-group-${id}`,
       turns = mark === "working",
       isDrawn = turns && Boolean(view.rings?.has(by)),
@@ -942,7 +944,12 @@ function drawn(whole, view, rows = null) {
                   .min_w(0)
                   .gap(8)
                   .items_center()
-                  .child(div().font_medium().text_color(t.muted).child(name))
+                  .child(
+                    div()
+                      .font_medium()
+                      .text_color(state ? headColor(t, state) : t.muted)
+                      .child(name),
+                  )
                   .children(open ? [div().text_color(t.dim).child(figures(open, TEXT))] : []),
               )
               .children(news && !isOpen ? [unreadDot(t, by)] : []) // Open, its rows say it.
