@@ -978,6 +978,20 @@ export const SWEEPS = [
     whole: 14, // As over a page of links: what comes under the pointer lights up.
   },
   {
+    name: "Scrolling a doc full of changes",
+    x: [900, 1500],
+    y: [300, 900],
+    of: ["tc-docs", "tc-docs rows"],
+    first: [
+      { name: "", ...press("heavy-a") },
+      { name: "", what: "run", args: ["tc-docs.press=home"], key: null },
+      { name: "", what: "save", args: ["heavy-a"] },
+      { name: "", ...press("heavy-a") },
+    ],
+    wheel: true,
+    whole: 14,
+  },
+  {
     name: "Typing in the list of docs",
     of: ["tc-docs", "tc-docs rows"],
     first: [{ name: "", what: "run", args: ["tc-docs.press=home"], key: null }],
@@ -1020,7 +1034,7 @@ export const SWEEPS = [
   },
   {
     name: "Going from page to page",
-    presses: [152, 260, 363, 52].map((x) => [x, 28]),
+    presses: [135, 226, 318, 52].map((x) => [x, 28]),
     of: ["tc-docs", "tc-docs rows"],
     first: [HOME],
   },
@@ -1098,7 +1112,7 @@ const FRAME = 16,
 // The day's confetti, already thrown and lying there.
 const LIES = `localStorage.setItem("confetti", '${JSON.stringify({ day: dayOf(Date.now()), swept: false })}'); `;
 // Gives `use` what sweeps the pointer over one of them: `first` brings up what it's about, `once` is one try, and `last` clears up.
-async function sweeping({ steps, command, app }, use) {
+async function sweeping({ steps, command, app, work }, use) {
   const pid = readFileSync(join(app, "../app.pid"), "utf8").match(/\d+/)[0],
     { zoom = 1 } = JSON.parse(readFileSync(join(app, "settings.json"), "utf8")),
     mover = spawn(...pointerFor(pid), { stdio: ["pipe", "pipe", "inherit"] });
@@ -1132,18 +1146,35 @@ async function sweeping({ steps, command, app }, use) {
     await heard(90_000); // It compiles first, which takes long on a full PC.
     command("space.select", "--index", "1");
     command("tab.new", "--mod", "tc-docs", "--name", "Docs");
-    return await use(sweeper({ steps, say, to, zoom }));
+    return await use(
+      sweeper({ steps, say, to, zoom, save: (name) => rewrite(join(work, "home/docs", name, "plan.md")) }),
+    );
   } finally {
     mover.stdin.end();
     mover.kill();
   }
 }
-export function sweeper({ steps, say, to, zoom, rest = sleep }) {
+// As a session does to a doc you've read: a word more in every third point, and a new paragraph in every fourth part.
+let saves = 0;
+export function changed(text, n) {
+  let points = 0,
+    parts = 0;
+  return text
+    .replace(/^- \*\*.*$/gm, (line) => (points++ % 3 ? line : `${line} It now says so ${n} times.`))
+    .replace(/^## .*$/gm, (line) => (parts++ % 4 ? line : `${line}\n\nThis paragraph is new, for the ${n}. time.`));
+}
+const rewrite = (file) => writeFileSync(file, changed(readFileSync(file, "utf8"), ++saves));
+export function sweeper({ steps, say, to, zoom, rest = sleep, save }) {
   const within = ([from, end], share) => from + (end - from) * (0.5 + 0.5 * Math.sin(share));
   let was = null; // The panel it stands beside.
   // On another page than it's about, its times would say nothing.
   const go = async ({ name }, list) => {
     for (const step of list) {
+      if (step.what === "save") {
+        save(...step.args);
+        await rest(3000); // Until the list has read it again.
+        continue;
+      }
       const [did] = await steps([{ ...step, name }]);
       if (did.never) throw new NoAnswer(`${name}: ${askedFor(step)} never showed, since its draw was cut off`, did);
     }

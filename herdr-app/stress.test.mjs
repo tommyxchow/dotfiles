@@ -15,6 +15,7 @@ import {
   clearedIn,
   counted,
   cutOff,
+  changed,
   doc,
   endTree,
   heldFor,
@@ -343,10 +344,19 @@ function aWindow({ answers = () => true } = {}) {
           to: async () => {},
           zoom: 1,
           rest: async () => {},
+          save: () => {},
         }),
       }),
   };
 }
+
+test("a doc full of changes has new words in what was there, and new paragraphs", () => {
+  const was = doc("A doc", 8),
+    now = changed(was, 2),
+    old = new Set(was.split("\n"));
+  assert.ok(now.split("\n").filter((line) => !old.has(line)).length > 10);
+  assert.ok(now.length < was.length * 1.2, "most of it is as it was");
+});
 
 test("every screen is on screen again when it's timed with main's code, whichever came before it", async (t) => {
   t.mock.method(console, "log", () => {});
