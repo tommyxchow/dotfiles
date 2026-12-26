@@ -163,8 +163,18 @@ export function middleOf({ says, size, ink }) {
     top = Math.min(top, column[0]);
     bottom = Math.max(bottom, column[1]);
   }
-  // It ran on into a letter with a tail, with no empty column between them.
-  if (bottom - top > size * 0.8) return null;
+  // It ran on into a letter with a tail, with no empty column between them, as in "Agents". A capital has both its ends in half
+  // the text's size, before the next letter starts.
+  if (bottom - top > size * 0.8) {
+    [top, bottom] = [Infinity, -Infinity];
+    for (let x = Math.floor(ink.left); x < ink.left + size / 2; x++) {
+      const column = ink.firsts.get(x);
+      if (!column) continue;
+      top = Math.min(top, column[0]);
+      bottom = Math.max(bottom, column[1]);
+    }
+    if (bottom - top > size * 0.8) return null;
+  }
   return (top + bottom) / 2;
 }
 
@@ -256,6 +266,7 @@ export function offLine(leaves) {
   ).map(([{ icon, near, from, px }, ...more]) => ({
     part: icon.part,
     says: `${icon.says.split("/").pop()} is ${Math.abs(px).toFixed(1)}px ${px < 0 ? "higher" : "lower"} beside “${short(near.says)}” than ${px === from ? "it is elsewhere" : "their middle"}${more.length ? `, and in ${more.length} more places` : ""}`,
+    ...(more.length && { places: [...new Set(more.map((one) => `${one.icon.part}: ${short(one.near.says)}`))] }),
   }));
 }
 
@@ -334,7 +345,8 @@ const UNEVEN = 3,
   GOES_ON = /^[a-z]\S* /, // A line that begins inside a sentence, which was broken by hand.
   ENDS = /[.!?]$/;
 export function uneven(leaves) {
-  return columnsOf(leaves).flatMap((lines) => {
+  // Code stands on lines of its own, and a page's foot cuts the last one through its letters.
+  return columnsOf(leaves.filter(({ code }) => !code)).flatMap((lines) => {
     const steps = lines.slice(1).map((line, i) => {
       const over = lines[i],
         by = line.foot - over.foot,

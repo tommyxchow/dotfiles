@@ -1,10 +1,11 @@
-// The Kitchen sink: every part of our Herdr UI in every state, drawn and photographed, dark and light, in about a minute. Look at the
+// The Kitchen sink: every part of our Herdr UI in every state, drawn and photographed, dark and light. Look at the
 // sections a change touches after it, instead of opening each screen. It also says what it can find without eyes, and how long each part takes.
 //
-//   node herdr-app/kitchen-sink.mjs [section...] [--keep]
+//   node herdr-app/kitchen-sink.mjs [section... | all] [--keep]
 //
 // Sections are the ones in parts/tc-parts/sections.js, like buttons or home, and in pages.js there, whole pages of ours read from made-up
-// facts, like sidebar or changes-page; with none it's all of them. The sheets go to ~/.local/state/herdr-photos/<checkout>/kitchen-sink/, in place of the last
+// facts, like sidebar or changes-page. With none it draws the ones this branch's changes touch, and with `all` every one, for a change to
+// what everything is drawn with. The sheets go to ~/.local/state/herdr-photos/<checkout>/kitchen-sink/, in place of the last
 // run's, each small enough to be seen at full size, and it prints which parts changed since the last run. It opens a private window out of
 // sight (try.sh) and closes it. On a Mac that shows meanwhile. With --keep the window stays for the next run, which then takes half as
 // long. The first run without it closes it. It fails for a part that doesn't draw. What else it finds is printed, for you to judge.
@@ -21,6 +22,7 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -32,10 +34,11 @@ import {
 import { constants, cpus, homedir, setPriority, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Worker } from "node:worker_threads";
 import { isSaid, pageIn, placesIn, redrawn, savePage, sectionHashes, staleIn } from "./kitchen-page.mjs";
-import { PHOTOS, alone, cuts, nearly, offLine, onPictures, overlaps, read, twoLooks, uneven } from "./parts/ink.mjs";
+import { PHOTOS, alone, cuts, nearly, offLine, onPictures, overlaps, twoLooks, uneven } from "./parts/ink.mjs";
 import { TIMES } from "./parts/tc-parts/zoom.js";
-import { decodePng, encodePng } from "./settle.mjs";
+import { decodePng, encodePng, plainSize } from "./settle.mjs";
 import { setOf } from "./stand-ins.mjs";
 import { sessionsIn } from "./try-safe/idle.mjs";
 import { lending, take } from "./windows.mjs";
@@ -58,6 +61,11 @@ const JS = /\.js$/;
 const save = (path, text) => {
   if (!existsSync(path) || readFileSync(path, "utf8") !== text) writeFileSync(path, text);
 };
+// The clock of a made-up page stands still (sink-world.js), but how long a draw has gone on is real time, or a long list never leaves its last
+// rows for the next draw, and Herdr cuts each one off. Each of these is in motion.js.
+export const DRAWS_FOR = ["this.began = Date.now()", "Date.now() - this.began"];
+const realTime = (text) =>
+  DRAWS_FOR.reduce((all, one) => all.replaceAll(one, one.replace("Date.now()", "globalThis.sinkClock.now()")), text);
 // What talks to Herdr itself.
 const REAL = new Set(["main.js", "ink.js", "sink-kit.js", "sink-world.js", "sink-fs.js"]);
 function put(from, to, { up = "..", instead = {} } = {}) {
@@ -69,7 +77,7 @@ function put(from, to, { up = "..", instead = {} } = {}) {
       join(to, name),
       up === "." && REAL.has(name)
         ? text
-        : text
+        : realTime(text)
             .replaceAll('from "gpui-kit"', `from "${up}/sink-kit.js"`)
             .replaceAll('from "herdr"', `from "${up}/sink-world.js"`)
             .replaceAll("globalThis.tcLists", "globalThis.sinkLists") // The window's own panels go on hearing of its sessions.
@@ -115,17 +123,17 @@ export function build(app, stamp) {
     'import { View, div } from "gpui-kit";\nimport { props, closeOverlay } from "herdr";\nexport default class Toast extends View {\n  init() { closeOverlay(props().overlay); }\n  render() { return div(); }\n}\n',
   );
 }
-const iconFiles = () =>
+const iconFiles = (kind = /\.svg$/) =>
   readdirSync(join(here, "mods")).flatMap((name) =>
     readdirSync(join(here, "mods", name))
-      .filter((file) => file.endsWith(".svg"))
+      .filter((file) => kind.test(file))
       .map((file) => `mods/${name}/${file}`),
   );
 // What an open window reads only once: this checkout's icons, themes and fonts, each as [where it is, its place in the app].
 export function still() {
   const fonts = join(here, "../fonts");
   return [
-    ...iconFiles().map((file) => [join(here, file), file]),
+    ...iconFiles(/\.(svg|png)$/).map((file) => [join(here, file), file]),
     ...readdirSync(join(here, "themes")).map((file) => [join(here, "themes", file), `themes/${file}`]),
     ...readdirSync(fonts, { withFileTypes: true })
       .filter((family) => family.isDirectory())
@@ -157,21 +165,6 @@ function putParts(mod, stamp) {
 
 // ---- pictures
 
-// A photo from a sharper screen, like a Mac's, with a pixel for each of the page's own.
-function plainSize(photo, width) {
-  const by = Math.round(photo.width / width);
-  if (Math.abs(photo.width / width - by) > 0.01)
-    throw new Error(
-      `this screen is scaled to ${Math.round((photo.width / width) * 100)}%, and this needs 100% or 200%`,
-    );
-  if (by <= 1) return photo;
-  const small = { width: Math.floor(photo.width / by), height: Math.floor(photo.height / by) },
-    data = Buffer.alloc(small.width * small.height * 4);
-  for (let y = 0, to = 0; y < small.height; y++)
-    for (let x = 0; x < small.width; x++, to += 4)
-      photo.data.copy(data, to, (y * photo.width + x) * by * 4, (y * photo.width + x) * by * 4 + 4);
-  return { ...small, data };
-}
 const EDGE = 12; // Round a part in its picture. There's that much round it on a sheet too.
 // The same box of both photos, without the empty room at its right and its foot.
 function trimmed([one, other], { x, y, w, h }) {
@@ -277,7 +270,9 @@ async function main(asked, { keep = false, forPage = false } = {}) {
       return false;
     }
   };
-  let closing;
+  let closing,
+    reader,
+    isFine = false; // A window something went wrong in is no use to the next run.
   const shut = (keeps) =>
     (closing ??= (keeps ? Promise.resolve(lending().letGo(dir)) : close()).finally(() =>
       rmSync(lock, { force: true }),
@@ -285,7 +280,8 @@ async function main(asked, { keep = false, forPage = false } = {}) {
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => shut().finally(() => process.exit(130)));
   try {
     const stamp = Date.now(),
-      up = existsSync(app) && sameStill(app) && answers();
+      isAll = !asked.length || known.every((id) => asked.includes(id)),
+      up = !isAll && existsSync(app) && sameStill(app) && answers(); // Everything fits once in what a window may keep in memory, and not three times.
     if (up) {
       lending().hold(dir, process.pid);
       putParts(join(app, "mods/tc-parts"), stamp);
@@ -303,13 +299,20 @@ async function main(asked, { keep = false, forPage = false } = {}) {
     const ask = async (what) => {
       writeFileSync(`${app}/sink.json`, JSON.stringify({ n: ++n, stamp, ...what }));
       // Opening every page takes a while on a busy computer.
-      for (const until = Date.now() + (what.does === "sheets" ? 150_000 : 20_000); Date.now() < until; await sleep(20))
+      for (
+        const until = Date.now() + (what.does === "sheets" ? 150_000 : 20_000);
+        Date.now() < until;
+        await sleep(20)
+      ) {
+        let said;
         try {
-          const said = JSON.parse(readFileSync(`${app}/sink-out-${n}.json`, "utf8"));
-          if (said.n === n) return said;
+          said = JSON.parse(readFileSync(`${app}/sink-out-${n}.json`, "utf8"));
         } catch {
-          /* None yet, or half written. */
+          continue; // None yet, or half written.
         }
+        if (said.failed) throw new Error(`the window couldn't do "${what.does}": ${said.failed}`);
+        if (said.n === n) return said;
+      }
       throw new Error(
         `the window never answered. ${execFileSync("herdr-app", ["status"], { env: { ...env, HERDR_APP_HOME: app }, encoding: "utf8", windowsHide: true }).slice(0, 2000)}`,
       );
@@ -345,6 +348,7 @@ async function main(asked, { keep = false, forPage = false } = {}) {
       cache = {},
       errors = [];
     const inks = [];
+    if (!forPage) reader = readerOf(width);
     for (const theme of THEMES) {
       if (theme !== "dark") await look(theme);
       for (const [i, turn] of turns.entries()) {
@@ -365,7 +369,7 @@ async function main(asked, { keep = false, forPage = false } = {}) {
           if (cut.size && !isLast) continue;
           lit.leaves = lit.leaves.filter(({ part }) => !cut.has(part));
           errors.push(...[...cut].map((id) => ({ id, error: "it was cut off, so nothing in it was measured" })));
-          inks.push(lit);
+          inks.push(reader.read(lit));
           break;
         }
       }
@@ -431,11 +435,11 @@ async function main(asked, { keep = false, forPage = false } = {}) {
     for (const { tall, parts } of sheets)
       if (tall > first.height)
         found.push({ part: parts.at(-1).id, says: `is ${tall - first.height}px taller than this screen has room for` });
-    for (const { files, leaves } of inks) {
-      const pairs = read(files.map(seen), leaves);
+    const all = await Promise.all(inks);
+    for (const { leaves, pairs } of all) {
       found.push(...overlaps(pairs), ...[cuts, uneven, alone, nearly, onPictures].flatMap((finds) => finds(leaves)));
     }
-    for (const finds of [offLine, twoLooks]) found.push(...finds(inks.flatMap(({ leaves }) => leaves)));
+    for (const finds of [offLine, twoLooks]) found.push(...finds(all.flatMap(({ leaves }) => leaves)));
     say("read");
     // One Herdr cut off before it was timed is the slowest of all, so it's first.
     const speed = times
@@ -470,12 +474,35 @@ async function main(asked, { keep = false, forPage = false } = {}) {
         ([{ part, says }, ...more]) => `${part}: ${says}${more.length ? `, and in ${more.length} more` : ""}`,
       ),
     );
+    if (found.some(({ places }) => places)) console.log(`  Every place is in ${out}/run.json, under "places"`);
     list("Slowest, of the 50 ms a draw has", speed.slice(0, 5).map(timeSays));
     await gone;
+    isFine = true;
     return errors.length ? 1 : 0;
   } finally {
-    await shut(keep);
+    reader?.end();
+    await shut(keep && isFine);
   }
+}
+// Reads the photos of each sheet while the next ones are taken (parts/ink-worker.mjs), one sheet after another.
+function readerOf(width) {
+  const worker = new Worker(new URL("./parts/ink-worker.mjs", import.meta.url)),
+    waits = [];
+  let failed = null;
+  worker.on("message", (it) => waits.shift().done(it));
+  worker.on("error", (error) => {
+    failed = error;
+    for (const { fail } of waits.splice(0)) fail(error);
+  });
+  return {
+    read(lit) {
+      const its = new Promise((done, fail) => (failed ? fail(failed) : waits.push({ done, fail })));
+      its.catch(() => {}); // It's told where it's waited for.
+      worker.postMessage({ ...lit, width });
+      return its;
+    },
+    end: () => void worker.terminate(),
+  };
 }
 // Two runs would close each other's window. No run takes as long as this, so an older one's number is some other program's by now.
 const LOCK_MS = 5 * 60_000;
@@ -559,6 +586,46 @@ const git = (...args) => {
     return "";
   }
 };
+// The sections this checkout's changes have a part in, saved or not, beside where its branch left main. Null when Git can't say. What main's were
+// is kept in `kept`, since Windows looks through each file that was just unpacked, for five seconds in all.
+export function touched(
+  root = dirname(here),
+  kept = join(state, "herdr-photos", basename(root), "sections-on-main.json"),
+) {
+  try {
+    const base = gitIn(root, "merge-base", "HEAD", "origin/main").trim(),
+      by = `${base} ${createHash("sha1")
+        .update(readFileSync(join(here, "kitchen-page.mjs")))
+        .digest("hex")}`;
+    let was = null;
+    try {
+      was = JSON.parse(readFileSync(kept, "utf8"));
+    } catch {
+      /* None yet. */
+    }
+    if (was?.by !== by) {
+      was = { by, hashes: hashesAt(root, base) };
+      mkdirSync(dirname(kept), { recursive: true });
+      writeFileSync(kept, JSON.stringify(was));
+    }
+    const now = sectionHashes(join(root, "herdr-app"));
+    return Object.keys(now).filter((id) => now[id] !== was.hashes[id]);
+  } catch {
+    return null;
+  }
+}
+const gitIn = (root, ...args) =>
+  execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: "pipe", windowsHide: true });
+function hashesAt(root, commit) {
+  const folder = mkdtempSync(join(tmpdir(), "herdr-sink-was-"));
+  try {
+    gitIn(root, "archive", "--format=tar", "-o", join(folder, "was.tar"), commit, "herdr-app", "fonts");
+    execFileSync("tar", ["-xf", "was.tar"], { cwd: folder, stdio: "pipe", windowsHide: true }); // In its folder, since GNU's reads C: as another computer.
+    return sectionHashes(join(folder, "herdr-app"));
+  } finally {
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+}
 // Whether the one whose number is in `file` is still at it. A number that old is some other program's by now.
 const held = (file, ms) => {
   try {
@@ -668,10 +735,21 @@ if (process.argv[1] && basename(process.argv[1]) === "kitchen-sink.mjs") {
     forDocs = flag("--page"),
     now = flag("--now");
   if (args.some((arg) => arg.startsWith("-")) || (forDocs && args.length)) {
-    console.error("usage: node herdr-app/kitchen-sink.mjs [section...] [--keep], or --page [--now]");
+    console.error("usage: node herdr-app/kitchen-sink.mjs [section... | all] [--keep], or --page [--now]");
     process.exit(2);
   }
-  (forDocs ? page({ now }) : main(args, { keep })).then(
+  const run = () => {
+    if (args.includes("all")) return main([], { keep });
+    if (args.length) return main(args, { keep });
+    const ours = touched();
+    if (!ours) console.log("Git can't say what this checkout changed, so this draws everything.");
+    else if (!ours.length) {
+      console.log("Nothing on it is drawn with what this checkout changed. `all` draws it anyway.");
+      return Promise.resolve(0);
+    } else console.log(`Drawing what this checkout's changes touch: ${ours.join(", ")}`);
+    return main(ours ?? [], { keep });
+  };
+  (forDocs ? page({ now }) : run()).then(
     (code) => process.exit(code),
     (error) => {
       console.error(`kitchen-sink.mjs: ${error.message}`);

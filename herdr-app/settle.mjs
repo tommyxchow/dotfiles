@@ -111,6 +111,22 @@ export function encodePng({ width, height, data }) {
   ]);
 }
 
+// A photo from a sharper screen, like a Mac's, with a pixel for each of the page's own.
+export function plainSize(photo, width) {
+  const by = Math.round(photo.width / width);
+  if (Math.abs(photo.width / width - by) > 0.01)
+    throw new Error(
+      `this screen is scaled to ${Math.round((photo.width / width) * 100)}%, and this needs 100% or 200%`,
+    );
+  if (by <= 1) return photo;
+  const small = { width: Math.floor(photo.width / by), height: Math.floor(photo.height / by) },
+    data = Buffer.alloc(small.width * small.height * 4);
+  for (let y = 0, to = 0; y < small.height; y++)
+    for (let x = 0; x < small.width; x++, to += 4)
+      photo.data.copy(data, to, (y * photo.width + x) * by * 4, (y * photo.width + x) * by * 4 + 4);
+  return { ...small, data };
+}
+
 // How many pixels differ between two frames; a resized window counts as all of them.
 export function changedPixels(a, b) {
   if (a.width !== b.width || a.height !== b.height) return Math.max(a.width * a.height, b.width * b.height);

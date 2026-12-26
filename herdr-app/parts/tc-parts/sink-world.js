@@ -76,7 +76,9 @@ export const worldOf = (given = {}) => ({
   hears: new Map(),
   notices: { list: [], n: 0, card: null, lit: new Set() },
   edits: { drafts: new Map(), disk: new Map(), open: new Map(), saves: new Map(), jobs: new Map(), writing: null }, // Files' unsaved ones.
-  lists: { lender: null, ears: new Set() }, // Nobody keeps the terminals for a page, so the first of its views to ask does (shared/lists.js).
+  // Its terminals are kept for it, as the row for Docs does in a real window (shared/lists.js). With nobody to, each asking compared all of them,
+  // and one draw of a full Inbox took longer than Herdr gives it.
+  lists: { lender: { list: given.terminals ?? [], at: Infinity, by: null }, ears: new Set() },
 });
 // The one of whatever is no page.
 export const base = { ...worldOf(), isPage: false };
@@ -116,6 +118,14 @@ export function within(one, does) {
 }
 // Whether a part of the page, or a page in it, was cut off as it was last drawn.
 export const isCut = ({ isCut, pages = [] }) => isCut || pages.some(({ made }) => made?.cuts.size);
+// Has a view draw again, but not one its page has dropped since.
+export function wake(cx, view) {
+  try {
+    cx.notify(view);
+  } catch {
+    /* It's gone. */
+  }
+}
 // Draws those again until none is, for as long as `tries` goes. Only what's on the sheet draws, so a sidebar that was there just while its page
 // opened isn't waited for.
 export async function drawnWhole(cx, parts, tries = 80) {
@@ -124,7 +134,7 @@ export async function drawnWhole(cx, parts, tries = 80) {
       pages = cut.flatMap(({ pages = [] }) => pages).filter(({ made }) => made?.cuts.size),
       was = pages.map(({ made }) => (made.cuts.clear(), made.draws));
     for (const one of [...cut, ...pages].flatMap(({ view, made }) => [view, ...(made?.views ?? [])]))
-      if (one) cx.notify(one);
+      if (one) wake(cx, one);
     for (let waits = 0; waits < 5; waits++) {
       await cx.sleep(20);
       if (pages.every(({ made }, i) => made.draws > was[i]) && !cut.some(({ isCut }) => isCut)) break;

@@ -74,9 +74,11 @@ export function sectionHashes(app, look = "") {
       : [];
   const bytes = [
     ...folder("themes"),
-    ...folder("mods", (name) => name.endsWith(".svg")),
+    ...folder("mods", (name) => /\.(svg|png)$/.test(name)),
     ...folder("../fonts", (name) => /\.(ttf|otf)$/.test(name)),
-  ].map((file) => hashOf(file.slice(slash(app).length), /\.(ttf|otf)$/.test(file) ? readFileSync(file) : text(file)));
+  ].map((file) =>
+    hashOf(file.slice(slash(app).length), /\.(ttf|otf|png)$/.test(file) ? readFileSync(file) : text(file)),
+  );
   const lists = ["pages.js", "sections.js"].map((name) => at("parts/tc-parts", name)),
     ours = folder("parts/tc-parts", (name) => name.endsWith(".js")).filter((file) => !lists.includes(file)),
     base = [...all([...ours.filter((file) => !/\/(main|small)\.js$/.test(file)), at("stand-ins.mjs")])],

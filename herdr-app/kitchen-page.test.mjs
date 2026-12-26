@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { isLightCopy } from "./shared/markdown.js";
 import { decodePng, encodePng } from "./settle.mjs";
+import { touched } from "./kitchen-sink.mjs";
 import {
   alike,
   isSaid,
@@ -50,6 +51,29 @@ ${section("C", "files-page", "files()")}${section("D", "tabs-page", "tabs()")}`,
   "mods/tc-files/tree.js": `import { look } from "./shared/look.js";\n`,
   "themes/ink.json": "{}\n",
 };
+
+test("with none asked for it draws what the branch's changes touch, saved or not, and Git's silence means all", (t) => {
+  const root = room(t),
+    kept = join(root, "kept.json"),
+    git = (...args) => spawnSync("git", ["-C", root, "-c", "user.name=a", "-c", "user.email=a@b.c", ...args]),
+    write = (name, text) => writeFileSync(join(root, "herdr-app", name), text);
+  cpSync(app(root, APP), join(root, "herdr-app"), { recursive: true });
+  mkdirSync(join(root, "fonts"));
+  writeFileSync(join(root, "fonts/a.txt"), "");
+  assert.equal(touched(root, kept), null);
+  for (const args of [
+    ["init", "-q"],
+    ["add", "herdr-app", "fonts"],
+    ["commit", "-qm", "a"],
+    ["update-ref", "refs/remotes/origin/main", "HEAD"],
+  ])
+    git(...args);
+  assert.deepEqual(touched(root, kept), []);
+  write("mods/tc-files/tree.js", "export const tree = 2;\n");
+  assert.deepEqual(touched(root, kept).sort(), ["files", "files-page"]);
+  git("commit", "-qam", "b");
+  assert.deepEqual(touched(root, kept).sort(), ["files", "files-page"]);
+});
 
 test("only the sections that draw with a changed file are out of date", (t) => {
   const at = app(room(t), APP),

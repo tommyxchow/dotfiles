@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { focus_handle, host, loadMod, nested, theme } from "../test/fake-host.mjs";
-import { drawnTwice, still } from "../kitchen-sink.mjs";
+import { DRAWS_FOR, drawnTwice, still } from "../kitchen-sink.mjs";
 import { decodePng, encodePng } from "../settle.mjs";
 import {
   CODES,
@@ -301,16 +301,46 @@ test("each page in the kitchen sink draws from its made-up facts", async () => {
   assert.deepEqual([...new Set(loose)], [], LOOSE);
 });
 
+// A file of `shared/` as kitchen-sink.mjs has it, with the made-up Herdr in the real one's place.
+function withMadeUp(name) {
+  const world = new URL("./tc-parts/sink-world.js", import.meta.url).href,
+    file = new URL(`../shared/${name}`, import.meta.url),
+    code = readFileSync(file, "utf8")
+      .replaceAll('from "herdr"', `from "${world}"`)
+      .replaceAll("globalThis.tcLists", "globalThis.sinkLists")
+      .replace(/from "(\.[^"]+)"/g, (_all, path) => `from "${new URL(path, file).href}"`);
+  return import(`data:text/javascript,${encodeURIComponent(code)}`);
+}
+
+// Herdr cut the opening of a full page off, since each look at a session compared all of them.
+test("a made-up page's sessions are kept for it, and each page has its own", async () => {
+  const made = await import("./tc-parts/sink-world.js"),
+    { terminals } = await withMadeUp("lists.js"),
+    pageOf = (address) => made.worldOf({ terminals: [{ address, labels: {} }] }),
+    seen = [];
+  try {
+    for (const one of [pageOf("t1"), pageOf("t2")]) {
+      made.enter(one);
+      one.terminals = null; // Asked for again it would fail.
+      seen.push(terminals()[0].address, terminals()[0].address);
+    }
+  } finally {
+    made.enter(made.base);
+    delete globalThis.sinkLists;
+  }
+  assert.deepEqual(seen, ["t1", "t1", "t2", "t2"]);
+});
+
+// The kitchen sink swaps these words for real time as it copies motion.js, so there they have to be.
+test("how long a draw has gone on is told by real time on a made-up page", () => {
+  const code = readFileSync(new URL("../shared/motion.js", import.meta.url), "utf8");
+  for (const words of DRAWS_FOR) assert.equal(code.split(words).length, 2, words);
+});
+
 // One copy of each shared value serves every real panel, and those run in the same engine as the kitchen sink.
 test("what a made-up page reads is its own, and no real panel gets it", async () => {
   const made = await import("./tc-parts/sink-world.js"),
-    world = new URL("./tc-parts/sink-world.js", import.meta.url).href,
-    file = new URL("../shared/one-read.js", import.meta.url),
-    // As kitchen-sink.mjs has it, with the made-up Herdr in the real one's place.
-    code = readFileSync(file, "utf8")
-      .replaceAll('from "herdr"', `from "${world}"`)
-      .replace(/from "(\.[^"]+)"/g, (_all, path) => `from "${new URL(path, file).href}"`),
-    { read } = await import(`data:text/javascript,${encodeURIComponent(code)}`),
+    { read } = await withMadeUp("one-read.js"),
     key = "tc.test.made-up",
     seen = [];
   try {
@@ -474,6 +504,25 @@ test("an icon off the middle of its words is found", () => {
   );
 });
 
+test("an icon beside a capital that runs into a letter with a tail is measured too", () => {
+  const row = (n, y, by) => [
+    leaf(n, "icon", "mods/x/robot.svg", [[2, y + by, 10, 10]], { row: [y] }),
+    leaf(
+      n + 1,
+      "words",
+      "Agents",
+      [
+        [16, y, 9, 10],
+        [25, y + 3, 6, 10],
+      ],
+      { row: [y] },
+    ),
+  ];
+  const leaves = [...row(0, 4, 0), ...row(2, 24, 0), ...row(4, 44, 2)];
+  ink(lit(40, 70, leaves), leaves);
+  assert.equal(offLine(leaves).length, 1);
+});
+
 test("what's usual for an icon is told by different places, not by one that's drawn often", () => {
   const row = (n, says, by, { part = "p", size = 14 } = {}) => [
     leaf(n, "icon", "mods/x/bell.svg", [[2, 2 + n * 8 + by, 10, 10]], { part, row: [n] }),
@@ -542,6 +591,8 @@ test("a line a few pixels further from the next is found, also where what's over
 test("a gap that parts two groups isn't uneven, nor are a list's items, another size or two columns side by side", () => {
   const all = (...at) => at.map((y, i) => line(i, `Line ${i}`, y));
   assert.deepEqual(found(uneven, all(2, 22, 50, 70)), []);
+  const code = [2, 22, 46, 66].map((y, i) => ({ ...line(i, `Line ${i}`, y), code: true }));
+  assert.deepEqual(found(uneven, code), [], "code, whose last line the page's foot cuts");
   assert.deepEqual(
     found(uneven, [line(0, "One item of two lines", [2, 20]), line(1, "Two", 42), line(2, "Three", 64)]),
     [],

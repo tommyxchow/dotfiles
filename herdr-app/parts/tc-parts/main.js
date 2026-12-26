@@ -8,7 +8,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { appHome, checking, readTextFile, theme, writeTextFile } from "herdr";
-import { base, between, drawnWhole, enter, isCut, openWorld, within, worldOf } from "./sink-world.js";
+import { base, between, drawnWhole, enter, isCut, openWorld, wake, within, worldOf } from "./sink-world.js";
 import { SPARE, cutOff, ink } from "./ink.js";
 // Over what ink.js does, since it goes by what an id is called, and a name of our own would hide its end: nothing would look pointed at.
 import "./shared/probe.js";
@@ -39,7 +39,9 @@ function fit() {
 }
 // A part is timed over a few draws, in each for as long as the clock can tell. Herdr cuts a draw off at 50 ms.
 const TURN_MS = 5,
-  TIMES = 5;
+  TIMES = 5,
+  STEP_MS = 60,
+  OPENS_MS = 15_000; // Far more than the fullest page takes to open on a busy computer.
 
 let keys = 0; // Of what the words are in.
 const ends = /@(over|down)$/,
@@ -210,7 +212,9 @@ export default class Board extends View {
       const next = JSON.parse(await readTextFile(`${appHome()}/sink.json`));
       if (next.stamp === STAMP && next.n !== this.asked.n) {
         this.asked = next;
-        const said = await this.answer(next, cx);
+        const said = await this.answer(next, cx).catch((error) => ({
+          failed: `${error?.message ?? "it ran out of memory"} ${error?.stack ?? ""}`, // Then the engine has no room for an error either.
+        }));
         await writeTextFile(`${appHome()}/sink-out-${next.n}.json`, JSON.stringify({ n: next.n, ...said }));
       }
     } catch (error) {
@@ -227,13 +231,7 @@ export default class Board extends View {
   async inked(cx) {
     const pages = this.shown().flatMap(({ pages = [] }) => pages.filter(({ made }) => made)),
       was = pages.map(({ made }) => made.draws);
-    for (const { view, made } of pages)
-      for (const one of [view, ...made.views].filter(Boolean))
-        try {
-          cx.notify(one);
-        } catch {
-          /* One its page has dropped since. */
-        }
+    for (const { view, made } of pages) for (const one of [view, ...made.views].filter(Boolean)) wake(cx, one);
     for (let waits = 0; waits < 100 && pages.some(({ made }, i) => made.draws === was[i]); waits++) await cx.sleep(20);
   }
   shown = () => (this.turn === null ? this.parts : this.turn.flatMap(({ parts }) => parts));
@@ -282,11 +280,13 @@ export default class Board extends View {
       for (const { pages = [] } of this.parts)
         for (const page of pages)
           if (page.view && page.recolors)
-            await this.inWorld(page, () => {
-              this.opening = page;
-              cx.notify();
-              return this.goOn(page, cx);
-            });
+            await this.unlessCut(page, cx, (cx) =>
+              this.inWorld(page, () => {
+                this.opening = page;
+                cx.notify();
+                return this.goOn(page, cx);
+              }),
+            );
       return {};
     }
     if (does === "time") {
@@ -342,7 +342,7 @@ export default class Board extends View {
   async inWorld(page, does) {
     const world = (page.made ??= worldOf(within(worldOf(), page.world))); // Its facts are from the moment its clock starts.
     world.failed = (error) => (page.error ??= error);
-    const close = openWorld(world);
+    const close = (page.close = openWorld(world));
     enter(world);
     try {
       await does(world);
@@ -377,31 +377,56 @@ export default class Board extends View {
       await cx.sleep(5);
     }
   }
+  // Herdr ends a task whose code goes on for too long without a word, and what waits for it waits for ever. So a page opens in one of its own.
+  async unlessCut(page, cx, opens) {
+    let isDone = false;
+    cx.spawn(async (cx) => {
+      await opens(cx);
+      isDone = true;
+    });
+    for (const until = realNow() + OPENS_MS; !isDone && realNow() < until;) await cx.sleep(10);
+    if (isDone) return;
+    page.error = new Error("Herdr cut it off as it opened or changed its colors");
+    page.made?.cuts.clear(); // Nothing more of it is drawn, so nothing waits for that.
+    page.close?.();
+    this.opening = null;
+    enter(base);
+  }
   async open(cx, only) {
     for (const part of this.parts)
       for (const page of part.pages ?? []) {
         if (page.view || (only?.length && !only.includes(part.section.id))) continue;
         globalThis[Symbol.for("herdr.repoStatus.v2")]?.clear(); // Files and Changes keep what Git said last, by folder.
-        await this.inWorld(page, async (world) => {
-          ink.at = `${part.id} ${page.says} `;
-          page.view = page.open(cx);
-          ink.at = "";
-          this.opening = page; // What a first draw asks for is read too.
-          cx.notify();
-          await cx.sleep(30);
-          // A few times, since the sidebar says some things only once a page that shows them has said it's there, and then until
-          // a round asks for as much as the one before.
-          for (let rounds = 0, same = 0, had = -1; rounds < 12 && same < 2; rounds++) {
-            const before = world.work;
-            world.rounds++;
-            for (const does of [...world.next.splice(0), ...world.ticks]) does(cx);
-            await this.restOf(page, cx);
-            same = world.work - before === had ? same + 1 : 0;
-            had = world.work - before;
-          }
-          page.kept = world.store;
-          if (page.later) await this.goOn(page, cx);
-        });
+        await this.unlessCut(page, cx, (cx) =>
+          this.inWorld(page, async (world) => {
+            ink.at = `${part.id} ${page.says} `;
+            page.view = page.open(cx);
+            ink.at = "";
+            this.opening = page; // What a first draw asks for is read too.
+            cx.notify();
+            await cx.sleep(30);
+            // A few times, since the sidebar says some things only once a page that shows them has said it's there, and then until
+            // a round asks for as much as the one before.
+            for (let rounds = 0, same = 0, had = -1; rounds < 12 && same < 2; rounds++) {
+              const before = world.work;
+              let from = realNow();
+              world.rounds++;
+              // In a real window each of these is a step of its own, and Herdr ends one that goes on for half a second.
+              for (const does of [...world.next.splice(0), ...world.ticks]) {
+                if (realNow() - from > STEP_MS) {
+                  await cx.sleep(1);
+                  from = realNow();
+                }
+                does(cx);
+              }
+              await this.restOf(page, cx);
+              same = world.work - before === had ? same + 1 : 0;
+              had = world.work - before;
+            }
+            page.kept = world.store;
+            if (page.later) await this.goOn(page, cx);
+          }),
+        );
       }
   }
   // How tall each part is, once two draws of all of them say the same: a height is only known when the frame after its draw is there, which
@@ -499,6 +524,7 @@ export default class Board extends View {
         floats: up.find((one) => one.raised || (one.loose && one.filled))?.key ?? null,
         says: says.slice(0, 200),
         size: from("set_text_size") ?? TEXT,
+        code: ![undefined, UI_FONT].includes(from("set_font_family")),
         read: up.some((one) => one.opens),
         cuts: up.slice(0, 2).some((one) => one.set_truncate),
         row: within.slice(1, 4),
