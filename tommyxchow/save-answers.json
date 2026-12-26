@@ -1,1 +1,1 @@
-{"at":1798280964754,"step":"review","since":1798280964754,"done":["plan","build"],"waits":true,"says":"A fresh review of the command that records an answer"}
+{"at":1798281389634,"step":"build","since":1798281389634,"done":["plan"],"waits":false,"says":"Fixing what the review found, each with a failing test first"}
