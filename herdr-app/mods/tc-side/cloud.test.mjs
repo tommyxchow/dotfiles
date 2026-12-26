@@ -117,6 +117,17 @@ test("the card says a title once when the pull request has the commit's, and tha
   assert.match(card("cloud-a1"), /Not started from here/);
 });
 
+test("another system's has the cloud's icon and never Claude's name", async () => {
+  const mine = session("lists", 42),
+    theirs = session("box", 12, { other: true, started: null, repo: null, state: "needs" }),
+    { card, row } = await sidebar({ kept: [mine, theirs] }),
+    mark = (id) => findAll(row(id), (n) => n.kind === "svg")[0].arg;
+  assert.equal(mark("work-cloud-session_lists"), "mods/tc-docs/claude-14.svg");
+  assert.equal(mark("work-cloud-session_box"), "mods/tc-side/cloud.svg");
+  assert.match(card("cloud-session_box"), /This is all the cloud's list says of it\./);
+  assert.doesNotMatch(card("cloud-session_box"), /Claude|Not started from here/);
+});
+
 test("the card says no title that's what the session is for already, and no branch that's its name", async () => {
   const goal = "Keep the place",
     pr = { number: 7, title: "Keep the place", url: "https://x/p", draft: false },
