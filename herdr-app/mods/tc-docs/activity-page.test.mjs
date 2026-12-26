@@ -1049,6 +1049,45 @@ test("how much more there is to a story goes before its line wraps", async () =>
   assert.ok(!(await rows(long)).includes("1 more request"));
 });
 
+test("a day's small things are one line at its end, which opens to a row each", async () => {
+  const ask = (n, title, ended, minutes, more = "", links = []) => ({
+      ...{ id: `ask-${n}`, kind: undefined, title, ask: ended, by: `s${n}`, minutes, more, links },
+      asked: noon(1).toISOString(),
+    }),
+    page = await open([
+      ask(1, "Make the USB drive work", "done", 1, "It's FAT32 now."),
+      ask(2, "Mute one agent", "live", 2),
+      ask(3, "Can oat milk be frozen?", "answered", 3, "Yes, for six months."),
+      ask(4, "Compare phone plans", "done", 4, "", ["https://example.com/plans"]),
+    ]);
+  page.docs.showPage("activity", page.cx);
+  const says = () => lines(page).map((line) => line.replace(/\d+:.*$/, ""));
+  assert.deepEqual(says(), [
+    "Compare phone plans",
+    "Mute one agent",
+    "2 small thingsCan oat milk be frozen? · Make the USB drive work",
+  ]);
+  const [{ elementId: id }] = findAll(page.draw(), (n) => /^activity-small-[-\d]+$/.test(n.elementId ?? ""));
+  await page.click(id);
+  assert.deepEqual(says().slice(2), ["2 small things", "Can oat milk be frozen?", "Make the USB drive work"]);
+  await page.click(id);
+  assert.equal(says().length, 3);
+  const { activity } = page.docs;
+  activity.toStory(
+    activity.told().stories.find(({ asks }) => asks[0].id === "ask-1"),
+    page.cx,
+  );
+  assert.equal(says().length, 5, "one opened from elsewhere is in sight");
+  // What one session answered is one row, so it's one of the small things too.
+  const twice = await open([
+    { ...ask(1, "Can oat milk be frozen?", "answered", 1, "Yes."), by: "nav" },
+    { ...ask(2, "Can soy milk?", "answered", 2, "Yes."), by: "nav" },
+    ask(3, "Which key opens the search?", "answered", 3, "Ctrl+K."),
+  ]);
+  twice.docs.showPage("activity", twice.cx);
+  assert.match(lines(twice).join("\n"), /^2 small things/);
+});
+
 test("a request that ended with nothing shipped is copied for a chat as one that's done", async () => {
   const asked = noon(1).toISOString(),
     { docs, cx, draw, at, click, went } = await open([

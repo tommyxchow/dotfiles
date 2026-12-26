@@ -242,12 +242,13 @@ export const unfoldedOn = ({ asks, list, board, allNeeds }) => ({
   picks: [...(asks.picksOpen ?? [])],
   requests: [...list.open],
   whole: [...list.whole],
+  small: [...(list.small ?? [])],
   columns: [...(board?.whole ?? [])].map(([id, scroll]) => [id, standsAt(scroll)]),
   allNeeds,
 });
 export function unfold(
   home,
-  { card = null, picks = [], requests = [], whole = [], columns = [], allNeeds = false } = {},
+  { card = null, picks = [], requests = [], whole = [], small = [], columns = [], allNeeds = false } = {},
 ) {
   const { asks, list, board } = home,
     all = new Set(columns.map(([id]) => id));
@@ -259,6 +260,7 @@ export function unfold(
   for (const [open, those] of [
     [list.open, requests],
     [list.whole, whole],
+    [list.small, small],
   ]) {
     open.clear();
     for (const number of those) open.add(number);
@@ -340,6 +342,7 @@ export class HomePage {
       aim: null, // The one opened from elsewhere that the page is on its way to, as { number, isAway }.
       open: new Set(),
       whole: new Set(),
+      small: new Set(), // The days whose small things are open.
       turn: (number, on) => this.list.open[on ? "add" : "delete"](number),
       all: (number) => this.list.whole.add(number),
     };
