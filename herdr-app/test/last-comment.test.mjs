@@ -81,6 +81,22 @@ test("words typed in the same comment in both panes are both kept, and both are 
     two.view.comments.add(two.view.doc());
     assert.deepEqual([listNow(), draftsNow()], [["w1 w2 w3 w4"], []]);
   }));
+test("a key that comes as the other pane sends the comment you're in is kept, as an edit of it", () =>
+  inWindow(async (it, { by }) => {
+    await it.pass(5000);
+    await opens(it, inPane(by, 0));
+    await it.type("w1");
+    await it.pass(1500);
+    const [one, two] = by.pages,
+      { input } = one.view.comments;
+    two.view.comments.take(two.view.doc());
+    for (let n = 0; n < 200 && one.view.comments.box; n++) await it.pass(10);
+    assert.equal(one.view.comments.box, null, "its box has closed");
+    it.keyboard = { box: input, panel: one };
+    await it.type("w2");
+    await it.pass(1500);
+    assert.deepEqual([listNow(), draftsNow()], [["w1"], ["w1 w2"]]);
+  }));
 for (const [does, then, left] of [
   ["erase", "", []],
   ["add to", "w1 w2", ["w1 w2"]],
@@ -102,6 +118,33 @@ for (const [does, then, left] of [
       it.tells(box, "change", panel);
       await it.pass(3000);
       assert.deepEqual(draftsNow(), left);
+    }));
+for (const isEdit of [false, true])
+  test(`${isEdit ? "an edit" : "a comment"} cancelled in one pane doesn't come back with a key that was on its way to it in the other`, () =>
+    inWindow(async (it, { by }) => {
+      await it.pass(5000);
+      if (isEdit) await adds(it, by, 0, "w1");
+      const [one, two] = by.pages,
+        [was] = Object.values(host.state.shared["tc.docs.comments"] ?? {}).flatMap(({ list }) => list);
+      if (isEdit) {
+        one.view.comments.edit(one.view.doc(), was.id);
+        one.cx.notify();
+        await it.pass(20);
+        await it.press(it.at("comment-box", one));
+      } else await opens(it, inPane(by, 0));
+      await it.type("w2");
+      await it.pass(1500);
+      const { input, box } = one.view.comments;
+      two.view.comments.edit(two.view.doc(), box.id);
+      one.view.comments.goOn();
+      await it.pass(20);
+      two.view.comments.cancel(two.view.doc());
+      for (let n = 0; n < 200 && one.view.comments.box; n++) await it.pass(10);
+      assert.equal(one.view.comments.box, null, "its box has closed");
+      it.keyboard = { box: input, panel: one };
+      await it.type("w3");
+      await it.pass(1500);
+      assert.deepEqual([listNow(), draftsNow()], [isEdit ? ["w1"] : [], []]);
     }));
 test("Cancel on an edit leaves what the other pane has put in it since", () =>
   inWindow(async (it, { by }) => {
