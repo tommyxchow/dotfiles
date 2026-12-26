@@ -320,6 +320,7 @@ import {
   solidButton,
   switcher,
   switchPx,
+  tickBox,
   iconSwitchPx,
 } from "./shared/buttons.js";
 import { pressed } from "./shared/counted.js";
@@ -339,13 +340,14 @@ import {
   dress,
   lookOf,
   nested,
+  shortCorner,
 } from "./shared/look.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { findSteps } from "./shared/float-bar.js";
 import { KeepTyping, OVERDUE_MS } from "./shared/keep-typing.js";
 import { isWide, setWide, widens, widthRow } from "./shared/width-switch.js";
-import { Motion, PICK, foldArrow, gapArrow, lights, swap } from "./shared/motion.js";
+import { Motion, foldArrow, gapArrow, lights, swap } from "./shared/motion.js";
 import { forChat } from "./shared/for-chat.js";
 import { offersCopy } from "./shared/open-menu.js";
 import { reviewMessage } from "./review-message.js";
@@ -3928,7 +3930,7 @@ export default class Changes extends View {
       .relative()
       .h_full()
       .w(Math.max(0, this.diffWidth() - 10))
-      .rounded(lookOf(t).corner - 3)
+      .rounded(shortCorner(t, height - 2))
       .pl(inset - 4)
       .pr(8)
       .gap(10)
@@ -4973,45 +4975,22 @@ export default class Changes extends View {
 
   // GitHub's per-file Viewed checkbox.
   viewedToggle(file, t, labeled, id = "file-viewed", radius = lookOf(t).corner) {
-    return (
-      h_flex()
-        .id(id)
-        .h(ROW)
-        .px(7)
-        .gap(5)
-        .flex_none()
-        .items_center()
-        .rounded(radius)
-        .cursor_pointer()
-        .map(lights(t, id, { radius }))
-        .text_size(TEXT)
-        .text_color(file.viewed ? t.foreground : t.muted)
-        .on_click((_e, cx) => (id === "file-viewed" ? this.toggleViewed(cx) : this.toggleViewed(cx, file, () => {})))
-        // The filled box fades in over the empty one. The next file has its own, so it opens as it is.
-        .child(
-          div()
-            .relative()
-            .size(14)
-            .flex_none()
-            .child(div().absolute().inset_0().rounded(4).border_1().border_color(lookOf(t).faint).bg(t.background))
-            .child(
-              div()
-                .id(`${id}-tick-${file.path}`)
-                .absolute()
-                .inset_0()
-                .rounded(4)
-                .bg(t.solid)
-                .flex()
-                .items_center()
-                .justify_center()
-                .opacity(file.viewed ? 1 : 0)
-                .transition("opacity", PICK)
-                .child(svg("mods/tc-docs/check.svg").size(10).text_color(t.solid_foreground)),
-            ),
-        )
-        .when(labeled, (e) => e.child("Viewed"))
-        .when(!labeled, (e) => e.map(tipOn(t, id, file.viewed ? "Viewed" : "Mark as viewed")))
-    );
+    return h_flex()
+      .id(id)
+      .h(ROW)
+      .px(7)
+      .gap(5)
+      .flex_none()
+      .items_center()
+      .rounded(radius)
+      .cursor_pointer()
+      .map(lights(t, id, { radius }))
+      .text_size(TEXT)
+      .text_color(file.viewed ? t.foreground : t.muted)
+      .on_click((_e, cx) => (id === "file-viewed" ? this.toggleViewed(cx) : this.toggleViewed(cx, file, () => {})))
+      .child(tickBox(t, `${id}-tick-${file.path}`, file.viewed)) // The next file has its own, so it opens as it is.
+      .when(labeled, (e) => e.child("Viewed"))
+      .when(!labeled, (e) => e.map(tipOn(t, id, file.viewed ? "Viewed" : "Mark as viewed")));
   }
 
   // Over the diff: which file it is, then the steps through its changes, what opens or searches it,

@@ -3,9 +3,9 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, Input } from "gpui-base";
-import { TEXT, ROW, ICON, WORDS_TALL, lookOf, nested } from "./look.js";
+import { shortButton } from "./buttons.js";
+import { TEXT, ROW, ICON, WORDS_TALL, lookOf } from "./look.js";
 import { figures } from "./figures.js";
-import { lit } from "./motion.js";
 import { tipOn } from "./tip.js";
 
 // How far the ring reaches past the box, so whatever holds one leaves that much around it.
@@ -76,15 +76,7 @@ export function field(
           )
           .when(Boolean(clear), (e) =>
             e.child(
-              lit(t, `${id}-clear`, div(), { radius: nested(corner, 4) })
-                .size(20)
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .cursor_pointer()
-                .text_color(faint)
-                .hover((s) => s.text_color(t.foreground))
+              shortButton(t, `${id}-clear`, 20, { color: faint })
                 .map(tipOn(t, `${id}-clear`, "Clear"))
                 .on_click((_e, cx) => {
                   cx.stop_propagation();

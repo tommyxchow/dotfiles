@@ -8,14 +8,13 @@ import { h_flex, v_flex } from "gpui-base";
 import { terminals } from "./shared/one-read.js";
 import { ENDS, SIZE_PX, barRows, sized } from "./heavy-sessions.js";
 import { LINE_PX, line } from "./parts.js";
-import { hung, iconButton, textButton } from "./shared/buttons.js";
+import { hung, iconButton, shortButton, textButton } from "./shared/buttons.js";
 import { Twice } from "./shared/close-twice.js";
 import { figures } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
 import { CARD_ROOM } from "./shared/hover-card.js";
 import { textPx } from "./shared/lines.js";
 import { ROW, TEXT } from "./shared/look.js";
-import { lights } from "./shared/motion.js";
 import { Wait } from "./shared/skeleton.js";
 
 const LOOK_MS = 30_000;
@@ -241,17 +240,8 @@ export class LeftoverRows {
   endAll(t, left) {
     const id = "leftover-all",
       armed = this.twice.on(ALL);
-    return h_flex()
-      .id(id)
-      .h(20)
-      .px(6)
+    return shortButton(t, id, 20, { pad: 6, ...(armed && { color: t.error_words, over: t.error_words }) })
       .mr(-6)
-      .flex_none()
-      .items_center()
-      .rounded(6)
-      .text_color(armed ? t.error_words : t.link)
-      .cursor_pointer()
-      .map(lights(t, id, { radius: 6 }))
       .on_click((_e, cx) => this.press(ALL, left, cx))
       .child(armed ? `Press again to end ${left.length}` : `End all ${left.length}`);
   }

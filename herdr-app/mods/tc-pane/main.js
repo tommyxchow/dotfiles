@@ -19,7 +19,7 @@ import { panes } from "./shared/one-read.js";
 import { CloseTwice } from "./shared/close-twice.js";
 import { codeWords } from "./shared/code-font.js";
 import { stripAt, stripSays, stripUp } from "./shared/edges.js";
-import { dress } from "./shared/look.js";
+import { dress, shortCorner } from "./shared/look.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
 import { BAR, SHOWS, stripDrawn } from "./shared/pages.js";
@@ -89,7 +89,7 @@ export default class Pane extends View {
       .accessibility_label(says)
       .relative()
       .p(3)
-      .rounded(4)
+      .rounded(shortCorner(t, 20))
       .text_color(color)
       .when(color !== t.dim, (el) => el.bg(t.hover))
       .hover((s) => s.bg(t.hover).text_color(color === t.dim ? t.foreground : color))
@@ -202,9 +202,9 @@ export default class Pane extends View {
               .px(7)
               .gap(5)
               .items_center()
-              .rounded(6)
+              .rounded(shortCorner(t, 20))
               .bg(`${t.picked}24`)
-              .text_size(11)
+              .text_size(12)
               .font_medium()
               .text_color(t.picked)
               .cursor_pointer()

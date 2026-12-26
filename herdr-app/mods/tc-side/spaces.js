@@ -41,6 +41,7 @@ import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
 import { openChange } from "./shared/open-changes.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { foldArrow, lights, lightsWords, picked, putOut } from "./shared/motion.js";
+import { shortButton } from "./shared/buttons.js";
 import { ringedDot } from "./shared/ringed.js";
 import { keysFor } from "./shared/shortcut.js";
 import { DEFAULT_COLOR, PALETTE, markFill } from "./shared/space-colors.js";
@@ -799,17 +800,8 @@ export class SpaceList {
       });
       const stops = machine?.keeps_running_after_logout === false,
         stopsSign = () =>
-          h_flex()
-            .id(`machine-logout-${m}`)
-            .h(ICON + 8)
-            .px(4)
+          shortButton(t, `machine-logout-${m}`, ICON + 8, { color: t.needs, over: t.needs })
             .mx(-4)
-            .flex_none()
-            .items_center()
-            .rounded(4)
-            .cursor_pointer()
-            .text_color(t.needs)
-            .map(lights(t, `machine-logout-${m}`, { radius: 4 }))
             .map(
               tipOn(t, `machine-logout-${m}`, {
                 title: "Agents stop when you disconnect",
@@ -922,15 +914,7 @@ export class SpaceList {
             .when(stops, (el) => el.child(stopsSign()))
             .when(connected, (el) =>
               el.child(
-                h_flex()
-                  .id(`machine-add-${m ?? "local"}`)
-                  .h(ICON + 8)
-                  .flex_none()
-                  .px(4)
-                  .items_center()
-                  .rounded(4)
-                  .map(lights(t, `machine-add-${m ?? "local"}`, { radius: 4 }))
-                  .hover((s) => s.text_color(t.foreground))
+                shortButton(t, `machine-add-${m ?? "local"}`, ICON + 8)
                   .map(tipOn(t, `machine-add-${m ?? "local"}`, `New space on ${m ?? "this computer"}`))
                   .on_click((_e, cx) => {
                     cx.stop_propagation();
@@ -1023,16 +1007,8 @@ export class SpaceList {
                         .child(login),
                     )
                     .child(
-                      div()
-                        .id(`machine-login-copy-${m}`)
-                        .flex_none()
-                        .px(5)
-                        .py(2)
-                        .rounded(4)
-                        .text_color(t.foreground)
-                        .bg(t.raised)
-                        .cursor_pointer()
-                        .map(lights(t, `machine-login-copy-${m}`, { radius: 4 }))
+                      shortButton(t, `machine-login-copy-${m}`, ICON + 8, { pad: 6, color: t.foreground })
+                        .bg(lookOf(t).key)
                         .on_click((_e, cx) => {
                           cx.stop_propagation();
                           cx.write_to_clipboard(login);

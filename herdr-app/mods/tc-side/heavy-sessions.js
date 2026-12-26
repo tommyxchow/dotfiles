@@ -11,7 +11,7 @@ import { terminals } from "./shared/one-read.js";
 import { openFinished } from "./finished.js";
 import { LINE_PX, goTo, line } from "./parts.js";
 import { appIcon } from "./shared/app-icon.js";
-import { iconButton } from "./shared/buttons.js";
+import { iconButton, shortButton } from "./shared/buttons.js";
 import { closeSession, sessionAsks } from "./shared/close-tab.js";
 import { Twice, againWords } from "./shared/close-twice.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -313,17 +313,8 @@ export class HeavySessions {
     if (done.length < 2) return [];
     const id = "heavy-close-all";
     return [
-      h_flex()
-        .id(id)
-        .h(20)
-        .px(6)
+      shortButton(t, id, 20, { pad: 6 })
         .mr(-6)
-        .flex_none()
-        .items_center()
-        .rounded(6)
-        .text_color(t.link)
-        .cursor_pointer()
-        .map(lights(t, id, { radius: 6 }))
         .on_mouse_down("left", (e) => {
           this.under = e.bounds;
         }) // Kept here, since a draw can come before the click.

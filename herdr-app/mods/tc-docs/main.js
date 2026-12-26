@@ -374,6 +374,7 @@ import {
   hung,
   iconButton,
   isTwice,
+  shortButton,
   solidButton,
   textButton,
   toggleButton,
@@ -472,6 +473,7 @@ import {
   lookOf,
   mix,
   raised,
+  shortCorner,
   inkOn,
 } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -4825,7 +4827,9 @@ export default class Docs extends View {
     const dot = (color) => div().size(8).rounded(4).flex_none().bg(color);
     // Larger than the dot, so it's easy to hit, without moving the row.
     const spot = (
-      asks ? div().id(`mark-${id}`) : lit(t, `mark-${id}`, div(), { radius: 7, color: t.selected, press: t.selected })
+      asks
+        ? div().id(`mark-${id}`)
+        : lit(t, `mark-${id}`, div(), { radius: shortCorner(t, 24), color: t.selected, press: t.selected })
     )
       .size(24)
       .m(-8)
@@ -5590,7 +5594,7 @@ export default class Docs extends View {
       .flex_none()
       .h(20)
       .px(7)
-      .rounded(6)
+      .rounded(shortCorner(t, 20))
       .flex()
       .items_center()
       .bg(`${hueOf(t, kind.color)}${quiet ? "14" : "24"}`)
@@ -5782,15 +5786,7 @@ export default class Docs extends View {
     const id = `pin-row-${row}`,
       kept = this.pins.has(doc.key),
       says = kept ? "Unpin" : "Pin";
-    return lit(t, id, div(), { radius: 6 })
-      .size(SMALL)
-      .flex_none()
-      .flex()
-      .items_center()
-      .justify_center()
-      .cursor_pointer()
-      .text_color(kept ? t.muted : t.dim)
-      .hover((s) => s.text_color(t.foreground))
+    return shortButton(t, id, SMALL, { color: kept ? t.muted : t.dim })
       .accessibility_label(main ? `${says} its main doc` : says)
       .map(tipOn(t, id, main ? `${says} its main doc` : says, { below: true }))
       .on_click((_e, cx) => {
