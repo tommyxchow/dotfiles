@@ -50,6 +50,11 @@ Sizes, colors, corners, depth, words, icons and themes, and the shared parts tha
   alphabet. The one you use stays when it leaves the list, since Herdr doesn't open a layout whose theme is gone.
   In a dark one no big surface is lighter than the theme's own darkest, and what's behind words keeps only a hint of its color (`calmed` and `backdrop` there): Arc Reversed's blue made a mud of the red
   light, and Tommy picks a dark theme for its dark. What needs you is a true red in each, never the theme's orange.
+- **In a dark theme a thing stands out by how much lighter it is, so that's a ratio, not an amount.** The same share of the text's color laid on pure black is a
+  weaker step than on Tidy's gray, and OLED's cards nearly vanished. So `convert` picks the color the steps are made with (`STEP`), lightens a menu that's too near
+  the page (`FLOATS`), and `bearded.test.mjs` holds each step to Tidy's.
+- **A color beside plain words is never louder than they are** (`QUIET` and `noLouder` in `look.js`). Theirs are picked for code, where a yellow may outshine the rest,
+  but on Home it outshone the red of what needs you. Code and the terminal keep them as they are.
 
 ## Words
 

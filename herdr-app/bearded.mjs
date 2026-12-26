@@ -16,6 +16,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BEARDED } from "./shared/bearded.js";
+import { QUIET } from "./shared/look.js";
 
 const VERSION = "10.1.0",
   COMMIT = "c2a6deae8e55bfec738b423794f8a37a1bf7cd91";
@@ -119,6 +120,11 @@ export function trueRed(color) {
 
 const WORDS = 4.5,
   MARKS = 3;
+// In a dark one, what stands on the page is told from it by its shade alone, so each step up is about as clear as Tidy's: a color a share `part` of the
+// way from the page is at least `least` from it, by contrast. Theirs come out half as clear on black, where a raised card was lost (2026-12-26).
+const STEP = { part: 0.12, least: 1.26 }, // A card on a board's column.
+  LEADS = 12.8, // The plain words in a panel, so the quieter ones step back from them.
+  FLOATS = 1.18; // A menu.
 const NAMES = ["Black", "Red", "Green", "Yellow", "Blue", "Magenta", "Cyan", "White"];
 
 export function convert({ colors: ui, tokenColors }) {
@@ -133,7 +139,16 @@ export function convert({ colors: ui, tokenColors }) {
     ),
     // A step past their own in dark, where a shadow hardly shows, so what floats stands clear of what lies flat.
     menu = dark ? calmed(on(page, ui["menu.background"])) : on(page, ui["menu.background"]),
-    float = dark ? mix(menu, ink, 0.03) : menu,
+    float = dark
+      ? nearest(mix(menu, ink, 0.03), (one) => contrast(one, page) >= FLOATS, true) // Its own where that's clear enough.
+      : menu,
+    // What fills and lines lean to. Black itself makes a heavy gray of the row you're on in a light one.
+    tint = dark
+      ? nearest(ink, (one) => contrast(mix(page, one, STEP.part), page) >= STEP.least, true)
+      : mix(ink, page, 0.25),
+    // A panel has three levels of words, and a program's own only one, so these are brighter than theirs, as in Tidy.
+    plainly = dark ? nearest(ink, (one) => contrast(one, page) >= LEADS, true) : ink,
+    steps = dark ? tint : ink, // Herdr's own fills and lines, like a code box in a doc.
     raised = on(float, ui["list.activeSelectionBackground"]),
     grounds = [page, side, float];
   // Where two rules name the same thing the later one counts, as in VS Code.
@@ -143,18 +158,34 @@ export function convert({ colors: ui, tokenColors }) {
       tokenColors.findLast((rule) => [rule.scope].flat().join(",").split(",").includes(scope)).settings.foreground,
     );
   const word = (color, more = []) => readable(color, [...grounds, ...more], WORDS, dark),
-    mark = (color) => readable(color, grounds, MARKS, dark);
+    mark = (color) => readable(color, grounds, MARKS, dark),
+    // One that says how something stands. Theirs outshone a name beside it, and the red of what needs you. This leaves a yellow as bright as Tidy's, and
+    // any darker it's olive.
+    quiet = (color) =>
+      dark ? nearest(color, (one) => contrast(one, page) <= QUIET * contrast(plainly, page), false) : color;
   const terminal = (bright) => NAMES.map((name) => on(page, ui[`terminal.ansi${bright}${name}`])),
     [, red, green, yellow, blue, magenta, cyan] = terminal(""),
     needs = trueRed(red),
+    [good, busy] = [green, yellow].map(quiet),
     accent = on(page, ui["textLink.foreground"]),
     clear = (color, from) => from.every((one) => apart(mark(color), mark(one)) >= APART);
   // What's new to you and a link are in the theme's own accent, unless that's too near a color that already means something, as ruby is
   // to the red of what needs you. Then they're its blue, and the accent stays on what you pick.
-  const fresh = clear(accent, [red, yellow, green]) ? accent : blue,
+  const fresh = quiet(clear(accent, [red, yellow, green]) ? accent : blue),
     decided = [cyan, inCode("entity.name.type"), magenta].find((one) => clear(one, [green, fresh])) ?? cyan;
-  const muted = mix(page, ink, 0.8),
-    dim = word(mix(page, ink, 0.6));
+  // The details can be read on a raised card too, and in the board's gray (`onLane` in look.js) on one that needs you.
+  const [card, loud] = [0.07, 0.18].map((part) => mix(page, tint, part)),
+    middle = (dim) =>
+      nearest(
+        mix(page, plainly, 0.6),
+        (one) => contrast(one, page) ** 2 >= contrast(plainly, page) * contrast(dim, page),
+        true,
+      ),
+    dim = dark
+      ? nearest(word(mix(page, ink, 0.6), [card]), (one) => contrast(mix(one, middle(one), 0.5), loud) >= WORDS, true)
+      : word(mix(page, ink, 0.6)),
+    // The second line, halfway between the first and the details. On black it was all but the details' own gray.
+    muted = dark ? middle(dim) : mix(page, ink, 0.8);
   // A color that's also a fill behind words in the plain ink, `part` strong: theirs are bright enough in a dark theme to take the words with them.
   const behind = (color, part) => nearest(mark(color), (one) => contrast(ink, mix(page, one, part)) >= WORDS, !dark),
     added = behind(green, 0.4); // An added word in a diff (tc-changes/row-text.js), where a found one is a third.
@@ -186,23 +217,23 @@ export function convert({ colors: ui, tokenColors }) {
     colors: {
       surface: page,
       canvas,
-      pane_edge: contrast(page, canvas) < 1.02 ? mix(page, ink, 0.16) : page,
+      pane_edge: contrast(page, canvas) < 1.02 ? mix(page, tint, 0.16) : page,
       chrome: side,
       popover: float,
       raised,
-      hover: `${ink}0d`,
-      selected: `${ink}14`,
-      border: `${ink}1a`,
-      input: `${ink}26`,
-      foreground: ink,
+      hover: `${steps}0d`,
+      selected: `${steps}14`,
+      border: `${steps}1a`,
+      input: `${steps}26`,
+      foreground: plainly,
       muted,
       dim,
       accent: word(accent),
       accent_foreground: page,
       ring: muted,
-      solid: ink,
+      solid: plainly,
       solid_foreground: page,
-      working: mark(yellow),
+      working: mark(busy),
       blocked: mark(needs),
       done: word(fresh),
       idle: dim,
@@ -211,10 +242,10 @@ export function convert({ colors: ui, tokenColors }) {
       needs_words: word(needs),
       needs_count: word(needs, [mix(side, needs, 0.2)]),
       wrong: word(inCode("constant.numeric")),
-      working_words: word(yellow),
-      finished: mark(green),
-      finished_words: word(green),
-      verdict_words: word(green),
+      working_words: word(busy),
+      finished: mark(good),
+      finished_words: word(good),
+      verdict_words: word(good),
       decided: mark(decided),
       unread: word(fresh),
       unread_words: word(fresh),
@@ -224,20 +255,20 @@ export function convert({ colors: ui, tokenColors }) {
       added,
       added_words: code(green),
       removed: word(red),
-      changed: mark(yellow),
-      changed_words: word(yellow),
+      changed: mark(busy),
+      changed_words: word(busy),
       renamed: word(blue),
       folder: mark(fresh),
       match: behind(yellow, 1 / 3),
       match_words: word(fresh),
       match_words_on: word(fresh, [raised]),
-      nearly_full: mark(yellow),
-      nearly_full_words: word(yellow),
+      nearly_full: mark(busy),
+      nearly_full_words: word(busy),
       error: word(red),
       error_words: word(red),
       ends: word(red),
       // What ours take from elsewhere (look.js, OPTIONAL): what fills and lines lean to, what's behind something new, and code as theirs has it.
-      tint: dark ? ink : mix(ink, page, 0.25), // Black itself makes a heavy gray of the row you're on.
+      tint,
       unread_wash: dark ? mix("#000000", fresh, 0.55) : fresh, // As it is over near-black, it would glare.
       code_keyword: code(inCode("keyword.control")),
       code_string: code(inCode("string")),

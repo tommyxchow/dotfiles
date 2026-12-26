@@ -586,6 +586,13 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   beside them, "just only bearded themes, nothing else". The three light ones
   are HQ's picks until I name mine.
 
+- **Made themes match Tidy's steps, not Bearded's own (2026-12-26).** The night's
+  looks were tuned in Tidy while I had Monokai Reversed on. Tidy, Monokai Black
+  and OLED are the ones to get right. A made dark theme now has cards and menus
+  as clear as Tidy's, brighter plain words, and quieter yellows and greens than
+  its author's in the panels, not in code. Each private window starts in Tidy, whatever I picked,
+  so two sessions' pictures can be compared.
+
 - **Only our own themes are supported, Tidy and the Bearded ones (2026-12-25).**
   Herdr's name none of the colors our panels ask for, so they look off there,
   and I tried one and "it was weird". Our search offers only ours, and the

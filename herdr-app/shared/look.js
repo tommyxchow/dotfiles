@@ -403,6 +403,16 @@ export const contrast = (a, b) => {
   const [low, high] = [lightness(a), lightness(b)].sort((x, y) => x - y);
   return (high + 0.05) / (low + 0.05);
 };
+// How strong a color beside plain words is at most, of their own contrast, or it's what's read first. Tidy's are all well under it, and a theme made
+// for code has yellows and greens that outshine its words. bearded.mjs has it in the themes it makes, which are made again only as that file changes.
+export const QUIET = 0.68;
+export function noLouder(t, color) {
+  const most = QUIET * contrast(t.foreground, t.background);
+  let one = color;
+  for (let part = 0.04; part < 1 && contrast(one, t.background) > most; part += 0.04)
+    one = mix(color, t.background, part);
+  return one;
+}
 const READS = 4.5;
 export function inkOn(t, color, fill, under = fill) {
   const ground = fill.length > 7 ? mix(under, fill, parseInt(fill.slice(7, 9), 16) / 255) : fill;

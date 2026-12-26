@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { apart, calmed, contrast, convert, on, put, readable, trueRed } from "./bearded.mjs";
 import { themeGaps } from "./check-themes.mjs";
 import { BEARDED, OUR_THEMES } from "./shared/bearded.js";
-import { ROLES, dress } from "./shared/look.js";
+import { QUIET, ROLES, dress, noLouder, lookOf, onLane } from "./shared/look.js";
 import { tempFolder } from "./test/temp-folder.mjs";
 
 const tidy = JSON.parse(readFileSync(new URL("./themes/tidy-dark.json", import.meta.url), "utf8"));
@@ -108,9 +108,102 @@ test("everything our panels and a terminal write words in can be read there, and
   );
 });
 
+// As black as OLED's, with its dimmer words.
+const BLACK = made(true, ["#ea7a70", "#66d6a8", "#e6d582", "#7096fa", "#d892d2", "#74cfdc"]);
+Object.assign(BLACK.colors, {
+  "editor.background": "#000000",
+  "sideBar.background": "#000000",
+  "menu.background": "#0f0f0f",
+  "editor.foreground": "#b6b6b6",
+});
+
+test("in a dark one what's raised is as clear as in Tidy, also on black", () => {
+  const over = (t) => {
+      const { card, lane, line, rim } = lookOf(t),
+        step = (color, ground) => contrast(on(ground, color), ground);
+      return {
+        card: step(card, t.background),
+        lane: step(lane.fill, t.background),
+        "a card on it": step(lane.card, lane.fill),
+        line: step(line, t.background),
+        "a menu": step(t.popover, t.background),
+        "a menu's edge": step(rim, t.popover),
+      };
+    },
+    want = over(dress(asHerdr(tidy)));
+  for (const [kind, from] of [
+    ["dark", DARK],
+    ["black", BLACK],
+  ])
+    for (const [name, has] of Object.entries(over(dress(asHerdr(convert(from))))))
+      assert.ok(
+        has - 1 >= 0.8 * (want[name] - 1),
+        `${kind}: ${name} is ${has.toFixed(3)}, and ${want[name].toFixed(3)} in Tidy`,
+      );
+});
+
+test("Herdr's own fills and lines hold up on black, like a code box in a doc", () => {
+  for (const name of ["border", "hover", "selected", "input"]) {
+    const [black, ours] = [convert(BLACK), tidy].map(({ background, colors }) =>
+      contrast(on(background, colors[name]), background),
+    );
+    assert.ok(black - 1 >= 0.65 * (ours - 1), `${name} is ${black.toFixed(3)}, and ${ours.toFixed(3)} in Tidy`);
+  }
+});
+
+test("a dark one's plain words are bright enough to lead the quieter ones, also where the theme has them gray", () => {
+  for (const from of [DARK, BLACK]) {
+    const { background, colors } = convert(from),
+      { foreground } = colors;
+    assert.ok(contrast(foreground, background) >= 12, `${foreground} is ${contrast(foreground, background)}`);
+    assert.ok(
+      contrast(foreground, background) >= 1.35 * contrast(colors.muted, background),
+      `${foreground} and ${colors.muted}`,
+    );
+  }
+});
+
+test("how things stand is never louder than the words beside it, and what needs you keeps its red", () => {
+  for (const from of [DARK, BLACK]) {
+    const t = dress(asHerdr(convert(from))),
+      over = (color) => contrast(color, t.background);
+    for (const name of ["working", "working_words", "finished", "finished_words", "unread", "link", "changed_words"])
+      assert.ok(
+        over(t[name]) <= (QUIET + 0.005) * over(t.foreground),
+        `${name} ${t[name]} is ${over(t[name])} of ${over(t.foreground)}`,
+      );
+  }
+  assert.equal(convert(BLACK).colors.needs, "#ea7a70");
+  assert.equal(convert(BLACK).colors.code_keyword, "#e6d582", "code is as the theme has it");
+});
+
+test("a color beside plain words is no louder than they are, and Tidy's are as they were", () => {
+  const black = dress(asHerdr(convert(BLACK))),
+    ours = dress(asHerdr(tidy)),
+    over = (t, color) => contrast(color, t.background);
+  for (const name of ["ansi10", "ansi11", "ansi12", "ansi13", "ansi14"]) {
+    assert.ok(over(black, noLouder(black, black[name])) <= QUIET * over(black, black.foreground), name);
+    assert.equal(noLouder(ours, ours[name]), ours[name], name);
+  }
+});
+
+test("the second line stands between the first and the details, which can be read on a raised card too", () => {
+  for (const from of [DARK, BLACK]) {
+    const t = dress(asHerdr(convert(from))),
+      { lane, card } = lookOf(t),
+      over = (color, ground = t.background) => contrast(color, ground);
+    assert.ok(over(t.muted) >= 0.95 * Math.sqrt(over(t.foreground) * over(t.dim)), `${t.muted}`);
+    assert.ok(over(t.dim, card) >= 4.5, `${t.dim} on a card is ${over(t.dim, card)}`);
+    assert.ok(
+      over(onLane(t).dim, lane.loud) >= 4.5,
+      `${onLane(t).dim} on what needs you is ${over(onLane(t).dim, lane.loud)}`,
+    );
+  }
+});
+
 test("a color that reads well stays as it is, and one that doesn't only gets lighter or darker", () => {
   const { colors } = convert(DARK);
-  assert.deepEqual([colors.working, colors.finished], ["#d8b840", "#40c060"]);
+  assert.deepEqual([colors.code_keyword, colors.code_string], ["#d8b840", "#40c060"]);
   const blue = (c) => parseInt(c.slice(5), 16) > parseInt(c.slice(1, 3), 16);
   assert.ok(blue(readable("#3060c0", ["#101214"], 4.5, true)) && blue(readable("#40b0ff", ["#f4f5f6"], 4.5, false)));
 });

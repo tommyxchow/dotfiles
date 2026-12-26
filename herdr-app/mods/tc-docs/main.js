@@ -495,6 +495,7 @@ import {
   UI_FONT,
   WORDS_TALL,
   dress,
+  noLouder,
   lookOf,
   mix,
   raised,
@@ -671,7 +672,7 @@ const hueOf = (/** @type {Theme} */ t, names) => {
   return two ? mix(one, two, 0.5) : one;
 };
 const inkOf = (t, { ink }, quiet = false) =>
-  quiet ? mix(t.dim, hueOf(t, ink), 0.5) : mix(hueOf(t, ink), t.foreground, 0.1);
+  quiet ? mix(t.dim, hueOf(t, ink), 0.5) : noLouder(t, mix(hueOf(t, ink), t.foreground, 0.1));
 const RECENT = ["Today", "Yesterday"]; // The rest fold: they are most of the docs and rarely what someone came for.
 // Which sections of the list start open. What's kept is where someone changed that, for these as `shut:<key>`.
 const opensFirst = (key) =>
