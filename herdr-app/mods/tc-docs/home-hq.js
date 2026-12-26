@@ -1,5 +1,5 @@
 // The five steps (steps.js) as one line across a card, which is all Home has of the agents: every session stands at the step its work is at,
-// with what that takes in hand, its whole name under it and what it's doing under that, and walks on when the work does. HQ stands at its
+// doing what its animal does, its whole name under it and what it's doing under that, and walks on when the work does. HQ stands at its
 // head. Pressing one goes to it, and resting on it opens the card with the rest. Nobody is left out: a step too full for one line stands in
 // rows, and in a narrow pane the steps wrap like words.
 
@@ -11,7 +11,7 @@ import { goTo } from "./home-parts.js";
 import { AGENT_X, AGENT_Y, GOAL, SMALL, WALKER, walkerOf } from "./home-style.js";
 import { appIcon } from "./shared/app-icon.js";
 import { hasMark } from "./shared/program-mark.js";
-import { bodyOf, overhead, reaches, signAt, toolOf } from "./shared/figure.js";
+import { bodyOf, overhead, poseOf, reaches, reporterOf, signAt } from "./shared/figure.js";
 import { isHq } from "./shared/hq.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { lookOf } from "./shared/look.js";
@@ -24,6 +24,7 @@ import { stateMark } from "./shared/work-states.js";
 
 // HQ's own size, the room it has at the line's head, and how far that is from the first step.
 const BIG = 36,
+  RAISED = 7, // How far the middle of its dragon is over that of its square.
   HEAD = 48,
   HEAD_GAP = 24;
 // A step's name over its line, how far one step is from the next, and the least room one has with nobody at it, or with somebody.
@@ -196,7 +197,7 @@ const drawn = (t, agent, how) =>
     ? [character(t, agent, () => appIcon(agent.app, how.size, t), how)]
     : [];
 
-// One in its place. Its state is at its shoulder, clear of what it holds and wears, and only where that asks something of you. `doing` gives
+// One in its place. Its state is at its shoulder, clear of its tail, and only where that asks something of you. `doing` gives
 // what it's on now, as { words, color }, or null.
 function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }, doing) {
   const { address, name, state, needs } = agent,
@@ -205,8 +206,6 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }, doing) {
     now = doing(agent),
     { size, under } = walkerOf(agent),
     id = `crew-${address}`,
-    // Once it's live it holds nothing, and neither does one that came to its first step under your pointer, till it goes there.
-    works = step !== NONE.id && toolOf(agent) !== null,
     loud = ["blocked", "wrong"].includes(state);
   const face = v_flex()
     .id(`${id}-face`)
@@ -228,14 +227,14 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }, doing) {
             card: id,
             turn: i,
             entries: view.log.entries,
-            tool: works ? (step === TO_SHIP.id ? LAST.id : step) : null,
+            step,
           }),
         )
         .when(loud, (e) =>
           e.child(
             div()
               .absolute()
-              .left(signAt(bodyOf(agent)))
+              .left(signAt(bodyOf(agent), poseOf(agent) === "waves"))
               .top(1)
               .child(stateMark(t, state)),
           ),
@@ -345,12 +344,12 @@ export function hqCard(t, view, room, doing) {
     .children(line.floors.map(floor))
     .children(line.titles.map((step) => title(t, step)))
     .children(line.places.map((place, i) => one(t, view, place, i, pace, row, doing)));
-  const itself = hq && { app: hq.program, name: "hq", state: "working", wears: wearsAt(hq.address) };
-  const own = hq
-    ? drawn(t, itself, { size: BIG, id: "hq", card: "agent-hq", turn: 0, entries: [], tool: toolOf({ hq: true }) })
-    : [];
+  // The others are all to its right, and so whoever reported last is.
+  const looks = reporterOf(line.places.map(({ agent }) => agent)) ? "right" : "stands",
+    itself = hq && { app: hq.program, name: "hq", state: "working", hq: true, looks, wears: wearsAt(hq.address) };
+  const own = hq ? drawn(t, itself, { size: BIG, id: "hq", card: "agent-hq", turn: 0, entries: [] }) : [];
   const says = div().font_medium().text_color(t.foreground).whitespace_nowrap().child("HQ");
-  // On the same line as the first row, or alone over the rest.
+  // On the same line as the first row, or alone over the rest, where its tail starts at the edge the words do.
   const who = !hq
     ? []
     : beside
@@ -369,12 +368,19 @@ export function hqCard(t, view, room, doing) {
                 .text_size(SMALL),
             ),
         ]
-      : [h_flex().gap(24).items_center().children(own).child(says.text_size(GOAL))];
+      : [
+          h_flex()
+            .pl(6)
+            .gap(24)
+            .items_center()
+            .children(own)
+            .child(says.mb(2 * RAISED).text_size(GOAL)),
+        ];
   const body = (beside ? h_flex().items_start().gap(HEAD_GAP) : v_flex().gap(4))
     .px(AGENT_X)
     .pb(EDGE)
     // Alone on top, HQ has its own hat clear of the edge too.
-    .pt(hq && !beside ? Math.max(AGENT_Y, Math.ceil(reaches(itself, BIG)) + EDGE / 2) : AGENT_Y)
+    .pt(hq && !beside ? Math.max(AGENT_Y, Math.ceil(reaches(itself, BIG)) + EDGE) : AGENT_Y)
     .children(who)
     .child(others);
   if (!hq) return div().id("agent-line").w(room).flex_none().rounded(box).bg(fill).child(body);

@@ -1,13 +1,15 @@
 // What an agent's little character does on its card, where it stands on its steps (home-cards.js). It's asleep once the agent
-// has been idle for a while, and it holds still as it sleeps, since here only work moves. Under your pointer it opens one eye. When a job
+// has been idle for a while, and it holds still as it sleeps, since here only work moves. As it comes to a step it does what its animal does at work, twice,
+// and then holds that still (animal-moves.js). Under your pointer one asleep opens an eye. When a job
 // that took hours goes live it hops with its arms up, once, and only if you're there to see it. With less motion asked for
-// it puts its arms up and stays on the ground. Who it is, what it wears and holds and when it's asleep are in shared/figure.js, for the hills too.
+// it puts its arms up and stays on the ground. Who it is, what it does and wears and when it's asleep are in shared/figure.js, for the hills too.
 //
 // To change it: LONG is how long a job has to take to be worth a hop, and CHEERS who hops:
 // "own" is the one whose work it was, and "all" every one that's awake, one after the other like a wave in a stadium.
 
 import { div } from "gpui-kit";
-import { asleep, bodyOf, dressed, inHand, zs } from "./shared/figure.js";
+import { MOVES, frameOf, stillOf } from "./shared/animal-moves.js";
+import { bodyOf, dressed, poseOf, zs } from "./shared/figure.js";
 import { holiday } from "./shared/holidays.js";
 import { HELD, isStill } from "./shared/motion.js";
 import { CHECKED_MS } from "./shared/steps-view.js";
@@ -17,8 +19,8 @@ import { lengthOf } from "./shared/ship-times.js";
 const LONG = 3 * 3_600_000,
   /** @type {string} */
   CHEERS = "own";
-// As it comes to a step it uses that twice, down and up again, and then holds it still.
-const USES = { low: 4, ms: 130, from: 480, apart: 300 };
+// Its second drawing is there for `ms`, twice, the first time so long after it set out.
+const WORKS = { from: 480, ms: 260, apart: 520 };
 // A walk to the next step. Slower than a control's motion, since nobody is waiting on it and it should be seen. The step it
 // leaves gets its check first.
 export const WALK = { duration: 600, delay: CHECKED_MS, easing: "ease-in-out" };
@@ -58,59 +60,38 @@ const between = (id, on, from, to, el) => {
   return shown("from", from === null || on, from).child(shown("to", to === null || !on, to).child(el));
 };
 
-function holds(t, tool, who, { size, id }) {
-  const { left, top, el: own } = inHand(tool, who, size),
-    pace = t.motion?.walks?.(`tool-${id}`, tool, { duration: USES.from + 2 * USES.apart }) ?? HELD,
-    // What it moves in is only there while it's used, and one draw before, since Herdr moves nothing it hasn't drawn yet. At rest these and
-    // the other poses were 600 of the 1,700 parts Herdr laid out for Home at each press (2026-12-25).
-    used = pace !== HELD && !isStill(),
-    uses = used && (t.motion.here?.(`used-${id}`) ?? true);
-  // Each use is two moves on two boxes, one down and one up again, as a hop is.
-  const moved = (name, to, delay, easing, el) =>
-    div()
-      .id(`${id}-tool-${name}`)
-      .absolute()
-      .left(0)
-      .top(uses ? to : 0)
-      .transition("top", uses ? { duration: USES.ms, delay, easing } : HELD)
-      .child(el);
+// One at work, `drawn` by the name of its drawing. What it moves between is only there while it does, and one draw before, since Herdr moves nothing it hasn't
+// drawn yet. At rest these and the other poses were 600 of the 1,700 parts Herdr laid out for Home at each press (2026-12-25).
+function works(t, { animal }, step, id, drawn) {
+  const own = drawn("works"),
+    pace = t.motion?.walks?.(`works-${id}`, step, { duration: WORKS.from + 2 * WORKS.apart }) ?? HELD;
+  if (!animal || pace === HELD || isStill()) return own;
+  const on = t.motion.here?.(`worked-${id}`) ?? true,
+    still = stillOf(animal),
+    other = MOVES[animal].goes.map((one) => frameOf(one).as).find((as) => as !== still && !as.endsWith("-left")),
+    [once, twice] = [0, 1].map((i) => WORKS.from + i * WORKS.apart),
+    part = (name, from, to, as) => between(`${id}-works-${name}`, on, from, to, drawn(as));
   return div()
-    .absolute()
-    .left(left)
-    .top(top)
-    .child(
-      !used
-        ? own
-        : [0, 1].reduce((el, i) => {
-            const from = USES.from + i * USES.apart;
-            return moved(
-              `up-${i}`,
-              -USES.low,
-              from + USES.ms,
-              "ease-out",
-              moved(`down-${i}`, USES.low, from, "ease-in", el),
-            );
-          }, own),
-    );
+    .relative()
+    .size_full()
+    .children([
+      part("first", null, once, still),
+      part("once", once, once + WORKS.ms, other),
+      part("again", once + WORKS.ms, twice, still),
+      part("twice", twice, twice + WORKS.ms, other),
+      part("last", twice + WORKS.ms, null, still),
+    ]);
 }
 
-// `body()` draws its icon as it is, `size` its square, `id` its own on this page, `card` its card's, and `turn` its place among them. `tool` is the step it works on, by its id, or null.
-export function character(t, agent, body, { size, id, card, turn, entries, arrived = true, tool = null }) {
+// `body()` draws its icon as it is, `size` its square, `id` its own on this page, `card` its card's, and `turn` its place among them. `step` is the one its work is at, by its id, or null.
+export function character(t, agent, body, { size, id, card, turn, entries, arrived = true, step = null }) {
   const who = bodyOf(agent),
     faced = Boolean(who),
     box = div().relative().size(size).flex_none(),
     today = faced ? holiday() : null,
-    drawn = (name) => dressed(t, who, name, body, size, today, agent.wears),
-    stands = () => {
-      const own = drawn("stands");
-      return tool && faced
-        ? div()
-            .relative()
-            .size_full()
-            .child(own)
-            .child(holds(t, tool, who, { size, id }))
-        : own;
-    };
+    drawn = (name) => dressed(t, who, name, body, size, today),
+    does = poseOf(agent),
+    stands = () => (does === "works" ? works(t, who, step, id, drawn) : drawn(does));
   const hop = `hop-${id}`,
     live = cheeredAt(entries, agent.name),
     fresh = (t.motion?.walks?.(`live-${id}`, live, { duration: WAITS }) ?? HELD) !== HELD;
@@ -119,7 +100,7 @@ export function character(t, agent, body, { size, id, card, turn, entries, arriv
       t.motion?.walks?.(hop, fresh && !arrived ? (t.motion.places.get(hop)?.place ?? null) : live, {
         duration: LASTS,
       }) ?? HELD,
-    sleeps = asleep(agent),
+    sleeps = does === "nap",
     cheers = !sleeps && pace !== HELD;
   if (sleeps) {
     const peeks = Boolean(t.motion?.has(card) || t.motion?.has(`${card}-lift`));
@@ -128,7 +109,7 @@ export function character(t, agent, body, { size, id, card, turn, entries, arriv
       .children(peeks ? [] : zs(size, today, lookOf(t).faint));
   }
   if (!cheers) return box.child(faced ? stands() : body());
-  // Its other poses and what it hops in are there from one draw before the hop, as its tool's are (`holds`).
+  // Its other poses and what it hops in are there from one draw before the hop, as those of its work are.
   const hops = t.motion.here?.(`hops-${id}`) ?? true;
   const late = AFTER_WALK + (CHEERS === "all" ? turn * APART : 0),
     down = late + ARMS_DOWN;

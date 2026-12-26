@@ -183,8 +183,7 @@ const median = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length 
 
 // Light, which is meant to be behind words, and one on its way round, whose ink is wherever it has got to.
 const isGlow = ({ kind, says }) => kind === "icon" && /\/(light-\w+-\w+|bead)\.svg$/.test(says),
-  isTurning = ({ says }) => /\/(spinner|ring)\.svg$/.test(says),
-  isWorn = ({ says }) => /-wears-/.test(says); // What an agent has on, a drawing of its own over its icon.
+  isTurning = ({ says }) => /\/(spinner|ring)\.svg$/.test(says);
 
 // A doc's code, and its colors: the same words laid over it, each line set in by spaces. So much of that mixes that there it can come out as
 // anything, and nothing over it is told.
@@ -230,12 +229,9 @@ const besideOf = (icon, leaves) =>
     )
     .sort((a, b) => a.gap - b.gap);
 export function offLine(leaves) {
-  // What it has on hides a part of it, so neither tells where it stands.
-  const dressed = new Set(leaves.filter(isWorn).map(({ within }) => within?.[1])),
-    isDressed = (icon) => isWorn(icon) || (icon.within && dressed.has(icon.within[1]));
   const seen = [];
   for (const icon of leaves) {
-    if (icon.kind !== "icon" || !icon.ink || isGlow(icon) || isTurning(icon) || isDressed(icon)) continue;
+    if (icon.kind !== "icon" || !icon.ink || isGlow(icon) || isTurning(icon)) continue;
     const near = besideOf(icon, leaves)[0]?.one;
     const middle = near && middleOf(near);
     if (middle == null) continue;
@@ -482,7 +478,7 @@ const STANDS = /^(Went wrong|Working|Waiting|Shipped|Finished)$/,
 export function twoLooks(leaves) {
   const seen = new Map();
   for (const icon of leaves) {
-    if (icon.kind !== "icon" || !icon.ink || isGlow(icon) || isWorn(icon)) continue;
+    if (icon.kind !== "icon" || !icon.ink || isGlow(icon)) continue;
     const name = icon.says
         .split("/")
         .pop()

@@ -433,25 +433,24 @@ test("while one look is under way no other starts, and one that never came back 
   assert.equal(asks, 2);
 });
 
-test("a card is as tall as what it says and as the one beside it, and the agent holds what its step takes, but not asleep", async () => {
+test("a card is as tall as what it says and as the one beside it, and the agent does what its animal does at work, but not asleep", async () => {
   const page = await home(
       [
-        agent("short", "working", { says: "Moving the menu" }),
+        agent("short", "working", { says: "Moving the menu", wears: "wolf" }),
         agent("beside", "working", {
           task: "A calmer menu that keeps its place while you sign in, on every page and at every size",
           says: "Go on",
         }),
-        agent("naps", "idle", { steps: stepsOf({ now: "review", done: ["build"] }) }),
+        agent("naps", "idle", { wears: "cat", steps: stepsOf({ now: "review", done: ["build"] }) }),
         agent("other"),
-        agent("bare", "blocked", { steps: null, says: "Which one?" }),
+        agent("bare", "blocked", { steps: null, says: "Which one?", wears: "bear" }),
       ],
       { width: 1000 }, // Two of them to a row.
     ),
     tall = (name) => find(page.draw(), `face-${name}`).calls.find(([call]) => call === "h")[1][0],
-    holds = (name) => [
-      ...new Set(findAll(walker(page, name), (n) => /tool-/.test(n.arg ?? "")).map((n) => /tool-(\w+)/.exec(n.arg)[1])),
-    ];
+    does = (name) =>
+      /animal-(\S+)\.svg/.exec(findAll(walker(page, name), (n) => /animal-/.test(n.arg ?? ""))[0].arg)[1];
   assert.equal(tall("short"), tall("beside"));
   assert.ok(tall("bare") < tall("short"), "no empty band");
-  assert.deepEqual([holds("short"), holds("bare"), holds("naps")], [["hammer"], [], []]);
+  assert.deepEqual(["short", "bare", "naps"].map(does), ["wolf-howls", "bear-calls", "cat-naps"]);
 });

@@ -65,7 +65,7 @@ const NOT_ALONE = {
   "choiceRows, choiceWords, pickWords, checkMark, letterAt": "in a question's card",
   "Pieces, withButton, freshFill, Colored, CodeColors, drawColors, linkTips": "in a doc",
   "softly, softMark, wetOver, codeMarks, codeStrikes": "in what changed in a doc",
-  "inHand, zs, dressed": "on the figures of Home's page and the hills",
+  "zs, dressed": "on the figures of Home's page and the hills",
   "programMark, smallAnimal, centered, faced, metal": "in the buttons and the icons",
   tabName: "in the row over a page",
   cornersOver: "in a picture's round corners, and on Today's front page",
@@ -785,19 +785,6 @@ test("one state or one session with two icons is found, and one name for two thi
   assert.deepEqual(found(twoLooks, session(true, "claude-30")), [], "in another size");
   assert.deepEqual(found(twoLooks, session(true, "file-text")), [], "a doc of that name");
   assert.deepEqual(found(twoLooks, session(false, "opencode-14")), [], "parts have made-up sessions of their own");
-  // What it wears is a drawing of its own over the icon (shared/program-mark.js), by whoever is free on that made-up day.
-  const worn = (n, part, wears, top = 3) => [
-    ...one(n, part, "claude-14", "tax", { page: true, within: [n, `box ${n}`] }),
-    leaf(n + 2, "icon", `mods/x/claude-wears-${wears}-14.svg`, [[1, top + n * 12, 10, 4]], {
-      part,
-      row: [n],
-      page: true,
-      within: [n + 2, `box ${n}`],
-    }),
-  ];
-  assert.deepEqual(found(twoLooks, [...worn(0, "Home", "raccoon"), ...worn(3, "Hills", "cat")]), []);
-  const hat = worn(1, "Home", "hat", 2);
-  assert.deepEqual(found(offLine, hat), [], "a hat covers the top of what it's on");
 });
 
 test("a session's name under a question that wraps is no next sentence of it", () => {

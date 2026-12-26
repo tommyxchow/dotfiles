@@ -93,7 +93,7 @@ test("each walks as its own harness's character, one that isn't known as Claude'
   );
 });
 
-test("HQ walks in its cap, and nobody else is dressed", () => {
+test("HQ flies along, and nobody else is dressed", () => {
   const app = { icon: "icons/claude.svg" },
     its = { ...log([...day(0, 24).map((one, i) => ({ ...one, by: i % 2 ? "hq" : "nav" })), ...day(1, 2)]) };
   its.apps.names = new Map([
@@ -104,10 +104,10 @@ test("HQ walks in its cap, and nobody else is dressed", () => {
   const { crew } = new Parade().look(its, cx, true, NOON);
   const worn = findAll(
     { children: [parade(theme(), { says: "24 shipped", crew, walks: true }, { width: 900, left: 0 })] },
-    (n) => /wears/.test(n.arg ?? ""),
+    (n) => /wears|animal/.test(n.arg ?? ""),
   );
   assert.deepEqual(
     worn.map(({ arg }) => arg),
-    ["mods/tc-docs/claude-wears-cap.svg"],
+    ["mods/tc-docs/animal-dragon-right.svg"],
   );
 });

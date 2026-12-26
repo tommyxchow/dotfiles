@@ -101,25 +101,27 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   under `night`. The sky's own colors, with where the sun glows, are in `town-sky.js`, and `node herdr-app/draw-sky.mjs` draws its pictures again. A test
   holds the night dark, and whoever stands there clear of the ground's color all day.
 - **Who stands there** is HQ and every other session, each the same figure as on Home. `shared/figure.js` alone says who one is, what it wears, the
-  day's hat, the tool for its step and when it's asleep, and both take it from there, which `figure.test.mjs` holds them to for every step, state and
-  holiday. What only the hills have is `WORKS` in `town-crew.js`: what a tool is used on at each step, and where it goes as the town moves. At rest a tool
-  always lies on its work, since a hammer held up says nothing in a still picture. One that needs you waves. Resting on one opens the card of its row,
-  and a right click that row's menu. What they say is the `SAYINGS` list, once a day each. To stop that, empty the list.
+  day's hat, what it does and when it's asleep, and both take it from there, which `figure.test.mjs` holds them to for every state and
+  holiday. Nobody holds a tool: the step is in words beside each. At work each does what only its animal does, as `MOVES` in
+  `shared/animal-moves.js` has it: the dog digs, the wolf howls. The first drawing of a move is its still picture, so that one has to say it alone. One that waits looks round, one at
+  rest lies down, and one that needs you calls. Resting on one opens the card of its row, and a right click that row's menu. What they say is the `SAYINGS` list, once a day each. To stop that, empty the list.
 - **Who each one is** comes from `CREW` in `shared/worn.js`: an animal everyone knows, which is its picture everywhere too, whatever program or model it
-  runs, so the lion in the list is the lion on the hills. The program and model are words in its card. The
-  first eight come round again and again, and the other eight only stand in while more run at once, so no two on screen are ever the same. A session
+  runs, so the lion in the list is the lion on the hills. The program and model are words in its card. One is
+  drawn by chance from the first fifteen that are free, the best known, and one new agent in eight is a rarer guest (`COMMON` and `RARELY`), as are all once
+  those are taken. So no two on screen are ever the same, and the chance comes from the session itself, so every panel gets the same answer. A session
   keeps its own for as long as it exists: the sidebar shares it (`tc.side.worn`) and puts it on the session as the label `tc.character`, which is also
-  how a terminal finds it, with `hc ls --label tc.character=wolf`. To change a name, change it there. HQ is HQ and has a captain's
-  cap nobody else has (`HQ_WEARS`), on its program's own figure, with the day's hat on top of it, and one that another agent started to help it has none.
+  how a terminal finds it, with `hc ls --label tc.character=wolf`. To change a name, change it there. HQ is HQ and is
+  the dragon of the Chinese zodiac, which nobody else is (`HQ_WEARS`), jade and gold and never red, and one that another agent started to help it isn't one. It never sleeps, and it looks toward whoever
+  reported last (`reporterOf` in `figure.js`). Beside a name it's its face alone, since a long body is a line at 14.
   One of Claude's in the cloud is one of them too, by its row's id in place of an address, and no agent here is ever the same one (`elsewhere` in `agents.js`). It has no terminal for the label, so
   `cloud.js` keeps which it is (`cloud.animals`). It doesn't walk the hills, where everyone goes by what a terminal here says.
-- **How an animal is drawn** is in `shared/animals.js`, from six drawings each in `tc-docs`: `animal-lion-14.svg` beside a name, and `stands`, `naps`,
-  `peeks`, `calls` and `ghost` for Home and the hills, which also have `steps`, those that look to the `-left`, `rests` and the frames of each trick. Each is told by its outline and one part drawn larger than life, like a mane or a horn, since that's
-  all that's left of it at 14. `program-mark.test.mjs` holds them to whole pixels, an edge that shows on a dark and a light window, no two alike, and no color near a state's, and `town.test.mjs` to standing out from the grass of every hour and season, which the thin dark edge around each is for.
+- **How an animal is drawn** is in `shared/animals.js`, from its drawings in `tc-docs`: `animal-lion-14.svg` beside a name, and `stands`, `naps`,
+  `peeks`, `looks`, `calls` and `ghost` for Home and the hills, which also have `steps`, those that look to the `-left` and the frames of its moves. Each is told by its outline and one part drawn larger than life, like a mane or a horn, since that's
+  all that's left of it at 14. One of the sea has its patch of water or its floe in every drawing, so it never stands on grass. `program-mark.test.mjs` holds them to whole pixels, an edge that shows on a dark and a light window, no two alike, and no color near a state's, and `town.test.mjs` to standing out from the grass of every hour and season, which the thin dark edge around each is for.
 - **The animals live on all of the hills**, by `tc-side/town-roam.js`: each has its own place in the row at the front, and `SPOTS` is where else one can be, by the
-  house, the tree and the road, up the hill or at the water. Every 75 to 105 seconds one of them walks to another spot or does the one thing only it does (`TRICKS` in
-  `town-tricks.js`), and one whose work ships does that at once. A walk is a straight line at 4 steps a second between two drawings, with no path to find, and nobody stops on
-  somebody else. One that needs you hurries back to the row. HQ never goes. A step draws the view with whoever stands there and nothing else, and there's
+  house, the tree and the road, up the hill or at the water. Every 75 to 105 seconds one of them walks to another spot or does its trick (`OWN` in
+  `town-tricks.js`, or else its move at work), and one whose work ships does that at once. A walk is a straight line at 4 steps a second between two drawings, with no path to find, and nobody stops on
+  somebody else. Those of the sea have spots of their own in the bay, and go under and come up there instead of walking. One that needs you hurries back to the row. HQ never goes. A step draws the view with whoever stands there and nothing else, and there's
   none in a scroll, with the processor full, while words of yours lie in a box, or out of sight. To have less of it, raise `OFTEN.walks`.
 - **A session's name is in plain words wherever a person reads it**, `calm-antivirus` as "Calm antivirus", through `called` in `shared/hq.js`. The name
   itself stays in all that is sent, matched or searched, and `toldAs` is for words to an agent. `shared/who.js` puts the two names together: the task
@@ -162,8 +164,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   where each section goes, so that's where one is moved or taken out. The narrow column's sit two abreast on a narrower page, half of them each, and with none in it the wide one has the whole page.
   `commits.mjs` reads your commits by day and repo, and `home-grid.js` turns them into the weeks of squares.
   An agent's card, on the Agents page, says
-  what it's for, what it's doing, what it finished last and its step, and is as tall as that takes or as the one beside it. Its character
-  holds what the step takes (`TOOLS` in `shared/figure.js`, drawn in `tool-*.svg`; `characters.js` only moves it). Home has each agent once: `home-hq.js` draws the five steps as one line,
+  what it's for, what it's doing, what it finished last and its step, and is as tall as that takes or as the one beside it. Its animal
+  does its move twice as it comes to a step, and then holds still (`characters.js`). Home has each agent once: `home-hq.js` draws the five steps as one line,
   with every session at the step its work is at and what it's doing under its name, HQ at its head, what's ready but not pushed under "To ship", and those with no known steps under "Other".
   One whose question is on a card at the top only says it waits. At the right end of the headline's row `home-numbers.js` has a few of today's numbers that no other part of Home says, each a word that opens its page; they go one by one before a word of the headline is cut. `home-opened.js` is the card that opens from either. The card that opens on it, and every hover card about an agent,
   holds only whole things: whole sentences of what it said last, the whole of the picture it saved, and no code. `home-looks.js` keeps the CI
@@ -370,8 +372,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   session has closed. A running session's comes from Herdr, and a closed one's from the activity log, through `shared/harness.js`.
   Draw a program's icon only through `programMark` in `shared/program-mark.js`, or `appIcon` over it. Herdr's `image()` mixes the edges of a drawing toward black, a gray line around it, and `svg()` in one color doesn't.
   So Claude's and OpenCode's are our own drawings, one a size, with every edge on a whole pixel, and a new size needs a new one: `program-mark.test.mjs` checks them.
-  An agent's picture beside its name is its animal instead, once its program has gone through `dressedAs` in `shared/who.js`, and HQ's icon has its cap on. The cap is drawn anew at 14,
-  one for either harness, since the big one made smaller is a smudge. Activity has the program's plain icon, since an animal has had many tasks by then,
+  An agent's picture beside its name is its animal instead, once its program has gone through `dressedAs` in `shared/who.js`, and HQ's is its dragon. Each is drawn anew at 14,
+  since the big one made smaller is a smudge. Activity has the program's plain icon, since an animal has had many tasks by then,
   but for HQ, which is always the same one (`wornIn`).
 - **What Tommy uses is counted by `shared/use-count.js`**, which `tc-tabs` loads for every panel, and `node herdr-app/used.mjs` prints the list
   (`off` and `on` switch it). It listens where Herdr's elements take `on_click`, `on_mouse_down` and `id`, on the prototype they all share, so a new button

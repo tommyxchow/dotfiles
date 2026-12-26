@@ -9,6 +9,7 @@ const { NEEDS, WORK } = await loadMod("../shared/home-data.js"),
   { textPx } = await loadMod("../shared/lines.js"),
   { CHARACTERS, overhead, reaches } = await import("../../shared/figure.js"),
   { HOLIDAYS } = await import("../../shared/holidays.js"),
+  { HQ_WEARS } = await import("../../shared/worn.js"),
   { plainly } = await import("../../shared/titles.js"),
   { putFirst } = await loadMod("../shared/who.js"),
   { WORN } = await loadMod("../shared/worn.js"),
@@ -318,7 +319,7 @@ test("on any day the highlight in HQ's line clears the tallest hat, a tool and a
     const { top, tall } = lineOf(on);
     for (const icon of Object.keys(CHARACTERS))
       assert.ok(top - reaches({ app: { icon } }, 30, on) >= 6, `${icon} on ${on?.name}`);
-    assert.ok(top - overhead(30, on) >= 6 && overhead(30, on) >= 5, "and what it holds, which reaches 5 over it");
+    assert.ok(top - overhead(30, on) >= 6 && overhead(30, on) >= 5, "and the tallest of them at work");
     assert.equal(tall - top - 25 - 5 - 5 * 16, 4, "a last line's own box has 2 more under its descenders");
   }
   const page = (await home([agent("one"), agent("asks", "blocked")])).draw(),
@@ -430,26 +431,25 @@ test("the steps are as wide as each other where the names allow it, and one alon
   assert.ok(Math.abs(x + w / 2 - (floor.x + floor.w / 2)) <= 1);
 });
 
-test("HQ has its cap on there, with room over it for the hat of any day, beside the line and over it", async (t) => {
+test("HQ's dragon is there, with room over it for the hat of any day, beside the line and over it", async (t) => {
   t.mock.timers.enable({ apis: ["Date"] });
   const year = Array.from({ length: 366 }, (_, i) => new Date(2027, 0, 1 + i, 12)),
     days = [new Date(2027, 5, 9, 12), ...HOLIDAYS.map(({ on }) => year.find(on))];
   for (const now of days)
-    for (const icon of Object.keys(CHARACTERS))
-      for (const width of [1490, 420]) {
-        t.mock.timers.setTime(now.getTime());
-        const page = await home([agent("one"), agent("two"), agent("three")], {
-            width,
-            terminals: [{ ...HQ, program: { agent: true, icon } }],
-          }),
-          card = find(page.draw(), "agent-hq-card"),
-          own = findAll(card, (n) => /claude-wears-cap\.svg$/.test(n.arg ?? "")),
-          // All that's padded over it, down from the card's edge.
-          over = findAll(card, (n) => findAll(n, (one) => one === own[0]).length)
-            .map((n) => style(n, "pt") ?? 0)
-            .reduce((sum, pt) => sum + pt, 0),
-          needs = reaches({ app: { icon }, wears: "cap" }, 36);
-        assert.equal(own.length, 1, `${icon} on ${now.toDateString()}`);
-        assert.ok(over >= needs + 4, `${icon} at ${width} on ${now.toDateString()}: ${over} for ${needs}`);
-      }
+    for (const width of [1490, 420]) {
+      t.mock.timers.setTime(now.getTime());
+      const page = await home([agent("one"), agent("two"), agent("three")], {
+          width,
+          terminals: [HQ],
+        }),
+        card = find(page.draw(), "agent-hq-card"),
+        own = findAll(card, (n) => /animal-dragon-(stands|right|ghost)\.svg$/.test(n.arg ?? "")),
+        // All that's padded over it, down from the card's edge.
+        over = findAll(card, (n) => findAll(n, (one) => one === own[0]).length)
+          .map((n) => style(n, "pt") ?? 0)
+          .reduce((sum, pt) => sum + pt, 0),
+        needs = reaches({ wears: HQ_WEARS }, 36);
+      assert.equal(own.length, 1, now.toDateString());
+      assert.ok(over >= needs + 4, `at ${width} on ${now.toDateString()}: ${over} for ${needs}`);
+    }
 });

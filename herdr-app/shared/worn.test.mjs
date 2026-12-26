@@ -1,7 +1,7 @@
 // Tests for worn.js. Run: node --test herdr-app/shared/worn.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CREW, REGULARS, THINGS, characterOf, labelOf, thingOf, wornBy } from "./worn.js";
+import { COMMON, CREW, HQ_WEARS, THINGS, characterOf, isAnimal, labelOf, thingOf, wornBy } from "./worn.js";
 
 const agents = (...names) => names.map((name, i) => ({ address: `t-${name}`, name, born: i })),
   many = (n) => agents(...Array.from({ length: n }, (_, i) => `job-${i}`)),
@@ -9,7 +9,7 @@ const agents = (...names) => names.map((name, i) => ({ address: `t-${name}`, nam
 
 test("no two characters share a name, before or now, or could be typed for each other, and none is a word that means something else here", () => {
   const all = CREW.flatMap(({ name, was }) => [name.toLowerCase(), ...was]);
-  assert.equal(new Set(all).size, 3 * CREW.length);
+  assert.equal(new Set(all).size, all.length);
   const apart = (a, b) => {
     let row = [...b, ""].map((_one, i) => i);
     for (const [i, letter] of [...a].entries())
@@ -32,8 +32,12 @@ test("no two characters share a name, before or now, or could be typed for each 
   }
 });
 
-test("the regulars come first, no two are ever the same one, and past the last there's none", () => {
-  assert.deepEqual(new Set(things(wornBy(many(REGULARS)))), new Set(THINGS.slice(0, REGULARS)));
+test("no two are ever the same one, a common one or a rare one is never missing while the other is free, and past the last there's none", () => {
+  for (const n of [COMMON, COMMON + 1, THINGS.length - 1]) {
+    const some = things(wornBy(many(n)));
+    assert.equal(some.length, n);
+    assert.equal(new Set(some).size, n);
+  }
   assert.deepEqual(new Set(things(wornBy(many(THINGS.length)))), new Set(THINGS));
   const full = wornBy(many(THINGS.length + 5));
   assert.equal(things(full).length, THINGS.length);
@@ -41,12 +45,38 @@ test("the regulars come first, no two are ever the same one, and past the last t
   assert.equal(wornBy(many(THINGS.length + 5), full), full, "and with nothing free there's nothing to write");
 });
 
-test("alone it goes by the name, so the same job has the same one on another day", () => {
-  for (const name of ["loading", "sleight", "Fix the year in the footer", ""]) {
-    const [one] = things(wornBy(agents(name)));
-    assert.ok(THINGS.slice(0, REGULARS).includes(one));
-    assert.deepEqual(things(wornBy([{ address: "elsewhere", name, born: 9 }])), [one]);
-  }
+test("the common ones come seven times out of eight, each about as often as another, and a rare guest the eighth", () => {
+  const n = 8000,
+    came = Map.groupBy(
+      Array.from({ length: n }, (_, i) => things(wornBy([{ address: `term-${i}`, born: 1.7e12 + 40_009 * i }]))[0]),
+      (one) => one,
+    ),
+    often = (one) => came.get(one)?.length ?? 0,
+    rare = THINGS.slice(COMMON);
+  assert.deepEqual(rare, ["fox", "koala", "penguin", "seal", "raccoon", "capybara", "octopus", "narwhal"]);
+  const share = rare.reduce((sum, one) => sum + often(one), 0) / n;
+  assert.ok(Math.abs(share - 1 / 8) < 0.02, `a rare one ${share}`);
+  for (const [some, part] of [
+    [THINGS.slice(0, COMMON), 7 / 8 / COMMON],
+    [rare, 1 / 8 / rare.length],
+  ])
+    for (const one of some) assert.ok(Math.abs(often(one) / n / part - 1) < 0.3, `${one} ${often(one)}`);
+});
+
+test("which one is by chance and not by its name, and the same for whoever asks before it's written down", () => {
+  const born = 1.7e12,
+    one = wornBy([{ address: "here", name: "loading", born }]);
+  assert.deepEqual(wornBy([{ address: "here", name: "another name", born }]), one);
+  const days = Array.from({ length: 30 }, (_, i) =>
+    things(wornBy([{ address: "here", name: "loading", born: born + 86_400_000 * i }])),
+  );
+  assert.ok(new Set(days.flat()).size > 8, "the same job is somebody else on another day");
+});
+
+test("HQ is a dragon, which no agent is", () => {
+  assert.equal(HQ_WEARS, "dragon");
+  assert.ok(!isAnimal(HQ_WEARS));
+  assert.equal(characterOf(HQ_WEARS), null);
 });
 
 test("nobody changes as others come and go, or gets a new name, or is missing for a moment", () => {
@@ -61,12 +91,14 @@ test("nobody changes as others come and go, or gets a new name, or is missing fo
   assert.equal(wornBy([{ ...all[0], name: "another" }], first)["t-job-0"], first["t-job-0"]);
 });
 
-test("once all the regulars have been here, a new one is the one that's been gone the longest", () => {
-  let worn = {};
-  for (let i = 0; i < REGULARS; i++) worn = wornBy([{ address: `a${i}`, name: `n${i}`, born: i }], worn);
-  assert.equal(new Set(things(worn)).size, REGULARS);
-  const next = wornBy([{ address: "next", name: "n7", born: 9 }], worn);
-  assert.equal(next.next, worn.a0);
+test("a new one is none of the last few that left while there's another", () => {
+  for (let i = 0; i < 200; i++) {
+    const gone = { a: "tiger", b: "wolf", c: "fox", d: "whale" },
+      { next } = wornBy([{ address: "next", born: i }], gone);
+    assert.ok(!Object.values(gone).includes(next), next);
+  }
+  const all = THINGS.slice(1).map((label, i) => ({ address: label, label, born: i }));
+  assert.equal(wornBy([...all, { address: "next", born: 99 }], { gone: "tiger" }).next, "tiger", "but there it is");
 });
 
 test("what its terminal says counts for more than what was written down, and of two that say the same the older has it", () => {
@@ -105,7 +137,7 @@ test("one that ran before the animals has the animal its old name became, and ne
     kept = Object.fromEntries(Object.entries(OLD).map(([was, [thing]]) => [was, thing]));
   assert.deepEqual(wornBy(ran.map((one) => ({ ...one, label: one.address }))), now, "by the label on its terminal");
   assert.deepEqual(wornBy(ran, kept), now, "by what the sidebar wrote down");
-  assert.deepEqual(new Set(things(wornBy(ran, kept))), new Set(THINGS), "and that's written down again");
+  assert.ok(things(wornBy(ran, kept)).every(isAnimal), "and that's written down again");
   const next = wornBy([{ address: "next", name: "job-0", born: 99 }], { gone: "scarf" });
   assert.notEqual(next.next, "wolf", "one that has gone still counts as here lately");
 });

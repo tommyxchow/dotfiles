@@ -6,8 +6,10 @@ import { findAll, loadMod, style } from "../test/fake-host.mjs";
 import { HQ_WEARS, THINGS } from "./worn.js";
 
 const { hasMark, programMark } = await loadMod("../shared/program-mark.js"),
-  { ANIMALS, RESTS } = await loadMod("../shared/animals.js"),
-  { TRICKS } = await loadMod("tc-side/town-tricks.js");
+  { ANIMALS } = await loadMod("../shared/animals.js"),
+  { nextOf } = await loadMod("tc-side/town-crew.js"),
+  { MOVES, drawingsOf, stillOf } = await loadMod("../shared/animal-moves.js"),
+  { drawingsOf: tricksOf } = await loadMod("tc-side/town-tricks.js");
 const drawings = new URL("../mods/tc-docs/", import.meta.url);
 
 test("Claude's and OpenCode's marks are our own at the sizes they're drawn, and Herdr's at any other", () => {
@@ -64,30 +66,26 @@ const far = (a, b) =>
   Math.hypot(...[1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)));
 
 test("every animal has each of its drawings, all of whole boxes on its grid", () => {
-  const poses = ["14", "calls", "ghost", "naps", "peeks", "stands", "stands-left", "steps", "steps-left"],
-    of = (thing) => [
-      ...poses,
-      ...(RESTS.has(thing) ? ["rests"] : []),
-      ...new Set((TRICKS[thing]?.goes ?? []).map((one) => [one].flat()[0])),
-    ];
+  const poses = ["14", "calls", "ghost", "looks", "naps", "peeks", "stands", "stands-left", "steps", "steps-left"],
+    of = (thing) => [...new Set([...poses, ...drawingsOf(MOVES[thing]), ...tricksOf(thing)])];
   assert.deepEqual(Object.keys(ANIMALS).sort(), THINGS.toSorted());
+  assert.deepEqual(Object.keys(MOVES).sort(), [...THINGS, HQ_WEARS].sort());
   assert.deepEqual(
     readdirSync(drawings)
-      .filter((name) => /^animal-/.test(name))
+      .filter((name) => /^animal-(?!dragon)/.test(name))
       .sort(),
-    THINGS.flatMap((thing) => [...new Set(of(thing))].map((pose) => `animal-${thing}-${pose}.svg`)).sort(),
+    THINGS.flatMap((thing) => of(thing).map((pose) => `animal-${thing}-${pose}.svg`)).sort(),
   );
   for (const thing of THINGS)
     for (const pose of of(thing)) {
       const name = `animal-${thing}-${pose}.svg`,
         source = readFileSync(new URL(name, drawings), "utf8"),
-        // The big ones have a thin edge around them, in a color of its own.
-        edge = pose === "14" ? 0 : 1,
-        [px, wide, tall] = edge ? [2, 36, 34] : [1, 14, 14],
+        [px, wide, tall] = pose === "14" ? [1, 14, 14] : [2, 36, 34],
+        // Each has a thin edge around it, in a color of its own, or a pale one would be lost on a light window and on a button.
         own = source.replace(/<path opacity="\.45" fill="#1d211c" d="[^"]+"\/>/, ""),
         all = boxes(name);
-      assert.match(source, edge ? /viewBox="-1 -1 38 35"/ : /viewBox="0 0 14 14"/, name);
-      assert.equal(own.length < source.length, Boolean(edge), name);
+      assert.match(source, px === 2 ? /viewBox="-2 -2 40 36"/ : /viewBox="-1 -1 16 16"/, name);
+      assert.ok(own.length < source.length, name);
       assert.equal(all.length, own.match(/M/g).length, `${name}: nothing but boxes`);
       for (const [, x, y, right, foot] of all)
         assert.ok(
@@ -97,8 +95,13 @@ test("every animal has each of its drawings, all of whole boxes on its grid", ()
         Math.max(...all.map(([, , , , foot]) => foot)) >= tall - (pose === "leaps" ? px : 0),
         `${name} stands on the ground`,
       );
-      if (pose === "stands")
-        assert.equal((tall - Math.min(...all.map(([, , y]) => y))) / px, ANIMALS[thing].tall, `${name}: its height`);
+      const high = (tall - Math.min(...all.map(([, , y]) => y))) / px,
+        { tall: stands, works = stands } = ANIMALS[thing];
+      if (pose === "stands") assert.equal(high, stands, `${name}: its height`);
+      if (pose === stillOf(thing))
+        assert.ok(works > stands ? high === works : high <= stands, `${name}: its height at work, ${high}`);
+      if (["looks", "peeks", "naps", "calls"].includes(pose))
+        assert.ok(high <= (pose === "calls" ? 16 : 15), `${name} is no taller than one at work`);
       if (pose.endsWith("-left")) {
         const other = cellsOf(name.replace("-left", ""), px),
           mirrored = [...cellsOf(name, px)].map(([at, fill]) => [
@@ -136,20 +139,32 @@ test("beside a name an animal's outline shows on a dark and a light window, and 
   }
 });
 
-test("so does every edge of HQ's cap", () => {
-  const files = readdirSync(drawings).filter((name) => /-wears-/.test(name));
-  assert.deepEqual(files, ["claude-wears-cap-14.svg", "claude-wears-cap.svg", "opencode-wears-cap-14.svg"]);
+test("HQ's dragon is all of whole boxes too, looks four ways with the same wave in each, and shows beside a name on a dark and a light window", () => {
+  const files = readdirSync(drawings).filter((name) => /^animal-dragon-/.test(name));
+  const looked = ["stands", "right", "up"].flatMap((look) => nextOf({ hq: true }, look));
+  assert.deepEqual(
+    files.sort(),
+    [...new Set(["14", "14-blinks", "ghost", ...looked, ...drawingsOf(MOVES.dragon)])]
+      .map((pose) => `animal-dragon-${pose}.svg`)
+      .sort(),
+  );
   for (const name of files) {
     const source = readFileSync(new URL(name, drawings), "utf8"),
-      size = name.endsWith("-14.svg") ? 14 : 36; // HQ is only ever drawn that big.
-    assert.match(source, new RegExp(`viewBox="0 0 ${size} ${size}"`), name);
-    for (const [, d] of source.matchAll(/ d="([^"]+)"/g))
-      assert.match(d, /^[MHVhvz\d -]+$/, `${name}: whole numbers and straight lines only`);
-    assert.doesNotMatch(source, /transform|stroke/, name);
+      [box, px] = /-14[.-]/.test(name) ? ["-1 -1 16 16", 1] : ["-2 -2 52 40", 2];
+    assert.ok(source.includes(`viewBox="${box}"`), name);
+    assert.match(source, /<path opacity="\.45"/, name);
+    for (const [, ...at] of boxes(name))
+      assert.ok(
+        at.every((n) => n % px === 0),
+        name,
+      );
   }
+  const small = [...cellsOf("animal-dragon-14.svg", 1).values()];
+  for (const { background } of THEMES)
+    assert.ok(small.filter((fill) => far(fill, background) > 60).length / small.length > 0.7, background);
 });
 
-test("beside words a session is its animal whatever it runs, HQ has its cap on, and one that's neither has its program's icon", () => {
+test("beside words a session is its animal whatever it runs, HQ its dragon, and one that's neither has its program's icon", () => {
   const art = (program, size) =>
     findAll(programMark(program, size, "#123456"), (n) => n.kind === "image" || n.kind === "svg").map((n) => n.arg);
   for (const icon of ["icons/claude.svg", "icons/opencode.svg", "icons/codex.svg", "icons/agent.svg", undefined]) {
@@ -160,14 +175,27 @@ test("beside words a session is its animal whatever it runs, HQ has its cap on, 
   }
   for (const who of ["claude", "opencode"]) {
     const program = { icon: `icons/${who}.svg`, wears: HQ_WEARS };
-    assert.deepEqual(art(program, 14), [`mods/tc-docs/${who}-14.svg`, `mods/tc-docs/${who}-wears-cap-14.svg`]);
+    assert.deepEqual(art(program, 14), ["mods/tc-docs/animal-dragon-14.svg"]);
+    assert.ok(hasMark({ wears: HQ_WEARS }));
     assert.deepEqual(art(program, 30), [`mods/tc-docs/${who}-30.svg`]);
     assert.deepEqual(art({ ...program, wears: null }, 14), [`mods/tc-docs/${who}-14.svg`]);
   }
 });
 
-test("no animal is in a status's color, or it would say one, and neither is HQ's cap", () => {
-  const files = readdirSync(drawings).filter((name) => /-wears-|^animal-/.test(name));
+test("one asleep has its eyes shut and one that peeks has them open", () => {
+  const eyes = (thing, pose) => [...cellsOf(`animal-${thing}-${pose}.svg`, 2)];
+  for (const thing of THINGS) {
+    const naps = new Map(eyes(thing, "naps")),
+      opened = eyes(thing, "peeks").filter(([at, fill]) => naps.get(at) !== fill);
+    assert.ok(
+      opened.some(([place]) => naps.has(place) && far(naps.get(place), "#2a2726") > 40),
+      thing,
+    );
+  }
+});
+
+test("no animal is in a status's color, or it would say one, and neither is HQ", () => {
+  const files = readdirSync(drawings).filter((name) => /^animal-/.test(name));
   for (const { needs, wrong, finished, working } of THEMES)
     for (const name of files)
       for (const [fill, x, y, right, foot] of boxes(name))

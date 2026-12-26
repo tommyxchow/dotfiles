@@ -1,5 +1,5 @@
 // The Bay's hills at the sidebar's bottom (town-scene.js), in a place of their own that's always as high, and on them the sessions that run now
-// (town-crew.js), HQ first, as they are on Home: one at work does what its step is, one that needs you waves, one long at rest is asleep. Each thing
+// (town-crew.js), HQ first, as they are on Home: one at work does what only its animal does, one that needs you calls, the rest lie down. Each thing
 // that shipped today is an oak. The list over it gives way (`gives` in sections.js), and where that's too short only the ground with whoever is on it
 // is there. Something small always goes on in it: while an agent works Herdr itself moves the stars, the water, the clouds and the like (town-alive.js), the cars
 // and the fog's edge creep, and now and then at night a star falls. All of it is livelier while the pointer rests there, and for a few seconds on
@@ -18,7 +18,7 @@ import { textPx } from "./shared/lines.js";
 import { ICON, ROW, isDark, lookOf, raised } from "./shared/look.js";
 import { trade } from "./shared/row-end.js";
 import { LIST_END } from "./parts.js";
-import { CHARACTERS, asleep, reaches } from "./shared/figure.js";
+import { asleep, poseOf, reaches, reporterOf } from "./shared/figure.js";
 import { holiday } from "./shared/holidays.js";
 import { NEXT, isStill, pop } from "./shared/motion.js";
 import { shippedIn } from "./shared/shipped.js";
@@ -27,21 +27,21 @@ import { tipOn } from "./shared/tip.js";
 import { FULL } from "./usage-foot.js";
 import { stateSaid, urgency } from "./shared/work-states.js";
 import { called } from "./shared/hq.js";
-import { airOf, beatOf, figure, poseOf, sizeOf, wideOf } from "./town-crew.js";
+import { airOf, beatOf, figure, nextOf, sizeOf } from "./town-crew.js";
 import { STEP, TownMoves, paceAt } from "./town-moves.js";
-import { HQ_WEARS } from "./shared/worn.js";
+import { HQ_WEARS, isAnimal } from "./shared/worn.js";
 import { asksFor } from "./shared/stalls.js";
 import { SEA, groundAt } from "./town-bay.js";
 import { clearOf, placed, slot, starSlots } from "./town-alive.js";
-import { Roam, landIn, spotsIn } from "./town-roam.js";
+import { Roam, asks, landIn, spotsIn } from "./town-roam.js";
 import { CELL, HIGH, asideIn, carsOf, carsOut, cellsIn, fogOf, layer, mix, scene } from "./town-scene.js";
 import { skyFile } from "./town-sky.js";
 import { chance, isNear } from "./town.js";
 
-const MOST = 7, // HQ and six more.
-  ROOM = 56, // For each with what it works on.
+const MOST = 12, // HQ and eleven more.
+  ROOM = 50, // For each, with room for what it does and for the dot of the next one that needs you.
   EDGE = 8,
-  ASIDE = [0, 1, 0, 1, 0, 1, 0]; // Each place is a little off its middle, or they'd stand there like buttons.
+  DOT = 5; // Cells before all but HQ, which that dot is in.
 const FOLD = { top: 8, right: 17, size: 24 }; // Where its button is.
 const placesIn = (wide) => Math.min(MOST, Math.floor((wide - 2 * EDGE) / ROOM));
 /** @type {Transition} */
@@ -56,19 +56,18 @@ const SAYS_TEXT = 12,
   LOWEST = (Math.round(groundAt(0)) - 3) * CELL - FEET, // so about here at the least.
   ROW_UP = 20, // Nobody in the row at the front stands higher than that.
   ALONE = LOWEST + 8 + HEAD + SAYS_HIGH + 2; // All of them, and one that says something, over where they stand.
-// How far one comes up over its feet, with what it wears and holds.
+// How far one comes up over its feet, as it works and with what it wears.
 const headOf = (pet) => {
   const size = sizeOf(pet);
   return size - airOf(pet) + Math.max(size / 6, Math.ceil(reaches(pet, size))) + 1;
 };
 const inFront = () => globalThis.window?.is_window_active?.() !== false;
 
-// How high its place is as the "town", as only the "pets" on their ground, or as nothing. At New Year's the hat on HQ's cap takes a few px
-// more than a bubble does, by whatever would be tallest, so it's as high whoever HQ is. HQ stands 2 over LOWEST at the most.
+// How high its place is as the "town", as only the "pets" on their ground, or as nothing. At New Year's HQ's hat can take a few px more than a bubble does.
+// HQ stands 4 over LOWEST at the most.
 export const placeOf = (form) =>
   form === "town" ? HIGH * CELL : form === "pets" ? Math.max(ALONE, hqTop()) : form === "shut" ? ROW + LIST_END : 0;
-const hqTop = () =>
-  LOWEST + 2 + Math.max(...Object.keys(CHARACTERS).map((icon) => headOf({ app: { icon }, hq: true, wears: HQ_WEARS })));
+const hqTop = () => LOWEST + 4 + headOf({ hq: true, wears: HQ_WEARS });
 
 // Where the sky over it starts: a little under the water's far edge, which covers its last row (draw-sky.mjs).
 export const HORIZON = SEA * CELL - 24;
@@ -110,10 +109,9 @@ export function placesOf(was, all, places) {
     ranked = pets
       .map((pet, i) => ({ ...pet, i, isNew: was.has(pet.address) ? 0 : 1 }))
       .sort((a, b) => urgency(b.state) - urgency(a.state) || a.isNew - b.isNew || a.i - b.i),
-    kindOf = (pet) => Object.values(poseOf(pet)).join(" "),
+    kindOf = (pet) => poseOf(pet),
     ofEach = new Set(new Map(ranked.toReversed().map((pet) => [kindOf(pet), pet])).values()),
-    asks = ({ state }) => state === "blocked",
-    order = (pet) => (asks(pet) ? 0 : ofEach.has(pet) ? 1 : 2),
+    order = (pet) => (pet.state === "blocked" ? 0 : asks(pet) ? 1 : ofEach.has(pet) ? 2 : 3),
     picked = ranked
       .toSorted((a, b) => order(a) - order(b))
       .slice(0, places - (lead ? 1 : 0))
@@ -554,7 +552,16 @@ export class TownStrip {
       return;
     }
     Object.assign(this, { form, pets, day });
-    this.places = placesOf(this.places, pets, placesIn(wide));
+    const front = placesIn(wide);
+    this.places = placesOf(this.places, pets, front);
+    // The rest are out on the land for as long as there's room, with a place past those at the front.
+    const outside =
+      form === "town"
+        ? pets
+            .filter(({ address, wears, state }) => !this.places.has(address) && isAnimal(wears) && !asks({ state }))
+            .slice(0, MOST - this.places.size)
+        : [];
+    outside.forEach(({ address }, i) => this.places.set(address, front + i));
     // HQ ends a turn at every message, so that's no news.
     const states = new Map(pets.filter(({ hq }) => !hq).map(({ address, state }) => [address, state])),
       ended = [...states].find(([one, state]) => ENDED.includes(state) && RAN.includes(this.states.get(one)));
@@ -566,6 +573,7 @@ export class TownStrip {
     else
       this.roam.settle({
         pets: this.standing(),
+        outside: outside.map(({ address }) => address),
         all: pets.map(({ address }) => address),
         home: (address) => homes.get(address),
         spots: spotsIn(wide, aside, EDGE),
@@ -574,6 +582,7 @@ export class TownStrip {
         may: this.mayIdle() && !isTyping() && Date.now() - this.cameAt > STANDS_FOR,
         still: isStill(),
       });
+    for (const { address } of outside) if (!this.roam.at.has(address)) this.places.delete(address);
     if (ended) this.roam.due = ended[0];
     // A draw has the light they last had, since only `lights` moves that on.
     this.how = { wide: cellsIn(wide), dark: isDark(t), shipped, still: isStill() };
@@ -779,26 +788,40 @@ export class TownStrip {
         ),
       );
   }
-  stands(t, { casts, isDarkOut }, pet, { left, up, across, pose, next, late }, at) {
-    const long = Math.round(casts * SHADOW), // Longer to one side with the sun low.
+  stands(t, { casts, isDarkOut }, pet, { left: stood, up, across, pose, next, late, isAfloat = false }, at) {
+    const now = beatOf(pet, pose, at, late),
+      left = stood + CELL * (now?.on ?? 0),
+      long = Math.round(casts * SHADOW), // Longer to one side with the sun low.
       inks = isDarkOut && !isDark(t) ? onDark(t) : t;
     return [
-      // What keeps it on the ground.
-      div()
-        .absolute()
-        .left(left + 2 + Math.min(0, long))
-        .bottom(up - 1)
-        .w(across - 4 + Math.abs(long))
-        .h(3)
-        .bg("#1a2a50")
-        .opacity(isDark(t) ? 0.34 : 0.2),
-      // At rest a tool is on its work, wherever the clock stopped.
+      // What keeps it on the ground, which water has none of.
+      ...(isAfloat
+        ? []
+        : [
+            div()
+              .absolute()
+              .left(left + 2 + Math.min(0, long))
+              .bottom(up - 1)
+              .w(across - 4 + Math.abs(long))
+              .h(3)
+              .bg("#1a2a50")
+              .opacity(isDark(t) ? 0.34 : 0.2),
+          ]),
       div()
         .id(`town-crew-${pet.address}`)
         .absolute()
         .left(left)
-        .bottom(up - airOf(pet))
-        .child(figure(inks, pet, pose, pose.does === "works" ? beatOf(pose.tool, at, late) : null, next)),
+        .bottom(up - airOf(pet) + CELL * (now?.up ?? 0))
+        // At rest it's the first of what it does, wherever the clock stopped. Herdr has to read the rest once, which is while the clock gets going.
+        .child(
+          figure(
+            inks,
+            pet,
+            now?.as ?? pose,
+            at === null || this.moves.along === 1 ? next : [...next, ...nextOf(pet, pose)],
+            isAfloat,
+          ),
+        ),
     ];
   }
   // Folds the hills away. It's there only while the pointer is on them, or the keyboard is on its stop, up in the sky and so over nobody.
@@ -851,34 +874,35 @@ export class TownStrip {
         )
     );
   }
-  // Where one stands, in px: its middle `x`, its `left`, how far `up`, and how much it takes `across` with what it works on.
+  // Where one stands, in px: its middle `x`, its `left`, how far `up`, and how much it takes `across`.
   spot(pet, wide) {
     const size = sizeOf(pet),
       isHere = this.isOpen && wide === this.roam.wide,
-      { as, isOut, left, up, next = [] } = isHere ? this.roam.where(pet.address) : this.homeAt(pet, wide),
-      is = poseOf(pet),
-      // On its way it has nothing in hand, and one at rest out there sits or grazes.
-      pose = as
-        ? { does: "goes", tool: null, as }
-        : isOut && is.does === "stands"
-          ? { does: "rests", tool: null, as: "rests" }
-          : is;
+      { as, left, up, next = [] } = isHere ? this.roam.where(pet.address) : this.homeAt(pet, wide),
+      pose = as ?? poseOf(pet.hq ? { ...pet, looks: this.gazeOf(wide) } : pet);
     return {
       pose,
       next,
-      late: 3 * (this.places.get(pet.address) ?? 0), // Each works a little after the one beside it.
-      across: Math.max(size, wideOf(pose)),
+      isAfloat: isHere && this.roam.isAfloat(pet.address),
+      late: 3 * (this.places.get(pet.address) ?? 0), // Each goes a little after the one beside it.
+      across: size,
       left,
       up,
       x: left + size / 2,
     };
   }
+  // Where HQ looks: toward whoever reported last, who is to its right, or up at one that's out on the land.
+  gazeOf(wide) {
+    const last = reporterOf(this.standing());
+    if (!last) return "stands";
+    return this.spot(last, wide).up > ROW_UP ? "up" : "right";
+  }
   // Its place in the row at the front, as { left, up }.
   homeAt(pet, wide) {
-    const place = this.places.get(pet.address),
+    const place = Math.min(this.places.get(pet.address), placesIn(wide) - 1), // One with none there is never at it.
       step = (wide - 2 * EDGE) / placesIn(wide),
-      // By its own body, so it stays where it is as it starts and ends. What it works on stands to its right.
-      left = CELL * Math.round((EDGE + step * (place + 0.5) - ROOM / 2) / CELL + ASIDE[place]),
+      // By its own body, so it stays where it is as it starts and ends.
+      left = CELL * Math.round((EDGE + step * (place + 0.5) - ROOM / 2) / CELL + (pet.hq ? 0 : DOT)),
       up = Math.round(groundAt((left + sizeOf(pet) / 2 - wide / 2) / CELL)) * CELL - FEET - CELL * (place % 2);
     return { left, up };
   }
