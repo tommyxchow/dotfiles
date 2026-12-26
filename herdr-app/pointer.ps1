@@ -1,6 +1,6 @@
 # Moves the pointer inside one window, for stress.mjs and win.mjs: posted to that window alone, so the person's own pointer stays where it is.
 # Each line it reads is `x y` in the window's pixels, `down x y` and `up x y` for its left button and `right-down` and `right-up` for the other, `ctrl-move x y` and `ctrl-click x y` with Ctrl held, `wheel x y notches`,
-# `type words` for letters into whatever has the keyboard there, `key enter`, `key ctrl-s` and the others in $keys, `size width height` for the window itself, or `active` for it to act as the one in front, and it answers `ok`. Windows only: a Mac asks the person before it lets a
+# `type words` for letters into whatever has the keyboard there, `key enter`, `key ctrl-s` and the others in $keys, `size width height` for the window itself, or `active` for it to act as the one in front, and it answers `ok`. `handle` is answered with the window's own number. Windows only: a Mac asks the person before it lets a
 # program do this.
 param([int]$ProcessId)
 Add-Type @"
@@ -66,6 +66,7 @@ $window = (Get-Process -Id $ProcessId -ErrorAction Stop).MainWindowHandle
 if ($window -eq [IntPtr]::Zero) { [Console]::Error.WriteLine('pointer.ps1: that program has no window'); exit 1 }
 [Console]::Out.WriteLine('ready')
 while ($line = [Console]::In.ReadLine()) {
+  if ($line -eq 'handle') { [Console]::Out.WriteLine([long]$window); continue }
   if ($line -eq 'active') { [Pointer]::Active($window) }
   elseif ($line -match '^(down|up) (-?\d+) (-?\d+)$') {
     if ($Matches[1] -eq 'down') { [Pointer]::Down($window, $Matches[2], $Matches[3]) } else { [Pointer]::Up($window, $Matches[2], $Matches[3]) }

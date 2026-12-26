@@ -25,6 +25,12 @@
 //   still [seconds]        until nothing has moved for that long, 2 unless it says, for what loads late
 //   shot <file> [x,y,w,h]  saves the window, or that part of it. With `after <seconds>` at its end it's taken that long after the last
 //                          press, however much still moves, and the press waits for nothing: "click 300,900" "shot a.png after 1"
+//   film <file.mp4> [x,y,w,h] [for <seconds>]: <step> ; <step> ; wait <seconds> ; <step>
+//                          films that part of the window at up to 60 pictures a second while it does those steps, none of which waits for the
+//                          page, and for a second after the last one unless it says. Then jumps.mjs lists what jumped in it, each with its
+//                          time and place (Windows only, and it takes ffmpeg)
+//   agent <name> <states>  starts a made-up session that says it's in each of them, 1.2 seconds apart, like `agent new-one working,done`,
+//                          to see what one that comes, changes and moves does to the lists (with --demo)
 //   hold <seconds>         every file and program a panel reads takes that much longer from here on, so what shows while it loads can be
 //                          seen: "hold 3" "do tc-docs.page=home" "shot loading.png after 1" "still" "shot loaded.png". `hold 0` ends it
 //   close                  gives it back
@@ -51,8 +57,10 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { changedFiles, changedPanels, drawnWith, panels } from "./changed-panels.mjs";
 import { NotThere, drive as driveInLinux, fits } from "./in-linux.mjs";
+import { jumpsIn, record, saysOf } from "./jumps.mjs";
 import { pointerFor } from "./pointer.mjs";
 import { decodePng, encodePng, settle } from "./settle.mjs";
+import { coreOf, start } from "./stand-ins.mjs";
 import { sessionsIn } from "./try-safe/idle.mjs";
 import { folder, lending, me, take } from "./windows.mjs";
 
@@ -67,8 +75,9 @@ const SPOT = /^(-?\d+),(-?\d+)$/;
 const spot = (word = "") => SPOT.exec(word)?.slice(1).map(Number);
 // What `shot … after` counts from.
 const PRESSES = new Set(
-  "do click ctrl-move ctrl-click right double drag move down up wheel size theme gaps zoom".split(" "),
+  "do click ctrl-move ctrl-click right double drag move down up wheel type key size theme gaps zoom agent".split(" "),
 );
+const STATES = new Set("working blocked done idle error".split(" "));
 // What each step is, or why it isn't one. Every step is read before the first is done, so a typo costs nothing.
 export function stepOf(text, platform = process.platform) {
   const [name, ...words] = text.trim().split(/\s+/),
@@ -126,6 +135,34 @@ export function stepOf(text, platform = process.platform) {
       file: part[1],
       ...(part[2] && { part: part.slice(2, 6).map(Number) }),
       ...(part[6] && { after: Number(part[6]) }),
+    };
+  }
+  if (name === "agent") {
+    const [who, says = "", ...more] = words,
+      states = says.split(",");
+    return /^[a-z0-9-]{1,32}$/.test(who) && !more.length && states.every((one) => STATES.has(one))
+      ? { name, who, states }
+      : bad(`agent needs a name and its states, like new-one working,done, out of ${[...STATES].join(", ")}`);
+  }
+  if (name === "wait") {
+    const seconds = Number(rest || NaN);
+    return seconds > 0 && seconds <= 30 ? { name, seconds } : bad("wait takes up to 30 seconds");
+  }
+  if (name === "film") {
+    const film = /^(.+?\.mp4)(?:\s+(\d+),(\d+),(\d+),(\d+))?(?:\s+for\s+(\d+(?:\.\d+)?))?\s*:\s+(.+)$/i.exec(rest);
+    if (!film) return bad("film needs a .mp4 file, a colon and the steps to film, like film menu.mp4: click 300,900");
+    if (platform !== "win32") return bad("film is for Windows, since it takes the window by its handle there");
+    const texts = film[7].split(/\s+;\s+/),
+      acts = texts.map((text) => stepOf(text, platform)),
+      wrong = acts.findIndex((act) => act.error || !(act.name === "wait" || PRESSES.has(act.name)));
+    if (wrong >= 0) return bad(acts[wrong].error ?? `${texts[wrong]} can't be filmed`);
+    return {
+      name,
+      file: film[1],
+      acts,
+      texts,
+      seconds: Number(film[6] ?? 1),
+      ...(film[2] && { part: film.slice(2, 6).map(Number) }),
     };
   }
   if (name === "hold") {
@@ -208,7 +245,7 @@ export function goesOn(mine, asksDemo, fitsThere) {
 async function main(args) {
   const demoFlag = args.includes("--demo"),
     texts = args.filter((arg) => arg !== "--demo"),
-    steps = texts.map(stepOf),
+    steps = texts.map((text) => stepOf(text)),
     wrong = steps.flatMap(({ error, name, after }, i) =>
       name === "shot" && after !== undefined && !steps.slice(0, i).some((one) => PRESSES.has(one.name))
         ? [`"${texts[i]}" has no press before it to count from`]
@@ -371,6 +408,74 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
       return done;
     };
 
+  // What one of the presses does, or null for a setting that is so already.
+  const actOf = (step) => {
+    const { name } = step,
+      spot = step.at?.join(" ");
+    if (name === "do") return () => herdr("do", ...step.args);
+    if (name === "agent") {
+      if (!demo) throw new Error("agent is for made-up data, so give it --demo");
+      const kind = { name: step.who, says: step.states, line: "Looking at the order page", where: "shop" };
+      return () => start(coreOf(at), made, [kind]);
+    }
+    if (name === "click" || name === "right") {
+      const [down, up] = name === "click" ? ["down", "up"] : ["right-down", "right-up"];
+      return async () => {
+        await point(spot); // It has to be there first, as a hand's is.
+        await point(`${down} ${spot}`);
+        await point(`${up} ${spot}`);
+      };
+    }
+    if (name === "double")
+      return async () => {
+        for (const line of [spot, `down ${spot}`, `up ${spot}`, `down ${spot}`, `up ${spot}`]) await point(line);
+      };
+    if (name === "drag")
+      return async () => {
+        const [[x, y], [toX, toY]] = [step.at, step.to];
+        await point(`${x} ${y}`);
+        await frame();
+        await point(`down ${x} ${y}`);
+        // Herdr takes a press and each move a frame later, so a hand's pace, not all at once.
+        for (const part of [0.1, 0.4, 0.7, 1]) {
+          await frame();
+          await point(`${Math.round(x + (toX - x) * part)} ${Math.round(y + (toY - y) * part)}`);
+        }
+        await frame();
+        await point(`up ${toX} ${toY}`);
+      };
+    if (name === "move") return () => point(spot);
+    if (["ctrl-move", "ctrl-click", "down", "up"].includes(name)) return () => point(`${name} ${spot}`);
+    if (name === "wheel") return () => point(`wheel ${spot} ${step.by}`);
+    if (name === "type") return () => point(`type ${step.words}`);
+    if (name === "key") return () => point(`key ${step.key}`);
+    if (name === "size") return () => point(`size ${step.size.join(" ")}`);
+    const file = `${home}/settings.json`,
+      was = JSON.parse(readFileSync(file, "utf8")),
+      now = withLook(was, step);
+    return JSON.stringify(now) === JSON.stringify(was) ? null : () => writeFileSync(file, JSON.stringify(now, null, 2));
+  };
+  const film = async ({ file, part, acts, texts, seconds }) => {
+    const handle = String(await point("handle")).trim();
+    mkdirSync(dirname(resolve(file)), { recursive: true });
+    const { stop, began } = await record({ handle, part, file });
+    const marks = [];
+    try {
+      for (const [i, act] of acts.entries()) {
+        marks.push({ at: Date.now() - began, step: texts[i] });
+        if (act.name === "wait") await new Promise((done) => setTimeout(done, act.seconds * 1000));
+        else await actOf(act)?.();
+      }
+      await new Promise((done) => setTimeout(done, seconds * 1000));
+    } finally {
+      await stop();
+    }
+    last = null;
+    pressed = Date.now();
+    writeFileSync(file.replace(/\.mp4$/i, ".json"), JSON.stringify({ part, marks }, null, 2));
+    for (const line of saysOf(await jumpsIn(file), { part, marks })) console.log(`  ${line}`);
+  };
+
   // What Herdr's own check says is wrong with a panel, or null. One that failed is checked by the next call too, until it's fine.
   let checks = [];
   const checked = (mod) =>
@@ -427,52 +532,20 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
         if (i === 0 || step.name === "open") await fresh(step.mods);
         writeFileSync(`${at}/used`, ""); // So it doesn't close itself as unused (try-safe/idle.mjs).
         const { name } = step;
-        if (name === "do")
-          await press(
-            () => herdr("do", ...step.args),
-            /^(tab|pane|space)\.(new|split)$/.test(step.args[0]) ? { quietMs: QUIET_NEW } : {},
-          );
-        else if (name === "click" || name === "right")
-          await press(async () => {
-            const [down, up] = name === "click" ? ["down", "up"] : ["right-down", "right-up"];
-            await point(step.at.join(" ")); // It has to be there first, as a hand's is.
-            await point(`${down} ${step.at.join(" ")}`);
-            await point(`${up} ${step.at.join(" ")}`);
-          });
-        else if (name === "double")
-          await press(async () => {
-            const at = step.at.join(" ");
-            for (const line of [at, `down ${at}`, `up ${at}`, `down ${at}`, `up ${at}`]) await point(line);
-          });
-        else if (name === "drag")
-          await press(async () => {
-            const [[x, y], [toX, toY]] = [step.at, step.to];
-            await point(`${x} ${y}`);
-            await frame();
-            await point(`down ${x} ${y}`);
-            // Herdr takes a press and each move a frame later, so a hand's pace, not all at once.
-            for (const part of [0.1, 0.4, 0.7, 1]) {
-              await frame();
-              await point(`${Math.round(x + (toX - x) * part)} ${Math.round(y + (toY - y) * part)}`);
-            }
-            await frame();
-            await point(`up ${toX} ${toY}`);
-          });
-        else if (name === "ctrl-move" || name === "ctrl-click")
-          await press(() => point(`${name} ${step.at.join(" ")}`));
-        else if (name === "move") await press(() => point(step.at.join(" ")));
-        else if (name === "down" || name === "up") await press(() => point(`${name} ${step.at.join(" ")}`));
-        else if (name === "wheel") await press(() => point(`wheel ${step.at.join(" ")} ${step.by}`));
-        else if (name === "type") await press(() => point(`type ${step.words}`));
-        else if (name === "key") await press(() => point(`key ${step.key}`));
-        else if (name === "size") await press(() => point(`size ${step.size.join(" ")}`));
-        else if (name === "theme" || name === "gaps" || name === "zoom") {
-          const file = `${home}/settings.json`,
-            was = JSON.parse(readFileSync(file, "utf8")),
-            now = withLook(was, step);
-          if (JSON.stringify(now) !== JSON.stringify(was))
-            await press(() => writeFileSync(file, JSON.stringify(now, null, 2)), { firstMs: 4000 });
-        } else if (name === "still")
+        if (PRESSES.has(name)) {
+          const does = actOf(step);
+          if (does)
+            await press(
+              does,
+              name === "do" && /^(tab|pane|space)\.(new|split)$/.test(step.args[0])
+                ? { quietMs: QUIET_NEW }
+                : ["theme", "gaps", "zoom"].includes(name)
+                  ? { firstMs: 4000 }
+                  : {},
+            );
+        } else if (name === "wait") await new Promise((done) => setTimeout(done, step.seconds * 1000));
+        else if (name === "film") await film(step);
+        else if (name === "still")
           drawn(null, { quietMs: step.seconds * 1000, timeoutMs: step.seconds * 1000 + 10_000 });
         else if (name === "hold") herdr("do", `try-safe.hold=${step.seconds}`);
         else if (name === "shot") {

@@ -62,6 +62,34 @@ test("a step is read whole, and one with something missing or misspelled is refu
     assert.ok(stepOf(bad).error, bad);
 });
 
+test("a film has the steps it's of, and one of them that's wrong or can't be filmed refuses it all", () => {
+  assert.deepEqual(
+    stepOf("film C:/my docs/a.mp4 0,0,440,900 for 2: click 3,4 ; wait 0.5 ; agent new-one working,done", "win32"),
+    {
+      name: "film",
+      file: "C:/my docs/a.mp4",
+      part: [0, 0, 440, 900],
+      seconds: 2,
+      texts: ["click 3,4", "wait 0.5", "agent new-one working,done"],
+      acts: [
+        { name: "click", at: [3, 4] },
+        { name: "wait", seconds: 0.5 },
+        { name: "agent", who: "new-one", states: ["working", "done"] },
+      ],
+    },
+  );
+  for (const bad of [
+    "film a.mp4",
+    "film a.mp4: clik 3,4",
+    "film a.mp4: shot a.png",
+    "wait 90",
+    "agent new-one",
+    "agent new-one lost",
+  ])
+    assert.ok(stepOf(bad, "win32").error, bad);
+  assert.match(stepOf("film a.mp4: click 3,4", "linux").error, /Windows/);
+});
+
 test("Pane gaps, the zoom and the theme change in the window's settings, and nothing else there does", () => {
   const was = { sounds: { enabled: false }, layouts: { main: { helpers: "show" }, tc: { docs_font: "allo" } } };
   assert.deepEqual(withLook(was, stepOf("gaps on")).layouts, {
