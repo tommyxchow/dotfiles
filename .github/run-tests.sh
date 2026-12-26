@@ -127,7 +127,7 @@ if [ "$1" = node ]; then
   [ "$code" = 0 ] || sed -n 's/^ *not ok [0-9]* - /::error::a Node test failed: /p' "$out/tap" | head -n 8
   exit "$code"
 fi
-# The seconds a suite may take. The slowest, hq-wait.test.sh, took 258 to 422 on GitHub in one evening. The job has 14 minutes for all of them.
+# The seconds a suite may take. The slowest, hq-wait-notices.test.sh and restart.test.sh, took 173 on GitHub on 2026-12-26. The job has 14 minutes for all of them.
 export SUITE_LIMIT=${SUITE_LIMIT:-600}
 # Each suite's output is kept until it ends, so two never mix.
 one() {
