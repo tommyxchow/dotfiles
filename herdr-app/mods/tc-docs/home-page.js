@@ -15,6 +15,8 @@ import { groupOf, placeIn } from "./asked-one.js";
 import { BOARD, LIST, OTHER, TIMELINE, askedAs, board, boardAt, choicesWith, keepAskedAs } from "./home-board.js";
 import { OtherBoard } from "./board-source.js";
 import { Board } from "./board-view.js";
+import { Dates } from "./activity-dates.js";
+import { AskedDays } from "./asked-dates.js";
 import { REQUESTS } from "./asked-board.js";
 import { HeldList, Resting } from "./shared/held-list.js";
 import { agents, busy, cards, crewOf, isAnyOn } from "./home-cards.js";
@@ -146,12 +148,12 @@ const NEWS = new Map([
   [asked, pressedOn],
   [board, pressedOn],
 ]);
-function pressedOn({ asks, list, looked, allNeeds, askedAs, requests, held, board }) {
+function pressedOn({ asks, list, looked, allNeeds, askedAs, requests, held, board, dates }) {
   if (isInBox()) return null;
   return [
     ...[asks.open, allNeeds, askedAs.shown, list.copied, list.goes.size, list.settled.it.size, requests.length],
     ...[asks.picksOpen, list.open, list.whole].map((all) => [...all].join()),
-    ...[list.way.day, list.way.more, list.aim?.number, looked.it?.since],
+    ...[list.way.day, list.way.more, list.aim?.number, looked.it?.since, dates?.open],
     ...[askedAs.other, held.asks, board.held.asks, looked.marked].map(idOf),
     idOf(told(HOME_ANSWERS)),
   ];
@@ -359,7 +361,9 @@ export class HomePage {
       turn: (number, on) => this.list.open[on ? "add" : "delete"](number),
       all: (number) => this.list.whole.add(number),
     };
+    this.reached = null;
     this.lent = null; // The view one request is shown in while you look at it, whatever you left it in, as { as, at }.
+    this.dates = cx && new Dates(new AskedDays(this, () => logHere(this.log).asks), cx); // Over the timeline.
     this.board = new Board();
     this.other = new OtherBoard();
     this.overBoard = new Map(); // How tall each part over it is.
@@ -508,13 +512,31 @@ export class HomePage {
 
   // Since when the timeline has all you asked: from the first day that's read, while there are more to read.
   get canReach() {
-    return this.log.more && this.log.days < KEEP_DAYS;
+    return this.log.more && this.reached !== this.log.since;
   }
   get knownFrom() {
     return this.canReach ? (this.log.since ?? -Infinity) : -Infinity;
   }
-  // Reads a week more of the log at a time till the timeline has a whole older week to go back to, or with `isOn` till it lists more below.
-  reachBack(cx, isOn = false) {
+  // Reads the log back to the day `at`, or to where it ends.
+  async readsTo(at, cx) {
+    const { log } = this;
+    // A week more than that, so the next few presses have it, and as many as are being read already where that's enough.
+    let days = Math.ceil((Date.now() - at) / DAY_MS) + WEEK_DAYS;
+    while (this.canReach && this.knownFrom > at) {
+      await this.readsMore(Math.max(days, log.days), cx);
+      days = log.days + WEEK_DAYS;
+    }
+    cx.notify();
+  }
+  // `reached` is since when it had all once every day it keeps was read, and not as they're asked for.
+  async readsMore(days, cx) {
+    const { log } = this;
+    this.reads(days);
+    await log.load(cx);
+    if (log.days >= KEEP_DAYS) this.reached = log.since;
+  }
+  // Reads a week more of the log at a time till the timeline lists more below.
+  reachBack(cx) {
     if (this.reaching) return;
     this.reaching = true;
     const { log, list } = this,
@@ -524,13 +546,10 @@ export class HomePage {
       had = listed();
     cx.spawn(async (cx) => {
       try {
-        while (this.canReach && (isOn ? listed() <= had : line().back === null)) {
-          this.reads(log.days + WEEK_DAYS);
-          await log.load(cx);
+        while (this.canReach && listed() <= had) {
+          await this.readsMore(log.days + WEEK_DAYS, cx);
         }
-        const { back, next } = line();
-        if (isOn) list.way.more += next;
-        else if (back !== null) list.way.go(back, look);
+        list.way.more += line().next;
       } finally {
         this.reaching = false;
         cx.notify();
@@ -1094,13 +1113,13 @@ export class HomePage {
       cheer,
       looked: this.looked,
       lists: (...its) => this.skeleton.lists(...its),
+      dates: this.dates,
       held: this.held,
       board: this.board,
       reach: {
         can: this.canReach,
         from: this.knownFrom,
-        back: (cx) => this.reachBack(cx),
-        on: (cx) => this.reachBack(cx, true),
+        on: (cx) => this.reachBack(cx),
       },
       askedAs: { shown, other, choices: choicesWith(other), pick: (id, cx) => this.showAs(id, cx) },
       // How far the page is past the start of the board.

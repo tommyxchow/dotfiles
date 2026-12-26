@@ -1,4 +1,5 @@
-// The one control over Activity that says which day, week or month is shown (activity-calendar.js): an arrow at each side steps to the one
+// The one control that says which day, week or month is shown, over Activity (activity-calendar.js) and over your requests by when you asked
+// (asked-dates.js): an arrow at each side steps to the one
 // before and after, the date between them opens a small month to pick a day from, and away from today "Today" is beside it. It's as wide
 // whatever the date, in every view, so an arrow pressed again and again stays under the pointer.
 
@@ -11,8 +12,8 @@ import { daysAgo, longDay } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { FLOAT_ENDS, FLOAT_PAD, ICON, ROW, TEXT, lookOf, mix, nested } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
-import { isHere, only } from "./shared/projects.js";
 import { lights } from "./shared/motion.js";
+import { tipOn } from "./shared/tip.js";
 import { readdir } from "./shared/where.js";
 import { weekWords } from "./activity-week.js";
 import { TINTS } from "./activity-month.js";
@@ -42,10 +43,30 @@ const CELL = 30,
 const SMALL_TALL = ROW + CELL * (WEEKS + 1) + 2 * FLOAT_ENDS;
 const cornerIn = (t) => nested(lookOf(t).box, EDGE); // What a menu's rows have.
 
+// The days that have a file of the log.
+export async function daysWithFile() {
+  const files = await readdir(`${home().replace(/\\/g, "/")}/${ACTIVITY_DIR}`).catch(() => []);
+  return new Set(
+    files
+      .map((file) => (typeof file === "string" ? file : file.name))
+      .filter((name) => name.endsWith(".jsonl"))
+      .map(dayIn)
+      .filter(Boolean),
+  );
+}
+
+// `over` is what it's over, and all it knows of that:
+//   id                    what its parts' ids begin with
+//   view, isAll           "day", "week" or "month", and whether that shows every day at once
+//   shownAt(), steps()    midnight of what's shown, and { before, after }, whether there's any that way. `none` says why there's none before
+//   turn(by), home(), pick(at)   one on or back, to today, and to a day of the small month, each with `cx`
+//   days                  what the small month goes by: `from()`, a list that's another one once more is known, `known()`, { days, since }, the days with
+//                         something and how far back that's sure, `files()`, a promise of those with a file, `has(day)` whether one of those has
+//                         any, `shades(weeks)` how strong each one's color is, and `says(day)`, its tooltip
 export class Dates extends Menu {
-  constructor(calendar, cx) {
-    super("activity-date", cx);
-    this.calendar = calendar;
+  constructor(over, cx) {
+    super(`${over.id}-date`, cx);
+    this.over = over;
     this.start = null; // Midnight the month it shows starts at, while it's open.
     this.known = new Set(); // The days the log has read something of, what that's from, and how far back it had read by then.
     this.knownOf = [];
@@ -55,73 +76,58 @@ export class Dates extends Menu {
 
   setOpen(open, cx) {
     if (open && !this.open) {
-      this.start = monthStart(this.calendar.shownAt());
-      this.calendar.month.recall();
+      this.start = monthStart(this.over.shownAt());
       this.learn(); // At the press, since a draw has no time for it.
       cx.spawn(async (cx) => {
-        const files = await readdir(`${home().replace(/\\/g, "/")}/${ACTIVITY_DIR}`).catch(() => []);
-        this.files = new Set(
-          files
-            .map((file) => (typeof file === "string" ? file : file.name))
-            .filter((name) => name.endsWith(".jsonl"))
-            .map(dayIn)
-            .filter(Boolean),
-        );
+        this.files = await this.over.days.files(cx);
         cx.notify();
       });
     }
     super.setOpen(open, cx);
   }
-  learn(from = this.learnsFrom()) {
-    const { page } = this.calendar,
-      { log } = page;
-    this.known = page.daysKnown();
+  learn(from = this.over.days.from()) {
+    const { days, since } = this.over.days.known();
+    this.known = days;
     this.knownOf = from;
-    this.knownFrom = !log.ready ? Infinity : log.more ? log.since : 0;
+    this.knownFrom = since;
   }
-  learnsFrom() {
-    const { page } = this.calendar;
-    return [page.told(), page.log.more, only()];
-  }
-  // Whether a day has anything to go to. Those the log hadn't read yet have a file, or none, and with a project picked what was kept of them
-  // says whether it's in there.
+  // Whether a day has anything to go to. Those the log hadn't read yet have a file, or none.
   has({ at, day, is }) {
     if (is === "ahead") return false;
     if (is === "today") return true;
     if (at >= this.knownFrom) return this.known.has(day);
-    const kept = only() ? this.calendar.month.recall()[day] : null;
-    return this.files.has(day) && (!kept || Object.keys(kept.by).some((project) => isHere(project)));
+    return this.files.has(day) && this.over.days.has(day);
   }
 
   // What it says, by the view it's over.
   words(column) {
-    const { calendar } = this,
-      at = calendar.shownAt();
-    if (calendar.view === "month") return monthWords(at);
-    if (calendar.view === "week") return weekWords(at);
-    return calendar.page.hits ? "Every day" : dateWords(at, Date.now(), dateRoom(column) === SHORTEST);
+    const { over } = this,
+      at = over.shownAt();
+    if (over.view === "month") return monthWords(at);
+    if (over.view === "week") return weekWords(at);
+    return over.isAll ? "Every day" : dateWords(at, Date.now(), dateRoom(column) === SHORTEST);
   }
 
   draw(t, column, cx) {
     if (this.open) this.relearn(cx);
-    const { calendar } = this,
-      { view, page } = calendar,
+    const { over } = this,
+      { id: its, view } = over,
       { corner, key } = lookOf(t),
       now = Date.now(),
       wide = dateRoom(column),
-      { before, after } = calendar.steps(),
+      { before, after, none = null } = over.steps(),
       under = ROW + wide, // From the control's left edge, where the first arrow is, to the end of the date.
       width = Math.max(under, 7 * CELL + 2 * EDGE),
-      day = view === "day" && !page.hits ? page.shownDay() : null,
+      day = view === "day" && !over.isAll ? over.shownAt() : null,
       near = day !== null && daysAgo(day, now) < 2; // Its name leaves the date out.
     const step = (id, icon, on, by) =>
       iconButton(
-        `activity-${id}`,
+        `${its}-${id}`,
         `mods/tc-docs/${icon}.svg`,
         on,
         t,
-        (cx) => calendar.turn(by, cx),
-        `The ${view} ${id}`,
+        (cx) => over.turn(by, cx),
+        (by < 0 && !on && none) || `The ${view} ${id}`,
       );
     const face = h_flex()
       .gap(GAP)
@@ -150,11 +156,11 @@ export class Dates extends Menu {
           )
           .child(step("after", "arrow-right", after, 1)),
       )
-      .when(after, (el) => el.child(textButton("activity-today", "Today", t, (cx) => calendar.home(cx), null, true)));
+      .when(after, (el) => el.child(textButton(`${its}-today`, "Today", t, (cx) => over.home(cx), null, true)));
   }
   // More of the log can be read, or another project picked, while it's open.
   relearn(cx) {
-    const from = this.learnsFrom();
+    const from = this.over.days.from();
     if (this.learning || from.every((one, i) => one === this.knownOf[i])) return;
     this.learning = true;
     cx.timer.after(0, (cx) => {
@@ -167,9 +173,9 @@ export class Dates extends Menu {
   // A month to pick a day from. Today has the mark it has in the Month view, the day shown an edge that leaves its green, and one with nothing in it is dim.
   small(t, width, shown) {
     const now = Date.now(),
-      { month } = this.calendar,
+      { id: its, days } = this.over,
       weeks = weeksIn(this.start, now),
-      shade = month.isCounted() ? month.shades(weeks) : () => 0,
+      shade = days.shades(weeks),
       cell = (width - 2 * EDGE) / 7,
       first = [...this.files, ...this.known].reduce((least, day) => (day < least ? day : least), dayOf(now)),
       turn = (by) => (cx) => {
@@ -178,7 +184,7 @@ export class Dates extends Menu {
       },
       slot = () => h_flex().w(cell).h(CELL).flex_none().items_center().justify_center();
     const step = (id, icon, on, by) =>
-      iconButton(`activity-pick-${id}`, `mods/tc-docs/${icon}.svg`, on, t, turn(by), `The month ${id}`, cornerIn(t));
+      iconButton(`${its}-pick-${id}`, `mods/tc-docs/${icon}.svg`, on, t, turn(by), `The month ${id}`, cornerIn(t));
     return v_flex()
       .py(FLOAT_ENDS)
       .child(
@@ -202,7 +208,8 @@ export class Dates extends Menu {
   }
   pick(t, one, strong, shown) {
     const { at, day, is } = one,
-      id = `activity-pick-${day}`,
+      { over } = this,
+      id = `${over.id}-pick-${day}`,
       isShown = at === shown,
       isToday = is === "today",
       face = h_flex()
@@ -225,9 +232,10 @@ export class Dates extends Menu {
       .map(edged)
       .when(isToday, (el) => el.bg(t.foreground).text_color(t.background).font_semibold())
       .map(lights(t, id, { radius: cornerIn(t), color: t.hover, press: t.selected }))
+      .map(tipOn(t, id, over.days.says?.(day) ?? null))
       .on_click((_e, cx) => {
         this.setOpen(false, cx);
-        this.calendar.pick(at, cx);
+        over.pick(at, cx);
       })
       .child(number);
   }

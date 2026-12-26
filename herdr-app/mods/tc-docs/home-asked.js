@@ -52,7 +52,8 @@ import {
 import { NEW, pressable, reaching, section, unreadDot } from "./home-parts.js";
 import { landedOf } from "./asked-landed.js";
 import { TIMELINE, askedHeading } from "./home-board.js";
-import { dayHead, dayInSight, timelineOf, weekArrows, weekOf } from "./asked-timeline.js";
+import { datesPx } from "./activity-dates.js";
+import { dayHead, dayInSight, timelineOf } from "./asked-timeline.js";
 import { LEAD, REACH, WHEN } from "./home-style.js";
 
 // A look lasts while Home is on screen in the window you're using, and going to a session and back within this is still
@@ -983,14 +984,7 @@ function drawn(whole, view, cx, rows = null) {
     aimIn = (ids, mid) => (aimAt(ids) < 0 ? [] : [{ key: OVER_AIM, isAim: true, mid, under: [OVER_AIM] }]);
   // The timeline's: the days to go back to, then each day's own.
   const timed = () => {
-    const go = (day, cx) => {
-      list.way.go(day, looked.it?.since);
-      cx.notify();
-    };
-    const { can, back, on } = view.reach,
-      arrows = weekArrows(t, line, can, go, back);
-    const week = lay("asked-week", weekOf(t, line, at.main, go));
-    sizes.push({ inset: 0, lines: [at.main], titles: 0, end: 0, up: PAD, low: PAD });
+    const { can, on } = view.reach;
     const days = line.days.map((day) => {
       const ids = day.asks.map(({ number }) => `asked-${number}`);
       sizes.push({ inset: 0, lines: [80], titles: 0, end: 0, up: PAD + APART, low: PAD });
@@ -1024,11 +1018,10 @@ function drawn(whole, view, cx, rows = null) {
             : [];
     return section(
       "asked",
-      askedHeading(t, view, {}, { px: () => 2 * ROW + 2, draw: () => arrows, under: true }),
+      askedHeading(t, view, {}, { px: datesPx, draw: (room) => view.dates.draw(t, room, t.motion.cx), under: true }),
       v_flex()
         .relative()
         .mb(-PAD)
-        .child(week)
         .children(days)
         .children(rest)
         .children(

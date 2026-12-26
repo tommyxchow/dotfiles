@@ -15,7 +15,7 @@ import { called, isHq } from "./shared/hq.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf, mix } from "./shared/look.js";
 import { foldArrow, lit, lights, more, shy } from "./shared/motion.js";
-import { only } from "./shared/projects.js";
+import { isHere, only } from "./shared/projects.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { bar, fainter } from "./shared/skeleton.js";
 import { job } from "./shared/stalls.js";
@@ -26,7 +26,7 @@ import { Waits } from "./shared/waits.js";
 import { shownStatus } from "./shared/waiting.js";
 import { capital } from "./shared/decision.js";
 import { MONTH_MOST, Month } from "./activity-month.js";
-import { Dates, datesPx } from "./activity-dates.js";
+import { Dates, datesPx, daysWithFile } from "./activity-dates.js";
 import { monthStart } from "./month-days.js";
 import {
   BAR,
@@ -100,10 +100,31 @@ const seeThrough = (color, share) =>
     .toString(16)
     .padStart(2, "0")}`;
 const hourWords = (hour) => clock(new Date(2026, 0, 1, hour).getTime()).replace(":00", "");
+// What the small month knows of Activity. With a project picked, what was kept of a day the log hasn't read says whether that's in it.
+const daysOf = (calendar) => ({
+  from: () => [calendar.page.told(), calendar.page.log.more, only()],
+  known() {
+    const { page } = calendar,
+      { log } = page;
+    return { days: page.daysKnown(), since: !log.ready ? Infinity : log.more ? log.since : 0 };
+  },
+  files: () => daysWithFile(),
+  has(day) {
+    const kept = only() ? calendar.month.recall()[day] : null;
+    return !kept || Object.keys(kept.by).some((project) => isHere(project));
+  },
+  shades(weeks) {
+    calendar.month.recall();
+    return calendar.month.isCounted() ? calendar.month.shades(weeks) : () => 0;
+  },
+});
+
 export class Calendar {
   // `page` is the ActivityPage it's part of, which has the log, the views and what a press goes through.
   constructor(page, cx) {
     this.page = page;
+    this.id = "activity"; // For the control that says when (activity-dates.js), as is `days`.
+    this.days = daysOf(this);
     this.dates = new Dates(this, cx);
     this.view = "day";
     this.end = null; // Midnight the last day of the week starts at, or null for today.
@@ -500,6 +521,9 @@ export class Calendar {
     const now = Date.now();
     if (this.view === "month") return this.month.start ?? monthStart(now);
     return this.view === "week" ? (this.end ?? midnight(now)) : this.page.shownDay();
+  }
+  get isAll() {
+    return this.view === "day" && Boolean(this.page.hits);
   }
   // Which of the two arrows has somewhere to go.
   steps() {

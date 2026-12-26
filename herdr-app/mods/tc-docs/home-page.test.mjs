@@ -2869,8 +2869,11 @@ test("the timeline has everything you asked under its day, with its hour first, 
     /You asked.*Stop the menu jumping.*It stays put now\./,
     "the list's own card",
   );
-  page.click("asked-day-1");
+  page.click("asked-before");
   assert.deepEqual(titles(page), [3, 4]);
+  assert.match(text(page.at("asked-date-button")), /Yesterday/);
+  page.click("asked-after");
+  assert.deepEqual(titles(page), [1, 2, 3, 4]);
   page.it.openAsk(2, page.cx);
   assert.deepEqual(titles(page), [1, 2, 3, 4], "one opened from elsewhere is in sight, open");
 });
@@ -2906,16 +2909,16 @@ test("one hundreds of rows down opens on its day in the timeline, for that look 
     height: 1080,
   });
   page.it.openAsk(400, page.cx);
-  assert.ok(page.at("asked-week"), "on the timeline");
+  assert.ok(page.at("asked-date-button"), "on the timeline");
   assert.ok(titles(page).includes(400) && titles(page).length < 60);
   assert.ok(!localStorage.getItem("home.asked"), "the view you left it in stays");
   page.it.openAsk(3, page.cx);
-  assert.equal(page.at("asked-week"), null, "and one near the top opens in that");
+  assert.equal(page.at("asked-date-button"), null, "and one near the top opens in that");
   page.it.openAsk(400, page.cx);
   const now = Date.now();
   page.it.look(now + 1000);
   page.it.look(now + 5000);
-  assert.equal(page.at("asked-week"), null, "as it is again once you've been elsewhere");
+  assert.equal(page.at("asked-date-button"), null, "as it is again once you've been elsewhere");
 });
 
 test("one from before the days that are read has them read, and one the log no longer has says so", async () => {
@@ -3055,7 +3058,7 @@ test("the timeline says nothing of days it hasn't read, and reads them as you go
   const start = () => [from(1, 0), from(2, 40, "next")],
     page = await partly(start(), [from(3, 10), from(4, 30)]);
   assert.deepEqual(titles(page), [1], "an open one from long ago waits, or the weeks between would look empty");
-  page.click("asked-week-back");
+  page.it.dates.over.pick(Date.now() - 10.5 * DAY, page.quick);
   await page.settle();
   assert.deepEqual(titles(page), [3]);
   assert.ok(page.reads() >= 1);
@@ -3072,6 +3075,113 @@ test("the timeline says nothing of days it hasn't read, and reads them as you go
   }
   on.log.more = false;
   assert.equal(on.at("asked-timeline-more"), null);
+});
+
+// With each read of the log ending when the test says.
+const slowly = async (asked, more) => {
+  const page = await partly(asked, more),
+    { load } = page.log,
+    waits = [];
+  page.log.load = async () => {
+    const days = page.log.days;
+    await new Promise((done) => waits.push(done));
+    const now = page.log.days;
+    page.log.days = days; // What it began with is what it reads.
+    await load();
+    page.log.days = now;
+  };
+  const ends = async () => {
+    waits.shift()?.();
+    await page.settle();
+  };
+  return Object.assign(page, { waits, ends, over: page.it.dates.over });
+};
+const daysBack = (page) => Math.round((new Date().setHours(0, 0, 0, 0) - page.over.shownAt()) / DAY);
+
+test("quick presses on the timeline's arrow each go a day further while days are read, and what ends late moves nothing", async () => {
+  const page = await slowly([from(1, 0), from(2, 6)], [from(3, 9), from(4, 30)]);
+  page.over.pick(new Date().setHours(0, 0, 0, 0) - 7 * DAY, page.quick);
+  page.over.turn(-1, page.quick);
+  page.over.turn(-1, page.quick);
+  while (page.waits.length) await page.ends();
+  assert.equal(daysBack(page), 9);
+  assert.equal(page.log.days < 30, true, "and none of them had another week read");
+  page.over.pick(new Date().setHours(0, 0, 0, 0) - 25 * DAY, page.quick);
+  page.over.home();
+  while (page.waits.length) await page.ends();
+  assert.equal(daysBack(page), 0, "Today is where you went last");
+});
+
+test("a day that isn't read yet isn't taken for an empty one while the small month has it read", async () => {
+  const page = await slowly([from(1, 0)], [from(3, 20)]),
+    { over } = page;
+  over.days.files(page.quick);
+  assert.ok(over.days.known().since > 0, "it's sure only of what has come");
+  assert.equal(over.steps().before, true);
+  over.pick(new Date().setHours(0, 0, 0, 0) - 20 * DAY, page.quick);
+  assert.equal(daysBack(page), 0, "it goes there once it's read");
+  while (page.waits.length) await page.ends();
+  assert.deepEqual([over.days.known().since, titles(page)], [-Infinity, [3]]);
+});
+
+test("the small month has the days of what's shown now, also when another project has as many", async () => {
+  const { AskedDays } = await loadMod("tc-docs/asked-dates.js"),
+    page = await mod({ ...shared(CLEAR, work()), asked: [] }),
+    one = [want(1, "live", 0, { asked: Date.now() - 2 * DAY })],
+    two = [want(2, "live", 0, { asked: Date.now() - 4 * DAY })];
+  let shown = one;
+  const over = new AskedDays(page.it, () => shown),
+    days = () => over.days.known().days,
+    was = [days(), over.days.from()];
+  shown = two;
+  assert.notDeepEqual(days(), was[0]);
+  assert.ok(over.days.from().some((is, i) => is !== was[1][i]));
+});
+
+test("the arrows on the timeline go a day at a time, over one with nothing in it, and stop at the first day you asked anything", async () => {
+  const at = (days) => new Date(new Date().setHours(12, 0, 0, 0) - days * DAY).getTime(),
+    page = await mod({
+      ...shared(CLEAR, work()),
+      localStorage: { ...LOOKED, "home.asked": "timeline" },
+      asked: [want(1, "live", 0, { asked: at(0) }), want(2, "live", 0, { asked: at(3) })],
+      height: 1080,
+      width: 1500,
+    }),
+    isOn = (id) => page.at(id).calls.some(([name]) => name === "cursor_pointer"),
+    day = () => [text(page.at("asked-date-button")), titles(page)];
+  assert.deepEqual([isOn("asked-before"), isOn("asked-after"), page.at("asked-today")], [true, false, null]);
+  page.click("asked-before");
+  assert.deepEqual(day(), ["Yesterday", [2]]);
+  assert.match(text(page.at("section-asked")), /Yesterday0/, "one with nothing says so");
+  assert.ok(page.at("asked-today"));
+  page.click("asked-before");
+  page.click("asked-before");
+  assert.deepEqual([isOn("asked-before"), titles(page)], [false, [2]]);
+  assert.match(page.it.dates.over.steps().none, /^You asked nothing before \w+, \w+ \d+$/);
+  page.click("asked-before");
+  assert.deepEqual(titles(page), [2], "and a press on it does nothing");
+  page.click("asked-after");
+  page.click("asked-today");
+  assert.deepEqual(day(), ["Today", [1, 2]]);
+});
+
+test("the small month over the timeline has the days you asked anything, each with how many", async () => {
+  const page = await mod({
+      ...shared(CLEAR, work()),
+      now: new Date(2026, 11, 26, 14).getTime(),
+      localStorage: { ...LOOKED, "home.asked": "timeline" },
+      asked: [21, 21, 24].map((d, i) => want(i + 1, "live", 0, { asked: new Date(2026, 11, d, 9).getTime() })),
+      height: 1080,
+      width: 1500,
+    }),
+    { dates } = page.it;
+  dates.setOpen(true, page.cx);
+  await page.settle();
+  const goes = (d) => Boolean(page.at(`asked-pick-2026-12-${d}`)?.handlers.on_click);
+  assert.deepEqual([20, 21, 22, 24, 26, 27].map(goes), [false, true, false, true, true, false]);
+  assert.equal(dates.over.days.says("2026-12-21"), "2 requests");
+  page.click("asked-pick-2026-12-21");
+  assert.deepEqual([titles(page), dates.open], [[1, 2], false]);
 });
 
 test("the switch is at the right edge of what's under it in every view, and nothing before it moves it", async () => {
@@ -3140,7 +3250,8 @@ test("a day you picked on the timeline stays as marking the rest as seen is over
   });
   page.click("asked-mark-seen");
   page.click("asked-as-timeline");
-  page.click("asked-day-2");
+  page.click("asked-before");
+  page.click("asked-before");
   page.it.looked.isSeen();
   assert.deepEqual(titles(page), [2]);
 });

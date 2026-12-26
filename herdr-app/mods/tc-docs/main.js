@@ -1210,7 +1210,7 @@ export default class Docs extends View {
     this.seePlace();
     this.seePins(cx);
     this.seeClosed(cx);
-    for (const menu of [...this.menus(), this.activity.calendar.dates]) menu.closeIfLeft(cx);
+    for (const menu of [...this.menus(), this.activity.calendar.dates, this.home.dates]) menu?.closeIfLeft(cx);
     this.arrive(cx);
     if (this.starts) this.startTour(cx);
     this.sayAsking();
@@ -9488,7 +9488,7 @@ export default class Docs extends View {
       return;
     } // This mod was started over with it up.
     if (!this.onlyPicture.doc) {
-      for (const menu of [...this.menus(), this.activity.calendar.dates]) menu.closeIfLeft(cx);
+      for (const menu of [...this.menus(), this.activity.calendar.dates, this.home.dates]) menu?.closeIfLeft(cx);
       if (strayed()) shutPicture();
       return;
     }

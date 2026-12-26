@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { find, findAll, host, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 
 host.state = { ...host.state };
-const { WayBack, dayInSight, midnight, timelineOf } = await loadMod("tc-docs/asked-timeline.js");
+const { WayBack, dayInSight, daysFrom, midnight, timelineOf } = await loadMod("tc-docs/asked-timeline.js");
 const NOW = new Date(2026, 11, 26, 0, 31).getTime(),
   day = (d, hour = 12, minute = 0, month = 11) => new Date(2026, month, d, hour, minute).getTime(),
   asks = (...times) => times.map((asked, i) => ({ number: i + 1, asked })),
@@ -14,10 +14,10 @@ test("it's newest first, by day, with every day's own count over it", () => {
   const its = timelineOf(asks(day(25, 9), day(26, 0, 13), day(25, 23), day(22)), new WayBack(), 1, NOW);
   assert.deepEqual(numbers(its), [[2], [3, 1], [4]]);
   assert.deepEqual(
-    its.week.map(({ many }) => many),
-    [0, 0, 1, 0, 0, 2, 1],
+    its.days.map(({ many }) => many),
+    [1, 2, 1],
   );
-  assert.deepEqual([its.week.at(-1).isPicked, its.left, its.on], [true, 0, null]);
+  assert.deepEqual([its.from, its.left, its.first], [midnight(NOW), 0, midnight(day(22))]);
 });
 
 test("a press on a day starts the list there, and what's older follows it", () => {
@@ -32,32 +32,28 @@ test("a press on a day starts the list there, and what's older follows it", () =
   );
 });
 
-test("a press on the arrow goes a week back, past one with nothing in it, and on again to today", () => {
+test("a day with nothing in it is there when you went to it, and never today or one between", () => {
   const way = new WayBack(),
-    all = asks(day(26, 0, 13), day(2), day(1));
-  let its = timelineOf(all, way, 1, NOW);
-  assert.equal(its.back, midnight(day(2)));
-  way.go(its.back, 1);
-  its = timelineOf(all, way, 1, NOW);
-  assert.deepEqual(numbers(its), [[2], [3]]);
-  assert.equal(its.week.find(({ isPicked }) => isPicked).at, midnight(day(2)));
-  assert.equal(its.back, null, "and nothing older");
-  assert.equal(its.on, midnight(NOW));
+    all = asks(day(24), day(21));
+  assert.deepEqual(
+    timelineOf(all, way, 1, NOW).days.map(({ many }) => many),
+    [1, 1],
+  );
+  way.go(midnight(day(23)), 1);
+  const { days, first } = timelineOf(all, way, 1, NOW);
+  assert.deepEqual(
+    days.map(({ at, many }) => [at, many]),
+    [
+      [midnight(day(23)), 0],
+      [midnight(day(21)), 1],
+    ],
+  );
+  assert.equal(first, midnight(day(21)));
 });
 
-test("the week after is the next one with anything, and what's from before the days that are read waits", () => {
-  const way = new WayBack(),
-    all = asks(day(25), day(10), day(20, 9, 0, 10));
-  way.go(midnight(day(20, 9, 0, 10)), 1);
-  assert.equal(timelineOf(all, way, 1, NOW).on, midnight(day(10)));
-  way.go(null, 1);
-  assert.equal(timelineOf(all, way, 1, NOW).back, midnight(day(10)));
-  const its = timelineOf(all, way, 1, NOW, midnight(day(9)));
-  assert.deepEqual(
-    [numbers(its).flat().length, its.back],
-    [2, null],
-    "nor is a week only half of which is read gone to",
-  );
+test("what's from before the days that are read waits", () => {
+  const its = timelineOf(asks(day(25), day(10), day(20, 9, 0, 10)), new WayBack(), 1, NOW, midnight(day(9)));
+  assert.deepEqual([numbers(its), its.first], [[[1], [2]], midnight(day(10))]);
 });
 
 test("500 of them, 92 in one day, start with the newest few and come 50 at a time", () => {
@@ -82,14 +78,10 @@ test("one more than it shows isn't held back, and a day the clocks change is one
   const many = Array.from({ length: 26 }, (_, i) => day(25, 23, 59) - i * 60_000);
   assert.equal(timelineOf(asks(...many), new WayBack(), 1, NOW).left, 0);
   const november = new Date(2026, 10, 3, 12).getTime(),
-    { week } = timelineOf(asks(day(1, 12, 0, 10), day(31, 23, 0, 9)), new WayBack(), 1, november);
+    { days, from } = timelineOf(asks(day(1, 12, 0, 10), day(31, 23, 0, 9)), new WayBack(), 1, november);
   assert.deepEqual(
-    week.map(({ at }) => new Date(at).getHours()),
-    Array(7).fill(0),
-  );
-  assert.deepEqual(
-    week.map(({ many }) => many),
-    [0, 0, 0, 1, 1, 0, 0],
+    [...days.map(({ at }) => at), from, daysFrom(from, -3)].map((at) => new Date(at).getHours()),
+    [0, 0, 0, 0],
   );
 });
 
@@ -110,7 +102,7 @@ test("the day you're in stays in sight as its heading goes past the top, till th
     at = (y) => [
       [next, y + 200],
       [first, y],
-      ["asked-week", y - 50],
+      ["asked-over", y - 50],
     ];
   assert.equal(shown(at(10), 400), null, "it's still there itself");
   assert.deepEqual(shown(at(-100), 300), ["Yesterday2", 150]);
