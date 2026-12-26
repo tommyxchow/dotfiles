@@ -78,8 +78,8 @@ const pressed = (cx, does) => {
 
 // Herdr doesn't say when the keyboard gets there, so this has a drawing of its own, over all of the fact. It has no size until
 // then: an unseen button takes no press, and one there would give this the keyboard, so the next Enter would do it.
-// It goes in a box as wide as the fact and as tall as `line`.
-export const keyStop = (t, { id, icon, tip, does, line, px = ICON }) => {
+// It goes in a box as wide as the fact and as tall as `line`. With `bare` it's only a line around the fact, for one that never gives way.
+export const keyStop = (t, { id, icon, tip, does, line, px = ICON, bare = false }) => {
   const size = line + PAST;
   return div()
     .absolute()
@@ -103,11 +103,18 @@ export const keyStop = (t, { id, icon, tip, does, line, px = ICON }) => {
         .role("button")
         .accessibility_label(tip)
         .tab_index(0)
-        .focus((s) => s.w_full().h(size).border(EDGE).border_color(t.focus).bg(t.raised))
+        .focus((s) =>
+          s
+            .w_full()
+            .h(size)
+            .border(EDGE)
+            .border_color(t.focus)
+            .when(!bare, (s) => s.bg(t.raised)),
+        )
         .on_key_down((e, cx) => {
           if (e.is_held || (e.key !== "enter" && e.key !== "space")) return;
           pressed(cx, does);
         })
-        .child(svg(icon).size(px).flex_none().text_color(t.foreground)),
+        .children(bare ? [] : [svg(icon).size(px).flex_none().text_color(t.foreground)]),
     );
 };
