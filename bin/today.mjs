@@ -286,10 +286,22 @@ export const isWritten = (text) => {
 
 const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const ageOf = (file) => Date.now() - (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
-// One at a time reads the page and writes it, or what one had just written would be lost. A lock as old as `stale` is from one that was killed,
-// and `work` has to be far shorter than that.
-export function alone(lock, work, { waits = 3000, stale = 15_000 } = {}) {
-  const token = randomUUID();
+// Whether whoever made this lock was killed: its program is gone, or it's as old as `stale`, since a new program can have the same number.
+function isLeft(lock, stale) {
+  if (ageOf(lock) >= stale) return true;
+  const pid = Number(/^(\d+)\./.exec(textIn(lock) ?? "")?.[1]);
+  if (!pid) return false;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (err) {
+    return err.code === "ESRCH";
+  }
+}
+// One at a time reads the page and writes it, or what one had just written would be lost. `work` has to be far shorter than `stale`. HQ's
+// record of what happened (events.mjs) takes turns the same way, and `what` is what's being written.
+export function alone(lock, work, { waits = 3000, stale = 15_000, what = "Today" } = {}) {
+  const token = `${process.pid}.${randomUUID()}`;
   fs.mkdirSync(path.dirname(lock), { recursive: true });
   for (const end = Date.now() + waits; ; nap(20)) {
     try {
@@ -297,8 +309,8 @@ export function alone(lock, work, { waits = 3000, stale = 15_000 } = {}) {
       break;
     } catch (err) {
       if (!["EEXIST", "EPERM", "EACCES"].includes(err.code)) throw err; // Windows says the other two of one that's just going.
-      if (ageOf(lock) >= stale) moveOff(lock, `${lock}.${token}`, stale);
-      if (Date.now() > end) throw new Error("another program is still writing Today");
+      if (isLeft(lock, stale)) moveOff(lock, `${lock}.${token}`, stale);
+      if (Date.now() > end) throw new Error(`another program is still writing ${what}`);
     }
   }
   try {
@@ -320,7 +332,7 @@ function textIn(file) {
 function moveOff(lock, aside, stale) {
   try {
     fs.renameSync(lock, aside);
-    if (ageOf(aside) < stale) fs.linkSync(aside, lock);
+    if (!isLeft(aside, stale)) fs.linkSync(aside, lock);
   } catch {} // Another was first.
   fs.rmSync(aside, { force: true });
 }
