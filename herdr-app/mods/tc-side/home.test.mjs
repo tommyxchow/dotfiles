@@ -3455,6 +3455,43 @@ test("Decided stands under what's over it as one more line that folds, open or n
   assert.equal(asked.tall - alone.tall, first, "and the Inbox is as much taller");
 });
 
+// Tommy, 12/26: "how come below picks waiting you there's like extra spacing?" Each kind of line had a room of its own over it.
+test("the lines of what waits on nobody are one even list, whichever of them there are and open or not", async () => {
+  const line = (n, name, mark = "") => `- **${n}.** ${name}${mark}: ${name} look? a (pick) one / b two.\n`,
+    lives = line(2, "cards", " (live now)") + line(4, "rows", " (live now)"),
+    pick = { title: "Which color?", words: "Red", state: "working", turns: true, says: "" };
+  const TOPS = ["picks-on", "live-now", "set-aside", "section-decided"];
+  for (const asks of [false, true])
+    for (let mix = 1; mix < 16; mix++) {
+      const [picked, live, aside, past] = [1, 2, 4, 8].map((bit) => Boolean(mix & bit)),
+        board = `## Needs you\n${asks ? line(1, "nav") : ""}${live ? lives : ""}${aside ? line(3, "tabs") : ""}`,
+        before = {
+          ...decided({ id: "9", key: "board-9", title: "Which font?" }),
+          at: new Date(Date.now() - 2 * 3600_000).toISOString(),
+        };
+      localStorage.removeItem("inbox.decided-for-you");
+      const { side, inbox, cx, tick } = await requested(past ? [before] : [], { board, workers: [worker("tabs")] });
+      if (aside) setAside(homeData(NEEDS).items.find(({ number }) => number === "3").id, "tabs", Date.now());
+      tick();
+      if (picked) inbox.picks.shown = ["#41", "#42"].map((row) => ({ ...pick, row }));
+      const overs = () => {
+        const drawn = { children: inbox.rows(theme(), 362, true) };
+        return TOPS.map((id) => find(drawn, id))
+          .filter(Boolean)
+          .map((el) => style(el, "mt") ?? 0);
+      };
+      const says = `${asks ? "a question, " : ""}${TOPS.filter((_, i) => mix & (1 << i))}`,
+        even = [picked, live, aside, past].filter(Boolean).map((_, i) => (i || !asks ? 0 : 6));
+      side.render(cx);
+      if (!picked || !asks) assert.deepEqual(overs(), even, says);
+      else assert.deepEqual(overs().slice(1), even.slice(1), says); // The room over the picks is their row's own.
+      if (picked) inbox.picks.open.add("picks-on");
+      if (live) inbox.opensLives(true);
+      inbox.asides = aside;
+      assert.deepEqual(overs().slice(picked && asks ? 1 : 0), even.slice(picked && asks ? 1 : 0), `${says}, open`);
+    }
+});
+
 test("what you set aside is one more of the lines that fold under your picks", async () => {
   const board = "## Needs you\n- **3.** tabs: tabs look? a (pick) one / b two.\n",
     { side, inbox, cx, at, tick } = await requested([], { board, workers: [worker("tabs")] }),

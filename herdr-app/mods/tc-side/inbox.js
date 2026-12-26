@@ -283,7 +283,7 @@ const PICK_PX = 2 * LINE_PX + 2 + 6,
   SCROLLED_MS = 200; // A list that hasn't moved for this long has stopped.
 // Over the first doc under the questions, and over what you answered at another time than the one above. A row's measured height leaves it out.
 const APART = 6,
-  GROUP_APART = 10, // Over the line that starts what waits on nobody, so it isn't read as the last row's.
+  GROUP_APART = 6, // Over the first line of what waits on nobody. More made it look like a section of its own (Tommy, 12/26).
   SENT_APART = 8;
 // The rows of the open sidebar and of the folded one's card, for what leaves each (motion.js).
 const LIST = "inbox",
@@ -2436,7 +2436,7 @@ export class Inbox {
               return this.cantShow(t, item, e);
             }
           },
-          { margin: apart ? APART : 0, rests, line: item.rests === "pick", goes: !open },
+          { margin: apart ? APART : 0, rests, line: rests, goes: !open },
         );
         return [...over, ...its];
       }),
