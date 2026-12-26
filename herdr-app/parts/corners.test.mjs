@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boxesIn, cornerSays, misfits } from "./corners.mjs";
+import { boxesIn, cornerSays, misfits, zigzags } from "./corners.mjs";
 
 const colorOf = (n) => ((n + 1) * 0x9e3779b1) >>> 8;
 // Draws each as { left, top, wide, tall, round } over the ones before it, and says what they were given.
@@ -36,4 +36,31 @@ test("what isn't in the corner, or lies further in than it bends, has any corner
 });
 test("one that's cut off where it's seen isn't judged by a corner that isn't there", () => {
   assert.deepEqual(found({ ...capsule, square: true }, { left: 15, top: 15, wide: 60, tall: 28, round: 9 }), []);
+});
+
+test("dots before words that end in one line are found when they aren't in a column", () => {
+  const dot = (x, y) => ({ box: { left: x, top: y, right: x + 6, bottom: y + 6 }, half: 3, corners: [3, 3, 3, 3] }),
+    words = (left, right, y, says) => ({
+      part: "p",
+      kind: "words",
+      says,
+      ink: { left, right, top: y - 2, bottom: y + 8 },
+    }),
+    says = (dots, leaves) => zigzags(dots, leaves).map(({ says }) => says),
+    times = [words(140, 180, 20, "12:13am"), words(129, 180, 50, "Yesterday"), words(158, 179, 80, "Wed")];
+  // New requests before b6e845f6, where each dot stood right before its own time.
+  assert.deepEqual(says([dot(128, 20), dot(117, 50), dot(146, 80)], times), [
+    "the dot before “Yesterday” is 29px left of the one before “Wed”, and their words end in one line",
+  ]);
+  assert.deepEqual(says([dot(117, 20), dot(117, 50), dot(118, 80)], times), []);
+  assert.deepEqual(
+    says([dot(128, 20), dot(117, 50)], [times[0], words(129, 220, 50, "in shop")]),
+    [],
+    "no line they end in",
+  );
+  assert.deepEqual(says([dot(128, 20), dot(117, 50)], [times[0], { ...times[1], part: "q" }]), [], "on another page");
+  // What a meter that's nearly empty has in it, or a full one has left.
+  const fill = { box: { left: 85, top: 50, right: 89, bottom: 54 }, half: 2, corners: [2, 2, 2, 2] };
+  assert.deepEqual(says([dot(128, 20), fill], times), [], "part of a meter");
+  assert.deepEqual(says([{ ...dot(128, 20), corners: [0, 0, 0, 0] }, dot(117, 50)], times), [], "a square one");
 });

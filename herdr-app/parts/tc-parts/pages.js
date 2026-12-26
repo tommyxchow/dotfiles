@@ -22,6 +22,9 @@ import {
   gitOf,
   lines,
   manyDocs,
+  manyPrs,
+  newAsks,
+  nothingWaits,
   recapped,
   week,
   worked,
@@ -31,7 +34,9 @@ import NoticeMod from "./notice/main.js";
 import Pane from "./pane/main.js";
 import Search from "./search/main.js";
 import SessionHead from "./session/main.js";
+import { parseDoc } from "./docs/docs.js";
 import { questionsIn } from "./docs/questions.js";
+import { markOpened, markRead } from "./docs/store.js";
 import { NEEDS, TO_SEND } from "./shared/home-data.js";
 import { addNotice } from "./shared/notices.js";
 import { FRAME } from "./shared/frame.js";
@@ -47,7 +52,19 @@ const page = (
   says,
   Panel,
   [w, h],
-  { world = {}, options, then, later, before, side: beside, bg = "background", recolors = false, rests } = {},
+  {
+    world = {},
+    options,
+    then,
+    later,
+    before,
+    side: beside,
+    bg = "background",
+    recolors = false,
+    rests,
+    shows,
+    foot,
+  } = {},
 ) => {
   let it = null;
   const one = {
@@ -56,6 +73,8 @@ const page = (
     h,
     bg,
     rests, // How long that takes, where 20 ms isn't enough.
+    shows, // The first words of something that has to be in sight.
+    foot, // An icon that has to be at its foot, by its file.
     recolors, // What it did `later` is done again after a change of theme.
     world: () => week(typeof world === "function" ? world() : world),
     open: (cx) => {
@@ -87,6 +106,16 @@ const top = (px) => ({
   focused: { space: "shop", tab: "t-docs", pane: "p-docs", terminal: null, cwd: null, shown: null, agent: null },
   shared: { "tc.docs.unread": 2, "tc.agents.stuck": 1, "tc.activity.news": 1 },
 });
+const folded = (px) => ({
+  ...side(px),
+  shared: {
+    "tc.side.picks": { from: Date.now() - 3_600_000, its: {} }, // The last hour's are picks, and the rest is under Decided.
+    "tc.docs.reads": ["invoice-export", "releases"].map((task) => ({
+      ...{ path: `${HOME}/docs/${task}/plan.md`, title: `About ${task}`, says: "One page wins.", minutes: 4 },
+      ...{ pictures: 0, why: "", at: Date.now(), points: [] },
+    })),
+  },
+});
 const SIDEBAR = {
   id: "sidebar",
   name: "Sidebar",
@@ -105,6 +134,17 @@ const SIDEBAR = {
       }),
       lists("Couldn't read HQ's board", [268, 420], {
         world: { set: "few", ...NOTHING, ...side(268), files: { [BOARD_FILE]: new Error("Access is denied.") } },
+      }),
+    ]),
+    part("Lists, with lines that fold", [
+      lists("Picks, Decided and Reads, all closed", [430, 1000], {
+        world: () => ({ ...nothingWaits(), ...folded(430) }),
+      }),
+    ]),
+    part("Lists, with many pull requests", [
+      lists("24 of them, over Activity", [430, 1000], {
+        world: () => ({ ...nothingWaits(), work: manyPrs(), ...side(430) }),
+        shows: "The help pages open", // In Activity.
       }),
     ]),
     part("The pages' row", [
@@ -186,6 +226,16 @@ const HOMES = {
           for (const id of ["working", "finished"]) list.hand.open(id, { all: true });
           for (const number of [4, 6]) list.turn(number, true);
         },
+      }),
+    ]),
+    part("Home, with new requests of a few days", [
+      docs("Each with its dot and when", [900, 300], {
+        page: "home",
+        side: true,
+        world: () => ({
+          ...{ ...NONE, log: newAsks() },
+          localStorage: { "home.looked": JSON.stringify({ since: Date.now() - 8 * 86_400_000, at: Date.now() }) },
+        }),
       }),
     ]),
     part("Home, narrow and empty", [
@@ -285,6 +335,15 @@ const selects = (words) => (it) => {
       size: { width: 1600, height: 900 },
       alt: "The light while something needs you",
     });
+// Opened after it was read as `text`.
+const TRIP = "~/docs/trip/plan.md",
+  readAs = (text) => () => {
+    const doc = { key: TRIP, path: TRIP, ...parseDoc("plan.md", text) };
+    markOpened(doc);
+    markRead(doc);
+  };
+const trip = (bullets) =>
+  `# What to pack\n\nVerdict: good, nothing for you\n\nIt rains there in May.\n\n${bullets.map((one) => `- ${one}\n`).join("")}\nThe rest is in the car.\n`;
 const DOCS = {
   id: "docs-page",
   name: "Docs",
@@ -308,6 +367,15 @@ const DOCS = {
       docs("Two questions", [900, 900], { does: [`open=${PLAN}`] }),
       docs("One answered, and a comment", [900, 900], {
         does: [`open=${PLAN}`, "answer=20a", "comment=whole Does this also hold with no network?"],
+      }),
+    ]),
+    part("A doc, short or with less in it", [
+      docs("A short one", [640, 460], { does: ["open=~/docs/x/plan.md"], foot: "message-square.svg" }),
+      docs("Two bullets taken out", [640, 560], {
+        world: { pages: { "trip/plan.md": [trip(["Boots", "A map"]), 5] } },
+        then: readAs(trip(["Boots", "**Rain jackets** for all", "Two stoves, from the shed", "A map"])),
+        does: [`open=${TRIP}`],
+        rests: 250,
       }),
     ]),
     part("Today, as a front page", [front("In the day", [900, 1040], "day")]),

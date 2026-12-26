@@ -343,6 +343,7 @@ export default class Board extends View {
       return {
         dark: isDark(dress(theme())),
         leaves: photo === 0 ? this.told() : undefined,
+        wants: photo === 0 ? this.wants() : undefined,
         cut: photo === undefined ? [] : this.cut(),
         errors: this.shown()
           .filter((part) => part.error || isCut(part))
@@ -524,6 +525,14 @@ export default class Board extends View {
       own.filter(({ made }) => pages.includes(made)).map(({ says }) => `${id}, ${says}`),
     );
   }
+
+  // What has to be in sight on the pages of these photos, for ../ink.mjs.
+  wants = () =>
+    this.shown().flatMap(({ id, pages = [] }) =>
+      pages
+        .filter(({ shows, foot }) => shows || foot)
+        .map(({ says, h, shows, foot }) => ({ part: `${id}, ${says}`, tall: h, shows, foot })),
+    );
 
   // What each piece of text and each icon is, for ../ink.mjs. `within` is everything it's in, from the inside out.
   told() {

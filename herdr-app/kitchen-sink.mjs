@@ -36,8 +36,21 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { isSaid, pageIn, placesIn, redrawn, savePage, sectionHashes, staleIn } from "./kitchen-page.mjs";
-import { PHOTOS, alone, cuts, nearly, offLine, onPictures, overlaps, twoLooks, uneven } from "./parts/ink.mjs";
-import { boxesIn, cornerSays, misfits } from "./parts/corners.mjs";
+import {
+  PHOTOS,
+  alone,
+  cuts,
+  folds,
+  nearly,
+  offLine,
+  onPictures,
+  overlaps,
+  signs,
+  twoLooks,
+  uneven,
+  unseen,
+} from "./parts/ink.mjs";
+import { boxesIn, cornerSays, misfits, zigzags } from "./parts/corners.mjs";
 import { TIMES } from "./parts/tc-parts/zoom.js";
 import { decodePng, encodePng, plainSize } from "./settle.mjs";
 import { setOf } from "./stand-ins.mjs";
@@ -357,6 +370,7 @@ async function main(asked, { keep = false, forPage = false } = {}) {
       cache = {},
       errors = [];
     const inks = [],
+      wants = [],
       corners = [];
     if (!forPage) reader = readerOf(width);
     for (const theme of THEMES) {
@@ -368,23 +382,26 @@ async function main(asked, { keep = false, forPage = false } = {}) {
         if (forPage) continue;
         // Last, since it leaves each box in a color of its own until the next turn.
         if (theme !== "dark") {
-          corners.push({ turn, ...(await ask({ does: "boxes" })), file: shot(`shapes-${i}`) });
+          corners.push({ i, turn, ...(await ask({ does: "boxes" })), file: shot(`shapes-${i}`) });
           continue;
         }
         // A page that was cut off in one of the photos has other numbers from there on, so they're all taken once more.
         for (const isLast of [false, true]) {
           const lit = { leaves: null, files: [] },
             cut = new Set();
+          let said = [];
           for (let photo = 0; photo < PHOTOS && (isLast || !cut.size); photo++) {
-            const said = await ask({ does: "turn", turn, photo });
-            lit.leaves ??= said.leaves;
-            for (const part of said.cut) cut.add(part);
+            const its = await ask({ does: "turn", turn, photo });
+            lit.leaves ??= its.leaves;
+            said = its.wants ?? said;
+            for (const part of its.cut) cut.add(part);
             lit.files.push(shot(`ink-${i}-${photo}`));
           }
           if (cut.size && !isLast) continue;
           lit.leaves = lit.leaves.filter(({ part }) => !cut.has(part));
           errors.push(...[...cut].map((id) => ({ id, error: "it was cut off, so nothing in it was measured" })));
           inks.push(reader.read(lit));
+          wants.push(...said.filter(({ part }) => !cut.has(part)));
           break;
         }
       }
@@ -451,17 +468,30 @@ async function main(asked, { keep = false, forPage = false } = {}) {
       if (tall > first.height)
         found.push({ part: parts.at(-1).id, says: `is ${tall - first.height}px taller than this screen has room for` });
     const all = await Promise.all(inks);
-    for (const { leaves, pairs } of all) {
-      found.push(...overlaps(pairs), ...[cuts, uneven, alone, nearly, onPictures].flatMap((finds) => finds(leaves)));
-    }
+    for (const { leaves, pairs } of all)
+      found.push(
+        ...overlaps(pairs),
+        ...[cuts, uneven, folds, alone, nearly, signs, onPictures].flatMap((finds) => finds(leaves)),
+      );
+    found.push(
+      ...unseen(
+        all.flatMap(({ leaves }) => leaves),
+        wants,
+      ),
+    );
     for (const finds of [offLine, twoLooks]) found.push(...finds(all.flatMap(({ leaves }) => leaves)));
-    for (const { turn, shapes, file } of corners)
-      for (const one of misfits(boxesIn(seen(file), shapes))) {
-        const { left, top } = one.inner.box,
+    for (const { i, turn, shapes, file } of corners) {
+      const boxes = boxesIn(seen(file), shapes);
+      for (const { box, says } of [
+        ...misfits(boxes).map((one) => ({ box: one.inner.box, says: cornerSays(one) })),
+        ...zigzags(boxes, all[i].leaves),
+      ]) {
+        const { left, top } = box,
           sheet = sheets[turn[Math.floor(left / wide)]],
           part = sheet?.parts.findLast(({ y }) => y <= top);
-        if (part) found.push({ part: part.id, says: cornerSays(one), at: [left, top, file] });
+        if (part) found.push({ part: part.id, says, at: [left, top, file] });
       }
+    }
     say("read");
     // One Herdr cut off before it was timed is the slowest of all, so it's first.
     const speed = times

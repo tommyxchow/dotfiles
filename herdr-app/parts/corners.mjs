@@ -85,3 +85,40 @@ export const misfits = (shapes) => nested(shapes).filter(({ by }) => by > OFF);
 const px = (n) => String(Math.round(n * 10) / 10);
 export const cornerSays = ({ inner, outer, gap, has, fits }) =>
   `“${inner.says}” has a corner of ${px(has)}px, ${px(gap)}px inside one of ${px(Math.max(...outer.corners))}px (${outer.says ? `“${outer.says}”` : "the box around it"}), so ${px(fits)}px would fit`;
+
+// Dots with words after them, like the ones on new requests before their time, where the words end in one line and the dots don't stand in a
+// column. `leaves` are the words of the same photo (ink.mjs).
+const DOTS = { from: 5, to: 10 }, // Less is the end of a meter or a chart's bar.
+  FROM_DOT = 60; // How far after it its words can start, since they may have more room than they need.
+export function zigzags(shapes, leaves) {
+  const words = leaves.filter(({ kind, ink }) => kind === "words" && ink),
+    columns = [];
+  for (const { box, half, corners } of shapes) {
+    const [wide, tall] = [box.right - box.left, box.bottom - box.top];
+    if (wide < DOTS.from || wide > DOTS.to || Math.abs(wide - tall) > 1 || !corners.every((corner) => corner >= half))
+      continue;
+    const after = words
+      .filter(({ ink }) => ink.top <= box.top && ink.bottom >= box.bottom && ink.left >= box.right)
+      .sort((a, b) => a.ink.left - b.ink.left)[0];
+    if (!after || after.ink.left - box.right > FROM_DOT) continue;
+    const one = { box, after },
+      column = columns.find(
+        ([{ after: first }]) => first.part === after.part && Math.abs(first.ink.right - after.ink.right) <= OFF,
+      );
+    if (column) column.push(one);
+    else columns.push([one]);
+  }
+  return columns.flatMap((column) => {
+    const across = column.toSorted((a, b) => a.box.left - b.box.left),
+      [first, last] = [across[0], across.at(-1)],
+      by = last.box.left - first.box.left;
+    return by > OFF
+      ? [
+          {
+            box: first.box,
+            says: `the dot before “${first.after.says}” is ${by}px left of the one before “${last.after.says}”, and their words end in one line`,
+          },
+        ]
+      : [];
+  });
+}
