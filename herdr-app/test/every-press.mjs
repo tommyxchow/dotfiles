@@ -18,7 +18,10 @@ async function writing(place, panel, before = null, more = {}) {
     its = by[panel],
     own = () => by.about(place, its).find(({ id, on }) => on.on_click && id.startsWith("own-")),
     opens = async () => {
-      if (!own()) await it.press(by.about(place, its).find(({ id, on }) => on.on_click && by.ROWS.test(id)));
+      const row = () => by.about(place, its).find(({ id, on }) => on.on_click && by.ROWS.test(id));
+      // On a slow computer what's read in can come after the step that waits for it.
+      for (let n = 0; n < 20 && !own() && !row(); n++) await it.pass(100);
+      if (!own()) await it.press(row());
       await it.pass(400);
     },
     types = async (word) => {
