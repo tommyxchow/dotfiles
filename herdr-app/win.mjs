@@ -285,7 +285,7 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
     Object.assign(env, {
       TRY_SOURCE_HOME: process.env.TRY_SOURCE_HOME ?? slash(join(homedir(), ".config/herdr-app")),
       XDG_STATE_HOME: process.env.XDG_STATE_HOME ?? slash(join(homedir(), ".local/state")),
-      TRY_FOLDER: `${made}/Developer/shop`,
+      TRY_FOLDER: `${made}/Developer/${process.env.TRY_REPO ?? "shop"}`,
       GH_CONFIG_DIR: `${made}/.config/gh`,
       TRY_SESSIONS: sessionsIn(process.env),
       HOME: made,
@@ -393,7 +393,7 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
       open = up(),
       stale = saved > loaded.at || mods.length > loaded.mods.length || loaded.failed.length > 0;
     if (open && !stale) return;
-    if (demo && !existsSync(made)) node(join(here, "photos-demo.mjs"), made);
+    if (demo && !existsSync(made)) node(join(here, process.env.TRY_DEMO ?? "photos-demo.mjs"), made);
     const before = open && (last ?? shoot());
     mkdirSync(at, { recursive: true });
     // Panels that are in the window from here already need only what was saved since, and try.sh looks at a hundred files for it, which
@@ -410,7 +410,7 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
       await tryIt("up", at, ...mods.map((mod) => `${slash(here)}/mods/${mod}`));
       await tryIt("wait", at, "60");
     }
-    if (demo && !open) node(join(here, "stand-ins.mjs"), "start", at, made, "after");
+    if (demo && !open) node(join(here, process.env.TRY_AGENTS ?? "stand-ins.mjs"), "start", at, made, "after");
     writeFileSync(loadedFile, JSON.stringify({ at: saved, mods, failed: looked }));
     drawn(open ? before : null, { quietMs: QUIET_NEW });
     console.log(`${open ? "loaded" : "opened with"} ${mods.join(", ") || "the installed panels"}`);
