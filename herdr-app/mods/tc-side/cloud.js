@@ -131,18 +131,18 @@ export const cloudRing = (t, row, room) => rowRing(t, row.id, endOf(row), { room
 const CLOCK_MS = 12 * 3_600_000,
   since = (at, now) => at && ` since ${now - at < CLOCK_MS ? clock(at) : day(at, { now, within: true })}`;
 const sawOf = (row, now) => {
-  const { state, seen, opened, note } = row,
+  const { state, seen, note } = row,
     said = saidOf(row),
     stands = standsNow(row, now),
-    last = `last seen at ${clock(seen)}`;
-  if (opened) return "You opened it since it asked for you";
+    last = () =>
+      `last seen ${now - seen < CLOCK_MS ? `at ${clock(seen)}` : day(seen, { now, time: true, within: true })}`;
   if (said) {
     const how = { working: "Working", waiting: "Waiting", done: "Done with its part" }[stands];
     return how ? `${how}, as it said at ${clock(note.at)}` : `Last heard from at ${clock(note.at)}`;
   }
-  if (state === "idle") return `Idle${since(row.since, now) ?? ""}, ${last}`;
-  if (state === "needs") return `Needs you${since(row.since, now) ?? ""}, ${last}`;
-  if (state) return `${{ working: "Working", waiting: "Waiting" }[stands] ?? "Was working"} when ${last}`;
+  if (state === "idle") return `Idle${since(row.since, now) ?? ""}, ${last()}`;
+  if (state === "needs") return `Needs you${since(row.since, now) ?? ""}, ${last()}`;
+  if (state) return `${{ working: "Working", waiting: "Waiting" }[stands] ?? "Was working"} when ${last()}`;
   return seen ? "It pushed since a session last looked" : "Nobody has looked at how it stands yet";
 };
 
@@ -227,20 +227,15 @@ export class Cloud {
   constructor(cx, persist, isHeld = () => false) {
     this.isHeld = isHeld;
     this.at = 0;
-    this.opened = new Map(); // When you last opened each from here.
     this.found = keptRows();
     if (!persist) return;
     cx.timer.every(TICK_MS, (cx) => this.tick(cx));
     this.tick(cx);
   }
 
-  // One you've opened since the look that says it needs you may have its answer, so it's quiet until the next look says.
+  // One that needs you does so until a look, a push or its note says it goes on. Opening it is no answer.
   get rows() {
-    return this.found.map((one) => {
-      const id = `cloud-${one.id ?? one.ref}`,
-        opened = one.state === "needs" && this.opened.get(id) > one.seen;
-      return { ...one, id, cloud: true, state: opened ? null : one.state, opened };
-    });
+    return this.found.map((one) => ({ ...one, id: `cloud-${one.id ?? one.ref}`, cloud: true }));
   }
   // The section, or null with none. Its tooltip says when it was last checked, since it's asked again by itself and has no button for that.
   group(now = Date.now()) {
@@ -260,9 +255,6 @@ export class Cloud {
     const all = { ...this.animals, ...Object.fromEntries(came.map(({ address }) => [address, worn[address]])) };
     this.animals = Object.fromEntries(Object.entries(all).slice(-ANIMALS_KEPT));
     localStorage.setItem(ANIMALS, JSON.stringify(this.animals));
-  }
-  opens({ id }, now = Date.now()) {
-    this.opened.set(id, now);
   }
 
   tick(cx, now = Date.now()) {

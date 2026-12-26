@@ -16,6 +16,7 @@ import {
   cloudOf,
   handOver,
   listNow,
+  joined,
   lookIn,
   newsOf,
   nextNote,
@@ -178,6 +179,36 @@ test("one whose pull request closed is over, and so is one nobody has heard of f
   assert.deepEqual(states({ noted: [noted("lists", QUIET_MS / MIN + 1)] }), []);
 });
 
+test("one that needs you stays, marked, until it's answered or over", () => {
+  const one = noted("lists", (3 * QUIET_MS) / MIN),
+    since = NOW - 2 * QUIET_MS,
+    asks = { noted: [one], look: look(since, ["lists", "requires_action"]) };
+  assert.deepEqual(states(asks), ["lists needs"], "however long nobody looked");
+  assert.deepEqual(states({ ...asks, noted: [] }), ["lists needs"], "also one nobody noted");
+  assert.deepEqual(states({ ...asks, noted: [], look: look(since, ["lists", "running"]) }), []);
+  assert.deepEqual(states({ ...asks, github: { [one.id]: { over: NOW - MIN } } }), [], "its pull request closed");
+  assert.deepEqual(states({ ...asks, github: { [one.id]: { push: { at: NOW - MIN } } } }), ["lists null"], "answered");
+
+  // One page of a longer list says nothing of the ones it leaves out.
+  const page = (at, whole = false) => ({ at, whole, rows: [{ title: "types", ref: "types", status: "running" }] }),
+    after = (...looks) => looks.reduce(joined, asks.look),
+    named = (from) => sessionsNow({ noted: [one], look: from }, NOW).filter(({ name }) => name === "lists");
+  const [left] = named(after(page(since + MIN), page(since + 2 * MIN)));
+  assert.deepEqual([left?.state, left?.since, left?.seen], ["needs", since, since], "last seen when it was");
+  assert.deepEqual(named(after(page(since + MIN, true))), []);
+  const late = after(page(since + MIN), page(since + QUIET_MS + 60 * MIN));
+  assert.equal(named(late)[0]?.state, "needs", "nor do two of them, half a day apart");
+  const week = after(page(since + MIN), page(since + 8 * 24 * 60 * MIN));
+  assert.ok(!week.rows.some(({ title }) => title === "lists"), "a week with no look that shows it");
+  const renamed = { ...page(since + MIN), rows: [{ title: "lists, better", ref: "lists", status: "running" }] };
+  assert.deepEqual(
+    after(renamed).rows.map(({ title }) => title),
+    ["lists, better"],
+    "one with a new name isn't two",
+  );
+  assert.deepEqual(states({ ...asks, look: look(NOW - 8 * 24 * 60 * MIN, ["lists", "requires_action"]) }), []);
+});
+
 test("one that goes on after its pull request closed is back, by a look from after that", () => {
   const one = noted("lists", 100),
     github = { [one.id]: { over: NOW - 50 * MIN } };
@@ -248,9 +279,29 @@ test("HQ hears once of each that waits, and is asked to look when the last look 
   assert.deepEqual(newsOf(fresh, {}, true, NOW).lines, [], "it only just started");
   assert.deepEqual(newsOf({ at: null, sessions: [] }, {}, true, NOW).lines, []);
   const told = { waits: ["session_a 5"] };
-  assert.deepEqual(newsOf({ ...old, sessions: [waits] }, told, true, NOW).lines, [], "it only waits on the person");
-  const both = { at: NOW - 30 * MIN, sessions: [waits, { ...runs, name: "new", started: NOW - 5000 }] };
-  assert.deepEqual(newsOf(both, told, true, NOW).lines, [], "the one that runs only just started");
+  const again = newsOf({ ...old, sessions: [waits] }, told, true, NOW);
+  assert.match(again.lines.join(), /^look: nobody has looked at lists/, "only a look says whether it was answered");
+  assert.deepEqual(newsOf({ ...old, sessions: [waits] }, again.told, true, NOW + MIN).lines, [], "asked just now");
+});
+
+test("HQ is asked less and less often to look at one that waits, when no look comes of it", () => {
+  const waits = { id: "session_a", name: "lists", state: "needs", since: 5, started: NOW - 90 * MIN, url: "https://x" },
+    asks = (sessions, days) => {
+      let told = {},
+        many = 0;
+      for (let now = NOW; now < NOW + days * 24 * 60 * MIN; now += 5 * MIN) {
+        const said = newsOf({ at: NOW - LOOK_MS, sessions }, told, true, now);
+        told = said.told;
+        many += said.lines.filter((line) => line.startsWith("look:")).length;
+      }
+      return { many, told };
+    };
+  const { many, told } = asks([waits], 3);
+  assert.ok(many >= 5 && many <= 12, `${many} times in three days`);
+  assert.equal(asks([{ ...waits, state: "running" }], 1).many, 72, "one that runs as often as ever");
+  const looked = NOW + 5 * 24 * 60 * MIN;
+  const next = newsOf({ at: looked, sessions: [waits] }, told, true, looked + LOOK_MS);
+  assert.match(next.lines.join(), /look:/, "a look starts it anew");
 });
 
 test("one that ended an hour ago is unread until a session here asks for its words", () => {

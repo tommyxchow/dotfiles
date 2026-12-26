@@ -20,7 +20,7 @@ Message me only for a finished result, a question I have to answer, or a failure
 
 `reason: error` names each way one of our Herdr panels failed to draw. `~/.local/state/herdr-errors.jsonl` has the counts and traces. Give it to the worker on that panel, or start one, unasked, and tell me once it's fixed.
 
-`reason: cloud` is about sessions in the cloud. For one that waits on the person, tell me right away, with its link. `look:` comes every 20 minutes while one of Claude's runs, since only `ListAgents` can see them: call it. One that reads `waiting on a human` needs me, and one that reads `idle` is over, so read its last words with `list_events` as its close.
+`reason: cloud` is about sessions in the cloud. For one that waits on the person, tell me right away, with its link. `look:` comes every 20 minutes while one of Claude's runs, or waits on me, and less and less often where one only waits and no look comes of it, since only `ListAgents` can see them: call it. One that reads `waiting on a human` needs me, and one that reads `idle` is over, so read its last words with `list_events` as its close.
 
 `reason: own` names a session I started myself that needs me, finished or failed, once, with its folder. That's all it says, so look at what landed in that folder's repo for what changes the board or a worker. Tell me only what I may have missed, like a prompt it waits at. Work it leaves behind goes to a worker of yours, since you never type into it or end it. For one outside my code folders, its name and state are all you read, keep, or pass on.
 

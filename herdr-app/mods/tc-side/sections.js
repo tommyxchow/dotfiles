@@ -694,7 +694,6 @@ export class Sections {
       .map(lights(t, id))
       .on_click((_e, cx) => {
         this.cards.hide(cx);
-        this.cloud.opens(row);
         this.clicks.press(row, cx, goTo);
         this.cards.redraw(cx);
       })
