@@ -1,1 +1,1 @@
-{"at":1798282244726,"step":"plan","since":1798282244726,"done":[],"waits":false,"says":"reading the code behind five small fixes"}
+{"at":1798282550826,"step":"build","since":1798282550826,"done":["plan"],"waits":false,"says":"four of five fixes built, now the Kitchen sink's samples"}
