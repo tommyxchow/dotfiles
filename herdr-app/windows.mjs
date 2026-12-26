@@ -178,19 +178,23 @@ export function lending({ at = folder(), now = Date.now, alive = inUse } = {}) {
       }),
     // A folder that has its turn already, for one that opens its window again. False when it has none, and "wait" while the last window
     // there is still being closed.
-    again: (dir) =>
+    again: (dir, holder = null) =>
       change((all) => {
         const turn = of(all, dir);
         if (!turn || !alive(turn, now())) return false;
         if (turn.state === "closing" && now() - turn.at < OPENING_MS) return "wait";
+        // Whoever opens it again has it now, unless its own program still runs, as for a step of that one.
+        if (!isHeld(turn)) Object.assign(turn, { holder, heldAt: now() });
         Object.assign(turn, { at: now(), state: "open" });
         return true;
       }),
-    // For a program that goes on in a window another run left open.
+    // For a program that goes on in a window another run left open. "wait" while that's still being closed.
     hold: (dir, holder) =>
       change((all) => {
         const turn = of(all, dir);
-        if (turn) Object.assign(turn, { holder, at: now(), state: "open" });
+        if (turn?.state === "closing" && now() - turn.at < OPENING_MS) return "wait";
+        if (turn) Object.assign(turn, { holder, heldAt: now(), at: now(), state: "open" });
+        return true;
       }),
     // The window this session has been using, taken for one more call. Null when there's none, or it's on its way out.
     mine: (owner, holder) =>
@@ -217,18 +221,21 @@ export function lending({ at = folder(), now = Date.now, alive = inUse } = {}) {
           .map((one) => Object.assign(one, { at: now(), state: "closing" }).dir),
       ),
     // Those whose program was stopped before it could close them, marked as closing, for whoever waits to close. One of a session's own
-    // (`bed`) is that session's to go on with, and one that isn't up yet couldn't be closed.
-    orphans: () =>
+    // (`bed`) is that session's to go on with, and one that isn't up yet couldn't be closed. With `dir`, only the window there.
+    orphans: (dir = null) =>
       change((all) =>
         all.turns
-          .filter((one) => one.holder && !one.bed && one.state === "open" && !isHeld(one) && isUp(one.dir))
+          .filter((one) => one.holder && !one.bed && !isHeld(one) && (!dir || path(one.dir) === path(dir)))
+          // One whose close never got done is closed again.
+          .filter((one) => (one.state === "open" || now() - one.at > OPENING_MS) && isUp(one.dir))
           .map((one) => Object.assign(one, { at: now(), state: "closing" }).dir),
       ),
-    // False when it's to close for being unused and somebody took it up just now.
-    closing: (dir, unused = false) =>
+    // False when it's to close for being unused, or because its script was `stopped`, and somebody took it up just now.
+    closing: (dir, unused = false, stopped = false) =>
       change((all) => {
         const turn = of(all, dir);
         if (!turn) return true;
+        if (stopped && isHeld(turn)) return false;
         if (unused && (isHeld(turn) || now() - changedAt(join(turn.dir, "used")) < UNUSED_MS)) return false;
         Object.assign(turn, { at: now(), state: "closing" });
         return true;
@@ -323,10 +330,11 @@ if (process.argv[1] && basename(process.argv[1]) === "windows.mjs") {
     lent = lending();
   if (!what) console.log(lent.says());
   else if (what === "give" && dir) lent.give(dir);
-  else if (what === "closing" && dir) process.exitCode = lent.closing(dir, Boolean(process.env.TRY_UNUSED)) ? 0 : 3;
+  else if (what === "closing" && dir)
+    process.exitCode = lent.closing(dir, Boolean(process.env.TRY_UNUSED), Boolean(process.env.TRY_STOPPED)) ? 0 : 3;
   else if (what === "take" && dir) {
     let has;
-    while ((has = lent.again(dir)) === "wait") nap(500);
+    while ((has = lent.again(dir, Number(process.env.TRY_HOLDER) || null)) === "wait") nap(500);
     if (!has)
       try {
         await take(() => resolve(dir));

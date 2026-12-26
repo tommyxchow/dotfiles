@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { holds, holdsNow, isPrivate, lastCommand, lastTurn, newest, reaches, sessionsIn } from "./idle.mjs";
@@ -158,4 +159,79 @@ test("an edit and a new turn in it each count as use, and an answer that didn't 
     ],
     [10, 10, 30, 40, 40],
   );
+});
+
+// Runs the judge as the window does, beside a try.sh that only writes down what it was asked. What's in this window is always in use: its
+// Herdr gives no answer, which counts as an agent at work. Gives what closed it, or null.
+function judged({ turn = {}, hours = 0, marks = (its) => its } = {}) {
+  const { dir, home, marks: its } = opened(),
+    line = tempFolder("idle-line-"),
+    mods = join(home, "mods/try-safe"),
+    beside = new URL("../", import.meta.url),
+    at = Date.now() - hours * 3600_000;
+  if (typeof turn === "function") turn = turn(dir);
+  mkdirSync(mods, { recursive: true });
+  for (const name of ["try-safe/idle.mjs", "windows.mjs", "in-linux.mjs"])
+    copyFileSync(new URL(name, beside), join(mods, name.replace("try-safe/", "")));
+  writeFileSync(
+    join(mods, "try.sh"),
+    'printf "%s|%s" "$1" "${TRY_UNUSED:-${TRY_OVER:-}}" > "$2/asked.part"; mv "$2/asked.part" "$2/asked"\n',
+  );
+  writeFileSync(join(dir, "app.pid"), `win ${process.pid} 1`); // The window itself is up.
+  utimesSync(join(dir, "app.pid"), at / 1000, at / 1000);
+  if (turn)
+    writeFileSync(
+      join(line, "lent.json"),
+      JSON.stringify({ turns: [{ turn: "1", dir, at: Date.now(), state: "open", ...turn }], line: [] }),
+    );
+  const { TRY_HOLDER: _holder, ...env } = process.env,
+    { status, stderr } = spawnSync(process.execPath, [join(mods, "idle.mjs"), "0"], {
+      env: { ...env, HERDR_APP_HOME: "", ...marks(its), TRY_LINE: line },
+      encoding: "utf8",
+    });
+  assert.equal(status, 0, stderr);
+  const asked = join(dir, "asked");
+  // What closes it is started and left to itself, so it's given a moment, and a window that stays needs only a short one.
+  for (let left = turn?.stays ? 10 : 200; left-- && !existsSync(asked);)
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+  return existsSync(asked) ? readFileSync(asked, "utf8").replace(/\|\d+ ?/, " ") : null;
+}
+
+// A timing run that was stopped left its window open for 33 hours (2026-12-25).
+test("a window goes once the script that opened it was stopped, whatever is at work in it", () => {
+  const gone = spawnSync(process.execPath, ["-e", ""]).pid;
+  assert.equal(judged({ turn: { holder: gone } }), "down its script was stopped");
+  const link = join(tempFolder("idle-link-"), "w");
+  assert.equal(
+    judged({ turn: (dir) => (symlinkSync(dir, link, "junction"), { holder: gone, dir: link }) }),
+    "down its script was stopped",
+    "also where the list has the folder by another name, as a Mac's temp folder has two",
+  );
+  assert.equal(judged({ turn: { holder: process.pid, stays: true } }), null, "not while it runs");
+  assert.equal(judged({ turn: { holder: null, stays: true } }), null, "nor one that was left open on purpose");
+  assert.equal(judged({ turn: { holder: gone, bed: true, stays: true } }), null, "nor one its session goes back to");
+  assert.equal(
+    judged({ turn: { holder: gone, stays: true }, hours: 90, marks: () => ({}) }),
+    null,
+    "and never the person's own, which was started with no home of its own",
+  );
+});
+
+test("after two hours it goes in any case, and after eight when it was left open on purpose", () => {
+  assert.equal(judged({ turn: { holder: process.pid }, hours: 2.1 }), "down 2 hours", "its script can hang");
+  assert.equal(judged({ turn: { holder: process.pid, stays: true }, hours: 1.9 }), null);
+  assert.equal(
+    judged({ turn: { holder: process.pid, heldAt: Date.now() - 3600_000, stays: true }, hours: 7 }),
+    null,
+    "a run that took over one left open has its own two",
+  );
+  assert.equal(
+    judged({ turn: { holder: process.pid, state: "closing", stays: true }, hours: 2.1 }),
+    null,
+    "it's going",
+  );
+  assert.equal(judged({ turn: { bed: true }, hours: 2.1 }), "down 2 hours");
+  assert.equal(judged({ turn: null, hours: 2.1 }), "down 2 hours", "also one the list has lost");
+  assert.equal(judged({ turn: { holder: null, stays: true }, hours: 7.9 }), null);
+  assert.equal(judged({ turn: { holder: null }, hours: 8.1 }), "down 8 hours");
 });

@@ -12,6 +12,9 @@
 // - a herdr-app command by any session, off the transcripts. One that doesn't say which window it's for counts for each window of the
 //   session that opened it. With no transcript of that one, as for a window opened by hand or from OpenCode, it has half an hour;
 // - a program that opens and closes its window more than once, for as long as it runs (TRY_HOLDER).
+//
+// Whatever is at work in it, it goes once the script that opened it was stopped, and after some hours in any case (`isOver`). Made-up agents
+// can say they work for ever, and a window like that went on for 33 hours and took 399 minutes of the processor (2026-12-25).
 
 import { spawn, execFileSync } from "node:child_process";
 import {
@@ -33,6 +36,10 @@ import { fileURLToPath } from "node:url";
 // Short, since the PC has two private windows for everyone (../windows.mjs).
 export const UNUSED_MS = 2 * 60_000;
 const UNTOLD_MS = 30 * 60_000;
+const CLOSING_MS = 3 * 60_000,
+  HOUR = 3600_000,
+  MOST = 2, // Hours a window has from when it opened,
+  KEPT = 8; // and one that was left open on purpose or opened by hand.
 const USED = ["layouts", "mods", "themes", "settings.json", "keys.json", "view.json", "window.json"];
 const CHUNK = 4 * 1024 * 1024;
 
@@ -71,6 +78,17 @@ export function isPrivate(home, { HERDR_APP_HOME = "", HC_SESSION = "" }, own = 
     // With no core of its own it's open on the person's spaces, and only the window goes.
     (core ? /^try-\d+-\d+$/.test(core) && core === HC_SESSION : !HC_SESSION)
   );
+}
+
+const STOPPED = "its script was stopped";
+// Why it goes though something may still be at work in it, or null. `turn` is what the list of lent windows has on it (windows.mjs): who
+// holds it by now, with nobody for one that `--keep` left open, and `bed` for one a session goes back to. Only that says it, since the window
+// was started with the number of the script that opened it, and another can have taken it over.
+export function isOver({ stopped, turn, opened, now = Date.now() }) {
+  if (stopped) return STOPPED;
+  const most = turn && !turn.bed && !turn.holder ? KEPT : MOST,
+    from = Math.max(opened ?? 0, turn?.heldAt ?? 0); // Another run that took it over has its own two hours.
+  return from && now - from >= most * HOUR ? `${most} hours` : null;
 }
 
 export function newest(path) {
@@ -240,20 +258,29 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
       ),
     );
   writeFileSync(join(dir, "looked"), ""); // The window is there, which its turn goes by (windows.mjs).
+  const isOurs = isPrivate(home, process.env);
+  let over = null;
+  if (isOurs) {
+    const { lending } = await import(existsSync(join(here, "windows.mjs")) ? "./windows.mjs" : "../windows.mjs"),
+      lent = lending(),
+      turn = lent.turns().find((one) => real(one.dir) === real(dir)),
+      [stopped] = turn ? lent.orphans(turn.dir) : [];
+    if (turn?.state === "closing" && now - turn.at < CLOSING_MS) process.exit(); // A second close could meet the next window here.
+    over = isOver({ stopped, turn, opened: statSync(join(dir, "app.pid"), { throwIfNoEntry: false })?.mtimeMs });
+  }
   if (
-    isPrivate(home, process.env) &&
-    idle(Number(process.argv[2]) || 0) &&
-    !held() &&
-    untouched() &&
-    noTurn &&
-    noCommand() &&
-    untouched() // Once more, since the two before it take seconds.
+    over ||
+    (isOurs && idle(Number(process.argv[2]) || 0) && !held() && untouched() && noTurn && noCommand() && untouched()) // Once more, since the two before it take seconds.
   ) {
     // It has to outlast the window that ran this.
     const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash",
       down = spawn(bash, [join(here, "try.sh").replace(/\\/g, "/"), "down", dir.replace(/\\/g, "/")], {
         cwd: homedir(),
-        env: { ...process.env, TRY_UNUSED: String(Math.floor(now / 1000)) },
+        env: {
+          ...process.env,
+          [over ? "TRY_OVER" : "TRY_UNUSED"]: [Math.floor(now / 1000), over].filter(Boolean).join(" "),
+          ...(over === STOPPED && { TRY_STOPPED: "1" }),
+        },
         detached: true,
         stdio: "ignore",
         windowsHide: true,

@@ -211,10 +211,10 @@ note_starter() {
 
 # Says that the window of folder $1 closed by itself, and then $2, and fails unless it did.
 told_closed() {
-  local at=""
-  [ -s "$1/closed" ] && read -r at < "$1/closed" || [ -n "$at" ] || return 1
+  local at="" why=""
+  [ -s "$1/closed" ] && read -r at why < "$1/closed" || [ -n "$at" ] || return 1
   at="$(date -d "@$at" +%I:%M%p 2>/dev/null || date -r "$at" +%I:%M%p)"
-  printf 'try.sh: this window closed by itself at %s, after 2 minutes unused. %s\n' "$(printf '%s' "${at#0}" | tr APM apm)" "$2" >&2
+  printf 'try.sh: this window closed by itself at %s, after %s. %s\n' "$(printf '%s' "${at#0}" | tr APM apm)" "${why:-2 minutes unused}" "$2" >&2
 }
 
 # Saves the id down checks before it ends anything in folder $1, and fails unless the core
@@ -555,7 +555,7 @@ cmd_down() {
   # Nobody gets its turn until all of it is gone. One that was to close for being unused stays when somebody just took it up.
   node "$here/windows.mjs" closing "$1"
   [ $? != 3 ] || return 0
-  [ -z "${TRY_UNUSED:-}" ] || printf '%s' "$TRY_UNUSED" > "$1/closed"
+  [ -z "${TRY_UNUSED:-${TRY_OVER:-}}" ] || printf '%s' "${TRY_UNUSED:-$TRY_OVER}" > "$1/closed"
   if window_up "$home"; then
     HERDR_APP_HOME="$home" "$app" do window.close >/dev/null
     start=$SECONDS

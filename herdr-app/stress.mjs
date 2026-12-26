@@ -27,7 +27,7 @@
 // such change, or a note one panel writes for others, has our panels draw for too long. It's for a change to what a panel reads of the sessions, or to how it's told of them.
 //
 // A size is how many times my real one: 1 is 3 spaces, 12 agents in two projects, 300 docs, 560 asks and 18 questions (December 2026).
-// `--keep` leaves the window open and prints how to close it.
+// `--keep` leaves the window open, for eight hours at most, and prints how to close it.
 // `--code` times another checkout's panels, like main's in ~/Developer/dotfiles/herdr-app. How busy the computer is changes every
 // number here by up to twice, so a before and after are two runs one right after the other, and best two of each.
 //
@@ -798,7 +798,7 @@ export async function measure({
     took.over = Date.now();
     if (keep && !closing) {
       lending().letGo(dir); // Or it reads as a killed run's.
-      console.log(`left open: ${byHand}`);
+      console.log(`left open, for eight hours at most: ${byHand}`);
     } else {
       const isClosed = await close();
       lending().give(dir, true); // Another size has a window of its own.

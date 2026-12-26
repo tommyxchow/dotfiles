@@ -217,6 +217,14 @@ if printf '%s' "$out" | grep -q 'closed by itself at .*m, after 2 minutes unused
 else
   fail "a window that closed by itself: $out"
 fi
+# As down leaves it for one that was open too long, with words after the time.
+printf '1798138800 2 hours' > "$dir/closed"
+out="$(try shot "$dir" "$tmp/none.png" 2>&1)"
+if printf '%s' "$out" | grep -q 'closed by itself at .*m, after 2 hours\. Open it again'; then
+  pass "and one that was open too long says that"
+else
+  fail "a window that was open too long: $out"
+fi
 # All of its answer is taken first: grep stops reading at the first match, which ends an up that has more to say.
 out="$(try up "$dir" 2>&1)"
 if printf '%s' "$out" | grep -q 'closed by itself' && [ ! -e "$dir/closed" ] && [ -e "$dir/used" ] && [ "$(wc -l < "$tmp/opened")" -gt "$opened" ] &&

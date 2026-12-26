@@ -284,9 +284,15 @@ async function main(asked, { keep = false, forPage = false } = {}) {
   try {
     const stamp = Date.now(),
       isAll = !asked.length || known.every((id) => asked.includes(id)),
-      up = !isAll && existsSync(app) && sameStill(app) && answers(); // Everything fits once in what a window may keep in memory, and not three times.
-    if (up) {
-      lending().hold(dir, process.pid);
+      isUp = !isAll && existsSync(app) && sameStill(app) && answers(); // Everything fits once in what a window may keep in memory, and not three times.
+    let waited = false;
+    while (isUp && lending().hold(dir, process.pid) === "wait") {
+      waited = true; // It's on its way out.
+      await sleep(500);
+    }
+    const goesOn = isUp && (!waited || answers());
+    if (isUp && !goesOn) lending().give(dir, true); // Or this would wait in line for itself.
+    if (goesOn) {
       putParts(join(app, "mods/tc-parts"), stamp);
     } else {
       await close(); // What a run that was killed left, or a window with an icon or a color that has changed since.

@@ -189,8 +189,39 @@ test("the window of a program that was stopped is closed by whoever waits next, 
   lent.hold(join(at, "w1"), process.pid);
   assert.deepEqual(lent.orphans(), [], "and so while the next run has it");
   lent.hold(join(at, "w1"), gone);
-  assert.deepEqual(lent.orphans(), [join(at, "w1")]);
+  assert.deepEqual(lent.orphans(join(at, "w3")), [], "each window asks only of itself");
+  assert.deepEqual(lent.orphans(join(at, "w1")), [join(at, "w1")]);
   assert.deepEqual(lent.orphans(), [], "the next one that looks leaves it to the first");
+});
+
+test("a window that's handed on is the new program's, whatever was decided about the old one", () => {
+  let now = Date.now();
+  const at = tempFolder("windows"),
+    dir = join(at, "w1"),
+    lent = lending({ at, alive: () => true, now: () => now }),
+    gone = spawnSync(process.execPath, ["-e", ""]).pid,
+    held = () => lent.turns()[0];
+  lent.tryFor({ id: 1, since: 1, name: "a" }, () => dir, { holder: gone });
+  mkdirSync(dir);
+  writeFileSync(join(dir, "app.pid"), `win ${process.pid} 1`);
+  assert.deepEqual(lent.orphans(dir), [dir]);
+  assert.equal(lent.hold(dir, process.pid), "wait", "it's being closed");
+  now += 60_000;
+  assert.deepEqual(lent.orphans(dir), []);
+  now += 130_000;
+  assert.deepEqual(lent.orphans(dir), [dir], "a close that never got done is tried again");
+  now += 190_000;
+  assert.equal(lent.hold(dir, process.pid), true);
+  assert.equal(held().heldAt, now, "its two hours start over");
+  assert.equal(lent.closing(dir, false, true), false, "its last script was stopped, and this one has it now");
+  assert.equal(held().state, "open");
+  assert.equal(lent.again(dir, gone), true);
+  assert.equal(held().holder, process.pid, "a step of the one that has it changes nothing");
+  lent.hold(dir, gone);
+  assert.equal(lent.again(dir), true);
+  assert.equal(held().holder, null, "opened again by hand");
+  lent.hold(dir, gone);
+  assert.equal(lent.closing(dir, false, true), true);
 });
 
 test("a file cut off as the PC went down, or a lock left by a stopped program, stops nobody", () => {
