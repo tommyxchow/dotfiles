@@ -1681,7 +1681,7 @@ export default class Docs extends View {
     else if (/^requests=(list|board|timeline|other)$/.test(command)) this.home.showAs(command.slice(9), cx);
     else if (/^request=\d+$/.test(command)) {
       this.show(HOME, cx);
-      this.home.openAsk(Number(command.slice(8)), cx);
+      this.openAsk(Number(command.slice(8)), cx);
     } else if (command === "close" && this.active) this.closeByHand(this.active, cx);
     else if (command.startsWith("pin=")) {
       const key = command.slice(4);
@@ -1875,6 +1875,7 @@ export default class Docs extends View {
     }
     if (want.page) {
       this.showPage(want.page, cx);
+      if (want.request) this.openAsk(want.request.number, cx, want.request.asked);
       cx.notify();
       return;
     }
@@ -1958,6 +1959,7 @@ export default class Docs extends View {
       !want.path &&
       !want.picture &&
       want.page !== "docs" &&
+      !want.request &&
       !want.tour &&
       !want.back &&
       !want.activity?.id &&
@@ -2364,6 +2366,13 @@ export default class Docs extends View {
   // press on Docs goes to its list.
   pageId() {
     return isPage(this.active) ? this.active : "docs";
+  }
+  // One of your requests, unfolded on Home, with the page at it at once: a slide would pass hundreds of others.
+  openAsk(number, cx, asked = null) {
+    this.home.openAsk(number, cx, {
+      asked,
+      goes: (scroll, top) => this.glide.to(scroll, () => ({ item: 0, tops: [top], at: 0 }), cx, { atOnce: true }),
+    });
   }
   showPage(id, cx) {
     if (id === this.pageId()) return;

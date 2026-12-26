@@ -1,6 +1,9 @@
 // What a few typed letters find, best first. `fuzzy` is from Herdr's command palette, modified by tc, under the Apache
 // License 2.0 (herdr-app/LICENSE in the dotfiles repo). No host calls, so Node tests it directly.
 //
+// Something you asked for has all you said and all that came back in its `more`, and there are hundreds. So it's looked through by itself
+// (`among`), in words made ready before you type (`ready`), and like a doc it's never found by scattered letters: every few are in some of them.
+//
 // An item is { id, kind, title, more }, where `more` is every other word that finds it. Each typed word has to be in one
 // of the two, best at the start of a word. The first letters of a name's words find it too, as "nt" does "New tab", but not
 // a doc's: with two hundred titles, most letters are the first ones of dozens. Letters scattered anywhere, as Herdr's list
@@ -18,6 +21,9 @@ const WHOLE = 6;
 const LATELY = 1;
 // How far a doc is behind: more than the longest name costs, and less than one step above.
 const BEHIND = 1;
+// How much of a request's words its row says: a little before the ones that were found, and as much after as the widest row holds.
+const LEADS = 16,
+  SAYS = 90;
 const BREAK = /[\s:.\-_/]/;
 
 const low = new Map(),
@@ -58,6 +64,45 @@ function strict(words, item) {
   );
 }
 
+// What a request is found in: small letters with one space before each word, which a plain look for " word" goes through at once.
+const spaced = (text) => ` ${text}`.toLowerCase().replace(/[\s:.\-_/"'(\[*`,]/g, " "),
+  readied = new WeakMap();
+export function ready(item) {
+  let its = readied.get(item);
+  if (!its) readied.set(item, (its = { title: spaced(item.title), more: spaced(item.more) }));
+  return its;
+}
+const wordsOf = (query) => query.toLowerCase().split(/\s+/).filter(Boolean);
+// Those of `items` that have every word, in the order they came, which is the newest first. One that has them all in its title is before
+// those that say them further on.
+export function among(items, query) {
+  const words = wordsOf(query).map((word) => ({ word, starts: spaced(word) })),
+    found = [];
+  for (const item of items) {
+    const { title, more } = ready(item);
+    let least = STARTS;
+    for (const { word, starts } of words) {
+      if (title.includes(starts)) continue;
+      if (word.length > 2 && title.includes(starts.slice(1))) least = Math.min(least, INSIDE);
+      else if (word.length > 1 && more.includes(starts)) least = Math.min(least, ELSEWHERE);
+      else least = 0;
+      if (!least) break;
+    }
+    if (least) found.push({ item, score: least - BEHIND });
+  }
+  return found;
+}
+// The words around what was found in one whose title doesn't have it, or none.
+export function around(item, query) {
+  const { title, more } = ready(item),
+    away = wordsOf(query).find((word) => !title.includes(spaced(word).slice(1))),
+    at = away ? more.indexOf(spaced(away)) : -1;
+  if (at < 0) return "";
+  // From a word or two before it, since the row cuts what comes after.
+  const from = item.more.lastIndexOf(" ", Math.max(0, at - LEADS)) + 1;
+  return `${from && at > LEADS ? "…" : ""}${item.more.slice(at > LEADS ? from : 0, at + SAYS)}`;
+}
+
 // Whether `letters` are the first ones of words in `text`, in order, one or more of each: "nt" for "New tab",
 // "splr" for "Split right".
 function initials(letters, text) {
@@ -93,11 +138,12 @@ export function fuzzy(q, text) {
 }
 
 // Every item `query` finds, each { item, score }, best first, and in the order they came where they're as good.
-export function find(items, query, recent = []) {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean),
+// `asked` is what `among` found, which comes with it.
+export function find(items, query, recent = [], asked = []) {
+  const words = wordsOf(query),
     letters = words.join("");
   if (!letters) return [];
-  const found = [];
+  const found = [...asked];
   for (const item of items) {
     let score = strict(words, item);
     if (score === null && item.kind !== "doc" && initials(letters, item.title)) score = LOOSE;

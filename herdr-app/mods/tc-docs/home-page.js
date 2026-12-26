@@ -7,12 +7,12 @@
 
 import { div } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
-import { layout, settings, shared, window } from "herdr";
+import { layout, notify, settings, shared, window } from "herdr";
 import { Settled } from "./shared/asked-settled.js";
 import { WayBack, midnight, timelineOf } from "./asked-timeline.js";
 import { ByHand, LastLook, areSame, asked } from "./home-asked.js";
 import { groupOf, placeIn } from "./asked-one.js";
-import { LIST, OTHER, TIMELINE, askedAs, board, boardAt, choicesWith, keepAskedAs } from "./home-board.js";
+import { BOARD, LIST, OTHER, TIMELINE, askedAs, board, boardAt, choicesWith, keepAskedAs } from "./home-board.js";
 import { OtherBoard } from "./board-source.js";
 import { Board } from "./board-view.js";
 import { HeldList, Resting } from "./shared/held-list.js";
@@ -50,6 +50,7 @@ import { keeps } from "./keeps.js";
 import { hasRoom } from "./shared/lists.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
+import { NEXT } from "./shared/motion.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { oneRead } from "./shared/one-read.js";
 import { SIDEBAR, expanded, findNode } from "./shared/sidebar.js";
@@ -63,6 +64,7 @@ import {
   askIn,
   projectIn,
   projectOf,
+  showOnly,
   unplaced,
   usualIn,
   withNone,
@@ -233,6 +235,15 @@ const VIEW = "agents.view",
 // How long the sidebar gets to share after the page comes on screen, which it does within a second, before what it
 // last said counts as old.
 const AWAKE_MS = 3000;
+// For a request opened from elsewhere: how often it looks whether the log is read, and how many times, then how many draws it waits for a place
+// that holds still, how much of what's over it shows, and how many
+// rows its group may have over it.
+const READ_MS = 100,
+  READ_TRIES = 300,
+  AIM_TRIES = 90,
+  OVER_IT = 120,
+  DEEP = 80, // Rows.
+  DAY_MS = 86_400_000;
 // How old what the sidebar shared can be for a line to count its agents. It shares again each minute.
 const SAID_MS = 70_000;
 // The longest the reviews stay as they were under a pointer that keeps moving. The sidebar's rows have the same limit.
@@ -345,11 +356,13 @@ export class HomePage {
       goes: new Set(),
       sends: new Map(),
       hand: new ByHand(),
+      aim: null, // The one opened from elsewhere that the page is on its way to, as { number, isAway }.
       open: new Set(),
       whole: new Set(),
       turn: (number, on) => this.list.open[on ? "add" : "delete"](number),
       all: (number) => this.list.whole.add(number),
     };
+    this.lent = null; // The view one request is shown in while you look at it, whatever you left it in, as { as, at }.
     this.board = new Board();
     this.other = new OtherBoard();
     this.overBoard = new Map(); // How tall each part over it is.
@@ -474,8 +487,12 @@ export class HomePage {
   }
 
   // Your requests as a list, as a board, or the other list of work in their place.
+  viewAs() {
+    return this.lent?.as ?? askedAs(this.other.source());
+  }
   showAs(id, cx) {
-    if (id === askedAs(this.other.source())) return;
+    if (id === askedAs(this.other.source()) && !this.lent) return;
+    this.lent = null;
     keepAskedAs(id);
     this.held.drop();
     this.board.leave();
@@ -505,20 +522,72 @@ export class HomePage {
     });
   }
 
-  // Opens one of your requests where it stands, as a press on it does, and the group it's in with it.
-  openAsk(number, cx) {
-    const ask = this.log.asks.find((one) => one.number === number);
-    if (!ask) return;
-    if (askedAs(this.other.source()) === TIMELINE) {
+  // Opens one of your requests where it stands, as a press on it does, with as much of what it's in as brings it in sight, and goes there. `asked`
+  // is when you asked it, for one from before the days that are read, and `goes` takes the page to a place (`Glide`).
+  openAsk(number, cx, { asked = null, goes = null } = {}) {
+    const aim = (this.list.aim = { number, isAway: false }),
+      find = () => this.log.asks.find((one) => one.number === number);
+    if (find()) return this.unfold(find(), aim, cx, goes);
+    cx.spawn(async (cx) => {
+      const { log, list } = this;
+      for (let tries = 0; !log.ready && tries < READ_TRIES && list.aim === aim; tries++) await cx.sleep(READ_MS);
+      const needs = asked ? Math.ceil((Date.now() - asked) / DAY_MS) + 1 : 0;
+      while (list.aim === aim && !find() && log.ready && log.more && log.days < KEEP_DAYS) {
+        log.days = Math.min(KEEP_DAYS, Math.max(needs, log.days + 7));
+        await log.load(cx).catch(() => {});
+      }
+      if (list.aim !== aim) return; // Another was asked for since.
+      if (find()) return this.unfold(find(), aim, cx, goes);
+      list.aim = null;
+      if (asked)
+        notify({ title: "Couldn't open that request", body: "The activity log no longer has it.", level: "error" });
+    });
+  }
+  unfold(ask, aim, cx, goes) {
+    // The project you look at may not be the one it's of.
+    if (only() && askIn(ask) !== only()) showOnly(null);
+    // Herdr cuts off a draw of hundreds of rows, so one that has that many over it shows on its day, among what you asked with it.
+    this.lent = null;
+    if (this.viewAs() === LIST && this.isDeep(ask)) this.lent = { as: TIMELINE, at: Date.now() };
+    if (this.viewAs() === TIMELINE) {
       const day = midnight(ask.asked),
         over = this.log.asks.filter(({ asked }) => asked > ask.asked && midnight(asked) === day).length;
       this.list.way.go(day, this.looked.it?.since, over);
     }
-    const group = groupOf(placeIn(ask, null, Date.now()));
-    for (const id of group === "finished" ? [NEWS, group] : [group]) this.list.hand.open(id, { all: true });
     this.looked.open(ask);
-    this.list.turn(number, true);
+    this.list.turn(ask.number, true);
     cx.notify();
+    // Where it is can only be told once it's drawn, and it's gone to as soon as that's the same twice.
+    cx.spawn(async (cx) => {
+      for (let tries = 0, was = null; tries < AIM_TRIES && this.list.aim === aim; tries++) {
+        await cx.sleep(NEXT);
+        const at = this.placeOf(aim);
+        if (at !== null && at === was) {
+          this.list.aim = null;
+          await goes?.(this.scrolls.get(HOME), at);
+        }
+        was = at;
+      }
+      if (this.list.aim === aim) this.list.aim = null;
+      cx.notify();
+    });
+  }
+  isDeep(ask) {
+    const now = Date.now(),
+      its = groupOf(placeIn(ask, null, now));
+    return this.log.asks.filter((one) => one.at > ask.at && groupOf(placeIn(one, null, now)) === its).length > DEEP;
+  }
+  // How far down the page what you asked for is, a little over it so what it's in shows too, or null while that can't be told.
+  placeOf({ isAway }) {
+    if (isAway) return 0;
+    const { rings } = this;
+    if (this.viewAs() === BOARD) {
+      if (!rings.at || !this.overBoard.size) return null;
+      const { top, gap } = rings.at;
+      return [...this.overBoard.values()].reduce((y, tall) => y + tall + gap, top) - OVER_IT;
+    }
+    rings.places();
+    return rings.aimAt === null ? null : Math.max(0, rings.aimAt - OVER_IT);
   }
 
   // Notes that the page is on screen, and since when: nothing asks for it while it isn't, and it can be drawn meanwhile.
@@ -529,6 +598,7 @@ export class HomePage {
       this.heldRows.drop();
       this.board.leave();
       this.cards.reset();
+      if (this.lent?.at < this.ticked) this.lent = null;
     } // The pointer left while it was away.
     this.ticked = now;
   }
@@ -841,7 +911,7 @@ export class HomePage {
         page.width,
         page.height,
         settings().zoom,
-        id === HOME ? askedAs(this.other.source()) : viewOf(localStorage.getItem(VIEW)).id,
+        id === HOME ? this.viewAs() : viewOf(localStorage.getItem(VIEW)).id,
         only(),
       ].join(" "),
       together: id === HOME ? this.rings.changed() : [],
@@ -860,7 +930,7 @@ export class HomePage {
     const { goesOn } = this.round; // Then what the parts before it asked for still counts.
     if (!goesOn) this.rest.waits = false;
     const other = this.other.source(),
-      shown = askedAs(other),
+      shown = this.viewAs(),
       lies = layoutOf(width, height),
       home = SECTIONS.side.length ? lies : alone(lies),
       at = id !== HOME ? lies : shown === LIST || shown === TIMELINE ? home : boardAt(home, width),

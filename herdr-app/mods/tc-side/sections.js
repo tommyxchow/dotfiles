@@ -68,10 +68,10 @@ import {
   linkTo,
   linksOf,
   reportPath,
-  running,
   sinceLine,
   story,
 } from "./shared/activity-view.js";
+import { running } from "./shared/asked-now.js";
 import { keyOf, shortTitleOf } from "./shared/gist.js";
 import { Gists } from "./shared/gist-view.js";
 import { SINCE, divided, isNews, isThere, keepSince, look, newestOf, since } from "./shared/new-since.js";

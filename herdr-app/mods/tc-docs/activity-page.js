@@ -23,11 +23,11 @@ import {
   linkTo,
   linksOf,
   reportPath,
-  running,
   story,
   whose,
   sinceLine,
 } from "./shared/activity-view.js";
+import { running } from "./shared/asked-now.js";
 import { NAME_GAP, iconPx } from "./shared/session-line.js";
 import {
   isElsewhere,

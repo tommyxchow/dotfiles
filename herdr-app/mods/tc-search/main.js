@@ -15,8 +15,9 @@ import { View, div, svg } from "gpui-kit";
 import { InputState, ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { appHome, checking, closeOverlay, keys, notify, props, settings, theme } from "herdr";
 import { GROUPS, ONCE, commandList, keysOf, modPalettes, runCommand } from "./commands.js";
-import { find, grouped } from "./find.js";
+import { among, around, find, grouped } from "./find.js";
 import { agentItems, docItems, pageItems, placeItems } from "./places.js";
+import { Requests } from "./requests.js";
 import { textButton } from "./shared/buttons.js";
 import { pressed } from "./shared/counted.js";
 import { field } from "./shared/field.js";
@@ -46,13 +47,20 @@ const PAGE = 10; // How far Page Up and Page Down go.
 // With nothing typed: what you picked here last, then a few of each kind, then every command. An agent or a doc past
 // these is a letter or two away, and has its own page.
 const LATEST = 5,
-  FEW = { Agents: 6, Docs: 5 };
+  FEW = { Agents: 6, "Your requests": 5, Docs: 5 };
 // While typing, how many of each kind, so one with many matches doesn't push the rest out of sight.
-const MOST = { Agents: 8, Docs: 8, "Spaces and tabs": 8 };
+const MOST = { Agents: 8, "Your requests": 8, Docs: 8, "Spaces and tabs": 8 };
 const KEEP = 20,
   FOCUS_AGAIN = 600; // Picks remembered, and when the text box takes the keyboard once more, as in Herdr's dialogs.
-const GROUP_OF = { page: "Pages", agent: "Agents", doc: "Docs", place: "Spaces and tabs", command: "Commands" };
-const ORDER = ["Pages", "Agents", "Docs", "Spaces and tabs", "Commands"];
+const GROUP_OF = {
+  page: "Pages",
+  agent: "Agents",
+  request: "Your requests",
+  doc: "Docs",
+  place: "Spaces and tabs",
+  command: "Commands",
+};
+const ORDER = ["Pages", "Agents", "Your requests", "Docs", "Spaces and tabs", "Commands"];
 const RECENT = "recent",
   TALL = "tall",
   MORE = "more:";
@@ -77,9 +85,11 @@ export default class Search extends View {
     this.recent = JSON.parse(localStorage.getItem(RECENT) ?? "[]");
     // Neither changes while it's open, and reading them again on each letter would be most of a draw.
     this.docs = docItems();
+    this.requests = new Requests();
+    this.asked = null; // Which of those the last search found, as { items, query, found }.
     // As the last search found them, since any panel of ours can add some and reading them takes a moment.
     this.commands = this.commandItems(globalThis.tcPalettes ?? []);
-    this.input = InputState.new({ placeholder: "Search agents, docs, spaces and commands" });
+    this.input = InputState.new({ placeholder: "Search requests, docs, agents, spaces and commands" });
     this.input.on("change", (_e, cx) => {
       this.asks(this.input.value(), cx);
     });
@@ -107,6 +117,12 @@ export default class Search extends View {
       this.rows = null;
       cx.notify();
     });
+    cx.spawn((cx) =>
+      this.requests.read(cx, () => {
+        this.rows = null;
+        cx.notify();
+      }),
+    );
     if (!checking())
       cx.timer.after(FOCUS_AGAIN, () => {
         if (!this.wasTyping) this.input.focus();
@@ -211,10 +227,16 @@ export default class Search extends View {
     const most = (sizes) => Object.fromEntries(Object.entries(sizes).filter(([name]) => !this.whole.has(name)));
     const pages = pageItems(),
       agents = agentItems(t),
-      { docs, commands } = this;
+      { docs, commands } = this,
+      requests = this.requests.items();
     if (this.query.trim())
       return grouped(
-        find([...pages, ...agents, ...docs, ...placeItems(t), ...commands], this.query, this.recent),
+        find(
+          [...pages, ...agents, ...docs, ...placeItems(t), ...commands],
+          this.query,
+          this.recent,
+          this.among(requests),
+        ),
         (item) => GROUP_OF[item.kind],
         ORDER,
         most(MOST),
@@ -223,6 +245,7 @@ export default class Search extends View {
       [
         ...pages,
         ...agents,
+        ...requests,
         ...docs,
         ...(this.recent.some((id) => /^(?:space|tab|pane):/.test(id)) ? placeItems(t) : []),
         ...commands,
@@ -239,6 +262,7 @@ export default class Search extends View {
       { name: "Recent", items: latest, all: latest.length },
       part("Pages", pages),
       part("Agents", agents),
+      part("Your requests", requests),
       part("Docs", docs),
       ...GROUPS.map((name) =>
         part(
@@ -247,6 +271,14 @@ export default class Search extends View {
         ),
       ),
     ].filter((group) => group.items.length);
+  }
+
+  // The list draws at each move of the pointer, and there can be thousands of these.
+  among(items) {
+    const { query } = this;
+    if (this.asked?.items !== items || this.asked.query !== query)
+      this.asked = { items, query, found: among(items, query) };
+    return this.asked.found;
   }
 
   // What Enter runs: the lit row, or the first of what's typed when Enter comes before that is drawn.
@@ -321,6 +353,7 @@ export default class Search extends View {
     const { faint } = lookOf(t),
       says = (words) => div().flex_none().text_color(faint).child(words);
     if (item.keys) return [says(item.keys)];
+    if (item.kind === "request") return [says(day(item.at, { time: true }))]; // By the hour, as you'd remember it.
     if (item.at) return [says(day(item.at))];
     if (item.kind !== "agent") return [];
     // Its mark before the words, so they end where a doc's date and a command's keys do.
@@ -335,7 +368,8 @@ export default class Search extends View {
   }
   line(t, item, on) {
     const { faint } = lookOf(t),
-      more = item.kind === "more";
+      more = item.kind === "more",
+      note = item.kind === "request" && this.query.trim() ? around(item, this.query) : item.note;
     return row(t, on, { hovers: false })
       .id(`search-${item.id}`)
       .gap(8)
@@ -347,7 +381,11 @@ export default class Search extends View {
           .flex_none()
           .items_center()
           .justify_center()
-          .children([item.lead ?? (item.icon && svg(item.icon).size(ICON).text_color(t.muted))].filter(Boolean)),
+          .children(
+            [item.lead ?? item.mark?.(t) ?? (item.icon && svg(item.icon).size(ICON).text_color(t.muted))].filter(
+              Boolean,
+            ),
+          ),
       )
       .child(
         h_flex()
@@ -363,8 +401,8 @@ export default class Search extends View {
               .child(item.title),
           )
           // It gives way before the name is cut.
-          .when(Boolean(item.note), (e) =>
-            e.child(div().min_w(0).flex_shrink(1000).truncate().text_color(faint).child(item.note)),
+          .when(Boolean(note), (e) =>
+            e.child(div().min_w(0).flex_shrink(1000).truncate().text_color(faint).child(note)),
           ),
       )
       .children(this.detail(t, item));

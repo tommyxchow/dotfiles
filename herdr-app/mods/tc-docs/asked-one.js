@@ -45,20 +45,6 @@ import { docLink } from "./docs.js";
 import { goTo } from "./home-parts.js";
 import { LEAD } from "./home-style.js";
 
-// Where an ask can stand, the ones still open first and in the order they matter: its mark, as every session's
-// (work-states.js) and what the row says. What's over what came of it is `cameLine` in shared/two-parts.js.
-export const STANDS = new Map(
-  Object.entries({
-    "needs-you": { mark: "blocked", says: "Needs you" },
-    working: { mark: "working", says: "Being worked on" },
-    next: { mark: "next", says: "Not started" },
-    live: { mark: "shipped", says: "Live" },
-    done: { mark: "done", says: "Done" },
-    answered: { mark: "done", says: "Answered" },
-    "not-doing": { says: "Not doing" },
-  }),
-);
-
 // The one group that says nothing of how one stands, only that it's new to you, so it has the mark of that (`unreadDot`) and the board has no column for it.
 export const NEWS = "new";
 // What your requests stand under, on the list and on the board, in their order: `state` is the one whose mark and color a heading has
