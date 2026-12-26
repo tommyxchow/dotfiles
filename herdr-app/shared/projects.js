@@ -1,14 +1,15 @@
 // Which project a thing is from, for every page and the Inbox. A project is a repo, by the folder of its main checkout,
 // as the activity log names one. The sidebar works it out (tc-side/projects.js) and shares it, and the rest reads it here.
 // With one project on the go nothing says its name. From two on a row does where that tells you something, always as "in billing":
-// a list leaves out the one most of its rows share (`usualIn`), Docs always says it, and so does every hover card. One switch over the
-// pages (page-bar.js) shows all of them or one.
+// a list leaves out the one most of its rows share (`usualIn`), Docs always says it, and so does every hover card. A project is in a lane
+// (lanes.js), and what has none is Everyday, which a row says the same way. One switch over the pages (page-bar.js) shows all, a lane or one project.
 
-import { EVERYDAY, linkedIn } from "./lanes.js";
+import { EVERYDAY, isLane, laneIn, lanesOf, linkedIn } from "./lanes.js";
 import { oneRead, read, readSteady, write } from "./one-read.js";
 import { toldKept } from "./tell.js";
 
-// { active, of, names, spaces }: the projects on the go, each session's by its address and by its name, and the space to go to for each.
+// { active, of, names, heard, spaces, bare, own }: the projects on the go, each session's by its address and by its name, every one this
+// computer knows of, the space to go to for each, the lanes with something in none of their projects, and this computer's own lists of what's in which.
 export const PROJECTS = "tc.projects";
 // The one shown, or null for all. Herdr keeps it past a restart, and every page says what it leaves out.
 export const ONLY = "tc.projects.only";
@@ -16,20 +17,55 @@ export const ONLY = "tc.projects.only";
 const NONE = { active: [], of: {}, names: {}, spaces: {} };
 const known = () => toldKept(PROJECTS, readSteady) ?? NONE;
 export const active = () => known().active;
-export const isMany = () => active().length > 1;
-// One that's no longer on the go isn't held to, or its switch would be gone with the rest still hidden.
+// Worked out once for each telling, since every row of a long list asks.
+const worked = new WeakMap();
+function work() {
+  const told = known(),
+    had = worked.get(told);
+  if (had) return had;
+  const { active, bare, own, heard = [] } = told,
+    made = {
+      lanes: lanesOf(active, bare, own),
+      of: new Map(),
+      heard: new Set([...active, ...heard].map((name) => name.toLowerCase())),
+    };
+  worked.set(told, made);
+  return made;
+}
+export function laneOf(project) {
+  const { of } = work();
+  if (!of.has(project)) of.set(project, laneIn(project, known().own));
+  return of.get(project);
+}
+// The lanes with something in them, for the switch and wherever a page counts by them.
+export const lanes = () => work().lanes;
+export const isMany = () => active().length > 1 || (known().bare?.length > 0 && lanes().length > 1);
+// The lane or project shown. One with nothing in it any more isn't held to, or its switch would be gone with the rest still hidden. A project
+// that's the whole of its lane goes by the lane, as in the switch.
 export const only = () => {
   const name = read(ONLY) ?? null;
-  return isMany() && active().includes(name) ? name : null;
+  if (!name || !isMany()) return null;
+  const lane = lanes().find((one) => one.name === name || one.projects.includes(name));
+  if (!lane) return null;
+  return lane.name === name || lane.inside.length ? name : lane.name;
 };
 export const showOnly = (name) => write(ONLY, name);
 
 // A session's: by its address while it runs, else by its name, which the log knows of a closed one.
-export const projectOf = ({ address = null, name = null }) =>
-  known().of[address] ?? known().names[name?.toLowerCase()] ?? null;
-// What was asked for is where it says it is, else where the session that has it is, or where its links go.
-export const askIn = (ask) =>
-  ask.project ? projectIn({ repo: ask.project }) : (projectOf({ name: ask.by }) ?? projectIn({ repo: linkedIn(ask) }));
+export function projectOf({ address = null, name = null }) {
+  const { of, names } = known(),
+    by = name?.toLowerCase();
+  return of[address] ?? (by && Object.hasOwn(names, by) ? names[by] : null); // One can be called `constructor`.
+}
+// What was asked for is where it says it is, else where the session that has it is, or where its links go. That's only for a project that's
+// known here, since a link can go to anyone's repo.
+export function askIn(ask) {
+  if (ask.project) return projectIn({ repo: ask.project });
+  const its = projectOf({ name: ask.by });
+  if (its) return its;
+  const linked = linkedIn(ask);
+  return linked && work().heard.has(linked.toLowerCase()) ? projectIn({ repo: linked }) : null;
+}
 // An entry of the log's, whose repo is only there on what was pushed or shipped. The rest have the session's name.
 // One that was put in Everyday by hand has none, whoever it's by.
 export const projectIn = ({ repo = null, by = null }) =>
@@ -39,22 +75,29 @@ export const projectIn = ({ repo = null, by = null }) =>
       ? (active().find((name) => name.toLowerCase() === repo.toLowerCase()) ?? repo)
       : projectOf({ name: by });
 // What a session's project goes by, for what's kept until it changes, and what only the names above do.
-export const projectsKey = () => JSON.stringify([known().active, known().of, known().names]);
-export const namesKey = () => JSON.stringify([known().names, known().active]);
+export const projectsKey = () =>
+  JSON.stringify([known().active, known().of, known().names, known().heard, known().own]);
+export const namesKey = () => JSON.stringify([known().names, known().active, known().heard, known().own]);
 export const spaceOf = (project) => known().spaces[project] ?? null;
 
 // A long name is cut in its middle, or it would push out the session's own, and two repos can start alike.
 const LONG = 16,
   cut = (name) => (name.length > LONG ? `${name.slice(0, 8)}…${name.slice(-7)}` : name);
+// Whether what's shown is of several places, so a row's own tells you something: all of them, or a lane with projects of its own to tell apart.
+const isMixed = () => {
+  const shown = only();
+  return shown ? lanes().some(({ name, inside }) => name === shown && inside.length > 1) : isMany();
+};
 // What a row says of its project, or "" where that goes without saying. `whole` is for a list the switch leaves whole, like the sidebar's agents.
 // `usual` is the one its list leaves out.
 export const inProject = (project, whole = false, usual = null) =>
-  project && project !== usual && isMany() && (whole || !only()) ? `in ${cut(project)}` : "";
-// What such a row leaves out, for resting on it: its project, or that none is known, or it would pass for one of the usual one's.
+  project && project !== usual && (whole ? isMany() : isMixed()) ? `in ${cut(project)}` : "";
+// The same where one with no project says so too, since it could be anyone's: "in Everyday".
+export const placeOf = (project, whole = false, usual = null) => inProject(project || EVERYDAY, whole, usual);
+// What such a row leaves out, for resting on it: its project, or that it has none, or it would pass for one of the usual one's.
 export const leftOut = (project, whole = false, usual = null) => {
-  if (!usual || !isMany() || (only() && !whole)) return "";
-  if (!project) return "no project";
-  return project === usual ? `in ${project}` : "";
+  if (!usual || !(whole ? isMany() : isMixed())) return "";
+  return !project || project === usual ? `in ${project || EVERYDAY}` : "";
 };
 // `inProject` for an entry of the log, whose title can have it already, as a failed push's does.
 export const inRepo = (entry, whole = false, usual = null) => {
@@ -89,37 +132,28 @@ export function usualIn(keeper, list, projects) {
   return usual;
 }
 
-// After words about the one shown, or "" with all: "No agents running in billing".
+// After words about what's shown, or "" with all: "No agents running in billing".
 export const inOnly = () => (only() ? ` in ${cut(only())}` : "");
 // In place of a count where nothing here needs you and something elsewhere does.
 export const noneHere = () => `Nothing${inOnly()} needs you`;
 
-// Whether it's known to be another project's than the one shown. For what needs you, and for the Inbox, that's all that's kept
-// out of sight, so one that no project is known for shows, and says so with `placeOf`.
-export const isElsewhere = (project, shown = only()) => Boolean(project && shown && project !== shown);
+// Whether something of `project` is in what's shown.
+export const isHere = (project, shown = only()) => !shown || shown === (isLane(shown) ? laneOf(project) : project);
 // In one reading, since a click has a long list go through it too, and outside a draw each look copies what was shared.
 export const here = (list, projectOf) =>
   oneRead(() => {
-    const shown = only(); // Once for them all, here and below: looking it up for each of several hundred docs is most of a draw.
-    return shown ? list.filter((one) => !isElsewhere(projectOf(one), shown)) : list;
+    const shown = only(); // Once for them all: looking it up for each of several hundred docs is most of a draw.
+    return shown ? list.filter((one) => isHere(projectOf(one), shown)) : list;
   });
-// The same for everything else, where only the project's own shows. What none is known for is `unplaced`, and goes behind one
-// quiet line at the end of the list, so nothing is lost and nothing is passed off as the project's. `loose` is once that was pressed.
-export const isOurs = (project, loose = false, shown = only()) => !shown || project === shown || (loose && !project);
-export const ours = (list, projectOf, loose = false) =>
-  oneRead(() => {
-    const shown = only();
-    return shown ? list.filter((one) => isOurs(projectOf(one), loose, shown)) : list;
-  });
-export const unplaced = (list, projectOf) => oneRead(() => (only() ? list.filter((one) => !projectOf(one)) : []));
-export const withNone = (many) => `${many} with no project`;
-export const placeOf = (project) => (project ? inProject(project) : only() ? "no project" : "");
-// What needs you in the others, for the line that brings it back: "3 more in billing and blog", without
-// the "more" where nothing else is listed, or null with none.
+// What needs you in the others, for the line that brings it back: "3 more in billing and Everyday", by the lane where it's another one than
+// what's shown is in, without the "more" where nothing else is listed, or null with none.
 export function elsewhere(list, projectOf) {
-  const names = [...new Set(list.map(projectOf).filter((project) => isElsewhere(project)))],
-    many = list.filter((one) => isElsewhere(projectOf(one))).length;
-  return many
-    ? `${many}${many < list.length ? " more" : ""} in ${names.length > 2 ? `${names.length} other projects` : names.join(" and ")}`
+  const shown = only(),
+    lane = isLane(shown) ? shown : laneOf(shown),
+    nameOf = (project) => (laneOf(project) === lane ? (project ?? EVERYDAY) : laneOf(project)),
+    away = list.map(projectOf).filter((project) => !isHere(project, shown)),
+    names = [...new Set(away.map(nameOf))];
+  return away.length
+    ? `${away.length}${away.length < list.length ? " more" : ""} in ${names.length > 2 ? `${names.length} other ${names.some(isLane) ? "places" : "projects"}` : names.join(" and ")}`
     : null;
 }

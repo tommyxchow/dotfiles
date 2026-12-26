@@ -20,13 +20,14 @@ import { textPx, wordLines } from "./shared/lines.js";
 import { TEXT, lookOf, mix } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { pretty } from "./shared/pretty.js";
-import { only, projectIn } from "./shared/projects.js";
+import { EVERYDAY } from "./shared/lanes.js";
+import { askIn, isHere, namesKey, only, projectIn } from "./shared/projects.js";
 import { storiesSoon, wordsOn } from "./shared/stories.js";
 import { readdir } from "./shared/where.js";
 import { stateWords } from "./shared/work-states.js";
 import { strengths } from "./home-grid.js";
 import { countsOf } from "./activity-week.js";
-import { byDay, digestOf, monthStart, weeksIn } from "./month-days.js";
+import { byDay, digestOf, monthStart, togetherOf, weeksIn } from "./month-days.js";
 
 const SMALL = 12;
 export const MONTH_MOST = 1720; // Past this a day's few words are one long line.
@@ -35,7 +36,7 @@ const CELL_LEAST = 92,
   WORDS_AT = 96; // From how wide a day has words, and not only a number.
 export const TINTS = [0, 0.08, 0.13, 0.18, 0.24]; // A day's fill, weaker than a commit square's, since words stand on it.
 const KEPT = "activity.days"; // What each older day came to, which doesn't change any more.
-const KEPT_AS = 3; // Another number has them all worked out again.
+const KEPT_AS = 4; // Another number has them all worked out again.
 const AGAIN_MS = 60_000; // From a file that couldn't be read to the next try.
 
 const read = (key) => {
@@ -61,8 +62,8 @@ export class Month {
   // What each day came to: from the log for those it has read, and as it was kept for the older ones.
   daysFrom() {
     const { page } = this.calendar,
-      { log, looseIn } = page;
-    return [log.entries, log.summaries, page.told(), this.older, only(), looseIn];
+      { log } = page;
+    return [log.entries, log.summaries, page.told(), this.older, only()];
   }
   isMade(from = this.daysFrom()) {
     return Boolean(this.came?.from.every((one, i) => one === from[i]));
@@ -75,7 +76,9 @@ export class Month {
     if (this.isMade(from)) return this.came.days;
     const days = new Map();
     for (const [day, { all, by }] of Object.entries(this.older?.days ?? {})) {
-      const said = project ? by[project] : all;
+      const said = project
+        ? togetherOf(Object.keys(by).flatMap((one) => (isHere(one, project) ? [by[one]] : [])))
+        : all;
       if (said) days.set(day, said);
     }
     const stories = Map.groupBy(page.ours(page.told().stories), ({ day }) => day);
@@ -171,18 +174,21 @@ export class Month {
         step = steps.next();
       } while (!step.done);
       const { stories: told } = await storiesSoon(
-          { entries: step.value, asks: asksOf(lines), projectOf: projectIn },
+          { entries: step.value, asks: asksOf(lines), projectOf: projectIn, askIn },
           cx,
         ),
         entries = step.value.filter((entry) => dayOf(entry.at) === day),
         stories = told.filter((story) => story.day === day),
         summary = summariesOf([...own, ...after]).get(day),
         all = digestOf(entries, stories, wordsOn(summary, stories, false)),
-        inProject = Map.groupBy(stories, ({ project }) => project),
+        named = (project) => (project === EVERYDAY ? "" : (project ?? "")),
+        ofEach = Map.groupBy(entries, (entry) => named(projectIn(entry))),
+        toldOf = Map.groupBy(stories, ({ project }) => named(project)),
         by = Object.fromEntries(
-          [...Map.groupBy(entries, projectIn)].flatMap(([name, some]) =>
-            name ? [[name, digestOf(some, inProject.get(name))]] : [],
-          ),
+          [...new Set([...ofEach.keys(), ...toldOf.keys()])].map((name) => [
+            name,
+            digestOf(ofEach.get(name) ?? [], toldOf.get(name)),
+          ]),
         );
       this.older = { as: KEPT_AS, days: { ...this.older.days, [day]: { all, by, read } } };
       localStorage.setItem(KEPT, JSON.stringify(this.older)); // Each as it's done, so a window closed midway keeps the rest.
@@ -198,13 +204,17 @@ export class Month {
   }
   // How many commits each day has, as Home last counted them, for the days before there was a log too.
   commits() {
-    const text = localStorage.getItem("commits");
-    if (!this.counted || this.counted.text !== text || this.counted.project !== only()) {
+    const text = localStorage.getItem("commits"),
+      key = `${only()} ${namesKey()}`; // A project can go to another lane too.
+    if (!this.counted || this.counted.text !== text || this.counted.key !== key) {
       const project = only(),
         days = new Map();
       for (const [day, repos] of Object.entries(read("commits")?.days ?? {}))
-        days.set(day, project ? (repos[project] ?? 0) : Object.values(repos).reduce((sum, n) => sum + n, 0));
-      this.counted = { text, project, days };
+        days.set(
+          day,
+          Object.entries(repos).reduce((sum, [repo, n]) => (isHere(repo, project) ? sum + n : sum), 0),
+        );
+      this.counted = { text, key, days };
     }
     return this.counted.days;
   }

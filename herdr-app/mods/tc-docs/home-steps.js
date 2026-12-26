@@ -9,7 +9,7 @@ import { clock } from "./shared/format.js";
 import { hueIn } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { textPx } from "./shared/lines.js";
-import { inProject, placeOf, leftOut, projectOf } from "./shared/projects.js";
+import { placeOf, leftOut, projectOf } from "./shared/projects.js";
 import { ICON, ROW, TEXT } from "./shared/look.js";
 import { STEPS } from "./shared/steps.js";
 import { columnNames, sinceOf, statusBlock, statusPx, stepColumns } from "./shared/steps-view.js";
@@ -168,7 +168,7 @@ function line(t, row, columns, table, room, clicks) {
 export function steps(t, { crew, at, clicks, usual }) {
   const rowOf = (agent) => {
       const project = projectOf(agent),
-        place = agent.state === "blocked" && !project ? placeOf(null) : inProject(project, false, usual),
+        place = placeOf(project, false, usual),
         { quiet, isTurned } = namesOf(agent.name, agent.address),
         where = [!isTurned && quiet, place].filter(Boolean).join(" ");
       return { ...agent, id: agent.address, where, hidden: place ? "" : leftOut(project, false, usual) };

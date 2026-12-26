@@ -18,7 +18,7 @@ const answer = (id, ago, more) =>
 async function rowsOf(lines, before = 3) {
   const read = linesIn([lines.map((one) => JSON.stringify(one)).join("\n")]),
     log = { entries: entriesOf(read), asks: asksOf(read) },
-    stories = await tellDay({ ...log, decisions: decisionsOf(log.entries) }, () => null, cx, false);
+    stories = await tellDay({ ...log, decisions: decisionsOf(log.entries) }, {}, cx, false);
   return dayRows(stories, { now: NOW, before }).map(({ kind, title, entry }) => [kind, title || entry.title]);
 }
 
@@ -39,7 +39,7 @@ test("a session's row has neither the icon nor the time of what you decided in i
       entriesOf(linesIn([[picked("nav"), picked("menu")].map((one) => JSON.stringify(one)).join("\n")])),
     );
   assert.equal(decisions.length, 2);
-  const stories = await tellDay({ entries, asks: [], decisions }, () => null, cx, false);
+  const stories = await tellDay({ entries, asks: [], decisions }, {}, cx, false);
   assert.deepEqual(
     dayRows(stories, { now: NOW }).map(({ kind, at }) => [kind, (NOW - at) / 60_000]),
     [

@@ -13,7 +13,7 @@ import { hasMark } from "./shared/program-mark.js";
 import { day } from "./shared/format.js";
 import { laterThan } from "./shared/home-data.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { isMany, placeOf, projectOf, withProject } from "./shared/projects.js";
+import { isMany, placeOf, projectOf } from "./shared/projects.js";
 import { TEXT, lookOf } from "./shared/look.js";
 import { HELD, isStill, lifted, lit } from "./shared/motion.js";
 import { CHECKED_MS, STEPS_H, middleOf, stepLine, whenOf, whereIn } from "./shared/steps-view.js";
@@ -163,10 +163,7 @@ export function saysOf(t, agent, usual = null) {
         : place,
     by = !isTurned && quiet,
     // Who does it, after what it's called, and where.
-    who =
-      project || state !== "blocked"
-        ? withProject(by, project, false, usual)
-        : [by, placeOf(project)].filter(Boolean).join(", "),
+    who = [by, placeOf(project, false, usual)].filter(Boolean).join(" "),
     over = [own, who].filter(Boolean).join(" "),
     doing = says ?? (state === "blocked" ? "Needs an answer" : null),
     told = finished && !same(finished.title, says),

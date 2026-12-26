@@ -18,7 +18,7 @@ import { isOut, outArrow, outAtEnd } from "./shared/outward.js";
 import { sentences } from "./shared/gist.js";
 import { namedLines, namedPx } from "./shared/session-line.js";
 import { ROW, TEXT } from "./shared/look.js";
-import { askIn, here, inProject } from "./shared/projects.js";
+import { askIn, here, placeOf } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
 import {
   DID,
@@ -226,11 +226,7 @@ export function standsNow(ask, view, sessions) {
     whom,
     waits,
     who: whom ? [{ name: whom, app }] : [],
-    has: check
-      ? checkSays(check)
-      : whom
-        ? [whom, inProject(project)].filter(Boolean).join(" ")
-        : waits && capital(waits),
+    has: check ? checkSays(check) : whom ? [whom, placeOf(project)].filter(Boolean).join(" ") : waits && capital(waits),
   };
 }
 
@@ -630,7 +626,7 @@ export function oneOf(
     todos = todo.paragraphs.flat();
   const inside = () => {
     // A card says who has it at its foot, so only their project is left to say.
-    const withs = [card && whom ? inProject(project) : has && !isWhole && (waits || `with ${has}`)].filter(Boolean),
+    const withs = [card && whom ? placeOf(project) : has && !isWhole && (waits || `with ${has}`)].filter(Boolean),
       picture = links.find((link) => PICTURE.test(link)),
       found = picture && pictureOf(picture, drawing),
       shown = found === null ? undefined : picture, // One that can't be drawn keeps its button.

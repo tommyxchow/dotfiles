@@ -8,7 +8,8 @@ import { restSays, storiesSoon, troubleIn } from "./shared/stories.js";
 import { fitting, lengthsOf } from "./shared/short-title.js";
 
 // The stories of the newest day that has any and of the one before it, worked out as the log is read. The rest is the page's.
-export async function tellDay({ entries, asks }, projectOf, cx, first) {
+// `places` are what says a project, { projectOf, askIn }, of an entry and of a request.
+export async function tellDay({ entries, asks }, places, cx, first) {
   // By what was done, since a day of only answers can come long after it. Those are left out of the stories too, or a session's row would have the
   // icon and the time of what you decided in it.
   const newest = entries.find(isNews);
@@ -22,7 +23,7 @@ export async function tellDay({ entries, asks }, projectOf, cx, first) {
         asks: asks.filter(({ went }) => isLate(went)),
         decisions: [],
         since: since.getTime(),
-        projectOf,
+        ...places,
       },
       cx,
       first,

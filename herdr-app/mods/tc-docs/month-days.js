@@ -95,4 +95,12 @@ export function digestOf(entries, stories = [], words = null) {
   const [says = "", ...things] = lines;
   return { ...counts, says, things };
 }
+// The same for several projects of a day, each as it was kept, the one that shipped most first. Null with none of them.
+export function togetherOf(digests) {
+  if (digests.length < 2) return digests[0] ?? null;
+  const all = digests.toSorted((a, b) => b.shipped - a.shipped),
+    sum = (key) => all.reduce((n, one) => n + one[key], 0),
+    [says = "", ...rest] = [...all.map((one) => one.says), ...all.flatMap(({ things }) => things)].filter(Boolean);
+  return { shipped: sum("shipped"), wrong: sum("wrong"), says, things: rest.slice(0, THINGS) };
+}
 export const byDay = (entries) => Map.groupBy(entries, ({ at }) => dayOf(at));

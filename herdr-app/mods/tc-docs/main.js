@@ -30,7 +30,7 @@
 //   each belongs once the doc is saved again in comment-store.js).
 // - A doc that says it has nothing for you starts out read, so what's left unread is worth reading.
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home for the docs list, search=<words>, back, forward,
-//   open=<file name or path>, folder=<name> to open or close one in the list, project=<name, or all> for the one the pages and the Inbox show, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, pin=<key> to pin a doc's tab or unpin it, place=<key>//<another key> to put its tab before that one's, or last with nothing after the //, bring-back for the tabs that closed at once, jump=<n>, top, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
+//   open=<file name or path>, folder=<name> to open or close one in the list, project=<a lane, a project, or all> for what the pages and the Inbox show, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, pin=<key> to pin a doc's tab or unpin it, place=<key>//<another key> to put its tab before that one's, or last with nothing after the //, bring-back for the tabs that closed at once, jump=<n>, top, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
 //   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-question and prev-question for what the doc asks; next-ask for the next doc that needs you, next-ask-pin for the same with this one's tab pinned, next-ask=<path> for that one, and reading for the list at Worth reading; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions; tour to go through every question that needs you, then tour=skip, tour=aside, or tour=<letter> on one that's in no doc; comment=<over, open, add, edit, remove, undo, cancel or whole> <part, from 1, or 0 for the verdict> <words> for a comment on it; font=<allo, literata, plex, source or roboto> for the reading font; ask=<path>#<question> for an open doc at that question; press=keys to give the page the keyboard back;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
@@ -204,14 +204,11 @@ import {
   isMany,
   noneHere,
   only as onlyProject,
-  ours as oursOf,
   placeOf as placeSaid,
   projectIn,
   projectOf,
   projectsKey,
   showOnly,
-  unplaced,
-  withNone,
 } from "./shared/projects.js";
 import { findPlaces, isDue as isPlacingDue } from "./placing.js";
 import { SERIFS } from "./shared/serifs.js";
@@ -221,7 +218,7 @@ import { docPath, loggedIn } from "./logged-in.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { AGENTS, HOME, HomePage, unfold, unfoldedOn } from "./home-page.js";
 import { TALL } from "./home-style.js";
-import { signIcon, goTo as toSession } from "./home-parts.js";
+import { awayButton, signIcon, goTo as toSession } from "./home-parts.js";
 import { setBudget } from "./home-facts.js";
 import { budgetIn } from "./shared/usage.js";
 import { fitPages, pagesRow } from "./pages-row.js";
@@ -516,7 +513,6 @@ const foundLast = () => {
   return { text, of: new Map(JSON.parse(text ?? "[]")) };
 };
 const LETS_GO = 10_000; // How long a new copy of a page holds on to the ones before it to find which it follows.
-const UNPLACED = "unplaced"; // The fold of what no project is known for.
 // How a session stands while it's on something.
 const BUSY = new Set(["working", "waiting", "blocked"]);
 const TWICE = 500; // A second press this soon is a double click, as Windows counts one, and doesn't take the first one back.
@@ -2579,27 +2575,23 @@ export default class Docs extends View {
       { needs, updated } = groupDocs(this.docs, kept),
       mine = (docs) => (all ? docs : here(docs, of)),
       asking = mine(needs),
-      listed = all ? this.docs : this.docsHere(),
+      listed = mine(this.docs),
       isRecent = (doc) => asksNow(askedAt(doc)),
       pinned = mine(
         keptTabs()
           .map((key) => this.doc(key))
           .filter((doc) => doc && !doc.visits),
       );
-    return listParts(
-      {
-        today: pinned.filter(isToday),
-        needs: asking.filter(isRecent),
-        pinned,
-        older: asking.filter((doc) => !isRecent(doc)),
-        working: this.inProgress([...new Set([...listed, ...pinned])]),
-        unread: all ? updated : oursOf(updated, of),
-        rest: listed,
-        by: this.view,
-        loose: all ? [] : this.docsUnplaced(),
-      },
-      kept,
-    );
+    return listParts({
+      today: pinned.filter(isToday),
+      needs: asking.filter(isRecent),
+      pinned,
+      older: asking.filter((doc) => !isRecent(doc)),
+      working: this.inProgress([...new Set([...listed, ...pinned])]),
+      unread: mine(updated),
+      rest: listed,
+      by: this.view,
+    });
   }
   around(doc) {
     return this.order.around(doc.key, (key) => this.docs?.find((one) => one.key === key));
@@ -5189,12 +5181,9 @@ export default class Docs extends View {
     };
   }
 
-  // The docs of the project shown, and those that no project is known for.
+  // The docs of the lane or project shown.
   docsHere() {
-    return oursOf(this.docs ?? [], (doc) => this.projectOf(doc));
-  }
-  docsUnplaced() {
-    return unplaced(this.docs ?? [], (doc) => this.projectOf(doc));
+    return here(this.docs ?? [], (doc) => this.projectOf(doc));
   }
   // Gets every doc ready to be searched, a little at a time, before the first letter is typed. A thousand are too many for one draw.
   readySearch(cx) {
@@ -5214,11 +5203,7 @@ export default class Docs extends View {
   }
   // What the search found, how many of each kind, and what's left once only one kind is asked for.
   foundDocs() {
-    const all = searchDocs(
-        [...this.docsHere(), ...this.docsUnplaced().filter((d) => needsYou(d, state()))],
-        this.query,
-        state(),
-      ),
+    const all = searchDocs(this.docsHere(), this.query, state()),
       of = Map.groupBy(all, ({ doc }) => aboutOf(doc).kind),
       kinds = KINDS.filter((kind) => of.has(kind)).map((kind) => ({ kind, many: of.get(kind).length }));
     const only = kinds.find(({ kind }) => kind.id === this.only)?.kind ?? null;
@@ -5267,12 +5252,6 @@ export default class Docs extends View {
   }
 
   fold(path, cx = null) {
-    if (path === UNPLACED) {
-      this.looseIn = this.isOpen(path) ? null : onlyProject(); // Until another project is picked, as on the other pages.
-      this.motion.fold(path, this.isOpen(path), cx);
-      this.cards.reset();
-      return;
-    }
     this.unfolded = new Set(JSON.parse(localStorage.getItem("unfolded") ?? "[]")); // Another page may have opened one since.
     const kept = opensFirst(path) ? `shut:${path}` : path;
     if (!this.unfolded.delete(kept)) this.unfolded.add(kept);
@@ -6096,22 +6075,7 @@ export default class Docs extends View {
     return many ? this.foldable(t, key, name, many, rows, { strong: false, tint: t.dim }) : [];
   }
   isOpen(key) {
-    if (key === UNPLACED) return this.looseIn === onlyProject();
     return opensFirst(key) ? !this.unfolded.has(`shut:${key}`) : this.unfolded.has(key);
-  }
-
-  // What no project is known for, behind one quiet line at the end, since it may or may not be the one shown.
-  unplacedRows(t, hits, searching) {
-    const draw = (hits) => hits.map((hit) => this.line(t, hit.doc, searching ? { asks: false, hit } : { asks: false })),
-      [first, more] = newest(hits, IN_DAY);
-    return this.foldable(
-      t,
-      UNPLACED,
-      withNone(hits.length),
-      null,
-      () => [...draw(first), ...this.rest(t, "rest:unplaced", "Earlier", more.length, () => draw(more))],
-      { strong: false, tint: t.dim },
-    );
   }
 
   // Everything that isn't already above, as { key, name, many, body }: a day at a time with each task as one
@@ -6449,8 +6413,8 @@ export default class Docs extends View {
       now = groupDocs(this.docs ?? [], kept),
       searching = Boolean(this.query.trim()),
       of = (doc) => this.projectOf(doc),
-      ours = (docs) => oursOf(docs, of),
-      asking = here(now.needs, of), // One with no project known shows too, since it needs you.
+      ours = (docs) => here(docs, of),
+      asking = ours(now.needs),
       away = searching ? null : saysElsewhere(now.needs, of);
     const { needs, updated } = searching ? { needs: [], updated: [] } : { needs: asking, updated: ours(now.updated) },
       listed = searching ? [] : this.docsHere();
@@ -6586,17 +6550,7 @@ export default class Docs extends View {
       ].map(([id, label]) => ({ id, label })),
       space = short ? 22 : 32;
     const lines = (docs, asks) => docs.map((d) => this.line(t, d, { asks })),
-      { all: matched, shown: found, kinds, only } = this.foundDocs(),
-      loose = searching
-        ? searchDocs(
-            this.docsUnplaced().filter((d) => !needsYou(d, kept)),
-            this.query,
-            state(),
-          ).filter(({ doc }) => !only || aboutOf(doc).kind.id === only)
-        : this.docsUnplaced()
-            .filter((d) => !needsYou(d, kept) && still(d) && !this.pinsUp.has(d.key))
-            .sort((a, b) => b.at - a.at)
-            .map((doc) => ({ doc }));
+      { all: matched, shown: found, kinds, only } = this.foundDocs();
     const [best, others] = newest(found, IN_DAY);
     const search = (wide) =>
       this.finder.draw(t, "find", {
@@ -6852,16 +6806,6 @@ export default class Docs extends View {
         : []),
       ...everything,
       ...results,
-      ...(loose.length
-        ? [
-            {
-              key: "unplaced",
-              body: v_flex()
-                .pt(space)
-                .children(this.unplacedRows(t, loose, searching)),
-            },
-          ]
-        : []),
     ];
     // Each is a child of its own in the scroll area, which is what it takes to go to one.
     const part = (i, el) =>
@@ -7002,9 +6946,7 @@ export default class Docs extends View {
                             ),
                         ),
                       )
-                      .when(Boolean(away), (row) =>
-                        row.child(this.button(t, "needs-elsewhere", away, () => showOnly(null), null, true)),
-                      ),
+                      .when(Boolean(away), (row) => row.child(awayButton(t, "needs-elsewhere", away))),
                   ),
                 )
                 .when(searching && !matched.length, (e) =>

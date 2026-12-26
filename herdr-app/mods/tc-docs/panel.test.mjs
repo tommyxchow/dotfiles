@@ -6966,11 +6966,11 @@ test("a picture an agent saved opens big by itself, in no doc, as the smaller on
   }
 });
 
-test("the header has a switch between the projects on the go from two up, on every page but over an open doc", async () => {
-  const sharing = (active) => ({ "tc.projects": { active, of: {}, names: {}, spaces: {} } });
+test("the header has a switch over the lanes and their projects from two projects up, on every page but over an open doc", async () => {
+  const sharing = (active, more) => ({ "tc.projects": { active, of: {}, names: {}, spaces: {}, ...more } });
   const { PageBar } = await loadMod("../shared/page-bar.js");
-  const drawn = (active, tools = null) => {
-    host.reset({ shared: sharing(active) });
+  const drawn = (active, tools = null, more = {}) => {
+    host.reset({ shared: sharing(active, more) });
     const row = new PageBar(context());
     row.width = 1200;
     return find(
@@ -6978,18 +6978,28 @@ test("the header has a switch between the projects on the go from two up, on eve
       "projects-button",
     );
   };
-  assert.equal(text(drawn(["shop", "billing"])), "All projects");
+  assert.equal(text(drawn(["shop", "billing"])), "All");
   assert.ok(!drawn(["shop"]));
+  assert.ok(!drawn(["shop"], null, { bare: ["Projects"] }), "one lane is nothing to pick between");
+  assert.ok(drawn(["shop"], null, { bare: ["Everyday"] }));
   assert.ok(!drawn(["shop", "billing"], { find: false }));
-  host.reset({ shared: sharing(["shop", "billing"]) });
+  host.reset({ shared: sharing(["shop", "billing", "dotfiles"], { bare: ["Everyday"] }) });
   const cx = context(),
     row = new PageBar(cx),
     draw = () => row.draw(row.motion.on(theme(), cx), { pane: "p2", tab: "t1" }, { page: "home", tools: null }, cx);
   row.width = 1200;
   row.projects.open = true;
+  assert.deepEqual(
+    findAll(draw(), (el) => /^project-[^-]+$/.test(el.elementId ?? "")).map(text),
+    ["All", "Setup", "Projects", "shop", "billing", "Everyday"],
+    "no lane with nothing in it, and Setup's one project isn't said twice",
+  );
   for (const [pick, says] of [
     ["billing", "billing"],
-    ["all", "All projects"],
+    ["Projects", "Projects"],
+    ["Setup", "Setup"],
+    ["Everyday", "Everyday"],
+    ["all", "All"],
   ]) {
     row.projects.open = true;
     find(draw(), `project-${pick}`).handlers.on_click({}, cx);
@@ -6997,18 +7007,17 @@ test("the header has a switch between the projects on the go from two up, on eve
   }
 });
 
-test("with a project picked, docs of no known project are behind one line at the end, but for one that needs you", async () => {
+test("Docs shows a lane's docs, a search in it too, with those of no project in Everyday", async () => {
   const { docs, draw, cx } = await open(
     {
       "nav/plan.md": "# Nav\n\nText.\n",
-      "old/plan.md": "# Old\n\nText.\n",
-      "older/plan.md": "# Older\n\nText about Nav.\n",
+      "old/plan.md": "# Old\n\nText about Nav.\n",
       "lost/plan.md": "# Lost\n\nVerdict: needs you: pick one\n",
     },
     {
       shared: {
-        "tc.projects": { active: ["shop", "billing"], of: {}, names: {}, spaces: {} },
-        "tc.projects.only": "shop",
+        "tc.projects": { active: ["shop", "billing"], of: {}, names: {}, spaces: {}, bare: ["Everyday"] },
+        "tc.projects.only": "Projects",
       },
     },
   );
@@ -7018,25 +7027,18 @@ test("with a project picked, docs of no known project are behind one line at the
       .map(({ path }) => [path.replaceAll("\\", "/").toLowerCase(), "shop"]),
   );
   docs.showPage("docs", cx);
-  const has = (name) => Boolean(find(draw(), `doc-${key(`${name}/plan.md`)}`));
-  assert.deepEqual(["nav", "old", "older", "lost"].map(has), [true, false, false, true]);
-  assert.match(text(draw()), /no project/, "the one that needs you says why it's here");
-  assert.equal(text(find(draw(), "more-unplaced")), "2 with no project");
-  click(find(draw(), "more-unplaced"), cx);
-  assert.deepEqual(["old", "older"].map(has), [true, true]);
-  docs.query = "older";
-  assert.match(text(draw()), /No docs match .older. in shop/);
-  assert.equal(text(find(draw(), "more-unplaced")), "1 with no project");
-  docs.query = "lost";
-  assert.ok(has("lost"), "one that needs you is found like any other");
-  assert.ok(!find(draw(), "more-unplaced"));
+  const there = () => ["nav", "old", "lost"].filter((name) => find(draw(), `doc-${key(`${name}/plan.md`)}`));
+  assert.deepEqual(there(), ["nav"]);
+  assert.match(text(draw()), /1 in Everyday/, "what needs you there is a press away");
+  docs.query = "nav";
+  assert.deepEqual(there(), ["nav"]);
+  host.state.shared["tc.projects.only"] = "Everyday";
+  assert.deepEqual(there(), ["old"]);
   docs.query = "";
-  host.state.shared["tc.projects.only"] = "billing";
-  assert.ok(!docs.isOpen("unplaced"), "the line is closed again under another project");
+  assert.deepEqual(there(), ["old", "lost"]);
   host.state.shared["tc.projects.only"] = null;
-  docs.query = "";
-  assert.ok(!find(draw(), "more-unplaced"));
-  assert.ok(has("old"));
+  assert.deepEqual(there(), ["nav", "old", "lost"]);
+  assert.match(text(find(draw(), `doc-${key("lost/plan.md")}`)), /in Everyday/);
 });
 
 test("a doc's row has its session's name in plain words, and none its title says already", async () => {
@@ -7073,7 +7075,7 @@ test("a doc whose project was looked up before has it from the first draw", asyn
   docs.projects = null;
   docs.showPage("docs", cx);
   assert.ok(find(draw(), `doc-${key("nav/plan.md")}`));
-  assert.equal(text(find(draw(), "more-unplaced")), "1 with no project");
+  assert.ok(!find(draw(), `doc-${key("old/plan.md")}`));
   localStorage.setItem("docs.projects.looked-up", "[]");
 });
 

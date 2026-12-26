@@ -66,6 +66,14 @@ export function movedTo(said, project, lane) {
   return Object.fromEntries(kept);
 }
 
+// The lanes with something in them, each with its projects and `inside`, those worth a row of their own under it. Setup alone is dotfiles, so
+// a second row would say it twice, and "Projects" alone says of none which it is. `bare` are lanes with something that's in no project.
+export const lanesOf = (projects, bare = [], own = {}) =>
+  LANES.map(({ name, projects: ours }) => {
+    const its = projects.filter((one) => laneIn(one, own) === name);
+    return { name, projects: its, inside: its.length === 1 && ours.includes(its[0]) ? [] : its };
+  }).filter(({ name, projects }) => projects.length || bare.includes(name));
+
 // Which project a request is for, by itself: the one its links go to, when they agree, or the setup's own for a part of Herdr. Whoever asks
 // goes by it only for a project that's known here, since a link can go to anyone's repo.
 const REPO = /^https:\/\/github\.com\/[^/]+\/([^/#?]+)/i;

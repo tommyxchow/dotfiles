@@ -94,7 +94,7 @@ import { LEAVE, LEAVE_GAP, leaveOf, leaveWords } from "./shared/leave.js";
 import { textPx } from "./shared/lines.js";
 import { Finishes, bead } from "./shared/finish.js";
 import { TEXT, ICON, lookOf, nested, shortCorner } from "./shared/look.js";
-import { inProject, isMany, projectOf, showOnly, usualIn } from "./shared/projects.js";
+import { isMany, placeOf as placeSaid, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
 import { openChange } from "./shared/open-changes.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
@@ -1277,9 +1277,8 @@ export class AgentList {
     // Without a space header above (priority, pinned), the space goes on the second
     // line, after a named tab so a narrow sidebar cuts the space first.
     // One in the project most of them share has neither that nor its space, so its words get the room.
-    const place = full ? inProject(projectOf(a), true) : "",
-      says = place && inProject(projectOf(a), true, this.usual),
-      where = [tab !== name && tab, full && !place && a.space_name !== name && a.space_name]
+    const says = full && !lead ? placeSaid(projectOf(a), true, this.usual) : "",
+      where = [tab !== name && tab, full && !(isMany() && !lead) && a.space_name !== name && a.space_name]
         .filter(Boolean)
         .join(" · ");
     const { far, beside } = this.besideName(title, {
