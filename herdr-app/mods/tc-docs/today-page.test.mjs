@@ -391,6 +391,49 @@ test("finding in it, and a comment on a part, bring its text, and you can read i
   assert.ok(isFront());
 });
 
+test("a link to a part of it opens its text there, which gives way to the front page once you leave", async () => {
+  const p = await openFront({ ...FRONT, waits: 8 }, `${paper}\n## Later\n\nWords.\n`),
+    { docs, cx } = p,
+    doc = docs.doc(TODAY),
+    at = doc.blocks.findIndex(({ text }) => text === "Later"),
+    tops = [],
+    isFront = () => Boolean(find(p.draw(), "front-row-head"));
+  docs.scrolls.get(TODAY).viewport_size = () => ({ height: 800 });
+  for (const goes of [
+    () => docs.openLink("plan.md#later", doc)(cx),
+    () => docs.openLink("#later", doc)(cx),
+    () => (docs.arriving = { line: 15, until: Date.now() + 10_000 }), // As `docs open <file>:15` has it.
+  ]) {
+    assert.ok(isFront());
+    goes();
+    assert.ok(!isFront(), "from the first draw");
+    docs.arrive(cx);
+    doc.blocks.forEach((_, i) => docs.heights.set(`${TODAY}|${i + 1}`, 40));
+    docs.heights.set(`${TODAY}|0`, 40);
+    docs.arrive(cx);
+    assert.deepEqual([docs.arriving, docs.jumpedTo], [null, at], String(goes));
+    docs.keepFront(cx);
+    assert.ok(!isFront(), "it stays while you're on it");
+    docs.show("~/docs/tax/plan.md", cx);
+    docs.glide.to = (scroll, _place, _cx, { atOnce }) => tops.push([scroll === docs.scrolls.get(TODAY), atOnce]);
+    docs.show(TODAY, cx);
+    delete docs.glide.to;
+  }
+  assert.deepEqual(
+    tops,
+    [
+      [true, true],
+      [true, true],
+      [true, true],
+    ],
+    "and that starts at its top",
+  );
+  docs.openLink("#later", doc)(cx);
+  p.draw();
+  await p.click("front-text");
+  assert.ok(isFront(), "its own button brings it back too");
+});
+
 test("a quiet day is a line and the day before, with no empty part, and a page with nothing kept is a doc", async () => {
   const quiet = { stories: [], went: [], working: [], under_way: 0, waits: 0, before: FRONT.before },
     p = await openFront(quiet, today());
