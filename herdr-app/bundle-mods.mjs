@@ -21,6 +21,7 @@ const STARTS = ["main.js", "link.js"];
 // they import but what's `apart`.
 const SAME = {
   TC_LOG_CODE: () => ({ files: ["shared/activity.js", "shared/gist.js", "shared/stories.js", "shared/worked-out.js"] }),
+  TC_WORDS_CODE: () => ({ files: ["shared/words.js"] }),
   TC_DOCS_CODE: readersOf,
   TC_STORE_CODE: readersOf,
 };

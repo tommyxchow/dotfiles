@@ -75,6 +75,7 @@ const NOT_ALONE = {
   tabName: "in the row over a page",
   cornersOver: "in a picture's round corners, and on Today's front page",
   "navButton, navFace": "in the pages' row, and Files and Changes are the same",
+  "withMarks, wrapMarked": "on the words a search found, in Search",
   flushMark: "over the columns of a board",
   turningRing: "in the mark of one that works, and in its steps",
   "stepRing, rowRing": "in the steps of one that works, which stands still here",

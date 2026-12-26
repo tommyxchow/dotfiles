@@ -35,6 +35,9 @@ export const READS = "tc.docs.reads";
 // Every doc the page lists, newest first, as { path, title, at, says }, for the search over the whole window and for links to them (link-says.js). `says`
 // is how one stands by its verdict, if it has one, while it isn't in the first of those.
 export const DOC_LIST = "tc.docs.list";
+// Under this one `told` (tell.js) has every word of those docs, as the `Words` of words.js with each by its path, for whoever searches them. It's only in
+// memory, on this computer: what docs say is never written down or logged by it.
+export const DOC_WORDS = "tc.docs.words";
 // Whether a doc that was in the first of those was dealt with. One that was deleted or moved has left both.
 export const isDealtWith = (path, needs, list) =>
   !(needs ?? []).some((doc) => doc.path === path) && (list ?? []).some((doc) => doc.path === path);

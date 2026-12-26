@@ -26,7 +26,7 @@ import { frontIn } from "./shared/today-front.js";
 import { day, daysAgo } from "./shared/format.js";
 import { BARE_ASK, SAYS, paragraphEnd, verdictAt } from "./shared/verdict.js";
 
-const MONTHS = [
+export const MONTHS = [
   "January",
   "February",
   "March",
@@ -742,7 +742,7 @@ const SPANS = [
   ["Last 30 days", 30],
   ["Older", Infinity],
 ];
-const startOf = (now, daysBack) => {
+export const startOf = (now, daysBack) => {
   const day = new Date(now);
   day.setDate(day.getDate() - daysBack);
   return day.setHours(0, 0, 0, 0);
