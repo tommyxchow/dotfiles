@@ -6,6 +6,7 @@ import { findAll, host, loadMod, style, theme } from "../../test/fake-host.mjs";
 const { EASES, SLOW, STEP, TownMoves } = await loadMod("tc-side/town-moves.js");
 const { TownStrip } = await loadMod("tc-side/town-strip.js");
 const { Motion, setStill } = await import("../../shared/motion.js");
+const { tell } = await import("../../shared/tell.js");
 const { hush } = await import("../../shared/quiet.js");
 const day = (month, hour = 13) => new Date(2026, month, 22, hour).getTime();
 
@@ -575,4 +576,70 @@ test("clouds and birds are clear of the fold button at every width, and one that
     );
     assert.ok(under.some((el) => style(el, "opacity") === 0) && under.every((el) => style(el, "transition")));
   }
+});
+
+// Ticks on for `ms`, a second at a time, as the sidebar does, and says how many stars fell.
+function fell({ strip, cx, pass }, ms, meanwhile = () => {}) {
+  const was = strip.fallen;
+  for (let i = 0; i < ms / 1000; i++) {
+    meanwhile(i);
+    strip.tick(cx, { log: [], scrolled: strip.scrolled });
+    pass(1000);
+  }
+  return strip.fallen - was;
+}
+const HOUR = 60 * 60_000;
+
+test("at night a star falls once in a long while, draws nothing but its own bit of sky, and is gone in a second", (t) => {
+  const one = town(t, { hour: 21 }),
+    { strip, cx, draw } = one,
+    sky = () => {
+      const th = new Motion().on(theme(), cx);
+      th.motion.own = { entity: "sky" };
+      return findAll(strip.falls(th, 480, 700), (n) => n.elementId?.startsWith("town-star-"));
+    };
+  assert.equal(sky().length, 0);
+  const drawn = [];
+  cx.notify = (view) => drawn.push(view);
+  let seen = 0;
+  const all = fell(one, 2 * HOUR, () => {
+    if (strip.star) seen++;
+    draw();
+    for (const el of sky()) {
+      const [left, top] = [style(el, "left"), style(el, "top")];
+      assert.ok(left >= 0 && left <= 480 && top >= 0 && top < 700 - 72, `${left}, ${top}`);
+    }
+  });
+  assert.ok(all >= 8 && all <= 20, `${all} in two hours`);
+  assert.equal(drawn.filter((view) => view === "sky").length, 3 * all);
+  assert.ok(seen <= all, "none is still there a second later");
+});
+
+test("no star falls by day, with less motion, in the middle of a scroll, on a full processor, or for the time nobody could see it", (t) => {
+  assert.equal(fell(town(t, { hour: 12 }), HOUR), 0);
+  const one = town(t, { hour: 21 }),
+    { strip, cx, pass } = one;
+  assert.equal(
+    fell(one, HOUR / 2, () => setStill(true)),
+    0,
+  );
+  setStill(false);
+  assert.equal(
+    fell(one, HOUR / 2, () => (strip.scrolled = Date.now())),
+    0,
+  );
+  strip.scrolled = 0;
+  // Herdr lays out the sidebar on each frame of it, and a full processor has none to spare. What it turns by itself goes on.
+  tell("tc.cpu.full", true, { quiet: true });
+  assert.equal(fell(one, HOUR / 2), 0);
+  assert.ok(turns(strip.lives("land", 480)).length > 15);
+  tell("tc.cpu.full", false, { quiet: true });
+  strip.tick(cx, { log: [], scrolled: 0 });
+  host.state.window.visible = false;
+  assert.equal(fell(one, HOUR / 2), 0);
+  host.state.window.visible = true;
+  assert.equal(fell(one, 5 * 60_000), 0, "the next is as far off as ever");
+  strip.tick(cx, { log: [], scrolled: 0 });
+  pass(HOUR); // Asleep, so nothing asked.
+  assert.equal(fell(one, 5000), 0);
 });
