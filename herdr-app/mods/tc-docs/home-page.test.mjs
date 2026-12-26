@@ -1848,6 +1848,14 @@ const LOOKED = { "home.looked": JSON.stringify({ since: Date.now() - HOUR, at: D
   opened = (...ids) => ({
     "home.groups": JSON.stringify(ids.map((id) => [id, { open: true, more: 20, at: Date.now() }])),
   });
+test("a request that needs you is counted with the cards over it, and by itself with none there", async () => {
+  const asking = [want(1, "needs-you", HOUR, { more: "Do it" })],
+    says = async (needs) =>
+      text((await mod({ ...shared(needs, work()), asked: asking, height: 2100 })).at("section-asked"));
+  assert.match(await says(asks([doc(1), doc(2)], { open: 3 })), /Also needs you/);
+  assert.match(await says({ ...CLEAR, open: 1, quiet: null }), /BoardNeeds you/);
+});
+
 // What a page put off, run at once, like the end of a fold.
 const waited = (page) => {
   const due = [];

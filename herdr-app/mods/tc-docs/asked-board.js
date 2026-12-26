@@ -13,12 +13,12 @@ import { openActivity } from "./shared/docs-open.js";
 import { entryMenu } from "./shared/activity-view.js";
 import { putOut } from "./shared/motion.js";
 import { landedOf } from "./asked-landed.js";
-import { atWorkIn, hasStep, knownIn, oneOf, placeIn, standsNow } from "./asked-one.js";
+import { atWorkIn, hasStep, knownIn, needsName, oneOf, placeIn, standsNow } from "./asked-one.js";
 
 // What's still to do first, then what today came to, and at the far end the two you seldom need. What finished while you were away has no column
 // of its own as it has in the list: it's on top of the one it's in, with the dot of what's new.
 const COLUMNS = [
-  { id: "needs-you", name: "Needs you", mark: "needs" },
+  { id: "needs-you", name: "Needs you", mark: "needs" }, // By `needsName`.
   { id: "working", name: "Being worked on", mark: "working" },
   { id: "waits", name: "Waiting their turn", mark: null },
   { id: "next", name: "Not started", mark: null },
@@ -104,7 +104,7 @@ export function requestsAs(view, name) {
     id: REQUESTS,
     of: `${REQUESTS} ${view.scope}`, // Another project's columns aren't this one's.
     name,
-    columns: COLUMNS,
+    columns: COLUMNS.map((one) => (one.id === "needs-you" ? { ...one, name: needsName(view.needs) } : one)),
     cards,
     // A card at the top of Home says those that need you, and what's long over isn't missed, nor one that waits for a session.
     ends: ["earlier", "waits", ...(view.needs?.carded?.length ? ["needs-you"] : [])],
