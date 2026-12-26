@@ -10,6 +10,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
+import { filled, theDay, withWords } from "../bin/today.mjs";
 import { empty, heavy, numbers, things } from "./parts/tc-parts/made-up-numbers.js";
 
 const plan = `# Stop the nav flicker on sign-in
@@ -89,6 +90,60 @@ The garden shop leaves it to the carrier. That's the least work, and it's also t
 
 We know the hour an order comes in and how long each carrier takes, so we can do what the bookshop does. The date would come from the same place as the one on the order page, and the two could never say different days.
 `;
+// Today (bin/today.mjs) as HQ and the log write it, and the program its page asks for the days before, which here has the same page for each.
+const TODAY_WORDS = `**TL;DR**
+
+- The invoice date holds up work, so answer that first.
+- The menu stops jumping today: one review is left.
+- An order says when its parcel left, and help opens beside the cart.
+
+## Worth trying now
+
+- Open an old order: it says the day and the hour its parcel left.
+- Press Help beside a full cart. The page opens next to it, and the cart stays.
+
+## When you have a few minutes
+
+- [How three shops say when a parcel comes](../delivery-date/plan.md), before we pick ours.
+
+## What I'd do tomorrow
+
+- Put the delivery date in the cart, since the hour an order comes in is known now.
+`;
+function today(home, put) {
+  const page = (name) => `../${name}`,
+    facts = {
+      waits: [
+        { title: "41. Which date goes on a resent invoice?", link: page("invoice-export/report-failed-invoices.md") },
+        { title: "Let the shop send mail from its own address", link: "https://domains.example.com/dns" },
+      ],
+      working: [
+        { title: "The menu stops jumping when you sign in", link: page("nav-flicker/plan.md") },
+        { title: "Why some invoices don't export" },
+      ],
+      live: [
+        { title: "The order page says when a parcel left" },
+        { title: "The help pages open in the shop" },
+        { title: "The footer says this year" },
+      ],
+    };
+  put(join(home, "docs/today/plan.md"), withWords(filled("", facts, Date.now()), TODAY_WORDS));
+  const days = Array.from({ length: 12 }, (_, i) => {
+    const at = new Date(Date.now() - (i + 1) * 86_400_000);
+    return {
+      day: theDay(at.getTime()),
+      title: at.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }),
+    };
+  });
+  put(
+    join(home, ".local/state/today", `${days[0].day}.md`),
+    `# ${days[0].title}\n\nVerdict: no question or request waits for you.\n\n**TL;DR**\n\n- The order page got its dates.\n`,
+  );
+  put(
+    join(home, ".local/bin/activity"),
+    `const [, , , way] = process.argv;\nif (way === "--days") console.log(${JSON.stringify(JSON.stringify(days))});\nif (way === "--day") console.log(${JSON.stringify(`${home.replaceAll("\\", "/")}/.local/state/today/${days[0].day}.md`)});\n`,
+  );
+}
 // The one doc of a session at work, as its worker started it and as it goes on.
 const going = (title, stands, more = "") =>
   `# ${title}\n\nVerdict: good, nothing for you: with HQ\n\n**Why you have this:** you said "six invoices never went out".\n\n## Where it stands\n\n${stands}\n${more}\n## Details\n`;
@@ -273,6 +328,7 @@ function build(home) {
     put(join(home, "docs", name), text);
     utimesSync(join(home, "docs", name), when, when);
   }
+  today(home, put);
   // A question on HQ's board, and a new day: things happened and got decided yesterday, and nothing has yet today.
   put(join(home, ".local/state/hq/board.md"), BOARD);
   logged(home, [

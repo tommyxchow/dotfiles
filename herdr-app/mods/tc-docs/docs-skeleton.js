@@ -19,6 +19,7 @@ export const headFrame = ({ edge, pad }, words, side) =>
 // The cards that need you go as far past the words at the right as at the left, and stop this short of the page's edges, so a narrow
 // page has the same strip on both sides. `cards` is around them all, and `card` is each one's own room, a pixel less for its border.
 const NEAR = 6;
+export const todayFrame = () => v_flex().pt(16); // The row of Today, over them.
 export function cardsFrame({ left, edge, pad, tight }) {
   if (tight) return { cards: (el) => el.mr(pad - 14), card: (el) => el.ml(edge - 14).px(13) };
   const less = Math.max(0, NEAR - (left - edge)),
@@ -66,16 +67,18 @@ export function shapeFrom(kept) {
   }
 }
 // As much of one as shows before it has faded away.
-export function shorten({ cards, under, parts, ...head }) {
+export function shorten({ today, cards, under, parts, ...head }) {
   let left = ROWS;
   const some = (rows) => {
     const out = rows.slice(0, left);
     left -= out.length;
     return out;
   };
-  const shown = some(cards);
+  const first = some(today),
+    shown = some(cards);
   return {
     ...head,
+    today: first,
     cards: shown,
     under,
     parts: parts.flatMap(({ rows, ...part }) => (left > 0 ? [{ ...part, rows: some(rows) }] : [])),
@@ -83,7 +86,7 @@ export function shorten({ cards, under, parts, ...head }) {
 }
 
 // `at` is how the list lies: { left, column, edge, pad, gap, top, big, short, tight, space, search }.
-export function docsSkeleton(t, { title, says, counts, cards = [], under = [], parts = [] }, at) {
+export function docsSkeleton(t, { title, says, counts, today = [], cards = [], under = [], parts = [] }, at) {
   const { edge, pad, gap, column, short, tight, space } = at,
     { box, corner } = lookOf(t),
     frame = cardsFrame(at);
@@ -255,6 +258,7 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
           ),
         )
         .when(says > 0, (e) => e.child(saysFrame(div(), at).child(bar(t, says, 16, 23))))
+        .when(today.length > 0, (e) => e.child(todayFrame().children(today.map(row))))
         .when(cards.length > 0, (e) => e.child(v_flex().pt(12).map(frame.cards).children(cards.map(card))))
         .when(under.length > 0, (e) =>
           e.child(

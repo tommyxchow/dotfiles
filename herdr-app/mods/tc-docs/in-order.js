@@ -10,9 +10,9 @@ import { byDay, byTask, needsYou } from "./docs.js";
 import { KINDS, aboutOf } from "./about.js";
 import { keyNow } from "./store.js";
 
-// The parts as [name, keys], from the top of the page to its end, each doc in the first that has it. `needs` are the cards, `older` those that
+// The parts as [name, keys], from the top of the page to its end, each doc in the first that has it. `today` is the one doc called that while it's pinned, `needs` are the cards, `older` those that
 // have waited longer, and `rest` everything the page has, which its last part lists `by` day or kind. `loose` are those no project is known for.
-export function listParts({ needs, pinned, older, working, unread, rest, by, loose }, kept) {
+export function listParts({ today = [], needs, pinned, older, working, unread, rest, by, loose }, kept) {
   const had = new Set();
   const part = (name, docs) => {
     const its = docs.filter(({ key }) => !had.has(key));
@@ -21,6 +21,7 @@ export function listParts({ needs, pinned, older, working, unread, rest, by, loo
   };
   const latest = (docs) => [...docs].sort((a, b) => b.at - a.at);
   const over = [
+    ...part("Today", today),
     ...part("Needs you", needs),
     ...part("Pinned", pinned),
     ...part("Still waiting", older),

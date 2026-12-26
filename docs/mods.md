@@ -65,6 +65,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   `shared/ask-picture.js` opens over the page only, so the question's choices stay in reach beside it.
   Home shows the same one over the choices (`tc-docs/question-pictures.js`), or each choice's own under it. What both share, the copies and
   when to read again, is `shared/ask-copies.js`. Each has a folder of its own in Herdr's, since a copier starts by emptying its folder.
+- **The doc called Today pins itself once** (12/25): `~/docs/today/plan.md` is the first tab and the first row of the Docs page until it's unpinned, which sticks, and Home's headline has its word while it's pinned. `bin/today.mjs` has what it holds and `tc-docs/today-page.js` has it written again and lists the earlier days. `isToday` in `shared/docs-page.js` is how any page knows it, and it's never unread, since it's written all day.
 - **The row of open docs looks after itself** (12/24): it holds the doc you're reading, the one before it, and any that still needs you, has something you haven't sent, or that you've pinned. `tc-docs/tidy-tabs.js` has the rule and why, and `tidy` in `tc-docs/main.js` runs it only as a doc with no tab opens, never on a timer or between tabs. What closed is in the menu of pages (`closed` in what `shared/page-bar.js` is told). To take the rule out, have `spentTabs` return none.
 - **"Reads"**, the Inbox's last row, is one rule, `tc-docs/reads.js`, which picks from what each doc already has.
   `tc-side/reads-row.js` draws the row. It never counts as something that needs you, so keep it out of `answers()` and the folded sidebar's strip. It's in the card its Inbox opens.
@@ -191,7 +192,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   new part gets a line there. A part opens with its biggest story, by how much I asked for in it, and only that one says more than a line. Every count
   over a day comes from `shared/today.js`, so Activity, Home, the sidebar and HQ's row can't disagree. What went wrong is the exception: Activity counts all of it, and Home what still is. It's worked out as the log is read and in slices (`storiesSoon`), since all of it at once is over Herdr's limit and the
   page would stay empty. One kind, or a search, is a plain list, with each question in it once. The retro's `day.mjs` reads the same stories.
-- **The day in a few words** on top is the first line HQ wrote in Today (`activity today`), or a line from `activity summary`, and `summariesOf` in `shared/activity.js` reads it for any page
+- **The day in a few words** on top is the first line HQ wrote in Today (`activity today -`), or a line from `activity summary`, and `summariesOf` in `shared/activity.js` reads it for any page
   that says what happened while I was away. Its first sentence is the day's headline. With none written, on a day with under five stories, or once two
   big ones went live after it (`stillSays` in `shared/stories.js`), nothing stands there, and `activity ended` tells HQ. No page writes one itself.
 - **What shows while a page is first read is `shared/skeleton.js`**: the bars and blocks, the pulse, the fade down the rows, and `Wait`, which says when it

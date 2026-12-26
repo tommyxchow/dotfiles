@@ -160,6 +160,7 @@ import {
   keepTab,
   pinnedFirst,
   keptTabs,
+  pinToday,
   sayClosed,
   sayOpened,
   sayTogether,
@@ -173,7 +174,8 @@ import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
 import { inboxAsks, knowsAsks, openInInbox, outsideDocs } from "./onward.js";
 import { InOrder, listParts } from "./in-order.js";
 import { SendBar, typeInto } from "./typing.js";
-import { DOC_LIST, PLANS, asksNow } from "./shared/docs-page.js";
+import { DOC_LIST, PLANS, TODAY, asksNow, isEarlierDay, isToday } from "./shared/docs-page.js";
+import { TodayPage } from "./today-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
 import { ASKING, HOME_ANSWERS, NEEDS, TO_SEND, heardOf, homeData } from "./shared/home-data.js";
 import { SETTLED } from "./shared/asked-settled.js";
@@ -433,6 +435,7 @@ import {
   shapeFrom,
   shorten,
   sideFrame,
+  todayFrame,
 } from "./docs-skeleton.js";
 import { HEAD as HEAD_TALL, MELTS, PageEdge } from "./shared/page-edge.js";
 import { LIGHT } from "./shared/window-light.js";
@@ -815,6 +818,7 @@ export default class Docs extends View {
       this.activity.pieces.waits = () => this.comingIn() && !this.activity.aim;
       this.activity.handBack = () => this.handle.focus();
       this.analytics = new AnalyticsPage();
+      this.todayPage = new TodayPage();
       this.home = new HomePage(this.activity.log, this.activity.onPage, this.onlyPicture ? null : cx, () =>
         this.handle.focus(),
       );
@@ -1091,6 +1095,7 @@ export default class Docs extends View {
         this.keepPlaces();
         this.keepShape();
         this.placeDocs(cx);
+        if (this.docs?.length && this.looking()) this.todayPage.keep(cx);
         freshSink(this, this.looking() ? this.active : null);
       });
     });
@@ -2575,6 +2580,7 @@ export default class Docs extends View {
       );
     return listParts(
       {
+        today: pinned.filter(isToday),
         needs: asking.filter(isRecent),
         pinned,
         older: asking.filter((doc) => !isRecent(doc)),
@@ -4850,6 +4856,8 @@ export default class Docs extends View {
   mark(t, doc, status, id = doc.key, asks = this.answers.asking(doc)) {
     // The colors mean the same down the list: red needs you, blue is unread, gray is read.
     const dot = (color) => div().size(8).rounded(4).flex_none().bg(color);
+    // It's never news, so it has no mark, and its words keep the same edge.
+    if (isToday(doc) && !asks) return div().size(24).m(-8).flex_none();
     // Larger than the dot, so it's easy to hit, without moving the row.
     const spot = (
       asks
@@ -5243,6 +5251,14 @@ export default class Docs extends View {
       if (isFirstTidy()) this.tidy(cx);
       cx.notify();
     }
+    if (this.docs?.some(isToday) && pinToday()) {
+      this.sync();
+      if (!this.open.includes(TODAY)) this.open.unshift(TODAY);
+      if (!this.scrolls.has(TODAY)) this.scrolls.set(TODAY, ScrollHandle.new());
+      this.save();
+      this.sayBarSoon(cx);
+      cx.notify();
+    }
     if (this.docs && Date.now() - this.tidied > HOUR) {
       const many = this.open.length;
       this.closeStale(cx);
@@ -5513,6 +5529,7 @@ export default class Docs extends View {
       title: drawnPx(it.title, 100) / 100,
       says: it.says ? drawnPx(it.says, 16) : 0,
       counts: it.counts,
+      today: it.today ? [it.today] : [],
       cards: it.cards,
       under: it.under.map((says) => drawnPx(says, TEXT_PX)),
       parts: parts.map(
@@ -5533,6 +5550,9 @@ export default class Docs extends View {
     });
     const kept = JSON.stringify({
       ...shape,
+      today: shape.today.map((doc) =>
+        this.rowShape({ docs: [doc], asks: false, works: false, day: null, chip: false }),
+      ),
       cards: shape.cards.map((doc) => this.cardShape(doc)),
       parts: shape.parts.map((part) => ({ ...part, rows: part.rows.map((row) => this.rowShape(row)) })),
     });
@@ -5575,12 +5595,23 @@ export default class Docs extends View {
     };
   }
 
+  // Today while it's pinned, for a row of its own over all the others. One HQ wrote by hand can ask for you, and has a card then.
+  todayUp(kept) {
+    const doc = this.pins.has(TODAY) ? this.doc(TODAY) : null;
+    return doc && !needsYou(doc, kept) ? doc : null;
+  }
   // The rows of Pinned, as `leaving` in motion.js has them: the docs you pinned, in the order you did, less those whose card is up. Under a
   // pointer it's as it was, since each one that comes or goes moves all the rows under it. One of no known project shows with any picked.
   pinned(of, carded, cx) {
     if (!this.pinsDrawn) this.resting.kept.delete("pinned"); // Nobody saw how it was before the list was up.
     const all = new Map(this.pins.size ? (this.docs ?? []).map((doc) => [doc.key, doc]) : []),
-      now = here([...this.pins].map((key) => all.get(key)).filter(Boolean), of).filter((d) => !carded.has(d.key)),
+      now = here(
+        [...this.pins]
+          .filter((key) => key !== TODAY)
+          .map((key) => all.get(key))
+          .filter(Boolean),
+        of,
+      ).filter((d) => !carded.has(d.key)),
       keys = JSON.stringify(now.map((d) => d.key)),
       stood = this.resting.keep("pinned", keys, onlyProject()) !== keys,
       docs = stood ? this.pinsLast.map((doc) => all.get(doc.key) ?? doc).filter((d) => !carded.has(d.key)) : now,
@@ -5631,6 +5662,7 @@ export default class Docs extends View {
 
   // A worker's report is titled "Report: nav", and beside its chip or under its kind the word would be said twice.
   titled(doc, said) {
+    if (said && isToday(doc)) return "Today"; // The day it's about is in its own heading.
     return said && isReport(doc) ? doc.title.slice("Report: ".length) : doc.title;
   }
 
@@ -5847,7 +5879,7 @@ export default class Docs extends View {
                 this.resting.here.add("lists");
               },
             } // The pointer is back on the list, and Herdr only says so once it moves.
-          : {
+          : !isToday(doc) && {
               id: "row-read",
               label: looksOf(doc, state()) === "read" ? "Mark as unread" : "Mark as read",
               action: () => {
@@ -5864,7 +5896,7 @@ export default class Docs extends View {
           },
         },
         this.linkRow(doc),
-      ],
+      ].filter(Boolean),
       e,
       cx,
     );
@@ -6222,7 +6254,7 @@ export default class Docs extends View {
       done = asks && !asking,
       status = looksOf(doc, kept),
       id = doc.key,
-      quiet = done || (status === "read" && !asks && !works),
+      quiet = done || (status === "read" && !asks && !works && !isToday(doc)),
       { pad, gap, text } = this.rowEdge();
     const carded = !hit && !asks,
       who = inside ? {} : this.whose(doc),
@@ -6445,9 +6477,10 @@ export default class Docs extends View {
       ),
       still = (d) => !folding.has(d.key);
     // One with a card has that for now, being higher up still.
+    const today = searching ? null : this.todayUp(kept);
     const pins = searching ? [] : this.pinned(of, new Set(cards.map(({ item }) => item.key)), cx),
       pinned = pins.filter(({ going }) => !going).map(({ item }) => item);
-    this.pinsUp = new Set(pinned.map((d) => d.key));
+    this.pinsUp = new Set(pinned.concat(today ?? []).map((d) => d.key));
     for (const { item, going } of pins) if (going) folding.add(item.key);
     const older = needs.filter((d) => !asksNow(askedAt(d)) && still(d) && !this.pinsUp.has(d.key));
     // A row under Still waiting leaves the same way, and keeps its Undo until then. The last takes the heading with it.
@@ -6464,7 +6497,7 @@ export default class Docs extends View {
     const closing = cards.concat(rows, pins).some(({ open }) => !open) || this.motion.folds.has("waiting");
     for (const { item, going } of rows) if (going) folding.add(item.key);
     // One read or deleted elsewhere keeps its place under a pointer too. One that needs you now has gone to the cards.
-    const elsewhere = new Set(needs.concat(pinned).map((d) => d.key)),
+    const elsewhere = new Set(needs.concat(pinned, today ?? []).map((d) => d.key)),
       stays = (name, docs) =>
         searching
           ? []
@@ -6484,7 +6517,7 @@ export default class Docs extends View {
       this.hushed = true;
       this.cards.reset();
     }
-    const holds = new Set([...needs, ...pinned, ...working, ...updated]),
+    const holds = new Set([...(today ? [today] : []), ...needs, ...pinned, ...working, ...updated]),
       rest = stays(
         "rest",
         listed.filter((d) => !holds.has(d) && !elsewhere.has(d.key) && still(d)),
@@ -6795,6 +6828,7 @@ export default class Docs extends View {
         title,
         says: saying && says,
         counts: Boolean(counts),
+        today,
         cards: cards.filter(({ open }) => open).map(({ item }) => item),
         under: folds !== null || away ? [folds || "", away || ""].filter((says, i) => says || !i) : [],
         pinned: pinned.map((doc) => ({ doc, ...howOf(doc) })),
@@ -6873,6 +6907,7 @@ export default class Docs extends View {
                       .child(this.button(t, "retry", "Try again", (cx) => cx.spawn((cx) => this.load(cx)))),
                   ),
                 )
+                .when(Boolean(today), (e) => e.child(todayFrame().child(this.line(t, today, { chip: false }))))
                 .when(!searching, (e) => e.child(this.motion.room("needs", 12)))
                 .when(cards.length > 0, (e) =>
                   e.child(
@@ -7020,7 +7055,7 @@ export default class Docs extends View {
     this.upNext = { doc, to: goesTo(next) };
     if (all.some((one) => one.doc === doc)) this.cameIn = true; // It can ask while it's open, and a reload opens it with no `show`.
     // A report's tab leaves out the word its title starts with, which would be all a short tab shows. Not when another has that name.
-    const short = ({ title }) => title.replace(/^report:\s*(?=\S)/i, ""),
+    const short = ({ key, title }) => (key === TODAY ? "Today" : title.replace(/^report:\s*(?=\S)/i, "")),
       nameOf = (doc) => (open.some((other) => other !== doc && short(other) === short(doc)) ? doc.title : short(doc));
     return {
       page: this.pageId(),
@@ -7515,7 +7550,13 @@ export default class Docs extends View {
   about(t, doc, width, says, stops) {
     // One from outside the docs folders is nobody's, so where it is says the most.
     if (doc.visits)
-      return div().text_size(13).font_medium().text_color(t.dim).truncate().text_ellipsis_middle().child(doc.key);
+      return div()
+        .text_size(13)
+        .font_medium()
+        .text_color(t.dim)
+        .truncate()
+        .text_ellipsis_middle()
+        .child(isEarlierDay(doc) ? "As Today was at the end of that day" : doc.key);
     const own = this.sessionOf(doc),
       px = factPx,
       length = `${doc.minutes} min read`,
@@ -8705,7 +8746,17 @@ export default class Docs extends View {
                   .on_size_change((size) => {
                     this.heights.set(`${doc.key}|whole`, size.height / zoom);
                   })
-                  .child(this.comments.atEnd(t, doc, column, this.short())),
+                  .child(this.comments.atEnd(t, doc, column, this.short()))
+                  .children(
+                    isToday(doc) || isEarlierDay(doc)
+                      ? this.todayPage.foot(t, {
+                          arrow: (key, open) => this.arrow(t, `arrow-${key}`, open, 20),
+                          isOpen: (key) => this.isOpen(key),
+                          fold: (key, cx) => this.fold(key, cx),
+                          motion: this.motion,
+                        })
+                      : [],
+                  ),
               )
               .child(div().h(this.after(doc)).flex_none()),
           )

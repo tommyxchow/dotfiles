@@ -20,7 +20,7 @@ import { curlyHeading } from "./shared/quotes.js";
 import { aboutOf } from "./about.js";
 import { quotedIn, tldrOf, unquoted } from "./tldr.js";
 import { askedAt } from "./shared/doc-answers.js";
-import { DOC_FOLDERS } from "./shared/docs-page.js";
+import { DOC_FOLDERS, isToday } from "./shared/docs-page.js";
 import { day, daysAgo } from "./shared/format.js";
 
 const MONTHS = [
@@ -639,7 +639,7 @@ export function statusOf(doc, state) {
   if (seen === null) return "unread";
   // Its session sent it as finished, so it's news until it's read, whatever its verdict says.
   if (state.sent?.[doc.key]) return seen === doc.hash ? "read" : state.opened[doc.key] ? "changed" : "new";
-  if (isFinished(doc) || doc.repeats) return "read";
+  if (isFinished(doc) || doc.repeats || isToday(doc)) return "read";
   if (isReport(doc) && !state.opened[doc.key]) return "read";
   if (seen !== undefined) return seen === doc.hash ? "read" : state.opened[doc.key] ? "changed" : "new";
   return doc.at > state.since ? "new" : "read";
@@ -651,6 +651,7 @@ export const isUnopened = (doc, state) =>
   state.seen[doc.key] === undefined &&
   doc.at > state.since &&
   !doc.repeats &&
+  !isToday(doc) &&
   !isGuide(doc) &&
   !isReport(doc);
 // How its mark stands in a list. What counts as unread goes by `statusOf`.

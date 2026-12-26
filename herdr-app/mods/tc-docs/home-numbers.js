@@ -2,10 +2,14 @@
 // docs came to read, and how fast things went live. Only what no other part of Home says: what shipped is under Finished today, and what went wrong
 // has a section. With a side column they stand over that, at the row's end. Without one they're beside the headline, as many as its own words leave
 // room for, the first ones first, so none of those is ever cut for them.
+// The last is no number but the way to the doc called Today, which has room before any of them.
 
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { openActivity, openPage } from "./shared/docs-open.js";
+import { home, shared } from "herdr";
+import { slash } from "./shared/doc-paths.js";
+import { openActivity, openDoc, openPage } from "./shared/docs-open.js";
+import { DOC_LIST, TODAY } from "./shared/docs-page.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, duration } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
@@ -16,6 +20,7 @@ import { only } from "./shared/projects.js";
 import { shippedOn } from "./shared/shipped.js";
 import { tipOn } from "./shared/tip.js";
 import { decidedOn, docsOn } from "./shared/today.js";
+import { isTodayUp } from "./tidy-tabs.js";
 
 const MINUTE = 60_000,
   APART = 18, // Between two of them.
@@ -81,11 +86,37 @@ export function fitting(numbers, left) {
   });
 }
 
+// The way to Today, while there is one and you haven't unpinned it.
+const GLYPH = 13,
+  NAME = "Today";
+const todayPx = () => APART + GLYPH + WORD + textPx(NAME, TEXT);
+function todayAt() {
+  const path = TODAY.replace("~", slash(home()));
+  return isTodayUp() && (shared(DOC_LIST) ?? []).some((doc) => doc.path === path) ? path : null;
+}
+const todayWord = (t, path) =>
+  h_flex()
+    .id("today-doc")
+    .flex_none()
+    .gap(WORD)
+    .items_baseline() // The word's, so it stands on the headline's own line.
+    .text_color(t.muted)
+    .map(lightsWords(t, "today-doc"))
+    .map(tipOn(t, "today-doc", "What to try, what waits and what went live"))
+    .on_click((_e, cx) => {
+      openDoc(path);
+      cx.notify();
+    })
+    .child(svg("mods/tc-docs/file-text.svg").size(GLYPH).flex_none().self_center())
+    .child(NAME);
+
 // `left` is the room for them, and what's under an all clear can say one too.
 export function numbers(t, { log, needs, cheer }, left) {
   const under = needs?.quiet?.kind === "clear" && !needs.stale ? cheer() : "",
-    shown = log.ready ? fitting(numbersIn(log), left).filter(({ told }) => !told?.test(under ?? "")) : [];
-  if (!shown.length) return null;
+    at = left >= BESIDE - APART + todayPx() ? todayAt() : null,
+    room = left - (at ? todayPx() : 0),
+    shown = log.ready ? fitting(numbersIn(log), room).filter(({ told }) => !told?.test(under ?? "")) : [];
+  if (!shown.length && !at) return null;
   return h_flex()
     .id("today-numbers")
     .flex_none()
@@ -110,7 +141,8 @@ export function numbers(t, { log, needs, cheer }, left) {
           .child(says)
           .child(div().text_color(t.muted).child(figures(n, TEXT))),
       ),
-    );
+    )
+    .children(at ? [todayWord(t, at)] : []);
 }
 
 // Over the side column, on the baseline of a headline `size` large. `numbers` can have nothing to say, and then the line only holds its place.

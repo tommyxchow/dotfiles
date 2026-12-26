@@ -6,6 +6,8 @@ import { openSession } from "./session-window.js";
 import { ANSWERS } from "./doc-answers.js";
 import { panes, read, terminals } from "./one-read.js";
 import { slash } from "./doc-paths.js";
+import { isToday } from "./docs-page.js";
+import { isHq } from "./hq.js";
 import { PLAN_LABEL, labelPath } from "./plan-file.js";
 import { isAgent, sessionName } from "./sessions.js";
 
@@ -46,15 +48,18 @@ export function sessionFinder() {
     hereByName = firsts(here, named),
     names = here.map((k) => named(k)?.toLowerCase()),
     isOnly = (name) => names.indexOf(name.toLowerCase()) === names.lastIndexOf(name.toLowerCase()),
-    byAddress = new Map(live.map((k) => [k.address, k]));
+    byAddress = new Map(live.map((k) => [k.address, k])),
+    hq = here.find(isHq);
   return {
     // What `of` goes by, for what's kept until it changes.
     key: () =>
       JSON.stringify([
-        live.map((k) => [k.address, named(k), k.cwd, k.labels?.[PLAN_LABEL]]),
+        live.map((k) => [k.address, named(k), k.cwd, k.labels?.[PLAN_LABEL], isHq(k)]),
         Object.entries(asked).map(([doc, { from }]) => from && [doc, from.address, from.name]),
       ]),
     of(doc, task) {
+      // Today is HQ's, whichever day its session began, and with none running it's nobody's.
+      if (isToday(doc)) return hq ? { name: named(hq) || "hq", address: hq.address } : null;
       const from = asked[doc.key]?.from;
       const sure = (from && byAddress.get(from.address)) || byPlan(doc.path);
       const found = sure || hereByName(task),
