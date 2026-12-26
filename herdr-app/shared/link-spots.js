@@ -8,104 +8,14 @@
 import { div } from "gpui-kit";
 import { TextView } from "gpui-base";
 import { settings, shared } from "herdr";
-import { breaksIn } from "./code-colors.js";
 import { dollars } from "./dollars.js";
 import { within } from "./hover-card.js";
 import { NEXT, Motion, drawRow } from "./motion.js";
 import { Row } from "./row-views.js";
 import { tipOn } from "./tip.js";
+import { boxesOf, runsOf } from "./word-boxes.js";
 
-const CODE = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/y,
-  LINK = /\[((?:[^[\]\\]|\\.|\[[^[\]]*\])*)\]\((<[^<>\n]*>|(?:[^()\s]|\([^()\s]*\))+)(\s+"[^"]*")?\)/y,
-  BARE = /https?:\/\/[^\s<>]*[^\s<>.,:;!?'")\]*_]/y,
-  STRONG = /(\*\*|__|\*|_|~~)(?=\S)([\s\S]*?\S)\1(?![*_])/y;
-const ITEM = /^ {0,3}(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/;
-// A list's item further in than the first, or after it, at the start of a line.
-const NEXT_ITEM = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/;
-// What this can't lay out in pieces: a picture or HTML in the words, a link by a name, or a line that ends where it's told to. And in one
-// item, a second paragraph or a list under it.
-const NOT = /!\[|<[a-z/!]|\]\[|^\s*\[[^\]]+\]:|\\\n|  \n|^\s*(?:>|#|```|~~~|\|)/im,
-  NOT_ONE = /\n[ \t]*\n|\n\s*(?:[-*+]|\d+[.)])\s/;
-
-// A list with others in it as its items, each { before, words }: what's over it, just as it's written, and its own with its bullet. Anything
-// else is one item with nothing over it.
-export function itemsOf(source) {
-  const items = [];
-  let at = 0;
-  for (const line of source.split("\n")) {
-    if (!items.length || (ITEM.test(source) && NEXT_ITEM.test(line)))
-      items.push({ before: source.slice(0, at), words: line });
-    else items.at(-1).words += `\n${line}`;
-    at += line.length + 1;
-  }
-  return items;
-}
-
-// The two that read a paragraph for `runsOf`. On their own, since a function made at each call that calls itself stays in memory until the
-// engine clears.
-const add = (runs, text, open, close, url) => {
-  const last = runs.at(-1);
-  if (last && last.open === open && last.close === close && last.url === url && !open.endsWith("`")) last.text += text;
-  else if (text) runs.push({ text, open, close, url });
-};
-const read = (runs, words, open, close, url) => {
-  for (let at = 0; at < words.length;) {
-    const is = (pattern) => {
-      pattern.lastIndex = at;
-      return pattern.exec(words);
-    };
-    let found;
-    if (words[at] === "\\" && at + 1 < words.length) {
-      add(runs, words.slice(at, at + 2), open, close, url);
-      at += 2;
-      continue;
-    }
-    if ((found = is(CODE))) add(runs, found[2], open + found[1], found[1] + close, url);
-    else if (!url && (found = is(LINK)))
-      read(runs, found[1], `${open}[`, `](${found[2]}${found[3] ?? ""})${close}`, found[2].replace(/^<|>$/g, ""));
-    else if (!url && (found = is(BARE))) add(runs, found[0], open, close, found[0]);
-    else if (!(/[_\w]/.test(words[at - 1] ?? "") && words[at] === "_") && (found = is(STRONG)))
-      read(runs, found[2], open + found[1], found[1] + close, url);
-    else {
-      add(runs, words[at++], open, close, url);
-      continue;
-    }
-    at += found[0].length;
-  }
-};
-
-// A paragraph as `{ lead, runs, text }`: its bullet or number, and its words in runs that are written alike, each { text, open, close, url }.
-export function runsOf(source) {
-  const lead = NEXT_ITEM.exec(source)?.[0] ?? "",
-    said = source.slice(lead.length);
-  if (NOT.test(said) || NOT_ONE.test(said)) return null;
-  const runs = [];
-  read(runs, said, "", "", null);
-  return { lead, runs, text: runs.map((run) => run.text).join("") };
-}
-
-// The Markdown of its words from one place in `text` to another. Blanks at the end of a run go outside its marks, or they'd be read as letters.
-export function slice({ runs }, from, to) {
-  let at = 0,
-    out = "";
-  for (const { text, open, close } of runs) {
-    const part = text.slice(Math.max(0, from - at), Math.max(0, to - at)),
-      [, before, words, after] = /^(\s*)([\s\S]*?)(\s*)$/.exec(part);
-    out += words ? before + open + words + close + after : part;
-    at += text.length;
-  }
-  return out.trim();
-}
-
-// The places a line may end in, which count a curly quote as a straight one and any letter past those as a letter.
-const placesIn = (text) =>
-  breaksIn(
-    text
-      .replace(/[^\S\u00a0]/g, " ") // No line ends at a no-break space (pretty.js).
-      .replace(/[‘’]/g, "'")
-      .replace(/[“”]/g, '"')
-      .replace(/[^ -~]/g, "a"),
-  );
+export { runsOf };
 
 // Its links, each { url, bare, from, to } in `text`. One with bold or code in it is several runs, and a `bare` one is its own address.
 export function linksIn({ runs }) {
@@ -120,110 +30,10 @@ export function linksIn({ runs }) {
   return out;
 }
 
-const PASS = 30, // How many are laid out in one draw,
-  LETTERS = 6000, // and how much of a list they may have over them.
-  MOST = 240; // Places in one paragraph, past which it has no previews: about 200 words up to its last link.
-
-// Longer than any bullet's inset, so the widest line of a list is the one it's on.
-const RULE = "m".repeat(24);
-// What sets how far in each item stands: its bullet and those of the items it's in. A number counts on from those over it, so where there is
-// one it's the bullets of the whole list up to there. In one pass, since a list can be long.
-function insetsOf(items) {
-  const chain = [],
-    inOf = (lead) => /^[ \t]*/.exec(lead)[0].length;
-  let all = "";
-  return items.map(({ words }) => {
-    const lead = NEXT_ITEM.exec(words)?.[0];
-    if (!lead) return "";
-    while (chain.length && inOf(chain.at(-1)) >= inOf(lead)) chain.pop();
-    chain.push(lead);
-    all += all ? `i\n${lead}` : lead;
-    return chain.some((one) => /\d/.test(one)) ? all : chain.join("i\n");
-  });
-}
-// All of them laid out, a few in each draw.
-async function inDraws(all, lay) {
-  const sizes = [];
-  for (let i = 0, next = 0; i < all.length; i = next) {
-    for (let letters = 0; next < all.length && next < i + PASS && (next === i || letters < LETTERS); next++)
-      letters += all[next].words.length;
-    sizes.push(...(await lay(all.slice(i, next))));
-  }
-  return sizes;
-}
-// Finds them: `lay(list)` gives the size of each { words, wide } laid out, and the answer is each link's boxes, one for each line it's on.
-// An item in a list is laid out under all that's over it, as it's drawn, so its place in the list comes with it.
+// Each link's boxes, one for each line it's on, as { url, bare, x, y, width, height }.
 export async function spotsOf(source, lay) {
-  if (NOT.test(source)) return [];
-  const every = itemsOf(source),
-    insets = insetsOf(every);
-  const items = every.flatMap(({ before, words }, i) => {
-    const said = runsOf(words),
-      links = said ? linksIn(said) : [];
-    if (!links.length) return [];
-    const all = [...placesIn(said.text), said.text.length],
-      end = links.at(-1).to;
-    return [
-      { said, links, before, inset: said.lead && insets[i], ends: all.slice(0, all.findIndex((at) => at >= end) + 1) },
-    ];
-  });
-  if (!items.length || items.reduce((sum, { ends }) => sum + ends.length, 0) > MOST) return [];
-  // The words over an item only move it down, so they're laid out once, for its place, and its lines are found with the bullets alone.
-  const up = [
-      { words: RULE.slice(0, 1), wide: true },
-      ...items.flatMap(({ said, before, inset, ends }) => [
-        { words: before + said.lead + slice(said, 0, ends[0]), wide: false },
-        ...ends.map((to) => ({ words: inset + slice(said, 0, to), wide: false })),
-      ]),
-    ],
-    tall = (await inDraws(up, lay)).map(({ height }) => height);
-  const one = tall.shift(),
-    parts = [];
-  for (const { said, links, inset, ends } of items) {
-    const { text } = said,
-      top = tall.shift() - one,
-      high = tall.splice(0, ends.length),
-      starts = [];
-    high.forEach((its, i) => (starts[Math.round((its - high[0]) / one)] ??= i ? ends[i - 1] : 0));
-    for (const link of links)
-      starts.forEach((start, line) => {
-        const from = Math.max(link.from, start),
-          to = Math.min(link.to, starts[line + 1] ?? Infinity);
-        if (text.slice(from, to).trim())
-          parts.push({
-            link,
-            y: top + line * one,
-            inset,
-            upTo: slice(said, start, to),
-            words: slice(said, from, to),
-          });
-      });
-  }
-  // Every bullet's inset once.
-  const leads = [...new Set(parts.map(({ inset }) => inset).filter(Boolean))];
-  const sizes = await inDraws(
-    [
-      ...parts.flatMap(({ upTo, words }) => [
-        { words: upTo, wide: true },
-        { words, wide: true },
-      ]),
-      { words: RULE, wide: true },
-      ...leads.map((lead) => ({ words: lead + RULE, wide: true })),
-    ],
-    lay,
-  );
-  const [rule, ...wide] = sizes.slice(2 * parts.length).map(({ width }) => width);
-  return parts.map(({ link, y, inset }, i) => {
-    const { width } = sizes[2 * i + 1];
-    return {
-      url: link.url,
-      bare: link.bare,
-      x: (inset ? wide[leads.indexOf(inset)] - rule : 0) + sizes[2 * i].width - width,
-      y,
-      width,
-      height: one,
-    };
-  });
+  const found = await boxesOf(source, linksIn, lay);
+  return (found ?? []).map(({ ref: { url, bare }, x, y, width, height }) => ({ url, bare, x, y, width, height }));
 }
 
 // One page's, kept on its Motion. Each paragraph with a link has a small view of its own over it, with its boxes. They're made for all
