@@ -88,6 +88,13 @@ export class BoardStrip extends TabStrip {
     this.go(this.at + way * Math.max(1, this.whole - 1), cx);
     this.said(cx);
   }
+  // Goes as little as brings the column called `id` in sight.
+  bringsIn(id, cx) {
+    const at = this.ids.indexOf(id);
+    if (at < 0 || (at >= this.at && at < this.at + this.whole)) return;
+    this.go(at < this.at ? at : at - this.whole + 1, cx);
+    this.said(cx);
+  }
   // Draws only the columns' own view, and the arrows' as one of them starts or stops having somewhere to go.
   said(cx) {
     const ends = `${this.atStart} ${this.atEnd}`,

@@ -144,13 +144,13 @@ const NEWS = new Map([
   [asked, pressedOn],
   [board, pressedOn],
 ]);
-function pressedOn({ asks, list, allNeeds, askedAs, requests, held, board }) {
+function pressedOn({ asks, list, looked, allNeeds, askedAs, requests, held, board }) {
   if (isInBox()) return null;
   return [
     ...[asks.open, allNeeds, askedAs.shown, list.copied, list.goes.size, list.settled.it.size, requests.length],
     ...[asks.picksOpen, list.open, list.whole].map((all) => [...all].join()),
-    ...[list.way.day, list.way.more],
-    ...[askedAs.other, held.asks, board.held.asks].map(idOf),
+    ...[list.way.day, list.way.more, list.aim?.number, looked.it?.since],
+    ...[askedAs.other, held.asks, board.held.asks, looked.marked].map(idOf),
     idOf(told(HOME_ANSWERS)),
   ];
 }
@@ -243,7 +243,8 @@ const READ_MS = 100,
   AIM_TRIES = 90,
   OVER_IT = 120,
   DEEP = 80, // Rows.
-  DAY_MS = 86_400_000;
+  DAY_MS = 86_400_000,
+  WEEK_DAYS = 7; // Of the log, at a time.
 // How old what the sidebar shared can be for a line to count its agents. It shares again each minute.
 const SAID_MS = 70_000;
 // The longest the reviews stay as they were under a pointer that keeps moving. The sidebar's rows have the same limit.
@@ -290,6 +291,8 @@ export class HomePage {
   // make views, as in the page's `init`. `gaveUp` is told as the box for your own words lets the keyboard go.
   constructor(log, onPage = (_run, _how) => {}, cx = null, gaveUp = () => {}) {
     this.log = log;
+    /** @type {{ had: number, now?: number } | null} */
+    this.lentDays = null; // How many days of it there were before Home asked for more, and how many it asked for.
     this.onPage = onPage;
     // For what a section starts that outlasts its own view, like a picture being read.
     this.cx = { notify: () => onPage(() => {}), spawn: (task) => onPage((cx) => cx.spawn(task), { quiet: true }) };
@@ -384,7 +387,7 @@ export class HomePage {
   // Once a second while `id` is the page on screen. `looking` is whether the window is in front too.
   tick(cx, id, motion, looking = false) {
     this.look();
-    if (id === HOME) this.looked.tick();
+    if (id === HOME) this.lookOn();
     if (id === HOME && this.parade.waits && this.atTop(looking)) asksFor("Home's animals", cx);
     if (id === HOME) this.other.tick(cx);
     const { asks: questions } = this.held;
@@ -500,40 +503,72 @@ export class HomePage {
     cx.notify();
   }
 
-  // Reads a week more of the log at a time till the timeline has something older to go back to.
-  reachBack(cx) {
+  // Since when the timeline has all you asked: from the first day that's read, while there are more to read.
+  get canReach() {
+    return this.log.more && this.log.days < KEEP_DAYS;
+  }
+  get knownFrom() {
+    return this.canReach ? (this.log.since ?? -Infinity) : -Infinity;
+  }
+  // Reads a week more of the log at a time till the timeline has a whole older week to go back to, or with `isOn` till it lists more below.
+  reachBack(cx, isOn = false) {
     if (this.reaching) return;
     this.reaching = true;
-    const { log, list, looked } = this,
-      oldest = () => Math.min(...log.asks.map(({ asked }) => asked)),
-      had = oldest();
+    const { log, list } = this,
+      look = this.looked.it?.since,
+      line = () => timelineOf(logHere(log, false).asks, list.way, look, Date.now(), this.knownFrom),
+      listed = () => line().days.reduce((sum, { asks }) => sum + asks.length, line().left),
+      had = listed();
     cx.spawn(async (cx) => {
       try {
-        while (log.more && log.days < KEEP_DAYS && !(oldest() < had)) {
-          log.days = Math.min(KEEP_DAYS, log.days + 7);
+        while (this.canReach && (isOn ? listed() <= had : line().back === null)) {
+          this.reads(log.days + WEEK_DAYS);
           await log.load(cx);
         }
-        const { back } = timelineOf(log.asks, list.way, looked.it?.since);
-        if (back !== null) list.way.go(back, looked.it?.since);
+        const { back, next } = line();
+        if (isOn) list.way.more += next;
+        else if (back !== null) list.way.go(back, look);
       } finally {
         this.reaching = false;
         cx.notify();
       }
     });
   }
+  // The activity page reads the same log and may have asked for more days itself, so Home gives back only its own.
+  reads(days) {
+    const { log } = this;
+    this.lentDays = { had: this.lentDays?.now === log.days ? this.lentDays.had : log.days };
+    this.lentDays.now = log.days = Math.min(KEEP_DAYS, days);
+  }
+  // One second more of looking at Home. After a while away it's a new look, which starts with as few days as before, since more of them take time
+  // at each new line.
+  lookOn() {
+    const { looked, log, lentDays } = this,
+      was = looked.it?.since;
+    looked.tick();
+    if (looked.it?.since === was || !lentDays) return;
+    if (log.days === lentDays.now) log.days = lentDays.had;
+    this.lentDays = null;
+  }
 
   // Opens one of your requests where it stands, as a press on it does, with as much of what it's in as brings it in sight, and goes there. `asked`
   // is when you asked it, for one from before the days that are read, and `goes` takes the page to a place (`Glide`).
   openAsk(number, cx, { asked = null, goes = null } = {}) {
+    this.lookOn(); // Where it stands goes by the look that starts now, and not by the one before you were away.
+    this.lent = null;
     const aim = (this.list.aim = { number, isAway: false }),
-      find = () => this.log.asks.find((one) => one.number === number);
+      find = () => {
+        const ask = this.log.asks.find((one) => one.number === number);
+        return ask && (this.viewFor(ask) !== TIMELINE || ask.asked >= this.knownFrom) ? ask : null;
+      };
     if (find()) return this.unfold(find(), aim, cx, goes);
     cx.spawn(async (cx) => {
       const { log, list } = this;
       for (let tries = 0; !log.ready && tries < READ_TRIES && list.aim === aim; tries++) await cx.sleep(READ_MS);
-      const needs = asked ? Math.ceil((Date.now() - asked) / DAY_MS) + 1 : 0;
+      const since = asked ?? log.asks.find((one) => one.number === number)?.asked,
+        needs = since ? Math.ceil((Date.now() - since) / DAY_MS) + 1 : 0;
       while (list.aim === aim && !find() && log.ready && log.more && log.days < KEEP_DAYS) {
-        log.days = Math.min(KEEP_DAYS, Math.max(needs, log.days + 7));
+        this.reads(Math.max(needs, log.days + WEEK_DAYS));
         await log.load(cx).catch(() => {});
       }
       if (list.aim !== aim) return; // Another was asked for since.
@@ -546,9 +581,11 @@ export class HomePage {
   unfold(ask, aim, cx, goes) {
     // The project you look at may not be the one it's of.
     if (only() && askIn(ask) !== only()) showOnly(null);
-    // Herdr cuts off a draw of hundreds of rows, so one that has that many over it shows on its day, among what you asked with it.
-    this.lent = null;
-    if (this.viewAs() === LIST && this.isDeep(ask)) this.lent = { as: TIMELINE, at: Date.now() };
+    const as = this.viewFor(ask);
+    this.lent = as === this.viewAs() ? null : { as, at: Date.now() };
+    // What was held under the pointer may not have it.
+    this.held.drop();
+    this.board.leave();
     if (this.viewAs() === TIMELINE) {
       const day = midnight(ask.asked),
         over = this.log.asks.filter(({ asked }) => asked > ask.asked && midnight(asked) === day).length;
@@ -561,6 +598,7 @@ export class HomePage {
     cx.spawn(async (cx) => {
       for (let tries = 0, was = null; tries < AIM_TRIES && this.list.aim === aim; tries++) {
         await cx.sleep(NEXT);
+        if (this.viewAs() === BOARD) this.board.strip.bringsIn(groupOf(placeIn(ask, null, Date.now())), cx);
         const at = this.placeOf(aim);
         if (at !== null && at === was) {
           this.list.aim = null;
@@ -571,6 +609,13 @@ export class HomePage {
       if (this.list.aim === aim) this.list.aim = null;
       cx.notify();
     });
+  }
+  // How one opened from elsewhere is shown: as you have your requests, or as the list while the other list of work is in their place. Herdr
+  // cuts off a draw of hundreds of rows, so one that has that many over it in the list shows on its day, among what you asked with it.
+  viewFor(ask) {
+    const as = askedAs(this.other.source());
+    if (as === TIMELINE || as === BOARD) return as;
+    return this.isDeep(ask) ? TIMELINE : LIST;
   }
   isDeep(ask) {
     const now = Date.now(),
@@ -1021,7 +1066,12 @@ export class HomePage {
       lists: (...its) => this.skeleton.lists(...its),
       held: this.held,
       board: this.board,
-      reach: { can: this.log.more && this.log.days < KEEP_DAYS, back: (cx) => this.reachBack(cx) },
+      reach: {
+        can: this.canReach,
+        from: this.knownFrom,
+        back: (cx) => this.reachBack(cx),
+        on: (cx) => this.reachBack(cx, true),
+      },
       askedAs: { shown, other, choices: choicesWith(other), pick: (id, cx) => this.showAs(id, cx) },
       // How far the page is past the start of the board.
       down: () =>
@@ -1029,6 +1079,7 @@ export class HomePage {
           (y, tall) => y - tall - (at.short ? SECTION_SHORT : SECTION),
           scroll.offset().y - top,
         ),
+      past: (part) => this.rings.past(part),
       rest: this.rest,
       asks: this.asks,
       typing: this.typing,
