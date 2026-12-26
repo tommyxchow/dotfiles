@@ -96,10 +96,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   holiday. What only the hills have is `WORKS` in `town-crew.js`: what a tool is used on at each step, and where it goes as the town moves. At rest a tool
   always lies on its work, since a hammer held up says nothing in a still picture. One that needs you waves. Resting on one opens the card of its row,
   and a right click that row's menu. What they say is the `SAYINGS` list, once a day each. To stop that, empty the list.
-- **Who each one is** comes from `CREW` in `shared/worn.js`: what it wears and its name always go together, so Heron is the one with the scarf. The
+- **Who each one is** comes from `CREW` in `shared/worn.js`: an animal everyone knows, whose name and what it wears always go together, so Wolf is the one with the scarf. The
   first eight come round again and again, and the other eight only stand in while more run at once, so no two on screen are ever the same. A session
   keeps its own for as long as it exists: the sidebar shares it (`tc.side.worn`) and puts it on the session as the label `tc.character`, which is also
-  how a terminal finds it, with `hc ls --label tc.character=heron`. To change a name, change it there. HQ is HQ and has a captain's
+  how a terminal finds it, with `hc ls --label tc.character=wolf`. To change a name, change it there. HQ is HQ and has a captain's
   cap nobody else has (`HQ_WEARS`), with the day's hat on top of it, and one that another agent started to help it has none.
 - **A session's name is in plain words wherever a person reads it**, `calm-antivirus` as "Calm antivirus", through `called` in `shared/hq.js`. The name
   itself stays in all that is sent, matched or searched, and `toldAs` is for words to an agent. `shared/who.js` puts the two names together: the task

@@ -49,12 +49,12 @@ test("HQ stays HQ, a folder keeps its own spelling, and what goes to an agent ha
 test("the task comes first with who it is quiet beside it, and the switch turns that round", () => {
   here({ address: "t1", name: "calm-antivirus" }, { address: "t2", name: "nav" });
   host.state.shared = { [WORN]: { t1: "scarf" } };
-  assert.equal(whoIs("t1"), "Heron");
-  assert.deepEqual(namesOf("calm-antivirus", "t1"), { lead: "Calm antivirus", quiet: "Heron", isTurned: false });
+  assert.equal(whoIs("t1"), "Wolf");
+  assert.deepEqual(namesOf("calm-antivirus", "t1"), { lead: "Calm antivirus", quiet: "Wolf", isTurned: false });
   assert.deepEqual(namesOf("nav", "t2"), { lead: "Nav", quiet: null, isTurned: false });
-  assert.deepEqual([besides("Heron", null), besides(null, null)], ["Heron", ""]);
+  assert.deepEqual([besides("Wolf", null), besides(null, null)], ["Wolf", ""]);
   putFirst(true);
-  assert.deepEqual(namesOf("calm-antivirus", "t1"), { lead: "Heron", quiet: "Calm antivirus", isTurned: true });
+  assert.deepEqual(namesOf("calm-antivirus", "t1"), { lead: "Wolf", quiet: "Calm antivirus", isTurned: true });
   assert.equal(namesOf("nav", "t2").lead, "Nav", "one that's nobody has its task there");
   putFirst(false);
   assert.equal(namesOf("calm-antivirus", "t1").lead, "Calm antivirus");
@@ -89,6 +89,6 @@ test("a name you gave a tab leads it either way round, with who's in it beside t
   here({ address: "t1", name: "calm-antivirus" });
   host.state.shared = { [WORN]: { t1: "scarf" } };
   putFirst(true);
-  assert.deepEqual(namesOf("release", "t1", true), { lead: "release", quiet: "Heron", isTurned: false });
+  assert.deepEqual(namesOf("release", "t1", true), { lead: "release", quiet: "Wolf", isTurned: false });
   putFirst(false);
 });

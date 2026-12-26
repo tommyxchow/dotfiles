@@ -101,11 +101,11 @@ test("a name someone gave wins, and one Herdr made from the program doesn't", ()
 test("a tab knows who its session is, also under a name you gave it", () => {
   const live = [{ address: "k1", name: "nav-flicker" }],
     shared = { "tc.side.worn": { k1: "scarf" } };
-  assert.equal(face([pane()], { live, shared }).quiet, "Heron");
+  assert.equal(face([pane()], { live, shared }).quiet, "Wolf");
   assert.equal(face([pane()], { live }).quiet ?? null, null);
-  assert.match(heard(face([pane()], { live, shared })), /Heron/);
+  assert.match(heard(face([pane()], { live, shared })), /Wolf/);
   const yours = face([pane()], { live, shared, tab: { named: true, name: "api-v2" } });
-  assert.deepEqual([yours.name, yours.quiet], ["api-v2", "Heron"], "what you called it stays as you wrote it");
+  assert.deepEqual([yours.name, yours.quiet], ["api-v2", "Wolf"], "what you called it stays as you wrote it");
 });
 
 test("two agents in one tab: it's named after the first and marked for the one that needs you", () => {

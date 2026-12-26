@@ -1,5 +1,5 @@
 // Which character an agent is (worn.js), as the sidebar has written it down, and how that stands with its task's name wherever a session is
-// named: the task first, since that's what's looked for, with the character quiet beside it. "Round the totals  Heron in billing".
+// named: the task first, since that's what's looked for, with the character quiet beside it. "Round the totals  Wolf in billing".
 //
 // NAME_FIRST turns that round, so the two can be compared: `herdr-app do tc-docs.names=first`, and `names=task` puts it back. It goes with
 // everything under `isNameFirst` once one of them is picked.
@@ -13,7 +13,7 @@ const NAME_FIRST = "tc.names.first";
 export const isNameFirst = () => Boolean(read(NAME_FIRST));
 export const putFirst = (first) => write(NAME_FIRST, first);
 
-// What a session has on, HQ its cap, and "Heron" for who that is, or null for one that isn't any of them: HQ, a program with no figure, and
+// What a session has on, HQ its cap, and "Wolf" for who that is, or null for one that isn't any of them: HQ, a program with no figure, and
 // one that has closed. HQ runs like any other session for a moment before it says it's HQ, so what's written down can still have it as one of them.
 export const wearsAt = (address) =>
   !address ? null : isHq(terminals().find((k) => k.address === address)) ? HQ_WEARS : (read(WORN)?.[address] ?? null);
@@ -39,8 +39,8 @@ export function namesOf(name, address, written = false) {
     ? { lead: who, quiet: task, isTurned: true }
     : { lead: task, quiet: who, isTurned: false };
 }
-// The quiet words after it: "Heron in billing". `whole` and `usual` are as `inProject` has them.
+// The quiet words after it: "Wolf in billing". `whole` and `usual` are as `inProject` has them.
 export const besides = (quiet, project, whole = false, usual = null) =>
   [quiet, inProject(project, whole, usual)].filter(Boolean).join(" ");
-// Both names in one line of quiet words, where they can't have a color each: "Nav flicker · Heron in billing".
+// Both names in one line of quiet words, where they can't have a color each: "Nav flicker · Wolf in billing".
 export const inLine = (...words) => words.filter(Boolean).join(" \u00b7 ");
