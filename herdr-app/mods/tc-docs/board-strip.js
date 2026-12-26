@@ -8,10 +8,10 @@
 import { HELD } from "./shared/motion.js";
 import { TabStrip } from "./shared/tab-strip.js";
 
-// On a card under 232 a title takes a fourth line too often. Four columns fit beside each other on half of a 4K screen. On one past 330, with which three fill that,
+// On a card under 228 a title takes a fourth line too often. Four columns fit beside each other on half of a 4K screen. On one past 330, with which three fill that,
 // it's mostly air.
-export const PAD = 6,
-  LEAST = 232 + 2 * PAD,
+export const PAD = 8, // As much as every list has beside its rows, where the bar stands (shared/scroll-bar.js).
+  LEAST = 228 + 2 * PAD,
   MOST = 330 + 2 * PAD,
   GAP = 8;
 const PEEK = 36,
@@ -49,6 +49,8 @@ export class BoardStrip extends TabStrip {
     this.drag = null;
     this.onCard = false;
     this.ends = "";
+    /** @type {((cx: any) => void) | null} */
+    this.moves = null; // Told as they go sideways, for what's drawn over them.
     /** @type {Map<string, { entity: any }> | null} */
     this.views = null; // The board's own, by which only what moves is drawn again.
   }
@@ -124,6 +126,7 @@ export class BoardStrip extends TabStrip {
   }
   // Draws only the columns' own view, and the arrows' as one of them starts or stops having somewhere to go.
   said(cx) {
+    this.moves?.(cx);
     const ends = `${this.atStart} ${this.atEnd}`,
       draw = (id) => {
         const own = this.views?.get(id);

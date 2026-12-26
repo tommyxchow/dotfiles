@@ -17,14 +17,20 @@ const IN = 4,
 // Herdr skips what has no opacity at all, presses too.
 const UNSEEN = 0.001;
 
-// Where the bar is, from the top of what it runs in, which is `ends` shorter than the list at both. Null for a list that fits.
-export function thumbAt(scroll, ends = 0) {
+// How far from a list's top and bottom the bar's own room starts, for one that's to stand level with the first and the last thing in it: `over` and
+// `under` are the room the list has before and after those.
+export const levelWith = (over = 0, under = 0) => [over - IN, under - IN];
+const both = (ends) => (Array.isArray(ends) ? ends : [ends, ends]);
+
+// Where the bar is, from the top of what it runs in, which is `ends` shorter than the list at both, or at each of two. Null for a list that fits.
+export function thumbAt(scroll, ends = /** @type {number | number[]} */ (0)) {
   const room = scroll.viewport_size().height,
     all = scroll.content_size().height,
     most = all - room;
   if (most < 1) return null;
-  const run = room - 2 * ends,
-    long = Math.min(run, Math.max(LEAST, (run * run) / (all - 2 * ends)));
+  const [over, under] = both(ends),
+    run = room - over - under,
+    long = Math.min(run, Math.max(LEAST, (run * run) / (all - over - under)));
   return { top: (run - long) * Math.min(1, scroll.offset().y / most) + IN, height: long - 2 * IN };
 }
 
@@ -99,7 +105,7 @@ const fade = (id, scroll, color, round, lit) =>
 
 // Goes after the list in a `relative()` box of its size: `id` and `scroll` are the list's own, and the list scrolls with
 // `overflow_y_scroll()`. `right` is less than 0 for a bar past the list's side, like one whose
-// rows end closer to it than 8px, and `ends` is how far it keeps from the list's own top and bottom, for a list that runs to a box's round corners. It shows while the pointer is on the list or drags the bar, and takes no room.
+// rows end closer to it than 8px, and `ends` is how far it keeps from the list's own top and bottom, for a list that runs to a box's round corners, or both of those apart (`levelWith`). It shows while the pointer is on the list or drags the bar, and takes no room.
 // `fades` is the color of what the list is on, for one in something that floats: it fades into that where there's more.
 // `stays` has the bar there without the pointer on the list, for one that can end with no other sign that it goes on: a card, and the agents,
 // where the room between two groups is taller than the fade.
@@ -108,9 +114,16 @@ export function scrollBar(
   t,
   id,
   scroll,
-  { ends = 0, right = 0, fades = null, stays = false, lit = /** @returns {number} */ () => 0 } = {},
+  {
+    ends = /** @type {number | number[]} */ (0),
+    right = 0,
+    fades = null,
+    stays = false,
+    lit = /** @returns {number} */ () => 0,
+  } = {},
 ) {
-  const over = () => div().absolute().top(ends).bottom(ends).left(0).right(right);
+  const [first, last] = both(ends),
+    over = () => div().absolute().top(first).bottom(last).left(0).right(right);
   // One row in a list of its own: Herdr asks for it on each frame, once the list has its place, so it's never a step behind.
   const thumb = (color, { wide, right }, name, drawn = (el) => el) =>
     v_virtual_list(
@@ -158,7 +171,7 @@ export function scrollBar(
   };
   const wide = (name, how) => thumb(t.muted, HELD, name, how);
   return [
-    ...(fades ? [fade(id, scroll, fades, ends > 0, lit)] : []),
+    ...(fades ? [fade(id, scroll, fades, first > 0, lit)] : []),
     over()
       .overflow_hidden()
       .opacity(UNSEEN)
@@ -173,8 +186,8 @@ export function scrollBar(
             Scrollbar.vertical(id)
               .mode("always")
               .viewport_from_layout()
-              .when(ends > 0 && thumbAt(scroll) !== null, (el) =>
-                el.scroll_size(scroll.content_size().width, scroll.content_size().height - 2 * ends),
+              .when(first + last !== 0 && thumbAt(scroll) !== null, (el) =>
+                el.scroll_size(scroll.content_size().width, scroll.content_size().height - first - last),
               )
               .absolute()
               .inset_0(),
