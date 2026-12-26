@@ -4287,6 +4287,17 @@ test("with one project shown, a request whose card is another's is listed and co
   assert.deepEqual(await look([]), [[], false], "its answer is on its way");
 });
 
+test("another project or lane has only its own cards at once, though the pointer is on the page", async () => {
+  const page = await mod({ entries: [], ...inTwo(null) }),
+    over = pointer(page);
+  assert.equal(cardsOf(page), "123");
+  over(true);
+  host.state.shared["tc.projects.only"] = "shop";
+  assert.equal(cardsOf(page), "2");
+  Object.assign(host.state.shared, projects(["shop", "billing"], "Everyday", { bare: ["Everyday"] }));
+  assert.equal(cardsOf(page), "3");
+});
+
 test("with one project shown, Home has its cards, agents and rows, still counts everything that needs you, and a press brings the rest back", async () => {
   const page = await mod({
     entries: [broke("a", { repo: "shop" }), broke("b", { repo: "billing" })],

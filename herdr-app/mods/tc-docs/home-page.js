@@ -300,6 +300,7 @@ export class HomePage {
     this.heldRows = new HeldList();
     this.rest = new Resting();
     this.rest.cards.add(this.cards);
+    this.cardsOf = null; // The lane or project the cards at the top were last drawn for.
     this.asks = {
       were: new Map(),
       open: null,
@@ -1081,7 +1082,9 @@ export class HomePage {
     lap("what its sections go by");
     const said = headlineOf(view.needs);
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
-    if (id !== HOME || !view.needs || view.needs.stale) this.forgetLeaving(motion);
+    // Another lane or project has only its own at once: the rest weren't dealt with, and the pointer would hold them there.
+    if (id !== HOME || !view.needs || view.needs.stale || this.cardsOf !== view.scope) this.forgetLeaving(motion);
+    this.cardsOf = view.scope;
     // In the room over the headline, which a short page doesn't have. A view of its own, since what turns there would redraw the page.
     const marching = id === HOME && top >= HIGH ? this.parade.look(this.log, cx, this.atTop(looking), now) : null;
     this.parade.across(marching, width, cx);
