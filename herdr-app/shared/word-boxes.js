@@ -167,9 +167,8 @@ function likely(text, places, room, px) {
     wide = 0,
     from = 0;
   for (const [i, at] of places.entries()) {
-    const part = textEm(text.slice(from, at)) * each,
-      seen = textEm(text.slice(from, at).trimEnd()) * each;
-    if (wide + seen > room && from > start) {
+    const part = textEm(text.slice(from, at)) * each;
+    if (wide + part > room && from > start) {
       for (const k of [i - 2, i - 1, i, i + 1]) if (places[k] !== undefined) near.add(places[k]);
       start = from;
       wide = 0;
@@ -227,11 +226,13 @@ export async function boxesOf(source, pick, lay, room = null) {
     ];
   });
   if (!items.length) return [];
+  // Herdr wraps a word whose space no longer fits, and Markdown drops one at the end, so what's laid out has one that stays.
+  const fits = (said, to) => slice(said, 0, to) + (/\s/.test(said.text[to - 1] ?? "") ? "\u00a0" : "");
   // The words over an item only move it down, so they're laid out once, for its place, and its lines are found with the bullets alone.
   const upTo = (some) =>
     some.flatMap(({ said, before, inset, ends }) => [
-      { words: before + said.lead + slice(said, 0, ends[0]), wide: false },
-      ...ends.map((to) => ({ words: inset + slice(said, 0, to), wide: false })),
+      { words: before + said.lead + fits(said, ends[0]), wide: false },
+      ...ends.map((to) => ({ words: inset + fits(said, to), wide: false })),
     ]);
   const settle = (some, sizes) => {
     for (const item of some) {

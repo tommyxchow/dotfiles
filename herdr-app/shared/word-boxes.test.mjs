@@ -4,7 +4,8 @@ import { loadMod } from "../test/fake-host.mjs";
 
 const { boxesOf, runsOf, placeIn } = await loadMod("../shared/word-boxes.js");
 
-// Every letter 10 wide and every line 20 high, in `wide` letters to a line, with a bullet 2 letters wide before the words.
+// Every letter 10 wide and every line 20 high, in `wide` letters to a line, with a bullet 2 letters wide before the words. The space after a
+// word has to fit too, as in Herdr (seen in 0.1.21's window, 2026-12-26).
 const bare = (words) => words.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|`/g, "");
 const layer =
   (wide, asked = []) =>
@@ -12,10 +13,12 @@ const layer =
     list.map((ask) => {
       asked.push(ask);
       const inset = /^- /.test(ask.words) ? 2 : 0,
+        all = bare(ask.words.replace(/^- /, "")).split(" "),
         lines = [""];
-      for (const word of bare(ask.words.replace(/^- /, "")).split(" ")) {
-        const longer = lines.at(-1) ? `${lines.at(-1)} ${word}` : word;
-        if (ask.wide || longer.length + inset <= wide) lines[lines.length - 1] = longer;
+      for (const [i, word] of all.entries()) {
+        const longer = lines.at(-1) ? `${lines.at(-1)} ${word}` : word,
+          space = i < all.length - 1 ? 1 : 0;
+        if (ask.wide || longer.length + inset + space <= wide) lines[lines.length - 1] = longer;
         else lines.push(word);
       }
       return { width: 10 * (inset + Math.max(...lines.map((line) => line.length))), height: 20 * lines.length };
@@ -47,6 +50,14 @@ test("words are found on the line they're on, over a break and after a bullet", 
     [0, 20, 90],
   ]);
   assert.deepEqual(await boxes("- A **carrier** with no answer", "carrier", { wide: 17 }), [[40, 0, 70]]);
+});
+
+test("a word that only fits without the space after it goes to the next line, as it does on the page", async () => {
+  // "One two" is seven letters, and eight with the space after it.
+  assert.deepEqual(await boxes("One two three", "two", { wide: 8 }), [[40, 0, 30]]);
+  assert.deepEqual(await boxes("One two three", "two", { wide: 7 }), [[0, 20, 30]]);
+  assert.deepEqual(await boxes("One two three", "two", { wide: 7, room: null }), [[0, 20, 30]]);
+  assert.deepEqual(await boxes("One two", "two", { wide: 7 }), [[40, 0, 30]], "and at the end there's none");
 });
 
 test("knowing how wide the paragraph is, only a few places are laid out, and the boxes are the same", async () => {
