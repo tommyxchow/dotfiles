@@ -458,8 +458,9 @@ export class PageBar {
     return docs.filter(stays).map((doc) => (doc.on === (doc === next) ? doc : { ...doc, on: doc === next }));
   }
 
-  // Which page it is, and the menu that goes to the others and to the docs whose tab closed, the last one first.
-  name(t, page, reading, short, { closed = [], together = 0 }) {
+  // Which page it is, and the menu that goes to the others. On Docs, and so over a doc, it has the docs whose tab closed too, the last one first.
+  name(t, page, reading, short, { closed: gone = [], together = 0 }) {
+    const closed = page.id === "docs" ? gone : [];
     const face = (el) =>
       el
         .gap(7)
@@ -503,7 +504,7 @@ export class PageBar {
         action: () => this.press("bring-back"),
       });
     }
-    // The same button on every page, a doc's too, so it never moves or changes what a press does.
+    // The same button on every page, a doc's too, so it never moves, and the pages are the first rows on each. What differs is what's under them.
     return this.pages.render(t, face(h_flex()).id("page-name").text_color(t.foreground), [...rows, ...back], {
       width: closed.length ? Math.min(CLOSED_WIDE, this.width - 16) : PAGES_WIDE,
       tip: closed.length ? "Other pages, and docs you closed" : "Go to another page",

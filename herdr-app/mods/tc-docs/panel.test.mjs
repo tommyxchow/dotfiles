@@ -4336,7 +4336,7 @@ test("the row over a page draws while the docs it closed together aren't read ye
       row.draw(
         row.motion.on(theme(), cx),
         { pane: "p2", tab: "t1" },
-        { page: "home", tools: null, closed, together: 3 },
+        { page: "docs", tools: null, closed, together: 3 },
         cx,
       );
   row.width = 1200;
@@ -5182,7 +5182,7 @@ test("over a day the row keeps the doc you read, the one before it, and those th
   }
   assert.deepEqual(rows.slice(0, 5), [[1], [2, 1], [2, 1, 3], [2, 1, 3, 4], [2, 3, 4, 5]]);
   assert.deepEqual(rows.at(-1), [2, 3, 6, 8, 11, 12]);
-  assert.deepEqual(p.closed(), [10, 9, 7, 5, 4, 1], "the last one first");
+  assert.deepEqual(p.closed(), [10, 9, 7, 5, 4], "the last five, the last one first");
   assert.deepEqual(p.said, [], "one at a time goes without a word");
 });
 
@@ -5365,7 +5365,51 @@ test("a doc that moved, as another page read first, has one tab in a page that h
   assert.equal(new Set(p.docs.open).size, p.docs.open.length);
 });
 
-test("the menu of pages lists the docs you closed on every page, and a press there opens one", async () => {
+test("the menu of pages lists the docs you closed on Docs and over a doc, and is the pages alone on any other", async () => {
+  const { PageBar } = await loadMod("../shared/page-bar.js");
+  host.reset({});
+  const cx = context(),
+    row = new PageBar(cx),
+    closed = [
+      { key: "a", title: "Nav" },
+      { key: "b", title: "Totals" },
+    ];
+  const rows = (page, width = 1200, more = {}) => {
+    row.width = width;
+    const el = row.draw(
+        row.motion.on(theme(), cx),
+        { pane: "p2", tab: "t1" },
+        { page, tools: null, closed, together: 2, ...more },
+        cx,
+      ),
+      menu = findAll(el, (n) => find(n, "page-home") && style(n, "w") !== undefined).at(-1);
+    return {
+      pages: findAll(el, (n) => /^page-(?!name)/.test(n.elementId ?? "")).map((n) => n.elementId),
+      closed: Boolean(find(el, "closed-a")),
+      back: Boolean(find(el, "bring-back")),
+      wide: menu && style(menu, "w"),
+      tip: findAll(el, (n) => /^(Go to another|Other pages)/.test(n.tip ?? ""))[0]?.tip,
+    };
+  };
+  const shut = (page) => rows(page).tip;
+  assert.equal(shut("docs"), "Other pages, and docs you closed");
+  row.pages.setOpen(true, cx);
+  const doc = { key: "c", path: "~/docs/c.md", title: "C", name: "C", on: true },
+    onDocs = rows("docs"),
+    reading = rows("docs", 1200, { docs: [doc] });
+  for (const is of [onDocs, reading, rows("docs", 300)]) assert.deepEqual([is.closed, is.back], [true, true]);
+  // Also with the menu open as the page changes under it.
+  for (const page of ["home", "agents", "activity", "analytics"]) {
+    for (const is of [rows(page), rows(page, 300)]) {
+      assert.deepEqual([is.closed, is.back, is.pages], [false, false, onDocs.pages], page);
+      assert.ok(is.wide < onDocs.wide, `${is.wide} of ${onDocs.wide}`);
+    }
+  }
+  row.pages.setOpen(false, cx);
+  for (const page of ["home", "agents", "activity", "analytics"]) assert.equal(shut(page), "Go to another page");
+});
+
+test("a press on a doc you closed in the menu of pages opens it, and the list says how many closed", async () => {
   const p = await day();
   p.read(1, 2, 4);
   p.docs.show(null, p.cx);
@@ -5375,14 +5419,16 @@ test("the menu of pages lists the docs you closed on every page, and a press the
   const el = bar.draw(bar.motion.on(theme(), p.cx), { pane: "p1", tab: "tab1" }, p.docs.bar(), p.cx);
   assert.match(text(el), /Recently closed.*Doc 1/s);
   assert.ok(find(el, `closed-${key("d1.md")}`));
-  const closed = Array.from({ length: 7 }, (_, i) => ({ key: `k${i}`, title: `Gone ${i}` })),
-    nine = bar.draw(
-      bar.motion.on(theme(), p.cx),
-      { pane: "p1", tab: "tab1" },
-      { ...p.docs.bar(), closed, together: 9 },
-      p.cx,
-    );
-  assert.match(text(nine), /Last 7 closed.*Bring back all 9/s, "it says why nine come back from a list of seven");
+  localStorage.setItem("tabs.closed", JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => key(`d${n}.md`))));
+  const { closed } = p.docs.bar();
+  assert.equal(closed.length, 5);
+  const nine = bar.draw(
+    bar.motion.on(theme(), p.cx),
+    { pane: "p1", tab: "tab1" },
+    { ...p.docs.bar(), closed, together: 9 },
+    p.cx,
+  );
+  assert.match(text(nine), /Last 5 closed.*Bring back all 9/s, "it says why nine come back from a list of five");
 });
 
 test("each doc you closed says how long ago, as it was when the menu opened, and one from before times were kept says none", async () => {
