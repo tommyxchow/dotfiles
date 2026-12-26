@@ -119,6 +119,8 @@ import { count } from "./shared/format.js";
 import { lineInset, sectionLine } from "./shared/gaps.js";
 import { standsNow } from "./shared/cloud-row.js";
 import { NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, TO_SEND, WORK, onHome } from "./shared/home-data.js";
+import { hiddenRepos } from "./shared/hidden-repos.js";
+import { openHidden } from "./shared/work-rows.js";
 import { SETTLED } from "./shared/asked-settled.js";
 import { CLOSED } from "./shared/one-box.js";
 import { STARTED, TURNS } from "./shared/request-do.js";
@@ -1276,6 +1278,13 @@ export default class SheetSide extends View {
         .min_h(0)
         .pt(TOP)
         .text_size(TEXT)
+        // With every repo you have put away the PRs are gone, and their menu with them, so this is the way back that's always there.
+        .when(hiddenRepos().length > 0, (el) =>
+          el.on_mouse_down("right", (e, cx) => {
+            this.sections.cards.goes(cx);
+            openHidden(e.position);
+          }),
+        )
         .map(
           sized("sheet-agents-part", (tall, cx) => {
             this.sections.whole = tall - TOP - LIST_END;

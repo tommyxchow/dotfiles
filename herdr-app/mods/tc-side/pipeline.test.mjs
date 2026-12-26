@@ -1083,6 +1083,9 @@ test("hidden repos leave no line or empty section and the PRs heading opens the 
   assert.equal(has(), false);
   assert.equal(row("prs-hidden"), null);
   assert.equal(row("section-prs"), null);
+  const pressed = host.ran.length;
+  row("sheet-agents-part").handlers["on_mouse_down right"]({ position: { x: 20, y: 300 } }, cx);
+  assert.equal(host.ran[pressed][1].props.tab, "hidden", "with the section gone, an empty spot is the way back");
   assert.ok(!side.sections.cells().some(({ id }) => id === "prs"), "the folded sidebar has no cell for that alone");
   showRepo("Billing");
   row("prs");
