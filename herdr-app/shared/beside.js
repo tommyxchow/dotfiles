@@ -13,14 +13,17 @@ import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { closeOverlay, focused, layout, notify, openOverlay, props, run, settings, shared } from "herdr";
 import { PLACES } from "./docs-open.js";
-import { panesOf, stripsOf } from "./edges.js";
+import { isUpSince, panesOf, stripsOf } from "./edges.js";
 import { GAP_PX, apart } from "./gaps.js";
 import { textPx } from "./lines.js";
-import { FLOAT_PAD, ROW, TEXT, lookOf, raised, tipFill } from "./look.js";
-import { GLIDE, sprung, windowTall } from "./motion.js";
+import { landing } from "./landing.js";
+import { ROW, TEXT, lookOf, raised, tipFill } from "./look.js";
+import { GLIDE, HELD, NEXT, isStill, windowTall } from "./motion.js";
+import { navCorner } from "./nav-button.js";
 import { panes, setShared, spaces } from "./one-read.js";
 import { menuTall } from "./open-menu.js";
 import { MOD, noteAt, pageIn, pageOf } from "./pages.js";
+import { LISTENS } from "./own-keys.js";
 import { EDGE } from "./place.js";
 import { PANELS } from "./panel-tab.js";
 import { pastes } from "./paste.js";
@@ -39,10 +42,26 @@ export const offRow = () => now.up;
 const SIDES = { right: "beside", left: "left", top: "above", bottom: "below" };
 const HEADING = 1.1; // In rows, a menu's small heading.
 const LOOK_MS = 50,
-  // How long the half stays lit after a drop. The popup has the keyboard until it goes, and words typed right after are the session's.
+  // The most the popup has the keyboard for after a drop, since words typed right after are the session's. It goes as soon as another has the
+  // preview, which stays until the real pane is there, or this long.
   LIT_MS = 400,
+  STANDS_MS = 3000,
+  // Herdr says a pane has moved a moment before it draws it. The longest that's waited for.
+  DRAWN_MS = 600,
+  // Once the real pane is there, the one that stood for it fades off it.
+  /** @type {Transition} */
+  FADES = { duration: 140, easing: "ease-out" },
+  // Nothing shows before this, since every drag comes off the row over the top half, and most go on to another.
+  FIRST_MS = 120,
+  // How long a preview takes to draw back to the edge it came from.
+  LEAVES_MS = GLIDE.response + 2 * NEXT,
+  // How much nearer another side has to be, as a share of the pane, so a hand that wavers between two doesn't send it back and forth.
+  STAYS = 0.03,
   // Herdr has the new place within 0.1 seconds, and a busy computer takes longer.
   LIMIT_MS = 12_000;
+
+/** @type {("left" | "top" | "opacity")[]} */
+const MOVES = ["left", "top", "opacity"];
 
 const within = (tab) => panes().filter((pane) => pane.tab === tab);
 // What only fits in a tab once: each of our pages (docs-open.js), and Files and Changes, which follow the session beside them.
@@ -81,7 +100,7 @@ async function move(...args) {
     return null;
   }
 }
-// Waits until Herdr shows `pane` in another tab than `from`, or `sent` came to nothing.
+// Waits until Herdr shows `pane` in another tab than `from`, or `sent` came to nothing. A move is done a moment before the panels hear of it.
 async function shown(cx, sent, pane, from) {
   let over = false;
   sent.then(() => {
@@ -89,7 +108,9 @@ async function shown(cx, sent, pane, from) {
   });
   const isThere = () => panes().some((one) => one.pane === pane && one.tab !== from);
   while (!isThere() && !over) await cx.sleep(LOOK_MS);
-  return isThere() || Boolean(await sent);
+  if (!isThere() && !(await sent)) return false;
+  for (let waited = 0; waited < DRAWN_MS && !isThere(); waited += LOOK_MS) await cx.sleep(LOOK_MS);
+  return true;
 }
 
 // What someone called the tab, and not Herdr, which names one after its program.
@@ -111,20 +132,49 @@ function keepName(pane, name) {
     Object.fromEntries(Object.entries({ ...kept, [pane]: name }).filter(([id, is]) => is && there.has(id))),
   );
 }
-// The tab `id` on that side of `pane`. The keyboard stays where it is.
+// The tab `id` on that side of `pane`, and whether it went. The keyboard stays where it is.
 async function putBeside(cx, id, pane, side) {
   const moved = within(id),
     name = nameGiven(id),
     zoomed = panes().some((one) => one.pane === pane && one.zoomed);
   if (!moved.length || !(await shown(cx, move("beside", id, pane, side, ...(name ? [name] : [])), moved[0].pane, id)))
-    return;
+    return false;
   // Written each time, so an older name never comes back.
   keepName(leadOf(moved).pane, moved.length > 1 || moved[0].mod || moved[0].name ? name : null);
   if (zoomed) run("pane.zoom", { pane }); // Or it would be behind it.
   for (const one of moved) if (one.mod === MOD) noteAt(one.pane, { place: SIDES[side], beside: pane });
+  return true;
 }
-// Its `cx` is of a menu or a popup that has closed by the time it's done.
-const outlives = (cx, work) => cx.spawn(work, { owner: null });
+// What a menu or the popup of a drag starts ends as it closes, whatever owner the work is given, and then nothing knew the pane was there. So
+// the row of tabs does it, which is always there, and hears of it by a command (tell.js says why nothing less will do).
+export const MOVES_TAB = "move-tab";
+function rowDoes(...job) {
+  now.job = job; // Only the last, so one the row never heard of isn't done with a later one.
+  run(`${LISTENS}.${MOVES_TAB}`);
+}
+const JOBS = { beside: putBeside, apart: putApart, drop: putDropped };
+export function doJob(cx) {
+  const [what, ...args] = now.job ?? [];
+  now.job = null;
+  if (what) cx.spawn((cx) => JOBS[what](cx, ...args));
+}
+async function putApart(cx, pane, called, tab) {
+  if (!(await shown(cx, move("apart", pane, ...(called ? [called] : [])), pane, tab))) return;
+  keepName(pane);
+  const id = panes().find((one) => one.pane === pane)?.tab;
+  if (id) run("tab.select", { id });
+}
+async function putDropped(cx, up, { pane: to, side }) {
+  const { pane } = within(up.id)[0] ?? {},
+    since = Date.now();
+  try {
+    const went = await putBeside(cx, up.id, to, side);
+    for (let waited = 0; went && waited < DRAWN_MS && !isUpSince(pane, since); waited += LOOK_MS)
+      await cx.sleep(LOOK_MS);
+  } finally {
+    if (now.up === up) putBack();
+  }
+}
 
 // ---- the menus
 
@@ -139,7 +189,7 @@ export function besideRows(id) {
     label: PLACES[place][1],
     icon: PLACES[place][0],
     ...(!i && { title: "Show beside this tab" }),
-    go: (cx) => outlives(cx, (cx) => putBeside(cx, id, pane, side)),
+    go: () => rowDoes("beside", id, pane, side),
   }));
 }
 export const tabMenu = (id) => {
@@ -158,13 +208,7 @@ export function apartRow(pane) {
     id: "own-tab",
     label: "Move to its own tab",
     icon: PLACES.tab[0],
-    go: (cx) =>
-      outlives(cx, async (cx) => {
-        if (!(await shown(cx, move("apart", pane, ...(called ? [called] : [])), pane, tab))) return;
-        keepName(pane);
-        const id = panes().find((one) => one.pane === pane)?.tab;
-        if (id) run("tab.select", { id });
-      }),
+    go: () => rowDoes("apart", pane, called, tab),
   };
 }
 
@@ -194,8 +238,8 @@ function areasIn(tab, row) {
     },
   ];
 }
-// The pane at `at` and the side of it that's nearest, with the half it would take.
-export function landsOn(areas, at) {
+// The pane at `at` and the side of it that's nearest, with the half it would take. `was` is where it would have gone until now.
+export function landsOn(areas, at, was = null) {
   const area = areas.find(
     ({ left, right, top, bottom }) => at.x >= left && at.x < right && at.y >= top && at.y < bottom,
   );
@@ -203,7 +247,9 @@ export function landsOn(areas, at) {
   const { id, left, right, top, bottom } = area,
     x = (at.x - left) / (right - left),
     y = (at.y - top) / (bottom - top),
-    [side] = Object.entries({ left: x, right: 1 - x, top: y, bottom: 1 - y }).reduce((a, b) => (b[1] < a[1] ? b : a));
+    far = { left: x, right: 1 - x, top: y, bottom: 1 - y };
+  if (was?.pane === id) far[was.side] -= STAYS;
+  const [side] = Object.entries(far).reduce((a, b) => (b[1] < a[1] ? b : a));
   const half = { left, right, top, bottom };
   if (side === "left" || side === "right") half[side === "left" ? "right" : "left"] = (left + right) / 2;
   else half[side === "top" ? "bottom" : "top"] = (top + bottom) / 2;
@@ -219,17 +265,23 @@ export function takeOff(id, { grab, look, at, row, far = false }) {
     no = can ? can.no : far && whyStays(id);
   if (!can && !no) return false;
   now.up = { id, grab, look, at, no, areas: can ? areasIn(can.to, row) : [], shows: false, moving: false };
-  openOverlay({
-    mod: "tc-tabs",
-    kind: "popup",
-    frame: "none",
-    width: globalThis.window.viewport_size().width / (settings().zoom ?? 1),
-    height: windowTall(),
-    at: { x: 0, y: 0 },
-    props: { offRow: true },
-  });
+  overlay("popup", overWindow(), { offRow: true });
   return true;
 }
+const overWindow = () => ({
+  at: { x: 0, y: 0 },
+  width: globalThis.window.viewport_size().width / (settings().zoom ?? 1),
+  height: windowTall(),
+});
+// Over the half a tab was dropped in, and the gap around it. The rest of the window takes a click meanwhile.
+const overHalf = ({ left, right, top, bottom }, zoom) => ({
+  at: { x: left / zoom - GAP_PX, y: top / zoom - GAP_PX },
+  width: (right - left) / zoom + 2 * GAP_PX,
+  height: (bottom - top) / zoom + 2 * GAP_PX,
+});
+// A `window` never takes the keyboard.
+const overlay = (/** @type {"popup" | "window"} */ kind, box, props) =>
+  openOverlay({ mod: "tc-tabs", kind, frame: "none", ...box, props });
 export function putBack() {
   if (!now.up) return;
   now.up = null;
@@ -244,58 +296,110 @@ export const letGo = (cx) => {
 };
 
 export class OffRow {
-  // `ghost(t, look, id)` draws the tab as it is under the pointer.
-  constructor(ghost, cx) {
+  // `ghost(t, look, id)` draws the tab as it is under the pointer, and `face(id)` has its name and icon.
+  constructor(ghost, face, cx) {
     this.ghost = ghost;
+    this.face = () => (this.had = face(this.up?.id) ?? this.had); // Its tab is gone once its pane is there, a moment before this is.
     this.up = now.up;
+    this.settles = Boolean(props().settles); // After the drop, with no keyboard and no pointer of its own.
     this.focus = cx.focus_handle();
-    this.focus.focus();
-    cx.timer.every(LOOK_MS, () => {
-      if (!this.up || now.up !== this.up) this.close(); // It can open once the drag is over already.
+    if (!this.settles) this.focus.focus();
+    this.lands = []; // The previews on screen, { id, to, open }: the one where it would go, and any that's on its way out.
+    this.made = 0;
+    this.ready = isStill();
+    this.aim(cx);
+    cx.timer.after(FIRST_MS, (cx) => {
+      this.ready = true;
+      this.aim(cx);
+      cx.notify();
     });
+    if (this.settles && this.up?.moving) {
+      this.lands = [{ id: "lands", to: this.up.moving, open: true }];
+      cx.timer.after(NEXT, (cx) => {
+        this.up.handed = this.settled = true;
+        cx.notify();
+      });
+      cx.timer.after(STANDS_MS, () => this.close());
+    }
+    cx.timer.every(LOOK_MS, (cx) => {
+      if (!this.settles && this.up?.handed) return this.close();
+      if (this.up && now.up === this.up) return;
+      if (!this.up?.shows || isStill()) return this.close(); // It can open once the drag is over already.
+      if (this.fades) return Date.now() - this.fades < FADES.duration || this.close();
+      this.fades = Date.now();
+      cx.notify();
+    });
+  }
+  // Where it would go now, and what shows that: it comes up from the window's side of that half, slides to another half of the same pane, and
+  // draws back where you leave it.
+  aim(cx) {
+    const { up } = this;
+    if (!up || up.moving || up.no) return;
+    const last = this.lands.find((one) => one.to === up.to),
+      to = (up.to = landsOn(up.areas, up.at, up.to));
+    if (last && last.to.pane !== to?.pane) {
+      last.open = false;
+      cx.timer.after(isStill() ? 0 : LEAVES_MS, (cx) => {
+        if (last.open) return;
+        this.lands = this.lands.filter((one) => one !== last);
+        cx.notify();
+      });
+    }
+    if (!to || !this.ready) return;
+    const there = this.lands.find((one) => one.to.pane === to.pane);
+    if (there) return Object.assign(there, { to, open: there.open || there.up });
+    const one = { id: `lands-${++this.made}`, to, open: isStill() };
+    this.lands.push(one);
+    // Herdr animates a change and not a start.
+    if (!one.open)
+      cx.timer.after(NEXT, (cx) => {
+        one.up = true; // It has been drawn at its edge.
+        one.open = one.to === this.up.to;
+        cx.notify();
+      });
   }
   close() {
     if (this.closed) return;
     this.closed = true;
-    if (now.up === this.up && !this.up?.moving) putBack();
+    this.gone();
     closeOverlay(props().overlay);
   }
+  // Also where Herdr closed it by itself, as at Esc.
+  gone() {
+    if (now.up === this.up && !this.up?.moving) putBack();
+  }
   drop(cx) {
+    this.ready = true;
+    this.aim(cx);
     const { up } = this,
-      to = now.up === up && !up.no && landsOn(up.areas, up.at);
+      to = now.up === up && !up.no && up.to;
     if (!to || up.moving) return this.close();
     up.moving = to;
+    const zoom = settings().zoom ?? 1,
+      box = overHalf(to.half, zoom);
+    // Herdr takes its place in the window's own px, and its size not.
+    overlay("window", { ...box, at: { x: box.at.x * zoom, y: box.at.y * zoom } }, { offRow: true, settles: true, box });
     cx.notify();
     cx.timer.after(LIT_MS, () => this.close());
-    outlives(cx, async (cx) => {
-      try {
-        await putBeside(cx, up.id, to.pane, to.side);
-      } finally {
-        if (now.up === up) putBack();
-      }
-    });
+    rowDoes("drop", up, to);
   }
 
-  render(t) {
-    const { up } = this,
-      // As tall as it says, since Herdr fits a popup to what's in it.
-      whole = div().id("off-row").track_focus(this.focus).relative().w_full().h(windowTall());
-    if (!up || now.up !== up) return whole;
-    if (!up.shows) {
-      up.shows = true;
-      wake(OFF_ROW); // Its place in the row is empty from here on.
-    }
-    const zoom = settings().zoom ?? 1,
-      wide = globalThis.window.viewport_size().width / zoom,
-      px = (n) => (n - EDGE) / zoom, // Herdr keeps a popup that far from the window's corner.
-      to = up.moving || (up.no ? null : landsOn(up.areas, up.at)),
-      { box, corner, line, press } = lookOf(t);
-    return whole
+  // After the drop a press on it ends it. Herdr would drag it along otherwise.
+  stands(el) {
+    return el.on_mouse_down("left", (_e, cx) => {
+      cx.stop_propagation();
+      this.close();
+    });
+  }
+  // What the pointer and the keyboard do while it's dragged.
+  held(el, up, over) {
+    return el
       .cursor_grabbing()
       .on_window_mouse_move((e, cx) => {
-        if (up.moving) return;
-        if (now.up !== up || e.pressed_button !== "left") return this.close(); // Let go where nothing said so.
+        if (up.moving || now.up !== up) return;
+        if (e.pressed_button !== "left") return this.close(); // Let go where nothing said so.
         up.at = e.position;
+        this.aim(cx);
         cx.notify();
       })
       .on_window_mouse_up("left", (e, cx) => {
@@ -304,35 +408,56 @@ export class OffRow {
       })
       .on_key_down((e, cx) => {
         cx.stop_propagation();
-        if (pastes(e, cx) || up.moving || e.key === "escape") this.close(); // A paste goes to the chat whatever else.
-      })
-      .when(Boolean(to), (el) => {
-        const { left, right, top, bottom } = to.half;
-        return el.child(
-          sprung(
-            div()
-              .id("lands")
-              .absolute()
-              .left(px(left) + FLOAT_PAD)
-              .top(px(top) + FLOAT_PAD)
-              .w((right - left) / zoom - 2 * FLOAT_PAD)
-              .h((bottom - top) / zoom - 2 * FLOAT_PAD)
-              .rounded(box)
-              .bg(press),
-            GLIDE,
-            "left",
-            "top",
-            "width",
-            "height",
-          ),
-        );
-      })
-      .when(!up.moving, (el) =>
+        if (pastes(e, cx) || up.moving || over || e.key === "escape") this.close(); // A paste goes to the chat whatever else.
+      });
+  }
+  render(t) {
+    const { up } = this,
+      // As tall as it says, since Herdr fits a popup to what's in it. After the drop it's drawn as over the whole window, from where it's open.
+      tall = windowTall(),
+      whole = this.settles
+        ? this.stands(div().id("off-row").relative().w_full().h(props().box.height))
+        : div().id("off-row").track_focus(this.focus).relative().w_full().h(tall);
+    const over = now.up !== up; // It's in its pane or back in the row, and the preview only fades.
+    if (!up || (over && !up.shows)) return whole;
+    if (!up.shows) {
+      up.shows = true;
+      wake(OFF_ROW); // Its place in the row is empty from here on.
+    }
+    const zoom = settings().zoom ?? 1,
+      wide = globalThis.window.viewport_size().width / zoom,
+      px = this.settles ? (n) => n / zoom : (n) => (n - EDGE) / zoom, // Herdr keeps a popup that far from the window's corner, and no window.
+      { corner, line } = lookOf(t),
+      left = px(up.at.x) - up.grab.x,
+      top = px(up.at.y) - up.grab.y;
+    const { x, y } = this.settles ? props().box.at : { x: 0, y: 0 };
+    const drawn = div()
+      .absolute()
+      .left(-x)
+      .top(-y)
+      .w(wide)
+      .h(tall)
+      .child(
+        div()
+          .id("landings")
+          .absolute()
+          .inset_0()
+          .opacity(this.fades ? 0 : 1)
+          .when(!isStill(), (el) => el.transition("opacity", FADES))
+          .children(this.lands.map((one) => landing(t, { ...one, face: this.face(), zoom, px }))),
+      )
+      .when(!over || Boolean(up.moving), (el) =>
         el.child(
           div()
+            .id("held")
             .absolute()
-            .left(px(up.at.x) - up.grab.x)
-            .top(px(up.at.y) - up.grab.y)
+            .left(left)
+            .top(top)
+            .opacity(this.settled ? 0 : 1)
+            .when(!isStill(), (el) => MOVES.reduce((el, one) => el.transition(one, this.settled ? FADES : HELD), el))
+            // Lifted off the row, it's as high as what floats over everything.
+            .rounded(navCorner(t))
+            .map(raised.menu)
             .child(this.ghost(t, up.look, up.id))
             .when(Boolean(up.no), (el) =>
               el.child(
@@ -357,5 +482,6 @@ export class OffRow {
             ),
         ),
       );
+    return (this.settles ? whole : this.held(whole, up, over)).child(drawn);
   }
 }

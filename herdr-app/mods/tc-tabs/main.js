@@ -56,13 +56,14 @@ import { PASTE, pasteHere, rememberChat } from "./shared/paste.js";
 import { named } from "./shared/counted.js";
 import { COUNT, setCounting, startCounting } from "./shared/use-count.js";
 import { count } from "./shared/format.js";
-import { OFF_ROW, OffRow, letGo, offRow, putBack, tabMenu, takeOff } from "./shared/beside.js";
+import { MOVES_TAB, OFF_ROW, OffRow, doJob, letGo, offRow, putBack, tabMenu, takeOff } from "./shared/beside.js";
 import { edgePressed, edgeReleased } from "./shared/edges.js";
 import { apart } from "./shared/gaps.js";
 import { drawnPx, textPx } from "./shared/lines.js";
 import { codeBeside, codeWords, codeWordsPx } from "./shared/code-font.js";
 import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
+import { landingSlot } from "./shared/landing.js";
 import { TEXT, ROW, ICON, dress, isDark, liftedTab, lookOf, mix, nested, raised } from "./shared/look.js";
 import { Motion, NO_FILL, PICK, lights, lit } from "./shared/motion.js";
 import {
@@ -183,7 +184,11 @@ export default class Tabs extends View {
     // Or as the one over the window that shows a tab off the row.
     if (props()?.offRow) {
       Object.assign(this, { closer: new CloseTwice(), strip: new TabStrip(), drag: { isOn: true, isUp: true } });
-      this.menu = new OffRow((t, look, id) => this.ghost(t, look, id), cx);
+      this.menu = new OffRow(
+        (t, look, id) => this.ghost(t, look, id),
+        (id) => this.faceOf(id),
+        cx,
+      );
       return;
     }
     putBack(); // One dragged as this row was made anew has no press to end it.
@@ -231,6 +236,7 @@ export default class Tabs extends View {
           try {
             if (command) (command.endsWith(".rename") ? renameHere : closeHere)(command);
             else if (`${LISTENS}.${said}` === PASTE) pasteHere();
+            else if (said === MOVES_TAB) doJob(cx);
             else if (said.startsWith(COUNT)) setCounting(said.slice(COUNT.length));
           } catch (e) {
             console.log(`tc-tabs: ${command ?? said} failed: ${e?.message ?? e}`);
@@ -248,6 +254,10 @@ export default class Tabs extends View {
       this.notice.look(cx);
       this.drag.look(LOOKS_MS, cx);
     });
+  }
+
+  close() {
+    if (this.menu instanceof OffRow) this.menu.gone();
   }
 
   // ---- What Herdr's own row does
@@ -649,11 +659,18 @@ export default class Tabs extends View {
   }
 
   // One off the row, or nothing once it has closed.
-  ghost(t, look, id) {
-    const tab = spaces()
+  tabOf(id) {
+    return spaces()
       .flatMap((space) => space.tabs)
       .find((one) => one.id === id);
-    return tab ? this.tab(t, tab, tabFace(tab, panes(), liveTerminals()), look, true) : div();
+  }
+  faceOf(id) {
+    const tab = this.tabOf(id);
+    return tab ? tabFace(tab, panes(), liveTerminals()) : null;
+  }
+  ghost(t, look, id) {
+    const tab = (this.held = this.tabOf(id) ?? this.held); // It's gone once its pane is there, a moment before this is.
+    return tab ? this.tab(t, tab, (this.wore = this.faceOf(id) ?? this.wore), look, true) : div();
   }
 
   // A tab in its room.
@@ -837,14 +854,11 @@ export default class Tabs extends View {
                   .relative()
                   .child(inside.opacity(0))
                   .child(
-                    div()
-                      .absolute()
+                    landingSlot(t, navCorner(t))
                       .top((TAB_HEIGHT - ROW) / 2)
                       .left(SIDE)
                       .right(SIDE)
-                      .h(ROW)
-                      .rounded(navCorner(t))
-                      .bg(t.selected),
+                      .h(ROW),
                   )
               : inside,
           )

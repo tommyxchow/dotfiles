@@ -18,7 +18,7 @@ import { checking, props, run, theme } from "herdr";
 import { panes } from "./shared/one-read.js";
 import { CloseTwice } from "./shared/close-twice.js";
 import { codeWords } from "./shared/code-font.js";
-import { stripAt, stripSays } from "./shared/edges.js";
+import { stripAt, stripSays, stripUp } from "./shared/edges.js";
 import { dress } from "./shared/look.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
@@ -135,6 +135,7 @@ export default class Pane extends View {
     const pane = props()?.pane;
     const all = panes();
     const p = all.find((p) => p.pane === pane);
+    stripUp(pane);
     stripDrawn(pane); // For a page under it, which can't tell its pane otherwise.
     if (!p) return div();
     if (p.mod === "tc-docs") return this.bar.draw(dress(this.bar.motion.on(theme(), cx)), p, barIn(p.pane), cx);

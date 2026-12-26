@@ -164,6 +164,9 @@ export function stripSays(id, { click_count, bounds }) {
 export const stripAt = (id, { bounds }) => {
   if (bounds) (heard.boxes ??= new Map()).set(id, bounds);
 };
+// When a strip was last drawn, for the preview of a tab that was dropped, which stands until its real pane does (beside.js).
+export const stripUp = (id) => (heard.drawn ??= new Map()).set(id, Date.now());
+export const isUpSince = (id, since) => (heard.drawn?.get(id) ?? 0) >= since;
 export const stripsOf = (panes) => {
   for (const id of heard.boxes?.keys() ?? []) if (!panes.includes(id)) heard.boxes.delete(id);
   return [...(heard.boxes ?? [])].map(([id, box]) => ({ id, box }));

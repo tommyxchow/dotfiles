@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { find, style, host, loadMod } from "../test/fake-host.mjs";
 const { TabDrag } = await loadMod("../shared/tab-drag.js");
 const { TabStrip } = await loadMod("../shared/tab-strip.js");
-const { OffRow, besideRows, landsOn, letGo, offRow, putBack, takeOff } = await loadMod("../shared/beside.js");
+const { OffRow, besideRows, doJob, landsOn, letGo, offRow, putBack, takeOff } = await loadMod("../shared/beside.js");
+const { stripUp } = await import("./edges.js");
 const { PASTE } = await loadMod("../shared/paste.js");
 const { paneRows, tabRows } = await loadMod("tc-menu/items.js");
+const { setStill } = await import("./motion.js");
 const { dress } = await loadMod("../shared/look.js");
 const { theme } = await import("../test/fake-modules/herdr.mjs");
 const { div } = await import("../test/fake-modules/gpui-kit.mjs");
@@ -14,7 +16,8 @@ const { div } = await import("../test/fake-modules/gpui-kit.mjs");
 const ROW = { x: 600, y: 0, width: 1320, height: 46 };
 function open({ panes = [], tabs = ["work", "linux"], sent = { code: 0, stdout: "work" }, ...more } = {}) {
   putBack();
-  globalThis.window = { viewport_size: () => ({ width: 1920, height: 1000 }) };
+  globalThis.tcBeside.job = null;
+  globalThis.window = { viewport_size: () => ({ width: 1920, height: 1000 }), paint_path: () => div() };
   const ran = [],
     notes = [];
   host.reset({
@@ -55,12 +58,16 @@ function open({ panes = [], tabs = ["work", "linux"], sent = { code: 0, stdout: 
     takeOff(id, { grab: { x: 20, y: 10 }, look: {}, at: { x: 1000, y: 80 }, row: ROW, far });
   // The popup over the window, with the pointer in it.
   const popup = () => {
-    const view = new OffRow(() => div(), cx),
+    const view = new OffRow(
+        () => div(),
+        () => ({ name: "Linux", icon: null }),
+        cx,
+      ),
       draw = () => view.render(dress(theme()));
     draw();
     return {
       draw,
-      lit: () => find(draw(), "lands"),
+      lit: () => find(draw(), "lands-1"),
       move: (x, y, pressed_button = "left") =>
         draw().handlers.on_window_mouse_move({ position: { x, y }, pressed_button }, cx),
       drop: (x, y) => draw().handlers["on_window_mouse_up left"]?.({ position: { x, y } }, cx),
@@ -74,7 +81,11 @@ function open({ panes = [], tabs = ["work", "linux"], sent = { code: 0, stdout: 
     took,
     popup,
     tick: () => timers.splice(0).forEach((fn) => fn(cx)),
-    done: () => Promise.all(jobs),
+    // The row of tabs, which does what a menu or a drop asks of it.
+    done: () => {
+      doJob(cx);
+      return Promise.all(jobs);
+    },
   };
 }
 
@@ -97,9 +108,11 @@ test("the nearest side of the pane under the pointer is the one a tab lands on",
 });
 
 test("a tab dropped on a pane goes beside it there, once", async () => {
-  const { took, popup, ran, done } = open();
+  const { took, popup, ran, done, tick } = open();
   assert.equal(took(), true);
   const it = popup();
+  assert.equal(it.lit(), null); // Most drags go on from the top half, so nothing flashes there.
+  tick();
   it.move(1800, 500);
   assert.ok(it.lit());
   it.drop(1800, 500);
@@ -295,7 +308,6 @@ test("a tab's menu shows it beside the pane you're in, and a pane of a split goe
     rows.slice(1, 5).map((row) => row.label),
     ["To the right", "To the left", "Above", "Below"],
   );
-  for (const row of rows.slice(1, 5)) row.go({ ...there.cx, spawn() {} });
   rows[4].go(there.cx);
   await there.done();
   assert.deepEqual(there.ran, [["beside", "linux", "p-work", "bottom"]]);
@@ -315,12 +327,12 @@ test("a zoomed pane shows the tab that went beside it, and a move that fails say
   tabRows({ id: "linux" })[1].go(good.cx);
   await good.done();
   assert.deepEqual(good.ran[0].slice(2), ["p-docs", "right"]);
-  assert.deepEqual(host.ran, [["pane.zoom", { pane: "p-docs" }]]);
+  assert.deepEqual(host.ran.at(-1), ["pane.zoom", { pane: "p-docs" }]);
 
   const bad = open({ panes: zoomed, sent: { code: 1, stderr: "That tab has closed.\n" } });
   tabRows({ id: "linux" })[1].go(bad.cx);
   await bad.done();
-  assert.deepEqual(host.ran, []);
+  assert.ok(!host.ran.some(([command]) => command === "pane.zoom"));
   assert.deepEqual(bad.notes, [{ title: "Couldn't move it", body: "That tab has closed.", level: "error" }]);
 });
 
@@ -371,4 +383,108 @@ test("a tab pulled down comes off its row once, goes back in over it, and isn't 
   drag.moved(at(300, 20), cx);
   drag.dropped(cx);
   assert.deepEqual(order, []);
+});
+
+test("the preview comes up from the window's side of its half, slides to another half as the same one, and draws back where you leave", () => {
+  const { took, popup, tick } = open();
+  took(); // Held near the top of the pane.
+  const it = popup(),
+    box = () => it.lit() && ["left", "top", "w", "h"].map((side) => style(it.lit(), side));
+  tick();
+  const [left, top, wide, none] = box();
+  assert.equal(none, 0);
+  tick();
+  const [, still, , half] = box();
+  assert.equal(still, top); // Its far side stays at the window's.
+  assert.ok(half > 400);
+  it.move(1800, 500);
+  const [from, , narrow, tall] = box();
+  assert.equal(Math.round(from + narrow), Math.round(left + wide));
+  assert.ok(narrow < wide && tall > half);
+  it.move(300, 500);
+  assert.equal(box()[2], 0);
+  tick();
+  assert.equal(box(), null);
+  // A hand on its way sends many moves before the first draw, and the edge is still where it starts.
+  it.move(1800, 500);
+  it.move(1790, 500);
+  assert.equal(style(find(it.draw(), "lands-2"), "w"), 0);
+  tick();
+  assert.ok(style(find(it.draw(), "lands-2"), "w") > 600);
+});
+
+test("a hand that wavers between two sides stays with the one it had", () => {
+  const areas = [{ id: "a", left: 0, right: 1000, top: 0, bottom: 1000 }],
+    was = landsOn(areas, { x: 900, y: 500 });
+  assert.equal(landsOn(areas, { x: 900, y: 910 }).side, "bottom");
+  assert.equal(landsOn(areas, { x: 900, y: 910 }, was).side, "right");
+  assert.equal(landsOn(areas, { x: 900, y: 960 }, was).side, "bottom");
+});
+
+test("with less motion the preview is there at once, and gone at once", async (tt) => {
+  setStill(true);
+  tt.after(() => setStill(false));
+  const { took, popup } = open();
+  took();
+  const it = popup();
+  it.move(1800, 500);
+  assert.ok(style(it.lit(), "w") > 600);
+});
+
+test("after a drop the preview stands in an overlay with no keyboard until the pane is there, and the popup goes as soon as it does", async () => {
+  let arrive;
+  const { cx, took, popup, done } = open({ sent: new Promise((yes) => (arrive = yes)) });
+  took();
+  const it = popup();
+  it.drop(1800, 500);
+  const [, opened] = host.ran.findLast(([name]) => name === "openOverlay");
+  assert.equal(opened.kind, "window");
+  host.state.props = { overlay: "w", ...opened.props };
+  let focused = false;
+  const stands = new OffRow(
+    () => div(),
+    () => ({ name: "Linux", icon: null }),
+    { ...cx, focus_handle: () => ({ focus: () => (focused = true) }) },
+  );
+  assert.equal(focused, false);
+  const drawn = () => stands.render(dress(theme()));
+  assert.ok(style(find(drawn(), "lands"), "w") > 600);
+  assert.equal(drawn().handlers.on_key_down, undefined);
+  // Only over the half it stands in, so the rest of the window takes a click, and one on it ends it.
+  assert.deepEqual([opened.at.x, opened.width], [1260 - 8, 660 + 16]);
+  arrive({ code: 0, stdout: "work" });
+  await done();
+  assert.equal(offRow(), null);
+  assert.equal(style(find(drawn(), "landings"), "opacity"), 1);
+  drawn().handlers["on_mouse_down left"]({}, cx);
+  assert.equal(host.state.closed, "w");
+});
+
+test("the preview stands until the pane is drawn, and not only moved", async () => {
+  const { cx, took, popup, done } = open();
+  let looks = 0,
+    stood;
+  // Drawn at the third look.
+  cx.sleep = async () => {
+    // The move is done, and Herdr may say so only later.
+    if (!looks && !host.state.panes.some(({ pane, tab }) => pane === "p-linux" && tab === "work")) return;
+    if (!looks) host.state.panes.find(({ pane }) => pane === "p-linux").tab = "linux";
+    stood = offRow();
+    if (++looks === 3) stripUp("p-linux");
+  };
+  took();
+  popup().drop(1800, 500);
+  await done();
+  assert.equal(offRow(), null);
+  assert.ok(stood);
+  assert.equal(looks, 3);
+});
+
+test("at another zoom the preview stays in its place at the drop", () => {
+  const { took, popup } = open({ zoom: 1.25 });
+  took();
+  popup().drop(1800, 500);
+  const [, { at, width, props }] = host.ran.findLast(([name]) => name === "openOverlay");
+  assert.deepEqual([at.x, width], [1260 - 8 * 1.25, 660 / 1.25 + 16]);
+  assert.equal(props.box.at.x, 1260 / 1.25 - 8);
 });

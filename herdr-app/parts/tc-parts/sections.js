@@ -57,6 +57,7 @@ import { DOT_PX, GROUP_H, dayHeading, headRoom, heading, railCell } from "./side
 import { meter } from "./side/meters.js";
 import { shippedCard } from "./side/shipped-card.js";
 import { ACTIONS, ACTION_WIDTH, actionButton } from "./shared/actions.js";
+import { landing, landingSlot } from "./shared/landing.js";
 import { linkTip } from "./shared/link-says.js";
 import { credit, joint, kindIcon, linkRow, linkTo, sinceLine, story } from "./shared/activity-view.js";
 import { KINDS } from "./shared/activity.js";
@@ -2130,6 +2131,31 @@ const LIGHT = {
   id: "reading",
   name: "Light, and a page to read",
   parts: [
+    part("Where a tab would land", (t) => {
+      const to = (side, half) =>
+          div()
+            .relative()
+            .w(360)
+            .h(220)
+            .rounded(8)
+            .bg(t.background)
+            .child(
+              landing(t, {
+                id: `sink-${side}`,
+                to: { side, half: { left: 0, right: 360, top: 0, bottom: 220, ...half } },
+                open: true,
+                face: { name: side === "right" ? "Nav flicker" : LONG, icon: `mods/tc-docs/file-text.svg`, tint: true },
+                zoom: 1,
+                px: (n) => n,
+              }),
+            ),
+        slot = () => div().relative().w(150).h(ROW).child(landingSlot(t).inset_0());
+      return [
+        ["On the right", to("right", { left: 180 })],
+        ["Below, with a long name", to("bottom", { top: 110 })],
+        ["In a row of tabs", slot()],
+      ];
+    }),
     part(
       "The light behind the window: red while something needs you, green for a moment once it's settled, then calm",
       (t) => {

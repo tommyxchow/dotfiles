@@ -29,19 +29,21 @@ const PLAIN = {
 
 // The size of an icon beside words, where a session's has on what it wears (worn.js). Each of those is drawn anew for it, since the big one made
 // smaller is a smudge, and for each of the two, as OpenCode's is a frame here and has no head.
-const WORN_AT = 14;
+const WORN_AT = 14,
+  // At twice that and the like each of its pixels is a whole number of the screen's, so there it's the same drawing.
+  drawnAt = (size) => (size % WORN_AT ? size : WORN_AT);
 
 // `ink` is for one that takes the color of the words beside it (`tint`), and `wears` what the session has on (dressedAs in who.js).
 export function programMark({ icon, tint = false, wears = null }, size, ink) {
   const { art, color = tint ? ink : null } = OWN[icon] ?? {},
-    file = art && SIZES.includes(size) ? `mods/tc-docs/${art}-${size}.svg` : (PLAIN[icon] ?? icon),
+    file = art && SIZES.includes(drawnAt(size)) ? `mods/tc-docs/${art}-${drawnAt(size)}.svg` : (PLAIN[icon] ?? icon),
     mark = (color ? svg(file).text_color(color) : image(file)).size(size).flex_none();
-  return art && wears && size === WORN_AT
+  return art && wears && drawnAt(size) === WORN_AT
     ? div()
         .relative()
         .size(size)
         .flex_none()
         .child(mark)
-        .child(image(`mods/tc-docs/${art}-wears-${wears}-${size}.svg`).absolute().top(0).left(0).size(size))
+        .child(image(`mods/tc-docs/${art}-wears-${wears}-${WORN_AT}.svg`).absolute().top(0).left(0).size(size))
     : mark;
 }

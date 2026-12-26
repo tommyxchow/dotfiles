@@ -14,6 +14,7 @@ import { figures, figuresPx } from "./figures.js";
 import { earlier, sizeAs } from "./carry-on.js";
 import { agoShort, count } from "./format.js";
 import { textPx } from "./lines.js";
+import { landingSlot } from "./landing.js";
 import { ICON, ROW, TEXT, UI_FONT, dress, liftedTab, lookOf, nested, raised } from "./look.js";
 import { Menu } from "./menu.js";
 import { Motion, NO_FILL, lit, swap } from "./motion.js";
@@ -714,7 +715,7 @@ export class PageBar {
             .when(away, (e) => e.opacity(0))
             .child(tabOf(doc, open.indexOf(doc))),
         )
-        .when(away, (e) => e.child(div().absolute().inset_0().rounded(lookOf(t).corner).bg(t.selected)));
+        .when(away, (e) => e.child(landingSlot(t).inset_0()));
     };
     asks.only(drawn.filter(lists).map((doc) => `tab-${doc.key}`));
     return (
