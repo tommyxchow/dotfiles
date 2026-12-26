@@ -10,7 +10,7 @@ const MORE = [3, 4, 5, 6, 7, 8, 9].map((n) => ({
     id: `ask-${n}`,
     title: `Request ${n} with a title that takes two or three lines on a card`,
   })),
-  COLUMN = "board-requests-needs-you";
+  ASKED = "requests-needs-you";
 async function up(extra = []) {
   const it = new Window(random(1)),
     { by, kept } = await begins(it, { calm: true, asBoard: true, extra }),
@@ -32,18 +32,16 @@ async function up(extra = []) {
   };
 }
 
-test("Show all and Show less are done as you press them, and neither breaks the column", async () => {
-  const { it, at, press, cards } = await up(MORE),
-    few = cards().length;
-  assert.ok(few < 9);
-  await press(`${COLUMN}-all`, 300);
-  assert.ok(at(`${COLUMN}-less`), "all of them scroll in its room");
-  await press(`${COLUMN}-less`, 300);
-  assert.deepEqual(it.errors, []);
-  assert.ok(at(`${COLUMN}-all`));
-  assert.equal(cards().length, few);
-  it.close();
-});
+// Where a column has been scrolled to, as after a turn of the wheel that has come to rest.
+async function scrolls(it, docs, y) {
+  const { board } = docs.view.home,
+    scroll = board.scrollOf(ASKED);
+  scroll.offset = () => ({ x: 0, y });
+  scroll.viewport_size = () => ({ width: 200, height: 500 });
+  scroll.content_size = () => ({ width: 200, height: 1400 });
+  board.columns.get(ASKED).looks(docs.cx); // As that turn of the wheel does.
+  await it.pass(800);
+}
 
 for (const [isKnown, says] of [
   [true, "with its column as it was"],
@@ -53,10 +51,7 @@ for (const [isKnown, says] of [
     globalThis.TC_CARRIES_ON = isKnown; // Whether the page hears at once what the last copy had open, as in a panel that's one file.
     t.after(() => delete globalThis.TC_CARRIES_ON);
     const { it, at, press, cards, docs, kept } = await up(MORE);
-    await press(`${COLUMN}-all`);
-    docs.view.home.board.whole.get("requests-needs-you").offset = () => ({ x: 0, y: 900 });
-    docs.cx.notify();
-    await it.pass(800);
+    await scrolls(it, docs, 900);
     const last = cards().at(-1);
     assert.equal(last, 9);
     await press(`asked-${last}`);
@@ -67,7 +62,6 @@ for (const [isKnown, says] of [
     docs.view.docs = []; // It has read them.
     docs.cx.notify();
     await it.pass(1500);
-    if (isKnown) assert.ok(at(`${COLUMN}-less`), "the column still shows all it has");
     assert.ok(at(`own-asked-${last}`));
     assert.ok(await it.type("two"), "and has the keyboard");
     await it.pass(1500);
@@ -86,34 +80,26 @@ test("the card you're writing on stays while others come over it, and as its col
   await it.pass(3000);
   assert.ok(at(`own-asked-${third}`));
   assert.ok(await it.type("two"));
-  await press(`${COLUMN}-all`);
   const own = by.about(`request ${third}`, docs).find(({ id, on }) => on.on_click && id.startsWith("own-"));
   await it.press(own);
   await it.pass(100);
-  docs.view.home.board.whole.get("requests-needs-you").offset = () => ({ x: 0, y: third === 9 ? 0 : 5000 });
-  docs.cx.notify();
-  await it.pass(800);
+  await scrolls(it, docs, third === 9 ? 0 : 5000);
   assert.ok(await it.type("three"));
   await it.pass(1500);
   assert.equal(kept().shared["tc.asks.words"].drafts[third].words, "one two three");
   it.close();
 });
 
-test("Show less leaves the card you're writing on, and its keyboard", async () => {
+test("one you open beside the card you're writing on leaves neither out, however far its column goes", async () => {
   const { it, by, at, press, cards, docs, kept } = await up(MORE);
-  await press(`${COLUMN}-all`);
-  docs.view.home.board.whole.get("requests-needs-you").offset = () => ({ x: 0, y: 900 });
-  docs.cx.notify();
-  await it.pass(800);
+  await scrolls(it, docs, 900);
   await press("asked-9");
   await press("own-asked-9", 100);
   assert.ok(await it.type("one"));
-  await press(`${COLUMN}-less`, 300);
-  assert.ok(cards().length < 9);
+  await scrolls(it, docs, 0);
   assert.ok(await it.type("two"));
   await it.pass(1500);
   assert.equal(kept().shared["tc.asks.words"].drafts[9].words, "one two");
-  // One you open beside it leaves neither out, whichever has the box.
   for (const n of [7, 8, 9]) by.activity(["ask", String(n), "needs-you", "Another step", "--step", "Paste it"]);
   await it.pass(3000);
   const other = cards().find((n) => n !== 9);

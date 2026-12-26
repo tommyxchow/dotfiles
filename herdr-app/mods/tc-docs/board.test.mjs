@@ -354,44 +354,141 @@ test("a long title is cut at three lines and whole once the card is open", async
   assert.equal(text(page.at("asked-1")).replaceAll(" ", "").includes(title.replaceAll(" ", "")), true);
 });
 
-test("a long column shows its first ones and scrolls by itself for the rest, with only what's near in it", async () => {
-  const page = await mod(Array.from({ length: 40 }, (_, i) => want(i + 1, "next", (i + 2) * HOUR)));
-  const some = cards(page, "next").length;
-  assert.ok(some > 5 && some < 40, `${some} show`);
-  assert.equal(text(page.at("board-requests-next-all")), "Show all 40");
-  page.click("board-requests-next-all");
-  assert.ok(page.at("board-scroll-requests-next"));
-  const near = cards(page, "next").length;
-  assert.ok(near < 40, `${near} are drawn`);
-  // At its end the page goes on.
-  const scroll = page.it.board.whole.get("requests-next");
-  scroll.content = 4000;
-  scroll.viewport = 600;
-  let stopped = 0;
-  const turn = (y) => {
-    const { stop_propagation } = page.cx;
-    page.cx.stop_propagation = () => stopped++;
-    page.at("board-scroll-requests-next").handlers.on_scroll_wheel(wheel(0, y), page.cx);
-    page.cx.stop_propagation = stop_propagation;
+// A turn of the wheel over a column, as Herdr gives it: to what's inside first, then to the list that scrolls, which moves before its own handler
+// runs, and then to the page. Says how far the column and the page went.
+const thePage = (page) => findAll(page.draw(), (n) => n.elementId === "page-home" && n.handlers.on_scroll_wheel)[0];
+function turnOver(page, id, y, { x = 0, shift = false } = {}) {
+  const e = { delta: { x, y }, modifiers: { shift }, touch_phase: "moved" },
+    name = `board-scroll-requests-${id}`,
+    scroll = page.it.board.scrollOf(`requests-${id}`),
+    was = scroll.y,
+    { stop_propagation } = page.cx;
+  let goes = true;
+  page.cx.stop_propagation = () => (goes = false);
+  const list = page.at(name),
+    hears = (el) => goes && el?.handlers.on_scroll_wheel?.(e, page.cx);
+  hears(page.at(`${name}-in`));
+  if (goes && list.calls.some(([call]) => call === "overflow_y_scroll"))
+    scroll.y = Math.max(0, Math.min(scroll.content - scroll.viewport, scroll.y - (y || x)));
+  hears(list);
+  hears(page.at("board"));
+  hears(thePage(page));
+  page.cx.stop_propagation = stop_propagation;
+  return { column: scroll.y - was, page: goes ? -y : 0 };
+}
+const forty = () => Array.from({ length: 40 }, (_, i) => want(i + 1, "next", (i + 2) * HOUR));
+async function longOne(list = forty()) {
+  const page = await mod(list),
+    scroll = page.it.board.scrollOf("requests-next");
+  page.draw();
+  Object.assign(scroll, { content: 4000, viewport: 600 });
+  // Its timers wait till a test says that the wheel has rested.
+  const due = [];
+  page.cx.timer.after = (ms, then) => due.push({ ms, then });
+  return {
+    page,
+    scroll,
+    rested: (test) =>
+      later(300, async () => {
+        for (const { then } of due.splice(0)) then(page.cx);
+        page.draw();
+        await test();
+      }),
   };
-  turn(120);
-  assert.equal(stopped, 0, "up from its top is the page's");
-  turn(-120);
-  assert.equal(stopped, 1, "down is its own");
-  page.click("board-requests-next-less");
-  assert.equal(page.at("board-scroll-requests-next"), null);
-  assert.equal(cards(page, "next").length, some);
+}
+
+test("a column with more than fits scrolls with no press, and draws only what's near", async () => {
+  const { page } = await longOne(),
+    near = cards(page, "next").length;
+  assert.ok(near > 5 && near < 40, `${near} are drawn`);
+  assert.doesNotMatch(text(page.at("board")), /Show (all|less)/);
+  assert.equal(columns(page)[0], "Not started40");
+  assert.deepEqual(turnOver(page, "next", -120), { column: 120, page: 0 }, "the first turn moves it at once");
 });
 
-test("as many columns as can show all they have get a scroll, made before any draw", async () => {
+test("at its last card a column keeps the turn it's in, and the next one is the page's", async () => {
+  const { page, scroll, rested } = await longOne();
+  scroll.y = 3350;
+  assert.deepEqual(turnOver(page, "next", -120), { column: 50, page: 0 });
+  assert.deepEqual(turnOver(page, "next", -120), { column: 0, page: 0 }, "the same swipe, still going");
+  await rested(async () => {
+    assert.deepEqual(turnOver(page, "next", -120), { column: 0, page: 120 });
+    assert.deepEqual(
+      turnOver(page, "next", 120),
+      { column: 0, page: -120 },
+      "turned back at once it's the page's still",
+    );
+  });
+});
+
+test("up from the top of a column is the page's, and a column whose cards all fit never takes the wheel", async () => {
+  const { page } = await longOne();
+  assert.deepEqual(turnOver(page, "next", 120), { column: 0, page: -120 });
+  const few = await mod([want(1, "next"), want(2, "working")]);
+  assert.deepEqual(turnOver(few, "next", -120), { column: 0, page: 120 });
+  assert.deepEqual(turnOver(few, "next", 120), { column: 0, page: -120 });
+});
+
+test("a page that's moving goes on as a column comes under the pointer, till the wheel rests", async () => {
+  const { page, rested } = await longOne(),
+    turn = { delta: { x: 0, y: -120 }, modifiers: {}, touch_phase: "moved" };
+  thePage(page).handlers.on_scroll_wheel(turn, page.cx);
+  assert.deepEqual(turnOver(page, "next", -120), { column: 0, page: 120 });
+  assert.deepEqual(turnOver(page, "next", -120), { column: 0, page: 120 });
+  await rested(async () => assert.deepEqual(turnOver(page, "next", -120), { column: 120, page: 0 }));
+});
+
+test("a swipe sideways over a long column moves the board, and the column not a pixel", async () => {
+  const { page } = await longOne([...forty(), want(50, "working"), want(51, "needs-you"), want(52, "answered")]),
+    { strip } = page.it.board;
+  if (!strip.fits) {
+    const was = strip.at;
+    assert.deepEqual(turnOver(page, "next", 0, { x: -90 }), { column: 0, page: 0 });
+    assert.ok(strip.at > was);
+  }
+  const { page: one } = await longOne();
+  assert.ok(one.it.board.strip.fits);
+  assert.equal(turnOver(one, "next", 0, { x: -90 }).column, 0, "nor with nowhere for the board to go");
+});
+
+test("a column that scrolls is cut inside a card, and fades where there's more", async () => {
+  const { page } = await longOne(),
+    { now } = page.it.board.columns.get("requests-next"),
+    tops = now.cards.slice(0, 20).reduce((all, card) => [...all, all.at(-1) + now.guess(card)], [0]),
+    cut = tops.findLast((top) => top < now.tall);
+  assert.ok(now.tall - cut >= 24, "a line of the next one's title shows");
+  assert.ok(
+    findAll(page.at("board-column-requests-next-box"), (n) => n.arg?.id === "board-scroll-requests-next-more").length,
+  );
+});
+
+test("a card you open far down stays drawn as its column goes back up, and the board gets as much taller", async () => {
+  const { page, scroll } = await longOne();
+  page.click("asked-3");
+  const row = page.at("board-row-requests-next-3"),
+    tall = () =>
+      Math.max(
+        ...findAll(page.at("board-column-requests-next-box"), (n) => style(n, "min_h") > 100).map((n) =>
+          style(n, "min_h"),
+        ),
+      ),
+    was = tall();
+  row.handlers.on_size_change({ height: 500 }, page.cx);
+  assert.ok(tall() > was + 300, `${was} and then ${tall()}`);
+  scroll.y = 3000;
+  page.it.board.columns.get("requests-next").now.tops = null;
+  assert.ok(cards(page, "next").includes("asked-3"));
+});
+
+test("every column has a scroll of its own, made before any draw", async () => {
   const { Board } = await loadMod("tc-docs/board-view.js"),
     board = new Board(),
-    { spare } = board,
-    many = spare.length;
-  for (let i = 0; i <= many; i++) board.showsAll(`c${i}`, true);
-  assert.equal(board.whole.size, many, "one more takes the first one's");
-  assert.equal(board.whole.has("c0"), false);
-  assert.equal(new Set(board.whole.values()).size, many);
+    many = board.spare.length;
+  assert.ok(many >= 16, "your requests' four and another list's twelve");
+  const all = Array.from({ length: many + 1 }, (_, i) => board.scrollOf(`c${i}`));
+  assert.equal(new Set(all.slice(0, many)).size, many);
+  assert.equal(all[many], all[0], "one more takes the first one's");
+  assert.equal(board.scrollOf("c5"), all[5]);
 });
 
 test("a swipe and Shift with the wheel go sideways, and an ordinary wheel is the page's", () => {
@@ -592,21 +689,22 @@ test("a change two sessions closed on is the request's all the same", async () =
   assert.deepEqual(landedOn(entries, [want(1, "live", HOUR, { by: "nav", went: Date.now() - HOUR })]).alone, []);
 });
 
-test("Finished has the newest few of all that went live, and the rest a press away", async () => {
-  const entries = Array.from({ length: 12 }, (_, i) => live(`s${i}`, `one-${i}`, `Change ${i}`, (i + 1) * 60_000)),
+test("Finished has all that went live, and makes the board no taller than its newest few", async () => {
+  const entries = Array.from({ length: 58 }, (_, i) => live(`s${i}`, `one-${i}`, `Change ${i}`, (i + 1) * 60_000)),
     asks = [want(1, "live", 90_000, { went: Date.now() - 90_000 }), want(2, "next")],
     page = await mod(asks, { height: 2100 });
   Object.defineProperty(page.it.log, "entries", { get: () => entries, set() {} });
-  assert.deepEqual(columns(page), ["Not started1", "Finished13"]);
+  assert.deepEqual(columns(page), ["Not started1", "Finished59"]);
   assert.deepEqual(
-    today(page),
-    ["asked-2", "asked-1", ...[0, 1, 2, 3, 4, 5].map((n) => `landed-s${n}`)],
+    today(page).slice(0, 5),
+    ["asked-2", "asked-1", ...[0, 1, 2].map((n) => `landed-s${n}`)],
     "one you haven't seen is on top",
   );
-  assert.equal(text(page.at("board-requests-finished-all")), "Show all 13");
+  const { now } = page.it.board.columns.get("requests-finished");
+  assert.deepEqual([now.first, now.isLong], [7, true]);
   assert.match(text(page.at("landed-s0")), /^Change 0\S+$/, "one nobody asked for says only what it is and when");
   page.click("asked-as-list");
-  assert.match(text(page.at("section-asked")), /New since you looked1Mark all as seenAsk 1.*Not started1Finished12$/);
+  assert.match(text(page.at("section-asked")), /New since you looked1Mark all as seenAsk 1.*Not started1Finished58$/);
   page.click("asked-group-finished");
   assert.ok(page.at("landed-s0"));
 });
@@ -807,7 +905,10 @@ test("a column out of sight is as tall as it is once drawn, so the board stays a
       return style(box, "h") - NAMES;
     });
   assert.ok(one > 0 && long > one);
-  assert.equal((long - 28 - PAD) % one, 0, "with its button under the cards");
+  assert.equal(
+    long,
+    page.it.board.columns.get([...page.it.board.columns.keys()].find((id) => id.endsWith("-f"))).now.tall + 2,
+  );
 });
 
 test("the last answer is kept with its age, and a run that fails is one quiet line", async () => {

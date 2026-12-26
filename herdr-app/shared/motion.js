@@ -874,7 +874,7 @@ export class Motion {
   // One that `done` says was dealt with is kept for a moment to show its check. Any other goes at once, so it never looks
   // answered when it wasn't. `held` is how many ms longer nothing may move, like while a pointer is on its way to a row,
   // or Infinity for until a later draw asks again; it's given the item. With `comes` one that's new opens up, or only those it says yes to. `all` holds one that wasn't dealt with too, as it was. One that
-  // has been held past its moment is `waited`.
+  // has been held past its moment is `waited`. A list that draws only what's near says which are still in it, out of sight (`stays`).
   leaving(
     name,
     items,
@@ -886,13 +886,14 @@ export class Motion {
       all = false,
       comes = /** @type {boolean | ((item: any) => boolean)} */ (false),
       goesOn = /** @returns {boolean} */ (_was, _item) => false,
+      stays = /** @returns {boolean} */ (_item) => false,
     } = {},
   ) {
     const had = this.lists.get(name),
       { going } = had ?? { going: new Map() },
       here = new Set(items.map((item) => item.key)),
       now = Date.now();
-    let was = had?.was ?? [];
+    let was = (had?.was ?? []).filter((item) => here.has(item.key) || !stays(item));
     const known = new Set(was.map((item) => item.key)),
       news = had ? items.filter(({ key }) => !known.has(key)) : [];
     // One that `goesOn` as another, under a new key, takes its place at once.

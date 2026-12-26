@@ -250,8 +250,6 @@ export const PARTS = {
     "board-card-*-to": "Home: what a card links to",
     "board-card-*-picture": "Home: a card's picture",
     "board-card-*": "Home: a card on the board",
-    "board-*-all": "Home: all of a column",
-    "board-*-less": "Home: less of a column",
     "board-*": "Home: the board",
     "asked-mark-seen": "Home: mark all that's new as seen",
     "asked-seen-undo": "Home: take back that all is seen",

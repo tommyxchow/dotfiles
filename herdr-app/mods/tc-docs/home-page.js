@@ -15,6 +15,7 @@ import { groupOf, placeIn } from "./asked-one.js";
 import { BOARD, LIST, OTHER, TIMELINE, askedAs, board, boardAt, choicesWith, keepAskedAs } from "./home-board.js";
 import { OtherBoard } from "./board-source.js";
 import { Board } from "./board-view.js";
+import { REQUESTS } from "./asked-board.js";
 import { HeldList, Resting } from "./shared/held-list.js";
 import { agents, busy, cards, crewOf, isAnyOn } from "./home-cards.js";
 import { inCloud } from "./home-cloud.js";
@@ -255,17 +256,15 @@ export const unfoldedOn = ({ asks, list, board, allNeeds }) => ({
   requests: [...list.open],
   whole: [...list.whole],
   small: [...(list.small ?? [])],
-  columns: [...(board?.whole ?? [])].map(([id, scroll]) => [id, standsAt(scroll)]),
+  columns: [...(board?.scrolls ?? board?.whole ?? [])].map(([id, scroll]) => [id, standsAt(scroll)]),
   allNeeds,
 });
 export function unfold(
   home,
   { card = null, picks = [], requests = [], whole = [], small = [], columns = [], allNeeds = false } = {},
 ) {
-  const { asks, list, board } = home,
-    all = new Set(columns.map(([id]) => id));
-  for (const id of [...board.whole.keys()]) if (!all.has(id)) board.showsAll(id, false);
-  for (const id of all) if (!board.whole.has(id)) board.showsAll(id, true);
+  const { asks, list, board } = home;
+  for (const [id] of columns) board.scrollOf(id); // Where each was is put to it by the page (`takesPlace` in main.js).
   home.allNeeds = allNeeds;
   asks.open = card;
   asks.picksOpen = new Set(picks);
@@ -605,6 +604,7 @@ export class HomePage {
         const at = this.placeOf(aim);
         if (at !== null && at === was) {
           this.list.aim = null;
+          this.board.brings(`${REQUESTS}-${groupOf(placeIn(ask, null, Date.now()))}`, String(ask.number), cx);
           await goes?.(this.scrolls.get(HOME), at);
         }
         was = at;
@@ -737,7 +737,7 @@ export class HomePage {
           ? !view.allNeeds
           : part === asked
             ? !view.list.open.size
-            : part !== board || !(view.list.open.size || view.board.whole.size),
+            : part !== board || !view.list.open.size,
     });
   }
   drawn(t, view, part, cx, id) {
@@ -1147,7 +1147,11 @@ export class HomePage {
           .size_full()
           .overflow_y_scroll()
           .track_scroll(scroll)
-          .on_scroll_wheel((_e, cx) => id === HOME && this.rings.soon(cx))
+          .on_scroll_wheel((_e, cx) => {
+            if (id !== HOME) return;
+            this.rings.soon(cx);
+            this.board.turned(cx);
+          })
           .children(down(scroll, anchor && scrollAnchor(anchor))) // For one that moved here, which goes on from where it was.
           .child(
             div()

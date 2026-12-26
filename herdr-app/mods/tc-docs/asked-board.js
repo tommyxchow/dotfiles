@@ -35,7 +35,7 @@ const AS = {
   "needs-you": { mark: "needs" },
   working: { mark: "working" },
   next: { mark: "next" },
-  // With what went live that nobody asked for. Only the newest few till you ask for the rest: forty cards tell nobody what a day came to.
+  // With what went live that nobody asked for. Forty cards tell nobody what a day came to, so the board is no taller for them than for the newest few.
   finished: { mark: "done", most: 7 },
 };
 const COLUMNS = GROUPS.filter(({ id }) => id !== NEWS).map(({ id, name, besides }) => ({

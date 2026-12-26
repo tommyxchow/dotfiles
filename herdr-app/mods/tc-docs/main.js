@@ -3451,7 +3451,7 @@ export default class Docs extends View {
     for (const [scrolls, places] of [
       [this.scrolls, new Map(place?.pages)],
       [this.home.scrolls, new Map(place?.home)],
-      [this.home.board.whole, new Map(place?.open?.columns)],
+      [this.home.board.scrolls, new Map(place?.open?.columns)],
     ])
       for (const [key, scroll] of scrolls) if (key !== doc?.key) this.puts(scroll, places.get(key));
     // The open doc's holds only while it says the same, which is known once it's read again (resume).
