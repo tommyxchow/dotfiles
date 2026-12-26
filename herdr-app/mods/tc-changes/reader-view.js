@@ -263,7 +263,10 @@ export class Reader {
         ends,
         files.map(({ path, status, add, del }) => [path, status, add, del]),
       ]);
-      if (this.known?.signed !== signed) this.known = { signed, files: await knownOf(git, files, ends) };
+      // Between two commits that's all there is to go by. Files as they are can say something else in as many lines, so there it takes the
+      // same look at them.
+      if (this.known?.signed !== signed || !(ends.to || this.known.of === files))
+        this.known = { signed, of: files, files: await knownOf(git, files, ends) };
       await cx.sleep(0);
       const focus = focusOf(files, this.known.files, { description, review });
       // A branch's page asked only for its words, and the rest is wanted once it has a list.
