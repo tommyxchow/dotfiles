@@ -91,7 +91,7 @@ import { bead, shine } from "./shared/finish.js";
 import { FLOAT_TALL, findSteps, floatBar, floatCorner, floatRow, floatRule, floatSteps } from "./shared/float-bar.js";
 import { clock, compact, count, day, duration, moment, thousands } from "./shared/format.js";
 import { gistLines } from "./shared/gist-view.js";
-import { NEEDS, WORK } from "./shared/home-data.js";
+import { NEEDS, WORK, homeData } from "./shared/home-data.js";
 import { CARD_ENDS, CARD_ROOM, CARD_SIDE, CardParts, HoverCards } from "./shared/hover-card.js";
 import { limitBars } from "./shared/limit-bars.js";
 import { answeredCard, cardIcon, cardTop, docCard, questionCard } from "./shared/inbox-cards.js";
@@ -2286,10 +2286,11 @@ const QUESTIONS = {
 
 const HOME_PX = 884;
 // Only what a part is about, so it's timed alone.
-const make = () => {
-  const page = new HomePage({ entries: [], asks: [], ready: true });
+const make = (log) => {
+  const page = new HomePage({ entries: [], asks: [], ready: true, ...log });
   page.views.settle = none;
   page.skeleton.hasNeeds = true; // Docs says so once the sidebar has shared it. Till then what needs you is left out.
+  page.said = (key) => homeData(key); // What's shared here.
   return page;
 };
 const home = (t, v, cx, sections, given) => {
@@ -2329,6 +2330,18 @@ const home = (t, v, cx, sections, given) => {
     Object.assign(ON_HOME, was);
   }
 };
+// What a day came to: twelve decisions, three docs and a thing that went live.
+function aDay() {
+  const at = new Date().setHours(0, 0, 0, 0),
+    entry = (id, kind, more) => ({ id, at, kind, title: id, more: "", by: "", links: [], ...more });
+  return {
+    entries: [
+      entry("live", "shipped", { took: { asked: { at: at - 42 * 60_000 }, live: { at } } }),
+      ...["one", "two", "three"].map((id) => entry(id, "read", { links: [`/docs/${id}.md`] })),
+    ],
+    decisions: Array.from({ length: 12 }, (_, i) => ({ at, id: String(i), back: false })),
+  };
+}
 const HOMES = {
   id: "home",
   name: "Cards and lists on Home",
@@ -2344,7 +2357,25 @@ const HOMES = {
             .child(home(t, v, cx, [needs])),
         ],
       ],
-      { make, real: [1, "5 cards"] },
+      { make: () => make(), real: [1, "5 cards"] },
+    ),
+    part(
+      "Today's numbers beside the headline",
+      (t, v, cx) => [
+        [
+          "",
+          div()
+            .w(HOME_PX)
+            .h(110)
+            .child(
+              home(t, v, cx, [needs], {
+                needs: { open: 0, items: [], quiet: { kind: "clear", says: "Nothing needs you" } },
+                work: { agents: [] },
+              }),
+            ),
+        ],
+      ],
+      { make: () => make(aDay()) },
     ),
     part(
       "Agents",
@@ -2357,7 +2388,7 @@ const HOMES = {
             .child(home(t, v, cx, [agents])),
         ],
       ],
-      { make, real: [3, "12 agents"] },
+      { make: () => make(), real: [3, "12 agents"] },
     ),
     part(
       "All clear",
@@ -2374,7 +2405,7 @@ const HOMES = {
             ),
         ],
       ],
-      { make },
+      { make: () => make() },
     ),
   ],
 };

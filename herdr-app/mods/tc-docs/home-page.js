@@ -17,6 +17,7 @@ import { HeldList, Resting } from "./shared/held-list.js";
 import { agents, busy, cards, crewOf } from "./home-cards.js";
 import { stepOf } from "./home-hq.js";
 import { landedOf } from "./asked-landed.js";
+import { numbersIn, numbersOver } from "./home-numbers.js";
 import { HomeData } from "./home-facts.js";
 import { Looks } from "./home-looks.js";
 import { Pictures } from "./home-pictures.js";
@@ -670,8 +671,10 @@ export class HomePage {
           .child(el)
       : el;
   }
-  home(t, view, cx) {
-    const { at } = view,
+  home(t, its, cx) {
+    const { at } = its,
+      hasNumbers = at.two && !at.board && its.log.ready && numbersIn(its.log).length > 0,
+      view = { ...its, numbersOver: its.rest.keep("numbers", hasNumbers, at.two && !at.board) },
       as = (part) => (part === asked && at.board ? board : part),
       over = at.board ? SECTIONS.main.slice(0, SECTIONS.main.indexOf(asked) + 1) : [],
       drawn = [],
@@ -716,7 +719,9 @@ export class HomePage {
         at.main,
       );
     }
-    const side = sides.map((parts) => column(parts, at.side));
+    // Today's numbers end the headline's row, which with a side column is over that. The rows under them keep their place under a pointer.
+    const beside = view.numbersOver ? [this.views.row(t, "today-numbers-row", (t) => numbersOver(t, view))] : [],
+      side = (beside.length && !sides.length ? [[]] : sides).map((parts) => column([...beside, ...parts], at.side));
     if (at.two) {
       const both = h_flex()
         .items_start()
@@ -724,7 +729,9 @@ export class HomePage {
         .children(main.length || !at.board ? [column(main, at.main)] : [])
         .children(
           side.map((one) =>
-            at.board ? one : one.pt(4).on_size_change((size, cx) => this.sideIs(size.height, this.linesShown(), cx)),
+            at.board || beside.length
+              ? one
+              : one.pt(4).on_size_change((size, cx) => this.sideIs(size.height, this.linesShown(), cx)),
           ),
         );
       return at.board ? column([...wide, both], at.both) : both;
