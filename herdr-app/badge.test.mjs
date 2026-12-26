@@ -912,24 +912,24 @@ test("a pull request whose only trouble is a check GitHub found no machine for i
 
 test("a repo is asked about later from the folder that stays, not from a worktree that goes with its work", () => {
   const { mine } = repos("root"),
-    at = (folder) => realpathSync(folderState(folder).root),
+    at = (folder) => realpathSync.native(folderState(folder).root),
     tree = join(root, "root-tree"),
     bare = join(root, "root-bare");
   git(mine, "worktree", "add", "-b", "topic", tree);
-  assert.equal(at(tree), realpathSync(mine));
+  assert.equal(at(tree), realpathSync.native(mine));
   git(root, "clone", "--bare", mine, bare);
   git(bare, "worktree", "add", join(root, "bare-main"), "main");
   git(bare, "worktree", "add", "-b", "other", join(root, "bare-other"));
-  assert.equal(at(join(root, "bare-other")), realpathSync(join(root, "bare-main")));
+  assert.equal(at(join(root, "bare-other")), realpathSync.native(join(root, "bare-main")));
   // A bare one kept as .git beside its worktrees, and a checkout whose git folder is elsewhere.
   const beside = join(root, "beside");
   mkdirSync(beside);
   git(root, "clone", "--bare", mine, join(beside, ".git"));
   git(beside, "worktree", "add", join(beside, "main"), "main");
   git(beside, "worktree", "add", "-b", "third", join(beside, "third"));
-  assert.equal(at(join(beside, "third")), realpathSync(join(beside, "main")));
+  assert.equal(at(join(beside, "third")), realpathSync.native(join(beside, "main")));
   const apart = join(root, "apart");
   mkdirSync(join(root, "kept"));
   git(root, "clone", "--separate-git-dir", join(root, "kept", ".git"), mine, apart);
-  assert.equal(at(apart), realpathSync(apart));
+  assert.equal(at(apart), realpathSync.native(apart));
 });
