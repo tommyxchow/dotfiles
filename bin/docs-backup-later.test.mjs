@@ -23,7 +23,7 @@ import {
 } from "./docs-backup.fixture.mjs";
 import { withNote } from "../plugins/tc/skills/uat/picture.mjs";
 import { photo, shades } from "./docs-pictures.fixture.mjs";
-import { blobId, packPng } from "./docs-pictures.mjs";
+import { blobId, packPng, shrinkPictures } from "./docs-pictures.mjs";
 
 test("a report and a name that turn out to be about work go from the copy, and from GitHub's history once it's told to start over", (t) => {
   const c = computer(t);
@@ -260,8 +260,13 @@ test("a change to what looks for work words has everything looked through again"
     dir = path.join(path.dirname(c.docs), "bin");
   history(c);
   // With what they load.
-  const others = ["docs-pictures.mjs", "../herdr-app/shared/markdown.js", "../herdr-app/mods/tc-docs/png.mjs"];
-  for (const name of ["docs-backup.mjs", "leak-check.mjs", ...others]) {
+  const others = [
+    "docs-pictures.mjs",
+    "../herdr-app/fresh-engine.mjs",
+    "../herdr-app/shared/markdown.js",
+    "../herdr-app/mods/tc-docs/png.mjs",
+  ];
+  for (const name of ["docs-backup.mjs", "leak-check.mjs", "when-away.mjs", ...others]) {
     fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
     fs.copyFileSync(at(`./${name}`), path.join(dir, name));
   }
@@ -306,7 +311,7 @@ test("a working picture stays here until a doc names it, and goes from the copy 
   assert.ok(fs.existsSync(path.join(c.docs, "nav/sheet.png")));
 });
 
-test("a picture that must stay here is known once it's packed, and one taken off the list goes", (t) => {
+test("a picture that must stay here is known once it's packed, and one taken off the list goes", async (t) => {
   const c = computer(t, { docs: { "nav/plan.md": "![a](a.png) ![b](b.png) ![c](c.png)\n" } }),
     held = photo(300, 200, shades),
     free = photo(200, 300, shades),
@@ -322,6 +327,7 @@ test("a picture that must stay here is known once it's packed, and one taken off
   c.doc("nav/b.png", held);
   settled("nav/b.png");
   settled("held/c.png");
+  await shrinkPictures({ docs: c.docs, state: c.state("../docs-pictures") });
   sent(c);
   assert.ok(fs.statSync(path.join(c.docs, "nav/b.png")).size < held.length / 2);
   assert.deepEqual(pictures(), []);
@@ -337,6 +343,7 @@ test("a picture that must stay here is known when it's packed in the middle of a
     packed = await packPng(held);
   c.doc("held/a.png", held);
   c.doc("nav/x.png", held);
+  fs.utimesSync(path.join(c.docs, "nav/x.png"), new Date(0), new Date(0));
   c.put("docs-backup/left-out", "docs/held\n");
   // What answers for `gh` runs in the send itself, so it can pack the picture right after the list was gone through.
   fs.appendFileSync(
@@ -353,6 +360,38 @@ fs.renameSync = (from, to) => {
   sent(c);
   assert.deepEqual(fs.readFileSync(path.join(c.docs, "nav/x.png")), packed);
   assert.deepEqual(c.files("docs"), ["nav/plan.md"]);
+});
+
+test("a new picture goes once it's packed, and a send doesn't wait for that", async (t) => {
+  const c = computer(t, { docs: { "nav/plan.md": "![a](a.png)\n" } }),
+    settle = () => fs.utimesSync(path.join(c.docs, "nav/a.png"), new Date(), new Date(Date.now() - 3600_000)),
+    size = () => Number(c.git("cat-file", "-s", "docs:nav/a.png"));
+  c.doc("nav/a.png", photo(300, 200, shades));
+  settle();
+  sent(c);
+  assert.deepEqual(c.files("docs"), ["nav/plan.md"]);
+  assert.match(c.run("status").out, /Not sent yet: 1 new picture until packed, three days at most\./);
+  await shrinkPictures({ docs: c.docs, state: c.state("../docs-pictures") });
+  sent(c);
+  const first = size();
+  assert.equal(first, fs.statSync(path.join(c.docs, "nav/a.png")).size);
+  // Drawn again, GitHub keeps the one it had until the new one is packed.
+  c.doc("nav/a.png", photo(400, 200, shades));
+  settle();
+  sent(c);
+  assert.equal(size(), first);
+  // Neither does a look at what would go, while it's left out.
+  fs.writeFileSync(c.state("left-out"), "docs/nav/a.png\n");
+  assert.equal(c.run("preview").code, 0);
+  fs.rmSync(c.state("left-out"));
+  sent(c);
+  assert.equal(size(), first);
+  // One that's been through goes at once under its folder's new name.
+  await shrinkPictures({ docs: c.docs, state: c.state("../docs-pictures") });
+  sent(c);
+  fs.renameSync(path.join(c.docs, "nav"), path.join(c.docs, "nav2"));
+  sent(c);
+  assert.deepEqual(c.files("docs"), ["nav2/a.png", "nav2/plan.md"]);
 });
 
 test("a repo that gets big is told of once", (t) => {

@@ -1,6 +1,8 @@
 // docs-pictures: packs the PNGs in ~/docs tighter, in place, with every pixel, name and link as it was. A screenshot is saved in a
-// hurry, at up to five times the size it needs. docs-history's daily trim and docs-backup's send both run it, whichever is first, so
-// a picture is small before it's sent.
+// hurry, at up to five times the size it needs.
+//
+// It's once a day, while nobody is at the computer (when-away.mjs), and stops between two pictures when they're back, since it and the
+// antivirus after it took a third of the processor. docs-backup never waits for it: `notPacked` has it leave out a new picture for now.
 //
 // A PNG, since lossless WebP takes a third less still but needs another name, and the Activity log, reports and specs all name
 // the picture they had (2026-12-25).
@@ -15,6 +17,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { crc32, deflate } from "node:zlib";
 import { CHANNELS, openPng, unfilter } from "../herdr-app/mods/tc-docs/png.mjs";
+import { DAY_MS } from "./when-away.mjs";
 
 const squeeze = promisify(deflate);
 const STATE = path.join(os.homedir(), ".local", "state", "docs-pictures");
@@ -24,9 +27,10 @@ export const WAS = path.join(STATE, "was.json"),
 const SETTLED_MS = 10 * 60_000; // A session may still be drawing one that's newer.
 const LEAST = 20 * 1024; // Under this there's nothing to win.
 const WORTH = 0.95;
-const AT_ONCE = 4; // Each can take 100 MB.
+const AS_IT_IS_MS = 3 * DAY_MS;
 const TOGETHER = 100; // Docs reads the folder again when a file in it changes, so they're put in place in bursts.
-const MOST_MS = 20 * 60_000; // The rest is for the next day.
+const MOST_MS = 20 * 60_000; // Then the other daily jobs have their turn.
+const AGAIN_MS = 2 * 60 * 60_000; // After one that failed.
 const STALE_MS = MOST_MS + 10 * 60_000; // No run takes as long, so its lock is a killed one's, whoever has its number now.
 
 // The id git gives these bytes.
@@ -173,6 +177,14 @@ const read = (file) => {
     throw err;
   }
 };
+// Without it, or with one that's broken, every picture is only looked at again.
+const seenIn = (state) => {
+  try {
+    return read(path.join(state, "seen.json"));
+  } catch {
+    return {};
+  }
+};
 // On the disk itself before it takes another's place, or a power cut could leave an empty file where that was.
 function putWhole(file, bytes) {
   const to = fs.openSync(file, "w");
@@ -250,6 +262,8 @@ export async function shrinkPictures({
   state = STATE,
   before = () => {},
   put = putWhole,
+  atOnce = 2, // Each can take 100 MB.
+  stop = () => false,
 } = {}) {
   fs.mkdirSync(state, { recursive: true });
   const failed = path.join(state, path.basename(FAILED));
@@ -260,7 +274,7 @@ export async function shrinkPictures({
         fs.rmSync(path.join(state, name), { recursive: true, force: true });
       const parts = fs.mkdtempSync(path.join(state, "run-")); // Its own, so no other run's pictures can be taken for its.
       try {
-        return await packAll({ docs, state, parts, before, put, isMine });
+        return await packAll({ docs, state, parts, before, put, isMine, atOnce, stop });
       } finally {
         fs.rmSync(parts, { recursive: true, force: true });
       }
@@ -272,30 +286,33 @@ export async function shrinkPictures({
     throw err;
   }
 }
-async function packAll({ docs, state, parts, before, put, isMine }) {
+const marked = (docs) =>
+  pngsIn(docs).flatMap((file) => {
+    try {
+      const stat = fs.statSync(path.join(docs, file));
+      return [{ file, stat, mark: `${stat.size} ${stat.mtimeMs}` }];
+    } catch {
+      return [];
+    }
+  });
+const isReady = ({ stat }) => stat.size >= LEAST && Date.now() - stat.mtimeMs > SETTLED_MS;
+async function packAll({ docs, state, parts, before, put, isMine, atOnce, stop }) {
   const seenAt = path.join(state, "seen.json"),
     wasAt = path.join(state, "was.json"),
-    had = read(seenAt),
+    had = seenIn(state),
     was = read(wasAt),
     seen = {},
     fresh = [],
     end = Date.now() + MOST_MS,
-    done = { looked: 0, count: 0, saved: 0 };
-  for (const file of pngsIn(docs)) {
-    let stat;
-    try {
-      stat = fs.statSync(path.join(docs, file));
-    } catch {
-      continue;
-    }
-    const mark = `${stat.size} ${stat.mtimeMs}`;
-    if (had[file] === mark) seen[file] = mark;
-    else if (stat.size >= LEAST && Date.now() - stat.mtimeMs > SETTLED_MS) fresh.push({ file, stat, mark });
+    done = { looked: 0, count: 0, saved: 0, left: 0 };
+  for (const one of marked(docs)) {
+    if (had[one.file] === one.mark) seen[one.file] = one.mark;
+    else if (isReady(one)) fresh.push(one);
   }
-  while (fresh.length && Date.now() < end) {
+  while (fresh.length && Date.now() < end && !stop()) {
     const some = fresh.splice(0, TOGETHER),
       ready = [];
-    // One that can't be read or written now is left for the next run, and none of this ends before all four are through.
+    // One that can't be read or written now is left for the next run, and none of this ends before the others are through.
     const pack = async ({ file, stat, mark }) => {
       const full = path.join(docs, file),
         part = path.join(parts, `${done.looked++}.part`),
@@ -312,8 +329,8 @@ async function packAll({ docs, state, parts, before, put, isMine }) {
       ready.push({ file, full, part, stat, id, saved: bytes.length - packed.length });
     };
     await Promise.all(
-      Array.from({ length: AT_ONCE }, async (_, i) => {
-        for (let at = i; at < some.length; at += AT_ONCE) await pack(some[at]).catch(() => {});
+      Array.from({ length: atOnce }, async () => {
+        while (some.length && !stop()) await pack(some.shift()).catch(() => {});
       }),
     );
     // After the PC slept through a run, another can have taken over, and has written more in there since.
@@ -332,9 +349,66 @@ async function packAll({ docs, state, parts, before, put, isMine }) {
         done.saved += saved;
       } catch {} // Another program has it open. The next run finds it again.
     save(seenAt, { ...had, ...seen });
+    done.left = some.length;
   }
+  done.left += fresh.length;
   save(seenAt, seen);
   return done;
+}
+
+// The daily job, for when-away.mjs. `around` runs each packing. The first comes a day after a history began.
+export function packJob({ docs = path.join(os.homedir(), "docs"), state = STATE, around = (work) => work() } = {}) {
+  const file = path.join(state, "due"),
+    failed = path.join(state, path.basename(FAILED)),
+    again = (after = DAY_MS) => fs.writeFileSync(file, String(Date.now() + after));
+  return {
+    stops: true,
+    due() {
+      if (fs.existsSync(file)) return Number(fs.readFileSync(file, "utf8")) || 0;
+      fs.mkdirSync(state, { recursive: true });
+      again();
+      return Infinity;
+    },
+    skip() {
+      const had = seenIn(state),
+        isDone = !marked(docs).some((one) => isReady(one) && had[one.file] !== one.mark);
+      if (isDone) {
+        again();
+        fs.rmSync(failed, { force: true });
+      }
+      return isDone;
+    },
+    async run({ isLate, stop }) {
+      const due = this.due();
+      again(AGAIN_MS); // First, or one that fails would be tried at every turn's end.
+      try {
+        const { left } = await around(() => shrinkPictures({ docs, state, atOnce: isLate ? 1 : 2, stop }));
+        if (isLate || !left) again();
+        else fs.writeFileSync(file, String(due));
+      } catch (err) {
+        save(failed, { at: new Date().toISOString(), why: err.message.split("\n")[0] });
+        throw err;
+      }
+    },
+  };
+}
+
+// Whether a picture hasn't been through this yet. One that has waited for three days no longer counts, so it can't wait forever, nor
+// does one whose bytes are in `sent` or came out of a packing, as after its folder got a new name.
+export function notPacked({ docs = path.join(os.homedir(), "docs"), state = STATE, sent = new Set() } = {}) {
+  const seen = seenIn(state),
+    was = read(path.join(state, "was.json"));
+  return (file) => {
+    if (!/\.png$/i.test(file)) return false;
+    try {
+      const { size, mtimeMs } = fs.statSync(path.join(docs, file));
+      if (size < LEAST || Date.now() - mtimeMs >= AS_IT_IS_MS || seen[file] === `${size} ${mtimeMs}`) return false;
+      const id = blobId(fs.readFileSync(path.join(docs, file)));
+      return !sent.has(id) && !Object.hasOwn(was, id);
+    } catch {
+      return false;
+    }
+  };
 }
 
 // ---- which ones a text names

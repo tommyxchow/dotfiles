@@ -442,9 +442,11 @@ test("a ~/docs that is gone is a failure, and empties nothing on GitHub", (t) =>
 });
 
 test("a turn's end sends in the background once a day, and again two hours after a failure", async (t) => {
-  const c = computer(t);
+  const c = computer(t),
+    isOver = () => !fs.existsSync(c.state("lock")) && !fs.existsSync(c.state("../docs-history/docs-history.waiting"));
+  c.put("hq/autopilot", "1"); // As if nobody was at the computer.
   c.turn();
-  await until(() => fs.existsSync(c.state("last.json")) && !fs.existsSync(c.state("lock")), "the first turn sends");
+  await until(() => fs.existsSync(c.state("last.json")) && isOver(), "the first turn sends");
   assert.deepEqual(c.heads(), ["docs", "memory"]);
   const last = fs.readFileSync(c.state("last.json"), "utf8"),
     ago = (hours) => {
@@ -461,10 +463,7 @@ test("a turn's end sends in the background once a day, and again two hours after
   );
   c.turn();
   await until(
-    () =>
-      fs.readFileSync(c.state("last.json"), "utf8") !== last &&
-      !fs.existsSync(c.state("trouble.json")) &&
-      !fs.existsSync(c.state("lock")),
+    () => fs.readFileSync(c.state("last.json"), "utf8") !== last && !fs.existsSync(c.state("trouble.json")) && isOver(),
     "it tries again after a failure",
   );
 });

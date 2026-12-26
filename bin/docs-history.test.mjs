@@ -1,5 +1,6 @@
 // Tests for docs-history, each in a throwaway home folder. Run: node --test bin/docs-history.test.mjs
 import { test } from "node:test";
+import { photo, shades } from "./docs-pictures.fixture.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -251,6 +252,22 @@ test(
       new RegExp(`WARN {2}~/docs history: everything is saved but nav/${bad}, which git can't read`),
     );
     assert.equal(h.git("show", "HEAD:nav/plan.md"), "three\n");
+    // Nor the day's packing.
+    const pictures = path.join(h.dir, ".local", "state", "docs-pictures"),
+      png = path.join(h.dir, "docs", "nav", "a.png"),
+      autopilot = path.join(h.dir, ".local", "state", "hq", "autopilot");
+    fs.writeFileSync(png, photo(300, 200, shades));
+    fs.utimesSync(png, new Date(), new Date(Date.now() - 3_600_000));
+    const { size } = fs.statSync(png);
+    for (const [file, text] of [
+      [path.join(pictures, "due"), "5"],
+      [autopilot, "1"],
+    ]) {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+    }
+    assert.equal(h.run("daily").status, 0);
+    assert.ok(fs.statSync(png).size < size);
   },
 );
 
@@ -874,10 +891,14 @@ test("a turn's end trims in the background once a day", async (t) => {
   assert.equal(fs.statSync(stamp).mtimeMs, first, "a second turn that day starts none");
   const yesterday = new Date(Date.now() - 25 * 3_600_000);
   fs.utimesSync(stamp, yesterday, yesterday);
+  // As if nobody was at the computer.
+  fs.mkdirSync(path.join(h.dir, ".local", "state", "hq"), { recursive: true });
+  fs.writeFileSync(path.join(h.dir, ".local", "state", "hq", "autopilot"), "1");
   h.turn("nav");
-  assert.ok(fs.statSync(stamp).mtimeMs > yesterday.getTime());
   // Its last step packs the history, and the folder can't go until that is over.
   const isOver = () =>
+    fs.statSync(stamp).mtimeMs > yesterday.getTime() &&
+    !fs.existsSync(path.join(h.history, "docs-history.waiting")) &&
     fs.readdirSync(path.join(h.history, "objects", "pack")).some((file) => file.endsWith(".pack")) &&
     !fs.existsSync(path.join(h.history, "gc.pid")) &&
     pictures(h).size === 5;

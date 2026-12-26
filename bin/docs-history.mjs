@@ -7,22 +7,26 @@
 //   docs-history hook    the same at the end of a turn: reads the hook's JSON, prints nothing, exits 0
 //   docs-history trim [--dry-run]
 //                        drops pictures that were replaced or deleted over a month ago, or only lists them,
-//                        and tidies git's files. The hook starts it once a day. It also packs the pictures in ~/docs
-//                        tighter (docs-pictures.mjs), once the ones they were are saved here.
+//                        and tidies git's files. A part of `daily`.
+//   docs-history daily   waits until nobody is at the computer (when-away.mjs), then packs the pictures in ~/docs tighter, once the
+//                        ones they were are saved here, sends docs-backup's copy, and trims. The hook starts it once a day.
 //
 // Read an older version with plain git: `git -C ~/docs log -- <task>/plan.md`, then
 // `git -C ~/docs show <commit>:<task>/plan.md`.
 //
 // The history sits in ~/.local/state/docs-history and ~/docs holds only a .git file naming it. The
 // Docs page watches ~/docs and all below it, so a .git folder there would reload it on every save.
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { startDaily as backUpDaily } from "./docs-backup.mjs";
+import { promisify } from "node:util";
+import { sendJob } from "./docs-backup.mjs";
+import { packJob } from "./docs-pictures.mjs";
 import { titleIn, transcriptTail } from "./transcript.mjs";
+import { isDue, runWhenAway } from "./when-away.mjs";
 
 // Windows looks for a program in the folder it starts in before PATH, and that can be a cloned repo with a gh.exe of its own.
 process.env.NoDefaultCurrentDirectoryInExePath = "1";
@@ -42,7 +46,8 @@ const EXCLUDE = ["node_modules/", "/phone/", "*.mp4", "*.webm", "*.mov"];
 const PICTURE = /\.(?:png|jpe?g|gif|webp|avif|bmp|heic|tiff?)"?$/i;
 const PICTURE_MS = 31 * 24 * 60 * 60_000;
 const TRIM_EVERY_MS = 24 * 60 * 60_000;
-const TRIMMED = path.join(HISTORY, "docs-history.trimmed"); // Its time is when the hook last started a trim.
+const TRIMMED = path.join(HISTORY, "docs-history.trimmed"); // Its time is when the last daily one began.
+const WAITING = path.join(HISTORY, "docs-history.waiting");
 
 // How long a save waits for another one, or for a git command of the user's.
 const WAIT_MS = Number(process.env.DOCS_HISTORY_WAIT_MS) || 10_000; // The tests that wait it out make it shorter.
@@ -357,7 +362,10 @@ function save(hook) {
       );
   });
   if (!done) throw new Error("another save is still running, so the next one takes these docs");
-  if (unread.length) throw new Error(`everything is saved but ${unread.join(", ")}, which git can't read`);
+  if (unread.length)
+    throw Object.assign(new Error(`everything is saved but ${unread.join(", ")}, which git can't read`), {
+      isRestSaved: true,
+    });
 }
 
 // Every commit as git's fast-export writes it, the oldest first: `text` up to its message, when it was
@@ -518,19 +526,49 @@ function trim(dry) {
   );
 }
 
-// Starts a trim of its own once a day, since a hook is stopped after a minute. The first comes a day
-// after the first save, when a new history has nothing old yet.
-function trimDaily() {
-  const isFirst = !fs.existsSync(TRIMMED);
-  if (!isFirst && age(TRIMMED) < TRIM_EVERY_MS) return;
-  fs.writeFileSync(TRIMMED, "");
-  if (isFirst) return;
-  spawn(process.execPath, [fileURLToPath(import.meta.url), "trim"], {
+// The daily jobs, in their order: a picture is packed before it's sent. Each runs in a program of its own, so the waiter goes on
+// saying that it's there. The first trim comes a day after the first save, when a new history has nothing old yet.
+const JOBS = [
+  packJob({
+    // Only ever after a save, so the picture as it was stays readable here for a month.
+    around: async (work) => {
+      try {
+        save();
+      } catch (err) {
+        if (!err.isRestSaved) throw err; // Packing can't read that one either.
+      }
+      const done = await work();
+      try {
+        save();
+      } catch {} // The next turn to end does it.
+      return done;
+    },
+  }),
+  sendJob,
+  {
+    due() {
+      if (fs.existsSync(TRIMMED)) return fs.statSync(TRIMMED).mtimeMs + TRIM_EVERY_MS;
+      fs.writeFileSync(TRIMMED, "");
+      return Infinity;
+    },
+    run() {
+      fs.writeFileSync(TRIMMED, "");
+      return promisify(execFile)(process.execPath, [fileURLToPath(import.meta.url), "trim"], { windowsHide: true });
+    },
+  },
+];
+function startDaily() {
+  if (!isDue(JOBS, { waiting: WAITING })) return;
+  spawn(process.execPath, [fileURLToPath(import.meta.url), "daily"], {
     cwd: HISTORY,
     detached: true,
     stdio: "ignore",
     windowsHide: true,
   }).unref(); // In its own folder, or the session's couldn't be removed.
+}
+async function daily() {
+  os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL); // What it starts has it too.
+  await runWhenAway(JOBS, { waiting: WAITING });
 }
 
 // A path with its links followed, as far down as it exists, since a history that was deleted still
@@ -592,19 +630,6 @@ function init() {
   else console.log(`  ${fresh ? "SET " : "OK  "}  ~/docs keeps older versions in ~/.local/state/docs-history`);
 }
 
-// Only ever after a save, so the picture as it was stays readable here for a month.
-async function packed() {
-  try {
-    save();
-    const { shrinkPictures } = await import("./docs-pictures.mjs"),
-      { count, saved } = await shrinkPictures();
-    save(); // Or the next turn to end would have to.
-    if (count) console.log(`Packed ${count} picture${count === 1 ? "" : "s"} tighter, ${megabytes(saved)} less.`);
-  } catch (err) {
-    console.error(`docs-history: the pictures weren't packed: ${err.message.split("\n")[0]}`);
-  }
-}
-
 async function main(command, option) {
   if (command === "hook") {
     // A failed save must never reach the turn it follows, and the next one takes what it missed.
@@ -613,19 +638,15 @@ async function main(command, option) {
         try {
           save(JSON.parse(fs.readFileSync(0, "utf8")));
         } finally {
-          try {
-            trimDaily();
-          } finally {
-            backUpDaily();
-          }
+          startDaily();
         }
       }
     } catch {}
     return 0;
   }
   const dry = command === "trim" && option === "--dry-run";
-  if (!["init", "save", "trim"].includes(command) || (option !== undefined && !dry)) {
-    console.error("usage: docs-history init | save | hook | trim [--dry-run]");
+  if (!["init", "save", "trim", "daily"].includes(command) || (option !== undefined && !dry)) {
+    console.error("usage: docs-history init | save | hook | trim [--dry-run] | daily");
     return 64;
   }
   try {
@@ -633,10 +654,9 @@ async function main(command, option) {
     else if (!isSetUp()) throw new Error("no history yet, so run docs-history init");
     else if (!fs.existsSync(DOCS)) throw new Error("there is no ~/docs to save");
     else if (isAnotherRepo()) throw new Error("~/docs is a git repo of its own, so its files stay out of this history");
-    else if (command === "trim") {
-      if (!dry) await packed();
-      trim(dry);
-    } else save();
+    else if (command === "trim") trim(dry);
+    else if (command === "daily") await daily();
+    else save();
     return 0;
   } catch (err) {
     const why =

@@ -16,7 +16,7 @@
 // folder copied to another one sends nothing from there, and says nothing in Herdr either. A repo that holds another
 // computer's copy is refused, by `on` and by every send, before anything is sent.
 //
-// docs-history's hook starts `send` in the background at the end of a turn, once a day. Each send adds one
+// docs-history's hook starts `send` once a day, while nobody is at the computer (when-away.mjs). Each send adds one
 // commit of the files as they are then to a git folder of its own, and pushes it: ~/docs to the branch `docs`,
 // ~/.claude/projects/*/memory to `memory`, and to `state` what STATE below names of ~/.local/state. It doesn't send
 // docs-history's commits, since those name every file and session, and the daily trim writes them again, which would
@@ -37,21 +37,24 @@
 //               report. HQ's notes aren't looked through for those names.
 // Of the pictures, only those go that a doc, the log or one of HQ's notes names, since the rest are working shots, and nearly all of the
 // repo's size is pictures (2026-12-25). A picture that only a drawn sheet's spec names stays, as does a sheet's light copy, which can be
-// drawn again. All of them stay on this computer. Each is packed tighter before it goes, with every pixel as it was (docs-pictures.mjs).
+// drawn again. All of them stay on this computer. A new one goes once it's packed tighter, with every pixel as it was, or as it is after
+// three days (docs-pictures.mjs), so GitHub doesn't keep both.
 //
 // What was sent before any of that was known is out of the copy from the next send on, but not out of its older days on GitHub,
 // which by then can be the only place that has a day of the log. `status` names what is still in them. `state` also holds back what leak-check takes for an employer's, like a
 // ticket's number, and what it can't check, like a picture; of those, GitHub keeps the version it had. An entry of the log
 // with a ticket in it adds nothing more to what GitHub has of it, and one with a secret in a line only leaves that line out.
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { isLightCopy } from "../herdr-app/shared/markdown.js";
-import { FAILED, WAS, blobId, namer, shrinkPictures } from "./docs-pictures.mjs";
+import { FAILED, WAS, blobId, namer, notPacked } from "./docs-pictures.mjs";
+import { DAY_MS } from "./when-away.mjs";
 
 // Windows looks for a program in the folder it starts in before PATH, and that can be a cloned repo with a gh.exe of its own.
 process.env.NoDefaultCurrentDirectoryInExePath = "1";
@@ -93,7 +96,6 @@ const MAX_BYTES = 50 * 1024 * 1024; // GitHub warns over this, and refuses a pus
 
 const MUCH_KB = 4 * 1024 * 1024; // GitHub asks for a repo under 10 GB, and this leaves weeks to do something about it.
 
-const DAY_MS = 24 * 60 * 60_000;
 const AGAIN_MS = 2 * 60 * 60_000; // After one that failed.
 const PUSH_MS = 40 * 60_000; // The first holds every picture.
 const STALE_MS = 2 * PARTS.length * PUSH_MS + 10 * 60_000; // No send takes as long, so its lock is a killed one's.
@@ -173,17 +175,21 @@ const age = (file) => {
   }
 };
 
-// Starts a send of its own when one is due. It runs at the end of every turn, so where it's off this is one look for a file.
-export function startDaily() {
-  if (!fs.existsSync(ON) || age(TRIED) < (fs.existsSync(TROUBLE) ? AGAIN_MS : DAY_MS)) return;
-  fs.writeFileSync(TRIED, "");
-  spawn(process.execPath, [fileURLToPath(import.meta.url), "send"], {
-    cwd: HERE,
-    detached: true,
-    stdio: "ignore",
-    windowsHide: true,
-  }).unref();
-}
+// The daily job, for when-away.mjs.
+export const sendJob = {
+  due() {
+    if (!fs.existsSync(ON)) return Infinity;
+    if (!fs.existsSync(TRIED)) return fs.statSync(ON).mtimeMs;
+    return fs.statSync(TRIED).mtimeMs + (fs.existsSync(TROUBLE) ? AGAIN_MS : DAY_MS);
+  },
+  run() {
+    fs.writeFileSync(TRIED, "");
+    return promisify(execFile)(process.execPath, [fileURLToPath(import.meta.url), "send"], {
+      cwd: HERE,
+      windowsHide: true,
+    });
+  },
+};
 
 // This computer's id. Where it can't be read, nothing says that this is the one it was switched on for.
 function idHere() {
@@ -489,7 +495,12 @@ async function commit(part, copies, { preview = false, startOver = false } = {})
     { files, kept } = filesOf(part),
     here = [...files, ...kept.map(({ file }) => file)],
     spares = part.branch === "docs" ? sparesIn(part, files, isOut) : new Set(),
-    wanted = files.filter((file) => !isOut(file) && !spares.has(file)),
+    had = new Map((main ? blobsIn(part, ["ls-tree", "-r", main], IN_TREE) : []).map((blob) => [blob.file, blob])),
+    isUnpacked =
+      part.branch === "docs" ? notPacked({ sent: new Set([...had.values()].map(({ id }) => id)) }) : () => false,
+    // GitHub keeps the version of these that it had.
+    waiting = new Set(files.filter((file) => !isOut(file) && !spares.has(file) && isUnpacked(file))),
+    wanted = files.filter((file) => !isOut(file) && !spares.has(file) && !waiting.has(file)),
     isLog = (file) => part.strict && LOG.test(file);
   const bad = new Set(
       stage(
@@ -499,6 +510,12 @@ async function commit(part, copies, { preview = false, startOver = false } = {})
     ),
     judge = judgeOf(part, rules, copies);
   addPacked(copies);
+  // A `preview`, or a send that was killed, may have left another version of these in the index, or none.
+  const older = [...waiting].flatMap((file) => had.get(file) ?? []);
+  if (older.length)
+    git(part, ["update-index", "--add", "--replace", "-z", "--index-info"], {
+      input: older.map(({ mode, id, file }) => `${mode} ${id}\t${file}\0`).join(""),
+    });
   let log = {
     texts: new Map(),
     kept: [],
@@ -522,7 +539,10 @@ async function commit(part, copies, { preview = false, startOver = false } = {})
   const there = new Set(here),
     unread = kept.filter(({ why }) => why === "can't be read").map(({ file }) => `${file}/`);
   const gone = (file) =>
-    isOut(file) || spares.has(file) || !(there.has(file) || unread.some((folder) => file.startsWith(folder)));
+    isOut(file) ||
+    spares.has(file) ||
+    (waiting.has(file) && !had.has(file)) ||
+    !(there.has(file) || unread.some((folder) => file.startsWith(folder)));
   const goes = inIndex.filter(gone);
   if (goes.length) git(part, ["update-index", "--force-remove", "-z", "--stdin"], { input: goes.join("\0") });
   kept.push(...log.kept, ...(await holdBack(part, main, { judge, log })));
@@ -538,6 +558,7 @@ async function commit(part, copies, { preview = false, startOver = false } = {})
     files: list(git(part, ["ls-files", "-z"])),
     out: here.filter(isOut),
     spares: spares.size,
+    waiting: waiting.size,
   };
   if (preview) return done;
   report(part, stays, old);
@@ -1197,12 +1218,13 @@ async function preview() {
     mustHaveDocs();
     const copies = checkLeftOut({ preview: true });
     for (const part of PARTS_HERE()) {
-      const { old, stays, changed, files, out, spares } = await commit(part, copies, { preview: true });
+      const { old, stays, changed, files, out, spares, waiting } = await commit(part, copies, { preview: true });
       console.log(
         `${part.branch}: ${files.length} files on GitHub after the next send, ${changed.length} of them new, changed or deleted`,
       );
       for (const file of changed) console.log(`  goes: ${part.branch}/${file}`);
       if (spares) console.log(`  stays: ${sparesSay(spares)}`);
+      if (waiting) console.log(`  waits: ${waitingSay(waiting)}`);
       for (const file of out) console.log(`  stays: ${part.branch}/${file} (on the left-out list)`);
       for (const { name, why } of stays) console.log(`  stays: ${name} (${why})`);
       for (const file of old) console.log(`  still in the older days: ${part.branch}/${file}`);
@@ -1211,14 +1233,13 @@ async function preview() {
 }
 
 const sparesSay = (n) => `${n} picture${n === 1 ? "" : "s"} no doc or log names, or that can be drawn again`;
+const waitingSay = (n) => `${n} new picture${n === 1 ? "" : "s"} until packed, three days at most`;
 const says = ({ docs = 0, memory = 0, state = 0 }) =>
   `${docs} docs files, ${memory} memory notes, and ${state} files of the activity log and HQ's notes`;
 
 async function send(startOver) {
-  if (mustRead(ON)) {
-    if (isMine(json(ON))) await shrinkPictures().catch(() => {}); // They go as they are, then.
-    await alone(() => sendNow(startOver));
-  } else onHere();
+  if (mustRead(ON)) await alone(() => sendNow(startOver));
+  else onHere();
 }
 // Has a copy go on from what GitHub has: one whose own branch is lost or half written, and one that was starting over when it was cut off,
 // which would leave the older days out. What GitHub has from anywhere else isn't here, and `push` leaves that alone.
@@ -1252,8 +1273,9 @@ async function sendNow(startOver) {
     for (const part of PARTS_HERE()) goOnFrom(part, heads[part.branch]);
     // All of them before the first goes, so one that can't be checked stops the others too.
     for (const part of PARTS_HERE()) {
-      const { spares } = await commit(part, copies, { startOver: part.branch === startOver });
+      const { spares, waiting } = await commit(part, copies, { startOver: part.branch === startOver });
       if (spares) counts.spares = spares;
+      if (waiting) counts.waiting = waiting;
     }
     save(CHECKED, { ...mustRead(CHECKED), hadWords: fs.existsSync(WORDS) });
     let failed = null; // One that can't go now doesn't hold up the others.
@@ -1303,7 +1325,7 @@ async function sendNow(startOver) {
         why,
         id: tell(
           "The daily copy of your docs didn't reach GitHub",
-          `${why}. Nothing is lost here, and it tries again every two hours that a session is used.`,
+          `${why}. Nothing is lost here, and it tries again in two hours or more, once nobody is at the computer.`,
         ),
       });
     throw err;
@@ -1346,6 +1368,7 @@ function status() {
       last && `Last saved ${when(last.at)}: ${says(last)}.`,
       last?.size && `GitHub had ${gigabytes(last.size)} of it before that.`,
       last?.spares && `Only here: ${sparesSay(last.spares)}.`,
+      last?.waiting && `Not sent yet: ${waitingSay(last.waiting)}.`,
       unpacked && `Its pictures weren't packed on ${when(unpacked.at)}: ${unpacked.why}.`,
       trouble && `Failing since ${when(trouble.since)}: ${trouble.why}.`,
       names.length > 0 && `${names.length} stay${names.length === 1 ? "s" : ""} off GitHub:`,

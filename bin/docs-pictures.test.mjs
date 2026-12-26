@@ -7,7 +7,7 @@ import { noteIn } from "../herdr-app/mods/tc-docs/close-up.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 import { withNote } from "../plugins/tc/skills/uat/picture.mjs";
 import { chunk, clear, photo, shades } from "./docs-pictures.fixture.mjs";
-import { blobId, namer, packPng, pixelsOf, shrinkPictures } from "./docs-pictures.mjs";
+import { blobId, namer, notPacked, packJob, packPng, pixelsOf, shrinkPictures } from "./docs-pictures.mjs";
 
 test("a packed picture has every pixel it had, and what was written in it", async () => {
   const note = { panels: [{ cap: "After", box: [0, 0, 9, 9] }], marks: [] };
@@ -162,6 +162,76 @@ test("two at once take turns", async (t) => {
   for (const name of ["a", "b", "c"]) f.put(`nav/${name}.png`, photo(300, 200, shades));
   const both = await Promise.all([f.shrink(), f.shrink()]);
   assert.deepEqual(both.map(({ count }) => count).sort(), [0, 3]);
+});
+
+const DAY = 24 * HOUR;
+
+test("stopping leaves the rest for the next run", async (t) => {
+  const f = folder(t);
+  for (let i = 0; i < 5; i++) f.put(`nav/${i}.png`, photo(300, 200 + i, shades));
+  let written = 0;
+  const put = (file, bytes) => {
+    written++;
+    fs.writeFileSync(file, bytes);
+  };
+  const { count, left } = await f.shrink({ atOnce: 1, put, stop: () => written === 2 });
+  assert.deepEqual([count, left], [2, 3]);
+  const rest = await f.shrink();
+  assert.deepEqual([rest.count, rest.left], [3, 0]);
+});
+
+test("the daily packing is due again a day after it got through, and not when it had to stop", async (t) => {
+  const f = folder(t),
+    job = packJob({ docs: f.at(""), state: f.state }),
+    inADay = () => assert.ok(job.due() > Date.now() + DAY - HOUR);
+  f.put("nav/a.png", photo(300, 200, shades));
+  assert.equal(job.due(), Infinity);
+  fs.writeFileSync(path.join(f.state, "due"), "5");
+  assert.equal(job.skip(), false);
+  await job.run({ isLate: false, stop: () => true });
+  assert.equal(job.due(), 5);
+  await job.run({ isLate: false, stop: () => false });
+  inADay();
+  fs.writeFileSync(path.join(f.state, "due"), "5");
+  assert.equal(job.skip(), true, "nothing new to pack");
+  inADay();
+});
+
+test("a packing that fails says why and waits two hours, and a broken list of what it's been through doesn't stop it", async (t) => {
+  const f = folder(t),
+    due = path.join(f.state, "due"),
+    failed = path.join(f.state, "failed.json"),
+    how = { isLate: false, stop: () => false };
+  f.put("nav/a.png", photo(300, 200, shades));
+  fs.mkdirSync(f.state, { recursive: true });
+  fs.writeFileSync(due, "5");
+  const bad = packJob({ docs: f.at(""), state: f.state, around: () => Promise.reject(new Error("no save")) });
+  await assert.rejects(bad.run(how), /no save/);
+  assert.ok(bad.due() > Date.now() + HOUR && bad.due() < Date.now() + 3 * HOUR);
+  assert.equal(JSON.parse(fs.readFileSync(failed, "utf8")).why, "no save");
+  fs.writeFileSync(path.join(f.state, "seen.json"), "{");
+  const job = packJob({ docs: f.at(""), state: f.state });
+  assert.equal(notPacked({ docs: f.at(""), state: f.state })("nav/a.png"), true);
+  assert.equal(job.skip(), false);
+  await job.run(how);
+  assert.equal(fs.existsSync(failed), false);
+  assert.equal(job.skip(), true);
+});
+
+test("a new picture counts as not packed until it's been through, or for three days", async (t) => {
+  const f = folder(t),
+    ask = () => notPacked({ docs: f.at(""), state: f.state });
+  f.put("nav/a.png", photo(300, 200, shades));
+  f.put("nav/old.png", photo(300, 200, shades), 4 * DAY);
+  f.put("nav/small.png", Buffer.from("small"));
+  assert.deepEqual(["nav/a.png", "nav/old.png", "nav/small.png", "nav/gone.png"].map(ask()), [
+    true,
+    false,
+    false,
+    false,
+  ]);
+  await f.shrink();
+  assert.equal(ask()("nav/a.png"), false);
 });
 
 test("a picture is found however a text names it", () => {

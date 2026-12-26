@@ -208,13 +208,22 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   names it until I run `docs-backup start-over <branch>`, which drops every older
   day of that branch and can't be undone. It did that by itself until 2026-12-24,
   so one new word on the list could erase them all. A failed send is one line in the
-  Activity log, and it tries again two hours later.
+  Activity log, and it tries again two hours later at the earliest.
+
+- **The docs' daily jobs run while I'm away (2026-12-25, my ask).** Packing took
+  9.5% of the processor and the antivirus after it more, while I worked. So
+  packing, the send to GitHub and the trim run one after the other at low
+  priority, once nobody has touched the computer for ten minutes or HQ's
+  autopilot is on. `bin/when-away.mjs` is the one check for that. A turn's end
+  starts one waiter when something is due, so there's no new hook or scheduled
+  job. A job two days late runs anyway, so GitHub's copy can be two days older
+  than before. The save at each turn's end stays, since that keeps the words.
 
 - **Pictures are packed tighter in place, and the backup carries only the ones
   something names (2026-12-25).** The backup had reached 1.2 GB in three days,
   with 588 MB from one of them. `bin/docs-pictures.mjs` packs each PNG with every
-  pixel, name and time as it was, from the daily trim and before each send, so
-  there is no new hook. On 49 real ones that took 55% of the room. Lossless WebP
+  pixel, name and time as it was. The backup never waits for
+  it: a new picture goes once it's packed, or as it is after three days. On 49 real ones that took 55% of the room. Lossless WebP
   took 36% and lost, since every file would need a new name and the Activity log,
   reports and specs name the old one. WebP at quality 96 took 33% and changes
   colored words a little. A sheet from `picture.mjs` hardly shrinks, since Chrome
