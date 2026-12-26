@@ -34,7 +34,7 @@
 //   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-question and prev-question for what the doc asks; next-ask for the next doc that needs you, next-ask-pin for the same with this one's tab pinned, next-ask=<path> for that one, and reading for the list at Worth reading; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions; tour to go through every question that needs you, then tour=skip, tour=aside, or tour=<letter> on one that's in no doc; comment=<over, open, add, edit, remove, undo, cancel or whole> <part, from 1, or 0 for the verdict> <words> for a comment on it; font=<allo, literata, plex, source or roboto> for the reading font; ask=<path>#<question> for an open doc at that question; press=keys to give the page the keyboard back;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
-//   agents=<cards, steps or table>; requests=<list, board or other> for your requests on Home, and request=<number> opens one there; move=<below, beside, left, above or tab> for where the page goes, this time only.
+//   agents=<cards, steps or table>; requests=<list, board, timeline or other> for your requests on Home, and request=<number> opens one there; move=<below, beside, left, above or tab> for where the page goes, this time only.
 //   `to=<pane> <command>` is for the page in that pane. Any other goes to one of the pages on screen (`isFor`).
 //   `page=<home, agents, docs, activity or analytics>` opens one of the pages, and `budget=<dollars>` sets the week's on a plan with no
 //   windows, for the usage bars. `budget=300 month` is a month's, `budget=300 500 month` one with a limit past what you aim for, and `budget=0` takes it away.
@@ -1678,7 +1678,7 @@ export default class Docs extends View {
     else if (command === "back" || command === "forward") this.go(command, cx, clicked);
     else if (command === "close" && isPage(this.active)) this.show(null, cx);
     else if (/^agents=(cards|steps|table)$/.test(command)) this.home.pick(command.slice(7));
-    else if (/^requests=(list|board|other)$/.test(command)) this.home.showAs(command.slice(9), cx);
+    else if (/^requests=(list|board|timeline|other)$/.test(command)) this.home.showAs(command.slice(9), cx);
     else if (/^request=\d+$/.test(command)) {
       this.show(HOME, cx);
       this.home.openAsk(Number(command.slice(8)), cx);
