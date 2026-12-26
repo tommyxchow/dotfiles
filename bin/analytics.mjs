@@ -562,7 +562,7 @@ export function spanOf(days, { now, usage = null, log = null, notes = {} }) {
             rows: standing(stood, starts, now),
             longest: waiting
               .filter((one) => one.to >= from)
-              .map(({ from, to, ...one }) => ({ ...one, minutes: Math.round((to - from) / MINUTE) }))
+              .map(({ to, ...one }) => ({ ...one, minutes: Math.round((to - one.from) / MINUTE) }))
               .filter(({ minutes }) => minutes > 0)
               .sort((a, b) => b.minutes - a.minutes)
               .slice(0, LISTED),

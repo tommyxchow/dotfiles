@@ -32,6 +32,7 @@ import {
   usageParts,
   usageSays,
   usd,
+  waitsIn,
   waitsOn,
   waitsSay,
   whenSays,
@@ -727,11 +728,11 @@ export class AnalyticsPage {
         .h(rowTall(it.says))
         .gap(12)
         .items_start()
-        .pt(4)
         .text_size(TEXT)
         .when(Boolean(it.press), (el) =>
           el.map(lightsWords(t, `${id}-${i}`, { x: 8, y: 0 })).on_click((_e, cx) => it.press(cx)),
         )
+        .pt(4) // After its highlight, which has a top of its own and would put a row that's pressed higher than the rest.
         .child(
           v_flex()
             .flex_1()
@@ -915,11 +916,16 @@ export class AnalyticsPage {
               "waited",
               list,
               `The longest waits this ${periodOf(span)}`,
-              longest.map((one) => ({
-                name: one.isSession ? called(one.name) : one.name,
+              waitsIn(span, (one) => (one.isSession ? called(one.name) : one.name)).map((one) => ({
+                name: one.name,
                 minutes: one.minutes,
+                says: one.began,
                 // The one thing on the page that still needs you, so it's marked as that is everywhere, and goes to where you answer.
-                ...(one.isOpen && { isOpen: true, says: "Still waiting", press: () => pressPage("home") }),
+                ...(one.isOpen && {
+                  isOpen: true,
+                  says: one.began ? `Still waiting, since ${one.began}` : "Still waiting",
+                  press: () => pressPage("home"),
+                }),
               })),
             )
           : null,
