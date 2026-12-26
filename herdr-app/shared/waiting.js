@@ -58,6 +58,16 @@ export function agentsNow(all = terminals()) {
 // A terminal's status as a row draws it: "waiting" in place of "working" when it only waits, and in place of "error" at its plan's limit.
 export const shownStatus = (k) => (waitingOnly(k) || isLimited(k) ? "waiting" : k?.status);
 
+// The same in a few words, for its mark's tooltip. Null where it's no command of its own and no limit, which its work says.
+export function waitsFor(k) {
+  if (isLimited(k)) return resetSays(k).replace(/^Resets/, "Its usage limit resets");
+  if (!waitingOnly(k)) return null;
+  const titles = running(k).map(([, record]) => record.title ?? "");
+  if (titles.some((title) => /\b(?:re-?)?(?:run|watch|wait for)\b.*\b(?:tests|test suite)\b/i.test(title)))
+    return "Waiting for its tests";
+  return titles.some((title) => /\bCI\b/.test(title)) ? "Waiting for CI" : "Waiting for a command it runs";
+}
+
 // What a waiting session waits on: the commands it left running, by the description each was started with. One that
 // never ends, like a dev server, keeps it waiting for good, so its last words alone would never say why. HQ always has
 // a wait of its own running, so there its words say more.

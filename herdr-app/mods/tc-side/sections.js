@@ -189,11 +189,11 @@ const nowOf = ({ state }) => stepState(isPending(state) ? "waiting" : null, stat
 const isReview = (row) => Boolean(row.asked);
 const standsOf = (row) =>
   isCloud(row) ? cloudSays(row) : isReview(row) ? waitSays(row) : row.number ? stateOf(row.state).says : wordsOf(row);
-// What of a cloud session fits at its name's right: the words at the row's end, and the project it's in. Each row has its own room, since a
+// What of a cloud session fits at its name's right: how long it has run, and the project it's in. Each row has its own room, since a
 // short name leaves some in a narrow sidebar. How long one has run takes `times`, the room of the longest.
 function cloudFits(row, place, width, times) {
   const name = textPx(called(row.name), TEXT),
-    words = waitsOnYou(row) ? textPx(cloudSays(row), TEXT) : cloudSays(row) ? times : 0,
+    words = !waitsOnYou(row) && cloudSays(row) ? times : 0,
     room = width - SIDES_PX - INDENT_PX - 2 * GAP - ICON - (waitsOnYou(row) ? DOT_PX + 2 : 0),
     // They never cut a name.
     says = words > 0 && room - words >= name;
@@ -560,7 +560,7 @@ export class Sections {
   }
 
   // A session in the cloud, on an agent's two lines: its name and how long it has run, and under that what's known of its work. A press
-  // opens it in the browser. One that waits on you has the dot an agent has for it, which says so too where the words have no room.
+  // opens it in the browser. One that waits on you has the dot an agent's row has for it, alone as there.
   cloudRow(t, row, width) {
     const id = `work-${row.id}`,
       needs = waitsOnYou(row),
@@ -602,21 +602,15 @@ export class Sections {
           )
           .when((needs || fits.says) && !clicked, (e) =>
             e.child(
-              h_flex()
-                .flex_none()
-                .gap(6)
-                .items_center()
-                .children(needs ? [stateMark(t, "blocked")] : [])
-                .children(
-                  fits.says
-                    ? [
-                        line(needs ? cloudSays(row) : figures(cloudSays(row), TEXT))
-                          .id(`cloud-says-${row.id}`)
-                          .when(!needs, (one) => one.min_w(times).flex().justify_end())
-                          .text_color(needs ? t.foreground : lookOf(t).faint),
-                      ]
-                    : [],
-                ),
+              needs
+                ? stateMark(t, "blocked")
+                : line(figures(cloudSays(row), TEXT))
+                    .id(`cloud-says-${row.id}`)
+                    .flex_none()
+                    .min_w(times)
+                    .flex()
+                    .justify_end()
+                    .text_color(lookOf(t).faint),
             ),
           )
           .when(Boolean(clicked), (e) => e.child(line(clicked).flex_none().text_color(lookOf(t).faint)))

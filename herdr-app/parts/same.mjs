@@ -181,10 +181,10 @@ export const SAME = [
   [
     "The mark for its state",
     [
-      ["Sidebar", "home", "status-{nav-flicker}"],
+      ["Sidebar", "home", "tc-side/steps-{nav-flicker}"],
       ["Its tab", "home", "mark-adopt:tb:{nav-flicker}"],
       ["Docs list", "docs", `mark-${KEY}`],
-      ["Sidebar, at work", "home", "status-{export-retry}"],
+      ["Sidebar, at work", "home", "tc-side/steps-{export-retry}"],
       ["Its tab, at work", "home", "mark-adopt:tb:{export-retry}"],
     ],
   ],

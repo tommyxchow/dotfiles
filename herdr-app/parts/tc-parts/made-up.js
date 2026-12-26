@@ -87,7 +87,7 @@ export const STEPS = [
   ["Plan", stepsOf({ now: "plan" }), "working"],
   ["Build", stepsOf({ now: "build", done: ["plan"], expected: ["review", "uat"] }), "working"],
   ["To ship, at work", stepsOf({ now: "shipped", done: ["plan", "build", "review", "uat"] }), "working"],
-  ["A one-off", stepsOf({ now: "build", oneOff: true }), "working"],
+  ["A one-off", stepsOf({ now: "build" }), "working"],
   ["UAT, waits on a run", stepsOf({ now: "uat", done: ["plan", "build", "review"] }), "waiting"],
   ["Review, needs you", stepsOf({ now: "review", done: ["build"] }), "blocked"],
   ["UAT, went wrong", stepsOf({ now: "uat", done: ["plan", "build", "review"] }), "idle", true],
@@ -114,6 +114,18 @@ export const STEPS = [
     "idle",
     state === "failed",
   ]),
+];
+// The right end of an agent's row, with steps and with none: what it says, its state's name and its steps.
+export const ROW_ENDS = [
+  ["At Build", "working", STEPS[1][1]],
+  ["Waits on a run", "waiting", STEPS[4][1]],
+  ["Needs you", "blocked", STEPS[5][1]],
+  ["Went wrong", "wrong", STEPS[6][1]],
+  ["Finished, to ship", "done", STEPS[2][1]],
+  ["Live", "shipped", STEPS[9][1]],
+  ["No steps, at work", "working", null],
+  ["No steps, needs you", "blocked", null],
+  ["No steps, finished", "done", null],
 ];
 
 export const AGENT = {

@@ -35,16 +35,15 @@ export const laterOf = (a, b) => (indexOf.get(b) > indexOf.get(a) ? b : a);
 // there for a skipped one it has passed; one still ahead that nothing asks for has none. `now` is
 // the step it's at, or null once it shipped. `done` are the steps something says are behind it, and
 // `expected` those still sure to come. `ci` goes on the last one, where it's known. A step nothing speaks for is skipped, wherever it
-// stands, so it can't be taken for done. A `oneOff` was never going to go through all five, so there a skipped one is marked `omit`, which
-// leaves it out wherever the steps are small. Where they have their names, they're all there, each with why.
-export function stepsOf({ now, done = [], expected = [], ci = null, oneOff = false }) {
+// stands, so it can't be taken for done. All five are there on every row, so a skipped one looks the same in each.
+export function stepsOf({ now, done = [], expected = [], ci = null }) {
   const at = now == null ? STEPS.length : indexOf.get(now);
   const steps = STEPS.map(({ id, name, none }, i) => {
     if (i === at) return { id, name, at: "now" };
     if (done.includes(id) || (now == null && id === "shipped")) return { id, name, at: "done" };
     // Work that isn't there yet still has to be built and shipped. A review or a try by hand may not be coming.
     if (i > at && (expected.includes(id) || ["build", "shipped"].includes(id))) return { id, name, at: "next" };
-    return { id, name, at: "skipped", why: i > at ? "" : none, ...(oneOff && { omit: true }) };
+    return { id, name, at: "skipped", why: i > at ? "" : none };
   });
   if (ci) Object.assign(steps.at(-1), { ci });
   return steps;

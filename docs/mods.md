@@ -231,7 +231,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **By priority an agent's row holds its place**, by one rule, `tc-side/calm-order.js`: those at work or waiting stand as they were started, one goes up
   the moment it needs you or went wrong, and down once it has been finished for 30 seconds. Its waits are the numbers at the top of that file, with what
   they were picked from. The keys go by the same order.
-- **"Quiet 22m" on an agent at work** is `tc-side/progress.js`. Its message, step, turn and context count as progress, never its screen, and
+- **"Quiet 22m" on an agent at work** is `tc-side/progress.js`, first on the line under its name. Its message, step, turn and context count as progress, never its screen, and
   `QUIET_MS` says how it was picked. An agent that doesn't say how full its context is never gets it.
 - **Every icon is Phosphor's, in bold, and `herdr-app/icons.mjs` is the one list of them**: our name for each beside its name there. The code
   uses only our names, so another set goes in by changing that list. For a new icon, add its line and run `node herdr-app/icons.mjs
@@ -431,18 +431,21 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   light, and Tommy picks a dark theme for its dark. What needs you is a true red in each, never the theme's orange.
 - **Only our own themes are supported: Tidy and the Bearded ones**, since Herdr's name none of the colors our panels ask for. Whatever offers a theme takes `OUR_THEMES` from `shared/bearded.js`. With one of Herdr's on, `filled` in `look.js` only keeps what's written readable and what needs you red, so don't tune how one looks.
 - **A step of the work has one set of names and one drawing.** The names are in `shared/steps.js`, and `shared/steps-view.js`
-  draws them wherever they show: five marks on a line that fills in up to the one the work is at. A green dot is done, a ring in the
-  state's color is where it's at, a disc with an × is where it went wrong, a small faint dot is ahead, planned or not, and a hollow one was
+  draws them wherever they show: five marks on a line that fills in up to the one the work is at. A green dot is done, and the one
+  it's at has its state's own mark: a ring that turns while it works, a ring of dots while something runs in the background, a red dot while it needs you, a disc with an × where it went wrong, a small faint dot is ahead, planned or not, and a hollow one was
   passed without being done, which on the large one is a gray circle with a slash. CI is no step: work has shipped once it's live, and
   the mark on Shipped is what CI came to: a disc with a check, an × or a dash cut into it, or a dashed ring while it runs. It's `ci` on
   the last step, with the words for it, and before the work is live only a failure shows there. `stepLine` is the small one for a row and for every card on Agents, `stepColumns` and `namedSteps` the large
   one with names, for the table and the card that opens. Its ring slides only when the step changed while it was on screen (`walks` in `shared/motion.js`), so anything
   else that stands on a step moves by that too. Hand them a state from `stepState`, never a color, and never draw steps by hand.
-  While an agent works the ring of its step turns, as its mark in the list does, and the line stands still: it says "here, now", and never how far
+  **One agent has one ring in any one view** (Tommy, 12/25: "I'm just seeing double spinners"), so nothing beside its steps draws its
+  state's mark again, and only one with no steps has that mark beside its words. A row's right end is `rowEnd`, the five steps or, with none known, that one mark at the same edge, so steps that
+  turn up move no mark and the name has the rest. It has no word and no time beside it: pointing at it says both, and so does the card (`step-times.js`).
+  While an agent works that ring turns and the line stands still: it says "here, now", and never how far
   along the work is. Only `working` turns: waiting, stuck, wrong, idle and shipped hold still. A step that's done has its check first, the ring moves on after it as a plain
-  one, and it turns once it's there. A list draws it over the row (`stepRing`, for a row with `ring: false`).
-  A one-off's small marks leave out each step it skipped, on purpose, and the rest keep their places: that's a session with no plan that HQ
-  didn't start, marked `omit` in `steps.js`. The large ones always have all five.
+  one, and it turns once it's there. A list draws it over the row (`rowRing`, for a row with `ring: false`).
+  A step it skipped is a hollow dot in every row, a job with no plan too, so rows compare at a glance. What waits is a ring of six separate dots
+  (`circle-dots`), since dashes ran together at that size and passed for the ring that turns.
 - **How long an agent has been on its step is worked out in one place**, `tc-side/step-times.js`, and reaches every card as `time`.
   It keeps the last 40 lengths of a step and counts only time at work. It never says when a job will be done: past jobs were
   too uneven for that to hold.

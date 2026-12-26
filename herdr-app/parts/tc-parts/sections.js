@@ -26,6 +26,7 @@ import {
   REVIEW,
   SENTENCE,
   SHORT,
+  ROW_ENDS,
   STEPS,
   TASK,
   LONG_PARTS,
@@ -153,6 +154,7 @@ import {
   STATUS_PX,
   columnNames,
   namedSteps,
+  rowEnd,
   statusBlock,
   statusPx,
   statusWords,
@@ -1458,14 +1460,20 @@ const WORKERS = {
   id: "agents",
   name: "Steps and agents",
   parts: [
+    part("Steps in a row", (t) =>
+      STEPS.map(([says, steps, status, wrong], i) => [
+        says,
+        stepLine(t, `s${i}`, steps, stepState(status, wrong), STATUS_PX),
+      ]),
+    ),
     part(
-      "Steps in a row",
+      "The end of an agent's row",
       (t) =>
-        STEPS.map(([says, steps, status, wrong], i) => [
+        ROW_ENDS.map(([says, state, steps], i) => [
           says,
-          stepLine(t, `s${i}`, steps, stepState(status, wrong), STATUS_PX),
+          rowEnd(t, `e${i}`, { state, steps, now: stepState(state, state === "wrong") }),
         ]),
-      { real: [12 / STEPS.length, "12 agents in the sidebar"] },
+      { real: [12 / ROW_ENDS.length, "12 agents in the sidebar"] },
     ),
     part("Steps with names", (t) =>
       STEPS.map(([says, steps, status, wrong], i) => [

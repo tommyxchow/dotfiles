@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { host, find, findAll, loadMod, style, text } from "../../test/fake-host.mjs";
 import { PAGE, homePage, later } from "../../test/home-pages.mjs";
+import { ringsIn } from "../../test/rings.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
 const { stepsOf } = await loadMod("../shared/steps.js");
@@ -276,6 +277,25 @@ test("one at it again after its work shipped says that, and doesn't call itself 
     page = await home([agent("again-on-it", "working", { steps }), agent("rests-now", "shipped", { steps })]);
   assert.equal(text(walker(page, "again-on-it")) + text(page.at("ahead-again-on-it")), "");
   assert.equal(text(page.at("ahead-rests-now")), "Shipped");
+});
+
+test("one agent has one ring at most on Home and in each view of Agents, whatever it's at", async () => {
+  const steps = stepsOf({ now: "review", done: ["plan", "build"] }),
+    states = ["working", "waiting", "blocked", "wrong", "done", "idle"];
+  for (const state of states)
+    for (const known of [steps, null]) {
+      const one = [agent("nav", state, { steps: known, wrong: state === "wrong" })],
+        rings = { home: ringsIn((await home(one)).at("face-nav")) };
+      for (const shown of ["cards", "steps", "table"]) {
+        const page = await home(one, { height: 2000, page: "agents" });
+        page.click(`agents-view-${shown}`);
+        rings[shown] = ringsIn(findAll(page.draw(), (n) => /^(face|work)-nav$/.test(n.elementId ?? ""))[0]);
+      }
+      for (const [view, count] of Object.entries(rings)) {
+        assert.ok(count <= 1, `${count} rings for ${state} in ${view}`);
+        if (state === "working") assert.equal(count, 1, `${state} in ${view}, ${known ? "with" : "no"} steps`);
+      }
+    }
 });
 
 test("a page closed in the middle of a look doesn't hold up the next one", async () => {

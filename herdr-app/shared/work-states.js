@@ -48,7 +48,7 @@ export const WORK_STATES = [
         ? svg(`${OWN}/circle-half.svg`).size(RING).flex_none().text_color(color)
         : turningRing(color, RING, Boolean(still)),
   },
-  { id: "waiting", name: "Waiting", color: (t) => t.working, icon: `${OWN}/circle-dashed.svg` },
+  { id: "waiting", name: "Waiting", color: (t) => t.working, icon: `${OWN}/circle-dots.svg` },
   {
     id: "next",
     name: "Up next",
@@ -62,7 +62,8 @@ export const WORK_STATES = [
 // only its own words can say that of a plain session.
 const ENDED = { done: "Finished", idle: "Nothing new" };
 export const stateName = (id) => ENDED[id] ?? byId.get(id)?.name;
-// A check says something is done or passed, like a finished turn or a CI run, and never that it's live, which is the rocket.
+// A check says something is done or passed, like a finished turn or a CI run. That it's live is the rocket, and on the five steps a check in a disc
+// on the last of them (steps-view.js), which no turn that only finished has.
 const DONE = { color: (t) => t.finished, icon: "mods/tc-docs/check.svg" };
 const byId = new Map(WORK_STATES.map((state) => [state.id, state]));
 // The state with its time as one phrase, for a tooltip: "Working for 23 minutes", "Needs you since 11:20pm", "Finished 5 minutes ago".
@@ -137,7 +138,7 @@ export const yoursOf = (yours, address, status) => (AT_REST.has(status) ? (yours
 // someone's on it, orange with an × when it stopped with something wrong, and none of them at rest. Waiting has the same amber as working and
 // holds still, since only what works moves.
 export const stepState = (status, wrong) =>
-  ["blocked", "working", "waiting"].includes(status) ? status : wrong ? "wrong" : null;
+  ["blocked", "working", "waiting"].includes(status) ? status : wrong ? "wrong" : status === "done" ? "done" : null;
 // What needs you where many stand in a row, like tabs. The full red on several of them at once is harsh, so it's a tint
 // behind the usual words, and its dot is a step smaller. "29" is 16%.
 export const needsTint = (t) => `${stateColor(t, "blocked")}29`;
