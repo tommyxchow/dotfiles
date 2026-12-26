@@ -23,7 +23,7 @@ import { askedAt } from "./shared/doc-answers.js";
 import { newReplies } from "./shared/doc-comments.js";
 import { DOC_FOLDERS, isToday } from "./shared/docs-page.js";
 import { frontIn } from "./shared/today-front.js";
-import { day, daysAgo } from "./shared/format.js";
+import { day } from "./shared/format.js";
 import { BARE_ASK, SAYS, paragraphEnd, verdictAt } from "./shared/verdict.js";
 
 export const MONTHS = [
@@ -40,7 +40,6 @@ export const MONTHS = [
   "November",
   "December",
 ];
-const LONG_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // "Retro 2026-12-16" reads "Retro, December 16".
@@ -763,191 +762,6 @@ export function byDay(docs, now = Date.now()) {
 // asked for nothing.
 export function tally({ needs, updated }) {
   return needs.length && updated.length ? { needs: needs.length, unread: updated.length } : null;
-}
-
-// Every way a person would write the day a doc was saved.
-export function dayWords(at, now) {
-  const d = new Date(at),
-    days = daysAgo(at, now),
-    [month, date, year] = [d.getMonth(), d.getDate(), d.getFullYear()],
-    two = (n) => String(n).padStart(2, "0");
-  return `${MONTHS[month]} ${date} ${LONG_DAYS[d.getDay()]} ${month + 1}/${date} ${year}-${two(month + 1)}-${two(date)} ${days <= 0 ? "today" : days === 1 ? "yesterday" : ""}`.toLowerCase();
-}
-
-// The docs that hold every word of `query`, in the title, the file name, its folder, the verdict, the day,
-// the status or the text, best first and then newest. One found by its text brings the line.
-// It runs on every draw, over every doc, and Herdr stops a draw that takes too long. So what a doc says is made ready once,
-// it reads the source as it is, and a row finds its line only when it's drawn.
-export const searchWords = (query) =>
-  query
-    .toLowerCase()
-    .split(/\s+/)
-    .map((w) => w.replace(/^[,.;:!?()"']+|[,.;:!?()"']+$/g, ""))
-    .filter(Boolean);
-const readied = new WeakMap(); // Kept for each doc, for the day it is.
-export function readyToSearch(doc, now = Date.now(), today = startOf(now, 0)) {
-  const kept = readied.get(doc);
-  if (kept?.today === today) return kept;
-  const { verdict } = doc,
-    about = [
-      aboutOf(doc).kind.one,
-      doc.path.slice(doc.path.lastIndexOf("/") + 1),
-      doc.task,
-      verdict?.text,
-      doc.why,
-      doc.news,
-      verdict && verdict.kind !== "needs" && verdict.label,
-      dayWords(doc.at, now),
-    ];
-  const ready = {
-    today,
-    title: doc.title.toLowerCase(),
-    about: about.filter(Boolean).join(" ").toLowerCase(),
-    body: kept?.body ?? doc.body.toLowerCase(),
-    holds: kept?.holds ?? new Map(),
-  };
-  readied.set(doc, ready);
-  return ready;
-}
-// Whether a doc's text has `words`. The last few answers are kept, since the same search draws again and again, and a
-// draw that's cut off then goes on where it was.
-function holds({ body, holds }, words) {
-  if (!holds.has(words)) {
-    if (holds.size === 20) holds.clear();
-    holds.set(words, body.includes(words));
-  }
-  return holds.get(words);
-}
-export function searchDocs(docs, query, state, now = Date.now()) {
-  const words = searchWords(query);
-  if (!words.length) return [];
-  const today = startOf(now, 0),
-    asked = words.join(" "),
-    nothing = words.some((w) => w.length > 3 && "nothing".startsWith(w));
-  // What it says that changes without a save. Few words are in any of that, so most searches never ask.
-  const standing = words.filter((w) => "nothing needs you unread new changed".includes(w));
-  const stands = (doc) => {
-    const status = statusOf(doc, state);
-    return [
-      nothing && doc.verdict && doc.verdict.kind !== "needs" && verdictIn(doc.verdict).label.toLowerCase(),
-      needsYou(doc, state) && "needs you",
-      status !== "read" && `unread ${status}`,
-    ]
-      .filter(Boolean)
-      .join(" ");
-  };
-  return docs
-    .map((doc) => {
-      const ready = readyToSearch(doc, now, today),
-        { title, about, body } = ready;
-      let said = null;
-      const scores = words.map((w) =>
-          has(title, w)
-            ? 8
-            : has(about, w) || (standing.includes(w) && has((said ??= stands(doc)), w))
-              ? 4
-              : holds(ready, w)
-                ? 1
-                : 0,
-        ),
-        weakest = Math.min(...scores);
-      if (!weakest) return null;
-      const inText = weakest === 1;
-      // The weakest word counts most, so "dec 2" finds December 2 before a title with "December" in it.
-      const score =
-        weakest * 2 +
-        scores.reduce((a, b) => a + b, 0) / words.length +
-        (title.includes(asked) ? 8 : holds(ready, asked) ? 1 : 0);
-      return {
-        doc,
-        score,
-        inText,
-        get place() {
-          return inText ? placeOf(doc.body, body, [asked, words[scores.indexOf(1)]]) : null;
-        },
-      };
-    })
-    .filter(Boolean)
-    .sort((a, b) => b.score - a.score || b.doc.at - a.doc.at);
-}
-
-// Where `text` next holds `word`, with a number matched whole: 2 isn't in 12 or 2026.
-function indexOfWord(text, word, from = 0) {
-  const digit = (c) => c >= "0" && c <= "9";
-  for (let i = text.indexOf(word, from); i >= 0; i = text.indexOf(word, i + 1)) {
-    if (!(digit(word[0]) && digit(text[i - 1])) && !(digit(word.at(-1)) && digit(text[i + word.length]))) return i;
-  }
-  return -1;
-}
-export const has = (text, word) => indexOfWord(text, word) >= 0;
-
-// The parts of `text` that are a searched word, as [from, to], in order and never overlapping.
-export function spotsOf(text, words) {
-  const low = text.toLowerCase(),
-    found = [];
-  if (low.length !== text.length) return []; // A letter that lowercases to two would move every place after it.
-  for (const word of words)
-    for (let at = indexOfWord(low, word); at >= 0; at = indexOfWord(low, word, at + word.length))
-      found.push([at, at + word.length]);
-  return found
-    .sort((a, b) => a[0] - b[0])
-    .reduce((all, [from, to]) => {
-      const last = all.at(-1);
-      if (last && from <= last[1]) last[1] = Math.max(last[1], to);
-      else all.push([from, to]);
-      return all;
-    }, []);
-}
-
-// Where the paragraph, list item, heading or table row around `at` starts and ends, since a file can
-// wrap one over several lines.
-const BLOCK = /^\s*(?:$|#+\s|[-*+]\s|\d+[.)]\s|>|\||```|~~~)/,
-  ALONE_ON_LINE = /^\s*(?:#+\s|\||```|~~~)/;
-function around(body, at) {
-  const endOf = (from) => {
-    const end = body.indexOf("\n", from);
-    return end < 0 ? body.length : end;
-  };
-  let top = body.lastIndexOf("\n", at - 1) + 1,
-    end = endOf(at);
-  while (top > 0 && !BLOCK.test(body.slice(top, endOf(top)))) {
-    const above = body.lastIndexOf("\n", top - 2) + 1,
-      line = body.slice(above, top - 1);
-    if (!line.trim() || ALONE_ON_LINE.test(line)) break;
-    top = above;
-  }
-  if (!ALONE_ON_LINE.test(body.slice(top, end)))
-    while (end < body.length && !BLOCK.test(body.slice(end + 1, endOf(end + 1)))) end = endOf(end + 1);
-  return [top, end];
-}
-
-// The words that show the first of `words` the page really shows, starting a little before it. One
-// inside a link's address is passed over. They lose their marks before they're cut, since a cut through
-// bold words would leave their stars, and only the part of a huge paragraph around the word is read.
-const AROUND = 1000;
-function placeOf(body, low, words) {
-  for (const word of words) {
-    for (
-      let at = indexOfWord(low, word), tries = 0;
-      at >= 0 && tries < 5;
-      at = indexOfWord(low, word, at + 1), tries++
-    ) {
-      const [top, end] = around(body, at),
-        from = Math.max(top, at - AROUND);
-      const line = plain(
-          body
-            .slice(from, Math.min(end, at + AROUND))
-            .replace(/\n\s*/g, " ")
-            .replace(/^\s*(?:#+|[-*+]|\d+[.)]|>|\|)\s+/, ""),
-        ),
-        hit = indexOfWord(line.toLowerCase(), word);
-      if (hit < 0) continue;
-      const space = hit > 40 ? line.indexOf(" ", hit - 40) : -1,
-        start = hit <= 40 ? 0 : space >= 0 && space < hit ? space + 1 : hit;
-      return `${start || from > top ? "…" : ""}${line.slice(start, start + 300)}`;
-    }
-  }
-  return null;
 }
 
 // When a doc was saved, with its time, and the same mid-sentence, as in "Updated yesterday 3:40pm".

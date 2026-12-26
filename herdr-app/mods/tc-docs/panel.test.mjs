@@ -269,7 +269,7 @@ test("pages that load at once read each doc once between them, also when one of 
   await settle();
   await settle();
   one.waits.length = 0; // It closed, so its wait never ends.
-  assert.ok((await finish(two, three)) <= 8); // Each reading it whole takes 14.
+  assert.ok((await finish(two, three)) <= 10); // Two are for its words in the search. Each reading it whole takes 14 without those.
   const [[a], [b]] = await Promise.all([two.done, three.done]);
   assert.equal(a, b);
   assert.equal(a.title, "Long");
@@ -5797,6 +5797,47 @@ test("searching lists what it found, best first, and one found by its text opens
   assert.equal(docs.query, "");
 });
 
+test("searching finds any form of a word, says why, and opens the doc at that line", async () => {
+  const { docs, draw, cx } = await open(
+      {
+        "a.md": `# Apples\n\nVerdict: good, all picked.\n\n${"A line of its own.\n\n".repeat(40)}The orchards by the river were flooded.\n`,
+        "b.md": "# Pears\n\nSweet ones.\n",
+        "c.md": "# Plums\n\n<!-- an orchard only we see -->\n\nSour ones.\n",
+      },
+      here,
+    ),
+    list = () => text(find(draw(), "docs-list")),
+    marked = () =>
+      findAll(find(draw(), "docs-list"), (n) => style(n, "rounded") === 4 && style(n, "bg") && text(n)).map(text);
+  docs.query = "flooding orchard";
+  assert.ok(list().includes("The orchards by the river were flooded."), list());
+  assert.ok(!/Pears|Plums|Nothing has all/.test(list()), "a comment isn't on the page, so it isn't found");
+  assert.deepEqual(marked(), ["orchards", "flooded"]);
+  click(find(draw(), `doc-${key("a.md")}`), cx);
+  assert.deepEqual([docs.active, docs.search?.open ?? false], [key("a.md"), false], "Find has no such words together");
+  assert.equal(docs.arriving?.line, 85);
+
+  docs.show(null, cx);
+  docs.query = "sweet orchard gondola";
+  assert.match(list(), /Nothing has all of these words\. These have the most of them\./);
+  assert.ok(list().includes("Apples") && list().includes("Pears"), list());
+});
+
+test("a doc is found by what it says now, a moment after it was saved, and one that's gone isn't", async () => {
+  const files = { "a.md": "# Apples\n\nRed ones.\n", "b.md": "# Pears\n\nA lantern.\n" },
+    { docs, cx } = await open(files, here),
+    titles = (query) => {
+      docs.query = query;
+      return docs.foundDocs().all.map(({ doc }) => doc.title);
+    };
+  assert.deepEqual([titles("lanterns"), titles("violet")], [["Pears"], []]);
+  files["a.md"] = "# Apples\n\nViolet ones.\n";
+  delete files["b.md"];
+  await docs.load(cx);
+  await settle();
+  assert.deepEqual([titles("lanterns"), titles("violet"), titles("red")], [[], ["Apples"], []]);
+});
+
 test("a doc read and left alone for a day closes its tab, with nothing saved meanwhile, and the list says when it was read", async () => {
   const page = await open(DOCS, here),
     { docs, draw, cx } = page;
@@ -7822,4 +7863,63 @@ test("the sidebar's page buttons are drawn again as the window's light changes",
     await settle();
   }
   assert.equal(drew, 2);
+});
+
+test("every found line comes within a few draws, also with a word that could be a day or how a doc stands", async (t) => {
+  const files = Object.fromEntries(
+      Array.from({ length: 12 }, (_, i) => [`d${i}.md`, `# Doc ${i}\n\nA zebra to read in march, ${i}.\n`]),
+    ),
+    { docs, draw } = await open(files, here),
+    real = Date.now,
+    start = real();
+  let now = start;
+  t.after(() => (Date.now = real));
+  for (const query of ["zebra", "zebra march", "zebra read"]) {
+    docs.query = query;
+    Date.now = () => (now += 1);
+    let shown = "";
+    for (let i = 0; i < 12; i++) shown = text(find(draw(), "docs-list"));
+    Date.now = real;
+    assert.equal(shown.match(/A zebra to read/g)?.length, 12, query);
+  }
+});
+
+test("a comment's mark inside code hides nothing after it from a search", async () => {
+  const { docs } = await open({ "a.md": "# Apples\n\nWrite `<!--` to start one.\n\nThe quokka lives here.\n" }, here);
+  docs.query = "quokka";
+  assert.deepEqual(
+    docs.foundDocs().all.map(({ doc }) => doc.title),
+    ["Apples"],
+  );
+});
+
+test("a page that closes while it reads the docs' words leaves the rest to another's tick", async () => {
+  const files = { "a.md": "# Apples\n\nA lantern.\n", "b.md": "# Pears\n\nA quokka.\n" },
+    { docs, cx } = await open(files, here),
+    real = Date.now,
+    many = (query) => {
+      docs.query = query;
+      return docs.foundDocs().all.length;
+    },
+    closed = { ...cx, sleep: () => new Promise(() => {}) }, // Its wait never ends.
+    { readWords } = docs;
+  let now = real();
+  assert.equal(many("quokka"), 1);
+  docs.readWords = () => readWords.call(docs, { ...cx, spawn: (task) => void task(closed) });
+  for (const name of ["a.md", "b.md"]) files[name] = files[name].replace(/A \w+/, "A wombat");
+  Date.now = () => (now += 20); // Each look is past what one step may take, so every step waits.
+  try {
+    await docs.load(cx);
+    await settle();
+    docs.readWords = readWords;
+    docs.keepWords(cx);
+    for (let i = 0; i < 20; i++) await settle();
+    assert.notEqual(many("wombat"), 2, "it isn't given up on at once");
+    now += 6000;
+    docs.keepWords(cx);
+    for (let i = 0; i < 20; i++) await settle();
+  } finally {
+    Date.now = real;
+  }
+  assert.equal(many("wombat"), 2);
 });

@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 
 const { aboutOf } = await loadMod("tc-docs/about.js");
-const { parseDoc, statusOf, searchDocs } = await loadMod("tc-docs/docs.js");
+const { parseDoc, statusOf } = await loadMod("tc-docs/docs.js");
+const { searchDocs, wordsIn } = await loadMod("tc-docs/search-docs.js");
+const { Words } = await import("../../shared/words.js");
 
 // A doc at `key`, under the home folder, as the page loads it.
 const doc = (key, text) => ({
@@ -76,8 +78,10 @@ test("a doc that says it has nothing for you isn't unread until it's marked so b
 
 test("searching finds docs by their kind", () => {
   const docs = [doc("docs/stars/plan.md", "# What the stars say\n\nText."), doc("docs/nav/plan.md", "# Menu\n\nText.")];
+  const words = new Words();
+  for (const one of docs) words.add(wordsIn(one, one.body));
   assert.deepEqual(
-    searchDocs(docs, "research", { since: 0, seen: {}, opened: {}, done: {} }).map((hit) => hit.doc.task),
+    searchDocs(docs, "research", { since: 0, seen: {}, opened: {}, done: {} }, words).hits.map((hit) => hit.doc.task),
     ["stars"],
   );
 });

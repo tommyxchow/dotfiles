@@ -6,7 +6,7 @@ import { aboutOf } from "./about.js";
 import { capital } from "./shared/decision.js";
 import { readsIn } from "./reads.js";
 import { sameQuestion } from "./shared/answer-text.js";
-import { plain } from "./shared/markdown.js";
+import { plain, withoutComments } from "./shared/markdown.js";
 import {
   brief,
   readingDoc,
@@ -36,14 +36,16 @@ import { isFromBefore } from "./shared/sent-back.js";
 import { COMMENTS, commentsOn, newReplies } from "./shared/doc-comments.js";
 import { atMost } from "./shared/at-most.js";
 import { together } from "./shared/carry-on.js";
-import { DOC_LIST, NEEDS_DOCS, READS, taskOf } from "./shared/docs-page.js";
+import { DOC_LIST, DOC_WORDS, NEEDS_DOCS, READS, taskOf } from "./shared/docs-page.js";
 import { oneRead, read as readShared, write } from "./shared/one-read.js";
-import { tellOrWrite, tellSame, toldKept, withoutTime } from "./shared/tell.js";
+import { tell, tellOrWrite, tellSame, told, toldKept, withoutTime } from "./shared/tell.js";
 import { firstFrame } from "./clip.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { folders, keyOf, slash } from "./shared/doc-paths.js";
 import { job } from "./shared/stalls.js";
 import { readdir } from "./shared/where.js";
+import { Words } from "./shared/words.js";
+import { wordsIn } from "./search-docs.js";
 import { changeSteps, LOST } from "./was.js";
 
 // Files parsed so far by path, shared by every copy of the page, so a refresh reads only
@@ -95,6 +97,7 @@ const mine = {
     ({ parsed } = held);
     reading.clear();
     worked.clear();
+    docWords = null;
     forgetPieces();
     forgetSaved();
   },
@@ -420,6 +423,48 @@ async function readDocs(wait, busy) {
     readyOld(held.latest, aside(wait)).catch(() => {}); // It ends as this copy lets its docs go.
   }
   return held.latest;
+}
+
+// Every word of every doc, for the searches (words.js). All copies of the same code share one, and the newest copy's is the one that's told.
+let docWords = null;
+const newWords = () => new Words();
+export const wordsOfDocs = () => (docWords ??= together("docs.words", globalThis.TC_WORDS_CODE, newWords));
+// Comments never show on the page. Their lines stay, since a find goes by the number of its line.
+const shownIn = (text) => (text.includes("<!--") ? withoutComments(text.split("\n")).join("\n") : text);
+// Goes through what's new or changed, once whoever asked for the list has it up. At the first read the titles come first, so a doc is found by its name meanwhile.
+let wordsAt = null; // When this last got on, while it does.
+export const areWordsReady = () => wordsAt === null || areWordsStuck();
+// The page that read them can close midway, and then its wait never ends. Another sees that at its tick and goes on. None waits for it: with
+// several pages at each install that was a third more for Herdr to keep track of.
+export const areWordsStuck = () => wordsAt !== null && Date.now() - wordsAt > STUCK;
+let wordsTurn = 0; // A newer list takes over from one that's still being gone through.
+export async function readyWords(docs, wait) {
+  const words = wordsOfDocs(),
+    turn = (wordsTurn += 1),
+    pause = aside(wait);
+  wordsAt = Date.now();
+  const isOver = async () => {
+    await pause();
+    if (turn !== wordsTurn) return true;
+    wordsAt = Date.now();
+    return false;
+  };
+  words.keepOnly(new Set(docs.map(({ path }) => path)));
+  for (const doc of docs)
+    if (!words.things.has(doc.path)) {
+      words.add({ ...wordsIn(doc, ""), heads: "" });
+      if (await isOver()) return;
+    }
+  if (told(DOC_WORDS) !== words) tell(DOC_WORDS, words, { quiet: true });
+  for (const { path } of docs) {
+    const { doc, text } = parsed.get(path) ?? {},
+      was = words.things.get(path);
+    if (!doc || (was?.item === text && was.title === doc.title && was.at === doc.at)) continue;
+    const steps = words.adding({ ...wordsIn(doc, shownIn(text)), item: text }); // By which it's known that nothing changed.
+    while (!job("the words in docs", () => steps.next().done)) if (await isOver()) return;
+    if (await isOver()) return;
+  }
+  wordsAt = null;
 }
 
 // Which docs were read and which verdicts were marked done, in Herdr's shared state so the

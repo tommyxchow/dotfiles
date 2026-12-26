@@ -80,10 +80,6 @@ import {
   byTask,
   taskName,
   byDay,
-  readyToSearch,
-  searchDocs,
-  searchWords,
-  spotsOf,
   needsYou,
   statusOf,
   brief,
@@ -107,11 +103,20 @@ import {
 } from "./docs.js";
 import { forLooking } from "./looking.js";
 import { readAt } from "./store.js";
+import { dayOf } from "./shared/activity.js";
+import { searchDocs, standingFor } from "./search-docs.js";
+import { linesFor } from "./shared/found-line.js";
+import { withMarks } from "./shared/found-marks.js";
+import { MOST_OF_THEM, spotsIn } from "./shared/words.js";
 import { aboutOf, KINDS } from "./about.js";
 import { Harnesses } from "./harness.js";
 import {
   loadDocs,
+  areWordsReady,
+  areWordsStuck,
   lastDocs,
+  readyWords,
+  wordsOfDocs,
   holdDocs,
   lives,
   HEARD_MS,
@@ -410,6 +415,7 @@ import { tipOn, tipRoom } from "./shared/tip.js";
 import { CardParts, HoverCards, tooLong } from "./shared/hover-card.js";
 import { Resting } from "./shared/held-list.js";
 import {
+  NEXT,
   ARRIVES,
   GOES_MS,
   NO_FILL,
@@ -663,7 +669,7 @@ const NEXT_MOST = 340; // The most the button after the last answer takes, with 
 const TINT = 0.11; // How much of a verdict's color is behind it. It's mixed into the page, since over the card's gray red turns brown.
 
 // The editor's yellow behind a match (look.js).
-const tint = (t) => lookOf(t).marks.found.fill;
+const NO_WORDS = "\u00a0"; // What a row keeps its line with while that's still looked for.
 
 // A kind's color, and the one its word is in: with a tenth of the text color, amber on its own tint reads
 // at 4.5:1 in light. A quiet one is half gray, and still reads at that.
@@ -1088,6 +1094,7 @@ export default class Docs extends View {
       cx.timer.every(1000, (cx) => {
         keeps.closed();
         this.loadAgain(cx);
+        this.keepWords(cx);
       });
       return;
     }
@@ -1138,6 +1145,7 @@ export default class Docs extends View {
     });
     cx.timer.every(1000, (cx) => {
       job("a page's places", () => {
+        this.keepWords(cx);
         this.keepPlaces();
         this.keepShape();
         this.placeDocs(cx);
@@ -1589,6 +1597,7 @@ export default class Docs extends View {
           }
         }, TIMER),
       );
+      this.readWords(cx);
       if (!this.row)
         cx.spawn(async (cx) => {
           const sessions = sessionFinder();
@@ -5439,17 +5448,22 @@ export default class Docs extends View {
   docsHere() {
     return here(this.docs ?? [], (doc) => this.projectOf(doc));
   }
+  readWords(cx) {
+    cx.spawn((cx) => readyWords(this.docs, (ms = 1) => cx.sleep(ms)));
+  }
+  // Once a second. A search that's up takes in what changed.
+  keepWords(cx) {
+    if (this.docs && areWordsStuck()) this.readWords(cx);
+    if (this.query?.trim() && this.wordsAt !== wordsOfDocs().version) cx.notify();
+  }
   // Gets every doc ready to be searched, a little at a time, before the first letter is typed. A thousand are too many for one draw.
   readySearch(cx) {
     if (this.readying) return;
     this.readying = true;
     cx.spawn(async (cx) => {
-      let began = Date.now();
-      for (const doc of this.docs ?? []) {
-        readyToSearch(doc);
-        if (Date.now() - began < 10) continue;
-        await cx.sleep(1);
-        began = Date.now();
+      while (!areWordsReady()) {
+        await cx.sleep(200);
+        if (this.query.trim()) cx.notify();
       }
       this.readying = false;
       cx.notify();
@@ -5457,11 +5471,20 @@ export default class Docs extends View {
   }
   // What the search found, how many of each kind, and what's left once only one kind is asked for.
   foundDocs() {
-    const all = searchDocs(this.docsHere(), this.query, state()),
+    // The list draws again and again for the same words.
+    const words = wordsOfDocs(),
+      docs = this.query.trim() ? this.docsHere() : [],
+      kept = state(),
+      by = [this.query, standingFor(this.query, docs, kept), words.version, dayOf(Date.now()), ...docs];
+    if (this.searched?.by.length !== by.length || by.some((one, i) => one !== this.searched.by[i]))
+      this.searched = { by, found: searchDocs(docs, this.query, kept, words) };
+    this.wordsAt = words.version;
+    const { hits: all, isWhole, said } = this.searched.found,
       of = Map.groupBy(all, ({ doc }) => aboutOf(doc).kind),
       kinds = KINDS.filter((kind) => of.has(kind)).map((kind) => ({ kind, many: of.get(kind).length }));
     const only = kinds.find(({ kind }) => kind.id === this.only)?.kind ?? null;
-    return { all, kinds, only: only?.id ?? null, shown: only ? of.get(only) : all };
+    this.foundBy = said;
+    return { all, isWhole, kinds, only: only?.id ?? null, shown: only ? of.get(only) : all };
   }
   // From a key, so it can be far down the list, and the box is at its top.
   openSearch(cx) {
@@ -5484,13 +5507,19 @@ export default class Docs extends View {
   }
 
   // A doc found by words that stand together in its text opens with them found.
-  openFound({ doc, inText }, cx, clicked = false) {
+  openFound({ doc, inText, place, text }, cx, clicked = false) {
     this.find.blur();
     this.handle.focus(); // The search box goes with the list.
     if (clicked) this.turn(1, doc.key, cx);
     else this.show(doc.key, cx);
     const words = this.query.trim();
-    if (!inText || (readyToFind(doc) && !findIn(doc, words).length)) return; // One not read yet goes to its match once it is.
+    if (!inText) return;
+    // In another form, or apart from each other, Find has none of them, so it goes to the line the row had.
+    if (readyToFind(doc) ? !findIn(doc, words).length : !text.toLowerCase().includes(words.toLowerCase())) {
+      const line = place()?.line;
+      if (line) this.arriving = { line, until: Date.now() + HANDOFF_MS };
+      return;
+    } // One not read yet goes to its match once it is.
     this.openFind();
     this.search.input.set_value(words);
     this.search.words = words;
@@ -5697,28 +5726,11 @@ export default class Docs extends View {
     ];
   }
 
-  // A line of a search's result with the searched words on the editor's yellow, or just the line. The
-  // part after the last one takes the ellipsis, so one too far right to show isn't marked.
+  // A line of a search's result with the searched words marked, or just the line.
   lit(t, text, size, room, on) {
-    const line = div().min_w(0).truncate(),
-      fits = !on || wide(text, size) <= room,
-      spots = on
-        ? spotsOf(text, searchWords(this.query)).filter(([, to]) => fits || wide(text.slice(0, to), size) + size < room)
-        : [];
-    if (!spots.length) return line.child(text);
-    const parts = spots.flatMap(([from, to], i) => [
-      div()
-        .flex_none()
-        .child(text.slice(spots[i - 1]?.[1] ?? 0, from)),
-      div().flex_none().rounded(4).bg(tint(t)).text_color(t.foreground).child(text.slice(from, to)),
-    ]);
-    return line.flex().children([
-      ...parts,
-      div()
-        .min_w(0)
-        .truncate()
-        .child(text.slice(spots.at(-1)[1])),
-    ]);
+    return on
+      ? withMarks(t, text, spotsIn(text, this.foundBy), { size, room, px: wide })
+      : div().min_w(0).truncate().child(text);
   }
 
   // The project a doc is from, worked out once and again only when the docs, sessions, projects or log change. Home asks for each
@@ -6539,7 +6551,8 @@ export default class Docs extends View {
       { pad, gap, text } = this.rowEdge();
     const carded = !hit && !asks,
       who = inside ? {} : this.whose(doc),
-      place = hit?.place,
+      found = hit?.place(this.linesNow),
+      place = found === undefined && hit ? NO_WORDS : found?.says,
       says =
         place || this.repliedOn(doc) || (asking || asks ? gist(doc) : works ? this.newsOf(doc) : aboutOf(doc).line),
       less = inside ? text - pad : 0,
@@ -6670,6 +6683,7 @@ export default class Docs extends View {
       });
     }
     // Its rows go by this one too, since working it out goes through every doc.
+    this.linesNow = linesFor(() => cx.timer.after(NEXT, (cx) => cx.notify()));
     const kept = (this.keptNow = this.kept()),
       now = groupDocs(this.docs ?? [], kept),
       searching = Boolean(this.query.trim()),
@@ -6811,7 +6825,7 @@ export default class Docs extends View {
       ].map(([id, label]) => ({ id, label })),
       space = short ? 22 : 32;
     const lines = (docs, asks) => docs.map((d) => this.line(t, d, { asks })),
-      { all: matched, shown: found, kinds, only } = this.foundDocs();
+      { all: matched, isWhole, shown: found, kinds, only } = this.foundDocs();
     const [best, others] = newest(found, IN_DAY);
     const search = (wide) =>
       this.finder.draw(t, "find", {
@@ -6938,6 +6952,7 @@ export default class Docs extends View {
                 under(
                   v_flex()
                     .pb(14)
+                    .gap(10)
                     .child(
                       kinds.length > 1
                         ? this.chips(
@@ -6954,7 +6969,8 @@ export default class Docs extends View {
                             only ?? "",
                           )
                         : titled(["Found", matched.length]),
-                    ),
+                    )
+                    .children(isWhole ? [] : [div().text_size(14).text_color(t.muted).child(pretty(MOST_OF_THEM))]),
                 ),
               )
               .child(

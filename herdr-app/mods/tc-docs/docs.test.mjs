@@ -7,7 +7,6 @@ const {
   parseDoc,
   when,
   byDay,
-  searchDocs,
   lineKeys,
   changedLines,
   groupDocs,
@@ -25,6 +24,8 @@ const {
   handsTo,
   verdictIn,
 } = await loadMod("tc-docs/docs.js");
+const { searchDocs, wordsIn } = await loadMod("tc-docs/search-docs.js");
+const { Words } = await import("../../shared/words.js");
 
 const doc = (text, file = "x.md") => parseDoc(file, text, 2026);
 
@@ -374,7 +375,9 @@ test("search looks at the title, file, verdict, day, status and text, and ranks 
     doc("sleep", "Sleep and wake", "The receiver.", on(10)),
     doc("fonts", "Fonts", "Figtree won.", on(19)),
   ];
-  const keys = (query) => searchDocs(docs, query, state, now).map((hit) => hit.doc.key);
+  const words = new Words();
+  for (const one of docs) words.add(wordsIn(one, [one.verdict?.text, one.body].filter(Boolean).join("\n\n")));
+  const keys = (query) => searchDocs(docs, query, state, words, now).hits.map((hit) => hit.doc.key);
   assert.deepEqual(keys("sleep"), ["sleep", "retro"]);
   assert.deepEqual(
     [
@@ -403,19 +406,26 @@ test("search looks at the title, file, verdict, day, status and text, and ranks 
     ],
   );
   assert.deepEqual(keys("unread"), ["fonts"], "every dot is unread, whatever put it there");
-  assert.deepEqual([keys(""), keys("  "), keys("sleep zebra")], [[], [], []]);
+  assert.deepEqual([keys(""), keys("  "), keys("zebra")], [[], [], []]);
+  const most = searchDocs(docs, "sleep zebra", state, words, now);
+  assert.deepEqual([most.isWhole, most.hits.map((hit) => hit.doc.key)], [false, ["sleep", "retro"]]);
 
   // What a doc says is kept from one search to the next, but not past midnight or a press of Mark as read.
-  const later = (query, state) => searchDocs(docs, query, state, now + 86_400_000).map((hit) => hit.doc.key);
+  const later = (query, state) =>
+    searchDocs(docs, query, state, words, now + 86_400_000).hits.map((hit) => hit.doc.key);
   assert.deepEqual([later("today", state), later("yesterday", state)], [[], ["fonts"]]);
   assert.deepEqual(later("unread", { ...state, seen: { ...state.seen, fonts: docs.at(-1).hash } }), []);
 
-  const [hit] = searchDocs(docs, "long weekend", state, now);
+  const [hit] = searchDocs(docs, "long weekend", state, words, now).hits;
   assert.deepEqual(
-    [hit.inText, hit.place],
+    [hit.inText, hit.place().says],
     [true, "…sleep bug came back twice, after the long weekend away from this desk."],
   );
-  assert.equal(searchDocs(docs, "sleep wake", state, now)[0].place, null, "nothing to quote when the title says it");
+  assert.equal(
+    searchDocs(docs, "sleep wake", state, words, now).hits[0].place(),
+    null,
+    "nothing to quote when the title says it",
+  );
 });
 
 test("docs sit under the day they were saved, by the calendar and not by hours", () => {
@@ -726,4 +736,33 @@ test("words in the text that only start like it stay there", () => {
     "```\n**What changed:** the parser.\n```",
   ])
     assert.equal(parseDoc("a.md", `# A\n\n${body}\n`).news, "", body);
+});
+
+test("a month and one digit find the doc saved that day, and a digit by itself no day", () => {
+  const at = (month, day) => new Date(2026, month - 1, day, 12).getTime(),
+    docs = [
+      [12, 2],
+      [12, 12],
+      [12, 20],
+      [11, 2],
+    ].map(([month, day]) => ({
+      ...{
+        path: `/d/${month}-${day}.md`,
+        key: `${month}-${day}`,
+        task: "bread",
+        title: "Bread",
+        verdict: null,
+        body: "Rye.",
+        blocks: [{ kind: "text", text: "Rye." }],
+      },
+      at: at(month, day),
+    })),
+    words = new Words(),
+    state = { since: 0, seen: {}, done: {}, sent: {}, waved: {}, opened: {} };
+  for (const one of docs) words.add(wordsIn(one, one.body));
+  const keys = (query) => {
+    const { hits, isWhole } = searchDocs(docs, query, state, words, at(12, 21));
+    return isWhole ? hits.map(({ doc }) => doc.key) : [];
+  };
+  assert.deepEqual([keys("dec 2"), keys("december 2"), keys("2")], [["12-2"], ["12-2"], []]);
 });
