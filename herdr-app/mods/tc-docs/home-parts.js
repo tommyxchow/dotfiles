@@ -124,10 +124,11 @@ export function inGroups({ all, was }) {
   })).filter(({ agents }) => agents.length);
 }
 export function groupHeading(t, { id, agents }) {
-  const { name, count, waits } = headed(
-    id,
-    agents.map(({ state }) => state),
-  );
+  const { name, count, waits, finished } = headed(
+      id,
+      agents.map(({ state, isNew }) => (isNew ? "new" : state)),
+    ),
+    beside = (n, says) => (n ? ["\u00b7", h_flex().gap(4).child(figures(n, TEXT)).child(says)] : []);
   return h_flex()
     .id(`group-${id}`)
     .h(20)
@@ -140,7 +141,7 @@ export function groupHeading(t, { id, agents }) {
         .gap(6)
         .text_color(t.dim)
         .child(figures(count, TEXT))
-        .children(waits ? ["\u00b7", h_flex().gap(4).child(figures(waits, TEXT)).child("waiting")] : []),
+        .children([...beside(waits, "waiting"), ...beside(finished, "finished")]),
     );
 }
 export const section = (id, ...children) => v_flex().id(`section-${id}`).w_full().flex_none().gap(8).children(children);

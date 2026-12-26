@@ -297,7 +297,7 @@ test("the pages have an agent that just stopped in the group the sidebar still h
   list.arrange();
   assert.equal(group(), "working");
   const heading = () => text(list.rows(theme()).find((row) => row.elementId === "agent-section-status-working"));
-  assert.equal(heading(), "Working1", "though its heading counts only the one at work");
+  assert.equal(heading(), "Working1\u00b71finished", "though its heading counts it apart from the one at work");
   t.mock.timers.tick(61_000);
   assert.equal(group(), "done");
 });
@@ -345,6 +345,41 @@ test("by priority, one that only waits stands among those at work, and folded th
   );
   host.state.agents.shift();
   assert.match(text(new AgentList(context().cx, false).rows(theme())[0]), /^Waiting11$/);
+});
+
+test("the Working heading counts who waits and who just finished as far as there's room, and not one that hasn't begun", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
+  const all = ["t1", "t2", "t3", "t4"];
+  reset({
+    agents: all.map((address) => agent(address, "working")),
+    terminals: all.map((address) => ({
+      address,
+      state: "live",
+      status: "working",
+      ...(address === "t2" ? HQ_WAITING : {}),
+    })),
+    spaces: space(all.map((address) => `tab-${address}`)),
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    list = new AgentList(context().cx, false),
+    heading = (width) => {
+      list.width = width;
+      list.arrange();
+      return text(list.rows(theme()).find((row) => row.elementId === "agent-section-status-working"));
+    };
+  list.arrange();
+  assert.equal(heading(480), "Working3\u00b71waiting");
+  t.mock.timers.tick(5000);
+  for (const at of [2, 3]) {
+    host.state.agents[at].status = "done";
+    host.state.terminals[at].status = "done";
+  }
+  assert.equal(heading(480), "Working1\u00b71waiting\u00b72finished", "as many as there are rows");
+  assert.equal(heading(240), "Working1\u00b71waiting", "the last one gives way");
+  assert.equal(heading(150), "Working1");
+  host.state.agents.push(agent("t5", "idle"));
+  host.state.terminals.push({ address: "t5", state: "live", parent: "gone" });
+  assert.equal(heading(480), "Working1\u00b71waiting\u00b72finished", "one just started isn't over");
 });
 
 test("folded, a group says who needs you, who's at work by their figures, and who finished last", async () => {

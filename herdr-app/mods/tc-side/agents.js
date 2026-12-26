@@ -319,15 +319,17 @@ function labelsFor(list, ownName) {
 // How many of a folded Nothing new have work left, after its count.
 // `CLEAR` is what keeps those words off the button after them, or the two read as one phrase.
 const UNFINISHED = "unfinished",
-  WAITING = "waiting", // And how many under Working only wait.
+  WAITING = "waiting", // And how many under Working only wait, and how many there just finished.
+  FINISHED = "finished",
   CLEAR = 8,
-  leftOver = (t, n, words = UNFINISHED) =>
-    h_flex().flex_none().gap(4).text_color(t.dim).child(figures(n, TEXT)).child(words);
+  leftOver = (t, n, words) => h_flex().flex_none().gap(4).text_color(t.dim).child(figures(n, TEXT)).child(words);
 // How many a folded group's card names, and one line of a card's words.
 const SCROLLS = 150; // How long after a turn of the wheel the list may still be on its way.
 const GROUP_MOST = 8,
   CARD_LINE = 19;
 
+// What a session starts, before it has done anything.
+const isNew = (k) => Boolean(k?.parent) && !k.status && !k.turn;
 const LABEL_AGAIN_MS = 5 * 60_000; // How long till a label that didn't take is tried again.
 export const wrongSign = (t) => ({ path: workState("wrong").icon, color: stateColor(t, "wrong") });
 const activity = (k) => (typeof k?.report === "string" ? k.report : k?.report?.msg) || null;
@@ -976,7 +978,7 @@ export class AgentList {
         .when(!whole, (el) =>
           el.child(div().text_color(t.dim).child(figures(everyone.length, TEXT))).child(div().flex_1()),
         )
-        .when(left > 0, (el) => el.child(leftOver(t, left))),
+        .when(left > 0, (el) => el.child(leftOver(t, left, UNFINISHED))),
       body: everyone.slice(0, GROUP_MOST).map(({ k, address, program, status, name, left }) => {
         const says = [left, this.rowSays(k, status)].filter(Boolean).join(" · ");
         return h_flex()
@@ -1590,6 +1592,7 @@ export class AgentList {
           address,
           name,
           group,
+          ...(status === "idle" && isNew(k) && { isNew: true }),
           ...this.looksOf(k, status),
           needs: this.needsYou(k, status),
           worked: this.changed[address]?.worked ?? null,
@@ -1744,8 +1747,7 @@ export class AgentList {
       stays: this.order.in(address) === "blocked" && Boolean(this.yours?.[address]),
       settles: waitingOnly(k) ? RUNS_MS : undefined,
     });
-    // What a session starts begins to work within moments, so it's among those at work from its first draw.
-    const isNew = (k) => Boolean(k?.parent) && !k.status && !k.turn;
+    // It begins to work within moments, so it's among those at work from its first draw.
     const moved = this.order.look(
       [
         ...top.map(({ agent: a, state }) => {
@@ -2099,9 +2101,11 @@ export class AgentList {
           its = state ? all.filter(({ status }) => status && groupOf(status) === state) : all;
         return its.length ? its : [own];
       });
-      const { name, count, waits } = headed(
+      const { name, count, waits, finished } = headed(
           state,
-          counts.map(({ status }) => status),
+          counts.map(({ a, terminal: k, status }) =>
+            status === "idle" && isNew(k ?? this.byAddr.get(a.address)) ? "new" : status,
+          ),
         ),
         label = state ? name : group.label;
       // Folded, the ones it counts are named on hover, helpers too.
@@ -2121,9 +2125,16 @@ export class AgentList {
             .map((one) => ({ ...one, left: idle ? this.unfinished(one.k) : null })),
         everyone = open ? [] : named();
       const unfinished = everyone.filter((one) => one.left).length,
-        left = unfinished || waits,
-        word = unfinished ? UNFINISHED : WAITING,
-        whole = unfinished === count;
+        whole = unfinished === count,
+        // After its count: how many and what they do, the first the one that stays where there's no room for both.
+        besides = (
+          unfinished
+            ? [{ n: unfinished, does: UNFINISHED }]
+            : [
+                { n: waits, does: WAITING },
+                { n: finished, does: FINISHED },
+              ]
+        ).filter(({ n }) => n > 0);
       if (unfinished) everyone.sort((a, b) => Number(!a.left) - Number(!b.left));
       // How wide the heading is with `words` in it, and what it has.
       const needs = (words) => figuresPx(words, TEXT) + ICON + 18,
@@ -2139,10 +2150,16 @@ export class AgentList {
           })
         : [];
       // Beside that button on a narrow sidebar there's no room for it, and the card has it.
-      const fits =
-          needs(`${label} ${whole ? "" : `${count} `}${left} ${word}`) <=
+      const wordsOf = (many) =>
+          besides
+            .slice(0, many)
+            .map(({ n, does }) => `${n} ${does}`)
+            .join(" \u00b7 "),
+        fits = (many) =>
+          needs(`${label} ${whole ? "" : `${count} `}${wordsOf(many)}`) <=
           room - (close.length ? closePx(short) + CLEAR : 0),
-        says = left > 0 && fits && leftOver(t, left, word),
+        shown = [2, 1].find((many) => many <= besides.length && fits(many)) ?? 0,
+        says = shown > 0,
         marked = !open && !state && top && top !== "idle";
       // Those with nothing new have what they left instead, and the way to close them. A space, or Pinned, says who needs you or went wrong with their
       // sign before the name, so it has none of its own then.
@@ -2159,7 +2176,7 @@ export class AgentList {
                 this.width,
                 label,
                 says && whole ? 0 : count,
-                (says ? textPx(`${whole ? "" : "\u00b7 "}${left} ${word}`, TEXT) + 12 : 0) +
+                (says ? textPx(`${whole ? "" : "\u00b7 "}${wordsOf(shown)}`, TEXT) + 8 + 4 * shown : 0) +
                   (state === "blocked" ? ICON + 6 : 0) +
                   (signed ? ICON + 6 : 0),
               ),
@@ -2188,8 +2205,10 @@ export class AgentList {
         )
         .when(!open && state === "blocked", (el) => el.child(rowMark(t, state)))
         .when((byPriority || !open) && !(says && whole), (el) => el.child(div().child(figures(count, TEXT))))
-        .when(says && working && !whole, (el) => el.child("\u00b7"))
-        .when(says && (whole || working), (el) => el.child(says))
+        .when(says && working, (el) =>
+          el.children(besides.slice(0, shown).flatMap(({ n, does }) => ["\u00b7", leftOver(t, n, does)])),
+        )
+        .when(says && whole && !working, (el) => el.child(leftOver(t, besides[0].n, besides[0].does)))
         .when(!all, (el) =>
           el
             .cursor_pointer()
@@ -2197,7 +2216,9 @@ export class AgentList {
             .on_click(toggle),
         )
         .child(div().flex_1())
-        .when(says && !whole && !working, (el) => el.child(says.when(close.length > 0, (one) => one.mr(CLEAR))))
+        .when(says && !whole && !working, (el) =>
+          el.child(leftOver(t, besides[0].n, besides[0].does).when(close.length > 0, (one) => one.mr(CLEAR))),
+        )
         .children(close)
         // A space's name doesn't say how its agents are, as a state's does, and neither does Pinned.
         .when(signed || (loud && !ends), (el) => el.child(mark(t, top)))

@@ -2077,6 +2077,17 @@ test("the Agents page has every agent under a heading by how it stands, in the s
     assert.deepEqual(heads(it), ["Needs you1", "Went wrong1", "Working1·1waiting", "Finished1", "Nothing new1"], view);
     host.state.shared["tc.home.work"] = { at: Date.now(), ...work([agent("works", "working")]) };
     assert.deepEqual(heads(it), ["Working1"], view);
+    // The ones that just finished stand there a while longer, and one that hasn't begun isn't one of them.
+    const held = [
+      agent("works", "working", { group: "working" }),
+      agent("waits", "waiting", { group: "working" }),
+      agent("over", "done", { group: "working" }),
+      agent("seen", "idle", { group: "working" }),
+      agent("live", "shipped", { group: "working" }),
+      agent("new", "idle", { group: "working", isNew: true }),
+    ];
+    host.state.shared["tc.home.work"] = { at: Date.now(), ...work(held) };
+    assert.deepEqual(heads(it), ["Working1\u00b71waiting\u00b73finished"], view);
   }
 });
 
