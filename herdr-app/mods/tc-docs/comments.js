@@ -292,6 +292,7 @@ export class Comments {
       if (words !== now) {
         Object.assign(this.box, { text: words, typed: Date.now() });
         puts(this.input);
+        this.keep();
       }
       return keeps.give(typed);
     }
@@ -307,7 +308,9 @@ export class Comments {
       typed,
       this.input,
       (words) => {
-        if (this.box && words !== this.box.text) Object.assign(this.box, { text: words, typed: Date.now() });
+        if (!this.box || words === this.box.text) return;
+        Object.assign(this.box, { text: words, typed: Date.now() });
+        this.keep(); // They've waited since the reload, and another page could still open what it said before.
       },
       () => {
         this.focused = this.writing = false;

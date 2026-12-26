@@ -356,6 +356,8 @@ for (const [what, stand, now, result] of [
       comments.typeOn(page.docs.doc(), { was: { comment: { id, on, text: base, typed: 0 } }, input, left: {} });
       assert.equal(comments.box.text, result);
       assert.equal(comments.input.value(), result);
+      const saved = kept().drafts.find((d) => d.id === id)?.text;
+      assert.equal(saved, result, "at once, or another pane could still open the older words");
       if (what.startsWith("both")) assert.equal(comments.input.selected_range().end, result.length);
     });
 
