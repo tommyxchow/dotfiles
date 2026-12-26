@@ -23,7 +23,18 @@ import { pressed } from "./shared/counted.js";
 import { field } from "./shared/field.js";
 import { KeepTyping } from "./shared/keep-typing.js";
 import { day, thousands } from "./shared/format.js";
-import { FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, ICON, ROW, TEXT, dress, lookOf, raised } from "./shared/look.js";
+import {
+  LINE_TALL,
+  FLOAT_CLEAR,
+  FLOAT_ENDS,
+  FLOAT_PAD,
+  ICON,
+  ROW,
+  TEXT,
+  dress,
+  lookOf,
+  raised,
+} from "./shared/look.js";
 import { Motion, NEXT, afterScroll } from "./shared/motion.js";
 import { taskWords } from "./shared/names.js";
 import { notice, quoted } from "./shared/notice.js";
@@ -475,6 +486,7 @@ export default class Search extends View {
       .bg(t.popover)
       .map(raised.menu)
       .text_size(TEXT)
+      .line_height(LINE_TALL)
       .text_color(t.foreground)
       .on_key_down((e, cx) => this.key(e, cx))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())

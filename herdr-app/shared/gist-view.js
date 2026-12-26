@@ -7,7 +7,7 @@ import { h_flex, v_flex, TextView } from "gpui-base";
 import { capital } from "./decision.js";
 import { gistOf, glance, titleOf } from "./gist.js";
 import { wordLines } from "./lines.js";
-import { ICON, TEXT, lookOf } from "./look.js";
+import { ICON, LINE_HIGH, TEXT, lookOf } from "./look.js";
 import { literal } from "./markdown.js";
 import { mayCome } from "./saved-picture.js";
 import { chooses, pretty } from "./pretty.js";
@@ -43,7 +43,7 @@ function pointWords(t, id, { lead, words }, size, room) {
 
 // Its lines as elements, `room` px wide. A dot or an icon before one stands in a column of its own, so all the words start on one edge:
 // the card's, `column` wide and left of these, or one in here where the page has something else in its own. `past` is what already stands over them, so nothing is said twice.
-export function gistLines(t, id, gist, { size = TEXT, high = Math.round(TEXT * 1.45), room, past = "", column = 0 }) {
+export function gistLines(t, id, gist, { size = TEXT, high = LINE_HIGH, room, past = "", column = 0 }) {
   // Words with no report have nowhere else to be read, so only a line that is the title itself goes.
   const flat = (words) => words.toLowerCase().replace(/\.$/, ""),
     over = past.toLowerCase(),

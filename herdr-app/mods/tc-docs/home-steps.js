@@ -10,7 +10,7 @@ import { hueIn } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { textPx } from "./shared/lines.js";
 import { placeOf, leftOut, projectOf } from "./shared/projects.js";
-import { ICON, ROW, TEXT } from "./shared/look.js";
+import { LEAD_TALL, ICON, ROW, TEXT } from "./shared/look.js";
 import { STEPS } from "./shared/steps.js";
 import { columnNames, sinceOf, statusBlock, statusPx, stepColumns } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
@@ -123,7 +123,7 @@ function line(t, row, columns, table, room, clicks) {
                       ),
                     )
                     .h(20)
-                    .line_height("20px")
+                    .line_height(LEAD_TALL)
                     .truncate()
                     .when(Boolean(row.app), (e) => e.text_ellipsis_middle())
                     .text_size(LEAD)
@@ -131,7 +131,7 @@ function line(t, row, columns, table, room, clicks) {
                     .child(lead),
                 )
                 .when(Boolean(row.where), (e) =>
-                  e.child(whoWords(t, div().flex_none().h(20).line_height("20px").text_size(LEAD)).child(row.where)),
+                  e.child(whoWords(t, div().flex_none().h(20).line_height(LEAD_TALL).text_size(LEAD)).child(row.where)),
                 ),
             )
             .when(Boolean(under), (e) =>
@@ -242,6 +242,7 @@ function failed(t, row, clicks, cards) {
             .min_w(Math.min(NAME_LEAST, Math.ceil(textPx(row.name, LEAD))))
             .truncate()
             .text_size(LEAD)
+            .line_height(LEAD_TALL)
             .font_medium()
             .text_color(t.foreground)
             .child(row.name),
@@ -322,6 +323,7 @@ function looseIn(t, { all, groups, at, clicks, cards }) {
               .text_ellipsis_middle()
               .map(tipOn(t, `loose-name-${row.id}`, row.name, { cut: LEAD }))
               .text_size(LEAD)
+              .line_height(LEAD_TALL)
               .font_medium()
               .text_color(t.foreground)
               .child(row.name),

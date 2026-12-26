@@ -32,7 +32,18 @@ import {
   strapRows,
   tabRows,
 } from "./items.js";
-import { FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, ICON, ROW, TEXT, dress, lookOf, nested } from "./shared/look.js";
+import {
+  LINE_TALL,
+  FLOAT_CLEAR,
+  FLOAT_ENDS,
+  FLOAT_PAD,
+  ICON,
+  ROW,
+  TEXT,
+  dress,
+  lookOf,
+  nested,
+} from "./shared/look.js";
 import { Motion, NO_FILL, foldArrow, lights } from "./shared/motion.js";
 import { shaded } from "./shared/open-menu.js";
 import { pastes } from "./shared/paste.js";
@@ -232,6 +243,7 @@ export default class Menu extends View {
       .when(!framed, (el) => el.rounded(box).border_1().border_color(rim))
       .bg(t.popover)
       .text_size(TEXT)
+      .line_height(LINE_TALL)
       .text_color(t.foreground)
       .on_key_down((e, cx) => this.key(e, rows, cx))
       .child(

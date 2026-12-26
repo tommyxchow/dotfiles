@@ -14,7 +14,7 @@ import { openDoc, openList } from "./shared/docs-open.js";
 import { CHANGE, asGrouped, manyRow, opensLine, pickItems, pickRow } from "./shared/pick-rows.js";
 import { NAME_GAP, iconPx, named as naming } from "./shared/session-line.js";
 import { harnessIcon } from "./shared/app-icon.js";
-import { ICON, TEXT, dress, lookOf, mix } from "./shared/look.js";
+import { LEAD_TALL, ICON, TEXT, dress, lookOf, mix } from "./shared/look.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leavePx, leaveWords } from "./shared/leave.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { DRIFT, NO_FILL, PICK, checkOver, lifted, lightsWords, lit } from "./shared/motion.js";
@@ -831,6 +831,7 @@ export function needs(t, view, cx) {
           .items_baseline()
           .gap(LEAVE_GAP)
           .text_size(LEAD)
+          .line_height(LEAD_TALL)
           .text_color(t.muted)
           .map(tipOn(t, "can-go", can.tip))
           .child(div().flex_none().font_semibold().text_color(t.foreground).child(can.lead))
@@ -838,6 +839,7 @@ export function needs(t, view, cx) {
       : div()
           .map((e) => (beside ? e.min_w(0).truncate() : e.flex_none()))
           .text_size(LEAD)
+          .line_height(LEAD_TALL)
           .text_color(t.muted)
           .child(pretty(stands) || BLANK));
   if (needs && !needs.stale)

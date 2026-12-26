@@ -557,6 +557,21 @@ test("an icon beside a capital that runs into a letter with a tail is measured t
   assert.equal(offLine(leaves).length, 1);
 });
 
+// Words with no line height of their own land a pixel high everywhere, so nothing said so while each icon was only held to itself.
+test("an icon that fills its box and is a pixel low everywhere is found, and one whose shape is off its middle isn't", () => {
+  const rows = (tall, by) =>
+    ["H", "I", "K", "D"].flatMap((says, i) => [
+      leaf(2 * i, "icon", "mods/x/fox.svg", [[2, 4 + i * 20 + by, 10, tall]], { row: [i] }),
+      leaf(2 * i + 1, "words", says, [[16, 4 + i * 20 + (tall - 10) / 2, 6, 10]], { row: [i] }),
+    ]);
+  const at = (leaves) => (ink(lit(30, 90, leaves), leaves), offLine(leaves).map(({ says }) => says));
+  assert.deepEqual(at(rows(14, 1)), ["fox.svg is 1.0px lower beside “H” than their middle, and in 3 more places"]);
+  assert.deepEqual(at(rows(14, 0)), []);
+  const figure = rows(14, 2).map((one) => ({ ...one, says: one.says.replace("x/fox", "x/animal-fox-calls") }));
+  assert.deepEqual(at(figure), [], "a figure stands on a line of its own");
+  assert.deepEqual(at(rows(8, 1)), [], "one as low as this has a shape that is, like a bubble with its tail");
+});
+
 test("what's usual for an icon is told by different places, not by one that's drawn often", () => {
   const row = (n, says, by, { part = "p", size = 14 } = {}) => [
     leaf(n, "icon", "mods/x/bell.svg", [[2, 2 + n * 8 + by, 10, 10]], { part, row: [n] }),

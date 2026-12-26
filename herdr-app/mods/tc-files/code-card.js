@@ -4,7 +4,7 @@
 import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { settings } from "herdr";
-import { TEXT, lookOf, raised } from "./shared/look.js";
+import { LINE_TALL, TEXT, lookOf, raised } from "./shared/look.js";
 import { GONE_MS, NEXT, pop } from "./shared/motion.js";
 import { copiesPlainly } from "./shared/pretty.js";
 
@@ -94,7 +94,7 @@ export class CodeCard {
             .bg(t.popover)
             .map(raised.menu)
             .text_size(TEXT)
-            .line_height(1.45)
+            .line_height(LINE_TALL)
             .text_color(t.foreground)
             .on_size_change((size, cx) => this.sized(now, size.height, cx))
             .child(now.draw(t)),

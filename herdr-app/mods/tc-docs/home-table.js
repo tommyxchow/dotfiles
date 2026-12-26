@@ -8,7 +8,7 @@ import { openDoc } from "./shared/docs-open.js";
 import { figures } from "./shared/figures.js";
 import { day, duration } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
-import { ICON, TEXT, lookOf, shortCorner } from "./shared/look.js";
+import { LEAD_TALL, ICON, TEXT, lookOf, shortCorner } from "./shared/look.js";
 import { lightsWords, lit } from "./shared/motion.js";
 import { projectOf } from "./shared/projects.js";
 import { sinceOf, whereIn } from "./shared/steps-view.js";
@@ -165,7 +165,7 @@ const CELLS = {
                 div()
                   .id(`name-${row.id}`)
                   .min_w(0)
-                  .line_height("20px")
+                  .line_height(LEAD_TALL)
                   .truncate()
                   .when(Boolean(row.app), (el) => el.text_ellipsis_middle())
                   .text_size(LEAD)
@@ -180,7 +180,7 @@ const CELLS = {
                   .child(lead),
               )
               .when(Boolean(place), (el) =>
-                el.child(whoWords(t, div().flex_none().mt(LOWER).line_height("20px")).child(place)),
+                el.child(whoWords(t, div().flex_none().mt(LOWER).line_height(LEAD_TALL)).child(place)),
               ),
           )
           .when(Boolean(under), (el) =>

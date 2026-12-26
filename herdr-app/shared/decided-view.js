@@ -5,7 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { capital, listOf, shownLetter, toldIn } from "./decision.js";
-import { ICON, TEXT, lookOf } from "./look.js";
+import { ICON, LINE_HIGH, TEXT, lookOf } from "./look.js";
 import { pretty } from "./pretty.js";
 
 // The one that also says a sent answer went, here and in Docs.
@@ -91,7 +91,7 @@ export function choiceRows(t, one, at, words = (text) => div().line_height(`${at
 }
 
 // An Activity entry's answers, whole, but for a question its title has already asked, or null for one that isn't a list of them, whose own words are shown then.
-export function answersStory(t, entry, { size = TEXT, high = Math.round(size * 1.45), gap = 6 } = {}) {
+export function answersStory(t, entry, { size = TEXT, high = LINE_HIGH, gap = 6 } = {}) {
   const answers = toldIn(entry);
   if (!answers) return null;
   const said = answers.length === 1 && entry.title.endsWith(answers[0].title),

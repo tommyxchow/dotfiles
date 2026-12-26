@@ -16,7 +16,7 @@ import { appIcon } from "./app-icon.js";
 import { lineCounts } from "./figures.js";
 import { CODE_TEXT, codeWords } from "./code-font.js";
 import { CARD_ROOM, CardParts, tooLong } from "./hover-card.js";
-import { ICON, TEXT } from "./look.js";
+import { ICON, LINE_HIGH, LINE_TALL, TEXT } from "./look.js";
 import { forChat } from "./for-chat.js";
 import { fullBar } from "./full-bar.js";
 import { called, toldAs } from "./hq.js";
@@ -39,7 +39,7 @@ import { taskWords, whoWords } from "./names.js";
 import { besides, dressedAs, namesOf } from "./who.js";
 
 // `LEAD` is the size of what an agent is for, a step over the words around it, and `LINE` how tall a line of a card's words is.
-export const LINE = 19;
+export const LINE = LINE_HIGH;
 const GAP = 8,
   FOOT_GAP = 4, // Between its lines of facts, as between those of what it used (spent.js), so they read as one group.
   LEAD = 14;
@@ -277,8 +277,8 @@ export const cardWords = (t, id, title, words, { color = t.foreground, copies = 
       ),
     );
 
-// Each part of a branch up to a slash or a dash is its own, so a long one goes on to the next line there. 1.45 is the card's own line height
-// (hover-card.js), kept at the smaller size so the line stays as tall as the others.
+// Each part of a branch up to a slash or a dash is its own, so a long one goes on to the next line there, each as tall as the
+// card's own lines (hover-card.js).
 function withCode({ says, code }) {
   if (!code || !says.endsWith(code)) return pretty(says);
   const inCode = codeWords(),
@@ -291,13 +291,7 @@ function withCode({ says, code }) {
       code
         .match(/[^/-]*[/-]?/g)
         .filter(Boolean)
-        .map((part) =>
-          div()
-            .max_w("100%")
-            .map(inCode)
-            .line_height((1.45 * TEXT) / CODE_TEXT)
-            .child(part),
-        ),
+        .map((part) => div().max_w("100%").map(inCode).line_height(LINE_TALL).child(part)),
     );
 }
 

@@ -5,7 +5,7 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { hung, textButton } from "./shared/buttons.js";
-import { ROW } from "./shared/look.js";
+import { LEAD_TALL, ROW } from "./shared/look.js";
 import { REVIEWS, reviewCard, waitSays } from "./shared/review-card.js";
 import { pullMark } from "./shared/titles.js";
 import { heading, icon, pressable, rows, section } from "./home-parts.js";
@@ -46,6 +46,7 @@ function drawn(t, { list, at, cards, clicks }) {
                 .min_w(0)
                 .truncate()
                 .text_size(LEAD)
+                .line_height(LEAD_TALL)
                 .font_medium()
                 .text_color(t.foreground)
                 .child(review.name),

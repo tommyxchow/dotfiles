@@ -6,7 +6,7 @@ import { textButton } from "./shared/buttons.js";
 import { NEW, changedDot, unreadDot as dot } from "./shared/changed.js";
 import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
-import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
+import { LEAD_TALL, ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lights, lit, shy } from "./shared/motion.js";
 import { inRepo, showOnly } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
@@ -57,6 +57,7 @@ export function heading(t, id, name, many = null, more = null, says = null) {
     .flex_none()
     .items_center()
     .text_size(LEAD)
+    .line_height(LEAD_TALL)
     .when(Boolean(more), (e) => e.mx(-REACH).px(REACH).on_hover(t.motion.hovering(by)))
     .map(tipOn(t, by, says))
     .child(lead.gap(8).flex_none().items_center().children(words))

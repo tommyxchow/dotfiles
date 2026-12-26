@@ -51,7 +51,7 @@ import { keeps } from "./keeps.js";
 import { hasRoom } from "./shared/lists.js";
 import { textPx } from "./shared/lines.js";
 import { isPutAway } from "./shared/request-do.js";
-import { TEXT } from "./shared/look.js";
+import { LINE_TALL, TEXT } from "./shared/look.js";
 import { NEXT } from "./shared/motion.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { SIDEBAR, expanded, findNode } from "./shared/sidebar.js";
@@ -1112,6 +1112,7 @@ export class HomePage {
       .relative()
       .size_full()
       .text_size(TEXT)
+      .line_height(LINE_TALL)
       .text_color(t.foreground)
       .child(
         this.rest
