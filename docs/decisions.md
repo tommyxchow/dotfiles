@@ -147,8 +147,19 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   (2026-12-21), so one model is both the daily driver and the top one, and HQ runs on it too
   (my pick, 2026-12-23). HQ runs at `high`, since I bring it my tougher
   questions (2026-12-23, open to a veto): `restart.sh` passes it, and keeps
-  one I picked by hand. It was `medium`, as its steps are mostly short relays. Fable is
-  a second opinion, and the step up when Opus falls short. They also follow
+  one I picked by hand. It was `medium`, as its steps are mostly short relays.
+  Fable is only for a worker I name it for, or a second opinion I ask it for
+  (2026-12-26), since I probably won't
+  use it again until Fable 5.3 is out, and this is looked at again then. A task
+  that falls short on Opus goes a level up in effort, or is built another way.
+  Read 2026-12-26, score and cost per task: Opus 5.6 has 58.7 at $1.44 on
+  `low`, 58.9 at $1.62 on `medium` and 61.2 at $2.20 on `high`, and Sonnet 5.6
+  has 49.1 at $0.74 on `medium` and 54.2 at $1.42 on `high`.
+  **On trial since 2026-12-26: Sonnet at `medium` for small jobs a test can
+  prove.** Six of them are held against Opus workers on the same kind of work.
+  Sonnet stays if its jobs cost less, the review by Opus included, with no more
+  rework, as the trial above counts it. Else its line in `dispatch.md` comes out.
+  The pairings also follow
   Anthropic's effort docs (2026-11-15): Haiku runs at
   `high`, not the `xhigh` those numbers favored, because Anthropic's notes
   say Haiku at `xhigh` can end a turn with no visible text, which reaches
