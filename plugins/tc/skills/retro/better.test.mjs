@@ -108,6 +108,17 @@ test("what may be back is a finished one before it that shares its rare words, a
   );
 });
 
+test("only the ten closest of what may be back are listed, the closest first", () => {
+  const asks = Array.from({ length: 15 }, (_, i) => [
+    ask(i + 1, 5, { title: `Topic${i} breaks` }),
+    ask(i + 101, 10.1, { title: `Topic${i} breaks differently${i}` }),
+  ]).flat();
+  asks.push(ask(50, 6, { title: "Hex cuts out" }), ask(150, 10.2, { title: "Hex cuts out" }));
+  const pairs = mayBeBack(asks, window);
+  assert.equal(pairs.length, 10);
+  assert.deepEqual([pairs[0].ask.number, pairs[0].old.number], [150, 50]);
+});
+
 test("who saw a flaw first is the retro's own count for that day, or nothing", () => {
   const trend = "- 2026-12-24 (5am) · corrections 85 · look: we 9, user 3\n- 2026-12-25 · corrections 2\n";
   assert.deepEqual(seenFirst(trend, "2026-12-24"), { of: 12, value: 25 });
