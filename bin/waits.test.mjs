@@ -4,9 +4,20 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path";
 import test from "node:test";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
-import { waitOf, waitedDays } from "./waits.mjs";
+import { readInto, waitedDays } from "./waits.mjs";
 
 test("a loop round a sleep is a wait for as long as it took, and a sleep in a command that works only for its own seconds", () => {
+  const waitOf = (command, seconds) => {
+    const lines = [
+      { type: "tool_use", id: "a", input: { command } },
+      { type: "tool_result", tool_use_id: "a" },
+    ].map((part, i) =>
+      JSON.stringify({ timestamp: new Date(1000 + i * seconds * 1000), message: { content: [part] } }),
+    );
+    const { days } = readInto({ days: {}, open: {} }, lines, () => 0);
+    const [wait] = Object.entries(days[0].waits);
+    return wait ? { kind: wait[0], seconds: wait[1] } : null;
+  };
   const loop = 'for i in $(seq 50); do grep -q exited "$O/b1.output" && break; sleep 1; done; cat $O/b1.output';
   assert.deepEqual(waitOf(loop, 42), { kind: "a job they started", seconds: 42 });
   assert.deepEqual(waitOf("herdr-app/try.sh up $S/w; sleep 4; herdr-app/try.sh shot $S/w a.png", 30), {

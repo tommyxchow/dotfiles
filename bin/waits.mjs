@@ -47,7 +47,6 @@ function planOf(command) {
   };
 }
 const held = (plan, seconds) => plan && { kind: plan.kind, seconds: Math.min(seconds, plan.seconds ?? seconds) };
-export const waitOf = (command, seconds) => held(planOf(command), seconds);
 
 // Adds what these lines hold to one transcript's `kept`: { days: { "<day's start>": { all: seconds in commands, waits: { kind:
 // seconds } } }, open: { id: [when, plan] } }, where `open` are the commands with no answer yet. A command can have a key in it, so
