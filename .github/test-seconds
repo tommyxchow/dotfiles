@@ -33,9 +33,13 @@
 35 bin/phone-picks.test.mjs
 35 plugins/tc/skills/hq/finished-workers-asks.test.sh
 31 herdr-app/try-starts.test.sh
+30 herdr-app/test/any-order.test.mjs
+30 herdr-app/test/any-order-more.test.mjs
+30 herdr-app/test/every-press-inbox.test.mjs
 29 herdr-app/install-mods.test.sh
 28 herdr-app/mods/tc-side/sections.test.mjs
 26 herdr-app/mods/tc-changes/reader-view.test.mjs
+15 herdr-app/test/every-press-home.test.mjs
 2 herdr-app/mods/tc-side/town.test.mjs
 24 bin/phone-doc.test.mjs
 24 plugins/tc/skills/hq/inbox-check.test.sh
