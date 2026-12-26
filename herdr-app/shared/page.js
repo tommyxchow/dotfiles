@@ -406,7 +406,7 @@ export function withButton(
 // - `side`, { handle, from, to }, is the part of the piece's text to show where it scrolls, like a match far along a line.
 //   The handle's `scroll_to_item(1)` goes to it.
 // - `gone`, { lines, veil, without }, is the lines that aren't in it any more, each [from, to] in the piece's text. `without` is the block, its
-//   `marks` and `code` with none of them.
+//   `marks`, `code` and `onSelect` with none of them.
 // - `colors` gives its code's colors for how many letters a line has room for, and null while there are none.
 const CODE_PAD = 13,
   CODE_ABOVE = 15, // What Herdr has above its code, past its own edge, and the size it sets it in: neither grows with the window's zoom.
@@ -465,7 +465,7 @@ function codeBox(t, id, block, width, page, its, marks, onLink, onSelect) {
       { ...its, ...gone.without.code, gone: null },
       gone.without.marks,
       onLink,
-      onSelect,
+      gone.without.onSelect ?? onSelect,
     );
   if (spots && heard) {
     // Each line is a whole number of the screen's pixels.
@@ -480,7 +480,12 @@ function codeBox(t, id, block, width, page, its, marks, onLink, onSelect) {
       TextView.markdown(id, block.text.slice(0, fence) + block.text.slice(fence + named))
         .selectable(true)
         .on_link_click(onLink)
-        .when(Boolean(onSelect), (e) => e.on_selection_change(onSelect)),
+        .when(Boolean(onSelect), (e) =>
+          e.on_selection_change((found, cx) => {
+            const its = found?.range; // Counted in the block as it's written, with what its first line names.
+            onSelect(its ? { ...found, range: { start: its.start + named, end: its.end + named } } : found, cx);
+          }),
+        ),
     );
   // Herdr's own edge around the code is cut off, and some of the space above it, which the row has.
   const body = div()

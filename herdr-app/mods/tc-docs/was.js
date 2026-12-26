@@ -2,9 +2,10 @@
 // out. docs.js knows what changed from the short keys of each line, which can't say what a line was, so this one needs the old text
 // (old-texts.js). It only compares: how long a change counts as new isn't decided here.
 
+import { codeOf } from "./shared/markdown.js";
 import { adviceIn } from "./shared/questions.js";
 import { cellWords, codeWords, saidBy, shown } from "./shown.js";
-import { wovenTable } from "./woven.js";
+import { setIn, wovenTable } from "./woven.js";
 
 const LETTERS = /[\p{L}\p{N}]/u;
 const bare = (text) => text.replace(/\s+/g, " ").trim();
@@ -125,8 +126,9 @@ function changedRun(a, b, isCode) {
   const parts = [];
   let i = 0,
     j = 0;
-  const keysOf = (list) => list.map(({ key }) => key);
-  for (const [x, y] of [...inBoth(keysOf(a), keysOf(b)), [a.length, b.length]]) {
+  const keysOf = (list) => list.map(({ key }) => key),
+    kept = inBoth(keysOf(a), keysOf(b));
+  for (const [x, y] of [...kept, [a.length, b.length]]) {
     if (x > i || y > j) parts.push({ i, x, j, y });
     i = x + 1;
     j = y + 1;
@@ -218,7 +220,7 @@ function changedRun(a, b, isCode) {
   }
   // The same words that go somewhere else now.
   if (!isCode)
-    for (const [x, y] of inBoth(keysOf(a), keysOf(b))) {
+    for (const [x, y] of kept) {
       const [old, its] = [a[x], b[y]];
       if (!old.url || !its.url || old.url === its.url || out.some(({ from, to }) => its.from >= from && its.to <= to))
         continue;
@@ -376,12 +378,17 @@ const familyOf = ({ kind }) => (kind === "h3" ? "h2" : kind);
 // The number an item has goes by those over it, and another bullet is the same item.
 const MARK = /^([ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]+/gm;
 const keyOf = (piece) =>
-  `${familyOf(piece)}|${(piece.kind === "text" ? piece.text.replace(MARK, "$1- ") : piece.text).replace(/\s+/g, " ").trim()}`;
-const wordsIn = (text) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  piece.kind === "text" && RULER.test(piece.text)
+    ? "ruler"
+    : `${familyOf(piece)}|${(piece.kind === "text" ? piece.text.replace(MARK, "$1- ") : piece.text).replace(/\s+/g, " ").trim()}`;
+// One sign is a word of its own in Japanese and Chinese, which have no spaces.
+const WIDE = /[\u2e80-\u9fff]/,
+  EACH = /[\p{scx=Hani}\p{scx=Hira}\p{scx=Kana}]|[\p{L}\p{N}]+/gu;
+const wordsIn = (text) => text.toLowerCase().match(WIDE.test(text) ? EACH : /[\p{L}\p{N}]+/gu) ?? [];
 // How much two pieces share, from 0 to 1, by their words in any order.
-export function alike(one, other) {
+export const alike = (one, other) => alikeWords(wordsIn(one), wordsIn(other));
+function alikeWords(a, b) {
   const left = new Map();
-  const [a, b] = [wordsIn(one), wordsIn(other)];
   for (const word of a) left.set(word, (left.get(word) ?? 0) + 1);
   let both = 0;
   for (const word of b)
@@ -398,9 +405,18 @@ const ENOUGH = { text: 0.45, code: 0.3, table: 0.25, image: 0.5, h2: 0.4, front:
 function* pairedIn(old, now, olds, news, follows) {
   if (!olds.length || !news.length || olds.length * news.length > 900) return []; // A doc written anew, where a pair would be chance.
   const only = (list, all, family) => list.filter((i) => familyOf(all[i]) === family).length === 1;
+  // What an item says itself. One that says the same is that item, whatever is under it now.
+  const ownOf = ({ kind, text }) =>
+      kind === "text" && text.includes("\n") ? keyOf({ kind, text: text.split("\n", 1)[0] }) : null,
+    owns = new Map([...olds.map((i) => [old[i], ownOf(old[i])]), ...news.map((j) => [now[j], ownOf(now[j])])]);
+  const isOwn = (one, other) => {
+    const [a, b] = [owns.get(one), owns.get(other)];
+    return Boolean(a ?? b) && (a ?? keyOf(one)) === (b ?? keyOf(other));
+  };
   const score = (i, j) => {
     const family = familyOf(now[j]);
     if (familyOf(old[i]) !== family) return 0;
+    if (isOwn(old[i], now[j])) return 1.5;
     const same = alike(old[i].text, now[j].text),
       alone = (family === "h2" || family === "image") && only(olds, old, family) && only(news, now, family);
     return same >= ENOUGH[family]
@@ -436,13 +452,21 @@ function* pairedIn(old, now, olds, news, follows) {
 
 // Lines of code: a line that became another has its own words marked and says which it was (`over`), a new one is marked whole, and `rows` are
 // lines that were taken out right over the one at `at`.
+const FENCE = /^\s*(?:`{3,}|~{3,})/;
 function changedCode(was, now) {
-  const a = was.split("\n"),
-    b = now.split("\n"),
+  const [a, b] = [was, now].map((text) => text.split("\n")),
     out = [];
   let i = 0,
     j = 0,
     start = 0;
+  // The lines around the code are none of it, and what it's written in only colors it.
+  if (FENCE.test(a[0]) && FENCE.test(b[0])) {
+    const [had, has] = [was, now].map((text) => codeOf({ text }).file);
+    if (had !== has) out.push({ from: 0, to: 0, was: "", small: false, renamed: had, old: null });
+    a.shift();
+    start = b.shift().length + 1;
+    for (const lines of [a, b]) if (FENCE.test(lines.at(-1) ?? "")) lines.pop();
+  }
   const step = () => (start += b[j++].length + 1);
   const lost = (rows) => {
     if (!rows.some((row) => row.trim())) return;
@@ -503,12 +527,12 @@ const inCell = (cell) => saidBy(cellWords(cell?.text ?? "")),
       .join("");
 // A table by its cells, going by the names over its columns and the first cell of each row. A new row is marked whole, as `row`. `rows` are the
 // rows and columns that went, in words, `order` says that what stayed stands in another order, and `woven` is the table with all of that in it.
-function changedTable(was, now) {
+function* changedTable(was, now) {
   const rowsOf = (text) => {
     let at = 0;
     return text.split("\n").map((row) => {
       const cells = cellsOf(row),
-        its = { row, at, cells, first: inCell(cells[0]) };
+        its = { row, at, cells };
       at += row.length + 1;
       return its;
     });
@@ -536,9 +560,11 @@ function changedTable(was, now) {
   // Which row was which: the same ones first, then those that start alike, and then any that are nearly the same, each with the most alike.
   const left = a.slice(1),
     became = new Map([[b[0], a[0]]]),
-    pair = (which) => {
+    pair = function* (which) {
+      let looked = 0;
       for (const one of b)
         if (!became.has(one) && left.length) {
+          if (++looked % 8 === 0) yield;
           const at = which(one);
           if (at >= 0) became.set(one, left.splice(at, 1)[0]);
         }
@@ -547,29 +573,40 @@ function changedTable(was, now) {
       let best = -1,
         top = 0;
       for (const [at, other] of left.entries()) {
-        const same = fits(other) ? 0.01 + alike(other.row, one.row) : 0;
+        const same = fits(other) ? 0.01 + alikeWords(wordsOf(other), wordsOf(one)) : 0;
         if (same > top) [best, top] = [at, same];
       }
       return [best, top];
     };
-  pair((one) => left.findIndex(({ row }) => row === one.row));
-  pair((one) => (one.first ? most(one, (other) => other.first === one.first)[0] : -1));
-  pair((one) => {
+  // The very same ones first, by a look at each once.
+  const same = new Map();
+  for (const one of a.slice(1)) same.set(one.row, [...(same.get(one.row) ?? []), one]);
+  for (const one of b) if (!became.has(one) && same.get(one.row)?.length) became.set(one, same.get(one.row).shift());
+  const taken = new Set(became.values());
+  left.splice(0, left.length, ...left.filter((one) => !taken.has(one)));
+  yield;
+  const firstOf = (one) => (one.first ??= inCell(one.cells[0])),
+    wordsOf = (one) => (one.words ??= wordsIn(one.row));
+  yield* pair((one) => (firstOf(one) ? most(one, (other) => firstOf(other) === firstOf(one))[0] : -1));
+  yield* pair((one) => {
     const [at, same] = most(one, () => true);
     return same > 0.6 ? at : -1;
   });
   const out = [];
+  let looked = 0;
   for (const one of b) {
     const { at, cells } = one,
       its = became.get(one);
+    if (++looked % 8 === 0) yield;
     if (!its) {
       if (cells.length)
         out.push({ from: at + cells[0].from, to: at + cells.at(-1).to, was: "", small: false, row: true });
       continue;
     }
     for (const [i, cell] of cells.entries()) {
-      const old = from[i] >= 0 ? its.cells[from[i]] : null,
-        [was, text] = [old, cell].map(inCell);
+      const old = from[i] >= 0 ? its.cells[from[i]] : null;
+      if (old?.text === cell.text) continue;
+      const [was, text] = [old, cell].map(inCell);
       if (keyIn(old) === keyIn(cell)) continue;
       const same = was === text, // Called off, or a link that goes elsewhere.
         small = !same && Boolean(was) && isSmall(was, text);
@@ -597,7 +634,7 @@ function changedTable(was, now) {
     out,
     rows,
     order,
-    woven: out.length ? wovenTable(now, { a, b, from, columns, became, left, parts: out }) : null,
+    woven: out.length ? yield* wovenTable(now, { a, b, from, columns, became, left, parts: out }) : null,
   };
 }
 
@@ -677,24 +714,24 @@ export function* changeSteps(old, now) {
   const joinedWith = new Map(), // More of `old` that one of `now` was,
     splitFrom = new Map(), // the ones after one that was split, by the one that's first,
     turned = new Map(); // and what one was that's another kind of piece now.
-  const both = (list, all) => list.map((n) => all[n].text).join(" ");
+  // The words of several, without the bullet each had.
+  const both = (list, all) =>
+    list.map((n, k) => (k ? shown(all[n].text).map(({ body }) => body.trim()) : [all[n].text]).join(" ")).join(" ");
+  const isAlone = ({ text }) => !text.includes("\n") || shown(text).length === 1;
   for (const [olds, news] of gaps) {
     // Two that were one, or one that was two: the pair says all the other has too.
     for (const j of news) {
       const i = became.get(j);
-      if (
-        i === undefined ||
-        !olds.includes(i) ||
-        !isWords(now[j]) ||
-        shown(old[i].text).length > 1 ||
-        shown(now[j].text).length > 1
-      )
-        continue;
+      if (i === undefined || !olds.includes(i) || !isWords(now[j]) || !isAlone(old[i]) || !isAlone(now[j])) continue;
       const grown = (n, all, known, alone, whole) => {
         let run = [n],
           best = alone;
         for (const by of [1, -1])
-          for (let k = n + by; run.length < MOST_PARTS && all[k] && isWords(all[k]) && !known.has(k); k += by) {
+          for (
+            let k = n + by;
+            run.length < MOST_PARTS && all[k] && isWords(all[k]) && isAlone(all[k]) && !known.has(k);
+            k += by
+          ) {
             const more = by > 0 ? [...run, k] : [k, ...run],
               same = alike(both(more, all), whole);
             if (same < best + 0.03) break;
@@ -722,16 +759,19 @@ export function* changeSteps(old, now) {
     for (const [one, many, all, every, isNow] of [
       [news2, olds2, now, old, true],
       [olds2, news2, old, now, false],
-    ])
-      for (const n of one) {
+    ]) {
+      const runs = runsIn(many)
+        .filter((run) => run.length > 1 && run.every((k) => every[k].kind === "text"))
+        .map((run) => ({ run, words: wordsIn(both(run, every)) }));
+      yield;
+      for (const n of runs.length ? one : []) {
         if (all[n].kind !== "table" && all[n].kind !== "text") continue;
-        const run = runsIn(many).find(
-          (run) =>
-            run.length > 1 &&
-            run.every((k) => every[k].kind === "text") &&
-            alike(both(run, every), all[n].text) >= TURNED &&
-            !run.some((k) => (isNow ? used : became).has(k)),
-        );
+        const words = wordsIn(all[n].text),
+          { run } =
+            runs.find(
+              ({ run, words: theirs }) =>
+                alikeWords(theirs, words) >= TURNED && !run.some((k) => (isNow ? used : became).has(k)),
+            ) ?? {};
         if (!run) continue;
         if (isNow) {
           turned.set(n, run);
@@ -743,6 +783,7 @@ export function* changeSteps(old, now) {
           became.set(run[0], n);
         }
       }
+    }
   }
   // One that moved and was reworded too, by the words that hardly any other has.
   const byWord = new Map(),
@@ -802,7 +843,7 @@ export function* changeSteps(old, now) {
     let parts = null;
     if (its && !turned.has(n) && its.kind === piece.kind) {
       if (piece.kind === "table") {
-        const found = changedTable(its.text, piece.text);
+        const found = yield* changedTable(its.text, piece.text);
         parts = found?.out ?? null;
         tables[n] = found?.woven ?? null;
         if (found?.order && !movedFrom.has(n)) {
@@ -827,17 +868,132 @@ export function* changeSteps(old, now) {
     pieces[n] = marks[n] = [];
     if (its) whole[n] = (turned.get(n) ?? [i]).map((k) => kept(old[k]));
   }
+  const news = marks.flatMap((parts, n) => (parts && now[n].kind === "text" ? [n] : [])),
+    olds = free(old, used).filter((n) => old[n].kind === "text" && !RULER.test(old[n].text)),
+    left = new Map(), // The lines of what went.
+    // Only where one of them has others under it.
+    isSet =
+      news.some((n) => UNDER.test(now[n].text) || marks[n].some(({ rows }) => rows)) ||
+      olds.some((n) => UNDER.test(old[n].text));
+  if (isSet && news.length)
+    for (const n of olds) {
+      left.set(n, shown(old[n].text));
+      yield;
+    }
+  const set = isSet && news.length ? yield* setElsewhere(now, marks, whole, left) : new Map();
+  for (const [n, { parts, saved }] of set) {
+    changed -= saved;
+    marks[n] = parts;
+    pieces[n] = parts?.map(({ from, to }) => [from, to]) ?? null;
+  }
   const isStill = new Map(stayed.map(([i, j]) => [i, j]));
   for (const [olds] of gaps)
     for (const i of olds) for (const [j, was] of became) if (was === i && !movedFrom.has(j)) isStill.set(i, j);
   let over = 0;
   for (const [n, piece] of old.entries()) {
     if (isStill.has(n)) over = isStill.get(n) + 1;
-    else if (!used.has(n) && piece.text.trim()) gone.set(over, [...(gone.get(over) ?? []), kept(piece)]);
+    else if (!used.has(n) && piece.text.trim() && !RULER.test(piece.text)) {
+      const rows = left.get(n),
+        its =
+          rows && rows.length < shown(piece.text).length ? { kind: "text", text: linesOf(piece.text, rows) } : piece;
+      if (!rows || rows.length) gone.set(over, [...(gone.get(over) ?? []), kept(its)]);
+    }
   }
   const moved = movesOf(old, now, stayed, movedFrom);
+  for (const [n, { isWhole }] of set)
+    if (isWhole) moved.set(n, { way: "place", from: null, quiet: Boolean(set.get(n - 1)?.isWhole) });
   for (const n of moved.keys()) pieces[n] ??= LOST;
   return { pieces, marks, whole, before, tables, moved, gone, share: all ? changed / all : 0 };
+}
+const UNDER = /\n[ \t]+(?:[-*+]|\d{1,9}[.)])[ \t]/;
+const RULER = /^\s*([-*_])(?:[ \t]*\1){2,}\s*$/; // A line across the page, which says nothing.
+// Some lines of a piece, by themselves.
+const linesOf = (text, rows) => {
+  const all = shown(text),
+    leads = setIn(rows);
+  return rows
+    .map((row, i) => {
+      const end = (all.find(({ at }) => at > row.at)?.at ?? text.length + 1) - 1;
+      return leads[i] + text.slice(row.at + row.lead.length, end);
+    })
+    .join("\n");
+};
+// An item set in under another one, or one that came out from under it, is neither new nor gone. `left` has the lines of each item that went, and
+// loses those that are somewhere. Gives what's left to say of each piece that has one: its `parts`, how many letters aren't new after all, and
+// whether all of it was somewhere else.
+function* setElsewhere(now, marks, whole, left) {
+  const out = new Map(),
+    went = new Map(),
+    keep = (row, lost) => {
+      if (wordsIn(row.said).length > 1) went.set(row.key, [...(went.get(row.key) ?? []), { row, lost }]);
+    };
+  for (const [n, rows] of left)
+    for (const row of rows)
+      keep(row, () =>
+        left.set(
+          n,
+          left.get(n).filter((it) => it !== row),
+        ),
+      );
+  for (const [n, parts] of marks.entries())
+    for (const part of (now[n].kind === "text" && parts) || [])
+      for (const row of part.rows ?? [])
+        keep(row, () => {
+          const its = out.get(n) ?? { parts: marks[n], saved: 0, isWhole: false },
+            rows = its.parts.find(({ from, rows }) => from === part.from && rows?.includes(row)).rows,
+            rest = rows.filter((it) => it !== row);
+          out.set(n, {
+            ...its,
+            parts: its.parts.flatMap((it) =>
+              it.rows !== rows
+                ? [it]
+                : rest.length
+                  ? [{ ...it, rows: rest, was: rest.map(({ said }) => said).join("\n") }]
+                  : [],
+            ),
+          });
+        });
+  if (!went.size) return out;
+  for (const [n, parts] of marks.entries()) {
+    if (!parts || now[n].kind !== "text" || whole[n]) continue;
+    const isNew = !parts.length;
+    if (!isNew && !parts.some(({ line }) => line)) continue;
+    yield;
+    const rows = shown(now[n].text),
+      found = new Set();
+    for (const row of rows) {
+      const its =
+        isNew || parts.some(({ line, from }) => line && from === row.from) ? went.get(row.key)?.shift() : null;
+      if (!its) continue;
+      its.lost();
+      found.add(row);
+    }
+    if (!found.size) continue;
+    const has = out.get(n) ?? { parts, saved: 0, isWhole: false },
+      shifts = (row) => ({ from: row.from, to: row.from, was: "", small: true, shifted: true, old: null }),
+      saved = has.saved + [...found].reduce((sum, { said }) => sum + said.length, 0),
+      isWhole = isNew && found.size === rows.filter(({ said }) => said).length;
+    out.set(n, {
+      saved,
+      isWhole,
+      parts: isWhole
+        ? null
+        : isNew
+          ? rows.flatMap((row) =>
+              found.has(row)
+                ? [shifts(row)]
+                : row.said
+                  ? [{ from: row.from, to: row.to, was: "", small: false, line: true, old: null }]
+                  : [],
+            )
+          : has.parts.map((part) => {
+              const row = part.line && rows.find(({ from }) => from === part.from);
+              return row && found.has(row) ? shifts(row) : part;
+            }),
+    });
+  }
+  for (const its of out.values()) if (its.parts && !its.parts.length) its.parts = null;
+  return out;
 }
 // The same picture with other words under it. Another one is all new.
 function changedImage(was, now) {

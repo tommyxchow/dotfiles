@@ -274,6 +274,7 @@ const selects = (words) => (it) => {
       picked: {
         ...{ doc, hash: doc.hash, over: false, at: { x: 300, y: 260 }, y: 0 },
         parts: new Map([[doc.blocks.findIndex(({ text }) => text?.includes(words)) + 1, words]]),
+        olds: new Set(),
       },
     });
   },

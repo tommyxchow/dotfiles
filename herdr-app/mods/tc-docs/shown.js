@@ -6,12 +6,22 @@ import { readRuns } from "./shared/word-boxes.js";
 
 const WORD = "(?:(?<![\\p{L}\\p{N}])[-−+](?=[$€£]?\\p{N}))?[$€£]?[\\p{L}\\p{N}]+(?:['’.,:/_-][\\p{L}\\p{N}]+)*%?",
   // An address, a word with what holds it together, like "don't", "1,200", "12/24", "$65" or "-5%", any space, and any other sign.
-  WORDS = new RegExp(`https?:\\/\\/[^\\s<>]*[^\\s<>.,:;!?'")\\]*_]|${WORD}|\\s+|[^\\s]`, "gu"),
+  WORDS = new RegExp(
+    `https?:\\/\\/[^\\s<>]*[^\\s<>.,:;!?'")\\]*_]|[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+|${WORD}|\\s+|[^\\s]`,
+    "gu",
+  ),
   // In code a sign is as long as it goes, like "!==".
   IN_CODE = new RegExp(`${WORD}|\\s+|[=!<>&|+*/%^~-]+|[^\\s]`, "gu");
+// One sign is a word of its own in Japanese and Chinese, which have no spaces, and so is an emoji with all that's joined to it.
+const MORE = /[\u2e80-\u9fff\u{1f000}-\u{1faff}\u200d]/u,
+  EACH = new RegExp(
+    `(?:\\p{RI}{2}|\\p{Extended_Pictographic}[\\ufe0f\\u{1f3fb}-\\u{1f3ff}]*(?:\\u200d\\p{Extended_Pictographic}[\\ufe0f\\u{1f3fb}-\\u{1f3ff}]*)*)|[\\p{scx=Hani}\\p{scx=Hira}\\p{scx=Kana}]|${WORDS.source}`,
+    "gu",
+  );
 const ITEM = /^([ \t]*)(?:([-*+])|(\d{1,9})([.)]))(?:[ \t]+(?:\[([ xX])\](?=[ \t]))?[ \t]*|$)/,
   QUOTE = /^ {0,3}(?:>[ \t]?)+/,
   TAG = /<!--[\s\S]*?-->|<\/?[a-z][^<>]*>/gi,
+  ADDRESS = /<(https?:\/\/[^\s<>]+|[\w.+-]+@[\w.-]+)>/g, // One in signs of its own, which don't show.
   NAMED = { amp: "&", lt: "<", gt: ">", quot: '"', nbsp: " " };
 const ESCAPED = /[!-/:-@[-`{-~]/;
 const sameMark = (word) => word.replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
@@ -62,7 +72,7 @@ function rowsOf(text, isCell) {
 // The letters of a line as they show, each { c, from, to, run }.
 function lettersOf({ body, src }) {
   // What shows nowhere, though it's no mark of ours: a picture among the words says what's in its brackets, and an address loses its own.
-  const runs = readRuns(body.replace(/!(?=\[)/g, "\v").replace(/<(https?:\/\/[^\s<>]+)>/g, "\v$1\v")),
+  const runs = readRuns(body.replace(/!(?=\[)/g, "\v").replace(ADDRESS, "\v$1\v")),
     letters = [];
   for (const run of runs) {
     const { text, cuts, open } = run,
@@ -100,7 +110,7 @@ function tokensIn(row) {
   const letters = lettersOf(row),
     said = letters.map(({ c }) => c).join(""),
     out = [];
-  for (const { 0: word, index } of said.matchAll(WORDS)) {
+  for (const { 0: word, index } of said.matchAll(MORE.test(said) ? EACH : WORDS)) {
     const first = letters[index],
       { open, url } = first.run,
       struck = open.includes("~~"),

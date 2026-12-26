@@ -365,3 +365,70 @@ test("a long doc with a change in each paragraph is compared in a moment", () =>
     ms = cpuMs(() => assert.equal(whatChanged(doc(3), now).pieces.length, 400));
   assert.ok(ms < 400, `took ${ms}ms`);
 });
+
+const list = (...items) => items.map((text) => ({ kind: "text", text }));
+test("items joined into one say nothing but their own words", () => {
+  for (const [was, now] of [
+    [
+      list("- Buy bread at the shop.", "- Buy milk at the farm."),
+      list("- Buy bread at the shop. Buy milk at the farm."),
+    ],
+    [
+      list("1. Buy bread at the shop.", "2. Buy milk at the farm."),
+      list("1. Buy bread at the shop. Buy milk at the farm."),
+    ],
+    [
+      list("- [x] Buy bread at the shop.", "- [x] Buy milk at the farm."),
+      list("- [x] Buy bread at the shop. Buy milk at the farm."),
+    ],
+  ]) {
+    const { pieces, gone } = whatChanged(was, now);
+    assert.deepEqual([pieces, gone.size], [[null], 0], now[0].text);
+  }
+});
+
+test("an item that was set in under another, or came out again, is neither new nor taken out", () => {
+  const flat = list("- Bring the tent", "- Bring the stove", "- Bring the lamp"),
+    under = list("- Bring the tent\n  - Bring the stove", "- Bring the lamp");
+  const into = whatChanged(flat, under);
+  assert.equal(into.gone.size, 0);
+  assert.deepEqual(
+    into.marks[0].map(({ was, shifted }) => [was, shifted]),
+    [["", true]],
+  );
+  const out = whatChanged(under, flat);
+  assert.equal(out.gone.size, 0);
+  assert.equal(out.marks[0], null, "what it had under it isn't said to be gone");
+  assert.equal(out.moved.get(1)?.way, "place");
+  assert.equal(out.marks[1], null, "and it isn't new");
+  // One with others under it goes in with them.
+  const all = whatChanged(
+    list("- Bring the tent", "- Bring the big stove\n  - Two cans of gas\n  - A box of matches", "- Bring the lamp"),
+    list("- Bring the tent\n  - Bring the big stove\n  - Two cans of gas\n  - A box of matches", "- Bring the lamp"),
+  );
+  assert.deepEqual([all.gone.size, all.marks[0].every(({ shifted }) => shifted)], [0, true]);
+  // A whole list, under a new item over it.
+  const parent = whatChanged(flat, list("- For the camp\n  - Bring the tent\n  - Bring the stove\n  - Bring the lamp"));
+  assert.equal(parent.gone.size, 0);
+});
+
+test("what's left of an item that was set in elsewhere stands as a list of its own", () => {
+  const { gone } = whatChanged(
+    list("- Trip north today\n    - Slice it thin first\n      - By hand", "- Beta two here"),
+    list("- Beta two here\n    - Trip north today"),
+  );
+  assert.deepEqual(
+    [...gone.values()].flat().map(({ text }) => text),
+    ["- Slice it thin first\n  - By hand"],
+  );
+});
+
+test("a line between two parts that went is nothing to read", () => {
+  const other = whatChanged(list("One is here.", "---", "Two is here."), list("One is here.", "***", "Two is here."));
+  assert.deepEqual([other.gone.size, other.pieces.filter(Boolean).length], [0, 0], "nor is one drawn by another sign");
+  const { gone, pieces } = whatChanged(
+    [...list("One is here."), { kind: "rule", text: "---" }, ...list("Two is here.")],
+    list("One is here.", "Two is here."),
+  );
+  assert.deepEqual([gone.size, pieces.filter(Boolean).length], [0, 0]);
+});

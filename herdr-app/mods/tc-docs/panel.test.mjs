@@ -886,6 +886,68 @@ test("advice that moved is crossed out on the choice it left, and marked on the 
   assert.deepEqual(tags(), [], "hidden with the rest");
 });
 
+test("a choice whose name and reason both changed says once what it was", async () => {
+  const doc = (a) =>
+      `# Pick\n\nVerdict: needs you: 1\n\n## 1. Which one?\n\n- **1a. ${a}\n- **1b. Green one.** It's loud.\n\n## Rest\n\nThe last words of it.\n\n${"And a good many more words that stay just as they were. ".repeat(6)}`,
+    { draw } = await reread(
+      "both.md",
+      doc("Red paint.** Calm, and it dries in a day out here."),
+      doc("Blue tiles.** Cold, and it dries in a day out here."),
+    ),
+    said = findAll(draw(), (n) => n.kind === "text_view" && /tiles|Cold/.test(n.arg.text)).map(({ arg }) =>
+      arg.text.replace(/\u200a/g, "").replace(/\u00a0/g, " "),
+    );
+  assert.equal(said.length, 2, said.join("\n"));
+  assert.equal(said.join(" ").match(/Red/g)?.length, 1, said.join("\n"));
+  assert.equal(said.join(" ").match(/Calm/g)?.length, 1, said.join("\n"));
+});
+
+test("a copy from code that's drawn without its old lines has every line there is", async () => {
+  const long = `const words = "三つのランタン ${"and a good many more words that run on ".repeat(6)}";`,
+    doc = (line) => `# Code\n\nTop.\n\n\`\`\`js\nfirst()\n${line}\n${long}\nlast()\n\`\`\`\n\nThe end.`,
+    { docs, draw, cx } = await reread("wraps.md", doc("old(1)"), doc("fresh(2)"));
+  docs
+    .codeAt(
+      docs.doc(),
+      docs.doc().blocks.findIndex(({ kind }) => kind === "code"),
+    )
+    ?.wrap?.click?.(cx);
+  const [el] = findAll(draw(), (n) => n.kind === "text_view" && /first\(\)/.test(n.arg.text)),
+    { text: drawn } = el.arg,
+    [from, to] = [drawn.indexOf("first()"), drawn.indexOf("last()") + 6];
+  el.handlers.on_selection_change(
+    { text: drawn.slice(from, to), range: { start: from, end: to }, position: { x: 200, y: 300 } },
+    cx,
+  );
+  assert.equal(docs.copied(), `first()\nfresh(2)\n${long}\nlast()`);
+});
+
+test("what's copied and commented on beside old words in the card is only what's there", async () => {
+  const doc = (more) =>
+      `# Pick\n\n**TL;DR:**\n\n- Alpha is what we say now in it.\n\n${more}- Gamma stays right where it was all along.\n\n## Rest\n\n${"And a good many more words that stay just as they were. ".repeat(6)}`,
+    { docs, draw, cx } = await reread(
+      "card.md",
+      doc('Some "other" words that go away, all of them, to it.\n\n'),
+      doc(""),
+    ),
+    sweep = (which, words) =>
+      findAll(draw(), (n) => n.kind === "text_view" && which.test(n.arg.text))[0].handlers.on_selection_change(
+        words && { text: words, range: { start: 2, end: 2 + words.length }, position: { x: 200, y: 300 } },
+        cx,
+      ),
+    on = () => docs.quoteAt(docs.doc())?.on;
+  docs.pane ??= { x: 0, y: 0 };
+  sweep(/Alpha/, "what we say now in it.");
+  const alone = on();
+  assert.equal(typeof alone, "number");
+  sweep(/go away/, "Some “other” words");
+  assert.equal(docs.copied(), "what we say now in it.");
+  assert.equal(on(), alone);
+  sweep(/Alpha/, null);
+  sweep(/go away/, "Some “other” words that go away, all of them, to\u00a0it.");
+  assert.equal(docs.copied(), 'Some "other" words that go away, all of them, to it.');
+});
+
 test("what stood there before is beside what changed, and what was taken out leaves a line where it stood", async () => {
   const was = ["# Long", "Top.", "It costs $40 a month.", "We drop this one.", "The last."].join("\n\n"),
     { docs, draw, press, cx } = await reread(
@@ -913,6 +975,22 @@ test("what stood there before is beside what changed, and what was taken out lea
   sweep(line, drawn.replace(/\\|~~/g, "")); // As Herdr says it.
   sweep(findAll(out(), (n) => n.kind === "text_view")[0], "We drop this one.");
   assert.equal(docs.copied(), "It costs $65 a month.");
+  // From inside the old words, Herdr says only where it starts.
+  const from = drawn.indexOf("40");
+  line.handlers.on_selection_change(
+    { text: "40\u200a$65 a month.", range: { start: from, end: drawn.length }, position: { x: 200, y: 300 } },
+    cx,
+  );
+  assert.equal(docs.copied(), "$65 a month.");
+  // And one that ends in them, after a piece that's there, has only that piece.
+  line.handlers.on_selection_change(null, cx);
+  const [first] = findAll(draw(), (n) => n.kind === "text_view" && n.arg.text === "Top.");
+  sweep(first, "Top.");
+  line.handlers.on_selection_change(
+    { text: "40", range: { start: from, end: from + 2 }, position: { x: 200, y: 300 } },
+    cx,
+  );
+  assert.equal(docs.copied(), "Top.");
   press("highlights");
   assert.equal(out(), null, "hidden with the rest");
 });
