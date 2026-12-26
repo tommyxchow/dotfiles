@@ -11,6 +11,11 @@ export function pullOf(link) {
     at = host.toLowerCase();
   return { host: at, repo, number: Number(number), url: `${scheme.toLowerCase()}://${at}/${repo}/pull/${number}` };
 }
+// One address for every way of writing the same pull request, since GitHub takes a repo's name in any capitals.
+export const samePull = (link) => {
+  const { host, repo, number } = pullOf(link) ?? {};
+  return host ? `https://${host}/${repo.toLowerCase()}/pull/${number}` : link;
+};
 
 // "github.com/owner/name" for any way of writing a repo's address, as herdr-app/badge.mjs has it. Only one with a scheme can have a port.
 export const placeOf = (url) =>

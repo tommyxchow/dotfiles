@@ -4097,6 +4097,15 @@ test("a session's finished pull request opens in Changes only while that session
   });
   await say(`pull=${pull} from t2`);
   assert.equal(shown(), null);
+  // A box in Changes that has the keyboard gets no more letters once another change is up.
+  for (const kept of Object.values(globalThis[Symbol.for("tc.typing")] ?? {})) kept.box = null; // An earlier test's.
+  const { KeepTyping } = await loadMod("../shared/keep-typing.js"),
+    keeps = new KeepTyping("tc-changes"),
+    box = { value: () => "", selected_range: () => ({ start: 0, end: 0 }) };
+  keeps.on(box, () => ({}));
+  await say(`pull=${pull} from t1`);
+  assert.equal(shown(), null, "not while a comment is being typed");
+  keeps.off(box);
   await say(`pull=${pull} from t1`);
   assert.equal(shown(), pull);
   await say(`pull=${pull} from t1`);

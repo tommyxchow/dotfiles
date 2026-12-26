@@ -91,7 +91,7 @@ test("a refresh whose git answer hasn't changed leaves the open diff as it is, a
       args.includes("diff") ? { code: 0, stdout: diff, stderr: "" } : { code: 1, stdout: "", stderr: "" },
     readTextFile: async (path) => {
       reads.push(path);
-      return "// a\nconst a = 2;\n";
+      return `// a\n${diff.split("\n+")[1]}`;
     },
   });
   const { default: Panel } = await loadMod("tc-changes/main.js");
@@ -1799,7 +1799,7 @@ async function watchedPanel() {
     }
     return exec(cmd, args, options);
   };
-  host.state.readTextFile = async () => `${git.words}\n`;
+  host.state.readTextFile = async (path) => `${/src.*/.exec(path)[0]} ${git.words}\n`;
   const look = async ({ changed = false } = {}) => {
     // So it's later than the look before it.
     while (Date.now() <= (panel.context.lastStatus ?? 0)) await new Promise((resolve) => setImmediate(resolve));
@@ -2121,7 +2121,7 @@ test("lines just picked keep their box when a draft from elsewhere is waiting", 
   const made = await followingPanel(),
     { panel } = made;
   panel.sel = { path: "src/a.js", a: 3, b: 3 };
-  panel.setDrafts([{ id: "other", words: "from a closed tab", on: null, edit: null }]);
+  panel.setDraftOf("other", { id: "other", words: "from a closed tab", on: null, edit: null });
   await agentSaves(made, MORE);
   assert.deepEqual([panel.selectedRows().map((row) => row.text), panel.draft], [["const b = 3;"], ""]);
   panel.sel = null;
@@ -2277,10 +2277,10 @@ test("a draft that came back stays on its line through a save and another start,
     other = await followingPanel(host.state.shared),
     writes = [];
   for (const { panel: each } of [made, other]) {
-    const { setDrafts } = each;
-    each.setDrafts = function (...args) {
-      writes.push(args[0]);
-      return setDrafts.apply(this, args);
+    const { setDraftOf } = each;
+    each.setDraftOf = function (...args) {
+      writes.push(args[1]);
+      return setDraftOf.apply(this, args);
     };
   }
   await agentSaves(made, MORE);
@@ -2299,14 +2299,12 @@ test("a draft that came back stays on its line through a save and another start,
 test("a draft whose line isn't in the diff yet opens its box once it is", async () => {
   const made = await followingPanel(),
     { panel } = made;
-  panel.setDrafts([
-    {
-      id: "other",
-      words: "why four?",
-      on: { path: "src/a.js", marks: ["+7"], quote: ["+ const c = b * 4;"], side: null, up: false },
-      edit: null,
-    },
-  ]);
+  panel.setDraftOf("other", {
+    id: "other",
+    words: "why four?",
+    on: { path: "src/a.js", marks: ["+7"], quote: ["+ const c = b * 4;"], side: null, up: false },
+    edit: null,
+  });
   panel.restoreTyped();
   assert.equal(panel.sel, null);
   await agentSaves(made, MORE.with(6, "+const c = b * 4;"));
