@@ -1,1 +1,1 @@
-{"at":1798280155101,"step":"plan","since":1798280155101,"done":[],"waits":false,"says":"drawing three shapes for the board on Home"}
+{"at":1798280595653,"step":"build","since":1798280595653,"done":["plan"],"waits":false,"says":"building the board's raised columns"}
