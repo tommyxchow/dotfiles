@@ -2205,6 +2205,194 @@ export const PETS = {
         ...b.aaa.`,
     },
   },
+  monkey: {
+    ink: {
+      a: "#B3A28E",
+      d: "#8C7B69",
+      l: "#DDD2C2",
+      f: "#DE9A94",
+      s: "#F4F7F9",
+      w: "#7FB4D2",
+      v: "#E2F0F5",
+      k: "#2A2726",
+    },
+    near: {
+      stands: `
+        ...aaaaaa..
+        ..aaaaaaaa.
+        ..affaaffa.
+        .faffffffaf
+        .fafkffkfaf
+        ..alffffla.
+        ...llffll..
+        .aaaallla..
+        aaaaallaaa.
+        daaaaaaaaa.
+        d.aaff.aff.`,
+      stride: `
+        d.ffaa.ffa.`,
+      lies: `
+        ...aaaaaa..
+        ..aaaaaaaa.
+        ..affaaffa.
+        .faffffffaf
+        .fafkffkfaf
+        .aalffffla.
+        aaaallffla.
+        daaaalllaa.
+        daaffaaaff.`,
+      faces: `
+        ..aaaaaa..
+        .aaaaaaaa.
+        .affaaffa.
+        faffffffaf
+        fafkffkfaf
+        .alffffla.
+        ..llffll..
+        .aallllaa.
+        aaallllaaa
+        aaaallaaaa
+        .aff..ffa.`,
+      works: `
+        v...ssss...v
+        .v.ssssss.v.
+        v..aaaaaa..v
+        ...ffaaff...
+        .fafkffkfaf.
+        .faffffffaf.
+        ..alffffla..
+        ..llllllll..
+        .aallllllaa.
+        wwvwwwvwwwvw`,
+      "works-b": `
+        .v..ssss..v.
+        v..ssssss..v
+        .v.aaaaaa.v.
+        ...ffaaff...
+        .fafkffkfaf.
+        .faffffffaf.
+        ..alffffla..
+        ..llllllll..
+        .aallllllaa.
+        vwwwvwwwvwww`,
+    },
+    far: {
+      stands: `
+        ..aaaaa.
+        .aaaaaaa
+        .aafaafa
+        .fkffkff
+        ..affffa
+        .aalffl.
+        aaaallaa
+        .aff.ff.`,
+      stride: `
+        .ffa.ff.`,
+      lies: `
+        ..aaaaa.
+        .aaaaaaa
+        .aafaafa
+        .fkffkff
+        aaaffffa
+        aafflffa`,
+      faces: `
+        .aaaa.
+        aaaaaa
+        afaafa
+        fkffkf
+        affffa
+        .lffl.
+        aallaa
+        .f..f.`,
+      works: `
+        .ssssss.
+        .aaaaaa.
+        .afaafa.
+        .fkffkf.
+        .affffa.
+        ..llll..
+        wwvwwvww`,
+      "works-b": `
+        v.ssss.v
+        .aaaaaa.
+        .afaafa.
+        .fkffkf.
+        .affffa.
+        ..llll..
+        vwwvwwvw`,
+    },
+  },
+  turtle: {
+    ink: { s: "#5C4A38", p: "#A07F55", g: "#8FB3A0", l: "#D9DCC0", a: "#7FB4D2", v: "#E2F0F5", k: "#2A2726" },
+    near: {
+      stands: `
+        ...ssss.....
+        .ssppspss...
+        .spsppspsgg.
+        ssppsspssgkg
+        gsssssggsggg
+        g.lggggg....
+        ...ggg......
+        avaaaavaaava`,
+      faces: `
+        ...ssssss...
+        ..spsppsps..
+        .sspggggpss.
+        .sppgggggps.
+        .sskggggkss.
+        ggsggggggsgg
+        gg..gggg..gg
+        avaaaavaaava`,
+      works: `
+        ....gg......
+        ...gggss....
+        .ssgggpss...
+        .spsggpspgg.
+        ssppggpssgkg
+        gssssggssggg
+        g.llllll....
+        avaaaavaaava`,
+      "works-b": `
+        ...ssss.....
+        .ssppspss...
+        .spsppspsgg.
+        ssppsspssgkg
+        gssssssggggg
+        g.llllllggg.
+        ..........gg
+        avaaaavaaava`,
+    },
+    far: {
+      stands: `
+        ..sss...
+        .spspss.
+        sppsppgg
+        gssssgkg
+        ..gggggg
+        .ggg....`,
+      faces: `
+        ..ssss..
+        .sppps..
+        .sggggs.
+        .gkggkg.
+        gggggggg
+        gg.gg.gg`,
+      works: `
+        ..gg....
+        ..ggss..
+        .spggss.
+        sppggpgg
+        gsssggkg
+        ..llgggg`,
+      "works-b": `
+        ..sss...
+        .spspss.
+        sppsppgg
+        gssssgkg
+        ..llgggg
+        .....ggg`,
+    },
+  },
   dragon: {
     ink: { j: "#3E9E86", d: "#2B7363", y: "#DDB850", h: "#AD8650", c: "#EFE6C8", k: "#1D2422" },
     near: {
@@ -2256,9 +2444,9 @@ const HATS = {
   },
 };
 // Swimmers, whose last row up close is the water they're in.
-const SWIMS = new Set(["dolphin", "whale", "narwhal", "octopus"]),
+const SWIMS = new Set(["dolphin", "whale", "narwhal", "octopus", "turtle"]),
   // Those that are too upright, or too deep in the water, for half of one to go down alone.
-  UPRIGHT = new Set([...SWIMS, "koala", "penguin", "gorilla", "seal", "eagle", "kangaroo"]),
+  UPRIGHT = new Set([...SWIMS, "koala", "penguin", "gorilla", "seal", "eagle", "kangaroo", "monkey"]),
   // What an eye is drawn in, where that isn't `k`.
   EYES = { cat: "y", zebra: "e" };
 

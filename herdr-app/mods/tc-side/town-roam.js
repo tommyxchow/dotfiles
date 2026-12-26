@@ -40,8 +40,7 @@ export const SPOTS = {
   far: { x: 126, up: 38, isSea: true },
   open: { x: 146, up: 34, isSea: true },
 };
-export const AT_SEA = new Set(["dolphin", "whale", "narwhal", "octopus", "seal", "penguin"]);
-const AT_FRONT = 40; // In px: the row there is lower than this and every spot is higher.
+export const AT_SEA = new Set(["dolphin", "whale", "narwhal", "octopus", "seal", "penguin", "turtle"]);
 const LATE = 30_000; // Later than that it's no longer news.
 const DIVES = 6; // Steps of the clock a dive takes, half of them where it goes down.
 export const OFTEN = {

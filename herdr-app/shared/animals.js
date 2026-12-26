@@ -42,6 +42,8 @@ export const ANIMALS = {
   narwhal: { tall: 12, low: 2, head: [8.5, 4], works: 15, swims: true },
   eagle: { tall: 15, low: 3, head: [11.5, 0], back: 2, works: 16 },
   kangaroo: { tall: 15, low: 3, head: [12.5, 2], back: 4, works: 16 },
+  monkey: { tall: 15, low: 4, head: [11.5, 0], back: 6 },
+  turtle: { tall: 12, low: 3, head: [15.5, 2], back: 1, works: 13, swims: true },
 };
 // HQ's dragon, longer than any of them, in a square of its own size, 36. It drifts a little over the ground, and each way it looks is there four times
 // (`rippling` in animal-moves.js) for the wave that goes along its body.
@@ -116,6 +118,14 @@ const HEADS = {
   "kangaroo-looks": [11.5, 4],
   "kangaroo-hops": [13.5, 3],
   "kangaroo-lands": [12.5, 6],
+  "monkey-looks": [9.5, 2],
+  "monkey-soaks": [9, 2],
+  "monkey-steams": [9, 2],
+  "turtle-naps": [15.5, 10],
+  "turtle-peeks": [15.5, 10],
+  "turtle-looks": [2.5, 7],
+  "turtle-calls": [15.5, 3],
+  "turtle-strokes": [15.5, 8],
 };
 // The pond one is at on land (`PONDS` in sky.js), or null. One that swims is that much lower in it, in px.
 export const waterOf = (name) => (ANIMALS[name]?.swims ? "swims" : ANIMALS[name]?.shore ? "shore" : null),
