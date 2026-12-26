@@ -44,7 +44,7 @@ Check what would stop while I'm gone, say it in one message, then carry on witho
 
 ## When the work is done
 
-When everything you can do without my input is done, sleep the computer right away, open questions or not, never leaving it to the idle timer. Done means no worker is working, what was pushed is installed with its CI finished, private windows are closed, the board is current, the keep-awake command is stopped, and this message is sent.
+When everything you can do without my input is done, sleep the computer right away, open questions or not, never leaving it to the idle timer. Done means no worker is working, what was pushed is installed with its CI finished, private windows are closed, the board and Today are current, the keep-awake command is stopped, and this message is sent.
 
 Stay awake instead while I'm on my phone or at work, since a sleeping computer cuts me off from HQ, until I say goodnight or that I'm done. Keep an empty `~/.local/state/hq/stay-awake` for just that long, so Home's "You can go" says the computer stays on.
 
@@ -52,10 +52,10 @@ Otherwise make `bash <this skill's folder>/sleep-now.sh` the last call of the tu
 
 ## When I'm back
 
-One message of under a screen, then the Next block with every saved question. Say what's live in words I'd use in the app, then what waits on me, then what nobody checked, which is the honest list: what no one looked at or tried, fixes no reviewer read, and anything you took back out and why. Choices you made for me follow Messages to me in `SKILL.md`: three at most, with the doc that holds the rest.
+One short message that links Today, then the Next block with every saved question. Today has what's live, so say only the biggest change, then what waits on me, then what nobody checked, which is the honest list: what no one looked at or tried, fixes no reviewer read, and anything you took back out and why. Choices you made for me follow Messages to me in `SKILL.md`: three at most, with the doc that holds the rest.
 
 ```
-Everything you asked for is live: the sidebar folds smoothly now, and long docs open without freezing the window.
+Everything you asked for is live, and long docs open without freezing the window. The rest is in Today.
 
 **Waiting on you:** the sign-in `nav-flicker` stopped at, and the two questions below.
 
