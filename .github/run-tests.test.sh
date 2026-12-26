@@ -6,7 +6,7 @@ trap 'cd /; rm -rf "${tmp:?}"' EXIT
 failed=0
 fail() { echo "FAIL  $1"; sed 's/^/        /' <<<"$out"; failed=1; }
 export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
-unset BEFORE CI AT_ONCE
+unset BEFORE CI AT_ONCE TYPES_ELSEWHERE
 mkdir "$tmp/bin"; printf '#!/bin/bash\necho "$*" >>"%s/noted"\n' "$tmp" >"$tmp/bin/slow-steps"; chmod +x "$tmp/bin/slow-steps"; export PATH="$tmp/bin:$PATH"
 git config --global core.autocrlf input
 mkdir -p "$tmp/repo/a" "$tmp/repo/.b" && cd "$tmp/repo" && git init -q || exit 1
