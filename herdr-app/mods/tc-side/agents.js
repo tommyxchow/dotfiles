@@ -1165,6 +1165,7 @@ export class AgentList {
       high: placeOf(form),
       foot: strip.shown?.its.foot ?? null,
       sky: (tall) => strip.sky(wide, tall),
+      falls: (t, tall) => strip.falls(t, wide, tall),
       lives: (where, tall) => strip.lives(where, wide, tall),
       points: (over, cx) => strip.points(over, cx),
       look: (layer) => strip.look(layer, wide),
