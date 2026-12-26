@@ -1754,7 +1754,7 @@ export class Answers {
         why: e?.message ?? String(e),
         text: `Couldn't send to ${called(to.name, to.address)}: ${e?.message ?? e}. Your ${list.length ? `answers${comments.length ? " and comments" : ""}` : "comments"} are still here.`,
       };
-      if (again && !this.pane()) lostTo(whereNow(doc), keys, { to: failed.to, maybe: false }); // The row shows none of it itself.
+      if (again && !this.pane()) lostTo(whereNow(doc), keys, { to: failed.to, maybe: Boolean(e?.maybe), by: "slow" }); // The row shows none of it itself.
       else this.failures.set(doc.key, failed);
       followSends(true);
       ends();

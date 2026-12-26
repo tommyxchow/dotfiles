@@ -889,11 +889,9 @@ test("what hasn't arrived after four seconds says so in place of sent, until it 
 
 test("Send both now ends the draft in the session the answer waits for, once, and sends nothing itself", async (t) => {
   const send = slow(),
-    pressed = [],
-    page = await open({
-      hc: (args) =>
-        args[0] === "keys" ? (pressed.push(args), Promise.resolve({ code: 0, stdout: "", stderr: "" })) : send.hc(args),
-    });
+    page = await open({ hc: send.hc }),
+    from = host.ran.length,
+    keys = () => host.ran.slice(from).filter(([command]) => command === "terminal.send_key");
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   await page.click(page.choice(0, "b"));
   await page.click(page.choice(1, "a"));
@@ -901,11 +899,10 @@ test("Send both now ends the draft in the session the answer waits for, once, an
   t.mock.timers.tick(4000);
   host.state.shared["tc.send.drafts"] = { t14: Date.now() };
   await page.click("answer-both");
+  const once = keys();
+  assert.deepEqual([...new Set(once.map(([, { terminal }]) => terminal))], ["t14"]);
   await page.click("answer-both");
-  assert.deepEqual(
-    pressed.map(([, to]) => to),
-    ["t14", "t14"],
-  );
+  assert.deepEqual([keys().length, send.sent.length], [once.length, 1]);
   assert.equal(text(page.at("answer-both")), "Sending both…");
   await send.arrive();
   assert.match(bar(page), /^All sent to HQ at/);

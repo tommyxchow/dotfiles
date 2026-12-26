@@ -38,6 +38,10 @@ const LOOK_AT_MS = 2000,
   STEP_MS = 250;
 // herdr-core never lets go of a draft begun after our look before this, so a send ended by then hasn't gone.
 const BEHIND_MS = 40_000;
+const WRITTEN_MS = 5000; // A session writes down what it got a moment after its turn begins.
+// For what goes on once the card or the row it began in has closed, which ends the rest without a word (2026-12-25). It's no view's, and
+// still ends with its page or a reload.
+export const outlives = (cx, work) => cx.spawn(work, { owner: null });
 export const boxOf = async (address) => {
   try {
     const { code, stdout } = await helper("tc-side/finish.mjs", ["box", address], {
@@ -49,6 +53,10 @@ export const boxOf = async (address) => {
   }
 };
 const sessionAt = (address) => terminals().find((k) => k.address === address);
+const hasAgent = (address) => {
+  const session = sessionAt(address);
+  return Boolean(session) && session.program?.agent !== false;
+};
 // Its agent can quit at any time, also while a draft holds words up, and the shell it leaves behind would run them as commands.
 // One that has closed is left to `hc`, which says so.
 function mustRun(address) {
@@ -88,47 +96,176 @@ export const heldTip = (one = true) => `${one ? "It goes" : "They go"} once you 
 
 // "Send both now", for one that waits. It never happens by itself, since a draft can be half written.
 //
-// This only ends the draft: the keys go to its end, leave a blank line, and on the empty line under that press Ctrl+U, which
-// herdr-core takes for a box that was cleared. `deliver` then sends what it held, which goes in right there with one Enter, so both
-// are one message. The space is what Ctrl+U takes away: on a line with nothing on it, it would take the line.
-// `end` is for OpenCode and `ctrl+end` for Claude Code, and each does nothing in the other.
-const TO_END = ["end", "ctrl+end"],
-  END_DRAFT = ["ctrl+j", "ctrl+j", "space", "ctrl+u"];
-const BLOCKED = "it's waiting on a prompt. Answer it there first";
-// It has arrived well before this, so past it the button is there to press again.
-const JOINS_MS = 10_000;
-// The last press for each session, by its address: when, and why it didn't work if it didn't. The Inbox, Docs and Changes can all show
-// the line for one answer, and each has a copy of this file, so it's where all of them see it. `since` is when what waits was sent: a
-// press from before that was for something else.
-const PRESSES = "tc.send.both";
+// The keys go to the draft's end, leave a blank line, and on the empty line under that press Ctrl+U, which herdr-core takes for a box that
+// was cleared. All that waits for it here then goes in right there with one Enter, so it's one message with the draft. The space is what
+// Ctrl+U takes away: on a line with nothing on it, it would take the line.
+// `end` is for OpenCode and `ctrl-end` for Claude Code, and each does nothing in the other.
+const END_DRAFT = ["end", "ctrl-end", "ctrl-j", "ctrl-j", "space", "ctrl-u"];
+const BLOCKED = "it's waiting on a prompt. Answer it there first",
+  TYPED = "you typed there again, so it waits for that",
+  LOOKED_UP = "Herdr was updated while it waited, and is looking up whether it arrived. It goes by itself",
+  MAY_HAVE = "it may have arrived already. Look there before you send it again",
+  LINE_LEFT = "Your draft has a blank line at its end now";
+
+// What waits here for a draft to go, in the order it was sent: each { address, words, more, seen, by, back }. The Inbox, Docs and Changes
+// each have a copy of this file, so they share it. `more` gives what's behind it in line, as { words, back }, and `by` is the press that
+// has it, as { at, went }. `seen` is when its own wait last ran. One whose panel reloaded can still be taken along for a while, since the
+// panel's next copy first looks up whether it arrived, but what's behind it in line is that copy's.
+const waits = (globalThis.tcSendWaits ??= new Set()),
+  holds = (globalThis.tcSendHolds ??= new Set()); // What herdr-core has itself, each { address, until }, since one that's cut off never says it's over.
+const isHolding = (address) => [...holds].some((one) => one.address === address && Date.now() < one.until);
+const ASLEEP_MS = 3000,
+  GONE_MS = 5000; // Its panel's next copy stops looking for it well after this and a send.
+const waitingAt = (address) => {
+  for (const one of waits) if (Date.now() - one.seen > GONE_MS) waits.delete(one);
+  return [...waits].filter((one) => one.address === address && !one.by && one.isOurs?.() !== false);
+};
+
+// The last press for each session, by its address: when, until when it's under way, and why it didn't work if it didn't. It's where all of
+// them see it too. `since` is when what waits was sent: a press from before that was for something else.
+const PRESSES = "tc.send.both",
+  JOINS_MS = 10_000, // What herdr-core has goes well before this.
+  OVER_MS = 120_000; // And one press is over by this, however busy the computer is.
 const pressOf = (address, since) => {
   const press = shared(PRESSES)?.[address];
   return press && press.at >= since ? press : null;
 };
 const isJoining = (address, since) => {
   const press = pressOf(address, since);
-  return Boolean(press && !press.why && Date.now() - press.at < JOINS_MS);
+  return Boolean(press && !press.why && Date.now() < press.until);
 };
 const note = (address, press) => setShared(PRESSES, { ...shared(PRESSES), [address]: press });
-export async function sendBoth(address, since) {
+export async function sendBoth(address, since, cx) {
   if (isJoining(address, since)) return;
-  const at = Date.now();
-  note(address, { at });
-  // Keys go into a prompt too, where these could answer it. The first two answer nothing, and herdr-core holds them until nobody has
-  // typed there for three seconds, so a prompt that came up meanwhile is seen before the rest go.
-  const press = async (keys) => {
-    mustRun(address);
-    if (terminals().find((k) => k.address === address)?.status === "blocked") throw new Error(BLOCKED);
-    const result = await hc(["keys", address, ...keys]);
-    if (result.code !== 0) throw new Error(sendFailure(result));
-  };
+  const at = Date.now(),
+    its = waitingAt(address);
+  let says,
+    typed = null; // How the keys went in, and when.
+  note(address, { at, until: at + OVER_MS });
+  const by = { at, went: new Promise((resolve) => (says = resolve)) };
+  for (const one of its) one.by = by;
   try {
-    await press(TO_END);
-    await press(END_DRAFT);
-    note(address, { at, ended: true });
+    mayType(address);
+    if (!its.length && !isHolding(address)) throw new Error(LOOKED_UP); // A draft ended for nothing would only have a blank line under it.
+    const words = [];
+    for (const one of its) {
+      words.push(one.words);
+      const more = Date.now() - one.seen < ASLEEP_MS && (await one.more?.());
+      if (!more) continue;
+      one.back = more.back;
+      words.push(more.words);
+    }
+    typed = { way: await endDraft(address), at: Date.now() };
+    if (its.some((one) => one.isOurs?.() === false)) throw new Error(LOOKED_UP);
+    if (its.length) await sendNow(address, words.join("\n\n"), cx);
+    note(address, { at, until: its.length ? 0 : at + JOINS_MS });
+    says("yes");
   } catch (e) {
-    note(address, { at, why: e?.message ?? String(e) });
+    let why = e?.message ?? String(e);
+    if (!e?.maybe) for (const one of its) letBack(one, by);
+    says(e?.maybe ? "maybe" : "no");
+    if (typed && !e?.isHeld && !e?.maybe && !undoEnd(address, typed) && hasAgent(address)) why += `. ${LINE_LEFT}`;
+    note(address, { at, until: 0, why });
   }
+}
+// It waits on as it did, with what's behind it.
+function letBack(one, by) {
+  if (one.by !== by) return; // Another press has it by now.
+  one.back?.();
+  one.by = one.back = null;
+  one.tried = true;
+}
+// Whether the press that has one took it along. A panel that closed or was stopped in the middle never says, so past the longest a press
+// takes, what the session got does. Where nothing can tell it's neither sent again nor taken for sent: you're asked to look.
+async function tookAlong(one, cx) {
+  const { by } = one;
+  let said = null;
+  by.went.then((is) => (said = is));
+  while (said === null && Date.now() - by.at < OVER_MS) {
+    await cx.sleep(STEP_MS);
+    one.seen = Date.now();
+    one.isOurs?.(); // It's at it still.
+  }
+  said ??= await cameSince(one.address, by.at, one.words, cx);
+  if (said === "maybe") throw mayHave();
+  if (said === "yes") return true;
+  letBack(one, by);
+  return false;
+}
+const mayHave = () => Object.assign(new Error(MAY_HAVE), { maybe: true });
+// Whether a message is there: "yes", "no", or "maybe" where nothing can tell, as in OpenCode, on another computer or after a few looks that failed.
+async function cameSince(address, since, text, cx) {
+  try {
+    return (await hasArrived(address, { text, since, last: 0, until: Date.now() + WRITTEN_MS }, cx)) ? "yes" : "no";
+  } catch {
+    return "maybe";
+  }
+}
+// Keys go into a prompt too, where these could answer it.
+function mayType(address) {
+  mustRun(address);
+  if (sessionAt(address)?.status === "blocked") throw new Error(BLOCKED);
+}
+const keysNow = (address, all) => {
+  for (const keys of all) run("terminal.send_key", { keys, terminal: address });
+};
+// Pressed as you would, so at once. One in no open tab takes none of those, and `hc keys` first waits until nobody has typed for three seconds.
+async function endDraft(address) {
+  mayType(address);
+  try {
+    keysNow(address, END_DRAFT);
+    return "keys";
+  } catch {
+    const result = await hc(["keys", address, ...END_DRAFT.map((keys) => keys.replace("-", "+"))]);
+    if (result.code !== 0) throw new Error(sendFailure(result));
+    return "hc";
+  }
+}
+// Takes the blank line back, so the draft is as it was, and says whether it did. Only right after it was typed: later it'd be words of yours
+// that it takes, and `hc keys` waits for longer than that.
+const UNDO_MS = 1000;
+function undoEnd(address, { way, at }) {
+  if (way !== "keys" || Date.now() - at > UNDO_MS) return false;
+  try {
+    mayType(address);
+    keysNow(address, ["backspace", "backspace"]);
+    return true;
+  } catch {
+    return false; // Nothing takes keys there any more.
+  }
+}
+const STARTS_MS = 2000; // One that fails sooner never started.
+// By Herdr's own `hc`, where ours couldn't start. It's stopped after 30 seconds, and what it sent can have arrived all the same.
+async function byHerdr(address, args, words, cx) {
+  const began = Date.now();
+  try {
+    return await hc(args);
+  } catch (e) {
+    if (Date.now() - began < STARTS_MS) throw e;
+    const came = await cameSince(address, began, words, cx);
+    if (came === "yes") return { code: 0 };
+    throw came === "maybe" ? mayHave() : e;
+  }
+}
+async function sendNow(address, words, cx) {
+  mayType(address); // Its agent can have quit, or asked something, while the keys went in.
+  const args = ["send", address, keyless(words)],
+    began = Date.now();
+  let result;
+  try {
+    result = await exec("hc", args, { timeout: BEHIND_MS });
+  } catch {
+    // herdr-core held it for words typed since, and it's ended before that would paste it behind them. On a busy computer it can also have
+    // gone without `hc` saying so yet, and then it isn't sent again.
+    if (Date.now() - began >= BEHIND_MS) {
+      const came = await cameSince(address, began, words, cx);
+      if (came === "yes") return;
+      throw came === "maybe" ? mayHave() : Object.assign(new Error(TYPED), { isHeld: true });
+    }
+    mustRun(address);
+    result = await byHerdr(address, args, words, cx);
+  }
+  if (result.code !== 0) throw new Error(sendFailure(result));
 }
 // Why the last press didn't, to say in place of what waits, or null. `name` is whose box it is, where nothing beside it says so.
 export const bothFailed = (address, since, name = null) => {
@@ -140,14 +277,10 @@ const BOTH = "Send both now",
 export const BOTH_PX = Math.ceil(textPx(SENDING_BOTH, TEXT)) + 24;
 // The button for it, at the end of the line that says what waits. It keeps its width as its words change.
 export const bothButton = (t, id, address, since) =>
-  textButton(id, isJoining(address, since) ? SENDING_BOTH : BOTH, t, (cx) =>
-    cx.spawn(async (cx) => {
-      const sent = sendBoth(address, since);
-      cx.notify();
-      await sent;
-      cx.notify();
-    }),
-  )
+  textButton(id, isJoining(address, since) ? SENDING_BOTH : BOTH, t, (cx) => {
+    outlives(cx, (cx) => sendBoth(address, since, cx)); // What it notes has the button drawn again as it's over.
+    cx.notify();
+  })
     .w(BOTH_PX)
     .justify_center()
     .map(
@@ -159,14 +292,28 @@ export const bothButton = (t, id, address, since) =>
 
 // Why what Docs was sending when it closed is back, for a few that ended the same way: each is { to, maybe }, `maybe` for one that may
 // have arrived all the same, which nothing here can tell. `by` is "sidebar" where that sent them.
+export const TOO_SLOW = "sending took too long, and nothing here can tell whether it arrived"; // `by` is "slow" for that.
 export function lostSays(ones) {
   const [{ to, maybe, by }] = ones,
     it = ones.length === 1;
   return maybe
-    ? `${to} may have ${it ? "this" : "these"} already: ${by === "sidebar" ? "the sidebar reloaded" : "Docs closed"} while ${it ? "it was" : "they were"} sending. Look there before you send again.`
+    ? `${to} may have ${it ? "this" : "these"} already: ${by === "slow" ? TOO_SLOW : `${by === "sidebar" ? "the sidebar reloaded" : "Docs closed"} while ${it ? "it was" : "they were"} sending`}. Look there before you send again.`
     : `Couldn't send to ${to}: Docs closed before ${it ? "its" : "their"} turn came. What you sent is still here.`;
 }
 
+// One look for whether a message arrived: "yes", "no", "unknown" where nothing can tell, or null where the look failed.
+const hasCome = async (address, since, text) => {
+  try {
+    const { code, stdout } = await helper(
+      "tc-side/finish.mjs",
+      ["arrived", onIts(address), String(since), keyless(text)],
+      { timeout: LOOK_MS, on: machineOf(address) },
+    );
+    return code === 0 ? stdout.trim() : null;
+  } catch {
+    return null;
+  }
+};
 // Whether a message that a reload cut off has arrived all the same. `hc` goes on without the panel that ran it, up to the limit it was
 // given, so only past that does none there mean it never will. `text` is the message, `since` when its Send was pressed, `last` when
 // its panel last said it was sending, and `until` when that limit is over where it's a longer one. Where nothing can tell it fails
@@ -176,16 +323,8 @@ const LOOKS = 3; // One can fail on a busy computer.
 export async function hasArrived(address, { text, since, last, until = 0 }, cx) {
   const over = Math.max(until, last + SAID_MS + BEHIND_MS);
   for (let wait = STEP_MS, failed = 0; ;) {
-    const isOver = Date.now() >= over;
-    let got = null;
-    try {
-      const { code, stdout } = await helper(
-        "tc-side/finish.mjs",
-        ["arrived", onIts(address), String(since), keyless(text)],
-        { timeout: LOOK_MS, on: machineOf(address) },
-      );
-      if (code === 0) got = stdout.trim();
-    } catch {}
+    const isOver = Date.now() >= over,
+      got = await hasCome(address, since, text);
     if (got === "yes") return true;
     if (got === "no" && isOver) return false;
     failed = got ? 0 : failed + 1;
@@ -197,8 +336,9 @@ export async function hasArrived(address, { text, since, last, until = 0 }, cx) 
 }
 
 // Gives up with an error that says why, in words to put after "Couldn't send to HQ:". `holds` hears when a message that can't be
-// stopped sooner is over, for `hasArrived`.
-export async function deliver(address, words, cx, holds = null) {
+// stopped sooner is over, for `hasArrived`. `more` gives what's behind this one in line, which goes along with it in Send both now.
+// `isOurs` says whether it's still for this panel to send, asked right before it goes, where another can take it over.
+export async function deliver(address, words, cx, holds = null, more = null, isOurs = null) {
   const began = Date.now(),
     seen = { draft: false }; // Kept for the whole of it: only a box seen empty, or room made under the draft, says it's no longer in the way.
   try {
@@ -214,73 +354,91 @@ export async function deliver(address, words, cx, holds = null) {
       const isReadable = seen.draft || box === "empty";
       if (seen.draft) {
         noteDraft(address, Date.now());
-        await draftEnds(address, began, cx);
+        if (await draftEnds(address, began, { words, more, isOurs }, cx)) return;
         seen.draft = false;
       }
+      if (isOurs?.() === false) throw new Error(TAKEN);
       if (!isReadable) holds?.(Date.now() + LONGEST_MS);
       if (await send(address, words, isReadable, seen, cx)) return;
-      takeRoom(address, began); // Room made for a send that was stopped is no yes to words typed since.
       if (Date.now() - began >= LONGEST_MS) throw new Error(HELD_TOO_LONG);
     }
   } finally {
     noteDraft(address, 0);
   }
 }
-// Whether Send both now has made room there. It's for one send, so it isn't taken for the next too.
-function takeRoom(address, began) {
-  const press = pressOf(address, began);
-  if (press?.ended) note(address, { at: press.at });
-  return Boolean(press?.ended);
-}
-// Until the draft there was sent or cleared, or Send both now has made room under it. Only a box seen empty says it's gone: after
-// a look that failed `hc` could paste right behind it. A session that has closed is left to `hc`, which says so.
-async function draftEnds(address, began, cx) {
-  for (let gone = 0; ;) {
-    for (let waited = 0; waited < AGAIN_MS; waited += STEP_MS) {
-      await cx.sleep(STEP_MS);
-      if (takeRoom(address, began)) return;
-    }
-    if (Date.now() - began >= LONGEST_MS) throw new Error(HELD_TOO_LONG);
-    gone = sessionAt(address) ? 0 : gone + 1;
-    mustRun(address);
-    if (gone > 2 || (await boxOf(address)) === "empty") return;
-    noteDraft(address, Date.now()); // Another send there that ended took it away.
-  }
-}
-const HELD_TOO_LONG = "words of yours were waiting there for ten minutes. Send or clear those, then send again";
-// Whether a turn that began since is about these words. It can be about another message, which got there while this one never did. So the
-// session is looked in for a few seconds, since it's written down there a moment after, and only where it can't be read does a turn say yes.
-const WRITTEN_MS = 5000;
-async function isInTurn(address, words, since, cx) {
+// Until the draft there was sent or cleared, or Send both now has sent this with it, which gives true. Only a box seen empty says it's gone:
+// after a look that failed `hc` could paste right behind it. A session that has closed is left to `hc`, which says so.
+async function draftEnds(address, began, { words, more, isOurs }, cx) {
+  const one = { address, words, more, isOurs, seen: Date.now(), by: null, back: null, tried: false, over: false };
+  // A look at the box takes seconds on a busy computer, and a press during one doesn't wait for it.
+  const next = async () => {
+    await cx.sleep(STEP_MS);
+    one.seen = Date.now();
+    if (!one.over) waits.add(one); // Taken off by a computer that stood still for longer than that. This can still run once it has gone.
+    if (one.by) return tookAlong(one, cx);
+    if (isOurs?.() === false) throw new Error(TAKEN);
+    return false;
+  };
+  waits.add(one);
   try {
-    return await hasArrived(address, { text: words, since, last: 0, until: Date.now() + WRITTEN_MS }, cx);
-  } catch {
-    return true;
+    for (let gone = 0; ;) {
+      for (let waited = 0; waited < AGAIN_MS; waited += STEP_MS) if (await next()) return true;
+      if (Date.now() - began >= LONGEST_MS) throw new Error(HELD_TOO_LONG);
+      gone = sessionAt(address) ? 0 : gone + 1;
+      mustRun(address);
+      if (gone > 2) return false;
+      let box = null,
+        pressed = false; // One that failed leaves the box other than the look before it saw.
+      const look = boxOf(address).then((is) => (box = is));
+      while (box === null) {
+        const went = await Promise.race([look.then(() => false), next()]);
+        if (went) return true;
+        pressed ||= one.tried;
+      }
+      // Pressed as that look ended.
+      while (one.by) {
+        if (await tookAlong(one, cx)) return true;
+        pressed = true;
+      }
+      one.tried = false;
+      if (pressed) continue;
+      if (box === "empty") return false;
+      noteDraft(address, Date.now()); // Another send there that ended took it away.
+    }
+  } finally {
+    one.over = true;
+    waits.delete(one);
   }
 }
+const TAKEN = "another window sends it now";
+const HELD_TOO_LONG = "words of yours were waiting there for ten minutes. Send or clear those, then send again";
 // Whether it went. Where the box can be read it's stopped before herdr-core would paste it behind a draft begun since.
 async function send(address, words, isReadable, seen, cx) {
   const args = ["send", address, keyless(words)],
     began = Date.now(),
-    timeout = isReadable ? BEHIND_MS : LONGEST_MS,
-    turn = sessionAt(address)?.turn;
+    timeout = isReadable ? BEHIND_MS : LONGEST_MS;
   mustRun(address);
   let result,
     going = true;
-  if (isReadable) cx.spawn((cx) => freeBox(address, () => going, seen, cx));
+  const hold = { address, until: began + timeout };
+  holds.add(hold);
+  if (isReadable) outlives(cx, (cx) => freeBox(address, () => going, seen, cx));
   try {
     result = await exec("hc", args, { timeout });
   } catch {
     if (Date.now() - began >= timeout) {
       if (!isReadable) throw new Error(HELD_TOO_LONG);
-      if (seen.draft || sessionAt(address)?.turn === turn) return false; // A draft held it, so a turn was about something else.
-      return isInTurn(address, words, began, cx);
+      // It can have gone all the same, also in the middle of a turn, and then it isn't sent again.
+      const came = await cameSince(address, began, words, cx);
+      if (came === "maybe") throw mayHave(); // Also with a draft there by now, which can have been begun after it was in.
+      return came === "yes";
     }
     // It rejects this soon only when it couldn't start, like where the shell's path lacks hc, so nothing went.
     mustRun(address);
-    result = await hc(args);
+    result = await byHerdr(address, args, words, cx);
   } finally {
     going = false;
+    holds.delete(hold);
   }
   if (result.code !== 0) throw new Error(sendFailure(result));
   return true;

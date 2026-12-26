@@ -93,7 +93,7 @@ declare module "herdr" {
     "tc.docs.open": { at: number };
     "tc.docs.opens-in": string;
     "tc.docs.who": number;
-    "tc.send.both": Record<string, { at: number; why?: string; ended?: boolean }>;
+    "tc.send.both": Record<string, { at: number; why?: string; until?: number }>;
     "tc.send.drafts": Record<string, number>;
     "tc.wide": Record<string, boolean>;
   }

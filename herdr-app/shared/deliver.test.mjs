@@ -66,6 +66,7 @@ const sending = async (looks, { stuck = false, during = () => {}, at = () => {} 
   Date.now = () => now;
   host.reset({
     terminals: [{ address: "t1", status: "idle", turn: 3 }],
+    arrived: () => "no", // As Claude Code's own notes say of one that was held.
     hc: (args, options) => {
       did.push(args[0]);
       if (args[0] !== "send" || !stuck) return Promise.resolve(ok);
@@ -151,22 +152,71 @@ test("a draft begun on the way still holds it when a menu then hides the box", a
   const second = did.lastIndexOf("send");
   assert.deepEqual([did.filter((one) => one === "send").length, did[second - 1]], [2, "empty"]);
 });
-test("room that Send both now made for a send that was stopped isn't a yes to words typed since", async () => {
-  const { did } = await sending(["empty", ...Array(30).fill("draft"), "empty"], {
-    stuck: true,
-    at: (slept) => {
-      if (slept >= 8_000 && slept < 8_250) host.state.shared["tc.send.both"] = { t1: { at: Date.now(), ended: true } };
-    },
-  });
-  assert.equal(did[did.indexOf("send", did.indexOf("send") + 1) - 1], "empty");
-});
 test("one that went but was slow to say so isn't sent again", async () => {
   const { did, pressed } = await sending(["empty"], {
     stuck: true,
     during: () => (host.state.terminals[0].status = "blocked"), // So no key frees it, and its time runs out.
-    at: (_, did) => did.includes("send") && (host.state.terminals[0].turn = 4),
+    at: (_, did) => did.includes("send") && (host.state.arrived = () => "yes"),
   });
   assert.deepEqual([did.filter((one) => one === "send").length, pressed], [1, []]);
+});
+test("one that hung where nothing can tell whether it arrived isn't sent again, whatever its turn says, and says so", async () => {
+  for (const turn of [3, 4]) {
+    const { did, why } = await sending(["empty"], {
+      stuck: true,
+      during: () => {
+        host.state.terminals[0].status = "blocked"; // So no key frees it, and its time runs out.
+        host.state.arrived = () => "unknown";
+      },
+      at: (_, did) => did.includes("send") && (host.state.terminals[0].turn = turn),
+    });
+    assert.equal(did.filter((one) => one === "send").length, 1);
+    assert.match(why, /^it may have arrived already/);
+  }
+});
+// A draft seen meanwhile can have been begun after it was in, so it doesn't say that herdr-core held it.
+test("nor one that hung while you began your next draft", async () => {
+  const { did, why } = await sending(["empty", "draft", "draft", "draft", "empty"], {
+    stuck: true,
+    during: () => {
+      host.state.terminals[0].status = "blocked";
+      host.state.arrived = () => "unknown";
+    },
+  });
+  assert.equal(did.filter((one) => one === "send").length, 1);
+  assert.match(why, /^it may have arrived already/);
+});
+test("one Herdr's own `hc` was stopped at is looked up before it counts as not sent", async () => {
+  const { now: real } = Date,
+    ends = {};
+  for (const said of ["yes", "no", "unknown"]) {
+    let now = real(),
+      calls = 0;
+    Date.now = () => now;
+    host.reset({
+      terminals: [{ address: "t1", status: "idle", turn: 3 }],
+      boxes: () => "empty",
+      hc: () => {
+        now += calls++ ? 30_000 : 5; // Ours can't start.
+        return Promise.reject(new Error(calls > 1 ? "timed out" : "not found"));
+      },
+      arrived: () => said,
+    });
+    const cx = {
+      spawn: (fn) => void fn(cx),
+      sleep: async (ms) => ((now += ms), new Promise((resolve) => setImmediate(resolve))),
+    };
+    try {
+      await deliver("t1", "10b", cx);
+      ends[said] = "sent";
+    } catch (e) {
+      ends[said] = e.message;
+    }
+    ends[said] = [ends[said], calls];
+  }
+  Date.now = real;
+  assert.deepEqual(ends, { yes: ["sent", 2], no: ["timed out", 2], unknown: [ends.unknown[0], 2] });
+  assert.match(ends.unknown[0], /^it may have arrived already/);
 });
 test("a turn that began about something else isn't taken for its arrival where the session can be read", async () => {
   const sends = async (said) => {
@@ -187,20 +237,6 @@ test("a turn that began about something else isn't taken for its arrival where t
   };
   assert.deepEqual([await sends("yes"), await sends("no")], [1, 2]);
 });
-test("Send both now lets the one that waits go, though the draft is still there", async () => {
-  let asked = false;
-  const { did } = await sending(["draft"], {
-    at: (slept) => {
-      if (slept < 5000 || asked) return;
-      asked = true;
-      sendBoth("t1", 1);
-    },
-  });
-  assert.deepEqual(
-    did.filter((one) => one !== "draft"),
-    ["keys", "keys", "send"],
-  );
-});
 test("a draft left there for ten minutes gives up with why, and nothing went", async () => {
   const { did, why, held } = await sending(["draft"]);
   assert.deepEqual([did.includes("send"), held], [false, false]);
@@ -209,7 +245,10 @@ test("a draft left there for ten minutes gives up with why, and nothing went", a
 test("a session in no open tab, which takes no keys, still gets it once herdr-core lets go", async () => {
   host.refuse = () => true;
   try {
-    const { did, why } = await sending([...Array(20).fill("empty"), "draft", "empty"], { stuck: true });
+    const { did, why } = await sending([...Array(20).fill("empty"), "draft", "empty"], {
+      stuck: true,
+      during: () => (host.state.arrived = () => "no"),
+    });
     assert.ok(did.filter((one) => one === "empty").length > 15, "and it goes on looking");
     assert.match(why, /ten minutes/);
   } finally {
@@ -250,52 +289,279 @@ test("nothing is typed into a shell its agent left behind, also where it quits w
   }
 });
 
-const NAV = { address: "t1", status: "idle" };
-const both = async ({ since = 1, reply = ok, status = "idle", during = () => {} } = {}) => {
-  const pressed = [];
-  host.state.terminals = [{ ...NAV, status }];
-  host.state.hc = async (args) => {
-    pressed.push(args.slice(2));
-    during();
-    return reply;
-  };
-  await sendBoth("t1", since);
-  return pressed.flat();
+// Some that wait for a draft in t1, and Send both now. `look` holds up a look at the box, as a busy computer does, and `reply` is what
+// `hc send` comes back with.
+const KEYS = ["end", "ctrl-end", "ctrl-j", "ctrl-j", "space", "ctrl-u"];
+const until = async (there) => {
+  for (let i = 0; i < 2000 && !there(); i++) await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(there(), String(there));
 };
-test("Send both now ends the draft on an empty line of its own, so what was held goes in right after it", async () => {
-  host.reset({});
-  // The last key has to be one herdr-core takes for a cleared box, with only a space before it on its line.
-  assert.deepEqual(await both(), ["end", "ctrl+end", "ctrl+j", "ctrl+j", "space", "ctrl+u"]);
-  assert.equal(bothFailed("t1", 1), null);
-  assert.deepEqual(await both(), [], "a second press while the first is on its way types nothing more");
-});
-test("nothing that could answer a prompt is typed into a session with one, even one that comes up during the wait", async () => {
-  host.reset({});
-  assert.deepEqual(await both({ status: "blocked" }), []);
-  assert.match(bothFailed("t1", 1), /waiting on a prompt/);
-  const up = () => {
-    host.state.terminals[0].status = "blocked";
+const both = async (
+  all,
+  {
+    look = () => {},
+    reply = () => ok,
+    status = "idle",
+    after = 1000,
+    noKeys = false,
+    during = () => {},
+    keyed = () => {},
+    offPath = false,
+    later: takes = 0,
+    arrived = () => "unknown",
+    dies = false,
+  } = {},
+) => {
+  const did = [],
+    { now: real } = Date;
+  let now = 1_798_000_000_000,
+    box = "draft",
+    over = false;
+  Date.now = () => now;
+  globalThis.tcSendWaits.clear();
+  host.reset({
+    terminals: [{ address: "t1", status, turn: 3 }],
+    hc: async (args, how) => {
+      if (offPath && how && args[0] === "send") throw new Error("no such program");
+      did.push(args[0] === "send" ? args[2] : args.slice(2).join(" "));
+      if (offPath && args[0] === "send") {
+        now += 30_000;
+        throw new Error("timed out");
+      }
+      if (args[0] !== "send") {
+        keyed();
+        return ok;
+      }
+      now += takes;
+      during();
+      // As `exec` ends one that has run for its whole time.
+      const is = reply();
+      if (is !== "slow") return is;
+      now += 41_000;
+      throw new Error("timed out");
+    },
+    boxes: () => {
+      const waits = look();
+      return waits ? waits.then(() => box) : box;
+    },
+    arrived: (_address, _since, words) => arrived(words, did),
+  });
+  host.refuse = (command, args) => {
+    if (command !== "terminal.send_key") return false;
+    if (noKeys) return true;
+    did.push(args.keys);
+    return false;
   };
-  assert.deepEqual(
-    await both({ during: up }),
-    ["end", "ctrl+end"],
-    "and it can be pressed again after one that failed",
+  const cx = {
+    spawn: (fn) => void fn(cx),
+    // It's over for all of them at the end, with the draft sent by hand.
+    sleep: (ms) => new Promise((resolve) => setImmediate(() => ((now += over ? 4000 : Math.min(ms, 100)), resolve()))),
+  };
+  const went = all.map(({ words, more = null }) =>
+    deliver("t1", words, cx, null, more).then(
+      () => did.push(`${words} is done`),
+      (e) => did.push(`${words} failed: ${e.message}`),
+    ),
   );
-  assert.match(bothFailed("t1", 1), /waiting on a prompt/);
+  const turns = async (n = 40) => {
+    for (let i = 0; i < n; i++) await new Promise((resolve) => setImmediate(resolve));
+  };
+  await turns();
+  now += after;
+  const press = sendBoth("t1", 1, cx),
+    twice = sendBoth("t1", 1, cx);
+  if (dies) (await turns(4), (now += 130_000));
+  else await Promise.all([press, twice]);
+  await turns(6);
+  const at = did.slice(),
+    why = bothFailed("t1", 1);
+  box = "empty";
+  await turns(200);
+  over = true;
+  await Promise.all(went);
+  Date.now = real;
+  host.refuse = null;
+  return { did: at, why, later: did.slice(at.length) };
+};
+test("Send both now sends your draft and all that waits as one message, once, with the keys pressed as you would", async () => {
+  const { did, why, later } = await both([
+    { words: "10b", more: async () => ({ words: "11a", back() {} }) },
+    { words: "a comment" },
+  ]);
+  assert.deepEqual(did, [...KEYS, "10b\n\n11a\n\na comment", "10b is done", "a comment is done"]);
+  assert.deepEqual([why, later], [null, []]);
+});
+test("it doesn't wait for a look at the box, which takes seconds on a busy computer", async () => {
+  let ends = () => {};
+  const held = new Promise((resolve) => (ends = resolve));
+  let looks = 0;
+  const { did } = await both([{ words: "10b" }], {
+    look: () => (looks++ > 0 ? held : null),
+  });
+  ends();
+  assert.deepEqual(did, [...KEYS, "10b", "10b is done"]);
+});
+test("one that went though `hc` was too slow to say so isn't sent again, and one that didn't go still waits", async () => {
+  const all = [{ words: "10b", more: async () => ({ words: "11a", back() {} }) }];
+  const went = await both(all, { reply: () => "slow", arrived: () => "yes" });
+  assert.deepEqual([went.did, went.why, went.later], [[...KEYS, "10b\n\n11a", "10b is done"], null, []]);
+  let slow = true;
+  const not = await both([{ words: "10b" }], {
+    reply: () => (slow ? ((slow = false), "slow") : ok),
+    arrived: () => "no",
+  });
+  assert.deepEqual(not.did, [...KEYS, "10b"], "and nothing is taken out of the box, since you typed there since");
+  assert.match(not.why, /you typed there again/);
+  assert.deepEqual(not.later, ["10b", "10b is done"]);
+});
+test("where the panel you pressed it in went in the middle, what the session got decides", async () => {
+  for (const come of ["yes", "no"]) {
+    let back = 0,
+      first = true;
+    const { did, later } = await both([{ words: "10b", more: async () => ({ words: "11a", back: () => back++ }) }], {
+      dies: true,
+      reply: () => (first ? ((first = false), new Promise(() => {})) : ok),
+      arrived: () => come,
+    });
+    const sent = [...did, ...later].filter((one) => !KEYS.includes(one));
+    assert.deepEqual(sent, come === "yes" ? ["10b\n\n11a", "10b is done"] : ["10b\n\n11a", "10b", "10b is done"]);
+    assert.equal(back, come === "yes" ? 0 : 1);
+  }
+});
+const once = (reply) => {
+  let first = true;
+  return () => (first ? ((first = false), reply) : ok);
+};
+const BUSY = () => {
+  throw new Error("too busy to look");
+};
+test("where nothing can tell whether it arrived it's never sent again nor taken for sent: you're asked to look", async () => {
+  for (const arrived of [() => "unknown", BUSY])
+    for (const how of [
+      { reply: once("slow") },
+      // Something else that begins there meanwhile says nothing of it.
+      { reply: once("slow"), during: () => (host.state.terminals[0].turn = 4) },
+      { reply: once(new Promise(() => {})), dies: true },
+    ]) {
+      const { did, why, later } = await both([{ words: "10b" }], { ...how, arrived }),
+        all = [...did, ...later].filter((one) => !KEYS.includes(one));
+      assert.deepEqual(all, ["10b", "10b failed: it may have arrived already. Look there before you send it again"]);
+      if (!how.dies) assert.match(why, /^Couldn't send both: it may have arrived already/);
+    }
+});
+test("it's the same where `hc` isn't on the path, and Herdr's own way of starting it runs out of time", async () => {
+  for (const [come, all] of [
+    ["yes", ["10b", "10b is done"]],
+    ["unknown", ["10b", "10b failed: it may have arrived already. Look there before you send it again"]],
+  ]) {
+    const { did, later } = await both([{ words: "10b" }], { offPath: true, arrived: () => come });
+    assert.deepEqual(
+      [...did, ...later].filter((one) => !KEYS.includes(one)),
+      all,
+    );
+  }
+});
+test("an agent that quits while the keys go in leaves a shell that gets no words", async () => {
+  const { did, why } = await both([{ words: "rm things" }], {
+    noKeys: true,
+    keyed: () => (host.state.terminals[0].program = SHELL),
+  });
+  assert.equal(did.includes("rm things"), false);
+  assert.match(why, /no agent is running there/);
+});
+test("a send whose panel went in the middle doesn't count as held for ever", async () => {
+  host.reset({
+    terminals: [{ address: "t1", status: "idle", turn: 3 }],
+    hc: () => new Promise(() => {}),
+    boxes: () => "empty",
+  });
+  globalThis.tcSendHolds.clear();
+  const real = Date.now;
+  Date.now = () => 1_797_999_900_000; // Before the press below, by longer than a send takes.
+  void deliver("t1", "10b", { spawn() {}, sleep: () => new Promise(() => {}) });
+  await until(() => globalThis.tcSendHolds.size);
+  Date.now = real;
+  const { did, why } = await both([]);
+  assert.deepEqual(did, []);
+  assert.match(why, /Herdr was updated while it waited/);
+});
+test("what you typed since the press is never taken back out, and it says that a blank line is left", async () => {
+  const fails = { code: 1, stdout: "", stderr: '{"error":{"message":"it broke"}}' };
+  for (const how of [{ later: 3000 }, { noKeys: true }]) {
+    const { did, why } = await both([{ words: "10b" }], { ...how, reply: once(fails) });
+    assert.equal(
+      did.some((one) => one.includes("backspace")),
+      false,
+    );
+    assert.equal(why, "Couldn't send both: it broke. Your draft has a blank line at its end now.");
+  }
+});
+test("one that has gone is never taken along by a later press", async () => {
+  await both([{ words: "10b" }]);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(globalThis.tcSendWaits.size, 0);
+});
+test("one in no open tab, which takes no keys like that, gets them from hc", async () => {
+  const { did } = await both([{ words: "10b" }], { noKeys: true });
+  assert.deepEqual(did, ["end ctrl+end ctrl+j ctrl+j space ctrl+u", "10b", "10b is done"]);
+});
+test("where it can't send both the draft is as it was, it says why, and what waited still goes later, once", async () => {
+  let fails = true,
+    back = 0;
+  const { did, why, later } = await both([{ words: "10b", more: async () => ({ words: "11a", back: () => back++ }) }], {
+    reply: () => (fails ? ((fails = false), { code: 1, stdout: "", stderr: '{"error":{"message":"it broke"}}' }) : ok),
+  });
+  assert.deepEqual(did, [...KEYS, "10b\n\n11a", "backspace", "backspace"]);
+  assert.equal(why, "Couldn't send both: it broke.");
+  assert.equal(back, 1);
+  assert.deepEqual(later, ["10b", "10b is done"]);
+});
+test("nothing that could answer a prompt is typed into a session with one", async () => {
+  const { did, why } = await both([{ words: "10b" }], { status: "blocked" });
+  assert.deepEqual(did, []);
+  assert.match(why, /waiting on a prompt/);
+});
+test("after an update that cut what waits off, the draft is left alone and the button says why", async () => {
+  const { did, why } = await both([]);
+  assert.deepEqual(did, []);
+  assert.match(why, /^Couldn't send both: Herdr was updated while it waited/);
+});
+test("one that went by itself isn't taken along by the next Send both now", async () => {
+  const real = Date.now,
+    texts = [];
+  let box = "draft",
+    now = real();
+  Date.now = () => now;
+  host.reset({
+    terminals: [{ address: "t1", status: "idle", program: { agent: "claude" }, turn: 1 }],
+    hc: async (args) => {
+      if (args[0] === "send") texts.push(args[2]);
+      return { code: 0, stdout: "", stderr: "" };
+    },
+  });
+  host.state.boxes = () => box;
+  const cx = {
+    spawn: (fn) => void fn(cx),
+    sleep: (ms) => new Promise((resolve) => setImmediate(() => ((now += Math.min(ms, 50)), resolve()))),
+  };
+  const first = deliver("t1", "10b", cx);
+  await until(() => globalThis.tcSendWaits.size);
+  box = "empty";
+  await first;
+  box = "draft";
+  const second = deliver("t1", "11a", cx);
+  await until(() => [...globalThis.tcSendWaits].some((one) => one.words === "11a"));
+  await sendBoth("t1", 1, cx);
+  await second;
+  Date.now = real;
+  assert.deepEqual(texts, ["10b", "11a"]);
 });
 test("Send both now types nothing into a shell its agent left behind", async () => {
-  host.reset({});
-  const quits = () => {
-    host.state.terminals[0].program = SHELL;
-  };
-  assert.deepEqual(await both({ during: quits }), ["end", "ctrl+end"]);
+  host.reset({ terminals: [{ address: "t1", status: "idle", program: SHELL }] });
+  await sendBoth("t1", 1);
+  assert.deepEqual(host.ran, []);
   assert.match(bothFailed("t1", 1), /no agent is running there/);
-});
-test("a press that failed is told of the answer it was for, and not of one sent since", async () => {
-  host.reset({});
-  await both({ reply: { code: 1, stdout: "", stderr: '{"error":{"message":"t1 has finished"}}' } });
-  assert.equal(bothFailed("t1", 1), "Couldn't send both: t1 has finished.");
-  assert.equal(bothFailed("t1", Date.now() + 1), null);
+  assert.equal(bothFailed("t1", Date.now() + 1), null, "nor is that told of one sent since");
 });
 
 test("what a key would send never reaches a terminal with the words", () => {

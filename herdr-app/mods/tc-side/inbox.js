@@ -342,8 +342,8 @@ const BEHIND = "inbox.behind";
 const COPIED_MS = 1500; // Long enough to see that it was.
 const LEFT = {
   gone: () => "No longer asked, never sent",
-  maybe: ({ to, at }) =>
-    `No longer asked. ${called(to, at)} may have this already: the sidebar reloaded while it was sending.`,
+  maybe: ({ to, at, slow }) =>
+    `No longer asked. ${called(to, at)} may have this already: ${slow || "the sidebar reloaded while it was sending"}.`,
   hq: () => "Not sent. It waits for HQ to run again.",
   doc: () => "Not sent. Only its doc still asks this.",
   other: () => "Not sent. Its question has another answer now.",
@@ -531,7 +531,7 @@ export class Inbox {
     this.rings = new Rings();
     cx.timer.every(TICK_MS, (cx) =>
       step("the Inbox's questions", () => {
-        this.answering.renew();
+        this.answering.renew(cx);
         if (hqTerminal() && this.answering.waitsToHear()) this.hear();
         const { groups } = this.answers();
         this.answering.link(groups);

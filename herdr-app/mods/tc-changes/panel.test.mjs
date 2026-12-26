@@ -2523,11 +2523,12 @@ test("Send both now goes to the session with the first comment that waits, not t
   const { panel, live, settle } = await followingPanel(),
     pressed = [],
     foot = (id) => find(panel.render(cx), id);
-  host.state.hc = (args) => {
-    if (args[0] !== "keys") return new Promise(() => {});
-    pressed.push(args[1]);
-    return Promise.resolve({ code: 0, stdout: "", stderr: "" });
+  host.state.hc = () => new Promise(() => {});
+  host.refuse = (command, args) => {
+    if (command === "terminal.send_key") pressed.push(args.terminal);
+    return false;
   };
+  t.after(() => (host.refuse = null));
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   for (const name of ["api", "web"]) {
     panel.sel = { path: "src/a.js", a: 1, b: 1 };
