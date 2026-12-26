@@ -4,7 +4,20 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
-import { TEXT, ROW, FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, ICON, edge, lookOf, nested, raised } from "./look.js";
+import {
+  LINE_HIGH,
+  LINE_TALL,
+  TEXT,
+  ROW,
+  FLOAT_CLEAR,
+  FLOAT_ENDS,
+  FLOAT_PAD,
+  ICON,
+  edge,
+  lookOf,
+  nested,
+  raised,
+} from "./look.js";
 import { textEm } from "./lines.js";
 import { NO_FILL, lit, pop, NEXT } from "./motion.js";
 import { pastes } from "./paste.js";
@@ -157,6 +170,7 @@ export class Menu {
         if (bounds) this.box = bounds;
       })
       .text_size(TEXT)
+      .line_height(LINE_TALL)
       .font_medium()
       .text_color(this.open || tint ? t.foreground : t.muted)
       .when(this.open || Boolean(tint), (e) => e.bg(this.open ? t.selected : tint))
@@ -206,6 +220,7 @@ export class Menu {
       .bg(t.popover)
       .map(raised.menu)
       .text_size(TEXT)
+      .line_height(LINE_TALL)
       .text_color(t.foreground)
       .on_key_down((e, cx) => this.key(e, rows, cx))
       .on_scroll_wheel((_e, cx) => cx.stop_propagation())
@@ -235,7 +250,7 @@ export class Menu {
                         : h_flex().id(row.id)
                       )
                         .when(!row.under, (e) => e.h(ROW).items_center())
-                        .when(Boolean(row.under), (e) => e.py(5).items_start().line_height("19px"))
+                        .when(Boolean(row.under), (e) => e.py(4).items_start())
                         .px(8)
                         .gap(8)
                         .rounded(corner)
@@ -247,7 +262,7 @@ export class Menu {
                           e.child(
                             h_flex()
                               .w(14)
-                              .when(Boolean(row.under), (slot) => slot.h(19))
+                              .when(Boolean(row.under), (slot) => slot.h(LINE_HIGH))
                               .flex_none()
                               .items_center()
                               .justify_center()

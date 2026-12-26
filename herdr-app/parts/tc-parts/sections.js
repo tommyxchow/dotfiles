@@ -102,7 +102,7 @@ import { FRAME, ROUND } from "./shared/frame.js";
 import { pageEdge } from "./shared/page-edge.js";
 import { at } from "./shared/shapes.js";
 import { windowLight } from "./shared/window-light.js";
-import { ICON, ROW, TEXT, WORDS_TALL, isDark, lookOf, nested, raised, shortCorner } from "./shared/look.js";
+import { ICON, LINE_TALL, ROW, TEXT, WORDS_TALL, isDark, lookOf, nested, raised, shortCorner } from "./shared/look.js";
 import { cloudCard, cloudMark } from "./shared/cloud-row.js";
 import { CODE_LINE, codeMark, lineShape } from "./shared/soft-marks.js";
 import { codeFont } from "./shared/code-font.js";
@@ -232,7 +232,7 @@ const surface = (t, el, w = 340) =>
     .border_color(lookOf(t).rim)
     .bg(t.popover)
     .map(raised.menu)
-    .line_height(1.45)
+    .line_height(LINE_TALL)
     .child(el instanceof CardParts ? el.whole() : el);
 const part = (name, draw, more) => ({ name, draw, ...more });
 

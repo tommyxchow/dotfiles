@@ -19,7 +19,7 @@ import { clock, day, daysAgo } from "./shared/format.js";
 import { called } from "./shared/hq.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { named, namedPx } from "./shared/session-line.js";
-import { ROW, TEXT } from "./shared/look.js";
+import { LEAD_TALL, ROW, TEXT } from "./shared/look.js";
 import { foldArrow, putOut, shy, windowTall } from "./shared/motion.js";
 import { AFTER_MS, undoEnds } from "./shared/undo-time.js";
 import { headColor, stateMark } from "./shared/work-states.js";
@@ -561,7 +561,7 @@ function drawn(whole, view, cx, rows = null) {
     const title = titled.map((line) =>
       div()
         .h(LINE)
-        .line_height(`${LINE}px`)
+        .line_height(`${LINE + 1}px`) // Odd, as LEAD_TALL is.
         .whitespace_nowrap()
         .text_size(LEAD)
         .when(isNew, (e) => e.font_medium())
@@ -630,7 +630,15 @@ function drawn(whole, view, cx, rows = null) {
                       .min_w(0)
                       .gap(10)
                       .child(title[0].flex_none())
-                      .child(div().h(LINE).line_height(`${LINE}px`).min_w(0).truncate().text_size(LEAD).child(came))
+                      .child(
+                        div()
+                          .h(LINE)
+                          .line_height(`${LINE + 1}px`)
+                          .min_w(0)
+                          .truncate()
+                          .text_size(LEAD)
+                          .child(came),
+                      )
                   : v_flex().flex_1().min_w(0).children(title),
               )
               .child(
@@ -697,7 +705,17 @@ function drawn(whole, view, cx, rows = null) {
         () => openActivity(`shipped/${ship.id}`),
       )
         .map(entryMenu(ship, (cx) => putOut(t, cx)))
-        .child(div().ml(WORDS).flex_1().min_w(0).truncate().text_size(LEAD).text_color(t.muted).child(title))
+        .child(
+          div()
+            .ml(WORDS)
+            .flex_1()
+            .min_w(0)
+            .truncate()
+            .text_size(LEAD)
+            .line_height(LEAD_TALL)
+            .text_color(t.muted)
+            .child(title),
+        )
         .children(whom ? [div().max_w(WHOM_MOST).flex_none().truncate().text_color(t.dim).child(whom)] : [])
         .child(h_flex().min_w(whens).justify_end().flex_none().text_color(t.dim).child(when)),
     ];
@@ -745,7 +763,7 @@ function drawn(whole, view, cx, rows = null) {
             .flex_1()
             .min_w(0)
             .gap(10)
-            .child(div().flex_none().text_size(LEAD).text_color(t.muted).child(title))
+            .child(div().flex_none().text_size(LEAD).line_height(LEAD_TALL).text_color(t.muted).child(title))
             .children(isOpen ? [] : [div().min_w(0).truncate().text_color(t.dim).child(names)]),
         )
         .children(when ? [div().pl(10).flex_none().text_color(t.dim).child(when)] : []),

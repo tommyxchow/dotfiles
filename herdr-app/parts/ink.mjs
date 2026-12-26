@@ -184,7 +184,9 @@ const median = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length 
 
 // Light, which is meant to be behind words, and one on its way round, whose ink is wherever it has got to.
 const isGlow = ({ kind, says }) => kind === "icon" && /\/(light-\w+-\w+|bead)\.svg$/.test(says),
-  isTurning = ({ says }) => /\/(spinner|ring)\.svg$/.test(says);
+  isTurning = ({ says }) => /\/(spinner|ring)\.svg$/.test(says),
+  // An animal bigger than the words' own stands on a line of its own, as the hills behind the steps do.
+  isScene = ({ says }) => /\/(animal-[a-z]+-[a-z]+|steps-[a-z]+)\.svg$/.test(says);
 
 // A doc's code, and its colors: the same words laid over it, each line set in by spaces. So much of that mixes that there it can come out as
 // anything, and nothing over it is told.
@@ -215,8 +217,10 @@ export function cuts(leaves) {
 // beside words of that size elsewhere in the kitchen sink, and only then to the middle itself.
 const BESIDE = 14,
   ENOUGH = 3, // Fewer than this say nothing of what's usual.
-  OFF = 0.8, // Nearer than this to the middle it's right, whatever it is elsewhere: that's how the letters and the icon fall on whole pixels.
-  FAR = 1.6;
+  OFF = 0.85, // Nearer than this to the middle it's right, whatever it is elsewhere: that's how the letters and the icon fall on whole pixels.
+  FAR = 1.6,
+  FULL = 13, // One this tall fills its box, so no shape of its own puts its ink off the middle,
+  PIXEL = 0.9; // and a whole pixel off is the words' line, wherever else it's as far off.
 // The words on an icon's line, the nearest first, each { one, gap }.
 const besideOf = (icon, leaves) =>
   leaves
@@ -232,7 +236,7 @@ const besideOf = (icon, leaves) =>
 export function offLine(leaves) {
   const seen = [];
   for (const icon of leaves) {
-    if (icon.kind !== "icon" || !icon.ink || isGlow(icon) || isTurning(icon)) continue;
+    if (icon.kind !== "icon" || !icon.ink || [isGlow, isTurning, isScene].some((is) => is(icon))) continue;
     const near = besideOf(icon, leaves)[0]?.one;
     const middle = near && middleOf(near);
     if (middle == null) continue;
@@ -255,7 +259,10 @@ export function offLine(leaves) {
     usual = (one) => inText.get(byText(one)) ?? ofIcon.get(byIcon(one)) ?? one.by;
   const off = seen
     .map((one) => ({ ...one, from: one.by - usual(one) }))
-    .filter(({ by, from }) => (Math.abs(from) >= OFF && Math.abs(by) >= OFF) || Math.abs(by) >= FAR)
+    .filter(
+      ({ by, from, tall }) =>
+        (Math.abs(from) >= OFF && Math.abs(by) >= OFF) || Math.abs(by) >= (tall >= FULL ? PIXEL : FAR),
+    )
     .map((one) => ({ ...one, px: Math.abs(one.from) >= OFF ? one.from : one.by }));
   // An icon that's as far off in many places is one mistake.
   return Object.values(

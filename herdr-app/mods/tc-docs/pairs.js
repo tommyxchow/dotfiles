@@ -9,7 +9,7 @@ import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { Presses } from "./shared/edges.js";
 import { textPx } from "./shared/lines.js";
-import { TEXT, lookOf, raised, shortCorner } from "./shared/look.js";
+import { LINE_TALL, TEXT, lookOf, raised, shortCorner } from "./shared/look.js";
 import { literal } from "./shared/markdown.js";
 import { captionOf, copyable, imageBox, pictureBlock, within } from "./shared/page.js";
 import { isStill, loadedIn } from "./shared/motion.js";
@@ -317,7 +317,7 @@ export class Pairs {
       .gap(APART)
       .cursor_default()
       .text_size(TEXT)
-      .line_height(1.45)
+      .line_height(LINE_TALL)
       .children(
         said.flatMap((words, side) =>
           words

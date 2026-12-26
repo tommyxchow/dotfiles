@@ -122,7 +122,7 @@ import { SETTLED } from "./shared/asked-settled.js";
 import { CLOSED } from "./shared/one-box.js";
 import { STARTED, TURNS } from "./shared/request-do.js";
 import { LEAVE } from "./shared/leave.js";
-import { TEXT, ROW, ICON, RAIL_W, WORDS_TALL, dress, lookOf } from "./shared/look.js";
+import { LINE_TALL, TEXT, ROW, ICON, RAIL_W, WORDS_TALL, dress, lookOf } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
 import { FRAME, floats, insideOf, onFrame, sidePanel } from "./shared/frame.js";
 import { LIGHT } from "./shared/window-light.js";
@@ -1065,6 +1065,7 @@ export default class SheetSide extends View {
       .items_center()
       .pb(BETWEEN)
       .text_size(TEXT)
+      .line_height(LINE_TALL)
       .children(
         [
           cell,

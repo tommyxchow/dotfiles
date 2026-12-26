@@ -9,7 +9,7 @@ import { rested } from "./counted.js";
 import { onCard } from "./edges.js";
 import { HandOver, LATE, dragsTab } from "./hand-over.js";
 import { textPx } from "./lines.js";
-import { FLOAT_PAD, TEXT, lookOf, raised } from "./look.js";
+import { FLOAT_PAD, LINE_TALL, TEXT, lookOf, raised } from "./look.js";
 import { pop, GONE_MS, Motion, NEXT, drawRow } from "./motion.js";
 import { Plays } from "./plays.js";
 import { Placing, anchorOf, gapTo, slideFrom, unzoomed } from "./place.js";
@@ -349,7 +349,7 @@ export class HoverCards {
           .bg(t.popover)
           .map(raised.menu)
           .text_size(TEXT)
-          .line_height(1.45)
+          .line_height(LINE_TALL)
           .text_color(t.foreground)
           .on_scroll_wheel((_e, cx) => cx.stop_propagation()) // Or what's behind the card scrolls too.
           .map(

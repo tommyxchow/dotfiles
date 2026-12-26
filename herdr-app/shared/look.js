@@ -5,8 +5,13 @@
 // Names, labels, buttons, counts and details. They differ by color and weight, never by size:
 // the panels used to mix 10.5, 11, 12, 12.5 and 13, which read as noise rather than as order.
 export const TEXT = 13;
-// How tall the words are in a button, and in a bar that has buttons beside words, so all of them share one line. Left out, the height ends
-// in part of a pixel, and the words sit a pixel high.
+// How tall a line of words is. Left out, Herdr takes 1.618 of their size, which ends in part of a pixel, so the words land up to a pixel high
+// and the icon beside them looks low. A panel or a page says it once at its top. In an even row their capitals are half a pixel under its
+// middle, as nine rows of pixels can't be on it. `LEAD_TALL` is for words at 14 beside an icon: odd, which puts their eleven rows there too.
+export const LINE_HIGH = 20,
+  LINE_TALL = `${LINE_HIGH}px`,
+  LEAD_TALL = "21px";
+// The same for a button, and a bar that has buttons beside words, which have no second line.
 export const WORDS_TALL = "18px";
 // Herdr's own font (make-layout.mjs), named where a control sits in text that has another, like a page or code.
 export const UI_FONT = "Allo TT";

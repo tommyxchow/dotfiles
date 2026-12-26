@@ -5,7 +5,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, props } from "herdr";
-import { TEXT, lookOf } from "./look.js";
+import { LINE_TALL, TEXT, lookOf } from "./look.js";
 import { pop } from "./motion.js";
 import { pastes } from "./paste.js";
 import { SHADE, shaded } from "./open-menu.js";
@@ -85,7 +85,7 @@ export function dialog(t, { title, shown, handle, keys, pressed = null, body = [
           .border_color(rim)
           .bg(t.popover)
           .text_size(TEXT)
-          .line_height("19px")
+          .line_height(LINE_TALL)
           .text_color(t.foreground)
           .when(Boolean(pressed), (el) =>
             el.on_mouse_up("left", (_e, cx) => pressed(cx)).on_mouse_up("right", (_e, cx) => pressed(cx)),
