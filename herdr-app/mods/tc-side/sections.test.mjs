@@ -4946,10 +4946,11 @@ test("whatever two windows do, and however `hc` hangs, an answer never goes twic
   // In 87 both windows took turns at a send with one waiting behind it, which then neither went nor said why.
   // In 1599 one that waited went to the chat of the one before it, after a reload.
   // In 1728 one pressed again went by its first press all the same.
+  // In 554 one slept through another window taking its send over and starting the next, and then an answer that waited there came back with no reason.
   // In 12628 Send both now was stuck for minutes, and put back behind nothing what had been given up on.
   for (const run of only
     ? [only]
-    : [...Array(Number(process.env.RUNS ?? 40)).keys(), 86, 1598, 1727, 12_627].map((n) => n + 1)) {
+    : [...Array(Number(process.env.RUNS ?? 40)).keys(), 86, 553, 1598, 1727, 12_627].map((n) => n + 1)) {
     const from = (seed) => () => {
         seed = (Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9) | 0;
         return ((seed ^ (seed >>> 13)) >>> 0) / 2 ** 32;
@@ -5115,10 +5116,13 @@ test("whatever two windows do, and however `hc` hangs, an answer never goes twic
       const times = went.join("\n").split(`${id}${PICKED[id]}`).length - 1,
         { group, ask } = its(windows[0], id),
         answer = windows[0].page.answering.answer(ask),
-        // Two that may have arrived in one message say so once, under the first.
+        // Two that went in one message say so once, under the first.
         why = windows
-          .flatMap(({ page }) => (isMaybe(id) ? group.asks : [ask]).map((ask) => page.answering.failure(group, ask)))
-          .find((says) => says && (says.includes("may have") || !isMaybe(id)));
+          .flatMap(({ page }) => group.asks.map((one) => ({ one, says: page.answering.failure(group, one) })))
+          .find(
+            ({ one, says }) =>
+              says && (isMaybe(id) ? says.includes("may have") : one === ask || says.includes("Your answers")),
+          );
       assert.ok(!strays.includes(id), `${id} went to another chat, ${at}`);
       assert.ok(times <= 1, `${id} went ${times} times, ${at}`);
       if (answer.sent) assert.equal(times, 1, `${id} says it was sent, ${at}`);

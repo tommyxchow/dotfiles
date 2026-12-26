@@ -1739,7 +1739,7 @@ export class Answering {
       maybe = true;
     }
     if (this.outgoing.get(id) !== going) return; // Let go of meanwhile, and another is at it.
-    const isTaken = own().out[id]?.id === was.id && !this.isOurs(going), // By another window again.
+    const isTaken = !this.isOurs(going), // By another window again, which can have finished it and be at the next by now.
       pressed = (this.queued.get(id) ?? []).filter((one) => !isTaken || !one.isKept); // Meanwhile, so behind all of this.
     this.queued.delete(id);
     this.outgoing.delete(id);
