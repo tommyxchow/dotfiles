@@ -20,10 +20,12 @@ import { LEAD } from "./home-style.js";
 const KEPT = "home.asked";
 export const LIST = "list",
   BOARD = "board",
+  TIMELINE = "timeline",
   OTHER = "other";
 const AS = [
   { id: LIST, label: "List" },
   { id: BOARD, label: "Board" },
+  { id: TIMELINE, label: "Timeline" },
 ];
 export const NAME = "Your requests",
   SAYS = "What you asked for in chat, where it stands, and what came of it";
@@ -36,7 +38,7 @@ const LABEL_MOST = 18,
 // Which of them shows, kept on this computer. One that isn't there any more is the board, since that's the nearest to it.
 export const askedAs = (other) => {
   const it = localStorage.getItem(KEPT);
-  return it === OTHER ? (other ? OTHER : BOARD) : it === BOARD ? BOARD : LIST;
+  return it === OTHER ? (other ? OTHER : BOARD) : it === BOARD || it === TIMELINE ? it : LIST;
 };
 export const keepAskedAs = (id) => localStorage.setItem(KEPT, id);
 

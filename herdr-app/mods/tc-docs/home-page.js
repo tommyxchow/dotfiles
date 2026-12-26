@@ -9,9 +9,10 @@ import { div } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { layout, settings, shared, window } from "herdr";
 import { Settled } from "./shared/asked-settled.js";
+import { WayBack, midnight, timelineOf } from "./asked-timeline.js";
 import { ByHand, LastLook, areSame, asked } from "./home-asked.js";
 import { groupOf, placeIn } from "./asked-one.js";
-import { LIST, OTHER, askedAs, board, boardAt, choicesWith, keepAskedAs } from "./home-board.js";
+import { LIST, OTHER, TIMELINE, askedAs, board, boardAt, choicesWith, keepAskedAs } from "./home-board.js";
 import { OtherBoard } from "./board-source.js";
 import { Board } from "./board-view.js";
 import { HeldList, Resting } from "./shared/held-list.js";
@@ -38,7 +39,7 @@ import { LEAD, SECTION, SECTION_SHORT, alone, layoutOf } from "./home-style.js";
 import { switchPx, switcher, textButton } from "./shared/buttons.js";
 import { CUSTOM } from "./shared/custom.js";
 import { dayFacts } from "./shared/day-facts.js";
-import { dayOf, uncarded } from "./shared/activity.js";
+import { KEEP_DAYS, dayOf, uncarded } from "./shared/activity.js";
 import { HOME_ANSWERS, LOOSE, NEEDS, STALE_MS, WORK, homeData, sayingNow, saysNow } from "./shared/home-data.js";
 import { isInBox } from "./shared/keep-typing.js";
 import { quiets, tell, told, wake } from "./shared/tell.js";
@@ -146,6 +147,7 @@ function pressedOn({ asks, list, allNeeds, askedAs, requests, held, board }) {
   return [
     ...[asks.open, allNeeds, askedAs.shown, list.copied, list.goes.size, list.settled.it.size, requests.length],
     ...[asks.picksOpen, list.open, list.whole].map((all) => [...all].join()),
+    ...[list.way.day, list.way.more],
     ...[askedAs.other, held.asks, board.held.asks].map(idOf),
     idOf(told(HOME_ANSWERS)),
   ];
@@ -338,6 +340,7 @@ export class HomePage {
     // `copied` is the one whose words were just copied, and `settled` those you let go or marked as done here.
     this.list = {
       settled: new Settled(),
+      way: new WayBack(),
       copied: null,
       goes: new Set(),
       sends: new Map(),
@@ -480,10 +483,37 @@ export class HomePage {
     cx.notify();
   }
 
+  // Reads a week more of the log at a time till the timeline has something older to go back to.
+  reachBack(cx) {
+    if (this.reaching) return;
+    this.reaching = true;
+    const { log, list, looked } = this,
+      oldest = () => Math.min(...log.asks.map(({ asked }) => asked)),
+      had = oldest();
+    cx.spawn(async (cx) => {
+      try {
+        while (log.more && log.days < KEEP_DAYS && !(oldest() < had)) {
+          log.days = Math.min(KEEP_DAYS, log.days + 7);
+          await log.load(cx);
+        }
+        const { back } = timelineOf(log.asks, list.way, looked.it?.since);
+        if (back !== null) list.way.go(back, looked.it?.since);
+      } finally {
+        this.reaching = false;
+        cx.notify();
+      }
+    });
+  }
+
   // Opens one of your requests where it stands, as a press on it does, and the group it's in with it.
   openAsk(number, cx) {
     const ask = this.log.asks.find((one) => one.number === number);
     if (!ask) return;
+    if (askedAs(this.other.source()) === TIMELINE) {
+      const day = midnight(ask.asked),
+        over = this.log.asks.filter(({ asked }) => asked > ask.asked && midnight(asked) === day).length;
+      this.list.way.go(day, this.looked.it?.since, over);
+    }
     const group = groupOf(placeIn(ask, null, Date.now()));
     for (const id of group === "finished" ? [NEWS, group] : [group]) this.list.hand.open(id, { all: true });
     this.looked.open(ask);
@@ -833,7 +863,7 @@ export class HomePage {
       shown = askedAs(other),
       lies = layoutOf(width, height),
       home = SECTIONS.side.length ? lies : alone(lies),
-      at = id !== HOME ? lies : shown === LIST ? home : boardAt(home, width),
+      at = id !== HOME ? lies : shown === LIST || shown === TIMELINE ? home : boardAt(home, width),
       now = Date.now(),
       { data } = this,
       scroll = this.scrolls.get(id);
@@ -868,7 +898,10 @@ export class HomePage {
       anyNone = none > 0 || (id === HOME && Boolean(only()) && scoped.none),
       what = id === HOME ? "what has no project" : loose ? `the ${withNone(none)}` : withNone(none);
     lap("what has no project");
-    const told = withoutCards(log.asks, needs, isShown);
+    const told = {
+      ...withoutCards(log.asks, needs, isShown),
+      ...(shown === TIMELINE && { requests: log.asks }), // Everything you asked, also what a card asks.
+    };
     this.requests = told.requests; // As they are now, whatever is held under the pointer.
     lap("your requests");
     const view = {
@@ -918,6 +951,7 @@ export class HomePage {
       lists: (...its) => this.skeleton.lists(...its),
       held: this.held,
       board: this.board,
+      reach: { can: this.log.more && this.log.days < KEEP_DAYS, back: (cx) => this.reachBack(cx) },
       askedAs: { shown, other, choices: choicesWith(other), pick: (id, cx) => this.showAs(id, cx) },
       // How far the page is past the start of the board.
       down: () =>

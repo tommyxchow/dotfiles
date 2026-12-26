@@ -2231,7 +2231,7 @@ test("a request that needs you is counted with the cards over it, and by itself 
     says = async (needs) =>
       text((await mod({ ...shared(needs, work()), asked: asking, height: 2100 })).at("section-asked"));
   assert.match(await says(asks([doc(1), doc(2)], { open: 3 })), /Also needs you/);
-  assert.match(await says({ ...CLEAR, open: 1, quiet: null }), /BoardNeeds you/);
+  assert.match(await says({ ...CLEAR, open: 1, quiet: null }), /TimelineNeeds you/);
 });
 
 // What a page put off, run at once, like the end of a fold.
@@ -2570,6 +2570,55 @@ test("what finished while you were away is in a group of its own, and what you'v
   assert.equal(page.at("asked-group-new"), null);
   assert.equal(text(page.at("asked-group-finished")), "Finished7");
   assert.deepEqual(titles(page), [], "once you've been away it's all closed");
+});
+
+test("the timeline has everything you asked under its day, with its hour first, and stays the view you left", async () => {
+  const needs = { ...asks([doc(1)], { open: 1 }), carded: [1] },
+    asked = [
+      want(1, "needs-you", HOUR, { asked: Date.now() - 1 * HOUR, more: "Do it" }), // A card at the top asks it.
+      want(2, "live", 2 * HOUR, { asked: Date.now() - 2 * HOUR, said: "Stop the menu jumping", more: "It stays put now." }),
+      want(3, "not-doing", HOUR, { asked: Date.now() - 24 * HOUR }),
+      want(4, "working", HOUR, { asked: Date.now() - 25 * HOUR }),
+    ],
+    page = await mod({ ...shared(needs, work()), localStorage: LOOKED, asked, height: 1080 });
+  assert.equal(page.at("asked-1"), null, "the list leaves that one to its card");
+  page.click("asked-as-timeline");
+  assert.equal(localStorage.getItem("home.asked"), "timeline");
+  assert.equal(page.at("asked-group-working"), null);
+  const all = text(page.at("section-asked")),
+    at = asked.map(({ title }) => all.indexOf(title));
+  assert.deepEqual(
+    at,
+    at.toSorted((a, b) => a - b),
+    "newest first",
+  );
+  assert.ok(!at.includes(-1), all);
+  assert.match(all, /Today2.*Yesterday2/);
+  assert.match(text(page.at("asked-2")), /^\d+:\d\d[ap]mAsk 2/, "its hour, with nothing said twice");
+  page.click("asked-2");
+  assert.match(
+    plain(page.at("asked-2")),
+    /You asked.*Stop the menu jumping.*It stays put now\./,
+    "the list's own card",
+  );
+  page.click("asked-day-1");
+  assert.deepEqual(titles(page), [3, 4]);
+  page.it.openAsk(2, page.cx);
+  assert.deepEqual(titles(page), [1, 2, 3, 4], "one opened from elsewhere is in sight, open");
+});
+
+test("one you let go of stays where you asked it on the timeline", async () => {
+  const page = await mod({
+    ...shared(CLEAR, work()),
+    localStorage: { ...LOOKED, "home.asked": "timeline" },
+    asked: [want(1, "next", HOUR), want(2, "live", 2 * HOUR)],
+    height: 1080,
+  });
+  const { settled } = page.it.list;
+  settled.settle(page.it.log.asks[0], "dropped", page.cx, () => () => {});
+  assert.match(text(page.at("asked-1")), /Not needed/);
+  Object.assign(settled.it.get(1), { leaves: true, left: true });
+  assert.deepEqual(titles(page), [1, 2]);
 });
 
 // "Mark all as seen" takes them all from the group in one press, and Undo puts them back.
