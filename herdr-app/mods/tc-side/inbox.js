@@ -1001,10 +1001,20 @@ export class Inbox {
   keepAsItIs(group, ask, cx) {
     closeBoxes(namesOfAsked(ask));
     this.fromHome(cx); // What a box on Home just handed over is dropped as well, or it'd be back with the next look.
+    if (!this.answering.since(group, ask)) this.takesNow(ask);
     this.answering.keepAsItIs(group, ask);
     this.answering.closeAgain();
     this.asOf = null;
     this.changed(cx);
+  }
+
+  // And what of it is only written down till another answer has gone, so all there is of it is in one place.
+  takesNow(ask) {
+    const { answering } = this,
+      names = namesOfAsked(ask),
+      { groups } = this.answers();
+    for (const one of stillDown())
+      if (names.includes(one.id) || answering.heir(one.ask, groups) === ask) answering.takeDown(ask, one);
   }
 
   // What you picked while its work runs (picks.js), at a tick and as the log changes.

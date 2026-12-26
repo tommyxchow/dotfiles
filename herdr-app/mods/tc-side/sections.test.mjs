@@ -32,6 +32,8 @@ const { NEXT, NO_FILL } = await loadMod("../shared/motion.js"),
   { textPx } = await loadMod("../shared/lines.js"),
   { ROW, TEXT } = await loadMod("../shared/look.js"),
   { SEARCH } = await loadMod("../shared/search.js"),
+  { nameOfAsked } = await loadMod("../shared/one-box.js"),
+  { nextAt, stillDown, writeDown } = await loadMod("../shared/written-down.js"),
   { lightNow } = await loadMod("../shared/window-light.js");
 const HOME = "/fake/home",
   BOARD = `${HOME}/.local/state/hq/board.md`,
@@ -773,6 +775,129 @@ for (const [what, line] of [
       click(row("put-away-0"), cx);
       assert.deepEqual([row("left-over-0"), sent], [null, []]);
     });
+
+for (const by of ["put-away-0", "send-left-0"])
+  test(`words that came for a question already gone don't come back with it after ${by === "put-away-0" ? "Dismiss" : "their own Send"}`, async () => {
+    const files = { [BOARD]: plain },
+      { row, cx, sections } = await answerHQ({ files }),
+      { inbox } = sections,
+      { id, answer } = inbox.forHome().items.find(({ number }) => number === "10");
+    files[BOARD] = GONE;
+    await sections.load(cx);
+    writeDown({ box: "home 10", id, words: "Two lists", had: "", read: null, ask: answer.ask, at: nextAt() });
+    inbox.fromHome(cx);
+    assert.deepEqual(stillDown(), []);
+    assert.match(text(row("left-over-0")), /Two lists/);
+    click(row(by), cx);
+    for (let i = 0; i < 3; i++) await settle();
+    assert.equal(row("left-over-0"), null);
+    files[BOARD] = plain;
+    await sections.load(cx);
+    assert.doesNotMatch(text(row("question-10")), /Two lists/);
+  });
+
+for (const what of ["a question of HQ's with a doc, once HQ has closed", "a doc's question, once it isn't asked"])
+  test(`words you dismiss don't come back with ${what}`, async () => {
+    const isBoard = what.includes("HQ"),
+      doc = isBoard ? docWith([LOOK]) : asking(),
+      { row, cx, sections } = await answerHQ({
+        ...(!isBoard && { terminals: [] }),
+        files: isBoard ? { [BOARD]: board, [PICKS]: "# Picks" } : {},
+        shared: { "tc.docs.needs": [], "tc.docs.questions": [doc].flat() },
+      }),
+      { inbox, answering } = sections,
+      { terminals } = host.state,
+      waiting = () => inbox.answers().groups.flatMap((group) => answering.waiting(group)).length;
+    unfold(row, isBoard ? "10" : `${PICKS}-k1`, cx);
+    type("Two lists", cx);
+    inbox.own.keep();
+    assert.equal(waiting(), 1);
+    if (isBoard) host.state.terminals = terminals.filter(({ address }) => address === "t9");
+    host.state.shared["tc.docs.questions"] = [];
+    redraw(inbox, cx);
+    assert.match(text(row("left-over-0")), /Two lists/);
+    click(row("put-away-0"), cx);
+    host.state.terminals = terminals;
+    host.state.shared["tc.docs.questions"] = [doc].flat();
+    redraw(inbox, cx);
+    assert.deepEqual([row("left-over-0"), waiting()], [null, 0]);
+  });
+
+test("words you dismiss while HQ is closed don't come back where it has put the question in other words since", async () => {
+  const files = { [BOARD]: plain },
+    { row, cx, sections } = await answerHQ({ files }),
+    { inbox, answering } = sections,
+    { terminals } = host.state;
+  unfold(row, "10", cx);
+  type("Two lists", cx);
+  inbox.own.keep();
+  host.state.terminals = [];
+  files[BOARD] = plain.replace(/menu look/i, "now that search is in, menu look");
+  assert.notEqual(files[BOARD], plain);
+  await sections.load(cx);
+  redraw(inbox, cx);
+  assert.match(text(row("left-over-0")), /Two lists/);
+  click(row("put-away-0"), cx);
+  host.state.terminals = terminals;
+  await sections.load(cx);
+  redraw(inbox, cx);
+  assert.ok(row("question-10"));
+  assert.deepEqual(
+    [row("left-over-0"), inbox.answers().groups.flatMap((group) => answering.waiting(group))],
+    [null, []],
+  );
+});
+for (const typed of ["yes\nand keep the counts", "keep the counts\nyes", "yes"])
+  test(`dismissing old words leaves ${JSON.stringify(typed)} for another question HQ gave the number since`, async () => {
+    const files = { [BOARD]: lines(`10. ${MENU_LINE}`) },
+      { row, cx } = await pending(files);
+    unfold(row, "10", cx);
+    type("yes", cx);
+    click(row("send-10"), cx);
+    await settle();
+    // Its send never says how it went, so nobody knows whether HQ has it.
+    const Inbox = await startedOver(`numbered-anew-${typed.length}`),
+      inbox = new Inbox(cx, true);
+    await inbox.load(cx);
+    host.state.shared[OWN_ANSWERS] = {
+      ...host.state.shared[OWN_ANSWERS],
+      sending: { hq: Date.now() - 60_000 },
+    };
+    for (let i = 0; i < 2; i++) inbox.answering.resume(cx);
+    await settle();
+    files[BOARD] = lines(`10. ${WAY_IN}`);
+    await inbox.load(cx);
+    redraw(inbox, cx);
+    const asked = () => inbox.answers().groups[0].asks[0];
+    inbox.answering.note(asked(), typed);
+    redraw(inbox, cx);
+    const at = inbox.answers().left.findIndex(({ ask }) => ask.title !== asked().title);
+    click(find(inbox.leftOver(theme(), inbox.answers().left[at], at), `put-away-${at}`), cx);
+    assert.equal(inbox.answering.answer(asked()).note, typed);
+  });
+for (const isGuessed of [true, false])
+  test(`Dismiss leaves words in a doc that still asks, once HQ has closed and ${isGuessed ? "nobody knows whose it is" : "it asks more than the Inbox shows"}`, async () => {
+    const more = [1, 2, 3, 4, 5].map((n) => ({ ...LOOK, key: `m${n}`, id: `${20 + n}`, title: `More ${n}` })),
+      doc = docWith([LOOK]),
+      { row, cx, sections } = await answerHQ({
+        files: { [BOARD]: board, [PICKS]: "# Picks" },
+        shared: { "tc.docs.needs": [], "tc.docs.questions": doc },
+      }),
+      { inbox } = sections;
+    unfold(row, "10", cx);
+    type("Two lists", cx);
+    inbox.own.keep();
+    host.state.terminals = host.state.terminals.filter(({ address }) => address === "t9");
+    host.state.shared["tc.docs.questions"] = isGuessed
+      ? [{ ...doc[0], to: { address: "t5", name: "fix-sign-in", guessed: true } }]
+      : docWith([LOOK, ...more]);
+    redraw(inbox, cx);
+    assert.match(text(row("left-over-0")), /Two lists/);
+    click(row("put-away-0"), cx);
+    redraw(inbox, cx);
+    assert.equal(row("left-over-0"), null);
+    assert.match(JSON.stringify(host.state.shared), /Two lists/, "it's in the doc's own box");
+  });
 
 test("HQ rewording a question keeps a pick whose choice still says the same with what's typed, and clears one that's gone", async () => {
   for (const [choices, kept, sends] of [
@@ -11045,6 +11170,34 @@ test("Keep it as it is drops a change that waits for another answer to its doc",
   answering.catchUp();
   assert.deepEqual([answering.answer(its().ask).pick, answering.waiting(its().group).length], ["a", 0]);
 });
+for (const where of ["here", "on Home"])
+  test(`Keep it as it is drops words typed ${where} while another answer to its doc is on its way`, async () => {
+    const { row, cx, inbox, all, set, holds } = await withDocs(),
+      { answering } = inbox,
+      its = () => {
+        const group = inbox.answers().groups.find((one) => one.asks.some((ask) => ask.key === "k1"));
+        return { group, ask: group.asks.find((ask) => ask.key === "k1") };
+      };
+    row(`choice-${PICKS}-k1-a`).handlers.on_click({ click_count: 1 }, cx);
+    cx.frames();
+    set({ said: { k1: { ...all().said.k1, pick: "a", sent: Date.now() - 5000 } } });
+    const { group, ask } = its();
+    answering.opened = null;
+    inbox.openAsk({ group, ask }, cx);
+    inbox.write(cx);
+    holds(true);
+    if (where === "here") type("no, wait", cx);
+    else writeDown({ box: "home k1", id: nameOfAsked(ask), words: "no, wait", had: "", read: null, ask, at: nextAt() });
+    inbox.fromHome(cx);
+    inbox.keepAsItIs(its().group, its().ask, cx);
+    holds(false);
+    answering.catchUp();
+    inbox.fromHome(cx);
+    inbox.write(cx);
+    const now = answering.answer(its().ask);
+    assert.deepEqual([now.pick, now.note ?? "", answering.waiting(its().group).length], ["a", "", 0]);
+    assert.equal(answering.shelvedOf(its().ask), "no, wait", "and they're there to put back");
+  });
 test("a note its doc gets as you write yours is shown first, and a quick second press doesn't send it unseen", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const { row, cx, inbox, all, set, sent } = await withDocs(),

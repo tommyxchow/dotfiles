@@ -397,7 +397,7 @@ export class Answering {
     this.catchUp();
     if (!this.since(group, ask)) dropPressed(idOf(group, ask)); // One that waits for another answer to its doc is dropped as well.
     const { was, note } = this.kept(ask);
-    if (isChanged(this.kept(ask)) && !this.holds(group, ask)) {
+    if (isChanged(this.kept(ask)) && !this.since(group, ask)) {
       const words = note?.trim() && note.trim() !== (was.note ?? "").trim() ? note : null;
       this.unfail([ask]);
       this.keep(ask, { ...was, copied: null, was: null });
@@ -928,7 +928,7 @@ export class Answering {
           one.ask,
         );
         // They went with HQ's line, so its doc doesn't have them to send too.
-        if (!ask.doc) dropThere(one, this.kept(ask).pick);
+        if (!ask.doc && one.ask.doc) dropThere(one, this.kept(ask).pick);
       } else if (hasWords(now.note, one.note)) this.track(ask, now, one.note, one.ask);
     }
   }
@@ -1049,7 +1049,10 @@ export class Answering {
     takeOff(({ box }) => box === this.box);
     this.down = null;
   }
+  // It's dropped from its question's answer too, or it would be up again once that's asked again. A doc that still asks it has it in its box, where
+  // you see it, so there it stays.
   putAway({ ask, note }) {
+    if (!isAskedInDoc(ask)) dropThere({ ask, note });
     this.setWrote(own().wrote.filter((one) => one.note !== note || !isSameAsk(one.ask, ask)));
     this.unfail([ask]);
   }
@@ -2424,15 +2427,31 @@ const follows = (a, b) =>
     isTheirs(a, b) &&
     !(a.doc && b.doc && a.doc.key !== b.doc.key)) ||
   hasMoved(a, b);
-// Takes words that went elsewhere out of their doc's answer, and the pick with them where that went too (`picked`). What else it
-// says stays, and with nothing left it's what was sent there before, or none.
+// Whether its doc still asks this one, as far as Docs could read it.
+const isAskedInDoc = (ask) =>
+  Boolean(ask.doc) &&
+  !answersTo(ask.doc).said[ask.key]?.sent &&
+  (toldKept(DOC_QUESTIONS) ?? []).some(
+    (doc) => doc.key === ask.doc.key && (!doc.whole || doc.questions.some(({ key }) => key === ask.key)),
+  );
+// Takes words that went elsewhere out of their question's answer, and the pick with them where that went too (`picked`). What else it
+// says stays, and with nothing left it's what was sent there before, or none. HQ can have worded it anew since, and then its answer is
+// there in those words too (`reword`).
 function dropThere({ ask, note }, picked = null) {
-  const there = ask.doc && answersTo(ask.doc).said[ask.key];
-  if (!isUnsent(there) || !hasWords(there.note, note)) return;
-  const pick = there.pick === picked ? null : there.pick,
-    rest = withoutWords(there.note, note);
-  const changed = rest || (pick && pick !== there.was?.pick);
-  say(ask.doc, ask, there.was && !changed ? { ...there.was, copied: null, was: null } : { ...there, pick, note: rest });
+  const { said, lines = [] } = ask.doc ? answersTo(ask.doc) : own(),
+    // One with words of its own is another question, which got the number since, and a line in them can say the same.
+    isOwn = (key) => own().wrote.some((one) => one.ask.boardKey === key),
+    anew = lines.filter(({ key, was }) => was.includes(ask.boardKey) && !isOwn(key)).map(({ key }) => key);
+  const without = (there) => {
+    const pick = there.pick === picked ? null : there.pick,
+      rest = withoutWords(there.note, note),
+      changed = rest || (pick && pick !== there.was?.pick);
+    return there.was && !changed ? { ...there.was, copied: null, was: null } : { ...there, pick, note: rest };
+  };
+  const has = [ask.key, ...anew].filter((key) => isUnsent(said[key]) && hasWords(said[key].note, note));
+  if (!has.length) return;
+  if (ask.doc) say(ask.doc, ask, without(said[ask.key]));
+  else keepOwn({ said: { ...said, ...Object.fromEntries(has.map((key) => [key, without(said[key])])) } });
 }
 const fileOf = (key) => key.split("/").at(-1);
 const hasMoved = (a, b) =>
