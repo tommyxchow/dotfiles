@@ -89,7 +89,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leaveWords } from "./shared/leave.js";
 import { textPx } from "./shared/lines.js";
 import { Finishes, bead } from "./shared/finish.js";
-import { TEXT, ICON, lookOf, nested } from "./shared/look.js";
+import { TEXT, ICON, lookOf, nested, shortCorner } from "./shared/look.js";
 import { inProject, isMany, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
 import { openChange } from "./shared/open-changes.js";
@@ -1404,11 +1404,11 @@ export class AgentList {
                 // A forced-open fold keeps the button's box, so its chevron lines up with the others.
                 .h(18)
                 .px(3)
-                .rounded(4)
+                .rounded(shortCorner(t, 18))
                 .when(!forced, (btn) =>
                   btn
                     .cursor_pointer()
-                    .map(lights(t, `helper-fold-${a.address}`, { radius: 4 }))
+                    .map(lights(t, `helper-fold-${a.address}`, { radius: shortCorner(t, 18) }))
                     .hover((s) => s.text_color(t.foreground))
                     .on_click(toggle)
                     .accessibility_label(folded ? "Show helpers" : "Hide helpers")

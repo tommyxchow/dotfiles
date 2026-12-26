@@ -13,7 +13,7 @@ import { SMALL } from "./home-style.js";
 import { dayOf } from "./shared/activity.js";
 import { openActivity } from "./shared/docs-open.js";
 import { textPx } from "./shared/lines.js";
-import { lookOf } from "./shared/look.js";
+import { lookOf, shortCorner } from "./shared/look.js";
 import { HELD, isStill } from "./shared/motion.js";
 import { programMark } from "./shared/program-mark.js";
 import { showOnly } from "./shared/projects.js";
@@ -155,7 +155,7 @@ const takesOf = (shown, width) => Math.round(((width + longOf(shown)) / PX_A_SEC
 export function parade(t, shown, { width, left }) {
   const { says, crew, stands = false, walks = false } = shown,
     sign = signOf(says),
-    { card, line, corner } = lookOf(t),
+    { card, line } = lookOf(t),
     takes = takesOf(shown, width);
   // One in front, two under the sign, and the rest behind it, the first to ship first. With only one or two they hold the sign.
   const front = crew.length > 2 ? crew.slice(0, 1) : [],
@@ -197,7 +197,7 @@ export function parade(t, shown, { width, left }) {
         .items_center()
         .justify_center()
         .whitespace_nowrap()
-        .rounded(corner - 3)
+        .rounded(shortCorner(t, SIGN))
         .border_1()
         .border_color(line)
         .bg(card)

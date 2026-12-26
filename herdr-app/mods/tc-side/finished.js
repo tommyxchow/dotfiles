@@ -7,12 +7,11 @@ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { closeOverlay, props, settings } from "herdr";
 import { terminals } from "./shared/one-read.js";
 import { appIcon } from "./shared/app-icon.js";
-import { solidButton, textButton } from "./shared/buttons.js";
+import { shortButton, solidButton, textButton } from "./shared/buttons.js";
 import { count } from "./shared/format.js";
 import { called } from "./shared/hq.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
-import { lights } from "./shared/motion.js";
 import { openMenu, shaded } from "./shared/open-menu.js";
 import { pastes } from "./shared/paste.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -84,18 +83,8 @@ export class Finished {
     } // Herdr never says the pointer left one that went.
     // Apart from the arrow the heading ends with, which is the heading's own.
     return [
-      h_flex()
-        .id("close-finished")
-        .h(20)
-        .px(6)
+      shortButton(t, "close-finished", 20, { pad: 6, color: lookOf(t).faint })
         .mr(!arrow ? -6 : short ? 0 : 6)
-        .flex_none()
-        .items_center()
-        .rounded(6)
-        .text_color(lookOf(t).faint)
-        .cursor_pointer()
-        .map(lights(t, "close-finished", { radius: 6 }))
-        .hover((s) => s.text_color(t.foreground))
         .when(tip, (el) => el.map(tipOn(t, "close-finished", `Close ${count(n, "finished session")}`)))
         .on_hover((over, cx) => {
           this.over = over;

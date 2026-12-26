@@ -3,7 +3,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { isTwice } from "./buttons.js";
+import { isTwice, shortButton } from "./buttons.js";
 import { capital, shownLetter } from "./decision.js";
 import { count } from "./format.js";
 import { textPx } from "./lines.js";
@@ -163,17 +163,9 @@ export function pickRow(
             )
             .when(Boolean(pick.path), (el) =>
               el.child(
-                h_flex()
-                  .id(`${name}-doc`)
-                  .h(high + 4)
+                shortButton(t, `${name}-doc`, high + 4, { pad: 4 })
                   .my(-2)
-                  .px(4)
                   .mx(-4)
-                  .flex_none()
-                  .items_center()
-                  .rounded(4)
-                  .cursor_pointer()
-                  .hover((s) => s.text_color(t.foreground).bg(t.hover))
                   .map(tipOn(t, `${name}-doc`, "Open its doc at this question"))
                   .on_click((_e, cx) => {
                     cx.stop_propagation?.();

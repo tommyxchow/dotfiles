@@ -28,6 +28,9 @@ export const RADIUS = 7,
 // The corner of something `gap` inside a box whose own is `outer`, so the two curves run level. The gap is from edge to edge, the
 // box's line counted, and it's the same over it, under it and at its end, or no corner fits. Further in than the box's own corner, a thing keeps its own.
 export const nested = (outer, gap) => Math.max(0, outer - gap);
+// The corner of what's shorter than a row, like a chip or a small button: as if it stood in the middle of one, so its curve runs level with
+// the row's whatever its height.
+export const shortCorner = (t, tall) => Math.round(nested(lookOf(t).corner, Math.max(0, ROW - tall) / 2));
 // What floats pads its rows and buttons by FLOAT_PAD inside a 1px line.
 export const FLOAT_PAD = 4,
   FLOAT_RADIUS = nested(CARD_RADIUS, FLOAT_PAD + 1);

@@ -3,9 +3,10 @@
 
 import { div } from "gpui-kit";
 import { TextView } from "gpui-base";
-import { ICON, lookOf } from "./look.js";
+import { shortButton } from "./buttons.js";
+import { ICON } from "./look.js";
 import { literal } from "./markdown.js";
-import { Motion, checkOver, lit } from "./motion.js";
+import { Motion, checkOver } from "./motion.js";
 import { chooses, hearsPlainly, pretty } from "./pretty.js";
 import { tipOn } from "./tip.js";
 
@@ -23,17 +24,9 @@ const SHOWS_MS = 1500,
   SIDE = 22;
 export const COPY_PX = SIDE; // How wide Copy is.
 const mark = (t, id, label, done = false) =>
-  lit(t, id, div(), { radius: lookOf(t).corner - 3 })
-    .size(SIDE)
-    .flex_none()
-    .flex()
-    .items_center()
-    .justify_center()
-    .cursor_pointer()
+  shortButton(t, id, SIDE, done ? { color: t.finished, over: t.finished } : { color: t.dim })
     .accessibility_label(label)
-    .map(tipOn(t, id, label))
-    .text_color(done ? t.finished : t.dim)
-    .hover((s) => s.text_color(done ? t.finished : t.foreground));
+    .map(tipOn(t, id, label));
 export function copyMark(t, id, words) {
   const { motion } = t;
   if (!(motion instanceof Motion)) return [];

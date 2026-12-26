@@ -7,7 +7,7 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { checking, run, settings, theme, window as app } from "herdr";
 import { panes, spaces } from "./one-read.js";
-import { iconButton, toggleButton } from "./buttons.js";
+import { iconButton, shortButton, toggleButton } from "./buttons.js";
 import { changeKey, changedDot } from "./changed.js";
 import { PLACES, amongMany, closeHalf, onHalf, placeOf, usual, whyNot } from "./docs-open.js";
 import { figures, figuresPx } from "./figures.js";
@@ -667,15 +667,8 @@ export class PageBar {
                   ? dot()
                   : doc.kept || (plain && !doc.on)
                     ? div().size(20).flex_none()
-                    : lit(t, `close-${doc.key}`, div(), { radius: nested(lookOf(t).corner, 4) })
-                        .size(20)
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_color(t.dim)
+                    : shortButton(t, `close-${doc.key}`, 20, { color: t.dim })
                         .when(!over && !boxed, (e) => e.opacity(0))
-                        .hover((s) => s.text_color(t.foreground))
                         .accessibility_label("Close")
                         .map(tipOn(t, `close-${doc.key}`, "Close"))
                         .on_mouse_down("left", (e) => {

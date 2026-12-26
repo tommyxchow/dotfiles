@@ -3,9 +3,9 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { TEXT, ROW, FLOAT_RADIUS, ICON, WORDS_TALL, edge, lookOf, nested } from "./look.js";
+import { TEXT, ROW, ICON, WORDS_TALL, edge, lookOf, nested, shortCorner } from "./look.js";
 import { textPx } from "./lines.js";
-import { COVERED, HELD, NO_FILL, isStill, lights, lit, more, slid } from "./motion.js";
+import { COVERED, HELD, NO_FILL, PICK, isStill, lights, lit, more, slid } from "./motion.js";
 import { NAME_GAP } from "./session-line.js";
 import { appIcon } from "./app-icon.js";
 import { metal } from "./metal.js";
@@ -57,6 +57,43 @@ export function toggleButton(id, icon, on, tip, t, onClick, faded = false, radiu
     .on_click((_e, cx) => onClick(cx))
     .child(glyph(icon));
 }
+
+// A button in a line shorter than a row, like a heading or a tab: one word or an icon, quiet until it's pointed at. An icon's is a square, and
+// one with words has `pad` at its sides. What it does, says and holds goes on it like on any element.
+export const shortButton = (t, id, tall, { pad = null, color = t.muted, over = t.foreground, ...fills } = {}) =>
+  lit(t, id, h_flex(), { radius: shortCorner(t, tall), ...fills })
+    .h(tall)
+    .map((e) => (pad === null ? e.w(tall) : e.px(pad)))
+    .flex_none()
+    .items_center()
+    .justify_center()
+    .cursor_pointer()
+    .text_color(color)
+    .hover((s) => s.text_color(over));
+
+// The box of something that's on or off, like GitHub's own Viewed. What it's in is pressed, and the filled one fades in over the empty one.
+const TICK = 14,
+  TICK_CORNER = 4; // Any rounder and it reads as a dot to pick one of.
+export const tickBox = (t, id, on) =>
+  div()
+    .relative()
+    .size(TICK)
+    .flex_none()
+    .child(div().absolute().inset_0().rounded(TICK_CORNER).border_1().border_color(lookOf(t).faint).bg(t.background))
+    .child(
+      div()
+        .id(id)
+        .absolute()
+        .inset_0()
+        .rounded(TICK_CORNER)
+        .bg(t.solid)
+        .flex()
+        .items_center()
+        .justify_center()
+        .opacity(on ? 1 : 0)
+        .transition("opacity", PICK)
+        .child(svg("mods/tc-docs/check.svg").size(10).text_color(t.solid_foreground)),
+    );
 
 // Gives `el`, a button with its id, its three fills. The last two are laid over the first. Call it before the words.
 export const faced = (t, id, el, { face, over, press }, radius = lookOf(t).corner) =>
@@ -147,7 +184,7 @@ export function sendWords(t, who, on = true, app = null) {
 // A button with words, and an icon before them when it has one. Its click goes no further, so
 // it can sit on a row that has a click of its own. `quiet` leaves its fill off until it's pointed at, for one beside
 // something that should be read first, or that repeats down a list. `filled` is for the one action of a box,
-// with corners to run level inside a card's, and `radius` is as for iconButton.
+// and `radius` is as for iconButton.
 export function textButton(
   id,
   label,
@@ -156,7 +193,7 @@ export function textButton(
   icon = null,
   quiet = false,
   filled = false,
-  radius = filled ? FLOAT_RADIUS : lookOf(t).corner,
+  radius = lookOf(t).corner,
 ) {
   const glyph = typeof icon === "string" ? svg(icon).size(ICON).flex_none() : icon;
   const { key, keyOver, keyPress } = lookOf(t);

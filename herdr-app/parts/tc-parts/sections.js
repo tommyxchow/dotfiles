@@ -65,7 +65,17 @@ import { agentCard, cardMeter } from "./shared/agent-card.js";
 import { fullBar } from "./shared/full-bar.js";
 import { SPENT, spentLine } from "./shared/spent.js";
 import { harnessIcon } from "./shared/app-icon.js";
-import { hung, iconButton, sendWords, solidButton, switcher, textButton, toggleButton } from "./shared/buttons.js";
+import {
+  hung,
+  iconButton,
+  sendWords,
+  shortButton,
+  solidButton,
+  switcher,
+  textButton,
+  tickBox,
+  toggleButton,
+} from "./shared/buttons.js";
 import { CHANGED, changedDot, switchMark } from "./shared/changed.js";
 import { LETTER, SMALL_LETTER, letterBox } from "./shared/choice-letter.js";
 import { BUBBLE, FILLED, WORDS, commentBox, commentRow, removedWords } from "./shared/comments.js";
@@ -87,7 +97,7 @@ import { FRAME, ROUND } from "./shared/frame.js";
 import { pageEdge } from "./shared/page-edge.js";
 import { at } from "./shared/shapes.js";
 import { brightLine, windowLight } from "./shared/window-light.js";
-import { CARD_RADIUS, ICON, RADIUS, ROW, TEXT, WORDS_TALL, isDark, lookOf, nested, raised } from "./shared/look.js";
+import { ICON, ROW, TEXT, WORDS_TALL, isDark, lookOf, nested, raised, shortCorner } from "./shared/look.js";
 import { taught } from "./shared/lessons.js";
 import { pageOf as docOf } from "./shared/markdown.js";
 import { Menu } from "./shared/menu.js";
@@ -268,8 +278,8 @@ const TOKENS = {
         [corner, "a control or a row"],
         [box, "what holds them"],
         [nested(box, 5), "a control 5 inside a box"],
-        [RADIUS, "before the look, a control"],
-        [CARD_RADIUS, "before the look, a card"],
+        [shortCorner(t, 24), "a chip or a button 24 tall"],
+        [shortCorner(t, 20), "one 20 tall"],
       ].map(([px, job]) => [`${px}, ${job}`, div().w(96).h(44).rounded(px).bg(lookOf(t).key)]);
     }),
     part("How high it stands", (t) =>
@@ -355,6 +365,21 @@ const BUTTONS = {
       ...v.held((end) => textButton(`quiet${end}`, "Mark as done", t, none, null, true)),
       ["With an icon", textButton("quiet-icon", "Comment", t, none, BUBBLE, true)],
       ["Hung on a list's edge", hung(textButton("quiet-hung", "Show 4 more", t, none, null, true))],
+    ]),
+    part("Short button, in a line of words", (t, v) => [
+      ...v.held((end) => shortButton(t, `short${end}`, 20, { pad: 6 }).child("End all 4")),
+      [
+        "Pressed once",
+        shortButton(t, "short-armed", 20, { pad: 6, color: t.error_words }).child("Press again to end 4"),
+      ],
+      ...v
+        .held((end) => shortButton(t, `short-icon${end}`, 20).child(svg(own("x")).size(12)))
+        .map(([says, el]) => [`An icon, ${says.toLowerCase()}`, el]),
+      ["24 tall", shortButton(t, "short-24@over", 24).child(svg(own("pin")).size(ICON))],
+    ]),
+    part("Box to tick", (t) => [
+      ["Empty", tickBox(t, "tick-off", false)],
+      ["On, ticked", tickBox(t, "tick-on", true)],
     ]),
     part("Only button of a box", (t, v) =>
       v.held((end) => textButton(`filled${end}`, "Copy", t, none, null, false, true)),
@@ -483,7 +508,7 @@ const BUTTONS = {
     part("A card that lifts", (t, v) =>
       ["", "@over"].map((end) => {
         if (end) v.motion.over.add(`lifts${end}-lift`);
-        const card = div().w(230).p(12).rounded(CARD_RADIUS).bg(t.popover).child("Opens as you press it");
+        const card = div().w(230).p(12).rounded(lookOf(t).box).bg(lookOf(t).card).child("Opens as you press it");
         return [end ? "Pointed at" : "Resting", lifted(t, `lifts${end}`, card, none)];
       }),
     ),
@@ -889,6 +914,8 @@ const FLOATS = {
               .w(200)
               .p(12)
               .rounded(lookOf(t).box)
+              .border_1()
+              .border_color(lookOf(t).rim)
               .bg(t.popover)
               .map(raised.menu)
               .child(
@@ -2384,7 +2411,15 @@ const LIGHT = {
           says,
           v.made.frame(
             t,
-            div().w(wide).h(high).child(image(path).rounded(7).w(wide).h(high)),
+            div()
+              .w(wide)
+              .h(high)
+              .child(
+                image(path)
+                  .rounded(lookOf(t).corner - 1)
+                  .w(wide)
+                  .h(high),
+              ),
             { id: `sky-${i}`, path, wide, high, clip },
             none,
           ),

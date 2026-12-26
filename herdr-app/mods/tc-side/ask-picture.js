@@ -7,7 +7,7 @@ import { h_flex } from "gpui-base";
 import { AskCopies } from "./shared/ask-copies.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { bigPicture } from "./shared/ask-picture.js";
-import { ICON, lookOf, raised } from "./shared/look.js";
+import { ICON, lookOf, nested, raised } from "./shared/look.js";
 import { pictureBlock } from "./shared/page.js";
 
 // How tall it can be, so the choices under it stay in sight: less of a window that's short, as one with a larger interface is.
@@ -82,7 +82,7 @@ export class AskPictures extends AskCopies {
               .size(ICON + 8)
               .items_center()
               .justify_center()
-              .rounded(corner - 2)
+              .rounded(nested(corner, 4))
               .border_1()
               .border_color(rim)
               .bg(t.popover)
