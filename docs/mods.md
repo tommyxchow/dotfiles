@@ -826,6 +826,7 @@ Changes shows one screen that explains a pull request: what it does, how risky i
 - `shared/report-file.js` is the file's shape and its checks: every changed file is in one part or left out, and the counts are git's. The script and the panel both use it, so a report that no longer matches says why and leaves the list of files up. It also says which parts later commits touched.
 - `mods/tc-changes/report-view.js` draws it as items of Reader's page, and `report-map.js` works out the map.
 - Reports are in `~/.local/state/tldr/reports/`, one for each pull request.
+- While its session waits for you, the page says so in place of "Writing the report" (`STUCK` in `report-view.js`). At a question Claude Code asks before the first turn, like the one about a repo's `.mcp.json`, Herdr has no status for a session and leaves it out of `agents()`, so `isHeldUp` in `shared/waiting.js` tells it by its silence. Nothing answers that question but you.
 
 ## The type check
 

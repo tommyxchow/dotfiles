@@ -552,25 +552,49 @@ const REPORT = {
 const LONG_SAYS =
   "Every kind of discount comes off the whole order once, before the tax, and never off each line, so a line with two of them no longer has a total that's off by one cent.";
 const LONG_TITLE = "Take every kind of discount off exactly once";
+// The session that writes one, stopped at a question of Claude Code's.
+const WRITER_ASKS = {
+  ...{ address: "t-report", state: "live", name: "report-12", agent: "claude-code", cwd: `${HOME}/Developer/shop` },
+  ...{ status: "blocked", turn: 1, labels: {} },
+};
+const WRITER_LIMITED = {
+  ...{ ...WRITER_ASKS, address: "t-limit", status: "error" },
+  report: {
+    app: "claude-code",
+    state: "error",
+    msg: "You've hit your 5-hour limit · resets 7pm (America/Los_Angeles)",
+  },
+};
+const WRITER_FAILED = {
+  ...WRITER_ASKS,
+  address: "t-error",
+  status: "error",
+  report: { app: "claude-code", state: "error" },
+};
 const reported = (
   says,
   size,
   { report = REPORT, wrong = null, since = null, asked = null, opened = true, picks } = {},
 ) =>
-  changes(says, size, shop(CHANGED), {
-    rests: 250,
-    later: (it, cx) =>
-      cx.spawn(async (cx) => {
-        while (!it.reader.page?.sections.size) await cx.sleep(10);
-        it.refresh = () => {}; // It would ask GitHub for a pull request that isn't there, and wait.
-        Object.assign(it.options, { compare: "pull", pull: REPORT.pull }); // The same object, since what's still being read is given up for another.
-        it.reader.page.summary = { ...it.reader.page.summary, title: "Take the discount off once" };
-        if (asked) it.reader.report.note(REPORT.pull, { at: Date.now() - 75_000, to: null, had: null, ...asked });
-        it.reader.showReport({ text: "", to: null, base: null, report, since, wrong }, cx);
-        if (opened) it.reader.openReport(true, cx);
-        if (picks !== undefined) it.reader.report.pick(picks, cx);
-      }),
-  });
+  changes(
+    says,
+    size,
+    { ...shop(CHANGED), terminals: [WRITER_ASKS, WRITER_LIMITED, WRITER_FAILED] },
+    {
+      rests: 250,
+      later: (it, cx) =>
+        cx.spawn(async (cx) => {
+          while (!it.reader.page?.sections.size) await cx.sleep(10);
+          it.refresh = () => {}; // It would ask GitHub for a pull request that isn't there, and wait.
+          Object.assign(it.options, { compare: "pull", pull: REPORT.pull }); // The same object, since what's still being read is given up for another.
+          it.reader.page.summary = { ...it.reader.page.summary, title: "Take the discount off once" };
+          if (asked) it.reader.report.note(REPORT.pull, { at: Date.now() - 75_000, to: null, had: null, ...asked });
+          it.reader.showReport({ text: "", to: null, base: null, report, since, wrong }, cx);
+          if (opened) it.reader.openReport(true, cx);
+          if (picks !== undefined) it.reader.report.pick(picks, cx);
+        }),
+    },
+  );
 const CHANGES = {
   id: "changes-page",
   name: "Changes",
@@ -613,6 +637,17 @@ const CHANGES = {
       reported("None yet, narrow", [440, 460], { report: null, opened: false }),
       reported("Being written", [700, 460], { report: null, opened: false, asked: {} }),
       reported("A new one being written, with one to read meanwhile", [700, 460], { opened: false, asked: {} }),
+    ]),
+    part("Its press, when the session waits for you", [
+      reported("With no report yet", [700, 460], { report: null, opened: false, asked: { to: "t-report" } }),
+      reported("Narrow", [440, 460], { report: null, opened: false, asked: { to: "t-report" } }),
+      reported("With one to read meanwhile", [700, 460], { opened: false, asked: { to: "t-report" } }),
+      reported("The same, narrow", [440, 460], { opened: false, asked: { to: "t-report" } }),
+      reported("In the one before", [700, 460], { asked: { to: "t-report" } }),
+    ]),
+    part("Its press, when the session stopped", [
+      reported("At its usage limit", [700, 460], { report: null, opened: false, asked: { to: "t-limit" } }),
+      reported("On an error", [700, 460], { report: null, opened: false, asked: { to: "t-error" } }),
     ]),
     part("Its press, when it went wrong", [
       reported("Couldn't start", [700, 460], {

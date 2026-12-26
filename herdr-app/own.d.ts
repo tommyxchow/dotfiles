@@ -96,8 +96,8 @@ declare module "herdr" {
     "tc.send.both": Record<string, { at: number; why?: string; until?: number }>;
     "tc.send.drafts": Record<string, number>;
     "tc.wide": Record<string, boolean>;
-    // Who writes the report on a pull request now, by its address: since when, the session once it's known, what was there before, and why it failed.
-    "tc.changes.reports": Record<string, { at: number; to: string | null; had: string | null; why?: string }>;
+    // Who writes the report on a pull request now, by its address: since when, the session once it's known, what was there before, why it failed, and when it was last seen waiting for you.
+    "tc.changes.reports": Record<string, { at: number; to: string | null; had: string | null; why?: string; held?: number }>;
     "tc.words.typed": {
       box: string;
       id: string;

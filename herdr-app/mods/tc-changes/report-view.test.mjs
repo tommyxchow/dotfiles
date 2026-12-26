@@ -345,3 +345,110 @@ test("a report that's behind still says so when a new one couldn't be written", 
   it.panel.reader.report.note(URL_OF, { at: Date.now(), to: null, had: null, why: "it didn't come up" });
   assert.match(it.page(), /Couldn.t write a new one.*came after this report/s);
 });
+
+// Its session as Herdr has it at a question from before its first turn: no status, and a program that isn't called an agent yet.
+const writer = (over = {}) => ({
+  ...{ address: "t9", state: "live", cwd: "/other", name: "report-7", turn: 0 },
+  program: { key: "claude", name: "Claude Code", agent: false, shell: false },
+  ...{ status: null, created_ms: Date.now() - 60_000, ...over },
+});
+const YOURS = "tc.yours";
+
+test("a session that waits for an answer says so in place of being at work, and goes back by itself", async () => {
+  const session = writer({ status: "working", turn: 1 }),
+    it = await open({ terminals: [session] });
+  it.panel.reader.report.note(URL_OF, { at: Date.now() - 60_000, to: "t9", had: null });
+  assert.match(it.page(), /Writing the report/);
+  session.status = "blocked";
+  assert.match(it.page(), /The report needs you.*Its session waits for your answer/);
+  assert.doesNotMatch(it.page(), /Writing the report/);
+  assert.ok(find(it.draw(), "report-session"), "the way to it");
+  assert.equal(find(it.draw(), "report-write"), null, "and nothing else to press");
+  session.status = "working";
+  assert.match(it.page(), /Writing the report/);
+  assert.doesNotMatch(it.page(), /needs you/);
+});
+
+test("one that stands at a question from before its first turn, which Herdr has no status for, waits too", async () => {
+  const session = writer({ created_ms: Date.now() - 5000 }),
+    it = await open({ terminals: [session] });
+  it.panel.reader.report.note(URL_OF, { at: Date.now() - 6000, to: "t9", had: null });
+  assert.match(it.page(), /Writing the report/, "it's only starting");
+  session.created_ms = Date.now() - 30_000;
+  assert.match(it.page(), /The report needs you/);
+  Object.assign(session, { status: "working", turn: 1 });
+  assert.match(it.page(), /Writing the report/, "answered");
+});
+
+test("one that ended its turn on a question waits, but an open question from elsewhere is no reason to wait", async () => {
+  const session = writer({ status: "idle", turn: 2 }),
+    it = await open({ terminals: [session] }),
+    asks = (more) => (host.state.shared[YOURS] = { t9: { says: "Which commit?", ...more } });
+  it.panel.reader.report.note(URL_OF, { at: Date.now() - 5 * 60_000, to: "t9", had: null });
+  asks({ alone: true, turn: 2 });
+  assert.match(it.page(), /The report needs you/);
+  asks({ alone: true, turn: 1 });
+  assert.match(it.page(), /No report came.*stopped without one/, "that was of an earlier turn");
+  asks({ path: "/docs/plan.md" });
+  assert.match(it.page(), /No report came/);
+  assert.ok(find(it.draw(), "report-write"));
+});
+
+test("one that quit says so, whether its terminal is done or goes on as a shell", async () => {
+  const session = writer({ turn: 1 }),
+    it = await open({ terminals: [session] });
+  it.panel.reader.report.note(URL_OF, { at: Date.now() - 60_000, to: "t9", had: null });
+  for (const over of [{ state: "finished" }, { state: "live", program: { key: "bash", shell: true } }]) {
+    Object.assign(session, over);
+    assert.match(it.page(), /No report came.*Its session closed before it was done/);
+    assert.ok(find(it.draw(), "report-write"));
+    assert.equal(find(it.draw(), "report-session"), null, "nothing there to open");
+  }
+});
+
+test("one that waits is still known after an hour, and has time left once it's answered", async () => {
+  const session = writer({ status: "blocked", turn: 1 }),
+    it = await open({ terminals: [session] });
+  it.panel.reader.report.note(URL_OF, { at: Date.now() - 3 * 3_600_000, to: "t9", had: null });
+  assert.match(it.page(), /The report needs you/);
+  it.panel.reader.report.look(it.cx);
+  await it.settle();
+  session.status = "working";
+  assert.match(it.page(), /Writing the report/);
+});
+
+test("with a report to read meanwhile, a new one that waits says so there and has the way to its session", async () => {
+  const it = await open({ report: written(), to: shas.later, terminals: [writer({ status: "blocked", turn: 1 })] });
+  it.panel.reader.report.note(URL_OF, { at: Date.now(), to: "t9", had: it.files[pathOf()] });
+  assert.match(it.page(), /The session writing a new one waits for your answer/);
+  assert.ok(find(it.draw(), "report-session"));
+  await it.click("report-open");
+  assert.match(it.page(), /The session writing a new one waits for your answer.*came after this report/);
+  assert.ok(find(it.draw(), "report-session"));
+  assert.equal(find(it.draw(), "report-update"), null);
+});
+
+test("one stopped by an error or at its usage limit says which, and never that it asks something", async () => {
+  const session = writer({ status: "error", turn: 1 }),
+    it = await open({ terminals: [session] }),
+    says = (msg) => (session.report = { app: "claude-code", state: "error", msg });
+  it.panel.reader.report.note(URL_OF, { at: Date.now() - 60_000, to: "t9", had: null });
+  says("API Error: 500");
+  assert.match(it.page(), /The report needs you.*Its session stopped on an error/);
+  assert.doesNotMatch(it.page(), /answer/);
+  says("You've hit your 5-hour limit · resets 7pm (America/Los_Angeles)");
+  assert.match(it.page(), /The report is on hold.*Its usage limit resets 7pm/);
+  assert.doesNotMatch(it.page(), /Writing the report|needs you/);
+  assert.ok(find(it.draw(), "report-session"));
+  assert.equal(find(it.draw(), "report-write"), null);
+});
+
+test("one answered after hours with this page closed is still known, but a session of yours isn't tied to an old ask", async () => {
+  const at = Date.now() - 3 * 3_600_000,
+    session = writer({ status: "working", turn: 1, created_ms: at + 500, status_ms: Date.now() - 1000 }),
+    it = await open({ terminals: [session] });
+  it.panel.reader.report.note(URL_OF, { at, to: "t9", had: null });
+  assert.match(it.page(), /Writing the report/);
+  session.created_ms = at - 60_000; // It was there before, so what it's at now is other work.
+  assert.doesNotMatch(it.page(), /Writing the report/);
+});

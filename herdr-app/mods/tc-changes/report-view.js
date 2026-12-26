@@ -23,15 +23,39 @@ import { pullOf, samePull } from "./shared/pull-address.js";
 import { checked, isOf, reportIn, reportPath, sinceReport } from "./shared/report-file.js";
 import { sessionName } from "./shared/sessions.js";
 import { startAgent } from "./shared/start-agent.js";
+import { toldKept } from "./shared/tell.js";
 import { tipOn } from "./shared/tip.js";
+import { isHeldUp, isLimited, shownStatus, waitsFor } from "./shared/waiting.js";
+import { YOURS, stateMark, yoursOf } from "./shared/work-states.js";
 import { MAP_GAP, mapOf } from "./report-map.js";
 
 const ASKED = "tc.changes.reports"; // Who writes one now, by pull request, so another copy of this panel doesn't offer to start it twice.
 const LOOK_MS = 2000; // Between two looks for one that's being written.
-const LONGEST_MS = 60 * 60_000; // After that it's no longer waited for.
+const LONGEST_MS = 60 * 60_000; // After that it's no longer waited for, unless it waits for you.
 const BEGUN_MS = 90_000; // By then a session is up, and at work on it.
 const LEVELS = { low: "Low risk", medium: "Medium risk", high: "High risk" };
 const READS = { low: "Skim it", medium: "Worth a look", high: "Read closely" }; // A part's, which says how to read it, so it never argues with the whole's risk.
+// What a session that gets no further without you is stopped by: its mark, and what's said of it.
+const STUCK = {
+  asks: {
+    mark: "blocked",
+    title: "The report needs you",
+    says: () => "Its session waits for your answer. It goes on with the report after that.",
+    newer: "The session writing a new one waits for your answer.",
+  },
+  error: {
+    mark: "blocked",
+    title: "The report needs you",
+    says: () => "Its session stopped on an error. Tell it to go on there.",
+    newer: "The session writing a new one stopped on an error.",
+  },
+  limit: {
+    mark: "waiting",
+    title: "The report is on hold",
+    says: (k) => `${waitsFor(k)}. Tell it to go on there once it can.`,
+    newer: "The session writing a new one is at its usage limit.",
+  },
+};
 const TITLE = 14,
   IN = 12, // Of a block, on every side.
   SAYS_TALL = 18,
@@ -77,17 +101,40 @@ export class Report {
   }
   asked() {
     const its = shared(ASKED)?.[samePull(this.link)];
-    return its && Date.now() - its.at < LONGEST_MS ? its : null;
+    if (!its) return null;
+    // One started for this does nothing else, so its hour starts again as it goes on, like once it's answered.
+    const k = this.writes(its),
+      since = Math.max(its.held ?? its.at, k?.created_ms >= its.at ? (k.status_ms ?? 0) : 0);
+    return Date.now() - since < LONGEST_MS || this.stuck(its) ? its : null;
   }
+  // The session that writes it, while it's there: its tab goes on as a shell once it quits. Herdr calls it an agent (`isAgent`) only from its
+  // first status on, which is after the questions it can start with.
+  writes = ({ to }) =>
+    (to && terminals().find((k) => k.address === to && k.state === "live" && !k.program?.shell)) || null;
+  // Why that one gets no further without you (STUCK), or null, by what the sidebar marks it for. Of what's open for one at rest, only a question its last
+  // words ask is about this: the rest can be of work it did before.
+  stuck(asked) {
+    const k = asked.why ? null : this.writes(asked);
+    if (!k) return null;
+    const status = shownStatus(k);
+    if (isLimited(k)) return "limit";
+    if (status === "error") return "error";
+    if (isHeldUp(k) || status === "blocked") return "asks";
+    return this.isBegun(asked) && yoursOf(toldKept(YOURS), k.address, status)?.turn === (k.turn ?? 0) ? "asks" : null;
+  }
+  isBegun = ({ at }) => Date.now() - at > BEGUN_MS;
   // Why nothing comes of one that was asked for, or null while it's still being written, which only holds until its session is through.
   /** @param {{ at: number, to: string | null, why?: string }} asked */
-  endOf({ at, to, why }) {
-    const session = to && terminals().find(({ address }) => address === to),
-      isOld = Date.now() - at > BEGUN_MS;
+  endOf(asked) {
+    const { to, why } = asked,
+      session = this.writes(asked),
+      isOld = this.isBegun(asked);
     if (why) return `${why[0].toUpperCase()}${why.slice(1)}.`;
     if (!to) return isOld ? "Its session never started." : null; // Herdr closed meanwhile, say.
     if (!session) return "Its session closed before it was done.";
-    return isOld && ["idle", "done"].includes(session.status) ? "Its session stopped without one." : null;
+    return isOld && ["idle", "done"].includes(session.status) && !this.stuck(asked)
+      ? "Its session stopped without one."
+      : null;
   }
   note(link, its) {
     const { [samePull(link)]: _gone, ...rest } = shared(ASKED) ?? {};
@@ -143,6 +190,9 @@ export class Report {
     this.lookedAt = Date.now();
     this.reading = true;
     const { link } = this;
+    // Its hour starts again while it waits for you. Not at each look, since every panel draws at a note.
+    if (Date.now() - (asked.held ?? asked.at) > LONGEST_MS / 2 && this.stuck(asked))
+      this.note(link, { ...asked, held: Date.now() });
     cx.spawn(async (cx) => {
       try {
         const its = await this.read(link, base, page.report);
@@ -261,26 +311,30 @@ export class Report {
       asked = this.asked(),
       { on } = this.reader.panel;
     const row = (title, under, ...buttons) => this.card(pretty(curly(title)), under, buttons, t, column),
-      failed = (title, under, ...buttons) =>
-        this.card(
-          h_flex()
-            .gap(6)
-            .items_center()
-            .child(failSign(t))
-            .child(
-              div()
-                .min_w(0)
-                .child(pretty(curly(title))),
-            ),
-          under,
-          buttons,
-          t,
-          column,
-        );
+      signed =
+        (sign) =>
+        (title, under, ...buttons) =>
+          this.card(
+            h_flex()
+              .gap(6)
+              .items_center()
+              .child(sign)
+              .child(
+                div()
+                  .min_w(0)
+                  .child(pretty(curly(title))),
+              ),
+            under,
+            buttons,
+            t,
+            column,
+          ),
+      failed = signed(failSign(t)),
+      stopped = (mark, ...rest) => signed(stateMark(t, mark))(...rest);
     const write = (label, isMain = false) =>
         (isMain ? solidButton : textButton)("report-write", label, t, (cx) => this.start(cx)),
       open = () => solidButton("report-open", "Open the report", t, (cx) => this.reader.openReport(true, cx));
-    if (asked && !report) return this.waiting(asked, row, failed, write, t);
+    if (asked && !report) return this.waiting(asked, { row, failed, stopped, write }, t);
     if (report)
       return this.card(
         this.meter(report.risk.level, t),
@@ -289,7 +343,7 @@ export class Report {
           : since
             ? this.sinceSays()
             : `What it changes, what could break, and a map of its ${report.parts.length > 1 ? count(report.parts.length, "part") : "files"}`,
-        [open()],
+        [...(asked && this.stuck(asked) ? [this.see(asked, t)] : []), open()],
         t,
         column,
       );
@@ -332,7 +386,16 @@ export class Report {
                   .child(pretty(curly(under))),
               ),
           )
-          .children(buttons),
+          .when(buttons.length > 0, (e) =>
+            e.child(
+              h_flex()
+                .flex_none()
+                .gap(12)
+                .items_center()
+                .when(column < 460, (its) => its.flex_col().gap(6).items_stretch())
+                .children(buttons),
+            ),
+          ),
       );
   }
   // How risky the whole is, as three steps and in words.
@@ -358,11 +421,14 @@ export class Report {
       )
       .child(div().font_semibold().child(LEVELS[level]));
   }
-  waiting(asked, row, failed, write, t) {
-    const { at, to } = asked,
+  see = ({ to }, t, button = textButton) => button("report-session", "Open its session", t, () => goToSession(to));
+  waiting(asked, { row, failed, stopped, write }, t) {
+    const { at } = asked,
       end = this.endOf(asked),
-      session = to && terminals().find(({ address }) => address === to),
-      see = session ? [textButton("report-session", "Open its session", t, () => goToSession(to))] : [];
+      session = this.writes(asked),
+      see = session ? [this.see(asked, t)] : [];
+    const stuck = STUCK[this.stuck(asked)];
+    if (stuck) return stopped(stuck.mark, stuck.title, stuck.says(session), this.see(asked, t, solidButton));
     if (end !== null)
       return failed(asked.why ? "Couldn't start the report" : "No report came", end, ...see, write("Try again"));
     return row(
@@ -374,6 +440,8 @@ export class Report {
   soFar = (at) => `${duration(Date.now() - at, { words: true })} so far`;
   // How the next one is coming along, where there's one to read meanwhile.
   newer(asked) {
+    const stuck = STUCK[this.stuck(asked)];
+    if (stuck) return `${stuck.newer} This is the one before.`;
     const end = this.endOf(asked);
     return end === null
       ? `A new one is being written, ${this.soFar(asked.at)}. This is the one before.`
@@ -418,12 +486,11 @@ export class Report {
           .children(buttons);
     const update = (label) => textButton("report-update", label, t, (cx) => this.start(cx));
     if (asked) {
-      const isOver = this.endOf(asked) !== null,
-        isUp = terminals().some(({ address }) => address === asked.to);
+      const isOver = this.endOf(asked) !== null;
       return row(
         "",
         this.reader.page.report.since ? `${this.newer(asked)} ${this.sinceSays()}` : this.newer(asked),
-        ...(isUp ? [textButton("report-session", "Open its session", t, () => goToSession(asked.to))] : []),
+        ...(this.writes(asked) ? [this.see(asked, t)] : []),
         ...(isOver ? [update("Try again")] : []),
       );
     }
