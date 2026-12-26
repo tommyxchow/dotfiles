@@ -111,6 +111,7 @@ export const shared = (key) => host.state.shared[key];
 // What's here is the value itself, which a test changes as it likes, so nobody keeps it (one-read.js). `copies: true` is as Herdr does it.
 Object.defineProperty(shared, "isItself", { get: () => !host.state.copies });
 export const setShared = (key, value) => {
+  host.refuseShared?.(key); // Throws where a test has Herdr stop what runs too long.
   host.state.shared[key] = value;
 };
 export const setAgentOrder = (order) => {

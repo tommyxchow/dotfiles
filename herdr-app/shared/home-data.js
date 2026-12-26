@@ -86,8 +86,11 @@ export const HOME_ANSWERS = "tc.home.answers";
 // One with `late` was on a page that has gone on since, so it's taken however late, where a card has said by then that it didn't go.
 // How long a card shows what was pressed before it goes back to what the sidebar says. The sidebar takes none that's nearly as old, so nothing
 // goes once its card has said it didn't.
+// A Send that a busy computer is slow to look at still goes, and its card says so meanwhile.
 export const PRESS_SHOWS = 1500,
-  PRESS_LASTS = 1200;
+  PRESS_LASTS = 1200,
+  SEND_SHOWS = 7000,
+  SEND_LASTS = 6000;
 
 // { at, asks }: every question the Inbox has, told while Docs is on screen, so Next goes past the docs with an answer
 // and on to a question that's in none (tc-docs/onward.js). Each is { id, doc, key, path, number, title, to, pick, note, answered, sent, busy }, where `doc` and

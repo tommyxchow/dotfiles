@@ -50,6 +50,7 @@ import { wornIn } from "./who.js";
 import { lendTo, reads, together, trying } from "./carry-on.js";
 import { typeInto } from "./type-into.js";
 import { job } from "./stalls.js";
+import { unlessCut } from "./unless-cut.js";
 import { readdir, watchFolder } from "./where.js";
 
 const dir = () => `${home().replace(/\\/g, "/")}/${ACTIVITY_DIR}`;
@@ -57,7 +58,8 @@ export const reportPath = (entry) => `${dir()}/${REPORTS}/${entry.report}`;
 
 // With no log yet there's no folder to watch, and its first entry should show within a few seconds.
 const RETRY_MS = 5000,
-  AGAINS = 3;
+  AGAINS = 3,
+  LOAD_MS = 60_000; // Longer than a read of a week's log takes on a busy computer.
 
 // A turn's end or a push writes several lines one after the other, and working out what the log says takes our panels' engine over
 // a tenth of a second, so it's read once no more has come for a moment, or after a few seconds of them.
@@ -280,6 +282,9 @@ export class LogReader {
     return Boolean(this.isShort) && this.agains < AGAINS;
   }
 
+  loads(cx, load) {
+    return unlessCut(cx, load(cx), LOAD_MS);
+  }
   // Watching starts again before each load, so an entry written during one isn't missed.
   async watch(cx, load) {
     const mine = {};
@@ -290,7 +295,7 @@ export class LogReader {
       try {
         let next = watchFolder(dir(), mine);
         next.catch(() => {});
-        await load(cx);
+        await this.loads(cx, load);
         for (;;) {
           if (!this.isShort) this.agains = 0;
           // A day that couldn't be read shows as nothing, and its file opening again is no change to the folder.
@@ -305,7 +310,7 @@ export class LogReader {
             next.catch(() => {});
             more = await Promise.race([next.then(() => true), cx.sleep(SETTLED_MS).then(() => false)]);
           }
-          await load(cx);
+          await this.loads(cx, load);
         }
       } catch {
         await cx.sleep(RETRY_MS);
@@ -390,6 +395,10 @@ export class ActivityLog extends LogReader {
       if (i < entries.length) await cx.sleep(1);
     }
     return true;
+  }
+  // One that was cut off is seen to by `awake`.
+  loads(cx, load) {
+    return load(cx);
   }
   watch(cx) {
     return super.watch(cx, async (cx) => {

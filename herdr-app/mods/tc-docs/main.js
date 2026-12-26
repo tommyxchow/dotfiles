@@ -2701,15 +2701,25 @@ export default class Docs extends View {
   wayOut(t, doc, quiet = false) {
     if (needsYou(doc, this.kept())) return null;
     // It can come up right where Send was, so the second press of a double click there isn't one on it.
-    const turn = this.answers.turns((cx) => this.closeToBack(doc, cx)),
-      press = (cx, e) => isTwice(e) || turn(cx, e),
+    const press = this.answers.turns((cx) => this.closeToBack(doc, cx)),
       px = Math.ceil(textPx("Close", TEXT_PX) * 1.04);
     // There for as long as you read, it's as quiet as Comment at the bar's other end, with a line before it.
     return quiet
       ? {
           el: floatRow()
             .child(floatRule(t))
-            .child(textButton("close-doc", "Close", t, press, null, true, false, floatCorner(t))),
+            .child(
+              textButton(
+                "close-doc",
+                "Close",
+                t,
+                (cx, e) => isTwice(e) || press(cx, e),
+                null,
+                true,
+                false,
+                floatCorner(t),
+              ),
+            ),
           wide: 9 + FLOAT_GAP + px + 20,
         }
       : { el: solidButton("close-doc", "Close", t, press), wide: Math.max(72, px + 26) };
@@ -2756,8 +2766,9 @@ export default class Docs extends View {
   }
   // What a press on it does, and its key: sends what's here, and opens the next doc at once. One that doesn't go comes back (`comesBack`).
   // Where it goes is worked out now, since you can have typed, or answered another elsewhere, since it was drawn.
+  // Gives false for a press that came too soon to be about what's there now, which its button says.
   sendOn(doc, cx, keeps = false) {
-    if (!this.answers.meant()) return;
+    if (!this.answers.meant()) return false;
     cx.spawn((cx) =>
       this.answers.send(doc, cx, {
         just: this.mayGo(doc),

@@ -713,6 +713,27 @@ test("one that's settled keeps its place, and the second click of a double one o
   await settle();
 });
 
+test("a quick press on what came in the place of the one just pressed counts, unless it's the rest of a double click", async () => {
+  for (const [ms, opens] of [
+    [350, []],
+    [850, ["https://a.test/1"]],
+  ]) {
+    const { cx, at, click, opened, settle } = await requested([{ more: "Read it", links: ["https://a.test/1"] }]),
+      real = Date.now,
+      from = real();
+    Date.now = () => from;
+    click("request-1-row");
+    click("request-1-did");
+    at("request-1-undo").handlers.on_click({ click_count: 1 }, cx);
+    at("request-1-end");
+    Date.now = () => from + ms + 50;
+    at("request-1-end").handlers.on_click({ click_count: 2 }, cx);
+    Date.now = real;
+    assert.deepEqual(opened, opens);
+    await settle();
+  }
+});
+
 test("the folded sidebar's card stays for the Undo of the last thing you settled in it", async () => {
   const { side, cx, at, click, settle } = await requested([{ more: "Do it" }], { sidebarWidth: 48 });
   side.render(cx);
@@ -2958,7 +2979,7 @@ test("a Send from a page that has gone on since is taken however late, and one f
     tell(HOME_ANSWERS, [
       { id, letter: "a", name: answer.options[0].name, note: "", send: true, at: Date.now(), ...(late && { late }) },
     ]);
-    tick(3000);
+    tick(6500);
     const [group] = side.inbox.answers().groups,
       { pick = null } = side.inbox.answering.answer(group.asks[0]);
     assert.equal(pick, late ? "a" : null);

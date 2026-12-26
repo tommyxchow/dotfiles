@@ -7,7 +7,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { ASK_LINKS_MOST } from "./shared/activity.js";
 import { fileOf, follow, linkName } from "./shared/activity-view.js";
-import { isTwice, textButton } from "./shared/buttons.js";
+import { textButton } from "./shared/buttons.js";
 import { day } from "./shared/format.js";
 import { sentences } from "./shared/gist.js";
 import { called } from "./shared/hq.js";
@@ -15,6 +15,7 @@ import { cardIcon, questionCard } from "./shared/inbox-cards.js";
 import { linkTip } from "./shared/link-says.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, TEXT, lookOf } from "./shared/look.js";
+import { pressOf, stands } from "./shared/meant.js";
 import { foldArrow, lights } from "./shared/motion.js";
 import { nameWeight } from "./shared/names.js";
 import { isOut, outArrow } from "./shared/outward.js";
@@ -235,6 +236,9 @@ export function requestRow(
     endsPx = ends
       ? Math.max(textPx(ends, TEXT), first?.copies ? textPx(COPIED, TEXT) : 0) + 22 + (!quiet && first?.out ? 16 : 0)
       : 0;
+  // What one settles puts another in its place, where the second click of a double one lands.
+  const meant = (e, id) => pressOf(e, `${name}-${id}`) === "meant",
+    here = (id, says) => stands(`${name}-${id}`, says);
   const circle = (t) => svg(CIRCLE).size(ICON).text_color(t.muted);
   // It looks like one to tick, so it is. Its Undo comes in the button's place.
   const ticks = (t) =>
@@ -250,10 +254,12 @@ export function requestRow(
       .map(tipOn(t, `${name}-tick`, DID))
       .on_click((e, cx) => {
         cx.stop_propagation();
-        if (!isTwice(e)) inbox.pressed(t, cx, (cx) => inbox.settleRequest(ask, "did", cx));
+        if (meant(e, "tick")) inbox.pressed(t, cx, (cx) => inbox.settleRequest(ask, "did", cx));
       })
       .child(svg(CIRCLE).size(ICON));
   const head = (t) => {
+    if (!off) here("tick");
+    if (ends) here("end", quiet?.id ?? ""); // One place for them all, so one that's back in it is new there.
     const end = !ends
       ? null
       : quiet
@@ -262,15 +268,14 @@ export function requestRow(
             quiet.label,
             t,
             (cx, e) => {
-              if (!isTwice(e)) inbox.pressed(t, cx, quiet.does);
+              if (meant(e, "end")) inbox.pressed(t, cx, quiet.does);
             },
             null,
             true,
           ).when(quiet.id === "undo", (el) => el.on_hover((over) => inbox.settled.rests(ask, over)))
         : ends
           ? textButton(`${name}-end`, ends, t, (cx, e) => {
-              // The second click of a double one on Undo lands here.
-              if (!isTwice(e)) inbox.pressed(t, cx, first.does);
+              if (meant(e, "end")) inbox.pressed(t, cx, first.does);
             })
               .children(first.out ? [outArrow(t)] : [])
               .map(tipOn(t, `${name}-end`, first.tip))

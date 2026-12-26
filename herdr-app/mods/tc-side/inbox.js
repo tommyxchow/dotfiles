@@ -12,7 +12,7 @@ import { terminals } from "./shared/one-read.js";
 import { onceADraw, oneRead, read as shared, TIMER, write as setShared } from "./shared/one-read.js"; // Herdr copies a value whole at each look.
 import { AskPictures } from "./ask-picture.js";
 import { heldOn, questionsOn, unreadable } from "./asks.js";
-import { Answering, briefly, holdsUp, idOf, isAskedOn } from "./answering.js";
+import { Answering, boardKeyOf, briefly, holdsUp, idOf, isAskedOn, wordsFor } from "./answering.js";
 import { Confetti } from "./confetti.js";
 import { Rings } from "./rings.js";
 import { RowViews, onView } from "./shared/row-views.js";
@@ -116,7 +116,7 @@ import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
 import { count, day } from "./shared/format.js";
 import { apart, sectionLine } from "./shared/gaps.js";
-import { HOME_ANSWERS, LOOSE, PRESS_LASTS, STOPPED } from "./shared/home-data.js";
+import { HOME_ANSWERS, LOOSE, PRESS_LASTS, SEND_LASTS, STOPPED } from "./shared/home-data.js";
 import { MARKS } from "./shared/work-states.js";
 import { isAway, isByItself, sayAway } from "./shared/tell-outside.js";
 import { tell, told, toldKept } from "./shared/tell.js";
@@ -154,6 +154,8 @@ import {
   wentForPaste,
 } from "./shared/ask-picture.js";
 import { faced, iconButton, isTwice, textButton } from "./shared/buttons.js";
+import { pressOf, pressedOn, stands, turnedDown } from "./shared/meant.js";
+import { isSameWords } from "./shared/read-words.js";
 import { forChat } from "./shared/for-chat.js";
 import { menuTall, offersCopy, openMenu } from "./shared/open-menu.js";
 import { COPY_PX, copyMark } from "./shared/select.js";
@@ -193,6 +195,7 @@ import { down, staysDown } from "./shared/stays-down.js";
 import { job } from "./shared/stalls.js";
 import { keepLast, lastKnown, reads, takeOver } from "./shared/carry-on.js";
 import { copiesPlainly, pretty } from "./shared/pretty.js";
+import { unlessCut } from "./shared/unless-cut.js";
 import { watchFolder } from "./shared/where.js";
 import { dressedAs, wornIn } from "./shared/who.js";
 
@@ -239,6 +242,17 @@ const CHECK = "mods/tc-side/check-bold.svg",
 const nameOfAsk = (group, ask) => (ask.boardKey ? ask.id : `${group.id}-${ask.key}`);
 // A Send in the box of what it sends: how tall it is, and how far from the box's edge, the same over it, under it and at its end.
 // The choices and the box under them are as tall as that makes them (BOX_Y), with a Send or without. SEND_ROOM is what it takes of its line with the gap before it.
+// Beside a Send whose press sent nothing: one that landed on it by a double click, and one whose answer or question changed under it.
+const EARLY = "That counted as a double click. Press Send again.",
+  CHANGED = "This changed just now, so nothing was sent. Look again, then press Send.",
+  SOME_CHANGED = "An answer changed just now, so nothing was sent. Look again, then press Send.",
+  REST_CHANGED = "What changed just now wasn't sent. Look again, then press Send.", // Where the others went.
+  GOING = "Another answer to this doc is still going out, so this one wasn't sent. Press Send again in a moment.",
+  UNHEEDED_MS = 10_000;
+const LOAD_MS = 10_000, // Longer than a read of the board takes on a busy computer.
+  CUT_MS = 2000; // And how soon it's read again once Herdr cut one off.
+const SAVING_MS = 90, // How long a file can be half written, and how often one that goes on changing is looked at again.
+  SAVES = 5;
 const SEND = "Send",
   SEND_PX = 22,
   SEND_X = 9,
@@ -280,6 +294,15 @@ const DRAW_MS = 40;
 
 // A doc's row for the comments on it that haven't gone, named apart from the one for what it asks.
 const talkOf = ({ path }) => `comments ${path}`;
+// Whether what a question asks is what was on screen: HQ's words, and its doc's where both are known or HQ has none.
+const isAsShown = (was, now) =>
+  was.log || now.log
+    ? isSameWords(was.log, now.log)
+    : (was.hq || now.hq ? isSameWords(was.hq, now.hq) : true) &&
+      (isSameWords(was.doc, now.doc) || Boolean(was.hq && !(was.doc && now.doc)));
+// `saysOf` as a row is told apart by it. The words in the box are on screen as they are, so they don't count.
+const wordsOf = ({ talks, asks }) =>
+  JSON.stringify([talks, asks.map(({ id, to, pick, note, live }) => [id, to, pick, live ? null : note])]);
 // Whether there's more to send than one row's own Send has.
 const isMore = (n, along, alone) => n + alone.length > 1 || (n > 0 && along.length > 0);
 const withThem = (docs) => (docs.length ? `With your ${count(countOf(docs), "comment")} on its doc` : undefined);
@@ -476,7 +499,8 @@ export class Inbox {
       keeps,
       where: () => ({ card: this.card.open }),
     });
-    this.saysIt = new Map(); // What each Send was drawn for (`saysOf`), by its question, or null for the one that sends all.
+    this.saysIt = new Map(); // What Enter in the box was drawn for (`saysOf`), by its question.
+    this.unheeded = null; // A press on Send that sent nothing, as { of, says }, `of` being its question, or null for all of them.
     this.asking = null; // The card over a row you're answering in, once you've pressed something in it: { name, from }, `from` being where you were.
     this.cards.keeps = () => this.keepsCard();
     this.peeks.keeps = () =>
@@ -610,6 +634,13 @@ export class Inbox {
     );
   }
 
+  lacksAny(board) {
+    if (board === undefined || !this.questions.length) return false;
+    // Not by its doc, which is taken off one the Docs page doesn't have.
+    const line = (q) => boardKeyOf({ ...q, doc: null }),
+      has = new Set(questionsOn(board, userHome()).map(line));
+    return this.questions.some((q) => !has.has(line(q)));
+  }
   async load(cx) {
     // The watcher and a retry can each be reading. A read that began before another one has
     // nothing newer to say, so it's dropped rather than undoing the newer one and its picks.
@@ -623,7 +654,17 @@ export class Inbox {
       sayAway(autopilot !== null, Date.now(), byItself);
     // Null is no board at all, which is fine without HQ. One that can't be read says nothing new, so
     // the questions stay as they were until it can.
-    const board = await readTextFile(`${hqDir()}/board.md`).catch(() => undefined);
+    const read = () => readTextFile(`${hqDir()}/board.md`).catch(() => undefined);
+    let board = await read();
+    // One read halfway through a save is empty or cut short, and a question it lacks would lose what was picked for it. So one that lacks any
+    // is read until it says the same twice.
+    for (let tries = 0; tries < SAVES && this.lacksAny(board); tries++) {
+      await cx.sleep(SAVING_MS);
+      const again = await read();
+      if (stale()) return;
+      if (again === board) break;
+      board = again;
+    }
     if (stale()) return;
     if (board === undefined || autopilot === undefined)
       cx.timer.after(TICK_MS, (cx) => cx.spawn((cx) => this.load(cx)));
@@ -641,11 +682,13 @@ export class Inbox {
     for (const q of questions) if (q.doc && !(await this.onDocsPage(q.doc))) q.doc = null;
     if (stale()) return;
     this.held = heldOn(board); // With its questions, since `forYou` goes by both.
-    const read = { found: board != null, unreadable: unreadable(board) };
+    const says = { found: board != null, unreadable: unreadable(board) };
     const isLent = reads(this, "questions", "board");
-    if (!isLent && JSON.stringify([questions, read]) === JSON.stringify([this.questions, this.board])) return;
+    if (!isLent && !this.isHalf && JSON.stringify([questions, says]) === JSON.stringify([this.questions, this.board]))
+      return;
+    this.isHalf = true; // Until all of it is done, or the next read would find nothing new and leave the rest undone.
     this.questions = questions;
-    this.board = read;
+    this.board = says;
     step("HQ's board coming in", () => {
       if (board != null) this.answering.forget(questions);
       this.asOf = null;
@@ -653,6 +696,7 @@ export class Inbox {
       this.asOf = null;
       this.hear();
     });
+    this.isHalf = false;
     cx.notify();
   }
 
@@ -776,16 +820,16 @@ export class Inbox {
         let next = watchFolder(hqDir(), mine);
         next.catch(() => {});
         // What was there already, or was saved while nothing watched, like a first HQ's board.
-        await this.load(cx);
+        await unlessCut(cx, this.load(cx), LOAD_MS);
         for (;;) {
           await next;
           next = watchFolder(hqDir(), mine);
           next.catch(() => {});
           await cx.sleep(150); // A save is often a few writes.
-          await this.load(cx);
+          await unlessCut(cx, this.load(cx), LOAD_MS);
         }
-      } catch {
-        await cx.sleep(RETRY_MS);
+      } catch (e) {
+        await cx.sleep(e?.isCut ? CUT_MS : RETRY_MS);
       }
     }
   }
@@ -1280,7 +1324,11 @@ export class Inbox {
       const group = groups.find(({ asks }) => asks.some((ask) => nameOfAsked(ask) === id)),
         ask = group?.asks.find((one) => nameOfAsked(one) === id),
         option = ask?.options.find((one) => one.letter === letter);
-      if (!ask || (!late && Date.now() - at > PRESS_LASTS) || (letter && (!option || capital(named(option)) !== name)))
+      if (
+        !ask ||
+        (!late && Date.now() - at > (send ? SEND_LASTS : PRESS_LASTS)) ||
+        (letter && (!option || capital(named(option)) !== name))
+      )
         continue;
       if (show) {
         this.openAsk({ group, ask }, cx);
@@ -2766,7 +2814,7 @@ export class Inbox {
       .map(lights(t, id, { color: t.selected }))
       .on_click((e, cx) => {
         cx.stop_propagation();
-        if (!isTwice(e)) press(cx);
+        if (!isTwice(e)) press(cx, e);
       })
       .child(label);
   }
@@ -2853,7 +2901,7 @@ export class Inbox {
     const picks = asks
       .map((ask) => `${ask.id ?? ""}${shownLetter(ask.options.find((o) => o.recommended).letter)}`)
       .join(", ");
-    const button = this.headButton(t, "recommend-all", label, (cx) => {
+    const button = this.headButton(t, "recommend-all", label, (cx, e) => {
       this.took = true;
       this.tookAll = [
         ...this.stillTook(groups).map(({ group, ask, letter }) => [idOf(group, ask), letter]),
@@ -2861,6 +2909,7 @@ export class Inbox {
           some.map((ask) => [idOf(group, ask), ask.options.find((o) => o.recommended).letter]),
         ),
       ];
+      pressedOn(e, "send-all"); // Which comes up right here.
       this.answering.recommend(left, cx);
     })
       .text_color(t.muted)
@@ -3201,7 +3250,7 @@ export class Inbox {
       }
       this.leave(cx, () => openDoc(ask.path, ask));
     };
-    const lone = waits && this.saysOf([[group, [ask]]]);
+    const lone = waits && wordsOf(this.saysOf([[group, [ask]]]));
     const copies = open && !gone && !answer.sent && !changes; // Copy, at the end of its quiet line.
     const forCopy = () => questionForChat(ask, answering.shown(group, ask), owner); // As it is once pressed, with what you've typed.
     const head = (t) => {
@@ -3320,7 +3369,7 @@ export class Inbox {
         : []),
       this.choices(t, group, ask, name, answer, room, gone),
     ];
-    // Its Send goes by the words it was drawn for (`send`), so it's drawn again where those are gone too.
+    // Its Send goes by the words it was drawn for (`send`), so it's drawn again where one was turned down too.
     const looks = [
       ask,
       group.to,
@@ -3337,16 +3386,16 @@ export class Inbox {
       sending,
       answering.carded === id,
     ];
-    if (lone) looks.push(lone, this.saysIt.has(id), this.isOneOfMany());
+    if (lone) looks.push(lone, this.turnedDown, this.isOneOfMany());
     return v_flex()
       .id(`question-${name}`)
       .flex_none()
       .child(this.apart(t, `question-${name}`, head, looks))
       .children(moves?.folded(folds, open, body) ?? (open ? body() : []))
       .children(
-        answering.carded === id
+        answering.carded === id || (open && this.saysHigh(group, ask, answer))
           ? []
-          : this.failure(t, group, ask, name).map((el) =>
+          : this.whyNot(t, group, ask, name).map((el) =>
               el
                 .pl(8 + this.lead + 6)
                 .pr(8)
@@ -3359,7 +3408,8 @@ export class Inbox {
   // you pick. It only shows them until you press one. In a card that scrolls, Send is at its foot instead, with the pick's name,
   // so it's never out of sight. Either way the card stays as tall as it was.
   askCard(t, group, about, name, off, row) {
-    const { ask, answer } = about,
+    const { ask } = about,
+      answer = off ? about.answer : this.answering.shown(group, ask), // A press here draws this again before the list.
       id = `question-${name}`,
       column = columnOf(ask.id),
       pick = off ? null : ask.options.find(({ letter }) => letter === answer.pick),
@@ -3405,9 +3455,10 @@ export class Inbox {
         );
     const card = ({ scrolls }) => {
       const footed = Boolean(pick) && scrolls,
-        ends = [...(off ? [] : this.failure(t, group, ask, `${name}-card`)), ...(footed ? [sends()] : [])];
+        ends = [...(off ? [] : this.whyNot(t, group, ask, `${name}-card`)), ...(footed ? [sends()] : [])];
       return questionCard(t, {
         ...about,
+        answer,
         choices: choices(footed),
         foot: ends.length > 0 && v_flex().gap(8).children(ends),
       });
@@ -3621,8 +3672,14 @@ export class Inbox {
           div().id(`told-${name}`).px(8).pt(2).line_height(`${LINE_PX}px`).text_color(t.muted).child(pretty(last)),
         ),
       )
+      .children(this.saysHigh(group, ask, answer) ? this.whyNot(t, group, ask, name).map((el) => el.px(8).py(4)) : [])
       .child(this.words(t, group, ask, name, answer, gone))
       .children(this.keepsIt(t, group, ask, name, gone));
+  }
+  // Whether an open one says why it didn't go right under its choices, since what's under the box can be scrolled out of sight. With no
+  // pick the Send is in the box, which would move from under the pointer.
+  saysHigh(group, ask, answer) {
+    return Boolean(answer.pick) && this.answering.carded !== idOf(group, ask);
   }
   // Under one whose answer stands, as it opens, so nothing moves as you pick another or write.
   keepsIt(t, group, ask, name, gone) {
@@ -3794,11 +3851,26 @@ export class Inbox {
         .when(!locked, (el) =>
           el.cursor_pointer().on_click((e, cx) => {
             if (isTwice(e)) return; // The first click can have opened the question, with this under the pointer.
-            this.pressed(t, cx, (cx) => {
-              if (inCard) this.answersIn(its, inCard.name, cx);
-              this.answering.press([{ group, ask, letter: option.letter }], cx);
+            const send = `send-${name}${inCard ? "-card" : ""}`,
+              picks = [{ group, ask, letter: option.letter }];
+            pressedOn(e, send); // Its Send comes up right here.
+            if (this.unheeded?.of === its) this.unheeded = null;
+            if (inCard) this.answersIn(its, inCard.name, cx);
+            if (!motionOf(t)?.own) {
+              this.answering.press(picks, cx);
               if (!inCard) this.changes(group, ask, cx); // The press took the keyboard out of its box.
-            });
+              return;
+            }
+            // The row and its card are drawn first, by themselves, since the list and what keeps a pick can take a busy computer a while.
+            this.answering.marks(picks);
+            cx.notify();
+            this.onList(
+              (cx) => {
+                if (!inCard) this.changes(group, ask, cx);
+                cx.timer.after(NEXT, () => this.answering.keepAll());
+              },
+              { quiet: true },
+            );
           }),
         )
         // A pixel past its column on both sides, so the words still start where a row's do, or its card's title does.
@@ -3850,44 +3922,113 @@ export class Inbox {
       ])
       .filter(([, asks]) => asks.length);
   }
-  // That in words, with those of each pick, since a doc can put others by a letter. The words in the box are on screen as they
-  // are, so they don't count.
+  // What that is as it's drawn, for a press on it to be held against: each question with its pick, that choice's words, since a doc can put
+  // others by a letter, and its note. `live` is one whose box is on screen, where the words are what's in it.
   saysOf(parts, of = null) {
-    const { answering } = this,
+    const { answering, own } = this,
       typed = this.typedIn(),
       { along, alone } = this.talks(parts, of);
-    return JSON.stringify([
-      ...[...along, ...alone].map(({ path, list }) => [path, ...list.map(wayOf)]),
-      ...parts.map(([group, asks]) => [
-        group.to.address,
-        ...asks.flatMap((ask) => {
+    return {
+      seen: true,
+      talks: [...along, ...alone].map(({ path, list }) => [path, ...list.map(wayOf)]),
+      asks: parts.flatMap(([group, asks]) =>
+        asks.map((ask) => {
           const id = idOf(group, ask);
-          return [id, answering.meant(ask, typed(id))];
+          return {
+            id,
+            ask,
+            to: group.to.address,
+            title: ask.title,
+            reads: wordsFor(ask),
+            pick: answering.meant(ask, true),
+            note: answering.answer(ask).note?.trim() ?? "",
+            live: typed(id) && !own.behind,
+          };
         }),
-      ]),
-    ]);
+      ),
+    };
   }
   typedIn() {
     const { own, answering } = this;
     return (id) => own.at?.id === id && answering.opened === id;
   }
-  // Only what's on screen goes. Anything that changed since the last draw, like an answer picked in another window, is shown
-  // first, and the next press sends it. `card` is the question's card it was pressed in.
-  send(of, cx, card = null) {
+  // Only what's on screen goes: `said` is what its button, or its box, said as it was drawn. Where that's still what would go, it goes, however
+  // much was read or drawn meanwhile. An answer picked in another window, or a question worded anew, is shown first, with the reason, and the
+  // next press sends it. One that has just gone is left alone. `card` is the question's card it was pressed in. False where it stopped.
+  send(of, cx, card = null, said = this.saysIt.get(of)) {
     const { own, answering } = this,
       { groups } = this.answers();
+    this.unheeded = null;
     own.renew(groups);
-    const parts = this.takes(of),
-      { alone } = this.talks(parts, of);
-    if (!(parts.length || alone.length) || own.behind || this.saysOf(parts, of) !== this.saysIt.get(of)) {
-      this.saysIt.delete(of);
+    const now = said?.asks.map((was) => ({ was, ...this.goesOnAs(was, groups) })) ?? [],
+      left = now.filter(({ went }) => !went);
+    if (!left.length && (now.length || said?.talks.length) && !this.talks([], of).alone.length) return;
+    const id = of && now.length ? now[0].id : of,
+      parts = id === null && of !== null ? [] : this.takes(id),
+      { alone } = this.talks(parts, id);
+    if (!(parts.length || alone.length) || !this.isStill(said, left, this.saysOf(parts, id))) {
       own.follow(groups);
-      cx.notify();
-      return;
+      if (said) said.seen = false; // What it says now isn't on screen yet, so another press before that is no yes to it.
+      this.saysIt.delete(of);
+      this.turnDown(id, left.some(({ isHeld }) => isHeld) ? GOING : of === null ? SOME_CHANGED : CHANGED, cx);
+      return false;
     }
-    if (card) this.answersIn(of, card, cx);
+    if (card) this.answersIn(id, card, cx);
     if (of === null) this.settled.sendAll(cx, () => (cx) => cx.notify()); // What you just pressed on a request goes along.
-    this.letGo(parts, cx, alone);
+    // Words its doc or another box had for it as well can turn up only now, and you haven't seen those, so it stays.
+    const went = this.letGo(parts, cx, alone);
+    if (went === manyOf(parts)) return;
+    this.turnDown(id, went || alone.length ? REST_CHANGED : of === null ? SOME_CHANGED : CHANGED, cx);
+    return false;
+  }
+  // One of `saysOf` as it is by now: its `id`, which goes with its words, or null once nobody asks it, and whether it has its answer already.
+  goesOnAs({ ask, id }, groups) {
+    const { answering } = this,
+      next =
+        groups.flatMap((group) => group.asks.filter((one) => idOf(group, one) === id))[0] ??
+        answering.heir(ask, groups),
+      group = next && groups.find(({ asks }) => asks.includes(next));
+    return {
+      id: next ? idOf(group, next) : null,
+      went: Boolean((next ? answering.shown(group, next) : answering.kept(ask)).sent), // What's typed since on one that went is still to go.
+      isHeld: Boolean(next && answering.holds(group, next)), // By another of its doc's on its way from Docs, where it isn't sent itself.
+    };
+  }
+  // Whether `now`, of `saysOf`, is all that `said` was and no more, `left` being those of its questions still to send, with where each is by now.
+  isStill(said, left, now) {
+    const { own, answering } = this;
+    if (!said?.seen || JSON.stringify(said.talks) !== JSON.stringify(now.talks) || left.length !== now.asks.length)
+      return false;
+    return left.every(({ was, id }) => {
+      const one = now.asks.find((one) => one.id === id);
+      if (!one || one.to !== was.to || one.pick !== was.pick) return false;
+      // Its words are what you saw, whatever was typed or read since.
+      if (!isAsShown(was.reads, one.reads)) return false;
+      // What you typed since is on screen without a draw.
+      return one.note === was.note || (one.live && (was.live || own.draft(one.id) !== null));
+    });
+  }
+  // Says beside a Send why its press sent nothing.
+  turnDown(of, says, cx) {
+    const one = (this.unheeded = { of, says });
+    this.turnedDown = (this.turnedDown ?? 0) + 1; // So its button is drawn for what's so now.
+    cx.notify();
+    cx.timer.after(UNHEEDED_MS, (cx) => {
+      if (this.unheeded !== one) return;
+      this.unheeded = null;
+      cx.notify();
+    });
+  }
+  unsentBy(t, of, name) {
+    return this.unheeded?.of === of
+      ? [
+          div()
+            .id(`unheeded-${name}`)
+            .text_color(t.foreground)
+            .line_height(`${LINE_PX}px`)
+            .child(pretty(this.unheeded.says)),
+        ]
+      : [];
   }
   // `docs` are those whose comments go on their own. The others go with the answers to their doc.
   letGo(parts, cx, docs = []) {
@@ -3900,6 +4041,7 @@ export class Inbox {
       ),
     );
     cx.timer.after(LATE_MS + NEXT, (cx) => cx.notify());
+    return manyOf(held);
   }
   // Whether two or more wait to be sent, with one that was only just sent, so nothing changes under the pointer as that goes.
   isOneOfMany() {
@@ -3926,7 +4068,8 @@ export class Inbox {
       parts = this.takes(of),
       { along, alone } = this.talks(parts, of),
       to = parts[0]?.[0].to ?? alone[0]?.to;
-    if (to) this.saysIt.set(of, this.saysOf(parts, of));
+    const said = to ? this.saysOf(parts, of) : null;
+    if (to && !sending) stands(id, wordsOf(said));
     const el = h_flex()
       .id(id)
       .h(tall)
@@ -3963,7 +4106,12 @@ export class Inbox {
           )
           .on_click((e, cx) => {
             cx.stop_propagation();
-            if (!isTwice(e)) this.pressed(t, cx, (cx) => this.send(of, cx, card));
+            // Pressed again on one that didn't go, it still goes, and on one that did it's left alone (`send`).
+            const isEarly = pressOf(e, id) === "early";
+            this.pressed(t, cx, (cx) => {
+              if (isEarly) this.turnDown(of, EARLY, cx);
+              else if (this.send(of, cx, card, said) === false) turnedDown(id);
+            });
           }),
       );
   }
@@ -3972,6 +4120,9 @@ export class Inbox {
     return goingTo(id, name, address, (cx) => this.leave(cx, () => goTo(address)));
   }
   // Why one didn't go, under the question it was for.
+  whyNot(t, group, ask, name) {
+    return [...this.failure(t, group, ask, name), ...this.unsentBy(t, idOf(group, ask), name)];
+  }
   failure(t, group, ask, name) {
     const why = this.answering.failure(group, ask);
     return why
@@ -3986,6 +4137,12 @@ export class Inbox {
   }
   // One whose question is gone or changed has no row to say it on, so it's over them all until it's dismissed.
   missed(t) {
+    return [
+      ...this.missedOnes(t),
+      ...this.unsentBy(t, null, "all").map((el) => this.lay("unheeded-all", el.px(8).py(6))),
+    ];
+  }
+  missedOnes(t) {
     return this.answering.missed(this.answers().groups).map(({ ask, says, to, at }, i) =>
       this.lay(
         `missed-${i}`,
@@ -4301,7 +4458,7 @@ export class Inbox {
         textPx([called(owner.name, owner.address), place].filter(Boolean).join(" ") + ` · ${words}`, TEXT) <= free,
       whose = fits(all, inProject(owner.project, false, this.usual)) ? owner : { ...owner, project: null },
       words = sends && !fits(all) ? count(n, "comment") : all,
-      saying = sends && this.saysOf([], talkOf(talk));
+      saying = sends && wordsOf(this.saysOf([], talkOf(talk)));
     const draw = (t) =>
       h_flex()
         .id(name)
@@ -4346,10 +4503,12 @@ export class Inbox {
                   .line_height(`${LINE_PX}px`)
                   .child(namedLines(t, why, to ? [this.linked(`${name}-failed`, to)] : [])),
               ),
-            ),
+            )
+            .children(done ? [] : this.unsentBy(t, talkOf(talk), name)),
         );
     const looks = [title, to, words, owner, room, done, why];
-    if (sends) looks.push(saying, this.saysIt.has(talkOf(talk)), this.isOneOfMany());
+    if (sends)
+      looks.push(saying, this.turnedDown, this.isOneOfMany(), this.unheeded?.of === talkOf(talk) && this.unheeded.says);
     return this.apart(t, name, draw, looks);
   }
 

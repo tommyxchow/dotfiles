@@ -877,7 +877,7 @@ const turnOf = (address) => terminals().find((k) => address && k.address === add
 const begun = (told) => (told.begun ||= told.turn != null && turnOf(told.to.address) > told.turn);
 
 const inUi = (el) => el.font_family(UI_FONT);
-
+let made = 0;
 export class Answers {
   // `latest` reads the doc again and gives it back, or null once it's gone or when it can't be read.
   // `comments` are the ones on the doc's other parts (comments.js), which go in the same message.
@@ -887,6 +887,7 @@ export class Answers {
     this.latest = latest;
     this.comments = comments;
     this.made = Date.now();
+    this.sends = `answers-send ${++made}`; // Its Send's name for meant.js, since two Docs panes each have one.
     comments.since = (doc, comment) => this.since(doc, wayOf(comment));
     this.outgoing = new Map();
     this.pressing = new Map();
@@ -1544,10 +1545,10 @@ export class Answers {
     return Date.now() - this.turnedAt > SLIP;
   }
 
-  // For a button that turns the page, which puts another under the pointer.
+  // For a button that turns the page, which puts another under the pointer. False for a press that came too soon, which a solid one says.
   turns(press) {
     return (cx, e) => {
-      if (!this.meant()) return;
+      if (!this.meant()) return false;
       this.turnedAt = Date.now();
       press(cx, e);
     };
@@ -2745,7 +2746,15 @@ export class Answers {
           : goesOn
             ? h_flex().gap(6).items_center().child(label).child(onwardArrow())
             : label;
-    const go = solidButton("answers-send", face, t, send, !ready)
+    // What it stands for: on the walk the next question's Send comes right where this one's was, and an answer can change under it.
+    const about = JSON.stringify([
+      doc.key,
+      tour?.ask?.key,
+      to.address,
+      comments,
+      asked.map(({ key }) => [key, said[key]?.pick, said[key]?.sent]),
+    ]);
+    const go = solidButton("answers-send", face, t, send, !ready, false, undefined, false, about, this.sends)
       .min_w(sendPx(label))
       .map(
         tipOn(

@@ -74,3 +74,25 @@ test("a switch's chip slides to what was pressed with its words standing still u
   on = null;
   assert.ok(!find(draw(), "by-chip"), "nothing picked, no chip");
 });
+
+test("a press that came too soon says so on its own button, not on the same one of another page", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_798_000_000_000 });
+  const look = dress(theme, LOOKS.approved(theme)),
+    draw = (page) =>
+      solidButton(
+        "answers-send",
+        "Send",
+        look,
+        () => {},
+        false,
+        false,
+        undefined,
+        false,
+        `doc ${page}`,
+        `send ${page}`,
+      ),
+    left = draw(1);
+  draw(2);
+  left.handlers.on_click({ click_count: 2 }, { ...cx, timer: { after() {} } });
+  assert.deepEqual([text(draw(1)), text(draw(2))], ["Press again", "Send"]);
+});

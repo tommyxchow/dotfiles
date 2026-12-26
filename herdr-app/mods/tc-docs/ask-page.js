@@ -53,6 +53,10 @@ export function askPage(t, item, answer, place, { width, height, top, scroll, bo
           t,
           on.send,
           !ready,
+          false,
+          undefined,
+          false,
+          JSON.stringify([item?.id, answer?.picked, answer?.note]),
         ).min_w(sendOnPx()),
       ),
     );

@@ -305,7 +305,7 @@ export class HomePage {
   sendOwn(key, cx) {
     const item = this.asks.items?.find((one) => one.key === key);
     if (!item?.answer || Date.now() - this.asks.openedAt < SETTLES) return; // As for a press on it.
-    const answer = this.typing.answer(item, this.asks.pressed.on(item.id, item.answer));
+    const answer = this.typing.answer(item, this.asks.pressed.on(item.id, item.answer, item.key));
     if ((answer.picked || answer.note) && !answer.busy && !answer.sending)
       this.typing.press(item, answer.picked, true, cx);
   }

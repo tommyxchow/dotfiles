@@ -123,7 +123,7 @@ const without = (all, ...keys) => Object.fromEntries(Object.entries(all).filter(
 
 // The choices' words are in it, so a pick never moves to a choice that now says something else, and so are the worker and
 // the doc, since two of them can ask the same thing under one number.
-const boardKeyOf = (q) =>
+export const boardKeyOf = (q) =>
   [q.number, q.who, q.doc && slash(q.doc), q.text, ...q.options.map((o) => o.letter + o.label)].join("|");
 const asBoard = (q) => ({ id: q.number, title: q.text, options: q.options }),
   asLine = (q) => ({ ...asBoard(q), boardKey: boardKeyOf(q), who: q.who, path: q.doc });
@@ -188,9 +188,17 @@ export const beingRedone = () => reworking(own().said);
 // Where a question is answered: open in the list, or in the card over its row.
 const PLACES = ["opened", "carded"];
 const recommended = (ask) => ask.options.find((o) => o.recommended);
-// What was just picked and isn't kept yet, as { id, group, ask, letter, value } (`press`). It outlives a reload, as nothing else of
-// a mod's does but what's shared, which is what takes long.
-const pressed = () => (globalThis[Symbol.for("tc.side.pressed")] ??= []);
+// What was just picked and isn't kept yet, as { id, group, ask, letter, read, over, to } (`press`): `over` is the pick it replaces, `to` what
+// it made of the answer then, and `read` what you read as you pressed. It outlives a reload, as nothing else of a mod's does but what's
+// shared, which is what takes long.
+const pressed = () => (globalThis[Symbol.for("tc.side.picks")] ??= []);
+const dropPressed = (id, goes = (_one) => true) => {
+  const all = pressed();
+  for (let i = all.length; i--;) if (all[i].id === id && goes(all[i])) all.splice(i, 1);
+};
+const pickOf = (answer) => answer.pick ?? null;
+// Whether `answer` is what the press `one` made of it.
+const isKeptIn = ({ to }, answer) => pickOf(answer) === pickOf(to) && Boolean(answer.sent) === Boolean(to.sent);
 
 const leftId = ({ ask, note }) => `left|${JSON.stringify([ask.boardKey ?? ask.key, note])}`;
 export const leftText = ({ ask, note }) =>
@@ -369,6 +377,7 @@ export class Answering {
   keepAsItIs(group, ask) {
     closeBoxes(namesOfAsked(ask));
     this.catchUp();
+    if (!this.since(group, ask)) dropPressed(idOf(group, ask)); // One that waits for another answer to its doc is dropped as well.
     const { was, note } = this.kept(ask);
     if (isChanged(this.kept(ask)) && !this.holds(group, ask)) {
       const words = note?.trim() && note.trim() !== (was.note ?? "").trim() ? note : null;
@@ -434,6 +443,7 @@ export class Answering {
           !this.outgoing.has(id) &&
           !out[id] &&
           !this.pressing.has(`${id}|${ask.key}`) &&
+          !pressed().some((one) => one.id === `${id}|${ask.key}`) &&
           !(said[ask.key] && isChanged(said[ask.key]) && !said[ask.key].sent)
         );
       });
@@ -481,9 +491,8 @@ export class Answering {
     return early ? merged(answersTo(ask.doc).said[ask.key], asDoc(early)) : null;
   }
   // With what's typed in its box and not kept yet, so all that shows or sends an answer has the words on screen.
-  answer(ask) {
-    const kept = this.kept(ask),
-      draft = this.typing?.draft(askId(ask)) ?? null;
+  answer(ask, kept = this.kept(ask)) {
+    const draft = this.typing?.draft(askId(ask)) ?? null;
     // `isUnsure` would come back here, and the first letter typed has it kept with the answer (`unfail`).
     return draft === null ? kept : noted(ask, kept, draft, this.typing.read, isChanged(kept) && Boolean(kept.maybe));
   }
@@ -503,9 +512,14 @@ export class Answering {
       : [...asks, ...next].find((one) => isOne(one, ask) || (!one.picked && follows(one, ask)));
     return one ? (one.pressed ?? one.at) : ask.doc ? goingSince(ask.doc, ask.key) : 0;
   }
+  // With what's only been pressed so far.
   kept(ask) {
-    const ahead = pressed().findLast(({ id }) => id === askId(ask));
-    if (ahead) return ahead.value;
+    const saved = this.saved(ask);
+    if (!pressed().length) return saved;
+    const id = askId(ask);
+    return pressed().reduce((now, one) => (one.id === id ? this.withPress(one, now) : now), saved);
+  }
+  saved(ask) {
     const answer = this.early(ask) ?? (ask.doc ? answersTo(ask.doc) : own()).said[ask.key] ?? {};
     // A copy went wherever it was pasted, never to HQ, which still waits for the answer.
     return ask.boardKey && answer.sent && answer.copied ? { ...answer, sent: null, copied: null } : answer;
@@ -526,7 +540,7 @@ export class Answering {
   // `had` is what of it was kept last, which its question may have lost since, and `read` what you read as you wrote it.
   note(ask, words, had = null, read = this.reading(ask)) {
     this.catchUp();
-    const kept = this.kept(ask),
+    const kept = this.saved(ask), // A pick that still waits goes on top of it.
       next = noted(ask, kept, words, read, this.isUnsure(ask, kept)),
       early = this.early(ask);
     if (next === kept) return;
@@ -1298,19 +1312,85 @@ export class Answering {
   // look pressed before that. `picks` are { group, ask, letter }. Whatever else reads or keeps an answer has it from here on:
   // `kept` gives it, and what changes any of them keeps it first (`catchUp`), a sidebar that reloaded meanwhile too.
   press(picks, cx) {
-    this.catchUp();
-    for (const { group, ask, letter } of picks) {
-      const next = this.holds(group, ask) ? null : this.picked(ask, letter);
-      if (next) pressed().push({ id: idOf(group, ask), group, ask, letter, value: next.value });
-    }
+    this.marks(picks);
     cx.notify();
     cx.timer.after(NEXT, (cx) => {
-      this.catchUp();
+      this.keepAll();
       cx.notify();
     });
   }
+  keepAll() {
+    this.typing?.keep();
+    this.catchUp();
+  }
+  // The first half of that, for one that's drawn by itself before the rest is. It saves nothing, which could be cut off before this shows.
+  marks(picks) {
+    for (const { group, ask, letter } of picks) {
+      const id = idOf(group, ask),
+        read = this.reading(ask),
+        next = this.holds(group, ask) ? null : this.picked(ask, letter, this.kept(ask), read);
+      if (!next) continue;
+      // One at most waits for each question: several quick picks come to what the last one made. One that was cut off right after its save
+      // stays too, since Docs hasn't heard of it.
+      const now = this.saved(ask),
+        to = next.value;
+      dropPressed(id, (one) => !(one.began && isKeptIn(one, now)));
+      const over = this.kept(ask);
+      if (!isKeptIn({ to }, over))
+        pressed().push({ id, group, ask, letter: pickOf(to) ?? pickOf(over), read, over: pickOf(over), to });
+    }
+  }
+  // `now` with a pick that was pressed and isn't kept yet. Only the letter is held, never the whole answer, so words kept since stay on it. It
+  // goes on top of the pick it was made over, and where that's another by now, like one made in Docs since, the newer one stands.
+  withPress(one, now) {
+    return isKeptIn(one, now) || pickOf(now) !== one.over
+      ? now
+      : (this.picked(one.ask, one.letter, now, one.read)?.value ?? now);
+  }
+  // Each stays among those pressed until it's kept, since Herdr stops whatever runs too long on a busy computer, and that lost the pick
+  // (2026-12-25). So what's cut off is done over by the next that asks, and until then it still shows as picked and goes with Send.
   catchUp() {
-    for (const { group, ask, letter } of pressed().splice(0)) this.pick(group, ask, letter);
+    const all = pressed();
+    for (let i = 0; i < all.length;) {
+      const one = all[i];
+      // Another answer to its doc is on its way, so this one waits until that's over. One that's on its way itself is no longer changed.
+      if (this.holds(one.group, one.ask) && !this.since(one.group, one.ask)) {
+        i++;
+        continue;
+      }
+      try {
+        this.keepPressed(one);
+      } catch (e) {
+        // A bug, since what Herdr stops never gets here. One that can't be kept mustn't hold up the others, and still goes with Send.
+        console.error(`a pick that couldn't be kept: ${e?.message ?? e}`);
+        i++;
+        continue;
+      }
+      const at = all.indexOf(one);
+      if (at >= 0) all.splice(at, 1);
+    }
+  }
+  // Without what's typed in its box, which that keeps by itself: kept here too, a word you then corrected went out with its correction.
+  keepPressed(one) {
+    const { group, ask, letter, read, over, began } = one;
+    if (this.holds(group, ask)) return;
+    const now = this.saved(ask);
+    // Kept already, by a try that was cut off and is finished here, or the same pick came from elsewhere. To press it once more would
+    // take it back.
+    if (isKeptIn(one, now)) {
+      if (began) this.keepPick(ask, { value: now, was: began.was }, began.note);
+      return;
+    }
+    const next = pickOf(now) === over && this.picked(ask, letter, now, read);
+    if (!next) return;
+    one.began = { was: next.was, note: now.note ?? null };
+    this.keepPick(ask, next, one.began.note);
+  }
+  keepPick(ask, { value, was }, before = null) {
+    this.unfail([ask]);
+    this.keep(ask, value, before);
+    // Docs marked the doc done once this went, so it asks again there, or is done again once the change is taken back.
+    if (was && ask.doc && ask.path) tellDocs(`changed=${ask.path}`);
   }
   pick(group, ask, letter) {
     if (this.holds(group, ask)) return;
@@ -1318,18 +1398,15 @@ export class Answering {
     this.catchUp();
     const next = this.picked(ask, letter);
     if (!next) return;
-    this.unfail([ask]);
-    this.keep(ask, next.value);
-    // Docs marked the doc done once this went, so it asks again there, or is done again once the change is taken back.
-    if (next.was && ask.doc && ask.path) tellDocs(`changed=${ask.path}`);
+    dropPressed(idOf(group, ask)); // It's in `next`.
+    this.keepPick(ask, next);
   }
   // The answer once `letter` is picked, and what went before it, as { value, was }, or null where that changes nothing.
   // A question already sent can be answered again: a new pick waits to be sent like the first,
   // and taking it back, or picking what was sent, leaves the answer that went.
-  picked(ask, letter) {
+  picked(ask, letter, answer = this.answer(ask), read = this.reading(ask)) {
     // `asked` stays with it, since a doc that asks for its number finds it by that, and so does its question once it's worded another way.
-    const answer = this.answer(ask),
-      isUnsure = this.isUnsure(ask, answer),
+    const isUnsure = this.isUnsure(ask, answer),
       { pick, note, words: went, sent, was: before, asked, told } = answer,
       out = isOut(answer),
       was = sent ? { pick, note, words: went, sent, asked, told, back: out } : (before ?? null);
@@ -1343,7 +1420,7 @@ export class Answering {
         : {
             pick: back ? was.pick : pick === letter ? null : letter,
             note: out ? "" : note,
-            read: this.reading(ask),
+            read,
             words: null,
             sent: null,
             copied: null,
@@ -1388,7 +1465,10 @@ export class Answering {
   }
   recommend(groups, cx) {
     this.press(
-      groups.flatMap(([group, asks]) => asks.map((ask) => ({ group, ask, letter: recommended(ask).letter }))),
+      // One you picked since the button was drawn has its answer, and the same letter again would take that back.
+      groups.flatMap(([group, asks]) =>
+        asks.filter((ask) => !this.kept(ask).pick).map((ask) => ({ group, ask, letter: recommended(ask).letter })),
+      ),
       cx,
     );
   }
@@ -2139,10 +2219,11 @@ const sentIn = (link) => answersTo({ key: link.doc }).said[link.key]?.sent || 0;
 // A question as its answer is kept with it: where a doc asks it too, in the doc's words, since Docs looks for it by them.
 const titleOf = (ask) => ask.inDoc ?? ask.title,
   asAsked = (ask) => ({ ...ask, title: titleOf(ask) });
-// The words of HQ's line for it and of its doc, each null where it has none.
-const wordsFor = (ask) => ({
+// The words of HQ's line for it and of its doc, each null where it has none. One opened again to change it has only the log's.
+export const wordsFor = (ask) => ({
   hq: ask.boardKey ? asRead({ title: ask.title, options: ask.board }) : null,
   doc: ask.doc ? asRead(asAsked(ask)) : null,
+  ...(ask.again && { log: asRead(ask) }),
 });
 // The log's words for one: its choices' own question. A line on the board that names only letters has the doc's choices, so
 // under the board's title it could say something nobody picked.

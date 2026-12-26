@@ -8,6 +8,7 @@ import { textPx } from "./lines.js";
 import { COVERED, HELD, NO_FILL, isStill, lights, lit, more, slid } from "./motion.js";
 import { NAME_GAP } from "./session-line.js";
 import { appIcon } from "./app-icon.js";
+import { isEarly, pressOf, pressedWell, saysEarly, stands, turnedDown } from "./meant.js";
 import { metal } from "./metal.js";
 import { tipOn } from "./tip.js";
 import { saysOf } from "./tip-face.js";
@@ -69,12 +70,15 @@ export const faced = (t, id, el, { face, over, press }, radius = lookOf(t).corne
 // The second press of a double click. Where the first one took a button away or moved it, this one lands on what came in its place:
 // a pick puts Send under the pointer, and Send puts the way on to the next doc there.
 export const isTwice = (e) => e?.click_count > 1;
+const PRESS_AGAIN = "Press again"; // On one whose press came too soon to count.
 
 // The filled button, for the one thing a group is there to do. Off, it's dim, in a fill laid over what it's on,
 // so it's still a button inside a text box, which is a card's color in light. `ends` is for one that ends work for good, and is red.
 // `radius` is as for iconButton.
-// It does what can't be taken back, like sending, so only a press meant for it counts. `again` is for one that can be, and that comes
-// where another was pressed: a quick second press there is meant.
+// It does what can't be taken back, like sending, so only a press meant for it counts (meant.js), and one that came too soon is said on the
+// button, as is one that `onClick` turned down by giving false. `again` is for one that can be taken back, and that comes where another was
+// pressed: any quick press there is meant. `of` is what it's about, for one that stays in its place and goes on to the next thing,
+// and `here` its name among all that are up, where more than one can have its id.
 export function solidButton(
   id,
   label,
@@ -84,7 +88,11 @@ export function solidButton(
   ends = false,
   radius = lookOf(t).corner,
   again = false,
+  of = "",
+  here = id,
 ) {
+  if (!off) stands(here, of);
+  if (!off && isEarly(here, of)) label = PRESS_AGAIN;
   const el = h_flex()
     .id(id)
     .h(ROW)
@@ -109,7 +117,13 @@ export function solidButton(
         })
   ).on_click((e, cx) => {
     cx.stop_propagation();
-    if (!off && (again || !isTwice(e))) onClick(cx, e);
+    if (off) return;
+    const says = again ? "meant" : pressOf(e, here);
+    if (says === "again") return;
+    pressedWell(here);
+    if (says !== "early" && onClick(cx, e) !== false) return;
+    if (says !== "early") turnedDown(here);
+    saysEarly(here, cx);
   });
 }
 

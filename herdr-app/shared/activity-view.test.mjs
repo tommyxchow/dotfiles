@@ -65,6 +65,23 @@ test("lines that come close together are read once, and those that keep coming a
   assert.equal(loads, 3, "one that never rests is read anyway");
 });
 
+test("a read of the log that Herdr cut off leaves the next one heard", async () => {
+  const { LogReader, changed } = await logs(["a"]),
+    late = [];
+  let loads = 0;
+  new LogReader(1).watch({ sleep: async () => {}, timer: { after: (_, fn) => void late.push(fn) } }, () =>
+    ++loads === 1 ? new Promise(() => {}) : Promise.resolve(),
+  );
+  await soon();
+  assert.equal(loads, 1);
+  late.at(-1)();
+  await soon();
+  assert.equal(loads, 2);
+  changed();
+  await soon();
+  assert.equal(loads, 3);
+});
+
 test("two pages have what the log says from one working out, until it says more", async () => {
   const { ActivityLog, add } = await logs(["a"]),
     cx = { notify() {}, spawn() {}, sleep: async () => {} },

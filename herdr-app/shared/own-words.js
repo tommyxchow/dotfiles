@@ -53,6 +53,7 @@ export class OwnWords {
     this.words = this.before = ""; // What it had after the last change, and before it.
     this.had = ""; // What was last kept of it, or taken from there.
     this.back = null; // What's still coming back into it after a reload (keep-typing.js).
+    this.keeping = null; // While it's kept: { words, as }, what the box had and what that is with what came from elsewhere.
     this.input = this.made();
     answering.typing = this;
     joinBoxes(this);
@@ -185,9 +186,14 @@ export class OwnWords {
     this.renew(this.groups());
     const words = this.input.value(),
       { note, sent } = this.answering.kept(this.at.ask);
+    // Herdr can stop this anywhere on a busy computer. They count as typed until they're kept, and one that was kept isn't added again.
+    if (this.keeping && note === this.keeping.as) this.had = this.keeping.words;
+    const as = typedOver(sent ? null : note, this.had, words);
+    this.keeping = { words, as };
+    this.answering.note(this.at.ask, as, this.had, this.read);
     this.typed = 0;
-    this.answering.note(this.at.ask, typedOver(sent ? null : note, this.had, words), this.had, this.read);
     this.had = words;
+    this.keeping = null;
   }
   // Whether what it shows isn't what's kept, as for the moment after its doc or another window changed that.
   get behind() {
@@ -252,6 +258,7 @@ export class OwnWords {
       this.input.set_selected_range({ start: words.length, end: words.length });
     } // To go on at their end.
     this.words = this.before = this.had = words;
+    this.keeping = null;
   }
   // Whether it needs a `follow`.
   strays(groups) {

@@ -5,10 +5,11 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { sendWords, solidButton } from "./shared/buttons.js";
+import { pressedOn } from "./shared/meant.js";
 import { wordsBox } from "./shared/own-words.js";
 import { LETTER, letterBox } from "./shared/choice-letter.js";
 import { count } from "./shared/format.js";
-import { HOME_ANSWERS, PRESS_SHOWS } from "./shared/home-data.js";
+import { HOME_ANSWERS, PRESS_SHOWS, SEND_SHOWS } from "./shared/home-data.js";
 import { REASON_LINES } from "./shared/decision.js";
 import { linesOf, textPx, wordLines } from "./shared/lines.js";
 import { TEXT, lookOf, mix, nested } from "./shared/look.js";
@@ -35,21 +36,49 @@ const sendPx = (words) => Math.ceil(textPx(words, TEXT) * 1.05) + 26;
 // A name longer than this is in the button's tooltip alone.
 const WHO = 170;
 
-// What was pressed here shows at once, and stays what the row shows until the sidebar has said the same, or for PRESS_SHOWS.
+// On a card whose answer the sidebar didn't take: it goes by its own words, so one asked or answered in others by then stays.
+const NOT_TAKEN = "This changed just now, so nothing was sent. Look again, then press Send.",
+  NOT_HEARD = "The sidebar didn’t answer, so nothing was sent. Press Send again.",
+  HEARD_MS = 5000, // How long the sidebar can take to say that it took one, on a busy computer.
+  SAID_MS = 20_000;
+
+// What was pressed here shows at once, and stays what the row shows until the sidebar has said the same, or for PRESS_SHOWS. A Send shows for
+// as long as the sidebar hasn't looked at it, up to SEND_SHOWS, and one that it looked at and didn't take is said until the next press.
 export class Pressed {
   constructor() {
     this.now = new Map();
     this.last = null;
   }
-  // `answer` as home-data.js has it, with what was pressed on it since.
-  on(id, answer) {
+  // `answer` as home-data.js has it, with what was pressed on it since. `key` is what the page knows it by, which stays as HQ words it anew.
+  on(id, answer, key = null) {
     const one = this.now.get(id);
+    if (one?.send || (!one && key)) return this.sent(id, answer, key);
     if (!one) return { ...answer, sending: false };
-    if (Date.now() - one.at > PRESS_SHOWS || (!one.send && answer.picked === one.letter)) {
+    if (Date.now() - one.at > PRESS_SHOWS || answer.picked === one.letter) {
       this.now.delete(id);
       return { ...answer, sending: false };
     }
-    return { ...answer, picked: one.letter, sending: one.send };
+    return { ...answer, picked: one.letter, sending: false };
+  }
+  // The same for a Send, on this one or on the same one in the words it had then.
+  sent(id, answer, key) {
+    const was = this.now.has(id) ? id : [...this.now].find(([, one]) => one.send && one.key === key)?.[0],
+      one = this.now.get(was),
+      as = { ...answer, sending: false };
+    if (!one) return as;
+    const now = Date.now(),
+      past = now - one.at,
+      waits = (told(HOME_ANSWERS) ?? []).some((press) => press.id === was && press.at === one.at);
+    if (!waits) one.heard ??= now;
+    if (answer.busy) one.took = true;
+    if ((one.took && past > PRESS_SHOWS) || past > SAID_MS) {
+      this.now.delete(was);
+      return as;
+    }
+    // The sidebar takes one from a page that goes on however late, so nothing is said of that while it waits.
+    if (one.took || (waits ? one.late || past <= SEND_SHOWS : now - one.heard <= HEARD_MS))
+      return was === id ? { ...answer, picked: one.letter, sending: true } : as;
+    return { ...as, failed: answer.failed ?? (waits ? NOT_HEARD : NOT_TAKEN) };
   }
   // One was dealt with here, by its answer or its button.
   did(id) {
@@ -61,21 +90,24 @@ export class Pressed {
     return Boolean(one?.send) && Date.now() - one.at <= PRESS_SHOWS;
   }
   // Whether what's on its way out went from here.
-  sent(id) {
+  wentHere(id) {
     return this.last === id;
   }
   // `late` for a page that goes on with the press (home-data.js).
   // `words` are those on screen in its box (home-words.js), which hands them over first, so what goes is what you see.
-  press(id, answer, letter, send, cx, late = false, words = null) {
+  press(id, answer, letter, send, cx, late = false, words = null, key = null) {
     if (send) this.did(id);
     const one = { letter, send, at: Date.now(), ...(late && { late }) },
       name = answer.options.find((option) => option.letter === letter)?.name ?? null;
-    this.now.set(id, one);
+    this.now.set(id, { ...one, key });
     // Quiet, since it's for the Inbox, which looks for it. As news it had Home draw itself for its own press.
     const pressed = { id, name, note: words ?? answer.note, ...one };
     tell(HOME_ANSWERS, [...(told(HOME_ANSWERS) ?? []), pressed], { quiet: true });
     cx.notify();
     cx.timer.after(PRESS_SHOWS + 20, (cx) => cx.notify()); // It didn't take, so the row is as it was.
+    if (send)
+      for (const ms of [2 * PRESS_SHOWS, HEARD_MS, SEND_SHOWS, 2 * HEARD_MS])
+        cx.timer.after(ms + 40, (cx) => cx.notify());
   }
 }
 
@@ -144,8 +176,9 @@ export function answerRows(
               .transition("opacity", PICK),
           )
           .map(tipOn(t, `${id}-picked`, whole ? null : { title: says, under: [why, gives] }, { aside: true }))
-          .on_click((_e, cx) => {
+          .on_click((e, cx) => {
             cx.stop_propagation();
+            pressedOn(e, `${name}-send`); // Its Send comes up right here.
             press?.(on ? null : letter, false, cx);
           })
           .when(Boolean(press), (el) => el.cursor_pointer())

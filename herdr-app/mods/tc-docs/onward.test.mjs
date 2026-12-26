@@ -968,6 +968,30 @@ test("a question answered elsewhere while its page is up gives way to the next, 
   assert.ok(!page.docs.answers.meant(), "a press just then was for the one before");
 });
 
+test("a second quick press on Send and next never sends the next one's answer, says so, and one after a look does", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const page = await walk({ hc: mailbox().hc, asks: (all) => [...all.slice(0, 1), loose()] }),
+    { questionsIn } = await loadMod("tc-docs/questions.js"),
+    sends = () => page.pressed().filter(({ send }) => send).length,
+    // As a hand does it, so the guard of a page that just turned counts too.
+    press = async (ms, click_count) => {
+      page.at("answers-send");
+      t.mock.timers.tick(ms);
+      page.at("answers-send").handlers.on_click({ click_count }, page.cx);
+      await settle();
+    };
+  page.item.answer.picked = "a"; // You went past it before.
+  await page.click(`choice-${questionsIn(page.docs.doc())[0].key}-a`, { click_count: 1 });
+  await press(1000, 1);
+  assert.equal(page.on(), "question 5||");
+  for (const n of [2, 3]) {
+    await press(320, n);
+    assert.deepEqual([sends(), page.says("answers-send")], [0, "Press again"]);
+  }
+  await press(320, 4);
+  assert.equal(sends(), 1);
+});
+
 test("a walk started while the sidebar hasn't told Docs its questions yet waits for them", async () => {
   const page = await walk({ asks: (all) => [...all.map((ask) => ({ ...ask, picture: true })), loose()] }),
     { tell, told } = await loadMod("../shared/tell.js"),

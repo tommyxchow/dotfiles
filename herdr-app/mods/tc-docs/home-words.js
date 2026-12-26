@@ -110,7 +110,7 @@ export class HomeWords extends PageWords {
     const { note } = this.answer(item, item.answer);
     if (send) closeBoxes(namesOf(item.id, item.answer.ask));
     else this.own.keep();
-    this.pressed.press(item.id, item.answer, letter, send, cx, late, note);
+    this.pressed.press(item.id, item.answer, letter, send, cx, late, note, item.key);
   }
   // What was typed as Docs was reloaded goes on, once its question is on the page: under its name, or by its number where HQ reworded it
   // meanwhile. `overdue` is once it won't be, and then the words go to the sidebar as they are, which finds it or keeps them over its list.

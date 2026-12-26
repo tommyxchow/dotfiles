@@ -631,6 +631,74 @@ test("an answer on Home shows at once, goes to the sidebar with Send, and the ne
   tell(HOME_ANSWERS, []);
 });
 
+// The clock stands still in `mod`, until this.
+const passes = (ms) => {
+  const at = Date.now() + ms;
+  Date.now = () => at;
+};
+test("Send on Home goes at the first press once it was there to see, though it came up right under the pointer", async () => {
+  const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
+    { told, tell } = await loadMod("../shared/tell.js"),
+    page = await mod(shared(asks([answered("7"), answered("8")]), work())),
+    sends = () => (told(HOME_ANSWERS) ?? []).filter(({ send }) => send).length,
+    press = (id, click_count) => page.at(id).handlers.on_click({ click_count }, page.cx);
+  tell(HOME_ANSWERS, []);
+  page.draw();
+  passes(1000);
+  press("needs-question 7-answer-b", 1);
+  page.at("needs-question 7-send");
+  press("needs-question 7-send", 2);
+  assert.deepEqual([sends(), text(page.at("needs-question 7-send"))], [0, "Press again"], "a double click");
+  passes(300);
+  press("needs-question 7-send", 3);
+  assert.equal(sends(), 1);
+  press("needs-question 7-send", 4);
+  assert.equal(sends(), 1);
+  tell(HOME_ANSWERS, []);
+  const other = await mod(shared(asks([answered("7")]), work()));
+  other.draw();
+  passes(1000);
+  other.at("needs-question 7-answer-b").handlers.on_click({ click_count: 1 }, other.cx);
+  other.at("needs-question 7-send");
+  passes(350);
+  other.at("needs-question 7-send").handlers.on_click({ click_count: 2 }, other.cx);
+  assert.equal(sends(), 1);
+  tell(HOME_ANSWERS, []);
+});
+
+test("an answer on Home that the sidebar looks at late still waits, and one it turns down says so till the next press", async () => {
+  const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
+    { tell } = await loadMod("../shared/tell.js"),
+    page = await mod(shared(asks([answered("7")]), work())),
+    says = () => text(page.at("needs-question 7-answers") ?? page.at("needs-question 7 again-answers"));
+  tell(HOME_ANSWERS, []);
+  page.draw();
+  passes(1000);
+  page.click("needs-question 7-answer-b");
+  page.click("needs-question 7-send");
+  passes(4000);
+  assert.doesNotMatch(says(), /nothing was sent/, "not looked at yet");
+  tell(HOME_ANSWERS, []);
+  says();
+  passes(4000);
+  assert.doesNotMatch(says(), /nothing was sent/, "a busy sidebar can be slow to say it took it");
+  passes(1100);
+  assert.match(says(), /This changed just now, so nothing was sent\. Look again, then press Send\./);
+  passes(1000);
+  page.click("needs-question 7-answer-b");
+  assert.doesNotMatch(says(), /nothing was sent/);
+  // Its words changed under the press, so it has another id by now.
+  page.click("needs-question 7-send");
+  tell(HOME_ANSWERS, []);
+  need([{ ...answered("7"), id: "question 7 again", title: "Which one now?" }]);
+  says();
+  passes(4000);
+  assert.doesNotMatch(says(), /nothing was sent/, "a busy sidebar can be slow to say it took it");
+  passes(1100);
+  assert.match(says(), /This changed just now, so nothing was sent/);
+  tell(HOME_ANSWERS, []);
+});
+
 test("a question's picture is whole over its choices, in room that's there before it was read, and opens big in the Inbox", async () => {
   const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
     { told, tell } = await loadMod("../shared/tell.js"),

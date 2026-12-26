@@ -306,7 +306,7 @@ function card(
     counts = () => !done && !off(),
     go = (cx) => counts() && (open ? act : toOpen)(cx),
     listed = still?.most > 0,
-    answer = item.answer ? typing.answer(item, answers.on(item.id, item.answer)) : null,
+    answer = item.answer ? typing.answer(item, answers.on(item.id, item.answer, item.key)) : null,
     each = item.pictures ?? [];
   // Words that only spell out the questions give way to the doc's name where those are listed under it.
   const spelled = listed && item.doc && SEVERAL.test(item.title),
@@ -772,7 +772,7 @@ export function needs(t, view, cx) {
   const { asks: own } = view,
     was = cards.findIndex(({ item }) => item.key === own.open),
     staying = cards.filter(({ going }) => !going).map(({ item }) => item.key),
-    stays = staying.includes(own.open) || (was >= 0 && !own.pressed.sent(cards[was].item.id) && rest.held() > 0),
+    stays = staying.includes(own.open) || (was >= 0 && !own.pressed.wentHere(cards[was].item.id) && rest.held() > 0),
     next = stays ? own.open : (cards.slice(was + 1).find(({ going }) => !going)?.item.key ?? staying[0] ?? null);
   const turnTo = (id, cx) => {
     if (own.open && id) motion.swap(`open-${own.open}`, `open-${id}`, cx);

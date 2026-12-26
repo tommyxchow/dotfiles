@@ -109,6 +109,20 @@ const kept = () => host.state.shared["tc.docs.comments"]?.[KEY] ?? { list: [], d
 const ids = () => kept().list.map((c) => c.id);
 const under = (page, index) => text(find(page.draw(), page.docs.boxOf(page.docs.doc(), index + 1)));
 
+test("a quick press on Add is never lost without a word", async () => {
+  const page = await open(),
+    i = page.part("Second"),
+    press = (click_count) => page.at("comment-add").handlers.on_click({ click_count }, page.cx);
+  page.hover(i);
+  await page.click(`comment-${i}`);
+  page.type("why?");
+  press(2);
+  assert.deepEqual([kept().list.length, text(page.at("comment-add"))], [0, "Press again"]);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  press(3);
+  assert.equal(kept().list.length, 1);
+});
+
 test("a paragraph, a heading, a table, a point of the TL;DR and the verdict all take one", async () => {
   const page = await open(),
     all = [page.part("Second"), page.part("One"), page.part("| a"), page.part("Short"), -1];
