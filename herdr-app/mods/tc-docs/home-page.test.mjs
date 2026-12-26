@@ -2622,7 +2622,7 @@ test("each one being worked on has the mark of how it stands, and a heading whos
         markOf = (id) => findAll(page.at(id), (el) => /\/(ring|circle)/.test(el.arg ?? "")).map(({ arg }) => arg);
       return [head, ...titles(page), ...["asked-group-working", "asked-1", "asked-2"].flatMap(markOf)];
     },
-    [moves, waits] = ["mods/tc-side/ring.svg", "mods/tc-side/circle-dashed.svg"];
+    [moves, waits] = ["mods/tc-side/ring.svg", "mods/tc-side/circle-dots.svg"];
   assert.deepEqual(
     await marks(["nav"]),
     ["1 waiting its turn", 2, 1, moves, waits, moves],
