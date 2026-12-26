@@ -219,6 +219,17 @@ test("docs are read one after another, with a pause only once they've taken a wh
   assert.equal((await slow.done).length, 8);
 });
 
+test("which docs are worth a read is worked out a doc at a time before the list is told, and once for each", async (t) => {
+  const pauses = {};
+  for (const many of [4, 12]) {
+    await open(Object.fromEntries(Array.from({ length: many }, (_, i) => [`d${i}.md`, `# Doc ${i}\n\na\n`])));
+    const { load, finish } = await loads(t);
+    pauses[many] = [await finish(load()), await finish(load())];
+  }
+  assert.ok(pauses[12][0] - pauses[4][0] >= 8 * 7, "reading one has six pauses, and this is the seventh");
+  assert.ok(pauses[12][1] <= 1, "nothing new in any of them");
+});
+
 test("a file that can't be read while an earlier doc still is costs only itself", async (t) => {
   const files = { "a.md": "# A\n\na\n", "b.md": "# B\n\nb\n", "c.md": "# C\n\nc\n" };
   await open(files);

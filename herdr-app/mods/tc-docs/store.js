@@ -391,9 +391,12 @@ async function readDocs(wait, busy) {
     return readDocs(wait, busy);
   }
   const s = state();
+  // What the list asks of each doc is kept with it, so it's worked out here, in steps. Right after an update that's all of them at once.
   for (const doc of docs)
-    if (doc && needsYou(doc, s)) {
-      readForCard(doc);
+    if (doc && (needsYou(doc, s) || !weighed.has(doc))) {
+      if (needsYou(doc, s)) readForCard(doc);
+      else readsIn([doc], s, isRewritten);
+      weighed.add(doc);
       await rest();
     }
   await rest();
@@ -403,12 +406,13 @@ async function readDocs(wait, busy) {
     held.latest = docs.filter(Boolean);
     unsaved = true;
     job("the list of docs", () => {
-      findRepeats(held.latest);
-      followMoves(held.latest);
-      noteAsks(held.latest);
-      publishNeeds();
-      publishList();
-      publishReads();
+      // Each of these on its own is in the minute's line as well.
+      job("which docs repeat another", () => findRepeats(held.latest));
+      job("docs that moved", () => followMoves(held.latest));
+      job("when each doc asked", () => noteAsks(held.latest));
+      job("which docs need you", publishNeeds);
+      job("their names for the search", publishList);
+      job("which docs are worth a read", publishReads);
     });
     listed = new Set(files.map(({ path }) => keyOf(path)));
     tidying(tidy);
@@ -448,8 +452,16 @@ export function keyNow(key) {
   return key;
 }
 function followMoves(docs) {
+  const last = toldKept(LISTED);
+  // Nearly always they're all where they were, with other words in one of them at most, and the rest of this took half the time of a list.
+  // One where another moved away from has a "-" there, and is a new doc.
+  if (last && docs.every(({ key }) => key in last && !last[key].startsWith("-"))) {
+    const saved = docs.filter(({ key, hash }) => last[key] !== hash);
+    if (saved.length) tellSame(LISTED, { ...last, ...Object.fromEntries(saved.map(({ key, hash }) => [key, hash])) });
+    return;
+  }
   // With no record yet, what was read stands in for it.
-  const was = toldKept(LISTED) ?? Object.fromEntries(Object.entries(state().seen).filter(([, read]) => read)),
+  const was = last ?? Object.fromEntries(Object.entries(state().seen).filter(([, read]) => read)),
     now = { ...was, ...Object.fromEntries(docs.map((doc) => [doc.key, doc.hash])) };
   const here = new Set(docs.map((doc) => doc.key)),
     gone = new Set(Object.keys(was).filter((key) => !here.has(key)));
@@ -639,7 +651,8 @@ function publishList() {
 
 // The docs worth a read (reads.js), for the Inbox's row and Home. As many as can matter: the Inbox shows two, of one project.
 const MOST_READS = 20;
-const rewritten = new WeakMap();
+const weighed = new WeakSet(), // Those that were asked about once, after which an answer is kept with each.
+  rewritten = new WeakMap();
 function isRewritten(doc) {
   const { saw, lines } = linesOf(doc.key) ?? {},
     before = saw ?? lines, // One opened before `saw` was kept has only what was read.
