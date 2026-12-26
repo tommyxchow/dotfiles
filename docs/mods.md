@@ -164,7 +164,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   new part gets a line there. A part opens with its biggest story, by how much I asked for in it, and only that one says more than a line. Every count
   over a day comes from `shared/today.js`, so Activity, Home, the sidebar and HQ's row can't disagree. What went wrong is the exception: Activity counts all of it, and Home what still is. It's worked out as the log is read and in slices (`storiesSoon`), since all of it at once is over Herdr's limit and the
   page would stay empty. One kind, or a search, is a plain list, with each question in it once. The retro's `day.mjs` reads the same stories.
-- **The day in a few words** on top is what HQ wrote with `activity summary`, and `summariesOf` in `shared/activity.js` reads it for any page
+- **The day in a few words** on top is the first line HQ wrote in Today (`activity today`), or a line from `activity summary`, and `summariesOf` in `shared/activity.js` reads it for any page
   that says what happened while I was away. Its first sentence is the day's headline. With none written, on a day with under five stories, or once two
   big ones went live after it (`stillSays` in `shared/stories.js`), nothing stands there, and `activity ended` tells HQ. No page writes one itself.
 - **What shows while a page is first read is `shared/skeleton.js`**: the bars and blocks, the pulse, the fade down the rows, and `Wait`, which says when it

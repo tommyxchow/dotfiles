@@ -430,8 +430,8 @@ export function headlineDue(summary, stories, day) {
   const its = stories.filter((one) => one.day === day);
   if (its.length < SUMS_UP || (summary && stillSays(summary, its))) return "";
   return summary
-    ? "Today's headline in Activity is hidden, since bigger things went live after it. Write a new one with activity summary."
-    : "Today has no headline in Activity yet. Write one with activity summary.";
+    ? "Today's headline in Activity is hidden, since bigger things went live after it. Write Today again with activity today -."
+    : "Today has no headline in Activity yet. Write Today with activity today -, which gives it one.";
 }
 // Those words as a headline and the rest of them.
 export function headlineOf(words) {

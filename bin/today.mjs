@@ -1,0 +1,393 @@
+// The one doc called Today, ~/docs/today/plan.md, which the person catches up from. `activity today` runs this (activity.mjs), and so does
+// each line that goes into the activity log.
+//
+// It's one file, rewritten for the day it's about, so a pin, a link and a comment never point at an old one. Two write in it:
+// - This fills in what a program knows: the title, the verdict and three of the lists. It does that anew each time, so they're never behind.
+// - HQ writes the rest, and hands it over with the same command, so neither writes over the other.
+// An earlier day is a version of the file in the history bin/docs-history.mjs keeps, or a copy (`keepDay`) of one that history doesn't have.
+
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { dayOf } from "../herdr-app/shared/activity.js";
+import { literal, plain } from "../herdr-app/shared/markdown.js";
+import { cut } from "../herdr-app/mods/tc-side/summary.mjs";
+
+export const PAGE = "today/plan.md"; // In ~/docs.
+const HOUR = 3_600_000,
+  STARTS = 5; // The retro's day too, so what's done after midnight is in the day it began, and nobody's page empties while they're up.
+// The day, like 2026-12-25, that `now` is in, and when that began.
+export const theDay = (now) => dayOf(now - STARTS * HOUR);
+export const dayFrom = (now) => new Date(now - STARTS * HOUR).setHours(STARTS, 0, 0, 0);
+
+// The parts in their order, what to try before what was done. HQ writes those with no `of`, and the others are filled in: at most `most`
+// lines, and then `where` the rest are.
+const PARTS = [
+  { name: "Worth trying now" },
+  { name: "Waits for you", of: "waits", most: 3, where: "wait in the Inbox" },
+  { name: "Being worked on", of: "working", most: 4, where: "are on Home" },
+  { name: "When you have a few minutes" },
+  { name: "What I'd do tomorrow" },
+  { name: "Went live", of: "live", most: 3, where: "are in Activity" },
+];
+const HERS = 3, // How many lines a part of HQ's has at most, so all of it fits on one screen,
+  SUMS_UP = 4, // and the TL;DR,
+  LONG = 200; // and how long one is.
+export const UNWRITTEN = "Nobody has written the rest of today yet. What's here fills itself in.";
+export const TLDR = "TL;DR";
+
+const sameName = (a, b) => a.replaceAll("’", "'").toLowerCase() === b.toLowerCase();
+const partOf = (name) => PARTS.find((part) => sameName(name, part.name));
+
+// The lines in a fenced code block, by index, and whether each block has its end. One with none is read as words: what is filled in under it would
+// be in it, and go in once more each time.
+function fencesIn(lines) {
+  const inside = new Set();
+  let whole = true;
+  for (let i = 0; i < lines.length; i++) {
+    const [, mark] = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(lines[i]) ?? [];
+    if (!mark) continue;
+    const end = lines.findIndex((line, at) => {
+      const [, shut] = (at > i && /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line)) || [];
+      return shut?.[0] === mark[0] && shut.length >= mark.length;
+    });
+    if (end < 0) whole = false;
+    else for (; i <= end; i++) inside.add(i);
+    if (end >= 0) i = end;
+  }
+  return { inside, whole };
+}
+const linesOfFile = (text) =>
+  text
+    .replace(/^\uFEFF/, "")
+    .replace(/\r/g, "")
+    .split("\n");
+// The verdict, and what wraps from it.
+const VERDICT = /^\**verdict:.*(?:\n(?!\s*$|\s*(?:[-*+]|\d+[.)])\s|\s*(?:#|\*\*|```|~~~)).+)*/im;
+
+// { title, lead, parts }: `lead` is all between the verdict and the first heading, and each part { name, body }.
+function split(text) {
+  let title = "";
+  const lines = linesOfFile(text),
+    { inside } = fencesIn(lines),
+    lead = [],
+    parts = [];
+  for (const [i, line] of lines.entries()) {
+    const [, name] = (!inside.has(i) && /^## (.+?)\s*$/.exec(line)) || [];
+    if (name) parts.push({ name, body: [] });
+    else if (parts.length) parts.at(-1).body.push(line);
+    else if (!title && /^# /.test(line)) title = line.slice(2).trim();
+    else lead.push(line);
+  }
+  return {
+    title,
+    lead: lead.join("\n").replace(VERDICT, "").trim(),
+    parts: parts.map(({ name, body }) => ({ name, body: body.join("\n").trim() })),
+  };
+}
+function joined({ title, verdict, lead, parts }) {
+  const order = (name) => {
+    const at = PARTS.findIndex((part) => sameName(name, part.name));
+    return at < 0 ? PARTS.length - 1.5 : at; // One HQ wrote by hand under a name of its own goes over what went live.
+  };
+  return `${[
+    `# ${title}`,
+    verdict,
+    lead,
+    ...parts
+      .filter(({ body }) => body)
+      .toSorted((a, b) => order(a.name) - order(b.name))
+      .map(({ name, body }) => `## ${name}\n\n${body}`),
+  ]
+    .filter(Boolean)
+    .join("\n\n")}\n`;
+}
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+// The month and day in a title, however HQ wrote it, or null.
+function dateIn(title) {
+  const [, , m, d] = /\b(\d{4})-(\d\d)-(\d\d)\b/.exec(title) ?? [],
+    [, sm, sd] = /\b(\d{1,2})\/(\d{1,2})\b/.exec(title) ?? [],
+    [, name, nd] = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (\d{1,2})\b/i.exec(title) ?? [];
+  const month = Number(m ?? sm) || MONTHS.indexOf(name?.toLowerCase()) + 1,
+    day = Number(d ?? sd ?? nd);
+  return month && day ? { month, day } : null;
+}
+// The day a page is of, which its title says. A title has no year, so that's the one nearest to when it was `saved`, and with no date in it
+// either it's the day it was saved.
+export function pageDay(text, saved) {
+  return dayOfTitle(split(text).title, saved);
+}
+function dayOfTitle(title, saved) {
+  const date = dateIn(title);
+  if (!date) return theDay(saved);
+  const year = new Date(saved).getFullYear(),
+    years = [-1, 0, 1].map((by) => new Date(year + by, date.month - 1, date.day, 12).getTime());
+  return dayOf(years.toSorted((a, b) => Math.abs(a - saved) - Math.abs(b - saved))[0]);
+}
+const named = (day) =>
+  new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" }).format(new Date(`${day}T12:00`));
+
+// It says what it's of and has no count: Home and the Inbox also count an agent that's stuck, which nothing here knows of. And neither
+// says "needs you", or Docs would take the page itself for one more thing that does.
+const verdictOf = (waits) =>
+  `Verdict: ${waits ? "a question or a request waits for you" : "no question or request waits for you"}.`;
+// A web address has its own signs already. One of a file is its name as it is.
+const address = (link) =>
+  (/^https?:/i.test(link) ? link.replace(/\s/g, "%20") : encodeURI(link).replace(/#/g, "%23").replace(/\?/g, "%3F"))
+    .replace(/\(/g, "%28")
+    .replace(/\)/g, "%29");
+function listOf(all, { most, where }) {
+  // Saying where the last one is takes the line it would.
+  const shown = all.length > most + 1 ? all.slice(0, most) : all;
+  return [
+    ...shown.map(({ title, link }) => {
+      const words = literal(cut(plain(title), LONG)); // Whatever wrote it may have used marks of its own.
+      return `- ${link ? `[${words}](${address(link)})` : words}`;
+    }),
+    ...(shown.length < all.length ? [`- The rest ${where}`] : []),
+  ].join("\n");
+}
+
+// The page with what's true `now`, from the page as it is. `facts` are { waits, working, live }, each [{ title, link }] with what matters most
+// first. HQ's words stay as they are for as long as the day does. `saved` is when the page was, for one whose title has no date.
+export function filled(text, facts, now, saved = now) {
+  const day = theDay(now),
+    was = pageDay(text, saved) === day ? split(text) : { lead: "", parts: [] };
+  return joined({
+    title: `Today, ${named(day)}`,
+    verdict: verdictOf(facts.waits.length),
+    lead: was.lead || UNWRITTEN,
+    parts: [
+      ...was.parts.filter(({ name }) => !partOf(name)?.of),
+      ...PARTS.filter(({ of }) => of).map((part) => ({ name: part.name, body: listOf(facts[part.of], part) })),
+    ],
+  });
+}
+
+// ---- HQ's words
+
+export class TooMuch extends Error {}
+const ITEM = /^\s{0,3}(?:[-*+]|\d+[.)])\s+/;
+// The lines a part shows: each item of a list and each paragraph, with what wrapped.
+function linesOf(body) {
+  const lines = [];
+  let ended = true;
+  for (const line of body.split("\n")) {
+    if (!line.trim()) ended = true;
+    else if (ended || ITEM.test(line)) {
+      lines.push(line);
+      ended = false;
+    } else lines[lines.length - 1] += ` ${line.trim()}`;
+  }
+  return lines.map((line) => plain(line.replace(ITEM, "")));
+}
+function checked(name, lines, most) {
+  if (lines.length > most)
+    throw new TooMuch(`${name} has ${lines.length} lines and ${most} is the most, since the page is one screen`);
+  const long = lines.find((line) => line.length > LONG);
+  if (long) throw new TooMuch(`a line under ${name} has ${long.length} characters and ${LONG} is the most: ${long}`);
+}
+const LABEL = /^\W*tl;?dr\W*$/im;
+const sumsUp = (lead) => linesOf(lead.replace(LABEL, ""));
+
+// The page with the parts HQ `gave` in place of its own of the same names. A part with nothing under it goes, and the others stay.
+export function withWords(text, gave) {
+  const was = split(text),
+    { lead, parts } = split(gave);
+  if (!lead && !parts.length) throw new TooMuch("there are no words in it");
+  if (!fencesIn(linesOfFile(gave)).whole) throw new TooMuch("a code block in it has no end");
+  checked(TLDR, sumsUp(lead), SUMS_UP);
+  for (const { name, body } of parts) {
+    const part = partOf(name);
+    if (part?.of) throw new TooMuch(`"${part.name}" fills itself in, so leave it out`);
+    if (!part)
+      throw new TooMuch(
+        `Today has the parts ${PARTS.filter(({ of }) => !of)
+          .map((one) => `"${one.name}"`)
+          .join(", ")} and "${TLDR}", and "${name}" isn't one of them`,
+      );
+    checked(part.name, linesOf(body), HERS);
+  }
+  const verdict = /^\**verdict:.*$/im.exec(text)?.[0];
+  return joined({
+    title: was.title,
+    verdict,
+    lead: lead ? `**${TLDR}**\n\n${lead.replace(LABEL, "").trim()}` : was.lead,
+    parts: [
+      ...was.parts.filter(({ name }) => !parts.some((part) => sameName(name, part.name))),
+      ...parts.map(({ name, body }) => ({ name: partOf(name).name, body })),
+    ],
+  });
+}
+// What of them is the day in a few words, for the top of Activity: { now, next }, each one line, or null while nobody has written it.
+export function sumOf(text) {
+  const { lead, parts } = split(text),
+    [now] = isWritten(text) ? sumsUp(lead) : [],
+    [next] = linesOf(parts.find(({ name }) => partOf(name)?.name === "What I'd do tomorrow")?.body ?? "");
+  return now ? { now, ...(next && { next }) } : null;
+}
+export const isWritten = (text) => {
+  const { lead } = split(text);
+  return Boolean(lead) && lead !== UNWRITTEN;
+};
+
+// ---- the file
+
+const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const ageOf = (file) => Date.now() - (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
+// One at a time reads the page and writes it, or what one had just written would be lost. A lock as old as `stale` is from one that was killed,
+// and `work` has to be far shorter than that.
+export function alone(lock, work, { waits = 3000, stale = 15_000 } = {}) {
+  const token = randomUUID();
+  fs.mkdirSync(path.dirname(lock), { recursive: true });
+  for (const end = Date.now() + waits; ; nap(20)) {
+    try {
+      fs.writeFileSync(lock, token, { flag: "wx" });
+      break;
+    } catch (err) {
+      if (!["EEXIST", "EPERM", "EACCES"].includes(err.code)) throw err; // Windows says the other two of one that's just going.
+      if (ageOf(lock) >= stale) moveOff(lock, `${lock}.${token}`, stale);
+      if (Date.now() > end) throw new Error("another program is still writing Today");
+    }
+  }
+  try {
+    return work();
+  } finally {
+    // One that took far too long may have lost it to the next, whose lock this then is.
+    if (textIn(lock) === token) fs.rmSync(lock, { force: true });
+  }
+}
+function textIn(file) {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+}
+// Two can find the same old lock, and the slower would remove the one the faster has just made. So it's moved, which only one can, and put
+// back when it turns out to be new.
+function moveOff(lock, aside, stale) {
+  try {
+    fs.renameSync(lock, aside);
+    if (ageOf(aside) < stale) fs.linkSync(aside, lock);
+  } catch {} // Another was first.
+  fs.rmSync(aside, { force: true });
+}
+
+// ---- the days before
+
+const BACK_DAYS = 60,
+  DATED = /^\d{4}-\d\d-\d\d(\.\d+)?\.md$/; // With a number it's one that another of the same day came after.
+// The user's own settings of git, like colors, are no part of what this reads.
+const git = (history, args, timeout = 20_000) =>
+  execFileSync("git", [`--git-dir=${history}`, ...args], {
+    encoding: "utf8",
+    env: {
+      ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith("GIT_"))),
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+    },
+    windowsHide: true,
+    timeout,
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+// Whether the history's newest version of the page is `text`.
+export function isKept(history, text) {
+  try {
+    return git(history, ["show", `HEAD:${PAGE}`], 5000) === text;
+  } catch {
+    return false;
+  }
+}
+// Keeps a copy of a day the history doesn't have, in the folder `copies`, beside one of other words that's there from before. A failure is the
+// caller's, which then leaves the page alone.
+export function keepDay(copies, day, text) {
+  fs.mkdirSync(copies, { recursive: true });
+  for (const name of fs.readdirSync(copies))
+    if (DATED.test(name) && ageOf(path.join(copies, name)) > BACK_DAYS * 24 * HOUR)
+      fs.rmSync(path.join(copies, name), { force: true });
+  const file = path.join(copies, `${day}.md`),
+    was = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : text;
+  if (was !== text) fs.renameSync(file, path.join(copies, `${day}.${Date.now()}.md`));
+  fs.writeFileSync(file, text);
+}
+// Each earlier day as { day, title } with its `commit` or `file`, the newest first.
+export function daysKept(history, now, copies) {
+  const days = allKept(history, copies);
+  days.delete(theDay(now));
+  return [...days]
+    .map(([day, { commit, file }]) => ({ day, title: named(day), ...(file ? { file } : { commit }) }))
+    .toSorted((a, b) => (a.day < b.day ? 1 : -1));
+}
+// The page `day` had when another day took its place, or "". A day comes back on a flight west, or when a clock is set right.
+export function keptOf(history, day, copies) {
+  const its = allKept(history, copies).get(day);
+  return its ? textOf(history, its) : "";
+}
+const textOf = (history, { commit, file }) =>
+  file ? fs.readFileSync(file, "utf8") : git(history, ["show", `${commit}:${PAGE}`]);
+// Every day by its name, as { commit, at } or { file, at }: the last version its title was on, or its copy when that's newer.
+function allKept(history, copies) {
+  const days = new Map();
+  for (const { day, ...its } of versions(history)) if (!days.has(day)) days.set(day, its);
+  for (const name of namesIn(copies)) {
+    const [, day] = /^(.{10})\.md$/.exec(name) ?? [],
+      file = day && path.join(copies, name),
+      at = day && fs.statSync(file).mtimeMs;
+    if (day && !(days.get(day)?.at > at)) days.set(day, { file, at });
+  }
+  return days;
+}
+function namesIn(copies) {
+  try {
+    return fs.readdirSync(copies).filter((name) => DATED.test(name));
+  } catch {
+    return []; // None was ever needed, or they can't be read, and the history's days are still there.
+  }
+}
+function versions(history) {
+  if (!fs.existsSync(path.join(history, "HEAD"))) return [];
+  let said;
+  try {
+    // Each version's commit, with the title it brought where that changed.
+    const since = `--since=${BACK_DAYS} days ago`;
+    said = git(history, ["log", since, "--format=%x00%H %ct", "-p", "-U0", "--no-ext-diff", "--", PAGE]);
+  } catch {
+    return []; // It has no version yet.
+  }
+  const all = [];
+  let last = null; // The newest one whose title is still to come, since they go back in time.
+  for (const one of said.split("\0").slice(1)) {
+    const [, commit, when] = /^(\S+) (\d+)/.exec(one);
+    if (/^deleted file mode/m.test(one)) {
+      last = null; // It has no page in it.
+      continue;
+    }
+    last ??= { commit, at: when * 1000 };
+    const title = [...one.matchAll(/^\+# (.+)$/gm)]
+      .map(([, title]) => title.trim())
+      .find((t) => dateIn(t) || /^today\b/i.test(t));
+    if (!title) continue;
+    all.push({ day: dayOfTitle(title, when * 1000), ...last });
+    last = null;
+  }
+  return all;
+}
+// Writes one of those where Docs can open it, and says where. It isn't Today, so its title is the day's alone, and its links, which are from
+// the page's own `folder`, say the whole way.
+export function writeDay(history, { day, title, ...its }, into, folder) {
+  const text = textOf(history, its),
+    file = path.join(into, `${day}.md`),
+    from = folder.replaceAll("\\", "/");
+  fs.mkdirSync(into, { recursive: true });
+  fs.writeFileSync(
+    file,
+    text
+      .replace(/^# .*$/m, `# ${title}`)
+      .replace(/\]\((\.\.?\/[^)\s]+)\)/g, (_, link) => `](${path.posix.join(from, link)})`),
+  );
+  return file;
+}

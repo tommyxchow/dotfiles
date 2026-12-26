@@ -2736,7 +2736,16 @@ test("a close says when the day has no headline, until HQ writes one", () => {
   const ended = () => cli(["ended", "nav", "live", "--close", close], { home }).stdout;
   assert.equal(ended(), "", "a quiet day needs none");
   cli(["add", "shipped", "Fix number 5", "--by", "s5"], { home });
-  assert.match(ended(), /^Today has no headline in Activity yet\. Write one with activity summary\.\n$/);
+  assert.match(
+    ended(),
+    /^Today has no headline in Activity yet\. Write Today with activity today -, which gives it one\.\n$/,
+  );
+  // Before 5am what HQ writes is still for the day before.
+  const noon = ahead;
+  ahead = at(20, 1) - realNow();
+  for (const n of [6, 7, 8, 9, 10]) cli(["add", "shipped", `Fix number ${n}`, "--by", `s${n}`], { home });
+  assert.equal(ended(), "");
+  ahead = noon;
   cli(["summary", "The menus are calm."], { home });
   assert.equal(ended(), "");
 });
@@ -3477,4 +3486,219 @@ test("text written over a session's entry shows in place of its report, and a ne
     [entry().title, entry().more, entry().report],
     ["Retro for 12/21: agents learned 4 things", "One script starts every worker.", ""],
   );
+});
+
+// ---- Today
+
+const todayIn = (home) => readFileSync(join(home, "docs/today/plan.md"), "utf8");
+function docsHome(files = {}) {
+  const home = temp();
+  mkdirSync(join(home, "docs"), { recursive: true });
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(home, name)), { recursive: true });
+    writeFileSync(join(home, name), text);
+  }
+  return home;
+}
+
+test("each new line of the log goes into Today, and HQ's words in it stay", () => {
+  const home = docsHome();
+  cli(["ask", "Round the totals", "working", "--by", "invoices"], { home });
+  assert.match(todayIn(home), /^# Today, Saturday, December 19\n[^]*## Being worked on\n\n- Round the totals\n$/);
+  const wrote = cli(["today", "-"], { home, input: "**TL;DR**\n\n- The totals are nearly right.\n" });
+  assert.equal(wrote.status, 0, wrote.stderr);
+  assert.match(wrote.stdout, /\/docs\/today\/plan\.md\n$/);
+  cli(["ask", "1", "live", "Totals add up"], { home });
+  cli(["ask", "2 cents or 3?", "needs-you", "Pick one", "--link", "https://a.test/x"], { home });
+  const text = todayIn(home);
+  assert.match(text, /- The totals are nearly right\./);
+  assert.match(text, /## Waits for you\n\n- \[2 cents or 3\\\?\]\(https:\/\/a\.test\/x\)/);
+  assert.match(text, /## Went live\n\n- /);
+  assert.doesNotMatch(text, /Being worked on/);
+});
+
+test("the first line of Today is the day's in Activity too, and one said again holds again", () => {
+  const home = docsHome(),
+    summaries = () =>
+      readFileSync(join(logIn(home), "2026-12-19.jsonl"), "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((one) => JSON.parse(one).summary)
+        .filter(Boolean);
+  const words = "- Invoices add up.\n- Two wait.\n\n## What I'd do tomorrow\n\n- Send one.\n";
+  cli(["today", "-"], { home, input: words });
+  assert.deepEqual(summaries(), [{ now: "Invoices add up.", next: "Send one." }]);
+  cli(["today", "-"], { home, input: "## Worth trying now\n\n- The new page.\n" });
+  assert.equal(summaries().length, 1, "other words of it aren't the day's");
+  cli(["today", "-"], { home, input: words });
+  assert.equal(summaries().length, 2);
+});
+
+test("a question that waits is on Today until it's answered, and once", () => {
+  const home = docsHome(),
+    doc = `${home.replaceAll("\\", "/")}/docs/nav/plan.md`,
+    asked = (kept) =>
+      JSON.stringify({
+        "tc.docs.needs": [
+          { path: doc, title: "Nav" },
+          { path: `${home.replaceAll("\\", "/")}/docs/tax/plan.md`, title: "Tax rules" },
+        ],
+        "tc.docs.questions": [
+          {
+            key: "nav",
+            path: doc,
+            needs: true,
+            questions: [{ id: "41", key: "q41", title: "Which *side*?", options: [] }],
+          },
+        ],
+        ...(kept && { "tc.docs.answers": { nav: { said: { q41: { note: "Left", sent: true } } } } }),
+      });
+  const shared = join(home, ".config/herdr-app/shared.json");
+  mkdirSync(dirname(shared), { recursive: true });
+  writeFileSync(shared, asked());
+  cli(["ask", "Move the nav", "needs-you", "Which side", "--question", "41"], { home });
+  assert.match(
+    (cli(["today"], { home }), todayIn(home)),
+    /## Waits for you\n\n- \[41\\\. Which side\\\?\]\(\.\.\/nav\/plan\.md\)\n[^#]*- \[Tax rules\]\(\.\.\/tax\/plan\.md\)/,
+  );
+  writeFileSync(shared, asked(true));
+  cli(["today"], { home });
+  assert.doesNotMatch(todayIn(home), /Which side/);
+});
+
+test("words that don't fit Today are refused and it stays as it was", () => {
+  const home = docsHome();
+  cli(["today", "-"], { home, input: "- One.\n" });
+  const before = todayIn(home),
+    r = cli(["today", "-"], { home, input: "- 1\n- 2\n- 3\n- 4\n- 5\n" });
+  assert.equal(r.status, 64);
+  assert.match(r.stderr, /TL;DR has 5 lines and 4 is the most/);
+  assert.equal(todayIn(home), before);
+  assert.equal(cli(["today", "words"], { home }).status, 64);
+});
+
+test("a log line is written whatever becomes of Today, and with no docs folder there is none", () => {
+  const home = temp();
+  assert.equal(cli(["ask", "Round the totals", "working"], { home }).status, 0);
+  assert.ok(!existsSync(join(home, "docs")));
+  writeFileSync(join(home, "docs"), ""); // Not a folder.
+  const r = cli(["ask", "Another", "working"], { home });
+  assert.equal(r.status, 0);
+  assert.equal(r.stderr, "");
+});
+
+test("a line that says nothing of the day's work, like one of what went wrong, leaves Today alone", () => {
+  const home = docsHome();
+  assert.equal(cli(["add", "wrong", "The copy of the docs didn't go"], { home }).status, 0);
+  assert.equal(cli(["add", "read", "A doc"], { home }).status, 0);
+  assert.ok(!existsSync(join(home, "docs/today")));
+});
+
+test("a private window leaves Today alone", () => {
+  const home = docsHome();
+  assert.equal(cli(["today", "-"], { home, input: "- One.\n", env: { HC_SESSION: "try-1" } }).status, 0);
+  assert.ok(!existsSync(join(home, "docs/today")));
+});
+
+const historyIn = (home, command) =>
+  spawnSync(process.execPath, [fileURLToPath(new URL("docs-history.mjs", import.meta.url)), command], {
+    encoding: "utf8",
+    env: setting(home, {}),
+  });
+const openedIn = (home, day) => readFileSync(cli(["today", "--day", day], { home }).stdout.trim(), "utf8");
+
+test("the day before is there with no history to keep it, or one that can't just now, and opens the same", () => {
+  const last = "# Today, December 18\n\n- Its last words.\n",
+    none = docsHome({ "docs/today/plan.md": last });
+  assert.equal(cli(["today"], { home: none }).status, 0);
+  assert.doesNotMatch(todayIn(none), /last words/);
+  assert.deepEqual(JSON.parse(cli(["today", "--days"], { home: none }).stdout), [
+    { day: "2026-12-18", title: "Friday, December 18" },
+  ]);
+  assert.match(openedIn(none, "2026-12-18"), /^# Friday, December 18\n\n- Its last words\.\n/);
+  // One whose saves fail has the words from before those.
+  const stuck = docsHome({ "docs/today/plan.md": "# Today, December 18\n\n- Its first words.\n" });
+  assert.equal(historyIn(stuck, "init").status, 0);
+  writeFileSync(join(stuck, "docs/today/plan.md"), last);
+  writeFileSync(join(stuck, ".local/state/docs-history/config"), "[");
+  cli(["today"], { home: stuck });
+  assert.match(openedIn(stuck, "2026-12-18"), /last words/);
+});
+
+test("a day whose page was deleted since, or was called only Today, is among the earlier ones", () => {
+  const page = "docs/today/plan.md",
+    home = docsHome({ [page]: "# Today, December 18\n\n- Its words.\n" });
+  assert.equal(historyIn(home, "init").status, 0);
+  rmSync(join(home, page));
+  historyIn(home, "save");
+  writeFileSync(join(home, ".gitconfig"), "[color]\n\tui = always\n");
+  assert.deepEqual(
+    JSON.parse(cli(["today", "--days"], { home }).stdout).map(({ day }) => day),
+    ["2026-12-18"],
+  );
+  assert.match(openedIn(home, "2026-12-18"), /Its words/);
+});
+
+test("a day that comes back, like after a flight west, has its words again and keeps them", () => {
+  for (const withHistory of [false, true]) {
+    const home = docsHome(),
+      day = 24 * 60 * 60_000,
+      on = (days, args, input) => {
+        ahead += days * day;
+        const said = cli(args, { home, input });
+        ahead -= days * day;
+        assert.equal(said.status, 0, said.stderr);
+        return said.stdout;
+      };
+    if (withHistory) assert.equal(historyIn(home, "init").status, 0);
+    on(0, ["today", "-"], "- The words of the day.\n");
+    const its = todayIn(home).split("\n")[0];
+    on(-1, ["today"]);
+    assert.doesNotMatch(todayIn(home), /words of the day/);
+    on(0, ["today"]);
+    assert.equal(todayIn(home).split("\n")[0], its);
+    assert.match(todayIn(home), /words of the day/);
+    // What's added now is what the day is known by, not the copy from before.
+    on(0, ["today", "-"], "- The later words.\n");
+    on(1, ["today"]);
+    const [{ day: last }] = JSON.parse(on(1, ["today", "--days"]));
+    assert.match(readFileSync(on(1, ["today", "--day", last]).trim(), "utf8"), /The later words/);
+  }
+});
+
+test("a copy of a day is never written over by another, and one folder that can't be read hides no day", () => {
+  const home = docsHome({ "docs/today/plan.md": "# Today, December 18\n\n- The second words.\n" }),
+    copies = join(home, ".local/state/today/kept"),
+    first = "# Today, December 18\n\n- The first words.\n";
+  mkdirSync(copies, { recursive: true });
+  writeFileSync(join(copies, "2026-12-18.md"), first);
+  cli(["today"], { home });
+  assert.match(openedIn(home, "2026-12-18"), /second words/);
+  assert.ok(readdirSync(copies).some((name) => readFileSync(join(copies, name), "utf8") === first));
+
+  const odd = docsHome({ "docs/today/plan.md": "# Today, December 18\n\n- Its words.\n" });
+  assert.equal(historyIn(odd, "init").status, 0);
+  mkdirSync(join(odd, ".local/state/today"), { recursive: true });
+  writeFileSync(join(odd, ".local/state/today/kept"), "");
+  assert.equal(cli(["today"], { home: odd }).status, 0);
+  assert.match(openedIn(odd, "2026-12-18"), /Its words/);
+});
+
+test("the day before is kept as it was last, and opens from the history", () => {
+  const home = docsHome({ "docs/today/plan.md": "# Today, December 18\n\n- Yesterday's words.\n" }),
+    history = (command) =>
+      spawnSync(process.execPath, [fileURLToPath(new URL("docs-history.mjs", import.meta.url)), command], {
+        encoding: "utf8",
+        env: setting(home, {}),
+      });
+  assert.equal(history("init").status, 0);
+  writeFileSync(join(home, "docs/today/plan.md"), "# Today, December 18\n\n- Its last words.\n");
+  cli(["today"], { home });
+  history("save");
+  assert.doesNotMatch(todayIn(home), /last words/);
+  const days = cli(["today", "--days"], { home });
+  assert.deepEqual(JSON.parse(days.stdout), [{ day: "2026-12-18", title: "Friday, December 18" }]);
+  const one = cli(["today", "--day", "2026-12-18"], { home });
+  assert.match(readFileSync(one.stdout.trim(), "utf8"), /^# Friday, December 18\n\n- Its last words\.\n/);
+  assert.equal(cli(["today", "--day", "2026-12-01"], { home }).status, 1);
 });
