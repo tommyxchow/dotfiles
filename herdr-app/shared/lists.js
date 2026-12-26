@@ -203,10 +203,15 @@ function look(used = null) {
   for (const fact of Object.keys(FACTS))
     if (was && !all.lender.facts?.includes(fact)) for (const { address } of list) news.add(nameOf([fact], address));
   if (news.size) tellAll(news, used);
-  if (was && news.has(LIST)) counts(`the sessions' ${namesOfNews(was, list).join(", ")}`);
+  if (was && news.has(LIST)) {
+    counts(`the sessions' ${namesOfNews(was, list).join(", ")}`);
+    all.saidAt = Date.now();
+  }
   all.lender = { list, at: Date.now(), by: me, facts: Object.keys(FACTS) };
   return list;
 }
+// Whether a session just changed. Herdr then has some panels draw by itself, and those never hear from here what they draw for.
+export const justSaid = () => within(all.saidAt, SAID_MS);
 // The same for a note that one panel leaves for others (`tellReaders` in tell.js): whoever's last draw read it is woken, by its key.
 export const wakeReaders = (key) => tellAll(new Set([key]), null);
 function tellAll(news, used) {
@@ -248,6 +253,7 @@ const PASS_MS = 30,
   LONGEST_WAIT_MS = 400,
   LONGEST_SLIDE_MS = 1000,
   A_FRAME_MS = 12,
+  SAID_MS = 150,
   SOON_MS = 250, // A draw later than this after news asked for it is of a panel that's back, or for something else.
   STOPPED_MS = 500; // With no pass for this long there's no row, or one from before this, and everyone draws at once.
 const within = (from, ms) => {

@@ -7,7 +7,7 @@ import { v_flex } from "gpui-base";
 import { checking, theme } from "herdr";
 import { takeOver } from "./carry-on.js";
 import { dress } from "./look.js";
-import { APART_MS } from "./lists.js";
+import { APART_MS, justSaid } from "./lists.js";
 import { Motion, NEXT } from "./motion.js";
 import { asksFor } from "./stalls.js";
 import { Tips } from "./tip.js";
@@ -264,7 +264,10 @@ export class RowViews {
         // By what it really drew last, since being told isn't being drawn.
         const same = now === own.shown || [own.look, own.shown?.look].every((look) => look && look === now.look);
         if (now !== own.told) this.tell(own, now); // Or one left as it was would take back a look that was put out.
-        if (!same) again.push(own);
+        if (same) continue;
+        // The list shows it in its view at its next draw, with its old words until that has drawn.
+        if (this.apart.has(id)) cx.notify(own.entity);
+        else again.push(own);
         continue;
       }
       this.make(cx, id, now);
@@ -294,11 +297,12 @@ export class RowViews {
   // Home's parts take 33ms together, so for news of a session they come a few at a time, each group in a frame of its own. What you pressed has them all
   // at once, since what moves in one can go with what moves in another.
   redraw(again, cx) {
-    const groups = [[]];
+    const groups = [[]],
+      said = justSaid();
     let ms = 0;
     for (const own of again) {
       const { took = 0 } = own.motion ?? {};
-      if (ms && ms + took > A_GROUP_MS && own.list?.motion.forNews) {
+      if (ms && ms + took > A_GROUP_MS && (said || own.list?.motion.forNews)) {
         groups.push([]);
         ms = 0;
       }

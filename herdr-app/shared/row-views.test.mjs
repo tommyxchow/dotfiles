@@ -513,6 +513,61 @@ test("a row that fails on what an older copy handed on shows nothing for a momen
   assert.equal(text(el), "read again");
 });
 
+test("they come a few at a time too when a session just changed and Herdr had the page draw by itself", (t) => {
+  t.after(() => delete globalThis.tcLists.saidAt);
+  const it = list(["a", "b", "c", "d"]);
+  it.draw();
+  it.pass(0);
+  const again = () => {
+    it.told.length = 0;
+    for (const own of it.views.views.values()) own.motion.took = 8;
+    it.draw();
+    it.pass(0);
+    return it.told.splice(0).join("");
+  };
+  globalThis.tcLists.saidAt = Date.now() - 1000;
+  assert.equal(again(), "abcd", "that was a while ago");
+  globalThis.tcLists.saidAt = Date.now();
+  assert.equal(again(), "a");
+  it.pass(60);
+  assert.equal(it.told.splice(0).join(""), "b");
+  it.pass(120);
+  assert.equal(it.told.splice(0).join(""), "cd");
+});
+
+test("rows that changed while the list was away all draw at once as it's back, or the later ones would show their old words", (t) => {
+  t.after(() => delete globalThis.tcLists.saidAt);
+  host.reset({});
+  const views = new RowViews(),
+    waits = [],
+    told = [],
+    ids = ["a", "b", "c", "d"],
+    cx = {
+      new: (View, props) => nested(View, props, cx),
+      notify: (one) => one && told.push(one),
+      spawn() {},
+      timer: { after: (_ms, fn) => waits.push(fn) },
+    },
+    draw = (word) => {
+      const at = new Motion().on(theme(), cx);
+      views.drawing(cx, () =>
+        div().children(ids.map((id) => views.row(at, id, () => div().child(word), { look: word, tall: 40 }))),
+      );
+      for (const fn of waits.splice(0, 1)) fn(cx);
+    };
+  draw("old");
+  draw("old");
+  for (const own of views.views.values()) {
+    text(own.entity); // Drawn, as each is by now.
+    own.motion.took = 8;
+  }
+  views.away(cx);
+  waits.length = told.length = 0;
+  globalThis.tcLists.saidAt = Date.now();
+  draw("new");
+  assert.equal(new Set(told).size, 4);
+});
+
 test("rows drawn again for news come a few at a time, and all at once for a press", () => {
   const it = list(["a", "b", "c", "d"]),
     { motion } = it,

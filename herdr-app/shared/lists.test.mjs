@@ -109,6 +109,20 @@ async function inTurns(t, count) {
   };
 }
 
+test("a session that starts or stops working was just heard of for a moment, and what it says as it goes on isn't that", async (t) => {
+  const { pass, news } = await inTurns(t, 1),
+    { justSaid } = await loadMod("../shared/lists.js");
+  await pass(1000);
+  assert.equal(justSaid(), false);
+  await news("done");
+  assert.equal(justSaid(), true);
+  await pass(200);
+  assert.equal(justSaid(), false);
+  host.state.terminals = [one("t1", { status: "done", report: { msg: "Reading on" } })];
+  await pass(600);
+  assert.equal(justSaid(), false);
+});
+
 test("panels woken by the same news draw one after another, and one that drew by itself meanwhile isn't drawn again", async (t) => {
   const { all, pass, shows, drew, news } = await inTurns(t, 3);
   await news("done");
