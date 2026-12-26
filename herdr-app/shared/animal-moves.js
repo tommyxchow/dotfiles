@@ -95,6 +95,10 @@ export const MOVES = {
       ...Array(3).fill("stands"),
     ],
   },
+  // Sits in its hot spring, with snow on its head.
+  monkey: { ms: 280, goes: ["soaks", "soaks", "steams", "steams"] },
+  // Rows with its long flippers.
+  turtle: { ms: 280, goes: ["strokes", "stands", "sweeps", "sweeps", "stands", "stands"] },
   // HQ's: a wave goes along its body, and it rises and sinks a little like a cloud.
   dragon: { ms: 280, goes: Array.from({ length: 8 }, (_, i) => rippling("right", i)) },
 };

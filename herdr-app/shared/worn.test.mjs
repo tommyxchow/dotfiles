@@ -115,7 +115,6 @@ test("what its terminal says counts for more than what was written down, and of 
 
 test("one that ran before the animals has the animal its old name became, and never none", () => {
   const OLD = {
-    turtle: ["glasses", "giraffe"],
     lizard: ["shades", "cat"],
     warbler: ["headphones", "dog"],
     heron: ["scarf", "wolf"],
@@ -138,6 +137,9 @@ test("one that ran before the animals has the animal its old name became, and ne
   assert.deepEqual(wornBy(ran.map((one) => ({ ...one, label: one.address }))), now, "by the label on its terminal");
   assert.deepEqual(wornBy(ran, kept), now, "by what the sidebar wrote down");
   assert.ok(things(wornBy(ran, kept)).every(isAnimal), "and that's written down again");
+  const [one] = agents("one");
+  assert.equal(wornBy([one], { "t-one": "glasses" })["t-one"], "giraffe", "what the old Turtle wore is the giraffe");
+  assert.equal(wornBy([{ ...one, label: "turtle" }])["t-one"], "turtle", "and its name is an animal's again");
   const next = wornBy([{ address: "next", name: "job-0", born: 99 }], { gone: "scarf" });
   assert.notEqual(next.next, "wolf", "one that has gone still counts as here lately");
 });

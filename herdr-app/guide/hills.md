@@ -26,7 +26,7 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
   `town-tricks.js`, or else its move at work). A walk is a straight line in steps of 6px, three or four a second, between two drawings, with no path to find, and nobody stops on
   somebody else. Those of the sea have spots of their own in the bay, and go under and come up there instead of walking. One that needs you hurries back to the row. HQ never goes. A step draws the view with whoever stands there and nothing else, and there's
   none in a scroll, with the processor full, while words of yours lie in a box, or out of sight. To have less of it, raise `OFTEN.walks`.
-- **The miniatures are drawn in the land's own cells of 2px**, in `herdr-app/pets.mjs`: rows of letters, `near` for the front, 8 to 10 cells tall, and `far` for up the hills, 5 to 7,
+- **The miniatures are drawn in the land's own cells of 2px**, in `herdr-app/pets.mjs`: rows of letters, `near` for the front, 7 to 11 cells tall, and `far` for up the hills, 4 to 8,
   so they get smaller with the land and none is taller than the house. The large drawings made smaller would be a smudge. `node herdr-app/draw-sky.mjs` makes a sheet of each,
   `tc-side/town-<animal>.svg`, and `town-sizes.js` with where each drawing is on it, and a test fails while they differ from the rows. A new animal needs its rows there too, and so does the hat of a new holiday (`HATS`).
   What can be pressed is never under 24px a side (`hitOf` in `town-strip.js`), and no two of those lie over each other. To change where the smaller ones start, change `sizeAt` in `town-pets.js`.

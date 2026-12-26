@@ -58,6 +58,8 @@ export const MOVES = {
       ...["stands", "stands", "stands"],
     ],
   },
+  monkey: { ms: 280, goes: [A, A, B, B] }, // Sits in its hot spring.
+  turtle: { ms: 280, goes: [A, "stands", B, B, "stands", "stands"] }, // Rows with its flippers.
 };
 // What some do now and then in place of that.
 const OWN = {

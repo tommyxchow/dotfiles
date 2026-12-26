@@ -53,7 +53,7 @@ Its steps, state, names, icon, animal, doc and what it used, wherever it's drawn
   but for HQ, which is always the same one (`wornIn`).
 - **Who each one is** comes from `CREW` in `shared/worn.js`: an animal everyone knows, which is its picture everywhere too, whatever program or model it
   runs, so the lion in the list is the lion on the hills. The program and model are words in its card. One is
-  drawn by chance from the first seventeen that are free, the best known, and one new agent in eight is a rarer guest (`COMMON` and `RARELY`), as are all once
+  drawn by chance from the first nineteen that are free, the best known, and one new agent in eight is a rarer guest (`COMMON` and `RARELY`), as are all once
   those are taken. So no two on screen are ever the same, and the chance comes from the session itself, so every panel gets the same answer. A session
   keeps its own for as long as it exists: the sidebar shares it (`tc.side.worn`) and puts it on the session as the label `tc.character`, which is also
   how a terminal finds it, with `hc ls --label tc.character=wolf`. To change a name, change it there. HQ is HQ and is
