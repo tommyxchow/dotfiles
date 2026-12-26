@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { find, findAll, host, loadMod, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
+import { find, findAll, host, kids, loadMod, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
 import { PAGE, homePage, later } from "../../test/home-pages.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js"),
@@ -120,6 +120,26 @@ test("a sentence of eight words is there whole, also on a line as full as half o
       { width: 1090 },
     );
   assert.match(text(find(page.draw(), "crew-one")).replace(/\s/g, ""), /Writingthetestforstreetswithtwowords$/);
+});
+
+// Herdr rounds each part to a whole pixel, so at 125% "HQ" stood one lower than the names beside it.
+test("HQ's name is down from the same parts as everyone's, so it's on their line at any zoom", async () => {
+  const page = await home([agent("one")]),
+    // What each box from the card down to the words adds over them.
+    down = (el, words) => {
+      const inside = kids(el).findIndex((one) => text(one).includes(words)),
+        own = ["top", "pt", "mt"].map((name) => Number(style(el, name) ?? 0));
+      if (inside < 0) return own;
+      return [
+        ...own,
+        ...kids(el)
+          .slice(0, inside)
+          .flatMap((one) => (style(one, "h") && !style(one, "absolute") ? [Number(style(one, "h"))] : [])),
+        ...down(kids(el)[inside], words),
+      ];
+    },
+    parts = (id, words) => down(find(page.draw(), id), words).filter(Boolean);
+  assert.deepEqual(parts("hq-stands", "HQ"), parts("hq-line", "one"));
 });
 
 test("a press on HQ's card goes to HQ, and one on a session in its line goes there and not to HQ", async () => {

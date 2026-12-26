@@ -430,21 +430,35 @@ export function hqCard(t, view, room, doing) {
   const who = !hq
     ? []
     : [
-        v_flex()
+        div()
           .id("hq-stands")
           .absolute()
           .left(AGENT_X)
           .top(AGENT_Y)
           .w(HEAD)
-          .items_center()
-          .pt(TITLE + row.top + TALL - FEET - BIG + BIG_FEET)
-          .children(own)
+          // From the same parts as the others' (`one`), or its name is a pixel off theirs at 125%.
           .child(
-            lineIn(HEAD)
-              .mt(GRASS + UNDER_LAND - BIG_FEET)
-              .font_medium()
-              .text_color(t.foreground)
-              .child("HQ"),
+            v_flex()
+              .absolute()
+              .top(TITLE)
+              .left(0)
+              .w(HEAD)
+              .items_center()
+              .pt(row.top)
+              .child(
+                h_flex()
+                  .h(TALL)
+                  .flex_none()
+                  .items_end()
+                  .children(own.map((el) => el.relative().top(BIG_FEET - FEET))),
+              )
+              .child(
+                lineIn(HEAD)
+                  .mt(GRASS + UNDER_LAND - FEET)
+                  .font_medium()
+                  .text_color(t.foreground)
+                  .child("HQ"),
+              ),
           ),
       ];
   const body = div()
