@@ -6,6 +6,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { figures, figuresPx } from "./figures.js";
 import { thousands } from "./format.js";
 import { textPx } from "./lines.js";
+import { NEXT, isStill } from "./motion.js";
 import { WORDS_TALL, FLOAT_PAD, ROW, TEXT, lookOf, nested, raised } from "./look.js";
 import { tipRoom } from "./tip.js";
 
@@ -75,30 +76,75 @@ export function findSteps(t, { typed, ready = true, at, count, more = "" }, back
   ).flex_none();
 }
 
+// A bar stays as it is while the pointer is on it: a press can take something out of it, or add to it, and no button may move away from your
+// hand. Once the pointer has left, it goes to the width of what's in it and back to the middle, in one move. `was` is what the page keeps of
+// its bar: `wide` as it was last measured, `at` where its left end is held, and `eases` that move. `column` is what it's in the middle of.
+/** @type {Transition} */
+const EASES = { duration: 200, easing: "ease-out" };
+export function heldBar(was, column, on, cx) {
+  if (on) {
+    was.at = was.wide ? Math.max(0, Math.round((column - was.wide) / 2)) : null;
+    was.eases = null;
+    return;
+  }
+  if (was.at === null) return;
+  // Herdr moves only what had a policy the draw before, so it's drawn once where it was.
+  const shift = Math.min(was.at, column - was.wide) - Math.round((column - was.wide) / 2);
+  was.at = null;
+  was.eases = isStill() ? null : { shift, wide: was.wide };
+  cx.notify();
+  if (was.eases)
+    cx.timer.after(NEXT, (cx) => {
+      if (was.eases) was.eases = { shift: 0, wide: 0 };
+      cx.notify();
+    });
+}
+
 // `rows` go over each other in it. `left` and `width` are what it's centered on, or the whole page. It's always at the
 // page's foot, on a short page too. `put` is how it comes and goes. A press on it isn't one on the page under it. `bare` is for a row that is all of the bar, with a
-// line, a color and padding of its own, like a box to write in. `least` keeps it from getting narrower than it was, for one
-// whose words change while you look at it.
+// line, a color and padding of its own, like a box to write in. `held` is as for heldBar, and `onHover` is what calls that.
 export function floatBar(
   t,
   id,
   rows,
-  { left = 0, width = null, put = (el) => el, bare = false, onSize = null, least = 0 } = {},
+  { left = 0, width = null, put = (el) => el, bare = false, onSize = null, held = null, onHover = null } = {},
 ) {
   const { box, rim } = lookOf(t),
-    at = h_flex().id(id).absolute().bottom(FLOAT_UP).left(left).justify_center();
+    { at: from = null, wide = 0, eases = null } = held ?? {},
+    isHeld = from !== null,
+    inner = 2 * FLOAT_PAD + 2,
+    at = h_flex()
+      .id(id)
+      .absolute()
+      .bottom(FLOAT_UP)
+      .left(left)
+      .map((e) => (isHeld ? e.child(div().w(from).min_w(0)) : e.justify_center())); // It gives way where the bar grew too wide for it.
   return (width === null ? at.w_full() : at.w(width)).child(
     put(v_flex())
       .id(`${id}-in`)
+      .flex_none()
+      .when(isHeld, (e) => e.min_w(wide))
+      .when(Boolean(eases), (e) =>
+        e
+          .left(eases.shift)
+          .transition("left", EASES)
+          .child(
+            div()
+              .id(`${id}-width`)
+              .h(0)
+              .w(Math.max(0, eases.wide - inner))
+              .transition("width", EASES),
+          ),
+      )
       .map(tipRoom(t, id, FLOAT_PAD))
       .max_w_full()
-      .when(least > 0, (e) => e.min_w(least))
       .rounded(box)
       .when(!bare, (e) => e.p(FLOAT_PAD).border_1().border_color(rim).bg(t.popover))
       .map(raised.menu)
       .text_size(TEXT)
       .line_height(WORDS_TALL)
       .when(Boolean(onSize), (e) => e.on_size_change(onSize))
+      .when(Boolean(onHover), (e) => e.on_hover(onHover))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .children(rows),
   );

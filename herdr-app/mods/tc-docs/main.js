@@ -470,6 +470,7 @@ import {
   floatCorner,
   floatRow,
   floatRule,
+  heldBar,
 } from "./shared/float-bar.js";
 import {
   TEXT as TEXT_PX,
@@ -3300,7 +3301,7 @@ export default class Docs extends View {
     lendTo(this.code.colors, { before: page.code.colors.kept });
     sizeAs(this.code, { letter: page.code.letter });
     // How tall and wide the bar over its foot is.
-    if (page.floated.key === this.active) lendTo(this, { floated: { ...page.floated } });
+    if (page.floated.key === this.active) lendTo(this, { floated: { ...page.floated, at: null, eases: null } });
     lendTo(this, { wasIn: page.me ?? page.wasIn }); // For its light, which went out until the page knew its pane again.
   }
 
@@ -8798,8 +8799,8 @@ export default class Docs extends View {
       was =
         this.floated.key === doc.key
           ? this.floated
-          : (this.floated = { key: doc.key, tall: 0, most: 0, wide: 0, column });
-    if (this.answers.asking(doc)) was.column = column;
+          : (this.floated = { key: doc.key, tall: 0, most: 0, wide: 0, at: null, eases: null, column });
+    if (was.column !== column) Object.assign(was, { column, at: null, eases: null });
     const put = this.motion.aside("float", true, doc.key, (el, up) => pop(el, up));
     const bar = (rows, bare = false) => [
       floatBar(t, `float-${doc.key}`, rows, {
@@ -8807,12 +8808,12 @@ export default class Docs extends View {
         width: column,
         put,
         bare,
-        // Sending your answers takes Send away, and the bar keeps the width it had with it, so neither of its ends moves back.
-        least: bare || this.answers.asking(doc) || was.column !== column ? 0 : Math.min(was.wide, column),
+        held: bare ? null : was, // Sending your answers takes Send away, and nothing moves back under your hand.
+        onHover: (on, cx) => heldBar(was, column, on, cx),
         onSize: (size, cx) => {
           const zoom = settings().zoom ?? 1,
             tall = size.height / zoom;
-          if (!bare && this.answers.asking(doc)) was.wide = size.width / zoom;
+          if (!bare) was.wide = size.width / zoom;
           if (tall !== was.tall) {
             was.tall = tall;
             was.most = Math.max(was.most, bare ? 0 : tall);

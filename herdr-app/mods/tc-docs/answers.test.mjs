@@ -423,26 +423,48 @@ test("the bar has as many rows once all is answered as before, at any width, and
   assert.deepEqual(widths.map(sends), room, "and Send has the same place at its end");
 });
 
-test("sending the answers doesn't move the bar's ends back, and a pane of another width starts it over", async () => {
+test("the bar's ends stay where they are while the pointer is on it, and then it's as wide as what's in it", async () => {
   const page = await open(),
     { docs, cx } = page,
+    later = [],
     box = () => page.at(`float-${KEY}-in`),
     grown = (width) => box().handlers.on_size_change({ width, height: 80 }, cx),
-    least = () => style(box(), "min_w");
+    over = (on) => box().handlers.on_hover(on, cx),
+    // How wide it's kept, how wide what eases it is, and how far from the middle it is.
+    kept = () => [
+      style(box(), "min_w"),
+      style(page.at(`float-${KEY}-width`) ?? {}, "w"),
+      style(box(), "left"),
+      Boolean(style(page.at(`float-${KEY}`), "justify_center")),
+    ],
+    free = kept();
+  assert.deepEqual(free, [undefined, undefined, undefined, true]);
+  cx.timer.after = (_ms, fn) => later.push(fn);
   await page.click(page.choice(0, "a"));
   page.type(1, "both");
-  grown(588);
   grown(380);
-  assert.equal(least(), undefined, "it's as wide as what's in it until then");
-  docs.width -= 20; // Narrower, with the bar as wide as it was, so it says nothing of its size.
-  page.draw();
+  over(true);
   await page.click("answers-send");
   assert.match(bar(page), /^All sent/);
-  grown(300);
-  assert.equal(least(), 380, "as wide as it was with Send in it");
-  assert.equal(style(box()[RAW].children[0], "w_full"), true);
+  assert.deepEqual(kept(), [380, undefined, undefined, false], "as wide as it was with Send in it");
+  over(false);
+  assert.deepEqual(kept(), [undefined, 370, 0, true], "drawn once as it was, or it wouldn't ease");
+  later.splice(0).forEach((fn) => fn(cx));
+  assert.deepEqual(kept(), [undefined, 0, 0, true]);
+
+  // One that grew under the pointer kept its left end, so it has further to go.
+  const { column } = docs.floated;
+  grown(200);
+  over(true);
+  grown(400);
+  over(false);
+  assert.equal(style(box(), "left"), (column - 200) / 2 - (column - 400) / 2);
+  over(true);
   docs.width = 500;
-  assert.equal(least(), undefined);
+  assert.deepEqual(kept(), free, "a pane of another width starts it over");
+  docs.show(null, cx);
+  docs.show(KEY, cx);
+  assert.deepEqual(kept(), free, "and so does coming back to the doc");
 });
 
 test("the bar is on one spot at the foot of a short doc, one as tall as the window and a long one, with the same buttons", async () => {
