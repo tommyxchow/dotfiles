@@ -128,7 +128,7 @@ test("one whose session isn't at work waits for its turn, as in the list, once t
   assert.doesNotMatch(text(page.at("asked-1")), /Waiting/);
   assert.match(text(page.at("asked-2")), /Waiting its turn/);
   assert.deepEqual(
-    ["asked-1", "asked-2"].map((id) => icons(page.at(id)).includes("circle-dashed.svg")),
+    ["asked-1", "asked-2"].map((id) => icons(page.at(id)).includes("circle-dots.svg")),
     [false, true],
   );
 });
