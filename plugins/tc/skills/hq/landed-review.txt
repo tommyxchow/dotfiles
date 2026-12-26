@@ -1,0 +1,9 @@
+Find real defects in what went live on this repo's main branch, and only report them. Change nothing, push nothing, open no pull request or issue, and post nothing anywhere.
+
+Scope: the commits in <range>, read as one combined diff. If its first commit isn't here, fetch more history until it is, and if you can't, report only that. Read CLAUDE.md first. Most of them went live with no review. Skip a commit whose `Checked:` line names a review of its own, unless another one here changes what it relies on.
+
+Rank by harm. First: words or data a person could lose, anything private that could reach a public place or a log, a deletion that could hit the wrong thing, a screen that fails to draw. Then what a user would notice right away. Leave out style, naming and anything you can't tie to a concrete input and a wrong result.
+
+Check each finding against the code on main now, since a later commit may have fixed it. Every finding has the file and line, what a person does, what goes wrong, and whether you confirmed it, by a test or by tracing it whole, or only think it likely.
+
+Your last message is the report, since that is all that gets read: "Read up to <the last commit of the range, in full>", or up to where you got when you didn't finish, then the findings worst first, and which commits you skipped as reviewed.
