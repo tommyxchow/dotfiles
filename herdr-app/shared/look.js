@@ -22,8 +22,8 @@ export const raised = {
   tip: (el) => el.shadow_md(), // Just over it: a tooltip, a button on a picture, a tab being dragged.
   menu: (el) => el.shadow_2xl(), // Over everything: a menu, a card, a dialog, search and a floating bar.
 };
-// Corners: a control or a row, then a card or anything that floats.
-export const RADIUS = 7,
+// Corners before the look: a control or a row, then a card or anything that floats.
+const RADIUS = 7,
   CARD_RADIUS = 10;
 // The corner of something `gap` inside a box whose own is `outer`, so the two curves run level. The gap is from edge to edge, the
 // box's line counted, and it's the same over it, under it and at its end, or no corner fits. Further in than the box's own corner, a thing keeps its own.
@@ -32,8 +32,7 @@ export const nested = (outer, gap) => Math.max(0, outer - gap);
 // the row's whatever its height.
 export const shortCorner = (t, tall) => Math.round(nested(lookOf(t).corner, Math.max(0, ROW - tall) / 2));
 // What floats pads its rows and buttons by FLOAT_PAD inside a 1px line.
-export const FLOAT_PAD = 4,
-  FLOAT_RADIUS = nested(CARD_RADIUS, FLOAT_PAD + 1);
+export const FLOAT_PAD = 4;
 // A list that scrolls in one runs on to this far from its top and bottom, where the square end of a cut row is still
 // clear of the round corners. The rest of FLOAT_PAD is inside it, over its first row and under its last.
 export const FLOAT_CLEAR = 2,

@@ -119,7 +119,6 @@ export const AGENT_LEAST = 320,
 // one, as wide as the card's own edge there: under the words over it, beside its words, and over the hat of the agent on its last steps.
 export const PICTURE_AT = 400,
   PICTURE_GAP = AGENT_X,
-  PICTURE_ROUND = 6, // On the card that opens too.
   PICTURE = { wide: 172, high: 76 },
   PICTURE_OPENED = { wide: 398, high: 224 };
 // The CI run an agent waits on, on the card that opens on its own: how tall its jobs are at most, with its name under them in a strip,

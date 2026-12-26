@@ -4319,17 +4319,17 @@ export default class Docs extends View {
       );
     return h_flex()
       .id("find-bar")
-      .map(tipRoom(t, "find-bar", 3))
+      .map(tipRoom(t, "find-bar", FLOAT_PAD))
       .absolute()
       .top(8)
       .right(8)
       .w(Math.min(380, this.width - 16))
-      .h(36)
-      .px(3)
+      .h(FLOAT_TALL)
+      .px(FLOAT_PAD)
       .gap(4)
       .items_center()
       .line_height(WORDS_TALL)
-      .rounded(lookOf(t).corner + 4)
+      .rounded(lookOf(t).box)
       .border_1()
       .border_color(lookOf(t).rim)
       .bg(t.popover)
@@ -8089,10 +8089,10 @@ export default class Docs extends View {
     const done = copy.done && picked.copied; // Not when what was copied is the selection before this one.
     if (picked.gone && !(picked.copied ? done : picked.over)) return null;
     const on = doc.visits ? null : this.takesComment(doc, parts),
-      wide = COPY_WIDE + (on === null ? 0 : 2 + COMMENT_WIDE) + 2,
+      wide = COPY_WIDE + (on === null ? 0 : 2 + COMMENT_WIDE) + 2 * FLOAT_PAD + 2,
       left = (at.x - this.pane.x) / zoom + 6,
       top = (at.y - this.pane.y) / zoom + 14 - (this.scrolls.get(doc.key).offset().y - y);
-    return top < 0 || top > this.height - ROW
+    return top < 0 || top > this.height - FLOAT_TALL
       ? null
       : { picked, copy, done, on, words, top, left: Math.max(8, Math.min(left, this.width - wide - 8)) };
   }
@@ -8142,7 +8142,8 @@ export default class Docs extends View {
           put(h_flex())
             .id("quote-in")
             .gap(2)
-            .rounded(lookOf(t).corner + 1)
+            .p(FLOAT_PAD)
+            .rounded(lookOf(t).box)
             .border_1()
             .border_color(lookOf(t).rim)
             .bg(t.popover)

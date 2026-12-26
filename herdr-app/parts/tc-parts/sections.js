@@ -111,7 +111,7 @@ import { CodeButtons, SectionLinks, copyButton, drawPiece, pictureBlock } from "
 import { codeBars, pageBars, rowBars } from "./shared/waits.js";
 import { PageBar } from "./shared/page-bar.js";
 import { wordsBox } from "./shared/own-words.js";
-import { CAP, CAP_IN, GAP, capsule } from "./shared/nav-button.js";
+import { CAP, CAP_IN, GAP, capsule, navCorner } from "./shared/nav-button.js";
 import { pageColumn, pageLine, pageRow } from "./shared/page-buttons.js";
 import { PAGES } from "./shared/pages.js";
 import { MANY, SETTLED, WAITING, manyRow, pickRow } from "./shared/pick-rows.js";
@@ -2198,7 +2198,12 @@ const LIGHT = {
                 px: (n) => n,
               }),
             ),
-        slot = () => div().relative().w(150).h(ROW).child(landingSlot(t).inset_0());
+        slot = () =>
+          div()
+            .relative()
+            .w(150)
+            .h(ROW)
+            .child(landingSlot(t, navCorner(t)).inset_0());
       return [
         ["On the right", to("right", { left: 180 })],
         ["Below, with a long name", to("bottom", { top: 110 })],

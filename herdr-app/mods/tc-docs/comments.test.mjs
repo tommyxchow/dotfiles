@@ -1888,6 +1888,18 @@ test("Comment by selected words opens their part's box with the words in it, and
   assert.match(page.sent[0][2], /on the paragraph in "One"\n   > Second part\.\n   "Second": say third$/);
 });
 
+test("the bar over selected words is there only where all of it fits over the page's end", async () => {
+  const page = await open();
+  selecting(page);
+  const { docs, cx } = page,
+    at = (y) => {
+      docs.selects(docs.doc(), page.part("Second") + 1)({ text: "Second", position: { x: 200, y } }, cx);
+      return Boolean(find(page.draw(), "quote")?.handlers.on_hover); // One on its way out takes no pointer.
+    };
+  assert.equal(at(docs.height - 14 - 38), true);
+  assert.equal(at(docs.height - 14 - 37), false);
+});
+
 test("words quoted while a comment on that part is being written join it, and on another part start a new one", async () => {
   const page = await open(),
     select = selecting(page),

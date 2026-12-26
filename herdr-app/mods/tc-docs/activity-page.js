@@ -53,7 +53,7 @@ import { pageOf } from "./shared/markdown.js";
 import { TOOK_ROOM, tookLine } from "./shared/took-view.js";
 import { BESIDE_WORDS, Counted, Pieces, drawPiece, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
 import { hung, textButton } from "./shared/buttons.js";
-import { TEXT, ROW, RADIUS, ICON, WORDS_TALL, lookOf } from "./shared/look.js";
+import { TEXT, ROW, ICON, WORDS_TALL, lookOf } from "./shared/look.js";
 import { ROWS, bar, block, fainter } from "./shared/skeleton.js";
 import { Waits } from "./shared/waits.js";
 import { saysIn } from "./shared/link-says.js";
@@ -1406,7 +1406,7 @@ export class ActivityPage {
       .relative()
       .ml(-PAD)
       .w(column + 2 * PAD)
-      .rounded(RADIUS + 2)
+      .rounded(lookOf(t).corner)
       .children(joint(t, { last, top: ROW_PAD + (LINE - ICON) / 2, left: PAD }));
     const below = (inside) =>
       v_flex()
@@ -1519,7 +1519,7 @@ export class ActivityPage {
       t,
       `opened-${id}`,
       this.gists.picture(entry),
-      drawn(picture).rounded(RADIUS).border_1().border_color(t.border),
+      drawn(picture).rounded(lookOf(t).corner).border_1().border_color(t.border),
     ).w(picture.width);
   }
   // The before and after an ask came back with, as a doc draws one, so a press makes it big. A tall one is narrower, so the story around it stays in view.

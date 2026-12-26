@@ -7,7 +7,7 @@ import { kindOf } from "./shared/activity.js";
 import { checkMark, choiceRows } from "./shared/decided-view.js";
 import { figures } from "./shared/figures.js";
 import { clock, count, daysAgo, longDay, momentTip } from "./shared/format.js";
-import { RADIUS, TEXT, lookOf, mix } from "./shared/look.js";
+import { TEXT, lookOf, mix } from "./shared/look.js";
 import { capital } from "./shared/decision.js";
 import { lit, more } from "./shared/motion.js";
 import { textPx, twoLines, wide, wordLines } from "./shared/lines.js";
