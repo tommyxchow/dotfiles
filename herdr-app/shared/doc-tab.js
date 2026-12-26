@@ -3,7 +3,8 @@
 
 import { shared } from "herdr";
 import { keepLater, tellKept, toldKept, wake } from "./tell.js";
-import { DOC_LIST, NEEDS_DOCS, asksStill } from "./docs-page.js";
+import { DOC_LIST, NEEDS_DOCS, asksStill, isToday } from "./docs-page.js";
+import { keyOf } from "./doc-paths.js";
 import { isFor, kept, request, stillThere } from "./pages.js";
 
 // A page's pane -> { path, title, away, left }: the doc in it, with neither on the list of docs, whether its tab is behind
@@ -34,8 +35,9 @@ const askedOf = (doc) => doc.asked ?? doc.at;
 export const waitingDocs = () => (shared(NEEDS_DOCS) ?? []).filter(asksStill);
 export const titleAt = (path) =>
   [...(shared(NEEDS_DOCS) ?? []), ...(shared(DOC_LIST) ?? [])].find((doc) => doc.path === path)?.title ?? null;
-// A report's tab leaves out the word its title starts with, which would be most of what a short tab shows.
-export const shortTitle = (title) => title.replace(/^report:\s*(?=\S)/i, "");
+// A report's tab leaves out the word its title starts with, which would be most of what a short tab shows, and Today's the day it's about.
+export const shortTitle = (title, path = "") =>
+  isToday({ key: keyOf(path) }) ? "Today" : title.replace(/^report:\s*(?=\S)/i, "");
 
 // What `tab` is about with Docs in `pane` of it, as { path, title, asks, says, turns, waits }: `asks` is whether that doc needs you, `says` for what,
 // `turns` its path when the page has yet to turn to it, and `waits` how many docs need you in all. Behind another tab it's the doc you left open while that

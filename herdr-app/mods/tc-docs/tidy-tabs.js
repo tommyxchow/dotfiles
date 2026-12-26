@@ -6,6 +6,7 @@
 //   link was in, and the one you were in as a question came.
 // - How far you read says nothing here. Of 11 open docs on 2026-12-24, 7 had been left partway, and each opens where it was left anyway.
 
+import { TODAY } from "./shared/docs-page.js";
 import { keyNow, lookedTimes, openDocs } from "./store.js";
 
 const read = (key) => JSON.parse(localStorage.getItem(key) ?? "[]").map(keyNow); // A doc can have moved since.
@@ -18,7 +19,17 @@ export const keptTabs = () => read(KEPT);
 export const isKeptTab = (key) => keptTabs().includes(key);
 export function keepTab(key, keeps = true) {
   const others = keptTabs().filter((one) => one !== key);
-  write(KEPT, keeps ? [...others, key] : others);
+  write(KEPT, !keeps ? others : key === TODAY ? [key, ...others] : [...others, key]);
+}
+// Pins Today and opens its tab by itself, once: what you do with that pin later stands. False where that's been done, or where the row has yet to
+// be tidied for the first time (`isFirstTidy`).
+const PINNED = "today.pinned";
+export const isTodayUp = () => localStorage.getItem(PINNED) == null || isKeptTab(TODAY);
+export function pinToday() {
+  if (localStorage.getItem(PINNED) != null || localStorage.getItem(KEPT) == null) return false;
+  localStorage.setItem(PINNED, "1");
+  keepTab(TODAY);
+  return true;
 }
 // Writes down where the pinned docs that moved are now, since only the last moves are remembered (MOVED in store.js).
 export function followKept() {
@@ -30,10 +41,11 @@ export function followKept() {
 const HELD = "tabs.held";
 export const isHeldTab = (key) => isKeptTab(key) || read(HELD).includes(key);
 export const holdTabs = (keys) => write(HELD, [...new Set([...read(HELD), ...keys])]);
-// The open docs with the pinned ones first, each part in the order it had.
+// The open docs with the pinned ones first, each part in the order it had, and Today before them all.
 export function pinnedFirst(open) {
   const kept = new Set(keptTabs());
-  return [...open.filter((key) => kept.has(key)), ...open.filter((key) => !kept.has(key))];
+  const rank = (key) => (!kept.has(key) ? 2 : key === TODAY ? 0 : 1);
+  return open.toSorted((a, b) => rank(a) - rank(b));
 }
 // The same for a page that hasn't read them since another one pinned a tab or moved it. A file only this page has keeps its place.
 export function asStored(open) {

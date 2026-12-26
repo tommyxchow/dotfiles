@@ -28,6 +28,7 @@ printf 'console.log("{}");\n' > "$repo/herdr-app/make-layout.mjs"
 
 # The made-up home takes Git two dozen programs, so the real one makes it once, and each later run gets a copy, in the same place.
 cp "$here/photos-demo.mjs" "$repo/herdr-app/real-demo.mjs"
+mkdir -p "$repo/bin" && cp "$here/../bin/today.mjs" "$repo/bin/" && cp "$here/mods/tc-side/summary.mjs" "$repo/herdr-app/mods/tc-side/"
 cat > "$repo/herdr-app/photos-demo.mjs" <<'S'
 import { cpSync, existsSync } from "node:fs";
 const [to] = process.argv.slice(2),

@@ -8,7 +8,7 @@ import { capital } from "./shared/decision.js";
 import { plain } from "./shared/markdown.js";
 
 // Docs kept to look things up in, or that say again what a day or a session did, by the folder, the file's name or the title.
-const KEPT_FOLDERS = /^(?:picks|retro|upstream-notes?)$/i,
+const KEPT_FOLDERS = /^(?:today|picks|retro|upstream-notes?)$/i,
   KEPT =
     /^(?:retro|picks|overview|tonight|morning|decisions|report|upstream[ -](?:note|import)|changed (?:lines|rules)|(?:\S+ ){0,2}log(?:\.md)?$)/i,
   RECORD =

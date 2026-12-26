@@ -4,6 +4,7 @@
 import { brief, gist, isGuide, isReport, signIn, withoutLead } from "./docs.js";
 import { pointsIn } from "./tldr.js";
 import { CUSTOM } from "./shared/custom.js";
+import { isToday } from "./shared/docs-page.js";
 import { together } from "./shared/carry-on.js";
 import { plain } from "./shared/markdown.js";
 
@@ -43,6 +44,7 @@ function sorted(doc) {
   // Someone's own first, since they named what they look for and the rest of these guess. A name counts with its hyphens too.
   const own = CUSTOM.kinds.find(({ when }) => [file, doc.task ?? "", ...words, doc.title].some((s) => when.test(s)));
   if (own) return own.id;
+  if (isToday(doc)) return "note"; // Whatever its file is called.
   if (isGuide(doc)) return "guide";
   if (isReport(doc) || /^report\b/i.test(doc.title)) return "report";
   if (ASKS.test(doc.title) || [...words, doc.title].some((s) => RESEARCH.test(s))) return "research";
@@ -79,11 +81,11 @@ const opener = ({ blocks, tldr }) =>
 
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 // A verdict of good says where the work stands, which the summary's first point doesn't, so that
-// leads. Any other verdict is the answer itself.
+// leads. Any other verdict is the answer itself, but for Today's, which only says whether something waits.
 function lineOf(doc, points) {
   const says = gist(doc),
     kind = doc.verdict?.kind;
-  if (kind === "other" && says) return capital(brief(says));
+  if (kind === "other" && says && !isToday(doc)) return capital(brief(says));
   return capital(brief(points[0] || (kind === "needs" ? "" : opening(doc)) || (kind === "needs" ? "" : says)));
 }
 

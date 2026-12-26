@@ -134,7 +134,7 @@ export function tabFace(tab, panes, live) {
   const opened = program && own.some((pane) => PANELS.some(({ mod, name }) => mod === pane.mod && name === tab.name)),
     given = tab.named && tab.name !== program?.name && !opened && !(own.some(pageOn) && gave(tab)),
     title = given ? null : doc?.title,
-    name = given ? tab.name : title ? shortTitle(title) : nameOf(lead);
+    name = given ? tab.name : title ? shortTitle(title, doc.path ?? "") : nameOf(lead);
   const states = own.map((pane) => markOf(pane, live.get(pane.terminal))),
     agents = worst(states),
     state = doc?.asks ? "blocked" : agents,

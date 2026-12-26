@@ -19,6 +19,13 @@ export function taskOf(path, home) {
   return null;
 }
 
+// The one doc that's always there, called Today, by its key (keyOf): it's rewritten each day, and bin/today.mjs has what's in it. It's first
+// wherever docs are listed for as long as it's pinned, and it's never news, since a program writes in it all day.
+export const TODAY = "~/docs/today/plan.md";
+export const isToday = ({ key }) => key === TODAY;
+// A day before it, as `activity today --day` writes it to be opened.
+export const isEarlierDay = ({ key }) => /^~\/\.local\/state\/today\/\d{4}-\d\d-\d\d\.md$/.test(key);
+
 // Herdr's shared state under this key lists the docs that need the person, newest first, as
 // { path, title, ask, why, at, asked, points }, where `asked` is when it asked, `why` is why they have it and `points` start its summary. The Docs sidebar row keeps it current.
 export const NEEDS_DOCS = "tc.docs.needs";

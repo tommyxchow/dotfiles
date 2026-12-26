@@ -122,6 +122,22 @@ test("the headline's row ends with a few of today's numbers, each of which opens
   assert.match(opened("today-read"), /read/);
   assert.match(opened("today-live"), /analytics/);
   assert.equal((await at({ entries: [] })).at("today-numbers"), null, "a day with none has none, not a row of zeros");
+  // The way to Today is there with no number too, for as long as it's pinned, and stands last.
+  const { home } = await loadMod("../shared/doc-paths.js").then(({ folders }) => ({ home: folders()[0] })),
+    path = `${home}/today/plan.md`,
+    listed = {
+      shared: {
+        ...shared(asks([doc(1)]), work()).shared,
+        "tc.docs.list": [{ path, title: "Today, December 24", at: noon }],
+      },
+    },
+    quiet = await at({ entries: [], ...listed });
+  assert.equal(text(quiet.at("today-numbers")), "Today");
+  quiet.click("today-doc");
+  assert.equal(request().path, path);
+  assert.match(text((await at(listed)).at("today-numbers")), /42mToday$/);
+  localStorage.setItem("today.pinned", "1");
+  assert.equal(quiet.at("today-numbers"), null, "unpinned");
 });
 
 test("today's numbers go one by one before a word of the headline or its line is cut", async () => {
