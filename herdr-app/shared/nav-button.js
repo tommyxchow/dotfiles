@@ -5,7 +5,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { figures } from "./figures.js";
 import { apart } from "./gaps.js";
-import { ICON, ROW, TEXT, isDark, lookOf, raised } from "./look.js";
+import { ICON, ROW, TEXT, WORDS_TALL, isDark, lookOf, raised } from "./look.js";
 import { LIT, NO_FILL, lit, more } from "./motion.js";
 
 // How tall one is, a step over every other button in the row, since these are pressed all day, and the row has the room. With gaps each set
@@ -72,6 +72,7 @@ export const navButton = (
     )
     .map((el) => moves(el, "width"))
     .text_size(TEXT)
+    .line_height(WORDS_TALL)
     .font_medium()
     .text_color(up ? t.foreground : t.muted)
     .hover((s) => s.text_color(t.foreground))

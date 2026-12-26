@@ -119,7 +119,7 @@ import { LOOSE, NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, TO_SEND, WORK, onHome } fr
 import { SETTLED } from "./shared/asked-settled.js";
 import { STARTED, TURNS } from "./shared/request-do.js";
 import { LEAVE } from "./shared/leave.js";
-import { TEXT, ROW, ICON, RAIL_W, dress, lookOf } from "./shared/look.js";
+import { TEXT, ROW, ICON, RAIL_W, WORDS_TALL, dress, lookOf } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
 import { FRAME, floats, insideOf, onFrame, sidePanel } from "./shared/frame.js";
 import { LIGHT } from "./shared/window-light.js";
@@ -544,6 +544,7 @@ export default class SheetSide extends View {
         .gap(6)
         .items_center()
         .rounded(lookOf(t).corner)
+        .line_height(WORDS_TALL)
         .font_medium()
         .relative()
         .text_color(t.dim)

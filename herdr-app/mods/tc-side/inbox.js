@@ -338,7 +338,8 @@ const beforeWaiting = () =>
 
 // A pixel over the row's middle, which is the middle of the word's capital. An arrow is even and looks right in the row's own, but a check
 // has its weight at its foot and reads as sunk there.
-const check = (t, icon = CHECK) => svg(icon).size(ICON).flex_none().relative().top(-1).text_color(t.finished);
+// A heading's words stand in its middle already, so one there goes `up` by none.
+const check = (t, icon = CHECK, up = 1) => svg(icon).size(ICON).flex_none().relative().top(-up).text_color(t.finished);
 // In the fold arrow's place it's as thin as the arrows under it and 10 wide, since the bold one stuck out past them.
 const LEAD = "mods/tc-docs/check.svg";
 
@@ -2458,10 +2459,10 @@ export class Inbox {
       count: quiet ? 0 : open + requests.length,
       color: t.foreground,
       dot,
-      mark: mark && div().flex_none().relative().top(-1).ml(1).child(mark),
+      mark: mark && div().flex_none().ml(1).child(mark),
       closed: fold && !inCard ? closed : null,
       icon: inCard ? null : SECTION_ICONS.inbox,
-      lead: leads && check(t, LEAD),
+      lead: leads && check(t, LEAD, 0),
       onClick: inCard ? null : (fold ?? (quiet?.go ? () => goTo(quiet.go) : null)),
       extra: quiet && this.quietLine(t, quiet, room, leads),
       end: closed ? [] : this.headingEnd(t, groups, open, room),
@@ -2500,7 +2501,7 @@ export class Inbox {
             goTo(go);
           }),
         )
-        .when(clear, (el) => el.child(check(t)))
+        .when(clear, (el) => el.child(check(t, CHECK, 0)))
         .children(harnessIcon(t, "inbox-quiet", app, true))
         .child(div().min_w(0).truncate().text_color(onLight(t)).child(words))
     );

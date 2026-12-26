@@ -5200,7 +5200,7 @@ export default class Docs extends View {
     // A tight pane gives what kind of doc it is and whose a line of their own, so its words keep theirs.
     const own =
       tight && (whose.length || lead.length)
-        ? [h_flex().h(22).gap(6).items_center().children(lead).children(whose)]
+        ? [h_flex().h(22).line_height("20px").gap(6).items_center().children(lead).children(whose)] // Or the icon is 1px low beside the name.
         : [];
     return [
       v_flex()

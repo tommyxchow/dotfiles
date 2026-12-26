@@ -7,7 +7,7 @@ import { home, machines, settings } from "herdr";
 import { figures, figuresPx } from "./shared/figures.js";
 import { CELL } from "./shared/folded.js";
 import { railWidth } from "./sidebar.js";
-import { TEXT, ROW, ICON, RAIL_W, FLOAT_CLEAR, FLOAT_ENDS, lookOf, nested, raised } from "./shared/look.js";
+import { TEXT, ROW, ICON, RAIL_W, FLOAT_CLEAR, FLOAT_ENDS, WORDS_TALL, lookOf, nested, raised } from "./shared/look.js";
 import { windowRoom } from "./shared/place.js";
 import { textPx } from "./shared/lines.js";
 import { NO_FILL, foldArrow, lights, shy } from "./shared/motion.js";
@@ -204,6 +204,7 @@ export function heading(
     .flex_none()
     .items_center()
     .rounded(lookOf(t).corner)
+    .line_height(WORDS_TALL)
     .font_medium()
     .text_color(t.dim)
     .when(Boolean(onClick), (el) =>

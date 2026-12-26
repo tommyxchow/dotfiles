@@ -53,7 +53,7 @@ import { pageOf } from "./shared/markdown.js";
 import { TOOK_ROOM, tookLine } from "./shared/took-view.js";
 import { BESIDE_WORDS, Counted, Pieces, drawPiece, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
 import { hung, textButton } from "./shared/buttons.js";
-import { TEXT, ROW, RADIUS, ICON, lookOf } from "./shared/look.js";
+import { TEXT, ROW, RADIUS, ICON, WORDS_TALL, lookOf } from "./shared/look.js";
 import { ROWS, bar, block, fainter } from "./shared/skeleton.js";
 import { Waits } from "./shared/waits.js";
 import { saysIn } from "./shared/link-says.js";
@@ -1176,6 +1176,7 @@ export class ActivityPage {
       .items_center()
       .cursor_pointer()
       .text_size(TEXT)
+      .line_height(WORDS_TALL)
       .font_medium()
       .bg(on ? t.selected : t.hover)
       .text_color(on ? t.foreground : t.muted)
