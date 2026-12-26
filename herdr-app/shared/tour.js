@@ -2,7 +2,7 @@
 // it (tc-side/inbox.js) and the Docs page shows each question (tc-docs/main.js). Everything here is plain data, `asks` being what the
 // sidebar shares of its questions (TO_SEND in home-data.js).
 
-import { slash } from "./docs-open.js";
+import { slash } from "./doc-paths.js";
 
 export const TOUR_FROM = 3; // With fewer, the list is as quick.
 

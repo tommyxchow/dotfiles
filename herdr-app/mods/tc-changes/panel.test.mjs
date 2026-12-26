@@ -365,7 +365,7 @@ test("the Plan button opens a plan Docs lists in Docs, and any other as a file i
     panel.openPlan();
     return { files: host.state.shared["tc-files.open"], ran: host.ran.map((r) => JSON.stringify(r)).join(" ") };
   };
-  const { folders } = await loadMod("../shared/docs-open.js");
+  const { folders } = await loadMod("../shared/doc-paths.js");
 
   const listed = await opened({ path: `${folders()[0]}/fix-nav.md`.replaceAll("/", "\\") });
   const inRepo = await opened({ path: "C:\\repos\\api\\docs\\plan.md" });

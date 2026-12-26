@@ -4,7 +4,7 @@
 import { answersTo, goingSince } from "./shared/doc-answers.js";
 import { isAnswered } from "./shared/answer-text.js";
 import { HOME_ANSWERS, STALE_MS, TO_SEND } from "./shared/home-data.js";
-import { slash } from "./shared/docs-open.js";
+import { slash } from "./shared/doc-paths.js";
 import { tell, told } from "./shared/tell.js";
 
 export function inboxAsks(now = Date.now()) {

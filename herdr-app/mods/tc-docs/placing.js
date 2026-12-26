@@ -2,7 +2,7 @@
 // whole log, the docs and each repo's commits. That runs once for all of them, then once a day, and sooner when one
 // that's still without was saved since, and never in a draw. What it found is kept with what the page found itself.
 
-import { folders } from "./shared/docs-open.js";
+import { folders } from "./shared/doc-paths.js";
 import { helper } from "./shared/where.js";
 
 const ASKED = "docs.placed-at",

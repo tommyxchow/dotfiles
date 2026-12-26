@@ -370,7 +370,8 @@ import {
 import { bothButton, bothFailed, deliver, heldTip, isHeld, isLate, onItsWay, waitsIn } from "./shared/deliver.js";
 import { SEND_LIMIT } from "./shared/doc-answers.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
-import { inDocs, openDoc, slash } from "./shared/docs-open.js";
+import { slash } from "./shared/doc-paths.js";
+import { inDocs, openDoc } from "./shared/docs-open.js";
 import {
   machineOf,
   basename,

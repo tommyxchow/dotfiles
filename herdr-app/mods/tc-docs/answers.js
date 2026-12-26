@@ -105,7 +105,7 @@ import {
   floatRule,
   floatSteps,
 } from "./shared/float-bar.js";
-import { slash } from "./shared/docs-open.js";
+import { slash } from "./shared/doc-paths.js";
 import { GOES_MS, NEXT, NO_FILL, PICK, Motion, checkOver, lit } from "./shared/motion.js";
 import { curly, neat } from "./shared/quotes.js";
 import { LETTER, letterAt, letterBox } from "./shared/choice-letter.js";

@@ -2,7 +2,7 @@
 // tc-side/asks.js), and one you set aside for later. Both can still be answered, and neither counts as something that needs you.
 
 import { read, write } from "./one-read.js";
-import { slash } from "./docs-open.js";
+import { slash } from "./doc-paths.js";
 
 // What you set aside, in shared state so it outlives Herdr: { [the question's id]: { at, until, who } }. The id is what the sidebar tells the
 // pages (homeId in tc-side/inbox.js), which has the question's words and choices in it, so one that's reworded is a new one and back by itself.

@@ -37,7 +37,7 @@ import { asRead, isSamePick, isSameWords, readForAll } from "./shared/read-words
 import { closeUps, pinOf } from "./shared/close-ups.js";
 import { COMMENTED, commentsWent, countOf, listOn, openOn, textOf, unsentOn, wayOf } from "./shared/doc-comments.js";
 import { asksStill, DOC_QUESTIONS } from "./shared/docs-page.js";
-import { keyOf, slash } from "./shared/docs-open.js";
+import { keyOf, slash } from "./shared/doc-paths.js";
 import { logDecision } from "./shared/decided.js";
 import { called } from "./shared/hq.js";
 import { capital, shownLetter } from "./shared/decision.js";

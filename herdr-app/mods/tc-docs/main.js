@@ -275,13 +275,11 @@ import { switchMark, switchTip } from "./shared/changed.js";
 import { PageRow, barIn, isZoomed, keepsKeys, pastContents, rowKey, sayBar } from "./shared/page-bar.js";
 import { PAGE_COUNTS, sayUnread } from "./shared/page-buttons.js";
 import { scaledTo } from "./zoom.js";
+import { folders, keyOf, slash } from "./shared/doc-paths.js";
 import {
   HERE,
   PLACES,
-  folders,
   inDocs,
-  keyOf,
-  slash,
   dropHandles,
   lies,
   movePage,

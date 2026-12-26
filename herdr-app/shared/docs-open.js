@@ -41,7 +41,6 @@ import {
 import { toldKept } from "./tell.js";
 import { helper } from "./where.js";
 
-export { folders, keyOf, slash };
 // Whether a file is one the page lists, and so can open there.
 export const inDocs = (path) => taskOf(slash(path), slash(home())) !== null;
 

@@ -5,7 +5,7 @@ import { home, run } from "herdr";
 import { openSession } from "./session-window.js";
 import { ANSWERS } from "./doc-answers.js";
 import { panes, read, terminals } from "./one-read.js";
-import { slash } from "./docs-open.js";
+import { slash } from "./doc-paths.js";
 import { PLAN_LABEL, labelPath } from "./plan-file.js";
 import { isAgent, sessionName } from "./sessions.js";
 
