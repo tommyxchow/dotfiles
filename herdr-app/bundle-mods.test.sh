@@ -15,7 +15,7 @@ link() { :; }
 from="$DOTFILES/herdr-app" to="$HERDR_APP_DIR/mods"
 mkdir -p "$DOTFILES/.github" "$from/shared" "$from/mods/tc-one" "$from/mods/tc-two" "$from/themes" "$tmp/bin"
 cp "$here/../.github/bun.sh" "$DOTFILES/.github/" && cp "$here/../.bun-version" "$DOTFILES/"
-cp "$here/bundle-mods.mjs" "$here/shared/serifs.js" "$from/" && mv "$from/serifs.js" "$from/shared/"
+cp "$here/bundle-mods.mjs" "$here/pieces.mjs" "$here/shared/serifs.js" "$from/" && mv "$from/serifs.js" "$from/shared/"
 for name in tc-one tc-two; do printf '{ "name": "%s", "version": "0.1.21" }\n' "$name" > "$from/mods/$name/mod.json"; done
 printf '#!/bin/bash\n[ "$1" != --version ] || echo "herdr-app 0.1.21"\n' > "$tmp/bin/herdr-app"
 chmod +x "$tmp/bin/herdr-app"
@@ -96,6 +96,80 @@ red="$(code red)" blue="$(code blue)"
 [ -n "$red" ] && [ "$red" = "$blue" ] || fail "a new color leaves what was read of the docs as it is; got: $red and $blue"
 printf 'import { color } from "./shared/looks.js";\nexport const reads = (doc) => [color, doc];\n' > "$fork/mods/tc-docs/read.js"
 [ "$(code blue)" != "$blue" ] || fail "code that reads a doc another way has another name; got: $blue"
+
+# A long panel goes in as pieces, before its main.js, and the panels on screen are asked to read those of a panel that changed.
+printf 'export const used = "used by both";\nexport const spare = "changed";\n' > "$from/shared/both.js"
+long() { # long <name> <word>: a file of 70KB that says the word
+  printf 'import { used } from "./shared/both.js";\nexport const %s = () => [used, "%s"];\nexport const %sText = "%s";\n' "$1" "$2" "$1" "$(head -c 70000 /dev/zero | tr '\0' x)" > "$from/mods/tc-two/$1.js"
+}
+long left one && long right one
+printf 'import { left, leftText } from "./left.js";\nimport { right, rightText } from "./right.js";\nimport { aside, asideText } from "./shared/aside.js";\nexport default class { a = [left(), right(), aside, leftText.length + rightText.length + asideText.length]; }\n' > "$from/mods/tc-two/main.js"
+printf 'export const aside = "aside";\nexport const asideText = "%s";\n' "$(head -c 70000 /dev/zero | tr '\0' y)" > "$from/shared/aside.js"
+printf 'import { appendFileSync } from "node:fs";\nimport { existsSync, readdirSync } from "node:fs";\nconst its = process.argv.at(-1).split("=");\nappendFileSync("%s", [its[0], readdirSync(its[1]).length, readdirSync(process.argv[2] + "/mods/tc-two/.pieces").length].join(" ") + "\\n");\n' "$(cygpath -m "$tmp/ahead" 2>/dev/null || echo "$tmp/ahead")" > "$from/read-ahead.mjs"
+cut="$(run)"
+pieces() { ls "$to/tc-two/.pieces" 2>/dev/null | wc -l | tr -d ' '; }
+[ "$(pieces)" = 3 ] || fail "a long panel is in pieces; got: $(pieces) $cut"
+[ "$(cat "$tmp/ahead")" = "tc-two 3 3" ] || fail "they're there when the panels are asked to read them, and only for the one that changed; got: $(cat "$tmp/ahead")"
+shows() { (cd "$to/tc-two" && cp main.js main.mjs && node -e 'import("./main.mjs").then(({ default: One }) => console.log(JSON.stringify(new One().a)))'; rm -f main.mjs); }
+[ "$(shows)" = '[["used by both","one"],["used by both","one"],"aside",210000]' ] || fail "and it does what it did in one; got: $(shows)"
+before="$(ls "$to/tc-two/.pieces")"
+long right two
+run > /dev/null
+[ "$(pieces)" = 3 ] && [ "$(ls "$to/tc-two/.pieces")" != "$before" ] || fail "a change takes the old piece out; got: $(ls "$to/tc-two/.pieces")"
+rm "$tmp/ahead"
+one="$to/tc-two/.pieces/$(ls "$to/tc-two/.pieces" | head -n 1)"
+good="$(cat "$one")"
+: > "$one"
+run > /dev/null
+[ "$(cat "$one")" = "$good" ] || fail "a damaged piece is put right"
+[ ! -f "$tmp/ahead" ] || fail "with nothing new nobody is asked; got: $(cat "$tmp/ahead")"
+# An old piece that another program has open stays till the next install, and doesn't end this one.
+(
+  set -e
+  aside="$tmp/held"
+  mkdir -p "$aside"
+  echo none.js > "$aside/tc-two.pieces"
+  rm() { return 1; }
+  drop_herdr_pieces tc-two
+  echo on > "$aside/went"
+)
+[ -f "$tmp/held/went" ] && [ "$(pieces)" = 3 ] || fail "a piece that's held open doesn't end the install"
+# With a disk that takes no more, the panel stays the one it was, whole.
+long right three
+was="$(cat "$to/tc-two/main.js")"
+if (
+  cp() { case "$*" in *.pieces*) return 1 ;; *) command cp "$@" ;; esac; }
+  run
+) > /dev/null 2>&1; then fail "an install that couldn't put a piece in says so"; fi
+[ "$(cat "$to/tc-two/main.js")" = "$was" ] && [ "$(shows)" = '[["used by both","one"],["used by both","two"],"aside",210000]' ] || fail "and leaves the panel as it was; got: $(shows)"
+# One that's new here isn't a folder of pieces alone while the others are read, which Herdr would lay out beside the panes.
+rm -rf "$to/tc-two"
+printf 'import { existsSync } from "node:fs";\nif (existsSync(process.argv[2] + "/mods/tc-two")) console.error("too soon");\n' > "$from/read-ahead.mjs"
+long left four
+cp -R "$from/mods/tc-one" "$tmp/one.kept"
+printf '\nexport const more = "%s";\n' "$(date)" >> "$from/mods/tc-one/main.js"
+said="$(run 2>&1)"
+case "$said" in *"too soon"*) fail "a new panel's folder comes with all that's in it; got: $said" ;; esac
+[ "$(shows)" = '[["used by both","four"],["used by both","three"],"aside",210000]' ] || fail "and it's whole; got: $(shows)"
+rm -rf "$from/mods/tc-one" && mv "$tmp/one.kept" "$from/mods/tc-one"
+printf 'export default class { a = 1; }\n' > "$from/mods/tc-two/main.js"
+run > /dev/null
+[ ! -d "$to/tc-two/.pieces" ] || fail "a panel that got short has no pieces left; got: $(ls -a "$to/tc-two")"
+
+printf 'import { used } from "./shared/both.js";\nexport default class { a = used; }\n' > "$from/mods/tc-two/main.js"
+
+# Code that's hard to cut says the same afterwards, in pieces or as the one file it was.
+mkdir -p "$tmp/odd/herdr-app/shared"
+cp "$here/bundle-mods.mjs" "$here/pieces.mjs" "$tmp/odd/herdr-app/"
+cp "$here/shared/serifs.js" "$tmp/odd/herdr-app/shared/"
+odd="$(cygpath -m "$tmp" 2>/dev/null || echo "$tmp")"
+node "$here/test/odd-panels.mjs" write "$odd/odd"
+(cd "$tmp/odd" && "$here/../.github/bun.sh" herdr-app/bundle-mods.mjs herdr-app "$odd/odd-out") > /dev/null 2>&1 || fail "odd panels go in too"
+said="$(node "$here/test/odd-panels.mjs" check "$odd/odd" "$odd/odd-out" 2>&1)" || fail "odd panels say the same once they're in; got: $(printf '%s' "$said" | grep -m 3 -E 'Error|^[+-]')"
+
+# Each of ours is whole once it's cut, and its next copy reads nothing again.
+said="$(cd "$here/.." && .github/bun.sh herdr-app/bundle-mods.mjs herdr-app "$tmp/ours" 2>&1)" && [ -z "$said" ] || fail "all our panels can be cut; got: $said"
+said="$(node "$here/test/cut-panels.mjs" "$(cygpath -m "$tmp/ours" 2>/dev/null || echo "$tmp/ours")" 2>&1)" || fail "all our panels are whole; got: $(printf '%s' "$said" | head -n 12)"
 
 # One that Bun can't read leaves no panel half done.
 printf 'export const used = ;\n' > "$from/shared/both.js"

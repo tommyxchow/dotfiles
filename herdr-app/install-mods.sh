@@ -129,7 +129,51 @@ move_herdr_files() {
   set --
   for file in $files; do if [ "$file" != main.js ] && [ -f "$from/$file" ]; then set -- "$@" "$from/$file"; fi; done
   if [ $# -gt 0 ]; then mv -f "$@" "$to/" || return; fi
+  if [ -d "$from/.pieces" ]; then { rm -rf "$to/.pieces" && mv "$from/.pieces" "$to/"; } || return; fi
   if [ -f "$from/main.js" ]; then mv -f "$from/main.js" "$to/"; fi
+}
+# Puts the new pieces of the panels $2... in, each at once, and has the panels on screen read those of the ones whose code is new, which are in $1.
+# One that can't be put in fails, or the panel would ask for it in vain.
+# Sets PIECES_READ to the panels that have, as " one another ".
+PIECES_READ=""
+put_herdr_pieces() {
+  local new="$1" name piece
+  PIECES_READ=""
+  shift
+  [ -n "$BUNDLED_FROM" ] || return 0
+  set -- "$@" --
+  while [ "$1" != -- ]; do
+    name="$1" && shift
+    [ -d "$BUNDLED_FROM/$name/.pieces" ] || continue
+    ls "$BUNDLED_FROM/$name/.pieces" > "$new/$name.pieces" || return
+    # Herdr puts a folder with no mod.json yet beside the panes, so a panel that's new here gets its pieces right before its main.js.
+    if [ ! -f "$HERDR_APP_DIR/mods/$name/main.js" ]; then
+      cp -R "$BUNDLED_FROM/$name/.pieces" "$new/$name/" || return
+      continue
+    fi
+    mkdir -p "$HERDR_APP_DIR/mods/$name/.pieces" || return
+    [ ! -f "$new/$name/main.js" ] || set -- "$@" "$name=$BUNDLED_FROM/$name/.pieces"
+    for piece in "$BUNDLED_FROM/$name/.pieces"/*.js; do
+      cmp -s "$piece" "$HERDR_APP_DIR/mods/$name/.pieces/${piece##*/}" && continue
+      cp "$piece" "$new/piece" || return
+      mv -f "$new/piece" "$HERDR_APP_DIR/mods/$name/.pieces/${piece##*/}" || return
+    done
+  done
+  shift
+  [ $# -gt 0 ] && command -v node >/dev/null 2>&1 || return 0
+  PIECES_READ=" $(node "$DOTFILES/herdr-app/read-ahead.mjs" "$HERDR_APP_DIR" "$@" | tr -d '\r' | tr '\n' ' ')" || PIECES_READ=""
+}
+# Takes out the pieces of panel $1 that its main.js no longer names. One that's all in one file again has none.
+drop_herdr_pieces() {
+  local folder="$HERDR_APP_DIR/mods/$1/.pieces" kept="" piece
+  [ -d "$folder" ] || return 0
+  if [ -f "$aside/$1.pieces" ]; then read_into kept "$aside/$1.pieces"; fi
+  kept=" ${kept//$'\n'/ } "
+  for piece in "$folder"/*.js; do
+    [ -f "$piece" ] || continue
+    case "$kept" in *" ${piece##*/} "*) ;; *) rm -f "$piece" 2>/dev/null || true ;; esac
+  done
+  rmdir "$folder" 2>/dev/null || true
 }
 # The files named after folder $1, one per line, each after those of them it imports, since
 # Herdr can reload between two copies and would miss a file or an export not there yet. In a
@@ -190,7 +234,7 @@ prune_herdr_mod_files() {
     target="$HERDR_APP_DIR/mods/$1/$file"
     case "$file" in "" | */* | gpui-kit.d.ts | jsconfig.json | badge.mjs) continue ;; esac
     if [ -f "$target" ] && [ ! -e "$MODS_FROM/herdr-app/mods/$1/$file" ]; then
-      rm -f "$target"
+      rm -f "$target" 2>/dev/null || true
       printf "  PRUNE %s (no longer in the repo)\n" "$target"
     fi
   done
@@ -232,7 +276,7 @@ fonts/SourceSerif4-BoldItalic.ttf 2589954389
 themes/flexoki-dark.json 4081657417 1916941499 2289847291 377687208 1579376970 923435329 1149315919
 themes/flexoki-light.json 1569632043 3919537162 1107047421 2618492813 213507001 278398452 4227824129 3520637226"
 copy_herdr_app_mods() {
-  local dir name file files from to src target shared same app_version mod_version dropped held="" ready=""
+  local dir name file files from to src target shared same app_version mod_version dropped held="" ready="" first=""
   local inside=0 folder folders json version='"version": *"([^"]*)"'
   if ! command -v herdr-app >/dev/null 2>&1; then
     printf "  SKIP  herdr-app mods (herdr-app not on PATH)\n"
@@ -319,27 +363,32 @@ copy_herdr_app_mods() {
     done
     ready="$ready $name"
   done
+  # The pieces of their code go in first, which loads nothing again, and the panels on screen read them ahead (read-ahead.mjs).
+  put_herdr_pieces "$aside" $ready || return
   # Their code loads again now, which stops Herdr's window for a moment. An answer on its way from Docs or the Inbox gets there first, and so
   # does the word you're typing: half a minute at most, and then it goes in anyway.
   if [ -n "$(find "$aside" -mindepth 2 -type f -name '*.js' ! -path "$aside/.one/*" 2>/dev/null | head -n 1)" ] && command -v node >/dev/null 2>&1; then
     node "$DOTFILES/herdr-app/fresh-engine.mjs" --sent ${PANELS_NOW:+--now} "$HERDR_APP_DIR" || true
   fi
-  # Only now, and all of them together, or Herdr's window stops once for each panel in turn.
+  # Only now. Those that read theirs ahead go in one after another, since each stops the window for a moment, and all of them at once for
+  # three times as long (2026-12-25). The others go in together, or the window would stop for each in turn.
   for name in $ready; do
     to="$HERDR_APP_DIR/mods/$name"
+    case "$PIECES_READ" in *" $name "*) [ -z "$first" ] || sleep 0.9; first=no ;; esac
     read_into shared "$aside/$name.shared"
     read_into files "$aside/$name.files"
     move_herdr_files "$aside/$name" "$to"
   done
   for name in $ready; do
     to="$HERDR_APP_DIR/mods/$name"
+    drop_herdr_pieces "$name"
     # Last, once main.js no longer asks for them.
     read_into shared "$aside/$name.shared"
     shared=" ${shared//$'\n'/ } "
     for target in "$to/shared"/*.js; do
       [ -f "$target" ] || continue
       case "$shared" in *" ${target##*/} "*) continue ;; esac
-      rm -f "$target"
+      rm -f "$target" 2>/dev/null || true
       if [ -n "$BUNDLED_FROM" ] && [ -f "$from/shared/${target##*/}" ]; then inside=$((inside + 1)); else printf "  PRUNE %s (no longer imported)\n" "$target"; fi
     done
     # The same for its own files, of which only those that are the repo's go.
@@ -350,7 +399,7 @@ copy_herdr_app_mods() {
         file="${target##*/}"
         [ -f "$target" ] && [ -f "$from/mods/$name/$file" ] || continue
         case "$files" in *" $file "*) continue ;; esac
-        rm -f "$target"
+        rm -f "$target" 2>/dev/null || true
         inside=$((inside + 1))
       done
     fi

@@ -1,0 +1,178 @@
+// Cuts a panel's one file (bundle-mods.mjs) in pieces of about 100KB, so an update can be read a piece at a time.
+//
+// Herdr reads all of a panel's code in one go before a line of it runs, on the thread that draws its window: about 0.3 seconds for Docs and
+// 0.2 for the sidebar, and running it takes 10ms (2026-12-25). It reads a file a panel imports while it runs in the same way, so each piece
+// is a file with one function in it, and a panel's main.js only calls them. What a function is stays in the memory all panels share, so the
+// copy on screen gets the next one's pieces ahead, one after another (shared/read-ahead.js), and the swap finds them there. Each copy
+// calls them itself, so none has what another kept in a variable.
+//
+// They're in a folder whose name starts with a dot, since Herdr loads a panel again for a change to any other file of it.
+
+import { Transpiler, hash } from "bun";
+
+export const PIECES = ".pieces";
+const LARGE = 100_000; // About 17ms to read. One file of ours can be larger, and is a piece of its own.
+const NAME = /[A-Za-z_$][\w$]*/g;
+
+// The files in `order`, which is the one they run in, in groups with none that imports a file of a later one. So files that import each other in a
+// circle are in one, with all that runs between them. `inputs` is what the bundler says each imports.
+function grouped(order, inputs) {
+  const at = new Map(order.map((file, i) => [file, i])),
+    groups = [[]];
+  // The furthest down of those it imports, also by way of files with no code of their own.
+  const reach = (file, seen = new Set()) => {
+    if (seen.has(file)) return 0;
+    seen.add(file);
+    return Math.max(0, ...(inputs[file]?.imports ?? []).map(({ path }) => at.get(path) ?? reach(path, seen)));
+  };
+  let last = 0;
+  order.forEach((file, i) => {
+    groups.at(-1).push(file);
+    last = Math.max(last, reach(file));
+    if (last <= i && i < order.length - 1) groups.push([]);
+  });
+  return groups;
+}
+
+const code = new Transpiler({ loader: "js" });
+// What a part of the code names at its top. Each such line starts with one of these words, and the parser says what it names.
+const named = (text) =>
+  code.scan(text.replace(/^(?=(?:async function|function|class|var|let|const)\b)/gm, "export ")).exports;
+
+// `import { a as b } from "herdr";` as [the module, what's taken of it, its name here], for each it takes.
+function takes(line) {
+  const [, all, one, list, from] = /^import (?:\* as ([\w$]+)|([\w$]+)|\{([^}]*)\}) from "([^"]+)";$/.exec(line) ?? [];
+  if (!from) throw new Error(`An import that can't be cut: ${line}`);
+  if (all) return [[from, "*", all]];
+  if (one) return [[from, "default", one]];
+  return list
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => [from, ...(/^([\w$]+) as ([\w$]+)$/.exec(part)?.slice(1) ?? [part, part])]);
+}
+
+// The first name a file of ours exports that it can give another value later, or undefined. In the bundle every one looks like that.
+export function turning(source) {
+  const left = new Set(code.scan(source.replace(/^export (?=(?:let|var)\b)/gm, "")).exports),
+    // Those in an `export { a as b }`, by their name in the file, and what's in a `let` at its top, which goes on while the lines are indented.
+    listed = [...source.matchAll(/^export \{([^}]*)\}(?! from)/gm)]
+      .flatMap(([, list]) => list.split(","))
+      .map((one) => one.trim().split(" as ")[0]),
+    lets = new Set((source.match(/^(?:let|var)\b.*(?:\n(?:[ \t}\])].*|))*/gm) ?? []).flatMap((one) => one.match(NAME))),
+    made = [...source.matchAll(/^export (?:default )?(?:async )?(?:function\*?|class) ([\w$]+)/gm)].map(
+      ([, name]) => name,
+    ),
+    // `f = ...` on its own, and not in a list of consts or among the parameters of another function.
+    changes = (name) => new RegExp(`(?:[;{}]|=> \\(?)\\s*${name.replaceAll("$", "\\$")}\\s*=(?![=>])`).test(source);
+  return (
+    code.scan(source).exports.find((name) => !left.has(name)) ??
+    listed.find((name) => lets.has(name) || changes(name)) ??
+    made.find(changes)
+  );
+}
+
+// { main, pieces }, where `pieces` has each one's text by its file's name. `text` is the bundled panel `mod` and `inputs` what went into it.
+export function cut(mod, text, inputs) {
+  const imports = [],
+    gives = new Map(), // What main.js exports, each with its name in here.
+    byFile = new Map(); // The code of each, in the order it runs.
+  const body = text.replace(/^export \{([^}]*)\};\n?$/m, (_, list) => {
+    for (const one of list.split(",")) {
+      const [name, as = name] = one.trim().split(" as ");
+      gives.set(as, name);
+    }
+    return "";
+  });
+  // A line in a string can look like one of these, and what's in it would go missing or somewhere else.
+  const looks = (what) => {
+    throw new Error(`${mod} has a line that only looks like ${what}`);
+  };
+  let file = null,
+    lines = 0,
+    under = false; // Whether nothing but imports came since the file's name.
+  for (const line of body.match(/^import\b(?!\()[^;]*;\n|.*\n|.+$/gm)) {
+    const name = /^\/\/ (.+)\n$/.exec(line)?.[1];
+    if (name && inputs[name]) {
+      file = name;
+      under = true;
+    } else if (/^import\b(?!\()/.test(line)) {
+      if (!under) looks("an import");
+      imports.push(...takes(line.trim()));
+      lines++;
+    } else if (under && !line.trim()) continue;
+    else if (!file) throw new Error(`${mod} has code of no file`);
+    else {
+      if (under && byFile.has(file)) looks(`the start of ${file}`);
+      byFile.set(file, (byFile.get(file) ?? `// ${file}\n`) + line);
+      under = false;
+    }
+  }
+  const all = [...byFile.values()].join("");
+  if (!gives.has("default") || code.scan(all).exports.length) looks("an export");
+  if (code.scanImports(text).filter(({ kind }) => kind === "import-statement").length !== lines) looks("an import");
+  if (/\bimport\.meta\b/.test(all)) throw new Error(`${mod} asks where its own file is`);
+  // What one piece gives another is copied over once, so a later change of it would stay where it's made.
+  const turns = [...byFile.keys()].find((one) => inputs[one]?.turns);
+  if (turns) throw new Error(`${turns} gives something that can change: ${inputs[turns].turns}`);
+  const pieces = [];
+  for (const group of grouped([...byFile.keys()], inputs)) {
+    const its = group.map((one) => byFile.get(one)).join("");
+    if (pieces.length && pieces.at(-1).length + its.length <= LARGE) pieces[pieces.length - 1] += its;
+    else pieces.push(its);
+  }
+  const names = pieces.map(named),
+    uses = pieces.map((piece) => new Set(piece.match(NAME))),
+    from = [...new Set(imports.map(([one]) => one))],
+    made = {};
+  const odd = [...names.flat(), ...imports.map(([, , here]) => here)].find((name) => !/^[\w$]+$/.test(name));
+  if (odd) throw new Error(`${mod} has a name other than in plain letters: ${odd}`);
+  const files = pieces.map((piece, i) => {
+    const theirs = from.flatMap((one, k) => {
+        const its = imports.filter(([where, , here]) => where === one && uses[i].has(here));
+        const whole = its
+            .filter(([, what]) => what === "*")
+            .map(([, , here]) => `  const ${here} = $theirs[${k}]["*"];\n`),
+          some = its.filter(([, what]) => what !== "*").map(([, what, here]) => `${what}: ${here}`);
+        return [...whole, ...(some.length ? [`  const { ${some.join(", ")} } = $theirs[${k}];\n`] : [])];
+      }),
+      before = names.slice(0, i).flatMap((list) => list.filter((name) => uses[i].has(name))),
+      after = names[i].filter(
+        (name) => uses.slice(i + 1).some((all) => all.has(name)) || [...gives.values()].includes(name),
+      );
+    const says = `export default function ($theirs, $ours) {
+${theirs.join("")}${before.length ? `  const { ${before.join(", ")} } = $ours;\n` : ""}${piece}Object.assign($ours, { ${after.join(", ")} });
+}
+`;
+    code.scan(says); // It throws on what can't run, like a name that's there twice.
+    const name = `${mod}-${hash(says).toString(36)}.js`;
+    made[name] = says;
+    return name;
+  });
+  // By its name, so that one Herdr no longer has fails as the panel starts, where the install's check sees it.
+  const theirs = from.map((one, k) =>
+    [...new Set(imports.filter(([where]) => where === one).map(([, what]) => what))].map((what, i) => [
+      what,
+      `theirs${k}_${i}`,
+    ]),
+  );
+  const main = `// The panel ${mod}, whose code is in the files named here. herdr-app/pieces.mjs says why.
+${from.flatMap((one, k) => theirs[k].map(([what, name]) => `import ${what === "*" ? `* as ${name}` : `{ ${what} as ${name} }`} from ${JSON.stringify(one)};`)).join("\n")}
+
+const all = (globalThis.tcPieces ??= { made: new Map(), of: {} }),
+  read = (name) => import(\`./${PIECES}/\${name}\`).then((piece) => piece.default),
+  names = ${JSON.stringify(files, null, 2)};
+all.of[${JSON.stringify(mod)}] = { names, read };
+const theirs = [
+${theirs.map((its) => `    { ${its.map(([what, name]) => `${JSON.stringify(what)}: ${name}`).join(", ")} },\n`).join("")}  ],
+  ours = {};
+for (const name of names) {
+  if (!all.made.has(name)) all.made.set(name, await read(name));
+  all.made.get(name)(theirs, ours);
+}
+const { ${[...gives].map(([as, name]) => `${name}: ${as === "default" ? "Panel" : as}`).join(", ")} } = ours;
+export { ${[...gives.keys()].map((as) => (as === "default" ? "Panel as default" : as)).join(", ")} };
+`;
+  code.scan(main);
+  return { main, pieces: made };
+}

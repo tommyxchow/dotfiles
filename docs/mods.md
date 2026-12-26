@@ -522,8 +522,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   - **Each panel goes in as one file**, which `herdr-app/bundle-mods.mjs` makes of it at an install with the Bun that `.bun-version` pins, and
     without one it goes in as the files it is. Herdr reads, hashes and looks up a file again at every line that imports it, while the
     window waits, and a panel has 400 to 1,500 of those: the first press on Changes took 1.1 to 1.8 seconds and now takes 0.09 (12/25).
-    Only a panel whose own code came out different is loaded again. A trace names a line of the installed `main.js`, and the nearest
-    `// herdr-app/…` over that line is the file it's from. The installed folder has beside it only what's read by name: pictures,
+    Only a panel whose own code came out different is loaded again. That one file is then cut in pieces of about 100KB (`pieces.mjs`), in the
+    `.pieces` folder beside a short `main.js` that names them. A trace names a piece and a line, and the nearest `// herdr-app/…` over that
+    line is the file it's from. The installed folder has beside it only what's read by name: pictures,
     `link.js`, and the scripts Node runs with what they import. `win.mjs` and `try.sh` still put in every file, and `stress.mjs` one.
   - **A panel's next copy starts with what the last one knew** (`shared/carry-on.js`), since an update used to empty the Inbox and Home for
     about four seconds and push all under them up and back (12/25). What a view reads as it starts and shows on its first draw goes over with
@@ -537,8 +538,14 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   - **A scrolled page or list starts at its top in the next copy**, since Herdr gives a new scroll there and takes a place only a frame later.
     So the copy calls `staysDown` with the old scroll as it starts, or `staysAt` with a place it noted, and its list has `down(scroll)` as
     its first children (`shared/stays-down.js`). That draws the first frame shifted, and the page says it's where it was from the start.
-  - **An install stops the window for about a second**, since each panel with a changed file loads all its code again. So
-    `./install.sh` puts every panel in at once, as soon as it has them ready and nobody has pressed a key or moved the pointer for three
+  - **An install stops the window for 0.12 to 0.34 seconds at most in one go, and for 0.5 to 0.7 when the engine starts afresh** (twenty
+    updates in a private window, 2026-12-25). It was 0.4 to 1.7: Herdr reads all of a panel's code before a line of it runs, about 0.3 seconds
+    for Docs, and shorter code reads no faster. Now the panels on screen read the new pieces ahead, 10ms at a time (`shared/read-ahead.js`), and
+    then go in one after another. What the pieces make is new in each copy, so nothing a file keeps in a variable goes over. Two files that
+    import each other are in one piece with all that runs between them, so keep circles small, and split a file before it gets past 250KB. No
+    file exports a `let` that changes later, or its panel goes in as one file: give out a function that says it. `pieces.mjs` names whatever
+    can't be cut, and the bundler's test fails then.
+    `./install.sh` puts the panels in as soon as it has them ready and nobody has pressed a key or moved the pointer for three
     seconds, 30 at most. `--now` doesn't wait for that. Never have an update wait for others to go in with: that was tried for an hour on
     2026-12-25 and Tommy turned it down.
   - **A mark that turns is cheap in one place only**, about 3ms a step (seven agents at work, 2026-12-22): in the mod's own view, with no `Popup` (a closed one counts),

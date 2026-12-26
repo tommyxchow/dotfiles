@@ -13,6 +13,7 @@
 import { Transpiler, build, hash, write } from "bun";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { PIECES, cut, turning } from "./pieces.mjs";
 
 // What Herdr itself starts of a panel: the panel, and what opens a file pressed in a terminal, which some have.
 const STARTS = ["main.js", "link.js"];
@@ -51,10 +52,13 @@ export async function sameCode(docs, find) {
 }
 // `find` gives where a shared file is by its name, since a panel finds them in a folder of its own that only an install makes. Those in
 // `apart` are only named in what comes out, without their code.
-export async function bundled(entry, find, define = {}, apart = []) {
-  const { logs, outputs, success } = await build({
+export const bundled = async (...asked) => (await bundle(...asked)).text;
+// { text, inputs }, where `inputs` has what each file that went into it imports.
+async function bundle(entry, find, define = {}, apart = []) {
+  const { logs, metafile, outputs, success } = await build({
     entrypoints: [entry],
     format: "esm",
+    metafile: true,
     packages: "external", // Herdr's own: "herdr", "gpui-kit" and the rest.
     throw: false,
     define,
@@ -77,7 +81,30 @@ export async function bundled(entry, find, define = {}, apart = []) {
       logs.map(({ message, position: at }) => (at ? `${at.file}:${at.line}: ${message}` : message)).join("\n"),
     );
   // Each file is named over its part, by where it is. My own custom.js is in a folder with another name at each install.
-  return (await outputs[0].text()).replace(/^\/\/ .*\/custom\.js$/gm, "// herdr-app/custom.js");
+  const named = (file) => file.replace(/^.*\/custom\.js$/, "herdr-app/custom.js"),
+    text = (await outputs[0].text()).replace(/^\/\/ (.*\/custom\.js)$/gm, (_, file) => `// ${named(file)}`),
+    inputs = Object.fromEntries(
+      Object.entries(metafile.inputs).map(([file, { imports }]) => [
+        named(file),
+        { imports: imports.map(({ path }) => ({ path: named(path) })), turns: turning(readFileSync(file, "utf8")) },
+      ]),
+    );
+  return { text, inputs };
+}
+// What a panel goes in as, by each file's name: main.js, and its pieces where it's long enough to have more than one. One that can't be cut
+// is one file, and `says` has why.
+export async function panelFiles(mod, entry, find, define) {
+  const { text, inputs } = await bundle(entry, find, define);
+  try {
+    const { main, pieces } = cut(mod, text, inputs),
+      names = Object.keys(pieces);
+    if (names.length < 2) return { files: { "main.js": text } };
+    return {
+      files: { "main.js": main, ...Object.fromEntries(names.map((name) => [`${PIECES}/${name}`, pieces[name]])) },
+    };
+  } catch (e) {
+    return { files: { "main.js": text }, says: `${mod} is read in one go: ${e.message}` };
+  }
 }
 
 // What goes in beside each panel's one file, by the panel's name: { files, shared }, the names of its own files and of the shared ones.
@@ -122,8 +149,14 @@ if (import.meta.main && process.argv[2] === "--here") {
     findFor = (file) => (name) => join(dirname(file), "shared", name),
     docs = files.find((file) => basename(dirname(file)) === "tc-docs") ?? files[0],
     define = await sameCode(dirname(docs), findFor(docs)),
-    said = await Promise.all(files.map((file) => bundled(file, findFor(file), define)));
-  await Promise.all(files.map((file, i) => write(file, said[i])));
+    said = await Promise.all(files.map((file) => panelFiles(basename(dirname(file)), file, findFor(file), define)));
+  await Promise.all(
+    said.flatMap(({ files: its }, i) =>
+      Object.entries(its).map(([name, text]) =>
+        write(name === "main.js" ? files[i] : join(dirname(files[i]), name), text),
+      ),
+    ),
+  );
 } else if (import.meta.main) {
   const [from, to, custom] = process.argv.slice(2).map((path) => path && resolve(path)),
     mods = join(from, "mods"),
@@ -133,9 +166,13 @@ if (import.meta.main && process.argv[2] === "--here") {
   const define = await sameCode(join(mods, "tc-docs"), find).catch(() => ({})); // What's wrong with a file is said below.
   const said = await Promise.allSettled(
     names.flatMap((name) =>
-      STARTS.filter((file) => existsSync(join(mods, name, file))).map(async (file) =>
-        write(join(to, name, file), await bundled(join(mods, name, file), find, define)),
-      ),
+      STARTS.filter((file) => existsSync(join(mods, name, file))).map(async (file) => {
+        const entry = join(mods, name, file);
+        if (file !== "main.js") return write(join(to, name, file), await bundled(entry, find, define));
+        const { files, says } = await panelFiles(name, entry, find, define);
+        if (says) console.log(says);
+        await Promise.all(Object.entries(files).map(([one, text]) => write(join(to, name, one), text)));
+      }),
     ),
   );
   for (const [name, { files, shared }] of besides(mods, names, find)) {

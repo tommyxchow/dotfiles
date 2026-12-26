@@ -95,6 +95,8 @@ async function status(app) {
   }
 }
 
+export const isOpen = async (app) => Boolean(await status(app));
+
 const REOPEN = "close Herdr's window and open it again, which leaves every terminal running";
 
 export async function freshEngine(app, { now = false, platform = process.platform, ...its } = {}) {

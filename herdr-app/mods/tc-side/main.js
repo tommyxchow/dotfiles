@@ -96,6 +96,7 @@ import { Usage } from "./usage-foot.js";
 import { saveErrors } from "./shared/error-log.js";
 import { BEAT_MS, asksFor, beat, counts, job, saveDraws } from "./shared/stalls.js";
 import { tendEngine } from "./shared/fresh-engine.js";
+import { tendPieces } from "./shared/read-ahead.js";
 import { CLEAR_MS, clearBetween } from "./clearing.js";
 import { TOP, TopHeading, UNDER as TOP_UNDER } from "./top-heading.js";
 import { SpaceList } from "./spaces.js";
@@ -307,6 +308,7 @@ export default class SheetSide extends View {
           saveErrors();
           saveDraws();
           tendEngine(cx);
+          tendPieces(cx);
         });
       }
     }
