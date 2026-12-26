@@ -1510,9 +1510,9 @@ export default class Docs extends View {
     // A save in the middle of an answer closing up waits for it, since the page it brings would cut that short.
     try {
       if (playing()) await cx.sleep(playing());
-      const wait = () => {
+      const wait = (ms = 1) => {
         this.askedAt = Date.now(); // One that still waits its turn is coming, and trying again beside it would pile them up.
-        return cx.sleep(this.motion.scrolling() ? SCROLLED : 1);
+        return cx.sleep(this.motion.scrolling() ? SCROLLED : ms);
       };
       // What changed in the open doc is worked out here, or the draw that brings it would do it.
       const ready = async (docs) => {

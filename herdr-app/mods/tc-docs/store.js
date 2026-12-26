@@ -209,11 +209,12 @@ const STUCK = 5000,
 let firstAt = null, // When the first read last got on, while there's one.
   firstFrom = 0,
   overtaken = 0; // How many stopped getting on before it.
-export async function loadDocs(wait = async () => {}, { opens = false, meanwhile = async (_docs) => {} } = {}) {
+const LOOK = 16; // How often one that waits for another's first read looks, a frame. At each millisecond that was all it did.
+export async function loadDocs(wait = async (_ms = 1) => {}, { opens = false, meanwhile = async (_docs) => {} } = {}) {
   const had = held.latest,
     together = opens && firstAt !== null && Date.now() - firstFrom < TOGETHER;
   // Never on a promise the panel that reads keeps: what comes after one goes on with that panel's storage (`hear` in tell.js).
-  while (!held.latest && firstAt !== null && Date.now() - firstAt < STUCK * 2 ** overtaken) await wait();
+  while (!held.latest && firstAt !== null && Date.now() - firstAt < STUCK * 2 ** overtaken) await wait(LOOK);
   if (held.latest && together) return held.latest;
   if (held.latest) {
     if (!had) await meanwhile(held.latest);

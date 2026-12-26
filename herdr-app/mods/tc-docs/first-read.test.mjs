@@ -18,10 +18,12 @@ const cx = {
   timer: { every() {}, after() {} },
 };
 
-test("a page that opens while the docs are first read goes to your place as they land", async (t) => {
+test("a page that opens while the docs are first read looks for them once a frame, and goes to your place as they land", async (t) => {
   const docs = { "report.md": "# The report\n\nWords.\n", "asks.md": "# Pick a font\n\nWords.\n" },
     come = [],
-    went = [];
+    went = [],
+    slept = [],
+    its = { ...cx, sleep: (ms) => (slept.push(ms), settle()), spawn: (fn) => void fn(its) };
   host.reset({
     appHome: tempFolder("first-read-"),
     window: { platform: "macos", visible: true },
@@ -43,9 +45,10 @@ test("a page that opens while the docs are first read goes to your place as they
   t.after(() => (Date.now = now));
   Date.now = () => now() + 600; // Past the moment in which pages share one read.
   second.resume = (doc) => went.push([doc.title, come.length]);
-  second.init(null, cx);
+  second.init(null, its);
   second.active = "~/.claude/plans/report.md";
-  await settle();
+  for (let i = 0; i < 40; i++) await settle();
+  assert.deepEqual([slept.length > 20, ...new Set(slept.slice(5))], [true, 16], "and not at each millisecond");
   come[0]();
   for (const until = performance.now() + 4000; !went.length && performance.now() < until;) await settle();
   assert.deepEqual(went[0], ["The report", 1]); // Before its own read of them starts.
