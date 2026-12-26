@@ -1,64 +1,92 @@
-// What one of them does now and then on the hills with nobody pointing at them (town-roam.js): what it does at its work, once (shared/animal-moves.js), or
-// for the few here something that takes longer or needs more room. It's a few drawings, `animal-tiger-leaps.svg` and so on in tc-docs, each `ms` long.
+// What an animal does on the hills (town-crew.js, town-roam.js), each as a few of the drawings its sheet has (herdr-app/pets.mjs), `ms` long each. An entry is a
+// drawing, or [drawing, how far on, how far up] in cells, and it's back where it stood at the end. No Herdr imports, so Node can test it.
 //
-// To add one: draw its frames on the grid of shared/animals.js, and say there where the head is if that moves.
+// To change what one does, change its line. Its large self on Home has its own in shared/animal-moves.js.
 
-import { MOVES, drawingsOf as drawingsIn, frameOf } from "./shared/animal-moves.js";
+import { frameOf } from "./shared/animal-moves.js";
 
+const [A, B] = ["works", "works-b"],
+  run = [A, [B, 2], [A, 4], [B, 5], [`${A}-left`, 4], [`${B}-left`, 2], `${A}-left`, "stands", "stands", "stands"],
+  now = (a, b, n = 1) => Array.from({ length: n }, () => [a, b]).flat();
+// At its work, over and over. One at rest is as in the first of them.
+export const MOVES = {
+  // Prowls, there and back.
+  tiger: {
+    ms: 280,
+    goes: [
+      A,
+      [B, 1],
+      [A, 2],
+      [B, 3],
+      [A, 4],
+      [A, 4],
+      [`${A}-left`, 4],
+      [`${B}-left`, 3],
+      [`${A}-left`, 2],
+      [`${B}-left`, 1],
+    ],
+  },
+  lion: { ms: 280, goes: [A, A, A, B, "stands", "stands"] }, // Roars.
+  elephant: { ms: 280, goes: [...now(A, B, 3), "stands", "stands"] }, // Sprays its back.
+  giraffe: { ms: 280, goes: [A, A, B, A, B, B] }, // Eats from a tree.
+  panda: { ms: 280, goes: [A, A, B, A, B, B] }, // Eats bamboo.
+  bear: { ms: 280, goes: [...now(A, B, 2), A, A] }, // Scratches its back.
+  wolf: { ms: 280, goes: [A, A, A, B, A, A, B, B] }, // Howls.
+  gorilla: { ms: 140, goes: [...now(A, B, 4), ...Array(6).fill(A)] }, // Beats its chest.
+  dog: { ms: 140, goes: [...now(A, B, 5), A, A, A, A] }, // Digs.
+  cat: { ms: 280, goes: [A, A, A, B, A, B] }, // Stalks a mouse.
+  dolphin: { ms: 280, goes: [A, B, "steps", "stands", "stands", "stands"] }, // Leaps, and dives back in.
+  whale: { ms: 280, goes: [...now(A, B, 2), "stands", "stands", "stands", "stands"] }, // Spouts.
+  zebra: { ms: 140, goes: run },
+  horse: { ms: 140, goes: run },
+  rhino: { ms: 140, goes: [...run, "stands", "stands", "stands"] },
+  fox: { ms: 280, goes: [[A, 0, 1], [B, 1], [B, 1], B, B, B] }, // Pounces.
+  koala: { ms: 280, goes: [A, A, B, B] }, // Climbs a trunk.
+  penguin: { ms: 280, goes: [...now(A, "stands", 3), "stands", "stands"] }, // Flaps.
+  seal: { ms: 280, goes: [...now(A, B, 2), B, B] }, // Tosses a fish.
+  raccoon: { ms: 280, goes: [A, B] }, // Washes what it found.
+  capybara: { ms: 280, goes: [A, A, B, B, B] }, // Grazes.
+  octopus: { ms: 280, goes: [A, A, B, B, A, "stands", "stands", "stands"] }, // Changes color.
+  narwhal: { ms: 280, goes: [A, A, B, B] }, // Lifts its tusk.
+};
+// What some do now and then in place of that.
 const OWN = {
-  // Stretches, low and then high.
-  cat: { ms: 280, goes: ["bows", "bows", "bows", "arches", "arches", "arches"] },
   // Chases its tail.
-  dog: { ms: 140, goes: Array.from({ length: 12 }, (_, i) => ["one", "two", "one-left", "two-left"][i % 4]) },
-  // Wags, pounces and walks back.
+  dog: {
+    ms: 140,
+    goes: now("stands", "faces", 1).concat(["stands-left", "bows-left"], now("stands", "faces"), [
+      "stands-left",
+      "bows-left",
+    ]),
+  },
+  // Pounces and walks back.
   tiger: {
     ms: 140,
     goes: [
-      "low",
-      "wags",
-      "low",
-      "wags",
-      ["leaps", 4, 3],
-      ["leaps", 9, 4],
-      ["leaps", 14, 2],
-      ["low", 16, 0],
-      ["low", 16, 0],
-      ["stands", 16, 0],
-      ["steps-left", 12, 0],
-      ["stands-left", 8, 0],
-      ["steps-left", 4, 0],
-      "stands-left",
+      ...["bows", "bows", "bows", ["stands", 3, 2], ["stands", 7, 3], ["stands", 11, 1], ["bows", 12], ["bows", 12]],
+      ...[["stands-left", 12], ["steps-left", 9], ["stands-left", 6], ["steps-left", 3], "stands-left"],
     ],
   },
   // A short charge.
   rhino: {
     ms: 140,
     goes: [
-      "low",
-      "low",
-      ["runs", 2, 0],
-      ["low", 5, 0],
-      ["runs", 9, 0],
-      ["low", 13, 0],
-      ["runs", 16, 0],
-      ["stands", 17, 0],
-      ["stands", 17, 0],
-      ["steps-left", 13, 0],
-      ["stands-left", 9, 0],
-      ["steps-left", 5, 0],
-      ["stands-left", 2, 0],
-      "stands",
+      ...["bows", "bows", [A, 2], [B, 5], [A, 8], [B, 11], ["stands", 12], ["stands", 12]],
+      ...[["stands-left", 12], ["steps-left", 9], ["stands-left", 6], ["steps-left", 3], "stands-left"],
     ],
   },
 };
-export const trickOf = (wears) => OWN[wears] ?? MOVES[wears] ?? null;
+// What any of them does once: glad that its work is done, and stretching as it wakes for more.
+const ONCE = {
+  joy: { ms: 140, goes: [...now("faces", ["faces", 0, 2], 2), ["faces", 0, 1], ...Array(5).fill("faces")] },
+  wakes: { ms: 280, goes: ["bows", "bows", "bows", "stands"] },
+};
+export const trickOf = (wears, what = "trick") => ONCE[what] ?? OWN[wears] ?? MOVES[wears] ?? null;
 // What the one called `wears` does at step `i` of it, as { as, on, up }, or null once that's over.
-export function trickAt(wears, i) {
-  const now = trickOf(wears)?.goes[i];
-  return now ? frameOf(now) : null;
+export function trickAt(wears, i, what) {
+  const its = trickOf(wears, what)?.goes[i];
+  return its ? frameOf(its) : null;
 }
-// Every drawing it takes, once each.
-export const drawingsOf = (wears) => drawingsIn(trickOf(wears));
 // How many cells to its right it goes, and whether that takes room beside it: more than there is between any two.
 export const farOf = (wears) => Math.max(0, ...(trickOf(wears)?.goes ?? []).map((one) => frameOf(one).on));
 export const goesFar = (wears) => farOf(wears) > 5;

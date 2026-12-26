@@ -1,9 +1,9 @@
 // What each animal does while its agent works: the dog digs, the wolf howls, the whale spouts. One thing each, that no other does, so who it is and
-// that it's at work both show with nothing in its hands. The first of its drawings is the one a still picture has, on Home and on the hills at rest.
-// Under the pointer the hills go through all of them (tc-side/town-crew.js), and Home does so once as an agent comes to a step (tc-docs/characters.js).
+// that it's at work both show with nothing in its hands. The first of its drawings is the one a still picture has, on Home, which goes through
+// all of them once as an agent comes to a step (tc-docs/characters.js). Its miniature on the hills does the same in fewer drawings (tc-side/town-tricks.js).
 //
 // An entry is a drawing of `animal-<name>-<drawing>.svg` in tc-docs, or [drawing, how far on, how far up] in cells of 2px, and each is there for `ms`,
-// in whole steps of the hills' clock. It's back where it stood at the end. No Herdr imports, so Node can test it.
+// in whole steps of 140. It's back where it stood at the end. No Herdr imports, so Node can test it.
 //
 // To change what one does, change its line. A new drawing is on the grid animals.js has, in the water for one that lives there.
 

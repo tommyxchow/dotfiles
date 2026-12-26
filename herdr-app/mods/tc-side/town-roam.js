@@ -8,23 +8,41 @@
 import { isAnimal } from "./shared/worn.js";
 import { LAND } from "./town-bay.js";
 import { chance } from "./town.js";
-import { drawingsOf, farOf, goesFar, trickAt, trickOf } from "./town-tricks.js";
+import { farOf, goesFar, trickAt, trickOf } from "./town-tricks.js";
 
 const CELL = 2;
-// Where one can stand, by its middle `x` in the cells of LAND (town-bay.js) and how far `up` its feet are. Two at once never overlap, and the row at the
-// front is under all of them. Where it `isSea` only those that live there are, and they're there before anywhere else.
+// Where one can stand, by its middle `x` in the cells of LAND (town-bay.js) and how far `up` its feet are. Two at once never overlap, as the pointer has 12 cells
+// to hit for each, and the row at the front is under all of them. Where it `isSea` only those that live there are, and they're there before anywhere else.
 export const SPOTS = {
-  field: { x: -102, up: 20 },
-  slope: { x: -74, up: 27 },
-  tree: { x: -16, up: 24 },
-  road: { x: 8, up: 25 },
-  summit: { x: 38, up: 40 },
-  shore: { x: 58, up: 26 },
-  bay: { x: 82, up: 36, isSea: true },
-  deep: { x: 104, up: 30, isSea: true },
-  far: { x: 136, up: 34, isSea: true },
+  meadow: { x: -122, up: 24 },
+  hedge: { x: -104, up: 29 },
+  field: { x: -84, up: 24 },
+  slope: { x: -70, up: 30 },
+  yard: { x: -55, up: 23 },
+  tree: { x: -41, up: 28 },
+  hollow: { x: -27, up: 22 },
+  path: { x: -13, up: 25 },
+  road: { x: 1, up: 29 },
+  bank: { x: 15, up: 22 },
+  rise: { x: 22, up: 38 },
+  bend: { x: 29, up: 25 },
+  summit: { x: 38, up: 41 },
+  grove: { x: 43, up: 22 },
+  ledge: { x: 52, up: 37 },
+  shore: { x: 57, up: 25 },
+  dune: { x: 71, up: 22 },
+  point: { x: 85, up: 24 },
+  cape: { x: 104, up: 23 },
+  end: { x: 121, up: 25 },
+  cove: { x: 65, up: 38, isSea: true },
+  bay: { x: 78, up: 37, isSea: true },
+  deep: { x: 91, up: 38, isSea: true },
+  swell: { x: 107, up: 36, isSea: true },
+  far: { x: 126, up: 38, isSea: true },
+  open: { x: 146, up: 34, isSea: true },
 };
 export const AT_SEA = new Set(["dolphin", "whale", "narwhal", "octopus", "seal", "penguin"]);
+const LATE = 30_000; // Later than that it's no longer news.
 const DIVES = 6; // Steps of the clock a dive takes, half of them where it goes down.
 export const OFTEN = {
   walks: 75_000, // From one walk or trick to the next, of whomever, and up to
@@ -34,26 +52,25 @@ export const OFTEN = {
 };
 export const PACE = { ms: 280, px: 6 }; // A step of a walk,
 const HURRY = { ms: 140, px: 10 }, // and of one that needs you.
-  ROOM = 46, // What each takes, with some air for what it does.
-  SWIMS = 38, // One of the sea takes no more than itself, so two have room in the bay at the width the sidebar usually is.
-  BODY = 44, // And beside one that takes a run. One that is
+  ROOM = 28, // What each takes, so the pointer finds one and not the next,
+  BODY = 28, // and beside one that takes a run. One that is
   CLEAR = 24, // this much higher is behind it, and not on it.
-  OUT = 44; // How far past an edge nobody is seen.
+  OUT = 24; // How far past an edge nobody is seen.
 
-// The spots in sight and clear of HQ, who is as tall as two and stands at the left, as { id, left, up } in px, where it's `wide` and has the land `aside` cells further to the left.
+// The spots in sight and clear of HQ, who is as tall as two and stands at the left, as { id, x, up } in px, where it's `wide` and has the land `aside` cells further to the left.
 export const spotsIn = (wide, aside, edge) =>
   Object.entries(SPOTS)
     .map(([id, { x, up, isSea = false }]) => ({
       id,
       isSea,
-      left: CELL * Math.round((wide / 2 - 15) / CELL + x - aside),
+      x: CELL * Math.round(wide / 2 / CELL + x - aside),
       up: up * CELL,
     }))
-    .filter(({ left, isSea }) => left >= edge + ROOM && left + (isSea ? SWIMS : ROOM) <= wide - edge);
+    .filter(({ x }) => x >= edge + ROOM / 2 && x <= wide - edge - ROOM / 2);
 
-// How high the land is under one at `left` there, so nobody walks through the air over a valley.
-export const landIn = (wide, aside) => (left) => {
-  const x = (left + 15 - wide / 2) / CELL + aside;
+// How high the land is under one whose middle is `at` there, so nobody walks through the air over a valley.
+export const landIn = (wide, aside) => (at) => {
+  const x = (at - wide / 2) / CELL + aside;
   return CELL * Math.floor(Math.max(LAND.front(x), LAND.domes(x)));
 };
 
@@ -61,11 +78,11 @@ export const asks = ({ state }) => ["blocked", "wrong"].includes(state);
 // Where one is after `i` steps from `from` to `to`, in whole cells: on a straight line, or on the `land` where that is lower.
 // One that dives is where it goes down and then where it comes up.
 const along = ({ from, to, n, i, isDive }, land) => {
-  if (isDive) return i < n / 2 ? { left: from.left, up: from.up } : to;
+  if (isDive) return i < n / 2 ? { x: from.x, up: from.up } : to;
   const part = Math.min(1, i / n),
     on = (a, b) => CELL * Math.round((a + (b - a) * part) / CELL);
-  const left = on(from.left, to.left);
-  return { left, up: Math.min(on(from.up, to.up), land(left)) };
+  const x = on(from.x, to.x);
+  return { x, up: Math.min(on(from.up, to.up), land(x)) };
 };
 
 export class Roam {
@@ -78,20 +95,21 @@ export class Roam {
     this.ran = new Set();
     this.outside = new Set();
     this.spots = [];
-    /** @type {(address: string) => { left: number, up: number }} */
-    this.home = () => ({ left: 0, up: 0 });
-    /** @type {(left: number) => number} */
+    /** @type {(address: string) => { x: number, up: number }} */
+    this.home = () => ({ x: 0, up: 0 });
+    /** @type {(x: number) => number} */
     this.land = () => Infinity;
     this.wide = null;
     this.nextAt = null;
     this.nth = 0;
     this.cuts = 0; // How often someone was stopped on the way, so what shows them is drawn again.
-    this.due = null; // Whose work just shipped, so it does its trick.
+    this.due = []; // What just happened to one of them, as { address, what, at }: a short `joy` as its work is done, or it `wakes` for more.
   }
   // The hills are gone. Who was out where is kept, and nobody walks in as they come back.
   stops() {
     this.lands();
-    this.nextAt = this.wide = this.due = null;
+    this.nextAt = this.wide = null;
+    this.due = [];
   }
   get goes() {
     return this.walks.size > 0 || this.trick !== null;
@@ -103,7 +121,7 @@ export class Roam {
     this.leaving.clear();
     this.trick = null;
   }
-  // Before each draw: `pets` are those there's a place for and `all` the addresses of everyone who runs, `home(address)` that place as { left, up }, and
+  // Before each draw: `pets` are those there's a place for and `all` the addresses of everyone who runs, `home(address)` that place as { x, up }, with `x` its middle, and
   // `spots` and `land` as above. With `may` whoever comes, goes or needs you walks, and else they're where they go to, but one that's on its way already
   // is left to it. With `still` nobody is on the way. The first ones are there already. Those `outside` have no place at the front, so they're
   // only ever out on the land, and whoever finds no room there isn't here.
@@ -143,8 +161,10 @@ export class Roam {
       if (this.at.has(address) || asks(pet) || !(isOut || AT_SEA.has(wears))) continue;
       // One that has a place at the front makes room for one that has none.
       const back =
-        isOut && !AT_SEA.has(wears) && !this.freeFor(pet, 0)
-          ? [...this.at.keys()].find((one) => !this.outside.has(one) && !AT_SEA.has(this.pets.get(one).wears))
+        isOut && !this.freeFor(pet, 0)
+          ? [...this.at.keys()].find(
+              (one) => !this.outside.has(one) && AT_SEA.has(this.pets.get(one).wears) === AT_SEA.has(wears),
+            )
           : null;
       if (back) {
         this.halts(back);
@@ -172,7 +192,7 @@ export class Roam {
         if (moves)
           this.sets(
             address,
-            stood.get(address) ?? { left: -OUT, up: home(address).up },
+            stood.get(address) ?? { x: -OUT, up: home(address).up },
             this.at.get(address) ?? null,
             pace,
           );
@@ -192,7 +212,7 @@ export class Roam {
         if (!this.pets.has(address) && !this.ran.has(address) && isAnimal(pet.wears)) {
           const from = stood.get(address);
           this.leaving.set(address, pet);
-          this.sets(address, from, null, PACE, { left: from.left < wide / 2 ? -OUT : wide + OUT, up: from.up });
+          this.sets(address, from, null, PACE, { x: from.x < wide / 2 ? -OUT : wide + OUT, up: from.up });
           if (!this.walks.has(address)) this.leaving.delete(address); // It had only just started to come in.
         }
   }
@@ -223,7 +243,7 @@ export class Roam {
   }
   sets(address, from, spot, { ms, px }, to = null) {
     const end = to ?? this.placeOf(address, spot),
-      far = Math.max(Math.abs(end.left - from.left), Math.abs(end.up - from.up));
+      far = Math.max(Math.abs(end.x - from.x), Math.abs(end.up - from.up));
     if (!far) return;
     const isDive = AT_SEA.has((this.pets.get(address) ?? this.leaving.get(address))?.wears);
     this.walks.set(address, { from, to: end, n: isDive ? DIVES : Math.ceil(far / px), i: 0, ms, spot, isDive });
@@ -231,51 +251,43 @@ export class Roam {
   placeOf(address, spot = this.at.get(address) ?? null) {
     return this.spots.find(({ id }) => id === spot) ?? this.home(address);
   }
-  // Where one is, as { left, up }, and how it's drawn where that isn't as it stands: `as` one of its drawings. `next` are the ones it will be in on its
-  // way. Herdr shows nothing for a drawing it still has to read, so each move has them read in its first step, where the animal stands as it did.
+  // Where one is, as { x, up }, and how it's drawn where that isn't as it stands: `as` one of its drawings.
   where(address) {
     const walk = this.walks.get(address);
     if (walk) {
-      const side = walk.to.left < walk.from.left ? "-left" : "",
-        next = [`steps${side}`, `stands${side}`, "stands"];
-      return {
-        ...along(walk, this.land),
-        as: !walk.i ? walk.from.as : walk.isDive ? next[0] : next[(walk.i + 1) % 2],
-        next,
-      };
+      const side = walk.to.x < walk.from.x ? "-left" : "";
+      return { ...along(walk, this.land), as: `${walk.isDive || walk.i % 2 ? "steps" : "stands"}${side}` };
     }
-    const { left, up } = this.placeOf(address);
+    const { x, up } = this.placeOf(address);
     if (this.trick?.address === address) {
-      const { wears, i } = this.trick,
-        next = [...drawingsOf(wears), "stands"],
-        now = trickAt(wears, i);
-      if (!now) return { left, up, next };
-      const there = left + CELL * now.on;
-      return { left: there, up: this.under(wears, up, there) + CELL * now.up, as: now.as, next };
+      const { wears, i, what } = this.trick,
+        now = trickAt(wears, i, what);
+      if (!now) return { x, up };
+      const there = x + CELL * now.on;
+      return { x: there, up: this.under(wears, up, there) + CELL * now.up, as: now.as };
     }
-    return { left, up };
+    return { x, up };
   }
   // Whether one is out on the bay now, and not in its own patch of water at the front.
   isAfloat(address) {
     const walk = this.walks.get(address),
-      { left, up } = walk ? along(walk, this.land) : this.placeOf(address);
-    return this.spots.some((spot) => spot.isSea && spot.left === left && spot.up === up);
+      { x, up } = walk ? along(walk, this.land) : this.placeOf(address);
+    return this.spots.some((spot) => spot.isSea && spot.x === x && spot.up === up);
   }
-  // How high one is that stands `up` and goes to `left`: on the land there, or on the water.
-  under(wears, up, left) {
-    return AT_SEA.has(wears) ? up : Math.min(up, this.land(left));
+  // How high one is that stands `up` and goes to `x`: on the land there, or on the water.
+  under(wears, up, x) {
+    return AT_SEA.has(wears) ? up : Math.min(up, this.land(x));
   }
   // Every so often one of them goes somewhere or does its trick. `stays` are those who can't, `plain` a day when nobody does a trick. Says if one started.
   lives(now, { asleep, stays = [], plain = false }) {
     if (this.goes) return false;
     const next = () => (this.nextAt = now + OFTEN.walks + chance(++this.nth, 83) * OFTEN.more);
-    const { due } = this;
-    if (due && !plain && this.tricks(due)) {
-      this.due = null;
+    while (this.due.length) {
+      const { address, what, at } = this.due.shift();
+      if (now - at > LATE || plain || !this.tricks(address, what)) continue;
       next();
       return true;
     }
-    this.due = null;
     if (this.nextAt === null || now < this.nextAt) {
       this.nextAt ??= now + OFTEN.walks / 5;
       return false;
@@ -309,28 +321,28 @@ export class Roam {
     if (!trickOf(wears)) return false;
     if (!goesFar(wears)) return true;
     if (!this.at.has(address)) return false;
-    const { left, up } = this.placeOf(address),
-      ends = left + CELL * farOf(wears),
+    const { x, up } = this.placeOf(address),
+      ends = x + CELL * farOf(wears),
       low = this.under(wears, up, ends);
     return (
-      ends + BODY <= this.wide &&
+      ends + BODY / 2 <= this.wide &&
       [...this.pets.keys()].every((other) => {
         const at = this.placeOf(other);
-        return other === address || at.left + BODY <= left || at.left >= ends + BODY || Math.abs(at.up - low) >= CLEAR;
+        return other === address || at.x + BODY <= x || at.x >= ends + BODY || Math.abs(at.up - low) >= CLEAR;
       })
     );
   }
-  tricks(address) {
+  tricks(address, what = "trick") {
     const pet = this.pets.get(address);
-    if (!pet || !this.canGo(pet) || !this.hasRoom(pet)) return false;
-    this.trick = { address, wears: pet.wears, i: -1 };
+    if (!pet || !this.canGo(pet) || (what === "trick" && !this.hasRoom(pet))) return false;
+    this.trick = { address, wears: pet.wears, i: 0, what };
     return true;
   }
   // How long till the next step, by whoever is quickest.
   get ms() {
     return Math.min(
       ...[...this.walks.values()].map(({ ms }) => ms),
-      this.trick ? trickOf(this.trick.wears).ms : Infinity,
+      this.trick ? trickOf(this.trick.wears, this.trick.what).ms : Infinity,
     );
   }
   // One step of all that goes, `ms` long. Says whether somebody got where they were going.
@@ -346,11 +358,11 @@ export class Roam {
       ends = true;
     }
     if (this.trick) {
-      const { wears } = this.trick;
+      const { wears, what } = this.trick;
       this.trick.late = (this.trick.late ?? 0) + ms;
-      if (this.trick.late >= trickOf(wears).ms) {
+      if (this.trick.late >= trickOf(wears, what).ms) {
         this.trick.late = 0;
-        if (!trickAt(wears, ++this.trick.i)) this.trick = null;
+        if (!trickAt(wears, ++this.trick.i, what)) this.trick = null;
       }
     }
     return ends;

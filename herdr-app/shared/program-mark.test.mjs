@@ -7,9 +7,7 @@ import { HQ_WEARS, THINGS } from "./worn.js";
 
 const { hasMark, programMark } = await loadMod("../shared/program-mark.js"),
   { ANIMALS } = await loadMod("../shared/animals.js"),
-  { nextOf } = await loadMod("tc-side/town-crew.js"),
-  { MOVES, drawingsOf, stillOf } = await loadMod("../shared/animal-moves.js"),
-  { drawingsOf: tricksOf } = await loadMod("tc-side/town-tricks.js");
+  { MOVES, drawingsOf, stillOf } = await loadMod("../shared/animal-moves.js");
 const drawings = new URL("../mods/tc-docs/", import.meta.url);
 
 test("Claude's and OpenCode's marks are our own at the sizes they're drawn, and Herdr's at any other", () => {
@@ -66,8 +64,8 @@ const far = (a, b) =>
   Math.hypot(...[1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)));
 
 test("every animal has each of its drawings, all of whole boxes on its grid", () => {
-  const poses = ["14", "calls", "ghost", "looks", "naps", "peeks", "stands", "stands-left", "steps", "steps-left"],
-    of = (thing) => [...new Set([...poses, ...drawingsOf(MOVES[thing]), ...tricksOf(thing)])];
+  const poses = ["14", "calls", "ghost", "looks", "naps", "peeks", "stands"],
+    of = (thing) => [...new Set([...poses, ...drawingsOf(MOVES[thing])])];
   assert.deepEqual(Object.keys(ANIMALS).sort(), THINGS.toSorted());
   assert.deepEqual(Object.keys(MOVES).sort(), [...THINGS, HQ_WEARS].sort());
   assert.deepEqual(
@@ -91,10 +89,7 @@ test("every animal has each of its drawings, all of whole boxes on its grid", ()
         assert.ok(
           x < right && right <= wide && y < foot && foot <= tall && [x, y, right, foot].every((n) => n % px === 0),
         );
-      assert.ok(
-        Math.max(...all.map(([, , , , foot]) => foot)) >= tall - (pose === "leaps" ? px : 0),
-        `${name} stands on the ground`,
-      );
+      assert.ok(Math.max(...all.map(([, , , , foot]) => foot)) >= tall, `${name} stands on the ground`);
       const high = (tall - Math.min(...all.map(([, , y]) => y))) / px,
         { tall: stands, works = stands } = ANIMALS[thing];
       if (pose === "stands") assert.equal(high, stands, `${name}: its height`);
@@ -139,12 +134,11 @@ test("beside a name an animal's outline shows on a dark and a light window, and 
   }
 });
 
-test("HQ's dragon is all of whole boxes too, looks four ways with the same wave in each, and shows beside a name on a dark and a light window", () => {
+test("HQ's dragon is all of whole boxes too, has a wave along its body, and shows beside a name on a dark and a light window", () => {
   const files = readdirSync(drawings).filter((name) => /^animal-dragon-/.test(name));
-  const looked = ["stands", "right", "up"].flatMap((look) => nextOf({ hq: true }, look));
   assert.deepEqual(
     files.sort(),
-    [...new Set(["14", "14-blinks", "ghost", ...looked, ...drawingsOf(MOVES.dragon)])]
+    [...new Set(["14", "14-blinks", "ghost", ...drawingsOf(MOVES.dragon), "stands"])]
       .map((pose) => `animal-dragon-${pose}.svg`)
       .sort(),
   );

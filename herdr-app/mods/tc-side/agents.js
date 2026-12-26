@@ -1155,7 +1155,14 @@ export class AgentList {
     const hq = this.current(terminals()).list.find((a) => this.isHq(a)),
       as = ({ address, status, name }) => {
         const k = this.byAddr.get(address);
-        return { address, name, status, ...this.looksOf(k, status), yours: this.waitsOnYou(k, status) };
+        return {
+          address,
+          name,
+          status,
+          ...this.looksOf(k, status),
+          yours: this.waitsOnYou(k, status),
+          line: this.rowSays(k, status) ?? null,
+        };
       };
     return [
       ...(hq ? [{ ...as({ ...hq, name: "HQ" }), hq: true, wears: wearsAt(hq.address) }] : []),

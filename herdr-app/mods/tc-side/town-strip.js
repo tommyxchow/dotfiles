@@ -10,15 +10,15 @@
 import { div, image } from "gpui-kit";
 import { window } from "herdr";
 import { dayOf } from "./shared/activity.js";
-import { isTyping } from "./shared/keep-typing.js";
+import { isInBox, isTyping } from "./shared/keep-typing.js";
 import { hushed } from "./shared/quiet.js";
 import { box, down, solid } from "./shared/shapes.js";
 import { within } from "./shared/hover-card.js";
 import { textPx } from "./shared/lines.js";
-import { ICON, ROW, isDark, lookOf, raised } from "./shared/look.js";
+import { ICON, ROW, isDark } from "./shared/look.js";
 import { trade } from "./shared/row-end.js";
 import { LIST_END } from "./parts.js";
-import { asleep, poseOf, reaches, reporterOf } from "./shared/figure.js";
+import { asleep, poseOf, reporterOf } from "./shared/figure.js";
 import { holiday } from "./shared/holidays.js";
 import { NEXT, isStill, pop } from "./shared/motion.js";
 import { shippedIn } from "./shared/shipped.js";
@@ -27,47 +27,44 @@ import { tipOn } from "./shared/tip.js";
 import { FULL } from "./usage-foot.js";
 import { stateSaid, urgency } from "./shared/work-states.js";
 import { called } from "./shared/hq.js";
-import { airOf, beatOf, figure, nextOf, sizeOf } from "./town-crew.js";
+import { beatOf, bodyIn, drawnAs, figure, headOf } from "./town-crew.js";
 import { STEP, TownMoves, paceAt } from "./town-moves.js";
 import { HQ_WEARS, isAnimal } from "./shared/worn.js";
 import { asksFor } from "./shared/stalls.js";
 import { SEA, groundAt } from "./town-bay.js";
 import { clearOf, placed, slot, starSlots } from "./town-alive.js";
-import { Roam, asks, landIn, spotsIn } from "./town-roam.js";
+import { sizeAt } from "./town-pets.js";
+import { AT_SEA, Roam, asks, landIn, spotsIn } from "./town-roam.js";
 import { CELL, HIGH, asideIn, carsOf, carsOut, cellsIn, fogOf, layer, mix, scene } from "./town-scene.js";
 import { skyFile } from "./town-sky.js";
 import { chance, isNear } from "./town.js";
 
-const MOST = 12, // HQ and eleven more.
-  ROOM = 50, // For each, with room for what it does and for the dot of the next one that needs you.
+const MOST = 17, // HQ and sixteen more.
+  ROOM = 44, // For each at the front, with room for what it does.
   EDGE = 8,
-  DOT = 5; // Cells before all but HQ, which that dot is in.
+  LEAST = 24; // What the pointer has to hit is at least so wide and tall, however small who stands there is.
 const FOLD = { top: 8, right: 17, size: 24 }; // Where its button is.
 const placesIn = (wide) => Math.min(MOST, Math.floor((wide - 2 * EDGE) / ROOM));
 /** @type {Transition} */
 const COMES = { duration: 480, easing: "ease-out" };
 const SAYS_TEXT = 12,
   SAYS_PAD = 8,
-  SAYS_HIGH = 24,
+  SAYS_HIGH = 22,
+  TAIL_HIGH = 2 * CELL,
   POINTS = 14, // How far in from its end it can point down, clear of its round corner.
-  HEAD = 24, // How far over the ground it says so where there's little room, clear of every head there but not of a hat.
-  SHADOW = 9, // How long one's shadow is with the sun as high as it is, in px.
+  HEAD = 24, // How far over the ground it says so where there's little room, clear of every head there.
+  SHADOW = 5, // How long one's shadow is with the sun as high as it is, in px.
   FEET = 5 * CELL, // How far under the ground's edge they stand,
   LOWEST = (Math.round(groundAt(0)) - 3) * CELL - FEET, // so about here at the least.
   ROW_UP = 20, // Nobody in the row at the front stands higher than that.
   ALONE = LOWEST + 8 + HEAD + SAYS_HIGH + 2; // All of them, and one that says something, over where they stand.
-// How far one comes up over its feet, as it works and with what it wears.
-const headOf = (pet) => {
-  const size = sizeOf(pet);
-  return size - airOf(pet) + Math.max(size / 6, Math.ceil(reaches(pet, size))) + 1;
-};
 const inFront = () => globalThis.window?.is_window_active?.() !== false;
 
 // How high its place is as the "town", as only the "pets" on their ground, or as nothing. At New Year's HQ's hat can take a few px more than a bubble does.
 // HQ stands 4 over LOWEST at the most.
 export const placeOf = (form) =>
   form === "town" ? HIGH * CELL : form === "pets" ? Math.max(ALONE, hqTop()) : form === "shut" ? ROW + LIST_END : 0;
-const hqTop = () => LOWEST + 4 + headOf({ hq: true, wears: HQ_WEARS });
+const hqTop = () => LOWEST + 4 + headOf({ wears: HQ_WEARS }, "near");
 
 // Where the sky over it starts: a little under the water's far edge, which covers its last row (draw-sky.mjs).
 export const HORIZON = SEA * CELL - 24;
@@ -147,28 +144,43 @@ const skiesOf = ({ sky: { was, next, part }, dark }) =>
 
 const redraw = (cx) => asksFor("the hills' pictures", cx); // One for all, so whoever waits for the hills is told once.
 const AWAY_MS = 5 * 60_000, // Gone for less than this, you missed nothing, and this long after you're back it's no longer said.
-  RESTS_MS = 27 * 60_000, // Between two that can wait,
+  RESTS_MS = 4 * 60_000, // Between two that can wait,
   SOON_MS = 60_000, // and before one that can't, or several who need you would talk your ear off.
-  SHOWS_MS = 7000,
+  SHOWS_MS = 6000,
+  BUSY_MS = 3000, // This long after the pointer last moved in the sidebar nobody says anything.
+  NEWS_MS = 2 * 60_000, // Longer ago than that a turn that ended is no longer news.
+  LONGEST = 30, // Letters one says at most.
   GAP_MS = 5000, // With no tick for this long, Herdr was minimized or the computer asleep.
   LOOKS_MS = 20_000,
   LATE_MS = 10 * 60_000,
   SETTLES_MS = 2500; // After the window is back, or after the last one.
-// What there is to say, the most urgent first, each as a list of { key, who, name, says }. `who` is an address, or null for the town's, and
-// `name` goes before what it says. One that's `isSoon` waits less for its turn. A key is said once a day. `day` is what `happens` in town.js
-// made of today, `missed` how many shipped while you were away.
+// A few of an agent's own words: all of its line in the list where that's short, or else its first sentence, or as many whole words as fit.
+export function brief(line) {
+  const words = (line ?? "").trim().replace(/\s+/g, " ");
+  if (words.length <= LONGEST) return words.replace(/[.:]$/, "");
+  // The dot after one letter or number, as in "e.g." or "2.", ends no sentence, and one word, like "CI" or "Done", says nothing alone.
+  const ends = [...words.matchAll(/(?<!\b\w)[.!:;] | · /g)].map(({ index }) => index),
+    first = words.slice(
+      0,
+      ends.find((end) => words.slice(0, end).includes(" ")),
+    );
+  if (first.length <= LONGEST) return first;
+  const cut = first.slice(0, LONGEST).replace(/[\s,]+\S*$/, "");
+  return `${cut}…`;
+}
+// What there is to say, the most urgent first, each as a list of { key, who, says }. `who` is an address, or null for the town's. It's only what is so: what
+// one asks, the line it has in the list, or what shipped. One that's `isSoon` waits less for its turn, and one that's `isBrief` is said to its end also once
+// that line has changed. A key is said once a day. `day` is what `happens` in town.js made of today, `missed` how many shipped while you were away.
 export const SAYINGS = [
   {
     isSoon: true,
     of: ({ pets }) =>
       pets
         .filter(({ state }) => state === "blocked")
-        .map(({ address, name, yours, since }) => ({
+        .map(({ address, yours, since }) => ({
           key: `asks ${address} ${yours?.id ?? since}`,
           who: address,
-          ...(yours?.id
-            ? { says: `I need you: ${yours.id}` }
-            : { name: called(name, address), says: "\u00a0here, I need you" }),
+          says: yours?.id ? `I need you: ${yours.id}` : "I need you",
         })),
   },
   {
@@ -176,11 +188,23 @@ export const SAYINGS = [
     of: ({ pets }) =>
       pets
         .filter(({ state }) => state === "wrong")
-        .map(({ address, name, since }) => ({
+        .map(({ address, since, line }) => ({
           key: `wrong ${address} ${since}`,
           who: address,
-          name: called(name, address),
-          says: "\u00a0here, something went wrong",
+          says: brief(line) || "Something went wrong",
+        })),
+  },
+  {
+    isSoon: true,
+    isBrief: true,
+    // HQ ends a turn at every message, so that's no news.
+    of: ({ pets, now }) =>
+      pets
+        .filter(({ hq = false, state, since }) => !hq && ENDED.includes(state) && now - since < NEWS_MS)
+        .map(({ address, since, line }) => ({
+          key: `ended ${address} ${since}`,
+          who: address,
+          says: brief(line) || "Finished",
         })),
   },
   {
@@ -196,13 +220,26 @@ export const SAYINGS = [
           ? [{ key: "beats", who: null, says: `${day.more} more shipped than yesterday` }]
           : [],
   },
+  {
+    isBrief: true,
+    // Whoever's turn it is by chance, or the one at the head of the list would do all the talking.
+    of: ({ pets, now }) => {
+      const some = pets.filter(({ state, line }) => state === "working" && line),
+        from = Math.floor(chance(Math.floor(now / RESTS_MS), 71) * some.length);
+      return [...some.slice(from), ...some.slice(0, from)].map(({ address, line }) => ({
+        key: `works ${address} ${brief(line)}`,
+        who: address,
+        says: brief(line),
+      }));
+    },
+  },
 ];
 // The one to say now, or null. `said` has the keys of today's, and `rested` how long ago the last one was said, in ms.
 export function sayingOf(told, said, rested) {
-  for (const { isSoon = false, of } of SAYINGS) {
+  for (const { isSoon = false, isBrief = false, of } of SAYINGS) {
     if (rested < (isSoon ? SOON_MS : RESTS_MS)) continue;
     const next = of(told).find(({ key }) => !said.has(key));
-    if (next) return next;
+    if (next) return { ...next, isBrief };
   }
   return null;
 }
@@ -214,6 +251,11 @@ const RESTS_FOR_MS = 150,
   APART_MS = 2 * 60_000;
 const ENDED = ["done", "shipped"],
   RAN = ["working", "waiting"];
+// The pointer that rests on one this long pats it, and the heart that gives goes up by a cell every so often and then stays a moment.
+const PATS_MS = 1200,
+  HEART_MS = 140,
+  HEART_UP = 3,
+  HEART_STAYS = 5;
 
 // A falling star, once in a long while at night. Herdr's own motion takes it down, so it's three small draws, and for the second it falls Herdr lays out
 // the sidebar again on each frame, so none falls on a full processor, during a scroll or a slide, or while a box of ours has
@@ -236,7 +278,10 @@ export class TownStrip {
     this.strides = 0; // Which timer is theirs, when they last had a step, and since when they're there.
     this.strodeAt = -Infinity;
     this.cameAt = null;
-    this.pointed = null; // Whom the pointer is on, who stays.
+    this.pointed = null; // Whom the pointer is on, who stays and looks at you,
+    this.pat = null; // and the heart of one it has rested on, as { address, i }.
+    this.busyAt = -Infinity; // When the pointer last moved in the sidebar, and where it was.
+    this.pointer = null;
     this.peopleView = undefined;
     this.others = () => false; // Whether something else in the sidebar moves, set by the view.
     this.turned = (_cx) => {}; // As the pointer comes or goes, set by the view, for the fold button.
@@ -254,7 +299,7 @@ export class TownStrip {
     this.isIn = true;
     this.over = false;
     this.box = null; // Where it is in the window, once the pointer has moved over it.
-    this.bubble = null; // { key, who, name, says, at, up }
+    this.bubble = null; // { key, who, says, isBrief, at, up, isRead }, the last while the pointer is on it
     this.leftAt = null; // When the window went behind another, or was gone.
     this.tickedAt = null;
     this.away = null; // The last time you were gone for a while, as { from, to }, until what you missed is said.
@@ -272,7 +317,7 @@ export class TownStrip {
   leave() {
     this.form = this.shown = this.under = this.bubble = this.star = this.fallsAt = this.how = this.litAt = null;
     this.over = false;
-    this.cameAt = this.pointed = null;
+    this.cameAt = this.pointed = this.pat = null;
     this.roam.stops();
     this.rest = null; // Nothing says that the pointer left what's no longer there.
     this.moves.rest();
@@ -283,7 +328,7 @@ export class TownStrip {
   // Four times a second while the sidebar can be seen. `log` is the sidebar's, and `scrolled` when the list last was.
   tick(cx, { log, scrolled }, now = Date.now()) {
     this.scrolled = scrolled;
-    this.checks(cx);
+    this.checks(cx, now);
     this.moves.idles(cx, () => this.mayIdle());
     this.lights(cx, now);
     this.strolls(cx, now);
@@ -314,12 +359,13 @@ export class TownStrip {
       now,
     };
     if (this.bubble) {
-      const { key, who, at, up } = this.bubble,
-        isTrue = !who || SAYINGS.some(({ of }) => of(told).some((one) => one.key === key));
-      if (up && (!isTrue || (!this.over && now - at > SHOWS_MS))) this.hush(cx, now);
+      const { key, who, isBrief, at, up } = this.bubble,
+        isTrue = !who || isBrief || SAYINGS.some(({ of }) => of(told).some((one) => one.key === key));
+      if (up && (!isTrue || (!this.bubble.isRead && now - at > SHOWS_MS))) this.hush(cx, now);
       return;
     }
-    if (this.over || now < this.quietTill || now - scrolled < SETTLES_MS || isTyping()) return;
+    if (this.over || isStill() || now < this.quietTill || now - scrolled < SETTLES_MS) return;
+    if (now - this.busyAt < BUSY_MS || isTyping() || isInBox()) return;
     if (this.away) told.missed = shippedIn(log.filter(({ at }) => at > this.away.from && at <= this.away.to)).length;
     const said = this.said(now),
       next = sayingOf(told, said, now - this.lastAt);
@@ -518,10 +564,19 @@ export class TownStrip {
     }
     this.moves.go(cx, () => this.canMove());
   }
-  checks(cx) {
+  checks(cx, now = Date.now()) {
     // Herdr doesn't say that the pointer left past the window's edge, or onto a card.
-    const at = globalThis.window?.mouse_position?.();
-    if (this.over && this.box && at && !within(at, this.box)) this.points(false, cx);
+    const at = globalThis.window?.mouse_position?.(),
+      was = this.pointer;
+    if (at && (at.x !== was?.x || at.y !== was.y)) {
+      const { x, width } = this.box ?? { x: 0, width: this.how ? this.how.wide * CELL : 0 };
+      if (at.x >= x && at.x <= x + width) this.busyAt = now;
+    }
+    this.pointer = at ? { x: at.x, y: at.y } : null;
+    if (this.box && at && !within(at, this.box)) {
+      if (this.over) this.points(false, cx);
+      if (this.bubble) this.bubble.isRead = false;
+    }
     if (this.others()) this.moves.rest();
   }
   // Unless the pointer is there, or something that shipped just now has it move a little longer.
@@ -533,7 +588,7 @@ export class TownStrip {
     this.over = over;
     this.turned(cx);
     if (over) this.drawPeople(cx); // Where they are by now.
-    if (!over) this.pointed = null;
+    if (!over) this.looksAt(null, cx);
     const rest = (this.rest = over ? {} : null);
     if (!over) return this.rests();
     cx.timer.after(RESTS_FOR_MS, (cx) => {
@@ -543,32 +598,54 @@ export class TownStrip {
     });
   }
 
+  // The pointer is on the one at `address`, which looks at you, and after a while there it's patted. With null it's on nobody.
+  looksAt(address, cx) {
+    if (this.pointed === address) return;
+    this.pointed = address;
+    this.pat = null;
+    this.moves.draws("crew", cx);
+    if (!address || isStill()) return;
+    const pat = { address, i: 0 },
+      goes = (cx) => {
+        if (this.pointed !== address || (pat.i && this.pat !== pat)) return;
+        const isOver = ++pat.i > HEART_UP + HEART_STAYS;
+        this.pat = isOver ? null : pat;
+        if (isOver || pat.i <= HEART_UP) this.moves.draws("crew", cx);
+        if (!isOver) cx.timer.after(HEART_MS, goes);
+      };
+    cx.timer.after(PATS_MS, goes);
+  }
+
   // Before it's drawn, as this `form`, with `shipped` things of today and `pets` as { address, name, app, state, steps, yours, since,
-  // finished, wears, hq }, as Home has them (shared/home-data.js), where `yours` is what it asks (YOURS in work-states.js).
+  // finished, wears, line, hq }, with `line` its words in the list, as Home has them (shared/home-data.js), where `yours` is what it asks (YOURS in work-states.js).
   // `shipped` is null until the log has been read, so what it has isn't taken for news.
   set(t, { form, wide, pets, shipped = null, day = null, cx }) {
     if (!form) {
       this.leave();
       return;
     }
-    Object.assign(this, { form, pets, day });
+    const slept = new Set(this.pets.filter((pet) => !pet.hq && asleep(pet)).map(({ address }) => address));
+    Object.assign(this, { form, pets: [...pets], day });
     const front = placesIn(wide);
     this.places = placesOf(this.places, pets, front);
     // The rest are out on the land for as long as there's room, with a place past those at the front.
-    const outside =
-      form === "town"
-        ? pets
-            .filter(({ address, wears, state }) => !this.places.has(address) && isAnimal(wears) && !asks({ state }))
-            .slice(0, MOST - this.places.size)
-        : [];
+    const aside = asideIn(cellsIn(wide)),
+      spots = spotsIn(wide, aside, EDGE),
+      outside =
+        form === "town"
+          ? pets
+              .filter(({ address, wears, state }) => !this.places.has(address) && isAnimal(wears) && !asks({ state }))
+              .slice(0, MOST - this.places.size)
+          : [];
+    this.beaches(outside, spots.filter(({ isSea }) => isSea).length);
     outside.forEach(({ address }, i) => this.places.set(address, front + i));
     // HQ ends a turn at every message, so that's no news.
     const states = new Map(pets.filter(({ hq }) => !hq).map(({ address, state }) => [address, state])),
-      ended = [...states].find(([one, state]) => ENDED.includes(state) && RAN.includes(this.states.get(one)));
+      ended = [...states].filter(([one, state]) => ENDED.includes(state) && RAN.includes(this.states.get(one))),
+      woke = [...states].filter(([one, state]) => state === "working" && slept.has(one));
     this.states = states;
     this.cameAt ??= Date.now();
-    const aside = asideIn(cellsIn(wide)),
-      homes = new Map(this.standing().map((pet) => [pet.address, this.homeAt(pet, wide)]));
+    const homes = new Map(this.standing().map((pet) => [pet.address, this.homeAt(pet, wide)]));
     if (form !== "town") this.roam.stops();
     else
       this.roam.settle({
@@ -576,20 +653,24 @@ export class TownStrip {
         outside: outside.map(({ address }) => address),
         all: pets.map(({ address }) => address),
         home: (address) => homes.get(address),
-        spots: spotsIn(wide, aside, EDGE),
+        spots,
         land: landIn(wide, aside),
         wide,
         may: this.mayIdle() && !isTyping() && Date.now() - this.cameAt > STANDS_FOR,
         still: isStill(),
       });
     for (const { address } of outside) if (!this.roam.at.has(address)) this.places.delete(address);
-    if (ended) this.roam.due = ended[0];
+    for (const [what, some] of /** @type {const} */ ([
+      ["joy", ended],
+      ["wakes", woke],
+    ]))
+      for (const [address] of some) this.roam.due.push({ address, what, at: Date.now() });
     // A draw has the light they last had, since only `lights` moves that on.
     this.how = { wide: cellsIn(wide), dark: isDark(t), shipped, still: isStill() };
     this.litAt ??= Date.now();
     const was = this.shown,
       its = scene({ ...this.how, now: this.litAt }, cx, redraw);
-    if (ended || (was && was.shipped !== null && shipped > was.shipped))
+    if (ended.length || (was && was.shipped !== null && shipped > was.shipped))
       cx.timer.after(NEXT, (cx) => this.wakes(cx, "news"));
     if (was) was.shipped = shipped;
     if (!its || was?.its === its) return;
@@ -617,6 +698,19 @@ export class TownStrip {
     });
   }
 
+  // With more of the sea out there than it has room for, the others are at the front in their own patch of water, for one of the land that can be anywhere.
+  beaches(outside, room) {
+    const swims = ({ wears }) => AT_SEA.has(wears),
+      onLand = this.standing().filter((pet) => !pet.hq && !swims(pet) && isAnimal(pet.wears) && !asks(pet));
+    for (const pet of outside.filter(swims).slice(room)) {
+      const other = onLand.pop();
+      if (!other) return;
+      this.places.set(pet.address, this.places.get(other.address));
+      this.places.delete(other.address);
+      outside.splice(outside.indexOf(pet), 1, other);
+    }
+  }
+
   // All that `part` comes from but its clock, which has it drawn itself (town-moves.js), so it isn't drawn again with every draw of the list
   // over it: a press on a section drew all of it twice, 18 ms each time. `people` has no such thing, since a card is never to say what was.
   look(part, wide) {
@@ -631,6 +725,7 @@ export class TownStrip {
       part === "crew" && [
         holiday()?.name,
         this.roam.cuts,
+        this.bubble?.up && this.bubble.who,
         ...this.inView().map((pet) => [pet.address, pet.app, pet.state, pet.wears, this.spot(pet, wide)]),
       ],
     ]);
@@ -701,10 +796,10 @@ export class TownStrip {
   // Whoever stands there with what they work on, what one of them says, and the button that folds it all.
   liesOver(wide) {
     const who = this.standing().map((pet) => {
-      const { left, up, across } = this.spot(pet, wide);
-      return { left: left - 16, bottom: up - 2, wide: across + 24, tall: headOf(pet) + 6 };
+      const { left, up, across, size } = this.spot(pet, wide);
+      return { left: left - 10, bottom: up - 2, wide: across + 20, tall: headOf(pet, size) + 8 };
     });
-    const says = this.bubble && (!this.bubble.who || this.places.has(this.bubble.who)) ? this.saysAt(wide) : null;
+    const says = this.isSaid() ? this.saysAt(wide) : null;
     return [
       ...who,
       ...(says ? [{ left: says.left, bottom: says.bottom - 6, wide: says.px, tall: SAYS_HIGH + 14 }] : []),
@@ -788,10 +883,10 @@ export class TownStrip {
         ),
       );
   }
-  stands(t, { casts, isDarkOut }, pet, { left: stood, up, across, pose, next, late, isAfloat = false }, at) {
-    const now = beatOf(pet, pose, at, late),
+  stands(t, { casts, isDarkOut }, pet, { left: stood, up, across, size, as, late, isAfloat = false }, at) {
+    const now = beatOf(pet, as, at, late),
       left = stood + CELL * (now?.on ?? 0),
-      long = Math.round(casts * SHADOW), // Longer to one side with the sun low.
+      long = CELL * Math.round((casts * SHADOW) / CELL), // Longer to one side with the sun low.
       inks = isDarkOut && !isDark(t) ? onDark(t) : t;
     return [
       // What keeps it on the ground, which water has none of.
@@ -800,10 +895,10 @@ export class TownStrip {
         : [
             div()
               .absolute()
-              .left(left + 2 + Math.min(0, long))
-              .bottom(up - 1)
-              .w(across - 4 + Math.abs(long))
-              .h(3)
+              .left(left + Math.min(0, long))
+              .bottom(up - CELL)
+              .w(across + Math.abs(long))
+              .h(CELL)
               .bg("#1a2a50")
               .opacity(isDark(t) ? 0.34 : 0.2),
           ]),
@@ -811,16 +906,12 @@ export class TownStrip {
         .id(`town-crew-${pet.address}`)
         .absolute()
         .left(left)
-        .bottom(up - airOf(pet) + CELL * (now?.up ?? 0))
-        // At rest it's the first of what it does, wherever the clock stopped. Herdr has to read the rest once, which is while the clock gets going.
+        .bottom(up + CELL * (now?.up ?? 0))
         .child(
-          figure(
-            inks,
-            pet,
-            now?.as ?? pose,
-            at === null || this.moves.along === 1 ? next : [...next, ...nextOf(pet, pose)],
-            isAfloat,
-          ),
+          figure(inks, pet, now?.as ?? as, size, {
+            says: this.bubble?.who === pet.address && this.bubble.up && this.bubble.key.startsWith("asks "),
+            pat: this.pat?.address === pet.address ? Math.min(HEART_UP, this.pat.i) : null,
+          }),
         ),
     ];
   }
@@ -866,29 +957,32 @@ export class TownStrip {
         .children(
           this.inView()
             .filter((pet) => this.places.has(pet.address))
-            .map((pet) => this.pet(t, pet, wide, { open, who, menu })),
+            .map((pet) => this.pet(t, pet, wide, { open, who, menu }))
+            .filter(Boolean),
         )
         // One that no longer stands there takes what it said along.
-        .children(
-          this.bubble && (!this.bubble.who || this.places.has(this.bubble.who)) ? [this.says(t, wide, answer)] : [],
-        )
+        .children(this.isSaid() ? [this.says(t, wide, answer)] : [])
     );
   }
-  // Where one stands, in px: its middle `x`, its `left`, how far `up`, and how much it takes `across`.
+  // Where one stands, in px: its middle `x`, its `left`, how far `up`, how much it takes `across`, and how large (`size`) and as which drawing it's there.
   spot(pet, wide) {
-    const size = sizeOf(pet),
-      isHere = this.isOpen && wide === this.roam.wide,
-      { as, left, up, next = [] } = isHere ? this.roam.where(pet.address) : this.homeAt(pet, wide),
-      pose = as ?? poseOf(pet.hq ? { ...pet, looks: this.gazeOf(wide) } : pet);
+    const isHere = this.isOpen && wide === this.roam.wide,
+      where = isHere ? this.roam.where(pet.address) : this.homeAt(pet, wide),
+      { up, x } = where,
+      size = pet.hq ? "near" : sizeAt(up),
+      { wide: across } = bodyIn(pet, size),
+      drawn = drawnAs(pet, poseOf(pet.hq ? { ...pet, looks: this.gazeOf(wide) } : pet)),
+      // The one you point at looks at you, and one that sleeps only opens its eyes.
+      sees = pet.hq ? "stands" : drawn === "naps" || drawn === "lies" ? "lies" : "faces";
     return {
-      pose,
-      next,
+      as: where.as ?? (this.pointed === pet.address && isAnimal(pet.wears) ? sees : drawn),
+      size,
       isAfloat: isHere && this.roam.isAfloat(pet.address),
       late: 3 * (this.places.get(pet.address) ?? 0), // Each goes a little after the one beside it.
-      across: size,
-      left,
+      across,
+      left: CELL * Math.round((x - across / 2) / CELL),
       up,
-      x: left + size / 2,
+      x,
     };
   }
   // Where HQ looks: toward whoever reported last, who is to its right, or up at one that's out on the land.
@@ -897,32 +991,41 @@ export class TownStrip {
     if (!last) return "stands";
     return this.spot(last, wide).up > ROW_UP ? "up" : "right";
   }
-  // Its place in the row at the front, as { left, up }.
+  // Its place in the row at the front, as { x, up }, with `x` its middle.
   homeAt(pet, wide) {
     const place = Math.min(this.places.get(pet.address), placesIn(wide) - 1), // One with none there is never at it.
       step = (wide - 2 * EDGE) / placesIn(wide),
-      // By its own body, so it stays where it is as it starts and ends.
-      left = CELL * Math.round((EDGE + step * (place + 0.5) - ROOM / 2) / CELL + (pet.hq ? 0 : DOT)),
-      up = Math.round(groundAt((left + sizeOf(pet) / 2 - wide / 2) / CELL)) * CELL - FEET - CELL * (place % 2);
-    return { left, up };
+      x = CELL * Math.round((EDGE + step * (place + 0.5)) / CELL),
+      up = Math.round(groundAt((x - wide / 2) / CELL)) * CELL - FEET - CELL * (place % 2);
+    return { x, up };
+  }
+  // What of one can be pointed at: itself, or more where it's small, about its middle.
+  hitOf(pet, wide) {
+    const { x, up, across, size } = this.spot(pet, wide),
+      own = Math.max(LEAST, across);
+    return { left: x - own / 2, bottom: up - 2, wide: own, tall: Math.max(LEAST, bodyIn(pet, size).tall + 2) };
   }
   pet(t, pet, wide, { open, who, menu }) {
     const { address, name, state, since } = pet,
-      { left, up, across } = this.spot(pet, wide),
-      head = headOf(pet),
+      { left, bottom, wide: across, tall } = this.hitOf(pet, wide),
       id = `town-pet-${address}`,
-      speaker = this.bubble?.who && this.standing().find((one) => one.address === this.bubble.who),
+      says = this.isSaid() ? this.saysAt(wide) : null,
+      isUnder = says && left < says.left + says.px && says.left < left + across && bottom < says.bottom + SAYS_HIGH,
       // Up to where what one says starts, or pointing at that would point at who's behind it too.
-      high = speaker ? Math.min(head, this.sayAt(speaker, wide) - up) : head,
-      face = div().id(`${id}-face`).w(across).h(high);
+      high = isUnder ? Math.min(tall, says.bottom - bottom) : tall,
+      face = div()
+        .id(`${id}-face`)
+        .w(across)
+        .h(high - 2);
+    if (high <= CELL) return null; // All of it is behind the words.
     return (
       div()
         .id(id)
         .absolute()
         .left(left)
-        .bottom(up - 2)
+        .bottom(bottom)
         .w(across)
-        .h(high + 2)
+        .h(high)
         .cursor_pointer()
         // The ground lights up under whoever you point at.
         .border_b(2)
@@ -931,8 +1034,8 @@ export class TownStrip {
         // Its card says as much as its bubble.
         .on_hover((over, cx) => {
           // That it left one can be told after that it's on the next.
-          if (over) this.pointed = address;
-          else if (this.pointed === address) this.pointed = null;
+          if (over) this.looksAt(address, cx);
+          else if (this.pointed === address) this.looksAt(null, cx);
           if (over && this.bubble?.who === address) this.hush(cx, Date.now());
         })
         .on_click((_e, cx) => {
@@ -949,25 +1052,34 @@ export class TownStrip {
   }
   // How high over the bottom one says something: over its head, or as high as fits where there's only the ground.
   sayAt(pet, wide) {
-    return Math.min(this.spot(pet, wide).up + headOf(pet), placeOf(this.form) - SAYS_HIGH - 2);
+    const { up, size } = this.spot(pet, wide);
+    return Math.min(up + headOf(pet, size) + TAIL_HIGH + CELL, placeOf(this.form) - SAYS_HIGH - 2);
+  }
+  // Whether something is said, by one that still stands there.
+  isSaid() {
+    return Boolean(this.bubble && (!this.bubble.who || this.places.has(this.bubble.who)));
   }
   // Over whoever says it, or over the town's middle.
   saysAt(wide) {
-    const { who, name = "", says } = this.bubble,
+    const { who, says } = this.bubble,
       pet = who ? this.pets.find(({ address }) => address === who) : null,
-      px = Math.min(wide - 2 * EDGE, textPx(name + says, SAYS_TEXT) + 2 * SAYS_PAD + 2),
+      px = Math.min(wide - 2 * EDGE, CELL * Math.ceil((textPx(says, SAYS_TEXT) + 2 * SAYS_PAD + 2) / CELL)),
       spot = pet ? this.spot(pet, wide) : null,
       hq = pet && !pet.hq && this.standing().find((one) => one.hq),
       // Past HQ, whose hat is higher than what one beside it says, as far as that still points at who says it.
-      least = hq ? Math.min(this.spot(hq, wide).left + sizeOf(hq) + 4, spot.x - POINTS) : EDGE,
+      least = hq ? Math.min(this.spot(hq, wide).left + bodyIn(hq, "near").wide + 4, spot.x - POINTS) : EDGE,
       left = Math.max(EDGE, Math.min(wide - EDGE - px, Math.max(least, Math.round((spot?.x ?? wide / 2) - px / 2)))),
       bottom =
         pet || this.form === "pets" ? (pet ? this.sayAt(pet, wide) : LOWEST + HEAD) : placeOf("town") - SAYS_HIGH;
     return { pet, px, spot, left, bottom };
   }
+  // A small bubble in the hills' own blocks, with its corners cut off and a tail down to whoever says it.
   says(t, wide, answer) {
-    const { name = "", says, up } = this.bubble,
-      { pet, px, spot, left, bottom } = this.saysAt(wide);
+    const { says, up } = this.bubble,
+      { pet, px, spot, left, bottom } = this.saysAt(wide),
+      rim = isDark(t) ? "#0d1118" : "#3a4048",
+      block = (x, y, w, h, color) => div().absolute().left(x).top(y).w(w).h(h).bg(color),
+      tail = pet ? CELL * Math.round((spot.x - left) / CELL) : 0;
     return (
       div()
         .id("town-says")
@@ -987,46 +1099,40 @@ export class TownStrip {
         .child(
           pop(div(), up)
             .id("town-says-in")
+            .on_hover((over) => {
+              if (this.bubble) this.bubble.isRead = over;
+            })
+            .relative()
             .h(SAYS_HIGH)
-            .px(SAYS_PAD)
             .flex()
             .items_center()
             .justify_center()
-            .rounded(lookOf(t).corner)
-            .border_1()
-            .border_color(lookOf(t).rim)
-            .bg(t.popover)
-            .map(raised.tip)
-            .text_size(SAYS_TEXT)
-            .text_color(t.foreground)
             .when(Boolean(pet), (el) =>
               el.cursor_pointer().on_click((_e, cx) => {
                 cx.stop_propagation();
                 answer(pet, cx);
               }),
             )
-            // A long name is cut, and what it's there to say only where that wouldn't fit by itself.
-            .when(Boolean(name), (el) => el.child(div().min_w(0).truncate().child(name)))
+            .children([
+              block(CELL, 0, px - 2 * CELL, SAYS_HIGH, rim),
+              block(0, CELL, px, SAYS_HIGH - 2 * CELL, rim),
+              ...(pet
+                ? [
+                    block(tail - 2 * CELL, SAYS_HIGH, 4 * CELL, CELL, rim),
+                    block(tail - CELL, SAYS_HIGH + CELL, 2 * CELL, CELL, rim),
+                  ]
+                : []),
+              block(CELL, CELL, px - 2 * CELL, SAYS_HIGH - 2 * CELL, t.popover),
+              ...(pet ? [block(tail - CELL, SAYS_HIGH - CELL, 2 * CELL, 2 * CELL, t.popover)] : []),
+            ])
             .child(
-              textPx(says, SAYS_TEXT) > px - 2 * SAYS_PAD - 2
-                ? div().min_w(0).truncate().child(says)
-                : div().flex_none().whitespace_nowrap().child(says),
-            )
-            // It ends in two steps down to whoever says it, like everything here is made of blocks.
-            .children(
-              (pet ? [8, 4] : []).map((side, i) =>
-                div()
-                  .absolute()
-                  .left(spot.x - left - 1 - side / 2)
-                  .bottom(-3 - 2 * i)
-                  .w(side)
-                  .h(3 - i)
-                  .bg(t.popover)
-                  .border_color(lookOf(t).rim)
-                  .border_l(1)
-                  .border_r(1)
-                  .when(i === 1, (el) => el.border_b(1)),
-              ),
+              div()
+                .relative()
+                .max_w(px - 2 * SAYS_PAD)
+                .truncate()
+                .text_size(SAYS_TEXT)
+                .text_color(t.foreground)
+                .child(says),
             ),
         )
     );

@@ -4280,7 +4280,7 @@ test("what's alive in the hills turns in the sidebar's own view with nothing bes
     later();
   }
   look(); // Until what's drawn in place at first has a view of its own.
-  assert.ok(wheels().length > 15, `${wheels().length}`);
+  assert.ok(wheels().length > 12, `${wheels().length}`); // Without those that whoever stands there is in front of, by where that is.
   assert.ok(wheels().every(({ within }) => within === null));
   assert.deepEqual(dear(side.render(cx)), []);
 });
