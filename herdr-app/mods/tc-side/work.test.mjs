@@ -2180,3 +2180,94 @@ test("a link to a run or a pull request in the sidebar says it's on GitHub, as o
     ["Pull request #12 on GitHub", "CI run on GitHub"],
   );
 });
+
+// Pull requests of no agent here, as [title, how it stands, how CI went], the newest first.
+const pulls = (...all) =>
+  all.map(([title, review = "draft", ci = "passed"], i) => ({
+    ...PR(`old-${i}`, review),
+    number: 100 + i,
+    title,
+    url: `https://pr/${100 + i}`,
+    ci,
+    ...(ci === "failed" && { run: `https://ci/${i}` }),
+    at: Date.now() - i * 1000,
+  }));
+const pullRows = (one) =>
+  findAll(one.side.render(one.cx), (n) => /^work-row-/.test(n.elementId ?? "")).map((row) => [
+    icons(row)[0].replace(".svg", ""),
+    text(row),
+  ]);
+
+test("the mark in front of a pull request says what kind of change it is, what needs you comes first and the rest go by kind, and drafts say it once", async () => {
+  const { side, cx, row, restOn } = await sidebar({
+    localStorageMore: { "prs.all": "true" },
+    prs: pulls(
+      ["test: an empty order"],
+      ["fix(chat): keep trying", "draft"],
+      ["Bring back the old page"],
+      ["build: check first", "draft", "failed"],
+      ["feat(api): add a page", "open"],
+      ["docs: say how"],
+      ["fix: round it", "approved"],
+      ["feat: a part whose name is far too long for this row(x): or not"],
+    ),
+  });
+  const rows = pullRows({ side, cx });
+  assert.deepEqual(
+    rows.map(([mark]) => mark),
+    ["box", "wrench", "star", "star", "wrench", "flask", "broom", "git-pull-request-draft"],
+  );
+  assert.match(rows[0][1], /^Check firstFix itNobody's on it/);
+  assert.deepEqual(
+    rows.slice(1).map(([, says]) => says),
+    [
+      "Round itapproved",
+      "Add a pagein review",
+      "A part whose name is far too long for this row(x): or not",
+      "Keep tryingchat",
+      "An empty order",
+      "Say how",
+      "Bring back the old page",
+    ],
+  );
+  assert.equal(text(row("section-prs")), "PRs8· 5 drafts");
+  assert.match(text(restOn(`work-pr-${REPO}-101`)), /^Keep tryingFix in chat/, "what the mark means is in its card");
+  const all = await sidebar({ prs: pulls(["fix: a"], ["fix: b"]) });
+  assert.equal(text(all.row("section-prs")), "PRs2drafts");
+  assert.equal(text((await sidebar({ prs: pulls(["fix: a", "open"]) })).row("section-prs")), "PRs1");
+});
+
+test("the part a draft is of gives way before its name does, and a longer sidebar has room for it", async () => {
+  const prs = pulls(["fix(checkout): keep the menu open while the pointer is on its way there"]),
+    says = async (width) => pullRows(await sidebar({ prs, width }))[0][1].endsWith("checkout");
+  assert.deepEqual([await says(240), await says(362)], [false, true]);
+});
+
+test("Home has the same marks in the same order, with what each means", async () => {
+  const { side, row } = await sidebar({ prs: pulls(["test: an empty order"], ["fix(chat): keep trying"]) });
+  row("agent-hq");
+  assert.deepEqual(
+    side.sections.forHome([]).map(({ icon, kind }) => [icon, kind]),
+    [
+      ["mods/tc-side/wrench.svg", "Fix in chat"],
+      ["mods/tc-side/flask.svg", "Test"],
+    ],
+  );
+});
+
+test("one that failed doesn't wait for you while somebody is on it", async () => {
+  const both = (status) => ["nav", "menu"].map((name) => worker(name, { cwd: "/code/nav", status })),
+    marks = async (status) =>
+      pullRows(
+        await sidebar({
+          terminals: [hq, ...both(status)],
+          workers: [worker("nav")],
+          prs: [
+            ...pulls(["feat: add a page"]),
+            { ...PR("nav", "draft"), title: "test: an empty order", ci: "failed", run: "https://ci/9" },
+          ],
+        }),
+      ).map(([mark]) => mark);
+  assert.deepEqual(await marks("done"), ["flask", "star"]);
+  assert.deepEqual(await marks("working"), ["star", "flask"]);
+});

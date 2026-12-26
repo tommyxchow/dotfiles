@@ -166,6 +166,7 @@ import { picture, tabMark } from "./shared/tab.js";
 import { thumbSize, thumbnail } from "./shared/thumbs.js";
 import { tipOn } from "./shared/tip.js";
 import { faceOf, pathTip } from "./shared/tip-face.js";
+import { CHANGES, pullMark } from "./shared/titles.js";
 import { tookLine } from "./shared/took-view.js";
 import { WORK_STATES, headColor, rowMark, stateMark, stateName, stepState } from "./shared/work-states.js";
 import { pretty } from "./shared/pretty.js";
@@ -334,6 +335,11 @@ const ICON_SET = {
     ),
     part("The five pages", (t) => PAGES.map(({ name, icon }) => [name, picture({ icon, tint: true }, t.muted)])),
     part("Kinds of entry", (t) => KINDS.map(({ id, says }) => [says, kindIcon(t, id)])),
+    part("Kinds of change", (t) =>
+      [...CHANGES.map(({ icon, words }) => [Object.keys(words)[0], icon]), ["None said", pullMark({ title: "" })]].map(
+        ([says, icon]) => [says, svg(icon).size(ICON).text_color(t.muted)],
+      ),
+    ),
   ],
 };
 

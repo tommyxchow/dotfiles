@@ -249,7 +249,9 @@ function failed(t, row, clicks, cards) {
         ),
     )
     .child(button ?? (goes ? icon("mods/tc-docs/arrow-right.svg", t.dim, 12) : outArrow(t)));
-  return cards.card(id, t, el, () => failureCard(t, { id: row.id, icon: row.icon, title: row.name, failure }, leaving));
+  return cards.card(id, t, el, () =>
+    failureCard(t, { id: row.id, icon: row.icon, kind: row.kind, title: row.name, failure }, leaving),
+  );
 }
 
 // The work no agent here has, as the sidebar has it: "Retry failed uploads  #37 in review", and which sessions it could be
@@ -289,7 +291,13 @@ function looseIn(t, { all, groups, at, clicks, cards }) {
       .h(ROW)
       .gap(8)
       .items_center()
-      .child(icon(row.icon, hueIn(t, row.hue) ?? t.dim))
+      .child(
+        div()
+          .id(`loose-kind-${row.id}`)
+          .flex_none()
+          .map(tipOn(t, `loose-kind-${row.id}`, row.kind))
+          .child(icon(row.icon, hueIn(t, row.hue) ?? t.dim)),
+      )
       .child(
         h_flex()
           .flex_1()

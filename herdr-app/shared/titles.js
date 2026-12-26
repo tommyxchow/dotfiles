@@ -14,10 +14,44 @@ const capital = (says) => says.charAt(0).toUpperCase() + says.slice(1);
 
 // "feat(files): show a page" reads "Show a page", and so does "ABC-123 feat(files): show a page": the kind of change is for
 // a repo's history, and the ticket is no part of what changed. Alone in front, "UTF-8" isn't a ticket.
-export const bare = (title) => {
-  const says = title.replace(/^(?:[A-Z][A-Z0-9]*-\d+:? )?[a-z]+(\([^)]*\))?!?: /, "");
-  return capital(says);
-};
+const FRONT = /^(?:[A-Z][A-Z0-9]*-\d+:? )?([a-z]+)(?:\(([^)]*)\))?!?: /;
+export const bare = (title) => capital(title.replace(FRONT, ""));
+
+// What kind of change such a title is of: the mark a pull request has in front of its name wherever one is listed, in this order, and what
+// each word is called where there's room to say it. The marks differ by shape alone, since a row's color is how it stands. What isn't a fix,
+// a feature, a test or a build is rare enough that one mark does for all of it. To change one, change it here, and to have
+// another kind, add its words with an icon of tc-side's.
+export const CHANGES = [
+  { id: "feature", icon: "mods/tc-side/star.svg", words: { feat: "Feature", feature: "Feature" } },
+  { id: "fix", icon: "mods/tc-side/wrench.svg", words: { fix: "Fix", bugfix: "Fix", hotfix: "Fix" } },
+  { id: "test", icon: "mods/tc-side/flask.svg", words: { test: "Test", tests: "Test" } },
+  { id: "build", icon: "mods/tc-side/box.svg", words: { build: "Build", ci: "CI", deps: "Build" } },
+  {
+    id: "rest",
+    icon: "mods/tc-side/broom.svg",
+    words: { chore: "Upkeep", docs: "Docs", perf: "Speed", refactor: "Cleanup", revert: "Undo", style: "Style" },
+  },
+];
+// { icon, order, part, says } for "fix(chat): …", where `part` is "chat" and `says` "Fix in chat". Null where the title starts with no word
+// of those, as most people write one, and that keeps the mark of a pull request.
+export function changeIn(title) {
+  const [, word, scope] = FRONT.exec(title ?? "") ?? [],
+    order = CHANGES.findIndex(({ words }) => Object.hasOwn(words, word ?? "")),
+    change = CHANGES[order];
+  if (!change) return null;
+  const part = (scope ?? "")
+    .split(",")
+    .map((one) => one.trim())
+    .filter(Boolean)
+    .map((one) => writtenAs(one) ?? one)
+    .join(", ");
+  return { icon: change.icon, order, part, says: `${change.words[word]}${part ? ` in ${part}` : ""}` };
+}
+// The ones with no kind come after the rest.
+export const NO_CHANGE = CHANGES.length;
+const PULL = "mods/tc-side/git-pull-request";
+export const pullMark = ({ title, state = null }) =>
+  changeIn(title)?.icon ?? `${PULL}${state === "draft" ? "-draft" : ""}.svg`;
 
 // Status lines are read one under another, so each starts with a capital. A name like "hc" or "iPhone" is left as it's written.
 export const spoken = (says) =>

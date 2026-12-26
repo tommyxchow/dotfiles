@@ -8,9 +8,10 @@ import { svg } from "gpui-kit";
 import { agentCard, hueIn } from "./agent-card.js";
 import { count, duration, thousands } from "./format.js";
 import { ICON } from "./look.js";
+import { changeIn, pullMark } from "./titles.js";
 
 export const REVIEWS = { id: "reviews", name: "Reviews", says: "Pull requests waiting for your review" };
-export const REVIEW_ICON = "mods/tc-side/git-pull-request.svg";
+export const REVIEW_ICON = pullMark({ title: "" }); // The section's own. Each of its rows has the mark of what kind of change it is.
 
 // "3 hours", or "your team, 3 hours" for one that anyone in a team of yours can take: all a row says beside the name, since
 // those two are what tell you which to take first, and they're the order the list is in.
@@ -28,12 +29,13 @@ const size = ({ added, removed, files }) =>
     : { says: count(files, "file") };
 
 export function reviewCard(t, review) {
-  const { id, name, number, repo, by, ci } = review;
+  const { id, name, number, repo, by, ci } = review,
+    kind = changeIn(review.title)?.says;
   return agentCard(t, {
     id,
     name,
-    icon: svg(REVIEW_ICON).size(ICON).flex_none().text_color(t.muted),
-    note: [`#${number} in ${repo}`, by && `by ${by}`].filter(Boolean).join(" "),
+    icon: svg(pullMark(review)).size(ICON).flex_none().text_color(t.muted),
+    note: [[kind, `#${number} in ${repo}`].filter(Boolean).join(", "), by && `by ${by}`].filter(Boolean).join(" "),
     work: [
       { icon: "mods/tc-docs/diff.svg", color: t.muted, ...size(review) },
       ci && { icon: ci.icon, color: hueIn(t, ci.hue), says: ci.says },
