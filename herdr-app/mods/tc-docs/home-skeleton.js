@@ -20,15 +20,19 @@ const MARK = 14,
   TURNS_MOST = 2000, // How long bars wait for every part to have its turn once what they stand for was read.
   GIVES_UP = 8000; // What needs you then says it can't tell. The log is read again, so its bars stay, and only stop pulsing.
 
-// A row as it was: { inset, mark, lines, end, up, low, size, under }, `inset` for how far in it starts, `mark` for an icon before its
-// words, how wide each of its `lines` is, the first `titles` of them `size` large, and `end` what ends the first. `under` is a line
+// A row as it was: { inset, mark, gap, lines, end, up, low, size, under }, `inset` for how far in it starts, `mark` for an icon before its
+// words, `gap` what's between those, how wide each of its `lines` is, the first `titles` of them `size` large, and `end` what ends the first. `under` is a line
 // below the row, { wide, button }, with the size of the button at its end or null.
-const rowOf = (t, { inset = 0, mark, lines, titles = 1, end = 0, up, low = up, size = TEXT, under = null }, i) =>
+const rowOf = (
+  t,
+  { inset = 0, mark, gap = 10, lines, titles = 1, end = 0, up, low = up, size = TEXT, under = null },
+  i,
+) =>
   fainter(h_flex(), i)
     .pt(up)
     .pb(low)
     .pl(inset)
-    .gap(10)
+    .gap(gap)
     .items_start()
     .when(Boolean(mark), (e) =>
       e.child(

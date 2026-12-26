@@ -1,5 +1,5 @@
 // A few quiet numbers of today at the right end of the headline's row, each a word that opens the page it's from: how much you decided, how many
-// docs came to read, and how fast things went live. Only what no other part of Home says: what shipped is under Finished today, and what went wrong
+// docs came to read, and how fast things went live. Only what no other part of Home says: what shipped is under Finished, and what went wrong
 // has a section. With a side column they stand over that, at the row's end. Without one they're beside the headline, as many as its own words leave
 // room for, the first ones first, so none of those is ever cut for them.
 // The last is no number but the way to the doc called Today, which has room before any of them.

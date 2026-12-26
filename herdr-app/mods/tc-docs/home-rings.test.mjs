@@ -17,19 +17,19 @@ function page({ from = 0, height = 1000, folds = 0, inRow = 0, unknown = false }
   rings.at = { top: 90, gap: 32, height, from: () => it.from, parts: ["needs", "asked"] };
   const lay = (part, low, lines) => {
     const put = rings.lay(part, motion, low);
-    for (const [id, high, ring] of lines) {
-      const el = put(id, div(), ring);
+    for (const [id, high, rings] of lines) {
+      const el = put(id, div(), rings);
       if (!(unknown && id === "two")) sized(el, high, cx);
     }
   };
   lay("needs", 0, [
-    ["many", 32, { key: "many", mid: 16 }],
-    ["one", 54, { key: "one", mid: 16, left: true }],
-    ["two", 54, null],
+    ["many", 32, [{ key: "many", mid: 16 }]],
+    ["one", 54, [{ key: "one", mid: 16, left: 0 }]],
+    ["two", 54],
   ]);
   lay("asked", -8, [
-    ["group", 80, { key: "group", mid: 14 }],
-    ["rest", 36, null],
+    ["group", 80, [{ key: "group", mid: 14 }]],
+    ["rest", 36],
   ]);
   sized(rings.over({}, "needs", div()), 300, cx);
   sized(rings.over({}, "asked", div()), 200, cx);
@@ -41,9 +41,32 @@ function page({ from = 0, height = 1000, folds = 0, inRow = 0, unknown = false }
 test("each ring is counted up from the end of its part, so a card that opens over it never moves it off its line", () => {
   const { rings } = page();
   assert.deepEqual(rings.on, [
-    { part: "needs", key: "one", up: 54 + 54 - 16, left: true },
-    { part: "needs", key: "many", up: 54 + 54 + 32 - 16, left: false },
-    { part: "asked", key: "group", up: -8 + 36 + 80 - 14, left: false },
+    { part: "needs", key: "one", up: 54 + 54 - 16, left: 0 },
+    { part: "needs", key: "many", up: 54 + 54 + 32 - 16, left: null },
+    { part: "asked", key: "group", up: -8 + 36 + 80 - 14, left: null },
+  ]);
+});
+
+test("each row of a group has a ring of its own, under the rows over it and in its column", () => {
+  const { rings, settle } = page(),
+    cx = { timer: { after: () => {} } },
+    put = rings.lay("asked", { cx, folds: { size: 0 } }, -8),
+    row = (key, under) => ({ key, mid: 28 + 14, left: 18, under }),
+    ringsOf = () => rings.places().flatMap(({ part, ...ring }) => (part === "asked" ? [ring] : []));
+  sized(put("group", div(), [{ key: "group", mid: 14, left: 18 }, row("a", []), row("b", ["a"])]), 128, cx);
+  sized(put("rest", div()), 36, cx);
+  settle();
+  assert.deepEqual(
+    ringsOf().map(({ key }) => key),
+    ["group", "a"],
+    "one under a row nobody has measured yet waits",
+  );
+  sized(put.sized("a", div()), 48, cx); // Two lines.
+  const end = -8 + 36 + 128;
+  assert.deepEqual(ringsOf(), [
+    { key: "group", up: end - 14, left: 18 },
+    { key: "a", up: end - 28 - 14, left: 18 },
+    { key: "b", up: end - 28 - 48 - 14, left: 18 },
   ]);
 });
 

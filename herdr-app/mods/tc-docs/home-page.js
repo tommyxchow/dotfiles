@@ -112,7 +112,7 @@ const OWN = new Map([
 const hasAsked = (view) =>
   (view.held.asks ?? view.requests).length + view.list.settled.it.size > 0 ||
   Boolean(view.askedAs.other) ||
-  landedOf(view).length > 0; // What went live unasked is under Finished today, and nowhere else on Home.
+  landedOf(view).length > 0; // What went live unasked is under Finished, and nowhere else on Home.
 const APART = new Map([
   [needs, () => true],
   [asked, hasAsked],

@@ -3,7 +3,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { ASK_LINKS_MOST } from "./shared/activity.js";
+import { ASK_LINKS_MOST, waitsFor } from "./shared/activity.js";
 import { fileOf, linkName } from "./shared/activity-view.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { clock, dayAt, daysAgo } from "./shared/format.js";
@@ -37,6 +37,8 @@ import {
 import { pasted, stepList } from "./shared/request-parts.js";
 import { draftOf, notesOut } from "./shared/request-notes.js";
 import { askGroup } from "./shared/today.js";
+import { shortDay } from "./shared/usage.js";
+import { stateName } from "./shared/work-states.js";
 import { dressedAs, wornIn } from "./shared/who.js";
 import { PEEK, forget, peek, pictureOf } from "./asked-pictures.js";
 import { docLink } from "./docs.js";
@@ -56,6 +58,32 @@ export const STANDS = new Map(
     "not-doing": { says: "Not doing", came: "turned down at" },
   }),
 );
+
+// The one group that says nothing of how one stands, only that it's new to you, so it has the mark of that (`unreadDot`) and the board has no column for it.
+export const NEWS = "new";
+// What your requests stand under, on the list and on the board, in their order: `state` is the one whose mark and color a heading has
+// (work-states.js), by the agents' own name where it's one of theirs. There are as few as say what you'd do about them, since eight that were
+// mostly folded took reading (Tommy, 12/25: "there's so many sections that it almost becomes exhaustive"). What's new has its own by Tommy's pick that evening. What a merged one holds besides is
+// said at its heading's end (`besides`), in the words that had a heading of their own.
+/** @type {{ id: string, state: string, name: string, besides: ((n: number) => string) | null }[]} */
+export const GROUPS = [
+  { id: "needs-you", state: "blocked", name: stateName("blocked"), besides: null }, // By `needsName`.
+  // Of those that are over, the ones that were while you were away. Once you've been away again they're under Finished, where the board has them all along.
+  { id: NEWS, state: NEWS, name: "New since you looked", besides: null },
+  // With those that were begun or given to a session nobody is at just now.
+  {
+    id: "working",
+    state: "working",
+    name: stateName("working"),
+    besides: (n) => `${n} waiting ${n > 1 ? "their" : "its"} turn`,
+  },
+  // With those that can't be begun before a day still to come, the last in it.
+  { id: "next", state: "next", name: "Not started", besides: (n) => `${n} ${n > 1 ? "start" : "starts"} later` },
+  // What you asked for, what you were told, and what went live besides (asked-landed.js).
+  { id: "finished", state: "done", name: stateName("done"), besides: null },
+];
+const UNDER = { waits: "working", later: "next", today: "finished", earlier: "finished" };
+export const groupOf = (place) => UNDER[place] ?? place;
 
 // What the ones that need you go under. The headline counts them with the cards under it, so by the cards they're what's left of its number, and
 // with none there they are all of it.
@@ -153,12 +181,24 @@ export function atWorkIn({ needs, rest }) {
   return names === null ? null : new Set(names.split("\n"));
 }
 // Where one stands. One you put away waits for tomorrow, beside what waits for another date. And once it's known who is at work (`atWork`), one whose
-// session isn't has a place of its own, as a pick has a line.
+// session isn't has a place of its own, as a pick has a line. The group it goes under is `groupOf` of this.
 export function placeIn(ask, atWork, now) {
   if (!ask.settled && isPutAway(ask)) return "later";
   const its = askGroup(ask, now),
     id = its === "answers" ? "today" : its;
   return id === "working" && atWork && !isWorkedOn(atWork, { by: ask.by, at: ask.at }, now) ? "waits" : id;
+}
+
+// The day one can be begun, "From Jan 4", or null for any other.
+export function fromDay(ask, now) {
+  const day = waitsFor(ask, now);
+  return day && `From ${daysAgo(day, now) === -1 ? "tomorrow" : shortDay(day)}`;
+}
+
+// How the session on one stands when it isn't at work: it can wait for you with its request still being worked on.
+export function stuckOf(view, name) {
+  const { state } = view.crew?.all.find((agent) => agent.name === name) ?? {};
+  return state === "blocked" || state === "waiting" ? state : null;
 }
 
 // How one stands, before anything is measured: `check` once you did your part, `its` the session on it, `whom` what that's called, `has`

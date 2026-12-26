@@ -1,4 +1,4 @@
-// Which of the day's changes came of something you asked for, for the two places that put your requests first: Home's "Finished today"
+// Which of the day's changes came of something you asked for, for the two places that put your requests first: Home's "Finished"
 // (tc-docs/asked-landed.js) and the card on "N shipped today" in the sidebar (tc-side/shipped-card.js). One rule, so what one says you asked for,
 // the other never lists as something you didn't.
 //
@@ -21,7 +21,7 @@ const shipsBy = keptForDay((entries, day) => {
 });
 const plain = (words) => flat(words).toLowerCase();
 // The day's requests, each with the change it came out as or null, and the changes that are nobody's, as rows of `shippedOn`.
-// Only a request that's under Finished today itself takes one, so nothing goes missing, and one that went live with it or before: what a session ships
+// Only a request that finished today itself takes one, so nothing goes missing, and one that went live with it or before: what a session ships
 // long after is another thing.
 export function landedOn(entries, asks, now = Date.now()) {
   const by = shipsBy(entries, now),

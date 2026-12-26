@@ -151,7 +151,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   All counts the day's stories, and a kind its single entries, so one session's three changes are 1 in All and 3 in Shipped.
 - **Its Home and Agents parts**: `home-page.js` lists what Home shows and the three ways Agents has, cards, steps or a table (`home-table.js`),
   `home-style.js` holds the sizes that shape a section, how many rows each list has by the page's height, and the
-  charts' colors, and each `home-<name>.js` draws one of them or a few that go together. The largest is `home-asked.js` (Your requests, which HQ or a session keeps with `activity ask`, in a group for each place one can stand, in the order of `GROUPS`; one starts open when it needs you or holds something new to you, and `ByHand` keeps what you opened or closed, where one you closed opens again only for something that wasn't in it then, `staysShut` in `shared/stays-shut.js`, as the Inbox and the groups under Agents do too; how many each shows is `ROWS.asked` in `home-style.js`), with `home-board.js` (the same requests as a board, and the switch), `asked-one.js` (one request, all it says and does, which the list and the board share), `asked-landed.js` (what went live today that nobody asked for, under Finished today with your requests) and `asked-pictures.js` (the picture an open one shows). `SECTIONS` says
+  charts' colors, and each `home-<name>.js` draws one of them or a few that go together. The largest is `home-asked.js` (Your requests, which HQ or a session keeps with `activity ask`, in the groups of `GROUPS` in `asked-one.js`, which are the board's columns too but for "New since you looked": what's new leads Finished there; one starts open when it needs you or holds something new to you, and `ByHand` keeps what you opened or closed, where one you closed opens again only for something that wasn't in it then, `staysShut` in `shared/stays-shut.js`, as the Inbox and the groups under Agents do too; how many each shows is `ROWS.asked` in `home-style.js`), with `home-board.js` (the same requests as a board, and the switch), `asked-one.js` (one request, all it says and does, which the list and the board share), `asked-landed.js` (what went live today that nobody asked for, under Finished with your requests) and `asked-pictures.js` (the picture an open one shows). `SECTIONS` says
   where each section goes, so that's where one is moved or taken out. The narrow column's sit two abreast on a narrower page, half of them each, and with none in it the wide one has the whole page.
   `commits.mjs` reads your commits by day and repo, and `home-grid.js` turns them into the weeks of squares.
   An agent's card, on the Agents page, says
@@ -687,8 +687,8 @@ Your requests show as a list or a board, by the switch at their heading. `herdr-
 
 - `board-view.js` draws any board from a source: its columns, and cards in one plain shape, `id`, `title`, `state`, `person`, `priority`, `kind`, `when`, `link`, `picture` and `note`. It knows nothing of what the work is.
 - `board-strip.js` has how wide a column is and how the board goes sideways.
-- `asked-board.js` makes your requests into a source, and `COLUMNS` there is which columns there are.
-- `asked-landed.js` says what went live today that nobody asked for, which Finished today has too, in the list and on the board. One that came from a request is only there as that request.
+- `asked-board.js` makes your requests into a source, with a column for each place one can stand, which are the list's groups (`GROUPS` in `asked-one.js`) by the same name and in the same order.
+- `asked-landed.js` says what went live today that nobody asked for, which Finished has too, in the list and on the board. One that came from a request is only there as that request.
 - `board-source.js` makes one out of what a command prints.
 - `home-board.js` puts the board on Home, with the switch.
 

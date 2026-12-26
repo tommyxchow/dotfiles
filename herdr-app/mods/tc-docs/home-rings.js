@@ -30,16 +30,16 @@ export class HomeRings {
     this.held = 0; // Since when the pointer is down on a part.
     this.at = null; // Where the page is, as { top, gap, height, from() }.
   }
-  // Starts a part's draw. What it gives puts one thing under the last, with its ring as { key, mid, left } where it has one that turns: `mid` is
-  // how far its middle is under the thing's top, and `left` is for one before the words. `low` is what's under the last.
+  // Starts a part's draw. What it gives puts one thing under the last, with those of its marks that turn, each { key, mid, left, under }: `mid` is
+  // how far its middle is under the thing's top, `left` is how far in its column starts, for one before the words, and `under` the ids of what
+  // the thing has over it, each drawn with `sized`. `low` is what's under the last.
   lay(part, motion, low = 0) {
     const its = this.parts.get(part) ?? { heights: new Map() },
       laid = [];
     this.parts.set(part, Object.assign(its, { laid, motion, low }));
     this.soon(motion.cx);
-    return (id, el, ring = null) => {
-      laid.push({ id, ring });
-      return div()
+    const sized = (id, el) =>
+      div()
         .id(`line-${LOADED}-${id}`)
         .w_full()
         .flex_none()
@@ -50,7 +50,11 @@ export class HomeRings {
           this.soon(cx);
         })
         .child(el);
+    const lay = (id, el, rings = []) => {
+      laid.push({ id, rings });
+      return sized(id, el);
     };
+    return Object.assign(lay, { sized });
   }
   // Whether rows of a part fold, also those that are views of their own.
   folds = ({ motion }) =>
@@ -109,11 +113,13 @@ export class HomeRings {
       if (tall === undefined) return found;
       if (its && !this.folds(its) && laid.every(({ id }) => heights.has(id))) {
         let up = low;
-        for (const { id, ring } of [...laid].reverse()) {
+        for (const { id, rings } of [...laid].reverse()) {
           up += heights.get(id);
-          const y = under + tall - up + (ring?.mid ?? 0);
-          if (ring && y - RING / 2 >= top / 2 && y + RING / 2 <= height)
-            found.push({ part, key: ring.key, up: up - ring.mid, left: Boolean(ring.left) });
+          for (const { key, mid, left = null, under: over = [] } of rings) {
+            const down = over.reduce((sum, id) => sum + heights.get(id), mid), // NaN with one that isn't measured yet, which nothing fits.
+              y = under + tall - up + down;
+            if (y - RING / 2 >= top / 2 && y + RING / 2 <= height) found.push({ part, key, up: up - down, left });
+          }
         }
       }
       under += tall + gap;
@@ -144,7 +150,7 @@ export class HomeRings {
             div()
               .id(`turns-${key}`)
               .absolute()
-              .map((e) => (left ? e.left(IN - RING / 2) : e.right(IN - RING / 2)))
+              .map((e) => (left === null ? e.right(IN - RING / 2) : e.left(left + IN - RING / 2)))
               .bottom(up - RING / 2)
               .size(RING)
               .child(stateMark(t, "working")),

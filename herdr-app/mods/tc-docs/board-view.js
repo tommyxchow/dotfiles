@@ -5,7 +5,8 @@
 //
 // `state` is a column's id and `when` a time in ms, and a card has null for what it doesn't know. One with `isOver` was just settled and isn't counted, and `hasStep`
 // says that there's a button under it (`main`, below). A column's `mark` is one of MARKS, and the order of the two lists is the order on screen. A column that shows no more
-// than its newest few has them as `most`, and where the rest is as `all`, { says, go }. A source can have more, for what a plain card can't say:
+// than its newest few till you ask for the rest has how many as `most`. A source can have more, for what a plain card can't say:
+//   aside       of a column, what its name says at its end where there's room, and `from` of a card, what it says in place of when
 //   isOpen(card)                whether it's open, for one that keeps that itself
 //   has(card)                   whether it still knows one that has left its cards, which then closes up by the two under this
 //   ends        the ids of columns whose emptiness is said nowhere, as another part of the page says what's in them
@@ -191,8 +192,9 @@ const lineOf = (words, size) =>
 const firstLine = (note) => (note ?? "").split("\n", 1)[0].trim();
 const wordsIn = (each) => each - 2 * SPOTS.x;
 // What stands in the corner takes: what it links to, the dot of a new one and when it changed.
-const cornerPx = ({ link, picture = null, isNew = false, when }) =>
-  (link || picture ? SPOTS.foot + 6 : 0) + (isNew ? NEW + 6 : 0) + (when ? textPx(day(when), TEXT) : 0);
+const edgeOf = ({ when, from }) => from ?? (when ? day(when) : null);
+const cornerPx = ({ link, picture = null, isNew = false, when, from }) =>
+  (link || picture ? SPOTS.foot + 6 : 0) + (isNew ? NEW + 6 : 0) + (when ? textPx(edgeOf({ when, from }), TEXT) : 0);
 const isUrgent = ({ priority }) => LOUD.has(priority?.toLowerCase());
 // What you do about one is under it, with the corner beside it where nobody is on it.
 const BUTTON = 8 + ROW + 4;
@@ -243,7 +245,16 @@ function drawCard(t, card, its, { mark, each, board, view }) {
     shares =
       !gone &&
       isShared(
-        { person, note: its.note, priority: card.priority, link, isNew, when: card.when, hasStep: does },
+        {
+          person,
+          note: its.note,
+          priority: card.priority,
+          link,
+          isNew,
+          when: card.when,
+          from: card.from,
+          hasStep: does,
+        },
         all.length,
         drawnPx(all.at(-1), LEAD) * (isBold ? MEDIUM : 1),
         words,
@@ -284,7 +295,7 @@ function drawCard(t, card, its, { mark, each, board, view }) {
             .flex_none()
             .whitespace_nowrap()
             .text_color(t.dim)
-            .child(figures(day(card.when), TEXT)),
+            .child(figures(edgeOf(card), TEXT)),
         ]
       : []),
   ];
@@ -351,7 +362,7 @@ function drawCard(t, card, its, { mark, each, board, view }) {
                     state
                       ? [
                           div()
-                            .ml(6)
+                            .ml(person ? 6 : 0)
                             .flex_none()
                             .child(stateMark(t, state, true)),
                         ]
@@ -445,7 +456,7 @@ export function drawBoard(t, view, source, at) {
 }
 
 const MOST_NAMED = 6;
-// Nothing in “Not started” or “Waits for a date”, each in quotes, since a name can read as part of the sentence.
+// Nothing in “Working” or “Not started”, each in quotes, since a name can read as part of the sentence.
 function emptyLine(t, empty, room) {
   if (!empty.length) return [];
   const names = empty.slice(0, MOST_NAMED).map(({ name }) => `“${name}”`),
@@ -456,7 +467,7 @@ function emptyLine(t, empty, room) {
 
 // A column as this draw has it: what it shows, how tall that is, and `look`, all of what its view draws from, or null while something in it moves
 // or is open.
-function columnOf(board, view, source, { id: own, name, mark, cards, most = Infinity, all = null }, { each, rest }) {
+function columnOf(board, view, source, { id: own, name, mark, aside, cards, most = Infinity }, { each, rest }) {
   const id = `${source.id}-${own}`, // Two lists can both have a "done".
     words = wordsIn(each),
     room = wordsFor(words, MARKS[mark]?.loud),
@@ -499,12 +510,12 @@ function columnOf(board, view, source, { id: own, name, mark, cards, most = Infi
     id,
     name,
     mark,
+    aside,
     cards,
     some,
     left: cards.length - some.length,
     tall,
-    isAll: isAll && cards.length > n && !all,
-    all,
+    isAll: isAll && cards.length > n,
     each,
     held,
     guess,
@@ -567,8 +578,10 @@ function drawStrip(t, view, all, { left, room, beyond, each, pitch, scroll, inOw
 // The columns' names, which go down with the page for as long as their columns do. One row in a list of its own: Herdr asks for it on each frame,
 // so they're never a step behind and nothing of ours is drawn for it (shared/scroll-bar.js has its bar the same way).
 function names(t, all, { board, pitch, each, scroll }) {
-  const name = ({ id, name, mark, cards }) =>
-    h_flex()
+  const name = ({ id, name, mark, aside, cards }) => {
+    const many = figures(cards.filter(({ isOver }) => !isOver).length, TEXT),
+      taken = ICON + textPx(name, TEXT) * MEDIUM + textPx(String(cards.length), TEXT) + 4 * 8 + SPOTS.x;
+    return h_flex()
       .id(`board-name-${id}`)
       .w(each)
       .h(NAMES - 6)
@@ -585,14 +598,17 @@ function names(t, all, { board, pitch, each, scroll }) {
           .min_w(0)
           .truncate()
           .font_medium()
-          .text_color(MARKS[mark] && mark !== "next" ? headColor(t, MARKS[mark].mark) : t.muted) // As the list's groups have it.
+          .text_color(MARKS[mark] ? headColor(t, MARKS[mark].mark) : t.muted) // As the same group is in a list.
           .child(name),
       )
-      .child(
-        div()
-          .text_color(t.dim)
-          .child(figures(cards.filter(({ isOver }) => !isOver).length, TEXT)),
+      .child(div().text_color(t.dim).child(many))
+      .children(
+        // Whole or not at all, as half of it says nothing.
+        aside && taken + textPx(aside, TEXT) <= each
+          ? [h_flex().flex_1().pr(SPOTS.x).justify_end().whitespace_nowrap().text_color(t.dim).child(aside)]
+          : [],
       );
+  };
   return div()
     .absolute()
     .inset_0()
@@ -633,7 +649,7 @@ function lookIn(rows, key, view, one) {
   if (one.isAll || folds?.size || board.column(one.id).had === null) return null;
   const all = one.some.map((card) => {
     const says = one.says(card);
-    return says.open || says.gone ? null : [card, says, card.when && day(card.when)];
+    return says.open || says.gone ? null : [card, says, card.when && edgeOf(card)];
   });
   return all.includes(null) ? null : JSON.stringify([all, one.each, one.left, one.mark, one.cards.length]);
 }
@@ -654,7 +670,6 @@ function drawColumn(t, view, one) {
           label,
           t,
           () => {
-            if (one.all) return one.all.go();
             board.showsAll(id, all);
             t.motion.forget(list);
             view.onPage?.(() => {}); // What it shows is worked out with the board.
@@ -683,7 +698,7 @@ function drawColumn(t, view, one) {
         t.motion.spread(`${list}-${item.key}`, open, () => [div().pb(UNDER).child(card(item))]),
       ),
       ...(some.length ? [] : [div().h(28).text_color(t.dim).child("Nothing here")]),
-      ...(left > 0 ? [button(one.all?.says ?? `Show all ${one.cards.length}`, true)] : []),
+      ...(left > 0 ? [button(`Show all ${one.cards.length}`, true)] : []),
     );
   }
   return v_flex().w(each).pt(NAMES).children(inside);
