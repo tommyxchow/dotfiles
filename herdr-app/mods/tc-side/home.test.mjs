@@ -1839,6 +1839,7 @@ test("a draft for a request goes on after a reload, and what was typed since is 
   const back = {
     was: { box: "request", request: 1, words: "The first two" },
     input: InputState.new({ value: "The first two" }),
+    left: {},
   };
   assert.equal(again.typeOn(back, false, cx), false, "not before its request is there");
   again.look([{ number: 1 }], cx);

@@ -330,7 +330,7 @@ test("a box that comes back late after a reload keeps what you're writing in ano
   comments.typeOn(page.docs.doc(), {
     was,
     input: TextareaState.new({ value: "Typed before" }),
-    left: {},
+    left: { wrote: "Typed before" },
   });
   assert.equal(comments.box.id, "old");
   assert.deepEqual(
@@ -360,7 +360,7 @@ for (const [what, stand, now, result] of [
       comments.typeOn(page.docs.doc(), {
         was: { comment: { id, key: KEY, on, text: base, typed: 0 } },
         input,
-        left: {},
+        left: { wrote: base },
       });
       assert.equal(comments.box.text, result);
       assert.equal(comments.input.value(), result);
@@ -381,7 +381,7 @@ test("a box that comes back late stays shut for a comment you finished since", a
   comments.typeOn(page.docs.doc(), {
     was: { comment: { id, key: KEY, on, text: "Typed before", typed: 0 } },
     input,
-    left: {},
+    left: { wrote: "Typed before" },
   });
   assert.equal(comments.box, null);
 });

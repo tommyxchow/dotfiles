@@ -122,7 +122,9 @@ export class Comments {
     const typing = () =>
       keeps.on(input, () => {
         this.keep();
-        return { page: this.box?.key ?? null, box: "comment", comment: this.box, held: this.stands?.() };
+        // Closed since, or you're in another by now that has a text box of its own, and none of what's in this one is about that.
+        if (!this.box || input !== this.input) return false;
+        return { page: this.box.key, box: "comment", comment: this.box, held: this.stands?.() };
       });
     input.on("change", (_e, cx) => {
       caretInSight(input, cx);
@@ -297,16 +299,18 @@ export class Comments {
   }
   // The one typed in as Docs was reloaded goes on, an empty one too.
   typeOn(doc, typed) {
+    this.keep();
     this.ready(doc);
-    const { comment } = typed.was;
-    if (!comment) return keeps.give(typed);
+    const { comment } = typed.was,
+      had = typed.left.wrote; // What's kept of it by now (keeps.js).
+    if (!comment) return keeps.give(typed); // One from before 12/26, closed as Docs was loaded again.
     this.cameWith = comment;
     // You can have opened it again since and typed on, here or in another page, so both sides' words stay.
     const { list, drafts } = commentsOn(doc),
       isOpen = this.box?.id === comment.id,
       isAdded = !isOpen && !drafts.some((d) => d.id === comment.id),
       now = (isOpen ? this.box : [...drafts, ...list].find((c) => c.id === comment.id))?.text ?? comment.text,
-      words = bothSaid(comment.text, now, typed.input.value()),
+      words = isOpen ? bothSaid(had, now, typed.input.value()) : saysNow(comment, typed.input.value(), had),
       puts = (input) => {
         setWords(input, words);
         input.set_selected_range({ start: words.length, end: words.length });
@@ -320,6 +324,7 @@ export class Comments {
       return keeps.give(typed);
     }
     if (isAdded && now !== comment.text && words === now) return keeps.give(typed); // You finished it since.
+    typed.left.wrote = now; // `words` have what's kept in them by now, so only what comes after that is to be added.
     if (words !== typed.input.value()) puts(typed.input);
     if (this.box?.id !== comment.id) {
       this.letGo(); // You can be writing in another by now, and that waits as a draft.
