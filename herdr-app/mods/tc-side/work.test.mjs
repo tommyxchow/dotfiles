@@ -2488,3 +2488,23 @@ test("pull requests that come where there's room are all in sight from the first
   pipeline.found = { ...pipeline.found, repos: { [REPO]: { pushes: [], prs: drafts(12), merged: [] } } };
   assert.equal(pullRows(one).length, 12);
 });
+
+test("the card on what shipped shows the picture it read, also where another one stands before a before and an after", async () => {
+  const { WhatShipped } = await loadMod("tc-side/shipped-card.js"),
+    what = new WhatShipped(),
+    read = new Set(),
+    cx = { timer: { after() {} }, notify() {}, spawn() {} };
+  what.day = () => ({
+    mine: [{ links: ["/p/over.png", "/p/menu-before.png", "/p/menu-after.png"], at: 1, its: [], title: "A menu" }],
+    rows: [],
+    places: new Map(),
+  });
+  what.pictures = {
+    ready: (wants) => wants.forEach(({ picture }) => read.add(picture.file)),
+    of: ({ file }) => (read.has(file) ? { path: file, size: { width: 800, height: 450 } } : null),
+  };
+  what.tick({}, null, cx);
+  const card = what.opened(theme(), {}, 1);
+  assert.equal(card.picture?.file, "/p/menu-before.png");
+  assert.equal(what.pairOf(card.sides, theme())?.length, 2);
+});

@@ -1385,7 +1385,7 @@ export class Reader {
         onLink: (url, cx) => this.openLink(url, item.path, cx),
         linkSays: this.linkSays(t, item.path),
         picture: (b) => this.picture(b, item.path, cx),
-        fresh: item.fresh,
+        fresh: pair ? item.pairFresh : item.fresh,
         marks: head || block.kind === "front" ? [] : marks,
         found: head ? marks : [],
         freshNames: item.names,
