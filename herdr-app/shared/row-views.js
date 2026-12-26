@@ -308,14 +308,15 @@ export class Round {
     const el = draw();
     this.at = null;
     this.goesOn = false;
-    const next = (change) =>
+    const next = (why, change) =>
       cx.timer.after(0, (cx) => {
         Object.assign(this, change);
-        cx.notify();
+        asksFor(why, cx);
       });
-    if (this.left !== null) next({ goesOn: true });
+    if (this.left !== null) next("a page that ran out of time", { goesOn: true });
     // What was asked for while a round went on may be about a part that had its turn by then, or the round went on from one that has gone.
-    else if (from !== null && (!this.again || this.from !== null)) next({ again: true, asked: true });
+    else if (from !== null && (!this.again || this.from !== null))
+      next("a page that is whole again, once more", { again: true, asked: true });
     return el;
   }
   // Whether the part `id` is drawn now. The first that's due always is, however late, or none ever would be.
