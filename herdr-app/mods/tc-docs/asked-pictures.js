@@ -8,7 +8,7 @@ import { PlainPairs, fitsOver } from "./shared/pairs.js";
 import { drawn, opens } from "./shared/saved-picture.js";
 import { div } from "gpui-kit";
 
-// Shared by every Home, since each copier starts by emptying its folder: each link's { picture, waits }, the Homes to tell once it's read.
+// Shared by every Home, since each copier starts by emptying its folder: each link's { picture, read }, what the Homes that show it wait for.
 const known = new Map(),
   copy = imageCopier("asked-images", () =>
     [...known.values()].flatMap(({ picture }) => [picture?.path, picture?.light].filter(Boolean)),
@@ -20,17 +20,18 @@ const PEEK_HIGH = 76;
 
 export function pictureOf(link, cx) {
   const was = known.get(link);
-  if (was) {
-    if (was.picture === undefined) was.waits.add(cx);
-    return was.picture;
-  }
-  const one = { picture: undefined, waits: new Set([cx]) },
+  if (was && was.picture !== undefined) return was.picture;
+  const one = was ?? { picture: undefined, read: null },
     file = fileOf(link);
   known.set(link, one);
+  // `cx` is a draw's, which is over by the time it's read, so each Home that waits is told through a spawn of its own.
   cx.spawn(async (cx) => {
-    const found = await copy(file, "", (ms) => cx.sleep(ms)).catch(() => null);
-    one.picture = found?.size ? found : null;
-    for (const home of one.waits) home.notify();
+    one.read ??= copy(file, "", (ms) => cx.sleep(ms)).then(
+      (found) => (one.picture = found?.size ? found : null),
+      () => (one.picture = null),
+    );
+    await one.read;
+    cx.notify();
   });
 }
 // Forgotten as its row unfolds, so each look has it as it is by then, and one that folds away keeps it till it's gone.

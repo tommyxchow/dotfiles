@@ -4390,13 +4390,15 @@ test("a request that came with a before and an after has them over each other, a
 test("each Home that waits for a request's picture hears when it's read", async () => {
   const { pictureOf } = await loadMod("tc-docs/asked-pictures.js"),
     told = [],
+    reads = [],
+    // As in Herdr, a draw's own handle is over by then, and only the one a spawn gives still works.
     home = (name) => ({
-      notify: () => told.push(name),
-      spawn: (work) => (home.read = work({ sleep: async () => {} })),
+      notify: () => assert.fail("cx is no longer valid"),
+      spawn: (work) => void reads.push(work({ sleep: async () => {}, notify: () => told.push(name) })),
     });
   host.reset({ appHome: tempFolder("asked-") });
   for (const name of ["one", "two"]) assert.equal(pictureOf("/nowhere/gone.png", home(name)), undefined);
-  await home.read;
+  await Promise.all(reads);
   assert.deepEqual([told, pictureOf("/nowhere/gone.png", home("three"))], [["one", "two"], null]);
 });
 
