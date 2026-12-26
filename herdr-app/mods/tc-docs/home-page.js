@@ -753,7 +753,8 @@ export class HomePage {
   // how far under the bar a page starts and `docs` every doc, or null until they've been read, `cheer()` the line under an all clear, and `looking` whether the page is on screen in the window in front.
   draw(t, id, page, cx) {
     return this.views.drawing(cx, () => this.round.draw(cx, () => this.whole(t, id, page, cx)), {
-      as: [id, page.width, page.height, settings().zoom].join(" "),
+      // A board has the whole page's width and the list doesn't, so the parts take that change in one frame.
+      as: [id, page.width, page.height, settings().zoom, id === HOME && askedAs(this.other.source())].join(" "),
       together: id === HOME ? this.rings.changed() : [],
     });
   }

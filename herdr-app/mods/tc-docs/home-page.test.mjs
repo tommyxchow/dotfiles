@@ -4372,3 +4372,15 @@ test("as a minute turns Home's times move on in their turn, as for news, so its 
     assert.deepEqual([drawn, motion.newsAt], [1, Date.now()]);
   });
 });
+
+test("the press from list to board has every part at its new width in one frame", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next")], width: 1900, height: 1000 }),
+    sized = () => {
+      page.draw();
+      return page.it.views.as;
+    },
+    was = sized();
+  assert.equal(sized(), was);
+  page.click("asked-as-board");
+  assert.notEqual(sized(), was);
+});
