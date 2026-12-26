@@ -1182,15 +1182,16 @@ const ROWS = {
                 ),
               );
         return [
-          ["Being worked on", pick("p1", { state: "working", says: "Closing the threads, 40 of 114" })],
+          ["Being worked on", pick("p1", { state: "working", turns: true, says: "Closing the threads, 40 of 114" })],
           ["Done", pick("p2", { state: "done", says: "nav-flicker has finished" })],
           [
             "With no doc, and can't be undone",
             pick("p3", { state: "sent", says: "Sent", path: null, change: "Add a comment" }),
           ],
           ["Nobody to hear a change", pick("p5", { state: "none", change: null })],
-          ["Long", pick("p4", { title: SENTENCE, words: SENTENCE, state: "working", says: SENTENCE })],
-          ["Several", manyRow(t, { key: MANY, count: 3, state: "working" }, false, at, none)],
+          ["Long", pick("p4", { title: SENTENCE, words: SENTENCE, state: "working", turns: true, says: SENTENCE })],
+          ["With nobody on it", pick("p6", { state: "working", turns: false, says: "Not finished yet" })],
+          ["Several", manyRow(t, { key: MANY, count: 3, state: "working", turns: true }, false, at, none)],
           ["Several settled", manyRow(t, { key: SETTLED, count: 7, state: "done" }, false, at, none)],
         ];
       },

@@ -2123,6 +2123,74 @@ test("a pick's ring turns only while a session works on it, here or in the cloud
   assert.equal(await looks(asked("live"), { workers: [NAV()] }), 0, "done, though its session works on something else");
 });
 
+// Tommy, 12/25: "the top left spinner doesn't spin, four picks being worked on". Their sessions were out of a turn, with their tests running.
+test("picks say they're being worked on exactly while their ring turns, also while a session only waits on what it runs", async () => {
+  const two = [decided({ id: "41" }), decided({ id: "42", key: "board-42", title: "Which color?" })].flatMap(
+      (one, i) => [
+        one,
+        { id: `ask-${i + 1}`, ask: "working", title: "Do it", by: "nav", questions: [one.answers[0].id] },
+      ],
+    ),
+    { cx, inbox, look, at } = await sidebarOf(two, { workers: [NAV()] }),
+    nav = host.state.terminals.find(({ address }) => address === "nav"),
+    says = () => text(at("picks-on")),
+    stands = (more) => {
+      Object.assign(nav, { report: undefined, records: undefined }, more);
+      inbox.lookAtPicks(cx);
+      return [look().length, says()];
+    };
+  const waits = {
+    status: "working",
+    report: { app: "claude-code", msg: "Tests are running", state: "done" },
+    records: { b4foqi6pe: { app: "claude-code", state: "working", title: "Run the tests" } },
+  };
+  assert.deepEqual(stands({ status: "working" }), [1, "2 picks being worked on"]);
+  assert.deepEqual(stands(waits), [1, "2 picks being worked on"]);
+  for (const status of ["blocked", "done", "idle", "error"])
+    assert.deepEqual(stands({ status }), [0, "2 picks not finished yet"], status);
+});
+
+test("HQ's own picks aren't being worked on while all it does is wait for the others", async () => {
+  const { cx, inbox, look, at } = await sidebarOf(
+      [decided({}, ""), { id: "ask-1", ask: "working", title: "Do it", by: "hq", questions: ["41"] }],
+      { workers: [NAV()] },
+    ),
+    hq = host.state.terminals.find((k) => k.labels?.["tc.agent"] === "hq"),
+    stands = (more) => {
+      Object.assign(hq, { status: "working", report: undefined, records: undefined }, more);
+      inbox.lookAtPicks(cx);
+      return [look().length, inbox.picks.shown[0].says];
+    };
+  assert.deepEqual(stands({}), [1, "Working on it"]);
+  const waits = {
+    report: { app: "claude-code", msg: "Two are building", state: "done" },
+    records: { b4foqi6pe: { app: "claude-code", state: "working", title: "Wait for news" } },
+  };
+  assert.deepEqual(stands(waits), [0, "Not finished yet"]);
+  assert.ok(at("pick-#41"));
+});
+
+test("a pick with no request of its own isn't finished while its session's own tests still run, for an hour at most", async () => {
+  const { side, cx } = await requested([decided()], { shared: SINCE, workers: [NAV()] }),
+    nav = host.state.terminals.find(({ address }) => address === "nav");
+  Object.assign(nav, {
+    report: { app: "claude-code", msg: "Tests are running", state: "done" },
+    records: { b4foqi6pe: { app: "claude-code", state: "working", title: "Run the tests" } },
+  });
+  side.inbox.lookAtPicks(cx);
+  const [{ state, turns, says }] = side.inbox.picks.shown;
+  assert.deepEqual([state, turns, says], ["working", true, "Working on it"]);
+  // A dev server it left running never ends, and the pick would have stayed all day.
+  const { inbox } = side;
+  inbox.picks.look(
+    inbox.today,
+    inbox.every,
+    { place: "", isSeen: false, pointed: false, read: [] },
+    Date.now() + 3_700_000,
+  );
+  assert.equal(inbox.picks.shown[0].state, "done");
+});
+
 test("several being worked on have one ring, and it holds still in its row while the list moves or has it out of sight", async () => {
   const two = [decided({ id: "41" }), decided({ id: "42", key: "board-42", title: "Which color?" })],
     { cx, side, inbox, later, look } = await sidebarOf(two, { workers: [NAV()] });
@@ -2159,6 +2227,12 @@ test("picks held under their line as they finish have the check there, and an em
       return pickItems(asGrouped(picks, asGrouped(before, [], false), true), new Set())[0].many.state;
     };
   assert.deepEqual([of("done", "done"), of("done", "working"), of("sent", "sent")], ["done", "working", "sent"]);
+  const { manyRow } = await loadMod("../shared/pick-rows.js"),
+    line = (state) =>
+      text(
+        manyRow(theme(), { key: "picks-on", count: 2, state, turns: false }, false, { lead: 16, high: 20 }, () => {}),
+      );
+  assert.deepEqual([line("done"), line("working")], ["2 picks settled", "2 picks not finished yet"]);
 });
 
 test("three picks being worked on and seven settled start as two closed lines in the Inbox", async () => {

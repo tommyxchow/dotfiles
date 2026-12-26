@@ -8,10 +8,11 @@ import { asGrouped, shownPick } from "./shared/pick-rows.js";
 import { changeSays, picksNow } from "./shared/picked.js";
 import { tellKept, toldKept } from "./shared/tell.js";
 import { nameOf } from "./shared/titles.js";
-import { shownStatus } from "./shared/waiting.js";
+import { isLimited, waitingOnly } from "./shared/waiting.js";
 
 const KEPT = "tc.side.picks",
-  AT_WORK = new Set(["working", "blocked"]);
+  AT_WORK = new Set(["working", "blocked"]),
+  WAITS_MS = 3_600_000;
 
 // The sessions that run, by their name in lowercase. Two with one name can't be told apart, so theirs has null.
 export function sessionsByName() {
@@ -34,11 +35,18 @@ export class Picks {
   look(answers, asks, at, now = Date.now()) {
     const before = toldKept(KEPT) ?? null,
       byName = sessionsByName();
-    const runOf = ({ by }) => {
+    const runOf = ({ by, at: from = now }) => {
       const k = byName.get((by || "hq").toLowerCase());
       if (!k) return null;
-      const status = shownStatus(k);
-      return { address: k.address, atWork: AT_WORK.has(status), turns: status === "working" };
+      // Out of its turn with its tests or its watch on CI still running, it's at work as well, and Herdr has it as working. HQ always waits on
+      // something, which says nothing of a pick. What still runs an hour after a pick with no request of its own is something like a dev server,
+      // which never ends. One at its plan's limit goes on once that resets.
+      const waits = waitingOnly(k);
+      return {
+        address: k.address,
+        atWork: (AT_WORK.has(k.status) && !(waits && now - from > WAITS_MS)) || isLimited(k),
+        turns: k.status === "working" && !(waits && isHq(k)),
+      };
     };
     const { picks, kept } = picksNow(answers, before, {
       asks,

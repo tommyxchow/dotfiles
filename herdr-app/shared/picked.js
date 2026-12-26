@@ -94,7 +94,7 @@ export function picksNow(
     }
     const isSame = JSON.stringify(old) === JSON.stringify(next) && was[one.row] === old;
     its[one.row] = isSame ? old : next;
-    // A request can say it's being worked on long after its session ended or came to wait on something.
+    // A request can say it's being worked on long after its session ended or came to rest.
     const turns = at.state === "working" && Boolean(runs(at));
     if (!next.gone) picks.push({ one, ...at, turns });
   }
@@ -111,12 +111,13 @@ export const isFinal = ({ title = "", says = "", why = "" }) =>
     [title, says, why].join(" "),
   );
 // What its quiet line says of its work, and what changing it now means, for the line and for when it's open to change.
-export const WORKING = "Working on it";
-export const workSays = ({ state, says }, who) =>
+export const WORKING = "Working on it",
+  RESTS = "Not finished yet"; // Begun, and nobody is on it at this moment.
+export const workSays = ({ state, says, turns = true }, who) =>
   says ||
   {
     sent: `Sent${who ? ` to ${who}` : ""}`,
-    working: WORKING,
+    working: turns ? WORKING : RESTS,
     done: `${who || "Its session"} has finished`,
     none: "",
   }[state];

@@ -173,6 +173,7 @@ test("three picks being worked on and seven settled start as two closed lines on
       title: `Question ${i}`,
       words: "Yes",
       state: one === "w" ? "working" : "done",
+      turns: one === "w",
       says: "",
       change: "Change your pick",
       on: one === "w",

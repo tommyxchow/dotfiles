@@ -196,7 +196,7 @@ const TITLE = "Inbox",
   TITLE_PX = textPx(TITLE, TEXT) - 4, // As it's drawn: this short, the guess is that much too wide.
   FOLDED = "answer.folded";
 // What you answered lately, as Activity calls it: how many it lists, and from how many days, as Activity's page looks back.
-const PICKS_MS = 2000,
+const PICKS_MS = 1000,
   DAY_MS = 86_400_000;
 const DECIDED = "Decided",
   LATELY = 7,

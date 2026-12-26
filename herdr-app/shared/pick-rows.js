@@ -9,7 +9,7 @@ import { count } from "./format.js";
 import { textPx } from "./lines.js";
 import { ICON, TEXT, lookOf } from "./look.js";
 import { foldArrow, lights, swap } from "./motion.js";
-import { WORKING, changeSays, isFinal, workSays } from "./picked.js";
+import { RESTS, WORKING, changeSays, isFinal, workSays } from "./picked.js";
 import { tipOn } from "./tip.js";
 import { stateMark } from "./work-states.js";
 
@@ -21,7 +21,10 @@ export const pickKey = ({ row }) => `pick ${row}`;
 // The lines that stand for several: those being worked on, and those whose work is done or that needed none, which can still be changed.
 export const MANY = "picks-on",
   SETTLED = "picks-settled";
-const manySays = ({ key, count: n }) => `${count(n, "pick")} ${key === MANY ? "being worked on" : "settled"}`;
+const isOver = ({ state }) => state === "done" || state === "none";
+// Those that finish while the pointer is on the list stay under the line they were in.
+const manySays = (many) =>
+  `${count(many.count, "pick")} ${isOver(many) ? "settled" : many.turns ? "being worked on" : "not finished yet"}`;
 
 // Plain, so Home can have it from the Inbox: `from` is one of picksNow's, `who` whose work it is as it's called, or null, and `can` whether
 // anybody is there to hear a change.
@@ -37,7 +40,7 @@ export function shownPick({ one, state, says, turns = false }, who, can) {
         : `\u201c${one.note.trim()}\u201d`,
     state,
     turns,
-    says: workSays({ state, says }, who),
+    says: workSays({ state, says, turns }, who),
     path: one.doc ? one.doc.replaceAll("\\", "/") : null,
     question: String(one.id ?? one.key),
     // What can't be undone only takes your words.
@@ -69,27 +72,31 @@ export function pickItems(picks, open) {
   const itemOf = (pick) => ({ key: pickKey(pick), pick });
   return [
     ...groups.filter((one) => !lines.includes(one)).flatMap(({ picks }) => picks.map(itemOf)),
-    ...lines.flatMap(({ key, picks }) => [
-      { key, many: { key, count: picks.length, ...marksOf(picks) } },
-      ...(open.has(key) ? picks : []).map((pick) =>
-        itemOf(key === MANY && pick.says === WORKING ? { ...pick, says: "" } : pick),
-      ),
-    ]),
+    ...lines.flatMap(({ key, picks }) => {
+      const marks = marksOf(picks),
+        said = marks.turns ? WORKING : RESTS;
+      return [
+        { key, many: { key, count: picks.length, ...marks } },
+        ...(open.has(key) ? picks : []).map((pick) =>
+          itemOf(key === MANY && pick.says === said ? { ...pick, says: "" } : pick),
+        ),
+      ];
+    }),
   ];
 }
 // A press on one of the lines.
 export const opensLine = (open, key) => (open.delete(key) ? false : Boolean(open.add(key)));
 
-// How its work stands, as an agent's row says it: the ring, an empty circle for one nobody has begun, and a check, which the ring turns into,
+// How its work stands, as an agent's row says it: the ring, an empty circle for one nobody is on, and a check, which the ring turns into,
 // once nothing is left to do. The ring holds still here, since both lists are in a view of their own, where one that turns has all around it laid
 // out at each step (docs/mods.md, "What a drawing costs"). One of those in `over` has its ring drawn over the list, where it can turn.
-function workMark(t, id, { state }, isOver) {
-  const isDone = state === "done" || state === "none",
-    before = state === "working" && isOver ? [] : [stateMark(t, state === "sent" ? "next" : "working", true)];
+function workMark(t, id, pick, isDrawn) {
+  const { state, turns } = pick,
+    before = turns && isDrawn ? [] : [stateMark(t, turns ? "working" : "next", true)];
   return swap(
     t,
     `${id}-mark`,
-    isDone,
+    isOver(pick),
     h_flex().size(ICON).flex_none().justify_center().children(before),
     svg(CHECK)
       .size(ICON)
