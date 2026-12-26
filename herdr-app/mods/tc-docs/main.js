@@ -167,6 +167,7 @@ import { inLine, namesOf, putFirst } from "./shared/who.js";
 import { named as naming, programAt } from "./shared/session-line.js";
 import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
 import { inboxAsks, knowsAsks, openInInbox, outsideDocs } from "./onward.js";
+import { InOrder, listParts } from "./in-order.js";
 import { SendBar, typeInto } from "./typing.js";
 import { DOC_LIST, PLANS, asksNow } from "./shared/docs-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
@@ -604,6 +605,13 @@ const PICTURES_MS = 270; // Between two draws for pictures that come in.
 const STAYS = 15, // Looks for its pane, five a second.
   HANDOFF_MS = 10000,
   SOON = 1000; // How long what was asked for is waited for, and how long its tab takes to come to the front.
+// An arrow beside a doc's bar: as wide as it's tall, and how much it takes with the gap to the bar. TURN_EDGE is how far the two are from a narrow
+// pane's edge, clear of the scroll bar. With less than TURN_LEAST left between them the bar would need a second row, so it gets their room.
+const TURN = FLOAT_TALL,
+  TURN_ROOM = TURN + 8,
+  TURN_EDGE = 12,
+  TURN_LEAST = 340;
+const READY_PICTURES = 3; // Of the docs beside the open one, about as many as a first screenful has.
 const NEXT_MOST = 340; // The most the button after the last answer takes, with its doc's title in it.
 
 const TINT = 0.11; // How much of a verdict's color is behind it. It's mixed into the page, since over the card's gray red turns brown.
@@ -951,6 +959,9 @@ export default class Docs extends View {
       this.askSteps = new Stepper();
       this.handle = cx.focus_handle();
       this.said = new Said();
+      this.order = new InOrder();
+      this.ownTab = null; // The doc whose tab came with it, so the arrows take that along.
+      this.readied = null; // For which doc those beside it were made ready.
       this.opening = null;
       this.pictures = new Pictures(cx, () => this.handle.focus());
       this.rowMenu = new RightMenu("row-menu", cx, () => this.handle.focus());
@@ -1127,6 +1138,7 @@ export default class Docs extends View {
     this.reading(cx);
     this.notePlace();
     this.lookOnceDrawn(cx);
+    this.readyBeside(cx);
     this.sayWhere();
     this.answers.renew();
     if (this.docs) this.answers.resume(this.docs, cx);
@@ -1465,6 +1477,7 @@ export default class Docs extends View {
           if (this.row) follow(this.docs); // Here too, so an answered doc its session edits doesn't ask for a second first.
           if (!this.row && !this.onlyPicture) {
             this.tidyOpen(cx);
+            if (this.doc() && !this.order.all.length) this.putInOrder(this.doc());
             if (first) this.listIn(cx);
             this.typeOn(cx);
           }
@@ -1830,7 +1843,12 @@ export default class Docs extends View {
           )
         : null,
       doc = path ? this.docs.find((d) => d.path === path) : want.path && this.visitors.get(keyOf(slash(want.path)));
-    this.show(doc ? doc.key : null, cx);
+    if (doc) this.fromOutside = true;
+    try {
+      this.show(doc ? doc.key : null, cx);
+    } finally {
+      this.fromOutside = false;
+    }
     // A page that moved goes on from the line it was at, once the doc is drawn.
     if (want.place && want.place.hash === this.doc()?.hash)
       this.held = { ...want.place, down: null, moved: false, anchor: null, until: Date.now() + HOLD };
@@ -1951,6 +1969,7 @@ export default class Docs extends View {
   // An open doc that moved on disk keeps its tab, its place and its turn in Back.
   followMoved() {
     followKept();
+    this.order.set(this.order.parts);
     const now = (key) => key && keyNow(key);
     if (![this.active, ...this.open, ...this.past, ...this.future].some((key) => now(key) !== key)) return;
     for (const key of this.open) if (this.scrolls.has(key)) this.scrolls.set(now(key), this.scrolls.get(key));
@@ -2180,6 +2199,11 @@ export default class Docs extends View {
     this.pieces.of = null; // Another place on it isn't someone scrolling there.
     if (doc && to !== this.active) this.spread.delete(key);
     if (to !== this.active) this.picked = null; // On the one that's up, what's selected stays selected.
+    // Before it's opened, or what you read now would no longer be under Unread.
+    if (doc && !doc.visits && to !== this.active) {
+      const fresh = this.fromOutside || !(this.doc() || this.fromClosed);
+      if (fresh || !this.order.has(key)) this.putInOrder(doc, fresh);
+    }
     if (to !== this.active) this.cameIn = Boolean(doc) && inPile(doc); // Whether Next took you here, or could have.
     this.active = to;
     this.jumpedTo = null;
@@ -2191,6 +2215,8 @@ export default class Docs extends View {
     this.opening = null;
     this.closeImage();
     const opens = doc && !this.open.includes(key);
+    if (!this.goesOn) this.comments.covered = false; // Nor when the whole page went.
+    if (doc && this.ownTab !== key) this.ownTab = opens ? key : null;
     if (opens) {
       this.open.push(key);
       if (!this.scrolls.has(key)) this.scrolls.set(key, ScrollHandle.new());
@@ -2220,7 +2246,7 @@ export default class Docs extends View {
       this.sayBarSoon(cx);
       return;
     }
-    this.sayBar();
+    if (!this.goesOn) this.sayBar(); // Said once the tab it takes over is gone, or the row would slide it in beside that one.
     // Every mod is drawn each time shared state changes, so a page that comes in does it once it's there, or the press would wait for all of them.
     if (this.comingIn()) this.owes = true;
     else this.comeBack(); // With the press, or the page is drawn twice for it.
@@ -2359,7 +2385,12 @@ export default class Docs extends View {
       this.past.push(key);
       this.future = [];
       this.active = null;
-      this.show(next, cx, true);
+      this.fromClosed = true; // The doc beside it isn't one you picked from the list, so the order stays.
+      try {
+        this.show(next, cx, true);
+      } finally {
+        this.fromClosed = false;
+      }
     }
     this.scrolls.get(key)?.release();
     this.scrolls.delete(key);
@@ -2423,6 +2454,7 @@ export default class Docs extends View {
     const at = this.open.indexOf(doc.key),
       known = this.open.includes(to.key),
       through = this.isThrough(doc);
+    this.placeNow();
     if (needsYou(doc, state())) this.passed.set(doc.key, askedAt(doc));
     this.goesOn = true; // The row is tidied once this doc's own tab is settled.
     try {
@@ -2433,16 +2465,159 @@ export default class Docs extends View {
     }
     const first = questionsIn(to).find(({ key }) => !isAnswered(answersTo(to).said[key]));
     if (first) this.arriving = { question: first.key, until: Date.now() + HANDOFF_MS };
-    // Looked at now, since what was in an open box is kept as you leave.
-    if (through && !this.holdsMore(doc) && !isHeldTab(doc.key)) {
-      this.close(doc.key, cx);
-      if (!known && at >= 0) {
-        this.open.splice(this.open.indexOf(to.key), 1);
-        this.open.splice(at, 0, to.key);
-        this.save();
-      }
-    }
+    if (through) this.handTab(doc, to, { at, known }, cx);
     if (!known) this.tidy(cx);
+    if (!this.turning) this.sayBar();
+  }
+  // Gives a doc's tab to the one you went on to, at the same place in the row, unless you pinned it or it has words that haven't gone. That's
+  // looked at now, since what was in an open box is kept as you leave.
+  handTab(doc, to, { at, known }, cx) {
+    if (this.holdsMore(doc) || isHeldTab(doc.key)) return;
+    this.close(doc.key, cx);
+    if (known || at < 0) return;
+    this.open.splice(this.open.indexOf(to.key), 1);
+    this.open.splice(at, 0, to.key);
+    this.save();
+  }
+
+  // ---- the doc before and the one after, in the order of the Docs page (in-order.js)
+
+  // Makes the order for a doc that's opened. With one project picked, a doc of another isn't in it: one you came to from a doc leaves the order
+  // you were going through, and one opened from the Inbox or Home has its place among the docs of all of them.
+  putInOrder(doc = null, fresh = true) {
+    if (!this.docs) return;
+    const parts = this.partsNow(),
+      has = !doc || parts.some(([, keys]) => keys.includes(doc.key));
+    if (has || fresh) this.order.make(has ? parts : this.partsNow(true));
+  }
+  partsNow(all = false) {
+    const kept = this.kept(),
+      of = (doc) => this.projectOf(doc),
+      { needs, updated } = groupDocs(this.docs, kept),
+      mine = (docs) => (all ? docs : here(docs, of)),
+      asking = mine(needs),
+      listed = all ? this.docs : this.docsHere(),
+      isRecent = (doc) => asksNow(askedAt(doc)),
+      pinned = mine(
+        keptTabs()
+          .map((key) => this.doc(key))
+          .filter((doc) => doc && !doc.visits),
+      );
+    return listParts(
+      {
+        needs: asking.filter(isRecent),
+        pinned,
+        older: asking.filter((doc) => !isRecent(doc)),
+        working: this.inProgress([...new Set([...listed, ...pinned])]),
+        unread: all ? updated : oursOf(updated, of),
+        rest: listed,
+        by: this.view,
+        loose: all ? [] : this.docsUnplaced(),
+      },
+      kept,
+    );
+  }
+  around(doc) {
+    return this.order.around(doc.key, (key) => this.docs?.find((one) => one.key === key));
+  }
+  // Goes there in the same tab, so going through ten docs leaves one. A tab that was there before you came keeps its doc.
+  turnTo(way, cx, clicked = false) {
+    const doc = this.doc(),
+      next = doc && this.around(doc)?.[way < 0 ? "back" : "on"];
+    if (!next) return;
+    const to = next.doc,
+      at = this.open.indexOf(doc.key),
+      known = this.open.includes(to.key),
+      own = this.ownTab === doc.key && !this.answers.failedOn(doc);
+    this.placeNow();
+    this.goesOn = true; // The row is tidied once this doc's own tab is settled.
+    try {
+      if (clicked) this.turn(way, to.key, cx);
+      else this.show(to.key, cx);
+    } finally {
+      this.goesOn = false;
+    }
+    if (own) this.handTab(doc, to, { at, known }, cx);
+    if (!known) this.tidy(cx);
+    if (!this.turning) this.sayBar();
+    // Over the bar, so it's never under an arrow's tooltip, and moves nothing.
+    if (next.part)
+      this.said.say(
+        `Section: ${next.part}`,
+        { over: () => (this.doc() ? this.barTop(this.doc()) : this.height) },
+        false,
+        cx,
+      );
+    this.handle.focus(); // The box you typed in goes with its doc, and the keyboard with it.
+  }
+  // Makes the docs on both sides ready while you read this one, so a press only has to draw: what changed in them, and their first pictures.
+  readyBeside(cx) {
+    const doc = this.doc(),
+      beside = doc && !this.motion.scrolling() && this.around(doc),
+      id = beside && [doc, beside.on?.doc, beside.back?.doc].map((one) => one?.hash).join();
+    if (!id || this.readied === id) return;
+    this.readied = id;
+    cx.spawn(async (cx) => {
+      for (const next of [beside.on, beside.back]) {
+        if (!next) continue;
+        await marksReady(next.doc, () => cx.sleep(this.motion.scrolling() ? SCROLLED : 1));
+        if (this.readied !== id) return;
+        for (const block of next.doc.blocks.filter(({ kind }) => kind === "image").slice(0, READY_PICTURES))
+          this.imageOf(block, next.doc, cx, () => this.doc()?.key !== next.doc.key);
+      }
+    });
+  }
+  // Where a doc's bar and the arrows beside it are. It goes by the pane alone and not by the doc, so an arrow is under your pointer at each press.
+  // In a pane too narrow for them the bar is over the text's column.
+  foot(across) {
+    const span = Math.min(TEXT + 2 * TURN_ROOM, this.width - 2 * TURN_EDGE),
+      column = span - 2 * TURN_ROOM,
+      left = Math.round((this.width - span) / 2);
+    if (column < TURN_LEAST) return { left: across.left, column: across.column };
+    return { left: left + TURN_ROOM, column, turns: { back: left, on: left + span - TURN } };
+  }
+  // The arrows, each a small bar of its own at the end of the doc's.
+  turns(t, doc) {
+    const { turns } = this.foot(this.across(doc)),
+      around = turns && this.around(doc);
+    if (!around) {
+      this.comments.covered = false; // Herdr doesn't say the pointer left one that went.
+      return [];
+    }
+    const covers = (on) => {
+      this.comments.covered = on;
+    };
+    const one = (way, next) => {
+      const back = way < 0,
+        id = back ? "turn-back" : "turn-on",
+        name = back ? "Previous" : "Next";
+      const tip = next
+        ? {
+            title: next.part ? `${name} section: ${next.part}` : `${name} doc`,
+            keys: [back ? "←" : "→"],
+            under: next.doc.title,
+          }
+        : this.docs
+          ? `This is the ${back ? "first" : "last"} doc`
+          : `${name} doc`; // Off until they're read.
+      return floatBar(
+        t,
+        id + "-bar",
+        [
+          iconButton(
+            id,
+            `mods/tc-docs/chevron-${back ? "left" : "right"}.svg`,
+            Boolean(next),
+            t,
+            (cx) => this.turnTo(way, cx, true), // Any press on it counts, however close to the last: it's an arrow still.
+            tip,
+            floatCorner(t),
+          ),
+        ],
+        { left: back ? turns.back : turns.on, width: TURN },
+      ).on_hover(covers);
+    };
+    return [one(-1, around.back), one(1, around.on)];
   }
   // Beside what was just sent, where your hand is by then: the way on, saying where it goes in the room there is. Null with
   // nowhere to go, and `last` once no doc at all is left that needs you.
@@ -2867,6 +3042,9 @@ export default class Docs extends View {
   // that's kept clear of it moves as it comes. And how tall the view is over that.
   underBar(doc) {
     return FLOAT_UP + Math.max(FLOAT_TALL, this.floated.key === doc.key ? this.floated.tall : 0) + OVER_BAR;
+  }
+  barTop(doc) {
+    return this.height - this.underBar(doc) + OVER_BAR;
   }
   overBar(doc) {
     return this.scrolls.get(doc.key).viewport_size().height - this.underBar(doc);
@@ -3620,9 +3798,20 @@ export default class Docs extends View {
       if (!held.jumped) this.noted.set(doc.key, y);
       return;
     }
-    if (!rests || y === was) return;
+    if (rests && y !== was) this.keepAt(doc, scroll);
+  }
+  keepAt(doc, scroll) {
+    const { y } = scroll.offset();
     this.noted.set(doc.key, y);
-    keepPlace(doc, y + tall >= scroll.content_size().height - NEAR_END ? null : this.readAt());
+    const isEnd = y + scroll.viewport_size().height >= scroll.content_size().height - NEAR_END;
+    keepPlace(doc, isEnd ? null : this.readAt());
+  }
+  // Before you go on from a doc whose tab goes with you, since the scrolling may not have rested yet.
+  placeNow() {
+    const doc = this.doc(),
+      scroll = doc && this.scrolls.get(doc.key);
+    if (!scroll?.viewport_size().height || this.zoomed || !this.measured(doc) || this.holding()) return;
+    if (scroll.offset().y !== (this.noted.get(doc.key) ?? 0)) this.keepAt(doc, scroll);
   }
   // An element with a time in it, which resting on says in full. Drawing it again as the pointer comes
   // keeps how long ago it was right. In a list `within` is its row's id, and the tooltip is drawn only with the pointer on that row: those of
@@ -4166,6 +4355,11 @@ export default class Docs extends View {
     ) {
       /* it went to another day, or opened one */
     }
+    // A press, not a key held down, which would go through the whole list.
+    else if (!this.zoomed && ["left", "right"].includes(e.keystroke) && this.doc() && this.handle.is_focused()) {
+      if (e.is_held) return;
+      this.turnTo(e.key === "left" ? -1 : 1, cx);
+    }
     // Zoomed in, they move the picture instead.
     else if (this.zoomed && ["left", "right"].includes(e.keystroke ?? e.key)) this.arrowOver(e.key, cx);
     else if (this.zoomed?.key(e, cx)) {
@@ -4301,7 +4495,8 @@ export default class Docs extends View {
   // Asks for an image's copy once for each version of its doc; the render after it arrives
   // draws it. Until then the last copy stays, so a save doesn't shrink the page and lose
   // the reading place.
-  imageOf(block, doc, cx) {
+  // `ahead` is for one read before its doc is up, and says whether that's still so: what comes then draws nothing.
+  imageOf(block, doc, cx, ahead = () => false) {
     const id = `${doc.key}|${block.src}`,
       known = this.images.get(id);
     if (known?.hash === doc.hash) return known;
@@ -4331,9 +4526,10 @@ export default class Docs extends View {
           this.images.set(id, { ...was, ...more });
           if (!sameSize(was.size, more.size)) {
             forget();
+            if (ahead()) return;
             if (held) held.until = Math.max(held.until, Date.now() + HOLD);
           }
-          this.pictureNews(cx);
+          if (!ahead()) this.pictureNews(cx);
         },
       ); // Null is drawn as missing.
       if (this.images.get(id)?.hash !== doc.hash) return; // Saved again since.
@@ -4346,8 +4542,9 @@ export default class Docs extends View {
         if (block.nth !== undefined) this.pictureNews(cx); // The next one of its group is read after it.
         return; // As it was, so nothing changes.
       }
-      if (waiting.loading) this.motion.comes(`picture-${id}`);
       forget();
+      if (ahead()) return;
+      if (waiting.loading) this.motion.comes(`picture-${id}`);
       if (held) held.until = Math.max(held.until, Date.now() + HOLD); // Its height comes with the next draw.
       this.pictureNews(cx);
     });
@@ -8283,10 +8480,12 @@ export default class Docs extends View {
   // The one bar of a doc, at the page's foot on every doc, short or long, so it's always on the same spot. It's there as
   // long as the doc is, and changes with what they're at: reading, it's only its two tools, a comment on the whole doc and back to the top. Then the way through what changed (`now`) and
   // your answers come after those, on one row where they fit and else one over the other. While that comment is written, the box for it is all of the bar.
-  floats(t, doc, now, { left, column }) {
+  // It's in the middle of the pane between the two arrows, whichever doc is up.
+  floats(t, doc, now, across) {
     const writes = this.comments.onAll(doc);
     if (this.height > 0 && this.height < FLAT && !writes) return [];
-    const room = column - 2 * FLOAT_PAD - 2,
+    const { left, column } = this.foot(across),
+      room = column - 2 * FLOAT_PAD - 2,
       was =
         this.floated.key === doc.key
           ? this.floated
@@ -9478,6 +9677,8 @@ export default class Docs extends View {
             : [],
         )
         .children(shows ? [...this.motion.arriving(shows), this.edge] : [])
+        // Not in the page, which moves a little as it comes in, and these stay under your pointer.
+        .children(doc && !covered && !(this.height < FLAT) ? this.turns(t, doc) : [])
         .child(this.code.ruler(cx))
         // Over the edge, which would fade its top.
         .when(Boolean(doc && !covered && this.search.open), (e) => e.child(this.findBar(t, doc)))

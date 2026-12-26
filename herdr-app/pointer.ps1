@@ -61,7 +61,7 @@ public static class Pointer {
 }
 "@
 # No Ctrl+C, X or V: a private window has the person's own clipboard.
-$keys = @{ enter = 13; escape = 27; backspace = 8; tab = 9; up = 38; down = 40; end = 35 }
+$keys = @{ enter = 13; escape = 27; backspace = 8; tab = 9; up = 38; down = 40; left = 37; right = 39; end = 35 }
 $window = (Get-Process -Id $ProcessId -ErrorAction Stop).MainWindowHandle
 if ($window -eq [IntPtr]::Zero) { [Console]::Error.WriteLine('pointer.ps1: that program has no window'); exit 1 }
 [Console]::Out.WriteLine('ready')

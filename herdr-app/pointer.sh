@@ -37,7 +37,7 @@ while IFS= read -r line; do
       [ -z "$(printf '%s' "$line" | LC_ALL=C tr -d ' -~')" ] || delay=250
       LC_ALL=C.UTF-8 xdotool type --delay "$delay" -- "${line#type }" ;;
     key)
-      case "$x" in enter) x=Return ;; escape) x=Escape ;; backspace) x=BackSpace ;; tab) x=Tab ;; up) x=Up ;; down) x=Down ;; end) x=End ;; esac
+      case "$x" in enter) x=Return ;; escape) x=Escape ;; backspace) x=BackSpace ;; tab) x=Tab ;; up) x=Up ;; down) x=Down ;; left) x=Left ;; right) x=Right ;; end) x=End ;; esac
       xdotool key "${x//-/+}" ;;
     # To the corner first, since what hangs over the screen's edge is out of the pointer's reach.
     size) xdotool windowmove "$window" 0 0 windowsize "$window" "$x" "$y" ;;

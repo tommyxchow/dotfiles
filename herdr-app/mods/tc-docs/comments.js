@@ -66,6 +66,7 @@ export class Comments {
   constructor(scrolling = () => false) {
     this.scrolling = scrolling;
     this.pointed = null;
+    this.covered = false;
     // One on the whole doc, or on the whole of a picture, says so while it's empty, and Herdr can't change those words once a text box is made.
     this.inputs = {
       part: this.listened("Add a comment"),
@@ -467,7 +468,7 @@ export class Comments {
   // What goes under each part, by its index, looked up once a draw.
   look(doc, thin = false) {
     this.thin = thin;
-    this.pointed = this.scrolling() ? null : this.over;
+    this.pointed = this.scrolling() ? null : this.under;
     const now = new Map(),
       put = (on, entry) => {
         const { index, changed } = placeOf(doc, on);
@@ -674,9 +675,13 @@ export class Comments {
     this.over = on ? index : null;
     if (!this.scrolling()) cx.notify();
   }
+  // The part under the pointer. An arrow at the page's foot (main.js) is over the text, and Herdr tells the part behind it of the pointer too.
+  get under() {
+    return this.covered ? null : this.over;
+  }
   // Whether the button is on another part than the one the pointer came to rest on.
   pointsElsewhere() {
-    return this.over !== this.pointed && !this.scrolling();
+    return this.under !== this.pointed && !this.scrolling();
   }
   square(t, id, icon, says, onClick, filled = false, thin = false, radius = lookOf(t).corner) {
     const { card } = lookOf(t);

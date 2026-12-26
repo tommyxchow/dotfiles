@@ -1,0 +1,397 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { host, loadMod, nested, find, findAll, style } from "../../test/fake-host.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const HOME = "/fake/home",
+  DAY = 86_400_000;
+
+// Every part the list has: cards, one that has waited long, two of a task in one row, and days back to the older ones.
+const asks = (title) =>
+    `# ${title}\n\nVerdict: needs you: 1.\n\n## 1. Which?\n\n- **a. This.** Recommended: it fits.\n- **b. That.** It lasts.\n`,
+  read = (title) => `# ${title}\n\nVerdict: good, nothing for you\n\nWords.\n`;
+const DOCS = {
+  "ask-one/plan.md": [asks("Ask one"), 0],
+  "ask-two/plan.md": [asks("Ask two"), 1],
+  "ask-old/plan.md": [asks("Ask old"), 9],
+  "new-one/plan.md": [read("New one"), 0.1],
+  "new-two/plan.md": [read("New two"), 1],
+  "task/plan.md": [read("Task plan"), 2],
+  "task/notes.md": [read("Task notes"), 5],
+  "week/research.md": [read("What to pick"), 4],
+  "old/plan.md": [read("Old plan"), 20],
+  "older/plan.md": [read("Older plan"), 200],
+};
+const UNREAD = ["New one", "New two"];
+
+async function open() {
+  const at = Date.now() - 1000;
+  host.reset({
+    appHome: tempFolder("docs-order-"),
+    window: { platform: "windows", visible: true },
+    exec: async () => ({
+      code: 0,
+      stdout: Object.entries(DOCS)
+        .map(([name, [body, days]]) => `${at - days * DAY} ${body.length} ${HOME}/docs/${name}`)
+        .join("\n"),
+      stderr: "",
+    }),
+    readTextFile: async (path) => DOCS[path.slice(`${HOME}/docs/`.length)]?.[0] ?? null,
+    hc: async () => ({ code: 0, stdout: "", stderr: "" }),
+  });
+  const later = [];
+  const cx = {
+    new: (View, props) => nested(View, props, cx),
+    bind_keys() {},
+    notify() {},
+    theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }),
+    stop_propagation() {},
+    sleep: settle,
+    write_to_clipboard() {},
+    focus_handle: () => ({ focus() {}, is_focused: () => cx.focused }),
+    focused: true,
+    timer: { every() {}, after: (ms, then) => later.push({ ms, then }) },
+  };
+  cx.spawn = (fn) => {
+    fn(cx);
+  };
+  const { default: Docs } = await loadMod("tc-docs/main.js"),
+    store = await loadMod("tc-docs/store.js"),
+    docs = new Docs();
+  docs.init(null, cx);
+  docs.born = Infinity;
+  docs.pieces.ahead = Infinity;
+  for (let i = 0; i < 60 && docs.docs?.length !== Object.keys(DOCS).length; i++) await settle();
+  assert.equal(docs.docs?.length, Object.keys(DOCS).length);
+  Object.assign(docs, { width: 1400, height: 2000 });
+  const doc = (title) => docs.docs.find((one) => one.title === title);
+  for (const title of UNREAD) store.markUnread(doc(title));
+  const draw = () => docs.render(cx);
+  return {
+    docs,
+    cx,
+    doc,
+    draw,
+    store,
+    title: () => docs.doc()?.title ?? null,
+    tabs: () => docs.open.map((key) => docs.doc(key).title),
+    at: (id) => find(draw(), id),
+    click: async (id) => {
+      find(draw(), id).handlers.on_click({}, cx);
+      await settle();
+    },
+    async key(key, more = {}) {
+      docs.key({ key, keystroke: key, ...more }, cx);
+      await settle();
+    },
+  };
+}
+// The docs down the drawn list, with every part open.
+function listed(p) {
+  const { docs, cx } = p;
+  docs.show(null, cx);
+  p.draw();
+  const { sections } = docs.lastList;
+  for (const key of sections.flatMap(({ key, older }) => [key, ...(older ? [key.replace("kind:", "older:")] : [])]))
+    if (!docs.isOpen(key)) docs.fold(key, cx);
+  if (!docs.isOpen("unplaced")) docs.fold("unplaced", cx);
+  for (const folder of [`${HOME}/docs/task`]) if (!docs.isOpen(folder)) docs.fold(folder, cx);
+  const keys = findAll(p.draw(), (el) => /^doc-~.*\.md$/.test(el.elementId ?? "")).map((el) => el.elementId.slice(4));
+  return [...new Set(keys)].map((key) => docs.doc(key).title);
+}
+const ordered = ({ docs }) => {
+  docs.putInOrder();
+  return docs.order.all.map(({ key }) => docs.doc(key).title);
+};
+
+test("the arrows go through the docs as the list has them, by day and by kind, with some pinned and some at work", async () => {
+  const p = await open(),
+    all = Object.keys(DOCS).length;
+  for (const by of ["day", "kind"]) {
+    p.docs.group(by);
+    assert.deepEqual(ordered(p), listed(p), by);
+    assert.equal(ordered(p).length, all, by);
+  }
+  for (const title of ["Old plan", "Ask old", "New two"]) p.docs.pin(p.doc(title).key, true);
+  p.docs.inProgress = () => [p.doc("What to pick"), p.doc("New one"), p.doc("Ask two")];
+  for (const by of ["day", "kind"]) {
+    p.docs.group(by);
+    assert.deepEqual(ordered(p), listed(p), `${by}, pinned`);
+  }
+  assert.deepEqual(
+    p.docs.order.parts.slice(0, 3).map(([name, keys]) => [name, keys.length]),
+    [
+      ["Needs you", 2],
+      ["Pinned", 3],
+      ["In progress", 2],
+    ],
+  );
+});
+
+test("a press goes to the next doc in the order there was when you opened the first, though reading it moves it in the list", async () => {
+  const p = await open();
+  p.docs.show(p.doc("New one").key, p.cx);
+  assert.deepEqual(p.docs.order.parts[2], ["Unread", UNREAD.map((title) => p.doc(title).key)]);
+  for (const title of UNREAD) p.store.markRead(p.doc(title));
+  assert.match(p.at("turn-on").tip, /^Next doc.*New two/s);
+  await p.click("turn-on");
+  assert.equal(p.title(), "New two");
+  assert.match(p.at("turn-on").tip, /^Next section: Last 7 days/);
+  assert.match(p.at("turn-back").tip, /^Previous doc.*New one/s, "still the one before it");
+  p.docs.go("back", p.cx);
+  assert.equal(p.title(), "New one");
+  p.docs.show(null, p.cx);
+  p.docs.show(p.doc("New one").key, p.cx);
+  assert.notEqual(p.docs.order.parts[2][0], "Unread", "from the list it's as the list is now");
+  // A file from outside the docs isn't one of them, and on the way back they're as they were.
+  p.store.markUnread(p.doc("New two"));
+  const file = { ...p.docs.doc(), key: "~/code/README.md", path: `${HOME}/code/README.md`, visits: true };
+  p.docs.visitors.set(file.key, file);
+  p.docs.show(file.key, p.cx);
+  assert.equal(p.at("turn-on"), null);
+  p.docs.go("back", p.cx);
+  assert.equal(p.title(), "New one");
+  assert.notEqual(p.docs.order.parts[2][0], "Unread");
+  // From Home or the Inbox it's as the list is now, whatever was open.
+  p.docs.takes({ path: p.doc("New two").path }, p.cx);
+  assert.deepEqual([p.title(), p.docs.order.parts[2][0]], ["New two", "Unread"]);
+});
+
+test("going through the docs leaves one tab, and one that was there, is pinned or holds your words stays", async () => {
+  const p = await open(),
+    { keepComments } = await loadMod("../shared/doc-comments.js");
+  p.docs.show(p.doc("Old plan").key, p.cx); // Had a tab before.
+  p.docs.show(null, p.cx);
+  p.docs.show(p.doc("New one").key, p.cx);
+  await p.click("turn-on");
+  await p.click("turn-on");
+  assert.deepEqual([p.title(), p.tabs()], ["Task plan", ["Old plan", "Task plan"]]);
+  keepComments(p.docs.doc(), { list: [{ id: "c1", text: "Too tight", at: 1, on: { kind: "doc" } }] });
+  await p.click("turn-on");
+  assert.deepEqual(p.tabs(), ["Old plan", "Task plan", "Task notes"], "a comment that hasn't gone");
+  p.docs.pin(p.docs.doc().key, true);
+  await p.click("turn-on");
+  assert.deepEqual(p.tabs(), ["Task notes", "Old plan", "Task plan", "What to pick"]);
+  await p.click("turn-on");
+  assert.deepEqual([p.title(), p.tabs().includes("What to pick")], ["Old plan", false]);
+  await p.click("turn-on");
+  assert.ok(p.tabs().includes("Old plan"), "its tab was there before you came");
+});
+
+test("a doc with a tab already keeps its place in the row, and one whose answer didn't arrive keeps its tab", async () => {
+  const p = await open(),
+    { questionsIn } = await loadMod("tc-docs/questions.js"),
+    { keepAnswers } = await loadMod("../shared/doc-answers.js");
+  for (const title of ["Ask two", "Old plan"]) {
+    p.docs.show(p.doc(title).key, p.cx);
+    p.docs.show(null, p.cx);
+  }
+  p.docs.show(p.doc("Ask one").key, p.cx);
+  assert.deepEqual(p.tabs(), ["Ask two", "Old plan", "Ask one"]);
+  await p.click("turn-on");
+  assert.deepEqual([p.title(), p.tabs()], ["Ask two", ["Ask two", "Old plan"]]);
+  await p.click("turn-back");
+  const one = p.docs.doc(),
+    [q] = questionsIn(one);
+  keepAnswers(one, { said: { [q.key]: { pick: "a", sent: null } }, lost: { [q.key]: { why: "gone" } } });
+  await p.click("turn-on");
+  assert.ok(p.tabs().includes("Ask one"));
+});
+
+test("words you were typing stay with their doc as an arrow turns the page", async () => {
+  const p = await open(),
+    { questionsIn } = await loadMod("tc-docs/questions.js");
+  p.docs.show(p.doc("Ask one").key, p.cx);
+  p.draw();
+  const one = p.docs.doc(),
+    [q] = questionsIn(one),
+    note = () => p.docs.answers.notes.get(p.docs.answers.noteKey(one, q));
+  note().input.set_value("but not on a phone");
+  note().input.listeners.change?.({}, p.cx);
+  await p.click("turn-on");
+  assert.equal(p.title(), "Ask two");
+  assert.equal(p.docs.answers.said(one)[q.key].note, "but not on a phone");
+  assert.ok(p.tabs().includes("Ask one"), "its tab stays, since they haven't gone");
+  await p.click("turn-back");
+  p.draw();
+  assert.equal(note().input.value(), "but not on a phone");
+});
+
+test("the first and the last have an arrow that's off and says so, and a doc that's gone is passed over", async () => {
+  const p = await open();
+  p.docs.show(p.doc("Ask one").key, p.cx);
+  assert.equal(p.at("turn-back").tip, "This is the first doc");
+  await p.click("turn-back");
+  assert.equal(p.title(), "Ask one");
+  p.docs.docs = p.docs.docs.filter(({ title }) => title !== "Ask two");
+  await p.click("turn-on");
+  assert.equal(p.title(), "Ask old");
+  p.docs.show(null, p.cx);
+  p.docs.show(p.doc("Older plan").key, p.cx);
+  assert.equal(p.at("turn-on").tip, "This is the last doc");
+});
+
+test("the left and right keys turn the page too, but not from a box, held down, or over a large picture", async () => {
+  const p = await open();
+  p.docs.show(p.doc("Ask one").key, p.cx);
+  await p.key("right", { is_held: true });
+  await p.key("right", { keystroke: "shift-right" });
+  p.cx.focused = false;
+  await p.key("right");
+  p.cx.focused = true;
+  assert.equal(p.title(), "Ask one");
+  await p.key("right");
+  assert.equal(p.title(), "Ask two");
+  await p.key("left");
+  assert.equal(p.title(), "Ask one");
+});
+
+test("after a press into another section its name shows over the bar for a moment", async () => {
+  const p = await open();
+  p.docs.show(p.doc("Ask two").key, p.cx);
+  await p.click("turn-on");
+  assert.equal(p.docs.said.now.words, "Section: Still waiting");
+  await p.click("turn-on");
+  assert.equal(p.docs.said.now.words, "Section: Unread");
+  await p.click("turn-on");
+  assert.equal(p.docs.said.now, null, "the same one");
+});
+
+test("the arrows are on one spot whichever doc is up, and a pane too narrow for them has none", async () => {
+  const p = await open(),
+    spots = () => ["turn-back-bar", "turn-on-bar"].map((id) => style(p.at(id), "left"));
+  p.docs.show(p.doc("Ask one").key, p.cx);
+  const at = spots();
+  p.docs.show(p.doc("New one").key, p.cx);
+  assert.deepEqual(spots(), at);
+  p.docs.setWide(p.docs.doc(), true);
+  assert.deepEqual(spots(), at);
+  p.docs.width = 340;
+  assert.deepEqual([p.at("turn-back"), Boolean(p.at("to-top"))], [null, true]);
+});
+
+test("an update in the middle goes on in the same order", async () => {
+  const p = await open();
+  p.docs.show(p.doc("New one").key, p.cx);
+  const { InOrder } = await loadMod("tc-docs/in-order.js");
+  assert.deepEqual(new InOrder().parts, p.docs.order.parts);
+});
+
+test("a pick the Inbox has too, whose send failed, keeps its doc's tab", async () => {
+  const p = await open(),
+    { questionsIn } = await loadMod("tc-docs/questions.js"),
+    { keepAnswers } = await loadMod("../shared/doc-answers.js"),
+    { tell } = await loadMod("../shared/tell.js"),
+    { TO_SEND } = await loadMod("../shared/home-data.js");
+  p.docs.show(p.doc("Ask one").key, p.cx);
+  const one = p.docs.doc(),
+    [q] = questionsIn(one),
+    ask = {
+      id: `question ${one.path}#${q.key}`,
+      doc: one.key,
+      key: q.key,
+      path: one.path,
+      number: q.id,
+      title: q.title,
+    };
+  keepAnswers(one, { said: { [q.key]: { pick: "a", note: "", sent: null } } });
+  tell(TO_SEND, {
+    at: Date.now(),
+    asks: [{ ...ask, to: null, pick: "a", note: "", answered: true, sent: false, busy: false, failed: null }],
+  });
+  p.docs.answers.failures.set(one.key, { keys: [q.key], text: "It didn't go" });
+  await p.click("turn-on");
+  tell(TO_SEND, null);
+  assert.deepEqual(p.tabs(), ["Ask one", "Ask two"]);
+});
+
+test("the place you had scrolled to is there on the way back, however soon you pressed", async () => {
+  const p = await open();
+  p.docs.show(p.doc("New one").key, p.cx);
+  p.draw();
+  const doc = p.docs.doc();
+  let y = 0;
+  Object.assign(p.docs.scrolls.get(doc.key), {
+    offset: () => ({ x: 0, y }),
+    viewport_size: () => ({ width: 1400, height: 40 }),
+    content_size: () => ({ width: 1400, height: 1e4 }),
+  });
+  [null, ...doc.blocks].forEach((_block, i) => p.docs.heights.set(`${doc.key}|${i}`, 100));
+  p.docs.held = null;
+  assert.ok(p.docs.measured(doc));
+  const { placeIn } = await loadMod("tc-docs/places.js");
+  y = 150;
+  await p.click("turn-on");
+  assert.ok(!p.tabs().includes("New one"));
+  assert.ok(placeIn(doc), "it's kept");
+});
+
+test("with one project picked, a doc of another leaves your order as it was, and from the Inbox it has its place among all", async () => {
+  const p = await open(),
+    { showOnly, PROJECTS } = await loadMod("../shared/projects.js");
+  const other = p.doc("Old plan");
+  p.docs.projectOf = (doc) => (doc.key === other.key ? "billing" : "shop");
+  host.state.shared[PROJECTS] = { active: ["shop", "billing"], of: {}, names: {}, spaces: {} };
+  showOnly("shop");
+  try {
+    for (const by of ["day", "kind"]) {
+      p.docs.group(by);
+      assert.deepEqual(ordered(p), listed(p), by);
+      assert.ok(!ordered(p).includes("Old plan"));
+    }
+    p.docs.show(null, p.cx);
+    p.docs.show(p.doc("New one").key, p.cx);
+    const before = p.docs.order.parts;
+    p.store.markRead(p.doc("New two"));
+    p.docs.show(other.key, p.cx); // A link in it.
+    assert.equal(p.at("turn-on"), null);
+    p.docs.go("back", p.cx);
+    assert.deepEqual(p.docs.order.parts, before);
+    p.docs.takes({ path: other.path }, p.cx);
+    assert.ok(p.at("turn-on"));
+    assert.ok(p.docs.order.has(p.doc("New one").key));
+  } finally {
+    showOnly(null);
+  }
+});
+
+test("closing a tab goes on in the same order", async () => {
+  const p = await open();
+  p.docs.show(p.doc("Older plan").key, p.cx);
+  p.docs.show(null, p.cx);
+  p.docs.show(p.doc("New one").key, p.cx);
+  const before = p.docs.order.parts;
+  p.store.markRead(p.doc("New one"));
+  p.docs.close(p.doc("New one").key, p.cx);
+  assert.equal(p.title(), "Older plan");
+  assert.deepEqual(p.docs.order.parts, before);
+});
+
+test("a doc that's up has its arrows with no order kept yet, and says no doc is the last one while they're still read", async () => {
+  const p = await open();
+  p.docs.show(p.doc("New one").key, p.cx);
+  p.docs.order.set(null);
+  await p.docs.load(p.cx);
+  assert.match(p.at("turn-on").tip, /New two/);
+  const { docs } = p.docs;
+  p.docs.visitors.set(p.docs.active, p.docs.doc()); // As a reload has the one that's up before the others.
+  p.docs.docs = null;
+  assert.match(p.at("turn-on").tip, /^Next doc/);
+  p.docs.docs = docs;
+});
+
+test("the pictures of the docs beside the open one draw nothing as they come", async () => {
+  const p = await open();
+  p.docs.show(p.doc("New one").key, p.cx);
+  let news = 0;
+  p.docs.pictureNews = () => news++;
+  const next = p.doc("New two"),
+    block = { kind: "image", src: "a.png", text: "![a](a.png)" };
+  p.docs.imageOf(block, next, p.cx, () => p.docs.doc()?.key !== next.key);
+  for (let i = 0; i < 30; i++) await settle();
+  assert.equal(news, 0);
+  p.docs.imageOf({ ...block, src: "b.png" }, next, p.cx);
+  for (let i = 0; i < 30; i++) await settle();
+  assert.ok(news > 0);
+});

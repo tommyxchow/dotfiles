@@ -12,14 +12,16 @@ const WIDE = 420,
   PAD = 10,
   GAP = 7,
   EDGE = 8,
-  OFF = 12; // OFF is how far it is from the pointer.
+  OFF = 12, // How far it is from the pointer.
+  OVER = 8; // And from what it's over.
 
 export class Said {
   constructor() {
     this.now = null;
   }
 
-  // `at` is where the pointer is in the pane, or null for the middle of it. `done` puts a check before the words.
+  // `at` is where the pointer is in the pane, or null for the middle of it. With only `over`, they're in the middle too, over
+  // what stands at the height that gives. `done` puts a check before the words.
   say(words, at, done, cx) {
     const now = (this.now = { words, at, done, up: false });
     const later = (ms, then) =>
@@ -50,12 +52,15 @@ export class Said {
       { corner, rim } = lookOf(t),
       most = Math.min(WIDE, room.width - 2 * EDGE);
     const wide = Math.min(most, Math.ceil(textPx(words, TEXT) * 1.05) + 2 * PAD + 2 + (done ? ICON + GAP : 0)),
-      { x, y } = at ?? { x: (room.width - wide) / 2 + OFF, y: room.height / 2 },
+      { x = 0, y } = at && !at.over ? at : { y: at ? at.over() + OFF - OVER : room.height / 2 },
       under = y < ROW + 2 * OFF;
-    return div()
-      .id("said-at")
-      .absolute()
-      .left(Math.max(EDGE, Math.min(x - OFF, room.width - wide - EDGE)))
+    const place = h_flex().id("said-at").absolute();
+    // In the middle it goes by its own width, since `wide` is a guess that's a little over.
+    return (
+      at && !at.over
+        ? place.left(Math.max(EDGE, Math.min(x - OFF, room.width - wide - EDGE)))
+        : place.left(0).w(room.width).justify_center()
+    )
       .top(y + (under ? OFF + 8 : -ROW - OFF))
       .role("status")
       .accessibility_label(words)

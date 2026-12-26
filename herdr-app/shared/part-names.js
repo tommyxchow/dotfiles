@@ -285,6 +285,8 @@ export const PARTS = {
     "act-*": "A doc: its main button",
     "to-*": "A doc: jump to a part from the outline",
     "to-top": "A doc: back to the top",
+    "turn-back": "A doc: the one before it in the list",
+    "turn-on": "A doc: the one after it in the list",
     contents: "A doc: On this page",
     "contents-back": "A doc: close On this page",
     session: "A doc: go to its session",

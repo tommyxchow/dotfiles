@@ -805,7 +805,9 @@ const startOf = (now, daysBack) => {
   day.setDate(day.getDate() - daysBack);
   return day.setHours(0, 0, 0, 0);
 };
-/** @returns {[string, object[]][]} */
+/** @template {{ at: number }} T
+ * @param {T[]} docs
+ * @returns {[string, T[]][]} */
 export function byDay(docs, now = Date.now()) {
   // Where each span starts is worked out once, since a list of a thousand docs asks on every draw and the calendar is slow.
   const spans = SPANS.map(([name, days]) => ({ name, from: days < Infinity ? startOf(now, days) : -Infinity, of: [] }));
