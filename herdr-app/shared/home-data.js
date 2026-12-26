@@ -2,7 +2,7 @@
 // same of an agent and one look at Git and GitHub serves both. Plain data, with no colors: a page takes those
 // from the theme it draws in.
 
-import { told } from "./tell.js";
+import { tell, told, wake } from "./tell.js";
 import { shared } from "./one-read.js";
 
 // Both have `at`, when the sidebar last said so. While a Home is on screen it says it again each minute, so one older than this is from a
@@ -11,7 +11,7 @@ export const STALE_MS = 3 * 60_000;
 // The last the sidebar said under `key` below: as it told it (tell.js), or from before Herdr last started, as shared state has it.
 export const homeData = (key) => told(key) ?? shared(key) ?? null;
 
-// { at, agents, loose, reviews, listed }, worst first. `reviews` are teammates' pull requests that wait for you, as review-card.js takes them, and
+// { at, agents, loose, reviews, listed, cloud }, worst first. `cloud` are the sessions that run in the cloud, as the sidebar lists them (cloud-row.js), each with how it `stands`. `reviews` are teammates' pull requests that wait for you, as review-card.js takes them, and
 // `listed` the ids of those and of `loose` that the sidebar has in sight while it's open. Each agent is { address, name, app, state, since, says, task, steps, wrong },
 // where `state` is one of the six (work-states.js), "done" for a finished turn nobody has looked at, or "idle", `group` the heading it stands under in the sidebar and on the Agents page (`GROUPS` there), `app` is { icon, tint }, `since` when it came to
 // that state, `task` what it's on, `said` its last words, and `steps` the five (steps.js), or null while nothing is known of its work. HQ
@@ -40,6 +40,8 @@ export function sayingNow(value) {
 export const onHome = (value) =>
   value && {
     ...value,
+    // When one was last seen is only on its card, and each look at them has another.
+    cloud: value.cloud?.map(({ seen: _seen, ...row }) => row),
     agents: value.agents?.map((agent) =>
       Object.fromEntries(
         Object.entries(agent).filter(([name]) => !OPENED.has(name) && !(isAtWork(agent) && IN_HAND.has(name))),
@@ -50,6 +52,14 @@ export const onHome = (value) =>
 // An agent that came to rest this long after what it finished last did something else since. Its CI takes less.
 const LATER_MS = 20 * 60_000;
 export const laterThan = ({ since }, finished) => Boolean(finished && since) && since - finished.at > LATER_MS;
+
+// { [id]: when }: when you last opened each session in the cloud, from the sidebar or from Home. One that needed you is quiet from then on, until
+// somebody looks at it again.
+export const CLOUD_OPENED = "tc.cloud.opened";
+export function opensCloud(id, now = Date.now()) {
+  tell(CLOUD_OPENED, { ...told(CLOUD_OPENED), [id]: now }, { quiet: true });
+  wake(CLOUD_OPENED);
+}
 
 // The agents of WORK that stopped on a prompt, alone and always told (tell.js), so the Inbox's card on one says as much as the agents list's.
 export const STOPPED = "tc.side.stopped";

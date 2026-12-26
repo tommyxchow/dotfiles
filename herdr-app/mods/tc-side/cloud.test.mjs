@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 import { host, loadMod, find, findAll, kids, text, focus_handle, nested, style, theme } from "../../test/fake-host.mjs";
 
 const { stateColor } = await loadMod("../shared/work-states.js");
-const { namesInCloud, standsNow, underSays } = await loadMod("tc-side/cloud.js");
+const { namesInCloud } = await loadMod("tc-side/cloud.js"),
+  { standsNow, underSays } = await loadMod("../shared/cloud-row.js");
 const MIN = 60_000;
 const session = (name, minutes, more = {}) => ({
   id: `session_${name}`,
@@ -37,6 +38,7 @@ async function sidebar({
   const opened = [],
     asks = [],
     after = [];
+  globalThis.tcTold?.by.delete("tc.cloud.opened"); // What another test opened.
   host.reset({
     props: { part: "agents" },
     sidebarWidth: width,
@@ -571,4 +573,17 @@ test("no row moves under the pointer", async () => {
   side.sections.cloud.isHeld = () => false;
   await tick(now + 62_000);
   assert.deepEqual(names(), ["types", "lists"]);
+});
+
+test("one opened from Home is quiet in the list too, and only what Home shows of one draws it", async () => {
+  const { opensCloud, onHome } = await loadMod("../shared/home-data.js"),
+    asks = session("lists", 42, { state: "needs", seen: Date.now() - 5 * MIN }),
+    { side } = await sidebar({ kept: [asks] }),
+    [row] = side.sections.cloud.rows;
+  assert.equal(standsNow(row), "blocked");
+  opensCloud(row.id);
+  assert.notEqual(standsNow(side.sections.cloud.rows[0]), "blocked");
+  const told = (more) => JSON.stringify(onHome({ agents: [], cloud: [{ ...row, stands: "working", ...more }] }));
+  assert.equal(told({ seen: 1 }), told({ seen: 2 }), "each look has another time");
+  assert.notEqual(told({}), told({ stands: null }), "but when nobody knows any more it's news");
 });

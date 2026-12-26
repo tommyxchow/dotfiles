@@ -3,9 +3,9 @@
 // right above them, so they have the sign for what you've sent out.
 
 import { KINDS } from "./shared/activity.js";
+import { CLOUD_ICON } from "./shared/cloud-row.js";
 import { PAGES } from "./shared/pages.js";
 import { REVIEW_ICON } from "./shared/review-card.js";
-import { CLOUD_ICON } from "./cloud.js";
 import { stateOf } from "./pipeline.js";
 
 const by = (list, id) => list.find((one) => one.id === id).icon;

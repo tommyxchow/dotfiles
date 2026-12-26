@@ -1,0 +1,150 @@
+// What's known of a session that runs in the cloud, in words, and the card that opens on it, the same in the sidebar's list (tc-side/cloud.js) and on Home's
+// steps (tc-docs/home-cloud.js). bin/cloud-sessions.mjs has what a row is and where it's known from.
+
+import { svg } from "gpui-kit";
+import { agentCard, goalOf } from "./agent-card.js";
+import { asleep } from "./figure.js";
+import { clock, day, dayAt, duration } from "./format.js";
+import { HARNESSES } from "./harness.js";
+import { ICON } from "./look.js";
+import { cardFigure, rowIcon } from "./plays.js";
+import { programMark } from "./program-mark.js";
+import { sinceSaid, stepsOf } from "./steps.js";
+import { bare } from "./titles.js";
+import { dressedAs, namesOf } from "./who.js";
+import { stepState } from "./work-states.js";
+
+export const inPlace = (row) => row?.place ?? "the cloud";
+export const CLOUD_ICON = "mods/tc-side/cloud.svg";
+export const isCloud = (row) => Boolean(row.cloud);
+export const waitsOnYou = (row) => row.state === "needs";
+
+const HEARD_MS = 25 * 60_000; // HQ looks every 20 minutes. Past this nobody knows, so nothing turns on a guess.
+
+// Its own note (bin/cloud-sessions.mjs) where that's the newest word of how it stands, or null.
+export const saidOf = ({ note, seen, state }) => (note && !state && note.at > (seen ?? 0) ? note : null);
+// Its part is done, and what's left is to land it, which no session in the cloud does.
+export const isDone = (note) => note?.step === "shipped" && !note.waits;
+const isFresh = (at, now) => now - at < HEARD_MS;
+// How it stands, as the state an agent here has: "blocked", "working", "waiting", "done", "idle", or null where nobody knows, which has no mark at all.
+export function standsNow(row, now = Date.now()) {
+  const { state, seen, note } = row,
+    said = saidOf(row);
+  if (state === "needs") return "blocked";
+  if (state === "idle") return "idle";
+  if (isDone(said)) return "done";
+  return isFresh(said?.at ?? (state ? seen : 0), now) ? (note?.waits ? "waiting" : "working") : null;
+}
+export const isIdle = (row) => row.state === "idle";
+// What its marks go by, as an agent's (endOf in agents.js): the five steps where it says which it's at, with how it stands on that one.
+export function endOf(row) {
+  const state = standsNow(row),
+    { note } = row;
+  return {
+    state,
+    steps: note ? stepsOf({ now: note.step, done: note.done }) : null,
+    now: stepState(state === "idle" && isDone(note) ? "done" : state),
+  };
+}
+
+export const ago = (at, now) => (now - at < 60_000 ? "just now" : `${duration(now - at, { words: true })} ago`);
+export const pushSays = ({ push }, now = Date.now()) => (push ? `Pushed ${ago(push.at, now)}` : null);
+// Its second line, as { lead, says }, each null with nothing to say. `lead` is for how long it's been idle, which nothing cuts. The rest is what it
+// says it's doing, as an agent's here, or pushed last where that's news since, or else what it's for.
+export function underSays(row, now = Date.now()) {
+  const { quiet, isTurned } = namesOf(row.name, row.id),
+    { push, note } = row,
+    own = note && (isFresh(note.at, now) || !(push?.at > note.at)) ? note.says : null,
+    says = own ?? (push ? `${pushSays(row, now)}: ${bare(push.title)}` : goalOf({ task: row.goal, name: row.name }));
+  return {
+    lead: isIdle(row) ? (row.since ? `Idle for ${duration(Math.max(60_000, now - row.since))}` : "Idle") : null,
+    says: [isTurned && quiet, says].filter(Boolean).join(" · ") || null,
+  };
+}
+// Why the card of one that says nothing itself has no steps, as an agent's here does.
+const sharesOf = (row) =>
+  row.note
+    ? null
+    : row.other
+      ? `This is all ${row.place ? `the list from ${row.place}` : "the cloud's list"} says of it.`
+      : `This is all Claude shares from ${inPlace(row)}.`;
+
+// The animal it is, as an agent of this computer has, or for another system's, whose program nobody knows, the group's icon.
+// `moving` is where in its move it is (plays.js).
+export const cloudMark = (t, row, moving = (_move) => null) => {
+  if (row.other) return svg(CLOUD_ICON).size(ICON).flex_none().text_color(t.muted);
+  const its = dressedAs(HARNESSES.claude, row.id);
+  return rowIcon(programMark(its, ICON), its.wears, asleep(restOf(row)), moving);
+};
+// `since` is of what was last seen, so it's only how long it rests where that's still so: one nobody knows of isn't asleep.
+const restOf = (row) => {
+  const state = standsNow(row) ?? "idle";
+  return { state, since: isIdle(row) ? (row.since ?? null) : null, finished: null };
+};
+
+// How it stands and who says so, itself or an open session that looked, as the line under the card's title.
+const CLOCK_MS = 12 * 3_600_000,
+  since = (at, now) => at && ` since ${now - at < CLOCK_MS ? clock(at) : day(at, { now, within: true })}`;
+const sawOf = (row, now) => {
+  const { state, seen, opened, note } = row,
+    said = saidOf(row),
+    stands = standsNow(row, now),
+    last = `last seen at ${clock(seen)}`;
+  if (opened) return "You opened it since it asked for you";
+  if (said) {
+    const how = { working: "Working", waiting: "Waiting", done: "Done with its part" }[stands];
+    return how ? `${how}, as it said at ${clock(note.at)}` : `Last heard from at ${clock(note.at)}`;
+  }
+  if (state === "idle") return `Idle${since(row.since, now) ?? ""}, ${last}`;
+  if (state === "needs") return `Needs you${since(row.since, now) ?? ""}, ${last}`;
+  if (state) return `${{ working: "Working", waiting: "Waiting" }[stands] ?? "Was working"} when ${last}`;
+  return seen ? "It pushed since a session last looked" : "Nobody has looked at how it stands yet";
+};
+
+export function cloudCard(t, row, now = Date.now(), moving = (_move) => null) {
+  const { id, name, goal, repo, branch, started, push, pr, note } = row,
+    { steps, now: at } = endOf(row),
+    title = push && bare(push.title),
+    asks = pr && bare(pr.title),
+    // Each title is said once: what it's for leads the card, and a pull request of one commit has its title.
+    isSaid = (title, ...said) => said.some((one) => one && one.trim().toLowerCase() === title.trim().toLowerCase()),
+    // One started from here is on a branch with its name, unless it was told another.
+    isOwn = branch?.split("/").at(-1) === name;
+  return agentCard(t, {
+    id,
+    name,
+    icon: cloudMark(t, row),
+    figure: row.other
+      ? null
+      : cardFigure(t, { ...restOf(row), wears: dressedAs(HARNESSES.claude, row.id).wears }, moving),
+    state: standsNow(row, now) ?? "idle",
+    when: sawOf(row, now),
+    task: goal || null,
+    steps,
+    now: at,
+    time: note && sinceSaid(note.step, note.since, now),
+    doing: note?.says,
+    note: repo ? `in ${repo.repo}` : started || row.other ? null : "Not started from here, so it opens the full list",
+    work: [
+      started && {
+        icon: "mods/tc-docs/history.svg",
+        color: t.muted,
+        says: `Started ${dayAt(started, { now })}, ${ago(started, now)}`,
+      },
+      branch && !isOwn && { icon: "mods/tc-docs/git-branch.svg", color: t.muted, says: branch, code: branch },
+      push && {
+        icon: "mods/tc-side/git-commit.svg",
+        color: t.muted,
+        says: `${pushSays(row, now)}${isSaid(title, goal, asks) ? "" : `: ${title}`}`,
+        url: push.url,
+      },
+      pr && {
+        icon: `mods/tc-side/git-pull-request${pr.draft ? "-draft" : ""}.svg`,
+        color: t.muted,
+        says: `#${pr.number}${isSaid(asks, goal) ? "" : ` ${asks}`}`,
+        url: pr.url,
+      },
+    ].filter(Boolean),
+    footnote: sharesOf(row),
+  });
+}

@@ -116,7 +116,8 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { BETWEEN, CELL, FOOT_UNDER, GLYPH, GROUP } from "./shared/folded.js";
 import { count } from "./shared/format.js";
 import { lineInset, sectionLine } from "./shared/gaps.js";
-import { NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, TO_SEND, WORK, onHome } from "./shared/home-data.js";
+import { standsNow } from "./shared/cloud-row.js";
+import { CLOUD_OPENED, NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, TO_SEND, WORK, onHome } from "./shared/home-data.js";
 import { SETTLED } from "./shared/asked-settled.js";
 import { CLOSED } from "./shared/one-box.js";
 import { STARTED, TURNS } from "./shared/request-do.js";
@@ -330,6 +331,7 @@ export default class SheetSide extends View {
       hear(this, cx, [SPENT], (cx) => {
         for (const { cards } of [this.agents, this.sections]) if (cards.on) cards.tell(cx);
       });
+      hear(this, cx, [CLOUD_OPENED], (cx) => asksFor("a session in the cloud you opened", cx));
       this.agents.hasTimes = () => this.sections.cloud.rows.length + this.sections.reviews.rows.length > 0;
       this.agents.strip.turned = (cx) => {
         const button = this.views.views.get("town-fold")?.entity;
@@ -361,6 +363,7 @@ export default class SheetSide extends View {
               agents,
               loose: this.sections.forHome(agents),
               reviews: this.sections.reviews.rows,
+              cloud: this.sections.cloud.rows.map((row) => ({ ...row, stands: standsNow(row) })),
               listed: this.sections.inSight(),
             };
           },
@@ -371,6 +374,7 @@ export default class SheetSide extends View {
                 : [
                     this.agents.states(),
                     ...this.sections.reviews.rows.map(({ id, state }) => `${id} ${state}`),
+                    ...this.sections.cloud.rows.map((row) => `${row.id} ${standsNow(row)} ${row.note?.step}`),
                     ...(this.sections.work.all ?? []).map(({ row, owner }) => `${row.id} ${row.state} ${owner}`),
                   ].join("|"),
             // What only an opened card has moves every few seconds, and that card looks for it by itself.

@@ -3,8 +3,8 @@
 // card's head says that one. There's no guess at when the whole job ends: tried on 38 past jobs from halfway through each, a range
 // learned from the ones before it was right for 5 of 19.
 
-import { STEPS } from "./shared/steps.js";
-import { clock, day, duration } from "./shared/format.js";
+import { STEPS, WORKED_ON, sinceSaid } from "./shared/steps.js";
+import { duration } from "./shared/format.js";
 
 // How many minutes the last ones took, from the sessions of 12/21 to 12/23, oldest first. Each new one takes the oldest's place.
 // Too few were ever at the other steps to say what's usual there yet.
@@ -21,8 +21,6 @@ const PAST = {
 const KEPT = 40,
   LEAST = 8,
   MINUTE = 60_000;
-// Not the last one: it's only at that while it waits to be merged, which its state says.
-const NAME = new Map(STEPS.slice(0, -1).map(({ id, name }) => [id, name]));
 // Kept for the next copy of the sidebar, with more agents than run in a day.
 const TIMES = "step.times",
   AGENTS_MOST = 100;
@@ -47,17 +45,14 @@ export function usualOf(past = []) {
   return { low, high: Math.max(high, low + 5) };
 }
 
-// Since when, the clock for half a day, past midnight too, and then the day.
-const CLOCK_MS = 12 * 60 * MINUTE;
-const from = (at, now) => (now - at < CLOCK_MS ? clock(at) : day(at, { now, within: true }));
 // The step, since when (`began`) and how long it's been, in words, next to what's usual. `ms` is left out for one that's at rest, and under a minute.
 // Null with neither known.
 export function howLong(step, ms, past, began = null, now = Date.now()) {
-  if (!NAME.has(step)) return null;
-  const since = began && `${NAME.get(step)} since ${from(began, now)}`;
+  if (!WORKED_ON.has(step)) return null;
+  const since = sinceSaid(step, began, now);
   if (ms === null || ms < MINUTE) return since;
   const usual = usualOf(past),
-    so = since ? `${since}, at work for ${duration(ms)}` : `${NAME.get(step)} for ${duration(ms)}`;
+    so = since ? `${since}, at work for ${duration(ms)}` : `${WORKED_ON.get(step)} for ${duration(ms)}`;
   if (!usual) return so;
   const { low, high } = usual,
     most = duration(high * MINUTE);
@@ -78,7 +73,7 @@ export class StepTimes {
       kept = JSON.parse(localStorage.getItem(TIMES));
     } catch {}
     this.on = new Map(listIn(kept?.on).filter((one) => typeof one?.[0] === "string" && typeof one[1]?.at === "number"));
-    for (const step of NAME.keys())
+    for (const step of WORKED_ON.keys())
       if (Array.isArray(kept?.past?.[step])) this.past[step] = kept.past[step].filter(Number.isFinite);
   }
 
@@ -134,7 +129,7 @@ export class StepTimes {
   }
   // Under a minute is a step passed by, like one named late, and says nothing of how long it takes.
   add(step, ms) {
-    if (NAME.has(step) && ms >= MINUTE)
+    if (WORKED_ON.has(step) && ms >= MINUTE)
       this.past = { ...this.past, [step]: [...(this.past[step] ?? []), Math.round(ms / MINUTE)].slice(-KEPT) };
   }
 

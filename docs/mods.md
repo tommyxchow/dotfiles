@@ -186,6 +186,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   Each step has a mark of its own on the land, a plan on a board, a house's frame, a lookout, a gate, crates and a boat, so one with nobody is still a place and not an empty line. They stand the way
   that's least tall (`laidIn`): beside each other, in rows, or wrapped like words on a second piece of land. The land is pictures (`home-land.js`), drawn by `steps-land.mjs` through
   `node herdr-app/draw-sky.mjs`: always by day on a light window, and as dim as the hills on a dark one, by day and at night (`isNight` in `shared/sun.js`).
+  A session in the cloud stands there too, on the step its note says, with the cloud after its name (`home-cloud.js`). One with no note is only counted beside the heading, "2 more in the cloud, no step yet",
+  unless it needs you. A press opens it as its row in the sidebar does, and its row is quiet from then on (`CLOUD_OPENED` in `shared/home-data.js`). What Home knows of them is what the sidebar told it.
   One whose question is on a card at the top only says it waits. At the right end of the headline's row `home-numbers.js` has a few of today's numbers that no other part of Home says, each a word that opens its page; they go one by one before a word of the headline is cut. `home-opened.js` is the card that opens from either. The card that opens on it, and every hover card about an agent,
   holds only whole things: whole sentences of what it said last, the whole of the picture it saved, and no code. `home-looks.js` keeps the CI
   run an agent waits on for that card, and `look.mjs` asks GitHub for it only while the card is open. A press on the picture opens the one it
@@ -341,6 +343,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   the script has that, and the newer of the look and the note counts.
   A row is an agent's (`AGENT_ROW` and `stepsPx` in `agents.js`), with what it says it's doing, or else its last push or what it's for, as the second line, and an agent's marks at the same places: its five steps with a note, and one mark without.
   A ring turns only while a look or a note from the last 25 minutes says it works. An idle one is dimmed, says "Idle for 12m" and stays under the rest until a session here has read its last words, since idle isn't over: it can wait for a review.
+  What a row says and its card are in `shared/cloud-row.js`, which Home's steps use too.
   The heading's tooltip says when it was last checked, which is when GitHub last answered, so there is no button to ask again.
   Try it with `node herdr-app/photos-demo.mjs cloud heavy > <dir>/home/mods/tc-side/cloud.mjs`.
 - **"Reviews" is the pull requests that ask for you or your team**, in the sidebar and on Home, from
