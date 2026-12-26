@@ -1,8 +1,7 @@
-// A few quiet numbers of today at the right end of the headline's row, each a word that opens the page it's from: how much you decided, how many
-// docs came to read, and how fast things went live. Only what no other part of Home says: what shipped is under Finished, and what went wrong
-// has a section. With a side column they stand over that, at the row's end. Without one they're beside the headline, as many as its own words leave
-// room for, the first ones first, so none of those is ever cut for them.
-// The last is no number but the way to the doc called Today, which has room before any of them.
+// Today, first in Home's side column and level with the headline: a heading that opens the doc called Today, and under it a few numbers of the day, each
+// a line that opens the page it's from: how much you decided, how many docs came to read, and how fast things went live. Only what no other
+// part of Home says: what shipped is under Finished, and what went wrong has a section. With nothing to count yet it says what's in the doc.
+// With no side column beside the headline, the way to the doc ends the headline's row, while there's room, and it has no numbers then.
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -11,8 +10,8 @@ import { slash } from "./shared/doc-paths.js";
 import { openActivity, openDoc, openPage } from "./shared/docs-open.js";
 import { DOC_LIST, TODAY } from "./shared/docs-page.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { count, duration } from "./shared/format.js";
-import { textPx } from "./shared/lines.js";
+import { duration } from "./shared/format.js";
+import { drawnPx, textPx } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { lightsWords } from "./shared/motion.js";
 import { lengthOf, middle } from "./shared/ship-times.js";
@@ -20,34 +19,28 @@ import { only } from "./shared/projects.js";
 import { shippedOn } from "./shared/shipped.js";
 import { tipOn } from "./shared/tip.js";
 import { decidedOn, docsOn } from "./shared/today.js";
-import { onHeadline } from "./home-parts.js";
+import { LINE_PAD, heading, line, rows, section } from "./home-parts.js";
 import { isTodayUp } from "./tidy-tabs.js";
 
 const MINUTE = 60_000,
-  APART = 18, // Between two of them.
-  BESIDE = 24, // From the headline's words, at least.
-  WORD = 5; // From a word to its number.
+  IN_IT = "What to try, what waits and what went live";
 // Each counts as the page it opens does: Activity's own counts, and Analytics' time from being asked for to being live.
 const NUMBERS = [
   {
     id: "decided",
-    says: "Decided",
+    says: "You decided",
     of: ({ decisions }, now) => decidedOn(decisions ?? [], now).length,
-    tip: (n) => `You decided ${count(n, "thing")} today`,
     go: () => openActivity("decided"),
-    told: /\bdeci/i, // How the line under an all clear says the same, now and then.
   },
   {
     id: "read",
-    says: "Docs",
+    says: "New docs",
     of: ({ entries }, now) => docsOn(entries, now).length,
-    tip: (n) => `${count(n, "doc")} came to read today`,
     go: () => openActivity("read"),
-    told: /\bdocs?\b/i,
   },
   {
     id: "live",
-    says: "Live in",
+    says: "Usual time to ship",
     of({ entries }, now) {
       const took = shippedOn(entries, now)
         .filter(({ entry }) => entry.took)
@@ -75,84 +68,67 @@ export function numbersIn(log, now = Date.now()) {
   // Analytics has all your projects, so its number would be another one than the page it opens shows.
   return only() ? last.all.filter(({ id }) => id !== "live") : last.all;
 }
-const pxOf = ({ says, n }) => textPx(says, TEXT) + WORD + figuresPx(n, TEXT);
-// Those with room in `left`, by how wide each is with what's before it.
-export function fitting(numbers, left) {
-  let px = BESIDE - APART;
-  return numbers.filter((one) => {
-    const wide = px + APART + pxOf(one);
-    if (wide > left) return false;
-    px = wide;
-    return true;
-  });
-}
 
 // The way to Today, while there is one and you haven't unpinned it.
-const GLYPH = 13,
-  NAME = "Today";
-const todayPx = () => APART + GLYPH + WORD + textPx(NAME, TEXT);
 function todayAt() {
   const path = TODAY.replace("~", slash(home()));
   return isTodayUp() && (shared(DOC_LIST) ?? []).some((doc) => doc.path === path) ? path : null;
 }
-const todayWord = (t, path) =>
-  h_flex()
-    .id("today-doc")
-    .flex_none()
-    .gap(WORD)
-    .items_baseline() // The word's, so it stands on the headline's own line.
-    .text_color(t.muted)
-    .map(lightsWords(t, "today-doc"))
-    .map(tipOn(t, "today-doc", "What to try, what waits and what went live"))
-    .on_click((_e, cx) => {
-      openDoc(path);
-      cx.notify();
-    })
-    .child(svg("mods/tc-docs/file-text.svg").size(GLYPH).flex_none().self_center())
-    .child(NAME);
 
-// `left` is the room for them, and what's under an all clear can say one too.
-export function numbers(t, { log, needs, cheer }, left) {
-  const under = needs?.quiet?.kind === "clear" && !needs.stale ? cheer() : "",
-    at = left >= BESIDE - APART + todayPx() ? todayAt() : null,
-    room = left - (at ? todayPx() : 0),
-    shown = log.ready ? fitting(numbersIn(log), room).filter(({ told }) => !told?.test(under ?? "")) : [];
-  if (!shown.length && !at) return null;
-  return h_flex()
-    .id("today-numbers")
-    .flex_none()
-    .ml_auto()
-    .gap(APART)
-    .items_baseline()
-    .text_size(TEXT)
-    .text_color(t.dim)
-    .children(
-      shown.map(({ id, says, n, tip, go }) =>
-        h_flex()
-          .id(`today-${id}`)
-          .flex_none()
-          .gap(WORD)
-          .items_baseline()
-          .map(lightsWords(t, `today-${id}`))
-          .map(tipOn(t, `today-${id}`, tip(n)))
-          .on_click((_e, cx) => {
-            go();
-            cx.notify();
-          })
-          .child(says)
-          .child(div().text_color(t.muted).child(figures(n, TEXT))),
+export function today(view) {
+  const { at, log } = view;
+  if (!at.two || !log.ready) return null; // Until the log is read it has its bars (home-skeleton.js).
+  const path = todayAt(),
+    shown = numbersIn(log);
+  if (!shown.length && (!path || at.board)) return null; // A board has the way there at the headline.
+  view.lists?.("today", () =>
+    shown.length
+      ? shown.map(({ says, n }) => ({ lines: [drawnPx(says, TEXT)], end: figuresPx(n, TEXT), up: LINE_PAD }))
+      : [{ lines: [drawnPx(IN_IT, TEXT)], up: LINE_PAD }],
+  );
+  const open = path && { says: "Open", go: () => openDoc(path) };
+  return (t) =>
+    section(
+      "today",
+      heading(t, "today", "Today", null, open, shown.length && path ? IN_IT : null),
+      rows(
+        LINE_PAD,
+        ...(shown.length
+          ? shown.map(({ id, says, n, tip, go }) =>
+              line(t, `today-${id}`, go)
+                .map(tipOn(t, `today-${id}`, tip?.(n)))
+                .child(div().flex_1().text_color(t.foreground).child(says))
+                .child(div().flex_none().text_color(t.foreground).child(figures(n, TEXT))),
+            )
+          : [line(t, "today-in-it", open.go).child(div().min_w(0).truncate().text_color(t.dim).child(IN_IT))]),
       ),
-    )
-    .children(at ? [todayWord(t, at)] : []);
+    );
 }
 
-// Over the side column, on the baseline of a headline `size` large. `numbers` can have nothing to say, and then the line only holds its place.
-export const numbersOver = (t, view) =>
-  h_flex()
-    .w_full()
-    .h(Math.round(view.at.headline * 1.2))
-    .items_baseline()
-    .child(div().w(0).overflow_hidden().text_size(view.at.headline).line_height(1.2).child("\u200b"))
-    .children(
-      [numbers(t, view, view.at.side + BESIDE)].filter(Boolean).map((el) => onHeadline(el, view.at.headline, TEXT)),
-    );
+const GLYPH = 13,
+  GAP = 5,
+  NAME = "Today",
+  BESIDE = 24; // From the headline's words, at least.
+// At the end of the headline's row, which leaves it `left`.
+export function todayLink(t, left) {
+  const path = left >= BESIDE + GLYPH + GAP + textPx(NAME, TEXT) ? todayAt() : null;
+  return (
+    path &&
+    h_flex()
+      .id("today-doc")
+      .flex_none()
+      .ml_auto()
+      .gap(GAP)
+      .items_baseline() // The word's, so it stands on the headline's own line.
+      .text_size(TEXT)
+      .text_color(t.muted)
+      .map(lightsWords(t, "today-doc"))
+      .map(tipOn(t, "today-doc", IN_IT))
+      .on_click((_e, cx) => {
+        openDoc(path);
+        cx.notify();
+      })
+      .child(svg("mods/tc-docs/file-text.svg").size(GLYPH).flex_none().self_center())
+      .child(NAME)
+  );
+}

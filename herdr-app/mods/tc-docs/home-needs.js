@@ -30,7 +30,7 @@ import { tell, told, toldKept } from "./shared/tell.js";
 import { CHECK, HIDDEN, awayButton, goTo, onHeadline } from "./home-parts.js";
 import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, REACH, SMALL } from "./home-style.js";
 import { opensIt } from "./home-cloud.js";
-import { numbers } from "./home-numbers.js";
+import { todayLink } from "./home-numbers.js";
 import { questionsIn } from "./questions.js";
 import { DOC_LIST, NEEDS_DOCS, isDealtWith } from "./shared/docs-page.js";
 import { capital, flat, named, shownLetter } from "./shared/decision.js";
@@ -843,7 +843,7 @@ export function needs(t, view, cx) {
     lined = rest.keep("stands", Boolean(stands), room);
   const under = rest.keep("under", cards.length ? null : said.clear ? "cheer" : said.older ? "older" : null);
   const cheer = under === "cheer" && said.clear ? view.cheer() : null;
-  // What of the row the headline and its line leave, for today's numbers.
+  // What of the row the headline and its line leave, for the way to Today where no side column begins beside it.
   const free = left - (beside && stands ? (can ? leavePx(can, LEAD) : Math.ceil(textPx(stands, LEAD))) : -HEAD_GAP);
   const line =
     (beside ? stands : lined) &&
@@ -914,7 +914,7 @@ export function needs(t, view, cx) {
             )
             .when(beside && Boolean(line), (e) => e.child(onHeadline(line, headline)))
             .children(
-              [needs && !view.numbersOver && numbers(t, view, free)]
+              [needs && !(view.at.two && !view.at.board) && todayLink(t, free)]
                 .filter(Boolean)
                 .map((el) => onHeadline(el, headline, TEXT)),
             ),

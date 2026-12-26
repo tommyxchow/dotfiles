@@ -116,53 +116,90 @@ test("what went live today is on Home with nothing asked for, as a list and as a
   assert.match(text(page.at("section-asked")), /Finished1/);
 });
 
-test("the headline's row ends with a few of today's numbers, each of which opens its page, and none is on Home already", async () => {
+const TODAY_PATH = await loadMod("../shared/doc-paths.js").then(({ folders }) => `${folders()[0]}/today/plan.md`);
+const withToday = (needs, its) => {
+  const state = shared(needs, its);
+  state.shared["tc.docs.list"] = [{ path: TODAY_PATH, title: "Today, December 24", at: Date.now() }];
+  return state;
+};
+test("Today stands over the side column with a few numbers under it, and each line opens its page", async () => {
   const { decidedLog } = await import("../../test/decided-log.mjs"),
     noon = new Date(2026, 11, 24, 12).getTime(),
     { entries, count } = decidedLog(noon),
     read = { id: "r", at: noon - 9, kind: "read", title: "A doc", more: "", by: "", links: ["/docs/a.md"] },
     { request } = await import("../../shared/pages.js"),
     log = [tookIn(10, noon - 1), tookIn(42, noon - 2), tookIn(90, noon - 3), read, ...entries],
-    at = (more) => mod({ ...shared(asks([doc(1)]), work()), now: noon, entries: log, width: 1500, ...more }),
-    page = await at();
-  assert.equal(text(page.at("today-numbers")), `Decided${count}Docs1Live in42m`);
-  const opened = (id) => {
-    page.click(id);
-    return JSON.stringify(request());
-  };
+    needs = asks([doc(1), doc(2)]),
+    at = (more) => mod({ ...withToday(needs, work()), now: noon, entries: log, width: 1500, ...more }),
+    page = await at(),
+    opened = (id) => {
+      page.click(id);
+      return JSON.stringify(request());
+    };
+  assert.equal(text(page.at("section-today")), `TodayOpenYou decided${count}New docs1Usual time to ship42m`);
+  assert.match(text(page.at("home-side-0")), /^Today/, "over the rest of that column");
+  assert.equal(page.at("today-doc"), null, "there once");
   assert.match(opened("today-decided"), /decided/);
   assert.match(opened("today-read"), /read/);
   assert.match(opened("today-live"), /analytics/);
-  assert.equal((await at({ entries: [] })).at("today-numbers"), null, "a day with none has none, not a row of zeros");
-  // The way to Today is there with no number too, for as long as it's pinned, and stands last.
-  const { home } = await loadMod("../shared/doc-paths.js").then(({ folders }) => ({ home: folders()[0] })),
-    path = `${home}/today/plan.md`,
-    listed = {
-      shared: {
-        ...shared(asks([doc(1)]), work()).shared,
-        "tc.docs.list": [{ path, title: "Today, December 24", at: noon }],
-      },
-    },
-    quiet = await at({ entries: [], ...listed });
-  assert.equal(text(quiet.at("today-numbers")), "Today");
-  quiet.click("today-doc");
-  assert.equal(request().path, path);
-  assert.match(text((await at(listed)).at("today-numbers")), /42mToday$/);
+  page.click("today-name");
+  assert.equal(request().path, TODAY_PATH);
+
+  const quiet = await at({ entries: [] });
+  assert.equal(
+    text(quiet.at("section-today")),
+    "TodayOpenWhat to try, what waits and what went live",
+    "no row of zeros",
+  );
+  const noDoc = { ...shared(needs, work()) };
+  assert.equal(text((await at(noDoc)).at("section-today")).startsWith("TodayYou decided"), true, "with no doc to open");
+  assert.equal((await at({ ...noDoc, entries: [] })).at("section-today"), null, "and with neither it isn't there");
   localStorage.setItem("today.pinned", "1");
-  assert.equal(quiet.at("today-numbers"), null, "unpinned");
+  assert.equal(quiet.at("section-today"), null, "unpinned");
 });
 
-test("with a side column today's numbers stand over it at the row's end, however long the headline is", async () => {
-  const { decidedLog } = await import("../../test/decided-log.mjs"),
+test("with no side column beside the headline only the way to Today is at its end, and a board keeps the numbers under it", async () => {
+  const noon = new Date(2026, 11, 24, 12).getTime(),
+    at = (width) => mod({ ...withToday(asks([doc(1)]), work()), now: noon, entries: [tookIn(42, noon - 2)], width }),
+    { request } = await import("../../shared/pages.js"),
+    narrow = await at(700);
+  assert.equal(text(find(narrow.at("section-needs"), "today-doc")), "Today");
+  assert.equal(narrow.at("section-today"), null);
+  narrow.click("today-doc");
+  assert.equal(request().path, TODAY_PATH);
+  const board = await at(1500);
+  board.click("asked-as-board");
+  assert.ok(find(board.at("section-needs"), "today-doc"));
+  assert.match(text(board.at("home-side-0")), /^TodayOpenUsual time to ship42m/);
+  const bare = await mod({
+    ...withToday(asks([doc(1)]), work()),
+    now: noon,
+    entries: [],
+    asked: [want(1, "next")],
+    width: 1500,
+  });
+  assert.ok(bare.at("section-today"));
+  bare.click("asked-as-board");
+  assert.ok(find(bare.at("section-needs"), "today-doc"));
+  assert.equal(bare.at("section-today"), null, "with no numbers the way at the headline is enough");
+});
+
+test("the way to Today goes before a word of the headline or its line is cut", async () => {
+  const { todayLink } = await loadMod("tc-docs/home-numbers.js"),
+    page = await mod({ ...withToday(asks([doc(1)]), work()), width: 700 }),
+    has = (left) => Boolean(todayLink(dress(theme()), left));
+  assert.ok(page.at("today-doc"));
+  assert.deepEqual([0, 30, 300].map(has), [false, false, true]);
+});
+
+test("today's numbers are counted once for each reading of the log, and again on another day", async () => {
+  const { numbersIn } = await loadMod("tc-docs/home-numbers.js"),
     noon = new Date(2026, 11, 24, 12).getTime(),
-    { entries, count } = decidedLog(noon),
-    log = [tookIn(42, noon - 2), ...entries],
-    at = (more) => mod({ ...shared(asks([doc(1), doc(2)]), work()), now: noon, entries: log, ...more }),
-    wide = await at({ width: 1500 }),
-    narrow = await at({ width: 700 });
-  assert.equal(text(wide.at("today-numbers")), `Decided${count}Live in42m`);
-  assert.equal(find(wide.at("section-needs"), "today-numbers"), null, "there once");
-  assert.ok(find(narrow.at("section-needs"), "today-numbers"));
+    log = { entries: [tookIn(42, noon - 1)], decisions: [] },
+    all = numbersIn(log, noon);
+  assert.equal(all.length, 1);
+  assert.equal(numbersIn(log, noon), all);
+  assert.deepEqual(numbersIn(log, noon + 24 * HOUR), []);
 });
 
 test("with one project picked, no number is another one than the page it opens shows", async () => {
@@ -179,27 +216,6 @@ test("with one project picked, no number is another one than the page it opens s
   assert.deepEqual(ids(), []);
   host.state.shared[PROJECTS] = { active: [], of: {}, names: {}, spaces: {} };
   assert.deepEqual(ids(), ["live"]);
-});
-
-test("today's numbers go one by one before a word of the headline or its line is cut", async () => {
-  const { fitting, numbersIn } = await loadMod("tc-docs/home-numbers.js"),
-    noon = new Date(2026, 11, 24, 12).getTime(),
-    { decidedLog } = await import("../../test/decided-log.mjs"),
-    { entries } = decidedLog(noon),
-    log = { entries: [tookIn(42, noon - 1), ...entries], decisions: decisionsOf(entries) },
-    all = numbersIn(log, noon);
-  assert.deepEqual(
-    all.map(({ id }) => id),
-    ["decided", "live"],
-  );
-  const many = [0, 60, 120, 200, 400].map((room) => fitting(all, room).length);
-  assert.deepEqual([many[0], many.at(-1)], [0, 2]);
-  assert.deepEqual(
-    many,
-    [...many].sort((a, b) => a - b),
-  );
-  assert.equal(numbersIn(log, noon), all, "counted once for each reading of the log");
-  assert.deepEqual(numbersIn(log, noon + 24 * HOUR), [], "and again on another day");
 });
 
 test("the line under an all clear ends with no word alone", async () => {
@@ -4840,6 +4856,7 @@ const PARTS = [
   "wrong",
   "repos",
   "commits",
+  "today",
 ];
 
 // The pointer on everything in a view that hears it, tooltips too, and how many that is.

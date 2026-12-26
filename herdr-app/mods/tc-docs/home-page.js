@@ -20,7 +20,7 @@ import { agents, busy, cards, crewOf, isAnyOn } from "./home-cards.js";
 import { inCloud } from "./home-cloud.js";
 import { stepOf } from "./home-hq.js";
 import { landedOf } from "./asked-landed.js";
-import { numbersIn, numbersOver } from "./home-numbers.js";
+import { today } from "./home-numbers.js";
 import { HomeData } from "./home-facts.js";
 import { Looks } from "./home-looks.js";
 import { Pictures } from "./home-pictures.js";
@@ -99,6 +99,7 @@ export const SECTIONS = {
     // The Inbox and the Docs page have what there is to read.
     // The Inbox and Activity have what you decided.
     // No other place has these.
+    today,
     repos,
     commits,
   ]),
@@ -836,11 +837,9 @@ export class HomePage {
       .find(([one]) => one === now)[1];
     return isStill() ? (el) => el : put;
   }
-  home(t, its, cx) {
-    const { at } = its,
+  home(t, view, cx) {
+    const { at } = view,
       comes = this.comes(t, at),
-      hasNumbers = at.two && !at.board && its.log.ready && numbersIn(its.log).length > 0,
-      view = { ...its, numbersOver: its.rest.keep("numbers", hasNumbers, at.two && !at.board) },
       as = (part) => (part === asked && at.board ? board : part),
       over = at.board ? SECTIONS.main.slice(0, SECTIONS.main.indexOf(asked) + 1) : [],
       drawn = [],
@@ -886,17 +885,13 @@ export class HomePage {
         at.main,
       );
     }
-    // Today's numbers end the headline's row, which with a side column is over that. The rows under them keep their place under a pointer.
-    const beside = view.numbersOver ? [this.views.row(t, "today-numbers-row", (t) => numbersOver(t, view))] : [],
-      side = (beside.length && !sides.length ? [[]] : sides).map((parts, i) =>
-        comes(column([...beside, ...parts], at.side, `home-side-${i}`)),
-      );
+    const side = sides.map((parts, i) => comes(column(parts, at.side, `home-side-${i}`)));
     if (at.two) {
       const both = h_flex()
         .items_start()
         .gap(at.gap)
         .children(main.length || !at.board ? [column(main, at.main)] : [])
-        .children(side.map((one) => (at.board || beside.length ? one : one.pt(4))));
+        .children(side.map((one) => (at.board ? one : one.pt(4)))); // Its first heading is level with the headline.
       return at.board ? column([...wide, both], at.both) : both;
     }
     return column([...main, ...(side.length ? [h_flex().items_start().gap(at.gap).children(side)] : [])], at.main);

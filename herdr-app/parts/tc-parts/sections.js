@@ -55,6 +55,7 @@ import { Inbox } from "./side/inbox.js";
 import { Usage } from "./side/usage-foot.js";
 import { agents } from "./docs/home-cards.js";
 import { needs } from "./docs/home-needs.js";
+import { today } from "./docs/home-numbers.js";
 import { ASK as ASK_PX, HEADLINE, LEAD, SMALL } from "./docs/home-style.js";
 import { DOT_PX, GROUP_H, dayHeading, headRoom, heading, railCell } from "./side/parts.js";
 import { meter } from "./side/meters.js";
@@ -2400,7 +2401,8 @@ const QUESTIONS = {
 
 // ---- Home's own cards, drawn by Home
 
-const HOME_PX = 884;
+const HOME_PX = 884,
+  WITH_SIDE = 1080; // Wide enough for a column beside the rest.
 // Only what a part is about, so it's timed alone.
 const make = (log) => {
   const page = new HomePage({ entries: [], asks: [], ready: true, ...log });
@@ -2413,7 +2415,7 @@ const home = (t, v, cx, sections, given) => {
   const it = v.made;
   const was = { ...ON_HOME },
     at = Date.now();
-  Object.assign(ON_HOME, { main: sections, side: [] });
+  Object.assign(ON_HOME, { main: sections, side: given?.side ?? [] });
   tell(NEEDS, {
     at,
     open: ITEMS.length,
@@ -2476,17 +2478,19 @@ const HOMES = {
       { make: () => make(), real: [1, "5 cards"] },
     ),
     part(
-      "Today's numbers beside the headline",
+      "Today over the side column",
       (t, v, cx) => [
         [
           "",
           div()
-            .w(HOME_PX)
-            .h(110)
+            .w(WITH_SIDE)
+            .h(170)
             .child(
               home(t, v, cx, [needs], {
                 needs: { open: 0, items: [], quiet: { kind: "clear", says: "Nothing needs you" } },
                 work: { agents: [] },
+                side: [today],
+                width: WITH_SIDE,
               }),
             ),
         ],
