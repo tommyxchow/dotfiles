@@ -7,7 +7,7 @@ import { findAll, host, loadMod, style, text } from "../test/fake-host.mjs";
 const { faceOf, pathTip, saysOf } = await loadMod("../shared/tip-face.js");
 const { keysFor, searchTip } = await import("./shortcut.js");
 const { markTip } = await import("./usage.js");
-const { badgeTip } = await loadMod("tc-side/tc.js");
+const { badgeColor, badgeTip } = await loadMod("tc-side/tc.js");
 const { dress, inkOn, tipFill } = await import("./look.js");
 const { contrast } = await import("../bearded.mjs");
 const { div } = await import("gpui-kit");
@@ -73,6 +73,15 @@ test("what stands on a badge is said in words, one fact a row", () => {
     ["CI", "Default branch\nCI none"],
   ])
     assert.equal(saysOf(badgeTip(t, badge)), words);
+});
+
+test("a CI run that failed has the one color of what went wrong, on its badge and in its tooltip", () => {
+  const own = { wrong: "orange", error: "red", error_words: "red" };
+  for (const badge of ["#12 ✗", "CI ⊘"]) {
+    assert.equal(badgeColor(own, badge), "orange");
+    assert.equal(badgeTip(own, badge).rows.at(-1).color, "orange");
+  }
+  assert.equal(badgeColor(own, "#12 changes"), "red", "a change asked of you still needs you");
 });
 
 test("a limit's mark says how it stands, then the numbers", () => {

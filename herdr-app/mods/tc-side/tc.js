@@ -5,10 +5,11 @@
 // spaces list and the pipeline count lines the same way.
 export const BADGE = "tc-side/badge.mjs"; // For shared/where.js to start.
 
-// A badge's colors: red for a failed or cancelled check or requested changes, orange while
-// checks run, green once approved.
+// A badge's colors: red for requested changes, which need you, orange for a failed or cancelled check, as all that
+// went wrong has, amber while checks run, green once approved.
 export function badgeColor(t, text) {
-  if (/✗|⊘|changes/.test(text)) return t.error;
+  if (text.includes("changes")) return t.error;
+  if (/✗|⊘/.test(text)) return t.wrong;
   if (text.includes("◌")) return t.working_words;
   if (text.includes("approved")) return t.finished;
   // Merged and closed are history, so they fade; an open PR or a CI result reads
@@ -23,9 +24,9 @@ export function badgeTip(t, text) {
   const [ci, color, icon] =
     {
       "✓": ["passed", t.finished_words, "check-bold"],
-      "✗": ["failed", t.error_words, "circle-x"],
+      "✗": ["failed", t.wrong, "circle-x"],
       "◌": ["running", t.working_words, "circle-dashed"],
-      "⊘": ["cancelled", t.error_words, "circle-slash"],
+      "⊘": ["cancelled", t.wrong, "circle-slash"],
       "–": ["GitHub had no machine for it", null],
     }[text.match(/[✓✗◌⊘–]/u)?.[0]] ?? [];
   const signed = (name) => name && `mods/tc-side/${name}.svg`,
