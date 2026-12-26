@@ -28,7 +28,7 @@ Each row was tried on 12/25/2026, another computer with a made-up one. "The wait
 | What | Through | How fast you hear | What you can't see |
 |---|---|---|---|
 | **Your workers** | The wait | At once | |
-| **Sessions I started here**: Claude Code anywhere, other agents in Herdr | The wait, from `own-sessions.mjs` | An error in 2 min, a prompt in 4, a finish in 12 | What any of them said, a crash, what one of them started, and what finished before you first looked. One that left something running, like a server, reads as working. Outside Herdr, an error reads as finished, and only Claude Code shows, once its folder is trusted |
+| **Sessions I started here**: Claude Code anywhere, other agents in Herdr | The wait, from `own-sessions.mjs` | An error in 2 min, a prompt in 4, a finish in 12 | What any of them said, a crash, what one of them started, a turn under a minute, and what finished before you first looked. One that left something running, like a server, reads as working. Outside Herdr, an error reads as finished, and only Claude Code shows, once its folder is trusted |
 | **Sessions on another computer** | The same, once `hc machine add` connects it | The same | The same, and anything outside its Herdr. `hc machine ls` says which are connected, and there may be none |
 | **My Claude sessions on one that isn't connected** | `ListAgents`, where Remote Control is on | When you call it | Anything but the name and whether it's online |
 | **The cloud** | `ListAgents`, which the wait asks for | 20 min | What one said, until `list_events` |
