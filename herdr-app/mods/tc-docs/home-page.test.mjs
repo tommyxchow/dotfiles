@@ -1391,6 +1391,68 @@ test("until it knows what needs you, Home says none of it, and only once it give
   assert.match(text(slow.at("section-needs")), /^Can't tell what needs you/, "and it's no blank room on the way back");
 });
 
+test("a press in one section of Home draws that one at once, and the others with no news once the page is quiet", async () => {
+  // A box an earlier test left open can still have the keyboard here, and then what you type in doesn't wait.
+  for (const one of Object.values(globalThis[Symbol.for("tc.typing")] ?? {})) one.box = null;
+  const crew = [agent("one", "working"), agent("two", "working")],
+    page = await mod({
+      asked: [{ number: 4, title: "Four", stands: "working", at: Date.now(), asked: Date.now(), links: [], id: "4" }],
+      shared: { [NEEDS]: { at: Date.now(), ...CLEAR }, [WORK]: { at: Date.now(), ...work(crew) } },
+    }),
+    { it, docs, cx } = page;
+  Object.defineProperty(docs.motion, "spent", { get: () => 0 }); // On a slow computer a draw goes on in the next.
+  page.draw();
+  page.draw();
+  const { timer } = cx;
+  let now = 0,
+    waits = [];
+  // Draws the page and says which sections were told to draw `ms` later, each of which does.
+  const drawn = (ms) => {
+    const until = now + ms;
+    for (let due; (due = waits.filter(({ at }) => at <= until).sort((a, b) => a.at - b.at)[0]);) {
+      waits = waits.filter((one) => one !== due);
+      now = due.at;
+      due.fn(cx);
+    }
+    now = until;
+    const all = ["needs", "agents", "asked"].filter((id) => {
+      const { shown, told, entity } = it.views.views.get(id);
+      if (!notified.has(entity) || shown === told) return false;
+      void entity[RAW].children;
+      return true;
+    });
+    notified.clear();
+    return all.join();
+  };
+  const notified = new Set(),
+    { notify } = cx;
+  Object.assign(cx, {
+    notify: (one) => (one ? notified.add(one) : notify()),
+    timer: { ...timer, after: (ms, fn) => waits.push({ at: now + ms, fn }) },
+  });
+  const press = (id) => {
+    docs.render(cx);
+    drawn(0); // Its own draw is over.
+    it.within({ motion: it.views.views.get(id).motion }, {}).onPage(() => {});
+    docs.render(cx);
+  };
+  try {
+    press("asked");
+    assert.equal(drawn(0), "asked", "what you pressed");
+    assert.equal(drawn(180), "", "nobody waits for the others");
+    docs.render(cx);
+    assert.equal(drawn(180), "", "and another draw of the page has them wait on");
+    assert.equal(drawn(420), "needs,agents,asked", "then each comes, a few at a time");
+    press("asked");
+    globalThis.tcTold.by.set(WORK, { at: Date.now() + 5, ...work([agent("one", "working")]) });
+    docs.render(cx);
+    assert.match(drawn(180), /agents/, "one that stopped is told at once");
+  } finally {
+    globalThis.tcTold.by.delete(WORK);
+    Object.assign(cx, { notify, timer });
+  }
+});
+
 test("the agents stand over your requests, whose list grows", async () => {
   const page = await mod({
     ...shared(CLEAR, work([agent("nav", "working")])),

@@ -22,6 +22,10 @@ export const rowsIn = (motion) => (motion.rows ??= new RowViews());
 const ENOUGH = 20;
 const MENDS_MS = 10_000,
   MEND_MS = 200;
+// How long a page has to be quiet before the parts of it with no news of their own are drawn again, and the longest they wait for that. The
+// first is a few groups' time (`redraw`).
+const QUIET_MS = 4 * APART_MS,
+  QUIET_MOST = 2000;
 
 export class Row extends View {
   init({ own }) {
@@ -116,6 +120,11 @@ export class RowViews {
     this.as = null;
     this.together = new Set();
     this.asNew = false;
+    this.resting = new Set(); // The parts that wait until the page is quiet.
+    this.quiet = this.longest = null; // The waits for that, each an object of its own, so one that another took over from does nothing.
+    this.settled = true;
+    this.pressed = new Set(); // The parts a press ran in since the last draw, and of the draws not settled yet.
+    this.at = new Set();
   } // By a row's id: { entity, draw, list }, and what the last whole draw drew.
 
   // Makes the views of the kept ones before the first draw, from where a view can be made, like `init`. Otherwise that draw has all of them
@@ -148,6 +157,9 @@ export class RowViews {
     this.apart = new Set(); // Those with a view that this draw doesn't show in it.
     this.left = most;
     this.full = full;
+    this.settled = false;
+    for (const id of this.pressed) this.at.add(id);
+    this.pressed.clear();
     this.colors = JSON.stringify(theme()); // Part of every row's look.
     const now = as && `${this.colors} ${as}`;
     this.asNew ||= now !== this.as; // Until they're told, which can be after another draw. So for these too.
@@ -167,10 +179,13 @@ export class RowViews {
   // `look` is everything the row's looks come from, as one string. While it's the same the row isn't drawn again with the list,
   // so a page that adds rows as it's scrolled draws only those. Without one, it's drawn each time the list is.
   // `alone` is for a row so large that the list's draw has no time for it: it's only ever drawn in its view, and leaves its room until then.
-  row(t, id, draw, { look = null, over = null, tall = null, alone = false } = {}) {
+  // `news` is for a part of a page (`as`) that takes long: what it's made of, as one string. While that's the same, and you aren't at it, it isn't
+  // drawn with the page but once that is quiet. So a press draws what it changed at once, and the rest once for all presses in a row. Unlike `look`
+  // it can leave something out, which then only comes a moment later.
+  row(t, id, draw, { look = null, over = null, tall = null, alone = false, news = null } = {}) {
     if (checking()) return draw(t);
     if (this.now.has(id)) return draw(t); // A second one called the same: a view is one row's.
-    this.now.set(id, { draw, list: t, look: look === null ? null : `${this.colors}\n${look}` });
+    this.now.set(id, { draw, list: t, look: look === null ? null : `${this.colors}\n${look}`, news });
     const back = this.views.get(id);
     // The view of one that's back would show its last drawing for one more draw, so where it says something else by now this is as for a new one.
     if (back?.old && !back.kept && (look === null || this.now.get(id).look !== back.shown?.look)) this.apart.add(id);
@@ -266,6 +281,39 @@ export class RowViews {
     if (broke.length) cx.notify();
   }
 
+  // Whether one that isn't as it was can wait until the page is quiet. Asked before it's told.
+  canRest(own, now) {
+    return (
+      this.as !== null &&
+      !this.asNew &&
+      !own.old &&
+      typeof now.news === "string" && // Only a part that says it: any other comes as ever.
+      now.news === own.shown?.news &&
+      !this.together.has(own.id) &&
+      !this.at.has(own.id) &&
+      !isUnder(own)
+    );
+  }
+  // After each draw of the page, for the parts that wait: that one has them wait anew.
+  rest(cx) {
+    this.settled = true;
+    if (!this.resting.size) return;
+    const quiet = (this.quiet = {});
+    cx.timer.after(QUIET_MS, (cx) => this.quiet === quiet && this.wake(cx));
+    if (this.longest) return;
+    const longest = (this.longest = {});
+    cx.timer.after(QUIET_MOST, (cx) => this.longest === longest && this.wake(cx));
+  }
+  wake(cx) {
+    this.quiet = this.longest = null;
+    if (!this.settled) return; // The page has just drawn again, and has them wait anew or not.
+    const due = [...this.resting].filter(
+      (own) => !own.gone && !own.old && this.draws.has(own.id) && own.shown !== own.told,
+    );
+    this.resting.clear();
+    this.redraw(due, cx);
+  }
+
   settle(cx) {
     this.mend(cx);
     const again = [];
@@ -279,12 +327,17 @@ export class RowViews {
         if (this.apart.has(id)) made = true;
         if (!own.kept) own.old = false;
         // By what it really drew last, since being told isn't being drawn.
-        const same = now === own.shown || [own.look, own.shown?.look].every((look) => look && look === now.look);
+        const same = now === own.shown || [own.look, own.shown?.look].every((look) => look && look === now.look),
+          rests = this.canRest(own, now);
         if (now !== own.told) this.tell(own, now); // Or one left as it was would take back a look that was put out.
         if (same) continue;
         // The list shows it in its view at its next draw, with its old words until that has drawn.
         if (this.apart.has(id)) cx.notify(own.entity);
-        else again.push(own);
+        else if (rests) this.resting.add(own);
+        else {
+          this.resting.delete(own);
+          again.push(own);
+        }
         continue;
       }
       this.make(cx, id, now);
@@ -309,15 +362,17 @@ export class RowViews {
       this.views.delete(id);
     }
     this.redraw(again, cx);
+    for (const id of this.at) if (!this.stays.has(id)) this.at.delete(id); // One the draw had no time for still has its turn to come.
+    this.rest(cx);
     if (made) asksFor("rows that are new", cx);
   }
   // Home's parts take 33ms together, so they come a few at a time, each group in a frame of its own, and the one under the pointer first: what you
   // press is in it, and shows in one short frame. Rows do so only for news of a session, since what moves in one can go with what moves in another.
   redraw(again, cx) {
     const groups = [[]],
-      { together, asNew } = this,
+      { together, asNew, at } = this,
       isFirst = (own) => together.has(own.id),
-      rank = (own) => (isUnder(own) ? 2 : Number(isFirst(own))),
+      rank = (own) => (at.has(own.id) || isUnder(own) ? 2 : Number(isFirst(own))),
       said = justSaid(),
       isApart = (own) => (this.as === null ? said || own.list?.motion.forNews : !asNew);
     if (this.as !== null && !asNew) again.sort((a, b) => rank(b) - rank(a));

@@ -38,7 +38,8 @@ import { switchPx, switcher, textButton } from "./shared/buttons.js";
 import { CUSTOM } from "./shared/custom.js";
 import { dayFacts } from "./shared/day-facts.js";
 import { dayOf, uncarded } from "./shared/activity.js";
-import { LOOSE, NEEDS, STALE_MS, WORK, homeData, sayingNow, saysNow } from "./shared/home-data.js";
+import { HOME_ANSWERS, LOOSE, NEEDS, STALE_MS, WORK, homeData, sayingNow, saysNow } from "./shared/home-data.js";
+import { isInBox } from "./shared/keep-typing.js";
 import { quiets, tell, told, wake } from "./shared/tell.js";
 import { Pressed } from "./answer-rows.js";
 import { HomeWords } from "./home-words.js";
@@ -123,6 +124,37 @@ const APART = new Map([
   [steps, (view) => view.crew.all.length > 0],
   [table, (view) => view.crew.all.length > 0],
 ]);
+// What each of the ones over the requests is made of, and they themselves, so a press in one of them doesn't draw the others until the page is quiet
+// (`news` in row-views.js). One left out here comes a moment later than it could, and never not at all. While you're typing in a box, Enter
+// can change either with the pointer anywhere, so neither waits.
+const ids = new WeakMap();
+let made = 0;
+const idOf = (it) => {
+  if (!it || typeof it !== "object") return String(it);
+  if (!ids.has(it)) ids.set(it, ++made);
+  return ids.get(it);
+};
+const NEWS = new Map([
+  [agents, () => []],
+  [needs, pressedOn],
+  [asked, pressedOn],
+  [board, pressedOn],
+]);
+function pressedOn({ asks, list, allNeeds, askedAs, requests, held, board }) {
+  if (isInBox()) return null;
+  return [
+    ...[asks.open, allNeeds, askedAs.shown, list.copied, list.goes.size, list.settled.it.size, requests.length],
+    ...[asks.picksOpen, list.open, list.whole].map((all) => [...all].join()),
+    ...[askedAs.other, held.asks, board.held.asks].map(idOf),
+    idOf(told(HOME_ANSWERS)),
+  ];
+}
+function newsOf(part, view, minute) {
+  const own = NEWS.get(part)?.(view);
+  if (!own) return null;
+  const said = [WORK, NEEDS].map((key) => homeData(key)?.at);
+  return [...said, view.work?.stale, idOf(view.log.entries), idOf(view.log.asks), minute, view.scope, ...own].join("|");
+}
 // And the rest are lists. What each says is worked out with the page, by `part(view)`, so an empty one has no view. That gives what draws it, with (theme, { show, clicks }), or null with nothing to show.
 const isList = (part) => !OWN.has(part) && !APART.has(part);
 // What a section is called where its usual name is taken: on Agents, and as wide as a page with nothing else for the side.
@@ -550,7 +582,10 @@ export class HomePage {
   drawn(t, view, part, cx, id) {
     if (isList(part)) return this.listed(t, view, part, id);
     const own = OWN.get(part);
-    if (!own) return APART.get(part)(view) ? this.views.row(t, id, (t) => this.apart(t, view, part, cx)) : null;
+    if (!own)
+      return APART.get(part)(view)
+        ? this.views.row(t, id, (t) => this.apart(t, view, part, cx), { news: newsOf(part, view, this.minute) })
+        : null;
     const look = [
       view.at.side,
       dayOf(Date.now()),
@@ -590,8 +625,12 @@ export class HomePage {
   // The page's `view` for what `t` draws, whose presses go through `onPage` where that has a view of its own.
   within({ motion }, view) {
     if (motion === view.motion) return view;
-    const { onPage } = this,
-      { clicks } = view,
+    const { clicks } = view,
+      onPage = (press, how) =>
+        this.onPage((cx) => {
+          if (motion.own) this.views.pressed.add(motion.own.id); // What it changed is most likely there.
+          press(cx);
+        }, how),
       action = (its) => its && { ...its, press: () => onPage((cx) => its.press(cx)) };
     return {
       ...view,

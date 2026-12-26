@@ -568,6 +568,101 @@ test("the parts of a page always come a few at a time, the one under the pointer
   }
 });
 
+test("a part with no news of its own waits until the page is quiet, however often that draws, but never long", () => {
+  const it = list(["a", "b", "c"]),
+    { views } = it,
+    news = { a: "1", b: "1", c: null };
+  const draws = () => {
+      it.told.length = 0;
+      for (const own of views.views.values()) own.motion.took = 8;
+      views.drawing(
+        it.cx,
+        () => {
+          const t = Object.assign(Object.create(theme()), it.motion.on(theme(), it.cx));
+          return div().children(
+            it.ids.map((id) => views.row(t, id, () => div().child(`${id} ${it.turn}`), { news: news[id] })),
+          );
+        },
+        { as: "wide" },
+      );
+      it.pass(0);
+      return seen();
+    },
+    // What was told to draw does so, as Herdr has it.
+    seen = () => {
+      const told = it.told.splice(0);
+      for (const id of told) if (views.views.has(id)) text(views.views.get(id).entity);
+      return told.join("");
+    },
+    later = (ms) => (it.pass(ms), seen());
+  draws();
+  for (const own of views.views.values()) text(own.entity);
+  it.turn = 1;
+  assert.equal(draws(), "");
+  assert.equal(later(60), "c", "one that can't say whether it has news comes as ever");
+  assert.equal(later(120), "");
+  it.turn = 2;
+  news.b = "2";
+  draws();
+  assert.equal(later(180), "bc", "news comes as ever, and another draw of the page has the others wait on");
+  assert.equal(later(180), "a", "once it's quiet it comes too, so nothing on it stays old");
+  assert.equal(text(views.views.get("a").entity), "a 2");
+  assert.equal(later(600), "", "and once");
+  views.views.get("a").motion.over.add("a button");
+  assert.equal(draws(), "a", "the one you're at never waits");
+  views.views.get("a").motion.over.clear();
+  later(600);
+  let waited = 0;
+  for (; waited < 6000; waited += 120) {
+    draws();
+    if (later(120).includes("a")) break;
+  }
+  assert.ok(waited > 1000 && waited < 2500, `${waited} ms while the page draws all the time`);
+});
+
+test("only a part that says its news waits, and one you pressed has its turn though the first draw had no time for it", () => {
+  const it = list(["a", "b"]),
+    { views } = it;
+  let turn = 0;
+  const draws = (left = []) => {
+    turn++;
+    for (const own of views.views.values()) own.motion.took = 8;
+    views.drawing(
+      it.cx,
+      () => {
+        const t = Object.assign(Object.create(theme()), it.motion.on(theme(), it.cx));
+        return div()
+          .children(
+            it.ids.map((id) =>
+              left.includes(id) ? views.still(id) : views.row(t, id, () => div().child(`${id} ${turn}`), { news: "1" }),
+            ),
+          )
+          .child(views.part(t, "animals", () => div().child(`${turn}`), div()));
+      },
+      { as: "wide" },
+    );
+    it.pass(0);
+  };
+  const seen = () => {
+    const told = it.told.splice(0).filter((id) => views.views.has(id));
+    for (const id of told) text(views.views.get(id).entity);
+    return told.join();
+  };
+  draws();
+  for (const own of views.views.values()) text(own.entity);
+  it.told.length = 0;
+  draws();
+  it.pass(60);
+  assert.equal(seen(), "animals");
+  it.pass(600);
+  seen();
+  views.pressed.add("b");
+  draws(["b"]);
+  it.told.length = 0;
+  draws(["a"]);
+  assert.equal(seen(), "b");
+});
+
 test("parts a page draws something over come together, right after the one under the pointer or with it", () => {
   const it = list(["a", "b", "c", "d"]),
     parts = (together) => {
