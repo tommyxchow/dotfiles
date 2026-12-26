@@ -8,7 +8,7 @@ import { checking, settings, theme, window as app } from "herdr";
 import { listOf, columnsOf, headless, literal, cells, codeOf, plain, wordsOf, FILLER } from "./markdown.js";
 import { textButton, toggleButton } from "./buttons.js";
 import { forTheme } from "./doc-images.js";
-import { CodeColors, drawColors } from "./code-colors.js";
+import { CodeColors, drawColors, wrapped } from "./code-colors.js";
 import { codeBeside, codeFont, codeWords, codeWordsPx } from "./code-font.js";
 import { folderIn, textPx } from "./lines.js";
 import { readingFont } from "./reading-font.js";
@@ -17,6 +17,7 @@ import { END_MOST, hearsPlainly, pretty } from "./pretty.js";
 import { curly, curlyHeading, exactly, heldWords, neat } from "./quotes.js";
 import { SERIFS, facesOf } from "./serifs.js";
 import { linkTips } from "./link-spots.js";
+import { asSquares, codeMarks, readIn, softMarks } from "./soft-marks.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
 import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, UI_FONT, lookOf, nested, seenOver } from "./look.js";
 import { OVER, PULSE } from "./skeleton.js";
@@ -40,6 +41,7 @@ const faceFor = (part) =>
     : UI_FONT;
 export const pageFont = () => faceFor("text");
 export const reading = (el) => el.font_family(pageFont());
+readIn(reading);
 export const headed = (el) => el.font_family(faceFor("headings"));
 export const titled = (el) => el.font_family(faceFor("title"));
 // A table column on average narrower than LEAST breaks ten-letter words, so the table takes FAIR
@@ -317,16 +319,18 @@ export function withButton(
   id,
   says,
   found,
-  { width, size, onSelect = null, fixed = false, on = true, box = BUTTON },
+  { width, size, onSelect = null, fixed = false, on = true, box = BUTTON, soft = null },
   button,
 ) {
   const room = width - box - AFTER_WORDS,
     // As it's drawn, or it would be measured with other lines than it has. A narrow one holds less together, by letters in bold.
     text = pretty(says, Math.min(END_MOST, Math.floor((1.8 * room) / size) / 2)),
+    { behind, square } = soft?.(text, room) ?? { behind: [], square: found },
     words = div()
       .relative()
       .w(room)
-      .child(fixed ? div().child(text) : markedWords(id, says, found, onSelect, text));
+      .children(behind)
+      .child(fixed ? div().child(text) : markedWords(id, says, square, onSelect, text));
   if (!on && !ends.has(`${id}|${text}`)) return words;
   const heights = (key) => keep(laid, key, laid.get(key) ?? []),
     whole = `${id}|${size}|${room}|${text}`,
@@ -418,7 +422,7 @@ function codeBox(
   block,
   width,
   page,
-  { copy = null, wrap = { on: true, click: null }, act = null, side = null, char = CHAR, colors = null },
+  { copy = null, wrap = { on: true, click: null }, act = null, side = null, char = CHAR, colors = null, heard = null },
   marks,
   onLink,
   onSelect,
@@ -427,8 +431,24 @@ function codeBox(
   const { language, file, named } = codeOf(block),
     fence = (block.text.includes("\n") ? block.text.indexOf("\n") : block.text.length) - named,
     starts = fence + named;
+  const longest = codeWidth(block, char),
+    long = longest > width,
+    sideways = long && !wrap.on;
+  const fill = theme().hover; // What Herdr puts under the code, which our look's own hover is a few shades off.
+  const zoom = settings().zoom ?? 1,
+    size = CODE_SIZE / zoom;
+  const shades = colors?.(sideways ? Infinity : Math.floor((width - 2 * CODE_PAD) / char));
   // What the first line names isn't drawn with the code, so a mark over it covers only the lines below.
-  const text = marks
+  const columns = long && !sideways ? Math.floor((width - 2 * CODE_PAD) / char) : Infinity,
+    spots = codeSpots(block.text, starts, columns, marks),
+    soft = shades ? spots : null; // Without colors the letters are Herdr's own, and so are the marks behind them.
+  if (spots && heard) {
+    // Each line is a whole number of the screen's pixels.
+    const tall = Math.round(size * CODE_LINE * zoom) / zoom,
+      over = 1 + STRIP + CODE_ABOVE / zoom + 1 - CODE_CUT;
+    heard(spots.map(({ row, look }) => ({ y: over + row * tall, height: tall, first: true, look })));
+  }
+  const text = (soft ? marks.filter(([, , , look]) => !look) : asSquares(marks))
     .filter(([, to]) => to > starts)
     .reduce(
       (el, [from, to, color]) => el.highlight_range(Math.max(from, starts) - named, to - named, color),
@@ -437,13 +457,6 @@ function codeBox(
         .on_link_click(onLink)
         .when(Boolean(onSelect), (e) => e.on_selection_change(onSelect)),
     );
-  const longest = codeWidth(block, char),
-    long = longest > width,
-    sideways = long && !wrap.on;
-  const fill = theme().hover; // What Herdr puts under the code, which our look's own hover is a few shades off.
-  const zoom = settings().zoom ?? 1,
-    size = CODE_SIZE / zoom;
-  const shades = colors?.(sideways ? Infinity : Math.floor((width - 2 * CODE_PAD) / char));
   // Herdr's own edge around the code is cut off, and some of the space above it, which the row has.
   const body = div()
     .map(codeFont())
@@ -464,6 +477,7 @@ function codeBox(
           .right(CODE_PAD)
           .text_size(size)
           .line_height(CODE_LINE)
+          .children(soft ? codeMarks(t, id, soft, char) : [])
           .child(drawColors(t, shades)),
       ),
     );
@@ -569,6 +583,48 @@ function codeBox(
     );
   return rounded(t, v_flex().p(1).child(strip).child(code), 1, page);
 }
+// Where marks are in a block's code, in rows and letters as it's drawn, or null where only Herdr can say how a line wraps. One `whole` runs as
+// wide as the block, for a line that's new as it is.
+function codeSpots(text, starts, columns, marks) {
+  const asked = marks.filter(([, to, , look]) => look && to > starts);
+  if (!asked.length) return null;
+  const out = [];
+  let at = starts + (text[starts] === "\n" ? 1 : 0),
+    row = 0;
+  for (const line of text.slice(at).split("\n")) {
+    const parts = wrapped(line, columns);
+    if (!parts) return null;
+    let from = at;
+    for (const part of parts) {
+      const end = from + part.length;
+      for (const [start, to, , look] of asked) {
+        const a = Math.max(start, from),
+          b = Math.min(to, end);
+        const empty = start === to && start >= from && (start < end || (start === end && part === parts.at(-1)));
+        if (a >= b && !empty) continue;
+        const px = (place) => cells(text.slice(from, place));
+        out.push({ row, from: look.whole ? 0 : px(a), to: look.whole ? null : px(b), look });
+      }
+      from = end;
+      row++;
+    }
+    at += line.length + 1;
+  }
+  // A search's mark stands alone on what's new, or the two colors would mix into another one.
+  const found = out.filter(({ look }) => look.found);
+  if (!found.length) return out;
+  return out.flatMap((spot) => {
+    if (spot.look.found || spot.from === spot.to) return [spot];
+    let left = [spot];
+    for (const { row, from, to } of found)
+      if (row === spot.row)
+        left = left.flatMap((one) => [
+          ...(one.from < from ? [{ ...one, to: one.to === null ? from : Math.min(one.to, from) }] : []),
+          ...(one.to === null || one.to > to ? [{ ...one, from: Math.max(one.from, to) }] : []),
+        ]);
+    return left;
+  });
+}
 // A line of code that is one step for the reader, like words to say to a session: the words as they'd
 // read them, a quiet copy, and the one button that does it. With no session to type it into, that is
 // Copy. Null when it isn't one line, or is long enough to read better as a block.
@@ -666,7 +722,9 @@ const front = (t, rows, width, freshNames) =>
               .text_color(t.muted)
               .child(
                 freshNames.includes(name)
-                  ? h_flex().child(div().min_w(0).px(4).ml(-4).rounded(3).bg(lookOf(t).fresh).child(value))
+                  ? h_flex().child(
+                      div().min_w(0).px(4).ml(-4).rounded(MARK_ROUND).bg(lookOf(t).marks.fresh.fill).child(value),
+                    )
                   : value,
               ),
           ),
@@ -679,12 +737,14 @@ const front = (t, rows, width, freshNames) =>
 // this one. `top` and `bottom` are the piece's own space. `wide` is how wide its box is and `out` how far that starts before the text, for one
 // that goes past the `column`, and `x` where the box starts in `el`.
 export const HANG = 12;
-const AROUND = 10,
+const MARK_ROUND = 5,
+  AROUND = 10,
   BETWEEN = 2; // The most blue over and under what's new, and the least page between that and what isn't.
 export const freshFill =
   (t, { above = false, below = false, lit: on = false }, top, bottom, { column, wide = column, out = 0, x = 0 }) =>
   (el) => {
-    const { fresh, corner, over } = lookOf(t),
+    const { corner, over } = lookOf(t),
+      { pane } = lookOf(t).marks,
       from = Math.max(top && BETWEEN, top - AROUND),
       to = Math.max(bottom && BETWEEN, bottom - AROUND);
     const block = (left, w, up, down) =>
@@ -696,7 +756,7 @@ export const freshFill =
         .bottom(down ? 0 : to)
         .rounded_t(up ? 0 : corner)
         .rounded_b(down ? 0 : corner)
-        .bg(fresh) // Up by one, so no seam shows.
+        .bg(pane) // Up by one, so no seam shows.
         .when(Boolean(on), (e) => e.child(div().size_full().rounded(corner).bg(over)));
     const run = above || below;
     return el
@@ -744,6 +804,7 @@ const newDot = (t, id, says, top, big) =>
 // - `fresh` puts the blue of what's new behind the whole piece, as freshFill has it. `freshNames` are the names in a header block whose values are new. `marks` and `found` are [from, to, color] in the piece's text
 // - `copy`, { on, done, over, click } draws a heading's copy button, and `says`, as { el, wide }, goes right after its words.
 //   `newSince` is what resting on the blue dot before it says, which is there where all of its section is new
+// - `was(boxes, tall)` gives what stands beside its words, once it's known where the marks are, and its `over` is as softMarks has it
 // - `onSelect(selection, cx)` hears what's selected in its text, or null once nothing is. Only a page that has it draws quote marks curly,
 //   since it's how a copy gets the doc's own (quotes.js). `picks` hears the same on any other page
 // - `code`, what codeBox takes, with `step` on one stepRow draws, puts buttons on a block of code; without it the block has only its name
@@ -772,6 +833,7 @@ export function drawPiece(
     onSelect = null,
     picks = null,
     linkSays = null,
+    was = null,
   },
 ) {
   const block = blocks[index],
@@ -781,7 +843,7 @@ export function drawPiece(
     drawnAs = onSelect ? neat : heldWords;
   const behind = (top, bottom, at) => (e) =>
       fresh ? freshFill(t, fresh, top, bottom, { column: width, ...at })(e) : e,
-    page = fresh ? lookOf(t).fresh : t.background;
+    page = fresh ? lookOf(t).marks.pane : t.background;
   if (block.kind === "front")
     return div()
       .w(width)
@@ -806,7 +868,37 @@ export function drawPiece(
       .map(headed)
       .map(behind(top, bottom))
       .when(Boolean(newSince), (e) => e.relative().child(newDot(t, id, newSince, top, big)));
-    if (!copy) return el.child(markedWords(id, words, found, heard));
+    const size = big ? 22 : 18,
+      line = big ? 1.25 : 1.3,
+      both = [...marks, ...found];
+    // As it's drawn, a heading's words are Markdown with nothing in it read, so a place in them is one past the backslashes.
+    const soft = (drawnAs, room) => {
+      const its = softMarks(
+        t,
+        id,
+        literal(drawnAs),
+        both.map(([from, to, color, look]) => [
+          literal(words.slice(0, from)).length,
+          literal(words.slice(0, to)).length,
+          color,
+          look,
+        ]),
+        { room, size, line, font: headed, bold: true },
+      );
+      return {
+        behind: [...its.behind, ...(was?.(its.beside, size * line) ?? [])],
+        square: its.boxes ? both.filter(([, , , look]) => !look) : both.filter(([from, to]) => from < to),
+      };
+    };
+    if (!copy) {
+      const { behind, square } = soft(pretty(words), width);
+      return el.child(
+        div()
+          .relative()
+          .children(behind)
+          .child(markedWords(id, words, square, heard)),
+      );
+    }
     return el.child(
       div()
         .id(`heading-${id}`)
@@ -815,10 +907,11 @@ export function drawPiece(
           withButton(
             id,
             words,
-            found,
+            both,
             {
               width,
-              size: big ? 22 : 18,
+              soft,
+              size,
               onSelect: heard,
               on: Boolean(says) || copy.on || copy.done,
               box: (says ? says.wide + 6 : 0) + BUTTON,
@@ -946,8 +1039,37 @@ export function drawPiece(
     );
   }
   const step = block.kind === "code" && code?.step && stepRow(t, id, block, width, code, [...marks, ...found], hears);
-  if (step) return div().w(width).pt(6).pb(14).map(behind(6, 14)).text_color(t.foreground).child(step); // Nearer the line it belongs to.
-  if (block.kind === "code")
+  if (step)
+    return div()
+      .w(width)
+      .pt(6)
+      .pb(14)
+      .map(behind(6, 14))
+      .text_color(t.foreground)
+      .child(
+        div()
+          .relative()
+          .child(step)
+          .children(
+            was?.(
+              marks.map(([, , , look]) => ({ y: 0, height: STRIP, first: true, look })).filter(({ look }) => look),
+              STRIP,
+            ) ?? [],
+          ),
+      ); // Nearer the line it belongs to.
+  if (block.kind === "code") {
+    let placed = null;
+    const el = codeBox(
+      t,
+      id,
+      block,
+      width,
+      page,
+      { ...code, heard: (boxes) => (placed = boxes) },
+      [...marks, ...found],
+      onLink,
+      hears,
+    );
     return div()
       .w(width)
       .py(12)
@@ -955,12 +1077,22 @@ export function drawPiece(
       .text_size(14)
       .line_height(1.6)
       .text_color(t.foreground)
-      .child(codeBox(t, id, block, width, page, code ?? {}, [...marks, ...found], onLink, hears));
+      .child(
+        div()
+          .relative()
+          .child(el)
+          .children(was?.(placed, STRIP) ?? []),
+      );
+  }
   const said = drawnAs(block.text);
-  const text = markdown(id, said, [...marks, ...found], hears && exactly(hears, block.text, said))
+  const wide = block.kind !== "text",
+    both = [...marks, ...found];
+  const soft = wide
+    ? { behind: [], over: [], square: both.filter(([from, to]) => from < to), beside: null }
+    : softMarks(t, id, said, both, { room: box.wide, size: 16, line: 1.6, font: reading }, was?.over);
+  const text = markdown(id, said, soft.square, hears && exactly(hears, block.text, said))
     .selectable(true)
     .on_link_click(onLink);
-  const wide = block.kind !== "text";
   const edge = left - reach;
   // It runs to the pane's edges, so the cut shows there's more. Both ways are its own to scroll,
   // with nothing to scroll down, or Herdr would turn a wheel over it sideways.
@@ -1005,7 +1137,11 @@ export function drawPiece(
         : wide
           ? rounded(t, text, 1, page)
           : div()
+              .relative()
+              .children(soft.behind)
               .child(text)
+              .children(soft.over)
+              .children(was?.(soft.beside, 16 * 1.6) ?? [])
               .map(linkTips(t, id, said, linkSays)),
     );
 }

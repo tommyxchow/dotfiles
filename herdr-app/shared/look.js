@@ -101,8 +101,36 @@ export const isDark = (t) => {
 // Dark takes the deep blue light has for its accent, since its own over near-black turns gray.
 const freshOf = (t) =>
   isDark(t)
-    ? mix(t.background, t.unread_wash ?? "#205ea6", 0.32)
+    ? mix(t.background, t.unread_wash ?? "#205ea6", 0.42)
     : mix(t.background, t.unread_wash ?? t.unread ?? t.accent, 0.16);
+
+// The marks behind words, one family: soft, rounded, and each told from the others by its color and by one thing that isn't color. What's new
+// is blue, in a `strong` one until you've had it on screen a moment and a quiet one after that, so what's still bright is what's still to
+// read. A change that means the same, like a comma, is only ever quiet, and a piece that's new as a whole has a pane so pale that ten in a
+// row are no blue wall. `line` is where words were taken out. What a search found is the theme's own yellow, and the one you're on has an
+// edge too. They're solid, since see-through yellow over blue turns gray.
+const marksOf = (t) => {
+  const dark = isDark(t),
+    blue = t.unread_wash ?? t.unread ?? t.accent ?? "#205ea6",
+    step = (part) => mix(t.background, blue, part);
+  // `glass` is for code, which Herdr draws on a fill of its own, so a mark goes over that and what's selected has to show through.
+  const glass = (color, part) =>
+    `${color}${Math.round(part * 255)
+      .toString(16)
+      .padStart(2, "0")}`;
+  return {
+    fresh: {
+      fill: freshOf(t),
+      strong: step(dark ? 0.7 : 0.3),
+      glass: glass(blue, dark ? 0.42 : 0.2),
+      line: t.unread,
+    },
+    small: { fill: step(dark ? 0.25 : 0.1), glass: glass(blue, dark ? 0.27 : 0.13), line: t.unread },
+    pane: step(dark ? 0.13 : 0.055),
+    found: { fill: mix(t.background, t.match, dark ? 0.32 : 0.34), glass: glass(t.match, 0.34) },
+    now: { fill: mix(t.background, t.match, dark ? 0.5 : 0.62), glass: glass(t.match, 0.5), edge: t.match },
+  };
+};
 
 // Picked as 185a, with flat buttons since 43b. Fills and lines lean toward the theme's own yellow, or what it names as `tint`, and the page
 // stays neutral. What you press is a quiet fill, and what you type in is sunk into the page.
@@ -140,6 +168,7 @@ const approved = (t) => {
     cardOver: step(0.11),
     cardPress: step(0.15),
     fresh: freshOf(t),
+    marks: marksOf(t),
     // The second button at rest, and what the pointer and a press lay over it. See-through, so it's as clear on a card as on the page.
     key: `${tint}${dark ? "20" : "1f"}`,
     keyOver: `${tint}12`,
@@ -184,6 +213,9 @@ const today = (t) => ({
   get fresh() {
     return freshOf(t);
   }, // Only when asked for.
+  get marks() {
+    return marksOf(t);
+  },
   over: t.hover,
   on: t.selected,
   onOver: t.selected,

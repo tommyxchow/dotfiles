@@ -100,6 +100,17 @@ function choice(block) {
   };
 }
 
+// Where a choice says it's the one advised, as { letter, from, to } with what comes before the reason, or null.
+export function adviceIn(text) {
+  const its = choice({ kind: "text", text });
+  if (!its?.tagAt) return null;
+  const [word, end] = its.tagAt,
+    from = word - (text[word - 1] === "(" ? 1 : 0),
+    // "Recommended, as before:" goes to its colon.
+    more = /^(?:, (?:as|now|still|again)\b[^:.;,\n]{0,30}:|\)?[.:,]?)[ \t]*/.exec(text.slice(end))[0];
+  return { letter: its.letter, from, to: end + more.length };
+}
+
 // What a block would name a question under it: a heading, or a bold line with a number.
 function named(block, at) {
   const heading = block.kind === "h2" || block.kind === "h3",
