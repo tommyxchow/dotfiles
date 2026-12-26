@@ -1884,10 +1884,15 @@ export class AgentList {
     this.finishes.keep(new Set(ordered.map(({ agent }) => agent.address)));
     const missed = window()?.active === false || t.motion.catchingUp();
     for (const { agent: a } of ordered) this.finishes.see(a.address, this.ended(a), t.motion.cx, missed);
-    // HQ and pinned agents lead with no heading over them: their place says it, and so does a pinned one's pin.
+    // HQ leads with no heading over it, since everything else is what it's running. Every agent has one.
     const choices = helperChoices();
     const foldedOf = (a) => helpersFolded(a.address, helpers.get(a.address), choices);
-    const groups = leads.length ? [{ id: "leads", members: leads }] : [];
+    const hq = leads.filter(({ agent }) => this.isHq(agent)),
+      pinned = leads.filter(({ agent }) => !this.isHq(agent));
+    const groups = [
+      ...(hq.length ? [{ id: "leads", members: hq }] : []),
+      ...(pinned.length ? [{ id: "pinned", label: "Pinned", members: pinned, state: null }] : []),
+    ];
     for (const item of rest) {
       const { agent, state } = item;
       const section = state ?? "idle";
@@ -2040,8 +2045,8 @@ export class AgentList {
           room - (close.length ? closePx(short) + CLEAR : 0),
         says = left > 0 && fits && leftOver(t, left, word),
         whole = left === count,
-        marked = !open && !byPriority && top && top !== "idle";
-      // Those with nothing new have what they left instead, and the way to close them. A space says who needs you or went wrong with their
+        marked = !open && !state && top && top !== "idle";
+      // Those with nothing new have what they left instead, and the way to close them. A space, or Pinned, says who needs you or went wrong with their
       // sign before the name, so it has none of its own then.
       const loud = marked && (top === "blocked" || top === "wrong"),
         signed = marked && !loud;
@@ -2096,7 +2101,7 @@ export class AgentList {
         .child(div().flex_1())
         .when(says && !whole && !working, (el) => el.child(says.when(close.length > 0, (one) => one.mr(CLEAR))))
         .children(close)
-        // A space's name doesn't say how its agents are, as a state's does.
+        // A space's name doesn't say how its agents are, as a state's does, and neither does Pinned.
         .when(signed || (loud && !ends), (el) => el.child(mark(t, top)))
         .children(ends ? [ends] : []);
       return [

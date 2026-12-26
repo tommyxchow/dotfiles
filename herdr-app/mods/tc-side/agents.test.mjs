@@ -194,7 +194,7 @@ test("rows are grouped by status, most urgent first, and that order drives agent
   assert.deepEqual(host.order, ["t2", "t1"]);
 });
 
-test("a pinned agent leads the list with no heading over it", async () => {
+test("every agent stands under a heading, a pinned one too, whose group is first", async () => {
   reset({
     agents: [agent("t1", "working"), agent("t2", "idle", { pinned: true })],
     terminals: [
@@ -207,7 +207,7 @@ test("a pinned agent leads the list with no heading over it", async () => {
 
   assert.deepEqual(
     new AgentList(context().cx, false).rows(theme()).map((r) => r.elementId),
-    ["agent-t2", "agent-section-status-working", "agent-t1"],
+    ["agent-section-pinned", "agent-t2", "agent-section-status-working", "agent-t1"],
   );
 });
 
@@ -225,6 +225,28 @@ test("in the folded sidebar's card, where no group folds, its heading keeps the 
   list.within = { hide() {} };
   assert.equal(kids(first()).length, 0);
   assert.equal(style(first(), "w"), 14);
+});
+
+test("folded, the Pinned heading has the sign of one in it that needs you, went wrong or finished, also with no room for its name", async () => {
+  const { AgentList } = await loadMod("tc-side/agents.js");
+  for (const status of ["blocked", "done"]) {
+    reset({
+      agents: [agent("t1", "working"), agent("t2", status, { pinned: true, title: "nav work on the thing" })],
+      terminals: [
+        { address: "t1", state: "live" },
+        { address: "t2", state: "live" },
+      ],
+      spaces: space(["tab-t1", "tab-t2"]),
+      localStorage: { "groups.folded": '["pinned"]' },
+    });
+    const list = new AgentList(context().cx, true);
+    list.width = 240;
+    const heading = find({ children: list.rows(theme()) }, "agent-section-pinned"),
+      { workState } = await loadMod("../shared/work-states.js"),
+      color = status === "done" ? theme().finished : workState(status).color(theme());
+    assert.ok(color);
+    assert.equal(findAll(heading, (n) => [style(n, "bg"), style(n, "text_color")].includes(color)).length, 1, status);
+  }
 });
 
 // What Claude Code reported on 2026-12-09: HQ after its turn, holding its background wait.
