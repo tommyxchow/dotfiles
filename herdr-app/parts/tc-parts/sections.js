@@ -1022,13 +1022,14 @@ const ROWS = {
         ["Its pages, Agents pointed at", v_flex().children(pageColumn(t))],
       ];
     }),
-    part("The pages' row", (t) => {
+    part("The pages' row", (t, v) => {
+      v.motion.over.add("page-home-lift");
       const alone = Object.assign(Object.create(t), { motion: undefined }); // Two rows of one view would share how far their names have come.
       return [
-        ["430 pixels wide", h_flex().w(430).h(46).pt(6).pl(9).child(pageRow(t, 430))],
+        ["430 pixels wide", h_flex().w(430).h(46).pt(6).pl(9).child(pageRow(alone, 430))],
         ["268 pixels wide", h_flex().w(268).h(46).pt(6).pl(9).child(pageRow(alone, 268))],
         [
-          "In the box they float in with gaps",
+          "In the box they float in, Home pointed at",
           h_flex()
             .relative()
             .w(480 - 2 * (ROW + CAP_IN) - FRAME - GAP) // As wide as the row makes it in a sidebar of 480, with the two tools beside it.
@@ -1036,7 +1037,7 @@ const ROWS = {
             .px(CAP_IN)
             .items_center()
             .child(capsule(t, 0, null))
-            .child(pageRow(alone, 480)),
+            .child(pageRow(t, 480)),
         ],
         ["Over a page, with no sidebar", h_flex().relative().w(268).h(46).pt(6).pl(9).child(pageLine(alone, 268))],
       ];

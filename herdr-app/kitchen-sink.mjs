@@ -37,6 +37,7 @@ import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { isSaid, pageIn, placesIn, redrawn, savePage, sectionHashes, staleIn } from "./kitchen-page.mjs";
 import { PHOTOS, alone, cuts, nearly, offLine, onPictures, overlaps, twoLooks, uneven } from "./parts/ink.mjs";
+import { boxesIn, cornerSays, misfits } from "./parts/corners.mjs";
 import { TIMES } from "./parts/tc-parts/zoom.js";
 import { decodePng, encodePng, plainSize } from "./settle.mjs";
 import { setOf } from "./stand-ins.mjs";
@@ -110,6 +111,8 @@ export function build(app, stamp) {
       ui_font: layout.ui_font,
       theme: layout.theme,
       titlebar: "none",
+      // The look with gaps, which is what's on screen: a shape's corner is another one there.
+      options: { pane_gaps: { kind: "switch", label: "Pane gaps", default: true } },
       children: [{ id: "sink", type: "block", content: { mod: "tc-parts" } }],
     }),
   );
@@ -347,7 +350,8 @@ async function main(asked, { keep = false, forPage = false } = {}) {
     const photos = {},
       cache = {},
       errors = [];
-    const inks = [];
+    const inks = [],
+      corners = [];
     if (!forPage) reader = readerOf(width);
     for (const theme of THEMES) {
       if (theme !== "dark") await look(theme);
@@ -355,7 +359,12 @@ async function main(asked, { keep = false, forPage = false } = {}) {
         const { errors: bad } = await ask({ does: "turn", turn });
         if (theme === "dark") errors.push(...bad);
         photos[`${theme}-${i}`] = shot(`${theme}-${i}`);
-        if (theme !== "dark" || forPage) continue;
+        if (forPage) continue;
+        // Last, since it leaves each box in a color of its own until the next turn.
+        if (theme !== "dark") {
+          corners.push({ turn, ...(await ask({ does: "boxes" })), file: shot(`shapes-${i}`) });
+          continue;
+        }
         // A page that was cut off in one of the photos has other numbers from there on, so they're all taken once more.
         for (const isLast of [false, true]) {
           const lit = { leaves: null, files: [] },
@@ -440,6 +449,13 @@ async function main(asked, { keep = false, forPage = false } = {}) {
       found.push(...overlaps(pairs), ...[cuts, uneven, alone, nearly, onPictures].flatMap((finds) => finds(leaves)));
     }
     for (const finds of [offLine, twoLooks]) found.push(...finds(all.flatMap(({ leaves }) => leaves)));
+    for (const { turn, shapes, file } of corners)
+      for (const one of misfits(boxesIn(seen(file), shapes))) {
+        const { left, top } = one.inner.box,
+          sheet = sheets[turn[Math.floor(left / wide)]],
+          part = sheet?.parts.findLast(({ y }) => y <= top);
+        if (part) found.push({ part: part.id, says: cornerSays(one), at: [left, top, file] });
+      }
     say("read");
     // One Herdr cut off before it was timed is the slowest of all, so it's first.
     const speed = times

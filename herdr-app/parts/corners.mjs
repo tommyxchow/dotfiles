@@ -1,0 +1,87 @@
+// Finds corners that don't fit inside each other, from a photo in which each box has a color of its own (tc-parts/shapes.js). A box that lies
+// as far in from two sides of a round one has that one's corner less the room between them, or the room is wider at the corner than beside it.
+
+const OFF = 1.5, // What can't be seen, and what half a pixel does.
+  SMALL = 10, // A dot, a bar or a line has no corner to speak of.
+  LEAST = 4; // Further in, where less than this would fit, nobody sees the two curves as a pair, and a thing keeps its own.
+
+const colorOf = (n) => ((n + 1) * 0x9e3779b1) >>> 8;
+
+// Each shape's box as { left, top, right, bottom } in the photo, for those that can be seen.
+export function boxesIn({ width, height, data }, shapes) {
+  const byColor = new Map(shapes.map((shape) => [colorOf(shape.n), shape]));
+  for (let p = 0, i = 0; p < width * height; p++, i += 4) {
+    const shape = byColor.get((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
+    if (!shape) continue;
+    const x = p % width,
+      y = (p - x) / width,
+      box = (shape.box ??= { left: x, top: y, right: x + 1, bottom: y + 1 });
+    if (x < box.left) box.left = x;
+    if (x >= box.right) box.right = x + 1;
+    box.bottom = y + 1;
+  }
+  const isAt = ({ n }, x, y) => {
+    const i = (y * width + x) * 4;
+    return ((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]) === colorOf(n);
+  };
+  return shapes
+    .filter(({ box }) => box)
+    .map((shape) => {
+      const { left, top, right, bottom } = shape.box,
+        half = Math.min(right - left, bottom - top) / 2;
+      // One that ends square though it's round is cut there, by what it scrolls in or by the photo.
+      const cut = [
+        [left, top],
+        [right - 1, top],
+        [right - 1, bottom - 1],
+        [left, bottom - 1],
+      ].map(([x, y], i) => shape.corners[i] > 3 && isAt(shape, x, y));
+      return { ...shape, half, cut, corners: shape.corners.map((corner) => Math.min(corner, half)) };
+    });
+}
+
+// Every box that lies in a round one's corner, with what corner it has and what would fit.
+export function nested(shapes) {
+  const found = [],
+    area = ({ box }) => (box.right - box.left) * (box.bottom - box.top);
+  for (const inner of shapes) {
+    if (inner.half * 2 < SMALL || !inner.corners.some(Boolean)) continue;
+    const at = inner.box;
+    const outer = shapes
+      .filter(
+        (one) =>
+          one !== inner &&
+          one.box.left <= at.left &&
+          one.box.top <= at.top &&
+          one.box.right >= at.right &&
+          one.box.bottom >= at.bottom &&
+          area(one) > area(inner),
+      )
+      .sort((a, b) => area(a) - area(b))[0];
+    if (!outer) continue;
+    const left = at.left - outer.box.left,
+      right = outer.box.right - at.right,
+      top = at.top - outer.box.top,
+      bottom = outer.box.bottom - at.bottom;
+    const worst = [
+      [left, top],
+      [right, top],
+      [right, bottom],
+      [left, bottom],
+    ]
+      .map(([x, y], i) => ({ x, y, i, gap: (x + y) / 2, has: inner.corners[i], round: outer.corners[i] }))
+      .filter(
+        ({ x, y, i, gap, round }) => Math.abs(x - y) <= 1 && round - gap >= LEAST && !inner.cut[i] && !outer.cut[i],
+      )
+      .map((one) => ({ ...one, fits: Math.min(one.round - one.gap, inner.half) }))
+      .map((one) => ({ ...one, by: Math.abs(one.has - one.fits) }))
+      .sort((a, b) => b.by - a.by)[0];
+    if (worst) found.push({ inner, outer, ...worst });
+  }
+  return found;
+}
+export const misfits = (shapes) => nested(shapes).filter(({ by }) => by > OFF);
+
+const px = (n) => String(Math.round(n * 10) / 10);
+export const cornerSays = ({ inner, outer, gap, has, fits }) =>
+  `“${inner.says}” has a corner of ${px(has)}px, ${px(gap)}px inside one of ${px(Math.max(...outer.corners))}px (${outer.says ? `“${outer.says}”` : "the box around it"}), so ${px(fits)}px would fit`;

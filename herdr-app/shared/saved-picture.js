@@ -6,7 +6,7 @@ import { h_flex } from "gpui-base";
 import { showFile } from "./ask-picture.js";
 import { iconButton } from "./buttons.js";
 import { pictureKind } from "./doc-images.js";
-import { ICON, isDark, lookOf, raised } from "./look.js";
+import { ICON, isDark, lookOf, nested, raised } from "./look.js";
 import { shy } from "./motion.js";
 import { drawnFrom, inTheme, savedIn } from "./spot.js";
 import { tipOn } from "./tip.js";
@@ -73,6 +73,8 @@ export function opens(t, id, saved, el, before = (_cx) => {}, look = {}) {
     look,
   );
 }
+// How far in from the picture's edges its sign is on a small one.
+const SMALL_IN = 4;
 // The same for one that `press(cx)` opens another way. A `small` one has only the sign in its corner, where a button would cover
 // most of it.
 export function enlarges(t, id, el, press, { small = false } = {}) {
@@ -97,9 +99,9 @@ export function enlarges(t, id, el, press, { small = false } = {}) {
         h_flex()
           .id(`${id}-mark`)
           .absolute()
-          .top(small ? 4 : 6)
-          .right(small ? 4 : 6)
-          .rounded(small ? corner - 2 : corner)
+          .top(small ? SMALL_IN : 6)
+          .right(small ? SMALL_IN : 6)
+          .rounded(small ? nested(corner, SMALL_IN) : corner)
           .border_1()
           .border_color(rim)
           .bg(t.popover)

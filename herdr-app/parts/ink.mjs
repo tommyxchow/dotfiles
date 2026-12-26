@@ -486,7 +486,8 @@ export function twoLooks(leaves) {
     const name = icon.says
         .split("/")
         .pop()
-        .replace(/(-\d+)?\.svg$/, ""),
+        .replace(/(-\d+)?\.svg$/, "")
+        .replace("circle-half", "ring"), // What the ring is where nothing can turn (work-states.js).
       near = besideOf(icon, leaves).find(({ one }) => one.ink.left >= icon.ink.right)?.one,
       says = near?.says.trim();
     if (!says || FOLDS.test(name) || !(PROGRAM.test(name) ? icon.page && !STANDS.test(says) : STANDS.test(says)))

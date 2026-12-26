@@ -328,6 +328,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **A thing inside a rounded box is as far from its top and bottom as from its end, and takes its corner from
   `nested(outer, gap)` in `look.js`**: the box's corner less that gap, the box's line counted. One further
   in than the box's own corner keeps its own, and a button that's in several places looks the same in all of them.
+  The Kitchen sink names one that's off by over 1.5px (`herdr-app/parts/corners.mjs`), so draw a new shape there in its box, lit.
   Then look at it at real size. A bar with buttons beside words sets `WORDS_TALL` from `look.js` as its line height, or the words sit a pixel high.
 - **Only the main button has depth** (`solidButton` in `buttons.js`, drawn by `metal.js`, and Send in the Inbox): a steel rim whose face goes down when it's
   pressed, with a light where the pointer is. So depth means "this is the one to press", and every other button is flat, one that's off too. One

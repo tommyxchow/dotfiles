@@ -10,6 +10,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { appHome, checking, readTextFile, theme, writeTextFile } from "herdr";
 import { base, between, drawnWhole, enter, isCut, openWorld, wake, within, worldOf } from "./sink-world.js";
 import { SPARE, cutOff, ink } from "./ink.js";
+import { shapes, toldShapes } from "./shapes.js";
 // Over what ink.js does, since it goes by what an id is called, and a name of our own would hide its end: nothing would look pointed at.
 import "./shared/probe.js";
 import { SECTIONS } from "./sections.js";
@@ -170,7 +171,7 @@ const zoomed = (cells, y) => {
 
 // A whole page in a box of its own size.
 export const boxed = (t, { view, w, h, bg, error }) =>
-  div()
+  Object.assign(div(), { bare: true }) // The window's edge, which is no box of ours.
     .relative()
     .flex_none()
     .w(w)
@@ -237,6 +238,16 @@ export default class Board extends View {
   shown = () => (this.turn === null ? this.parts : this.turn.flatMap(({ parts }) => parts));
 
   async answer({ does, only, turn, photo }, cx) {
+    // The turn that's up, with each box in a color of its own.
+    if (does === "boxes") {
+      Object.assign(shapes, { on: true, all: [] });
+      this.again(cx);
+      await this.inked(cx);
+      await cx.sleep(90);
+      await drawnWhole(cx, this.shown());
+      return { shapes: toldShapes() };
+    }
+    shapes.on = false;
     if (does === "sheets") {
       this.turn = null;
       ink.photo = null;

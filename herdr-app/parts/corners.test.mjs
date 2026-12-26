@@ -1,0 +1,39 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { boxesIn, cornerSays, misfits } from "./corners.mjs";
+
+const colorOf = (n) => ((n + 1) * 0x9e3779b1) >>> 8;
+// Draws each as { left, top, wide, tall, round } over the ones before it, and says what they were given.
+function photo(all, width = 200, height = 100) {
+  const data = Buffer.alloc(width * height * 4);
+  all.forEach(({ left, top, wide, tall, round, square }, n) => {
+    const r = Math.min(round, wide / 2, tall / 2);
+    for (let y = 0; y < tall; y++)
+      for (let x = 0; x < wide; x++) {
+        const dx = Math.max(r - x - 0.5, x + 0.5 - (wide - r), 0),
+          dy = Math.max(r - y - 0.5, y + 0.5 - (tall - r), 0);
+        if (!square && Math.hypot(dx, dy) > r) continue;
+        data.writeUIntBE(colorOf(n), ((top + y) * width + left + x) * 4, 3);
+      }
+  });
+  return [{ width, height, data }, all.map(({ round }, n) => ({ n, corners: Array(4).fill(round), says: `box ${n}` }))];
+}
+const found = (...all) => misfits(boxesIn(...photo(all))).map(cornerSays);
+const capsule = { left: 10, top: 10, wide: 150, tall: 38, round: 19 };
+
+test("a button with a corner of 9 in a box with round ends is found, and a pill is right", () => {
+  const button = { left: 15, top: 15, wide: 60, tall: 28 };
+  assert.deepEqual(found(capsule, { ...button, round: 9 }), [
+    "“box 1” has a corner of 9px, 5px inside one of 19px (“box 0”), so 14px would fit",
+  ]);
+  assert.deepEqual(found(capsule, { ...button, round: 14 }), []);
+  assert.deepEqual(found(capsule, { ...button, round: 999 }), []); // It's as round as it can be.
+});
+test("what isn't in the corner, or lies further in than it bends, has any corner", () => {
+  assert.deepEqual(found(capsule, { left: 60, top: 15, wide: 40, tall: 28, round: 6 }), []);
+  assert.deepEqual(found({ ...capsule, tall: 80, round: 9 }, { left: 18, top: 18, wide: 30, tall: 28, round: 5 }), []);
+  assert.deepEqual(found({ ...capsule, tall: 80, round: 12 }, { left: 24, top: 24, wide: 60, tall: 28, round: 9 }), []);
+});
+test("one that's cut off where it's seen isn't judged by a corner that isn't there", () => {
+  assert.deepEqual(found({ ...capsule, square: true }, { left: 15, top: 15, wide: 60, tall: 28, round: 9 }), []);
+});
