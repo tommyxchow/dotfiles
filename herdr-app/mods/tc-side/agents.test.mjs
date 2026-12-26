@@ -480,14 +480,6 @@ test("what went wrong is said whole before the steps are drawn beside it, and wh
   assert.equal(line("wrong"), "The migration failed · studio-mac", "what went wrong comes first");
   assert.equal(line("blocked"), "studio-mac", "the Inbox has the question");
   assert.equal(line("working"), "studio-mac · The migration failed");
-  assert.equal(
-    line("working", 420),
-    "studio-macThe migration failed",
-    "with room, what it does now has a fill of its own",
-  );
-  const name = () =>
-    find(list.status(theme(), { address: kid }, "working", { room: 420, machine: "studio-mac" }), `says-${kid}`);
-  assert.equal(style(name(), "flex_none"), true, "and only that gives way, never the name before it");
 });
 
 test("what shipped is beside what HQ says only where the two don't meet", async () => {

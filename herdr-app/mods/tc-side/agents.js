@@ -247,22 +247,6 @@ const STEPS_FROM_PX = 130,
 // From this much its status is in words over the steps, a column of its own at the row's end (shared/steps-view.js).
 // Under it the mark and closer steps say it, and the card has the words.
 const WORDS_FROM_PX = 280;
-// What an agent does at this moment, in a small rounded fill. Its words start under the name's, so the fill reaches out to the left of them.
-const CHIP = 8,
-  CHIP_LEAST = 90; // About ten letters. With less room for it it's one line of words, cut at its end.
-const nowChip = (t, words, first) =>
-  div()
-    .min_w(0)
-    .h(20)
-    .line_height("20px")
-    .ml(first ? -CHIP : 0)
-    .px(CHIP)
-    .rounded(10)
-    .bg(lookOf(t).over)
-    .truncate()
-    .text_size(12.5)
-    .text_color(t.muted)
-    .child(words);
 // What HQ is doing keeps this much of its line, about five words, before "shipped today" is shortened to fit beside it.
 const SAYS_PX = 200;
 // And from this much "1 shipped" is there at all, beside "Stay a minute."
@@ -847,12 +831,7 @@ export class AgentList {
             ? end.el
             : null;
     if (!says && !model && !place.length && !steps) return null;
-    const words = says || model,
-      whose = [task, machine].filter(Boolean).join(" · "),
-      px = steps ? (steps === end?.el ? end.px : wide) + GAP : 0,
-      // What's going on right now stands apart from what was last said, but never by cutting the name before it.
-      live =
-        status === "working" && !can && own.length > 0 && (!whose || textPx(whose, TEXT) + 5 + CHIP_LEAST <= room - px);
+    const words = says || model;
     return h_flex()
       .id(`status-${id}`)
       .flex_none()
@@ -878,15 +857,7 @@ export class AgentList {
                     .child(div().min_w(0).truncate().child(can.rest)),
                 ]
               : words
-                ? [
-                    div()
-                      .id(`says-${id}`)
-                      .min_w(0)
-                      .truncate()
-                      .when(live, (el) => el.flex_none())
-                      .child(live ? whose : words),
-                    live && nowChip(t, own.join(" · "), !whose).id(`${whose ? "now" : "says"}-${id}`),
-                  ].filter((el, i) => el && (i || !live || whose))
+                ? [div().id(`says-${id}`).min_w(0).truncate().child(words)]
                 : place,
           ),
       )
