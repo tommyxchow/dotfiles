@@ -1,1 +1,1 @@
-{"at":1798307151955,"step":"review","since":1798295591461,"done":["plan","build"],"waits":true,"says":"all rounds are done, the whole test suite runs one last time"}
+{"at":1798307943085,"step":"shipped","since":1798307943085,"done":["plan","build","review"],"waits":false,"says":"comments in docs arrive once and keep every word; the branch is ready to try"}
