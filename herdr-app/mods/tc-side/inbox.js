@@ -479,7 +479,10 @@ export class Inbox {
     this.saysIt = new Map(); // What each Send was drawn for (`saysOf`), by its question, or null for the one that sends all.
     this.asking = null; // The card over a row you're answering in, once you've pressed something in it: { name, from }, `from` being where you were.
     this.cards.keeps = () => this.keepsCard();
-    this.peeks.keeps = () => (this.card.peek && (this.own.focused || this.keepsCard() || this.beside) ? "keys" : false);
+    this.peeks.keeps = () =>
+      this.card.peek && (this.own.focused || this.notes.own.focused || this.keepsCard() || this.beside)
+        ? "keys"
+        : false;
     this.split.still.cards.add(this.cards);
     // The card the folded sidebar's count opens, to answer from: whether it's open, whether it has come all the way in, and its keyboard.
     // `peek` is while the pointer alone has it open. The keyboard stays where it was then, until you press in a box to type.
@@ -968,9 +971,8 @@ export class Inbox {
       pointed: this.over || Boolean(this.split.still.of("inbox")),
       read: docs,
     });
-    // What the copy before had read can be older than that, and telling a session that you did your part can't be taken back.
-    const isTakenBack = ({ number, did, at }) => this.settled.holds(number, did ?? at),
-      isChecked = this.knows && this.checks.look(this.every, this.hqAt(), cx, isTakenBack);
+    // What the copy before had read can be older than what you did since, and telling a session that you did your part can't be taken back.
+    const isChecked = this.knows && this.checks.look(this.every, this.hqAt(), cx);
     if (isChecked || isNew) cx.notify();
   }
   // Those with a row of their own now: the question's own, which still shows its check or is open to be changed, comes first.
@@ -3871,6 +3873,7 @@ export class Inbox {
       return;
     }
     if (card) this.answersIn(of, card, cx);
+    if (of === null) this.settled.sendAll(cx, () => (cx) => cx.notify()); // What you just pressed on a request goes along.
     this.letGo(parts, cx, alone);
   }
   // `docs` are those whose comments go on their own. The others go with the answers to their doc.
@@ -4142,9 +4145,9 @@ export class Inbox {
     cx.notify();
   }
   settleRequest(ask, as, cx) {
-    const words = as === "done" ? "" : this.notes.take(ask);
+    this.notes.keep(ask);
     this.todo = null;
-    this.settled.settle(ask, as, cx, (cx) => cx.notify(), words);
+    this.settled.settle(ask, as, cx, (cx) => cx.notify(), this.notes);
     this.changed(cx);
   }
   // One press for its words and its page. Its steps are in sight for when you're there, and its button says "I've done it" a moment later.
@@ -4157,7 +4160,7 @@ export class Inbox {
     cx.timer.after(TURNS, (cx) => this.changed(cx));
   }
   bringBack(ask, cx) {
-    this.settled.bringBack(ask, cx);
+    this.settled.bringBack(ask);
     this.changed(cx);
   }
   undoRequest(ask, cx) {

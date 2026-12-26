@@ -63,8 +63,8 @@ export const SAME_WORK_MS = 30 * 60_000;
 // stands (ASK_STANDS), and `title`, the ask in one line as they'd say it, and later ones only what changed: those two, `said`, their
 // own words for it, `more`, what came of it, `by`, who is on it, `links`, what to open, `copy`, words to paste somewhere, `questions`, the numbers of those it waits on, or `on`, the part of Herdr it changes (changed-parts.js). `kept`
 // marks the whole of one, written again into a new day. `own` marks a change the person made on Home, like letting one go, which a line with
-// `back` takes back, and `note` what they typed along with it, { as, words }, where `as` is "did", "dropped" or "later". One with "later" changes
-// nothing else, and with no words it takes that back. None of them is an entry of the day.
+// `back` takes back, `note` what they typed along with it, { as, words }, where `as` is "did" or "dropped", and `press` the id Herdr gave that
+// press, so one it saves again is there once. None of them is an entry of the day.
 //
 // A line with `summary` is the day in a few words, { now, next, you }: what's different, what's coming and what needs the person. HQ writes
 // it with `activity summary`, `day` is the one it's about, and the last one written of a day stands (summariesOf).
@@ -78,7 +78,7 @@ const two = (n) => String(n).padStart(2, "0");
 // Where an ask can stand, the open ones first and in the order they matter. One dropped is off the list.
 export const ASK_OPEN = ["needs-you", "working", "next"],
   ASK_STANDS = [...ASK_OPEN, "live", "done", "answered", "not-doing", "dropped"];
-const NOTED = ["did", "later", "dropped"]; // What was pressed with the words of a `note`.
+const NOTED = ["did", "dropped"]; // What was pressed with the words of a `note`.
 
 // The local day a time falls on, as its file is named.
 export function dayOf(at) {
@@ -198,6 +198,7 @@ const FIELDS = {
     v && NOTED.includes(v.as)
       ? { as: v.as, words: text(v.words), ...(Date.parse(v.at) && { at: Date.parse(v.at) }) }
       : null,
+  press: oneLine,
   back: (v) => v === true,
   asked: (v) => (typeof v === "string" && Date.parse(v)) || 0,
   closed: (v) => v === true,
@@ -295,12 +296,6 @@ export function* asksInSteps(lines, all = false) {
     }
     const { words, as, at: typed = line.at } = line.note ?? {},
       note = line.note ? (words ? { as, words, at: typed } : null) : was?.note;
-    // Put away for later it's as it was, or an answer from before that would count as older than it.
-    if (was && as === "later" && !line.ask) {
-      const { note: _, ...same } = was;
-      asks.set(number, { ...same, ...(note && { note }) });
-      continue;
-    }
     const stands = line.ask ?? was.stands,
       stays = stands === was?.stands,
       on = line.on ?? was?.on,

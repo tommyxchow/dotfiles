@@ -2350,11 +2350,15 @@ test("what they typed along with a press on a request stays with it word for wor
   assert.match(ask("1", "working", "--did", "--note", "x").stderr, /which writes it down itself/, "not a session's");
   const stood = now();
 
-  assert.equal(ask("1", "--own", `--note=${words}`).status, 0);
-  assert.deepEqual([now().note.as, now().note.words], ["later", words]);
-  assert.deepEqual({ ...now(), note: undefined }, { ...stood, note: undefined }, "nothing else of it is another");
-  assert.match(ask().stdout, /they wrote: I said "later"\. `all` of it - and a dash/);
-  ask("1", "--own", "--note=");
+  assert.equal(ask("1", "dropped", "--own", `--note=${words}`).status, 0);
+  assert.deepEqual([now().note.as, now().note.words], ["dropped", words]);
+  ask("1", "back");
+  assert.deepEqual(now(), stood);
+  assert.match(
+    ask("1", "--own", `--note=${words}`).stderr,
+    /is for a press/,
+    "what goes with Not now is only in Herdr",
+  );
   assert.deepEqual(now(), stood);
 
   ask("1", "working", "--did", "--own", "--note=--two");
@@ -2370,6 +2374,47 @@ test("what they typed along with a press on a request stays with it word for wor
   assert.deepEqual([now().stands, now().note.as, now().note.words], ["dropped", "dropped", "Not mine"]);
   ask("1", "back");
   assert.deepEqual(now().note, note);
+});
+
+test("a press that Herdr saves again is in the log once, also after a session has gone on with it", () => {
+  const home = temp(),
+    ask = (...args) => cli(["ask", ...args], { home }),
+    dir = join(home, ".local/state/activity"),
+    texts = () =>
+      readdirSync(dir).map((name) => (name.endsWith(".jsonl") ? readFileSync(join(dir, name), "utf8") : "")),
+    did = () => ask("1", "working", "--did", "--own", "--note=All five", "--press=17-ab");
+  ask("Allow the sites", "needs-you", "Do it", "--by", "nav");
+  assert.match(ask("1", "working", "--did", "--press=17-ab").stderr, /which writes it down itself/, "not a session's");
+  assert.equal(did().status, 0);
+  const once = texts();
+  assert.deepEqual([did().status, texts()], [0, once]);
+  ask("1", "live", "It works");
+  const after = texts();
+  assert.deepEqual([did().status, texts()], [0, after], "nor does it undo what came after");
+});
+
+test("a press is only saved over the request as they saw it", () => {
+  const home = temp(),
+    ask = (...args) => cli(["ask", ...args], { home }),
+    dir = join(home, ".local/state/activity"),
+    texts = () =>
+      readdirSync(dir).map((name) => (name.endsWith(".jsonl") ? readFileSync(join(dir, name), "utf8") : "")),
+    now = () => asksOf(linesIn(texts()), true)[0],
+    press = (seen, id) => ask("1", "dropped", "--own", `--press=${id}`, `--seen=${seen}`);
+  ask("Allow the sites", "needs-you", "Do it", "--by", "nav");
+  const { at } = now();
+  assert.match(ask("1", "dropped", `--seen=${at}`).stderr, /which writes it down itself/, "not a session's");
+  ahead += 1000;
+  ask("1", "needs-you", "Now paste the second key");
+  const stood = now(),
+    refused = press(at, "17-ab");
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /has changed since they pressed/);
+  assert.deepEqual(now(), stood);
+  ask("1", "--words", "Allow all the sites"); // Said in better words, it's the same one.
+  assert.equal(press(stood.at, "17-cd").status, 0);
+  assert.equal(now().stands, "dropped");
+  assert.equal(press(at, "17-cd").status, 0, "one that's there already");
 });
 
 test("a check that failed comes back for one with only steps, and a close doesn't settle what they say they did", () => {

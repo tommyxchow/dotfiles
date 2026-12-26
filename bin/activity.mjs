@@ -36,7 +36,8 @@
 //                                 `--step "<words>"`, as many as eight, lists what to do in order, naming each menu and field. Once
 //                                 they press "I've done it" it's `working --did`, and the session it's from is told to check it: `live`
 //                                 if it's right, or `needs-you "<what's missing>"`, which keeps its words, page and steps. What they typed
-//                                 along with that press, or with "Not now" or "Not needed", is `--note`, which only Herdr writes.
+//                                 along with that press, or with "Not needed", is `--note`, which only Herdr writes, and so are `--press`, its id,
+//                                 and `--seen`, when the request had last changed as they pressed: one that has changed since stays as it is.
 //
 //   activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]
 //                                 the day in a few words, on top of it in Activity. The last one of a day stands. A day past
@@ -348,8 +349,13 @@ function ask(args, now = Date.now()) {
       question: { type: "string", multiple: true },
       own: { type: "boolean" },
       note: { type: "string" },
+      press: { type: "string" },
+      seen: { type: "string" },
     },
   });
+  // Herdr saves a press again when it never heard how that ended, and the first can have got here.
+  const pressed = values.press && linesIn(dayTexts(logDir())).find(({ press }) => press === values.press);
+  if (pressed) return console.log(askNumber(pressed.id));
   const [what, stands, more, ...rest] = positionals,
     asks = asksNow();
   if (what === undefined) {
@@ -446,8 +452,11 @@ function ask(args, now = Date.now()) {
     throw new Misuse(
       "--did says they did their part of one that needs them, so it goes with that one's number and `working`",
     );
-  if (values.note !== undefined && !(numbered && values.own))
-    throw new Misuse("--note is what they typed along with a press in Herdr, which writes it down itself");
+  for (const name of ["note", "press", "seen"])
+    if (values[name] !== undefined && !(numbered && values.own && (values.did || stands)))
+      throw new Misuse(`--${name} is for a press in Herdr, which writes it down itself`);
+  if (values.seen !== undefined && was.at !== Number(values.seen))
+    throw new Error(`ask ${was.number} has changed since they pressed, so it stays as it is`);
   // One a session writes down itself is that session's. HQ writes down everyone's, so its own name says nothing.
   const me = was || values.by !== undefined ? null : myTerminal(),
     by = values.by ?? (me && me.labels?.["tc.agent"] !== "hq" ? nameOf(me) : "");
@@ -477,10 +486,8 @@ function ask(args, now = Date.now()) {
         more: says || `You did your part, and ${/^hq$/i.test(was.by || "hq") ? "HQ" : was.by} checks it`,
       }),
       ...(questions && { questions }),
-      // With neither where it stands it's what they said with "Not now", and none at all takes that back.
-      ...(values.note !== undefined && {
-        note: { as: values.did ? "did" : (stands ?? "later"), words: values.note.trim() },
-      }),
+      ...(values.note !== undefined && { note: { as: values.did ? "did" : stands, words: values.note.trim() } }),
+      ...(values.press && { press: values.press }),
       ...(values.own && { own: true }),
     },
     change = (one, fields) => appendAsk({ id: one.id, asked: new Date(one.asked).toISOString(), ...fields }, now, one);

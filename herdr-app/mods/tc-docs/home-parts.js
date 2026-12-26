@@ -157,13 +157,11 @@ export const whenAt = (t, id, at, isNew, widest) =>
         .child(unreadDot(t, id)),
     )
     .child(at);
+// The room a row's background has past its words.
+export const reaching = (t, el) => el.mx(-REACH).px(REACH).rounded(lookOf(t).corner);
 // Something to press as wide as its section.
 export const pressable = (t, id, el, onClick) =>
-  el
-    .id(id)
-    .mx(-REACH)
-    .px(REACH)
-    .rounded(lookOf(t).corner)
+  reaching(t, el.id(id))
     .cursor_pointer()
     .map(lights(t, id))
     .on_click((_e, cx) => {

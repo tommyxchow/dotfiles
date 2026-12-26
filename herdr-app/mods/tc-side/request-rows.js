@@ -217,7 +217,7 @@ export function requestRow(
             ? checkSays(check)
             : open
               ? ""
-              : draft // What a press on this row's end sends has to be in sight.
+              : draft // It goes only from its box, which a press on the row opens.
                 ? `Unsent note: ${draft}`
                 : missedSays(ask).replace(/\s+/g, " "),
     // With nobody there to check it, you can say yourself that it's right.

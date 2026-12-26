@@ -287,6 +287,7 @@ export class HomePage {
     this.list = {
       settled: new Settled(),
       copied: null,
+      goes: new Set(),
       sends: new Map(),
       hand: new ByHand(),
       open: new Set(),

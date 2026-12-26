@@ -25,6 +25,7 @@ export class RequestWords extends PageWords {
       briefly: () => null,
     });
     this.last = null; // The number of the one you opened or pressed last.
+    this.shown = new Map(); // What the box of each open one says, as drawn, by its number.
   }
   kept({ number }) {
     return { note: draftOf(number), sent: null };
@@ -42,6 +43,7 @@ export class RequestWords extends PageWords {
   // `asks` are those whose buttons are in sight, as the page is drawn.
   look(asks, cx) {
     this.asks = asks;
+    this.shown.clear();
     const has = (number) => asks.some((ask) => ask.number === number);
     this.opened = has(this.last) ? this.last : (asks[0]?.number ?? null);
     this.drawn(cx);
@@ -55,10 +57,21 @@ export class RequestWords extends PageWords {
   wordsOf({ number }) {
     return (this.own.draft(number) ?? draftOf(number)).trim();
   }
-  // What goes along with a press, which takes it from the draft (request-notes.js).
-  take(ask) {
+  keep(ask) {
     if (this.own.at?.id === ask.number) this.own.keep();
-    return this.wordsOf(ask);
+  }
+  // What goes along with a press on a button beside the box: the words in it, where it's open and they're all that's kept. Everything you send
+  // with a request goes by this, and with any doubt it's none, which leaves them a draft.
+  goWith(ask) {
+    this.keep(ask);
+    if (!this.shown.has(ask.number)) return "";
+    const kept = draftOf(ask.number).trim(),
+      shows = this.boxFor(ask.number)?.input.value() ?? this.shown.get(ask.number);
+    return shows.trim() === kept ? kept : "";
+  }
+  // Once they went, before the next key, which would have the box keep them all again.
+  went({ number }) {
+    if (this.own.at?.id === number) this.own.put("");
   }
   // What was typed as the mod was reloaded goes on, once its request is on the page. `overdue` is once it won't be, and then it's a draft.
   // Says whether that's done.
@@ -79,9 +92,11 @@ export class RequestWords extends PageWords {
 
   // `on` runs a press as if on the page, and the rest is as for `wordsBox`.
   box(t, name, ask, on, sizes) {
-    const own = this.boxFor(ask.number);
+    const own = this.boxFor(ask.number),
+      words = this.wordsOf(ask);
+    if (this.asks.some(({ number }) => number === ask.number)) this.shown.set(ask.number, words); // Not as it folds away.
     return wordsBox(t, name, own, {
-      answer: { pick: null, note: this.wordsOf(ask) },
+      answer: { pick: null, note: words },
       hint: own?.focused ? HINT : REST,
       opens: on((cx) => {
         this.opens(ask);

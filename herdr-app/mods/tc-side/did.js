@@ -1,5 +1,5 @@
 // Tells whoever asked that you did your part of a request ("I've done it", shared/request-do.js), and knows who is checking it. It goes once
-// the Undo is over, to the session that asked, or to HQ when that has ended, and waits while neither is there.
+// the log has it, which is after its Undo (shared/asked-settled.js), to the session that asked, or to HQ when that has ended, and waits while neither is there.
 //
 // Each press goes once. What's being sent is in shared state before it leaves, so another window, a reload or a restart finds it there: one that
 // was cut off is looked up in the session (`hasArrived`) before it's sent again. In a session that can't be read, like OpenCode's, nothing can
@@ -16,11 +16,10 @@ import { called, isHq } from "./shared/hq.js";
 import { terminals } from "./shared/lists.js";
 import { read, write } from "./shared/one-read.js";
 import { checkIt, isChecked, noteOn } from "./shared/request-do.js";
-import { begins, isOver, notesOut } from "./shared/request-notes.js";
+import { begins, isOver, notesOut, openOn } from "./shared/request-notes.js";
 import { sessionsByName } from "./picks.js";
 
 const TOLD = "tc.asks.did", // By the request's number, or a note's `keyOf`: { did, to, who, words, began, last, until, sent }, `who` its name and `last` when whoever sends it said so last.
-  UNDO_MS = 12_000, // A few seconds past its Undo (shared/undo-time.js), since saving that takes a moment.
   AGAIN_MS = 30_000,
   QUIET_MS = 70_000, // Past this since its panel last said so nobody is sending it any more, not even `hc` by itself (deliver.js).
   GONE_MS = 120_000, // A session started again, or whose machine dropped out for a moment, is still the one that was told.
@@ -37,8 +36,8 @@ export class Checks {
     this.hasAll = true; // Whether `look` gets every request there is, or a day of the log can't be read.
     this.gone = new Map(); // Since when the session that was told isn't there.
   }
-  // `asks` are all there are, and `isTakenBack` whether you pressed Undo on one. Gives whether anything shows another way.
-  look(asks, hq, cx, isTakenBack = (_ask) => false, now = Date.now()) {
+  // `asks` are all there are. Gives whether anything shows another way.
+  look(asks, hq, cx, now = Date.now()) {
     const mine = asks.filter(isChecked),
       sessions = sessionsByName(),
       alive = new Set(
@@ -64,7 +63,7 @@ export class Checks {
         if (!this.going.has(key) && now - its.last >= QUIET_MS) this.takeUp(job, its, cx);
         return { who: its.who, has: false };
       }
-      if (!isHeld && now - did >= UNDO_MS) {
+      if (!isHeld) {
         if (next) this.tell(job, next, who, cx, now, told?.began);
         else if (typed && now - did < NEWS_MS)
           warn(`${key} ${did}`, "Your note waits for HQ", `What you wrote on “${title}” goes once HQ is open.`);
@@ -74,10 +73,7 @@ export class Checks {
     // Before the checks, since one you put away first and did after was pressed in that order.
     for (const note of notesOut()) {
       const { id, title, by, at } = note,
-        { has } = go(
-          { key: keyOf(note), did: at, by, title, words: noteOn(note), typed: true, note },
-          isTakenBack(note),
-        );
+        { has } = go({ key: keyOf(note), did: at, by, title, words: noteOn(note), typed: true, note });
       if (has) isOver(id);
     }
     this.list = mine.map((ask) => {
@@ -90,7 +86,7 @@ export class Checks {
           words: checkIt(ask),
           typed: note?.at === did,
         };
-      return { ask, ...go(job, isTakenBack(ask)) };
+      return { ask, ...go(job, Boolean(openOn(number))) }; // Another press on it, like "Mark as done", may be about to settle it.
     });
     if (this.hasAll) this.forget(asks, [...mine.map(({ number }) => String(number)), ...notesOut().map(keyOf)]);
     reads(this);

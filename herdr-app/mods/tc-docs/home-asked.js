@@ -47,8 +47,8 @@ import { draftOf, notesOut } from "./shared/request-notes.js";
 import { staysShut } from "./shared/stays-shut.js";
 import { PEEK, forget, peek, pictureOf } from "./asked-pictures.js";
 import { docLink } from "./docs.js";
-import { NEW, goTo, heading, pressable, section, unreadDot } from "./home-parts.js";
-import { LEAD } from "./home-style.js";
+import { NEW, goTo, heading, pressable, reaching, section, unreadDot } from "./home-parts.js";
+import { LEAD, REACH } from "./home-style.js";
 import { dressedAs, wornIn } from "./shared/who.js";
 
 // Where an ask can stand, the ones still open first and in the order they matter: its mark, as every session's
@@ -229,6 +229,7 @@ export function askedIn(asks, by, firsts, hand = new Map(), now = Date.now()) {
       many: all.length,
       had: group.id in firsts ? () => all.map((ask) => keyIn(group.id, ask)) : () => null,
       open: all.filter((ask) => !ask.settled).length,
+      put: all.filter((ask) => ask.settled === "later").length, // Still open, though it goes from here.
       first,
       shown,
       next: upTo(Math.min(STEP, left), left),
@@ -241,14 +242,21 @@ export function askedIn(asks, by, firsts, hand = new Map(), now = Date.now()) {
 
 // How many of them are still to be done, over groups that each count their own. With one of those it would say the same twice.
 export function openIn(groups) {
-  const some = groups.filter(({ id, open }) => open && !["new", ...ENDED].includes(id));
-  return some.length > 1 ? `${some.reduce((sum, { open }) => sum + open, 0)} open` : null;
+  const some = groups.filter(({ id, open, put }) => open + put && !["new", ...ENDED].includes(id));
+  return some.length > 1 ? `${some.reduce((sum, { open, put }) => sum + open + put, 0)} open` : null;
 }
 
 // What's open goes with what it was in: a group that has none to fold away any more, and a request that isn't in sight.
 function tidy(list, groups) {
   for (const { id, isOver } of groups) if (isOver) list.hand.drop(id);
-  const seen = new Set(groups.flatMap(({ shown }) => shown.map(({ number }) => number)));
+  const seen = new Map(groups.flatMap(({ shown }) => shown.map((ask) => [ask.number, ask])));
+  // One you settled stays open till it has folded away, and is shut where it stands from then on.
+  for (const { number, leaves } of seen.values()) if (leaves) list.goes.add(number);
+  for (const number of [...list.goes]) {
+    if (seen.get(number)?.leaves) continue;
+    list.goes.delete(number);
+    list.turn(number, false);
+  }
   for (const number of [...list.open]) if (!seen.has(number)) list.turn(number, false);
 }
 
@@ -269,6 +277,7 @@ function datesOf(ask) {
 
 // What you typed for one, once it's sent, and what's left of it where it can't be any more.
 const WROTE = "You wrote",
+  TYPED_MOST = 4,
   WAITS = "You wrote, and it hasn't gone yet",
   UNSENT = "You wrote this and didn't send it";
 const NAME = "Your requests",
@@ -356,7 +365,8 @@ function drawn(whole, view, cx, rows = null) {
   for (const id of [...list.hand.shuts.keys()]) if (!t.motion.folds.has(`asked-group-${id}`)) list.hand.closed(id);
   for (const number of [...list.whole])
     if (!list.open.has(number) && !moves(`asked-${number}`)) list.whole.delete(number);
-  const words = at.main - MARK - GAP,
+  const hang = { left: REACH, width: at.main, right: REACH }, // So one keeps its background's sides as it folds away.
+    words = at.main - MARK - GAP,
     sessions = running(),
     groups = askedIn(asks, by, at.rows.asked, list.hand);
   tidy(list, groups);
@@ -398,7 +408,6 @@ function drawn(whole, view, cx, rows = null) {
           groupOf(ask, by, Date.now()) === "new" ||
           (ask.stands === "answered" && daysAgo(ask.went, Date.now()) > 0)) &&
           STANDS.get(ask.stands).says,
-        ask.says,
         isAway && "Put away",
       ].filter(Boolean),
       waits =
@@ -422,7 +431,7 @@ function drawn(whole, view, cx, rows = null) {
       isWhole = fits && namedPx(has, who) <= WHOM_MOST,
       when = day(sinceOf(ask)); // At the edge, as when a thing shipped is, till the arrow takes its place.
     const isNews = looked.isNews(ask),
-      last = gone ? textPx("Undo", TEXT) + 20 : Math.max(WHEN, textPx(when, TEXT)),
+      last = Math.max(WHEN, textPx(when, TEXT)),
       ends = tail.reduce((sum, one) => sum + textPx(one, TEXT) + 8, last + 10 + (hasPx ? hasPx + 8 : 0)),
       own = isNews ? (words - ends - NEW - 8) / MEDIUM : words - ends;
     return {
@@ -467,7 +476,7 @@ function drawn(whole, view, cx, rows = null) {
       } = factsOf(ask),
       id = `asked-${ask.number}`,
       gone = ask.settled,
-      open = !gone && list.open.has(ask.number),
+      open = list.open.has(ask.number),
       draft = isYours && !gone ? view.notes.wordsOf(ask).replace(/\s+/g, " ") : "",
       links = ask.links.slice(0, ASK_LINKS_MOST);
     const press = (cx) => {
@@ -484,41 +493,45 @@ function drawn(whole, view, cx, rows = null) {
       for (const part of [id, `${id}-low`]) t.motion.fold(part, on, cx);
     };
     // Nobody is on these two yet, so you can take one off the list yourself.
-    const settling = (as) => (cx) => {
-      const words = as === "done" ? "" : view.notes.take(ask);
+    // With `box`, what its note box shows goes along: for a button beside that, and not for one in the menu of a right-click.
+    const settling = (as, box) => (cx) => {
+      view.notes.keep(ask);
       // It's drawn in the list from here on, which hasn't seen how tall it is.
-      if (list.open.has(ask.number)) {
-        whole.motion.sizes.set(id, t.motion.sizes.get(id));
-        for (const part of [id, `${id}-low`]) whole.motion.fold(part, false, cx);
+      if (open && isYours) {
+        whole.motion.sizes.set(`${id}-low`, t.motion.sizes.get(`${id}-low`));
+        whole.motion.fold(`${id}-low`, false, cx);
       }
-      whole.motion.fold(`${id}-main`, false, cx);
-      list.turn(ask.number, false);
-      list.settled.settle(ask, as, cx, folds(ask), words);
+      list.settled.settle(ask, as, cx, folds(ask), box);
       cx.notify();
+    };
+    const undo = (cx) => {
+      list.settled.undo(ask, cx);
+      if (open && isYours) t.motion.fold(`${id}-low`, true, cx);
     };
     // On the page, since the row's own view and its timers go once it's settled or the group folds.
     const onList = (press) => (t === whole ? press : () => view.onPage(press));
-    const settle = (as) => onList(settling(as));
-    if (open && isYours) list.sends.set(ask.number, settling("did"));
-    const drop = { id: `${id}-drop`, label: NOT_NEEDED, action: settle("dropped") },
-      done = { id: `${id}-done`, label: "Mark as done", action: settle("done") },
-      did = { id: `${id}-did`, label: DID, action: settle("did") };
+    const settle = (as) => ({ action: onList(settling(as, view.notes)), inMenu: onList(settling(as, null)) });
+    if (open && isYours) list.sends.set(ask.number, settling("did", view.notes));
+    const drop = { id: `${id}-drop`, label: NOT_NEEDED, ...settle("dropped") },
+      done = { id: `${id}-done`, label: "Mark as done", ...settle("done") },
+      did = { id: `${id}-did`, label: DID, ...settle("did") };
     const settles = isAway
       ? [
           {
             id: `${id}-back`,
             label: "Bring back",
-            action: onList((cx) => (list.settled.bringBack(ask, cx), cx.notify())),
+            action: onList((cx) => (list.settled.bringBack(ask), cx.notify())),
           },
           drop,
         ]
       : isYours
-        ? [did, { id: `${id}-later`, label: NOT_NOW, action: settle("later"), tip: "Back tomorrow" }, drop]
+        ? [did, { id: `${id}-later`, label: NOT_NOW, ...settle("later"), tip: "Back tomorrow" }, drop]
         : check && check.who === null
           ? [done] // With nobody there to check it, you can say yourself that it's right.
           : ask.stands === "next"
             ? [drop, done]
             : [];
+    const inMenu = settles.map(({ action, inMenu = action, ...one }) => ({ ...one, action: inMenu }));
     // `what` is its own words, or a link that isn't opened.
     const copiesOf = (what) =>
       onList((cx) => {
@@ -613,6 +626,31 @@ function drawn(whole, view, cx, rows = null) {
       // Where there's more to press, the session is in the quiet line under it, or it would wrap there by itself.
       session = all.slice(1).find((one) => one.id === `${id}-session`),
       does = all.filter((one) => one !== session);
+    // In the place of the buttons, so it's in sight where you pressed one, however short the pane is: what's over it stays as it is till it goes.
+    const taken = () =>
+      h_flex()
+        .id(`${id}-taken`)
+        .w_full()
+        .h(ROW)
+        .gap(BUTTONS_GAP)
+        .items_center()
+        .child(div().min_w(0).truncate().text_color(t.muted).child(ask.says))
+        .children(
+          ask.leaves
+            ? []
+            : [textButton(`${id}-undo`, "Undo", t, undo).on_hover((over) => list.settled.rests(ask, over))],
+        );
+    // Your words, to read over while you can still take them back.
+    const typedLines = gone && ask.typed ? ask.typed.split("\n") : [],
+      typed = typedLines.slice(0, TYPED_MOST).map((line, i) =>
+        div()
+          .id(`${id}-typed-${i}`)
+          .max_w(READS)
+          .line_height(`${LINE}px`)
+          .text_size(LEAD)
+          .text_color(t.muted)
+          .child(`${line || "\u00a0"}${i === TYPED_MOST - 1 && typedLines.length > TYPED_MOST ? " …" : ""}`),
+      );
     // The likeliest is there with the row shut too.
     const main = () =>
       h_flex()
@@ -623,7 +661,7 @@ function drawn(whole, view, cx, rows = null) {
         .pb(4)
         .children((open ? does : does.slice(0, 1)).map((one, i) => asButton(one, i > 0)))
         .children(
-          // What a press on it sends has to be in sight.
+          // It goes only from its box, which a press on the row opens.
           draft && !open
             ? [
                 h_flex()
@@ -663,9 +701,11 @@ function drawn(whole, view, cx, rows = null) {
         .mb(4);
     const written = () => {
       const { note } = ask,
-        isOut = notesOut().some(({ number }) => number === ask.number),
         said = [
-          ...(note ? [[isOut ? WAITS : WROTE, note.words]] : []),
+          ...notesOut()
+            .filter(({ number }) => number === ask.number)
+            .map(({ words }) => [WAITS, words]),
+          ...(note ? [[WROTE, note.words]] : []),
           ...(!isYours && draftOf(ask.number) ? [[UNSENT, draftOf(ask.number)]] : []),
         ];
       return said.map(([says, words], i) =>
@@ -799,7 +839,7 @@ function drawn(whole, view, cx, rows = null) {
         shown = found === null ? undefined : picture, // One that can't be drawn keeps its button.
         beside = Boolean(shown) && words - PEEK - BESIDE >= READS_LEAST,
         room = Math.min(READS, beside ? words - PEEK - BESIDE : words),
-        all = buttons(shown),
+        all = gone ? [] : buttons(shown),
         your = ask.said && !isYours ? saidOf(ask.said, room, list.whole.has(ask.number)) : null,
         cut = Boolean(your) && !your.all,
         hasCome = Boolean(ask.more) && !isYours,
@@ -810,8 +850,11 @@ function drawn(whole, view, cx, rows = null) {
         see = shown && peek(t, `${id}-picture`, shown, found);
       return [
         ...(todos.length ? came(todoRoom, { from: todos.length }) : []),
-        ...(isYours && ask.steps ? [stepList(t, id, ask.steps, { tall: LINE, size: LEAD }).max_w(READS)] : []),
-        ...(isYours && ask.copy ? [pasted(t, id, ask.copy, { tall: LINE }).max_w(READS)] : []),
+        // Once you've settled it these are behind you, and quieter than what its line says.
+        ...[
+          isYours && ask.steps && stepList(t, id, ask.steps, { tall: LINE, size: LEAD }),
+          isYours && ask.copy && pasted(t, id, ask.copy, { tall: LINE }),
+        ].flatMap((el) => (el ? [el.max_w(READS).when(Boolean(gone), (e) => e.opacity(0.5))] : [])),
         h_flex()
           .items_start()
           .gap(BESIDE)
@@ -872,7 +915,7 @@ function drawn(whole, view, cx, rows = null) {
         titles: lines.length,
         end: drawnPx(when, TEXT) + (hasPx ? hasPx + 8 : 0),
         up: PAD,
-        low: PAD + (does.length ? BUTTONS_GAP + ROW + 4 : 0),
+        low: PAD + (does.length || gone ? BUTTONS_GAP + ROW + 4 : 0),
         size: LEAD,
       });
     const title = titled.map((line) =>
@@ -886,8 +929,8 @@ function drawn(whole, view, cx, rows = null) {
         .child(line),
     );
     const box = h_flex().py(PAD).items_start();
-    const el = (gone ? box.id(id) : pressable(t, id, box, press))
-      .when(!gone && settles.length > 0, (e) => e.on_mouse_down("right", (e) => view.menu(settles, e)))
+    const el = (gone ? reaching(t, box.id(id)) : pressable(t, id, box, press))
+      .when(!gone && settles.length > 0, (e) => e.on_mouse_down("right", (e) => view.menu(inMenu, e)))
       .when(open, (e) =>
         e
           .bg(t.hover)
@@ -942,32 +985,36 @@ function drawn(whole, view, cx, rows = null) {
                   )
                   .children(isNew ? [unreadDot(t, id)] : isNews ? [div().id(`${id}-read`).w(NEW).flex_none()] : [])
                   .child(
-                    gone
-                      ? hung(
-                          textButton(`${id}-undo`, "Undo", t, (cx) => list.settled.undo(ask, cx), null, true).on_hover(
-                            (over) => list.settled.rests(ask, over),
-                          ),
-                        )
-                      : h_flex()
-                          .relative()
-                          .w(last)
-                          .h_full()
-                          .items_center()
-                          .justify_end()
-                          .child(div().whitespace_nowrap().child(when)),
+                    h_flex()
+                      .relative()
+                      .w(last)
+                      .h_full()
+                      .items_center()
+                      .justify_end()
+                      .child(div().whitespace_nowrap().child(when)),
                   ),
               ),
           )
           .children(cameLines(open && todos.length ? cameOf(more, todoRoom, true) : todo, open).slice(0, todos.length))
           .children(t.motion.folded(id, open, inside))
-          .children(isYours && does.length ? t.motion.folded(`${id}-main`, !gone, () => [main()]) : [])
+          .children(
+            gone
+              ? [v_flex().pt(BUTTONS_GAP).pb(4).child(taken()).children(typed)]
+              : isYours && does.length
+                ? [main()]
+                : [],
+          )
           .children(
             isYours
-              ? t.motion.folded(`${id}-low`, open, () => [rest(), noteBox(), ...(ask.said ? [yoursUnder()] : [])])
+              ? t.motion.folded(`${id}-low`, open && !gone, () => [
+                  rest(),
+                  noteBox(),
+                  ...(ask.said ? [yoursUnder()] : []),
+                ])
               : [],
           ),
       );
-    return gone ? t.motion.folded(`${id}-gone`, !ask.leaves, () => [el]) : [el];
+    return gone ? t.motion.folded(`${id}-gone`, !ask.leaves, () => [el], 0, ask.leaves ? hang : null) : [el];
   };
   // One that's shut looks the same until something of this changes. One that needs you shows its answer shut too, and one you let go of folds away with the list.
   const apart = (ask) => {
@@ -1078,7 +1125,8 @@ function drawn(whole, view, cx, rows = null) {
           ),
         turns ? { key: by, mid: LINE / 2 + PAD } : null,
       );
-    return open ? [el()] : t.motion.folded(`${by}-gone`, !shown.every(({ leaves }) => leaves), () => [el()]);
+    const leaves = shown.every((ask) => ask.leaves);
+    return open ? [el()] : t.motion.folded(`${by}-gone`, !leaves, () => [el()], 0, leaves ? hang : null);
   };
   const lay = view.rings?.lay("asked", t.motion, -APART) ?? ((_id, el) => el);
   const all = groups.flatMap(group);
