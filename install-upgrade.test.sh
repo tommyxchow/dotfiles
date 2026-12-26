@@ -6,6 +6,9 @@ here="$PWD"
 # In a shallow checkout Git shows the oldest tree as an addition. In a full
 # one start when the installer first had Herdr mods to carry forward.
 old="${1:-$(git log --reverse --format=%H -- herdr-app/mods | sed -n '1p')}"
+if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+  echo "Shallow checkout: the upgrade test can only cover versions in the available history."
+fi
 git log -1 --format='Upgrading from %h (%cs)' "$old"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
