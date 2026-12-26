@@ -146,6 +146,7 @@ The controls and motion a task touches get these without being asked.
 - A popover or menu grows from its trigger, with `transform-origin` at the trigger or the library's origin variable, while a dialog grows from the center.
 - Motion moves `transform` and `opacity` rather than width, height, top, or left, and names the properties it transitions, since `transition: all` also animates layout (`emil:animation-performance`).
 - Under `prefers-reduced-motion: reduce`, movement goes (slides, scaling, zooms, parallax) and fades or instant changes take its place, and nothing is shown only through motion.
+- **A layout eases into its next shape.** At a breakpoint, what stays moves to its new place, what goes fades out before its room closes, and what comes fades in, in about 200ms, so a resize never snaps. The size itself follows the pointer or the window with no delay, crossing back midway turns it round from where it is, and reduced motion swaps at once. Where that can't stay within a frame while an edge is dragged, it stays a snap, and the close says so.
 - Motion that loops stops while nobody can see it, when the tab or window is hidden or it's scrolled out of view. With reduced motion it holds one still frame that looks finished.
 - In a row of tooltips, only the first waits out its delay; the next ones open at once, with no animation, while the pointer moves along the row.
 - Keyboard focus is visible on every focusable element through `:focus-visible`, and an `outline: none` comes with a replacement ring.
