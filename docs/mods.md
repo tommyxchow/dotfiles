@@ -729,7 +729,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 
 ## The board on Home
 
-Your requests show as a list or a board, by the switch at their heading. `herdr-app do tc-docs.requests=board` (or `list`, or `other`) picks one from outside. The files are in `mods/tc-docs`:
+Your requests show as a list, a board or a timeline, by the switch at their heading. `herdr-app do tc-docs.requests=board` (or `list`, `timeline` or `other`) picks one from outside, and `tc-docs.request=7` opens number 7 in whichever is up. The timeline (`asked-timeline.js`) has everything you asked by the hour you asked it, drawn with the list's own rows (`isTimed` in `home-asked.js`). An opened request is two parts, what you said and what came back, each under a line that names who speaks and when. The list, the board and the picks take those from `shared/two-parts.js`, and the Kitchen sink's `rows` sheet shows them.
+
+The files are in `mods/tc-docs`:
 
 - `board-view.js` draws any board from a source: its columns, and cards in one plain shape, `id`, `title`, `state`, `person`, `priority`, `kind`, `when`, `link`, `picture` and `note`. It knows nothing of what the work is.
 - `board-strip.js` has how wide a column is and how the board goes sideways.

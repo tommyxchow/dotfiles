@@ -3,7 +3,7 @@
 // imported, so it runs in Node too. The status line (bash), badge.mjs and the hq, retro and token-spend scripts can't
 // load it and keep a few lines of their own. test/formats.json holds what they all have to print.
 
-const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+export const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = [
   "January",
   "February",
