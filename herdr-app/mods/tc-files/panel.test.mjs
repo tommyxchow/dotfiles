@@ -1411,7 +1411,9 @@ test("Ctrl+F finds in the code you read, goes round, and leaves the one it was a
   assert.equal(finder.at, 5, "round to the last");
   assert.equal(panel.code.goal.line, 85, "brought into view");
   await run((cx) => (finder.look("zebra", cx), cx.notify()));
-  assert.match(text(find(draw(), "find-count")), /No results/);
+  const none = findAll(find(draw(), "find-count"), (n) => style(n, "text_color")).at(-1);
+  assert.equal(text(none), "No results");
+  assert.equal(style(none, "text_color"), "#muted", "it's no failure, so it's as quiet as any search with no match");
   assert.equal(panel.code.marks, null);
   await run((cx) => finder.look("TOTAL(", cx));
   await key("escape");
