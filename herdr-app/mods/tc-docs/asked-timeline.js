@@ -5,7 +5,8 @@
 // To change it: FIRST is how many it starts with, and STEP how many a press on "Show 50 more" adds.
 
 import { div } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
+import { h_flex, v_flex, v_virtual_list } from "gpui-base";
+import { settings } from "herdr";
 import { iconButton } from "./shared/buttons.js";
 import { DAYS, daysAgo, longDay } from "./shared/format.js";
 import { figures } from "./shared/figures.js";
@@ -45,13 +46,15 @@ export class WayBack {
 
 // What the timeline shows of `asks`: `week`, the seven days up to a whole number of weeks ago, each { at, many, isPicked }, `days`, what's listed, each
 // { at, many, asks }, and `next` how many more a press adds of the `left` ones. `back` and `on` are the newest day with anything in the
-// week before this one or any before that, and in a later one, or null.
-export function timelineOf(asks, way, look, now = Date.now()) {
+// week before this one or any before that, and in a later one, or null. `known` is when the days that are read start. One that's still open is in
+// the log however old it is, without what you asked around it, so it waits till its day is read, and so does its week for `back`.
+export function timelineOf(asks, way, look, now = Date.now(), known = -Infinity) {
   const from = way.start(now, look),
     today = midnight(now),
-    end = daysFrom(today, -WEEK * Math.floor(Math.max(0, daysAgo(from, now)) / WEEK)),
+    endOf = (at) => daysFrom(today, -WEEK * Math.floor(Math.max(0, daysAgo(at, now)) / WEEK)),
+    end = endOf(from),
     under = Map.groupBy(
-      [...asks].sort((a, b) => b.asked - a.asked),
+      asks.filter(({ asked }) => asked >= known).sort((a, b) => b.asked - a.asked),
       ({ asked }) => Math.min(midnight(asked), today), // A clock that was set back.
     ),
     all = [...under.keys()],
@@ -68,7 +71,8 @@ export function timelineOf(asks, way, look, now = Date.now()) {
   }
   const left = many - most,
     first = daysFrom(end, 1 - WEEK),
-    later = all.filter((at) => at > end);
+    later = all.findLast((at) => at > end),
+    back = all.find((at) => at < first) ?? null;
   return {
     week: Array.from({ length: WEEK }, (_, i) => daysFrom(first, i)).map((at) => ({
       at,
@@ -79,8 +83,8 @@ export function timelineOf(asks, way, look, now = Date.now()) {
     left,
     next: upTo(Math.min(STEP, left), left),
     end,
-    back: all.find((at) => at < first) ?? null,
-    on: end === today ? null : (later.find((at) => at <= daysFrom(end, WEEK)) ?? today),
+    back: back !== null && daysFrom(endOf(back), 1 - WEEK) >= known ? back : null,
+    on: end === today ? null : (later ?? today),
   };
 }
 
@@ -156,12 +160,66 @@ export const weekArrows = (t, { back, on }, canReach, go, reach) =>
       ),
     ]);
 
-export const dayHead = (t, { at, many }, tall, now = Date.now()) =>
+export const dayHead = (t, { at, many }, tall, now = Date.now(), id = `asked-on-${daysAgo(at, now)}`) =>
   h_flex()
-    .id(`asked-on-${daysAgo(at, now)}`)
+    .id(id)
     .h(tall)
     .flex_none()
     .gap(8)
     .items_center()
     .child(div().font_medium().text_color(t.foreground).child(nameOf(at, now)))
     .child(div().text_color(t.dim).child(figures(many, TEXT)));
+
+// The day whose requests are at the top of the window, once its own heading has gone past it, or a list of hours says nothing of which day they
+// are. It goes along as the board's names do (board-view.js, `names`): one row in a list of its own, which Herdr asks for on each frame. The
+// next day's heading pushes it up. `lines` is where each day starts (`past` in home-rings.js), and `side` how far a row's highlight reaches out.
+export const dayInSight = (t, days, { tall, over, side, lines }, now = Date.now()) => {
+  const at = () => {
+    const { starts = new Map(), end = 0 } = lines() ?? {},
+      first = starts.values().toArray().at(-1), // Where what this lies over starts.
+      startOf = (day) => starts.get(`asked-day-${day.at}`),
+      i = days.findLastIndex((day) => startOf(day) + over < 0),
+      next = days[i + 1] ? startOf(days[i + 1]) : end;
+    return i < 0 || next <= 0 ? null : { day: days[i], top: Math.min(0, next - tall) - first };
+  };
+  return (
+    div()
+      .id("asked-over-days")
+      .absolute()
+      .top(0)
+      .bottom(0)
+      .left(-side)
+      .right(-side)
+      // A press on it isn't one on the row it hides. Nothing in a list like this can say so itself.
+      .on_mouse_down("left", (e, cx) => {
+        const down = e.local_position.y / (settings().zoom ?? 1),
+          { top } = at() ?? {};
+        if (down >= top && down < top + tall) cx.stop_propagation();
+      })
+      .child(
+        v_virtual_list(
+          "asked-day-in-sight",
+          1,
+          1,
+          () => "day",
+          () => {
+            const its = at(),
+              row = div().relative().h(1);
+            if (!its) return [row];
+            return [
+              row.child(
+                div()
+                  .absolute()
+                  .top(its.top)
+                  .left(0)
+                  .right(0)
+                  .px(side)
+                  .bg(t.background)
+                  .child(dayHead(t, its.day, tall, now, "asked-in-sight")),
+              ),
+            ];
+          },
+        ).size_full(),
+      )
+  );
+};
