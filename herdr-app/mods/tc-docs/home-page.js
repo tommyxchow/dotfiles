@@ -16,7 +16,8 @@ import { BOARD, LIST, OTHER, TIMELINE, askedAs, board, boardAt, choicesWith, kee
 import { OtherBoard } from "./board-source.js";
 import { Board } from "./board-view.js";
 import { HeldList, Resting } from "./shared/held-list.js";
-import { agents, busy, cards, crewOf } from "./home-cards.js";
+import { agents, busy, cards, crewOf, isAnyOn } from "./home-cards.js";
+import { inCloud } from "./home-cloud.js";
 import { stepOf } from "./home-hq.js";
 import { landedOf } from "./asked-landed.js";
 import { numbersIn, numbersOver } from "./home-numbers.js";
@@ -120,7 +121,7 @@ const APART = new Map([
   [needs, () => true],
   [asked, hasAsked],
   [board, hasAsked], // In that one's place, for as long as they're a board.
-  [agents, (view) => view.crew.busy.length > 0],
+  [agents, (view) => isAnyOn(view.crew)],
   // The Agents page's, one of the three.
   [cards, (view) => view.crew.all.length > 0],
   [steps, (view) => view.crew.all.length > 0],
@@ -186,6 +187,8 @@ const workIn = ({ url, address, by }) => {
   const repo = /github[^/]*\/[^/]+\/([^/]+)\/pull\//.exec(url ?? "")?.[1];
   return projectIn({ repo }) ?? projectOf({ address, name: by?.[0] });
 };
+// An agent's, or that of one in the cloud, whose repo is known.
+const homeOf = (agent) => (agent.row ? projectIn({ repo: agent.row.repo?.repo }) : projectOf(agent));
 function logHere(log) {
   const name = only();
   if (!name) return log;
@@ -432,6 +435,7 @@ export class HomePage {
         {
           reviews: work.reviews ?? [],
           agents: work.agents,
+          cloud: work.cloud,
           loose: work.loose,
           listed: work.listed,
           needs: this.fresh(NEEDS, now)?.items,
@@ -453,10 +457,18 @@ export class HomePage {
           : agents.map((agent) => [agent.address, busy(agent), stepOf(agent), agent.name, agent.group]),
       turns = (needs = []) => needs.map(({ address }) => address);
     if (
-      JSON.stringify([held.reviews, places(held.agents), held.loose, held.listed, turns(held.needs)]) !==
+      JSON.stringify([
+        held.reviews,
+        places(held.agents),
+        places(inCloud(held.cloud)),
+        held.loose,
+        held.listed,
+        turns(held.needs),
+      ]) !==
       JSON.stringify([
         work?.reviews ?? [],
         places(work?.agents),
+        places(inCloud(work?.cloud)),
         work?.loose,
         work?.listed,
         turns(this.fresh(NEEDS)?.items),
@@ -993,8 +1005,8 @@ export class HomePage {
       kept = work && !work.stale ? this.heldRows.asks : null,
       beside = new Set(sidebarOpen() ? (kept ?? work)?.listed : []),
       unlisted = (rows) => rows.filter(({ id }) => !beside.has(id)),
-      crew = crewOf(work, kept?.agents, kept ? kept.needs : this.fresh(NEEDS, now)?.items),
-      ours = (agents) => here(agents, projectOf),
+      crew = crewOf(work, kept, kept ? kept.needs : this.fresh(NEEDS, now)?.items),
+      ours = (agents) => here(agents, homeOf),
       reviews = here(kept?.reviews ?? work?.reviews ?? [], workIn),
       unowned = unlisted(kept?.loose ?? work?.loose ?? []),
       log = logHere(this.log),
@@ -1025,12 +1037,14 @@ export class HomePage {
         at: kept ? this.holdFrom : now, // When they were like that.
         busy: ours(crew.busy),
         line: ours(crew.line),
+        lineWas: ours(crew.lineWas),
         asked: crew.asked,
       },
+      inCloud: ours((work?.cloud ?? []).map((row) => ({ row }))).map(({ row }) => row),
       team: crew.all,
       usual: usualIn(this, id, ours(crew.all).map(projectOf)),
       scope: only() ?? "", // What's held under the pointer is held only for the same projects.
-      drawsAgents: SECTIONS.main.includes(agents) && ours(crew.busy).length > 0,
+      drawsAgents: SECTIONS.main.includes(agents) && isAnyOn({ busy: ours(crew.busy), line: ours(crew.line) }),
       ours,
       loose: here(unowned, workIn),
       log,

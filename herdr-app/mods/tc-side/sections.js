@@ -24,25 +24,12 @@ import {
   sized,
   headRoom,
 } from "./parts.js";
+import { cloudCard, cloudMark, isCloud, standsNow, underSays, waitsOnYou } from "./shared/cloud-row.js";
 import { foldedSays } from "./shared/folded-says.js";
 import { COLUMN, answeredCard, cardIcon, cardTop } from "./shared/inbox-cards.js";
 import { Pipeline, countsOf, isPending, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
 import { Reviews } from "./reviews.js";
-import {
-  CLOUD,
-  Cloud,
-  cloudCard,
-  cloudPx,
-  cloudEnd,
-  cloudMark,
-  cloudRing,
-  isCloud,
-  isUnder,
-  pushedSays,
-  standsNow,
-  underSays,
-  waitsOnYou,
-} from "./cloud.js";
+import { CLOUD, Cloud, cloudEnd, cloudPx, cloudRing, isUnder, pushedSays } from "./cloud.js";
 import { SECTION_ICONS } from "./section-icons.js";
 import { AGENT_ROW, stepsPx } from "./agents.js";
 import { isOnlyHere, onHome, saysOf, whyOf } from "./only-here.js";

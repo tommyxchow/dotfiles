@@ -22,6 +22,7 @@ import { WALK, character } from "./characters.js";
 import { reaches } from "./shared/figure.js";
 import { isLoud, nameRed, taskWords, whoWords } from "./shared/names.js";
 import { namesOf } from "./shared/who.js";
+import { cloudAgents, cloudDoing, inCloud, restSays } from "./home-cloud.js";
 import { hqCard } from "./home-hq.js";
 import { menuOf, openedCard } from "./home-opened.js";
 import { goTo, groupHeading, heading, icon, inGroups, section } from "./home-parts.js";
@@ -392,25 +393,28 @@ function card(
 }
 // Those with something under way: a session that only sits there has a card on the Agents page.
 export const busy = (agent) => agent.state !== "idle" || agent.steps;
-// Every agent in its place. `kept` is how they were when the pointer came onto the page: each keeps its
-// place and says how it is now, one that has closed stays as it was, and a new one waits. `line` is them on Home's, those that need you
-// first, as the cards that ask you, `asks`, have them, and `asked` are the addresses of those.
+// Every agent in its place. `kept` has how they were when the pointer came onto the page: each keeps its
+// place and says how it is now, one that has closed stays as it was, and a new one waits. `line` is them on Home's, with those in the cloud, whoever needs you
+// first, as the cards that ask you, `asks`, have them, and `asked` are the addresses of those. `lineWas` is that line as it was.
 export function crewOf(work, kept = null, asks = []) {
   const live = work?.agents ?? [],
-    was = kept ?? live,
-    now = new Map(live.map((agent) => [agent.address, agent])),
+    was = kept?.agents ?? live,
+    cloud = inCloud(work?.cloud),
+    lineWas = [...was, ...(kept ? inCloud(kept.cloud) : cloud)],
+    now = new Map([...live, ...cloudAgents(work?.cloud)].map((agent) => [agent.address, agent])),
     place = (agent) => now.get(agent.address) ?? agent;
   const isYours = ({ state }) => state === "blocked",
     turnOf = (agent) => asks.findIndex(({ address }) => address === agent.address) + 1 || asks.length + 1;
   const line = [
-    ...was.filter(isYours).sort((a, b) => turnOf(a) - turnOf(b)),
-    ...was.filter((agent) => !isYours(agent)),
+    ...lineWas.filter(isYours).sort((a, b) => turnOf(a) - turnOf(b)),
+    ...lineWas.filter((agent) => !isYours(agent)),
   ];
   return {
     was,
     all: was.map(place),
     busy: was.filter(busy).map(place),
     line: line.map(place),
+    lineWas,
     asked: new Set(asks.map(({ address }) => address)),
   };
 }
@@ -478,23 +482,32 @@ function grids(t, view, groups) {
 
 // What one on Home's line says under its name: what it's doing, or what it did last. A question that has a card over it is on that one, so
 // here it's only said that it waits. Only what needs you is as bright as the names.
-function doingOf(t, { asked }, agent) {
+function doingOf(t, view, agent) {
   const loud = ["blocked", "wrong"].includes(agent.state),
-    words =
-      agent.state === "blocked" && asked.has(agent.address)
+    words = agent.row
+      ? cloudDoing(view, agent)
+      : agent.state === "blocked" && view.crew.asked.has(agent.address)
         ? "Waits for you"
         : saysOf(t, agent).lines.find(({ isTask }) => !isTask)?.words;
   return words ? { words, color: loud ? t.foreground : t.muted } : null;
 }
-// Home's: everyone once, on the line of the steps, and the way to the page with their cards.
+// Whether anyone is on the steps. One here that only sits there isn't enough, and goes with the others.
+export const isAnyOn = ({ busy, line }) => busy.length > 0 || line.some(({ row }) => row);
+// Home's: everyone once, on the land of the steps, and the way to the page with their cards.
 export function agents(t, view) {
   const { crew, at } = view;
-  if (!crew.busy.length) return null;
-  reads(view, crew.line);
+  if (!isAnyOn(crew)) return null;
+  reads(
+    view,
+    crew.line.filter(({ row }) => !row),
+  );
   return section(
     "agents",
-    heading(t, "agents", "Agents", null, { says: "See all", go: (cx) => view.show("agents", cx) }),
-    hqCard(t, view, at.main, (agent) => doingOf(t, crew, agent)),
+    heading(t, "agents", "Agents", restSays(view.inCloud, crew.line), {
+      says: "See all",
+      go: (cx) => view.show("agents", cx),
+    }),
+    hqCard(t, view, at.main, (agent) => doingOf(t, view, agent)),
   );
 }
 // The Agents page's, every one, under how it stands.

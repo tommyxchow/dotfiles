@@ -103,6 +103,7 @@ import { pageEdge } from "./shared/page-edge.js";
 import { at } from "./shared/shapes.js";
 import { windowLight } from "./shared/window-light.js";
 import { ICON, ROW, TEXT, WORDS_TALL, isDark, lookOf, nested, raised, shortCorner } from "./shared/look.js";
+import { cloudCard, cloudMark } from "./shared/cloud-row.js";
 import { CODE_LINE, codeMark, lineShape } from "./shared/soft-marks.js";
 import { codeFont } from "./shared/code-font.js";
 import { slotsIn } from "./shared/chart-math.js";
@@ -1520,6 +1521,25 @@ const WORKERS = {
         wide(310, namedSteps(t, `n${i}`, steps, stepState(status, wrong), 310)),
       ]),
     ),
+    part("In the cloud", (t) => {
+      const now = Date.now(),
+        row = {
+          id: "cloud-1",
+          name: "Type check",
+          stands: "working",
+          state: "working",
+          seen: now - 60_000,
+          started: now - 2_400_000,
+          goal: "The type check runs one package at a time",
+          note: { step: "build", says: "Splitting the check by package", at: now - 60_000, since: now - 600_000 },
+          repo: { repo: "shop" },
+        };
+      return [
+        ["At work", cloudMark(t, row)],
+        ["Another system's", cloudMark(t, { ...row, other: true })],
+        ["Its card", surface(t, cloudCard(t, row, now))],
+      ];
+    }),
     part("In a table", (t) => [
       [
         "Three agents",

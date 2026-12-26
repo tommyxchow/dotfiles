@@ -2,6 +2,8 @@
 // status (the `hq` skill's status.md, which steps.test.mjs holds to these names). No Herdr imports, so
 // Node can test it.
 
+import { clock, day } from "./format.js";
+
 // `none` is why a step is skipped: nothing says it happened, which isn't proof that it didn't.
 export const STEPS = [
   { id: "plan", name: "Plan", none: "no plan file" },
@@ -59,3 +61,12 @@ export function whereOf(steps) {
   if (at === last && steps[last].ci?.state === "running") return { name: "Waiting on CI", isOn: false };
   return at < 0 ? { name: STEPS[last].name, isOn: false } : { name: nameOf(steps[at]), isOn: at < last };
 }
+
+// Since when it's at a step, in words: the clock for half a day, past midnight too, and then the day. Not for the last one: it's only at that while it
+// waits to be merged, which its state says.
+export const WORKED_ON = new Map(STEPS.slice(0, -1).map(({ id, name }) => [id, name]));
+const CLOCK_MS = 12 * 3_600_000;
+export const sinceSaid = (step, began, now = Date.now()) =>
+  began && WORKED_ON.has(step)
+    ? `${WORKED_ON.get(step)} since ${now - began < CLOCK_MS ? clock(began) : day(began, { now, within: true })}`
+    : null;

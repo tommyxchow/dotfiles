@@ -44,7 +44,7 @@ const HQ = {
   labels: { "tc.agent": "hq" },
   program: { agent: true, icon: "icons/claude.svg" },
 };
-const home = (agents, { hq = true, ...state } = {}) =>
+const home = (agents, { hq = true, cloud = [], ...state } = {}) =>
   homePage({
     panes: [PAGE],
     agents: [...agents, HQ].map(({ address }) => ({ address, pane: `pane-${address}` })),
@@ -57,7 +57,7 @@ const home = (agents, { hq = true, ...state } = {}) =>
         quiet: { kind: "clear", says: "Nothing needs you" },
         items: [],
       },
-      [WORK]: { at: Date.now() + 1000, agents, loose: [] },
+      [WORK]: { at: Date.now() + 1000, agents, loose: [], cloud },
     },
     exec: async () => ({ code: 1, stdout: "", stderr: "no" }),
     hc: async () => ({ code: 0, stdout: "", stderr: "" }),
@@ -205,11 +205,11 @@ test("eleven on half of my screen have every name on one line, since what's spar
     ...["Late parcels", "Search order", "Country taxes"].map((name) => [name, "review"]),
     ["Banner words", "uat"],
     ["Stock counts", "shipped"],
-  ].map(([name, now]) => agent(name, "working", at(now)));
+  ].map(([name, now], i) => ({ ...agent(name, "working", at(now)), ...(![1, 3, 5].includes(i) && { row: {} }) })); // Those have the cloud after it.
   const { places, rows } = laidIn(standsAt(all), 666, lineOf(), 60);
   assert.equal(rows.length, 2);
   for (const { agent, w } of places)
-    assert.ok(w - 2 * 7 >= Math.ceil(textPx(agent.name, 12) * 1.04), `${agent.name} has ${w}`);
+    assert.ok(w - 2 * 7 - (agent.row ? 16 : 0) >= Math.ceil(textPx(agent.name, 12) * 1.04), `${agent.name} has ${w}`);
 });
 
 test("two of them have room for a sentence beside steps with nobody, and Shipped isn't against Other", async () => {
@@ -387,7 +387,7 @@ test("those that need you stand first, as the cards that ask you have them", asy
   assert.equal(names(crew.line), "second,first,a,b,c,d,e");
   // Under the pointer each keeps its place, however it stands now.
   const now = [agent("first"), agent("second", "blocked"), agent("a", "blocked"), ...agents.slice(3)],
-    held = crewOf({ agents: now }, agents, asks);
+    held = crewOf({ agents: now }, { agents }, asks);
   assert.equal(names(held.line), names(crew.line));
 });
 
@@ -518,4 +518,104 @@ test("every step has its mark on the land also with nobody there, by day on a li
   const light = marks().map((name) => name.split("-"));
   assert.deepEqual(light.map(([id]) => id).toSorted(), ["build", "plan", "review", "shipped", "uat"]);
   assert.equal(new Set(light.map(([, by]) => by)).size, 1);
+});
+
+// One in the cloud, as the sidebar tells it.
+const inCloud = (name, step, more = {}) => ({
+  id: `cloud-${name}`,
+  cloud: true,
+  name,
+  goal: null,
+  started: Date.now() - 40 * 60_000,
+  repo: { host: "example.com", owner: "example", repo: "shop" },
+  branch: null,
+  url: `https://example.com/${name}`,
+  state: "running",
+  since: Date.now() - 12 * 60_000,
+  seen: Date.now(),
+  push: null,
+  pr: null,
+  stands: "working",
+  note: step && {
+    at: Date.now() - 60_000,
+    step,
+    since: Date.now() - 9 * 60_000,
+    done: [],
+    waits: false,
+    says: "Trying the banner",
+  },
+  ...more,
+});
+
+test("one in the cloud stands on the step it said, as its own animal with the cloud after its name, and opens in the browser", async () => {
+  const page = await home([agent("one")], { cloud: [inCloud("banner", "uat")] });
+  host.state.shared[WORN] = { "cloud-banner": "zebra" };
+  assert.deepEqual(line(page), ["one", "cloud-banner"]);
+  const its = find(page.draw(), "crew-cloud-banner");
+  assert.match(text(its), /^BannerTrying the banner$/);
+  assert.ok(findAll(its, (n) => /animal-zebra-/.test(n.arg ?? "")).length, "its own animal");
+  const clouds = (n) => findAll(n, (one) => one.kind === "svg" && /cloud\.svg$/.test(one.arg ?? "")).length;
+  assert.deepEqual([clouds(its), clouds(find(page.draw(), "crew-one"))], [1, 0]);
+  const { titles } = laidIn(
+    standsAt((await loadMod("tc-docs/home-cloud.js")).inCloud([inCloud("banner", "uat")])),
+    730,
+    lineOf(),
+  );
+  assert.deepEqual(
+    titles.filter(({ all }) => all.length).map(({ id }) => id),
+    ["uat"],
+  );
+  const opened = [];
+  let stopped = false;
+  page.cx.open_url = (url) => opened.push(url);
+  its.handlers.on_click({}, { ...page.cx, stop_propagation: () => (stopped = true) });
+  assert.deepEqual([opened, stopped], [["https://example.com/banner"], true]);
+  assert.match(text(find(page.draw(), "crew-cloud-banner")), /Opening…$/, "and says so");
+});
+
+test("one in the cloud that never said its step is only counted, and one of them that needs you is there in red", async () => {
+  const page = await home([agent("one")], {
+      cloud: [
+        inCloud("quiet", null),
+        inCloud("asks", null, { state: "needs", stands: "blocked" }),
+        inCloud("rests", null, { state: "idle", stands: "idle" }),
+      ],
+    }),
+    words = () => text(find(page.draw(), "agents-heading"));
+  assert.deepEqual(line(page), ["one", "cloud-asks"], "with the others that have no step");
+  assert.match(words(), /^Agents2 more in the cloud, no step yet/);
+  const name = findAll(find(page.draw(), "crew-cloud-asks"), (n) => text(n) === "Asks").at(-1);
+  assert.equal(style(name, "text_color"), theme().needs_count);
+  page.cx.open_url = () => {};
+  find(page.draw(), "crew-cloud-asks").handlers.on_click({}, { ...page.cx, stop_propagation() {} });
+  const after = findAll(find(page.draw(), "crew-cloud-asks"), (n) => text(n) === "Asks").at(-1);
+  assert.equal(style(after, "text_color"), theme().needs_count, "opening it is no answer");
+  const alone = await home([], { cloud: [inCloud("quiet", null)] });
+  assert.equal(find(alone.draw(), "agent-hq-card"), null, "that alone is the sidebar's to say");
+  const only = await home([], { cloud: [inCloud("banner", "build")] });
+  assert.deepEqual(line(only), ["cloud-banner"], "and one that's on a step is there with nobody here");
+});
+
+test("resting on one in the cloud opens the sidebar's card on it, and its right click has no menu of a session here", async () => {
+  const page = await home([], { cloud: [inCloud("banner", "build")] });
+  page.docs.rowMenu.handle = focus_handle();
+  Object.assign(page.it.cards, { on: "crew-cloud-banner", warm: true });
+  const card = text(find(page.draw(), "crew-cloud-banner-inside"));
+  assert.match(card, /in shop/);
+  assert.match(card, /Build since/, "at its step since then");
+  find(page.draw(), "crew-cloud-banner").handlers["on_mouse_down right"]({ position: { x: 5, y: 5 } }, page.cx);
+  assert.equal(find(page.draw(), "agent-session"), null);
+});
+
+test("one in the cloud you open while the pointer's there is calm at once, and isn't counted besides", async () => {
+  const { crewOf } = await loadMod("tc-docs/home-cards.js"),
+    { restSays } = await loadMod("tc-docs/home-cloud.js"),
+    row = (stands) => ({ id: "c1", name: "Refund email", stands, note: null, repo: null }),
+    { line } = crewOf({ agents: [], cloud: [row(null)] }, { agents: [], cloud: [row("blocked")] });
+  assert.deepEqual(
+    line.map(({ state }) => state),
+    ["idle"],
+  );
+  assert.equal(restSays([row(null)], line), null);
+  assert.equal(restSays([row(null)], []), "1 in the cloud, no step yet");
 });

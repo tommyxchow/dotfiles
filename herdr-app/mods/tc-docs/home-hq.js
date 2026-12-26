@@ -4,13 +4,15 @@
 // Pressing one goes to it, and resting on it opens the card with the rest. Nobody is left out: a step too full for one row stands in
 // more, and in a narrow pane the steps wrap like words, each row on land of its own.
 
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { WALK, character } from "./characters.js";
+import { openedCloud, opensIt } from "./home-cloud.js";
 import { MARKS, land, pastOf, roomPast } from "./home-land.js";
 import { menuOf, openedCard } from "./home-opened.js";
 import { goTo } from "./home-parts.js";
 import { AGENT_X, AGENT_Y, SMALL, WALKER, walkerOf } from "./home-style.js";
+import { CLOUD_ICON } from "./shared/cloud-row.js";
 import { appIcon } from "./shared/app-icon.js";
 import { hasMark } from "./shared/program-mark.js";
 import { bodyOf, overhead, poseOf, reporterOf, signAt } from "./shared/figure.js";
@@ -99,6 +101,9 @@ function namePx(lead) {
       .map((_, i) => 1 + Math.max(...[words.slice(0, i + 1), words.slice(i + 1)].map((half) => px(half.join(" "))))),
   );
 }
+// The cloud after the name of one there, and what's between them.
+const CLOUD = { px: 12, gap: 4 },
+  markPx = ({ row }) => (row ? CLOUD.gap + CLOUD.px : 0);
 // How much wider each column of a step would be with its names on one line.
 const wantsIn = ({ names, across, wide }) =>
   wide.map((had, i) =>
@@ -112,7 +117,7 @@ function shared(wants, spare) {
 // How wide one's name is, on two lines and on one. It's measured once a draw, since every way they could stand is tried.
 function nameOn(agent) {
   const { lead } = namesOf(agent.name, agent.address);
-  return { least: namePx(lead), whole: px(lead) };
+  return { least: namePx(lead) + markPx(agent), whole: px(lead) + markPx(agent) };
 }
 
 const sum = (list) => list.reduce((all, n) => all + n, 0);
@@ -248,9 +253,9 @@ const drawn = (t, agent, how) =>
     : [];
 
 // A line of the words under one. Its width is measured, and a rounded pixel less would cut it.
-const lineIn = (room) =>
+const lineIn = (room = null) =>
   div()
-    .w(room + 2)
+    .when(room !== null, (e) => e.w(room + 2))
     .h(NAME)
     .line_height(`${NAME}px`)
     .text_size(SMALL)
@@ -263,7 +268,7 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }, doing) {
   const { address, name, state, needs } = agent,
     { lead } = namesOf(name, address),
     room = w - 2 * ASIDE,
-    names = nameLines(lead, room),
+    names = nameLines(lead, room - markPx(agent)),
     now = doing(agent),
     { size, under } = walkerOf(agent),
     id = `crew-${address}`,
@@ -306,11 +311,19 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }, doing) {
       v_flex()
         .mt(GRASS + UNDER_LAND - FEET)
         .children(
-          names.map((words) =>
-            lineIn(room)
-              .map((e) => taskWords(t, e, { needs: needs ?? loud }))
-              .child(words),
-          ),
+          names.map((words, i) => {
+            const line = (el) => taskWords(t, el, { needs: needs ?? loud }).child(words);
+            return agent.row && i === names.length - 1
+              ? h_flex()
+                  .w(room + 2)
+                  .h(NAME)
+                  .gap(CLOUD.gap)
+                  .items_center()
+                  .justify_center()
+                  .child(line(lineIn().min_w(0)))
+                  .child(svg(CLOUD_ICON).size(CLOUD.px).flex_none().text_color(lookOf(t).faint))
+              : line(lineIn(room));
+          }),
         )
         .children(
           (now ? wordLines(now.words, SMALL, room, LINES - names.length) : []).map((words) =>
@@ -318,7 +331,7 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }, doing) {
           ),
         ),
     );
-  const card = openedCard(t, agent, view, id, Infinity); // As wide as it goes, since a place is narrow.
+  const card = agent.row ? openedCloud(t, agent, view, id) : openedCard(t, agent, view, id, Infinity); // As wide as it goes, since a place is narrow.
   return div()
     .id(`${id}-place`)
     .absolute()
@@ -331,13 +344,14 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }, doing) {
         .on_click((_e, cx) => {
           cx.stop_propagation();
           view.cards.hide(cx); // One about to open would come up over the session.
-          goTo(address);
+          if (agent.row) opensIt(view, agent, cx);
+          else goTo(address);
           cx.notify();
         })
         // It goes on to the page, which puts the menu where it hears the press was.
         .on_mouse_down("right", (e, cx) => {
           view.cards.hide(cx);
-          view.menu(menuOf(agent), e, cx);
+          if (!agent.row) view.menu(menuOf(agent), e, cx);
         })
         .child(view.cards.card(id, t, face, card.more, { below: true, width: card.wide, head: card.head, lights: id })),
     );
@@ -363,7 +377,7 @@ function title(t, { id, name, x, y, w, all }, inside) {
 
 // `doing` says what one of them is on, as `one` takes it.
 export function hqCard(t, view, room, doing) {
-  const { was, line: every } = view.crew,
+  const { lineWas: was, line: every } = view.crew,
     hq = terminals().find(isHq),
     inside = room - 2 * AGENT_X,
     row = lineOf(),

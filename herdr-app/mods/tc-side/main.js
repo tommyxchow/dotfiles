@@ -116,6 +116,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { BETWEEN, CELL, FOOT_UNDER, GLYPH, GROUP } from "./shared/folded.js";
 import { count } from "./shared/format.js";
 import { lineInset, sectionLine } from "./shared/gaps.js";
+import { standsNow } from "./shared/cloud-row.js";
 import { NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, TO_SEND, WORK, onHome } from "./shared/home-data.js";
 import { SETTLED } from "./shared/asked-settled.js";
 import { CLOSED } from "./shared/one-box.js";
@@ -361,6 +362,7 @@ export default class SheetSide extends View {
               agents,
               loose: this.sections.forHome(agents),
               reviews: this.sections.reviews.rows,
+              cloud: this.sections.cloud.rows.map((row) => ({ ...row, stands: standsNow(row) })),
               listed: this.sections.inSight(),
             };
           },
@@ -371,6 +373,7 @@ export default class SheetSide extends View {
                 : [
                     this.agents.states(),
                     ...this.sections.reviews.rows.map(({ id, state }) => `${id} ${state}`),
+                    ...this.sections.cloud.rows.map((row) => `${row.id} ${standsNow(row)} ${row.note?.step}`),
                     ...(this.sections.work.all ?? []).map(({ row, owner }) => `${row.id} ${row.state} ${owner}`),
                   ].join("|"),
             // What only an opened card has moves every few seconds, and that card looks for it by itself.
