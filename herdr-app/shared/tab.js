@@ -127,8 +127,9 @@ export function tabFace(tab, panes, live) {
   const nameOf = (pane) => paneName(pane, live.get(pane?.terminal));
   const doc = pageOn(lead)?.id === "docs" ? docIn(lead.pane, tab, own.length === 1) : null,
     asks = doc?.waits ?? 0;
-  // One named after its program was named by Herdr, not by anyone, and one named after its page by the page.
-  const given = tab.named && tab.name !== program?.name && !(own.some(pageOn) && gave(tab)),
+  // One named after its program was named by Herdr, not by anyone, and one named after its page or as Files by that.
+  const opened = program && own.some((pane) => PANELS.some(({ mod, name }) => mod === pane.mod && name === tab.name)),
+    given = tab.named && tab.name !== program?.name && !opened && !(own.some(pageOn) && gave(tab)),
     title = given ? null : doc?.title,
     name = given ? tab.name : title ? shortTitle(title) : nameOf(lead);
   const states = own.map((pane) => markOf(pane, live.get(pane.terminal))),
