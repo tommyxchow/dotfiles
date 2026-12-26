@@ -17,6 +17,9 @@ working=$(hc ls --json 2>/dev/null | jq -er --arg me "$HC_TERMINAL_ID" '[.termin
   | select(.status == "working" or (.status == null and (.agent // "" | test("^(claude|opencode|codex)")) and (.turn // 0) == 0))
   | .name // .address] | join(", ")' 2>/dev/null | tr -d '\r'; exit "${PIPESTATUS[1]}") || stay "hc didn't say what is at work"
 [ -z "$working" ] || stay "$working is at work"
+# hc lists only what runs in Herdr.
+working=$(node "$(dirname "$0")/own-sessions.mjs" outside 2>/dev/null </dev/null | tr -d '\r'; exit "${PIPESTATUS[0]}") || stay "what is at work outside Herdr can't be read"
+[ -z "$working" ] || stay "${working//$'\n'/, } is at work"
 quiet=$(untouched)
 [ "${quiet:-0}" -ge 600 ] 2>/dev/null || stay "a key or the mouse was used in the last ten minutes, or that can't be read"
 

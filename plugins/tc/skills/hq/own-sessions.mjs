@@ -6,6 +6,8 @@
 //                              say, 3 while one may still have news, 1 with none, 2 when it can't tell
 //   own-sessions.mjs list      all of them and how each stands, for pickup.sh and a status, and any computer that can't be reached
 //   own-sessions.mjs working   the names of those at work, for reminders.sh
+//   own-sessions.mjs outside   the names of those outside Herdr that work, however long, or don't say, for sleep-now.sh. Exit 2 when
+//                              it can't tell
 //
 // Any agent in Herdr comes from `hc ls`, also on a computer added with `hc machine add`, as `<computer>/t3`. Claude Code's sessions
 // outside Herdr come from `claude agents --json`, its supported way to read them from a script
@@ -103,6 +105,14 @@ function ownIn({ sessions, terminals, details, session }) {
     .map((one) => ({ ...one, state: STATES[one.status] ?? "unknown" }));
 }
 
+// What runs outside Herdr for all anyone can prove, which is what a sleeping computer would stop: a name or a folder that fits is no proof,
+// only the process `hc get` gave for a terminal here that still runs.
+function outsideIn({ sessions, terminals, details, session }) {
+  const live = terminals.filter((k) => !k.address.includes("/") && (k.state ?? "live") === "live"),
+    pids = new Set(live.flatMap((k) => details[k.address]?.foreground?.pid ?? []));
+  return sessions.filter((s) => s.sessionId !== session && !pids.has(s.pid));
+}
+
 // A chat can title itself, so its name is one short line and never more.
 const clean = (words) => {
   const line = String(words ?? "")
@@ -129,11 +139,7 @@ const computer = {
   me: process.env.HC_TERMINAL_ID,
   session: process.env.CLAUDE_CODE_SESSION_ID,
   now: () => Date.now(),
-  // Where Claude Code isn't installed there are none.
-  sessions: async () => {
-    const found = await json("claude", "agents", "--json", "--all");
-    return found === undefined ? [] : found;
-  },
+  sessions: () => json("claude", "agents", "--json", "--all"),
   terminals: () => json("hc", "ls", "--json"),
   details: (address) => json("hc", "get", address, "--json"),
   notes() {
@@ -157,9 +163,11 @@ const fail = (why, code) => {
 };
 
 export async function main([command], world = computer) {
-  if (!["wait", "list", "working"].includes(command))
-    return fail("use it as own-sessions.mjs wait | list | working", 64);
-  const [sessions, listed] = await Promise.all([world.sessions(), world.terminals()]);
+  if (!["wait", "list", "working", "outside"].includes(command))
+    return fail("use it as own-sessions.mjs wait | list | working | outside", 64);
+  const [found, listed] = await Promise.all([world.sessions(), world.terminals()]);
+  // Where Claude Code isn't installed there are none. It is where HQ is one of its sessions, though this can't find it.
+  const sessions = found === undefined && !(command === "outside" && world.session) ? [] : found;
   if (!Array.isArray(sessions) || !Array.isArray(listed?.terminals)) return fail("claude or hc didn't answer", 2);
   const terminals = listed.terminals.filter((k) => isAgent(k) && k.address !== world.me),
     // `hc get` takes a child's news from the wait, so none of HQ's is asked.
@@ -180,6 +188,11 @@ export async function main([command], world = computer) {
   if (command === "working") {
     for (const one of own)
       if (one.state === "working" && !one.isLost && !isOld(standing(one))) world.say(clean(one.name) || "no name");
+    return 0;
+  }
+  if (command === "outside") {
+    for (const { name, state, status } of outsideIn({ sessions, terminals, details, session: world.session }))
+      if (["working", undefined].includes(STATES[state ?? status])) world.say(clean(name) || "no name");
     return 0;
   }
   let later = false;
