@@ -649,6 +649,11 @@ export function pushesFrom(runs) {
         branch: shown.headBranch,
         title: shown.displayTitle,
         state,
+        // A push can still be running after the workflow that failed last time has passed.
+        workflows: checks.map((check) => ({
+          name: check.workflowName,
+          state: checksState([check]),
+        })),
         ...(shown.where?.length && { where: shown.where }),
         ...(checks.some((check) => check.nightly && check.conclusion === "FAILURE") && { nightly: true }),
         url: shown.url,

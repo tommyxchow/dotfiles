@@ -127,13 +127,31 @@ function prStateOf(pr, now) {
 const WAITS = new Set(["running", "open", "rereview", "approved"]);
 export const isPending = (state) => WAITS.has(state);
 
-// The failed runs with a newer push of their branch in CI, by address. Each repo's pushes are the newest first.
+// Pushes come newest first. Older cached pushes have only the branch result.
+function followRuns() {
+  const passed = new Set(),
+    running = new Set();
+  return ({ branch, workflows, state, nightly }) => {
+    const runs = workflows ?? [{ name: "", state }];
+    const key = (run) => `${branch} ${run.name}`;
+    const failures = runs.filter((run) => run.state === state && FAILURES.has(state));
+    const open = failures.filter((run) => nightly || !passed.has(key(run)));
+    const testing = open.some((run) => running.has(key(run)));
+    for (const run of runs) {
+      if (run.state === "passed") passed.add(key(run));
+      if (run.state === "running") running.add(key(run));
+    }
+    return { testing, cleared: failures.length > 0 && !open.length };
+  };
+}
+
+// The failed runs with the same workflow running again, by address.
 export const testedAgain = ({ repos = {} } = {}) =>
   Object.values(repos).flatMap(({ pushes = [] }) => {
-    const testing = new Set();
-    return pushes.flatMap(({ state, branch, url }) => {
-      if (state === "running") testing.add(branch);
-      return FAILURES.has(state) && testing.has(branch) ? [url] : [];
+    const follow = followRuns();
+    return pushes.flatMap((push) => {
+      const { testing } = follow(push);
+      return FAILURES.has(push.state) && testing ? [push.url] : [];
     });
   });
 
@@ -210,7 +228,7 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now, quiet 
       pushes.some((one) => one.main && one.sha === push.sha);
     // A pull request says what its branch's pushes would.
     const inReview = new Set(prs.map((pr) => pr.branch)),
-      testing = new Set(),
+      follow = followRuns(),
       settledBy = new Set(),
       passed = new Set(),
       later = new Set(),
@@ -219,9 +237,9 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now, quiet 
       if (inReview.has(push.branch)) continue;
       const own = made.get(commitIn(repo, push.sha)),
         mine = own && `${own.checkout.at.checkout} ${push.branch}`;
-      // Once a later push passed, everything in the ones before it did too, but for what only the nightly run tests.
-      const old = now - push.at >= (push.state === "passed" ? PASSED_MS : FAILED_MS),
-        settled = passed.has(push.branch) && !push.nightly;
+      const { testing, cleared } = follow(push),
+        old = now - push.at >= (push.state === "passed" ? PASSED_MS : FAILED_MS),
+        settled = FAILURES.has(push.state) ? cleared : passed.has(push.branch) && !push.nightly;
       // What a session put on the main branch is still what it shipped after others pushed: with nothing wrong left of it once one of
       // those passed, and with no word of CI where GitHub had no machine or a newer push took its place, which nothing else would say.
       const replaced = push.state === "stopped" && later.has(push.branch),
@@ -237,7 +255,6 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now, quiet 
         (settled || old || (["stopped", "unrun"].includes(push.state) && later.has(push.branch)));
       if (push.state === "passed") passed.add(push.branch);
       later.add(push.branch);
-      if (push.state === "running") testing.add(push.branch);
       // The last failure on a branch says how it stands, so one before it that's no session's here goes with it, dismissed or not. And one on
       // a branch with no folder here was only to try something, unless a session here pushed it.
       const isFailure = FAILURES.has(push.state) && !settled;
@@ -273,11 +290,7 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now, quiet 
       });
       const row = rows.at(-1);
       if (FAILURES.has(row.state))
-        row.failure = failureOf(
-          repo,
-          { ...push, main: onMain(push), testing: testing.has(push.branch) },
-          own?.checkout,
-        );
+        row.failure = failureOf(repo, { ...push, main: onMain(push), testing }, own?.checkout);
     }
   }
   for (const checkout of checkouts) {

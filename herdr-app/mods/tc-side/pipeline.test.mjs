@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { pushesFrom } from "../../badge.mjs";
 import {
   host,
+  icons,
   changeShown,
   loadMod,
   find,
@@ -732,6 +734,33 @@ test("the failed runs with a newer push of their branch in CI are told", () => {
   assert.deepEqual(testedAgain({}), []);
 });
 
+test("a newer check clears its failure even while mac queues, and only a running check keeps it under test", () => {
+  const run = (headSha, workflowName, status, conclusion, minutes = 1) => ({
+    headSha,
+    headBranch: "main",
+    workflowName,
+    status,
+    conclusion,
+    displayTitle: `add ${headSha}`,
+    url: `https://github.com/me/app/actions/runs/${headSha}-${workflowName}`,
+    createdAt: new Date(NOW - minutes * MIN).toISOString(),
+    updatedAt: new Date(NOW).toISOString(),
+  });
+  const failed = run("e0e4c2219", "check", "completed", "failure", 5),
+    mac = run("fa6f6b86e", "mac", "queued", null);
+  const seen = (...runs) => {
+    const pushes = pushesFrom([...runs, failed]);
+    return [
+      told({ pushes }).flatMap((row) => (row.failure ? [row.failure.testing] : [])),
+      testedAgain({ repos: { app: { pushes } } }),
+    ];
+  };
+  assert.deepEqual(seen(mac, run("fa6f6b86e", "check", "in_progress", null)), [[true], [failed.url]]);
+  assert.deepEqual(seen(mac, run("fa6f6b86e", "check", "completed", "success")), [[], []]);
+  assert.deepEqual(seen(mac), [[false], []]);
+  assert.deepEqual(seen(run("fa6f6b86e", "mac", "completed", "success")), [[false], []]);
+});
+
 test("a failure knows its run, its folder here, and whether a newer push is being tested", () => {
   const [row] = told({
     folders: { "/code/idle": folder("/code/idle", { main: "/code/app", branch: "x" }) },
@@ -744,6 +773,14 @@ test("a failure knows its run, its folder here, and whether a newer push is bein
   );
   const [one] = told({ prs: [pr(1, "open", { ci: "failed", run: "https://ci/run-1" })] });
   assert.deepEqual([one.failure.url, one.failure.number, one.failure.main], ["https://ci/run-1", 1, false]);
+});
+
+test("only the Failed heading has the crossed circle, including for cancelled runs", async () => {
+  for (const state of ["failed", "stopped"]) {
+    const { row } = await sidebar(() => answer([fresh("a", state)]));
+    assert.ok(icons(row("section-pushes")).includes("circle-x.svg"));
+    assert.ok(!icons(row("work-push-/code/app/.git-main-a")).includes("circle-x.svg"));
+  }
 });
 
 test("a right click on a failed push offers what its row does, with Dismiss gone once it's dismissed", async () => {

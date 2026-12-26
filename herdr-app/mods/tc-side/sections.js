@@ -831,11 +831,14 @@ export class Sections {
           .h(ROW + 2)
           .gap(GAP)
           .items_center()
-          .child(
-            iconFirst(
-              svg(markOf(row))
-                .size(ICON)
-                .text_color(has.on ? t.muted : hueOf(t, row)),
+          .when(!row.number, (line) => line.pl(ICON + GAP))
+          .when(row.number, (line) =>
+            line.child(
+              iconFirst(
+                svg(markOf(row))
+                  .size(ICON)
+                  .text_color(has.on ? t.muted : hueOf(t, row)),
+              ),
             ),
           )
           .child(nameWords(t, row.name, !has.on, id).flex_1())
