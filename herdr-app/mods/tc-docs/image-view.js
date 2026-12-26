@@ -656,7 +656,11 @@ export class ImageView {
                 home && !this.from,
               )
                 .when(Boolean(shape) && holds?.kind !== "grab", (e) => e.cursor_crosshair())
-                .child(image(path).size_full().rounded(7))
+                .child(
+                  image(path)
+                    .size_full()
+                    .rounded(corner - 1),
+                )
             : div()
                 .w_full()
                 .h(this.room.height)
@@ -668,7 +672,7 @@ export class ImageView {
                     ? image(path)
                         .max_w(room.width - 48)
                         .max_h(this.room.height - 48)
-                        .rounded(7)
+                        .rounded(corner - 1)
                     : this.loading
                       ? waitingIn(t, this.waits && fitted(this.waits, this.room))
                       : div()
@@ -734,11 +738,11 @@ export class ImageView {
               .absolute()
               .top(12)
               .right(12)
-              .rounded(corner + 2)
+              .rounded(box)
               .border_1()
               .border_color(rim)
               .bg(t.popover)
-              .p(1),
+              .p(FLOAT_PAD),
           ).child(button("zoomed-x", "x", { title: "Close", keys: ["Esc"] }, close)),
         )
         // The zoom stays there, dimmed, for a picture that can't be shown, so the arrows hold still.

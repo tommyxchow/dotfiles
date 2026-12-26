@@ -25,7 +25,6 @@ import { pretty } from "./shared/pretty.js";
 const GOES = { duration: 240, easing: "ease-out" },
   GONE_MS = GOES.duration + 80; // When the one that left isn't drawn any more, with room for a late frame.
 const APART = 12, // Between two pictures on the track.
-  ROUND = 8, // The room's corner, and that of a picture's edge.
   RIM = 4, // Enough to reach the tip of such a corner.
   INSET = 12;
 const SMALL = 36, // How tall a small picture is, and how wide at least and at most.
@@ -95,28 +94,28 @@ const smallSize = (size) => {
 // Herdr cuts what slides out of the room off along straight lines, so a picture's corners were sharp for as long as a slide took. So the edge
 // it's cut at has round ones of its own meanwhile, as pieces of a ring in the color that's around it: just the corners, since the pictures
 // can be of different heights and the rest of a ring would cross the other one.
-const RING_AROUND = 2 * (ROUND + RIM);
-const corner = (color, right, bottom) => {
-  const from = (far) => (far ? ROUND + RIM - RING_AROUND : -RIM);
+const corner = (round, color, right, bottom) => {
+  const whole = 2 * (round + RIM),
+    from = (far) => (far ? round + RIM - whole : -RIM);
   return div()
     .absolute()
     .map((e) => (right ? e.right(0) : e.left(0)))
     .map((e) => (bottom ? e.bottom(0) : e.top(0)))
-    .size(ROUND)
+    .size(round)
     .overflow_hidden()
     .child(
       div()
         .absolute()
         .left(from(right))
         .top(from(bottom))
-        .size(RING_AROUND)
-        .rounded(ROUND + RIM)
+        .size(whole)
+        .rounded(round + RIM)
         .border(RIM)
         .border_color(color),
     );
 };
 // Those of what's `high` in the middle of the room, at its one side or at both.
-const corners = (id, room, high, color, sides) =>
+const corners = (id, room, high, round, color, sides) =>
   h_flex()
     .id(id)
     .absolute()
@@ -130,7 +129,7 @@ const corners = (id, room, high, color, sides) =>
         .relative()
         .w(room.wide)
         .h(high)
-        .children(sides.flatMap((right) => [corner(color, right, false), corner(color, right, true)])),
+        .children(sides.flatMap((right) => [corner(round, color, right, false), corner(round, color, right, true)])),
     );
 export class Groups {
   constructor() {
@@ -292,14 +291,14 @@ export class Groups {
           : { wide: room.wide - 2, high: room.high - 2 };
       return div()
         .flex_none()
-        .rounded(ROUND)
+        .rounded(lookOf(t).corner)
         .border_1()
         .border_color(t.border)
         .child(
           image(path)
             .w(wide)
             .h(high)
-            .rounded(ROUND - 1),
+            .rounded(lookOf(t).corner - 1),
         );
     };
     const cell = (pos, name) =>
@@ -333,6 +332,7 @@ export class Groups {
           `cut-${key}-${i}-${ways.map((by) => (by > 0 ? "right" : "left")).join("-")}`,
           room,
           high,
+          lookOf(t).corner,
           around,
           ways.map((by) => by > 0),
         );
@@ -351,7 +351,7 @@ export class Groups {
           .flex_none()
           .w(room.wide)
           .h(room.high)
-          .rounded(ROUND)
+          .rounded(lookOf(t).corner)
           .overflow_hidden()
           .when(tinted, (e) => e.bg(lookOf(t).over))
           // Herdr opens a picture that's out of sight, and hands it to the graphics card only as it comes in, which stops the window for 50 to 70ms
@@ -379,7 +379,9 @@ export class Groups {
           )
           .children(slide.left.length ? [cut(index, slide.by)] : [])
           .children(
-            slide.left.length && tinted ? [corners(`round-${key}`, room, room.high, ground, [false, true])] : [],
+            slide.left.length && tinted
+              ? [corners(`round-${key}`, room, room.high, lookOf(t).corner, ground, [false, true])]
+              : [],
           )
       );
     };
@@ -463,18 +465,18 @@ export class Groups {
             .relative()
             .flex_none()
             .p(1)
-            .rounded(6)
+            .rounded(lookOf(t).corner)
             .border(2)
             .border_color(on ? t.foreground : "#00000000")
             .hover((s) => (on ? s : s.border_color(t.dim)))
             .child(
               // At its full colors, since the light is often what they differ in, with an edge so a dark one doesn't run into the page.
               div()
-                .rounded(4)
+                .rounded(lookOf(t).corner - 3)
                 .border_1()
                 .border_color(t.border)
                 .bg(t.selected)
-                .child((copy ? image(copy).rounded(3) : div()).w(wide - 2).h(high - 2)),
+                .child((copy ? image(copy).rounded(lookOf(t).corner - 4) : div()).w(wide - 2).h(high - 2)),
             )
             .children(
               clip

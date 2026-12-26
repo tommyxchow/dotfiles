@@ -688,7 +688,7 @@ export class Calendar {
               .h(18)
               .justify_center()
               .items_center()
-              .rounded(9)
+              .rounded_full()
               .bg(t.foreground)
               .text_color(t.background)
               .text_size(SMALL)
@@ -720,7 +720,7 @@ export class Calendar {
       .px(REACH)
       .when(beside, (el) => el.pr(REACH + HOURS_WIDE + BESIDE))
       .when(keyed, (el) => el.bg(t.hover))
-      .rounded(6)
+      .rounded(lookOf(t).corner)
       .py(6);
     return div()
       .relative()
@@ -729,7 +729,7 @@ export class Calendar {
       .child(this.name(t, { day, start, name }, narrow, over))
       .child(
         (opens
-          ? lit(t, id, words, { radius: 6 })
+          ? lit(t, id, words)
               .cursor_pointer()
               .on_click(() => this.page.onPage((cx) => press(cx)))
           : words
@@ -787,7 +787,7 @@ export class Calendar {
   }
   name(t, { day, start, name }, narrow, over) {
     const [month, number] = longDay(start).split(", ")[1].split(" ");
-    return lit(t, `activity-on-${day}`, narrow ? h_flex().gap(8).items_baseline() : v_flex(), { radius: 6 })
+    return lit(t, `activity-on-${day}`, narrow ? h_flex().gap(8).items_baseline() : v_flex())
       .absolute()
       .left(-8)
       .top(narrow ? over - LEAD_LINE - 7 : over - 6)

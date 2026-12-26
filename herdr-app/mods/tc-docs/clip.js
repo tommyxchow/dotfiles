@@ -10,8 +10,9 @@ import * as fs from "fs/promises";
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { iconButton } from "./shared/buttons.js";
+import { FLOAT_TALL, floatCorner } from "./shared/float-bar.js";
 import { figures } from "./shared/figures.js";
-import { TEXT, dress, lookOf, raised } from "./shared/look.js";
+import { FLOAT_PAD, TEXT, dress, lookOf, raised, shortCorner } from "./shared/look.js";
 import { isStill } from "./shared/motion.js";
 import { openOrSay } from "./shared/open-file.js";
 import { helperOnPc, linux, seenOnPc } from "./shared/where.js";
@@ -24,7 +25,8 @@ const PIECE_MS = (1000 * PIECE) / FPS,
   HOME = () => appHome().replace(/\\/g, "/"),
   SCRIPT = "tc-docs/clip.mjs";
 const PLAY = 64,
-  INSET = 12;
+  INSET = 12,
+  CHIP = 24;
 
 // A video's first frame as a picture for the page, in a folder of Herdr's, and what's known of the video.
 export async function firstFrame(path, folder) {
@@ -77,7 +79,15 @@ export class Clips {
       .on_mouse_down("right", (e, cx) => menu({ id, path: "", file: clip.file }, e, cx))
       .child(
         on
-          ? div().absolute().top(0).left(0).w(wide).h(high).rounded(7).overflow_hidden().child(this.now.view)
+          ? div()
+              .absolute()
+              .top(0)
+              .left(0)
+              .w(wide)
+              .h(high)
+              .rounded(lookOf(t).corner - 1)
+              .overflow_hidden()
+              .child(this.now.view)
           : h_flex()
               .id(`clip-play-${id}`)
               .absolute()
@@ -114,10 +124,10 @@ const chip = (t, words) =>
     .absolute()
     .left(INSET)
     .bottom(INSET)
-    .h(24)
+    .h(CHIP)
     .px(8)
     .items_center()
-    .rounded(6)
+    .rounded(shortCorner(t, CHIP))
     .bg(t.popover)
     .text_size(TEXT)
     .text_color(t.foreground)
@@ -241,12 +251,17 @@ export class Clip extends View {
       { wide, high } = this.own,
       t = dress(theme());
     if (!wide) return div();
-    const all = (path) => image(path).rounded(7).w(wide).h(high),
+    const all = (path) =>
+        image(path)
+          .rounded(lookOf(t).corner - 1)
+          .w(wide)
+          .h(high),
       layer = (name) => div().id(name).absolute().top(0).left(0),
       paused = held || this.stopping,
       total = this.count ?? Math.ceil((this.clip.seconds * 1000) / PIECE_MS),
       done = Math.min(1, (at + 1) / total);
-    const button = (id, icon, tip, press) => iconButton(id, `mods/tc-docs/${icon}.svg`, true, t, press, tip, 6);
+    const button = (id, icon, tip, press) =>
+      iconButton(id, `mods/tc-docs/${icon}.svg`, true, t, press, tip, floatCorner(t));
     return div()
       .id("clip")
       .relative()
@@ -284,11 +299,13 @@ export class Clip extends View {
           .left(INSET)
           .right(INSET)
           .bottom(INSET)
-          .h(36)
-          .px(6)
+          .h(FLOAT_TALL)
+          .px(FLOAT_PAD)
           .gap(8)
           .items_center()
-          .rounded(8)
+          .rounded(lookOf(t).box)
+          .border_1()
+          .border_color(lookOf(t).rim)
           .bg(t.popover)
           .map(raised.tip)
           .cursor_default()

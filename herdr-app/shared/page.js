@@ -6,7 +6,7 @@ import { div, image, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, TextView, Scrollbar } from "gpui-base";
 import { checking, settings, theme, window as app } from "herdr";
 import { listOf, columnsOf, headless, literal, cells, codeOf, plain, wordsOf, FILLER } from "./markdown.js";
-import { textButton, toggleButton } from "./buttons.js";
+import { shortButton, textButton, toggleButton } from "./buttons.js";
 import { forTheme } from "./doc-images.js";
 import { CodeColors, drawColors } from "./code-colors.js";
 import { codeBeside, codeFont, codeWords, codeWordsPx } from "./code-font.js";
@@ -18,7 +18,7 @@ import { curly, curlyHeading, exactly, heldWords, neat } from "./quotes.js";
 import { SERIFS, facesOf } from "./serifs.js";
 import { linkTips } from "./link-spots.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
-import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, UI_FONT, lookOf, nested, seenOver } from "./look.js";
+import { TEXT, ROW, ICON, FLOAT_PAD, UI_FONT, lookOf, seenOver } from "./look.js";
 import { OVER, PULSE } from "./skeleton.js";
 import { tipOn, tipRoom } from "./tip.js";
 import { hushed } from "./quiet.js";
@@ -62,14 +62,13 @@ export const AROUND_IMAGE = 150; // What a wide picture leaves of the page's hei
 // corner is painted over with the page's color and a rounded edge goes on top, in place of the square
 // one, which is cut off: Herdr's border color is see-through, so a line over another is stronger
 // than the corners. The edge is drawn twice to stand out. Herdr's `window` shadows the global one.
-const ROUND = 8,
-  corner = (x, y) =>
-    PathBuilder.fill()
-      .move_to(x, y)
-      .line_to(x ? 0 : "100%", y)
-      .curve_to(x, y ? 0 : "100%", x, y)
-      .close()
-      .build();
+const corner = (x, y) =>
+  PathBuilder.fill()
+    .move_to(x, y)
+    .line_to(x ? 0 : "100%", y)
+    .curve_to(x, y ? 0 : "100%", x, y)
+    .close()
+    .build();
 /** @type {["top" | "bottom", "left" | "right", import("gpui-kit").Path][]} */
 const CORNERS = [
   ["top", "left", corner(0, 0)],
@@ -78,18 +77,20 @@ const CORNERS = [
   ["bottom", "left", corner(0, "100%")],
 ];
 const edges = (t) =>
-  [0, 1].map(() => div().absolute().top(0).left(0).size_full().rounded(ROUND).border_1().border_color(t.border));
+  [0, 1].map(() =>
+    div().absolute().top(0).left(0).size_full().rounded(lookOf(t).box).border_1().border_color(t.border),
+  );
 // It hides what is behind it, since a wide one can pass over the contents list as that fades.
 // `cut` is how much of its top goes, its own edge and all, and `page` the color it's on.
 const rounded = (t, child, cut = 1, page = t.background) =>
   div()
     .relative()
-    .rounded(ROUND)
+    .rounded(lookOf(t).box)
     .bg(page)
     .child(div().overflow_hidden().child(div().m(-1).mt(-cut).child(child)))
     .children(
       CORNERS.map(([y, x, shape]) =>
-        div().absolute()[y](0)[x](0).size(ROUND).child(globalThis.window.paint_path(shape, page).size_full()),
+        div().absolute()[y](0)[x](0).size(lookOf(t).box).child(globalThis.window.paint_path(shape, page).size_full()),
       ),
     )
     .children(edges(t));
@@ -138,7 +139,7 @@ export const pictureBlock = (t, id, wide, high, shows) =>
         .id(`waits-${id}-pulse`)
         .size_full()
         // Lighter than a bar, since it's many times as large.
-        .child(div().size_full().rounded(8).bg(t.selected).opacity(0.6))
+        .child(div().size_full().rounded(lookOf(t).corner).bg(t.selected).opacity(0.6))
         .when(shows && !isStill(), (e) => e.loop("opacity", PULSE)),
     );
 
@@ -405,9 +406,8 @@ const CODE_PAD = 13,
   CODE_CUT = 12, // How much of that space is cut off.
   CODE_LINE = 1.6,
   CLEAR = "#00000000",
-  STRIP_IN = 4,
+  STRIP_IN = 4, // How far its buttons are in from its top and end, where a row's own corner fits the box's.
   STRIP = ROW + 2 * STRIP_IN,
-  STRIP_ROUND = nested(ROUND, STRIP_IN), // How far its buttons are in from its top and end, and their corners.
   NAME_LEAST = 56; // Enough of a name to know it by, before a long button takes the rest.
 const AROUND_MATCH = 40; // About five letters on each side, so a match isn't against the edge.
 const SCROLLS = 6; // Under the last line of one that scrolls, so its bar isn't on the words.
@@ -532,16 +532,7 @@ function codeBox(
     )
     .when(Boolean(act), (e) =>
       e.child(
-        textButton(
-          `type-${id}`,
-          div().min_w(0).truncate().child(act.label),
-          t,
-          act.click,
-          null,
-          false,
-          true,
-          STRIP_ROUND,
-        )
+        textButton(`type-${id}`, div().min_w(0).truncate().child(act.label), t, act.click, null, false, true)
           .flex_shrink(1)
           .min_w(0)
           .map(tipOn(t, `type-${id}`, act.tip)),
@@ -560,13 +551,10 @@ function codeBox(
             cx.notify();
           },
           false,
-          STRIP_ROUND,
         ).when(!wrap.on, (b) => b.text_color(t.dim)),
       ),
     )
-    .when(Boolean(copy), (e) =>
-      e.child(copyButton(t, `copy-${id}`, { ...copy, on: true, box: ROW, radius: STRIP_ROUND }, "Copy")),
-    );
+    .when(Boolean(copy), (e) => e.child(copyButton(t, `copy-${id}`, { ...copy, on: true, box: ROW }, "Copy")));
   return rounded(t, v_flex().p(1).child(strip).child(code), 1, page);
 }
 // A line of code that is one step for the reader, like words to say to a session: the words as they'd
@@ -605,7 +593,7 @@ function stepRow(t, id, block, width, { copy, act, command: isCommand }, marks, 
     .gap(4)
     .items_center()
     .when(Boolean(act), (e) =>
-      e.child(copyButton(t, `copy-${id}`, { ...copy, on: true, radius: FLOAT_RADIUS }, "Copy")).child(
+      e.child(copyButton(t, `copy-${id}`, { ...copy, on: true }, "Copy")).child(
         textButton(`type-${id}`, div().min_w(0).truncate().child(act.label), t, act.click, null, false, true)
           .flex_shrink(1)
           .min_w(0)
@@ -628,7 +616,7 @@ function stepRow(t, id, block, width, { copy, act, command: isCommand }, marks, 
   const box = (under ? v_flex().pt(8).gap(6) : h_flex().gap(12).items_center().py(FLOAT_PAD))
     .pr(FLOAT_PAD)
     .pl(CODE_PAD)
-    .rounded(CARD_RADIUS)
+    .rounded(lookOf(t).box)
     .border_1()
     .border_color(t.border)
     .bg(t.hover);
@@ -880,12 +868,12 @@ export function drawPiece(
               div()
                 .id(`frame-${id}`)
                 .flex_none()
-                .rounded(8)
+                .rounded(lookOf(t).corner)
                 .border_1()
                 .border_color(t.border)
                 .when(away, (e) => e.opacity(0))
                 .when(Boolean(pressPicture), (e) => e.on_mouse_down("left", (e) => pressPicture(e.bounds)))
-                .child(drawn(path, size, size ? shown : wide - 2).rounded(7)),
+                .child(drawn(path, size, size ? shown : wide - 2).rounded(lookOf(t).corner - 1)),
               {
                 id,
                 path,
@@ -1015,25 +1003,11 @@ export function drawPiece(
 // Beside a title it grows with the letters, or it would look like a speck there.
 // `among` is for one in a row with other buttons, which is as dark as they are.
 export const besideTitle = (size) => ({ icon: Math.round(size / 1.5), box: Math.round(size / 1.5) + 12 });
-export function copyButton(
-  t,
-  id,
-  { on = true, done, click, icon = ICON, box = BUTTON, radius = undefined, among = false },
-  tip,
-  side,
-) {
-  return lit(t, id, div(), { radius })
-    .size(box)
-    .flex_none()
-    .flex()
-    .items_center()
-    .justify_center()
-    .cursor_pointer()
+export function copyButton(t, id, { on = true, done, click, icon = ICON, box = BUTTON, among = false }, tip, side) {
+  return shortButton(t, id, box, done ? { color: t.finished, over: t.finished } : { color: among ? t.muted : t.dim })
     .opacity(on || done ? 1 : 0)
     .transition("opacity", 120)
-    .text_color(done ? t.finished : among ? t.muted : t.dim)
     .map(tipOn(t, id, done ? "Copied" : tip, side))
-    .hover((s) => s.text_color(done ? t.finished : t.foreground))
     .on_click((_e, cx) => {
       cx.stop_propagation();
       click(cx);

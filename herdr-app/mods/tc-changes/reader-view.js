@@ -41,7 +41,7 @@ import { statusColor } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
 import { codeWords, codeWordsPx } from "./shared/code-font.js";
 import { floatBar, floatCorner, floatSteps } from "./shared/float-bar.js";
-import { CARD_RADIUS, TEXT, ROW, ICON, UI_FONT, lookOf } from "./shared/look.js";
+import { TEXT, ROW, ICON, UI_FONT, lookOf } from "./shared/look.js";
 import { bar, block, fainter } from "./shared/skeleton.js";
 import { foldArrow, gapArrow, lights, putOut } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
@@ -1155,10 +1155,10 @@ export class Reader {
         ),
       )
       .child(div().h(44))
-      .child(fainter(div(), 3).child(block(t, column, 36, CARD_RADIUS)))
+      .child(fainter(div(), 3).child(block(t, column, 36, lookOf(t).box)))
       .child(div().h(14))
       .child(fainter(div(), 4).child(bar(t, 120, TEXT, 26)))
-      .child(fainter(div(), 5).child(block(t, column, 150, CARD_RADIUS)));
+      .child(fainter(div(), 5).child(block(t, column, 150, lookOf(t).box)));
   }
 
   // Where the page's words are from.

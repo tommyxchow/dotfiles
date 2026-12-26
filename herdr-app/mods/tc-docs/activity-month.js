@@ -318,7 +318,7 @@ export class Month {
                         .px(7)
                         .ml(-7)
                         .items_center()
-                        .rounded(10)
+                        .rounded_full()
                         .bg(t.foreground)
                         .text_color(t.background)
                         .font_semibold()

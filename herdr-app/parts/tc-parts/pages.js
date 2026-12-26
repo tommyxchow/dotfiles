@@ -2,7 +2,7 @@
 // page's state is a line: what it shows, how big it is, what the made-up computer has, and what to do to the panel once it's open.
 
 import Ask from "./ask/main.js";
-import { quiet } from "./sink-world.js";
+import { quiet, world } from "./sink-world.js";
 import Changes from "./changes/main.js";
 import Docs from "./docs/main.js";
 import Files from "./files/main.js";
@@ -122,7 +122,11 @@ const SIDEBAR = {
 
 // ---- the pages Docs has
 
-const docs = (says, [w, h], { page = null, does = [], world, then, like = () => null, waited, tells, ...more } = {}) =>
+const docs = (
+  says,
+  [w, h],
+  { page = null, does = [], world, then, like = () => null, waited, tells, once, ...more } = {},
+) =>
   page_(says, [w, h], {
     world: () => ({
       focused: { space: "shop", tab: "t-docs", pane: "p-docs", terminal: null, cwd: null, shown: null, agent: null },
@@ -152,6 +156,7 @@ const docs = (says, [w, h], { page = null, does = [], world, then, like = () => 
       if (waited) it.home.awake = 0; // It's been up for a while.
       tells?.(it);
       for (const command of does) it.runCommand(command, cx);
+      once?.(it);
     },
     ...more,
   });
@@ -244,6 +249,23 @@ const walks =
       ],
     });
   };
+// With words selected in the open doc, and with a picture of it enlarged: what the pointer would have done.
+const selects = (words) => (it) => {
+    const doc = it.doc();
+    Object.assign(it, {
+      pane: { x: 0, y: 0 },
+      picked: {
+        ...{ doc, hash: doc.hash, over: false, at: { x: 300, y: 260 }, y: 0 },
+        parts: new Map([[doc.blocks.findIndex(({ text }) => text?.includes(words)) + 1, words]]),
+      },
+    });
+  },
+  enlarges = (it) =>
+    it.openImage({
+      path: "mods/tc-docs/light-needs-dark.png",
+      size: { width: 1600, height: 900 },
+      alt: "The light while something needs you",
+    });
 const DOCS = {
   id: "docs-page",
   name: "Docs",
@@ -276,6 +298,11 @@ const DOCS = {
     ]),
     part("A doc, finding your way", [
       docs("Find", [640, 700], { does: [`open=${PLAN}`, "find=session"], rests: 250 }),
+      docs("What's selected", [640, 460], {
+        does: [`open=${PLAN}`],
+        once: selects("A slow session shows the gray shape"),
+      }),
+      docs("A picture of it, enlarged", [640, 460], { does: [`open=${PLAN}`], once: enlarges }),
       docs("Its contents, on a narrow page", [390, 700], { does: [`open=${PLAN}`, "contents"] }),
     ]),
   ],
@@ -684,6 +711,13 @@ const TOP = {
       page("A session", Pane, [640, 36], { world: { props: { pane: "p-k2" } } }),
       page("A shell", Pane, [640, 36], { world: { props: { pane: "p-shell" } } }),
       page("Narrow", Pane, [260, 36], { world: { props: { pane: "p-k2" } } }),
+      page("Zoomed, pointed at", Pane, [640, 36], {
+        world: { props: { pane: "p-k2" } },
+        then: (it) => {
+          it.hovered = true;
+          world.now.panes.find(({ pane }) => pane === "p-k2").zoomed = true;
+        },
+      }),
     ]),
     part("Over a session's window", [
       page("Needs you", SessionHead, [760, 48], {

@@ -9,7 +9,7 @@ import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { Presses } from "./shared/edges.js";
 import { textPx } from "./shared/lines.js";
-import { TEXT, raised } from "./shared/look.js";
+import { TEXT, lookOf, raised, shortCorner } from "./shared/look.js";
 import { literal } from "./shared/markdown.js";
 import { captionOf, copyable, imageBox, pictureBlock, within } from "./shared/page.js";
 import { isStill, loadedIn } from "./shared/motion.js";
@@ -137,7 +137,12 @@ export class Pairs {
           .top(0)
           .w(wide)
           .h(high)
-          .child(image(picture(i).path).w(wide).h(high).rounded(7)),
+          .child(
+            image(picture(i).path)
+              .w(wide)
+              .h(high)
+              .rounded(lookOf(t).corner - 1),
+          ),
         i,
         wide,
         high,
@@ -152,7 +157,7 @@ export class Pairs {
         .h(NAME)
         .px(8)
         .items_center()
-        .rounded(6)
+        .rounded(shortCorner(t, NAME))
         .border_1()
         .border_color(SHADE)
         .bg(PALE)
@@ -180,7 +185,7 @@ export class Pairs {
         .id(`pair-${key}`)
         .w(wide + 2)
         .h(high + 2)
-        .rounded(8)
+        .rounded(lookOf(t).corner)
         .border_1()
         .border_color(t.border)
         .overflow_hidden()

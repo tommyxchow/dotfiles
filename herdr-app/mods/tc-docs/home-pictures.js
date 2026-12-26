@@ -10,7 +10,6 @@ import { imageCopier } from "./shared/doc-images.js";
 import { isDark, lookOf } from "./shared/look.js";
 import { drawnFrom, inTheme, savedIn } from "./shared/spot.js";
 import { foldersOf } from "./home-looks.js";
-import { PICTURE_ROUND } from "./home-style.js";
 
 // A picture is saved a few times a day, and asking is one small file read for each folder.
 const EVERY_MS = 30_000;
@@ -59,13 +58,13 @@ export class Pictures {
 
   // One agent's picture whole in a `frame` of { wide, high }, as { el, wide, high } with the frame's edge, or null with none. Every picture
   // has the same frame there and stands in its middle, on its own color, so the frame reads as one picture. One with its own corners near
-  // the frame's is as round, since a frame doesn't cut what's in it.
-  framed(t, agent, size, frame) {
+  // the frame's is as round, since a frame doesn't cut what's in it. `corner` is for a frame near the corner of a box.
+  framed(t, agent, size, frame, corner = lookOf(t).corner) {
     const it = this.of(agent, size, isDark(t));
     if (!it) return null;
     const by = Math.min(1, frame.wide / it.width, frame.high / it.height),
       [width, height] = [it.width, it.height].map((px) => Math.round(px * by)),
-      near = Math.max(frame.wide - width, frame.high - height) / 2 < PICTURE_ROUND,
+      near = Math.max(frame.wide - width, frame.high - height) / 2 < corner,
       [wide, high] = [frame.wide + 2, frame.high + 2]; // Its edge is inside its size.
     return {
       wide,
@@ -77,7 +76,7 @@ export class Pictures {
         .items_center()
         .justify_center()
         .bg(it.ground ?? t.background)
-        .rounded(PICTURE_ROUND)
+        .rounded(corner)
         .border_1()
         .border_color(lookOf(t).line)
         .child(
@@ -85,7 +84,7 @@ export class Pictures {
             .w(width)
             .h(height)
             .flex_none()
-            .when(near, (el) => el.rounded(PICTURE_ROUND - 1)),
+            .when(near, (el) => el.rounded(corner - 1)),
         ),
     };
   }

@@ -722,7 +722,7 @@ export class Editing {
             ? v_flex()
                 .px(10)
                 .py(6)
-                .rounded(lookOf(t).corner)
+                .rounded(lookOf(t).box)
                 .border(1)
                 .border_color(t.border)
                 .map(codeFont())

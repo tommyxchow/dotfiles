@@ -7,7 +7,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { openDoc } from "./shared/docs-open.js";
 import { WORK } from "./shared/home-data.js";
-import { ICON, lookOf } from "./shared/look.js";
+import { ICON, lookOf, nested } from "./shared/look.js";
 import { opens } from "./shared/saved-picture.js";
 import { quiets, told } from "./shared/tell.js";
 import { stateColor, stateMark } from "./shared/work-states.js";
@@ -153,7 +153,7 @@ const INSET = 8,
 export function openedCard(t, agent, view, own, width) {
   const { address } = agent,
     { box } = lookOf(t);
-  const drawn = view.pictures.framed(t, agent, "big", PICTURE_OPENED),
+  const drawn = view.pictures.framed(t, agent, "big", PICTURE_OPENED, nested(box, INSET + 1)),
     big = view.cards.asOpened(own, "picture", Boolean(drawn)) ? drawn : null,
     wide = big ? OPENED : Math.min(CARD_MOST, Math.max(CARD_LEAST, width));
   // Its jobs go on under your eyes. A run that comes once the card is up is in the next one.
