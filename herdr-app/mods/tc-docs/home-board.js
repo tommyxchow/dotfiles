@@ -107,7 +107,7 @@ export function board(t, view, cx) {
       tall: at.tall,
       scroll: view.down,
     });
-  if (!isOther) view.lists?.("board", () => barsOf(all).slice(0, board.strip.whole));
+  if (!isOther) view.lists?.("board", () => barsOf(all).slice(Math.round(board.strip.at)).slice(0, board.strip.whole));
   const el = () => {
     const { strip } = board,
       arrows = (t) =>

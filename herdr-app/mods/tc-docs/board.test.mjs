@@ -85,7 +85,7 @@ test("Home opens on the list, and keeps the board once it's picked", async () =>
   assert.ok(page.at("asked-group-next"), "the list the first time");
   assert.equal(page.at("board"), null);
   page.click("asked-as-board");
-  assert.deepEqual(columns(page), ["Working1", "Not started1"]);
+  assert.deepEqual(columns(page), ["Not started1", "Working1"]);
   assert.equal(localStorage.getItem("home.asked"), "board");
   page.click("asked-as-list");
   assert.ok(page.at("asked-group-next"));
@@ -101,11 +101,11 @@ test("each request is under where it stands, with what's new on top, and a colum
     want(5, "live", 0.2 * HOUR),
     want(6, "answered", 2 * HOUR),
   ]);
-  assert.deepEqual(columns(page), ["Needs you1", "Working2", "Not started1", "Finished2"]);
+  assert.deepEqual(columns(page), ["Not started1", "Working2", "Needs you1", "Finished2"]);
   assert.deepEqual(cards(page, "working"), ["asked-3", "asked-2"]);
   assert.equal(page.at("board-empty"), null);
   const some = await mod([want(2, "working")]);
-  assert.equal(text(some.at("board-empty")), "Nothing in “Needs you”, “Not started” or “Finished”");
+  assert.equal(text(some.at("board-empty")), "Nothing in “Not started”, “Needs you” or “Finished”");
 });
 
 test("a column's name has the color its group has in the list", async () => {
@@ -175,7 +175,7 @@ test("one whose session isn't at work waits for its turn, as in the list, once t
   );
 });
 
-test("the columns are the list's groups, by the same names and in the same order, with what's new to you on top of Finished", async () => {
+test("the columns are the list's groups by the same names, in the order work goes, with what's new to you on top of Finished", async () => {
   const soon = new Date(Date.now() + 5 * 24 * HOUR),
     page = await mod(
       [
@@ -189,16 +189,16 @@ test("the columns are the list's groups, by the same names and in the same order
       { height: 2100 },
     ),
     inBoard = columns(page);
-  assert.deepEqual(inBoard, ["Needs you1", "Working1", "Not started21 starts later", "Finished2"]);
+  assert.deepEqual(inBoard, ["Not started21 starts later", "Working1", "Needs you1", "Finished2"]);
   assert.deepEqual(cards(page, "next"), ["asked-5", "asked-2"], "one that waits for a date is last");
   assert.match(text(page.at("asked-2")), /From \w+ \d+$/, "and says from when, as in the list");
   assert.deepEqual(cards(page, "finished"), ["asked-6", "asked-1"]);
   assert.ok(page.at("new-asked-6"));
   page.click("asked-as-list");
-  // A column says how one stands, and the list has the new ones by themselves besides.
+  // A column says how one stands, and the list has what needs you on top and the new ones by themselves besides.
   assert.deepEqual(
     ["needs-you", "new", "working", "next", "finished"].map((id) => text(page.at(`asked-group-${id}`))),
-    [inBoard[0], "New since you looked1Mark all as seen", ...inBoard.slice(1, 3), "Finished1"],
+    [inBoard[2], "New since you looked1Mark all as seen", inBoard[1], inBoard[0], "Finished1"],
   );
 });
 
@@ -558,7 +558,97 @@ test("a card that changes state opens in its new column as it closes in the old 
   hovers.on_hover(false, page.cx);
   page.draw();
   assert.ok(cards(page, "working").includes("asked-1"));
-  assert.deepEqual(columns(page), ["Working2", "Not started1"]);
+  assert.deepEqual(columns(page), ["Not started1", "Working2"]);
+});
+
+test("what needs you is in sight as Home opens, however narrow it is, and where you left the board is kept", async () => {
+  const all = [want(1, "next"), want(2, "working"), want(3, "needs-you"), want(4, "answered")],
+    kept = JSON.stringify({ requests: "next" }),
+    page = await mod(all, { width: 560, localStorage: { ...BOARD, "home.board.at": kept } }),
+    { strip } = page.it.board,
+    inSight = () => strip.ids.slice(strip.at, strip.at + strip.whole);
+  page.draw();
+  assert.ok(strip.whole < 3 && inSight().includes("needs-you"), `${inSight()}`);
+  assert.equal(localStorage.getItem("home.board.at"), kept);
+  strip.go(0, page.cx);
+  strip.moving = null;
+  page.draw();
+  assert.equal(strip.at, 0, "only as you come");
+  page.show("agents");
+  page.show("home");
+  page.draw();
+  page.show("agents");
+  page.held.list = all.filter(({ stands }) => stands !== "needs-you");
+  page.show("home");
+  page.draw();
+  assert.equal(strip.at, 0, "back where you left it once nothing needs you");
+  page.held.list = all;
+  page.show("agents");
+  page.show("home");
+  page.draw();
+  assert.ok(inSight().includes("needs-you"), "and each time you do");
+});
+
+test("Needs you opens between Working and Finished, and the card you have open stays as wide and where it is", async () => {
+  for (const [open, box] of [
+    [1, "next"],
+    [2, "working"],
+    [4, "finished"],
+  ]) {
+    const all = [want(1, "next"), want(2, "working"), want(4, "answered")],
+      page = await mod(all, { width: 840 }),
+      { strip } = page.it.board;
+    page.draw();
+    page.click(`asked-${open}`);
+    page.draw();
+    const from = () => (strip.ids.indexOf(box) - strip.at) * strip.pitch,
+      was = [strip.pitch, from()];
+    page.held.list = [...all, want(3, "needs-you")];
+    page.draw();
+    assert.deepEqual(strip.ids, ["next", "working", "needs-you", "finished"]);
+    assert.deepEqual([strip.pitch, from()], was, box);
+    page.click(`asked-${open}`);
+    page.draw();
+    assert.equal(page.it.board.kept.many, 4, "laid out anew once it's shut");
+  }
+});
+
+test("every column that shows has its cards, one that peeks and one that opens beside an open card too", async () => {
+  const all = [want(1, "next"), want(2, "working"), want(3, "needs-you"), want(4, "answered")],
+    page = await mod(all);
+  page.draw();
+  assert.deepEqual([page.it.board.strip.at, page.it.board.strip.whole], [0, 3]);
+  assert.deepEqual(cards(page, "finished"), ["asked-4"], "only its edge shows");
+  const one = await mod([want(2, "working")]);
+  one.click("asked-2");
+  one.held.list = [want(2, "working"), want(3, "needs-you")];
+  one.draw();
+  assert.deepEqual(cards(one, "needs-you"), ["asked-3"]);
+});
+
+test("a card that left the board while it was open has no say in how wide the columns are", async () => {
+  const page = await mod([want(1, "next"), want(2, "working")]);
+  page.click("asked-1");
+  page.held.list = [want(2, "working")];
+  page.draw();
+  page.held.list = [want(5, "next"), want(2, "working"), want(3, "needs-you"), want(4, "answered")];
+  page.draw();
+  page.draw();
+  assert.equal(page.it.board.kept.many, 4);
+});
+
+test("a page that starts to move draws no more than the columns that show", async () => {
+  const { Board } = await loadMod("tc-docs/board-view.js"),
+    board = new Board(),
+    own = { entity: {} },
+    told = [],
+    cx = { notify: (one) => told.push(one ?? "the whole page"), timer: { after: (_ms, then) => then(cx) } };
+  board.views = new Map([["board-column-a", own]]);
+  for (const id of ["a", "b"]) board.column(id).now = { isLong: true };
+  board.turns.at = 0;
+  cx.timer.after = () => {};
+  board.turned(cx);
+  assert.deepEqual(told, [own.entity]);
 });
 
 test("another project's columns don't stay for one that has nothing in them", async () => {
@@ -584,9 +674,9 @@ test("another project's columns don't stay for one that has nothing in them", as
 
 test("a column that empties while you're there keeps its place until you leave", async () => {
   const page = await mod([want(1, "next"), want(2, "working")]);
-  assert.deepEqual(columns(page), ["Working1", "Not started1"]);
+  assert.deepEqual(columns(page), ["Not started1", "Working1"]);
   page.held.list = [want(1, "working"), want(2, "working")];
-  assert.deepEqual(columns(page), ["Working2", "Not started0"]);
+  assert.deepEqual(columns(page), ["Not started0", "Working2"]);
   assert.match(text(page.at("board")), /Nothing here/);
   page.show("agents");
   page.show("home");

@@ -77,6 +77,9 @@ export class Board {
   constructor() {
     this.strip = new BoardStrip();
     this.held = new HeldList();
+    this.opens = true; // Till its first draw since you came.
+    this.kept = null; // How its columns were laid out, which stays while you have a card open.
+    this.last = { id: null, column: null }; // The card you opened last, and where it stood.
     this.open = new Set(); // The cards unfolded, by the source's id and theirs. Your requests keep their own, which the list has too.
     // How far down each column is. Herdr lets go of a scroll with the view it was made in, so they come from here, where the whole panel starts.
     this.scrolls = new Map();
@@ -133,7 +136,9 @@ export class Board {
     if (!this.views) return;
     this.glide.stop();
     this.turns.onPage(cx, (cx) => {
-      for (const [id, { now }] of this.columns) if (now?.isLong) this.redraw(id, cx);
+      // One that isn't drawn has nothing to let go of, and there'd be the whole page to draw for it.
+      for (const [id, { now }] of this.columns)
+        if (now?.isLong && this.views?.has(`board-column-${id}`)) this.redraw(id, cx);
     });
   }
   // Scrolls a column as little as has one of its cards in sight, from its top where it's taller than the column.
@@ -162,8 +167,9 @@ export class Board {
     this.stood = { of: null, ids: new Set() };
     this.left.clear();
     this.held.drop();
-    this.strip.drag = null;
-    this.strip.onCard = false;
+    this.opens = true;
+    this.kept = null;
+    this.strip.leave();
     this.views = null;
   }
   // A title's lines, kept since measuring a few hundred takes longer than a draw has.
@@ -487,6 +493,26 @@ function filled(board, { id, of = id, columns, cards }) {
   return { shown: all.filter(({ id }) => stood.ids.has(id)), empty: all.filter(({ id }) => !stood.ids.has(id)) };
 }
 
+// How many columns stand in the board's room, and how wide each is. One more than there were makes none narrower while you have a card open, which you
+// can be writing on: the last one goes past the edge till you shut it.
+function laidOut(board, of, { room, beyond }, many, hasOpen) {
+  const { kept } = board;
+  if (hasOpen && kept?.of === of && kept.room === room && many > kept.many)
+    return { each: kept.each, whole: Math.max(1, Math.min(many, Math.floor((room + GAP) / (kept.each + GAP)))) };
+  return (board.kept = { of, room, many, ...columnsIn(room, beyond, many) });
+}
+// Which column the board goes by: the one with the card you opened last, wherever that goes, and as you come here the one with what needs you.
+function standsBy(board, view, shown, card) {
+  const { opens, last } = board,
+    has = (test) => shown.find(({ cards }) => cards.some(test))?.id ?? null,
+    anchor = card === undefined ? null : has(({ id }) => id === card);
+  board.last = { id: card, column: anchor };
+  if (view.log?.ready !== false) board.opens = false;
+  if (anchor) return { anchor, shows: last.id === card && last.column !== anchor ? anchor : null };
+  const needs = opens ? shown.find(({ mark, cards }) => mark === "needs" && cards.some((card) => !card.isOver)) : null;
+  return { shows: needs?.id ?? null };
+}
+
 // The board under its heading, `at.room` wide with `at.left` and `at.beyond` of the page beside it, which it runs across to both edges. `t` is of
 // the part it's drawn in, and `scroll` is how far down the page the top of it is, for the columns' names, which stay in sight.
 export function drawBoard(t, view, source, at) {
@@ -494,12 +520,17 @@ export function drawBoard(t, view, source, at) {
     rows = view.onPage ? rowsIn(t.motion) : null, // Not before the part has a view of its own.
     { strip } = board,
     { shown, empty } = filled(board, source),
-    { whole, each } = columnsIn(at.room, at.beyond, shown.length),
+    // One that's open and not on the board any more has nothing to shut.
+    onIt = new Set(shown.flatMap(({ cards }) => cards.map(({ id }) => id))),
+    open = (
+      source.opened ?? source.cards.filter((card) => board.open.has(keyOf(source.id, card))).map(({ id }) => id)
+    ).filter((id) => onIt.has(id)),
+    { whole, each } = laidOut(board, source.of ?? source.id, at, shown.length, open.length > 0),
     pitch = each + GAP;
   strip.stands(
     source.id,
     shown.map(({ id }) => id),
-    { whole, pitch },
+    { whole, pitch, ...standsBy(board, view, shown, open.at(-1)) },
   );
   strip.views = rows?.views ?? null;
   const rest = REST[at.short ? 0 : at.tall ? 2 : 1],
@@ -634,7 +665,10 @@ function drawStrip(t, view, all, { left, room, beyond, each, pitch, scroll, inOw
     zoom = settings().zoom ?? 1,
     rows = inOwn ? rowsIn(t.motion) : null,
     // At rest only the columns in sight are drawn, those at the page's edges too.
-    inSight = (i) => !strip.isStill || (i > strip.at - 1 - left / pitch && i < strip.at + strip.whole + beyond / pitch);
+    inSight = (i) => {
+      const x = strip.starts[i] - strip.px;
+      return !strip.isStill || (x + each > -left && x < room + beyond);
+    };
   board.views = rows?.views ?? null;
   const column = (one, i) => {
     const key = `board-column-${one.id}`,

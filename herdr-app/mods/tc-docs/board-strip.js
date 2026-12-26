@@ -52,8 +52,10 @@ export class BoardStrip extends TabStrip {
     /** @type {Map<string, { entity: any }> | null} */
     this.views = null; // The board's own, by which only what moves is drawn again.
   }
-  // Said in each draw of the board: the columns of the board called `of`, `whole` of them showing.
-  stands(of, ids, { whole, pitch }) {
+  // Said in each draw of the board: the columns of the board called `of`, `whole` of them showing. When some come or go, the one with what you have open,
+  // `anchor`, stays where it is. `shows` is one that has to be in sight now. Neither is kept as where you left the board.
+  stands(of, ids, { whole, pitch, anchor = null, shows = null }) {
+    const { ids: was, at: from } = this;
     if (of !== this.of) {
       this.of = of;
       this.at = 0;
@@ -68,10 +70,21 @@ export class BoardStrip extends TabStrip {
     );
     if (!this.isStill) return;
     const at = ids.indexOf(this.first),
-      to = at < 0 ? this.at : this.within(at);
+      slot = was.indexOf(anchor) - from,
+      stays = was.length !== ids.length && was.includes(anchor) && ids.includes(anchor) && slot >= 0 && slot < whole;
+    let to = stays ? this.within(ids.indexOf(anchor) - slot) : at < 0 ? this.at : this.within(at);
+    const i = ids.indexOf(shows);
+    if (i >= 0) to = this.within(Math.max(Math.min(to, i), i - whole + 1));
+    if (stays || i >= 0) this.first = ids[Math.round(to)] ?? null;
     if (to === this.at) return;
     this.policy = AT_ONCE; // One came or went left of it, so what's in sight stays where it is.
     this.at = to;
+  }
+  // As you come back it stands where you left it yourself, and not where it went for what needed you.
+  leave() {
+    this.of = null;
+    this.drag = null;
+    this.onCard = false;
   }
   get isStill() {
     return !this.moving && !this.drag;

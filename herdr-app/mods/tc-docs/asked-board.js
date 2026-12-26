@@ -1,7 +1,7 @@
 // Your requests as cards on a board (board-view.js): the same requests as the list has, under where each stands. What a card does and all it says
 // once it's open are the list's own (asked-one.js), so the two can't drift apart.
 //
-// To change it: GROUPS in asked-one.js is which columns there are, in their order, and AS how each is marked here.
+// To change it: GROUPS in asked-one.js is which columns there are, and AS their order here and how each is marked.
 
 import { waitsFor } from "./shared/activity.js";
 import { running } from "./shared/asked-now.js";
@@ -15,7 +15,6 @@ import { putOut } from "./shared/motion.js";
 import { landedOf } from "./asked-landed.js";
 import {
   GROUPS,
-  NEWS,
   atWorkIn,
   fromDay,
   groupOf,
@@ -29,21 +28,20 @@ import {
   stuckOf,
 } from "./asked-one.js";
 
-// A column for each place one can stand: the list's groups, by the same names and in the same order (GROUPS in asked-one.js), with what each column is marked as (MARKS in board-view.js).
+// A column for each place one can stand: the list's groups by the same names (GROUPS in asked-one.js), with what each is marked as (MARKS in board-view.js). They stand in
+// the order work goes, from left to right, where the list has what needs you on top.
 // What finished while you were away is on top of its column, with the dot of what's new.
 const AS = {
-  "needs-you": { mark: "needs" },
-  working: { mark: "working" },
   next: { mark: "next" },
+  working: { mark: "working" },
+  "needs-you": { mark: "needs" },
   // With what went live that nobody asked for. Forty cards tell nobody what a day came to, so the board is no taller for them than for the newest few.
   finished: { mark: "done", most: 7 },
 };
-const COLUMNS = GROUPS.filter(({ id }) => id !== NEWS).map(({ id, name, besides }) => ({
-  id,
-  name,
-  besides,
-  ...AS[id],
-}));
+const COLUMNS = Object.entries(AS).map(([id, as]) => {
+  const { name, besides } = GROUPS.find((group) => group.id === id);
+  return { id, name, besides, ...as };
+});
 // What a heading of the list says at its end.
 function asideOf({ id, besides }, cards) {
   const many = cards.filter(({ state, isOver, after }) => state === id && !isOver && after > 0).length;
@@ -155,6 +153,7 @@ export function requestsAs(view, name, cx) {
     cards,
     ends: view.needs?.carded?.length ? ["needs-you"] : [], // A card at the top of Home says those.
     isOpen: (card) => itsOf(card).open,
+    opened: [...list.open].map(String),
     has: ({ id }) => by.has(id) || board.left.has(id),
     says(card) {
       if (landed.has(card.id)) return {};

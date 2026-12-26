@@ -264,6 +264,7 @@ export function unfold(
   { card = null, picks = [], requests = [], whole = [], small = [], columns = [], allNeeds = false } = {},
 ) {
   const { asks, list, board } = home;
+  if (columns.length) board.opens = false; // An update isn't you coming here.
   for (const [id] of columns) board.scrollOf(id); // Where each was is put to it by the page (`takesPlace` in main.js).
   home.allNeeds = allNeeds;
   asks.open = card;
