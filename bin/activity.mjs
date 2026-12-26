@@ -134,7 +134,9 @@ import { questionsOn } from "../herdr-app/mods/tc-side/asks.js";
 import { PARTS } from "../herdr-app/shared/changed-parts.js";
 import { bare, ownTitle } from "../herdr-app/shared/titles.js";
 import { sentences } from "../herdr-app/shared/gist.js";
-import { headlineDue, headlineOf, holds, storiesOf } from "../herdr-app/shared/stories.js";
+import { shippedIn } from "../herdr-app/shared/shipped.js";
+import { headlineDue, headlineOf, holds, storiesOf, wordsOn } from "../herdr-app/shared/stories.js";
+import { frontIn, sleptIn, withFront } from "../herdr-app/shared/today-front.js";
 import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-side/summary.mjs";
 import { FIND_KINDS, asFound, find, inDocs, inLog, isKind, lineOf } from "./activity-find.mjs";
 import {
@@ -144,6 +146,7 @@ import {
   dayFrom,
   daysKept,
   filled,
+  headOf,
   isKept,
   keepDay,
   keptOf,
@@ -153,6 +156,7 @@ import {
   withWords,
   writeDay,
 } from "./today.mjs";
+import { beforeFrom, bySize, frontOf } from "./today-front.mjs";
 import { UNITS_PER_DOLLAR, report as spent } from "./token-spend.mjs";
 import { firstTyped, landingIn, sameWords, titleIn, transcriptTail, typedByPerson } from "./transcript.mjs";
 
@@ -292,6 +296,10 @@ Any order, another form of a word or a slip in it is fine. The best match is fir
 --full has all of each, --most says how many (${MOST} without it), and --kind decided has their answers too.
 --open shows the best one in Herdr, which moves what they look at, so only when they ask to see it.
 It exits 1 with nothing found and 2 when it couldn't look.`,
+  today: `Writes the doc called Today again: what waits, what runs and what went live, with the pictures of that.
+With - it takes HQ's words first: a **TL;DR** list, "## Worth trying now", "## When you have a few minutes" and
+"## What I'd do tomorrow". The list's first sentence is the page's headline, and the first thing worth trying gets
+an Open button where it has a link. --days lists the days before, and --day writes one to be read and says where.`,
 };
 const helpOn = (part) => [`usage: ${USES[part] ?? PROGRAMS[part]}`, HELP[part]].filter(Boolean).join("\n");
 // Whether the words ask how it's used. Past a "--" they're only words.
@@ -1548,7 +1556,8 @@ export function dayTimes(lines, day, projectsDir, now = Date.now()) {
 // ---- Today
 
 const stateDir = (...names) => path.join(os.homedir(), ".local", "state", ...names);
-const todayFile = () => path.join(os.homedir(), "docs", ...PAGE.split("/"));
+const docsDir = () => path.join(os.homedir(), "docs"),
+  todayFile = () => path.join(docsDir(), ...PAGE.split("/"));
 // A link as the page has it, from its own folder, or none for a file outside the docs, which Docs can't open beside them.
 function linkOn(link) {
   if (!link || /^https?:/i.test(link)) return link || null;
@@ -1580,8 +1589,7 @@ function factsNow(now) {
   const began = dayFrom(now),
     asRow = ({ title, links = [] }) => ({ title, link: links.map(linkOn).find(Boolean) }),
     newest = (some) => some.toSorted((a, b) => b.went - a.went);
-  return {
-    waits: [
+  const waits = [
       ...questions.map((ask) => ({
         title: `${ask.id ? `${ask.id}. ` : ""}${ask.title}`,
         link: linkOn(ask.path),
@@ -1589,16 +1597,51 @@ function factsNow(now) {
       ...newest(uncarded(asks, items)).map(asRow),
       ...docs.map(({ title, path }) => ({ title, link: linkOn(path) })),
     ],
-    working: newest(asks.filter(({ stands }) => stands === "working")).map(asRow),
+    working = newest(asks.filter(({ stands }) => stands === "working")),
+    entries = entriesOf(lines),
+    stories = storiesOf({ entries, asks: asksOf(lines) }),
+    summaries = summariesOf(lines, now),
+    few = summaries.get(theDay(now));
+  return {
+    waits,
+    working: working.map(asRow),
     // What they asked for first, since that's what they look for.
-    live: storiesOf({ entries: entriesOf(lines), asks: asksOf(lines) })
-      .filter(({ kind, at }) => kind === "shipped" && at >= began)
-      .toSorted((a, b) => (b.asks.length > 0) - (a.asks.length > 0) || b.at - a.at)
-      .map(({ title }) => ({ title })),
-    before: summariesOf(lines, now).get(theDay(now - 24 * 60 * 60_000))?.recap,
+    live: bySize(
+      stories.filter(({ kind, at }) => kind === "shipped" && at >= began),
+      docsDir(),
+    ).map(({ story, picture }) => ({ title: story.title, picture })),
+    before: summaries.get(theDay(now - 24 * 60 * 60_000))?.recap,
+    front: (before) =>
+      frontOf({
+        stories,
+        shipped: shippedIn(entries.filter(({ at }) => at <= now)).map(({ entry }) => ({
+          at: entry.at,
+          title: entry.title,
+        })),
+        working: working.map((ask) => ({ ...asRow(ask), by: ask.by })),
+        waits: waits.length,
+        slept: sleptIn(actsIn(lines, asks), began, now),
+        began,
+        before: before && { ...before, title: summaries.get(before.day)?.recap?.theme ?? before.title },
+        docs: docsDir(),
+      }),
+    // Whether the few words HQ said of today still say it, as Activity has it.
+    says: Boolean(
+      wordsOn(
+        few,
+        stories.filter(({ at }) => at >= began),
+        true,
+      ),
+    ),
   };
 }
 const slashed = (file) => file.replaceAll("\\", "/");
+// When the person did something, as far as the log knows: they answered, asked, or pressed something on a request.
+const actsIn = (lines, asks) =>
+  [
+    ...lines.filter((line) => line.answers?.length).map(({ at }) => at),
+    ...asks.flatMap(({ asked, did, note }) => [asked, did, note?.at]),
+  ].filter(Number.isFinite);
 // Writes Today as it is `now`, with HQ's `words` in it when it gave some, and gives its text. One command at a time reads it and writes it.
 function writeToday(now, words = null) {
   const facts = factsNow(now),
@@ -1615,7 +1658,14 @@ function writeToday(now, words = null) {
     if (isPast(its) && !isKept(HISTORY(), was)) keepDay(COPIES(), day, was);
     const starts = !was || isPast(its),
       page = starts ? filled(back, facts, now) : filled(was, facts, now, saved),
-      text = words === null ? page : withWords(page, words);
+      written = words === null ? page : withWords(page, words),
+      // The day before leaves its headline and its picture as its page gives way to this one, and they stay for as long as this one does.
+      isBefore = isPast(its) && day < theDay(now),
+      before = isBefore
+        ? beforeFrom(was, frontIn(was), day, headOf(was)?.title)
+        : frontIn(isPast(its) ? back : was)?.before,
+      head = facts.says || words !== null ? headOf(written) : null,
+      text = withFront(written, { ...facts.front(before), ...(head && { says: head }) });
     if (text !== was) {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(`${file}.new`, text);

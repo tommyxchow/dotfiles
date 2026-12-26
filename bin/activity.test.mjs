@@ -37,6 +37,7 @@ import {
   summariesOf,
 } from "../herdr-app/shared/activity.js";
 import { clock } from "../herdr-app/shared/format.js";
+import { frontIn, withoutFront } from "../herdr-app/shared/today-front.js";
 import { nodeAs } from "../herdr-app/test/node-as.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
@@ -3750,7 +3751,8 @@ test("text written over a session's entry shows in place of its report, and a ne
 
 // ---- Today
 
-const todayIn = (home) => readFileSync(join(home, "docs/today/plan.md"), "utf8");
+const pageIn = (home) => readFileSync(join(home, "docs/today/plan.md"), "utf8"),
+  todayIn = (home) => withoutFront(pageIn(home)); // Its words alone.
 function docsHome(files = {}) {
   const home = temp();
   mkdirSync(join(home, "docs"), { recursive: true });
@@ -3792,6 +3794,135 @@ test("the first line of Today is the day's in Activity too, and one said again h
   assert.equal(summaries().length, 1, "other words of it aren't the day's");
   cli(["today", "-"], { home, input: words });
   assert.equal(summaries().length, 2);
+});
+
+// The start of a PNG, which is all that's read of one.
+const png = (wide, high) => {
+  const head = Buffer.alloc(33);
+  head.write("\x89PNG", 0, "latin1");
+  head.writeUInt32BE(wide, 16);
+  head.writeUInt32BE(high, 20);
+  return head;
+};
+test("the front page has the biggest story first, with the picture that's its own", () => {
+  const home = docsHome({
+      "docs/dates/shots/after.png": png(1600, 900),
+      "docs/dates/shots/before.png": png(1600, 900),
+      "docs/dates/plan.md": "# Dates\n\n![Before: no date](shots/before.png)\n![After: a date](shots/after.png)\n",
+      "docs/help/open.png": png(800, 600),
+      "docs/totals/card/dark-big.png": png(796, 448),
+      "docs/totals/card/light-big.png": png(796, 448),
+      "secret.png": png(9, 9),
+    }),
+    docs = `${home.replaceAll("\\", "/")}/docs`,
+    ship = (title, by, ...links) =>
+      cli(["add", "shipped", title, "--by", by, ...links.flatMap((link) => ["--link", link])], { home });
+  const cardAt = Date.now();
+  writeFileSync(
+    join(home, "docs/totals/card/card.json"),
+    JSON.stringify({ at: cardAt, light: true, big: [796, 448], small: [344, 152], of: "gone.png" }),
+  );
+  ship("Help opens beside the cart", "help", "https://a.test/b.png", `${docs}/help/open.png`);
+  ship("Totals add up", "totals");
+  ship("A picture from outside the docs", "outside", `${docs}/../secret.png`);
+  for (const title of ["Say when a parcel left", "Say it on old orders too"])
+    cli(
+      [
+        "ask",
+        title,
+        "live",
+        "An order says when its parcel left. The day and the hour, --> old and new.",
+        "--by",
+        "dates",
+        "--link",
+        `${docs}/dates/plan.md`,
+      ],
+      { home },
+    );
+  const { stories, went, night } = frontIn(pageIn(home));
+  assert.deepEqual(
+    stories.map(({ title, picture }) => [title, picture?.src ?? null]),
+    [
+      ["An order says when its parcel left", "../dates/shots/after.png"],
+      ["Totals add up", "../totals/card/dark-big.png"],
+      ["Help opens beside the cart", "../help/open.png"],
+      ["A picture from outside the docs", null],
+    ],
+  );
+  const [lead, card] = stories;
+  assert.equal(lead.says, "The day and the hour, --> old and new.");
+  assert.equal(lead.link, "../dates/plan.md");
+  assert.deepEqual(lead.picture, {
+    src: "../dates/shots/after.png",
+    size: [1600, 900],
+    was: "../dates/shots/before.png",
+  });
+  assert.equal(card.picture.small.light, "../totals/card/light-big.png");
+  assert.deepEqual([went.length, night], [3, undefined]);
+  assert.match(
+    todayIn(home),
+    /## Went live\n\n!\[Before\]\(\.\.\/dates\/shots\/before\.png\) !\[After\]\(\.\.\/dates\/shots\/after\.png\)\n\n- An order[^]*- [^]*!\[Totals add up\]/,
+  );
+});
+
+test("a picture's name is the same on the front page as in the text, and only what the list shows has one there", () => {
+  const home = docsHome({
+      "docs/menu/af ter 100%.png": png(1600, 900),
+      "docs/code/plan.md": "# Code\n\n```md\n![An example](../menu/x.png)\n```\n",
+      "docs/menu/x.png": png(1600, 900),
+    }),
+    docs = `${home.replaceAll("\\", "/")}/docs`,
+    ship = (title, by, link) => cli(["add", "shipped", title, "--by", by, "--link", link], { home });
+  for (let i = 0; i < 6; i++) ship(`Part ${i} is done`, `part-${i}`, `${docs}/menu/x.png`);
+  ship("The code page is up", "code", `${docs}/code/plan.md`);
+  ship("The menu's row is well-made, now", "menu", `${docs}/menu/af ter 100%.png`);
+  const { stories } = frontIn(pageIn(home)),
+    page = todayIn(home).replace(/<!-- today.*/, "");
+  assert.equal(stories[0].picture.src, "../menu/af%20ter%20100%25.png");
+  assert.ok(page.includes("![The menu's row is well-made, now](../menu/af%20ter%20100%25.png)"), page);
+  assert.equal(page.match(/!\[/g).length, page.match(/^- (?!The rest)/gm).length - 0, page);
+  assert.ok(!JSON.stringify(stories).includes("An example"));
+});
+
+test("a picture shown only as code in a doc is nobody's", () => {
+  const home = docsHome({
+      "docs/code/plan.md": "# Code\n\n```md\n![An example](../menu/x.png)\n```\n",
+      "docs/menu/x.png": png(1600, 900),
+    }),
+    docs = `${home.replaceAll("\\", "/")}/docs`;
+  cli(["add", "shipped", "The code page is up", "--by", "code", "--link", `${docs}/code/plan.md`], { home });
+  assert.equal(frontIn(pageIn(home)).stories[0].picture, undefined);
+});
+
+test("HQ's first line heads the front page while it holds, and yesterday leaves its own for the foot", () => {
+  const home = docsHome(),
+    day = 24 * 60 * 60_000;
+  cli(["ask", "Round the totals", "working", "--by", "invoices"], { home });
+  cli(["today", "-"], {
+    home,
+    input:
+      "- The shop answers first. Nobody has to write in.\n- Two wait.\n\n## What I'd do tomorrow\n\n- [Turn on](../tax/plan.md) the tax rules.\n",
+  });
+  const front = frontIn(pageIn(home));
+  assert.deepEqual(front.says, { title: "The shop answers first", rest: "Nobody has to write in." });
+  assert.deepEqual(front.working, [{ title: "Round the totals", by: "invoices" }]);
+  ahead += day;
+  try {
+    cli(["today"], { home });
+    const next = frontIn(pageIn(home));
+    assert.equal(next.says, undefined);
+    assert.deepEqual(next.before, {
+      day: "2026-12-19",
+      title: "The shop answers first",
+      next: { says: "Turn on the tax rules.", link: "../tax/plan.md" },
+    });
+    cli(["summary", "--theme", "Nobody writes in any more", "--day", "2026-12-19"], { home });
+    assert.equal(frontIn(pageIn(home)).before.title, "Nobody writes in any more");
+    const old = frontIn(openedIn(home, "2026-12-19"));
+    assert.equal(old.says.title, "Nobody writes in any more");
+  } finally {
+    ahead -= day;
+  }
 });
 
 test("a question that waits is on Today until it's answered, and once", () => {
