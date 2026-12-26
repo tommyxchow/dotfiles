@@ -3,6 +3,7 @@
 //
 //   RUNS=500 node --test herdr-app/test/any-order.test.mjs     more of them
 //   SEED=17 node --test herdr-app/test/any-order.test.mjs      the one that failed, and with WORD=w7 where that word was after each step
+//   STOPS=0.05 has Herdr stop one save in twenty partway, and WINDOWS=2 opens a second window, which loses words in about 1 round in 30 (last-key.test.mjs)
 import { rounds } from "./any-order.mjs";
 import { begins } from "./your-words.mjs";
 

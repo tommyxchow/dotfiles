@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { main as activityMain } from "../../bin/activity.mjs";
 import { ACTIVITY_DIR, dayFile, dayOf } from "../shared/activity.js";
-import { Words, wordsIn } from "./any-order.mjs";
+import { STOPPED, Words, heldIn, random, wordsIn } from "./any-order.mjs";
 import { host } from "./fake-host.mjs";
 import { tempFolder } from "./temp-folder.mjs";
 
@@ -29,10 +29,19 @@ const placeOf = (id = "") => {
 
 // `calm` has everything answer, as it does at the end of each round anyway. `message()` says how the next one to a session goes, like "never". Without `home`
 // there's only the sidebar: a window's code is 14 MB that Node never lets go, and Home's is half of it. With `asBoard` your requests on Home start as a
-// board, and the switch between that and the list is one more thing that's pressed. `extra` are more requests, as the log has them.
+// board, and the switch between that and the list is one more thing that's pressed. `isTwo` has a second window, with a sidebar of its own. `extra` are more requests, as the log has them.
+// `stops` is how often Herdr stops a panel right before it saves something, as it does on a busy computer. Never in the middle of a press, which you'd do again.
 export async function begins(
   it,
-  { calm = false, message = () => null, home: hasHome = true, asBoard = false, extra = [] } = {},
+  {
+    calm = false,
+    message = () => null,
+    home: hasHome = true,
+    asBoard = false,
+    isTwo = process.env.WINDOWS === "2",
+    stops = Number(process.env.STOPS ?? 0),
+    extra = [],
+  } = {},
 ) {
   const home = tempFolder("any-order-"),
     dir = `${home}/${ACTIVITY_DIR}`,
@@ -117,21 +126,27 @@ export async function begins(
   const live = (to) => host.state.terminals.find(({ address, state }) => address === to && state === "live");
   // A press is for the chat that's there then. A request's note goes again by itself, to whoever has the name by then (did.js).
   const isWritten = words.sends;
-  words.sends = (shown) => {
-    const press = isWritten.call(words, shown);
+  words.sends = (all) => {
+    // A press writes down what it sends, and a key that came for a box that had just closed is still on screen till the next draw.
+    const shown = all.filter(
+        (word) => words.all.get(word)?.is !== "late" || heldIn({ ...kept(), boxes: null }, word).length,
+      ),
+      press = isWritten.call(words, shown);
     for (const word of shown) if (words.all.has(word)) words.all.get(word).chats = { ...chats };
     return press;
   };
-  const otherChat = (to, text) =>
+  const otherChat = (to, text, there) =>
     Words.in(text)
       .filter((word) => {
         const one = words.all.get(word);
-        return one?.chats && !one.place.startsWith("request") && one.chats[to] !== chats[to];
+        return one?.chats && !one.place.startsWith("request") && one.chats[to] !== there;
       })
       .map((word) => `${word} went to another chat than the one it was pressed for`);
   // A message arrives, finds nobody there, or waits behind a draft for as long as anyone lets it. A panel that goes meanwhile doesn't stop it.
   const sends = (to, text, { timeout = 40_000 } = {}) => {
-    wrong.push(...otherChat(to, text)); // As it's handed to herdr-core, which has it from there.
+    // As it's handed to herdr-core, which has it from there. That can be within the press, which is in the books only right after.
+    const there = chats[to];
+    it.after(1, () => wrong.push(...otherChat(to, text, there)));
     const how = message() ?? (calm ? 300 : it.some([300, 300, 300, 2500, 12_000, "never", "refused"]));
     if (how === "never") return it.answers(timeout, rejects);
     if (how === "refused") return it.answers(200, () => ({ code: 1, stdout: "", stderr: "no" }));
@@ -171,7 +186,11 @@ export async function begins(
     spaces: [{ id: "s1", name: "app", active: true, folder: "/code", tabs: [{ id: "t1", name: "1" }] }],
     props: { part: "inbox" },
     sidebarWidth: 362,
-    shared: { "tc.docs.shows": { t1: "home" }, "tc.side.picks": { from: began - 60 * MIN, its: {} } },
+    shared: {
+      "tc.docs.questions": [],
+      "tc.docs.shows": { t1: "home" },
+      "tc.side.picks": { from: began - 60 * MIN, its: {} },
+    },
     terminals: [sessions.hq, sessions.nav],
     agents: [],
     exec: (command, args, opts) =>
@@ -211,9 +230,19 @@ export async function begins(
       view.isIn("p2");
       return view;
     }));
+  const other = isTwo && (await it.add((cx, load) => made(load, "mods/tc-side/main.js", cx))),
+    sides = other ? [side, other] : [side];
   await it.pass(2500);
+  if (stops) {
+    const roll = random(1 + Math.floor(it.roll() * 1e6)); // Of its own, so the rest goes as it would without.
+    host.refuseShared = (key) => {
+      if (!calm && it.isTimer && /^tc\.(side\.answers|words\.typed|asks\.words)$/.test(key) && roll() < stops)
+        throw new Error(STOPPED);
+    };
+  }
 
-  const show = (part) => `${part.panel === side ? "Inbox" : "Home"} ${part.id.replace(/\|.*\|[^-]*/, "")}`,
+  const called = (panel) => (panel === side ? "Inbox" : panel === docs ? "Home" : "the other Inbox"),
+    show = (part) => `${called(part.panel)} ${part.id.replace(/\|.*\|[^-]*/, "")}`,
     about = (place, panel) => it.all(({ id }) => placeOf(id) === place, panel),
     // Without what a request's row says of a note that's on its way already.
     shownOf = (place, panel) => {
@@ -250,7 +279,7 @@ export async function begins(
       isLate = closed === place || (closed === "answers" && !place.startsWith("request")); // A press closes every box for the same thing, in whichever panel.
     words.typed(word, place, { late: isLate });
     if (!(await it.type(word))) words.all.get(word).is = "late";
-    return `${word} in ${panel === side ? "Inbox" : "Home"}'s ${place}${isLate ? " after the press" : ""}`;
+    return `${word} in ${called(panel)}'s ${place}${isLate ? " after the press" : ""}`;
   };
   // The heading of an answer you're changing, and Escape there, close it as "Keep it as it is" does, and any other question's just folds.
   // `before` is what had been put aside for it until then.
@@ -270,7 +299,7 @@ export async function begins(
       place = placeOf(id),
       shown = place ? shownOf(place, panel) : [];
     if (id === "send-all") {
-      const all = Object.keys(ASKS).flatMap((one) => shownOf(one, side));
+      const all = Object.keys(ASKS).flatMap((one) => shownOf(one, sides.includes(panel) ? panel : side));
       return () => (words.sends(all.filter((word) => words.all.get(word)?.is !== "dropped")), (closed = "answers"));
     }
     // One whose question is gone has its words in a row of its own.
@@ -278,11 +307,26 @@ export async function begins(
       const row = it.at(id.replace("send-left-", "left-over-"), panel);
       return () => words.sends(Words.in(row && wordsIn(row)));
     }
+    if (/^put-away-/.test(id)) {
+      const its = Words.in(wordsIn(it.at(id.replace("put-away-", "left-over-"), panel)));
+      // With a stop between two saves a row can be up of words that are still in the question's own answer, where you see them.
+      return () => {
+        const stay = stops ? Words.in(JSON.stringify(answersNow().said ?? {}).replaceAll("\\n", " ")) : [];
+        words.drops(its.filter((word) => !stay.includes(word)));
+      };
+    }
     if (/^(send-|needs-question .*-send$)/.test(id)) return () => (words.sends(shown), (closed = place));
-    if (/^keep-/.test(id)) return () => (words.drops(shown, place), (closed = place));
+    if (/^keep-/.test(id)) {
+      // Another window can have it on its way by now, and then it can't be dropped.
+      const goes = Words.in(JSON.stringify(answersNow().out ?? {}).replaceAll("\\n", " "));
+      return () => {
+        if (!shown.some((word) => goes.includes(word))) words.drops(shown, place);
+        closed = place;
+      };
+    }
     if (/^question-row-/.test(id)) {
       // As the row was last drawn: one that's still folding shut has its buttons on screen, and a press opens it again.
-      const isOpen = /again #41/.test(side.view.inbox.drawnOpen ?? "") && place === "again 41",
+      const isOpen = /again #41/.test(panel.view.inbox.drawnOpen ?? "") && place === "again 41",
         before = asideOf(place);
       return () => setsAside(place, isOpen, before);
     }
@@ -312,11 +356,13 @@ export async function begins(
       const typed = await types();
       if (typed) said += `, then ${typed}`;
     }
-    await looks();
+    await looks(part.panel);
     return said;
   };
-  // Then the window is drawn, right away or not much later.
-  const looks = async () => {
+  // Then the window is drawn, right away or not much later. Another one still shows what it had until its next look, a second at most.
+  let last = null;
+  const looks = async (panel) => {
+    last = { panel, at: it.now };
     await it.pass(it.some([20, 20, 40, 700]));
     closed = null;
   };
@@ -328,12 +374,15 @@ export async function begins(
   // One of the things that ask you, in one of the panels, opened by its row where its box isn't there.
   const opened = async (places = Object.keys(ASKS)) => {
     const place = it.some(places),
-      panel = place === "again 41" ? side : it.some([side, docs]),
+      panel = place !== "again 41" ? it.some([...sides, docs]) : other ? it.some(sides) : side,
       own = () => about(place, panel).find(({ id, on }) => on.on_click && id.startsWith("own-"));
     if (!own()) {
       const row = about(place, panel).find(({ id, on }) => on.on_click && ROWS.test(id));
+      const then = row && pressing(row); // It can be open already, with the keyboard in its box, and then this closes it.
       if (!row || !(await it.press(row))) return null;
+      then();
       await it.pass(it.some([40, 400]));
+      closed = null;
     }
     return own() && { place, panel, own: own() };
   };
@@ -385,6 +434,12 @@ export async function begins(
     undoes: () => presses(it.some(pressable(/-undo$/))),
     keeps: () => pressesIn(["again 41", "again 41", "question 10"], /^keep-/),
     sendsChange: () => pressesIn(["again 41"], SENDS),
+    dismisses: async () => {
+      if (Object.keys(answersNow().out ?? {}).some((id) => id.startsWith("left|"))) return false; // Those have it hidden while they're sent.
+      const said = await presses(it.some(pressable(/^put-away-/)));
+      if (said) await it.pass(700); // Home's card can still be folding shut, with the words on it.
+      return said;
+    },
     putsBack: () => presses(it.some(pressable(/^words-back-/))),
     enters: async () => {
       const place = where(),
@@ -395,19 +450,22 @@ export async function begins(
       settled.set(place, words.sends(shown));
       closed = place;
       const typed = it.chance(0.5) && (await types());
-      await looks();
-      return `in ${panel === side ? "Inbox" : "Home"}'s ${place}${typed ? `, then ${typed}` : ""}`;
+      await looks(panel);
+      return `in ${called(panel)}'s ${place}${typed ? `, then ${typed}` : ""}`;
     },
     escapes: async () => {
       const place = where(),
         { panel } = it.keyboard ?? {};
       if (!place) return false;
-      const before = asideOf(place);
+      const before = asideOf(place),
+        { answering } = panel.view.inbox ?? {},
+        wasOpen = answering?.opened;
       await it.key("escape");
       setsAside(place, place === "again 41", before);
+      if (wasOpen && !answering.opened) closed = place; // Its box is still on screen till the next draw.
       const typed = it.chance(0.5) && (await types());
-      await looks();
-      return `in ${panel === side ? "Inbox" : "Home"}'s ${place}${typed ? `, then ${typed}` : ""}`;
+      await looks(panel);
+      return `in ${called(panel)}'s ${place}${typed ? `, then ${typed}` : ""}`;
     },
     waits: async () => {
       const ms = it.some([100, 1000, 3000, 8000, 30_000]);
@@ -489,6 +547,7 @@ export async function begins(
       enters: 4,
       escapes: 3,
       putsBack: 6,
+      dismisses: 3,
       waits: 3,
       switches: 2,
       picks: 2,
@@ -496,7 +555,8 @@ export async function begins(
       ...(asBoard && { switches: 3 }),
     },
     wrong: () => {
-      const shown = it.all(({ id }) => placeOf(id) && BOXES.test(id));
+      const isLooking = (panel) => last && panel !== last.panel && sides.includes(panel) && it.now - last.at < 1000,
+        shown = it.all(({ id }) => placeOf(id) && BOXES.test(id)).filter(({ panel }) => !other || !isLooking(panel));
       return [
         ...wrong,
         ...isBack(),

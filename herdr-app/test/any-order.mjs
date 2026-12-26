@@ -103,6 +103,15 @@ export class Window {
           this.failed(e);
         }
       },
+      // Whether it's a timer's own work under way, and not a press or what waited for something.
+      timed = (fn) => {
+        this.isTimer = true;
+        try {
+          runs(fn, cx);
+        } finally {
+          this.isTimer = false;
+        }
+      },
       cx = {
         bind_keys() {},
         notify: (view = cx.view) => {
@@ -131,11 +140,11 @@ export class Window {
           task?.catch?.((e) => isOver() || this.failed(e));
         },
         timer: {
-          after: (ms, fn) => this.after(ms, () => runs(fn, cx)),
+          after: (ms, fn) => this.after(ms, () => timed(fn)),
           every: (ms, fn) => {
             const again = () => {
               if (isOver()) return;
-              runs(fn, cx);
+              timed(fn);
               this.after(ms, again);
             };
             this.after(ms, again);
@@ -594,9 +603,10 @@ export async function anyOrder(seed, steps, begins) {
       fails([...it.errors, ...(await wrong())]);
     }
     done.push("the end");
-    fails([...it.errors, ...(await ends())]);
+    fails([...it.errors, ...(await ends()), ...(await wrong())]);
     return done;
   } finally {
+    delete host.refuseShared;
     it.close();
   }
 }
