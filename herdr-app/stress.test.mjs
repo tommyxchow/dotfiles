@@ -97,8 +97,8 @@ test("a step that never showed what it was for is named, at any size", () => {
 
 test("installs that leave too much fail, and so does an engine that filled up or was replaced meanwhile", () => {
   const at = (mb, engine = "a") => ({ mb, engine });
-  assert.equal(installsOf([at(52), at(112)]).over, false);
-  assert.equal(installsOf([at(52), at(140)]).over, true);
+  assert.equal(installsOf([at(52), at(82)]).over, false);
+  assert.equal(installsOf([at(52), at(96)]).over, true);
   assert.equal(installsOf([at(52), at(null)]).over, true);
   assert.equal(installsOf([at(52), at(60, "b")]).over, true);
 });

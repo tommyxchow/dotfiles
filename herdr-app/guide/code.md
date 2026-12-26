@@ -34,8 +34,8 @@ Where a program runs, what Herdr tells a mod, counting use, the copies of Herdr'
 
 ## What ends the whole window
 
-Two faults in Herdr 0.1.21's script engine close the window without a word, where a mistake in a panel should only lay an error over it.
-Each shows in a second with `herdr-app check` on a small panel, which ends with code 127 (2026-12-26). Terminals live on.
+Three faults in Herdr 0.1.21's script engine close the window without a word, where a mistake in a panel should only lay an error over it.
+The first two show in a second with `herdr-app check` on a small panel, which ends with code 127 (2026-12-26). Terminals live on.
 
 - **Calls more than about 250 deep, or 95 where each goes by `.call` or `.apply`.** Herdr lets the engine use 1MB of stack, which is all a
   Windows program has, so "too much recursion" never comes. Six of the eight crashes of 12/20 to 12/24 were this, all in private windows. So
@@ -44,6 +44,13 @@ Each shows in a second with `herdr-app check` on a small panel, which ends with 
 - **A function made inside an `async` one that waits,** kept in a list that outlives it and on the very object it waits for, as in
   [Herdr's issue 1703](https://github.com/herdrdev/herdr-app/issues/1703). The next clearing of memory ends the window. Make the function in
   a plain method and hand it over. None of ours had that shape on 2026-12-26. The part on it can go once Herdr has quickjs-ng 0.16.
+- **Anything the engine lost count of, once Herdr swaps the engine for a new one.** As it drops the old one it checks that nothing is left, and
+  ends the window if something is (code 0xc0000409 in `ucrtbase.dll`, and [Herdr's issue 2007](https://github.com/herdrdev/herdr-app/issues/2007)). It swaps at an install once
+  the memory is three quarters full, so the fault can be hours older than the end. What lost count on 2026-12-26 was `map.values().filter(…)` on Home:
+  `filter` and `find` on an iterator never free what they turn down, while the same on a list do. `shared/fresh-engine.js` puts sound ones in their
+  place for every panel, and an engine that hasn't had them from its start is never swapped on purpose. `try.sh down` says so loudly when a private window crashed as it closed: take
+  that as a bug in the panels, since the real window ends the same way. To find such a loss, hold what's made only through a `WeakRef` in a small panel, and
+  count what `deref()` still finds.
 
 ## The type check
 

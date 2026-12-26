@@ -2,14 +2,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DANGER, MANY, freshEngine, sent, idleIn } from "./fresh-engine.mjs";
+import { DANGER, MANY, freshEngine, idleIn, noRoom, sent, stillOpen } from "./fresh-engine.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
 
 // A window whose clock moves only while something waits, and whose panels do what they're asked.
-function herdr(t, { loads = MANY, answers = true, errors = [], open = () => [], still = () => 90_000 } = {}) {
+function herdr(
+  t,
+  { loads = MANY, answers = true, errors = [], open = () => [], still = () => 90_000, sound = true } = {},
+) {
   const app = tempFolder("fresh-");
   t.after(() => rmSync(app, { recursive: true, force: true }));
-  const write = (id, loads) => writeFileSync(join(app, "panel-engine.json"), JSON.stringify({ id, loads }));
+  const write = (id, loads) => writeFileSync(join(app, "panel-engine.json"), JSON.stringify({ id, loads, sound }));
   if (loads) write("old", loads);
   const at = { now: 1_000_000, asked: 0 };
   const run = (more) =>
@@ -47,7 +50,7 @@ test("nothing happens and nothing is said with little piled up, with no window o
     assert.equal(await one.run(more), null);
     assert.equal(one.at.asked, 0);
   }
-  assert.match(await herdr(t, { loads: 12 }).run({ now: true }), /^OK/);
+  assert.match(await herdr(t, { loads: 11 }).run({ now: true }), /^OK/);
 });
 
 test("it waits while you type or have something open, and gives up in the end", async (t) => {
@@ -168,4 +171,35 @@ test("the panels change once your hands are off the keys for three seconds, or a
 test("a Mac says how long nobody was there", () => {
   assert.equal(idleIn('    | |   "HIDIdleTime" = 4200000000\n    | |   "HIDPointerAcceleration" = 45056\n'), 4200);
   assert.equal(idleIn(""), null);
+});
+
+test("a window opened before the fix gets no fresh engine and no more code once much has piled up, and any other does", async (t) => {
+  const old = herdr(t, { sound: null });
+  assert.match(await old.run(), /^NOTE .*could end it; when it suits you, close Herdr's window/);
+  assert.equal(old.at.asked, 0);
+  const says = (state, look = async () => ({})) => {
+    const app = tempFolder("room-");
+    t.after(() => rmSync(app, { recursive: true, force: true }));
+    if (state) writeFileSync(join(app, "panel-engine.json"), JSON.stringify(state));
+    return noRoom(app, { look, rest: async () => {} });
+  };
+  assert.match(await says({ id: "a", loads: 11 }), /^WARN .*left as they are.*run \.\/install\.sh again right away$/);
+  const looks = [null, {}];
+  assert.match(
+    await says({ id: "a", loads: 11 }, async () => looks.shift()),
+    /^WARN/,
+    "a slow answer isn't a closed window",
+  );
+  assert.equal(await says({ id: "a", loads: 10 }), null);
+  assert.equal(await says({ id: "a", loads: 60, sound: true }), null);
+  assert.equal(await says({ id: "a", loads: 60 }, async () => null), null, "no window is open");
+  assert.equal(await says(null), null);
+});
+
+test("a window that was open before an install and is gone after it is named loudly, and a slow answer isn't gone", async () => {
+  const says = (looks) =>
+    stillOpen("C:/his/herdr-app", { look: async () => looks.shift() ?? null, rest: async () => {} });
+  assert.match(await says([]), /^WARN {2}HERDR'S WINDOW IS GONE: the one of C:\/his\/herdr-app /);
+  assert.equal(await says([null, null, {}]), null);
+  assert.equal(await says([{}]), null);
 });

@@ -117,7 +117,7 @@ export function inPlaceOf(was, its) {
     place = (list) => list.map((one) => now.get(one.name) ?? { ...one, needs: 0, working: [] });
   return {
     shown: place(was.shown),
-    quiet: [...place(was.quiet), ...now.values().filter(({ name }) => !had.some((one) => one.name === name))],
+    quiet: [...place(was.quiet), ...[...now.values()].filter(({ name }) => !had.some((one) => one.name === name))],
   };
 }
 

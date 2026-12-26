@@ -22,15 +22,19 @@ fi
 # covers several in a row, at about a minute each. install-turn.pl says how.
 if [ "${DOTFILES_INSTALL_TURN:-}" != taken ]; then
   if [ -x /usr/bin/perl ]; then
+    # Whether Herdr's window is open, since on 2026-12-26 it ended in the middle of an install and nobody was told.
+    app="${HERDR_APP_HOME:-$HOME/.config/herdr-app}" was_open="" status=0
+    if command -v node > /dev/null 2>&1 && node "$DOTFILES/herdr-app/fresh-engine.mjs" "$app" --open 2> /dev/null; then was_open=yes; fi
     DOTFILES_INSTALL_TURN=taken /usr/bin/perl "$DOTFILES/install-turn.pl" \
-      "$HOME/.local/state/dotfiles/install.lock" 600 "$BASH" "$DOTFILES/install.sh" "$@" || exit $?
+      "$HOME/.local/state/dotfiles/install.lock" 600 "$BASH" "$DOTFILES/install.sh" "$@" || status=$?
     # Every install leaves its panels' code in Herdr's memory until they fail, so once some have piled up the panels start afresh.
     # Out here, since it can wait up to four minutes for you to pause, and the next install shouldn't. fresh-engine.mjs says more, and
     # when to take it out.
-    if command -v node > /dev/null 2>&1; then
-      node "$DOTFILES/herdr-app/fresh-engine.mjs" "${HERDR_APP_HOME:-$HOME/.config/herdr-app}" || true
+    if [ "$status" = 0 ] && command -v node > /dev/null 2>&1; then
+      node "$DOTFILES/herdr-app/fresh-engine.mjs" "$app" || true
     fi
-    exit 0
+    [ -z "$was_open" ] || node "$DOTFILES/herdr-app/fresh-engine.mjs" "$app" --still-open || true
+    exit "$status"
   fi
   printf "  NOTE  no /usr/bin/perl here, so two installs at once don't take turns\n"
 fi

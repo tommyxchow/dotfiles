@@ -40,7 +40,7 @@ test("it says how much has piled up once, and fills the engine and reloads the s
   const loads = all.loads;
   await tendEngine(cx, 1_001_000);
   await tendEngine(cx, 1_003_000);
-  assert.deepEqual(JSON.parse(disk["panel-engine.json"]), { id: all.id, loads });
+  assert.deepEqual(JSON.parse(disk["panel-engine.json"]), { id: all.id, loads, sound: true });
   assert.equal(writes.length, 1);
 
   disk["panel-engine-ask.json"] = JSON.stringify({ id: "another", at: 1_005_000 });
@@ -215,4 +215,60 @@ test("it starts afresh before so much is waited for that every panel would be re
   assert.equal(await look((now += 700_000), 800), 0);
   assert.equal(await look((now += 60_000), 800), 0, "someone is at it, and there's still some room");
   assert.equal(await look((now += 2000), 980), 1, "nearly full, so at once");
+});
+
+test("a window from before the fix is never started afresh, asked or full, since that could end it", async (t) => {
+  const Buffer = globalThis.ArrayBuffer,
+    all = globalThis.tcEngine;
+  t.after(() => ((globalThis.ArrayBuffer = Buffer), (all.sound = true)));
+  globalThis.ArrayBuffer = class {
+    constructor() {
+      if (all.held.length >= 40) throw new Error("out of memory");
+    }
+  };
+  let saved = 0,
+    now = 200_000_000;
+  host.reset({
+    window: { active: false },
+    readTextFile: async (path) =>
+      path.endsWith("/panel-engine-ask.json") ? JSON.stringify({ id: all.id, at: now }) : null,
+    writeTextFile: async (path) => void (saved += path.endsWith("/tc-side/engine.json")),
+  });
+  const look = async (sound) => {
+    Object.assign(all, { held: [], busy: 0, ownAt: undefined, sound });
+    saved = 0;
+    await tendEngine(cx, (now += 700_000));
+    return saved;
+  };
+  assert.equal(await look(undefined), 0);
+  assert.equal(all.held.length, 0);
+  assert.equal(await look(true), 1);
+});
+
+test("filter and find on what a map gives do what they always did", () => {
+  const map = new Map([1, 2, 3, 4].map((n) => [n, { n }])),
+    seen = [];
+  assert.deepEqual([...map.values().filter(({ n }, at) => (seen.push(at), n % 2 === 0))], [{ n: 2 }, { n: 4 }]);
+  assert.deepEqual(seen, [0, 1, 2, 3]);
+  assert.deepEqual(
+    [
+      ...map
+        .values()
+        .filter(() => true)
+        .filter(({ n }) => n > 3),
+    ],
+    [{ n: 4 }],
+  );
+  assert.deepEqual([...[[1], [2]].values().filter(() => true)], [[1], [2]], "a list in it stays a list");
+  assert.equal(map.values().find((_, at) => at === 2).n, 3);
+  assert.equal(
+    map.keys().find((n) => n > 9),
+    undefined,
+  );
+  const rest = map.keys();
+  assert.equal(
+    rest.find((n) => n === 2),
+    2,
+  );
+  assert.deepEqual([...rest], [3, 4], "it stops at the one it found");
 });

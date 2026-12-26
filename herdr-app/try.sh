@@ -688,7 +688,7 @@ settled_start() {
 # Ends the process `up` started, only while its start time still matches, and
 # keeps its pid file for another try when it doesn't end.
 stop_app() {
-  local pid_file="$1/app.pid" pid started start said
+  local pid_file="$1/app.pid" pid started start said dump
   [ -f "$pid_file" ] || return 0
   read -r pid started < "$pid_file"
   if [ "$pid" = win ]; then
@@ -702,6 +702,12 @@ stop_app() {
       exit 0' </dev/null)"; then
       printf 'try.sh: the app (pid %s) is still running after a stop\n' "${started% *}" >&2
       return 1
+    fi
+    # On 2026-12-26 twelve crashed as they closed and nobody saw, and the same fault ended the real one an hour later.
+    dump="$(cygpath -u "${LOCALAPPDATA:-$HOME/AppData/Local}" 2>/dev/null)/CrashDumps/herdr-app.exe.${started% *}.dmp"
+    if [ "$dump" -nt "$pid_file" ]; then
+      printf 'try.sh: THIS WINDOW CRASHED (%s). The same code can end the real one: herdr-app/guide/code.md, "What ends the whole window"\n' "$dump" |
+        tee "$1/crashed" >&2
     fi
     rm -f "$pid_file"
     [ -z "$said" ] || printf '%s\n' "$said" | tr -d '\r'

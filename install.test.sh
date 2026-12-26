@@ -221,6 +221,11 @@ next_says() { printf 'export const said = %s;\n' "$1" > "$tmp/next/herdr-app/mod
 # with nothing new has nothing to wait for. With --now it's told so.
 cat > "$bin/node" <<STUB
 #!/bin/bash
+case "\$*" in
+  *--room*) [ ! -f "$tmp/no-room" ] || exit 3; exit ;;
+  *--still-open*) echo "  WARN  looked after it"; exit ;;
+  *--open*) [ -f "$tmp/window" ]; exit ;;
+esac
 case "\$*" in *--sent*) { cat "$panel/said.js"; echo "\$*"; } > "$tmp/sent"; exit ;; esac
 exec "$(command -v node)" "\$@"
 STUB
@@ -233,9 +238,26 @@ $out"
 rm -f "$tmp/sent"
 out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")" || fail "a second install succeeds" "$out"
 [ ! -f "$tmp/sent" ] || fail "with no new panel code it doesn't look" "$out"
+badge="$home/herdr-app/mods/tc-side/badge.mjs"
+mkdir -p "$tmp/next/herdr-app/mods/tc-side" && printf '{ "name": "tc-side", "version": "0.1.21" }\n' > "$tmp/next/herdr-app/mods/tc-side/mod.json"
+printf 'export {};\n' | tee "$tmp/next/herdr-app/mods/tc-side/main.js" > "$tmp/next/herdr-app/badge.mjs"
+repo_git "$tmp/next" add -A > /dev/null
 next_says 10 && eval "$pull"
 out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig" --now)" || fail "an install with --now succeeds" "$out"
 grep -q -- --now "$tmp/sent" && [ "$(cat "$panel/said.js")" = 'export const said = 10;' ] || fail "--now doesn't wait for your hands" "$(cat "$tmp/sent" "$panel/said.js" 2>&1)"
+
+# A window that was open before is looked for once all is done, and code that could end it stays out (fresh-engine.test.mjs).
+case "$out" in *"looked after it"*) fail "with no window open before, none is looked for" "$out" ;; esac
+touch "$tmp/window" "$tmp/no-room"
+next_says 11 && eval "$pull"
+out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig" --now)" || fail "an install with a window open succeeds" "$out"
+[ "$(printf '%s\n' "$out" | tail -n 1)" = "  WARN  looked after it" ] || fail "a window that was open is looked for at the very end" "$out"
+[ "$(cat "$panel/said.js")" = 'export const said = 10;' ] || fail "the panels stay as they are where new code could end the window" "$out"
+[ -e "$badge" ] || fail "and the sidebar's link stays, since taking it away loads the sidebar again" "$out"
+case "$out" in *"SKIP  herdr-app tc layout"*) ;; *) fail "and so does the layout, which could name a panel that isn't in yet" "$out" ;; esac
+rm "$tmp/no-room"
+out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig" --now)" || fail "the install after that succeeds" "$out"
+[ "$(cat "$panel/said.js")" = 'export const said = 11;' ] || fail "and they come with the next one" "$out"
 
 [ "$failed" = 0 ] && echo "all install tests passed"
 exit "$failed"

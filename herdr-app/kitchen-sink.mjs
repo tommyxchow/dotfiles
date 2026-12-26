@@ -58,7 +58,7 @@ import { decodePng, encodePng, plainSize } from "./settle.mjs";
 import { OUR_THEMES } from "./shared/bearded.js";
 import { setOf } from "./stand-ins.mjs";
 import { sessionsIn } from "./try-safe/idle.mjs";
-import { lending, take } from "./windows.mjs";
+import { lending, take, tellCrash } from "./windows.mjs";
 
 const slash = (path) => path.replaceAll("\\", "/"),
   sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -267,9 +267,11 @@ async function main(asked, { keep = false, forPage = false, named = null } = {})
   for (const name of ["GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "TRY_REAL_SPACES"]) delete env[name];
   const tryIt = (...args) =>
     new Promise((done, fail) =>
-      execFile(bash, [`${here}/try.sh`, ...args], { env, encoding: "utf8", windowsHide: true }, (error, out, err) =>
-        error ? fail(new Error(err || out || error.message)) : done(out),
-      ),
+      execFile(bash, [`${here}/try.sh`, ...args], { env, encoding: "utf8", windowsHide: true }, (error, out, err) => {
+        tellCrash(err);
+        if (error) fail(new Error(err || out || error.message));
+        else done(out);
+      }),
     );
   const close = async () => {
     if (existsSync(dir)) await tryIt("down", dir).catch(() => tryIt("down", dir));

@@ -200,6 +200,20 @@ if command -v cygpath >/dev/null 2>&1; then
   else
     fail "down with a reused Windows pid: $out"
   fi
+
+  # Windows keeps a dump of a program that crashed, by its pid. One from before this window is another's.
+  dumps="$dir3/local/CrashDumps" && mkdir -p "$dumps"
+  touch -d '1 hour ago' "$dumps/herdr-app.exe.999999.dmp"
+  printf 'win 999999 123\n' > "$dir3/app.pid"
+  out="$(LOCALAPPDATA="$(cygpath -w "$dir3/local")" try down "$dir3" 2>&1)"
+  printf 'win 999999 123\n' > "$dir3/app.pid" && touch -d '1 minute ago' "$dir3/app.pid"
+  touch "$dumps/herdr-app.exe.999999.dmp"
+  crashed="$(LOCALAPPDATA="$(cygpath -w "$dir3/local")" try down "$dir3" 2>&1)"
+  if ! printf '%s' "$out" | grep -q CRASHED && printf '%s' "$crashed" | grep -q 'THIS WINDOW CRASHED' && [ -s "$dir3/crashed" ]; then
+    pass "down says loudly that a window crashed as it closed"
+  else
+    fail "down with a crashed window: $crashed, and with another's dump: $out"
+  fi
 fi
 
 exit "$failed"

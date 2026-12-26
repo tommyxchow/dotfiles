@@ -3,7 +3,8 @@
 // when a panel on screen reloads while the engine is three quarters full, so this gets there on purpose: asked by the installer
 // (fresh-engine.mjs), or once there's little room left for memory or tasks, it fills the engine and saves a file of its own.
 // Take it out once Herdr fixes #1681, #1578 and #1643: this file and its test, fresh-engine.mjs and its test, and the lines that name
-// them in shared/motion.js, mods/tc-side/main.js and install.sh.
+// them in shared/motion.js, mods/tc-side/main.js, install.sh and install-mods.sh. `filter` and `find` below stay until its engine frees what
+// they turn down.
 
 import { appHome, readTextFile, window, writeTextFile } from "herdr";
 import { anySending } from "./doc-answers.js";
@@ -30,13 +31,29 @@ const ROOM = 300,
   LAST_ROOM = 60, // With no room for even these it's at once, as with memory, since soon it couldn't save the file either.
   COUNT_MS = 60_000;
 
-// Every panel's own copy of this file adds one as it loads. A new engine starts without it.
+// Up to 0.1.21 the engine never frees what a filter or find on `map.values()`, a set or any other iterator turns down. As such an engine is
+// dropped it finds that still there and ends Herdr's whole window, as on 2026-12-26 (guide/code.md, "What ends the whole window"). So both are
+// made of steps that free what they pass. For every panel, and before any draws, since this file loads with the first one.
+const steps = globalThis.Iterator?.prototype;
+if (steps) {
+  steps.filter = function (keep) {
+    return this.flatMap((one, at) => (keep(one, at) ? [one] : []));
+  };
+  steps.find = function (is) {
+    let at = 0;
+    for (const one of { [Symbol.iterator]: () => this }) if (is(one, at++)) return one;
+  };
+}
+
+// Every panel's own copy of this file adds one as it loads. A new engine starts without it. One from before the lines above has no `sound`: it may
+// hold such things already, so nothing here may have it dropped.
 const all = (globalThis.tcEngine ??= {
   id: Math.random().toString(36).slice(2, 10),
   loads: 0,
   told: 0,
   held: [],
   busy: 0,
+  sound: true,
 });
 all.loads += 1;
 
@@ -93,10 +110,11 @@ export async function tendEngine(cx, now = Date.now()) {
   try {
     const app = appHome();
     if (all.told !== all.loads) {
-      const { id, loads } = all;
-      await save(`${app}/panel-engine.json`, { id, loads });
+      const { id, loads, sound } = all;
+      await save(`${app}/panel-engine.json`, { id, loads, sound });
       all.told = loads;
     }
+    if (!all.sound) return;
     const asked = JSON.parse((await readTextFile(`${app}/panel-engine-ask.json`)) ?? "{}");
     // Each engine starts with none of what the one before knew, so when the last one began is read from what began it.
     const began = `${app}/mods/tc-side/engine.json`;

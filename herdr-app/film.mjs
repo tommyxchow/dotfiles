@@ -37,7 +37,7 @@ import { decodePng } from "./settle.mjs";
 import { coreOf } from "./stand-ins.mjs";
 import { sessionsIn } from "./try-safe/idle.mjs";
 import { cut } from "./win.mjs";
-import { folder, lending, take } from "./windows.mjs";
+import { folder, lending, take, tellCrash } from "./windows.mjs";
 
 const slash = (path) => path.replaceAll("\\", "/"),
   sleep = (ms) => new Promise((done) => setTimeout(done, ms)),
@@ -76,9 +76,11 @@ export async function open(code) {
   for (const name of ["GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "TRY_REAL_SPACES"]) delete env[name];
   const run = (program, args) =>
       new Promise((done, fail) =>
-        execFile(program, args, { env, encoding: "utf8", windowsHide: true, maxBuffer: 1 << 26 }, (error, out, err) =>
-          error ? fail(new Error(`${args[0]} ${args[1] ?? ""}: ${err || out || error.message}`)) : done(out),
-        ),
+        execFile(program, args, { env, encoding: "utf8", windowsHide: true, maxBuffer: 1 << 26 }, (error, out, err) => {
+          tellCrash(err);
+          if (error) fail(new Error(`${args[0]} ${args[1] ?? ""}: ${err || out || error.message}`));
+          else done(out);
+        }),
       ),
     tryIt = (...args) => run(bash, [`${here}/try.sh`, ...args]),
     app = async (...args) => JSON.parse((await run(own, args)) || "null");

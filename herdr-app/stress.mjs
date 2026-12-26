@@ -19,7 +19,7 @@
 // A step that gets no answer stops the run: it says which one, prints what was timed before it, closes the window for the next in line, and
 // fails (exit 1). On 2026-12-24 each of them waited out its 30 seconds instead, dozens in a row, and nobody else could time anything.
 //
-// `--installs` takes about two minutes: it saves a shared file four times over, as installs do, and fails when that leaves too much in the
+// `--installs` takes about a minute: it saves a shared file twice, as installs do, and fails when that leaves too much in the
 // memory all panels share, or too many things our panels still wait for. It's for a change to what a panel keeps at the top of a file, or
 // to what it asks for as it starts.
 //
@@ -65,7 +65,7 @@ import { changedFiles, changedPages, changedPanels } from "./changed-panels.mjs"
 import { pointerFor } from "./pointer.mjs";
 import { DEFAULT_SIDEBAR_WIDTH } from "./shared/folded.js";
 import { KINDS, coreOf, start, written } from "./stand-ins.mjs";
-import { lending, take } from "./windows.mjs";
+import { lending, take, tellCrash } from "./windows.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 // `agents` is for each space, `questions` are HQ's, `changed` how many files a session has, `answered` in how many docs you picked something, and `sessions` how
@@ -628,6 +628,7 @@ export async function measure({
     new Promise((done, fail) => {
       const child = execFile(bash, args, { env, encoding: "utf8", maxBuffer: 1 << 26 }, (error, out, err) => {
         clearTimeout(late);
+        tellCrash(err);
         const its = args.slice(1).join(" ").slice(0, 200);
         if (killed) killed.then(() => fail(new NoAnswer(`try.sh ${its} wasn't done in ${most / 1000} seconds`)));
         else if (error) fail(new Error(`${its}: ${err || out || error.message}`));
@@ -1510,7 +1511,7 @@ export function beside(one, tries, mains) {
 
 // Herdr's engine keeps the code of every load, and has 256 MB for all panels. Past about 171 in use it stops collecting rubbish, and then
 // every panel can fail at once, as on 2026-12-24. So an install of a shared file, which loads each panel again, may leave this much.
-const INSTALLS = 4,
+const INSTALLS = 2, // With my amounts of data the third or fourth has the engine swapped for a new one, which can't be compared (12/26).
   KEPT_MB = 18; // It was 15 on that day, nearly all of it the code itself.
 // Herdr refuses the 1025th thing all panels wait for, and a panel that starts then doesn't come up. They wait for about 150 at rest here,
 // and for this many at most while they start. It was 425 on 12/24, when a slow disk was enough to fill it, and is 214 since.

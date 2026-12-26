@@ -29,6 +29,11 @@ const here = dirname(fileURLToPath(import.meta.url)),
 export const folder = () =>
   process.env.TRY_LINE || join(process.env.XDG_STATE_HOME || join(homedir(), ".local/state"), "herdr-windows");
 
+// try.sh ends well for a window that crashed as it closed, so what it says of that is passed on.
+export const tellCrash = (said) => {
+  if (String(said).includes("CRASHED")) process.stderr.write(said);
+};
+
 const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const path = (dir) => {
   const at = resolve(dir).replaceAll("\\", "/");
@@ -316,7 +321,7 @@ function closeWindow(dir) {
   const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash";
   try {
     execFileSync(bash, [`${here.replaceAll("\\", "/")}/try.sh`, "down", dir], {
-      stdio: "ignore",
+      stdio: ["ignore", "ignore", "inherit"],
       windowsHide: true,
       timeout: 90_000,
     });

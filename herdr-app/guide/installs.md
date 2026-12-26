@@ -13,7 +13,9 @@ The script engine all panels share, and how a panel's next copy takes over from 
     starts a new engine once a panel on screen has a changed file, its time alone too, while over 75% is in use or a load runs out.
     The installer gets there on purpose after about five of those, once you've paused for a minute: `herdr-app/fresh-engine.mjs`, whose
     `--now` does it at once. With 150 MB kept after a clearing, or under 40 MB free, the sidebar does it by itself, installer or not. That file says how to take it out
-    when Herdr fixes #1681, #1578 and #1643.
+    when Herdr fixes #1681, #1578 and #1643. Swapping the engine ended the whole window on 2026-12-26, for what the engine had lost count of
+    (`herdr-app/guide/code.md`, "What ends the whole window"). So a window whose engine is from before that fix is never swapped on purpose and gets no new
+    code from 11 loads on, and `./install.sh` says loudly when the window that was open before it isn't after.
   - **The engine clears its memory in the middle of whatever runs**, once it holds half as much again as was left the last time, and that
     stops everything: 25 ms at rest and 80 to 130 on a busy PC with my real docs in it. In a draw it gets that draw cut off however short
     it is, so `tc-side/clearing.js` has it clear from a timer, between draws, once 8 MB of rubbish are there, or 24 while you type or point, and an install makes it start over

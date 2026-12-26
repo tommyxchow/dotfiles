@@ -65,7 +65,7 @@ import { decodePng, encodePng, settle } from "./settle.mjs";
 import { OUR_THEMES } from "./shared/bearded.js";
 import { coreOf, start } from "./stand-ins.mjs";
 import { sessionsIn } from "./try-safe/idle.mjs";
-import { folder, lending, me, take } from "./windows.mjs";
+import { folder, lending, me, take, tellCrash } from "./windows.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const slash = (path) => path.replaceAll("\\", "/");
@@ -311,7 +311,10 @@ async function main(args) {
   try {
     // One nobody looked after, as when the PC slept, can still be there.
     if (!kept && existsSync(`${at}/app.pid`))
-      execFileSync(bash, [`${slash(here)}/try.sh`, "down", at], { stdio: "ignore", windowsHide: true });
+      execFileSync(bash, [`${slash(here)}/try.sh`, "down", at], {
+        stdio: ["ignore", "ignore", "inherit"],
+        windowsHide: true,
+      });
     if (!kept)
       for (const old of [loadedFile, made, `${at}/space`])
         rmSync(old, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
@@ -344,7 +347,11 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
           bash,
           [`${slash(here)}/try.sh`, ...args],
           { env, encoding: "utf8", windowsHide: true },
-          (error, out, err) => (error ? fail(new Error(err || out || error.message)) : done(out)),
+          (error, out, err) => {
+            tellCrash(err);
+            if (error) fail(new Error(err || out || error.message));
+            else done(out);
+          },
         ),
       ),
     herdr = (...args) => {

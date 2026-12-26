@@ -259,12 +259,16 @@ async function timed(
   cx,
 ) {
   if (what === "memory") {
-    // The sidebar's own clearings would come in the middle of it.
+    // The sidebar's own clearings would come in the middle of it. And its look at how full the engine is would take the rubbish made here for the
+    // real thing and start a fresh one (shared/fresh-engine.js), so that one waits as if a look were under way.
     const ours = globalThis.tcClearing,
-      was = ours?.over;
+      was = ours?.over,
+      tends = globalThis.tcEngine;
     if (ours) ours.over = true;
+    if (tends) tends.busy = Date.now();
     const mb = await memory(cx);
     if (ours) Object.assign(ours, { over: was, mark: null });
+    if (tends) tends.busy = 0;
     return { name, mb, engine: engine() };
   }
   if (what === "waits") {
