@@ -47,6 +47,215 @@ const dollars = (units) => units / UNITS_PER_DOLLAR;
 const close = (actual, expected) =>
   assert.ok(Math.abs(actual - expected) < 1e-9, `expected $${expected}, got $${actual}`);
 
+function runsHome() {
+  const home = tempFolder("tool-runs-");
+  return {
+    write(name, rows, mtime = NOW) {
+      const file = join(home, ".claude", "projects", "private-project", name);
+      mkdirSync(join(file, ".."), { recursive: true });
+      writeFileSync(file, rows.map((row) => JSON.stringify(row)).join("\n"));
+      utimesSync(file, new Date(mtime), new Date(mtime));
+    },
+    run(...args) {
+      return spawnSync(process.execPath, [join(here, "token-spend.mjs"), "runs", ...args], {
+        encoding: "utf8",
+        env: { ...process.env, HOME: home, USERPROFILE: home },
+      });
+    },
+  };
+}
+
+const tool = (id, name, input, timestamp, message = id) => ({
+  type: "assistant",
+  timestamp,
+  message: {
+    id: message,
+    usage: { input_tokens: 80, cache_read_input_tokens: 10, output_tokens: 10 },
+    content: [{ type: "tool_use", id, name, input }],
+  },
+});
+
+test("runs ranks repeated steps without printing paths, commands, prompts or custom tool names", () => {
+  const { write, run } = runsHome();
+  const trio = (hour, day = 6) => {
+    const key = `private-${day}-${hour}`;
+    return [
+      tool(key + "a", "Bash", { command: `git diff -- ${key}` }, at(day, hour), key),
+      // A duplicated block within one response must not get a second share.
+      tool(key + "a", "Bash", { command: `git diff -- ${key}` }, at(day, hour), key),
+      tool(key + "b", "Read", { file_path: `C:\\private\\${key}.mjs` }, at(day, hour), key),
+      tool(key + "c", key, { prompt: key }, at(day, hour, 1)),
+      {
+        type: "user",
+        timestamp: at(day, hour, 2),
+        message: { content: ["a", "b", "c"].map((id) => ({ type: "tool_result", tool_use_id: key + id })) },
+      },
+    ];
+  };
+  const first = [...trio(23, -1), ...trio(0, 0), ...trio(10), ...trio(11)];
+  // A later rename or touch of the original must not credit the replay.
+  // The original ends before the parallel calls finish. Only the replay
+  // has their result, which still belongs to the original.
+  write("private-a.jsonl", first.slice(0, -1), NOW + 1000);
+  write("private-b.jsonl", [...first, ...trio(12), ...trio(13), ...trio(0, 7)]);
+  const result = run("7", "2026-12-06");
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(result.stdout + result.stderr, /private/);
+  // Two responses per trio, two minutes despite simultaneous tools, no replay.
+  assert.match(result.stdout, /git diff > read code > other\s+5\s+2\s+1000\s+10\.0\b/);
+  assert.equal(run("7", "2026-02-31").status, 2);
+});
+
+test("runs separates session repeats, resumed reviewers and later checks of a fixed revision", () => {
+  const { write, run } = runsHome();
+  const review = (session, name, ...looks) => {
+    write(`${session}.jsonl`, []);
+    const file = `${session}/subagents/agent-${name}`;
+    write(`${file}.meta.json`, [{ agentType: "tc:reviewer" }]);
+    write(
+      `${file}.jsonl`,
+      looks.flatMap(([start, end, command, result]) => {
+        const key = name + start;
+        return [
+          tool(key, "Bash", { command }, at(6, 9, start)),
+          {
+            type: "user",
+            timestamp: at(6, 9, start),
+            message: { content: [{ type: "tool_result", tool_use_id: key }] },
+          },
+          tool(key + "report", "SubagentHandback", { result }, at(6, 9, end)),
+        ];
+      }),
+    );
+  };
+  const show = "git show abcdef123",
+    diff = "git diff abcdef123",
+    issue = "❌ 1 issue, worst first.\nprivate";
+  review("s", "first", [0, 4, show, issue], [20, 23, diff, "private"]);
+  review("s", "parallel", [1, 5, show, "✅ No blockers."]);
+  review("s", "later", [6, 7, show, issue]);
+  review("s", "different", [8, 9, "git show 123456789", issue]);
+  review("s", "working", [10, 11, diff, issue]);
+  review("other", "independent", [12, 13, show, issue]);
+  const result = run("3", "2026-12-06");
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(result.stdout + result.stderr, /private|abcdef123|123456789/);
+  assert.match(result.stdout, /6 reviewer helpers in 2 sessions; 4 after the first, 3 after the first two/);
+  assert.match(result.stdout, /First reports from helpers after the first two: 3 \(3 flagged, 0 clear, 0 unknown\)/);
+  assert.match(result.stdout, /Reports: 7\. Same-helper follow-ups: 1 \(0 flagged, 0 clear, 1 unknown\)/);
+  assert.match(result.stdout, /Later reports on a matching fixed Git target: 1 \(1 flagged, 0 clear, 0 unknown\)/);
+});
+
+test("runs uses review brief times and counts parallel follow-ups only after a finished match", () => {
+  const { write, run } = runsHome();
+  write("s.jsonl", []);
+  const review = (id, asked, start, end, is_error = false) => {
+    const file = `s/subagents/agent-${id}`;
+    write(`${file}.meta.json`, [{ agentType: "reviewer" }]);
+    write(`${file}.jsonl`, [
+      { type: "user", timestamp: at(6, 9, asked), message: { content: "private" } },
+      tool(id, "Bash", { command: "git show abcdef123" }, at(6, 9, start)),
+      {
+        type: "user",
+        timestamp: at(6, 9, start),
+        message: { content: [{ type: "tool_result", tool_use_id: id, is_error }] },
+      },
+      tool(
+        id + "report",
+        "SubagentHandback",
+        { result: "Quick review.\n❌ 2 small issues, worst first." },
+        at(6, 9, end),
+      ),
+    ]);
+  };
+  review("first", 0, 1, 2);
+  review("parallel", 0, 3, 4);
+  review("next", 5, 6, 10);
+  review("also", 5, 7, 9);
+  review("failed", 12, 13, 14, true);
+  const result = run("7", "2026-12-06");
+  assert.match(
+    result.stdout,
+    /Reports with one fixed Git target: 4\. Later reports on a matching fixed Git target: 2 \(2 flagged, 0 clear, 0 unknown\)/,
+  );
+});
+
+test("runs remembers a prior handback across midnight and filters helpers by their own activity", () => {
+  const { write, run } = runsHome();
+  write("s.jsonl", [], at(5, 23));
+  write("s/subagents/agent-a.meta.json", [{ agentType: "reviewer" }]);
+  write("s/subagents/agent-a.jsonl", [
+    { type: "user", timestamp: { toString: null }, message: { content: "private" } },
+    tool("before", "SubagentHandback", { result: "private" }, at(5, 23)),
+    tool("after", "SubagentHandback", { result: "Deep review.\n✅ No blockers." }, at(6, 0)),
+  ]);
+  write("new.jsonl", []);
+  write("new/subagents/agent-b.jsonl", [tool("future", "Read", {}, at(7, 0))]);
+  const result = run("1", "2026-12-06");
+  assert.match(result.stdout, /Reports: 1\. Same-helper follow-ups: 1 \(0 flagged, 1 clear, 0 unknown\)/);
+  assert.match(result.stdout, /Missing helper metadata: 0/);
+});
+
+test("runs matches observed Git file versions, including revised work, without linking unrelated additions", () => {
+  const { write, run } = runsHome();
+  write("s.jsonl", []);
+  const diff = (index, minute) => {
+    const id = `d${minute}`;
+    return [
+      tool(id, "Bash", { command: "git diff" }, at(6, 9, minute)),
+      {
+        type: "user",
+        timestamp: at(6, 9, minute),
+        message: {
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: id,
+              content: `diff --git a/private b/private\nindex ${index} 100644\n`,
+            },
+          ],
+        },
+      },
+      tool(id + "report", "SubagentHandback", { result: "✅ No blockers." }, at(6, 9, minute + 1)),
+    ];
+  };
+  write("s/subagents/agent-a.meta.json", [{ agentType: "reviewer" }]);
+  write("s/subagents/agent-a.jsonl", [
+    ...diff("abcdef123..987654321", 0),
+    ...diff("abcdef123..987654321", 2),
+    ...diff("abcdef123..aaaaaaa", 4),
+    ...diff("0000000..bbbbbbb", 6),
+    ...diff("0000000..ccccccc", 8),
+  ]);
+  const result = run("7", "2026-12-06");
+  assert.doesNotMatch(result.stdout + result.stderr, /private|abcdef123|987654321/);
+  assert.match(
+    result.stdout,
+    /Reports with Git file versions: 5\. Later exact matches: 1 \(0 flagged, 1 clear, 0 unknown\)/,
+  );
+  assert.match(result.stdout, /Changed versions from matching originals: 1 \(0 flagged, 1 clear, 0 unknown\)/);
+});
+
+test("runs recognizes common wrappers and keeps long gaps and unfinished calls out of the minutes", () => {
+  const { write, run } = runsHome();
+  const commands = [
+    "cd 'private folder' && git -C private status",
+    "node ./herdr-app/win.mjs private",
+    "DIR=private sed -n private",
+  ];
+  write(
+    "s.jsonl",
+    Array.from({ length: 6 }, (_, hour) =>
+      commands.map((command, i) =>
+        tool(`${hour}-${i}`, "Bash", { command }, at(6, hour, i === 2 ? (hour === 5 ? 16 : 15) : 0)),
+      ),
+    ).flat(),
+  );
+  const result = run("7", "2026-12-06");
+  assert.doesNotMatch(result.stdout + result.stderr, /private/);
+  assert.match(result.stdout, /git status > test window > sed\s+5\s+1\s+1500\s+0\.0\s+15\b/);
+});
+
 test("a response a resumed transcript repeats counts once, for the session that made it", () => {
   const { dir, write } = projects();
   const usage = {

@@ -9,6 +9,7 @@
 //   token-spend 7 --json only the total, as {"days":7,"dollars":12.34}, for the Home page's budget
 //   token-spend live …   what the sessions open in Herdr used, for their cards (live-spend.mjs)
 //   token-spend analytics  works out what the Analytics page shows, for that page (analytics.mjs)
+//   token-spend runs [days] [YYYY-MM-DD]  repeated steps and reviews, ending that local day (default: 7 through now)
 //
 // Each API response is counted once by its message id, even when a resumed
 // session's transcript repeats it. Dollars are API list prices; on a
@@ -113,7 +114,7 @@ function add(total, call) {
   else total.units += call.units;
 }
 
-function localDay(ts) {
+export function localDay(ts) {
   const d = new Date(ts);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
@@ -322,5 +323,6 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(file
   // Not awaited here: that file imports this one, which would then wait for itself.
   if (what === "live") import("./live-spend.mjs").then((it) => it.main(rest));
   else if (what === "analytics") import("./analytics.mjs").then((it) => it.main(rest));
+  else if (what === "runs") import("./tool-runs.mjs").then((it) => (process.exitCode = it.main(rest)));
   else process.exitCode = main(process.argv.slice(2));
 }
