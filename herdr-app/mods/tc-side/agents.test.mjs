@@ -1174,6 +1174,35 @@ async function folded(list, more) {
   return { ...page, at, over, list: () => at("agents-counts-beside") };
 }
 
+for (const kind of ["svg", "image"]) {
+  test(`when all agents need you, the folded ${kind} names Agents and only the Inbox counts them`, async () => {
+    const { DEFAULT_SIDEBAR_WIDTH } = await import("../../shared/folded.js"),
+      program = { ...claude, icon: "icons/claude.svg" },
+      agents = ["refund", "tax"].map((title, i) => agent(`t${i + 1}`, "blocked", { title, program })),
+      { at, cx, over, list } = await folded(agents, {
+        props: { part: "lists" },
+        terminals: agents.map((a) => ({ ...a, state: "live", labels: {} })),
+        shared: kind === "image" ? { "tc.side.worn": { t1: "wolf", t2: "lion" } } : {},
+      }),
+      cell = at("agents-counts");
+    assert.equal(findAll(find(cell, "agents-face"), (el) => el.kind === kind).length, 1);
+    assert.equal(text(cell), "");
+    assert.equal(text(at("answer-count")), "2");
+    assert.equal(list(), null);
+    over(true);
+    const card = list();
+    assert.equal(text(find(card, "section-agents")), "Agents2");
+    assert.ok(find(card, "agent-t1") && find(card, "agent-t2"));
+    assert.equal(findAll(at("agents-counts"), (el) => el.tip || el.tipLayer).length, 0);
+    const before = host.ran.length;
+    at("agents-counts").handlers.on_click({}, cx);
+    assert.deepEqual(host.ran.slice(before), [["layout.resize", { id: "sidebar", px: DEFAULT_SIDEBAR_WIDTH }]]);
+    assert.equal(list(), null);
+    assert.equal(style(cell, "accessibility_label"), "Agents, expand sidebar");
+    assert.equal(style(cell, "role"), "button");
+  });
+}
+
 test("pointing at the folded counts opens the whole list, and a click there goes and takes the card with it", async () => {
   const { cx, at, over, list } = await folded([agent("t1", "working"), agent("t2", "idle")]);
   assert.deepEqual(

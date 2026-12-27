@@ -45,7 +45,10 @@ const nameless = new Set(),
 export const presses = onceDrawn((one) => {
   const id = one.elementId;
   if (one.tip) named.add(id);
-  else if (!bare(said(one)) && !NAMED_ELSEWHERE.test(id ?? "") && !one.calls.some(([call]) => call === "cursor_text"))
+  else if (id === "agents-counts" && one.children.some((child) => child.elementId === "agents-face")) {
+    // Hover opens the Agents list. Its button still needs a name, whether the face is an SVG or an animal image.
+    if (!one.calls.some(([call, [label]]) => call === "accessibility_label" && label?.trim())) nameless.add(id);
+  } else if (!bare(said(one)) && !NAMED_ELSEWHERE.test(id ?? "") && !one.calls.some(([call]) => call === "cursor_text"))
     if (drawsIcon(one)) nameless.add(id);
 });
 // One without it for a moment, like a tab's × while the tab is dragged, has it in another draw.

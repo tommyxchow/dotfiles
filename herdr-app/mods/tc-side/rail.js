@@ -88,6 +88,7 @@ export class Rail {
     const crewCell =
       crew > 0 &&
       v_flex()
+        .when(!rows.length && !idle, (el) => el.role("button").accessibility_label("Agents, expand sidebar"))
         .children(
           rows.map(([state, count]) =>
             row(state, stateMark(t, state), number(count, state === "wrong" ? stateColor(t, "wrong") : t.muted)),
