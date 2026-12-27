@@ -42,7 +42,7 @@ Under "Set up by", **installer** means `./install.sh` does it, **resync** means 
 | **`chrome-devtools`** | A page that's slow, broken or being built, in a clean browser or mine. [How sessions use it](../.claude/references/browser.md). | me |
 | **Mobbin** | How real apps solved a screen. It needs an account, so it's only where I set it up. | me |
 | **Claude Code plugins** | `emil` for motion and polish, `interfaces` for layout, color, type and wording, `frontend-design` for a look that isn't a template, and `typescript-lsp` for finding type errors. | resync |
-| **Other people's skills** | `gh` for GitHub, `react-best-practices`, `shadcn`, `chrome-devtools-cli`, `debug-optimize-lcp` for slow pages, and `hex-annotate`. [Where each comes from](resync.md#third-party-skills). | resync |
+| **Other people's skills** | `gh` for GitHub, `react-best-practices`, `shadcn`, `chrome-devtools-cli`, `debug-optimize-lcp` for slow pages, `hex` and `hex-annotate`. [Where each comes from](resync.md#third-party-skills). | resync |
 
 ## Search and making things
 

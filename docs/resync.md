@@ -321,7 +321,7 @@ PATH alone.
 
 ## Hex dictation
 
-Hex is my choice on each computer, so skip this and `hex-annotate` below, and don't
+Hex is my choice on each computer, so skip this and `hex` and `hex-annotate` below, and don't
 bring it up, when Hex isn't installed or its own first setup was never finished. A
 finished one leaves a file `onboarding-complete` in `~/Library/Application Support/hex` on
 a Mac or `$APPDATA/hex` on Windows, whether Hex is open or not. `hex status --json` can't
@@ -339,8 +339,8 @@ so a later resync leaves the switch as Tommy has it.
 
 ## Third-party skills
 
-Up to twelve skills in `~/.claude/skills` come from somewhere other than the
-installer: five through `gh skill` on every machine, one more where Hex is set up, four from Mobbin on some, and `hc` and `herdr-app` from the Herdr
+Up to thirteen skills in `~/.claude/skills` come from somewhere other than the
+installer: five through `gh skill` on every machine, two more where Hex is set up, four from Mobbin on some, and `hc` and `herdr-app` from the Herdr
 desktop app's own binaries. All are user scope, Claude Code
 agent only; OpenCode 2 reads that same folder, so do not install them again
 for it.
@@ -358,13 +358,19 @@ gh skill install ChromeDevTools/chrome-devtools-mcp skills/chrome-devtools-cli -
 gh skill install ChromeDevTools/chrome-devtools-mcp skills/debug-optimize-lcp --agent claude-code --scope user
 ```
 
-`hex-annotate` from `anomalyco/hex` lets an agent read a screen recording made with Hex Annotate.
-It belongs only on a machine whose Hex is set up, as Hex dictation above tells, and needs a switch in Hex that `hex/setup.json` holds.
-Install it when it's missing there. A computer whose Hex was set up before 12/22 needs the switch by
-hand, with the `hex` command from Hex dictation above:
+`hex` lets an agent read my dictation history and fix the words Hex mishears.
+`hex-annotate` lets an agent read a screen recording made with Hex Annotate.
+Only on computers where Hex is set up (see Hex dictation above), install whichever is missing:
 
 ```bash
+gh skill install anomalyco/hex skills/hex --agent claude-code --scope user
 gh skill install anomalyco/hex skills/hex-annotate --agent claude-code --scope user
+```
+
+Only `hex-annotate` needs the switch in `hex/setup.json`. If Hex was set up before 12/22,
+turn it on by hand with the `hex` command from Hex dictation above:
+
+```bash
 hex labs on annotate-agent-tools
 ```
 
@@ -373,7 +379,7 @@ hex labs on annotate-agent-tools
 a machine where Tommy set Mobbin up: keep them there, and don't install them on
 another or call them missing.
 
-Update the first five and `hex-annotate` one name at a time and Mobbin's four together, through the check in Outside updates,
+Update the first five, `hex` and `hex-annotate` one name at a time and Mobbin's four together, through the check in Outside updates,
 never with a bare `gh skill update --all`.
 
 This section is the list of third-party skills. A leftover is one it doesn't
