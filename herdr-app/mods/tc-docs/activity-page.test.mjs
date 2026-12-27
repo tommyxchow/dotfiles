@@ -1473,6 +1473,29 @@ test("a quiet day has no summary and no places, and search finds what was asked 
   assert.equal((await type("in-0")).length, 2, "whose name it is finds each thing they did, as before");
 });
 
+test("search keeps a story without a request when only its entries together match", async () => {
+  const page = await open([
+    { id: "a", by: "nav", title: "Zebra menu" },
+    { id: "b", by: "nav", kind: "decided", minutes: 1, title: "Gondola color?" },
+  ]);
+  page.docs.showPage("activity", page.cx);
+  const type = async (words) => {
+    page.docs.activity.search(words, page.cx);
+    await settle();
+    return lines(page).slice(1); // Past the day.
+  };
+  const change = await type("zebra");
+  assert.equal(change.length, 1);
+  assert.match(change[0], /^Zebra menu/);
+  assert.doesNotMatch(change[0], /Gondola/);
+  assert.match((await type("gondola")).join(), /^Gondola color\?/);
+  for (const query of ["zebra gondola", "menu color"]) {
+    const rows = await type(query);
+    assert.equal(rows.length, 1, query);
+    assert.match(rows[0], /^Zebra menu.*Gondola color\?/);
+  }
+});
+
 test("search finds any form of a word and a slip, marks it, and says the line that has it", async () => {
   const page = await open([
     {

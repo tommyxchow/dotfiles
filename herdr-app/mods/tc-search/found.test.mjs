@@ -58,3 +58,19 @@ test("a doc that's saved while the search is up is found without another letter"
   tick();
   assert.match(text(draw()), /A quokka moved in/);
 });
+
+test("typing between a save and the next refresh still finds the new doc", async (t) => {
+  const { type, draw, titles, save, read, tick } = await opened(t);
+  draw();
+  for (const [folder, query, title, body] of [
+    ["island", "quokka", "Island wildlife", "A quokka lives here."],
+    ["coast", "lighthouse", "Lighthouse repairs", "Replace the lamp."],
+  ]) {
+    save({ path: `${folder}/plan.md`, text: `# ${title}\n\n${body}\n`, ago: 0 });
+    await read();
+    type(query);
+    draw();
+    tick();
+    assert.deepEqual(titles("Docs"), [title]);
+  }
+});

@@ -578,14 +578,14 @@ export class ActivityPage {
       all = said.by[0],
       sure = all.filter((hit) => !isSlipped(hit)), // A list by day can't have the slips after the rest.
       hits = new Map((sure.length ? sure : all).map(({ thing }) => [thing.item, thing]));
-    // What you asked for is only a story's, with none of it on the things in it. One found by what it's called stands for those, unless that's
-    // its session's name as well, and by any other of its words only where none of them was found.
+    // Keep a story when no single entry matches, even without a request: the words can span a change and a decision.
+    // A matching request title stands for its entries too, unless it's also the session's name.
     const isTale = (row) => hits.get(row).key.startsWith("story "),
       things = [...hits.keys()].filter((row) => !isTale(row)),
       its = new Set(things.map(thingOf)),
       isTitled = ({ asks, by }) => asks.some(({ title }) => hasAll(title, said)) && !hasAll(by, said),
       hasAny = (one) => inIt(one).some((thing) => its.has(thing)),
-      tales = [...hits.keys()].filter((one) => isTale(one) && one.asks.length && (isTitled(one) || !hasAny(one)));
+      tales = [...hits.keys()].filter((one) => isTale(one) && (isTitled(one) || !hasAny(one)));
     const told = new Set(tales.flatMap(inIt)),
       newest = (a, b) => b.at - a.at,
       found = [...things, ...tales.filter((one) => !hasAny(one))].sort(newest);

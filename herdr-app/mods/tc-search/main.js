@@ -125,7 +125,7 @@ export default class Search extends View {
     this.lookedAt = 0;
     this.handle = cx.focus_handle();
     this.recent = JSON.parse(localStorage.getItem(RECENT) ?? "[]");
-    // Neither changes while it's open, and reading them again on each letter would be most of a draw.
+    // Reading these again on each letter would be most of a draw.
     this.listDocs();
     this.requests = new Requests();
     this.said = null; // What the last search found, to mark its words by.
@@ -139,7 +139,7 @@ export default class Search extends View {
     });
     // The docs' words can still be coming in, just after Herdr starts or as one is saved.
     const look = (cx) => {
-      if (!this.query.trim() || this.docWords().version === this.wordsAt) return;
+      if (!this.query.trim() || told(DOC_WORDS)?.version === this.wordsAt) return;
       this.listDocs();
       this.rows = null;
       cx.notify();
@@ -283,7 +283,6 @@ export default class Search extends View {
       requests = this.requests.items();
     this.said = null;
     this.isWhole = true;
-    this.wordsAt = this.docWords().version;
     if (this.query.trim()) {
       const items = [...pages, ...agents, ...placeItems(t), ...commands];
       for (const _step of names.follow(items.map(({ id, title, more }) => ({ key: id, title, text: more }))));
@@ -336,6 +335,8 @@ export default class Search extends View {
   listDocs() {
     this.docs = docItems();
     this.docsBy = new Map(this.docs.map((item) => [item.path, item]));
+    // A draw can see newer words before the timer has picked up their docs.
+    this.wordsAt = told(DOC_WORDS)?.version;
   }
   docWords() {
     const all = told(DOC_WORDS);
