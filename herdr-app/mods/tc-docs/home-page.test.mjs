@@ -2579,7 +2579,11 @@ test("your requests stand under where they stand, what's new first in each, and 
   assert.deepEqual(titles(page), [4, 5, 8, 3, 7], "one you only just asked isn't news, and what you've seen is closed");
   const { askedIn } = await loadMod("tc-docs/home-asked.js"),
     groups = (asks, firsts = {}) =>
-      askedIn(asks, { looked: unread }, firsts).map(({ name, many, shown }) => [name, many, shown.length]);
+      askedIn(asks, { looked: unread, atWork: new Set(["nav", "hq"]) }, firsts).map(({ name, many, shown }) => [
+        name,
+        many,
+        shown.length,
+      ]);
   assert.deepEqual(groups(list, { "needs-you": 2, new: 3, working: 1 }), [
     ["Needs you", 1, 1],
     ["Working", 3, 1],
@@ -2587,11 +2591,11 @@ test("your requests stand under where they stand, what's new first in each, and 
     ["Finished", 3, 0],
   ]);
   assert.deepEqual(
-    groups([want(1, "working"), want(2, "working")], { working: 1 }),
+    groups([want(1, "working", 1000), want(2, "working", 1000)], { working: 1 }),
     [["Working", 2, 2]],
     "an open group never holds back just one",
   );
-  // Once the sidebar has said who is at work, those nobody is on are after the ones that move, and the heading says how many.
+  // Once the sidebar has said who is at work, only those sessions count toward Working.
   assert.deepEqual(
     askedIn(list, { looked: unread, atWork: new Set(["nav", "hq"]) }, {})
       .map(({ name, many, side }) => [name, many, side])
@@ -2609,7 +2613,7 @@ test("your requests stand under where they stand, what's new first in each, and 
     )
       .filter(({ id }) => id === "working")
       .map(({ many, side, shown }) => [many, side, shown.map(({ number }) => number)]),
-    [[4, 3, [9]]],
+    [[1, 0, [9]]],
     "with only the ones that move in sight",
   );
   const late = { ...want(8, "live", HOUR), went: Date.now() - 72 * HOUR };
@@ -2673,12 +2677,12 @@ test("a thousand requests are sorted into their groups without reading their wor
 
 test("a closed request is one line, and one that needs you says what to do without a press", async () => {
   const page = await mod({
-      ...shared(CLEAR, work()),
+      ...shared({ ...CLEAR, atWork: ["nav"] }, work()),
       asked: [
         want(1, "needs-you", 2 * HOUR, { more: "Pick a or b. Then it goes live" }),
         want(2, "working", 2 * HOUR, { by: "nav", more: "Half of it is in" }),
-        want(3, "not-doing", 72 * HOUR, { more: "Slower" }),
-        want(4, "answered", 72 * HOUR, { more: "Yes" }),
+        want(3, "not-doing", 3 * HOUR, { more: "Slower" }),
+        want(4, "answered", 3 * HOUR, { more: "Yes" }),
       ],
       height: 2100,
     }),
@@ -2705,7 +2709,7 @@ test("a day's small things are one quiet line at its end in Finished, which open
         want(4, "done", 29 * HOUR, { title: "Free up some disk space" }),
         want(5, "done", 30 * HOUR, { links: ["https://example.com/doc"] }),
         want(6, "done", 100 * HOUR, { title: "Rename the photos" }),
-      ],
+      ].map((ask) => ({ ...ask, at: Date.now() - 2 * HOUR })), // Updated today, grouped by the day each finished.
       height: 2100,
     }),
     line = () =>
@@ -2734,7 +2738,8 @@ test("a day's small things are one quiet line at its end in Finished, which open
 });
 
 test("a small thing opened from the search stands by itself, and is back in its line once it's shut", async () => {
-  const small = (number, hours) => want(number, "answered", hours * HOUR, { title: `Small ${number}`, more: "Yes." }),
+  const small = (number, hours) =>
+      want(number, "answered", hours * HOUR, { at: Date.now() - 2 * HOUR, title: `Small ${number}`, more: "Yes." }),
     page = await mod({
       ...shared(CLEAR, work()),
       localStorage: LOOKED,
@@ -2811,7 +2816,7 @@ test("a request that's being worked on is drawn again once its session has somet
   const program = { name: "Claude Code", icon: "icons/claude.svg", agent: true },
     asked = Array.from({ length: 24 }, (_, i) => want(i + 1, "working", 2 * HOUR, { by: "nav" })),
     page = await mod({
-      ...shared(CLEAR, work()),
+      ...shared({ ...CLEAR, atWork: ["nav"] }, work()),
       asked,
       height: 900,
       terminals: [{ address: "nav", name: "nav", state: "live", program, labels: {} }],
@@ -2997,7 +3002,7 @@ test("one opened from the search opens its group only as far as it, and the page
   const page = await mod({
       ...shared(CLEAR, work()),
       localStorage: LOOKED,
-      asked: Array.from({ length: 60 }, (_, i) => want(i + 1, "live", (30 + i) * HOUR)),
+      asked: Array.from({ length: 60 }, (_, i) => want(i + 1, "live", 2 * HOUR + i * 60_000)),
       height: 1080,
     }),
     { rings, list } = page.it,
@@ -3079,6 +3084,107 @@ const quickOf = (page) => {
     return quick;
   },
   AWAY = { "home.looked": JSON.stringify({ since: Date.now() - 9 * HOUR, at: Date.now() - 20 * 60_000 }) };
+
+test("Finished rolls over at local midnight in both views, keeping open rows, news and the full log", async (t) => {
+  const night = new Date(2026, 11, 26, 23, 59, 59).getTime();
+  t.mock.timers.enable({ apis: ["Date"], now: night });
+  const asked = [
+    want(1, "live", HOUR),
+    want(2, "done", HOUR, { more: "The answer" }),
+    want(3, "answered", 1000),
+    want(4, "next", 30 * DAY),
+    want(5, "needs-you", 30 * DAY),
+  ];
+  const original = structuredClone(asked);
+  for (const view of ["list", "board"]) {
+    Date.now = () => night;
+    const page = await mod({
+      ...shared(CLEAR, work()),
+      now: night,
+      asked,
+      height: 2100,
+      localStorage: {
+        ...opened("finished", "next"),
+        "home.asked": view,
+        "home.looked": JSON.stringify({ since: night - 2000, at: night }),
+      },
+    });
+    assert.deepEqual(titles(page).sort(), [1, 2, 3, 4, 5]);
+    page.click("asked-2");
+    const section = page.at("section-asked").handlers;
+    section.on_mouse_move({}, page.cx);
+    Date.now = () => night + 1000;
+    assert.deepEqual(titles(page).sort(), [1, 2, 3, 4, 5], "held under the pointer");
+    section.on_hover(false, page.cx);
+    assert.deepEqual(titles(page).sort(), [2, 3, 4, 5], view);
+    page.click("asked-2");
+    page.draw();
+    assert.deepEqual(page.it.requests.map(({ number }) => number).sort(), [3, 4, 5]);
+    if (view === "list") {
+      page.click("asked-mark-seen");
+      assert.ok(page.at("asked-seen-undo"));
+      page.click("asked-seen-undo");
+      assert.ok(page.at("new-asked-3"));
+    }
+    page.click("asked-3");
+    assert.ok(page.at("asked-3"));
+    page.click("asked-3");
+    page.draw();
+    assert.deepEqual(
+      page.it.requests.map(({ number }) => number).sort(),
+      [4, 5],
+      "yesterday's update was read and closed",
+    );
+    page.it.openAsk(1, quickOf(page));
+    await page.settle();
+    assert.ok(page.at("asked-1"));
+    assert.deepEqual(page.it.log.asks, original);
+    page.click("asked-as-timeline");
+    assert.ok(page.at("asked-2"));
+  }
+});
+
+test("933 requests leave all 70 open ones on Home, with only the four active ones under Working", async () => {
+  const atWork = ["one", "two", "three", "four"],
+    asked = Array.from({ length: 933 }, (_, i) =>
+      want(i + 1, i < 49 ? "next" : i < 70 ? "working" : "live", 21 * DAY, {
+        asked: Date.now() - 30 * DAY,
+        by: atWork[i - 49] ?? "",
+      }),
+    ),
+    page = await mod({ ...shared({ ...CLEAR, atWork }, work()), asked, height: 2100 });
+  assert.equal(text(page.at("asked-heading")), "Your requests70 open");
+  assert.equal(text(page.at("asked-group-working")), "Working4");
+  assert.equal(text(page.at("asked-group-next")), "Not started66");
+  assert.equal(page.at("asked-group-finished"), null);
+  page.click("asked-group-next");
+  assert.equal(titles(page).length, 24);
+  page.click("asked-as-board");
+  assert.equal(text(page.at("asked-heading")), "Your requests70 open");
+  assert.equal(text(page.at("board-name-requests-working")), "Working4");
+  assert.equal(text(page.at("board-name-requests-next")), "Not started66");
+  // A long column only draws its visible cards.
+  const cards = [...page.it.board.columns.values()].flatMap(({ now }) => now.cards.map(({ id }) => Number(id)));
+  assert.deepEqual(
+    cards.sort((a, b) => a - b),
+    asked.slice(0, 70).map(({ number }) => number),
+  );
+  assert.equal(page.it.log.asks.length, 933);
+});
+
+test("a history-only Home still opens Timeline from both views", async () => {
+  for (const view of ["list", "board"]) {
+    const page = await mod({
+      ...shared(CLEAR, work()),
+      localStorage: { "home.asked": view },
+      asked: [want(1, "live", DAY)],
+    });
+    assert.deepEqual(titles(page), []);
+    assert.match(text(page.at("section-asked")), /Earlier requests are in Timeline/);
+    page.click("asked-as-timeline");
+    assert.deepEqual(titles(page), [1]);
+  }
+});
 
 test("one opened from the search after a while away stays open as the new look starts", async () => {
   const one = want(1, "live", 2 * HOUR, { said: "own words", more: "What came back" }),
@@ -3558,7 +3664,7 @@ test("the new ones, closed by hand, stay so through a reload till another comes"
 
 test("a group kept open by hand from before some of them became one is open in that one", async () => {
   const at = Date.now(),
-    asked = [want(1, "next"), want(2, "live"), want(3, "live", 72 * HOUR), want(4, "working")],
+    asked = [want(1, "next"), want(2, "live"), want(3, "live", 72 * HOUR, { at }), want(4, "working")],
     kept = [
       ["today", { open: true, all: true, at }],
       ["earlier", { open: false, had: ["3 1"] }],
@@ -3594,10 +3700,10 @@ test("what's finished has its days in it, without the new ones, and one waiting 
       asked: [
         over(1, at(0, 14)),
         over(2, at(0, 9)),
-        over(3, at(1, 9)),
-        over(4, at(1, 8)),
-        over(5, at(3, 9)),
-        over(6, at(9, 9)),
+        over(3, at(1, 9), { at: at(0, 10) }),
+        over(4, at(1, 8), { at: at(0, 10) }),
+        over(5, at(3, 9), { at: at(0, 10) }),
+        over(6, at(9, 9), { at: at(0, 10) }),
         want(7, "next", HOUR, { more: "From 1/4 on" }),
         want(8, "next", HOUR),
         want(9, "next", HOUR, { more: "From 12/25 on" }),
@@ -3612,26 +3718,33 @@ test("what's finished has its days in it, without the new ones, and one waiting 
   assert.match(says, /Not started32 start laterAsk 86:00amAsk 9From tomorrowAsk 7From Jan 4/);
 });
 
-test("each one being worked on has the mark of how it stands, and a heading whose every one waits has theirs", async () => {
+test("the list has no Working heading or ring once the last active session rests", async () => {
   const asked = [want(1, "working", 2 * HOUR, { by: "pay" }), want(2, "working", 3 * HOUR, { by: "nav" })],
     marks = async (atWork) => {
       const page = await mod({
           ...shared({ ...CLEAR, atWork }, work()),
           asked,
-          localStorage: opened("working"),
+          localStorage: opened("working", "next"),
           height: 1080,
         }),
-        head = text(page.at("asked-group-working")).slice("Working2".length),
+        head = page.at("asked-group-working"),
         markOf = (id) => findAll(page.at(id), (el) => /\/(ring|circle)/.test(el.arg ?? "")).map(({ arg }) => arg);
-      return [head, ...titles(page), ...["asked-group-working", "asked-1", "asked-2"].flatMap(markOf)];
+      return [
+        head && text(head),
+        text(page.at("asked-group-next")),
+        ...titles(page),
+        ...(head ? markOf("asked-group-working") : []),
+        ...markOf("asked-1"),
+        ...markOf("asked-2"),
+      ];
     },
     [moves, waits] = ["mods/tc-side/ring.svg", "mods/tc-side/circle-dots.svg"];
   assert.deepEqual(
     await marks(["nav"]),
-    ["1 waiting its turn", 2, 1, moves, waits, moves],
+    ["Working1", "Not started1", 2, 1, moves, waits, moves],
     "the one that moves is first",
   );
-  assert.deepEqual(await marks(["hq"]), ["2 waiting their turn", 2, 1, waits, waits, waits]);
+  assert.deepEqual(await marks(["hq"]), [null, "Not started2", 2, 1, waits, waits]);
   // One whose session waits for you doesn't move, as its card on the board says.
   const stuck = await mod({
     ...shared({ ...CLEAR, atWork: ["nav"] }, work([agent("nav", "blocked")])),
@@ -3663,16 +3776,16 @@ test("a press that folds hundreds away draws no more of them than the window has
 test("with nothing new and on the very first look only what needs you and what's being worked on is open", async () => {
   const asked = [
     want(1, "needs-you", HOUR, { more: "Do it" }),
-    want(2, "working"),
+    want(2, "working", 2 * HOUR, { by: "nav" }),
     want(3, "next"),
     want(4, "live"),
     want(5, "answered"),
     want(6, "live", 72 * HOUR),
   ];
   for (const localStorage of [{}, { "home.looked": JSON.stringify({ since: Date.now(), at: Date.now() }) }]) {
-    const page = await mod({ ...shared(CLEAR, work()), asked, localStorage, height: 1080 });
+    const page = await mod({ ...shared({ ...CLEAR, atWork: ["nav"] }, work()), asked, localStorage, height: 1080 });
     assert.deepEqual(titles(page), [1, 2]);
-    assert.match(text(page.at("section-asked")), /Needs you.*Working.*Not started1Finished3$/);
+    assert.match(text(page.at("section-asked")), /Needs you.*Working.*Not started1Finished2$/);
   }
 });
 
@@ -3802,7 +3915,7 @@ test("every request has its fact at the right edge, the one that helps where it 
   const at = async (width) => {
       const page = await mod({
         now: Date.now(),
-        ...shared(CLEAR, work()),
+        ...shared({ ...CLEAR, atWork: ["nav-flicker"] }, work()),
         asked: asks,
         width,
         height: 2100,
@@ -3845,7 +3958,7 @@ test("a request's fact gives way where it has no room, and is said whole once it
     page.click("asked-1");
     assert.match(plain(page.at("asked-1")), /after ?questions ?41 ?and 42/i);
   }
-  const page = await mod({ ...shared(CLEAR, work()), asked: asks, height: 2100 });
+  const page = await mod({ ...shared({ ...CLEAR, atWork: [name] }, work()), asked: asks, height: 2100 });
   page.click("asked-2");
   assert.match(
     plain(page.at("asked-2")),
@@ -3911,7 +4024,7 @@ test("a request unfolds where it is, with all that came of it, when, and a butto
     asked = Date.now() - 9 * HOUR,
     page = await mod({
       now: Date.now(),
-      ...shared(CLEAR, work()),
+      ...shared({ ...CLEAR, atWork: ["nav", "hq", "a-session-whose-name-is-long"] }, work()),
       terminals: [nav, { ...nav, address: "t9", name: "hq", labels: { "tc.agent": "hq" } }],
       localStorage: {
         "home.looked": JSON.stringify({ since: Date.now() - 3 * HOUR, at: Date.now() }),
@@ -3925,7 +4038,7 @@ test("a request unfolds where it is, with all that came of it, when, and a butto
           went: Date.now() - HOUR,
           links: ["/docs/a.md", "/docs/a.png", "/docs/b.md#c", "https://github.com/a/b/commit/1234567890"],
         }),
-        want(4, "working", HOUR, { by: "hq", asked, went: asked, links: ["/clips/a-film-of-it.mp4"] }),
+        want(4, "working", HOUR - 1, { by: "hq", asked, went: asked, links: ["/clips/a-film-of-it.mp4"] }),
         want(5, "working", HOUR, {
           by: "a-session-whose-name-is-long",
           links: ["/docs/long.md#one", "/docs/long.md#two"],
@@ -3984,7 +4097,7 @@ test("an unfolded request has your own words and when you said them, before what
       ...shared(CLEAR, work()),
       asked: [
         want(1, "live", HOUR, { asked, went, said, more: "It stays where it is." }),
-        want(2, "live", 23 * HOUR, { asked, went: asked + HOUR, said: "just this" }),
+        want(2, "live", HOUR, { asked, went: asked + HOUR, said: "just this" }),
         want(3, "needs-you", HOUR, { asked, went, said, more: "Pick a date.", links: ["https://a.test/b"] }),
         want(4, "live", HOUR, { asked, went, said: `${"a word or two more ".repeat(120)}end`, more: "Done." }),
         want(5, "live", HOUR, { asked, went, more: "It stays where it is." }),
@@ -4202,12 +4315,12 @@ test("one press on Home copies the words and opens the page, with its steps in s
 test("one you did your part of says who checks it, and one that isn't right says what is still missing", async () => {
   const checked = (checks) =>
       mod({
-        ...shared({ ...CLEAR, ...(checks && { checks }) }, work()),
-        asked: [want(1, "working", HOUR, { by: "hq", did: Date.now() - HOUR })],
+        ...shared({ ...CLEAR, atWork: ["hq"], ...(checks && { checks }) }, work()),
+        asked: [want(1, "working", HOUR / 2, { by: "hq", did: Date.now() - HOUR / 2 })],
         height: 2100,
       }),
     says = async (check) => text((await checked(check && { 1: check })).at("asked-1"));
-  assert.match(await says(null), /Being checked/);
+  assert.match(await says(null), /Waiting for a check/);
   assert.match(await says({ who: "HQ", has: true }), /HQ is checking it/);
   assert.match(await says({ who: "nav", has: false }), /On its way to nav/);
   const alone = await checked({ 1: { who: null, has: false } });
@@ -4266,7 +4379,7 @@ test("a new one you settle stays where it was, with its Undo under your hand", a
   }
 });
 
-test("Working, closed by hand, stays closed as one that was in it gets its turn or a reload doesn't know yet who has theirs", async () => {
+test("Working, closed by hand, opens for a request that gets its turn", async () => {
   const { askedIn } = await loadMod("tc-docs/home-asked.js");
   const list = [want(1, "working", 2 * HOUR, { by: "nav" }), want(2, "working", 3 * HOUR, { by: "pay" })],
     looked = { isNews: () => false, isNew: () => false },
@@ -4275,8 +4388,8 @@ test("Working, closed by hand, stays closed as one that was in it gets its turn 
         ({ id }) => id === "working",
       ),
     hand = new Map([["working", { open: false, had: stands(list, ["nav"]).had() }]]);
-  for (const atWork of [["nav"], ["nav", "pay"], ["pay"], null])
-    assert.deepEqual(stands(list, atWork, hand).shown, [], String(atWork));
+  assert.deepEqual(stands(list, ["nav"], hand).shown, []);
+  for (const atWork of [["nav", "pay"], ["pay"]]) assert.equal(stands(list, atWork, hand).shown[0].number, 2);
   assert.equal(
     stands([...list, want(3, "working", HOUR, { by: "tax" })], ["nav", "tax"], hand).isOver,
     true,
@@ -4771,6 +4884,45 @@ const inTwo = (only) =>
     projects(["shop", "billing"], only),
   );
 
+test("shop, billing and All keep their own requests and counts in both views", async () => {
+  const page = await mod({
+    ...shared(
+      { ...CLEAR, atWork: ["nav", "export"] },
+      work([agent("nav", "working"), agent("export", "waiting")]),
+      projects(["shop", "billing"]),
+    ),
+    asked: [
+      want(1, "working", HOUR, { project: "shop", by: "nav" }),
+      want(2, "working", HOUR, { project: "billing", by: "export" }),
+      want(3, "working", 30 * DAY, { project: "billing", by: "tax" }),
+      want(4, "next", HOUR, { project: "shop" }),
+      want(5, "live", HOUR, { project: "shop" }),
+    ],
+    localStorage: opened("next", "finished"),
+    height: 2100,
+  });
+  for (const view of ["list", "board"]) {
+    if (view === "board") page.click("asked-as-board");
+    for (const [only, ids, counts] of [
+      ["shop", [1, 4, 5], [1, 0, 1, 1]],
+      ["billing", [2, 3], [0, 1, 1, 0]],
+      [null, [1, 2, 3, 4, 5], [1, 1, 2, 1]],
+    ]) {
+      host.state.shared["tc.projects.only"] = only;
+      const prefix = view === "list" ? "asked-group-" : "board-name-requests-";
+      assert.deepEqual(titles(page).sort(), ids, `${view} ${only}`);
+      assert.equal(text(page.at("asked-heading")), `Your requests${counts[0] + counts[1] + counts[2]} open`);
+      assert.deepEqual(
+        ["working", "waiting", "next", "finished"].map((key) => {
+          const head = page.at(prefix + key);
+          return head ? Number(text(head).match(/\d+/)[0]) : 0;
+        }),
+        counts,
+      );
+    }
+  }
+});
+
 test("with two projects on the go a card and an agent each say theirs, and with one nothing does", async () => {
   const page = await mod(inTwo());
   assert.match(text(page.at("needs-question 1-card")), /export.*in billing/);
@@ -4912,8 +5064,8 @@ test("a lane shows what's in its projects, Everyday what's in none, and the rest
   const page = await mod({
     localStorage: opened("next"),
     entries: [broke("a", { repo: "shop" }), broke("b", { repo: null, by: null })],
-    asked: [want(1, "working", HOUR, { by: "hq" }), want(2, "next", HOUR), want(3, "working", HOUR, { by: "nav" })],
-    shared: { ...shared(needs, on).shared, ...inLanes("Projects") },
+    asked: [want(1, "working", HOUR / 2, { by: "hq" }), want(2, "next", HOUR), want(3, "working", HOUR, { by: "nav" })],
+    shared: { ...shared({ ...needs, atWork: ["hq", "nav"] }, on).shared, ...inLanes("Projects") },
   });
   const there = () =>
       ["asked-1", "asked-2", "asked-3", "crew-lost-face", "crew-free-face", "crew-nav-face", "wrong-a", "wrong-b"]
@@ -5137,6 +5289,25 @@ test("under a pointer, one you just answered has no red count left, and letting 
   assert.deepEqual(standingOn(page).shown, ["shop"]);
 });
 
+test("a cloud request waits with its session even while the active list still includes it", async () => {
+  for (const [stands, note] of [
+    ["blocked", "Waiting for your answer"],
+    ["waiting", "Waiting for a job to finish"],
+  ]) {
+    const cloud = [{ id: "c1", name: "Fix totals", stands, repo: { repo: "billing" } }],
+      page = await mod({
+        ...shared({ ...CLEAR, atWork: ["fix totals"] }, { ...work(), cloud }, projects(["shop", "billing"], "billing")),
+        asked: [want(1, "working", HOUR, { by: "fix totals", project: "billing" })],
+      });
+    assert.equal(page.at("asked-group-working"), null);
+    assert.equal(text(page.at("asked-group-waiting")), "Waiting1");
+    assert.ok(text(page.at("asked-1")).includes(note));
+    page.click("asked-as-board");
+    assert.equal(text(page.at("board-name-requests-waiting")), "Waiting1");
+    assert.ok(text(page.at("asked-1")).includes(note));
+  }
+});
+
 test("a session in the cloud counts where it's at work, and opens as its row does", async () => {
   const cloud = (stands) => ({
       id: "c1",
@@ -5196,7 +5367,7 @@ test("a week's green in Where things stand is the one Commits has for as many, a
 
 test("a request says the project its session is in", async () => {
   const its = {
-      ...shared(CLEAR, work()).shared,
+      ...shared({ ...CLEAR, atWork: ["export"] }, work()).shared,
       ...projects(["shop", "billing"], null, { names: { export: "billing" } }),
     },
     page = await mod({

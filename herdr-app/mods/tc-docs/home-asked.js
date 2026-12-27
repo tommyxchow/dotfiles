@@ -46,12 +46,12 @@ import {
   placeIn,
   sinceOf,
   standsNow,
-  stuckOf,
+  waitingFor,
   timesOf,
 } from "./asked-one.js";
 import { NEW, pressable, reaching, section, unreadDot } from "./home-parts.js";
 import { landedOf } from "./asked-landed.js";
-import { TIMELINE, askedHeading } from "./home-board.js";
+import { TIMELINE, askedHeading, earlierRequests } from "./home-board.js";
 import { datesPx } from "./activity-dates.js";
 import { dayHead, dayInSight, timelineOf } from "./asked-timeline.js";
 import { LEAD, REACH, WHEN } from "./home-style.js";
@@ -158,6 +158,10 @@ export class LastLook {
   isNew(ask) {
     return this.isNews(ask) && !this.marked?.its.has(seenAs(ask)) && !this.opened.has(seenAs(ask));
   }
+  // Yesterday's news stays until it's read, or until Mark all as seen can no longer be undone.
+  keeps(ask) {
+    return this.marked?.its.has(seenAs(ask)) || this.isNew(ask);
+  }
   open(ask) {
     this.opened.add(seenAs(ask));
   }
@@ -192,7 +196,7 @@ const isNews = (ask, looked) => !ask.ship && looked.isNews(ask);
 // starts again once you've been away. `shuts` has those folding away, drawn as they were till they're gone.
 const HAND = "home.groups",
   // What a group was before it went into another, whose rows may be more than it had to its end. What closed one had isn't all the other has.
-  WAS = { today: ENDED, answers: ENDED, earlier: ENDED, waits: "working", later: "next" },
+  WAS = { today: ENDED, answers: ENDED, earlier: ENDED, waits: "next", later: "next" },
   asNow = ([id, it]) =>
     it.open ? [[WAS[id] ?? id, WAS[id] ? { open: true, more: STEP, at: it.at } : it]] : WAS[id] ? [] : [[id, it]],
   isKept = (it, now) =>
@@ -259,7 +263,7 @@ const isOver = ({ open, at, had }, all, starts, looked) =>
 // `aim` is the number of one to have in sight, and `aimed` its place in the group that has it, or -1.
 export function askedIn(
   asks,
-  { looked, atWork = null, aim = null, isQuiet = null },
+  { looked, aim = null, isQuiet = null, ...work },
   firsts,
   hand = new Map(),
   now = Date.now(),
@@ -273,7 +277,7 @@ export function askedIn(
   // Each is looked at once, since this runs in every draw and there are hundreds.
   const under = new Map(GROUPS.map(({ id }) => [id, { news: [], rest: [], waits: [], later: [] }]));
   for (const ask of asks) {
-    const place = placeIn(ask, atWork, now),
+    const place = placeIn(ask, work, now),
       group = groupOf(place),
       isIt = isNews(ask, looked),
       its = under.get(isIt && group === ENDED ? NEWS : group);
@@ -299,10 +303,10 @@ export function askedIn(
       ...group,
       all,
       many: each.length,
-      had: starts.length ? () => [...starts, ...waits].map((ask) => keyIn(ask, looked)) : () => null, // One that waits its turn is in it too.
+      had: starts.length ? () => starts.map((ask) => keyIn(ask, looked)) : () => null,
       open: each.filter(isOpen).length,
       put: each.filter((ask) => ask.settled === "later").length, // Still open, though it goes from here.
-      side: [...waits, ...later].filter(isOpen).length,
+      side: later.filter(isOpen).length,
       first,
       shown,
       aimed: aim === null ? -1 : all.findIndex(({ number }) => number === aim),
@@ -409,7 +413,7 @@ function drawn(whole, view, cx, rows = null) {
     isApart = ({ number, went }) =>
       number === list.aim?.number || (list.open.has(number) && !list.small.has(`small-${dateOf(went)}`)),
     isQuiet = (ask) => !ask.settled && !isNews(ask, looked) && isSmall(ask, view.log.entries),
-    by = { looked, atWork: atWorkIn(view), isQuiet: (ask) => isQuiet(ask) && !isApart(ask) },
+    by = { looked, ...atWorkIn(view), isQuiet: (ask) => isQuiet(ask) && !isApart(ask) },
     t = whole,
     moves = (id) => t.motion.folds.has(id) || Boolean(rows?.views.get(id)?.motion.folds.has(id)),
     kept = view.held.asks ?? view.requests,
@@ -419,7 +423,7 @@ function drawn(whole, view, cx, rows = null) {
     // Pressed here or in the Inbox, a row goes the same way.
     folds = (ask) => (cx) => {
       if (isTimed && !isLetGo(list.settled, ask)) return; // It stays where it was asked.
-      for (const part of [`asked-${ask.number}`, `asked-group-${groupOf(placeIn(ask, by.atWork, Date.now()))}`])
+      for (const part of [`asked-${ask.number}`, `asked-group-${groupOf(placeIn(ask, by, Date.now()))}`])
         whole.motion.fold(`${part}-gone`, false, cx);
     },
     left = list.settled.over(kept, view.requests, (number) => t.motion.folds.has(`asked-${number}-gone`)),
@@ -428,6 +432,7 @@ function drawn(whole, view, cx, rows = null) {
   looked.look?.(view.cx, whole.motion);
   // With another list of work beside them the switch to that is here all the same.
   const unasked = landedOf(view);
+  if (!asks.length && !unasked.length && view.hasHistory) return earlierRequests(t, view);
   if (!asks.length && (isTimed || !unasked.length))
     return view.askedAs?.other || (isTimed && unasked.length)
       ? section("asked", askedHeading(t, view, {}), div().text_color(t.dim).child("Nothing you asked for yet"))
@@ -471,7 +476,7 @@ function drawn(whole, view, cx, rows = null) {
   const known = knownIn(view.docs),
     sizes = [],
     now = Date.now(),
-    edge = (ask) => edgeOf(ask, placeIn(ask, by.atWork, now), looked.isNews(ask), now),
+    edge = (ask) => edgeOf(ask, placeIn(ask, by, now), looked.isNews(ask), now),
     // One place for when over the whole list. Only a new one has a dot before it, so no other makes it wider, like "From Jan 4" does its own.
     whens = groups.reduce(
       (most, { shown }) =>
@@ -483,10 +488,10 @@ function drawn(whole, view, cx, rows = null) {
     );
   // What a row says while it's shut, and how much room that leaves its words.
   const factsOf = (ask) => {
-    const now = standsNow(ask, view, sessions),
+    const place = placeIn(ask, by, Date.now()),
+      now = standsNow(ask, view, sessions, place, by.checks),
       { isYours, isAway, isNews, project, who } = now,
       isOpen = list.open.has(ask.number),
-      place = placeIn(ask, by.atWork, Date.now()),
       has = groupOf(place) === "finished" ? placeOf(project) : now.has,
       // At the edge too, right before since when. Open, the line over what came of it says it, so its title has that room.
       fits = has && !isOpen && words >= WHOM_AT,
@@ -512,16 +517,15 @@ function drawn(whole, view, cx, rows = null) {
     return {
       ...now,
       has,
-      isTurn: place === "waits",
       came,
       stands:
-        place === "waits"
-          ? "waiting"
-          : place === "working"
-            ? (stuckOf(view, ask.by) ?? "working")
-            : isTimed
-              ? (STANDS.get(ask.stands)?.mark ?? "none")
-              : null,
+        ask.stands === "working"
+          ? place === "blocked" || place === "working"
+            ? place
+            : "waiting"
+          : isTimed
+            ? (STANDS.get(ask.stands)?.mark ?? "none")
+            : null,
       tail,
       hasPx,
       when,
@@ -618,7 +622,14 @@ function drawn(whole, view, cx, rows = null) {
                   ? [
                       (stands === "none" ? wontBe(t) : standIn(t, stands, Boolean(view.rings?.has(id))))
                         .map(
-                          isTimed ? tipOn(t, `${id}-stands`, STANDS.get(ask.stands)?.says, { within: id }) : (e) => e,
+                          isTimed
+                            ? tipOn(
+                                t,
+                                `${id}-stands`,
+                                (facts.check && has) || waitingFor(facts.place) || STANDS.get(ask.stands)?.says,
+                                { within: id },
+                              )
+                            : (e) => e,
                         )
                         .absolute()
                         .left(lead - GUTTER)
@@ -860,8 +871,6 @@ function drawn(whole, view, cx, rows = null) {
       seen = id === NEWS ? marked : null,
       shuts = list.hand.shuts.has(id) || Boolean(seen),
       isOpen = shown.length > 0 && !shuts,
-      // The ring is for what moves, so with every one of them waiting its turn it's their mark.
-      mark = state === "working" && side === open ? "waiting" : state,
       more = () => list.hand.open(id, next === left ? { all: true } : { more: shown.length - first + next }),
       head = h_flex().h(HEAD).flex_none().items_center();
     const back = (cx) => looked.unmark() && t.motion.fold(by, true, cx),
@@ -918,7 +927,7 @@ function drawn(whole, view, cx, rows = null) {
                       .text_color(t.dim)
                       .child(foldArrow(t, by, isOpen)),
                   )
-                  .child(standIn(t, mark, Boolean(view.rings?.has(by))).when(Boolean(seen), (e) => e.opacity(0.4))),
+                  .child(standIn(t, state, Boolean(view.rings?.has(by))).when(Boolean(seen), (e) => e.opacity(0.4))),
               )
               .child(
                 h_flex()
@@ -971,7 +980,7 @@ function drawn(whole, view, cx, rows = null) {
           ),
         [
           ...aimIn(ids, HEAD),
-          ...(mark === "working" ? [{ key: by, mid: HEAD / 2, left: STAND }] : []),
+          ...(state === "working" ? [{ key: by, mid: HEAD / 2, left: STAND }] : []),
           ...turning.map((ask) => {
             const key = `asked-${ask.number}`;
             const down = list.open.has(ask.number) ? APART_OPEN : 0;

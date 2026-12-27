@@ -40,9 +40,9 @@ export const SECTION = 32,
 const ROWS = {
   asks: [0, 5, 10],
   asked: [
-    { "needs-you": 2, new: 3, working: 1 },
-    { "needs-you": 3, new: 5, working: 2 },
-    { "needs-you": 5, new: 8, working: 4 },
+    { "needs-you": 2, new: 3, working: 1, waiting: 1 },
+    { "needs-you": 3, new: 5, working: 2, waiting: 2 },
+    { "needs-you": 5, new: 8, working: 4, waiting: 4 },
   ],
   reviews: [2, 5, 8],
   repos: [2, 3, 5],

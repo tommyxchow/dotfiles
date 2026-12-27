@@ -11,7 +11,7 @@ import { layout, notify, settings, shared, window } from "herdr";
 import { Settled } from "./shared/asked-settled.js";
 import { WayBack, midnight, timelineOf } from "./asked-timeline.js";
 import { ByHand, LastLook, areSame, asked } from "./home-asked.js";
-import { groupOf, placeIn } from "./asked-one.js";
+import { atWorkIn, groupOf, placeIn } from "./asked-one.js";
 import { BOARD, LIST, OTHER, TIMELINE, askedAs, board, boardAt, choicesWith, keepAskedAs } from "./home-board.js";
 import { OtherBoard } from "./board-source.js";
 import { Board, ringSpots } from "./board-view.js";
@@ -43,7 +43,8 @@ import { LEAD, SECTION, SECTION_SHORT, alone, layoutOf } from "./home-style.js";
 import { hung, switchPx, switcher } from "./shared/buttons.js";
 import { CUSTOM } from "./shared/custom.js";
 import { dayFacts } from "./shared/day-facts.js";
-import { KEEP_DAYS, dayOf, uncarded } from "./shared/activity.js";
+import { ASK_OPEN, KEEP_DAYS, dayOf, uncarded } from "./shared/activity.js";
+import { dayStart } from "./shared/today.js";
 import { HOME_ANSWERS, NEEDS, STALE_MS, WORK, homeData, sayingNow, saysNow } from "./shared/home-data.js";
 import { isInBox } from "./shared/keep-typing.js";
 import { quiets, tell, told, wake } from "./shared/tell.js";
@@ -119,6 +120,7 @@ const OWN = new Map([
 // the page, so no one draw may be most of it, and what the pointer lights up in one draws that one alone. Presses in them go
 // through `onPage`, since a row's own `cx` draws only the row.
 const hasAsked = (view) =>
+  view.hasHistory ||
   (view.held.asks ?? view.requests).length + view.list.settled.it.size > 0 ||
   Boolean(view.askedAs.other) ||
   landedOf(view).length > 0; // What went live unasked is under Finished, and nowhere else on Home.
@@ -623,11 +625,12 @@ export class HomePage {
     cx.spawn(async (cx) => {
       for (let tries = 0, was = null; tries < AIM_TRIES && this.list.aim === aim; tries++) {
         await cx.sleep(NEXT);
-        if (this.viewAs() === BOARD) this.board.strip.bringsIn(groupOf(placeIn(ask, null, Date.now())), cx);
+        const column = this.viewAs() === BOARD && groupOf(placeIn(ask, this.requestWork(), Date.now()));
+        if (column) this.board.strip.bringsIn(column, cx);
         const at = this.placeOf(aim);
         if (at !== null && at === was) {
           this.list.aim = null;
-          this.board.brings(`${REQUESTS}-${groupOf(placeIn(ask, null, Date.now()))}`, String(ask.number), cx);
+          if (column) this.board.brings(`${REQUESTS}-${column}`, String(ask.number), cx);
           await goes?.(this.scrolls.get(HOME), at);
         }
         was = at;
@@ -643,10 +646,21 @@ export class HomePage {
     if (as === TIMELINE || as === BOARD) return as;
     return this.isDeep(ask) ? TIMELINE : LIST;
   }
+  requestWork() {
+    const work = this.fresh(WORK);
+    return atWorkIn({
+      needs: this.fresh(NEEDS),
+      crew: { all: here(work?.agents ?? [], homeOf) },
+      inCloud: here(work?.cloud ?? [], (row) => homeOf({ row })),
+      rest: this.rest,
+      scope: only() ?? "",
+    });
+  }
   isDeep(ask) {
     const now = Date.now(),
-      its = groupOf(placeIn(ask, null, now));
-    return this.log.asks.filter((one) => one.at > ask.at && groupOf(placeIn(one, null, now)) === its).length > DEEP;
+      work = this.requestWork(),
+      its = groupOf(placeIn(ask, work, now));
+    return this.log.asks.filter((one) => one.at > ask.at && groupOf(placeIn(one, work, now)) === its).length > DEEP;
   }
   // How far down the page what you asked for is, a little over it so what it's in shows too, or null while that can't be told.
   placeOf({ isAway }) {
@@ -1064,12 +1078,25 @@ export class HomePage {
       needs = this.fresh(NEEDS, now);
     lap("who works and what needs you");
     const uncard = withoutCards(log.asks, withCloud(needs, work)),
+      today = dayStart(now),
+      // Only the default views roll over. Keep today's updates, news and anything still open, including a search result.
+      requests =
+        shown === TIMELINE
+          ? log.asks
+          : uncard.requests.filter(
+              (ask) =>
+                ask.at >= today ||
+                ASK_OPEN.includes(ask.stands) ||
+                this.list.open.has(ask.number) ||
+                this.looked.keeps(ask),
+            ),
       told = {
         ...uncard,
+        requests,
+        hasHistory: requests.length < uncard.requests.length,
         further: uncard.requests.filter(
           (ask) => asksYou(ask) && !isPutAway(ask) && !this.list.settled.it.has(ask.number),
         ),
-        ...(shown === TIMELINE && { requests: log.asks }), // Everything you asked, also what a card asks.
       };
     this.requests = told.requests; // As they are now, whatever is held under the pointer.
     lap("your requests");

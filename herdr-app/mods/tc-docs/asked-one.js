@@ -8,6 +8,7 @@ import { fileOf, linkName } from "./shared/activity-view.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { daysAgo } from "./shared/format.js";
 import { called, isHq } from "./shared/hq.js";
+import { STALE_MS } from "./shared/home-data.js";
 import { LETTER } from "./shared/choice-letter.js";
 import { isWorkedOn } from "./shared/at-work.js";
 import { textPx, wordLines } from "./shared/lines.js";
@@ -15,6 +16,8 @@ import { capital } from "./shared/decision.js";
 import { linkTip } from "./shared/link-says.js";
 import { linkLabels } from "./shared/request-links.js";
 import { beforeAfter, resultIn } from "./shared/request-pictures.js";
+import { terminals } from "./shared/one-read.js";
+import { shownStatus } from "./shared/waiting.js";
 import { isOut, outArrow, outAtEnd } from "./shared/outward.js";
 import { sentences } from "./shared/gist.js";
 import { ROW, TEXT } from "./shared/look.js";
@@ -57,19 +60,22 @@ export const GROUPS = [
   { id: "needs-you", state: "blocked", name: stateName("blocked"), besides: null }, // By `needsName`.
   // Of those that are over, the ones that were while you were away. Once you've been away again they're under Finished, where the board has them all along.
   { id: NEWS, state: NEWS, name: "New since you looked", besides: null },
-  // With those that were begun or given to a session nobody is at just now.
-  {
-    id: "working",
-    state: "working",
-    name: stateName("working"),
-    besides: (n) => `${n} waiting ${n > 1 ? "their" : "its"} turn`,
-  },
+  { id: "working", state: "working", name: stateName("working"), besides: null },
+  { id: "waiting", state: "waiting", name: stateName("waiting"), besides: null },
   // With those that can't be begun before a day still to come, the last in it.
   { id: "next", state: "next", name: "Not started", besides: (n) => `${n} ${n > 1 ? "start" : "starts"} later` },
   // What you asked for, what you were told, and what went live besides (asked-landed.js).
   { id: "finished", state: "done", name: stateName("done"), besides: null },
 ];
-const UNDER = { waits: "working", later: "next", today: "finished", earlier: "finished" };
+const UNDER = {
+  waits: "next",
+  later: "next",
+  today: "finished",
+  earlier: "finished",
+  unknown: "waiting",
+  blocked: "waiting",
+  check: "waiting",
+};
 export const groupOf = (place) => UNDER[place] ?? place;
 
 // What the ones that need you go under. The headline counts them with the cards under it, so by the cards they're what's left of its number, and
@@ -147,19 +153,44 @@ export const knownIn = (docs) => (link) => {
   return { name: doc?.title ?? linkName(file) };
 };
 
-// Who is at work, by name, or null until the sidebar has said it. None hops to another place under the pointer.
-export function atWorkIn({ needs, rest }) {
-  const now = needs?.atWork && !needs.stale ? needs.atWork.join("\n") : null,
-    names = rest ? rest.keep("asked-at-work", now) : now;
-  return names === null ? null : new Set(names.split("\n"));
+// The sidebar keeps a session between turns in atWork, even while it's waiting. Keep both facts still under the pointer.
+export function atWorkIn({ needs, crew, inCloud = [], rest, scope = "" }) {
+  const stopped = [];
+  function note(name, state) {
+    if (!name) return;
+    if (state === "blocked" || state === "waiting") stopped.push([name.toLowerCase(), state]);
+    else if (state === "idle" || state === "done" || state === "shipped") stopped.push([name.toLowerCase(), "waits"]);
+  }
+  for (const agent of crew?.all ?? []) note(agent.name, agent.state);
+  for (const row of inCloud) note(row.name, row.stands);
+  // The sidebar doesn't include HQ in its crew.
+  const hq = terminals().find(isHq);
+  if (hq) note("hq", shownStatus(hq));
+  const fresh = needs && !needs.stale && (needs.at == null || Date.now() - needs.at < STALE_MS),
+    facts = [fresh ? needs.atWork : null, stopped, fresh ? needs.checks : null],
+    [working, waiting, checks] = rest ? JSON.parse(rest.keep("asked-at-work", JSON.stringify(facts), scope)) : facts;
+  return { atWork: working && new Set(working), stuck: new Map(waiting), checks };
 }
 // Where one stands. One you put away waits for tomorrow, beside what waits for another date. And once it's known who is at work (`atWork`), one whose
 // session isn't has a place of its own, as a pick has a line. The group it goes under is `groupOf` of this.
-export function placeIn(ask, atWork, now) {
+export function placeIn(ask, work, now) {
   if (!ask.settled && isPutAway(ask)) return "later";
   const its = askGroup(ask, now),
     id = its === "answers" ? "today" : its;
-  return id === "working" && atWork && !isWorkedOn(atWork, { by: ask.by, at: ask.at }, now) ? "waits" : id;
+  if (id !== "working") return id;
+  const { atWork, stuck, checks } = work,
+    checking = isChecked(ask),
+    check = checking && checks?.[ask.number];
+  if (checking && !check?.has) return "check";
+  // If its own session went away the sidebar may have sent the check to HQ.
+  const owner = check?.who === "HQ" ? { by: "hq", at: ask.at } : ask,
+    active = atWork && isWorkedOn(atWork, owner, now),
+    // Only attribute an unnamed request to HQ within the same window as isWorkedOn.
+    state = stuck?.get(owner.by?.toLowerCase() || (active ? "hq" : null));
+  if (state) return checking && state === "waits" ? "check" : state;
+  if (active) return "working";
+  if (checking) return "check";
+  return atWork ? "waits" : "unknown";
 }
 
 // The day one can be begun, "From Jan 4", or null for any other.
@@ -168,18 +199,18 @@ export function fromDay(ask, now) {
   return day && `From ${daysAgo(day, now) === -1 ? "tomorrow" : shortDay(day)}`;
 }
 
-// How the session on one stands when it isn't at work: it can wait for you with its request still being worked on.
-export const stuckState = (state) => (state === "blocked" || state === "waiting" ? state : null);
-export const stuckOf = (view, name) => stuckState(view.crew?.all.find((agent) => agent.name === name)?.state);
+export const waitingFor = (place) => {
+  if (place === "unknown") return "Status unavailable";
+  if (place === "check") return "Waiting for a check";
+  if (place === "blocked") return "Waiting for your answer";
+  if (place === "waiting") return "Waiting for a job to finish";
+  if (place === "waits") return "Waiting its turn";
+  return null;
+};
 
 // What came of one as the line over it says it (shared/two-parts.js), and `quiet`, what stands there while there's nothing to read yet. `facts`
-// are from `standsNow`, with `isTurn` where nobody is at it just now.
-export function replyOf(
-  ask,
-  view,
-  { its, project, check, waits, isTurn = false, stuck = stuckOf(view, ask.by) },
-  now = Date.now(),
-) {
+// are from `standsNow`.
+export function replyOf(ask, view, { its, project, check, waits, place, has }, now = Date.now()) {
   const { stands, by, went, at } = ask,
     whom = by ? called(by, its?.address) : null,
     app = by ? (dressedAs(its?.program, its?.address) ?? wornIn(view.log.apps?.names.get(by.toLowerCase()), by)) : null,
@@ -193,21 +224,24 @@ export function replyOf(
           ? `${whom} has it`
           : "";
   return {
-    line: cameLine(
-      {
-        stands,
-        whom,
-        app,
-        within: placeOf(project),
-        went,
-        at,
-        stuck: isTurn ? "turn" : stuck,
-        check: check && checkSays(check),
-        isOwn: Boolean(ask.before),
-        first,
-      },
-      now,
-    ),
+    line:
+      !check && (place === "unknown" || (!whom && waitingFor(place)))
+        ? { state: place === "blocked" ? "blocked" : "waiting", name: waitingFor(place), rest: "" }
+        : cameLine(
+            {
+              stands,
+              whom,
+              app,
+              within: placeOf(project),
+              went,
+              at,
+              stuck: place === "waits" ? "turn" : place === "blocked" || place === "waiting" ? place : null,
+              check: check && has,
+              isOwn: Boolean(ask.before),
+              first,
+            },
+            now,
+          ),
     quiet:
       stands === "next"
         ? first
@@ -233,9 +267,9 @@ export const isTitle = ({ said, title }) => !said || ` ${flat(title)} `.includes
 
 // How one stands, before anything is measured: `check` once you did your part, `its` the session on it, `whom` what that's called, `has`
 // what's said of it at its edge, and `who` the session named in that. `sessions` are those that run, by name.
-export function standsNow(ask, view, sessions) {
+export function standsNow(ask, view, sessions, place, checks) {
   const isAway = !ask.settled && isPutAway(ask),
-    check = !ask.settled && isChecked(ask) ? (view.needs?.checks?.[ask.number] ?? {}) : null, // You did your part.
+    check = !ask.settled && isChecked(ask) ? (checks?.[ask.number] ?? {}) : null, // You did your part.
     its = sessions.get(ask.by),
     whom = ask.stands === "working" && ask.by && !check ? called(ask.by, its?.address) : null, // The only ones that say who.
     waits =
@@ -246,6 +280,7 @@ export function standsNow(ask, view, sessions) {
     app =
       whom && (dressedAs(its?.program, its?.address) ?? wornIn(view.log.apps?.names.get(ask.by.toLowerCase()), ask.by));
   return {
+    place,
     isYours: ask.stands === "needs-you" && !isAway,
     isAway,
     check,
@@ -255,8 +290,11 @@ export function standsNow(ask, view, sessions) {
     project,
     whom,
     waits,
-    who: whom ? [{ name: whom, app }] : [],
-    has: check ? checkSays(check) : whom ? [whom, placeOf(project)].filter(Boolean).join(" ") : waits && capital(waits),
+    who: whom && !waitingFor(place) ? [{ name: whom, app }] : [],
+    has:
+      check && (place === "working" || check.has === false)
+        ? checkSays(check)
+        : (waitingFor(place) ?? (whom ? [whom, placeOf(project)].filter(Boolean).join(" ") : waits && capital(waits))),
   };
 }
 
@@ -268,7 +306,7 @@ export const hasStep = (ask, sessions) =>
   Boolean(ask.copy || ask.links.length || sessions.has(ask.by) || [...sessions.values()].some(isHq));
 
 // What `ask` does and shows past its title. `t` is of the view it's drawn in and `whole` the list's or the board's, where one that's settled
-// goes on from. `words` is how wide its words can be, `facts` are from `standsNow` with `isTurn`, whether nobody is at it just now, and
+// goes on from. `words` is how wide its words can be, `facts` are from `standsNow`, and
 // `folds(ask)` gives what starts it on its way out. With `paged` a press that changes the list runs on the page. `out` is how far left of
 // its words the list has its marks, where the icons of who speaks stand too.
 export function oneOf(

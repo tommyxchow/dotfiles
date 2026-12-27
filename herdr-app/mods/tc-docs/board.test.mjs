@@ -21,7 +21,7 @@ const want = (number, stands, ago = 2 * HOUR, more = {}) => ({
   stands,
   title: `Ask ${number}`,
   more: "",
-  by: "",
+  by: stands === "working" ? "worker" : "",
   links: [],
   asked: Date.now() - 9 * HOUR,
   at: Date.now() - ago,
@@ -34,7 +34,10 @@ const LOOKED = { "home.looked": JSON.stringify({ since: Date.now() - HOUR, at: D
 async function mod(list, { localStorage = BOARD, width = 1500, height = 1650, ...state } = {}) {
   const held = { list },
     page = await homePage({
-      shared: { [NEEDS]: { at: Date.now(), ...CLEAR }, [WORK]: { at: Date.now(), agents: [], loose: [] } },
+      shared: {
+        [NEEDS]: { at: Date.now(), ...CLEAR, atWork: ["worker", "hq"] },
+        [WORK]: { at: Date.now(), agents: [], loose: [] },
+      },
       localStorage,
       width,
       height,
@@ -185,30 +188,43 @@ test("a column's count of what waits its turn leaves out one that waits for you"
       shared: { [NEEDS]: { at: now, ...CLEAR, atWork: [] }, [WORK]: { at: now, agents, loose: [] } },
     });
   assert.doesNotMatch(text(page.at("asked-1")), /Waiting its turn/);
-  assert.deepEqual(columns(page), ["Working21 waiting its turn"]);
+  assert.deepEqual(columns(page), ["Not started1", "Waiting1"]);
 });
 
-test("one whose session isn't at work waits for its turn, as in the list, once the sidebar has said who is", async () => {
-  const list = [want(1, "working", HOUR, { by: "nav" }), want(2, "working", 2 * HOUR, { by: "totals" })],
+test("only active requests count as Working on the board and list, even when the log still says working", async () => {
+  const list = [
+      want(1, "working", HOUR, { by: "Nav" }),
+      want(2, "working", 2 * HOUR, { by: "totals" }),
+      want(3, "working", 21 * 24 * HOUR, { by: "" }),
+    ],
     now = Date.now(),
     shared = (more) => ({ [NEEDS]: { at: now, ...CLEAR, ...more }, [WORK]: { at: now, agents: [], loose: [] } });
-  assert.deepEqual(columns(await mod(list)), ["Working2"]);
-  const page = await mod(list, { shared: shared({ atWork: ["nav"] }) });
-  assert.deepEqual(columns(page), ["Working21 waiting its turn"]);
-  assert.deepEqual(cards(page, "working"), ["asked-1", "asked-2"], "the one that moves is first");
+  const page = await mod(list, { shared: shared({ atWork: ["nav", "hq"] }) });
+  assert.deepEqual(columns(page), ["Not started2", "Working1"]);
+  assert.deepEqual(cards(page, "working"), ["asked-1"]);
+  assert.deepEqual(cards(page, "next"), ["asked-2", "asked-3"]);
   assert.doesNotMatch(text(page.at("asked-1")), /Waiting/);
   assert.match(text(page.at("asked-2")), /Waiting its turn/);
   assert.deepEqual(
     ["asked-1", "asked-2"].map((id) => icons(page.at(id)).includes("circle-dots.svg")),
     [false, true],
   );
+  page.click("asked-3");
+  assert.match(text(page.at("asked-3")), /Waiting its turn/);
+  page.click("asked-as-list");
+  assert.equal(text(page.at("asked-group-working")), "Working1");
+  assert.equal(text(page.at("asked-group-next")), "Not started2");
+  page.click("asked-group-next");
+  page.click("asked-2");
+  assert.match(text(page.at("asked-2")), /waiting its turn/);
+  assert.ok(list.every((ask) => ask.stands === "working"));
 });
 
 test("the columns are the list's groups by the same names, in the order work goes, with what's new to you on top of Finished", async () => {
   const soon = new Date(Date.now() + 5 * 24 * HOUR),
     page = await mod(
       [
-        want(1, "live", 72 * HOUR),
+        want(1, "live", 3 * HOUR),
         want(2, "next", HOUR, { more: `From ${soon.getMonth() + 1}/${soon.getDate()} on` }),
         want(3, "needs-you"),
         want(4, "working"),
@@ -312,7 +328,9 @@ test("what's before the time on a card has the same gap to it, however wide that
 });
 
 test("an open card says when over its two parts, and not in its corner as well", async () => {
-  const page = await mod([want(1, "live", 50 * HOUR), want(2, "needs-you", 50 * HOUR)]),
+  const page = await mod([want(1, "live", 50 * HOUR), want(2, "needs-you", 50 * HOUR)], {
+      localStorage: { ...BOARD, "home.looked": JSON.stringify({ since: Date.now() - 72 * HOUR, at: Date.now() }) },
+    }),
     when = day(Date.now() - 50 * HOUR),
     says = (id) => text(page.at(id)).replaceAll("\u00a0", " ");
   for (const id of ["asked-1", "asked-2"]) {
@@ -395,17 +413,68 @@ test("a shut card says that there's a note you haven't sent", async () => {
   });
   assert.match(text(page.at("asked-1")), /Unsent note: Ask them first/);
 });
-test("one that's worked on says so when its session waits for you", async () => {
+test("a session waiting for an answer or a job stays out of Working, even between turns", async () => {
   const agent = { name: "nav", address: "nav", state: "blocked", steps: [] },
     page = await mod([want(1, "working", HOUR, { by: "nav" }), want(2, "working", HOUR, { by: "pay" })]),
     { requestsAs } = await loadMod("tc-docs/asked-board.js"),
     says = (state) => {
-      const view = { ...page.it, crew: { all: [{ ...agent, state }] }, requests: page.held.list, held: { asks: null } };
+      const view = {
+        ...page.it,
+        needs: { atWork: ["nav", "pay"] },
+        crew: { all: [{ ...agent, state }] },
+        requests: page.held.list,
+        held: { asks: null },
+      };
       const { cards, says } = requestsAs(view, "Your requests");
-      return cards.map((card) => says(card).state);
+      return cards.toSorted((a, b) => a.id - b.id).map((card) => [card.state, says(card).state, card.waits]);
     };
-  assert.deepEqual(says("blocked"), ["blocked", null]);
-  assert.deepEqual(says("working"), [null, null]);
+  const active = ["working", null, false];
+  assert.deepEqual(says("blocked"), [["waiting", "blocked", true], active]);
+  assert.deepEqual(says("waiting"), [["waiting", "waiting", true], active]);
+  assert.deepEqual(says("idle"), [["next", "waiting", true], active]);
+  assert.deepEqual(says("done"), [["next", "waiting", true], active]);
+  assert.deepEqual(says("working"), [active, active]);
+});
+
+test("an unnamed request follows HQ when it stops, even during the sidebar grace period", async () => {
+  for (const [status, column, note] of [
+    ["idle", "Not started1", "Waiting its turn"],
+    ["blocked", "Waiting1", "Waiting for your answer"],
+  ]) {
+    const page = await mod([want(1, "working", 1000, { by: "" })], {
+      terminals: [
+        { name: "hq", address: "t7", state: "live", labels: { "tc.agent": "hq" }, program: { agent: true }, status },
+      ],
+    });
+    assert.deepEqual(columns(page), [column]);
+    assert.ok(text(page.at("asked-1")).includes(note));
+    page.click("asked-1");
+    assert.ok(text(page.at("asked-1")).includes(note));
+  }
+});
+
+test("missing status, pending checks and background work never claim a request is active", async () => {
+  const list = [want(1, "working", HOUR, { by: "nav" }), want(2, "working", HOUR, { by: "nav", did: Date.now() })];
+  for (const more of [{}, { stale: true, atWork: ["nav"] }, { at: Date.now() - HOUR, atWork: ["nav"] }]) {
+    const page = await mod(list, { shared: { [NEEDS]: { ...CLEAR, at: Date.now(), ...more } } });
+    assert.deepEqual(columns(page), ["Waiting2"]);
+    assert.match(text(page.at("asked-1")), /Status unavailable/);
+    assert.match(text(page.at("asked-2")), /Waiting for a check/);
+    page.click("asked-1");
+    assert.match(text(page.at("asked-1")), /Status unavailable/);
+  }
+  const page = await mod(list, {
+    shared: { [NEEDS]: { ...CLEAR, at: Date.now(), atWork: ["nav"], checks: { 2: { who: null, has: false } } } },
+  });
+  assert.deepEqual(columns(page), ["Working1", "Waiting1"]);
+  assert.match(text(page.at("asked-2")), /Checked once HQ is open/);
+  page.click("asked-as-list");
+  assert.match(text(page.at("asked-2")), /Checked once HQ is open/);
+  const sent = await mod(list, {
+    shared: { [NEEDS]: { ...CLEAR, at: Date.now(), atWork: ["nav"], checks: { 2: { who: "Nav", has: true } } } },
+  });
+  assert.deepEqual(columns(sent), ["Working2"]);
+  assert.match(text(sent.at("asked-2")), /Nav is checking it/);
 });
 
 test("a card at work says the step its session is at, and nothing where none is known", async () => {

@@ -102,6 +102,9 @@ export const choicesWith = (other) =>
       ]
     : AS;
 
+export const earlierRequests = (t, view) =>
+  section("asked", askedHeading(t, view, {}), div().text_color(t.dim).child("Earlier requests are in Timeline"));
+
 const OVER = (columns) => new Set(columns.filter(({ mark }) => MARKS[mark]?.quiet).map(({ id }) => id));
 export function board(t, view, cx) {
   const { board, askedAs, at } = view,
@@ -111,8 +114,9 @@ export function board(t, view, cx) {
   if (isOther && held.asks && held.asks.id !== live.id) held.drop();
   if (isOther) view.notes.look([], cx); // None of your requests is in sight.
   const now = isOther ? (held.asks ?? live) : live,
-    source = isOther ? now : requestsAs(view, NAME, cx),
-    over = OVER(source.columns),
+    source = isOther ? now : requestsAs(view, NAME, cx);
+  if (!isOther && !source.cards.length && view.hasHistory) return earlierRequests(t, view);
+  const over = OVER(source.columns),
     open = source.cards.filter((card) => !card.isOver && !over.has(card.state)).length,
     { all, draw, rows } = drawBoard(t, view, source, {
       ...at.board,
