@@ -4,9 +4,11 @@
 import { whoHas } from "./shared/failures.js";
 import { hc, window } from "herdr";
 import { terminals } from "./shared/one-read.js";
+import { isAgent } from "./shared/sessions.js";
 import { toldKept } from "./shared/tell.js";
 import { isHq, loading, nameOf, sayOf, spoken } from "./parts.js";
 import { countsOf, readyToPush, spelled, stateOf, stepsFor } from "./pipeline.js";
+import { projectNamed } from "./projects.js";
 import { dayOf, oneLine } from "./shared/activity.js";
 import { day } from "./shared/format.js";
 import { drawn, hueIn, stands } from "./shared/agent-card.js";
@@ -220,6 +222,8 @@ export class Work {
     }
     if (changed && this.persist) localStorage.setItem(LABELS, JSON.stringify([...this.labels].slice(-LABELS_MOST)));
     this.plans = new Map((toldKept(PLANS) ?? []).map((plan) => [plan.address, plan]));
+    const agents = [...running.values()].filter(isAgent);
+    this.named = Map.groupBy(agents, (k) => nameOf(k)?.toLowerCase());
     this.found = new WeakMap(); // What `of` gave since.
     this.logged(now);
   }
@@ -235,7 +239,7 @@ export class Work {
         ({ by, kind, answers }) =>
           by && !(kind === "decided" && answers?.some(({ id, key, who, to }) => !to && (who || key === `board-${id}`))),
       ),
-      (entry) => entry.by,
+      (entry) => entry.by.toLowerCase(),
     );
     // How each one's work last came out, whichever day that was. What else it did since, like leaving a doc, doesn't undo it.
     this.went = Map.groupBy(
@@ -245,7 +249,7 @@ export class Work {
     // What each one finished, any day the log has.
     this.ended = Map.groupBy(
       entries.filter((entry) => entry.by && FINISHED.has(entry.kind)),
-      (entry) => entry.by,
+      (entry) => entry.by.toLowerCase(),
     );
     this.today = dayOf(now);
     this.shipped = shippedOn(lately, now);
@@ -262,16 +266,38 @@ export class Work {
     return (this.all ?? []).filter(({ owner }) => !shown.has(owner));
   }
 
+  // Consider every live agent of this name that was already here, even when only one card is drawn.
+  onCard(k, { by, at, repo, answers }) {
+    const agents = this.named.get(by.toLowerCase()),
+      own = agents?.find((one) => one.address === k.address);
+    if (!own || own.created_ms !== k.created_ms || at < own.created_ms) return false;
+    // Use the checkout directly: the project list's fallback by name can give both agents the same project.
+    const project = (one) => projectNamed(this.pipeline.folders?.[one.cwd]?.main)?.toLowerCase(),
+      here = repo && project(own);
+    if (here && here !== repo.toLowerCase()) return false;
+    // An answer says which terminal asked, even when it was typed in another. Never fall back from a closed one.
+    if (answers?.some(({ to }) => to)) return answers.every(({ to }) => to === k.address);
+    // An unknown project can't break a tie in either direction.
+    return agents.every((one) => {
+      if (one === own || one.created_ms > at) return true;
+      const there = here && project(one);
+      return there && there !== here;
+    });
+  }
+  didToday(k) {
+    return this.did.get(nameOf(k)?.toLowerCase())?.filter((entry) => this.onCard(k, entry)) ?? [];
+  }
+
   // { row, steps, wrong, ready, plan, did } for one agent, which a draw asks for a few times over.
   of(k) {
-    if (!k || isHq(k)) return { did: this.did.get(k && nameOf(k)) ?? [] };
+    if (!k || isHq(k)) return { did: k ? this.didToday(k) : [] };
     if (!this.found.has(k)) this.found.set(k, this.find(k));
     return this.found.get(k);
   }
   find(k) {
     const row = this.owned.get(k.address) ?? null,
       plan = this.plans.get(k.address) ?? null,
-      did = this.did.get(nameOf(k)) ?? [];
+      did = this.didToday(k);
     // Another session can have had the name before this one started. One at work on another day than it shipped is on
     // the next thing, whether or not it has said so.
     const last = this.went
@@ -434,7 +460,7 @@ export class Work {
 
   // The last thing it finished, of what the log has, or null. A session of the same name before it can have finished others.
   finishedBy(k) {
-    const last = this.ended.get(nameOf(k))?.find((entry) => entry.at >= (k.created_ms ?? 0));
+    const last = this.ended.get(nameOf(k)?.toLowerCase())?.find((entry) => this.onCard(k, entry));
     return last ? { title: last.title, at: last.at, kind: last.kind } : null;
   }
 

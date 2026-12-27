@@ -671,6 +671,92 @@ test("an agent's card says what it asks once, however its program spells it", as
   assert.equal(both.split("git push").length, 2, both);
 });
 
+test("a name alone puts an Activity entry on neither of two agents' cards", async () => {
+  const log = [{ id: "e1", at: Date.now(), kind: "read", title: "The menu plan", by: "nav", links: [] }],
+    workers = ["t1", "t2"].map((address) => worker("nav", { address })),
+    page = await sidebar({ workers, log });
+  for (const { address } of workers) {
+    const words = text(page.rest(address));
+    assert.match(words, /Nav/);
+    assert.doesNotMatch(words, /The menu plan/);
+    page.away(address);
+  }
+  assert.match(text(page.row("activity-e1")), /The menu plan/);
+  assert.deepEqual(
+    page.side.agents.forHome().map(({ finished }) => finished),
+    [null, null],
+  );
+});
+
+test("only the card in the entry's repo has it, even with the same name in another case", async () => {
+  const at = Date.now(),
+    log = [
+      { id: "a", at, kind: "shipped", title: "No repo", by: "nav" },
+      { id: "b", at, kind: "read", title: "Other plan", by: "nav", repo: "other" },
+      { id: "c", at, kind: "read", title: "App plan", by: "NAV", repo: "APP" },
+      { id: "d", at, kind: "read", title: "Web plan", by: "nav", repo: "web" },
+    ],
+    workers = [worker("nav"), worker("Nav", { address: "t2", cwd: "/code/two" })],
+    { side } = await sidebar({ workers, log, folders: { nav: { main: "/code/app" }, two: { main: "/code/web" } } });
+  const cards = () =>
+    Object.fromEntries(
+      side.agents.forHome().map(({ address, did, finished }) => [address, [did.map(({ id }) => id), finished?.title]]),
+    );
+  assert.deepEqual(cards(), { nav: [["c"], "App plan"], t2: [["d"], "Web plan"] });
+  assert.equal(side.sections.work.shipped.length, 1);
+  assert.equal(side.sections.work.shippedAt(workers[0]), at);
+  side.sections.pipeline.folders["/code/two"].main = "/code/APP";
+  assert.deepEqual(cards(), { nav: [[], undefined], t2: [[], undefined] });
+  delete side.sections.pipeline.folders["/code/two"].main;
+  assert.deepEqual(cards(), { nav: [[], undefined], t2: [[], undefined] }, "a missing repo can't decide a tie");
+});
+
+test("a decision follows the asking terminal, never the one where it was typed or a replacement", async () => {
+  const { entriesIn } = await import("../../shared/activity.js"),
+    now = Date.now(),
+    decision = (id, ...to) =>
+      JSON.stringify({
+        id,
+        at: new Date(now).toISOString(),
+        kind: "decided",
+        title: `Picked ${id}`,
+        by: "print",
+        answers: to.map((address, i) => ({ id: String(i + 1), pick: "a", to: address, typed: "t2" })),
+      }),
+    one = decision("one", "t1", "t1"),
+    log = entriesIn([decision("both", "t1", "t2"), decision("gone", "t3"), one, one]),
+    workers = ["t1", "t2"].map((address) => worker("print", { address })),
+    { side } = await sidebar({ workers, log }),
+    on = (at) => side.agents.forHome(({ address }) => address === at)[0].did.map(({ id }) => id);
+  assert.deepEqual(on("t1"), ["one"]);
+  assert.deepEqual(on("t2"), []);
+  host.state.terminals = [hq, workers[1]];
+  assert.deepEqual(on("t2"), [], "a closed agent's answers stay off its namesake");
+  assert.deepEqual(side.sections.work.more(workers[0]).did, [], "the old card has no agent");
+  host.state.terminals = [hq, worker("print", { address: "t1", created_ms: now })];
+  assert.deepEqual(on("t1"), ["one"]);
+  assert.deepEqual(side.sections.work.more(workers[0]).did, [], "the old card can't take its replacement's work");
+  host.state.terminals = [hq, worker("print", { address: "t1", created_ms: now + 1 })];
+  assert.deepEqual(on("t1"), []);
+  assert.equal(side.sections.log.entries.length, 3);
+});
+
+test("a reused name only shows work since this agent started, even as the live list changes", async () => {
+  const at = Date.now(),
+    log = [1, 0, -1].map((n) => ({ id: String(n), at: at + n, kind: "read", title: `Plan ${n}`, by: "nav" })),
+    nav = worker("nav", { created_ms: at }),
+    other = worker("NAV", { address: "t2", created_ms: at + 1 }),
+    { side } = await sidebar({ workers: [nav], log }),
+    cards = () => side.agents.forHome().map(({ did }) => did.map(({ id }) => id));
+  assert.deepEqual(cards(), [["1", "0"]]);
+  host.state.terminals = [hq, nav, other];
+  assert.deepEqual(cards().flat(), ["0"], "only the first was here at the time");
+  host.state.terminals = [hq, nav, { ...other, state: "exited" }];
+  assert.deepEqual(cards(), [["1", "0"]]);
+  host.state.terminals = [hq, nav, { ...other, program: { agent: false }, status: null }];
+  assert.deepEqual(cards(), [["1", "0"]], "a terminal back at the shell still has its old name");
+});
+
 test("resting on an agent shows its task, steps, last words, what it did today and how full it is", async () => {
   const screen = { code: 0, stdout: "● Bash(ls)\n  ⎿  a\n\n● The nav waits now.\n  Next is its test.\n\n> \n" },
     at = Date.now();
