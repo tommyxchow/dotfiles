@@ -2879,6 +2879,155 @@ test("a request with a view of its own is drawn again for what it says, and take
   assert.equal(calls.length, 1);
 });
 
+test("folding Working at the end keeps the same heading under the next press", async () => {
+  const page = await mod({
+      ...shared({ ...CLEAR, atWork: ["nav"] }, work()),
+      asked: [want(1, "needs-you"), ...[2, 3].map((n) => want(n, "working", HOUR, { by: "nav" })), want(4, "next")],
+      height: 1080,
+    }),
+    finish = waited(page),
+    scroll = page.it.scrolls.get("home"),
+    bottom = () => style(page.at("page-content"), "min_h") ?? 0;
+  Object.assign(scroll, { viewport: 960, content: 1300, y: 340 });
+  assert.deepEqual(titles(page), [1, 2, 3]);
+  page.click("asked-group-working");
+  finish();
+  assert.deepEqual(titles(page), [1]);
+  // Herdr clamps y to the last screen of the shortened page. The two rows took 56px.
+  assert.equal(Math.max(scroll.content - 56, bottom()) - scroll.viewport, scroll.y);
+  page.click("asked-group-working");
+  finish();
+  assert.deepEqual(titles(page), [1, 2, 3]);
+  assert.equal(page.it.list.open.size, 0);
+  page.at("page-rows").handlers.on_size_change({ height: scroll.content }, page.cx);
+  assert.equal(bottom(), 0);
+  scroll.y = 180;
+  page.at("asked-group-working-folded").handlers.on_size_change({ height: 56 }, page.cx);
+  page.click("asked-group-working");
+  finish();
+  assert.equal(bottom(), 0, "there is already enough room below this group");
+});
+
+test("two groups folding together can use up the room below the screen", async () => {
+  const page = await mod({
+      ...shared({ ...CLEAR, atWork: ["nav"] }, work()),
+      asked: [1, 2].map((n) => want(n, "working", HOUR, { by: "nav" })).concat(want(3, "next"), want(4, "next")),
+      localStorage: opened("next"),
+    }),
+    finish = waited(page),
+    scroll = page.it.scrolls.get("home");
+  Object.assign(scroll, { viewport: 900, content: 1280, y: 300 });
+  for (const id of ["next", "working"])
+    page.at(`asked-group-${id}-folded`).handlers.on_size_change({ height: 56 }, page.cx);
+  page.click("asked-group-next");
+  assert.equal(style(page.at("page-content"), "min_h"), undefined);
+  page.click("asked-group-working");
+  finish();
+  assert.deepEqual(titles(page), []);
+  assert.equal(style(page.at("page-content"), "min_h"), 1200);
+});
+
+test("the room a fold needs goes as you scroll away and doesn't follow another layout", async () => {
+  const asked = [want(1, "next"), want(2, "next"), want(3, "next")],
+    page = await mod({ ...shared(CLEAR, work()), asked, localStorage: opened("next") }),
+    finish = waited(page),
+    scroll = page.it.scrolls.get("home"),
+    bottom = () => style(page.at("page-content"), "min_h"),
+    close = () => {
+      Object.assign(scroll, { viewport: 900, content: 1200, y: 278 });
+      page.click("asked-group-next");
+      finish();
+      assert.equal(bottom(), 1178, "only as far as the last visible pixel");
+    };
+  close();
+  page.at("page-rows").handlers.on_size_change({ height: 1116 }, page.cx);
+  const area = findAll(page.draw(), (n) => n.elementId === "page-home" && n.handlers.on_scroll_wheel)[0],
+    before = page.drew();
+  area.handlers.on_scroll_wheel({}, page.cx);
+  scroll.y -= 20;
+  finish();
+  assert.ok(page.drew() > before, "scrolling asks for a new page height");
+  assert.equal(bottom(), 1158, "even a small scroll takes back that much");
+  scroll.y = 200;
+  page.tick();
+  assert.equal(bottom(), undefined, "the scroll bar can go back to the real end");
+  page.click("asked-group-next");
+  finish();
+  close();
+  page.docs.height -= 200;
+  assert.equal(bottom(), undefined, "a shorter window has its own end");
+  page.click("asked-group-next");
+  finish();
+  close();
+  page.click("asked-as-timeline");
+  assert.equal(bottom(), undefined);
+});
+
+test("a fold can't leave an old scroll limit when the list is replaced", async () => {
+  const asked = [want(1, "next"), want(2, "next")],
+    page = await mod({ ...shared(CLEAR, work()), asked, localStorage: opened("next") }),
+    finish = waited(page),
+    scroll = page.it.scrolls.get("home");
+  Object.assign(scroll, { viewport: 900, content: 1200, y: 300 });
+  page.click("asked-group-next");
+  finish();
+  assert.equal(style(page.at("page-content"), "min_h"), 1200);
+  asked.splice(0, asked.length, want(3, "next"), want(4, "next"));
+  assert.deepEqual(titles(page), []);
+  assert.equal(style(page.at("page-content"), "min_h"), undefined);
+});
+
+test("reversing a fold keeps the same requests, but another project has its own scroll limit", async () => {
+  const page = await mod({
+      ...shared(CLEAR, work(), projects(["shop", "billing"], null, { names: { nav: "shop", export: "billing" } })),
+      asked: [want(1, "next", HOUR, { by: "nav" }), want(2, "next", HOUR, { by: "export" })],
+      localStorage: opened("next"),
+    }),
+    finish = waited(page),
+    scroll = page.it.scrolls.get("home");
+  Object.assign(scroll, { viewport: 900, content: 1200, y: 300 });
+  const press = () => page.click("asked-group-next");
+  press();
+  press();
+  finish();
+  assert.deepEqual(titles(page), [1, 2]);
+  press();
+  finish();
+  assert.equal(text(page.at("asked-group-next")), "Not started2");
+  assert.equal(style(page.at("page-content"), "min_h"), 1200);
+  host.state.shared["tc.projects.only"] = "shop";
+  assert.equal(style(page.at("page-content"), "min_h"), undefined);
+  assert.equal(text(page.at("asked-group-next")), "Not started1");
+  press();
+  finish();
+  assert.deepEqual(titles(page), [1]);
+});
+
+test("with less motion, a second press restores the group and its natural scroll limit", async () => {
+  const { setStill } = await import("../../shared/motion.js");
+  setStill(true);
+  try {
+    const page = await mod({
+        ...shared(CLEAR, work()),
+        asked: [want(1, "next"), want(2, "next")],
+        localStorage: opened("next"),
+      }),
+      scroll = page.it.scrolls.get("home"),
+      bottom = () => style(page.at("page-content"), "min_h");
+    Object.assign(scroll, { viewport: 900, content: 1200, y: 300 });
+    page.click("asked-group-next");
+    assert.deepEqual(titles(page), []);
+    assert.equal(bottom(), 1200);
+    page.at("page-rows").handlers.on_size_change({ height: 1144 }, page.cx);
+    page.click("asked-group-next");
+    assert.deepEqual(titles(page), [1, 2]);
+    page.at("page-rows").handlers.on_size_change({ height: 1200 }, page.cx);
+    assert.equal(bottom(), undefined);
+  } finally {
+    setStill(false);
+  }
+});
+
 test("a group's heading opens the rest of it, a few more with each press, and folds it again", async () => {
   const { askedIn } = await loadMod("tc-docs/home-asked.js"),
     page = await mod({

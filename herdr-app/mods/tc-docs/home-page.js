@@ -402,7 +402,10 @@ export class HomePage {
     this.skeleton.tick();
     this.looks.tick(cx);
     this.pictures.tick(cx);
-    if (id === HOME) this.rings.look(cx); // The page's bar moves it too, and says nothing.
+    if (id === HOME) {
+      this.rings.look(cx); // The page's bar moves it too, and says nothing.
+      this.followFold(cx);
+    }
     // Times to go and the day's strip move on by the minute. Nobody pressed anything, so it waits its turn, and its parts come a few at a time.
     const minute = Math.floor(Date.now() / 60_000);
     if ((minute !== this.minute || this.isStale() !== this.staleDrawn) && hasRoom(motion)) {
@@ -425,6 +428,7 @@ export class HomePage {
   }
   // As you go to another page, or while the tab is behind another.
   away(motion, cx) {
+    this.fold = null;
     this.typing.away();
     this.notes.away();
     this.day = null; // Nothing says that the pointer left a page that went.
@@ -1020,6 +1024,18 @@ export class HomePage {
       );
   }
 
+  // The wheel moves the page after its handler runs. The tick catches a drag of the bar too.
+  followFold(cx) {
+    const fold = this.fold;
+    if (!fold) return;
+    const scroll = this.scrolls.get(HOME);
+    if (scroll.offset().y !== fold.y || this.filled(fold, scroll, fold.y)) cx.notify();
+  }
+  // Measure the rows inside the minimum, so growing back to exactly that height releases it too.
+  filled(fold, scroll, y) {
+    return !this.list.hand.shuts.size && fold.natural >= y + scroll.viewport_size().height;
+  }
+
   // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, docs, show(id), actionOn(path), follow(link) }, where `top` is
   // how far under the bar a page starts and `docs` every doc, or null until they've been read, `cheer()` the line under an all clear, and `looking` whether the page is on screen in the window in front.
   draw(t, id, page, cx) {
@@ -1176,6 +1192,14 @@ export class HomePage {
       typing: this.typing,
       notes: this.notes,
       list: this.list,
+      keepHeading: (asks, tall = Infinity) => {
+        const { y } = scroll.offset(),
+          below = scroll.content_size().height - scroll.viewport_size().height - y;
+        // Another group on its way shut can still take up what looks like room below this one.
+        if (!y || (!this.fold && !this.list.hand.shuts.size && below >= tall)) return;
+        this.fold = { asks, y, width, height, scope: view.scope, natural: 0 };
+        this.cx.notify();
+      },
       allNeeds: this.allNeeds,
       showAll: (on) => {
         this.allNeeds = on;
@@ -1193,6 +1217,24 @@ export class HomePage {
     const marching = id === HOME && top >= HIGH ? this.parade.look(this.log, cx, this.atTop(looking), now) : null;
     this.parade.across(marching, width, cx);
     lap("the animals over it");
+    // A collapse can shorten the page past its current scroll position. Keep only the screen already
+    // in sight, taking back each pixel as it scrolls away, so there's no extra page to scroll to.
+    const fold = this.fold;
+    if (fold) {
+      const { y } = scroll.offset(),
+        same =
+          id === HOME && shown === LIST && fold.width === width && fold.height === height && fold.scope === view.scope;
+      if (
+        !same ||
+        anchor ||
+        !y ||
+        y > fold.y ||
+        this.filled(fold, scroll, y) ||
+        !areSame(fold.asks, view.held.asks ?? requests)
+      )
+        this.fold = null;
+      else fold.y = y;
+    }
     const el = div()
       .relative()
       .size_full()
@@ -1207,15 +1249,18 @@ export class HomePage {
           .track_scroll(scroll)
           .on_scroll_wheel((_e, cx) => {
             if (id !== HOME) return;
+            if (this.fold) cx.timer.after(NEXT, (cx) => this.followFold(cx));
             this.rings.soon(cx);
             this.board.turned(cx);
           })
           .children(down(scroll, anchor && scrollAnchor(anchor))) // For one that moved here, which goes on from where it was.
           .child(
             div()
+              .id("page-content")
               .relative()
               .w_full()
               .flex_none()
+              .when(Boolean(this.fold), (e) => e.min_h(this.fold.y + scroll.viewport_size().height))
               .children(
                 marching
                   ? [
@@ -1237,6 +1282,13 @@ export class HomePage {
               .child(
                 div()
                   .id("page-rows")
+                  .when(Boolean(this.fold), (e) =>
+                    e.on_size_change((size, cx) => {
+                      if (this.fold !== fold) return;
+                      fold.natural = size.height / (settings().zoom ?? 1);
+                      this.followFold(cx);
+                    }),
+                  )
                   .pl(at.left)
                   .pt(top)
                   .pb(64)

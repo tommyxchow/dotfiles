@@ -880,8 +880,10 @@ function drawn(whole, view, cx, rows = null) {
       };
     const press = (cx) => {
       if (seen) return back(cx);
-      if (isOpen) list.hand.close(id, had());
-      else if (shown.length) list.hand.stays(id);
+      if (isOpen) {
+        view.keepHeading(kept, t.motion.sizes.get(by));
+        list.hand.close(id, had());
+      } else if (shown.length) list.hand.stays(id);
       else if (first) list.hand.open(id);
       else more();
       t.motion.fold(by, !isOpen, cx);
