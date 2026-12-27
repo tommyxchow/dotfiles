@@ -608,6 +608,58 @@ test("the folded sidebar counts them, and only those that wait on you while any 
   assert.ok(!(await count([])));
 });
 
+test("folded marks and counts read on the frame with Pane gaps, including under the pointer", async () => {
+  const { contrast, dress, seenOver } = await loadMod("../shared/look.js"),
+    agents = ["working", "done", "shipped", "wrong"].map((status, i) => ({
+      address: `t${i + 1}`,
+      status,
+      title: status,
+      program: CLAUDE,
+      tab: "t1",
+      space: "s1",
+    })),
+    { row } = await sidebar({ width: 48, agents, kept: [session("refund-email", 38, { state: "needs" })] });
+  host.state.layoutOptions = { pane_gaps: true };
+  for (const name of ["dark", "light"]) {
+    const { colors, ...rest } = JSON.parse(
+      readFileSync(new URL(`../../themes/tidy-${name}.json`, import.meta.url), "utf8"),
+    );
+    host.state.theme = { ...rest, ...colors };
+    const t = dress(theme()),
+      rail = row("rail-cells"),
+      inks = (id) =>
+        findAll(find(rail, `count-${id}`), (n) => style(n, "text_color")).map((n) => style(n, "text_color")),
+      pressed = (id) => style(find(rail, `${id}-lit`), "active")({ bg: (color) => color }),
+      [working] = inks("working"),
+      [done] = inks("done"),
+      [shipped] = inks("shipped"),
+      [cloud, count] = inks("cloud"),
+      [, failed] = inks("wrong");
+    if (name === "dark")
+      assert.deepEqual(
+        [working, done, shipped, cloud, count],
+        [t.working, t.look.steps.done, t.finished, t.needs, t.needs_words],
+      );
+    const down = pressed("agents-counts");
+    assert.equal(pressed("rail-cloud"), down);
+    assert.notEqual(down, t.hover);
+    for (const ground of [t.canvas, seenOver(t.canvas, t.hover), seenOver(t.canvas, down)]) {
+      for (const [what, color, least] of [
+        ["Working", working, 3],
+        ["Finished", done, 3],
+        ["Shipped", shipped, 3],
+        ["Cloud", cloud, 3],
+        ["Cloud count", count, 4.5],
+        ["Failed count", failed, 4.5],
+      ]) {
+        const ratio = contrast(color, ground);
+        assert.ok(ratio >= least, `${what} on ${ground}: ${ratio}`);
+      }
+      assert.ok(contrast(done, ground) < contrast(shipped, ground));
+    }
+  }
+});
+
 test("the Inbox counts a cloud session that needs you and opens it even with Cloud folded", async () => {
   const asks = session("refund-email", 38, { state: "needs" }),
     kept = [

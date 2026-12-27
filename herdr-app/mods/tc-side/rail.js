@@ -11,7 +11,7 @@ import { listRoom } from "./sidebar.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { BETWEEN, CELL, GLYPH, GROUP, stacked } from "./shared/folded.js";
-import { ICON, RAIL_W, ROW, TEXT, lookOf } from "./shared/look.js";
+import { ICON, RAIL_W, ROW, TEXT, lookOf, onRail } from "./shared/look.js";
 import { lights, pop } from "./shared/motion.js";
 import { stateColor, stateMark } from "./shared/work-states.js";
 
@@ -38,7 +38,7 @@ export class Rail {
   // sections, as { id, icon, tone, count } (sections.js). `list(id, width)` draws one's card, the agents' by `AGENTS`, as its heading and its rows ({ top, rows }), and
   // `unfold(id)` opens the sidebar there. Null with nothing at all.
   // `roomFor` takes how tall they'd be together, as they are and standing closer, and says how tall they may be, or null where that isn't known.
-  render(t, { counts, face = null, holding = false, cells = [], list, unfold, roomFor = (_tall, _close) => null }) {
+  render(theme, { counts, face = null, holding = false, cells = [], list, unfold, roomFor = (_tall, _close) => null }) {
     const idle = counts.idle ?? 0,
       rows = COUNTED.map((state) => [state, counts[state]]).filter(([, count]) => count);
     const agents = Boolean(rows.length || idle || face);
@@ -49,6 +49,7 @@ export class Rail {
     this.tall = many && stacked(many) + apart;
     const room = roomFor(this.tall, Math.min(this.tall, many * (CLOSE + BETWEEN) + apart));
     if (!many) return null;
+    const t = onRail(theme);
     const cell =
         room === null ? CELL : Math.max(LINE, Math.min(CELL, Math.floor((room - apart + BETWEEN) / many) - BETWEEN)),
       tall = many * (cell + BETWEEN) - BETWEEN;

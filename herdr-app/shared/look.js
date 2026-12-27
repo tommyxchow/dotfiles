@@ -493,6 +493,28 @@ export const dress = (t, look = LOOK(named(t))) =>
   Object.assign(named(t), { hover: look.over, selected: look.on, pressed: look.press, look });
 export const lookOf = (t) => t.look ?? today(t);
 export const LOOKS = { approved, original, today };
+// Folded, the sidebar can be the frame itself (main.js sets chrome to canvas there). The usual press
+// hides even the dark theme's check. Use the next fill past hover, and pick ink that reads on both.
+export function onRail(t) {
+  const rail = Object.assign(Object.create(t), { pressed: t.selected });
+  if (isDark(t)) return rail;
+  const ground = seenOver(t.chrome, rail.pressed),
+    mark = (color) => untilRead(t, color, (one) => contrast(one, ground) >= 3),
+    look = lookOf(t),
+    done = mark(look.steps.done);
+  return Object.assign(rail, {
+    working: mark(t.working),
+    waiting: mark(t.waiting),
+    // Shipped still stands out more than Finished.
+    finished: untilRead(t, t.finished, (one) => contrast(one, ground) > contrast(done, ground)),
+    look: { ...look, steps: { ...look.steps, done } },
+    needs: mark(t.needs),
+    needs_words: inkOn(t, t.needs_words, ground),
+    wrong: inkOn(t, t.wrong, ground),
+    dim: inkOn(t, t.dim, ground),
+  });
+}
+
 // The theme for what's drawn on a board's column and its cards, where the theme's own dim is too faint for a time or a count, and in light so
 // are the words in a state's color.
 export const onLane = (t) =>
