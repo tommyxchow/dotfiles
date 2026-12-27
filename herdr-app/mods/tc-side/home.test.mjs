@@ -358,21 +358,25 @@ test("what's live already or set aside needs nobody: not in the count or on Home
   const { side, tick, cx } = await part("inbox", { files: { "board.md": board }, workers: [worker("tabs")] });
   tick();
   const needs = () => homeData(NEEDS),
-    rows = () => side.inbox.rows(theme(), 362).map((row) => row.elementId);
+    drawn = () => side.inbox.part(theme(), false, 362, cx),
+    rows = () =>
+      findAll(drawn(), ({ elementId = "" }) => /^(?:question-\d+|section-decided|set-aside)$/.test(elementId)).map(
+        ({ elementId }) => elementId,
+      );
   assert.deepEqual([needs().open, needs().items.map(({ number }) => number)], [2, ["1", "3"]]);
   const went = () => needs().went.filter((id) => id.startsWith("question"));
   assert.deepEqual(went(), [], "one that's live wasn't dealt with");
-  assert.deepEqual(rows(), ["question-1", "question-3", "live-now"]);
-  find({ children: side.inbox.rows(theme(), 362) }, "live-now").handlers.on_click({}, cx);
-  assert.deepEqual(rows(), ["question-1", "question-3", "live-now", "question-2"]);
+  assert.deepEqual(rows(), ["question-1", "question-3", "section-decided"]);
+  find(drawn(), "section-decided").handlers.on_click({}, cx);
+  assert.deepEqual(rows(), ["question-1", "question-3", "section-decided", "question-2"]);
 
   const { id } = needs().items[1];
   setAside(id, "tabs", at);
   tick();
   assert.deepEqual([needs().open, went()], [1, []]);
-  assert.deepEqual(rows(), ["question-1", "live-now", "question-2", "set-aside"]);
-  find({ children: side.inbox.rows(theme(), 362) }, "set-aside").handlers.on_click({}, cx);
-  assert.deepEqual(rows(), ["question-1", "live-now", "question-2", "set-aside", "question-3"]);
+  assert.deepEqual(rows(), ["question-1", "set-aside", "section-decided", "question-2"]);
+  find(drawn(), "set-aside").handlers.on_click({}, cx);
+  assert.deepEqual(rows(), ["question-1", "set-aside", "question-3", "section-decided", "question-2"]);
   const { group, ask } = side.inbox
     .answers()
     .groups.flatMap((group) => group.asks.map((ask) => ({ group, ask })))
@@ -3461,16 +3465,16 @@ test("the lines of what waits on nobody are one even list, whichever of them the
   const line = (n, name, mark = "") => `- **${n}.** ${name}${mark}: ${name} look? a (pick) one / b two.\n`,
     lives = line(2, "cards", " (live now)") + line(4, "rows", " (live now)"),
     pick = { title: "Which color?", words: "Red", state: "working", turns: true, says: "" };
-  const TOPS = ["picks-on", "live-now", "set-aside", "section-decided"];
+  const TOPS = ["picks-on", "set-aside", "section-decided"];
   for (const asks of [false, true])
     for (let mix = 1; mix < 16; mix++) {
-      const [picked, live, aside, past] = [1, 2, 4, 8].map((bit) => Boolean(mix & bit)),
+      const [picked, aside, live, past] = [1, 2, 4, 8].map((bit) => Boolean(mix & bit)),
         board = `## Needs you\n${asks ? line(1, "nav") : ""}${live ? lives : ""}${aside ? line(3, "tabs") : ""}`,
         before = {
           ...decided({ id: "9", key: "board-9", title: "Which font?" }),
           at: new Date(Date.now() - 2 * 3600_000).toISOString(),
         };
-      localStorage.removeItem("inbox.decided-for-you");
+      localStorage.removeItem("inbox.decided");
       const { side, inbox, cx, tick } = await requested(past ? [before] : [], { board, workers: [worker("tabs")] });
       if (aside) setAside(homeData(NEEDS).items.find(({ number }) => number === "3").id, "tabs", Date.now());
       tick();
@@ -3481,13 +3485,13 @@ test("the lines of what waits on nobody are one even list, whichever of them the
           .filter(Boolean)
           .map((el) => style(el, "mt") ?? 0);
       };
-      const says = `${asks ? "a question, " : ""}${TOPS.filter((_, i) => mix & (1 << i))}`,
-        even = [picked, live, aside, past].filter(Boolean).map((_, i) => (i || !asks ? 0 : 6));
+      const says = `${asks ? "a question, " : ""}${[picked && "picks", aside && "set aside", live && "for you", past && "yours"].filter(Boolean)}`,
+        even = [picked, aside, live || past].filter(Boolean).map((_, i) => (i || !asks ? 0 : 6));
       side.render(cx);
       if (!picked || !asks) assert.deepEqual(overs(), even, says);
       else assert.deepEqual(overs().slice(1), even.slice(1), says); // The room over the picks is their row's own.
       if (picked) inbox.picks.open.add("picks-on");
-      if (live) inbox.opensLives(true);
+      if (live) inbox.opensDecided(true);
       inbox.asides = aside;
       assert.deepEqual(overs().slice(picked && asks ? 1 : 0), even.slice(picked && asks ? 1 : 0), `${says}, open`);
     }

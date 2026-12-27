@@ -9575,7 +9575,7 @@ const inbox = ({ entries, none, gone, opened, board: said, ...state } = {}) =>
       "inbox",
     );
     await until(() => page.side.inbox.answered.length || none);
-    if (opened) page.side.inbox.look = "";
+    if (opened) page.side.inbox.opensDecided(true);
     const row = (id) => atNoonNow(() => find(page.draw(), id)),
       rows = () =>
         atNoonNow(() =>
@@ -9958,7 +9958,7 @@ test("Decided's count is Home's, whatever the log wrote twice, sent back or has 
   const { entries, count } = decidedLog(NOW),
     of = entries.map(({ at, ...entry }) => ({ ...entry, minutes: (NOW - at) / 60_000 }));
   const { row } = await inbox({ entries: () => of });
-  assert.equal(text(row("section-decided")), `You decided${count} today`);
+  assert.equal(text(row("section-decided")), `Decided${count}`);
 });
 
 test("Decided has the shown project's last answers, though a busier one has seven later", async () => {
@@ -10000,9 +10000,9 @@ test("Decided has what was decided in the lane shown, and in none of its project
     };
   const { row } = await inbox({ ...OPENED, entries, shared }),
     says = () => text(row("section-decided"));
-  assert.doesNotMatch(says(), /1 today/);
+  assert.doesNotMatch(says(), /Decided1/);
   host.state.shared["tc.projects.only"] = "Everyday";
-  assert.match(says(), /1 today/);
+  assert.match(says(), /Decided1/);
 });
 
 test("each session at rest hears what's open for it, from HQ's board or its own doc, until it's answered", async () => {
@@ -11115,11 +11115,11 @@ test("opening the ones you set aside shows them at once under the pointer, and c
 
 const LIVE = [14, 15].map((n) => `- **${n}.** fonts (live now): font ${n}? a (pick) serif / b sans.`);
 
-test("what was decided for you is one closed line that counts, opens by a press and stays as you left it", async (t) => {
-  localStorage.removeItem("inbox.decided-for-you");
+test("what was decided for you is in Decided, first and counted, which starts closed, opens by a press and stays as you left it", async (t) => {
+  localStorage.removeItem("inbox.decided");
   const page = await pointed(t),
     { row, press, write, over, later, side, cx } = page,
-    list = () => text(row("inbox-list"));
+    list = () => text(row("decided-part") ?? row("inbox-list"));
   const rest = () => {
       over(false);
       goes();
@@ -11132,34 +11132,64 @@ test("what was decided for you is one closed line that counts, opens by a press 
       }
     };
   rest();
-  assert.equal(row("live-now"), null, "none, no line");
+  assert.equal(row("section-decided"), null, "nothing decided, no section");
   await write(NINE, LIVE[0]);
   rest();
-  assert.match(list(), /Decided for you1$/);
+  assert.match(list(), /^Decided1 · 1 for you$/);
   await write(NINE, ...LIVE);
   rest();
-  assert.match(list(), /Decided for you2$/, "a new one only changes the count");
-  press("live-now");
-  assert.match(list(), /Decided for you2, change if you like14.*15/);
-  assert.equal(localStorage.getItem("inbox.decided-for-you"), "true", "for the next start");
+  assert.match(list(), /^Decided2 · 2 for you$/, "a new one only changes the count");
+  press("section-decided");
+  assert.match(list(), /^Decided2 · 2 for you.*15.*14/);
+  assert.equal(localStorage.getItem("inbox.decided"), "true", "for the next start");
+  assert.match(text(row("question-row-14")), /Decided for you/, "each says it was made for you");
+  assert.doesNotMatch(text(row("question-row-9")), /Decided for you/, "and one that needs you doesn't");
+  press("section-answer");
+  goes();
+  assert.equal(row("question-row-9"), null);
+  assert.ok(row("question-row-14"), "folding the Inbox leaves Decided as it was");
+  press("section-answer");
+  goes();
   press("question-row-14");
   assert.ok(row("choice-14-b"));
-  press("live-now");
+  press("section-decided");
   goes();
-  assert.match(list(), /Decided for you2$/, "the open one closes with them");
-  assert.equal(localStorage.getItem("inbox.decided-for-you"), "false");
-  press("live-now");
+  assert.match(list(), /^Decided2 · 2 for you$/, "the open one closes with them");
+  assert.equal(localStorage.getItem("inbox.decided"), "false");
+  press("section-decided");
   press("question-row-14");
   press("choice-14-b");
-  press("live-now");
+  press("section-decided");
   goes();
-  assert.match(list(), /Decided for you2.*14/, "but one with an answer that hasn't gone stays in sight");
+  assert.match(list(), /^Decided2 · 2 for you14/, "but one with an answer that hasn't gone stays in sight");
   assert.doesNotMatch(list(), /Font 15/);
   assert.equal(side.inbox.takes().length, 1);
 });
 
+test("Decided opens to the room there is and no further, so what's under it never jumps", async (t) => {
+  localStorage.removeItem("inbox.decided");
+  const many = Array.from(
+      { length: 30 },
+      (_, i) => `- **${20 + i}.** fonts (live now): font ${i}? a (pick) serif / b sans.`,
+    ),
+    { row, press, write, over, later, cx } = await pointed(t);
+  over(false);
+  await write(NINE, ...many);
+  for (let i = 0; i < 4; i++) {
+    later(1000);
+    row("inbox-list");
+  }
+  press("section-decided");
+  row("decided-part");
+  const box = row("decided-fold");
+  kids(box)[0].handlers.on_size_change({ height: 1500 }, cx); // All its rows, as they're measured.
+  const most = style(row("decided-part"), "max_h"),
+    tall = style(row("decided-fold"), "h");
+  assert.ok(tall > 0 && tall < most, `${tall} of ${most}`);
+});
+
 test("nothing in the Inbox moves sideways as a part of it opens or closes, or as a question is answered", async (t) => {
-  localStorage.removeItem("inbox.decided-for-you");
+  localStorage.removeItem("inbox.decided");
   const { setAside } = await loadMod("../shared/at-rest.js"),
     { row, press, write, over, later, side, cx } = await pointed(t);
   // How wide each row's place for its number or icon is, which its words come after.
@@ -11168,10 +11198,10 @@ test("nothing in the Inbox moves sideways as a part of it opens or closes, or as
         .map((kid) => kid?.elementId)
         .find((id) => String(id).startsWith("start-")),
     starts = () => {
-      const list = row("inbox-list");
+      const list = row("sheet-inbox-part");
       return new Map([
         ...findAll(list, mark).map((el) => [mark(el), style(el, "w")]),
-        ...["live-now", "set-aside"]
+        ...["set-aside", "section-decided"]
           .filter((id) => find(list, id))
           .map((id) => [id, style(kids(find(list, id))[0], "w")]),
       ]);
@@ -11208,7 +11238,7 @@ test("nothing in the Inbox moves sideways as a part of it opens or closes, or as
       const mark = kids(el).find((kid) => style(kid, "w") || style(kid, "size"));
       return (style(mark, "w") ?? style(mark, "size")) + (style(mark, "mr") ?? 0) + style(el, "gap");
     },
-    HEADS = ["section-answer", "picks-on", "live-now", "set-aside", "section-decided"];
+    HEADS = ["section-answer", "picks-on", "set-aside", "section-decided"];
   const pick = { title: "Which color?", words: "Red", state: "working", turns: true, says: "" };
   side.inbox.picks.shown = ["#41", "#42"].map((row) => ({ ...pick, row }));
   for (const id of HEADS) {
@@ -11218,7 +11248,7 @@ test("nothing in the Inbox moves sideways as a part of it opens or closes, or as
   side.inbox.picks.shown = [];
   side.inbox.lately = [];
   for (const [line, opened] of [
-    ["live-now", "start-938"],
+    ["section-decided", "start-938"],
     ["set-aside", "start-1042"],
   ]) {
     assert.ok(holds(`${line} opens`, () => press(line)).has(opened));
@@ -11250,8 +11280,8 @@ test("nothing in the Inbox moves sideways as a part of it opens or closes, or as
   assert.ok(starts().get("start-9") < wide, "with no such number anywhere, no room is kept for one");
 });
 
-test("the line of what was decided for you comes and goes only while the pointer is off the list", async (t) => {
-  localStorage.removeItem("inbox.decided-for-you");
+test("Decided comes and goes with what was decided for you only while the pointer is off the list", async (t) => {
+  localStorage.removeItem("inbox.decided");
   const { row, press, write, over, later, cx } = await pointed(t),
     draws = () => {
       for (let i = 0; i < 4; i++) {
@@ -11263,27 +11293,27 @@ test("the line of what was decided for you comes and goes only while the pointer
   row("inbox-list");
   await write(NINE, TEN, LIVE[0]);
   row("inbox-list");
-  assert.equal(row("live-now"), null, "one that comes under it waits");
+  assert.equal(row("section-decided"), null, "one that comes under it waits");
   over(false);
   draws();
-  assert.equal(text(row("live-now")), "Decided for you1");
+  assert.equal(text(row("section-decided")), "Decided1 · 1 for you");
   over(true);
   row("inbox-list");
-  press("live-now");
+  press("section-decided");
   assert.ok(row("question-row-14"), "your own press opens them at once");
   await write(NINE, TEN, ...LIVE);
-  assert.equal(text(row("live-now")), "Decided for you2, change if you like");
+  assert.equal(text(row("section-decided")), "Decided2 · 2 for youSee all");
   assert.equal(row("question-row-15"), null, "and a second one is only counted till then");
-  press("live-now");
+  press("section-decided");
   await write(NINE, TEN);
-  assert.ok(row("live-now"), "the last one that goes leaves its line under it");
+  assert.ok(row("section-decided"), "the last one that goes leaves its line under it");
   over(false);
   draws();
-  assert.equal(row("live-now"), null);
+  assert.equal(row("section-decided"), null);
 });
 
 test("a link to one that was decided for you opens them first, and the folded sidebar's card opens none of them by itself", async (t) => {
-  localStorage.removeItem("inbox.decided-for-you");
+  localStorage.removeItem("inbox.decided");
   const { row, write, over, side, cx } = await pointed(t);
   over(false);
   await write(LIVE[0], LIVE[1]);
@@ -11299,8 +11329,180 @@ test("a link to one that was decided for you opens them first, and the folded si
     .groups.flatMap((group) => group.asks.map((ask) => ({ group, ask })))
     .filter(({ ask }) => ask.id === "15");
   inbox.openAsk(found, cx);
-  assert.match(text(row("inbox-list")), /Decided for you2, change if you like14.*15/);
+  assert.match(text(row("decided-part")), /Decided2 · 2 for you.*15.*14/);
   assert.ok(row("choice-15-b"));
+});
+
+// One of those on the board, by its number.
+const askedOn = (inbox, id) =>
+  inbox
+    .answers()
+    .groups.flatMap((group) => group.asks.map((ask) => ({ group, ask })))
+    .find(({ ask }) => ask.id === id);
+
+for (const waits of [[NINE], []])
+  test(`a link to one that was decided for you opens it in the folded sidebar's card too, with ${waits.length} that wait`, async (t) => {
+    localStorage.removeItem("inbox.decided");
+    const { row, write, over, side, cx } = await pointed(t),
+      { inbox } = side;
+    over(false);
+    await write(...waits, ...LIVE);
+    row("inbox-list");
+    inbox.narrow = true;
+    const found = askedOn(inbox, "15");
+    inbox.openAsk(found, cx);
+    inbox.showCard(true, cx);
+    assert.equal(inbox.card.look, true);
+    assert.match(inbox.answering.opened, /15/);
+    const rows = { children: inbox.rows(theme(), 362, true, cx) };
+    assert.ok(find(rows, "choice-15-b"));
+    inbox.showCard(false, cx);
+    inbox.narrow = false;
+  });
+
+test("a pick that hasn't gone on what was decided for you can be reached in the folded sidebar with nothing else there", async (t) => {
+  localStorage.removeItem("inbox.decided");
+  const { row, press, write, over, later, side, cx } = await pointed(t, 362, { shared: { "tc.docs.needs": [] } }),
+    { inbox } = side;
+  over(false);
+  await write(LIVE[0]);
+  for (let i = 0; i < 4; i++) {
+    later(1000);
+    row("inbox-list");
+  }
+  for (const id of ["section-decided", "question-row-14", "choice-14-b"]) press(id);
+  inbox.lately = [];
+  inbox.narrow = true;
+  inbox.rail(theme(), cx);
+  inbox.showCard(true, cx);
+  inbox.rail(theme(), cx);
+  assert.equal(inbox.card.open, true, "it stays open");
+  assert.ok(find({ children: inbox.rows(theme(), 362, true, cx) }, "send-14"));
+  inbox.showCard(false, cx);
+  inbox.narrow = false;
+});
+
+test("with the Inbox folded, one that's decided for you meanwhile waits until the pointer is off Decided", async (t) => {
+  localStorage.removeItem("inbox.decided");
+  const { row, press, write, over, later, cx } = await pointed(t),
+    goes = () => {
+      for (let i = 0; i < 4; i++) {
+        later(1000);
+        row("section-decided");
+        cx.frames?.();
+      }
+    },
+    are = () =>
+      findAll(row("decided-part"), ({ elementId = "" }) => /^question-row-\d+$/.test(elementId)).map(
+        ({ elementId }) => elementId,
+      );
+  over(false);
+  await write(NINE, ...LIVE);
+  goes();
+  press("section-decided");
+  press("section-answer");
+  goes();
+  assert.deepEqual(are(), ["question-row-15", "question-row-14"]);
+  over(true);
+  row("section-decided");
+  await write(NINE, ...LIVE, LIVE[1].replaceAll("15", "16"));
+  assert.deepEqual(are(), ["question-row-15", "question-row-14"], "or a click on the first lands on another");
+  over(false);
+  goes();
+  assert.deepEqual(are(), ["question-row-16", "question-row-15", "question-row-14"]);
+  press("section-answer");
+  goes();
+});
+
+test("one you change among those decided for you is counted once while it shows its check", async (t) => {
+  localStorage.removeItem("inbox.decided");
+  const { row, press, write, over, later, side } = await pointed(t),
+    { inbox } = side;
+  over(false);
+  await write(NINE, ...LIVE);
+  for (let i = 0; i < 4; i++) {
+    later(1000);
+    row("inbox-list");
+  }
+  for (const id of ["section-decided", "question-row-14", "choice-14-b", "send-14"]) press(id);
+  await settle();
+  row("inbox-list");
+  const { ask } = askedOn(inbox, "14") ?? {};
+  await write(NINE, LIVE[1]);
+  row("inbox-list");
+  inbox.allDecided = [{ id: "14", key: "board-14", title: ask?.title, at: Date.now(), by: "fonts" }];
+  row("inbox-list");
+  assert.match(text(row("section-decided")), /^Decided2/);
+});
+
+test("unfolding the Inbox with the pointer on it shows what's in it at the press", async (t) => {
+  localStorage.removeItem("inbox.decided");
+  const { row, press, write, over, later, side, cx } = await pointed(t),
+    goes = () => {
+      for (let i = 0; i < 4; i++) {
+        later(1000);
+        row("section-answer");
+        cx.frames?.();
+      }
+    };
+  over(false);
+  await write(NINE, ...LIVE);
+  goes();
+  press("section-answer");
+  goes();
+  assert.equal(row("question-row-9"), null);
+  over(true);
+  row("sheet-inbox-part").handlers.on_mouse_move({}, cx);
+  goes();
+  press("section-answer");
+  assert.ok(row("question-row-9"), "at once");
+  goes();
+  assert.ok(row("question-row-9"), "and it stays");
+  assert.equal(side.inbox.folded(), false);
+});
+
+test("the folded sidebar's card opens on what waits, whatever was left open in Decided", async (t) => {
+  localStorage.removeItem("inbox.decided");
+  const { row, press, write, over, later, side, cx } = await pointed(t),
+    { inbox } = side;
+  over(false);
+  await write(NINE, ...LIVE);
+  for (let i = 0; i < 4; i++) {
+    later(1000);
+    row("inbox-list");
+  }
+  for (const id of ["section-decided", "question-row-14"]) press(id);
+  row("inbox-list");
+  inbox.reveal = null; // It has been scrolled to.
+  inbox.narrow = true;
+  inbox.showCard(true, cx);
+  assert.match(inbox.answering.opened, /9/);
+  inbox.showCard(false, cx);
+  inbox.narrow = false;
+});
+
+test("the line you type in one that was decided for you stays in sight as its box grows", async (t) => {
+  localStorage.removeItem("inbox.decided");
+  const { row, press, write, over, later, side } = await pointed(t),
+    { inbox } = side;
+  over(false);
+  await write(NINE, ...LIVE);
+  for (let i = 0; i < 4; i++) {
+    later(1000);
+    row("inbox-list");
+  }
+  for (const id of ["section-decided", "question-row-14"]) press(id);
+  row("own-14");
+  const went = [],
+    { group, ask } = askedOn(inbox, "14");
+  inbox.past.scroll = { scroll_to_item: (at) => went.push(at) };
+  Object.defineProperties(inbox.own, {
+    focused: { value: true, configurable: true },
+    at: { value: { group, ask }, configurable: true, writable: true },
+  });
+  const at = inbox.past.laid.findIndex(({ id }) => id.includes("14") && id.startsWith("question"));
+  inbox.keepUp(inbox.past.laid[at]?.id);
+  assert.deepEqual(went, [at]);
 });
 
 test("one you answer among those set aside is still counted while its check shows, with no Bring back", async (t) => {
@@ -11364,6 +11566,7 @@ test("a comment you're still writing has its row once its doc isn't up, and a tu
     spaces: [{ id: "s1", active: true, tabs: [{ id: "t1", active: true }] }],
     focused: { tab: "t1", pane: "p1" },
   });
+  for (let i = 0; i < 5; i++) await settle(); // What it reads as it starts asks for a draw of its own.
   text(row("inbox-list"));
   const shown = () => side.inbox.answers().comments.length;
   assert.equal(shown(), 1);

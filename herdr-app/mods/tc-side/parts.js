@@ -301,7 +301,7 @@ export const headRoom = (width, title, count = 0, more = 0) =>
   Math.ceil(textPx(title, TEXT) * 1.04) -
   (count ? BESIDE + figuresPx(count, TEXT) : 0) -
   more;
-// One whose count is today's, which says so where there's room, with the way to all of them at its end while it's open,
+// One whose count is a day's, which says more of it where there's room (`tells`), with the way to all of them at its end while it's open,
 // which shows while the pointer is on the heading. Too narrow for both, the count and that way share a spot. Activity's has no count.
 // Without `all` that's only drawn, for a copy that takes no presses.
 export const SEE_ALL = "See all";
@@ -311,7 +311,8 @@ export function dayHeading(
   id,
   title,
   {
-    today = 0,
+    count = 0,
+    tells = (many) => String(many),
     width,
     label = lookOf(t).faint,
     closed,
@@ -324,12 +325,12 @@ export function dayHeading(
     says: ends = null,
   },
 ) {
-  const fits = (count) => textPx(`${title} ${count} ${SEE_ALL}`, TEXT) + 2 * GAP + BESIDE + ICON <= width - SIDES_PX;
+  const fits = (words) => textPx(`${title} ${words} ${SEE_ALL}`, TEXT) + 2 * GAP + BESIDE + ICON <= width - SIDES_PX;
   const said = note.find(fits) ?? note.at(-1),
-    says = said ?? `${today} today`,
+    says = said ?? tells(count),
     by = `section-${id}${copy}`,
     whole = Boolean(said) || fits(says),
-    shares = !whole && !closed && today > 0 && !fits(today);
+    shares = !whole && !closed && count > 0 && !fits(count);
   const seeAll = () =>
     shy(
       t,
@@ -359,15 +360,15 @@ export function dayHeading(
     );
   return heading(t, id, title, {
     label,
-    count: whole || shares ? 0 : today,
+    count: whole || shares ? 0 : count,
     closed,
     folded,
     onClick,
     copy,
     icon,
     extra: shares
-      ? shy(t, by, div().id(`${id}-today`).flex_none().child(figures(today, TEXT)), { gives: true })
-      : whole && (said || today > 0) && div().id(`${id}-today`).font_normal().child(says),
+      ? shy(t, by, div().id(`${id}-today`).flex_none().child(figures(count, TEXT)), { gives: true })
+      : whole && (said || count > 0) && div().id(`${id}-today`).font_normal().child(says),
     end: closed ? [] : [seeAll()],
     says: ends,
   });

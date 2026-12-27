@@ -1,6 +1,7 @@
 // The sidebar's Inbox, under the Docs row: the questions waiting on the person, each answered in
 // place, by a choice or in your own words (own-words.js), and the docs that need them otherwise. It's always there, and says when nothing needs you.
-// Under that is Decided, right under what waits: the last few questions you answered, which starts closed. Then, while nothing
+// Under that is Decided, right under what waits: what was decided for you and can still be changed, and then the last few questions you
+// answered. It starts closed. Then, while nothing
 // waits, up to two docs worth a read (reads-row.js).
 // HQ isn't needed: with none running the questions are those in the docs live sessions wrote, and
 // older docs are left to the Docs page.
@@ -213,10 +214,11 @@ const TITLE = "Inbox",
   HAD = "answer.had"; // What needed you when you folded it.
 // What you answered lately, as Activity calls it: how many it lists, and from how many days, as Activity's page looks back.
 const PICKS_MS = 1000,
-  LIVES = "inbox.decided-for-you", // localStorage: whether those are open.
+  OPEN = "inbox.decided", // localStorage: whether Decided is open.
   LAST = "inbox.last", // localStorage: what the log last had to say here.
   DAY_MS = 86_400_000;
-const DECIDED = "You decided",
+const DECIDED = "Decided",
+  MADE = "Decided for you", // On a row of one that was.
   LATELY = 7,
   LATELY_DAYS = 7;
 // What a harness's icon takes of a line, before the name.
@@ -419,10 +421,11 @@ export class Inbox {
     this.allDecided = []; // What was decided in them, with a question or none, for the count of today's (today.js).
     this.news = new Map(); // When each session last said what it did, by its name.
     this.asides = false; // Whether the ones you set aside are in the list, under the line that counts them.
-    this.lives = localStorage.getItem(LIVES) === "true"; // And the ones that were decided for you, as you left them.
-    this.livesPressed = false; // From the press that opens them to the draw that has them.
-    this.livesCount = 0; // How many the last draw's line said, 0 without one.
-    this.past = { rows: [], laid: [], over: 0, scroll: ScrollHandle.new() }; // What the last draw had under Decided: none while it's closed, and null for `rows` with nothing in it at all.
+    this.opensPast = localStorage.getItem(OPEN) === "true"; // And Decided, as you left it.
+    this.pastPressed = false; // From the press that opens it to the draw that has its rows.
+    // What the last draw had under Decided: none while it's closed, and null for `rows` with nothing in it at all. `made` is how many were
+    // decided for you, and `lives` their rows, to draw.
+    this.past = { rows: [], laid: [], over: 0, made: 0, lives: [], scroll: ScrollHandle.new() };
     this.reads = new ReadsRow(this);
     this.apps = appsIn([]);
     this.said = JSON.stringify([[], [], [], [], 0, null, []]);
@@ -441,7 +444,6 @@ export class Inbox {
     this.scroll = ScrollHandle.new();
     this.turned = () => {}; // Told once what needs you has changed, which main.js sets.
     this.sharesAhead = () => {}; // Tells Docs every question before it's there, so the walk's first is up at once. main.js sets it too.
-    this.look = null; // Where you were just after you opened Decided, "" until that's known, or null while it's closed, as it always starts.
     this.on = new Set(); // What of this the pointer is on: its list, or the card you answer in over it.
     this.cardAt = 0; // When it came onto that card.
     this.answering = new Answering(() => this.answers().groups);
@@ -482,7 +484,7 @@ export class Inbox {
           "every",
           "dealt",
           "asides",
-          "look",
+          "opensPast",
         ],
         ["sizes"],
         (was) => {
@@ -967,7 +969,7 @@ export class Inbox {
             (!sent.has(ask) &&
               (this.isOut("aside", this.asides) || !aside.has(ask)) &&
               // An answer that still waits for its Send is never folded away.
-              (this.isOut("live", this.lives) || !live.has(ask) || this.answering.waiting(group).includes(ask))),
+              (this.pastOpen() || !live.has(ask) || this.answering.waiting(group).includes(ask))),
         ),
       }))
       .filter((group) => group.asks.length);
@@ -1025,7 +1027,7 @@ export class Inbox {
   openAsk({ group, ask }, cx) {
     this.sessions = this.agents(); // A row can be pressed before this has drawn.
     if (!isHere(this.projectOf({ ask }))) showOnly(null); // The switch kept it out of the list.
-    if ([...this.answers().live].some((one) => nameOfAsked(one) === nameOfAsked(ask))) this.opensLives(true);
+    if ([...this.answers().live].some((one) => nameOfAsked(one) === nameOfAsked(ask))) this.opensDecided(true);
     if (!this.folded()) this.turnsTo(group, ask, cx);
     this.answering.opened = idOf(group, ask);
     this.reveal = rowOf(group, ask);
@@ -1053,10 +1055,11 @@ export class Inbox {
     this.moves?.fold(under, open, cx, open ? null : this.tall(this.laid.filter((row) => row.under === under)));
     if (open) this.reveal = { first, under };
   }
-  opensLives(open) {
-    this.livesPressed ||= open && !this.lives;
-    this.lives = open;
-    localStorage.setItem(LIVES, String(open));
+  opensDecided(open) {
+    this.pastPressed ||= open && !this.looking();
+    if (this.narrow) return Object.assign(this.card, { look: open, folds: true }); // Folded by hand, it isn't done with.
+    this.opensPast = open;
+    localStorage.setItem(OPEN, String(open));
   }
   // One whose answer stands was opened to be changed: the keyboard is in its box, for your words and for Escape.
   changes(group, ask, cx) {
@@ -1528,9 +1531,9 @@ export class Inbox {
   pastLeast() {
     return this.past.rows ? this.past.over + PAST_PX - (this.reads.docs.length ? END_PX - 1 : 0) : 0;
   }
-  // It has that room until it has closed.
+  // It has that room, and its rows, until it has closed.
   pastOpen() {
-    return this.past.open || Boolean(this.motion?.folds.has(PAST));
+    return this.looking() || Boolean(this.motion?.folds.has(PAST));
   }
   // How tall it ends up, which Spaces makes way for.
   need() {
@@ -1631,10 +1634,12 @@ export class Inbox {
   }
   // The line being typed stays in sight as its box grows past the end of the list.
   keepUp(id) {
-    const { own, laid } = this,
-      at = laid.findIndex((row) => row.id === id);
-    if (at >= 0 && own.focused && own.at && rowOf(own.at.group, own.at.ask) === id)
-      (this.narrow ? this.card.rows.scroll : this.scroll).scroll_to_item(at);
+    const { own, past } = this;
+    if (!own.focused || !own.at || rowOf(own.at.group, own.at.ask) !== id) return;
+    const here = (row) => row.id === id,
+      at = this.laid.findIndex(here);
+    if (at >= 0) (this.narrow ? this.card.rows.scroll : this.scroll).scroll_to_item(at);
+    else if (past.laid.some(here)) past.scroll.scroll_to_item(past.laid.findIndex(here)); // Decided has a list of its own.
   }
 
   // The room over a line that folds, Decided closed or open among them: none right under another such line or the Inbox's own heading, so
@@ -1653,7 +1658,9 @@ export class Inbox {
   // the list starts at its top. One whose choices wouldn't fit under it as they open has them at once, since the list has to scroll by all of them.
   // The one that shuts over it does so at once too then, and where it would pull this one out over the list's top.
   scrollTo(cx, scroll = this.scroll) {
-    const { laid, opening } = this,
+    const isPast = scroll === this.scroll && this.past.laid.some(({ id }) => id === this.reveal), // One of Decided's, which has a list of its own.
+      { laid } = isPast ? this.past : this,
+      { opening } = this,
       find = (id) => laid.findIndex((row) => row.id === id),
       { under } = this.reveal ?? {},
       at = find(under ? this.reveal.first : this.reveal),
@@ -1662,6 +1669,7 @@ export class Inbox {
       shutsOver = laid.slice(0, Math.max(0, at)).some(({ id }) => id === opening?.row);
     this.reveal = this.opening = null;
     if (at < 0) return;
+    if (isPast) ({ scroll } = this.past);
     // What a line opens has it stay where it is, and the list only follows their end where there's no room under it, as they come.
     if (under) {
       const { moves } = this,
@@ -1679,7 +1687,11 @@ export class Inbox {
     cx.timer.after(50, (cx) => {
       if (opening?.moves) {
         const { folds, sizes } = opening.moves,
-          room = scroll === this.scroll ? this.most().own - HEAD_PX : scroll.viewport_size().height,
+          room = isPast
+            ? this.most().past - this.pastLeast()
+            : scroll === this.scroll
+              ? this.most().own - HEAD_PX
+              : scroll.viewport_size().height,
           goes = shutsOver ? (sizes.get(opening.shut) ?? 0) : 0,
           top = scroll.offset().y,
           fits = ends + (sizes.get(opening.name) ?? room) - goes - top <= room;
@@ -1705,8 +1717,7 @@ export class Inbox {
     return this.on.size > 0;
   }
   // The rows as they were when the pointer came on, each saying what's so now. A new one waits, unless you opened it, what you set aside or
-  // what was decided for you, which come and go with their line, and
-  // one that went without being dealt with stays, as `gone`. What was dealt with goes its own way, with its check (motion.js).
+  // what was decided for you, which come and go with their line, and one that went without being dealt with stays, as `gone`. What was dealt with goes its own way, with its check (motion.js).
   asHeld(items) {
     const held = this.split.still.of("inbox");
     if (!held) return items;
@@ -1720,7 +1731,7 @@ export class Inbox {
             (this.isSettled(item) ||
             item.rests === "aside" ||
             item.rests === "pick" ||
-            (item.rests === "live" && !this.lives) ||
+            (item.rests === "live" && !this.looking()) ||
             item.ask?.again
               ? null
               : { ...item, gone: true }),
@@ -1730,7 +1741,7 @@ export class Inbox {
         ({ key, group, ask, request, rests }) =>
           (ask || (request && rests)) &&
           !here.has(key) &&
-          (rests === "aside" || (rests === "live" && this.livesPressed) || this.answering.opened === idOf(group, ask)),
+          (rests === "aside" || (rests === "live" && this.pastPressed) || this.answering.opened === idOf(group, ask)),
       ),
       // They stay as they are under the pointer by a rule of their own, so all that comes or goes meanwhile is by your press.
       picks = items.filter(({ rests }) => rests === "pick");
@@ -1845,10 +1856,10 @@ export class Inbox {
     motionOf(t)?.forget(CARD_LIST);
     const rows = this.rows(t, width, false, cx);
     this.past.over = this.overLine(APART, this.folded() ? this.laid.slice(0, this.top.length) : this.laid); // From the press on, while they fold.
-    if (this.reveal) this.scrollTo(cx);
     this.reads.look(t, this.answers());
     const past = this.pastRows(t, width),
       reads = this.reads.docs.length > 0;
+    if (this.reveal) this.scrollTo(cx);
     this.celebrate(cx);
     const most = this.most(); // How the two divide it.
     this.needs(cx);
@@ -1856,6 +1867,8 @@ export class Inbox {
     this.fits = JSON.stringify(most);
     const own = Math.min(most.own, HEAD_PX + this.tall()), // How tall what's over Decided is, and what's over Reads.
       over = own + (this.past.rows ? Math.min(most.past, this.pastLeast() + this.tall(this.past.laid)) : 0);
+    // With more rows than there's room for, it opens to that room and no further, or what's under it is there in one step.
+    if (this.pastOpen()) this.motion?.rooms.set(PAST, Math.max(1, most.past - this.pastLeast()));
     // With no gaps the line over it goes on from the top edge of the pane beside it.
     return part
       .min_h(LEAST_PX)
@@ -1922,7 +1935,7 @@ export class Inbox {
                     .overflow_y_scroll()
                     .track_scroll(this.past.scroll)
                     .children(down(this.past.scroll))
-                    .children(motionOf(t)?.folded(PAST, this.past.open, () => past) ?? past),
+                    .children(past),
                 )
                 .children(
                   this.pastOpen()
@@ -1967,6 +1980,8 @@ export class Inbox {
       own.resumes = id ?? null;
       const found = id && now && own.opens(id, now.ask) ? now : null;
       if (found) {
+        answering.opened = id; // Both before the card opens, since that goes by them.
+        this.reveal = rowOf(now.group, now.ask);
         if (card && this.narrow && !this.card.open) this.showCard(true, cx);
         answering.opened = id;
         this.reveal = rowOf(found.group, found.ask);
@@ -1996,37 +2011,47 @@ export class Inbox {
       if (Date.now() - change.at < 5000) this.changePick(change.row, cx);
     }
   }
-  // Decided's rows, none while it's closed, or null with nothing in it.
+  // Decided's rows, none while it's closed, or null with nothing in it. What was decided for you is first, since it can still be changed, and
+  // one with an answer that waits for its Send stays as the rest folds.
   pastRows(t, width) {
     const { laid } = this,
-      { lately, open } = this.past;
+      { lately, made, lives, going } = this.past,
+      open = this.looking(),
+      all = [...lives, { under: PAST, open, draw: () => this.decisions(t, lately, width) }];
     this.laid = [];
     const rows =
-      lately.length || this.past.going?.length
-        ? open || motionOf(t)?.folds.has(PAST)
-          ? this.decisions(t, lately, width)
-          : []
+      made || lately.length || going?.length
+        ? (motionOf(t)?.underLines(all) ?? all.flatMap(({ under, open, draw }) => (under && !open ? [] : draw())))
         : null;
     Object.assign(this.past, { rows, laid: this.laid });
     this.laid = laid;
     return rows;
   }
-  // Today's, since the list ends at the last few and its own count would never change.
+  // How many: today's, yours and those decided for you, with what of an earlier day can still be changed.
   pastHeading(t, width, inCard = false) {
-    const { card } = this,
-      open = inCard ? card.look : this.looking();
+    const open = this.looking(),
+      { made, both = 0 } = this.past;
     const flip = (cx) => {
-      if (inCard) Object.assign(card, { look: !open, folds: true }); // Folded by hand, it isn't done with.
-      else {
-        this.look = open ? null : "";
+      this.opensDecided(!open);
+      if (!inCard) {
         this.past.scroll = ScrollHandle.new();
         motionOf(t)?.fold(PAST, !open, cx);
+      }
+      // One of those that's open closes with them.
+      const { groups, live } = this.answers();
+      if (
+        open &&
+        groups.some((group) => group.asks.some((ask) => live.has(ask) && this.answering.opened === idOf(group, ask)))
+      ) {
+        this.shuts(cx);
+        this.answering.opened = null;
       }
       this.cards.reset();
       cx.notify();
     };
     return dayHeading(t, "decided", DECIDED, {
-      today: here(decidedOn(this.allDecided), projectIn).length,
+      count: here(decidedOn(this.allDecided), projectIn).length + made - both,
+      tells: (many) => (made ? `${many} · ${made} for you` : String(many)),
       note: this.goingSays(),
       width,
       closed: !open,
@@ -2075,7 +2100,8 @@ export class Inbox {
     this.reads.look(t, answers);
     const { card, peeks } = this,
       clear = this.quiet(answers)?.kind === "clear",
-      lately = this.decided(answers).length > 0 || this.reads.docs.length > 0,
+      isMade = here([...answers.live], (ask) => this.projectOf({ ask })).length > 0,
+      lately = isMade || this.decided(answers).length > 0 || this.reads.docs.length > 0,
       count = many
         ? div().text_size(16).font_semibold().text_color(t.needs_count).child(figures(many, 16))
         : needsDot(t);
@@ -2160,7 +2186,17 @@ export class Inbox {
     this.peeks.reset();
     if (!open) this.shut();
     else {
-      const now = this.answers();
+      const now = this.answers(),
+        // One that was decided for you is in Decided, so that's open with it.
+        // One left open from before gives way to what waits.
+        isMade = now.groups.some((group) =>
+          group.asks.some(
+            (ask) =>
+              now.live.has(ask) &&
+              answering.opened === idOf(group, ask) &&
+              (!now.waiting.length || this.reveal === rowOf(group, ask)),
+          ),
+        );
       // What you decided is what it's opened for with nothing waiting.
       Object.assign(card, {
         open,
@@ -2168,7 +2204,7 @@ export class Inbox {
         up: was,
         held: false,
         without: 0,
-        look: was ? card.look : !now.open,
+        look: isMade || (was ? card.look : !now.open),
         folds: was && card.folds,
       });
       cx.timer.after(NEXT, (cx) => {
@@ -2181,12 +2217,12 @@ export class Inbox {
         left = new Map(
           groups.flatMap((group) =>
             here(group.asks, (ask) => this.projectOf({ ask }))
-              .filter((ask) => opens(ask) && !answering.shown(group, ask).sent && (this.lives || !live.has(ask)))
+              .filter((ask) => opens(ask) && !answering.shown(group, ask).sent && !live.has(ask))
               .map((ask) => [idOf(group, ask), rowOf(group, ask)]),
           ),
         );
-      if (left.size && !left.has(answering.opened)) card.first = answering.opened = [...left.keys()][0];
-      this.reveal = left.get(answering.opened) ?? null; // The list is where it was scrolled to last time.
+      if (left.size && !isMade && !left.has(answering.opened)) card.first = answering.opened = [...left.keys()][0];
+      if (!isMade) this.reveal = left.get(answering.opened) ?? null; // The list is where it was scrolled to last time.
     }
     cx.notify();
   }
@@ -2202,7 +2238,6 @@ export class Inbox {
   // From the part's timer, as an open menu is (shared/menu.js): one that lost the keyboard was left behind, like by a
   // switch to another tab.
   closeIfLeft(cx) {
-    this.tidy(cx);
     // The card takes the pointer from the list, which holds still all the same: the card is beside its row and would move with it.
     // For a pointer only lying there it lets go after a while.
     if (this.on.has("card") && window()?.active && (this.asking || Date.now() - this.cardAt < READ_MS))
@@ -2308,14 +2343,11 @@ export class Inbox {
     this.lead = this.widest(answers);
     const missed = [...this.missed(t), ...this.leftOvers(t)];
     this.top = missed; // The list has them over its fold, so they show while that's closed.
-    if (!all && this.folded() && !motion?.folds.has(ALL)) {
-      this.leaves = [];
-      motion?.forget(list);
-      this.keepPast(answers, this.looking());
-      this.split.still.drew("inbox", null);
-      this.inSight = new Set();
-      return [];
-    }
+    // Folded to its heading, all it still has is what Decided under it lists. What changed meanwhile is just there as it opens.
+    const isShut = !all && this.folded() && !motion?.folds.has(ALL);
+    const isPressed = isShut !== this.wasShut;
+    if (isPressed) motion?.forget(list);
+    this.wasShut = isShut;
     const { stopped: many, only, shown, docs, requests, settled, checked, away: later } = answers,
       { older, comments, live, aside } = answers,
       stopped = all && only ? [only] : many,
@@ -2331,34 +2363,45 @@ export class Inbox {
       are = (what) => asks.filter(({ rests = null }) => rests === what);
     const { open: opened } = this.picks,
       underLine = ({ rests, under }) => (rests === "pick" ? (under ?? null) : (rests ?? null)),
-      isOpen = { live: this.lives, aside: this.asides };
+      isOpen = { live: this.looking(), aside: this.asides };
     this.pickItems = pickItems(this.pickRows(shown), { has: (key) => this.isOut(key, opened.has(key)) });
-    const items = this.asHeld(
-      here(
-        [
-          ...stopped.map((agent) => ({ key: `stopped ${agent.address}`, agent })),
-          ...are(null).filter(({ group }) => !group.again),
-          ...[...requests, ...settled, ...checked]
-            .sort((a, b) => a.number - b.number) // One you settle stays where it was.
-            .map((request) => ({ key: requestKey(request), request })),
-          ...comments.map((talk) => ({ key: talkOf(talk), talk })),
-          ...docs.map((doc) => ({ key: `doc ${doc.path}`, doc })),
-          // What you picked, while its work runs, in the place of which one opens to be changed.
-          ...are(null).filter(({ group }) => group.again),
-          ...this.pickItems.map((item) => ({ ...item, rests: "pick" })),
-          // What waits on nobody, under a line of its own.
-          ...are("live"),
-          ...are("aside"),
-          ...(this.isOut("aside", this.asides) ? later : []).map((request) => ({
-            key: requestKey(request),
-            request,
-            rests: "aside",
-          })),
-        ],
+    const lives = here(
+        are("live")
+          .toSorted((a, b) => (Number(b.ask.id) || 0) - (Number(a.ask.id) || 0)) // The newest first, since the numbers go up.
+          .map((item) => ({ ...item, rests: "live" })),
         place,
       ),
-    );
-    this.livesPressed = false;
+      items = (isPressed ? (all) => all : (all) => this.asHeld(all))(
+        // Your own press shows or hides all at once.
+        isShut
+          ? lives
+          : [
+              ...here(
+                [
+                  ...stopped.map((agent) => ({ key: `stopped ${agent.address}`, agent })),
+                  ...are(null).filter(({ group }) => !group.again),
+                  ...[...requests, ...settled, ...checked]
+                    .sort((a, b) => a.number - b.number) // One you settle stays where it was.
+                    .map((request) => ({ key: requestKey(request), request })),
+                  ...comments.map((talk) => ({ key: talkOf(talk), talk })),
+                  ...docs.map((doc) => ({ key: `doc ${doc.path}`, doc })),
+                  // What you picked, while its work runs, in the place of which one opens to be changed.
+                  ...are(null).filter(({ group }) => group.again),
+                  ...this.pickItems.map((item) => ({ ...item, rests: "pick" })),
+                  // What waits on nobody, under a line of its own.
+                  ...are("aside"),
+                  ...(this.isOut("aside", this.asides) ? later : []).map((request) => ({
+                    key: requestKey(request),
+                    request,
+                    rests: "aside",
+                  })),
+                ],
+                place,
+              ),
+              ...lives,
+            ],
+      );
+    this.pastPressed = false;
     // One that's no longer asked, or that was set aside, only keeps its place.
     this.inSight = new Set(items.flatMap(({ key, gone }) => (gone || this.notShown.has(key) ? [] : [key])));
     // What you answered shows its check until the pointer is off the sidebar's lists and their cards, however long it rests. Leaving moves
@@ -2367,7 +2410,7 @@ export class Inbox {
       held = (item) => {
         const { ask, rests: its } = item;
         if (its === "aside" && !this.asides) return 0; // You closed them.
-        if (its === "live" && !this.lives && !this.isSettled(item)) return 0;
+        if (its === "live" && !isOpen.live && !this.isSettled(item)) return 0;
         if (its === "pick") return 0; // Those hold by themselves (picks.js).
         const rests = ask && still.resting;
         if (rests) still.waits = true;
@@ -2406,13 +2449,13 @@ export class Inbox {
       this.lead,
       ...drawn.map(({ item }) => idBesideIcons(item.ask?.id ?? (item.doc && idsOf(item.doc)[0]))),
     );
-    this.keepPast(answers, all ? this.card.look : this.looking());
+    Object.assign(this.past, { lately: this.decided(answers), going: answers.going });
     // One whose row is still here says it there.
     const inRows = new Set(drawn.map(({ item }) => item.key)),
       late = answers.late
         .map((one) => ({ ...one, asks: one.asks.filter((ask) => !inRows.has(rowOf(one.group, ask))) }))
         .filter(({ asks, comments }) => asks.length || comments);
-    const { lately, open: looks } = this.past;
+    const { lately } = this.past;
     const now = Date.now(),
       room = width - SIDES_PX - INDENT_PX,
       firstDoc = drawn.findIndex(({ item }) => item.doc);
@@ -2437,7 +2480,8 @@ export class Inbox {
         const over = this.overLine(GROUP_APART);
         return row("set-aside", this.setAsideLine(t, put + goes).mt(over), { rests: true, margin: over, line: true });
       },
-      // How many were decided for you, with those you answered just now while they still show their check.
+      // How many were decided for you, with those you answered just now while they still show their check. The first and the last come and
+      // go as a row does, not under the pointer.
       isLive = new Set(
         answers.groups.flatMap((group) => group.asks.filter((ask) => live.has(ask)).map((ask) => rowOf(group, ask))),
       ),
@@ -2446,13 +2490,7 @@ export class Inbox {
           [...live].map((ask) => ({ ask })),
           place,
         ).length + drawn.filter(({ item }) => item.rests === "live" && !isLive.has(item.key)).length,
-      // It comes and goes as a row does, not under the pointer.
-      hasLives = firstLive >= 0 || (still.of("inbox") ? this.livesCount : decided) > 0,
-      liveLine = () => {
-        const over = this.overLine(GROUP_APART);
-        this.livesCount = decided || this.livesCount;
-        return row("live-now", this.liveLine(t, this.livesCount).mt(over), { rests: true, margin: over, line: true });
-      },
+      hasMade = firstLive >= 0 || (still.of("inbox") ? this.past.made : decided) > 0,
       pastLine = () => {
         const over = this.overLine(APART);
         return this.lay("decided-heading", this.pastHeading(t, width, true).mt(over).mb(HEADING_BOTTOM), {
@@ -2460,25 +2498,27 @@ export class Inbox {
           past: true,
         });
       };
-    if (!hasLives !== !decided) still.waits = true;
-    if (!hasLives) this.livesCount = 0;
-    // Closed, it stands where its rows would.
-    const livesAt = firstLive >= 0 ? firstLive : firstAside >= 0 ? firstAside : drawn.length;
+    if (!hasMade !== !decided) still.waits = true;
+    // One you changed is in the log as yours while its row still shows its check, and counts once.
+    this.past.both = drawn.filter(
+      ({ item: { rests, key, ask } }) =>
+        rests === "live" &&
+        !isLive.has(key) &&
+        decidedOn(this.allDecided).some((one) => isAsk(one, ask) && !isAnothers(one, ask)),
+    ).length;
+    this.past.made = hasMade ? decided || this.past.made : 0;
     const lines = (draw) => ({ under: null, open: true, draw: () => [draw()] }),
       listed = drawn.flatMap(({ item, open, done }, i) => {
         const { agent, group, ask, request, talk, doc } = item,
           rests = Boolean(item.rests),
           apart = (i === firstDoc || i === firstPick) && i > 0;
-        const over = [
-          ...(hasLives && i === livesAt ? [lines(liveLine)] : []),
-          ...(i === firstAside ? [lines(asideLine)] : []),
-        ];
+        const over = i === firstAside ? [lines(asideLine)] : [];
         // An answer that waits for its Send, and one that shows its check, stay as their line closes.
         const line = underLine(item),
-          isShut = Boolean(line) && !(isOpen[line] ?? opened.has(line)),
+          shut = Boolean(line) && !(isOpen[line] ?? opened.has(line)),
           isKept =
-            isShut && (done || Boolean(ask && answers.groups.some((one) => this.answering.waiting(one).includes(ask)))),
-          under = line && !isKept ? this.under(line, list) : null;
+            shut && (done || Boolean(ask && answers.groups.some((one) => this.answering.waiting(one).includes(ask)))),
+          under = line && !isKept ? (line === "live" ? PAST : this.under(line, list)) : null;
         const its = () =>
           folds(
             item.key,
@@ -2522,14 +2562,16 @@ export class Inbox {
                 return this.cantShow(t, item, e);
               }
             },
-            { margin: apart ? APART : 0, rests, line: rests, goes: !open || Boolean(under && isShut), under },
+            { margin: apart ? APART : 0, rests, line: rests, goes: !open || Boolean(under && shut), under },
           );
-        return [...over, { under, open: !isShut, draw: its }];
-      });
+        return [...over, { under, open: !shut, draw: its, isMade: item.rests === "live" }];
+      }),
+      waiting = listed.filter(({ isMade }) => !isMade);
+    this.past.lives = listed.filter(({ isMade }) => isMade);
+    if (isShut) return [];
     return [
       ...(all ? missed : []),
-      ...(motion ? motion.underLines(listed) : listed.flatMap(({ draw }) => draw())),
-      ...(hasLives && livesAt === drawn.length ? [liveLine()] : []),
+      ...(motion ? motion.underLines(waiting) : waiting.flatMap(({ draw }) => draw())),
       ...(put && firstAside < 0 ? [asideLine()] : []),
       ...late.map((one, i) =>
         row(
@@ -2541,8 +2583,9 @@ export class Inbox {
       ...(away ? [row("elsewhere", this.away(t, away), { line: true })] : []),
       ...(older ? [row("older", this.older(t, older), { line: true })] : []),
       // In the card it goes on under what waits, in one list.
-      ...(all && (lately.length || this.past.going.length) ? [pastLine()] : []),
-      ...(all && looks ? this.decisions(t, lately, width) : []),
+      ...(all && (hasMade || lately.length || this.past.going.length) ? [pastLine()] : []),
+      ...(all ? this.past.lives.filter(({ under }) => !under || isOpen.live).flatMap(({ draw }) => draw()) : []),
+      ...(all && isOpen.live ? this.decisions(t, lately, width) : []),
       ...(all ? this.reads.inCard(t) : []),
     ];
   }
@@ -2599,10 +2642,6 @@ export class Inbox {
       .child(this.start(t, "elsewhere", h_flex().w(ICON).justify_center().child(needsDot(t)), false))
       .child(line(says));
   }
-  // What Decided has for this draw.
-  keepPast(answers, open) {
-    Object.assign(this.past, { lately: this.decided(answers), going: answers.going, open });
-  }
   // Where every row's words start, past the widest number there is: also one under a closed line, or one you answered lately, so nothing
   // moves sideways as a line opens or an answer goes.
   widest({ groups, docs }) {
@@ -2614,13 +2653,10 @@ export class Inbox {
     ];
     return Math.max(ICON + 2, ...ids.map(idBesideIcons));
   }
-  // Its numbers have a column of their own, so a wider one above moves none of them.
   decisions(t, lately, width) {
-    const { lead } = this;
-    this.lead = Math.max(ICON + 2, ...lately.map((one) => idBesideIcons(one.id)));
     const now = Date.now(),
       room = width - SIDES_PX - INDENT_PX - (this.lead - ICON - 2);
-    const rows = lately.map((one, i) => {
+    return lately.map((one, i) => {
       const above = lately[i - 1],
         along = Boolean(above) && one.entry === above.entry && one.doc === above.doc,
         apart = Boolean(above) && !along ? SENT_APART : 0;
@@ -2629,8 +2665,6 @@ export class Inbox {
         past: true,
       });
     });
-    this.lead = lead;
-    return rows;
   }
   // Whether something that left the list was dealt with, rather than taken back or put elsewhere in it.
   isSettled({ agent, group, ask, request, talk, doc, rests }) {
@@ -2691,20 +2725,9 @@ export class Inbox {
       .map(({ path }) => path)
       .join("\n");
   }
+  // Whether Decided is open: here as you left it, and in the folded sidebar's card by what waits.
   looking() {
-    return this.look !== null;
-  }
-  // What you last answered is worth a look, not that much of the sidebar for good. So it closes by itself once you've gone to
-  // another tab or session and the pointer is off it. While you read it the pointer is on it or its card, which stays up
-  // while the pointer crosses to it, or you're still where you opened it.
-  tidy(cx) {
-    if (this.look === null) return;
-    this.look ||= place();
-    if (!(this.over || this.split.still.isHeld || this.cards.warm || this.look === place())) {
-      this.look = null;
-      this.motion?.fold(PAST, false, cx);
-      cx.notify();
-    }
+    return this.narrow ? this.card.look : this.opensPast;
   }
 
   // Nothing asks for you, and the last that did has left the list.
@@ -3463,7 +3486,16 @@ export class Inbox {
                   : note
                     ? `Your ${wrote}: ${note}`
                     : (this.leftWhy(ask) ?? "");
-    const says = gone ? "No longer asked" : state || task || (open || !chosen ? "" : `${advised} ${named}`);
+    // One that was decided for you says so, and what it was, where another says whose it is. Whoever asked is on its card.
+    const isMade = Boolean(ask.live) && !aside && !state && !gone,
+      chose = option?.label ? `${shownLetter(chosen)}: ${asName(option.label)}` : shownLetter(chosen);
+    const says = gone
+      ? "No longer asked"
+      : isMade
+        ? open
+          ? ""
+          : chose
+        : state || task || (open || !chosen ? "" : `${advised} ${named}`);
     const click = (cx) => {
       if (gone && can && !open) return;
       if (can) {
@@ -3549,7 +3581,7 @@ export class Inbox {
               el.child(nameWeight(open ? div().line_height(`${LINE_PX}px`).child(pretty(rest)) : line(rest))),
             ) // All of it on the one you're answering.
             .child(
-              this.says(t, name, owner, says, room, {
+              this.says(t, name, isMade ? { name: MADE, project: owner.project } : owner, says, room, {
                 color: state && !gone && !late && (done || answer.sent) ? t.foreground : t.muted,
                 ends: copies ? COPY_PX : 0,
                 // Not while its card has it, on the one you picked, or there'd be two of them side by side.
@@ -4869,35 +4901,6 @@ export class Inbox {
         change: (cx) => this.changePick(pick.row, cx),
       },
     );
-  }
-  // What was built the recommended way and can still be changed: how many, which opens them right under it. It says that they can be only
-  // over the ones it's about.
-  liveLine(t, many) {
-    return this.quietRow(
-      t,
-      "live-now",
-      ["Decided for you", `${many}${this.lives ? ", change if you like" : ""}`],
-      null,
-      foldArrow(t, "live-now-arrow", this.lives),
-    ).on_click((_e, cx) => {
-      const { groups, live } = this.answers(),
-        its = here(
-          groups.flatMap((group) =>
-            group.asks
-              .filter((ask) => live.has(ask))
-              .map((ask) => ({ key: rowOf(group, ask), id: idOf(group, ask), ask })),
-          ),
-          (item) => this.projectOf(item),
-        );
-      this.opensLives(!this.lives);
-      this.foldsUnder("live", this.lives, cx, "live-now");
-      // One that's open closes with them.
-      if (!this.lives && its.some(({ id }) => id === this.answering.opened)) {
-        this.shuts(cx);
-        this.answering.opened = null;
-      }
-      cx.notify();
-    });
   }
   // How many you set aside, which opens them right under it.
   setAsideLine(t, many) {

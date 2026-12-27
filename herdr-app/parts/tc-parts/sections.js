@@ -1102,7 +1102,7 @@ const ROWS = {
         ["Something needs you", at("h3", { dot: true, color: t.needs_words })],
         [
           "Of a day",
-          wide(268, dayHeading(t, "h4", "Decided", { today: 22, width: 268, closed: false, onClick: none, all: none })),
+          wide(268, dayHeading(t, "h4", "Decided", { count: 22, width: 268, closed: false, onClick: none, all: none })),
         ],
         ...["blocked", "wrong", "working", "done", "idle"].map((state) => [
           `Of a group, ${stateName(state)}`,

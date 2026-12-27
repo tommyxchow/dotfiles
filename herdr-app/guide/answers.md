@@ -7,9 +7,13 @@ The Inbox, what needs you, sending to a session, and keeping every word you type
 - **Which questions need me is `answers().waiting` in `tc-side/inbox.js`**, and every count, notice and dot follows it. It leaves out what's live
   already and what's set aside (`shared/at-rest.js`). The walk through the rest is plain data in `shared/tour.js`: the Docs page keeps where
   it is, and the sidebar still keeps and sends every answer. `herdr-app do tc-docs.tour` starts it.
-- **What waits on nobody is under one line each in the Inbox, all of which fold**: your picks, "Decided for you" (what's live already), what you set
-  aside, and "You decided". A closed one still has everything in it: `inbox.lives` and `asides` only say what's drawn, a link to one opens its
-  line first, and an answer that waits for its Send is never folded away.
+- **What waits on nobody is under one line each, all of which fold**: your picks, what you set aside, and Decided. A closed one still has
+  everything in it: `opensPast` and `asides` in `inbox.js` only say what's drawn, a link to one opens its line first, and an answer that waits
+  for its Send is never folded away.
+- **Decided is one section, yours and what was decided for you.** What's live already (`ask.live`) comes first, since it can still be changed, and
+  each says "Decided for you" in its second line. It's under the Inbox with a heading of its own, so it stays when the Inbox folds. Both kinds
+  go through one `underLines` in `pastRows`, so it opens as one block. Kept in the Inbox's
+  own list, which has a height limit, opening it scrolled everything over it up in steps (12/26).
 - **What needs you, when a session has stopped**: a session of yours whose last words are a question (`lastAsk` in `shared/last-words.js`), but never HQ or
   what it started, since HQ reads those, and never one whose question is in a doc or on HQ's board already. One at its usage limit waits instead
   (`isLimited` in `shared/waiting.js`), and any other error needs you.

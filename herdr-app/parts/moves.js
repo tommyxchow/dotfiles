@@ -71,7 +71,7 @@ export const SCENES = {
     ...page("page=analytics"),
     panel: "side",
     ready: ({ board }) => board(10),
-    each: ({ wheel }) => wheel("220 300", -40),
+    each: ({ wheel }) => wheel("220 700", 40),
   },
 };
 
@@ -106,10 +106,9 @@ export const MOVES = [
   {
     name: "decided-for-you",
     scene: "decided",
-    open: [["at:120,447"]],
-    close: [["at:120,297"]],
-    follows: true,
-    moves: ["mods/tc-side/inbox.js fold under"],
+    open: [["section-decided"]],
+    close: [["section-decided"]],
+    moves: [],
   },
   {
     name: "decided-ten",
@@ -499,6 +498,7 @@ const UNFILMED = {
     "mods/tc-files/code-card.js pop v_flex(",
     'mods/tc-menu/main.js fold "colors"',
     "mods/tc-side/agents.js Slides ",
+    "mods/tc-side/inbox.js fold under",
     "mods/tc-side/inbox.js pop v_flex(",
     "mods/tc-side/rail.js pop v_flex(",
     "mods/tc-side/sections.js fold HILLS",
@@ -512,9 +512,10 @@ export const STILL = Object.fromEntries(
 // Every control that folds something or picks a view, by its call in the code, and the line that presses it, or why none does. A new one is a line
 // here too, so it's looked at for what moves as it's pressed (`film.mjs stays`), and one that folds has a fold of motion.js in its line.
 const READER = "in Changes' page, whose folds go by one call: changes-line presses it (reader-view.js, toggle)",
+  ASIDE = "the made-up Inbox has nothing set aside and no several picks: motion.js folds it, as decided-for-you shows",
   ALIKE = "it switches as the others in its bar do, and changes-as and files-as press those";
 export const CONTROLS = {
-  "shared/pick-rows.js foldArrow `${many.key}-arrow`": "decided-for-you",
+  "shared/pick-rows.js foldArrow `${many.key}-arrow`": ASIDE,
   'mods/tc-changes/deeper.js switcher "deeper-name"': "changes-line",
   'mods/tc-changes/focus-view.js switcher "focus"': ALIKE,
   'mods/tc-changes/focus-view.js switcher "focus-part"': ALIKE,
@@ -548,8 +549,7 @@ export const CONTROLS = {
   "mods/tc-side/agents.js foldArrow `helper-arrow-${a.address}`":
     "the made-up agents have no helpers: motion.js folds it",
   "mods/tc-side/inbox.js foldArrow `question-arrow-${name}`": "inbox-question",
-  'mods/tc-side/inbox.js foldArrow "live-now-arrow"': "decided-for-you",
-  'mods/tc-side/inbox.js foldArrow "set-aside-arrow"': "decided-for-you",
+  'mods/tc-side/inbox.js foldArrow "set-aside-arrow"': ASIDE,
   "mods/tc-side/parts.js foldArrow id": "sidebar-group",
   "mods/tc-side/request-rows.js foldArrow `${name}-arrow`": "inbox-question",
   'mods/tc-side/spaces.js foldArrow `machine-arrow-${m ?? "local"}`':

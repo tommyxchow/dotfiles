@@ -204,7 +204,7 @@ export async function open(code) {
         ask({ mark: Object.fromEntries(ids.map((id, i) => [named(id), colorOf(i)])) });
         const file = `${dir}/marks.png`;
         // A part with a view of its own can take a while to draw again.
-        for (let looks = 0; looks < 3 && spots.size < ids.length; looks++) {
+        for (let looks = 0; looks < 7 && spots.size < ids.length; looks++) {
           await sleep(450);
           await run(own, ["shot", file]);
           const whole = decodePng(readFileSync(file)),
