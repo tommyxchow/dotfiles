@@ -26,6 +26,9 @@ export const isHow = (words) => HOW.test(words);
 // What a builder adds for whoever checks the work: what was tried and what wasn't, and which calls can still be turned down.
 const CHECKED =
   /^(?:I|I'm|I've|I'll|Nobody|My|No test)\b|\bprivate window\b|\bveto\b|\breal (?:mouse|window)\b|\buntried\b|\b(?:on|for) a (?:real )?Mac\b|\bis live\b/i;
+// That it was checked, and what that found on the way. In a list of what changed that's no news. As a sentence it can be why something isn't live.
+const FOUND =
+  /^(?:and |but |so )?(?:(?:the|a|an|its|my|both|all|every|each|one|two|new|final|last|fresh) )*(?:reviews?|reviewers?|critics?|tests?|checks?)\b(?: of [\w' -]{1,30}?)? (?:(?:has|have|now|also|then|still|again) )*(?:caught|found|came|named|confirmed|pass(?:es|ed)?|ran|runs?|covers?|makes?|made|compares?|says?|said|(?:is|are|was|were) (?:green|clean|done|fixed|run))\b/i;
 const isAside = (words) => isHow(words) || CHECKED.test(words);
 
 // The words a line of Markdown shows, without a commit or a link in brackets after what it's about. What's between two of those is
@@ -233,9 +236,16 @@ function point(item) {
     lead = said(bold + end),
     rest = said(bold ? after : item).replace(/^[:.]\s*/, "");
   if (/^[a-z]?\.?$/.test(lead) && bold) return null; // A choice behind its letter.
-  if (/[.!?]$/.test(lead) && lead.split(" ").length > 2) return isHow(lead) ? null : { lead: bare(lead), words: "" };
   const [first = ""] = sentences(rest);
-  if (!first || isHow(lead) || isAside(first) || quoting(first)) return null; // Words quoted at length have their end in another sentence.
+  if (/[.!?]$/.test(lead) && lead.split(" ").length > 2) {
+    if (isHow(lead) || FOUND.test(lead)) return null;
+    // "It says the same as before" says nothing by itself, so it has what comes after it too, or isn't there.
+    if (!POINTS_BACK.test(lead)) return { lead: bare(lead), words: "" };
+    return !first || isAside(first) || FOUND.test(first) || quoting(first)
+      ? null
+      : { lead, words: whole(bare(first), Math.max(PART, POINT - lead.length)) };
+  }
+  if (!first || isHow(lead) || isAside(first) || (!lead && FOUND.test(first)) || quoting(first)) return null; // Words quoted at length have their end in another sentence.
   return {
     lead: /^[:.]/.test(after) || /[:.]$/.test(lead) ? `${bare(lead)}:` : lead,
     words: whole(bare(first), POINT - lead.length),

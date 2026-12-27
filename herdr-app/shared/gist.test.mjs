@@ -98,6 +98,33 @@ test("what went wrong is each change that did, once, and whether it still is", (
   assert.equal(wrong("one\ntwo\nthree\nfour\nfive\nIt hasn't passed since.").more, 2);
 });
 
+test("a point says something by itself or isn't there, and what a review or a test found is no news", () => {
+  const points = (...items) =>
+    gistOf(
+      { kind: "shipped", title: "A new line costs less", report: "r.md" },
+      `A new line in the log costs less.\n\n${items.map((item) => `- ${item}`).join("\n")}\n`,
+    ).points;
+  const two = ["**The list opens at once.** Always.", "**Folders** close with their files."],
+    kept = [
+      { lead: "The list opens at once", words: "" },
+      { lead: "Folders", words: "close with their files" },
+    ];
+  assert.deepEqual(
+    points(
+      "**It says the same as before.** A new test makes random changes to made-up logs.",
+      "**The review caught a real bug.** One line without a title would have stopped the whole log.",
+      "The tests pass on Windows.",
+      ...two,
+    ),
+    kept,
+  );
+  assert.deepEqual(points("**It stays where you left it.** The page keeps its place for a day.", two[1]), [
+    { lead: "It stays where you left it.", words: "The page keeps its place for a day" },
+    kept[1],
+  ]);
+  assert.equal(points("**Reviews** open in Changes.", two[1])[0].lead, "Reviews", "the thing with that name is news");
+});
+
 test("commits in a row, or a long run of anything, never hold it up", () => {
   const sha = "0123456789abcdef0123456789abcdef01234567",
     list = (n) => Array(n).fill(sha).join(", ");
