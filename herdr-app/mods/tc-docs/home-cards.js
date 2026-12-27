@@ -244,13 +244,14 @@ function laidOut(t, agent, view, width) {
     (says.over ? LINE : 0) + (title.length || 1) * LINE + (lines.length ? LINES_GAP + lines.length * LINE : 0),
     picture ? PICTURE_TOP + picture.high + PICTURE_GAP + overRow(agent) - WALK_GAP : 0,
   );
+  const gap = Math.max(WALK_GAP, overRow(agent) + UNDER_WORDS); // A tall one in a hat stays 6px clear of the last line.
   return {
     ...says,
     picture,
     room,
     words: title,
     lines,
-    tall: tall + WALK_GAP + (agent.steps ? WALK_ROOM : WALK_BARE),
+    tall: tall + gap + (agent.steps ? WALK_ROOM : WALK_BARE),
     timed: lines.some(({ at }) => at),
   };
 }

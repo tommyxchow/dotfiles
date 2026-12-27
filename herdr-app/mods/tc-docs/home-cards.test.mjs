@@ -454,3 +454,19 @@ test("a card is as tall as what it says and as the one beside it, and the agent 
   assert.ok(tall("bare") < tall("short"), "no empty band");
   assert.deepEqual(["short", "bare", "naps"].map(does), ["wolf-howls", "bear-calls", "cat-naps"]);
 });
+
+test("a hat stays clear of the last line of what its card says", async (t) => {
+  const { LINE } = await loadMod("../shared/agent-card.js"),
+    { AGENT_Y, walkerOf } = await loadMod("tc-docs/home-style.js"),
+    { reaches } = await loadMod("../shared/figure.js");
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 26, 12).getTime() });
+  for (const wears of ["dolphin", "wolf", "bear", "cat"]) {
+    const it = agent("bare", "blocked", { steps: null, says: "Which one?", wears }),
+      page = await home([it], { width: 1000 }),
+      tall = find(page.draw(), "face-bare").calls.find(([call]) => call === "h")[1][0],
+      { size, under } = walkerOf(it),
+      words = AGENT_Y + LINE + 6 + LINE, // Its title and one line.
+      hat = tall - AGENT_Y + under - size - reaches(it, size);
+    assert.ok(hat - (words - 3) >= 6, `${wears}: ${hat - (words - 3)}px`);
+  }
+});

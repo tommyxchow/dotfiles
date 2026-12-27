@@ -75,7 +75,7 @@ export const zs = (size, today, color) => {
 const placedOn = (who, one) => ({ ...one, ...who.fits?.[one.art] });
 
 // How far it comes up over its own square, in px, or less than none when it's lower: its head, or what it wears `on` a day. An animal counts as it
-// stands and as it is at work, so a card stays as tall when its agent goes on.
+// stands, at work and as it calls you, so a card stays as tall when its agent goes on.
 export function reaches({ app, wears = null }, size, on = holiday()) {
   const who = bodyOf({ app, wears });
   if (!who) return 0;

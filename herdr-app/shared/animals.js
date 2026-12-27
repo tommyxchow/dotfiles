@@ -165,7 +165,7 @@ const placed = (name, as, { w, h, top, behind, isHeld }) => {
 // It has a face of its own, so a turkey's beak is left out.
 const wornOn = (today) => (today?.wears ?? []).filter(({ isFace }) => !isFace);
 
-// How far it comes up over a square of `size`, in px, at rest and at work, with what it wears that day.
+// How far it comes up over a square of `size`, in px, at rest, at work and as it calls, with what it wears that day.
 export function over(name, size, today) {
   const { tall, works = tall } = shapeOf(name),
     px = size / squareOf(name).size;
@@ -173,7 +173,7 @@ export function over(name, size, today) {
     px *
     Math.max(
       CELL * Math.max(tall, works) - squareOf(name).feet,
-      ...["stands", ...(ANIMALS[name] ? ["works"] : [])].flatMap((pose) =>
+      ...["stands", ...(ANIMALS[name] ? ["works", "calls"] : [])].flatMap((pose) =>
         wornOn(today).map((one) => -(placed(name, drawnAs(name, pose), one)?.top ?? 0)),
       ),
     )

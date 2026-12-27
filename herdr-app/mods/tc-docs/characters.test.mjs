@@ -256,6 +256,8 @@ test("how far one comes up over its square, with what it wears, is what a card l
     of = (icon, on) => reaches({ app: { icon: `icons/${icon}.svg` } }, 24, on);
   assert.deepEqual([of("claude", null), of("claude", party), of("opencode", party)], [-5, 12, 15]);
   assert.equal(of("gear", party), 0, "one with no character wears nothing");
+  // Upright as it calls you, a dolphin's hat is higher than at rest or at work.
+  assert.equal(Math.round(reaches({ app: null, wears: "dolphin" }, 24, party)), 16);
 });
 
 test("an agent is its animal in every pose, whatever it runs, with the day's hat on and nothing in its hands", (t) => {
