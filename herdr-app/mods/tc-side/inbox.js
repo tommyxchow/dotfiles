@@ -1675,6 +1675,9 @@ export class Inbox {
     this.reveal = this.opening = null;
     if (at < 0) return;
     if (isPast) ({ scroll } = this.past);
+    if (opening && scroll === this.scroll) {
+      this.growing = opening.shut ? null : { name: opening.name, from: scroll.viewport_size().height };
+    }
     // What a line opens has it stay where it is, and the list only follows their end where there's no room under it, as they come.
     if (under) {
       const { moves } = this,
@@ -1870,7 +1873,8 @@ export class Inbox {
     this.needs(cx);
     this.spinsSoon(cx);
     this.fits = JSON.stringify(most);
-    const own = Math.min(most.own, HEAD_PX + this.tall()), // How tall what's over Decided is, and what's over Reads.
+    const limit = most.own - HEAD_PX - 1,
+      own = Math.min(most.own, HEAD_PX + this.tall()), // How tall what's over Decided is, and what's over Reads.
       over = own + (this.past.rows ? Math.min(most.past, this.pastLeast() + this.tall(this.past.laid)) : 0);
     // With more rows than there's room for, it opens to that room and no further, or what's under it is there in one step.
     if (this.pastOpen()) this.motion?.rooms.set(PAST, Math.max(1, most.past - this.pastLeast()));
@@ -1888,7 +1892,16 @@ export class Inbox {
           .id("inbox-room")
           .w_full()
           .min_h(0)
-          .max_h(most.own - HEAD_PX - 1)
+          .max_h(limit)
+          .map((el) => {
+            // The choices need their whole height, but the list can hit its limit in their first frame.
+            // Let the list grow over the same fold, from its last height to just the room it has.
+            const { name, from } = this.growing ?? {};
+            const fold = this.motion?.folds.get(name);
+            if (!fold?.open || !from || from >= limit || (fold.tall && from + fold.tall <= limit)) return el;
+            this.motion.sizes.set("inbox-room", fold.tall ? limit : from);
+            return this.motion.part(name, "inbox-room", true, from).box(el);
+          })
           .child(
             v_flex()
               .relative()

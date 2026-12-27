@@ -3513,6 +3513,30 @@ test("a question's choices open from nothing, and those of the one that was open
   assert.equal(side.motion.folds.get("choices-question-10").open, false);
 });
 
+test("when choices grow past the Inbox limit, the list eases only as far as it can grow", async (t) => {
+  const { row, press, side, cx, later } = await moving(t);
+  const room = () => row("inbox-room");
+  const limit = style(room(), "max_h");
+  side.inbox.scroll.viewport = limit - 49;
+  press("question-row-10");
+  assert.equal(style(room(), "h"), limit - 49);
+  const choices = "choices-question-10";
+  row(`${choices}-folded`).handlers.on_size_change({ height: 138 }, cx);
+  cx.frames();
+  assert.equal(style(room(), "h"), limit);
+  assert.deepEqual(style(room(), "transition"), style(row(`${choices}-fold`), "transition"));
+  assert.equal(style(row(`${choices}-fold`), "h"), 138, "the choices still open all the way");
+  later(700);
+  assert.equal(style(room(), "h"), undefined, "the list sizes itself again");
+  press("question-row-10");
+  later(700);
+  side.inbox.scroll.viewport = limit - 200;
+  press("question-row-10");
+  row(`${choices}-folded`).handlers.on_size_change({ height: 138 }, cx);
+  cx.frames();
+  assert.equal(style(room(), "h"), undefined, "when there's room, just follow the choices");
+});
+
 test("choices with no room under their question are there at once, so the list can scroll to them, and others open", async (t) => {
   for (const [y, fits] of [
     [-2000, false],
