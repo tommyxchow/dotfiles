@@ -13,7 +13,7 @@ import { hasMark } from "./shared/program-mark.js";
 import { day } from "./shared/format.js";
 import { laterThan } from "./shared/home-data.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { isMany, placeOf, projectOf } from "./shared/projects.js";
+import { inOnly, isMany, placeOf, projectOf } from "./shared/projects.js";
 import { TEXT, lookOf } from "./shared/look.js";
 import { HELD, isStill, lifted, lit } from "./shared/motion.js";
 import { CHECKED_MS, STEPS_H, middleOf, stepLine, whenOf, whereIn } from "./shared/steps-view.js";
@@ -25,7 +25,7 @@ import { namesOf } from "./shared/who.js";
 import { cloudAgents, cloudDoing, inCloud, restSays } from "./home-cloud.js";
 import { hqCard } from "./home-hq.js";
 import { menuOf, openedCard } from "./home-opened.js";
-import { goTo, groupHeading, heading, icon, inGroups, section } from "./home-parts.js";
+import { goTo, groupHeading, heading, icon, inGroups, section, startButton } from "./home-parts.js";
 import {
   AGENT_GAP,
   AGENT_LEAST,
@@ -492,22 +492,27 @@ function doingOf(t, view, agent) {
         : saysOf(t, agent).lines.find(({ isTask }) => !isTask)?.words;
   return words ? { words, color: loud ? t.foreground : t.muted } : null;
 }
-// Whether anyone is on the steps. One here that only sits there isn't enough, and goes with the others.
-export const isAnyOn = ({ busy, line }) => busy.length > 0 || line.some(({ row }) => row);
 // Home's: everyone once, on the land of the steps, and the way to the page with their cards.
 export function agents(t, view) {
-  const { crew, at } = view;
-  if (!isAnyOn(crew)) return null;
+  const { crew, at, running, inCloud, hq } = view,
+    behind = running.alone.length,
+    empty = !hq && !crew.line.length && !behind && !inCloud.length && view.needs && !view.needs.stale,
+    says = empty
+      ? `No agents running${inOnly()}`
+      : [behind && `${behind} in the background`, restSays(inCloud, crew.line)].filter(Boolean).join(", ") || null;
   reads(
     view,
     crew.line.filter(({ row }) => !row),
   );
   return section(
     "agents",
-    heading(t, "agents", "Agents", restSays(view.inCloud, crew.line), {
-      says: "See all",
-      go: (cx) => view.show("agents", cx),
-    }),
+    empty
+      ? h_flex()
+          .items_center()
+          .child(heading(t, "agents", "Agents", says).min_w(0))
+          .child(div().flex_1())
+          .child(startButton(t))
+      : heading(t, "agents", "Agents", says, { says: "See all", go: (cx) => view.show("agents", cx) }),
     hqCard(t, view, at.main, (agent) => doingOf(t, view, agent)),
   );
 }

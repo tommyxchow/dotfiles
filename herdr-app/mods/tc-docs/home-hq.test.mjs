@@ -89,7 +89,9 @@ test("everyone stands once at the step their work is at, with what they're doing
   assert.deepEqual(line(none), ["asks", "one"]);
   const plain = await home([agent("one", "working", { app: null })]);
   assert.ok(find(plain.draw(), "crew-one"), "a program with no icon still has its name there");
-  assert.equal(find((await home([])).draw(), "agent-hq-card"), null, "an HQ alone has nobody to stand in line");
+  const alone = await home([]);
+  assert.ok(alone.at("agent-hq-card"));
+  assert.doesNotMatch(text(alone.at("page-rows")), /No agents/);
 });
 
 test("one whose question has a card at the top only waits on the line, so the question is there once", async () => {
@@ -673,7 +675,7 @@ test("one in the cloud that never said its step is only counted, and one of them
   const after = findAll(find(page.draw(), "crew-cloud-asks"), (n) => text(n) === "Asks").at(-1);
   assert.equal(style(after, "text_color"), theme().needs_count, "opening it is no answer");
   const alone = await home([], { cloud: [inCloud("quiet", null)] });
-  assert.equal(find(alone.draw(), "agent-hq-card"), null, "that alone is the sidebar's to say");
+  assert.match(text(alone.at("agents-heading")), /1 in the cloud, no step yet/);
   const only = await home([], { cloud: [inCloud("banner", "build")] });
   assert.deepEqual(line(only), ["cloud-banner"], "and one that's on a step is there with nobody here");
 });

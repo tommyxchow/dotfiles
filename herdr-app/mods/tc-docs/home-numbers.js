@@ -318,12 +318,14 @@ const numbers = (t, shown, side, before) => {
 
 export function today(view, now = Date.now()) {
   const { at, log } = view;
-  if (!at.two || !log.ready) return null; // Until the log is read it has its bars (home-skeleton.js).
+  if (!log.ready) return null; // Until the log is read it has its bars (home-skeleton.js).
   const path = todayAt(),
     day = dayIn(log, now),
     shown = numbersIn(log, now),
-    isDrawn = day.isKnown || shown.length > 0;
-  if (!isDrawn && !path) return null;
+    isDrawn = view.rest.keep("today-chart", day.isKnown || shown.length > 0, view.scope);
+  if (!isDrawn && !path && isTodayUp())
+    return (t) => section("today", heading(t, "today", "Today"), div().text_color(t.dim).child(NONE_YET));
+  if ((!at.two && path) || (!isDrawn && !path)) return null;
   view.lists?.("today", () =>
     !isDrawn
       ? [{ lines: [drawnPx(IN_IT, TEXT)], up: LINE_PAD }]

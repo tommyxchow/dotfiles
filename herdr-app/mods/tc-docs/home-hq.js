@@ -16,11 +16,9 @@ import { CLOUD_ICON } from "./shared/cloud-row.js";
 import { appIcon } from "./shared/app-icon.js";
 import { hasMark } from "./shared/program-mark.js";
 import { bodyOf, overhead, poseOf, reporterOf, signAt } from "./shared/figure.js";
-import { isHq } from "./shared/hq.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { lookOf } from "./shared/look.js";
-import { HELD, isStill, lifted, lit } from "./shared/motion.js";
-import { terminals } from "./shared/one-read.js";
+import { HELD, PICK, isStill, lifted, lit } from "./shared/motion.js";
 import { STEPS, nameOf } from "./shared/steps.js";
 import { NAME_WIDER, taskWords } from "./shared/names.js";
 import { namesOf, wearsAt } from "./shared/who.js";
@@ -253,7 +251,7 @@ function onLine({ tall, titles, rows, places }, list, room, row, head) {
     });
     left += w + APART;
   });
-  const words = list.some(({ all }) => all.length) || head ? 0 : LINES * NAME; // Nobody on the whole line needs no room for them.
+  const words = list.some(({ all }) => all.length) ? 0 : (LINES - (head ? 1 : 0)) * NAME;
   return { tall: from + TITLE + deep * row.tall - words, titles, rows, places };
 }
 
@@ -389,7 +387,7 @@ function title(t, { id, name, x, y, w, all }, inside) {
 // `doing` says what one of them is on, as `one` takes it.
 export function hqCard(t, view, room, doing) {
   const { lineWas: was, line: every } = view.crew,
-    hq = terminals().find(isHq),
+    { hq } = view,
     inside = room - 2 * AGENT_X,
     row = lineOf(),
     line = laidIn(standsAt(every, was), inside, row, hq ? HEAD + HEAD_GAP : 0);
@@ -462,6 +460,8 @@ export function hqCard(t, view, room, doing) {
           ),
       ];
   const body = div()
+    .id("agents-land")
+    .when(!isStill(), (el) => el.transition("height", PICK))
     .relative()
     .w(room)
     .h(AGENT_Y + line.tall + EDGE)

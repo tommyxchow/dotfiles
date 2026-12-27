@@ -8,6 +8,7 @@ import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { LEAD_TALL, ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lights, lit, shy } from "./shared/motion.js";
+import { openMenu } from "./shared/open-menu.js";
 import { inRepo, showOnly } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
 import { GROUPS, groupOf, headColor, headed, stateName } from "./shared/work-states.js";
@@ -26,6 +27,18 @@ const SIGNS = {
 export const signIcon = (t, sign) => (sign ? [icon(SIGNS[sign][0], t[SIGNS[sign][1]])] : []);
 
 export { goToSession as goTo } from "./shared/doc-session.js";
+
+// The tab bar's + menu does the discovery and starts the one you choose.
+export const START = "Start an agent";
+export const startButton = (t) =>
+  textButton(
+    "agents-start",
+    START,
+    t,
+    (_cx, e) => openMenu(e.bounds ?? e.position, { width: 250, height: 640 }, { tab: "new" }, "tc-menu", { gap: 4 }),
+    null,
+    true,
+  );
 
 // Smaller words in one row with a page's headline, on the line its letters stand on. Herdr's items_baseline() puts the ends of the boxes on one line
 // and not the words, which stand 0.36 of their size under the middle of theirs: beside 30px, 14px would hang 1 to 2px low.

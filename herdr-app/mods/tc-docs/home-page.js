@@ -12,15 +12,26 @@ import { Settled } from "./shared/asked-settled.js";
 import { WayBack, midnight, timelineOf } from "./asked-timeline.js";
 import { ByHand, LastLook, areSame, asked } from "./home-asked.js";
 import { groupOf, placeIn } from "./asked-one.js";
-import { BOARD, LIST, OTHER, TIMELINE, askedAs, board, boardAt, choicesWith, keepAskedAs } from "./home-board.js";
+import {
+  BOARD,
+  LIST,
+  OTHER,
+  TIMELINE,
+  askedAs,
+  askedHeading,
+  board,
+  boardAt,
+  choicesWith,
+  keepAskedAs,
+} from "./home-board.js";
 import { OtherBoard } from "./board-source.js";
 import { Board, ringSpots } from "./board-view.js";
 import { Dates } from "./activity-dates.js";
 import { AskedDays } from "./asked-dates.js";
 import { REQUESTS } from "./asked-board.js";
 import { HeldList, Resting } from "./shared/held-list.js";
-import { agents, busy, cards, crewOf, isAnyOn } from "./home-cards.js";
-import { homeOf, inCloud } from "./home-cloud.js";
+import { agents, busy, cards, crewOf } from "./home-cards.js";
+import { homeOf } from "./home-cloud.js";
 import { stepOf } from "./home-hq.js";
 import { landedOf } from "./asked-landed.js";
 import { today } from "./home-numbers.js";
@@ -30,7 +41,7 @@ import { Pictures } from "./home-pictures.js";
 import { QuestionPictures } from "./question-pictures.js";
 import { HIGH, Parade, parade } from "./parade.js";
 import { LEAVING, SETTLES, agentsLine, needs, headlineOf } from "./home-needs.js";
-import { HIDDEN, awayButton, onHeadline } from "./home-parts.js";
+import { HIDDEN, awayButton, onHeadline, section } from "./home-parts.js";
 import { daysOf, repos } from "./home-repos.js";
 import { reviews } from "./home-reviews.js";
 import { HomeSkeleton, isLate } from "./home-skeleton.js";
@@ -57,6 +68,8 @@ import { isPutAway } from "./shared/request-do.js";
 import { LINE_TALL, TEXT } from "./shared/look.js";
 import { NEXT, isStill } from "./shared/motion.js";
 import { HoverCards } from "./shared/hover-card.js";
+import { isHq } from "./shared/hq.js";
+import { terminals } from "./shared/one-read.js";
 import { SIDEBAR, expanded, findNode } from "./shared/sidebar.js";
 import {
   elsewhere,
@@ -126,7 +139,7 @@ const APART = new Map([
   [needs, () => true],
   [asked, hasAsked],
   [board, hasAsked], // In that one's place, for as long as they're a board.
-  [agents, (view) => isAnyOn(view.crew)],
+  [agents, ({ work }) => work && !work.stale],
   // The Agents page's, one of the three.
   [cards, (view) => view.crew.all.length > 0],
   [steps, (view) => view.crew.all.length > 0],
@@ -143,7 +156,7 @@ const idOf = (it) => {
   return ids.get(it);
 };
 const NEWS = new Map([
-  [agents, () => []],
+  [agents, ({ hq, isHeld }) => [hq?.address, isHeld]],
   [needs, pressedOn],
   [asked, pressedOn],
   [board, pressedOn],
@@ -443,17 +456,20 @@ export class HomePage {
   holdRows(cx, id, now = Date.now()) {
     const work = this.fresh(WORK, now),
       held = this.heldRows;
-    if (!work || work.stale || now - this.awake < AWAKE_MS) return;
+    if (id !== AGENTS && (!work || work.stale || now - this.awake < AWAKE_MS)) return;
     if (!held.asks) {
+      const needs = this.fresh(NEEDS, now);
       this.holdFrom = now;
       held.hold(
         {
-          reviews: work.reviews ?? [],
-          agents: work.agents,
-          cloud: work.cloud,
-          loose: work.loose,
-          listed: work.listed,
-          needs: this.fresh(NEEDS, now)?.items,
+          reviews: work?.reviews ?? [],
+          agents: work && !work.stale ? work.agents : null,
+          cloud: work?.cloud,
+          loose: work?.loose,
+          listed: work?.listed,
+          needs: needs?.items,
+          alone: needs?.alone ?? [],
+          hq: terminals().find(isHq),
         },
         now,
       );
@@ -475,8 +491,10 @@ export class HomePage {
       this.stands.isLate ||
       JSON.stringify([
         held.reviews,
-        places(held.agents),
-        places(inCloud(held.cloud)),
+        places(held.agents ?? []),
+        held.cloud,
+        held.alone,
+        held.hq?.address,
         held.loose,
         held.listed,
         turns(held.needs),
@@ -484,7 +502,9 @@ export class HomePage {
         JSON.stringify([
           work?.reviews ?? [],
           places(work?.agents),
-          places(inCloud(work?.cloud)),
+          work?.cloud,
+          this.fresh(NEEDS)?.alone ?? [],
+          terminals().find(isHq)?.address,
           work?.loose,
           work?.listed,
           turns(this.fresh(NEEDS)?.items),
@@ -723,7 +743,7 @@ export class HomePage {
 
   // `id` is its view's name. One out of the activity log has a skeleton over it until that's read.
   part(t, view, part, cx, id = part.name) {
-    if (part === today && !view.at.two) return null; // Only beside the rest, so nothing holds its room while the log is read.
+    if (part === today && !view.at.two && !view.log.ready) return null;
     // One that's old from being away has its turn however late, as its view draws again anyway, and would draw what was true before.
     if (!this.round.has(id, view.motion) && !(this.views.isOld(id) && this.round.skips !== id))
       return this.asItWas(t, view, part, id);
@@ -765,6 +785,12 @@ export class HomePage {
   }
   drawn(t, view, part, cx, id) {
     if (isList(part)) return this.listed(t, view, part, id);
+    // The same empty state in all three views, without asking an empty board to lay out columns.
+    if ((part === asked || part === board) && view.log.ready) {
+      const empty = hasAsked(view) ? null : view.log.asks.length ? "No other requests" : "Nothing you asked for yet",
+        words = view.rest.keep("empty-asked", empty, `${view.scope}/${view.askedAs.shown}`) ?? empty;
+      if (words) return section("asked", askedHeading(t, view, {}), div().text_color(t.dim).child(words));
+    }
     const own = OWN.get(part);
     if (!own)
       return APART.get(part)(view)
@@ -1053,7 +1079,8 @@ export class HomePage {
     this.looks.cx = cx;
     lap("getting ready");
     const work = this.fresh(WORK, now),
-      kept = work && !work.stale ? this.heldRows.asks : null,
+      held = this.heldRows.asks,
+      kept = work && !work.stale && held?.agents ? held : null,
       beside = new Set(sidebarOpen() ? (kept ?? work)?.listed : []),
       unlisted = (rows) => rows.filter(({ id }) => !beside.has(id)),
       crew = crewOf(work, kept, kept ? kept.needs : this.fresh(NEEDS, now)?.items),
@@ -1086,8 +1113,8 @@ export class HomePage {
       // Those of what's shown, for the line that counts them.
       running: work && {
         ...work,
-        agents: ours(work.agents ?? []),
-        alone: here(needs?.alone ?? [], ({ project }) => project),
+        agents: ours(crew.all),
+        alone: here(kept?.alone ?? needs?.alone ?? [], ({ project }) => project),
       },
       reviews: unlisted(reviews),
       toReview: reviews.length,
@@ -1101,13 +1128,14 @@ export class HomePage {
         lineWas: ours(crew.lineWas),
         asked: crew.asked,
       },
-      inCloud: ours((work?.cloud ?? []).map((row) => ({ row }))).map(({ row }) => row),
+      inCloud: ours(((kept ?? work)?.cloud ?? []).map((row) => ({ row }))).map(({ row }) => row),
       team: crew.all,
       stands: this.stands,
       isHeld: Boolean(kept),
       usual: usualIn(this, id, ours(crew.all).map(projectOf)),
       scope: only() ?? "", // What's held under the pointer is held only for the same projects.
-      drawsAgents: SECTIONS.main.includes(agents) && isAnyOn({ busy: ours(crew.busy), line: ours(crew.line) }),
+      hq: held ? held.hq : terminals().find(isHq),
+      drawsAgents: SECTIONS.main.includes(agents),
       ours,
       loose: here(unowned, workIn),
       log,

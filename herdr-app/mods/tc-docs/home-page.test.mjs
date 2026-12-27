@@ -127,12 +127,51 @@ const tookIn = (minutes, at) => ({
   links: [],
   took: { asked: { at: at - minutes * 60_000, by: "ask" }, live: { at, by: "push" } },
 });
+test("an empty Home keeps the hills, requests and Today, with one way to start and no empty news", async () => {
+  for (const width of [390, 1490]) {
+    const page = await mod({ ...shared(CLEAR, work()), width });
+    assert.ok(page.at("agent-line"));
+    assert.match(text(page.at("section-agents")), /No agents running/);
+    assert.doesNotMatch(text(page.at("section-needs")), /No agents/);
+    assert.ok(page.at("agents-start"));
+    assert.ok(page.at("section-today"));
+    for (const id of ["wrong", "reviews"]) assert.equal(page.at(`section-${id}`), null);
+    for (const as of ["board", "timeline", "list"]) {
+      page.click(`asked-as-${as}`);
+      assert.match(text(page.at("section-asked")), /Nothing you asked for yet/);
+    }
+  }
+});
+
 test("what went live today is on Home with nothing asked for, as a list and as a board", async () => {
   const noon = new Date(2026, 11, 24, 12).getTime(),
     page = await mod({ ...shared(CLEAR, work()), now: noon, entries: [tookIn(10, noon - 1)], width: 1500 });
   assert.match(text(page.at("section-asked")), /Finished1/);
   page.click("asked-as-board");
   assert.match(text(page.at("section-asked")), /Finished1/);
+});
+
+test("the first request waits for the pointer, and Today stays when the first shipment arrives without a doc", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), width: 620 });
+  page.it.awake = 0;
+  pointer(page)(true);
+  page.it.log.asks.push({
+    id: "ask-1",
+    number: 1,
+    title: "Set the date",
+    stands: "next",
+    asked: Date.now(),
+    at: Date.now(),
+    went: Date.now(),
+    by: "",
+    links: [],
+    more: "",
+  });
+  assert.match(text(page.at("section-asked")), /Nothing you asked for yet/);
+  pointer(page)(false);
+  assert.match(text(page.at("section-asked")), /Not started1/);
+  const sent = await mod({ ...shared(CLEAR, work()), width: 620, entries: [tookIn(10, Date.now() - 1)] });
+  assert.match(text(sent.at("section-today")), /1live/);
 });
 
 const TODAY_PATH = await loadMod("../shared/doc-paths.js").then(({ folders }) => `${folders()[0]}/today/plan.md`);
@@ -173,7 +212,7 @@ test("Today stands over the side column as the day by its hours with a few numbe
   );
   const noDoc = { ...shared(needs, work()) };
   assert.equal(text((await at(noDoc)).at("section-today")).startsWith("Today12am"), true, "with no doc to open");
-  assert.equal((await at({ ...noDoc, entries: [] })).at("section-today"), null, "and with neither it isn't there");
+  assert.match(text((await at({ ...noDoc, entries: [] })).at("section-today")), /Nothing yet today/);
   localStorage.setItem("today.pinned", "1");
   assert.equal(quiet.at("section-today"), null, "unpinned");
 });
@@ -275,6 +314,16 @@ test("Today is as tall with nothing yet as on a full day, so nothing under it mo
   assert.equal(none.says, "Nothing yet today.");
   assert.match(full.says, /^40liveusual 1/);
   assert.deepEqual(none.tall, full.tall);
+});
+
+test("the first shipment waits for the pointer to leave before expanding Today", async () => {
+  const page = await homePage({ ...shared(CLEAR, work()) });
+  assert.match(text(page.at("section-today")), /Nothing yet today/);
+  pointer(page)(true);
+  page.it.log.entries = [tookIn(10, Date.now())];
+  assert.equal(page.at("today-hours"), null);
+  pointer(page)(false);
+  assert.match(text(page.at("section-today")), /1live/);
 });
 
 test("with one project picked, no number is another one than the page it opens shows", async () => {
@@ -1504,10 +1553,9 @@ test("Your requests leaves out what a card asks already, and lists the ones no c
     "one that's being worked on needs nothing of you, so it stays",
   );
   assert.deepEqual(await look({ carded: undefined }), [1, 2, 3], "from a sidebar that doesn't say yet");
-  assert.equal(
-    (await mod({ ...shared({ ...CLEAR, carded: [1] }, work()), asked: asked.slice(0, 1) })).at("section-asked"),
-    null,
-  );
+  const only = await mod({ ...shared({ ...CLEAR, carded: [1] }, work()), asked: asked.slice(0, 1) });
+  assert.deepEqual(titles(only), []);
+  assert.match(text(only.at("section-asked")), /No other requests/);
 });
 
 test("a failed push is there until one passes, and anything else that went wrong for its day", async () => {
@@ -2536,7 +2584,7 @@ const undoOver = async (page, finish, ms = 9000) => {
 };
 
 test("your requests stand under where they stand, what's new first in each, and aren't there with none kept", async () => {
-  assert.equal((await mod(shared(CLEAR, work()))).at("section-asked"), null);
+  assert.match(text((await mod(shared(CLEAR, work()))).at("section-asked")), /Nothing you asked for yet/);
   const list = [
     want(1, "live"),
     want(2, "next"),

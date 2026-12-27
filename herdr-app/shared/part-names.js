@@ -201,6 +201,7 @@ export const PARTS = {
     retry: "Try again",
     "from-*": "Docs' list: go to a doc's session",
     "agents-view-*": "Agents: cards, steps or a table",
+    "agents-start": "Home and Agents: start an agent",
     "agents-sort-*": "Agents: sort the table",
     "table-doc-*": "Agents: a session's doc",
     "agent-*": "An agent's card",
