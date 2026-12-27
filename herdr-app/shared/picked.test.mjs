@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../test/fake-host.mjs";
 
-const { changeSays, picksNow, standsAt, workSays } = await loadMod("../shared/picked.js");
+const { changeSays, namedIn, picksNow, standsAt, workSays } = await loadMod("../shared/picked.js");
 const AT = 1_800_000_000_000,
   S = 1000,
   MIN = 60 * S,
@@ -135,7 +135,10 @@ test("one that waits says what for, or that it hasn't started, and never that it
       );
       return workSays(picks[0], "HQ");
     };
-  assert.equal(of([next("Built, goes live after the new Home.")], HOUR), "Built, goes live after the new Home.");
+  assert.equal(
+    of([next("Built, goes live after the new Home.")], HOUR),
+    "Parked. Built, goes live after the new Home.",
+  );
   assert.equal(of([next("")], 2 * MIN), "Sent to HQ");
   assert.equal(of([next("")], HOUR), "Not started yet");
   assert.equal(of([ask("working", { at: AT + MIN })], HOUR), "Not started yet", "nobody was ever on it");
@@ -236,4 +239,79 @@ test("a pick looks for its requests once, however often it's asked, and again wi
   assert.deepEqual(see(2 * S, { asks: [...asks] }), said);
   assert.ok(looks > first, "a new list is looked through");
   assert.notDeepEqual(see(3 * S, { asks: [ask("live"), asks[1]] }), said, "and what it says counts at once");
+});
+
+// Four picks as they stood in the log on 12/26, when all four were said to wait their turn, and two were over.
+const pushed = (at, more, rest = {}) => ({
+  push: "passed",
+  branch: "main",
+  at,
+  commits: [{ sha: "0cb9365", title: "feat(home): a Today heading over the side column", more }],
+  ...rest,
+});
+test("a pick that's over leaves the line of those that wait, whatever its request's mark says", () => {
+  const of = (id, state, more, rest = {}) => ({
+      ...ask(state, { at: AT + 2 * MIN, more, questions: undefined, came: [id], ...rest }),
+    }),
+    chosen = (id) => pick(id, { pick: "a", by: "hq" }),
+    asks = [
+      of("456", "needs-you", "Pick the corner in question 456", { at: AT - HOUR, questions: ["456"], came: undefined }),
+      of("442", "working", "The drive is empty and ready. Next you copy your clips onto it, then plug it back in here"),
+      of("407", "next", "One style, the floating one. The switch goes once the open work is in"),
+      of("393", "working", "Docs from Linux aren't live: a check found a gap. That's being fixed first"),
+    ],
+    named = namedIn([
+      pushed(AT + HOUR, "The link stays alone in a narrow window. Tommy picked 456a over a link alone"),
+    ]),
+    picks = ["456", "442", "407", "393"].map(chosen),
+    see = (more) =>
+      picksNow(
+        picks,
+        { from: AT - MIN, its: {} },
+        { asks, runOf: () => null, inSight: () => false, now: AT + 2 * HOUR, named, ...more },
+      ).picks,
+    says = Object.fromEntries(see().map((one) => [one.one.id, [one.state, workSays(one)]]));
+  assert.deepEqual(says, {
+    456: ["done", "Its session has finished"],
+    442: ["done", "The drive is empty and ready."],
+    407: ["sent", "Parked. The switch goes once the open work is in"],
+    393: ["working", "Docs from Linux aren't live: a check found a gap."],
+  });
+  assert.equal(see().filter(({ state }) => state !== "done").length, 2, "two are really left");
+  // Some go out in steps, so a session that's still on it wins.
+  const still = standsAt(chosen("456"), {
+    asks: [of("456", "working", "Half of it is live")],
+    isOn: () => true,
+    named,
+    now: AT + 2 * HOUR,
+  });
+  assert.equal(still.state, "working");
+  const owed = [of("442", "working", "Next you'll get two drawings to pick from")];
+  assert.equal(
+    standsAt(chosen("442"), { asks: owed, now: AT + 2 * HOUR }).state,
+    "working",
+    "its session still owes that",
+  );
+  const dated = [of("407", "next", "The plan is in its doc. It starts on 1/20.")];
+  assert.equal(standsAt(chosen("407"), { asks: dated, now: AT + 2 * HOUR }).says, "Parked. It starts on 1/20.");
+  const plain = standsAt(chosen("407"), { asks: [of("407", "next", "")], now: AT + 2 * HOUR });
+  assert.equal(workSays({ ...plain, isSent: false }), "Not started yet", "no reason, no guess");
+});
+
+test("only a push after the pick says it's done, and only by its own number and letter", () => {
+  const stands = (line, one = pick("456", { pick: "a", by: "hq" })) =>
+    standsAt(one, { named: namedIn([line]), now: AT + HOUR }).state;
+  assert.equal(stands(pushed(AT + MIN, "his pick (456a)")), "done");
+  assert.equal(stands(pushed(AT - MIN, "his pick (456a)")), "none", "one from before");
+  assert.equal(stands(pushed(AT + MIN, "his pick (456b)")), "none", "another letter");
+  assert.equal(stands(pushed(AT + MIN, "question 456")), "none", "no letter");
+  assert.equal(stands({ ...pushed(AT + MIN, "his pick (456a)"), push: undefined }), "none", "not on main");
+  assert.equal(stands({ ...pushed(AT + MIN, "his pick (456a)"), push: "failed" }), "none", "its checks failed");
+  const back = pushed(AT + MIN, "", { commits: [{ title: 'Revert "feat(home): his pick (456a)"' }] });
+  assert.equal(stands(back), "none", "taken back");
+  assert.equal(
+    stands(pushed(AT + MIN, "9a"), pick("9", { pick: "a", by: "hq" })),
+    "none",
+    "a doc's own number can be any doc's",
+  );
 });

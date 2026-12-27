@@ -80,6 +80,7 @@ import { RequestWords } from "./shared/request-words.js";
 import { nameWeight, taskWords } from "./shared/names.js";
 import { withSign } from "./shared/notice.js";
 import { CHANGE, manyRow, opensLine, pickItems, pickRow } from "./shared/pick-rows.js";
+import { namedIn } from "./shared/picked.js";
 import { SIDEBAR, findNode } from "./shared/sidebar.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
 import { BETWEEN, CELL, GLYPH } from "./shared/folded.js";
@@ -419,6 +420,7 @@ export class Inbox {
     this.given = []; // Every answer in the same days of the log, to tell which of those you've answered.
     this.answered = []; // Every one of the last days.
     this.allDecided = []; // What was decided in them, with a question or none, for the count of today's (today.js).
+    this.named = new Map(); // The picks a push named, with when (picked.js).
     this.news = new Map(); // When each session last said what it did, by its name.
     this.asides = false; // Whether the ones you set aside are in the list, under the line that counts them.
     this.opensPast = localStorage.getItem(OPEN) === "true"; // And Decided, as you left it.
@@ -575,6 +577,7 @@ export class Inbox {
         await cx.sleep(1); // Reading the log can take most of a step.
         this.heard = heard;
         this.news = newsIn(lines);
+        this.named = namedIn(lines); // A pick is only in the list for a day.
         this.hear();
       }),
     );
@@ -1116,6 +1119,7 @@ export class Inbox {
       isSeen: window()?.active !== false && (onHome || (!this.narrow && !this.folded())),
       pointed: this.over || Boolean(this.split.still.of("inbox")),
       read: docs,
+      named: this.named,
     });
     // What the copy before had read can be older than what you did since, and telling a session that you did your part can't be taken back.
     const isChecked = this.knows && this.checks.look(this.every, this.hqAt(), cx);

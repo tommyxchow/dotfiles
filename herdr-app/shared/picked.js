@@ -4,7 +4,7 @@
 // A pick is known to be worked on by the request tied to its question (`activity ask <n> --question 41`), where that stands, or else by the
 // session that asked, while that is at work. With neither, it only settled something.
 
-import { isFrom } from "./activity.js";
+import { isFrom, waitsFor } from "./activity.js";
 import { sentences } from "./gist.js";
 import { isHq } from "./decision.js";
 
@@ -51,21 +51,58 @@ export const askFor = (one, asks, isOn = (_ask) => false) =>
     .map((ask) => ({ ask, rank: ask.stands === "working" && isOn(ask) ? -1 : rankOf(ask, one) }))
     .sort((a, b) => a.rank - b.rank || b.ask.at - a.ask.at)[0]?.ask ?? null;
 
+// When each pick was last named by a push to a main branch, like "456a", from the log's lines: its commits say whose pick they carry out. Only
+// numbers of three digits and more, since a doc's own "9a" can be any doc's.
+export function namedIn(lines) {
+  const named = new Map();
+  for (const { push, at, change, commits } of lines) {
+    if (push !== "passed") continue;
+    const words = [{ title: change }, ...(commits ?? [])]
+      .filter(({ title }) => title && !/^revert\b/i.test(title)) // Taken back.
+      .map(({ title, more = "" }) => `${title}\n${more}`)
+      .join("\n");
+    for (const [one] of words.matchAll(/\b\d{3,5}[a-h]\b/gi))
+      named.set(one.toLowerCase(), Math.max(at, named.get(one.toLowerCase()) ?? 0));
+  }
+  return named;
+}
+// What's left is for you to do, as in "Next you copy your clips onto it", and not "Next you'll get two pictures".
+const IS_YOURS = /\bnext,? you\b(?!['\u2019]| (?:will|get|see|have|can)\b)|\byour turn\b|\bthe rest is yours\b/i,
+  // What one that isn't begun waits for, as in "The switch goes once the open work is in".
+  WAITS_ON =
+    /\b(?:once|until|after|(?:starts|begins|goes|comes|runs) when|as soon as|not before|waits? for|waiting for)\b/i;
+const parkedOn = (ask, now) => {
+  const why = sentences(ask.more ?? "").find(
+    (one) => WAITS_ON.test(one) || waitsFor({ ...ask, title: "", more: one }, now),
+  );
+  return why ? `Parked. ${why}` : null;
+};
+
 // Where it stands: { state, says, by }, `state` one of
 //   sent      its session has it and hasn't begun
 //   working   it's being worked on, `says` in the session's own words where it said some since
 //   done      that work is finished, `says` what came of it
 //   none      nothing works on it, so it only settled something
 // `run` is the session that asked, { name, address, atWork }, or null when it has ended, and `kept` what's remembered of this pick, { worked, done }.
-export function standsAt(one, { asks = [], run = null, kept: { worked = false } = {}, isOn, now = Date.now() }) {
-  const ask = askFor(one, asks, isOn);
+export function standsAt(
+  one,
+  { asks = [], run = null, kept: { worked = false } = {}, isOn, named = new Map(), now = Date.now() },
+) {
+  const ask = askFor(one, asks, isOn),
+    isBusy = ask ? ask.stands === "working" && Boolean(isOn?.(ask)) : Boolean(run?.atWork) && !isHq(one.by);
+  // It went out, also where nobody marked its request. A session that's still on it wins, since some go out in steps.
+  if (!isBusy && one.pick && named.get(`${one.id}${one.pick}`.toLowerCase()) > one.at)
+    return { state: "done", says: "", by: ask?.by ?? one.by };
   if (ask) {
     const said = ask.at >= one.at ? (sentences(ask.more ?? "")[0] ?? "") : "";
+    if (ask.stands === "working" && !isBusy && ask.at >= one.at && IS_YOURS.test(ask.more ?? ""))
+      return { state: "done", says: said, by: ask.by };
     if (["live", "done", "answered"].includes(ask.stands)) return { state: "done", says: said, by: ask.by };
     if (ask.stands === "not-doing") return { state: "none", says: "", by: ask.by };
     if (ask.stands === "working") return { state: "working", says: said, by: ask.by };
     // Said to be next since you picked it, so that its session is busy is about something else.
-    if (ask.stands === "next" && ask.at >= one.at) return { state: "sent", says: said, by: ask.by ?? one.by };
+    if (ask.stands === "next" && ask.at >= one.at)
+      return { state: "sent", says: parkedOn(ask, now) ?? said, by: ask.by ?? one.by };
   }
   // You kept what's live already, with nothing to add, so there's nothing to do for it, however busy its session is.
   if (!ask && one.live && !one.note) return { state: "none", says: "", by: one.by };
@@ -80,7 +117,7 @@ export function standsAt(one, { asks = [], run = null, kept: { worked = false } 
 // `runOf({ by })` gives the session of that name as `standsAt` has it, and `runs({ by }, one)` whether it's at work now, here or in the cloud (at-work.js).
 // `from` is when this was first looked at, since what you answered before that is in Decided already. Gives { picks, kept }, with `kept` the same
 // object while nothing in it changed. `place` is where in the window you are, `inSight(row)` whether its line is on screen in the window you use,
-// `pointed` whether the pointer is on the list, which then stays as it is, and `read` the docs open now, and `hasAll` whether these are all the answers there are.
+// `pointed` whether the pointer is on the list, which then stays as it is, and `read` the docs open now, `named` the picks that pushes named (namedIn), and `hasAll` whether these are all the answers there are.
 export function picksNow(
   answers,
   before,
@@ -92,6 +129,7 @@ export function picksNow(
     inSight,
     pointed = false,
     read = [],
+    named,
     now = Date.now(),
     hasAll = true,
   },
@@ -108,7 +146,7 @@ export function picksNow(
       its[one.row] = old;
       continue;
     }
-    const at = standsAt(one, { asks, run: runOf(one), kept: old, isOn: (ask) => runs(ask, one), now }),
+    const at = standsAt(one, { asks, run: runOf(one), kept: old, isOn: (ask) => runs(ask, one), named, now }),
       next = { ...old };
     if (at.state === "working") {
       next.worked = true;
