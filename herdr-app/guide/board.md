@@ -4,7 +4,11 @@ The board on Home, and a second list of work beside it. A page of [Herdr's guide
 
 ## The board on Home
 
-Your requests show as a list, a board or a timeline, by the switch at their heading. `herdr-app do tc-docs.requests=board` (or `list`, `timeline` or `other`) picks one from outside, and `tc-docs.request=7` opens number 7 in whichever is up. The switch is at the right edge of what's under it, and nothing around your requests moves between the three. The timeline (`asked-timeline.js`) has everything you asked by the hour you asked it, drawn with the list's own rows (`isTimed` in `home-asked.js`). The date in its heading is Activity's own control (`Dates` in `activity-dates.js`), and `asked-dates.js` has what that goes by here. An opened request is two parts, what you said and what came back, each under a line that names who speaks and when. The list, the board and the picks take those from `shared/two-parts.js`, and the Kitchen sink's `rows` sheet shows them.
+Your requests show as a list, a board or a timeline, by the switch at their heading. `herdr-app do tc-docs.requests=board` (or `list`, `timeline` or `other`) picks one from outside, and `tc-docs.request=7` opens number 7 in whichever is up. Board takes Home's width for up to three columns and the edge of the next. Today and the rest of the side column go underneath. List, Timeline and a second list of work keep Home's usual layout.
+
+A request's label comes from its part of Herdr (`activity ask --on`, named in `LABELS` in `asked-board.js`), then its project, with Everyday for one in none. Working shows the step in words when a session here or in the cloud reports one. The time beside it is how long the sidebar says it worked on that step, or in the cloud how long since the step began. Open the card for who has it.
+
+The timeline (`asked-timeline.js`) has everything you asked by the hour you asked it, drawn with the list's own rows (`isTimed` in `home-asked.js`). The date in its heading is Activity's own control (`Dates` in `activity-dates.js`), and `asked-dates.js` has what that goes by here. An opened request is two parts, what you said and what came back, each under a line that names who speaks and when. The list, the board and the picks take those from `shared/two-parts.js`, and the Kitchen sink's `rows` sheet shows them.
 
 The files are in `mods/tc-docs`:
 

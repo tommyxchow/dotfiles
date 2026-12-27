@@ -2,7 +2,7 @@
 // midnight to midnight, with a brick over it for each thing that went live and one under it for each thing you decided, at the hour it was, so a busy hour
 // stands tall. The hours still to come have a usual day's as empty bricks, as the days still to come have among the commits. Then a few numbers of
 // the day, large, each with what's usual under it, and a press on one opens the page it's from. It's as tall on every day, so nothing under it moves as
-// the day fills up. With no side column beside the headline, the way to the doc ends the headline's row, while there's room, and there's no picture then.
+// the day fills up. On Board it goes under the requests. On other narrow pages a link ends the headline's row instead.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -318,7 +318,7 @@ const numbers = (t, shown, side, before) => {
 
 export function today(view, now = Date.now()) {
   const { at, log } = view;
-  if (!at.two || !log.ready) return null; // Until the log is read it has its bars (home-skeleton.js).
+  if (!log.ready) return null; // Until the log is read it has its bars (home-skeleton.js).
   const path = todayAt(),
     day = dayIn(log, now),
     shown = numbersIn(log, now),

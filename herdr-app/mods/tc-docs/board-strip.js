@@ -8,25 +8,29 @@
 import { HELD } from "./shared/motion.js";
 import { TabStrip } from "./shared/tab-strip.js";
 
-// On a card under 228 a title takes a fourth line too often. Four columns fit beside each other on half of a 4K screen. On one past 330, with which three fill that,
-// it's mostly air.
+// On a card under 228 a title takes a fourth line too often. A second list can fit four columns on half a 4K screen.
 export const PAD = 8, // As much as every list has beside its rows, where the bar stands (shared/scroll-bar.js).
   LEAST = 228 + 2 * PAD,
   MOST = 330 + 2 * PAD,
   GAP = 8;
 const PEEK = 36,
+  FINISHED = 124, // Room for the heading and its count when the three before it fit.
   MOVES = 4, // How far a press goes before it's a drag.
   PLACE = "home.board.at",
   AT_ONCE = { ...HELD, easing: "ease-out" };
 
 // How many whole columns of `many` stand in `room`, and how wide each is. `beyond` is the page past the room's right edge, where the next one
 // shows a little, so columns are narrower where that's too little to see one by.
-export function columnsIn(room, beyond, many) {
+export function columnsIn(room, beyond, many, across = Infinity) {
   const share = (whole, less = 0) => Math.floor((room - less + GAP) / whole) - GAP;
-  if (many <= 1 || share(many) >= LEAST)
-    return { fits: true, whole: many, each: Math.max(1, Math.min(MOST, share(Math.max(1, many)))) };
-  const less = Math.max(0, GAP + PEEK - beyond),
-    whole = Math.max(1, Math.floor((room - less + GAP) / (LEAST + GAP)));
+  if (many <= 1 || (many <= across && share(many) >= LEAST)) {
+    // Even one alone needs its share of a wide page: opening a card holds that width as the other columns arrive.
+    const most = Math.max(MOST, share(across));
+    return { fits: true, whole: many, each: Math.max(1, Math.min(most, share(Math.max(1, many)))) };
+  }
+  const peek = share(across, GAP + FINISHED - beyond) >= LEAST ? FINISHED : PEEK,
+    less = Math.max(0, GAP + peek - beyond),
+    whole = Math.min(across, Math.max(1, Math.floor((room - less + GAP) / (LEAST + GAP))));
   return { fits: false, whole, each: Math.max(1, share(whole, less)) };
 }
 

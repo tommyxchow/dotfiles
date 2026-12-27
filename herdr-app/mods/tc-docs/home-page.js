@@ -723,7 +723,7 @@ export class HomePage {
 
   // `id` is its view's name. One out of the activity log has a skeleton over it until that's read.
   part(t, view, part, cx, id = part.name) {
-    if (part === today && !view.at.two) return null; // Only beside the rest, so nothing holds its room while the log is read.
+    if (part === today && !view.at.two && !view.at.wideBoard) return null; // No bars when only the headline link shows.
     // One that's old from being away has its turn however late, as its view draws again anyway, and would draw what was true before.
     if (!this.round.has(id, view.motion) && !(this.views.isOld(id) && this.round.skips !== id))
       return this.asItWas(t, view, part, id);
@@ -1037,7 +1037,7 @@ export class HomePage {
     if (!goesOn) this.rest.waits = false;
     const other = this.other.source(),
       shown = this.viewAs(),
-      lies = layoutOf(width, height),
+      lies = layoutOf(width, height, id === HOME && shown === BOARD),
       home = SECTIONS.side.length ? lies : alone(lies),
       at = id !== HOME ? lies : shown === LIST || shown === TIMELINE ? home : boardAt(home, width),
       now = Date.now(),

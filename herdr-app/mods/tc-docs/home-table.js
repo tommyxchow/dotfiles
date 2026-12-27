@@ -25,10 +25,16 @@ const TALL = 36,
 const UNDER_AT = 620; // Less room than this, and what it's doing goes under its name.
 const SORT = "agents.sort";
 
-// How long it's been at its step, as the sidebar says it ("Build for 2h 18m, longer than usual"), or since it came to a rest, in ms.
-export function spentOf(row, now) {
-  const [said, days, hours, minutes] = / for (?:(\d+)d ?)?(?:(\d+)h ?)?(?:(\d+)m)?/.exec(row.time ?? "") ?? [];
+// The board and table share the time at work in the sidebar's "Build for 2h 18m, longer than usual".
+export function stepMs(time) {
+  const [said, days, hours, minutes] = / for (?:(\d+)d ?)?(?:(\d+)h ?)?(?:(\d+)m)?/.exec(time ?? "") ?? [];
   if (said && (days || hours || minutes)) return ((+(days ?? 0) * 24 + +(hours ?? 0)) * 60 + +(minutes ?? 0)) * 60_000;
+  return null;
+}
+// Only the table falls back to how long it's been at rest.
+export function spentOf(row, now) {
+  const spent = stepMs(row.time);
+  if (spent !== null) return spent;
   const since = sinceOf(row);
   return since ? now - since : null;
 }

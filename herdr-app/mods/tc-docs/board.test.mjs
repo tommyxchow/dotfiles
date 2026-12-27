@@ -245,6 +245,26 @@ test("a card says what helps you pick the next one, and the rest once it's open"
   assert.doesNotMatch(text(page.at("asked-1")), /You\sasked/);
 });
 
+test("a request shows one label from its recorded part or project, even beside an action", async () => {
+  const page = await mod([
+    want(1, "needs-you", HOUR, { on: "home-asked", project: "dotfiles", copy: "Copy me" }),
+    want(2, "next", HOUR, { on: "agents" }),
+    want(3, "working", HOUR, { project: "dream-house", by: "nav" }),
+    want(4, "live", HOUR, { project: "dotfiles", on: "none" }),
+    want(5, "next", HOUR, { title: "Search the Docs", project: "frosty" }),
+    want(6, "next"),
+  ]);
+  const read = (n) => text(page.at(`asked-${n}`));
+  assert.match(read(1), /^Ask 1Home.*Copy/);
+  assert.match(read(2), /^Ask 2Sidebar/);
+  assert.match(read(3), /^Ask 3Dream house/);
+  assert.match(read(4), /^Ask 4Setup/);
+  assert.match(read(5), /^Search the DocsFrosty/);
+  assert.match(read(6), /^Ask 6Everyday/);
+  page.click("asked-3");
+  assert.match(read(3), /Nav/, "the session is still named in the open request");
+});
+
 test("what you do about one that needs you is in sight on its card, open or shut", async () => {
   const copy = "mail.example.com TXT v=1",
     page = await mod([
@@ -399,6 +419,92 @@ test("a card at work says the step its session is at, and nothing where none is 
   assert.deepEqual(says({ now: "review" }, "blocked", []), ["Review", null, null, null]);
   assert.deepEqual(says({ now: "build" }, "finished", []), [null, null, null, null], "it waits its turn");
   assert.deepEqual(says(null), [null, null, null, null]);
+});
+
+test("Working pairs a known step with its own time, including work in the cloud", async () => {
+  const { stepsOf } = await loadMod("../shared/steps.js"),
+    { howLong } = await loadMod("tc-side/step-times.js"),
+    now = Date.now(),
+    agent = (name, step, time) => ({
+      name,
+      address: name,
+      state: "working",
+      since: now - HOUR,
+      steps: step && stepsOf({ now: step }),
+      time,
+    }),
+    agents = [
+      agent("nav", "build", howLong("build", 12 * 60_000, [], now - HOUR, now)),
+      agent("pay", "review", null),
+      agent("other", null, null),
+    ],
+    cloud = [
+      { id: "remote", name: "banner", stands: "working", note: { step: "uat", since: now - 64 * 60_000, at: now } },
+    ],
+    list = ["nav", "pay", "banner", "other", "gone"].map((by, i) => want(i + 1, "working", HOUR, { by, on: "inbox" })),
+    page = await mod(list, {
+      shared: {
+        [NEEDS]: { at: now, ...CLEAR, atWork: ["nav", "pay", "banner", "other"] },
+        [WORK]: { at: now, agents, cloud, loose: [] },
+      },
+    }),
+    read = (n) => text(page.at(`asked-${n}`));
+  assert.equal(read(1), "Ask 1InboxBuild · 12m");
+  assert.equal(read(2), "Ask 2InboxReview", "the agent's hour at work isn't the step's time");
+  assert.equal(read(3), "Ask 3InboxUAT · 1h 4m");
+  assert.equal(read(4), `Ask 4Inbox${day(list[3].at)}`);
+  assert.equal(read(5), "Ask 5InboxWaiting its turn");
+  assert.ok(icons(page.at("asked-1")).includes("ring.svg"));
+  assert.ok(icons(page.at("asked-5")).includes("circle-dots.svg"));
+  page.click("asked-1");
+  assert.match(read(1), /InboxBuild · 12m$/, "the step stays in sight beside the label when open");
+});
+
+test("a cloud session waiting on a question keeps its own step and mark", async () => {
+  const at = Date.now(),
+    cloud = [
+      { id: "remote", name: "banner", stands: "blocked", state: "needs", note: { step: "review", at } },
+      { id: "other", name: "cart", stands: "blocked", state: "needs" },
+    ],
+    page = await mod([want(1, "working", HOUR, { by: "banner" }), want(2, "working", HOUR, { by: "cart" })], {
+      shared: {
+        [NEEDS]: { at, ...CLEAR, atWork: [] },
+        [WORK]: { at, agents: [], cloud, loose: [] },
+      },
+    });
+  assert.equal(text(page.at("asked-1")), "Ask 1EverydayReview");
+  assert.ok(!icons(page.at("asked-1")).includes("circle-dots.svg"));
+  assert.doesNotMatch(text(page.at("asked-2")), /Waiting its turn/);
+  page.click("asked-1");
+  assert.match(text(page.at("asked-1")), /stopped and needs you/);
+  page.click("asked-2");
+  assert.match(text(page.at("asked-2")), /stopped and needs you/);
+});
+
+test("opening a working card keeps the status of the newest terminal with its name", async () => {
+  const { stepsOf } = await loadMod("../shared/steps.js"),
+    at = Date.now(),
+    agents = [
+      { address: "older", name: "nav", state: "blocked", steps: stepsOf({ now: "plan" }) },
+      { address: "newer", name: "nav", state: "working", steps: stepsOf({ now: "build" }) },
+    ],
+    page = await mod([want(1, "working", HOUR, { by: "nav" })], {
+      terminals: agents.map(({ address, name }, i) => ({
+        address,
+        name,
+        created_ms: at - 1000 + i,
+        state: "live",
+        labels: {},
+        program: { agent: true },
+      })),
+      shared: {
+        [NEEDS]: { at, ...CLEAR, atWork: ["nav"] },
+        [WORK]: { at, agents, loose: [] },
+      },
+    });
+  assert.match(text(page.at("asked-1")), /Build$/);
+  page.click("asked-1");
+  assert.doesNotMatch(text(page.at("asked-1")), /stopped and needs you/);
 });
 
 test("a long title is cut at three lines and whole once the card is open", async () => {
@@ -697,12 +803,28 @@ test("every column that shows has its cards, one that peeks and one that opens b
     page = await mod(all);
   page.draw();
   assert.deepEqual([page.it.board.strip.at, page.it.board.strip.whole], [0, 3]);
+  const { strip, lies } = page.it.board;
+  assert.ok(1500 - lies.left - 3 * strip.pitch >= 100, "the peek has room for the Finished heading");
   assert.deepEqual(cards(page, "finished"), ["asked-4"], "only its edge shows");
   const one = await mod([want(2, "working")]);
   one.click("asked-2");
   one.held.list = [want(2, "working"), want(3, "needs-you")];
   one.draw();
   assert.deepEqual(cards(one, "needs-you"), ["asked-3"]);
+});
+
+test("a wide Board keeps three columns and a peek when more arrive beside an open card", async () => {
+  const page = await mod([want(1, "next")], { width: 1920 }),
+    { strip } = page.it.board;
+  page.click("asked-1");
+  page.draw();
+  const pitch = strip.pitch;
+  page.held.list = [want(1, "next"), want(2, "working"), want(3, "needs-you"), want(4, "answered")];
+  page.draw();
+  assert.equal(strip.pitch, pitch);
+  assert.equal(strip.whole, 3);
+  assert.ok(3 * pitch - GAP >= page.it.board.lies.room - 2, "the first three fill the available width");
+  assert.deepEqual(cards(page, "finished"), ["asked-4"]);
 });
 
 test("a card that left the board while it was open has no say in how wide the columns are", async () => {

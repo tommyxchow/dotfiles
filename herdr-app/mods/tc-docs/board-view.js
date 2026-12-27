@@ -41,7 +41,7 @@ import { BoardStrip, GAP, PAD, columnsIn } from "./board-strip.js";
 import { Turns } from "./board-wheel.js";
 import { NUMBER, hasPriority, isWay, numberLine, priorityMark, prioritySaid } from "./ticket-marks.js";
 import { NEW, unreadDot } from "./home-parts.js";
-import { LEAD, WHEN } from "./home-style.js";
+import { LEAD } from "./home-style.js";
 
 // What a column can be marked as, each with the mark that state has everywhere (work-states.js), and how its cards stand out: what needs you is
 // the brightest thing on the board, and what's over is the quietest.
@@ -184,21 +184,20 @@ export class Board {
 
 // ---- one card
 
-// What's said on a card past its shape, for a source that knows no more of it: { open, isNew, gone, note, person, app, quiet, link }. `gone` is for one
-// that was just settled, as what it says till it goes, `app` the program of who's on it, for its icon, `quiet` a second name, and `state` how
-// that one stands where the column doesn't say so (work-states.js).
 // Its number is the way to where it links, and with none that's in its corner.
 const cornerLink = (card) => (isWay(card) ? card.picture : (card.link ?? card.picture));
 const keyOf = (of, card) => `${of}/${card.id}`;
+// `gone` is what a settled card says till it goes. `showKind` puts the kind in the foot.
+// `state` overrides a card's usual `mark` beside its title, for instance when a session needs you.
 const plainSays = (card, board, of) => ({
   open: board.open.has(keyOf(of, card)),
   isNew: false,
   gone: null,
   note: card.note,
+  from: card.from,
   person: card.person,
-  app: null,
+  kind: card.showKind ? card.kind : null,
   state: null,
-  quiet: null,
   link: cornerLink(card),
 });
 // And what it does: { id, press, menu, inside, main, behind, rest, wears }, `main` the button that stays in sight, `behind` what's there instead once it's
@@ -260,6 +259,7 @@ const lineOf = (words, size) =>
 // The first line of a note: its first sentence says what matters, and what's cut is there once the card is open.
 const firstLine = (note) => (note ?? "").split("\n", 1)[0].trim();
 const wordsIn = (each) => each - 2 * (PAD + SPOTS.x);
+const titleRoom = (words, card) => words - (card.mark ? RING + 6 : 0);
 // A column's corners, and those of a card in it, which run level with them.
 const cornersOf = (t) => ({ column: lookOf(t).box, card: nested(lookOf(t).box, PAD) });
 // What stands in the corner takes: what it links to, the dot of a new one and when it changed.
@@ -275,6 +275,7 @@ const wordsFor = (words, isBold) => (isBold ? words / MEDIUM : words);
 // With nobody on it and nothing said of it, that corner would be a line of its own under the title. It shares the title's last one where that leaves
 // room, and it's in the same corner either way. `last` is how wide that line is.
 const isShared = (its, lines, last, words) =>
+  !its.showKind &&
   !its.person &&
   !its.note &&
   !its.hasStep &&
@@ -287,7 +288,8 @@ const tallOf = (card, lines, last, words) =>
   (card.number ? NUMBER : 0) +
   Math.min(lines, SPOTS.titles) * SPOTS.line +
   (card.note ? SPOTS.note : 0) +
-  (isShared({ ...card, link: cornerLink(card), picture: null }, lines, last, words) || (card.hasStep && !card.person)
+  (isShared({ ...card, link: cornerLink(card), picture: null }, lines, last, words) ||
+  (card.hasStep && !card.person && !card.showKind)
     ? 0
     : SPOTS.gap + SPOTS.foot) +
   (card.hasStep ? BUTTON : 0) +
@@ -302,14 +304,14 @@ function drawCard(t, card, its, { mark, each, board, view }) {
   const { x, top, low, titles, foot, gap } = SPOTS,
     { card: fill, over, press: pressed, loud: loudFill } = lookOf(t).lane,
     box = cornersOf(t).card,
-    { id, open, isNew, gone, person, app, quiet, menu, press, inside, main, behind, wears, state, step, toldWhen } =
-      its,
+    { id, open, isNew, gone, person, kind, menu, press, inside, main, behind, wears, state, step, toldWhen } = its,
     { loud = false, quiet: isOver = false } = MARKS[mark] ?? {},
     does = gone ? behind?.() : main?.(),
     link = does ? null : its.link, // It's where that goes.
     isBold = isNew || loud,
     words = wordsIn(each),
-    room = wordsFor(words, isBold),
+    symbol = state ?? card.mark,
+    room = wordsFor(titleRoom(words, card), isBold),
     all = board.linesOf(card.title, room),
     isCut = all.length > titles,
     folds = t.motion.folds.has(id),
@@ -317,27 +319,42 @@ function drawCard(t, card, its, { mark, each, board, view }) {
     first = isCut && !shows ? wordLines(card.title, LEAD, room, titles) : all.slice(0, titles),
     ink = gone ? t.dim : isOver && !isNew && !open ? t.muted : t.foreground,
     note = firstLine(its.note),
+    hasFoot = kind || (person && !shows),
     shares =
       !gone &&
       isShared(
         {
           person,
+          showKind: card.showKind,
           note: its.note,
           priority: card.priority,
           link,
           isNew,
           when: card.when,
-          from: card.from,
+          from: its.from,
           hasStep: does,
         },
         all.length,
         drawnPx(all.at(-1), LEAD) * (isBold ? MEDIUM : 1),
         words,
       );
-  const title = (line) =>
+  const titleLine = (line) =>
     lineOf(line, LEAD)
       .when(isBold, (e) => e.font_medium())
       .text_color(ink);
+  const title = (line, i) =>
+    symbol
+      ? h_flex()
+          .items_center()
+          .gap(6)
+          .child(
+            div()
+              .w(RING)
+              .flex_none()
+              .children(i === 0 ? [stateMark(t, symbol, true)] : []),
+          )
+          .child(titleLine(line))
+      : titleLine(line);
   const short = () =>
     h_flex().h(SPOTS.note).gap(6).items_center().text_color(t.muted).child(div().min_w(0).truncate().child(note));
   const corner = () => [
@@ -358,13 +375,13 @@ function drawCard(t, card, its, { mark, each, board, view }) {
         ]
       : []),
     ...(isNew ? [unreadDot(t, id)] : []),
-    ...(card.when && !(toldWhen && shows)
+    ...(step || (card.when && !(toldWhen && shows))
       ? [
           h_flex()
             .flex_none()
             .whitespace_nowrap()
             .text_color(t.dim)
-            .child(figures(edgeOf(card), TEXT)),
+            .child(figures(step ?? edgeOf({ when: card.when, from: its.from }), TEXT)),
         ]
       : []),
   ];
@@ -394,8 +411,8 @@ function drawCard(t, card, its, { mark, each, board, view }) {
     .children(
       first.map((line, i) =>
         shares && i === first.length - 1
-          ? h_flex().h(SPOTS.line).gap(6).items_center().child(title(line).flex_1().min_w(0)).children(corner())
-          : title(line),
+          ? h_flex().h(SPOTS.line).gap(6).items_center().child(title(line, i).flex_1().min_w(0)).children(corner())
+          : title(line, i),
       ),
     )
     .child(
@@ -404,14 +421,17 @@ function drawCard(t, card, its, { mark, each, board, view }) {
         .min_h(note ? SPOTS.note : 0) // What it says opens out of this line, so nothing under it moves up first.
         .children(
           shows
-            ? t.motion.folded(id, open, () => [...all.slice(titles).map(title), v_flex().pt(4).children(inside())])
+            ? t.motion.folded(id, open, () => [
+                ...all.slice(titles).map((line, i) => title(line, titles + i)),
+                v_flex().pt(4).children(inside()),
+              ])
             : note
               ? [short()]
               : [],
         ),
     )
     .children(
-      shares || (does && !(person && !shows)) || (toldWhen && shows && !corner().length) // Open, who has it is over what they said, so the time stands beside the button.
+      shares || (!hasFoot && (does || (toldWhen && shows && !corner().length)))
         ? []
         : [
             h_flex()
@@ -437,25 +457,8 @@ function drawCard(t, card, its, { mark, each, board, view }) {
                         ]
                       : [],
                   )
-                  .children(person && !shows ? named(t, person, app ? [{ name: person, app }] : []) : [])
-                  .children(
-                    state && !shows // Open, the line over what came of it says who has it.
-                      ? [
-                          div()
-                            .ml(person ? 6 : 0)
-                            .flex_none()
-                            .child(stateMark(t, state, true)),
-                        ]
-                      : [],
-                  )
-                  .children(
-                    step && !shows ? [div().ml(6).flex_none().whitespace_nowrap().text_color(t.dim).child(step)] : [],
-                  )
-                  .children(
-                    quiet && !state && !shows && fitsBeside(person, quiet, words - (step ? 6 + textPx(step, TEXT) : 0))
-                      ? [div().ml(6).flex_none().whitespace_nowrap().text_color(t.dim).child(quiet)]
-                      : [],
-                  ),
+                  .children(kind ? [div().min_w(0).truncate().child(kind)] : [])
+                  .children(person && !shows ? named(t, person, []) : []),
               )
               .children(corner()),
           ],
@@ -466,17 +469,12 @@ function drawCard(t, card, its, { mark, each, board, view }) {
             h_flex()
               .items_start()
               .child(div().flex_1().min_w(0).child(does))
-              .children(
-                (person && !shows) || gone ? [] : [h_flex().h(ROW).mt(8).gap(6).items_center().children(corner())],
-              ),
+              .children(hasFoot || gone ? [] : [h_flex().h(ROW).mt(8).gap(6).items_center().children(corner())]),
           ]
         : [],
     )
     .children(its.rest ? t.motion.folded(`${id}-low`, open && !gone, its.rest) : []);
 }
-// Its character's name after its task's, where both have room beside the rest of the foot.
-const fitsBeside = (person, quiet, words) =>
-  ICON + 4 + textPx(person, TEXT) + 6 + textPx(quiet, TEXT) + 2 * 6 + SPOTS.foot + WHEN <= words;
 
 // ---- the columns
 
@@ -497,11 +495,11 @@ function filled(board, { id, of = id, columns, cards }) {
 
 // How many columns stand in the board's room, and how wide each is. One more than there were makes none narrower while you have a card open, which you
 // can be writing on: the last one goes past the edge till you shut it.
-function laidOut(board, of, { room, beyond }, many, hasOpen) {
+function laidOut(board, of, { room, beyond, across }, many, hasOpen) {
   const { kept } = board;
   if (hasOpen && kept?.of === of && kept.room === room && many > kept.many)
     return { each: kept.each, whole: Math.max(1, Math.min(many, Math.floor((room + GAP) / (kept.each + GAP)))) };
-  return (board.kept = { of, room, many, ...columnsIn(room, beyond, many) });
+  return (board.kept = { of, room, many, ...columnsIn(room, beyond, many, across) });
 }
 // Which column the board goes by: the one with the card you opened last, wherever that goes, and as you come here the one with what needs you.
 function standsBy(board, view, shown, card) {
@@ -583,20 +581,21 @@ function emptyLine(t, empty, room) {
 function columnOf(board, view, source, { id: own, name, mark, aside, cards, most = Infinity }, { each, rest }) {
   const id = `${source.id}-${own}`, // Two lists can both have a "done".
     words = wordsIn(each),
-    room = wordsFor(words, MARKS[mark]?.loud),
+    roomFor = (card) => wordsFor(titleRoom(words, card), card.isNews || MARKS[mark]?.loud),
     guess = (card) => {
-      const key = `${room} ${card.title}`,
+      const room = roomFor(card),
+        key = `${room} ${card.title}`,
         // One nobody has seen yet is measured as it comes into sight: a few hundred at once take longer than a draw has.
         all = board.lines.get(key),
-        px = pxOf(card.title) * (words / room);
+        px = pxOf(card.title);
       return all
-        ? tallOf(card, all.length, drawnPx(all.at(-1), LEAD) * (words / room), words)
-        : tallOf(card, Math.max(1, Math.ceil(px / words)), px % words, words);
+        ? tallOf(card, all.length, drawnPx(all.at(-1), LEAD) * (titleRoom(words, card) / room), words)
+        : tallOf(card, Math.max(1, Math.ceil(px / room)), px % room, words);
     };
   let asks = 0,
     first = 0;
   for (; first < cards.length; first++) {
-    board.linesOf(cards[first].title, room);
+    board.linesOf(cards[first].title, roomFor(cards[first]));
     const next = guess(cards[first]);
     if ((asks + next > rest || first >= most) && first >= LEAST_SHOWN && cards.length - first > 1) break;
     asks += next;

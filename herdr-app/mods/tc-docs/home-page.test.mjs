@@ -48,6 +48,21 @@ const agent = (name, state, more = {}) => ({
   ...more,
 });
 const work = (agents = [], loose = []) => ({ agents, loose });
+const HOUR = 3_600_000;
+// What you asked for, as the log gives it.
+const want = (number, stands, ago = 2 * HOUR, more = {}) => ({
+  id: `ask-${number}`,
+  number,
+  stands,
+  title: `Ask ${number}`,
+  more: "",
+  by: "",
+  links: [],
+  asked: Date.now() - 9 * HOUR,
+  at: Date.now() - ago,
+  went: Date.now() - ago,
+  ...more,
+});
 const CLEAR = { open: 0, older: 0, quiet: { kind: "clear", says: "Nothing needs you" }, items: [] };
 const asks = (items, more = {}) => ({ open: items.length, older: 0, quiet: null, items, ...more });
 const doc = (n) => ({
@@ -178,7 +193,7 @@ test("Today stands over the side column as the day by its hours with a few numbe
   assert.equal(quiet.at("section-today"), null, "unpinned");
 });
 
-test("with no side column beside the headline only the way to Today is at its end, and a board leaves it where a list has it", async () => {
+test("a narrow list links to Today in the headline, and Board puts Today under the requests", async () => {
   const noon = new Date(2026, 11, 24, 12).getTime(),
     at = (width) => mod({ ...withToday(asks([doc(1)]), work()), now: noon, entries: [tookIn(42, noon - 2)], width }),
     { request } = await import("../../shared/pages.js"),
@@ -187,13 +202,17 @@ test("with no side column beside the headline only the way to Today is at its en
   assert.equal(narrow.at("section-today"), null);
   narrow.click("today-doc");
   assert.equal(request().path, TODAY_PATH);
-  const board = await at(1500);
-  board.click("asked-as-board");
-  assert.equal(board.at("today-doc"), null);
-  assert.match(text(board.at("home-side-0")), /^TodayOpen.*1live42mto ship$/);
+  for (const width of [1500, 700, 400]) {
+    const board = await at(width);
+    board.click("asked-as-board");
+    assert.equal(board.at("today-doc"), null);
+    const main = board.at("home-main");
+    assert.ok(find(main, "section-today"), `Today is in the main column at ${width}`);
+    assert.match(text(main), /Your requests.*TodayOpen.*1live42mto ship/);
+  }
 });
 
-test("switching between the list, the board and the timeline moves and draws nothing else", async () => {
+test("Board takes the page for three columns and a peek of Finished, List and Timeline return to their layout", async () => {
   for (const width of [1490, 1040, 700]) {
     const page = await mod({
         ...withToday(asks([doc(1)]), work()),
@@ -212,7 +231,18 @@ test("switching between the list, the board and the timeline moves and draws not
       was = around();
     for (const id of ["board", "timeline", "list", "board"]) {
       page.click(`asked-as-${id}`);
-      assert.deepEqual(around(), was, `${id} at ${width}`);
+      if (id !== "board") {
+        assert.deepEqual(around(), was, `${id} at ${width}`);
+        continue;
+      }
+      page.draw();
+      const {
+        strip,
+        lies: { left, room },
+      } = page.it.board;
+      assert.ok(room >= width - 2 * left - 1 && left <= 76, `uses the page at ${width}`);
+      assert.equal(strip.whole, width === 700 ? 2 : 3);
+      assert.ok(strip.whole * strip.pitch < width - left, "the next column peeks in");
     }
   }
 });
@@ -1390,7 +1420,6 @@ test("a doc that lost its verdict line, or is read half written, keeps its card 
 
 // ---- the lists under the cards
 
-const HOUR = 3_600_000;
 const at = (ago, hour) => new Date(Date.now()).setHours(hour, 0, 0, 0) - ago * 24 * HOUR;
 // Something that went wrong today and is no push.
 const broke = (id, more = {}) => ({
@@ -2474,20 +2503,7 @@ test("every color on the page is one Herdr can read, on each day of the week, in
   assert.deepEqual([...wrong], []);
 });
 
-// What you asked for, as the log gives it. The last look was an hour ago.
-const want = (number, stands, ago = 2 * HOUR, more = {}) => ({
-  id: `ask-${number}`,
-  number,
-  stands,
-  title: `Ask ${number}`,
-  more: "",
-  by: "",
-  links: [],
-  asked: Date.now() - 9 * HOUR,
-  at: Date.now() - ago,
-  went: Date.now() - ago,
-  ...more,
-});
+// The last look was an hour ago.
 const LOOKED = { "home.looked": JSON.stringify({ since: Date.now() - HOUR, at: Date.now() }) },
   titles = (page) =>
     findAll(page.at("section-asked"), (n) => /^asked-\d+$/.test(n.elementId ?? "")).map((n) =>
@@ -4828,6 +4844,39 @@ test("with one project shown, Home has its cards, agents and rows, still counts 
 // Two projects under the lane Projects, dotfiles alone in Setup, and something in none, as most days have.
 const inLanes = (only, more = {}) =>
   projects(["shop", "billing", "dotfiles"], only, { bare: ["Everyday"], names: { nav: "shop" }, ...more });
+
+test("Board and List show just the chosen project's requests and counts, and All brings both back", async () => {
+  const page = await mod({
+    ...shared(CLEAR, work(), projects(["shop", "billing"])),
+    localStorage: opened("next"),
+    asked: [
+      want(1, "needs-you", HOUR, { project: "shop" }),
+      want(2, "next", HOUR, { project: "billing" }),
+      want(3, "needs-you", HOUR, { project: "billing" }),
+      want(4, "next", HOUR, { project: "shop" }),
+      want(5, "next", HOUR, { project: "shop" }),
+    ],
+  });
+  for (const mode of ["board", "list"]) {
+    page.click(`asked-as-${mode}`);
+    for (const [only, items, next] of [
+      ["shop", [1, 4, 5], 2],
+      ["billing", [2, 3], 1],
+      [null, [1, 2, 3, 4, 5], 3],
+    ]) {
+      host.state.shared["tc.projects.only"] = only;
+      const section = page.at("section-asked");
+      assert.deepEqual(
+        [1, 2, 3, 4, 5].filter((i) => find(section, `asked-${i}`)),
+        items,
+        `${mode} in ${only}`,
+      );
+      assert.ok(text(section).includes(`${items.length} open`));
+      assert.ok(text(section).includes(`Not started${next}`));
+      assert.ok(text(section).includes(`Needs you${items.length - next}`));
+    }
+  }
+});
 
 test("a lane shows what's in its projects, Everyday what's in none, and the rest that needs you is a press away", async () => {
   const pull = (id, repo) => ({

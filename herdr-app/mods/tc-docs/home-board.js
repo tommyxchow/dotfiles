@@ -40,11 +40,14 @@ export const askedAs = (other) => {
 };
 export const keepAskedAs = (id) => localStorage.setItem(KEPT, id);
 
-// How a page lies with a board on it, from `layoutOf`: as with a list, so nothing around it moves as you switch. `board` is { left, room, beyond }. It has
-// the wide column, and beside nothing it goes sideways to both edges of the page.
+// Your requests take the page, with three columns and the next one's edge. A second list keeps the list layout.
 export const boardAt = (at, width) => ({
   ...at,
-  board: { room: at.main, ...(at.two ? { left: 0, beyond: 0 } : { left: at.left, beyond: width - at.left - at.main }) },
+  board: {
+    room: at.main,
+    across: at.wideBoard ? 3 : Infinity,
+    ...(at.two ? { left: 0, beyond: 0 } : { left: at.left, beyond: width - at.left - at.main }),
+  },
 });
 
 // The heading, the same over each of them, with the switch at the right edge of what's under it. After the words is what the one that's up has to go

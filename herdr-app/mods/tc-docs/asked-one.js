@@ -169,14 +169,17 @@ export function fromDay(ask, now) {
 }
 
 // How the session on one stands when it isn't at work: it can wait for you with its request still being worked on.
-export function stuckOf(view, name) {
-  const { state } = view.crew?.all.find((agent) => agent.name === name) ?? {};
-  return state === "blocked" || state === "waiting" ? state : null;
-}
+export const stuckState = (state) => (state === "blocked" || state === "waiting" ? state : null);
+export const stuckOf = (view, name) => stuckState(view.crew?.all.find((agent) => agent.name === name)?.state);
 
 // What came of one as the line over it says it (shared/two-parts.js), and `quiet`, what stands there while there's nothing to read yet. `facts`
 // are from `standsNow`, with `isTurn` where nobody is at it just now.
-export function replyOf(ask, view, { its, project, check, waits, isTurn = false }, now = Date.now()) {
+export function replyOf(
+  ask,
+  view,
+  { its, project, check, waits, isTurn = false, stuck = stuckOf(view, ask.by) },
+  now = Date.now(),
+) {
   const { stands, by, went, at } = ask,
     whom = by ? called(by, its?.address) : null,
     app = by ? (dressedAs(its?.program, its?.address) ?? wornIn(view.log.apps?.names.get(by.toLowerCase()), by)) : null,
@@ -198,7 +201,7 @@ export function replyOf(ask, view, { its, project, check, waits, isTurn = false 
         within: placeOf(project),
         went,
         at,
-        stuck: isTurn ? "turn" : stuckOf(view, by),
+        stuck: isTurn ? "turn" : stuck,
         check: check && checkSays(check),
         isOwn: Boolean(ask.before),
         first,
