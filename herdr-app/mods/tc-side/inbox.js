@@ -1518,7 +1518,7 @@ export class Inbox {
   // two thirds, since you asked to see it and it closes by itself.
   // The most each takes: { own, past, reads }, what waits, Decided and what's worth a read.
   most() {
-    const reads = this.reads.docs.length ? this.reads.least(true) : 0, // As tall as it is open, or it'd take the rest from a full list at the press.
+    const reads = this.reads.docs.length ? this.reads.least() : 0,
       past = this.pastLeast(),
       waits = HEAD_PX + this.tall() + (past || reads ? 1 : END_PX),
       both = this.split.below(),
@@ -2966,7 +2966,7 @@ export class Inbox {
     const reads = this.reads.docs.length > 0;
     const box = {
       width,
-      high: HEAD_PX + (this.past.rows || reads ? this.pastLeast() + (reads ? this.reads.least(false) : 0) : END_PX - 1),
+      high: HEAD_PX + (this.past.rows || reads ? this.pastLeast() + (reads ? this.reads.least() : 0) : END_PX - 1),
       x: SIDES_PX / 2 + ICON / 2 + (this.checkLeads(this.answers()) ? 0 : ICON + GAP + TITLE_PX + 6), // The check's middle, wherever it stands.
       y: 1 + FIRST_TOP + ROW / 2,
     };

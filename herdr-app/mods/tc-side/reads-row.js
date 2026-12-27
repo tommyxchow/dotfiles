@@ -80,14 +80,13 @@ export class ReadsRow {
     this.stays = since + UNDO_MS;
     cx?.timer.after(this.stays - Date.now(), (cx) => cx.notify());
   }
-  // The room over it closed: it looks like the lines that fold over it then, so it stands as the next of them (`overLine` in inbox.js).
+  // Like Decided, it stays on the next line while its rows fold underneath it (`overLine` in inbox.js).
   get over() {
     const { rows, over } = this.inbox.past;
     return rows ? 0 : over;
   }
-  // How tall it is without its rows. Open it's a heading, with a heading's room over it, which it has until it has closed.
-  least(open = this.open || this.folding) {
-    return (open ? HEADING_TOP : this.over) + ROW + HEADING_BOTTOM + UNDER;
+  least() {
+    return this.over + ROW + HEADING_BOTTOM + UNDER;
   }
   // How much of the Inbox's height it takes.
   tall() {
@@ -112,8 +111,6 @@ export class ReadsRow {
         .flex_none()
         .max_h(most)
         .overflow_hidden()
-        // What it has more of open, which comes and goes with its rows.
-        .children([inbox.motion?.part(READS_FOLD, "reads-over", open)?.gap(HEADING_TOP - this.over)].filter(Boolean))
         .child(
           heading(t, "reads", TITLE, {
             label: lookOf(t).faint,

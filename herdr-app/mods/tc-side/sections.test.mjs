@@ -9821,28 +9821,35 @@ test("Reads stays as you left it, opens a doc, and isn't there while something w
   assert.equal(row("section-reads"), null, "nothing worth reading");
 });
 
-test("Reads closed stands as one more line that folds, and open it has a heading's room, with the Inbox as much taller", async () => {
+test("Reads stays on the next line throughout both folds, and only its rows change the Inbox's height", async (t) => {
+  const { setStill, isStill } = await import("../../shared/motion.js"),
+    was = isStill();
+  t.after(() => setStill(was));
   for (const lately of [[], [{ row: "#3", id: "3", at: Date.now() }]]) {
     const { row, cx, side } = await inbox({ entries: () => [], none: true, shared: { "tc.docs.reads": READS } }),
       { inbox: own } = side,
       look = () => {
         own.lately = lately;
-        const over = style(row("section-reads"), "mt") + (style(row("reads-over-gap-0"), "h") ?? 0);
-        return [over, own.need() - own.tall(own.reads.laid)];
+        const [first] = kids(row("reads-part"));
+        assert.equal(first.elementId, "section-reads");
+        assert.equal(style(first, "mt"), 0);
+        return own.need() - own.tall(own.reads.laid);
       };
-    const settle = () => {
-      for (let i = 0; i < 3; i++) (look(), cx.after.splice(0).forEach((fn) => fn(cx)));
-    };
-    const [closed, tall] = look();
-    assert.equal(closed, 0);
+    const closed = look();
     assert.equal(Boolean(row("section-decided")), lately.length > 0);
-    tap(row("section-reads"), cx);
-    assert.equal(look()[0], 0, "it moves with its rows, and not at once");
-    settle();
-    assert.deepEqual(look(), [8, tall + 8]);
-    tap(row("section-reads"), cx);
-    settle();
-    assert.deepEqual(look(), [closed, tall]);
+    for (const still of [false, true]) {
+      setStill(still);
+      for (const open of [true, false]) {
+        tap(row("section-reads"), cx);
+        assert.equal(look(), closed);
+        assert.equal(own.reads.folding, !still);
+        cx.frames();
+        assert.equal(look(), closed);
+        cx.after.splice(0).forEach((fn) => fn(cx));
+        assert.equal(look(), closed);
+        assert.equal(Boolean(row("reads-fold")), open);
+      }
+    }
   }
 });
 
