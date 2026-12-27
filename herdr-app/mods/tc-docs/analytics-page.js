@@ -526,6 +526,7 @@ export class AnalyticsPage {
             ? [
                 h_flex()
                   .justify_between()
+                  .pb(6) // As far over its rows as the names over the lists below.
                   .child(this.label(t, period === "month" ? "A week on average" : " "))
                   .children(SAYS ? [div().w(SAYS).child(this.label(t, "Most weeks"))] : []),
               ]
