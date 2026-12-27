@@ -105,7 +105,7 @@ When the `shadcn` skill or its docs say `npx shadcn@latest`, run the project's i
 
 A picture I pick from or compare, like directions, a before and after, or a worker's report, follows one standard:
 
-- **Draw it with `node ~/.claude/skills/uat/picture.mjs <spec> <out.png>`, never a label script or a page of your own**, a sketch aside, however small the change. The top of that file shows a spec and what to give it for each kind of picture, and the script picks the layout and sizes. A change to an existing Herdr panel is drawn by the panel itself in a private window, and that photo goes in as a panel.
+- **Draw it with `node ~/.claude/skills/uat/picture.mjs <spec> <out.png>`, never a label script or a page of your own**, a sketch aside, however small the change. Before sharing the doc, run `node ~/.claude/skills/uat/picture.mjs --check <doc.md>` and redraw what it lists. The top of that file shows a spec and what to give it for each kind of picture, and the script picks the layout and sizes. A change to an existing Herdr panel is drawn by the panel itself in a private window, and that photo goes in as a panel.
 - Before and after show the same content at the same crop. Each cap is `Before` or `After` plus at most a few words, like `After, light`.
 - Each thing that changed gets a mark whose box goes around the thing itself, with one short note in the legend. A picture of options needs none when their names say it. When a gap or a size is what the picture is about, and only then, `measure` draws it with its number, like 4px.
 - A whole screen shows where the change is, and a close-up in the row under it shows what it is.

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { noteIn } from "../../../../herdr-app/mods/tc-docs/close-up.mjs";
 import { isLightCopy } from "../../../../herdr-app/shared/markdown.js";
@@ -43,6 +45,35 @@ test("a picture is written at twice its size, dark and light, each with a check 
   assert.deepEqual(warnings, []);
   for (const file of [out, light]) assert.deepEqual(await pngSize(file), [width * 2, height * 2]);
   for (const file of checks) assert.deepEqual(await pngSize(file), [width, height]);
+  await clear(checks);
+});
+
+test("--check lists only unstamped and missing local pictures with their doc lines", async () => {
+  const doc = path.join(dir, "plan.md");
+  const check = async (text) => {
+    await writeFile(doc, text);
+    const script = fileURLToPath(new URL("./picture.mjs", import.meta.url));
+    const result = spawnSync(process.execPath, [script, "--check", doc], { encoding: "utf8" });
+    assert.equal(result.stderr, "");
+    return [result.status, result.stdout.trim()];
+  };
+  assert.deepEqual(
+    await check("![clip](a.mp4) ![](https://example.org/a.png)\n```\n![](example.jpg)\n```\n`![](sample.png)`"),
+    [0, ""],
+  );
+  const out = path.join(dir, "drawn.png");
+  const { light, checks } = await drawPicture(await spec("drawn"), out);
+  const drawn = [out, light, ...checks].map((file) => `![](${path.relative(dir, file)})`).join("\n");
+  assert.deepEqual(await check(drawn), [0, ""]);
+  const png = await readFile(out);
+  const start = png.indexOf("tEXt") - 4;
+  assert.ok(start > 0);
+  const raw = Buffer.concat([png.subarray(0, start), png.subarray(start + 12 + png.readUInt32BE(start))]);
+  assert.deepEqual(decodePng(raw), decodePng(png));
+  await writeFile(path.join(dir, "raw.png"), raw);
+  const [status, listed] = await check(`# Report\n\n![](raw.png) ![](lost.JPG)\n${drawn}`);
+  assert.equal(status, 1);
+  assert.deepEqual(listed.split(/\r?\n/), ["3: raw.png (no stamp)", "3: lost.JPG (missing)"]);
   await clear(checks);
 });
 
@@ -265,7 +296,11 @@ test("it says when a mark has nothing in it or no box, and when a photo is too s
     (await say("rooms", { rows: [["Kitchen", "Hall"].map((cap) => ({ img: "far.png", cap }))] })).join(),
     /To look at each for itself, put it in the doc on its own, at full width\.$/,
   );
-  assert.deepEqual(await say("close", { rows: [pair, [{ img: "far.png", crop: [80, 200, 400, 100] }]] }), []);
+  const close = await say("close", { rows: [pair, [{ img: "far.png", crop: [80, 200, 400, 100] }]] });
+  assert.equal(close.length, 1);
+  assert.match(close[0], /mark/i);
+  const sized = [pair[0], { ...pair[1], measure: [["down", 50, 20, 8]] }];
+  assert.ok(!(await say("sized", { rows: [sized] })).some((one) => /no marks/.test(one)), "a size drawn says it too");
   await clear(photo.checks);
 });
 

@@ -3,6 +3,7 @@
 // standard asks for, so every session's look the same and none lays out its own.
 //
 //   node picture.mjs <spec.mjs> <out.png> [phone]
+//   node picture.mjs --check <doc.md>   lists missing or unstamped pictures by line
 //
 // `phone` draws the same spec on a narrow page, for a picture sent while I'm on my phone.
 //
@@ -820,16 +821,54 @@ const PLACES = `(() => {
   };
 })()`;
 
-// The PNG with `note` in it, in a chunk of text of its own, which whatever shows a picture skips. Docs reads it
-// (herdr-app/mods/tc-docs/close-up.mjs).
-export function withNote(png, note) {
-  const body = Buffer.concat([Buffer.from("iTXtherdr\0\0\0\0\0", "latin1"), Buffer.from(JSON.stringify(note))]),
-    length = Buffer.alloc(4),
-    sum = Buffer.alloc(4),
-    first = 33; // After the header every PNG starts with.
+function chunk(body) {
+  const length = Buffer.alloc(4),
+    sum = Buffer.alloc(4);
   length.writeUInt32BE(body.length - 4);
   sum.writeUInt32BE(crc32(body));
-  return Buffer.concat([png.subarray(0, first), length, body, sum, png.subarray(first)]);
+  return Buffer.concat([length, body, sum]);
+}
+
+const stamp = chunk(Buffer.from("tEXtSoftware\0picture.mjs"));
+
+function afterHeader(png, ...chunks) {
+  const first = 33; // After the header every PNG starts with.
+  return Buffer.concat([png.subarray(0, first), ...chunks, png.subarray(first)]);
+}
+
+// Keep the note first: Docs recognizes light copies by its position. Other callers add notes to raw photos.
+export function withNote(png, note, ...extra) {
+  const body = Buffer.concat([Buffer.from("iTXtherdr\0\0\0\0\0"), Buffer.from(JSON.stringify(note))]);
+  return afterHeader(png, chunk(body), ...extra);
+}
+
+function hasStamp(png) {
+  if (png.toString("latin1", 0, 8) !== "\x89PNG\r\n\x1a\n") return false;
+  for (let at = 8; at + 12 <= png.length; at += 12 + png.readUInt32BE(at)) {
+    if (png.subarray(at, at + stamp.length).equals(stamp)) return true;
+    if (png.toString("ascii", at + 4, at + 8) === "IEND") break;
+  }
+  return false;
+}
+
+async function checkDoc(doc) {
+  const { imagesIn, outsideCode, resolvePath } = await import("../../../../herdr-app/shared/markdown.js");
+  const lines = (await readFile(doc, "utf8")).split(/\r?\n/);
+  const from = path.resolve(doc).replaceAll("\\", "/");
+  for (const i of outsideCode(lines, null, true)) {
+    for (const [, , angle, src] of imagesIn(lines[i])) {
+      const name = (angle ?? src).trim();
+      const file = resolvePath(name, from);
+      if (!file || file.startsWith("//") || !/\.(png|jpe?g)$/i.test(file)) continue;
+      const png = await readFile(file).catch((error) => {
+        if (error.code === "ENOENT" || error.code === "ENOTDIR") return null;
+        throw error;
+      });
+      if (png && hasStamp(png)) continue;
+      console.log(`${i + 1}: ${name} (${png ? "no stamp" : "missing"})`);
+      process.exitCode = 1;
+    }
+  }
 }
 
 // The light copy's place, and whether what's there is one: its note opens with these words, which Docs looks for too
@@ -975,7 +1014,7 @@ async function saveCard(spot, photos, folder, of, shoot, groundOf) {
   // Only its own files go, and card.json first, so a save that stops halfway leaves no picture rather than half of one.
   for (const name of ["card.json", "light-big.png", "light-small.png"])
     await rm(path.join(folder, name), { force: true });
-  for (const [name, png] of taken) await writeFile(path.join(folder, name), png);
+  for (const [name, png] of taken) await writeFile(path.join(folder, name), afterHeader(png, stamp));
   const size = ({ width, height }) => [width, height];
   await writeFile(
     path.join(folder, "card.json"),
@@ -1086,7 +1125,7 @@ export async function drawPicture(specFile, out, { chrome, fonts, opened, page =
     const shoot = async (to, deviceScaleFactor) => {
       await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor, mobile: false });
       const { data } = await cdp.send("Page.captureScreenshot", { format: "png" }, 60000);
-      if (to) await writeFile(to, Buffer.from(data, "base64"));
+      if (to) await writeFile(to, afterHeader(Buffer.from(data, "base64"), stamp));
       return data;
     };
     if (spec.rows.flat().some((p) => p.marks?.length || p.measure?.length)) {
@@ -1162,7 +1201,7 @@ export async function drawPicture(specFile, out, { chrome, fonts, opened, page =
     for (const [theme, to] of Object.entries({ ...(mine && { light }), dark: out })) {
       await cdp.evaluate(`document.documentElement.dataset.theme = "${theme}"`);
       const png = Buffer.from(await shoot(null, 2), "base64");
-      taken.unshift([to, withNote(png, theme === "light" ? { theme, ...note } : note)]);
+      taken.unshift([to, withNote(png, theme === "light" ? { theme, ...note } : note, stamp)]);
       await shoot(checkCopy(to), 1);
     }
     // The light one is there first, since Docs looks for it as soon as it finds the other.
@@ -1209,6 +1248,13 @@ export async function drawPicture(specFile, out, { chrome, fonts, opened, page =
       warnings.push(
         `${far.map((p) => `"${p.say}"`).join(", ")} ${far.length > 1 ? "are" : "is"} drawn at ${Math.round(Math.min(...far.map((p) => p.real)) * 100)}% of real size, so the words can't be read. Crop to what matters, or add a row with a close-up of it.${alone}`,
       );
+    const compared = spec.rows.flat().filter((p) => /^(before|after)\b/i.test(p.cap));
+    if (
+      compared.some((p) => /^before\b/i.test(p.cap)) &&
+      compared.some((p) => /^after\b/i.test(p.cap)) &&
+      !compared.some((p) => p.marks?.length || p.measure?.length)
+    )
+      warnings.push("Before and After have no marks. Mark what changed.");
     if (height > TWO_SCREENS)
       warnings.push(`It is ${height}px tall, past two screens (${TWO_SCREENS}px), so split it by screen.`);
     return {
@@ -1239,25 +1285,27 @@ export function cardSays({ folder, saved, before, why = null }) {
     : "No picture saved for your card on Home, since the spec has no `card` line. The top of picture.mjs says how to add one.";
 }
 
-if (isMain(import.meta.url)) {
+async function main() {
   const [spec, out, ...how] = process.argv.slice(2);
-  if (!spec || !out || how.some((word) => word !== "phone")) {
+  if (spec === "--check" && out && !how.length) return checkDoc(out);
+  if (!spec || !out || spec === "--check" || how.some((word) => word !== "phone")) {
     console.error(
-      "usage: node picture.mjs <spec.mjs> <out.png> [phone]\nIt writes the light copy too. The top of picture.mjs says what a spec holds.",
+      "usage: node picture.mjs <spec.mjs> <out.png> [phone]\n       node picture.mjs --check <doc.md>\nIt writes the light copy too. The top of picture.mjs says what a spec holds.",
     );
     process.exit(2);
   }
-  try {
-    const { light, checks, width, height, card, warnings } = await drawPicture(spec, out, {
-      page: how.includes("phone") ? PHONE : PAGE,
-    });
-    console.log(
-      `${[out, light].filter(Boolean).join("\n")}\n(${width * 2}x${height * 2})\nCheck these copies (${width}x${height}): ${checks.join(" ")}`,
-    );
-    console.log(cardSays(card));
-    for (const warning of warnings) console.error(`WARN ${warning}`);
-  } catch (error) {
+  const { light, checks, width, height, card, warnings } = await drawPicture(spec, out, {
+    page: how.includes("phone") ? PHONE : PAGE,
+  });
+  console.log(
+    `${[out, light].filter(Boolean).join("\n")}\n(${width * 2}x${height * 2})\nCheck these copies (${width}x${height}): ${checks.join(" ")}`,
+  );
+  console.log(cardSays(card));
+  for (const warning of warnings) console.error(`WARN ${warning}`);
+}
+
+if (isMain(import.meta.url))
+  await main().catch((error) => {
     console.error(`picture.mjs: ${error.message}`);
     process.exit(1);
-  }
-}
+  });
