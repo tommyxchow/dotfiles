@@ -232,6 +232,7 @@ export class Work {
     const { entries } = this.log,
       lately = ofToday(entries, now);
     if (this.lately === lately) return;
+    const byName = (entry) => entry.by.toLowerCase();
     // A board name without a destination can't identify the worker. A decision's title can cover several replies,
     // so leave the whole entry in Activity if any of them can't be attributed.
     this.did = Map.groupBy(
@@ -239,17 +240,17 @@ export class Work {
         ({ by, kind, answers }) =>
           by && !(kind === "decided" && answers?.some(({ id, key, who, to }) => !to && (who || key === `board-${id}`))),
       ),
-      (entry) => entry.by.toLowerCase(),
+      byName,
     );
     // How each one's work last came out, whichever day that was. What else it did since, like leaving a doc, doesn't undo it.
     this.went = Map.groupBy(
       entries.filter((entry) => entry.by && ["shipped", "wrong"].includes(entry.kind)),
-      (entry) => entry.by,
+      byName,
     );
     // What each one finished, any day the log has.
     this.ended = Map.groupBy(
       entries.filter((entry) => entry.by && FINISHED.has(entry.kind)),
-      (entry) => entry.by.toLowerCase(),
+      byName,
     );
     this.today = dayOf(now);
     this.shipped = shippedOn(lately, now);
@@ -298,13 +299,10 @@ export class Work {
     const row = this.owned.get(k.address) ?? null,
       plan = this.plans.get(k.address) ?? null,
       did = this.didToday(k);
-    // Another session can have had the name before this one started. One at work on another day than it shipped is on
-    // the next thing, whether or not it has said so.
+    // A later failure only counts against the same agent. One working another day is on the next thing.
     const last = this.went
-        .get(nameOf(k))
-        ?.find(
-          (entry) => entry.at >= (k.created_ms ?? 0) && (k.status !== "working" || dayOf(entry.at) === this.today),
-        ),
+        .get(nameOf(k)?.toLowerCase())
+        ?.find((entry) => this.onCard(k, entry) && (k.status !== "working" || dayOf(entry.at) === this.today)),
       label = k.labels?.[STEP_LABEL];
     // At work a good while after it shipped it's on something new, and until it says what, its last job's check isn't where that stands.
     // A push since then is the next job's own, whose line in the log comes only once its CI is done.
@@ -454,7 +452,8 @@ export class Work {
   // When it last shipped, or null.
   shippedAt(k) {
     return (
-      this.went.get(nameOf(k))?.find(({ kind, at }) => kind === "shipped" && at >= (k.created_ms ?? 0))?.at ?? null
+      this.went.get(nameOf(k)?.toLowerCase())?.find((entry) => entry.kind === "shipped" && this.onCard(k, entry))?.at ??
+      null
     );
   }
 

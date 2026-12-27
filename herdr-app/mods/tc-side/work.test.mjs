@@ -688,6 +688,92 @@ test("a name alone puts an Activity entry on neither of two agents' cards", asyn
   );
 });
 
+const shippingStates = (page) =>
+  Object.fromEntries(page.side.agents.forHome().map(({ address, state, shippedAt }) => [address, [state, shippedAt]]));
+
+test("a change with only a shared name counts once and puts neither agent on Shipped", async () => {
+  const log = [{ id: "e2", at: Date.now(), kind: "shipped", title: "The menu works", by: "nav", links: [] }],
+    workers = ["t1", "t2"].map((address) => worker("nav", { address })),
+    page = await sidebar({ workers, log });
+  for (const { address } of workers) {
+    assert.doesNotMatch(text(page.rest(address)), /The menu works|Shipped/);
+    assert.equal(page.row(`steps-${address}`), null);
+    page.away(address);
+  }
+  assert.match(text(page.row("activity-e2")), /The menu works/);
+  assert.equal(text(page.row("hq-shipped")), "1");
+  assert.deepEqual(
+    page.side.agents.forHome().map(({ state, finished, shippedAt }) => [state, finished, shippedAt]),
+    [
+      ["idle", null, null],
+      ["idle", null, null],
+    ],
+  );
+});
+
+test("a failure only supersedes success in its own project and leaves both shipping times intact", async (t) => {
+  atOne(t);
+  const { entriesIn } = await import("../../shared/activity.js"),
+    at = Date.now() - 5000,
+    line = (id, repo, kind, by, when) =>
+      JSON.stringify({ id, repo, kind, by, at: new Date(when).toISOString(), title: `Change ${id}` }),
+    log = entriesIn([
+      line("a", "APP", "shipped", "NAV", at),
+      line("b", "web", "shipped", "nav", at + 1),
+      line("c", "web", "wrong", "nav", at + 2),
+      line("d", "other", "shipped", "nav", at + 3),
+    ]),
+    workers = ["app", "web"].map((address) => worker("nav", { address, cwd: `/code/${address}` })),
+    folders = { app: { main: "/code/app" }, web: { main: "/code/web" } },
+    page = await sidebar({ workers, folders, log });
+  assert.match(text(page.rest("app")), /Shipped at/);
+  page.away("app");
+  assert.doesNotMatch(text(page.rest("web")), /Shipped|Went wrong/);
+  assert.equal(text(page.row("hq-shipped")), "3");
+  assert.deepEqual(shippingStates(page), { app: ["shipped", at], web: ["idle", at + 1] });
+  delete page.side.sections.pipeline.folders["/code/web"].main;
+  assert.deepEqual(
+    shippingStates(page),
+    { app: ["idle", null], web: ["idle", null] },
+    "an unknown checkout can't break a tie",
+  );
+});
+
+test("a shipping time tied to a terminal stays off a namesake, a renamed agent and a reused address", async () => {
+  const at = Date.now(),
+    log = [{ id: "s", at, kind: "shipped", title: "Menu", by: "nav", answers: [{ to: "t1" }] }],
+    first = worker("nav", { address: "t1", created_ms: at }),
+    second = worker("nav", { address: "t2" }),
+    page = await sidebar({ workers: [first, second], log }),
+    neither = { t1: ["idle", null], t2: ["idle", null] };
+  assert.deepEqual(shippingStates(page), { t1: ["shipped", at], t2: ["idle", null] });
+  host.state.terminals = [hq, { ...first, name: "menu" }, second];
+  assert.deepEqual(shippingStates(page), neither);
+  assert.equal(page.side.sections.work.shippedAt(first), null);
+  host.state.terminals = [hq, { ...first, created_ms: at + 1 }, second];
+  assert.deepEqual(shippingStates(page), neither);
+  assert.equal(page.side.sections.work.shippedAt(first), null);
+});
+
+test("an ambiguous older entry can't hide a real main push or change which branch failed", async () => {
+  const at = Date.now() - 35 * 60_000,
+    log = [{ id: "s", at, kind: "shipped", title: "Menu", by: "nav" }],
+    folders = { one: { made: [["mine", at / 1000]] }, two: { made: [] } };
+  for (const main of [true, false]) {
+    const workers = [
+        worker("nav", { address: "one", cwd: "/code/one", status: main ? "working" : "idle" }),
+        worker("nav", { address: "two", cwd: "/code/two" }),
+      ],
+      pushes = [push("mine", main ? "passed" : "failed", { main, branch: main ? "main" : "topic", at, pushed: at })],
+      page = await sidebar({ workers, log, folders, pushes });
+    assert.ok(page.row("step-one-shipped") ?? page.row("here-one-shipped"));
+    assert.match(text(page.rest("one")), main ? /CI passed/ : /CI failed/);
+    page.away("one");
+    assert.doesNotMatch(text(page.rest("two")), /Shipped|CI failed|Went wrong/);
+    assert.deepEqual(shippingStates(page), { one: [main ? "working" : "wrong", null], two: ["idle", null] });
+  }
+});
+
 test("only the card in the entry's repo has it, even with the same name in another case", async () => {
   const at = Date.now(),
     log = [
@@ -704,7 +790,7 @@ test("only the card in the entry's repo has it, even with the same name in anoth
     );
   assert.deepEqual(cards(), { nav: [["c"], "App plan"], t2: [["d"], "Web plan"] });
   assert.equal(side.sections.work.shipped.length, 1);
-  assert.equal(side.sections.work.shippedAt(workers[0]), at);
+  assert.equal(side.sections.work.shippedAt(workers[0]), null);
   side.sections.pipeline.folders["/code/two"].main = "/code/APP";
   assert.deepEqual(cards(), { nav: [[], undefined], t2: [[], undefined] });
   delete side.sections.pipeline.folders["/code/two"].main;
@@ -2422,7 +2508,8 @@ test("what the log says is kept until it grows or the day turns, and a draw cut 
   const log = { entries: [] },
     work = new Work({ rows: () => [] }, log, false),
     noon = new Date(2026, 11, 24, 12).getTime(),
-    k = { name: "nav", address: "t1", created_ms: 1 };
+    k = worker("nav", { address: "t1" });
+  host.reset({ terminals: [k] });
   const look = (now) => work.look(new Set(["t1"]), now);
   look(noon);
   assert.deepEqual([work.shipped.length, work.shippedAt(k)], [0, null]);
