@@ -7,6 +7,7 @@ import { v_flex } from "gpui-base";
 import { CARD_SIDE, CardParts, HoverCards, tooLong } from "./hover-card.js";
 import { askLine, asksColumn } from "./inbox-cards.js";
 import { TEXT, lookOf } from "./look.js";
+import { menuKeys } from "./menu.js";
 import { NEXT, NO_FILL, lit } from "./motion.js";
 import { pastes } from "./paste.js";
 import { pretty } from "./pretty.js";
@@ -24,6 +25,7 @@ export class TabAsks {
     this.cards.keeps = () => (this.held ? "keys" : null);
     this.cards.still = true;
     this.held = null; // The tab whose list a press holds open.
+    this.turn = 0;
     this.at = -1;
     this.handle = cx.focus_handle();
     this.had = false; // The row the arrow keys are on, and whether the list has had them.
@@ -35,16 +37,21 @@ export class TabAsks {
   // `list` it has none for now, in the same box.
   under(t, id, trigger, list, width) {
     const all = list ? [...list.rows, ...(list.others ?? [])] : [],
+      was = this.at + this.cards.before,
+      key = this.held === id && menuKeys(this, all),
       wide = Math.min(LIST_PX, width);
-    return this.cards.card(id, t, trigger, list && (() => this.drawn(t, list, all, wide)), {
+    const card = this.cards.card(id, t, trigger, list && (() => this.drawn(t, list, all, wide)), {
       width: wide,
       below: true,
-      keys: (el) => el.track_focus(this.handle).on_key_down((e, cx) => this.key(e, all, cx)),
+      keys: key && ((el) => el.track_focus(this.handle).on_key_down(key)),
       // A press on the tab itself is its own to answer.
       outside: (cx) => {
         if (!this.cards.onRow(id)) this.close(cx);
       },
     });
+    // Only now do we know whether the heading scrolls with the rows.
+    if (key && this.at >= 0 && this.at + this.cards.before !== was) this.cards.reveal(this.at);
+    return card;
   }
   // One part for each of `all`, so the arrow keys can bring it into view. The heading stays over them.
   drawn(t, { heading, rows, more }, all, width = LIST_PX) {
@@ -100,6 +107,7 @@ export class TabAsks {
     const step = { down: 1, up: -1 }[e.key];
     if (step && all.length) {
       this.at = this.at < 0 ? (step > 0 ? 0 : all.length - 1) : (this.at + step + all.length) % all.length;
+      this.rowId = all[this.at].id;
       this.cards.reveal(this.at);
     } else if (e.key === "enter" && all[this.at]) {
       this.choose(all[this.at], cx);
@@ -120,6 +128,7 @@ export class TabAsks {
       return;
     }
     this.held = id;
+    this.turn++;
     this.at = -1;
     this.had = false;
     this.cards.now(id, cx);

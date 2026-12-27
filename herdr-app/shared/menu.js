@@ -67,12 +67,27 @@ function onOff(on, t) {
     );
 }
 
+// In a menu or a tab's list the row can move or disappear between keys. Keep the highlight on
+// that row alone, and never let a previous draw's handler apply the new position to its old rows.
+export function menuKeys(menu, rows, reveal = null) {
+  if (menu.at >= 0 && rows[menu.at]?.id !== menu.rowId) {
+    menu.at = rows.findIndex((row) => row.id === menu.rowId);
+    if (menu.at >= 0) reveal?.(menu.at);
+  }
+  const turn = ++menu.turn;
+  return (e, cx) => {
+    if (turn !== menu.turn) return cx.stop_propagation();
+    menu.key(e, rows, cx);
+  };
+}
+
 // One open menu's state. A panel makes each in init(), since the focus handle is made there.
 export class Menu {
   constructor(id, cx) {
     this.id = id;
     this.open = false;
     this.at = -1; // The row the arrow keys are on; none until one is pressed.
+    this.turn = 0;
     this.up = true; // Whether it has come all the way in.
     this.held = false; // Whether it has had the keyboard since it opened.
     this.box = null; // Where its button is, from the press that opened it.
@@ -82,6 +97,7 @@ export class Menu {
   }
 
   setOpen(open, cx) {
+    this.turn++;
     this.open = open;
     this.at = -1;
     this.held = false;
@@ -195,12 +211,6 @@ export class Menu {
   }
 
   list(t, rows, width, at = { side: "below", sure: true }, drawn = null) {
-    // A session can end or the header can narrow while the menu is open. Keep the keyboard on the
-    // same row, or leave it on none so Enter can't pick the row that took its place.
-    if (this.at >= 0 && rows[this.at]?.id !== this.rowId) {
-      this.at = rows.findIndex((row) => row.id === this.rowId);
-      if (this.at >= 0) this.scroll.scroll_to_item(this.at);
-    }
     // Only a group with an icon in it has a column for those, or its words would stand in from their heading for nothing.
     const led = new Set(grouped(rows).flatMap((group) => (group.some((row) => row.lead) ? group : [])));
     const { box, line, rim, faint, drop } = lookOf(t),
@@ -229,7 +239,7 @@ export class Menu {
       .text_size(TEXT)
       .line_height(LINE_TALL)
       .text_color(t.foreground)
-      .on_key_down((e, cx) => this.key(e, rows, cx))
+      .on_key_down(menuKeys(this, rows, (i) => this.scroll.scroll_to_item(i)))
       .on_scroll_wheel((_e, cx) => cx.stop_propagation())
       .child(
         div()

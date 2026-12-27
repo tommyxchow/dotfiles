@@ -1,9 +1,129 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, host, kids, loadMod, text, theme } from "../test/fake-host.mjs";
+import { find, host, kids, loadMod, saidNow, style, text, theme } from "../test/fake-host.mjs";
 const { div } = await import("gpui-kit");
 const { Menu } = await loadMod("../shared/menu.js"),
-  { Motion } = await loadMod("../shared/motion.js");
+  { Motion } = await loadMod("../shared/motion.js"),
+  { PageBar } = await loadMod("../shared/page-bar.js");
+
+function header() {
+  host.reset({});
+  const cx = {
+      notify() {},
+      spawn() {},
+      stop_propagation() {},
+      timer: { after() {}, every() {} },
+      focus_handle: () => ({}),
+    },
+    bar = new PageBar(cx),
+    t = bar.motion.on(theme(), cx);
+  return { bar, t, cx };
+}
+
+test("Enter follows a project called all when it moves, and never clears the filter if it goes away", () => {
+  const { bar, t, cx } = header(),
+    draw = (active) => {
+      saidNow["tc.projects"] = { active };
+      return find(bar.project(t), "projects-list").handlers.on_key_down;
+    };
+  bar.projects.setOpen(true, cx);
+  draw(["shop", "all"])({ key: "up" }, cx);
+  draw(["all", "shop"])({ key: "enter" }, cx);
+  assert.equal(host.state.shared["tc.projects.only"], "all");
+
+  bar.projects.setOpen(true, cx);
+  draw(["shop", "all"])({ key: "up" }, cx);
+  const key = draw(["shop", "other"]);
+  key({ key: "enter" }, cx);
+  assert.equal(bar.projects.open, true);
+  key({ key: "down" }, cx);
+  key({ key: "enter" }, cx);
+  assert.equal(host.state.shared["tc.projects.only"], null);
+});
+
+test("the project menu can't change the filter after its button disappears", () => {
+  const { bar, t, cx } = header(),
+    draw = (active) => {
+      saidNow["tc.projects"] = { active };
+      return bar.draw(t, { pane: "p", tab: "t" }, { page: "docs" }, cx);
+    };
+  bar.width = 800;
+  bar.projects.setOpen(true, cx);
+  const old = find(draw(["one", "two"]), "projects-list").handlers.on_key_down;
+  old({ key: "up" }, cx);
+  assert.equal(find(draw(["one"]), "projects-button"), null);
+  old({ key: "enter" }, cx);
+  assert.equal(host.state.shared["tc.projects.only"], undefined);
+  assert.equal(find(draw(["one", "two"]), "projects-list"), null);
+});
+
+test("an old key handler can't open the wrong plan.md after another tab closes", () => {
+  const { bar, t, cx } = header(),
+    opened = [],
+    docs = ["one", "two", "three"].map((folder) => ({ key: `~/docs/${folder}/plan.md`, name: "plan.md" })),
+    draw = () => find(bar.rest(t, docs), "tab-list-list")?.handlers.on_key_down;
+  bar.press = (command) => opened.push(command);
+  bar.strip.shows = () => false;
+  draw();
+  bar.list.setOpen(true, cx);
+  const old = draw();
+  old({ key: "down" }, cx);
+  old({ key: "down" }, cx);
+  docs.shift();
+  docs[0].name = "New title";
+  const current = draw();
+  old({ key: "enter" }, cx);
+  assert.deepEqual(opened, []);
+  current({ key: "enter" }, cx);
+  assert.deepEqual(opened, ["open=~/docs/two/plan.md"]);
+  current({ key: "down" }, cx);
+  current({ key: "enter" }, cx);
+  assert.equal(opened.length, 1, "closing retires the last handler too");
+});
+
+test("Also open keeps the same doc highlighted as questions and tabs disappear", () => {
+  const { bar, t, cx } = header(),
+    opened = [],
+    doc = {
+      key: "current",
+      name: "Current",
+      on: true,
+      asks: true,
+      questions: [{ key: "q1", id: "1", title: "Which?" }],
+    },
+    docs = ["zero", "one", "two", "three"].map((folder) => ({ key: `~/docs/${folder}/plan.md`, name: "plan.md" })),
+    draw = () => find(bar.docs(t, [doc, ...docs], cx), "tab-current-inside"),
+    key = (name) => draw().handlers.on_key_down({ key: name }, cx);
+  bar.press = (command) => opened.push(command);
+  bar.width = 600;
+  bar.room = 160;
+  draw();
+  bar.asks.press("tab-current", cx);
+  const old = draw().handlers.on_key_down;
+  for (let i = 0; i < 4; i++) old({ key: "down" }, cx);
+  docs.splice(0, 2);
+  docs[0].name = "New title";
+  doc.name = doc.title = "A long title that scrolls with the rows. ".repeat(15);
+  const current = draw();
+  assert.equal(style(current, "track_focus"), bar.asks.handle);
+  assert.equal(style(find(current, "also-~/docs/two/plan.md"), "bg"), t.selected);
+  const list = find(current, "tab-current-says"),
+    revealed = style(list, "track_scroll").scrolledTo.at(-1);
+  assert.ok(find(kids(list)[revealed], "also-~/docs/two/plan.md"), "scroll to the highlighted doc past the heading");
+  old({ key: "enter" }, cx);
+  current.handlers.on_key_down({ key: "enter" }, cx);
+  assert.deepEqual(opened, ["open=~/docs/two/plan.md"]);
+
+  bar.asks.press("tab-current", cx);
+  key("down");
+  doc.questions = [];
+  doc.asks = false;
+  key("enter");
+  assert.equal(opened.length, 1, "the first tab didn't inherit the missing question's highlight");
+  key("up");
+  key("enter");
+  assert.equal(opened.at(-1), "open=~/docs/three/plan.md");
+});
 
 // How many of a row's own parts stand before its words, and after them.
 const around = (el, id) => {

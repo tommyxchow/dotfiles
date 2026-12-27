@@ -230,6 +230,11 @@ export class PageBar {
     }
     // Which project the page shows. An open doc has no use for it, so with tabs in the row it's after them, or they'd start further right on the Docs page.
     const hasProjects = isMany() && !doc && page.id !== "analytics";
+    // A menu that loses its button gets no new list to retire the previous keyboard handler.
+    if (this.projects.open && !hasProjects) this.projects.setOpen(false, cx);
+    if (this.look.open && !doc) this.look.setOpen(false, cx);
+    if (this.pile.open && !(pile && doc)) this.pile.setOpen(false, cx);
+    if (this.list.open && !tabs) this.list.setOpen(false, cx);
     // The least room the tools take is that of every one some open doc has, so going from one to another moves no tab.
     const least =
       !tabs || width < TIGHT || open.length < 2
@@ -483,7 +488,8 @@ export class PageBar {
         { ...row("all", ALL, null), line: true },
         ...lanes().flatMap(({ name, inside }) => [
           row(name, name, name),
-          ...inside.map((one) => row(one, div().pl(16).truncate().text_color(t.muted).child(one), one)),
+          // A repo can be called "all" or have a lane's name.
+          ...inside.map((one) => row(`repo-${one}`, div().pl(16).truncate().text_color(t.muted).child(one), one)),
         ]),
       ],
       { width: 210, tint: name && t.selected, tip: "What the pages and the Inbox show" },
@@ -593,6 +599,7 @@ export class PageBar {
       solo = !fits && at >= 0 && strip.seen < 2 * (NARROW + GAP),
       title = alone || solo;
     const drawn = solo ? [open[at]] : open;
+    if (this.list.open && (fits || solo)) this.list.setOpen(false, cx);
     drag.lay(
       drawn.map((doc) => doc.key),
       strip.last.takes,
