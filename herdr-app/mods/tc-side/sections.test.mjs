@@ -10989,6 +10989,9 @@ test("a row under Unpushed says in words what it is, as many as fit whole, and i
   assert.deepEqual([group.name, group.says], ["Unpushed", "Only on this PC, not on GitHub yet"]);
   assert.match(card, /\+3not committed/);
   assert.match(card, /It isn't in a commit yet, so a push leaves it out and this PC has the only copy\./);
+  // One that's what the heading's own icon says doesn't have it again, and its words still start where the others' do.
+  const marks = (state) => icons(side.sections.loosely(theme(), { ...row, state }, true, 399));
+  assert.deepEqual([marks(row.state), marks("push")], [["square-pen.svg", "terminal.svg"], ["terminal.svg"]]);
 });
 
 test("looking is kept about once a minute, and what comes while you're away has its line for as long as you're back", async () => {

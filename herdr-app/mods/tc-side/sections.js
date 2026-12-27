@@ -559,9 +559,12 @@ export class Sections {
       })
       .child(
         iconFirst(
-          svg(markOf(row))
-            .size(ICON)
-            .text_color(isReview(row) ? t.muted : hueOf(t, row)),
+          // The heading right over it has that one already, so only its room stays.
+          markOf(row) === (isReview(row) ? SECTION_ICONS.reviews : SECTION_ICONS.folder)
+            ? div().size(ICON)
+            : svg(markOf(row))
+                .size(ICON)
+                .text_color(isReview(row) ? t.muted : hueOf(t, row)),
         ),
       )
       .child(nameWords(t, (!clicked && plain) || row.name, loud, row.id).flex_1())
@@ -813,7 +816,7 @@ export class Sections {
           .h(ROW + 2)
           .gap(GAP)
           .items_center()
-          .when(!row.number, (line) => line.pl(ICON + GAP))
+          .when(!row.number, (line) => line.child(iconFirst(div().size(ICON))))
           .when(row.number, (line) =>
             line.child(
               iconFirst(
