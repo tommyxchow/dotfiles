@@ -4,35 +4,32 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { sendArrow, sendWords, solidButton } from "./shared/buttons.js";
+import { SOLID_MIN, sendWords, solidButton } from "./shared/buttons.js";
 import { pressedOn } from "./shared/meant.js";
-import { wordsBox } from "./shared/own-words.js";
-import { LETTER, letterBox } from "./shared/choice-letter.js";
+import { fieldSend, wordsBox } from "./shared/own-words.js";
+import { LETTER, SMALL_LETTER, letterAt, letterBox, optionRow } from "./shared/choice-letter.js";
+import { choiceLines, RECOMMENDED } from "./shared/choice-row.js";
 import { count } from "./shared/format.js";
 import { chatAt } from "./shared/deliver.js";
 import { HOME_ANSWERS, PRESS_SHOWS, SEND_SHOWS } from "./shared/home-data.js";
 import { REASON_LINES } from "./shared/decision.js";
 import { linesOf, textPx, wordLines } from "./shared/lines.js";
-import { ROW as BUTTON, TEXT, lookOf, mix, nested } from "./shared/look.js";
+import { TEXT, lookOf, nested } from "./shared/look.js";
 import { withSign } from "./shared/notice.js";
-import { NO_FILL, PICK, lights } from "./shared/motion.js";
+import { NO_FILL } from "./shared/motion.js";
 import { goingTo, iconPx, namedLines } from "./shared/session-line.js";
 import { tell, told } from "./shared/tell.js";
 import { tipOn } from "./shared/tip.js";
 import { nextAt } from "./shared/written-down.js";
-import { edgeRed } from "./glow.js";
 
 const ROW = 38,
-  // Where the reason has no room beside the answer, it goes under it, on lines of its own. A long answer has up to MOST lines.
-  TALL = 54,
   GAP = 6,
   PAD = 9,
   LINE = 18;
 const MOST = 4;
 // How much wider an answer is than the regular weight that textPx measures.
 const MEDIUM = 1.06;
-const TAG = "Recommended",
-  TAG_PX = Math.ceil(textPx(TAG, TEXT));
+const TAG_PX = textPx(RECOMMENDED, TEXT);
 // The least of an answer that's worth reading beside what's at its end.
 const LEAST = 150;
 const sendPx = (words) => Math.ceil(textPx(words, TEXT) * 1.05) + 26;
@@ -123,7 +120,7 @@ export class Pressed {
 
 // `answer` is one of Pressed's, `room` how wide the rows are, and `press(letter, send, cx)` what a press does, or null while none counts.
 // `done` is once the answer went, when nothing in the card is red any more, and `shows(letter, room)` the picture under an answer, or null.
-// `sends` is false on a question's own page, where one Send stands under them all, and they look as a doc's choices do, with no red.
+// `onward` gives the question's id, its bar's Send and where it leads on a question's own page.
 // `box` is where your own words go, or null where they're only shown, and `redraw` draws what this is in.
 export function answerRows(
   t,
@@ -131,19 +128,21 @@ export function answerRows(
   answer,
   room,
   press,
-  { done = false, shows = (_letter, _room) => null, sends = true, box = null, redraw = (cx) => cx.notify() } = {},
+  { done = false, shows = (_letter, _room) => null, onward = null, box = null, redraw = (cx) => cx.notify() } = {},
 ) {
   const { options, picked, note, words: typed, to, at, app, failed, busy, sending, comments = 0 } = answer,
-    { corner, card, line } = lookOf(t),
-    fill = done ? NO_FILL : sends ? mix(t.background, t.needs, 0.03) : card,
-    inner = room - 2 * PAD - 2 - LETTER.box - 10 - 12,
+    sends = !onward,
+    { corner, card } = lookOf(t),
+    size = onward ? 16 : TEXT,
+    high = onward ? 24 : LINE,
+    pad = onward ? 14 : PAD + 1,
+    mark = onward ? LETTER : SMALL_LETTER,
+    inner = room - 2 * pad - mark.box - 10,
     named = sendPx(`Send to ${to}`) + iconPx(app),
-    names = textPx(to, TEXT) <= WHO && inner - named >= LEAST,
-    plain = !sends ? TAG_PX : names ? named : sendPx("Send"),
-    // In a narrow pane "Recommended" goes under the answer.
-    slim = inner - Math.max(TAG_PX, plain) < LEAST;
+    names = textPx(to, TEXT) <= WHO && inner - named - 6 >= LEAST,
+    button = Math.max(SOLID_MIN, names ? named : sendPx("Send"));
   // As much room whether it's picked or not, so a press moves nothing.
-  const most = inner - (slim ? plain : Math.max(TAG_PX, plain));
+  const most = sends ? inner - button - 6 : inner; // The 10px gap, less the 4px the button reaches into the padding.
   return v_flex()
     .id(`${name}-answers`)
     .gap(GAP)
@@ -151,41 +150,31 @@ export function answerRows(
       options.map(({ letter, name: says, why, gives, recommended }) => {
         const id = `${name}-answer-${letter}`,
           on = picked === letter,
-          px = Math.ceil(textPx(says, TEXT) * MEDIUM),
-          reason = [why, gives].filter(Boolean).join(" "),
-          beside = Boolean(reason) && !slim && textPx(reason, TEXT) <= most - px - 10,
-          both = px > most ? wordLines(says, TEXT, most / MEDIUM, MOST) : [says],
+          px = Math.ceil(textPx(says, size) * MEDIUM),
+          both = px > most ? wordLines(says, size, most / MEDIUM, MOST) : [says],
           // As many of its lines as the Inbox has. Only a longer one has a tooltip, beside the list, so it covers nothing you weigh it against, or
           // with no room there under it, clear of the question.
-          under = beside ? linesOf("", "", TEXT, most) : linesOf(why ?? "", gives || "", TEXT, most, REASON_LINES),
-          tagged = slim && recommended,
-          lines = both.length + under.first.length + under.second.length + (tagged ? 1 : 0),
-          tall = lines > 1,
+          under = linesOf(why ?? "", gives || "", size, most, onward ? Infinity : REASON_LINES),
+          below = recommended && px + TAG_PX + 10 > most,
           whole = both.join(" ") === says && !under.cut;
-        const words = (el, words, color) => el.truncate().text_color(color).child(words),
-          high = tall ? TALL + (lines - 2) * LINE : ROW,
-          its = shows(letter, room - 2 * PAD - 2);
-        return v_flex()
-          .id(id)
-          .rounded(corner)
-          .border_1()
-          .border_color(on ? `${t.foreground}90` : done ? t.border : sends ? edgeRed(t) : line)
-          .bg(fill)
-          .when(Boolean(press), (el) => el.map(lights(t, id, { radius: corner - 1, color: on ? NO_FILL : t.hover })))
-          .relative()
-          .child(
-            div()
-              .id(`${id}-picked`)
-              .absolute()
-              .top(0)
-              .left(0)
-              .right(0)
-              .bottom(0)
-              .rounded(corner - 1)
-              .bg(t.selected)
-              .opacity(on ? 1 : 0)
-              .transition("opacity", PICK),
-          )
+        const words = (words, color) => div().truncate().text_color(color).child(words),
+          its = shows(letter, room - 2 * pad);
+        const lines = choiceLines(
+          {
+            names: both.map((line) => words(line, t.foreground).font_medium()),
+            tag: recommended ? words(RECOMMENDED, t.muted).text_size(TEXT).flex_none() : null,
+            below,
+            reasons: [
+              ...under.first.map((line) => words(line, t.muted)),
+              ...under.second.map((line) => words(line, lookOf(t).faint)),
+            ],
+          },
+          (name, tag) => h_flex().gap(10).items_start().child(name.flex_1().min_w(0)).child(tag),
+        );
+        return optionRow(t, id, { on, open: Boolean(press), face: done ? NO_FILL : card })
+          .when(!its, (el) => el.h(lines.length * high + (onward ? 24 : ROW - LINE)))
+          .flex_col()
+          .items_stretch()
           .map(
             tipOn(t, `${id}-picked`, whole ? null : { title: says, under: [why, gives] }, { aside: true, below: true }),
           )
@@ -194,46 +183,37 @@ export function answerRows(
             pressedOn(e, `${name}-send`); // Its Send comes up right here.
             press?.(on ? null : letter, false, cx);
           })
-          .when(Boolean(press), (el) => el.cursor_pointer())
           .child(
             h_flex()
-              .h(high - 2) // Its edge is outside this.
-              .px(PAD)
+              .px(pad)
+              .py(onward ? 12 : (ROW - LINE) / 2)
               .gap(10)
-              .items_center()
-              .child(letterBox(t, id, letter, on))
-              .child(
-                (tall ? v_flex() : h_flex().gap(10))
-                  .flex_1()
-                  .min_w(0)
-                  .line_height(`${LINE}px`)
-                  .children(
-                    both.map((line) =>
-                      words(beside ? div().flex_none() : div().w_full().min_w(0), line, t.foreground).font_medium(),
-                    ),
-                  )
-                  .when(tagged, (el) => el.child(words(div(), TAG, t.muted)))
-                  .when(beside, (el) => el.child(words(div().flex_1().min_w(0), reason, t.muted)))
-                  .children(under.first.map((line) => words(div(), line, t.muted)))
-                  .children(under.second.map((line) => words(div(), line, lookOf(t).faint))),
-              )
-              .when(on && sends, (el) =>
+              .items_start()
+              .child(letterAt(high, letterBox(t, id, letter, on, mark)))
+              .child(v_flex().flex_1().min_w(0).text_size(size).line_height(`${high}px`).children(lines))
+              .when(sends, (el) =>
                 el.child(
-                  solidButton(
-                    `${name}-send`,
-                    names ? sendWords(t, to, !(busy || sending), app) : "Send",
-                    t,
-                    (cx) => press?.(letter, true, cx),
-                    busy || sending || !press,
-                    false,
-                    nested(corner, 4),
-                  )
+                  h_flex()
+                    .w(button)
                     .mr(-4)
-                    .map(tipOn(t, `${name}-send`, names ? null : `To ${to}`)),
+                    .flex_none()
+                    .h(high)
+                    .items_center()
+                    .justify_end()
+                    .when(on, (e) =>
+                      e.child(
+                        solidButton(
+                          `${name}-send`,
+                          names ? sendWords(t, to, !(busy || sending), app) : "Send",
+                          t,
+                          (cx) => press?.(letter, true, cx),
+                          busy || sending || !press,
+                          false,
+                          nested(corner, 4),
+                        ).map(tipOn(t, `${name}-send`, names ? null : `To ${to}`)),
+                      ),
+                    ),
                 ),
-              )
-              .when(!(on && sends) && recommended && !slim, (el) =>
-                el.child(div().flex_none().text_color(t.muted).child(TAG)),
               ),
           )
           .children(its ? [div().px(PAD).pb(PAD).child(its)] : []);
@@ -243,35 +223,25 @@ export function answerRows(
       wordsBox(t, name, press ? box : null, {
         answer: { pick: picked, note: typed ?? note },
         hasChoices: options.length > 0,
-        padX: PAD,
+        padX: pad - 1,
         padY: (ROW - 2 - LINE) / 2,
         gap: 10,
         line: LINE,
-        mark: LETTER.box,
+        mark: mark.box,
         redraw,
         // Words alone go from here, and a note with its pick. Its room is there from the start, so Send moves no words as it comes.
-        end:
-          !sends || picked
-            ? null
-            : h_flex()
-                .h(LINE)
-                .w(BUTTON - 4)
-                .mr(-4)
-                .flex_none()
-                .self_end()
-                .items_center()
-                .justify_end()
-                .children(
-                  note
-                    ? [
-                        sendArrow(t, `${name}-send`, (cx) => press?.(null, true, cx), {
-                          off: busy || sending || !press,
-                          tip: `Send to ${to}`,
-                          radius: nested(corner, 4),
-                        }),
-                      ]
-                    : [],
-                ),
+        end: picked
+          ? null
+          : fieldSend(
+              t,
+              `${name}-send`,
+              LINE,
+              pad - 1,
+              note ? (onward?.send ?? ((cx) => press?.(null, true, cx))) : null,
+              onward?.next ? `Send to ${to}, then open “${onward.next.title}”` : `Send to ${to}`,
+              busy || sending || !press,
+              onward?.id ?? name,
+            ),
       }),
     )
     .when(comments > 0, (el) =>

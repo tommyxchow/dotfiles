@@ -820,6 +820,26 @@ test("the walk asks one question at a time: the quick ones first, Send opens the
   assert.equal(box.went.length, 4, "each answer went once");
 });
 
+test("a written answer on a question's own page goes through the same Send from inside the field", async (t) => {
+  t.after(() => globalThis[Symbol.for("tc.handed")].clear());
+  const page = await walk({ asks: () => [loose()] });
+  page.draw();
+  page.docs.writing.follow(page.cx);
+  const { input } = page.docs.writing.own;
+  input.listeners.focus({}, page.cx);
+  input.set_value("Only on Monday");
+  input.listeners.change({}, page.cx);
+  assert.ok(find(page.at("own-ask"), "ask-send"));
+  await page.click("ask-send");
+  assert.deepEqual(
+    page
+      .pressed()
+      .filter((p) => p.send)
+      .map((p) => [p.letter, p.note]),
+    [[null, "Only on Monday"]],
+  );
+});
+
 test("a question on its own page takes your own words, alone or with a pick, and keeps them when you go on without sending", async () => {
   const page = await walk({ asks: () => [loose()] }),
     handed = () => page.pressed().map(({ words, letter, note, send }) => words ?? [letter, note, send]),
@@ -835,7 +855,10 @@ test("a question on its own page takes your own words, alone or with a pick, and
   await page.click("answers-send");
   assert.deepEqual(handed(), [], "nothing to send yet");
   type("Not before Friday");
+  const arrow = page.at("ask-send").handlers.on_click;
   await page.click("ask-answer-b");
+  page.docs.answers.turnedAt = 0;
+  arrow({}, page.cx);
   assert.deepEqual(handed(), ["Not before Friday", ["b", "Not before Friday", false]]);
   type("Not before Monday");
   page.docs.show(key("one"), page.cx);
@@ -890,6 +913,8 @@ test("a second Enter sends nothing on the question that just came up, and the pa
   input.listeners.focus({}, page.cx);
   input.set_value("Not yet");
   input.listeners.change({}, page.cx);
+  const oldArrow = page.at("ask-send").handlers.on_click;
+  assert.match(page.at("ask-send").tip, /Send to HQ, then open/);
   const sends = () => page.pressed().filter(({ send }) => send);
   input.listeners.submit({ shift: false }, page.cx);
   assert.deepEqual([page.docs.asking, blurred, sends().length], ["question 6||", 1, 1]);
@@ -903,6 +928,8 @@ test("a second Enter sends nothing on the question that just came up, and the pa
   page.docs.answers.turnedAt = 0;
   enters();
   assert.equal(sends().length, 1, "or be held down");
+  oldArrow({}, page.cx);
+  assert.equal(sends().length, 1, "a late press on the previous field can't send the next pick");
   page.docs.keyUp({ key: "enter" }, page.cx);
   page.docs.answers.turnedAt = 0;
   enters();

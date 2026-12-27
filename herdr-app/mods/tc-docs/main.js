@@ -2929,12 +2929,13 @@ export default class Docs extends View {
   // Where it goes is worked out now, since you can have typed, or answered another elsewhere, since it was drawn.
   // Gives false for a press that came too soon to be about what's there now, which its button says. One where an answer changed elsewhere since
   // it was drawn sends nothing and says so too.
-  sendOn(doc, cx, keeps = false) {
+  sendOn(doc, cx, keeps = false, field = null) {
     if (!this.answers.meant()) return false;
     if (!this.answers.isAsShown(doc, this.mayGo(doc))) return this.answers.turnDown(doc, cx);
     cx.spawn((cx) =>
       this.answers.send(doc, cx, {
         just: this.mayGo(doc),
+        field,
         then: () => {
           if (this.active === doc.key && this.touring(doc)) {
             this.answers.turnedAt = Date.now();
@@ -3156,7 +3157,8 @@ export default class Docs extends View {
   askPage(t, cx) {
     const tour = this.touring(),
       { item, answer } = this.askedAlone(),
-      turns = (press) => this.answers.turns((cx) => press(cx));
+      turns = (press) => this.answers.turns((cx) => press(cx)),
+      send = turns((cx) => this.sendAlone(cx));
     this.writing.look(item ? [item] : [], item?.key ?? null, cx, () => item.heard);
     const box = item && this.writing.boxFor(item.key);
     if (answer) this.writing.drew(item, answer, Boolean(box));
@@ -3182,7 +3184,12 @@ export default class Docs extends View {
       },
       {
         pick: (letter, _send, cx) => this.writing.press(item, letter, false, cx),
-        send: turns((cx) => this.sendAlone(cx)),
+        send: (cx) => {
+          // A late press on the field can't confirm a pick or the next question.
+          if (!item || item.id !== this.asking || this.writing.shown.get(item.key)?.picked !== (answer?.picked ?? null))
+            return false;
+          return send(cx);
+        },
         skip: turns((cx) => this.goTour(cx, { skip: true })),
         aside: turns((cx) => this.goTour(cx, { aside: true })),
         open: item && (item.path || !answer) && open, // With a box here, the Inbox has nothing more to offer.
@@ -8477,7 +8484,16 @@ export default class Docs extends View {
                   note
                     .inside(div().w_full().flex_none())
                     .pt(8)
-                    .child(answers.note(t, doc, q)),
+                    .child(
+                      answers.note(
+                        t,
+                        doc,
+                        q,
+                        () => this.doc() === doc && (this.mayGo(doc)?.includes(q.key) ?? true),
+                        (cx, e, field) => this.sendOn(doc, cx, isKept(e), field),
+                        () => (this.touring(doc) || answers.allAnswered(doc)) && this.onward(doc),
+                      ),
+                    ),
                 ),
               ),
             )

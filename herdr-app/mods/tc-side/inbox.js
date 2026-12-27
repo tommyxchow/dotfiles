@@ -130,7 +130,7 @@ import { isLimited, shownStatus } from "./shared/waiting.js";
 import { appIcon, harnessIcon } from "./shared/app-icon.js";
 import { hasMark } from "./shared/program-mark.js";
 import { REASON_LINES, asName, capital, listOf, named, shownLetter } from "./shared/decision.js";
-import { SMALL_LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
+import { SMALL_LETTER, letterAt, letterBox, optionRow } from "./shared/choice-letter.js";
 import { choiceRows, idBesideIcons } from "./shared/decided-view.js";
 import {
   BOTH_PX,
@@ -179,18 +179,7 @@ import { ownerOf } from "./shared/owner.js";
 import { pastes } from "./shared/paste.js";
 import { goalOf } from "./work.js";
 import { TEXT, ROW, ICON, lookOf, nested, shortCorner } from "./shared/look.js";
-import {
-  Motion,
-  NEXT,
-  NO_FILL,
-  PICK,
-  SEEN_IN_A_ROW,
-  checkOver,
-  foldArrow,
-  lights,
-  pop,
-  putOut,
-} from "./shared/motion.js";
+import { Motion, NEXT, PICK, SEEN_IN_A_ROW, checkOver, foldArrow, lights, pop, putOut } from "./shared/motion.js";
 import { staysShut } from "./shared/stays-shut.js";
 import { tipOn } from "./shared/tip.js";
 import { decidedOn } from "./shared/today.js";
@@ -4122,10 +4111,9 @@ export class Inbox {
   // since this is where you choose. Only one that's longer has a tooltip, beside the list, so it covers nothing you weigh it against.
   // Only your pick has a fill and an outline, as in Docs: with a fill of its own the recommended one passes for picked.
   // `inCard` is for one in the card over its row, { column, name }, whose words start `column` in.
-  choice(/** @type {Drawn} */ t, group, ask, option, name, picked, room, answer, gone, inCard = null) {
+  choice(t, group, ask, option, name, picked, room, answer, gone, inCard = null) {
     // As it was sent while it closes, since the check is on the question's number by then.
-    const { corner } = lookOf(t),
-      its = idOf(group, ask),
+    const its = idOf(group, ask),
       sent =
         Boolean(answer.kept) ||
         (Boolean(answer.sent) && this.answering.opened === its && !this.answering.pressing.has(its)),
@@ -4136,35 +4124,13 @@ export class Inbox {
       most = inCard ? Infinity : REASON_LINES, // Its card has all of it.
       cut = cutReason(option, { room, ends: SEND_ROOM, most });
     return (
-      h_flex()
-        .id(id)
-        .px(BOX_X)
-        .py(BOX_Y)
+      optionRow(t, id, { on: picked, open: !locked, bare: true })
+        .px(BOX_X + 1)
+        .py(BOX_Y + 1)
         .gap(GAP)
-        .items_start()
-        .rounded(corner)
-        .border_1()
-        .border_color(`${t.foreground}00`)
-        .when(!locked, (el) => el.map(lights(t, id, { radius: corner - 1, color: picked ? NO_FILL : t.hover })))
-        .relative()
-        .child(
-          div()
-            .id(`${id}-picked`)
-            .absolute()
-            .top(-1)
-            .left(-1)
-            .right(-1)
-            .bottom(-1)
-            .rounded(corner)
-            .border_1()
-            .border_color(`${t.foreground}90`)
-            .bg(t.selected)
-            .opacity(picked ? 1 : 0)
-            .transition("opacity", PICK),
-        )
         .when(Boolean(cut), (el) => el.map(tipOn(t, `${id}-picked`, cut, { aside: true, below: true })))
         .when(!locked, (el) =>
-          el.cursor_pointer().on_click((e, cx) => {
+          el.on_click((e, cx) => {
             if (isTwice(e)) return; // The first click can have opened the question, with this under the pointer.
             const send = `send-${name}${inCard ? "-card" : ""}`,
               picks = [{ group, ask, letter: option.letter }];

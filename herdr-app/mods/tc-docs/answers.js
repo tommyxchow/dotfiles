@@ -126,9 +126,11 @@ import {
 import { withSign } from "./shared/notice.js";
 import { slash } from "./shared/doc-paths.js";
 import { joinBoxes, nameOfAsked } from "./shared/one-box.js";
-import { GOES_MS, NEXT, NO_FILL, PICK, Motion, checkOver, lit } from "./shared/motion.js";
+import { GOES_MS, NEXT, NO_FILL, Motion, checkOver, lit } from "./shared/motion.js";
 import { curly, neat } from "./shared/quotes.js";
-import { LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
+import { LETTER, letterAt, letterBox, optionRow } from "./shared/choice-letter.js";
+import { NOTE, OWN, RECOMMENDED, choiceLines } from "./shared/choice-row.js";
+import { fieldSend, pencil } from "./shared/own-words.js";
 import { asName, isSentBack, listOf, shownLetter } from "./shared/decision.js";
 import { Shine } from "./shared/finish.js";
 import { ICON, ROW, TEXT, UI_FONT, WORDS_TALL, lookOf, nested, seenOver } from "./shared/look.js";
@@ -159,8 +161,7 @@ const SEND_MOST = 220,
   ASIDE = 360,
   NEXT_LEAST = 110;
 const SLIP = 250; // A press this soon after another put a button under the pointer isn't one on that button.
-const NOTE_HINT = "Add a note, or answer in your own words",
-  NOTE_ROWS = 8,
+const NOTE_ROWS = 8,
   NOTE_IDLE = 500; // How long typing rests before a note is kept, in ms.
 const nameOf = (terminal) => sessionName(terminal, terminal.cwd ?? "") || terminal.address;
 
@@ -1337,7 +1338,7 @@ export class Answers {
         if (!known.typed) known.had = kept;
         continue;
       }
-      const input = TextareaState.new({ placeholder: NOTE_HINT, value: kept }),
+      const input = TextareaState.new({ value: kept }),
         note = { input, doc, q, key, focused: false, typed: 0, had: kept, filled: Boolean(kept.trim()) };
       input.set_auto_grow(1, NOTE_ROWS);
       const typing = () =>
@@ -1658,10 +1659,11 @@ export class Answers {
   // Gives { to, said } once it went, `said` being each pick with its words, and null when it didn't.
   // It shows as sent right after the press. More of the doc sent meanwhile goes right behind it, since they're kept in the same place.
   // `just` has the keys of the only answers that may go, on the walk through every question, which asks for one at a time.
+  // `field` is the one written answer the arrow showed. It never takes comments, even drafts in another window.
   // `again` has the keys of what a reload cut off (`takeUp`), which is all that goes. `then` is called in the press itself, once your words
   // are taken and it shows as sent, for the page to go on without waiting for it. Not for a copy, which you paste next.
   // `chat` is which one of that session's `again` is for (deliver.js).
-  async send(doc, cx, { only = false, just = null, again = null, then = null, chat = undefined } = {}) {
+  async send(doc, cx, { only = false, just = null, field = null, again = null, then = null, chat = undefined } = {}) {
     if (this.blocked(doc) || this.pressing.has(doc.key)) return null;
     const asks = needsYou(doc, state());
     if (asks) {
@@ -1669,11 +1671,19 @@ export class Answers {
       this.catchUp(doc);
       this.keepNotes(doc);
     }
+    // Saving a follow-up can make another answer pending. The field never confirms a batch,
+    // even if the other answer or a comment arrived between the press and this callback.
+    if (
+      field &&
+      (this.fieldTarget(doc, field)?.address !== field.address || this.seen(doc)[field.key]?.note !== field.note)
+    )
+      return null;
     const began = Date.now(),
       pressedAt = (key) => again?.[key] ?? began,
       isSure = (key) => !mayHaveSince(doc, key, pressedAt(key)); // That was said when it was found out.
     let list = asks || again ? this.waiting(doc) : [],
-      comments = only || again ? unsentOn(doc) : this.comments.take(doc);
+      comments = field ? [] : only || again ? unsentOn(doc) : this.comments.take(doc);
+    if (field) list = list.filter(({ key }) => key === field.key);
     if (just) list = list.filter(({ key }) => just.includes(key));
     if (again) {
       list = list.filter(({ key }) => again[key] && isSure(key));
@@ -2288,13 +2298,13 @@ export class Answers {
         .text_size(13)
         .font_medium()
         .text_color(given ? t.foreground : t.muted)
-        .child("Recommended");
-    const untag = () => div().flex_none().mt(2).text_size(13).line_through().text_color(t.muted).child("Recommended");
-    // It ends the choice's first line, its name or else its only text, and goes over one that wouldn't fit beside it.
+        .child(RECOMMENDED);
+    const untag = () => div().flex_none().mt(2).text_size(13).line_through().text_color(t.muted).child(RECOMMENDED);
+    // It ends the choice's first line or goes below a name it won't fit beside.
     const tagged = option.recommended && (!(on && answer.sent) || leaves || Boolean(hit)),
       untagged = !tagged && moved?.advice === "gone",
-      tags = [isNew && (!answer.sent || leaves) && "New", (tagged || untagged) && "Recommended"].filter(Boolean);
-    const over =
+      tags = [isNew && (!answer.sent || leaves) && "New", (tagged || untagged) && RECOMMENDED].filter(Boolean);
+    const below =
       tags.length > 0 &&
       textPx(plain((named ? name : option.body).text), 16) >
         width - 2 * 14 - LETTER.box - LETTER_GAP - tags.reduce((sum, words) => sum + 10 + textPx(words, 13), 0);
@@ -2315,39 +2325,11 @@ export class Answers {
         .when(tagged, (e) => e.child(tag()))
         .when(untagged, (e) => e.child(untag()));
     const tagRow = () => withTags(h_flex().flex_none().gap(10));
-    // The picked one's fill and edge fade in over the plain card, since a color can't change slowly.
-    // A fine line says a choice can be pressed, where the plain fill of the TL;DR's card can't. Herdr draws it over what's inside, so it goes once picked.
-    const spot = `choice-${q.key}-${option.letter}`,
-      { box, line } = lookOf(t);
-    const card = part
-      .box(
-        (open
-          ? lit(t, spot, h_flex().bg(face), { radius: box, color: on ? NO_FILL : fill, press: t.hover })
-          : h_flex()
-              .id(spot)
-              .relative()
-              .bg(on && answer.sent ? NO_FILL : face)
-        )
-          .w_full()
-          .items_start()
-          .rounded(box)
-          .child(edge(box, on ? NO_FILL : line)),
-      )
-      .child(
-        div()
-          .id(`${spot}-picked`)
-          .absolute()
-          .inset_0()
-          .rounded(box)
-          .border_1()
-          .border_color(`${t.foreground}90`)
-          .bg(fill)
-          .opacity(on ? 1 : 0)
-          .transition("opacity", PICK),
-      )
+    const spot = `choice-${q.key}-${option.letter}`;
+    const card = optionRow(t, spot, { on, open, part, face: on && answer.sent ? NO_FILL : face, fill })
       .when(Boolean(answer.sent) && !on && !leaves, (e) => e.opacity(0.6))
       .when(open, (e) =>
-        e.cursor_pointer().on_click((_e, cx) => {
+        e.on_click((_e, cx) => {
           this.pick(doc, q, option.letter);
           this.took?.(option.at, cx);
           cx.notify();
@@ -2369,50 +2351,47 @@ export class Answers {
               .min_w(0)
               .gap(2)
               .line_height(1.5)
-              .child(
-                v_flex()
-                  .when(over, (e) =>
-                    e.child((on ? part.fades(part.gap(21.5, "tag")) : div().h(21.5)).overflow_hidden().child(tagRow())),
-                  )
-                  .child(
-                    h_flex()
-                      .gap(10)
-                      .items_start()
-                      .child(
-                        div()
-                          .flex_1()
-                          .min_w(0)
-                          .text_color(t.foreground)
-                          .when(named, (e) => e.font_semibold())
-                          .child(named ? words(name, "label") : words(option.body, "body")),
-                      )
-                      .when(tags.length > 0 && !over, (line) =>
-                        line.child((on ? part.fades(tagRow()) : tagRow()).id(`${spot}-tag`)),
-                      ),
-                  ),
-              )
-              .child(
-                div()
-                  .relative()
-                  .when(named && Boolean(option.body.text), (e) =>
-                    e.child(
-                      (on ? part.fades(div()) : div())
-                        .id(`${spot}-more`)
-                        .child(words(option.body, "body").text_color(t.muted)),
-                    ),
-                  )
-                  .when(on && leaves, (e) =>
-                    e.child(
-                      part
-                        .comes(div())
-                        .id(`${spot}-went`)
-                        .absolute()
-                        .top(0)
-                        .left(0)
-                        .right(0)
-                        .child(this.foot(t, doc, q, option, answer)),
-                    ),
-                  ),
+              .children(
+                choiceLines(
+                  {
+                    names: [
+                      div()
+                        .text_color(t.foreground)
+                        .when(named, (e) => e.font_semibold())
+                        .child(named ? words(name, "label") : words(option.body, "body")),
+                    ],
+                    below,
+                    tag: below
+                      ? (on ? part.fades(part.gap(21.5, "tag")) : div().h(21.5)).overflow_hidden().child(tagRow())
+                      : tags.length
+                        ? (on ? part.fades(tagRow()) : tagRow()).id(`${spot}-tag`)
+                        : null,
+                    reasons: [
+                      div()
+                        .relative()
+                        .when(named && Boolean(option.body.text), (e) =>
+                          e.child(
+                            (on ? part.fades(div()) : div())
+                              .id(`${spot}-more`)
+                              .child(words(option.body, "body").text_color(t.muted)),
+                          ),
+                        )
+                        .when(on && leaves, (e) =>
+                          e.child(
+                            part
+                              .comes(div())
+                              .id(`${spot}-went`)
+                              .absolute()
+                              .top(0)
+                              .left(0)
+                              .right(0)
+                              .child(this.foot(t, doc, q, option, answer)),
+                          ),
+                        ),
+                    ],
+                  },
+                  (name, tag) => h_flex().gap(10).items_start().child(name.flex_1().min_w(0)).child(tag),
+                ),
               )
               .when(on && Boolean(answer.sent) && !leaves, (e) => e.child(this.went(t, answer, this.check(t, q))))
               .when(on && Boolean(answer.sent) && !leaves && Boolean(answer.note?.trim()), (e) =>
@@ -2487,22 +2466,39 @@ export class Answers {
     return this.asking(doc) ? this.leftover(t, doc, q, (one) => !one.own) : [];
   }
 
-  note(t, doc, q) {
+  // The arrow is the bar's Send only when the field is all it would send. Recheck at the press:
+  // a pick, a comment or a new recipient can have arrived since this row was drawn.
+  fieldTarget(doc, q) {
+    if (this.blocked(doc) || !this.asking(doc) || this.comments.waiting(doc).length) return null;
+    const waiting = this.waiting(doc);
+    if (waiting.length !== 1 || waiting[0].key !== q.key || this.seen(doc)[q.key]?.pick) return null;
+    const to = sendsTo(doc);
+    return to.address ? to : null;
+  }
+  note(t, doc, q, here, send, onward) {
     const note = this.notes.get(this.noteKey(doc, q)),
       drawn = this.asDrawn(doc)[q.key];
     const { corner, field, fieldLine, fieldLineOver } = lookOf(t);
-    const box = div()
+    const hint = drawn?.pick ? NOTE : OWN,
+      filled = !drawn?.going && !drawn?.pick && note?.input.value().trim(),
+      to = filled && here() && this.fieldTarget(doc, q),
+      next = to && onward(),
+      target = to && `Send to ${called(to.name, to.address)}`;
+    const box = h_flex()
       .id(`note-${q.key}`)
       .w_full()
       .min_h(38)
       .px(13)
       .py(8)
+      .items_start()
+      .gap(LETTER_GAP)
       .rounded(corner)
       .border_1()
       .border_color(note?.focused ? t.focus : fieldLine)
       .bg(field)
       .when(!drawn?.going, (e) => e.cursor_text())
-      .when(!note?.focused && !drawn?.going, (e) => e.hover((s) => s.border_color(fieldLineOver)));
+      .when(!note?.focused && !drawn?.going, (e) => e.hover((s) => s.border_color(fieldLineOver)))
+      .child(pencil(t, LETTER.box, 20, note?.focused));
     const last = drawn?.out ? drawn.told : lastSaidOf(answersTo(doc).said, q.key, q.id);
     // To say why the button that takes the others' recommended choices leaves this one.
     const leaves = leavesOut(questionsIn(doc)).includes(q) && !drawn?.going && !drawn?.sent;
@@ -2550,13 +2546,40 @@ export class Answers {
       .children(this.leftover(t, doc, q))
       .child(
         // Its words are over it from the press, so until they have gone it's empty and takes none.
-        drawn?.going
-          ? box.child(div().text_size(14).text_color(t.muted).child(NOTE_HINT))
-          : note
-            ? box
-                .on_click((_e, _cx) => note.input.focus())
-                .child(Textarea.new(note.input).w_full().text_size(14).text_color(t.foreground))
-            : box,
+        box
+          .when(Boolean(note) && !drawn?.going, (el) => el.on_click(() => note.input.focus()))
+          .child(
+            div()
+              .relative()
+              .flex_1()
+              .min_w(0)
+              .min_h(20)
+              .text_size(14)
+              .line_height("20px")
+              .when(drawn?.going || !note?.input.value(), (el) =>
+                el.child(div().absolute().inset_0().truncate().text_color(t.muted).child(hint)),
+              )
+              .when(Boolean(note) && !drawn?.going, (el) =>
+                el.child(Textarea.new(note.input).w_full().text_size(14).line_height("20px").text_color(t.foreground)),
+              ),
+          )
+          .child(
+            fieldSend(
+              t,
+              `note-send-${q.key}`,
+              20,
+              13,
+              to
+                ? (cx, e) => {
+                    if (!here() || this.fieldTarget(doc, q)?.address !== to.address) return false;
+                    return send(cx, e, { key: q.key, address: to.address, note: note.input.value() });
+                  }
+                : null,
+              next ? `${target}, then open “${next.title}”` : target,
+              false,
+              doc.key,
+            ),
+          ),
       );
   }
 

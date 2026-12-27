@@ -282,7 +282,17 @@ test("a doc that can't be answered by number is refused", () => {
 
 test("a pick stays put and takes a note, and only Next moves on", async () => {
   const p = await open(TRIP);
+  assert.equal(await p.says(".own b"), "Write your own answer");
+  await p.js(
+    'Promise.all(document.querySelector("#back:disabled").getAnimations().map(a => a.finished)).then(() => true)',
+  );
+  assert.equal(await p.js('getComputedStyle(document.querySelector("#back:disabled")).opacity'), "1");
+  const head = () => p.js(`document.querySelector(".opt .head").getBoundingClientRect().height`);
+  const before = await head();
   await p.pick("a");
+  assert.equal(await head(), before);
+  assert.equal(await p.says(".picked .rec"), "Recommended");
+  assert.equal(await p.js("document.querySelector('#note').placeholder"), "Add a note");
   assert.equal(await p.says("h1"), "12Which train?");
   await p.type("only  by the\nwindow");
   await p.pick("b");
@@ -430,8 +440,16 @@ test("saving that fails says nothing and stops nothing", async () => {
 
 test("one question copies from where it's asked", async () => {
   const p = await open(TRIP.slice(0, TRIP.indexOf("## 13")));
+  const fill = () =>
+    p.js(`(async () => {
+    const button = document.getElementById("next");
+    await Promise.all(button.getAnimations().map(a => a.finished));
+    return getComputedStyle(button).backgroundColor;
+  })()`);
   assert.equal(await p.js('document.getElementById("next").disabled'), true);
+  const disabled = await fill();
   await p.pick("b");
+  assert.notEqual(await fill(), disabled, "Copy looks ready only after a pick");
   assert.equal(await p.copy(), "12B");
 });
 

@@ -202,6 +202,73 @@ test("a second click on a choice takes it back, and Send does nothing with no an
   assert.deepEqual(page.sent, []);
 });
 
+test("the arrow in a doc's field sends the written answer, and leaves a batch to the bar", async () => {
+  const page = await open(),
+    arrow = `note-send-${page.q[0]}`;
+  page.type(0, "  ");
+  assert.equal(page.at(arrow), null);
+  page.type(0, "Both views");
+  assert.ok(find(page.at(`note-${page.q[0]}`), arrow), "the written answer has a Send in its field");
+  await page.click(page.choice(1, "a"));
+  assert.equal(page.at(arrow), null);
+  await page.click(page.choice(1, "a"));
+  await page.click(arrow);
+  assert.deepEqual(page.sent, [["send", "t14", '20: Both views\n\nAnswered in Docs, on "Picks".']]);
+});
+
+test("a doc's arrow leaves a follow-up on another answer for the bar", async () => {
+  const page = await open();
+  await page.click(page.choice(1, "a"));
+  await page.click("answers-send");
+  page.type(0, "Only this answer");
+  const send = page.at(`note-send-${page.q[0]}`).handlers.on_click;
+  page.type(1, "A follow-up still being edited");
+  page.docs.answers.turnedAt = 0;
+  send({}, page.cx);
+  await settle();
+  assert.equal(page.sent.length, 1, "only the original pick went");
+  assert.equal(page.docs.answers.waiting(page.docs.doc()).length, 2);
+});
+
+test("a doc's arrow never takes another window's edit of a comment that's open here", async () => {
+  const page = await open(),
+    doc = page.docs.doc(),
+    comment = { id: "c1", on: { kind: "p", key: "k", text: "x" }, text: "Already sent", sent: 5 },
+    { keepComments, commentsOn } = await loadMod("../shared/doc-comments.js");
+  keepComments(doc, { list: [comment] });
+  page.docs.comments.edit(doc, comment.id);
+  page.type(0, "Only this answer");
+  const send = page.at(`note-send-${page.q[0]}`).handlers.on_click;
+  keepComments(doc, { drafts: [{ id: comment.id, on: comment.on, text: "Still editing" }] });
+  send({}, page.cx);
+  await settle();
+  assert.deepEqual(page.sent, [["send", "t14", '20: Only this answer\n\nAnswered in Docs, on "Picks".']]);
+  assert.equal(commentsOn(doc).drafts[0].text, "Still editing");
+});
+
+for (const when of ["before", "after"]) {
+  test(`a doc's arrow can't send a comment added just ${when} the press`, async () => {
+    const page = await open(),
+      id = `note-send-${page.q[0]}`,
+      queued = [];
+    page.type(0, "Only this answer");
+    const send = page.at(id).handlers.on_click,
+      press = () => send({}, { ...page.cx, spawn: (work) => queued.push(work) });
+    if (when === "after") press();
+    host.state.shared["tc.docs.comments"] = {
+      [KEY]: {
+        list: [{ id: "c1", on: { kind: "p", key: "k", text: "x" }, text: "Still editing" }],
+        drafts: [],
+        gone: [],
+      },
+    };
+    if (when === "before") press();
+    for (const work of queued) await work(page.cx);
+    assert.deepEqual(page.sent, []);
+    assert.equal(page.at(id), null);
+  });
+}
+
 test("nothing is sent before Send, and then every answer goes as one message and the doc stops asking", async () => {
   const page = await open();
   await page.click(page.choice(0, "b"));
@@ -2149,7 +2216,7 @@ test("a note on its way is over an empty box that takes nothing until it has gon
   page.type(0, "Show me two more.");
   await page.click("answers-send");
   assert.match(text(page.at(`told-${q}`)), /^With HQsince \S+.*Show me two more\.$/);
-  assert.match(text(page.at(`note-${q}`)), /Add a note, or answer/);
+  assert.match(text(page.at(`note-${q}`)), /Write your own answer/);
   assert.equal(page.at(page.choice(0, "a")).calls?.on_click, undefined);
   await send.arrive();
   assert.ok(done());

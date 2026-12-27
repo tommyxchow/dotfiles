@@ -520,7 +520,7 @@ const answered = (id, more = {}) => ({
 test("one question is open with its answers, the rest are a line with what's recommended, and a press opens another", async () => {
   const page = await mod(shared(asks([answered("7"), answered("8")]), work())),
     card = (id) => text(page.at(`needs-question ${id}-card`));
-  assert.match(card("7"), /^7\. Which 7\?nav ?AThe firstIt's shorterRecommendedBThe secondWrite your own answer$/);
+  assert.match(card("7"), /^7\. Which 7\?nav ?AThe firstRecommendedIt's shorterBThe secondWrite your own answer$/);
   assert.equal(card("8"), "8. Which 8?RecommendedA: The first");
   page.click("needs-question 8-card");
   assert.ok(page.at("needs-question 8-answers"));
@@ -641,6 +641,11 @@ test("words on Home are a note on what's picked, before the pick or after it, an
   page.type("But later");
   page.click("needs-question 7-answer-b");
   page.click("needs-question 7-answer-a");
+  assert.match(
+    text(page.at("needs-question 7-answer-a")),
+    /The firstRecommendedIt's shorter/,
+    "picking it keeps the recommendation",
+  );
   assert.match(text(page.at("needs-question 7-answer-a")), /Send to HQ/, "it goes with the pick, whose Send it is");
   assert.match(text(page.at("own-needs-question 7")), /Note$/, "and says it's no answer of its own");
   page.type("But much later");
@@ -1222,15 +1227,19 @@ test("in a narrow pane the answers keep room for their words", async () => {
     page = await mod({ ...shared(asks([wideName, { ...doc(1) }]), work()), width: 340 }),
     row = () => page.at("needs-question 7-answer-a");
   assert.equal(text(page.at("needs-question 7-send")), "Send", "its name is in the tooltip");
-  assert.match(text(row()), /The firstRecommended/, "under the answer");
+  const button = page.at("needs-question 7-send"),
+    slot = findAll(row(), (el) => kids(el).some((child) => child.elementId === button.elementId))[0];
+  assert.ok(style(slot, "w") >= style(button, "min_w"), "Send has room beside the words");
+  assert.match(text(row()), /The firstRecommendedIt's shorter/, "under the name when there's no room beside it");
   const tall = style(row(), "h");
+  assert.ok(tall > 0);
   need([answered("7", { to: "invoice-export" }), doc(1)]);
   assert.equal(style(row(), "h"), tall, "a pick moves nothing");
 });
 
 test("an answer has its whole reason under it, in a narrow pane too, and only a longer one has a tooltip", async () => {
   const why =
-      "It's three boxes on one settings page. HQ then checks that the build passes and moves the branch to main.",
+      "It's three boxes on one settings page. HQ then checks that the build passes and moves the branch to main. The old settings stay in place until then.",
     one = (more) => {
       const item = answered("7");
       Object.assign(item.answer.options[0], { why, gives: "You give up your own look at it.", ...more });

@@ -374,6 +374,8 @@ export const PARTS = {
     "changes-*": "What changed: go through it",
     recommend: "Questions: take every recommended pick",
     "answers-send": "Questions: send",
+    "ask-send": "Questions: send your written answer",
+    "note-send-*": "Questions: send your written answer",
     "skip-question": "Questions one at a time: skip this one",
     "aside-question": "Questions one at a time: set this one aside",
     "ask-open": "Questions one at a time: answer it where it's asked",

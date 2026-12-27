@@ -24,6 +24,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { hash, pageOf, plain, wordCount } from "../herdr-app/shared/markdown.js";
 import { missedSome, questionsIn } from "../herdr-app/shared/questions.js";
+import { choiceLines, NOTE, OWN, RECOMMENDED } from "../herdr-app/shared/choice-row.js";
 import { fontCss } from "../plugins/tc/skills/uat/picture.mjs";
 import { isMain, launchChrome } from "../plugins/tc/skills/uat/walk.mjs";
 import { inline, picture, prose, table } from "./phone-doc.mjs";
@@ -186,7 +187,25 @@ export function linkFor(questions, url) {
 }
 
 export function htmlFor({ questions, settled }) {
-  const data = JSON.stringify({ questions: questions.map(({ words, ...q }) => q), settled }).replace(/</g, "\\u003c");
+  // Lay out the same lines before packing the page, so it still works offline.
+  const option = ({ said, ...o }) => ({
+    ...o,
+    ...(!o.name && { said }),
+    lines: choiceLines(
+      {
+        names: [`<b>${o.name}</b>`],
+        tag: o.recommended && `<span class="rec">${RECOMMENDED}</span>`,
+        reasons: said ? [`<div class="said">${said}</div>`] : [],
+      },
+      (name, tag) => `${name} ${tag}`,
+    ).join(""),
+  });
+  const data = JSON.stringify({
+    questions: questions.map(({ words, options, ...q }) => ({ ...q, options: options.map(option) })),
+    settled,
+    OWN,
+    NOTE,
+  }).replace(/</g, "\\u003c");
   // The two weights the page uses, since each is over 200 KB to download on a phone.
   const fonts = fontCss()
     .split("\n")

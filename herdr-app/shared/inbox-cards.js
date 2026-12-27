@@ -13,6 +13,7 @@ import { REASON_LINES, asName, capital, shownLetter } from "./decision.js";
 import { called } from "./hq.js";
 import { withProject } from "./projects.js";
 import { SMALL_LETTER, letterAt, letterBox } from "./choice-letter.js";
+import { choiceLines, RECOMMENDED } from "./choice-row.js";
 import { linesOf, textPx, twoLines } from "./lines.js";
 import { CardParts, tooLong } from "./hover-card.js";
 import { ICON, TEXT, lookOf } from "./look.js";
@@ -190,17 +191,19 @@ const reasonIn = ({ label, why, more }, room, most) => {
 // The lines as they're drawn, and `at`, the one with room for `ends` px at its end: the first if it can, or else the last that does. Only
 // where none does is the name kept clear of it.
 function linedUp(option, { room, ends, most = REASON_LINES }) {
-  const its = reasonIn(option, room, most),
-    { names, says, gives } = its,
+  const its = reasonIn(option, room, most);
+  if (!its.names.length) return { ...its, names: [""], below: false, at: 0 };
+  const { names, says, gives } = its,
     fits = (line) => textPx(line, TEXT) <= room - ends,
     marked = Boolean(option.recommended),
-    // Beside a name of more than one line the tag would squeeze every line, so it goes over it.
-    over = marked && !(names.length === 1 && textPx(names[0], TEXT) <= room - TAG - ends),
-    all = [...(over ? ["Recommended"] : []), ...names, ...says, ...gives],
+    // A long name starts beside the letter, with its recommendation and Send on the next line.
+    below = marked && !(names.length === 1 && textPx(names[0], TEXT) <= room - TAG - ends),
+    all = [...names, ...says, ...gives],
     at = fits(all[0]) ? 0 : all.findLastIndex(fits);
-  if (at >= 0) return { ...its, over, at };
+  if (below) return { ...its, below, at: names.length };
+  if (at >= 0) return { ...its, below, at };
   const kept = reasonIn(option, room - ends, most);
-  return { ...its, names: kept.names, cut: option.label ? its.cut : kept.cut, over, at: 0 };
+  return { ...its, names: kept.names, cut: option.label ? its.cut : kept.cut, below, at: 0 };
 }
 // The whole of one whose reason is cut there, for its tooltip, or null.
 export function cutReason(option, how) {
@@ -218,36 +221,35 @@ export function pickWords(
   { on, picked, sent, stands = false, note = "", room, high, end = null, ends, most = REASON_LINES },
 ) {
   const { faint } = lookOf(t),
-    { names, says, gives, over, at } = linedUp(option, { room, ends, most }),
-    tag = option.recommended && !(picked && sent) && !stands ? "Recommended" : "",
+    { names, says, gives, below, at } = linedUp(option, { room, ends, most }),
+    tag = option.recommended && !(picked && sent) && !stands ? RECOMMENDED : "",
     slot = end ?? ((sent && on) || stands ? checkAt(t, high) : null);
   const line = (says, color) => div().whitespace_nowrap().text_color(color).child(says),
-    tagged = () => div().flex_none().truncate().text_color(faint).child(tag),
-    lines = [
-      ...(over ? [tag ? tagged() : div().h(high)] : []),
-      ...names.map((name) => line(name, on || !sent ? t.foreground : faint).when(on, (el) => el.font_medium())),
-      ...says.map((one) => line(one, sent && !on ? faint : t.muted)),
-      ...gives.map((one) => line(one, faint)),
-    ];
-  const beside = Boolean(tag) && !over;
+    lines = choiceLines(
+      {
+        tag: tag ? div().flex_none().truncate().text_color(faint).child(tag) : below ? div().h(high) : null,
+        below,
+        at,
+        end: slot,
+        names: names.map((name) => line(name, on || !sent ? t.foreground : faint).when(on, (el) => el.font_medium())),
+        reasons: [
+          ...says.map((one) => line(one, sent && !on ? faint : t.muted)),
+          ...gives.map((one) => line(one, faint)),
+        ],
+      },
+      (el, label, action) =>
+        h_flex()
+          .gap(GAP)
+          .items_start()
+          .child(el.flex_1().min_w(0))
+          .children(label ? [label] : [])
+          .children(action ? [h_flex().flex_none().ml_auto().child(action)] : []),
+    );
   return (
     v_flex()
       .flex_1()
       .min_w(0)
-      .children(
-        lines.map((el, i) => {
-          const ends = Boolean(slot) && i === at,
-            tags = beside && i === 0;
-          return ends || tags
-            ? h_flex()
-                .gap(GAP)
-                .items_start()
-                .child(el.flex_1().min_w(0))
-                .children(tags ? [tagged()] : [])
-                .children(ends ? [h_flex().flex_none().ml_auto().child(slot)] : [])
-            : el;
-        }),
-      )
+      .children(lines)
       // With what it came with.
       .when(on && picked && Boolean(note?.trim()), (el) =>
         el.child(

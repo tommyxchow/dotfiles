@@ -7,7 +7,7 @@ import { h_flex } from "gpui-base";
 import { centered } from "./centered.js";
 import { shownLetter } from "./decision.js";
 import { lookOf } from "./look.js";
-import { PICK } from "./motion.js";
+import { NO_FILL, PICK, lights } from "./motion.js";
 
 // The square beside words of 16 and of 13: its size, its letter's, and its corner. A capital is half as tall as its square in
 // both, so there's as much over it as under it.
@@ -38,3 +38,43 @@ export const letterBox = (t, id, letter, on, { box, text, corner } = LETTER) =>
     );
 // In a line as tall as `high`, level with its words.
 export const letterAt = (high, el) => h_flex().h(high).flex_none().items_center().child(el);
+
+// The edge and selection are overlays: picking never changes the room the words have.
+// The Inbox already has a card around the whole question, so it has only the picked edge.
+export function optionRow(
+  /** @type {Drawn} */ t,
+  id,
+  { on, open, bare = false, face = lookOf(t).card, fill = lookOf(t).over, part = null },
+) {
+  const { box, corner, line } = lookOf(t),
+    radius = bare ? corner : box;
+  const row = h_flex()
+    .id(id)
+    .relative()
+    .rounded(radius)
+    .items_start()
+    .when(!bare, (el) => el.bg(face))
+    .when(open, (el) => el.cursor_pointer().map(lights(t, id, { radius, color: on ? NO_FILL : fill, press: t.hover })))
+    .when(!bare, (el) =>
+      el.child(
+        div()
+          .absolute()
+          .inset_0()
+          .rounded(radius)
+          .border_1()
+          .border_color(on ? NO_FILL : line),
+      ),
+    );
+  return (part ? part.box(row.w_full()) : row).child(
+    div()
+      .id(`${id}-picked`)
+      .absolute()
+      .inset_0()
+      .rounded(radius)
+      .border_1()
+      .border_color(`${t.foreground}90`)
+      .bg(fill)
+      .opacity(on ? 1 : 0)
+      .transition("opacity", PICK),
+  );
+}

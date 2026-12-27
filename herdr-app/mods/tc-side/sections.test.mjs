@@ -4653,7 +4653,7 @@ test("with no HQ, a doc's questions are answered here and go to the session that
   assert.deepEqual(ids(), ["section-answer", `question-${PICKS}-k1`, `row-needs-${needs[1].path}`]);
 
   click(row(`question-row-${PICKS}-k1`), cx);
-  assert.equal(text(row(`choice-${PICKS}-k1-a`)), "ARecommendedThe page you came fromIt's what people expect.");
+  assert.equal(text(row(`choice-${PICKS}-k1-a`)), "AThe page you came fromRecommendedIt's what people expect.");
   click(row(`choice-${PICKS}-k1-a`), cx);
   assert.equal(host.state.shared["tc.docs.answers"][asking().key].said.k1.pick, "a", "kept where Docs keeps it");
   click(row(DOC_ID), cx);

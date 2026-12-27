@@ -332,7 +332,7 @@ export const MOVES = [
     ...either("choice-*-b", "choice-*-b"),
     atOnce: true,
     stays: true,
-    moves: ['shared/choice-letter.js transition "opacity"', 'mods/tc-docs/answers.js transition "opacity"'],
+    moves: ['shared/choice-letter.js transition "opacity"'],
   },
   {
     name: "comment",
@@ -389,7 +389,6 @@ const UNFILMED = {
     'shared/slides.js transition "opacity"',
     'shared/soft-marks.js transition "opacity"',
     "mods/tc-changes/main.js swap t",
-    'mods/tc-docs/answer-rows.js transition "opacity"',
     'mods/tc-docs/characters.js transition "opacity"',
     'mods/tc-docs/clip.js transition "opacity"',
     'mods/tc-docs/glow.js transition "opacity"',

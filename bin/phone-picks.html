@@ -8,9 +8,9 @@
 __FONTS__
 /* The colors of Herdr's Tidy theme, light then dark. */
 :root{color-scheme:light dark;
---bg:light-dark(#faf9f7,#100f0f);--card:light-dark(#efede7,#1c1b1a);--press:light-dark(#e6e4dc,#282726);--on:light-dark(#d9e5ef,#182c3e);
---ink:light-dark(#1c1b1a,#e6e4d9);--dim:light-dark(#605e58,#a8a69d);--on-dim:light-dark(#46566a,#a3b6c6);--line:light-dark(#dad8ce,#343331);
---blue:light-dark(#205ea6,#66a0c8);--on-blue:light-dark(#faf9f7,#100f0f);--green:light-dark(#536907,#a0af54);--red:light-dark(#af3029,#e07a70);
+--bg:light-dark(#faf9f7,#100f0f);--card:light-dark(#efede7,#1c1b1a);--press:light-dark(#e6e4dc,#282726);
+--ink:light-dark(#1c1b1a,#e6e4d9);--dim:light-dark(#605e58,#a8a69d);--line:light-dark(#dad8ce,#343331);
+--blue:light-dark(#205ea6,#66a0c8);--on-blue:light-dark(#faf9f7,#100f0f);--red:light-dark(#af3029,#e07a70);
 --out:cubic-bezier(.23,1,.32,1);
 /* What the buttons keep clear at the bottom, and everything at the sides. */
 --room:16px;--side:0px}
@@ -63,9 +63,11 @@ pre{overflow-x:auto;background:var(--card);border-radius:12px;padding:12px 14px;
 .mark{display:grid;place-items:center;width:1.65rem;height:1.42rem;border-radius:7px;font-weight:600;color:var(--blue);transition:background-color .16s,color .16s}
 .mark svg{width:1rem;height:1rem}
 .said,.said p{color:var(--dim);font-size:.94rem}.said{margin-top:3px;transition:color .16s}.said :last-child{margin-bottom:0}
-.head b{margin-right:4px}.rec{color:var(--green);font-size:.88rem;white-space:nowrap}
+.rec{display:inline-block;margin-left:.45em;color:var(--dim);font-size:.88rem;white-space:nowrap}
+.opt:not(.own) .mark{background:var(--line);color:var(--ink)}
+.opt.picked{background:var(--press);box-shadow:inset 0 0 0 1px var(--dim)}
+.opt.picked .mark{background:var(--ink);color:var(--bg)}
 .own b{font-weight:400}
-.picked{background:var(--on)}.picked .mark{background:var(--blue);color:var(--on-blue)}.picked .said,.picked .said p{color:var(--on-dim)}
 h1+.opt{margin-top:18px}main>.pic{margin-bottom:18px}main>.pic:has(+.cap){margin-bottom:12px}
 .opt .pic{padding:0 8px 8px}.more-of{padding:0 16px 14px 14px;color:var(--dim);font-size:.94rem}.more-of>:last-child{margin-bottom:0}.more-of pre{background:var(--bg);color:var(--ink)}.after{color:var(--dim);margin:18px 0 0}.row p{margin:0}
 .note{padding:0 8px 8px}
@@ -98,9 +100,9 @@ details{color:var(--dim);margin-top:8px}summary{cursor:pointer;min-height:44px;p
 header{position:relative;z-index:1}header::after{content:"";position:absolute;inset:auto 0 -20px;height:20px;background:linear-gradient(var(--bg),#0000);opacity:0;pointer-events:none;transition:opacity .16s}.under header::after,.more #end::before{opacity:1}
 .keys footer{padding-bottom:10px}
 footer button{min-height:52px;padding:0 20px;font-weight:600;border-radius:16px;background:var(--card);display:flex;align-items:center;justify-content:center;gap:6px;transition:transform .12s var(--out),background-color .16s,color .16s,opacity .16s}
-#next{flex:1}#next.go{background:var(--ink);color:var(--bg)}
+#next{flex:1}#next.go:enabled{background:var(--ink);color:var(--bg)}
 footer button:active:not(:disabled),.fill:active{transform:scale(.97)}
-button:disabled{opacity:.45;cursor:default}
+button:disabled{color:var(--dim);cursor:default}
 @media(hover:hover) and (pointer:fine){.opt:not(.picked):hover,.row:hover,#list:hover,.fill:hover,footer button:not(.go):not(:disabled):hover{background:var(--press)}}
 
 /* A phone on its side: the steps share a line with the rest, and typing gets the whole height, since the keyboard leaves little. */
@@ -132,7 +134,7 @@ dialog[open]{animation:in .2s var(--out)}@keyframes in{from{opacity:0;transform:
 <script>
 {
 // Every string in here that holds HTML was made by phone-picks.mjs from the doc. What's typed on the page only goes in as text.
-const { questions: Q, settled } = JSON.parse(document.getElementById("data").textContent);
+const { questions: Q, settled, OWN, NOTE } = JSON.parse(document.getElementById("data").textContent);
 const $ = (id) => document.getElementById(id), root = document.documentElement, main = $("main"), N = Q.length;
 const still = matchMedia("(prefers-reduced-motion:reduce)"), OUT = "cubic-bezier(.23,1,.32,1)";
 const icon = (d) => `<svg viewBox="0 0 256 256" aria-hidden="true">${d}</svg>`;
@@ -225,8 +227,8 @@ function foot() {
 const named = (list) => list.map((p) => pics([p]) + (list.length > 1 && p.alt ? `<p class="cap">${esc(p.alt)}</p>` : "")).join("");
 const pics = (list = []) => list.map((p) => `<button class="pic" aria-label="Open the picture larger${p.alt ? `: ${esc(p.alt)}` : ""}"><img src="${p.src}" alt="${esc(p.alt)}"${p.full ? ` data-full="${esc(p.full)}" data-wide="${p.wide}"` : p.small ? " data-small" : ""}><span>${LARGER}</span></button>`).join("");
 function question(q) {
-  const options = q.options.map((o) => `<div class="opt" data-l="${o.letter}"><button class="head"><span class="mark">${o.letter.toUpperCase()}</span><span><b>${o.name}</b>${o.recommended ? ' <span class="rec">Recommended</span>' : ""}${o.said ? `<div class="said">${o.said}</div>` : ""}</span></button>${o.more ? `<div class="more-of">${o.more}</div>` : ""}${pics(o.pictures)}</div>`).join("");
-  return `<h1><span class="n">${q.id}</span>${q.title}</h1>${q.why ? `<div class="why">${q.why}</div>` : ""}${named(q.pictures)}${options}<div class="opt own" data-l="own"><button class="head"><span class="mark">${PEN}</span><span><b>Something else</b></span></button></div>${q.after ? `<div class="after">${q.after}</div>` : ""}${pics(q.afterPictures)}`;
+  const options = q.options.map((o) => `<div class="opt" data-l="${o.letter}"><button class="head"><span class="mark">${o.letter.toUpperCase()}</span><span>${o.lines}</span></button>${o.more ? `<div class="more-of">${o.more}</div>` : ""}${pics(o.pictures)}</div>`).join("");
+  return `<h1><span class="n">${q.id}</span>${q.title}</h1>${q.why ? `<div class="why">${q.why}</div>` : ""}${named(q.pictures)}${options}<div class="opt own" data-l="own"><button class="head"><span class="mark">${PEN}</span><span><b>${OWN}</b></span></button></div>${q.after ? `<div class="after">${q.after}</div>` : ""}${pics(q.afterPictures)}`;
 }
 function list() {
   const open = left(), easy = open.filter((q) => !q.alone && q.options.some((o) => o.recommended));
@@ -248,7 +250,7 @@ function mark() {
   const q = Q[S.i], l = S.p[q.key];
   for (const o of main.querySelectorAll(".opt")) { const on = o.dataset.l === l; o.classList.toggle("picked", on); o.firstChild.setAttribute("aria-pressed", on); if (on) o.append(field); }
   if (!l) field.remove();
-  area.placeholder = l === "own" ? "Your answer" : "Add a note";
+  area.placeholder = l === "own" ? OWN : NOTE;
   area.setAttribute("aria-label", l === "own" ? "Your answer" : `A note on ${q.id}${(l ?? "").toUpperCase()}`);
   area.value = S.w[q.key] ?? "";
   if (l) grow();

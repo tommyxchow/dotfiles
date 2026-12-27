@@ -150,6 +150,14 @@ test("a choice's name doesn't end in the mark that joined it to its reason", () 
   );
 });
 
+test("a letter alone still has a line for Send, with or without a recommendation", () => {
+  for (const recommended of [false, true]) {
+    const option = { letter: "a", label: "", why: "", recommended };
+    assert.equal(drawn(option, 220).lines.length, 1);
+    assert.equal(drawn(option, 220, { on: true, picked: true, end: send() }).at, 0);
+  }
+});
+
 test("one with no name that's cut anywhere has the whole of it in its tooltip", () => {
   const words =
     "The invoice goes to the address they gave at checkout, so nobody has to look it up again, and a copy of it goes to whoever placed the order for them.";

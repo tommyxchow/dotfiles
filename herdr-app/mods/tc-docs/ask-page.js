@@ -101,7 +101,14 @@ export function askPage(t, item, answer, place, { width, height, top, scroll, bo
                       .font_semibold()
                       .text_color(t.foreground)
                       .child(pretty([item.number && `${item.number}.`, item.title].filter(Boolean).join(" "))),
-                    ...(answer ? [answerRows(t, "ask", answer, column, on.pick, { sends: false, box })] : []),
+                    ...(answer
+                      ? [
+                          answerRows(t, "ask", answer, column, on.pick, {
+                            onward: { send: on.send, next: place.next, id: item.id },
+                            box,
+                          }),
+                        ]
+                      : []),
                     ...(on.open
                       ? [
                           h_flex()

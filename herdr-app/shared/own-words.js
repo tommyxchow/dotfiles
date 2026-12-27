@@ -18,7 +18,9 @@ import { Textarea, TextareaState, h_flex } from "gpui-base";
 import { caretInSight, setWords } from "./caret-in-sight.js";
 import { typedOver } from "./doc-answers.js";
 import { focusRing } from "./field.js";
-import { ICON, TEXT, lookOf } from "./look.js";
+import { sendArrow } from "./buttons.js";
+import { NOTE, OWN } from "./choice-row.js";
+import { ICON, ROW, TEXT, lookOf, nested } from "./look.js";
 import { joinBoxes } from "./one-box.js";
 
 const ROWS = 8;
@@ -425,11 +427,37 @@ export class PageWords {
 
 const PENCIL = "mods/tc-side/pencil.svg";
 // In the empty box: with nothing picked, on a pick, and with no choices to read.
-const OWN = "Write your own answer";
-const NOTE = "Add a note",
-  ANSWER = "Write your answer",
+const ANSWER = "Write your answer",
   IS_NOTE = "Note"; // At the end of words that go with a pick, which would read as an answer of their own.
 const WRAP_PX = 10; // What it keeps free at the end of its lines, so its words wrap the same once they're only drawn.
+
+// Keep the last line clear even before the first key, so the arrow never rewraps the answer.
+export function fieldSend(t, id, line, pad, send, tip, off = false, of = "") {
+  return h_flex()
+    .h(line)
+    .w(ROW)
+    .mr(4 - pad)
+    .flex_none()
+    .self_end()
+    .items_center()
+    .justify_end()
+    .when(Boolean(send), (el) =>
+      el.child(sendArrow(t, id, send, { off, tip, radius: nested(lookOf(t).corner, 4), of })),
+    );
+}
+
+export const pencil = (t, mark, line, on) =>
+  h_flex()
+    .w(mark)
+    .h(line)
+    .flex_none()
+    .items_center()
+    .justify_center()
+    .child(
+      svg(PENCIL)
+        .size(ICON)
+        .text_color(on ? t.foreground : lookOf(t).faint),
+    );
 
 // It starts as one line in the choices' own columns and grows as you write. `own` is its OwnWords where it's a box you can type in, or null
 // where it's only its words, as on its way out. `answer` is { pick, note }, `hasChoices` whether there are any to pick, `line` how tall a
@@ -496,19 +524,7 @@ export function wordsBox(
         }),
     )
     .when(on, (el) => el.child(focusRing(t, corner, 1)))
-    .child(
-      h_flex()
-        .w(mark)
-        .h(line)
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .child(
-          svg(PENCIL)
-            .size(ICON)
-            .text_color(on ? t.foreground : faint),
-        ),
-    )
+    .child(pencil(t, mark, line, on))
     .child(
       div()
         .relative()

@@ -147,6 +147,7 @@ export function sendArrow(t, id, onClick, { off = false, tip = null, radius = lo
     });
 }
 
+export const SOLID_MIN = 72;
 // The filled button, for the one thing a group is there to do. Off, it's dim, in a fill laid over what it's on,
 // so it's still a button inside a text box, which is a card's color in light. `ends` is for one that ends work for good, and is red.
 // `radius` is as for iconButton.
@@ -172,7 +173,7 @@ export function solidButton(
     .id(id)
     .h(ROW)
     .px(13)
-    .min_w(72)
+    .min_w(SOLID_MIN)
     .flex_none()
     .items_center()
     .justify_center()
