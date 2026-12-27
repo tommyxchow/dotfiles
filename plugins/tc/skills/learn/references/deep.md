@@ -1,6 +1,6 @@
 # Deep mode
 
-Read this when the user starts `learn deep <topic>`. It is a course toward real command of a subject, run over as many sessions as it takes. The user chose it on purpose and doesn't mind that it is long, so the fast modes' time box and their ask-once rule don't apply here. The rules for both modes in the skill still do: one question, then stop; plain feedback; the user's pace words; the real code.
+Read this when the user starts `learn deep <topic>`. It is a course toward real command of a subject, run over as many sessions as it takes. The user chose it on purpose and doesn't mind that it is long, so the fast modes' time box and their ask-once rule don't apply here. The skill's rules for every mode still do: one question, then stop; plain feedback; the user's pace words; the real code.
 
 Deep mode leans on questions more than explanation. Where the user could reason their way to an idea, ask first and let them get there. Explain directly only what they couldn't derive, like a name, an API, or a fact, in a few sentences, and then go back to asking.
 

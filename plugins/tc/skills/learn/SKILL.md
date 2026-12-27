@@ -1,7 +1,7 @@
 ---
 name: learn
-description: 'A paced learning session with takeaways kept in a log: a topic from first principles, `debrief` on what agents shipped, `deep` for a long course, or `check` on older entries. Use only when the user types /learn or names this skill, says they want to learn or get a subject, or says debrief me or what did the agents ship; never unasked or in an unattended worker. Not a summary of changes (tldr), or a how, why, or "teach me" question mid-task, which gets a normal answer.'
-argument-hint: "[<topic> | debrief [scope] | deep [<topic>] | check | anything loose]"
+description: 'A paced learning session with takeaways kept in a log: `build`, which learns by making a tiny real thing, a topic from first principles, `debrief` on what agents shipped, `deep` for a long course, or `check` on older entries. Use only when the user types /learn or names this skill, says they want to learn or get a subject, says learn or teach me by building something, or says debrief me or what did the agents ship; never unasked or in an unattended worker. Not a summary of changes (tldr), or a how, why, or "teach me" question mid-task, which gets a normal answer.'
+argument-hint: "[build <thing> | <topic> | debrief [scope] | deep [<topic>] | check | anything loose]"
 ---
 
 # Learn
@@ -12,7 +12,7 @@ The user ships most code through agents and wants to keep the engineering knowle
 
 The user often calls this lazily: the bare name, half a sentence, or a mention in the middle of other work. They expect you to see what they need and start. A list of modes to choose from, or "what would you like to learn?", is the failure here.
 
-A clear word wins: `debrief` with or without a scope, `check`, `deep` with or without a topic (read `references/deep.md` in this skill's folder and follow it), or a plain topic, which is a quick topic session. For anything looser, size up the situation before you say a word, from what is already at hand:
+A clear word wins: `build`, or "by building", with what to make; `debrief` with or without a scope, `check`, `deep` with or without a topic (read `references/deep.md` in this skill's folder and follow it), or a bare topic, like `learn hash maps`, which is a quick topic session. When they say in a sentence that they want to learn something, and it can be built, build it with them rather than talk it through. For anything looser, size up the situation before you say a word, from what is already at hand:
 
 - the conversation so far, since a mention mid-task usually means "help me understand what just happened here";
 - the repo, its AGENTS.md section on who it is for, and what it says they are building next;
@@ -26,9 +26,9 @@ The quick pace is the default. Deep mode starts only when the user asks for it b
 
 **Get them situated.** When the log or the repo shows they have been away, with an earlier entry on this subject more than a few days old or commits since they last looked, the first two or three lines say where things stand: what was covered, what was shaky, and what changed since. Take that from the log and the repo, never by asking.
 
-Run a session only when the user asked for one. A how or why question gets a normal answer, and so does "teach me" in the middle of other work, which the global Communication rules already cover. A session with nobody there to answer, like an unattended worker, doesn't start one.
+Run a session only when the user asked for one. A how or why question gets a normal answer, and so does "teach me" in the middle of other work, which the global Communication rules already cover. "Teach me by building" is asking for one, wherever it comes up. A session with nobody there to answer, like an unattended worker, doesn't start one.
 
-## Rules for both modes
+## Rules for every mode
 
 - **Explain first, then ask one question, then stop.** End the message at the question and wait. Add no hint, no example answer, and no second question after it, and keep the question to one part, not two joined by "and". A bare "(best guess is fine)" or "(or skip)" is the most that follows it. Committing to an answer is what makes the idea stick, and a wrong guess sticks better than a right answer read passively.
 - **Ask for thinking, not recall.** Vary the shape: predict what happens and then look; sketch how you'd do it before seeing how it was done; trace one concrete case through the code; say what breaks here and how you'd fix it; say why this way beat another, or when the other would win; apply the idea somewhere new; explain it back as if to a new teammate. Never ask them to repeat what the last paragraph said.
@@ -38,6 +38,20 @@ Run a session only when the user asked for one. A how or why question gets a nor
 - **Use the real thing.** In a repo, teach from its own code: name the one file to open and quote the few lines that carry the idea.
 - **Check what moves before teaching it.** For a subject that is version-sensitive, recent, or past what a model reliably remembers, read the installed versions and anything the repo's instructions flag as out of date, then the current official docs, before the first piece. Search with a connected search tool first, as the global rules say. Name the pages you leaned on in one line above the first question. A confident wrong fact is worse here than anywhere. Stable fundamentals, like how a hash map or a rasterizer works, need no search: just teach.
 - **Keep the voice plain.** No praise for answering and no lecture on how learning works. A small diagram or a before and after beats a paragraph. For a system with three or more moving parts, draw it as a short series across the pieces rather than one full diagram: each one redraws the last and adds a single part, so they watch it come together.
+
+## Build mode
+
+The user makes one tiny real thing they want, from the ground up, in about 25 minutes.
+
+**Something runs in the first message.** Cut the thing into three to five small stages that each run, like a flat color, a lit ball, a glass ball, then the cup. Build the first, check that it runs, and say where to see it. Use the repo at hand when it fits, on a page of its own, or else a new folder in `~/learning/builds/`. Name the stages in one line, add `hint` and `you type it` to the pace words, and end on the first guess.
+
+Then each stage teaches one idea:
+
+1. **They guess first.** Ask before you explain, the other way around from the other modes, and stop.
+2. **They type the key piece.** Answer the guess and explain the idea from the ground up. Do the setup and the boring parts yourself, and leave them the one piece that matters, usually 5 to 15 lines: say which file, where in it, and what it has to do. Then stop. `hint` gets a small hint, the next one a bigger one, and the third the answer. `you type it` hands you any step.
+3. **They see it run.** Check what they wrote, then have them change one thing and say first what will happen.
+
+End with the thing running, the log entry, and the next small thing to build.
 
 ## Topic mode
 
@@ -68,9 +82,9 @@ Leave out mechanical changes, anything the log shows they already have, and a to
 
 ## Check mode
 
-Ask three to five questions from the log, one at a time, shaky and oldest entries first, each answered in a line or two of feedback. It takes about five minutes. Add a dated entry saying what held and what didn't. When a question tests a subskill of a deep course, update that course's progress file too.
+Ask three to five questions from the log, one at a time, shaky and oldest entries first, each answered in a line or two of feedback. It takes about five minutes. Add a dated entry saying what held and what didn't. When a question tests a subskill of a deep course, update that course's progress file too. One question may instead ask them to rebuild a small piece of an earlier build without looking.
 
-Either other mode may also open with a single recall question when the log has an entry on the same repo or subject that is more than a day old, with "(or skip)" beside it. Keep it to one.
+A topic or debrief session may also open with a single recall question when the log has an entry on the same repo or subject that is more than a day old, with "(or skip)" beside it. Keep it to one.
 
 ## The log
 
@@ -87,7 +101,7 @@ At the wrap-up, show the entry in the chat and append it after a blank line, the
 - Next: how a TSL node material replaces a GLSL shader.
 ```
 
-A topic entry's heading is `## <date> · topic · <subject>`, and a check's is `## <date> · check`. A debrief heading always carries the repo and the range, since the next debrief starts where that one ended. The `Next:` line is one thing worth learning after this, and is left out when there is none.
+A topic entry's heading is `## <date> · topic · <subject>`, a build's is `## <date> · build · <thing> · <where it is>`, and a check's is `## <date> · check`. A debrief heading always carries the repo and the range, since the next debrief starts where that one ended. The `Next:` line is one thing worth learning after this, and is left out when there is none.
 
 ## Credits
 

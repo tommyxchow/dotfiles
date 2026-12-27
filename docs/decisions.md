@@ -459,7 +459,7 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   ever runs from that section, and it is not part of `uat`.
 
 - **`learn` is the learning skill (2026-12-12).** It runs a paced topic
-  session, a debrief of what agents shipped, or a long `deep` course, with
+  session, a small build made together (2026-12-26), a debrief of what agents shipped, or a long `deep` course, with
   takeaways in `~/learning/log.md` and course progress in
   `~/learning/deep/`. That folder stays outside this repo on purpose, since
   the repo syncs to the work fork.
