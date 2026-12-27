@@ -109,6 +109,44 @@ export const faced = (t, id, el, { face, over, press }, radius = lookOf(t).corne
 export const isTwice = (e) => e?.click_count > 1;
 const PRESS_AGAIN = "Press again"; // On one whose press came too soon to count.
 
+// The one that sends what's in a field, inside it at the end of its last line: an arrow, there once there's something to send. Its room is kept from the
+// start by whoever draws the field, so no word moves or wraps anew as it comes. What a press does is in its tooltip, since there's no word on it.
+const ARROW_UP = "mods/tc-docs/arrow-up.svg";
+export const sendIcon = (color) => svg(ARROW_UP).size(ICON).flex_none().text_color(color);
+export function sendArrow(t, id, onClick, { off = false, tip = null, radius = lookOf(t).corner, of = "" } = {}) {
+  const early = !off && isEarly(id, of);
+  if (!off) stands(id, of);
+  const el = h_flex().id(id).size(ROW).flex_none().items_center().justify_center();
+  return (
+    off
+      ? el.rounded(radius).bg(lookOf(t).over).child(sendIcon(t.dim))
+      : metal(t, id, el, sendIcon(t.solid_foreground), {
+          color: t.solid,
+          words: t.solid_foreground,
+          tall: ROW,
+          radius,
+        })
+  )
+    .map(tipOn(t, id, tip))
+    .when(Boolean(tip), (e) => e.accessibility_label(saysOf(tip)))
+    .when(early, (e) =>
+      e.child(
+        div()
+          .absolute()
+          .right(ROW + 6)
+          .whitespace_nowrap()
+          .text_size(TEXT)
+          .text_color(t.muted)
+          .bg(lookOf(t).field)
+          .child(PRESS_AGAIN),
+      ),
+    )
+    .on_click((e, cx) => {
+      cx.stop_propagation();
+      if (!off) pressed(e, cx, id, onClick);
+    });
+}
+
 // The filled button, for the one thing a group is there to do. Off, it's dim, in a fill laid over what it's on,
 // so it's still a button inside a text box, which is a card's color in light. `ends` is for one that ends work for good, and is red.
 // `radius` is as for iconButton.
@@ -155,13 +193,17 @@ export function solidButton(
   ).on_click((e, cx) => {
     cx.stop_propagation();
     if (off) return;
-    const says = again ? "meant" : pressOf(e, here);
-    if (says === "again") return;
-    pressedWell(here);
-    if (says !== "early" && onClick(cx, e) !== false) return;
-    if (says !== "early") turnedDown(here);
-    saysEarly(here, cx);
+    pressed(e, cx, here, onClick, again);
   });
+}
+// One that landed on it by a double click, or that sent nothing, has it ask for another.
+function pressed(e, cx, here, onClick, again = false) {
+  const says = again ? "meant" : pressOf(e, here);
+  if (says === "again") return;
+  pressedWell(here);
+  if (says !== "early" && onClick(cx, e) !== false) return;
+  if (says !== "early") turnedDown(here);
+  saysEarly(here, cx);
 }
 
 // What the solid one says when it sends: who it goes to is the quieter half, since what a press does is Send.

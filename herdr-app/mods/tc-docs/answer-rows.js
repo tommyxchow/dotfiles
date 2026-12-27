@@ -4,7 +4,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { sendWords, solidButton } from "./shared/buttons.js";
+import { sendArrow, sendWords, solidButton } from "./shared/buttons.js";
 import { pressedOn } from "./shared/meant.js";
 import { wordsBox } from "./shared/own-words.js";
 import { LETTER, letterBox } from "./shared/choice-letter.js";
@@ -13,7 +13,7 @@ import { chatAt } from "./shared/deliver.js";
 import { HOME_ANSWERS, PRESS_SHOWS, SEND_SHOWS } from "./shared/home-data.js";
 import { REASON_LINES } from "./shared/decision.js";
 import { linesOf, textPx, wordLines } from "./shared/lines.js";
-import { TEXT, lookOf, mix, nested } from "./shared/look.js";
+import { ROW as BUTTON, TEXT, lookOf, mix, nested } from "./shared/look.js";
 import { withSign } from "./shared/notice.js";
 import { NO_FILL, PICK, lights } from "./shared/motion.js";
 import { goingTo, iconPx, namedLines } from "./shared/session-line.js";
@@ -255,23 +255,20 @@ export function answerRows(
             ? null
             : h_flex()
                 .h(LINE)
-                .min_w(plain - 4)
+                .w(BUTTON - 4)
                 .mr(-4)
                 .flex_none()
                 .self_end()
+                .items_center()
                 .justify_end()
                 .children(
                   note
                     ? [
-                        solidButton(
-                          `${name}-send`,
-                          names ? sendWords(t, to, !(busy || sending), app) : "Send",
-                          t,
-                          (cx) => press?.(null, true, cx),
-                          busy || sending || !press,
-                          false,
-                          nested(corner, 4),
-                        ).map(tipOn(t, `${name}-send`, names ? null : `To ${to}`)),
+                        sendArrow(t, `${name}-send`, (cx) => press?.(null, true, cx), {
+                          off: busy || sending || !press,
+                          tip: `Send to ${to}`,
+                          radius: nested(corner, 4),
+                        }),
                       ]
                     : [],
                 ),

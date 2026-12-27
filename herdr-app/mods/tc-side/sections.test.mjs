@@ -579,7 +579,8 @@ test("an answer typed under a question goes on Enter, with every word on screen 
   unfold(row, "10", cx);
   assert.deepEqual([text(row("own-hint-10")), row("send-10")], ["Write your own answer", null]);
   type("Two lists,", cx);
-  assert.deepEqual([row("own-hint-10"), text(find(row("own-10"), "send-10"))], [null, "Send"], "from the first letter");
+  assert.equal(row("own-hint-10"), null);
+  assert.ok(find(row("own-10"), "send-10"), "in the field, from the first letter");
   enter(cx, { shift: true });
   assert.deepEqual([sent.length, ownBox().value()], [0, "Two lists,\n"], "Shift and Enter is a new line");
   type("Two lists,\nside by side", cx);

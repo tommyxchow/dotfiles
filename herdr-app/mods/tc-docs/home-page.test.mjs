@@ -545,7 +545,7 @@ test("words alone answer a question on Home, by Enter or by Send, and what goes 
     const page = await writing([answered("7"), answered("8")]);
     assert.ok(!page.at("needs-question 7-send"), "nothing to send yet");
     page.type("Neither, ask Sam");
-    assert.equal(text(page.at("needs-question 7-send")), "Send to HQ");
+    assert.ok(find(page.at("own-needs-question 7"), "needs-question 7-send"), "in the field");
     if (by === "enter") page.enter();
     else page.click("needs-question 7-send");
     assert.deepEqual(page.handed(), [
@@ -616,7 +616,11 @@ test("a question with nothing to pick takes words on Home too, and one its doc a
   page.enter();
   assert.deepEqual(page.handed().at(-1), ["question 7", null, "Friday", true]);
   page.it.asks.open = "question 8";
-  assert.ok(page.at("own-needs-question 8") && page.at("needs-question 8-go"));
+  assert.ok(page.at("own-needs-question 8"));
+  assert.equal(page.at("needs-question 8-go"), null, "no button on a line of its own");
+  host.ran = [];
+  page.click("needs-question 8-card");
+  assert.deepEqual(said(), [["tc-docs.read=/docs/8.md"]]);
 });
 
 test("a draft is one on Home and in the Inbox, and what was handed over stays on screen until it's kept", async () => {

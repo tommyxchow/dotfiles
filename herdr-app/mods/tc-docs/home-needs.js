@@ -581,8 +581,8 @@ function card(
             .pb(3),
         ]
       : []),
-    // One whose choices can't be read here is asked in full in its doc.
-    ...(answer && (answer.options.length || !item.path) ? [] : [buttons()]),
+    // One you answer here has its button in the field or beside the choice, and a press on the card still opens its doc.
+    ...(answer ? [] : [buttons()]),
   ];
   return lifted(
     t,

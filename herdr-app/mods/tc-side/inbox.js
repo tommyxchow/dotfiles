@@ -157,7 +157,7 @@ import {
   shutPicture,
   wentForPaste,
 } from "./shared/ask-picture.js";
-import { faced, iconButton, isTwice, lowButton, textButton } from "./shared/buttons.js";
+import { faced, iconButton, isTwice, lowButton, sendIcon, textButton } from "./shared/buttons.js";
 import { pressOf, pressedOn, stands, turnedDown } from "./shared/meant.js";
 import { isSameWords } from "./shared/read-words.js";
 import { forChat } from "./shared/for-chat.js";
@@ -3984,13 +3984,13 @@ export class Inbox {
       end: answer.pick
         ? null
         : h_flex()
-            .w(SEND_ROOM - GAP)
+            .w(SEND_PX)
             .mr(SEND_OUT)
             .flex_none()
             .self_end()
             .justify_end()
             .when(!gone && (answer.sent ? closing : answering.waiting(group).includes(ask)), (end) =>
-              end.child(this.sendButton(t, `send-${name}`, id, { sending: sending || closing })),
+              end.child(this.sendButton(t, `send-${name}`, id, { sending: sending || closing, arrow: true })),
             ),
     }).mt(2);
   }
@@ -4310,7 +4310,21 @@ export class Inbox {
   // what went, and as wide, so nothing moves. A board's question goes to HQ whoever asked it, which its tooltip says. A row's is
   // flat while two or more wait, since the heading's sends them all.
   // `seen` is what's said beside it (`saysOf`), where that was worked out before this is drawn.
-  sendButton(t, id, of, { label = SEND, sending = false, card = null, tip = null, tall = SEND_PX, seen = null } = {}) {
+  // `arrow` is the one in the box you type in, with no word on it.
+  sendButton(
+    t,
+    id,
+    of,
+    {
+      label = /** @type {any} */ (SEND),
+      sending = false,
+      card = null,
+      tip = null,
+      tall = SEND_PX,
+      seen = null,
+      arrow = false,
+    } = {},
+  ) {
     const radius = shortCorner(t, tall),
       parts = this.takes(of),
       { along, alone } = this.talks(parts, of),
@@ -4325,10 +4339,13 @@ export class Inbox {
       .flex_none()
       .items_center()
       .line_height(`${LINE_PX}px`)
-      .font_medium();
+      .font_medium()
+      .when(arrow, (el) => el.w(tall).px(0).justify_center());
     // Down until it closes with what went.
+    const isQuiet = Boolean(of) && !card && this.isOneOfMany();
+    if (arrow) label = sendIcon(isQuiet ? t.foreground : t.solid_foreground);
     return (
-      of && !card && this.isOneOfMany()
+      isQuiet
         ? faced(t, id, el, { face: lookOf(t).key, over: lookOf(t).keyOver, press: lookOf(t).keyPress }, radius)
             .text_color(t.foreground)
             .child(label)
@@ -4341,7 +4358,10 @@ export class Inbox {
             tipOn(
               t,
               id,
-              tip ?? (to ? { title: `To ${called(to.name, to.address)}`, under: withThem(along) } : null),
+              tip ??
+                (to
+                  ? { title: `${arrow ? "Send to" : "To"} ${called(to.name, to.address)}`, under: withThem(along) }
+                  : null),
               tipNaming(
                 t,
                 (tip ? [...parts.map(([group]) => group), ...alone] : to ? [{ to }] : []).map(({ to }) => ({
