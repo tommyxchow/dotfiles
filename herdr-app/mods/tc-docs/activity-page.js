@@ -28,7 +28,7 @@ import {
   whose,
   sinceLine,
 } from "./shared/activity-view.js";
-import { running } from "./shared/asked-now.js";
+import { STANDS, running } from "./shared/asked-now.js";
 import { NAME_GAP, iconPx } from "./shared/session-line.js";
 import {
   askIn,
@@ -183,6 +183,11 @@ const inIt = ({ entries, decisions }) => [...entries, ...decisions],
 
 // What was asked and done with nothing of its own to go live, like a question that was looked into.
 const DONE = { says: "Done", icon: "mods/tc-docs/check.svg" };
+// A live request has Home's rocket even when its story has no change of its own in Shipped.
+const kindTip = (row) =>
+  row.kind === "shipped" && isStory(row) && !row.entries.some((entry) => entry.kind === "shipped")
+    ? { title: STANDS.get("live").says, under: "No separate change in Shipped" }
+    : (kindOf(row.kind) ?? DONE).says;
 const PICTURE_HIGH = 480,
   TELLING_MOST = 8000;
 const NOTHING_TOLD = { names: false, stories: [], single: [] };
@@ -1746,7 +1751,7 @@ export class ActivityPage {
           .h(LINE)
           .flex_none()
           .items_center()
-          .map(tipOn(t, `${id}-kind`, (kindOf(entry.kind) ?? DONE).says, { within: id }))
+          .map(tipOn(t, `${id}-kind`, kindTip(entry), { within: id }))
           .child(
             kindOf(entry.kind)
               ? kindIcon(t, entry.kind)

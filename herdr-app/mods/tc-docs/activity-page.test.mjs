@@ -210,6 +210,32 @@ test("the numbers over the page are what its day has of each kind, each thing on
   assert.equal(page.docs.activity.kind, null);
 });
 
+test("a rocket distinguishes a live request from a change listed in Shipped", async () => {
+  const asked = noon(1).toISOString(),
+    page = await open([
+      { id: "menu", title: "The menu opens", by: "nav", minutes: 5 },
+      ...["nav", "tabs", "tools"].map((by, i) => ({
+        ...{ id: `ask-${i + 1}`, kind: undefined, title: `Show ${by}`, by },
+        asked,
+        ask: "live",
+        minutes: 8,
+      })),
+    ]);
+  page.docs.showPage("activity", page.cx);
+  assert.equal(text(page.at("activity-kind-shipped")), "Shipped1");
+  const marks = findAll(page.at("activity-list"), (n) => /^entry-.*-kind$/.test(n.elementId));
+  const tips = marks.map(({ elementId }) => {
+    page.at(elementId.replace(/-kind$/, "-lit")).handlers.on_hover(true, page.cx);
+    const mark = page.at(elementId);
+    assert.ok(kids(mark).some((n) => n.arg?.endsWith("rocket.svg")));
+    return mark.tip.split("\n")[0];
+  });
+  assert.deepEqual(tips, ["Live", "Live", "Shipped"]);
+  await page.click("activity-kind-shipped");
+  assert.equal(lines(page).length, 1);
+  assert.ok(page.at("entry-menu"));
+});
+
 test("a number over the page is how many rows its press shows, so All counts a session's three changes as the one story they are", async () => {
   const page = await open([
     { id: "a1", minutes: 1, by: "nav", title: "The bar holds still" },
