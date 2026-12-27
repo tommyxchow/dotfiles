@@ -11137,6 +11137,22 @@ test("opening the ones you set aside shows them at once under the pointer, and c
 
 const LIVE = [14, 15].map((n) => `- **${n}.** fonts (live now): font ${n}? a (pick) serif / b sans.`);
 
+test("Decided has only its count by its name, and at its end how many were for you while it's folded, which goes before the count", async (t) => {
+  localStorage.removeItem("inbox.decided");
+  const { inbox } = (await pointed(t)).side,
+    says = (width) => text(inbox.pastHeading(theme(), width));
+  inbox.past.made = 3;
+  inbox.allDecided = Array.from({ length: 28 }, (_, i) => ({ id: String(i + 100), at: Date.now() }));
+  const tail = find(inbox.pastHeading(theme(), 362), "decided-tail");
+  assert.equal(text(tail), "3 for you");
+  assert.deepEqual([says(362), says(150)], ["Decided313 for you", "Decided31"]);
+  inbox.opensDecided(true);
+  assert.deepEqual([says(362), says(150)], ["Decided31See all", "Decided31"]);
+  inbox.opensDecided(false);
+  inbox.past.made = 0;
+  assert.equal(says(362), "Decided28");
+});
+
 test("what was decided for you is in Decided, first and counted, which starts closed, opens by a press and stays as you left it", async (t) => {
   localStorage.removeItem("inbox.decided");
   const page = await pointed(t),
@@ -11157,12 +11173,12 @@ test("what was decided for you is in Decided, first and counted, which starts cl
   assert.equal(row("section-decided"), null, "nothing decided, no section");
   await write(NINE, LIVE[0]);
   rest();
-  assert.match(list(), /^Decided1 · for you$/);
+  assert.match(list(), /^Decided1for you$/);
   await write(NINE, ...LIVE);
   rest();
-  assert.match(list(), /^Decided2 · all for you$/, "a new one only changes the count");
+  assert.match(list(), /^Decided2all for you$/, "a new one only changes the count");
   press("section-decided");
-  assert.match(list(), /^Decided2 · all for you.*15.*14/);
+  assert.match(list(), /^Decided2See all.*15.*14/);
   assert.equal(localStorage.getItem("inbox.decided"), "true", "for the next start");
   assert.match(text(row("question-row-14")), /Decided for you/, "each says it was made for you");
   assert.doesNotMatch(text(row("question-row-9")), /Decided for you/, "and one that needs you doesn't");
@@ -11179,14 +11195,14 @@ test("what was decided for you is in Decided, first and counted, which starts cl
   assert.ok(text(row("question-row-14")).includes(was), "and open it still says what was picked");
   press("section-decided");
   goes();
-  assert.match(list(), /^Decided2 · all for you$/, "the open one closes with them");
+  assert.match(list(), /^Decided2all for you$/, "the open one closes with them");
   assert.equal(localStorage.getItem("inbox.decided"), "false");
   press("section-decided");
   press("question-row-14");
   press("choice-14-b");
   press("section-decided");
   goes();
-  assert.match(list(), /^Decided2 · all for you14/, "but one with an answer that hasn't gone stays in sight");
+  assert.match(list(), /^Decided2all for you14/, "but one with an answer that hasn't gone stays in sight");
   assert.doesNotMatch(list(), /Font 15/);
   assert.equal(side.inbox.takes().length, 1);
 });
@@ -11321,13 +11337,13 @@ test("Decided comes and goes with what was decided for you only while the pointe
   assert.equal(row("section-decided"), null, "one that comes under it waits");
   over(false);
   draws();
-  assert.equal(text(row("section-decided")), "Decided1 · for you");
+  assert.equal(text(row("section-decided")), "Decided1for you");
   over(true);
   row("inbox-list");
   press("section-decided");
   assert.ok(row("question-row-14"), "your own press opens them at once");
   await write(NINE, TEN, ...LIVE);
-  assert.equal(text(row("section-decided")), "Decided2 · all for youSee all");
+  assert.equal(text(row("section-decided")), "Decided2See all");
   assert.equal(row("question-row-15"), null, "and a second one is only counted till then");
   press("section-decided");
   await write(NINE, TEN);
@@ -11354,7 +11370,7 @@ test("a link to one that was decided for you opens them first, and the folded si
     .groups.flatMap((group) => group.asks.map((ask) => ({ group, ask })))
     .filter(({ ask }) => ask.id === "15");
   inbox.openAsk(found, cx);
-  assert.match(text(row("decided-part")), /Decided2 · all for you.*15.*14/);
+  assert.match(text(row("decided-part")), /Decided2See all.*15.*14/);
   assert.ok(row("choice-15-b"));
 });
 

@@ -301,8 +301,8 @@ export const headRoom = (width, title, count = 0, more = 0) =>
   Math.ceil(textPx(title, TEXT) * 1.04) -
   (count ? BESIDE + figuresPx(count, TEXT) : 0) -
   more;
-// One whose count is a day's, which says more of it where there's room (`tells`), with the way to all of them at its end while it's open,
-// which shows while the pointer is on the heading. Too narrow for both, the count and that way share a spot. Activity's has no count.
+// One whose count is a day's. At its end stands what `tells` says while it's folded, and the way to all of them while it's open, which shows
+// while the pointer is on the heading. Too narrow for both, the count stays and those go. Activity's has no count.
 // Without `all` that's only drawn, for a copy that takes no presses.
 export const SEE_ALL = "See all";
 // `note` is what to say in place of the count, longest first, for a while.
@@ -312,7 +312,7 @@ export function dayHeading(
   title,
   {
     count = 0,
-    tells = (many) => String(many),
+    tells = null,
     width,
     label = lookOf(t).faint,
     closed,
@@ -327,10 +327,9 @@ export function dayHeading(
 ) {
   const fits = (words) => textPx(`${title} ${words} ${SEE_ALL}`, TEXT) + 2 * GAP + BESIDE + ICON <= width - SIDES_PX;
   const said = note.find(fits) ?? note.at(-1),
-    says = said ?? tells(count),
+    tail = (closed && !said && tells?.(count)) || null,
     by = `section-${id}${copy}`,
-    whole = Boolean(said) || fits(says),
-    shares = !whole && !closed && count > 0 && !fits(count);
+    room = headRoom(width, title, count) - 2 * BESIDE; // One more each side of what pushes the end over.
   const seeAll = () =>
     shy(
       t,
@@ -340,7 +339,7 @@ export function dayHeading(
         .h(ROW - 4)
         .px(6)
         .mr(-6)
-        .ml(shares ? -6 - textPx(SEE_ALL, TEXT) : -6)
+        .ml(-6)
         .flex_none()
         .items_center()
         .rounded(lookOf(t).corner)
@@ -360,16 +359,20 @@ export function dayHeading(
     );
   return heading(t, id, title, {
     label,
-    count: whole || shares ? 0 : count,
+    count: said ? 0 : count,
     closed,
     folded,
     onClick,
     copy,
     icon,
-    extra: shares
-      ? shy(t, by, div().id(`${id}-today`).flex_none().child(figures(count, TEXT)), { gives: true })
-      : whole && (said || count > 0) && div().id(`${id}-today`).font_normal().child(says),
-    end: closed ? [] : [seeAll()],
+    extra: said && div().font_normal().child(said),
+    end: closed
+      ? tail && figuresPx(tail, TEXT) <= room
+        ? [div().id(`${id}-tail`).flex_none().font_normal().child(figures(tail, TEXT))]
+        : []
+      : said || !count || textPx(SEE_ALL, TEXT) <= room
+        ? [seeAll()]
+        : [],
     says: ends,
   });
 }

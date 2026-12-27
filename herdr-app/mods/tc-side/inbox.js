@@ -2056,7 +2056,7 @@ export class Inbox {
     };
     return dayHeading(t, "decided", DECIDED, {
       count: here(decidedOn(this.allDecided), projectIn).length + made - both,
-      tells: (many) => (!made ? String(many) : `${many} · ${made < many ? `${made} ` : many > 1 ? "all " : ""}for you`),
+      tells: (many) => made > 0 && `${made < many ? `${made} ` : many > 1 ? "all " : ""}for you`,
       note: this.goingSays(),
       width,
       closed: !open,
