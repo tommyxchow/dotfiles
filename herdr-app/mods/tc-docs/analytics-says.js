@@ -300,11 +300,11 @@ export function waitsOn({ waits }, i) {
     : `Sessions stood ${mins(sum(all))} in all, the most ${when}: ${mins(most)}.`;
 }
 
-// The longest waits as the page lists them, by `nameOf` each. Two of one name are two waits, so each of those says when it began.
+// Completed waits say when they began. An open one says "Still waiting" and needs the time only to tell two of one name apart.
 export function waitsIn(span, nameOf) {
   const all = span.waits.longest.map((one) => ({ ...one, name: nameOf(one) }));
   return all.map((one) => {
-    if (!one.from || all.filter(({ name }) => name === one.name).length < 2) return one;
+    if (!one.from || (one.isOpen && !all.some((other) => other !== one && other.name === one.name))) return one;
     const { day, time } = beganOn(one.from, span);
     return { ...one, began: `${day} at ${time}` };
   });

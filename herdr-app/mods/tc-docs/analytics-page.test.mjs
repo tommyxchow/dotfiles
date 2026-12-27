@@ -395,7 +395,7 @@ test("a row of several chats says how many, and its card has each with its day, 
   }
 });
 
-test("one name in two projects says which each is in, and a name that waited twice says when", async () => {
+test("one name in two projects says which each is in, and completed waits say when they began", async () => {
   const it = open({ make: heavy });
   await it.tick();
   const says = it.says();
@@ -403,6 +403,7 @@ test("one name in two projects says which each is in, and a name that waited twi
   assert.ok(says.includes("Tax rules· a-project-with"), says);
   const week = open();
   await week.tick();
+  assert.match(week.says(), /invoice\?Thursday at 2:00pm/);
   assert.match(week.says(), /ReceiptsMonday at 2:00pm.*ReceiptsSunday at 2:00pm/);
   // One of them that isn't over says both.
   const still = open({
@@ -432,13 +433,22 @@ test("who used the most has room for a name and its chats at every width, or the
   }
 });
 
-test("the longest waits all start as far down in their rows, the one that's pressed too", async () => {
+test("a shipment without a slow step leaves no room for an empty line", async () => {
+  const it = open();
+  await it.tick();
+  it.page.span.ships.slowest[0].slow = null;
+  const page = it.draw();
+  assert.ok(style(find(page, "slowest-0"), "h") < style(find(page, "slowest-1"), "h"));
+});
+
+test("the longest waits have equal heights and top padding for times and open waits", async () => {
   const it = open();
   await it.tick();
   // What was said last of a row's top is what holds.
   const top = (el) => el.calls.findLast(([name]) => ["pt", "py"].includes(name))[1][0],
-    tops = numbers(NOW).waits.longest.map((_, i) => top(find(it.draw(), `waited-${i}`)));
-  assert.deepEqual([...new Set(tops)], [4]);
+    rows = numbers(NOW).waits.longest.map((_, i) => find(it.draw(), `waited-${i}`));
+  assert.deepEqual([...new Set(rows.map(top))], [4]);
+  assert.equal(new Set(rows.map((row) => style(row, "h"))).size, 1);
 });
 
 test("the dot a press would open is lit first, and opens as lit", async () => {

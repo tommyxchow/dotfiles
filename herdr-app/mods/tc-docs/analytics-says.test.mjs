@@ -213,7 +213,7 @@ test("when something began is a day of the week only where no other day in the l
   assert.equal(said(1, numbers(NOW, 28)), "December 24 9:10am");
 });
 
-test("only a name that waited more than once says when", () => {
+test("completed waits say when they began even for unique names, unless the time wasn't kept", () => {
   const at = new Date(2026, 11, 24, 9, 10).getTime(),
     span = week({
       waits: {
@@ -227,6 +227,6 @@ test("only a name that waited more than once says when", () => {
     });
   assert.deepEqual(
     waitsIn(span, ({ name }) => name.toUpperCase()).map(({ began }) => began),
-    ["Thursday at 9:10am", undefined, "Wednesday at 9:10am", undefined],
+    ["Thursday at 9:10am", "Thursday at 9:10am", "Wednesday at 9:10am", undefined],
   );
 });
