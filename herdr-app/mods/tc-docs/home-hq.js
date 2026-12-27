@@ -528,7 +528,10 @@ export function hqCard(t, view, room, doing) {
     .children(
       land(
         t,
-        line.rows.map((y) => AGENT_Y + y + row.top + TALL - FEET + GRASS),
+        line.rows.map((y, i) => ({
+          foot: AGENT_Y + y + row.top + TALL - FEET + GRASS,
+          occupied: (i === 0 && Boolean(hq)) || line.places.some((place) => place.y === y),
+        })),
         line.titles.map(({ id, x, y, w }) => ({
           id,
           x: AGENT_X + x,

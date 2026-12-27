@@ -36,7 +36,8 @@ import { clearOf, placed, slot, starSlots } from "./town-alive.js";
 import { sizeAt } from "./town-pets.js";
 import { AT_SEA, Roam, asks, landIn, spotsIn } from "./town-roam.js";
 import { CELL, HIGH, asideIn, carsOf, carsOut, cellsIn, fogOf, layer, mix, scene } from "./town-scene.js";
-import { skyFile } from "./town-sky.js";
+import { skiesOf } from "./shared/sky.js";
+import { STAR } from "./town-sky.js";
 import { chance, isNear } from "./town.js";
 
 const MOST = 17, // HQ and sixteen more.
@@ -134,13 +135,6 @@ const onDark = (t) => ({
   needs_words: mix(t.needs_words, "#ffffff", 0.25),
   wrong: mix(t.wrong, "#ffffff", 0.25),
 });
-// The sky's pictures for a scene, each with how much of it shows. While one hour goes over into the next, that one's comes in over the first, which
-// stays whole until it's nearly there, or the sidebar would show through both.
-const skiesOf = ({ sky: { was, next, part }, dark }) =>
-  /** @type {[string, number][]} */ ([
-    [skyFile(was, dark), Math.min(1, 5 * (1 - part))],
-    ...(part ? [[skyFile(next, dark), part]] : []),
-  ]);
 
 const redraw = (cx) => asksFor("the hills' pictures", cx); // One for all, so whoever waits for the hills is told once.
 const AWAY_MS = 5 * 60_000, // Gone for less than this, you missed nothing, and this long after you're back it's no longer said.
@@ -752,7 +746,7 @@ export class TownStrip {
       .children(
         (isNight ? this.starsIn(wide, tall) : [])
           .filter(({ isLive }) => !isLive)
-          .map(({ left, up, part }) => div().absolute().left(left).bottom(up).size(CELL).bg("#dfe6ff").opacity(part)),
+          .map(({ left, up, part }) => div().absolute().left(left).bottom(up).size(CELL).bg(STAR).opacity(part)),
       );
   }
   // The stars over those the hills have, fewer and fainter the higher, up to where the sky has all but gone. Every fourth is one that's alive.

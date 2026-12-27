@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { nightTurns } from "../../shared/sun.js";
 import { find, findAll, host, kids, loadMod, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
 import { PAGE, homePage, later } from "../../test/home-pages.mjs";
 
@@ -284,11 +285,72 @@ test("the name of a step with nobody is over what it's known by, the boat too, a
   assert.ok(Math.abs(style(shipped, "left") + 16 - style(boat, "left")) <= 24, `${style(shipped, "left")}`);
 });
 
+const skies = (row) => findAll(row, (n) => n.kind === "image" && /\/sky-/.test(n.arg));
+
+test("only occupied rows get a sky, including HQ alone and wrapped rows in both layouts", async () => {
+  const empty = await home([], { hq: false });
+  assert.equal(skies(empty.draw()).length, 0);
+  const alone = await home([], { width: 300 });
+  assert.ok(skies(alone.at("crew-land-0")).length);
+  assert.ok(alone.at("crew-land-1"));
+  assert.equal(skies(alone.at("crew-land-1")).length, 0, "only empty steps on the second row");
+
+  const page = await home(crowd(12), { width: 420, hq: false });
+  for (const grouped of [false, true]) {
+    if (grouped) page.click("agents-by-project");
+    const rows = findAll(page.draw(), (n) => n.elementId?.startsWith("crew-land-"));
+    assert.ok(rows.length > 1);
+    for (const row of rows) assert.ok(skies(row).length, row.elementId);
+  }
+});
+
+test("the sky covers the whole card even when Home has no side column", async () => {
+  const { SECTIONS } = await import("./home-page.js"),
+    { side } = SECTIONS;
+  SECTIONS.side = [];
+  try {
+    const page = await home([agent("one")], { width: 1800 }),
+      row = page.at("crew-land-0"),
+      wide = style(row, "w");
+    assert.equal(wide, 1296);
+    assert.ok(skies(row).length);
+    for (const image of skies(row)) {
+      const left = style(image, "left");
+      assert.ok(left <= 0 && left + style(image, "w") >= wide);
+    }
+  } finally {
+    SECTIONS.side = side;
+  }
+});
+
+test("Home has the sidebar's night, calm day and changing light, and always daylight on a light window", async () => {
+  const { land } = await loadMod("tc-docs/home-land.js"),
+    dark = { ...theme(), background: "#100f0f", foreground: "#e6e4d9" },
+    light = { ...theme(), background: dark.foreground, foreground: dark.background },
+    at = (hour) => +new Date(2026, 11, 26, 0, Math.round(hour * 60)),
+    { ends, starts } = nightTurns(at(12)),
+    shown = (hour, t = dark) => {
+      const [piece] = land(t, [{ foot: 80, occupied: true }], [], 600, at(hour));
+      return skies(piece);
+    },
+    files = (...args) => shown(...args).map((n) => n.arg.split("/").at(-1));
+  assert.deepEqual(files(2), ["sky-night.png"]);
+  assert.deepEqual(files(10), ["sky-day-calm.png"]);
+  assert.deepEqual(files(2, light), ["sky-day.png"]);
+  assert.deepEqual(files(ends), ["sky-night.png", "sky-dawn-calm.png"]);
+  assert.deepEqual(files(starts), ["sky-dusk.png", "sky-night.png"]);
+  for (const turn of [ends, starts]) {
+    const [back, front] = shown(turn).map((n) => style(n, "opacity"));
+    assert.equal(back, 1);
+    assert.ok(front > 0.45 && front < 0.55);
+  }
+});
+
 test("on a dark window the land goes by the hour, as the hills in the sidebar do", async () => {
   const { land } = await loadMod("tc-docs/home-land.js"),
     dark = { ...theme(), background: "#100f0f", foreground: "#e6e4d9" },
     grass = (hour) => {
-      const [piece] = land(dark, [80], [], 600, new Date(2026, 11, 26, hour).getTime());
+      const [piece] = land(dark, [{ foot: 80, occupied: true }], [], 600, new Date(2026, 11, 26, hour).getTime());
       return findAll(piece, (n) => n.arg === "mods/tc-docs/steps-grass.svg").map((n) => style(n, "text_color"))[0];
     };
   assert.notEqual(grass(12), grass(23));

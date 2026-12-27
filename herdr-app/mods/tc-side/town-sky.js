@@ -14,13 +14,10 @@ export const SKY = {
 // Where the sun is: how far right of the middle, in shares of how high the sky is, and how wide it glows. The hills' own is at ORBS in town-bay.js.
 export const GLOWS = { dawn: [-0.08, 0.75], dusk: [0.45, 0.8] };
 export const INK = "#10141c"; // By day a dark sidebar has it all this much calmer, or it would glare there.
+export const STAR = "#dfe6ff";
 export const CALMER = 0.2;
-export const isCalmer = (hour, dark) => dark && (hour === "day" || hour === "dawn");
 // Over a light sidebar a night that thins out is only gray, so there it's bluer and goes on further up.
 export const DEEP = ["#33457c", "#2b3963", "#2b3963"];
-export const isDeep = (hour, dark) => !dark && hour === "night";
-export const skyFile = (hour, dark) =>
-  `sky-${hour}${isCalmer(hour, dark) ? "-calm" : isDeep(hour, dark) ? "-deep" : ""}.png`;
 
 // Herdr shows a picture whole and never stretches it. So it's this much wider than it's high, for the widest sidebar with the least sky, and what's
 // past the sides is cut off.

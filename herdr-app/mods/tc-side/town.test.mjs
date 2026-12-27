@@ -4,7 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findAll, loadMod, theme } from "../../test/fake-host.mjs";
 
-const { dayIn, happens, isTree, lightAt, saysOf, seasonOf, skyAt } = await loadMod("tc-side/town.js");
+const { dayIn, happens, isTree, saysOf, seasonOf } = await loadMod("tc-side/town.js");
+const { lightAt, skyAt } = await import("../../shared/sky.js");
 const { CITY, SEA, fogAt, groundAt } = await loadMod("tc-side/town-bay.js");
 const { HIGH, carsAt, carsOut, fogTimes, mix, oaksFor, outline, scene, sceneOf, trafficAt, windowsAt } =
   await loadMod("tc-side/town-scene.js");

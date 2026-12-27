@@ -10,18 +10,17 @@ import { fileURLToPath } from "node:url";
 import { deflateSync, crc32 } from "node:zlib";
 import { petFiles } from "./pets.mjs";
 import { landFiles } from "./steps-land.mjs";
+import { HOME_SKY, isCalmer, isDeep, skyFile } from "./shared/sky.js";
 import {
   CALMER,
   DEEP,
   GLOWS,
   INK,
   SKY,
+  STAR,
   WHEELS,
   WIDER,
-  isCalmer,
-  isDeep,
   left,
-  skyFile,
   turned,
   wheelFile,
 } from "./mods/tc-side/town-sky.js";
@@ -50,26 +49,26 @@ const uneven = (x, y) => 0.62 * waves(x, y, 74, 23, 1) + 0.28 * waves(x, y, 31, 
 const SWAYS = { dawn: 0.26, dusk: 0.3, day: 0.1, night: 0.1 };
 
 // As { width, height, data } in RGBA, from its top down to the horizon.
-export function picture(hour, dark) {
+export function picture(hour, dark, { width = WIDE, height = TALL } = {}) {
   const isBlue = isDeep(hour, dark),
     [over, end, away] = (isBlue ? DEEP : SKY[hour]).map((color) =>
       isCalmer(hour, dark) ? between(channels(color), channels(INK), CALMER) : channels(color),
     ),
-    data = Buffer.alloc(WIDE * TALL * 4);
-  for (let y = 0, at = 0; y < TALL; y++)
-    for (let x = 0; x < WIDE; x++, at += 4) {
-      const up = 1 - (y + 0.5) / TALL,
+    data = Buffer.alloc(width * height * 4);
+  for (let y = 0, at = 0; y < height; y++)
+    for (let x = 0; x < width; x++, at += 4) {
+      const up = 1 - (y + 0.5) / height,
         // Nothing sways at either end, or it would be cut off there.
         sways = SWAYS[hour] * uneven(x, y) * Math.sin(Math.PI * Math.min(1, up * 1.05)),
         part = left(up + sways, isBlue) * Math.min(1, (1 - up) / 0.12),
         [sun, wide] = GLOWS[hour] ?? [0, Infinity],
-        glows = Math.exp(-(((x - WIDE / 2) / TALL - sun) ** 2) / wide ** 2);
+        glows = Math.exp(-(((x - width / 2) / height - sun) ** 2) / wide ** 2);
       for (const [i, n] of between(between(away, end, glows), over, turned(up + sways)).entries())
         data[at + i] = Math.round(n);
-      if (y === TALL - 1) continue; // Behind the hills. Herdr lets a hair of the last row show over the first.
+      if (y === height - 1) continue; // Behind the hills. Herdr lets a hair of the last row show over the first.
       data[at + 3] = Math.max(0, Math.min(255, Math.floor(part * 255 + chance(x, y, 9) * 2 - 0.5)));
     }
-  return { width: WIDE, height: TALL, data };
+  return { width, height, data };
 }
 // A PNG file of its named parts, for draw-light.mjs too.
 export const pngOf = (parts) =>
@@ -105,6 +104,34 @@ export const pictures = () =>
     [...new Map([false, true].map((dark) => [skyFile(hour, dark), dark])).values()].map((dark) => ({
       name: skyFile(hour, dark),
       its: picture(hour, dark),
+    })),
+  );
+// The sidebar has its stars in a separate layer so some can twinkle. Here the few between the
+// titles and the ridge are part of the night picture, so nothing needs to draw again.
+function homeSky(hour, dark) {
+  const sky = picture(hour, dark, HOME_SKY);
+  if (hour === "night") {
+    const star = channels(STAR);
+    for (let i = 0; i < 40; i++) {
+      const x = 2 * Math.floor((chance(i, 5) * sky.width) / 2),
+        y = 30 + 2 * Math.floor(chance(i, 6) * 4);
+      for (const offset of [0, 1, sky.width, sky.width + 1])
+        sky.data.set([...star, Math.round(255 * (0.2 + 0.35 * chance(i, 7)))], (y * sky.width + x + offset) * 4);
+    }
+  } else if (dark) {
+    // Keep both pictures of a changing hour quiet behind the step names. Let the low sun through below them.
+    for (let y = 0; y < 40; y++) {
+      const amount = 0.45 + 0.55 * soft(Math.max(0, (y - 26) / 14));
+      for (let x = 0; x < sky.width; x++) sky.data[4 * (y * sky.width + x) + 3] *= amount;
+    }
+  }
+  return sky;
+}
+export const homeSkies = () =>
+  Object.keys(SKY).flatMap((hour) =>
+    (hour === "day" ? [true, false] : [true]).map((dark) => ({
+      name: skyFile(hour, dark),
+      its: homeSky(hour, dark),
     })),
   );
 
@@ -216,6 +243,7 @@ export const wheels = () =>
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const put = (name, its, mod = "tc-side") => writeFileSync(new URL(`./mods/${mod}/${name}`, import.meta.url), its);
   for (const { name, its } of pictures()) put(name, png(its));
+  for (const { name, its } of homeSkies()) put(name, png(its), "tc-docs");
   for (const { name, its } of [...wheels(), ...petFiles()]) put(name, its);
   for (const { name, its } of landFiles()) put(name, its, "tc-docs");
 }
