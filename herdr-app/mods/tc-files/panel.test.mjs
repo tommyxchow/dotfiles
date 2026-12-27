@@ -150,6 +150,45 @@ test("the arrow keys walk a menu's rows, wrapping at both ends, and Enter picks 
   assert.equal(menu.open, false);
 });
 
+test("Enter follows the highlighted session when another ends, and picks nothing if that session ends", async () => {
+  const panel = await panelWith(
+    agentsIn(
+      { address: "t1", title: "✳ First", started: 1 },
+      { address: "t2", title: "✳ Same", started: 2 },
+      { address: "t3", title: "✳ Same", started: 3 },
+    ),
+  );
+  const open = () => find(panel.render(cx), "session-menu").handlers.on_open_change(true, cx);
+  const press = (key) => find(panel.render(cx), "session-menu-list").handlers.on_key_down({ key }, cx);
+  open();
+  press("up");
+  press("up");
+  host.state.terminals.shift();
+  press("enter");
+  assert.equal(panel.pinned, "t2");
+
+  open();
+  press("down");
+  press("down");
+  host.state.terminals.shift();
+  press("enter");
+  assert.ok(find(panel.render(cx), "session-menu-list"), "the replacement needs a fresh choice");
+  press("up");
+  press("enter");
+  assert.equal(panel.pinned, "t3");
+});
+
+test("narrowing Files keeps the keyboard on the same View switch when Files and Search move into the menu", async () => {
+  const panel = await panelWith(agentsIn({ address: "t1", title: "✳ A long session name", started: 1 }));
+  panel.width = 600;
+  panel.viewMenu.setOpen(true, cx);
+  find(panel.render(cx), "view-menu-list").handlers.on_key_down({ key: "up" }, cx);
+  panel.width = 240;
+  const list = find(panel.render(cx), "view-menu-list");
+  assert.ok(find(list, "view-search"));
+  assert.equal(style(find(list, "show-ignored"), "bg"), dress(theme()).selected);
+});
+
 test("Ignored files is on while they show, and turning it off hides them", async () => {
   const panel = await panelWith({});
   panel.viewMenu.open = true;

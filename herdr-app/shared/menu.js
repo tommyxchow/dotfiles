@@ -128,6 +128,7 @@ export class Menu {
             ? 0
             : rows.length - 1
           : (this.at + (e.key === "down" ? 1 : rows.length - 1)) % rows.length;
+      this.rowId = rows[this.at].id;
       this.scroll.scroll_to_item(this.at);
     } else if (e.key === "enter" && this.at >= 0) this.choose(rows[this.at], cx);
     else if (e.key === "escape") this.setOpen(false, cx);
@@ -194,6 +195,12 @@ export class Menu {
   }
 
   list(t, rows, width, at = { side: "below", sure: true }, drawn = null) {
+    // A session can end or the header can narrow while the menu is open. Keep the keyboard on the
+    // same row, or leave it on none so Enter can't pick the row that took its place.
+    if (this.at >= 0 && rows[this.at]?.id !== this.rowId) {
+      this.at = rows.findIndex((row) => row.id === this.rowId);
+      if (this.at >= 0) this.scroll.scroll_to_item(this.at);
+    }
     // Only a group with an icon in it has a column for those, or its words would stand in from their heading for nothing.
     const led = new Set(grouped(rows).flatMap((group) => (group.some((row) => row.lead) ? group : [])));
     const { box, line, rim, faint, drop } = lookOf(t),
