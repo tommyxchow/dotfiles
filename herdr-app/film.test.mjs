@@ -1,7 +1,7 @@
 // What film.mjs films, and what jumps.mjs says of a film whose presses are known.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agreed, touched } from "./film.mjs";
+import { agreed, filmAll, filmedCount, report, touched } from "./film.mjs";
 import { faultSays, pathsOf, wobbles } from "./jumps.mjs";
 import { CONTROLS, MOVES, SCENES, STILL, callsIn, controlsIn } from "./parts/moves.js";
 
@@ -59,6 +59,67 @@ test("only what a change touches is filmed, and all of it once the motion they s
   assert.deepEqual(touched(["mods/tc-docs/comments.js"]), ["comment"]);
   assert.deepEqual(touched(["guide/motion.md", "mods/tc-docs/comments.test.mjs"]), []);
   assert.equal(touched(["shared/motion.js"]).length, MOVES.length);
+});
+
+test("a scene that can't get ready leaves every requested interaction in it unfilmed", async () => {
+  const room = {
+    async app() {
+      throw new Error("no document");
+    },
+  };
+  const messages = [];
+  const result = await filmAll(["doc-contents", "comment", "comment"], { room, tell: (line) => messages.push(line) });
+  assert.equal(result.filmed, 0);
+  assert.equal(result.requested, 2);
+  assert.deepEqual(result.found, [
+    { name: "doc-contents", kind: "missed" },
+    { name: "comment", kind: "missed" },
+  ]);
+  assert.equal(messages.length, 2);
+  assert.equal(
+    report(result, 4, (line) => messages.push(line)),
+    1,
+  );
+  assert.equal(messages.at(-1), "0 of 2 filmed in 4 seconds.");
+});
+
+test("a press missed in rehearsal is not a capture either", async (t) => {
+  t.mock.method(globalThis, "setTimeout", (done) => done());
+  const room = { app() {}, find: () => new Map(), looked: () => Buffer.alloc(0) };
+  const result = await filmAll(["doc-choice"], { room, tell() {} });
+  assert.equal(result.found[0].kind, "missed");
+  assert.equal(result.filmed, 0);
+  assert.equal(result.requested, 1);
+});
+
+test("a retry counts once and a missed scene is separate from faults in captured animations", () => {
+  const jump = { kind: "jump", does: "opens" };
+  const filmed = filmedCount(
+    new Map([
+      ["comment", [{ faults: [jump] }, { faults: [jump] }, { faults: [] }]],
+      ["doc-choice", [{ faults: [] }]],
+    ]),
+  );
+  const found = [
+    { name: "reply", kind: "missed" },
+    { name: "comment", ...jump },
+  ];
+  const messages = [];
+  assert.equal(
+    report({ found, busy: [], filmed, requested: 3 }, 7, (line) => messages.push(line)),
+    1,
+  );
+  assert.equal(messages.at(-1), "2 of 3 filmed in 7 seconds, 1 with a fault.");
+});
+
+test("complete runs keep their summary and exit status, even when a film was too slow to judge", () => {
+  const messages = [],
+    tell = (line) => messages.push(line),
+    result = { found: [], busy: [], filmed: 2, requested: 2 };
+  assert.equal(report(result, 7, tell), 0);
+  assert.equal(messages.at(-1), "2 filmed in 7 seconds, all smooth.");
+  assert.equal(report({ ...result, busy: ["comment"] }, 7, tell), 3);
+  assert.equal(messages.at(-1), "2 filmed in 7 seconds, 1 smooth.");
 });
 
 test("a fault counts once most of the films of a thing have it", () => {

@@ -465,7 +465,11 @@ export async function filmAll(names, { code = here, keep = null, tell = console.
     if (!keep) rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
   if (keep) writeFileSync(join(work, "films.json"), JSON.stringify(Object.fromEntries(looked), null, 1));
-  return { found, busy, filmed: lines.length };
+  return { found, busy, filmed: filmedCount(looked), requested: lines.length };
+}
+// A missed press has a result but no animation. Several takes of the same animation count once.
+export function filmedCount(looked) {
+  return [...looked.values()].filter((takes) => takes.some(({ faults }) => faults[0]?.kind !== "missed")).length;
 }
 // Presses each and looks at rest whether what stays stood still (stays.mjs). `keep` has the pictures of what didn't.
 export async function stayAll(names, { code = here, keep = null, tell = console.log } = {}) {
@@ -686,12 +690,17 @@ async function main(args) {
     return found.length ? 1 : 0;
   }
   const began = Date.now(),
-    { found, busy, filmed } = await filmAll(named, { code, keep }),
-    bad = new Set(found.map(({ name }) => name)).size;
-  if (busy.length) console.log(`The computer was too busy to say of ${busy.join(", ")}.`);
-  console.log(
-    `${filmed} filmed in ${Math.round((Date.now() - began) / 1000)} seconds, ${bad ? `${bad} with a fault` : busy.length ? `${filmed - busy.length} smooth` : "all smooth"}.`,
-  );
-  return bad ? 1 : busy.length ? 3 : 0;
+    result = await filmAll(named, { code, keep });
+  return report(result, Math.round((Date.now() - began) / 1000));
+}
+export function report({ found, busy, filmed, requested }, seconds, tell = console.log) {
+  const bad = new Set(found.filter(({ kind }) => kind !== "missed").map(({ name }) => name)).size,
+    count = filmed === requested ? filmed : `${filmed} of ${requested}`;
+  if (busy.length) tell(`The computer was too busy to say of ${busy.join(", ")}.`);
+  let summary = `${count} filmed in ${seconds} seconds`;
+  if (bad) summary += `, ${bad} with a fault`;
+  else if (filmed === requested) summary += busy.length ? `, ${filmed - busy.length} smooth` : ", all smooth";
+  tell(`${summary}.`);
+  return found.length ? 1 : busy.length ? 3 : 0;
 }
 if (process.argv[1] && basename(process.argv[1]) === "film.mjs") process.exitCode = await main(process.argv.slice(2));
