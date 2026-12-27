@@ -13,7 +13,7 @@ import { dismiss, isAsked, restsOnUndo, startFix, takerOf, undismiss, whatFailed
 import { CARD_ROOM, CardParts, STEP, tooLong } from "./hover-card.js";
 import { drawnPx, textPx } from "./lines.js";
 import { putOut } from "./motion.js";
-import { ICON, TEXT, lookOf } from "./look.js";
+import { ICON, TEXT, lookOf, textStyle } from "./look.js";
 import { menuTall, openMenu } from "./open-menu.js";
 import { openOut } from "./outward.js";
 import { selectable } from "./select.js";
@@ -202,7 +202,7 @@ function whyIt(t, id, failure) {
     v_flex()
       .child(
         div()
-          .font_medium()
+          .map(textStyle.label)
           .child(`${job} ${failure.state === "stopped" ? "was cancelled" : "failed"}`),
       )
       .when(Boolean(why.step), (el) =>

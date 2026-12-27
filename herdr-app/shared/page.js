@@ -20,7 +20,21 @@ import { deadLines } from "./dead-links.js";
 import { linkTips } from "./link-spots.js";
 import { asSquares, codeMarks, codeStrikes, readIn, softMarks } from "./soft-marks.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
-import { TEXT, ROW, ICON, FLOAT_PAD, UI_FONT, lookOf, seenOver } from "./look.js";
+import {
+  TEXT,
+  ROW,
+  ICON,
+  FLOAT_PAD,
+  UI_FONT,
+  lookOf,
+  seenOver,
+  typeSize,
+  textStyle,
+  readingLine,
+  headingLine,
+  subheadingLine,
+  titleSize,
+} from "./look.js";
 import { OVER, PULSE } from "./skeleton.js";
 import { partOf } from "./stalls.js";
 import { tipOn, tipRoom } from "./tip.js";
@@ -29,9 +43,9 @@ import { hushed } from "./quiet.js";
 // Where a full line of docs holds about 81 characters in Allo and 80 in Literata. 45 to 75 is the usual
 // advice for reading at length (Bringhurst), and 80 the most (WCAG 1.4.8), but docs are mostly short
 // bullets to skim, and 560, at 71, felt narrow (question 264, December 2026). Text is 16 to
-// read, 14 in tables and code, 18 and 22 in headings, and 30 in a title, 24 in a narrow pane.
+// read, 14 in tables, 18 and 22 in headings, and 30 in a title, 24 in a narrow pane.
 export const TEXT_WIDTH = 640;
-export const titleSize = (width) => (width < 560 ? 24 : 30);
+export { titleSize };
 
 // The font a page's running text is set in: its title, headings, paragraphs and lists. The rest of it, like tables,
 // captions and buttons, is in UI_FONT, which reads better small. Aa on the page picks it (reading-font.js). Sans is also what
@@ -210,7 +224,7 @@ const tableWants = (block) => {
               CELL_MOST,
               textPx(
                 column.reduce((most, cell) => (cells(cell) > cells(most) ? cell : most)),
-                14,
+                typeSize.lead,
               ) * CELL_ROOM,
             ) +
             CELL_SIDES,
@@ -420,7 +434,6 @@ export function withButton(
 // - `colors` gives its code's colors for how many letters a line has room for, and null while there are none.
 const CODE_PAD = 13,
   CODE_ABOVE = 15, // What Herdr has above its code, past its own edge, and the size it sets it in: neither grows with the window's zoom.
-  CODE_SIZE = 13,
   CODE_CUT = 12, // How much of that space is cut off.
   CODE_LINE = 1.6,
   CLEAR = "#00000000",
@@ -450,7 +463,7 @@ function codeBox(t, id, block, width, page, its, marks, onLink, onSelect) {
     sideways = long && !wrap.on;
   const fill = theme().hover; // What Herdr puts under the code, which our look's own hover is a few shades off.
   const zoom = settings().zoom ?? 1,
-    size = CODE_SIZE / zoom;
+    size = typeSize.markdownCode / zoom;
   const shades = colors?.(sideways ? Infinity : Math.floor((width - 2 * CODE_PAD) / char));
   // What the first line names isn't drawn with the code, so a mark over it covers only the lines below.
   const columns = long && !sideways ? Math.floor((width - 2 * CODE_PAD) / char) : Infinity,
@@ -591,7 +604,7 @@ function codeBox(t, id, block, width, page, its, marks, onLink, onSelect) {
         .truncate()
         .text_ellipsis_middle()
         .when(Boolean(file), (e) => e.map(codeBeside()))
-        .font_medium()
+        .map(textStyle.label)
         .text_color(t.dim)
         .map(tipOn(t, `name-${id}`, namePx(name, TEXT) > fits ? name : null))
         .child(folderIn(name, fits, TEXT, namePx)),
@@ -676,7 +689,7 @@ function stepRow(t, id, block, width, { copy, act, command: isCommand }, marks, 
     from = block.text.indexOf(code) + code.indexOf(words);
   if (!words || words.includes("\n")) return null;
   const command = isCommand || Boolean(language) || /^[/!$]/.test(words),
-    size = command ? 14 : 16,
+    size = command ? typeSize.lead : typeSize.body,
     wide = (command ? 1.25 : 1) * textPx(words, size);
   const buttons = (act ? textPx(act.label, TEXT) + 22 + 4 + BUTTON : COPY + 2) + FLOAT_PAD,
     beside = width - 2 - CODE_PAD - 12 - buttons,
@@ -898,6 +911,8 @@ export function drawPiece(
   if (headless(block) && block.text.split("\n").length < 3) return div(); // A table with nothing in it at all.
   if (block.kind === "h2" || block.kind === "h3") {
     const big = block.kind === "h2",
+      size = big ? typeSize.heading : typeSize.subheading,
+      line = big ? headingLine : subheadingLine,
       words = onSelect ? curlyHeading(block) : block.text,
       heard = exactly(hears, block.text, words, literal(words)),
       [top, bottom] = spaceAround(blocks, index);
@@ -905,9 +920,9 @@ export function drawPiece(
       .w(width)
       .pt(top)
       .pb(bottom)
-      .text_size(big ? 22 : 18)
-      .line_height(big ? 1.25 : 1.3)
-      .font_semibold()
+      .text_size(size)
+      .line_height(line)
+      .map(textStyle.section)
       .text_color(t.foreground)
       .map(headed)
       .map(behind(top, bottom))
@@ -918,9 +933,7 @@ export function drawPiece(
           .selectable(true)
           .when(Boolean(hears), (e) => e.on_selection_change(hears)),
       );
-    const size = big ? 22 : 18,
-      line = big ? 1.25 : 1.3,
-      both = [...marks, ...found];
+    const both = [...marks, ...found];
     // As it's drawn, a heading's words are Markdown with nothing in it read, so a place in them is one past the backslashes.
     const soft = (drawnAs, room) => {
       const its = softMarks(
@@ -933,7 +946,7 @@ export function drawPiece(
           color,
           look,
         ]),
-        { room, size, line, font: headed, bold: true },
+        { room, size, line, font: headed, weight: "section" },
       );
       return {
         behind: [...its.behind, ...(was?.(its.beside, size * line) ?? [])],
@@ -991,7 +1004,7 @@ export function drawPiece(
         .w(width)
         .py(8)
         .map(behind(8, 8))
-        .text_size(16)
+        .text_size(typeSize.body)
         .text_color(t.dim)
         .child(pretty(noPicture(block.alt, block.src)));
     const { wide, out } = group ?? imageBox(size, across),
@@ -1047,7 +1060,7 @@ export function drawPiece(
         ? h_flex().child(pictureBlock(t, id, shown + 2, high + 2, slow))
         : div()
             .px(16)
-            .text_size(16)
+            .text_size(typeSize.body)
             .text_color(t.dim)
             .child(pretty(noPicture(block.alt, block.src)));
     const under =
@@ -1061,7 +1074,7 @@ export function drawPiece(
         .py(12)
         .map(
           behind(12, 12, {
-            wide: group ? wide : Math.max(shown + 2, caption ? Math.min(width, textPx(caption, 13)) : 0),
+            wide: group ? wide : Math.max(shown + 2, caption ? Math.min(width, textPx(caption, typeSize.ui)) : 0),
             out,
           }),
         )
@@ -1084,7 +1097,7 @@ export function drawPiece(
             : shows,
         )
         .when(Boolean(under && !group), (e) =>
-          e.child(asWords(div().mt(8).w(width).text_size(13).line_height(1.45).child(under))),
+          e.child(asWords(div().mt(8).w(width).text_size(typeSize.ui).line_height(1.45).child(under))),
         )
     );
   }
@@ -1124,8 +1137,8 @@ export function drawPiece(
       .w(width)
       .py(12)
       .map(behind(12, 12))
-      .text_size(14)
-      .line_height(1.6)
+      .text_size(typeSize.lead)
+      .line_height(readingLine)
       .text_color(t.foreground)
       .child(
         div()
@@ -1139,7 +1152,14 @@ export function drawPiece(
     both = [...marks, ...found];
   const soft = wide
     ? { behind: [], over: [], square: both.filter(([from, to]) => from < to), beside: null }
-    : softMarks(t, id, said, both, { room: box.wide, size: 16, line: 1.6, font: reading }, was?.over);
+    : softMarks(
+        t,
+        id,
+        said,
+        both,
+        { room: box.wide, size: typeSize.body, line: readingLine, font: reading },
+        was?.over,
+      );
   const text = markdown(id, said, soft.square, hears && exactly(hears, block.text, said))
     .selectable(true)
     .on_link_click(onLink);
@@ -1163,8 +1183,8 @@ export function drawPiece(
               .w(box.full + 2 * edge)
               .px(edge)
               .when(Boolean(fresh), (e) => freshFill(t, {}, 12, 14, { column: box.full, x: edge })(e))
-              .text_size(14)
-              .line_height(1.6)
+              .text_size(typeSize.lead)
+              .line_height(readingLine)
               .text_color(t.foreground)
               .child(table(t, id, block, text, page)),
           ),
@@ -1177,8 +1197,8 @@ export function drawPiece(
     .pt(top)
     .pb(bottom)
     .map(behind(top, bottom, box))
-    .text_size(wide ? 14 : 16)
-    .line_height(1.6)
+    .text_size(wide ? typeSize.lead : typeSize.body)
+    .line_height(readingLine)
     .text_color(t.foreground)
     .when(!wide, reading)
     .child(
@@ -1191,8 +1211,8 @@ export function drawPiece(
               .children(soft.behind)
               .child(text)
               .children(soft.over)
-              .children(was?.(soft.beside, 16 * 1.6) ?? [])
-              .map(deadLines(t, id, said, dead, { size: 16, line: 1.6, font: reading }))
+              .children(was?.(soft.beside, typeSize.body * readingLine) ?? [])
+              .map(deadLines(t, id, said, dead, { size: typeSize.body, line: readingLine, font: reading }))
               .map(linkTips(t, id, said, linkSays)),
     );
 }

@@ -9,7 +9,7 @@ import { v_flex } from "gpui-base";
 import { hasMark, programMark } from "./program-mark.js";
 import { ROUND } from "./folded.js";
 import { GAP_PX, apart } from "./gaps.js";
-import { TEXT, isDark, lookOf, mix } from "./look.js";
+import { TEXT, isDark, lookOf, mix, typeSize, textStyle } from "./look.js";
 import { GLIDE, LIT, UNLIT, fadedIn, isStill, sprung } from "./motion.js";
 import { across, at as part, down } from "./shapes.js";
 
@@ -21,7 +21,7 @@ export const LANDINGS = {
   // Only light on what's there, which shows through.
   light: { solid: 0.72, wash: [0.3, 0.04], edge: 0, line: 1, icon: 0, name: 0 },
   // The bold one: a pane full of it.
-  full: { solid: 1, wash: [0.5, 0.16], edge: 0.6, line: 1, icon: 56, name: 20 },
+  full: { solid: 1, wash: [0.5, 0.16], edge: 0.6, line: 1, icon: 56, name: typeSize.feature },
 };
 const LOOK = "pane";
 
@@ -155,7 +155,7 @@ export function landing(t, { id, to, open, face, zoom, px }) {
                 .justify_center()
                 .gap(10)
                 .text_size(name)
-                .font_medium()
+                .map(textStyle.label)
                 .text_color(ink)
                 .whitespace_nowrap()
                 .when(hasMark(face), (el) => el.child(programMark(face, icon, ink)))

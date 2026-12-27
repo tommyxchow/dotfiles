@@ -54,7 +54,7 @@ import { pageOf } from "./shared/markdown.js";
 import { TOOK_ROOM, tookLine } from "./shared/took-view.js";
 import { BESIDE_WORDS, Counted, Pieces, drawPiece, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
 import { hung, textButton } from "./shared/buttons.js";
-import { TEXT, ROW, ICON, WORDS_TALL, lookOf } from "./shared/look.js";
+import { TEXT, ROW, ICON, WORDS_TALL, lookOf, typeSize, textStyle, titleLine } from "./shared/look.js";
 import { ROWS, bar, block, fainter } from "./shared/skeleton.js";
 import { Waits } from "./shared/waits.js";
 import { saysIn } from "./shared/link-says.js";
@@ -131,7 +131,7 @@ const BLOCK = 8,
   AHEAD = 0.25; // Rows to a view (`drawnIn`), and how much of a screen is drawn past each end of what shows.
 const STEP_MS = 8; // How long the rows' words are read before Herdr gets a turn.
 // What a row says, a step under a doc's own text, as the list's rows have it.
-const ROW_TEXT = 14,
+const ROW_TEXT = typeSize.lead,
   LINE = 20;
 const TITLE = 35, // How tall the line with the page's name is.
   TITLE_TIGHT = 28;
@@ -1010,9 +1010,9 @@ export class ActivityPage {
         .justify_between()
         .child(
           div()
-            .text_size(tight ? 24 : 30)
-            .line_height(1.15)
-            .font_semibold()
+            .text_size(tight ? typeSize.shortTitle : typeSize.title)
+            .line_height(titleLine)
+            .map(textStyle.title)
             .text_color(t.foreground)
             // The box opens over it where there's no room beside it.
             .when(tight && this.finder.isOpen(this.finding, this.query), (el) => el.opacity(0))
@@ -1130,7 +1130,7 @@ export class ActivityPage {
               .items_start()
               .child(
                 div()
-                  .text_size(16)
+                  .text_size(typeSize.body)
                   .line_height(1.45)
                   .text_color(t.muted)
                   .child(pretty("Couldn't read the activity log.")),
@@ -1145,7 +1145,7 @@ export class ActivityPage {
         .when(this.log.ready && !this.log.entries.length && !this.told().single.length, (el) =>
           el.child(
             div()
-              .text_size(16)
+              .text_size(typeSize.body)
               .line_height(1.45)
               .text_color(t.muted)
               .child(pretty("What your agents ship, what you decide and what goes wrong shows up here.")),
@@ -1520,7 +1520,7 @@ export class ActivityPage {
       .on_click(() => this.onPage((cx) => this.goDay(at, cx)))
       .when(textPx(words, ROW_TEXT) > room, (el) => el.map(tipOn(t, "activity-earlier", words)))
       .child(svg("mods/tc-docs/arrow-left.svg").size(ICON).flex_none().text_color(t.muted))
-      .child(div().flex_none().font_medium().text_color(t.muted).child(name))
+      .child(div().flex_none().map(textStyle.label).text_color(t.muted).child(name))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(words));
   }
 
@@ -1534,7 +1534,7 @@ export class ActivityPage {
       .cursor_pointer()
       .text_size(TEXT)
       .line_height(WORDS_TALL)
-      .font_medium()
+      .map(textStyle.button)
       .bg(on ? t.selected : t.hover)
       .text_color(on ? t.foreground : t.muted)
       .hover((s) => s.text_color(t.foreground)) // Filled, as Docs' are, and the picked one more.
@@ -1564,10 +1564,10 @@ export class ActivityPage {
       .pb(10)
       .gap(8)
       .items_baseline()
-      .text_size(18)
-      .child(div().font_semibold().text_color(t.foreground).child(name))
-      .child(div().text_size(14).text_color(t.dim).child(date))
-      .when(many > 0, (el) => el.child(div().text_size(14).text_color(t.dim).child(figures(many, TEXT))));
+      .text_size(typeSize.subheading)
+      .child(div().map(textStyle.section).text_color(t.foreground).child(name))
+      .child(div().text_size(typeSize.lead).text_color(t.dim).child(date))
+      .when(many > 0, (el) => el.child(div().text_size(typeSize.lead).text_color(t.dim).child(figures(many, TEXT))));
   }
 
   folded(t, { key, says, all }, column) {

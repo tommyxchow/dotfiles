@@ -54,7 +54,7 @@ import { keeps } from "./keeps.js";
 import { hasRoom } from "./shared/lists.js";
 import { textPx } from "./shared/lines.js";
 import { isPutAway } from "./shared/request-do.js";
-import { LINE_TALL, TEXT } from "./shared/look.js";
+import { LINE_TALL, TEXT, textStyle } from "./shared/look.js";
 import { NEXT, isStill } from "./shared/motion.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { SIDEBAR, expanded, findNode } from "./shared/sidebar.js";
@@ -954,7 +954,7 @@ export class HomePage {
         .flex_none()
         .text_size(at.headline)
         .line_height(1.2)
-        .font_semibold()
+        .map(textStyle.title)
         .text_color(t.foreground)
         .child("Agents"),
       pick = any

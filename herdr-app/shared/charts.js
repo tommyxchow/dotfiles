@@ -18,11 +18,11 @@ import { settings } from "herdr";
 import { dotAt, dotsIn, namedOf, onLog, stackOf, strengthOf } from "./chart-math.js";
 import { figures } from "./figures.js";
 import { textPx } from "./lines.js";
-import { TEXT, lookOf, mix } from "./look.js";
+import { TEXT, lookOf, mix, typeSize } from "./look.js";
 import { boxes, paint, pathOf } from "./shapes.js";
 import { tipOn } from "./tip.js";
 
-export const SMALL = 12, // The words under and beside a chart.
+export const SMALL = typeSize.small, // The words under and beside a chart.
   AXIS = 22; // The room the days' names take under one.
 const ROUND = 2;
 

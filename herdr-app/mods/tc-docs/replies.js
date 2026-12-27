@@ -8,7 +8,7 @@ import { appIcon } from "./shared/app-icon.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { drawnBy, signedBy } from "./shared/doc-threads.js";
 import { wide } from "./shared/lines.js";
-import { ICON, TEXT, UI_FONT } from "./shared/look.js";
+import { ICON, TEXT, UI_FONT, textStyle } from "./shared/look.js";
 import { markdown } from "./shared/page.js";
 import { chooses } from "./shared/pretty.js";
 import { exactly, neat } from "./shared/quotes.js";
@@ -47,7 +47,7 @@ export function reply(t, { id, i, by, at, text, isNew, isAnswered }, width, line
             .gap(8)
             .items_center()
             .text_size(TEXT)
-            .child(div().min_w(0).truncate().font_medium().text_color(t.foreground).child(signedBy(by)))
+            .child(div().min_w(0).truncate().map(textStyle.name).text_color(t.foreground).child(signedBy(by)))
             .child(div().flex_none().text_color(t.muted).child(whenIn(at)))
             .when(isNew && !isAnswered, (e) =>
               e.child(div().id(`new-reply-${name}`).size(DOT).flex_none().rounded_full().bg(t.unread)),

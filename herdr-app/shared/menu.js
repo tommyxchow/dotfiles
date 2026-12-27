@@ -17,6 +17,7 @@ import {
   lookOf,
   nested,
   raised,
+  textStyle,
 } from "./look.js";
 import { textEm } from "./lines.js";
 import { NO_FILL, lit, pop, NEXT } from "./motion.js";
@@ -171,7 +172,7 @@ export class Menu {
       })
       .text_size(TEXT)
       .line_height(LINE_TALL)
-      .font_medium()
+      .map(textStyle.label)
       .text_color(this.open || tint ? t.foreground : t.muted)
       .when(this.open || Boolean(tint), (e) => e.bg(this.open ? t.selected : tint))
       .hover((s) => s.text_color(t.foreground))

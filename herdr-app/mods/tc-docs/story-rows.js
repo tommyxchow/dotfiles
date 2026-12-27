@@ -7,7 +7,7 @@ import { kindOf } from "./shared/activity.js";
 import { checkMark, choiceRows } from "./shared/decided-view.js";
 import { figures } from "./shared/figures.js";
 import { clock, count, daysAgo, longDay, momentTip } from "./shared/format.js";
-import { TEXT, lookOf, mix } from "./shared/look.js";
+import { TEXT, lookOf, mix, typeSize, textStyle } from "./shared/look.js";
 import { capital } from "./shared/decision.js";
 import { lit, more } from "./shared/motion.js";
 import { textPx, twoLines, wide, wordLines } from "./shared/lines.js";
@@ -32,8 +32,8 @@ const LINE = 20,
 
 // ---- the day
 
-const HEADLINE = 22,
-  REST = 15,
+const HEADLINE = typeSize.heading,
+  REST = typeSize.summary,
   AHEAD = { next: "Next", you: "Needs you" };
 const settled = (words, size, room) => wordLines(words, size, room, 20);
 // The day in a few words, as patch notes open: its first sentence as the headline, the rest of them under it, and what's ahead quieter still.
@@ -50,7 +50,7 @@ export function dayHeadline(t, { at, now, ...said }, column) {
       v_flex()
         .text_size(HEADLINE)
         .line_height(1.3)
-        .font_semibold()
+        .map(textStyle.title)
         .text_color(t.foreground)
         .children(settled(title, HEADLINE, column).map((words) => div().child(words))),
     )
@@ -89,8 +89,8 @@ export const placeHead = (t, { name, many }, column) =>
     .pb(4)
     .gap(8)
     .items_baseline()
-    .text_size(14)
-    .child(div().font_semibold().text_color(t.foreground).child(name))
+    .text_size(typeSize.lead)
+    .child(div().map(textStyle.section).text_color(t.foreground).child(name))
     .child(div().text_color(t.dim).child(figures(many, TEXT)));
 
 // ---- a story, closed

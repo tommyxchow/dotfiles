@@ -6,7 +6,7 @@ import { textButton } from "./shared/buttons.js";
 import { NEW, changedDot, unreadDot as dot } from "./shared/changed.js";
 import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
-import { LEAD_TALL, ICON, ROW, TEXT, lookOf } from "./shared/look.js";
+import { LEAD_TALL, ICON, ROW, TEXT, lookOf, textStyle } from "./shared/look.js";
 import { lights, lit, shy } from "./shared/motion.js";
 import { inRepo, showOnly } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
@@ -36,7 +36,7 @@ export const onHeadline = (el, headline, size = LEAD, tall = parseFloat(LEAD_TAL
 // A section's name, how many it has, and a way to all of them at the end, there while the pointer is on the heading.
 export function heading(t, id, name, many = null, more = null, says = null) {
   const words = [
-    div().flex_none().font_semibold().text_color(t.foreground).child(name),
+    div().flex_none().map(textStyle.section).text_color(t.foreground).child(name),
     many !== null &&
       div()
         .map((e) =>
@@ -137,7 +137,7 @@ export function groupHeading(t, { id, agents }) {
       .flex_none()
       .gap(8)
       .items_center()
-      .child(div().font_medium().text_color(headColor(t, id)).child(stateName(id)))
+      .child(div().map(textStyle.group).text_color(headColor(t, id)).child(stateName(id)))
       .text_color(t.dim)
       .children(count === null ? [] : [figures(count, TEXT)])
       .children(waits && count === null ? [waiting()] : [])

@@ -16,7 +16,7 @@ import { earlier, sizeAs } from "./carry-on.js";
 import { agoShort, count } from "./format.js";
 import { textPx } from "./lines.js";
 import { landingSlot } from "./landing.js";
-import { ICON, ROW, TEXT, UI_FONT, dress, liftedTab, lookOf, nested, raised } from "./look.js";
+import { ICON, ROW, TEXT, UI_FONT, dress, liftedTab, lookOf, nested, raised, typeSize, textStyle } from "./look.js";
 import { Menu } from "./menu.js";
 import { Motion, NO_FILL, isStill, lit, swap } from "./motion.js";
 import { BAR, PAGES, aloneShown, pageIn, pageOf, stillThere } from "./pages.js";
@@ -373,7 +373,7 @@ export class PageBar {
     const title = h_flex()
       .gap(12)
       .justify_between()
-      .child(div().font_medium().text_color(t.foreground).child(needing(was.length)))
+      .child(div().map(textStyle.label).text_color(t.foreground).child(needing(was.length)))
       .when(mixed, (e) => e.child("Stopped work first"));
     const lead = (stopped) => (stopped ? rowMark(t, "blocked") : div().size(6).rounded(3).bg(t.dim));
     const under = ({ name, why }) =>
@@ -455,7 +455,7 @@ export class PageBar {
       .items_center()
       .justify_center()
       .text_size(TEXT)
-      .font_medium()
+      .map(textStyle.label)
       .text_color(to ? t.foreground : t.dim)
       .accessibility_label(says)
       .when(!short, (e) => e.child("Next"))
@@ -641,7 +641,7 @@ export class PageBar {
         .when(!held(doc), (e) => e.justify_between())
         .cursor_pointer()
         .text_size(TEXT)
-        .font_medium()
+        .map(textStyle.label)
         .text_color(doc.on || doc.asks || lifted ? t.foreground : t.muted)
         .when(!title, (e) => e.bg(boxed ? page : lifted ? liftedTab(t) : lookOf(t).tab.rest))
         // Off the row, it has the edge of everything that floats.
@@ -1031,7 +1031,7 @@ export class PageBar {
       label: div()
         .relative()
         .top(-(UP[font.value] ?? 0))
-        .text_size(15)
+        .text_size(typeSize.summary)
         .line_height("20px")
         .font_family(faces[i])
         .child(font.label),

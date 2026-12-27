@@ -5,6 +5,69 @@
 // Names, labels, buttons, counts and details. They differ by color and weight, never by size:
 // the panels used to mix 10.5, 11, 12, 12.5 and 13, which read as noise rather than as order.
 export const TEXT = 13;
+// The five everyday sizes, from a chart label up to reading a doc. Keep these numbers available to the
+// parts that measure a line before they draw it (wrapping, highlights, skeletons and tabular figures).
+export const typeSize = {
+  small: 12,
+  ui: TEXT,
+  lead: 14,
+  summary: 15,
+  body: 16,
+  // The reader has two levels below a title. A short or narrow page gives the title less room.
+  subheading: 18,
+  heading: 22,
+  shortTitle: 24,
+  title: 30,
+  // On a page of its own a question or story sits between the reader's two headings.
+  feature: 20,
+  // Today and a review lead with one sentence, a step above the paragraphs under it.
+  intro: 17,
+  // Today's front page sets one headline like a newspaper, scaling it down again for long titles.
+  front: 52,
+  frontNarrow: 38,
+  // A story without a picture fills its space with a headline below the front page's own.
+  story: 34,
+  storyNarrow: 26,
+  // A terminal strip has less room than a tab. A choice's capital has to center on whole pixels in its box.
+  pane: 12.5,
+  choice: 13.75,
+  smallChoice: 11,
+  // The folded sidebar needs room for 100% under each meter.
+  meter: 11,
+  // The initial is a space's icon. The two z's form a picture above a sleeping agent.
+  initial: 10.5,
+  sleep: 11,
+  smallSleep: 9,
+  // Herdr's Markdown code block has a fixed size, independent of the UI setting.
+  markdownCode: 13,
+  // A diff follows the terminal. Its notes and marks sit below it even at a custom font size.
+  codeNote: (size) => size - 1.5,
+  codeMark: (size) => size - 2,
+};
+
+// Weight by job, independent of the color of a selected, quiet or waiting row. The sidebar's section
+// words stand above the names, even when both are red. Their counts and details stay regular.
+// Most labels inherit size and line height from the row, so applying a weight never resets either.
+const medium = (el) => el.font_medium();
+const strong = (el) => el.font_semibold();
+export const textStyle = {
+  detail: (el) => el.font_normal(),
+  name: medium,
+  label: medium,
+  button: medium,
+  group: medium,
+  section: strong,
+  title: strong,
+  primary: strong,
+  emphasis: strong,
+  // A single letter or a marked line number has to stand out without a word around it.
+  mark: (el) => el.font_bold(),
+};
+export const readingLine = 1.6;
+export const titleLine = 1.15;
+export const titleSize = (width) => (width < 560 ? typeSize.shortTitle : typeSize.title);
+export const headingLine = 1.25;
+export const subheadingLine = 1.3;
 // How tall a line of words is. Left out, Herdr takes 1.618 of their size, which ends in part of a pixel, so the words land up to a pixel high
 // and the icon beside them looks low. A panel or a page says it once at its top. In an even row their capitals are half a pixel under its
 // middle, as nine rows of pixels can't be on it. `LEAD_TALL` is for words at 14 beside an icon: odd, which puts their eleven rows there too.

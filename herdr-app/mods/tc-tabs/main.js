@@ -66,7 +66,20 @@ import { codeBeside, codeWords, codeWordsPx } from "./shared/code-font.js";
 import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { landingSlot } from "./shared/landing.js";
-import { TEXT, ROW, ICON, WORDS_TALL, dress, isDark, liftedTab, lookOf, mix, nested, raised } from "./shared/look.js";
+import {
+  TEXT,
+  ROW,
+  ICON,
+  WORDS_TALL,
+  dress,
+  isDark,
+  liftedTab,
+  lookOf,
+  mix,
+  nested,
+  raised,
+  textStyle,
+} from "./shared/look.js";
 import { Motion, NO_FILL, PICK, isStill, lights, lit } from "./shared/motion.js";
 import {
   BESIDE,
@@ -594,7 +607,7 @@ export default class Tabs extends View {
         .text_size(TEXT)
         .line_height(WORDS_TALL)
         .text_color(ink)
-        .font_medium()
+        .map(textStyle.name)
         .h(open ? ROW : tall)
         .pl(squeeze ? 4 : startPx())
         .pr(squeeze ? 4 : ends ? END : startPx())
@@ -640,7 +653,7 @@ export default class Tabs extends View {
                 .gap(QUIET_GAP)
                 .whitespace_nowrap()
                 .child(div().flex_none().child(face.name))
-                .child(div().flex_none().font_normal().opacity(QUIET).child(face.quiet))
+                .child(div().flex_none().map(textStyle.detail).opacity(QUIET).child(face.quiet))
             : tabName(div().flex_1().min_w(0), face.name, this.nameRoom(t, tab, face, { open, squeeze, wide }), TEXT, {
                 names,
                 least: this.nameRoom(t, tab, face, { open, squeeze, wide }, true),
@@ -907,7 +920,7 @@ export default class Tabs extends View {
         .justify_center()
         .text_size(TEXT)
         .line_height(WORDS_TALL)
-        .font_medium()
+        .map(textStyle.label)
         .text_color(red ? t.foreground : t.muted)
         .when(!apart(), (e) => e.bg(red ? needsTint(t) : lookOf(t).tab.rest))
         .hover((s) => s.text_color(t.foreground))

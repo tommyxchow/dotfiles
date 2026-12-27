@@ -5,17 +5,17 @@
 import { bodyOf } from "./shared/figure.js";
 import { STEPS } from "./shared/steps.js";
 import { textPx } from "./shared/lines.js";
-import { TEXT, mix } from "./shared/look.js";
+import { TEXT, mix, typeSize } from "./shared/look.js";
 
 // The page's text sizes over the shared 13: the headline, and what a card asks. `SMALL` is under a chart.
 // The room a list keeps for when, which is that of the widest a time gets within a week, whatever each row has there. So a dot or a name before it
 // stands in one column down the whole list, and stays there as "12:02am" turns into "Yesterday".
 export const WHEN = Math.max(...["12:00pm", "Yesterday"].map((says) => textPx(says, TEXT)));
-export const HEADLINE = 30,
-  HEADLINE_SMALL = 24,
-  ASK = 16,
-  LEAD = 14,
-  SMALL = 12;
+export const HEADLINE = typeSize.title,
+  HEADLINE_SMALL = typeSize.shortTitle,
+  ASK = typeSize.body,
+  LEAD = typeSize.lead,
+  SMALL = typeSize.small;
 // The widest the page's words run: the two columns and the gap between them.
 export const MAIN_MOST = 884;
 const SIDE_MOST = 360,
@@ -115,7 +115,7 @@ export const AGENT_LEAST = 320,
   AGENT_GAP = 12,
   AGENT_X = 16,
   AGENT_Y = 12,
-  GOAL = 15;
+  GOAL = typeSize.summary;
 // A card is as tall as what it says, and as the tallest beside it. The picture its agent saved is whole in a frame at its
 // right end, under how it stands and over the steps, on a card at least `PICTURE_AT` wide: under that the words have no room. The frames are
 // half of what picture.mjs in the uat skill fits it in (CARD), the same on every card whatever its shape. `PICTURE_GAP` is the room around

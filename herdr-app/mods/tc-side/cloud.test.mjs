@@ -109,7 +109,9 @@ test("a row says what it is and what it pushed last or is for, and a press opens
     kept: [session("lists", 42, { push, branch: "me/list-order" }), session("types", 7)],
   });
   assert.equal(text(row("section-cloud")), "Cloud2");
-  assert.equal(style(row("section-cloud"), "font_medium"), true, "as heavy as every other section's");
+  const heading = row("section-cloud");
+  assert.deepEqual(findAll(heading, (n) => style(n, "font_semibold")).map(text), ["Cloud"]);
+  assert.equal(style(heading, "font_normal"), true, "the count stays regular");
   assert.equal(text(row("work-cloud-session_lists")), "ListsPushed 12 minutes ago: Keep the place");
   assert.equal(text(row("work-cloud-session_types")), "TypesThe list keeps its place", "nothing pushed yet");
   const said = card("cloud-session_lists");

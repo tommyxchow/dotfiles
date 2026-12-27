@@ -19,7 +19,7 @@ import { clock, day, daysAgo } from "./shared/format.js";
 import { called } from "./shared/hq.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { named, namedPx } from "./shared/session-line.js";
-import { LEAD_TALL, ROW, TEXT } from "./shared/look.js";
+import { LEAD_TALL, ROW, TEXT, textStyle } from "./shared/look.js";
 import { foldArrow, putOut, shy, windowTall } from "./shared/motion.js";
 import { AFTER_MS, undoEnds } from "./shared/undo-time.js";
 import { headColor, stateMark } from "./shared/work-states.js";
@@ -568,7 +568,7 @@ function drawn(whole, view, cx, rows = null) {
         .line_height(`${LINE + 1}px`) // Odd, as LEAD_TALL is.
         .whitespace_nowrap()
         .text_size(LEAD)
-        .when(isNew, (e) => e.font_medium())
+        .when(isNew, textStyle.name)
         .text_color(gone ? t.dim : came ? t.muted : t.foreground)
         .child(line),
     );
@@ -929,7 +929,7 @@ function drawn(whole, view, cx, rows = null) {
                   .child(
                     div()
                       .when(id === NEWS, (e) => e.id(`${by}-name`).map(tipOn(t, `${by}-name`, NEWS_TIP)))
-                      .font_medium()
+                      .map(textStyle.group)
                       .text_color(seen ? t.dim : state === NEWS ? t.foreground : headColor(t, state))
                       .child(name),
                   )

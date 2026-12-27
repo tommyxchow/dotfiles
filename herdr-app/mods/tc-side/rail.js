@@ -11,7 +11,7 @@ import { listRoom } from "./sidebar.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { BETWEEN, CELL, GLYPH, GROUP, stacked } from "./shared/folded.js";
-import { ICON, RAIL_W, ROW, TEXT, lookOf } from "./shared/look.js";
+import { ICON, RAIL_W, ROW, TEXT, lookOf, textStyle } from "./shared/look.js";
 import { lights, pop } from "./shared/motion.js";
 import { stateColor, stateMark } from "./shared/work-states.js";
 
@@ -84,7 +84,7 @@ export class Rail {
         );
     // With no number in its group it's in the middle, under the page icons and as big.
     const alone = (id, mark) => h_flex().id(`count-${id}`).h(cell).w_full().items_center().justify_center().child(mark);
-    const number = (count, color) => div().font_medium().text_color(color).child(figures(count, TEXT));
+    const number = (count, color) => div().map(textStyle.label).text_color(color).child(figures(count, TEXT));
     const crewCell =
       crew > 0 &&
       v_flex()

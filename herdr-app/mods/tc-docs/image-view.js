@@ -24,7 +24,7 @@ import { iconButton } from "./shared/buttons.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { floatRule } from "./shared/float-bar.js";
-import { FLOAT_PAD, ICON, ROW, TEXT, WORDS_TALL, isDark, lookOf, raised } from "./shared/look.js";
+import { FLOAT_PAD, ICON, ROW, TEXT, WORDS_TALL, isDark, lookOf, raised, typeSize, textStyle } from "./shared/look.js";
 import { PICK, fadedIn, isStill, lit, pop } from "./shared/motion.js";
 import { slideFrom } from "./shared/place.js";
 import { forTheme } from "./shared/doc-images.js";
@@ -62,7 +62,7 @@ const EDGE = 16,
   CAPTION = 640,
   LINES = 5; // The bar is EDGE off the bottom, with the caption GAP above it: as wide as reads well, and at most LINES tall.
 // How wide the parts of the bar are.
-const ZOOM = 2 * ROW + 4 + Math.ceil(figuresPx(`${MOST * 100}%`, 13)) + 16; // The zoom: its two buttons, and what it's at between them.
+const ZOOM = 2 * ROW + 4 + Math.ceil(figuresPx(`${MOST * 100}%`, typeSize.ui)) + 16; // The zoom: its two buttons, and what it's at between them.
 const APART = 2, // Between two things in the bar, and more between two kinds of them, like the zoom and Copy, or Draw and Send.
   KINDS = 8,
   RULE = 9 + 2 * APART; // What the line takes, with APART on both sides of it.
@@ -487,7 +487,11 @@ export class ImageView {
   caption(room) {
     const words = plain(this.alt ?? ""),
       wide = Math.min(CAPTION, room.width - 2 * EDGE);
-    return { words, wide, tall: words ? Math.min(LINES, Math.ceil(textPx(words, 13) / wide)) * LINE + GAP : 0 };
+    return {
+      words,
+      wide,
+      tall: words ? Math.min(LINES, Math.ceil(textPx(words, typeSize.ui) / wide)) * LINE + GAP : 0,
+    };
   }
 
   // `among` is { at, of, step } with more than one picture on the page. It stays as it was while this fades out.
@@ -567,7 +571,7 @@ export class ImageView {
         .items_center()
         .justify_center()
         .text_size(TEXT)
-        .font_medium()
+        .map(textStyle.label)
         .when(on, (e) =>
           e
             .cursor_pointer()
@@ -705,7 +709,7 @@ export class ImageView {
                       ? waitingIn(t, this.waits && fitted(this.waits, this.room))
                       : div()
                           .max_w(Math.min(CAPTION, room.width - 48))
-                          .text_size(16)
+                          .text_size(typeSize.body)
                           .text_color(t.muted)
                           .child(noPicture(this.alt, this.src)),
                 ),
@@ -724,7 +728,7 @@ export class ImageView {
                   .max_w(caption.wide)
                   .max_h(LINES * LINE)
                   .overflow_hidden()
-                  .text_size(13)
+                  .text_size(typeSize.ui)
                   .line_height(`${LINE}px`)
                   .text_center()
                   .text_color(t.muted)
@@ -881,7 +885,7 @@ export class ImageView {
             .flex()
             .justify_center()
             .text_size(TEXT)
-            .font_medium()
+            .map(textStyle.label)
             .text_color(t.foreground)
             .child(figures(`${among.at} of ${among.of}`, TEXT)),
         step("zoomed-next", "arrow-right", { title: "Next image", keys: ["→"] }, 1, among.at < among.of),
@@ -897,10 +901,10 @@ export class ImageView {
         word(
           "zoomed-real",
           div()
-            .min_w(figuresPx(`${MOST * 100}%`, 13))
+            .min_w(figuresPx(`${MOST * 100}%`, typeSize.ui))
             .flex()
             .justify_center()
-            .child(figures(size ? `${Math.round(view.scale * 100)}%` : "–", 13)),
+            .child(figures(size ? `${Math.round(view.scale * 100)}%` : "–", typeSize.ui)),
           "Actual size",
           (cx) => this.real(cx),
         ),

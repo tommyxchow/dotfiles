@@ -18,7 +18,7 @@ import { NAME_GAP, iconPx, named as naming } from "./shared/session-line.js";
 import { inPlace } from "./shared/cloud-row.js";
 import { outArrow } from "./shared/outward.js";
 import { harnessIcon } from "./shared/app-icon.js";
-import { LEAD_TALL, ICON, TEXT, dress, lookOf, mix } from "./shared/look.js";
+import { LEAD_TALL, ICON, TEXT, dress, lookOf, mix, textStyle } from "./shared/look.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leavePx, leaveWords } from "./shared/leave.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { DRIFT, NO_FILL, PICK, checkOver, lifted, lightsWords, lit } from "./shared/motion.js";
@@ -886,7 +886,7 @@ export function needs(t, view, cx) {
           .line_height(LEAD_TALL)
           .text_color(t.muted)
           .map(tipOn(t, "can-go", can.tip))
-          .child(div().flex_none().font_semibold().text_color(t.foreground).child(can.lead))
+          .child(div().flex_none().map(textStyle.emphasis).text_color(t.foreground).child(can.lead))
           .child(div().min_w(0).truncate().child(can.rest))
       : div()
           .map((e) => (beside ? e.min_w(0).truncate() : e.flex_none()))
@@ -923,7 +923,7 @@ export function needs(t, view, cx) {
                 .items_baseline()
                 .text_size(headline)
                 .line_height(1.2)
-                .font_semibold()
+                .map(textStyle.title)
                 .text_color(t.foreground)
                 .relative()
                 .when(Boolean(said.clear), (e) =>

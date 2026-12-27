@@ -1,11 +1,12 @@
 // What the red cards in Docs and on Home share, so an ask is as long, a button as high and a list as many on both.
 
+import { typeSize, textStyle } from "./look.js";
 import { div } from "gpui-kit";
 import { twoLines, wordLines } from "./lines.js";
 
 // An ask takes two lines at most, whatever it holds: a doc's questions run into each other, and a session can ask
 // about a whole command. Nine in ten asks fit, and a press opens the rest. Its tooltip has more of it, and ends too.
-const SIZE = 16,
+const SIZE = typeSize.body,
   LINE = 22,
   SAID = 300;
 // Herdr draws "…" only on a line that runs over, so words cut here bring their own.
@@ -18,7 +19,13 @@ export function askIn(t, words, room, most = 2) {
   const { first, rest, cut } = twoLines(words, SIZE, room),
     whole = (most > 2 && rest ? wordLines(words, SIZE, room, most) : [first, rest]).filter(Boolean),
     line = (says) =>
-      div().text_size(SIZE).line_height(`${LINE}px`).font_medium().text_color(t.foreground).truncate().child(says);
+      div()
+        .text_size(SIZE)
+        .line_height(`${LINE}px`)
+        .map(textStyle.label)
+        .text_color(t.foreground)
+        .truncate()
+        .child(says);
   return {
     lines: (most === 1 ? [words] : whole).map(line),
     tip: (most > 2 ? whole.at(-1).endsWith("…") : cut || (most === 1 && rest)) ? tipFor(words) : null,

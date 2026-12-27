@@ -5759,6 +5759,9 @@ test("closing a line of picks takes them away at once, and one that's done waits
     };
   rest.here.add("lists");
   assert.deepEqual(rows(), []);
+  const line = page.at("picks-on");
+  assert.deepEqual(findAll(line, (n) => style(n, "truncate")).map(text), ["3 picks being worked on"]);
+  assert.equal(findAll(line, (n) => style(n, "font_semibold")).length, 0, "on Home the picks are an ordinary row");
   page.click("picks-on");
   assert.deepEqual(rows(), [1, 2, 3]);
   host.state.shared[NEEDS] = { ...host.state.shared[NEEDS], picks: picks.slice(1) };

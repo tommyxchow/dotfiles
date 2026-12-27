@@ -15,7 +15,7 @@ import { hushed } from "./shared/quiet.js";
 import { box, down, solid } from "./shared/shapes.js";
 import { within } from "./shared/hover-card.js";
 import { textPx } from "./shared/lines.js";
-import { ICON, ROW, isDark } from "./shared/look.js";
+import { ICON, ROW, isDark, typeSize } from "./shared/look.js";
 import { trade } from "./shared/row-end.js";
 import { LIST_END } from "./parts.js";
 import { asleep, poseOf, reporterOf } from "./shared/figure.js";
@@ -47,7 +47,7 @@ const FOLD = { top: 8, right: 17, size: 24 }; // Where its button is.
 const placesIn = (wide) => Math.min(MOST, Math.floor((wide - 2 * EDGE) / ROOM));
 /** @type {Transition} */
 const COMES = { duration: 480, easing: "ease-out" };
-const SAYS_TEXT = 12,
+const SAYS_TEXT = typeSize.small,
   SAYS_PAD = 8,
   SAYS_HIGH = 22,
   TAIL_HIGH = 2 * CELL,

@@ -178,7 +178,7 @@ import { textPx, twoLines } from "./shared/lines.js";
 import { ownerOf } from "./shared/owner.js";
 import { pastes } from "./shared/paste.js";
 import { goalOf } from "./work.js";
-import { TEXT, ROW, ICON, lookOf, nested, shortCorner } from "./shared/look.js";
+import { TEXT, ROW, ICON, lookOf, nested, shortCorner, typeSize, textStyle } from "./shared/look.js";
 import {
   Motion,
   NEXT,
@@ -2108,7 +2108,11 @@ export class Inbox {
       isMade = here([...answers.live], (ask) => this.projectOf({ ask })).length > 0,
       lately = isMade || this.decided(answers).length > 0 || this.reads.docs.length > 0,
       count = many
-        ? div().text_size(16).font_semibold().text_color(t.needs_count).child(figures(many, 16))
+        ? div()
+            .text_size(typeSize.body)
+            .map(textStyle.emphasis)
+            .text_color(t.needs_count)
+            .child(figures(many, typeSize.body))
         : needsDot(t);
     motionOf(t)?.forget(LIST);
     // It stays until the last one has shown its check and gone, and while the pointer holds one that was taken back.
@@ -2974,7 +2978,7 @@ export class Inbox {
         .min_w(0)
         .gap(4)
         .items_center()
-        .font_normal()
+        .map(textStyle.detail)
         .when(!fits, (el) => el.map(tipOn(t, "inbox-quiet", says)))
         // It goes to the agent even where a click on the rest of the heading folds the rows.
         .when(Boolean(go), (el) =>
@@ -4417,7 +4421,7 @@ export class Inbox {
       .flex_none()
       .items_center()
       .line_height(`${LINE_PX}px`)
-      .font_medium()
+      .map(textStyle.button)
       .when(arrow, (el) => el.w(tall).px(0).justify_center());
     // Down until it closes with what went.
     const isQuiet = Boolean(of) && !card && this.isOneOfMany();
@@ -4932,11 +4936,11 @@ export class Inbox {
   pickedRow(t, { pick, many }, room) {
     const at = { lead: this.lead, high: LINE_PX, over: this.spins.map(({ key }) => key) };
     if (many)
-      return manyRow(t, many, this.picks.open.has(many.key), { ...at, lead: HEAD_LEAD }, (cx) => {
+      return manyRow(t, many, this.picks.open.has(many.key), { ...at, lead: HEAD_LEAD, heading: true }, (cx) => {
         this.foldsUnder(many.key, opensLine(this.picks.open, many.key), cx);
         this.picks.keep();
         cx.notify();
-      }).font_medium();
+      }).map(textStyle.detail);
     return pickRow(
       t,
       pick,
@@ -4987,15 +4991,15 @@ export class Inbox {
       .text_color(lookOf(t).faint)
       .map(lights(t, id))
       .when(Boolean(go), (el) => el.on_click((_e, cx) => this.leave(cx, go)))
-      .when(Boolean(arrow), (el) => el.font_medium())
+      .when(Boolean(arrow), textStyle.detail)
       .child(
         div()
           .w(arrow ? HEAD_LEAD : this.lead)
           .flex_none()
           .children([arrow].filter(Boolean)),
       )
-      .child(words)
-      .when(Boolean(many), (el) => el.child(div().font_normal().child(many)));
+      .child(arrow ? div().map(textStyle.section).child(words) : words)
+      .when(Boolean(many), (el) => el.child(div().child(many)));
   }
 }
 
@@ -5146,7 +5150,7 @@ const number = (t, n, color = t.muted) =>
     .whitespace_nowrap()
     .h(LINE_PX)
     .line_height(`${LINE_PX}px`)
-    .font_semibold()
+    .map(textStyle.emphasis)
     .text_color(color)
     .child(String(n));
 // The Docs sidebar row opens it, where the person has the page set to open.

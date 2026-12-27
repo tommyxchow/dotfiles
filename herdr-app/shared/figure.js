@@ -4,6 +4,7 @@
 //
 // To change it: `poseOf` is what it does for each state, and DOZES how long until it falls asleep. A pose is a drawing in tc-docs, as in CHARACTERS.
 
+import { textStyle, typeSize } from "./look.js";
 import { div, image, svg } from "gpui-kit";
 import { ANIMALS, animal, over, signBeside } from "./animals.js";
 import { HEAD, holiday } from "./holidays.js";
@@ -68,8 +69,18 @@ export const reporterOf = (all) =>
 // What says so over it, clear of what it wears `today`.
 export const zs = (size, today, color) => {
   const z = (px, left, top) =>
-    div().absolute().left(left).top(top).text_size(px).line_height(1).font_semibold().text_color(color).child("z");
-  return today ? [z(11, size + 5, -11)] : [z(9, size - 5, -1), z(11, size + 1, -9)];
+    div()
+      .absolute()
+      .left(left)
+      .top(top)
+      .text_size(px)
+      .line_height(1)
+      .map(textStyle.emphasis)
+      .text_color(color)
+      .child("z");
+  return today
+    ? [z(typeSize.sleep, size + 5, -11)]
+    : [z(typeSize.smallSleep, size - 5, -1), z(typeSize.sleep, size + 1, -9)];
 };
 
 const placedOn = (who, one) => ({ ...one, ...who.fits?.[one.art] });

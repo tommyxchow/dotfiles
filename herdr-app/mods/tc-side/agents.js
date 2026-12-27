@@ -96,7 +96,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leaveWords } from "./shared/leave.js";
 import { textPx } from "./shared/lines.js";
 import { Finishes, bead } from "./shared/finish.js";
-import { TEXT, ICON, lookOf, nested, shortCorner } from "./shared/look.js";
+import { TEXT, ICON, lookOf, nested, shortCorner, textStyle } from "./shared/look.js";
 import { isMany, placeOf as placeSaid, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
 import { openChange } from "./shared/open-changes.js";
@@ -903,7 +903,7 @@ export class AgentList {
                     .id("hq-leave")
                     .min_w(0)
                     .gap(LEAVE_GAP)
-                    .child(div().flex_none().font_medium().text_color(t.foreground).child(can.lead))
+                    .child(div().flex_none().map(textStyle.label).text_color(t.foreground).child(can.lead))
                     .child(div().min_w(0).truncate().child(can.rest)),
                 ]
               : [
@@ -994,7 +994,7 @@ export class AgentList {
     return new CardParts({
       top: h_flex()
         .gap(6)
-        .child(div().font_semibold().child(label))
+        .child(div().map(textStyle.title).child(label))
         .when(!whole, (el) =>
           el.child(div().text_color(t.dim).child(figures(everyone.length, TEXT))).child(div().flex_1()),
         )
@@ -2211,6 +2211,7 @@ export class AgentList {
           : null;
       const header = h_flex()
         .id(`agent-section-${id}`)
+        .map(textStyle.detail)
         .h(GROUP_H)
         .px(8)
         .gap(6)
@@ -2222,7 +2223,7 @@ export class AgentList {
         .child(all ? noArrow() : headArrow(t, `agent-section-arrow-${id}`, open))
         .child(
           div()
-            .font_medium()
+            .map(textStyle.section)
             .truncate()
             .text_color(state ? headColor(t, state) : t.dim)
             .child(label),

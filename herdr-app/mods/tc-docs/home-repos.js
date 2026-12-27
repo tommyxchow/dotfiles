@@ -9,7 +9,7 @@ import { dayOf } from "./shared/activity.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, day, daysAgo } from "./shared/format.js";
 import { drawnPx, textPx } from "./shared/lines.js";
-import { ICON, TEXT } from "./shared/look.js";
+import { ICON, TEXT, textStyle } from "./shared/look.js";
 import { lightsWords } from "./shared/motion.js";
 import { OUT_PX, isOut, isWeb, openOut, outArrow } from "./shared/outward.js";
 import { programMark } from "./shared/program-mark.js";
@@ -220,7 +220,7 @@ const badge = (t, { name, needs }) =>
     .justify_center()
     .bg(faded(t.needs, 0.18))
     .text_size(SMALL)
-    .font_semibold()
+    .map(textStyle.emphasis)
     .text_color(t.needs_count)
     .map(tipOn(t, `needs-${name}`, `${needs} ${needs === 1 ? "needs" : "need"} you`))
     .child(figures(needs, SMALL));
@@ -295,7 +295,7 @@ function lineOf(t, one, { at, strength, ci, left, isNarrow, view }) {
             .truncate()
             .text_ellipsis_middle()
             .map(tipOn(t, `name-${id}`, name, { cut: TEXT }))
-            .font_medium()
+            .map(textStyle.label)
             .text_color(t.foreground)
             .child(name),
         )

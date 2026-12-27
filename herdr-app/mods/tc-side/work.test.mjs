@@ -2380,8 +2380,12 @@ test("the mark in front of a pull request says what kind of change it is, what n
   assert.equal(text(row("section-prs")), "PRs8· 5 drafts");
   const heads = findAll(side.render(cx), ({ elementId = "" }) => /^section-[a-z]+$/.test(elementId));
   assert.ok(heads.length > 1);
-  for (const head of heads)
-    assert.equal(style(head, "font_medium"), true, `${head.elementId} is as heavy as the others`);
+  for (const head of heads) {
+    const labels = findAll(head, (n) => style(n, "font_semibold")).map(text);
+    assert.equal(labels.length, 1, `${head.elementId} has one semibold heading`);
+    assert.ok(text(head).startsWith(labels[0]), `${head.elementId} starts with its heading`);
+    assert.equal(style(head, "font_normal"), true, `${head.elementId} leaves counts regular`);
+  }
   assert.match(text(restOn(`work-pr-${REPO}-101`)), /^Keep tryingFix in chat/, "what the mark means is in its card");
   const all = await sidebar({ prs: pulls(["fix: a"], ["fix: b"]) });
   assert.equal(text(all.row("section-prs")), "PRs2drafts");

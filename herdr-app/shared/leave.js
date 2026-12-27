@@ -6,6 +6,7 @@
 // about, like a session that blocked, ended its turn or was started since, takes the words away at once. Without HQ nobody
 // picks up what a session ends with, so nothing is said and the usual counts stay.
 
+import { typeSize } from "./look.js";
 import { window } from "herdr";
 import { called } from "./hq.js";
 import { terminals } from "./one-read.js";
@@ -113,7 +114,7 @@ export const leavePx = ({ lead, rest }, size) =>
 // What it says in `room`: { lead, rest, why, tip }, the most of it that fits whole, since a sentence cut with "…" is no answer. `reviews` is how many
 // pull requests wait for your review, which stop nobody's work but do wait for you, so they stay longest. `why` is whether it still says why, and
 // `tip` what was left out, for a tooltip.
-export function leaveWords(leave, room = Infinity, size = 13, reviews = 0) {
+export function leaveWords(leave, room = Infinity, size = typeSize.ui, reviews = 0) {
   const { go, names } = leave,
     n = names.length,
     lead = go ? "You can go." : "Stay a minute.";

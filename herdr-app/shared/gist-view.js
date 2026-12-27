@@ -7,7 +7,7 @@ import { h_flex, v_flex, TextView } from "gpui-base";
 import { capital } from "./decision.js";
 import { gistOf, glance, titleOf } from "./gist.js";
 import { wordLines } from "./lines.js";
-import { ICON, LINE_HIGH, TEXT, lookOf } from "./look.js";
+import { ICON, LINE_HIGH, TEXT, lookOf, textStyle } from "./look.js";
 import { literal } from "./markdown.js";
 import { mayCome } from "./saved-picture.js";
 import { chooses, pretty } from "./pretty.js";
@@ -38,7 +38,7 @@ function pointWords(t, id, { lead, words }, size, room) {
         .selectable(true)
         .on_selection_change(exactly(chooses(id), said, heldWords(said)))
         .text_color(t.muted)
-    : div().font_semibold().text_color(t.muted).child(pretty(all));
+    : div().map(textStyle.emphasis).text_color(t.muted).child(pretty(all));
 }
 
 // Its lines as elements, `room` px wide. A dot or an icon before one stands in a column of its own, so all the words start on one edge:

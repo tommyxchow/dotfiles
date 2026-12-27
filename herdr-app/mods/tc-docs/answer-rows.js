@@ -13,7 +13,7 @@ import { chatAt } from "./shared/deliver.js";
 import { HOME_ANSWERS, PRESS_SHOWS, SEND_SHOWS } from "./shared/home-data.js";
 import { REASON_LINES } from "./shared/decision.js";
 import { linesOf, textPx, wordLines } from "./shared/lines.js";
-import { ROW as BUTTON, TEXT, lookOf, mix, nested } from "./shared/look.js";
+import { ROW as BUTTON, TEXT, lookOf, mix, nested, textStyle } from "./shared/look.js";
 import { withSign } from "./shared/notice.js";
 import { NO_FILL, PICK, lights } from "./shared/motion.js";
 import { goingTo, iconPx, namedLines } from "./shared/session-line.js";
@@ -209,7 +209,9 @@ export function answerRows(
                   .line_height(`${LINE}px`)
                   .children(
                     both.map((line) =>
-                      words(beside ? div().flex_none() : div().w_full().min_w(0), line, t.foreground).font_medium(),
+                      words(beside ? div().flex_none() : div().w_full().min_w(0), line, t.foreground).map(
+                        textStyle.label,
+                      ),
                     ),
                   )
                   .when(tagged, (el) => el.child(words(div(), TAG, t.muted)))

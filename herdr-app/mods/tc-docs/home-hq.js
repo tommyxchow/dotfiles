@@ -18,7 +18,7 @@ import { hasMark } from "./shared/program-mark.js";
 import { bodyOf, overhead, poseOf, reporterOf, signAt } from "./shared/figure.js";
 import { isHq } from "./shared/hq.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { lookOf } from "./shared/look.js";
+import { lookOf, textStyle } from "./shared/look.js";
 import { HELD, isStill, lifted, lit } from "./shared/motion.js";
 import { terminals } from "./shared/one-read.js";
 import { STEPS, nameOf } from "./shared/steps.js";
@@ -455,7 +455,7 @@ export function hqCard(t, view, room, doing) {
               .child(
                 lineIn(HEAD)
                   .mt(GRASS + UNDER_LAND - FEET)
-                  .font_medium()
+                  .map(textStyle.label)
                   .text_color(t.foreground)
                   .child("HQ"),
               ),

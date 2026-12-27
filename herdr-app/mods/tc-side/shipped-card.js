@@ -18,7 +18,7 @@ import { clock } from "./shared/format.js";
 import { CARD_SIDE, CardParts, ROWS_OVER, ROWS_UNDER } from "./shared/hover-card.js";
 import { landedOn } from "./shared/landed.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { ICON, TEXT, isDark, lookOf, mix } from "./shared/look.js";
+import { ICON, TEXT, isDark, lookOf, mix, textStyle } from "./shared/look.js";
 import { isStill, lights } from "./shared/motion.js";
 import { inRepo, leftOut, projectIn, usualIn } from "./shared/projects.js";
 import { PlainPairs, fitsOver } from "./shared/pairs.js";
@@ -381,7 +381,9 @@ export function shippedCard(
           .flex_1()
           .min_w(0)
           .children(
-            wordLines(says, TEXT, ROOM - (beats ? ACROSS + GAP : 0), 2).map((line) => words(line).font_semibold()),
+            wordLines(says, TEXT, ROOM - (beats ? ACROSS + GAP : 0), 2).map((line) =>
+              words(line).map(textStyle.emphasis),
+            ),
           )
           .when(Boolean(beats), (el) => el.child(words(beats).text_color(t.dim))),
       )

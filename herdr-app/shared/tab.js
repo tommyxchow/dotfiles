@@ -6,7 +6,7 @@ import { h_flex } from "gpui-base";
 import { home } from "herdr";
 import { terminals } from "./one-read.js";
 import { toldKept } from "./tell.js";
-import { ICON } from "./look.js";
+import { ICON, typeSize } from "./look.js";
 import { docIn, shortTitle } from "./doc-tab.js";
 import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
@@ -187,7 +187,7 @@ export function tabFace(tab, panes, live) {
 
 // What stands at its end: how its agent is doing, or whether its doc needs you, with how many docs do in all beside
 // the dot where that's more. With no dot, the number is other docs than the one it names.
-const COUNT = 12,
+const COUNT = typeSize.small,
   BESIDE = 5;
 const both = ({ asks, state }) => state === "blocked" && asks > 1;
 export const tabMark = (t, face, still = false) => {

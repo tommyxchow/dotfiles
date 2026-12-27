@@ -15,7 +15,7 @@ import { figures } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
 import { CardParts } from "./shared/hover-card.js";
 import { drawnPx, textPx } from "./shared/lines.js";
-import { TEXT, lookOf } from "./shared/look.js";
+import { TEXT, lookOf, textStyle } from "./shared/look.js";
 import { lightsWords } from "./shared/motion.js";
 import { pretty } from "./shared/pretty.js";
 import { only } from "./shared/projects.js";
@@ -120,7 +120,7 @@ function hourCard(t, day, hour, now) {
     top: v_flex()
       .child(
         div()
-          .font_semibold()
+          .map(textStyle.section)
           .child(`${hourName(hour)} to ${hourName(hour + 1)}`),
       )
       .child(
@@ -259,7 +259,7 @@ const large = (words) =>
           .when(i > 0, (e) => e.ml(5))
           .text_size(DAY.figure)
           .line_height(`${DAY.number}px`)
-          .font_semibold()
+          .map(textStyle.emphasis)
           .child(figures(n, DAY.figure)),
         ...(unit
           ? [
@@ -269,7 +269,7 @@ const large = (words) =>
                 .ml(1)
                 .text_size(TEXT)
                 .line_height(`${DAY.number}px`)
-                .font_medium()
+                .map(textStyle.label)
                 .child(unit),
             ]
           : []),

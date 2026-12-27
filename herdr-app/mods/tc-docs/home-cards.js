@@ -14,7 +14,7 @@ import { day } from "./shared/format.js";
 import { laterThan } from "./shared/home-data.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { isMany, placeOf, projectOf } from "./shared/projects.js";
-import { TEXT, lookOf } from "./shared/look.js";
+import { TEXT, lookOf, textStyle } from "./shared/look.js";
 import { HELD, isStill, lifted, lit } from "./shared/motion.js";
 import { CHECKED_MS, STEPS_H, middleOf, stepLine, whenOf, whereIn } from "./shared/steps-view.js";
 import { LIVE, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
@@ -77,7 +77,7 @@ function walk(t, agent, room, view) {
       .gap(4)
       .text_size(SMALL)
       .whitespace_nowrap()
-      .children(on ? [div().font_medium().text_color(t.foreground).child(name)] : []);
+      .children(on ? [div().map(textStyle.name).text_color(t.foreground).child(name)] : []);
   return div()
     .relative()
     .w(room)

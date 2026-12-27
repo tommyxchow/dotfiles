@@ -13,7 +13,7 @@ import { SMALL } from "./home-style.js";
 import { dayOf } from "./shared/activity.js";
 import { openActivity } from "./shared/docs-open.js";
 import { textPx } from "./shared/lines.js";
-import { lookOf, shortCorner } from "./shared/look.js";
+import { lookOf, shortCorner, textStyle } from "./shared/look.js";
 import { HELD, isStill } from "./shared/motion.js";
 import { programMark } from "./shared/program-mark.js";
 import { showOnly } from "./shared/projects.js";
@@ -208,7 +208,7 @@ export function parade(t, shown, { width, left }) {
         .border_color(line)
         .bg(card)
         .text_size(SMALL)
-        .font_medium()
+        .map(textStyle.label)
         .text_color(t.foreground)
         .child(says),
     );

@@ -1669,6 +1669,8 @@ test("a status section counts only the agents in its state, so helpers in anothe
   const rows = new AgentList(context().cx, false).rows(theme());
 
   assert.equal(text(rows[0]), "Needs you2");
+  assert.deepEqual(findAll(rows[0], (n) => style(n, "font_semibold")).map(text), ["Needs you"]);
+  assert.equal(style(rows[0], "font_normal"), true, "the count stays regular");
   assert.equal(rows.length, 5);
 });
 

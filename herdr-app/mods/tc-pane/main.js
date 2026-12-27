@@ -19,7 +19,7 @@ import { panes } from "./shared/one-read.js";
 import { CloseTwice } from "./shared/close-twice.js";
 import { codeWords } from "./shared/code-font.js";
 import { stripAt, stripSays, stripUp } from "./shared/edges.js";
-import { dress, shortCorner } from "./shared/look.js";
+import { dress, shortCorner, typeSize, textStyle } from "./shared/look.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
 import { BAR, SHOWS, stripDrawn } from "./shared/pages.js";
@@ -163,7 +163,7 @@ export default class Pane extends View {
         .gap(8)
         .items_center()
         .when(!background, (el) => el.bg(t.background))
-        .text_size(12.5)
+        .text_size(typeSize.pane)
         .on_hover((hovered, cx) => {
           this.hovered = hovered;
           cx.notify();
@@ -191,7 +191,7 @@ export default class Pane extends View {
             .flex_none()
             .truncate()
             .max_w(260)
-            .font_medium()
+            .map(textStyle.name)
             .text_color(p.focused ? t.foreground : t.muted)
             .child(name),
         )
@@ -206,8 +206,8 @@ export default class Pane extends View {
               .items_center()
               .rounded(shortCorner(t, 20))
               .bg(`${t.picked}24`)
-              .text_size(12)
-              .font_medium()
+              .text_size(typeSize.small)
+              .map(textStyle.label)
               .text_color(t.picked)
               .cursor_pointer()
               .hover((s) => s.bg(`${t.picked}38`))
@@ -243,7 +243,7 @@ export default class Pane extends View {
               .flex_none()
               .gap(6)
               .items_center()
-              .font_medium()
+              .map(textStyle.label)
               .text_color(t.foreground)
               .child(stateMark(t, st))
               .child(stateName(st)),

@@ -15,7 +15,7 @@ import { appIcon } from "./app-icon.js";
 import { hasMark } from "./program-mark.js";
 import { figures, figuresPx } from "./figures.js";
 import { textPx } from "./lines.js";
-import { ICON, ROW, TEXT, lookOf } from "./look.js";
+import { ICON, ROW, TEXT, lookOf, textStyle } from "./look.js";
 import { Motion } from "./motion.js";
 import { tipOn } from "./tip.js";
 import { dressedAs } from "./who.js";
@@ -104,7 +104,7 @@ export function foldedSays(
     .h(high)
     .items_center()
     .gap(APART)
-    .font_normal()
+    .map(textStyle.detail)
     .text_color(color);
   if (worth.crew) {
     const shown = crewIn(worth.crew.length, free),

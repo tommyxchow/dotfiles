@@ -3,7 +3,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { ICON, ROW, lookOf } from "./shared/look.js";
+import { ICON, ROW, lookOf, typeSize, titleLine } from "./shared/look.js";
 import { bar, block, fainter, ROWS } from "./shared/skeleton.js";
 
 // Whether the switch between a list's views goes under the heading it's on, in a pane too narrow for both, with room for a count of three figures.
@@ -40,7 +40,8 @@ export const sideFrame = (big, search, counts) =>
     .pt(big > 24 ? 4 : 0)
     .child(search)
     .children(counts ? [counts] : []);
-export const saysFrame = (el, { edge, pad }) => el.ml(edge).mr(pad).mt(8).min_h(22).text_size(16).line_height(1.45);
+export const saysFrame = (el, { edge, pad }) =>
+  el.ml(edge).mr(pad).mt(8).min_h(22).text_size(typeSize.body).line_height(1.45);
 export const UNDER_COUNTS = 5 + 16 + 16; // What dayBar takes: its space, its bar and its words.
 
 // Before one was ever shown here.
@@ -120,9 +121,9 @@ export function docsSkeleton(t, { title, says, counts, today = [], cards = [], u
           v_flex()
             .flex_1()
             .min_w(0)
-            .child(bar(t, two ? 9999 : ask, 16, 22))
-            .when(two, (e) => e.child(bar(t, ask / 3, 16, 22)))
-            .child(bar(t, line, 13, 20))
+            .child(bar(t, two ? 9999 : ask, typeSize.body, 22))
+            .when(two, (e) => e.child(bar(t, ask / 3, typeSize.body, 22)))
+            .child(bar(t, line, typeSize.ui, 20))
             .when(under, (e) =>
               e.child(
                 div()
@@ -161,12 +162,12 @@ export function docsSkeleton(t, { title, says, counts, today = [], cards = [], u
                     .min_w(0)
                     .gap(10)
                     .items_center()
-                    .child(bar(t, title, 16, 22))
+                    .child(bar(t, title, typeSize.body, 22))
                     .when(chip > 0 && !tight, (e) => e.child(block(t, chip, 20, 6).relative().top(2))),
                 )
-                .child(bar(t, date, 13, 22).flex_none().pt(4)),
+                .child(bar(t, date, typeSize.ui, 22).flex_none().pt(4)),
             )
-            .when(two, (e) => e.child(bar(t, title / 3, 16, 22)))
+            .when(two, (e) => e.child(bar(t, title / 3, typeSize.body, 22)))
             .when(!short && tight && chip + who > 0, (e) =>
               e.child(
                 h_flex()
@@ -174,7 +175,7 @@ export function docsSkeleton(t, { title, says, counts, today = [], cards = [], u
                   .gap(6)
                   .items_center()
                   .when(chip > 0, (e) => e.child(block(t, chip, 20, 6)))
-                  .when(who > 0, (e) => e.child(bar(t, who, 13, 22))),
+                  .when(who > 0, (e) => e.child(bar(t, who, typeSize.ui, 22))),
               ),
             )
             .when(!short, (e) =>
@@ -182,8 +183,8 @@ export function docsSkeleton(t, { title, says, counts, today = [], cards = [], u
                 h_flex()
                   .h(20)
                   .gap(10)
-                  .when(who > 0 && !tight, (e) => e.child(bar(t, who, 13, 20).flex_none()))
-                  .child(bar(t, says, 14, 20)),
+                  .when(who > 0 && !tight, (e) => e.child(bar(t, who, typeSize.ui, 20).flex_none()))
+                  .child(bar(t, says, typeSize.lead, 20)),
               ),
             ),
         ),
@@ -198,7 +199,7 @@ export function docsSkeleton(t, { title, says, counts, today = [], cards = [], u
           heading(v_flex().pl(edge).pr(pad).pt(space).pb(6).gap(8))
             .child(
               (switchUnder(over.name, over.switch, at.column) ? v_flex().gap(8) : h_flex().h(ROW).justify_between())
-                .child(bar(t, over.name, 14, ROW))
+                .child(bar(t, over.name, typeSize.lead, ROW))
                 .child(block(t, over.switch, ROW, corner)),
             )
             .when(over.chips.length > 0, (e) =>
@@ -216,7 +217,7 @@ export function docsSkeleton(t, { title, says, counts, today = [], cards = [], u
           .mt(top ? space : over ? 8 : 20)
           .py(6)
           .pl(edge)
-          .child(bar(t, head, 14, 20)),
+          .child(bar(t, head, typeSize.lead, 20)),
       )
       .child(
         v_flex()
@@ -228,7 +229,7 @@ export function docsSkeleton(t, { title, says, counts, today = [], cards = [], u
               heading(h_flex())
                 .py(6)
                 .pl(edge)
-                .child(bar(t, older, 13, 20)),
+                .child(bar(t, older, typeSize.ui, 20)),
             ),
           ),
       );
@@ -241,7 +242,7 @@ export function docsSkeleton(t, { title, says, counts, today = [], cards = [], u
         .child(
           headFrame(
             at,
-            bar(t, title * at.big, at.big, Math.round(at.big * 1.15)),
+            bar(t, title * at.big, at.big, Math.round(at.big * titleLine)),
             sideFrame(
               at.big,
               h_flex()
@@ -258,7 +259,7 @@ export function docsSkeleton(t, { title, says, counts, today = [], cards = [], u
             ),
           ),
         )
-        .when(says > 0, (e) => e.child(saysFrame(div(), at).child(bar(t, says, 16, 23))))
+        .when(says > 0, (e) => e.child(saysFrame(div(), at).child(bar(t, says, typeSize.body, 23))))
         .when(today.length > 0, (e) => e.child(todayFrame().children(today.map(row))))
         .when(cards.length > 0, (e) => e.child(v_flex().pt(12).map(frame.cards).children(cards.map(card))))
         .when(under.length > 0, (e) =>
@@ -271,7 +272,7 @@ export function docsSkeleton(t, { title, says, counts, today = [], cards = [], u
                   h_flex()
                     .h(ROW)
                     .pr(20)
-                    .child(bar(t, wide, 13, ROW)),
+                    .child(bar(t, wide, typeSize.ui, ROW)),
                 ),
               ),
           ),

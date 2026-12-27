@@ -10,7 +10,7 @@ import { hueIn } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { textPx } from "./shared/lines.js";
 import { placeOf, leftOut, projectOf } from "./shared/projects.js";
-import { LEAD_TALL, ICON, ROW, TEXT } from "./shared/look.js";
+import { LEAD_TALL, ICON, ROW, TEXT, textStyle } from "./shared/look.js";
 import { STEPS } from "./shared/steps.js";
 import { columnNames, sinceOf, statusBlock, statusPx, stepColumns } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
@@ -243,7 +243,7 @@ function failed(t, row, clicks, cards) {
             .truncate()
             .text_size(LEAD)
             .line_height(LEAD_TALL)
-            .font_medium()
+            .map(textStyle.name)
             .text_color(t.foreground)
             .child(row.name),
         )
@@ -324,7 +324,7 @@ function looseIn(t, { all, groups, at, clicks, cards }) {
               .map(tipOn(t, `loose-name-${row.id}`, row.name, { cut: LEAD }))
               .text_size(LEAD)
               .line_height(LEAD_TALL)
-              .font_medium()
+              .map(textStyle.name)
               .text_color(t.foreground)
               .child(row.name),
           )

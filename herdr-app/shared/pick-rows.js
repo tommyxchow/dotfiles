@@ -5,9 +5,9 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { isTwice, shortButton } from "./buttons.js";
 import { capital, shownLetter } from "./decision.js";
-import { count } from "./format.js";
+import { thousands } from "./format.js";
 import { textPx } from "./lines.js";
-import { ICON, TEXT, lookOf } from "./look.js";
+import { ICON, TEXT, lookOf, textStyle } from "./look.js";
 import { foldArrow, lights, swap } from "./motion.js";
 import { WORKING, changeSays, isFinal, workSays } from "./picked.js";
 import { tipOn } from "./tip.js";
@@ -27,7 +27,7 @@ export const MANY = "picks-on",
 const isOver = ({ state }) => state === "done" || state === "none";
 // Those that finish while the pointer is on the list stay under the line they were in.
 const manySays = (many) =>
-  `${count(many.count, "pick")} ${isOver(many) ? "settled" : many.key === MANY ? "being worked on" : "waiting their turn"}`;
+  `${many.count === 1 ? "pick" : "picks"} ${isOver(many) ? "settled" : many.key === MANY ? "being worked on" : "waiting their turn"}`;
 
 // Plain, so Home can have it from the Inbox: `from` is one of picksNow's, `who` whose work it is as it's called, or null, and `can` whether
 // anybody is there to hear a change.
@@ -194,8 +194,17 @@ export function pickRow(t, pick, { lead, gap = 6, room, size = TEXT, high, px = 
 }
 
 // Its arrow is on the left, as on every line that folds, and how it stands at its end, open too, so nothing but the arrow moves.
-export const manyRow = (t, many, open, { lead, gap = 6, size = TEXT, high, px = 8, over = [] }, press) =>
-  h_flex()
+export function manyRow(
+  t,
+  many,
+  open,
+  { lead, gap = 6, size = TEXT, high, px = 8, over = [], heading = false },
+  press,
+) {
+  // Only in the sidebar is this a section heading. Its leading number stays regular.
+  const number = `${thousands(many.count)} `,
+    words = manySays(many);
+  return h_flex()
     .id(many.key)
     .h(high + 12)
     .px(px)
@@ -214,5 +223,18 @@ export const manyRow = (t, many, open, { lead, gap = 6, size = TEXT, high, px = 
         .flex_none()
         .child(foldArrow(t, `${many.key}-arrow`, open)),
     )
-    .child(div().flex_1().min_w(0).truncate().child(manySays(many)))
+    .child(
+      heading
+        ? h_flex()
+            .flex_1()
+            .min_w(0)
+            .child(div().flex_none().child(number))
+            .child(div().min_w(0).truncate().map(textStyle.section).child(words))
+        : div()
+            .flex_1()
+            .min_w(0)
+            .truncate()
+            .child(number + words),
+    )
     .child(workMark(t, many.key, many, over.includes(many.key)));
+}
