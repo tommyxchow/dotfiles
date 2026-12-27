@@ -915,7 +915,7 @@ test("Not now puts it under what you set aside, where it doesn't count, and it c
   await over();
   says(1);
   assert.equal(side.inbox.forHome().requests.length, 0);
-  assert.match(text(at("set-aside")), /1 set aside/);
+  assert.match(text(at("set-aside")), /Set aside1/);
   click("set-aside");
   assert.match(fresh(1), /Bring back/);
   click("request-1-back");

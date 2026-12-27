@@ -403,6 +403,7 @@ test("a click on the Spaces heading folds its rows, remembered, and a second one
   over();
   assert.equal(find(draw(), "space-s1"), null);
   assert.equal(text(find(draw(), "section-spaces")), "Spaces3space-1", "with the one you're in");
+  assert.equal(style(find(draw(), "section-spaces"), "font_medium"), true, "as heavy as every other section's");
   assert.ok(find(draw(), "sheet-new-space"), "a new space is still a click away");
   assert.equal(side.split.below(), below, "Agents takes its room, and Inbox holds still");
   press();

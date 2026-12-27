@@ -11098,18 +11098,18 @@ test("opening the ones you set aside shows them at once under the pointer, and c
   }
   over(true);
   const at = () => text(row("inbox-list"));
-  assert.match(at(), /1 set aside$/);
+  assert.match(at(), /Set aside1$/);
   press("set-aside");
-  assert.match(at(), /1 set aside10.*Bring back/);
+  assert.match(at(), /Set aside110.*Bring back/);
   press("set-aside");
   for (let i = 0; i < 4; i++) {
     later(500);
     at();
     cx.frames?.();
   }
-  assert.match(at(), /1 set aside$/, "none of it stays as a question no longer asked");
+  assert.match(at(), /Set aside1$/, "none of it stays as a question no longer asked");
   press("set-aside", "aside-back-10");
-  assert.doesNotMatch(at(), /set aside|Bring back|No longer asked/);
+  assert.doesNotMatch(at(), /Set aside|Bring back|No longer asked/);
   assert.match(at(), /10.*Nav menu/, "back among the rest");
 });
 
@@ -11135,25 +11135,25 @@ test("what was decided for you is one closed line that counts, opens by a press 
   assert.equal(row("live-now"), null, "none, no line");
   await write(NINE, LIVE[0]);
   rest();
-  assert.match(list(), /Decided for you 1$/);
+  assert.match(list(), /Decided for you1$/);
   await write(NINE, ...LIVE);
   rest();
-  assert.match(list(), /Decided for you 2$/, "a new one only changes the count");
+  assert.match(list(), /Decided for you2$/, "a new one only changes the count");
   press("live-now");
-  assert.match(list(), /Decided for you 2, change if you like14.*15/);
+  assert.match(list(), /Decided for you2, change if you like14.*15/);
   assert.equal(localStorage.getItem("inbox.decided-for-you"), "true", "for the next start");
   press("question-row-14");
   assert.ok(row("choice-14-b"));
   press("live-now");
   goes();
-  assert.match(list(), /Decided for you 2$/, "the open one closes with them");
+  assert.match(list(), /Decided for you2$/, "the open one closes with them");
   assert.equal(localStorage.getItem("inbox.decided-for-you"), "false");
   press("live-now");
   press("question-row-14");
   press("choice-14-b");
   press("live-now");
   goes();
-  assert.match(list(), /Decided for you 2.*14/, "but one with an answer that hasn't gone stays in sight");
+  assert.match(list(), /Decided for you2.*14/, "but one with an answer that hasn't gone stays in sight");
   assert.doesNotMatch(list(), /Font 15/);
   assert.equal(side.inbox.takes().length, 1);
 });
@@ -11201,6 +11201,22 @@ test("nothing in the Inbox moves sideways as a part of it opens or closes, or as
   setAside(`question ${aside.boardKey}`, "nav");
   goes();
   assert.ok(starts().has("start-9"));
+  // The lines that fold start where the headings do, however wide the rows' numbers are, and are as heavy.
+  side.inbox.lately = [{ row: "#947", id: "947", at: Date.now() }];
+  goes();
+  const wordsAt = (el) => {
+      const mark = kids(el).find((kid) => style(kid, "w") || style(kid, "size"));
+      return (style(mark, "w") ?? style(mark, "size")) + (style(mark, "mr") ?? 0) + style(el, "gap");
+    },
+    HEADS = ["section-answer", "picks-on", "live-now", "set-aside", "section-decided"];
+  const pick = { title: "Which color?", words: "Red", state: "working", turns: true, says: "" };
+  side.inbox.picks.shown = ["#41", "#42"].map((row) => ({ ...pick, row }));
+  for (const id of HEADS) {
+    assert.equal(wordsAt(row(id)), wordsAt(row("section-decided")), `${id} starts where Decided does`);
+    assert.equal(style(row(id), "font_medium"), true, `${id} is medium`);
+  }
+  side.inbox.picks.shown = [];
+  side.inbox.lately = [];
   for (const [line, opened] of [
     ["live-now", "start-938"],
     ["set-aside", "start-1042"],
@@ -11250,13 +11266,13 @@ test("the line of what was decided for you comes and goes only while the pointer
   assert.equal(row("live-now"), null, "one that comes under it waits");
   over(false);
   draws();
-  assert.equal(text(row("live-now")), "Decided for you 1");
+  assert.equal(text(row("live-now")), "Decided for you1");
   over(true);
   row("inbox-list");
   press("live-now");
   assert.ok(row("question-row-14"), "your own press opens them at once");
   await write(NINE, TEN, ...LIVE);
-  assert.equal(text(row("live-now")), "Decided for you 2, change if you like");
+  assert.equal(text(row("live-now")), "Decided for you2, change if you like");
   assert.equal(row("question-row-15"), null, "and a second one is only counted till then");
   press("live-now");
   await write(NINE, TEN);
@@ -11283,7 +11299,7 @@ test("a link to one that was decided for you opens them first, and the folded si
     .groups.flatMap((group) => group.asks.map((ask) => ({ group, ask })))
     .filter(({ ask }) => ask.id === "15");
   inbox.openAsk(found, cx);
-  assert.match(text(row("inbox-list")), /Decided for you 2, change if you like14.*15/);
+  assert.match(text(row("inbox-list")), /Decided for you2, change if you like14.*15/);
   assert.ok(row("choice-15-b"));
 });
 
@@ -11306,11 +11322,11 @@ test("one you answer among those set aside is still counted while its check show
   press("set-aside");
   const { group, ask } = ten();
   side.inbox.answering.pick(group, ask, "a");
-  assert.match(text(row("inbox-list")), /1 set aside10.*Bring back|1 set aside10.*Send/);
+  assert.match(text(row("inbox-list")), /Set aside110.*Bring back|Set aside110.*Send/);
   side.inbox.letGo([[group, [ask]]], cx);
   later(300);
   const says = text(row("inbox-list"));
-  assert.match(says, /1 set aside10.*Sent 10A/);
+  assert.match(says, /Set aside110.*Sent 10A/);
   assert.doesNotMatch(says, /Bring back/);
 });
 

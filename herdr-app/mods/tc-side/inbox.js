@@ -29,6 +29,7 @@ import {
   SECTION_END,
   HELD,
   HOLDING,
+  HEAD_LEAD,
   INDENT_PX,
   LINE_PX,
   RETRY_MS,
@@ -4848,17 +4849,17 @@ export class Inbox {
   // Docs that asked before yesterday, in one quiet line the red count leaves out: a reminder, and
   // the way to them.
   older(t, count) {
-    return this.quietRow(t, "older-docs", `${count} older waiting`, () => openList());
+    return this.quietRow(t, "older-docs", [`${count} older waiting`], () => openList());
   }
   // Over the choices that are live already, which are last, since nothing waits on them.
   pickedRow(t, { pick, many }, room) {
     const at = { lead: this.lead, high: LINE_PX, over: this.spins.map(({ key }) => key) };
     if (many)
-      return manyRow(t, many, this.picks.open.has(many.key), at, (cx) => {
+      return manyRow(t, many, this.picks.open.has(many.key), { ...at, lead: HEAD_LEAD }, (cx) => {
         this.foldsUnder(many.key, opensLine(this.picks.open, many.key), cx);
         this.picks.keep();
         cx.notify();
-      });
+      }).font_medium();
     return pickRow(
       t,
       pick,
@@ -4875,7 +4876,7 @@ export class Inbox {
     return this.quietRow(
       t,
       "live-now",
-      `Decided for you ${many}${this.lives ? ", change if you like" : ""}`,
+      ["Decided for you", `${many}${this.lives ? ", change if you like" : ""}`],
       null,
       foldArrow(t, "live-now-arrow", this.lives),
     ).on_click((_e, cx) => {
@@ -4903,7 +4904,7 @@ export class Inbox {
     return this.quietRow(
       t,
       "set-aside",
-      `${many} set aside`,
+      ["Set aside", String(many)],
       null,
       foldArrow(t, "set-aside-arrow", this.asides),
     ).on_click((_e, cx) => {
@@ -4923,8 +4924,9 @@ export class Inbox {
     };
     return lowButton(`aside-back-${name}`, "Bring back", t, back, false, ROW_SEND_PX).my((LINE_PX - ROW_SEND_PX) / 2);
   }
-  // A way on under the rows, its words in line with theirs.
-  quietRow(t, id, words, go, arrow = null) {
+  // A way on under the rows, its words in line with theirs, or a line that folds: a heading like Decided's under it, as heavy, and its words
+  // where every heading's start however wide the numbers of the rows are.
+  quietRow(t, id, [words, many = null], go, arrow = null) {
     return h_flex()
       .id(id)
       .h(arrow ? LINE_PX + 2 * 6 : ROW) // One that folds is as tall as the lines of picks, which it stands under.
@@ -4937,8 +4939,15 @@ export class Inbox {
       .text_color(lookOf(t).faint)
       .map(lights(t, id))
       .when(Boolean(go), (el) => el.on_click((_e, cx) => this.leave(cx, go)))
-      .child(div().w(this.lead).flex_none().children([arrow].filter(Boolean)))
-      .child(words);
+      .when(Boolean(arrow), (el) => el.font_medium())
+      .child(
+        div()
+          .w(arrow ? HEAD_LEAD : this.lead)
+          .flex_none()
+          .children([arrow].filter(Boolean)),
+      )
+      .child(words)
+      .when(Boolean(many), (el) => el.child(div().font_normal().child(many)));
   }
 }
 
