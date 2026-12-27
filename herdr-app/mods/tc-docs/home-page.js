@@ -119,11 +119,15 @@ const OWN = new Map([
 // The rest of what takes long, each a view of its own too, and drawn again with the page. Herdr stops a draw at 50ms and lays an error over
 // the page, so no one draw may be most of it, and what the pointer lights up in one draws that one alone. Presses in them go
 // through `onPage`, since a row's own `cx` draws only the row.
-const hasAsked = (view) =>
-  view.hasHistory ||
-  (view.held.asks ?? view.requests).length + view.list.settled.it.size > 0 ||
-  Boolean(view.askedAs.other) ||
-  landedOf(view).length > 0; // What went live unasked is under Finished, and nowhere else on Home.
+const requestHere = (ask) => isHere(askIn(ask));
+function hasAsked(view) {
+  if (view.hasHistory || (view.held.asks ?? view.requests).length || view.askedAs.other) return true;
+  // A press in the Inbox can be all that's left here. Without a section, over() won't see it.
+  const { settled } = view.list;
+  settled.take();
+  for (const { press, left } of settled.it.values()) if (!left && requestHere(press.ask)) return true;
+  return landedOf(view).length > 0; // What went live unasked is under Finished, and nowhere else on Home.
+}
 const APART = new Map([
   [needs, () => true],
   [asked, hasAsked],
@@ -291,7 +295,11 @@ export class HomePage {
     this.lentDays = null; // How many days of it there were before Home asked for more, and how many it asked for.
     this.onPage = onPage;
     // For what a section starts that outlasts its own view, like a picture being read.
-    this.cx = { notify: () => onPage(() => {}), spawn: (task) => onPage((cx) => cx.spawn(task), { quiet: true }) };
+    this.cx = {
+      notify: () => onPage(() => {}),
+      spawn: (task) => onPage((cx) => cx.spawn(task), { quiet: true }),
+      timer: { after: (ms, then) => this.onPage((cx) => cx.timer.after(ms, then), { quiet: true }) },
+    };
     this.dayFacts = undefined; // Made with the first draw that has them (home-facts.js).
     this.data = new HomeData();
     this.looks = new Looks();
@@ -312,6 +320,8 @@ export class HomePage {
     this.clicks = new Clicks();
     this.looked = new LastLook();
     this.held = new HeldList();
+    this.requestView = "";
+    this.requestLayout = null;
     this.heldRows = new HeldList();
     this.stands = { drawn: null, isLate: false }; // Which projects had a line in Where things stand as last drawn (home-repos.js).
     this.rest = new Resting();
@@ -335,13 +345,10 @@ export class HomePage {
     });
     // The same under an open request's buttons. `sends` has what Enter does for each of those, from the last draw.
     this.notes = new RequestWords({
-      send: (ask) => {
-        const send = this.list.sends.get(ask.number);
-        if (send) this.onPage(send);
-      },
+      send: (ask, cx) => this.list.sends.get(ask.number)?.(cx),
       left: gaveUp,
       redraw: (cx) => {
-        for (const { name } of [asked, board]) cx.notify(this.views.views.get(name)?.entity); // Whichever of them is up.
+        for (const { name } of [asked, board]) cx.notify(this.views.views.get(this.viewId(name))?.entity);
       },
       keeps,
       where: () => ({ page: HOME }),
@@ -350,7 +357,7 @@ export class HomePage {
     // Your requests: the groups you opened or closed yourself, the numbers of the requests unfolded, and of those whose long answer shows whole.
     // `copied` is the one whose words were just copied, and `settled` those you let go or marked as done here.
     this.list = {
-      settled: new Settled(),
+      settled: new Settled(requestHere),
       way: new WayBack(),
       copied: null,
       goes: new Set(),
@@ -611,7 +618,7 @@ export class HomePage {
   }
   unfold(ask, aim, cx, goes) {
     // The project you look at may not be the one it's of.
-    if (!isHere(askIn(ask))) showOnly(null);
+    if (!requestHere(ask)) showOnly(null);
     const as = this.viewFor(ask);
     this.lent = as === this.viewAs() ? null : { as, at: Date.now() };
     // What was held under the pointer may not have it.
@@ -739,11 +746,15 @@ export class HomePage {
     return [NEEDS, WORK].some((key) => this.fresh(key)?.stale);
   }
 
+  // A section keeps its name for layout, but a request view belongs to just one visit to a project.
+  viewId(id) {
+    return id === asked.name || id === board.name ? id + this.requestView : id;
+  }
   // `id` is its view's name. One out of the activity log has a skeleton over it until that's read.
   part(t, view, part, cx, id = part.name) {
     if (part === today && !view.at.two && !view.at.wideBoard) return null; // No bars when only the headline link shows.
     // One that's old from being away has its turn however late, as its view draws again anyway, and would draw what was true before.
-    if (!this.round.has(id, view.motion) && !(this.views.isOld(id) && this.round.skips !== id))
+    if (!this.round.has(id, view.motion) && !(this.views.isOld(this.viewId(id)) && this.round.skips !== id))
       return this.asItWas(t, view, part, id);
     const el = partOf("tc-docs", `Home's ${id}`, () => this.drawn(t, view, part, cx, id));
     this.had.set(id, {
@@ -759,7 +770,7 @@ export class HomePage {
     const waits = () => this.skeleton.part(t, part.name, null, { ready: view.log.ready, holds: true });
     if (!any && !knew) return waits();
     if (!any) return this.lateIn(t, view, part, null);
-    const el = this.views.still(id);
+    const el = this.views.still(this.viewId(id));
     if (el) return this.lateIn(t, view, part, el);
     if (isLate(part.name)) return waits() ?? div();
     const px = this.skeleton.tall(part.name);
@@ -786,7 +797,9 @@ export class HomePage {
     const own = OWN.get(part);
     if (!own)
       return APART.get(part)(view)
-        ? this.views.row(t, id, (t) => this.apart(t, view, part, cx), { news: newsOf(part, view, this.minute) })
+        ? this.views.row(t, this.viewId(id), (t) => this.apart(t, view, part, cx), {
+            news: newsOf(part, view, this.minute),
+          })
         : null;
     const look = [
       view.at.side,
@@ -808,6 +821,7 @@ export class HomePage {
 
   // One of APART, in the page until its own view is made and in that from then on, with what moves in it kept there.
   apart(t, view, part, cx) {
+    if ((part === asked || part === board) && !view.currentRequests()) return div();
     const { motion } = t;
     if (motion === view.motion) return part(t, view, cx);
     if (part === needs) {
@@ -1050,7 +1064,7 @@ export class HomePage {
         id === HOME ? this.viewAs() : viewOf(localStorage.getItem(VIEW)).id,
         only(),
       ].join(" "),
-      together: id === HOME ? this.rings.changed() : [],
+      together: id === HOME ? this.rings.changed().map((part) => this.viewId(part)) : [],
     });
   }
   whole(
@@ -1115,7 +1129,21 @@ export class HomePage {
         ),
       };
     this.requests = told.requests; // As they are now, whatever is held under the pointer.
+    const scope = only() ?? "",
+      switched = this.cardsOf !== null && this.cardsOf !== scope;
+    // Late pointer events, including leaving Undo, belong to the previous project or layout.
+    if (switched || (this.requestLayout !== null && this.requestLayout !== shown)) this.held = new HeldList();
+    this.requestLayout = shown;
+    if (switched) {
+      // A reused view would show its previous drawing (including any note) until its turn to redraw.
+      this.requestView = ` ${idOf(this.held)}`;
+      if (shown === BOARD) this.board.leave();
+      // An empty project has no request section to retire the old editor and its Enter action.
+      this.list.sends.clear();
+      this.notes.look([], cx);
+    }
     lap("your requests");
+    const held = this.held;
     const view = {
       at,
       motion,
@@ -1149,7 +1177,7 @@ export class HomePage {
       stands: this.stands,
       isHeld: Boolean(kept),
       usual: usualIn(this, id, ours(crew.all).map(projectOf)),
-      scope: only() ?? "", // What's held under the pointer is held only for the same projects.
+      scope,
       drawsAgents: SECTIONS.main.includes(agents) && isAnyOn({ busy: ours(crew.busy), line: ours(crew.line) }),
       ours,
       loose: here(unowned, workIn),
@@ -1172,7 +1200,10 @@ export class HomePage {
       looked: this.looked,
       lists: (...its) => this.skeleton.lists(...its),
       dates: this.dates,
-      held: this.held,
+      held,
+      undoOwner: idOf(held), // The hover can outlive the view. Keep only its number, not its rows.
+      // An old section can draw or hear a press before the page has drawn the new project.
+      currentRequests: () => held === this.held && scope === (only() ?? "") && shown === this.viewAs(),
       board: this.board,
       reach: {
         can: this.canReach,

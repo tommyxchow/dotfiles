@@ -5072,6 +5072,299 @@ test("shop, billing and All keep their own requests and counts in both views", a
   }
 });
 
+for (const view of ["list", "board", "timeline"]) {
+  const across = async (more = []) =>
+    noted(
+      [
+        want(1, "needs-you", HOUR, { project: "shop", more: "Check cart", copy: "cart" }),
+        want(2, "needs-you", HOUR, { by: "tax", more: "Check tax" }),
+        want(3, "next", HOUR, { project: "billing" }),
+        ...more,
+      ],
+      {
+        ...shared(CLEAR, work(), projects(["shop", "billing", "empty", "old"], "shop", { names: { tax: "billing" } })),
+        localStorage: { ...opened("next"), "home.asked": view },
+      },
+    );
+  test(`${view}: switching projects releases held requests even if the old pointer moves again`, async () => {
+    const { showOnly } = await loadMod("../shared/projects.js"),
+      page = await across(),
+      shop = page.at("section-asked");
+    shop.handlers.on_hover(true, page.cx);
+    assert.deepEqual(titles(page), [1]);
+    showOnly("billing");
+    assert.deepEqual(titles(page).sort(), [2, 3]);
+    shop.handlers.on_mouse_move({}, page.cx);
+    assert.deepEqual(titles(page).sort(), [2, 3]);
+    if (view !== "timeline") assert.equal(text(page.at("asked-heading")), "Your requests2 open");
+    page.at("section-asked").handlers.on_mouse_move({}, page.cx);
+    showOnly(null);
+    assert.deepEqual(titles(page).sort(), [1, 2, 3]);
+    if (view !== "timeline") assert.equal(text(page.at("asked-heading")), "Your requests3 open");
+  });
+  test(`${view}: a cached draft is absent from the first draw of another project`, async () => {
+    const { showOnly } = await loadMod("../shared/projects.js"),
+      page = await across(),
+      settle = keepRows(page.cx, page.it.views, page.draw);
+    keepDraft(1, "Cart draft");
+    settle();
+    assert.match(text(page.at("section-asked")), /Cart draft/);
+    showOnly("billing");
+    Object.defineProperty(page.docs.motion, "spent", { get: () => 25, configurable: true });
+    assert.equal(find(page.docs.render(page.cx), "asked-1"), null, "the section's draw was deferred");
+    delete page.docs.motion.spent;
+    assert.equal(find(page.docs.render(page.cx), "asked-1"), null);
+    settle();
+    assert.deepEqual(titles(page).sort(), [2, 3]);
+  });
+  test(`${view}: Undo and its words belong to the original project and All`, async () => {
+    const { showOnly } = await loadMod("../shared/projects.js"),
+      page = await across();
+    page.click("asked-1");
+    page.finish();
+    page.type("Cart note");
+    page.click("asked-1-did");
+    assert.equal(text(page.at("asked-1-typed-0")), "Cart note");
+    showOnly("billing");
+    assert.doesNotMatch(text(page.at("section-asked")), /Cart note|Undo/);
+    assert.deepEqual(titles(page).sort(), [2, 3]);
+    showOnly("empty");
+    assert.equal(page.at("section-asked"), null);
+    showOnly(null);
+    assert.deepEqual(titles(page).sort(), [1, 2, 3]);
+    if (view !== "timeline") assert.equal(text(page.at("asked-heading")), "Your requests2 open");
+    assert.equal(text(page.at("asked-1-typed-0")), "Cart note");
+    const oldUndo = page.at("asked-1-undo");
+    showOnly("shop");
+    page.draw();
+    oldUndo.handlers.on_click({}, page.cx);
+    assert.equal(pressed().length, 1, "the old All view no longer takes presses");
+    page.click("asked-1-undo");
+    page.finish();
+    if (!page.at("own-asked-1")) page.click("asked-1");
+    page.finish();
+    assert.equal(page.own.input.value(), "Cart note");
+    await undoOver(page, page.finish);
+    assert.deepEqual(page.calls, []);
+  });
+  test(`${view}: an empty project leaves no active editor for another project's draft`, async () => {
+    const { showOnly } = await loadMod("../shared/projects.js"),
+      page = await across();
+    page.click("asked-1");
+    page.finish();
+    page.type("Only for shop");
+    const input = page.own.input;
+    showOnly("empty");
+    input.listeners.submit({ shift: false }, page.cx);
+    assert.deepEqual(pressed(), [], "Enter before the next draw");
+    page.draw();
+    input.listeners.submit({ shift: false }, page.cx);
+    page.finish();
+    assert.deepEqual(pressed(), []);
+    assert.equal(page.own.at, null);
+    input.set_value("Only for shop!");
+    input.listeners.change({}, page.cx);
+    showOnly("billing");
+    page.click("asked-2");
+    page.finish();
+    assert.equal(page.own.input.value(), "");
+    page.type("Only for billing");
+    showOnly(null);
+    page.finish();
+    assert.equal(page.it.notes.wordsOf({ number: 1 }), "Only for shop!");
+    assert.equal(page.it.notes.wordsOf({ number: 2 }), "Only for billing");
+  });
+  test(`${view}: only the words on screen at the press go with it, even when the page runs late`, async () => {
+    const { showOnly } = await loadMod("../shared/projects.js");
+    for (const enter of [false, true]) {
+      const page = await across(),
+        queued = [];
+      page.click("asked-1");
+      page.finish();
+      page.type("Original");
+      const did = page.at("asked-1-did");
+      page.it.onPage = (press) => queued.push(press);
+      if (enter) page.own.input.listeners.submit({ shift: false }, page.cx);
+      else did.handlers.on_click({}, page.cx);
+      showOnly("empty");
+      page.finish();
+      keepDraft(1, "Newer edit");
+      showOnly("shop");
+      page.finish();
+      for (const press of queued.splice(0)) press(page.cx);
+      assert.deepEqual(
+        pressed().map(({ words }) => words),
+        ["Original"],
+      );
+      assert.equal(page.it.notes.wordsOf({ number: 1 }), "Newer edit");
+      page.click("asked-1-undo");
+      showOnly("empty");
+      page.finish();
+      for (const press of queued.splice(0)) press(page.cx);
+      assert.equal(page.it.notes.wordsOf({ number: 1 }), "Original\nNewer edit");
+    }
+  });
+  test(`${view}: an old section cannot mix projects or act before the page redraws`, async () => {
+    const { showOnly } = await loadMod("../shared/projects.js"),
+      { press } = await loadMod("../shared/request-notes.js"),
+      page = await across();
+    page.click("asked-1");
+    page.finish();
+    page.type("Cart");
+    const button = page.at("asked-1-did"),
+      old = page.it.views.views.get(view === "board" ? "board" : "asked");
+    press(page.it.log.asks[1], "did", "Tax");
+    showOnly("billing");
+    assert.equal(text(old.entity), "");
+    button.handlers.on_click({}, page.cx);
+    assert.deepEqual(
+      pressed().map(({ number }) => number),
+      [2],
+    );
+    assert.equal(text(page.at("asked-2-typed-0")), "Tax");
+    assert.equal(page.it.notes.wordsOf({ number: 1 }), "Cart");
+  });
+  test(`${view}: a shared Undo can be the only request left in its project`, async () => {
+    const { showOnly } = await loadMod("../shared/projects.js"),
+      { press } = await loadMod("../shared/request-notes.js"),
+      page = await across();
+    showOnly("empty");
+    page.draw();
+    const [ask] = page.it.log.asks.splice(0, 1);
+    press(ask, "did", "Only for Shop");
+    assert.equal(page.at("section-asked"), null);
+    showOnly("shop");
+    assert.equal(text(page.at("asked-1-typed-0")), "Only for Shop");
+    showOnly(null);
+    assert.deepEqual(titles(page).sort(), [1, 2, 3]);
+    page.click("asked-1-undo");
+    showOnly("shop");
+    assert.equal(page.at("section-asked"), null);
+    assert.equal(page.it.notes.wordsOf(ask), "Only for Shop");
+  });
+  test(`${view}: leaving Shop's old Undo cannot end the hover on All's Undo`, async () => {
+    const { showOnly } = await loadMod("../shared/projects.js"),
+      page = await across();
+    page.click("asked-1");
+    page.finish();
+    page.type("Still deciding");
+    page.click("asked-1-did");
+    const shop = page.at("asked-1-undo").handlers;
+    shop.on_hover(true, page.cx);
+    showOnly(null);
+    const all = page.at("asked-1-undo").handlers;
+    all.on_hover(true, page.cx);
+    shop.on_hover(false, page.cx);
+    await undoOver(page, page.finish);
+    assert.deepEqual(page.calls, []);
+    all.on_hover(false, page.cx);
+    shop.on_hover(true, page.cx);
+    await undoOver(page, page.finish, 3000);
+    assert.deepEqual(page.calls, ["1 working --did --own --note=Still deciding"]);
+  });
+  test(`${view}: a previous Undo cannot cancel a replacement press on the same request`, async () => {
+    const { press } = await loadMod("../shared/request-notes.js"),
+      page = await across(),
+      ask = page.it.log.asks[0];
+    press(ask, "did", "First");
+    const old = page.at("asked-1-undo").handlers,
+      next = press(ask, "dropped", "Second");
+    old.on_click({}, page.cx);
+    assert.deepEqual(pressed(), [next]);
+    assert.equal(page.it.notes.wordsOf(ask), "First");
+    assert.equal(text(page.at("asked-1-typed-0")), "Second");
+    page.click("asked-1-undo");
+    assert.equal(page.it.notes.wordsOf(ask), "Second\nFirst");
+  });
+  test(`${view}: only the latest layout can release a hover on Undo`, async () => {
+    const { showOnly } = await loadMod("../shared/projects.js"),
+      page = await across();
+    page.click("asked-1");
+    page.finish();
+    page.type("Hold this");
+    page.click("asked-1-did");
+    showOnly("billing");
+    page.draw();
+    showOnly(null);
+    const previous = [];
+    for (const layout of [view, ...["list", "board", "timeline"].filter((other) => other !== view), view]) {
+      page.it.showAs(layout, page.cx);
+      const undo = page.at("asked-1-undo").handlers;
+      undo.on_hover(true, page.cx);
+      for (const old of previous) old.on_hover(false, page.cx);
+      await undoOver(page, page.finish, 9000);
+      assert.deepEqual(page.calls, [], layout);
+      previous.push(undo);
+    }
+    page.click("asked-1-undo");
+    assert.equal(page.it.notes.wordsOf({ number: 1 }), "Hold this");
+  });
+  test(`${view}: a late Bring back cannot withdraw another project's queued note`, async () => {
+    const { showOnly } = await loadMod("../shared/projects.js"),
+      { press, isSaved } = await loadMod("../shared/request-notes.js"),
+      page = await across(),
+      ask = page.it.log.asks[0];
+    putAway(ask);
+    isSaved(press(ask, "later", "Tomorrow").id);
+    page.click("asked-1");
+    page.finish();
+    const back = page.at("asked-1-back");
+    showOnly("billing");
+    back.handlers.on_click({}, page.cx);
+    assert.equal(notesOut()[0]?.words, "Tomorrow");
+    page.draw();
+    showOnly("shop");
+    if (!page.at("asked-1-back")) page.click("asked-1");
+    const queued = [];
+    page.it.onPage = (press) => queued.push(press);
+    page.click("asked-1-back");
+    showOnly("billing");
+    for (const press of queued) press(page.cx);
+    assert.deepEqual(notesOut(), []);
+    assert.equal(page.it.notes.wordsOf(ask), "Tomorrow");
+  });
+  test(`${view}: two pending notes survive a log update, a search and a switch during hover`, async () => {
+    const { showOnly } = await loadMod("../shared/projects.js"),
+      page = await across([want(4, "live", DAY, { project: "old" })]);
+    for (const [project, number] of [
+      ["shop", 1],
+      ["billing", 2],
+    ]) {
+      showOnly(project);
+      page.click(`asked-${number}`);
+      page.finish();
+      page.type(`${project} words`);
+      // Herdr ends the section's timers when it goes. The page itself stays.
+      const row = { ...page.cx, timer: { after() {} } };
+      page.at(`asked-${number}-did`).handlers.on_click({}, row);
+      assert.equal(text(page.at(`asked-${number}-typed-0`)), `${project} words`);
+    }
+    const undo = page.at("asked-2-undo");
+    undo.handlers.on_hover(true, page.cx);
+    page.it.log.asks.splice(0, 1);
+    showOnly("old");
+    if (view === "timeline") assert.deepEqual(titles(page), [4]);
+    else assert.match(text(page.at("section-asked")), /Earlier requests are in Timeline/);
+    showOnly("shop");
+    assert.equal(text(page.at("asked-1-typed-0")), "shop words");
+    page.it.openAsk(2, page.cx);
+    const visible = titles(page);
+    // A search can scroll Not started off the left of the board.
+    const ids =
+      view === "board" ? page.it.board.lies.all.flatMap(({ cards }) => cards.map(({ id }) => Number(id))) : visible;
+    assert.deepEqual(ids.sort(), view === "timeline" ? [1, 2, 3, 4] : [1, 2, 3]);
+    assert.equal(text(page.at("asked-2-typed-0")), "billing words");
+    page.click("asked-1-undo");
+    showOnly("empty");
+    await undoOver(page, page.finish);
+    assert.deepEqual(page.calls, []);
+    undo.handlers.on_hover(false, page.cx);
+    await undoOver(page, page.finish, 3000);
+    assert.deepEqual(page.calls, ["2 working --did --own --note=billing words"]);
+    assert.equal(page.it.notes.wordsOf({ number: 1 }), "shop words");
+  });
+}
+
 test("with two projects on the go a card and an agent each say theirs, and with one nothing does", async () => {
   const page = await mod(inTwo());
   assert.match(text(page.at("needs-question 1-card")), /export.*in billing/);

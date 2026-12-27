@@ -347,32 +347,39 @@ export function oneOf(
     if (t.motion.sizes.has(`${id}-title`)) t.motion.eases(`${id}-title`, cx, { opens: on, folds: true });
     if (card) view.notes.redraw(cx); // A press on a card draws its column again, and the page has to hear that a note box came or went.
   };
-  // Nobody is on these two yet, so you can take one off the list yourself.
-  // With `box`, what its note box shows goes along: for a button beside that, and not for one in the menu of a right-click.
-  const settling = (as, box) => (cx) => {
-    // It's drawn in the list from here on, which hasn't seen how tall it is.
-    if (open && isYours) {
-      whole.motion.sizes.set(`${id}-low`, t.motion.sizes.get(`${id}-low`));
-      whole.motion.fold(`${id}-low`, false, cx);
-    }
-    list.settled.settle(ask, as, cx, folds(ask), box);
-    cx.notify();
+  // Apply the press while this is still the row on screen. Only the redraw can wait for the page.
+  const onRequest = (press) => (cx) => {
+    if (!view.currentRequests()) return;
+    press(cx);
+    if (view.onPage) view.onPage(() => {});
+    else cx.notify();
   };
-  const undo = (cx) => {
+  // With `box`, what its note box shows goes along: for a button beside that, and not for one in the menu of a right-click.
+  const settling = (as, box) =>
+    onRequest((cx) => {
+      // The timer belongs to the page, since the section can go.
+      list.settled.settle(ask, as, view.cx, folds(ask), box);
+      // It's drawn in the list from here on, which hasn't seen how tall it is.
+      if (open && isYours) {
+        whole.motion.sizes.set(`${id}-low`, t.motion.sizes.get(`${id}-low`));
+        whole.motion.fold(`${id}-low`, false, cx);
+      }
+    });
+  const undo = onRequest((cx) => {
     if (list.settled.undo(ask, cx) && open && isYours) t.motion.fold(`${id}-low`, true, cx);
+  });
+  const overUndo = (over) => {
+    if (!over || view.currentRequests()) list.settled.rests(ask, over, view.undoOwner);
   };
   // On the page, since the row's own view and its timers go once it's settled or the group folds.
   const onList = (press) => (paged ? () => view.onPage(press) : press);
-  const settle = (as) => ({ action: onList(settling(as, view.notes)), inMenu: onList(settling(as, null)) });
+  const settle = (as) => ({ action: settling(as, view.notes), inMenu: settling(as, null) });
   if (open && isYours) list.sends.set(ask.number, settling("did", view.notes));
   const drop = { id: `${id}-drop`, label: NOT_NEEDED, ...settle("dropped") },
     done = { id: `${id}-done`, label: "Mark as done", ...settle("done") },
     did = { id: `${id}-did`, label: DID, ...settle("did") };
   const settles = isAway
-    ? [
-        { id: `${id}-back`, label: "Bring back", action: onList((cx) => (list.settled.bringBack(ask), cx.notify())) },
-        drop,
-      ]
+    ? [{ id: `${id}-back`, label: "Bring back", action: onRequest(() => list.settled.bringBack(ask)) }, drop]
     : isYours
       ? [did, { id: `${id}-later`, label: NOT_NOW, ...settle("later"), tip: "Back tomorrow" }, drop]
       : check && check.who === null
@@ -492,9 +499,7 @@ export function oneOf(
   // A card has no room for Undo beside what it says. There it's at the right end under it all, so a second click of the same press isn't on it.
   const behind = () => {
     const says = div().min_w(0).text_color(t.muted).child(ask.says),
-      undoes = ask.leaves
-        ? []
-        : [textButton(`${id}-undo`, "Undo", t, onList(undo)).on_hover((over) => list.settled.rests(ask, over))],
+      undoes = ask.leaves ? [] : [textButton(`${id}-undo`, "Undo", t, undo).on_hover(overUndo)],
       line = h_flex().id(`${id}-taken`).w_full().items_center();
     return v_flex()
       .pt(BUTTONS_GAP)

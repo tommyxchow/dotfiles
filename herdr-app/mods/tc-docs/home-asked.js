@@ -384,11 +384,12 @@ const wontBe = (t) =>
 const isLetGo = (settled, { number }) => settled.it.get(number)?.press.as === "dropped";
 const everyOne = (asks, left, settled) => {
   const now = new Map(left.map((ask) => [ask.number, ask]));
-  return asks.flatMap((ask) => {
-    if (now.has(ask.number)) return [now.get(ask.number)];
-    if (isLetGo(settled, ask)) return [];
-    return [settled.it.get(ask.number)?.press.as === "done" ? { ...ask, stands: "done" } : ask];
-  });
+  // A press still has its Undo even if a newer reading of the log no longer has that request.
+  for (const ask of asks) {
+    if (now.has(ask.number) || isLetGo(settled, ask)) continue;
+    now.set(ask.number, settled.it.get(ask.number)?.press.as === "done" ? { ...ask, stands: "done" } : ask);
+  }
+  return [...now.values()];
 };
 // What a row says at its edge: when it came to stand there, or for one that can't be begun yet, from when it can.
 function edgeOf(ask, place, isNew, now = Date.now()) {
