@@ -734,18 +734,58 @@ test("the failed runs with a newer push of their branch in CI are told", () => {
   assert.deepEqual(testedAgain({}), []);
 });
 
-test("a newer check clears its failure even while mac queues, and only a running check keeps it under test", () => {
-  const run = (headSha, workflowName, status, conclusion, minutes = 1) => ({
-    headSha,
-    headBranch: "main",
-    workflowName,
-    status,
-    conclusion,
-    displayTitle: `add ${headSha}`,
-    url: `https://github.com/me/app/actions/runs/${headSha}-${workflowName}`,
-    createdAt: new Date(NOW - minutes * MIN).toISOString(),
-    updatedAt: new Date(NOW).toISOString(),
+const run = (headSha, workflowName, status, conclusion, minutes = 1) => ({
+  headSha,
+  headBranch: "main",
+  workflowName,
+  status,
+  conclusion,
+  displayTitle: `add ${headSha}`,
+  url: `https://github.com/me/app/actions/runs/${headSha}-${workflowName}`,
+  createdAt: new Date(NOW - minutes * MIN).toISOString(),
+  updatedAt: new Date(NOW).toISOString(),
+});
+
+for (const own of [false, true]) {
+  test(`a Windows pass leaves the Mac failure and its link ${own ? "in the same checkout" : "without a checkout"}`, () => {
+    const windows = { ...run("a", "check", "completed", "failure", 5), where: ["Windows"] },
+      mac = { ...run("a", "mac", "completed", "failure", 5), where: ["Mac"] },
+      fixed = run("b", "check", "completed", "success"),
+      folders = own ? { "/code/nav": folder("/code/nav", { made: made("b", "a") }) } : undefined,
+      [row] = told({ folders, pushes: pushesFrom([fixed, windows, mac]) });
+    assert.equal(wordsOf(row), "CI failed on Mac");
+    assert.equal(row.url, mac.url);
+    assert.deepEqual(row.failure.runs, [mac.url]);
+    assert.equal(row.failure.url, mac.url);
+    assert.deepEqual(row.failure.where, ["Mac"]);
   });
+
+  test(`a newer failure replaces only its own workflow ${own ? "in the same checkout" : "without a checkout"}`, () => {
+    const newer = run("b", "linux", "completed", "failure"),
+      older = run("a", "linux", "completed", "failure", 5),
+      other = run("a", "docs", "completed", "failure", 5),
+      folders = own ? { "/code/nav": folder("/code/nav", { made: made("b", "a") }) } : undefined,
+      pushes = pushesFrom([newer, older, other]),
+      failures = () => told({ folders, pushes }).flatMap((row) => [row, ...row.also].map((one) => one.failure.url));
+    assert.deepEqual(failures(), [newer.url, other.url]);
+    host.reset({ shared: { "tc.failures": { [newer.url]: { at: NOW, dismissed: true } } } });
+    assert.deepEqual(failures(), [other.url]);
+    host.reset();
+  });
+}
+
+test("a nightly failure on the same commit doesn't keep a fixed workflow red", () => {
+  const windows = { ...run("a", "check", "completed", "failure", 5), where: ["Windows"] },
+    mac = { ...run("a", "mac", "completed", "failure", 4), nightly: true },
+    pushes = pushesFrom([run("b", "check", "completed", "success"), run("b", "mac", "queued", null), windows, mac]),
+    [row] = told({ pushes });
+  assert.equal(row.failure.url, mac.url);
+  assert.equal(row.failure.where, undefined, "the nightly job didn't name a system");
+  assert.equal(row.failure.testing, true);
+  assert.deepEqual(testedAgain({ repos: { app: { pushes } } }), [mac.url]);
+});
+
+test("a newer check clears its failure even while mac queues, and only a running check keeps it under test", () => {
   const failed = run("e0e4c2219", "check", "completed", "failure", 5),
     mac = run("fa6f6b86e", "mac", "queued", null);
   const seen = (...runs) => {

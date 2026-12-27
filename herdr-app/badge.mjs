@@ -653,6 +653,9 @@ export function pushesFrom(runs) {
         workflows: checks.map((check) => ({
           name: check.workflowName,
           state: checksState([check]),
+          url: check.url,
+          ...(check.where?.length && { where: check.where }),
+          ...(check.nightly && { nightly: true }),
         })),
         ...(shown.where?.length && { where: shown.where }),
         ...(checks.some((check) => check.nightly && check.conclusion === "FAILURE") && { nightly: true }),

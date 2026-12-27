@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../test/fake-host.mjs";
+import { linesIn } from "./activity.js";
 
 const { changeSays, namedIn, picksNow, standsAt, workSays } = await loadMod("../shared/picked.js");
 const AT = 1_800_000_000_000,
@@ -296,6 +297,36 @@ test("a pick that's over leaves the line of those that wait, whatever its reques
   assert.equal(standsAt(chosen("407"), { asks: dated, now: AT + 2 * HOUR }).says, "Parked. It starts on 1/20.");
   const plain = standsAt(chosen("407"), { asks: [of("407", "next", "")], now: AT + 2 * HOUR });
   assert.equal(workSays({ ...plain, isSent: false }), "Not started yet", "no reason, no guess");
+});
+
+const afterPushes = (id, ...pushes) => {
+  const lines = linesIn(
+    pushes.map((line) => JSON.stringify({ id: "push-0cb9365", repo: "app", ...line, at: new Date(line.at) })),
+  );
+  return standsAt(pick(id, { pick: "a", by: "hq" }), {
+    asks: [ask("next", { questions: [id] })],
+    named: namedIn(lines),
+    now: AT + HOUR,
+  }).state;
+};
+
+test("a GitHub pass alone doesn't finish a pick whose deployment failed", () => {
+  const run = "https://github.com/me/app/actions/runs/7",
+    deploy = "https://deploy.test/build/1",
+    passed = pushed(AT + MIN, "picked 456a", { links: [run] }),
+    failed = { ...passed, at: AT + 2 * MIN, push: "failed", links: [run, deploy] };
+  assert.equal(afterPushes("456", passed, failed), "sent");
+  assert.equal(afterPushes("456", failed, { ...passed, at: AT + 3 * MIN }), "sent");
+  assert.equal(afterPushes("456", failed, { ...passed, repo: "fork" }), "done");
+  assert.equal(afterPushes("456", passed, failed, { ...failed, at: AT + 4 * MIN, push: "passed" }), "done");
+});
+
+test("a push with no local history finishes the pick in its recorded title", () => {
+  const push = pushed(AT + MIN, "", { title: "feat(home): show the heading (456a)", commits: [] });
+  assert.equal(afterPushes("456", push), "done");
+  assert.equal(afterPushes("731", { ...push, title: "fix: picked 731A", commits: undefined }), "done");
+  assert.equal(afterPushes("456", { ...push, title: `Revert "${push.title}"` }), "sent");
+  assert.equal(afterPushes("456", { ...push, push: "failed" }), "sent");
 });
 
 test("only a push after the pick says it's done, and only by its own number and letter", () => {

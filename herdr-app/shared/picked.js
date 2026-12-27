@@ -4,7 +4,7 @@
 // A pick is known to be worked on by the request tied to its question (`activity ask <n> --question 41`), where that stands, or else by the
 // session that asked, while that is at work. With neither, it only settled something.
 
-import { isFrom, waitsFor } from "./activity.js";
+import { isFrom, waitsFor, weighed } from "./activity.js";
 import { sentences } from "./gist.js";
 import { isHq } from "./decision.js";
 
@@ -55,9 +55,10 @@ export const askFor = (one, asks, isOn = (_ask) => false) =>
 // numbers of three digits and more, since a doc's own "9a" can be any doc's.
 export function namedIn(lines) {
   const named = new Map();
-  for (const { push, at, change, commits } of lines) {
+  for (const { push, at, change, title, commits } of weighed(lines)) {
     if (push !== "passed") continue;
-    const words = [{ title: change }, ...(commits ?? [])]
+    // A push GitHub saw before its commits got here has only its title.
+    const words = (commits?.length ? commits : [{ title: change ?? title }])
       .filter(({ title }) => title && !/^revert\b/i.test(title)) // Taken back.
       .map(({ title, more = "" }) => `${title}\n${more}`)
       .join("\n");
