@@ -224,6 +224,41 @@ const settled = async (lines) => {
   return page;
 };
 
+test("On this page follows a short final section at the bottom and returns when scrolling back", async () => {
+  const page = await settled(41),
+    scroll = page.scroll(),
+    bottom = scroll.content - TALL,
+    current = () => page.docs.doc().blocks[page.docs.drawnSection.section].text;
+  for (const [y, heading] of [
+    [bottom, "Part 40"],
+    [bottom - 20, "Part 20"],
+  ]) {
+    scroll.y = y;
+    page.wheel();
+    await page.run(20);
+    assert.equal(current(), heading);
+  }
+});
+
+test("On this page doesn't jump to the last section at the end of what's measured so far", async () => {
+  const page = await open(1200),
+    scroll = page.scroll();
+  await page.frame();
+  assert.ok(page.left() > 0, "most of it isn't measured yet");
+  scroll.y = scroll.content - TALL;
+  assert.ok(scroll.y > 0);
+  const { section } = page.docs.section(page.docs.doc());
+  assert.notEqual(page.docs.doc().blocks[section]?.text, "Part 1180");
+});
+
+test("On this page starts at the first section when the whole doc fits", async () => {
+  const page = await settled(1);
+  await page.save(() => "# Short\n\n## First\n\n## Last\n");
+  await page.run(40);
+  assert.ok(page.scroll().content <= TALL);
+  assert.equal(page.docs.doc().blocks[page.docs.drawnSection.section].text, "First");
+});
+
 test("Find opens on a doc longer than it reads at once, and is right as soon as it's read", async () => {
   const page = await settled(1200);
   page.docs.openFind();

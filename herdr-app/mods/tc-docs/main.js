@@ -4319,9 +4319,16 @@ export default class Docs extends View {
   // section near the end can't reach the top.
   section(doc) {
     if (this.jumpedTo != null) return readingAt(doc.blocks, this.jumpedTo);
+    const scroll = this.scrolls.get(doc.key),
+      { y } = scroll.offset();
+    const { tops, unknown, whole } = this.standing(doc);
+    // A short last section can't reach the reading line. A doc that fits hasn't scrolled. One still being measured ends too early, and
+    // one just opened again has no height yet.
+    const { height } = scroll.content_size();
+    if (whole && height && y > 0 && y + scroll.viewport_size().height >= height - 1)
+      return readingAt(doc.blocks, doc.blocks.length - 1);
     // One that just opened doesn't know where its pieces are, but it does know which one it's going to.
-    const { tops, unknown } = this.standing(doc),
-      at = pieceAt(tops, this.scrolls.get(doc.key).offset().y + READING_LINE),
+    const at = pieceAt(tops, y + READING_LINE),
       held = unknown <= at ? this.holding() : null;
     if (held) return readingAt(doc.blocks, held.piece - 1);
     return readingAt(doc.blocks, Math.min(at, unknown, doc.blocks.length) - 1); // The header is the first piece.
