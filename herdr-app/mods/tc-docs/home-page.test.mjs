@@ -6411,6 +6411,45 @@ test("the count on a card that asks to push opens that code beside it, and doesn
   assert.deepEqual([changeShown().folder, changeShown().compare, stopped], ["/code/nav", "unpushed", true]);
 });
 
+test("Home lines up picks, folded and open, with the Working heading and its requests", async () => {
+  const picks = [1, 2, 3, 4].map((row) => ({
+    row,
+    title: `Question ${row}`,
+    words: "Yes",
+    state: row === 4 ? "done" : "working",
+    turns: row !== 4,
+    says: "",
+  }));
+  // Follow the first words through the drawn columns. Picks hang their whole list out over the edge,
+  // requests hang each row out, and the marks in front of a request title are absolute.
+  function start(el, words, x = 0) {
+    if (typeof el === "string") return el === words ? x : undefined;
+    x += (style(el, "ml") ?? style(el, "mx") ?? 0) + (style(el, "pl") ?? style(el, "px") ?? 0);
+    for (const child of kids(el)) {
+      if (style(child, "absolute")) continue;
+      const found = start(child, words, x);
+      if (found !== undefined) return found;
+      if (el.kind === "h_flex") x += (style(child, "w") ?? 0) + (style(el, "gap") ?? 0);
+    }
+  }
+  for (const width of [1490, 360]) {
+    const page = await mod({
+      ...shared({ ...CLEAR, picks, atWork: ["nav"] }, work()),
+      asked: [want(1, "working", HOUR, { by: "nav" })],
+      width,
+    });
+    const check = (...labels) => {
+      const rows = page.at("page-rows"),
+        request = start(rows, "Ask 1");
+      assert.ok(request > 0);
+      for (const label of labels) assert.equal(start(rows, label), request, label);
+    };
+    check("Working", "3 picks being worked on", "Question 4");
+    page.click("picks-on");
+    check("3 picks being worked on", "Question 1", "Question 4");
+  }
+});
+
 // "trying to expand and collapse this is pretty laggy" (Tommy, 12/25): the line's arrow turned, and its picks stayed for as long as the
 // pointer was on the page.
 test("closing a line of picks takes them away at once, and one that's done waits for the pointer to go", async () => {

@@ -30,7 +30,7 @@ import { count, day } from "./shared/format.js";
 import { HOME_ANSWERS, heardOf } from "./shared/home-data.js";
 import { tell, told, toldKept } from "./shared/tell.js";
 import { CHECK, HIDDEN, awayButton, goTo, onHeadline } from "./home-parts.js";
-import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, REACH, SMALL } from "./home-style.js";
+import { ASK, ASK_WORDS, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, REACH, SMALL } from "./home-style.js";
 import { opensIt } from "./home-cloud.js";
 import { todayLink } from "./home-numbers.js";
 import { questionsIn } from "./questions.js";
@@ -678,7 +678,15 @@ const PICKS = "home-picks";
 function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
   const shown = new Set(cards.map(({ item }) => `${item.path ?? ""} ${item.number ?? item.title}`)),
     picks = (needs?.picks ?? []).filter(({ path, id, title }) => !shown.has(`${path ?? ""} ${id ?? title}`)),
-    at = { lead: 14, gap: 10, px: REACH, high: 20, room: room - 24 - 20, over: rings?.on.map(({ key }) => key) }, // In the columns of what's under "Your requests".
+    gap = 10,
+    at = {
+      lead: ASK_WORDS - gap,
+      gap,
+      px: REACH,
+      high: 20,
+      room: room - ASK_WORDS - 20,
+      over: rings?.on.map(({ key }) => key),
+    },
     grouped = (own.picks = asGrouped(picks, own.picks ?? [], rest.resting)),
     isHeld = asGrouped(picks, [], false).some(({ on }, i) => on !== grouped[i].on),
     underOf = (line) => (line ? `${PICKS}-under-${line}` : null),

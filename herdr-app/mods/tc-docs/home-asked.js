@@ -54,7 +54,7 @@ import { landedOf } from "./asked-landed.js";
 import { TIMELINE, askedHeading, earlierRequests } from "./home-board.js";
 import { datesPx } from "./activity-dates.js";
 import { dayHead, dayInSight, timelineOf } from "./asked-timeline.js";
-import { LEAD, REACH, WHEN } from "./home-style.js";
+import { ASK_MARK as MARK, ASK_STAND as STAND, ASK_WORDS as WORDS, LEAD, REACH, WHEN } from "./home-style.js";
 
 // A look lasts while Home is on screen in the window you're using, and going to a session and back within this is still
 // the same one. So what's new stays marked until you've been away.
@@ -348,11 +348,7 @@ function tidy(list, groups, shown) {
   for (const number of [...list.open]) if (!seen.has(number)) list.turn(number, false);
 }
 
-// A line's columns: its arrow, how it stands, and its words, which start where those of the cards at the top do.
-const MARK = 14,
-  STAND = MARK + 4,
-  WORDS = STAND + MARK + 8,
-  PAD = 4, // Over and under a row, which makes it as tall as every other list's.
+const PAD = 4, // Over and under a row, which makes it as tall as every other list's.
   HEAD = LINE + 2 * PAD,
   GUTTER = MARK + 8, // From a mark to the words.
   HOUR = Math.ceil(Math.max(...["12:00am", "12:00pm"].map((says) => textPx(says, TEXT)))), // On the timeline, before the mark.

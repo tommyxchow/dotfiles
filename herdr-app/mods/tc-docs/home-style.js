@@ -103,6 +103,10 @@ export function columnsOf(room) {
 // row's highlight reaches past the words it lines up.
 export const TABLE_ROW = 50,
   REACH = 8;
+// A request's arrow, state mark and words. Picks have only one mark but start their words in the same column.
+export const ASK_MARK = 14,
+  ASK_STAND = ASK_MARK + 4,
+  ASK_WORDS = ASK_STAND + ASK_MARK + 8;
 // A card's padding, tighter on a short page, and from how much room its buttons sit beside the words.
 export const CARD_X = 13,
   CARD_Y = 10,
