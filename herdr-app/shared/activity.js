@@ -543,10 +543,12 @@ export const unanswered = (ask, answers) =>
     return !last || last.back;
   });
 // The same asks, with one nobody had marked as begun being worked on while the session it's for runs, unless it waits for a day or for an
-// answer. `runs` is when each began, by its name in lowercase. It's up next again if that one goes and nobody said what came of it.
+// answer. `runs` is when each began, by request number when the project is known to the caller, else by name in lowercase.
+// It's up next again if that one goes and nobody said what came of it.
 export const begunIn = (asks, runs, answers = [], now = Date.now()) =>
   asks.map((ask) => {
-    const since = ask.stands === "next" && ask.by ? runs.get(ask.by.toLowerCase()) : undefined;
+    const since =
+      ask.stands === "next" && ask.by ? (runs.get(ask.number) ?? runs.get(ask.by.toLowerCase())) : undefined;
     if (since === undefined || !isForRun(ask, since) || waitsFor(ask, now) || unanswered(ask, answers).length)
       return ask;
     return { ...ask, stands: "working", went: Math.max(ask.at, since) };

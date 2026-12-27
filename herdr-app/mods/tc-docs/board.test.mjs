@@ -3,7 +3,7 @@ import "../../test/midday.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { findAll, host, icons, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
+import { findAll, host, icons, kids, loadMod, style, text, theme, windowOf } from "../../test/fake-host.mjs";
 import { homePage, later } from "../../test/home-pages.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -434,6 +434,385 @@ test("a session waiting for an answer or a job stays out of Working, even betwee
   assert.deepEqual(says("idle"), [["next", "waiting", true], active]);
   assert.deepEqual(says("done"), [["next", "waiting", true], active]);
   assert.deepEqual(says("working"), [active, active]);
+});
+
+test("the newest Nav owns the request in either order, including when opened from search", async () => {
+  const { stepsOf } = await loadMod("../shared/steps.js"),
+    at = Date.now(),
+    agents = [
+      { address: "older", name: "Nav", state: "blocked", steps: stepsOf({ now: "plan" }) },
+      { address: "newer", name: "Nav", state: "working", steps: stepsOf({ now: "build" }) },
+    ],
+    terminals = agents.map(({ address, name }, i) => ({
+      address,
+      name,
+      state: "live",
+      created_ms: at - 1000 + i,
+      labels: {},
+      program: { agent: true },
+    }));
+  for (const reverse of [false, true]) {
+    const page = await mod([want(1, "working", HOUR, { by: "Nav" })], {
+      terminals: reverse ? terminals.toReversed() : terminals,
+      shared: {
+        [NEEDS]: { at, ...CLEAR, atWork: ["nav"] },
+        [WORK]: { at, agents: reverse ? agents.toReversed() : agents, loose: [] },
+      },
+    });
+    assert.deepEqual(columns(page), ["Working1"]);
+    assert.match(text(page.at("asked-1")), /Build/);
+    const quick = { ...page.cx, sleep: async () => {}, spawn: (fn) => void fn(quick) },
+      brought = [];
+    page.it.board.strip.bringsIn = (column) => brought.push(column);
+    page.it.openAsk(1, quick);
+    await page.settle();
+    assert.deepEqual([...new Set(brought)], ["working"]);
+    page.click("asked-1-session");
+    assert.equal(windowOf(host.ran.at(-1)), "newer");
+    assert.doesNotMatch(text(page.at("asked-1")), /stopped and needs you/);
+    page.click("asked-as-list");
+    assert.equal(text(page.at("asked-group-working")), "Working1");
+  }
+});
+
+test("a request follows the address in its own project across case, filters and views", async () => {
+  const { stepsOf } = await loadMod("../shared/steps.js"),
+    at = Date.now(),
+    agents = [
+      { name: "cart", address: "a", state: "working", steps: stepsOf({ now: "build" }) },
+      { name: "Cart", address: "b", state: "blocked", steps: stepsOf({ now: "review" }) },
+    ],
+    list = ["SHOP", "billing", "notes"].map((project, i) => want(i + 1, "working", HOUR, { project, by: "CART" })),
+    page = await mod(list, {
+      terminals: agents.map(({ address, name }, i) => ({
+        address,
+        name,
+        state: "live",
+        created_ms: at - 1000 + i,
+        labels: {},
+        program: { agent: true },
+      })),
+      shared: {
+        "tc.projects": {
+          active: ["shop", "billing", "notes"],
+          of: { a: "shop", b: "billing" },
+          names: { cart: "billing" },
+          spaces: {},
+        },
+        [NEEDS]: { at, ...CLEAR, atWork: ["cart"] },
+        [WORK]: { at, agents, loose: [] },
+      },
+    });
+  assert.deepEqual(columns(page), ["Not started1", "Working1", "Waiting1"]);
+  assert.match(text(page.at("asked-1")), /Build/);
+  assert.match(text(page.at("asked-2")), /Review/);
+  page.click("asked-3");
+  assert.equal(page.at("asked-3-session"), null);
+  for (const [n, project, status] of [
+    [1, "shop", /has been on it/],
+    [2, "billing", /stopped and needs you/],
+  ]) {
+    host.state.shared["tc.projects.only"] = project;
+    page.click(`asked-${n}`);
+    for (const view of ["board", "list", "timeline"]) {
+      if (view !== "board") page.click(`asked-as-${view}`);
+      assert.match(text(page.at(`asked-${n}`)), status);
+      page.click(`asked-${n}-session`);
+      assert.equal(windowOf(host.ran.at(-1)), agents[n - 1].address);
+    }
+    page.click("asked-as-board");
+  }
+});
+
+test("local and cloud names share neither a stop nor a step, including cloud rows without steps", async () => {
+  const at = Date.now(),
+    { stepsOf } = await loadMod("../shared/steps.js"),
+    agent = { name: "nav", address: "a", state: "working", steps: stepsOf({ now: "plan" }) },
+    cloud = [
+      { id: "c1", name: "Nav", stands: "blocked", repo: { repo: "shop" }, note: { step: "build", at } },
+      { id: "c2", name: "NAV", stands: "blocked", repo: { repo: "billing" }, note: { step: "review", at } },
+      { id: "c3", name: "nav", stands: "working", repo: { repo: "notes" } },
+    ],
+    active = ["shop", "billing", "notes"],
+    list = active.map((project, i) => want(i + 1, "working", HOUR, { by: "nav", project }));
+  for (const rows of [cloud, cloud.toReversed()]) {
+    const page = await mod(list, {
+      terminals: [{ address: "a", name: "nav", state: "live", labels: {}, program: { agent: true } }],
+      shared: {
+        "tc.projects": { active, of: { a: "shop" }, names: { nav: "shop" }, spaces: {} },
+        [NEEDS]: { at, ...CLEAR, atWork: ["nav"] },
+        [WORK]: { at, agents: [agent], cloud: rows, loose: [] },
+      },
+    });
+    assert.deepEqual(columns(page), ["Working2", "Waiting1"]);
+    assert.match(text(page.at("asked-1")), /Plan/);
+    assert.match(text(page.at("asked-2")), /Review/);
+    assert.doesNotMatch(text(page.at("asked-3")), /Plan|Build|Review|Waiting/);
+    for (const n of [2, 3]) {
+      host.state.shared["tc.projects.only"] = active[n - 1];
+      page.click(`asked-${n}`);
+      assert.match(text(page.at(`asked-${n}`)), n === 2 ? /stopped and needs you/ : /has been on it/);
+      assert.equal(page.at(`asked-${n}-session`), null);
+    }
+  }
+});
+
+test("a working namesake can't restart stale cloud work with or without a step", async () => {
+  const at = Date.now(),
+    active = ["shop", "billing", "notes", "fresh"],
+    list = active.map((project, i) => want(i + 1, "working", HOUR, { by: "Nav", project })),
+    cloud = active.slice(1).map((repo) => ({
+      id: repo,
+      name: "NAV",
+      repo: { repo },
+      started: at - HOUR,
+      note: repo === "billing" ? { step: "review", at: at - HOUR } : null,
+      push: repo === "fresh" ? { at } : null,
+      stands: null,
+    })),
+    page = await mod(list, {
+      terminals: [
+        { address: "a", name: "nav", state: "live", status: "working", labels: {}, program: { agent: true } },
+      ],
+      shared: {
+        "tc.projects": { active, of: { a: "shop" }, names: { nav: "shop" }, spaces: {} },
+        [NEEDS]: { at, ...CLEAR, atWork: ["nav"] },
+        [WORK]: { at, agents: [], cloud, loose: [] },
+      },
+    });
+  assert.deepEqual(cards(page, "working").sort(), ["asked-1", "asked-4"]);
+  assert.doesNotMatch(text(page.at("asked-2")), /Review/);
+  for (const n of [2, 3]) assert.match(text(page.at(`asked-${n}`)), /Waiting its turn/);
+});
+
+test("a blocked namesake stays blocked before its sidebar row arrives", async () => {
+  const at = Date.now(),
+    active = ["shop", "billing"],
+    page = await mod(
+      active.map((project, i) => want(i + 1, "working", HOUR, { by: "nav", project })),
+      {
+        terminals: ["a", "b"].map((address, i) => ({
+          address,
+          name: "Nav",
+          state: "live",
+          status: i ? "blocked" : "working",
+          labels: {},
+          program: { agent: true },
+        })),
+        shared: {
+          "tc.projects": { active, of: { a: "shop", b: "billing" }, names: { nav: "shop" }, spaces: {} },
+          [NEEDS]: { at, ...CLEAR, atWork: ["nav"] },
+          [WORK]: { at, agents: [], loose: [] },
+        },
+      },
+    );
+  assert.deepEqual(cards(page, "working"), ["asked-1"]);
+  assert.match(text(page.at("asked-2")), /Waiting for your answer/);
+});
+
+test("a closed namesake's grace period can't restart stale cloud work or a blocked terminal", async () => {
+  const { steadyAtWork } = await loadMod("../shared/at-work.js"),
+    at = Date.now(),
+    atWork = Object.keys(steadyAtWork({ nav: 0 }, [], at)),
+    row = { id: "c", name: "Nav", repo: { repo: "billing" }, started: at - HOUR, stands: null },
+    blocked = { address: "b", name: "NAV", state: "live", status: "blocked", labels: {}, program: { agent: true } };
+  for (const [terminals, cloud, reason, agents = []] of [
+    [[], [row], /Waiting its turn/],
+    [[], [{ ...row, note: { step: "review", at: at - HOUR } }], /Waiting its turn/],
+    [[blocked], [], /Waiting for your answer/],
+    ...[
+      ["blocked", /Waiting for your answer/],
+      ["error", /Waiting for your answer/],
+      ["waiting", /Waiting for a job/],
+      ["idle", /Waiting its turn/],
+      ["done", /Waiting its turn/],
+    ].map(([status, why]) => [[{ ...blocked, status }], [], why, [{ address: "b", name: "NAV", state: "working" }]]),
+  ]) {
+    const page = await mod([want(1, "working", HOUR, { by: "nav", project: "billing" })], {
+      terminals,
+      shared: {
+        "tc.projects": { active: ["billing"], of: { b: "billing" }, names: {}, spaces: {} },
+        [NEEDS]: { at, ...CLEAR, atWork },
+        [WORK]: { at, agents, cloud, loose: [] },
+      },
+    });
+    assert.match(text(page.at("asked-1")), reason);
+    assert.doesNotMatch(text(page.at("asked-1")), /Review/);
+  }
+});
+
+test("a failed session can't borrow Working from a namesake before or after its row arrives", async () => {
+  const at = Date.now(),
+    active = ["shop", "billing", "notes"],
+    page = await mod(
+      active.map((project, i) => want(i + 1, "working", HOUR, { by: "nav", project })),
+      {
+        terminals: ["a", "b", "c"].map((address, i) => ({
+          address,
+          name: "Nav",
+          state: "live",
+          status: i ? "error" : "working",
+          labels: {},
+          program: { agent: true },
+        })),
+        shared: {
+          "tc.projects": { active, of: { a: "shop", b: "billing", c: "notes" }, names: { nav: "shop" }, spaces: {} },
+          [NEEDS]: { at, ...CLEAR, atWork: ["nav"] },
+          [WORK]: { at, agents: [{ address: "c", name: "Nav", state: "wrong" }], loose: [] },
+        },
+      },
+    );
+  assert.deepEqual(cards(page, "working"), ["asked-1"]);
+  assert.match(text(page.at("asked-2")), /Waiting for your answer/);
+});
+
+test("a lane can narrow a name to one project, and Everyday doesn't borrow it", async () => {
+  const at = Date.now(),
+    agent = { name: "cart", address: "a", state: "working" },
+    page = await mod(
+      ["Projects", "Everyday"].map((project, i) => want(i + 1, "working", HOUR, { by: "cart", project })),
+      {
+        terminals: [{ address: "a", name: "cart", state: "live", labels: {}, program: { agent: true } }],
+        shared: {
+          "tc.projects": { active: ["shop"], of: { a: "shop" }, names: { cart: "shop" }, spaces: {} },
+          [NEEDS]: { at, ...CLEAR, atWork: ["cart"] },
+          [WORK]: { at, agents: [agent], loose: [] },
+        },
+      },
+    );
+  assert.deepEqual(cards(page, "working"), ["asked-1"]);
+  page.click("asked-2");
+  assert.equal(page.at("asked-2-session"), null);
+});
+
+test("a session without a terminal only counts as active in its own project", async () => {
+  const at = Date.now(),
+    active = ["shop", "billing"],
+    page = await mod(
+      active.map((project, i) => want(i + 1, "working", HOUR, { by: "cart", project })),
+      {
+        shared: {
+          "tc.projects": { active, of: {}, names: {}, spaces: {} },
+          [NEEDS]: { at, ...CLEAR, atWork: ["cart"], alone: [{ name: "Cart", project: "shop" }] },
+          [WORK]: { at, agents: [], loose: [] },
+        },
+      },
+    );
+  assert.deepEqual(cards(page, "working"), ["asked-1"]);
+});
+
+test("a shared name without a project or a unique newest owner gives no session or step", async () => {
+  const at = Date.now(),
+    { stepsOf } = await loadMod("../shared/steps.js"),
+    agents = ["a", "b"].map((address) => ({
+      name: "nav",
+      address,
+      state: "working",
+      steps: stepsOf({ now: "build" }),
+    })),
+    cloud = [
+      { id: "old", name: "pay", started: at - HOUR, stands: "blocked", note: { step: "review", at } },
+      { id: "new", name: "pay", started: at, stands: "working" },
+    ];
+  for (const reverse of [false, true]) {
+    const page = await mod([want(1, "working", HOUR, { by: "nav" }), want(2, "working", HOUR, { by: "pay" })], {
+      terminals: agents.map(({ name, address }) => ({
+        name,
+        address,
+        state: "live",
+        created_ms: at,
+        labels: {},
+        program: { agent: true },
+      })),
+      shared: {
+        "tc.projects": {
+          active: ["shop", "billing"],
+          of: { a: "shop", b: reverse ? "shop" : "billing" },
+          names: { nav: "shop" },
+          spaces: {},
+        },
+        [NEEDS]: { at, ...CLEAR, atWork: ["nav", "pay"] },
+        [WORK]: { at, agents, cloud: reverse ? cloud.toReversed() : cloud, loose: [] },
+      },
+    });
+    assert.doesNotMatch(text(page.at("asked-1")), /Build/);
+    page.click("asked-1");
+    assert.equal(page.at("asked-1-session"), null);
+    assert.doesNotMatch(text(page.at("asked-2")), /Review|Waiting/);
+    assert.deepEqual(cards(page, "working"), ["asked-2"]);
+  }
+});
+
+test("when HQ is checking, the original session's step and shortcut don't follow the check", async () => {
+  const at = Date.now(),
+    { stepsOf } = await loadMod("../shared/steps.js"),
+    agent = { name: "nav", address: "a", state: "blocked", steps: stepsOf({ now: "plan" }) },
+    page = await mod([want(1, "working", 1000, { by: "nav", did: at })], {
+      terminals: [
+        { address: "a", name: "nav", state: "live", labels: {}, program: { agent: true } },
+        {
+          address: "b",
+          name: "hq",
+          state: "live",
+          labels: { "tc.agent": "hq" },
+          program: { agent: true },
+          status: "working",
+        },
+      ],
+      shared: {
+        [NEEDS]: { at, ...CLEAR, atWork: ["hq"], checks: { 1: { who: "HQ", has: true } } },
+        [WORK]: { at, agents: [agent], loose: [] },
+      },
+    });
+  assert.deepEqual(columns(page), ["Working1"]);
+  assert.match(text(page.at("asked-1")), /HQ is checking it/);
+  assert.doesNotMatch(text(page.at("asked-1")), /Nav|Plan/);
+  page.click("asked-1");
+  assert.match(text(page.at("asked-1")), /HQ is checking it/);
+  assert.equal(page.at("asked-1-session"), null);
+});
+
+test("only this computer's labeled HQ owns a check or an HQ shortcut", async () => {
+  const at = Date.now(),
+    local = {
+      address: "t1",
+      name: "hq",
+      state: "live",
+      labels: { "tc.agent": "hq" },
+      program: { agent: true },
+      status: "working",
+    },
+    remote = { ...local, address: "mac/t1", status: "blocked" },
+    other = { ...local, address: "t2", labels: {}, created_ms: at },
+    list = [
+      want(1, "working", 1000, { by: "Nav", did: at }),
+      want(2, "needs-you", HOUR, { by: "HQ", project: "shop" }),
+      want(3, "working", 1000, { by: "hq" }),
+    ];
+  for (const terminals of [
+    [remote, other, local],
+    [local, other, remote],
+    [other, remote],
+  ]) {
+    const page = await mod(list, {
+      terminals,
+      shared: {
+        "tc.projects": { active: ["shop"], of: { t2: "shop" }, names: { hq: "shop" }, spaces: {} },
+        [NEEDS]: { at, ...CLEAR, atWork: ["hq"], checks: { 1: { who: "HQ", has: true } } },
+        [WORK]: { at, agents: [], loose: [] },
+      },
+    });
+    const here = terminals.includes(local);
+    assert.deepEqual(
+      columns(page).filter((name) => name.startsWith("Working")),
+      here ? ["Working2"] : [],
+    );
+    page.click("asked-2");
+    if (here) {
+      page.click("asked-2-session");
+      assert.equal(windowOf(host.ran.at(-1)), "t1");
+    } else assert.equal(page.at("asked-2-session"), null);
+  }
 });
 
 test("an unnamed request follows HQ when it stops, even during the sidebar grace period", async () => {

@@ -661,8 +661,7 @@ export class HomePage {
     const work = this.fresh(WORK);
     return atWorkIn({
       needs: this.fresh(NEEDS),
-      crew: { all: here(work?.agents ?? [], homeOf) },
-      inCloud: here(work?.cloud ?? [], (row) => homeOf({ row })),
+      work,
       rest: this.rest,
       scope: only() ?? "",
     });

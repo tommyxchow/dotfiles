@@ -70,13 +70,13 @@ function logWith(t, requests, junk = []) {
     days = new Map();
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(folder, { recursive: true });
-  for (const { number, ago, title, said = "", more = "", stands = "live" } of requests) {
+  for (const { number, ago, title, said = "", more = "", stands = "live", by, project } of requests) {
     const at = new Date(Date.now() - ago),
       day = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`,
       time = at.toISOString();
     days.set(day, [
       ...(days.get(day) ?? []),
-      JSON.stringify({ id: `ask-${number}`, at: time, asked: time, ask: stands, title, said, more }),
+      JSON.stringify({ id: `ask-${number}`, at: time, asked: time, ask: stands, title, said, more, by, project }),
     ]);
   }
   for (const [day, lines] of days) writeFileSync(join(folder, `${day}.jsonl`), [...lines, ...junk, ""].join("\n"));
@@ -570,6 +570,82 @@ test("what you asked for is found by its title, by your own words and by what ca
   search.enter();
   const { request } = await loadMod("../shared/pages.js");
   assert.deepEqual([request().page, request().request.number], ["home", 5]);
+});
+
+test("search only starts requests for the newest matching terminal in their project", async (t) => {
+  const active = ["shop", "billing", "notes"],
+    log = logWith(
+      t,
+      active.map((project, i) => ({
+        number: i + 1,
+        title: `Sort ${project}`,
+        ago: (30 + i) * HOUR,
+        stands: "next",
+        by: "NAV",
+        project,
+      })),
+    ),
+    at = Date.now(),
+    { search } = await open({
+      ...log,
+      terminals: [
+        terminal("a", { name: "nav", created_ms: at - 32 * HOUR }),
+        terminal("b", { name: "Nav", created_ms: at - 31 * HOUR }),
+        terminal("c", { name: "nav", created_ms: at - HOUR }),
+      ],
+      shared: {
+        "tc.projects": { active, of: { a: "shop", b: "billing", c: "shop" }, names: { nav: "shop" }, spaces: {} },
+      },
+    }),
+    states = () => search.requests.items().map(({ ask }) => [ask.project, ask.stands]);
+  assert.deepEqual(states(), [
+    ["shop", "next"],
+    ["billing", "working"],
+    ["notes", "next"],
+  ]);
+  host.state.shared["tc.projects"].of.b = "notes";
+  assert.deepEqual(states(), [
+    ["shop", "next"],
+    ["billing", "next"],
+    ["notes", "working"],
+  ]);
+});
+
+test("search never starts an HQ request on a namesake", async (t) => {
+  const { search } = await open({
+    ...logWith(t, [{ number: 1, title: "Sort orders", ago: HOUR, stands: "next", by: "HQ", project: "shop" }]),
+    terminals: [terminal("t2", { name: "hq", created_ms: Date.now() })],
+    shared: { "tc.projects": { active: ["shop"], of: { t2: "shop" }, names: { hq: "shop" }, spaces: {} } },
+  });
+  assert.equal(search.requests.items()[0].ask.stands, "next");
+});
+
+test("search leaves unscoped namesakes alone and notices a project correction", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "TC_LOG_CODE", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  Object.assign(globalThis, { TC_CARRIES_ON: true, TC_LOG_CODE: "projects" });
+  const log = logWith(t, [{ number: 1, title: "Sort orders", ago: HOUR, stands: "next", by: "nav" }]),
+    folder = join(log.home, ".local/state/activity"),
+    file = join(folder, readdirSync(folder)[0]),
+    line = JSON.parse(readFileSync(file, "utf8")),
+    state = {
+      ...log,
+      terminals: [terminal("t1", { name: "nav", created_ms: Date.now() })],
+      shared: {
+        "tc.projects": { active: ["shop", "billing"], of: { t1: "shop" }, names: { nav: "shop" }, spaces: {} },
+        "tc.home.work": {
+          at: Date.now(),
+          agents: [],
+          cloud: [{ id: "c1", name: "Nav", stands: "working", repo: { repo: "billing" } }],
+        },
+      },
+    },
+    status = async () => (await open(state)).search.requests.items()[0].ask.stands;
+  assert.equal(await status(), "next");
+  appendFileSync(
+    file,
+    `${JSON.stringify({ id: line.id, at: new Date().toISOString(), asked: line.asked, project: "shop" })}\n`,
+  );
+  assert.equal(await status(), "working");
 });
 
 test("with nothing typed the five newest requests are there, and with 500 a word finds them all", async (t) => {

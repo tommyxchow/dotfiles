@@ -9,7 +9,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { window } from "herdr";
 import { figures } from "./shared/figures.js";
 import { entryMenu } from "./shared/activity-view.js";
-import { STANDS, running, standsMark } from "./shared/asked-now.js";
+import { STANDS, standsMark } from "./shared/asked-now.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { capital, isHq } from "./shared/decision.js";
 import { openActivity } from "./shared/docs-open.js";
@@ -443,7 +443,7 @@ function drawn(whole, view, cx, rows = null) {
   const hang = { left: REACH, width: at.main, right: REACH }, // So one keeps its background's sides as it folds away.
     speaks = { left: GUTTER, right: 0, width: at.main - lead }, // For who speaks, whose icon is in the column of the marks.
     words = at.main - lead,
-    sessions = running(),
+    { sessions } = by,
     line = isTimed ? timelineOf(asks, list.way, looked.it?.since, Date.now(), view.reach.from) : null,
     { aim = null } = list,
     grouped = () => askedIn([...asks, ...unasked], { ...by, aim: aim?.number }, at.rows.asked, list.hand);

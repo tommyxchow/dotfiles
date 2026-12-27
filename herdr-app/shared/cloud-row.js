@@ -23,6 +23,13 @@ const HEARD_MS = 25 * 60_000; // HQ looks every 20 minutes. Past this nobody kno
 export const saidOf = ({ note, seen, state }) => (note && !state && note.at > (seen ?? 0) ? note : null);
 // Its part is done, and what's left is to land it, which no session in the cloud does.
 export const isDone = (note) => note?.step === "shipped" && !note.waits;
+// What counts toward the Inbox's atWork names. Even without a reported state, a start or push counts.
+const FRESH_MS = 30 * 60_000;
+export function workingInCloud(row, now) {
+  const { state, seen, push, started, note } = row,
+    heard = Math.max((state === "running" && seen) || 0, push?.at || 0, started || 0, note?.at || 0);
+  return !["needs", "idle"].includes(state) && !isDone(saidOf(row)) && now - heard < FRESH_MS;
+}
 const isFresh = (at, now) => now - at < HEARD_MS;
 // How it stands, as the state an agent here has: "blocked", "working", "waiting", "done", "idle", or null where nobody knows, which has no mark at all.
 export function standsNow(row, now = Date.now()) {

@@ -4,8 +4,10 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { ASK_LINKS_MOST, waitsFor } from "./shared/activity.js";
+import { requestOwners } from "./shared/asked-now.js";
 import { fileOf, linkName } from "./shared/activity-view.js";
 import { hung, textButton } from "./shared/buttons.js";
+import { workingInCloud } from "./shared/cloud-row.js";
 import { daysAgo } from "./shared/format.js";
 import { called, isHq } from "./shared/hq.js";
 import { STALE_MS } from "./shared/home-data.js";
@@ -16,7 +18,6 @@ import { capital } from "./shared/decision.js";
 import { linkTip } from "./shared/link-says.js";
 import { linkLabels } from "./shared/request-links.js";
 import { beforeAfter, resultIn } from "./shared/request-pictures.js";
-import { terminals } from "./shared/one-read.js";
 import { shownStatus } from "./shared/waiting.js";
 import { isOut, outArrow, outAtEnd } from "./shared/outward.js";
 import { sentences } from "./shared/gist.js";
@@ -154,22 +155,28 @@ export const knownIn = (docs) => (link) => {
 };
 
 // The sidebar keeps a session between turns in atWork, even while it's waiting. Keep both facts still under the pointer.
-export function atWorkIn({ needs, crew, inCloud = [], rest, scope = "" }) {
+export function atWorkIn({ needs, work = null, crew = null, inCloud = [], rest, scope = "" }) {
   const stopped = [];
-  function note(name, state) {
-    if (!name) return;
-    if (state === "blocked" || state === "waiting") stopped.push([name.toLowerCase(), state]);
-    else if (state === "idle" || state === "done" || state === "shipped") stopped.push([name.toLowerCase(), "waits"]);
+  function note(address, state) {
+    if (state === "error" || state === "blocked") stopped.push([address, "blocked"]);
+    else if (state === "waiting") stopped.push([address, state]);
+    else if (["idle", "done", "shipped", "wrong"].includes(state)) stopped.push([address, "waits"]);
   }
-  for (const agent of crew?.all ?? []) note(agent.name, agent.state);
-  for (const row of inCloud) note(row.name, row.stands);
-  // The sidebar doesn't include HQ in its crew.
-  const hq = terminals().find(isHq);
-  if (hq) note("hq", shownStatus(hq));
-  const fresh = needs && !needs.stale && (needs.at == null || Date.now() - needs.at < STALE_MS),
-    facts = [fresh ? needs.atWork : null, stopped, fresh ? needs.checks : null],
+  const now = Date.now(),
+    fresh = needs && !needs.stale && (needs.at == null || now - needs.at < STALE_MS),
+    agents = work?.agents ?? crew?.all ?? [],
+    cloud = work?.cloud ?? inCloud,
+    sessions = requestOwners(agents, cloud, fresh ? needs.alone : []);
+  for (const { agent, its, row, address } of sessions.choices) {
+    // Even after a namesake closes, its name stays in atWork between turns.
+    if (row) note(`cloud:${row.id}`, row.stands ?? (workingInCloud(row, now) ? "working" : "idle"));
+    // A stop can reach the terminal before the sidebar updates its working row.
+    else if (agent?.state && agent.state !== "working") note(address, agent.state);
+    else if (its) note(address, shownStatus(its));
+  }
+  const facts = [fresh ? needs.atWork : null, stopped, fresh ? needs.checks : null],
     [working, waiting, checks] = rest ? JSON.parse(rest.keep("asked-at-work", JSON.stringify(facts), scope)) : facts;
-  return { atWork: working && new Set(working), stuck: new Map(waiting), checks };
+  return { atWork: working && new Set(working), stuck: new Map(waiting), checks, sessions };
 }
 // Where one stands. One you put away waits for tomorrow, beside what waits for another date. And once it's known who is at work (`atWork`), one whose
 // session isn't has a place of its own, as a pick has a line. The group it goes under is `groupOf` of this.
@@ -178,7 +185,7 @@ export function placeIn(ask, work, now) {
   const its = askGroup(ask, now),
     id = its === "answers" ? "today" : its;
   if (id !== "working") return id;
-  const { atWork, stuck, checks } = work,
+  const { atWork, stuck, checks, sessions } = work,
     checking = isChecked(ask),
     check = checking && checks?.[ask.number];
   if (checking && !check?.has) return "check";
@@ -186,9 +193,10 @@ export function placeIn(ask, work, now) {
   const owner = check?.who === "HQ" ? { by: "hq", at: ask.at } : ask,
     active = atWork && isWorkedOn(atWork, owner, now),
     // Only attribute an unnamed request to HQ within the same window as isWorkedOn.
-    state = stuck?.get(owner.by?.toLowerCase() || (active ? "hq" : null));
+    session = !owner.by && active ? sessions?.hq : sessions?.of(owner),
+    state = stuck?.get(session?.row ? `cloud:${session.row.id}` : session?.address);
   if (state) return checking && state === "waits" ? "check" : state;
-  if (active) return "working";
+  if (active && session !== null) return "working";
   if (checking) return "check";
   return atWork ? "waits" : "unknown";
 }
@@ -266,11 +274,11 @@ const flat = (words) =>
 export const isTitle = ({ said, title }) => !said || ` ${flat(title)} `.includes(` ${flat(said)} `);
 
 // How one stands, before anything is measured: `check` once you did your part, `its` the session on it, `whom` what that's called, `has`
-// what's said of it at its edge, and `who` the session named in that. `sessions` are those that run, by name.
+// what's said of it at its edge, and `who` the session named in that.
 export function standsNow(ask, view, sessions, place, checks) {
   const isAway = !ask.settled && isPutAway(ask),
     check = !ask.settled && isChecked(ask) ? (checks?.[ask.number] ?? {}) : null, // You did your part.
-    its = sessions.get(ask.by),
+    { its, agent, row } = (check?.who === "HQ" ? { its: sessions.hq } : sessions.of(ask)) ?? {},
     whom = ask.stands === "working" && ask.by && !check ? called(ask.by, its?.address) : null, // The only ones that say who.
     waits =
       ask.stands === "next" &&
@@ -287,6 +295,8 @@ export function standsNow(ask, view, sessions, place, checks) {
     isNew: view.looked.isNew(ask),
     isNews: view.looked.isNews(ask),
     its,
+    agent,
+    row,
     project,
     whom,
     waits,
@@ -302,8 +312,7 @@ export function standsNow(ask, view, sessions, place, checks) {
 export const isWritten = (ask, list) =>
   ask.stands === "needs-you" && !ask.settled && list.open.has(ask.number) && !isPutAway(ask);
 // Whether there's a button for what you do about one, which is known before it's drawn.
-export const hasStep = (ask, sessions) =>
-  Boolean(ask.copy || ask.links.length || sessions.has(ask.by) || [...sessions.values()].some(isHq));
+export const hasStep = (ask, sessions) => Boolean(ask.copy || ask.links.length || sessions.of(ask)?.its || sessions.hq);
 
 // What `ask` does and shows past its title. `t` is of the view it's drawn in and `whole` the list's or the board's, where one that's settled
 // goes on from. `words` is how wide its words can be, `facts` are from `standsNow`, and
@@ -424,7 +433,7 @@ export function oneOf(
       ),
       own = its && !isHq(its) ? its : null,
       // With nothing else to press, only HQ knows what it's about.
-      session = own ?? (links.length || ask.copy ? null : [...sessions.values()].find((one) => isHq(one)));
+      session = own ?? (links.length || ask.copy ? null : sessions.hq);
     return [
       ...(isOn ? [did] : []),
       ...(first && !isOn
