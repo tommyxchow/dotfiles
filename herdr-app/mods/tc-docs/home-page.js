@@ -156,12 +156,7 @@ const idOf = (it) => {
   if (!ids.has(it)) ids.set(it, ++made);
   return ids.get(it);
 };
-const NEWS = new Map([
-  [agents, ({ hq, isHeld }) => [hq?.address, isHeld]],
-  [needs, pressedOn],
-  [asked, pressedOn],
-  [board, pressedOn],
-]);
+const PRESSES = new Set([needs, asked, board]);
 function pressedOn({ asks, list, looked, allNeeds, askedAs, requests, held, board, dates }) {
   if (isInBox()) return null;
   return [
@@ -173,7 +168,8 @@ function pressedOn({ asks, list, looked, allNeeds, askedAs, requests, held, boar
   ];
 }
 function newsOf(part, view, minute) {
-  const own = NEWS.get(part)?.(view);
+  if (part !== agents && !PRESSES.has(part)) return null;
+  const own = part === agents ? [view.hq?.address, view.isHeld] : pressedOn(view);
   if (!own) return null;
   const said = [WORK, NEEDS].map((key) => homeData(key)?.at);
   return [...said, view.work?.stale, idOf(view.log.entries), idOf(view.log.asks), minute, view.scope, ...own].join("|");
