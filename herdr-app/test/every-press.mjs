@@ -17,33 +17,37 @@ async function writing(place, panel, before = null, more = {}) {
     { by, kept } = await begins(it, { calm: true, home: panel === "docs", ...more }),
     its = by[panel],
     own = () => by.about(place, its).find(({ id, on }) => on.on_click && id.startsWith("own-")),
-    // On a slow computer what's read in can come after the step that waits for it, and its clock is a real one, which the window's isn't.
-    waits = async () => {
-      await new Promise((done) => setTimeout(done, 15));
-      await it.pass(100);
+    // The activity log arrives in real time. Date.now follows the window's simulated clock.
+    until = async (ready, deadline) => {
+      let found = await ready();
+      while (!found && performance.now() < deadline) {
+        await new Promise((done) => setTimeout(done, 15));
+        await it.pass(100);
+        found = await ready();
+      }
+      return found;
     },
-    opens = async () => {
+    opens = async (deadline) => {
       const row = () => by.about(place, its).find(({ id, on }) => on.on_click && by.ROWS.test(id));
-      for (let n = 0; n < 20 && !own() && !row(); n++) await waits();
-      if (!own() && (await it.press(row()))) for (let n = 0; n < 20 && !own(); n++) await waits();
+      const part = await until(() => own() || row(), deadline);
+      if (part && by.ROWS.test(part.id) && (await it.press(part))) await until(own, deadline);
       await it.pass(400);
     },
     types = async (word) => {
-      await opens();
-      await it.press(own());
-      await it.pass(40);
-      let box = await it.type(word); // Null, with nothing typed, until the keyboard is in it.
-      for (let n = 0; n < 20 && !box; n++) {
-        await waits();
-        if (n % 5 === 4) await it.press(own()); // The press can have come before the box could be pressed.
-        box = await it.type(word);
-      }
+      const deadline = performance.now() + 5000;
+      await opens(deadline);
+      const box = await until(async () => {
+        const target = own();
+        if (!target || !(await it.press(target))) return null;
+        await it.pass(40);
+        return it.type(word); // Null, with nothing typed, until the keyboard is in it.
+      }, deadline);
       assert.ok(box, `${place} has a box to type in`);
       await it.pass(700);
     };
   if (before === "picked")
     for (const id of ["question-row-11", "choice-11-b", "question-row-10", "choice-10-b"]) {
-      await it.press(id);
+      assert.ok(await until(() => it.press(id), performance.now() + 5000), `${id} is there to pick`);
       await it.pass(400);
     }
   if (before === "dropped") {
@@ -97,7 +101,7 @@ export function everyPress(panel, { asBoard = false } = {}) {
             await it.pass(20);
             const isIn = await it.type("w4");
             await it.pass(12_000);
-            await opens().catch(() => {}); // One that's answered can have nothing to open.
+            await opens(performance.now() + 500); // One that's answered can have nothing to open.
             const now = typed(),
               sent = by.got.map(({ text }) => text).join("\n"),
               isAnywhere = (word) => sent.includes(word) || heldIn({ ...kept(), boxes: null }, word).length > 0; // One in a closed box is gone.
