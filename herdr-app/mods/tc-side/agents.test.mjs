@@ -1109,6 +1109,27 @@ test("the sort menu says how the agents are sorted, and a pick in it sorts them"
   assert.deepEqual([Boolean(sort()), groups()], [true, ["api"]]);
 });
 
+test("an empty list under the pointer shows the first background worker Home counts", async () => {
+  const { cx, side, draw } = await agentsPart([]);
+  assert.match(text(draw()), /No agents to show/);
+  host.state.window = { visible: true, active: true };
+  find(draw(), "agents-block").handlers.on_mouse_move({}, cx);
+  host.state.terminals = [{ ...LEFT, status: "working" }];
+  assert.deepEqual(
+    side.agents.forHome().map(({ address }) => address),
+    [LEFT.address],
+  );
+  assert.doesNotMatch(text(draw()), /No agents to show/);
+  assert.ok(find(draw(), `agent-${LEFT.address}`));
+  // From then on it holds as any list does.
+  const second = { ...LEFT, address: "t98", status: "blocked" };
+  host.state.terminals = [second, ...host.state.terminals];
+  assert.ok(find(draw(), `agent-${LEFT.address}`));
+  assert.ok(!find(draw(), "agent-t98"), "a second one waits for the pointer to leave");
+  side.split.still.free(cx);
+  assert.ok(find(draw(), "agent-t98"));
+});
+
 test("while the pointer is on the agents no row changes place, and each still says how it is", async () => {
   const [one, two, three] = [agent("t1", "working"), agent("t2", "working"), agent("t3", "idle", { pinned: true })],
     now = (...list) =>

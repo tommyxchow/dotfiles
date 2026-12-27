@@ -1883,7 +1883,8 @@ export class AgentList {
   // one that went stays until the list lets go.
   asHeld(live, helpers, now) {
     const held = this.still?.of("agents");
-    if (!held || held.byPriority !== live.byPriority) return live;
+    // An empty list has no row to keep under the pointer. Its heading already counts the first arrival.
+    if (!held || held.byPriority !== live.byPriority || (!held.leads.length && !held.rest.length)) return live;
     const here = new Map([...live.leads, ...live.rest].map((item) => [item.agent.address, item]));
     const place = ({ agent, state }) => {
       const { address } = agent,
