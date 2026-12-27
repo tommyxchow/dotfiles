@@ -60,7 +60,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { focused, machines, hc, run, setAgentOrder, window } from "herdr";
+import { focused, machines, hc, run, setAgentOrder, settings, window } from "herdr";
 import { unheard } from "./shared/lists.js";
 import { inDraw, isDrawing, onceADraw, read, shared, spaces, terminals, write } from "./shared/one-read.js";
 import { whoWords } from "./shared/names.js";
@@ -1071,6 +1071,17 @@ export class AgentList {
       .map(lights(t, SHIPPED, { radius: nested(lookOf(t).corner, PRESS_X) }))
       .hover((s) => s.text_color(t.foreground))
       .on_click((_e, cx) => this.openShipped(cx))
+      .role("button")
+      .tab_index(0)
+      .focus((s) => s.bg(t.selected))
+      .on_key_down((e, cx) => {
+        if (e.is_held) return;
+        if (e.key === "enter" || e.key === "space") return this.openShipped(cx);
+        if (e.key === "down") this.cards.now(SHIPPED, cx);
+        else if (e.key === "escape" && this.cards.on === SHIPPED) this.cards.hide(cx);
+        else return;
+        cx.stop_propagation();
+      })
       .accessibility_label(`${shipped} shipped today`)
       .child(figures(shipped, TEXT))
       .child(stateMark(t, "shipped"));
@@ -1089,11 +1100,17 @@ export class AgentList {
   // The card on what shipped today, over `el`.
   shippedOver(t, id, el, how = {}) {
     const { cards, shipped } = this,
+      viewport = globalThis.window?.viewport_size?.().width,
+      width = viewport ? Math.min(SHIPPED_WIDTH, Math.floor(viewport / (settings().zoom ?? 1)) - 32) : SHIPPED_WIDTH,
       nth = cards.openingOf(id),
       kept = (name, value) => cards.asOpened(id, name, value);
     const content = () => {
-      const it = kept("shipped", shipped.opened(t, this.work.log, nth));
+      // Keep both the choices and the work of picking them to the opening draw.
+      const snapshot = kept("shipped", {}),
+        it = (snapshot.card ??= shipped.opened(t, this.work.log, nth, width));
       return shippedCard(t, it, {
+        width,
+        thumb: (picture) => shipped.copyOf(picture, t),
         drawn: shipped.copyOf(it.picture, t),
         pair: shipped.pairOf(it.sides, t),
         day: kept("day", this.day?.is ?? null),
@@ -1111,7 +1128,7 @@ export class AgentList {
         },
       });
     };
-    return cards.card(id, t, el, content, { beside: true, width: SHIPPED_WIDTH, ...how });
+    return cards.card(id, t, el, content, { beside: true, width, ...how });
   }
   // What today is beside the days before it, by the timer and never in a draw, since it goes through a week of the log. Again only once
   // something shipped, the log was read or it's another day.

@@ -15,9 +15,8 @@ const LONG = 60,
 // As many points as a glance takes in, and sentences where there's no list.
 const POINTS = 3,
   SENTENCES = 2;
-// How many letters fit on the two lines a point has on the narrowest card, and on the three of a sentence.
-const POINT = 92,
-  SENTENCE = 140;
+// How many letters fit on the three lines of a sentence on the narrowest card.
+const SENTENCE = 140;
 
 // How the work got there rather than what it is: commits, pushes, CI, installs, branches, and where a picture or plan is.
 const HOW =
@@ -28,7 +27,7 @@ const CHECKED =
   /^(?:I|I'm|I've|I'll|Nobody|My|No test)\b|\bprivate window\b|\bveto\b|\breal (?:mouse|window)\b|\buntried\b|\b(?:on|for) a (?:real )?Mac\b|\bis live\b/i;
 // That it was checked, and what that found on the way. In a list of what changed that's no news. As a sentence it can be why something isn't live.
 const FOUND =
-  /^(?:and |but |so )?(?:(?:the|a|an|its|my|both|all|every|each|one|two|new|final|last|fresh) )*(?:reviews?|reviewers?|critics?|tests?|checks?)\b(?: of [\w' -]{1,30}?)? (?:(?:has|have|now|also|then|still|again) )*(?:caught|found|came|named|confirmed|pass(?:es|ed)?|ran|runs?|covers?|makes?|made|compares?|says?|said|(?:is|are|was|were) (?:green|clean|done|fixed|run))\b/i;
+  /^(?:and |but |so )?(?:(?:the|a|an|its|my|both|all|every|each|one|two|\d+|new|final|last|fresh|local|independent|code) )*(?:reviews?|reviewers?|critics?|tests?|checks?)\b(?: of [\w' -]{1,30}?)? (?:(?:has|have|now|also|then|still|again|all) )*(?:caught|found|raised|came|named|confirmed|pass(?:es|ed)?|failed|ran|runs?|covers?|makes?|made|compares?|says?|said|(?:is|are|was|were) (?:green|clean|done|fixed|run))\b/i;
 const isAside = (words) => isHow(words) || CHECKED.test(words);
 
 // The words a line of Markdown shows, without a commit or a link in brackets after what it's about. What's between two of those is
@@ -207,8 +206,10 @@ function blocks(markdown) {
         out.push((open = { under: names || under, items: [] }));
       }
       open.items.push(item[1]);
-    } else if (open?.items && /^\s{2,}/.test(line)) continue; // What an item goes on to say.
-    else if (open?.text) open.text += ` ${words}`;
+    } else if (open?.items && /^\s{2,}/.test(line)) {
+      // A wrapped sentence belongs to its opening, a nested list doesn't.
+      if (!ITEM.test(words)) open.items[open.items.length - 1] += ` ${words}`;
+    } else if (open?.text) open.text += ` ${words}`;
     else out.push((open = { under, text: words, first: !out.length }));
   }
   return out;
@@ -229,6 +230,9 @@ export function whole(words, most) {
   return ends.length ? words.slice(0, ends.at(-1)) : words;
 }
 
+const unfinished = (words) =>
+  quoting(words) || /(?:…|\.{3}|[:,;]|\b(?:when|if|while|because|unless|and|but|with|the|to))$/i.test(words);
+
 // "**Section arrows** turn from right to down" as what it's about and what it says of it. A bold sentence stands by itself.
 function point(item) {
   // What's right against the bold is the end of its last word, as in "**Home**'s cards".
@@ -237,19 +241,46 @@ function point(item) {
     rest = said(bold ? after : item).replace(/^[:.]\s*/, "");
   if (/^[a-z]?\.?$/.test(lead) && bold) return null; // A choice behind its letter.
   const [first = ""] = sentences(rest);
+  if (FOUND.test(`${bare(lead)} ${first}`.trim())) return null;
   if (/[.!?]$/.test(lead) && lead.split(" ").length > 2) {
     if (isHow(lead) || FOUND.test(lead)) return null;
     // "It says the same as before" says nothing by itself, so it has what comes after it too, or isn't there.
     if (!POINTS_BACK.test(lead)) return { lead: bare(lead), words: "" };
-    return !first || isAside(first) || FOUND.test(first) || quoting(first)
-      ? null
-      : { lead, words: whole(bare(first), Math.max(PART, POINT - lead.length)) };
+    return !first || isAside(first) || FOUND.test(first) || unfinished(first) ? null : { lead, words: bare(first) };
   }
-  if (!first || isHow(lead) || isAside(first) || (!lead && FOUND.test(first)) || quoting(first)) return null; // Words quoted at length have their end in another sentence.
+  if (!first || isHow(lead) || isAside(first) || FOUND.test(first) || unfinished(first)) return null;
   return {
     lead: /^[:.]/.test(after) || /[:.]$/.test(lead) ? `${bare(lead)}:` : lead,
-    words: whole(bare(first), POINT - lead.length),
+    words: bare(first),
   };
+}
+
+// A single sentence has no title over it to explain "it", and no room for a list of checks.
+// Read from the original words: a headline may already have lost the condition at its end.
+export function shippedWords(markdown, { request = false } = {}) {
+  if (!markdown) return "";
+  for (const block of blocks(markdown)) {
+    if (ASIDE.test(block.under)) continue;
+    for (const line of block.items ?? [block.text]) {
+      // The second sentence of a review bullet describes the finding, not a separate change.
+      const parts = sentences(said(line));
+      if (block.items && (FOUND.test(parts[0]) || /^(?:checks?|tests?|reviews?):/i.test(parts[0]))) continue;
+      for (const sentence of parts) {
+        if (
+          // "I" and "my" in the request are the reader's words, not the builder reporting back.
+          (request ? sentence.includes(" ") && !isHow(sentence) : says(sentence) && !isAside(sentence)) &&
+          !FOUND.test(sentence) &&
+          !POINTS_BACK.test(sentence) &&
+          !WORK.test(sentence) &&
+          !unfinished(sentence) &&
+          !/^[a-z]+(?:\([^)]*\))?!?:|^[-\w]+\/\S+|https?:\/\//.test(sentence) &&
+          !/^(?:checks?|tested|also|reviews?):/i.test(sentence)
+        )
+          return sentence;
+      }
+    }
+  }
+  return "";
 }
 
 // What went wrong, as what was pushed when it did, since its own words don't say why: a line for each commit's subject in the log, and

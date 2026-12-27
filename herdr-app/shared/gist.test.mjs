@@ -3,10 +3,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import { loadMod } from "../test/fake-host.mjs";
+import { kids, loadMod, style, text, theme } from "../test/fake-host.mjs";
 import { under } from "../test/under.mjs";
 
-const { gistOf, isStatus } = await loadMod("../shared/gist.js");
+const { gistOf, isStatus, shippedWords } = await loadMod("../shared/gist.js");
 const of = (report, entry = {}) =>
   gistOf({ kind: "shipped", title: "Logged", more: "", report: "a.md", ...entry }, report);
 const said = ({ title, says }) => [title, ...says];
@@ -58,7 +58,10 @@ What moves now
 Checks: ran the tests.
 - **Not this** since it's under the checks.`);
   assert.deepEqual(points, [
-    { lead: "Section arrows", words: "turn from right to down in the same time as their rows" },
+    {
+      lead: "Section arrows",
+      words: "turn from right to down in the same time as their rows, and turn back cleanly if you press again halfway",
+    },
     { lead: "Folders:", words: "they tip open as their files slide in" },
     { lead: "The count opens the pile", words: "" },
   ]);
@@ -123,6 +126,62 @@ test("a point says something by itself or isn't there, and what a review or a te
     kept[1],
   ]);
   assert.equal(points("**Reviews** open in Changes.", two[1])[0].lead, "Reviews", "the thing with that name is news");
+  assert.deepEqual(
+    points(
+      "**The final review** caught a bad link.",
+      "**The tests** passed.",
+      "**The layout** now stays still when you open a folder,\n  even when the last filename takes two lines and the list scrolls. Another sentence.",
+      "**Tabs** keep your place.",
+    ),
+    [
+      {
+        lead: "The layout",
+        words:
+          "now stays still when you open a folder, even when the last filename takes two lines and the list scrolls",
+      },
+      { lead: "Tabs", words: "keep your place" },
+    ],
+  );
+});
+
+test("a point on a narrow card keeps the condition at the end, with the bullet in its own column", async () => {
+  const { gistLines } = await loadMod("../shared/gist-view.js");
+  const gist = of(`The list remembers what was open.
+
+- **Folders** stay open after you return to the same page, but only if you left them open on this computer.
+- **Tabs** keep their names.`);
+  const [list] = gistLines(theme(), "open", gist, { room: 175, column: 22 });
+  assert.equal(style(kids(list)[0], "ml"), -22);
+  assert.equal(style(kids(kids(list)[0])[0], "w"), 22);
+  assert.match(text(list), /only if you left them open on this computer/);
+  assert.doesNotMatch(text(list), /…/);
+});
+
+test("shipped sentences skip housekeeping, unfinished quotes and missing endings", () => {
+  assert.equal(
+    shippedWords(`- **The review caught a real bug.** One line without a title would have stopped the whole log.
+- **Checks passed.** Only Windows has run the suite.
+- **Home** opens on the last list you used.`),
+    "Home opens on the last list you used.",
+  );
+  for (const line of [
+    "All 83 tests passed.",
+    "The final review raised two concerns.",
+    "The local checks all passed.",
+    "Checks: all passed.",
+    "When you reopen the folder,",
+    "The list stays open…",
+    "The list stays open if",
+    "style(nav): fix the menu",
+    'The first tab says "New.',
+  ])
+    assert.equal(shippedWords(line), "", line);
+  assert.equal(shippedWords("Reviews open in Changes."), "Reviews open in Changes.");
+  assert.equal(
+    shippedWords("I want Home to remember my last tab. Checks passed.", { request: true }),
+    "I want Home to remember my last tab.",
+  );
+  assert.equal(shippedWords("Restore tabs", { request: true }), "Restore tabs");
 });
 
 test("commits in a row, or a long run of anything, never hold it up", () => {

@@ -170,6 +170,8 @@ export const PARTS = {
     "activity-all": "Activity in the sidebar: all",
     "activity-*": "Activity in the sidebar: a row",
     "shipped-card-more": "What shipped: more",
+    "shipped-requests": "What shipped: requests on Home",
+    "shipped-try": "What shipped: open the oldest step to try",
     "shipped-picture": "What shipped: the picture, open it large",
     "enlarge-shipped-picture": "What shipped: the picture, open it large",
     "enlarge-pair-*": "What shipped: a before or an after, open it large",
