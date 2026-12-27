@@ -18,6 +18,7 @@ import {
   saidNow,
 } from "../../test/fake-host.mjs";
 import { homePage, later } from "../../test/home-pages.mjs";
+import { ringsIn } from "../../test/rings.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
 import { looseIn } from "../../test/loose-ends.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -5100,6 +5101,35 @@ test("a blocked worker stays in the other lane notice until its row can appear",
   assert.equal(page.at("agents-elsewhere"), null);
 });
 
+test("without steps the ring belongs to the status, outside all five step columns", async () => {
+  const agents = [
+      agent("nav", "working", { steps: null }),
+      agent("tax", "working", { steps: stepsOf({ now: "plan" }) }),
+    ],
+    page = await mod({ page: "agents", ...shared(CLEAR, work(agents), projects(["shop", "billing"])) });
+  page.click("agents-view-steps");
+  for (const grouped of [false, true]) {
+    if (grouped) page.click("agents-by-project");
+    for (const width of [1490, 900, 640, 390]) {
+      page.docs.width = width;
+      const row = page.at("work-nav"),
+        plan = page.at("work-tax");
+      assert.equal(ringsIn(row), 1);
+      assert.equal(find(row, "steps-nav"), null);
+      assert.ok(find(plan, "here-tax-plan"));
+      if (width === 390) {
+        assert.equal(text(find(row, "status-block-nav")), "Working");
+        assert.equal(text(find(plan, "status-block-tax")), "Plan");
+      } else {
+        const span = kids(row).find((el) => text(el) === "No steps");
+        assert.ok(span);
+        assert.equal(ringsIn(span), 0, `no ring under Plan or any other heading at ${width}`);
+        assert.ok(findAll(row, (el) => text(el) === "Working" && ringsIn(el) === 1).length);
+      }
+    }
+  }
+});
+
 test("only Steps takes the wide pane, sharing it between the session, aligned steps and Now", async () => {
   const page = await mod({
       page: "agents",
@@ -5152,6 +5182,37 @@ test("a worktree's project arriving moves nobody under the pointer, then updates
     handlers.on_hover(false, page.cx);
     assert.ok(page.drew() > before, view);
     assert.deepEqual(order(), ["notes", "nav"], view);
+  }
+});
+
+test("the table keeps Needs you first and adds the current step only where it fits", async () => {
+  const { stepsFor } = await loadMod("tc-side/pipeline.js"),
+    agents = [
+      agent("cart", "blocked"),
+      agent("tax", "blocked", { steps: stepsOf({ now: "review" }) }),
+      agent("ask", "blocked", { steps: null }),
+      agent("again", "blocked", { steps: stepsOf({ now: null }) }),
+      agent("back", "blocked", { steps: stepsFor(null, { label: "shipped,build" }) }),
+      agent("nav", "working"),
+    ],
+    page = await mod({ page: "agents", width: 1490, ...shared(CLEAR, work(agents)) });
+  page.click("agents-view-table");
+  for (const grouped of [false, true]) {
+    if (grouped) page.click("agents-by-project");
+    page.docs.width = 1490;
+    const row = (id) => text(page.at(`work-${id}`));
+    assert.match(row("cart"), /Needs youBuild$/);
+    assert.match(row("back"), /Needs youBuild$/);
+    assert.match(row("tax"), /Needs youReview$/);
+    assert.match(row("nav"), /WorkingBuild$/);
+    for (const id of ["ask", "again"]) assert.match(row(id), /Needs you$/);
+    const order = () => findAll(page.at("section-table"), (n) => n.elementId?.startsWith("name-")).map(text);
+    page.click("agents-sort-step");
+    assert.deepEqual(order(), ["Tax", "Cart", "Back", "Ask", "Again", "Nav"]);
+    page.click("agents-sort-step");
+    assert.deepEqual(order(), ["Ask", "Again", "Cart", "Back", "Tax", "Nav"]);
+    page.docs.width = 390;
+    assert.match(row("cart"), /Needs you$/);
   }
 });
 

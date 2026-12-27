@@ -53,22 +53,15 @@ const NAME_LEAST = 90; // As in the sidebar.
 const MEDIUM = 1.04; // How much wider the weight of a name is than plain words, as in answers.js.
 const AFTER_STEPS = 16; // Between the last column and how it stands, so the two don't touch.
 // A mark under each of the table's columns, joined. A skipped one says why on hover, Shipped what CI came to, and the one it's at how long it's been. With no step known it says so,
-// since five empty marks would read as none of them done, beside its state's mark. That's the one place on a row with that mark, so an agent has one ring.
+// since five empty marks would read as none of them done. Its state's mark goes with its words, clear of all five headings.
 const stepsOf = (t, row, step, now) =>
   !row.steps
     ? h_flex()
         .w(STEPS.length * step)
         .flex_none()
-        .gap(6)
+        .justify_center()
         .items_center()
         .text_color(t.dim)
-        .child(
-          h_flex()
-            .w(ICON)
-            .flex_none()
-            .justify_center()
-            .children([stateMark(t, row.state)].filter(Boolean)),
-        )
         .child("No steps")
     : stepColumns(t, row.id, row.steps, now, step, {
         tall: 20,
@@ -94,6 +87,23 @@ function line(t, row, columns, table, room, clicks) {
     cut = whole(full, LEAD * MEDIUM, own),
     where = cut && row.place ? row.place : row.where;
   const quiet = columns.who > 0 ? t.muted : color === t.muted ? t.dim : color;
+  // Use the space before Now, or under the app icon on a narrower row, without shortening either line.
+  const mark = table && !row.steps && stateMark(t, row.state);
+  const marked = (words) =>
+    mark
+      ? h_flex()
+          .items_center()
+          .gap(8)
+          .child(
+            h_flex()
+              .ml(-ICON - 8)
+              .w(ICON)
+              .flex_none()
+              .justify_center()
+              .child(mark),
+          )
+          .child(words.flex_1().min_w(0))
+      : words;
   return pressable(t, `work-${row.id}`, h_flex(), (cx) => clicks.press(row, cx, goTo))
     .h(TABLE_ROW)
     .when(room >= 1200, (el) => el.border_b(1).border_color(lookOf(t).rule))
@@ -153,7 +163,8 @@ function line(t, row, columns, table, room, clicks) {
                   .truncate()
                   .text_color(quiet)
                   .map(tipOn(t, `under-${row.id}`, whole(under, TEXT, own)))
-                  .child(under),
+                  .child(under)
+                  .map((words) => (columns.who ? words : marked(words))),
               ),
             ),
         ),
@@ -172,13 +183,14 @@ function line(t, row, columns, table, room, clicks) {
       e.child(
         div()
           .id(`now-${row.id}`)
-          .ml(AFTER_STEPS)
-          .flex_1()
-          .min_w(0)
           .truncate()
           .text_color(color)
           .map(tipOn(t, `now-${row.id}`, whole(who, TEXT, columns.who - AFTER_STEPS)))
-          .child(who),
+          .child(who)
+          .map(marked)
+          .ml(AFTER_STEPS)
+          .flex_1()
+          .min_w(0),
       ),
     );
 }

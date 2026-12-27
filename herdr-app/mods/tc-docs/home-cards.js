@@ -16,7 +16,7 @@ import { textPx, wordLines } from "./shared/lines.js";
 import { inOnly, placeOf, projectOf } from "./shared/projects.js";
 import { TEXT, lookOf } from "./shared/look.js";
 import { HELD, isStill, lifted, lit } from "./shared/motion.js";
-import { CHECKED_MS, STEPS_H, middleOf, stepLine, whenOf, whereIn } from "./shared/steps-view.js";
+import { CHECKED_MS, STEPS_H, middleOf, stepLine, whenOf } from "./shared/steps-view.js";
 import { LIVE, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { WALK, character } from "./characters.js";
 import { reaches } from "./shared/figure.js";
@@ -36,6 +36,7 @@ import {
   projectButton,
   section,
   startButton,
+  stepBesideState,
 } from "./home-parts.js";
 import {
   AGENT_GAP,
@@ -60,8 +61,6 @@ const ARRIVED = { duration: 150, easing: "ease-out", delay: CHECKED_MS + 450 };
 
 // ---- the agent on its steps
 
-// What it says beside itself with nothing known of its work, where five empty marks would read as none of them done.
-const NOTHING = { name: "" };
 const BESIDE = 9; // Between it and the words, which an animal is a little wider than its square toward.
 const CLEAR = 3; // Between its feet and the mark, which can stand a px over the line's box, or an × reads as part of them.
 
@@ -74,7 +73,7 @@ function walk(t, agent, room, view) {
     at = !steps ? 0 : now < 0 ? steps.length - 1 : now,
     stand = (steps ? STEPS_H + CLEAR : 0) - under,
     middle = middleOf(at, room);
-  const { name } = (steps && whereIn(steps, state)) || NOTHING; // At it again after it shipped: its state is at the card's top.
+  const name = stepBesideState(agent);
   // It stands over the middle of its step's mark, and within the card at both ends. Its words go ahead of it on the last step, and wherever they don't fit after it.
   const x = Math.round(Math.max(0, Math.min(room - size, middle - size / 2))),
     ahead = x + size + BESIDE + textPx(name, SMALL) > room,
@@ -88,7 +87,7 @@ function walk(t, agent, room, view) {
       .gap(4)
       .text_size(SMALL)
       .whitespace_nowrap()
-      .children(on ? [div().font_medium().text_color(t.foreground).child(name)] : []);
+      .children(on && name ? [div().font_medium().text_color(t.foreground).child(name)] : []);
   return div()
     .relative()
     .w(room)

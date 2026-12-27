@@ -11,6 +11,8 @@ import { lights, lit, shy } from "./shared/motion.js";
 import { openMenu } from "./shared/open-menu.js";
 import { inRepo, projectOf, showOnly } from "./shared/projects.js";
 import { EVERYDAY } from "./shared/lanes.js";
+import { whereOf } from "./shared/steps.js";
+import { whereIn } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
 import { GROUPS, groupOf, headColor, headed, stateName } from "./shared/work-states.js";
 import { LEAD, REACH } from "./home-style.js";
@@ -57,6 +59,12 @@ export const agentProject = (agent) => (agent.heldProject === undefined ? projec
 // Match the count in agentsLine while a finished turn stays under Finished after it's been read.
 export const onAgents = (agent) =>
   agent.state === "idle" && agent.group === "done" ? { ...agent, state: "done" } : agent;
+
+// Cards and the table already say the state. A current step still counts if Shipped belongs to an earlier turn.
+export function stepBesideState({ steps, state }) {
+  const at = steps?.some(({ at }) => at === "now") ? whereOf(steps) : whereIn(steps, state);
+  return at && at.name !== stateName(state) ? at.name : "";
+}
 
 // Use the same project as the picker. Keep unassigned work last in either direction.
 export function byProject(agents, of, down = false) {

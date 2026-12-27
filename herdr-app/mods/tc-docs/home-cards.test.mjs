@@ -282,11 +282,29 @@ test("a card opened after a turn has that turn's last words, which the page wasn
   }
 });
 
-test("one at it again after its work shipped says that, and doesn't call itself shipped", async () => {
+test("Shipped is said once on the face, keeping real titles and a new step after shipping", async () => {
   const steps = stepsOf({ done: ["build", "shipped"] }),
-    page = await home([agent("again-on-it", "working", { steps }), agent("rests-now", "shipped", { steps })]);
+    page = await home([
+      agent("again-on-it", "working", { steps }),
+      agent("blue", "shipped", { steps, name: "Blue", since: null }),
+      agent("label", "shipped", { steps, task: "Shipped" }),
+      agent("resumed", "shipped", { steps: stepsOf({ now: "build", done: ["shipped"] }) }),
+      agent("active", "working", { steps: stepsOf({ now: "build", done: ["shipped"] }) }),
+    ]);
   assert.equal(text(walker(page, "again-on-it")) + text(page.at("ahead-again-on-it")), "");
-  assert.equal(text(page.at("ahead-rests-now")), "Shipped");
+  for (const grouped of [false, true]) {
+    if (grouped) page.click("agents-by-project");
+    for (const width of [1490, 390]) {
+      page.docs.width = width;
+      const face = page.at("face-blue");
+      assert.equal(text(face).match(/Shipped/g)?.length, 1, text(face));
+      assert.ok(find(face, "step-blue-shipped"));
+      assert.equal(text(page.at("title-label")), "Shipped");
+      assert.equal(text(page.at("step-resumed")), "Build");
+      assert.equal(text(page.at("step-active")), "Build");
+    }
+  }
+  assert.match(text(page.opened("blue")), /PlanBuildReviewUATShipped/);
 });
 
 test("one agent has one ring at most on Home and in each view of Agents, whatever it's at", async () => {

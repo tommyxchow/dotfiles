@@ -12,12 +12,12 @@ import { textPx } from "./shared/lines.js";
 import { LEAD_TALL, ICON, TEXT, lookOf, shortCorner } from "./shared/look.js";
 import { lightsWords, lit } from "./shared/motion.js";
 import { EVERYDAY } from "./shared/lanes.js";
-import { sinceOf, whereIn } from "./shared/steps-view.js";
+import { sinceOf } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
 import { isLoud, taskWords, whoWords } from "./shared/names.js";
 import { inLine, namesOf } from "./shared/who.js";
 import { stateMark, stateName, stateWords } from "./shared/work-states.js";
-import { agentProject, goTo, groupHeading, inGroups, pressable, section } from "./home-parts.js";
+import { agentProject, goTo, groupHeading, inGroups, pressable, section, stepBesideState } from "./home-parts.js";
 import { LEAD, SMALL } from "./home-style.js";
 
 const TALL = 36,
@@ -42,7 +42,7 @@ const doing = (row) => {
 // How it stands, in the order the cards have, and then how far it's got: a hundred for each state, and its step on top.
 const STATES = ["idle", "done", "shipped", "next", "waiting", "working", "wrong", "blocked"];
 const standing = ({ steps, state }) =>
-  STATES.indexOf(state) * 100 + (whereIn(steps, state) ? steps.findIndex(({ at }) => at === "now") + 1 : 0);
+  STATES.indexOf(state) * 100 + (steps?.findIndex(({ at }) => at === "now") ?? -1) + 1;
 
 // `by` is what a column sorts by, null where a row has nothing there, and `down` whether its most comes first. `px` is how wide it is, and the
 // ones with `grow` share what's left. `from` is the least room it's there from, and `lead` stands off a number before it.
@@ -209,10 +209,10 @@ const CELLS = {
       : div(),
   // Its state in the words its card has, and then its step.
   step: (t, row, column) => {
-    const at = row.state === "blocked" ? null : whereIn(row.steps, row.state),
+    const name = stepBesideState(row),
       loud = row.state === "blocked" || row.state === "wrong",
       says = stateName(row.state) ?? "",
-      step = at && at.name !== says && textPx(`${says}  ${at.name}`, TEXT) <= column.wide - ICON - 6 ? at.name : "";
+      step = name && textPx(`${says}  ${name}`, TEXT) <= column.wide - ICON - 6 ? name : "";
     return h_flex()
       .min_w(0)
       .gap(6)
