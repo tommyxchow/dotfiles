@@ -5118,8 +5118,38 @@ test("a request says the project its session is in", async () => {
       ...shared(CLEAR, work()).shared,
       ...projects(["shop", "billing"], null, { names: { export: "billing" } }),
     },
-    page = await mod({ shared: its, asked: [want(1, "working", 2 * HOUR, { by: "export" })] });
+    page = await mod({
+      shared: its,
+      asked: [want(1, "working", 2 * HOUR, { by: "export" }), want(2, "live", 2 * HOUR, { by: "export" })],
+    });
   assert.match(text(page.at("asked-1")), /^Ask 1Export in billing\d/);
+  page.click("asked-group-finished");
+  assert.match(text(page.at("asked-2")), /in billing/);
+  page.click("asked-2");
+  assert.equal(text(page.at("asked-2")).match(/in billing/g)?.length, 1);
+});
+
+test("a finished change says its project whole beside a long name, and gives the name what its title leaves", async () => {
+  const noon = new Date(2026, 11, 24, 12).getTime(),
+    by = "customer-email-verification-run-for-every-country-we-send-to",
+    its = { ...shared(CLEAR, work()).shared, ...projects(["shop", "billing"]) },
+    row = async (title) => {
+      const page = await mod({
+        shared: its,
+        now: noon,
+        entries: [{ ...tookIn(10, noon - 1), title, by, repo: "billing" }],
+        width: 1100,
+      });
+      if (!page.at("landed-went-10")) page.click("asked-group-finished");
+      const whom = findAll(page.at("landed-went-10"), (el) => style(el, "max_w") && kids(el).length === 2)[0],
+        [name, place] = kids(whom);
+      assert.match(text(name), /^Customer email/);
+      assert.equal(text(place), "in billing");
+      assert.ok(style(name, "truncate") && !style(place, "truncate"), "only the name is cut");
+      return style(whom, "max_w");
+    };
+  assert.equal(await row("A title that takes all the room there is, ".repeat(5)), 220);
+  assert.ok((await row("Short")) > 220);
 });
 
 test("with a project shown that has no agents, Home says it's only there that none run", async () => {

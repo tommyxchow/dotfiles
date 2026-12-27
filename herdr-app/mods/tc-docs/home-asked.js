@@ -23,7 +23,7 @@ import { LEAD_TALL, ROW, TEXT } from "./shared/look.js";
 import { foldArrow, putOut, shy, windowTall } from "./shared/motion.js";
 import { AFTER_MS, undoEnds } from "./shared/undo-time.js";
 import { headColor, stateMark } from "./shared/work-states.js";
-import { placeOf } from "./shared/projects.js";
+import { inRepo, placeOf } from "./shared/projects.js";
 import { rowsIn } from "./shared/row-views.js";
 import { answerOf, foldedSmall, isSmall, smallSays } from "./shared/small.js";
 import { asksFor } from "./shared/stalls.js";
@@ -484,12 +484,13 @@ function drawn(whole, view, cx, rows = null) {
   // What a row says while it's shut, and how much room that leaves its words.
   const factsOf = (ask) => {
     const now = standsNow(ask, view, sessions),
-      { isYours, isAway, isNews, project, who, has } = now,
+      { isYours, isAway, isNews, project, who } = now,
       isOpen = list.open.has(ask.number),
+      place = placeIn(ask, by.atWork, Date.now()),
+      has = groupOf(place) === "finished" ? placeOf(project) : now.has,
       // At the edge too, right before since when. Open, the line over what came of it says it, so its title has that room.
       fits = has && !isOpen && words >= WHOM_AT,
       hasPx = fits ? Math.min(WHOM_MOST, namedPx(has, who)) : 0,
-      place = placeIn(ask, by.atWork, Date.now()),
       when = isTimed ? clock(ask.asked) : edgeOf(ask, place, isNews), // At the edge, as when a thing shipped is, till the arrow takes its place.
       last = isTimed ? OPENS : Math.max(whens, textPx(when, TEXT)),
       // The dot stands right before the time, and what's over is before the dot, so a name is where it is with no dot.
@@ -510,6 +511,7 @@ function drawn(whole, view, cx, rows = null) {
       own = isNews ? (words - ends - NEW - 8) / MEDIUM : words - ends;
     return {
       ...now,
+      has,
       isTurn: place === "waits",
       came,
       stands:
@@ -710,7 +712,10 @@ function drawn(whole, view, cx, rows = null) {
     const id = `landed-${ship.id}`,
       has = isHq(ship.by) ? null : ship.by,
       when = clock(went), // It's always of today.
-      whom = has && words >= WHOM_AT ? called(has) : null;
+      [name, place] = words >= WHOM_AT ? [has ? called(has) : "", inRepo(ship)] : ["", ""],
+      whom = [name, place].filter(Boolean).join(" "),
+      // More where a short title leaves it.
+      most = Math.max(WHOM_MOST, words - drawnPx(title, LEAD) - Math.max(whens, drawnPx(when, TEXT)) - 2 * 8);
     if (t === whole)
       sizes.push({
         inset: WORDS,
@@ -743,7 +748,19 @@ function drawn(whole, view, cx, rows = null) {
             .text_color(t.muted)
             .child(title),
         )
-        .children(whom ? [div().max_w(WHOM_MOST).flex_none().truncate().text_color(t.dim).child(whom)] : [])
+        .children(
+          whom
+            ? [
+                h_flex()
+                  .max_w(most)
+                  .flex_none()
+                  .gap(textPx(" ", TEXT))
+                  .text_color(t.dim)
+                  .children(name ? [div().min_w(0).truncate().child(name)] : [])
+                  .children(place ? [div().flex_none().whitespace_nowrap().child(place)] : []), // Whole, however long the name.
+              ]
+            : [],
+        )
         .child(h_flex().min_w(whens).justify_end().flex_none().text_color(t.dim).child(when)),
     ];
   };
@@ -803,7 +820,7 @@ function drawn(whole, view, cx, rows = null) {
     if (rows && ask.ship)
       return [
         rows.row(t, `landed-${ask.ship.id}`, (t) => v_flex().children(landed(ask, t)), {
-          look: JSON.stringify([ask, words, whens]),
+          look: JSON.stringify([ask, words, whens, inRepo(ask.ship)]),
           tall: LINE + 2 * PAD,
         }),
       ];
