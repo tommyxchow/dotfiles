@@ -895,6 +895,31 @@ test("Send on a question's own page goes with the pick and the choices it shows,
   assert.deepEqual([letter, says, goes], ["a", name, true]);
 });
 
+test("a retained Tour Send can't confirm a newly drawn note for the same choice", async () => {
+  globalThis[Symbol.for("tc.handed")]?.clear();
+  const page = await walk({ asks: () => [loose()] }),
+    { tell, told } = await loadMod("../shared/tell.js"),
+    { NEEDS } = await loadMod("../shared/home-data.js"),
+    show = (note) => {
+      const item = structuredClone(LOOSE_ITEM);
+      Object.assign(item.answer, { picked: "a", note, draft: note });
+      tell(NEEDS, { ...told(NEEDS), items: [item] });
+      page.draw();
+      page.docs.writing.follow(page.cx);
+      return page.at("answers-send").handlers.on_click;
+    },
+    old = show("Only Friday"),
+    current = show("Only Monday");
+  page.docs.answers.turnedAt = 0;
+  old({}, page.cx);
+  assert.deepEqual(page.pressed(), []);
+  current({}, page.cx);
+  assert.deepEqual(
+    page.pressed().map(({ letter, note }) => [letter, note]),
+    [["a", "Only Monday"]],
+  );
+});
+
 test("a second Enter sends nothing on the question that just came up, and the page has the keyboard there", async () => {
   const next = { ...loose(), id: "question 6||", number: "6", key: "6||" },
     page = await walk({ asks: () => [loose(), next] }),

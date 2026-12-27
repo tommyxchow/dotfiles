@@ -80,6 +80,18 @@ export const heardOf = (needs, id) => needs?.held?.[id] ?? needs?.heard;
 // that one in the Inbox. `letter` is the pick from now on, or null for none, `name` that choice's words, `note` your words as the card has them, and `chat` a promise of who a Send is
 // for (`chatAt` in deliver.js).
 export const HOME_ANSWERS = "tc.home.answers";
+// tell.js hands the very same object to whichever sidebar takes it. Keep the card it came from only as
+// long as that press: a doc can keep its key while its recipient, question or choices change.
+export const homeCards = (globalThis[Symbol.for("tc.home.cards")] ??= new WeakMap());
+export const cardOf = ({ at, to, ask, read, options, comments }) =>
+  JSON.stringify([at, to, ask?.path, ask?.title, read, options, comments]);
+// The sidebar's last known choice and the last pick on each version of the card.
+// Another window may still be showing an older version under the same id.
+export const homePicks = (globalThis[Symbol.for("tc.home.picks")] ??= new Map());
+export function homePick(id) {
+  if (!homePicks.has(id)) homePicks.set(id, { picked: undefined, last: new Map() });
+  return homePicks.get(id);
+}
 // What's typed in a box there isn't one of these but written down (written-down.js), and both are taken in the order of their `at`. A page from before
 // that, on 12/26, has them here, as { id, words, had, ask, read, at }.
 // Or { id, aside, at } to set that question aside, or with `aside` false to take it back (at-rest.js).

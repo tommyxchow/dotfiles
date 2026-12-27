@@ -1825,12 +1825,24 @@ export class Answering {
       const [doc] = going.comments;
       return isHere ? this.commentsGone(going) : this.sendComments(doc, cx, doc.list.map(wayOf), to);
     }
-    const group = this.now().find((one) => one.id === id && one.to?.address === was.at),
+    // The saved question survives a reload, but a waiting answer has no record of
+    // which comments went with it. Where there are any, leave it for another press.
+    const choices = (options) =>
+        options?.map(({ letter, label, why, more, recommended }) => [letter, label, why, more, recommended]),
+      question = ({ id, key, boardKey, path, title, inDoc, options, board }) =>
+        JSON.stringify([id, key, boardKey, path, title, inDoc, choices(options), choices(board)]),
+      matches = (one, ask) => !this.isBehind(ask) && question(one) === question(ask),
+      group = this.now().find((one) => one.id === id && one.to?.address === was.at),
       still = (ones) =>
         (group?.asks ?? []).filter((ask) => {
           const { pick, note, sent } = this.answer(ask),
             one = !sent && ones.find((one) => isOne(one, ask));
-          return one && (pick ?? null) === (one.picked ?? null) && (note ?? "").trim() === (one.note ?? "").trim();
+          return (
+            one &&
+            matches(one, ask) &&
+            (pick ?? null) === (one.picked ?? null) &&
+            (note ?? "").trim() === (one.note ?? "").trim()
+          );
         }),
       // As they were pressed before the reload, which is what tells whether one that may have arrived goes again.
       ids = (asks) =>
@@ -1840,7 +1852,7 @@ export class Answering {
           return idOf(group, ask);
         }),
       asks = still(was.asks),
-      next = maybe ? [] : still(was.next),
+      next = maybe ? [] : still(was.next).filter((ask) => !this.commentsWith([ask]).length),
       isBack = maybe || (!isHere && asks.length < was.asks.length);
     this.loses(
       isBack
@@ -1856,7 +1868,13 @@ export class Answering {
     // Pressed again right behind it, so what waited goes after that one as it did.
     if (!isBack) {
       const whose = (ask) => was.next.find((one) => isOne(one, ask)).chat ?? null;
-      for (const [its, asks] of Map.groupBy(next, whose)) this.send(group, cx, ids(asks), { chat: its });
+      for (const [its, asks] of Map.groupBy(next, whose)) {
+        const confirmed = asks.map((was) => ({
+          id: idOf(group, was),
+          matches: (_group, ask) => matches(was, ask) && !this.commentsWith([ask]).length,
+        }));
+        this.send(group, cx, ids(asks), { chat: its, confirmed });
+      }
     }
     if (pressed.length) await this.sendStill(group ?? going.group, pressed, cx);
   }
@@ -1948,13 +1966,17 @@ export class Answering {
     group,
     cx,
     ids = this.waiting(group).map((ask) => idOf(group, ask)),
-    { came = null, ways = null, chat = chatAt(group.to.address) } = {},
+    { came = null, ways = null, chat = chatAt(group.to.address), confirmed = [] } = {},
   ) {
     this.typing?.keep();
     if (this.outgoing.has(group.id)) {
       const more = group.asks
         .filter((ask) => ids.includes(idOf(group, ask)) && !this.holds(group, ask))
-        .map((ask) => ({ ...this.asPressed(group, ask, chat), isKept: this.isOurs(this.outgoing.get(group.id)) }));
+        .map((ask) => ({
+          ...this.asPressed(group, ask, chat),
+          matches: confirmed.find((one) => one.id === idOf(group, ask))?.matches,
+          isKept: this.isOurs(this.outgoing.get(group.id)),
+        }));
       this.unfail(more.map(({ ask }) => ask));
       if (more.length) {
         this.queued.set(group.id, [...(this.queued.get(group.id) ?? []), ...more]);
@@ -2181,6 +2203,7 @@ export class Answering {
           chats.get(one) === going.kept.chat &&
           later.to.address === to &&
           meant === this.meant(ask, aside) &&
+          (!one.matches || one.matches(later, ask)) &&
           !this.commentsWith([ask]).length
           ? [{ was, ask: { ...ask, picked: was.picked, note: was.note, at: was.at, pressed: was.pressed } }]
           : [];
@@ -2357,7 +2380,7 @@ export class Answering {
         now = groups.find((one) => one.asks.some((ask) => isOne(was, ask))),
         ask = now?.asks.find((ask) => isOne(was, ask)),
         answer = ask && this.answer(ask),
-        isSame = ask && meant === this.meant(ask);
+        isSame = ask && meant === this.meant(ask) && (!one.matches || one.matches(now, ask));
       // Behind another one from here it only waits its turn (`send`), which leaves out one its doc is holding.
       if (
         isSame &&
@@ -2395,7 +2418,7 @@ export class Answering {
           later,
           cx,
           ones.map(({ id }) => id),
-          { chat: ones[0].chat },
+          { chat: ones[0].chat, confirmed: ones },
         ),
       ),
     );

@@ -7,8 +7,9 @@
 // shown here. That's the note the Inbox's box and the doc's have too, so there's one draft.
 // Until the sidebar has said it took them, a moment later, the words here are the ones handed over (`handed`).
 
-import { HOME_ANSWERS, NEEDS, heardOf, homeData } from "./shared/home-data.js";
+import { HOME_ANSWERS, NEEDS, cardOf, heardOf, homeData, homePick } from "./shared/home-data.js";
 import { typedOver } from "./shared/doc-answers.js";
+import { attachedTo } from "./shared/doc-comments.js";
 import { closeBoxes, namesOfAsked } from "./shared/one-box.js";
 import { PageWords } from "./shared/own-words.js";
 import { told } from "./shared/tell.js";
@@ -123,7 +124,21 @@ export class HomeWords extends PageWords {
   // As one is drawn, with `isBox` where its words are in a box to type in. A Send goes by this, since the question's own page, the Inbox or its doc
   // can have changed its answer in the moment since. The sidebar takes none whose words are others by then, and the card says that.
   drew(item, answer, isBox) {
-    this.shown.set(item.key, { item, picked: answer.picked ?? null, note: answer.note, isBox });
+    const { last } = homePick(item.id),
+      card = cardOf(item.answer);
+    // A failed delivery can bring back a card the sidebar already retired. Its first
+    // Send must have a marker too, so forgetting the card never restores that Send.
+    if (!last.has(card)) last.set(card, Symbol());
+    const shown = {
+      item,
+      picked: answer.picked ?? null,
+      note: answer.note,
+      isBox,
+      comments: attachedTo(answer),
+      last: last.get(card),
+    };
+    this.shown.set(item.key, shown);
+    return shown;
   }
   // The words on screen for one: those in its box, which draws itself, or as they were drawn.
   onScreen(item) {
@@ -135,17 +150,29 @@ export class HomeWords extends PageWords {
   // The Send of a page that shows just this one, with what's picked there.
   sendShown(item, answer, cx) {
     const { item: its, picked } = this.shown.get(item.key) ?? { item, picked: answer.picked };
-    this.press(its, picked, true, cx, true);
+    return this.press(its, picked, true, cx, true);
   }
   // What's pressed on one, after the words typed in it, so both are what was on screen. `late` is as for `pressed`.
   // A Send closes every box it has first, so no key after it is part of what goes.
   press(item, letter, send, cx, late = false) {
-    const note = this.onScreen(item),
-      shown = this.shown.get(item.key);
-    if (shown && !send) shown.picked = letter; // You just saw yourself do it.
-    if (send) closeBoxes(namesOf(item.id, item.answer.ask));
-    else this.own.keep();
-    this.pressed.press(item.id, item.answer, letter, send, cx, late, note, item.key);
+    const shown = this.shown.get(item.key),
+      known = homePick(item.id),
+      card = cardOf(item.answer);
+    // A button belongs to the draw that put it there. A pick or a Send retires it even before the next draw.
+    if (send && !late && (!shown || shown.picked !== letter || this.opened !== item.key)) return;
+    if (send && shown && known.last.get(card) !== shown.last) return;
+    const note = this.onScreen(item);
+    if (send) {
+      this.shown.delete(item.key);
+      closeBoxes(namesOf(item.id, item.answer.ask));
+    } else {
+      const last = Symbol();
+      known.last.set(card, last);
+      if (shown) this.shown.set(item.key, { ...shown, picked: letter, last });
+      this.own.keep();
+    }
+    this.pressed.press(item.id, item.answer, letter, send, cx, late, note, item.key, shown);
+    return true;
   }
   // What was typed as Docs was reloaded goes on, once its question is on the page: under its name, or by its number where HQ reworded it
   // meanwhile. `overdue` is once it won't be, and then the words go to the sidebar as they are, which finds it or keeps them over its list.

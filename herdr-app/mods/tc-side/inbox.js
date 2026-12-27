@@ -125,7 +125,16 @@ import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
 import { count, day, duration } from "./shared/format.js";
 import { apart, sectionLine } from "./shared/gaps.js";
-import { HOME_ANSWERS, PRESS_LASTS, SEND_LASTS, STOPPED } from "./shared/home-data.js";
+import {
+  HOME_ANSWERS,
+  PRESS_LASTS,
+  SEND_LASTS,
+  STOPPED,
+  cardOf,
+  homeCards,
+  homePicks,
+  homePick,
+} from "./shared/home-data.js";
 import { MARKS } from "./shared/work-states.js";
 import { isAway, isByItself, sayAway } from "./shared/tell-outside.js";
 import { tell, told, toldKept } from "./shared/tell.js";
@@ -153,7 +162,7 @@ import { Settled } from "./shared/asked-settled.js";
 import { keepMade } from "./shared/made-for-you.js";
 import { isAside, newsIn, sayAtRest, setAside, takeBack } from "./shared/at-rest.js";
 import { answersTo, stillAsked } from "./shared/doc-answers.js";
-import { commentsOn, countOf, wayOf } from "./shared/doc-comments.js";
+import { attachedTo, commentsOn, countOf, wayOf } from "./shared/doc-comments.js";
 import { docShown } from "./shared/doc-tab.js";
 import { figures } from "./shared/figures.js";
 import {
@@ -1293,6 +1302,9 @@ export class Inbox {
     ];
     // Home adds the cloud from WORK and has no line for missed sends, drafts or comments.
     const quiet = this.quiet({ ...answers, open: items.length, missed: [], late: [], comments: [] });
+    // A sidebar can still have the old board. Only retire questions it knows have gone.
+    for (const id of went) homePicks.delete(id);
+    for (const { id, answer } of items) if (answer) homePick(id).picked = answer.picked;
     return {
       open: items.length,
       requests: requests.map((ask) => ({ project: askIn(ask) })),
@@ -1428,26 +1440,50 @@ export class Inbox {
     const has = (ask) => groups.find(({ asks }) => asks.includes(ask)),
       asked = (id) => groups.flatMap(({ asks }) => asks).find((one) => nameOfAsked(one) === id),
       its = ({ id, ask }) => asked(id) ?? answering.heir(ask, groups);
-    // Words for a question whose own answer is on its way are about what's asked after that, so they wait, and what was pressed on it after
-    // them does too. A Send here is on its way only once it's let go, so what came after that one waits for the next look.
+    // Look across the whole queue before splitting it at Send. A stale Send between two
+    // picks mustn't let the first pick stand, even for one frame.
+    const picks = new Map();
+    for (const press of presses) {
+      const drawn = homeCards.get(press);
+      if (press.send || !drawn) continue;
+      const ask = asked(press.id);
+      if (!ask || answering.isBehind(ask)) continue;
+      const { answer } = this.forCard(groups, ask);
+      if (answer && drawn.card === cardOf(answer) && (drawn.over === answer.picked || drawn.since === answer.picked))
+        picks.set(press.id, press);
+    }
+    // Leave presses and words for a newer board to a window that has read it.
     const waits = new Set(),
       later = [];
+    for (const { asks } of groups)
+      for (const ask of asks)
+        if (ask.boardKey && answering.isBehind(ask))
+          waits.add(nameOfAsked({ boardKey: answering.keysOf(ask.boardKey)[0] }));
+    // Words typed while an answer is on its way wait for the next look, along with
+    // what came after them. A superseded Send takes nothing and holds nothing up.
     const now = pressed.filter((press) => {
       const ask = press.words !== undefined && !waits.has(press.id) && its(press);
       if (ask && answering.holds(has(ask), ask)) waits.add(press.id);
-      const stays = waits.has(press.id);
-      if (stays) later.push(press);
-      else if (press.send) waits.add(press.id);
-      return !stays;
+      if (waits.has(press.id)) {
+        later.push(press);
+        return false;
+      }
+      if (press.send) {
+        const last = picks.get(press.id);
+        if (last && (last.at > press.at || last.letter !== press.letter)) return false;
+        waits.add(press.id);
+      }
+      return true;
     });
     if (!now.length) return;
+    const fresh = (press) => press.late || Date.now() - press.at <= (press.send ? SEND_LASTS : PRESS_LASTS);
     if (presses.length)
       tell(
         HOME_ANSWERS,
         later.filter(({ box }) => !box),
       );
     for (const press of now) {
-      const { id, name, letter, note, send, show, picture, aside, late, at, words: typed } = press;
+      const { id, name, letter, note, send, show, picture, aside, at, words: typed } = press;
       if (typed !== undefined) {
         const ask = its(press) ?? press.ask;
         if (press.box) answering.takeDown(ask, press);
@@ -1469,12 +1505,11 @@ export class Inbox {
       const group = groups.find(({ asks }) => asks.some((ask) => nameOfAsked(ask) === id)),
         ask = group?.asks.find((one) => nameOfAsked(one) === id),
         option = ask?.options.find((one) => one.letter === letter);
-      if (
-        !ask ||
-        (!late && Date.now() - at > (send ? SEND_LASTS : PRESS_LASTS)) ||
-        (letter && (!option || capital(named(option)) !== name))
-      )
-        continue;
+      if (!ask || (letter && (!option || capital(named(option)) !== name))) continue;
+      const drawn = homeCards.get(press),
+        last = picks.get(id);
+      if (drawn && !send && last !== press) continue;
+      if (!fresh(press) && !(drawn?.confirmed && fresh(drawn.confirmed))) continue;
       if (show) {
         this.openAsk({ group, ask }, cx);
         if (this.narrow && !this.card.open) this.showCard(true, cx);
@@ -1482,11 +1517,28 @@ export class Inbox {
         if (its) this.showBig(idOf(group, ask), ask, its, cx);
         continue;
       }
-      const { pick, note: words } = answering.answer(ask);
-      if ((pick ?? null) !== letter) answering.pick(group, ask, letter ?? pick);
-      const goes = send && !answering.holds(group, ask) && answering.waiting(group).includes(ask);
-      if (goes && (words?.trim() ?? "") === note)
-        this.letGo([[group, [ask]]], cx, [], press.chat && knownSoon(press.chat, cx));
+      // Picks arrive in order, including one pressed just before Send. Send itself can only confirm.
+      if (!send) {
+        if (answering.isBehind(ask)) continue;
+        const { pick } = answering.answer(ask);
+        if ((pick ?? null) !== letter && (!drawn || drawn.over === (pick ?? null) || drawn.since === (pick ?? null))) {
+          answering.pick(group, ask, letter ?? pick);
+          homePick(id).picked = answering.answer(ask).pick ?? null;
+        }
+        continue;
+      }
+      const matches = (group, ask) => {
+        if (answering.isBehind(ask)) return false;
+        const { answer } = this.forCard([group], ask);
+        return (
+          answer &&
+          answer.picked === letter &&
+          answer.note === note &&
+          (!drawn || (drawn.card === cardOf(answer) && drawn.comments === attachedTo(answer)))
+        );
+      };
+      if (matches(group, ask) && !answering.holds(group, ask) && answering.waiting(group).includes(ask))
+        this.letGo([[group, [ask]]], cx, [], press.chat && knownSoon(press.chat, cx), matches);
     }
     this.asOf = null;
     cx.notify();
@@ -4509,9 +4561,11 @@ export class Inbox {
       : [];
   }
   // `docs` are those whose comments go on their own. The others go with the answers to their doc.
-  letGo(parts, cx, docs = [], chat = undefined) {
+  letGo(parts, cx, docs = [], chat = undefined, matches = null) {
     // It looks sent first, since all that a send keeps draws every mod in the window again.
     const held = this.answering.hold(parts, docs, chat);
+    // Keep Home's exact confirmation through the next frame and a wait behind another answer.
+    if (matches) for (const [, next] of held) for (const one of next) one.matches = matches;
     cx.notify();
     cx.timer.after(NEXT, (cx) =>
       cx.spawn((cx) =>

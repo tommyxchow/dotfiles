@@ -4,6 +4,7 @@
 import { commentItem } from "./comments.js";
 import { ANSWERS, goingAnywhere, waitsOf } from "./doc-answers.js";
 import { THREADS, answersOn, forgetGone, rootOf } from "./doc-threads.js";
+import { slash } from "./doc-paths.js";
 import { day } from "./format.js";
 import { hash, plain } from "./markdown.js";
 import { isHq } from "./hq.js";
@@ -141,6 +142,15 @@ export function unsentOn(doc) {
   return listOn(doc).filter((c) => !c.sent && !open.some(({ id }) => id === c.id) && !isGoing(c));
 }
 export const countOf = (docs) => docs.reduce((sum, { list }) => sum + list.length, 0);
+
+// The actual comments behind a count on an answer. The count can stay the same through an edit.
+export function attachedTo({ ask, comments: count }) {
+  if (!count || !ask?.path) return null;
+  const comments = (read(COMMENTED) ?? [])
+    .filter((doc) => slash(doc.path) === slash(ask.path))
+    .flatMap((doc) => unsentOn(doc).map((c) => [doc.key, wayOf(c)]));
+  return JSON.stringify(comments);
+}
 
 // A comment as it is once those in `receipts` went: as sent, or to send again where it says something else by now.
 export function received(comment, receipts) {

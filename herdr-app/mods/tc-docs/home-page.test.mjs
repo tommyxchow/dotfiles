@@ -760,6 +760,72 @@ const writing = async (items, needing = {}, more = {}) => {
       ),
   };
 };
+test("Home's old Send can't confirm a replaced or cancelled pick, even before the next draw", async () => {
+  for (const redraw of [false, true])
+    for (const next of ["b", "a"]) {
+      const page = await writing([answered("7")]);
+      page.click("needs-question 7-answer-a");
+      const old = page.at("needs-question 7-send").handlers.on_click;
+      page.click(`needs-question 7-answer-${next}`);
+      if (redraw) page.draw();
+      page.type("Keep this draft");
+      old({}, page.cx);
+      assert.deepEqual(page.handed(), [
+        ["question 7", "a", "", false],
+        ["question 7", next === "a" ? null : next, "", false],
+      ]);
+      assert.equal(page.box.value(), "Keep this draft");
+      const send = page.at("needs-question 7-send").handlers.on_click;
+      send({}, page.cx);
+      send({}, page.cx);
+      assert.deepEqual(page.handed().slice(2), [
+        ["question 7", "Keep this draft"],
+        ["question 7", next === "a" ? null : next, "Keep this draft", true],
+      ]);
+    }
+});
+
+test("forgetting an in-flight answer doesn't revive an old Send when delivery fails", async () => {
+  const { homePicks } = await loadMod("../shared/home-data.js"),
+    item = answered("7", { picked: "a" });
+  homePicks.delete(item.id);
+  const page = await writing([item]),
+    other = await writing([item]),
+    old = page.at("needs-question 7-send").handlers.on_click;
+  other.click("needs-question 7-answer-b");
+  takesAll();
+  // The sidebar drops this entry while another window's answer is on its way.
+  homePicks.delete(item.id);
+  old({}, page.cx);
+  assert.deepEqual(page.handed(), []);
+  page.draw();
+  page.click("needs-question 7-send");
+  assert.deepEqual(page.handed(), [["question 7", "a", "", true]]);
+});
+
+for (const stale of [false, true])
+  test(`an expired pick retires Send ${stale ? "even after a pick on an older question" : "in another Home"}`, async () => {
+    const item = answered("7", { picked: "a" }),
+      older = stale && (await writing([answered("7", { to: "Earlier" })])),
+      earlierPick = older && older.at("needs-question 7-answer-a").handlers.on_click,
+      page = await writing([item]),
+      other = await writing([item]),
+      old = page.at("needs-question 7-send").handlers.on_click;
+    other.click("needs-question 7-answer-b");
+    assert.deepEqual(other.handed(), [["question 7", "b", "", false]]);
+    takesAll(); // The sidebar was too late for B, so the next draw will show A again.
+    if (older) {
+      earlierPick({}, older.cx);
+      assert.deepEqual(older.handed(), [["question 7", "a", "", false]]);
+      takesAll();
+    }
+    old({}, page.cx);
+    assert.deepEqual(page.handed(), []);
+    page.draw();
+    page.click("needs-question 7-send");
+    assert.deepEqual(page.handed(), [["question 7", "a", "", true]]);
+  });
+
 test("words alone answer a question on Home, by Enter or by Send, and what goes is what's on screen", async () => {
   for (const by of ["enter", "send"]) {
     const page = await writing([answered("7"), answered("8")]);

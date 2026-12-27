@@ -3314,7 +3314,7 @@ export default class Docs extends View {
   sendAlone(cx) {
     const { item, answer } = this.askedAlone();
     if (!(answer?.picked || answer?.note) || answer.busy || answer.sending) return;
-    this.writing.sendShown(item, answer, cx);
+    if (!this.writing.sendShown(item, answer, cx)) return;
     const ask = this.walkAsks().find(({ id }) => id === item.id);
     this.wentAlone.set(item.id, { ...ask, number: item.number, taken: null });
     this.goTour(cx);
@@ -3325,8 +3325,8 @@ export default class Docs extends View {
       turns = (press) => this.answers.turns((cx) => press(cx)),
       send = turns((cx) => this.sendAlone(cx));
     this.writing.look(item ? [item] : [], item?.key ?? null, cx, () => item.heard);
-    const box = item && this.writing.boxFor(item.key);
-    if (answer) this.writing.drew(item, answer, Boolean(box));
+    const box = item && this.writing.boxFor(item.key),
+      drawn = answer && this.writing.drew(item, answer, Boolean(box));
     const open = item?.there
       ? { label: "Open its session", go: () => toSession(item.address) }
       : item?.path
@@ -3350,9 +3350,7 @@ export default class Docs extends View {
       {
         pick: (letter, _send, cx) => this.writing.press(item, letter, false, cx),
         send: (cx) => {
-          // A late press on the field can't confirm a pick or the next question.
-          if (!item || item.id !== this.asking || this.writing.shown.get(item.key)?.picked !== (answer?.picked ?? null))
-            return false;
+          if (!drawn || item.id !== this.asking || this.writing.shown.get(item.key) !== drawn) return false;
           return send(cx);
         },
         skip: turns((cx) => this.goTour(cx, { skip: true })),

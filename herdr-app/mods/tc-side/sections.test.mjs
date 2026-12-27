@@ -3851,6 +3851,314 @@ test("a question that's taken back, or a send that fails, never shows a check", 
   assert.equal(row("question-row-9"), null, "and it doesn't wait");
 });
 
+// Only the sidebar consumes Home's queue, sometimes in another window or long after the press.
+async function homePress(doc = null) {
+  const { Pressed } = await loadMod("tc-docs/answer-rows.js"),
+    { tell } = await loadMod("../shared/tell.js"),
+    { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
+    files = { [BOARD]: plain },
+    { sections, sent, cx } = await answerHQ(
+      doc ? { terminals: [], shared: { "tc.docs.needs": [], "tc.docs.questions": [doc] } } : { files },
+    ),
+    { inbox } = sections,
+    home = new Pressed(),
+    card = () => inbox.forHome().items.find(({ number }) => number === (doc ? "1" : "10")),
+    press = ({ id, answer }, letter, send = false, late = false, page = home) =>
+      page.press(id, answer, letter, send, cx, late),
+    take = async () => {
+      inbox.fromHome(cx);
+      cx.frames();
+      await settle();
+    };
+  tell(HOME_ANSWERS, []);
+  return { inbox, cx, files, card, press, take, sent, other: new Pressed() };
+}
+
+for (const stage of ["queued", "held"])
+  test(`a ${stage} Home Send stops when another window has read a newer board`, async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: nextAt() });
+    const { inbox, cx, files, card, press, take, sent } = await homePress(),
+      other = await panel(cx, true);
+    await other.load(cx);
+    const before = card();
+    press(before, "a");
+    press(before, "a", true);
+    if (stage === "held") inbox.fromHome(cx);
+    t.mock.timers.tick(50);
+    files[BOARD] = plain.replace("menu look", "Delete it?");
+    await other.load(cx);
+    assert.equal(inbox.answering.isBehind(before.answer.ask), true);
+    await take();
+    assert.deepEqual(sent, []);
+  });
+
+test("an older sidebar leaves a newer board's Home pick and Send for the window that read it", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: nextAt() });
+  const { cx, files, press, take, sent } = await homePress(),
+    other = await panel(cx, true);
+  await other.load(cx);
+  t.mock.timers.tick(50);
+  files[BOARD] = plain.replace("menu look", "Delete it?");
+  await other.load(cx);
+  const fresh = other.inbox.forHome().items.find(({ number }) => number === "10");
+  press(fresh, "b");
+  press(fresh, "b", true);
+  await take();
+  assert.deepEqual(sent, []);
+  other.inbox.fromHome(cx);
+  cx.frames();
+  await settle();
+  assert.deepEqual(
+    sent.map((args) => args[2].split("\n")[0]),
+    ["10b"],
+  );
+});
+
+test("refreshing an older sidebar can't erase a pick it hasn't seen", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: nextAt() });
+  const { inbox, cx, files, card, press, take, sent, other } = await homePress(),
+    old = await panel(cx, true);
+  await old.load(cx);
+  t.mock.timers.tick(50);
+  files[BOARD] = plain.replace("menu look", "Delete it?");
+  await inbox.load(cx);
+  const before = card();
+  press(before, "a");
+  await take();
+  const picked = card();
+  old.inbox.forHome();
+  press(before, "b", false, false, other);
+  press(picked, "a", true);
+  press(before, "b", true, false, other);
+  await take();
+  await take();
+  assert.deepEqual(
+    sent.map((args) => args[2].split("\n")[0]),
+    ["10b"],
+  );
+});
+
+for (const confirm of ["a", "b"])
+  test(`a stale words-only Send between Home picks can't split them before Send ${confirm}`, async () => {
+    const { Pressed } = await loadMod("tc-docs/answer-rows.js"),
+      { inbox, card, press, take, sent, other } = await homePress();
+    pickIn(inbox, "10", { pick: null, note: "Keep it" });
+    const before = card();
+    press(before, "a");
+    press(before, null, true, false, new Pressed());
+    press(before, "b", false, false, other);
+    if (confirm === "a") press(before, "a", true);
+    else press(before, "b", true, false, other);
+    await take();
+    await take();
+    assert.deepEqual(
+      sent.map((args) => args[2].split("\n")[0]),
+      confirm === "a" ? [] : ["10b"],
+    );
+    if (confirm === "a") assert.deepEqual([card().answer.picked, card().answer.draft], ["b", "Keep it"]);
+  });
+
+for (const [when, separate, delay, earlier] of [
+  ["later", true, 0, false],
+  ["at once", false, 0, false],
+  ["after a slow redraw", true, 4000, false],
+  ["after several changes", false, 0, true],
+])
+  test(`a second window picking B before it hears about A rules out Send A ${when}`, async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: nextAt() });
+    const { card, press, take, sent, other } = await homePress(),
+      before = card();
+    if (earlier) {
+      press(before, "b");
+      await take();
+    }
+    press(card(), "a");
+    await take();
+    const picked = card();
+    t.mock.timers.tick(delay);
+    press(before, "b", false, false, other);
+    if (separate) await take();
+    press(picked, "a", true);
+    await take();
+    assert.deepEqual(sent, []);
+    assert.equal(card().answer.picked, "b");
+    press(card(), "b", true, false, other);
+    await take();
+    assert.deepEqual(
+      sent.map((args) => args[2].split("\n")[0]),
+      ["10b"],
+    );
+  });
+
+test("a pick from the old question can't displace the current Home pick before Send", async () => {
+  const doc = asking(),
+    { card, press, take, sent, other } = await homePress(doc),
+    old = card(),
+    next = structuredClone(doc);
+  next.questions[0].title = "Where does sign-out go?";
+  host.state.shared["tc.docs.questions"] = [next];
+  const current = card();
+  press(current, "b");
+  press(old, "a", false, false, other);
+  press(current, "b", true);
+  await take();
+  assert.deepEqual(
+    sent.map((args) => args[2].split("\n")[0]),
+    ["1b"],
+  );
+});
+
+for (const [change, initial, pick, note] of [
+  ["a different pick", "a", "b", "Keep it"],
+  ["a cancelled pick", "a", null, "Keep it"],
+  ["a different note", "a", "a", "Keep this instead"],
+  ["a different pick and note", "a", "b", "Keep this instead"],
+  ["a pick added to words alone", null, "b", "Keep it"],
+])
+  test(`Home's Send leaves ${change} in another window untouched`, async () => {
+    const { inbox, cx, card, press, take, sent } = await homePress(),
+      other = await panel(cx, true);
+    await other.load(cx);
+    pickIn(inbox, "10", { pick: initial, note: "Keep it" });
+    const before = card();
+    pickIn(other.inbox, "10", { pick, note });
+    press(before, before.answer.picked, true);
+    await take();
+    assert.deepEqual(sent, []);
+    assert.deepEqual([card().answer.picked, card().answer.draft], [pick, note]);
+    press(card(), pick, true);
+    await take();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0][2], `${pick ? `10${pick}\n` : ""}10: ${note}\n\nAnswered in the sidebar.`);
+  });
+
+for (const [what, change] of [
+  ["recipient", (doc) => (doc.to.address = "t6")],
+  ["question", (doc) => (doc.questions[0].title = "Where does sign-out go?")],
+  ["other option", (doc) => (doc.questions[0].options[1].label = "Settings")],
+]) {
+  for (const stage of ["queued", "held"])
+    test(`a ${stage} Home confirmation stops when a doc changes its ${what} under the same key`, async () => {
+      const doc = asking(),
+        { inbox, cx, card, press, take, sent } = await homePress(doc);
+      pickIn(inbox, "1", { pick: "a", note: "On Friday" });
+      const was = card(),
+        now = structuredClone(doc);
+      press(was, "a", true);
+      if (stage === "held") inbox.fromHome(cx);
+      change(now);
+      host.state.shared["tc.docs.questions"] = [now];
+      await take();
+      assert.deepEqual(sent, []);
+      assert.equal(card().id, was.id);
+      assert.deepEqual([card().answer.picked, card().answer.draft], ["a", "On Friday"]);
+      press(card(), "a", true);
+      await take();
+      assert.deepEqual(
+        sent.map((args) => args[1]),
+        [now.to.address],
+      );
+    });
+}
+
+for (const stage of ["queued", "held"])
+  test(`a ${stage} Home confirmation can't send a replacement comment`, async () => {
+    const doc = asking(),
+      { inbox, cx, card, press, take, sent } = await homePress(doc),
+      comments = (text) => ({ [doc.key]: { list: [commentOn("c1", text)], drafts: [], gone: [] } });
+    host.state.shared["tc.docs.commented"] = [doc];
+    host.state.shared["tc.docs.comments"] = comments("More room.");
+    pickIn(inbox, "1", { pick: "a", note: "Friday" });
+    assert.equal(card().answer.comments, 1);
+    press(card(), "a", true);
+    if (stage === "held") inbox.fromHome(cx);
+    host.state.shared["tc.docs.comments"] = comments("Less room.");
+    await take();
+    assert.deepEqual(sent, []);
+    assert.equal(card().answer.draft, "Friday");
+    press(card(), "a", true);
+    await take();
+    assert.equal(sent.length, 1);
+    assert.match(sent[0][2], /Less room\./);
+  });
+
+test("a stale Home pick doesn't replace the starting choice of a fresh window", async () => {
+  const { inbox, card, press, take, sent, other } = await homePress(),
+    old = card();
+  pickIn(inbox, "10", { pick: "a" });
+  const fresh = card();
+  press(old, "a");
+  press(fresh, "b", false, false, other);
+  press(fresh, "b", true, false, other);
+  await take();
+  assert.deepEqual(
+    sent.map((args) => args[2].split("\n")[0]),
+    ["10b"],
+  );
+});
+
+test("a stale Home Send can't separate the other window's pick from its delayed Send", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: nextAt() });
+  const { card, press, take, sent, other } = await homePress(),
+    before = card();
+  press(before, "a");
+  press(before, "b", false, false, other);
+  press(before, "a", true);
+  press(before, "b", true, false, other);
+  t.mock.timers.tick(4000);
+  await take();
+  await take();
+  assert.deepEqual(
+    sent.map((args) => args[2].split("\n")[0]),
+    ["10b"],
+  );
+});
+
+for (const [where, wait, late] of [
+  ["at once", 0, false],
+  ["after a slow draw", 4000, false],
+  ["after Tour has moved on", 60_000, true],
+])
+  test(`one rapid Home pick and Send still go together ${where}`, async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: nextAt() });
+    const { press, card, take, sent } = await homePress(),
+      before = card();
+    press(before, "a");
+    press(before, "a", true, late);
+    t.mock.timers.tick(wait);
+    await take();
+    assert.equal(sent.length, 1);
+    assert.match(sent[0][2], /^10a\n/);
+  });
+
+test("another window can change a pick while Home's pick and Send are still queued", async () => {
+  const { press, card, take, sent, cx } = await homePress(),
+    other = await panel(cx, true);
+  await other.load(cx);
+  const before = card();
+  press(before, "a");
+  pickIn(other.inbox, "10", { pick: "b" });
+  press(before, "a", true);
+  await take();
+  assert.deepEqual(sent, []);
+  assert.equal(card().answer.picked, "b");
+});
+
+test("two Home windows can pick before either hears back, and only the last pick can be confirmed", async () => {
+  const { press, card, take, sent, other } = await homePress(),
+    before = card();
+  press(before, "a");
+  press(before, "b", false, false, other);
+  press(before, "a", true);
+  await take();
+  assert.deepEqual(sent, []);
+  assert.equal(card().answer.picked, "b");
+  press(card(), "b", true, false, other);
+  await take();
+  assert.equal(sent.length, 1);
+  assert.match(sent[0][2], /^10b\n/);
+});
+
 test("an answer pressed on Home's card is kept and sent as one from here, and only as that card had it", async (t) => {
   const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
     { tell, told } = await loadMod("../shared/tell.js"),
@@ -3895,6 +4203,8 @@ test("an answer pressed on Home's card is kept and sent as one from here, and on
   inbox.board = read;
   await press({ letter: "b", note: "words this question doesn't have", send: true });
   assert.equal(sent.length, 0);
+  assert.equal(card().answer.picked, null);
+  await press({ letter: "b" });
   await press({ letter: "b", send: true });
   assert.equal(sent.length, 1);
   assert.equal(card(), undefined);
@@ -5112,6 +5422,7 @@ test("an answer for another chat isn't put in one message with the one before it
   assert.match(why("9"), /the chat it was for isn't in that terminal any more/);
 
   // The sidebar gets to a press on Home only a while after it.
+  pickIn(sections.inbox, "8", { pick: "a" });
   const pressed = async (chat) => {
     const press = { id: "question 8|hq||Rename it|ayes", name: "Yes", letter: "a", note: "", send: true };
     tell(HOME_ANSWERS, [{ ...press, at: Date.now(), chat }]);
@@ -5946,6 +6257,68 @@ test("one that waits its turn still goes when HQ words its question another way"
   assert.deepEqual(sent, ["9a", "10a"]);
   assert.match(went("10"), /Sent/);
 });
+
+for (const change of ["nothing", "another choice", "a new comment"])
+  test(`after a reload a waiting Home Send checks what changed: ${change}`, async () => {
+    const { Pressed } = await loadMod("tc-docs/answer-rows.js"),
+      doc = asking();
+    doc.questions.push({ ...structuredClone(doc.questions[0]), key: "k2", id: "2", title: "Which view?" });
+    const page = await slowly("## Needs you\n", [doc]),
+      { inbox } = page.sections;
+    page.press("recommend-all", `send-${PICKS}-k1`);
+    const { id, answer } = inbox.forHome().items.find(({ number }) => number === "2");
+    new Pressed().press(id, answer, "a", true, page.cx);
+    inbox.fromHome(page.cx);
+    page.cx.frames();
+    await settle();
+    const shared = structuredClone(host.state.shared),
+      kept = shared[OWN_ANSWERS];
+    assert.equal(kept.out[PICKS].next.length, 1);
+    quietFor(kept, 66_000);
+    shared["tc.docs.questions"] = [structuredClone(doc)];
+    if (change === "nothing") {
+      // Reading the saved object can put its properties in a different order.
+      const options = kept.out[PICKS].next[0].options;
+      options[0] = Object.fromEntries(Object.entries(options[0]).reverse());
+    }
+    if (change === "another choice") {
+      shared["tc.docs.questions"][0].questions[1].options[0].label = "Delete account";
+      assert.equal(kept.out[PICKS].next[0].options[0].label, "The page you came from");
+    }
+    if (change === "a new comment") {
+      shared["tc.docs.commented"] = [doc];
+      shared["tc.docs.comments"] = { [doc.key]: { list: [commentOn("c1", "Not confirmed.")], drafts: [], gone: [] } };
+    }
+    const { sections, sent, cx } = await answerHQ({ files: { [BOARD]: "## Needs you\n" }, shared });
+    host.state.arrived = () => "yes";
+    sections.answering.resume(cx);
+    sections.answering.resume(cx);
+    await spin();
+    assert.deepEqual(
+      sent.map((args) => args[2].split("\n")[0]),
+      change === "nothing" ? ["2a"] : [],
+    );
+    if (change !== "nothing")
+      assert.equal(sections.inbox.forHome().items.find((item) => item.id === id).answer.picked, "a");
+  });
+
+for (const reword of [false, true])
+  test(`Home's Send waiting behind an Inbox answer ${reword ? "stops on new wording" : "still goes"}`, async () => {
+    const { Pressed } = await loadMod("tc-docs/answer-rows.js"),
+      { press, sections, cx, went, lands, board } = await slowly(),
+      { inbox } = sections;
+    press("recommend-all", "send-9");
+    const { id, answer } = inbox.forHome().items.find(({ number }) => number === "10");
+    new Pressed().press(id, answer, "a", true, cx);
+    inbox.fromHome(cx);
+    cx.frames();
+    await settle();
+    assert.equal(inbox.answering.queued.get("hq")?.length, 1);
+    if (reword) await board(THREE.replace("menu look (", "the menu look ("));
+    await lands();
+    assert.deepEqual(went, reword ? ["9a"] : ["9a", "10a"]);
+    if (!reword) await lands();
+  });
 
 test("every answer that didn't go is told of, whatever became of the first", async () => {
   const each = await slowly();
