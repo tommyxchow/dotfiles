@@ -270,10 +270,11 @@ export class PageBar {
         .when(doc?.contents != null && !doc.beside, (e) =>
           e.child(tool("contents", glyph("list"), "On this page", "contents", { on: doc.contents })),
         )
-        .child(this.place(t, split ?? "beside"))
         .when(Boolean(doc), (e) => e.child(this.more(t, doc)))
-        // Next is last, so it's under the pointer again on the next doc, whatever tools that one has.
-        .when(Boolean(pile && doc), (e) => e.child(this.needing(t, pile, width, half, nextStays(bar))));
+        // Next has nothing after it that comes and goes, so it's under the pointer again on the next doc, whatever tools that one has.
+        .when(Boolean(pile && doc), (e) => e.child(this.needing(t, pile, width, half, nextStays(bar))))
+        // Every page has this one, so it's in the corner on each and never moves from one to another.
+        .child(this.place(t, split ?? "beside"));
     const row = h_flex()
       .flex_1()
       .min_w(0)

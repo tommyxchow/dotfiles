@@ -129,12 +129,20 @@ export class Dates extends Menu {
         (cx) => over.turn(by, cx),
         (by < 0 && !on && none) || `The ${view} ${id}`,
       );
+    // The icon stays where it is, whatever the words say, and they're in the middle of what's left.
     const face = h_flex()
+      .w(wide)
+      .px(SIDE)
       .gap(GAP)
       .items_center()
       .text_color(t.foreground)
       .child(svg("mods/tc-docs/calendar.svg").size(ICON).flex_none().text_color(t.muted))
-      .child(div().whitespace_nowrap().child(this.words(column)));
+      .child(
+        h_flex()
+          .flex_1()
+          .justify_center()
+          .child(div().whitespace_nowrap().child(this.words(column))),
+      );
     return h_flex()
       .gap(BESIDE)
       .items_center()
