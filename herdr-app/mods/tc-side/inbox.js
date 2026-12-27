@@ -74,7 +74,9 @@ import { READS_FOLD, ReadsRow } from "./reads-row.js";
 import { foldOf, requestKey, requestRow } from "./request-rows.js";
 import { Picks } from "./picks.js";
 import { Checks } from "./did.js";
-import { openOut } from "./shared/outward.js";
+import { OUT_PX, openOut, outArrow } from "./shared/outward.js";
+import { cloudCard, cloudMark, inPlace } from "./shared/cloud-row.js";
+import { Clicks } from "./shared/work-rows.js";
 import { TURNS, isPutAway, start } from "./shared/request-do.js";
 import { RequestWords } from "./shared/request-words.js";
 import { nameWeight, taskWords } from "./shared/names.js";
@@ -187,7 +189,7 @@ import { YOURS } from "./shared/work-states.js";
 import { stillDown, writtenDown } from "./shared/written-down.js";
 import { lightNow, onLight, sayLight } from "./shared/window-light.js";
 import { metal } from "./shared/metal.js";
-import { REVISIT, trade } from "./shared/row-end.js";
+import { REVISIT, keyStop, trade } from "./shared/row-end.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { down, staysDown } from "./shared/stays-down.js";
 import { job } from "./shared/stalls.js";
@@ -195,7 +197,7 @@ import { keepLast, lastKnown, reads, takeOver } from "./shared/carry-on.js";
 import { copiesPlainly, pretty } from "./shared/pretty.js";
 import { unlessCut } from "./shared/unless-cut.js";
 import { watchFolder } from "./shared/where.js";
-import { dressedAs, wornIn } from "./shared/who.js";
+import { dressedAs, namesOf, wornIn } from "./shared/who.js";
 
 const TITLE = "Inbox",
   TITLE_PX = textPx(TITLE, TEXT) - 4, // As it's drawn: this short, the guess is that much too wide.
@@ -391,6 +393,7 @@ export class Inbox {
     this.told = told; // Says that how they share it changed.
     this.split = split; // What it, Spaces and Agents share (sidebar.js).
     this.cards = new HoverCards();
+    this.cloudClicks = new Clicks();
     this.cards.redraw = () => this.onList(() => {});
     // The folded sidebar's list, for as long as the pointer is on its cell, next to those under it (rail.js).
     this.peeks = new HoverCards(undefined, PEEK_MS);
@@ -923,7 +926,9 @@ export class Inbox {
           board: this.board !== undefined,
           docs: toldKept(DOC_QUESTIONS) !== undefined,
         });
-    const open = stopped.length + waiting.length + docs.length,
+    // Cloud sessions have their own links, never a terminal or an answer here. Home gets them separately with the agents.
+    const cloud = this.split.cloud().map((row) => ({ address: row.id, name: namesOf(row.name, row.id).lead, row })),
+      open = stopped.length + cloud.length + waiting.length + docs.length,
       missed = [...this.answering.missed(groups).map(({ says }) => says), ...unsent.map(leftOver)],
       // What needs you in Your requests that nothing here is about. Home counts it too, so both say one number.
       asks = this.settled
@@ -973,7 +978,9 @@ export class Inbox {
       comments = this.answering.commented().filter(({ path, list }) => list.length || !up.includes(path));
     return {
       comments,
-      stopped: only ? [] : stopped,
+      local: stopped,
+      cloud,
+      stopped: only ? [] : [...stopped, ...cloud],
       only,
       groups,
       shown,
@@ -1199,14 +1206,13 @@ export class Inbox {
     if (loading() || this.board === undefined) return null;
     this.sessions = this.agents(); // Home can ask before this has drawn.
     const answers = this.answersOnce(),
-      { stopped, only, waiting, docs, open, requests, carded, older, shown } = answers,
+      { local, waiting, docs, requests, carded, older, shown } = answers,
       titles = new Map(
         [...(toldKept(DOC_QUESTIONS) ?? []), ...(shared(NEEDS_DOCS) ?? [])].map((doc) => [doc.path, doc.title]),
       );
-    const quiet = this.quiet({ ...answers, missed: [], late: [], comments: [] }); // Home has no line for those.
     // What was dealt with, so Home can tell one of those from one that was taken back.
     const { groups, live, aside } = answers,
-      needing = new Set([only, ...stopped].filter(Boolean).map(({ address }) => address)),
+      needing = new Set(local.map(({ address }) => address)),
       went = [
         ...this.sessions.filter(({ address }) => !needing.has(address)).map(({ address }) => `agent ${address}`),
         ...groups
@@ -1220,7 +1226,7 @@ export class Inbox {
       ({ row }) => !shown.some((group) => group.asks.some((ask) => ask.again?.row === row)),
     );
     const items = [
-      ...[only, ...stopped].filter(Boolean).map(({ address, name, says, app }) => ({
+      ...local.map(({ address, name, says, app }) => ({
         id: `agent ${address}`,
         kind: "agent",
         title: says || `${name} needs you`,
@@ -1259,8 +1265,10 @@ export class Inbox {
         path: doc.path,
       })),
     ];
+    // Home adds the cloud from WORK and has no line for missed sends, drafts or comments.
+    const quiet = this.quiet({ ...answers, open: items.length, missed: [], late: [], comments: [] });
     return {
-      open,
+      open: items.length,
       requests: requests.map((ask) => ({ project: askIn(ask) })),
       carded,
       older,
@@ -1463,11 +1471,11 @@ export class Inbox {
   forLeave() {
     if (loading() || this.board === undefined) return null;
     const answers = this.answersOnce(),
-      { stopped, only, waiting } = answers,
+      { local, waiting } = answers,
       clear = this.quiet({ ...answers, comments: [] })?.kind === "clear"; // They're kept, and stop no session.
     this.sessions = this.agents();
     const stops = [
-      ...[only, ...stopped].filter(Boolean).map(({ own }) => ({ name: own, number: null })),
+      ...local.map(({ own }) => ({ name: own, number: null })),
       ...waiting.flatMap((ask) => {
         const owner = this.owner(ask.path, ask.who),
           k = owner?.address && terminals().find((one) => one.address === owner.address);
@@ -2342,9 +2350,20 @@ export class Inbox {
   // question of its is still asked, so those are no news once it's back.
   opensAgain(cx) {
     const hq = hqTerminal();
-    if (loading() || (hq && this.board === undefined) || this.split.still.over.size || !this.folded()) return;
+    if (
+      loading() ||
+      (hq && this.board === undefined) ||
+      this.split.still.over.size ||
+      localStorage.getItem(FOLDED) !== "true"
+    )
+      return;
+    // Cloud ids stay in this window. Remember a departure too, since the same session can ask again.
     const answers = this.answers(),
-      needs = needsIn(answers);
+      ids = answers.cloud.map(({ address }) => address),
+      newCloud = this.foldedCloud && ids.some((id) => !this.foldedCloud.includes(id));
+    this.foldedCloud = ids;
+    if (!listed(answers)) return;
+    const needs = needsIn(answers);
     let had = null;
     try {
       had = JSON.parse(localStorage.getItem(HAD));
@@ -2357,8 +2376,10 @@ export class Inbox {
             (key) => (hq ? !/^request /.test(key) : /^(?:agent|doc) /.test(key)),
           )
         : needs.flat();
-    if (left && JSON.stringify(left) === JSON.stringify(had)) return;
-    if (left) return localStorage.setItem(HAD, JSON.stringify(left));
+    if (left && !newCloud) {
+      if (JSON.stringify(left) !== JSON.stringify(had)) localStorage.setItem(HAD, JSON.stringify(left));
+      return;
+    }
     localStorage.setItem(FOLDED, "false");
     this.motion?.fold(ALL, true, cx, this.tall());
     cx.notify();
@@ -2652,9 +2673,10 @@ export class Inbox {
       ...docs.map((doc) => ({ doc })),
     ];
   }
-  /** @param {{ agent?: object, ask?: { path?: string, who?: string }, talk?: { path: string }, doc?: { path: string }, request?: { by: string } }} of */
+  /** @param {{ agent?: { address?: string, row?: { repo?: { repo: string } } }, ask?: { path?: string, who?: string }, talk?: { path: string }, doc?: { path: string }, request?: { by: string } }} of */
   projectOf({ agent, ask, talk, doc, request }) {
     if (request) return askIn(request);
+    if (agent?.row) return projectIn({ repo: agent.row.repo?.repo });
     return agent
       ? projectOf(agent)
       : ask
@@ -2722,6 +2744,7 @@ export class Inbox {
         its = (all) => all.filter(({ id }) => talk.list.some((one) => one.id === id));
       return its(list).length > 0 && !its(left).length && !its(drafts).length;
     }
+    if (agent?.row) return false; // Its state changed. We don't know whether it was answered.
     if (agent)
       return (
         this.sessions.some(({ address }) => address === agent.address) &&
@@ -2966,7 +2989,10 @@ export class Inbox {
           if (this.took && isTwice(e)) return;
           this.took = false;
           localStorage.setItem(FOLDED, String(!closed));
-          if (!closed) localStorage.setItem(HAD, JSON.stringify(needsIn(answers).flat()));
+          if (!closed) {
+            this.foldedCloud = answers.cloud.map(({ address }) => address);
+            localStorage.setItem(HAD, JSON.stringify(needsIn(answers).flat()));
+          }
           motionOf(t)?.fold(ALL, closed, cx, this.tall());
           cx.notify();
         }
@@ -3317,8 +3343,9 @@ export class Inbox {
           .child(checkOver(t, `went-${name}`, null, done)),
       );
   }
-  // An agent stopped on a prompt, with what it asks. Its answer goes in its own terminal.
+  // An agent stopped on a prompt. Its answer goes in its own terminal or on its page in the cloud.
   stoppedRow(t, agent, done = false) {
+    if (agent.row) return this.stoppedIn(t, agent, null, this.projectOf({ agent }), false);
     const { address, name, says, app } = agent,
       goal = goalOf(this.sessions.find((k) => k.address === address)),
       project = projectOf({ address });
@@ -3331,7 +3358,8 @@ export class Inbox {
       done,
     ]);
   }
-  stoppedIn(t, { address, name, says, app }, goal, project, done) {
+  stoppedIn(t, { address, name, says, app, row: cloud }, goal, project, done) {
+    const go = (cx) => this.leave(cx, () => (cloud ? this.cloudClicks.press(cloud, cx, goTo) : goTo(address)));
     const row = h_flex()
       .id(`stopped-${address}`)
       .px(8)
@@ -3342,14 +3370,16 @@ export class Inbox {
       .rounded(lookOf(t).corner)
       .cursor_pointer()
       .map(lights(t, `stopped-${address}`))
-      .on_click((_e, cx) => this.leave(cx, () => goTo(address)))
+      .on_click((_e, cx) => go(cx))
       .child(
         this.start(
           t,
           `stopped-${address}`,
           // Whose it is, before both lines as in the agents list. Beside the name it would push that off their edge.
-          harnessIcon(t, `stopped-${address}`, app, true)[0] ??
-            svg("mods/tc-docs/message-square.svg").size(ICON).text_color(t.muted),
+          cloud
+            ? cloudMark(t, cloud, this.cards.moving(`stopped-${address}`))
+            : (harnessIcon(t, `stopped-${address}`, app, true)[0] ??
+                svg("mods/tc-docs/message-square.svg").size(ICON).text_color(t.muted)),
           done,
         ),
       )
@@ -3366,12 +3396,30 @@ export class Inbox {
               .when(Boolean(goal), (el) => el.child(line(`· ${goal}`).flex_1().min_w(0).text_color(lookOf(t).faint))),
           )
           .child(
-            line(says ?? "Needs you")
+            line(cloud ? (this.cloudClicks.says(address) ?? `Needs you in ${inPlace(cloud)}`) : (says ?? "Needs you"))
               .id(`stopped-says-${address}`)
               .mt(UNDER)
               .text_color(t.muted),
           ),
       );
+    if (cloud) {
+      const id = `stopped-${address}`,
+        tip = `${name}, needs you, opens in the browser`;
+      row
+        .role("link")
+        .accessibility_label(tip)
+        .child(
+          h_flex()
+            .relative()
+            .h(LINE_PX)
+            .items_center()
+            .child(outArrow(t))
+            .child(keyStop(t, { id: `${id}-out`, icon: null, tip, does: go, line: LINE_PX, px: OUT_PX, bare: true })),
+        );
+      return this.cards.card(id, t, row, () => cloudCard(t, cloud, Date.now(), this.cards.moving(id)), {
+        beside: true,
+      });
+    }
     // The agents list knows its work (home.js), and until it has said so its card has what Herdr says of it.
     const facts = () => ({
       address,
@@ -5074,8 +5122,8 @@ const unfold = () => {
 };
 // What each thing that needs you is known by. One of HQ's goes without its words, which HQ can change, and one that a doc asks too has the doc's
 // key as well, so it's no news as HQ takes it up. A doc's own can have no number, or one its last round had.
-const needsIn = ({ only, stopped, waiting, docs, requests }) => [
-  ...[only, ...stopped].filter(Boolean).map(({ address }) => [`agent ${address}`]),
+const needsIn = ({ local, waiting, docs, requests }) => [
+  ...local.map(({ address }) => [`agent ${address}`]),
   ...waiting.map(({ boardKey, id, who, path, doc, key }) => [
     ...(!boardKey || doc ? [`doc ${path} ${key}`] : []),
     ...(boardKey ? [`question ${id} ${who ?? ""} ${path ?? ""}`] : []),

@@ -1494,6 +1494,9 @@ test("a session in the cloud that needs you is in the headline's number, and a l
   const alone = await look([], cloud("refund", "blocked"));
   assert.match(text(alone.at("section-needs")), /^1agent needs you/);
   assert.equal(alone.at("needs-cloud"), null, "its place among the agents says it");
+  alone.cx.open_url = (url) => opened.push(url);
+  alone.click("crew-cloud-refund");
+  assert.deepEqual(opened, ["https://example.com/refund", "https://example.com/refund"]);
 });
 
 test("the line over the Agents page counts each under the heading it stands under", async () => {

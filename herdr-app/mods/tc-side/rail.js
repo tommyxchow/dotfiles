@@ -1,7 +1,7 @@
 // The folded sidebar's strip under the Inbox: how many agents are in each state, and under them a cell for each section the open sidebar has
 // under its agents, by the icon its heading has there. Pointing at one opens what it stands for beside it, as the open sidebar has it, and each
-// row there opens its own card beside that. What needs you isn't counted among the agents, since the Inbox's red number over them is that
-// count, but is for a session in the cloud, which the Inbox never has.
+// row there opens its own card beside that. The Inbox counts what needs you here and in the cloud. The cloud's own cell still opens
+// the whole section, with its number in red while any of those sessions needs you.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";

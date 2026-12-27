@@ -117,7 +117,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { BETWEEN, CELL, FOOT_UNDER, GLYPH, GROUP } from "./shared/folded.js";
 import { count } from "./shared/format.js";
 import { lineInset, sectionLine } from "./shared/gaps.js";
-import { standsNow } from "./shared/cloud-row.js";
+import { standsNow, waitsOnYou } from "./shared/cloud-row.js";
 import { NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, TO_SEND, WORK, onHome } from "./shared/home-data.js";
 import { hiddenRepos } from "./shared/hidden-repos.js";
 import { openHidden } from "./shared/work-rows.js";
@@ -329,6 +329,7 @@ export default class SheetSide extends View {
       this.agents.elsewhere = this.sections.cloud;
       this.agents.still = this.split.still;
       this.split.asks = (k) => this.sections.work.asks(k);
+      this.split.cloud = () => this.sections.cloud.rows.filter(waitsOnYou);
       for (const { cards } of [this.agents, this.sections]) this.split.still.cards.add(cards);
       this.views = this.agents.views = this.sections.views = new RowViews();
       this.views.ahead(cx, "agents");
@@ -1472,6 +1473,11 @@ export default class SheetSide extends View {
         let list = draw();
         lap("the list around them");
         if (!this.over) return list;
+        // A new cloud list doesn't change any terminal, so wake the Inbox ourselves, even with Cloud folded.
+        if (this.lastCloud !== this.sections.cloud.found) {
+          this.lastCloud = this.sections.cloud.found;
+          this.asked = true;
+        }
         // In the draw that folds or opens it Herdr has the old ones of the two views over it at hand, and tells them only after, so
         // for that one frame they're drawn right here. How close the folded counts stand goes by their heights.
         const over = flips ? this.flipped(cx) : this.over;

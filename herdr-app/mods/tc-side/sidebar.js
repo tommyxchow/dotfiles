@@ -80,6 +80,7 @@ export class Split {
   constructor(alone = false) {
     this.alone = alone;
     this.asks = (_agent) => undefined; // What a session's last words ask you (work.js), for the Inbox, set by the part that reads them.
+    this.cloud = () => []; // Sessions waiting on you, even when their section is folded.
     this.total = 0;
     this.spaces = 0;
     this.inbox = 0;

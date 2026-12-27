@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { sessionsNow } from "../../../bin/cloud-sessions.mjs";
 import { dear, turning } from "../../test/turning.mjs";
 import { host, loadMod, find, findAll, kids, text, focus_handle, nested, style, theme } from "../../test/fake-host.mjs";
 
@@ -29,6 +30,7 @@ const CLAUDE = { name: "Claude Code", icon: "icons/claude.svg", agent: true };
 const push = { at: Date.now() - 12 * MIN - 1000, title: "fix(list): keep the place", url: "https://x/c" };
 
 async function sidebar({
+  part = "agents",
   kept = [],
   says = () => kept,
   width = 362,
@@ -40,10 +42,17 @@ async function sidebar({
     asks = [],
     after = [];
   host.reset({
-    props: { part: "agents" },
+    props: { part },
     sidebarWidth: width,
     spaces: [{ id: "s1", name: "app", tabs: [{ id: "t1", name: "1" }] }],
-    terminals: agents.map(({ address, status }) => ({ address, state: "live", status, program: CLAUDE, labels: {} })),
+    terminals: agents.map(({ address, status, title }) => ({
+      address,
+      state: "live",
+      status,
+      title,
+      program: CLAUDE,
+      labels: {},
+    })),
     agents,
     localStorage: { cloud: JSON.stringify(kept), ...storage },
     exec: async (_node, args) => {
@@ -597,6 +606,176 @@ test("the folded sidebar counts them, and only those that wait on you while any 
   assert.equal(await count([session("lists", 42), session("types", 7)]), "2");
   assert.equal(await count([session("lists", 42, { state: "needs" }), session("types", 7)]), "1");
   assert.ok(!(await count([])));
+});
+
+test("the Inbox counts a cloud session that needs you and opens it even with Cloud folded", async () => {
+  const asks = session("refund-email", 38, { state: "needs" }),
+    kept = [
+      asks,
+      session("idle", 12, { state: "idle" }),
+      session("tests", 12, { note: note(1, { waits: true }) }),
+      session("unknown", 12, { state: null }),
+      session("failed", 12, { state: "errored" }),
+    ],
+    { row, side, cx, opened } = await sidebar({ part: "lists", kept, storage: { "cloud.folded": "true" } }),
+    { inbox } = side.inside[0];
+  assert.equal(row(`work-cloud-${asks.id}`), null);
+  assert.equal(text(row("section-answer")), "Inbox1");
+  row(`stopped-cloud-${asks.id}`).handlers.on_click({}, cx);
+  assert.deepEqual(opened, [asks.url]);
+  assert.equal(text(row("section-answer")), "Inbox1", "opening it doesn't answer it");
+  assert.equal(inbox.forHome().open, 0, "Home already counts it among the cloud sessions");
+  assert.equal(inbox.forLeave().clear, false);
+  row("section-answer").handlers.on_click({}, cx);
+  assert.deepEqual(JSON.parse(localStorage.getItem("answer.had")), [], "no cloud ids in the saved terminal list");
+  row("section-answer").handlers.on_click({}, cx);
+  assert.ok(row(`stopped-cloud-${asks.id}`));
+});
+
+test("the folded Inbox opens each cloud prompt and keeps a local one with the same name separate", async () => {
+  const kept = [
+      session("refund", 38, { state: "needs" }),
+      session("tax", 8, { state: "needs", other: true, place: "Workshop" }),
+    ],
+    agents = [
+      { address: "t1", status: "blocked", title: "refund", program: CLAUDE, tab: "t1", space: "s1" },
+      { address: "t2", status: "working", title: "orders", program: CLAUDE, tab: "t1", space: "s1" },
+    ],
+    { row, cx, opened, side } = await sidebar({
+      part: "lists",
+      kept,
+      agents,
+      width: 48,
+      storage: { "cloud.folded": "true" },
+    });
+  assert.equal(text(row("answer-count")), "3");
+  assert.equal(text(row("count-cloud")), "2");
+  assert.equal(text(row("count-working")), "1");
+  row("answer-count").handlers.on_click({}, cx);
+  assert.ok(row("stopped-t1"));
+  row("stopped-cloud-session_refund").handlers.on_click({}, cx);
+  row("answer-count").handlers.on_click({}, cx);
+  assert.match(text(row("stopped-cloud-session_tax")), /Needs you in Workshop/);
+  row("stopped-cloud-session_tax-out-stop").handlers.on_key_down({ key: "enter" }, cx);
+  assert.deepEqual(
+    opened,
+    kept.map(({ url }) => url),
+  );
+  assert.equal(text(row("answer-count")), "3");
+  const home = side.inside[0].inbox.forHome();
+  assert.equal(home.open, 1);
+  assert.deepEqual(
+    home.items.map(({ address }) => address),
+    ["t1"],
+  );
+  assert.equal(home.items[0].from, "Refund");
+  row("row-rail-cloud").handlers.on_hover(true, cx);
+  side.rail.cards.warm = true;
+  find(row("rail-cloud-beside"), "work-cloud-session_tax").handlers.on_click({}, cx);
+  assert.equal(opened.at(-1), kept[1].url);
+  assert.equal(opened.length, 3);
+});
+
+test("the folded Inbox counts a prompt known only by its list reference and opens the provider's list", async () => {
+  const at = Date.now(),
+    kept = sessionsNow({
+      look: { at, whole: true, rows: [{ title: "Refund", ref: "a1", status: "requires_action", since: at }] },
+    }),
+    { row, cx, opened } = await sidebar({ part: "lists", kept, width: 48 });
+  assert.equal(text(row("answer-count")), "1");
+  row("answer-count").handlers.on_click({}, cx);
+  row("stopped-cloud-a1").handlers.on_click({}, cx);
+  assert.deepEqual(opened, [kept[0].url]);
+  assert.equal(text(row("answer-count")), "1");
+});
+
+test("the Inbox can reveal a cloud prompt in another project", async () => {
+  const asks = session("refund", 38, { state: "needs" }),
+    { row, cx, opened } = await sidebar({ part: "lists", kept: [asks], storage: { "cloud.folded": "true" } });
+  host.state.shared["tc.projects"] = { active: ["shop", "billing"], of: {}, names: {}, spaces: {} };
+  host.state.shared["tc.projects.only"] = "billing";
+  assert.match(text(row("inbox-elsewhere")), /shop/);
+  row("inbox-elsewhere").handlers.on_click({}, cx);
+  row("stopped-cloud-session_refund").handlers.on_click({}, cx);
+  assert.deepEqual(opened, [asks.url]);
+});
+
+test("the Inbox draws for a new cloud prompt and its return to work, keeping the last look across an error", async (t) => {
+  const now = Date.now(),
+    asks = session("refund", 38, { state: "needs" });
+  t.mock.timers.enable({ apis: ["Date"], now });
+  let said = [];
+  const { row, tick, waits, cx, side } = await sidebar({ part: "lists", says: () => said }),
+    drawn = [];
+  cx.notify = (view) => drawn.push(view);
+  assert.equal(text(row("section-answer")), "InboxNothing needs you");
+  waits();
+  side.render(cx);
+  waits();
+  drawn.length = 0;
+  said = [asks];
+  await tick(now + 2 * MIN);
+  side.render(cx);
+  waits();
+  assert.ok(drawn.includes(side.over[0]), "news in the cloud wakes the Inbox on its own");
+  assert.equal(text(row("section-answer")), "Inbox1");
+  said = { code: 1, stderr: "unavailable" };
+  await tick(now + 4 * MIN);
+  assert.equal(text(row("section-answer")), "Inbox1");
+  said = [{ ...asks, state: "running" }];
+  await tick(now + 6 * MIN);
+  assert.equal(text(row("section-answer")), "InboxNothing needs you");
+  t.mock.timers.tick(1000); // Let the row fold away.
+  waits();
+  assert.equal(text(row("stopped-cloud-session_refund")), "");
+  assert.equal(side.inside[0].inbox.confetti.many, 0);
+});
+
+test("the light follows a cloud prompt even while the sidebar isn't drawn", async () => {
+  const now = Date.now(),
+    asks = session("refund", 38, { state: "needs" });
+  let said = [asks];
+  const { row, tick, cx, side } = await sidebar({ part: "lists", kept: said, says: () => said }),
+    { inbox } = side.inside[0];
+  assert.equal(text(row("section-answer")), "Inbox1");
+  said = [{ ...asks, state: "running" }];
+  await tick(now + 2 * MIN);
+  inbox.lightsAlone(cx);
+  assert.equal(inbox.red, false);
+  said = [asks];
+  await tick(now + 4 * MIN);
+  inbox.lightsAlone(cx);
+  assert.equal(inbox.red, true);
+});
+
+test("a new cloud prompt reopens a folded Inbox only after the pointer leaves", async () => {
+  const now = Date.now(),
+    asks = session("refund", 38, { state: "needs" });
+  let said = [asks];
+  const { row, tick, cx, side } = await sidebar({ part: "lists", kept: said, says: () => said }),
+    { inbox } = side.inside[0];
+  row("section-answer").handlers.on_click({}, cx);
+  inbox.opensAgain(cx);
+  assert.ok(inbox.folded());
+  side.split.still.over.add("inbox");
+  said = [session("tax", 8, { state: "needs" })];
+  await tick(now + 2 * MIN);
+  inbox.opensAgain(cx);
+  assert.ok(inbox.folded());
+  side.split.still.over.clear();
+  inbox.opensAgain(cx);
+  assert.ok(!inbox.folded());
+
+  row("section-answer").handlers.on_click({}, cx);
+  assert.ok(inbox.folded());
+  const [tax] = said;
+  said = [{ ...tax, state: "running" }];
+  await tick(now + 4 * MIN);
+  inbox.opensAgain(cx);
+  said = [tax];
+  await tick(now + 6 * MIN);
+  inbox.opensAgain(cx);
+  assert.ok(!inbox.folded(), "the same session can ask again after going back to work");
 });
 
 test("one that needs you stays marked once you've opened it, until a look says it goes on", async () => {
