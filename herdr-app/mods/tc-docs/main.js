@@ -413,7 +413,7 @@ import { withSign } from "./shared/notice.js";
 import { selectable } from "./shared/select.js";
 import { SPENT } from "./shared/spent.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
-import { CardParts, HoverCards, tooLong } from "./shared/hover-card.js";
+import { CardParts, HoverCards, tooLong, within } from "./shared/hover-card.js";
 import { Resting } from "./shared/held-list.js";
 import {
   NEXT,
@@ -1019,7 +1019,7 @@ export default class Docs extends View {
       this.marked = new Set();
       this.resting = new Resting();
       this.pins = new Set(); // The docs you pinned, by their keys,
-      this.pinsUp = new Set(); // those that stand in Pinned now, which follows once the pointer has left the list,
+      this.pinsUp = new Set(); // those that stand in Pinned now, which follows once the pointer has left the row,
       this.pinsDrawn = null; // and those it had in the last draw, or null where the list wasn't up.
       this.pinsLast = [];
       this.resting.cards.add(this.cards);
@@ -4089,6 +4089,7 @@ export default class Docs extends View {
   forgetNeeds() {
     for (const name of ["needs", "older", "section", "pinned", "pinned-part"]) this.motion.forget(name);
     this.pinsDrawn = null;
+    this.pinWait = null;
   }
   onScreen() {
     return Boolean(this.at) && window()?.visible !== false && focused()?.tab === this.at;
@@ -5920,7 +5921,6 @@ export default class Docs extends View {
   // The rows of Pinned, as `leaving` in motion.js has them: the docs you pinned, in the order you did, less those whose card is up. Under a
   // pointer it's as it was, since each one that comes or goes moves all the rows under it. One of no known project shows with any picked.
   pinned(of, carded, cx) {
-    if (!this.pinsDrawn) this.resting.kept.delete("pinned"); // Nobody saw how it was before the list was up.
     const all = new Map(this.pins.size ? (this.docs ?? []).map((doc) => [doc.key, doc]) : []),
       now = here(
         [...this.pins]
@@ -5929,11 +5929,21 @@ export default class Docs extends View {
           .filter(Boolean),
         of,
       ).filter((d) => !carded.has(d.key)),
-      keys = JSON.stringify(now.map((d) => d.key)),
-      stood = this.resting.keep("pinned", keys, onlyProject()) !== keys,
-      docs = stood ? this.pinsLast.map((doc) => all.get(doc.key) ?? doc).filter((d) => !carded.has(d.key)) : now,
-      drawn = this.pinsDrawn;
+      drawn = this.pinsDrawn,
+      project = onlyProject(),
+      changed = drawn && (drawn.size !== now.length || now.some((d, i) => d.key !== this.pinsLast[i].key)),
+      // A drag can leave the whole list before the button comes up.
+      stood =
+        changed && this.pinsProject === project && ((this.pinWait?.held && window()?.active) || this.resting.held()),
+      // Two presses can arrive before a draw. Only those docs move; changes from other pages still wait.
+      released = this.pinWait?.left ? this.pinWait.labels : null,
+      docs = stood
+        ? this.pinsLast.filter((d) => !carded.has(d.key) && !released?.has(d.key)).map((doc) => all.get(doc.key) ?? doc)
+        : now;
+    this.pinsProject = project;
+    if (stood && released) docs.push(...now.filter((d) => released.has(d.key)));
     this.pinsLast = docs;
+    if (!stood || released) this.pinWait = null;
     // What comes in while the list is up eases in: the first one with its heading, and any other by itself.
     if (drawn && docs.length && !drawn.size) this.motion.fold("pinned-part-pinned", true, cx);
     else if (drawn) for (const { key } of docs) if (!drawn.has(key)) this.motion.fold(`pinned-${key}`, true, cx);
@@ -6094,6 +6104,7 @@ export default class Docs extends View {
       over = `folder-${folder}`;
     const row = rowFrame(lit(t, `folder-${folder}`, h_flex()), { pad, gap })
       .on_hover(this.hovering(over))
+      .on_mouse_down("left", ({ bounds }) => (this.rowPress = bounds))
       .cursor_pointer()
       .on_click(() => this.activity.onPage((cx) => this.fold(folder, cx)))
       .child(this.arrow(t, `arrow-${folder}`, open, 22))
@@ -6132,11 +6143,31 @@ export default class Docs extends View {
         });
   }
 
+  // Only a pin pressed here can move while the pointer is still in Docs. Wait for a real move off the row:
+  // a hover card can report a leave by itself, and a second press in the same spot must still hit the same pin.
+  pinHere({ key }, box) {
+    this.pin(key, !this.pins.has(key));
+    if (!box || key === TODAY || this.query.trim()) return;
+    const labels = this.pinWait?.labels ?? new Map();
+    if (this.pins.has(key) || this.pinsUp.has(key)) labels.set(key, "");
+    else labels.delete(key);
+    this.pinWait = labels.size ? { labels, box } : null;
+  }
+  movePin({ position, pressed_button }, cx) {
+    if (!this.pinWait) return;
+    this.pinWait.held = pressed_button === "left";
+    this.pinWait.left = !pressed_button && !within(position, this.pinWait.box);
+    if (!this.pinWait.left) return;
+    this.cards.reset();
+    cx.notify();
+  }
+
   // The end of a row: when it changed, and in its place under the pointer a button that pins the doc and one that copies its link. Their
   // tooltips open under them, over the row's own second line and not what's above it. The pin of one that moves to Pinned once the pointer
-  // has left the list shows meanwhile, or the press would seem to have done nothing.
+  // has left the row shows meanwhile, or the press would seem to have done nothing.
   dateOrTools(t, doc, row, date, { main = false, moves = true } = {}) {
-    const over = this.over === row || this.copies.copied === `row-${row}`,
+    const pending = moves && this.pinWait?.labels.get(doc.key),
+      over = Boolean(pending) || this.over === row || this.copies.copied === `row-${row}`,
       waits = moves && this.pins.has(doc.key) && !this.pinsUp.has(doc.key),
       tip = main ? "Copy a link to its main doc" : undefined;
     return h_flex()
@@ -6144,7 +6175,14 @@ export default class Docs extends View {
       .relative()
       .min_w(TOOLS)
       .justify_end()
-      .child(date.opacity(over || waits ? 0 : 1))
+      .child(
+        pending
+          ? this.facts(t)
+              .mr(TOOLS + 8)
+              .text_color(t.muted)
+              .child(pending)
+          : date.opacity(over || waits ? 0 : 1),
+      )
       .when(over || waits, (e) =>
         e.child(
           h_flex()
@@ -6165,7 +6203,8 @@ export default class Docs extends View {
       .map(tipOn(t, id, main ? `${says} its main doc` : says, { below: true }))
       .on_click((_e, cx) => {
         cx.stop_propagation();
-        this.activity.onPage(() => this.pin(doc.key, !this.pins.has(doc.key)));
+        const box = this.rowPress;
+        this.activity.onPage(() => this.pinHere(doc, box));
       })
       .child(swap(t, `${id}-icon`, kept, `${ICON}/pin.svg`, `${ICON}/pin-fill.svg`, ICON_PX));
   }
@@ -6208,7 +6247,7 @@ export default class Docs extends View {
           id: "row-pin",
           label: this.pins.has(doc.key) ? "Unpin" : "Pin",
           action: () => {
-            this.pin(doc.key, !this.pins.has(doc.key));
+            this.pinHere(doc, e.bounds);
             this.resting.here.add("lists");
           },
         },
@@ -6546,6 +6585,7 @@ export default class Docs extends View {
       Boolean(this.hushed),
       this.copies.copied === `row-${id}`,
       this.pins.has(docs[0].key) && [this.pinsUp.has(docs[0].key)],
+      this.pinWait?.labels.get(docs[0].key),
       more,
     ]);
   }
@@ -6575,6 +6615,7 @@ export default class Docs extends View {
     const facts = this.dated(doc.at, day);
     const row = rowFrame(lit(t, `doc-${id}`, h_flex()), { pad, gap })
       .on_hover(this.hovering(`doc-${id}`))
+      .on_mouse_down("left", ({ bounds }) => (this.rowPress = bounds))
       .cursor_pointer()
       .on_click(() =>
         this.activity.onPage((cx) => {
@@ -6834,6 +6875,23 @@ export default class Docs extends View {
         listed.filter((d) => !holds.has(d) && !elsewhere.has(d.key) && still(d)),
       ),
       days = this.view === "day";
+    for (const key of this.pinWait?.labels.keys() ?? []) {
+      if (this.pins.has(key)) {
+        this.pinWait.labels.set(key, "Pinned");
+        continue;
+      }
+      const doc = this.doc(key),
+        to = needs.includes(doc)
+          ? "Still waiting"
+          : busy.includes(doc)
+            ? "In progress"
+            : updated.includes(doc)
+              ? "Unread"
+              : holds.size > 1
+                ? "Everything else"
+                : "All docs";
+      this.pinWait.labels.set(key, this.tight() ? `→ ${to}` : `Unpinned · ${to}`);
+    }
     const views = [
         ["day", "By day"],
         ["kind", "By kind"],
@@ -7143,6 +7201,14 @@ export default class Docs extends View {
               cx.notify();
             }
           })
+          .when(Boolean(this.pinWait), (e) =>
+            e
+              .on_mouse_down("left", ({ position }, cx) => this.movePin({ position, pressed_button: "left" }, cx))
+              .on_window_mouse_move((event, cx) => this.movePin(event, cx))
+              .on_window_mouse_up("left", (event, cx) => {
+                if (this.pinWait?.held) this.movePin(event, cx);
+              }),
+          )
           .size_full()
           .map((e) => this.wait.real(e))
           .overflow_y_scroll()
