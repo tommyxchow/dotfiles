@@ -2529,7 +2529,7 @@ const USUAL_DAY = {
   };
 // Each once, since a week of entries takes longer to make up than a draw has.
 const madeDays = new Map();
-const theDay = (t, cards, [hour, minute], its, usual, { side = 360, day = null } = {}) => {
+const theDay = (t, { cards, rest }, [hour, minute], its, usual, { side = 360, day = null } = {}) => {
   const now = new Date(2026, 11, 26, hour, minute).getTime(),
     key = JSON.stringify([now, its, usual]);
   if (!madeDays.has(key)) madeDays.set(key, daysTo(now, its, usual));
@@ -2541,6 +2541,8 @@ const theDay = (t, cards, [hour, minute], its, usual, { side = 360, day = null }
           at: { two: true, side, board: false },
           log: madeDays.get(key),
           cards,
+          rest,
+          scope: "",
           day: () => day,
           point: none,
         },
@@ -2596,7 +2598,7 @@ const HOMES = {
         ["The pointer on an hour", theDay(t, v.made, [11, 24], MORNING, USUAL_DAY, { day: "hour-2" })],
         ["In the narrowest column", theDay(t, v.made, [11, 24], { ...MORNING, took: 610 }, USUAL_DAY, { side: 280 })],
       ],
-      { make: () => new HoverCards() },
+      { make: () => make() },
     ),
     part(
       "Agents",
