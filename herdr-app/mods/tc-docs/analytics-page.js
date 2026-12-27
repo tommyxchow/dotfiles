@@ -575,7 +575,7 @@ export class AnalyticsPage {
       usage.sessions.length + (usage.others.many ? 1 : 0),
       usage.projects.length > 1 ? usage.projects.length : 0,
     );
-    const by = (says, rows, label = stacked ? 140 : 112) =>
+    const by = (says, rows) =>
       v_flex()
         .w(listRoom)
         .min_h(22 + tallest * 26)
@@ -584,7 +584,7 @@ export class AnalyticsPage {
         .child(
           barRows(t, "usage-by", {
             room: listRoom,
-            label,
+            label: WHO,
             value: DOLLARS,
             most: Math.max(...rows.filter(({ isQuiet }) => !isQuiet).map(({ parts }) => parts[0].value)),
             tall: 26,
@@ -606,30 +606,26 @@ export class AnalyticsPage {
           ]);
         }
       : () =>
-          by(
-            `Sessions that used the most this ${periodOf(span)}`,
-            [
-              ...usage.sessions.map((one) => ({
-                name: called(one.name),
-                where: one.where,
-                note: one.chats && count(one.chats.length, "chat"),
-                says: usd(one.dollars),
-                parts: [{ value: one.dollars, color: hue(t, "usage", 1) }],
-                opens: one.chats && ((row) => this.withChats(t, span, one, row)),
-              })),
-              ...(usage.others.many
-                ? [
-                    {
-                      name: usage.others.many === 1 ? "1 other" : `${thousands(usage.others.many)} others`,
-                      says: usd(usage.others.dollars),
-                      isQuiet: true,
-                      parts: [],
-                    },
-                  ]
-                : []),
-            ],
-            WHO,
-          );
+          by(`Sessions that used the most this ${periodOf(span)}`, [
+            ...usage.sessions.map((one) => ({
+              name: called(one.name),
+              where: one.where,
+              note: one.chats && count(one.chats.length, "chat"),
+              says: usd(one.dollars),
+              parts: [{ value: one.dollars, color: hue(t, "usage", 1) }],
+              opens: one.chats && ((row) => this.withChats(t, span, one, row)),
+            })),
+            ...(usage.others.many
+              ? [
+                  {
+                    name: usage.others.many === 1 ? "1 other" : `${thousands(usage.others.many)} others`,
+                    says: usd(usage.others.dollars),
+                    isQuiet: true,
+                    parts: [],
+                  },
+                ]
+              : []),
+          ]);
     return this.ask(
       t,
       span,

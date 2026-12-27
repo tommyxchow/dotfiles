@@ -426,6 +426,9 @@ test("who used the most has room for a name and its chats at every width, or the
     assert.equal(text(name), "Invoice export· 3 chats");
     assert.ok(style(name, "w") >= textPx("Invoice export · 3 chats", TEXT), `${width}: ${style(name, "w")}`);
     assert.ok(style(bar, "w") >= 24, `${width}: a bar of ${style(bar, "w")}`);
+    it.press("analytics-split-project");
+    const [project] = kids(find(it.draw(), "usage-by-1"));
+    assert.equal(style(project, "w"), style(name, "w"), `bars start together at ${width}`);
   }
 });
 
