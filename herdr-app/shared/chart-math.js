@@ -5,6 +5,60 @@ import { middle } from "./ship-times.js";
 
 const sum = (list) => list.reduce((all, n) => all + n, 0);
 
+// Adjacent tables with the same unit read as one comparison. Keep that scale when a series is hidden.
+export function scaleFor({ kind, parts }, scale = { low: 0, high: 0 }) {
+  for (let i = 0; i < parts[0].values.length; i++) {
+    let low = 0,
+      high = 0;
+    for (const { values } of parts) {
+      const n = values[i] ?? 0;
+      if (kind !== "stacked") {
+        high = Math.max(high, n);
+        low = Math.min(low, n);
+      } else if (n > 0) high += n;
+      else low += n;
+    }
+    scale.low = Math.min(scale.low, low);
+    scale.high = Math.max(scale.high, high);
+  }
+  return scale;
+}
+
+// About five intervals beside the plot, with round labels and a tick at zero.
+export function scaleTicks({ low, high }) {
+  const target = (high - low || 1) / 5,
+    base = 10 ** Math.floor(Math.log10(target)),
+    step = [1, 2, 5, 10].find((n) => n * base >= target) * base,
+    first = Math.floor(low / step),
+    last = Math.ceil((high || (low ? 0 : 1)) / step);
+  return Array.from({ length: last - first + 1 }, (_, i) => ({
+    at: i / (last - first),
+    value: Number(((first + i) * step).toPrecision(12)),
+  }));
+}
+
+// One slot per source row. Even where several share a pixel, a key can still reach each original value.
+export function seriesSlots(n, room, line) {
+  const pitch = room / n;
+  if (!line && pitch >= 1) return slotsIn(n, room, Math.min(20, Math.floor(pitch / 4)));
+  const inset = line ? 4 : 0;
+  return Array.from({ length: n }, (_, i) =>
+    line ? { x: inset + (i * (room - inset * 2)) / (n - 1), w: 0 } : { x: i * pitch, w: pitch },
+  );
+}
+
+export function nearestSlot(slots, x) {
+  // Rounding bars to whole pixels makes the gaps uneven. Split each actual gap in half.
+  let low = 0,
+    high = slots.length - 1;
+  while (low < high) {
+    const i = (low + high) >> 1;
+    if (x < (slots[i].x + slots[i].w + slots[i + 1].x) / 2) high = i;
+    else low = i + 1;
+  }
+  return low;
+}
+
 // `n` columns side by side in `room` px, as { x, w }, `apart` between them. All on whole pixels, and the last ends where the room does, so
 // charts with as many over each other share their columns to the pixel.
 export function slotsIn(n, room, apart) {

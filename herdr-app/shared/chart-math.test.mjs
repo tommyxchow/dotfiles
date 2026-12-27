@@ -1,6 +1,56 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dotAt, dotsIn, namedOf, onLog, slotsIn, stackOf, standsTo, strengthOf, weeksUsual } from "./chart-math.js";
+import {
+  dotAt,
+  dotsIn,
+  namedOf,
+  nearestSlot,
+  onLog,
+  scaleTicks,
+  seriesSlots,
+  slotsIn,
+  stackOf,
+  standsTo,
+  strengthOf,
+  weeksUsual,
+} from "./chart-math.js";
+
+test("zero, fractions and either sign have a readable axis through zero", () => {
+  for (const [low, high] of [
+    [0, 0],
+    [-6, 0],
+    [0, 0.0002],
+    [-0.04, 0.01],
+    [-0.01, 503],
+  ]) {
+    const ticks = scaleTicks({ low, high });
+    assert.ok(ticks.length >= 2 && ticks.length <= 8);
+    assert.ok(ticks.some((tick) => tick.value === 0));
+    assert.ok(ticks[0].value <= low && ticks.at(-1).value >= high);
+    assert.equal(ticks[0].at, 0);
+    assert.equal(ticks.at(-1).at, 1);
+  }
+});
+
+test("the middle of every bar and line point picks that row, including at subpixel widths", () => {
+  for (const n of [2, 12, 413, 5000])
+    for (const line of [false, true]) {
+      const slots = seriesSlots(n, 600, line);
+      for (const [i, { x, w }] of slots.entries()) assert.equal(nearestSlot(slots, x + w / 2), i);
+      assert.equal(nearestSlot(slots, 0), 0);
+      assert.equal(nearestSlot(slots, 600), n - 1);
+    }
+});
+
+test("the two edges of a bar still pick its own row after rounding to pixels", () => {
+  for (const n of [174, 200]) {
+    const slots = seriesSlots(n, 640, false);
+    for (const [i, { x, w }] of slots.entries()) {
+      assert.equal(nearestSlot(slots, x + 0.25), i);
+      assert.equal(nearestSlot(slots, x + w - 0.25), i);
+    }
+  }
+});
 
 test("columns are on whole pixels, start at the left and end where the room does", () => {
   for (const [n, room, apart] of [

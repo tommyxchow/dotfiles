@@ -532,6 +532,8 @@ export const CONTROLS = {
     "a day's rows are a list that draws only what's in sight, so they're there at once",
   'mods/tc-docs/analytics-page.js switcher "analytics-period"': "analytics-range",
   'mods/tc-docs/analytics-page.js switcher "analytics-split"': "analytics-split",
+  "mods/tc-docs/doc-chart.js switcher `chart-as-${id}`":
+    "the sample docs have no marked tables; analytics-range presses the same switch",
   "mods/tc-docs/home-asked.js foldArrow id": "home-request",
   "mods/tc-docs/home-asked.js foldArrow name": "home-group",
   "mods/tc-docs/home-asked.js foldArrow by": "home-request",

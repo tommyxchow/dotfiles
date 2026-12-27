@@ -175,7 +175,7 @@ const blanked = (line) => overSpans(line, (s) => " ".repeat(s.length));
 
 // The lines with HTML comments blanked, since what they hide can be a heading or a picture. One in
 // code, or that never closes, is only text. `gone` gets the lines that held nothing else.
-export function withoutComments(lines, gone = new Set()) {
+export function withoutComments(lines, gone = new Set(), onComment = null) {
   const isCode = codeReader(),
     lastEnd = lines.findLastIndex((line) => line.includes("-->"));
   let inside = false;
@@ -190,6 +190,7 @@ export function withoutComments(lines, gone = new Set()) {
       rest = line.slice(end + 3);
       inside = false;
     } else if (isCode(line) || !line.includes("<!--")) return line;
+    else onComment?.(line, i);
     const seen = blanked(rest);
     let kept = "",
       at = 0;
@@ -570,7 +571,7 @@ const isFile = (src) => !/^\s*(?:[a-z][a-z\d+.-]+:|\/\/)/i.test(src) && !isVideo
 const DEEP = /^( {4,})(`{3,}|~{3,})/,
   LIST_ITEM = /^(\s*(?:[-*+]|\d{1,9}[.)])\s+)\S/;
 const lead = (line) => /^ */.exec(line)[0].length;
-export function splitBlocks(body) {
+export function splitBlocks(body, onTable = null) {
   const blocks = [];
   let buf = [],
     kind = "text",
@@ -582,6 +583,7 @@ export function splitBlocks(body) {
     example = false,
     resumed = false,
     lines = 0,
+    tableAt = -1,
     pictured = -1; // The last line that was only a picture.
   const push = () => {
     const text = buf
@@ -589,7 +591,11 @@ export function splitBlocks(body) {
       .replace(/^(?:[ \t]*\n)+/, "")
       .trimEnd();
     if (text && kind === "text") for (const part of paragraphs(text)) blocks.push({ kind, text: part });
-    else if (text) blocks.push({ kind, text });
+    else if (text) {
+      const block = { kind, text };
+      if (kind === "table") onTable?.(block, tableAt);
+      blocks.push(block);
+    }
     buf = [];
     kind = "text";
   };
@@ -655,6 +661,7 @@ export function splitBlocks(body) {
       if (kind !== "table") {
         push();
         kind = "table";
+        tableAt = lines - 1;
       }
       buf.push(line);
       continue;
@@ -754,6 +761,11 @@ export const wordsOf = (s) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 export const isFiller = (alt) => wordsOf(alt).every((word) => FILLER.has(word));
 
 // A table's columns, each as the words in its cells, or none for any other piece. Every draw asks, so each is read once.
+export const tableCells = (line) =>
+  line
+    .trim()
+    .replace(/^\||(?<!\\)\|$/g, "")
+    .split(/(?<!\\)\|/);
 const tables = new WeakMap();
 export function columnsOf(block) {
   if (block.kind !== "table") return [];
@@ -761,12 +773,7 @@ export function columnsOf(block) {
     const rows = block.text
       .split("\n")
       .filter((_line, i) => i !== 1)
-      .map((line) =>
-        line
-          .trim()
-          .replace(/^\||(?<!\\)\|$/g, "")
-          .split(/(?<!\\)\|/),
-      );
+      .map(tableCells);
     tables.set(
       block,
       rows[0].map((_cell, i) => rows.map((row) => plain((row[i] ?? "").replace(/\\\|/g, "|").trim()))),

@@ -102,6 +102,7 @@ import {
   looksOf,
 } from "./docs.js";
 import { forLooking } from "./looking.js";
+import { asTable, chartPiece, tablePage } from "./doc-chart.js";
 import { readAt } from "./store.js";
 import { dayOf } from "./shared/activity.js";
 import { searchDocs, standingFor } from "./search-docs.js";
@@ -3566,7 +3567,8 @@ export default class Docs extends View {
   // are at their most.
   widest(doc, across) {
     const { column, reach, past, clear } = across,
-      as = [column, reach, past, this.height, this.images.turn].join("|"),
+      hit = this.search.open && doc.chartIndices && this.search.hits[this.search.at],
+      as = [column, reach, past, this.height, this.images.turn, this.search.open, hit?.piece, hit?.from].join("|"),
       known = this.wides.get(doc);
     if (known?.as === as && known.tinted === this.tinted) return known; // A table with its old column in it is wider.
     const wides = doc.blocks.flatMap((b, i) => {
@@ -4489,7 +4491,7 @@ export default class Docs extends View {
       to = s.hits.length;
     while (from < to) {
       const half = (from + to) >> 1;
-      if (this.place(doc, s.hits[half]) < top) from = half + 1;
+      if (this.place(doc, s.hits[half], true) < top) from = half + 1;
       else to = half;
     }
     s.at = s.goesOn != null && s.goesOn < s.hits.length ? s.goesOn : from < s.hits.length ? from : 0; // After a reload, the match it was on.
@@ -4546,11 +4548,21 @@ export default class Docs extends View {
 
   // About how far down the page a match is drawn. Herdr says how tall a piece is, not where
   // its lines are.
-  place(doc, hit) {
+  place(doc, hit, starting = false) {
     const card = this.inCard(doc, hit.piece - 1);
     if (card) return card.top + card.tall * shareAbove(doc.blocks[hit.piece - 1], hit.from);
     const height = this.heights.get(`${doc.key}|${hit.piece}`) ?? 0,
       block = doc.blocks[hit.piece - 1];
+    if (block?.chart) {
+      // When choosing the first match, count earlier and later pages above and below the visible rows.
+      // Once chosen, measure the page that holds it, with deleted rows in the same places as on screen.
+      const { range, woven } = this.chartAt(doc, hit.piece - 1, starting ? null : hit);
+      if (range) {
+        const at = range.offset(woven ? woven.to(hit.from) : hit.from);
+        const share = at < 0 ? 0 : at >= range.block.text.length ? 1 : shareAbove(range.block, at);
+        return this.tops(doc)[hit.piece] + height * share;
+      }
+    }
     const share = !block
       ? hit.in === "title"
         ? 0.4
@@ -4603,10 +4615,11 @@ export default class Docs extends View {
   }
 
   // A piece's matches as [from, to, color], for the text in it named by `where`.
-  found(t, doc, piece, where = "block") {
+  found(t, doc, piece, where = "block", range = null, woven = null) {
     if (!this.search.open || !readyToFind(doc)) return []; // Until then what was found is another version's.
     this.hits(doc);
-    return (this.search.byPiece.get(piece) ?? [])
+    const hits = this.search.byPiece.get(piece) ?? [];
+    return (range ? range.matches(hits, woven) : hits)
       .filter((h) => h.in === where)
       .map((h) => {
         const look = lookOf(t).marks[h.i === this.search.at ? "now" : "found"];
@@ -5103,8 +5116,23 @@ export default class Docs extends View {
   shownAs(doc, i) {
     return shownAs(this.was, i, doc.blocks[i], Boolean(this.answers.at(doc, i, this.asks)));
   }
+  // Measure the same rows we draw. Find opens the page with the matching cell.
+  chartAt(doc, i, hit = this.search.open && this.search.doc === doc && this.search.hits[this.search.at]) {
+    const block = doc.blocks[i],
+      { chart } = block;
+    if (!chart) return null;
+    const find = this.search.open,
+      table = find || asTable(chart, Boolean(this.tinted[i]?.length));
+    if (!table) return { table, range: null };
+    const woven = this.tinted[i] && this.shownAs(doc, i).woven;
+    const from = hit && hit.piece === i + 1 ? (woven ? woven.to(hit.from) : hit.from) : null;
+    return { table, woven, range: tablePage(woven?.block ?? block, chart, from) };
+  }
   // The piece as the page draws it, so with what it said in it where that's shown there.
   drawnBlock(doc, i) {
+    const view = this.chartAt(doc, i);
+    if (view && !view.table) return NO_BLOCK;
+    if (view?.range) return view.range.block;
     return (this.tinted[i] && this.shownAs(doc, i).woven?.block) || doc.blocks[i];
   }
   // Whether a piece is among a question's choices that have folded away, and what was said there with them.
@@ -8424,7 +8452,10 @@ export default class Docs extends View {
     const as = this.tinted[index] ? this.shownAs(doc, index) : undefined,
       woven = as?.woven,
       changed = this.marksOf(t, index, as);
-    const hits = this.found(t, doc, index + 1),
+    if (block.chart && this.search.open) this.hits(doc);
+    const view = this.chartAt(doc, index),
+      range = view?.range,
+      hits = this.found(t, doc, index + 1, "block", range, woven),
       found = woven ? hits.map(([from, to, ...how]) => [woven.to(from), woven.toEnd(to), ...how]) : hits,
       onLink = (url, cx) => this.openLink(url, doc)(cx);
     const asked = this.answers.at(doc, index, this.asks),
@@ -8453,14 +8484,15 @@ export default class Docs extends View {
     const code = block.kind === "code" ? this.codeAt(doc, index) : null,
       selects = this.selects(doc, index + 1);
     // One with old words in it is drawn between the same two, so the space around it stays.
-    const [blocks, at] = woven
-      ? [[doc.blocks[index - 1] ?? NO_BLOCK, woven.block, doc.blocks[index + 1] ?? NO_BLOCK], 1]
-      : [doc.blocks, index];
+    const [blocks, at] =
+      woven || range
+        ? [[doc.blocks[index - 1] ?? NO_BLOCK, range?.block ?? woven.block, doc.blocks[index + 1] ?? NO_BLOCK], 1]
+        : [doc.blocks, index];
     const dead = this.dead.of(doc);
     const drawn = () =>
       drawPiece(
         t,
-        id,
+        range ? `${id}-rows-${range.first}` : id,
         blocks,
         at,
         { ...across, height: this.height },
@@ -8470,14 +8502,11 @@ export default class Docs extends View {
           dead,
           onSelect: woven
             ? (found, cx) =>
-                selects(
-                  found && { ...found, ...(block.kind === "code" ? liveCode : live)(found, woven.block.text) },
-                  cx,
-                )
+                selects(found && { ...found, ...(block.kind === "code" ? liveCode : live)(found, blocks[at].text) }, cx)
             : selects,
           fresh,
-          marks: changed,
-          found,
+          marks: range ? range.marks(changed) : changed,
+          found: range ? range.marks(found) : found,
           was: this.tinted[index] ? this.noteOn(t, doc, index, id) : null,
           copy: this.links.at(id, { doc, block }),
           newSince: this.newSince(doc, index),
@@ -8510,11 +8539,29 @@ export default class Docs extends View {
             .children(note(null, block.kind === "table" ? 32 : 24)),
         );
     };
+    const body = () =>
+      view
+        ? chartPiece(
+            t,
+            id,
+            block.chart,
+            width,
+            this.pairs,
+            doc.hash,
+            view.table,
+            drawn,
+            () => {
+              if (this.search.open) this.closeFind();
+              this.wides.delete(doc);
+            },
+            range,
+          )
+        : drawn();
     return within
       ? div()
           .w_full()
-          .children(folds(() => [drawn()]))
-      : noted(drawn()); // A picture or code between two choices goes with them.
+          .children(folds(() => [body()]))
+      : noted(body()); // A picture or code between two choices goes with them.
   }
 
   // A choice of a question, the first with the line over it once it's answered. All of them move as one.
@@ -9014,6 +9061,10 @@ export default class Docs extends View {
       add = (i, what) => now.set(i, `${now.get(i) ?? ""}|${what}`),
       { tldr } = doc;
     for (const i of picturesOf(doc.blocks)) add(i + 1, this.height);
+    for (const i of doc.chartIndices ?? []) {
+      const { table, range } = this.chartAt(doc, i);
+      add(i + 1, range?.first ?? table);
+    }
     for (const q of this.asks)
       for (let i = q.options[0].at; i <= q.options.at(-1).at; i++)
         add(i + 1, !this.search.open && this.answers.folded(doc, q));

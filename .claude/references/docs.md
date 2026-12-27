@@ -76,7 +76,8 @@ The part for me is about one screen here too, with the evidence under `## Detail
 - **Bold** opens a list item where a few words help me find it, as the start of its sentence and not a label before a fragment, and marks nothing else.
 - *Italics* mark the standing of a claim in passing, like *not checked* or *can't be undone*.
 - A quote block holds my words word for word, or the one warning a doc has, opened with a bold label. Two a doc at most.
-- A table only for a grid: three or more facts about each row, and no cell past two sentences.
+- Use a table for a grid of exact values: three or more facts about each row, and no cell past two sentences.
+- When the shape matters, like a trend over time or more than about six numbers to compare, put `<!-- chart: line, unit: MB -->` directly above a pipe table. Use `line`, `bar` or `stacked`. The unit is optional. Put labels in the first column and bare numbers in the rest, with an empty cell for a gap. Use the same kind and unit on consecutive tables for a shared scale. Docs can switch back to the table, and the phone PDF keeps it. Keep pictures for screens and diagrams.
 - A heading covers more than a sentence or two and says what its section found. Three levels at most.
 - Link a doc, commit or page on its name, and embed a picture as `![what it shows](relative/path.png)`. Its path alone, or `![[name.png]]`, shows as raw text.
 - Docs shows these as raw text, so leave them out: `[!NOTE]` callouts, footnotes, fold-out sections, definition lists, and Mermaid.

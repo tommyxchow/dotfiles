@@ -18,6 +18,8 @@ import {
 } from "./shared/markdown.js";
 import { curlyHeading } from "./shared/quotes.js";
 import { aboutOf } from "./about.js";
+import { chartOf, chartNote } from "./chart-table.js";
+import { scaleFor } from "./shared/chart-math.js";
 import { quotedIn, tldrOf, unquoted } from "./tldr.js";
 import { askedAt } from "./shared/doc-answers.js";
 import { newReplies } from "./shared/doc-comments.js";
@@ -109,12 +111,14 @@ export function stepOf(blocks) {
 }
 
 // The doc with a TL;DR written inside a quote taken out of it, or null without one.
-function outOfQuote(top, lines) {
+function outOfQuote(top, lines, split) {
   const quote = quotedIn(lines, outsideCode(lines));
   if (!quote) return null;
   const { from, to } = quote,
     own = lines.slice(from, to).map(unquoted),
-    [before, inside, after] = [lines.slice(0, from), own, lines.slice(to)].map((some) => splitBlocks(some.join("\n")));
+    before = split(lines.slice(0, from).join("\n")),
+    inside = splitBlocks(own.join("\n")),
+    after = split(lines.slice(to).join("\n"), to);
   const at = top.length + before.length,
     blocks = [...top, ...before, ...inside, ...after],
     tldr = tldrOf(blocks, { at, to: at + inside.length });
@@ -130,7 +134,11 @@ export function parseDoc(...args) {
 // The same in parts, so a very long doc can be read over a few steps (store.js).
 export function* readingDoc(file, text, year) {
   const { front, source } = splitFront(text),
-    lines = withoutComments(source.split("\n"));
+    charts = new Map(),
+    lines = withoutComments(source.split("\n"), undefined, (line, i) => {
+      const note = chartNote(line);
+      if (note) charts.set(i + 1, note);
+    });
   const kept = frontIn(source);
   yield;
   let title = null,
@@ -162,11 +170,27 @@ export function* readingDoc(file, text, year) {
     lines.fill("", i, end);
   }
   yield;
+  const split = (body, offset = 0) =>
+    splitBlocks(body, (block, i) => {
+      const note = charts.get(offset + i);
+      const chart = note && chartOf(block, note);
+      if (chart) block.chart = chart;
+    });
   const top = frontBlock(front, ["wide", "cssclasses"]),
-    quoted = outOfQuote(top, lines);
+    quoted = outOfQuote(top, lines, split);
   yield;
   const body = quoted?.body ?? lines.join("\n"),
-    blocks = quoted?.blocks ?? [...top, ...splitBlocks(body)];
+    blocks = quoted?.blocks ?? [...top, ...split(body)];
+  if (charts.size) {
+    let previous;
+    for (const { chart } of blocks) {
+      if (chart) {
+        const same = previous?.kind === chart.kind && previous.unit === chart.unit;
+        chart.scale = scaleFor(chart, same ? previous.scale : undefined);
+      }
+      previous = chart;
+    }
+  }
   yield;
   const tldr = quoted?.tldr ?? tldrOf(blocks);
   yield;
@@ -185,6 +209,7 @@ export function* readingDoc(file, text, year) {
     minutes: Math.max(1, Math.round(words / 230)),
     blocks,
     tldr,
+    ...(charts.size && { chartIndices: blocks.flatMap((b, i) => (b.chart ? [i] : [])) }),
     why: says.why ?? "",
     news: says.news ?? "",
     read: says.read ?? "",

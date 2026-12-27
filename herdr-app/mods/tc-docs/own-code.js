@@ -3,12 +3,15 @@
 // files reads them as they're installed.
 export const READERS = [
   "docs.js",
+  "chart-table.js",
   "about.js",
   "tldr.js",
   "questions.js",
   "reads.js",
   "saved-docs.js",
   "shared/markdown.js",
+  "shared/chart-math.js",
+  "shared/ship-times.js",
   "shared/quotes.js",
   "shared/questions.js",
   "shared/answer-text.js",

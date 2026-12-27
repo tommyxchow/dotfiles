@@ -12,10 +12,21 @@
 // it's kept for as long as the list it's of (`once`), so hold on to that from one draw to the next, and make a new one when the numbers change.
 // Give each chart a view of its own (row-views.js), and have `Pointed` draw those that follow it.
 
-import { div } from "gpui-kit";
+import { div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { settings } from "herdr";
-import { dotAt, dotsIn, namedOf, onLog, stackOf, strengthOf } from "./chart-math.js";
+import {
+  dotAt,
+  dotsIn,
+  namedOf,
+  nearestSlot,
+  onLog,
+  scaleTicks,
+  seriesSlots,
+  stackOf,
+  strengthOf,
+} from "./chart-math.js";
+import { thousands } from "./format.js";
 import { figures } from "./figures.js";
 import { textPx } from "./lines.js";
 import { TEXT, lookOf, mix } from "./look.js";
@@ -154,34 +165,40 @@ function once(data, { slots, tall, more = "" }, make) {
   return worked.get(data).it;
 }
 
+// One path per color. A stack can grow either way from zero. Separate columns each have a stack of one.
+function columnPaths(slots, parts, high, most, floor, down = false, grouped = false) {
+  const bars = parts.map(() => []);
+  const heights = slots.map(({ x, w }, i) => {
+    const values = parts.map((part) => Math.max(0, (down ? -1 : 1) * (part.values[i] ?? 0))),
+      sizes = grouped ? values.map((n) => stackOf([n], high, most)[0]) : stackOf(values, high, most),
+      width = grouped ? w / parts.length : w;
+    let drawn = 0;
+    for (const [k, h] of sizes.entries()) {
+      if (!h) continue;
+      const gap = !grouped && k && h > 2 ? 1 : 0;
+      bars[k].push({
+        x: x + (grouped ? k * width : 0),
+        w: width - (grouped && width > 2 ? 1 : 0),
+        y: down ? floor + drawn + gap : floor - drawn - h,
+        h: h - gap,
+        r: ROUND,
+      });
+      if (!grouped) drawn += h;
+    }
+    return drawn;
+  });
+  return { heights, paths: bars.map((all) => pathOf(all)) };
+}
+
 // How much each day had, in parts. `parts` are { name, values, color }, the first at the bottom, and a page's gap is left between two of them. `tops`
 // are the words over each column, left out where they don't fit.
 export function dayColumns(t, id, { room, tall, slots, parts, tops = [], most, pointed }) {
   const over = 18, // For the words over the tallest.
     high = tall - (tops.length ? over : 0),
     apart = slots.length > 1 ? slots[1].x - slots[0].x : room;
-  const { heights, paths } = once(parts, { slots, tall, more: `${high} ${most}` }, () => {
-    const stacks = slots.map((_, i) =>
-        stackOf(
-          parts.map(({ values }) => values[i]),
-          high,
-          most,
-        ),
-      ),
-      from = (i, k) => stacks[i].slice(0, k).reduce((all, h) => all + h, 0);
-    return {
-      heights: slots.map((_, i) => from(i, parts.length)),
-      paths: parts.map((_, k) =>
-        pathOf(
-          slots.flatMap(({ x, w }, i) => {
-            const h = stacks[i][k],
-              gap = k && h > 2 ? 1 : 0;
-            return h ? [{ x, w, y: tall - from(i, k) - h, h: h - gap, r: ROUND }] : [];
-          }),
-        ),
-      ),
-    };
-  });
+  const { heights, paths } = once(parts, { slots, tall, more: `${high} ${most}` }, () =>
+    columnPaths(slots, parts, high, most, tall),
+  );
   return plot(t, id, room, tall)
     .children(dayZones(t, id, { slots, tall, pointed }))
     .children(parts.map(({ color }, k) => paint(paths[k], color)))
@@ -197,6 +214,163 @@ export function dayColumns(t, id, { room, tall, slots, parts, tops = [], most, p
                 .top(tall - heights[i] - over),
             ];
       }),
+    );
+}
+
+// A break stays a break, even where there's only one observation between two of them.
+function linesOf(values, slots, y) {
+  const path = PathBuilder.stroke(2),
+    dots = [];
+  let joining = false;
+  for (let i = 0; i < values.length; i++) {
+    const value = values[i];
+    if (value === null) {
+      joining = false;
+      continue;
+    }
+    const x = slots[i].x,
+      top = y(value);
+    if (joining) path.line_to(x, top);
+    else if (values[i + 1] == null) dots.push({ x: x - 2, y: top - 2, w: 4, h: 4, r: 2 });
+    else path.move_to(x, top);
+    joining = true;
+  }
+  return [path.build(), ...(dots.length ? [pathOf(dots)] : [])];
+}
+
+// The series of a table. Only the marks and names that fit get elements, with one hit area for the whole plot.
+export function seriesPlot(t, id, { chart, room, tall, pointed, colors, hidden, current = chart.names.length - 1 }) {
+  const { names, kind, parts, scale } = chart,
+    line = kind === "line";
+  const { slots, width, ticks, paths, labels, y } = once(
+    chart,
+    {
+      slots: [{ x: room, w: room }],
+      tall,
+      more: [...hidden].join(","),
+    },
+    () => {
+      const ticks = scaleTicks(scale).map(({ at, value }) => ({
+        at,
+        value,
+        says: (Number.isInteger(value) ? thousands(value) : String(value)).replace("-", "−"),
+      }));
+      const width = Math.max(24, room - 12 - Math.max(...ticks.map(({ says }) => textPx(says, SMALL)))),
+        slots = seriesSlots(names.length, width, line),
+        high = ticks.at(-1).value,
+        low = ticks[0].value,
+        y = (n) => ((high - n) / (high - low)) * tall,
+        floor = Math.round(y(0)),
+        visible = parts.filter((_, k) => !hidden.has(k)),
+        paths = visible.map(() => []);
+      if (line) visible.forEach(({ values }, k) => (paths[k] = linesOf(values, slots, y)));
+      else
+        for (const down of [false, true]) {
+          const most = down ? -low : high;
+          if (!most || !visible.length) continue;
+          const columns = columnPaths(
+            slots,
+            visible,
+            down ? tall - floor : floor,
+            most,
+            floor,
+            down,
+            kind === "bar" && visible.length > 1,
+          );
+          columns.paths.forEach((path, k) => paths[k].push(path));
+        }
+      const labels = [],
+        last = names.length - 1;
+      // Lay out the two ends first, then fill the room between them.
+      const span = Math.min(width / 2, 110),
+        label = (i) => {
+          const w = Math.min(span, textPx(names[i], SMALL) + 4);
+          return { i, w, x: Math.max(0, Math.min(width - w, slots[i].x + (slots[i].w - w) / 2)) };
+        };
+      const end = label(last);
+      for (let i = 0; i < last; i++) {
+        const previous = labels.at(-1);
+        if (previous && slots[i].x + slots[i].w / 2 < previous.x + previous.w + 16) continue;
+        const next = label(i);
+        if (next.x + next.w <= end.x - 12 && (!previous || next.x >= previous.x + previous.w + 16)) labels.push(next);
+      }
+      labels.push(end);
+      return { slots, width, ticks, paths, labels, y };
+    },
+  );
+  const ink = colors.filter((_, k) => !hidden.has(k)),
+    { at } = pointed,
+    x = at === null ? null : slots[at].x + slots[at].w / 2;
+  const graph = plot(t, id, width, tall, false)
+    .children(
+      ticks.map((tick) =>
+        div()
+          .absolute()
+          .left(0)
+          .right(0)
+          .top(Math.round(y(tick.value)))
+          .h(1)
+          .bg(tick.value ? lookOf(t).over : lookOf(t).rule),
+      ),
+    )
+    .when(at !== null, (e) =>
+      e.child(
+        div()
+          .absolute()
+          .top(0)
+          .h(tall)
+          .left(line ? Math.round(x) : slots[at].x)
+          .w(line ? 1 : Math.max(1, slots[at].w))
+          .bg(line ? t.dim : t.hover),
+      ),
+    )
+    .children(paths.flatMap((all, k) => all.map((p) => paint(p, ink[k]))))
+    .children(
+      !line || at === null
+        ? []
+        : parts.flatMap(({ values }, k) =>
+            hidden.has(k) || values[at] === null
+              ? []
+              : [
+                  div()
+                    .absolute()
+                    .left(x - 4)
+                    .top(y(values[at]) - 4)
+                    .size(8)
+                    .rounded_full()
+                    .bg(colors[k])
+                    .border_1()
+                    .border_color(t.background),
+                ],
+          ),
+    )
+    .on_mouse_move((e, cx) => {
+      if (e.bounds?.width && e.local_position)
+        pointed.to(nearestSlot(slots, (width * e.local_position.x) / e.bounds.width), cx, id);
+    })
+    .tab_index(0)
+    .focus((s) => s.border_1().border_color(t.focus))
+    .on_key_down((e, cx) => {
+      if (e.key !== "left" && e.key !== "right") return;
+      const last = names.length - 1;
+      pointed.to(Math.min(last, Math.max(0, (pointed.at ?? current) + (e.key === "left" ? -1 : 1))), cx, id);
+      cx.stop_propagation();
+    });
+  return v_flex()
+    .w(room)
+    .flex_none()
+    .child(
+      h_flex()
+        .gap(10)
+        .child(graph)
+        .child(tickNames(t, { room: room - width - 10, tall, ticks, inset: 0 })),
+    )
+    .child(
+      div()
+        .relative()
+        .w(width)
+        .h(AXIS)
+        .children(labels.map(({ x, w, i }) => word(t.muted, names[i]).left(x).w(w).top(6).truncate().text_center())),
     );
 }
 // The parts' names, each level with its own part of the last column, pushed apart where two would touch. `room` is the same for all that stand

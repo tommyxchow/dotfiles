@@ -43,6 +43,8 @@ import { SMALL_THINGS } from "./small.js";
 import { base, within } from "./sink-world.js";
 import { ROOM, placed } from "./zoom.js";
 import DocsMod from "./docs/main.js";
+import { docChart } from "./docs/doc-chart.js";
+import { parseDoc } from "./docs/docs.js";
 import { aboutOf } from "./docs/about.js";
 import { Clips } from "./docs/clip.js";
 import { Groups, groupAt, roomOf } from "./docs/groups.js";
@@ -121,6 +123,7 @@ import {
   emptyChart,
   hue,
   partNames,
+  seriesPlot,
   tickNames,
   usualLine,
   waitingColumns,
@@ -1867,6 +1870,36 @@ const WORKERS = {
         ];
       },
       { make: (cx) => ({ full: new Usage(cx, false), high: new Usage(cx, false), first: new Usage(cx, false) }) },
+    ),
+    part("Charts in a doc", (t) =>
+      ["line", "bar", "stacked"].flatMap((kind) => {
+        const { blocks } = parseDoc(
+          "sample.md",
+          `<!-- chart: ${kind}, unit: ms -->
+| Day | Waiting | Working |
+|---|---:|---:|
+| Mon | 3 | 6 |
+| Tue | 5 | 2 |
+| Wed | | 8 |
+| Thu | -2 | 4 |
+| Friday afternoon with the whole queue | 1 | 5 |`,
+        );
+        const { chart } = blocks[0];
+        return [
+          [kind, docChart(t, `example-${kind}`, chart, 320)],
+          [
+            `${kind}, long label, third row picked with one series hidden`,
+            seriesPlot(t, `pointed-${kind}`, {
+              chart,
+              room: 320,
+              tall: 110,
+              colors: [t.decided, t.changed],
+              hidden: new Set([0]),
+              pointed: Object.assign(new Pointed(none), { at: 2 }),
+            }),
+          ],
+        ];
+      }),
     ),
     part("Charts by the day", (t) => {
       const room = 280,

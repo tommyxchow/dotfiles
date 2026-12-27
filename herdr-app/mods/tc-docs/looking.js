@@ -34,6 +34,6 @@ export function forLooking(blocks) {
   const shown = new Set(blocks.filter(({ kind }) => kind === "image" || kind === "table"));
   if (!mostly(shown, blocks)) return false;
   for (const block of shown)
-    if (block.kind === "table" && blockBox(block, ROOM).wide <= TEXT_WIDTH) shown.delete(block);
+    if (block.kind === "table" && (block.chart || blockBox(block, ROOM).wide <= TEXT_WIDTH)) shown.delete(block);
   return mostly(shown, blocks);
 }
