@@ -85,8 +85,14 @@ export function agentsLine(work, all = false, headed = "blocked") {
   if (!work || work.stale) return "";
   const { agents, alone = [] } = work, // `alone` are those with no terminal here, so none of `agents` is one.
     behind = alone.length > 0 && `${alone.length} in the background`,
-    // One you've seen keeps its place under Finished a while, and there the line counts it as its heading does.
-    isIn = (agent) => (all && agent.state === "idle" && agent.group === "done" ? "done" : agent.state),
+    // One you've seen keeps its place under Finished a while, and one that shipped long ago is under Nothing new. There the line counts each as its
+    // heading does.
+    isIn = ({ state, group }) =>
+      all && state === "idle" && group === "done"
+        ? "done"
+        : all && state === "shipped" && group === "idle"
+          ? "idle"
+          : state,
     said = STANDS.filter(([state]) => all || state !== headed)
       .map(([state, say]) => [agents.filter((agent) => isIn(agent) === state).length, say])
       .filter(([n]) => n)

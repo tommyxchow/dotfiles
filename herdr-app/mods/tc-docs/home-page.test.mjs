@@ -1439,8 +1439,12 @@ test("a session in the cloud that needs you is in the headline's number, and a l
 
 test("the line over the Agents page counts each under the heading it stands under", async () => {
   const { agentsLine } = await loadMod("tc-docs/home-needs.js"),
-    all = [agent("new", "idle", { group: "idle" }), agent("seen", "idle", { group: "done" })];
-  assert.equal(agentsLine(work(all), true), "1 finished, 1 with nothing new");
+    all = [
+      agent("new", "idle", { group: "idle" }),
+      agent("seen", "idle", { group: "done" }),
+      agent("old", "shipped", { group: "idle" }),
+    ];
+  assert.equal(agentsLine(work(all), true), "1 finished, 2 with nothing new");
 });
 
 test("those that work with no terminal are counted too, and none is said to run only when there are none of them either", async () => {
