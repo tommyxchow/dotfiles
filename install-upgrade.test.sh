@@ -20,7 +20,9 @@ NODE_BIN="$(type -P node)"
 JQ_BIN="$(type -P jq)"
 BUN_BIN="$(type -P bun || true)"
 export NODE_BIN JQ_BIN BUN_BIN
+git_folder="$(dirname "$(type -P git)")"
 PATH=/usr/bin:/bin:/mingw64/bin
+command -v git >/dev/null || PATH="$PATH:$git_folder" # Git for Windows has it in another folder in some versions, as on GitHub's.
 . "$here/install-test-home.sh"
 
 # Only file transforms run. In particular, never let the engine refresh,
