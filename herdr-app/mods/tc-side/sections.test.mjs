@@ -11217,6 +11217,83 @@ test("what was decided for you is in Decided, first and counted, which starts cl
   assert.equal(side.inbox.takes().length, 1);
 });
 
+test("Decided folds on both sides of an unsent answer and never folds the answer into a reopening list", async (t) => {
+  localStorage.removeItem("inbox.decided");
+  const { row, over, write, later, cx, side, press } = await pointed(t),
+    { inbox } = side,
+    flip = () => tap(row("section-decided"), cx),
+    list = () => row("decided-list"),
+    settle = () => {
+      for (let i = 0; i < 4; i++) {
+        later(700);
+        list();
+      }
+    };
+  over(false);
+  await write(NINE, ...LIVE, LIVE[0].replaceAll("14", "16"));
+  settle();
+  flip();
+  row("decided-folded").handlers.on_size_change({ height: 162 }, cx);
+  settle();
+  flip();
+  assert.equal(style(row("decided-fold"), "h"), 162, "use the whole measurement until rows report their sizes");
+  flip();
+  settle();
+  unfold(row, "15", cx, inbox);
+  press("choice-15-b");
+  type("keep both fonts", cx, inbox);
+  inbox.write(cx);
+  settle();
+  inbox.write(cx);
+  press("question-row-15");
+  settle();
+  const heights = [48, 54, 60];
+  kids(list()).forEach((el, i) => el.handlers.on_size_change({ height: heights[i] }, cx));
+  const parts = () => {
+    const rows = kids(list());
+    assert.deepEqual(
+      rows.map((el) => findAll(el, (q) => /^question-row-\d+$/.test(q.elementId)).map((q) => q.elementId)),
+      [["question-row-16"], ["question-row-15"], ["question-row-14"]],
+    );
+    assert.ok(find(rows[1], "send-15"));
+    return rows.map((el) => style(el, "h"));
+  };
+  flip();
+  assert.deepEqual(parts(), [48, undefined, 60]);
+  cx.frames();
+  assert.deepEqual(parts(), [0, undefined, 0]);
+  flip();
+  assert.deepEqual(parts(), [48, undefined, 60], "turning back keeps both sides");
+  flip();
+  settle();
+  assert.equal(kids(list()).length, 1);
+  assert.ok(find(list(), "send-15"));
+  flip();
+  assert.deepEqual(parts(), [0, undefined, 0]);
+  cx.frames();
+  assert.deepEqual(parts(), [48, undefined, 60]);
+  settle();
+  assert.deepEqual(boardSaid(), [["b", "keep both fonts", false]]);
+  const room = inbox.most().past - inbox.pastLeast();
+  kids(list())[2].handlers.on_size_change({ height: room }, cx);
+  flip();
+  assert.deepEqual(parts(), [48, undefined, room - 48 - 54], "the draft takes its share of the available room");
+  settle();
+  flip();
+  settle();
+  unfold(row, "15", cx, inbox);
+  type("", cx, inbox);
+  press("choice-15-b", "question-row-15");
+  settle();
+  assert.equal(row("send-15"), null);
+  kids(list())[2].handlers.on_size_change({ height: 68 }, cx);
+  flip();
+  assert.equal(style(row("decided-fold"), "h"), 48 + 54 + 68, "the first whole fold uses the current row heights");
+  cx.frames();
+  flip();
+  assert.equal(style(row("decided-fold"), "h"), 48 + 54 + 68, "turning back before the box was measured");
+});
+
 test("Decided opens to the room there is and no further, so what's under it never jumps", async (t) => {
   localStorage.removeItem("inbox.decided");
   const many = Array.from(

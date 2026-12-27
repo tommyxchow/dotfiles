@@ -1932,7 +1932,7 @@ export class Inbox {
                     .overflow_y_scroll()
                     .track_scroll(this.past.scroll)
                     .children(down(this.past.scroll))
-                    .children(past),
+                    .children(this.past.split ? this.aroundDrafts(past) : past),
                 )
                 .children(
                   this.pastOpen()
@@ -2014,15 +2014,49 @@ export class Inbox {
     const { laid } = this,
       { lately, made, lives, going } = this.past,
       open = this.looking(),
+      motion = motionOf(t),
+      split = motion?.folds.has(PAST) && lives.some(({ under }) => !under),
       all = [...lives, { under: PAST, open, draw: () => this.decisions(t, lately, width) }];
     this.laid = [];
-    const rows =
-      made || lately.length || going?.length
-        ? (motionOf(t)?.underLines(all) ?? all.flatMap(({ under, open, draw }) => (under && !open ? [] : draw())))
-        : null;
-    Object.assign(this.past, { rows, laid: this.laid });
+    let rows = null;
+    if (made || lately.length || going?.length) {
+      if (split) rows = all.flatMap(({ draw }) => draw());
+      else rows = motion?.underLines(all) ?? all.flatMap(({ under, open, draw }) => (under && !open ? [] : draw()));
+    }
+    Object.assign(this.past, { rows, laid: this.laid, split });
     this.laid = laid;
     return rows;
+  }
+  // A draft stays in the list on both trips. Fold the rows on either side on the same clock, each from
+  // its own measured height. A single fold would take the whole list's height before the first draft.
+  aroundDrafts(rows) {
+    const { laid } = this.past,
+      out = [];
+    let room = this.motion.tallest(PAST);
+    for (let i = 0; i < rows.length;) {
+      const start = i;
+      while (i < rows.length && (laid[i].under || laid[i].past)) i++;
+      if (i > start) {
+        const id = `${PAST}-part-${out.length}`,
+          part = this.motion.part(PAST, id, true),
+          tall = Math.min(room, this.tall(laid.slice(start, i)));
+        this.motion.sizes.set(id, tall);
+        const inside = v_flex()
+          .id(`${id}-rows`)
+          .w_full()
+          .flex_none()
+          .map(part.inside)
+          .map(part.fades)
+          .children(rows.slice(start, i));
+        out.push(v_flex().id(id).w_full().flex_none().map(part.box).child(inside));
+        room -= tall;
+      }
+      if (i < rows.length) {
+        room = Math.max(0, room - this.tall([laid[i]]));
+        out.push(rows[i++]);
+      }
+    }
+    return out;
   }
   // How many: today's, yours and those decided for you, with what of an earlier day can still be changed.
   pastHeading(t, width, inCard = false) {
@@ -2032,7 +2066,10 @@ export class Inbox {
       this.opensDecided(!open);
       if (!inCard) {
         this.past.scroll = ScrollHandle.new();
-        motionOf(t)?.fold(PAST, !open, cx);
+        // After opening around a draft (or restoring an open list), no single box measured the whole list.
+        const { laid } = this.past,
+          from = laid.length && laid.every(({ id }) => this.heights.has(id)) ? this.tall(laid) : null;
+        motionOf(t)?.fold(PAST, !open, cx, from);
       }
       // One of those that's open closes with them.
       const { groups, live } = this.answers();
@@ -2510,6 +2547,8 @@ export class Inbox {
         decidedOn(this.allDecided).some((one) => isAsk(one, ask) && !isAnothers(one, ask)),
     ).length;
     this.past.made = hasMade ? decided || this.past.made : 0;
+    let drafts;
+    const waits = (ask) => (drafts ??= new Set(answers.groups.flatMap((one) => this.answering.waiting(one)))).has(ask);
     const lines = (draw) => ({ under: null, open: true, draw: () => [draw()] }),
       listed = drawn.flatMap(({ item, open, done }, i) => {
         const { agent, group, ask, request, talk, doc } = item,
@@ -2519,8 +2558,7 @@ export class Inbox {
         // An answer that waits for its Send, and one that shows its check, stay as their line closes.
         const line = underLine(item),
           shut = Boolean(line) && !(isOpen[line] ?? opened.has(line)),
-          isKept =
-            shut && (done || Boolean(ask && answers.groups.some((one) => this.answering.waiting(one).includes(ask)))),
+          isKept = (shut || (line === "live" && motion?.folds.has(PAST))) && (done || (ask && waits(ask))),
           under = line && !isKept ? (line === "live" ? PAST : this.under(line, list)) : null;
         const its = () =>
           folds(
