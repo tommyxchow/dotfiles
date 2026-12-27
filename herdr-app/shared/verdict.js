@@ -39,7 +39,9 @@ function parseVerdict(raw) {
     .replace(/^\*\*(.+?)\*\*/, "$1");
   if ((s.match(/\*\*/g)?.length ?? 0) % 2) s = s.replace(/\*\*(?!.*\*\*)/, "");
   const ask = askIn(s);
-  if (ask !== null) return { kind: "needs", label: "Needs you", text: capital(ask) };
+  // A worker's says who it's with at its end, "needs you: pick one: with HQ", which is no part of what it asks.
+  if (ask !== null)
+    return { kind: "needs", label: "Needs you", text: capital(ask.replace(/(\S)\s*[:;,.]\s*with HQ\.?$/i, "$1")) };
   const word = /^(good|done|fixed|shipped|applied|adopt|paused)\b(?:\s*([:;,.])\s*|$)?(.*)$/i.exec(s);
   if (!word) return { kind: "other", label: "Verdict", text: capital(s) };
   const alone = Boolean(word[2]) || !word[3];

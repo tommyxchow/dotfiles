@@ -137,6 +137,10 @@ test("a verdict that asks after saying what's finished still needs you, and one 
   );
   assert.deepEqual(read("good, with two picks that need you"), ["needs", "With two picks"]);
   assert.deepEqual(read("done; what needs you: pick a or b"), ["needs", "Pick a or b"]);
+  assert.deepEqual(read("needs you: open it again, when it suits you: with HQ"), [
+    "needs",
+    "Open it again, when it suits you",
+  ]);
   assert.deepEqual(read("good, nothing broke—needs you for a test"), ["needs", "For a test"]);
   for (const whole of [
     "Done, all but the merge, which needs you",
