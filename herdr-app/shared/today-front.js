@@ -71,9 +71,9 @@ export function partOfDay(at) {
 }
 // The same parts in the order they're read then. A part with nothing in it isn't drawn, and two in one row share it.
 export const ORDER = {
-  morning: ["lead", ["first", "way"], "stories", ["try", "read"], "hours"],
-  day: ["lead", "stories", ["try", "way"], "hours", "read"],
-  night: ["hours", "lead", ["way", "tomorrow"], "stories", ["try", "read"]],
+  morning: ["lead", ["first", "way"], "stories", "decided", ["try", "read"], "hours"],
+  day: ["lead", "stories", "decided", ["try", "way"], "hours", "read"],
+  night: ["hours", "lead", ["way", "tomorrow"], "stories", "decided", ["try", "read"]],
   past: ["lead", "stories", "hours"],
 };
 

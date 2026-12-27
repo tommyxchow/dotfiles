@@ -203,6 +203,7 @@ import {
 import { Pressed } from "./answer-rows.js";
 import { HomeWords } from "./home-words.js";
 import { askPage } from "./ask-page.js";
+import { SHOW, madeOn } from "./shared/made-for-you.js";
 import { hear, holdStill, news, saveKept, tell, told, toldKept } from "./shared/tell.js";
 import {
   elsewhere as saysElsewhere,
@@ -9268,6 +9269,16 @@ export default class Docs extends View {
         cx.notify();
       },
       openDay: (day, cx) => this.todayPage.open(day, cx),
+      decided: madeOn(),
+      decisions: (cx) => {
+        this.show(ACTIVITY, cx);
+        this.activity.showKind("decided", cx);
+      },
+      // In the Inbox, with its choices open, or in its doc where HQ's list doesn't have it.
+      change: ({ board, gone, path, id }, cx) => {
+        if (board && !gone) tell(SHOW, { question: board, at: Date.now() });
+        else if (path) this.openLink(`${path}#${id}`, doc)(cx);
+      },
       face: (by) => {
         const its = this.sessions?.named(by);
         return (

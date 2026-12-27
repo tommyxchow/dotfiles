@@ -1910,6 +1910,24 @@ test("the page looks each minute whether midnight has passed, only while it's up
   assert.ok(!waits.some(([ms]) => ms > 1000), "off the page it stops");
 });
 
+test("a day's decisions say how many more were decided for you", async () => {
+  const page = await open([{ id: "d", by: "nav", kind: "decided", title: "Which menu?", minutes: 5, days: 0 }], {
+      today: true,
+    }),
+    { activity } = page.docs,
+    now = Date.now();
+  host.state.shared["tc.side.made"] = {
+    all: Object.fromEntries([1, 2].map((id) => [id, { id: String(id), title: "Which?", says: "A: this", at: now }])),
+    yours: 1,
+    day: new Date(now).setHours(0, 0, 0, 0),
+  };
+  page.docs.showPage("activity", page.cx);
+  const says = () => lines(page).join("\n");
+  assert.doesNotMatch(says(), /decided for you/, "not among the day's stories");
+  activity.pick("decided");
+  assert.match(says(), /^2 more were decided for you\. The Inbox has them under Decided\.\nWhich menu\?/);
+});
+
 test("a list of one kind opened from elsewhere is on the last day that has any", async () => {
   const page = await open(
     [

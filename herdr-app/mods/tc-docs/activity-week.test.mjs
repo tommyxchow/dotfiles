@@ -201,5 +201,6 @@ test("a day counts what shipped, what went wrong and what was decided, and says 
   });
   assert.equal(back.days[1].decided, 1, "one you sent back isn't decided");
   assert.equal(countsOf({ shipped: 3, wrong: 1, decided: 2 }), "3 shipped, 1 went wrong, you decided 2");
+  assert.equal(countsOf({ decided: 5, made: 3 }), "you decided 5, 3 decided for you");
   assert.deepEqual([countsOf({ decided: 0, wrong: 1 }), countsOf({ decided: 0, wrong: 0 })], ["1 went wrong", ""]);
 });

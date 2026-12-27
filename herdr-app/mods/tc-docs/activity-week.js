@@ -129,8 +129,13 @@ export function stripOf({ start, busy }, now) {
   return pieces;
 }
 // What a day came to, in a few quiet words.
-export const countsOf = ({ shipped, wrong, decided = undefined }) =>
-  [shipped && `${shipped} shipped`, wrong && `${wrong} went wrong`, decided && `you decided ${decided}`]
+export const countsOf = ({ shipped, wrong, decided = undefined, made = 0 }) =>
+  [
+    shipped && `${shipped} shipped`,
+    wrong && `${wrong} went wrong`,
+    decided && `you decided ${decided}`,
+    made && `${made} decided for you`,
+  ]
     .filter(Boolean)
     .join(", ");
 

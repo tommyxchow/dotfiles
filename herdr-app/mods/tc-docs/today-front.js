@@ -31,6 +31,13 @@ const REST_MS = 180_000; // Nobody pressed or scrolled for this long, so nobody 
 const AHEAD = 0.5; // How far past the view a picture is read, as a share of it.
 const QUIET = "today.text"; // Whether you read it as plain text.
 const COLUMN_GAP = 24;
+const MADE_MOST = 5; // Lines of what was decided for you.
+export const decidedSays = (made, yours) => (made ? `${made} decided for you today` : `You decided ${yours} today`);
+// What else there is of them, which Activity has.
+const restSays = (more, yours, made) =>
+  made
+    ? `See ${[more && `${more} more`, yours && `the ${yours} you decided`].filter(Boolean).join(" and ")}`
+    : "See them";
 const third = (room) => Math.floor((room - 2 * COLUMN_GAP) / 3);
 const set = (words) => pretty(curly(words));
 const ABOVE = 440; // What the headline over the large picture, its words under it and the bar take, so all of the first story is in the first view.
@@ -219,6 +226,8 @@ export class TodayFront {
         pictures: small.flatMap(({ picture }) => (picture ? [this.src(t, picture.small ?? picture)] : [])),
         el: () => this.small(its, small),
       },
+      decided: !isPast &&
+        on.decided?.made.length + on.decided?.yours > 0 && { guess: 150, el: () => this.decided(its, on.decided) },
       hours: front.went.length > 0 && { guess: 130, el: () => this.hours(its) },
       try: list(tries) && { guess: 160, el: () => this.tries(its, tries) },
       read: list(reads) && { guess: 90, el: () => this.lines(its, "When you have a few minutes", "read", reads) },
@@ -697,6 +706,62 @@ export class TodayFront {
                 .w_full()
                 .pt(24)
                 .child(this.rows(on, "try", more.slice(0, 2))),
+            ]
+          : [],
+      );
+  }
+  // What was decided today: how many, and each that was decided for you with the way to change it. The rest is in Activity, so it isn't told twice.
+  decided({ t, room, stacks, change, decisions }, { made, yours }) {
+    const shown = made.slice(0, made.length > MADE_MOST ? MADE_MOST - 1 : MADE_MOST),
+      more = made.length - shown.length,
+      wide = stacks ? room : 2 * third(room) + COLUMN_GAP;
+    return v_flex()
+      .id("front-decided")
+      .w_full()
+      .max_w(wide)
+      .gap(8)
+      .child(named(t, decidedSays(made.length, yours)))
+      .children(
+        shown.map((one, i) =>
+          h_flex()
+            .id(`front-made-${i}`)
+            .items_center()
+            .gap(12)
+            .child(
+              h_flex()
+                .flex_1()
+                .min_w(0)
+                .gap(10)
+                .text_size(15)
+                .line_height("24px")
+                .child(div().min_w(0).truncate().text_color(t.foreground).child(set(one.title)))
+                .children(
+                  one.says ? [div().flex_none().max_w("45%").truncate().text_color(t.muted).child(set(one.says))] : [],
+                ),
+            )
+            // Off HQ's list since, so only its doc has it.
+            .children(
+              one.gone && !one.path
+                ? []
+                : [
+                    textButton(
+                      `front-change-${i}`,
+                      one.gone ? "Open" : "Change",
+                      t,
+                      (cx) => change(one, cx),
+                      null,
+                      true,
+                    ).flex_none(),
+                  ],
+            ),
+        ),
+      )
+      .children(
+        more || yours
+          ? [
+              hung(textButton("front-decisions", restSays(more, yours, made.length), t, decisions, null, true))
+                .self_start()
+                .text_color(t.muted),
             ]
           : [],
       );

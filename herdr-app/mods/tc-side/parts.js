@@ -59,7 +59,7 @@ export const HOLDING = "tc.side.holding";
 // What each session with something to push waits for first, by its name, in HQ's words for what has to land before it.
 export const HELD = "tc.side.held";
 // Told to the Inbox as a session's words are pressed: the question it waits on, to open there.
-export const SHOW = "tc.side.show";
+export { SHOW } from "./shared/made-for-you.js";
 // While Herdr starts, or has lost this computer's terminals, there would seem to be no agents.
 export const loading = () => machines().some((m) => m.name === null && m.layout !== "ready");
 

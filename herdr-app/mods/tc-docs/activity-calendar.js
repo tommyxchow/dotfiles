@@ -2,6 +2,7 @@
 // of how busy its hours were at the right, or over them where there's no room. A press on a day goes to it, and one on its arrow or its hours unfolds who worked when, side by side, with dots for what shipped, went wrong and was decided.
 // activity-week.js and month-days.js work them out. A day's bars are one drawing with nothing to press in it, and what follows the pointer is a small view over it.
 
+import { madeOn } from "./shared/made-for-you.js";
 import { div } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { settings } from "herdr";
@@ -262,6 +263,7 @@ export class Calendar {
         ...{ says: "", things: [], shipped: 0, wrong: 0, isLogged: log.more || day.day >= began },
         ...came.get(day.day),
         ...day,
+        made: madeOn(day.start)?.made.length ?? 0,
       })),
     });
   }

@@ -11135,12 +11135,12 @@ test("what was decided for you is in Decided, first and counted, which starts cl
   assert.equal(row("section-decided"), null, "nothing decided, no section");
   await write(NINE, LIVE[0]);
   rest();
-  assert.match(list(), /^Decided1 · 1 for you$/);
+  assert.match(list(), /^Decided1 · for you$/);
   await write(NINE, ...LIVE);
   rest();
-  assert.match(list(), /^Decided2 · 2 for you$/, "a new one only changes the count");
+  assert.match(list(), /^Decided2 · all for you$/, "a new one only changes the count");
   press("section-decided");
-  assert.match(list(), /^Decided2 · 2 for you.*15.*14/);
+  assert.match(list(), /^Decided2 · all for you.*15.*14/);
   assert.equal(localStorage.getItem("inbox.decided"), "true", "for the next start");
   assert.match(text(row("question-row-14")), /Decided for you/, "each says it was made for you");
   assert.doesNotMatch(text(row("question-row-9")), /Decided for you/, "and one that needs you doesn't");
@@ -11150,18 +11150,21 @@ test("what was decided for you is in Decided, first and counted, which starts cl
   assert.ok(row("question-row-14"), "folding the Inbox leaves Decided as it was");
   press("section-answer");
   goes();
+  const was = /Decided for you.*A(?=\b)/.exec(text(row("question-row-14")))?.[0];
+  assert.ok(was);
   press("question-row-14");
   assert.ok(row("choice-14-b"));
+  assert.ok(text(row("question-row-14")).includes(was), "and open it still says what was picked");
   press("section-decided");
   goes();
-  assert.match(list(), /^Decided2 · 2 for you$/, "the open one closes with them");
+  assert.match(list(), /^Decided2 · all for you$/, "the open one closes with them");
   assert.equal(localStorage.getItem("inbox.decided"), "false");
   press("section-decided");
   press("question-row-14");
   press("choice-14-b");
   press("section-decided");
   goes();
-  assert.match(list(), /^Decided2 · 2 for you14/, "but one with an answer that hasn't gone stays in sight");
+  assert.match(list(), /^Decided2 · all for you14/, "but one with an answer that hasn't gone stays in sight");
   assert.doesNotMatch(list(), /Font 15/);
   assert.equal(side.inbox.takes().length, 1);
 });
@@ -11296,13 +11299,13 @@ test("Decided comes and goes with what was decided for you only while the pointe
   assert.equal(row("section-decided"), null, "one that comes under it waits");
   over(false);
   draws();
-  assert.equal(text(row("section-decided")), "Decided1 · 1 for you");
+  assert.equal(text(row("section-decided")), "Decided1 · for you");
   over(true);
   row("inbox-list");
   press("section-decided");
   assert.ok(row("question-row-14"), "your own press opens them at once");
   await write(NINE, TEN, ...LIVE);
-  assert.equal(text(row("section-decided")), "Decided2 · 2 for youSee all");
+  assert.equal(text(row("section-decided")), "Decided2 · all for youSee all");
   assert.equal(row("question-row-15"), null, "and a second one is only counted till then");
   press("section-decided");
   await write(NINE, TEN);
@@ -11329,8 +11332,31 @@ test("a link to one that was decided for you opens them first, and the folded si
     .groups.flatMap((group) => group.asks.map((ask) => ({ group, ask })))
     .filter(({ ask }) => ask.id === "15");
   inbox.openAsk(found, cx);
-  assert.match(text(row("decided-part")), /Decided2 · 2 for you.*15.*14/);
+  assert.match(text(row("decided-part")), /Decided2 · all for you.*15.*14/);
   assert.ok(row("choice-15-b"));
+});
+
+test("one you answered is yours for Today also where its doc words it another way, and yours no more once it's sent back", async (t) => {
+  const { write, side } = await pointed(t),
+    { inbox } = side,
+    { madeOn } = await loadMod("../shared/made-for-you.js"),
+    ids = () => madeOn()?.made.map(({ id }) => id);
+  inbox.knows = true;
+  host.state.shared["tc.side.made"] = { all: {}, yours: 0, day: 0 };
+  await write(LIVE[0], LIVE[1]);
+  inbox.sayRests();
+  assert.deepEqual(ids(), ["15", "14"]);
+  const kept = host.state.shared["tc.side.made"].all,
+    one = Object.values(kept).find(({ id }) => id === "14");
+  one.inDoc = "What its doc asks?";
+  const answer = { id: "14", key: "14", title: "What its doc asks?", pick: "b", row: "d1", at: Date.now() };
+  await write(LIVE[1]);
+  inbox.allDecided = [answer];
+  inbox.sayRests();
+  assert.deepEqual(ids(), ["15"]);
+  inbox.allDecided = [{ ...answer, back: true }];
+  inbox.sayRests();
+  assert.deepEqual(ids(), ["15", "14"]);
 });
 
 // One of those on the board, by its number.

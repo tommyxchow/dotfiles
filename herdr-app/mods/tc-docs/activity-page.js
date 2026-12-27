@@ -58,6 +58,7 @@ import { TEXT, ROW, ICON, WORDS_TALL, lookOf } from "./shared/look.js";
 import { ROWS, bar, block, fainter } from "./shared/skeleton.js";
 import { Waits } from "./shared/waits.js";
 import { saysIn } from "./shared/link-says.js";
+import { madeOn } from "./shared/made-for-you.js";
 import { foldedSmall, isSmall, smallSays } from "./shared/small.js";
 import { divided, isNews, lineDay, look, newestOf, since } from "./shared/new-since.js";
 import { quoted } from "./shared/notice.js";
@@ -911,10 +912,16 @@ export class ActivityPage {
     // Its parts from the top: the page's head, each day's heading, each entry, and its foot. The entries under a day go in
     // blocks, counted from its end so a new entry leaves the full ones as they are.
     const isNone = !searching && !rows.length && this.log.entries.length > 0 && !this.coming(),
-      none = isNone && this.noneSays(kind);
+      // Those have no entry of their own until you change one.
+      forYou = kind === "decided" && !searching && !this.isMissing() ? (madeOn(starts)?.made.length ?? 0) : 0,
+      made =
+        forYou > 0 &&
+        `${isNone ? count(forYou, "was", "were") : count(forYou, "more was", "more were")} decided for you. The Inbox has them under Decided.`,
+      none = isNone && !made && this.noneSays(kind);
     const parts = [
       { key: "head" },
       ...(none ? [{ key: `none-${none}`, none }] : []),
+      ...(made ? [{ key: `made-${made}`, made }] : []),
       ...rows.map((part, i) => (part.row ? { ...part, last: !part.lined || !rows[i + 1]?.lined } : part)),
       { key: "foot" },
     ];
@@ -1208,24 +1215,26 @@ export class ActivityPage {
               ? this.smalls(t, part, column)
               : part.day
                 ? this.day(t, part, column)
-                : part.none
-                  ? this.none(t, part.none, cx)
-                  : part.since
-                    ? sinceLine(t, part.since, { size: ROW_TEXT, gap: GAP })
-                        .w(column)
-                        .h(LINE + 2 * ROW_PAD)
-                    : part.summary
-                      ? part.summary.recap
-                        ? dayRecap(
-                            t,
-                            part.summary.recap,
-                            { column, time: tight ? 0 : TIME, day: part.summary.day },
-                            (one, cx) => this.toHighlight(one, docs, cx),
-                          )
-                        : dayHeadline(t, part.summary, column)
-                      : part.key === "head"
-                        ? head()
-                        : end();
+                : part.made
+                  ? this.none(t, part.made, cx).pb(12)
+                  : part.none
+                    ? this.none(t, part.none, cx)
+                    : part.since
+                      ? sinceLine(t, part.since, { size: ROW_TEXT, gap: GAP })
+                          .w(column)
+                          .h(LINE + 2 * ROW_PAD)
+                      : part.summary
+                        ? part.summary.recap
+                          ? dayRecap(
+                              t,
+                              part.summary.recap,
+                              { column, time: tight ? 0 : TIME, day: part.summary.day },
+                              (one, cx) => this.toHighlight(one, docs, cx),
+                            )
+                          : dayHeadline(t, part.summary, column)
+                        : part.key === "head"
+                          ? head()
+                          : end();
     const list = this.near(
       t,
       scroll,

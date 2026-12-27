@@ -293,6 +293,37 @@ test("news is there when you come back to it, however short you were away", asyn
   assert.ok(p.front.isOld(p.docs.doc(TODAY), false));
 });
 
+test("it says how many were decided today, each one made for you with its Change, and where the rest is", async () => {
+  const p = await openFront();
+  p.front.at = "day";
+  assert.ok(!p.rows().includes("decided"), "nothing said, nothing there");
+  const at = Date.now(),
+    made = (id, more = {}) => ({
+      id,
+      title: `Which ${id}?`,
+      says: "A: cream",
+      board: `b${id}`,
+      path: null,
+      at,
+      ...more,
+    });
+  host.state.shared["tc.side.made"] = {
+    all: { 1: made("941"), 2: made("942", { at: at - 1, gone: at }), 3: made("943", { at: null }) },
+    yours: 19,
+    day: new Date().setHours(0, 0, 0, 0),
+  };
+  const part = () => find(p.draw(), "front-decided");
+  assert.ok(p.rows().indexOf("decided") > p.rows().indexOf("stories"));
+  assert.match(text(part()), /^2 decided for you today.*See the 19 you decided$/);
+  assert.match(text(part()), /Which 941\?.*A: cream.*Change.*Which 942\?/);
+  assert.equal(find(part(), "front-change-1"), null, "one that's in no list and no doc has nothing to open");
+  await p.click("front-change-0");
+  const { told } = await loadMod("../shared/tell.js");
+  assert.equal(told("tc.side.show")?.question, "b941", "the Inbox opens it");
+  await p.click("front-decisions");
+  assert.equal(p.docs.activity.kind, "decided");
+});
+
 test("a comment that was sent leaves the front page as it is, and the way to the text says what's there", async () => {
   const { keepComments } = await loadMod("../shared/doc-comments.js"),
     p = await openFront(),

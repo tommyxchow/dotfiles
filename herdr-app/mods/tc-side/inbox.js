@@ -145,6 +145,7 @@ import {
   waitsIn,
 } from "./shared/deliver.js";
 import { Settled } from "./shared/asked-settled.js";
+import { keepMade } from "./shared/made-for-you.js";
 import { isAside, newsIn, sayAtRest, setAside, takeBack } from "./shared/at-rest.js";
 import { answersTo, stillAsked } from "./shared/doc-answers.js";
 import { commentsOn, countOf, wayOf } from "./shared/doc-comments.js";
@@ -2055,7 +2056,7 @@ export class Inbox {
     };
     return dayHeading(t, "decided", DECIDED, {
       count: here(decidedOn(this.allDecided), projectIn).length + made - both,
-      tells: (many) => (made ? `${many} · ${made} for you` : String(many)),
+      tells: (many) => (!made ? String(many) : `${many} · ${made < many ? `${made} ` : many > 1 ? "all " : ""}for you`),
       note: this.goingSays(),
       width,
       closed: !open,
@@ -2751,6 +2752,48 @@ export class Inbox {
     const said = JSON.stringify([live.size, [...aside].map(nameOfAsked)]);
     if (this.restsSaid !== undefined && said !== this.restsSaid) this.onList(() => {});
     this.restsSaid = said;
+    this.sayMade(live);
+  }
+  // And what was decided for you, for Today and Activity. Not before the log and the board were read, or all of it would be gone and come again.
+  sayMade(live) {
+    if (!this.knows || !this.sessions || this.board === undefined) return;
+    const mine = decidedOn(this.allDecided).length,
+      // With HQ away none of its questions are here, and the docs' come a moment after the start.
+      isWhole = Boolean(hqTerminal()) === Boolean(this.board?.found) && toldKept(DOC_QUESTIONS) !== undefined,
+      sentBack = this.allDecided.filter(({ back }) => back).length,
+      said = JSON.stringify([
+        [...live].map((ask) => [nameOfAsked(ask), ask.path, this.projectOf({ ask })]),
+        mine,
+        this.allDecided.length,
+        sentBack,
+        isWhole,
+        new Date().getDate(),
+      ]);
+    if (said === this.madeSaid) return;
+    this.madeSaid = said;
+    keepMade(
+      [...live].map((ask) => {
+        const pick = ask.options.find(({ recommended }) => recommended);
+        return {
+          id: ask.id,
+          title: ask.title,
+          says: pick ? `${shownLetter(pick.letter)}: ${asName(pick.label)}` : "",
+          path: ask.path ?? null,
+          board: ask.boardKey ?? null,
+          project: this.projectOf({ ask }) ?? null,
+          ask: ask.key,
+          inDoc: ask.inDoc,
+          apart: ask.apart || undefined,
+        };
+      }),
+      {
+        // One that was sent back is asked again, so it isn't yours yet.
+        isYours: ({ board, ask, ...one }) =>
+          this.allDecided.some((answer) => !answer.back && isAsk(answer, { ...one, boardKey: board, key: ask })),
+        yours: mine,
+        isWhole,
+      },
+    );
   }
   isSameAsk = asksSame;
   // The questions, requests and docs that wait on you, for what tells when one is new (`News` in rings.js). A request that's put back to you is new.
@@ -3496,9 +3539,7 @@ export class Inbox {
     const says = gone
       ? "No longer asked"
       : isMade
-        ? open
-          ? ""
-          : chose
+        ? chose
         : state || task || (open || !chosen ? "" : `${advised} ${named}`);
     const click = (cx) => {
       if (gone && can && !open) return;
