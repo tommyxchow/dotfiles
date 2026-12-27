@@ -56,11 +56,11 @@ const STEP = 64,
 export const TABLE_AT = NAME_LEAST + 6 * STEP_LEAST;
 
 // Where everything goes at one size: { left, main, side, two, abreast, short, tall, rows, headline, gap }. `side` is one chart's width.
-export function layoutOf(width, height) {
+export function layoutOf(width, height, full = false) {
   const two = width >= TWO_AT,
     short = height > 0 && height < SHORT,
     edge = width >= 1200 ? 76 : width >= 700 ? 40 : width >= 560 ? 36 : width >= 360 ? 24 : 20; // From 360 to 1200, Docs' own.
-  const all = Math.min(width - 2 * edge, two ? MAIN_MOST + 52 + SIDE_MOST : MAIN_MOST),
+  const all = full ? width - 2 * edge : Math.min(width - 2 * edge, two ? MAIN_MOST + 52 + SIDE_MOST : MAIN_MOST),
     left = Math.max(edge, Math.floor((width - all) / 2));
   const gap = width >= 1200 ? 52 : 40,
     abreast = !two && all >= ABREAST_AT;
@@ -91,10 +91,14 @@ export const alone = (at) => (at.two ? { ...at, main: at.main + at.gap + at.side
 
 // The table's columns in `room`: each step's, how it stands now (0 where the row says that under its name), and the name's.
 export function columnsOf(room) {
+  // Let the name and steps grow together, then leave the rest to Now so an update is still near its row on an ultrawide.
+  const extra = Math.min(260, Math.max(0, Math.floor((room - 1000) * 0.3)));
   const wide = room >= NAME_LEAST + STEPS.length * STEP + WHO,
-    step = wide ? STEP : Math.max(STEP_LEAST, Math.min(STEP, Math.floor((room - NAME_LEAST) / STEPS.length))),
+    step = wide
+      ? STEP + Math.floor(extra / STEPS.length)
+      : Math.max(STEP_LEAST, Math.min(STEP, Math.floor((room - NAME_LEAST) / STEPS.length))),
     all = STEPS.length * step;
-  const name = wide ? Math.min(NAME_MOST, room - all - WHO) : room - all;
+  const name = wide ? Math.min(NAME_MOST + Math.floor(extra * 0.7), room - all - WHO) : room - all;
   return { step, name, who: wide ? room - all - name : 0 };
 }
 

@@ -64,7 +64,9 @@ const home = (agents, { hq = true, cloud = [], ...state } = {}) =>
     ...state,
   });
 const line = (page) =>
-  findAll(page.draw(), (n) => /^crew-.*-place$/.test(n.elementId ?? "")).map((n) => n.elementId.slice(5, -6));
+  findAll(page.draw(), (n) => /^(?:project-)?crew-.*-place$/.test(n.elementId ?? "")).map((n) =>
+    n.elementId.replace(/^(?:project-)?crew-/, "").slice(0, -6),
+  );
 
 const at = (now, state = "working") => ({ state, steps: stepsOf({ now, done: [] }) });
 const LIVE = { steps: stepsOf({ now: null, done: ["plan", "build", "review", "uat"] }) };
@@ -151,6 +153,9 @@ test("a press on HQ's card goes to HQ, and one on a session in its line goes the
       find(page.draw(), id).handlers.on_click({}, { ...page.cx, stop_propagation: () => (stopped = true) });
       return [host.ran.findLast(([name]) => /focus|select/.test(name))?.[1]?.pane, stopped];
     };
+  assert.deepEqual(goes("agent-hq-card"), ["pane-boss", false]);
+  assert.deepEqual(goes("crew-one"), ["pane-one", true]);
+  page.click("agents-by-project");
   assert.deepEqual(goes("agent-hq-card"), ["pane-boss", false]);
   assert.deepEqual(goes("crew-one"), ["pane-one", true]);
 });
@@ -629,6 +634,96 @@ const inCloud = (name, step, more = {}) => ({
     says: "Trying the banner",
   },
   ...more,
+});
+
+test("switching the hills replaces the layout without walking names across each other, even on a quick reversal", async () => {
+  const page = await home([agent("menu"), agent("tax", "working", at("review"))]),
+    layout = (land, place) => {
+      const body = page.at(land);
+      assert.ok(body && find(body, place));
+      assert.ok(find(body, "crew-menu"));
+      assert.ok(find(body, "crew-tax"));
+    };
+  layout("agents-land", "crew-menu-place");
+  page.click("agents-by-project");
+  layout("agents-project-land", "project-crew-menu-place");
+  later(60, () => {
+    page.click("agents-by-project");
+    layout("agents-land", "crew-menu-place");
+  });
+});
+
+test("a cloud repo arriving under the pointer waits for release just like a local project", async () => {
+  const page = await home([agent("notes")], { cloud: [inCloud("banner", "uat", { repo: null })] });
+  page.click("agents-by-project");
+  const group = () => text(page.at("hill-project-0"));
+  assert.equal(group(), "Everyday2");
+  page.it.awake = 0;
+  const { handlers } = page.at("page-rows");
+  handlers.on_mouse_move({}, page.cx);
+  host.state.shared[WORK] = { ...host.state.shared[WORK], at: Date.now() + 2000, cloud: [inCloud("banner", "uat")] };
+  assert.equal(group(), "Everyday2");
+  handlers.on_hover(false, page.cx);
+  assert.equal(group(), "shop1");
+});
+
+test("By project never calls resumed work shipped", async () => {
+  const page = await home([agent("menu", "working", { ...LIVE, says: "Building again" })]);
+  page.click("agents-by-project");
+  assert.match(text(page.at("crew-menu")), /Building again/);
+  assert.doesNotMatch(text(page.at("crew-menu")), /Shipped/);
+});
+
+test("By project keeps the same hills crew, counts worktrees together and follows the picker back to All", async (t) => {
+  const { projectsIn } = await loadMod("tc-side/projects.js"),
+    { setStill } = await loadMod("../shared/motion.js"),
+    all = [
+      agent("menu", "working", { folder: "/code/shop" }),
+      agent("tax", "working", at("review")),
+      agent("cart", "working", { folder: "/trees/cart" }),
+      agent("scratch", "idle", { steps: null }),
+    ],
+    page = await home(all, { cloud: [inCloud("banner", "uat"), inCloud("later", null)], width: 420 });
+  host.state.shared["tc.projects"] = projectsIn({
+    agents: all,
+    folders: {
+      "/code/shop": { main: "/code/shop" },
+      "/trees/cart": { main: "/code/shop" },
+      "/code/tax": { main: "/code/billing" },
+    },
+    entries: [],
+    spaces: [],
+    panes: [],
+  });
+  host.state.shared[NEEDS].alone = [{ name: "check", project: "shop" }];
+  const before = line(page).sort();
+  assert.ok(page.at("crew-step-build"));
+  setStill(true);
+  t.after(() => setStill(false));
+  page.click("agents-by-project");
+  const groups = () => findAll(page.at("section-agents"), (n) => n.elementId?.startsWith("hill-project-")).map(text);
+  assert.deepEqual(groups(), ["billing1", "shop3", "Everyday1"]);
+  assert.deepEqual(line(page).sort(), before);
+  assert.equal(findAll(page.draw(), (n) => n.elementId === "hq-stands").length, 1);
+  const ids = findAll(page.at("hq-line"), (n) => Boolean(n.elementId)).map((n) => n.elementId);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.match(text(page.at("crew-cloud-banner")), /UAT/);
+  assert.match(text(page.at("crew-tax")), /Review/);
+  assert.match(text(page.at("agents-heading")), /1 in the background.*1 more in the cloud/);
+  host.state.shared["tc.projects.only"] = "billing";
+  assert.deepEqual(line(page), ["tax"]);
+  assert.deepEqual(groups(), ["billing1"]);
+  host.state.shared["tc.projects.only"] = null;
+  assert.deepEqual(groups(), ["billing1", "shop3", "Everyday1"]);
+  host.state.shared[WORK] = {
+    ...host.state.shared[WORK],
+    at: Date.now() + 3000,
+    agents: all.map((a) => (a.name === "menu" ? { ...a, ...at("uat"), says: "Checking it" } : a)),
+  };
+  assert.match(text(page.at("crew-menu")), /UAT.*Checking it/);
+  page.click("agents-by-project");
+  assert.ok(page.at("crew-step-uat"));
+  assert.deepEqual(line(page).sort(), before);
 });
 
 test("one in the cloud stands on the step it said, as its own animal with the cloud after its name, and opens in the browser", async () => {

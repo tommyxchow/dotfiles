@@ -7,10 +7,10 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { WALK, character } from "./characters.js";
-import { openedCloud, opensIt } from "./home-cloud.js";
+import { homeOf, openedCloud, opensIt } from "./home-cloud.js";
 import { MARKS, land, pastOf, roomPast } from "./home-land.js";
 import { menuOf, openedCard } from "./home-opened.js";
-import { goTo } from "./home-parts.js";
+import { byProject, goTo } from "./home-parts.js";
 import { AGENT_X, AGENT_Y, SMALL, WALKER, walkerOf } from "./home-style.js";
 import { CLOUD_ICON } from "./shared/cloud-row.js";
 import { appIcon } from "./shared/app-icon.js";
@@ -20,6 +20,9 @@ import { textPx, wordLines } from "./shared/lines.js";
 import { lookOf } from "./shared/look.js";
 import { HELD, PICK, isStill, lifted, lit } from "./shared/motion.js";
 import { STEPS, nameOf } from "./shared/steps.js";
+import { whereIn } from "./shared/steps-view.js";
+import { tipOn } from "./shared/tip.js";
+import { figures } from "./shared/figures.js";
 import { NAME_WIDER, taskWords } from "./shared/names.js";
 import { namesOf, wearsAt } from "./shared/who.js";
 import { stateMark } from "./shared/work-states.js";
@@ -76,13 +79,16 @@ export function stepOf({ steps }) {
 }
 // `was` are they as your pointer came onto the page (crewOf in home-cards.js): till it leaves nobody walks on or has another
 // name, since the room each has goes by those, so nothing moves under it.
-export function standsAt(agents, was = agents) {
+export function standsAt(agents, was = agents, grouped = false) {
   const then = new Map(was.map((agent) => [agent.address, agent])),
     named = (agent) => {
       const { name } = then.get(agent.address) ?? agent;
       return name === agent.name ? agent : { ...agent, name };
     },
-    by = Map.groupBy(agents.map(named), (agent) => stepOf(then.get(agent.address) ?? agent));
+    shown = agents.map(named);
+  if (grouped && shown.length)
+    return byProject(shown, homeOf).map(({ id, name, agents }) => ({ id, name, all: agents, project: true }));
+  const by = Map.groupBy(shown, (agent) => stepOf(then.get(agent.address) ?? agent));
   return [...STEPS.slice(0, -1), TO_SHIP, LAST, NONE]
     .map(({ id, name }) => ({ id, name, all: by.get(id) ?? [] }))
     .filter(({ id, all }) => all.length || ![NONE.id, TO_SHIP.id].includes(id));
@@ -147,7 +153,13 @@ export function laidIn(list, room, row, head = 0) {
   const step = (one, across, place = PLACE) => {
     const wide = columnsOf(one.names, across, place),
       past = pastIn(one, wide);
-    return { ...one, across, wide, past, w: Math.max(LEAST, textPx(one.name, SMALL), past + sum(wide)) };
+    return {
+      ...one,
+      across,
+      wide,
+      past,
+      w: Math.max(LEAST, one.project ? 0 : textPx(one.name, SMALL), past + sum(wide)),
+    };
   };
   const wrapped = (list, first, place) => {
     const lines = [[]],
@@ -243,7 +255,7 @@ function onLine({ tall, titles, rows, places }, list, room, row, head) {
         x = left + (MARKS[id]?.isWater ? 0 : past) + aside + sum(wide.slice(0, c)) + c * more;
       places.push({
         agent,
-        step: id,
+        step: step.project ? stepOf(agent) : id,
         x,
         y: from + TITLE + Math.floor(j / across) * row.tall,
         w: Math.min(room, wide[c] + more),
@@ -279,6 +291,7 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }, doing) {
     room = w - 2 * ASIDE,
     names = nameLines(lead, room - markPx(agent)),
     now = doing(agent),
+    label = view.byProject ? whereIn(agent.steps, state)?.name : null,
     { size, under } = walkerOf(agent),
     id = `crew-${address}`,
     loud = ["blocked", "wrong"].includes(state);
@@ -334,15 +347,17 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }, doing) {
               : line(lineIn(room));
           }),
         )
+        .when(Boolean(label), (e) => e.child(lineIn(room).text_color(t.muted).child(label)))
         .children(
-          (now ? wordLines(now.words, SMALL, room, LINES - names.length) : []).map((words) =>
-            lineIn(room).text_color(now.color).child(words),
-          ),
+          (now && now.words !== label
+            ? wordLines(now.words, SMALL, room, LINES - names.length - Number(Boolean(label)))
+            : []
+          ).map((words) => lineIn(room).text_color(now.color).child(words)),
         ),
     );
   const card = agent.row ? openedCloud(t, agent, view, id) : openedCard(t, agent, view, id, Infinity); // As wide as it goes, since a place is narrow.
   return div()
-    .id(`${id}-place`)
+    .id(view.byProject ? `project-${id}-place` : `${id}-place`)
     .absolute()
     .top(y)
     .left(x)
@@ -367,7 +382,31 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }, doing) {
 }
 
 // Over what its step is known by, which for one with nobody at the water is the boat, whose water goes on past the last place's end.
-function title(t, { id, name, x, y, w, all }, inside) {
+function title(t, { id, name, x, y, w, all, project }, inside) {
+  if (project)
+    return h_flex()
+      .id(`hill-${id}`)
+      .absolute()
+      .left(x)
+      .top(y)
+      .w(w)
+      .h(TITLE)
+      .items_center()
+      .justify_center()
+      .gap(6)
+      .text_size(SMALL)
+      .text_color(t.muted)
+      .child(
+        div()
+          .min_w(0)
+          .truncate()
+          .text_ellipsis_middle()
+          .font_medium()
+          .text_color(t.foreground)
+          .map(tipOn(t, `hill-${id}-name`, name, { cut: SMALL }))
+          .child(name),
+      )
+      .child(figures(all.length, SMALL));
   const wide = Math.ceil(textPx(name, SMALL)) + 2,
     over = x + w < inside ? (MARKS.shipped.wide - wide) / 2 : 0,
     left = !all.length && MARKS[id]?.isWater ? x + Math.max(0, Math.round(w - wide - over)) : x;
@@ -390,11 +429,14 @@ export function hqCard(t, view, room, doing) {
     { hq } = view,
     inside = room - 2 * AGENT_X,
     row = lineOf(),
-    line = laidIn(standsAt(every, was), inside, row, hq ? HEAD + HEAD_GAP : 0);
+    grouped = view.byProject && every.length,
+    // Only the headings and positions change. Keep one landscape, one HQ and the same agents and hover cards.
+    places = standsAt(every, was, grouped),
+    line = laidIn(places, inside, row, hq ? HEAD + HEAD_GAP : 0);
   const { box, card: fill, cardOver, cardPress } = lookOf(t);
   // Everyone moves up as one walks on, so they all go by who stands where, and not by their own place: a pane made wider moves nobody at a walk.
   const stands = line.places.map(({ agent, step }) => `${step}:${agent.address}`).join(" "),
-    pace = t.motion?.walks?.("crew", stands, WALK) ?? HELD;
+    pace = t.motion?.walks?.(grouped ? "crew-projects" : "crew", stands, WALK) ?? HELD;
   const others = div()
     .id("hq-line")
     .absolute()
@@ -403,6 +445,23 @@ export function hqCard(t, view, room, doing) {
     .w(inside)
     .h(line.tall)
     .children(line.titles.map((step) => title(t, step, inside)))
+    .when(Boolean(grouped), (el) =>
+      el.children(
+        line.titles
+          .filter(({ x, w }) => x + w < inside)
+          .map(({ x, y, w }) => {
+            // A boundary continues down through the wrapped rows of the same projects.
+            const until = line.titles.find((other) => other.y > y)?.y ?? line.tall;
+            return div()
+              .absolute()
+              .top(y)
+              .left(x + w + APART / 2)
+              .w(1)
+              .h(until - y)
+              .bg(lookOf(t).rule);
+          }),
+      ),
+    )
     .children(line.places.map((place, i) => one(t, view, place, i, pace, row, doing)));
   // The others are all to its right, and so whoever reported last is.
   const looks = reporterOf(line.places.map(({ agent }) => agent)) ? "right" : "stands",
@@ -459,8 +518,9 @@ export function hqCard(t, view, room, doing) {
               ),
           ),
       ];
+  // A different layout gets its own land and places. Walking between them crosses names over one another.
   const body = div()
-    .id("agents-land")
+    .id(grouped ? "agents-project-land" : "agents-land")
     .when(!isStill(), (el) => el.transition("height", PICK))
     .relative()
     .w(room)

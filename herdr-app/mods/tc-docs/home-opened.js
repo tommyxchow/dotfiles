@@ -150,7 +150,7 @@ const INSET = 8,
   OPENED = PICTURE_OPENED.wide + 2 + 2 + 2 * INSET;
 
 // `own` is its id among the cards that open, and `width` how wide what it opens on is. Gives { more, wide, head } as hover-card.js takes them.
-export function openedCard(t, agent, view, own, width) {
+export function openedCard(t, agent, view, own, width, shown = (agent) => agent) {
   const { address } = agent,
     { box } = lookOf(t);
   const drawn = view.pictures.framed(t, agent, "big", PICTURE_OPENED, nested(box, INSET + 1)),
@@ -165,7 +165,7 @@ export function openedCard(t, agent, view, own, width) {
   // The page isn't drawn for what only this card has (`onHome`), so it takes that as it is now.
   const now = () => told(WORK)?.agents?.find((one) => one.address === address) ?? agent;
   const more = () => {
-    const agent = now();
+    const agent = shown(now());
     view.cards.heard = quiets();
     return agentCard(t, {
       ...cardFacts(

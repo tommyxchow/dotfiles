@@ -1527,6 +1527,7 @@ test("Agents has the tab menu even before the sidebar answers, and shows HQ alon
       assert.ok(said().some(([, args]) => args?.pane === "hq-pane"));
     } else assert.match(text(page.at("agents-stand")), /No agents are running/);
     assert.equal(page.at("agents-view-steps"), null);
+    assert.equal(page.at("agents-by-project"), null);
     page.click("agents-start");
     const menu = said().findLast(([id]) => id === "openOverlay")[1];
     assert.deepEqual([menu.mod, menu.props.tab], ["tc-menu", "new"]);
@@ -1539,13 +1540,26 @@ test("Agents has the tab menu even before the sidebar answers, and shows HQ alon
 
 test("three jobs without a terminal count on Home and have names on Agents, even alongside cloud work", async () => {
   const alone = ["fix-totals", "export-orders", "receipt-copy"].map((name) => ({ name, project: "shop" })),
-    cloud = [{ id: "cloud-nav", name: "nav", cloud: true, stands: "working", url: "https://example.org/nav" }],
+    cloud = [
+      {
+        id: "cloud-nav",
+        name: "nav",
+        cloud: true,
+        stands: "working",
+        url: "https://example.org/nav",
+        repo: { repo: "billing" },
+      },
+    ],
     page = await mod(shared({ ...CLEAR, alone }, { ...work(), cloud }));
   assert.match(text(page.at("agents-heading")), /3 in the background/);
   assert.doesNotMatch(text(page.at("page-rows")), /No agents/);
   page.show("agents");
   assert.match(text(page.at("agents-stand")), /3 working in the background/);
   assert.match(text(page.at("section-background")), /Fix totals.*Export orders.*Receipt copy/);
+  assert.match(text(page.at("agents-cloud-nav")), /nav.*billing/i);
+  assert.ok(
+    findAll(page.at("agents-cloud-nav"), (n) => n.tipLayer?.elementId === "agents-cloud-nav-project-tip").length,
+  );
   let pressed;
   page.it.clicks.press = (row) => (pressed = row.id);
   page.click("agents-cloud-nav");
@@ -1970,11 +1984,11 @@ test("how the agents stand goes under the page's name and its switch where the t
     };
   assert.match(text(await beside(1200)), /^Agents1 needs you.*CardsStepsTable$/);
   assert.equal(
-    text(await beside(550)),
-    "AgentsStart an agentCardsStepsTable",
+    text(await beside(640)),
+    "AgentsStart an agentBy projectCardsStepsTable",
     "so the words have the page's full width",
   );
-  assert.match(text(await beside(420)), /^Agents1 needs you.*Start an agentCardsStepsTable$/);
+  assert.match(text(await beside(420)), /^Agents1 needs you.*Start an agentBy projectCardsStepsTable$/);
   assert.match(text(await beside(270)), /^Agents1 needs you.*CardsStepsTable$/, "one under the other");
 });
 
@@ -5073,18 +5087,232 @@ test("an agent that waits on you in another lane is said on the Agents page, a p
   assert.equal(page.at("agents-elsewhere"), null);
 });
 
-test("the agents' cards leave out the project most of them share", async () => {
+test("a blocked worker stays in the other lane notice until its row can appear", async () => {
+  const page = await mod({ page: "agents", ...shared(CLEAR, work([agent("lost", "blocked")]), inLanes("Setup")) });
+  const { handlers } = page.at("page-rows");
+  handlers.on_mouse_move({}, page.cx);
+  const known = host.state.shared["tc.projects"];
+  host.state.shared["tc.projects"] = { ...known, of: { ...known.of, lost: "dotfiles" } };
+  assert.equal(page.at("face-lost"), null);
+  assert.equal(text(page.at("agents-elsewhere")), "1 in Everyday needs you");
+  handlers.on_hover(false, page.cx);
+  assert.ok(page.at("face-lost"));
+  assert.equal(page.at("agents-elsewhere"), null);
+});
+
+test("only Steps takes the wide pane, sharing it between the session, aligned steps and Now", async () => {
+  const page = await mod({
+      page: "agents",
+      width: 2400,
+      ...shared(CLEAR, work([agent("nav", "working", { says: "Checking changes" })])),
+    }),
+    left = () => style(page.at("page-rows"), "pl");
+  const before = left();
+  page.click("agents-view-steps");
+  assert.equal(left(), 76);
+  const { columnsOf } = await loadMod("tc-docs/home-style.js");
+  for (const width of [1600, 2400, 3800]) {
+    page.docs.width = width;
+    const room = width - 152,
+      { step, name, who } = columnsOf(room);
+    assert.ok(step > 64 && name > 400 && who > 400);
+    assert.equal(name + 5 * step + who, room);
+    assert.equal(style(page.at("cell-nav-plan"), "w"), step);
+    assert.equal(style(page.at("cell-nav-shipped"), "left"), 4 * step);
+    assert.equal(text(page.at("now-nav")), "Checking changes");
+  }
+  page.docs.width = 2400;
+  page.click("agents-view-table");
+  assert.equal(left(), before);
+  page.show("home");
+  assert.ok(left() > 76);
+});
+
+test("a worktree's project arriving moves nobody under the pointer, then updates both pages", async () => {
+  for (const view of ["home", "cards", "steps", "table", "sort"]) {
+    const page = await mod({
+      page: view === "home" ? "home" : "agents",
+      ...shared(CLEAR, work([agent("notes", "working"), agent("nav", "working")]), projects(["billing", "shop"])),
+    });
+    if (view !== "home") page.click(`agents-view-${view === "sort" ? "table" : view}`);
+    if (view === "sort") page.click("agents-sort-project");
+    else page.click("agents-by-project");
+    const order = () =>
+      findAll(page.at("page-rows"), (n) => /^(?:crew|face|work)-(nav|notes)$/.test(n.elementId)).map((n) =>
+        n.elementId.slice(5),
+      );
+    assert.deepEqual(order(), ["nav", "notes"], view);
+    page.it.awake = 0;
+    const { handlers } = page.at("page-rows");
+    handlers.on_mouse_move({}, page.cx);
+    const known = host.state.shared["tc.projects"];
+    host.state.shared["tc.projects"] = { ...known, of: { ...known.of, notes: "billing" } };
+    assert.deepEqual(order(), ["nav", "notes"], view);
+    const before = page.drew();
+    handlers.on_hover(false, page.cx);
+    assert.ok(page.drew() > before, view);
+    assert.deepEqual(order(), ["notes", "nav"], view);
+  }
+});
+
+test("new details in a compact table keep the same row height", async () => {
+  const first = agent("nav", "working"),
+    page = await mod({ page: "agents", width: 400, ...shared(CLEAR, work([first, agent("tax", "working")])) });
+  page.click("agents-view-table");
+  const height = () => style(page.at("work-nav"), "h"),
+    before = height();
+  page.at("page-rows").handlers.on_mouse_move({}, page.cx);
+  host.state.shared[WORK] = {
+    at: Date.now() + 1000,
+    ...work([{ ...first, says: "Checking it" }, agent("tax", "working")]),
+  };
+  assert.match(text(page.at("work-nav")), /Checking it/);
+  assert.equal(height(), before);
+});
+
+test("a table with character names first keeps the task once at either width", async () => {
+  const page = await mod({
+    page: "agents",
+    ...shared(CLEAR, work([agent("report", "idle", { task: "Report", group: "done" })]), {
+      "tc.names.first": true,
+      "tc.side.worn": { report: "wolf" },
+    }),
+  });
+  page.click("agents-view-table");
+  for (const width of [1480, 400]) {
+    page.docs.width = width;
+    const row = text(page.at("work-report"));
+    assert.match(row, /Wolf/);
+    assert.equal(row.match(/Report/g)?.length, 1, row);
+  }
+});
+
+test("compact Steps keeps the project ahead of a second name and says Working only once", async () => {
+  const page = await mod({
+    page: "agents",
+    width: 400,
+    ...shared(CLEAR, work([agent("export", "working", { steps: null, name: "send-the-receipts-again" })]), {
+      ...projects(["shop", "billing"]),
+      "tc.side.worn": { export: "whale" },
+    }),
+  });
+  page.click("agents-view-steps");
+  const row = text(page.at("work-export"));
+  assert.match(row, /Send the receipts againin billing/);
+  assert.equal(row.match(/Working/g)?.length, 1);
+  assert.ok(findAll(page.at("work-export"), (n) => n.tipLayer?.elementId === "where-export-tip").length);
+});
+
+test("By project carries through See all and all three views, with attention pinned and the chosen sort inside projects", async () => {
+  const all = [
+      agent("tax", "waiting"),
+      agent("nav", "working"),
+      agent("export", "working"),
+      agent("help", "blocked"),
+      agent("scratch", "idle"),
+    ],
+    page = await mod(shared(CLEAR, work(all), projects(["billing", "shop"]))),
+    order = (view) =>
+      findAll(page.at("page-rows"), (n) => (view === "cards" ? /^face-\w+$/ : /^work-\w+$/).test(n.elementId)).map(
+        (n) => n.elementId.slice(5),
+      );
+  page.click("agents-by-project");
+  page.click("agents-more");
+  assert.equal(page.docs.active, "agents");
+  for (const view of ["cards", "steps", "table"]) {
+    page.click(`agents-view-${view}`);
+    assert.deepEqual(
+      order(view),
+      ["help", ...(view === "table" ? ["tax", "export"] : ["export", "tax"]), "nav", "scratch"],
+      view,
+    );
+    assert.match(text(page.at("page-rows")), /billing2/);
+    assert.match(text(page.at("agents-stand")), /1 needs you, 2 working, 1 waiting, 1 with nothing new/);
+  }
+  page.click("agents-sort-name");
+  assert.deepEqual(order("table"), ["help", "export", "tax", "nav", "scratch"]);
+  page.click("agents-sort-project");
+  page.click("agents-sort-project");
+  assert.deepEqual(order("table"), ["help", "nav", "tax", "export", "scratch"]);
+  page.click("agents-by-project");
+  assert.equal(localStorage.getItem("agents.sort"), "project down");
+  assert.equal(host.state.shared["tc.projects.only"], null);
+  page.show("home");
+  assert.ok(page.at("crew-step-build"));
+});
+
+test("an idle worker under Finished agrees with the count, apart from real waits and prompts", async () => {
+  const oc = { app: { icon: "icons/opencode.svg" }, steps: null, model: "Astra" };
+  const page = await mod({
+    page: "agents",
+    ...shared(
+      CLEAR,
+      work([
+        agent("report", "idle", { ...oc, group: "done", task: "Report" }),
+        agent("checks", "waiting", { ...oc, group: "waiting", says: "Waiting for CI" }),
+        agent("permission", "blocked", oc),
+        agent("fresh", "idle", oc),
+      ]),
+    ),
+  });
+  assert.match(text(page.at("agents-stand")), /1 needs you, 1 waiting, 1 finished, 1 with nothing new/);
+  for (const view of ["table", "steps", "cards"]) {
+    page.click(`agents-view-${view}`);
+    const row = (name) => text(page.at(`${view === "cards" ? "face" : "work"}-${name}`));
+    assert.match(row("report"), /Finished/, view);
+    assert.doesNotMatch(row("report"), /Report.*Report|Waiting|Needs you/);
+    assert.match(row("checks"), /Waiting for CI/);
+    assert.match(row("permission"), /Needs (you|an answer)/);
+    assert.match(row("fresh"), /Nothing new/);
+  }
+});
+
+test("Project sorts both ways, keeping attention first and unknown projects last", async () => {
+  const page = await mod({
+    page: "agents",
+    ...shared(
+      CLEAR,
+      work([
+        agent("notes", "idle", { folder: "/code/shop" }),
+        agent("nav", "working"),
+        agent("export", "working"),
+        agent("help", "blocked"),
+      ]),
+      projects(["shop", "billing"]),
+    ),
+  });
+  page.click("agents-view-table");
+  const order = () => findAll(page.at("section-table"), (n) => n.elementId?.startsWith("name-")).map(text);
+  page.click("agents-sort-project");
+  assert.deepEqual(order(), ["Help", "Export", "Nav", "Notes"]);
+  page.click("agents-sort-project");
+  assert.deepEqual(order(), ["Help", "Nav", "Export", "Notes"]);
+  assert.match(text(page.at("work-notes")), /Everyday/);
+});
+
+test("Agents keeps the most common project visible, including beside long session names", async () => {
   const names = ["a", "b", "c", "d", "export"],
     page = await mod({
       page: "agents",
       ...shared(
         CLEAR,
-        work(names.map((name) => agent(name, "working"))),
+        work(names.map((name) => agent(name, "working", { name: `reconcile-accounts-before-export-${name}` }))),
         projects(["shop", "billing"], null, { of: { a: "shop", b: "shop", c: "shop", d: "shop", export: "billing" } }),
       ),
     });
-  assert.match(text(page.draw()), /in billing/);
-  assert.doesNotMatch(text(page.draw()), /in shop/);
+  for (const view of ["cards", "steps", "table"]) {
+    page.click(`agents-view-${view}`);
+    for (const name of names)
+      assert.match(
+        text(page.at(`${view === "cards" ? "face" : "work"}-${name}`)),
+        name === "export" ? /billing/ : /shop/,
+        view,
+      );
+  }
+  page.docs.width = 380;
+  assert.equal(page.at("agents-sort-project"), null);
+  assert.match(text(page.at("work-a")), /shop/);
+  assert.match(text(page.at("work-export")), /billing/);
 });
 
 test("with one project shown, Commits has only its own", async () => {

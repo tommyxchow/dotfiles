@@ -42,7 +42,18 @@ import { Pictures } from "./home-pictures.js";
 import { QuestionPictures } from "./question-pictures.js";
 import { HIGH, Parade, parade } from "./parade.js";
 import { LEAVING, SETTLES, agentsLine, needs, headlineOf } from "./home-needs.js";
-import { HIDDEN, START, awayButton, onHeadline, section, startButton } from "./home-parts.js";
+import {
+  BY_PROJECT_PX,
+  HIDDEN,
+  START,
+  agentProject,
+  awayButton,
+  onAgents,
+  onHeadline,
+  projectButton,
+  section,
+  startButton,
+} from "./home-parts.js";
 import { daysOf, repos } from "./home-repos.js";
 import { reviews } from "./home-reviews.js";
 import { HomeSkeleton, isLate } from "./home-skeleton.js";
@@ -83,8 +94,8 @@ import {
   askIn,
   projectIn,
   projectOf,
+  projectsKey,
   showOnly,
-  usualIn,
 } from "./shared/projects.js";
 import { Round, RowViews } from "./shared/row-views.js";
 import { changeKey } from "./shared/changed.js";
@@ -169,7 +180,10 @@ function pressedOn({ asks, list, looked, allNeeds, askedAs, requests, held, boar
 }
 function newsOf(part, view, minute) {
   if (part !== agents && !PRESSES.has(part)) return null;
-  const own = part === agents ? [view.hq?.address, view.isHeld] : pressedOn(view);
+  const own =
+    part === agents
+      ? [view.hq?.address, view.isHeld, view.byProject, view.byProject && projectsKey()]
+      : pressedOn(view);
   if (!own) return null;
   const said = [WORK, NEEDS].map((key) => homeData(key)?.at);
   return [...said, view.work?.stale, idOf(view.log.entries), idOf(view.log.asks), minute, view.scope, ...own].join("|");
@@ -322,6 +336,7 @@ export class HomePage {
     this.held = new HeldList();
     this.heldRows = new HeldList();
     this.finishedFold = {};
+    this.byProject = false; // Shared by Home and Agents in this pane only, independent of the project picker.
     this.stands = { drawn: null, isLate: false }; // Which projects had a line in Where things stand as last drawn (home-repos.js).
     this.rest = new Resting();
     this.rest.cards.add(this.cards);
@@ -463,6 +478,7 @@ export class HomePage {
         {
           reviews: work?.reviews ?? [],
           agents: work && !work.stale ? work.agents : null,
+          projects: new Map((work?.agents ?? []).map((agent) => [agent.address, projectOf(agent)])),
           cloud: work?.cloud,
           loose: work?.loose,
           listed: work?.listed,
@@ -491,6 +507,7 @@ export class HomePage {
       turns = (needs = []) => needs.map(({ address }) => address);
     if (
       this.stands.isLate ||
+      held.agents?.some((agent) => held.projects.get(agent.address) !== projectOf(agent)) ||
       (activity &&
         (this.log.ready !== activity.ready ||
           this.log.closes !== activity.closes ||
@@ -853,6 +870,7 @@ export class HomePage {
       ...view,
       motion,
       onPage,
+      toggleProjects: () => onPage(view.toggleProjects),
       show: (id) => onPage((cx) => view.show(id, cx)),
       follow: (link) => onPage((cx) => view.follow(link, cx)),
       menu: (rows, e) => onPage((cx) => view.menu(rows, e, cx)),
@@ -971,13 +989,13 @@ export class HomePage {
             : `No agents are running${inOnly()}.${only() ? "" : " Each one you start shows here."}`);
     // One that waits on you is never out of sight without a word, whichever lane is shown.
     const stuck = view.team.filter(({ state }) => state === "blocked"),
-      away = elsewhere(stuck, projectOf);
+      away = elsewhere(stuck, agentProject);
     const both =
         textPx("Agents", at.headline) +
         24 +
         textPx(START, TEXT) +
         20 +
-        (any ? 12 + switchPx(VIEWS.map((one) => one.label)) : 0),
+        (any ? 24 + BY_PROJECT_PX + switchPx(VIEWS.map((one) => one.label)) : 0),
       fits = both + 18 + textPx(stands, LEAD) <= room,
       beside = this.rest.keep("agents-beside", fits, room),
       line =
@@ -1002,7 +1020,7 @@ export class HomePage {
         .flex_none()
         .child(startButton(t))
         .when(any, (el) =>
-          el.child(
+          el.child(projectButton(t, view)).child(
             switcher("agents-view", VIEWS, shown.id, t, (id, cx) => {
               this.pick(id);
               cx.notify();
@@ -1041,7 +1059,7 @@ export class HomePage {
               awayButton(
                 t,
                 "agents-elsewhere",
-                `${away} ${here(stuck, projectOf).length === stuck.length - 1 ? "needs" : "need"} you`,
+                `${away} ${here(stuck, agentProject).length === stuck.length - 1 ? "needs" : "need"} you`,
               ),
             ),
           ),
@@ -1071,6 +1089,7 @@ export class HomePage {
         page.height,
         settings().zoom,
         id === HOME ? this.viewAs() : viewOf(localStorage.getItem(VIEW)).id,
+        id === AGENTS && this.byProject, // On Home only the agents section changes. Its own news covers that.
         only(),
       ].join(" "),
       together: id === HOME ? this.rings.changed() : [],
@@ -1090,7 +1109,7 @@ export class HomePage {
     if (!goesOn) this.rest.waits = false;
     const other = this.other.source(),
       shown = this.viewAs(),
-      lies = layoutOf(width, height),
+      lies = layoutOf(width, height, id === AGENTS && localStorage.getItem(VIEW) === "steps"),
       home = SECTIONS.side.length ? lies : alone(lies),
       at = id !== HOME ? lies : shown === LIST || shown === TIMELINE ? home : boardAt(home, width),
       now = Date.now(),
@@ -1147,8 +1166,8 @@ export class HomePage {
       toReview: reviews.length,
       reviewsIn: (kept?.reviews ?? work?.reviews ?? []).map(workIn), // Of all of them, for what's said of the lanes that aren't shown.
       crew: {
-        all: ours(crew.all),
-        was: ours(crew.was),
+        all: id === AGENTS ? ours(crew.all).map(onAgents) : ours(crew.all),
+        was: id === AGENTS ? ours(crew.was).map(onAgents) : ours(crew.was),
         at: kept ? this.holdFrom : now, // When they were like that.
         busy: ours(crew.busy),
         line: ours(crew.line),
@@ -1159,8 +1178,13 @@ export class HomePage {
       team: crew.all,
       stands: this.stands,
       isHeld: Boolean(kept),
-      usual: usualIn(this, id, ours(crew.all).map(projectOf)),
       scope: only() ?? "", // What's held under the pointer is held only for the same projects.
+      byProject: this.byProject,
+      toggleProjects: (cx) => {
+        this.byProject = !this.byProject;
+        this.cards.reset();
+        cx.notify();
+      },
       hq: held ? held.hq : terminals().find(isHq),
       ended: id === AGENTS ? ended(held?.activity ?? this.log, held?.activity?.now ?? now) : null,
       fold: this.finishedFold,

@@ -12,7 +12,7 @@ import { named, programAt } from "./shared/session-line.js";
 import { keptForDay, shippedOn } from "./shared/shipped.js";
 import { TEXT } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
-import { cloudAgents, opensIt } from "./home-cloud.js";
+import { cloudAgents, homeOf, opensIt } from "./home-cloud.js";
 import { LINE, LINE_PAD, goTo, heading, line, pressable, rows, section } from "./home-parts.js";
 
 export function hqRow({ hq }) {
@@ -60,10 +60,22 @@ export function cloudRows({ inCloud }) {
         LINE_PAD,
         ...cloudAgents(inCloud).map((agent) => {
           const id = `agents-${agent.address}`,
-            name = called(agent.name);
+            name = called(agent.name),
+            project = homeOf(agent);
           return line(t, id, (cx) => opensIt(view, agent, cx))
             .map(tipOn(t, id, name, { cut: TEXT }))
-            .children(named(t, name, [{ name, app: agent.app }]));
+            .children(named(t, name, [{ name, app: agent.app }]))
+            .when(Boolean(project), (el) =>
+              el.child(
+                div()
+                  .min_w(0)
+                  .truncate()
+                  .text_ellipsis_middle()
+                  .text_color(t.dim)
+                  .map(tipOn(t, `${id}-project`, project, { cut: TEXT }))
+                  .child(project),
+              ),
+            );
         }),
       ),
     );

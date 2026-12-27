@@ -13,7 +13,7 @@ import { hasMark } from "./shared/program-mark.js";
 import { day } from "./shared/format.js";
 import { laterThan } from "./shared/home-data.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { inOnly, isMany, placeOf, projectOf } from "./shared/projects.js";
+import { inOnly, placeOf, projectOf } from "./shared/projects.js";
 import { TEXT, lookOf } from "./shared/look.js";
 import { HELD, isStill, lifted, lit } from "./shared/motion.js";
 import { CHECKED_MS, STEPS_H, middleOf, stepLine, whenOf, whereIn } from "./shared/steps-view.js";
@@ -22,10 +22,21 @@ import { WALK, character } from "./characters.js";
 import { reaches } from "./shared/figure.js";
 import { isLoud, nameRed, taskWords, whoWords } from "./shared/names.js";
 import { namesOf } from "./shared/who.js";
-import { cloudAgents, cloudDoing, inCloud, restSays } from "./home-cloud.js";
+import { cloudAgents, cloudDoing, homeOf, inCloud, restSays } from "./home-cloud.js";
 import { hqCard } from "./home-hq.js";
 import { menuOf, openedCard } from "./home-opened.js";
-import { goTo, groupHeading, heading, icon, inGroups, section, startButton } from "./home-parts.js";
+import {
+  agentProject,
+  goTo,
+  groupHeading,
+  heading,
+  icon,
+  inGroups,
+  onAgents,
+  projectButton,
+  section,
+  startButton,
+} from "./home-parts.js";
 import {
   AGENT_GAP,
   AGENT_LEAST,
@@ -144,25 +155,21 @@ function same(one, other) {
 }
 
 // What a card has to say: { over, own, who, inFolder, title, lines }. `over` is the words above the title, `own` and `who` apart: whose work it is, or the folder of
-// one with no goal known, whose own name is the title then. `usual` is the project most cards share, which none of those says. A line is there only when something said it: what the agent
+// one with no goal known, whose own name is the title then. A line is there only when something said it: what the agent
 // reports now, red or orange when that's what stops it, and what it finished last. One that ended has just the last, unless it did
 // something else since.
-export function saysOf(t, agent, usual = null) {
+export function saysOf(t, agent, grouped = false) {
   const { state, says, finished, folder } = agent,
     { lead: name, quiet, isTurned } = namesOf(agent.name, agent.address),
     goal = goalOf(agent),
     color = stateWords(t, state);
-  const project = projectOf(agent),
+  const project = agentProject(agent),
     place = folder?.split(/[\\/]/).filter(Boolean).at(-1) ?? "",
     task = isTurned ? quiet : name,
-    own = goal
-      ? task
-      : [task, agent.name].some((one) => same(place, one)) || (place === project && isMany())
-        ? ""
-        : place,
+    own = goal ? task : [task, agent.name, project].some((one) => same(place, one)) ? "" : place,
     by = !isTurned && quiet,
     // Who does it, after what it's called, and where.
-    who = [by, placeOf(project, false, usual)].filter(Boolean).join(" "),
+    who = [by, !grouped && (project ? `in ${project}` : placeOf(project))].filter(Boolean).join(" "),
     over = [own, who].filter(Boolean).join(" "),
     doing = says ?? (state === "blocked" ? "Needs an answer" : null),
     told = finished && !same(finished.title, says),
@@ -224,8 +231,8 @@ const TIMED_AT = 240;
 // What one card shows, laid out: { picture, room, words, lines, timed } and what it says. `room` is the words'. Beside a picture they
 // have about half the card, so what it does now can take two lines, and what it's for (`words`) a third when that needs only one. `timed` says
 // whether one of the lines has its time.
-function laidOut(t, agent, view, width) {
-  const says = saysOf(t, agent, view.usual),
+function laidOut(t, agent, view, width, grouped) {
+  const says = saysOf(t, agent, grouped),
     picture = width >= PICTURE_AT ? view.pictures.framed(t, agent, "small", PICTURE) : null;
   const room = width - 2 * AGENT_X - (picture ? picture.wide + PICTURE_GAP : 0),
     long = says.lines.length > 0 && wordLines(says.lines[0].words, TEXT, room, 2).length > 1;
@@ -297,8 +304,15 @@ function card(
                       taskWords(t, div().min_w(0).truncate(), { under: true, needs: needs && !inFolder })
                         .when(!task.includes("…"), (e) => e.text_ellipsis_middle())
                         .child(task),
-                    // It gives way before the task is cut.
-                    who && whoWords(t, div().min_w(0).flex_shrink(1000).truncate()).child(who),
+                    who &&
+                      whoWords(
+                        t,
+                        div()
+                          .min_w(0)
+                          .max_w(width / 2)
+                          .truncate()
+                          .text_ellipsis_middle(),
+                      ).child(who),
                   ].filter(Boolean),
                 )
             : titled(t, title, needs && isNamed)
@@ -367,7 +381,7 @@ function card(
           .top(AGENT_Y + PICTURE_TOP),
       ),
     );
-  const { more, wide, head } = openedCard(t, agent, view, own, width);
+  const { more, wide, head } = openedCard(t, agent, view, own, width, onAgents);
   return lifted(
     t,
     id,
@@ -399,11 +413,19 @@ export const busy = (agent) => agent.state !== "idle" || agent.steps;
 // first, as the cards that ask you, `asks`, have them, and `asked` are the addresses of those. `lineWas` is that line as it was.
 export function crewOf(work, kept = null, asks = []) {
   const live = work?.agents ?? [],
-    was = kept?.agents ?? live,
+    held = (agent) => {
+      const heldProject = kept?.projects?.get(agent.address);
+      return heldProject === undefined || heldProject === projectOf(agent) ? agent : { ...agent, heldProject };
+    },
+    was = kept ? kept.agents.map(held) : live,
     cloud = inCloud(work?.cloud),
     lineWas = [...was, ...(kept ? inCloud(kept.cloud) : cloud)],
     now = new Map([...live, ...cloudAgents(work?.cloud)].map((agent) => [agent.address, agent])),
-    place = (agent) => now.get(agent.address) ?? agent;
+    place = (agent) => {
+      const latest = now.get(agent.address) ?? agent;
+      if (kept && agent.row) return { ...latest, heldProject: homeOf(agent) };
+      return held(latest);
+    };
   const isYours = ({ state }) => state === "blocked",
     turnOf = (agent) => asks.findIndex(({ address }) => address === agent.address) + 1 || asks.length + 1;
   const line = [
@@ -449,13 +471,16 @@ function reads(view, agents) {
   view.looks.want(agents, ({ address }) => view.cards.live(`home-${address}`) || view.cards.live(`crew-${address}`));
 }
 // The cards of each group, as wide in all of them, so they stand in the same columns.
-function grids(t, view, groups) {
+function grids(t, view, sections) {
   const { at } = view,
+    groups = sections.map(({ agents }) => agents),
     shown = groups.flat(),
     across = Math.min(acrossOf(at), Math.max(1, shown.length)), // By all of them, so none gets wider as one changes group.
     width = Math.floor((at.main - AGENT_GAP * (across - 1)) / across);
   reads(view, shown);
-  const laid = shown.map((agent) => laidOut(t, agent, view, width));
+  const laid = sections.flatMap(({ agents, name }) =>
+    agents.map((agent) => laidOut(t, agent, view, width, Boolean(name))),
+  );
   // Each card is as tall as its row, and a row is only of its own group.
   const tall = groups.flatMap((group, nth) => {
     const from = groups.slice(0, nth).reduce((sum, { length }) => sum + length, 0),
@@ -512,18 +537,22 @@ export function agents(t, view) {
           .child(heading(t, "agents", "Agents", says).min_w(0))
           .child(div().flex_1())
           .child(startButton(t))
-      : heading(t, "agents", "Agents", says, { says: "See all", go: (cx) => view.show("agents", cx) }),
+      : h_flex()
+          .items_center()
+          .gap(12)
+          .child(
+            heading(t, "agents", "Agents", says, { says: "See all", go: (cx) => view.show("agents", cx) })
+              .flex_1()
+              .min_w(0),
+          )
+          .when(crew.line.length > 0, (el) => el.child(projectButton(t, view))),
     hqCard(t, view, at.main, (agent) => doingOf(t, view, agent)),
   );
 }
 // The Agents page's, every one, under how it stands.
 export function cards(t, view) {
-  const groups = inGroups(view.crew),
-    drawn = grids(
-      t,
-      view,
-      groups.map(({ agents }) => agents),
-    );
+  const groups = inGroups(view.crew, view.byProject),
+    drawn = grids(t, view, groups);
   return v_flex()
     .gap(view.at.short ? SECTION_SHORT : SECTION)
     .children(groups.map((group, i) => section(`cards-${group.id}`, groupHeading(t, group), drawn[i])));
