@@ -281,8 +281,6 @@ export default class Search extends View {
       agents = agentItems(t),
       { docs, commands } = this,
       requests = this.requests.items();
-    this.said = null;
-    this.isWhole = true;
     if (this.query.trim()) {
       const items = [...pages, ...agents, ...placeItems(t), ...commands];
       for (const _step of names.follow(items.map(({ id, title, more }) => ({ key: id, title, text: more }))));
@@ -295,10 +293,13 @@ export default class Search extends View {
         ],
         recent: this.recent,
       });
+      // Hold the last result through find: the matcher itself keeps only a weak reference to it.
       this.said = said;
       this.isWhole = isWhole;
       return grouped(lists, (item) => GROUP_OF[item.kind], ORDER, most(MOST));
     }
+    this.said = null;
+    this.isWhole = true;
     const by = new Map(
       [
         ...pages,
@@ -537,7 +538,7 @@ export default class Search extends View {
       { box, rim, faint } = lookOf(t),
       groups = this.groups(t),
       typed = this.query.trim();
-    this.lines = linesFor(() => !checking() && cx.timer.after(NEXT, (cx) => cx.notify()));
+    this.lines = linesFor(() => !checking() && cx.timer.after(NEXT, (cx) => cx.notify()), this.lines);
     this.keep(groups.flatMap((group) => group.items));
     this.tops = [];
     // Rows far from what shows and from the pick keep their place and aren't drawn, so 200 docs shown at once draw as fast as 20.

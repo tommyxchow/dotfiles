@@ -8,10 +8,17 @@ import { spotsIn } from "./words.js";
 // The lines one draw may look for, since those of twenty long docs at once would take longer than a letter's results should. `later` has the
 // list drawn again, which then shows the rest.
 const LINES_MS = 6;
-export const linesFor = (later) => ({ since: null, later, isBehind: false });
+export const linesFor = (later, previous = null) => ({ since: null, later, isBehind: false, before: previous?.found });
 // The same as lineOf, or undefined for one that comes with the next draw.
 export function lineSoon(thing, found, draw) {
-  if (!kept.get(found)?.has(thing)) {
+  draw.found = found;
+  const lines = linesOfResult(found);
+  if (!lines.has(thing)) {
+    const was = kept.get(draw.before)?.get(thing);
+    if (was && sameMatch(thing, draw, was.checked)) {
+      lines.set(thing, was);
+      return was.line;
+    }
     draw.since ??= Date.now();
     if (Date.now() - draw.since > LINES_MS) {
       if (!draw.isBehind) draw.later();
@@ -146,16 +153,43 @@ function* linesOf(low, thing, { typed, tells, names, splits }) {
 const ESCAPES = /(`[^`]*`)|\\([!-/:-@[-`{-~])/g; // "41\." reads "41.", apart from code.
 
 const kept = new WeakMap(); // By what was found, then by the thing.
+function linesOfResult(found) {
+  if (!kept.has(found)) kept.set(found, new Map());
+  return kept.get(found);
+}
+// A refresh can find new spellings elsewhere. Only those in this text can change which line wins.
+// A saved text gets a new thing, so we never look up the old line for it.
+function sameMatch(thing, draw, checked) {
+  const { before, found } = draw;
+  if (before.typed.length !== found.typed.length || before.typed.some(({ word }, i) => word !== found.typed[i].word))
+    return false;
+  const forms = ({ names, splits }) => JSON.stringify([names.map((set) => [...set]), splits]);
+  draw.sameForms ??= forms(before) === forms(found);
+  if (draw.sameForms) return true;
+  // Markdown can join words that were apart in the index, even on a line we passed over.
+  const here = (match) =>
+    JSON.stringify([
+      match.names.map((set, i) => [
+        thing.from.those(thing, set),
+        match.splits[i].filter(([a]) => thing.from.those(thing, [a]).length),
+      ]),
+      checked.map((text) => spotsIn(text, match)),
+    ]);
+  return here(before) === here(found);
+}
+
 // The best line, as { line, says, spots }: the one with the most of the words, where they stand together if they do. `line` is its number
 // in the text from 1, `says` its words from a little before the found ones, without Markdown's marks, and `spots` where those are in it.
 // Null with none that shows.
 export function lineOf(thing, found) {
-  if (!kept.has(found)) kept.set(found, new Map());
-  const its = kept.get(found);
-  if (!its.has(thing)) its.set(thing, best(thing, found));
-  return its.get(thing);
+  const its = linesOfResult(found);
+  if (!its.has(thing)) {
+    const checked = [];
+    its.set(thing, { line: best(thing, found, checked), checked });
+  }
+  return its.get(thing).line;
 }
-function best(thing, found) {
+function best(thing, found, checked) {
   const { text, title } = thing;
   for (const at of linesOf(lowOf(thing), thing, found)) {
     const [top, end] = around(text, at),
@@ -168,6 +202,7 @@ function best(thing, found) {
           .replace(ESCAPES, (_all, code, sign) => code ?? sign),
       );
     if (says === title) continue; // It's over the line already.
+    checked.push(says);
     const spots = spotsIn(says, found);
     if (!spots.length) continue;
     // Where words stand together, since a long line can have one of them early on by itself.
@@ -177,6 +212,7 @@ function best(thing, found) {
       start = hit <= LEADS ? 0 : space >= 0 && space < hit ? space + 1 : hit,
       lead = start || from > top ? "…" : "",
       said = `${lead}${says.slice(start, start + SAYS)}`;
+    if (said !== says) checked.push(said);
     return {
       get line() {
         return text.slice(0, at).split("\n").length;

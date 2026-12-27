@@ -6691,7 +6691,7 @@ export default class Docs extends View {
       });
     }
     // Its rows go by this one too, since working it out goes through every doc.
-    this.linesNow = linesFor(() => cx.timer.after(NEXT, (cx) => cx.notify()));
+    this.linesNow = linesFor(() => cx.timer.after(NEXT, (cx) => cx.notify()), this.linesNow);
     const kept = (this.keptNow = this.kept()),
       now = groupDocs(this.docs ?? [], kept),
       searching = Boolean(this.query.trim()),

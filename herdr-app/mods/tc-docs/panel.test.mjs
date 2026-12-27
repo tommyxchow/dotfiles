@@ -7884,6 +7884,25 @@ test("every found line comes within a few draws, also with a word that could be 
   }
 });
 
+test("an unrelated save leaves the lines already found in the Docs list in place", async (t) => {
+  const files = {
+      "gate.md": "# Apples\n\nA lantern by the gate.\n",
+      "tree.md": "# Pears\n\nA lantern by the tree.\n",
+    },
+    { docs, draw, cx } = await open(files, here),
+    list = () => text(find(draw(), "docs-list"));
+  docs.query = "lantern";
+  list();
+  const before = list();
+  assert.equal(before.match(/A lantern by/g)?.length, 2, before);
+  files["plums.md"] = "# Plums\n\nAlmost ripe.\n";
+  await docs.load(cx);
+  await settle();
+  let now = Date.now();
+  t.mock.method(Date, "now", () => (now += 5));
+  assert.equal(list().match(/A lantern by/g)?.length, 2);
+});
+
 test("a comment's mark inside code hides nothing after it from a search", async () => {
   const { docs } = await open({ "a.md": "# Apples\n\nWrite `<!--` to start one.\n\nThe quokka lives here.\n" }, here);
   docs.query = "quokka";
