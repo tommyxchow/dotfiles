@@ -73,6 +73,8 @@ const NOT_ALONE = {
   "zs, dressed": "on the figures of Home's page and the hills",
   "programMark, smallAnimal, centered, faced, metal": "in the buttons and the icons",
   tabName: "in the row over a page",
+  sendIcon: "in the arrow that sends what's in a field",
+  boxEdge: "over a picture on Today's front page, and as one grows",
   cornersOver: "in a picture's round corners, and on Today's front page",
   "navButton, navFace": "in the pages' row, and Files and Changes are the same",
   "withMarks, wrapMarked": "on the words a search found, in Search",

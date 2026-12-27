@@ -13,7 +13,7 @@ import { hung, solidButton, textButton } from "./shared/buttons.js";
 import { TEXT, isDark, lookOf, mix } from "./shared/look.js";
 import { evenLines, textEm, wordLines } from "./shared/lines.js";
 import { lights, lightsWords, loadedIn } from "./shared/motion.js";
-import { cornersOver, pictureBlock } from "./shared/page.js";
+import { boxEdge, cornersOver, pictureBlock } from "./shared/page.js";
 import { pretty } from "./shared/pretty.js";
 import { curly } from "./shared/quotes.js";
 import { programMark } from "./shared/program-mark.js";
@@ -382,6 +382,7 @@ export class TodayFront {
           ? Math.max(wide / size.width, high / size.height)
           : Math.min(1, (wide - 48) / size.width, (high - 48) / size.height),
       [w, h] = size ? [Math.round(size.width * scale), Math.round(size.height * scale)] : [wide, high],
+      down = fills ? 0 : Math.round((high - h) / 2),
       ground = its.ground?.[isDark(t) ? "dark" : "light"] ?? t.selected,
       key = `front-picture-${id}`;
     const box = div()
@@ -398,14 +399,17 @@ export class TodayFront {
     if (!drawn) return box.child(pictureBlock(t, key, wide, high, Boolean(found?.slow)));
     return box
       .cursor_pointer()
-      .on_mouse_down("left", (e) => enlarge.from(e.bounds))
+      .when(enlarge.away === key, (el) => el.opacity(0)) // It's on its way out of here or back, and would be there twice.
+      .on_mouse_down("left", (e) =>
+        enlarge.from(e.bounds, { left: Math.round((wide - w) / 2), top: down, width: w, height: h }),
+      )
       .on_click((_e, cx) => enlarge.open({ path: found.path, size, alt: title, id: key, src }, doc, cx))
       .child(
         loadedIn(
           div()
             .absolute()
             .left(Math.round((wide - w) / 2))
-            .top(fills ? 0 : Math.round((high - h) / 2)),
+            .top(down),
           `${key}-in`,
           arrived(src),
         ).child(
@@ -416,15 +420,7 @@ export class TodayFront {
         ),
       )
       .children(cornersOver(t))
-      .child(
-        div()
-          .absolute()
-          .inset_0()
-          .size_full()
-          .rounded(lookOf(t).box)
-          .border_1()
-          .border_color(lookOf(t).line ?? t.border),
-      );
+      .child(boxEdge(t));
   }
   // A story's words, which lead to its doc, or to its place in Activity where it has none.
   words({ t, doc, follow, story }, id, one, el) {

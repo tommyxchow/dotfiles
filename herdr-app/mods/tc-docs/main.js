@@ -5023,7 +5023,7 @@ export default class Docs extends View {
       words: (i) => ({ onSelect: this.selects(doc, i + 1), fresh: this.isBlue(i) }),
       rest: (i) => this.groups.saw(doc, i),
       open: (i, bounds, cx) => {
-        this.pressed = bounds;
+        this.pressOn(bounds);
         const { id, path } = its(i);
         this.openImage({ path, size: picture(i).size, alt: blocks[i].alt, id }, cx, { doc, blocks, index: i });
       },
@@ -7288,7 +7288,7 @@ export default class Docs extends View {
         openPicture: (image, cx, set) => this.openImage(image, cx, set),
         openFile: (url, cx) => this.openFile(url, null, cx),
         pressPicture: (bounds) => {
-          this.pressed = bounds;
+          this.pressOn(bounds);
         },
         away: this.away(),
         shows: () => this.here() === ACTIVITY,
@@ -8366,7 +8366,7 @@ export default class Docs extends View {
           picture: (b) => ({ ...this.imageOf(b, doc, cx), came: this.motion.arrived(`picture-${doc.key}|${b.src}`) }),
           openPicture: (image, cx) => this.openImage(image, cx, { doc, blocks: doc.blocks, index }),
           pressPicture: (bounds) => {
-            this.pressed = bounds;
+            this.pressOn(bounds);
           },
           away: this.away() === id,
           group: group && this.grouped(t, doc, group, index, { ...across, height: this.height }, cx),
@@ -9225,7 +9225,10 @@ export default class Docs extends View {
       copy: (path, size, wide, high, cx) =>
         size ? this.groups.smallOf(path, size, cx, { wide, high, name: `front-${wide}` }) : path,
       enlarge: {
-        from: (bounds) => (this.pressed = bounds),
+        away: this.away(),
+        from: (bounds, crop) => {
+          this.pressOn(bounds, crop);
+        },
         open: ({ src, ...found }, doc, cx) => {
           const index = doc.blocks.findIndex((block) => block.src === src);
           this.openImage(
@@ -9622,21 +9625,33 @@ export default class Docs extends View {
       );
   }
 
+  // Where the picture is that's pressed, and which part of it shows there (`crop`), for one its card cuts.
+  pressOn(bounds, crop = null) {
+    this.pressed = bounds;
+    this.crop = crop;
+  }
   // With `cx`, from a click, it flies out of its place in the doc. A command just shows it.
   // `set` is { doc, blocks, index }: the page the picture is from and its place there.
   openImage(found, cx = null, set = null) {
-    const flies = Boolean(cx && found.size);
+    const flies = Boolean(cx && found.size),
+      crop = flies && this.pressed ? this.crop : null;
+    this.crop = null;
     this.closeImage();
     this.pictures.over = null; // Herdr doesn't say the pointer left it.
     this.zoomed = new ImageView(
-      { ...found, from: flies ? this.placeOf(this.pressed) : null, phase: flies ? "placed" : "open" },
+      {
+        ...found,
+        crop,
+        from: flies ? this.placeOf(this.pressed, crop ? 0 : 1) : null,
+        phase: flies ? "placed" : "open",
+      },
       () => this.handle.focus(),
     );
     this.zoomed.opened = `${this.width}x${this.height} ${this.doc()?.hash}`;
     if (set) {
       const { doc, index } = set,
         room = groupAt(doc, index) && this.pictureBox(doc, index, this.across(doc));
-      this.zoomed.set = { ...set, first: { index, room, id: this.zoomed.id, from: this.zoomed.from } };
+      this.zoomed.set = { ...set, first: { index, room, id: this.zoomed.id, from: this.zoomed.from, crop } };
     }
     this.pressed = null;
     this.handle.focus();
@@ -10163,7 +10178,12 @@ export default class Docs extends View {
         size: null,
         alt: next.block.alt,
         id: back ? set.first.id : beside ? `${set.doc.key}|${next.index + 1}` : null,
-        from: back ? set.first.from : beside && set.first.from && size ? this.groups.placeIn(set.first, size) : null,
+        crop: back ? set.first.crop : null,
+        from: back
+          ? set.first.from
+          : beside && !set.first.crop && set.first.from && size
+            ? this.groups.placeIn(set.first, size)
+            : null,
       },
       () => this.handle.focus(),
     );
@@ -10276,15 +10296,15 @@ export default class Docs extends View {
       });
     });
   }
-  // Where a pressed picture is in the pane, inside its 1px edge. A press says where it is in the window.
-  placeOf(at) {
+  // Where a pressed picture is in the pane, inside its edge of 1px or none. A press says where it is in the window.
+  placeOf(at, edge) {
     if (!at || !this.pane) return null;
     const zoom = settings().zoom ?? 1;
     return {
-      x: (at.x - this.pane.x) / zoom + 1,
-      y: (at.y - this.pane.y) / zoom + 1,
-      width: at.width / zoom - 2,
-      height: at.height / zoom - 2,
+      x: (at.x - this.pane.x) / zoom + edge,
+      y: (at.y - this.pane.y) / zoom + edge,
+      width: at.width / zoom - 2 * edge,
+      height: at.height / zoom - 2 * edge,
     };
   }
   // The picture in the doc that a flying one stands in for, so it isn't there twice.

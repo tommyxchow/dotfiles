@@ -76,6 +76,7 @@ import {
   hung,
   iconButton,
   lowButton,
+  sendArrow,
   sendWords,
   shortButton,
   solidButton,
@@ -392,6 +393,10 @@ const BUTTONS = {
       ["Nothing to act on", toggleButton("toggle-faded", own("wrap-text"), false, "Wrap", t, none, true)],
       ["Changes, shown", iconButton("mark-on", switchMark(t, true), true, t, none, "Hide what changed")],
       ["Changes, hidden", iconButton("mark-off", switchMark(t, false), true, t, none, "Show what changed")],
+    ]),
+    part("Arrow that sends", (t, v) => [
+      ...v.held((end) => sendArrow(t, `arrow${end}`, none, { tip: "Send to HQ" })),
+      ["Off", sendArrow(t, "arrow-off", none, { off: true, tip: "Nothing to send yet" })],
     ]),
     part("Button with words", (t, v) => [
       ...v.held((end) => textButton(`text${end}`, "Try again", t, none)),

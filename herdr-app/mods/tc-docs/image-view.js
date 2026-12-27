@@ -29,7 +29,7 @@ import { PICK, fadedIn, isStill, lit, pop } from "./shared/motion.js";
 import { slideFrom } from "./shared/place.js";
 import { forTheme } from "./shared/doc-images.js";
 import { plain } from "./shared/markdown.js";
-import { noPicture, pictureBlock } from "./shared/page.js";
+import { boxEdge, cornersOver, noPicture, pictureBlock } from "./shared/page.js";
 import { ringedDot } from "./shared/ringed.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import {
@@ -99,7 +99,8 @@ export class ImageView {
   // `view` is null while it's fitted, so it stays fitted when the pane changes size. `focus`
   // gives the page the keyboard, so Escape closes the image.
   // `from` is its place in the doc, in the pane, for one that flies; the rest just show.
-  constructor({ path, light = null, size, alt, id = null, from = null, phase = "open" }, focus) {
+  // `crop` is for a place that shows a part of it: { left, top, width, height } of all of it, from that place's corner. It opens up as it grows.
+  constructor({ path, light = null, size, alt, id = null, from = null, crop = null, phase = "open" }, focus) {
     this.path = path;
     this.dark = path;
     this.light = light;
@@ -107,6 +108,7 @@ export class ImageView {
     this.alt = alt;
     this.id = id;
     this.from = from;
+    this.crop = crop;
     this.phase = phase;
     this.focus = focus;
     this.set = null;
@@ -584,6 +586,8 @@ export class ImageView {
       home && this.from
         ? this.from
         : size && { x: view.x, y: view.y, width: size.width * view.scale, height: size.height * view.scale };
+    const crop = this.from && this.crop, // What it's cut to is only where it's from.
+      inner = crop && (home ? crop : { left: 0, top: 0, width: place.width, height: place.height });
     const faded = (el, out) => el.opacity(out ? 0 : 1).transition("opacity", ms),
       shade = (el) => faded(el, home),
       moving = (el) => ["left", "top", "width", "height"].reduce((e, side) => e.transition(side, ms), el);
@@ -657,10 +661,33 @@ export class ImageView {
                 home && !this.from,
               )
                 .when(Boolean(shape) && holds?.kind !== "grab", (e) => e.cursor_crosshair())
-                .child(
-                  image(path)
-                    .size_full()
-                    .rounded(corner - 1),
+                .when(!crop, (e) =>
+                  e.child(
+                    image(path)
+                      .size_full()
+                      .rounded(corner - 1),
+                  ),
+                )
+                .when(Boolean(crop), (e) =>
+                  e
+                    .overflow_hidden()
+                    .child(
+                      moving(div().id("zoomed-crop").absolute())
+                        .left(inner.left)
+                        .top(inner.top)
+                        .w(inner.width)
+                        .h(inner.height)
+                        .child(
+                          image(path)
+                            .size_full()
+                            .rounded(corner - 1),
+                        ),
+                    )
+                    .child(
+                      faded(div().id("zoomed-crop-edge").absolute().inset_0().size_full(), !home)
+                        .children(cornersOver(t))
+                        .child(boxEdge(t)),
+                    ),
                 )
             : div()
                 .w_full()

@@ -84,6 +84,15 @@ const edges = (t) =>
   [0, 1].map(() =>
     div().absolute().top(0).left(0).size_full().rounded(lookOf(t).box).border_1().border_color(t.border),
   );
+// The edge over a picture that fills its box, in the color a box on its own page has.
+export const boxEdge = (t) =>
+  div()
+    .absolute()
+    .inset_0()
+    .size_full()
+    .rounded(lookOf(t).box)
+    .border_1()
+    .border_color(lookOf(t).line ?? t.border);
 // The page's color over the four corners of something square, for what's drawn in a box that only cuts straight. `page` is what it's on.
 export const cornersOver = (t, page = t.background) =>
   CORNERS.map(([y, x, shape]) =>
