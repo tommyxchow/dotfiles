@@ -81,6 +81,25 @@ const shared = (needs, its, more = {}) => ({
 });
 const said = () => host.ran.map(([command, args]) => [command, args].filter(Boolean));
 
+test("Home waits for the local session list before repeating that HQ closed", async () => {
+  const says = "HQ closed with 3 questions open",
+    hq = { address: "t9", state: "live", labels: { "tc.agent": "hq" }, program: { agent: true } },
+    look = async (layout, terminals, words = says, isClosed = true) => {
+      const page = await mod({
+        ...shared({ ...CLEAR, quiet: { kind: "unknown", says: words, isClosed } }, work()),
+        machines: [{ name: null, layout }],
+        terminals,
+      });
+      return text(page.draw()).includes(words);
+    };
+  assert.equal(await look("ready", [hq]), false);
+  assert.equal(await look("loading", []), false);
+  assert.equal(await look("ready", []), true);
+  assert.equal(await look("ready", [], "Any other words for it"), true);
+  assert.equal(await look("ready", [hq], "Any other words for it"), false, "by what it is, not by its words");
+  assert.equal(await look("ready", [hq], "Couldn't read HQ's questions", false), true);
+});
+
 test("the headline counts what waits by its kind, and says so when nothing can be known", async () => {
   const page = await mod(shared(asks([doc(1), doc(2)]), work()));
   assert.match(text(page.at("section-needs")), /^2docs need you/);

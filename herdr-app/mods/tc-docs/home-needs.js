@@ -3,7 +3,9 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { run, shared } from "herdr";
+import { machines, run, shared } from "herdr";
+import { isHq } from "./shared/hq.js";
+import { terminals } from "./shared/one-read.js";
 import { glow } from "./glow.js";
 import { answerRows } from "./answer-rows.js";
 import { openChange } from "./shared/open-changes.js";
@@ -62,7 +64,15 @@ export function headlineOf(needs) {
   if (needs.open > 0 || needs.requests?.length || needs.cloud?.length) return { says: noneHere(), needs: false };
   if (needs.older > 0)
     return { says: count(needs.older, "older doc is waiting", "older docs are waiting"), needs: false, older: true };
-  return { says: needs.quiet?.says ?? "", clear: needs.quiet?.kind === "clear", needs: false };
+  // The sidebar can have said that HQ closed before this computer's sessions were known, so it's said only once they are and HQ isn't among them.
+  const { quiet } = needs;
+  if (
+    quiet?.isClosed &&
+    (!machines().some((m) => m.name === null && m.layout === "ready") ||
+      terminals().some((k) => isHq(k) && !k.address.includes("/")))
+  )
+    return { says: "", needs: false };
+  return { says: quiet?.says ?? "", clear: quiet?.kind === "clear", needs: false };
 }
 
 // How big its check is, and whether it hangs in the page's edge, where that has the room, so the words keep the column's line.

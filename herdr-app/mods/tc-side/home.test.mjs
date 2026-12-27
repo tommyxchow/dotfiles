@@ -441,6 +441,11 @@ test("with nothing open Home gets Inbox's own words, which don't call an HQ it c
   const none = await part("inbox");
   none.tick();
   assert.equal(homeData(NEEDS).quiet.kind, "unknown");
+  assert.ok(!homeData(NEEDS).quiet.isClosed, "its board can't be read, which isn't that it closed");
+  const board = "## Needs you\n\n- 9. ui: Save the rule? (a, pick: yes / b: no)\n",
+    closed = await part("inbox", { files: { "board.md": board }, terminals: [] });
+  closed.tick();
+  assert.deepEqual(homeData(NEEDS).quiet, { kind: "unknown", says: "HQ closed with 1 question open", isClosed: true });
 });
 
 test("a request that needs you counts on Home and in the Inbox alike, once, till you've answered what it's about", async () => {

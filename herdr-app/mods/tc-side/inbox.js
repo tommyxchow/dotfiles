@@ -1188,7 +1188,7 @@ export class Inbox {
     const hq = hqTerminal(),
       asked = this.questions.length;
     if (!hq && this.board && asked > 0)
-      return { kind: "unknown", says: `HQ closed with ${count(asked, "question")} open` };
+      return { kind: "unknown", isClosed: true, says: `HQ closed with ${count(asked, "question")} open` };
     if (
       !this.board ||
       this.board.unreadable ||
@@ -1280,7 +1280,7 @@ export class Inbox {
       ...(this.checks.list.length > 0 && {
         checks: Object.fromEntries(this.checks.list.map(({ ask, who, has }) => [ask.number, { who, has }])),
       }),
-      quiet: quiet && quiet.kind !== "agent" ? { kind: quiet.kind, says: quiet.says } : null,
+      quiet: quiet && quiet.kind !== "agent" ? { kind: quiet.kind, says: quiet.says, isClosed: quiet.isClosed } : null,
       heard: this.keptUpTo,
       held: beforeWaiting(), // As it is right then, since a list can get shorter by a press as well, or by one that was stopped after it.
       items,
