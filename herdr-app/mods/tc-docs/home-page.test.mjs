@@ -2200,7 +2200,7 @@ test("the Agents page has every agent under a heading by how it stands, in the s
   for (const view of ["cards", "steps"]) {
     const it = await mod({ page: "agents", ...shared(CLEAR, work(all)) });
     localStorage.setItem("agents.view", view);
-    assert.deepEqual(heads(it), ["Needs you1", "Went wrong1", "Working1·1waiting", "Finished1", "Nothing new1"], view);
+    assert.deepEqual(heads(it), ["Needs you1", "Went wrong1", "Working11waiting", "Finished1", "Nothing new1"], view);
     host.state.shared["tc.home.work"] = { at: Date.now(), ...work([agent("works", "working")]) };
     assert.deepEqual(heads(it), ["Working1"], view);
     // The ones that just finished stand there a while longer, and one that hasn't begun isn't one of them.
@@ -2213,7 +2213,8 @@ test("the Agents page has every agent under a heading by how it stands, in the s
       agent("new", "idle", { group: "working", isNew: true }),
     ];
     host.state.shared["tc.home.work"] = { at: Date.now(), ...work(held) };
-    assert.deepEqual(heads(it), ["Working1\u00b71waiting"], view);
+    assert.deepEqual(heads(it), ["Working11waiting"], view);
+    assert.equal(text(it.at("waits-working")), "1waiting", `${view}: at the row's end`);
     // One that has waited long has a heading of its own, also with nobody at work.
     host.state.shared["tc.home.work"] = { at: Date.now(), ...work([agent("waits", "waiting", { group: "waiting" })]) };
     assert.deepEqual(heads(it), ["Waiting1"], view);

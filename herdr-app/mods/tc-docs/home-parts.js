@@ -128,24 +128,22 @@ export function groupHeading(t, { id, agents }) {
     id,
     agents.map(({ state, isNew }) => (isNew ? "new" : state)),
   );
-  return h_flex()
-    .id(`group-${id}`)
-    .h(20)
-    .flex_none()
-    .gap(8)
-    .items_center()
-    .child(div().font_medium().text_color(headColor(t, id)).child(stateName(id)))
-    .child(
-      h_flex()
-        .gap(6)
-        .text_color(t.dim)
-        .children([
-          ...(count === null ? [] : [figures(count, TEXT)]),
-          ...(waits
-            ? [...(count === null ? [] : ["\u00b7"]), h_flex().gap(4).child(figures(waits, TEXT)).child("waiting")]
-            : []),
-        ]),
-    );
+  const waiting = () => h_flex().gap(4).child(figures(waits, TEXT)).child("waiting");
+  return (
+    h_flex()
+      .id(`group-${id}`)
+      .w_full()
+      .h(20)
+      .flex_none()
+      .gap(8)
+      .items_center()
+      .child(div().font_medium().text_color(headColor(t, id)).child(stateName(id)))
+      .text_color(t.dim)
+      .children(count === null ? [] : [figures(count, TEXT)])
+      .children(waits && count === null ? [waiting()] : [])
+      // A second count is at the row's end, so the two aren't read as one.
+      .children(waits && count !== null ? [div().flex_1(), waiting().id(`waits-${id}`)] : [])
+  );
 }
 export const section = (id, ...children) => v_flex().id(`section-${id}`).w_full().flex_none().gap(8).children(children);
 
