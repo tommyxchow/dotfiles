@@ -7584,6 +7584,28 @@ test("a heading over the list can still be drawn once the last of its rows is go
   }
 });
 
+test("as Agents opens the footer keeps headings before the next height arrives", async () => {
+  const { side, lay, below } = await short(300, { ...UNDER, above: 80 });
+  assert.deepEqual(below(lay()), []);
+  side.motion.folds.set("agents", { open: true, up: true, tall: 300 });
+  const opening = lay();
+  assert.ok(below(opening).includes("section-folder"), "the first heading stays visible");
+  assert.ok(style(find(find(opening, "sheet-agents"), "section-folder"), "invisible"), "only one copy shows");
+  const hidden = (drawn) =>
+    findAll(find(drawn, "sheet-agents"), (el) => style(el, "invisible") && el.elementId).map((el) => el.elementId);
+  assert.ok(
+    hidden(opening).every((id) => id.startsWith("section-")),
+    `the rows still slide: ${hidden(opening)}`,
+  );
+  const other = await short(300, UNDER);
+  other.side.motion.folds.set("agents", { open: false, up: false, tall: 0 });
+  const closing = other.lay();
+  assert.ok(other.below(closing).includes("section-folder"));
+  assert.ok(hidden(closing).includes("section-folder"), "only one copy as it closes too");
+  side.motion.folds.set("agents", { open: true, up: true, tall: 60 });
+  assert.deepEqual(below(lay()), [], "a short list leaves room for both");
+});
+
 test("a heading kept at the bottom has its icon while its section is open, and the arrow while it's folded", async () => {
   const seen = async (folded) => {
     const { lay } = await short(300, {

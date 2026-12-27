@@ -1267,9 +1267,13 @@ export default class SheetSide extends View {
           },
         ),
     });
-    const inList = sectionRows.map((row, i) =>
-      i < sectionRows.length - 1 ? row : div().w_full().flex_none().pb(LIST_END).child(row),
-    );
+    // While Agents opens or closes, a heading the footer has isn't in the moving list too. Its rows still slide.
+    const moved = below && this.motion.folds.has("agents") ? this.sections.kept.split("|") : [];
+    const inList = sectionRows.map((row, i) => {
+      const { section, heading } = this.sections.laid[i];
+      if (heading && moved.includes(section)) row = row.invisible();
+      return i < sectionRows.length - 1 ? row : div().w_full().flex_none().pb(LIST_END).child(row);
+    });
     return (
       v_flex()
         .id("sheet-agents-part")

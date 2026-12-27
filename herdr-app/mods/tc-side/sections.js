@@ -1280,6 +1280,9 @@ export class Sections {
   // what's kept never changes the answer.
   below(scroll, above, room) {
     if (above === undefined || !room) return [];
+    // The measured height trails the moving rows by a draw. Keep headings before those rows push them out of sight.
+    const agents = this.motion?.folds.get("agents");
+    if (agents?.open && above > 0) above = Math.max(above, agents.tall);
     // A pixel of give, since sizes come back rounded at a zoom like 110%.
     const end = scroll.offset().y + room + 1,
       headings = [],
