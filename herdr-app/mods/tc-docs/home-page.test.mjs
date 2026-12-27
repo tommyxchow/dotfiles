@@ -429,9 +429,10 @@ test("a sidebar that stopped is said to be hidden, soon after, and its last fact
       assert.equal(page.at("section-agents"), null);
       page.show("agents");
       assert.equal(
-        text(page.at("page-agents")),
-        "AgentsThis comes from the sidebar, which is hidden. Show the sidebar to see it.",
+        text(page.at("agents-stand")),
+        "This comes from the sidebar, which is hidden. Show the sidebar to see it.",
       );
+      assert.ok(page.at("agents-start"));
       assert.equal(page.at("agents-view"), null, "nothing to switch");
       page.show("home");
     });
@@ -1507,6 +1508,123 @@ test("a session in the cloud that needs you is in the headline's number, and a l
   assert.equal(alone.at("needs-cloud"), null, "its place among the agents says it");
 });
 
+test("Agents has the tab menu even before the sidebar answers, and shows HQ alone as a real session", async () => {
+  const hq = { address: "t9", state: "live", labels: { "tc.agent": "hq" }, program: { ...claude, agent: true } };
+  const waiting = await mod({ page: "agents", justBegan: true });
+  assert.doesNotMatch(text(waiting.at("page-rows")), /No agents/);
+  assert.ok(waiting.at("agents-start"));
+  for (const terminals of [[], [hq]]) {
+    const page = await mod({
+      page: "agents",
+      terminals,
+      agents: terminals.map(({ address }) => ({ address, pane: "hq-pane" })),
+      ...shared(CLEAR, work()),
+    });
+    if (terminals.length) {
+      assert.doesNotMatch(text(page.at("page-rows")), /No agents/);
+      assert.match(text(page.at("agents-hq")), /HQ/);
+      page.click("agents-hq");
+      assert.ok(said().some(([, args]) => args?.pane === "hq-pane"));
+    } else assert.match(text(page.at("agents-stand")), /No agents are running/);
+    assert.equal(page.at("agents-view-steps"), null);
+    page.click("agents-start");
+    const menu = said().findLast(([id]) => id === "openOverlay")[1];
+    assert.deepEqual([menu.mod, menu.props.tab], ["tc-menu", "new"]);
+    assert.equal(
+      said().some(([id]) => id === "tab.new"),
+      false,
+    );
+  }
+});
+
+test("three jobs without a terminal count on Home and have names on Agents, even alongside cloud work", async () => {
+  const alone = ["fix-totals", "export-orders", "receipt-copy"].map((name) => ({ name, project: "shop" })),
+    cloud = [{ id: "cloud-nav", name: "nav", cloud: true, stands: "working", url: "https://example.org/nav" }],
+    page = await mod(shared({ ...CLEAR, alone }, { ...work(), cloud }));
+  assert.match(text(page.at("agents-heading")), /3 in the background/);
+  assert.doesNotMatch(text(page.at("page-rows")), /No agents/);
+  page.show("agents");
+  assert.match(text(page.at("agents-stand")), /3 working in the background/);
+  assert.match(text(page.at("section-background")), /Fix totals.*Export orders.*Receipt copy/);
+  let pressed;
+  page.it.clicks.press = (row) => (pressed = row.id);
+  page.click("agents-cloud-nav");
+  assert.equal(pressed, "cloud-nav");
+});
+
+test("Finished today keeps each ended session once, newest first, and folds under running agents", async () => {
+  const now = new Date(2026, 11, 24, 12).getTime(),
+    close = (by, hour, repo = "shop") => ({
+      by,
+      id: `${by}-${hour}`,
+      session: `ses_${by}`,
+      closed: true,
+      repo,
+      at: new Date(now).setHours(hour),
+      title: "Checked the invoice",
+    }),
+    sent = close("invoice-export", 9),
+    entries = [{ ...sent, kind: "shipped", change: "fix(shop): correct the total", more: "", links: [] }],
+    closes = [
+      close("yesterday", -1),
+      close("hq", 10),
+      sent,
+      close("invoice-export", 8),
+      close("tax", 11, "billing"),
+      close("check-orders", 10),
+    ],
+    at = async (agents = []) => {
+      const page = await mod({
+        page: "agents",
+        now,
+        entries,
+        ...shared(CLEAR, work(agents), projects(["shop", "billing"], "shop", { names: { "check-orders": "shop" } })),
+      });
+      page.it.log.closes = closes;
+      return page;
+    };
+  const page = await at();
+  assert.match(
+    text(page.at("section-finished")),
+    /^Finished today2Check orders.*Checked the invoice.*10:00amInvoice export.*Correct the total.*9:00am$/,
+  );
+  page.click("finished-invoice-export-9");
+  const { request } = await import("../../shared/pages.js");
+  assert.match(JSON.stringify(request()), /shipped\/invoice-export-9/);
+  page.it.awake = 0;
+  page.at("page-rows").handlers.on_mouse_move({}, page.cx);
+  host.state.shared["tc.projects.only"] = "billing";
+  assert.match(text(page.at("section-finished")), /^Finished today1Tax/);
+  const busy = await at([agent("check-orders", "working"), agent("nav", "working")]);
+  assert.equal(text(busy.at("section-finished")), "Finished today1");
+  busy.click("agents-finished");
+  assert.match(text(busy.at("section-finished")), /Invoice export/);
+});
+
+test("while the sidebar is hidden Activity still waits for the pointer to leave Agents", async () => {
+  const page = await mod({ page: "agents", layout: { id: "root", children: [] } });
+  page.draw();
+  page.it.awake = 0;
+  assert.match(text(page.at("agents-stand")), /sidebar/);
+  page.at("page-rows").handlers.on_mouse_move({}, page.cx);
+  page.it.log.closes = [{ id: "one", by: "receipt", at: Date.now(), title: "Checked the receipt" }];
+  assert.equal(Boolean(page.at("section-finished")), false);
+  page.at("page-rows").handlers.on_hover(false, page.cx);
+  assert.match(text(page.at("section-finished")), /Receipt/);
+});
+
+test("a new background job and a finished session wait until the pointer leaves Agents", async () => {
+  const page = await mod({ page: "agents", ...shared(CLEAR, work()) });
+  page.it.awake = 0;
+  page.at("page-rows").handlers.on_mouse_move({}, page.cx);
+  host.state.shared[NEEDS] = { ...CLEAR, at: Date.now(), alone: [{ name: "nav", project: "shop" }] };
+  page.it.log.closes = [{ id: "one", by: "receipt", at: Date.now(), title: "Checked the receipt" }];
+  for (const id of ["background", "finished"]) assert.equal(page.at(`section-${id}`), null);
+  page.at("page-rows").handlers.on_hover(false, page.cx);
+  assert.match(text(page.at("section-background")), /Nav/);
+  assert.equal(text(page.at("section-finished")), "Finished today1");
+});
+
 test("the line over the Agents page counts each under the heading it stands under", async () => {
   const { agentsLine } = await loadMod("tc-docs/home-needs.js"),
     all = [
@@ -1851,7 +1969,12 @@ test("how the agents stand goes under the page's name and its switch where the t
       return findAll(page.draw(), (n) => /^Agents(?=.)/.test(text(n)) && /Table$/.test(text(n))).at(-1);
     };
   assert.match(text(await beside(1200)), /^Agents1 needs you.*CardsStepsTable$/);
-  assert.equal(text(await beside(420)), "AgentsCardsStepsTable", "so the words have the page's full width");
+  assert.equal(
+    text(await beside(550)),
+    "AgentsStart an agentCardsStepsTable",
+    "so the words have the page's full width",
+  );
+  assert.match(text(await beside(420)), /^Agents1 needs you.*Start an agentCardsStepsTable$/);
   assert.match(text(await beside(270)), /^Agents1 needs you.*CardsStepsTable$/, "one under the other");
 });
 
@@ -4770,16 +4893,18 @@ test("each Home that waits for a request's picture hears when it's read", async 
   assert.deepEqual([told, pictureOf("/nowhere/gone.png", home("three"))], [["one", "two"], null]);
 });
 
-const projects = (active, only = null, more = {}) => ({
-  "tc.projects": {
-    active,
-    of: { export: "billing", nav: "shop", tax: "billing" },
-    names: {},
-    spaces: { billing: "s2" },
-    ...more,
-  },
-  "tc.projects.only": only,
-});
+function projects(active, only = null, more = {}) {
+  return {
+    "tc.projects": {
+      active,
+      of: { export: "billing", nav: "shop", tax: "billing" },
+      names: {},
+      spaces: { billing: "s2" },
+      ...more,
+    },
+    "tc.projects.only": only,
+  };
+}
 const inTwo = (only) =>
   shared(
     asks([
