@@ -131,7 +131,7 @@ export function shapesOf(rows) {
     }
   return [...sheet].map(([letter, { runs }]) => ({ fill: COLORS[letter], runs }));
 }
-// The rocket on the card behind "48 shipped today" (shipped-card.js), with its flame and its smoke.
+// The rocket on the card behind how many shipped today (shipped-card.js), with its flame and its smoke.
 export const ROCKET = [
   "....h....",
   "...hhh...",

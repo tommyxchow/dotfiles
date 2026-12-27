@@ -278,9 +278,7 @@ const GAP = 8,
 const STEPS_FROM_PX = 190;
 // On a narrow sidebar what went wrong is said whole before anything is drawn beside it.
 const BESIDE_PX = 230;
-// What HQ is doing keeps this much of its line, about five words, before "shipped today" is shortened to fit beside it.
-const SAYS_PX = 200;
-// And from this much "1 shipped" is there at all, beside "Stay a minute."
+// From this much how many shipped is there at all, beside "Stay a minute."
 const SHIPPED_FROM_PX = 184;
 // Its id, and how far its press area reaches past its words: as near the row's edge as its bottom, short of HQ's own mark over it.
 const SHIPPED = "hq-shipped",
@@ -1053,16 +1051,12 @@ export class AgentList {
     if (this.within) this.hovered = null;
   } // Herdr won't say the pointer left a row that went.
 
-  // What HQ shipped today, at the end of its status line, where the rows under it have their steps. It says "today" where
-  // that leaves what HQ is doing most of the line, and goes where the steps would. Resting on it opens what those are, in place of
+  // What HQ shipped today, at the end of its status line, where the rows under it have their steps. The rocket is last, under
+  // HQ's own mark, so it holds still as the number grows. Resting on it opens what those are, in place of
   // HQ's own card, and a press goes to them in Activity. `lead` is HQ's address.
   shippedToday(t, room, lead) {
     const rows = this.cards.asOpened(SHIPPED, "rows", this.work?.shipped ?? []),
-      shipped = rows.length,
-      wide = (words) => ICON + 5 + textPx(words, TEXT),
-      says = [`${shipped} shipped today`, `${shipped} shipped`].find(
-        (words, i) => i === 1 || room - wide(words) - GAP >= SAYS_PX,
-      );
+      shipped = rows.length;
     if (!shipped || room < SHIPPED_FROM_PX) return null;
     // Taller than its line by what the row has free around it, with the words where they were.
     const el = h_flex()
@@ -1077,10 +1071,11 @@ export class AgentList {
       .map(lights(t, SHIPPED, { radius: nested(lookOf(t).corner, PRESS_X) }))
       .hover((s) => s.text_color(t.foreground))
       .on_click((_e, cx) => this.openShipped(cx))
-      .child(stateMark(t, "shipped"))
-      .child(says);
+      .accessibility_label(`${shipped} shipped today`)
+      .child(figures(shipped, TEXT))
+      .child(stateMark(t, "shipped"));
     return {
-      px: wide(says),
+      px: figuresPx(shipped, TEXT) + 5 + ICON,
       el: this.shippedOver(t, SHIPPED, el, { inside: `agent-${lead}`, past: ROW_X - PRESS_X })
         .mx(-PRESS_X)
         .my(-PRESS_Y),

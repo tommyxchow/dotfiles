@@ -1168,9 +1168,14 @@ test("the card on what shipped opens with what came of your requests, newest fir
       wantedAt(5, noon - 86_400_000, "Yesterday's"),
     ];
   const { row, restOn, cx } = await sidebar({ log, wanted });
-  assert.equal(text(row("hq-shipped")), "11 shipped");
+  assert.equal(text(row("hq-shipped")), "11");
+  assert.deepEqual(
+    row("hq-shipped").calls.find(([name]) => name === "accessibility_label")?.[1],
+    ["11 shipped today"],
+    "a screen reader still says of what",
+  );
   const card = restOn("hq-shipped");
-  assert.match(text(card), /^2 things you asked for went live today/);
+  assert.match(text(card), /^2 things you asked for shipped today/);
   assert.deepEqual(lines(card), [
     ["ask-1", "The menu stays open12:00pm"],
     ["ask-2", "Your answers go at once11:59am"],
@@ -1227,10 +1232,10 @@ test("a day with nothing of yours says so, and has its newest changes, once each
   const { restOn } = await sidebar({ log });
   assert.equal(
     text(restOn("hq-shipped")),
-    "2 changes went live today, none you asked forAdd a menu12:00pmKeep the row12:00pm",
+    "2 changes shipped today, none you asked forAdd a menu12:00pmKeep the row12:00pm",
   );
   const one = await sidebar({ log: [log[3]] });
-  assert.match(text(one.restOn("hq-shipped")), /^1 change went live today, not one you asked for/);
+  assert.match(text(one.restOn("hq-shipped")), /^1 change shipped today, not one you asked for/);
 });
 
 test("the card has the whole of a small day, stops at four of a busy one, and never leaves out just one", async (t) => {
@@ -1259,7 +1264,7 @@ test("the card has the whole of a small day, stops at four of a busy one, and ne
   assert.deepEqual(await shown(6, 5), ["ask-0,ask-1,ask-2,ask-3,ask-4,s5", true]);
   assert.deepEqual(await shown(9, 6), ["ask-0,ask-1,ask-2,ask-3,yours,more", false]);
   const busy = (await sidebar({ log: many(22), wanted: asks(6) })).restOn("hq-shipped");
-  assert.match(text(busy), /^6 things you asked for went live today/);
+  assert.match(text(busy), /^6 things you asked for shipped today/);
   assert.deepEqual(
     lines(busy)
       .slice(-2)
@@ -1930,7 +1935,7 @@ test("with several projects on the go each thing says its own, and a press on th
   });
   assert.equal(
     text(restOn("hq-shipped")),
-    "2 changes went live today, none you asked forAdd a menuin app12:00pmKeep the rowin billing12:00pm",
+    "2 changes shipped today, none you asked forAdd a menuin app12:00pmKeep the rowin billing12:00pm",
     "the switch over the pages leaves the sidebar whole",
   );
   row("shipped-card-a").handlers.on_click({}, cx);

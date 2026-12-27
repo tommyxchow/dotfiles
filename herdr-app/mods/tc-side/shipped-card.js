@@ -1,4 +1,4 @@
-// What resting on "54 shipped today" in HQ's row opens: what's new for you. One sentence says how many of the things you asked for went live, then
+// What resting on the number and rocket in HQ's row opens: what's new for you. One sentence says how many of the things you asked for went live, then
 // those, the newest first, in the words Home has for them, and one that came with a picture leads, with that under it. How many more were yours is a
 // line that goes to Home, and all the rest of the day's changes one that goes to Activity. A day with nothing of yours says so and has the newest changes instead, and a small one has all of them.
 //
@@ -70,10 +70,10 @@ const lineOf = ({ entry, words }) => ({
   links: entry.links ?? [],
 });
 export function daySays(mine, all) {
-  if (mine) return `${mine === 1 ? "1 thing" : `${mine} things`} you asked for went live today`;
+  if (mine) return `${mine === 1 ? "1 thing" : `${mine} things`} you asked for shipped today`;
   return all === 1
-    ? "1 change went live today, not one you asked for"
-    : `${all} changes went live today, none you asked for`;
+    ? "1 change shipped today, not one you asked for"
+    : `${all} changes shipped today, none you asked for`;
 }
 // `lead` is the one with the picture, which goes first, over it. `unshown` is how many of yours there was no room for.
 export function cardOf({ mine, rows }, lead = null) {

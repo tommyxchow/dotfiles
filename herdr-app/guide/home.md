@@ -46,7 +46,7 @@ The two pages about today: what each section is and which file draws it. A page 
   words away. With no HQ nothing is said. To see it in a private window, write that file there with the sessions' addresses.
 - **What shipped** is one list, `shared/shipped.js`, for the count in HQ's row and its card (`tc-side/shipped-card.js`)
   and the parade, so no two can disagree. It counts a change once however many sessions closed on it, and Activity's filter for what shipped lists the same.
-- **The card behind "N shipped today"** in HQ's row says what's new for you: how many of the things you asked for went live, up to four of them, the
+- **The card behind the number and rocket** in HQ's row says what's new for you: how many of the things you asked for went live, up to four of them, the
   newest that has a picture first with it, a line to Home for any more of yours, and one to Activity for the rest of the day's changes. With no HQ there's no such card. Which change came of
   which request is `shared/landed.js`, for Home's cards too, and where a change was is the place Activity has for it. A line has the dot of what's new
   when it went live since the card was last open.

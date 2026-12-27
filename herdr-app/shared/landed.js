@@ -1,5 +1,5 @@
 // Which of the day's changes came of something you asked for, for the two places that put your requests first: Home's "Finished"
-// (tc-docs/asked-landed.js) and the card on "N shipped today" in the sidebar (tc-side/shipped-card.js). One rule, so what one says you asked for,
+// (tc-docs/asked-landed.js) and the card on how many shipped today in the sidebar (tc-side/shipped-card.js). One rule, so what one says you asked for,
 // the other never lists as something you didn't.
 //
 // To change it: `landedOn` is which of them that is, by who did it and when, or by its words where the request names nobody.

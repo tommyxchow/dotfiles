@@ -2377,7 +2377,7 @@ const QUESTIONS = {
           shippedCard(
             t,
             {
-              says: "2 things you asked for went live today",
+              says: "2 things you asked for shipped today",
               count: 22,
               yours: [
                 { id: 1, words: "Stop the nav flicker on sign-in", at: ago(5), from: {}, links: [] },

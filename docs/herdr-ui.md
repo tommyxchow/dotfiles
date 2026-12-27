@@ -48,7 +48,7 @@ When Tommy says how something should look or feel from now on, or picks between 
 | The agents list, a row in it | `tc-side/agents.js` | `agents.md`, "Its steps and state" |
 | The dots or ring that say how far an agent is | `shared/steps-view.js` | `agents.md`, "Its steps and state" |
 | An agent's name, icon or animal, the move it does | `shared/session-line.js`, `shared/worn.js`, `shared/animals.js`, `shared/animal-moves.js` | `agents.md`, "Its name, icon and animal" |
-| HQ's row, "N shipped today" | `tc-side/agents.js`, `tc-side/shipped-card.js` | `home.md`, "Facts Home shares" |
+| HQ's row, how many shipped today beside a rocket | `tc-side/agents.js`, `tc-side/shipped-card.js` | `home.md`, "Facts Home shares" |
 | Cloud, Reviews, PRs, Unpushed, Activity in the sidebar | `tc-side/sections.js`, `tc-side/cloud.js`, `tc-side/reviews.js` | `sidebar.md`, "Reviews, PRs and the cloud" |
 | Spaces | `tc-side/spaces.js` | `sidebar.md`, "Sections and their room" |
 | The hills, the town | `tc-side/town-scene.js`, `tc-side/town-strip.js`, `tc-side/town-bay.js` | `hills.md` |
