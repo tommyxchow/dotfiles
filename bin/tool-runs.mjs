@@ -13,14 +13,27 @@ const commands = [
   "git log",
   "git add",
   "git commit",
+  "git fetch",
+  "git pull",
+  "git rebase",
+  "git cherry-pick",
+  "git merge-base",
+  "git rev-parse",
+  "git branch",
+  "git merge",
+  "git push",
   "git worktree",
   "git",
   "gh run",
   "gh pr",
+  "gh api",
   "gh",
   "node --test",
   "node",
   "bun",
+  "hc run",
+  "hc wait",
+  "hc read",
   "hc",
   "herdr-app",
   "rg",
@@ -38,34 +51,85 @@ const commands = [
   "python",
   "python3",
   "sleep",
+  "token-spend",
+  "slow-steps",
+  "phone-doc",
+  "activity times",
+  "activity ask",
+  "activity add",
   "activity",
   "push-watch",
   "wait-for",
 ];
+const commandLabels = new Map([
+  ...commands.map((key) => [key, key]),
+  ["git worktree list", "worktree list"],
+  ["git worktree add", "worktree add"],
+  ["git worktree remove", "worktree remove"],
+  ["herdr-app shot", "screenshots"],
+  ["magick", "image edit"],
+  ["sips", "image edit"],
+  ["ffmpeg", "video"],
+]);
+const nodeScripts = new Map([
+  ["herdr-app/win.mjs", "test window"],
+  ["herdr-app/film.mjs", "motion check"],
+  ["herdr-app/stress.mjs", "speed check"],
+  ["bin/token-spend.mjs", "token-spend"],
+  ["bin/slow-steps.mjs", "slow-steps"],
+  ["tldr/report.mjs", "PR report"],
+  ["retro/day.mjs", "retro"],
+]);
+const shellScripts = new Map([
+  ["herdr-app/photos.sh", "screenshots"],
+  [".github/linux-tests.sh", "repo tests"],
+  [".github/run-tests.sh", "repo tests"],
+  ["hq/start-worker.sh", "worker setup"],
+  ["hq/hq-wait.sh", "HQ wait"],
+  ["hq/finished-workers.sh", "finish workers"],
+]);
 const tools = ["Edit", "Write", "Grep", "Glob", "Agent", "Skill", "SendMessage", "TaskOutput", "SubagentHandback"];
 
-function shellStep(value) {
-  if (typeof value !== "string") return "";
-  return value
-    .trimStart()
-    .replace(/^cd\s+(?:"[^"]*"|'[^']*'|[^\s;&]+)\s*(?:&&|;|\n)\s*/, "")
-    .replace(/^(?:\w+=(?:"[^"]*"|'[^']*'|[^\s;&"'()]+)(?:\s+|;\s*))+/, "")
-    .replace(/^git -C (?:"[^"]*"|'[^']*'|\S+)\s+/, "git ");
+// Only accept simple words. A backslash outside quotes can escape the
+// separator, making the next apparent command part of a path instead.
+const word = /(?:"(?:\$HOME\/)?[\w./\\~: -]+(?<!\\)"|'[\w./\\~: -]+'|(?:\$HOME\/)?[\w./~:-]+)/.source;
+const changeDir = new RegExp(String.raw`^cd[ \t]+${word}[ \t]*(?:&&|;|\n)\s*`);
+const assignments = new RegExp(String.raw`^(?:[a-zA-Z_]\w*=${word}(?:[ \t]+|;\s*))+`);
+const gitDir = new RegExp(String.raw`^git[ \t]+-C[ \t]+${word}[ \t]+`);
+const script = new RegExp(String.raw`^(?:(node|bash)[ \t]+)?(?!["']?-)(${word})(?=$|[ \t;&|<>\r\n])`);
+
+// Inspect only the leading invocation. Never search arguments, inline code
+// or the rest of a pipeline for something that looks like a tool.
+function shellLabel(value) {
+  if (typeof value !== "string") return "shell";
+  const command = value.trimStart().replace(changeDir, "").replace(assignments, "").replace(gitDir, "git ");
+  if (/^\w+=/.test(command)) return "assignment";
+  if (/^(?:for|until|while)\s/.test(command)) return "loop";
+  const head = script.exec(command);
+  if (head) {
+    const [, runner, target] = head;
+    const file = target.replace(/["']/g, "").split(/[/\\]/).slice(-2).join("/");
+    if (runner === "node") {
+      if (file === "uat/picture.mjs" || file === "picture.mjs" || file === "./picture.mjs")
+        return /^[ \t]+--check(?:\s|$)/.test(command.slice(head[0].length)) ? "picture check" : "picture";
+      if (nodeScripts.has(file)) return nodeScripts.get(file);
+    } else if (file.endsWith(".sh")) {
+      return shellScripts.get(file) ?? "script";
+    }
+  }
+  if (/^mv ~\/\.local\/state\/hq\/closes\/[\w.-]+\.md ~\/\.local\/state\/hq\/closes\/seen\/(?:\s|$)/.test(command))
+    return "file close";
+  const prefix = command.replace(/^git -c core\.longpaths=true /, "git ").split(/[ \t]+/, 3);
+  while (prefix.length) {
+    const label = commandLabels.get(prefix.join(" "));
+    if (label) return label;
+    prefix.pop();
+  }
+  return "shell";
 }
 
 function label({ name, input }) {
-  if (name === "Bash") {
-    const command = shellStep(input?.command);
-    if (/^node\s+\S*herdr-app\/win\.mjs\b/.test(command)) return "test window";
-    if (/^node\s+\S*\/picture\.mjs\b/.test(command)) return "picture";
-    if (/^(?:bash )?\S*\/photos\.sh\b/.test(command)) return "screenshots";
-    if (/^(?:bash )?\S*\/(?:linux|run)-tests\.sh\b/.test(command)) return "repo tests";
-    if (/^(?:bash )?\S*\/finished-workers\.sh\b/.test(command)) return "finish workers";
-    if (/^(?:bash )?\S*\.sh\b/.test(command)) return "script";
-    if (/^\w+=/.test(command)) return "assignment";
-    if (/^(?:for|until|while)\s/.test(command)) return "loop";
-    return commands.find((key) => command === key || command.startsWith(`${key} `)) ?? "shell";
-  }
+  if (name === "Bash") return shellLabel(input?.command);
   if (name === "Read") {
     const file = typeof input?.file_path === "string" ? input.file_path : "";
     if (/(^|[/\\])(CLAUDE|AGENTS|SKILL)\.md$/i.test(file)) return "read rules";
@@ -180,7 +244,13 @@ function readThread({ file, main }, since, until, reviews) {
 // A shared base alone says nothing about the working tree. Match only explicit
 // objects or closed ranges, within a session. Never print the identifiers.
 function fixedTarget(command) {
-  const git = shellStep(command);
+  // Review matching keeps its original wrapper rules independent of the run labels.
+  if (typeof command !== "string") return;
+  const git = command
+    .trimStart()
+    .replace(/^cd\s+(?:"[^"]*"|'[^']*'|[^\s;&]+)\s*(?:&&|;|\n)\s*/, "")
+    .replace(/^(?:\w+=(?:"[^"]*"|'[^']*'|[^\s;&"'()]+)(?:\s+|;\s*))+/, "")
+    .replace(/^git -C (?:"[^"]*"|'[^']*'|\S+)\s+/, "git ");
   return (
     /^git show (?:--[\w-]+ )*([a-f0-9]{7,40})(?=$| -- | \|)/.exec(git)?.[1] ??
     /^git diff (?:--[\w-]+ )*([a-f0-9]{7,40}(?:\.{2,3}| )[a-f0-9]{7,40})(?=$| -- | \|)/.exec(git)?.[1]

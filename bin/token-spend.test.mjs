@@ -106,6 +106,216 @@ test("runs ranks repeated steps without printing paths, commands, prompts or cus
   assert.equal(run("7", "2026-02-31").status, 2);
 });
 
+// Each row gets its own thread, with hour-long gaps between trios so only
+// the expected three-step sequence can reach the five-run threshold.
+function checkShellRows(rows) {
+  const { write, run } = runsHome();
+  rows.forEach(([, ...commands], row) => {
+    write(
+      `private-${row}.jsonl`,
+      Array.from({ length: 5 }, (_, hour) =>
+        commands.map((command, i) => tool(`${row}-${hour}-${i}`, "Bash", { command }, at(6, hour))),
+      ).flat(),
+    );
+  });
+  const { status, stdout, stderr } = run("1", "2026-12-06");
+  assert.equal(status, 0);
+  assert.equal(stderr, "");
+  assert.equal(stdout.includes("private"), false);
+  const [dates, top, , ...lines] = stdout.split(/\r?\n/);
+  assert.equal(dates, `Claude Code, 2026-12-06 through 2026-12-06: ${rows.length * 15} tool calls.`);
+  assert.ok(top.startsWith(`Top ${rows.length} of ${rows.length} sequences `));
+  assert.deepEqual(
+    lines
+      .slice(0, rows.length)
+      .map((line) => line.replace(/\s+/g, " "))
+      .sort(),
+    rows.map(([steps]) => `${steps} 5 1 1500 0.0 15`).sort(),
+  );
+}
+
+test("runs distinguishes picture preparation, capture and performance checks", () => {
+  checkShellRows([
+    [
+      "picture > picture check > screenshots",
+      'node "C:\\private folder\\uat\\picture.mjs" private.mjs private.png',
+      "node ~/.claude/skills/uat/picture.mjs --check private.md",
+      "bash 'private folder/herdr-app/photos.sh' before private",
+    ],
+    [
+      "test window > motion check > speed check",
+      "node ./herdr-app/win.mjs --demo 'shot private.png'",
+      "cd 'private folder' && node herdr-app/film.mjs clip private private.mp4",
+      "CODE=private node\therdr-app/stress.mjs --only private",
+    ],
+    [
+      "screenshots > image edit > video",
+      "herdr-app shot private.png",
+      "magick private.png -crop private private.png",
+      "ffmpeg -i private.mp4 private.webm",
+    ],
+    [
+      "picture > image edit > phone-doc",
+      "node picture.mjs private.mjs private.png",
+      "sips -Z 320 private.png",
+      "phone-doc private.md",
+    ],
+    [
+      "node > script > shell",
+      "node private/herdr-app/win.mjs.private",
+      "private/herdr-app/photos.sh-private.sh",
+      "private;node private/uat/picture.mjs --check",
+    ],
+  ]);
+});
+
+test("runs separates Git worktree operations and landing checks without naming a branch or option", () => {
+  checkShellRows([
+    [
+      "worktree list > worktree add > worktree remove",
+      'git -C "private repo" worktree list --porcelain',
+      "git\tworktree  add --no-track private -b private",
+      "git -c core.longpaths=true worktree remove 'private repo'",
+    ],
+    [
+      "git fetch > git merge-base > git rev-parse",
+      "git -C private fetch private",
+      "git merge-base --is-ancestor private private",
+      "git rev-parse --verify private",
+    ],
+    [
+      "git branch > git merge > git push",
+      "git branch -d private",
+      "git merge --ff-only private",
+      "git push private private",
+    ],
+    [
+      "git pull > git rebase > git cherry-pick",
+      "git pull --ff-only private",
+      "git -C 'private folder' rebase private",
+      "git cherry-pick private",
+    ],
+    [
+      "git worktree > git > git",
+      "git worktree remove-private",
+      "git --private worktree add private",
+      "git private 'git push private'",
+    ],
+  ]);
+});
+
+test("runs groups report tools and HQ handoffs across installed and checkout paths", () => {
+  checkShellRows([
+    [
+      "token-spend > slow-steps > activity times",
+      "token-spend runs 7",
+      "slow-steps week private",
+      "activity times private",
+    ],
+    [
+      "retro > token-spend > slow-steps",
+      "node plugins/tc/skills/retro/day.mjs private",
+      "node ./bin/token-spend.mjs private",
+      "node 'private folder/bin/slow-steps.mjs' private",
+    ],
+    [
+      "PR report > gh api > PR report",
+      "node ~/.claude/skills/tldr/report.mjs start private",
+      "gh api private --jq private",
+      "node plugins/tc/skills/tldr/report.mjs save private",
+    ],
+    [
+      "worker setup > HQ wait > finish workers",
+      "bash ~/.claude/skills/hq/start-worker.sh --repo private",
+      "./plugins/tc/skills/hq/hq-wait.sh",
+      'bash "$HOME/.claude/skills/hq/finished-workers.sh" --apply',
+    ],
+    ["hc run > hc wait > hc read", "hc run --bg --name private", "hc wait --children any", "hc read private"],
+    [
+      "file close > activity ask > activity add",
+      "mv ~/.local/state/hq/closes/private.md ~/.local/state/hq/closes/seen/ && sed -n private",
+      "activity ask 123 live 'private' --link private",
+      "activity add decided 'private'",
+    ],
+    [
+      "node > script > shell",
+      "node private/report.mjs start private",
+      "private/hq-wait.sh",
+      "mv private.md ~/.local/state/hq/closes/seen/",
+    ],
+  ]);
+});
+
+test("runs keeps ambiguous command text generic, including options, lookalikes and malformed wrappers", () => {
+  checkShellRows([
+    [
+      "node > node > node",
+      "node --eval=private/herdr-app/stress.mjs",
+      "node #private/herdr-app/film.mjs",
+      'node "$(private)/uat/picture.mjs" private',
+    ],
+    [
+      "bash > node > shell",
+      "bash -c 'private/hq/finished-workers.sh --apply'",
+      "node 'private/uat/picture.mjs'private",
+      "private -- 'git worktree add private'\nmagick private",
+    ],
+    [
+      "shell > git > assignment",
+      "cd 'private && git worktree remove private",
+      "git -C private;private worktree list",
+      "DIR=private|private node herdr-app/stress.mjs",
+    ],
+    ["shell > shell > shell", { toString: "private" }, "constructor private", "__proto__ private"],
+    [
+      "script > node > git worktree",
+      "private/hq/finished-workers.sh.private.sh",
+      "node private/not-herdr-app/win.mjs private",
+      "git worktree private\nadd private",
+    ],
+    [
+      "node > bash > shell",
+      "node -private/herdr-app/film.mjs",
+      "bash --private/hq/hq-wait.sh",
+      "private/herdr-app/photos.sh.txt;git worktree add private",
+    ],
+    [
+      "git > assignment > shell",
+      "git -C my\\ worktree add private",
+      "DIR=private\\ git worktree list",
+      "cd private\\; node herdr-app/stress.mjs",
+    ],
+    [
+      "git > node > bash",
+      'git -C "private\\" worktree remove private',
+      "node private\\herdr-app\\win.mjs",
+      "bash private\\hq\\hq-wait.sh",
+    ],
+    ["node > git > shell", "node $private/uat/picture.mjs", "git -C $private worktree list", "$private/hq/hq-wait.sh"],
+  ]);
+});
+
+test("runs counts a picture between image reads once and ignores commands inside arguments", () => {
+  const { write, run } = runsHome();
+  write(
+    "private.jsonl",
+    Array.from({ length: 5 }, (_, hour) => [
+      tool(`before-${hour}`, "Read", { file_path: `private-${hour}.png` }, at(6, hour)),
+      tool(
+        `draw-${hour}`,
+        "Bash",
+        { command: `node ./picture.mjs private-${hour}.mjs private.png '--check git push'` },
+        at(6, hour, 1),
+      ),
+      tool(`after-${hour}`, "Read", { file_path: "private.png" }, at(6, hour, 2)),
+    ]).flat(),
+  );
+  const result = run("1", "2026-12-06");
+  assert.equal(result.status, 0);
+  assert.doesNotMatch(result.stdout + result.stderr, /private|git push|--check/);
+  assert.match(result.stdout, /read image > picture > read image\s+5\s+1\s+1500\s+0\.0\s+15\b/);
+});
+
 test("runs separates session repeats, resumed reviewers and later checks of a fixed revision", () => {
   const { write, run } = runsHome();
   const review = (session, name, ...looks) => {
@@ -133,7 +343,9 @@ test("runs separates session repeats, resumed reviewers and later checks of a fi
     issue = "❌ 1 issue, worst first.\nprivate";
   review("s", "first", [0, 4, show, issue], [20, 23, diff, "private"]);
   review("s", "parallel", [1, 5, show, "✅ No blockers."]);
-  review("s", "later", [6, 7, show, issue]);
+  // This wrapper is outside the simple path rules for labels. It must
+  // still match the earlier review of the same fixed Git target.
+  review("s", "later", [6, 7, "git -C private@repo show abcdef123", issue]);
   review("s", "different", [8, 9, "git show 123456789", issue]);
   review("s", "working", [10, 11, diff, issue]);
   review("other", "independent", [12, 13, show, issue]);
