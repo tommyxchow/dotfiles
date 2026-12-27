@@ -1407,7 +1407,9 @@ test("an opened request's title has the room its row's end held, and its card is
     shut = longest();
   page.click("asked-2");
   assert.ok(longest() > shut, `${longest()} letters in its longest line, and ${shut} while it's shut`);
-  assert.equal(style(page.at("asked-2"), "mt"), style(page.at("asked-2"), "mb"));
+  const gaps = findAll(page.draw(), (el) => el.elementId?.startsWith("asked-2-air-gap-"));
+  assert.equal(gaps.length, 2);
+  assert.equal(style(gaps[0], "h"), style(gaps[1], "h"));
 });
 
 test("what's being worked on goes by the time its row shows, the longest first, and not by its number", async () => {

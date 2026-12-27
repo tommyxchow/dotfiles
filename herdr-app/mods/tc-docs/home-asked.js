@@ -356,7 +356,7 @@ const MARK = 14,
   OVER_AIM = "asked-over-aim", // What stands over the one the page goes to, in its group or its day.
   OPENS = 18, // Its arrow, at the end of a row there.
   MARKED = { mark: true, inset: STAND, gap: WORDS - STAND - MARK }, // For its bars while it loads (home-skeleton.js).
-  APART_OPEN = 4, // Under an opened one, clear of the highlight of the row there. Two of them are as far apart as the cards at the top.
+  APART_OPEN = 4, // Clear of the highlight of either neighbor. Two open rows are as far apart as the cards at the top.
   APART = 16, // Between two groups, and
   DAYS = 6, // between two days of one, which are nearer to each other.
   WHOM_MOST = 220, // Of who has it, or what it waits on. What's cut there is said whole once the row is open.
@@ -574,7 +574,7 @@ function drawn(whole, view, cx, rows = null) {
     const eases = !came && (open || title.length > 1 || t.motion.folds.has(`${id}-title`));
     if (!eases) t.motion.sizes.delete(`${id}-title`);
     const box = h_flex().py(PAD).items_start();
-    // The air under it comes and goes with what it opens. Its own line has none over it, so that stays where you pressed it.
+    // Both gaps move with the row as it opens.
     const around = t.motion.part(id, `${id}-air`, open);
     const whenOf = (wide) =>
       h_flex()
@@ -702,7 +702,7 @@ function drawn(whole, view, cx, rows = null) {
               .children(isYours ? t.motion.folded(`${id}-low`, open && !gone, under, 0, speaks) : []),
           ),
       );
-    const row = around ? v_flex().child(el).child(around.gap(APART_OPEN, 1)) : el;
+    const row = around ? v_flex().child(around.gap(APART_OPEN)).child(el).child(around.gap(APART_OPEN, 1)) : el;
     return gone ? t.motion.folded(`${id}-gone`, !ask.leaves, () => [row], 0, ask.leaves ? hang : null) : [row];
   };
   // One nobody asked for: a line, quieter than what you did ask for, that opens in Activity.
@@ -957,7 +957,8 @@ function drawn(whole, view, cx, rows = null) {
           ...(mark === "working" ? [{ key: by, mid: HEAD / 2, left: STAND }] : []),
           ...turning.map((ask) => {
             const key = `asked-${ask.number}`;
-            return { key, mid: HEAD + PAD + LINE / 2, left: STAND, under: ids.slice(0, ids.indexOf(key)) };
+            const down = list.open.has(ask.number) ? APART_OPEN : 0;
+            return { key, mid: HEAD + PAD + LINE / 2 + down, left: STAND, under: ids.slice(0, ids.indexOf(key)) };
           }),
         ],
       );
