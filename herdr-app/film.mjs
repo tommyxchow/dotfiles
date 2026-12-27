@@ -8,6 +8,8 @@
 // made-up data, and jumps.mjs looks at each picture of it. It prints a line for each fault and one for all the rest. A computer that's busy
 // drops a picture now and then, so what looks wrong is filmed twice more, and only what's wrong in most of the three counts.
 //
+//   node herdr-app/film.mjs stays [name... | all]   whether all that stays on screen stood still at rest, before and after each (stays.mjs)
+//
 //   --code <folder>   films another checkout's herdr-app     --before <commit>   what `clip` puts on the left in place of main
 //   --keep <folder>   keeps the films and what was seen there
 //
@@ -30,12 +32,13 @@ import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { changedFiles, drawnWith, panels } from "./changed-panels.mjs";
 import { faultSays, record } from "./jumps.mjs";
-import { MOVES, SCENES } from "./parts/moves.js";
+import { BOARDS, MOVES, SCENES } from "./parts/moves.js";
 import { boxesIn, colorOf } from "./parts/same.mjs";
 import { pointerFor } from "./pointer.mjs";
-import { decodePng } from "./settle.mjs";
+import { decodePng, encodePng } from "./settle.mjs";
 import { coreOf } from "./stand-ins.mjs";
 import { sessionsIn } from "./try-safe/idle.mjs";
+import { grayOf, straySays, strays } from "./stays.mjs";
 import { cut } from "./win.mjs";
 import { folder, lending, take, tellCrash } from "./windows.mjs";
 
@@ -132,15 +135,17 @@ export async function open(code) {
     await app("do", "tab.new", "--mod", "tc-docs", "--name", "Docs");
     let n = 0;
     const ask = (what) => writeFileSync(`${home}/probe.json`, JSON.stringify({ n: ++n, ...what }));
+    const board = (says) => writeFileSync(`${made}/.local/state/hq/board.md`, BOARDS[says]);
     // Where only the pointer can press, like in a long list, which hears it as a whole.
     const pointed = async (film) => {
       const from = Date.now(),
         said = [];
       for (const [id, , , after] of film) {
         await sleep(Math.max(0, from + after - 30 - Date.now()));
-        if (id.startsWith("key:")) {
+        if (/^(key|board):/.test(id)) {
           said.push(Date.now());
-          await tell(`key ${id.slice(4)}`);
+          if (id.startsWith("key:")) await tell(`key ${id.slice(4)}`);
+          else board(id.slice(6));
           continue;
         }
         const spot = id.slice(3).replace(",", " ");
@@ -173,6 +178,7 @@ export async function open(code) {
       tell,
       close,
       app,
+      board,
       named,
       // Presses each at its moment and says when that was, or why it couldn't.
       async presses(all) {
@@ -180,7 +186,7 @@ export async function open(code) {
             i,
             of: [named(id), handler, event && JSON.parse(named(JSON.stringify(event))), after],
           })),
-          byHand = ({ of: [id] }) => /^(at|to|key):/.test(id),
+          byHand = ({ of: [id] }) => /^(at|to|key|board):/.test(id),
           probed = film.filter((one) => !byHand(one)),
           said = [];
         const put = (those, when) => those.forEach(({ i }, at) => (said[i] = when?.[at] ?? null));
@@ -220,6 +226,10 @@ export async function open(code) {
         await sleep(1500);
         return JSON.parse(readFileSync(`${home}/probe-ids-${n}.json`, "utf8"));
       },
+      async shot() {
+        await run(own, ["shot", `${dir}/rest.png`]);
+        return decodePng(readFileSync(`${dir}/rest.png`));
+      },
       looked: () => readFileSync(`${dir}/marks.png`), // The window as it was last looked through.
     };
   } catch (error) {
@@ -246,7 +256,7 @@ export default class Probed extends Own {
 
 // One thing: opened, closed, opened again and pressed again halfway. `line` says how it's done (parts/moves.js), and `shut` and `up` where what's
 // pressed is before and after it has opened, since a heading can move with what it opens.
-const byName = ([id, how = "click"]) => how !== "run" && !/^(at|to|key):/.test(id);
+const byName = ([id, how = "click"]) => how !== "run" && !/^(at|to|key|board):/.test(id);
 const pressesOf = ({ open, close = open, half = close, full = FULL, isOpen = false }, shut, up) => {
   const at = (acts, ms, spots) =>
     acts.map((act) => {
@@ -349,6 +359,7 @@ const handsOf = (room, name) => ({
     await room.presses([[`at:${spot}`, null, null, 100]]);
   },
   wheel: (spot, notches) => room.tell(`wheel ${spot} ${notches}`),
+  board: (says) => room.board(says),
   type: (words) => room.tell(`type ${words}`),
   app: (...args) => room.app(...args.map((arg) => room.named(arg))),
   shared: (key) => JSON.parse(readFileSync(`${room.home}/shared.json`, "utf8"))[key],
@@ -365,11 +376,13 @@ async function arrange(room, name, was) {
   }
 }
 
+const inScenes = (lines) => {
+  const all = Object.keys(SCENES);
+  return lines.sort((a, b) => all.indexOf(a.scene) - all.indexOf(b.scene));
+};
 export async function filmAll(names, { code = here, keep = null, tell = console.log, room = null } = {}) {
   const work = keep ?? mkdtempSync(join(tmpdir(), "herdr-film-")),
-    lines = MOVES.filter(({ name, scene }) => scene && names.includes(name)).sort(
-      (a, b) => Object.keys(SCENES).indexOf(a.scene) - Object.keys(SCENES).indexOf(b.scene),
-    ),
+    lines = inScenes(MOVES.filter(({ name, scene }) => scene && names.includes(name))),
     found = [],
     busy = []; // What nothing could be said of.
   mkdirSync(work, { recursive: true });
@@ -453,6 +466,81 @@ export async function filmAll(names, { code = here, keep = null, tell = console.
   }
   if (keep) writeFileSync(join(work, "films.json"), JSON.stringify(Object.fromEntries(looked), null, 1));
   return { found, busy, filmed: lines.length };
+}
+// Presses each and looks at rest whether what stays stood still (stays.mjs). `keep` has the pictures of what didn't.
+export async function stayAll(names, { code = here, keep = null, tell = console.log } = {}) {
+  const lines = inScenes(MOVES.filter(({ name, scene, wide }) => scene && !wide && names.includes(name))),
+    found = [],
+    room = await open(code);
+  if (keep) mkdirSync(keep, { recursive: true });
+  try {
+    let scene = null;
+    for (const [name, its] of Map.groupBy(lines, (line) => line.scene)) {
+      const failed = await arrange(room, name, scene).catch((error) => error);
+      scene = name;
+      for (const line of its) {
+        const said = failed ? [{ missed: failed.message }] : await staysPut(room, line, keep);
+        for (const one of said) {
+          found.push({ name: line.name, ...one });
+          tell(`${line.name}: ${one.missed ? `couldn't be pressed (${one.missed})` : straySays(one)}`);
+        }
+      }
+    }
+  } finally {
+    await room.close();
+  }
+  return { found, looked: lines.length };
+}
+// Pressed again it closes. One of two that's picked has all under it change, unless its line says where.
+const isFold = ({ open, close = open }) =>
+    close[0][0] === open[0][0] || close[0][0].startsWith("key:") || open[0][1] === "hover",
+  underOf = (line, spot) => {
+    const [from, to] = acrossOf(line) ?? [0, 1600],
+      down = spot ? spot[1] + 14 : 90; // Under the row over a page, for a command, which has no place.
+    return [from, down, to - from, 1000 - down];
+  };
+async function staysPut(room, line, keep) {
+  const spots = await rehearse(room, line);
+  if (spots.missed.length) {
+    if (keep) writeFileSync(join(keep, `${line.name}-missed.png`), spots.seen);
+    return [{ missed: spots.missed.join(", ") }];
+  }
+  const [opens, closes] = pressesOf({ ...line, half: null }, spots.shut, spots.up),
+    rest = () => sleep((line.full ?? FULL) + 150),
+    spotOf = ({ acts }) => /^(?:at|to):(.*)/.exec(acts[0][0])?.[1].split(",").map(Number) ?? null,
+    now = (acts) => acts.map(([id, how, event]) => [id, how, event, 0]);
+  // The pointer is there already, so its light is in every picture.
+  const rests = async (part) => {
+    const spot = spotOf(part);
+    if (spot && line.open[0][1] !== "hover") await room.tell(spot.join(" "));
+    await sleep(400);
+    return room.shot();
+  };
+  const was = await rests(opens);
+  await room.presses(now(opens.acts));
+  await rest();
+  const is = await rests(closes);
+  await room.presses(now(closes.acts));
+  await rest();
+  const back = await rests(opens);
+  // A press in the sidebar changes nothing beside it, where its hover cards come over the page.
+  const whole = (line.scene && acrossOf(line)?.[0] === 0 && acrossOf(line)) || [0, was.width],
+    [a, b, c] = [was, is, back].map((one) => grayOf(one, whole)),
+    how = line.still
+      ? { opens: false }
+      : {
+          follows: line.follows,
+          opens: isFold(line),
+          swaps: isFold(line) ? null : (line.swaps ?? underOf(line, spotOf(opens))),
+        };
+  const all = [
+    ...strays(a, b, { ...how, spot: spotOf(opens) }).map((one) => ({ does: "press", ...one })),
+    ...strays(b, c, { ...how, spot: spotOf(closes) }).map((one) => ({ does: "back", ...one })),
+  ];
+  if (keep && all.length)
+    for (const [i, one] of [was, is, back].entries())
+      writeFileSync(join(keep, `${line.name}-${i}.png`), encodePng(one));
+  return all;
 }
 // What's wrong in most of the films of one thing, or in at least `most`.
 export function agreed(films, most = Math.floor(films.length / 2) + 1) {
@@ -571,6 +659,7 @@ async function main(args) {
     code = resolve(option("code") ?? here),
     keep = option("keep"),
     before = option("before") ?? "origin/main",
+    stays = args[0] === "stays" && Boolean(args.shift()),
     named = args[0] === "all" ? MOVES.map(({ name }) => name) : args.length ? args : touched(),
     unknown = args[0] === "clip" ? [] : named.filter((name) => !MOVES.some((line) => line.name === name));
   if (process.platform !== "win32")
@@ -588,6 +677,13 @@ async function main(args) {
       rmSync(dirname(old), { recursive: true, force: true });
     }
     return (console.log(`${name}: ${to}`), 0);
+  }
+  if (stays) {
+    const { found, looked } = await stayAll(named, { code, keep });
+    console.log(
+      `${looked} looked at, ${found.length ? `${found.length} with something that moved` : "and all that stays stood still"}.`,
+    );
+    return found.length ? 1 : 0;
   }
   const began = Date.now(),
     { found, busy, filmed } = await filmAll(named, { code, keep }),

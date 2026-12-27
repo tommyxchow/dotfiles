@@ -3,9 +3,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { agreed, touched } from "./film.mjs";
 import { faultSays, pathsOf, wobbles } from "./jumps.mjs";
-import { MOVES, SCENES, STILL, callsIn } from "./parts/moves.js";
+import { CONTROLS, MOVES, SCENES, STILL, callsIn, controlsIn } from "./parts/moves.js";
 
-const calls = callsIn(new URL(".", import.meta.url).pathname.replace(/^\/(\w:)/, "$1"));
+const root = new URL(".", import.meta.url).pathname.replace(/^\/(\w:)/, "$1"),
+  calls = callsIn(root);
 
 test("everything that moves has a line in parts/moves.js, or one in STILL that says why it isn't filmed", () => {
   const has = new Set([...MOVES.flatMap(({ moves }) => moves), ...Object.keys(STILL)]);
@@ -21,6 +22,32 @@ test("everything that moves has a line in parts/moves.js, or one in STILL that s
   );
   for (const [call, why] of Object.entries(STILL))
     assert.ok(why.length > 8 && !MOVES.some(({ moves }) => moves.includes(call)), call);
+});
+
+// "Nothing that stays on screen moves by itself" holds only for what's pressed and looked at, and a list that opened with no motion was one nobody pressed.
+test("what folds or picks a view has a line that presses it, and what folds goes by the shared fold", () => {
+  const controls = [...controlsIn(root).keys()];
+  assert.ok(controls.length > 20);
+  assert.deepEqual(
+    controls.filter((one) => !CONTROLS[one]),
+    [],
+    "add it to CONTROLS in parts/moves.js, with the line that presses it",
+  );
+  assert.deepEqual(
+    Object.keys(CONTROLS).filter((one) => !controls.includes(one)),
+    [],
+    "these are gone from the code, so take them out",
+  );
+  for (const [one, says] of Object.entries(CONTROLS)) {
+    if (says.includes(" ")) continue; // Why nothing presses it.
+    const line = MOVES.find(({ name }) => name === says);
+    assert.ok(line, `${one}: no line is called ${says}`);
+    if (one.includes(" foldArrow "))
+      assert.ok(
+        line.moves.some((move) => move.includes(" fold ")),
+        one,
+      );
+  }
 });
 
 test("each line has a name of its own and a scene there is", () => {

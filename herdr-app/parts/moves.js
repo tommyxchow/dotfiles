@@ -3,10 +3,13 @@
 //
 // { name, scene, open, close, half, moves } where `open`, `close` and `half` (pressed again halfway, as `close` unless it says, or null) are lists of
 // [id, how, event, ms later]: the pointer goes where that id is drawn and presses, or with "hover" only stays there. "run" is a window command. In an
-// id, `{nav-flicker}` is that session's terminal and a * any words. In place of one, `at:x,y` presses there, for a list that hears it as a whole, `to:x,y` only goes there, and `key:escape` is a key. And what's so on purpose:
+// id, `{nav-flicker}` is that session's terminal and a * any words. In place of one, `at:x,y` presses there, for a list that hears it as a whole, `to:x,y` only goes there, `key:escape` is a key, and `board:ten` has HQ's board say that (BOARDS). And what's so on purpose:
 //   waits    it starts by itself a while after the press     atOnce   it changes at once, which is no jump
 //   stays    it isn't as before once it's closed             panel    another part of the window than its scene's may move
-//   isOpen   the first press closes it
+//   isOpen   the first press closes it                       wide     all beside it gets another width, so nothing there stays put
+//   swaps    [x, y, width, height] where all is another thing once it's picked, in place of all under what's pressed
+//   follows  the list has next to no room under it, so what's over it goes up
+//   still    nothing at all may move, also not under it
 //   full     ms until it's at rest, when that's over 700     view     [x, y, width, height] of the window for a clip of it
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -63,13 +66,71 @@ export const SCENES = {
   changes: panel("changes"),
   // Late, since a press here that misses opens an agent. Its list back at its top each time, since a press on a heading at its foot scrolls to that.
   side: { ...page("page=analytics"), panel: "side", each: ({ wheel }) => wheel("220 700", 40) },
+  // The sidebar with more in its Inbox than there's room for.
+  decided: {
+    ...page("page=analytics"),
+    panel: "side",
+    ready: ({ board }) => board(10),
+    each: ({ wheel }) => wheel("220 300", -40),
+  },
 };
+
+// What HQ's board says for the lines that need more than the made-up home's: numbers of one, two and three digits together, a name of two lines,
+// and more under one line than there's room for.
+const asked = (n, who, says) => `- **${n}.** ${who}: ${says}`,
+  decided = (many) => [
+    "# Board\n\n## Needs you\n",
+    asked(
+      41,
+      "invoice-export",
+      "which date goes on a resent invoice? (a, pick: the day it was first sent / b: the day it was sent again).",
+    ),
+    ...Array.from({ length: many }, (_, i) => {
+      const n = [8, 98, 104][i] ?? 200 + i,
+        long = i === 1 ? " when it goes out again to somebody who has moved in the meantime" : "";
+      return asked(
+        n,
+        "invoice-export (live now)",
+        `which paper does letter ${n} go on${long}? a (pick) cream / b white.`,
+      );
+    }),
+  ];
+export const BOARDS = Object.fromEntries([9, 10, 99, 100].map((many) => [many, `${decided(many).join("\n")}\n`]));
 
 const hover = (id) => ({ open: [[id, "hover"]], close: [["to:1590,990"]], half: null, waits: true, full: 1200 }),
   menu = (id) => ({ open: [[id]], close: [["key:escape"]], half: null }),
   run = (...open) => [open[0], "run", open[1] ?? {}],
   either = (a, b) => ({ open: [[a]], close: [[b]] });
 export const MOVES = [
+  // What HQ writes, under a line of the Inbox and as it writes another
+  {
+    name: "decided-for-you",
+    scene: "decided",
+    open: [["at:120,447"]],
+    close: [["at:120,297"]],
+    follows: true,
+    moves: ["mods/tc-side/inbox.js fold under"],
+  },
+  {
+    name: "decided-ten",
+    scene: "decided",
+    open: [["board:9"]],
+    close: [["board:10"]],
+    half: null,
+    still: true,
+    full: 2500,
+    moves: [],
+  },
+  {
+    name: "decided-hundred",
+    scene: "decided",
+    open: [["board:100"]],
+    close: [["board:99"]],
+    half: null,
+    still: true,
+    full: 2500,
+    moves: [],
+  },
   // The sidebar
   {
     name: "sidebar-group",
@@ -96,12 +157,16 @@ export const MOVES = [
       "mods/tc-side/main.js sprung block.h(under.off ? this.goes.from - und",
     ],
   },
+  { name: "sidebar-unpushed", scene: "side", open: [["section-folder*"]], half: null, moves: [] },
+  { name: "sidebar-activity", scene: "side", open: [["section-activity*"]], half: null, moves: [] },
+  { name: "sidebar-working", isOpen: true, scene: "side", open: [["agent-section-status-working"]], moves: [] },
   {
     name: "sidebar-fold",
     scene: "side",
     open: [["sheet-sidebar-toggle"]],
     panel: "all",
     atOnce: true,
+    wide: true,
     moves: ['shared/nav-button.js transition "opacity"', "shared/nav-button.js transition side"],
   },
   {
@@ -159,6 +224,8 @@ export const MOVES = [
     scene: "home",
     open: [["needs-question 41*-card"]],
     close: [["needs-agent {nav-flicker}-card"]],
+    // One closes as the other opens, so all between the two moves.
+    swaps: [470, 180, 800, 820],
     half: null,
     moves: ["mods/tc-docs/home-needs.js swap `open-${own.open}`"],
   },
@@ -214,6 +281,28 @@ export const MOVES = [
     moves: ['shared/fold-field.js transition "width"'],
   },
   { name: "activity-entry", scene: "activity", open: [["entry-2026*tax-rules@shop"]], atOnce: true, moves: [] },
+  {
+    name: "activity-month",
+    scene: "activity",
+    ...either("activity-view-month", "activity-view-day"),
+    atOnce: true,
+    moves: [],
+  },
+  {
+    name: "analytics-range",
+    scene: "analytics",
+    ...either("analytics-period-month", "analytics-period-week"),
+    atOnce: true,
+    moves: [],
+  },
+  {
+    name: "requests-timeline",
+    scene: "requests",
+    ...either("asked-as-timeline", "asked-as-list"),
+    swaps: [470, 480, 780, 520],
+    atOnce: true,
+    moves: [],
+  },
   {
     name: "analytics-split",
     scene: "analytics",
@@ -401,6 +490,7 @@ const UNFILMED = {
     'mods/tc-tabs/main.js aside "panel-room"',
   ],
   "the made-up sessions and docs have none of it": [
+    "mods/tc-docs/home-needs.js fold underOf(many.key",
     "shared/dialog.js pop div(",
     'shared/metal.js transition "top"',
     "mods/tc-changes/reader-view.js fold name",
@@ -419,6 +509,55 @@ export const STILL = Object.fromEntries(
   Object.entries(UNFILMED).flatMap(([why, calls]) => calls.map((call) => [call, why])),
 );
 
+// Every control that folds something or picks a view, by its call in the code, and the line that presses it, or why none does. A new one is a line
+// here too, so it's looked at for what moves as it's pressed (`film.mjs stays`), and one that folds has a fold of motion.js in its line.
+const READER = "in Changes' page, whose folds go by one call: changes-line presses it (reader-view.js, toggle)",
+  ALIKE = "it switches as the others in its bar do, and changes-as and files-as press those";
+export const CONTROLS = {
+  "shared/pick-rows.js foldArrow `${many.key}-arrow`": "decided-for-you",
+  'mods/tc-changes/deeper.js switcher "deeper-name"': "changes-line",
+  'mods/tc-changes/focus-view.js switcher "focus"': ALIKE,
+  'mods/tc-changes/focus-view.js switcher "focus-part"': ALIKE,
+  "mods/tc-changes/focus-view.js foldArrow `arrow-${id}`": READER,
+  'mods/tc-changes/main.js switcher "compare"': ALIKE,
+  'mods/tc-changes/main.js switcher "view"': "changes-as",
+  'mods/tc-changes/main.js foldArrow "comments-arrow"': "the made-up changes have no comments: motion.js folds it",
+  "mods/tc-changes/reader-view.js foldArrow `arrow-${key}`": READER,
+  "mods/tc-changes/reader-view.js foldArrow `gone-arrow-${item.key}`": READER,
+  "mods/tc-changes/report-view.js foldArrow `${id}-arrow`": READER,
+  'mods/tc-changes/report-view.js foldArrow "report-left-arrow"': READER,
+  'mods/tc-docs/activity-calendar.js switcher "activity-view"': "activity-as",
+  "mods/tc-docs/activity-calendar.js foldArrow id":
+    "not filmed yet: the page goes back to Day before it can be pressed",
+  "mods/tc-docs/activity-page.js foldArrow id":
+    "a day's rows are a list that draws only what's in sight, so they're there at once",
+  'mods/tc-docs/analytics-page.js switcher "analytics-period"': "analytics-range",
+  'mods/tc-docs/analytics-page.js switcher "analytics-split"': "analytics-split",
+  "mods/tc-docs/home-asked.js foldArrow id": "home-request",
+  "mods/tc-docs/home-asked.js foldArrow name": "home-group",
+  "mods/tc-docs/home-asked.js foldArrow by": "home-request",
+  'mods/tc-docs/home-board.js switcher "asked-as"': "home-requests-as",
+  'mods/tc-docs/home-page.js switcher "agents-view"': "agents-as",
+  "mods/tc-docs/main.js foldArrow id": "docs-group",
+  'mods/tc-docs/main.js switcher "view"': "docs-by",
+  "mods/tc-docs/was-view.js foldArrow `${id}-arrow`": "the made-up docs have nothing taken out: motion.js folds it",
+  "mods/tc-files/main.js foldArrow `folder-arrow-${row.path}`": "files-folder",
+  'mods/tc-files/main.js switcher "as"': "files-as",
+  'mods/tc-files/main.js switcher "view"': "files-as",
+  'mods/tc-menu/main.js foldArrow "colors-arrow"': "the settings are a window of their own: motion.js folds it",
+  "mods/tc-side/agents.js foldArrow `helper-arrow-${a.address}`":
+    "the made-up agents have no helpers: motion.js folds it",
+  "mods/tc-side/inbox.js foldArrow `question-arrow-${name}`": "inbox-question",
+  'mods/tc-side/inbox.js foldArrow "live-now-arrow"': "decided-for-you",
+  'mods/tc-side/inbox.js foldArrow "set-aside-arrow"': "decided-for-you",
+  "mods/tc-side/parts.js foldArrow id": "sidebar-group",
+  "mods/tc-side/request-rows.js foldArrow `${name}-arrow`": "inbox-question",
+  'mods/tc-side/spaces.js foldArrow `machine-arrow-${m ?? "local"}`':
+    "the made-up sessions are all on this computer: motion.js folds it",
+};
+const PRESSES = [/(?<![.\w])(?<!function )(switcher|foldArrow)\((?:t, )?/g];
+export const controlsIn = (root) => callsIn(root, PRESSES);
+
 // Every call that makes something move, in what our panels draw with, as "<file> <how> <its first words>". Two alike in one file are one.
 const HOWS = [
   /(?:[mM]oves?|[mM]otion|motionOf\(t\)|motion\.asked)\??\.(fold|swap|eases|opensItself|leaving|aside|reshaped|arrives)\(/g,
@@ -426,7 +565,7 @@ const HOWS = [
   /(?<![.\w])(pop|slid|sprung|fadedIn|loadedIn|swap)\(/g,
   /new (Slides)\(/g,
 ];
-export function callsIn(root) {
+export function callsIn(root, hows = HOWS) {
   const calls = new Map();
   for (const at of ["shared", ...readdirSync(join(root, "mods")).map((mod) => `mods/${mod}`)])
     for (const name of readdirSync(join(root, at))) {
@@ -434,7 +573,7 @@ export function callsIn(root) {
       // The one with the pieces themselves: what uses them is filmed.
       if (!/\.js$/.test(name) || file === "shared/motion.js") continue;
       const text = readFileSync(join(root, file), "utf8").replace(/^\s*(\/\/|import ).*$/gm, "");
-      for (const how of HOWS)
+      for (const how of hows)
         for (const { 0: all, 1: kind, index } of text.matchAll(how)) {
           const words = text
             .slice(index + all.length, index + all.length + 90)
