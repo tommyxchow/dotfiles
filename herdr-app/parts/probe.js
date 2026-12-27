@@ -205,6 +205,8 @@ export function probe(view, cx, mod) {
           on = steps.reduce((at, step) => at?.[step], view);
         if (typeof on?.[method] === "function") on[method](...args, cx);
       }
+      // The sidebar skips its nested Inbox and Spaces when only a probe mark changed, even when clearing it.
+      if (mod === "tc-side") for (const list of view.over ?? []) cx.notify(list);
       cx.notify();
     }),
   );

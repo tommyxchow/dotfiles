@@ -4,6 +4,7 @@ import { asWritten } from "../../test/doc-page.mjs";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { BOARDS, MOVES } from "../../parts/moves.js";
 import {
   host,
   loadMod,
@@ -3665,6 +3666,36 @@ test("a question that comes while you look opens up, and one that came while you
   assert.equal(comes().length, 1);
   t.mock.timers.tick(10_000);
   assert.equal(comes().length, 0);
+});
+
+test("the Inbox film opens and closes the choices and turns them back on the way open", async (t) => {
+  const { row, press, later, cx, side } = await moving(t, { files: { [BOARD]: BOARDS[10] } });
+  const { open, close = open, half = close } = MOVES.find(({ name }) => name === "inbox-question");
+  const choices = () => ["choice-41-a", "choice-41-b"].filter((id) => row(id)).length;
+  const clickRow = (steps) => {
+    const [[id]] = steps;
+    assert.ok(row(id), `the Inbox has no row named ${id}`);
+    press(id);
+  };
+  assert.equal(choices(), 0);
+  clickRow(open);
+  later(700);
+  assert.equal(choices(), 2);
+  clickRow(close);
+  later(700);
+  assert.equal(choices(), 0);
+  clickRow(open);
+  const fold = "choices-question-41";
+  row(`${fold}-folded`).handlers.on_size_change({ height: 138 }, cx);
+  cx.frames();
+  t.mock.timers.tick(150);
+  assert.ok(side.motion.lasts(fold) > 0, "still opening at the halfway press");
+  assert.equal(choices(), 2);
+  assert.ok(half, "the film needs the halfway press");
+  clickRow(half);
+  assert.equal(side.motion.folds.get(fold)?.open, false);
+  later(700);
+  assert.equal(choices(), 0);
 });
 
 test("the choices stay in the draw of the press on their Send, so there's something to close from", async (t) => {

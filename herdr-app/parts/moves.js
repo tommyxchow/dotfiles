@@ -186,8 +186,7 @@ export const MOVES = [
   {
     name: "inbox-question",
     scene: "side",
-    open: [["at:200,262"]],
-    half: null,
+    open: [["question-row-41"]],
     moves: [
       "mods/tc-side/inbox.js fold name",
       "mods/tc-side/inbox.js fold shut",
