@@ -851,7 +851,7 @@ test("the card over a tab keeps the doc it opened with, so a save meanwhile does
       tell(TAB_AGENTS, [{ address: "t1", name: "nav", state: "working", doc: doc(says) }]);
     },
     card = () =>
-      text(row.cardFor(theme(), "a", { about: { agent: { address: "t1", name: "nav" } }, others: [] }).whole());
+      text(row.cardFor(theme(), "a", { about: { agent: { address: "t1", name: "nav" }, others: [] } }).whole());
   draw();
   Object.assign(row.cards, { on: "a", warm: true });
   knows("Short.");
@@ -862,6 +862,50 @@ test("the card over a tab keeps the doc it opened with, so a save meanwhile does
   assert.match(card(), /Much longer/, "the next time it opens");
   row.cards.reset();
   cx.notify();
+});
+
+test("a split tab's open card follows the marked agent even when both have the same name", async () => {
+  const terminals = ["t1", "t2"].map((address) => ({ address, name: "nav", state: "live", program: claude })),
+    panes = terminals.map(({ address }) => ({ tab: "one", terminal: address, program: claude, status: "idle" })),
+    { cx, draw, settle } = await open({ names: ["one"], terminals, panes }),
+    { TAB_AGENTS } = await loadMod("../shared/home-data.js"),
+    { tell } = await loadMod("../shared/tell.js"),
+    card = () => text(find(draw(), "card-one-inside"));
+  const mark = (which) => {
+    for (const pane of panes) pane.status = pane.terminal === which ? "working" : "idle";
+    tell(
+      TAB_AGENTS,
+      terminals.map(({ address, name }, i) => ({
+        address,
+        name,
+        state: panes[i].status,
+        doc: { title: `Plan ${address}`, path: `/docs/${address}/plan.md` },
+        model: `Model ${address}`,
+      })),
+    );
+  };
+  mark("t1");
+  find(draw(), "row-card-one").handlers.on_hover(true, cx);
+  settle();
+  assert.match(card(), /Plan t1.*Model t1/);
+  mark("t2");
+  assert.match(card(), /Plan t2.*Model t2/);
+  mark("t1");
+  assert.match(card(), /Plan t1.*Model t1/);
+});
+
+test("a split tab's card lists the panes other than the agent it is about", async () => {
+  const terminals = ["nav", "menu"].map((name) => ({ address: name, name, state: "live", program: claude })),
+    panes = terminals.map(({ address }, i) => ({
+      tab: "one",
+      terminal: address,
+      program: claude,
+      status: i ? "blocked" : "working",
+    })),
+    { cx, draw, settle } = await open({ names: ["one"], terminals, panes });
+  find(draw(), "row-card-one").handlers.on_hover(true, cx);
+  settle();
+  assert.match(text(find(draw(), "card-one-inside")), /Menu.*Also here: Nav/);
 });
 
 test("the card over a tab has the animal of its session, as its row has it", async () => {
@@ -875,7 +919,7 @@ test("the card over a tab has the animal of its session, as its row has it", asy
   Object.assign(row.cards, { on: "a", warm: true });
   const app = { ...claude, icon: "icons/claude.svg" };
   tell(TAB_AGENTS, [{ address: "t1", name: "nav", state: "working", app }]);
-  const card = row.cardFor(theme(), "a", { about: { agent: { address: "t1", name: "nav", app } }, others: [] });
+  const card = row.cardFor(theme(), "a", { about: { agent: { address: "t1", name: "nav", app }, others: [] } });
   assert.ok(findAll(card.whole(), (n) => /animal-wolf-14/.test(n.arg)).length);
 });
 

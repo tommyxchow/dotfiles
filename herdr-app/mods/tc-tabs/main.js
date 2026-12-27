@@ -382,13 +382,15 @@ export default class Tabs extends View {
 
   // What resting on a tab opens: its agent's card. The sidebar works out what an agent is for and how far it
   // got, so it's asked as the first card is about to open. One that's up before it answers keeps to what the tab knows.
-  cardFor(t, id, { state, about: { agent }, others }) {
+  cardFor(t, id, { state, about: { agent, others } }) {
     if (this.cards.live(id) && this.cards.openingOf(id) !== null) this.wantCards(true);
+    // A split tab can change which agent it marks while the same card stays open.
     const found = [...(told(TAB_AGENTS) ?? []), ...(told(STOPPED) ?? [])].find((one) => one.address === agent.address),
-      known = this.cards.asOpened(id, "known", Boolean(found)) ? found : null;
+      opened = this.cards.asOpened(id, agent.address, { known: Boolean(found), doc: found?.doc ?? null }),
+      known = opened.known ? found : null;
     return agentCard(t, {
       ...cardFacts(t, known ?? { ...agent, state: state ?? "idle" }, undefined, this.cards.moving(id)),
-      doc: this.cards.asOpened(id, "doc", known?.doc ?? null),
+      doc: opened.doc,
       leaving: (cx) => this.cards.hide(cx),
       note: others.length ? `Also here: ${others.join(", ")}` : null,
     });

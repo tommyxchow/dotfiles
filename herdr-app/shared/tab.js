@@ -121,7 +121,7 @@ export const leadOf = (own) => own.find((pane) => pane.program?.agent) ?? own.fi
 // terminal's, else its first. `panes` and `live`
 // (liveTerminals) are looked up once a draw for all the tabs. What an agent says is read only by the card or tooltip that says it, since a view
 // that read it is drawn at each word of any agent's (lists.js). `says` is its tooltip, and `about` what a card on it is about:
-// the pane its mark is for, else the one it's named after, as { agent }, or null for one with no more to say. The tab that holds
+// the pane its mark is for, else the one it's named after, as { agent, others }, or null for one with no more to say. The tab that holds
 // Docs goes by the doc it's about (doc-tab.js), and needs you while that one does, as a session's does. `asks` is how many
 // docs need you in all, as the Inbox counts them, and `given` whether someone named it. A session's with Docs beside it is about the session.
 export function tabFace(tab, panes, live) {
@@ -162,6 +162,10 @@ export function tabFace(tab, panes, live) {
     about:
       marked?.program?.agent && k
         ? {
+            // The card names the marked agent, which can differ from the one the tab names.
+            get others() {
+              return marked === lead ? others : own.filter((pane) => pane !== marked).map(nameOf);
+            },
             agent: {
               address: k.address,
               name: nameOf(marked),
