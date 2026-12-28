@@ -729,7 +729,9 @@ export function* entriesByDay(parts, was = null) {
   // A day with no new line of these is the very same list again, so it isn't compared one by one.
   const others = parts.map((one) => one.others),
     rows = others.map((lines, i) =>
-      isTimed && was.others[i] === lines ? was.rows[i] : lines.map((said) => [said, live.get(said), merges.get(said)]),
+      isTimed && was.others[i] === lines
+        ? was.rows[i]
+        : lines.map((said) => [said, live.get(said), merges.get(said), out.reports.has(said)]),
     );
   const fold = yield* byDay(rows, was?.fold, {
     none: () => ({ entries: new Map(), apart: new Map() }),
@@ -783,12 +785,12 @@ function* alikeAs({ live, merges }, before) {
 }
 // An entry as it's given, from how it stands in the log, or null for one with nothing to show, like a message no title was given for.
 function toldOf(entry) {
-  const kind = entry.kind ?? (entry.live ? "shipped" : entry.doc?.is ? "read" : "");
+  const kind = entry.kind ?? (entry.live ? "shipped" : entry.doc?.is || entry.read ? "read" : "");
   if (!kind || !entry.title) return null;
   return asEntry({ ...entry, at: entry.when ?? Math.max(entry.at, entry.live?.at ?? 0), kind });
 }
 // One line put into the entries so far. `went` is how it went live, and `merge` how long that took where it was merged.
-function entrySaid({ entries, apart }, [said, went, merge]) {
+function entrySaid({ entries, apart }, [said, went, merge, read]) {
   // What a session pushed after its pull request merged is work of its own, though its message went on from that one. The
   // merge itself has no commits here, since they came with a fetch.
   const one = entries.get(said.id),
@@ -833,6 +835,7 @@ function entrySaid({ entries, apart }, [said, went, merge]) {
     ...said,
     id,
     live: now,
+    read,
     ...told,
     ...(whole && { title: whole.title, more: whole.more, last: said.title }),
   });
@@ -967,6 +970,7 @@ export function weighed(lines) {
 // message of that session before it. Anything else the session says is other work.
 function* shipped(closes, pushed) {
   const live = new Map(),
+    reports = new Set(),
     pushes = new Map();
   // Watching a commit again is still the same push, which began when it first did. A failure says more than a pass that
   // settles nothing, whichever was written first.
@@ -1027,7 +1031,6 @@ function* shipped(closes, pushed) {
     const first = push.session
       ? said(push).find((close) => !close.ahead && close.at >= push.since && close.at < later)
       : on(push).find((close) => !close.ahead);
-    const waited = on(push).filter((close) => close.ahead && !(first?.session && close.session === first.session));
     // A session can push a few times before it says anything that's live, like a fix for what failed CI, and then its
     // message is about all of them.
     const spoke =
@@ -1043,6 +1046,18 @@ function* shipped(closes, pushed) {
         : [...batch.filter((one) => !one.session), push];
     // A repair can undo another session's change. Resolve reverts across the whole batch before assigning credit.
     const undone = revertedIn([push, ...attempts.filter((one) => batch.includes(one) || work.includes(one))]);
+    // Several sessions can stop on one checkout's tip. Only the one credited with a landed commit did the work.
+    // Keep the others' reports to read, without giving them the push's time, link or rocket.
+    const belongs = (close) => {
+      if (!on(close).some((other) => other.ahead && other.session !== close.session)) return true;
+      if (close.session && [push, ...batch].some((one) => ownOf(one, close, undone, one.session)?.commits?.length))
+        return true;
+      if (close.report) reports.add(close);
+      return false;
+    };
+    const waited = on(push).filter(
+      (close) => close.ahead && !(first?.session && close.session === first.session) && belongs(close),
+    );
     for (const close of [first, ...waited].filter(Boolean)) {
       const known = live.get(close);
       live.set(close, {
@@ -1058,7 +1073,7 @@ function* shipped(closes, pushed) {
     }
     // The push's own title is of its last commit, which is someone else's work.
     for (const close of took(push))
-      if (!live.has(close)) {
+      if (!live.has(close) && belongs(close)) {
         // Only an explicit credit belongs to a worker. Untagged commits are the pusher's, even on a plain push.
         const commits = together(...[push, ...batch].map((one) => ownOf(one, close, undone)));
         if (!commits?.length && [...undone].some((one) => one.session === close.session)) continue;
@@ -1066,7 +1081,7 @@ function* shipped(closes, pushed) {
       }
   }
   yield;
-  return { live, pushes: all };
+  return { live, reports, pushes: all };
 }
 
 // Puts the times of each closing message that went live on it, as `took` (ship-times.js), and gives those of each merged
