@@ -9,7 +9,7 @@ import { clock } from "./shared/format.js";
 import { goalOf, hueIn } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { textPx } from "./shared/lines.js";
-import { placeOf } from "./shared/projects.js";
+import { leftOut, placeOf } from "./shared/projects.js";
 import { LEAD_TALL, ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { STEPS } from "./shared/steps.js";
 import { columnNames, sinceOf, statusBlock, statusPx, stepColumns } from "./shared/steps-view.js";
@@ -128,7 +128,7 @@ function line(t, row, columns, table, room, clicks) {
                   div()
                     .id(`name-${row.id}`)
                     .min_w(0)
-                    .map(tipOn(t, `name-${row.id}`, cut))
+                    .map(tipOn(t, `name-${row.id}`, row.hidden ? { title: cut || lead, under: row.hidden } : cut))
                     .h(20)
                     .line_height(LEAD_TALL)
                     .truncate()
@@ -196,13 +196,14 @@ function line(t, row, columns, table, room, clicks) {
 }
 
 // Agents, by their steps: every one, a session that only sits there too, or the page would seem to have lost it.
-export function steps(t, { crew, at, clicks, byProject }) {
+export function steps(t, { crew, at, clicks, byProject, usual }) {
   const rowOf = (agent, grouped) => {
       const project = agentProject(agent),
-        place = !grouped && (project ? `in ${project}` : placeOf(project)),
+        place = !grouped && placeOf(project, false, usual),
+        hidden = !grouped && !place && leftOut(project, false, usual),
         { quiet, isTurned } = namesOf(agent.name, agent.address),
         where = [!isTurned && quiet, place].filter(Boolean).join(" ");
-      return { ...agent, id: agent.address, where, place };
+      return { ...agent, id: agent.address, where, place, hidden };
     },
     table = at.main >= TABLE_AT,
     columns = table ? columnsOf(at.main) : { who: 0 };

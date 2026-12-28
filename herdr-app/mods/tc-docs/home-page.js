@@ -96,6 +96,7 @@ import {
   projectOf,
   projectsKey,
   showOnly,
+  usualIn,
 } from "./shared/projects.js";
 import { Round, RowViews } from "./shared/row-views.js";
 import { changeKey } from "./shared/changed.js";
@@ -979,7 +980,7 @@ export class HomePage {
       room = at.two ? at.main + at.gap + at.side : at.main,
       shown = viewOf(localStorage.getItem(VIEW)),
       any = crew.all.length > 0,
-      under = { ...view, at: { ...at, main: room } };
+      under = { ...view, at: { ...at, main: room }, usual: usualIn(this, AGENTS, crew.all.map(agentProject)) };
     const stands = !work
       ? ""
       : work.stale

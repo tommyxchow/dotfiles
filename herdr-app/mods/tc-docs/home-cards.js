@@ -157,7 +157,7 @@ function same(one, other) {
 // one with no goal known, whose own name is the title then. A line is there only when something said it: what the agent
 // reports now, red or orange when that's what stops it, and what it finished last. One that ended has just the last, unless it did
 // something else since.
-export function saysOf(t, agent, grouped = false) {
+export function saysOf(t, agent, grouped = false, usual = null) {
   const { state, says, finished, folder } = agent,
     { lead: name, quiet, isTurned } = namesOf(agent.name, agent.address),
     goal = goalOf(agent),
@@ -168,7 +168,7 @@ export function saysOf(t, agent, grouped = false) {
     own = goal ? task : [task, agent.name, project].some((one) => same(place, one)) ? "" : place,
     by = !isTurned && quiet,
     // Who does it, after what it's called, and where.
-    who = [by, !grouped && (project ? `in ${project}` : placeOf(project))].filter(Boolean).join(" "),
+    who = [by, !grouped && placeOf(project, false, usual)].filter(Boolean).join(" "),
     over = [own, who].filter(Boolean).join(" "),
     doing = says ?? (state === "blocked" ? "Needs an answer" : null),
     told = finished && !same(finished.title, says),
@@ -231,7 +231,7 @@ const TIMED_AT = 240;
 // have about half the card, so what it does now can take two lines, and what it's for (`words`) a third when that needs only one. `timed` says
 // whether one of the lines has its time.
 function laidOut(t, agent, view, width, grouped) {
-  const says = saysOf(t, agent, grouped),
+  const says = saysOf(t, agent, grouped, view.usual),
     picture = width >= PICTURE_AT ? view.pictures.framed(t, agent, "small", PICTURE) : null;
   const room = width - 2 * AGENT_X - (picture ? picture.wide + PICTURE_GAP : 0),
     long = says.lines.length > 0 && wordLines(says.lines[0].words, TEXT, room, 2).length > 1;

@@ -4979,6 +4979,10 @@ test("with two projects on the go a card and an agent each say theirs, and with 
     ),
   });
   assert.doesNotMatch(text(alone.draw()), /in billing/);
+  alone.show("agents");
+  assert.doesNotMatch(text(alone.at("face-export")), /in billing/);
+  alone.click("agents-view-steps");
+  assert.doesNotMatch(text(alone.at("work-export")), /in billing/);
 });
 
 test("with one project shown, a request whose card is another's is listed and counted, and one just answered is neither", async () => {
@@ -5386,7 +5390,7 @@ test("Project sorts both ways, keeping attention first and unknown projects last
   assert.match(text(page.at("work-notes")), /Everyday/);
 });
 
-test("Agents keeps the most common project visible, including beside long session names", async () => {
+test("Cards and Steps omit the usual project, while Table keeps it beside long session names", async () => {
   const names = ["a", "b", "c", "d", "export"],
     page = await mod({
       page: "agents",
@@ -5398,12 +5402,10 @@ test("Agents keeps the most common project visible, including beside long sessio
     });
   for (const view of ["cards", "steps", "table"]) {
     page.click(`agents-view-${view}`);
-    for (const name of names)
-      assert.match(
-        text(page.at(`${view === "cards" ? "face" : "work"}-${name}`)),
-        name === "export" ? /billing/ : /shop/,
-        view,
-      );
+    const row = (name) => page.at(`${view === "cards" ? "face" : "work"}-${name}`);
+    assert.match(text(row("export")), /billing/, view);
+    for (const name of names.slice(0, -1)) assert.equal(text(row(name)).includes("shop"), view === "table", view);
+    if (view === "steps") assert.ok(page.at("name-a").tipLayer);
   }
   page.docs.width = 380;
   assert.equal(page.at("agents-sort-project"), null);
