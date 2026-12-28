@@ -3397,15 +3397,8 @@ export class Inbox {
       (words) => !twoLines(`${TITLE} ${open} ${words}`, TEXT, room).rest,
     );
     if (!label) return null;
-    // As wide for any number of two digits, so one more or less moves nothing.
-    const px =
-      Math.ceil(
-        textPx(
-          label.replace(/\d+/, (n) => "0".repeat(Math.max(2, n.length))),
-          TEXT,
-        ),
-      ) +
-      2 * SEND_X;
+    // As wide as its words with any digits, so one more or less moves nothing until it has another digit. Room kept for one it doesn't have was a gap.
+    const px = Math.ceil(textPx(label.replace(/\d/g, "0"), TEXT)) + 2 * SEND_X;
     return {
       px,
       el: this.headButton(t, "go-through", label, () => {
@@ -3413,6 +3406,7 @@ export class Inbox {
         openTour();
       })
         .w(px)
+        .justify_center()
         .map(
           tipOn(t, "go-through", {
             title: "One question at a time",

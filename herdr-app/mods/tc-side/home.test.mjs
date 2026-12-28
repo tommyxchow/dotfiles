@@ -3145,7 +3145,7 @@ test("three questions or more with no pick have a button that goes through them,
         side.inbox.asOf = { at: Date.now(), answers };
         return side.inbox.tour(theme(), groups, many, 400);
       };
-      return { side, groups, says: () => (button() ? text(button().el) : null) };
+      return { side, groups, button, says: () => (button() ? text(button().el) : null) };
     };
   assert.equal((await says(2)).says(), null);
   const four = await says(4),
@@ -3154,6 +3154,8 @@ test("three questions or more with no pick have a button that goes through them,
         group.asks.filter(({ id }) => id === n).forEach((ask) => four.side.inbox.answering.pick(group, ask, "a")),
       );
   assert.equal(four.says(), "Go through 4");
+  const { textPx } = await loadMod("../shared/lines.js");
+  assert.equal(four.button().px, Math.ceil(textPx("Go through 0", 13)) + 18, "no room is kept for a second digit");
   pick("1");
   assert.equal(four.says(), "Go through 4");
   pick("2");
