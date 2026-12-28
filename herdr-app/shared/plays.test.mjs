@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findAll, host, kids, loadMod, style, theme } from "../test/fake-host.mjs";
+import { findAll, host, kids, loadMod, style, text, theme } from "../test/fake-host.mjs";
 
 const { div } = await import("gpui-kit"),
   { Plays, agentIcon, rowIcon } = await loadMod("../shared/plays.js"),
@@ -376,6 +376,18 @@ test("the same icon leads an agent's row and its card, with its move in it, and 
     agentIcon(t, null, { state: "working" }, () => null),
     null,
   );
+});
+
+test("the card that opens says which dog it is, and the one on a page says Dog", async () => {
+  const { cardFacts, cardHead } = await loadMod("../shared/agent-card.js"),
+    { breedAt } = await loadMod("../shared/who.js"),
+    app = { icon: "icons/claude.svg", name: "Claude Code", agent: true };
+  host.reset({ shared: { "tc.side.worn": { t9: "dog" } } });
+  const facts = () =>
+      cardFacts(t, { address: "t9", name: "nav-flicker", app, state: "working", since: 1 }, null, () => null),
+    says = (picks) => text(cardHead(theme(), facts(), picks));
+  assert.ok(says(true).includes(breedAt("t9")), says(true));
+  assert.match(says(false), /Dog/);
 });
 
 // Tommy, 12/26: "New animal on the tooltip now looks kind of too big ... I did like that gutter we had before".

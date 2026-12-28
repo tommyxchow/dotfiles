@@ -4,12 +4,13 @@
 // To change what one does, change its line. Its large self on Home has its own in shared/animal-moves.js.
 
 import { frameOf } from "./shared/animal-moves.js";
+import { inCoats } from "./shared/worn.js";
 
 const [A, B] = ["works", "works-b"],
   run = [A, [B, 2], [A, 4], [B, 5], [`${A}-left`, 4], [`${B}-left`, 2], `${A}-left`, "stands", "stands", "stands"],
   now = (a, b, n = 1) => Array.from({ length: n }, () => [a, b]).flat();
 // At its work, over and over. One at rest is as in the first of them.
-export const MOVES = {
+export const MOVES = inCoats({
   // Prowls, there and back.
   tiger: {
     ms: 280,
@@ -71,9 +72,9 @@ export const MOVES = {
   },
   monkey: { ms: 280, goes: [A, A, B, B] }, // Sits in its hot spring.
   turtle: { ms: 280, goes: [A, "stands", B, B, "stands", "stands"] }, // Rows with its flippers.
-};
+});
 // What some do now and then in place of that.
-const OWN = {
+const OWN = inCoats({
   // Chases its tail.
   dog: {
     ms: 140,
@@ -98,7 +99,7 @@ const OWN = {
       ...[["stands-left", 12], ["steps-left", 9], ["stands-left", 6], ["steps-left", 3], "stands-left"],
     ],
   },
-};
+});
 // What any of them does once: glad that its work is done, and stretching as it wakes for more.
 const ONCE = {
   joy: { ms: 140, goes: [...now("faces", ["faces", 0, 2], 2), ["faces", 0, 1], ...Array(5).fill("faces")] },

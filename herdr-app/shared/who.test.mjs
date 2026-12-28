@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { host, loadMod } from "../test/fake-host.mjs";
 
-const { WORN } = await loadMod("../shared/worn.js"),
+const { WORN, breedOf } = await loadMod("../shared/worn.js"),
   { plainly } = await loadMod("../shared/titles.js"),
   { called, toldAs } = await loadMod("../shared/hq.js"),
-  { besides, dressedAs, namesOf, putFirst, wearsAt, whoIs, wornIn } = await loadMod("../shared/who.js"),
+  { besides, breedAt, dressedAs, namesOf, putFirst, wearsAt, whoIs, wornIn } = await loadMod("../shared/who.js"),
   agent = { name: "Claude Code", key: "claude", agent: true },
   here = (...terminals) => {
     host.state.terminals = terminals.map((k) => ({ state: "live", program: agent, labels: {}, ...k }));
@@ -74,6 +74,15 @@ test("one the sidebar wrote down before the animals has its animal at once", () 
   host.state.shared = { [WORN]: { t1: "scarf" } };
   assert.equal(whoIs("t1"), "Wolf");
   assert.equal(dressedAs(agent, "t1").wears, "wolf");
+});
+
+test("a dog is Dog in every list and says its breed on its card, and one written down as a dog long ago has a coat too", () => {
+  here({ address: "t1", name: "calm-antivirus" });
+  host.state.shared = { [WORN]: { t1: "headphones" } };
+  assert.equal(whoIs("t1"), "Dog");
+  assert.match(breedAt("t1"), /^(Golden retriever|American Eskimo|Border collie)$/);
+  assert.equal(breedAt("t1"), breedOf(wearsAt("t1")));
+  assert.equal(breedAt("gone"), null);
 });
 
 test("HQ is a dragon and has no character's name, also when it was somebody before it said it's HQ", () => {

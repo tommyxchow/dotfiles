@@ -14,7 +14,7 @@ const { NEEDS, WORK } = await loadMod("../shared/home-data.js"),
   { HQ_WEARS } = await import("../../shared/worn.js"),
   { plainly } = await import("../../shared/titles.js"),
   { putFirst } = await loadMod("../shared/who.js"),
-  { THINGS, WORN } = await loadMod("../shared/worn.js"),
+  { LOOKS, WORN } = await loadMod("../shared/worn.js"),
   { laidIn, lineOf, standsAt } = await loadMod("tc-docs/home-hq.js"),
   { MARKS, land } = await loadMod("tc-docs/home-land.js"),
   { LAND_PICTURES, PONDS } = await import("../../shared/sky.js"),
@@ -776,7 +776,7 @@ test("HQ and an eagle at work are in the air with their shadow on the ground, an
 test("whoever swims is in a pond of its own, one of the shore stands beside one, and nobody else has water", async () => {
   const swims = ["dolphin", "whale", "narwhal", "octopus", "turtle"],
     shore = ["penguin", "seal"];
-  for (const wears of THINGS) {
+  for (const wears of LOOKS) {
     const page = await home([agent("one", "working", { wears })]),
       water = findAll(page.at("agents-land"), (n) => n.kind === "image" && /\/pond-/.test(n.arg)).slice(1), // The first is the boat's.
       kinds = new Set(water.map((one) => one.arg.match(/pond-(\w+)/)[1]));

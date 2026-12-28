@@ -1,7 +1,22 @@
 // Tests for worn.js. Run: node --test herdr-app/shared/worn.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { COMMON, CREW, HQ_WEARS, THINGS, characterOf, isAnimal, labelOf, thingOf, wornBy } from "./worn.js";
+import {
+  COATS,
+  COMMON,
+  CREW,
+  HQ_WEARS,
+  LOOKS,
+  THINGS,
+  breedOf,
+  characterOf,
+  coatOf,
+  inCoats,
+  isAnimal,
+  labelOf,
+  thingOf,
+  wornBy,
+} from "./worn.js";
 
 const agents = (...names) => names.map((name, i) => ({ address: `t-${name}`, name, born: i })),
   many = (n) => agents(...Array.from({ length: n }, (_, i) => `job-${i}`)),
@@ -30,6 +45,39 @@ test("no two characters share a name, before or now, or could be typed for each 
     assert.equal(characterOf(thingOf(name)), name);
     assert.equal(thingOf(labelOf(name.toLowerCase())), name.toLowerCase());
   }
+});
+
+test("a dog and a cat have a coat for life, the usual one about half the time, and are still Dog and Cat", () => {
+  assert.equal(coatOf("wolf", "t1"), "wolf");
+  assert.equal(coatOf(null, "t1"), null);
+  for (const [thing, coats] of Object.entries(COATS)) {
+    const seen = new Map();
+    for (let i = 0; i < 4000; i++) {
+      const look = coatOf(thing, `term-${i.toString(36)}`);
+      assert.equal(coatOf(thing, `term-${i.toString(36)}`), look, "the same each time it's asked");
+      seen.set(look, (seen.get(look) ?? 0) + 1);
+    }
+    assert.deepEqual([...seen.keys()].sort(), coats.map(({ look }) => look).sort());
+    for (const [i, { look, says }] of coats.entries()) {
+      const part = seen.get(look) / 4000;
+      assert.ok(Math.abs(part - (i ? 0.25 : 0.5)) < 0.05, `${look}: ${part}`);
+      assert.deepEqual([characterOf(look), breedOf(look)], [characterOf(thing), says]);
+      assert.ok(isAnimal(look) && LOOKS.includes(look));
+    }
+  }
+  assert.deepEqual([breedOf("wolf"), breedOf(HQ_WEARS), breedOf(null)], ["Wolf", null, null]);
+  assert.ok(
+    Object.values(wornBy(many(THINGS.length))).every((thing) => THINGS.includes(thing)),
+    "none is written down",
+  );
+});
+
+test("a table by animal has a line for each coat, its own where it has one", () => {
+  const its = inCoats({ wolf: 1, dog: 2, collie: 3, "cat-looks": 4 });
+  assert.deepEqual(its, {
+    ...{ wolf: 1, dog: 2, eskimo: 2, collie: 3 },
+    ...{ "cat-looks": 4, "blackcat-looks": 4, "whitecat-looks": 4 },
+  });
 });
 
 test("no two are ever the same one, a common one or a rare one is never missing while the other is free, and past the last there's none", () => {

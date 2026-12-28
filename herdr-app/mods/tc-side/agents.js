@@ -65,7 +65,7 @@ import { nameRed, whoWords } from "./shared/names.js";
 import { goalOf } from "./work.js";
 import { dressedAs, isNameFirst, namesOf, wearsAt, whoIs } from "./shared/who.js";
 import { hasMark } from "./shared/program-mark.js";
-import { LABEL, WORN, labelOf, wornBy } from "./shared/worn.js";
+import { LABEL, WORN, coatOf, labelOf, wornBy } from "./shared/worn.js";
 import { beingRedone } from "./answering.js";
 import { CalmOrder } from "./calm-order.js";
 import { Nods } from "./nods.js";
@@ -1273,7 +1273,7 @@ export class AgentList {
   // each asks for the same list and so has the same answer.
   dressed(all) {
     const worn = this.wornBy(all);
-    return all.map((agent) => ({ ...agent, wears: worn[agent.address] ?? null }));
+    return all.map((agent) => ({ ...agent, wears: coatOf(worn[agent.address], agent.address) }));
   }
   // The sessions in the cloud are among them (`elsewhere`, set in main.js), so no agent here is ever the same one as any of those.
   wornBy(all) {

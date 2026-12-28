@@ -8,11 +8,11 @@ const { AT_SEA, OFTEN, Roam, SMALL, SPOTS, landIn, spotsIn } = await loadMod("tc
   { asideIn, cellsIn } = await loadMod("tc-side/town-scene.js"),
   { LAND, ROAD, SEA, groundAt } = await loadMod("tc-side/town-bay.js"),
   { SIZES } = await import("../../shared/town-sizes.js"),
-  { HQ_WEARS, THINGS, isFlying } = await import("../../shared/worn.js");
+  { HQ_WEARS, LOOKS, isFlying } = await import("../../shared/worn.js");
 const WIDTHS = [240, 300, 368, 440, 576, 760],
   ROOM = 24, // What the pointer has to hit, at least.
   EDGE = 8;
-const pet = (address, more = {}) => ({ address, state: "working", wears: THINGS[Number(address.slice(1))], ...more });
+const pet = (address, more = {}) => ({ address, state: "working", wears: LOOKS[Number(address.slice(1))], ...more });
 const crew = (n = 6) => [
   { address: "hq", hq: true, state: "idle", wears: HQ_WEARS },
   ...Array.from({ length: n }, (_, i) => pet(`a${i}`)),
@@ -251,7 +251,7 @@ test("one that sleeps, speaks or is pointed at stays, and one at work goes more 
 });
 
 test("each has a trick of its own that ends where it began, one glad moment as its work is done, and a stretch as it wakes", () => {
-  for (const wears of THINGS) {
+  for (const wears of LOOKS) {
     let [i, ms] = [0, 0];
     for (let now; (now = trickAt(wears, i)); i++) {
       ms += trickOf(wears).ms;
@@ -261,11 +261,11 @@ test("each has a trick of its own that ends where it began, one glad moment as i
     assert.ok(ms >= 500 && ms <= 3400, `${wears}: ${ms}`);
     assert.ok(trickAt(wears, i - 1).on <= 1 && trickAt(wears, i - 1).up === 0, wears);
   }
-  assert.deepEqual(THINGS.filter(goesFar), ["tiger", "rhino"], "the others need no more room than they have");
+  assert.deepEqual(LOOKS.filter(goesFar), ["tiger", "rhino"], "the others need no more room than they have");
   const { roam, lives, ends } = roaming();
   // Two at once are glad one after the other, and each once.
   for (const address of ["a5", "a2"]) roam.due.push({ address, what: "joy", at: 0 });
-  for (const wears of ["bear", THINGS[2]]) {
+  for (const wears of ["bear", LOOKS[2]]) {
     assert.ok(lives(1000));
     assert.equal(roam.trick.wears, wears);
     const { up } = roam.where(roam.trick.address),

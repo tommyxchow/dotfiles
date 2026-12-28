@@ -6,7 +6,7 @@
 // To change it: SPOTS is the land, SKY the air, OFTEN how much goes on. A walk is a straight line between two drawings, or two or three of them where that would
 // cross the highway (`wayTo`), and whoever is further back is drawn first. No Herdr imports, so Node can test it.
 
-import { HQ_WEARS, isAnimal, isFlying } from "./shared/worn.js";
+import { HQ_WEARS, animalOf, isAnimal, isFlying } from "./shared/worn.js";
 import { LAND, ROAD, groundAt } from "./town-bay.js";
 import { chance } from "./town.js";
 import { farOf, goesFar, trickAt, trickOf } from "./town-tricks.js";
@@ -59,7 +59,7 @@ export const SMALL = new Set(["fox", "cat", "raccoon", "koala", "monkey", "dog",
 const livesAt = (pet, { isSea = false, isHill = false, wears = null }) =>
   isFlying(pet) || wears
     ? isFlying(pet) && wears === pet.wears
-    : isSea === AT_SEA.has(pet.wears) && (!isHill || SMALL.has(pet.wears));
+    : isSea === AT_SEA.has(pet.wears) && (!isHill || SMALL.has(animalOf(pet.wears)));
 // One that has a place of its own out there, and isn't in the row while there's room.
 const belongs = (pet) => isFlying(pet) || AT_SEA.has(pet.wears);
 const isHere = ({ wears }) => isAnimal(wears) || wears === HQ_WEARS;

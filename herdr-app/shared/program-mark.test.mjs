@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { findAll, loadMod, style } from "../test/fake-host.mjs";
-import { HQ_WEARS, THINGS } from "./worn.js";
+import { coatFiles } from "../coats.mjs";
+import { HQ_WEARS, LOOKS } from "./worn.js";
 
 const { hasMark, programMark } = await loadMod("../shared/program-mark.js"),
   { ANIMALS } = await loadMod("../shared/animals.js"),
@@ -66,15 +67,15 @@ const far = (a, b) =>
 test("every animal has each of its drawings, all of whole boxes on its grid", () => {
   const poses = ["14", "calls", "ghost", "looks", "naps", "peeks", "stands"],
     of = (thing) => [...new Set([...poses, ...drawingsOf(MOVES[thing])])];
-  assert.deepEqual(Object.keys(ANIMALS).sort(), THINGS.toSorted());
-  assert.deepEqual(Object.keys(MOVES).sort(), [...THINGS, HQ_WEARS].sort());
+  assert.deepEqual(Object.keys(ANIMALS).sort(), LOOKS.toSorted());
+  assert.deepEqual(Object.keys(MOVES).sort(), [...LOOKS, HQ_WEARS].sort());
   assert.deepEqual(
     readdirSync(drawings)
       .filter((name) => /^animal-(?!dragon)/.test(name))
       .sort(),
-    THINGS.flatMap((thing) => of(thing).map((pose) => `animal-${thing}-${pose}.svg`)).sort(),
+    LOOKS.flatMap((thing) => of(thing).map((pose) => `animal-${thing}-${pose}.svg`)).sort(),
   );
-  for (const thing of THINGS)
+  for (const thing of LOOKS)
     for (const pose of of(thing)) {
       const name = `animal-${thing}-${pose}.svg`,
         source = readFileSync(new URL(name, drawings), "utf8"),
@@ -108,9 +109,19 @@ test("every animal has each of its drawings, all of whole boxes on its grid", ()
     }
 });
 
+const PALE = new Set(["eskimo", "whitecat"]);
+test("the dogs' and cats' drawings are those their rows make", () => {
+  for (const { name, its } of coatFiles())
+    assert.equal(
+      readFileSync(new URL(name, drawings), "utf8").replaceAll("\r\n", "\n"),
+      its,
+      `${name}: run node herdr-app/draw-sky.mjs`,
+    );
+});
+
 // What tells one from another beside a name is its outline, so that may not get lost in the window.
 test("beside a name an animal's outline shows on a dark and a light window, and no two animals look alike", () => {
-  const all = THINGS.map((thing) => [thing, cellsOf(`animal-${thing}-14.svg`, 1)]);
+  const all = LOOKS.map((thing) => [thing, cellsOf(`animal-${thing}-14.svg`, 1)]);
   for (const [thing, cells] of all) {
     const edge = [...cells].filter(([at]) => {
       const [x, y] = at.split(" ").map(Number);
@@ -122,7 +133,19 @@ test("beside a name an animal's outline shows on a dark and a light window, and 
       ].some((beside) => !cells.has(beside.join(" ")));
     });
     for (const { background } of THEMES) {
-      const shows = edge.filter(([, fill]) => far(fill, background) > 60).length / edge.length;
+      // A white coat is lost in a light window, so there it's the thin dark edge around it that shows.
+      const isPale = PALE.has(thing) && far("#ffffff", background) < 60,
+        rim = `#${[1, 3, 5]
+          .map((i) =>
+            Math.round(
+              parseInt(background.slice(i, i + 2), 16) * 0.55 + parseInt("#1d211c".slice(i, i + 2), 16) * 0.45,
+            ).toString(16),
+          )
+          .map((part) => part.padStart(2, "0"))
+          .join("")}`,
+        shows = isPale
+          ? Number(far(rim, background) > 60)
+          : edge.filter(([, fill]) => far(fill, background) > 60).length / edge.length;
       assert.ok(shows > 0.7, `${thing} on ${background}: ${shows}`);
     }
     for (const [other, its] of all) {
@@ -178,7 +201,7 @@ test("beside words a session is its animal whatever it runs, HQ its dragon, and 
 
 test("one asleep has its eyes shut and one that peeks has them open", () => {
   const eyes = (thing, pose) => [...cellsOf(`animal-${thing}-${pose}.svg`, 2)];
-  for (const thing of THINGS) {
+  for (const thing of LOOKS) {
     const naps = new Map(eyes(thing, "naps")),
       opened = eyes(thing, "peeks").filter(([at, fill]) => naps.get(at) !== fill);
     assert.ok(

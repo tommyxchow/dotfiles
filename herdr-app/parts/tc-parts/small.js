@@ -19,7 +19,7 @@ import { copyMark } from "./shared/select.js";
 import { named } from "./shared/session-line.js";
 import { STATUS_PX, stepLine } from "./shared/steps-view.js";
 import { WORK_STATES, stateMark, stepState } from "./shared/work-states.js";
-import { HQ_WEARS, THINGS, characterOf } from "./shared/worn.js";
+import { HQ_WEARS, LOOKS, breedOf } from "./shared/worn.js";
 
 const none = () => {};
 const one = (says, w, h, draw) => ({ says, w, h, draw });
@@ -88,7 +88,7 @@ export const SMALL_THINGS = {
     one("Copy", 28, 28, (t) => h_flex().children(copyMark(t, "z-copy", ""))),
   ],
   // Every one of them, so two that look alike at this size show.
-  Characters: [...THINGS.map((thing) => [characterOf(thing), CLAUDE, thing]), ["HQ", CLAUDE, HQ_WEARS]].map(
+  Characters: [...LOOKS.map((thing) => [breedOf(thing), CLAUDE, thing]), ["HQ", CLAUDE, HQ_WEARS]].map(
     ([says, app, wears]) => one(says, 20, 20, (t) => programMark({ ...app, wears }, ICON, t.foreground)),
   ),
   "Agent rows": [
@@ -102,9 +102,9 @@ export const SMALL_THINGS = {
     one(says, 24, 24, (t) => rowAnimal(t, { ...CLAUDE, wears: "dog" }, { state, sleeps })),
   ),
   // And as large as on Home and the hills, each on the square it stands in, and one of them in all it does.
-  Animals: THINGS.map((thing) => stood(characterOf(thing), thing, "stands")),
+  Animals: LOOKS.map((thing) => stood(breedOf(thing), thing, "stands")),
   "Animals at work": [
-    ...THINGS.map((thing) => stood(characterOf(thing), thing, "works")),
+    ...LOOKS.map((thing) => stood(breedOf(thing), thing, "works")),
     stood("Looks round", "lion", "looks"),
     stood("Asleep", "lion", "nap"),
     stood("One eye open", "lion", "peek"),

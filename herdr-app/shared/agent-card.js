@@ -33,7 +33,7 @@ import { opened, stateColor, stateMark, stateName, stateWords, stepState, timeSa
 import { pretty } from "./pretty.js";
 import { lookOf } from "./look.js";
 import { taskWords, whoWords } from "./names.js";
-import { besides, dressedAs, namesOf } from "./who.js";
+import { besides, breedAt, dressedAs, namesOf } from "./who.js";
 
 // `LEAD` is the size of what an agent is for, a step over the words around it, and `LINE` how tall a line of a card's words is.
 export const LINE = LINE_HIGH;
@@ -129,7 +129,11 @@ export function cardHead(
   const goal = goalOf({ task, name }),
     column = icon ? COLUMN : 0,
     { lead, quiet, isTurned } = namesOf(name, id),
-    beside = besides(isTurned ? null : quiet, picks ? projectOf({ address: id, name }) : null, true),
+    beside = besides(
+      isTurned ? null : picks ? breedAt(id) : quiet,
+      picks ? projectOf({ address: id, name }) : null,
+      true,
+    ),
     under = isTurned ? (goal ?? quiet) : goal,
     words = (what, said, color) => (picks ? selectable(`card-${what}-${id}`, said, color) : pretty(said));
   return v_flex()

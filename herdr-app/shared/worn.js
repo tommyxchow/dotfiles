@@ -47,7 +47,45 @@ const RARELY = 8, // One new agent in so many is a rare guest,
   AGAIN = 4; // and none is one of the last so many that left, while there's another.
 // Each by its animal in small letters, as an agent's `wears` and its label have it.
 export const THINGS = CREW.map(({ name }) => name.toLowerCase());
-export const isAnimal = (thing) => THINGS.includes(thing);
+// A dog and a cat come in a few coats, and each keeps its own for life: it's worked out from the agent's address, so nothing is written down, and one from
+// before there were any has one too. The usual one comes first and about half the time. What an agent `wears` names its drawings, so it's "collie" there, while
+// what's written down and its label say "dog". `says` is for its card, and everywhere else it's Dog or Cat.
+export const COATS = {
+  dog: [
+    { look: "dog", says: "Golden retriever" },
+    { look: "eskimo", says: "American Eskimo" },
+    { look: "collie", says: "Border collie" },
+  ],
+  cat: [
+    { look: "cat", says: "Orange cat" },
+    { look: "blackcat", says: "Black cat" },
+    { look: "whitecat", says: "White cat" },
+  ],
+};
+// Every animal in each of its coats, by the name of its drawings.
+export const LOOKS = THINGS.flatMap((thing) => COATS[thing]?.map(({ look }) => look) ?? [thing]);
+const ANIMAL_OF = new Map(
+  THINGS.flatMap((thing) => (COATS[thing] ?? [{ look: thing }]).map(({ look }) => [look, thing])),
+);
+export const isAnimal = (look) => ANIMAL_OF.has(look);
+export const animalOf = (look) => ANIMAL_OF.get(look) ?? null;
+// A `table` by animal, or by animal and drawing as "cat-looks", with a line for each coat too: its own where it has one, or else the animal's.
+export const inCoats = (table) => ({
+  ...Object.fromEntries(
+    Object.entries(table).flatMap(([key, its]) => {
+      const [thing, ...rest] = key.split("-");
+      return (COATS[thing] ?? []).map(({ look }) => [[look, ...rest].join("-"), its]);
+    }),
+  ),
+  ...table,
+});
+// The coat the agent at `address` has as `thing`, or that thing itself where it has none.
+export function coatOf(thing, address) {
+  const coats = COATS[thing];
+  if (!coats) return thing ?? null;
+  const roll = parseInt(hash(`coat ${address}`), 36);
+  return (roll % 2 ? coats[0] : coats[1 + (Math.floor(roll / 2) % (coats.length - 1))]).look;
+}
 // HQ is none of them, so what it is stays out of that list: the dragon of the Chinese zodiac, long and
 // without wings.
 export const HQ_WEARS = "dragon";
@@ -59,7 +97,9 @@ export const isDrawn = (thing) => isAnimal(thing) || thing === HQ_WEARS;
 // Its character is on its terminal too, as this label with the name in small letters, so `hc ls --label tc.character=wolf` finds it, and it
 // has the same one after Herdr starts again.
 export const LABEL = "tc.character";
-export const characterOf = (thing) => CREW[THINGS.indexOf(thing)]?.name ?? null;
+export const characterOf = (look) => CREW[THINGS.indexOf(animalOf(look))]?.name ?? null;
+// The same with its coat, "Border collie", where it has one.
+export const breedOf = (look) => COATS[animalOf(look)]?.find((coat) => coat.look === look).says ?? characterOf(look);
 export const labelOf = (thing) => (isAnimal(thing) ? thing : null);
 export const thingOf = (label) =>
   THINGS[CREW.findIndex(({ was }, i) => [THINGS[i], ...was].includes(label?.toLowerCase()))] ?? null;

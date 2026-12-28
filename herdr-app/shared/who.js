@@ -7,17 +7,23 @@
 import { called, isHq } from "./hq.js";
 import { inProject } from "./projects.js";
 import { read, terminals, write } from "./one-read.js";
-import { HQ_WEARS, WORN, characterOf, thingOf } from "./worn.js";
+import { HQ_WEARS, WORN, breedOf, characterOf, coatOf, thingOf } from "./worn.js";
 
 const NAME_FIRST = "tc.names.first";
 export const isNameFirst = () => Boolean(read(NAME_FIRST));
 export const putFirst = (first) => write(NAME_FIRST, first);
 
-// What a session is, "wolf", or HQ its dragon, and "Wolf" for who that is, or null for one that isn't any of them: HQ, one past the last animal, and
+// What a session is, "wolf", or "collie" for a dog with that coat, or HQ its dragon, and "Wolf" or "Dog" for who that is, or null for one that isn't any of them: HQ, one past the last animal, and
 // one that has closed. HQ runs like any other session for a moment before it says it's HQ, so what's written down can still have it as one of them.
 export const wearsAt = (address) =>
-  !address ? null : isHq(terminals().find((k) => k.address === address)) ? HQ_WEARS : thingOf(read(WORN)?.[address]);
+  !address
+    ? null
+    : isHq(terminals().find((k) => k.address === address))
+      ? HQ_WEARS
+      : coatOf(thingOf(read(WORN)?.[address]), address);
 export const whoIs = (address) => characterOf(wearsAt(address));
+// The same for its card, where a dog is "Border collie".
+export const breedAt = (address) => breedOf(wearsAt(address));
 
 // Its program with which animal it is, for the picture beside its name (program-mark.js), so a session has one wherever it's named. What's past is
 // told with the plain one, as in Activity: a character has many tasks over time.

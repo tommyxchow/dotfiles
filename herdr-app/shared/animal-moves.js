@@ -7,7 +7,9 @@
 //
 // To change what one does, change its line. A new drawing is on the grid animals.js has, in the water for one that lives there.
 
-export const MOVES = {
+import { inCoats } from "./worn.js";
+
+export const MOVES = inCoats({
   // Prowls low, there and back.
   tiger: {
     ms: 280,
@@ -116,7 +118,7 @@ export const MOVES = {
   turtle: { ms: 280, goes: ["strokes", "stands", "sweeps", "sweeps", "stands", "stands"] },
   // HQ's: a wave goes along its body, and it rises and sinks a little like a cloud.
   dragon: { ms: 280, goes: Array.from({ length: 8 }, (_, i) => rippling("right", i)) },
-};
+});
 // The dragon at the `i`th step of that wave, as it looks that way. `lookOf` is the way it looks in such a drawing.
 export function rippling(look, i) {
   return [`${look}${["", "-b", "-c", "-d"][i % 4]}`, 0, [0, 0, 1, 1, 1, 1, 0, 0][i % 8]];

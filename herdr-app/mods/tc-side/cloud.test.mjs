@@ -160,7 +160,7 @@ test("another system's has the cloud's icon and never Claude's name", async () =
 });
 
 test("each is an animal of its own among the agents, which it keeps through a restart, and no agent is ever the same one", async () => {
-  const { THINGS, WORN } = await loadMod("../shared/worn.js"),
+  const { THINGS, WORN, coatOf } = await loadMod("../shared/worn.js"),
     agents = Array.from({ length: 6 }, (_, i) => ({
       address: `t${i}`,
       status: "working",
@@ -186,7 +186,7 @@ test("each is an animal of its own among the agents, which it keeps through a re
   assert.ok(!("cloud-session_box" in was), "one of another system's keeps its list's own mark");
   assert.deepEqual(
     here.map((id) => mark(first.row, id.slice("cloud-session_".length))[0]),
-    here.map((id) => was[id]),
+    here.map((id) => coatOf(was[id], id)),
   );
   assert.deepEqual(mark(first.row, "box"), []);
   assert.ok(Object.values(was).every((thing) => THINGS.includes(thing)));

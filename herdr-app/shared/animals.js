@@ -12,11 +12,12 @@ import { div, image } from "gpui-kit";
 import { lookOf, stillOf } from "./animal-moves.js";
 import { HEAD } from "./holidays.js";
 import { CELL as HILL, measured, petOf } from "./town-pets.js";
+import { inCoats } from "./worn.js";
 
 // How many cells `tall` it stands, how many `low`er it lies, where a day's hat sits, as the middle of its head and how far down that starts, and how far
 // in its `back` or tail begins, up where the sign of one that needs you stands. `works` is how tall it is at work, where that's more, one that `swims`
 // has its patch of water in the last rows of each drawing, and one of the `shore` has none and stands beside it where there's land (`waterOf`).
-export const ANIMALS = {
+export const ANIMALS = inCoats({
   tiger: { tall: 13, low: 7, head: [13.5, 1], back: 1 },
   lion: { tall: 13, low: 3, head: [11.5, 0], works: 14 },
   elephant: { tall: 13, low: 3, head: [11, 0], works: 15 },
@@ -25,7 +26,9 @@ export const ANIMALS = {
   bear: { tall: 13, low: 4, head: [13, 0], back: 1, works: 15 },
   wolf: { tall: 14, low: 5, head: [12.5, 1], works: 15 },
   gorilla: { tall: 14, low: 3, head: [12, 0], back: 1, works: 15 },
-  dog: { tall: 13, low: 7, head: [12, 0], back: 1 },
+  dog: { tall: 13, low: 7, head: [13, 0] },
+  eskimo: { tall: 15, low: 7, head: [13, 1], back: 1 },
+  collie: { tall: 14, low: 7, head: [12.5, 1] },
   cat: { tall: 13, low: 4, head: [12.5, 1] },
   dolphin: { tall: 8, low: 0, head: [14, 0], back: 4, works: 14, swims: true },
   whale: { tall: 10, low: 2, head: [7.5, 1], back: 1, works: 15, swims: true },
@@ -44,13 +47,13 @@ export const ANIMALS = {
   kangaroo: { tall: 15, low: 3, head: [12.5, 2], back: 4, works: 16 },
   monkey: { tall: 15, low: 4, head: [11.5, 0], back: 1 },
   turtle: { tall: 12, low: 3, head: [15.5, 2], back: 1, works: 13, swims: true },
-};
+});
 // HQ's dragon, longer than any of them, in a square of its own size, 36. It drifts a little over the ground, and each way it looks is there four times
 // (`rippling` in animal-moves.js) for the wave that goes along its body.
 const DRAGON = { tall: 18, low: 0, head: [17.5, 3], back: 0 };
 // Where a hat sits in those of its drawings where its head isn't where it has it standing, from the drawing's own top. One that looks left has it mirrored,
 // and one with its head under water has none on.
-const HEADS = {
+const HEADS = inCoats({
   "tiger-looks": [14.5, 5],
   "tiger-low": [13.5, 9],
   "tiger-creeps": [13.5, 9],
@@ -71,9 +74,15 @@ const HEADS = {
   "gorilla-looks": [13, 3],
   "gorilla-beats": [9, 2],
   "gorilla-calls": [9, 3],
-  "dog-looks": [13, 4],
-  "dog-digs": [13.5, 10],
-  "dog-scoops": [13.5, 10],
+  "dog-looks": [12, 5],
+  "dog-digs": [13, 12],
+  "dog-scoops": [13, 12],
+  "eskimo-looks": [12, 4],
+  "eskimo-digs": [12.5, 11],
+  "eskimo-scoops": [12.5, 11],
+  "collie-looks": [12.5, 5],
+  "collie-digs": [12.5, 12],
+  "collie-scoops": [12.5, 12],
   "cat-looks": [15.5, 5],
   "cat-stalks": [10.5, 10],
   "cat-wiggles": [10.5, 10],
@@ -126,7 +135,7 @@ const HEADS = {
   "turtle-looks": [2.5, 7],
   "turtle-calls": [15.5, 3],
   "turtle-strokes": [15.5, 8],
-};
+});
 // The pond one is at on land (`PONDS` in sky.js), or null. One that swims is that much lower in it, in px.
 export const waterOf = (name) => (ANIMALS[name]?.swims ? "swims" : ANIMALS[name]?.shore ? "shore" : null),
   SINKS = 4;

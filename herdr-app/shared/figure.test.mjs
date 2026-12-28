@@ -6,7 +6,7 @@ import { findAll, loadMod, theme } from "../test/fake-host.mjs";
 
 const { CHARACTERS, asleep, bodyOf, overhead, poseOf, reaches, reporterOf, signAt } = await import("./figure.js"),
   { HOLIDAYS } = await import("./holidays.js"),
-  { HQ_WEARS, THINGS } = await import("./worn.js"),
+  { HQ_WEARS, LOOKS } = await import("./worn.js"),
   { stillOf } = await import("./animal-moves.js"),
   { Motion } = await import("./motion.js"),
   { appIcon } = await import("./app-icon.js"),
@@ -39,7 +39,7 @@ test("an agent is the same animal on Home and on the hills, whatever it does and
   for (const day of DAYS) {
     t.mock.timers.setTime(day.getTime());
     for (const icon of [...Object.keys(CHARACTERS), "icons/agent.svg", null])
-      for (const wears of THINGS)
+      for (const wears of LOOKS)
         for (const state of ["working", "waiting", "blocked", "wrong", "done", "idle", "shipped"]) {
           const agent = { address: "a", name: "nav", app: icon && { icon }, state, wears, since: day - 60 * 60_000 },
             th = new Motion().on(theme(), null),
@@ -110,7 +110,7 @@ test("HQ looks toward whoever reported last, and one that works or rests reports
 
 test("a line of them has room for the tallest at work, with the hat of any day", () => {
   for (const day of [null, ...HOLIDAYS])
-    for (const wears of THINGS) assert.ok(overhead(30, day) >= reaches({ wears }, 30, day), `${wears} ${day?.name}`);
+    for (const wears of LOOKS) assert.ok(overhead(30, day) >= reaches({ wears }, 30, day), `${wears} ${day?.name}`);
   assert.ok(reaches({ wears: "whale" }, 30, null) > reaches({ wears: "tiger" }, 30, null), "its spout counts");
   assert.ok(stillOf("whale") === "spouts");
 });

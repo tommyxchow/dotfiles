@@ -15,7 +15,7 @@ const { HIGH, carsAt, carsOut, fogTimes, mix, oaksFor, outline, scene, sceneOf, 
 const { livelierAt } = await loadMod("tc-side/town-alive.js");
 const { paceAt } = await loadMod("tc-side/town-moves.js");
 const { ROCKET, beatOf, drawnAs, figure, shapesOf } = await loadMod("tc-side/town-crew.js");
-const { HQ_WEARS, THINGS } = await import("../../shared/worn.js"),
+const { HQ_WEARS, LOOKS } = await import("../../shared/worn.js"),
   { HOLIDAYS } = await import("../../shared/holidays.js");
 const { lookOf } = await import("../../shared/animal-moves.js"),
   { MOVES } = await loadMod("tc-side/town-tricks.js"),
@@ -188,7 +188,7 @@ test("whoever stands there stands out from the ground all day long, in every sea
 test("every animal stands out from all the land it's on, by its own colors or by the thin dark edge around it", () => {
   const RIM = "#1d211c",
     PART = 0.45;
-  const edges = THINGS.flatMap((thing) => ["near", "far"].map((size) => [thing, size])).map(([thing, size]) => {
+  const edges = LOOKS.flatMap((thing) => ["near", "far"].map((size) => [thing, size])).map(([thing, size]) => {
     const cells = new Map(),
       source = readFileSync(new URL(`./town-${thing}.svg`, import.meta.url), "utf8");
     assert.ok(source.includes(`fill="${RIM}" opacity="${String(PART).slice(1)}"`), thing);
@@ -673,7 +673,7 @@ test("the miniatures' sheets are those their rows make, and every drawing is who
       its,
       `${name}: run node herdr-app/draw-sky.mjs`,
     );
-  for (const thing of THINGS)
+  for (const thing of LOOKS)
     for (const size of ["near", "far"]) {
       const { stands, ...more } = posesOf(thing, size),
         [least, most] = size === "near" ? [7, 11] : [4, 9];
@@ -683,10 +683,10 @@ test("the miniatures' sheets are those their rows make, and every drawing is who
 });
 
 test("each animal and each thing it does is a drawing of its own, at both sizes", () => {
-  const all = (size, pose) => THINGS.map((thing) => JSON.stringify([posesOf(thing, size)[pose], PETS[thing].ink]));
+  const all = (size, pose) => LOOKS.map((thing) => JSON.stringify([posesOf(thing, size)[pose], PETS[thing].ink]));
   for (const size of ["near", "far"]) {
-    for (const pose of ["stands", "works", "faces"]) assert.equal(new Set(all(size, pose)).size, THINGS.length);
-    for (const thing of THINGS) {
+    for (const pose of ["stands", "works", "faces"]) assert.equal(new Set(all(size, pose)).size, LOOKS.length);
+    for (const thing of LOOKS) {
       const { works, stands, lies, naps, faces, steps } = posesOf(thing, size);
       assert.equal(new Set([works, stands, lies, naps, faces].map(String)).size, 5, `${thing} ${size}`);
       assert.notDeepEqual(steps, stands, thing);
@@ -695,7 +695,7 @@ test("each animal and each thing it does is a drawing of its own, at both sizes"
 });
 
 test("one at work does what only its animal does, whatever its step, and how each stands is told by the animal alone", () => {
-  for (const wears of THINGS) {
+  for (const wears of LOOKS) {
     for (const { id } of STEPS)
       assert.equal(drawn(pet("working", id, { wears })), "works", "the words beside it say which step");
     assert.deepEqual(
@@ -728,7 +728,7 @@ test("on any day each of them has the day's hat on, at both sizes, and none has 
   for (const { on, wears = [], is, name } of HOLIDAYS) {
     const day = Array.from({ length: 366 }, (_, i) => new Date(2027, 0, 1 + i, 12)).find(on);
     t.mock.timers.setTime(day.getTime());
-    for (const one of [...THINGS, HQ_WEARS])
+    for (const one of [...LOOKS, HQ_WEARS])
       for (const size of one === HQ_WEARS ? ["near"] : ["near", "far"]) {
         const files = (as) =>
           findAll({ children: [figure(theme(), { state: "working", wears: one }, as, size)] }, (n) => n.arg).map(
@@ -750,7 +750,7 @@ test("on any day each of them has the day's hat on, at both sizes, and none has 
 });
 
 test("at rest each is as in a still picture, wherever the clock stopped, and it moves by whole cells and never far", () => {
-  for (const wears of THINGS) {
+  for (const wears of LOOKS) {
     const its = pet("working", "build", { wears }),
       seen = new Set();
     assert.equal(beatOf(its, "works", null, 3).as, "works");

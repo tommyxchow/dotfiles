@@ -12,7 +12,7 @@ const { MOVES, frameOf } = await import("./animal-moves.js"),
   { HOLIDAYS } = await import("./holidays.js"),
   { Motion } = await import("./motion.js"),
   { moveOf, rowIcon } = await import("./plays.js"),
-  { HQ_WEARS, THINGS } = await import("./worn.js"),
+  { HQ_WEARS, LOOKS } = await import("./worn.js"),
   { character } = await loadMod("tc-docs/characters.js"),
   { beatOf, drawnAs, figure } = await loadMod("tc-side/town-crew.js"),
   { AT_SEA } = await loadMod("tc-side/town-roam.js"),
@@ -21,9 +21,9 @@ const { MOVES, frameOf } = await import("./animal-moves.js"),
 
 const { posesOf } = await import("../pets.mjs");
 
-const EVERYONE = [...THINGS, HQ_WEARS],
+const EVERYONE = [...LOOKS, HQ_WEARS],
   STATES = ["working", "waiting", "blocked", "wrong", "done", "idle", "shipped"],
-  LOOKS = ["stands", "left", "right", "up"],
+  GAZES = ["stands", "left", "right", "up"],
   // A plain day, and one of each with a hat.
   DAYS = [
     new Date(2027, 5, 9, 12),
@@ -94,7 +94,7 @@ test("on Home every animal has the drawing of each state, awake and asleep, with
 test("every animal has the drawings it goes between at each step it comes to, and as it hops for a long job, on any day", (t) => {
   const cx = { notify() {}, spawn() {}, timer: { after() {} } };
   eachDay(t, (day) => {
-    for (const wears of THINGS) {
+    for (const wears of LOOKS) {
       const motion = new Motion(),
         entries = [];
       const draw = (step) => {
@@ -161,7 +161,7 @@ test("on the hills every animal has each drawing asked for on its sheet, at both
       const hq = wears === HQ_WEARS,
         asked = new Set();
       for (const state of STATES)
-        for (const looks of hq ? LOOKS : [null])
+        for (const looks of hq ? GAZES : [null])
           for (const more of [{}, sleeps()]) {
             const agent = agentOf(wears, state, { ...more, looks }),
               as = drawnAs(agent, poseOf(agent));
@@ -205,7 +205,7 @@ test("the sign beside one on Home that needs you, or whose work went wrong, cove
     CELL = SIZE / 10,
     SIGN = 12,
     FAR = 12; // More than that and it's nobody's. One that sits low has it over its back.
-  for (const wears of THINGS)
+  for (const wears of LOOKS)
     for (const as of ["faces", "sits"]) {
       const at = findAll(animal(wears, as, SIZE), (n) => style(n, "top") !== undefined)[0],
         rows = posesOf(wears, "near")[as],
