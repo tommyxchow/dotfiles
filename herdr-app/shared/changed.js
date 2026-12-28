@@ -7,7 +7,7 @@ import { changesIn, opened } from "./changed-parts.js";
 import { tomorrow } from "./at-rest.js";
 import { openActivity } from "./docs-open.js";
 import { CardParts, CARD_ENDS, CARD_SIDE, CARD_ROOM, WIDTH, STEP } from "./hover-card.js";
-import { fileOf } from "./activity-view.js";
+import { fileOf, linkTo, LINK_PAD } from "./activity-view.js";
 import { imageCopier } from "./doc-images.js";
 import { savedIn, drawnFrom } from "./spot.js";
 import { fitted, drawn, opens } from "./saved-picture.js";
@@ -50,15 +50,15 @@ async function preview(link, cx) {
 }
 
 export function changeCard(t, rows, pictures, close) {
-  const { box, rim } = lookOf(t);
+  const { box, rim, corner } = lookOf(t);
   return v_flex()
     .id("changed-card")
     .w(WIDTH)
-    .max_h(420)
+    .max_h(460)
     .overflow_y_scroll()
     .px(CARD_SIDE - 1)
     .py(CARD_ENDS)
-    .gap(STEP)
+    .gap(2 * STEP)
     .rounded(box)
     .border_1()
     .border_color(rim)
@@ -74,27 +74,36 @@ export function changeCard(t, rows, pictures, close) {
         const images =
           after &&
           [before, after].flatMap((saved, i) => {
-            const image = fitted(t, saved, before ? (CARD_ROOM - STEP) / 2 : CARD_ROOM);
+            const width = before ? (CARD_ROOM - STEP) / 2 : CARD_ROOM;
+            const image = fitted(t, saved, width);
             if (!image) return [];
             return [
-              opens(t, `changed-picture-${number}${i ? "" : "-before"}`, saved, drawn(image), close, {
-                small: true,
-                alt: more || title,
-              }),
+              opens(
+                t,
+                `changed-picture-${number}${i ? "" : "-before"}`,
+                saved,
+                drawn({ ...image, width, high: Math.round((image.high * width) / image.width) }).rounded(corner),
+                close,
+                {
+                  small: true,
+                  alt: more || title,
+                },
+              ),
             ];
           });
-        const activity = div()
-          .id(`changed-activity-${number}`)
-          .flex_none()
-          .cursor_pointer()
-          .text_color(t.muted)
-          .hover((s) => s.text_color(t.foreground))
-          .on_click((_e, cx) => {
-            cx.stop_propagation();
+        const activity = linkTo(
+          t,
+          `changed-activity-${number}`,
+          "Open in Activity",
+          title,
+          (cx) => {
             close(cx);
             openActivity(entry);
-          })
-          .child("Activity");
+          },
+          { quiet: true },
+        )
+          .flex_none()
+          .my(-LINK_PAD);
         return new CardParts({
           top: h_flex()
             .items_start()
@@ -127,7 +136,9 @@ export function changedDot(t, part, { rail = false, list = null } = {}) {
   if (!one) return null;
   const { rows, quiet } = one,
     title = rows[0].title;
-  const look = quiet ? div().size(NEW).flex_none().rounded_full().border_1().border_color(t.muted) : unreadDot(t);
+  const look = quiet
+    ? div().size(NEW).flex_none().rounded_full().border_1().border_color(t.dim).opacity(0.75)
+    : unreadDot(t);
   const id = `changed-${part}${rail ? "-rail" : ""}`,
     owner = t.motion ?? t,
     current = cards.get(owner),

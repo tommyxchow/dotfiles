@@ -123,7 +123,7 @@ test("press, close and reopen the dot without leaving the heading", (test) => {
   assert.match(text(draw()), /Undo stays/);
   toggle(false);
   assert.doesNotMatch(text(draw()), /Undo stays/);
-  assert.equal(style(kids(find(draw(), "changed-inbox"))[0], "border_color"), t.muted, "a hollow dot remains");
+  assert.equal(style(kids(find(draw(), "changed-inbox"))[0], "border_color"), t.dim, "a dim hollow dot remains");
   assert.equal(host.state.shared[SEEN][0].until, five);
   host.state.shared[CHANGED] = changesIn(
     asks,
@@ -134,6 +134,7 @@ test("press, close and reopen the dot without leaving the heading", (test) => {
   toggle(true);
   assert.match(text(draw()), /Undo stays/);
   assert.equal(saidNow["tc.docs.open"], undefined);
+  assert.equal(text(find(draw(), "changed-activity-1")), "Open in Activity");
   find(draw(), "changed-activity-1").handlers.on_click({}, cx);
   assert.equal(saidNow["tc.docs.open"].activity.id, "late");
 });
@@ -204,6 +205,11 @@ test("only a saved close look opens, with the live note as its caption", async (
   assert.equal(find(draw(), "changed-picture-2"), null);
   const picture = find(draw(), "changed-picture-1");
   assert.ok(picture, "the card shows the saved crop");
+  const card = find(draw(), "changed-card");
+  assert.ok(style(card, "gap") > style(kids(card)[0], "gap"));
+  const image = kids(picture)[0];
+  assert.equal(style(image, "w"), style(card, "w") - 2 * (style(card, "px") + 1));
+  assert.ok(style(image, "rounded"));
   picture.handlers.on_click({}, cx);
   assert.equal(host.ran.find(([cmd]) => cmd === "openOverlay")[1].props.alt, more);
 });
