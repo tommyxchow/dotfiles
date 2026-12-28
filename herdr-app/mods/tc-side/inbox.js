@@ -2090,7 +2090,9 @@ export class Inbox {
         // After opening around a draft (or restoring an open list), no single box measured the whole list.
         const { laid } = this.past,
           from = laid.length && laid.every(({ id }) => this.heights.has(id)) ? this.tall(laid) : null;
-        motionOf(t)?.fold(PAST, !open, cx, from);
+        // A full Decided list pushes Agents down nearly 200px. Start slowly so a late first frame
+        // doesn't move it half that distance in one step.
+        motionOf(t)?.fold(PAST, !open, cx, from, false, true);
       }
       // One of those that's open closes with them.
       const { groups, live } = this.answers();

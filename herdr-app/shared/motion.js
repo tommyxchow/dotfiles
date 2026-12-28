@@ -856,6 +856,14 @@ export class Motion {
       later(ms, () => this.folds.delete(id));
       return;
     }
+    // A second press while the slow opening is still making room has nothing to fade out.
+    // Waiting for SHUT's delay would let the list keep growing after that press.
+    if (itself && held?.itself && this.lasts(id) > OPEN_UP_FILL.duration + 3 * NEXT) {
+      const ms = OPEN_UP.duration + 2 * NEXT;
+      this.folds.set(id, { turn, open, tall: 0, up: false, gone: true, moves: OPEN_UP, until: Date.now() + ms });
+      later(ms, () => this.folds.delete(id));
+      return;
+    }
     // From its own height, which it has to be given before it can change.
     const ms = (swaps ? SWAP_MS : SHUTS_MS) + 2 * NEXT,
       until = Date.now() + ms;

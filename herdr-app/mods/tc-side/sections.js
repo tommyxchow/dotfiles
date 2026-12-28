@@ -1262,6 +1262,9 @@ export class Sections {
       .flatMap(({ rows }) => rows.map(({ id }) => id)));
   }
 
+  limit(room) {
+    return this.holding && keptTall(this.holding) + ROW < room ? this.holding : keptLimit(room);
+  }
   // What stays at the list's bottom edge: each heading that is below it, so a section never goes
   // unseen. `above` is how tall the agents are and `room` the list with what is kept under it, so
   // what's kept never changes the answer.
@@ -1279,7 +1282,7 @@ export class Sections {
       headings.unshift(row.section);
     }
     // In a list too short for them all, the ones that come next, and never fewer than one.
-    const most = keptLimit(room);
+    const most = this.limit(room);
     return headings.length <= most
       ? headings
       : all
@@ -1305,7 +1308,7 @@ export class Sections {
       .flex_none()
       .h(keptTall(headings.length) + HEADING_TOP + 1)
       .overflow_hidden()
-      .transition("height", isStill() ? HELD : t.motion.walks("sections-below", keptLimit(room), PICK))
+      .transition("height", isStill() ? HELD : t.motion.walks("sections-below", this.limit(room), PICK))
       .px(8)
       .relative()
       .pt(HEADING_TOP + 1)
@@ -1398,7 +1401,7 @@ export class Sections {
     ) {
       if (!form) this.wasTown = this.form;
       this.givesWay = true;
-      this.motion.fold(HILLS, Boolean(form), cx, null, false, true);
+      this.motion.fold(HILLS, Boolean(form), cx, null, false, Boolean(form));
     }
     this.form = form;
     this.fits = { ...this.fits, ...fits }; // One that's folded keeps what it had, for when it opens.
@@ -1468,6 +1471,17 @@ export class Sections {
   // Redraws only when what's there changes, not on every wheel step.
   // `now` is what changed since: the height above them or the room for them all.
   moved(cx, now = {}) {
+    // A second press on Decided can give the slot straight back. Don't drop it for just a few frames.
+    if (now.room && this.look?.room && this.kept && !isStill() && cx.timer && !this.holding) {
+      const was = keptLimit(this.look.room);
+      if (keptLimit(now.room) < was) {
+        this.holding = was;
+        cx.timer.after(SETTLE_MS, (cx) => {
+          this.holding = null;
+          this.moved(cx);
+        });
+      }
+    }
     Object.assign(this.look ?? {}, now);
     if (cx.timer) {
       this.settle(cx);

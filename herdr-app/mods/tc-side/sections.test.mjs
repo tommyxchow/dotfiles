@@ -7672,7 +7672,7 @@ test("as Agents opens the footer keeps headings before the next height arrives",
 });
 
 test("as Decided takes room from Agents, the pinned headings move by a row without jumping", async (t) => {
-  const { lay, below, side } = await short(300),
+  const { lay, below, side, cx } = await short(300),
     { setStill, isStill, HELD } = await import("../../shared/motion.js"),
     was = isStill();
   t.after(() => setStill(was));
@@ -7684,6 +7684,12 @@ test("as Decided takes room from Agents, the pinned headings move by a row witho
   const full = at(300);
   assert.deepEqual(at(300, 92).headings, ["section-activity"]);
   assert.deepEqual(style(at(300).foot, "transition"), ["height", HELD], "a scroll is immediate");
+  assert.deepEqual(at(220).headings, full.headings, "don't drop a heading on the way through");
+  at(300);
+  cx.after.splice(0).forEach((fn) => fn(cx));
+  assert.deepEqual(at(300).headings, full.headings, "a quick second press leaves the footer still");
+  at(220);
+  cx.after.splice(0).forEach((fn) => fn(cx));
   const shortList = at(220);
   assert.deepEqual(full.headings, ["section-folder", "section-activity"]);
   assert.deepEqual(shortList.headings, ["section-folder"]);
@@ -11431,6 +11437,15 @@ test("Decided opens to the room there is and no further, so what's under it neve
   const most = style(row("decided-part"), "max_h"),
     tall = style(row("decided-fold"), "h");
   assert.ok(tall > 0 && tall < most, `${tall} of ${most}`);
+  const [what, how] = style(row("decided-fold"), "transition");
+  assert.equal(what, "height");
+  assert.equal(how.easing, "ease-in-out", "a long list starts slowly even when the first frame comes late");
+  t.mock.timers.tick(140);
+  press("section-decided");
+  const back = row("decided-fold");
+  assert.equal(style(back, "h"), 0, "pressing again halfway turns the list back at once");
+  assert.equal(style(back, "transition")[1].delay ?? 0, 0, "nothing has faded in yet");
+  assert.deepEqual(style(back, "transition"), ["height", how], "a late first frame on the way back is just as small");
 });
 
 test("nothing in the Inbox moves sideways as a part of it opens or closes, or as a question is answered", async (t) => {
