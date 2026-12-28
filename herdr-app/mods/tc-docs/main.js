@@ -439,7 +439,7 @@ import { called } from "./shared/hq.js";
 import { clock, count, datesOf, day, daysAgo, momentTip, thousands } from "./shared/format.js";
 import { apart } from "./shared/gaps.js";
 import { ROUND } from "./shared/folded.js";
-import { drawnPx, textPx, twoLines, wide } from "./shared/lines.js";
+import { drawnPx, textPx, twoLines, wide, wordLines } from "./shared/lines.js";
 import { Wait } from "./shared/skeleton.js";
 import { freshSink } from "./kitchen-sink.js";
 import {
@@ -544,6 +544,10 @@ const LETS_GO = 10_000; // How long a new copy of a page holds on to the ones be
 // How a session stands while it's on something.
 const BUSY = new Set(["working", "waiting", "blocked"]);
 const TWICE = 500; // A second press this soon is a double click, as Windows counts one, and doesn't take the first one back.
+const breakInset = (doc, i) => {
+  if (!breaksIn(doc).has(i)) return 0;
+  return /^h\d$/.test(doc.blocks[i].kind) ? 12 : 36;
+};
 // Whether a question's heading comes close under its own picture, which would otherwise be as near to the line over the question. It has no
 // room over its words, so a jump there stops a little short, or they'd be under the page's faded edge.
 const isClose = (doc, i) =>
@@ -624,6 +628,7 @@ const MARGIN = 40,
   BUTTON_ROOM = 18,
   SETTLES = 60; // A comment's button beside a part or over one, and how long a size takes to be known, in ms.
 const OVER_BAR = 10; // Between the bar over the page and what's kept clear of it.
+const FIND_TOP = 8;
 const LINES = { h2: 27.5, h3: 23.4, text: 25.6, image: 48 }; // How tall a part's first line is, for that button to center on: on a picture, level with its own buttons. Any other's is at the top of its box.
 // Where a list item's words start, for a comment on it to start there too: Herdr sets them in this much for each level, in ems.
 const ITEM = 1.375,
@@ -4573,7 +4578,40 @@ export default class Docs extends View {
     return this.tops(doc)[hit.piece] + height * share;
   }
 
-  // Holds the match in the middle of the view, as a jump holds its section, so it's still there once what's above it is
+  // Keep the usual jump if it clears both bars. Otherwise center the heading, or just the matched line if it won't fit.
+  findDown(doc, hit, down) {
+    const bottom = Math.max(0, this.overBar(doc) + OVER_BAR),
+      // If the bars overlap, aim above the editor, where Find may leave room to its left.
+      top = bottom > FIND_TOP + FLOAT_TALL ? FIND_TOP + FLOAT_TALL : 0,
+      block = doc.blocks[hit.piece - 1];
+    let offset = 0,
+      height = LINES.text;
+    if (block?.kind === "h2" || block?.kind === "h3") {
+      const heading = this.tall(doc, hit.piece),
+        above = this.place(doc, hit) - this.tops(doc)[hit.piece];
+      if (heading && heading <= bottom - top) {
+        height = heading;
+        offset = height / 2 - above;
+      } else {
+        // place() uses one spot for the whole heading. Estimate which line holds the match.
+        const index = hit.piece - 1,
+          [space, after] = spaceAround(doc.blocks, index),
+          before = space + breakInset(doc, index);
+        height = LINES[block.kind];
+        const rows = Math.round((heading - before - after) / height);
+        if (rows > 0) {
+          const size = block.kind === "h2" ? 22 : 18,
+            through = wordLines(block.text.slice(0, hit.to), size, this.across(doc).column, rows);
+          offset = before + (through.length - 0.5) * height - above;
+        }
+      }
+    }
+    const center = down + offset;
+    if (center - height / 2 >= top && center + height / 2 <= bottom) return down;
+    return (top + bottom) / 2 - offset;
+  }
+
+  // Holds the match in the view, as a jump holds its section, so it's still there once what's above it is
   // measured. True when it had to scroll.
   reveal(doc, hit, cx) {
     if (!hit) return false;
@@ -4594,8 +4632,13 @@ export default class Docs extends View {
         this.heights.has(id),
       );
     // Which line a match is on is worked out from its letters, so it can be two lines off. One that near the top could be half out of sight.
-    const least = from > 0 ? 70 + 2 * LINES.text : 0;
-    if (sure && y >= from + least && y <= from + this.overBar(doc) - 2 * LINES.text) return false;
+    const least = from > 0 ? 70 + 2 * LINES.text : 0,
+      clear = sure && y >= from + least && y <= from + this.overBar(doc) - 2 * LINES.text,
+      editor = this.comments.onAll(doc) ? this.comments.box.id : null;
+    if (clear && !editor) return false;
+    const down = clear ? y - from : view / 2,
+      landing = editor ? this.findDown(doc, hit, down) : down,
+      moved = !clear || landing !== down;
     const card = this.inCard(doc, hit.piece - 1) ? hit.piece - 1 : -1,
       piece = card < 0 ? hit.piece : 0;
     this.held = {
@@ -4604,14 +4647,15 @@ export default class Docs extends View {
       card,
       hit,
       share: 0,
-      down: view / 2,
-      moved: true,
+      down: landing,
+      editor,
+      moved,
       anchor: null,
-      jumped: true,
+      jumped: moved,
       until: Date.now() + HOLD,
     };
     cx.notify();
-    return true;
+    return moved;
   }
 
   // A piece's matches as [from, to, color], for the text in it named by `where`.
@@ -4648,7 +4692,7 @@ export default class Docs extends View {
       .id("find-bar")
       .map(tipRoom(t, "find-bar", FLOAT_PAD))
       .absolute()
-      .top(8)
+      .top(FIND_TOP)
       .right(8)
       .w(Math.min(380, this.width - 16))
       .h(FLOAT_TALL)
@@ -9117,6 +9161,15 @@ export default class Docs extends View {
         }
     // Until all of it is measured a held place can still move, however long that takes.
     if (rest && held && held.until !== Infinity) held.until = Math.max(held.until, Date.now() + HOLD);
+    // The editor and the heading can report their heights after Find has already jumped.
+    if (held?.editor && held.editor === this.comments.box?.id && held.hit === this.search.hits[this.search.at]) {
+      const down = this.findDown(doc, held.hit, held.down);
+      if (held.down !== down) {
+        held.down = down;
+        held.jumped = true;
+        held.moved = true;
+      }
+    }
     const goals = [this.glide.moving(scroll) ? this.glide.goal : null, held ? this.heldAt(doc, held).top : null];
     // A selection goes with the text it's in, and typing with its box, so those stay drawn wherever they are. So does
     // all that was drawn since a press, which a sweep over it may be selecting.
@@ -9250,20 +9303,21 @@ export default class Docs extends View {
         .child(el);
     // A line and a wide gap between two questions. The line goes with what's above it, so a jump to a
     // question lands on the question.
-    const breaks = breaksIn(doc),
-      heads = (i) => /^h\d$/.test(doc.blocks[i].kind);
+    const breaks = breaksIn(doc);
     const under = new Set(
       questionsIn(doc)
         .map((q) => q.at)
         .filter((i) => isClose(doc, i)),
     );
-    const apart = (i, el) =>
-      !breaks.has(i) && !breaks.has(i + 1) && !under.has(i)
+    const apart = (i, el) => {
+      const inset = breakInset(doc, i);
+      return !inset && !breaks.has(i + 1) && !under.has(i)
         ? el
         : v_flex()
-            .when(breaks.has(i), (e) => e.pt(heads(i) ? 12 : 36))
+            .when(Boolean(inset), (e) => e.pt(inset))
             .child(under.has(i) ? div().mt(-20).child(el) : el)
             .when(breaks.has(i + 1), (e) => e.child(div().w(column).pt(40).border_b(1).border_color(t.border)));
+    };
     const header = () =>
       child(
         0,
