@@ -5850,6 +5850,10 @@ export default class Docs extends View {
     return this.onScreen() && window()?.active !== false;
   }
 
+  // Replies light the tab until they're in view, without bringing back a catch-up card.
+  todayDot(page) {
+    return this.todayPage.news(page).news || Boolean(newReplies()[TODAY]);
+  }
   // A list left open overnight still has yesterday's docs under Today, and its tabs grow old.
   newDay(cx) {
     const today = new Date().toDateString(),
@@ -5858,7 +5862,7 @@ export default class Docs extends View {
     const page = this.doc(TODAY);
     if (page?.hash && this.pageId() === "docs") {
       const phase = partOfDay(Date.now()),
-        news = this.todayPage.news(page).news;
+        news = this.todayDot(page);
       if (this.phase !== phase || this.hadNews !== news) {
         this.phase = phase;
         this.hadNews = news;
@@ -7699,7 +7703,7 @@ export default class Docs extends View {
       today: today && {
         on: this.active === TODAY,
         phase: this.todayFront.at ?? partOfDay(Date.now()),
-        news: Boolean(today.hash && this.todayPage.news(today).news),
+        news: Boolean(today.hash && this.todayDot(today)),
       },
       docs: open.map((one) => ({
         key: one.key,

@@ -33,7 +33,7 @@ The doc reader: its list, comments, pictures, videos, marks, and the doc called 
 
 ## The doc called Today
 
-- **Today stays before pinned tabs** (12/28, 1068). Home links to `~/docs/today/plan.md` too. Its icon follows `partOfDay` and waits for the pointer to leave. Press it to resume reading. Only a new day or “While you were away” gets a blue dot until opened, never an Unread count. Only that section or a question gets a card. `tc-docs/today-page.js` remembers what you saw, asks `bin/today.mjs` for updates and lists earlier days.
+- **Today stays before pinned tabs** (12/28, 1068). Home links to `~/docs/today/plan.md` too. Its icon follows `partOfDay` and waits for the pointer to leave. Press it to resume reading. A new day, “While you were away” or an unseen reply lights the blue dot without adding to Unread. Only that section or a question gets a card. `tc-docs/today-page.js` remembers what you saw, asks `bin/today.mjs` for updates and lists earlier days.
 - **Today says what was decided** (12/26, 943), as "3 decided for you today": each one made for you has a line with Change, which opens
   it in the Inbox, and the rest is a link to Activity, so nothing is told twice. When a question went live is written nowhere, so the sidebar notes when it first
   saw each (`shared/made-for-you.js`), and Activity's week and its list of what was decided count by the same.

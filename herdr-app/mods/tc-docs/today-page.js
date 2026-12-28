@@ -45,8 +45,8 @@ export class TodayPage {
     this.all = false;
     this.opening = null; // The day that's on its way.
   }
-  // The dated heading turns with the page, not the clock. Only HQ's catch-up can bring the dot
-  // back that day. The log, counts and other parts change all day without doing so.
+  // The dated heading turns with the page, not the clock. Only HQ's catch-up counts as a
+  // new edition that day. The log and counts change all day. Replies are tracked separately.
   edition(doc) {
     if (!this.last || this.last.hash !== doc.hash) {
       const lines = linesUnder(doc.body, AWAY);

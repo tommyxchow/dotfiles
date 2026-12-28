@@ -410,21 +410,46 @@ test("a comment that was sent leaves the front page as it is, and the way to the
   keepComments(p.docs.doc(TODAY), { list: [], drafts: [] });
 });
 
-test("an answer under a comment on Today is told in the bar, and a press brings it", async () => {
+test("a reply on Today lights its tab until the reply is in view, without adding to Unread", async () => {
   const { keepComments, newReplies } = await loadMod("../shared/doc-comments.js"),
     { addReply } = await loadMod("../shared/doc-threads.js"),
+    { groupDocs } = await loadMod("tc-docs/docs.js"),
     { anchorOf } = await loadMod("tc-docs/comment-store.js"),
     p = await openFront(),
+    draw = await bar(p),
+    dot = () => Boolean(find(draw(), "today-news")),
     doc = () => p.docs.doc(TODAY),
     on = anchorOf(doc(), doc().blocks.length - 1);
+  p.draw();
+  p.docs.show(null, p.cx);
+  assert.ok(!dot());
   keepComments(doc(), { list: [{ id: "s1", text: "Try it", on, sent: Date.now() - 1000 }], drafts: [] });
   addReply("s1", { by: { address: "t3", name: "nav", app: null }, text: "It works there too." });
+  assert.ok(dot(), "an unseen reply lights Today");
+  assert.deepEqual(groupDocs([doc()], p.docs.kept()).updated, []);
+  assert.ok(!find(p.draw(), `doc-${TODAY}`), "no extra card");
+  find(draw(), "today-tab").handlers.on_click({}, p.cx);
   assert.ok(find(p.draw(), "front-row-head"), "what you're reading stays");
   const way = find(p.draw(), "new-replies");
   assert.match(text(way), /1 new reply/);
+  assert.ok(dot(), "the front page has not shown the reply");
   await p.click("new-replies");
   assert.ok(!find(p.draw(), "front-row-head"));
   assert.match(p.words(), /It works there too\./);
+  for (let i = 0; i <= doc().blocks.length; i++) p.docs.heights.set(`${TODAY}|${i}`, 40);
+  p.docs.scrolls.get(TODAY).viewport_size = () => ({ width: 1400, height: 2000 });
+  const look = () => {
+    p.docs.seeReplies(doc(), p.cx);
+    p.docs.seeReplies(doc(), p.cx);
+  };
+  p.docs.onScreen = () => false;
+  look();
+  assert.ok(dot(), "drawing in a background tab doesn't count");
+  p.docs.onScreen = () => true;
+  look();
+  assert.ok(!dot(), "the reply was in view");
+  addReply("s1", { by: { address: "t3", name: "nav", app: null }, text: "The check passes too." });
+  assert.ok(dot(), "another reply lights Today again");
   p.docs.show(p.docs.docs.find((d) => d.key !== TODAY).key, p.cx);
   p.docs.show(TODAY, p.cx);
   assert.ok(find(p.draw(), "front-row-head"), "and it's the front page again the next time");
