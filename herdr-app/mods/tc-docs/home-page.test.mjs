@@ -2872,6 +2872,9 @@ const looked = async (page, isOver) => {
 const clock = Date.now;
 afterEach(() => {
   Date.now = clock;
+  // The next fake window isn't a reload of a text box left focused in this one.
+  const typing = globalThis[Symbol.for("tc.typing")]?.["tc-docs"];
+  if (typing) Object.assign(typing, { box: null, left: null });
 });
 const undoOver = async (page, finish, ms = 9000) => {
   const was = Date.now;
