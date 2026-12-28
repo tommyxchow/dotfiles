@@ -42,6 +42,9 @@ Its steps, state, names, icon, animal, doc and what it used, wherever it's drawn
 - **A session's name is in plain words wherever a person reads it**, `calm-antivirus` as "Calm antivirus", through `called` in `shared/hq.js`. The name
   itself stays in all that is sent, matched or searched, and `toldAs` is for words to an agent. `shared/who.js` puts the two names together: the task
   first with the character quiet beside it, where none of the task's words go for it. `do tc-docs.names=first` turns that round, and `names=task` puts it back.
+  The agents list in the sidebar leaves the character out, since you seldom need it at a glance: its drawing is in the row, and the card has its name.
+- **The line under a name in the sidebar says what the agent is doing** (Tommy, 12/27): its own latest line, else the goal it was started with (`tc.goal`),
+  else where it runs. Its branch mostly said the name again, so only the card has that, and its uncommitted lines are at the line's right end, under its steps.
 - **A name in the sidebar has one brightness, and is red only while it needs you or went wrong**, and an idle one in the cloud is quieter, since that says at a glance what isn't at work: `nameWords` in `tc-side/parts.js` draws it, in the theme's stronger red for words, for
   a session, one in the cloud and a piece of work. An agent whose question is open in the Inbox counts too, while it works on. What it says beside the name still tells the two apart.
   The one that's open, a space too, has only its fill to say so. The Inbox's own rows are never red, since each of them needs you, nor are Activity's, which are over. Working, finished

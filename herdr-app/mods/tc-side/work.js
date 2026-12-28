@@ -79,6 +79,12 @@ function plainLines(row, steps) {
 }
 export const linesOf = (t, row, steps) => drawn(t, { work: plainLines(row, steps) }).work;
 
+// The branch it works on, which its row leaves out since it mostly says the name again. Null on the main one, which goes without saying.
+const branchLine = (branch) =>
+  branch && !["main", "master"].includes(branch)
+    ? { id: "branch", icon: "mods/tc-docs/git-branch.svg", hue: "muted", says: branch, code: branch }
+    : null;
+
 const LATELY = 3;
 // The terminal label that says what a session's work is for, in a sentence. HQ gives its workers one, and a session can
 // set its own.
@@ -473,7 +479,7 @@ export class Work {
       [, percent] = /^(\d+)% \S+\/\S+$/.exec(label.ctxhigh || label.ctx || "") ?? [];
     return {
       finished: this.finishedBy(k),
-      work: plainLines(row, steps),
+      work: [...plainLines(row, steps), branchLine(this.pipeline.folders?.[k.cwd]?.branch)].filter(Boolean),
       context: percent ? { percent: Number(percent), high, says: `Context ${percent}% full` } : null,
       did: did
         .slice(0, LATELY)

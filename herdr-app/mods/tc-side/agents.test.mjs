@@ -625,10 +625,10 @@ test("a new OpenCode row leaves out the program-only line and picks up its sessi
   list.width = 400;
   const row = () => list.rows(theme()).find((r) => r.elementId === "agent-t1"),
     first = row();
-  assert.deepEqual(kids(first).map(text), ["New sessionGiraffe in Everyday"]);
+  assert.deepEqual(kids(first).map(text), ["New sessionin Everyday"]);
   assert.equal(list.forHome()[0].name, "New session");
   for (const one of [host.state.agents[0], host.state.terminals[0]]) one.title = "OC | Fix the footer";
-  assert.deepEqual(kids(row()).map(text), ["Fix the footerGiraffe in Everyday"]);
+  assert.deepEqual(kids(row()).map(text), ["Fix the footerin Everyday"]);
   host.state.terminals[0].labels = { model: "Astra", effort: "high" };
   assert.equal(text(find(row(), "status-t1")), "OpenCode · Astra · high");
 });
@@ -992,18 +992,14 @@ test("a crowded row keeps room for its name: the project goes, and the machine m
   assert.deepEqual(beside(340, {}), { far: false, beside: "in dotfiles" });
   assert.deepEqual(beside(330, { folds: true }), { far: false, beside: "" });
   assert.deepEqual(beside(340, { machine: "studio-mac" }), { far: true, beside: "" });
-  // Who it is comes before that, once the name has enough to be read.
-  assert.deepEqual(beside(340, { who: "Wolf" }), { far: false, beside: "Wolf in dotfiles" });
-  assert.deepEqual(beside(340, { who: "Wolf", project: "in customer-emails" }), { far: false, beside: "Wolf" });
-  assert.deepEqual(beside(310, { who: "Wolf", folds: true }), { far: false, beside: "" });
-  // The task is what's looked for, so none of its words go for who does it or for where. The icon and the card say that too.
+  // The task is what's looked for, so none of its words go for where. The card says that too.
   assert.deepEqual(beside(300, { title: "Checkout totals" }), { far: false, beside: "" });
-  assert.deepEqual(beside(390, { title: "Send the receipts again", who: "Cat" }), {
+  assert.deepEqual(beside(390, { title: "Send the receipts again" }), {
     far: false,
     beside: "in dotfiles",
   });
   // With no steps its name has their room, on the narrowest list too.
-  assert.deepEqual(beside(300, { who: "Wolf", steps: null }), { far: false, beside: "Wolf in dotfiles" });
+  assert.deepEqual(beside(300, { steps: null }), { far: false, beside: "in dotfiles" });
 });
 
 test("the line under a name has the row's whole width, and what went wrong comes first on it", async () => {
@@ -1026,6 +1022,35 @@ test("the line under a name has the row's whole width, and what went wrong comes
   assert.equal(text(line("blocked")), "studio-mac", "the Inbox has the question");
   assert.equal(text(line("working")), "studio-mac · The migration failed");
   assert.equal(list.status(theme(), { address: kid }, "blocked", { room: 220 }), null, "with nothing to say, no line");
+});
+
+test("under a name is what the agent says, or else its goal, with its lines at the end and its branch on the card alone", async () => {
+  reset({ agents: [], terminals: [], spaces: [] });
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    list = new AgentList(context().cx, false),
+    k = {
+      address: "kid",
+      parent: "hq",
+      cwd: "/code/nav",
+      labels: { "tc.goal": "The menu opens at once", model: "Opus 5.6" },
+    },
+    line = (more, status = "working") => list.status(theme(), { ...k, ...more }, status, { room: 300 });
+  list.width = 340;
+  list.git = { "/code/nav": { branch: "tommy/nav", added: "+390", removed: "\u2212133" } };
+  const end = (row) => text(find(row, "lines-kid"));
+  assert.equal(text(find(line(), "says-kid")), "The menu opens at once");
+  assert.equal(end(line()), "+390\u2212133");
+  assert.doesNotMatch(text(line()), /tommy/);
+  assert.equal(text(find(line({ report: { msg: "running the tests" } }), "says-kid")), "Running the tests");
+  assert.equal(
+    text(find(line({}, "blocked"), "says-kid")),
+    "The menu opens at once",
+    "so a row that needs you is as tall",
+  );
+  // With no goal it's as it was, and never its branch.
+  assert.equal(text(find(line({ labels: { model: "Opus 5.6" } }), "says-kid")), "Opus");
+  list.git = {};
+  assert.equal(find(line(), "lines-kid"), null);
 });
 
 test("what shipped is beside what HQ says only where the two don't meet", async () => {
