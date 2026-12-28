@@ -87,7 +87,7 @@ Its sections, their room and order, the rings and the card at its foot, and how 
   - **Needs you** counts in the Inbox once. HQ leads the card outside the counts because it runs the others.
   - **Nothing new** has a number only when no busier state has one. Up next has no session yet.
   - **Hills** need the full width. The same agents are in the card.
-  - **Change dots** open the same card from the mark itself for Inbox, Spaces and Agents.
+  - **Change dots** stay on the rail marks for Inbox, Spaces and Agents. Leave them off the headings inside cards so one change card never opens inside another.
   - **Usage and load** lose their names first, then all but the fullest ring in a short window, to keep the controls in reach. The card has them all.
 - **Two distances space the whole sidebar, and no section sets one of its own** (`tc-side/parts.js`): a heading is `ROW` tall with `HEADING_BOTTOM` under it, open or folded, and the last row of anything open has `ROWS_END` under it, which folds away with the rows. So a heading never moves when you press it, folded ones stand close, and open ones have air. `test/spacing.mjs` presses every heading and measures both. Three things stand apart on purpose: a section's own heading, which has a line over it; an answer that waits for its Send, which stays in sight under a closed Decided; and the Inbox's lines for older and other places, which are rows.
 - **A folded group of agents has the animals of those its number counts at its right end**, and so have Agents, Cloud, Spaces and Pinned (`all` in `foldedSays`). Its card lists everyone, as wide as the longest name needs. In a short window the rows get closer first, and then it scrolls: a card never ends in how many more.

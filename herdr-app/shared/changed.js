@@ -38,14 +38,12 @@ export const changeKey = (part) => {
   return one ? `${one.quiet}:${one.rows.map((row) => row.key).join()}` : "";
 };
 const cards = new WeakMap(),
-  overRail = new WeakSet(),
   // Each mod clears its own folder on first use. The pane header supplies its own copier too.
   sideImages = imageCopier("side-changed-images"),
   docsImages = imageCopier("docs-changed-images");
 
 export function forgetChange(motion) {
   cards.delete(motion);
-  overRail.delete(motion);
 }
 
 // Only the close-up saved for this result, never an arbitrary screenshot beside it.
@@ -125,12 +123,6 @@ export function changeCard(t, rows, pictures, close) {
     );
 }
 
-// The folded list stays up while the pointer crosses into the dot's card.
-export const readingChange = (motion, part) => cards.get(motion)?.id === `changed-${part}`;
-export const onRailDot = (t, part) => {
-  const id = `changed-${part}-rail`;
-  return Boolean(shared(CHANGED)?.[part]?.length) && (overRail.has(t.motion) || cards.get(t.motion)?.id === id);
-};
 export const railChange =
   (t, part, list = null) =>
   (cell) => {
@@ -191,13 +183,6 @@ export function changedDot(
     .justify_center()
     .cursor_pointer()
     .accessibility_label(`Changed: ${title}`)
-    .when(rail && Boolean(list), (e) =>
-      e.on_hover((on, cx) => {
-        if (on) overRail.add(owner);
-        else overRail.delete(owner);
-        cx.notify();
-      }),
-    )
     .when(!up, tipOn(t, id, title))
     .child(look);
   return Popover.new(`${id}-popover`)

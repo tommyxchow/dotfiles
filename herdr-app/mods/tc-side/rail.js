@@ -9,7 +9,7 @@ import { besideCard, CardRows, CARD_PAD, HEADING_BOTTOM, cardAs } from "./parts.
 import { SECTION_ICONS } from "./section-icons.js";
 import { listRoom } from "./sidebar.js";
 import { HoverCards } from "./shared/hover-card.js";
-import { railChange, onRailDot } from "./shared/changed.js";
+import { railChange } from "./shared/changed.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { BETWEEN, CELL, GLYPH, GROUP, stacked } from "./shared/folded.js";
 import { ICON, RAIL_W, ROW, TEXT, lookOf, onRail, textStyle } from "./shared/look.js";
@@ -132,13 +132,7 @@ export class Rail {
         // In the shortest windows a day with every section can be too much even with no room between them.
         .when(room !== null && tall > room, (el) => el.max_h(room).overflow_y_scroll())
         .children([
-          ...(crewCell
-            ? [
-                (onRailDot(t, "agents") ? crewCell.w(RAIL_W).gap(BETWEEN) : hangs(AGENTS, crewCell, AGENTS)).map(
-                  railChange(t, "agents", this.cards),
-                ),
-              ]
-            : []),
+          ...(crewCell ? [hangs(AGENTS, crewCell, AGENTS).map(railChange(t, "agents", this.cards))] : []),
           // It's the first to go where there's no room for it.
           ...(apart && (room === null || tall + apart <= room)
             ? [
@@ -203,6 +197,6 @@ export class Rail {
           )
       );
     };
-    return cards.list(id, cell, "top_left", card, { level: true });
+    return cards.list(id, cell, "top_left", card, { beside: RAIL_W });
   }
 }

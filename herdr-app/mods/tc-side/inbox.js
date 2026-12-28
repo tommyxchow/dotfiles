@@ -122,7 +122,7 @@ import {
   wordless,
 } from "./shared/answer-text.js";
 import { selectable } from "./shared/select.js";
-import { CHANGED as DOTS, changedDot, railChange, readingChange, onRailDot, forgetChange } from "./shared/changed.js";
+import { changedDot, railChange } from "./shared/changed.js";
 import { count, day, duration } from "./shared/format.js";
 import { apart, sectionLine } from "./shared/gaps.js";
 import {
@@ -532,12 +532,7 @@ export class Inbox {
     this.asking = null; // The card over a row you're answering in, once you've pressed something in it: { name, from }, `from` being where you were.
     this.cards.keeps = () => this.keepsCard();
     this.peeks.keeps = () =>
-      this.card.peek &&
-      (this.own.focused ||
-        this.notes.own.focused ||
-        this.keepsCard() ||
-        this.beside ||
-        readingChange(this.motion, "inbox"))
+      this.card.peek && (this.own.focused || this.notes.own.focused || this.keepsCard() || this.beside)
         ? "keys"
         : false;
     this.split.still.cards.add(this.cards);
@@ -2315,14 +2310,13 @@ export class Inbox {
       ).accessibility_label(label);
       if (!card.open && !hasRows) return cell.on_click(() => unfold()).map(railChange(t, "inbox", peeks));
     }
-    const atDot = onRailDot(t, "inbox");
     if (!card.open || card.peek)
       return peeks
         .list(
           PEEK,
           cell.on_click((_e, cx) => this.showCard(true, cx)),
           "top_left",
-          (over, up) => (rows && !atDot ? this.answerCard(t, rows, cx, { over, up }) : div()),
+          (over, up) => (rows ? this.answerCard(t, rows, cx, { over, up }) : div()),
         )
         .map(railChange(t, "inbox", peeks));
     return Popover.new("answer-card")
@@ -2331,15 +2325,9 @@ export class Inbox {
       .track_focus(card.handle)
       .on_open_change((open, cx) => {
         // A press on what's beside it, the picture or the card of one of its rows, isn't one that leaves it.
-        if (open || this.beside || this.cards.onCard || readingChange(this.motion, "inbox")) return;
-        // A press on the dot dismisses the outer popover just before it opens the inner one.
-        if (shared(DOTS)?.inbox?.length)
-          cx.timer.after(0, (cx) => {
-            if (card.open && !card.peek && !readingChange(this.motion, "inbox")) this.showCard(false, cx);
-          });
-        else this.showCard(false, cx);
+        if (!open && !this.beside && !this.cards.onCard) this.showCard(false, cx);
       })
-      .trigger(cell)
+      .trigger(cell.map(railChange(t, "inbox", peeks)))
       .content(this.answerCard(t, rows, cx));
   }
 
@@ -2392,7 +2380,6 @@ export class Inbox {
   // The question it opened by itself closes with it, or the open sidebar would show one you never opened.
   shut() {
     const { card, answering } = this;
-    forgetChange(this.motion);
     if (card.first && answering.opened === card.first) answering.opened = null;
     Object.assign(card, { open: false, peek: false, up: true, first: null });
     this.cards.reset();
@@ -2409,7 +2396,7 @@ export class Inbox {
     if (this.asking && (this.asking.from !== tabNow() || this.cards.unused)) this.cardDone(cx);
     const { card } = this;
     if (card.peek && this.peeks.unused) this.peeks.hide(cx);
-    if (!card.open || card.peek || this.beside || readingChange(this.motion, "inbox")) return;
+    if (!card.open || card.peek || this.beside) return;
     // Nor is one in the card of a row, which takes the keyboard from it. It's back once for each press, or nothing else could have it.
     if (this.cards.took) {
       this.cards.took = false;
@@ -3140,7 +3127,7 @@ export class Inbox {
       closed = !inCard && this.folded(),
       clear = !inCard && quiet?.kind === "clear";
     const dot = quiet ? quiet.kind === "agent" : open + requests.length > 0 || answers.missed.length > 0,
-      mark = changedDot(t, "inbox", { list: inCard ? this.peeks : null }),
+      mark = inCard ? null : changedDot(t, "inbox"),
       room = width - SIDES_PX - (dot ? DOT_PX : 0) - (mark ? DOT_PX + 1 : 0);
     const fold = listed(answers)
       ? (cx, e) => {

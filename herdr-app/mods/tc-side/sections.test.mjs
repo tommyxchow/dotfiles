@@ -7839,36 +7839,47 @@ async function inboxChange(width) {
   };
   return { ...page, at: (id) => find(page.draw(), id) };
 }
-test("a pinned Inbox stays open while its change card has the keyboard and receives presses", async () => {
-  const { side, cx, tick, at } = await inboxChange(48);
-  const { inbox } = side;
-  let focused = true;
-  inbox.card.handle.is_focused = () => focused;
-  at("answer-count").handlers.on_click({}, cx);
-  for (const one of cx.after.splice(0)) one(cx);
-  tick();
-  at("changed-inbox-popover").handlers.on_open_change(true, cx);
-  focused = false;
-  assert.ok(at("changed-card"));
-  for (let i = 0; i < 3; i++) tick();
-  assert.ok(at("answer-card-inside"));
-  at("answer-card").handlers.on_open_change(false, cx);
-  assert.ok(at("changed-card"));
-  inbox.showCard(false, cx);
-  at("answer-count").handlers.on_click({}, cx);
-  assert.equal(at("changed-card"), null);
-});
+for (const pinned of [false, true])
+  test(`the Inbox rail dot stays usable after resting on the ${pinned ? "pinned" : "pointed-at"} list`, async () => {
+    const { side, cx, at } = await inboxChange(48);
+    if (pinned) at("answer-count").handlers.on_click({}, cx);
+    else {
+      at("row-answer-peek").handlers.on_hover(true, cx);
+      side.inbox.peeks.warm = side.inbox.peeks.up = true;
+    }
+    assert.ok(at("answer-card-inside"));
+    const dot = at("changed-inbox-rail-popover");
+    assert.equal(at("changed-inbox"), null);
+    dot.handlers.on_open_change(true, cx);
+    assert.match(text(at("changed-card")), /Undo stays/);
+    assert.ok(at("changed-card"), "still open on the next draw");
+    at("changed-inbox-rail-popover").handlers.on_open_change(false, cx);
+    assert.equal(at("changed-card"), null);
+    if (pinned) {
+      at("answer-card").handlers.on_open_change(false, cx);
+      assert.equal(at("answer-card-inside"), null);
+    }
+  });
 
-test("a pin stays when Herdr reports the outer dismissal just before the dot opens", async () => {
-  const { cx, at } = await inboxChange(48);
-  at("answer-count").handlers.on_click({}, cx);
-  const dot = at("changed-inbox-popover");
-  at("answer-card").handlers.on_open_change(false, cx);
-  dot.handlers.on_open_change(true, cx);
+test("the Spaces rail dot keeps its card across draws and dismisses it", async () => {
+  const { cx, draw } = await sidebar(
+    48,
+    {
+      spaces: [
+        { id: "s1", name: "app", tabs: [] },
+        { id: "s2", name: "shop", tabs: [] },
+      ],
+    },
+    "spaces",
+  );
+  host.state.shared["tc.changed"] = { spaces: [{ key: "s", number: 2, title: "Space names" }] };
+  const at = (id) => find(draw(), id);
+  assert.ok(at("changed-spaces-rail"));
+  at("changed-spaces-rail-popover").handlers.on_open_change(true, cx);
+  assert.match(text(at("changed-card")), /Space names/);
   assert.ok(at("changed-card"));
-  at("changed-inbox-popover").handlers.on_open_change(false, cx);
-  at("answer-card").handlers.on_open_change(false, cx);
-  assert.equal(at("answer-card-inside"), null);
+  at("changed-spaces-rail-popover").handlers.on_open_change(false, cx);
+  assert.equal(at("changed-card"), null);
 });
 
 test("folding with a change open leaves the next Inbox list free of its card", async () => {
@@ -7878,7 +7889,8 @@ test("folding with a change open leaves the next Inbox list free of its card", a
   draw();
   at("row-answer-peek").handlers.on_hover(true, cx);
   side.inbox.peeks.warm = side.inbox.peeks.up = true;
-  assert.ok(at("changed-inbox"));
+  assert.ok(at("changed-inbox-rail"));
+  assert.equal(at("changed-inbox"), null);
   assert.equal(Boolean(at("changed-card")), false);
 });
 

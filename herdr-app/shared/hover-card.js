@@ -538,9 +538,8 @@ export class HoverCards {
       outer,
     );
   }
-  // One that's drawn all by itself, like a list beside a cell of the folded sidebar: `draw` has it whole, from what hears the pointer on
-  // it and whether it's up. It takes another's place as a card does. `level` has its top where the trigger's is.
-  list(id, trigger, anchor, draw, { level = false } = {}) {
+  // Anchor beside the cell so the popup's transparent margin can't intercept presses on it.
+  list(id, trigger, anchor, draw, { beside = 0 } = {}) {
     const mine = this.on === id && this.live(id),
       last = this.hand.last?.id === id && !mine ? this.hand.last : null;
     if (mine && this.warm) this.place.now ??= { id, sure: true };
@@ -555,7 +554,7 @@ export class HoverCards {
           return next ? div().when(true, this.hand.laid(id)).child(el) : el;
         }),
       null,
-      level ? (el) => el.top(0).left(0).right(0).h(0) : undefined,
+      beside ? (el) => el.top(0).left(beside).w(0).h(0) : undefined,
     );
   }
   row(id, fill, outer = null) {

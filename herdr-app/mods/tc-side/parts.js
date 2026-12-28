@@ -424,7 +424,7 @@ export const besideCard = (t, el) =>
   floats(
     t,
     el
-      .ml((railWidth() + RAIL_W + GAP) / 2)
+      .ml((railWidth() - RAIL_W) / 2 + GAP)
       .border_1()
       .rounded(lookOf(t).box),
   );

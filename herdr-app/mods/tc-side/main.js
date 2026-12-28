@@ -60,7 +60,7 @@ import {
 import { FinishedCard } from "./finished.js";
 import { HomeShare, MarkShare, docsShown } from "./home.js";
 import { Presses, SHAKES } from "./shared/edges.js";
-import { CHANGED, changedDot, changesNow, railChange, readingChange, forgetChange } from "./shared/changed.js";
+import { CHANGED, changedDot, changesNow, railChange, forgetChange } from "./shared/changed.js";
 import { projectsIn } from "./projects.js";
 import { SHOWN as DOC_SHOWN } from "./shared/doc-tab.js";
 import { SHOWS, shownPages } from "./shared/pages.js";
@@ -341,7 +341,7 @@ export default class SheetSide extends View {
       this.rail = new Rail(this.split);
       this.rail.cards.redraw = redraw;
       this.sortMenu = new Menu("sheet-agent-sort-menu", cx);
-      this.rail.cards.keeps = () => (readingChange(this.motion, "agents") ? "keys" : this.sortMenu.open);
+      this.rail.cards.keeps = () => this.sortMenu.open;
     }
     if (this.part === "spaces" || this.part === "agents") {
       this.scroll = ScrollHandle.new();
@@ -585,7 +585,7 @@ export default class SheetSide extends View {
           }),
         )
         .child(title)
-        .children([changedDot(t, this.part, { list: press ? null : this.rail.cards })].filter(Boolean))
+        .children(press ? [changedDot(t, this.part)].filter(Boolean) : [])
         .child(div().flex_1())
         // Its glyph ends where the rows under it do, and the room round it goes past.
         .when(Boolean(button), (el) =>

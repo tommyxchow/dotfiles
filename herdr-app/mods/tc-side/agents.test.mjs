@@ -1573,32 +1573,36 @@ test("folded, the list stays up while its own sort menu is open, and goes with i
   assert.equal(cards.keeps(), true);
 });
 
-test("unfolding while pointing at the rail dot leaves the Agents list reachable next time", async () => {
-  const { at, cx, draw } = await folded([agent("t1", "working")]);
+test("unfolding with a change open leaves the Agents list reachable next time", async () => {
+  const { at, cx, draw, over, list } = await folded([agent("t1", "working")]);
   host.state.shared["tc.changed"] = { agents: [{ key: `1-${Date.now()}`, number: 1, title: "Groups" }] };
-  at("changed-agents-rail").handlers.on_hover(true, cx);
+  at("changed-agents-rail-popover").handlers.on_open_change(true, cx);
+  assert.ok(at("changed-card"));
   host.state.sidebarWidth = 480;
   draw();
   host.state.sidebarWidth = 48;
   draw();
-  assert.ok(at("row-agents-counts"));
+  assert.equal(at("changed-card"), null);
+  over(true);
+  assert.ok(list());
 });
 
-test("folded, Agents shows the change on the rail and opens it in the list", async () => {
+test("folded, Agents keeps one dot on the rail after its list opens", async () => {
   const { at, over, list, cx } = await folded([agent("t1", "working")]);
   host.state.shared["tc.changed"] = {
     agents: [{ key: `1-${Date.now()}`, number: 1, title: "Groups", more: "Look beside each group." }],
   };
-  at("changed-agents-rail").handlers.on_hover(true, cx);
+  over(true);
+  assert.ok(list());
+  assert.equal(find(list(), "changed-agents"), null);
+  const { RAIL_W } = await loadMod("../shared/look.js");
+  assert.equal(style(at("agents-counts-card"), "left"), RAIL_W, "the list starts beyond the dot's hit area");
   at("changed-agents-rail-popover").handlers.on_open_change(true, cx);
   assert.match(text(at("changed-card")), /Look beside each group/);
+  assert.ok(at("changed-card"));
   assert.equal(list(), null);
   at("changed-agents-rail-popover").handlers.on_open_change(false, cx);
-  over(true);
-  find(list(), "changed-agents-popover").handlers.on_open_change(true, cx);
-  assert.match(text(list()), /Look beside each group/);
-  find(list(), "changed-agents-popover").handlers.on_open_change(false, cx);
-  assert.ok(find(list(), "changed-agents"));
+  assert.equal(at("changed-card"), null);
 });
 
 test("folded, the list opens with each agent in the group the counts have it in", async () => {
