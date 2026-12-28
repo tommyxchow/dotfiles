@@ -415,7 +415,8 @@ export function shippedCard(
           .flex_1()
           .min_w(0)
           .when(!i, (el) => el.text_size(size).map(textStyle.emphasis))
-          .children(lines.map(words)),
+          // wordLines already chose the breaks to fit the card beside the thumbnail.
+          .children(lines.map((line) => words(line).whitespace_nowrap())),
       )
       .when(Boolean(place), (el) => el.child(div().flex_none().line_height(`${LINE}px`).text_color(t.dim).child(place)))
       .when(Boolean(small), (el) => {
