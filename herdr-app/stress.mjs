@@ -379,7 +379,14 @@ export class View extends kit.View {
 export const counted = (text, up) =>
   text
     .replace(/ from "herdr";/g, ` from "${up}/stress-herdr.js";`)
-    .replace(/ from "gpui-kit";/g, ` from "${up}/stress-kit.js";`);
+    .replace(/ from "gpui-kit";/g, ` from "${up}/stress-kit.js";`)
+    // Only in the private copy of home-asked.js. The agents above Working change its place.
+    .replace(
+      "pressable(t, by, head, press)",
+      `$&.when(by === "asked-group-working", el => el.on_window_mouse_move(({bounds}) => {
+        globalThis.stress.working = bounds;
+      }))`,
+    );
 function countIn(folder, up) {
   for (const name of readdirSync(folder).filter((name) => name.endsWith(".js"))) {
     const file = join(folder, name);
@@ -1030,7 +1037,7 @@ export const SWEEPS = [
   {
     name: "Opening a row on Home",
     page: "home",
-    presses: [791, 791, 791, 791].map((y) => [614, y]),
+    presses: Array(4).fill("working"),
     of: ["tc-docs", "tc-docs rows"],
     first: [HOME],
   },
@@ -1203,18 +1210,31 @@ export function sweeper({ steps, say, to, zoom, rest = sleep, save }) {
       if (presses) {
         await say("active");
         // A window that just opened stands still by itself for some seconds, with nothing pressed.
-        for (let i = 0; i < 10; i++)
-          if ((await steps([{ name, what: "rest", wait: 500, whole: true, atOnce: true }]))[0].freeze <= ONCE) break;
+        const working = presses[0] === "working";
+        let ready;
+        for (let i = 0; i < 10; i++) {
+          if (working) await to(2 + i, 2); // A move reports the heading's box, wherever the pointer is.
+          [ready] = await steps([{ name, what: "rest", wait: 500, whole: true, atOnce: true, working }]);
+          if (ready.freeze <= ONCE && (!working || ready.box)) break;
+        }
+        if (working && !ready.box) throw new NoAnswer(`${name}: the Working heading never showed`);
         const each = [];
-        for (const [px, py] of presses) {
+        const { x: left, y: top, width, height } = ready.box ?? {};
+        const heading = working && [(left + width / 2) / zoom, (top + height / 2) / zoom];
+        let open = ready.working;
+        for (const spot of presses) {
+          const [px, py] = heading || spot;
           await to(px, py);
           await rest(120); // What it lights up is no part of the press.
-          const counting = steps([{ name, what: "rest", wait: PRESS_MS, whole: true, atOnce: true }]);
+          const counting = steps([{ name, what: "rest", wait: PRESS_MS, whole: true, atOnce: true, working }]);
           await rest(PRESS_MS / 3); // The window looks for a step ten times a second.
           await to(px, py, "down ");
           await rest(60);
           await to(px, py, "up ");
-          each.push((await counting)[0]);
+          const [step] = await counting;
+          // Background draws alone used to count as a hit even on empty space.
+          each.push(working && step.working === open ? null : step);
+          open = step.working;
         }
         return pressedIn(each, of);
       }
@@ -1277,13 +1297,14 @@ export function typedIn(steps) {
   // A letter whose draw was cut off never shows, and counts for what it is.
   return { panels, moved: steps.some(({ never, cut }) => never && !cut) ? 0 : ARRIVED, typed: true };
 }
-// Presses, one after another, as one try: how long the window stood still at each, or null for one that had none of these panels draw, so
-// it hit nothing.
+// Presses, one after another, as one try: how long the window stood still at each, or null when the target didn't change or none of its panels drew.
 const PRESS_MS = 750;
 export function pressedIn(steps, of) {
   return {
     moved: ARRIVED,
-    each: steps.map(({ panels, freeze }) => {
+    each: steps.map((step) => {
+      if (!step) return null;
+      const { panels, freeze } = step;
       const its = of.map((panel) => panels[panel]).filter(Boolean);
       return its.length ? { ms: freeze, cut: its.some(({ cut }) => cut) } : null;
     }),

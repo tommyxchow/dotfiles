@@ -255,7 +255,7 @@ const DO = {
 };
 
 async function timed(
-  { name, what, args = [], key, wait = 0, mod = "tc-docs", on = mod, whole = false, atOnce = false },
+  { name, what, args = [], key, wait = 0, mod = "tc-docs", on = mod, whole = false, atOnce = false, working },
   cx,
 ) {
   if (what === "memory") {
@@ -348,8 +348,11 @@ async function timed(
       if (ms && !name.includes(", in ") && name !== "saving what docs say") panels[name] = { draws, ms };
   }
   const drawing = Object.values(what === "stands" ? panels : by).reduce((sum, one) => sum + (one.ms ?? one), 0);
+  const box = all.working;
+  all.working = null;
   return {
     name,
+    ...(working && { box, working: all.pages["tc-docs"].home.list.hand.get("working")?.open ?? true }),
     shown: after(shown),
     never: !wait && !shown,
     still: after(last),
