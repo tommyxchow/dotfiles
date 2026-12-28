@@ -34,6 +34,7 @@ process.umask(0o077); // Another account on a Mac or Linux has no business in wh
 
 const DOCS = path.join(os.homedir(), "docs");
 const HISTORY = path.join(os.homedir(), ".local", "state", "docs-history");
+const PHOTO_STATE = process.env.XDG_STATE_HOME || path.dirname(HISTORY);
 const POINTER = path.join(DOCS, ".git");
 
 // Past this a file is left out, since every version of it would be kept whole.
@@ -545,6 +546,12 @@ const JOBS = [
     },
   }),
   sendJob,
+  // Separate records: these pictures never go through Docs history or backup.
+  packJob({
+    photos: true,
+    docs: path.join(PHOTO_STATE, "herdr-photos"),
+    state: path.join(PHOTO_STATE, "herdr-photo-packing"),
+  }),
   {
     due() {
       if (fs.existsSync(TRIMMED)) return fs.statSync(TRIMMED).mtimeMs + TRIM_EVERY_MS;
