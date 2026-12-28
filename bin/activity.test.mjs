@@ -983,7 +983,7 @@ let whole;
 function project() {
   const home = temp(),
     folder = join(temp(), "app"),
-    env = { CLAUDE_CODE_SESSION_ID: "s1", TMPDIR: home, TEMP: home, TMP: home };
+    env = { OPENCODE_SESSION_ID: "", CLAUDE_CODE_SESSION_ID: "s1", TMPDIR: home, TEMP: home, TMP: home };
   if (whole) cpSync(whole.folder, folder, { recursive: true });
   else mkdirSync(folder);
   const git = (...args) => {
@@ -3526,6 +3526,15 @@ test("each push since the session's last live message counts, one that failed CI
     "a fix for one that failed",
   );
   assert.deepEqual(
+    titles(
+      push("1", "failed", 9, 5, { commits: [commit("nav", "feat: add a menu"), a] }),
+      push("2", "passed", 9, 15, { commits: [b, commit("undo", 'Revert "feat: add a menu"')] }),
+      closed("a", 9, 20),
+    ),
+    ['B, and 2 more changes | Also: Revert "feat: add a menu"; A.'],
+    "the failed feature was reverted by the same session",
+  );
+  assert.deepEqual(
     titles(first, closed("a", 9, 6, { sha: "A" }), second, closed("a", 9, 20, { sha: "B" })),
     ["B, and 1 more change | Also: A."],
     "the same work, pushed again",
@@ -3745,6 +3754,54 @@ test("work another session landed is told by its own commits, and the one that l
     [["Work b", "", undefined]],
     "and one whose commits aren't known keeps its message",
   );
+});
+
+test("a one-commit repair of a failed batch names each session's own work, even for plain pushes", () => {
+  // December 26: four waiting tips from three workers, 25 commits, then only the upgrade test.
+  const carries = ["fa46186", "f402a91", "bfe87bc", "5d73491"],
+    waits = carries.map((sha, i) =>
+      closed(`job${i}`, 13 - i, 0, { sha, ahead: [2, 1, 1, 2][i], session: ["ci", "ci", "setup", "sidebar"][i] }),
+    ),
+    owners = { 1: "ci", 19: "sidebar", 20: "sidebar", 22: "ci", 23: "setup" },
+    commits = Array.from({ length: 25 }, (_, i) => ({
+      ...commit(`change${i}`, `fix: ${owners[i] ?? "docs"} ${i}`),
+      session: owners[i],
+    })),
+    batch = (sha, result, minute, changes, more) =>
+      push(sha, result, 17, minute, { session: undefined, sha, carries, commits: changes, ...more }),
+    failed = batch("9d6d7b59f", "failed", -3, commits),
+    repair = (changes) => batch("eb74dfd23", "passed", 34, changes, { since: iso(17, 0) }),
+    close = closed("all", 17, 8, { sha: "eb74dfd23" }),
+    shipped = (...lines) =>
+      only(...waits, ...lines, close)
+        .filter((one) => one.kind === "shipped")
+        .map((one) => one.title)
+        .sort(),
+    titles = (...lines) =>
+      shipped(...lines, repair([commit("eb74dfd23", "test: the upgrade test finds Git wherever it is")]));
+  assert.deepEqual(titles(failed), [
+    "Ci 1, and 1 more change",
+    "Docs 0, and 20 more changes",
+    "Setup 23",
+    "Sidebar 19, and 1 more change",
+  ]);
+  const separate = ["The upgrade test finds Git wherever it is", "Work job0", "Work job2", "Work job3"];
+  for (const other of [{ repo: "other" }, { branch: "other" }, { carries: ["unrelated"] }])
+    assert.deepEqual(titles(batch("other", "failed", -3, commits, other)), separate);
+  assert.deepEqual(titles(failed, push("between", "passed", 16, 59, { since: iso(16, 55) })), separate);
+  const undo = [
+    commit("undo", 'Revert "fix: sidebar 19"'),
+    commit("undo2", 'Revert "fix: docs 0"'),
+    commit("undo3", 'Revert "fix: setup 23"'),
+  ];
+  assert.deepEqual(shipped(failed, repair(undo)), [
+    "Ci 1, and 1 more change",
+    "Docs 2, and 21 more changes",
+    "Sidebar 20",
+  ]);
+  const reverted = batch("undo", "failed", -2, [commit("undo", 'Revert "fix: sidebar 19"')]);
+  const redo = repair([commit("redo", 'Revert "Revert "fix: sidebar 19""')]);
+  assert.ok(shipped(failed, reverted, redo).includes("Sidebar 19, and 1 more change"));
 });
 
 test("a push that landed a rebased branch says which commits were its session's", () => {
