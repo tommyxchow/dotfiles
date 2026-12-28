@@ -6,7 +6,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { window } from "herdr";
+import { settings, window } from "herdr";
 import { figures } from "./shared/figures.js";
 import { entryMenu } from "./shared/activity-view.js";
 import { STANDS, standsMark } from "./shared/asked-now.js";
@@ -369,6 +369,62 @@ const PAD = 4, // Over and under a row, which makes it as tall as every other li
 
 // Whether what was held under the pointer is what's there now, so letting go of it has nothing to draw.
 export const areSame = (held, now) => held.length === now.length && held.every((ask, i) => ask === now[i]);
+
+// While the top of a list is out of sight, keep the first surviving row where it was. Count from the
+// last measured group heading, since an open question can be much taller than one line.
+function reading(view, groups, days) {
+  const { list, rings, at } = view,
+    last = list.layout,
+    keys = (asks) => asks.map(({ number }) => `asked-${number}`),
+    lines = days
+      ? days.map(({ at, asks }) => ({ id: `asked-day-${at}`, rows: keys(asks) }))
+      : groups.map(({ id, shown }) => ({ id: `asked-group-${id}`, rows: keys(shown) })),
+    same = last && last.scope === view.scope && last.width === at.main && last.held === view.held;
+  if (
+    same &&
+    lines.length === last.lines.length &&
+    lines.every(({ id, rows }, i) => id === last.lines[i].id && areSame(rows, last.lines[i].rows))
+  )
+    return view.shift && last.hold;
+  const layout = (list.layout = { lines, scope: view.scope, width: at.main, held: view.held, hold: null });
+  if (!same || !view.shift || !lines.length || list.aim || list.hand.shuts.size || rings?.held || view.held.asks)
+    return null;
+  const past = view.past("asked");
+  if (!past) return null;
+  const { starts } = past,
+    first = starts.get(last.lines[0]?.id);
+  if (!(first < 0)) return null;
+  const heights = rings.parts.get("asked").heights;
+  for (const { id, rows } of last.lines) {
+    let y = starts.get(id);
+    const index = lines.findIndex((line) => line.id === id);
+    if (index < 0 || y === undefined) continue;
+    let before = y - first;
+    if (y < 0) {
+      y += HEAD + (days ? APART : 0);
+      const next = lines[index].rows;
+      let row;
+      for (const key of rows) {
+        const high = heights.get(key) ?? HEAD;
+        if (y + high > 0 && next.includes(key)) {
+          row = key;
+          break;
+        }
+        y += high;
+        before += high;
+      }
+      if (!row) continue;
+      for (const key of next) {
+        if (key === row) break;
+        before -= heights.get(key) ?? HEAD;
+      }
+    }
+    if (!index && !before) return null;
+    layout.hold = { index, before };
+    return layout.hold;
+  }
+  return null;
+}
 // Finished has the days in it, which its rows then don't say again: the last week by name, and one for all before, whose rows have their date.
 const dayIn = (at, now) => {
   const days = daysAgo(at, now);
@@ -858,6 +914,7 @@ function drawn(whole, view, cx, rows = null) {
     });
     // On its way shut no more than the window has room for is drawn, so a press answers as fast with hundreds of them as with ten.
     const inSight = shuts ? shown.slice(0, Math.ceil(windowTall() / (LINE + 2 * PAD))) : shown,
+      measure = list.hand.isLong,
       turning =
         isOpen && state === "working" ? inSight.filter((ask) => !ask.settled && factsOf(ask).stands === "working") : [],
       ids = inSight.map(({ number }) => `asked-${number}`),
@@ -867,7 +924,7 @@ function drawn(whole, view, cx, rows = null) {
         day = dayOf(i);
       return [
         ...(day && (!i || dayOf(i - 1) !== day) ? [dayName(day, i)] : []),
-        ...(turning.length ? [lay.sized(ids[i], v_flex().children(own))] : own),
+        ...(turning.length || measure ? [lay.sized(ids[i], v_flex().children(own))] : own),
       ];
     };
     const el = () =>
@@ -960,6 +1017,24 @@ function drawn(whole, view, cx, rows = null) {
       .items_center()
       .text_color(t.dim)
       .child(name);
+  // Ask before lay replaces the previous order.
+  const hold = reading(view, groups, line?.days);
+  const anchored = (laid) => {
+    if (!hold) return laid;
+    const { index, before } = hold;
+    // Herdr reports the new height after layout. Until then let the extra rows grow upwards, off screen.
+    const above = v_flex()
+      .id("above-reading")
+      .flex_none()
+      .children(laid.splice(0, index))
+      .on_size_change(({ height }) => {
+        if (list.layout?.hold !== hold) return;
+        list.layout.hold = null;
+        view.shift(height / (settings().zoom ?? 1) - before);
+      });
+    laid.unshift(v_flex().flex_none().justify_end().h(Math.max(0, before)).mb(Math.min(0, before)).child(above));
+    return laid;
+  };
   const lay =
     view.rings?.lay("asked", t.motion, isTimed ? -PAD : -APART) ??
     Object.assign((_id, el) => el, { sized: (_id, el) => el });
@@ -986,7 +1061,12 @@ function drawn(whole, view, cx, rows = null) {
           .child(
             v_flex()
               .ml(-WORDS)
-              .children(overAim(ids, day.asks.map(apart))),
+              .children(
+                overAim(
+                  ids,
+                  day.asks.map((ask, i) => [lay.sized(ids[i], v_flex().children(apart(ask)))]),
+                ),
+              ),
           ),
         aimIn(ids, APART + HEAD),
       );
@@ -1013,7 +1093,7 @@ function drawn(whole, view, cx, rows = null) {
       v_flex()
         .relative()
         .mb(-PAD)
-        .children(days)
+        .children(anchored(days))
         .children(rest)
         .children(
           view.past
@@ -1022,7 +1102,7 @@ function drawn(whole, view, cx, rows = null) {
         ),
     );
   };
-  const laid = isTimed ? [] : groups.flatMap(group),
+  const laid = isTimed ? [] : anchored(groups.flatMap(group)),
     drew = isTimed
       ? timed()
       : section(

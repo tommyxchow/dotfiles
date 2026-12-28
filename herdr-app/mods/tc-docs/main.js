@@ -947,7 +947,16 @@ export default class Docs extends View {
         // Each row of the list in a view from the first draw on, since one it has no time for only has about the room it takes, and those
         // over the ones in sight moved them by 17px.
         const was = old.findLast((page) => page.me === here);
-        if (this.here() === null && was?.here() === null) this.rowViews.ahead(cx, null, was.rowViews);
+        if (this.here() === null && was?.here() === null) {
+          // A change to the parser starts a new cache. Keep the list while it reads, never seed the cache with old docs.
+          if (!this.docs && was.docs) lendTo(this, { docs: was.docs });
+          this.rowViews.ahead(cx, null, was.rowViews);
+        }
+        if (was && this.active === was.active) {
+          if (this.active === HOME || this.active === AGENTS) this.home.views.ahead(cx, null, was.home.views);
+          if (this.active === ACTIVITY) this.activity.views.ahead(cx, null, was.activity.views);
+          if (this.active === ANALYTICS) this.analytics.views.ahead(cx, null, was.analytics.views);
+        }
       });
       this.arrivesUntil = 0; // When the page that's coming in is there.
       this.groups = new Groups();
@@ -1177,6 +1186,7 @@ export default class Docs extends View {
       job("a page's places", () => {
         this.keepWords(cx);
         this.keepPlaces();
+        this.keepHome();
         this.keepShape();
         this.placeDocs(cx);
         if (this.docs?.length && this.looking()) this.todayPage.keep(cx);
@@ -3472,6 +3482,49 @@ export default class Docs extends View {
     lendTo(this, { wasIn: page.me ?? page.wasIn }); // For its light, which went out until the page knew its pane again.
   }
 
+  // Unlike an ordinary update, replacing the script engine loses every scroll handle. Only keep numbers and switches
+  // for Home. The page, project, request view and group choices already have settings of their own.
+  keepHome() {
+    if (!this.me || this.active !== HOME || !this.activity.log.ready || !this.onScreen()) return;
+    const home = this.home,
+      scroll = standsAt(home.scrolls.get(HOME));
+    if (!scroll?.[1].height || isOnItsWay(home.scrolls.get(HOME))) return;
+    const place = {
+      home: [[HOME, scroll]],
+      summary: standsAt(home.summaryScroll),
+      open: {
+        byProject: home.byProject,
+        allNeeds: home.allNeeds,
+        requests: [...home.list.open].filter(Number.isInteger),
+        whole: [...home.list.whole].filter(Number.isInteger),
+      },
+    };
+    const text = JSON.stringify(place);
+    if (text === this.savedHome) return;
+    const places = this.homePlaces();
+    places.delete(this.me);
+    places.set(this.me, place);
+    localStorage.setItem("home.places", JSON.stringify([...places].slice(-60)));
+    this.savedHome = text;
+  }
+  homePlaces() {
+    try {
+      const valid = (at) =>
+        Array.isArray(at) && at.length === 3 && [at[0]?.y, at[1]?.height, at[2]?.height].every(Number.isFinite);
+      return new Map(
+        JSON.parse(localStorage.getItem("home.places") ?? "[]").filter(
+          ([, place]) =>
+            valid(place.home[0][1]) &&
+            (!place.summary || valid(place.summary)) &&
+            place.open.requests.every(Number.isInteger) &&
+            place.open.whole.every(Number.isInteger),
+        ),
+      );
+    } catch {
+      return new Map();
+    }
+  }
+
   // Where it's scrolled, for the copy an update brings.
   placeLeft() {
     const doc = this.doc(),
@@ -3484,6 +3537,7 @@ export default class Docs extends View {
       pages: pages.map((key) => [key, standsAt(this.scrolls.get(key))]),
       day: this.activity.dayAt,
       home: [...this.home.scrolls].map(([key, scroll]) => [key, standsAt(scroll)]),
+      summary: standsAt(this.home.summaryScroll),
       open: unfoldedOn(this.home),
       doc: at && { key: doc.key, hash: doc.hash, at },
     };
@@ -3491,10 +3545,11 @@ export default class Docs extends View {
   // Takes the place the page in `pane` had. Until it's sure of its pane it can only take itself for the one page in sight, and as soon as
   // that's another, what it was given goes for that one's, or for the top where that has none.
   takesPlace(pane) {
-    const place = lasting("places").get(pane);
+    const place = lasting("places").get(pane) ?? (this.active === HOME ? this.homePlaces().get(pane) : null);
     if (!place && !this.standsAs) return;
     this.standsAs = place ? pane : null;
     unfold(this.home, place?.open);
+    this.puts(this.home.summaryScroll, place?.summary);
     this.activity.dayAt = place?.day ? this.activity.asDay(place.day) : null;
     const doc = this.doc();
     for (const [scrolls, places] of [
@@ -7477,6 +7532,7 @@ export default class Docs extends View {
           .size_full()
           .overflow_y_scroll()
           .track_scroll(scroll)
+          .children(down(scroll))
           .child(
             this.analytics.render(t, { width: this.width, top: this.top(), tight: this.tight() || this.short() }, cx),
           ),

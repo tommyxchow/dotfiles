@@ -100,7 +100,7 @@ test("two pages have what the log says from one working out, until it says more"
   assert.ok(other.entries.includes(was[0]), "what the new line says nothing of isn't worked out again");
 });
 
-test("the copy of a panel after an update has the log from its first draw, and newer code starts on its own", async (t) => {
+test("a new reader shows the last complete list while it works out its own", async (t) => {
   t.after(() => ["TC_CARRIES_ON", "TC_LOG_CODE", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
   Object.assign(globalThis, { TC_CARRIES_ON: true, TC_LOG_CODE: "a" });
   let made = 0;
@@ -132,11 +132,21 @@ test("the copy of a panel after an update has the log from its first draw, and n
 
   globalThis.TC_LOG_CODE = "b";
   const newer = await loadMod("../shared/activity-view.js"),
-    log = new newer.ActivityLog(7);
-  assert.deepEqual([log.ready, log.entries], [false, []]);
+    log = new newer.ActivityLog(7),
+    next = new newer.ActivityLog(7, undefined, makes, "the page"),
+    sidebar = new newer.ActivityLog(7, undefined, async () => "new row", "the sidebar");
+  assert.deepEqual([next.ready, next.entries, next.made], [true, pageNow.entries, pageNow.made]);
+  assert.deepEqual([sidebar.ready, sidebar.made], [true, "a row"]);
+  assert.equal(new newer.ActivityLog(1, undefined, makes, "the page").ready, false);
+  assert.equal(new newer.ActivityLog(7, undefined, makes, "other").ready, false);
   await log.load(cx);
   assert.notEqual(log.entries, pageNow.entries);
   assert.deepEqual(log.entries, pageNow.entries);
+  assert.deepEqual(new newer.ActivityLog(7, undefined, makes, "the page").made, pageNow.made);
+  was.add("c");
+  await next.load(cx);
+  assert.equal(next.made.many, 3);
+  assert.equal(pageNow.made.many, 2);
 });
 
 test("once a panel has read the log itself nothing takes it back, also where that says the same as what it was handed", async (t) => {

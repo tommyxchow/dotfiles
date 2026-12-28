@@ -30,7 +30,7 @@ import { tipOn } from "./tip.js";
 import { workedOut } from "./worked-out.js";
 import { nowOf } from "./asked-now.js";
 import { wornIn } from "./who.js";
-import { lendTo, reads, together, trying } from "./carry-on.js";
+import { earlier, lendTo, reads, together, trying } from "./carry-on.js";
 import { typeInto } from "./type-into.js";
 import { job } from "./stalls.js";
 import { unlessCut } from "./unless-cut.js";
@@ -297,11 +297,16 @@ export class ActivityLog extends LogReader {
     this.more = false; // Whether there are days it hasn't read, and midnight the first one it has starts at.
     this.since = undefined;
     this.ready = false;
-    // What the copy before this one had of it is up from the first draw.
-    const had = globalThis.TC_CARRIES_ON && this.held.worked.get(days);
-    if (had && (!makes || had.made?.[name]))
+    // The reader's cache belongs to its code. Even with a different reader, or between reading a new line and
+    // making its stories, the last complete list can stay on screen. Never put that list in the new reader's cache.
+    const before = earlier("activity lists", this, 60),
+      had = globalThis.TC_CARRIES_ON && this.held.worked.get(days),
+      last = before.findLast((log) => log.ready && log.name === name && log.picture?.days === days);
+    const picture =
+      had && (!makes || had.made?.[name]) ? { days, said: had.said, made: had.made?.[name] ?? null } : last?.picture;
+    if (picture && (!makes || picture.made))
       trying(() => {
-        lendTo(this, { ...had.said, ready: true, made: had.made?.[name] ?? null, wanted: had.said.asks });
+        lendTo(this, { ...picture.said, picture, ready: true, made: picture.made, wanted: picture.said.asks });
         this.hear();
       });
     this.failed = false; // Whether the last look couldn't read it. The next one comes by itself.
@@ -327,6 +332,7 @@ export class ActivityLog extends LogReader {
     await ready(this.shows(entries).slice(0, SCREENFUL), cx);
     if (turn < this.shown) return; // A later load was done first.
     this.shown = turn;
+    this.picture = { days: asked, said, made };
     Object.assign(this, said, { ready: true, made, wanted: said.asks });
     reads(this);
     this.hear();

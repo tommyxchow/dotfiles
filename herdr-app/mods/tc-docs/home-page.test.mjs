@@ -2872,6 +2872,9 @@ const looked = async (page, isOver) => {
 const clock = Date.now;
 afterEach(() => {
   Date.now = clock;
+  // The next fake window isn't a reload of a text box left focused in this one.
+  const typing = globalThis[Symbol.for("tc.typing")]?.["tc-docs"];
+  if (typing) Object.assign(typing, { box: null, left: null });
 });
 const undoOver = async (page, finish, ms = 9000) => {
   const was = Date.now;
@@ -3128,6 +3131,115 @@ test("a request far down an opened group works as one at its top does", async ()
   page.draw();
   assert.equal(page.at("asked-15"), null);
   assert.equal(rows.views.size, 0);
+});
+
+test("a change in the sections above the viewport leaves the same line at the top", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next")] }),
+    scroll = page.it.scrolls.get("home");
+  Object.assign(scroll, { y: 800, viewport: 400, content: 1400 });
+  const above = () => page.at("above-requests");
+  above().handlers.on_size_change({ height: 450 }, page.cx);
+  const before = above();
+  before.handlers.on_size_change({ height: 530 }, page.cx);
+  assert.equal(scroll.offset().y, 880);
+  assert.equal(style(page.at("stays-down"), "top"), 880);
+  scroll.y = 880;
+  above().handlers.on_size_change({ height: 450 }, page.cx);
+  assert.equal(scroll.offset().y, 800);
+  scroll.y = 0;
+  above().handlers.on_size_change({ height: 530 }, page.cx);
+  assert.equal(scroll.offset().y, 0);
+});
+
+test("an idle hour across midnight keeps the requests in sight through news above them and a session coming and going", async () => {
+  const start = new Date(2026, 11, 27, 23, 30).getTime(),
+    asked = Array.from({ length: 20 }, (_, n) =>
+      want(n + 1, "next", 1000, { asked: start - 60000, at: start - 1000, went: start - 1000 }),
+    ),
+    page = await mod({ ...shared(CLEAR, work()), asked, now: start, window: { visible: true, active: true } }),
+    scroll = page.it.scrolls.get("home"),
+    rings = page.it.rings;
+  Object.assign(scroll, { y: 800, viewport: 400, content: 1400 });
+  let now = start;
+  Date.now = () => now;
+  page.it.list.hand.open("next", { all: true });
+  const layout = () => {
+    const el = page.draw();
+    assert.ok(find(el, "asked-12"), `request missing at ${now - start}`);
+    const { heights, laid } = rings.parts.get("asked");
+    for (const ask of asked) heights.set(`asked-${ask.number}`, 28);
+    for (const { id } of laid)
+      heights.set(id, id === "asked-group-next" ? 44 + asked.filter((a) => a.stands === "next").length * 28 : 72);
+    for (const part of rings.at.parts)
+      rings.tall.set(part, part === "asked" ? 28 + laid.reduce((n, { id }) => n + heights.get(id), 0) : 160);
+    return el;
+  };
+  for (let second = 0; second <= 3600; second++) {
+    now = start + second * 1000;
+    const agents = second >= 30 && second < 120 ? [agent("nav", "working")] : [];
+    host.state.shared = shared(CLEAR, work(agents)).shared;
+    if (second === 60) Object.assign(asked[0], { stands: "done", at: now, went: now });
+    page.it.tick(page.cx, "home", page.docs.motion, true);
+    if (second % 30) continue;
+    const el = layout();
+    if (second === 60) {
+      const above = find(el, "above-reading");
+      assert.ok(above, "new group above the viewport is measured before it can move the visible rows");
+      above.handlers.on_size_change({ height: 72 }, page.cx);
+      assert.equal(scroll.offset().y, 844, "a 72px group replaced a 28px row above the reader");
+      scroll.y = 844;
+    }
+    assert.equal(scroll.offset().y, second < 60 ? 800 : 844);
+    if (second >= 60) assert.ok(find(el, "asked-group-new"), "ten minutes on Home isn't ten minutes away");
+  }
+  now += 601000;
+  page.it.tick(page.cx, "home", page.docs.motion, true);
+  assert.equal(find(layout(), "asked-group-new"), null);
+  const above = find(layout(), "above-reading");
+  assert.ok(above);
+  above.handlers.on_size_change({ height: 0 }, page.cx);
+  assert.equal(scroll.offset().y, 772, "a group removed above the reader gives back its height");
+});
+
+test("the Working heading and request have turning rings after each refresh and reader reload", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn", "TC_LOG_CODE"].forEach((key) => delete globalThis[key]));
+  Object.assign(globalThis, { TC_CARRIES_ON: true, TC_LOG_CODE: "before" });
+  const asked = [want(3, "working", HOUR, { by: "nav" })],
+    page = await mod({
+      ...shared({ ...CLEAR, atWork: ["nav"] }, work([agent("nav", "working")])),
+      asked,
+      height: 1800,
+    }),
+    { cx } = page;
+  const check = (docs) => {
+    const { home } = docs,
+      { rings } = home;
+    home.onPage = (press) => press(cx);
+    for (const ms of [0, 1000, 30000, 60000, 180000, 1800000])
+      later(ms, () => {
+        host.state.shared[WORK].at = host.state.shared[NEEDS].at = Date.now();
+        home.tick(cx, "home", docs.motion, true);
+        assert.ok(find(docs.render(cx), "asked-3"), `missing after ${ms}ms`);
+        for (const part of rings.at.parts) rings.tall.set(part, 160);
+        const { laid, heights } = rings.parts.get("asked");
+        for (const { id } of laid) heights.set(id, 72);
+        heights.set("asked-3", 28);
+        rings.look(cx);
+        const el = docs.render(cx);
+        for (const id of ["asked-group-working", "asked-3"]) assert.ok(find(el, `turns-${id}`), `${id} at ${ms}ms`);
+      });
+  };
+  check(page.docs);
+  // The fake log supplies its requests through a getter. Give the reload the same completed read.
+  page.it.log.picture.said.asks = asked;
+  for (const code of ["before", "after"]) {
+    globalThis.TC_LOG_CODE = code;
+    const { default: Docs } = await loadMod("tc-docs/main.js"),
+      next = new Docs();
+    next.init(null, cx);
+    Object.assign(next, { width: 1490, height: 1800 });
+    check(next);
+  }
 });
 
 test("a request that's being worked on is drawn again once its session has something on", async () => {

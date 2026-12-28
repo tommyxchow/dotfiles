@@ -3022,6 +3022,7 @@ test("after an update each page and list you'd scrolled is where it was from its
     scrollsOf = (docs) => ({
       list: docs.scrolls.get("list"),
       activity: docs.scrolls.get("activity"),
+      analytics: docs.scrolls.get("analytics"),
       home: docs.home.scrolls.get("home"),
       agents: docs.home.scrolls.get("agents"),
       doc: docs.scrolls.get(key("ask.md")),
@@ -3031,6 +3032,7 @@ test("after an update each page and list you'd scrolled is where it was from its
     ["home", ""],
     ["agents", ""],
     ["activity", ""],
+    ["analytics", ""],
     ["doc", ""],
     ["doc", "\n\nMore."],
   ]) {
@@ -3057,6 +3059,32 @@ test("after an update each page and list you'd scrolled is where it was from its
     const goal = find(next.render(cx), "stays-down");
     assert.equal(goal && style(goal, "top"), says ? null : 480, `${page}${says}`);
   }
+});
+
+test("Docs still has the list on the first draw while a changed reader lists it again", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const { docs, cx, draw } = await open(DOCS, {
+    ...here,
+    focused: { tab: "tab1", pane: "p2" },
+    panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }],
+  });
+  docs.show(null, cx);
+  draw();
+  docs.copy = null;
+  const { lastDocs, holdDocs } = await import("./store.js");
+  holdDocs();
+  for (const copy of globalThis[Symbol.for("tc-docs.copies")]) copy.letGo();
+  holdDocs();
+  assert.equal(lastDocs(), null);
+  const { default: Docs } = await loadMod("tc-docs/main.js"),
+    next = new Docs();
+  next.init(null, cx);
+  assert.ok(docs.docs.length);
+  assert.deepEqual(
+    next.docs?.map(({ key }) => key),
+    docs.docs.map(({ key }) => key),
+  );
 });
 
 test("what you've opened on Home is open in its first draw after an update", async (t) => {
@@ -3095,6 +3123,9 @@ test("what you've opened on Home is open in its first draw after an update", asy
   click(find(docs.render(cx), "picks-on"), cx);
   docs.home.asks.open = "two";
   docs.home.list.open.add(7);
+  docs.home.byProject = true;
+  Object.assign(docs.home.summaryScroll, { viewport: 700, content: 1200, y: 232 });
+  Object.assign(docs, { width: 1500, height: 700 });
   docs.copy = null; // Of the code before the update.
   Object.assign(docs.scrolls.get("list"), { viewport: 700, content: 4000 });
   const before = says(docs),
@@ -3104,14 +3135,57 @@ test("what you've opened on Home is open in its first draw after an update", asy
   next.init(null, cx);
   assert.match(says(next), /Which color/);
   assert.equal(next.home.asks.openId, "two");
+  assert.equal(next.home.byProject, true);
+  assert.equal(style(find(find(next.render(cx), "home-summary"), "stays-down"), "top"), 232);
   assert.deepEqual([...next.home.list.open], [7]);
   // It took itself for the only Home in sight, and is one with nothing open, or one nobody has noted a place of.
   next.takesPlace("p9");
+  assert.equal(next.home.byProject, false);
   assert.deepEqual([next.home.asks.open, next.home.list.open.size, next.home.asks.picksOpen.size], [null, 0, 0]);
   next.takesPlace("p2");
   next.home.list.open.add(9);
   next.takesPlace("p2");
   assert.deepEqual([...next.home.list.open], [7], "and not what was open on the other as well");
+});
+
+test("a fresh engine recovers Home's two scrolls and grouping for this pane without storing its words", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const { docs, cx, draw } = await open(DOCS, {
+    ...here,
+    focused: { tab: "tab1", pane: "p2" },
+    panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }],
+  });
+  docs.showPage("home", cx);
+  Object.assign(docs, { width: 1500, height: 700 });
+  draw();
+  docs.home.byProject = true;
+  docs.home.list.open.add(7);
+  docs.home.asks.open = "words from a private question";
+  docs.activity.log.ready = true;
+  Object.assign(docs.home.scrolls.get("home"), { viewport: 700, content: 1700, y: 480 });
+  Object.assign(docs.home.summaryScroll, { viewport: 700, content: 1200, y: 232 });
+  docs.keepHome();
+  assert.doesNotMatch(localStorage.getItem("home.places"), /private question/);
+  delete globalThis.tcCarriesOn;
+  const { default: Docs } = await docsMod(),
+    next = new Docs();
+  next.init(null, cx);
+  assert.equal(next.home.byProject, true);
+  assert.deepEqual([...next.home.list.open], [7]);
+  assert.equal(next.home.scrolls.get("home").offset().y, 480);
+  assert.equal(next.home.summaryScroll.offset().y, 232);
+  Object.assign(next, { width: 1500, height: 700 });
+  next.activity.log.ready = true;
+  next.home.skeleton.wait.bars = 1;
+  const scroll = next.home.scrolls.get("home");
+  next.render(cx);
+  assert.deepEqual(scroll.scrolledTo, [], "a shorter skeleton would clamp the saved position");
+  next.home.skeleton.wait.bars = null;
+  next.render(cx);
+  assert.deepEqual(scroll.scrolledTo, [0]);
+  next.takesPlace("p9");
+  assert.equal(next.home.scrolls.get("home").offset().y, 0);
 });
 
 test("after an update the list keeps its place until the docs are read again, and older days of Activity have none", async (t) => {

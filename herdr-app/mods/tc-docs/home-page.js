@@ -104,7 +104,7 @@ import { changeKey } from "./shared/changed.js";
 import { Clicks } from "./shared/work-rows.js";
 import { scrollAnchor } from "./shared/page.js";
 import { scrollBar } from "./shared/scroll-bar.js";
-import { down, goesFree, standsAt } from "./shared/stays-down.js";
+import { down, goesFree, isOnItsWay, standsAt, staysAt } from "./shared/stays-down.js";
 import { pretty } from "./shared/pretty.js";
 import { asksFor, laps, partOf } from "./shared/stalls.js";
 
@@ -282,7 +282,7 @@ const sidebarOpen = () => {
 };
 
 // What you have open on a Home, for the copy of it an update brings (main.js), and that opened there. The one it's asked of can be of older code.
-export const unfoldedOn = ({ asks, list, board, allNeeds }) => ({
+export const unfoldedOn = ({ asks, list, board, allNeeds, byProject }) => ({
   card: asks.openId ?? null,
   picks: [...(asks.picksOpen ?? [])],
   requests: [...list.open],
@@ -290,15 +290,26 @@ export const unfoldedOn = ({ asks, list, board, allNeeds }) => ({
   small: [...(list.small ?? [])],
   columns: [...(board?.scrolls ?? board?.whole ?? [])].map(([id, scroll]) => [id, standsAt(scroll)]),
   allNeeds,
+  byProject,
 });
 export function unfold(
   home,
-  { card = null, picks = [], requests = [], whole = [], small = [], columns = [], allNeeds = false } = {},
+  {
+    card = null,
+    picks = [],
+    requests = [],
+    whole = [],
+    small = [],
+    columns = [],
+    allNeeds = false,
+    byProject = false,
+  } = {},
 ) {
   const { asks, list, board } = home;
   if (columns.length) board.opens = false; // An update isn't you coming here.
   for (const [id] of columns) board.scrollOf(id); // Where each was is put to it by the page (`takesPlace` in main.js).
   home.allNeeds = allNeeds;
+  home.byProject = byProject;
   asks.open = card;
   asks.picksOpen = new Set(picks);
   for (const [open, those] of [
@@ -464,6 +475,8 @@ export class HomePage {
   // As you go to another page, or while the tab is behind another.
   away(motion, cx) {
     this.fold = null;
+    this.beforeRequests = null;
+    this.list.layout = null;
     this.typing.away();
     this.notes.away();
     this.day = null; // Nothing says that the pointer left a page that went.
@@ -999,6 +1012,22 @@ export class HomePage {
       sections.splice(before < 0 ? sections.length : before, 0, this.summary);
     }
     const main = draw(sections);
+    // A session can add or remove a whole section above the reader. Lay that part out from its bottom
+    // while it's off screen. Its new height and the corresponding scroll take effect together.
+    const index = drawn.includes(agents) ? drawn.indexOf(agents) : drawn.indexOf(asked);
+    if (index > 0) {
+      const was = this.beforeRequests,
+        same = was && was.width === at.main && was.scope === view.scope && was.first === drawn[index],
+        high = same && was.height,
+        hold = high && view.shift && this.scrolls.get(HOME).offset().y >= view.top + high,
+        above = column(main.splice(0, index), at.main, "above-requests").on_size_change(({ height }) => {
+          if (!view.currentRequests()) return;
+          const tall = height / (settings().zoom ?? 1);
+          this.beforeRequests = { width: at.main, scope: view.scope, first: drawn[index], height: tall };
+          if (hold && tall !== high) view.shift(tall - high);
+        });
+      main.unshift(hold ? v_flex().flex_none().justify_end().h(high).child(above) : above);
+    }
     // As a board it says where they are by its columns, and not line by line.
     if (at.board) this.rings.parts.delete(asked.name);
     if (at.board) this.rings.spots.set(asked.name, (down) => ringSpots(this.board, down));
@@ -1045,6 +1074,7 @@ export class HomePage {
           .right(0)
           .overflow_y_scroll()
           .track_scroll(this.summaryScroll)
+          .children(down(this.summaryScroll))
           .child(
             div()
               .pl(halfGap)
@@ -1373,6 +1403,21 @@ export class HomePage {
           scroll.offset().y - top,
         ),
       past: (part) => this.rings.past(part),
+      shift:
+        !anchor &&
+        !this.fold &&
+        !this.list.aim &&
+        ((delta) => {
+          this.onPage((cx) => {
+            const at = standsAt(scroll);
+            if (!at || !view.currentRequests()) return;
+            const [place, room, all] = at;
+            if (!isOnItsWay(scroll) && place.y > 0 && Number.isFinite(delta))
+              staysAt(scroll, { ...place, y: Math.max(0, place.y + delta) }, room, all);
+            const row = this.views.views.get(this.viewId(asked.name));
+            if (row) cx.notify(row.entity);
+          });
+        }),
       rest: this.rest,
       asks: this.asks,
       typing: this.typing,
@@ -1440,7 +1485,15 @@ export class HomePage {
             this.rings.soon(cx);
             this.board.turned(cx);
           })
-          .children(down(scroll, anchor && scrollAnchor(anchor))) // For one that moved here, which goes on from where it was.
+          // A new engine has only the skeleton at first. Scrolling it would clamp the saved position to its end.
+          .children(
+            id === HOME &&
+              !anchor &&
+              !this.log.failed &&
+              (!this.log.ready || this.skeleton.wait.bars !== null || this.skeleton.needsWait.bars !== null)
+              ? []
+              : down(scroll, anchor && scrollAnchor(anchor)),
+          )
           .child(
             div()
               .id("page-content")
