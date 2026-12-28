@@ -8,7 +8,6 @@ import { svg } from "gpui-kit";
 import { window } from "herdr";
 import { warn } from "./tc.js";
 import { ago, endOf, inPlace, isIdle, standsNow, underSays, workingInCloud } from "./shared/cloud-row.js";
-import { duration } from "./shared/format.js";
 import { endPx, rowEnd, rowRing } from "./shared/steps-view.js";
 import { tell, told } from "./shared/tell.js";
 import { helper } from "./shared/where.js";
@@ -43,9 +42,6 @@ const EVERY_MS = 60_000,
 // How wide they are, of the `room` a row's have.
 export const cloudPx = (row, room) => endPx(row.note, room);
 
-// The same in a few words, for the heading while it's folded.
-export const pushedSays = ({ at }, now = Date.now()) =>
-  now - at < 60_000 ? "Pushed just now" : `Pushed ${duration(now - at)} ago`;
 export const isUnder = (row) => Object.values(underSays(row)).some(Boolean);
 
 // The right end of its name's line, as an agent's row has it (rowEnd). One that's idle has the plain ring an agent's step has at rest.

@@ -473,6 +473,9 @@ function grids(t, view, sections) {
     shown = groups.flat(),
     across = Math.min(acrossOf(at), Math.max(1, shown.length)), // By all of them, so none gets wider as one changes group.
     width = Math.floor((at.main - AGENT_GAP * (across - 1)) / across);
+  // The few px that don't divide go to the first columns, so the last one ends where the page does.
+  const over = Math.floor(at.main - AGENT_GAP * (across - 1) - width * across), // Zoomed, a page is part of a px wider.
+    wides = groups.flatMap((group) => group.map((_, i) => width + (i % across < over ? 1 : 0)));
   reads(view, shown);
   const laid = sections.flatMap(({ agents, name }) =>
     agents.map((agent) => laidOut(t, agent, view, width, Boolean(name))),
@@ -488,11 +491,11 @@ function grids(t, view, sections) {
   const all = inTime(
     t,
     shown,
-    (agent, i) => card(t, agent, view, width, tall[i], laid[i]),
+    (agent, i) => card(t, agent, view, wides[i], tall[i], laid[i]),
     (i) =>
       div()
         .id(`card-room-${i}`)
-        .w(width)
+        .w(wides[i])
         .h(2 * AGENT_Y + tall[i])
         .flex_none()
         .rounded(lookOf(t).box)

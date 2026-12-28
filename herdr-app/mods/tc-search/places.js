@@ -16,7 +16,7 @@ import { MOD as PAGES_MOD, PAGES } from "./shared/pages.js";
 import { basename } from "./shared/sessions.js";
 import { DEFAULT_COLOR, markFill } from "./shared/space-colors.js";
 import { askedOf, liveTerminals, paneName, paneState, picture, tabFace } from "./shared/tab.js";
-import { fallbackName, nameOf, spoken } from "./shared/titles.js";
+import { fallbackName, nameOf, plainly, spoken } from "./shared/titles.js";
 import { SHELLS_ONLY, isLimited, waitingOn } from "./shared/waiting.js";
 import { GROUPS, groupOf, urgency } from "./shared/work-states.js";
 import { dressedAs, inLine, namesOf } from "./shared/who.js";
@@ -99,7 +99,7 @@ export function docItems() {
       kind: "doc",
       path,
       title,
-      note: title.toLowerCase().includes(task.toLowerCase()) ? "" : task,
+      note: [task, plainly(task)].some((name) => title.toLowerCase().includes(name.toLowerCase())) ? "" : plainly(task), // As Docs has it.
       more: `${task} ${path.slice(path.lastIndexOf("/") + 1)}`,
       icon: "mods/tc-docs/file-text.svg",
       at,

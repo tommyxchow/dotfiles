@@ -190,7 +190,7 @@ export function modelsDrawn(t, span, room, split, end) {
       (room < 360 ? v_flex().items_start() : h_flex().items_center().justify_between())
         .gap(8)
         .child(title("Which models did you use?"))
-        .children(hasProjects ? [end.of] : []),
+        .children(hasProjects ? [room < 360 ? end.of : div().flex_none().my(-4).child(end.of)] : []), // As beside Overview's.
     )
     .children(measured ? [] : [note(emptyMessage())])
     .children(table(t, grouped(rows, byProject), room, byProject))

@@ -121,7 +121,7 @@ test("a row says what it is and what it pushed last or is for, and a press opens
   const heading = row("section-cloud");
   assert.deepEqual(findAll(heading, (n) => style(n, "font_semibold")).map(text), ["Cloud"]);
   assert.equal(style(heading, "font_normal"), true, "the count stays regular");
-  assert.equal(text(row("work-cloud-session_lists")), "ListsPushed 12 minutes ago: Keep the place");
+  assert.equal(text(row("work-cloud-session_lists")), "ListsPushed 12m ago: Keep the place");
   assert.equal(text(row("work-cloud-session_types")), "TypesThe list keeps its place", "nothing pushed yet");
   const said = card("cloud-session_lists");
   for (const words of [
@@ -457,7 +457,7 @@ test("an idle one says for how long before anything else, and its card since whe
     ],
   });
   assert.equal(text(row("work-cloud-session_stops")), "StopsIdle for 12m·The list keeps its place");
-  assert.equal(text(row("work-cloud-session_pushed")), "PushedIdle for 12m·Pushed 12 minutes ago: Keep the place");
+  assert.equal(text(row("work-cloud-session_pushed")), "PushedIdle for 12m·Pushed 12m ago: Keep the place");
   assert.match(card("cloud-session_stops"), /Idle since .*, last seen at .*Started /);
 });
 
@@ -524,7 +524,7 @@ test("one that says how it stands has an agent's steps, and its mark on the one 
 test("a push says more than an old note, and a fresh note more than a push", async () => {
   const of = (more) => underSays({ ...session("lists", 90), id: "cloud-x", ...more }).says;
   assert.equal(of({ push, note: note(14) }), "A second reader goes over it");
-  assert.match(of({ push, note: note(40) }), /^Pushed 12 minutes ago/);
+  assert.match(of({ push, note: note(40) }), /^Pushed 12m ago/);
   assert.equal(of({ note: note(40) }), "A second reader goes over it");
   assert.equal(of({ note: note(4, { says: null }) }), "The list keeps its place");
 });

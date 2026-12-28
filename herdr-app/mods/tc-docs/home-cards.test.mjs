@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { host, find, findAll, loadMod, style, text } from "../../test/fake-host.mjs";
+import { host, find, findAll, kids, loadMod, style, text } from "../../test/fake-host.mjs";
 import { PAGE, homePage, later } from "../../test/home-pages.mjs";
 import { ringsIn } from "../../test/rings.mjs";
 
@@ -496,5 +496,23 @@ test("a hat stays clear of the last line of what its card says", async (t) => {
       words = AGENT_Y + LINE + 6 + LINE, // Its title and one line.
       hat = tall - AGENT_Y + under - size - reaches(it, size);
     assert.ok(hat - (words - 3) >= 6, `${wears}: ${hat - (words - 3)}px`);
+  }
+});
+
+test("a row's cards end where the page does and never past it, or the last one goes to a line of its own", async () => {
+  const { AGENT_GAP, alone, layoutOf } = await loadMod("tc-docs/home-style.js"),
+    page = await home(["a", "b", "c", "d"].map((name) => agent(name)));
+  // Zoomed, a page is part of a px wider.
+  for (const width of [900, 900 / 1.1, 1000 / 0.9, 1200 / 1.25, 1301]) {
+    page.docs.width = width;
+    const { main } = alone(layoutOf(width, page.docs.height)),
+      row = findAll(page.draw(), (n) => style(n, "flex_wrap") && find(n, "face-a")).at(-1),
+      wides = kids(row).map(
+        (card) => findAll(card, (n) => typeof style(n, "w") === "number").map((n) => style(n, "w"))[0],
+      );
+    let across = 1;
+    while (across < 4 && (across + 1) * Math.min(...wides) + across * AGENT_GAP <= main) across++;
+    const all = wides.slice(0, across).reduce((sum, wide) => sum + wide, (across - 1) * AGENT_GAP);
+    assert.ok(all <= main && all > main - 1, `${width}: ${all} of ${main}`);
   }
 });
