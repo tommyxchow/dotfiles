@@ -2,10 +2,16 @@
 
 import { hc, knownAgents, run, spaces } from "herdr";
 import { panes, terminals } from "./one-read.js";
+import { hqAccount } from "./account.js";
 
 // The agents we offer to start, by Herdr's own name for each (`key` in what knownAgents gives). Herdr knows about
 // twenty and has no setting to leave one out, so this is that list: to have one back, add its name.
 export const STARTS = ["claude", "opencode"];
+
+export function agentCommand(agent, space) {
+  if (agent.key !== "claude" || spaces().find((s) => (space ? s.id === space : s.active))?.machine) return agent.run;
+  return hqAccount(terminals()) === "claude2" ? ["claude2", ...agent.run.slice(1)] : agent.run;
+}
 
 // How long one gets to show up, and between one look and the next.
 const UP_MS = 30_000,
@@ -18,7 +24,7 @@ export async function startAgent({ name, folder, space = null, task }, cx) {
   const agent = (await knownAgents()).find((one) => one.installed && STARTS.includes(one.key));
   if (!agent) throw new Error("no agent is installed here");
   const before = new Set(tabs().map(({ id }) => id));
-  run("tab.new", { name, argv: agent.run, task, focus: false, folder, ...(space && { space }) });
+  run("tab.new", { name, argv: agentCommand(agent, space), task, focus: false, folder, ...(space && { space }) });
   for (let waited = 0; waited < UP_MS; waited += LOOK_MS) {
     await cx.sleep(LOOK_MS);
     // By its own new tab, since another session can start meanwhile.

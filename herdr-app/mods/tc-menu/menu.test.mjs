@@ -219,6 +219,32 @@ test("a space's color is picked by hand or by the arrow keys, and Escape folds t
 });
 
 const PAGES = ["Home", "Agents", "Docs", "Activity", "Analytics", "Files", "Changes"];
+test("the + menu follows HQ after a resume on the other account with shared history", async () => {
+  const files = new Map(
+    [".claude", ".claude2"].map((dir) => [`/fake/home/${dir}/sessions/50.json`, '{"sessionId":"hq-chat"}']),
+  );
+  for (const account of ["claude", "claude2", null]) {
+    const menu = await open(
+      { tab: "new" },
+      {
+        terminals: account
+          ? [
+              {
+                address: "k1",
+                state: "live",
+                labels: { "tc.agent": "hq", "tc.account": account },
+                program: { key: "claude", agent: true },
+              },
+            ]
+          : [],
+        knownAgents: [agent("claude")],
+        readTextFile: async (path) => files.get(path) ?? null,
+      },
+    );
+    menu.click("menu-agent-claude");
+    assert.deepEqual(menu.ran(), [["tab.new", { space: "s1", argv: [account ?? "claude"] }]]);
+  }
+});
 test("the + menu offers only Claude Code and OpenCode, by click or by number, whatever else is installed", async () => {
   const known = [agent("claude"), agent("gemini"), agent("codex", false), agent("opencode"), agent("pi", false)];
   const menu = await open({ tab: "new" }, { shared: { "new-menu.agents": { "": known } }, knownAgents: known });
