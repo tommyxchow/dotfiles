@@ -121,8 +121,12 @@ rm "$tmp/ahead"
 one="$to/tc-two/.pieces/$(ls "$to/tc-two/.pieces" | head -n 1)"
 good="$(cat "$one")"
 : > "$one"
+other="$to/tc-two/.pieces/$(ls "$to/tc-two/.pieces" | tail -n 1)"
+cp "$other" "$tmp/original"
+LC_ALL=C tr '[:alpha:]' '_' < "$tmp/original" > "$other"
 run > /dev/null
 [ "$(cat "$one")" = "$good" ] || fail "a damaged piece is put right"
+cmp -s "$other" "$tmp/original" || fail "a piece of the right name and size but wrong contents is put right"
 [ ! -f "$tmp/ahead" ] || fail "with nothing new nobody is asked; got: $(cat "$tmp/ahead")"
 # An old piece that another program has open stays till the next install, and doesn't end this one.
 (

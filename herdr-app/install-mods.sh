@@ -137,10 +137,19 @@ move_herdr_files() {
 # Sets PIECES_READ to the panels that have, as " one another ".
 PIECES_READ=""
 put_herdr_pieces() {
-  local new="$1" name piece
+  local new="$1" name piece same target
   PIECES_READ=""
   shift
   [ -n "$BUNDLED_FROM" ] || return 0
+  # Compare all panels byte for byte in one pass. Starting a cmp for each piece took seconds on Git Bash.
+  same="$({
+    for name in "$@"; do
+      for piece in "$BUNDLED_FROM/$name/.pieces"/*.js; do
+        [ -f "$piece" ] || continue
+        printf '%s|%s\n' "$piece" "$HERDR_APP_DIR/mods/$name/.pieces/${piece##*/}"
+      done
+    done
+  } | same_files)"
   set -- "$@" --
   while [ "$1" != -- ]; do
     name="$1" && shift
@@ -154,9 +163,13 @@ put_herdr_pieces() {
     mkdir -p "$HERDR_APP_DIR/mods/$name/.pieces" || return
     [ ! -f "$new/$name/main.js" ] || set -- "$@" "$name=$BUNDLED_FROM/$name/.pieces"
     for piece in "$BUNDLED_FROM/$name/.pieces"/*.js; do
-      cmp -s "$piece" "$HERDR_APP_DIR/mods/$name/.pieces/${piece##*/}" && continue
+      target="$HERDR_APP_DIR/mods/$name/.pieces/${piece##*/}"
+      case "$same" in
+        *"|$target|"*) continue ;;
+        '|') cmp -s "$piece" "$target" && continue ;; # No matches, including when Perl isn't available.
+      esac
       cp "$piece" "$new/piece" || return
-      mv -f "$new/piece" "$HERDR_APP_DIR/mods/$name/.pieces/${piece##*/}" || return
+      mv -f "$new/piece" "$target" || return
     done
   done
   shift
