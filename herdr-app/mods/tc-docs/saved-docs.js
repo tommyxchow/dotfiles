@@ -43,8 +43,8 @@ const nothing = () => ({
 let folder = together("docs.saved", globalThis.TC_DOCS_CODE, nothing), // With the docs themselves (store.js), or a next copy would never save.
   ours = null; // The name of the code this copy is, as it first found it.
 
-// Every doc as it was saved, by path: { stamp, text, docAt }, where `stamp` is its stampOf and `docAt` makes the doc,
-// with what says where and when it is. `each` runs the reads, so many at a time (atMost).
+// Every doc as it was saved, by path: { stamp, text, docAt }, where `stamp` is its stampOf and `docAt` makes the doc
+// with its place and the matching source file (the saved text can hold a whole part). `each` runs the reads, so many at a time.
 export async function savedDocs(each = (ask) => ask()) {
   const code = globalThis.TC_DOCS_CODE; // In a panel that's one file it's known, and nothing has to be read for it.
   const [texts, made, ...parts] = await Promise.all([
@@ -79,7 +79,10 @@ export async function savedDocs(each = (ask) => ask()) {
         const [short, text, rest] = pieces.slice(n, n + 3),
           { path, stamp, long, doc, extra } = JSON.parse(short);
         if (rest.length !== long) throw new Error("some of it is lost");
-        its.push([path, { stamp, text, docAt: (where) => recall(wholeOnceAsked({ ...doc, ...where }, rest), extra) }]);
+        its.push([
+          path,
+          { stamp, text, docAt: (where, source) => recall(wholeOnceAsked({ ...doc, ...where }, rest, source), extra) },
+        ]);
       }
       for (const [path, one] of its) all.set(path, one);
       folder.signs[i] = copied(sign);
@@ -100,12 +103,21 @@ export function copyLong(ms = 5) {
 export function forgetSaved() {
   folder = nothing();
 }
+// Most bodies are the file with its title and verdict lines blanked. Keep those line numbers, but take the words
+// from the same immutable text the searches already hold. A comment or a rewrite within the body keeps its own copy.
+export function shareBody(doc, text) {
+  const blank = /^\n*/.exec(doc.body)[0].length,
+    from = text.length - (doc.body.length - blank);
+  if (text.endsWith(doc.body.slice(blank)))
+    Object.defineProperty(doc, "body", { get: () => "\n".repeat(blank) + text.slice(from) });
+  return doc;
+}
 // The doc, with its long parts taken from `rest` the first time anything asks for one, and the same ones from then on.
-function wholeOnceAsked(doc, rest) {
+function wholeOnceAsked(doc, rest, source) {
   let whole = null;
   folder.uncopied.push(() => (rest &&= copied(rest)));
   const ask = (name) => () => {
-    whole ??= JSON.parse(rest);
+    whole ??= shareBody(JSON.parse(rest), source);
     rest = null;
     return whole[name];
   };

@@ -109,7 +109,13 @@ test("Home gets what the page is headed with, and what happened while you were a
     lineOf = async (files) => (await open({ files })).docs.dayLine();
   assert.deepEqual(await lineOf(page("")), { title: "Every invoice exports now", name: null });
   const p = await open({ files: page("\n## While you were away\n\n- Tax is ready.\n") });
+  const doc = p.docs.docs.find(({ key }) => key === TODAY),
+    body = doc.body;
+  let reads = 0;
+  Object.defineProperty(doc, "body", { get: () => (reads++, body) });
+  p.docs.todayPage.last = null;
   assert.deepEqual(p.docs.dayLine(), { title: "Tax is ready", name: "While you were away" });
+  assert.equal(reads, 1, "the headline uses the first line the edition already read");
   const long = `Tax is ready ${"and so is the rest ".repeat(8)}of it`;
   assert.deepEqual(await lineOf(page(`\n## While you were away\n\n- ${long}\n`)), {
     title: long,

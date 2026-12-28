@@ -9829,7 +9829,8 @@ export default class Docs extends View {
       phase = this.todayFront.at ?? partOfDay(Date.now()),
       key = `${doc.hash}/${phase}/${isBack}`;
     if (this.dayLined.key !== key) {
-      this.dayLined = { key, line: lineOf(doc, phase, isBack) };
+      const first = isBack && this.todayPage.edition(doc).first;
+      this.dayLined = { key, line: lineOf(doc, phase, first) };
       localStorage.setItem(DAY_LINE, JSON.stringify(this.dayLined.line));
     }
     return this.dayLined.line;

@@ -60,16 +60,16 @@ export class TodayPage {
         day: hash(doc.title),
         away: awayEdition(lines),
         wrote: doc.front?.wrote?.[AWAY] ?? 0,
-        preview: lines[0]?.says,
+        first: lines[0],
       };
     }
     return this.last;
   }
   news(doc) {
-    const { day, away, preview } = this.edition(doc),
+    const { day, away, first } = this.edition(doc),
       [read, part] = (localStorage.getItem(SEEN) ?? "").split("/"),
       news = read !== day || Boolean(away && away !== part);
-    return { news, preview: news ? preview : null };
+    return { news, preview: news ? first?.says : null };
   }
   // Only what was actually drawn, with someone there. The front page can be holding back newer words. Says whether that's news.
   seen(doc) {
