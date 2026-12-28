@@ -71,6 +71,17 @@ test("a line on the edge of a box, or partway across, parts nothing", () => {
   assert.deepEqual(says([over, under], rule(133), box("card", 10, 133, 400, 60, { stretches: true })), []);
 });
 
+test("an upright line in a bar with more room on one side is found, as beside \u201c28 changes\u201d on 12/28", () => {
+  const upright = box("rule", 120, 20, 1, 16),
+    count = (left) => words("28 changes", left, 33, { wide: 70 }),
+    close = words("Close", 133, 33, { wide: 30 });
+  assert.deepEqual(says([count(20), close], upright), [
+    "the line between “28 changes” and “Close” has 30px left of it and 12px right of it",
+  ]);
+  assert.deepEqual(says([count(38), close], upright), []);
+  assert.deepEqual(says([close], upright), [], "with nothing on one side it parts nothing");
+});
+
 test("a box with more room at one end is found, and one that's cut or has something over it isn't", () => {
   const inIt = [words("First", 30, 39), words("Last", 30, 79)],
     card = box("card", 10, 10, 200, 100);
