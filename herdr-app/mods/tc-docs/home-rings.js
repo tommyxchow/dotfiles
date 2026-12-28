@@ -31,6 +31,7 @@ export class HomeRings {
     this.held = 0; // Since when the pointer is down on a part.
     this.at = null; // Where the page is, as { top, gap, height, from() }.
     this.aimAt = null; // How far down the page the request it goes to is, at the last look, or null while that can't be told.
+    this.follow = null;
   }
   // Starts a part's draw. What it gives puts one thing under the last, with those of its marks that turn, each { key, mid, left, under }: `mid` is
   // how far its middle is under the thing's top, `left` is how far in its column starts, for one before the words, and `under` the ids of what
@@ -106,6 +107,7 @@ export class HomeRings {
     if (this.at?.parts.some((part) => this.parts.has(part) && this.folds(this.parts.get(part))))
       this.soon(cx, FOLDS_MS);
     const now = this.places();
+    this.follow?.();
     if (this.waitsFor) this.soon(cx, FOLDS_MS);
     if (JSON.stringify(now) !== JSON.stringify(this.on)) this.redraw(() => (this.on = now));
   }
@@ -116,6 +118,7 @@ export class HomeRings {
       found = [];
     let under = top - from();
     this.aimAt = null;
+    this.aimFor = null;
     this.waitsFor = false;
     for (const part of this.at.parts) {
       const tall = this.tall.get(part),
@@ -130,10 +133,11 @@ export class HomeRings {
         let up = low;
         for (const { id, rings } of [...laid].reverse()) {
           up += heights.get(id);
-          for (const { key, mid, left = null, under: over = [], isAim = false } of rings) {
+          for (const { key, mid, left = null, under: over = [], isAim = false, number } of rings) {
             const down = over.reduce((sum, id) => sum + heights.get(id), mid), // NaN with one that isn't measured yet, which nothing fits.
               y = under + tall - up + down;
             if (isAim) {
+              this.aimFor = number;
               if (y >= -Infinity) this.aimAt = Math.round(y + from());
               continue;
             }

@@ -3484,7 +3484,108 @@ test("one opened from the search opens its group only as far as it, and the page
   assert.match(text(page.at("asked-group-finished-more")), /^Show 20 of 30 more/);
   assert.ok(list.open.has(30));
   await page.settle();
-  assert.deepEqual([went, list.aim], [[780], null], "once, a little over it");
+  assert.deepEqual([went, list.aim.number], [[540], 30], "once, a third down the 1080px page, still following it");
+  page.it.releaseRequest();
+  assert.equal(list.aim, null);
+});
+
+test("Search opens the request itself even when its question has a card above the list or board", async () => {
+  for (const view of ["list", "board"]) {
+    const page = await mod({
+      ...shared(asks([doc(1)], { carded: [1] }), work()),
+      localStorage: { ...LOOKED, "home.asked": view },
+      asked: [want(1, "needs-you"), want(2, "next")],
+    });
+    page.it.openAsk(1, page.cx);
+    assert.ok(page.at("asked-1"), view);
+    assert.equal(localStorage.getItem("home.asked"), view);
+  }
+});
+
+test("Search distinguishes the destination from other open rows until the reader takes over", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next"), want(2, "next")] });
+  page.it.list.turn(1, true);
+  page.it.openAsk(2, page.cx);
+  const fill = (n) => style(page.at(`asked-${n}`), "bg");
+  assert.notEqual(fill(1), fill(2));
+  page.docs.key({ key: "down" }, page.cx);
+  assert.equal(fill(1), fill(2));
+});
+
+test("Search still lands when the first measurement comes after the page stopped drawing", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next")] }),
+    { rings } = page.it,
+    went = [];
+  let at = null;
+  rings.places = () => {
+    rings.aimAt = at;
+    return [];
+  };
+  page.it.openAsk(1, quickOf(page), { goes: async (_scroll, top) => went.push(top) });
+  page.draw();
+  await page.settle();
+  assert.deepEqual(went, []);
+  at = 1900;
+  rings.look(page.cx);
+  await page.settle();
+  assert.equal(went.length, 1);
+});
+
+test("a Search landing follows late sections until a wheel or press, even during the first measurements", async () => {
+  for (const event of ["on_scroll_wheel", "on_mouse_down"]) {
+    const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next"), want(2, "next")] }),
+      { rings } = page.it,
+      went = [],
+      quick = quickOf(page),
+      go = (number) => page.it.openAsk(number, quick, { goes: async (_scroll, top) => went.push(top) });
+    const interrupt = () => {
+      const area = findAll(page.draw(), (n) => n.elementId === "page-home" && n.handlers.on_scroll_wheel)[0];
+      area.handlers[event]({}, page.cx);
+    };
+    let at = 900;
+    rings.places = () => {
+      rings.aimAt = at;
+      return [];
+    };
+    go(1);
+    page.draw();
+    await page.settle();
+    const first = went[0];
+    at += 500;
+    rings.look(page.cx);
+    await page.settle();
+    assert.deepEqual(went, [first, first + 500], "an earlier section grew after the first jump");
+    interrupt();
+    at += 300;
+    rings.look(page.cx);
+    go(2);
+    interrupt();
+    await page.settle();
+    assert.equal(went.length, 2, event);
+  }
+});
+
+test("Back and Forward restore the place and group on a Home already open when Search picked a request", async () => {
+  const page = await mod({
+      ...shared(CLEAR, work()),
+      localStorage: LOOKED,
+      asked: Array.from({ length: 111 }, (_, i) => want(i + 1, "next")),
+    }),
+    { docs, it, cx } = page,
+    scroll = it.scrolls.get("home");
+  Object.assign(scroll, { y: 240, content: 6000, viewport: 700 });
+  page.click("asked-group-next");
+  it.list.hand.closed("next");
+  docs.takes({ page: "home", request: { number: 75 } }, cx);
+  assert.ok(titles(page).includes(75));
+  scroll.y = 2700;
+  docs.go("back", cx);
+  assert.equal(docs.glide.goal, 240);
+  assert.ok(!titles(page).includes(75));
+  scroll.y = 240;
+  docs.go("forward", cx);
+  assert.equal(docs.glide.goal, 2700);
+  assert.ok(titles(page).includes(75));
 });
 
 test("one hundreds of rows down opens on its day in the timeline, for that look alone", async () => {

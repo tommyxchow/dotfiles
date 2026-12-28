@@ -142,24 +142,42 @@ export class Board {
         if (now?.isLong && this.views?.has(`board-column-${id}`)) this.redraw(id, cx);
     });
   }
-  // Scrolls a column as little as has one of its cards in sight, from its top where it's taller than the column.
-  brings(id, card, cx) {
+  // Home may show only the first few cards of a much taller column. For a jump, put the
+  // card first in the column and let Home cover whatever the column can't scroll.
+  place(id, card) {
+    const one = this.columns.get(id)?.now,
+      i = one?.cards.findIndex((one) => one.id === card) ?? -1;
+    if (i < 0 || !one.held.has(one.cards[i])) return null;
+    const top = topsIn(this, one)[i],
+      scroll = one.isLong && this.scrollOf(id);
+    if (scroll && !scroll.viewport_size().height) return null;
+    const limit = scroll ? Math.max(0, scroll.content_size().height - scroll.viewport_size().height) : 0;
+    const inner = Math.min(top, limit);
+    return { top: this.head + OVER + NAMES + top - inner, inner };
+  }
+  // Otherwise scroll as little as has one of its cards in sight.
+  brings(id, card, cx, first = false) {
     const { now } = this.columns.get(id) ?? {},
       i = now?.isLong ? now.cards.findIndex((one) => one.id === card) : -1;
     if (i < 0) return;
     const scroll = this.scrollOf(id),
       tops = topsIn(this, now),
       [top, end, { y }, { height }] = [tops[i], tops[i + 1], scroll.offset(), scroll.viewport_size()],
-      to = top < y || end - top > height ? top : end > y + height ? end - height : null;
+      to = first || top < y || end - top > height ? top : end > y + height ? end - height : null;
     if (to === null) return;
     cx.spawn((cx) =>
-      this.glide.to(scroll, () => ({ item: 0, tops: [to], at: 0 }), {
-        notify: () => {
-          this.redraw(id, cx);
-          this.columns.get(id)?.looks?.(cx);
+      this.glide.to(
+        scroll,
+        () => ({ item: 0, tops: [to], at: 0 }),
+        {
+          notify: () => {
+            this.redraw(id, cx);
+            this.columns.get(id)?.looks?.(cx);
+          },
+          sleep: (ms) => cx.sleep(ms),
         },
-        sleep: (ms) => cx.sleep(ms),
-      }),
+        { atOnce: first },
+      ),
     );
   }
   // As you leave the page or show the list: what moved meanwhile isn't shown moving, and the columns that emptied go.
@@ -388,7 +406,7 @@ function drawCard(t, card, its, { mark, each, board, view }) {
     .px(x)
     .pt(top)
     .pb(low)
-    .bg(loud && !gone ? loudFill : fill); // Past what the pointer gives any other, or one under it looks like it needs you.
+    .bg(open && view.list?.marked?.(Number(card.id), t) ? pressed : loud && !gone ? loudFill : fill);
   return (
     gone
       ? el.id(id).rounded(box)
@@ -505,7 +523,13 @@ function standsBy(board, view, shown, card) {
     anchor = card === undefined ? null : has(({ id }) => id === card);
   board.last = { id: card, column: anchor };
   if (view.log?.ready !== false) board.opens = false;
-  if (anchor) return { anchor, shows: last.id === card && last.column !== anchor ? anchor : null };
+  if (anchor) {
+    const aim = view.list?.aim;
+    return {
+      anchor,
+      shows: (aim && String(aim.number) === card) || (last.id === card && last.column !== anchor) ? anchor : null,
+    };
+  }
   const needs = opens ? shown.find(({ mark, cards }) => mark === "needs" && cards.some((card) => !card.isOver)) : null;
   return { shows: needs?.id ?? null };
 }
@@ -685,7 +709,10 @@ function drawStrip(t, view, all, { left, room, beyond, each, pitch, scroll, inOw
       .relative()
       .w_full()
       .overflow_hidden()
-      .on_scroll_wheel((e, cx) => strip.wheel(e, cx, zoom))
+      .on_scroll_wheel((e, cx) => {
+        view.list?.release?.();
+        strip.wheel(e, cx, zoom);
+      })
       .on_mouse_down("left", (e, cx) => strip.down(e, cx))
       .when(Boolean(strip.drag), (e) =>
         e
@@ -899,6 +926,7 @@ function drawColumn(theme, board, one) {
                     .map((e) => (board.turns.isPages ? e.overflow_hidden() : e.overflow_y_scroll()))
                     .track_scroll(scroll)
                     .on_scroll_wheel((_e, cx) => {
+                      one.view.list?.release?.();
                       afterScroll(cx, looks);
                       if (board.turns.now === id) cx.stop_propagation(); // It has moved by now, or is at its end.
                     })
@@ -1031,6 +1059,7 @@ function sized(board, one, card, px, cx) {
   if (board.sizes.get(key) === px) return;
   board.sizes.set(key, px);
   if (its.now) its.now.tops = null;
+  if (board.rings?.follow) board.rings.soon(cx);
   const more = Math.max(0, px - one.guess(card)),
     was = its.grew.get(card.id) ?? 0;
   if (!was && ![...one.held].some(({ id }) => id === card.id)) return;

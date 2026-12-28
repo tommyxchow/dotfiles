@@ -589,6 +589,43 @@ test("the newest Nav owns the request in either order, including when opened fro
   }
 });
 
+test("the first Board layout shows the Search column even when the old strip was elsewhere", async () => {
+  const page = await mod([want(1, "next"), want(2, "working"), want(3, "needs-you"), want(4, "live")], { width: 700 });
+  const { strip } = page.it.board;
+  page.draw();
+  strip.at = 0;
+  page.it.openAsk(4, page.cx);
+  page.draw();
+  assert.ok(strip.ids.slice(strip.at, strip.at + strip.whole).includes("finished"));
+});
+
+test("Search brings the card into the visible part of a column taller than Home", async () => {
+  const page = await mod(
+      Array.from({ length: 369 }, (_, i) => want(i + 1, i < 111 ? "next" : "live", 2 * HOUR + i * 1000)),
+      { width: 790, height: 375 },
+    ),
+    { board, rings, overBoard } = page.it,
+    scroll = board.scrollOf("requests-finished"),
+    quick = { ...page.cx, sleep: async () => {} };
+  page.draw();
+  Object.assign(scroll, { viewport: 600, content: 20000 });
+  overBoard.set("agents", 900);
+  const went = [];
+  page.it.openAsk(142, { ...quick, spawn: (fn) => void fn(quick) }, { goes: async (_scroll, y) => went.push(y) });
+  page.draw();
+  await page.settle();
+  const column = board.column("requests-finished").now,
+    i = column.cards.findIndex(({ id }) => id === "142"),
+    at = rings.at.top + 900 + rings.at.gap + board.head + NAMES + 8 + column.tops[i] - board.glide.goal - went.at(-1);
+  assert.ok(at >= rings.at.top && at < 375, `card starts ${at}px down the 375px pane`);
+  const before = board.glide.goal;
+  column.tops = column.tops.map((top, index) => (index >= i ? top + 400 : top));
+  rings.look(page.cx);
+  await page.settle();
+  assert.equal(board.glide.goal, before + 400, "a card above grew inside the column");
+  assert.equal(went.length, 1, "only the column needs to move");
+});
+
 test("a request follows the address in its own project across case, filters and views", async () => {
   const { stepsOf } = await loadMod("../shared/steps.js"),
     at = Date.now(),
