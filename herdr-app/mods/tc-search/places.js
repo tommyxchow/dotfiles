@@ -18,7 +18,7 @@ import { DEFAULT_COLOR, markFill } from "./shared/space-colors.js";
 import { askedOf, liveTerminals, paneName, paneState, picture, tabFace } from "./shared/tab.js";
 import { spoken } from "./shared/titles.js";
 import { SHELLS_ONLY, isLimited, waitingOn } from "./shared/waiting.js";
-import { urgency } from "./shared/work-states.js";
+import { GROUPS, groupOf, urgency } from "./shared/work-states.js";
 import { dressedAs, inLine, namesOf } from "./shared/who.js";
 
 const PAGE_WORDS = {
@@ -44,9 +44,10 @@ const saidBy = (k) => {
 };
 const spaceNames = () => new Map(spaces().map((space) => [space.id, space.name]));
 
-// The ones that need you first, then the busy ones, as the sidebar has them.
-export function agentItems(t) {
-  const live = liveTerminals(),
+// Start in sidebar group order. Once you type, keep urgency as the tie-break for equally good matches.
+export function agentItems(t, typed) {
+  const priority = typed ? urgency : (state) => -GROUPS.indexOf(groupOf(state)),
+    live = liveTerminals(),
     told = new Map(agents().map((agent) => [agent.address, agent])),
     named = spaceNames();
   // The name you gave the tab an agent is in, which is what the row of tabs calls it by.
@@ -81,7 +82,7 @@ export function agentItems(t) {
         go: () => goToSession(k.address),
       };
     })
-    .sort((a, b) => urgency(b.state) - urgency(a.state) || b.since - a.since);
+    .sort((a, b) => priority(b.state) - priority(a.state) || b.since - a.since);
 }
 
 // Newest first, as Docs shares them. A doc's folder is its task, said after its name unless the name has it.

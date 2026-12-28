@@ -162,6 +162,72 @@ test("with nothing typed it shows the pages, the agents that need you first, the
   assert.ok(rows.includes("Close tab"), "a key that works only in a terminal isn't the command's");
 });
 
+test("before typing, working and waiting agents come before finished ones, newest first in each group", async () => {
+  const terminals = [
+    terminal("HQ", { status: "done" }),
+    terminal("nav-flicker", { status: "blocked" }),
+    terminal("git-tags", { status: "done" }),
+    terminal("footer-year"),
+    terminal("round-the-totals", { status: "blocked" }),
+    terminal("rename-the-total", { status: "working" }),
+    terminal("notes"),
+    terminal("send-the-receipts-again", { status: "blocked" }),
+    terminal("sort-orders"),
+    terminal("invoice-export", { status: "working" }),
+    terminal("customer-email", { status: "done" }),
+    terminal("search-box", {
+      status: "working",
+      report: { app: "claude-code", state: "working", msg: "1 shell still running" },
+      records: { b1: { app: "claude-code", state: "working" } },
+    }),
+    terminal("tax-rules", { status: "error", report: { msg: "You've hit your limit · resets 7pm" } }),
+  ].map((k, i) => ({ ...k, name: k.address, created_ms: i + 1 }));
+  // The last four run under HQ without panes.
+  const agents = terminals.slice(0, 9).map(({ address, status }) => ({ address, status })),
+    search = await open({ terminals, agents }),
+    listed = () => {
+      search.draw();
+      return search.search.rows.filter(({ kind }) => kind === "agent").map(({ title }) => title);
+    };
+  const first = [
+    "Send the receipts again",
+    "Round the totals",
+    "Nav flicker",
+    "Invoice export",
+    "Rename the total",
+    "Tax rules",
+  ];
+  assert.deepEqual(listed(), first);
+  const more = search.rows().indexOf("Show 7 more");
+  assert.ok(more > 0);
+  search.keys(...Array(more).fill("down"));
+  search.enter();
+  assert.deepEqual(listed(), [
+    ...first,
+    "Search box",
+    "Git tags",
+    "HQ",
+    "Customer email",
+    "Sort orders",
+    "Notes",
+    "Footer year",
+  ]);
+  assert.equal(search.picked(), "Search box");
+});
+
+test("typing ranks agents by the match and keeps the order of tied initials", async () => {
+  const search = await open({
+    terminals: [
+      terminal("k1", { name: "queue-zones", status: "working" }),
+      terminal("k2", { name: "quick-zoom", status: "done" }),
+    ],
+  });
+  search.type("qz");
+  assert.equal(search.picked(), "Quick zoom");
+  search.type("queue");
+  assert.equal(search.picked(), "Queue zones");
+});
+
 test("a permission it waits on starts with a capital, as the sidebar says it", async () => {
   const report = { msg: "approve Bash: git push" };
   const { rows } = await open({ terminals: [terminal("k2", { name: "nav-flicker", status: "blocked", report })] });

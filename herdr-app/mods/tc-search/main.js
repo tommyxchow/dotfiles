@@ -277,11 +277,12 @@ export default class Search extends View {
   }
   found(t) {
     const most = (sizes) => Object.fromEntries(Object.entries(sizes).filter(([name]) => !this.whole.has(name)));
-    const pages = pageItems(),
-      agents = agentItems(t),
+    const typed = this.query.trim(),
+      pages = pageItems(),
+      agents = agentItems(t, typed),
       { docs, commands } = this,
       requests = this.requests.items();
-    if (this.query.trim()) {
+    if (typed) {
       const items = [...pages, ...agents, ...placeItems(t), ...commands];
       for (const _step of names.follow(items.map(({ id, title, more }) => ({ key: id, title, text: more }))));
       const { lists, isWhole, said } = find(this.query, {
