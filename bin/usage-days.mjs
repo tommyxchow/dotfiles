@@ -55,12 +55,16 @@ export function loadUsage(dir, text = snapshot(dir)) {
   // Even yesterday's chats may have disappeared. Never start the sum over on a price change.
   return { ...state, priced: PRICED };
 }
-// Whole and then in place, so nobody reads half of it.
-export function saveWhole(file, text) {
+// Whole and then in place. Null if another writer finished while we were counting or flushing.
+export function saveWhole(file, text, current) {
   const next = `${file}.${process.pid}`;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   try {
     fs.writeFileSync(next, text, { flush: true });
+    if (current && !current()) {
+      fs.rmSync(next, { force: true });
+      return null;
+    }
     fs.renameSync(next, file);
     return true;
   } catch {
@@ -394,12 +398,16 @@ export function readUsage(dir, { projectsDir, openCodeDb, now = Date.now(), ms =
   // Keep those ids here because the older writer also removes closed days' id files.
   if (state.days[state.closed]) state.pending[state.closed] = [...ids.of(state.closed)];
   // A long sleep can outlast the page lock. Don't publish stale totals, ids or spans.
-  if (snapshot(dir) !== before) return null;
-  if ((changed || due.length || state.closed !== wasClosed) && saveWhole(usageFile(dir), JSON.stringify(state))) {
-    if (before === null) ids.forget();
-    ids.save();
-    if (!unread.length) ids.forget(state.closed);
-  }
+  const current = () => snapshot(dir) === before;
+  if (changed || due.length || state.closed !== wasClosed) {
+    const saved = saveWhole(usageFile(dir), JSON.stringify(state), current);
+    if (saved === null) return null;
+    if (saved) {
+      if (before === null) ids.forget();
+      ids.save();
+      if (!unread.length) ids.forget(state.closed);
+    }
+  } else if (!current()) return null;
   return {
     state,
     left,

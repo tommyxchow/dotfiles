@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { execFileSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import {
   appendFileSync,
@@ -349,6 +350,38 @@ test("a writer waking after its lock expired leaves the other writer's days and 
   assert.deepEqual(dollarsOn(next, NOON - DAY), { two: [1, 0] });
   assert.deepEqual(dollarsOn(next, NOON), { one: [2, 0] });
   assert.equal(sleeping, null);
+});
+
+test("a writer overtaken during the flush cannot replace a newer day or its ids", (t) => {
+  const d = desk(),
+    file = usageFile(d.dir),
+    write = fs.writeFileSync;
+  d.add("one.jsonl", reply("a", NOON));
+  d.read();
+  d.add("one.jsonl", reply("b", NOON));
+  let newer;
+  t.mock.method(fs, "writeFileSync", (target, text, options) => {
+    write(target, text, options);
+    if (target !== `${file}.${process.pid}` || newer) return;
+    d.add("two.jsonl", reply("c", NOON - DAY));
+    execFileSync(process.execPath, [
+      "--input-type=module",
+      "-e",
+      `const {readUsage} = await import(process.argv[2]);
+       readUsage(process.argv[1], { projectsDir: process.argv[3], now: Number(process.argv[4]) });`,
+      d.dir,
+      new URL("./usage-days.mjs", import.meta.url).href,
+      d.projectsDir,
+      String(NOON),
+    ]);
+    newer = readFileSync(file, "utf8");
+  });
+  const stale = d.read();
+  assert.ok(newer);
+  assert.deepEqual(dollarsOn(d.read(), NOON - DAY), { two: [1, 0] });
+  assert.equal(stale, null);
+  assert.equal(readFileSync(file, "utf8"), newer);
+  assert.equal(existsSync(`${file}.${process.pid}`), false);
 });
 
 test("both the usage snapshot and its ids are flushed before replacement", (t) => {
