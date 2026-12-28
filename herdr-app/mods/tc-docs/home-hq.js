@@ -2,13 +2,13 @@
 // doing what its animal does, its whole name under it and what it's doing under that, and walks on when the work does. HQ is at its
 // left end. A step with nobody is still a place there, by what it's known by: a plan on a board, a house's frame, a lookout, a gate, a boat.
 // Pressing one goes to it, and resting on it opens the card with the rest. Nobody is left out: a step too full for one row stands in
-// more, and in a narrow pane the steps wrap like words, each row on land of its own.
+// more, and in a narrow pane the steps wrap like words, each row on a ridge of its own.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { WALK, character } from "./characters.js";
 import { homeOf, openedCloud, opensIt } from "./home-cloud.js";
-import { MARKS, land, pastOf, roomPast } from "./home-land.js";
+import { MARKS, PAST, land, pastOf, roomPast } from "./home-land.js";
 import { menuOf, openedCard } from "./home-opened.js";
 import { byProject, goTo } from "./home-parts.js";
 import { AGENT_X, AGENT_Y, SMALL, WALKER, walkerOf } from "./home-style.js";
@@ -17,8 +17,9 @@ import { appIcon } from "./shared/app-icon.js";
 import { hasMark } from "./shared/program-mark.js";
 import { bodyOf, overhead, poseOf, reporterOf, signAt } from "./shared/figure.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { lookOf, textStyle } from "./shared/look.js";
-import { HELD, PICK, isStill, lifted, lit } from "./shared/motion.js";
+import { isDark, lookOf, textStyle } from "./shared/look.js";
+import { at, box, down, solid } from "./shared/shapes.js";
+import { HELD, PICK, isStill, lit } from "./shared/motion.js";
 import { STEPS, nameOf } from "./shared/steps.js";
 import { whereIn } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
@@ -41,7 +42,8 @@ const TITLE = 16,
   SAYS = 124, // With this much what most of them do is on two lines.
   STRETCH = 64; // How much more room each has where the land has it, so a few aren't lost on a wide one and say more.
 // How much grass is under their feet, how far their names are under that, how tall a line is, and how many there are of those for a name and what it's
-// doing. They're there with fewer words too, so nothing moves as those change.
+// doing. They're there with fewer words too, so nothing moves as those change, but where nobody in a row has more than a name, as with a session list that says
+// the rest beside it, the row is as low as that.
 const GRASS = 14,
   UNDER_LAND = 4,
   NAME = 16,
@@ -53,6 +55,8 @@ const OVER = 6,
   UNDER = 4,
   ASIDE = 7,
   EDGE = 8;
+// The sky over the names of the first steps, but on a short page.
+const AIR = 40;
 // The most rows a step stands in while all five are beside each other.
 const ROWS_MOST = 4;
 // How much further a title is from the names over it than from its own place, so it reads as what's under it.
@@ -72,6 +76,8 @@ export function lineOf(on) {
 const NONE = { id: "none", name: "Other" },
   LAST = STEPS.at(-1),
   TO_SHIP = { id: "to-ship", name: nameOf({ ...LAST, at: "now" }) };
+// Whether one can have words under its name (`doing`).
+export const hasWords = ({ row, state, says, finished }) => Boolean(row || says || finished || state === "blocked");
 export function stepOf({ steps }) {
   if (!steps) return NONE.id;
   const { id } = steps.find(({ at }) => at === "now") ?? { id: null };
@@ -140,10 +146,16 @@ function columnsOf(names, across, place = PLACE) {
 }
 // How many rows a step stands in.
 const deepOf = ({ all, across }) => Math.max(1, Math.ceil(all.length / (across || 1)));
-function heightOf(list, row, head) {
-  const words = list.some(({ all }) => all.length) ? 0 : (LINES - (head ? 1 : 0)) * NAME;
-  return TITLE + Math.max(...list.map(deepOf)) * row.tall - words;
+// How tall each row of these steps is, by how many lines of words it can have: none with nobody there but HQ's name.
+function tallOf(list, row, head) {
+  const lines = !list.some(({ all }) => all.length)
+    ? Number(head > 0)
+    : list.some(({ speaks }) => speaks)
+      ? LINES
+      : NAMES + Number(list.some(({ project }) => project));
+  return row.tall - (LINES - lines) * NAME;
 }
+const heightOf = (list, row, head) => TITLE + Math.max(...list.map(deepOf)) * tallOf(list, row, head);
 // How far past the start of its place the first one at a step stands, for what the step is known by. The sign of one that needs you is at its shoulder and is
 // clear of that too. Its room is there with no sign, so nobody moves as one comes.
 const CLEAR = 2;
@@ -155,12 +167,12 @@ function pastIn({ id, all }, wide) {
 }
 const spareIn = (list, room) => room - sum(list.map(({ w }) => w)) - APART * (list.length - 1);
 
-// Everybody on land `room` px wide: { tall, titles, rows, places }, each at its own x and y, and `rows` how far down each piece of land starts. A step's room
+// Everybody on land `room` px wide: { tall, titles, rows, places }, each at its own x and y, and `rows` how far down each ridge's row starts. A step's room
 // goes by its names, and they stand the way that's least tall: beside each other in as many rows as the fullest one needs, or wrapped like words, closer
 // together where that saves a row. `row` is a row's own { top, tall }, and HQ has the first
-// `head` px of the first line.
-export function laidIn(list, room, row, head = 0) {
-  const steps = list.map((one) => ({ ...one, names: one.all.map(nameOn) }));
+// `head` px of the first line. `says` tells whether one has words under its name.
+export function laidIn(list, room, row, head = 0, says = (_agent) => true) {
+  const steps = list.map((one) => ({ ...one, names: one.all.map(nameOn), speaks: one.all.some(says) }));
   const step = (one, across, place = PLACE) => {
     const wide = columnsOf(one.names, across, place),
       past = pastIn(one, wide);
@@ -253,10 +265,11 @@ function widthsIn(list, room) {
 // `list` beside each other under what's there already, from `head` on.
 function onLine({ tall, titles, rows, places }, list, room, row, head) {
   const widths = widthsIn(list, room - head),
-    deep = Math.max(...list.map(deepOf));
+    deep = Math.max(...list.map(deepOf)),
+    each = tallOf(list, row, head);
   const from = tall && tall + BETWEEN;
   let left = head;
-  for (let r = 0; r < deep; r++) rows.push(from + TITLE + r * row.tall);
+  for (let r = 0; r < deep; r++) rows.push(from + TITLE + r * each);
   list.forEach((step, i) => {
     const { id, all, across } = step,
       w = widths[i],
@@ -277,7 +290,8 @@ function onLine({ tall, titles, rows, places }, list, room, row, head) {
         agent,
         step: step.project ? stepOf(agent) : id,
         x,
-        y: from + TITLE + Math.floor(j / across) * row.tall,
+        y: from + TITLE + Math.floor(j / across) * each,
+        tall: each,
         w: Math.min(room, wide[c] + more),
       });
       x += wide[c] + more;
@@ -303,9 +317,11 @@ const lineIn = (room = null) =>
     .text_center()
     .truncate();
 
+// What lights up under one you point at: the land there, a little brighter.
+const lightOn = (t) => (isDark(t) ? "#9fd0a01c" : "#4f7a2a20");
 // One in its place. Its state is at its shoulder, clear of its tail, and only where that asks something of you. `doing` gives
 // what it's on now, as { words, color }, or null.
-function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }, doing) {
+function one(t, view, { agent, step, x, y, w, tall }, i, pace, top, doing) {
   const { address, name, state, needs } = agent,
     { lead } = namesOf(name, address),
     room = w - 2 * ASIDE,
@@ -313,14 +329,15 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }, doing) {
     now = doing(agent),
     label = view.byProject ? whereIn(agent.steps, state)?.name : null,
     { size, under } = walkerOf(agent),
+    lines = Math.floor((tall - lineOf().tall) / NAME) + LINES, // What its row has room for.
     id = `crew-${address}`,
     loud = ["blocked", "wrong"].includes(state);
   const face = v_flex()
     .id(`${id}-face`)
     .w(w)
-    .h(tall)
     .items_center()
     .pt(top)
+    .pb(UNDER)
     .child(
       h_flex()
         .relative()
@@ -371,7 +388,7 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }, doing) {
         .when(Boolean(label), (e) => e.child(lineIn(room).text_color(t.muted).child(label)))
         .children(
           (now && now.words !== label
-            ? wordLines(now.words, SMALL, room, LINES - names.length - Number(Boolean(label)))
+            ? wordLines(now.words, SMALL, room, lines - names.length - Number(Boolean(label)))
             : []
           ).map((words) => lineIn(room).text_color(now.color).child(words)),
         ),
@@ -389,7 +406,7 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }, doing) {
     .left(x)
     .when(!isStill(), (e) => e.transition("left", pace).transition("top", pace))
     .child(
-      lit(t, id, div(), { radius: lookOf(t).corner })
+      lit(t, id, div(), { radius: lookOf(t).corner, color: lightOn(t) })
         .cursor_pointer()
         .on_click((_e, cx) => {
           cx.stop_propagation();
@@ -462,7 +479,11 @@ export function hqCard(t, view, room, doing) {
     grouped = view.byProject && every.length,
     // Only the headings and positions change. Keep one landscape, one HQ and the same agents and hover cards.
     places = standsAt(every, was, grouped),
-    line = laidIn(places, inside, row, hq ? HEAD + HEAD_GAP : 0);
+    // While your pointer is on the page a row stays as tall as it was, whatever they say meanwhile.
+    speaks = (agent) => view.crew.spoke?.has(agent.address) ?? hasWords(agent),
+    line = laidIn(places, inside, row, hq ? HEAD + HEAD_GAP : 0, speaks),
+    over = AGENT_Y + (view.at.short ? 0 : AIR),
+    tall = over + line.tall + EDGE;
   for (const { agent, y } of line.places) {
     const id = `crew-${agent.address}`,
       top = line.tall + EDGE - y - row.top;
@@ -470,7 +491,6 @@ export function hqCard(t, view, room, doing) {
     view.cards.plays.listed.add(id);
     view.cards.plays.offer(id, agent.wears, poseOf(agent));
   }
-  const { box, card: fill, cardOver, cardPress } = lookOf(t);
   // Everyone moves up as one walks on, so they all go by who stands where, and not by their own place: a pane made wider moves nobody at a walk.
   const stands = line.places.map(({ agent, step }) => `${step}:${agent.address}`).join(" "),
     pace = t.motion?.walks?.(grouped ? "crew-projects" : "crew", stands, WALK) ?? HELD;
@@ -478,7 +498,7 @@ export function hqCard(t, view, room, doing) {
     .id("hq-line")
     .absolute()
     .left(AGENT_X)
-    .top(AGENT_Y)
+    .top(over)
     .w(inside)
     .h(line.tall)
     .children(line.titles.map((step) => title(t, step, inside)))
@@ -488,18 +508,23 @@ export function hqCard(t, view, room, doing) {
           .filter(({ x, w }) => x + w < inside)
           .map(({ x, y, w }) => {
             // A boundary continues down through the wrapped rows of the same projects.
-            const until = line.titles.find((other) => other.y > y)?.y ?? line.tall;
+            const until = line.titles.find((other) => other.y > y)?.y ?? line.tall,
+              half = (until - y) / 2,
+              ink = lookOf(t).line,
+              // It comes and goes with the land, or it would be a table's line over it.
+              part = (from, fill) => solid(box(0, from, 1, half, 0), fill);
             return div()
               .absolute()
               .top(y)
               .left(x + w + APART / 2)
               .w(1)
               .h(until - y)
-              .bg(lookOf(t).rule);
+              .child(part(0, down(at(ink, 0), ink, 0, 0.6)))
+              .child(part(half, down(ink, at(ink, 0), 0.4, 1)));
           }),
       ),
     )
-    .children(line.places.map((place, i) => one(t, view, place, i, pace, row, doing)));
+    .children(line.places.map((place, i) => one(t, view, place, i, pace, row.top, doing)));
   // The others are all to its right, and so whoever reported last is.
   const looks = reporterOf(line.places.map(({ agent }) => agent)) ? "right" : "stands",
     itself = hq && { app: hq.program, name: "hq", state: "working", hq: true, looks, wears: wearsAt(hq.address) };
@@ -521,24 +546,34 @@ export function hqCard(t, view, room, doing) {
           .child(el),
       )
     : [];
+  const go = (cx) => {
+    goTo(hq.address);
+    cx.notify();
+  };
   const who = !hq
     ? []
     : [
         div()
           .id("hq-stands")
           .absolute()
-          .left(AGENT_X)
-          .top(AGENT_Y)
-          .w(HEAD)
+          .left(AGENT_X - ASIDE)
+          .top(over)
+          .w(HEAD + 2 * ASIDE)
           // From the same parts as the others' (`one`), or its name is a pixel off theirs at 125%.
           .child(
-            v_flex()
+            lit(t, "agent-hq", v_flex(), { radius: lookOf(t).corner, color: lightOn(t) })
               .absolute()
               .top(TITLE)
               .left(0)
-              .w(HEAD)
+              .w(HEAD + 2 * ASIDE)
               .items_center()
               .pt(row.top)
+              .pb(UNDER)
+              .cursor_pointer()
+              .on_click((_e, cx) => {
+                cx.stop_propagation();
+                go(cx);
+              })
               .child(
                 h_flex()
                   .h(TALL)
@@ -561,44 +596,37 @@ export function hqCard(t, view, room, doing) {
     .when(!isStill(), (el) => el.transition("height", PICK))
     .relative()
     .w(room)
-    .h(AGENT_Y + line.tall + EDGE)
+    .h(tall)
     .children(
       land(
         t,
-        line.rows.map((y, i) => ({
-          foot: AGENT_Y + y + row.top + TALL - FEET + GRASS,
-          occupied: (i === 0 && Boolean(hq)) || line.places.some((place) => place.y === y),
-        })),
+        line.rows.map((y) => ({ foot: over + y + row.top + TALL - FEET + GRASS })),
         line.titles.map(({ id, x, y, w }) => ({
           id,
           x: AGENT_X + x,
-          w: x + w < inside ? w : w + AGENT_X + 8, // The water at the end goes on past the card's edge.
+          w: x + w < inside ? w : w + AGENT_X + 8, // The water at the end goes on past the column's edge.
           row: line.rows.indexOf(y + TITLE),
         })),
-        room,
+        // With a column beside it the page ends halfway to that.
+        {
+          room,
+          tall,
+          past: Math.min(PAST, view.at.two ? view.at.gap / 2 : view.at.edge),
+          sides: view.at.two || view.at.edge > PAST,
+          shades: line.places.map(({ x, y, w }) => ({
+            x: AGENT_X + x + w / 2,
+            feet: over + y + row.top + TALL - FEET,
+          })),
+        },
       ),
     )
     .children(who)
     .child(others);
-  if (!hq) return div().id("agent-line").w(room).flex_none().rounded(box).bg(fill).child(body);
-  const id = "agent-hq",
-    go = () => goTo(hq.address);
-  return lifted(
-    t,
-    id,
-    lit(t, `${id}-card`, div().w(room).flex_none().bg(fill), {
-      radius: box,
-      color: cardOver,
-      press: cardPress,
-      layer: id,
-    })
-      .rounded(box)
-      .cursor_pointer()
-      .on_click((_e, cx) => {
-        go();
-        cx.notify();
-      })
-      .child(body),
-    go,
-  );
+  // The land is HQ's to press, under everyone who stands on it.
+  return div()
+    .id(hq ? "agent-hq-card" : "agent-line")
+    .w(room)
+    .flex_none()
+    .when(Boolean(hq), (el) => el.cursor_pointer().on_click((_e, cx) => go(cx)))
+    .child(body);
 }

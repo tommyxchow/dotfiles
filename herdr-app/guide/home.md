@@ -11,11 +11,13 @@ The two pages about today: what each section is and which file draws it. A page 
   `commits.mjs` reads your commits by day and repo, and `home-grid.js` turns them into the weeks of squares.
   An agent's card, on the Agents page, says
   what it's for, what it's doing, what it finished last and its step, and is as tall as that takes or as the one beside it. Its animal
-  does its move twice as it comes to a step, and then holds still (`characters.js`). Home has each agent once: `home-hq.js` stands them on a small piece of the sidebar's hills, the five steps as places along it,
+  does its move twice as it comes to a step, and then holds still (`characters.js`). Home has each agent once: `home-hq.js` stands them in a landscape like the sidebar's hills, the five steps as places along it,
   with every session at the step its work is at and what it's doing under its name, HQ at the left end, what's ready but not pushed under "To ship", and those with no known steps under "Other".
   Each step has a mark of its own on the land, a plan on a board, a house's frame, a lookout, a gate, crates and a boat, so one with nobody is still a place and not an empty line. They stand the way
-  that's least tall (`laidIn`): beside each other, in rows, or wrapped like words on a second piece of land. The land is pictures (`home-land.js`), drawn by `steps-land.mjs` through
-  `node herdr-app/draw-sky.mjs`. Each row with someone on it, even HQ alone, gets a sky behind the hills, both together and By project.
+  that's least tall (`laidIn`): beside each other, in rows, or wrapped like words. All of it is one landscape with no box around it (`home-land.js`): the first row has the sky, the firs and the water behind it, and each row
+  is a ridge with the names on the ground under it, which goes all the way into the page's own color before the next: ground of one tone behind the words was a gray card again. It comes out of the page at its top and sides, and in a narrow pane it goes from edge to edge.
+  A row nobody speaks in is as low as its names, and one with nobody lower still (`tallOf`). A press on the land goes to HQ.
+  The land is pictures, drawn by `land-pictures.mjs` and `steps-land.mjs` through `node herdr-app/draw-sky.mjs` with the colors the sidebar's hills have, darker by day, since words lie on it.
   A light window always shows day. A dark one follows the sidebar through dawn, day, dusk and night (`shared/sky.js`) on Home's usual minute update.
   The stars are part of the picture, so they stand still.
   A session in the cloud stands there too, on the step its note says, with the cloud after its name (`home-cloud.js`). One with no note is only counted beside the heading, "2 more in the cloud, no step yet",

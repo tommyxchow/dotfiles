@@ -1,10 +1,6 @@
 // The sidebar hills and Home's land share one clock and the same pictures of the sky.
 import { hourOf, nightTurns, sunTimes } from "./sun.js";
 
-// Herdr keeps a picture's proportions. Home needs one horizon across the widest card (1296px), ending just
-// behind the far ridge, which covers the full width from 44px down.
-export const HOME_SKY = { width: 1400, height: 48 };
-
 const turnsOf = (at) => {
   const { rise, set } = sunTimes(at),
     { ends, starts } = nightTurns(at);
@@ -41,3 +37,9 @@ export const skiesOf = ({ sky: { was, next, part }, dark }) =>
     [skyFile(was, dark), Math.min(1, 5 * (1 - part))],
     ...(part ? [[skyFile(next, dark), part]] : []),
   ]);
+// The pictures of Home's landscape (tc-docs/home-land.js, drawn by herdr-app/land-pictures.mjs): how wide, in px, and how many cells of 2px each goes up over
+// the foot of the row it's for and down under it.
+export const LAND_PICTURES = { wide: 1400, view: { up: 60 }, ridge: { up: 28, down: 54 } };
+// Which of them show, and how much of each, as the lights of the hours go over into one another like the skies do.
+export const landsOf = ({ was, next, part }) =>
+  /** @type {[string, number][]} */ ([[was, Math.min(1, 5 * (1 - part))], ...(part ? [[next, part]] : [])]);

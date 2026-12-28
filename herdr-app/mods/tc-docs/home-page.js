@@ -20,9 +20,9 @@ import { AskedDays } from "./asked-dates.js";
 import { REQUESTS } from "./asked-board.js";
 import { HeldList, Resting } from "./shared/held-list.js";
 import { agents, busy, cards, crewOf } from "./home-cards.js";
-import { homeOf } from "./home-cloud.js";
+import { cloudAgents, homeOf } from "./home-cloud.js";
 import { background, cloudRows, ended, finished, hqRow, liveNames } from "./agents-extra.js";
-import { stepOf } from "./home-hq.js";
+import { hasWords, stepOf } from "./home-hq.js";
 import { landedOf } from "./asked-landed.js";
 import { dayLine, today } from "./home-numbers.js";
 import { HomeData } from "./home-facts.js";
@@ -110,7 +110,7 @@ export const SECTIONS = {
     wrong, // Here with something broken only, so it isn't missed under the rest.
     dayLine, // On a page with no side column.
     // Then what's going on, and what's left over.
-    agents, // As tall every day, so it's over the requests, which grow.
+    agents, // About as tall every day, so it's over the requests, which grow.
     asked,
     reviews,
     loose,
@@ -526,6 +526,9 @@ export class HomePage {
           agents: work && !work.stale ? work.agents : null,
           projects: new Map((work?.agents ?? []).map((agent) => [agent.address, projectOf(agent)])),
           cloud: work?.cloud,
+          spoke: new Set(
+            [...(work?.agents ?? []), ...cloudAgents(work?.cloud)].filter(hasWords).map(({ address }) => address),
+          ),
           loose: work?.loose,
           listed: work?.listed,
           needs: needs?.items,
@@ -549,7 +552,14 @@ export class HomePage {
       places = (agents = []) =>
         id === AGENTS
           ? agents
-          : agents.map((agent) => [agent.address, busy(agent), stepOf(agent), agent.name, agent.group]),
+          : agents.map((agent) => [
+              agent.address,
+              busy(agent),
+              stepOf(agent),
+              agent.name,
+              agent.group,
+              hasWords(agent),
+            ]),
       turns = (needs = []) => needs.map(({ address }) => address);
     if (
       this.stands.isLate ||
@@ -1005,7 +1015,8 @@ export class HomePage {
     this.saysDrawn = saysNow(work);
     const saying = sayingNow(work),
       crew = Object.entries(view.crew).map(([name, them]) => [name, Array.isArray(them) ? them.map(saying) : them]);
-    return part(t, { ...its, crew: Object.fromEntries(crew) }, motion.cx);
+    // Held or not is as it is now, since the page isn't drawn as the pointer comes onto it.
+    return part(t, { ...its, crew: { ...Object.fromEntries(crew), spoke: this.heldRows.asks?.spoke } }, motion.cx);
   }
   // The page's `view` for what `t` draws, whose presses go through `onPage` where that has a view of its own.
   within({ motion }, view) {
@@ -1449,6 +1460,7 @@ export class HomePage {
         line: ours(crew.line),
         lineWas: ours(crew.lineWas),
         asked: crew.asked,
+        spoke: kept?.spoke,
       },
       inCloud: ours(cloud.map((row) => ({ row }))).map(({ row }) => row),
       cloud,

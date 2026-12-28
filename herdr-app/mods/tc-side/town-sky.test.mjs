@@ -2,27 +2,21 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
-import { TALL, WIDE, homeSkies, pictures, wheels } from "../../draw-sky.mjs";
+import { TALL, WIDE, pictures, wheels } from "../../draw-sky.mjs";
 import { decodePng } from "../../settle.mjs";
 import { WHEELS, WIDER, airIn, skyTall } from "./town-sky.js";
 
 const all = pictures();
 const alpha = ({ data }, x, y) => data[(y * WIDE + x) * 4 + 3];
 
-test("the sidebar and Home have exactly the skies drawn for them, clear along the top", () => {
-  for (const [folder, skies] of [
-    ["tc-side", all],
-    ["tc-docs", homeSkies()],
-  ]) {
-    const dir = new URL(`../${folder}/`, import.meta.url);
-    const here = readdirSync(dir).filter((name) => /^sky-.*\.png$/.test(name));
-    assert.deepEqual(here.sort(), skies.map(({ name }) => name).sort());
-    for (const { name, its } of skies) {
-      const { width, height, data } = decodePng(readFileSync(new URL(name, dir)));
-      assert.deepEqual([width, height], [its.width, its.height]);
-      assert.ok(data.equals(its.data), `${folder}/${name}: run node herdr-app/draw-sky.mjs`);
-      for (let x = 0; x < width; x++) assert.ok(data[4 * x + 3] <= 2, `${name}: edge at ${x}`);
-    }
+test("the sidebar has exactly the skies drawn for it, clear along the top", () => {
+  const here = readdirSync(import.meta.dirname).filter((name) => /^sky-.*\.png$/.test(name));
+  assert.deepEqual(here.sort(), all.map(({ name }) => name).sort());
+  for (const { name, its } of all) {
+    const { width, height, data } = decodePng(readFileSync(new URL(name, import.meta.url)));
+    assert.deepEqual([width, height], [its.width, its.height]);
+    assert.ok(data.equals(its.data), `${name}: run node herdr-app/draw-sky.mjs`);
+    for (let x = 0; x < width; x++) assert.ok(data[4 * x + 3] <= 2, `${name}: edge at ${x}`);
   }
 });
 

@@ -1,23 +1,24 @@
-// The land the agents stand on in Home's part for them (home-hq.js), a small piece of the sidebar's hills: hills far off, the grass in front of them, and
-// between those what each step is known by, a plan on a board, a house's frame, a lookout, a gate, crates and a boat on the water. All of it is pictures, made by
-// herdr-app/steps-land.mjs and draw-sky.mjs, so none of it is worked out here and none of it moves.
+// The land the agents stand in on Home (home-hq.js): one landscape with the light, the colors and the blocks of the sidebar's hills, and no box around it. Each
+// row of steps is a ridge of its own with the names on the ground under it, and what's far off, the sky, the firs and the water, is behind the first. It comes
+// out of the page at its top and its sides and goes back into it at its foot. Between the agents is what each step is known by: a plan on a board, a house's
+// frame, a lookout, a gate, crates and a boat on the water. All of it is pictures, made by herdr-app/land-pictures.mjs, steps-land.mjs and draw-sky.mjs, so
+// none of it is worked out here and none of it moves.
 
-import { div, image, svg } from "gpui-kit";
+import { div, image } from "gpui-kit";
 import { isDark } from "./shared/look.js";
-import { HOME_SKY, lightAt, skiesOf } from "./shared/sky.js";
+import { across, at, box, down, solid } from "./shared/shapes.js";
+import { LAND_PICTURES, landsOf, lightAt } from "./shared/sky.js";
 
-// How large those of the land are, how far apart two rows' pieces of it are, and how far over its foot a mark stands.
-export const LAND = { wide: HOME_SKY.width, high: 80 };
-// How far down each of the land's pictures starts and how high it is, which is only as much of it as shows (`ROWS` in steps-land.mjs).
-export const LAYERS = {
-  far: { top: 20, high: 36 },
-  near: { top: 28, high: 36 },
-  grass: { top: 56, high: 24 },
-  edge: { top: 56, high: 8 },
-  tufts: { top: 64, high: 16 },
-};
-const NEXT = 260,
-  STANDS = 16,
+const { wide: WIDE, view: VIEW, ridge: RIDGE } = LAND_PICTURES,
+  CELL = 2;
+// How far it goes past the column at either side, where it's on its way into the page.
+export const PAST = 36;
+const OVER = 28, // The same at its top, where there's no room for the whole sky.
+  UNDER = 20, // The most of it that goes on under the card, before what's next on the page.
+  SIDE = 72, // And how far that goes on over the column at either side, under whoever stands there.
+  NEXT = 260, // Each row has another part of the ridge.
+  SHADE = 28, // How wide the shadow under one is.
+  STANDS = 16, // How far over a row's foot a mark stands, and the boat's water.
   FLOATS = 4;
 // How large each mark is, in px, and how much of that goes past the air beside whoever stands there. The boat's water is at its place's other end.
 export const MARKS = {
@@ -30,70 +31,79 @@ export const MARKS = {
 };
 export const pastOf = (id) => MARKS[id]?.past ?? 0,
   roomPast = (id) => (MARKS[id]?.isWater ? MARKS[id].past : (MARKS[id]?.wide ?? 0));
-// It's always day on a light window. On a dark one it's as dim as the sidebar's hills are there, by day and at night. From the back to the front.
-const COLORS = {
-  light: { far: "#dbe1da", near: "#c8d4c4", grass: "#a3bd6d", edge: "#c6d893", tufts: "#86a457" },
-  dim: { far: "#242c24", near: "#33432f", grass: "#647a43", edge: "#7c9355", tufts: "#4c6134" },
-  dark: { far: "#1a2229", near: "#1f2b38", grass: "#2c4236", edge: "#46614c", tufts: "#22342b" },
-};
-
-// One piece as wide as the card for each of `rows`, with its foot and whether anyone stands there.
-// `steps` are { id, x, w, row } for each step's place, in the card's px.
-export function land(t, rows, steps, room, now = Date.now()) {
+// The landscape in a card `room` px wide, `past` px wider at each side and `tall` high. `rows` are { foot } for each row, how far down the card its ridge's foot is.
+// `steps` are { id, x, w, row } for each step's place, in the card's px, and `shades` { x, feet } of whoever stands on it. It has `sides` where the page
+// goes on beside it, and in a narrow pane it goes from one edge to the other. It's always day on a light window.
+export function land(t, rows, steps, { room, tall, shades = [], sides = true, past = PAST, now = Date.now() }) {
   const dark = isDark(t),
-    light = dark ? "dark" : "light",
-    sky = dark ? lightAt(now) : { is: "day", was: "day", next: "day", part: 0 },
-    pictures = skiesOf({ sky, dark }),
-    colors = COLORS[dark && sky.is !== "night" ? "dim" : light];
-  return rows.map(({ foot, occupied }, i) => {
-    const left = -(i * NEXT) % (LAND.wide - room);
-    // Each is one color laid over the last, as a picture of them all has a dark line where it ends in the open.
-    const layer = ([name, color]) =>
-      svg(`mods/tc-docs/steps-${name}.svg`)
+    lights = /** @type {[string, number][]} */ (dark ? landsOf(lightAt(now)) : [["light", 1]]),
+    wide = room + 2 * past,
+    first = rows[0].foot;
+  const drawn = (name, shift, top, { up, down = 0 }) =>
+    lights.map(([light, part]) =>
+      image(`mods/tc-docs/land-${name}-${light}.png`)
+        .absolute()
+        .left(wide - WIDE + shift)
+        .top(top)
+        .w(WIDE)
+        .h(CELL * (up + down))
+        .opacity(part),
+    );
+  const mark = ({ id, x, w }, foot) => {
+    const { wide, high, isWater } = MARKS[id];
+    return image(`mods/tc-docs/steps-${id}-${dark ? "dark" : "light"}.svg`)
+      .absolute()
+      .left(isWater ? x + w - wide : x)
+      .top(foot - (isWater ? FLOATS : STANDS) - high)
+      .w(wide)
+      .h(high);
+  };
+  const piece = (id, top, high) => div().id(id).absolute().left(-past).top(top).w(wide).h(high).overflow_hidden();
+  const over = first - CELL * VIEW.up, // How much of the sky there's no room for.
+    clear = at(t.background, 0),
+    ends = Math.min(rows.at(-1).foot + CELL * RIDGE.down, tall + UNDER);
+  return [
+    // It's behind the first ridge, and ends before the ground there is see-through.
+    piece("crew-view", 0, first - STANDS).children(drawn("view", 0, over, VIEW)),
+    ...(over < 0
+      ? [piece("crew-view-top", 0, OVER).child(solid(box(0, 0, wide, OVER, 0), down(t.background, clear)))]
+      : []),
+    ...rows.map(({ foot }, i) => {
+      const top = foot - CELL * RIDGE.up;
+      return piece(`crew-land-${i}`, top, Math.min(CELL * (RIDGE.up + RIDGE.down), ends - top)).children(
+        drawn("ridge", (i * NEXT) % Math.max(1, WIDE - wide), 0, RIDGE),
+      );
+    }),
+    // The picture ends by itself, but under a row with only names it has less room for that.
+    piece("crew-land-end", ends - 2 * UNDER, 2 * UNDER).child(
+      solid(box(0, 0, wide, 2 * UNDER, 0), down(clear, t.background)),
+    ),
+    ...(sides
+      ? [
+          { left: -past, fill: across(t.background, clear) },
+          { left: room - SIDE, fill: across(clear, t.background) },
+        ]
+      : []
+    ).map(({ left, fill }, i) =>
+      div()
+        .id(`crew-land-side-${i}`)
         .absolute()
         .left(left)
-        // Two cells lower at the back leaves sky between the titles and the ridge without moving anyone.
-        .top(LAYERS[name].top + (occupied && name === "far" ? 4 : 0))
-        .w(LAND.wide)
-        .h(LAYERS[name].high)
-        .text_color(color);
-    const [far, near, ...front] = Object.entries(colors).map(layer),
-      marks = steps.filter(({ id, row }) => MARKS[id] && row === i),
-      mark = ({ id, x, w }) => {
-        const { wide, high, isWater } = MARKS[id];
-        return image(`mods/tc-docs/steps-${id}-${light}.svg`)
-          .absolute()
-          .left(isWater ? x + w - wide : x)
-          .bottom(isWater ? FLOATS : STANDS)
-          .w(wide)
-          .h(high);
-      };
-    return div()
-      .id(`crew-land-${i}`)
-      .absolute()
-      .left(0)
-      .top(foot - LAND.high)
-      .w(room)
-      .h(LAND.high)
-      .overflow_hidden()
-      .when(occupied, (el) =>
-        el.children(
-          pictures.map(([file, opacity]) =>
-            image(`mods/tc-docs/${file}`)
-              .absolute()
-              .left(Math.floor((room - HOME_SKY.width) / 2))
-              .top(0)
-              .w(HOME_SKY.width)
-              .h(HOME_SKY.height)
-              .opacity(opacity),
-          ),
-        ),
-      )
-      .children([
-        ...[far, near],
-        ...marks.filter(({ id }) => !MARKS[id].isWater).map(mark),
-        ...front,
-        ...marks.filter(({ id }) => MARKS[id].isWater).map(mark),
-      ]);
-  });
+        .top(0)
+        .w(past + SIDE)
+        .h(ends)
+        .child(solid(box(0, 0, past + SIDE, ends, 0), fill)),
+    ),
+    ...shades.map(({ x, feet }) =>
+      div()
+        .absolute()
+        .left(x - SHADE / 2)
+        .top(feet - CELL)
+        .w(SHADE)
+        .h(2 * CELL)
+        .rounded(CELL)
+        .bg(dark ? "#00000066" : "#2f4a1c40"),
+    ),
+    ...steps.filter(({ id }) => MARKS[id]).map((step) => mark(step, rows[step.row].foot)),
+  ];
 }
