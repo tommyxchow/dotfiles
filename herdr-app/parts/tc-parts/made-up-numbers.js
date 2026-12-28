@@ -54,6 +54,80 @@ const chatsOf = (now, many, dollars, hour = 9) => {
 };
 const usual = (low, mid, high) => ({ low, mid, high });
 
+// The private reply on the same made-up dates as the two saved periods.
+export function modelReply(now, make = numbers) {
+  const astra = "gpt-6.3-astra",
+    month = Array.from({ length: 30 }, (_, i) => ({
+      at: midnight(now, i),
+      calls: 80 + i,
+      jobs: 1 + (i % 4),
+      back: i % 5 === 0 ? 1 : 0,
+    }));
+  const rows = (days) => {
+    const { usage } = make(now, days),
+      inSpan = month.filter((day) => day.at >= midnight(now, days - 1));
+    if (!usage?.projects?.length) return { list: [], jobs: [] };
+    const models = ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2", null];
+    const list = usage.projects.map(({ name, values }, i) => {
+      const dollars = sum(values),
+        model = models[i];
+      return {
+        project: name,
+        model,
+        effort: ["medium", "high", null, "high", null][i],
+        units: Math.round(dollars * 1e10),
+        tokens: model ? Math.round(dollars * 85000) : null,
+        calls: model ? Math.round(dollars * 3) : null,
+        unpriced: false,
+      };
+    });
+    const calls = sum(inSpan.map((day) => day.calls));
+    list.push({
+      project: "shop",
+      model: astra,
+      effort: "high",
+      units: null,
+      tokens: calls * 42810,
+      calls,
+      unpriced: true,
+    });
+    if (usage.unpriced)
+      list.push({
+        project: usage.projects[0].name,
+        model: "a-model-with-a-long-preview-version-20261221",
+        units: null,
+        tokens: 7218,
+        calls: 8,
+        unpriced: true,
+      });
+    const jobs = list
+      .filter((r) => r.model)
+      .slice(0, 5)
+      .map(({ project, model, effort }, i) => {
+        const count = sum(inSpan.map((day) => day.jobs)) * [3, 2, 1, 1, 4][i],
+          known = i === 3 ? 4 : count - i;
+        return {
+          project,
+          model,
+          effort,
+          jobs: count,
+          known,
+          sentBack: i === 3 ? 1 : sum(inSpan.map((day) => day.back)) * (1 + i),
+        };
+      });
+    return { list, jobs };
+  };
+  const week = rows(7),
+    four = rows(28);
+  return {
+    left: 0,
+    all: 0,
+    at: now,
+    models: { week: week.list, month: four.list },
+    jobs: { week: week.jobs, month: four.jobs },
+  };
+}
+
 // What shipped, by name, and the share of its time each part had.
 const TITLES = [
     "Say when a parcel left on the order page",

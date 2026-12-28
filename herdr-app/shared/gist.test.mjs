@@ -44,7 +44,7 @@ test("how it got there isn't news: the headline is the part that says what happe
   assert.equal(of("The review is written: C:\\Users\\me\\docs\\review\\plan.md").title, "The review is written");
 });
 
-test("the list of what changed is up to three points, each a name and one whole thought about it", () => {
+test("the list of what changed is up to three points, or four where that's all of them, each a name and one whole thought about it", () => {
   const { points, more, says } = of(`The arrows turn with what they open.
 
 **Why nobody caught it:** nobody filmed it.
@@ -54,6 +54,7 @@ What moves now
 - **Folders:** they tip open as their files slide in.
 - **The count opens the pile.** It used to do nothing.
 - **Fourth** is one too many.
+- **Fifth** is another.
 
 Checks: ran the tests.
 - **Not this** since it's under the checks.`);
@@ -65,7 +66,11 @@ Checks: ran the tests.
     { lead: "Folders:", words: "they tip open as their files slide in" },
     { lead: "The count opens the pile", words: "" },
   ]);
-  assert.deepEqual([more, says], [1, []]);
+  assert.deepEqual([more, says], [2, []]);
+  const four = of(
+    "What moves now\n- **One** is first.\n- **Two** is next.\n- **Three** is after.\n- **Four** fits too.",
+  );
+  assert.deepEqual([four.points.length, four.more], [4, 0], "and 1 more would take the room the one does");
 });
 
 test("what went wrong is each change that did, once, and whether it still is", () => {

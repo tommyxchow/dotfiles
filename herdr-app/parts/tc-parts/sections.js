@@ -61,17 +61,7 @@ import { today } from "./docs/home-numbers.js";
 import { shadesOf } from "./docs/home-grid.js";
 import { standingRows } from "./docs/home-repos.js";
 import { ASK as ASK_PX, HEADLINE, LEAD, SMALL } from "./docs/home-style.js";
-import {
-  DOT_PX,
-  GROUP_H,
-  HEADING_BOTTOM,
-  HEAD_LEAD,
-  LINE_PX,
-  dayHeading,
-  headRoom,
-  heading,
-  railCell,
-} from "./side/parts.js";
+import { DOT_PX, HEADING_BOTTOM, HEAD_LEAD, LINE_PX, dayHeading, headRoom, heading, railCell } from "./side/parts.js";
 import { SECTION_ICONS } from "./side/section-icons.js";
 import { meter } from "./side/meters.js";
 import { SHIPPED_WIDTH, shippedCard } from "./side/shipped-card.js";
@@ -1121,13 +1111,7 @@ const ROWS = {
         ],
         ...["blocked", "wrong", "working", "done", "idle"].map((state) => [
           `Of a group, ${stateName(state)}`,
-          h_flex()
-            .h(GROUP_H)
-            .items_center()
-            .px(8)
-            .font_medium()
-            .text_color(headColor(t, state))
-            .child(stateName(state)),
+          h_flex().h(ROW).items_center().px(8).font_medium().text_color(headColor(t, state)).child(stateName(state)),
         ]),
       ];
     }),

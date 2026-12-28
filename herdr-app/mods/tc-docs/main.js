@@ -436,7 +436,7 @@ import {
 import { harnessIcon } from "./shared/app-icon.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/hq.js";
-import { clock, count, datesOf, day, daysAgo, momentTip, thousands } from "./shared/format.js";
+import { fewOf, clock, count, datesOf, day, daysAgo, momentTip, thousands } from "./shared/format.js";
 import { apart } from "./shared/gaps.js";
 import { ROUND } from "./shared/folded.js";
 import { drawnPx, textPx, twoLines, wide } from "./shared/lines.js";
@@ -7924,8 +7924,9 @@ export default class Docs extends View {
         : { of: "news", label: "What changed:", words: doc.news };
     const words = news ? doc.news : "",
       left = sectionsLeft(doc.blocks, stops, words),
-      names = left.slice(0, LISTED).map((i) => this.linkTo(doc, i));
-    if (left.length > LISTED) names.push(`${left.length - LISTED} more`);
+      few = fewOf(left, LISTED),
+      names = few.map((i) => this.linkTo(doc, i));
+    if (left.length > few.length) names.push(`${left.length - few.length} more`);
     const rest = names.length
       ? `${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ` : ""}${names.at(-1)} ${words ? "also " : ""}changed.`
       : words
@@ -8256,7 +8257,7 @@ export default class Docs extends View {
             .mx(-8)
             .my(-3) // The room its rows have of their own.
             .children(
-              sections.slice(0, TOLD).map(({ stop, i, others }) =>
+              fewOf(sections, TOLD).map(({ stop, i, others }) =>
                 lit(t, `since-${i}`, h_flex())
                   .px(8)
                   .py(3)
@@ -8274,7 +8275,7 @@ export default class Docs extends View {
                   .child(gist(stop).when(others > 0, (e) => e.child(`and ${others} more`))),
               ),
             )
-            .when(sections.length > TOLD, (e) =>
+            .when(sections.length > TOLD + 1, (e) =>
               e.child(
                 div()
                   .px(8)

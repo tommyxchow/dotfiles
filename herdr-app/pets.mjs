@@ -1,6 +1,6 @@
 // The hills' miniatures: every agent's animal and HQ's dragon, drawn anew for the land at the sidebar's bottom, in its own blocks of 2px. The large ones
 // (shared/animals.js) made smaller would be a smudge. `node herdr-app/draw-sky.mjs` makes a sheet of each, mods/tc-side/town-<animal>.svg, and
-// mods/tc-side/town-pets.js says what's where in one.
+// shared/town-pets.js says what's where in one.
 //
 // A row is a string, a letter for each cell by the animal's `ink` or PROPS, and a dot for none, from its head down to its feet. `near` is one in the row at the
 // front, `far` one up the hills. Of its poses it `lies`, `faces` you, and `works` in one or two drawings, all drawn here. `stride` is its legs in the
@@ -2197,7 +2197,7 @@ export function petFiles() {
   return [
     ...[...sheets, ["hats", hats]].map(([name, { svg }]) => ({ name: `town-${name}.svg`, its: svg })),
     {
-      name: "town-sizes.js",
+      name: "../../shared/town-sizes.js",
       its: `// What's where in the sheets of the hills' miniatures, in cells. Made with them from herdr-app/pets.mjs, which says what each is.\n// prettier-ignore\nexport const SIZES = {\n${lines.join("\n")}\n};\n`,
     },
   ];

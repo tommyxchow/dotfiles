@@ -337,6 +337,7 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }, doing) {
             entries: view.log.entries,
             step,
             moving: view.cards.moving(id),
+            onLine: true,
           }),
         )
         .when(loud, (e) =>
@@ -452,6 +453,8 @@ function title(t, { id, name, x, y, w, all, project }, inside) {
 
 // `doing` says what one of them is on, as `one` takes it.
 export function hqCard(t, view, room, doing) {
+  view.cards.plays.listed.clear();
+  view.animals.clear();
   const { lineWas: was, line: every } = view.crew,
     { hq } = view,
     inside = room - 2 * AGENT_X,
@@ -460,6 +463,13 @@ export function hqCard(t, view, room, doing) {
     // Only the headings and positions change. Keep one landscape, one HQ and the same agents and hover cards.
     places = standsAt(every, was, grouped),
     line = laidIn(places, inside, row, hq ? HEAD + HEAD_GAP : 0);
+  for (const { agent, y } of line.places) {
+    const id = `crew-${agent.address}`,
+      top = line.tall + EDGE - y - row.top;
+    view.animals.set(id, { top, bottom: top - TALL });
+    view.cards.plays.listed.add(id);
+    view.cards.plays.offer(id, agent.wears, poseOf(agent));
+  }
   const { box, card: fill, cardOver, cardPress } = lookOf(t);
   // Everyone moves up as one walks on, so they all go by who stands where, and not by their own place: a pane made wider moves nobody at a walk.
   const stands = line.places.map(({ agent, step }) => `${step}:${agent.address}`).join(" "),

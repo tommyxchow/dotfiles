@@ -24,6 +24,7 @@ import {
 import { keepRows } from "../../test/kept-rows.mjs";
 import { decidedLog } from "../../test/decided-log.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
+import { pressEach, spaced } from "../../test/spacing.mjs";
 
 // What is drawn, with the space that keeps a name and its words apart as a plain one.
 const text = (el) => drawn(el).replaceAll("\u00a0", " "),
@@ -3309,41 +3310,21 @@ async function moving(t, more = {}, width = 362) {
   return { ...page, row, later, says, checked, press: (...ids) => ids.forEach((id) => click(row(id), cx)) };
 }
 
-test("Decided comes nearer as what's over it starts to go: the last question once it leaves, and all of them as the Inbox folds", async (t) => {
-  const only = async () => {
-    const page = await moving(t, {
-      files: { [BOARD]: board.replace(/- 9.*\n/, "").replace(/ In ~.*/, "") },
-      shared: { "tc.docs.needs": [] },
-    });
-    page.side.inbox.lately = [{ row: "#3", id: "3", at: Date.now() }];
-    return { ...page, over: () => style(page.row("section-decided"), "mt") };
-  };
-  const { over, press, later, side } = await only(),
-    rests = over();
-  assert.ok(rests > 0);
+test("what's under the last question moves once, with it: the room under it goes as its row does", async (t) => {
+  const { press, later, side, row } = await moving(t, {
+    files: { [BOARD]: board.replace(/- 9.*\n/, "").replace(/ In ~.*/, "") },
+    shared: { "tc.docs.needs": [] },
+  });
+  side.inbox.lately = [{ row: "#3", id: "3", at: Date.now() }];
+  const under = () => [style(row("section-decided"), "mt"), style(row("question-10"), "mb")];
+  assert.deepEqual(under(), [undefined, 16]);
   press("question-row-10", "choice-10-b", "send-10");
-  const seen = [];
-  for (let i = 0; i < 60; i++) {
-    const px = over(),
-      last = side.inbox.laid.find(({ id }) => id === "question 10");
-    if (!last) break;
-    seen.push([last.goes, px]);
+  for (let i = 0; i < 60 && row("question-10"); i++) {
+    assert.deepEqual(under(), [undefined, 16]);
     later(200);
   }
-  assert.deepEqual([...new Set(seen.map(String))], [`false,${rests}`, "true,0"]);
-  t.mock.timers.reset();
-
-  for (const isMissed of [false, true]) {
-    const { over, press, row, side } = await only(),
-      { inbox } = side;
-    if (isMissed) inbox.missed = (t) => [inbox.lay("missed-0", inbox.quietRow(t, "missed-0", "Not sent", null))];
-    over();
-    press("section-answer");
-    assert.ok(row("question-10"), "still on its way shut");
-    assert.equal(over(), isMissed ? rests : 0);
-    press("section-answer"); // The next one starts open.
-    t.mock.timers.reset();
-  }
+  assert.equal(row("question-10"), null);
+  assert.equal(under()[0], undefined);
 });
 
 test("an answer that waits has Send both now on its own row while the pointer keeps that row there", async (t) => {
@@ -7724,6 +7705,38 @@ test("as Agents opens the footer keeps headings before the next height arrives",
   assert.deepEqual(below(lay()), [], "a short list leaves room for both");
 });
 
+test("as Decided takes room from Agents, the pinned headings move by a row without jumping", async (t) => {
+  const { lay, below, side, cx } = await short(300),
+    { setStill, isStill, HELD } = await import("../../shared/motion.js"),
+    was = isStill();
+  t.after(() => setStill(was));
+  const at = (room, y = 0) => {
+    const root = lay({ y, room });
+    return { headings: below(root).filter(Boolean), foot: find(root, "sections-below") };
+  };
+  side.motion.back = 0;
+  const full = at(300);
+  assert.deepEqual(at(300, 92).headings, ["section-activity"]);
+  assert.deepEqual(style(at(300).foot, "transition"), ["height", HELD], "a scroll is immediate");
+  assert.deepEqual(at(220).headings, full.headings, "don't drop a heading on the way through");
+  at(300);
+  cx.after.splice(0).forEach((fn) => fn(cx));
+  assert.deepEqual(at(300).headings, full.headings, "a quick second press leaves the footer still");
+  at(220);
+  cx.after.splice(0).forEach((fn) => fn(cx));
+  const shortList = at(220);
+  assert.deepEqual(full.headings, ["section-folder", "section-activity"]);
+  assert.deepEqual(shortList.headings, ["section-folder"]);
+  assert.equal(style(full.foot, "h") - style(shortList.foot, "h"), ROW + 2); // With what it has under it.
+  for (const { foot } of [shortList, at(300)]) {
+    const [what, how] = style(foot, "transition");
+    assert.equal(what, "height");
+    assert.ok(how.duration > 1);
+  }
+  setStill(true);
+  assert.deepEqual(style(at(220).foot, "transition"), ["height", HELD]);
+});
+
 test("a heading kept at the bottom has its icon while its section is open, and the arrow while it's folded", async () => {
   const seen = async (folded) => {
     const { lay } = await short(300, {
@@ -9774,6 +9787,34 @@ test("in the Inbox's card a long answer has no tooltip that would keep its own c
   );
 });
 
+test("the Decided film presses the same heading to open and close without moving the Inbox above it", async () => {
+  const { row, rows, cx, side } = await inbox(),
+    { open, close = open } = MOVES.find(({ name }) => name === "inbox-decided"),
+    above = () => [
+      style(row("inbox-room"), "max_h"),
+      style(row("section-decided"), "mt"),
+      side.inbox.scroll.offset().y,
+    ];
+  side.inbox.missed = (t) => [side.inbox.lay("tall", side.inbox.quietRow(t, "tall", "Tall", null))];
+  side.inbox.sizes.set("tall", 2000);
+  side.inbox.scroll.y = 80;
+  const before = above();
+  for (const [steps, shown] of [
+    [open, true],
+    [close, false],
+  ]) {
+    const [[id]] = steps;
+    const target = row(id);
+    assert.ok(target, `the Inbox has no row named ${id}`);
+    assert.equal(target.elementId, "section-decided");
+    click(target, cx);
+    assert.deepEqual(above(), before);
+    cx.after.splice(0).forEach((fn) => fn(cx));
+    assert.equal(rows().length > 0, shown);
+    assert.deepEqual(above(), before);
+  }
+});
+
 test("Decided opens what you last answered, with every choice on its own line and what you picked checked", async () => {
   const { doc, row, rows, cx } = await inbox(),
     arrows = () => (row("section-decided"), arrowsOf(row("section-decided"))),
@@ -9875,6 +9916,78 @@ test("Reads stays as you left it, opens a doc, and isn't there while something w
   assert.equal(row("section-reads"), null, "nothing worth reading");
 });
 
+// The sidebar's two distances, and that no section has one of its own (Tommy, 12/28). A heading stands as far from what's over it open as
+// folded, so a press on one never moves it.
+const HEADS =
+  /^(section-(?!answer|.*(-lit|-top|-look|-kept)$)|agent-section-(?!arrow)|picks-(on|waiting|settled)$|set-aside$)/;
+test("every heading has the same room over it, and every open section's last row the same under it", async (t) => {
+  const { setStill, isStill } = await import("../../shared/motion.js"),
+    was = isStill();
+  t.after(() => setStill(was));
+  setStill(true); // Each press is over at once.
+  const named = { one: "working", two: "blocked", three: "idle", four: "idle" };
+  const page = await sidebar(430, {
+    ...UNDER,
+    terminals: [
+      ...UNDER.terminals,
+      ...Object.entries(named).map(([name, status]) => ({
+        address: name,
+        state: "live",
+        program: claude,
+        name,
+        status,
+      })),
+    ],
+    agents: Object.entries(named).map(([name, status], seq) => ({
+      address: name,
+      status,
+      seq,
+      pane: `p-${name}`,
+      tab: `tab-${name}`,
+      tab_name: "1",
+      space: "s1",
+      space_name: "app",
+      title: "",
+      program: claude,
+      pinned: name === "four",
+      focused: false,
+    })),
+    spaces: [{ id: "s1", name: "app", tabs: Object.keys(named).map((name) => ({ id: `tab-${name}`, name: "1" })) }],
+    shared: { "agents.sort": "priority" },
+  });
+  const agents = pressEach({
+    root: () => find(page.draw(), "sheet-agents"),
+    cx: page.cx,
+    heads: HEADS,
+    rows: /^(agent-(?!section)|work-|activity-)/,
+  });
+  assert.deepEqual(agents, [
+    "agent-section-pinned",
+    "agent-section-status-blocked",
+    "agent-section-status-working",
+    "agent-section-status-idle",
+    "section-folder",
+    "section-activity",
+  ]);
+
+  const reads = await inbox({ shared: { "tc.docs.reads": READS } });
+  const { inbox: list } = reads.side,
+    pick = (row, state) => ({ row, title: `Question ${row}`, words: "Blue", path: null, at: Date.now(), ...state });
+  list.pickRows = () => [
+    pick("1", { turns: true }),
+    pick("2", { turns: true }),
+    pick("3", { is: "done" }),
+    pick("4", { is: "done" }),
+  ];
+  const its = pressEach({
+    root: () => find(reads.draw(), "sheet-inbox-part"),
+    cx: reads.cx,
+    heads: HEADS,
+    rows: /^(read-|decided-row-|pick-)/,
+  });
+  assert.deepEqual(its, ["picks-on", "picks-waiting", "section-decided", "section-reads"]);
+});
+
 test("Reads stays on the next line throughout both folds, and only its rows change the Inbox's height", async (t) => {
   const { setStill, isStill } = await import("../../shared/motion.js"),
     was = isStill();
@@ -9886,7 +9999,7 @@ test("Reads stays on the next line throughout both folds, and only its rows chan
         own.lately = lately;
         const [first] = kids(row("reads-part"));
         assert.equal(first.elementId, "section-reads");
-        assert.equal(style(first, "mt"), 0);
+        assert.equal(style(first, "mt"), undefined);
         return own.need() - own.tall(own.reads.laid);
       };
     const closed = look();
@@ -10959,6 +11072,11 @@ test("a row under the agents is drawn again only when it says something else, an
     [],
     "nothing changed",
   );
+  t.mock.timers.tick(60_000);
+  side.sections.lookAgain(cx, true);
+  assert.deepEqual(told.filter((id) => id?.startsWith("activity-")).sort(), ["activity-a", "activity-b"]);
+  assert.match(text(views.views.get("activity-b").entity), /6m$/);
+  assert.deepEqual(stale(), [], "a minute passed while the list stood still");
 
   const more = async (...entries) => {
       logged(entries, home);
@@ -11084,6 +11202,81 @@ test("one line stands between what came since you looked and what you've seen, a
   globalThis.tcSince.state = null;
 });
 
+test("New since separates visible rows, never the last row from Show more", async () => {
+  const entries = Array.from({ length: 49 }, (_, i) => ({ id: `m${i}`, minutes: i + 1 }));
+  const { row, side, cx } = await activity(entries, { localStorage: lookedAt(30) });
+  side.sections.fits = { activity: 22 };
+  assert.equal(row("since-line"), null);
+  assert.equal(text(row("activity-more")), "Show 27 more");
+  side.sections.fits.activity = 30;
+  assert.equal(row("since-line"), null);
+  assert.equal(row("activity-row-m29"), null, "the first older row waits until the divider fits with it");
+  assert.equal(text(row("activity-more")), "Show 20 more");
+  side.sections.fits.activity = 31;
+  assert.ok(row("since-line"));
+  assert.ok(row("activity-row-m29"));
+  side.sections.fits.activity = 22;
+  atNoonNow(() => click(row("activity-more"), cx));
+  assert.ok(row("since-line"));
+  assert.ok(row("activity-row-m29"), "the first entry already seen is below the line");
+  assert.equal(text(row("activity-more")), "Show fewer");
+  const fresh = await activity(entries.slice(0, 4), { localStorage: lookedAt(30) });
+  assert.equal(fresh.row("since-line"), null);
+  assert.equal(fresh.row("activity-more"), null);
+  globalThis.tcSince.state = null;
+});
+
+test("Activity dates every row, even the same minute twice and in a narrow sidebar", async () => {
+  const entries = [0, 4, 4, 59, 60, 120].map((minutes, i) => ({ id: `item${i}`, minutes }));
+  for (const width of [430, 210]) {
+    const { row, rest } = await activity(entries, { width });
+    assert.deepEqual(
+      entries.map(({ id }) => text(row(`activity-row-${id}`)).replace(`Work ${id}`, "")),
+      ["now", "4m", "4m", "59m", "1h", "2h"],
+    );
+    assert.match(text(rest("activity-item2")), /11:56am/);
+  }
+  const yesterday = new Date(NOW - 24 * HOUR * 60_000),
+    date = yesterday.toLocaleString("en-US", { month: "short", day: "numeric" }),
+    { row, rest } = await activity([{ id: "older", minutes: 24 * HOUR }]);
+  assert.ok(text(row("activity-row-older")).endsWith(date));
+  const clock = yesterday
+    .toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+    .replace(/\s/g, "")
+    .toLowerCase();
+  assert.ok(text(rest("activity-older")).includes(clock));
+});
+
+test("a full Activity list catches up while idle, even when a row leaves before its turn", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const entries = Array.from({ length: 21 }, (_, i) => ({ id: `m${i}`, minutes: 59 })),
+    { side, cx, draw } = await activity(entries),
+    { sections, views } = side;
+  sections.fits = { activity: entries.length };
+  const stale = keepRows(cx, views, () => {
+    draw();
+    views.settle(cx);
+  });
+  assert.deepEqual(stale(), []);
+  const times = () =>
+    [...views.views.values()].filter(({ id }) => id.startsWith("activity-")).map(({ entity }) => text(entity));
+  assert.equal(times().length, entries.length);
+  t.mock.timers.tick(60_000);
+  for (let i = 0; i < 8; i++) sections.lookAgain(cx, true);
+  assert.ok(
+    times().every((s) => s.endsWith("1h")),
+    times().join(", "),
+  );
+  t.mock.timers.tick(60 * 60_000);
+  sections.lookAgain(cx, true);
+  sections.fits.activity = 7;
+  draw();
+  views.settle(cx);
+  assert.equal(times().length, 7);
+  for (let i = 0; i < 8; i++) sections.lookAgain(cx, true);
+  assert.deepEqual(stale(), []);
+});
+
 test("a title too long for its row is a short one that ends whole, and its card has every word", async () => {
   const title =
     "The build stops at the first failed step, so the page everyone has open keeps working for the rest of that day";
@@ -11091,6 +11284,22 @@ test("a title too long for its row is a short one that ends whole, and its card 
   assert.match(text(row("activity-row-a")), /The build stops at the first failed step(?!,)/);
   assert.doesNotMatch(text(row("activity-row-a")), /…/);
   assert.match(text(rest("activity-a")), /rest of that day/);
+});
+
+test("a project and change count leave room for the work and its time in a narrow sidebar", async () => {
+  const entries = [1, 2].map((minutes) => ({
+    id: `nav${minutes}`,
+    title: `The menu opens on the first press ${minutes}`,
+    by: "nav",
+    repo: "shop-checkout",
+    minutes,
+  }));
+  const { row, rest } = await activity(entries, {
+    width: 190,
+    shared: { "tc.projects": { active: ["web", "shop-checkout"], of: {}, names: {}, spaces: {} } },
+  });
+  assert.match(text(row("activity-row-nav1")), /^The menu.*1m$/);
+  assert.match(text(rest("activity-nav1")), /shop-checkout/);
 });
 
 test("Activity's rows are pieces of work, each titled with what came of it, and what you decided isn't among them", async () => {
@@ -11115,7 +11324,7 @@ test("Activity's rows are pieces of work, each titled with what came of it, and 
     ids()
       .filter((id) => /^activity-row/.test(id))
       .map((id) => text(row(id))),
-    ["Edges go back2 changes11:58am", "The PC sleeps at night11:56am", "The fan is quiet11:55am"],
+    ["Edges go back2 changes2m", "The PC sleeps at night4m", "The fan is quiet5m"],
   );
   assert.equal(text(row("section-activity")), "ActivitySee all", "the rows are the count");
   const card = text(rest("activity-s1"));
@@ -11258,6 +11467,7 @@ test("opening the ones you set aside shows them at once under the pointer, and c
   assert.match(at(), /Set aside1$/);
   press("set-aside");
   assert.match(at(), /Set aside110.*Bring back/);
+  assert.equal(style(row("question-10"), "mb"), 16, "and its last row has the same room under it as any section's");
   press("set-aside");
   for (let i = 0; i < 4; i++) {
     later(500);
@@ -11439,6 +11649,15 @@ test("Decided opens to the room there is and no further, so what's under it neve
   const most = style(row("decided-part"), "max_h"),
     tall = style(row("decided-fold"), "h");
   assert.ok(tall > 0 && tall < most, `${tall} of ${most}`);
+  const [what, how] = style(row("decided-fold"), "transition");
+  assert.equal(what, "height");
+  assert.equal(how.easing, "ease-in-out", "a long list starts slowly even when the first frame comes late");
+  t.mock.timers.tick(140);
+  press("section-decided");
+  const back = row("decided-fold");
+  assert.equal(style(back, "h"), 0, "pressing again halfway turns the list back at once");
+  assert.equal(style(back, "transition")[1].delay ?? 0, 0, "nothing has faded in yet");
+  assert.deepEqual(style(back, "transition"), ["height", how], "a late first frame on the way back is just as small");
 });
 
 test("nothing in the Inbox moves sideways as a part of it opens or closes, or as a question is answered", async (t) => {
@@ -12570,3 +12789,106 @@ for (const [what, wants, does] of [
     startsAnew(inbox, cx);
     assert.deepEqual([all().said.k1.note, stillDown()], [wants, []]);
   });
+
+// What went wrong, a late answer and what's set aside, in every mix of them.
+test("Set aside stays where it's pressed, whatever stands over it", async (t) => {
+  const { setStill, isStill } = await import("../../shared/motion.js"),
+    { setAside } = await loadMod("../shared/at-rest.js"),
+    was = isStill();
+  t.after(() => setStill(was));
+  setStill(true);
+  const either = [false, true];
+  for (const late of either)
+    for (const missed of either)
+      for (const picks of either)
+        for (const asks of either) {
+          const { row, press, side, later } = await moving(t, {
+              shared: { "tc.docs.needs": [] },
+              files: { [BOARD]: board.replace(/ In ~.*/, "").replace(asks ? /$^/ : /- 9.*\n/, "") },
+            }),
+            { inbox: own } = side;
+          const ask = own
+            .answers()
+            .groups.flatMap(({ asks }) => asks)
+            .find(({ id }) => id === "10");
+          setAside(`question ${ask.boardKey}`, "nav-menu");
+          if (picks)
+            own.pickRows = () =>
+              ["1", "2"].map((one) => ({
+                row: one,
+                title: `Q ${one}`,
+                words: "Blue",
+                path: null,
+                at: Date.now(),
+                turns: true,
+              }));
+          if (missed) own.missed = (t) => [own.lay("missed-0", own.quietRow(t, "missed-0", "Not sent", null))];
+          const answers = own.answers.bind(own);
+          if (late)
+            own.answers = (...of) => {
+              const all = answers(...of),
+                group = all.groups[0] ?? { id: "hq", to: { name: "HQ", address: "t1" } },
+                asks = [{ id: "77", key: "77", boardKey: "77" }];
+              return { ...all, late: [{ group, asks, since: Date.now(), comments: 0 }] };
+            };
+          for (let i = 0; i < 4; i++) {
+            later(1000);
+            row("inbox-list");
+          }
+          own.asides = false;
+          const look = () =>
+              spaced(row("inbox-list"), (id) =>
+                /^(set-aside|picks-on|question-(9|10|11)|late-|missed-|pick-)/.test(id),
+              ),
+            over = (id) => look().find((one) => one.id === id)?.over,
+            says = JSON.stringify({ late, missed, picks, asks }),
+            shut = over("set-aside");
+          if (missed && !asks && picks) assert.equal(over("picks-on"), 16, `${says}, the line of picks`);
+          if (asks || (missed && !picks)) assert.ok(shut >= 2, `${says} has room over it, not ${shut}`);
+          press("set-aside");
+          assert.equal(over("set-aside"), shut, says);
+          localStorage.clear?.();
+          t.mock.timers.reset();
+        }
+});
+
+test("in the folded sidebar's list Reads has its number, and the room over it under an open line", async (t) => {
+  const { setStill, isStill } = await import("../../shared/motion.js"),
+    was = isStill();
+  t.after(() => setStill(was));
+  setStill(true);
+  const page = await inbox({ entries: () => [], none: true, shared: { "tc.docs.reads": READS } }),
+    { inbox: own, motion } = page.side;
+  own.pickRows = () =>
+    ["1", "2"].map((row) => ({ row, title: `Q ${row}`, words: "Blue", path: null, at: Date.now(), turns: true }));
+  page.draw();
+  own.picks.open.add("picks-on");
+  const rows = own.rows(motion?.on ? motion.on(theme(), page.cx) : theme(), 340, true, page.cx);
+  const reads = rows.map((row) => find(row, "section-reads")).find(Boolean);
+  assert.equal(text(reads), text(page.row("section-reads")));
+  const all = rows.flatMap((row) => spaced(row, (id) => /^(section-reads|pick-\d)$/.test(id)));
+  // Each row is looked at by itself, so the room under one is said by its own end.
+  const at = all.findIndex(({ id }) => id === "pick-2");
+  assert.equal(all[at + 1].over, 16);
+});
+
+test("Decided stays where it's pressed under what went wrong, with only those decided for you in it", async (t) => {
+  const page = await pointed(t, 362, { shared: { "tc.docs.needs": [] } }),
+    { inbox: own } = page.side;
+  await page.write(...LIVE);
+  own.lately = [];
+  own.missed = (t) => [own.lay("missed-0", own.quietRow(t, "missed-0", "Not sent", null))];
+  page.over(false);
+  const over = () => {
+    for (let i = 0; i < 6; i++) {
+      page.later(2000);
+      page.row("inbox-list");
+    }
+    const all = spaced(page.row("sheet-inbox-part"), (id) => /^(section-decided|missed-0)$/.test(id));
+    return all.find(({ id }) => id === "section-decided").over;
+  };
+  const shut = over();
+  assert.equal(shut, 16);
+  own.opensDecided(true);
+  assert.equal(over(), shut);
+});

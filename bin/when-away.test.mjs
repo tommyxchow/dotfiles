@@ -77,6 +77,27 @@ test("autopilot counts as away, and a computer that can't say how long doesn't",
   assert.equal(c.ran.length, 1);
 });
 
+test("idle-only work waits even on autopilot or overdue, and notices input between batches", async (t) => {
+  const c = computer(t);
+  fs.writeFileSync(c.autopilot, "1");
+  const job = c.job("photos", 0, { idleOnly: true });
+  await c.go([job, c.job("send")], { idle: async () => null });
+  assert.deepEqual(c.ran, [["send", 0, false]]);
+  c.touched = c.now - 11 * MINUTE;
+  let stopped;
+  await c.go([
+    {
+      idleOnly: true,
+      due: () => (stopped === undefined ? 0 : Infinity),
+      async run({ stop }) {
+        c.touched = c.now;
+        stopped = await stop();
+      },
+    },
+  ]);
+  assert.equal(stopped, true);
+});
+
 test("a job that can stop is told when they're back, and goes on once they've left again", async (t) => {
   const c = computer(t, -60 * MINUTE),
     ends = [];

@@ -98,6 +98,8 @@ const NOT_ALONE = {
   flare: "there only as something that failed comes in",
   keyStop: "over a cloud row's steps, only with the keyboard on it",
   Plays: "it draws nothing itself: it says which drawing of a move an animal is in",
+  changing: "the fade between two poses in Agent rows",
+  petOf: "the hill drawing that Agent rows uses for Went wrong and Needs you",
   rowIcon: "what `agentIcon` draws in the middle of a move, which is there only while you rest on the row",
   failSign: "before the words of what failed, which A push that failed and A list with none have",
 };

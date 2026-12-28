@@ -19,7 +19,7 @@ function home(t, files = { "nav/plan.md": "one\n" }) {
   const h = {
     dir,
     history: path.join(dir, ".local", "state", "docs-history"),
-    env: { ...process.env, HOME: dir, USERPROFILE: dir },
+    env: { ...process.env, HOME: dir, USERPROFILE: dir, XDG_STATE_HOME: path.join(dir, ".local", "state") },
     doc: (file) => path.join(dir, "docs", file),
     write(file, text) {
       const full = path.join(dir, "docs", file);
@@ -270,6 +270,16 @@ test(
     assert.ok(fs.statSync(png).size < size);
   },
 );
+
+test("the turn hook schedules saved screenshots under the photo tools' state folder", (t) => {
+  const h = started(t),
+    state = path.join(h.dir, "elsewhere"),
+    shots = path.join(state, "herdr-photos", "shop", "before");
+  fs.mkdirSync(shots, { recursive: true });
+  fs.writeFileSync(path.join(shots, "shot.png"), photo(300, 200, shades));
+  h.turn("photos", [], { env: { XDG_STATE_HOME: state } });
+  assert.ok(Number(fs.readFileSync(path.join(state, "herdr-photo-packing", "due"), "utf8")) > Date.now());
+});
 
 test("a hook with no transcript, as from OpenCode, still saves", (t) => {
   const h = started(t);

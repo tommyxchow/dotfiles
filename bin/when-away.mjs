@@ -7,6 +7,7 @@
 //
 // A job is { due, run, skip, stops }: `due()` is since when it is, and is asked at every turn's end, so it only looks at a file. `skip()` says there's
 // nothing to do, once it has written that down. `run({ isLate, stop })` moves `due` on. With `stops` it asks `stop()` whether they're back.
+// `idleOnly` jobs wait for real idle time even when late, then await a fresh check between batches.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -90,7 +91,7 @@ export async function runWhenAway(
     };
     looks().catch(() => {});
     try {
-      await job.run({ isLate, stop: () => isBack });
+      await job.run({ isLate, stop: job.idleOnly ? async () => ((await idle()) ?? 0) < AWAY_MS : () => isBack });
     } catch {
       failed.add(job);
     } finally {
@@ -105,7 +106,7 @@ export async function runWhenAway(
         .sort((a, b) => (runs.get(a) ?? 0) - (runs.get(b) ?? 0));
       if (!ready.length) return;
       const away = await isAway(),
-        next = away ? ready[0] : ready.find((job) => clock() >= dueOf(job) + LATE_MS);
+        next = ready.find((job) => (job.idleOnly ? since >= AWAY_MS : away || clock() >= dueOf(job) + LATE_MS));
       if (next) {
         await work(next, !away);
         continue;

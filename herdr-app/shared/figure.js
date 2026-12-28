@@ -48,11 +48,13 @@ export const drawing = (t, { art, tinted }, name, size) =>
     .size(size);
 
 // Whether one that waits `sleeps` is the sidebar's to say, which knows since when. One nobody says that of, like a session in the cloud, has waited long.
-export const asleep = ({ state, since, finished, sleeps = true }, now = Date.now()) =>
-  (state === "waiting" && sleeps) ||
-  (RESTS.has(state) &&
-    now - Math.max(since ?? 0, state === "shipped" ? (finished?.at ?? 0) : 0) > DOZES &&
-    Boolean(since ?? finished));
+export function asleep({ state, since, finished, sleeps, hq = false }, now = Date.now()) {
+  if (hq) return false;
+  if (state === "waiting") return sleeps ?? true;
+  if (!RESTS.has(state)) return false;
+  const from = Math.max(since ?? 0, state === "shipped" ? (finished?.at ?? 0) : 0);
+  return sleeps === true || (Boolean(since ?? finished) && now - from >= DOZES);
+}
 // What it does, so a still picture tells who works from who rests: at work what only its animal does (animal-moves.js). One that needs
 // you, or whose work went wrong, calls. One that waits for something it started looks round until it sleeps, and the rest lie down, and
 // sleep after a while. HQ is always awake, and looks
@@ -60,6 +62,8 @@ export const asleep = ({ state, since, finished, sleeps = true }, now = Date.now
 const DOES = { working: "works", waiting: "looks", blocked: "waves", wrong: "waves" };
 export const poseOf = (agent, now = Date.now()) =>
   agent.hq ? (agent.looks ?? "stands") : asleep(agent, now) ? "nap" : (DOES[agent.state] ?? "peek");
+// The two reasons a program waves have separate animal drawings on the hills.
+export const animalPose = ({ state }, pose) => (pose === "waves" ? (state === "wrong" ? "sits" : "faces") : pose);
 // Whoever of `all` reported last, which HQ looks toward: it finished something, it needs you, or its work went wrong.
 const REPORTS = new Set(["done", "shipped", "blocked", "wrong"]);
 export const reporterOf = (all) =>

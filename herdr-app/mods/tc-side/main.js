@@ -56,7 +56,6 @@ import {
   listedAgents,
   needsYouCount,
   spacesNeeding,
-  wrongSign,
 } from "./agents.js";
 import { FinishedCard } from "./finished.js";
 import { HomeShare, MarkShare, docsShown } from "./home.js";
@@ -71,7 +70,9 @@ import { testedAgain } from "./pipeline.js";
 import { Inbox } from "./inbox.js";
 import { SORT_GLYPHS, icon } from "./menus.js";
 import {
+  HEADING_BOTTOM,
   HEADING_TOP,
+  rowsEnd,
   HOLDING,
   LINE_PX,
   LIST_END,
@@ -155,7 +156,7 @@ const SKY_GOES = { duration: 480, easing: "ease-out" }; // How the sky over the 
 // Folded, each space has what's between two under it, the last one too, and so has the Inbox's cell over them.
 const UNDER = GROUP - BETWEEN;
 // A list's heading with the space around it, which its rows' heights leave out.
-const HEADING = HEADING_TOP + ROW + 2;
+const HEADING = HEADING_TOP + ROW + HEADING_BOTTOM;
 // The least of a computer's name that still tells which one it is, about ten letters.
 const NAMED = 72;
 // Around the computer's name in the foot, and between it and what's beside it, so it starts where the names in the lists do.
@@ -334,7 +335,7 @@ export default class SheetSide extends View {
         const button = this.views.views.get("town-fold")?.entity;
         if (button) cx.notify(button);
       };
-      onList = this.onList = onView(cx);
+      onList = this.onList = this.agents.onList = onView(cx);
       this.agents.redraw = this.agents.cards.redraw = this.sections.cards.redraw = redraw;
       this.rail = new Rail(this.split);
       this.rail.cards.redraw = redraw;
@@ -436,6 +437,7 @@ export default class SheetSide extends View {
             this.sections.work.ahead(cx);
             this.sections.tellLinks();
             this.agents.countDay(cx);
+            this.animals(cx);
             this.agents.strip.tick(cx, { log: this.agents.work?.log.entries ?? [], scrolled: this.top?.turned ?? 0 });
             tellKept(TESTING, testedAgain(this.sections.pipeline.found), true);
             wantWhy(this.sections.failures(), cx);
@@ -604,6 +606,7 @@ export default class SheetSide extends View {
                 dot: says.dot ?? true,
                 tip: Boolean(press),
                 gives: says.gives,
+                all: says.all,
               }),
           ].filter(Boolean),
         )
@@ -857,6 +860,7 @@ export default class SheetSide extends View {
       width,
       heightOf: (key) => this.rowHeights.get(keyed(key)) ?? ROW,
       asking: () => spacesNeeding(listedAgents(), terminals()),
+      agents: listedAgents,
     });
     const spaceRows = this.spaces.rows(t, narrow, allSpaces);
     // GPUI reports an element's size when it first lays out and when its size changes, by id. So each row is measured
@@ -927,6 +931,7 @@ export default class SheetSide extends View {
               {
                 width,
                 rows: () => this.spaces.worth(allSpaces),
+                all: true,
                 titled: textPx("Spaces", TEXT) * 1.04 + 6 + figuresPx(allSpaces.length, TEXT),
                 after: ICON + 16, // The button, and enough that the name isn't read as its own.
               },
@@ -1083,6 +1088,31 @@ export default class SheetSide extends View {
           ends && this.cell(t, "sheet-agents-expand", "sidebar", "Expand sidebar", () => toggleSidebar()),
         ].filter(Boolean),
       );
+  }
+
+  // Check the scroll and layout only when a turn is due. A row out of sight doesn't take a turn from one in sight.
+  animals(cx) {
+    const { cards, pointed, slides } = this.agents;
+    if (cards.live(cards.on) || pointed || slides.moves) return;
+    let shown, tops, from, height;
+    cards.plays.tick(
+      cx,
+      (cx, id) => cards.tell(cx, id),
+      (id) => {
+        shown ??=
+          (this.wasRail ? this.rail.cards.shows(AGENTS) : !this.folded()) && !findNode(layout(), SIDEBAR.id)?.hidden;
+        if (!shown) return false;
+        if (!tops) {
+          const scroll = this.wasRail ? this.rail.rows[AGENTS].scroll : this.scroll;
+          height = this.wasRail ? scroll.viewport_size().height : this.listHeight;
+          from = scroll.offset().y;
+          const { beside } = this.agents;
+          tops = this.wasRail ? slides.tops(beside.keys(), beside) : slides.tops(slides.order ?? []);
+        }
+        const y = tops.get(id.slice("agent-".length)) - from;
+        return y >= 0 && y + ROW <= height;
+      },
+    );
   }
 
   // All the agents, under the open sidebar's heading with its sort button.
@@ -1252,7 +1282,8 @@ export default class SheetSide extends View {
           live ? (cx) => this.top.press("agents", cx) : null,
           {
             width,
-            rows: () => this.agents.worth(at, wrongSign(t)),
+            rows: () => this.agents.worth(at),
+            all: true,
             titled:
               textPx(`Agents ${says.total}`, TEXT) * 1.04 +
               (says.needs ? DOT_PX + textPx(count(says.needs, "needs you", "need you"), TEXT) + 12 : 0),
@@ -1373,6 +1404,7 @@ export default class SheetSide extends View {
                                           }),
                                         )
                                         .child(pretty("No agents to show yet. Each one you start shows here.")),
+                                      rowsEnd("agents"),
                                     ]
                                   : rows,
                               ),

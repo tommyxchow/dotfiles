@@ -179,9 +179,13 @@ export const MOVES = [
   {
     name: "inbox-decided",
     scene: "side",
-    open: [["at:120,427"]],
+    open: [["section-decided"]],
     half: null,
-    moves: ["mods/tc-side/inbox.js fold PAST", "mods/tc-side/reads-row.js fold READS_FOLD"],
+    moves: [
+      "mods/tc-side/inbox.js fold PAST",
+      "mods/tc-side/reads-row.js fold READS_FOLD",
+      'mods/tc-side/sections.js transition "height"',
+    ],
   },
   {
     name: "inbox-question",
@@ -289,6 +293,13 @@ export const MOVES = [
     moves: [],
   },
   {
+    name: "analytics-view",
+    scene: "analytics",
+    ...either("analytics-view-models", "analytics-view-overview"),
+    atOnce: true,
+    moves: [],
+  },
+  {
     name: "analytics-range",
     scene: "analytics",
     ...either("analytics-period-month", "analytics-period-week"),
@@ -385,6 +396,7 @@ const UNFILMED = {
     'shared/pairs.js transition "opacity"',
     "shared/pairs.js loadedIn div(",
     "shared/pick-rows.js swap t",
+    'shared/plays.js transition "opacity"',
     'shared/scroll-bar.js transition "opacity"',
     'shared/skeleton.js transition "opacity"',
     'shared/slides.js transition "opacity"',
@@ -536,6 +548,7 @@ export const CONTROLS = {
     "a day's rows are a list that draws only what's in sight, so they're there at once",
   'mods/tc-docs/analytics-page.js switcher "analytics-period"': "analytics-range",
   "mods/tc-docs/agents-extra.js foldArrow FOLD": "the demo has no closed sessions in Finished today",
+  'mods/tc-docs/analytics-page.js switcher "analytics-view"': "analytics-view",
   'mods/tc-docs/analytics-page.js switcher "analytics-split"': "analytics-split",
   "mods/tc-docs/doc-chart.js switcher `chart-as-${id}`":
     "the sample docs have no marked tables; analytics-range presses the same switch",

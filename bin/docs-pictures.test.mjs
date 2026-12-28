@@ -9,6 +9,7 @@ import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 import { withNote } from "../plugins/tc/skills/uat/picture.mjs";
 import { chunk, clear, photo, shades } from "./docs-pictures.fixture.mjs";
 import { blobId, namer, notPacked, packJob, packPng, shrinkPictures } from "./docs-pictures.mjs";
+import { runWhenAway } from "./when-away.mjs";
 
 test("a packed picture has every pixel it had, and what was written in it", async () => {
   const note = { panels: [{ cap: "After", box: [0, 0, 9, 9] }], marks: [] };
@@ -69,6 +70,141 @@ test("pictures in the docs shrink under the name and time they had, and one just
   // Under a name it knows, another picture.
   f.put("nav/a.png", photo(200, 300, shades), HOUR / 2);
   assert.equal((await f.shrink()).count, 1);
+});
+
+test("only settled single-link screenshots in published sets shrink, two between idle checks", async (t) => {
+  const f = folder(t),
+    bytes = photo(300, 200, clear),
+    shots = ["before", "after", "parts", "few", "heavy", "mac", "kitchen-sink", "kitchen-sink-night"].map(
+      (set) => `shop/${set}/shot.png`,
+    ),
+    leave = [
+      "shop/.after.new/a.png",
+      "shop/kitchen-sink.new/a.png",
+      "shop/tmp/a.png",
+      "shop/mac/tmp/a.png",
+      "shop/after/shared.png",
+      "elsewhere/a.png",
+    ];
+  for (const name of [...shots, ...leave]) f.put(name, bytes);
+  fs.linkSync(f.at("shop/after/shared.png"), f.at("shared"));
+  fs.mkdirSync(f.at("shop2"));
+  fs.symlinkSync(f.at("elsewhere"), f.at("shop2/after"), "junction");
+  f.put("shop/after/new.png", bytes, 0);
+  const seconds = Math.floor((Date.now() - HOUR) / 1000) + 0.12345;
+  fs.utimesSync(f.at(shots[0]), seconds, seconds);
+  const time = fs.statSync(f.at(shots[0])).mtimeMs;
+  let checks = 0;
+  const first = await f.shrink({ photos: true, stop: async () => ++checks > 1 });
+  assert.deepEqual([first.count, first.left], [2, 6]);
+  assert.equal((await f.shrink({ photos: true })).count, 6);
+  for (const name of shots) assert.deepEqual(pixelsOf(fs.readFileSync(f.at(name))), pixelsOf(bytes));
+  const drift = Math.abs(fs.statSync(f.at(shots[0])).mtimeMs - time);
+  assert.ok(drift < 0.005, `modification time changed by ${drift} ms`);
+  for (const name of [...leave, "shop/after/new.png"]) assert.ok(fs.readFileSync(f.at(name)).equals(bytes));
+});
+
+test("the daily screenshot job resumes after input, keeping its records separate from Docs", async (t) => {
+  const f = folder(t),
+    job = packJob({ docs: f.at(""), state: f.state, photos: true }),
+    due = path.join(f.state, "due");
+  const bytes = photo(300, 200, clear);
+  for (let i = 0; i < 3; i++) f.put(`shop/after/${i}.png`, bytes);
+  job.due();
+  fs.writeFileSync(due, "5");
+  let now = Date.now(),
+    probes = 0;
+  const run = (idle) =>
+    runWhenAway([job], {
+      idle,
+      clock: () => now,
+      rest: (ms, aside) => {
+        if (aside) return new Promise(() => {});
+        now += ms;
+      },
+      waiting: path.join(f.state, "waiting"),
+      autopilot: path.join(f.state, "autopilot"),
+    });
+  const sizes = () =>
+    fs.readdirSync(f.at("shop/after")).filter((name) => fs.statSync(f.at(`shop/after/${name}`)).size < bytes.length)
+      .length;
+  await run(async () => (++probes <= 2 ? HOUR : 0));
+  assert.equal(sizes(), 2);
+  assert.equal(job.due(), 5);
+  await run(async () => HOUR);
+  assert.equal(sizes(), 3);
+  assert.ok(job.due() > now);
+  assert.equal(fs.existsSync(path.join(f.state, "was.json")), false);
+});
+
+test("a junction substituted for the packing folder while waiting cannot redirect writes", async (t) => {
+  const f = folder(t),
+    job = packJob({ docs: f.at(""), state: f.state, photos: true }),
+    outside = f.at("elsewhere");
+  f.put("shop/after/a.png", photo(300, 200, clear));
+  job.due();
+  fs.writeFileSync(path.join(f.state, "due"), "5");
+  assert.equal(job.due(), 5);
+  fs.renameSync(f.state, outside);
+  fs.symlinkSync(outside, f.state, "junction");
+  await job.run({ isLate: false, stop: () => false });
+  assert.equal(fs.readFileSync(path.join(outside, "due"), "utf8"), "5");
+});
+
+test("a shot replaced with the same size and date or linked during packing stays put", async (t) => {
+  const f = folder(t),
+    bytes = photo(300, 200, shades),
+    other = photo(300, 200, clear),
+    file = f.at("shop/mac/a.png");
+  f.put("shop/mac/a.png", bytes);
+  f.put("shop/mac/b.png", bytes);
+  const { mtime } = fs.statSync(file);
+  const result = await f.shrink({
+    photos: true,
+    before() {
+      fs.writeFileSync(file, other);
+      fs.utimesSync(file, mtime, mtime);
+      fs.linkSync(f.at("shop/mac/b.png"), f.at("linked"));
+    },
+  });
+  assert.equal(result.count, 0);
+  assert.ok(fs.readFileSync(file).equals(other));
+  assert.equal(fs.statSync(f.at("shop/mac/b.png")).nlink, 2);
+});
+
+test("a full disk, interrupted swap, damaged part or broken PNG leaves the original shot", async (t) => {
+  const f = folder(t),
+    bytes = photo(300, 200, clear),
+    broken = Buffer.from(bytes),
+    file = f.at("shop/parts/a.png");
+  broken[broken.length - 1] ^= 1;
+  f.put("shop/parts/a.png", bytes);
+  f.put("shop/parts/b.png", broken);
+  let tried = 0;
+  await f.shrink({
+    photos: true,
+    put(part, packed) {
+      tried++;
+      fs.writeFileSync(part, packed.subarray(0, 10));
+      throw Object.assign(new Error("full"), { code: "ENOSPC" });
+    },
+  });
+  assert.equal(tried, 1);
+  assert.ok(fs.readFileSync(file).equals(bytes));
+  await assert.rejects(
+    f.shrink({
+      photos: true,
+      before() {
+        throw new Error("interrupted");
+      },
+    }),
+    /interrupted/,
+  );
+  assert.ok(fs.readFileSync(file).equals(bytes));
+  await f.shrink({ photos: true, put: (part) => fs.writeFileSync(part, photo(300, 200, shades)) });
+  assert.ok(fs.readFileSync(file).equals(bytes));
+  assert.equal((await f.shrink({ photos: true })).count, 1);
+  assert.ok(fs.readFileSync(f.at("shop/parts/b.png")).equals(broken));
 });
 
 test("one that's saved again while it's being packed keeps what was saved", async (t) => {
