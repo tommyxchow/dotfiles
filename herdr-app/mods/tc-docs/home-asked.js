@@ -351,10 +351,7 @@ function tidy(list, groups, shown) {
 const PAD = 4, // Over and under a row, which makes it as tall as every other list's.
   HEAD = LINE + 2 * PAD,
   GUTTER = MARK + 8, // From a mark to the words.
-  HOUR = Math.ceil(Math.max(...["12:00am", "12:00pm"].map((says) => textPx(says, TEXT)))), // On the timeline, before the mark.
-  LATER = HOUR + 12 + GUTTER, // And where its words start.
   OVER_AIM = "asked-over-aim", // What stands over the one the page goes to, in its group or its day.
-  OPENS = 18, // Its arrow, at the end of a row there.
   MARKED = { mark: true, inset: STAND, gap: WORDS - STAND - MARK }, // For its bars while it loads (home-skeleton.js).
   APART_OPEN = 4, // Clear of the highlight of either neighbor. Two open rows are as far apart as the cards at the top.
   APART = 16, // Between two groups, and
@@ -418,7 +415,7 @@ function drawn(whole, view, cx, rows = null) {
     kept = view.held.asks ?? view.requests,
     // By when you asked, where each has its hour in place of its group.
     isTimed = view.askedAs.shown === TIMELINE,
-    lead = isTimed ? LATER : WORDS,
+    lead = WORDS,
     // Pressed here or in the Inbox, a row goes the same way.
     folds = (ask) => (cx) => {
       if (isTimed && !isLetGo(list.settled, ask)) return; // It stays where it was asked.
@@ -495,10 +492,10 @@ function drawn(whole, view, cx, rows = null) {
       // At the edge too, right before since when. Open, the line over what came of it says it, so its title has that room.
       fits = has && !isOpen && words >= WHOM_AT,
       hasPx = fits ? Math.min(WHOM_MOST, namedPx(has, who)) : 0,
-      when = isTimed ? clock(ask.asked) : edgeOf(ask, place, isNews), // At the edge, as when a thing shipped is, till the arrow takes its place.
-      last = isTimed ? OPENS : Math.max(whens, textPx(when, TEXT)),
+      when = isTimed ? clock(ask.asked) : edgeOf(ask, place, isNews),
+      last = Math.max(whens, textPx(when, TEXT)),
       // The dot stands right before the time, and what's over is before the dot, so a name is where it is with no dot.
-      whenIs = isTimed ? last : textPx(when, TEXT),
+      whenIs = textPx(when, TEXT),
       atEdge = last + 10 + (hasPx ? hasPx + 8 : 0),
       // A small one that's shut says what came of it after its title, where that has a line to itself.
       came =
@@ -603,7 +600,7 @@ function drawn(whole, view, cx, rows = null) {
               .pl(lead)
               // Its arrow, where its group has one: there while it's open or the pointer is on it.
               .children(
-                gone || isTimed
+                gone
                   ? []
                   : [
                       h_flex()
@@ -636,7 +633,6 @@ function drawn(whole, view, cx, rows = null) {
                     ]
                   : [],
               )
-              .children(isTimed ? [whenOf(HOUR).absolute().left(0).top(0).h(LINE).text_color(t.muted)] : [])
               .child(
                 h_flex()
                   .items_start()
@@ -694,16 +690,9 @@ function drawn(whole, view, cx, rows = null) {
                             : [],
                       )
                       .child(
-                        isTimed
-                          ? h_flex()
-                              .w(last)
-                              .justify_end()
-                              .children(
-                                gone ? [] : [open ? foldArrow(t, id, open) : shy(t, id, foldArrow(t, id, open))],
-                              )
-                          : whenOf(isNews ? whenIs : last)
-                              .relative()
-                              .h_full(),
+                        whenOf(isNews ? whenIs : last)
+                          .relative()
+                          .h_full(),
                       ),
                   ),
               )

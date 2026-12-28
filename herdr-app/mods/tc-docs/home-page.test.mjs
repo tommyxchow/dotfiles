@@ -3363,7 +3363,7 @@ test("what finished while you were away is in a group of its own, and what you'v
   assert.deepEqual(titles(page), [], "once you've been away it's all closed");
 });
 
-test("the timeline has everything you asked under its day, with its hour first, and stays the view you left", async () => {
+test("the timeline has everything you asked under its day, with its hour last, and stays the view you left", async () => {
   const needs = { ...asks([doc(1)], { open: 1 }), carded: [1] },
     asked = [
       want(1, "needs-you", HOUR, { asked: Date.now() - 1 * HOUR, more: "Do it" }), // A card at the top asks it.
@@ -3389,7 +3389,8 @@ test("the timeline has everything you asked under its day, with its hour first, 
   );
   assert.ok(!at.includes(-1), all);
   assert.match(all, /Today2.*Yesterday2/);
-  assert.match(text(page.at("asked-2")), /^\d+:\d\d[ap]mAsk 2/, "its hour, with nothing said twice");
+  assert.match(text(page.at("asked-2")), /^Ask 2\d+:\d\d[ap]m$/, "its hour, with nothing said twice");
+  assert.ok(style(page.at("asked-2-when"), "justify_end"));
   page.click("asked-2");
   assert.match(
     plain(page.at("asked-2")),
