@@ -307,6 +307,17 @@ test("a writer waking after its lock expired leaves the other writer's days and 
   assert.equal(sleeping, null);
 });
 
+test("both the usage snapshot and its ids are flushed before replacement", (t) => {
+  const d = desk();
+  d.add("one.jsonl", reply("a", NOON));
+  const writes = t.mock.method(fs, "writeFileSync");
+  d.read();
+  for (const file of [usageFile(d.dir), join(d.dir, `ids-${dayOf(NOON)}.json`)]) {
+    const write = writes.mock.calls.find(({ arguments: [path] }) => path === `${file}.${process.pid}`);
+    assert.equal(write?.arguments[2]?.flush, true, file);
+  }
+});
+
 test("an interrupted snapshot leaves the previous day, cursor and ids usable together", (t) => {
   const d = desk(),
     rename = fs.renameSync;

@@ -60,7 +60,7 @@ export function saveWhole(file, text) {
   const next = `${file}.${process.pid}`;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   try {
-    fs.writeFileSync(next, text);
+    fs.writeFileSync(next, text, { flush: true });
     fs.renameSync(next, file);
     return true;
   } catch {
