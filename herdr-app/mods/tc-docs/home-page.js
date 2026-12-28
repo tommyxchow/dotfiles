@@ -93,6 +93,7 @@ import { changeKey } from "./shared/changed.js";
 import { Clicks } from "./shared/work-rows.js";
 import { scrollAnchor } from "./shared/page.js";
 import { scrollBar } from "./shared/scroll-bar.js";
+import { HEAD as HEAD_TALL, MELTS } from "./shared/page-edge.js";
 import { down, goesFree, standsAt, staysAt } from "./shared/stays-down.js";
 import { pretty } from "./shared/pretty.js";
 import { asksFor, laps, partOf } from "./shared/stalls.js";
@@ -194,7 +195,7 @@ let scoped = null;
 const asksYou = ({ stands }) => stands === "needs-you";
 // What you asked for, without what a card at the top already asks you, so it's there once. While the sidebar hasn't said, it's all there, and
 // so is one whose card is another project's than the one shown, which the headline then counts too.
-function withoutCards(asks, needs, open) {
+function withoutCards(asks, needs, jumped) {
   if (!needs?.carded?.length || needs.stale) return { requests: asks, needs };
   const project = only(),
     carded = asks.filter((ask) => asksYou(ask) && needs.carded.includes(ask.number)),
@@ -204,7 +205,7 @@ function withoutCards(asks, needs, open) {
     away = those ? uncarded(carded, those).filter((ask) => !gone.has(ask)) : [];
   return {
     // An explicit jump opens the request itself, even if a question about it has a card.
-    requests: asks.filter((ask) => open.has(ask.number) || !carded.includes(ask) || away.includes(ask)),
+    requests: asks.filter((ask) => jumped === ask.number || !carded.includes(ask) || away.includes(ask)),
     needs: away.length ? { ...needs, requests: [...(needs.requests ?? []), ...away.map(() => ({ project }))] } : needs,
   };
 }
@@ -392,6 +393,7 @@ export class HomePage {
       sends: new Map(),
       hand: new ByHand(),
       aim: null, // Follow this request through layout changes until the reader takes over.
+      jumped: null, // Keep just this request beside its question until closed.
       marked: (number, t) => {
         if (!this.mark || this.mark.number !== number) return false;
         this.mark.row = t.motion.own;
@@ -403,6 +405,7 @@ export class HomePage {
       small: new Set(), // The days whose small things are open.
       turn: (number, on) => {
         if (!on && this.list.aim?.number === number) this.releaseRequest();
+        if (!on && this.list.jumped === number) this.list.jumped = null;
         return this.list.open[on ? "add" : "delete"](number);
       },
       all: (number) => this.list.whole.add(number),
@@ -484,7 +487,7 @@ export class HomePage {
   }
   // As you go to another page, or while the tab is behind another.
   away(motion, cx) {
-    this.releaseRequest();
+    if (this.list.aim?.seen) this.releaseRequest();
     this.cards.plays.listed.clear();
     this.fold = null;
     this.requestRoom = null;
@@ -497,6 +500,7 @@ export class HomePage {
     this.views.away(cx);
   }
   leave(motion, cx) {
+    this.releaseRequest();
     this.away(motion, cx);
     this.views.putOut();
     this.held.drop();
@@ -687,12 +691,12 @@ export class HomePage {
   }
   // Opens one of your requests where it stands, as a press on it does, with as much of what it's in as brings it in sight, and goes there. `asked`
   // is when you asked it, for one from before the days that are read, and `goes` takes the page to a place (`Glide`).
-  openAsk(number, cx, { asked = null, goes = null, stop = null } = {}) {
+  openAsk(number, cx, { asked = null, goes = null, stop = null, visible = null } = {}) {
     this.releaseRequest();
     this.stopRequest = stop;
     this.lookOn(); // Where it stands goes by the look that starts now, and not by the one before you were away.
     this.lent = null;
-    const aim = (this.list.aim = { number }),
+    const aim = (this.list.aim = { number, visible, seen: false }),
       find = () => {
         const ask = this.log.asks.find((one) => one.number === number);
         return ask && (this.viewFor(ask) !== TIMELINE || ask.asked >= this.knownFrom) ? ask : null;
@@ -730,34 +734,57 @@ export class HomePage {
     this.looked.open(ask);
     this.list.open.delete(ask.number); // Board follows the last opened card, even when it was already open.
     this.list.turn(ask.number, true);
+    this.list.jumped = ask.number;
     this.mark = { number: aim.number };
     cx.notify();
     // Sizes already wake the rings, even for a section that arrives seconds later.
     // Move only the scroll whose destination changed, and only until the reader takes over.
-    let previous = null;
+    const scroll = this.scrolls.get(HOME);
+    let previous = null,
+      landed = null,
+      inColumn = false;
+    // A bar drag sends no event. Check both handles, but only once each has reached its jump.
+    const moved = () => {
+      if (!previous) return false;
+      const y = scroll.offset().y;
+      if (landed === null && Math.abs(y - previous.top) <= 1) landed = y;
+      if (landed !== null && Math.abs(y - landed) > 1) return true;
+      if (!previous.column) return false;
+      const column = this.board.scrollOf(`${REQUESTS}-${previous.column}`),
+        inner = column.offset().y;
+      if (Math.abs(inner - previous.inner) <= 1) inColumn = true;
+      // When an expanded card grows the viewport, Herdr can keep the bottom edge still.
+      else if (inColumn && Math.abs(inner + column.viewport_size().height - previous.inner - previous.room) > 1)
+        return true;
+      return false;
+    };
     const follow = (this.rings.follow = () => {
+      if (aim.visible && !aim.visible()) return;
+      if (moved()) return this.releaseRequest();
       const column = this.viewAs() === BOARD && groupOf(placeIn(ask, this.requestWork(), Date.now())),
         place = this.placeOf(aim, column);
       if (!place) return;
       const page = place.top !== previous?.top,
-        inside = column && (column !== previous?.column || place.inner !== previous?.inner);
+        inside =
+          column && (column !== previous?.column || place.inner !== previous?.inner || place.room !== previous?.room);
       if (!page && !inside) return;
-      if (!previous)
-        this.onPage(
-          (cx) =>
-            cx.spawn(async (cx) => {
-              await cx.sleep(1400);
-              if (this.list.aim === aim) this.clearMark();
-            }),
-          { quiet: true },
-        );
-      previous = { ...place, column };
+      if (inside) inColumn = false;
+      const target = (previous = { ...place, column });
+      // Once measurements settle, ordinary Home anchoring owns the scroll again.
+      this.cx.timer.after(1400, () => {
+        if (this.list.aim === aim && previous === target) this.releaseRequest();
+      });
       this.onPage(
         (cx) =>
-          cx.spawn((cx) => {
+          cx.spawn(async (cx) => {
             if (this.list.aim !== aim) return;
-            if (inside) this.board.brings(`${REQUESTS}-${column}`, String(ask.number), cx, true);
-            if (page) return goes?.(this.scrolls.get(HOME), place.top, cx);
+            if (moved()) return this.releaseRequest();
+            if (inside) this.board.brings(`${REQUESTS}-${column}`, String(ask.number), cx, place.inner);
+            if (page) {
+              landed = null;
+              await goes?.(scroll, place.top, cx);
+              if (previous.top === place.top) landed = scroll.offset().y;
+            }
           }),
         { quiet: true },
       );
@@ -765,7 +792,7 @@ export class HomePage {
     // A repeat visit can already have all its sizes, so no new measurement is due.
     cx.spawn(async (cx) => {
       await cx.sleep(NEXT);
-      if (this.rings.follow !== follow || previous) return;
+      if (this.rings.follow !== follow || previous || (aim.visible && !aim.visible())) return;
       if (this.viewAs() === BOARD) this.board.strip.bringsIn(groupOf(placeIn(ask, this.requestWork(), Date.now())), cx);
       this.rings.places();
       follow();
@@ -795,20 +822,24 @@ export class HomePage {
   }
   // Put the request a third down the page. Never borrow a previous request's measurement.
   placeOf({ number }, column) {
-    const { rings } = this,
-      down = rings.at ? Math.max(rings.at.top, Math.round(rings.at.height / 3)) : 0;
+    const { rings } = this;
+    if (!rings.at) return null;
+    const { height, top: bar } = rings.at,
+      down = (tall = 0) =>
+        Math.max(Math.max(bar, HEAD_TALL) + MELTS + 4, Math.min(Math.round(height / 3), height - tall - 4));
     if (this.viewAs() === BOARD) {
       const top = this.requestsTop(),
         card = this.board.place(`${REQUESTS}-${column}`, String(number));
       if (top === null || card === null) return null;
       return {
-        top: Math.max(0, top + card.top - down),
+        top: Math.max(0, top + card.top - down(card.height)),
         inner: card.inner,
+        room: card.room,
       };
     }
     return rings.aimAt === null || (rings.aimFor != null && rings.aimFor !== number)
       ? null
-      : { top: Math.max(0, rings.aimAt - down) };
+      : { top: Math.max(0, rings.aimAt - down(rings.aimHeight)) };
   }
 
   // Notes that the page is on screen, and since when: nothing asks for it while it isn't, and it can be drawn meanwhile.
@@ -1063,7 +1094,7 @@ export class HomePage {
       const was = this.beforeRequests,
         same = was && was.width === at.main && was.scope === view.scope && was.first === drawn[index],
         high = same && was.height,
-        hold = high && view.shift && this.scrolls.get(HOME).offset().y >= view.top + high,
+        hold = high && view.shift && !this.list.aim && this.scrolls.get(HOME).offset().y >= view.top + high,
         above = column(main.splice(0, index), at.main, "above-requests").on_size_change(({ height }) => {
           if (!view.currentRequests()) return;
           const tall = height / (settings().zoom ?? 1),
@@ -1276,6 +1307,11 @@ export class HomePage {
   // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, docs, show(id), actionOn(path), follow(link) }, where `top` is
   // how far under the bar a page starts and `docs` every doc, or null until they've been read, `cheer()` the line under an all clear, and `looking` whether the page is on screen in the window in front.
   draw(t, id, page, cx) {
+    const { aim } = this.list;
+    if (id === HOME && aim && !aim.seen && (!aim.visible || aim.visible())) {
+      aim.seen = true;
+      this.rings.soon(cx);
+    }
     return this.views.drawing(cx, () => this.round.draw(cx, () => this.whole(t, id, page, cx)), {
       // Only switches that change the whole page need all its parts to draw together.
       as: [
@@ -1332,7 +1368,7 @@ export class HomePage {
       jobs = kept?.alone ?? needs?.alone ?? [],
       cloud = (kept ?? work)?.cloud ?? [];
     lap("who works and what needs you");
-    const uncard = withoutCards(log.asks, withCloud(needs, work), this.list.open),
+    const uncard = withoutCards(log.asks, withCloud(needs, work), this.list.jumped),
       today = dayStart(now),
       // Only the default views roll over. Keep today's updates, news and anything still open, including a search result.
       requests =
@@ -1470,8 +1506,8 @@ export class HomePage {
       shift:
         !anchor &&
         !this.fold &&
-        !this.list.aim &&
         ((delta) => {
+          if (this.list.aim) return;
           // Another draw can use the new height before a row's message reaches the page.
           const at = standsAt(scroll);
           if (!at || !view.currentRequests()) return;

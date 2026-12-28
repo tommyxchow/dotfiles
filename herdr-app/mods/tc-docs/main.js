@@ -2191,7 +2191,9 @@ export default class Docs extends View {
     if (![this.active, ...this.open, ...this.past, ...this.future].some((key) => now(key) !== key)) return;
     for (const key of this.open) if (this.scrolls.has(key)) this.scrolls.set(now(key), this.scrolls.get(key));
     this.active = now(this.active);
-    for (const keys of ["open", "past", "future"]) this[keys] = this[keys].map(now);
+    // History entries have Home positions indexed by their stack and place in it.
+    for (const stack of [this.open, this.past, this.future])
+      for (const [i, key] of stack.entries()) stack[i] = now(key);
     this.sync();
     this.save();
   }
@@ -2528,6 +2530,7 @@ export default class Docs extends View {
     } else this.showPage(HOME, cx);
     this.home.openAsk(number, cx, {
       asked,
+      visible: () => this.onScreen() && this.here() === HOME,
       stop: () => this.glide.stop(),
       goes: (scroll, top, cx) => this.glide.to(scroll, () => ({ item: 0, tops: [top], at: 0 }), cx, { atOnce: true }),
     });
@@ -2539,6 +2542,7 @@ export default class Docs extends View {
       y: this.scrollOf(HOME).offset().y,
       scope: onlyProject(),
       open: unfoldedOn(home),
+      jumped: home.list.jumped,
       groups: new Map(home.list.hand.it),
       way: { ...home.list.way },
       lent: home.lent,
@@ -2557,9 +2561,19 @@ export default class Docs extends View {
     home.list.hand.keep();
     home.held.drop();
     unfold(home, place.open);
+    home.list.jumped = place.jumped;
     home.board.strip.first = place.first;
+    home.board.glide.stop();
     for (const [id, at] of place.open.columns) {
-      if (at) staysAt(home.board.scrollOf(id), ...at);
+      if (!at) continue;
+      const scroll = home.board.scrollOf(id);
+      // An anchor from the jump would override the restored position on the next draw.
+      home.board.glide.at.delete(scroll);
+      staysAt(scroll, ...at);
+      if (isOnItsWay(scroll) && home.board.views?.has(`board-column-${id}`)) {
+        home.board.redraw(id, cx);
+        home.board.column(id).looks?.(cx);
+      }
     }
     cx.spawn((cx) =>
       this.glide.to(this.scrollOf(HOME), () => ({ item: 0, tops: [place.y], at: 0 }), cx, { atOnce: true }),

@@ -622,6 +622,26 @@ test("the first Board layout shows the Search column even when the old strip was
   assert.ok(strip.ids.slice(strip.at, strip.at + strip.whole).includes("finished"));
 });
 
+test("Back restores a Board column even while the last jump still has a scroll anchor", async () => {
+  const page = await mod(
+      Array.from({ length: 111 }, (_, i) => want(i + 1, "next")),
+      { width: 790, height: 375 },
+    ),
+    { board } = page.it,
+    id = "requests-next",
+    scroll = board.scrollOf(id);
+  page.draw();
+  Object.assign(scroll, { y: 2300, viewport: 600, content: 10000 });
+  page.docs.openAsk(56, page.cx);
+  page.draw();
+  board.brings(id, "56", page.cx, 3200);
+  scroll.y = 3200;
+  assert.ok(board.glide.anchor(scroll));
+  page.docs.go("back", page.cx);
+  assert.equal(board.glide.anchor(scroll), null);
+  assert.equal(scroll.offset().y, 2300);
+});
+
 test("Search brings the card into the visible part of a column taller than Home", async () => {
   const page = await mod(
       Array.from({ length: 369 }, (_, i) => want(i + 1, i < 111 ? "next" : "live", 2 * HOUR + i * 1000)),
@@ -641,12 +661,28 @@ test("Search brings the card into the visible part of a column taller than Home"
     i = column.cards.findIndex(({ id }) => id === "142"),
     at = rings.at.top + 900 + rings.at.gap + board.head + NAMES + 8 + column.tops[i] - board.glide.goal - went.at(-1);
   assert.ok(at >= rings.at.top && at < 375, `card starts ${at}px down the 375px pane`);
+  assert.ok(column.tops[i] - board.glide.goal > 22, "the title clears both column fades");
   const before = board.glide.goal;
   column.tops = column.tops.map((top, index) => (index >= i ? top + 400 : top));
   rings.look(page.cx);
   await page.settle();
   assert.equal(board.glide.goal, before + 400, "a card above grew inside the column");
   assert.equal(went.length, 1, "only the column needs to move");
+  scroll.y = board.glide.goal;
+  rings.look(page.cx);
+  board.glide.stop();
+  scroll.viewport += 124;
+  scroll.y = before + 400 - 124;
+  rings.look(page.cx);
+  await page.settle();
+  assert.equal(board.glide.goal, before + 400, "opening the card grew the column after its first scroll");
+  scroll.y = board.glide.goal;
+  rings.look(page.cx);
+  scroll.y += 120;
+  column.tops = column.tops.map((top, index) => (index >= i ? top + 80 : top));
+  rings.look(page.cx);
+  await page.settle();
+  assert.equal(page.it.list.aim, null, "dragging the column's own bar ends the jump");
 });
 
 test("a request follows the address in its own project across case, filters and views", async () => {

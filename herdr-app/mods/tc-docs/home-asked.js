@@ -19,7 +19,7 @@ import { clock, day, daysAgo } from "./shared/format.js";
 import { called } from "./shared/hq.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { named, namedPx } from "./shared/session-line.js";
-import { LEAD_TALL, ROW, TEXT, textStyle } from "./shared/look.js";
+import { LEAD_TALL, ROW, TEXT, lookOf, textStyle } from "./shared/look.js";
 import { foldArrow, putOut, shy, windowTall } from "./shared/motion.js";
 import { AFTER_MS, undoEnds } from "./shared/undo-time.js";
 import { headColor, stateMark } from "./shared/work-states.js";
@@ -634,7 +634,7 @@ function drawn(whole, view, cx, rows = null) {
       .child(div().whitespace_nowrap().child(when));
     const el = (gone ? reaching(t, box.id(id)) : pressable(t, id, box, press))
       .when(!gone && settles.length > 0, (e) => e.on_mouse_down("right", (e) => view.menu(inMenu, e)))
-      .when(open, (e) => e.bg(list.marked(ask.number, t) ? t.selected : t.hover))
+      .when(open, (e) => e.bg(list.marked(ask.number, t) ? lookOf(t).fresh : t.hover))
       .child(
         v_flex()
           .flex_1()
@@ -923,7 +923,9 @@ function drawn(whole, view, cx, rows = null) {
         day = dayOf(i);
       return [
         ...(day && (!i || dayOf(i - 1) !== day) ? [dayName(day, i)] : []),
-        ...(turning.length || measure ? [lay.sized(ids[i], v_flex().children(own))] : own),
+        ...(turning.length || measure || ask.number === aim?.number
+          ? [lay.sized(ids[i], v_flex().children(own))]
+          : own),
       ];
     };
     const el = () =>

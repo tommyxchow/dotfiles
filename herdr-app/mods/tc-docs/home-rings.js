@@ -119,6 +119,7 @@ export class HomeRings {
     let under = top - from();
     this.aimAt = null;
     this.aimFor = null;
+    this.aimHeight = 0;
     this.waitsFor = false;
     for (const part of this.at.parts) {
       const tall = this.tall.get(part),
@@ -138,6 +139,7 @@ export class HomeRings {
               y = under + tall - up + down;
             if (isAim) {
               this.aimFor = number;
+              this.aimHeight = heights.get(`asked-${number}`) ?? 0;
               if (y >= -Infinity) this.aimAt = Math.round(y + from());
               continue;
             }

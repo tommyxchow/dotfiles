@@ -31,7 +31,7 @@ import { isWeb, openOut, outArrow } from "./shared/outward.js";
 import { Glide, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
 import { down } from "./shared/stays-down.js";
 import { rowsIn } from "./shared/row-views.js";
-import { levelWith, moreAt, scrollBar } from "./shared/scroll-bar.js";
+import { FADE as SCROLL_FADE, levelWith, moreAt, scrollBar } from "./shared/scroll-bar.js";
 import { named } from "./shared/session-line.js";
 import { RING, flushMark, headColor, stateMark } from "./shared/work-states.js";
 import { HeldList } from "./shared/held-list.js";
@@ -64,6 +64,7 @@ const SPOTS = { x: 12, top: 10, low: 8, titles: 3, line: 20, note: 20, foot: 20,
   SCROLLS = 16, // As many columns as your requests and another list have together.
   EMPTY = 60, // The place in a column with no cards, as tall as a card with one line and a time.
   FADE = 10, // Under a name that cards go by under.
+  CLEAR = Math.max(FADE, SCROLL_FADE) + 4,
   CUT = 44, // How much shows of the first card that doesn't fit: a line of its title, going into the edge.
   LOW = 2, // Under a column that scrolls, where a cut card is still clear of the round corners.
   KEEPS_MS = 320, // What comes in over a card has opened by then.
@@ -149,22 +150,28 @@ export class Board {
     const one = this.columns.get(id)?.now,
       i = one?.cards.findIndex((one) => one.id === card) ?? -1;
     if (i < 0 || !one.held.has(one.cards[i])) return null;
-    const top = topsIn(this, one)[i],
+    const tops = topsIn(this, one),
+      top = tops[i],
       scroll = one.isLong && this.scrollOf(id);
     if (scroll && !scroll.viewport_size().height) return null;
     const limit = scroll ? Math.max(0, scroll.content_size().height - scroll.viewport_size().height) : 0;
-    const inner = Math.min(top, limit);
-    return { top: this.head + OVER + NAMES + top - inner, inner };
+    const inner = Math.min(Math.max(0, top - CLEAR), limit);
+    return {
+      top: this.head + OVER + NAMES + top - inner,
+      inner,
+      height: tops[i + 1] - top,
+      room: scroll ? scroll.viewport_size().height : 0,
+    };
   }
   // Otherwise scroll as little as has one of its cards in sight.
-  brings(id, card, cx, first = false) {
+  brings(id, card, cx, destination = null) {
     const { now } = this.columns.get(id) ?? {},
       i = now?.isLong ? now.cards.findIndex((one) => one.id === card) : -1;
     if (i < 0) return;
     const scroll = this.scrollOf(id),
       tops = topsIn(this, now),
       [top, end, { y }, { height }] = [tops[i], tops[i + 1], scroll.offset(), scroll.viewport_size()],
-      to = first || top < y || end - top > height ? top : end > y + height ? end - height : null;
+      to = destination ?? (top < y || end - top > height ? top : end > y + height ? end - height : null);
     if (to === null) return;
     cx.spawn((cx) =>
       this.glide.to(
@@ -177,7 +184,7 @@ export class Board {
           },
           sleep: (ms) => cx.sleep(ms),
         },
-        { atOnce: first },
+        { atOnce: destination !== null },
       ),
     );
   }
@@ -407,7 +414,7 @@ function drawCard(t, card, its, { mark, each, board, view }) {
     .px(x)
     .pt(top)
     .pb(low)
-    .bg(open && view.list?.marked?.(Number(card.id), t) ? pressed : loud && !gone ? loudFill : fill);
+    .bg(open && view.list?.marked?.(Number(card.id), t) ? lookOf(t).fresh : loud && !gone ? loudFill : fill);
   return (
     gone
       ? el.id(id).rounded(box)
@@ -917,7 +924,10 @@ function drawColumn(theme, board, one) {
               .on_mouse_down("left", () => {
                 board.strip.onCard = true; // Its bar is dragged too, and not the board with it.
               })
-              .on_size_change((_size, cx) => looks(cx))
+              .on_size_change((_size, cx) => {
+                looks(cx);
+                if (board.rings?.follow) board.rings.soon(cx);
+              })
               .child(
                 list(
                   v_flex()

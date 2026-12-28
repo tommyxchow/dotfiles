@@ -3706,6 +3706,99 @@ test("one opened from the search opens its group only as far as it, and the page
   assert.equal(list.aim, null);
 });
 
+test("a settled jump gives the page back to normal scroll anchoring", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next")] });
+  const due = [];
+  page.cx.timer.after = (ms, then) => {
+    if (ms >= 1000) due.push(then);
+  };
+  page.it.rings.places = () => (page.it.rings.aimAt = 900);
+  page.it.openAsk(1, quickOf(page));
+  page.draw();
+  await page.settle();
+  assert.ok(page.it.list.aim);
+  for (const then of due) then(page.cx);
+  assert.equal(page.it.list.aim, null);
+  assert.equal(page.it.rings.follow, null);
+});
+
+test("a scroll bar drag wins over a late change above a Search result", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next")] }),
+    { rings } = page.it,
+    scroll = page.it.scrolls.get("home");
+  Object.assign(scroll, { y: 0, viewport: 700, content: 6000 });
+  let at = 900;
+  rings.places = () => {
+    rings.aimAt = at;
+    return [];
+  };
+  page.it.openAsk(1, quickOf(page), {
+    goes: async (s, top) => {
+      s.y = top;
+    },
+  });
+  page.draw();
+  await page.settle();
+  assert.ok(scroll.y > 0);
+  scroll.y = 3000;
+  rings.look(page.cx);
+  at += 80;
+  rings.look(page.cx);
+  await page.settle();
+  assert.equal(scroll.y, 3000);
+  assert.equal(page.it.list.aim, null);
+});
+
+test("a request sent before the tab comes forward survives ticks behind another tab", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), asked: [want(7, "next")] });
+  host.state.focused = { tab: "t2", pane: "p9" };
+  const scroll = page.it.scrolls.get("home");
+  Object.assign(scroll, { viewport: 700, content: 6000 });
+  page.it.rings.places = () => {
+    page.it.rings.aimAt = 1800;
+    return [];
+  };
+  page.docs.runCommand("request=7", page.cx);
+  assert.equal(page.it.list.aim?.number, 7);
+  page.draw();
+  page.it.rings.look(page.cx);
+  assert.equal(page.docs.glide.goal, null);
+  page.soon();
+  page.it.away(page.docs.motion, page.cx);
+  assert.equal(page.it.list.aim?.number, 7);
+  host.state.focused = { tab: "t1", pane: "p1" };
+  page.draw();
+  page.it.rings.look(page.cx);
+  await page.settle();
+  assert.ok(page.docs.glide.goal > 0);
+  page.it.away(page.docs.motion, page.cx);
+  assert.equal(page.it.list.aim, null);
+});
+
+test("when a question gets a card, a request opened by hand is not repeated below", async () => {
+  const page = await mod({
+    ...shared(asks([doc(1)], { carded: [1] }), work()),
+    localStorage: LOOKED,
+    asked: [want(1, "needs-you"), want(2, "next")],
+  });
+  page.it.list.turn(1, true);
+  assert.equal(Boolean(page.at("asked-1")), false);
+});
+
+test("a tall Search result fits under the bar even if it needs more than two thirds", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), height: 375, asked: [want(1, "next")] });
+  page.draw();
+  const { rings } = page.it;
+  rings.aimAt = 900;
+  for (const height of [280, 600]) {
+    rings.aimHeight = height;
+    const y = 900 - page.it.placeOf({ number: 1 }).top;
+    assert.ok(y > 32 + 8, "the title clears the header and its fade");
+    if (height === 280) assert.ok(y + height <= 375);
+    else assert.ok(y < 90);
+  }
+});
+
 test("Search opens the request itself even when its question has a card above the list or board", async () => {
   for (const view of ["list", "board"]) {
     const page = await mod({
@@ -3793,9 +3886,13 @@ test("Back and Forward restore the place and group on a Home already open when S
   Object.assign(scroll, { y: 240, content: 6000, viewport: 700 });
   page.click("asked-group-next");
   it.list.hand.closed("next");
+  docs.past.push("~/docs/before.md");
   docs.takes({ page: "home", request: { number: 75 } }, cx);
   assert.ok(titles(page).includes(75));
   scroll.y = 2700;
+  host.state.shared["tc.docs.moved"] = { "~/docs/before.md": "~/docs/after.md" };
+  docs.followMoved();
+  assert.ok(docs.past.includes("~/docs/after.md"));
   docs.go("back", cx);
   assert.equal(docs.glide.goal, 240);
   assert.ok(!titles(page).includes(75));
