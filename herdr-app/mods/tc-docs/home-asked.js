@@ -470,18 +470,7 @@ function drawn(whole, view, cx, rows = null) {
   list.sends = new Map();
   view.notes.look(list.hand.shuts.size || marked ? [] : inSight.filter((ask) => isWritten(ask, list)), cx);
   const known = knownIn(view.docs),
-    sizes = [],
-    now = Date.now(),
-    edge = (ask) => edgeOf(ask, placeIn(ask, by, now), looked.isNews(ask), now),
-    // One place for when over the whole list. Only a new one has a dot before it, so no other makes it wider, like "From Jan 4" does its own.
-    whens = groups.reduce(
-      (most, { shown }) =>
-        eachIn(shown, list).reduce(
-          (most, ask) => (isNews(ask, looked) ? Math.max(most, textPx(edge(ask), TEXT)) : most),
-          most,
-        ),
-      WHEN,
-    );
+    sizes = [];
   // What a row says while it's shut, and how much room that leaves its words.
   const factsOf = (ask) => {
     const place = placeIn(ask, by, Date.now()),
@@ -493,9 +482,7 @@ function drawn(whole, view, cx, rows = null) {
       fits = has && !isOpen && words >= WHOM_AT,
       hasPx = fits ? Math.min(WHOM_MOST, namedPx(has, who)) : 0,
       when = isTimed ? clock(ask.asked) : edgeOf(ask, place, isNews),
-      last = Math.max(whens, textPx(when, TEXT)),
-      // The dot stands right before the time, and what's over is before the dot, so a name is where it is with no dot.
-      whenIs = textPx(when, TEXT),
+      last = textPx(when, TEXT) + (now.isNew ? NEW + 6 : 0),
       atEdge = last + 10 + (hasPx ? hasPx + 8 : 0),
       // A small one that's shut says what came of it after its title, where that has a line to itself.
       came =
@@ -509,7 +496,7 @@ function drawn(whole, view, cx, rows = null) {
       // What its heading doesn't say.
       tail = [isYours && !project && placeOf(null), !isOpen && stood, isAway && "Put away"].filter(Boolean),
       ends = tail.reduce((sum, one) => sum + textPx(one, TEXT) + 8, atEdge),
-      own = isNews ? (words - ends - NEW - 8) / MEDIUM : words - ends;
+      own = (words - ends) / (now.isNew ? MEDIUM : 1);
     return {
       ...now,
       has,
@@ -526,13 +513,12 @@ function drawn(whole, view, cx, rows = null) {
       hasPx,
       when,
       last,
-      whenIs,
       own,
     };
   };
   const row = (ask, t = whole) => {
     const facts = factsOf(ask),
-      { isYours, isNew, isNews, stands, tail, who, has, hasPx, when, last, whenIs, own, came } = facts,
+      { isYours, isNew, stands, tail, who, has, hasPx, when, last, own, came } = facts,
       { id, gone, open, press, settles, inMenu, does, main, behind, over, under, todos, todoLines, inside } = oneOf(
         ask,
         {
@@ -578,14 +564,15 @@ function drawn(whole, view, cx, rows = null) {
     const box = h_flex().py(PAD).items_start();
     // Both gaps move with the row as it opens.
     const around = t.motion.part(id, `${id}-air`, open);
-    const whenOf = (wide) =>
-      h_flex()
-        .id(`${id}-when`)
-        .map(tipOn(t, `${id}-when`, timesOf(ask, view, facts), { within: id }))
-        .w(wide)
-        .items_center()
-        .justify_end()
-        .child(div().whitespace_nowrap().child(when));
+    const time = h_flex()
+      .id(`${id}-when`)
+      .map(tipOn(t, `${id}-when`, timesOf(ask, view, facts), { within: id }))
+      .w(last)
+      .gap(6)
+      .items_center()
+      .justify_end()
+      .children(isNew ? [unreadDot(t, id)] : [])
+      .child(div().whitespace_nowrap().child(when));
     const el = (gone ? reaching(t, box.id(id)) : pressable(t, id, box, press))
       .when(!gone && settles.length > 0, (e) => e.on_mouse_down("right", (e) => view.menu(inMenu, e)))
       .when(open, (e) => e.bg(t.hover))
@@ -677,23 +664,7 @@ function drawn(whole, view, cx, rows = null) {
                             ]
                           : [],
                       )
-                      .children(
-                        isNew
-                          ? [unreadDot(t, id).ml(last - whenIs)]
-                          : isNews
-                            ? [
-                                div()
-                                  .id(`${id}-read`)
-                                  .w(NEW + last - whenIs)
-                                  .flex_none(),
-                              ]
-                            : [],
-                      )
-                      .child(
-                        whenOf(isNews ? whenIs : last)
-                          .relative()
-                          .h_full(),
-                      ),
+                      .child(time.relative().h_full()),
                   ),
               )
               .children(isYours ? t.motion.folded(`${id}-who`, open, over, 0, speaks) : [])
@@ -714,7 +685,7 @@ function drawn(whole, view, cx, rows = null) {
       [name, place] = words >= WHOM_AT ? [has ? called(has) : "", inRepo(ship)] : ["", ""],
       whom = [name, place].filter(Boolean).join(" "),
       // More where a short title leaves it.
-      most = Math.max(WHOM_MOST, words - drawnPx(title, LEAD) - Math.max(whens, drawnPx(when, TEXT)) - 2 * 8);
+      most = Math.max(WHOM_MOST, words - drawnPx(title, LEAD) - Math.max(WHEN, drawnPx(when, TEXT)) - 2 * 8);
     if (t === whole)
       sizes.push({
         inset: WORDS,
@@ -760,7 +731,7 @@ function drawn(whole, view, cx, rows = null) {
               ]
             : [],
         )
-        .child(h_flex().min_w(whens).justify_end().flex_none().text_color(t.dim).child(when)),
+        .child(h_flex().min_w(WHEN).justify_end().flex_none().text_color(t.dim).child(when)),
     ];
   };
   // A day's small things, which open to a row each where the line stands.
@@ -819,7 +790,7 @@ function drawn(whole, view, cx, rows = null) {
     if (rows && ask.ship)
       return [
         rows.row(t, `landed-${ask.ship.id}`, (t) => v_flex().children(landed(ask, t)), {
-          look: JSON.stringify([ask, words, whens, inRepo(ask.ship)]),
+          look: JSON.stringify([ask, words, inRepo(ask.ship)]),
           tall: LINE + 2 * PAD,
         }),
       ];

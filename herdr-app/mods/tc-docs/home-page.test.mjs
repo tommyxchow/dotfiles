@@ -4548,7 +4548,24 @@ test("an unfolded request has your own words and when you said them, before what
   assert.match(row(6), /- thing 7- thing 8…Show all/, "a line that's cut is never joined to the next");
 });
 
-test("the dot of a new request has the same gap to its time, however wide that is, and what's before it stays as a day goes by", async (t) => {
+test("the unread dot sits inside the time cell and releases its space on read in List and Timeline", async () => {
+  for (const mode of ["list", "timeline"]) {
+    const page = await mod({
+      ...shared(CLEAR, work()),
+      asked: [want(1, "live", 1000)],
+      localStorage: { ...LOOKED, "home.asked": mode },
+    });
+    const when = () => page.at("asked-1-when");
+    assert.ok(find(when(), "new-asked-1"), mode);
+    assert.equal(style(when(), "gap"), 6);
+    page.click("asked-1");
+    assert.equal(page.at("new-asked-1"), null);
+    assert.equal(style(when(), "w"), textPx(text(when()), 13));
+    assert.equal(kids(when()).length, 1);
+  }
+});
+
+test("the dot of a new request has the same gap to its time, however wide that is, even as a day goes by", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 26, 12, 30) });
   const now = Date.now(),
     on = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime(),
@@ -4562,7 +4579,7 @@ test("the dot of a new request has the same gap to its time, however wide that i
       want(5, "working", 0, { by: "nav-flicker", asked: on(20, 9), at: on(26, 9), went: on(26, 9) }),
       want(6, "next", 0, { asked: on(20, 9), at: on(20, 9), went: on(20, 9), more: "Starts Jan 4." }),
     ],
-    // How much room each has after what's before its dot, which is what sets where a name there stands.
+    // Only the dot and its gap are added to the width of the words.
     after = async (width, asks) => {
       const page = await mod({
         now,
@@ -4582,8 +4599,9 @@ test("the dot of a new request has the same gap to its time, however wide that i
             assert.ok(page.at(`new-asked-${n}`), `${n} is new`);
             const when = page.at(`asked-${n}-when`),
               wide = style(when, "w");
-            assert.equal(wide, textPx(text(when), 13), `${n} has no air after its dot`);
-            return wide + (style(page.at(`new-asked-${n}`), "ml") ?? 0);
+            const extra = wide - textPx(text(when), 13);
+            assert.equal(extra, style(page.at(`new-asked-${n}`), "size") + 6);
+            return extra;
           });
       const says = asks.slice(0, 4).map(({ number }) => text(page.at(`asked-${number}-when`))),
         before = all();
