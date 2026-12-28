@@ -1295,10 +1295,11 @@ export const lightsWords =
       .px(x)
       .my(-y)
       .py(y)
-      .rounded(WORDS_CORNER)
+      .rounded(cornerOf(t, x))
       .cursor_pointer()
-      .map(lights(t, id, { radius: WORDS_CORNER, ...(inside ? more(t) : {}) }));
-const WORDS_CORNER = 6;
+      .map(lights(t, id, { radius: cornerOf(t, x), ...(inside ? more(t) : {}) }));
+// A whole line reaches as far as a row does, so it has a row's corners.
+const cornerOf = (t, x) => (x < 8 ? 6 : lookOf(t).corner);
 
 // For a right click that opens a menu, which takes the pointer without Herdr saying it left: puts out the row, or it stays lit
 // with its buttons there until the pointer is back on it.

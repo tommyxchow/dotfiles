@@ -7,6 +7,7 @@
 // The recorded data behind an element, for the test helpers: `children` and `id`
 // read through the element itself are the builder methods.
 import { existsSync } from "node:fs";
+import { lit } from "../lit-rows.mjs";
 import { pressable } from "../named-parts.mjs";
 import { presses, tipped } from "../needless-tips.mjs";
 
@@ -26,6 +27,7 @@ function addChild(node, c, method) {
     own.placed = true;
   }
   node.children.push(typeof c === "boolean" ? String(c) : c);
+  if (String(own?.elementId ?? "").endsWith("-lit")) lit(node);
 }
 
 // Real Herdr throws at a handler on a row of a virtual list, which then draws no rows at all and says so

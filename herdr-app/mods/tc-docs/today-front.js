@@ -1007,8 +1007,9 @@ export class TodayFront {
           .id(id)
           .items_start()
           .gap(12)
-          .when(wide !== null, (el) => el.w(wide))
-          .when(wide === null, (el) => el.mx(-8).px(8))
+          .mx(-8) // Its highlight has room at both sides, as on Home, and its words stay in line with the rest.
+          .px(8)
+          .when(wide !== null, (el) => el.w(wide + 16))
           .py(5)
           .rounded(lookOf(t).corner)
           .cursor_pointer()

@@ -300,6 +300,10 @@ export function storyEvents(t, id, story, main, under, onEntry) {
         const row = (
           other
             ? lit(t, key, h_flex(), { ...more(t) })
+                .mx(-8) // Its light reaches past its words, which stay in line with the others.
+                .px(8)
+                .my(-4)
+                .py(4)
                 .cursor_pointer()
                 .on_click(() => onEntry(entry))
             : h_flex().id(key)
