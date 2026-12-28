@@ -1268,7 +1268,15 @@ export class Answers {
     followSends(true);
     try {
       settle(await this.latest(doc.key, cx));
-      if (list.length) await logDecision(list, went, { by: goesTo.name ?? "", to: goesTo.address, path: doc.path });
+      if (list.length) {
+        const asked = went[list[0].key].asked;
+        await logDecision(list, went, {
+          by: (asked?.via ? asked.who : goesTo.name) ?? "",
+          to: goesTo.address,
+          path: doc.path,
+          instead: asked?.via,
+        });
+      }
     } catch (e) {
       console.log(`tc-docs: what a reload cut off had arrived, but not everything after: ${e?.message ?? e}`);
     }
@@ -1929,7 +1937,12 @@ export class Answers {
       // At once, since the tab can be closed from here on, and that would end this.
       const path = known?.path ?? (places.at(-1) ?? doc.key).replace(/^~(?=\/)/, slash(home()));
       const logged = list.length
-        ? logDecision(list, went, { by: asker(doc).name ?? to.name ?? "", to: to.address, path })
+        ? logDecision(list, went, {
+            by: (to.instead ? asker(doc).name : to.name) ?? "",
+            to: to.address,
+            path,
+            instead: to.instead,
+          })
         : null;
       // One that was held can't tell whose turn began meanwhile: that can be about what they typed there.
       Object.assign(told, { at, going: false, turn: isLate(began) ? null : turn });

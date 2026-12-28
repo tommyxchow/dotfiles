@@ -528,16 +528,21 @@ check_joined_lines
 check_model_pins() {
   local settings="$DOTFILES/.claude/settings.json"
   local provider="" var haiku sonnet
-  # What a variable is pinned to, in the environment or in the settings file.
-  pinned() { [ -n "${!1}" ] && printf '%s' "${!1}" || sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$settings" 2>/dev/null; }
+  # A session passes on an empty value too: that's how Claude Code turns off
+  # a provider set elsewhere (code.claude.com/docs/en/env-vars).
+  configured() {
+    if [ "${!1+x}" ]; then printf '%s' "${!1}"
+    else jq -j --arg key "$1" '.env[$key] // empty' "$settings" 2>/dev/null || true
+    fi
+  }
   for var in CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_VERTEX; do
-    if [ -n "${!var}" ] || grep -q "\"$var\"" "$settings" 2>/dev/null; then
+    if [ -n "$(configured "$var")" ]; then
       provider="$var"
     fi
   done
   [ -n "$provider" ] || return 0
-  haiku=$(pinned ANTHROPIC_DEFAULT_HAIKU_MODEL)
-  sonnet=$(pinned ANTHROPIC_DEFAULT_SONNET_MODEL)
+  haiku=$(configured ANTHROPIC_DEFAULT_HAIKU_MODEL)
+  sonnet=$(configured ANTHROPIC_DEFAULT_SONNET_MODEL)
   if [ -n "$haiku" ]; then
     printf "  OK    haiku is pinned for %s\n" "$provider"
   else

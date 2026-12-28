@@ -239,15 +239,15 @@ export class Work {
       lately = ofToday(entries, now);
     if (this.lately === lately) return;
     const byName = (entry) => entry.by.toLowerCase();
-    // A board name without a destination can't identify the worker. A decision's title can cover several replies,
-    // so leave the whole entry in Activity if any of them can't be attributed.
-    this.did = Map.groupBy(
-      lately.filter(
-        ({ by, kind, answers }) =>
-          by && !(kind === "decided" && answers?.some(({ id, key, who, to }) => !to && (who || key === `board-${id}`))),
-      ),
-      byName,
-    );
+    // A decision's title covers every reply. Mixed sessions and old board names without a destination stay in Activity.
+    this.did = Map.groupBy(lately, ({ by, kind, answers }) => {
+      const session = answers?.[0]?.asker;
+      if (answers?.some((a) => a.asker !== session)) return null;
+      if (session) return `id:${session}`;
+      if (kind === "decided" && answers?.some(({ id, key, who, to }) => !to && (who || key === `board-${id}`)))
+        return null;
+      return by && `name:${by.toLowerCase()}`;
+    });
     // How each one's work last came out, whichever day that was. What else it did since, like leaving a doc, doesn't undo it.
     this.went = Map.groupBy(
       entries.filter((entry) => entry.by && ["shipped", "wrong"].includes(entry.kind)),
@@ -294,7 +294,11 @@ export class Work {
     });
   }
   didToday(k) {
-    return this.did.get(nameOf(k)?.toLowerCase())?.filter((entry) => this.onCard(k, entry)) ?? [];
+    const did = this.did.get(`name:${nameOf(k)?.toLowerCase()}`)?.filter((entry) => this.onCard(k, entry)) ?? [],
+      session = k.labels?.["tc.session"],
+      asked =
+        session && this.running.get(k.address)?.labels?.["tc.session"] === session && this.did.get(`id:${session}`);
+    return asked ? [...asked, ...did].sort((a, b) => b.at - a.at) : did;
   }
 
   // { row, steps, wrong, ready, plan, did } for one agent, which a draw asks for a few times over.

@@ -200,37 +200,36 @@ ever pushed to this repo.
 
 1. Get this repo's current state the way step 1 does, and find the fork's
    last sync the same way.
-2. Read this repo's commit bodies since that sync before copying anything.
-   They say what each change is for, and an import's bodies say what happened
-   to each item of a note.
+2. Use one local session. Before editing, check you're in the fork's clean
+   permanent checkout, with the right Git identity. Check local overrides,
+   package policy and tool versions against what's coming in. Read this repo's
+   commit bodies since the last sync for why each change landed and what
+   happened to each item of a note.
 
-   **Once, until the fork has a commit of its own called `style: format every JS
-   file with bun fmt`:** all the JS here was formatted on 12/23/2026 in one commit,
-   so a sync across it clashes wherever the fork has edits of its own. Stop on both
-   sides of it instead, with nothing uncommitted and from the fork's root. First sync
-   up to the commit before the formatting, the way step 3 on says, and commit that.
-   This prints it:
-
-   ```bash
-   git log -1 --format=%p --grep='^style: format every JS file' <remote>/main
-   ```
-
-   Then run this whole, which formats the fork's own side. The formatter runs twice
-   since a few files settle on the second. In a fork that merges this repo, the last
-   line counts the formatting as merged; one that copies files skips it by itself.
+   **Only when crossing the 12/23/2026 reformat:** format the fork's side too,
+   so its own edits don't clash. Find the formatting commit and its parent
+   together. With a temporary clone, run this in the clone with `HEAD` in
+   place of `<remote>/main`, then return to the fork:
 
    ```bash
-   F=$(git log -1 --format=%h --grep='^style: format every JS file' <remote>/main)
-   [ -n "$F" ] && bash .github/bun.sh fmt && bash .github/bun.sh fmt && git add -u &&
-     git commit -m "style: format every JS file with bun fmt" -m "Synced-from: $F" &&
-     if git merge-base --is-ancestor "$F~1" HEAD; then git merge -s ours --no-edit "$F"; fi
+   git log -1 --format='%H %P' --grep='^style: format every JS file with bun fmt$' <remote>/main
    ```
 
-   Last, sync the rest up to `<remote>/main`, as any other time.
+   Sync through the parent (second hash) using steps 3–5. From the clean
+   fork root, run the formatter twice since a few files settle on the second
+   pass. **At that parent** `.github/bun.sh` uses `pnpm dlx` unless Bun
+   matches `.bun-version`. If pnpm is unavailable or against policy, use
+   `bunx oxfmt@0.84.0` for both passes where allowed.
 
-   It needs Bun, in any version: `.github/bun.sh` fetches the right one with it. Where
-   that's blocked, `bunx oxfmt@0.84.0` in place of the whole `bash .github/bun.sh fmt`
-   gives the same result.
+   ```bash
+   bash .github/bun.sh fmt && bash .github/bun.sh fmt
+   ```
+
+   Check the diff and commit just the formatting as `style: format every JS
+   file with bun fmt` with `Synced-from: <first hash>`. Only in a fork that
+   merges history, fetch that commit if needed, check its parent is already
+   in the fork's history and, with approval, run `git merge -s ours --no-edit
+   <first hash>`. Then sync the rest as usual.
 
 3. Take the shared files as they are here, adapted wording included, since
    shared files stay identical. Bring over the rest of what this repo tracks
@@ -242,18 +241,16 @@ ever pushed to this repo.
    it has something new to send. An idea marked as its own task stays in the
    fork as it is and out of later notes. An edit no note has carried yet is kept on top of the new
    text, so the next `upstream note` still finds it.
-5. Run `./install.sh` from the permanent checkout and read its output, since
-   new links and copies exist only after it runs. A `WARN` about this machine,
-   like model names left unpinned on its provider or a Herdr older than the
-   sidebar mods, gets fixed on the machine or in the fork's own settings
-   before the sync is committed. A missing-tool `WARN` is the exception:
-   don't run its install line, since nothing gets installed without Tommy
-   seeing it; quote it in the close for him to run. A `BAK` or `KEEP` line
-   means a real file sat where a link belongs: read that backup the way the
-   Leftover sweep in `docs/resync.md` says, and keep it until then.
-6. Commit the sync as one commit whose body ends with a
+5. Commit the sync locally as one commit whose body ends with a
    `Synced-from: <short hash>` trailer naming the commit here that it took.
    The next sync and the next note start from that trailer.
+6. **After the final commit**, run `./install.sh` from the permanent checkout:
+   Herdr copies panels and fonts from `HEAD`. Read the output and check
+   `herdr-app status` where installed. Fix a machine `WARN` locally or in
+   the fork's own settings, commit any tracked fix and rerun. For a missing
+   tool, quote the install line for approval instead. Keep `BAK` and `KEEP`
+   backups until checked as in the Leftover sweep in `docs/resync.md`.
+   If interrupted after committing, resume here even if the trailer is current.
 
 End with a short digest, so I keep the picture without reading diffs. Build
 it from the commit bodies step 2 read, and write it as a few plain lines,
@@ -262,6 +259,6 @@ skill, a step that now runs on its own or now asks, a check that can now
 stop me. Leave out changes I'd never notice, like a refactor or a test. Then
 one line each on which items of my notes landed, which were held, and which
 queued ideas were cleared, moved to a work-only file, or are still waiting to
-be sent, and anything the installer warned about. Put the same digest in the
-sync commit's body above the trailer, so a later session can find it. With
-nothing new here, say so and change nothing.
+be sent. Put that digest above the trailer in the sync commit. In the close,
+add any installer warnings. With nothing new here and no install left to
+finish, say so and change nothing.

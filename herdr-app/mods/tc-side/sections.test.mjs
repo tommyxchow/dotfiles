@@ -4497,13 +4497,26 @@ test("a sent question holds its place while the pointer is on the Inbox, however
 
 test("sent answers go in the activity log as one decision, and answers that didn't go don't", async () => {
   const logged = [],
+    answers = [],
     exec = async (_command, args) => {
+      for (const arg of args) if (arg.startsWith("--answers=")) answers.push(...JSON.parse(arg.slice(10)));
       if (args[2] === "decided") logged.push(args.slice(3).filter((arg) => !arg.startsWith("--answers=")));
       return { code: 0, stdout: "{}", stderr: "" };
     };
-  const { row, cx } = await answerHQ({ exec });
+  const { row, cx } = await answerHQ({
+    exec,
+    files: { [BOARD]: board.replace("nav-menu:", "nav-menu (t2):"), [PICKS]: "# Picks" },
+    terminals: [
+      { ...hq, labels: { ...hq.labels, "tc.session": "boss" } },
+      { address: "t2", name: "nav-menu", state: "live", program: claude, labels: { "tc.session": "worker" } },
+    ],
+  });
   for (const id of ["question-row-10", "choice-10-b", "send-10"]) click(row(id), cx);
   await settle();
+  assert.deepEqual(
+    answers.map(({ to, asker }) => [to, asker]),
+    [["t1", "worker"]],
+  );
   assert.deepEqual(logged, [
     [
       "--more=10. Menu look. Picked b, one list. Over a, three sections.",
@@ -4726,6 +4739,35 @@ test("with no HQ, a doc's questions are answered here and go to the session that
 
   assert.deepEqual(sent, [["send", "t5", '1a\n\nAnswered in the sidebar, on "Picks".']]);
   assert.deepEqual(host.ran, [[`tc-docs.answered=${PICKS}`, undefined]]);
+});
+
+test("a title change during a sidebar send keeps the asking session on the answer", async () => {
+  const answers = [],
+    worker = {
+      address: "t5",
+      name: "fix-sign-in",
+      state: "live",
+      program: claude,
+      labels: { "tc.session": "original" },
+    },
+    { row, cx } = await open({
+      terminals: [worker],
+      shared: { "tc.docs.needs": needs, "tc.docs.questions": [asking()] },
+      hc: async () => {
+        host.state.terminals = [{ ...worker, name: "sign-in-fixed" }];
+        return { code: 0, stdout: "", stderr: "" };
+      },
+      exec: async (_, args) => {
+        if (args[2] === "decided") answers.push(...JSON.parse(args.find((a) => a.startsWith("--answers=")).slice(10)));
+        return { code: 0, stdout: "{}", stderr: "" };
+      },
+    });
+  for (const id of [`question-row-${PICKS}-k1`, `choice-${PICKS}-k1-a`, DOC_ID]) click(row(id), cx);
+  await settle();
+  assert.deepEqual(
+    answers.map(({ to, asker }) => [to, asker]),
+    [["t5", "original"]],
+  );
 });
 
 const TWO = (n, title) => ({ ...asking().questions[0], id: String(n), key: `${title}${n}`, title: `${title} ${n}?` });

@@ -190,6 +190,7 @@ export function heldOn(board) {
 
 // "- **231.** agents-list (live now): what stands beside it? …" asks about a look that's already live with HQ's pick. That exact mark, right before
 // the line's first colon, is all that says so: "live now" anywhere else is only words. A doc has it at the end of the question's heading (shared/questions.js).
+const TERMINAL = /^(- [^:]*?) \((t[0-9a-z]+)\)(?=[^:]*:)/;
 const LIVE = /^(- [^:(]*?) *\(live now\)(?=:)/;
 const unmarked = (line) => line.replace(LIVE, "$1");
 
@@ -198,7 +199,7 @@ const unmarked = (line) => line.replace(LIVE, "$1");
 // "- OPEN **138** hq (12/22): which line? a (pick): dry / b: none".
 const MARKED = /^\s*[-*] (?:OPEN \**|\*\*)(\d+)\b.*(?:\(pick\)|, pick\b)/;
 const known = (written) => {
-  const line = unmarked(written);
+  const line = unmarked(written.replace(TERMINAL, "$1"));
   return QUESTION.test(line) || Boolean(looseOne(line));
 };
 export const unreadable = (board) => {
@@ -288,7 +289,9 @@ const needsOwnAnswer = (words) => ALONE.test(words.replace(/[*_`]/g, "").replace
 export function questionsOn(board, home) {
   return needsYou(board)
     .map((written) => {
-      const line = hide(unmarked(written));
+      const terminal = TERMINAL.exec(written)?.[2],
+        words = written.replace(TERMINAL, "$1"),
+        line = hide(unmarked(words));
       const [, bold, bare, name, rest] = QUESTION.exec(line) ?? [],
         loose = rest && optionsIn(rest) ? null : looseOne(line),
         { who, says } = loose ?? { who: name, says: rest },
@@ -305,6 +308,7 @@ export function questionsOn(board, home) {
       return {
         number,
         who: show(who),
+        ...(terminal && { terminal }),
         text: capital(text),
         pick: best
           ? show(`${number}${[best.letter, best.label].filter(Boolean).join(", ")}`)
@@ -316,7 +320,7 @@ export function questionsOn(board, home) {
         })),
         doc: doc ? home + doc : null,
         ...(needsOwnAnswer(written) && { alone: true }),
-        ...(LIVE.test(written) && { live: true }),
+        ...(LIVE.test(words) && { live: true }),
       };
     })
     .filter(Boolean);

@@ -371,12 +371,13 @@ if [ -n "$HC_TERMINAL_ID" ] && command -v hc >/dev/null 2>&1; then
   # minutes at most, since another program in the terminal can clear them.
   said="" was="" has_id='"session_id": *"([A-Za-z0-9-]+)"'
   if [[ "$input" =~ $has_id ]]; then
+    labels+=("tc.session=${BASH_REMATCH[1]}")
     now="${BASH_REMATCH[1]} $beat ${labels[*]}"
     said="${TMPDIR:-/tmp}/herdr-labels/${HC_SESSION:-default}-$HC_TERMINAL_ID"
     [ ! -f "$said" ] || IFS= read -r was <"$said"
   fi
   if [ -z "$said" ]; then
-    hc label "$HC_TERMINAL_ID" "${labels[@]}" >/dev/null 2>&1 &
+    hc label "$HC_TERMINAL_ID" "${labels[@]}" "tc.session=" >/dev/null 2>&1 &
   elif [ "$was" != "$now" ]; then
     { hc label "$HC_TERMINAL_ID" "${labels[@]}" && { [ -d "${said%/*}" ] || mkdir -p "${said%/*}"; } && printf '%s\n' "$now" >"$said"; } >/dev/null 2>&1 &
   fi
