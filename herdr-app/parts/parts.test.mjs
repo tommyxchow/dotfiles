@@ -338,7 +338,7 @@ test("each page in the kitchen sink draws from its made-up facts", async () => {
   } finally {
     delete globalThis.sinkHost;
     host.state = plain;
-    rmSync(home, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); // A page can still be writing its last file there.
   }
   assert.deepEqual(failed, []);
   assert.deepEqual([...new Set(loose)], [], LOOSE);
