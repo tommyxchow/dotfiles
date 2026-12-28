@@ -3226,6 +3226,35 @@ test("an idle hour across midnight keeps the requests in sight through news abov
   assert.equal(scroll.offset().y, 742, "a group removed above the reader gives back its height");
 });
 
+test("Home and Activity flag a failed first read without losing the list from before the update", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn", "TC_LOG_CODE"].forEach((key) => delete globalThis[key]));
+  Object.assign(globalThis, { TC_CARRIES_ON: true, TC_LOG_CODE: "before" });
+  const { it, cx } = await mod({ ...shared(CLEAR, work()), asked: [want(7, "working")] });
+  // Node shares the imported reader between both copies of Docs. Start with an empty cache as a changed reader does.
+  it.log.held.worked.clear();
+  it.log.picture = { ...it.log.picture, said: { ...it.log.picture.said, asks: it.log.asks } };
+  globalThis.TC_LOG_CODE = "after";
+  const { default: Docs } = await loadMod("tc-docs/main.js"),
+    next = new Docs();
+  next.init(null, { ...cx, spawn() {} });
+  Object.assign(next, { width: 1490, height: 1800 });
+  const { log } = next.activity,
+    draw = () => next.render(cx);
+  assert.ok(find(draw(), "asked-7"));
+  assert.equal(find(draw(), "activity-stale"), null);
+  log.fails(true, cx);
+  assert.ok(find(draw(), "asked-7"));
+  assert.ok(find(draw(), "activity-stale"), "Home warns that the list is old");
+  next.showPage("activity", cx);
+  assert.ok(find(draw(), "activity-stale"), "Activity warns too");
+  await log.load({ ...cx, sleep: async () => {}, spawn() {} });
+  assert.equal(log.asks.length, 0);
+  log.fails(false, cx);
+  assert.equal(find(draw(), "activity-stale"), null);
+  next.showPage("home", cx);
+  assert.ok(!find(draw(), "asked-7"), "the fresh read replaced the old list");
+});
+
 test("the Working heading and request have turning rings after each refresh and reader reload", async (t) => {
   t.after(() => ["TC_CARRIES_ON", "tcCarriesOn", "TC_LOG_CODE"].forEach((key) => delete globalThis[key]));
   Object.assign(globalThis, { TC_CARRIES_ON: true, TC_LOG_CODE: "before" });

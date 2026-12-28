@@ -1121,6 +1121,7 @@ export default class Docs extends View {
       cx.timer.every(TICK, (cx) => this.aloneTick(cx));
       return;
     }
+    this.askedAt = Date.now(); // Herdr can drop the task before it even starts.
     cx.spawn((cx) => this.load(cx, true));
     if (!this.row && !this.docs) {
       this.wait.start(cx, () => !this.docs && !this.error);
@@ -1533,7 +1534,10 @@ export default class Docs extends View {
   // another go as well.
   loadAgain(cx) {
     this.picturesLate(cx);
-    if (!this.docs && Date.now() - this.askedAt >= DROPPED) cx.spawn((cx) => this.load(cx));
+    if ((!this.docs || !this.readList) && Date.now() - this.askedAt >= DROPPED) {
+      this.askedAt = Date.now();
+      cx.spawn((cx) => this.load(cx));
+    }
   }
 
   // The doc its tab was left on, before the list is here, which takes seconds after Herdr starts. It waits to know its tab,
@@ -1628,6 +1632,7 @@ export default class Docs extends View {
           if (up && this.doc()) this.keepShown(this.doc());
           this.error = null;
           read = true;
+          this.readList = true; // A list from the last copy doesn't end retries.
           if (this.row) follow(this.docs); // Here too, so an answered doc its session edits doesn't ask for a second first.
           if (!this.row && !this.onlyPicture) {
             this.tidyOpen(cx);
@@ -10879,6 +10884,29 @@ export default class Docs extends View {
             : [],
         )
         .children(shows ? [...this.motion.arriving(shows), this.edge] : [])
+        // Keep the last list and its scroll until the first successful read, but say when that read failed.
+        .when(
+          this.activity.log.ready &&
+            this.activity.log.failed &&
+            !this.activity.log.shown &&
+            [HOME, ACTIVITY].includes(this.here()),
+          (e) =>
+            e.child(
+              div()
+                .id("activity-stale")
+                .absolute()
+                .bottom(12)
+                .left(12)
+                .max_w(Math.max(0, this.width - 24))
+                .rounded(lookOf(t).box)
+                .bg(t.popover)
+                .px(12)
+                .py(8)
+                .text_size(typeSize.ui)
+                .text_color(t.foreground)
+                .child("Couldn't read the activity log. Showing the last list while we retry."),
+            ),
+        )
         // Not in the page, which moves a little as it comes in, and these stay under your pointer.
         .children(doc && !covered && !(this.height < FLAT) ? this.turns(t, doc) : [])
         .child(this.code.ruler(cx))

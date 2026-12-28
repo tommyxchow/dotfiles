@@ -3079,12 +3079,23 @@ test("Docs still has the list on the first draw while a changed reader lists it 
   assert.equal(lastDocs(), null);
   const { default: Docs } = await loadMod("tc-docs/main.js"),
     next = new Docs();
-  next.init(null, cx);
+  next.init(null, { ...cx, spawn() {} }); // Herdr dropped the first read.
   assert.ok(docs.docs.length);
   assert.deepEqual(
     next.docs?.map(({ key }) => key),
     docs.docs.map(({ key }) => key),
   );
+  const tasks = [],
+    retry = () => next.loadAgain({ ...cx, spawn: (task) => tasks.push(task) });
+  retry();
+  assert.equal(tasks.length, 0, "the first read still has time");
+  next.askedAt = Date.now() - 8000;
+  retry();
+  assert.equal(tasks.length, 1, "a borrowed list doesn't count as a completed read");
+  assert.equal(await tasks.shift()(cx), true);
+  next.askedAt = Date.now() - 8000;
+  retry();
+  assert.equal(tasks.length, 0, "stop retrying once this copy read the docs");
 });
 
 test("what you've opened on Home is open in its first draw after an update", async (t) => {
