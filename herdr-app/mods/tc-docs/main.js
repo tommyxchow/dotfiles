@@ -974,7 +974,8 @@ export default class Docs extends View {
       this.passed = new Map(); // Each doc you went past with Next while it asked, and when it had asked.
       this.past = [];
       this.future = []; // What Back and Forward go to: a doc's key, a page, or null for the list.
-      this.comments = new Comments(() => this.pieces.moving());
+      // Crossing a picture's edge while dragging its divider isn't a new comment target.
+      this.comments = new Comments(() => this.pieces.moving() || Boolean(this.pairs.drag?.moved));
       this.comments.grew = (cx) => {
         const doc = this.doc(),
           { box, room } = this.comments;
@@ -10918,6 +10919,8 @@ export default class Docs extends View {
                 );
     if (shows || covered) this.followEdge(cx);
     if (this.pairs.views.views.size && (!doc || covered)) this.pairs.views.leave(cx);
+    // A pair scrolled off the page won't hear the release.
+    if (this.pairs.drag && !this.pairs.views.draws.has(this.pairs.drag.row)) this.pairs.drag = null;
     return this.withRow(
       v_flex()
         .id("docs")

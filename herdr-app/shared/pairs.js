@@ -166,7 +166,7 @@ export class Pairs {
   }
 
   // `on` is where what was pressed is in the picture, which for the handle isn't all of it.
-  down(group, wide, rest, e, cx, on = { left: 0, wide }) {
+  down(group, row, wide, rest, e, cx, on = { left: 0, wide }) {
     cx.stop_propagation(); // Or it would enlarge the picture, or start to select words.
     if (!e.bounds) return;
     const key = keyOf(group),
@@ -179,7 +179,7 @@ export class Pairs {
     this.clicked = near ? null : key;
     if (near && again) this.at.set(key, 0.5); // As a double click does on every edge that drags.
     else {
-      this.drag = { key, x, off: near ? off : 0, moved: false };
+      this.drag = { key, row, x, off: near ? off : 0, moved: false };
     }
     if (near && again) rest();
     cx.notify();
@@ -243,6 +243,7 @@ export class Pairs {
         moves = (el, side) =>
           dragged && this.drag.moved ? el : el.transition(side, isStill() ? { duration: 1 } : GOES);
       const corner = x > wide - CORNER ? before : after,
+        down = (e, cx, on = undefined) => this.down(group, key, wide, rests, e, cx, on),
         of = (e) => (e.bounds && e.local_position.x / e.bounds.width < share ? before : after);
       const stage = div()
         .id(`pair-${key}`)
@@ -262,7 +263,7 @@ export class Pairs {
           }
         })
         .when(away, (e) => e.opacity(0))
-        .on_mouse_down("left", (e, cx) => this.down(group, wide, rests, e, cx))
+        .on_mouse_down("left", down)
         .when(dragged, (e) =>
           e
             .on_window_mouse_move((e, cx) => this.move(group, wide, rests, e, cx))
@@ -283,7 +284,7 @@ export class Pairs {
               .child(pairName(t, key, group.sides[0], 0, x)),
           ),
         )
-        .children(divider(key, x, wide, high, dragged, (e, cx, on) => this.down(group, wide, rests, e, cx, on), moves));
+        .children(divider(key, x, wide, high, dragged, down, moves));
       return framed(t, stage, corner, {
         wide,
         high,

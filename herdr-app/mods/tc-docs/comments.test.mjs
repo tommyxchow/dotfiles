@@ -2844,6 +2844,16 @@ test("a second press beside the line doesn't reset the split", async () => {
   assert.equal(page.line(), 20);
 });
 
+test("losing the pair during a drag leaves the next paragraph open to comments", async () => {
+  const page = await pair();
+  page.press(0.5);
+  page.drag(0.7);
+  await page.save(PLAN);
+  const i = page.part("One");
+  page.hover(i);
+  assert.ok(page.at(`comment-${i}`));
+});
+
 test("a comment goes on the side that shows more, says which, and going to it brings that side back", async () => {
   const page = await pair(),
     { docs } = page;
@@ -2853,8 +2863,10 @@ test("a comment goes on the side that shows more, says which, and going to it br
   );
   page.press(0.5);
   page.drag(0.9);
+  page.hover(page.first);
+  assert.equal(Boolean(page.at(`comment-${page.first + 1}`)), false, "no comment target while dragging");
   await page.letGo();
-  docs.comments.open(docs.doc(), page.first);
+  await page.click(`comment-${page.first}`);
   page.type("Too gray");
   await page.click("comment-add");
   assert.match(under(page, page.first), /On “Before”.*Too gray/);
