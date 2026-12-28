@@ -157,6 +157,18 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   Sonnet stays if its jobs cost less, the review by Opus included, with no more
   rework, which is another round of a request or a fix of its change within 48
   hours. Else its line in `dispatch.md` comes out.
+  **Astra builds, and Claude runs HQ and reads its work (2026-12-27), until the
+  OpenAI plan ends on January 27, 2027.** I ran HQ on GPT-6.3 Astra and GPT-6.2
+  Sol in OpenCode for a day. They answered as fast as Opus, but I had to ask
+  again on 19 of 160 messages, against 3 of 170 with Opus, and finished workers
+  sat open. Why that was mostly the models' managing, and not my typing, is in
+  `~/docs/openai-hq/plan.md`. So "I basically only want to use Astra for focused
+  coding tasks", and for the house's 3D, where OpenAI's models lead. `medium` is
+  its best value on code, and `low` drops it from 45 to 23 on FrontierCode, where
+  Opus has about 54, which is why Opus reads last. The trial of Sonnet above
+  waits meanwhile, since Astra takes the same jobs. When the plan ends, this
+  paragraph goes with the block in `dispatch.md` and "Giving Astra a job" in
+  `opencode.md`.
   The pairings also follow
   Anthropic's effort docs (2026-11-15): Haiku runs at
   `high`, not the `xhigh` those numbers favored, because Anthropic's notes
