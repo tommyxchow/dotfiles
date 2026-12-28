@@ -3,7 +3,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { TEXT, ROW, ICON, WORDS_TALL, edge, lookOf, nested, shortCorner, textStyle } from "./look.js";
+import { TEXT, ROW, ICON, WORDS_TALL, edge, lookOf, nested, shortCorner, standsOff, textStyle } from "./look.js";
 import { textPx } from "./lines.js";
 import { COVERED, HELD, NO_FILL, PICK, isStill, lights, lit, more, slid } from "./motion.js";
 import { NAME_GAP } from "./session-line.js";
@@ -321,7 +321,7 @@ export const switchPx = (labels) => 2 * TRACK + labels.reduce((sum, label) => su
 // turns around when another is pressed on the way, and the words it passes over light up only where it is. So the words are there
 // twice, and the lit ones show through a window that moves with the chip while they stand still. A key or a command changes it at once.
 export function switcher(name, choices, picked, t, onPick) {
-  const { corner, picked: fill } = lookOf(t),
+  const { corner, track, picked: fill } = lookOf(t),
     tall = ROW - 2 * TRACK,
     widths = choices.map(choicePx),
     lefts = widths.map((_, i) => widths.slice(0, i).reduce((sum, px) => sum + px, 0)),
@@ -358,12 +358,12 @@ export function switcher(name, choices, picked, t, onPick) {
     .p(TRACK)
     .flex_none()
     .rounded(corner)
-    .bg(t.hover)
+    .bg(track)
     .child(
       h_flex()
         .relative()
         .h(tall)
-        .when(at >= 0, (e) => e.child(chip("chip").bg(fill)))
+        .when(at >= 0, (e) => e.child(chip("chip").bg(fill).map(standsOff(t))))
         .children(
           choices.map((choice, i) =>
             div()

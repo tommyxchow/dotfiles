@@ -19,7 +19,7 @@ import { figures } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
 import { called } from "./shared/hq.js";
 import { textPx } from "./shared/lines.js";
-import { ICON, TEXT, dress, lookOf } from "./shared/look.js";
+import { ICON, TEXT, dress, isDark, lookOf } from "./shared/look.js";
 import { Motion } from "./shared/motion.js";
 import { openChange } from "./shared/open-changes.js";
 import { SESSION_FACTS, SESSION_SHOWN } from "./shared/session-window.js";
@@ -180,8 +180,8 @@ export default class SessionHead extends View {
         .items_center()
         .border_b(1)
         .border_color(t.border)
-        // In light what floats is as white as the terminal, so the row takes a step of its own.
-        .when(t.popover === t.background, (el) => el.rounded_t(lookOf(t).corner).bg(lookOf(t).card))
+        // In light what floats is all but as white as the terminal, so the row takes a step of its own.
+        .when(!isDark(t), (el) => el.rounded_t(lookOf(t).corner).bg(lookOf(t).card))
         .text_size(TEXT)
         .children([app && div().flex_none().child(app)].filter(Boolean))
         .child(

@@ -78,6 +78,7 @@ import {
   mix,
   nested,
   raised,
+  standsOff,
   textStyle,
 } from "./shared/look.js";
 import { Motion, NO_FILL, PICK, isStill, lights, lit } from "./shared/motion.js";
@@ -591,6 +592,7 @@ export default class Tabs extends View {
   tab(t, tab, face, { open, sheet, squeeze, wide, names }, lifted = false) {
     const {
         rim,
+        capOn,
         tab: { tall, icon, rest, over },
       } = lookOf(t),
       free = apart(),
@@ -618,9 +620,11 @@ export default class Tabs extends View {
         .accessibility_label(face.name)
         .when(open, (el) =>
           el.bg(
-            sheet?.color ?? (isDark(t) ? (lifted ? t.background : lookOf(t).page) : free ? t.canvas : t.background),
+            sheet?.color ??
+              (isDark(t) && lifted ? t.background : free ? capOn : isDark(t) ? lookOf(t).page : t.background),
           ),
         )
+        .when(open && free, standsOff(t))
         .when(open && !free, (el) =>
           el.child(div().absolute().inset_0().rounded(round).border_1().border_color(t.border)),
         )

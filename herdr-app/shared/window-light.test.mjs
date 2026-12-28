@@ -163,6 +163,24 @@ test("in light the line around a raised box isn't darker than the frame it's ove
   assert.ok(contrast(line, "#000000") >= contrast(t.canvas, "#000000"), line);
 });
 
+// Tommy, 12/28: light "doesn't feel liquid glassy ... it just feels less polished than the dark version". Its boxes were white, so the tab that's open
+// was a gray hole in one, and nothing of the light behind them showed.
+test("in light as in dark, what's picked is lighter than the box it's in, and that box lets the light through or stands off the frame", () => {
+  const light = (color) => contrast(color, "#000000");
+  for (const name of THEMES) {
+    const t = ours(name),
+      look = LOOKS.approved(t),
+      box = seenOver(t.canvas, look.cap),
+      track = seenOver(t.background, look.track);
+    assert.ok(light(seenOver(box, look.capOn)) > light(box) * 1.03, `${name}: the open tab`);
+    assert.ok(light(seenOver(track, look.picked)) > light(track) * 1.03, `${name}: a switch's chosen side`);
+    assert.ok(light(box) > light(t.canvas), `${name}: the box on the frame`);
+  }
+  const t = ours("light");
+  assert.equal(LOOKS.approved(t).cap.length, 9, "it's see-through");
+  assert.ok(contrast(t.muted, seenOver(t.canvas, LOOKS.approved(t).cap)) >= 4.5, "and its names are easy to read");
+});
+
 // Tommy, 12/26: "when the lighting shows up and does it on the edges, it feels too fake". So nothing is drawn for it: the light shows through the line.
 test("a raised box's fill ends inside its line, so the light behind is the line's color", () => {
   host.reset({ layoutOptions: { pane_gaps: true } });

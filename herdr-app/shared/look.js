@@ -96,6 +96,8 @@ export const raised = {
   tip: (el) => el.shadow_md(), // Just over it: a tooltip, a button on a picture, a tab being dragged.
   menu: (el) => el.shadow_2xl(), // Over everything: a menu, a card, a dialog, search and a floating bar.
 };
+// What's picked, on the box it's in: white in light, which stands off that by the shade under it. In dark its fill is enough, and a shade can't be seen.
+export const standsOff = (t) => (el) => (isDark(t) ? el : el.shadow_xs());
 // Corners before the look: a control or a row, then a card or anything that floats.
 const RADIUS = 7,
   CARD_RADIUS = 10;
@@ -228,7 +230,7 @@ const laneOf = (t, step) =>
 // stays neutral. What you press is a quiet fill, and what you type in is sunk into the page.
 const approved = (t) => {
   const dark = isDark(t),
-    tint = t.tint ?? mix(t.foreground, t.working, dark ? 0.26 : 0.36),
+    tint = t.tint ?? mix(t.foreground, t.working, dark ? 0.26 : 0.18), // More of it on light paper is a brown.
     step = (part) => mix(t.background, tint, part);
   const on = `${tint}${dark ? "1b" : "1d"}`,
     field = dark ? mix(t.background, "#000000", 0.45) : step(0.095),
@@ -240,7 +242,9 @@ const approved = (t) => {
     on,
     onOver: `${tint}${dark ? "24" : "26"}`,
     press: `${tint}${dark ? "33" : "39"}`,
-    picked: on,
+    // In light that's white on a track a little darker, as it's the nearer of the two in both themes.
+    picked: dark ? on : "#ffffff",
+    track: `${tint}${dark ? "10" : "18"}`,
     // The page you're on, at the sidebar's top: a step over what's open in a list, since it's the only fill in its row.
     page: `${tint}${dark ? "26" : "2a"}`,
     // A gray detail on any of these, where the theme's dim is too faint to read.
@@ -250,9 +254,11 @@ const approved = (t) => {
     line: `${tint}2e`,
     rim: `${tint}${dark ? "3a" : "2e"}`,
     // The capsule the tabs lie in, which floats in the frame, and its edge. The window's light shows through that, under some of its own shadow.
-    // A dark line there would be darker than either side, so in light it's white.
-    cap: dark ? mix(t.chrome, tint, 0.045) : "#ffffff",
-    capLine: dark ? `${tint}21` : "#ffffff66",
+    // A dark line there would be darker than either side, so in light it's white. There the box is clear, or its rim and what's open in it, which
+    // is a step nearer to you in both themes, would be white on white.
+    cap: dark ? mix(t.chrome, tint, 0.045) : "#ffffffb8",
+    capLine: dark ? `${tint}21` : "#ffffffd9",
+    capOn: dark ? `${tint}26` : "#ffffff",
     // Around the sidebar's panel, which is told from the frame by its shade first.
     panelLine: `${tint}${dark ? "17" : "14"}`,
     rule: step(dark ? 0.2 : 0.22),
@@ -316,6 +322,7 @@ const today = (t) => ({
   onOver: t.selected,
   press: t.selected,
   picked: t.raised,
+  track: t.hover,
   page: t.selected,
   faint: t.dim,
   line: t.border,
@@ -323,6 +330,7 @@ const today = (t) => ({
   panelLine: t.border,
   cap: t.chrome,
   capLine: t.border,
+  capOn: t.selected,
   rule: t.border,
   thread: `${t.dim}80`,
   card: t.hover,

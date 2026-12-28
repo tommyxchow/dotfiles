@@ -5,7 +5,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { figures } from "./figures.js";
 import { apart } from "./gaps.js";
-import { ICON, ROW, TEXT, WORDS_TALL, isDark, lookOf, raised, textStyle } from "./look.js";
+import { ICON, ROW, TEXT, WORDS_TALL, lookOf, raised, standsOff, textStyle } from "./look.js";
 import { LIT, NO_FILL, isStill, lit, more } from "./motion.js";
 
 // How tall one is, a step over every other button in the row, since these are pressed all day, and the row has the room. With gaps each set
@@ -15,7 +15,7 @@ export const buttonTall = () => (apart() ? ROW : TALL);
 // Its corner. In that box it's a pill like a tab, since the box's ends are round (5 in from an end of 19 leaves 14), and by itself on a flat row it's any button's.
 export const navCorner = (t) => (apart() ? ROW / 2 : lookOf(t).corner);
 // What fills the one that's up, or is held down, unless it's given its own. In a box it's what fills the open tab right beside it.
-const onFill = (t) => (apart() && !isDark(t) ? t.canvas : lookOf(t).page);
+const onFill = (t) => lookOf(t)[apart() ? "capOn" : "page"];
 // What floats in the window's frame along its top: a box with round ends, and what's in it lies as far in on every side. Its fill ends inside its
 // line, which is see-through, so the line is as red as the window's light is right there (window-light.js).
 export const CAP = 38,
@@ -75,11 +75,11 @@ const comes = (t, el, room) => {
 export const navButton = (
   t,
   id,
-  { width, tall = buttonTall(), round = navCorner(t), on, up = on, fill = onFill(t), moves = (el, _side) => el, down },
+  { width, tall = buttonTall(), round = navCorner(t), on, up = on, fill = null, moves = (el, _side) => el, down },
 ) =>
   // Held down it's filled as it will be once its part is there, so the press shows at once, and where it is. A fill that went over from
   // the one before came late, on top of the one under the pointer.
-  lit(t, id, h_flex(), { radius: round, ...(on ? more(t) : { press: fill }) })
+  lit(t, id, h_flex(), { radius: round, ...(on ? more(t) : { press: fill ?? onFill(t) }) })
     .relative()
     .h(tall)
     .w(width)
@@ -103,7 +103,7 @@ export const navButton = (
     .map(textStyle.button)
     .text_color(up ? t.foreground : t.muted)
     .hover((s) => s.text_color(t.foreground))
-    .when(on, (e) => e.bg(fill))
+    .when(on, (e) => (fill ? e.bg(fill) : e.bg(onFill(t)).when(apart(), standsOff(t))))
     .when(up && !on, (e) =>
       e.child(
         // Its own, since a border on the button would push the icon in by its width.

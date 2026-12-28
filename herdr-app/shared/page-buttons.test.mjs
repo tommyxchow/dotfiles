@@ -105,6 +105,9 @@ test("the open page is told from what's behind it in the folded strip, which wit
       t = { ...dress(theme()), ...colors, background },
       fill = style(find({ children: pageColumn(t) }, "page-docs"), "bg");
     assert.ok(fill && fill !== t.canvas, `${name}: ${fill}`);
+    // Its gray lets the frame through, so a shade under it would show there as a smudge. Only the white one in a box has one.
+    assert.equal(style(find({ children: pageColumn(t) }, "page-docs"), "shadow_xs"), undefined, name);
+    assert.equal(style(find(pageRow(t, 464), "page-docs"), "shadow_xs"), name === "light" ? true : undefined, name);
   }
 });
 
