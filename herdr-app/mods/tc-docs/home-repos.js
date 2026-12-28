@@ -166,12 +166,19 @@ const inside = (press) => (_e, cx) => {
   cx.notify();
 };
 // The agents at work there, each a press from its session. As many as leave the name its room, and the rest as a number.
-const EACH = ICON + BESIDE, // An animal, or the number of the others, with the room before it.
-  NAME_LEAST = 90;
+const EACH = ICON + BESIDE, // An animal, with the room before it.
+  NAME_LEAST = 90,
+  MEDIUM = 1.06; // How much wider the weight of a name is than the one it's measured in. Short of that a name shows as "s…".
+// What a name keeps whatever is beside it. Zoomed in, every animal can round up a pixel, which came off a short name.
+const nameLeast = (name) => Math.min(NAME_LEAST, Math.ceil(drawnPx(name, TEXT) * MEDIUM));
 export function fittingIn(left, { name, needs, working }) {
-  const free = left - Math.min(NAME_LEAST, textPx(name, TEXT)) - (needs ? badgePx(needs) + BESIDE : 0),
+  const many = working.length,
+    free = left - nameLeast(name) - (needs ? badgePx(needs) + BESIDE : 0),
     fits = Math.max(0, Math.floor(free / EACH));
-  return working.length <= fits ? working.length : Math.max(0, fits - 1);
+  if (many <= fits) return many;
+  let shown = fits;
+  while (shown && shown * EACH + BESIDE + drawnPx(`+${many - shown}`, TEXT) > free) shown--;
+  return shown;
 }
 function crew(t, one, left, view) {
   const { name, working } = one,
@@ -295,7 +302,7 @@ function lineOf(t, one, { at, strength, ci, left, isNarrow, view, scope }) {
         .child(
           div()
             .id(`name-${id}`)
-            .min_w(0)
+            .min_w(nameLeast(name))
             .truncate()
             .text_ellipsis_middle()
             .map(tipOn(t, `name-${id}`, name, { cut: TEXT }))

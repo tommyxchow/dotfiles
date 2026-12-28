@@ -1806,6 +1806,10 @@ test("under fewer cards than the headline counts, a line says how many are in yo
   assert.match(text(page.draw()), /2things need you/);
   assert.equal(cardsOf(page), "1");
   assert.equal(text(page.at("needs-requests")), "1 more in your requests");
+  assert.ok(
+    page.at("needs-under")?.calls.some(([name]) => name === "flex_wrap"),
+    "in a narrow pane the next one goes under it, not off the page",
+  );
   assert.equal(page.it.skeleton.sizes.get("needs")().rows[0].more, true, "and its loading bars have it");
   page.click("needs-requests");
   assert.deepEqual(said().at(-1), ["tc-docs.request=2"]);
@@ -6348,6 +6352,13 @@ test("a line leaves the name its room, and says how many of who works there don'
   assert.equal(fits(150, 5, { needs: 2 }), 3, "a red count takes some of it");
   assert.equal(fits(100, 5, { name: "customer-email-verification-runs" }), 0);
   assert.equal(fits(20, 1), 0, "never less than none");
+  // "+2" is wider than an animal, so it has its own room or it takes that from the name, which showed as "s…" (2026-12-27).
+  const { drawnPx } = await import("../../shared/lines.js");
+  for (let left = 90; left <= 320; left++) {
+    const shown = fits(left, 30, { needs: 5 }),
+      rest = 8 + drawnPx(`+${30 - shown}`, 13);
+    if (shown) assert.ok(drawnPx("shop", 13) * 1.06 + 26 + shown * 22 + rest <= left, `the name is whole in ${left}`);
+  }
 });
 
 test("a commit or a push today is something to say, a failed push for a week, and until 5am yesterday's still are", async () => {

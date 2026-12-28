@@ -814,8 +814,7 @@ export function needs(t, view, cx) {
         (cx) => opensIt(view, inCloud[0], cx),
         null,
         true,
-      ).child(outArrow(t)),
-    first = (isFirst, link) => (isFirst ? hung(link) : link);
+      ).child(outArrow(t));
   // One on HQ's board has a card of its own.
   const carded = new Set(
     [...items, ...cards.map(({ item }) => item)]
@@ -1009,6 +1008,9 @@ export function needs(t, view, cx) {
     .when(more !== null || Boolean(away) || Boolean(further) || Boolean(clouded), (e) =>
       e.child(
         h_flex()
+          .id("needs-under")
+          .flex_wrap()
+          .ml(-REACH) // Each line of it starts under the headline, and not only the first.
           .pt(8)
           .mb(-4)
           .when(more !== null, (row) =>
@@ -1016,24 +1018,20 @@ export function needs(t, view, cx) {
               div()
                 .opacity(more ? 1 : 0)
                 .child(
-                  hung(
-                    textButton(
-                      "needs-more",
-                      more || "Show more",
-                      t,
-                      () => more && view.showAll(!view.allNeeds),
-                      null,
-                      true,
-                    ),
-                  ),
+                  textButton(
+                    "needs-more",
+                    more || "Show more",
+                    t,
+                    () => more && view.showAll(!view.allNeeds),
+                    null,
+                    true,
+                  ).px(REACH),
                 ),
             ),
           )
-          .when(Boolean(further), (row) => row.child(first(more === null, further)))
-          .when(Boolean(clouded), (row) => row.child(first(more === null && !further, clouded)))
-          .when(Boolean(away), (row) =>
-            row.child(first(more === null && !further && !clouded, awayButton(t, "needs-elsewhere", away))),
-          ),
+          .when(Boolean(further), (row) => row.child(further.px(REACH)))
+          .when(Boolean(clouded), (row) => row.child(clouded.px(REACH)))
+          .when(Boolean(away), (row) => row.child(awayButton(t, "needs-elsewhere", away).px(REACH))),
       ),
     )
     .children(picked(t, view, cards, room, cx));
