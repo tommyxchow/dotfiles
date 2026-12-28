@@ -346,6 +346,28 @@ test("switching to a shorter request view at the bottom keeps the heading under 
   assert.equal(page.at("requests-room"), null);
 });
 
+test("a shorter view gives back only what scrolled away and stops holding space when filled", async () => {
+  const page = await apart({ ...shared(CLEAR, work()), asked: [want(1, "next")] }),
+    scroll = page.it.scrolls.get("home"),
+    { rings } = page.it;
+  Object.assign(scroll, { viewport: 900, content: 2600, y: 700 });
+  page.draw();
+  for (const part of rings.at.parts) rings.tall.set(part, 280);
+  rings.tall.set("asked", 2000);
+  scroll.y = page.it.requestsTop() - 20;
+  page.draw();
+  page.click("asked-as-timeline");
+  const room = () => page.at("requests-room");
+  assert.equal(style(room(), "min_h"), 880);
+  rings.tall.set("asked", 200);
+  scroll.y--;
+  assert.equal(style(room(), "min_h"), 879);
+  scroll.y -= 50;
+  assert.equal(style(room(), "min_h"), 829);
+  rings.tall.set("asked", 829);
+  assert.equal(room(), null);
+});
+
 test("the way to Today goes before a word of the headline or its line is cut", async () => {
   const { todayLink } = await loadMod("tc-docs/home-numbers.js"),
     page = await mod({ ...withToday(asks([doc(1)]), work()), width: 700 }),
@@ -3172,6 +3194,35 @@ test("a second change above the reader adds to the scroll still on its way", asy
   assert.equal(page.at("stays-down"), null, "opposite changes cancel before Herdr scrolls");
   scroll.y = 900;
   assert.equal(scroll.offset().y, 900);
+});
+
+for (const height of [510, 450]) {
+  test(`two sizes before the next draw count only the change from 450 to ${height}`, async () => {
+    const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next")] }),
+      scroll = page.it.scrolls.get("home"),
+      size = () => page.at("above-requests").handlers.on_size_change;
+    Object.assign(scroll, { y: 800, viewport: 400, content: 1400 });
+    size()({ height: 450 }, page.cx);
+    const hear = size();
+    hear({ height: 480 }, page.cx);
+    hear({ height }, page.cx);
+    assert.equal(scroll.offset().y, 800 + height - 450);
+  });
+}
+
+test("a draw before the page hears from a row already has the scroll for the height it uses", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next")] }),
+    scroll = page.it.scrolls.get("home"),
+    tasks = [];
+  Object.assign(scroll, { y: 800, viewport: 400, content: 1400 });
+  page.it.onPage = (task) => tasks.push(task);
+  const resize = (height) => page.at("above-requests").handlers.on_size_change({ height }, page.cx);
+  resize(450);
+  resize(480);
+  assert.equal(style(page.at("stays-down"), "top"), 830);
+  resize(510);
+  for (const task of tasks) task(page.cx);
+  assert.equal(scroll.offset().y, 860);
 });
 
 test("an idle hour across midnight keeps the requests in sight through news above them and a session coming and going", async () => {
@@ -6814,6 +6865,34 @@ async function apart(state) {
   return { ...page, settle, views: page.it.views.views };
 }
 const askOf = (id) => ({ id: `question ${id}`, kind: "question", title: `Which ${id}?`, number: id, onBoard: true });
+
+test("the arrows draw again at the last column after narrowing the pane", async () => {
+  const page = await apart({
+    ...shared(CLEAR, work()),
+    asked: [want(1, "next"), want(2, "working"), want(3, "needs-you"), want(4, "answered")],
+    width: 1500,
+    height: 1650,
+  });
+  page.click("asked-as-board");
+  await page.settle();
+  const { strip } = page.it.board;
+  strip.step(1, page.cx);
+  strip.moving = null;
+  await page.settle();
+  assert.ok(strip.atEnd);
+  page.docs.width = 700;
+  await page.settle();
+  await page.settle();
+  assert.ok(!strip.atEnd);
+  const told = [],
+    arrows = strip.views.get("board-arrows")?.entity;
+  strip.step(1, { ...page.cx, notify: (e) => told.push(e) });
+  assert.ok(strip.atEnd);
+  assert.ok(
+    told.filter((id) => id === arrows).length > (arrows || strip.views.has("board-strip") ? 0 : 1),
+    "turn off the right arrow",
+  );
+});
 
 test("a press in a section with a view of its own reaches the page", async () => {
   const many = ["1", "2", "3", "4", "5", "6", "7", "8"].map(askOf),

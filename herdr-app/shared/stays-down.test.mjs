@@ -59,13 +59,56 @@ test("a correction while the last one lands draws from the actual scroll and let
   const scroll = at(800),
     native = scroll.offset;
   staysDown(scroll, at(830));
-  const first = find(drawn(scroll), "stays-down");
-  first.handlers.on_size_change({}, { notify() {} });
+  drawn(scroll);
   staysDown(scroll, at(860));
-  assert.equal(shift(drawn(scroll)), -60);
+  const combined = drawn(scroll);
+  assert.equal(shift(combined), -60, "before the first size report the whole shift still applies");
+  find(combined, "stays-down").handlers.on_size_change({}, { notify() {} });
+  assert.equal(shift(drawn(scroll)), 0);
   scroll.y = 860;
   assert.deepEqual(down(scroll), []);
   assert.equal(scroll.offset, native);
+});
+
+for (const target of [860, 800]) {
+  test(`a scroll already due this frame follows the new destination ${target} without another request`, () => {
+    const scroll = at(800);
+    staysDown(scroll, at(830));
+    const first = find(drawn(scroll), "stays-down");
+    first.handlers.on_size_change({}, { notify() {} });
+    staysDown(scroll, at(target));
+    const landing = drawn(scroll);
+    assert.deepEqual(scroll.scrolledTo, [0], "a second request would scroll to the top after the goal disappears");
+    assert.equal(shift(landing), 0, "Herdr is already applying the scroll in this frame");
+    assert.equal(style(find(landing, "stays-down-lands"), "top"), target);
+  });
+}
+
+for (const target of [860, 800]) {
+  test(`an earlier scroll landing at 830 still takes the reader to ${target}`, () => {
+    const scroll = at(800),
+      native = scroll.offset;
+    staysDown(scroll, at(830));
+    drawn(scroll);
+    staysDown(scroll, at(target));
+    scroll.y = 830;
+    assert.equal(scroll.offset().y, target);
+    assert.equal(shift(drawn(scroll)), 830 - target);
+    assert.deepEqual(scroll.scrolledTo, [0, 0]);
+    scroll.y = target;
+    assert.deepEqual(down(scroll), []);
+    assert.equal(scroll.offset, native);
+  });
+}
+
+test("an unrelated scroll while two corrections are pending is the reader's own", () => {
+  const scroll = at(800);
+  staysDown(scroll, at(830));
+  drawn(scroll);
+  staysDown(scroll, at(860));
+  scroll.y = 817;
+  assert.equal(scroll.offset().y, 817);
+  assert.deepEqual(down(scroll), []);
 });
 
 test("a copy nobody saw hands on the place it was still to go to", () => {

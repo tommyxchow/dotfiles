@@ -64,6 +64,29 @@ const waited = (page) => {
   };
 };
 
+test("a narrower board tells its arrows when the new last column comes into sight", async () => {
+  const page = await mod([want(1, "next"), want(2, "working"), want(3, "needs-you"), want(4, "answered")]),
+    { strip } = page.it.board;
+  page.draw();
+  strip.step(1, page.cx);
+  strip.moving = null;
+  const dim = style(page.at("board-right"), "text_color");
+  assert.ok(strip.atEnd);
+  page.docs.width = 700;
+  page.draw();
+  assert.notEqual(style(page.at("board-right"), "text_color"), dim);
+  const told = [];
+  strip.views = new Map([
+    ["board-strip", { entity: "strip" }],
+    ["board-arrows", { entity: "arrows" }],
+  ]);
+  strip.step(1, { ...page.cx, notify: (id) => told.push(id) });
+  assert.ok(strip.atEnd);
+  assert.ok(told.includes("arrows"));
+  strip.moving = null;
+  assert.equal(style(page.at("board-right"), "text_color"), dim);
+});
+
 test("a column is never too narrow to read nor wider than its words need, and the next one shows a little", () => {
   assert.deepEqual(columnsIn(1100, 40, 3), { fits: true, whole: 3, each: MOST }, "three have no reason to be wider");
   for (const [room, beyond] of [

@@ -123,8 +123,9 @@ export function board(t, view, cx) {
   if (!isOther) view.lists?.("board", () => barsOf(all).slice(Math.round(board.strip.at)).slice(0, board.strip.whole));
   const el = () => {
     const { strip } = board,
-      arrows = (t) =>
-        h_flex()
+      arrows = (t) => {
+        strip.ends = `${strip.atStart} ${strip.atEnd}`;
+        return h_flex()
           .gap(2)
           .children(
             [
@@ -134,6 +135,7 @@ export function board(t, view, cx) {
               iconButton(`board-${way}`, `mods/tc-docs/chevron-${way}.svg`, can, t, (cx) => strip.step(by, cx), says),
             ),
           );
+      };
     return section(
       "asked",
       div()

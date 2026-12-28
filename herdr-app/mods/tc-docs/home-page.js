@@ -1007,9 +1007,10 @@ export class HomePage {
         hold = high && view.shift && this.scrolls.get(HOME).offset().y >= view.top + high,
         above = column(main.splice(0, index), at.main, "above-requests").on_size_change(({ height }) => {
           if (!view.currentRequests()) return;
-          const tall = height / (settings().zoom ?? 1);
+          const tall = height / (settings().zoom ?? 1),
+            last = this.beforeRequests?.height ?? high;
           this.beforeRequests = { width: at.main, scope: view.scope, first: drawn[index], height: tall };
-          if (hold && tall !== high) view.shift(tall - high);
+          if (hold && tall !== last) view.shift(tall - last);
         });
       main.unshift(hold ? v_flex().flex_none().justify_end().h(high).child(above) : above);
     }
@@ -1195,7 +1196,8 @@ export class HomePage {
 
   // The wheel moves the page after its handler runs. The tick catches a drag of the bar too.
   followFold(cx) {
-    if (this.requestRoom && this.scrolls.get(HOME).offset().y !== this.requestRoom.y) cx.notify();
+    const room = this.requestRoom;
+    if (room && (this.scrolls.get(HOME).offset().y !== room.y || this.roomFilled(room))) cx.notify();
     const fold = this.fold;
     if (!fold) return;
     const scroll = this.scrolls.get(HOME);
@@ -1204,6 +1206,12 @@ export class HomePage {
   // Measure the rows inside the minimum, so growing back to exactly that height releases it too.
   filled(fold, scroll, y) {
     return !this.list.hand.shuts.size && fold.natural >= y + scroll.viewport_size().height;
+  }
+  roomFilled(room) {
+    const natural = this.rings.tall.get(asked.name);
+    // The first draw still has the previous view's measurement.
+    if (natural !== room.was) room.was = null;
+    return room.was === null && natural >= room.high;
   }
 
   // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, docs, show(id), actionOn(path), follow(link) }, where `top` is
@@ -1385,13 +1393,14 @@ export class HomePage {
         other,
         choices: choicesWith(other),
         pick: (id, cx) => {
-          // Keep the space in sight, including under a shorter view, until the reader scrolls.
+          // Keep the space in sight, including under a shorter view.
           const heading = this.requestsTop(),
             { y } = scroll.offset(),
             bottom = y + scroll.viewport_size().height;
           if (id !== shown && heading !== null && heading >= y && heading < bottom) {
-            const high = Math.max(this.requestRoom?.high ?? 0, this.rings.tall.get(asked.name) ?? 0);
-            this.requestRoom = { y, width, height, high: Math.min(high, bottom - heading) };
+            const was = this.rings.tall.get(asked.name) ?? 0,
+              high = Math.max(this.requestRoom?.high ?? 0, was);
+            this.requestRoom = { y, width, height, was, high: Math.min(high, bottom - heading) };
           }
           this.showAs(id, cx);
         },
@@ -1404,12 +1413,13 @@ export class HomePage {
         !this.fold &&
         !this.list.aim &&
         ((delta) => {
+          // Another draw can use the new height before a row's message reaches the page.
+          const at = standsAt(scroll);
+          if (!at || !view.currentRequests()) return;
+          const [place, room, all] = at;
+          if (place.y > 0 && Number.isFinite(delta))
+            staysAt(scroll, { ...place, y: Math.max(0, place.y + delta) }, room, all);
           this.onPage((cx) => {
-            const at = standsAt(scroll);
-            if (!at || !view.currentRequests()) return;
-            const [place, room, all] = at;
-            if (place.y > 0 && Number.isFinite(delta))
-              staysAt(scroll, { ...place, y: Math.max(0, place.y + delta) }, room, all);
             const row = this.views.views.get(this.viewId(asked.name));
             if (row) cx.notify(row.entity);
           });
@@ -1447,8 +1457,22 @@ export class HomePage {
     // A collapse can shorten the page past its current scroll position. Keep only the screen already
     // in sight, taking back each pixel as it scrolls away, so there's no extra page to scroll to.
     const room = this.requestRoom;
-    if (room && (anchor || switched || room.width !== width || room.height !== height || room.y !== scroll.offset().y))
-      this.requestRoom = null;
+    if (room) {
+      const { y } = scroll.offset();
+      room.high -= room.y - y;
+      if (y !== room.y) room.was = null;
+      if (
+        anchor ||
+        switched ||
+        room.width !== width ||
+        room.height !== height ||
+        y > room.y ||
+        room.high <= 0 ||
+        this.roomFilled(room)
+      )
+        this.requestRoom = null;
+      else room.y = y;
+    }
     const fold = this.fold;
     if (fold) {
       const { y } = scroll.offset(),
