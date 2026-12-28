@@ -1,13 +1,16 @@
 // Tests for analytics.mjs, which works out what the Analytics page shows. Run: node --test bin/analytics.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
 import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { dayOf } from "../herdr-app/shared/activity.js";
 import { noteFile } from "../herdr-app/shared/day-notes.js";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 import { HOURS, analyze, partsOfThing, spanOf, stepsOf, thingsOf, waitedIn } from "./analytics.mjs";
-import { UNITS_PER_DOLLAR } from "./token-spend.mjs";
+import { PRICED, UNITS_PER_DOLLAR } from "./token-spend.mjs";
 
 // A Friday, at 3pm.
 const NOW = new Date(2026, 11, 25, 15, 0).getTime(),
@@ -41,6 +44,160 @@ function usageOf(byDay, { hour = 10, left = 0, unread = [], whole = on(89, 0), s
   );
   return { state: { days, sessions, whole }, left, unread, all: 100, any: true, workers: new Set(workers) };
 }
+
+function runAnalytics(home, ...args) {
+  return JSON.parse(
+    execFileSync(
+      process.execPath,
+      [fileURLToPath(new URL("./token-spend.mjs", import.meta.url)), "analytics", "4000", ...args],
+      {
+        env: {
+          ...process.env,
+          HOME: home,
+          USERPROFILE: home,
+          XDG_DATA_HOME: join(home, ".local/share"),
+          HERDR_APP_HOME: join(home, "app"),
+        },
+        encoding: "utf8",
+      },
+    ),
+  );
+}
+
+test("only the page response carries the model totals, with the same timestamp as its saved spans", () => {
+  const home = tempFolder("analytics-models-"),
+    dir = join(home, ".local/state/analytics"),
+    session = "private-example",
+    file = join(home, ".claude/projects/shop", `${session}.jsonl`),
+    now = Date.now(),
+    date = dayOf(now),
+    { state } = usageOf({ 0: { [session]: [1, 0] } });
+  const data = {
+    ...state,
+    v: 1,
+    closed: "",
+    priced: PRICED,
+    files: {},
+    whole: now - 60 * 86400000,
+    days: { [date]: state.days[dayOf(NOW)] },
+  };
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(dirname(file), { recursive: true });
+  const answer =
+    JSON.stringify({
+      type: "assistant",
+      timestamp: new Date(now),
+      message: { id: "fresh", model: "claude-opus-5-6", usage: { output_tokens: 50000 } },
+    }) + "\n";
+  writeFileSync(file, answer);
+  writeFileSync(join(dir, "usage.json"), JSON.stringify(data));
+  assert.deepEqual(runAnalytics(home), { left: 0, all: answer.length });
+  const before = readFileSync(join(dir, "usage.json"), "utf8"),
+    legacy = JSON.parse(before);
+  assert.equal(legacy.v, 1);
+  assert.deepEqual(legacy.days[date].by[session], [2 * UNITS_PER_DOLLAR, 0]);
+  assert.deepEqual(legacy.files[`${session}.jsonl`], [answer.length, answer.length]);
+  const jobs = join(home, ".local/state/hq/model-jobs.jsonl");
+  mkdirSync(dirname(jobs), { recursive: true });
+  const job = { date, built: "astra", effort: "high", project: "shop", job: "private-example" };
+  writeFileSync(
+    jobs,
+    [
+      JSON.stringify(job),
+      "{bad",
+      ...[1, 0, null].map((sentBack) => JSON.stringify({ ...job, sentBack })),
+      JSON.stringify({ ...job, date: dayOf(now - 10 * 86400000) }),
+    ].join("\n"),
+  );
+  const response = runAnalytics(home, "--page");
+  assert.equal(readFileSync(join(dir, "usage.json"), "utf8"), before);
+  assert.doesNotMatch(JSON.stringify(response), /private-example/);
+  for (const name of ["week", "month"]) {
+    const text = readFileSync(join(dir, `${name}.json`), "utf8");
+    assert.doesNotMatch(text, /claude-opus|models/);
+    assert.equal(response.at, JSON.parse(text).at);
+    assert.deepEqual(response.models[name], [
+      {
+        project: "",
+        model: "claude-opus-5-6",
+        effort: null,
+        units: UNITS_PER_DOLLAR,
+        tokens: 50000,
+        calls: 1,
+        unpriced: false,
+      },
+      { project: "", model: null, effort: null, units: UNITS_PER_DOLLAR, tokens: null, calls: null, unpriced: false },
+    ]);
+    assert.deepEqual(response.jobs[name], [
+      { project: "shop", model: "gpt-6.3-astra", effort: "high", jobs: name === "week" ? 4 : 5, known: 2, sentBack: 1 },
+    ]);
+  }
+});
+
+test("a second Analytics process cannot enter during the count", () => {
+  const home = tempFolder("analytics-lock-");
+  let other;
+  analyze({
+    home,
+    now: NOW,
+    clock: () => {
+      other = runAnalytics(home, "--page");
+      return NOW;
+    },
+  });
+  assert.equal(other, null);
+  assert.deepEqual(analyze({ home, now: NOW }), { left: 0, all: 0 });
+});
+
+test("thirty days of five models keep their daily totals and give the page seven and 28 days", () => {
+  const home = tempFolder("analytics-days-"),
+    dbDir = join(home, ".local/share/opencode"),
+    chats = join(home, ".claude/projects/shop");
+  mkdirSync(dbDir, { recursive: true });
+  mkdirSync(chats, { recursive: true });
+  const db = new DatabaseSync(join(dbDir, "opencode.db"));
+  db.exec(`CREATE TABLE session_v2(id TEXT, directory TEXT);
+    CREATE TABLE session_message(session_id TEXT, seq INTEGER, type TEXT, time_created INTEGER, data TEXT);
+    INSERT INTO session_v2 VALUES ('ses_example','/.herdr/worktrees/shop/menu')`);
+  const insert = db.prepare("INSERT INTO session_message VALUES ('ses_example',?,'assistant',?,?)");
+  const answers = [];
+  for (let i = 0; i < 30; i++) {
+    const at = on(29 - i);
+    insert.run(
+      i,
+      at,
+      JSON.stringify({ model: { id: "gpt-6.3-astra", variant: "high" }, tokens: { input: 100, output: 2 } }),
+    );
+    for (const model of ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2"])
+      answers.push(
+        JSON.stringify({
+          type: "assistant",
+          timestamp: new Date(at),
+          message: { id: `${model}:${i}`, model, usage: { output_tokens: 50000 } },
+        }),
+      );
+  }
+  db.close();
+  writeFileSync(join(chats, "one.jsonl"), answers.join("\n") + "\n");
+  const result = analyze({ home, now: NOW, page: true });
+  assert.deepEqual(result.jobs, { week: [], month: [] });
+  for (const [span, days] of [
+    ["week", 7],
+    ["month", 28],
+  ]) {
+    assert.equal(result.models[span].length, 5);
+    for (const row of result.models[span]) assert.equal(row.calls, days);
+  }
+  const { days } = JSON.parse(readFileSync(join(home, ".local/state/analytics/usage.json"), "utf8"));
+  assert.equal(Object.keys(days).length, 30);
+  for (const day of Object.values(days)) {
+    assert.equal(Object.keys(day.models).length, 5);
+    assert.equal(
+      Object.values(day.models).reduce((sum, r) => sum + r.units, 0),
+      day.hours.reduce((a, b) => a + b),
+    );
+  }
+});
 
 test("a week is held against the ones before it, each up to the same time of its last day", () => {
   // Three a day, and one more late on each Friday, which this one hasn't come to.

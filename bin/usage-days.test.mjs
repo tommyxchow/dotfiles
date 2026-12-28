@@ -1,6 +1,8 @@
 // Tests for usage-days.mjs, which reads what each session used by the day. Run: node --test bin/usage-days.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import {
   appendFileSync,
   existsSync,
@@ -65,6 +67,28 @@ test("each reply counts once on its own day, for its session, and a helper's bes
   assert.equal(it.state.sessions.one.name, "nav-flicker");
   assert.equal(it.state.days[dayOf(NOON)].hours[12] / UNITS_PER_DOLLAR, 3);
   assert.equal(it.left, 0);
+});
+
+test("the split follows each answer's model and effort, including helpers and unpriced replies", () => {
+  const d = desk();
+  d.add("one.jsonl", reply("a", NOON).replaceAll('"message":', '"effort":"high","message":') + reply("b", NOON));
+  d.add("one/subagents/agent-x.jsonl", reply("c", NOON, { model: "claude-sonnet-5-6" }));
+  d.add("two.jsonl", reply("d", NOON, { model: null, output_tokens: 12 }));
+  const { hours, models } = d.read().state.days[dayOf(NOON)];
+  const rows = Object.values(models);
+  assert.deepEqual(
+    rows.map(({ model, effort, calls, tokens, units }) => [model, effort, calls, tokens, units]).sort(),
+    [
+      ["claude-opus-5-5", "high", 1, 50000, UNITS_PER_DOLLAR],
+      ["claude-opus-5-5", null, 1, 50000, UNITS_PER_DOLLAR],
+      ["claude-sonnet-5-6", null, 1, 50000, UNITS_PER_DOLLAR / 2],
+      [null, null, 1, 12, null],
+    ].sort(),
+  );
+  assert.equal(
+    rows.reduce((n, r) => n + r.units, 0),
+    hours[12],
+  );
 });
 
 test("a resumed session's file repeats what came before it, which counts for the one that made it", () => {
@@ -138,7 +162,7 @@ test("what's older than the log is kept for goes, and so do the ids of days noth
   assert.equal(later.state.sessions.old, undefined);
 });
 
-test("a model with no price is said to be there, and counted once there is one", () => {
+test("a model with no price is flagged and a new price table cannot double the day", () => {
   const d = desk();
   d.add("one.jsonl", reply("a1", NOON, { model: "claude-next-9" }) + reply("a2", NOON));
   const it = d.read();
@@ -146,10 +170,10 @@ test("a model with no price is said to be there, and counted once there is one",
   assert.equal(it.state.days[dayOf(NOON)].unpriced, true);
   const kept = JSON.parse(readFileSync(usageFile(d.dir), "utf8"));
   writeFileSync(usageFile(d.dir), JSON.stringify({ ...kept, priced: "2026-01-01" }));
-  assert.deepEqual(dollarsOn(d.read(), NOON), { one: [1, 0] }, "read again from the start, not on top of it");
+  assert.deepEqual(dollarsOn(d.read(), NOON), { one: [1, 0] });
 });
 
-test("counted anew a piece at a time, what it had the last time is no reason to leave a day out", () => {
+test("a price change during incremental counting leaves every saved day intact", () => {
   const d = desk();
   for (let i = 0; i < 5; i++) d.add(`s${i}.jsonl`, reply(`a${i}`, NOON - i * DAY), NOON - i * DAY);
   d.add("next.jsonl", reply("b1", NOON, { model: "claude-next-9" }));
@@ -158,10 +182,11 @@ test("counted anew a piece at a time, what it had the last time is no reason to 
     usageFile(d.dir),
     JSON.stringify({ ...JSON.parse(readFileSync(usageFile(d.dir), "utf8")), priced: "" }),
   );
+  for (let i = 0; i < 5; i++) d.add(`s${i}.jsonl`, reply(`new${i}`, NOON - i * DAY));
   let it;
   for (let i = 0; i < 20 && it?.left !== 0; i++) it = d.read({ ms: 0 });
   assert.equal(it.left, 0);
-  for (let i = 0; i < 5; i++) assert.deepEqual(dollarsOn(it, NOON - i * DAY), { [`s${i}`]: [1, 0] });
+  for (let i = 0; i < 5; i++) assert.deepEqual(dollarsOn(it, NOON - i * DAY), { [`s${i}`]: [2, 0] });
 });
 
 test("a reply written on both sides of midnight counts once", () => {
@@ -184,16 +209,143 @@ test("a day that closed with nothing new to read stays closed", () => {
   assert.deepEqual(dollarsOn(d.read({ now: NOON + DAY }), old), { one: [1, 0] });
 });
 
-test("nothing there, a broken file of its own, and a session that was deleted", () => {
+test("nothing there, and a session that was deleted", () => {
   const d = desk();
   assert.deepEqual([d.read().any, d.read().left], [false, 0]);
   d.add("one.jsonl", reply("a1", NOON));
   d.read();
-  writeFileSync(usageFile(d.dir), "{half");
-  assert.deepEqual(dollarsOn(d.read(), NOON), { one: [1, 0] });
   rmSync(d.path("one.jsonl"));
+  assert.equal(d.read().any, true);
   assert.deepEqual(dollarsOn(d.read(), NOON), { one: [1, 0] }, "what it used was still used");
   assert.ok(existsSync(usageFile(d.dir)));
+});
+
+test("a damaged or newer snapshot cannot be replaced by a partial count", () => {
+  const d = desk();
+  d.add("one.jsonl", reply("a", NOON));
+  d.read();
+  const ids = join(d.dir, `ids-${dayOf(NOON)}.json`),
+    before = readFileSync(ids, "utf8");
+  for (const text of ["{half", '{"v":2}', '{"v":1}', '{"v":1,"days":[],"files":{},"sessions":{}}']) {
+    writeFileSync(usageFile(d.dir), text);
+    assert.throws(() => d.read());
+    assert.equal(readFileSync(usageFile(d.dir), "utf8"), text);
+    assert.equal(readFileSync(ids, "utf8"), before);
+  }
+});
+
+test("a malformed reply can't poison other models or take the id of a complete reply", () => {
+  const d = desk();
+  d.add(
+    "one.jsonl",
+    reply("a", NOON, { output_tokens: "broken" }) + reply("a", NOON) + reply("b", NOON, { output_tokens: -1 }),
+  );
+  assert.deepEqual(dollarsOn(d.read(), NOON), { one: [1, 0] });
+});
+
+test("an interrupted snapshot leaves the previous day, cursor and ids usable together", (t) => {
+  const d = desk(),
+    rename = fs.renameSync;
+  d.add("one.jsonl", reply("a", NOON));
+  d.read();
+  const saved = () =>
+      [usageFile(d.dir), join(d.dir, `ids-${dayOf(NOON)}.json`)].map((file) => readFileSync(file, "utf8")),
+    before = saved();
+  d.add("one.jsonl", reply("b", NOON));
+  const fail = t.mock.method(fs, "renameSync", (from, to) => {
+    if (to === usageFile(d.dir)) throw new Error("interrupted");
+    rename(from, to);
+  });
+  d.read();
+  fail.mock.restore();
+  assert.deepEqual(saved(), before);
+  assert.deepEqual(dollarsOn(d.read(), NOON), { one: [2, 0] });
+});
+
+test("a crash between the snapshot and the ids cannot double a resumed answer", (t) => {
+  const d = desk(),
+    rename = fs.renameSync;
+  d.add("one.jsonl", reply("a", NOON));
+  const crash = t.mock.method(fs, "renameSync", (from, to) => {
+    if (to.endsWith(`ids-${dayOf(NOON)}.json`)) throw new Error("interrupted");
+    rename(from, to);
+  });
+  d.read();
+  crash.mock.restore();
+  d.add("again.jsonl", reply("a", NOON) + reply("b", NOON));
+  const next = d.read();
+  assert.deepEqual(dollarsOn(next, NOON), { one: [1, 0], again: [1, 0] });
+  assert.equal(Object.values(next.state.days[dayOf(NOON)].models).length, 2);
+});
+
+test("a price change with fewer chats cannot discard a recent day or its split", () => {
+  const d = desk();
+  d.add("one.jsonl", reply("a", NOON) + reply("b", NOON, { model: null }));
+  const { state } = d.read();
+  writeFileSync(usageFile(d.dir), JSON.stringify({ ...state, priced: "earlier" }));
+  rmSync(d.path("one.jsonl"));
+  d.add("two.jsonl", reply("c", NOON));
+  const next = d.read({ ms: 0 });
+  assert.deepEqual(dollarsOn(next, NOON), { one: [1, 0], two: [1, 0] });
+  assert.equal(Object.values(next.state.days[dayOf(NOON)].models).length, 3);
+});
+
+test("OpenCode helpers, effort switches and missing models survive shorter input without changing Claude dollars", () => {
+  const d = desk(),
+    openCodeDb = join(dirname(d.dir), "opencode.db"),
+    db = new DatabaseSync(openCodeDb);
+  db.exec(`CREATE TABLE session_v2(id TEXT, directory TEXT, parent_id TEXT);
+    CREATE TABLE session_message(session_id TEXT, seq INTEGER, type TEXT, time_created INTEGER, data TEXT);
+    INSERT INTO session_v2 VALUES ('ses_a','/.herdr/worktrees/shop/nav',NULL),('ses_b','/.herdr/worktrees/shop/nav','ses_a')`);
+  const say = db.prepare("INSERT INTO session_message VALUES (?, ?, 'assistant', ?, ?)");
+  for (const [i, model] of [
+    { id: "gpt-6.3-astra", variant: "high" },
+    { id: "gpt-6.3-astra", variant: "medium" },
+    { id: "helper" },
+    null,
+  ].entries())
+    say.run(
+      i < 2 ? "ses_a" : "ses_b",
+      i,
+      NOON,
+      JSON.stringify({
+        model,
+        tokens: { input: 5, output: 3, reasoning: 2, cache: { read: 7, write: 1 } },
+        text: "private words",
+      }),
+    );
+  db.close();
+  const rows = () => Object.values(d.read({ openCodeDb }).state.days[dayOf(NOON)].models);
+  assert.deepEqual(
+    rows()
+      .map((r) => [r.model, r.effort, r.tokens, r.calls, r.units])
+      .sort(),
+    [
+      ["gpt-6.3-astra", "high", 18, 1, null],
+      ["gpt-6.3-astra", "medium", 18, 1, null],
+      ["helper", null, 18, 1, null],
+      [null, null, 18, 1, null],
+    ].sort(),
+  );
+  assert.equal(rows().length, 4);
+  const again = new DatabaseSync(openCodeDb);
+  again.exec("DELETE FROM session_message WHERE seq=0");
+  again
+    .prepare("INSERT INTO session_message VALUES ('ses_a', 4, 'assistant', ?, ?)")
+    .run(NOON, JSON.stringify({ model: { id: "gpt-6.3-astra", variant: "high" }, tokens: { output: 2 } }));
+  again.close();
+  assert.equal(rows().find((r) => r.effort === "high").tokens, 20);
+  const stream = new DatabaseSync(openCodeDb);
+  stream.exec("UPDATE session_message SET data=json_set(data,'$.tokens.output',5) WHERE seq=4");
+  stream.close();
+  const high = rows().find((r) => r.effort === "high");
+  assert.deepEqual([high.calls, high.tokens], [2, 23]);
+  rmSync(openCodeDb);
+  d.add("one.jsonl", reply("a", NOON));
+  assert.equal(rows().length, 5);
+  assert.deepEqual(dollarsOn(d.read(), NOON), { one: [1, 0] });
+  assert.doesNotMatch(readFileSync(usageFile(d.dir), "utf8"), /private words/);
+  assert.ok(!existsSync(openCodeDb));
 });
 
 test("a session's project is its repo, also from a worktree, one that's gone, and a folder in it", () => {
@@ -221,5 +373,5 @@ test("a new price leaves the days whose chats Claude Code has deleted as they we
   const it = d.read();
   assert.deepEqual(dollarsOn(it, NOON - 40 * DAY), { old: [1, 0] });
   assert.equal(it.state.sessions.old.cwd, "/code/shop");
-  assert.deepEqual(dollarsOn(it, NOON), { new: [1, 0] }, "and one still there is counted anew, once");
+  assert.deepEqual(dollarsOn(it, NOON), { new: [1, 0] }, "and one still there counts once");
 });

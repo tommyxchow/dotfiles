@@ -1,25 +1,22 @@
-// What Claude Code used each day, by session, for the Analytics page (analytics.mjs). Its files come to many GB, so they're read a piece at a
+// What Claude Code and OpenCode used each day, by session, for Analytics (analytics.mjs). Claude's files come to many GB, so they're read a piece at a
 // time: each call goes on for `ms`, writes down how far it got, and says how much is left. The newest week comes first, so the page has that
 // one long before the rest, and after the first time only what was added is read.
 //
 // Kept in `dir`: usage.json with the sums and how far each file was read, and for the last days also the ends of the message ids counted
 // (ids-<day>.json), since a resumed session's file repeats what came before it. An older day is closed once all was read: its ids go, and
-// nothing is added to it any more. Dollars are list prices, as in token-spend.mjs, and stay as they were counted when a price changes, unless a
-// model with no price was among them.
+// nothing is added to it any more. Dollars are list prices, as in token-spend.mjs, and stay as they were counted when a price changes.
 
 import fs from "node:fs";
 import path from "node:path";
 import { listTranscripts } from "../plugins/tc/skills/hq/watch.mjs";
 import { KEEP_DAYS, dayOf } from "../herdr-app/shared/activity.js";
-import { PRICED, TYPES, costUnits, tokensOf, windowStart } from "./token-spend.mjs";
+import { PRICED, TYPES, costUnits, priceKey, tokensOf, windowStart } from "./token-spend.mjs";
 
 const VERSION = 1,
   CHUNK = 4 << 20,
   WEEK = 7 * 86_400_000,
   // A session that's resumed later than this repeats a day that's closed, which is then left as it is.
   OPEN_DAYS = 8,
-  // Claude Code deletes a chat after 30 days, so an older day can't be counted again.
-  CHATS_DAYS = 29,
   // Enough of a message id to tell it from every other one of its day.
   ID_END = 12;
 const USED = Buffer.from('"usage":{'),
@@ -36,19 +33,21 @@ const fresh = () => ({
   unpriced: false,
 });
 export const usageFile = (dir) => path.join(dir, "usage.json");
-export function loadUsage(dir, now = Date.now()) {
+export function loadUsage(dir) {
   try {
-    const state = JSON.parse(fs.readFileSync(usageFile(dir), "utf8"));
-    if (state?.v !== VERSION) return fresh();
-    if (state.priced === PRICED) return state;
-    if (!state.unpriced) return { ...state, priced: PRICED };
-    // Counted anew at the new prices, but for the days whose chats may be gone.
-    const gone = dayOf(windowStart(CHATS_DAYS + 1, now)),
-      closed = state.closed < gone ? state.closed : gone,
-      days = Object.fromEntries(Object.entries(state.days).filter(([day]) => day <= closed));
-    return { ...fresh(), days, sessions: state.sessions, closed };
-  } catch {
-    return fresh();
+    const state = parsed(fs.readFileSync(usageFile(dir), "utf8"));
+    if (
+      state?.v !== VERSION ||
+      ![state.days, state.sessions, state.files].every(
+        (value) => value && typeof value === "object" && !Array.isArray(value),
+      )
+    )
+      throw new Error("Cannot read saved usage");
+    // Even yesterday's chats may have disappeared. Never start the sum over on a price change.
+    return { ...state, priced: PRICED };
+  } catch (error) {
+    if (error.code === "ENOENT") return fresh();
+    throw error;
   }
 }
 // Whole and then in place, so nobody reads half of it.
@@ -71,16 +70,17 @@ class Ids {
     this.dir = dir;
     this.days = new Map();
     this.beside = new Map(); // The days before and after each.
-    this.changed = new Set();
+    this.added = {};
   }
   file = (day) => path.join(this.dir, `ids-${day}.json`);
   of(day) {
     if (!this.days.has(day)) {
       let ids = [];
       try {
-        ids = JSON.parse(fs.readFileSync(this.file(day), "utf8"));
-      } catch {
-        /* None yet. */
+        ids = parsed(fs.readFileSync(this.file(day), "utf8"));
+        if (!Array.isArray(ids)) throw new Error("Cannot read saved usage ids");
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
       }
       this.days.set(day, new Set(ids));
     }
@@ -99,7 +99,7 @@ class Ids {
       );
     if (ids.has(id) || this.beside.get(day).some((other) => this.of(other).has(id))) return false;
     ids.add(id);
-    this.changed.add(day);
+    (this.added[day] ??= []).push(id);
     return true;
   }
   // Those of the days up to `last`, or of all.
@@ -114,8 +114,7 @@ class Ids {
       if (/^ids-(.+)\.json$/.exec(name)?.[1] <= last) fs.rmSync(path.join(this.dir, name), { force: true });
   }
   save() {
-    for (const day of this.changed) saveWhole(this.file(day), JSON.stringify([...this.days.get(day)]));
-    this.changed.clear();
+    for (const day of Object.keys(this.added)) saveWhole(this.file(day), JSON.stringify([...this.days.get(day)]));
   }
 }
 
@@ -157,6 +156,73 @@ export function projectOf(cwd) {
   }
 }
 
+const label = (s) => (typeof s === "string" && /^[\w.:@+-]{1,256}$/.test(s) ? s : null);
+function addModel(day, id, name, level, tokens, units, seq) {
+  const model = label(name),
+    effort = label(level),
+    key = JSON.stringify([id, model, effort, units === null]),
+    rows = (day.models ??= {}),
+    row = (rows[key] ??= { id, model, effort, calls: 0, tokens: 0, units: units === null ? null : 0 });
+  // A streaming OpenCode answer can gain tokens between two reads.
+  if (seq !== undefined) {
+    if (seq < row.seq || (seq === row.seq && tokens <= row.last)) return false;
+    const more = seq === row.seq ? tokens - row.last : tokens;
+    if (seq !== row.seq) row.calls++;
+    row.seq = seq;
+    row.last = tokens;
+    row.tokens += more;
+    return true;
+  }
+  row.calls++;
+  row.tokens += tokens;
+  if (units !== null) row.units += units;
+}
+
+// Same read-only source as retro. OpenCode has no Claude list price. Keep each
+// session's counts even if it disappears or a later read has fewer messages.
+function openCode(state, file, now) {
+  if (!file || !fs.existsSync(file)) return false;
+  const projects = new Map();
+  let db,
+    changed = false;
+  try {
+    const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+    db = new DatabaseSync(file, { readOnly: true });
+    // Skip the bodies of earlier answers on each refresh. The most recent
+    // one may still be streaming, so read it again along with any new ones.
+    const last = new Map();
+    for (const day of Object.values(state.days))
+      for (const { id, seq } of Object.values(day.models ?? {}))
+        if (seq !== undefined) last.set(id, Math.max(seq, last.get(id) ?? 0));
+    db.function("last_seen", (id) => last.get(id) ?? 0);
+    const read = db.prepare(`SELECT s.id, s.directory, m.seq, m.time_created AS at,
+      json_extract(m.data,'$.model.id') AS model, json_extract(m.data,'$.model.variant') AS effort,
+      json_extract(m.data,'$.tokens') AS usage
+      FROM session_message m JOIN session_v2 s ON s.id = m.session_id
+      WHERE m.type IN ('assistant','compaction') AND m.time_created BETWEEN ? AND ?
+        AND m.seq >= last_seen(m.session_id) AND json_valid(m.data)
+      ORDER BY m.session_id, m.seq`);
+    for (const { id, directory, seq, at, model, effort, usage } of read.iterate(windowStart(30, now), now)) {
+      const { input, output, reasoning, cache } = parsed(usage) ?? {},
+        n = [input, output, reasoning, cache?.read, cache?.write]
+          .filter((n) => Number.isSafeInteger(n) && n > 0)
+          .reduce((a, b) => a + b, 0);
+      if (!n || !Number.isSafeInteger(seq) || !/^ses_[\w-]+$/.test(id)) continue;
+      const day = (state.days[dayOf(at)] ??= { hours: Array(24).fill(0), by: {} });
+      if (!addModel(day, id, model, effort, n, null, seq)) continue;
+      changed = true;
+      if (!projects.has(directory)) projects.set(directory, directory ? projectOf(directory) : "");
+      state.sessions[id] ??= { project: projects.get(directory) };
+    }
+  } catch (error) {
+    if (error.code !== "ERR_SQLITE_ERROR") throw error;
+    // Absent, busy or a different schema. Keep what was counted.
+  } finally {
+    db?.close();
+  }
+  return changed;
+}
+
 // Counts what's in some whole lines of a session's file.
 function count(state, ids, { id, main }, buffer, end, from) {
   const session = () => (state.sessions[id] ??= {});
@@ -173,12 +239,31 @@ function count(state, ids, { id, main }, buffer, end, from) {
       at = Date.parse(entry?.timestamp ?? "");
     if (entry?.type !== "assistant" || !message?.usage || !(at >= from)) continue;
     const day = dayOf(at),
-      reply = (message.id ?? entry.requestId)?.slice(-ID_END);
-    if (day <= state.closed || (reply && !ids.add(day, reply))) continue;
+      key = message.id ?? entry.requestId;
+    if (day <= state.closed || (key != null && typeof key !== "string")) continue;
     const tokens = tokensOf(message.usage);
-    if (!TYPES.some((type) => tokens[type])) continue;
+    if (
+      TYPES.some((type) => !Number.isSafeInteger(tokens[type]) || tokens[type] < 0) ||
+      !TYPES.some((type) => tokens[type])
+    )
+      continue;
+    if (key && !ids.add(day, key.slice(-ID_END))) continue;
     const units = costUnits(message.model, tokens, message.usage),
-      its = (state.days[day] ??= { hours: Array(24).fill(0), by: {} });
+      its = (state.days[day] ??= { hours: Array(24).fill(0), by: {} }),
+      model = priceKey(message.model);
+    addModel(
+      its,
+      id,
+      model ? `claude-${model}` : message.model,
+      message.effort ?? entry.effort ?? entry.effortLevel ?? message.usage.effort,
+      TYPES.reduce((n, type) => n + tokens[type], 0),
+      units,
+    );
+    const one = session();
+    if (main && !one.cwd && entry.cwd) {
+      one.cwd = entry.cwd;
+      one.project = projectOf(entry.cwd);
+    }
     if (units === null) {
       its.unpriced = state.unpriced = true;
       continue;
@@ -186,11 +271,6 @@ function count(state, ids, { id, main }, buffer, end, from) {
     its.hours[new Date(at).getHours()] += units;
     const own = (its.by[id] ??= [0, 0]);
     own[main ? 0 : 1] += units;
-    const one = session();
-    if (main && !one.cwd && entry.cwd) {
-      one.cwd = entry.cwd;
-      one.project = projectOf(entry.cwd);
-    }
     if (!(one.start <= at)) one.start = at;
   }
 }
@@ -200,13 +280,17 @@ const nameOf = ({ file, id }) => file.slice(file.lastIndexOf(id));
 
 // Reads on for `ms`. Gives { state, left, all, unread }: how many bytes there still are to read, and of how many, and `unread` has each file with
 // some, by when it was last written.
-export function readUsage(dir, { projectsDir, now = Date.now(), ms = Infinity, clock = Date.now }) {
-  const state = loadUsage(dir, now),
+export function readUsage(dir, { projectsDir, openCodeDb, now = Date.now(), ms = Infinity, clock = Date.now }) {
+  const state = loadUsage(dir),
     ids = new Ids(dir),
     from = windowStart(KEEP_DAYS, now),
     began = clock();
-  // With the sums started over, what was counted before says nothing.
-  if (!Object.keys(state.files).length) ids.forget();
+  // Finish an interrupted save before advancing a cursor. A second union is harmless.
+  if (!Object.keys(state.days).length) ids.forget();
+  for (const [day, replies] of Object.entries(state.pending ?? {})) {
+    if (!/^\d{4}-\d\d-\d\d$/.test(day)) throw new Error("Cannot read usage ids");
+    if (day > state.closed) for (const id of replies) ids.add(day, id);
+  }
   const files = listTranscripts(projectsDir, from),
     known = new Set(files.map(nameOf));
   // Newest week first, and in a week the oldest first, so a reply that a resumed session repeats counts for the session that made it.
@@ -249,7 +333,8 @@ export function readUsage(dir, { projectsDir, now = Date.now(), ms = Infinity, c
       }
       state.files[name] = [at, isOver && at < one.size ? -1 : one.size];
       if (isOver && at < one.size) unread.push({ ...one, left: one.size - at });
-    } catch {
+    } catch (error) {
+      if (fd !== null) throw error;
       /* It went away, or can't be read just now: the next call goes on from the same place. */
     } finally {
       if (fd !== null) fs.closeSync(fd);
@@ -262,17 +347,21 @@ export function readUsage(dir, { projectsDir, now = Date.now(), ms = Infinity, c
   const wasClosed = state.closed;
   if (!unread.length) state.closed = dayOf(windowStart(OPEN_DAYS + 1, now));
   const first = dayOf(from);
+  const changed = openCode(state, openCodeDb, now);
   for (const day of Object.keys(state.days)) if (day < first) delete state.days[day];
   for (const name of Object.keys(state.files)) if (!known.has(name)) delete state.files[name];
   // One whose name was read can have its first answer in the next piece.
   const used = new Set([
     ...files.map(({ id }) => id),
-    ...Object.values(state.days).flatMap(({ by }) => Object.keys(by)),
+    ...Object.values(state.days).flatMap(({ by, models }) => [
+      ...Object.keys(by),
+      ...Object.values(models ?? {}).map((r) => r.id),
+    ]),
   ]);
   for (const id of Object.keys(state.sessions)) if (!used.has(id)) delete state.sessions[id];
-  // The sums first. Cut off between the two, a repeated reply can count twice, and the other way round it would be lost.
-  // And a day's ids go once it's written down that the day is closed.
-  if ((due.length || state.closed !== wasClosed) && saveWhole(usageFile(dir), JSON.stringify(state))) {
+  // Commit new ids with the sums, then copy them to the old reader's day files.
+  state.pending = Object.fromEntries(Object.entries(ids.added).filter(([day]) => day > state.closed));
+  if ((changed || due.length || state.closed !== wasClosed) && saveWhole(usageFile(dir), JSON.stringify(state))) {
     ids.save();
     if (!unread.length) ids.forget(state.closed);
   }
@@ -281,6 +370,6 @@ export function readUsage(dir, { projectsDir, now = Date.now(), ms = Infinity, c
     left,
     unread: unread.map(({ mtimeMs, left }) => ({ at: mtimeMs, left })),
     all: files.reduce((sum, { size }) => sum + size, 0),
-    any: files.length > 0,
+    any: files.length > 0 || Object.values(state.days).some((day) => day.unpriced || Object.keys(day.by).length),
   };
 }

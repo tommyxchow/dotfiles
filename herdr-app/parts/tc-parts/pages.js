@@ -8,7 +8,7 @@ import Docs from "./docs/main.js";
 import Files from "./files/main.js";
 import { keepDraft } from "./files/drafts.js";
 import { LONG } from "./made-up.js";
-import { empty, first, heavy, numbers, things } from "./made-up-numbers.js";
+import { empty, first, heavy, modelReply, numbers, things } from "./made-up-numbers.js";
 import {
   CHANGED,
   CHANGED_A_LOT,
@@ -485,14 +485,14 @@ const ACTIVITY = {
   ],
 };
 
-// What it opens with, one for a week and one for a month. Its program never answers, or the pictures would change while they're taken.
-const kept = (make) => ({
+// Both saved periods and the Models reply come from one fixed moment.
+const kept = (make, now) => ({
     ...Object.fromEntries(
       [
         ["week", 7],
         ["month", 28],
       ].flatMap(([name, many]) => {
-        const span = make(Date.now(), many),
+        const span = make(now, many),
           at = `${HOME}/.local/state/analytics/${name}`;
         return [
           [`${at}.json`, JSON.stringify(span)],
@@ -501,15 +501,26 @@ const kept = (make) => ({
       }),
     ),
   }),
-  analytics = (says, size, { make = numbers, exec: run = () => undefined, month = false, split = "who", later } = {}) =>
+  analytics = (
+    says,
+    size,
+    { make = numbers, exec: run = () => undefined, month = false, split = "who", models = false, later } = {},
+  ) =>
     docs(says, size, {
       page: "analytics",
-      world: () => ({
-        ...(make ? { files: kept(make) } : NOTHING),
-        exec: run,
-        localStorage: { "analytics.period": month ? "month" : "week", "analytics.split": split },
-      }),
+      world: () => {
+        const now = Date.now();
+        return {
+          ...(make ? { files: kept(make, now) } : NOTHING),
+          exec: (program, args) =>
+            models && args.includes("--page")
+              ? { code: 0, stdout: JSON.stringify(modelReply(now, make)) }
+              : run(program, args),
+          localStorage: { "analytics.period": month ? "month" : "week", "analytics.split": split },
+        };
+      },
       then: (it, cx) => {
+        if (models) it.analytics.view = "models";
         it.analytics.isSlow = true; // As after 400 ms.
         it.analytics.tick(cx, true);
       },
@@ -523,6 +534,11 @@ const ANALYTICS = {
     part("A week", [analytics("A normal week", [900, 1560])]),
     part("Narrow", [analytics("Narrow, beside a session and the side panel", [390, 2040])]),
     part("By project", [analytics("By project", [900, 700], { split: "project" })]),
+    part("Models", [
+      analytics("Models this week", [900, 830], { models: true }),
+      analytics("By project, with unpriced calls", [390, 1800], { models: true, split: "project", make: heavy }),
+      analytics("No model counts", [390, 400], { models: true, make: empty }),
+    ]),
     part("A month", [analytics("A month", [900, 1560], { month: true })]),
     part("One thing's own time, with its dot picked", [
       analytics("One of them open", [900, 1560], { later: { day: 3, nth: 4 } }),
