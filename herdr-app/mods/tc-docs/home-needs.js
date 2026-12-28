@@ -380,9 +380,12 @@ function card(
     isCut =
       tip || !ends || (end && label + textPx(end, TEXT) + (who && hasIcon ? iconPx(item.app) : 0) > endPx - ENDS_GAP),
     closedTip = isCut && { title: asks, under: failed || (best && `${tag} ${best}`) || who || null };
+  // Only the question, clear of the picture and the actions in the open card.
+  const question = open && tip ? lines.map((line, i) => line.map(tipOn(t, `${name}-ask-${i}`, tip))) : lines;
   const first = h_flex()
     .h(ASK_LINE)
     .items_center()
+    .when(!open && closedTip, (e) => e.map(tipOn(t, `${name}-ask`, closedTip)))
     .child(
       h_flex()
         .w(open ? words : words - endPx - ARROW)
@@ -392,7 +395,7 @@ function card(
           div()
             .when(!marked, (e) => e.flex_1())
             .min_w(0)
-            .child(lines[0]),
+            .child(question[0]),
         )
         .children(marked ? [svg("mods/tc-docs/image.svg").size(ICON).flex_none().text_color(t.dim)] : []),
     )
@@ -543,7 +546,7 @@ function card(
     return its.map((one) => shown(one, words, its.length - 1)).filter(Boolean);
   };
   const inside = () => [
-    ...lines.slice(1),
+    ...question.slice(1),
     ...(facts.length || (more && beside) ? [from()] : []),
     ...(more && !beside
       ? [
@@ -622,7 +625,6 @@ function card(
       .border_1()
       .border_color(NO_FILL)
       .cursor_pointer()
-      .map(tipOn(t, `${name}-card`, open ? tip : closedTip || null))
       .on_click((_e, cx) => {
         go(cx);
         cx.notify();

@@ -83,7 +83,12 @@ export const onHeadline = (el, headline, size = LEAD, tall = parseFloat(LEAD_TAL
 // A section's name, how many it has, and a way to all of them at the end, there while the pointer is on the heading.
 export function heading(t, id, name, many = null, more = null, says = null) {
   const words = [
-    div().flex_none().map(textStyle.section).text_color(t.foreground).child(name),
+    div()
+      .flex_none()
+      .map(textStyle.section)
+      .text_color(t.foreground)
+      .child(name)
+      .when(Boolean(says), (el) => el.id(`${id}-label`).map(tipOn(t, `${id}-label`, says))),
     many !== null &&
       div()
         .map((e) =>
@@ -120,7 +125,6 @@ export function heading(t, id, name, many = null, more = null, says = null) {
     .text_size(LEAD)
     .line_height(LEAD_TALL)
     .when(Boolean(more), (e) => e.mx(-REACH).px(REACH).on_hover(t.motion.hovering(by)))
-    .map(tipOn(t, by, says))
     .child(
       lead
         .gap(8)

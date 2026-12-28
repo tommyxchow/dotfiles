@@ -1521,6 +1521,11 @@ test("an answer that didn't go says so on its line, and a line has a tooltip onl
   assert.equal(red(), 1);
   need([answered("7"), answered("8"), { ...answered("9"), title: `Which ${"of these many words ".repeat(12)}?` }]);
   assert.match(tip("9").join(), /^9\. Which of these many words .*\nRecommended A: The first$/s);
+  assert.equal(
+    page.at("needs-question 9-card").tip,
+    undefined,
+    "the question's words own the label, not the whole card",
+  );
 });
 
 test("the session a failed send names is a link to it on the open card, while it runs", async () => {
@@ -2712,7 +2717,8 @@ test("pull requests that wait for your review come over your own on Home, say wh
   const page = await on([review(1)]),
     whole = text(page.at("page-home"));
   assert.equal(text(page.at("section-reviews")), "To review1Part 12 days");
-  assert.equal(page.at("reviews-heading").tip, "Pull requests waiting for your review");
+  assert.equal(page.at("reviews-heading").tip, undefined);
+  assert.equal(page.at("reviews-label").tip, "Pull requests waiting for your review");
   assert.ok(whole.indexOf("To review") < whole.indexOf("Your PRs"));
   assert.match(whole, /Nothing needs you1 to review/, "or Home says all is clear over them");
   page.click("review-1");

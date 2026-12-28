@@ -5758,7 +5758,6 @@ export default class Docs extends View {
         .border_color(NO_FILL)
         .map(cardsFrame({ left, edge: text, pad, tight }).card)
         .on_click((_e, cx) => open(cx))
-        .map(tipOn(t, `doc-${doc.key}`, tip))
         .when(!done, (e) => e.on_mouse_down("right", (e, cx) => this.askRow(doc, e, cx)))
         .children(glow(t, `card-${doc.key}`, box, done || Boolean(recap)))
         .child(
@@ -5782,7 +5781,7 @@ export default class Docs extends View {
           v_flex()
             .flex_1()
             .min_w(0)
-            .children(lines)
+            .children(lines.map((line, i) => line.map(tipOn(t, `doc-${doc.key}-ask-${i}`, tip))))
             .child(
               recap
                 ? div().h(20).line_height("20px").text_size(typeSize.ui).text_color(t.muted).truncate().child(recap)
