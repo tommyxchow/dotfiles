@@ -17,20 +17,39 @@ import { boxEdge, cornersOver, pictureBlock } from "./shared/page.js";
 import { pretty } from "./shared/pretty.js";
 import { curly } from "./shared/quotes.js";
 import { programMark } from "./shared/program-mark.js";
-import { AWAY, ORDER, STARTS, TOLD, busiest, hoursOf, linesUnder, partOfDay } from "./shared/today-front.js";
+import { headlineOf } from "./shared/stories.js";
+import {
+  AWAY,
+  ORDER,
+  SMALL,
+  STARTS,
+  TIP,
+  awaySays,
+  busiest,
+  ended,
+  headlineIn,
+  hoursOf,
+  linesUnder,
+  partOfDay,
+  seenOf,
+} from "./shared/today-front.js";
+import { at as strong, down as fades, paint, pathOf } from "./shared/shapes.js";
+import { datesPx } from "./activity-dates.js";
 
 export const WIDE = 1040; // As wide as it gets, so a line of the headline is still one glance.
 const STACKS = 560, // Narrower than this, what stands side by side goes one under another.
   PART = 48, // Between two parts, and between the two in one row.
-  CLOSE = 32, // Between the first story and those under it, which are one thing,
+  CLOSE = 32, // Between the first story and those under it, which are one thing, and between two rows of those,
   APART = 64, // and between what went live and what to do with it.
   THIRDS = 800, // As wide as this it's set in three columns, which every row keeps.
   SHAPE = 9 / 16,
   SERIF = "Literata"; // The headline's, and nothing's but a headline.
+const LEAST_HOURS = 8; // Of a day's chart.
 const REST_MS = 180_000; // Nobody pressed or scrolled for this long, so nobody is reading and it can change.
 const AHEAD = 0.5; // How far past the view a picture is read, as a share of it.
 const QUIET = "today.text"; // Whether you read it as plain text.
-const COLUMN_GAP = 24;
+const COLUMN_GAP = 24,
+  FADE = 96; // How much of a picture that's cut off at its foot fades into the page.
 const MADE_MOST = 5; // Lines of what was decided for you.
 export const decidedSays = (made, yours) => (made ? `${made} decided for you today` : `You decided ${yours} today`);
 // What else there is of them, which Activity has.
@@ -60,39 +79,75 @@ const said = (t, words, px = typeSize.summary) =>
   div().text_size(px).line_height(1.5).text_color(t.muted).child(set(words));
 // As much of some words as fits `most` lines of a column `room` wide, so one long title doesn't push the rest of the page away.
 const within = (words, px, room, most) => wordLines(words, px, room, most).join(" ");
+// As many of these as are read at a glance, each whole.
+const UNDER = 230;
+const underOf = ([first, ...more]) =>
+  more.reduce((all, one) => (all.length + one.length < UNDER ? `${all} ${one}` : all), first);
 const named = (t, words) => div().text_size(TEXT).line_height("20px").text_color(t.muted).child(words);
 const hourOf = (hour) => `${hour % 12 || 12}${hour < 12 ? "am" : "pm"}`;
 const list = (items) => (items.length ? items : null);
 
-// What a page says over everything, as { title, under, of }: HQ's own line, or else its first story, and `of` is that story's id. In the
+// What a page says over everything, as { title, under, of }: HQ's own line, or else its first story, and `of` is that story's id. Each only where it's a
+// headline (`headlineIn`), and else it's the day's count, which is `counts`, since the page says that once. In the
 // morning it's what the night brought, so the headline and the large picture under it are always of one thing.
+const sleptSays = ({ night }, phase) =>
+  phase === "morning" && night?.shipped
+    ? `While you slept, ${night.shipped === 1 ? "one thing" : `${night.shipped} things`} went live`
+    : null;
 export function headOf(front, phase) {
   const live = front.went.length,
     { night } = front,
-    slept =
-      phase === "morning" && night?.shipped
-        ? `While you slept, ${night.shipped === 1 ? "one thing" : `${night.shipped} things`} went live.`
-        : null,
-    [lead] = storiesOn(front, phase);
-  if (slept && lead && night.stories?.[0]?.id === lead.id) return { title: lead.title, under: slept, of: lead.id };
-  if (front.says) return { title: front.says.title, under: slept ?? front.says.rest };
-  const things = `${live === 1 ? "One thing" : `${live} things`} went live${phase === "past" ? "" : " today"}`;
-  if (live && lead) return { title: lead.title, under: slept ?? `${things}.`, of: lead.id };
-  if (phase === "past") return { title: live ? things : "A quiet day", under: "" };
-  if (live) return { title: things, under: slept ?? "" };
-  if (slept) return { title: slept.replace(/\.$/, ""), under: "" };
-  if (front.under_way)
+    slept = sleptSays(front, phase),
+    { lead } = storiesOn(front, phase),
+    told = lead && headlineIn(lead.title),
+    own = front.says && headlineIn(front.says.title),
+    under = (...some) => [...some, slept && `${slept}.`].filter(Boolean),
+    story = lead && { title: told.title, under: under(told.rest, lead.says), of: lead.id };
+  if (story && slept && night.stories?.some(({ id }) => id === lead.id)) return story;
+  if (own) return { title: own.title, under: under(own.rest, front.says.rest) };
+  if (story) return story;
+  if (live)
     return {
-      title: "Nothing is live yet today",
-      under: `${count(front.under_way, "thing is", "things are")} on the way.`,
+      title: `${live === 1 ? "One thing" : `${live} things`} went live${phase === "past" ? "" : " today"}`,
+      under: under(),
+      counts: true,
     };
-  return { title: phase === "night" ? "A quiet day" : "Nothing yet today", under: "" };
+  if (phase === "past") return { title: "A quiet day", under: [] };
+  if (slept) return { title: slept, under: [] };
+  // What's on its way is listed right under it.
+  if (front.under_way) return { title: "Nothing is live yet today", under: [] };
+  return { title: phase === "night" ? "A quiet day" : "Nothing yet today", under: [] };
 }
-// In the morning it's what went live in the night that leads, and what did since comes after it.
-export function storiesOn(front, phase) {
+// The one that leads, { lead, small }: the biggest that can be a headline and has a picture, or else the biggest that can be one. What you asked for, in
+// your words, isn't news, so that never leads. In the morning it's what went live in the night, and what did since comes after it. `told` are the links of what's said already.
+const pageOf = (link) => {
+  const [page] = link.split("#");
+  try {
+    return decodeURI(page);
+  } catch {
+    return page; // A name with a % in it that isn't a code.
+  }
+};
+export function storiesOn(front, phase, told = []) {
   const first = phase === "morning" ? (front.night?.stories ?? []) : [],
-    known = new Set(first.map(({ id }) => id));
-  return [...first, ...front.stories.filter(({ id }) => !known.has(id))].slice(0, TOLD);
+    known = new Set(first.map(({ id }) => id)),
+    all = [...first, ...front.stories.filter(({ id }) => !known.has(id))].filter(
+      // Two sessions can have said the same of one thing.
+      ({ link, title }, i, some) =>
+        !told.some((one) => one && link && pageOf(one) === pageOf(link)) &&
+        some.findIndex((one) => one.title === title) === i,
+    ),
+    can = all.filter(({ title, asked }) => !asked && headlineIn(title)),
+    lead = can.find(({ picture }) => seenOf(picture)) ?? can[0] ?? null;
+  return { lead, small: all.filter((one) => one !== lead).slice(0, SMALL) };
+}
+// What happened while you were away as its own headline, { title, under }: its first line, or its name where that's too long for one.
+function headOfAway({ says, link }) {
+  const { title, rest } = headlineOf(says),
+    its = headlineIn(title);
+  return its
+    ? { title: its.title, under: [its.rest, rest].filter(Boolean), link }
+    : { title: AWAY, under: [says], link };
 }
 
 export class TodayFront {
@@ -131,11 +186,11 @@ export class TodayFront {
     cx.notify();
   }
   // What a doc's page is drawn from, or null for one with nothing kept. It stays as it is while someone looks.
-  of(doc, isPast) {
+  of(doc, isPast, away = "gone") {
     const { held } = this,
       now = Date.now(),
       phase = isPast ? "past" : (this.at ?? partOfDay(now));
-    if (held?.key === doc.key && held.hash === doc.hash && held.phase === phase) return held;
+    if (held?.key === doc.key && held.hash === doc.hash && held.phase === phase && held.away === away) return held;
     // Another day's page is never held back, since the one that's held is over.
     if (held?.key === doc.key && held.title === doc.title && doc.front && !this.at && now - this.touched < REST_MS)
       return held;
@@ -148,6 +203,7 @@ export class TodayFront {
       key: doc.key,
       hash: doc.hash,
       phase,
+      away, // Where what happened while you were away goes (`away` in today-page.js).
       front: doc.front,
       body: doc.body,
       title: doc.title,
@@ -155,9 +211,9 @@ export class TodayFront {
     return this.held;
   }
   // Whether it would be drawn otherwise than it is, or hasn't been since it was last out of sight.
-  isOld(doc, isPast) {
+  isOld(doc, isPast, away) {
     const was = this.held;
-    return !was || (was.key === doc.key && this.of(doc, isPast) !== was);
+    return !was || (was.key === doc.key && this.of(doc, isPast, away) !== was);
   }
   // It went out of sight, so it's drawn from what's true when it's back.
   leave() {
@@ -201,36 +257,43 @@ export class TodayFront {
     return news;
   }
 
-  // `on` is the page's own: { width, height, y, scroll, picture, enlarge, follow, story, home, activity, openDay, face, pair, arrived, cx }.
+  // `on` is the page's own: { width, height, y, scroll, dates, picture, enlarge, follow, story, home, activity, openDay, face, pair, arrived, cx }.
   draw(t, doc, held, on) {
     const pad = on.width < 700 ? 24 : 40,
       room = Math.min(WIDE, on.width - 2 * pad),
       { front, phase } = held,
-      head = headOf(front, phase),
-      its = { ...on, t, doc, front, phase, room, stacks: room < STACKS, head },
-      lines = (name) => linesUnder(held.body, name),
-      [lead, ...small] = storiesOn(front, phase),
-      isPast = phase === "past";
-    const away = lines(AWAY),
-      tries = isPast ? [] : lines("Worth trying now"),
-      reads = isPast ? [] : lines("When you have a few minutes"),
-      plans = isPast ? [] : lines("What I'd do tomorrow");
+      isPast = phase === "past",
+      lines = (name) => (isPast ? [] : linesUnder(held.body, name)),
+      away = held.away === "gone" ? [] : lines(AWAY).map((one, i) => ({ ...one, picture: front.away?.pictures?.[i] })),
+      isBack = away.length > 0 && held.away === "leads", // You're just back, so that's what the page is about, and the day comes after it.
+      { lead, small } = storiesOn(front, phase, isBack ? away.map(({ link }) => link).filter(Boolean) : []),
+      head = isBack ? headOfAway(away[0]) : headOf(front, phase),
+      its = { ...on, t, doc, front, phase, room, stacks: room < STACKS, head, lead, isBack },
+      stories = isBack ? [lead, ...small].filter(Boolean).slice(0, SMALL) : small,
+      isMore = !isPast && front.went.length > stories.length + (lead && !isBack ? 1 : 0);
+    const tries = lines("Worth trying now"),
+      reads = lines("When you have a few minutes"),
+      plans = lines("What I'd do tomorrow"),
+      tips = lines(TIP);
     const parts = {
-      lead: lead &&
-        !(head.of === lead.id && !lead.picture) && {
+      lead: !isBack &&
+        lead &&
+        !(head.of === lead.id && !seenOf(lead.picture)) && {
           // With no picture the headline has said all of it.
           guess: 640,
-          pictures: lead.picture ? this.srcs(t, lead.picture) : [],
+          pictures: this.srcs(t, seenOf(lead.picture)),
           el: () => this.lead(its, lead),
         },
-      stories: list(small) && {
+      stories: (stories.length > 0 || isMore) && {
         guess: 280,
-        pictures: small.flatMap(({ picture }) => (picture ? [this.src(t, picture.small ?? picture)] : [])),
-        el: () => this.small(its, small),
+        pictures: this.smallSrcs(t, stories),
+        el: () => this.stories(its, stories, isMore),
       },
+      away: away.length > 0 &&
+        !isBack && { guess: 150, el: () => this.lines(its, this.awayName(front), "away", away, away.length) },
       decided: !isPast &&
         on.decided?.made.length + on.decided?.yours > 0 && { guess: 150, el: () => this.decided(its, on.decided) },
-      hours: front.went.length > 0 && { guess: 130, el: () => this.hours(its) },
+      hours: isPast && front.went.length > 0 && { guess: 130, el: () => this.hours(its) },
       try: list(tries) && { guess: 160, el: () => this.tries(its, tries) },
       read: list(reads) && { guess: 90, el: () => this.lines(its, "When you have a few minutes", "read", reads) },
       tomorrow: list(plans) && { guess: 90, el: () => this.lines(its, "Tomorrow", "tomorrow", plans) },
@@ -242,7 +305,7 @@ export class TodayFront {
             ? this.lines(its, "First today", "first", [front.before.next])
             : this.tries(its, [front.before.next], "First today", "front-first"),
       },
-      way: !isPast && list(front.working) && { guess: 160, el: () => this.way(its) },
+      way: !isPast && list(front.working) && { guess: 160, el: (isAlone) => this.way(its, isAlone) },
     };
     const rows = ORDER[phase]
       .map((names) => [names].flat().filter((name) => parts[name]))
@@ -253,7 +316,7 @@ export class TodayFront {
         pictures: names.flatMap((name) => parts[name].pictures ?? []),
         el: () =>
           names.length === 1
-            ? parts[names[0]].el()
+            ? parts[names[0]].el(true)
             : (its.stacks
                 ? v_flex().gap(PART)
                 : h_flex()
@@ -269,21 +332,30 @@ export class TodayFront {
                 ),
               ),
       }));
-    const before = front.before?.title && {
-      id: "before",
-      guess: 150,
-      pictures: front.before.picture ? [this.src(t, front.before.picture)] : [],
-      el: () => this.before(its, front.before),
-    };
+    // The date leads to the day before too, so its own part is for the morning, when that's news, and for a day with nothing in it yet.
+    const before = front.before?.title &&
+      (phase === "morning" || !front.went.length) && {
+        id: "before",
+        guess: 150,
+        pictures: this.smallSrcs(t, [front.before]),
+        el: () => this.before(its, front.before),
+      };
     this.order = [
-      { id: "head", guess: 220, pictures: [], el: () => this.head(its, held.title) },
-      ...(away.length ? [{ id: "away", guess: 150, pictures: [], el: () => this.lines(its, AWAY, "away", away) }] : []),
+      { id: "head", guess: 220, pictures: [], el: () => this.head(its, isBack ? this.awayName(front) : null) },
+      ...(isBack ? this.back(its, away) : []),
       ...rows,
       ...(before ? [before] : []),
+      ...(tips.length ? [{ id: "tip", guess: 120, pictures: [], el: () => this.tip(its, tips) }] : []),
     ];
     for (const [i, one] of this.order.entries()) {
       const had = this.order[i - 1]?.id;
-      one.gap = !i ? 0 : had === "lead" && one.id === "stories" ? CLOSE : had === "stories" ? APART : PART;
+      one.gap = !i
+        ? 0
+        : (had === "lead" && one.id === "stories") || (had === "back" && one.id === "back-more")
+          ? CLOSE
+          : had === "stories"
+            ? APART
+            : PART;
     }
     this.near(on.y, on.height);
     return div()
@@ -311,15 +383,14 @@ export class TodayFront {
 
   // ---- its parts
 
-  head(on, title) {
-    const { t, front, phase, room, home, head, waiting } = on,
+  // `name` is what it's about where that isn't the day.
+  head(on, name) {
+    const { t, front, phase, room, home, head, lead, waiting, dates } = on,
       { title: words, under } = head,
-      [lead] = storiesOn(front, phase),
-      isStory = Boolean(head.of),
+      goes = head.of ? lead : head.link ? { link: head.link } : null,
       most = room >= 900 ? typeSize.front : room >= 640 ? typeSize.frontNarrow : typeSize.title,
       big = textEm(words) > 40 ? Math.round(most * 0.75) : most, // A long one is set smaller, so it stays a headline and not the page.
       small = most >= typeSize.frontNarrow ? typeSize.intro : typeSize.summary,
-      says = isStory && !lead.picture ? [lead.says, under].filter(Boolean).join(" ") : under,
       // Home counts a stuck agent too, which the file knows nothing of, so the number is Home's own.
       waits =
         phase === "past"
@@ -331,11 +402,8 @@ export class TodayFront {
               : "";
     return v_flex()
       .child(
-        h_flex()
-          .items_center()
-          .justify_between()
-          .gap(16)
-          .child(named(t, title.replace(/^Today, /, "")))
+        (room < datesPx(room) + 190 ? v_flex().gap(12) : h_flex().items_center().justify_between().gap(16))
+          .child(h_flex().flex_none().child(dates))
           .children(
             waits
               ? [
@@ -354,48 +422,44 @@ export class TodayFront {
               : [],
           ),
       )
+      .children(name && name !== words ? [named(t, name).pt(28)] : [])
       .child(
         div()
-          .pt((most >= 52 ? 20 : 14) - 6)
+          .pt((name ? 8 : most >= 52 ? 24 : 18) - 6)
           .child(
             evenly(
-              isStory ? this.words(on, "front-headline", lead, div().self_start()) : div().py(6),
-              within(words, big, Math.min(room, big * 18), 3),
+              goes ? this.words(on, "front-headline", goes, div().self_start()) : div().py(6),
+              within(words, big, Math.min(room, big * 18), 4),
               big,
               Math.min(room, big * 18),
             ).text_color(t.foreground),
           ),
       )
-      .when(Boolean(says), (el) =>
-        el.child(
-          said(t, within(says, small, Math.min(640, room), 3), small)
-            .pt(8)
-            .max_w(640),
-        ),
-      );
+      .when(under.length > 0, (el) => el.child(said(t, underOf(under), small).pt(8).max_w(640)));
   }
 
   src(t, picture) {
     return !isDark(t) && picture.light ? picture.light : picture.src;
   }
   srcs(t, picture) {
-    return [picture.was, this.src(t, picture)].filter(Boolean);
+    return picture ? [picture.was, this.src(t, picture)].filter(Boolean) : [];
   }
-  // A picture `wide` by `high`: as much of its top as fits, or all of it on a ground of its own where it's too small to fill that.
+  smallSrcs(t, stories) {
+    return stories.flatMap(({ picture }) => (seenOf(picture, true) ? [this.src(t, seenOf(picture, true))] : []));
+  }
+  // A picture `wide` by `high`: as much of its top as fits, and never less than its whole width, or all of it on a ground of its own where it's too small to
+  // fill that.
   picture({ t, doc, picture, copy, enlarge, arrived, cx }, id, its, title, wide, high, isSmall = true) {
     const src = this.src(t, its),
       found = this.asked.has(src) ? picture(src, doc, cx) : null,
       size = found?.size ?? (its.size && { width: its.size[0], height: its.size[1] });
     // Only the first read has `loading`. Keep the text in place while a missing picture is checked again.
     if (found && !found.path && !found.loading) return null;
-    const fills = !size || size.width >= wide * 0.85,
-      scale = !size
-        ? 1
-        : fills
-          ? Math.max(wide / size.width, high / size.height)
-          : Math.min(1, (wide - 48) / size.width, (high - 48) / size.height),
+    const fills = !size || (size.width >= wide * 0.85 && (size.height * wide) / size.width >= high - 1),
+      scale = !size ? 1 : fills ? wide / size.width : Math.min(1, (wide - 48) / size.width, (high - 48) / size.height),
       [w, h] = size ? [Math.round(size.width * scale), Math.round(size.height * scale)] : [wide, high],
       down = fills ? 0 : Math.round((high - h) / 2),
+      foot = Math.round(Math.min(FADE, high * 0.25)),
       ground = its.ground?.[isDark(t) ? "dark" : "light"] ?? t.selected,
       key = `front-picture-${id}`;
     const box = div()
@@ -410,196 +474,292 @@ export class TodayFront {
     // A small one is drawn from a copy near its size: a whole screenshot costs the graphics card as much at 200px as at full size.
     const drawn = found?.path && (isSmall ? copy(found.path, size, w, h, cx) : found.path);
     if (!drawn) return box.child(pictureBlock(t, key, wide, high, Boolean(found?.slow)));
-    return box
-      .cursor_pointer()
-      .when(enlarge.away === key, (el) => el.opacity(0)) // It's on its way out of here or back, and would be there twice.
-      .on_mouse_down("left", (e) =>
-        enlarge.from(e.bounds, { left: Math.round((wide - w) / 2), top: down, width: w, height: h }),
-      )
-      .on_click((_e, cx) => enlarge.open({ path: found.path, size, alt: title, id: key, src }, doc, cx))
-      .child(
-        loadedIn(
-          div()
-            .absolute()
-            .left(Math.round((wide - w) / 2))
-            .top(down),
-          `${key}-in`,
-          arrived(src),
-        ).child(
-          image(drawn)
-            .w(w)
-            .h(h)
-            .when(!fills, (el) => el.rounded(lookOf(t).corner)),
-        ),
-      )
-      .children(cornersOver(t))
-      .child(boxEdge(t));
+    return (
+      box
+        .cursor_pointer()
+        .when(enlarge.away === key, (el) => el.opacity(0)) // It's on its way out of here or back, and would be there twice.
+        .on_mouse_down("left", (e) =>
+          enlarge.from(e.bounds, { left: Math.round((wide - w) / 2), top: down, width: w, height: h }),
+        )
+        .on_click((_e, cx) => enlarge.open({ path: found.path, size, alt: title, id: key, src }, doc, cx))
+        .child(
+          loadedIn(
+            div()
+              .absolute()
+              .left(Math.round((wide - w) / 2))
+              .top(down),
+            `${key}-in`,
+            arrived(src),
+          ).child(
+            image(drawn)
+              .w(w)
+              .h(h)
+              .when(!fills, (el) => el.rounded(lookOf(t).corner)),
+          ),
+        )
+        .children(cornersOver(t))
+        .child(boxEdge(t))
+        // One that goes on under its edge fades out there, so it reads as more to see and not as cut in half.
+        .children(
+          fills && h > high + 2
+            ? [
+                div()
+                  .absolute()
+                  .left(0)
+                  .bottom(0)
+                  .w(wide)
+                  .h(foot)
+                  .child(
+                    paint(
+                      pathOf([{ x: 0, y: 0, w: wide, h: foot, r: 0 }]),
+                      fades(strong(t.background, 0), t.background),
+                    ),
+                  ),
+              ]
+            : [],
+        )
+    );
   }
   // A story's words, which lead to its doc, or to its place in Activity where it has none.
   words({ t, doc, follow, story }, id, one, el) {
-    const goes = one.link ? follow(one.link, doc) : (cx) => story(one.id, cx);
-    return el
-      .id(id)
+    const goes = one.link ? follow(one.link, doc) : (cx) => story(one.id, cx),
+      set = el.id(id).py(6);
+    if (!one.link && !one.id) return set; // A line of HQ's that leads nowhere.
+    return set
       .mx(-8)
       .px(8)
-      .py(6)
       .rounded(lookOf(t).corner)
       .cursor_pointer()
       .map(lights(t, id))
       .on_click((_e, cx) => goes(cx));
   }
-  lead(on, one) {
+  // The first story: its picture as wide as the page, with its words under it unless the headline has them.
+  lead(on, one, id = "lead") {
     const { t, room, height, pair, head } = on,
-      { picture } = one,
-      size = picture?.size ?? [16, 9],
-      highAt = (wide) => Math.round((wide * size[1]) / size[0]),
+      picture = seenOf(one.picture),
+      [across, down] = picture?.size ?? [16, 9],
       most = Math.max(260, Math.min(600, height - ABOVE)),
-      // Where the window is too short for all of it, it takes two of the three columns, with its words in the third.
-      isBeside = Boolean(picture) && room >= THIRDS && highAt(room) > most,
-      wide = isBeside ? 2 * third(room) + COLUMN_GAP : room,
-      high = Math.min(isBeside ? Math.max(most, 400) : most, highAt(wide)),
+      isSmall = across < room * 0.85, // It's shown at its own size, with as much room over it as beside the next.
+      high = Math.min(most, isSmall ? Math.max(down + 64, 200) : Math.round((room * down) / across)),
+      // One you drag or play is of use only when all of it shows, so it's as wide as its height leaves it, or drawn like any other where that's too narrow.
+      whole = Math.min(room, Math.max(480, Math.round((most * across) / down))),
       own =
-        picture && (picture.was || isVideo(picture.src)) && this.srcs(t, picture).every((src) => this.asked.has(src)),
-      // One you drag or play is of use only when all of it shows, so it's as wide as its height leaves it.
-      shown = own
-        ? pair(picture, isBeside ? wide : Math.min(room, Math.max(480, Math.round((most * size[0]) / size[1]))))
-        : null,
-      drawn = shown ?? (picture && this.picture(on, "lead", picture, one.title, wide, high, false)),
-      isTold = head.of === one.id, // The headline has its title.
-      column = drawn && isBeside ? third(room) : Math.min(room, 720),
-      storySize = room >= 640 ? typeSize.story : typeSize.storyNarrow;
-    if (drawn && !shown) on.filled({ wide, high });
-    if (isTold && !one.says) return shown ? div().my(-12).child(shown) : (drawn ?? div());
+        picture &&
+        (isVideo(picture.src) || (picture.was && whole >= room * 0.75)) &&
+        this.srcs(t, picture).every((src) => this.asked.has(src)),
+      shown = own ? pair(picture, whole, id) : null,
+      drawn = shown
+        ? div().flex_none().my(-12).child(shown) // A doc's own part brings the room it has between two others.
+        : picture && this.picture(on, id, picture, one.title, room, high, false),
+      storySize = room >= 640 ? typeSize.story : typeSize.storyNarrow,
+      column = Math.min(room, 720);
+    if (drawn && !shown) on.filled({ wide: room, high }, id);
+    if (head.of === one.id) return drawn ?? div();
     // With nothing to show, its words are what's large.
-    const seen = shown ? div().flex_none().my(-12).child(shown) : drawn; // A doc's own part brings the room it has between two others.
-    return (drawn && isBeside ? h_flex().items_start().gap(COLUMN_GAP) : v_flex().gap(12))
-      .children(seen ? [seen] : [div().w_full().h(1).bg(lookOf(t).rule)])
+    return v_flex()
+      .gap(12)
+      .children(drawn ? [drawn] : [div().w_full().h(1).bg(lookOf(t).rule)])
       .child(
         this.words(
           on,
-          "front-story-lead",
+          `front-story-${id}`,
           one,
           v_flex()
             .gap(drawn ? 4 : 10)
             .max_w(column)
-            .when(!(drawn && isBeside), (el) => el.self_start())
-            .when(Boolean(drawn && isBeside), (el) => el.flex_1().min_w(0).mt(-6))
-            .children(
-              isTold
-                ? []
-                : [
-                    drawn
-                      ? div()
-                          .text_size(typeSize.feature)
-                          .line_height(1.3)
-                          .map(textStyle.title)
-                          .text_color(t.foreground)
-                          .child(set(within(one.title, typeSize.feature, column, isBeside ? 4 : 2)))
-                      : titled(div(), storySize)
-                          .text_color(t.foreground)
-                          .child(set(within(one.title, storySize, column, 3))),
-                  ],
+            .self_start()
+            .child(
+              drawn
+                ? div()
+                    .text_size(typeSize.feature)
+                    .line_height(1.3)
+                    .map(textStyle.title)
+                    .text_color(t.foreground)
+                    .child(set(within(one.title, typeSize.feature, column, 2)))
+                : titled(div(), storySize)
+                    .text_color(t.foreground)
+                    .child(set(within(one.title, storySize, column, 3))),
             )
             .children(one.says ? [said(t, one.says)] : []),
         ),
       );
   }
-  small(on, stories) {
-    const { t, room, stacks } = on,
-      gap = room < 800 ? 16 : COLUMN_GAP,
-      wide = stacks ? 132 : room < THIRDS ? Math.floor((room - gap * 2) / 3) : third(room),
-      high = Math.round(wide * SHAPE);
-    const drawn = stories.map((one, i) => {
-      const its = one.picture?.small ?? one.picture;
-      return its && !isVideo(its.src) ? this.picture(on, `${i}`, its, one.title, wide, high) : null;
-    });
-    const some = drawn.some(Boolean);
-    const words = (one, i, isSet, some) =>
-      this.words(
-        on,
-        `front-story-${i}`,
-        one,
-        v_flex()
-          .gap(isSet ? 8 : 2)
-          .children(
-            isSet && some
-              ? []
-              : [
-                  isSet
-                    ? titled(div(), typeSize.feature)
-                        .text_color(t.foreground)
-                        .child(set(within(one.title, typeSize.feature, wide, 4)))
-                    : div()
-                        .text_size(typeSize.summary)
-                        .line_height(1.4)
-                        .map(textStyle.name)
-                        .text_color(t.foreground)
-                        .child(set(within(one.title, typeSize.summary, stacks ? room - 148 : wide, 3))),
-                ],
-          )
-          .children(
-            one.says ? [said(t, within(one.says, typeSize.lead, stacks ? room - 148 : wide, 2), typeSize.lead)] : [],
-          ),
+  // The stories after it, and where the rest of the day is. The number is said here unless the headline or the night's has one.
+  stories(on, stories, isMore) {
+    const { t, front, head, phase, activity } = on,
+      slept = sleptSays(front, phase),
+      isSaid =
+        head.counts || (slept && (head.title === slept || (head.under.length && underOf(head.under).includes(slept))));
+    return v_flex()
+      .gap(20)
+      .children(stories.length ? [this.small(on, stories)] : [])
+      .children(
+        isMore
+          ? [
+              hung(
+                textButton(
+                  "front-all",
+                  isSaid ? "See all of today in Activity" : `All ${front.went.length} that went live today`,
+                  t,
+                  activity,
+                  null,
+                  true,
+                ),
+              ).self_start(),
+            ]
+          : [],
       );
+  }
+  // Some stories, those with a picture in rows of their own and never beside an empty place: two share the page's width, three have a third each, and
+  // beside a lone one stand those told in words.
+  small(on, stories, id = "") {
+    const { room, stacks } = on,
+      gap = room < 800 ? 16 : COLUMN_GAP,
+      shares = (n) => Math.floor((room - (n - 1) * gap) / n);
+    const all = stories.map((one, i) => ({ one, key: `${id}${i}`, its: this.shownSmall(on, one) })),
+      seen = all.filter(({ its }) => its),
+      told = all.filter(({ its }) => !its),
+      isSet = !seen.length && !on.isBack; // Set large only where no picture is what's seen first, so all in a row are of one kind.
+    const drawn = ({ one, key, its }, wide) =>
+        this.picture(on, key, its, one.title, wide, Math.round(wide * SHAPE)) ?? div(),
+      words = ({ one, key }, wide, isSet) => this.smallWords(on, key, one, wide, isSet);
     if (stacks)
       return v_flex()
         .gap(16)
         .children(
-          stories.map((one, i) =>
+          seen.map((one) =>
             h_flex()
               .items_start()
               .gap(16)
-              .children(drawn[i] ? [drawn[i]] : [])
+              .child(drawn(one, 132))
               .child(
                 div()
                   .flex_1()
                   .min_w(0)
-                  .child(words(one, i, false)),
+                  .child(words(one, room - 148, false)),
               ),
           ),
-        );
-    return h_flex()
-      .items_start()
-      .gap(gap)
-      .children(
-        stories.map((one, i) =>
-          v_flex()
-            .w(wide)
-            .flex_none()
-            .gap(8)
-            // Where the ones beside it have a picture, one with none has its title on a quiet ground of that size, so the row keeps its shape.
-            .children(drawn[i] ? [drawn[i]] : some ? [this.plate(on, one, i, wide, high)] : [])
-            .children(some && !drawn[i] && !one.says ? [] : [words(one, i, !drawn[i], some)]),
-        ),
-      );
-  }
-
-  plate(on, one, i, wide, high) {
-    const { t, doc, follow, story } = on;
+        )
+        .children(told.map((one) => words(one, room, isSet)));
+    const columns = (some, wide, draws) =>
+      h_flex()
+        .items_start()
+        .gap(gap)
+        .children(some.map((one) => v_flex().w(wide).flex_none().gap(8).children(draws(one))));
+    const wide = shares(seen.length || 1),
+      set = told.length === 1 ? Math.min(room, 720) : shares(told.length || 1);
     return v_flex()
-      .id(`front-plate-${i}`)
-      .w(wide)
-      .h(high)
-      .flex_none()
-      .justify_end()
-      .p(16)
-      .rounded(lookOf(t).box)
-      .bg(mix(t.background, t.foreground, 0.04))
-      .cursor_pointer()
-      .hover((s) => s.bg(mix(t.background, t.foreground, 0.07)))
-      .on_click((_e, cx) => (one.link ? follow(one.link, doc) : (cx) => story(one.id, cx))(cx))
-      .child(
-        titled(div(), typeSize.subheading)
-          .text_color(t.foreground)
-          .child(set(within(one.title, typeSize.subheading, wide - 32, 3))),
-      );
+      .gap(CLOSE)
+      .children(
+        seen.length === 1
+          ? [
+              h_flex()
+                .items_center()
+                .gap(gap)
+                .child(drawn(seen[0], shares(2)))
+                .child(
+                  div()
+                    .flex_1()
+                    .min_w(0)
+                    .child(words(seen[0], shares(2), true)),
+                ),
+            ]
+          : seen.length
+            ? [columns(seen, wide, (one) => [drawn(one, wide), words(one, wide, false)])]
+            : [],
+      )
+      .children(told.length ? [columns(told, set, (one) => [words(one, set, isSet)])] : []);
+  }
+  // The picture a story has when it's small, or null for none, also once it turns out to be gone.
+  shownSmall({ t, doc, picture, cx }, one) {
+    const its = seenOf(one.picture, true),
+      src = its && this.src(t, its),
+      found = its && this.asked.has(src) ? picture(src, doc, cx) : null;
+    return !its || isVideo(its.src) || (found && !found.path && !found.loading) ? null : its;
+  }
+  // `isSet` is for one with no picture, whose words are what's seen. Of what you asked the answer is the news.
+  smallWords(on, key, one, wide, isSet) {
+    const { t } = on,
+      isAsked = Boolean(one.says) && (one.asked || /\?$/.test(one.title)),
+      [head, more] = isAsked ? [one.says, one.title] : [one.title, one.says],
+      quiet = (words, lines) => said(t, within(words, typeSize.lead, wide, lines), typeSize.lead);
+    return this.words(
+      on,
+      `front-story-${key}`,
+      one,
+      v_flex()
+        .gap(isSet ? 6 : 2)
+        .child(
+          isSet
+            ? titled(div(), typeSize.feature)
+                .text_color(t.foreground)
+                .child(set(within(head, typeSize.feature, wide, 4)))
+            : div()
+                .text_size(typeSize.summary)
+                .line_height(1.4)
+                .map(textStyle.name)
+                .text_color(t.foreground)
+                .child(set(within(head, typeSize.summary, wide, 3))),
+        )
+        .children(more ? [quiet(more, isAsked ? 3 : 2)] : []),
+    );
   }
 
-  // The day, hour by hour: a column for each, as tall as what went live in it.
-  hours({ t, front, phase, room, activity }) {
-    const hours = hoursOf(front.went),
+  // ---- while you were away
+
+  awayName({ away }) {
+    return away?.from ? `${AWAY}, ${awaySays(away)}` : AWAY;
+  }
+  // What it says once you're back: the headline has its first line, so here's that one's picture, then the others, those with a picture as stories.
+  back(on, away) {
+    const { t } = on,
+      [first, ...more] = away,
+      asStory = (one) => {
+        const { title, rest } = headlineOf(one.says);
+        return { title, says: rest, link: one.link, picture: one.picture };
+      },
+      seen = more.filter(({ picture }) => seenOf(picture, true)).slice(0, SMALL),
+      told = more.filter((one) => !seen.includes(one)),
+      picture = seenOf(first.picture),
+      its = { ...asStory(first), id: AWAY };
+    return [
+      ...(picture
+        ? [
+            {
+              id: "back",
+              guess: 600,
+              pictures: this.srcs(t, picture),
+              el: () => this.lead({ ...on, head: { of: AWAY } }, its, "back"),
+            },
+          ]
+        : []),
+      ...(more.length
+        ? [
+            {
+              id: "back-more",
+              guess: 200,
+              pictures: this.smallSrcs(t, seen),
+              el: () =>
+                v_flex()
+                  .gap(28)
+                  .children(seen.length ? [this.small(on, seen.map(asStory), "back-")] : [])
+                  .children(told.length ? [this.rows(on, "away", told)] : []),
+            },
+          ]
+        : []),
+      { id: "back-end", guess: 1, pictures: [], el: () => div().w_full().h(1).bg(lookOf(t).rule) },
+    ];
+  }
+
+  // A day that's over, hour by hour: a column for each, as tall as what went live in it.
+  // Only the hours anything happened in, with one on each side, so a day of six hours isn't three quarters empty.
+  hours({ t, front, room, head, activity }) {
+    const day = hoursOf(front.went),
+      isIn = ({ titles }) => titles.length > 0,
+      begins = Math.max(0, Math.min(day.findIndex(isIn) - 1, 24 - LEAST_HOURS)),
+      hours = day.slice(begins, Math.max(day.findLastIndex(isIn) + 2, begins + LEAST_HOURS)),
       live = front.went.length,
-      step = room / 24,
+      step = room / hours.length,
       thick = room < 640 ? 6 : 8, // Thin, so the strip is a quiet mark of the day under its stories, and not a block of green.
       slots = hours.map((_, i) => ({ x: Math.round(i * step), w: thick })),
       values = hours.map(({ titles }) => titles.length),
@@ -607,11 +767,8 @@ export class TodayFront {
       top = busiest(hours),
       at = this.pointed.over === "front-hours" ? this.pointed.at : null,
       on = at === null ? null : hours[at],
-      every = room < 640 ? 6 : 3,
-      last = values.findLastIndex(Boolean),
-      clock = this.at ? last + 1 : (new Date().getHours() - STARTS + 24) % 24,
-      now = phase === "past" ? 24 : Math.min(23, Math.max(clock, last)); // The rest of the day is empty since it hasn't been.
-    const total = `${live} went live${phase === "past" ? "" : " today"}`,
+      every = Math.max(1, Math.ceil(56 / step));
+    const total = head.counts ? "Hour by hour" : `${live} went live`,
       says = on
         ? on.titles.length
           ? `${hourOf(on.hour)}: ${on.titles[0][1]}${on.titles.length > 1 ? `, and ${on.titles.length - 1} more` : ""}`
@@ -655,18 +812,18 @@ export class TodayFront {
           .h(24)
           .children(
             hours.flatMap(({ hour }, i) =>
-              i !== now && (i % every || i > now - 2)
+              i % every
                 ? []
                 : [
                     div()
                       .absolute()
                       .top(7)
-                      .left(i === now ? Math.min(slots[i].x, room - 28) : slots[i].x)
+                      .left(slots[i].x)
                       .whitespace_nowrap()
                       .text_size(typeSize.small)
                       .line_height("16px")
-                      .text_color(i === now ? t.foreground : t.muted)
-                      .child(i === now ? "Now" : hourOf(hour)),
+                      .text_color(t.muted)
+                      .child(hourOf(hour)),
                   ],
             ),
           ),
@@ -775,88 +932,123 @@ export class TodayFront {
       );
   }
   // A few lines under a name. One with a link goes there.
-  lines(on, name, id, items) {
+  lines(on, name, id, items, most = 3) {
     return v_flex()
       .gap(8)
       .child(named(on.t, name))
-      .child(this.rows(on, id, items.slice(0, 3)));
+      .child(this.rows(on, id, items.slice(0, most)));
   }
-  rows({ t, doc, follow }, id, items) {
+  rows(on, id, items) {
     return v_flex()
       .gap(6)
+      .max_w(720) // As wide as a line is read at.
       .children(
-        items.map(({ says, link }, i) => {
-          const el = div().text_size(typeSize.summary).line_height(1.5).text_color(t.foreground),
-            key = `front-line-${id}-${i}`;
-          return (
-            link
-              ? el
-                  .id(key)
-                  .map(lightsWords(t, key, { x: 8, y: 3 }))
-                  .on_click((_e, cx) => follow(link, doc)(cx))
-              : el
-          ).child(set(says));
-        }),
+        items.map((one, i) =>
+          this.line(
+            on,
+            `front-line-${id}-${i}`,
+            one,
+            div().text_size(typeSize.summary).line_height(1.5).text_color(on.t.foreground),
+          ),
+        ),
       );
   }
-  way(on) {
+  line({ t, doc, follow }, key, { says, link }, el) {
+    return (
+      link
+        ? el
+            .id(key)
+            .map(lightsWords(t, key, { x: 8, y: 3 }))
+            .on_click((_e, cx) => follow(link, doc)(cx))
+        : el
+    ).child(set(says));
+  }
+  // The one thing its retro has for you, which ends the page: what to do, and under it why.
+  tip(on, tips) {
+    const { t } = on,
+      { title, rest } = headlineOf(tips[0].says),
+      // Written as one line its first sentence still is what's read first.
+      isOne = tips.length === 1 && rest,
+      first = isOne ? { ...tips[0], says: ended(title) } : tips[0],
+      more = isOne ? [{ says: rest, link: null }] : tips.slice(1);
+    return v_flex()
+      .gap(8)
+      .max_w(640)
+      .child(named(t, TIP))
+      .child(
+        this.line(on, "front-tip", first, div().text_size(typeSize.intro).line_height(1.45).text_color(t.foreground)),
+      )
+      .children(
+        more.map((one, i) =>
+          this.line(on, `front-tip-${i}`, one, div().text_size(typeSize.summary).line_height(1.5).text_color(t.muted)),
+        ),
+      );
+  }
+  // What's under way. Alone in its row it has two columns, so the titles have the page's width and not a third of it.
+  way(on, isAlone = false) {
     const { t, front, doc, follow, face, home, room, stacks } = on,
-      column = (stacks ? room : room < THIRDS ? (room - PART) / 2 : third(room)) - 26,
+      wide = isAlone && !stacks ? Math.floor((room - COLUMN_GAP) / 2) : null,
+      column = (wide ?? (stacks ? room : room < THIRDS ? (room - PART) / 2 : third(room))) - 26,
       more = front.under_way - front.working.length;
+    const all = front.working.map(({ title, by, link }, i) => {
+        const id = `front-way-${i}`,
+          app = by ? face(by) : null;
+        return h_flex()
+          .id(id)
+          .items_start()
+          .gap(12)
+          .when(wide !== null, (el) => el.w(wide))
+          .when(wide === null, (el) => el.mx(-8).px(8))
+          .py(5)
+          .rounded(lookOf(t).corner)
+          .cursor_pointer()
+          .map(lights(t, id))
+          .on_click((_e, cx) => (link ? follow(link, doc)(cx) : home(cx)))
+          .child(
+            div()
+              .size(14)
+              .mt(3)
+              .flex_none()
+              .flex()
+              .items_center()
+              .justify_center()
+              .child(app ? programMark(app, 14, t.muted) : div().size(5).rounded_full().bg(t.dim)),
+          )
+          .child(
+            div()
+              .flex_1()
+              .min_w(0)
+              .text_size(typeSize.summary)
+              .line_height(1.5)
+              .text_color(t.foreground)
+              .child(set(within(title, typeSize.summary, column, 2))),
+          );
+      }),
+      rows =
+        wide === null
+          ? all
+          : all.flatMap((one, i) =>
+              i % 2
+                ? []
+                : [
+                    h_flex()
+                      .items_start()
+                      .gap(COLUMN_GAP)
+                      .children(all.slice(i, i + 2)),
+                  ],
+            );
     return v_flex()
       .gap(8)
       .child(named(t, "On its way"))
-      .child(
-        v_flex().children(
-          front.working.map(({ title, by, link }, i) => {
-            const id = `front-way-${i}`,
-              app = by ? face(by) : null;
-            return h_flex()
-              .id(id)
-              .items_start()
-              .gap(12)
-              .mx(-8)
-              .px(8)
-              .py(5)
-              .rounded(lookOf(t).corner)
-              .cursor_pointer()
-              .map(lights(t, id))
-              .on_click((_e, cx) => (link ? follow(link, doc)(cx) : home(cx)))
-              .child(
-                div()
-                  .size(14)
-                  .mt(3)
-                  .flex_none()
-                  .flex()
-                  .items_center()
-                  .justify_center()
-                  .child(app ? programMark(app, 14, t.muted) : div().size(5).rounded_full().bg(t.dim)),
-              )
-              .child(
-                div()
-                  .flex_1()
-                  .min_w(0)
-                  .text_size(typeSize.summary)
-                  .line_height(1.5)
-                  .text_color(t.foreground)
-                  .child(set(within(title, typeSize.summary, column, 2))),
-              );
-          }),
-        ),
-      )
+      .child(v_flex().children(rows))
       .children(
-        more > 0
-          ? [
-              hung(textButton("front-way-more", `${more} more on Home`, t, home, null, true))
-                .self_start()
-                .text_color(t.muted),
-            ]
-          : [],
+        more > 0 ? [hung(textButton("front-way-more", `${more} more on Home`, t, home, null, true)).self_start()] : [],
       );
   }
   // The day before, as the start of its own page.
-  before(on, { day, title, picture }) {
+  before(on, { day, title, picture: whole }) {
     const { t, openDay, stacks, phase } = on,
+      picture = seenOf(whole, true),
       wide = stacks ? 132 : 208,
       its =
         picture && !isVideo(picture.src)

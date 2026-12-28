@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hush } from "../../shared/quiet.js";
+import { numbers } from "../../parts/tc-parts/made-up-numbers.js";
 import { keepRows } from "../../test/kept-rows.mjs";
 import {
   host,
@@ -158,6 +159,92 @@ const lines = (page) =>
   findAll(page.at("activity-list"), (n) => /^line-/.test(n.elementId ?? ""))
     .slice(1, -1)
     .map((line) => text(line).trim());
+
+for (const [name, page, method, id] of [
+  ["Docs list", "docs", "list", "docs-list"],
+  ["Activity", "activity", "logPage", "activity-list"],
+  ["Analytics", "analytics", "numbersPage", "analytics"],
+  ["open report", "activity", "logPage", "entry-c-body"],
+]) {
+  test(`${name} stays behind a picture through zoom and drag and draws afresh on close`, async () => {
+    const { docs, cx, draw, click, home } = await open();
+    docs.showPage(page, cx);
+    if (name === "open report") {
+      writeFileSync(join(home, ".local/state/activity/reports/2026-12-19-c.md"), "More words.\n\n".repeat(18));
+      await click("entry-c");
+      await click("entry-c-report");
+      assert.ok(docs.activity.place().report);
+    }
+    assert.ok(find(draw(), id), id);
+    docs.openImage({ path: "docs-images/a.png", size: { width: 2400, height: 1600 } });
+    const picture = draw();
+    assert.ok(find(picture, id));
+    const stage = find(picture, "zoomed").handlers;
+    const original = docs[method];
+    let draws = 0;
+    docs[method] = function (...args) {
+      draws++;
+      return original.apply(this, args);
+    };
+    const at = { local_position: { x: 700, y: 500 } };
+    stage.on_scroll_wheel({ ...at, delta: { x: 0, y: 300 } }, cx);
+    const zoom = docs.zoomed.shown();
+    assert.ok(zoom.scale > docs.zoomed.fit().scale);
+    draw();
+    stage["on_mouse_down left"](at, cx);
+    for (let step = 1; step <= 4; step++) {
+      stage.on_window_mouse_move({ pressed_button: "left", local_position: { x: 700 - step * 10, y: 500 } }, cx);
+      draw();
+    }
+    assert.equal(docs.zoomed.shown().x, zoom.x - 40);
+    assert.equal(draws, 0);
+    docs.closeImage();
+    assert.ok(find(draw(), id));
+    assert.equal(draws, 1);
+  });
+}
+
+test("Activity hears the pointer again only after the picture closes", async () => {
+  const { docs, cx, at } = await open();
+  docs.showPage("activity", cx);
+  const list = at("activity-list");
+  docs.openImage({ path: "docs-images/a.png", size: { width: 800, height: 400 } });
+  for (const row of [list, at("activity-list")]) row.handlers.on_hover(true, cx);
+  assert.equal(docs.activity.pointed, false);
+  docs.closeImage();
+  at("activity-list").handlers.on_hover(true, cx);
+  assert.equal(docs.activity.pointed, true);
+});
+
+test("dragging a picture over an open report does not select its title", async () => {
+  const { docs, cx, at, click } = await open();
+  docs.showPage("activity", cx);
+  await click("entry-c");
+  at("entry-c").handlers["on_mouse_down left"]({ position: { x: 10, y: 5 } }, cx);
+  docs.openImage({ path: "docs-images/a.png", size: { width: 800, height: 400 } });
+  const move = () => at("entry-c").handlers.on_mouse_move({ position: { x: 90, y: 6 }, pressed_button: "left" }, cx);
+  move();
+  assert.equal(docs.activity.pressed.swept, false);
+  docs.closeImage();
+  move();
+  assert.equal(docs.activity.pressed.swept, true);
+});
+
+test("a picture closes the Analytics chat card and keeps the charts quiet until it closes", async () => {
+  const { docs, cx, at, draw } = await open();
+  docs.showPage("analytics", cx);
+  const { analytics } = docs;
+  analytics.spans.set("week", numbers(Date.now()));
+  Object.assign(analytics.cards, { on: "who-hq-", warm: true, up: true });
+  assert.match(text(draw()), /5 chats, by when each began/);
+  docs.openImage({ path: "docs-images/a.png", size: { width: 800, height: 400 } });
+  at("usage-days-day-4").handlers.on_hover(true, cx);
+  assert.equal(analytics.cards.on, null);
+  assert.equal(analytics.pointed.at, null);
+  docs.closeImage();
+  at("usage-days-day-4").handlers.on_hover(true, cx);
+  assert.equal(analytics.pointed.at, 4);
+});
 
 test("Activity has one day whole, with the day before a press away under it", async () => {
   const page = await open(SOME, { today: true });

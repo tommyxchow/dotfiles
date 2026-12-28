@@ -18,7 +18,7 @@ import {
 } from "../herdr-app/shared/markdown.js";
 import { headlineOf } from "../herdr-app/shared/stories.js";
 import { address } from "./today.mjs";
-import { TOLD, linesUnder, minutesIn } from "../herdr-app/shared/today-front.js";
+import { AWAY, TOLD, linesUnder, minutesIn, seenOf, sentencesIn } from "../herdr-app/shared/today-front.js";
 
 const DRAWS = /\.(?:png|jpe?g|gif|webp)$/i,
   CARD_BEFORE = 24 * 3_600_000,
@@ -130,13 +130,14 @@ const linkOf = (story, docs) =>
     .map((link) => fileOf(link) && /\.md$/i.test(fileOf(link)) && onPage(docs, fileOf(link)))
     .find(Boolean) || null;
 const asTold = ({ story, picture }, docs) => {
-  const says = cutTo(headlineOf(story.says).title, SAYS),
+  const says = sentencesIn(headlineOf(story.says).title, SAYS),
     link = linkOf(story, docs);
   return {
     id: story.id,
     at: story.at,
     title: story.title,
-    ...(says && { says: /[.!?…]$/.test(says) ? says : `${says}.` }),
+    ...(says && { says }),
+    ...(story.asks.some(({ title }) => title === story.title) && { asked: true }), // Your own words, since what came of it says too little alone.
     ...(link && { link }),
     ...(picture && { picture }),
   };
@@ -171,16 +172,34 @@ export function frontOf({ stories, shipped, working, waits, slept, began, before
   };
 }
 
+// Of "While you were away" in the page: when that was, and the picture of each line that has one, by its place in the part. It's the line's own, or
+// the first in what it links to. Its words are read from the page itself.
+export function awayOf(text, away, docs) {
+  const lines = linesUnder(text, AWAY),
+    on = path.join(docs, "today/plan.md").replaceAll("\\", "/"),
+    fileAt = (link) => (link && fileOf(link) ? resolvePath(fileOf(link), on) : null),
+    pictures = {};
+  for (const [i, { link, picture }] of lines.entries()) {
+    const file = fileAt(link),
+      own = fileAt(picture),
+      its =
+        (own && shown(docs, own)) ||
+        (file && (/\.md$/i.test(file) ? onPage(docs, file) && firstIn(docs, file) : shown(docs, file)));
+    if (its) pictures[i] = its;
+  }
+  return lines.length ? { ...away, pictures } : null;
+}
+
 // What a page that's over leaves for the next day's: which day it was, its headline, its first picture, and what HQ would do the day after.
 export function beforeFrom(text, front, day, headline) {
   const [next] = linesUnder(text, "What I'd do tomorrow"),
-    lead = front?.stories.find(({ picture }) => picture),
+    lead = front?.stories.find(({ picture }) => seenOf(picture, true)),
     title = headline ?? front?.stories[0]?.title;
   if (!title && !next) return null;
   return {
     day,
     ...(title && { title }),
-    ...(lead && { picture: lead.picture.small ?? lead.picture }),
+    ...(lead && { picture: seenOf(lead.picture, true) }),
     ...(next && { next }),
   };
 }

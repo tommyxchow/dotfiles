@@ -84,7 +84,12 @@ case "$*" in
   *-p*claude-opus-9-9*) echo "There's an issue with the selected model (claude-opus-9-9). It may not exist"; exit 1 ;;
   *-p*) echo "tried on ${CLAUDE_CONFIG_DIR:-main} $*" >>"$FAKE/log"; echo ok; exit 0 ;;
 esac
-[ "$1" = agents ] && jq -n --arg n "$(cat "$FAKE/name")" '[{pid: 20, name: $n, sessionId: "abc-1"}]'
+if [ "$1" = agents ]; then
+  case "$CLAUDE_CONFIG_DIR" in
+    *.claude2) echo '[{"pid":21,"sessionId":"abc-3"}]' ;;
+    *) jq -n --arg n "$(cat "$FAKE/name")" '[{pid: 20, name: $n, sessionId: "abc-1"}]' ;;
+  esac
+fi
 EOF
 fake "$tmp/bin/opencode" <<'EOF'
 #!/bin/bash
@@ -281,7 +286,7 @@ fresh; echo 20 >"$tmp/shell"; : >"$tmp/nosend"; now claude "claude --name hq /hq
 
 # --unlist, on a home where process 60 is connected to the list.
 mkdir -p "$HOME/.claude/projects/app"; echo '{"type":"agent-name","agentName":"nav-links","sessionId":"abc-2"}' >"$HOME/.claude/projects/app/abc-2.jsonl"
-mkdir -p "$HOME/.claude/sessions"; echo '{"bridgeSessionId": "session_1"}' >"$HOME/.claude/sessions/60.json"
+mkdir -p "$HOME/.claude/sessions"; echo '{"sessionId":"abc-2","bridgeSessionId":"session_1"}' >"$HOME/.claude/sessions/60.json"
 unlist() { said=$(bash "$tmp/hq/quit.sh" --unlist "$1"); code=$?; }
 fresh; echo 60 >"$tmp/new"; unlist abc-1
 [ "$code" = 1 ] && ! grep -q '^run' "$tmp/log" || fail "a session that still runs isn't opened a second time: $said"
@@ -299,15 +304,21 @@ fake "$tmp/hq/run-as.mjs" <<'EOF'
 EOF
 on() { printf '{"attachment":{"type":"credential_org","organizationUuid":"%s"},"type":"attachment"}\n' "$@" >>"$HOME/.claude/projects/app/abc-2.jsonl"; }
 on org-1 org-2
+mkdir -p "$HOME/.claude2/sessions"
+mv "$HOME/.claude/sessions/60.json" "$HOME/.claude2/sessions/"
+fresh; echo 60 >"$tmp/new"; unlist abc-3
+[ "$code" = 1 ] && ! grep -q '^run' "$tmp/log" || fail "a session still running on the second account isn't reopened: $said"
 fresh; echo 60 >"$tmp/new"; CLAUDE_CONFIG_DIR="" unlist abc-2
 [ "$code $said" = "0 unlisted" ] && grep -q '^run-as .*[/\\].claude2 .*run-as.mjs --bg --json --no-parent --no-notify .*claude --resume abc-2 ' "$tmp/log" && ! grep -q '^run ' "$tmp/log" ||
   fail "one of the second account is resumed on that account: $code $said $(cat "$tmp/log")"
 on org-1
+mv "$HOME/.claude2/sessions/60.json" "$HOME/.claude/sessions/"
 fresh; echo 60 >"$tmp/new"; CLAUDE_CONFIG_DIR="$HOME/.claude2" unlist abc-2
 [ "$code $said" = "0 unlisted" ] && grep -q '^run .*claude --resume abc-2 ' "$tmp/log" && ! grep -q '^run-as' "$tmp/log" ||
   fail "and one that moved to the main one there, whatever account HQ is on: $code $said $(cat "$tmp/log")"
 fresh; echo 60 >"$tmp/new"; echo "half a thought" >"$tmp/typed"; unlist abc-2
 [ "$code" = 1 ] && ! grep -q '^kill\|^rm' "$tmp/log" || fail "one someone typed in stays open: $said $(cat "$tmp/log")"
+echo '{"sessionId":"abc-4","bridgeSessionId":"old"}' >"$HOME/.claude/sessions/61.json"
 fresh; echo 61 >"$tmp/new"; unlist abc-2
 [ "$code" = 1 ] && grep -qx 'kill t2' "$tmp/log" && [ "$(grep -c '^run' "$tmp/log")" = 1 ] || fail "one that never connects is ended, with no second helper: $said"
 

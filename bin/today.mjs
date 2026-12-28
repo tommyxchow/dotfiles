@@ -12,9 +12,9 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { dayOf } from "../herdr-app/shared/activity.js";
-import { literal, plain } from "../herdr-app/shared/markdown.js";
+import { imagesIn, literal, plain } from "../herdr-app/shared/markdown.js";
 import { headlineOf } from "../herdr-app/shared/stories.js";
-import { AWAY, STARTS, TOLD, frontIn, withFront, withoutFront } from "../herdr-app/shared/today-front.js";
+import { AWAY, STARTS, TIP, TOLD, frontIn, withFront, withoutFront } from "../herdr-app/shared/today-front.js";
 import { cut } from "../herdr-app/mods/tc-side/summary.mjs";
 
 export const PAGE = "today/plan.md"; // In ~/docs.
@@ -27,7 +27,7 @@ export const dayFrom = (now) => new Date(now - STARTS * HOUR).setHours(STARTS, 0
 // The parts in their order, what to try before what was done. HQ writes those with no `of`, and the others are filled in: at most `most`
 // lines, and then `where` the rest are.
 const PARTS = [
-  { name: AWAY },
+  { name: AWAY, lines: 7 }, // What to try now, what waits and what nobody checked, each with its picture where it looks different.
   { name: "Worth trying now" },
   { name: "Waits for you", of: "waits", most: 3, where: "wait in the Inbox" },
   { name: "Being worked on", of: "working", most: 4, where: "are on Home" },
@@ -35,6 +35,7 @@ const PARTS = [
   { name: "What I'd do tomorrow" },
   { name: "Went live", of: "live", most: TOLD - 1, where: "are in Activity" },
   { name: "Yesterday", of: "before" }, // Its recap (activity.js), once it has one.
+  { name: TIP }, // At most one thing a day, which its retro writes.
 ];
 const LISTED = PARTS.findIndex(({ of }) => of === "live");
 const HERS = 3, // How many lines a part of HQ's has at most, so all of it fits on one screen,
@@ -223,7 +224,10 @@ function linesOf(body) {
       ended = false;
     } else lines[lines.length - 1] += ` ${line.trim()}`;
   }
-  return lines.map((line) => plain(line.replace(ITEM, "")));
+  // A picture stands with the words before it, so it's no line.
+  return lines
+    .map((line) => plain(imagesIn(line).reduce((left, [image]) => left.replace(image, ""), line.replace(ITEM, ""))))
+    .filter(Boolean);
 }
 function checked(name, lines, most) {
   if (lines.length > most)
@@ -250,18 +254,48 @@ export function withWords(text, gave) {
           .map((one) => `"${one.name}"`)
           .join(", ")} and "${TLDR}", and "${name}" isn't one of them`,
       );
-    checked(part.name, linesOf(body), HERS);
+    checked(part.name, linesOf(body), part.lines ?? HERS);
   }
-  const verdict = /^\**verdict:.*$/im.exec(text)?.[0];
+  return withParts(text, parts, lead && `**${TLDR}**\n\n${lead.replace(LABEL, "").trim()}`);
+}
+function withParts(text, parts, lead = "") {
+  const was = split(text);
   return joined({
     title: was.title,
-    verdict,
-    lead: lead ? `**${TLDR}**\n\n${lead.replace(LABEL, "").trim()}` : was.lead,
+    verdict: /^\**verdict:.*$/im.exec(text)?.[0],
+    lead: lead || was.lead,
     parts: [
       ...was.parts.filter(({ name }) => !parts.some((part) => sameName(name, part.name))),
       ...parts.map(({ name, body }) => ({ name: partOf(name).name, body })),
     ],
   });
+}
+
+// ---- what's written at night and read in the morning
+
+const NIGHTLY = [AWAY, TIP],
+  EVENING = 12 * HOUR;
+const bodyIn = (text, name) => split(text).parts.find((part) => sameName(part.name, name))?.body ?? "";
+// When each of those two was written, by its name, as the page keeps it: `now` for one whose words are other ones than in the page as it `was`.
+export function wroteIn(text, was, now, saved = now) {
+  const had = frontIn(was)?.wrote ?? {},
+    wrote = {};
+  for (const name of NIGHTLY) {
+    const body = bodyIn(text, name);
+    if (body) wrote[name] = body === bodyIn(was, name) ? (had[name] ?? saved) : now;
+  }
+  return wrote;
+}
+// The new day's `page` with what was written for its morning in the page of the day before: a tip from that evening or night, and what
+// happened while you were away. Herdr leaves that out once you opened it the day before, so nothing here guesses whether you did: what the log
+// has can be written down later than you were there. What the new page already has stays.
+export function keepNight(page, was, { now, saved }) {
+  const began = dayFrom(now),
+    wrote = wroteIn(was, was, saved, saved);
+  const parts = NIGHTLY.filter(
+    (name) => wrote[name] && !bodyIn(page, name) && wrote[name] >= began - EVENING && wrote[name] <= now,
+  ).map((name) => ({ name, body: bodyIn(was, name) }));
+  return parts.length ? withParts(page, parts) : page;
 }
 // What of them is the day in a few words, for the top of Activity: { now, next }, each one line, or null while nobody has written it.
 export function sumOf(text) {

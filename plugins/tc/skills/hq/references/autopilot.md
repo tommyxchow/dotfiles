@@ -52,6 +52,6 @@ Otherwise make `bash <this skill's folder>/sleep-now.sh` the last call of the tu
 
 ## When I'm back
 
-**Judge by how much there is to know**, never by the hours or a count. What fits a short message is only said there. When it's more, have "While you were away" on top of Today before I'm back, with `activity today -`, and keep it current. Until that has such a part, use the TL;DR and "Worth trying now". It leads with what I can try now, with pictures of what looks different, then what needs me, then what nobody checked: what no one looked at or tried, fixes no reviewer read, and what you took back out and why. It goes once read, or with the next absence.
+**Judge by how much there is to know**, never by the hours or a count. What fits a short message is only said there. When it's more, have "While you were away" on top of Today before I'm back, with `activity today -`, and keep it current. It leads with what I can try now, with pictures of what looks different, then what needs me, then what nobody checked: what no one looked at or tried, fixes no reviewer read, and what you took back out and why. It goes once read, or with the next absence.
 
 Your message then has the biggest change, what needs me, the link, and the Next block with every saved question.

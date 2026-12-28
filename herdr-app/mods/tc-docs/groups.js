@@ -242,7 +242,14 @@ export class Groups {
     cx.spawn(async (cx) => {
       const home = appHome().replace(/\\/g, "/"),
         folder = this.waiting[0].path.split("/")[0],
-        there = async () => new Set(await fs.readdir(`${home}/${folder}`).catch(() => [])),
+        // Herdr throws at once where it may not list the folder, as in a private window, and then each is drawn as it is.
+        there = async () => {
+          try {
+            return new Set(await fs.readdir(`${home}/${folder}`));
+          } catch {
+            return new Set();
+          }
+        },
         nameOf = ({ path, name }) => path.replace(/\.\w+$/, `-${name}.png`);
       await cx.sleep(0); // The rest of the group is asked for in the same draw.
       while (this.waiting.length) {

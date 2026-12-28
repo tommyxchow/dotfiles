@@ -194,7 +194,9 @@ printf 'An old one.\n\nChecks: none.\n' >"$state/closes/reports/clean-t9.md"
 # and the turn-ok worker never quitting on /exit.
 echo t20 >"$stub/moved"
 echo t91 >"$stub/stuck"
-mkdir -p "$HOME/.claude/sessions" && echo '{"bridgeSessionId": "session_1"}' | tee "$HOME/.claude/sessions/1010.json" >"$HOME/.claude/sessions/1091.json"
+mkdir -p "$HOME/.claude/sessions" "$HOME/.claude2/sessions"
+echo '{"sessionId":"aa-10","bridgeSessionId":"session_1"}' >"$HOME/.claude/sessions/1010.json"
+echo '{"sessionId":"aa-91","bridgeSessionId":"session_2"}' >"$HOME/.claude2/sessions/1091.json"
 apply
 
 expect end   clean      "a pushed worker whose PR merged can end"

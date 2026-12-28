@@ -4,7 +4,19 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { UNWRITTEN, alone, pageDay, daysKept, filled, theDay, withWords, writeDay } from "./today.mjs";
+import {
+  UNWRITTEN,
+  alone,
+  keepNight,
+  daysKept,
+  filled,
+  pageDay,
+  theDay,
+  withWords,
+  writeDay,
+  wroteIn,
+} from "./today.mjs";
+import { withFront } from "../herdr-app/shared/today-front.js";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
 const at = (day, hour, minute = 0, month = 11) => new Date(2026, month, day, hour, minute).getTime();
@@ -32,6 +44,79 @@ test("a While you were away part leads the day through rewrites, until cleared",
     next = withWords(page, `${away}\n\n- Tax is ready.`);
   assert.equal(headings(filled(next, NOTHING, NOON))[0], "While you were away");
   assert.equal(withWords(next, away), page);
+});
+
+test("a tip and what happened while you were away are there in the morning, and gone the day after", () => {
+  const night = at(26, 2), // Still the 25th's page.
+    gave = "## While you were away\n\n- Tax is ready.\n\n## For you\n\n- End it with “right?”.\n",
+    old = withWords(withWords(filled("", NOTHING, NOON), WORDS), gave),
+    was = withFront(old, { stories: [], went: [], wrote: wroteIn(old, "", night) }),
+    // The page as the log has it written again, which is no new writing of theirs.
+    next = (page, now) =>
+      headings(keepNight(filled("", NOTHING, now), page, { now, saved: now - 60_000 })).filter((name) =>
+        /away|For you/.test(name),
+      );
+  assert.deepEqual(wroteIn(was, was, NOON), { "While you were away": night, "For you": night }, "kept as it was");
+  const both = ["While you were away", "For you"];
+  assert.deepEqual(next(was, at(26, 5, 1)), both);
+  assert.deepEqual(next(was, at(26, 9)), both);
+  assert.deepEqual(next(was, at(27, 5, 1)), [], "the day after it's over");
+  const late = withFront(old, { stories: [], went: [], wrote: wroteIn(old, "", at(25, 23, 2)) });
+  assert.deepEqual(next(late, at(26, 5, 5)), both, "whatever is logged after it, since that can be late");
+  const noon = withFront(old, { stories: [], went: [], wrote: wroteIn(old, "", NOON) });
+  assert.deepEqual(next(noon, at(26, 5, 1)), [], "nor is what was written for the day itself");
+  assert.doesNotMatch(keepNight(filled("", NOTHING, at(26, 6)), was, { now: at(26, 6), saved: night }), /tax rules/);
+});
+
+// Words are lost in orders nobody thinks of, so this makes up a few hundred of them.
+test("no words of HQ's are lost, whatever they quote and whenever they were written", () => {
+  let seed = 7;
+  const roll = (n) => (seed = (seed * 48271) % 2147483647) % n,
+    pick = (some) => some[roll(some.length)],
+    word = () => `w${roll(1e9)}`,
+    lines = [
+      () => `- ${word()} \`<!-- today {\` ${word()}`,
+      () => `- ${word()}\n  <!-- today {${word()}\n- ${word()}`,
+      () => `- ${word()}\n\n\`\`\`\n<!-- today {\n${word()}\n\`\`\``,
+      () => `- ${word()}`,
+    ],
+    part = (name) => `## ${name}\n\n${pick(lines)()}\n`;
+  for (let i = 0; i < 400; i++) {
+    const wrote = at(25, 20) + roll(9 * 60) * 60_000,
+      began = at(26, 5),
+      gave = [part("While you were away"), part("For you")].join("\n"),
+      words = gave.match(/w\d+/g),
+      kept = (text, some = words) => some.filter((one) => !text.includes(one)),
+      say = `round ${i}, seed ${seed}`;
+    let page = withWords(filled("", NOTHING, wrote), gave);
+    assert.deepEqual(kept(page), [], `written: ${say}\n${gave}`);
+    page = withFront(page, { stories: [], went: [], wrote: wroteIn(page, "", wrote) });
+    if (roll(2)) page = page.replace(/\} -->\n$/, ""); // Cut off, with nothing in it that says when they were written.
+    else {
+      const next = keepNight(filled("", NOTHING, began + 60_000), page, { now: began + 60_000, saved: wrote });
+      assert.deepEqual(kept(next), [], `in the morning: ${say}\n${gave}`);
+    }
+    for (let n = 0; n < 2; n++) page = filled(page, NOTHING, wrote + n);
+    assert.deepEqual(kept(page), [], `written again: ${say}\n${gave}`);
+    assert.doesNotMatch(page, /"stories"/, say);
+  }
+});
+
+test("a comment that was cut off is no part of the tip above it, and is gone at the next writing", () => {
+  const tip = "## For you\n\n- End it with “right?”.\n",
+    page = `${withWords(filled("", NOTHING, NOON), tip).trimEnd()}\n\n<!-- today {"stories":[{"title":"Half`;
+  assert.doesNotMatch(filled(page, NOTHING, NOON), /stories/);
+  assert.match(filled(page, NOTHING, NOON), /right\?/);
+});
+
+test("the tip is last, a picture is no line, and each part has its own most", () => {
+  const page = filled("", { ...NOTHING, live: things(2), before: { theme: "A calm day" } }, NOON),
+    lines = (n, name) =>
+      `## ${name}\n\n${Array.from({ length: n }, (_, i) => `- Line ${i}.\n\n  ![It](../a/${i}.png)`).join("\n")}`;
+  assert.equal(headings(withWords(page, lines(3, "For you"))).at(-1), "For you");
+  assert.throws(() => withWords(page, lines(4, "For you")), /4 lines and 3/);
+  assert.ok(withWords(page, lines(7, "While you were away")));
+  assert.throws(() => withWords(page, lines(8, "While you were away")), /8 lines and 7/);
 });
 
 test("a day nobody wrote about has what a program knows, and says that the rest is missing", () => {

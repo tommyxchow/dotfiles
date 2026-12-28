@@ -184,6 +184,8 @@ import { SendBar, typeInto } from "./typing.js";
 import { DOC_LIST, PLANS, TODAY, asksNow, isEarlierDay, isToday } from "./shared/docs-page.js";
 import { TodayFront, WIDE as FRONT } from "./today-front.js";
 import { TodayPage } from "./today-page.js";
+import { TodayDays } from "./today-dates.js";
+import { Dates } from "./activity-dates.js";
 import { AWAY, partOfDay } from "./shared/today-front.js";
 import { unreadDot } from "./shared/changed.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
@@ -907,6 +909,11 @@ export default class Docs extends View {
       this.analytics = new AnalyticsPage();
       this.todayPage = new TodayPage();
       this.todayFront = new TodayFront();
+      this.todayDays = new TodayDays(this.todayPage, (cx) => {
+        this.show(TODAY, cx);
+        cx.notify();
+      });
+      this.todayDates = new Dates(this.todayDays, cx);
       this.home = new HomePage(this.activity.log, this.activity.onPage, this.onlyPicture ? null : cx, () =>
         this.handle.focus(),
       );
@@ -1831,6 +1838,7 @@ export default class Docs extends View {
     if (command === "asked") this.takeHandoff(cx); // What `ask` in docs-open.js just told.
     else if (command === "press=keys") this.handle.focus(); // From a list in the row that closed with nothing picked.
     else if (command.startsWith("press=")) {
+      this.todayPage.someone();
       // The header the press was on has the keyboard. Find's box takes it by itself, and the list of fonts keeps it.
       if (keepsKeys(command.slice(6))) this.handle.focus();
       this.runCommand(command.slice(6), cx, true);
@@ -7911,7 +7919,7 @@ export default class Docs extends View {
     });
   }
 
-  header(t, doc, width) {
+  header(t, doc, width, cx) {
     const narrow = width < 560,
       short = this.short(),
       v = doc.verdict,
@@ -8071,6 +8079,7 @@ export default class Docs extends View {
     return v_flex()
       .gap(short ? 10 : 14)
       .pb(HEAD_FOOT)
+      .children(isToday(doc) || isEarlierDay(doc) ? [h_flex().child(this.dayControl(t, doc, width, cx))] : [])
       .child(
         div()
           .id(`title-row-${doc.key}`)
@@ -9568,7 +9577,7 @@ export default class Docs extends View {
     ];
   }
   page(t, doc, cx) {
-    if (isToday(doc) && this.onScreen()) this.todayPage.seen(doc);
+    this.seesToday(doc);
     const lap = laps("tc-docs"); // Each piece of a doc's draw has a name in the log.
     this.dead.look(doc, cx);
     // Aa here or on another page changes it, and the text above would push what's being read away.
@@ -9650,7 +9659,7 @@ export default class Docs extends View {
         div()
           .w(column)
           .pt(this.top())
-          .child(this.header(t, doc, column)),
+          .child(this.header(t, doc, column, cx)),
       );
     lap("a doc, getting ready");
     const pieces = this.inTime(doc, cx, (i) =>
@@ -9706,7 +9715,7 @@ export default class Docs extends View {
                     }
                   })
                   .child(this.comments.atEnd(t, doc, column, this.short()))
-                  .children(isToday(doc) || isEarlierDay(doc) ? this.daysBefore(t, doc) : [])
+                  .children(this.frontTurn(t, doc))
                   .children(this.nextRow(t, doc, column)),
               )
               .child(div().h(this.after(doc)).flex_none()),
@@ -9719,21 +9728,22 @@ export default class Docs extends View {
     return page;
   }
 
-  // Under Today and the days before it: those days, and the way between its front page and its text.
-  daysBefore(t, doc) {
-    return [
-      ...this.todayPage.foot(t, {
-        arrow: (key, open) => this.arrow(t, `arrow-${key}`, open, 20),
-        isOpen: (key) => this.isOpen(key),
-        fold: (key, cx) => this.fold(key, cx),
-        motion: this.motion,
-      }),
-      ...(doc.front
-        ? [this.todayFront.turn(t, doc, this.frontOn(doc), (cx) => this.toTop(doc, cx, true))]
-            .filter(Boolean)
-            .map((el) => v_flex().items_start().pt(4).child(el))
-        : []),
-    ];
+  // Under Today and the days before it, the way between its front page and its text.
+  frontTurn(t, doc) {
+    if (!doc.front || !(isToday(doc) || isEarlierDay(doc))) return [];
+    return [this.todayFront.turn(t, doc, this.frontOn(doc), (cx) => this.toTop(doc, cx, true))]
+      .filter(Boolean)
+      .map((el) => v_flex().items_start().pt(28).child(el));
+  }
+  // The date over those, which goes from day to day.
+  dayControl(t, doc, room, cx) {
+    this.todayDays.shown = isEarlierDay(doc) ? /([^/]+)\.md$/.exec(doc.key)[1] : null;
+    this.todayDays.title = doc.title;
+    return this.todayDates.draw(t, room, cx);
+  }
+  // Where what happened while you were away goes on it, or nowhere on another day's.
+  awayOn(doc) {
+    return isToday(doc) ? this.todayPage.away(doc) : "gone";
   }
   // Whether a doc is drawn as a front page. Finding, a question, a comment on a part and a link to one all go by the doc's own parts, so those bring them back.
   frontOn(doc) {
@@ -9744,11 +9754,18 @@ export default class Docs extends View {
       notes = [...this.comments.waiting(doc), ...(box?.key === doc.key ? [box] : [])];
     return !this.answers.asking(doc) && notes.every(({ on }) => on.kind === "doc");
   }
+  // What Today has is seen once it's drawn in the window you're at, and says whether that's news.
+  seesToday(doc) {
+    const isShown = isToday(doc) && this.looking() && (!this.frontOn(doc) || this.todayFront.held?.hash === doc.hash);
+    return isShown && this.todayPage.seen(doc);
+  }
   // Its news is held back while you read it, so once a second: whether it's out of sight, or has rested long enough.
   keepFront(cx) {
     const up = this.doc();
+    // You can come back to a page that was drawn while you were away.
+    if (up && this.seesToday(up)) asksFor("Today's dot, now that you saw it", cx);
     if (!up || !this.onScreen() || !this.frontOn(up)) return this.todayFront.leave();
-    if (this.todayFront.isOld(up, isEarlierDay(up)) || this.todayFront.waiting !== this.waitsOnHome())
+    if (this.todayFront.isOld(up, isEarlierDay(up), this.awayOn(up)) || this.todayFront.waiting !== this.waitsOnHome())
       asksFor("Today at another hour, or with news", cx);
   }
   // How many Home has waiting, or null until it's told.
@@ -9759,8 +9776,8 @@ export default class Docs extends View {
     const across = this.across(doc),
       zoom = settings().zoom ?? 1,
       scroll = this.scrolls.get(doc.key),
-      held = this.todayFront.of(doc, isEarlierDay(doc));
-    if (isToday(doc) && this.onScreen() && held.hash === doc.hash) this.todayPage.seen(doc);
+      held = this.todayFront.of(doc, isEarlierDay(doc), this.awayOn(doc));
+    this.seesToday(doc);
     this.font = pageFont();
     this.drawn = true;
     this.listAway = null;
@@ -9785,7 +9802,8 @@ export default class Docs extends View {
       height: this.height,
       top: this.top(),
       y: scroll.offset().y,
-      filled: (span) => this.fills.set("lead", { ...span, left }),
+      filled: (span, row) => this.fills.set("lead", { ...span, left, row }),
+      dates: this.dayControl(t, doc, room, cx),
       picture: (src, doc, cx) => this.imageOf({ src }, doc, cx),
       arrived: (src) => this.motion.arrived(`picture-${doc.key}|${src}`),
       copy: (path, size, wide, high, cx) =>
@@ -9807,7 +9825,7 @@ export default class Docs extends View {
       },
       // The doc's own, with the line you drag between a before and its after, or a video's buttons.
       // What the night brought isn't in the doc's own lists, so that's read as a line of its own.
-      pair: (picture, column) => {
+      pair: (picture, column, row) => {
         let its = doc,
           index = doc.blocks.findIndex((block) => block.src === picture.src);
         if (index < 0) {
@@ -9822,7 +9840,7 @@ export default class Docs extends View {
           reach: 0,
           past: 0,
           least: 0,
-          filled: (span) => this.fills.set("lead", { ...span, left: left + span.left }),
+          filled: (span) => this.fills.set("lead", { ...span, left: left + span.left, row }),
         };
         return this.seated(t, its, seatOf(its, index), box, cx);
       },
@@ -9894,7 +9912,7 @@ export default class Docs extends View {
                   .w_full()
                   .flex_none()
                   .child(this.comments.atEnd(t, doc, room, this.short()))
-                  .children(this.daysBefore(t, doc)),
+                  .children(this.frontTurn(t, doc)),
               )
               .child(div().h(this.after(doc)).flex_none()),
           )
@@ -10290,6 +10308,19 @@ export default class Docs extends View {
     this.home.views.putOut(true);
     this.home.cards.reset();
     this.cards.reset();
+    if (this.here() === null) {
+      this.over = null;
+      this.resting.here.clear();
+      this.rowViews.putOut(true);
+    } else if (this.here() === ACTIVITY) {
+      this.activity.hovering = null;
+      this.activity.pointed = false;
+      this.activity.views.putOut(true);
+    } else if (this.here() === ANALYTICS) {
+      this.analytics.cards.reset();
+      this.analytics.pointed.at = this.analytics.pointed.over = this.analytics.near = null;
+      this.analytics.views.putOut(true);
+    }
     this.zoomed = new ImageView(
       {
         ...found,
@@ -11054,7 +11085,7 @@ export default class Docs extends View {
     const lead = this.fills.get("lead");
     if (lead) {
       const front = this.todayFront;
-      const top = this.top() + front.tops()[front.order.findIndex(({ id }) => id === "lead")];
+      const top = this.top() + front.tops()[front.order.findIndex(({ id }) => id === lead.row)];
       return y > top && y < top + lead.high ? lead : null;
     }
     const tops = this.tops(doc),
@@ -11130,38 +11161,42 @@ export default class Docs extends View {
     ].join(", ");
   }
   reader(t, doc, cx) {
+    if (doc) {
+      this.fills = new Map();
+      return this.pairs.views.drawing(cx, () =>
+        this.frontOn(doc) ? this.frontPage(t, doc, cx) : this.page(t, doc, cx),
+      );
+    }
+    const page = this.comes(div()).flex_1().min_h(0).w_full();
     if ([HOME, AGENTS].includes(this.here()))
-      return this.comes(div())
-        .flex_1()
-        .min_h(0)
-        .w_full()
-        .child(
-          this.home.draw(
-            t,
-            this.here(),
-            {
-              width: this.width,
-              height: this.height,
-              top: this.top(),
-              motion: this.motion,
-              docs: this.docs,
-              show: (id, cx) => this.show(id, cx),
-              actionOn: (path) => {
-                const doc = this.docs?.find((doc) => doc.path === path);
-                return doc && this.actionOf(doc);
-              },
-              follow: (link, cx) => this.openLink(link, NOWHERE)(cx),
-              menu: (rows, e, cx) => this.rowMenu.ask(rows, e, cx),
-              cheer: () => this.cheer(),
-              looking: this.looking(),
-              anchor: this.glide.anchor(this.scrollOf(this.here())),
+      return page.child(
+        this.home.draw(
+          t,
+          this.here(),
+          {
+            width: this.width,
+            height: this.height,
+            top: this.top(),
+            motion: this.motion,
+            docs: this.docs,
+            show: (id, cx) => this.show(id, cx),
+            actionOn: (path) => {
+              const doc = this.docs?.find((doc) => doc.path === path);
+              return doc && this.actionOf(doc);
             },
-            cx,
-          ),
-        );
-    if (!doc) return div();
-    this.fills = new Map();
-    return this.pairs.views.drawing(cx, () => (this.frontOn(doc) ? this.frontPage(t, doc, cx) : this.page(t, doc, cx)));
+            follow: (link, cx) => this.openLink(link, NOWHERE)(cx),
+            menu: (rows, e, cx) => this.rowMenu.ask(rows, e, cx),
+            cheer: () => this.cheer(),
+            looking: this.looking(),
+            anchor: this.glide.anchor(this.scrollOf(this.here())),
+          },
+          cx,
+        ),
+      );
+    if (this.asking) return page.child(this.askPage(t, cx));
+    if (this.here() === ACTIVITY) return page.child(this.logPage(t, cx));
+    if (this.here() === ANALYTICS) return page.child(this.numbersPage(t, cx));
+    return page.child(this.rowViews.drawing(cx, () => this.list(t, cx), this.rowsInSight()));
   }
   draw(cx, motion = this.motion) {
     this.drew = true;
@@ -11206,11 +11241,9 @@ export default class Docs extends View {
     this.resting.waits = false;
     const doc = this.doc();
     const menu = () => this.menus().find((one) => one.open);
-    const reading = doc || [HOME, AGENTS].includes(this.here());
     // Keep this drawing through zoom and pan. A new mount can already have drawn by
     // the time the timer runs. On close let go of the old page before the next open.
-    const behind =
-      covered && reading ? JSON.stringify([this.here(), this.width, this.height, theme(), this.zoomed.writes]) : null;
+    const behind = covered ? JSON.stringify([this.here(), this.width, this.height, theme(), this.zoomed.writes]) : null;
     if (this.behindKey !== behind) {
       cx.timer.after(0, (cx) => {
         if (this.behindKey !== this.backdropDrawn) cx.notify(this.behind);
@@ -11222,21 +11255,7 @@ export default class Docs extends View {
         ? null
         : behind
           ? v_flex().flex_1().min_h(0).w_full().child(this.behind)
-          : reading
-            ? this.reader(t, doc, cx)
-            : this.comes(div())
-                .flex_1()
-                .min_h(0)
-                .w_full()
-                .child(
-                  this.asking
-                    ? this.askPage(t, cx)
-                    : this.here() === ACTIVITY
-                      ? this.logPage(t, cx)
-                      : this.here() === ANALYTICS
-                        ? this.numbersPage(t, cx)
-                        : this.rowViews.drawing(cx, () => this.list(t, cx), this.rowsInSight()),
-                );
+          : this.reader(t, doc, cx);
     if (shows) this.followEdge(cx);
     if (this.pairs.views.views.size && !doc) this.pairs.views.leave(cx);
     // A pair scrolled off the page won't hear the release.
@@ -11251,7 +11270,10 @@ export default class Docs extends View {
         .bg(t.background)
         .track_focus(this.handle)
         .map(copiesExactly(() => (this.picked ? this.copied() : chosenWords()))) // On a page that is no doc, like Activity.
-        .on_key_down((e, cx) => this.key(e, cx))
+        .on_key_down((e, cx) => {
+          this.todayPage.someone();
+          this.key(e, cx);
+        })
         .on_key_up((e, cx) => this.keyUp(e, cx))
         .on_action(SENDS, (_e, cx) => this.sendByKey(cx))
         .on_action(UNINK, (_e, cx) => this.unInk(cx))
@@ -11306,8 +11328,12 @@ export default class Docs extends View {
           cx.notify();
         })
         // At once and not at the next tick, or the edge is missing over words already going under the row. The page has moved a moment later.
-        .on_scroll_wheel((_e, cx) => cx.timer.after(0, (cx) => this.followEdge(cx)))
+        .on_scroll_wheel((_e, cx) => {
+          this.todayPage.someone();
+          cx.timer.after(0, (cx) => this.followEdge(cx));
+        })
         .on_mouse_move(() => {
+          this.todayPage.someone();
           if (this.glance) this.glance.idle = 0;
         })
         // Heard wherever it's let go of, over another pane too.

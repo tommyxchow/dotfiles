@@ -194,7 +194,7 @@ A quiet day takes one or two sentences and no highlights. The command refuses wh
 
 Today's last part, "For you", is the one place for a day's advice to the user. Give it the one thing that would help most, or nothing on a day without a good one: a sentence they typed or dictated that was misread or took a guess, a word dictation got wrong on two or more days, a habit that cost time, something to try, or anything else as useful.
 
-It's three short lines: the moment, what to do instead, and why it helps, like: *You ended a question with "no", and it was taken as a no. End it with "right?", so nobody has to guess.* Never a grade, a count, a list, anything private from work, or a tip the docs of the last two weeks have. Write it with `activity today -`, or in your close while that has no such part.
+It's three short lines: the moment, what to do instead, and why it helps, like: *You ended a question with "no", and it was taken as a no. End it with "right?", so nobody has to guess.* Never a grade, a count, a list, anything private from work, or a tip the docs of the last two weeks have. Write it with `activity today -`.
 
 ## Close
 

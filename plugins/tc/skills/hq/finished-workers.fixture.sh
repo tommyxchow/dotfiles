@@ -138,7 +138,11 @@ chmod +x "$stub/bin/uname" "$stub/bin/ps" "$stub/bin/lsof" "$stub/bin/kill"
 # The Claude Code sessions of t10 and t91, by their process.
 cat >"$stub/bin/claude" <<'EOF'
 #!/bin/bash
-[ "$1" = agents ] && echo '[{"pid": 1010, "sessionId": "aa-10"}, {"pid": 1091, "sessionId": "aa-91"}]'
+[ "$1" = agents ] || exit 1
+case "$CLAUDE_CONFIG_DIR" in
+  *.claude2) echo '[{"pid": 1091, "sessionId": "aa-91"}]' ;;
+  *) echo '[{"pid": 1010, "sessionId": "aa-10"}]' ;;
+esac
 EOF
 chmod +x "$stub/bin/claude"
 # gh: pr view answers from $stub/prs ("<url> <state> <number> [<branch> [<commit>
