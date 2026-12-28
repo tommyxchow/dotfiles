@@ -60,8 +60,9 @@ export const goesOnAs = (of) => {
 // Herdr closed it by itself, as it does all of them when the layout changes.
 export const pictureGone = (id) => {
   if (up.id !== id) return;
-  const { full } = up;
+  const { full, page } = up;
   Object.assign(up, none);
+  page?.notify(); // Show the new split on return, without drawing the page on every move.
   if (full) wake(FULL_PICTURE);
 };
 // The folded sidebar's card has closed under it, so it's the pane that gets the keyboard back.

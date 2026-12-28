@@ -2874,6 +2874,19 @@ test("moving the line in a 4K window never asks for either file again", async ()
   const split = view.split();
   assert.equal(split.left + style(at("pair-handle-zoomed"), "left") + 20, 1100);
   assert.equal(findAll(at("zoomed-picture"), (n) => n.kind === "image").length, 2);
+  at("zoomed").handlers["on_mouse_up left"]({}, page.cx);
+  const draws = page.docs.pairs.onPage.ran;
+  docs.closeImage(page.cx);
+  host.state.props = {};
+  await settle();
+  assert.ok(page.docs.pairs.onPage.ran > draws, "the page redraws when uncovered");
+  assert.equal(page.line(), Math.round(((1100 - split.left) / split.wide) * 100), "the page keeps the split");
+  page.press(page.line() / 100);
+  page.drag(0.8);
+  await page.letGo();
+  page.docs.enlarge(page.docs.doc());
+  const again = await overlay(page);
+  assert.equal(Math.round(again.docs.zoomed.pair.share * 100), page.line());
 });
 
 test("stepping from a single picture to a pair opens it across the window and keeps the drawing tool", async () => {

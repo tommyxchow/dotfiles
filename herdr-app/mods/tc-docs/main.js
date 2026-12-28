@@ -999,7 +999,7 @@ export default class Docs extends View {
       this.arrivesUntil = 0; // When the page that's coming in is there.
       this.groups = new Groups();
       this.pairs = this.groups.pairs = new Pairs(onView(cx));
-      this.pairPage = { find: null };
+      this.pairPage = { find: null, positions: this.pairs.at, notify: this.pairs.page.notify };
       this.clips = new Clips();
       this.zoomed = null;
       if (!this.onlyPicture) {
@@ -1169,7 +1169,9 @@ export default class Docs extends View {
         this.comments.removed = pairPage()?.removed ?? this.comments.removed;
         if (!this.doc(doc.key)) this.visitors.set(doc.key, doc);
         const { pictures, share } = this.onlyPicture.pair;
-        this.pairs.split(groupAt(doc, this.onlyPicture.index), share);
+        const positions = pairPage()?.positions;
+        if (positions) this.pairs.at = positions;
+        else this.pairs.split(groupAt(doc, this.onlyPicture.index), share);
         // A pending read belongs to the page. The overlay must start its own if it has no copy.
         for (const one of pictures)
           if (one.path && one.size) this.images.set(`${doc.key}|${one.src}`, { ...one, reading: false });
