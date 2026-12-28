@@ -15,6 +15,7 @@ const words = (says, left, foot, { wide = 60, size = 14, inside = [], ...more } 
     chain: [[`k${key++}`, null], ...inside.map((id) => [id, id])],
     scrolls: [],
     column: null,
+    page: true,
     ...more,
   }),
   icon = (says, left, top, more) => ({
@@ -91,6 +92,14 @@ test("a box with more room at one end is found, and one that's cut or has someth
   assert.deepEqual(says(inIt, card, box("menu", 100, 60, 200, 100, { floats: true })), []);
 });
 
+test("a card with words at one end and a button at the other may have the line's own room over its letters", () => {
+  const card = (tall) => box("card", 10, 10, 200, tall),
+    title = words("Title", 30, 36), // 17 over its letters.
+    button = box("do", 30, 80, 80, 28);
+  assert.deepEqual(says([title], card(109), button), []);
+  assert.deepEqual(says([title], card(100), button), ["the box “card” has 17px over “Title” and 2px under “do”"]);
+});
+
 test("a row that's lit at one end of a menu doesn't make it uneven", () => {
   const rows = [words("Lit", 30, 33), words("Not lit", 30, 61)];
   assert.deepEqual(says(rows, box("menu", 10, 10, 200, 66), box("lit", 14, 14, 192, 28)), []);
@@ -124,18 +133,11 @@ test("a column kept for an icon with nothing in it is found, as in the row under
 
 test("what's meant is let be by what it's called, and each line in that list says why", () => {
   for (const { kind, id, why } of MEANT) {
-    assert.ok(["line", "box", "button", "between", "column"].includes(kind) && id instanceof RegExp);
+    assert.ok(["line", "upright", "box", "button", "between", "column"].includes(kind) && id instanceof RegExp);
     assert.ok(why.length > 20, `${id} has its reason`);
   }
-  const found = [
-    { kind: "box", id: "some-box", part: "p", says: "" },
-    ...MEANT.filter(({ sample }) => sample).flatMap(({ kind, sample: id, by }) => [
-      { kind, id, by, part: "p", says: "" },
-      ...(by ? [{ kind, id, by: by + 4, part: "p", says: "more than is meant" }] : []),
-    ]),
-  ];
-  assert.deepEqual(
-    unmeant(found),
-    found.filter(({ id, says }) => id === "some-box" || says),
-  );
+  const gap = (id, by, part = "p") => ({ kind: "between", id, by, part, says: "" }),
+    meant = [{ kind: "between", id: /^row-/, by: 8, part: /^p/, why: "" }];
+  const left = [gap("other", 8), gap("row-1", 14), gap("row-1", 8, "q"), { ...gap("row-1", 8), kind: "box" }];
+  assert.deepEqual(unmeant([gap("row-1", 8.4), ...left], meant), left, "only that much of it, there");
 });

@@ -4,9 +4,11 @@
 // rule (.claude/references/ui.md). It's measured from the letters: from the foot of a line to the top of a capital.
 
 const OFF = 2, // A pixel each way is how letters and boxes fall on whole ones,
+  ACROSS_OFF = 3, // Sideways a letter or an icon has a pixel or so of its own besides.
   SHARE = 0.08, // and of a large room this much can't be seen either.
   LEFT_OVER = 48, // More than this past a label is no gap but the room that was left.
   CAPITAL = 0.7, // Of the text's size, how tall one is.
+  LEADING = 0.5, // And the most a line of it has over a capital.
   LINE = 2, // How thick a line is at most,
   LONG = 40, // and how long at least, or it's a mark.
   ACROSS = 0.6, // How much of what it's in one goes across,
@@ -17,19 +19,17 @@ const OFF = 2, // A pixel each way is how letters and boxes fall on whole ones,
   FLAT = 48; // A box this tall at most holds one line, like a button or a field.
 
 // What's uneven on purpose, by what it's called, and why. A new one is a line here only when the room says something, never since it's a bother to fix.
-// `by` is how much, where only that much of it is meant.
 export const MEANT = [
+  // Each is { kind, id, why }: what it is of, by the name of the thing, and the reason. `part` says where, and `by` how much, where only that is meant.
   {
     kind: "between",
     id: /^view-work-pr/,
     by: 8,
-    sample: "view-work-pr",
     why: "pull requests of one kind stand together, with more room before those of the next",
   },
   {
     kind: "between",
     id: /^row-rail/,
-    sample: "row-rail-reviews",
     why: "the folded sidebar's cells stand in groups, with more room between two groups than between two cells",
   },
   {
@@ -38,26 +38,52 @@ export const MEANT = [
     why: "a day of the month has its number at the top, and every day is as tall as the others",
   },
   {
+    kind: "box",
+    id: /^pointed-bar$/,
+    why: "a bar of a chart is as tall as what it counts, with its number at its top",
+  },
+  { kind: "line", id: /^(ahead|fill)-/, why: "the track an agent's steps stand on parts nothing" },
+  { kind: "line", id: /^(view-week|card-spent)-/, why: "the foot of a chart, whose hours stand close under it" },
+  { kind: "line", id: /^changes$/, why: "code starts right under a file's bar, and code can't be read in the photos" },
+  {
     kind: "column",
     id: /^row-commit/,
-    why: "a commit with nothing to open under it has no arrow, and its words stay in line with the others'",
+    why: "a commit with nothing to open has no arrow, and its words stay in line with the others'",
   },
   {
     kind: "column",
-    id: /^small-month/,
+    id: /^activity-pick-/,
     why: "the days before the first of a month are left blank, as in any calendar",
   },
+  { kind: "column", id: /^card-spent-/, why: "a chart of one hour has its one bar where that hour is" },
+  {
+    kind: "column",
+    id: /^send-.*-words$/,
+    why: "a ring turns there while it's on its way, and the button stays as wide",
+  },
+  { kind: "column", id: /^m\d$/, why: "in a menu that has a tick, every other line starts where its words do" },
+  {
+    kind: "column",
+    id: /^$/,
+    part: /^questions: Answered/,
+    why: "the check stands by the choice you took, and the others start where its letter does",
+  },
+  {
+    kind: "button",
+    id: /^tab-/,
+    why: "a tab's cross comes in the room at its end, so its name doesn't move under the pointer",
+  },
+  { kind: "button", id: /^changed-/, why: "a changed passage is marked as wide as the paragraph it's in" },
 ];
-export const unmeant = (found) =>
-  found.filter(
-    (one) =>
-      !MEANT.some(
-        ({ kind, id, by }) =>
-          kind === one.kind && id.test(one.id ?? "") && (by === undefined || Math.abs(one.by - by) <= 1),
-      ),
-  );
+const isMeant = (one, { kind, id, part, by }) =>
+  kind === one.kind &&
+  id.test(one.id ?? "") &&
+  (!part || part.test(one.part)) &&
+  (by === undefined || Math.abs(one.by - by) <= 1);
+export const unmeant = (found, meant = MEANT) => found.filter((one) => !meant.some((its) => isMeant(one, its)));
 
-const isOdd = (a, b) => Math.abs(a - b) > Math.max(OFF, Math.max(a, b) * SHARE);
+const isOdd = (a, b, off = OFF) => Math.abs(a - b) > Math.max(off, Math.max(a, b) * SHARE);
+const isOddAcross = (a, b) => isOdd(a, b, ACROSS_OFF);
 const px = (n) => String(Math.round(n * 10) / 10);
 const short = (says) => {
   const words = says.trim().replace(/\s+/g, " ");
@@ -271,7 +297,7 @@ export function besideUprights(leaves, shapes) {
       right = near.filter((one) => one.left >= box.right).sort((a, b) => a.left - b.left)[0];
     if (!left || !right) return [];
     const [before, after] = [box.left - left.right, right.left - box.right];
-    return isOdd(before, after) && Math.abs(before - after) <= LEFT_OVER
+    return isOddAcross(before, after) && Math.abs(before - after) <= LEFT_OVER
       ? [
           {
             kind: "upright",
@@ -307,7 +333,10 @@ export function insideBoxes(leaves, shapes) {
           Math.min(...inIt.map(({ top }) => top)) - box.top,
           box.bottom - Math.max(...inIt.map(({ bottom }) => bottom)),
         ];
-      return [[up, down], letters, all].every((room) => isOdd(...room))
+      // A line of words has some room of its own over and under its letters, which a button or a bar at the other end hasn't.
+      const own = (first.kind === "words") === (last.kind === "words") ? 0 : LEADING * (first.leaf ?? last.leaf).size,
+        isTheirs = first.kind === "words" ? up > down && up - down <= own : down > up && down - up <= own;
+      return !isTheirs && [[up, down], letters, all].every((room) => isOdd(...room))
         ? [
             {
               kind: "box",
@@ -352,7 +381,7 @@ export function insideButtons(leaves, shapes) {
         box.left - outer.left <= FLAT
       )
         return [];
-      return isOdd(left, right) && right - left <= LEFT_OVER
+      return isOddAcross(left, right) && right - left <= LEFT_OVER
         ? [
             {
               kind: "button",
@@ -378,7 +407,8 @@ export function betweenAlike(leaves, shapes) {
     boxes = between.filter(({ kind }) => kind === "box"),
     byThing = new Map();
   for (const leaf of leaves) {
-    if (leaf.kind !== "words" || leaf.prose || leaf.code || !leaf.lines?.length) continue;
+    // On a sheet of one part, what stands under what is the sheet's own doing.
+    if (!leaf.page || leaf.kind !== "words" || leaf.prose || leaf.code || !leaf.lines?.length) continue;
     for (const [i, [key, id]] of leaf.chain.entries()) {
       if (!id || !i) continue;
       const over = leaf.chain.slice(i + 1).find(([, id]) => id)?.[0] ?? null;
