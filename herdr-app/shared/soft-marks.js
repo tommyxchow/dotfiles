@@ -227,7 +227,7 @@ export const asSquares = (marks) =>
 export const marksFor = (t) => (t.motion instanceof Motion ? (t.motion.marks ??= new Marks()) : null);
 // One hit box per line, one light for the passage. Wait as long as a link does before a draw, and
 // give the next line a frame to take over. Motion forgets a passage that scrolls out of the draw.
-const resting = (motion, id, line = 0) => {
+const resting = (motion, id, line = 0, quoted = false) => {
   motion.drawn.add(id);
   const hover = (over, cx) => {
     const was = motion.readingOld;
@@ -254,15 +254,15 @@ const resting = (motion, id, line = 0) => {
       }
     }
   };
-  return { on: motion.over.has(id), hover };
+  return { on: quoted || motion.over.has(id), hover };
 };
 const fade = (el, on, strength = 1) => el.opacity(on ? strength : 0).transition("opacity", on ? LIT : UNLIT);
 // Native tables and plain text give us no letter positions. Fade between the two drawings in the same
 // place, each as wide as the other. Only the upper one owns selection, links and the height.
-export function readThrough(t, id, crossed, clear, strength = 1, zones = null) {
+export function readThrough(t, id, crossed, clear, strength = 1, zones = null, quoted = -1) {
   if (!t.motion?.drawn) return crossed;
   const hits = (zones ?? [null]).map((_, i) => resting(t.motion, `${id}-read-${i}`)),
-    at = hits.findIndex((hit) => hit.on),
+    at = quoted >= 0 ? quoted : hits.findIndex((hit) => hit.on),
     on = at >= 0;
   return div()
     .id(`${id}-passage`)
@@ -353,7 +353,9 @@ export function softMarks(t, id, source, marks, style, over = (_look, _i) => nul
     after: box.last && !soft[ref.i][3].isGone ? open(soft[ref.i][1]) : MARK.side,
   }));
   // Draw the line ourselves, leaving one selectable text underneath, unchanged as the pointer moves.
-  const reads = all.map((box, n) => (box.look.isGone ? resting(t.motion, `${id}-read-${box.i}`, n) : null));
+  const reads = all.map((box, n) =>
+    box.look.isGone ? resting(t.motion, `${id}-read-${box.i}`, n, box.look.quoted) : null,
+  );
   return {
     clear,
     behind: all.map((box, n) =>
@@ -488,7 +490,9 @@ export const codeStrikes = (t, id, spots, char, fill) =>
   spots
     .filter(({ from, to }) => to > from)
     .map(({ row, from, to, look }, i) => {
-      const { on, hover } = t.motion?.drawn ? resting(t.motion, `${id}-code-read-${look.line}`, i) : { on: false };
+      const { on, hover } = t.motion?.drawn
+        ? resting(t.motion, `${id}-code-read-${look.line}`, i, look.quoted)
+        : { on: false };
       return div()
         .id(`${id}-code-gone-${i}`)
         .absolute()

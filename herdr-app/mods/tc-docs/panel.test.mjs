@@ -948,6 +948,41 @@ test("what's copied and commented on beside old words in the card is only what's
   assert.equal(docs.copied(), 'Some "other" words that go away, all of them, to it.');
 });
 
+test("a comment on removed words keeps just that passage readable until the box closes", async () => {
+  const doc = (a, b) =>
+      `# Labels\n\nPick ${a} colors for the labels and ${b} icons for the cards.\n\n${"The board stays the same. ".repeat(15)}`,
+    { docs, draw, cx, press } = await reread("labels.md", doc("three", "seven"), doc("four", "six"));
+  docs.pane = { x: 0, y: 0 };
+  const marks = docs.motion.marks,
+    key = [...marks.wants.keys()].find((key) => key.includes("three"));
+  marks.keep(
+    key,
+    [0, 1, 1, 2, 3].map((i, n) => ({
+      ref: { i },
+      x: 0,
+      y: n * 26,
+      width: 60,
+      height: 26,
+      first: n !== 2,
+      last: n !== 1,
+    })),
+  );
+  const clear = () =>
+    findAll(draw(), (n) => n.elementId?.includes("-read-fill-")).map((n) => style(n, "opacity") === 1);
+  assert.deepEqual(clear(), [false, false, false]);
+  const [words] = findAll(draw(), (n) => n.kind === "text_view" && n.arg.text.includes("seven")),
+    start = words.arg.text.indexOf("seven");
+  words.handlers.on_selection_change(
+    { text: "seven", range: { start, end: start + 5 }, position: { x: 200, y: 300 } },
+    cx,
+  );
+  press("comment-quote");
+  assert.equal(docs.comments.input.value(), '"seven": ');
+  assert.deepEqual(clear(), [false, true, true]);
+  docs.comments.cancel(docs.doc());
+  assert.deepEqual(clear(), [false, false, false]);
+});
+
 test("what stood there before is beside what changed, and what was taken out leaves a line where it stood", async () => {
   const was = ["# Long", "Top.", "It costs $40 a month.", "We drop this one.", "The last."].join("\n\n"),
     { docs, draw, press, cx } = await reread(

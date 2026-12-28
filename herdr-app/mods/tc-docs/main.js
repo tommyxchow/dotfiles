@@ -7941,7 +7941,7 @@ export default class Docs extends View {
             }
           : null;
       const hits = this.found(t, doc, i + 1),
-        hears = this.selects(doc, HEAD.tldr(i));
+        hears = this.selects(doc, HEAD.tldr(i), moved);
       const marks = [
         ...this.marksOf(t, i, as && { woven, isOver: !woven }),
         ...(woven ? hits.map(([from, to, ...how]) => [woven.to(from), woven.toEnd(to), ...how]) : hits),
@@ -8415,11 +8415,18 @@ export default class Docs extends View {
   isWet(i) {
     return Boolean(this.tinted[i]) && this.seen.wet(this.tinted, i);
   }
+  // A quote outlives the selection. Keep its place only for this editor and this version of the doc.
+  quotedIn(i) {
+    const quote = this.quotedOld;
+    return quote && quote.id === this.comments.box?.id && quote.index === i && quote.hash === this.doc()?.hash
+      ? quote.range
+      : null;
+  }
   // A piece's changes as marks behind its words, where they are in it as it's drawn. What stands whole over it isn't said again.
   marksOf(t, i, { woven, isOver } = { woven: null, isOver: false }) {
     const parts = woven?.parts ?? this.was?.marks[i];
     return [
-      ...goneMarks(woven?.olds),
+      ...goneMarks(woven?.olds, this.quotedIn(i)),
       ...marksIn(
         t,
         isOver ? parts?.map((part) => (part.advice ? part : { ...part, was: "" })) : parts,
@@ -8481,6 +8488,7 @@ export default class Docs extends View {
       side: side && { ...side, from: woven.to(side.from), to: woven.toEnd(side.to) },
       gone: {
         lines: woven.lines,
+        quote: this.quotedIn(index),
         without: { block: doc.blocks[index], code, marks: [...this.marksOf(t, index), ...hits], onSelect: selects },
       },
     };
@@ -8712,11 +8720,11 @@ export default class Docs extends View {
   }
 
   // What's selected in one piece of the doc. A sweep over several is one selection in each.
-  selects(doc, piece) {
+  selects(doc, piece, offset = 0) {
     return (found, cx) => {
       const was = this.picked?.hash === doc.hash && !(this.picked.gone && found) ? this.picked : null,
         parts = new Map(was?.parts),
-        olds = new Set(was?.olds); // Of those, the ones where all that's selected isn't there any more.
+        olds = new Map(was?.olds); // Only pieces where all the selected words were taken out.
       // A press on the button clears the selection first, and the button has to be there for the release.
       if (!found && was?.over) {
         was.gone = true;
@@ -8725,8 +8733,10 @@ export default class Docs extends View {
       }
       if (found) parts.set(piece, found.text);
       else parts.delete(piece);
-      if (found?.isOld) olds.add(piece);
-      else olds.delete(piece);
+      if (found?.isOld) {
+        const range = found.range;
+        olds.set(piece, range && { start: range.start + offset, end: range.end + offset });
+      } else olds.delete(piece);
       // The pointer can be on the button already, as it is for a select all, and then nothing says so again.
       this.picked = parts.size
         ? {
@@ -8862,6 +8872,9 @@ export default class Docs extends View {
                   () => {
                     if (now) {
                       this.comments.quote(doc, on, inShort(words));
+                      const range = picked.olds.get(on + 1) ?? picked.olds.get(HEAD.tldr(on));
+                      if (range && picked.olds.size === picked.parts.size)
+                        this.quotedOld = { id: this.comments.box.id, index: on, hash: doc.hash, range };
                       this.picked = null;
                     }
                   },

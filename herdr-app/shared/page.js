@@ -343,6 +343,7 @@ function oldBlock(t, id, words, marks, onSelect, onLink, old, strength = 1, bloc
     block ? cell : show(old),
     strength,
     block && cellZones(block, old, room),
+    old.findIndex(([, , , look]) => look?.quoted),
   );
 }
 
@@ -547,7 +548,12 @@ function codeBox(t, id, block, width, page, its, marks, onLink, onSelect) {
       block.text,
       starts,
       columns,
-      gone.lines.map(([from, to], line) => [from, to, null, { line }]),
+      gone.lines.map(([from, to], line) => [
+        from,
+        to,
+        null,
+        { line, quoted: gone.quote && gone.quote.start < to && gone.quote.end > from },
+      ]),
     );
   // Where nobody can say how a line wraps, one that's gone would look like one that's there, so it's drawn without them.
   if (gone && !struck && gone.without)

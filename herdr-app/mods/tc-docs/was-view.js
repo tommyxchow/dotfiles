@@ -131,7 +131,13 @@ const aroundBox =
       .rounded(6)
       .bg(look.wet && look.strong ? look.strong : look.fill);
 // The old words among the new ones as marks with no color, so they're found too, and `page` can go over them.
-export const goneMarks = (olds = []) => olds.map(([from, to]) => [from, to, EMPTY, { fill: EMPTY, isGone: true }]);
+export const goneMarks = (olds = [], quote = null) =>
+  olds.map(([from, to]) => [
+    from,
+    to,
+    EMPTY,
+    { fill: EMPTY, isGone: true, quoted: quote && quote.start < to && quote.end > from },
+  ]);
 const VEIL = 0.42;
 // What goes over a mark: the page's own color over words that are gone, which quiets them.
 export const overMarks =
