@@ -417,7 +417,7 @@ test("Ctrl+Enter does what the button does, once for as long as it's held", asyn
   await p.keyed();
   await lands();
   assert.deepEqual([p.title(), box.went.length], ["Three", 1], "the next doc's answer needs a press of its own");
-  p.docs.keyedAt -= 1900;
+  p.docs.keyedAt = Date.now() - 1900; // From now, since a slow computer has used up part of it by here.
   await p.keyed();
   await lands();
   assert.equal(box.went.length, 1, "on a Mac a held key can take that long to come again");
