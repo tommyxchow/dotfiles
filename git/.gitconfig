@@ -17,6 +17,9 @@
 	longpaths = true
 [index]
 	skipHash = true
+[checkout]
+	# Use all cores for big checkouts. The default is 1.
+	workers = 0
 [init]
 	defaultBranch = main
 [pull]
