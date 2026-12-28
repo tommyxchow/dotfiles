@@ -284,6 +284,7 @@ import {
   pictureGone,
   sayUnsent,
   showPair,
+  shutForKey,
   shutForPaste,
   shutPicture,
   strayed,
@@ -1114,6 +1115,7 @@ export default class Docs extends View {
       this.goneOpen = new Set(); // Where a long part that was taken out is open.
       this.askSteps = new Stepper();
       this.handle = cx.focus_handle();
+      if (this.onlyPicture) this.handle.focus(); // The window opens before its picture has loaded.
       this.said = new Said();
       this.order = new InOrder();
       this.ownTab = null; // The doc whose tab came with it, so the arrows take that along.
@@ -5011,7 +5013,52 @@ export default class Docs extends View {
     view.holds({ here, seen: false, takes: this.comments.unspace() });
     return false;
   }
+  // A change of app can swallow the release. A held key repeats well before 1.2 seconds.
+  holdEscape(cx, released = false) {
+    const last = this.escapeClose,
+      id = last?.id ?? props()?.overlay,
+      until = released ? Math.min(last.until, Date.now() + BACK) : Date.now() + 1200;
+    last?.timer?.cancel?.();
+    const hold = (this.escapeClose = { id, until, watch: last?.watch, timer: null });
+    hold.watch ??= cx.timer.every(32, (cx) => {
+      if (window()?.active === false) this.finishEscape(cx);
+    });
+    hold.timer = cx.timer.after(Math.max(0, until - Date.now()), (cx) => {
+      if (this.escapeClose === hold) this.finishEscape(cx);
+    });
+  }
+  finishEscape(cx, shut = shutPicture) {
+    const hold = this.escapeClose;
+    if (!hold) return;
+    hold.watch?.cancel?.();
+    hold.timer?.cancel?.();
+    this.escapeClose = null;
+    if (!isUp(hold.id)) return;
+    if (this.zoomed) this.closeImage(cx, shut);
+    else shut();
+  }
+  pictureKey(e, cx) {
+    if (e.key === "escape") {
+      cx.stop_propagation();
+      if (this.escapeClose) return this.holdEscape(cx);
+      if (!this.zoomed) this.holdEscape(cx);
+      else if (!e.is_held)
+        this.backOut(cx, () => {
+          this.holdEscape(cx);
+          // The page can wait for the release to redraw unless its divider moved.
+          if (this.zoomed.pair?.share !== this.onlyPicture.pair?.share) pairPage()?.notify();
+        });
+      cx.notify();
+    } else if (this.escapeClose && !this.answers.busy) this.finishEscape(cx, () => shutForKey(e.keystroke, cx));
+    else if (this.zoomed?.size) this.key(e, cx);
+    else this.pastes(e, cx);
+  }
   keyUp(e, cx) {
+    if (e.key === "escape" && this.onlyPicture) {
+      cx.stop_propagation();
+      if (this.escapeClose) this.holdEscape(cx, true);
+      return;
+    }
     if (e.key === "enter") this.keyedAt = 0;
     const view = this.zoomed;
     if (e.key !== "space" || !view?.hand) return;
@@ -5020,6 +5067,7 @@ export default class Docs extends View {
     if (seen) cx.notify();
   }
   key(e, cx) {
+    if (e.key === "escape" && (this.leaving || (e.is_held && this.zoomed))) return cx.stop_propagation();
     this.home.releaseRequest();
     if (this.pastes(e, cx)) return;
     if (this.handHeld(e, cx)) return cx.stop_propagation();
@@ -10241,6 +10289,16 @@ export default class Docs extends View {
     this.freeKeys();
   }
   alonePicture(t, cx) {
+    // Herdr sizes the window to its content. Keep the keyboard but leave no area to catch a click.
+    if (this.escapeClose && !this.answers.busy)
+      return div()
+        .id("docs-picture")
+        .w(0)
+        .h(0)
+        .track_focus(this.handle)
+        .on_mouse_down_out((_e, cx) => this.finishEscape(cx, () => shutPicture(false)))
+        .on_key_down((e, cx) => this.pictureKey(e, cx))
+        .on_key_up((e, cx) => this.keyUp(e, cx));
     const view = this.zoomed,
       room = { width: this.width, height: this.height },
       menu = this.menus().find((one) => one.open),
@@ -10255,7 +10313,8 @@ export default class Docs extends View {
     view?.wear(t);
     // All of the page is its ground, and the folded sidebar's card stands on that. It has no line of its own, which would show the page behind its corners.
     return div()
-      .size_full()
+      .w(this.onlyPicture.width)
+      .h(this.onlyPicture.height)
       .relative()
       .when(apart(), (el) => el.rounded(ROUND))
       .bg(pictureShade(t))
@@ -10274,10 +10333,7 @@ export default class Docs extends View {
           .on_action(UNINK, (_e, cx) => this.unInk(cx))
           .on_action(STEPS.left, (_e, cx) => this.arrowOver("left", cx))
           .on_action(STEPS.right, (_e, cx) => this.arrowOver("right", cx))
-          .on_key_down((e, cx) => {
-            if (e.key === "escape" || view?.size) this.key(e, cx);
-            else this.pastes(e, cx);
-          })
+          .on_key_down((e, cx) => this.pictureKey(e, cx))
           .on_key_up((e, cx) => this.keyUp(e, cx))
           // A press that got as far as Herdr would drag all of it.
           .on_mouse_down("left", (e, cx) => {
@@ -10861,7 +10917,7 @@ export default class Docs extends View {
   }
   // Escape, Back and a press beside the picture end what's on top: an area being drawn, then a pin's box, whose words wait as a draft, then
   // commenting, with the box it opened, then the picture.
-  backOut(cx) {
+  backOut(cx, close = () => this.closeImage(cx)) {
     if (this.zoomed.letGo(cx)) {
       this.writeOn();
       return;
@@ -10869,7 +10925,7 @@ export default class Docs extends View {
     if (this.writesOn(this.zoomed) && !this.writesOnAll(this.zoomed)) this.shutBox();
     else if (this.writesOnAll(this.zoomed)) this.stopMarking();
     else if (this.marking.on && this.commentedAt(this.zoomed)) this.marking.on = false;
-    else this.closeImage(cx);
+    else close();
   }
   // What a pointer would do to the enlarged picture, or the doc's first.
   onPicture(doc, act, cx) {

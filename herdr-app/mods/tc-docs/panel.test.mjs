@@ -7823,6 +7823,24 @@ test("questions and pairs show the dimmed page even before their first tick", as
   }
 });
 
+test("Escape belongs to a picture even before it loads, and can't close its replacement", async () => {
+  const { showFile, bigPicture, shutPicture } = await loadMod("../shared/ask-picture.js");
+  const { docs, cx } = await overQuestion();
+  assert.ok(host.ran.some(([name]) => name === "page.focus"));
+  const { handlers } = find(docs.render(cx), "docs-picture"),
+    due = [];
+  cx.timer.after = (_ms, fn) => due.push(fn);
+  let stopped = 0;
+  cx.stop_propagation = () => stopped++;
+  handlers.on_key_down({ key: "escape" }, cx);
+  handlers.on_key_up({ key: "escape" }, cx);
+  assert.equal(stopped, 2);
+  showFile({ file: "next.png" });
+  due.forEach((fn) => fn(cx));
+  assert.equal(bigPicture(), "next.png");
+  shutPicture(false);
+});
+
 test("a question's picture stays up for a comment that's still going, and Escape closes it once that has gone, or at a second press", async () => {
   const body =
       "# Looks\n\nVerdict: needs you: one.\n\n## 7. Which look?\n\n![Two looks](two.png)\n\n- **a. A drop.** Recommended: exact.\n- **b. A dot.**\n",
@@ -7973,7 +7991,15 @@ test("a picture an agent saved opens big by itself, in no doc, as the smaller on
     docs.docs = [{ path: "C:/docs/other.md", title: "Other" }]; // The page before it had these.
     for (const key of ["ctrl-f", "cmd-f"]) docs.key({ key: "f", keystroke: key }, cx);
     assert.ok(docs.zoomed, "there's nothing under it to search");
-    docs.key({ key: "escape", keystroke: "escape" }, cx);
+    const { handlers } = find(page, "docs-picture"),
+      due = [];
+    cx.timer.after = (_ms, fn) => due.push(fn);
+    handlers.on_key_down({ key: "escape" }, cx);
+    assert.ok(!find(docs.render(cx), "zoomed"), "the saved picture goes at key-down");
+    handlers.on_key_down({ key: "escape", is_held: true }, cx);
+    assert.equal(bigPicture(), name ?? drawn.path);
+    handlers.on_key_up({ key: "escape" }, cx);
+    due.forEach((fn) => fn(cx));
     assert.equal(bigPicture(), null);
   }
 });
