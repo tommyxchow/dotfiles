@@ -9,7 +9,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
 import { focused, layout, machines, readTextFile, run, settings, window } from "herdr";
-import { terminals } from "./shared/one-read.js";
+import { agents, terminals } from "./shared/one-read.js";
 import { onceADraw, oneRead, read as shared, TIMER, write as setShared } from "./shared/one-read.js"; // Herdr copies a value whole at each look.
 import { AskPictures } from "./ask-picture.js";
 import { heldOn, questionsOn, unreadable } from "./asks.js";
@@ -128,7 +128,8 @@ import { MARKS } from "./shared/work-states.js";
 import { isAway, isByItself, sayAway } from "./shared/tell-outside.js";
 import { tell, told, toldKept } from "./shared/tell.js";
 import { TOUR_FROM } from "./shared/tour.js";
-import { isLimited, shownStatus } from "./shared/waiting.js";
+import { STARTS } from "./shared/start-agent.js";
+import { isHeldUp, isLimited, shownStatus } from "./shared/waiting.js";
 import { appIcon, harnessIcon } from "./shared/app-icon.js";
 import { hasMark } from "./shared/program-mark.js";
 import { REASON_LINES, asName, capital, listOf, named, shownLetter } from "./shared/decision.js";
@@ -377,6 +378,21 @@ const check = (t, icon = CHECK, up = 1) => svg(icon).size(ICON).flex_none().rela
 const LEAD = "mods/tc-docs/check.svg";
 
 const needsAny = (answers) => answers.open + answers.requests.length > 0 || answers.missed.length > 0;
+
+// Before the first status Herdr can leave a session out of agents() altogether. Silence means nothing for a tab
+// opened without a task. Only HQ's goal or a report requested for this launch says it had one.
+function beforeFirstTurn(k) {
+  if (k.state !== "live" || k.turn !== 0 || k.program?.shell || !STARTS.includes(k.program?.key)) return false;
+  if (k.status !== "blocked" && (!isHeldUp(k) || !k.created_ms || k.report || k.status_ms > k.created_ms)) return false;
+  // The list of terminals can be a frame behind a session already at work.
+  if (agents().some((a) => a.address === k.address)) return false;
+  if (k.status === "blocked" || k.labels?.["tc.goal"]?.trim()) return true;
+  // A report can stay on file after its terminal is gone. Match the launch window in start-agent.js, too.
+  return Object.values(shared("tc.changes.reports") ?? {}).some(
+    ({ at, to, why }) => !why && to === k.address && at <= k.created_ms && k.created_ms - at <= 30_000,
+  );
+}
+
 export const SETTLED_MS = 7000; // How long the light is green.
 const LIT = 120; // How far down the Inbox the light can be seen (window-light.js).
 
@@ -539,7 +555,12 @@ export class Inbox {
       step("the Inbox's questions", () => {
         this.answering.renew(cx);
         if (hqTerminal() && this.answering.waitsToHear()) this.hear();
-        const { groups } = this.answers();
+        const { groups, only, stopped } = this.answers();
+        // A silent start crossing the wait in isHeldUp changes no terminal and wouldn't wake the Inbox.
+        if (this.stands && (only || stopped.length)) {
+          const shown = this.stands.split("|");
+          if ((only ? [only] : stopped).some((k) => !shown.includes(`stopped ${k.address}`))) cx.notify();
+        }
         this.answering.link(groups);
         this.answering.follow(groups);
         this.answering.bringBack(groups);
@@ -911,14 +932,21 @@ export class Inbox {
     const all = loading() ? [] : terminals(),
       needing = new Set(needingYou(listedAgents(all), all));
     const stopped = all
-      .filter((k) => needing.has(k.address))
-      .map((k) => ({
-        address: k.address,
-        app: dressedAs(k.program, k.address),
-        own: nameOf(k) || "An agent",
-        name: called(nameOf(k), k.address) || "An agent",
-        says: (kidStatus(k) !== "blocked" && toldKept(YOURS)?.[k.address]?.says) || sayOf(k)?.replace(/\s+/g, " "),
-      }));
+      .filter((k) => needing.has(k.address) || beforeFirstTurn(k))
+      .map((k) => {
+        // Only an unlisted launch can still have its first prompt for a title.
+        const early = !needing.has(k.address),
+          own = early ? k.name || k.labels?.["tc.agent"] || k.address : nameOf(k);
+        return {
+          address: k.address,
+          app: dressedAs(k.program, k.address),
+          own: own || "An agent",
+          name: called(own, k.address) || "An agent",
+          says: early
+            ? null
+            : (kidStatus(k) !== "blocked" && toldKept(YOURS)?.[k.address]?.says) || sayOf(k)?.replace(/\s+/g, " "),
+        };
+      });
     const unsent = loading()
       ? []
       : this.answering.left(groups, {
@@ -3436,10 +3464,10 @@ export class Inbox {
     // The agents list knows its work (home.js), and until it has said so its card has what Herdr says of it.
     const facts = () => ({
       address,
-      name,
       app,
       state: "blocked",
       ...told(STOPPED)?.find((one) => one.address === address),
+      name,
       says,
     });
     return this.cards.card(

@@ -1,0 +1,122 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { find, focus_handle, host, loadMod, nested, style, text, theme } from "../../test/fake-host.mjs";
+
+const claude = { key: "claude", name: "Claude Code", agent: true };
+async function open(state) {
+  host.reset({ readTextFile: async () => null, ...state });
+  const { Inbox } = await loadMod("tc-side/inbox.js"),
+    ticks = [],
+    cx = {
+      new: (View, props) => nested(View, props, cx),
+      focus_handle,
+      timer: { every: (_ms, fn) => ticks.push(fn), after() {} },
+      redraws: 0,
+      notify: () => cx.redraws++,
+      stop_propagation() {},
+      sleep: () => new Promise(() => {}),
+      spawn: (fn) => fn(cx),
+    },
+    inbox = new Inbox(cx, true);
+  await inbox.load(cx);
+  return { inbox, cx, ticks };
+}
+
+test("a report waiting before its first turn wakes the folded Inbox without exposing the launch prompt", async (t) => {
+  const at = Date.now();
+  t.mock.timers.enable({ apis: ["Date"], now: at });
+  const writer = {
+      address: "t9",
+      state: "live",
+      name: "report-7",
+      program: { ...claude, agent: false },
+      status: null,
+      turn: 0,
+      created_ms: at,
+    },
+    reports = { pull: { at, to: "t9" } },
+    { inbox, cx, ticks } = await open({ terminals: [writer], agents: [], shared: { "tc.changes.reports": reports } }),
+    count = () => find(inbox.render(theme(), true, 48, cx), "answer-count");
+  t.mock.timers.tick(20_000);
+  assert.equal(count(), null);
+  t.mock.timers.tick(1);
+  const before = cx.redraws;
+  for (const tick of ticks) tick(cx);
+  assert.ok(cx.redraws > before);
+  assert.equal(style(count(), "accessibility_label"), "Inbox: Report 7 needs you");
+  for (const over of [{ at: at - 60_000 }, { at: at + 1 }, { why: "failed" }, { to: "t8" }]) {
+    reports.pull = { at, to: "t9", ...over };
+    assert.equal(inbox.answers().open, 0);
+  }
+  reports.pull = { at, to: "t9" };
+  Object.assign(writer, { status: "working", turn: 1 });
+  assert.equal(count(), null);
+});
+
+for (const key of ["opencode", "claude"]) {
+  test(`${key}: only unlisted first-turn blocks hide the launch prompt`, async () => {
+    const program = { key, agent: false, shell: false },
+      main = { address: "t1", state: "live", status: "working", program: claude },
+      at = Date.now() - 60_000,
+      one = { address: "t2", state: "live", program, turn: 0, status: null, created_ms: at, title: "private title" },
+      child = { ...one, address: "t3", parent: "t1", name: "worker", labels: { "tc.goal": "Check the export" } },
+      { inbox } = await open({ terminals: [main, one, child], agents: [main] }),
+      stopped = () => inbox.forHome().items.map(({ address }) => address);
+    assert.deepEqual(stopped(), ["t3"], "a session opened without a task can stay quiet");
+    Object.assign(one, { status: "blocked", report: { state: "blocked", msg: "private prompt" }, turn: 1 });
+    assert.deepEqual(stopped(), ["t3"]);
+    one.turn = 0;
+    assert.deepEqual(stopped(), ["t2", "t3"]);
+    assert.doesNotMatch(JSON.stringify(inbox.forHome().items), /private/i);
+    Object.assign(one, { title: "Fix the export", program: { ...program, agent: true } });
+    one.report.msg = "Allow deleting 14 rows?";
+    host.state.agents.push({ ...one, pane: "p2" });
+    Object.assign(child, { status: "blocked", program: one.program });
+    assert.deepEqual(stopped(), ["t2", "t3"]);
+    const [first] = inbox.answers().stopped;
+    assert.deepEqual([first.name, first.says], ["Fix the export", "Allow deleting 14 rows?"]);
+    assert.match(text(inbox.stoppedRow(theme(), first)), /Allow deleting 14 rows/);
+    host.state.agents[1].status = "working";
+    Object.assign(child, { status: "error", report: { msg: "Hit your weekly limit · resets 7pm" } });
+    assert.deepEqual(stopped(), []);
+    for (const over of [
+      { status: "idle" },
+      { status: "working" },
+      { status: "done" },
+      { turn: 1 },
+      { state: "finished" },
+      { program: { ...program, shell: true } },
+      { created_ms: null },
+      { status_ms: at + 1000 },
+      { labels: { "tc.goal": "  " } },
+      { program: { key: "program" } },
+      { report: { state: "blocked" } },
+    ]) {
+      host.state.terminals[2] = { ...child, status: null, report: null, ...over };
+      assert.deepEqual(stopped(), [], JSON.stringify(over));
+    }
+  });
+}
+
+test("a saved question from another turn doesn't stop a new helper", async () => {
+  const { AgentList, listedAgents, needsYouCount } = await loadMod("tc-side/agents.js"),
+    main = { address: "t1", state: "live", status: "working", program: claude },
+    child = { address: "t2", parent: "t1", state: "live", program: claude, turn: 0, status: null },
+    { inbox, cx } = await open({
+      terminals: [main, child],
+      agents: [main],
+      shared: { "tc.yours": { t2: { turn: 3, alone: true, says: "Old question" } } },
+    });
+  for (const status of [null, "idle", "error"]) {
+    Object.assign(child, { status, report: status === "error" ? { msg: "Hit your weekly limit · resets 7pm" } : null });
+    assert.equal(needsYouCount(listedAgents(), host.state.terminals), 0);
+    assert.equal(inbox.answers().open, 0);
+  }
+  Object.assign(child, { status: null, report: null });
+  host.state.agents.push({ ...child, status: "blocked", pane: "p2" });
+  assert.equal(inbox.answers().open, 1);
+  assert.deepEqual(
+    new AgentList(cx, false).stopped().map(({ address, says }) => [address, says]),
+    [["t2", null]],
+  );
+});

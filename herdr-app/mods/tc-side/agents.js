@@ -435,6 +435,12 @@ export function agentCount(list, all) {
 }
 
 const byAddress = (all) => new Map(all.map((k) => [k.address, k]));
+// A saved chat question can outlive its session. A new one at that address hasn't had a turn to ask it in.
+const askedNow = (byAddr) =>
+  Object.fromEntries(
+    Object.entries(toldKept(YOURS) ?? {}).filter(([address, ask]) => !ask.turn || byAddr.get(address)?.turn !== 0),
+  );
+
 // The addresses of the agents that need you, helpers included: one for each Needs you mark. A helper
 // that needs you is never folded away, so each of these shows its mark. One that waits on you with no question or doc of
 // its own, like one that ended its turn by asking in its chat (`alone` in YOURS), is one of them, since nothing else in the Inbox would say so.
@@ -456,8 +462,8 @@ export const spacesNeeding = (list, all) =>
 // Every listed agent and helper with its status as its row draws it, so one that only has a command running is at rest, and
 // what it has for you there.
 function statusesOf(list, all) {
-  const asked = toldKept(YOURS),
-    byAddr = byAddress(all),
+  const byAddr = byAddress(all),
+    asked = askedNow(byAddr),
     spaceOf = new Map(list.map(({ address, space }) => [address, space]));
   return [
     ...list.map(({ address, status, space }) => ({
@@ -1526,8 +1532,8 @@ export class AgentList {
   }
   lookOver(all) {
     this.redone = beingRedone();
-    this.yours = toldKept(YOURS) ?? {};
     this.looked = byAddress(all);
+    this.yours = askedNow(this.looked);
     const found = listedAgents(all);
     this.work?.look(everyAddress(found, all));
     const list = found.map((agent) => {
