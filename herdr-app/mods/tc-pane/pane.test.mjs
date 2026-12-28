@@ -20,6 +20,20 @@ const cx = () => {
 };
 
 const settle = () => new Promise((resolve) => setImmediate(resolve)); // A press goes as a command only once no page has heard it.
+test("only a terminal in history has a line inside its header", async () => {
+  host.reset({ props: { pane: "p" }, panes: [{ pane: "p", tab: "t", terminal: "k" }] });
+  const { default: Pane } = await loadMod("tc-pane/main.js"),
+    pane = new Pane();
+  pane.init(null, cx());
+  const line = (scroll) => {
+    host.state.panes[0].scroll = scroll;
+    return find(pane.render(), "history-p");
+  };
+  assert.equal(line(null), null);
+  assert.equal(line({ from_bottom: 0 }), null);
+  assert.equal(style(line({ from_bottom: 36 }), "bottom"), 0);
+  assert.equal(line({ from_bottom: 0 }), null);
+});
 test("the pane shows a named session even before it has a title, unless the pane has its own name", async () => {
   const program = { name: "OpenCode", key: "opencode", agent: true };
   host.reset({

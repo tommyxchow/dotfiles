@@ -350,7 +350,7 @@ function card(
     red = (part) => mix(t.background, t.needs, part),
     narrow = room < BESIDE_AT,
     words = room - 2 * CARD_X - 2 - MARK_PX - 12;
-  if (answer && open && !done) typing.drew(item, answer, Boolean(typed));
+  const drawn = answer && open && !done && typing.drew(item, answer, Boolean(typed));
   const told = item.pick ? item : still, // What's recommended, where that's one thing.
     toldSays = told?.pick ? `${advised(told)}: ${sentence(told)}` : "";
   // Made anew for each place it's drawn, since a card that folds draws its line and what's under it at once, and Herdr takes an element once.
@@ -586,7 +586,8 @@ function card(
             words,
             done || answer.busy || answer.sending
               ? null
-              : (letter, send, cx) => counts() && typing.press(item, letter, send, cx),
+              : (letter, send, cx) =>
+                  counts() && (!send || typing.shown.get(item.key) === drawn) && typing.press(item, letter, send, cx),
             {
               done,
               shows: (letter, room) => {

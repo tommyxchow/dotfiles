@@ -16,7 +16,7 @@
 import { div, svg } from "gpui-kit";
 import { Textarea, TextareaState, h_flex } from "gpui-base";
 import { caretInSight, setWords } from "./caret-in-sight.js";
-import { typedOver } from "./doc-answers.js";
+import { eachOver, typedOver } from "./doc-answers.js";
 import { focusRing } from "./field.js";
 import { sendArrow } from "./buttons.js";
 import { NOTE, OWN } from "./choice-row.js";
@@ -58,7 +58,7 @@ export class OwnWords {
     this.had = ""; // What was last kept of it, or taken from there.
     this.back = null; // What's still coming back into it after a reload (keep-typing.js).
     this.keeping = null; // While it's kept: { words, as, first }, what the box had, what that is with what came from elsewhere, and what was kept before.
-    this.stray = null; // The box that closed by itself, with the question it was for: { input, ask, had, read }.
+    this.stray = null; // The box that closed by itself, with the question it was for: { input, ask, had, read, over }.
     this.input = this.made();
     answering.typing = this;
     joinBoxes(this);
@@ -99,7 +99,7 @@ export class OwnWords {
     this.back = null;
     this.keep();
     const { input } = this;
-    this.stray = byItself ? { input, ask: this.at.ask, had: input.value(), read: this.read } : null;
+    this.stray = byItself ? { input, ask: this.at.ask, had: input.value(), read: this.read, over: eachOver() } : null;
     this.at = this.read = null;
     this.typed = 0;
     this.words = this.before = this.had = "";
@@ -173,11 +173,11 @@ export class OwnWords {
   }
   // A key that came for the box after it had closed by itself, before the window was drawn without it.
   strayed(cx) {
-    const { input, ask, had, read } = this.stray,
+    const { input, ask, had, read, over } = this.stray,
       words = input.value();
     if (words.trim() === had.trim()) return;
     this.stray.had = words;
-    this.answering.take(ask, words, had, read ?? this.answering.reading(ask));
+    this.answering.take(ask, words, had, read ?? this.answering.reading(ask), { over });
     this.redraw(cx);
   }
   // Enter puts a line in before it says so. Where that took the place of words that were selected, they come back.

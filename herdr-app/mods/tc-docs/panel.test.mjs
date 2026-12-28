@@ -4138,7 +4138,7 @@ test("a pin made on another page shows in a list that's up, and the list's next 
   assert.equal(heads().length, 4, "over Still waiting, Unread and the day");
 });
 
-test("a change's picture opens over the page that's on screen, or over Home with none, and hides Home meanwhile", async () => {
+test("a change's picture opens over the page that's on screen, or over Home with none, and keeps Home visible", async () => {
   const { openPicture } = await loadMod("../shared/docs-open.js");
   const row = await open(DOCS, { props: ROW, ...SESSION });
   host.ran.length = 0;
@@ -4170,11 +4170,13 @@ test("a change's picture opens over the page that's on screen, or over Home with
   assert.equal(drawn, 1);
   docs.openImage({ path: "docs-images/a.png", size: { width: 2000, height: 1000 } });
   docs.zoomed.phase = "open";
-  draw();
-  assert.equal(drawn, 1, "nothing of Home shows through a picture");
+  const over = draw();
+  assert.equal(drawn, 1, "the picture doesn't rebuild Home");
+  assert.ok(find(over, "zoomed"));
+  assert.equal(drawn, 2, "Home shows through the dimming");
   docs.zoomed = null;
   draw();
-  assert.equal(drawn, 2);
+  assert.equal(drawn, 3);
 });
 
 // An enlarged image in a 1000 by 800 page, and the pointer over it.
@@ -4255,6 +4257,124 @@ async function gallery(name = "a.md") {
   };
 }
 
+test("opening a picture dismisses a hover card already up on the page", async () => {
+  const { docs, draw, cx } = await open(DOCS, here);
+  const id = `doc-${key("report.md")}`;
+  assert.ok(restOn(docs.cards, id, draw, cx));
+  docs.openImage({ path: "docs-images/a.png", size: { width: 800, height: 400 } });
+  assert.equal(find(draw(), `${id}-inside`), null);
+});
+
+test("the paragraph, title, time and tooltip under a picture never ask for a draw", async () => {
+  const { docs, draw, cx, k } = await gallery();
+  const index = docs.doc().blocks.findIndex((block) => block.text === "Text.");
+  const part = `part-${k}|${index}`;
+  docs.zoomed.phase = "open";
+  draw();
+  const page = docs.behind.view.render(cx);
+  let asks = 0;
+  const over = { ...cx, notify: () => asks++ };
+  for (const id of [part, `title-row-${k}`, "updated"]) {
+    const row = find(page, id);
+    assert.ok(row, id);
+    row.handlers.on_hover?.(true, over);
+  }
+  const tip = find(page, "updated").tipLayer;
+  assert.ok(tip);
+  tip.handlers.on_mouse_move?.({ position: { x: 2, y: 4 }, bounds: { x: 0, y: 0, width: 80, height: 24 } }, over);
+  assert.equal(asks, 0);
+  assert.equal(docs.motion.tips.over.size, 0);
+  assert.equal(find(draw(), `comment-${index}`), null);
+  assert.ok(find(draw(), "zoomed").handlers.on_window_mouse_move);
+  docs.closeImage();
+  find(draw(), part).handlers.on_hover(true, over);
+  assert.ok(find(draw(), `comment-${index}`));
+});
+
+test("Home rows including one kept from before a picture stay quiet until it closes", async () => {
+  const { docs, draw, cx } = await open(DOCS, here);
+  docs.showPage("home", cx);
+  Object.assign(docs, { width: 1000, height: 800 });
+  let held = 0;
+  docs.home.holdRows = () => held++;
+  const before = find(draw(), "page-rows");
+  docs.openImage({ path: "docs-images/a.png", size: { width: 800, height: 400 } });
+  const behind = find(draw(), "page-rows");
+  for (const row of [before, behind]) {
+    row.handlers.on_hover?.(true, cx);
+    row.handlers.on_mouse_move?.({}, cx);
+  }
+  assert.equal(held, 0);
+  docs.closeImage();
+  before.handlers.on_hover(true, cx);
+  assert.equal(held, 1);
+});
+
+test("news read by a closed picture no longer wakes Docs", async () => {
+  const { wakeReaders } = await loadMod("../shared/lists.js");
+  const { docs, cx } = await gallery();
+  const live = { ...cx, spawn: (fn) => void fn(live) };
+  docs.render(live);
+  cx.soon(live);
+  await settle();
+  const used = new Set(docs.pictureMotion.used);
+  docs.closeImage();
+  docs.render(live);
+  cx.soon(live);
+  await settle();
+  const only = [...used].find((key) => !docs.motion.used.has(key));
+  assert.ok(only);
+  let asks = 0;
+  live.notify = () => asks++;
+  wakeReaders(only);
+  await settle();
+  assert.equal(asks, 0);
+});
+
+test("the doc stays behind the picture without being rebuilt for zoom and pan", async () => {
+  const { docs, draw, cx, k } = await gallery();
+  docs.zoomed.phase = "open";
+  const page = draw();
+  assert.ok(find(page, `scroll-${k}`), "the reader stays where it was");
+  assert.equal(
+    style(find(page, `frame-${k}|${docs.zoomed.set.index + 1}`), "opacity"),
+    0,
+    "no second copy peeking out",
+  );
+  assert.ok(findAll(page, (n) => n.view && find(n, `scroll-${k}`)).length, "the reader has its own view");
+  const layer = find(page, "zoomed");
+  docs.page = () => assert.fail("the picture redrew the reader");
+  const at = { local_position: { x: 480, y: 350 } };
+  const stage = layer.handlers;
+  stage.on_scroll_wheel({ ...at, delta: { x: 0, y: 300 } }, cx);
+  const zoom = docs.zoomed.shown();
+  assert.ok(zoom.scale > docs.zoomed.fit().scale);
+  stage["on_mouse_down left"](at, cx);
+  stage.on_window_mouse_move({ pressed_button: "left", local_position: { x: 430, y: 350 } }, cx);
+  assert.equal(docs.zoomed.shown().x, zoom.x - 50);
+  assert.ok(find(layer, "zoomed-real"));
+  draw();
+});
+
+test("only the pixels of a picture crossing the top get a line, not its caption or the following text", async () => {
+  const { docs, k, draw } = await gallery();
+  docs.closeImage();
+  const doc = docs.doc(),
+    scroll = docs.scrolls.get(k);
+  const first = doc.blocks.findIndex((b) => b.kind === "image") + 1;
+  for (let i = 0; i <= doc.blocks.length; i++) docs.heights.set(`${k}|${i}`, i === first ? 520 : 90);
+  const start = docs.tops(doc)[first];
+  const edge = (y) => {
+    scroll.y = y;
+    return find(draw(), "page-cut");
+  };
+  assert.equal(edge(0), null);
+  assert.equal(edge(start + 12), null);
+  assert.ok(edge(start + 40));
+  assert.equal(edge(start + 490), null);
+  assert.equal(edge(start + 550), null);
+});
+
 test("a doc saved under an enlarged picture asks for no draws until the picture closes", async () => {
   const p = await gallery(),
     { docs, draw, cx } = p;
@@ -4272,7 +4392,7 @@ test("a doc saved under an enlarged picture asks for no draws until the picture 
   draw();
   assert.equal(looks(), 0);
   await p.save((body) => `${body}\n## Questions\n\n1. Which one?\n   - **a. This.** Recommended.\n   - **b. That.**\n`);
-  assert.equal(looks(), 0, "nothing of the page shows, so no draw could take it in");
+  assert.equal(looks(), 0, "the page waits until the picture closes to follow the scroll again");
   docs.zoomed = null;
   draw();
   assert.equal(looks(), 0, "and the first one after has it");
@@ -5938,7 +6058,7 @@ test("a doc you keep outlives a day alone and a reload", async () => {
   assert.equal(again.docs.bar().docs.find((one) => one.key === key("d1.md")).kept, true);
 });
 
-test("nothing you press closes a pinned doc, Today too, and once it's unpinned each way closes it", async () => {
+test("nothing you press closes a pinned doc until it's unpinned, and Today stays either way", async () => {
   const { isKeptTab } = await loadMod("tc-docs/tidy-tabs.js"),
     today = "~/docs/today/plan.md";
   for (const [way, of] of [
@@ -5958,7 +6078,7 @@ test("nothing you press closes a pinned doc, Today too, and once it's unpinned e
       p.docs.runCommand(`pin=${one}`, p.cx);
       p.docs.show(one, p.cx);
       of(p, one);
-      assert.ok(!p.docs.open.includes(one), `${way}, on ${one} unpinned`);
+      assert.equal(p.docs.open.includes(one), one === today, `${way}, on ${one} unpinned`);
     }
 });
 
@@ -7658,6 +7778,39 @@ test("a doc that begins to ask while Docs is behind another tab is the one you l
   go(0);
   turn();
   assert.equal(page.active, key("notes.md"));
+});
+
+async function overQuestion(pair) {
+  const doc = { key: key("looks.md") };
+  const { showPicture, showPair } = await loadMod("../shared/ask-picture.js");
+  const { docs, cx } = await open(
+    { "looks.md": "# Looks\n\n## One\n\n![First](one.png)\n" },
+    { props: { part: "picture", doc, index: 1, card: pair ? 0 : 400, pair }, focused: { tab: "t1", pane: "p1" } },
+  );
+  if (pair) showPair(pair, docs.doc(), 1);
+  else showPicture("hq 7", { left: 60, card: 400 }, { doc, index: 1 });
+  const at = host.ran.findLastIndex(([name]) => name === "openOverlay");
+  host.state.props = { ...host.ran[at][1].props, overlay: `overlay-${at + 1}` };
+  docs.height = 900;
+  docs.imageOf = () => ({ path: "docs-images/one.png", size: { width: 2000, height: 1000 } });
+  return { docs, cx };
+}
+
+test("the folded sidebar's card and the picture share one shade across the whole page", async () => {
+  const { docs, cx } = await overQuestion();
+  docs.aloneTick(cx);
+  const el = docs.render(cx);
+  assert.ok(find(el, "zoomed"));
+  assert.equal(style(find(el, "docs-picture"), "left"), 400);
+  assert.equal(style(el, "bg"), `${dress(theme()).background}cc`);
+  assert.equal(find(el, "zoomed-behind"), null);
+});
+
+test("questions and pairs show the dimmed page even before their first tick", async () => {
+  for (const pair of [{ pictures: [] }, null]) {
+    const { docs, cx } = await overQuestion(pair);
+    assert.equal(style(docs.render(cx), "bg"), `${dress(theme()).background}cc`);
+  }
 });
 
 test("a question's picture stays up for a comment that's still going, and Escape closes it once that has gone, or at a second press", async () => {

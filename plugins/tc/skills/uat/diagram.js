@@ -1,11 +1,12 @@
 // Lays out and draws the diagrams picture.mjs puts in a panel: boxes with lines between them, a sequence, and a timeline.
 // The top of picture.mjs says what a session gives it. It runs inside picture.mjs's page, where it can measure words, so it
-// imports nothing. A session places the boxes on a small grid, which it does well, and this routes the lines and finds each
+// uses the same text sizes here and in the browser. A session places the boxes on a small grid, which it does well, and this routes the lines and finds each
 // label a clear spot, which it does badly by hand.
 
-const NAME = 16,
-  SAYS = 14,
-  LABEL = 14; // Words, in px. Docs draws a picture at about its real size, so none is under 14.
+import { typeSize } from "./appearance.mjs";
+const NAME = typeSize.body,
+  SAYS = typeSize.lead,
+  LABEL = typeSize.lead; // Words, in px. Docs draws a picture at about its real size, so none is under 14.
 const CARD = { padX: 14, padY: 12, icon: 18, iconGap: 9, least: 104, wrap: 172, line: 19 };
 const GAP = { x: 60, y: 48, edge: 1 }; // The least between two columns and two rows, and the room around it all.
 const GROUP = { pad: 18, top: 40 };
@@ -103,7 +104,7 @@ function drawCard({ name, lines, icon: mark, look = "", x, y, w, h }) {
     high = 20 + (lines.length ? 3 + lines.length * CARD.line : 0),
     top = y + (h - high) / 2;
   const said = lines.map((line, i) => text(line, left, top + 20 + 3 + 14 + i * CARD.line, { size: SAYS }));
-  return `<g data-part="${xml(name)}"><rect x="${px(x)}" y="${px(y)}" width="${px(w)}" height="${px(h)}" rx="8" class="card ${look}"/>
+  return `<g data-part="${xml(name)}"><rect x="${px(x)}" y="${px(y)}" width="${px(w)}" height="${px(h)}" rx="var(--corner)" class="card ${look}"/>
 ${mark ? icon(mark, left, top + 1, look) : ""}${text(name, left + (mark ? CARD.icon + CARD.iconGap : 0), top + 15.5, { size: NAME, weight: 600, look: `ink ${look}` })}${said.join("")}</g>`;
 }
 
@@ -148,7 +149,7 @@ function drawLabel({ label, step, look }, { x, y, w, h, on }, frames = []) {
     ? `<rect x="${px(x - 6)}" y="${px(y)}" width="${px(w + 12)}" height="${h}" class="${frames.some((f) => hits(f, { x, y, w, h })) ? "inside" : "page"}"/>`
     : "";
   const pin = step
-    ? `<circle cx="${px(x + PIN / 2)}" cy="${px(y + PIN / 2)}" r="${PIN / 2}" class="pin ${look}"/>${text(step, x + PIN / 2, y + PIN / 2 + 4.5, { size: 13, weight: 600, look: `count ${look}`, anchor: "middle" })}`
+    ? `<circle cx="${px(x + PIN / 2)}" cy="${px(y + PIN / 2)}" r="${PIN / 2}" class="pin ${look}"/>${text(step, x + PIN / 2, y + PIN / 2 + 4.5, { size: typeSize.ui, weight: 600, look: `count ${look}`, anchor: "middle" })}`
     : "";
   return behind + pin + (label ? text(label, x + (step ? PIN + 6 : 0), y + 15, { look: `said ${look}` }) : "");
 }
@@ -589,7 +590,7 @@ function drawBoxes(spec, measure, { room, down, fill }) {
   const parts = [
     ...laid.frames.map(
       (f) =>
-        `<rect x="${px(f.x)}" y="${px(f.y)}" width="${px(f.w)}" height="${px(f.h)}" rx="12" class="group"/>${text(f.name, f.title.x, f.title.y + 14, { size: SAYS, weight: 500 })}`,
+        `<rect x="${px(f.x)}" y="${px(f.y)}" width="${px(f.w)}" height="${px(f.h)}" rx="var(--box)" class="group"/>${text(f.name, f.title.x, f.title.y + 14, { size: SAYS, weight: 500 })}`,
     ),
     // The one line that matters goes on top.
     ...[...laid.drawn]
@@ -693,7 +694,7 @@ function drawSequence({ who, lines = [], steps }, measure, { fill }) {
         wide = Math.max(...said.map((l) => measure(l, SAYS, 400))) + 24,
         high = said.length * CARD.line + 14;
       notes.push(
-        `<g data-part="${xml(row.says)}"><rect x="${px(c - wide / 2)}" y="${y}" width="${px(wide)}" height="${high}" rx="6" class="note-box"/>${said.map((l, i) => text(l, c, y + 21 + i * CARD.line, { size: SAYS, look: "said", anchor: "middle" })).join("")}</g>`,
+        `<g data-part="${xml(row.says)}"><rect x="${px(c - wide / 2)}" y="${y}" width="${px(wide)}" height="${high}" rx="var(--inset)" class="note-box"/>${said.map((l, i) => text(l, c, y + 21 + i * CARD.line, { size: SAYS, look: "said", anchor: "middle" })).join("")}</g>`,
       );
       y += high + 14;
     } else {
@@ -841,7 +842,7 @@ function drawTimeline({ lanes: given, unit = "" }, measure, { room }) {
       const at = top + 8 + line * (BAR + 8),
         mid = at + BAR / 2;
       marks.push(
-        `<g data-part="${xml(it.label)}">${inside ? "" : `<rect x="${px((before ? left : b + 8 + (it.to === null ? 6 : 0)) - 4)}" y="${mid - 10}" width="${px(words + 8)}" height="20" class="page"/>`}${it.to === null ? `<circle cx="${px(a)}" cy="${mid}" r="7" class="dot ${it.look}"/>` : `<rect x="${px(a)}" y="${at}" width="${px(Math.max(4, b - a - 2))}" height="${BAR}" rx="6" class="bar ${it.look}"/>`}${text(it.label, inside ? a + 10 : before ? left : b + 8 + (it.to === null ? 6 : 0), mid + 5, { weight: 500, look: inside ? `on ${it.look}` : "said" })}</g>`,
+        `<g data-part="${xml(it.label)}">${inside ? "" : `<rect x="${px((before ? left : b + 8 + (it.to === null ? 6 : 0)) - 4)}" y="${mid - 10}" width="${px(words + 8)}" height="20" class="page"/>`}${it.to === null ? `<circle cx="${px(a)}" cy="${mid}" r="7" class="dot ${it.look}"/>` : `<rect x="${px(a)}" y="${at}" width="${px(Math.max(4, b - a - 2))}" height="${BAR}" rx="var(--inset)" class="bar ${it.look}"/>`}${text(it.label, inside ? a + 10 : before ? left : b + 8 + (it.to === null ? 6 : 0), mid + 5, { weight: 500, look: inside ? `on ${it.look}` : "said" })}</g>`,
       );
     }
     parts.push(text(row.name, 0, top + 8 + BAR / 2 + 5.5, { size: NAME, weight: 600, look: "ink" }));

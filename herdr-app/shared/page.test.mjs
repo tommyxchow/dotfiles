@@ -132,6 +132,12 @@ test("a page draws what's on screen and half a screen past it, and a space for t
   );
 });
 
+test("a picture backdrop skips the folded pieces and the next screen, but keeps a live editor", (t) => {
+  const p = paged(t, 6, { heights: [100, 0, 0, 100, 100, 100] });
+  assert.deepEqual(p.draw({ covered: true, keep: [5] }), ["p0", "1-3", "p3", "4-5", "p5"]);
+  assert.deepEqual(p.draw(), ["p0", "p1", "p2", "p3", "p4", "5-6"]);
+});
+
 test("with no time left a page still draws all that's on screen", (t) => {
   const p = paged(t, 30, { spent: 99 });
   p.at.y = 1050;

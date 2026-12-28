@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { overlay } from "../../test/open-docs.mjs";
 import assert from "node:assert/strict";
 import { host, loadMod, nested, find, findAll, icons, kids, style, text } from "../../test/fake-host.mjs";
@@ -221,6 +222,40 @@ test("words still in the box go with Send, and an empty box doesn't", async () =
   page.type("   ");
   await page.click("comment-add");
   assert.equal(ids().length, 1, "an empty one is let go");
+});
+
+test("a comment you change while a draft holds its Send stays yours, and the others go as you sent them", async () => {
+  const { sendBoth } = await loadMod("../shared/deliver.js");
+  for (const [all, both] of [
+    [false, false],
+    [true, false],
+    [false, true],
+    [true, true],
+  ]) {
+    const page = await open();
+    host.state.boxes = () => "draft";
+    page.cx.sleep = () => settle();
+    await page.write("First", "Why first?");
+    await page.write("Second", "Drop it.");
+    void page.docs.answers.send(page.docs.doc(), page.cx);
+    for (let i = 0; i < 20; i++) await settle();
+    assert.deepEqual(page.sent, []);
+    const shared = host.state.shared["tc.docs.comments"],
+      list = shared[KEY].list.map((c, i) => (i === 0 || all ? { ...c, text: `${c.text} Or not.` } : c));
+    host.state.shared["tc.docs.comments"] = { ...shared, [KEY]: { ...shared[KEY], list } };
+    if (both) await sendBoth("t14", 1, page.cx).catch(() => {}); // Send both now, which takes what waits along with your draft.
+    else host.state.boxes = () => "empty";
+    for (let i = 0; i < 60; i++) await settle();
+    assert.deepEqual(
+      page.sent.map(([, , words]) => [/Why first/.test(words), /Drop it\.$/.test(words)]),
+      all ? [] : [[false, true]],
+    );
+    assert.deepEqual(
+      kept().list.map((c) => Boolean(c.sent)),
+      [false, !all],
+    );
+    assert.match(text(page.at(`float-${KEY}-in`)), all ? /^2 unsent comments/ : /^1 unsent comment/);
+  }
 });
 
 test("a failed send keeps every comment and says so", async () => {
@@ -815,6 +850,43 @@ async function enlarged(body = PICTURES) {
   };
   return { ...page, enlarge, keys, whole, say, icon, tool, sits, onPage: () => onPage };
 }
+
+test("Comment moves the page's one live box to the picture and keeps the draft", async () => {
+  const page = await enlarged();
+  const { docs, cx } = page;
+  const index = docs.zoomed.set.index;
+  docs.closeImage();
+  docs.comments.open(docs.doc(), index);
+  page.type("Half a thought");
+  const due = [];
+  cx.timer.after = (ms, fn) => {
+    if (!ms) due.push(fn);
+  };
+  let kept;
+  cx.notify = (view) => {
+    if (view === docs.behind) kept = null;
+  };
+  Object.defineProperty(docs.behind[RAW], "children", {
+    get: () => (kept ??= [docs.behind.view.render(cx)]),
+  });
+  const boxes = () => {
+    const tree = page.draw();
+    for (const fn of due.splice(0)) fn(cx);
+    return findAll(tree, (n) => n.elementId === "comment-box").length;
+  };
+  page.enlarge();
+  assert.equal(boxes(), 1);
+  docs.pickTool("box", cx);
+  assert.equal(docs.zoomed.writes, docs.comments.box.id);
+  assert.equal(boxes(), 1);
+  assert.equal(docs.comments.input.value(), "Half a thought");
+  docs.backOut(cx);
+  if (docs.zoomed) docs.backOut(cx);
+  assert.deepEqual(
+    docs.comments.waiting(docs.doc()).map((c) => c.text),
+    ["Half a thought"],
+  );
+});
 
 test("a send that failed has a red sign and plain words over a picture too", async () => {
   const page = await enlarged();
@@ -3932,7 +4004,9 @@ test("a Send from the Inbox that waits takes nothing that was sent from Docs aft
   host.state.shared["tc.docs.commented"] = [
     { key: KEY, path: `${DIR}/plan.md`, title: "Plan", to: { address: "t14", name: "hq" } },
   ];
-  side.sendComments({ key: KEY }, cx);
+  const [talk] = side.commented();
+  assert.equal(talk.list.length, 1, "the one Docs has on its way isn't in it");
+  side.sendComments(talk, cx);
   await seconds(t, [page], 2);
   await page.write("One", "Three.");
   page.docs.answers.send(page.docs.doc(), page.cx);
@@ -4092,7 +4166,6 @@ test("a Send that took too long is said to every page, and none that waited send
 
 test("one the Inbox was sending as the sidebar reloaded isn't sent again once Docs sent it, and nobody can tell whether that arrived", async (t) => {
   const page = await open(),
-    { wayOf } = await loadMod("../shared/doc-comments.js"),
     { Answering } = await loadMod("tc-side/answering.js"),
     side = new Answering(() => []),
     cx = context([]),
@@ -4111,7 +4184,7 @@ test("one the Inbox was sending as the sidebar reloaded isn't sent again once Do
   const to = { address: "t14", name: "hq" },
     { key, path, title } = page.docs.doc();
   host.state.shared["tc.docs.commented"] = [{ key, path, title, to }];
-  side.sendComments({ key, at: Date.now() }, cx, [wayOf(kept().list[1])], to); // As `takeUp` there does.
+  side.sendComments({ key, list: [kept().list[1]], to, at: Date.now() }, cx); // As `takeUp` there does.
   await seconds(t, [page], 2);
   page.docs.answers.send(page.docs.doc(), page.cx);
   await seconds(t, [page], 1);

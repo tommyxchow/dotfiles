@@ -21,6 +21,7 @@ import {
   isBare,
   listOn,
   unsentOn,
+  stillSays,
   wayOf,
 } from "./shared/doc-comments.js";
 import { lookClose } from "./pins.js";
@@ -1874,17 +1875,35 @@ export class Answers {
     const turn = isOnIt({ to: to.address }) ? null : turnOf(to.address);
     try {
       // As it's sent, so the close-ups are of the spots the message names. It takes about a second with a pin, and no time without one.
-      const text = messageOf(pinned ? await lookClose(doc, comments, (file) => this.copyOf(file, doc, cx)) : undefined),
-        keep = (change) => {
-          for (const at of sentAs(doc, id)) keepAnswers(at, change);
-        };
+      const says = async () =>
+        messageOf(
+          comments.some(({ on }) => on.spot)
+            ? await lookClose(doc, comments, (file) => this.copyOf(file, doc, cx))
+            : undefined,
+        );
+      let text = await says();
+      const keep = (change) => {
+        for (const at of sentAs(doc, id)) keepAnswers(at, change);
+      };
+      // A draft there can be in the way for minutes. A comment that says something else by then, or is gone, stays yours, as in the sidebar.
+      const textNow = async () => {
+        for (;;) {
+          const gone = comments.filter((c) => !stillSays(doc, wayOf(c)));
+          if (!gone.length) return text;
+          comments = comments.filter((c) => !gone.includes(c));
+          for (const c of gone) delete goesAs[wayOf(c)];
+          if (!list.length && !comments.length) return null;
+          text = await says();
+          keep({ goes: goesAs, words: text });
+        }
+      };
       if (!text) throw new Error("what you were sending changed before its turn came");
       if (to.address && pinned) keep({ words: text });
       if (to.address) {
         const { address, name } = to,
           chat = await pressedFor;
         keep({ goesTo: { address, name, chat } });
-        await deliver({ address, chat }, text, cx, (until) => keep({ until }));
+        await deliver({ address, chat }, textNow, cx, (until) => keep({ until }));
       } else cx.write_to_clipboard(text);
     } catch (e) {
       back = true;

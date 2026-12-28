@@ -21,31 +21,23 @@ import {
   namedOf,
   nearestSlot,
   onLog,
-  scaleTicks,
-  seriesSlots,
+  columnsOf,
+  seriesLayout,
+  seriesColor,
   stackOf,
   strengthOf,
 } from "./chart-math.js";
-import { thousands } from "./format.js";
 import { figures } from "./figures.js";
 import { textPx } from "./lines.js";
-import { TEXT, lookOf, mix, typeSize } from "./look.js";
+import { TEXT, chartSize, lookOf, mix, typeSize } from "./look.js";
 import { boxes, paint, pathOf } from "./shapes.js";
 import { tipOn } from "./tip.js";
 
 export const SMALL = typeSize.small, // The words under and beside a chart.
-  AXIS = 22; // The room the days' names take under one.
-const ROUND = 2;
+  AXIS = chartSize.axis; // The room the days' names take under one.
+const ROUND = chartSize.corner;
 
-// What color a chart has says what it's about, the same as that has elsewhere: usage is the gray of the plan's ring, what shipped is green, and
-// what you did is the blue-green of a decision. `steps` are for its parts, the strongest first.
-const HUES = { usage: "foreground", shipped: "finished", you: "decided", work: "muted" };
-// Usage has steps of its own. It's nearly white, and at full strength its columns outshone every word on the page, while its last parts have to
-// be seen against the page, or a column looks shorter than it is.
-const STEPS = [0.92, 0.6, 0.38, 0.22, 0.13],
-  OWN_STEPS = { usage: [0.61, 0.42, 0.31, 0.23, 0.17] };
-export const hue = (t, name, step = 0) =>
-  mix(t.background, t[HUES[name]], (OWN_STEPS[name] ?? STEPS)[Math.min(step, STEPS.length - 1)]);
+export { hue } from "./chart-math.js";
 
 // Which day the pointer is on, for every chart of a page. `draw(cx)` draws what follows it.
 export class Pointed {
@@ -165,40 +157,16 @@ function once(data, { slots, tall, more = "" }, make) {
   return worked.get(data).it;
 }
 
-// One path per color. A stack can grow either way from zero. Separate columns each have a stack of one.
-function columnPaths(slots, parts, high, most, floor, down = false, grouped = false) {
-  const bars = parts.map(() => []);
-  const heights = slots.map(({ x, w }, i) => {
-    const values = parts.map((part) => Math.max(0, (down ? -1 : 1) * (part.values[i] ?? 0))),
-      sizes = grouped ? values.map((n) => stackOf([n], high, most)[0]) : stackOf(values, high, most),
-      width = grouped ? w / parts.length : w;
-    let drawn = 0;
-    for (const [k, h] of sizes.entries()) {
-      if (!h) continue;
-      const gap = !grouped && k && h > 2 ? 1 : 0;
-      bars[k].push({
-        x: x + (grouped ? k * width : 0),
-        w: width - (grouped && width > 2 ? 1 : 0),
-        y: down ? floor + drawn + gap : floor - drawn - h,
-        h: h - gap,
-        r: ROUND,
-      });
-      if (!grouped) drawn += h;
-    }
-    return drawn;
-  });
-  return { heights, paths: bars.map((all) => pathOf(all)) };
-}
-
 // How much each day had, in parts. `parts` are { name, values, color }, the first at the bottom, and a page's gap is left between two of them. `tops`
 // are the words over each column, left out where they don't fit.
 export function dayColumns(t, id, { room, tall, slots, parts, tops = [], most, pointed }) {
   const over = 18, // For the words over the tallest.
     high = tall - (tops.length ? over : 0),
     apart = slots.length > 1 ? slots[1].x - slots[0].x : room;
-  const { heights, paths } = once(parts, { slots, tall, more: `${high} ${most}` }, () =>
-    columnPaths(slots, parts, high, most, tall),
-  );
+  const { heights, paths } = once(parts, { slots, tall, more: `${high} ${most}` }, () => {
+    const { heights, bars } = columnsOf(slots, parts, high, most, tall);
+    return { heights, paths: bars.map((all) => pathOf(all)) };
+  });
   return plot(t, id, room, tall)
     .children(dayZones(t, id, { slots, tall, pointed }))
     .children(parts.map(({ color }, k) => paint(paths[k], color)))
@@ -267,9 +235,9 @@ function eventAt(t, id, { words }, x, width) {
 
 // The series of a table. Only the marks and names that fit get elements, with one hit area for the whole plot.
 export function seriesPlot(t, id, { chart, room, tall, pointed, colors, hidden, current = chart.names.length - 1 }) {
-  const { names, kind, parts, scale } = chart,
+  const { names, kind, parts } = chart,
     line = kind === "line";
-  const { slots, width, ticks, paths, labels, y } = once(
+  const { slots, width, ticks, paths, labels, values, y, quiet } = once(
     chart,
     {
       slots: [{ x: room, w: room }],
@@ -277,60 +245,28 @@ export function seriesPlot(t, id, { chart, room, tall, pointed, colors, hidden, 
       more: [...hidden].join(","),
     },
     () => {
-      const ticks = scaleTicks(scale).map(({ at, value }) => ({
-        at,
-        value,
-        says: (Number.isInteger(value) ? thousands(value) : String(value)).replace("-", "−"),
-      }));
-      const width = Math.max(24, room - 12 - Math.max(...ticks.map(({ says }) => textPx(says, SMALL)))),
-        slots = seriesSlots(names.length, width, line),
-        high = ticks.at(-1).value,
-        low = ticks[0].value,
-        y = (n) => ((high - n) / (high - low)) * tall,
-        floor = Math.round(y(0)),
-        visible = parts.filter((_, k) => !hidden.has(k)),
-        paths = visible.map(() => []);
-      if (line)
-        visible.forEach(({ values, limit }, k) => {
-          paths[k] = limit ? [dashed(width, y(values[0]))] : linesOf(values, slots, y);
-        });
-      else
-        for (const down of [false, true]) {
-          const most = down ? -low : high;
-          if (!most || !visible.length) continue;
-          const columns = columnPaths(
-            slots,
-            visible,
-            down ? tall - floor : floor,
-            most,
-            floor,
-            down,
-            kind === "bar" && visible.length > 1,
-          );
-          columns.paths.forEach((path, k) => paths[k].push(path));
-        }
-      const labels = [],
-        last = names.length - 1;
-      // Lay out the two ends first, then fill the room between them.
-      const span = Math.min(width / 2, 110),
-        label = (i) => {
-          const w = Math.min(span, textPx(names[i], SMALL) + 4);
-          return { i, w, x: Math.max(0, Math.min(width - w, slots[i].x + (slots[i].w - w) / 2)) };
-        };
-      const end = label(last);
-      for (let i = 0; i < last; i++) {
-        const previous = labels.at(-1);
-        if (previous && slots[i].x + slots[i].w / 2 < previous.x + previous.w + 16) continue;
-        const next = label(i);
-        if (next.x + next.w <= end.x - 12 && (!previous || next.x >= previous.x + previous.w + 16)) labels.push(next);
-      }
-      labels.push(end);
-      return { slots, width, ticks, paths, labels, y };
+      const layout = seriesLayout(chart, room, tall, hidden);
+      const { slots, visible, bars, y } = layout;
+      const quiet = bars.length > visible.length;
+      const paths = line
+        ? visible.map(({ values, limit }) => (limit ? [dashed(layout.width, y(values[0]))] : linesOf(values, slots, y)))
+        : bars.map((all) => [pathOf(all)]);
+      return {
+        slots,
+        y,
+        paths,
+        quiet,
+        width: layout.width,
+        ticks: layout.ticks,
+        labels: layout.labels,
+        values: layout.values,
+      };
     },
   );
   const ink = colors.filter((_, k) => !hidden.has(k)),
     { at } = pointed,
     x = at === null ? null : slots[at].x + slots[at].w / 2;
+  if (quiet) ink.push(seriesColor(t, chart, 1));
   const graph = plot(t, id, width, tall, false)
     .children(chart.event ? eventAt(t, id, chart.event, slots[chart.event.at].x, width) : [])
     .children(
@@ -356,6 +292,7 @@ export function seriesPlot(t, id, { chart, room, tall, pointed, colors, hidden, 
       ),
     )
     .children(paths.flatMap((all, k) => all.map((p) => paint(p, ink[k]))))
+    .children(values.map(({ x, w, top, says }) => word(t.foreground, says).left(x).w(w).top(top).text_center()))
     .children(
       !line || at === null
         ? []
@@ -394,7 +331,7 @@ export function seriesPlot(t, id, { chart, room, tall, pointed, colors, hidden, 
       h_flex()
         .gap(10)
         .child(graph)
-        .child(tickNames(t, { room: room - width - 10, tall, ticks, inset: 0 })),
+        .when(ticks.length > 0, (el) => el.child(tickNames(t, { room: room - width - 10, tall, ticks, inset: 0 }))),
     )
     .child(
       div()

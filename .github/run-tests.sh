@@ -25,8 +25,9 @@ seconds=${TEST_SECONDS:-$here/test-seconds}
 
 at_once=${AT_ONCE:-$([ -n "$CI" ] && echo 2 || echo 4)}
 # The memory a test file may take, which Node otherwise fills with leftovers for as long as some is free: one took 1.7 GB on 2026-12-24,
-# and none needs more than 0.6. One that runs out holds on to something.
-heap=--max-old-space-size=768
+# and none needs more than 0.8: Node never lets go of the panels' code, and a test that has them load again loads it anew each time. One that
+# runs out holds on to something.
+heap=--max-old-space-size=1024
 
 # Reads `<0 when it covers a change, else 1> <seconds> <file>` a line, the slowest first, and prints this part's: each file goes
 # to the part with the least to do so far. The first part takes as many covering ones as run at once, so it ends as soon as it can.
@@ -133,8 +134,8 @@ if [ "$1" = node ]; then
   if [ "$RUNNER_OS" = Windows ]; then parallel=(--test-concurrency=5); fi
   nodes "$out/tap" "${parallel[@]}" --test-reporter=spec --test-reporter-destination=stdout $mine
   code=$?
-  # Named as errors, since those are what push-watch can read while the other jobs still run.
-  [ "$code" = 0 ] || sed -n 's/^ *not ok [0-9]* - /::error::a Node test failed: /p' "$out/tap" | head -n 8
+  # push-watch reads these errors. Node also says "not ok" for TODOs, which don't fail the run.
+  [ "$code" = 0 ] || sed -En '/ # TODO([[:space:]]|$)/d; s/^ *not ok [0-9]+ - /::error::a Node test failed: /p' "$out/tap" | head -n 8
   exit "$code"
 fi
 # The seconds a suite may take. The slowest, hq-wait-notices.test.sh and restart.test.sh, took 173 on GitHub on 2026-12-26. The job has 14 minutes for all of them.

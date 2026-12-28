@@ -10,7 +10,19 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BEARDED, OUR_THEMES } from "./shared/bearded.js";
-import { isDark } from "./shared/look.js";
+import {
+  THEME,
+  UI_FOLDER,
+  UI_FONT,
+  annotation,
+  dress,
+  inkOn,
+  isDark,
+  lookOf,
+  mix,
+  nested,
+  typeSize,
+} from "./shared/look.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const plain = (name) => name.trim().toLowerCase().replaceAll(/\s+/g, "-");
@@ -18,6 +30,74 @@ const plain = (name) => name.trim().toLowerCase().replaceAll(/\s+/g, "-");
 export const themeNamed = (name) => OUR_THEMES.find((one) => plain(one) === plain(name));
 // The name as a file's.
 export const slugOf = (name) => plain(name).replaceAll("&", "and");
+
+// Standalone pages have no Herdr host. Give dress() the same roles the host supplies, including
+// the UI foreground (the top-level foreground is the terminal's). Never depend on a local install.
+export function pageTheme(side) {
+  const { background, colors, ansi } = JSON.parse(readFileSync(join(here, "themes", `${THEME[side]}.json`), "utf8"));
+  return dress({ background, ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])), ...colors });
+}
+
+export const FONTS = join(here, "../fonts", UI_FOLDER);
+// A file page can't load a sibling font. Embed only the weights the page uses, or fall back as one family.
+const weightsByName = { Regular: 400, Medium: 500, SemiBold: 600, Bold: 700 };
+export function fontSource(name, dir = FONTS) {
+  const file = join(dir, `${UI_FONT.replaceAll(" ", "")}-${name}.ttf`);
+  return existsSync(file) ? `url(data:font/ttf;base64,${readFileSync(file).toString("base64")})` : "";
+}
+export function fontCss(dir = FONTS, weights = Object.values(weightsByName)) {
+  const files = Object.entries(weightsByName)
+    .filter(([, weight]) => weights.includes(weight))
+    .map(([name, weight]) => [fontSource(name, dir), weight]);
+  if (files.some(([source]) => !source)) return "";
+  return files
+    .map(([source, weight]) => `@font-face{font-family:"${UI_FONT}";font-weight:${weight};src:${source}}`)
+    .join("\n");
+}
+
+// Keep the names old picture specs use. The same rules also work in a phone's automatic color scheme.
+function palette(t) {
+  const look = lookOf(t);
+  return {
+    page: t.background,
+    ink: t.foreground,
+    dim: inkOn(t, look.faint, look.card),
+    edge: look.rule,
+    card: look.card,
+    press: look.cardPress,
+    group: look.lane.fill,
+    soft: t.dim,
+    muted: t.muted,
+    grid: look.over,
+    main: inkOn(t, t.link, look.card),
+    mainOn: t.background,
+    bar: look.rule,
+    new: inkOn(t, t.finished_words, look.card),
+    newFill: mix(t.background, t.finished, 0.1),
+    gone: inkOn(t, t.error_words, look.card),
+  };
+}
+
+export function pageCss() {
+  const dark = pageTheme("dark"),
+    light = pageTheme("light"),
+    { corner, box } = lookOf(dark),
+    day = palette(light),
+    colors = Object.entries(palette(dark)).map(([key, value]) => `--${key}:light-dark(${day[key]},${value})`),
+    sizes = Object.entries(typeSize)
+      .filter(([, n]) => typeof n === "number")
+      .map(([key, n]) => `--${key}:${n}px`),
+    // Keep iOS Dynamic Type: scale relative to the phone's reading size.
+    phone = ["lead", "summary", "body", "storyNarrow", "heading"].map(
+      (key) => `--phone-${key}:${typeSize[key] / typeSize.intro}rem`,
+    );
+  return `:root{color-scheme:dark;--font:"${UI_FONT}",system-ui,sans-serif;--mono:"Nordwand Mono","JetBrains Mono",Menlo,Consolas,monospace;
+    --corner:${corner}px;--box:${box}px;--inset:${nested(box, 8)}px;--chip:${nested(corner, 4)}px;
+    --mark:${annotation};--markInk:${dark.background};
+    ${sizes.join(";")};${phone.join(";")};${colors.join(";")}}
+    :root[data-theme=light],.view.light{color-scheme:light}
+    :root[data-theme=dark],.view.dark{color-scheme:dark}`;
+}
 
 export function pickTheme(home, name, program = [process.env.HERDR_APP || "herdr-app"]) {
   const theme = themeNamed(name);

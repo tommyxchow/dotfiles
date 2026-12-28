@@ -13,7 +13,6 @@ rounds("on the board no word is lost, sent twice, or sent after it was taken bac
   from: Number(SEED ?? 1),
   runs: Number(RUNS),
   known: {
-    6: "HQ words a question anew while your changed answer to it is on its way, and the answer that went looks unsent again. Not the board's: it was so before columns scrolled",
     7: "sometimes a key that comes right as a request's note closes by itself throws and is dropped, also before columns scrolled. Its fix waits on tommyxchow/note-late-key",
   },
   begins: (it, more) => begins(it, { ...more, asBoard: true, extra: MORE }),

@@ -18,11 +18,12 @@ export XDG_STATE_HOME="$tmp/state" LOG="$tmp/log" PHOTOS_NO_WAIT=1
 repo="$tmp/photos-test-$$"
 mkdir -p "$repo/herdr-app/mods/tc-side" "$tmp/bin" "$tmp/home/.config/herdr-app"
 export HOME="$tmp/home"
-cp -r "$here/photos.sh" "$here/settle.mjs" "$here/parts" "$here/shared" "$repo/herdr-app/"
+cp -r "$here/photos.sh" "$here/settle.mjs" "$here/pick-theme.mjs" "$here/parts" "$here/shared" "$repo/herdr-app/"
 printf '{}\n' > "$repo/herdr-app/mods/tc-side/mod.json"
 mkdir -p "$repo/herdr-app/themes" "$repo/fonts/allo-tt" "$repo/fonts/libron"
 printf 'font\n' | tee "$repo/fonts/allo-tt/Demo.ttf" > "$repo/fonts/libron/Reading.ttf"
 printf 'on main\n' > "$repo/herdr-app/themes/ours.json"
+cp "$here"/themes/tidy-*.json "$repo/herdr-app/themes/"
 printf 'on main\n' > "$repo/herdr-app/mods/tc-side/main.js"
 printf 'console.log("{}");\n' > "$repo/herdr-app/make-layout.mjs"
 

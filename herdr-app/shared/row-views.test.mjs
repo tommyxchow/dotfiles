@@ -83,6 +83,27 @@ function list(ids, inList = []) {
   return it;
 }
 
+test("a kept row's hover card waits for the picture to close, while another list still hears moves", () => {
+  host.reset({});
+  const one = list(["one"]),
+    two = list(["two"]);
+  let covered = false;
+  one.motion.coveredByPicture = () => covered;
+  const row = find(one.draw(), "row-one");
+  covered = true;
+  const move = { bounds: { x: 0, y: 0, width: 200, height: 40 } };
+  row.handlers.on_hover(true, one.cx);
+  row.handlers.on_mouse_move(move, one.cx);
+  one.pass(1000);
+  assert.equal(one.cards.on, null);
+  assert.equal(one.cards.near?.id, undefined);
+  find(two.draw(), "row-two").handlers.on_mouse_move(move, two.cx);
+  assert.equal(two.cards.near.id, "two");
+  covered = false;
+  row.handlers.on_mouse_move(move, one.cx);
+  assert.equal(one.cards.near.id, "one");
+});
+
 test("two rows called the same both show, the second drawn in the list", () => {
   const later = [],
     views = new RowViews();

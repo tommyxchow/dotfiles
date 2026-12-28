@@ -45,8 +45,8 @@ export class RequestWords extends PageWords {
     keepDraft(number, words);
   }
   // A key can reach the previous box just after its row went out of sight.
-  take({ number }, words, had) {
-    keepDraft(number, typedOver(draftOf(number), had, words));
+  take({ number }, words, had, _read, { over = typedOver } = {}) {
+    keepDraft(number, over(draftOf(number), had, words));
   }
 
   // `asks` are those whose buttons are in sight, as the page is drawn.

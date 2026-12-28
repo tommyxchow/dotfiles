@@ -13,6 +13,7 @@ export const PARTS = {
     "page-docs": "Docs' button",
     "page-activity": "Activity's button",
     "page-analytics": "Analytics' button",
+    "page-edge-at": "The top of a scrolled page",
     "find-open": "Find on the page: open",
     "find-next": "Find on the page: next",
     "find-prev": "Find on the page: previous",
@@ -194,6 +195,7 @@ export const PARTS = {
     "leftover-*": "Usage: end a leftover program",
   },
   "tc-docs": {
+    "today-tab": "Docs: Today",
     back: "Back",
     "home-search": "Home: search",
     "pick-*-doc": "Home: open the doc of what you picked",
@@ -591,6 +593,7 @@ export const PARTS = {
     "notice-*": "A notice",
   },
   "tc-pane": {
+    "today-tab": "Docs: Today",
     back: "Back",
     forward: "Forward",
     "home-search": "Home: search",

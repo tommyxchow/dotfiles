@@ -648,7 +648,7 @@ export class Comments {
 
   // What goes under each part, by its index, looked up once a draw. One with more on its thread has that in `more`, as it was said: each reply, and
   // each comment you added.
-  look(doc, thin = false, motion = null) {
+  look(doc, thin = false, motion = null, picture = null) {
     this.thin = thin;
     // One whose part is out of sight is never drawn, so it's let go too.
     if (this.left && !(this.isFresh(this.left.place) || (motion && this.lasts(motion, this.left.place))))
@@ -660,14 +660,15 @@ export class Comments {
         now.set(index, [...(now.get(index) ?? []), { ...entry, changed }]);
       };
     const list = this.asShown(doc),
-      box = this.box?.key === doc.key ? this.box : null,
+      // The same editor can't be mounted in the page and over the picture.
+      box = this.box?.key === doc.key && this.box.id !== picture?.writes ? this.box : null,
       gone = new Set(this.removed.map((r) => r.comment.id));
     const all = this.removed
       .filter((r) => !list.some((c) => c.id === r.comment.id))
       .reduce((some, r) => putBack(some, r.comment, r.before), list);
     const above = this.onAll(doc) ? box.id : null, // In the bar.
       isGone = (c) => gone.has(c.id) && !list.includes(c),
-      left = this.left?.key === doc.key ? this.left.box : null,
+      left = !picture && this.left?.key === doc.key ? this.left.box : null,
       written = box && !above && !all.some((c) => c.id === box.id) ? [...all, box] : all,
       drawn = left && !written.some((c) => c.id === left.id) ? [...written, left] : written,
       there = drawn.filter((c) => !isGone(c)),

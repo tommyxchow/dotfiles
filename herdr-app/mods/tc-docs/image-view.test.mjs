@@ -17,7 +17,13 @@ test("drag the comparison by either edge of its handle even when zoomed, and pan
     0.6,
   );
   assert.equal(style(find(draw(), "zoomed-picture"), "w"), 1152);
+  assert.equal(style(find(draw(), "zoomed-behind"), "bg"), `${dress(theme()).background}cc`);
+  assert.ok(find(draw(), "zoomed-rim"));
+  assert.equal(find(draw(), "zoomed-top"), null);
   view.pinch(10, view.middle(), cx);
+  assert.equal(style(find(draw(), "zoomed-top"), "h"), 1);
+  assert.equal(style(find(draw(), "zoomed-bottom"), "h"), 1);
+  assert.equal(view.split().high, 900, "the slider reaches the foot of the pane");
   const handle = () => find(draw(), "pair-handle-zoomed"),
     press = (x) => handle().handlers["on_mouse_down left"]({ local_position: { x, y: 20 }, click_count: 1 }, cx);
   const was = view.shown();

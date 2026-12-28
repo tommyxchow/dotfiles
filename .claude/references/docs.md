@@ -61,11 +61,13 @@ The part for me is about one screen here too, with the evidence under `## Detail
 
 ## Pictures
 
+Numbers are a live chart. Screens and diagrams are pictures.
+
 **Draw one when I'd otherwise hold three or more parts in my head**, like what talks to what, an order with a wait or a way back, what ran at the same time, or what a change adds and takes away. Two parts, a plain order of steps, or a list stays in words.
 
 - Make it with `node ~/.claude/skills/uat/picture.mjs <spec> <out.png>` and a `draw` panel, never Mermaid or a page of your own. The top of that file shows each kind. On GitHub, use Mermaid.
 - It makes one point, which its title says, with about seven boxes at most, a few words on each line, and the path it's about marked `main`.
-- It writes a light copy beside the picture, `<name>-light.png`, and Docs shows the one for its theme, so name only the first in the doc. Fix what it warns about, look at both at full size, and put a sentence above it that says what to see. Keep its spec in the doc's folder.
+- It writes a light copy beside the picture, `<name>-light.png`, and Docs shows the one for its theme, so name only the first in the doc. Fix what it warns about, look at both at full size, and put a sentence above it that says what to see. Keep its spec in the doc's folder. To redraw it with the current look, run the same command with that spec and a fresh output name. Old pictures keep their pixels.
 - **Each photo or render I look at for itself stands alone at the column's full width**, at least 1,900 pixels wide, with its caption as text under it. A sheet of several is for comparing.
 - **Several pictures of one thing are a group**: put their lines right under each other with no empty line between, each with its caption, and Docs shows them in the room of one, to go through left and right. A group hides all but one, so what I compare at a glance, like a question's options, keeps an empty line between or goes on one sheet.
 - **Two screenshots of the same size from before and after a change are a pair**, on one line: `![Before: what was wrong](a.png) ![After: what it does now](b.png)`, and Docs lays them over each other with a line I drag.
@@ -77,7 +79,7 @@ The part for me is about one screen here too, with the evidence under `## Detail
 - *Italics* mark the standing of a claim in passing, like *not checked* or *can't be undone*.
 - A quote block holds my words word for word, or the one warning a doc has, opened with a bold label. Two a doc at most.
 - Use a table for a grid of exact values: three or more facts about each row, and no cell past two sentences.
-- When the shape matters, like a trend over time or more than about six numbers to compare, put `<!-- chart: line, unit: MB -->` directly above a pipe table. Use `line`, `bar` or `stacked`. The unit is optional. Put labels in the first column and bare numbers in the rest, with an empty cell for a gap. Use the same kind and unit on consecutive tables for a shared scale. Docs can switch back to the table, and the phone PDF keeps it. Keep pictures for screens and diagrams.
+- For a live chart put `<!-- chart: line, unit: MB -->` directly above a pipe table. Use `line`, `bar` or `stacked`. The unit is optional. Put labels in the first column and bare numbers in the rest, with an empty cell for a gap. On a bar chart with one series, `, mark: Tue` highlights the row labeled `Tue`. Use the same kind and unit on consecutive tables for a shared scale. Docs can switch back to the table, and the phone PDF keeps it.
 - On a line chart, add `, event: 5 = The window ended at install 5` to mark the row labeled `5`, even if its measurement is blank. Add `, limit: Swap threshold` to draw the column named `Swap threshold` as a dashed line. Repeat the limit in every row.
 - A heading covers more than a sentence or two and says what its section found. Three levels at most.
 - Link a doc, commit or page on its name, and embed a picture as `![what it shows](relative/path.png)`. Its path alone, or `![[name.png]]`, shows as raw text.

@@ -539,7 +539,7 @@ async function fromInbox(page) {
     { publishComments } = await loadMod("tc-docs/answers.js");
   publishComments(page.docs.docs);
   const inbox = new Answering(() => []);
-  return inbox.sendComments({ key: KEY }, page.cx);
+  return inbox.sendComments(inbox.commented()[0], page.cx);
 }
 
 test("a reply box that's open in Docs while the Inbox sends that doc keeps its words and caret, and they go once, with the next Send", async () => {

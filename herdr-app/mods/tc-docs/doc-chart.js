@@ -2,10 +2,11 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { iconButton, shortButton, switcher } from "./shared/buttons.js";
-import { AXIS, Pointed, hue, seriesPlot } from "./shared/charts.js";
+import { chartNumber, seriesColor } from "./shared/chart-math.js";
+import { AXIS, Pointed, seriesPlot } from "./shared/charts.js";
 import { figures, figureWidth } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
-import { ROW, TEXT, contrast, inkOn, mix, textStyle } from "./shared/look.js";
+import { ROW, TEXT, chartSize, mix, textStyle } from "./shared/look.js";
 import { NO_FILL } from "./shared/motion.js";
 import { thousands } from "./shared/format.js";
 import { tipOn } from "./shared/tip.js";
@@ -18,7 +19,11 @@ function stateOf(chart) {
       hidden: new Set(),
       page: 0,
       widths: chart.parts.map(
-        ({ cells }) => Math.ceil(cells.reduce((w, cell) => Math.max(w, cell.length), 1) * figureWidth(TEXT)) + 5,
+        ({ cells }) =>
+          Math.ceil(
+            cells.reduce((w, cell) => Math.max(w, chart.kind === "bar" ? chartNumber(cell).length : cell.length), 1) *
+              figureWidth(TEXT),
+          ) + 5,
       ),
       last: chart.names.findLastIndex((_, i) => chart.parts.some(({ values, limit }) => !limit && values[i] !== null)),
     });
@@ -29,15 +34,10 @@ const choices = [
   { id: "chart", label: "Chart" },
   { id: "table", label: "Table" },
 ];
-const TALL = 160,
+const TALL = chartSize.tall,
   LEGEND = 26,
   ABOVE = 14,
   PAD = 5;
-const seriesColor = (t, i) => {
-  const inks = [t.decided, t.changed, t.waiting, t.finished, t.link, t.foreground];
-  const color = mix(t.background, inks[i % inks.length], i < inks.length ? 1 : 0.7);
-  return contrast(color, t.background) >= 3 ? color : inkOn(t, color, t.background);
-};
 const keyPress = (press) => (e, cx) => {
   if (e.is_held || (e.key !== "enter" && e.key !== "space")) return;
   cx.stop_propagation();
@@ -68,7 +68,7 @@ export function docChart(t, id, chart, room, table = false, pick = (_next, _cx) 
     { axis, unit, parts, names } = chart,
     at = pointed.at ?? last,
     colors = parts.map((_, k) => {
-      const color = chart.kind === "line" ? seriesColor(t, k) : hue(t, "usage", k);
+      const color = seriesColor(t, chart, k);
       return state.over == null || state.over === k ? color : mix(t.background, color, 0.36);
     }),
     title = [axis, table ? "" : names[at]].filter(Boolean).join(" "),
@@ -124,7 +124,7 @@ export function docChart(t, id, chart, room, table = false, pick = (_next, _cx) 
     .children(
       parts.map(({ name, cells }, k) => {
         const off = hidden.has(k),
-          value = off ? "" : cells[at] || "–",
+          value = off ? "" : (chart.kind === "bar" ? chartNumber(cells[at]) : cells[at]) || "–",
           toggle = (cx) => {
             state.over = null;
             if (off) hidden.delete(k);

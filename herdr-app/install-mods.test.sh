@@ -20,6 +20,7 @@ printf 'test\n' > "$mod/main.test.mjs"
 printf '{}\n' > "$DOTFILES/herdr-app/themes/demo.json"
 # The real list, so a serif added to it is one the installer finds.
 cp "$here/shared/serifs.js" "$DOTFILES/herdr-app/shared/serifs.js"
+cp "$here/shared/look.js" "$DOTFILES/herdr-app/shared/look.js"
 serifs="$(node --input-type=module -e 'import { pathToFileURL } from "node:url"; const { SERIFS } = await import(pathToFileURL(process.argv[1])); console.log(SERIFS.map((s) => s.folder).join(" "))' "$here/shared/serifs.js")"
 for folder in $serifs; do
   mkdir -p "$DOTFILES/fonts/$folder"
@@ -63,6 +64,24 @@ printf 'theme\n' | tee "$HERDR_APP_DIR/themes/dropped.json" "$HERDR_APP_DIR/them
 DROPPED_FILES="$DROPPED_FILES
 fonts/Dropped-Bold.ttf $(printf 'font\n' | cksum | cut -d' ' -f1)
 themes/dropped.json 1 $(printf 'theme\n' | cksum | cut -d' ' -f1)"
+# Keep the shell tools on PATH but hide Node even on runners with it in /usr/bin.
+bare="$tmp/no-node"
+mkdir -p "$bare/layouts" "$bare/themes"
+printf '{}\n' > "$bare/layouts/main.json"
+printf 'theme\n' > "$bare/themes/dropped.json"
+without_node="$(
+  command() { if [ "$1 $2" = "-v node" ]; then return 1; fi; builtin command "$@"; }
+  node() { return 127; }
+  HERDR_APP_DIR="$bare" run
+)"
+if [ ! -f "$bare/themes/demo.json" ] || [ ! -f "$bare/fonts/Demo-Regular.ttf" ] ||
+   [ -e "$bare/themes/dropped.json" ] || [[ $without_node != *"layout not written: node is not on PATH"*"shortcuts not set"* ]]; then
+  echo "FAIL  without Node, themes, fonts, dropped files, layout and shortcuts still run: $without_node"
+  failed=1
+fi
+for folder in $serifs; do
+  if [ ! -f "$bare/fonts/$folder-Regular.ttf" ]; then echo "FAIL  missing $folder without Node"; failed=1; fi
+done
 # Herdr docks a mod folder it finds without its mod.json, so a new one mustn't be there while its files are put aside.
 bare_mods() { for folder in "$HERDR_APP_DIR"/mods/*/; do [ ! -d "$folder" ] || [ -f "$folder/mod.json" ] || echo "$folder"; done; }
 first="$(cp() { bare_mods >> "$tmp/bare"; command cp "$@"; }; run)"

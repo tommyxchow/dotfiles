@@ -8,7 +8,7 @@
 // `phone` draws the same spec on a narrow page, for a picture sent while I'm on my phone.
 //
 // It writes the picture twice: <out.png> on a dark page, and <out>-light.png beside it on a light one, with everything in the same
-// place. A doc names only the first, and Docs shows the one for its theme. A photo and an `html` panel are the same in both.
+// place. A doc names only the first, and Docs shows the one for its theme. Photos keep their pixels. An `html` panel follows the page unless you set `theme: "dark"` or `"light"`.
 //
 // The spec is a module whose default export lists what goes in the picture, and this
 // does the rest: one page width, how many panels share a line, how big each is drawn,
@@ -27,7 +27,7 @@
 //     ],
 //     legend: ['What mark 1 shows.'],             // optional, note 1 first
 //     foot: 'What looks off or was not tried.',   // optional
-//     css: '.light { background: #fffcf0 }',      // optional, for html panels
+//     css: '.sample { padding: 12px; font-size:var(--ui); background:var(--card); border-radius:var(--box) }',      // optional, for html panels
 //     card: { img: 'after.png', light: 'after-light.png', crop: [x, y, w, h] }, // optional, your agent's picture on Home
 //   };
 //
@@ -55,6 +55,11 @@
 //   a website, a phone     like a whole screen, and like several sizes
 //   colors                 `html` panels
 //   how something works    a `draw` panel, below
+//   a chart in a mock-up   { w: 480, chart: { kind: "bar", unit: "ms", names: ["Mon","Tue"],
+//                            parts: [{ name: "Waiting", values: [320,1080] }] } }
+// A chart takes the same data as Docs, including null for a gap. Use the live table in a doc.
+// To highlight a single bar, give the chart the row name, e.g. mark: "Mon".
+// An html panel inherits --font, --ui, --body, --page, --card, --ink, --dim, --main, --edge, --corner and --box.
 //
 // A panel with `draw` in place of a photo is a diagram. This routes its lines, places its words, and says when something doesn't
 // fit, so give only what's in it. One panel fills the page. Two with caps, Before and After, show what a change adds and takes away.
@@ -100,18 +105,24 @@
 // the agent is told which of them that is.
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { crc32 } from "node:zlib";
 
 import { isMain, launchChrome } from "./walk.mjs";
+import { FONTS, UI_FONT, chartSize, fontCss, hasHerdr, pageCss, pageTheme, typeSize } from "./appearance.mjs";
+export { fontCss };
 import { wholeSpot } from "./whole-spot.mjs";
 
+const charts = hasHerdr ? await import("../../../../herdr-app/shared/chart-math.js") : null;
+
 // Runs in the page, where it can measure words. A page opened from a file can't import one, so it goes in as a script.
-const DIAGRAM = readFileSync(new URL("./diagram.js", import.meta.url), "utf8").replace(/^export /gm, "");
+const DIAGRAM = readFileSync(new URL("./diagram.js", import.meta.url), "utf8")
+  .replace(/^import .*$/m, `const typeSize = ${JSON.stringify(typeSize)};`)
+  .replace(/^export /gm, "");
 
 // Two of the 1080px tall windows ui.md names; Docs shrinks anything taller.
 export const TWO_SCREENS = 2160;
@@ -138,74 +149,14 @@ const FLATTEST = 4,
   TALLEST = 4 / 3;
 // The most of the photo it shows across. Past that the words on the card that opens are too small to read.
 const CARD_WIDE = 800;
-const WEIGHTS = { Regular: 400, Medium: 500, SemiBold: 600, Bold: 700 };
-// This repo's own copy, found from the real file, since sessions run it through a link.
-const FONTS = path.join(path.dirname(realpathSync(fileURLToPath(import.meta.url))), "../../../../fonts/allo-tt");
-
-// The @font-face rules with the font inside them, since Chrome won't let a page
-// opened from a file read a font beside it. Empty when any weight is missing.
-export function fontCss(dir = FONTS) {
-  const files = Object.entries(WEIGHTS).map(([name, weight]) => [path.join(dir, `AlloTT-${name}.ttf`), weight]);
-  if (files.some(([file]) => !existsSync(file))) return "";
-  return files
-    .map(
-      ([file, weight]) =>
-        `@font-face{font-family:Allo;font-weight:${weight};src:url(data:font/ttf;base64,${readFileSync(file).toString("base64")})}`,
-    )
-    .join("\n");
-}
-
-// Herdr's own colors (herdr-app/themes), as the picture's page uses them.
-const THEMES = {
-  dark: {
-    page: "#100f0f",
-    ink: "#e6e4d9",
-    dim: "#a3a199",
-    edge: "#343331",
-    card: "#1c1b1a",
-    group: "#161514",
-    soft: "#878580",
-    main: "#66a0c8",
-    mainOn: "#100f0f",
-    bar: "#343331",
-    new: "#a0af54",
-    newFill: "#1d2014",
-    gone: "#e8705f",
-  },
-  light: {
-    page: "#faf9f7",
-    ink: "#100f0f",
-    dim: "#4a4a49",
-    edge: "#d8d8d4",
-    card: "#ffffff",
-    group: "#f0f0ed",
-    soft: "#868584",
-    main: "#205ea6",
-    mainOn: "#faf9f7",
-    bar: "#dededa",
-    new: "#536907",
-    newFill: "#eef1df",
-    gone: "#942822",
-  },
-};
-const themeCss = (where, name) =>
-  `${where}{${Object.entries(THEMES[name])
-    .map(([role, color]) => `--${role}:${color}`)
-    .join(";")}}`;
-// An `html` panel is a mock-up, so like a photo it keeps the dark page it was made on.
-const COLORS = [
-  themeCss(":root,.made", "dark"),
-  themeCss(":root[data-theme=light]", "light"),
-  ".made{background:var(--page);color:var(--ink)}",
-].join("\n");
-
 // The mark's violet is the hue furthest from every color the app's theme uses, so a mark never reads as part of a screen.
 const CSS = `
 *{box-sizing:border-box;margin:0}
-body{background:var(--page);color:var(--ink);font:400 16px/1.5 Allo,system-ui,"Segoe UI",sans-serif}
+body{background:var(--page);color:var(--ink);font:400 var(--body)/1.5 var(--font)}
+.made{background:var(--page);color:var(--ink);font-size:var(--ui)}
 #page{padding:40px}
-h1{font-size:30px;font-weight:600;line-height:1.2;letter-spacing:-.01em;text-wrap:pretty}
-h2{font-size:24px;font-weight:600;line-height:1.3;margin-top:64px;text-wrap:pretty}
+h1{font-size:var(--title);font-weight:600;line-height:1.2;letter-spacing:-.01em;text-wrap:pretty}
+h2{font-size:var(--shortTitle);font-weight:600;line-height:1.3;margin-top:64px;text-wrap:pretty}
 h2+.row{margin-top:20px}
 .note{color:var(--dim);margin-top:6px;max-width:760px;text-wrap:pretty}
 #page>.row{display:grid;gap:0 ${FIT.gap}px;justify-content:start;margin-top:32px}
@@ -213,29 +164,36 @@ h2+.row{margin-top:20px}
 #page>.row>.panel{display:grid;grid-template-rows:subgrid;grid-row:span 3;min-width:0}
 #page>.row>.next{margin-top:32px}
 .panel>.cap{margin-bottom:10px}
-.panel>.cap b{display:block;font-weight:600;font-size:20px;line-height:1.3;text-wrap:pretty}
+.panel>.cap b{display:block;font-weight:600;font-size:var(--feature);line-height:1.3;text-wrap:pretty}
 .panel>.cap .before{color:var(--dim)}
 .panel>.cap span{display:block;color:var(--dim);text-wrap:pretty}
-.panel>.cap .pick{display:inline-block;margin-left:10px;padding:0 8px;border-radius:6px;background:var(--ink);color:var(--page);font-size:14px;line-height:22px;vertical-align:1px}
-#page>.row>.panel>.box{display:block;position:relative;align-self:start;margin:0;padding:0;border:0;border-radius:6px}
-:where(.panel>.box){outline:1px solid var(--edge)}
-.box>.view{position:relative;overflow:hidden;border-radius:6px}
+.panel>.cap .pick{display:inline-block;margin-left:10px;padding:0 8px;border-radius:var(--inset);background:var(--ink);color:var(--page);font-size:var(--lead);line-height:22px;vertical-align:1px}
+#page>.row>.panel>.box{display:block;position:relative;align-self:start;margin:0;padding:0;border:0;border-radius:var(--inset)}
+:where(.panel>.box:has(>.view>.photo)){outline:1px solid var(--edge)}
+.box>.view{position:relative;overflow:hidden;border-radius:var(--inset)}
 #page>.row>.panel>.sharp,.sharp>.view{border-radius:0}
 .view>.photo{position:absolute;transform-origin:0 0}
-.n{display:inline-block;width:24px;height:24px;border-radius:50%;background:#a259ff;color:#100f0f;font-weight:700;font-size:14px;line-height:24px;text-align:center;flex:none}
-.key{flex:none;width:8px;height:8px;margin-top:8px;border-radius:50%;background:#a259ff}
+.n{display:inline-block;width:24px;height:24px;border-radius:50%;background:var(--mark);color:var(--markInk);font-weight:700;font-size:var(--lead);line-height:24px;text-align:center;flex:none}
+.key{flex:none;width:8px;height:8px;margin-top:8px;border-radius:50%;background:var(--mark)}
 .box>.pin{position:absolute}
-.box>.ring{position:absolute;border:2px solid #a259ff;border-radius:6px}
-.box>.size{--v:linear-gradient(#a259ff,#a259ff);position:absolute;background:var(--v) center/2px 100%,var(--v) top/100% 2px,var(--v) bottom/100% 2px;background-repeat:no-repeat}
+.box>.ring{position:absolute;border:2px solid var(--mark);border-radius:var(--inset)}
+.box>.size{--v:linear-gradient(var(--mark),var(--mark));position:absolute;background:var(--v) center/2px 100%,var(--v) top/100% 2px,var(--v) bottom/100% 2px;background-repeat:no-repeat}
 .box>.across{background:var(--v) center/100% 2px,var(--v) left/2px 100%,var(--v) right/2px 100%;background-repeat:no-repeat}
-.box>.lead{position:absolute;background:#a259ff}
-.box>.tag{position:absolute;padding:0 6px;border-radius:5px;background:#a259ff;color:#100f0f;font-weight:700;font-size:14px;line-height:${TAG.tall}px;white-space:nowrap}
+.box>.lead{position:absolute;background:var(--mark)}
+.box>.tag{position:absolute;padding:0 6px;border-radius:var(--chip);background:var(--mark);color:var(--markInk);font-weight:700;font-size:var(--lead);line-height:${TAG.tall}px;white-space:nowrap}
 .legend{display:grid;gap:8px;align-content:start;margin-top:12px}
 .legend div{display:flex;gap:10px;text-wrap:pretty}
 #page>.beside>.legend{margin-top:0}
 #page>.legend{margin-top:32px}
-.box.drawn{outline:0;border-radius:0!important}
+.box.drawn{border-radius:0!important}
 .drawn>.view{overflow:visible}
+.chart{font-size:var(--small);color:var(--ink);background:var(--page)}
+.chart header{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px;font-size:var(--ui);padding-bottom:14px;overflow-wrap:anywhere}
+.chart i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.chart .plot{position:relative;color:var(--muted)}
+.chart .plot span{position:absolute;text-align:center;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chart .plot .value{color:var(--ink)}
+.chart .plot .tick{text-align:left;color:var(--soft)}
 .diagram{display:block;overflow:visible}
 .diagram .ink,.diagram .said{fill:var(--ink)}
 .diagram .dim,.diagram .gone.ink,.diagram .gone.said{fill:var(--dim)}
@@ -287,13 +245,93 @@ function capHtml(cap, pick) {
   return `<div class="cap"><b${/^before$/i.test(word) ? ' class="before"' : ""}>${escape(word)}${pick ? '<span class="pick">My pick</span>' : ""}</b>${more ? `<span>${escape(upper(more))}</span>` : ""}</div>`;
 }
 
+// Only the painting differs: Herdr uses GPUI paths, Chrome uses SVG. Text stays in the page font.
+function chartHtml(chart, room) {
+  if (!charts) throw new Error("Numeric charts need the shared chart renderer in the dotfiles checkout.");
+  const { markedBar, seriesColor, seriesLayout } = charts;
+  const { names, parts, kind, unit, event } = chart;
+  if (
+    !["bar", "line", "stacked"].includes(kind) ||
+    !(names?.length >= 2) ||
+    !parts?.length ||
+    parts.some((p) => p.values?.length !== names.length || p.values.some((n) => n !== null && !Number.isFinite(n)))
+  )
+    throw new Error("A chart needs a kind, at least two names and one value or null per name in each part.");
+  if (chart.mark !== undefined && markedBar(chart) < 0)
+    throw new Error("A bar chart mark needs one series and a unique row name with a value.");
+  if (event && (kind !== "line" || !Number.isInteger(event.at) || !names[event.at] || !event.words))
+    throw new Error("A line chart event needs a row index and words.");
+  if (
+    parts.some(({ limit, values }) => limit && (kind !== "line" || values.some((v) => v === null || v !== values[0])))
+  )
+    throw new Error("A line chart limit needs the same number in every row.");
+  const { tall, axis } = chartSize,
+    { width, ticks, bars, labels, values, slots, y } = seriesLayout(chart, room, tall),
+    day = pageTheme("light"),
+    night = pageTheme("dark"),
+    pair = (get) => `light-dark(${get(day)},${get(night)})`,
+    color = (k) => pair((t) => seriesColor(t, chart, k)),
+    header = parts
+      .map(
+        ({ name }, k) =>
+          `<span>${parts.length > 1 ? `<i style="background:${color(k)}"></i>` : ""}${escape([name, unit].filter(Boolean).join(", "))}</span>`,
+      )
+      .join(""),
+    grid = ticks
+      .map(
+        ({ value }) =>
+          `<rect y="${Math.round(y(value))}" width="${width}" height="1" style="fill:${value ? "var(--grid)" : "var(--edge)"}"/>`,
+      )
+      .join(""),
+    marks =
+      kind === "line"
+        ? parts
+            .map(({ values, limit }, k) => {
+              if (limit)
+                return `<path d="M0 ${y(values[0])}h${width}" stroke-width="1.5" stroke-dasharray="6 4" style="stroke:${color(k)}"/>`;
+              let d = "",
+                dots = "";
+              values.forEach((n, i) => {
+                if (n === null) return;
+                const x = slots[i].x;
+                if (values[i - 1] == null && values[i + 1] == null)
+                  dots += `<circle cx="${x}" cy="${y(n)}" r="2" style="fill:${color(k)}"/>`;
+                else d += `${values[i - 1] == null ? "M" : "L"}${x} ${y(n)}`;
+              });
+              return `<path d="${d}" stroke-width="2" fill="none" style="stroke:${color(k)}"/>${dots}`;
+            })
+            .join("")
+        : bars
+            .map(
+              (all, k) =>
+                `<g style="fill:${color(k)}">${all.map(({ x, y, w, h, r }) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${Math.min(w / 2, h / 2, r)}"/>`).join("")}</g>`,
+            )
+            .join(""),
+    label = (x, w, top, text, role) =>
+      `<span class="${role}" style="left:${x}px;top:${top}px;width:${w}px">${escape(text)}</span>`;
+  let marker = "";
+  if (event) {
+    const x = slots[event.at].x,
+      left = x > width / 2;
+    marker = `<div class="plot" style="height:20px"><span style="left:${x - 4}px;width:8px;height:8px;top:4px;border-radius:50%;background:${pair((t) => t.error)}"></span>
+      <span style="${left ? "right" : "left"}:${left ? room - x + 10 : x + 10}px;max-width:${(left ? x : width - x) - 10}px;color:var(--ink)">${escape(event.words)}</span></div>`;
+  }
+  return `<div class="chart"><header>${header}</header>${marker}
+    <div class="plot" style="height:${tall + axis}px">
+    <svg width="${width}" height="${tall}" style="overflow:visible">${grid}${marks}</svg>
+    ${ticks.map(({ value, says }) => label(width + 10, room - width - 10, Math.round(y(value)) - 8, says, "tick")).join("")}
+    ${labels.map(({ x, w, i }) => label(x, w, tall + 6, names[i], "name")).join("")}
+    ${values.map(({ x, w, top, says }) => label(x, w, top, says, "value")).join("")}</div></div>`;
+}
+
 function panel(
   {
     img,
     crop,
     html,
     draw,
-    w,
+    chart,
+    w = chart ? 480 : undefined,
     h,
     zoom = 1,
     cap = "",
@@ -321,14 +359,20 @@ function panel(
   ]);
   const data = (value) => escape(JSON.stringify(value)).replace(/"/g, "&quot;");
   // A whole photo's size isn't known until Chrome has read it, so arrange() sets it.
-  const size = width === undefined ? "" : `style="width:${width * zoom}px;height:${height * zoom}px"`;
+  const size = chart
+    ? `style="width:${width}px"`
+    : width === undefined
+      ? ""
+      : `style="width:${width * zoom}px;height:${height * zoom}px"`;
   const inside = img
     ? `<img class="photo" src="${pathToFileURL(path.resolve(from, img)).href}" style="left:${-x * zoom}px;top:${-y * zoom}px;transform:scale(${zoom})${zoom >= 2 ? ";image-rendering:pixelated" : ""}">`
     : draw
       ? `<script type="application/json">${JSON.stringify(draw).replace(/</g, "\\u003c")}</script>`
-      : html;
+      : chart
+        ? chartHtml(chart, width)
+        : html;
   return `<div class="panel">${capHtml(cap, pick)}
-<div class="box${zoom >= 2 ? " sharp" : ""}${draw ? " drawn" : ""}" data-zoom="${zoom}" data-marks="${data(at)}" data-shown="${data(marks.map(([n]) => shown(n)))}" data-measure="${data(sizes)}"><div class="view ${html ? "made " : ""}${escape(theme)}" ${size}>${inside}</div></div>${notes(under)}</div>`;
+<div class="box${zoom >= 2 ? " sharp" : ""}${draw || chart ? " drawn" : ""}" data-zoom="${zoom}" data-marks="${data(at)}" data-shown="${data(marks.map(([n]) => shown(n)))}" data-measure="${data(sizes)}"><div class="view ${html ? "made " : ""}${escape(theme)}" ${size}>${inside}</div></div>${notes(under)}</div>`;
 }
 
 export function pageHtml(
@@ -369,7 +413,7 @@ export function pageHtml(
       .join("\n")}</div>${notes(say((n) => holders(n) > 1))}`;
   };
   const drawn = rows.map(row).join("\n");
-  return `<!doctype html><meta charset="utf-8"><style>${fonts}${COLORS}${CSS}\n${css}</style><body><script>${DIAGRAM}</script><div id="page" style="width:${page}px">
+  return `<!doctype html><meta charset="utf-8"><style>${fonts}${pageCss()}${CSS}\n${css}</style><body><script>${DIAGRAM}</script><div id="page" style="width:${page}px">
 <h1>${escape(title)}</h1>${note ? `<div class="note">${escape(note)}</div>` : ""}
 ${drawn}
 ${notes(
@@ -420,7 +464,7 @@ const arrange = (lane) => `(async () => {
   let room = document.getElementById('page').clientWidth - 2 * PIN.margin;
   // Each diagram is laid out first, so its panel has a size like any other. One whose spec is wrong says so.
   const says = [], pen = document.createElement('canvas').getContext('2d'), face = getComputedStyle(document.body).fontFamily;
-  if (document.querySelector('.drawn')) await Promise.all([400, 500, 600].map((weight) => document.fonts.load(weight + ' 16px ' + face)));
+  if (document.querySelector('.drawn')) await Promise.all([400, 500, 600].map((weight) => document.fonts.load(weight + ' ${typeSize.body}px ' + face)));
   const measure = (words, size, weight) => { pen.font = weight + ' ' + size + 'px ' + face; return pen.measureText(words).width; };
   try {
     for (const row of document.querySelectorAll('#page>.row')) {
@@ -851,8 +895,28 @@ function hasStamp(png) {
   return false;
 }
 
+// Without the Docs reader, check local Markdown images outside fenced and inline code.
+const plainMarkdown = {
+  *outsideCode(lines) {
+    let fence;
+    for (const [i, line] of lines.entries()) {
+      const token = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+      if (fence) {
+        if (token?.startsWith(fence) && line.trim() === token) fence = null;
+      } else if (token) fence = token;
+      else yield i;
+    }
+  },
+  imagesIn: (line) =>
+    line.replace(/(`+).*?\1/g, "").matchAll(/!\[([^\]]*)\]\((?:<([^>]*)>|([^)]+?))(?:\s+"[^"]*")?\)/g),
+  resolvePath: (name, from) =>
+    /^[a-z][\w+.-]*:|^[/\\]{2}/i.test(name) ? null : path.resolve(path.dirname(from), name),
+};
+
 async function checkDoc(doc) {
-  const { imagesIn, outsideCode, resolvePath } = await import("../../../../herdr-app/shared/markdown.js");
+  const { imagesIn, outsideCode, resolvePath } = hasHerdr
+    ? await import("../../../../herdr-app/shared/markdown.js")
+    : plainMarkdown;
   const lines = (await readFile(doc, "utf8")).split(/\r?\n/);
   const from = path.resolve(doc).replaceAll("\\", "/");
   for (const i of outsideCode(lines, null, true)) {
@@ -1058,8 +1122,9 @@ export async function drawPicture(specFile, out, { chrome, fonts, opened, page =
 
   const warnings = [];
   const face = fontCss(fonts);
-  if (!face)
-    warnings.push(`Allo is missing from ${path.resolve(fonts ?? FONTS)}, so the labels are in the system font.`);
+  if (!hasHerdr) warnings.push("Herdr is unavailable, so pictures use plain colors and the system font.");
+  else if (!face)
+    warnings.push(`${UI_FONT} is missing from ${path.resolve(fonts ?? FONTS)}, so the labels are in the system font.`);
 
   const browser = opened ?? (await launchChrome({ width: page, height: 2000 }, chrome));
   let id;

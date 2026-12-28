@@ -1,13 +1,29 @@
 // Where a scroll bar stands at both ends of its list.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadMod } from "../test/fake-host.mjs";
+import { find, loadMod, style, theme } from "../test/fake-host.mjs";
 
-const { levelWith, thumbAt } = await loadMod("../shared/scroll-bar.js");
+const { levelWith, thumbAt, scrollBar } = await loadMod("../shared/scroll-bar.js");
 const listOf = (room, all, y) => ({
-  viewport_size: () => ({ height: room }),
+  viewport_size: () => ({ height: room, width: 300 }),
   content_size: () => ({ height: all }),
   offset: () => ({ y }),
+});
+
+test("a card list cuts only the end crossing a card, leaving its gaps soft and its resting ends clear", () => {
+  const t = theme();
+  const at = (y, end) => {
+    const [fade] = scrollBar(t, "cards", listOf(150, 450, y), {
+      fades: t.background,
+      filled: (at) => at % 100 > 0 && at % 100 < 90,
+    });
+    return find(fade, `cards-${end}`);
+  };
+  assert.equal(at(0, "over"), null);
+  assert.equal(style(at(20, "over"), "h"), 1);
+  assert.ok(style(at(95, "over"), "h") > 1);
+  assert.equal(style(at(95, "under"), "top"), 149);
+  assert.equal(at(300, "under"), null);
 });
 // How far the bar is from the list's top at its start, and from its bottom at its end.
 const gapsOf = (room, all, ends) => {

@@ -1,11 +1,68 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { find, findAll, loadMod, style, text, theme } from "../../test/fake-host.mjs";
+import { pageTheme } from "../../pick-theme.mjs";
 
 const { parseDoc } = await loadMod("tc-docs/docs.js");
 const read = (text) => parseDoc("chart.md", text).blocks;
 const table = "| Run | Before | After |\n|---|---:|---:|\n| A | 1,234.50 | 0 |\n| B | | −4 |\n| C | 7 | 2 |";
 const line = "<!-- chart: line, unit: MB -->";
+
+test("lines and their keys use all six series colors in both themes", async () => {
+  const { docChart } = await loadMod("tc-docs/doc-chart.js");
+  const [{ chart }] = read(`${line}
+| Day | A | B | C | D | E | F |
+|---|---|---|---|---|---|---|
+| Mon | 1 | 2 | 3 | 4 | 5 | 6 |
+| Tue | 2 | 3 | 4 | 5 | 6 | 7 |`);
+  for (const t of [pageTheme("dark"), pageTheme("light")]) {
+    const view = docChart(t, "six", chart, 640);
+    const colors = [t.decided, t.changed, t.waiting, t.finished, t.link, t.foreground];
+    assert.deepEqual(
+      findAll(view, (n) => n.kind === "paint_path").map((n) => n.arg),
+      colors,
+    );
+    for (const [i, color] of colors.entries()) {
+      const [dot] = findAll(find(view, `series-six-${i}`), (n) => style(n, "rounded_full"));
+      assert.equal(style(dot, "bg"), color);
+    }
+  }
+});
+
+test("a single series stays one color unless the author marks a row, even when another bar is taller", async () => {
+  const { docChart } = await loadMod("tc-docs/doc-chart.js");
+  const rows =
+    "| Day | Waiting |\n|---|---:|\n| Mon | 320 |\n| Tue | 1080 |\n| Wed | 540 |\n| Thu | 720 |\n| Fri | 420 |";
+  const chart = (option = "", data = rows) => read(`<!-- chart: bar, unit: ms${option} -->\n${data}`)[0].chart;
+  const t = pageTheme("light");
+  const colors = (data) => findAll(docChart(t, "days", data, 640), (n) => n.kind === "paint_path").map((n) => n.arg);
+  assert.deepEqual(colors(chart()), [t.decided]);
+  const marked = chart(", mark: Mon");
+  assert.equal(new Set(colors(marked)).size, 2);
+  assert.equal(colors(marked)[0], t.decided);
+  const { seriesLayout } = await import("../../shared/chart-math.js");
+  assert.deepEqual(
+    seriesLayout(marked, 640, 160).bars[0].map(({ i }) => i),
+    [0],
+  );
+  assert.equal(chart(", mark: Missing"), undefined);
+  assert.equal(chart(", mark: Mon", rows.replace("Tue", "Mon")), undefined);
+  assert.equal(chart(", mark: Mon", rows.replace("320", "")), undefined);
+});
+
+test("each bar carries its value instead of a second scale when there is room", async () => {
+  const { docChart } = await loadMod("tc-docs/doc-chart.js");
+  const [{ chart }] = read(`<!-- chart: bar -->\n${table.replace("1,234.50", "1234.50")}`);
+  const draw = (room) => docChart(theme(), "bars", chart, room);
+  const bars = text(find(draw(640), "plot-bars"));
+  assert.match(bars, /1,234\.50/);
+  assert.match(bars, /−4/);
+  assert.match(bars, /0/);
+  assert.doesNotMatch(text(draw(640)), /1,500/);
+  assert.match(text(draw(180)), /1,500/, "a narrow view keeps the scale instead of overlapping numbers");
+  find(draw(640), "series-bars-0").handlers.on_click({}, { notify() {} });
+  assert.doesNotMatch(text(find(draw(640), "plot-bars")), /1,234\.50/);
+});
 
 test("the window ending is marked at the empty fifth install without adding a measurement", async () => {
   const { docChart } = await loadMod("tc-docs/doc-chart.js");

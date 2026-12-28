@@ -16,7 +16,7 @@ import { lengthOf } from "../herdr-app/mods/tc-docs/clip-size.js";
 import { shownLetter } from "../herdr-app/shared/decision.js";
 import { codeOf, headless, imagesIn, isVideo, joining, pageOf, resolvePath } from "../herdr-app/shared/markdown.js";
 import { questionsIn } from "../herdr-app/shared/questions.js";
-import { fontCss } from "../plugins/tc/skills/uat/picture.mjs";
+import { fontCss, pageCss } from "../herdr-app/pick-theme.mjs";
 import { isMain, launchChrome } from "../plugins/tc/skills/uat/walk.mjs";
 
 // Chrome rounds a page to a 300th of an inch, which leaves a white line down its side unless the size is a multiple of 8.
@@ -246,30 +246,30 @@ export function picture(src, doc, docs) {
 
 const CSS = `
 *{box-sizing:border-box}
-html{background:#100f0f;-webkit-print-color-adjust:exact}
-body{margin:0;width:${WIDTH}px;color:#e6e4d9;font:400 17px/1.5 Allo,system-ui,"Segoe UI",sans-serif;overflow-wrap:anywhere;text-wrap:pretty}
+html{background:var(--page);-webkit-print-color-adjust:exact}
+body{margin:0;width:${WIDTH}px;color:var(--ink);font:400 var(--intro)/1.5 var(--font);overflow-wrap:anywhere;text-wrap:pretty}
 section{padding:28px ${EDGE}px 36px;overflow:hidden}
 h1,h2,h3,h4{font-weight:600;line-height:1.25}
-h1{font-size:28px;margin:0 0 14px}section>:first-child{margin-top:0}h2{font-size:22px;margin:38px 0 10px}h3{font-size:18px;margin:28px 0 6px}
+h1{font-size:var(--storyNarrow);margin:0 0 14px}section>:first-child{margin-top:0}h2{font-size:var(--heading);margin:38px 0 10px}h3{font-size:var(--subheading);margin:28px 0 6px}
 p{margin:0 0 13px}ul,ol{margin:0 0 14px;padding-left:22px}li{margin:0 0 8px}li>ul,li>ol{margin:8px 0 0}li>p{margin:8px 0 0}
-ol{padding-left:28px}li.check{list-style:none;position:relative}.box{color:#a3a199;position:absolute;left:-22px}
-b{font-weight:600}a{color:#66a0c8}hr{border:0;border-top:1px solid #343331;margin:24px 0}
-.verdict{background:#1c1b1a;border-radius:12px;padding:12px 14px;margin:0 0 18px}.good,.rec{color:#a0af54}.needs{color:#e8705f}
-blockquote{margin:0 0 14px;padding:12px 14px;background:#1c1b1a;border-radius:12px}blockquote>:last-child,.choice>:last-child{margin-bottom:0}
-code,pre{font-family:"Nordwand Mono","JetBrains Mono",Menlo,Consolas,monospace;font-variant-ligatures:none}
-code{font-size:.86em;background:#282726;border-radius:4px;padding:1px 4px}
-pre{background:#1c1b1a;border-radius:12px;padding:12px 14px;margin:0 0 16px;line-height:1.5;white-space:pre-wrap;text-wrap-style:auto}pre.whole{white-space:pre;line-height:1.3}
-figure{margin:14px -10px 20px}img{display:block;max-width:100%;margin:0 auto;border-radius:8px}figcaption{color:#a3a199;font-size:14px;line-height:1.4;margin:6px 10px 0}
-.gone{color:#a3a199;background:#1c1b1a;border-radius:12px;padding:12px 14px}
-.choice{background:#1c1b1a;border-radius:12px;padding:12px 14px;margin:0 0 8px}.choice.pick{background:#282726}.pick code{background:#343331}
+ol{padding-left:28px}li.check{list-style:none;position:relative}.box{color:var(--dim);position:absolute;left:-22px}
+b{font-weight:600}a{color:var(--main)}hr{border:0;border-top:1px solid var(--edge);margin:24px 0}
+.verdict{background:var(--card);border-radius:var(--box);padding:12px 14px;margin:0 0 18px}.good,.rec{color:var(--new)}.needs{color:var(--gone)}
+blockquote{margin:0 0 14px;padding:12px 14px;background:var(--card);border-radius:var(--box)}blockquote>:last-child,.choice>:last-child{margin-bottom:0}
+code,pre{font-family:var(--mono);font-variant-ligatures:none}
+code{font-size:.86em;background:var(--press);border-radius:var(--chip);padding:1px 4px}
+pre{background:var(--card);border-radius:var(--box);padding:12px 14px;margin:0 0 16px;line-height:1.5;white-space:pre-wrap;text-wrap-style:auto}pre.whole{white-space:pre;line-height:1.3}
+figure{margin:14px -10px 20px}img{display:block;max-width:100%;margin:0 auto;border-radius:var(--inset)}figcaption{color:var(--dim);font-size:var(--lead);line-height:1.4;margin:6px 10px 0}
+.gone{color:var(--dim);background:var(--card);border-radius:var(--box);padding:12px 14px}
+.choice{background:var(--card);border-radius:var(--box);padding:12px 14px;margin:0 0 8px}.choice.pick{background:var(--press)}.pick code{background:var(--edge)}
 .top{display:flex;gap:10px;align-items:baseline}.top b{flex:1}.top+*{margin-top:4px}
-.id{color:#66a0c8;font-weight:600;font-feature-settings:"tnum"}.rec{font-size:14px;font-weight:500}
-table{border-collapse:collapse;width:100%;margin:0 0 18px;font-size:15px;line-height:1.4;overflow-wrap:break-word}
-th,td{text-align:left;vertical-align:top;padding:8px 12px 8px 0;border-bottom:1px solid #343331}th{color:#a3a199;font-weight:500}th:last-child,td:last-child{padding-right:0}
+.id{color:var(--main);font-weight:600;font-feature-settings:"tnum"}.rec{font-size:var(--lead);font-weight:500}
+table{border-collapse:collapse;width:100%;margin:0 0 18px;font-size:var(--summary);line-height:1.4;overflow-wrap:break-word}
+th,td{text-align:left;vertical-align:top;padding:8px 12px 8px 0;border-bottom:1px solid var(--edge)}th{color:var(--dim);font-weight:500}th:last-child,td:last-child{padding-right:0}
 .col{display:none}
-table.stack,.stack tbody,.stack tr,.stack td{display:block}.stack{font-size:16px}.stack tr:has(th):not(:has(img),:only-child){display:none}.stack th{display:block;border:0;padding:0 0 8px}
-.stack tr{border-bottom:1px solid #343331;padding:12px 0}.stack td{border:0;padding:0 0 8px}.stack td:first-child{font-weight:600}.stack td:last-child{padding:0}.stack td:empty{display:none}
-.stack .col{display:block;color:#a3a199;font-size:14px;font-weight:400}`;
+table.stack,.stack tbody,.stack tr,.stack td{display:block}.stack{font-size:var(--body)}.stack tr:has(th):not(:has(img),:only-child){display:none}.stack th{display:block;border:0;padding:0 0 8px}
+.stack tr{border-bottom:1px solid var(--edge);padding:12px 0}.stack td{border:0;padding:0 0 8px}.stack td:first-child{font-weight:600}.stack td:last-child{padding:0}.stack td:empty{display:none}
+.stack .col{display:block;color:var(--dim);font-size:var(--lead);font-weight:400}`;
 
 // The doc's title, its page, what was left out of it, and how many bytes its pictures take. One shown
 // twice counts once, as a PDF holds it, and only the kinds that are compressed already count.
@@ -332,7 +332,7 @@ export function pageFor(file, { docs = path.join(os.homedir(), "docs"), fonts = 
   const body = parts.join("\n").replace(/<\/(ul|ol)>\n<\1(?: start="\d+")?>/g, "\n");
   // The page can load nothing but what is written in it, whatever a doc or a picture asks for.
   const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'">
-<title>${escape(title)}</title><style>${fonts}${CSS}</style><body><section><h1>${escape(title)}</h1>
+<title>${escape(title)}</title><style>${fonts}${pageCss()}${CSS}</style><body><section><h1>${escape(title)}</h1>
 ${body}</section></body></html>`;
   return { title, html, warnings, pictures };
 }
@@ -401,7 +401,7 @@ const shrink = (width) => `(async () => {
     canvas.width = Math.round(full.naturalWidth * scale);
     canvas.height = Math.round(full.naturalHeight * scale);
     const draw = canvas.getContext("2d");
-    draw.fillStyle = "#100f0f";
+    draw.fillStyle = getComputedStyle(document.documentElement).backgroundColor;
     draw.fillRect(0, 0, canvas.width, canvas.height);
     draw.drawImage(full, 0, 0, canvas.width, canvas.height);
     img.style.width = img.getBoundingClientRect().width + "px";

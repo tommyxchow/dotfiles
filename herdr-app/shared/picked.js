@@ -215,7 +215,11 @@ export function changeSays({ one, state: stands, began = true }, who) {
     return state === "sent"
       ? "Once it has begun, this can't be undone."
       : "This can't be undone, but your words still reach the session.";
-  if (state === "working") return `${its} has started, and hears of a change once you send it.`;
-  if (state === "done") return `The work is done already. ${its} gets your change and undoes what it can.`;
+  // HQ passes a change on to who asked (`reopen` in answering.js).
+  const isHqs = who === "HQ";
+  if (state === "working")
+    return `${its} has started${isHqs ? ", and hears of a change once you send it" : ". HQ passes your change on"}.`;
+  if (state === "done")
+    return `The work is done already. ${isHqs ? "HQ gets your change and" : `HQ passes your change on, and ${who || "its session"}`} undoes what it can.`;
   return "";
 }

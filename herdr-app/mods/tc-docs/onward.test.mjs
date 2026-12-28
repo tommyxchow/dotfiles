@@ -394,33 +394,40 @@ test("a quick second press right behind one that turned the page doesn't act on 
   assert.deepEqual([p.title(), box.went.length], ["Three", 1]);
 });
 
-test("Ctrl+Enter does what the button does, once for as long as it's held", async () => {
+test("Ctrl+Enter does what the button does, once for as long as it's held", async (t) => {
   const box = mailbox(),
     p = await open({ docs: { one: DOCS.one, three: DOCS.three }, hc: box.hc });
+  // Only the time between key events counts, however long it takes to draw and send.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   await p.keyed();
   await lands();
   assert.deepEqual([p.title(), box.went], ["One", []], "nothing is picked");
   p.docs.runCommand("comment=whole Fine by me", p.cx);
-  p.docs.keyedAt = 0;
+  t.mock.timers.tick(2500);
   p.cx.propagate = () => {};
   await p.keyed();
   await lands();
   assert.deepEqual(box.went, [], "the bar has Add there, and no Send");
   p.docs.comments.leave();
-  p.docs.keyedAt = 0;
+  t.mock.timers.tick(2500);
   p.docs.answers.recommend(p.docs.docs.find(({ title }) => title === "Three"));
   await p.click("recommend");
   let focused = 0;
   p.docs.handle = { ...p.docs.handle, focus: () => focused++ };
   await p.keyed();
+  assert.equal(p.title(), "Three", "after 2500 ms without a repeat, a fresh press advances");
   assert.equal(focused, 1, "the box you typed in goes with its doc, so the page has the keyboard for the next press");
   await p.keyed();
   await lands();
   assert.deepEqual([p.title(), box.went.length], ["Three", 1], "the next doc's answer needs a press of its own");
-  p.docs.keyedAt -= 1900;
+  t.mock.timers.tick(1900);
   await p.keyed();
   await lands();
   assert.equal(box.went.length, 1, "on a Mac a held key can take that long to come again");
+  t.mock.timers.tick(2499);
+  await p.keyed();
+  await lands();
+  assert.equal(box.went.length, 1, "a repeat just before 2500 ms still counts as held");
   find(p.draw(), "docs").handlers.on_key_up({ key: "enter" }, p.cx);
   await p.keyed();
   await lands();
@@ -893,6 +900,31 @@ test("Send on a question's own page goes with the pick and the choices it shows,
   await settle();
   const { letter, name: says, send: goes } = page.pressed().at(-1);
   assert.deepEqual([letter, says, goes], ["a", name, true]);
+});
+
+test("a retained Tour Send can't confirm a newly drawn note for the same choice", async () => {
+  globalThis[Symbol.for("tc.handed")]?.clear();
+  const page = await walk({ asks: () => [loose()] }),
+    { tell, told } = await loadMod("../shared/tell.js"),
+    { NEEDS } = await loadMod("../shared/home-data.js"),
+    show = (note) => {
+      const item = structuredClone(LOOSE_ITEM);
+      Object.assign(item.answer, { picked: "a", note, draft: note });
+      tell(NEEDS, { ...told(NEEDS), items: [item] });
+      page.draw();
+      page.docs.writing.follow(page.cx);
+      return page.at("answers-send").handlers.on_click;
+    },
+    old = show("Only Friday"),
+    current = show("Only Monday");
+  page.docs.answers.turnedAt = 0;
+  old({}, page.cx);
+  assert.deepEqual(page.pressed(), []);
+  current({}, page.cx);
+  assert.deepEqual(
+    page.pressed().map(({ letter, note }) => [letter, note]),
+    [["a", "Only Monday"]],
+  );
 });
 
 test("a second Enter sends nothing on the question that just came up, and the page has the keyboard there", async () => {

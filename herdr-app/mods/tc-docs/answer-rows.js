@@ -11,7 +11,7 @@ import { LETTER, SMALL_LETTER, letterAt, letterBox, optionRow } from "./shared/c
 import { choiceLines, RECOMMENDED } from "./shared/choice-row.js";
 import { count } from "./shared/format.js";
 import { chatAt } from "./shared/deliver.js";
-import { HOME_ANSWERS, PRESS_SHOWS, SEND_SHOWS } from "./shared/home-data.js";
+import { HOME_ANSWERS, PRESS_SHOWS, SEND_SHOWS, cardOf, homeCards, homePicks } from "./shared/home-data.js";
 import { REASON_LINES } from "./shared/decision.js";
 import { linesOf, textPx, wordLines } from "./shared/lines.js";
 import { TEXT, lookOf, nested, typeSize, textStyle } from "./shared/look.js";
@@ -96,11 +96,10 @@ export class Pressed {
   }
   // `late` for a page that goes on with the press (home-data.js).
   // `words` are those on screen in its box (home-words.js), which hands them over first, so what goes is what you see.
-  press(id, answer, letter, send, cx, late = false, words = null, key = null) {
+  press(id, answer, letter, send, cx, late = false, words = null, key = null, shown = null) {
     if (send) this.did(id);
     const one = { letter, send, at: nextAt(), ...(late && { late }) },
       name = answer.options.find((option) => option.letter === letter)?.name ?? null;
-    this.now.set(id, { ...one, key });
     // Quiet, since it's for the Inbox, which looks for it. As news it had Home draw itself for its own press.
     // Who it's for is who's there now, and the sidebar can take a while to get to it.
     const pressed = {
@@ -109,8 +108,26 @@ export class Pressed {
       note: words ?? answer.note,
       ...one,
       ...(send && answer.at && { chat: chatAt(answer.at) }),
+      ...(send && { ways: answer.ways }), // The comments its card said go along, and no others.
     };
-    tell(HOME_ANSWERS, [...(told(HOME_ANSWERS) ?? []), pressed], { quiet: true });
+    // Follow only this page's own unacknowledged picks. A Send keeps its pick alive even if
+    // the sidebar takes several frames to reach it behind other windows' presses.
+    const queue = told(HOME_ANSWERS) ?? [],
+      last = this.now.get(id),
+      previous = last && !last.send && queue.find((press) => press.at === last.at && press.id === id),
+      prior = previous && homeCards.get(previous),
+      card = cardOf(answer),
+      same = prior && prior.card === card,
+      shownPick = shown ? shown.picked : answer.picked,
+      over = same && previous.letter === shownPick ? prior.over : shownPick;
+    if (send && same && previous.letter === letter) prior.confirmed = pressed;
+    homeCards.set(pressed, {
+      card,
+      over,
+      since: homePicks.get(id)?.picked,
+    });
+    this.now.set(id, { ...one, key });
+    tell(HOME_ANSWERS, [...queue, pressed], { quiet: true });
     cx.notify();
     cx.timer.after(PRESS_SHOWS + 20, (cx) => cx.notify()); // It didn't take, so the row is as it was.
     if (send)
