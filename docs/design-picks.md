@@ -143,6 +143,8 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **And** (12/28): every folded group is its name, its count and its animals, after "how come other sections don't have that? Animals on the right side, I kind of like that though". "2 unfinished" in the heading lost, and is on the card. The card is as wide as its longest name, after "I feel like there's a lot of empty space between", and lists everyone. One gap stands over every heading, open or folded.
 - **Source:** 12/20, `home-page`, 12/26, question 435, and 12/27, `agent-rows`. Live.
 
+![The rows before and live, then in lowercase and with what each agent does first, which lost](design-picks/agent-rows.webp)
+
 ### The Inbox is a heading, and lines of one kind under it
 
 - **Won** (HQ's picks, 12/27): the icon and name every list has, with a check at the right end when nothing is for me, and under it lines that are each a name and a count. A question I answered is the question and one quiet line, my pick or what came of it.

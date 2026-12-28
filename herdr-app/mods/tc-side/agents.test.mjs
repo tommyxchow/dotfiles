@@ -683,6 +683,31 @@ test("a folded group's card says everyone in it, as wide as their names need, an
   assert.ok(short >= 200 && short <= long && long < longest && longest <= 340, `${[short, long, longest]}`);
 });
 
+test("a folded group's card has a name in red where that one needs you, and its project where that fits, as its row does", async () => {
+  reset({ agents: [], terminals: [], spaces: [] });
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    { nameRed } = await import("../../shared/names.js"),
+    list = new AgentList(context().cx, false),
+    t = theme(),
+    one = (address, name, place = "") => ({ k: { address }, address, program: claude, status: "working", name, place });
+  list.yours = { a: { alone: false } };
+  const card = (everyone) => {
+      const { content, width } = list.groupCard(t, "Working", everyone);
+      return { rows: content().body, width };
+    },
+    { rows, width } = card([one("a", "invoice-export"), one("b", "rename-the-total", "in billing")]);
+  assert.deepEqual(rows.map(text), ["Invoice export", "Rename the totalin billing"]);
+  const color = (row, words) =>
+    findAll(row, (el) => text(el) === words)
+      .map((el) => style(el, "text_color"))
+      .find(Boolean);
+  assert.equal(color(rows[0], "Invoice export"), nameRed(t));
+  assert.notEqual(color(rows[1], "Rename the total"), nameRed(t));
+  assert.ok(width >= card([one("b", "rename-the-total")]).width, "room for the project");
+  const long = card([one("c", "customer-email-verification-runs-again", "in billing")]);
+  assert.deepEqual(long.rows.map(text), ["Customer email verification runs again"], "the name comes first");
+});
+
 test("an agent of any program is an animal, also one Herdr has no icon for, and its card says what it runs in words", async () => {
   const runs = {
     t1: [
