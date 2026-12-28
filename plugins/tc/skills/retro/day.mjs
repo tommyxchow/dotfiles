@@ -1026,10 +1026,6 @@ export function render(data) {
       `  Left out ${data.leftOut.length} test sessions, started in a scratchpad, cache, or worktree subfolder, or by a worker: ${data.leftOut.slice(0, 8).join(", ")}${more}`,
     );
   }
-  if (data.shortened?.length)
-    lines.push(
-      `  On trial: ${data.shortened.length} session${data.shortened.length === 1 ? "" : "s"} so far started with a chat that shortens at ${millions(data.shortened[0].shortens)}. docs/decisions.md in dotfiles says what settles it.`,
-    );
   // Flagged rows always print, first; the rest fill up to the row cap.
   const section = (title, items, format, flagged = () => false, most = MAX_ROWS) => {
     lines.push("", `${title} (${items.length})`);

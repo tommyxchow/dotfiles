@@ -129,22 +129,13 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   which lasts one session and writes nothing back, and passes no
   `--autocompact`, since Claude Code's `auto` setting already compacts near
   400K on 1M models (2.1.334, 2026-12-01).
-  **On trial since 2026-12-26: six ordinary workers have that window at 250K
-  instead of 400K (my pick).** Claude Code shortens a chat about 33K under its
-  window, so near 217K instead of 367K. A call costs more the longer its chat is, while a
-  shortened chat can forget something and do it over, so it's tried before it's
-  a default. HQ passes `start-worker.sh --shorten`, which sets
-  `CLAUDE_CODE_AUTO_COMPACT_WINDOW` for that session alone. The docs give the
-  variable a minimum of 100K and put it over the flag and any saved window, and
-  2.1.358 took it over a saved 700K. The retro's digest marks each session that
-  had it, and gives every session's largest call. One counts once that call
-  took in over 200K, with it or without, since a shorter one is the same either
-  way. Six that had it are held against six that didn't,
-  of the same model, effort and kind of work: dollars, steps, and rework, which
-  is another round of a request or a fix of its change within 48 hours. It wins
-  if the usual session costs less with no more rework, and then `--shorten`
-  becomes what every worker gets, once I say so. Else the option, its note and
-  the digest's mark come out. It ends after six and six.
+  **Shortening a worker's chat sooner was tried and dropped (2026-12-27).** With
+  the window at 250K instead of 400K, a step cost $0.104 against $0.109 in
+  thirteen sessions without it, about 5% less, or 8% at `high`. Two of the seven
+  that had it were shortened nine times, and a shortened chat can forget
+  something and do it over. Whether they redid work wasn't settled, so the small
+  saving didn't earn a rule. `start-worker.sh --shorten` still does it for one
+  worker, through `CLAUDE_CODE_AUTO_COMPACT_WINDOW`.
   HQ's worker list picks by role (the
   cheapest, the daily driver, the top model) with today's
   Claude model beside each, so another vendor's model can take a role when I
@@ -164,7 +155,8 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   **On trial since 2026-12-26: Sonnet at `medium` for small jobs a test can
   prove.** Six of them are held against Opus workers on the same kind of work.
   Sonnet stays if its jobs cost less, the review by Opus included, with no more
-  rework, as the trial above counts it. Else its line in `dispatch.md` comes out.
+  rework, which is another round of a request or a fix of its change within 48
+  hours. Else its line in `dispatch.md` comes out.
   The pairings also follow
   Anthropic's effort docs (2026-11-15): Haiku runs at
   `high`, not the `xhigh` those numbers favored, because Anthropic's notes

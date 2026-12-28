@@ -1070,7 +1070,7 @@ test("run as a program, it prints the day and keeps what the rules found", () =>
   assert.deepEqual(JSON.parse(kept), { day: "2026-12-01", found: {} });
 });
 
-test("a session on trial with a shorter chat says so in its row, and the digest how many have had it", () => {
+test("a session on trial with a shorter chat says so in its row", () => {
   const dir = tempFolder("retro-"),
     project = join(dir, "projects", "C--worktree"),
     begun = Date.parse(at(1));
@@ -1100,9 +1100,5 @@ test("a session on trial with a shorter chat says so in its row, and the digest 
   const row = (name) => lines.find((l) => l.startsWith(`  ${name} `));
   assert.match(row("nav"), /, largest call 230K, shortens at 250K$/);
   assert.match(row("cards"), /, largest call 230K$/);
-  assert.ok(
-    lines.some((l) => l.startsWith("  On trial: 2 sessions so far started with a chat that shortens at 250K.")),
-    lines.join("\n"),
-  );
-  assert.doesNotMatch(plain.join("\n"), /shortens|On trial|largest call/);
+  assert.doesNotMatch(plain.join("\n"), /shortens|largest call/);
 });

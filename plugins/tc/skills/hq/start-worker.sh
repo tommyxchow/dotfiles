@@ -19,7 +19,7 @@
 #   --chrome           keep Tommy's Chrome within reach, for research
 #   --workflow         let it run one dynamic workflow
 #   --continue         let it carry on by itself after a usage limit
-#   --shorten          on trial since 12/26: a window of 250,000 tokens, so its chat is shortened near 217,000
+#   --shorten          a window of 250,000 tokens, so its chat is shortened near 217,000
 #   --anyway           start even when the computer is full
 #   --hooks            start from a branch that changes hooks, once Tommy has read them
 #
@@ -30,7 +30,7 @@
 # that the computer is full or a worker is starting, and 4 that hc didn't say, so look for it first.
 here="$(cd "$(dirname "$0")" && pwd -P)"
 state="$HOME/.local/state/hq"
-# The window on trial (docs/decisions.md). Claude Code shortens a chat about 33,000 under it, and takes 100,000 or more.
+# The window --shorten sets (docs/decisions.md). Claude Code shortens a chat about 33,000 under it, and takes 100,000 or more.
 shortens=250000
 # A worker slows the rest once less than this is left. Percentages, so one pair
 # fits a small Mac and a big PC.
