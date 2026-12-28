@@ -10308,6 +10308,19 @@ export default class Docs extends View {
     this.home.views.putOut(true);
     this.home.cards.reset();
     this.cards.reset();
+    if (this.here() === null) {
+      this.over = null;
+      this.resting.here.clear();
+      this.rowViews.putOut(true);
+    } else if (this.here() === ACTIVITY) {
+      this.activity.hovering = null;
+      this.activity.pointed = false;
+      this.activity.views.putOut(true);
+    } else if (this.here() === ANALYTICS) {
+      this.analytics.cards.reset();
+      this.analytics.pointed.at = this.analytics.pointed.over = this.analytics.near = null;
+      this.analytics.views.putOut(true);
+    }
     this.zoomed = new ImageView(
       {
         ...found,
@@ -11148,38 +11161,42 @@ export default class Docs extends View {
     ].join(", ");
   }
   reader(t, doc, cx) {
+    if (doc) {
+      this.fills = new Map();
+      return this.pairs.views.drawing(cx, () =>
+        this.frontOn(doc) ? this.frontPage(t, doc, cx) : this.page(t, doc, cx),
+      );
+    }
+    const page = this.comes(div()).flex_1().min_h(0).w_full();
     if ([HOME, AGENTS].includes(this.here()))
-      return this.comes(div())
-        .flex_1()
-        .min_h(0)
-        .w_full()
-        .child(
-          this.home.draw(
-            t,
-            this.here(),
-            {
-              width: this.width,
-              height: this.height,
-              top: this.top(),
-              motion: this.motion,
-              docs: this.docs,
-              show: (id, cx) => this.show(id, cx),
-              actionOn: (path) => {
-                const doc = this.docs?.find((doc) => doc.path === path);
-                return doc && this.actionOf(doc);
-              },
-              follow: (link, cx) => this.openLink(link, NOWHERE)(cx),
-              menu: (rows, e, cx) => this.rowMenu.ask(rows, e, cx),
-              cheer: () => this.cheer(),
-              looking: this.looking(),
-              anchor: this.glide.anchor(this.scrollOf(this.here())),
+      return page.child(
+        this.home.draw(
+          t,
+          this.here(),
+          {
+            width: this.width,
+            height: this.height,
+            top: this.top(),
+            motion: this.motion,
+            docs: this.docs,
+            show: (id, cx) => this.show(id, cx),
+            actionOn: (path) => {
+              const doc = this.docs?.find((doc) => doc.path === path);
+              return doc && this.actionOf(doc);
             },
-            cx,
-          ),
-        );
-    if (!doc) return div();
-    this.fills = new Map();
-    return this.pairs.views.drawing(cx, () => (this.frontOn(doc) ? this.frontPage(t, doc, cx) : this.page(t, doc, cx)));
+            follow: (link, cx) => this.openLink(link, NOWHERE)(cx),
+            menu: (rows, e, cx) => this.rowMenu.ask(rows, e, cx),
+            cheer: () => this.cheer(),
+            looking: this.looking(),
+            anchor: this.glide.anchor(this.scrollOf(this.here())),
+          },
+          cx,
+        ),
+      );
+    if (this.asking) return page.child(this.askPage(t, cx));
+    if (this.here() === ACTIVITY) return page.child(this.logPage(t, cx));
+    if (this.here() === ANALYTICS) return page.child(this.numbersPage(t, cx));
+    return page.child(this.rowViews.drawing(cx, () => this.list(t, cx), this.rowsInSight()));
   }
   draw(cx, motion = this.motion) {
     this.drew = true;
@@ -11224,11 +11241,9 @@ export default class Docs extends View {
     this.resting.waits = false;
     const doc = this.doc();
     const menu = () => this.menus().find((one) => one.open);
-    const reading = doc || [HOME, AGENTS].includes(this.here());
     // Keep this drawing through zoom and pan. A new mount can already have drawn by
     // the time the timer runs. On close let go of the old page before the next open.
-    const behind =
-      covered && reading ? JSON.stringify([this.here(), this.width, this.height, theme(), this.zoomed.writes]) : null;
+    const behind = covered ? JSON.stringify([this.here(), this.width, this.height, theme(), this.zoomed.writes]) : null;
     if (this.behindKey !== behind) {
       cx.timer.after(0, (cx) => {
         if (this.behindKey !== this.backdropDrawn) cx.notify(this.behind);
@@ -11240,21 +11255,7 @@ export default class Docs extends View {
         ? null
         : behind
           ? v_flex().flex_1().min_h(0).w_full().child(this.behind)
-          : reading
-            ? this.reader(t, doc, cx)
-            : this.comes(div())
-                .flex_1()
-                .min_h(0)
-                .w_full()
-                .child(
-                  this.asking
-                    ? this.askPage(t, cx)
-                    : this.here() === ACTIVITY
-                      ? this.logPage(t, cx)
-                      : this.here() === ANALYTICS
-                        ? this.numbersPage(t, cx)
-                        : this.rowViews.drawing(cx, () => this.list(t, cx), this.rowsInSight()),
-                );
+          : this.reader(t, doc, cx);
     if (shows) this.followEdge(cx);
     if (this.pairs.views.views.size && !doc) this.pairs.views.leave(cx);
     // A pair scrolled off the page won't hear the release.

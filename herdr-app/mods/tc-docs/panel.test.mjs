@@ -4265,6 +4265,26 @@ test("opening a picture dismisses a hover card already up on the page", async ()
   assert.equal(find(draw(), `${id}-inside`), null);
 });
 
+test("the Docs list ignores pointer moves over the picture, including on kept rows", async () => {
+  const { docs, draw, cx } = await open(DOCS, here);
+  const id = `doc-${key("report.md")}`;
+  const before = find(draw(), id);
+  find(draw(), "docs-list").handlers.on_hover(true, cx);
+  before.handlers.on_hover(true, cx);
+  assert.equal(docs.over, id);
+  docs.openImage({ path: "docs-images/a.png", size: { width: 800, height: 400 } });
+  let asks = 0;
+  const over = { ...cx, notify: () => asks++ };
+  for (const row of [before, find(draw(), id)]) row.handlers.on_hover(true, over);
+  find(draw(), "docs-list").handlers.on_mouse_move({}, over);
+  assert.equal(asks, 0);
+  assert.equal(docs.resting.here.size, 0);
+  assert.notEqual(docs.over, id);
+  docs.closeImage();
+  find(draw(), id).handlers.on_hover(true, over);
+  assert.equal(docs.over, id);
+});
+
 test("the paragraph, title, time and tooltip under a picture never ask for a draw", async () => {
   const { docs, draw, cx, k } = await gallery();
   const index = docs.doc().blocks.findIndex((block) => block.text === "Text.");
