@@ -1362,7 +1362,24 @@ test("a day with nothing of yours leads with a report once and groups changes th
   const { restOn } = await sidebar({ log });
   assert.equal(text(restOn("hq-shipped")), "2 shipped todayThe menu opens from the keyboard.1 more on HomeAll shipped");
   const one = await sidebar({ log: [log[3]] });
-  assert.equal(text(one.restOn("hq-shipped")), "1 shipped today1 on HomeAll shipped");
+  assert.equal(text(one.restOn("hq-shipped")), "1 shipped todayKeep the row");
+});
+
+test("a day of commit titles names each change and opens its own Activity entry", async (t) => {
+  atOne(t);
+  const now = Date.now(),
+    log = [
+      shippedAt("nav", now, "fix(nav): keep the menu open", { title: "Keep the menu open", live: "merged" }),
+      shippedAt("tax", now - 1, "fix: round the totals", { title: "Round the totals" }),
+      shippedAt("copy", now - 2, "fix: round the totals"),
+    ],
+    { row, restOn, cx } = await sidebar({ log });
+  assert.deepEqual(lines(restOn("hq-shipped")), [
+    ["nav", "Keep the menu open"],
+    ["tax", "Round the totals"],
+  ]);
+  row("shipped-card-tax").handlers.on_click({}, cx);
+  assert.deepEqual(ran(), ["tc-docs.activity=shipped/tax"]);
 });
 
 test("bare labels and commit subjects stay in the totals when the request has no usable words", async (t) => {
@@ -1584,8 +1601,9 @@ test("requests and changes each add up on the card, whether one change answers m
     "ask-0",
     "10 more in DocsAll shipped",
   ]);
-  assert.deepEqual(await ends(none(3)), ["3 requests went live", "11 in DocsAll shipped"]);
-  assert.deepEqual(await ends(none(7)), ["7 requests went live", "11 in DocsAll shipped"]);
+  const changes = ["Change 0", "Change 1", "Change 2", "Change 3", "7 more in DocsAll shipped"];
+  assert.deepEqual(await ends(none(3)), ["3 requests went live", ...changes]);
+  assert.deepEqual(await ends(none(7)), ["7 requests went live", ...changes]);
   assert.deepEqual(ran(), ["tc-docs.page=home"], "where all of them are");
 });
 

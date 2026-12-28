@@ -223,6 +223,19 @@ export class WhatShipped {
       shown.add(one.row);
       if (yours.length === MOST) break;
     }
+    // With no usable request or report, name today's changes in the same order as Activity.
+    if (!yours.length) {
+      for (const row of day.rows.slice(0, MOST)) {
+        const words = wordLines(
+          row.words,
+          yours.length ? TEXT : typeSize.summary,
+          room - NEW - GAP,
+          yours.length ? 2 : 3,
+        );
+        yours.push({ ...lineOf(row), words: words.join(" ") });
+        shown.add(row);
+      }
+    }
     const sides = yours.length ? pairIn(yours[0]) : null;
     return {
       count: day.rows.length,
