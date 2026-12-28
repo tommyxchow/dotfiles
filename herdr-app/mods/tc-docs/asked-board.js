@@ -142,7 +142,8 @@ export function requestsAs(view, name, cx) {
       isNews: news(ask),
       waits: place === "waits" || place === "pausing" || state === "waiting",
       // In a column of two kinds, those that move or can be begun are over the rest, and those with a date go by it.
-      after: place === "waits" ? 1 : place === "later" ? (waitsFor(ask, now) ?? 1) : 0,
+      // What waits for you by itself is over what only waits because its session stopped on a question.
+      after: place === "waits" || place === "blocked" ? 1 : place === "later" ? (waitsFor(ask, now) ?? 1) : 0,
       hasStep: place === "needs-you" && hasStep(ask, sessions),
     });
   }

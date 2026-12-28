@@ -820,6 +820,28 @@ test("a failed session can't borrow Working from a namesake before or after its 
   assert.match(text(page.at("asked-2")), /Waiting for your answer/);
 });
 
+test("what HQ does this minute says nothing of a request it has had for days, and one that waits for you is over those of a stopped session", async () => {
+  const at = Date.now(),
+    of = (status, asks) =>
+      mod(asks, {
+        terminals: [{ address: "h", state: "live", status, labels: { "tc.agent": "hq" }, program: { agent: true } }],
+        shared: {
+          [NEEDS]: { at, ...CLEAR, atWork: ["hq"] },
+          [WORK]: { at, agents: [], loose: [] },
+        },
+      });
+  for (const status of ["blocked", "waiting"]) {
+    const page = await of(status, [want(1, "working", 48 * HOUR, { by: "hq" }), want(2, "working", 48 * HOUR)]);
+    assert.deepEqual(columns(page), ["Not started2"], status);
+    assert.match(text(page.at("asked-1")), /Waiting its turn/);
+  }
+  const page = await of("blocked", [
+    want(1, "working", HOUR / 2, { by: "hq" }),
+    want(2, "needs-you", HOUR / 4, { more: "Paste it", copy: "x" }),
+  ]);
+  assert.deepEqual(cards(page, "needs-you"), ["asked-2", "asked-1"]);
+});
+
 test("a lane can narrow a name to one project, and Everyday doesn't borrow it", async () => {
   const at = Date.now(),
     agent = { name: "cart", address: "a", state: "working" },

@@ -263,7 +263,7 @@ const isOver = ({ open, at, had }, all, starts, looked) =>
 // `aim` is the number of one to have in sight, and `aimed` its place in the group that has it, or -1.
 export function askedIn(
   asks,
-  { looked, aim = null, isQuiet = null, ...work },
+  { looked, aim = null, isQuiet = null, isOpened = () => false, ...work },
   firsts,
   hand = new Map(),
   now = Date.now(),
@@ -275,7 +275,7 @@ export function askedIn(
     // A heading takes about a row's room, so an open group never holds back just one.
     upTo = (n, all) => (all - n <= 1 ? all : n);
   // Each is looked at once, since this runs in every draw and there are hundreds.
-  const under = new Map(GROUPS.map(({ id }) => [id, { news: [], rest: [], waits: [], later: [] }]));
+  const under = new Map(GROUPS.map(({ id }) => [id, { news: [], rest: [], blocked: [], waits: [], later: [] }]));
   for (const ask of asks) {
     const place = placeIn(ask, work, now),
       group = groupOf(place),
@@ -284,10 +284,14 @@ export function askedIn(
     (its[place] ?? (isIt ? its.news : its.rest)).push(ask);
   }
   return GROUPS.map((group) => {
-    const { news, rest, waits, later } = under.get(group.id),
+    const { news, rest, blocked, waits, later } = under.get(group.id),
       isOpen = (ask) => !ask.settled,
-      leads = [...news.sort(late), ...(group.id === ENDED ? endedIn(rest, isQuiet) : rest.sort(stood))],
-      each = [...news, ...rest, ...waits, ...later],
+      leads = [
+        ...news.sort(late),
+        ...(group.id === ENDED ? endedIn(rest, isQuiet) : rest.sort(stood)),
+        ...blocked.sort(stood), // One session that stops can bring many, which would push what waits for you by itself out of sight.
+      ],
+      each = [...news, ...rest, ...blocked, ...waits, ...later],
       all = [
         ...leads,
         ...waits.sort((a, b) => isNews(b, looked) - isNews(a, looked) || stood(a, b)),
@@ -297,7 +301,9 @@ export function askedIn(
       first = starts.length ? upTo(Math.min(firsts[group.id], starts.length), all.length) : 0,
       was = hand.get(group.id),
       by = was && !isOver(was, all, starts, looked) ? was : null,
-      shown = all.slice(0, by && !by.open ? 0 : by?.all ? all.length : first + (by?.more ?? 0)),
+      most = by && !by.open ? 0 : by?.all ? all.length : first + (by?.more ?? 0),
+      // One you have open goes on being there when others come over it, or its box would shut as you type.
+      shown = all.filter((ask, i) => i < most || (most && isOpened(ask))),
       left = all.length - shown.length;
     return {
       ...group,
@@ -312,7 +318,7 @@ export function askedIn(
       aimed: aim === null ? -1 : all.findIndex(({ number }) => number === aim),
       next: upTo(Math.min(STEP, left), left),
       left,
-      news: all.slice(shown.length).some(isNew),
+      news: all.some((ask) => isNew(ask) && !shown.includes(ask)),
       isOver: Boolean(was && !by),
     };
   }).filter(({ many }) => many);
@@ -442,13 +448,14 @@ function drawn(whole, view, cx, rows = null) {
     { sessions } = by,
     line = isTimed ? timelineOf(asks, list.way, looked.it?.since, Date.now(), view.reach.from) : null,
     { aim = null } = list,
-    grouped = () => askedIn([...asks, ...unasked], { ...by, aim: aim?.number }, at.rows.asked, list.hand);
+    isOpened = ({ number }) => list.open.has(number),
+    grouped = () => askedIn([...asks, ...unasked], { ...by, isOpened, aim: aim?.number }, at.rows.asked, list.hand);
   let all = isTimed ? [] : grouped();
   // Opened from elsewhere, its group opens just as far as it, so what else it holds back stays so.
   if (aim && !isTimed) {
     const its = all.find(({ aimed }) => aimed >= 0);
     aim.isAway = !its; // A card at the top of the page has it.
-    if (its && its.aimed >= its.shown.length) {
+    if (its && !its.shown.some(({ number }) => number === aim.number)) {
       list.hand.open(its.id, { more: Math.max(0, its.aimed + 1 - its.first) });
       all = grouped();
     }

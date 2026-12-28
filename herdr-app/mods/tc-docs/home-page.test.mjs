@@ -664,8 +664,8 @@ const handedOver = () => [...stillDown(), ...(toldOf(HANDED) ?? [])].sort((a, b)
     tellOf(HANDED, []);
     takeOff(() => true);
   };
-const writing = async (items, needing = {}) => {
-  const page = await mod(shared(asks(items, needing), work()));
+const writing = async (items, needing = {}, more = {}) => {
+  const page = await mod({ ...shared(asks(items, needing), work()), ...more });
   takesAll();
   globalThis[Symbol.for("tc.handed")].clear();
   const { typing } = page.it,
@@ -731,7 +731,11 @@ test("words kept for a question go with no button on its card that doesn't show 
     for (const isOpen of [true, false]) {
       const fresh = async () => {
         const its = answered(isOpen ? "7" : "8", { note: "Only mine", draft: "Only mine", picked }),
-          page = await writing([its, answered(isOpen ? "8" : "7")].sort((a, b) => a.number - b.number));
+          page = await writing(
+            [its, answered(isOpen ? "8" : "7")].sort((a, b) => a.number - b.number),
+            {},
+            { code: "a question's buttons" },
+          );
         page.it.asks.openedAt = 0;
         return page;
       };
@@ -2333,7 +2337,7 @@ test("under a pointer, the words over the cards change without the line beside t
   ]) {
     let moved = 0;
     for (let width = 340; width <= 700; width += 10) {
-      const page = await mod({ width, ...shared(asks([question("1")]), waits) }),
+      const page = await mod({ code: "widths", width, ...shared(asks([question("1")]), waits) }),
         first = place(page),
         under = () =>
           kids(kids(page.at("section-needs"))[0]).filter((n) => n.elementId === "older-docs" || find(n, "older-docs"))
@@ -4956,6 +4960,46 @@ test("a note goes with a request's button on Home, and Enter in it says you did 
   assert.deepEqual(page.calls, ["1 working --did --own --note=All but `one`"]);
 });
 
+test("requests whose session stopped on a question never push out the one that waits for you, or shut the box you type in", async () => {
+  const hq = (status) => [
+      { name: "HQ", address: "t7", state: "live", labels: { "tc.agent": "hq" }, program: { agent: true }, status },
+    ],
+    page = await noted(
+      [
+        ...[1, 2, 3, 4, 5].map((n) => want(n, "working", HOUR / 2, { by: "hq" })),
+        want(6, "needs-you", HOUR / 4, { more: "Paste it", copy: "x" }),
+      ],
+      { height: 1000, terminals: hq("working"), ...shared({ ...CLEAR, atWork: ["hq"] }, work()) },
+    );
+  page.click("asked-6");
+  page.finish();
+  page.type("half a sent");
+  host.state.terminals = hq("blocked");
+  page.finish();
+  assert.match(text(page.at("asked-group-needs-you")), /^Needs you6/);
+  assert.ok(page.at("own-asked-6"), "its box is still open");
+  assert.equal(page.own.at?.id, 6);
+  const rows = findAll(page.at("section-asked"), (el) => /^asked-\d+$/.test(el.elementId ?? ""));
+  assert.equal(rows[0].elementId, "asked-6");
+
+  // So is one that joins them behind more than the group shows.
+  const own = await noted(
+    [
+      ...[1, 2, 3, 4, 5].map((n) => want(n, "needs-you", HOUR / 2, { more: "Paste it", copy: "x" })),
+      want(6, "working", HOUR / 4, { by: "hq" }),
+      want(7, "working", HOUR / 4, { by: "hq" }),
+    ],
+    { height: 1000, terminals: hq("working"), ...shared({ ...CLEAR, atWork: ["hq"] }, work()) },
+  );
+  own.click("asked-7");
+  own.finish();
+  assert.ok(own.it.list.open.has(7));
+  host.state.terminals = hq("blocked");
+  own.finish();
+  assert.ok(own.at("asked-7"));
+  assert.ok(own.it.list.open.has(7), "and it stays open");
+});
+
 // As in the Inbox (tc-side/home.test.mjs), with what a right-click offers too.
 const KEPT = "Only mine";
 test("words kept for a request go with no button on Home but those beside its open box", async () => {
@@ -4976,6 +5020,7 @@ test("words kept for a request go with no button on Home but those beside its op
       const fresh = async () => {
         const its = want(1, ...ask),
           page = await noted([its], {
+            code: "a request's buttons",
             ...shared({ ...CLEAR, checks }, work()),
             ...(group && { localStorage: opened(group) }),
           });

@@ -38,9 +38,26 @@ export function sidebarTells(tells = true) {
     Map.prototype.get.call(by, key) ?? (key === NEEDS && tells ? host.state.shared?.[NEEDS] : undefined);
 }
 
+// The code of a page, by the name a test gave it.
+const codes = new Map();
+function codeOf(name) {
+  if (!name) return loadMod("tc-docs/main.js");
+  if (!codes.has(name)) codes.set(name, loadMod("tc-docs/main.js"));
+  return codes.get(name);
+}
+
 // `state` is the window's: its panes, sessions and what the sidebar shared. `now` is for a test whose words depend on the day.
-// What needs you counts as told by a sidebar at work, unless Herdr has `justBegan`.
-export async function homePage({ page = "home", width = 1490, height = 1000, now, justBegan = false, ...state } = {}) {
+// What needs you counts as told by a sidebar at work, unless Herdr has `justBegan`. Each page loads its code anew, about 3 MB that Node never lets
+// go, so a test that makes dozens of them gives them one `code` name, for which it's loaded once.
+export async function homePage({
+  page = "home",
+  width = 1490,
+  height = 1000,
+  now,
+  justBegan = false,
+  code = null,
+  ...state
+} = {}) {
   const at = (began = now ?? Math.max(real(), began)),
     every = [],
     opened = [],
@@ -71,7 +88,7 @@ export async function homePage({ page = "home", width = 1490, height = 1000, now
       fn(cx);
     },
   };
-  const { default: Docs } = await loadMod("tc-docs/main.js"),
+  const { default: Docs } = await codeOf(code),
     docs = new Docs();
   docs.init(null, cx);
   Object.assign(docs, { width, height });

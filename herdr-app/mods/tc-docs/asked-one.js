@@ -12,7 +12,7 @@ import { daysAgo } from "./shared/format.js";
 import { called, isHq } from "./shared/hq.js";
 import { STALE_MS } from "./shared/home-data.js";
 import { LETTER } from "./shared/choice-letter.js";
-import { isWorkedOn } from "./shared/at-work.js";
+import { isHqsNow, isWorkedOn } from "./shared/at-work.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { capital } from "./shared/decision.js";
 import { linkTip } from "./shared/link-says.js";
@@ -194,8 +194,10 @@ export function placeIn(ask, work, now) {
   // If its own session went away the sidebar may have sent the check to HQ.
   const owner = check?.who === "HQ" ? { by: "hq", at: ask.at } : ask,
     active = atWork && isWorkedOn(atWork, owner, now),
-    // Only attribute an unnamed request to HQ within the same window as isWorkedOn.
-    session = !owner.by && active ? sessions?.hq : sessions?.of(owner),
+    // Only attribute an unnamed request to HQ within the same window as isWorkedOn. One that names it waits its turn after that too: what HQ does
+    // this minute, like asking you something, says nothing of it.
+    isOld = owner.by?.toLowerCase() === "hq" && !isHqsNow(owner.at, now),
+    session = isOld ? undefined : !owner.by && active ? sessions?.hq : sessions?.of(owner),
     state = stuck?.get(session?.row ? `cloud:${session.row.id}` : session?.address);
   // Until the sidebar reports, keep the log's group. An empty list is an answer.
   if (state === "blocked") return "blocked";
