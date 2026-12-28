@@ -67,6 +67,7 @@ EOF
 # The words in its input: none, then the /exit that was typed.
 fake "$tmp/bin/node" <<'EOF'
 #!/bin/bash
+case "$1" in *run-as.mjs) echo "run-as $CLAUDE_CONFIG_DIR $*" >>"$FAKE/log"; echo '{"address": "t2"}'; exit 0 ;; esac
 # No input shows while Claude Code asks something.
 if [ -f "$FAKE/asks" ] && grep -q '^keys t1 enter' "$FAKE/log"; then grep -q '^keys t1 escape' "$FAKE/log"; exit; fi
 [ ! -f "$FAKE/typed" ] || { cat "$FAKE/typed"; exit 0; }
@@ -290,6 +291,21 @@ fresh; echo 60 >"$tmp/new"; unlist abc-2
 [ "$code $said" = "0 unlisted" ] && grep -q '^run .*claude --resume abc-2 --name ended-nav-links --tools  --strict-mcp-config --no-chrome ' "$tmp/log" && grep -q '^keys t2 / e x i t' "$tmp/log" && grep -qx 'rm t2' "$tmp/log" && [ "$(grep -c '^run' "$tmp/log")" = 1 ] ||
   fail "a killed one is resumed under a name nobody writes to, and quits: $code $said $(cat "$tmp/log")"
 grep -q 'abc-2 unlisted$' "$state/unlist.log" || fail "and the log says so"
+# Each account's conversations are on one list, so the last account noted in it says which it's resumed on.
+mkdir -p "$HOME/.claude2"
+echo '{"oauthAccount": {"organizationUuid": "org-1"}}' >"$HOME/.claude.json"
+echo '{"oauthAccount": {"organizationUuid": "org-2"}}' >"$HOME/.claude2/.claude.json"
+fake "$tmp/hq/run-as.mjs" <<'EOF'
+EOF
+on() { printf '{"attachment":{"type":"credential_org","organizationUuid":"%s"},"type":"attachment"}\n' "$@" >>"$HOME/.claude/projects/app/abc-2.jsonl"; }
+on org-1 org-2
+fresh; echo 60 >"$tmp/new"; CLAUDE_CONFIG_DIR="" unlist abc-2
+[ "$code $said" = "0 unlisted" ] && grep -q '^run-as .*[/\\].claude2 .*run-as.mjs --bg --json --no-parent --no-notify .*claude --resume abc-2 ' "$tmp/log" && ! grep -q '^run ' "$tmp/log" ||
+  fail "one of the second account is resumed on that account: $code $said $(cat "$tmp/log")"
+on org-1
+fresh; echo 60 >"$tmp/new"; CLAUDE_CONFIG_DIR="$HOME/.claude2" unlist abc-2
+[ "$code $said" = "0 unlisted" ] && grep -q '^run .*claude --resume abc-2 ' "$tmp/log" && ! grep -q '^run-as' "$tmp/log" ||
+  fail "and one that moved to the main one there, whatever account HQ is on: $code $said $(cat "$tmp/log")"
 fresh; echo 60 >"$tmp/new"; echo "half a thought" >"$tmp/typed"; unlist abc-2
 [ "$code" = 1 ] && ! grep -q '^kill\|^rm' "$tmp/log" || fail "one someone typed in stays open: $said $(cat "$tmp/log")"
 fresh; echo 61 >"$tmp/new"; unlist abc-2

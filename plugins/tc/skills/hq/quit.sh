@@ -85,9 +85,24 @@ if [ "$1" = --unlist ]; then
   [ "$live" = false ] || end "not unlisted: it still runs, or Claude Code didn't say"
   # From this repo, whose folder is trusted; the session's own may be gone.
   folder="$(cd "$here/../../../.." && { pwd -W 2>/dev/null || pwd; })"
+  # On the account it was on, not HQ's. Both keep their conversations in one place
+  # (docs/accounts.md), and each notes there which account it's on, the last one last.
+  org=$(cat "$HOME"/.claude/projects/*/"$id".jsonl 2>/dev/null | grep '"type":"credential_org"' | tail -1 | jq -r '.attachment.organizationUuid // empty' 2>/dev/null | tr -d '\r')
+  unset CLAUDE_CONFIG_DIR
+  if [ -n "$org" ] && [ "$org" = "$(jq -r '.oauthAccount.organizationUuid // empty' "$HOME/.claude2/.claude.json" 2>/dev/null | tr -d '\r')" ]; then
+    export CLAUDE_CONFIG_DIR="$HOME/.claude2"
+    [ -z "$WINDIR" ] || CLAUDE_CONFIG_DIR=$(cygpath -w "$CLAUDE_CONFIG_DIR")
+  fi
+  # hc run alone drops the account, as run-as.mjs says.
+  hc_run() {
+    if [ -z "$CLAUDE_CONFIG_DIR" ]; then hc run "$@"; return; fi
+    local script="$here/run-as.mjs"
+    [ -z "$WINDIR" ] || script=$(cygpath -m "$script")
+    node "$script" "$@"
+  }
   name=$(cat "$HOME"/.claude/projects/*/"$id".jsonl 2>/dev/null | grep '^{"type":"agent-name"' | tail -1 | jq -r '.agentName // empty' 2>/dev/null | tr -d '\r')
   name=${name#ended-}
-  address=$(hc run --bg --json --no-parent --no-notify --cwd "$folder" claude --resume "$id" --name "ended-${name:-${id%%-*}}" --tools "" --strict-mcp-config --no-chrome --settings '{"autoContinueAtUsageLimit":false}' 2>/dev/null </dev/null | jq -r '.address // empty' 2>/dev/null | tr -d '\r')
+  address=$(hc_run --bg --json --no-parent --no-notify --cwd "$folder" claude --resume "$id" --name "ended-${name:-${id%%-*}}" --tools "" --strict-mcp-config --no-chrome --settings '{"autoContinueAtUsageLimit":false}' 2>/dev/null </dev/null | jq -r '.address // empty' 2>/dev/null | tr -d '\r')
   [ -n "$address" ] || end "not unlisted: hc didn't start it"
   # Quitting before it has connected would leave the entry.
   tries=60 how=""
