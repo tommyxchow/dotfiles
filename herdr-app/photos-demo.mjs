@@ -812,7 +812,9 @@ function addFew(home) {
     if (kept.join("")) writeFileSync(join(log, name), kept.join("\n"));
     else rmSync(join(log, name));
   }
-  execFileSync("git", ["-C", join(home, "Developer/shop"), "checkout", "--", "."], { stdio: "ignore" });
+  // Git for Windows' cache of a folder doesn't have a file it wrote a moment ago, and calls that an error (12/27).
+  const back = ["-C", join(home, "Developer/shop"), "-c", "core.fscache=false", "checkout", "--", "."];
+  execFileSync("git", back, { stdio: "ignore" });
   rmSync(join(home, "Developer/shop/src/skeleton.js"));
 }
 

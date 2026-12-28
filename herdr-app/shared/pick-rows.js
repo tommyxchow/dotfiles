@@ -5,13 +5,13 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { isTwice, shortButton } from "./buttons.js";
 import { capital, shownLetter } from "./decision.js";
-import { thousands } from "./format.js";
+import { figures } from "./figures.js";
+import { count } from "./format.js";
 import { textPx } from "./lines.js";
 import { ICON, TEXT, lookOf, textStyle } from "./look.js";
 import { foldArrow, lights, swap } from "./motion.js";
 import { WORKING, changeSays, isFinal, workSays } from "./picked.js";
 import { tipOn } from "./tip.js";
-import { PICKED, SAID, yours, yoursPx } from "./two-parts.js";
 import { stateMark } from "./work-states.js";
 
 const CHECK = "mods/tc-docs/check.svg",
@@ -26,8 +26,8 @@ export const MANY = "picks-on",
   SETTLED = "picks-settled";
 const isOver = ({ state }) => state === "done" || state === "none";
 // Those that finish while the pointer is on the list stay under the line they were in.
-const manySays = (many) =>
-  `${many.count === 1 ? "pick" : "picks"} ${isOver(many) ? "settled" : many.key === MANY ? "being worked on" : "waiting their turn"}`;
+const standsAt = (many) => (isOver(many) ? "settled" : many.key === MANY ? "being worked on" : "waiting their turn");
+const manySays = (many) => `${count(many.count, "pick")} ${standsAt(many)}`;
 
 // Plain, so Home can have it from the Inbox: `from` is one of picksNow's, `who` whose work it is as it's called, or null, and `can` whether
 // anybody is there to hear a change.
@@ -36,11 +36,12 @@ export function shownPick({ one, state, says, turns = false, began, isSent }, wh
     row: one.row,
     id: one.id,
     title: one.title,
-    did: one.says || one.pick ? PICKED : SAID,
+    did: one.says || one.pick ? "picked" : "said",
     words: one.says ? capital(one.says) : one.pick ? shownLetter(one.pick) : `\u201c${one.note.trim()}\u201d`,
     state,
     turns,
     says: workSays({ state, says, turns, began, isSent }, who),
+    came: (isOver({ state }) && says) || null, // What the work says of itself. "Nav has finished" is what the check says already.
     path: one.doc ? one.doc.replaceAll("\\", "/") : null,
     question: String(one.id ?? one.key),
     // What can't be undone only takes your words.
@@ -105,6 +106,24 @@ function workMark(t, id, pick, isDrawn) {
   );
 }
 
+const DOC_PX = ICON + 8; // What the button to its doc takes of the first line, with the gap before it.
+// What you read on resting there: what the row has no room for, how the work stands and what a press does.
+function restSays(pick, size, wide, beside) {
+  const fits = (words, px) => textPx(words, size) <= px,
+    room = beside ? wide / 2 : wide, // What the second line has, or on Home the end of the only one.
+    left = beside ? wide - 12 - Math.min(room, textPx(pick.came || pick.words, size)) : wide,
+    [title, ...under] = [
+      !fits(pick.title, left - (pick.path ? DOC_PX : 0)) && pick.title,
+      pick.did && (pick.came || !fits(pick.words, room)) && `You ${pick.did} ${pick.words}`,
+      !(pick.came && fits(pick.came, room)) && pick.says,
+      pick.tip,
+      pick.change && `Press to ${pick.change[0].toLowerCase()}${pick.change.slice(1)}`,
+    ].filter(Boolean);
+  return title && { title, under };
+}
+
+// The question, and one quiet line under it: your pick, or once it's over what came of it. The mark says that it's being worked on, and the rest
+// is on resting there: "You picked", the pick, a dot and the news on one line in three colors were "a lot going on" (Tommy, 12/27).
 // `at` is how the list around it is laid out: `lead` how wide the place of its mark is, `gap` what's after that, `room` what its words
 // have, `size` and `high` their lines, `px` what's beside it, and `over` the keys of those whose ring the list draws. `presses` are { doc(cx), change(cx) }.
 export function pickRow(
@@ -113,11 +132,7 @@ export function pickRow(
   { lead, inset = 0, gap = 6, room, size = TEXT, high, px = 8, pad = 6, beside = false, over = [] },
   presses,
 ) {
-  const name = `pick-${pick.row}`,
-    saysPx = pick.says ? textPx(`\u00a0· ${pick.says}`, size) : 0,
-    // Your pick has at least half, and what the work says gets the rest.
-    left = (beside ? room / 2 : room) - (pick.did ? yoursPx(pick.did, size) : 0), // An Inbox from before an update says no more than your words.
-    most = Math.max(left - textPx(pick.words, size), left / 2);
+  const name = `pick-${pick.row}`;
   const line = (words) => div().min_w(0).truncate().line_height(`${high}px`).text_size(size).child(words);
   return h_flex()
     .id(name)
@@ -133,12 +148,12 @@ export function pickRow(
       el
         .cursor_pointer()
         .map(lights(t, name))
-        .map(tipOn(t, name, { title: pick.change, under: pick.tip }))
         // The second click of a double one would close what the first one opened.
         .on_click((e, cx) => {
           if (!isTwice(e)) presses.change(cx);
         }),
     )
+    .map(tipOn(t, name, restSays(pick, size, room, beside)))
     .child(
       h_flex()
         .w(lead)
@@ -157,12 +172,7 @@ export function pickRow(
             .when(beside, (el) => el.flex_1().min_w(0))
             .gap(8)
             .items_center()
-            .child(
-              line(pick.title)
-                .id(`${name}-title`)
-                .flex_1()
-                .map(tipOn(t, `${name}-title`, pick.title, { cut: size })),
-            )
+            .child(line(pick.title).id(`${name}-title`).flex_1().map(textStyle.name).text_color(t.foreground))
             .when(Boolean(pick.path), (el) =>
               el.child(
                 shortButton(t, `${name}-doc`, high + 4, { pad: 4 })
@@ -178,41 +188,23 @@ export function pickRow(
             ),
         )
         .child(
-          h_flex()
-            .h(high)
-            .map((el) => (beside ? el.max_w(room / 2).min_w(0) : el.mt(2)))
-            .children(pick.did ? [yours(t, pick.did).text_size(size).line_height(`${high}px`)] : [])
-            .child(
-              line(pick.words)
-                .id(`${name}-words`)
-                .text_color(t.foreground)
-                .map(tipOn(t, `${name}-words`, pick.words, { cut: size })),
-            )
-            .when(saysPx > 0, (el) =>
-              el.child(
-                line(`\u00a0· ${pick.says}`)
-                  .id(`${name}-says`)
-                  .flex_none()
-                  .max_w(Math.min(saysPx + 2, most))
-                  .map(tipOn(t, `${name}-says`, pick.says, { cut: size })),
-              ),
-            ),
+          line(pick.came || pick.words)
+            .id(`${name}-words`)
+            .map((el) => (beside ? el.max_w(room / 2) : el.mt(2))),
         ),
     );
 }
 
-// Its arrow is on the left, as on every line that folds, and how it stands at its end, open too, so nothing but the arrow moves.
-export function manyRow(
+// Its arrow is on the left, as on every line that folds, and how it stands at its end, open too, so nothing but the arrow moves. As a `heading` it's
+// like those around it in the Inbox, its name in their gray with the number after it.
+export const manyRow = (
   t,
   many,
   open,
   { lead, gap = 6, size = TEXT, high, px = 8, pad = 6, over = [], heading = false },
   press,
-) {
-  // Only in the sidebar is this a section heading. Its leading number stays regular.
-  const number = `${thousands(many.count)} `,
-    words = manySays(many);
-  return h_flex()
+) =>
+  h_flex()
     .id(many.key)
     .h(high + 2 * pad)
     .px(px)
@@ -222,7 +214,7 @@ export function manyRow(
     .rounded(lookOf(t).corner)
     .cursor_pointer()
     .text_size(size)
-    .text_color(t.muted)
+    .text_color(heading ? lookOf(t).faint : t.muted)
     .map(lights(t, many.key))
     .on_click((_e, cx) => press(cx))
     .child(
@@ -231,18 +223,16 @@ export function manyRow(
         .flex_none()
         .child(foldArrow(t, `${many.key}-arrow`, open)),
     )
-    .child(
+    .children(
       heading
-        ? h_flex()
-            .flex_1()
-            .min_w(0)
-            .child(div().flex_none().child(number))
-            .child(div().min_w(0).truncate().map(textStyle.section).child(words))
-        : div()
-            .flex_1()
-            .min_w(0)
-            .truncate()
-            .child(number + words),
+        ? [
+            div()
+              .min_w(0)
+              .truncate()
+              .map(textStyle.section)
+              .child(`Picks ${standsAt(many)}`),
+            div().flex_1().child(figures(many.count, size)),
+          ]
+        : [div().flex_1().min_w(0).truncate().child(manySays(many))],
     )
     .child(workMark(t, many.key, many, over.includes(many.key)));
-}

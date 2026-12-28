@@ -374,7 +374,7 @@ export function agentCard(theme, facts) {
           .gap(2) // With the steps' own 2, half of what's between two parts, so the line reads as theirs.
           .children(
             [
-              time && div().id(`time-${id}`).text_color(t.muted).child(time),
+              time && div().id(`time-${id}`).text_color(t.muted).child(pretty(time)),
               namedSteps(t, id, steps, now, wide),
             ].filter(Boolean),
           ),

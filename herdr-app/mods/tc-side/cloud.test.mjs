@@ -756,6 +756,9 @@ test("the Inbox can reveal a cloud prompt in another project", async () => {
   assert.deepEqual(opened, [asks.url]);
 });
 
+// The Inbox's heading in words, and whether it has the check that says nothing needs you.
+const inboxSays = (el) => `${text(el)}${find(el, "inbox-clear") ? ", clear" : ""}`;
+
 test("the Inbox draws for a new cloud prompt and its return to work, keeping the last look across an error", async (t) => {
   const now = Date.now(),
     asks = session("refund", 38, { state: "needs" });
@@ -764,7 +767,7 @@ test("the Inbox draws for a new cloud prompt and its return to work, keeping the
   const { row, tick, waits, cx, side } = await sidebar({ part: "lists", says: () => said }),
     drawn = [];
   cx.notify = (view) => drawn.push(view);
-  assert.equal(text(row("section-answer")), "InboxNothing needs you");
+  assert.equal(inboxSays(row("section-answer")), "Inbox, clear");
   waits();
   side.render(cx);
   waits();
@@ -780,7 +783,7 @@ test("the Inbox draws for a new cloud prompt and its return to work, keeping the
   assert.equal(text(row("section-answer")), "Inbox1");
   said = [{ ...asks, state: "running" }];
   await tick(now + 6 * MIN);
-  assert.equal(text(row("section-answer")), "InboxNothing needs you");
+  assert.equal(inboxSays(row("section-answer")), "Inbox, clear");
   t.mock.timers.tick(1000); // Let the row fold away.
   waits();
   assert.equal(text(row("stopped-cloud-session_refund")), "");

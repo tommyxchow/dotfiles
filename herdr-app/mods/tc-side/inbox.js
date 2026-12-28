@@ -201,7 +201,6 @@ import { watchFolder } from "./shared/where.js";
 import { dressedAs, namesOf, wornIn } from "./shared/who.js";
 
 const TITLE = "Inbox",
-  TITLE_PX = textPx(TITLE, TEXT) - 4, // As it's drawn: this short, the guess is that much too wide.
   KEEP = "Keep it as it is",
   UNDO_ALL = "Undo",
   FOLDED = "answer.folded",
@@ -374,8 +373,6 @@ const beforeWaiting = () =>
 // has its weight at its foot and reads as sunk there.
 // A heading's words stand in its middle already, so one there goes `up` by none.
 const check = (t, icon = CHECK, up = 1) => svg(icon).size(ICON).flex_none().relative().top(-up).text_color(t.finished);
-// In the fold arrow's place it's as thin as the arrows under it and 10 wide, since the bold one stuck out past them.
-const LEAD = "mods/tc-docs/check.svg";
 
 const needsAny = (answers) => answers.open + answers.requests.length > 0 || answers.missed.length > 0;
 
@@ -3001,7 +2998,7 @@ export class Inbox {
     const box = {
       width,
       high: HEAD_PX + (this.past.rows || reads ? this.pastLeast() + (reads ? this.reads.least() : 0) : END_PX - 1),
-      x: SIDES_PX / 2 + ICON / 2 + (this.checkLeads(this.answers()) ? 0 : ICON + GAP + TITLE_PX + 6), // The check's middle, wherever it stands.
+      x: SIDES_PX / 2 + ICON / 2, // The middle of the heading's icon, so it has the whole width to fly over.
       y: 1 + FIRST_TOP + ROW / 2,
     };
     this.split.light = LIT;
@@ -3015,18 +3012,15 @@ export class Inbox {
     ];
   }
 
-  // Whether the check stands in the fold arrow's place, before the name: only while nothing needs you and there's nothing to fold.
-  checkLeads(answers) {
-    return this.quiet(answers)?.kind === "clear" && !listed(answers);
-  }
-
-  // In the card it only names it, with no fold.
+  // A heading like Agents' and Activity's: its icon, its name and a count, and its rows under it. With nothing that needs you it has a check at its
+  // end, where an agent that's done has one, and no words: with them it read as one more row, hanging over the others (Tommy, 12/27).
+  // In the card it only names it, with no fold, and has the words.
   heading(t, width, inCard = false) {
     const answers = this.answers(),
       { groups, open, requests } = answers,
       quiet = inCard && answers.only ? null : this.quiet(answers),
       closed = !inCard && this.folded(),
-      leads = !inCard && this.checkLeads(answers);
+      clear = !inCard && quiet?.kind === "clear";
     const dot = quiet ? quiet.kind === "agent" : open + requests.length > 0 || answers.missed.length > 0,
       mark = inCard ? null : changedDot(t, "inbox"),
       room = width - SIDES_PX - (dot ? DOT_PX : 0) - (mark ? DOT_PX + 1 : 0);
@@ -3053,10 +3047,18 @@ export class Inbox {
       mark: mark && div().flex_none().ml(1).child(mark),
       closed: fold && !inCard ? closed : null,
       icon: inCard ? null : SECTION_ICONS.inbox,
-      lead: leads && check(t, LEAD, 0),
       onClick: inCard ? null : (fold ?? (quiet?.go ? () => goTo(quiet.go) : null)),
-      extra: quiet && this.quietLine(t, quiet, room, leads),
-      end: closed ? [] : this.headingEnd(t, groups, open, room),
+      extra: quiet && !clear && this.quietLine(t, quiet, room),
+      end: clear
+        ? [
+            h_flex()
+              .id("inbox-clear")
+              .flex_none()
+              .child(check(t, CHECK, 0)),
+          ]
+        : closed
+          ? []
+          : this.headingEnd(t, groups, open, room),
       says:
         fold && !inCard && !quiet
           ? foldedSays(t, "answer", () => this.waitingIn(answers).map((says) => ({ says, needs: true })), {
@@ -3068,12 +3070,17 @@ export class Inbox {
             })
           : null,
     });
-    return inCard ? el : el.mx(8).mt(FIRST_TOP).mb(HEADING_BOTTOM);
+    if (inCard) return el;
+    return el
+      .mx(8)
+      .mt(FIRST_TOP)
+      .mb(HEADING_BOTTOM)
+      .map(tipOn(t, "section-answer", clear ? CLEAR : null));
   }
 
-  // In the count's place, shorter on a narrow sidebar. `leads` is whether the check is before the name already.
-  quietLine(t, { kind, says, or = [], go = undefined, app = undefined }, wide, leads) {
-    const clear = kind === "clear" && !leads,
+  // In the count's place, shorter on a narrow sidebar.
+  quietLine(t, { kind, says, or = [], go = undefined, app = undefined }, wide) {
+    const clear = kind === "clear",
       room = wide - GAP - (clear ? ICON + 4 : hasMark(app) ? APP_PX : 0);
     const words = [says, ...or].find((some) => !twoLines(`${TITLE} ${some}`, TEXT, room).rest) ?? or.at(-1) ?? says,
       fits = words === says;
@@ -5044,9 +5051,10 @@ export class Inbox {
   }
   // Over the choices that are live already, which are last, since nothing waits on them.
   pickedRow(t, { pick, many }, room) {
-    const at = { lead: this.lead, high: LINE_PX, over: this.spins.map(({ key }) => key) };
+    // A pick has no number, so its words start where the lines' around it do, however wide the numbers of the questions are.
+    const at = { lead: HEAD_LEAD, high: LINE_PX, over: this.spins.map(({ key }) => key) };
     if (many)
-      return manyRow(t, many, this.picks.open.has(many.key), { ...at, lead: HEAD_LEAD, heading: true }, (cx) => {
+      return manyRow(t, many, this.picks.open.has(many.key), { ...at, heading: true }, (cx) => {
         this.foldsUnder(many.key, opensLine(this.picks.open, many.key), cx);
         this.picks.keep();
         cx.notify();
@@ -5054,7 +5062,7 @@ export class Inbox {
     return pickRow(
       t,
       pick,
-      { ...at, room: room - (this.lead - ICON - 2) },
+      { ...at, room },
       {
         doc: (cx) => this.leave(cx, () => openDoc(pick.path, this.picks.of(pick.row) ?? {})),
         change: (cx) => this.changePick(pick.row, cx),

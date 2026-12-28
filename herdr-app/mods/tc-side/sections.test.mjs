@@ -3767,7 +3767,7 @@ test("an answer that's only slow never comes back: Nothing needs you stays, and 
     row("inbox-list");
     later(2000);
   }
-  assert.match(text(row("section-answer")), /^InboxNothing needs you/);
+  assert.equal(inboxSays(row("section-answer")), "Inbox, clear");
   assert.equal(row("late-hq"), null);
   assert.match(text(row("section-decided")), /10B is on its way to HQ/);
   host.state.shared["tc.send.drafts"] = { t1: Date.now() };
@@ -4875,11 +4875,14 @@ test("a board of an HQ on another machine asks nothing here", async () => {
   assert.deepEqual(ids(), EMPTY);
 });
 
+// The Inbox's heading in words, and whether it has the check that says nothing needs you.
+const inboxSays = (el) => `${text(el)}${find(el, "inbox-clear") ? ", clear" : ""}`;
+
 test("questions that can't be read are never called clear", async () => {
   const none = { terminals: [hq], shared: {} },
     empty = { [BOARD]: "## Needs you\n\n- A note with no number." };
-  const says = async (state) => text((await open({ ...none, ...state })).row("section-answer"));
-  assert.equal(await says({ files: empty }), "InboxNothing needs you");
+  const says = async (state) => inboxSays((await open({ ...none, ...state })).row("section-answer"));
+  assert.equal(await says({ files: empty }), "Inbox, clear");
   assert.equal(await says({ files: empty, shared: { "tc.marks": { t1: "wrong" } } }), "Inbox1 agent went wrong");
   const unread = "InboxCouldn't read HQ's questions";
   for (const [why, state, line] of [
@@ -4928,7 +4931,7 @@ test("questions that can't be read are never called clear", async () => {
         { name: "vps", layout: "unavailable" },
       ],
     }),
-    "InboxNothing needs you",
+    "Inbox, clear",
     "an offline machine asks nothing now",
   );
 });
@@ -4965,7 +4968,7 @@ test("a board that can't be read for a moment keeps its questions, and is read a
   host.state.readTextFile = async (path) => (path === BOARD ? "## Needs you\n" : read(path));
   await cx.after.pop()(cx);
   await new Promise((done) => setTimeout(done));
-  assert.equal(text(row("section-answer")), "InboxNothing needs you");
+  assert.equal(inboxSays(row("section-answer")), "Inbox, clear");
   host.state.readTextFile = async () => {
     throw new Error("busy");
   };
@@ -7173,12 +7176,20 @@ test("with nothing to answer, one line says so, in green only when nothing anywh
   const { ids, row, cx } = await open(none);
   assert.equal(cx.redraws, 2, "drawn again once that's known, and once the log is read");
   assert.deepEqual(ids(), EMPTY);
-  assert.equal(text(row("section-answer")), "InboxNothing needs you");
-  assert.deepEqual(check(row("section-answer")), [["mods/tc-docs/check.svg", theme().finished]]);
+  // A heading as every other has one, with the check at its end and what that means on resting there.
+  assert.equal(text(row("section-answer")), "Inbox");
+  assert.deepEqual(check(row("section-answer")), [
+    ["mods/tc-side/tray.svg", theme().foreground],
+    ["mods/tc-side/check-bold.svg", theme().finished],
+  ]);
+  assert.ok(find(row("section-answer"), "inbox-clear"));
   assert.equal(row("section-answer").handlers.on_click, undefined, "there is nothing to fold");
 
   const { row: starting } = await open({ ...none, machines: [{ name: null, layout: "loading" }] });
-  assert.deepEqual([text(starting("section-answer")), check(starting("section-answer"))], ["Inbox", []]);
+  assert.deepEqual(
+    [text(starting("section-answer")), check(starting("section-answer"))],
+    ["Inbox", [["mods/tc-side/tray.svg", theme().foreground]]],
+  );
 });
 
 test("with nothing to answer and an agent stopped on you, Inbox says which, beside a red dot, and a click goes to it", async () => {
@@ -9830,8 +9841,8 @@ test("Reads stays as you left it, opens a doc, and isn't there while something w
     shown = () => READS.filter(({ path }) => row(`read-${path}`)).map(({ title }) => title);
   assert.deepEqual(
     [text(row("section-reads")), shown()],
-    ["ReadsAbout looks", []],
-    "closed until you open it, with the first one's title and no count",
+    ["Reads2", []],
+    "closed until you open it, with how many there are, as Decided has it",
   );
   assert.equal(side.inbox.answers().open, 0);
   click(row("section-reads"), cx);
