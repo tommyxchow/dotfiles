@@ -121,7 +121,7 @@ import {
 } from "./shared/answer-text.js";
 import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
-import { count, day } from "./shared/format.js";
+import { count, day, duration } from "./shared/format.js";
 import { apart, sectionLine } from "./shared/gaps.js";
 import { HOME_ANSWERS, PRESS_LASTS, SEND_LASTS, STOPPED } from "./shared/home-data.js";
 import { MARKS } from "./shared/work-states.js";
@@ -3403,6 +3403,8 @@ export class Inbox {
   }
   stoppedIn(t, { address, name, says, app, row: cloud }, goal, project, done) {
     const go = (cx) => this.leave(cx, () => (cloud ? this.cloudClicks.press(cloud, cx, goTo) : goTo(address)));
+    const age = cloud?.seen && Date.now() - cloud.seen,
+      seen = cloud?.seen ? ` · seen ${age < 60_000 ? "just now" : `${duration(age)} ago`}` : "";
     const row = h_flex()
       .id(`stopped-${address}`)
       .px(8)
@@ -3439,7 +3441,11 @@ export class Inbox {
               .when(Boolean(goal), (el) => el.child(line(`· ${goal}`).flex_1().min_w(0).text_color(lookOf(t).faint))),
           )
           .child(
-            line(cloud ? (this.cloudClicks.says(address) ?? `Needs you in ${inPlace(cloud)}`) : (says ?? "Needs you"))
+            line(
+              cloud
+                ? (this.cloudClicks.says(address) ?? `Needs you in ${inPlace(cloud)}${seen}`)
+                : (says ?? "Needs you"),
+            )
               .id(`stopped-says-${address}`)
               .mt(UNDER)
               .text_color(t.muted),

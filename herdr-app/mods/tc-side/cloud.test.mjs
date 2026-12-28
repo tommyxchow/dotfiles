@@ -661,7 +661,7 @@ test("folded marks and counts read on the frame with Pane gaps, including under 
 });
 
 test("the Inbox counts a cloud session that needs you and opens it even with Cloud folded", async () => {
-  const asks = session("refund-email", 38, { state: "needs" }),
+  const asks = session("refund-email", 300, { state: "needs", seen: Date.now() - 180 * MIN }),
     kept = [
       asks,
       session("idle", 12, { state: "idle" }),
@@ -673,6 +673,7 @@ test("the Inbox counts a cloud session that needs you and opens it even with Clo
     { inbox } = side.inside[0];
   assert.equal(row(`work-cloud-${asks.id}`), null);
   assert.equal(text(row("section-answer")), "Inbox1");
+  assert.match(text(row(`stopped-cloud-${asks.id}`)), /Needs you in the cloud · seen 3h ago/);
   row(`stopped-cloud-${asks.id}`).handlers.on_click({}, cx);
   assert.deepEqual(opened, [asks.url]);
   assert.equal(text(row("section-answer")), "Inbox1", "opening it doesn't answer it");
@@ -705,9 +706,10 @@ test("the folded Inbox opens each cloud prompt and keeps a local one with the sa
   assert.equal(text(row("count-working")), "1");
   row("answer-count").handlers.on_click({}, cx);
   assert.ok(row("stopped-t1"));
+  assert.doesNotMatch(text(row("stopped-t1")), /seen/);
   row("stopped-cloud-session_refund").handlers.on_click({}, cx);
   row("answer-count").handlers.on_click({}, cx);
-  assert.match(text(row("stopped-cloud-session_tax")), /Needs you in Workshop/);
+  assert.match(text(row("stopped-cloud-session_tax")), /Needs you in Workshop · seen 5m ago/);
   row("stopped-cloud-session_tax-out-stop").handlers.on_key_down({ key: "enter" }, cx);
   assert.deepEqual(
     opened,
