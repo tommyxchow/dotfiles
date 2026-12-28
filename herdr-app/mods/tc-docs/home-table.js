@@ -14,7 +14,7 @@ import { lightsWords, lit } from "./shared/motion.js";
 import { EVERYDAY } from "./shared/lanes.js";
 import { sinceOf } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
-import { isLoud, taskWords, whoWords } from "./shared/names.js";
+import { isLoud, taskWords } from "./shared/names.js";
 import { inLine, namesOf } from "./shared/who.js";
 import { stateMark, stateName, stateWords } from "./shared/work-states.js";
 import { agentProject, goTo, groupHeading, inGroups, pressable, section, stepBesideState } from "./home-parts.js";
@@ -152,16 +152,10 @@ const words = (t, id, says, { wide }, tip = cut(says, TEXT, wide)) =>
     .map(tipOn(t, id, tip))
     .child(says);
 
-// How far smaller words go down to stand on the line of a name before them, both in a line as tall: letters stand 0.36 of their size under its
-// middle. Herdr's items_baseline() puts the boxes' ends together, not the words.
-const LOWER = 0.36 * (LEAD - TEXT);
-
 const CELLS = {
   name: (t, row, column, { under, compact }) => {
-    const { lead, quiet, isTurned } = namesOf(row.name, row.id),
-      who = isTurned ? "" : quiet || "",
-      room = column.wide - ICON - 8,
-      fits = who && textPx(lead, LEAD) + 6 + textPx(who, TEXT) <= room;
+    const { lead } = namesOf(row.name, row.id),
+      room = column.wide - ICON - 8;
     return h_flex()
       .min_w(0)
       .gap(8)
@@ -192,11 +186,8 @@ const CELLS = {
                   .when(Boolean(row.app), (el) => el.text_ellipsis_middle())
                   .text_size(LEAD)
                   .map((el) => taskWords(t, el, { needs: isLoud(row) }))
-                  .map(tipOn(t, `name-${row.id}`, ((who && !fits) || cut(lead, LEAD, room)) && inLine(lead, who)))
+                  .map(tipOn(t, `name-${row.id}`, cut(lead, LEAD, room) && lead))
                   .child(lead),
-              )
-              .when(Boolean(fits), (el) =>
-                el.child(whoWords(t, div().flex_none().mt(LOWER).line_height(LEAD_TALL)).child(who)),
               ),
           )
           .when(compact, (el) => el.child(CELLS.project(t, row, { wide: room }).h(18).line_height("18px")))

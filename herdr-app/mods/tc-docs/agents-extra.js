@@ -7,20 +7,27 @@ import { clock } from "./shared/format.js";
 import { harnessOf } from "./shared/harness.js";
 import { called } from "./shared/hq.js";
 import { foldArrow } from "./shared/motion.js";
+import { taskWords } from "./shared/names.js";
 import { terminals } from "./shared/one-read.js";
+import { rowAnimal } from "./shared/plays.js";
 import { here, projectIn } from "./shared/projects.js";
 import { named, programAt } from "./shared/session-line.js";
 import { keptForDay, shippedOn } from "./shared/shipped.js";
 import { TEXT } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
 import { nameOf } from "./shared/titles.js";
-import { cloudAgents, homeOf, opensIt } from "./home-cloud.js";
+import { cloudAgents, cloudDoing, homeOf, opensIt } from "./home-cloud.js";
 import { LINE, LINE_PAD, goTo, heading, line, pressable, rows, section } from "./home-parts.js";
+
+// From an icon to the name after it, as in Steps and the table, so every name on the page starts in one column.
+const NAME_AT = 8;
 
 export function hqRow({ hq }) {
   if (!hq) return null;
   return (t) =>
-    line(t, "agents-hq", () => goTo(hq.address)).children(named(t, "HQ", [{ name: "HQ", app: programAt(hq.address) }]));
+    line(t, "agents-hq", () => goTo(hq.address))
+      .gap(NAME_AT)
+      .children(named(t, "HQ", [{ name: "HQ", app: programAt(hq.address) }]));
 }
 
 // The Inbox knows their names and projects, but has no terminal to open.
@@ -30,7 +37,7 @@ export function background({ running }) {
   return (t) =>
     section(
       "background",
-      heading(t, "background", "In the background"),
+      heading(t, "background", "In the background", jobs.length),
       rows(
         LINE_PAD,
         ...jobs.map(({ name, project }, i) => {
@@ -57,16 +64,19 @@ export function cloudRows({ inCloud }) {
   return (t, view) =>
     section(
       "cloud",
-      heading(t, "cloud", "Cloud"),
+      heading(t, "cloud", "Cloud", inCloud.length),
       rows(
         LINE_PAD,
         ...cloudAgents(inCloud).map((agent) => {
           const id = `agents-${agent.address}`,
             name = called(agent.name),
-            project = homeOf(agent);
+            project = homeOf(agent),
+            doing = cloudDoing(view, agent);
           return line(t, id, (cx) => opensIt(view, agent, cx))
+            .gap(NAME_AT)
             .map(tipOn(t, id, name, { cut: TEXT }))
-            .children(named(t, name, [{ name, app: agent.app }]))
+            .child(rowAnimal(t, { ...agent.app, wears: agent.wears }, agent))
+            .child(taskWords(t, div().min_w(0).truncate(), { needs: agent.state === "blocked" }).child(name))
             .when(Boolean(project), (el) =>
               el.child(
                 div()
@@ -76,6 +86,16 @@ export function cloudRows({ inCloud }) {
                   .text_color(t.dim)
                   .map(tipOn(t, `${id}-project`, project, { cut: TEXT }))
                   .child(project),
+              ),
+            )
+            .when(Boolean(doing), (el) =>
+              el.child(
+                div()
+                  .min_w(0)
+                  .truncate()
+                  .text_color(agent.state === "blocked" ? t.foreground : t.muted)
+                  .map(tipOn(t, `${id}-doing`, doing, { cut: TEXT }))
+                  .child(doing),
               ),
             );
         }),

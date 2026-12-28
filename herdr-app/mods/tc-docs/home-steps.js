@@ -202,10 +202,8 @@ export function steps(t, { crew, at, clicks, byProject, usual }) {
   const rowOf = (agent, grouped) => {
       const project = agentProject(agent),
         place = !grouped && placeOf(project, false, usual),
-        hidden = !grouped && !place && leftOut(project, false, usual),
-        { quiet, isTurned } = namesOf(agent.name, agent.address),
-        where = [!isTurned && quiet, place].filter(Boolean).join(" ");
-      return { ...agent, id: agent.address, where, place, hidden };
+        hidden = !grouped && !place && leftOut(project, false, usual);
+      return { ...agent, id: agent.address, where: place, place, hidden };
     },
     table = at.main >= TABLE_AT,
     columns = table ? columnsOf(at.main) : { who: 0 };

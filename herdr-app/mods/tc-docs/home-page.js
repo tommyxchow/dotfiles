@@ -189,7 +189,8 @@ function newsOf(part, view, minute) {
 // And the rest are lists. What each says is worked out with the page, by `part(view)`, so an empty one has no view. That gives what draws it, with (theme, { show, clicks }), or null with nothing to show.
 const isList = (part) => !OWN.has(part) && !APART.has(part);
 // What a section is called where its usual name is taken: on Agents, and as wide as a page with nothing else for the side.
-const ON_AGENTS = "loose-agents",
+const WIDER_LEAST = 100, // Less than about a step's column to gain, and the table only looks out of line with the page. On a half window it's 48.
+  ON_AGENTS = "loose-agents",
   wideName = (part) => `${part.name}-wide`;
 // The log as the project that's shown has it, the same one until either is another, since what's drawn goes by that.
 let scoped = null;
@@ -1254,9 +1255,9 @@ export class HomePage {
             .items_start()
             .child(v_flex().gap(4).min_w(0).child(name).children(says))
             .child(pick.flex_wrap().max_w(room));
-    // Only the Steps table reaches into the margins. Its switch and the other sections stay put.
+    // Only the Steps table reaches into the margins, where there's room for it to gain by. Its switch and the other sections stay put.
     const draw = (part) => {
-      if (part !== steps || at.full === room) return this.part(t, under, part, cx);
+      if (part !== steps || at.full - room < WIDER_LEAST) return this.part(t, under, part, cx);
       const wide = this.part(t, { ...under, at: { ...at, main: at.full } }, part, cx);
       return (
         wide &&
