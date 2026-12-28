@@ -19,7 +19,7 @@ import { Tips, tipRoom } from "./tip.js";
 
 // Wide enough for a sentence to run about eight words a line, narrower than a half-window pane, and what makes the five
 // steps in an agent's card come out one width, to the pixel.
-const WIDTH = 340;
+export const WIDTH = 340;
 // Past the 8px a sidebar keeps beside its rows, and 4 more, as the card above a row keeps. Then how far it slides in.
 const BESIDE = 12,
   OVER = 4,
@@ -28,9 +28,9 @@ const BESIDE = 12,
 // shorter one. What says more scrolls inside, since a card past the window's edge hides its end with no way to reach it.
 // `MOST` is where that half stops, about 35 lines: half of a 4K window is over 1,000px, so a long card there never scrolled and stood as a
 // column down the screen, too much to take in at a glance. A picture on top counts, down to the room its words keep.
+export const CLEAR = 16;
 const TALL = 480,
   MOST = 720,
-  CLEAR = 16,
   PAD_X = 14,
   PAD_Y = 10; // Less than at the sides, since a line of words has room of its own over and under it, so by eye they're the same.
 export const CARD_ENDS = PAD_Y;

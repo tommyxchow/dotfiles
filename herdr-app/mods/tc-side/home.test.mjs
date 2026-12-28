@@ -3580,7 +3580,7 @@ test("a pick's ring turns only while a session works on it, here or in the cloud
 });
 
 // Tommy, 12/25: "how come the decided section has a bigger gap?" It had a heading's room, under two lines that fold just as it does.
-test("Decided stands under what's over it as one more line that folds, open or not, and the Inbox's height follows", async () => {
+test("Decided has no room of its own over it, under any line or question, open or not", async () => {
   // One from before the Inbox kept your picks, so it's in Decided and has no line of its own.
   const before = {
       ...decided({ id: "9", key: "board-9", title: "Which font?" }),
@@ -3591,10 +3591,10 @@ test("Decided stands under what's over it as one more line that folds, open or n
       { id: `ask-${i + 1}`, ask: "working", title: "Do it", by: "nav", questions: [id] },
     ]),
     board = "## Needs you\n- **1.** nav: this look? a (pick) one / b two.\n";
-  // How much room is over it in the sidebar and in the folded sidebar's card, and what it takes of the Inbox's height closed.
+  // How much room it has over it in the sidebar and in the folded sidebar's card, and what it takes of the Inbox's height closed.
   const stands = async (asks, more = {}) => {
     const it = await sidebarOf(asks, { workers: [NAV()], ...more }),
-      over = (el) => style(find(el, "section-decided"), "mt"),
+      over = (el) => style(find(el, "section-decided"), "mt") ?? 0,
       look = () => {
         it.look();
         const inSidebar = over(it.side.render(it.cx)),
@@ -3614,11 +3614,7 @@ test("Decided stands under what's over it as one more line that folds, open or n
   assert.match(text(under.side.render(under.cx)), /Which font/);
   assert.deepEqual(under.look().over[0], 0, "pressed, it stays where it was");
 
-  const asked = (await stands([before], { board })).look(),
-    first = style((await stands(picks, { board })).at("picks-on"), "mt");
-  assert.ok(first > 0);
-  assert.deepEqual(asked.over, [first, first], "under a question, where the first of those lines would stand");
-  assert.equal(asked.tall - alone.tall, first, "and the Inbox is as much taller");
+  assert.deepEqual((await stands([before], { board })).look(), alone, "under a question, which has the room under it");
 });
 
 // Tommy, 12/26: "how come below picks waiting you there's like extra spacing?" Each kind of line had a room of its own over it.
@@ -3647,21 +3643,20 @@ test("the lines of what waits on nobody are one even list, whichever of them the
           .map((el) => style(el, "mt") ?? 0);
       };
       const says = `${asks ? "a question, " : ""}${[picked && "picks", aside && "set aside", live && "for you", past && "yours"].filter(Boolean)}`,
-        even = [picked, aside, live || past].filter(Boolean).map((_, i) => (i || !asks ? 0 : 6));
+        even = [picked, aside, live || past].filter(Boolean).map(() => 0);
       side.render(cx);
-      if (!picked || !asks) assert.deepEqual(overs(), even, says);
-      else assert.deepEqual(overs().slice(1), even.slice(1), says); // The room over the picks is their row's own.
+      assert.deepEqual(overs(), even, says);
       if (picked) inbox.picks.open.add("picks-on");
       if (live) inbox.opensDecided(true);
       inbox.asides = aside;
-      assert.deepEqual(overs().slice(picked && asks ? 1 : 0), even.slice(picked && asks ? 1 : 0), `${says}, open`);
+      assert.deepEqual(overs(), even, `${says}, open`);
     }
 });
 
 test("what you set aside is one more of the lines that fold under your picks", async () => {
   const board = "## Needs you\n- **3.** tabs: tabs look? a (pick) one / b two.\n",
     { side, inbox, cx, at, tick } = await requested([], { board, workers: [worker("tabs")] }),
-    over = () => style(at("set-aside"), "mt");
+    over = () => style(at("set-aside"), "mt") ?? 0;
   setAside(homeData(NEEDS).items[0].id, "tabs", Date.now());
   tick();
   assert.equal(over(), 0, "right under the Inbox's heading");

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, changeShown, loadMod, find, findAll, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
+import { pressEach } from "../../test/spacing.mjs";
 
 // Runs each task a list spawns, so a test can wait for git and the badge script.
 // The fake host answers at once, so a task still pending once the event loop turns
@@ -426,6 +427,22 @@ test("the only space has no part of its own, open or folded, until there's a sec
   assert.match(text(far.part()), /studio/);
 });
 
+test("Spaces and each computer in it have the sidebar's one room under their last row, and no heading moves as it's pressed", async (t) => {
+  const { setStill, isStill } = await import("../../shared/motion.js"),
+    was = isStill();
+  t.after(() => setStill(was));
+  setStill(true);
+  const rows = /^(space-s\d+|machine-(new|loading)-\w+)$/;
+  const one = await spacesPart({ spaces: 3, width: 400 });
+  assert.deepEqual(pressEach({ root: one.part, cx: one.cx, heads: /^section-spaces$/, rows }), ["section-spaces"]);
+  const two = await spacesPart({ spaces: 3, width: 400 });
+  two.side.spaces.machines = [{ name: "studio", state: "connected" }];
+  assert.deepEqual(pressEach({ root: two.part, cx: two.cx, heads: /^machine-(local|studio)$/, rows }), [
+    "machine-local",
+    "machine-studio",
+  ]);
+});
+
 test("a computer's folded spaces say which one needs you, else which you're in, and nothing while they're open", async () => {
   const { side, draw } = await spacesPart({ spaces: 3, width: 400 }),
     says = () => find(draw(), "says-machine-local"),
@@ -435,6 +452,17 @@ test("a computer's folded spaces say which one needs you, else which you're in, 
   list.folded.add(null);
   assert.equal(text(says()), "space-1");
   assert.equal(find(draw(), "says-machine-studio"), null, "it has none");
+  const drawn = { name: "Claude Code", icon: { svg: "claude.svg", mono: false } },
+    ids = host.state.spaces.map(({ id }) => id);
+  assert.deepEqual(
+    Object.assign(Object.create(list), {
+      agents: () => [...ids, "elsewhere"].map((space) => ({ address: `in-${space}`, program: drawn, space })),
+    })
+      .worth(host.state.spaces)
+      .map(({ who }) => who.address),
+    ids.map((id) => `in-${id}`),
+    "with agents in them it's those, whatever they're at",
+  );
   const [asks] = host.state.spaces.slice(-1);
   assert.deepEqual(
     Object.assign(Object.create(list), { asking: () => new Set([asks.id]) })

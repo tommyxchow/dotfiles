@@ -56,7 +56,6 @@ import {
   listedAgents,
   needsYouCount,
   spacesNeeding,
-  wrongSign,
 } from "./agents.js";
 import { FinishedCard } from "./finished.js";
 import { HomeShare, MarkShare, docsShown } from "./home.js";
@@ -71,7 +70,9 @@ import { testedAgain } from "./pipeline.js";
 import { Inbox } from "./inbox.js";
 import { SORT_GLYPHS, icon } from "./menus.js";
 import {
+  HEADING_BOTTOM,
   HEADING_TOP,
+  rowsEnd,
   HOLDING,
   LINE_PX,
   LIST_END,
@@ -155,7 +156,7 @@ const SKY_GOES = { duration: 480, easing: "ease-out" }; // How the sky over the 
 // Folded, each space has what's between two under it, the last one too, and so has the Inbox's cell over them.
 const UNDER = GROUP - BETWEEN;
 // A list's heading with the space around it, which its rows' heights leave out.
-const HEADING = HEADING_TOP + ROW + 2;
+const HEADING = HEADING_TOP + ROW + HEADING_BOTTOM;
 // The least of a computer's name that still tells which one it is, about ten letters.
 const NAMED = 72;
 // Around the computer's name in the foot, and between it and what's beside it, so it starts where the names in the lists do.
@@ -604,6 +605,7 @@ export default class SheetSide extends View {
                 dot: says.dot ?? true,
                 tip: Boolean(press),
                 gives: says.gives,
+                all: says.all,
               }),
           ].filter(Boolean),
         )
@@ -857,6 +859,7 @@ export default class SheetSide extends View {
       width,
       heightOf: (key) => this.rowHeights.get(keyed(key)) ?? ROW,
       asking: () => spacesNeeding(listedAgents(), terminals()),
+      agents: listedAgents,
     });
     const spaceRows = this.spaces.rows(t, narrow, allSpaces);
     // GPUI reports an element's size when it first lays out and when its size changes, by id. So each row is measured
@@ -927,6 +930,7 @@ export default class SheetSide extends View {
               {
                 width,
                 rows: () => this.spaces.worth(allSpaces),
+                all: true,
                 titled: textPx("Spaces", TEXT) * 1.04 + 6 + figuresPx(allSpaces.length, TEXT),
                 after: ICON + 16, // The button, and enough that the name isn't read as its own.
               },
@@ -1252,7 +1256,8 @@ export default class SheetSide extends View {
           live ? (cx) => this.top.press("agents", cx) : null,
           {
             width,
-            rows: () => this.agents.worth(at, wrongSign(t)),
+            rows: () => this.agents.worth(at),
+            all: true,
             titled:
               textPx(`Agents ${says.total}`, TEXT) * 1.04 +
               (says.needs ? DOT_PX + textPx(count(says.needs, "needs you", "need you"), TEXT) + 12 : 0),
@@ -1373,6 +1378,7 @@ export default class SheetSide extends View {
                                           }),
                                         )
                                         .child(pretty("No agents to show yet. Each one you start shows here.")),
+                                      rowsEnd("agents"),
                                     ]
                                   : rows,
                               ),

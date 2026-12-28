@@ -65,7 +65,7 @@ export const stateName = (id) => ENDED[id] ?? byId.get(id)?.name;
 // never stands over two rings, and beside that how many wait there still awake (tc-side/nods.js). One that just finished keeps its place
 // under Working or Waiting for a moment (calm-order.js) and one that hasn't begun yet stands under Working, and neither is counted. A count with
 // nothing in it is null, since "Working 0" says less than no number.
-const COUNTS_ITS_OWN = new Set(["working", "waiting"]);
+export const COUNTS_ITS_OWN = new Set(["working", "waiting"]);
 export function headed(group, states) {
   const those = (state) => states.filter((one) => one === state).length;
   return {

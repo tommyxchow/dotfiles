@@ -22,7 +22,7 @@ Its steps, state, names, icon, animal, doc and what it used, wherever it's drawn
   (`circle-dots`), since dashes ran together at that size and passed for the ring that turns.
 - **One that only waits has one story everywhere** (Tommy, 12/26: "why would something sleeping show up under working?"). It waits when it's out of its turn with its own tests, CI
   or a command still running, or its work waits on CI, a review, a merge or a push, or it's at its usage limit. It has the six dots from the first moment, awake, and stays where it is, under
-  "Working 2", with "1 waiting" at the heading's right end. Two counts never stand side by side, or they're read as one (Tommy, 12/27), and folded only the heading's card says who waits. After five minutes it falls asleep in its row, card, the hills and Home, and in the same moment moves to Waiting, a group of its own between Working and Finished.
+  "Working 2", with "1 waiting" at the heading's right end. Two counts never stand side by side, or they're read as one (Tommy, 12/27), and folded only the heading's card says how many wait and who. After five minutes it falls asleep in its row, card, the hills and Home, and in the same moment moves to Waiting, a group of its own between Working and Finished.
   `tc-side/nods.js` keeps the clock and has the numbers the five minutes came from, `shownStatus` in `shared/waiting.js` says who waits, and `headed` in
   `shared/work-states.js` counts for a heading. HQ always waits on something, so it never sleeps.
 - **How long an agent has been on its step is worked out in one place**, `tc-side/step-times.js`, and reaches every card as `time`.

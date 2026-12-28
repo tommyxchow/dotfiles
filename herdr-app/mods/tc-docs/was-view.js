@@ -3,6 +3,7 @@
 // place (woven.js), in a narrow pane as in a wide one, and the margin only names what the marks can't say, like "Moved up". was.js works out what
 // changed, and shared/soft-marks.js draws the marks.
 
+import { fewOf } from "./shared/format.js";
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { textPx } from "./shared/lines.js";
@@ -456,8 +457,9 @@ export function headsIn(blocks, was, link) {
   return Object.entries(parts)
     .filter(([, names]) => names.length)
     .map(([what, names]) => {
-      const more = names.length - NAMED;
-      return `${what}: ${names.slice(0, NAMED).join(", ")}${more > 0 ? ` and ${more} more` : ""}.`;
+      const few = fewOf(names, NAMED),
+        more = names.length - few.length;
+      return `${what}: ${few.join(", ")}${more > 0 ? ` and ${more} more` : ""}.`;
     })
     .join(" ");
 }
