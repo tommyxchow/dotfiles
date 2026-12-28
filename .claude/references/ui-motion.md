@@ -1,0 +1,25 @@
+# Motion
+
+Read this before building or changing anything that moves, opens, closes, or resizes. A task's controls and motion get these without being asked. `ui.md` has the core, whose first rule says what never moves.
+
+## How much moves
+
+- **It depends on who uses the app.** In my own apps and mods, lean toward motion, heavier motion included: what opens, arrives, leaves, or changes place moves without my asking, and the close lists what was added instead of asking first. In a product shared with other people, decide by how often each thing is used: something met a few times a day can move, and new motion the task didn't ask for comes to me as a pick. In both, what someone does a hundred times a day or more stays instant: a keyboard shortcut, a row selection, a tab switch in a working tool, a grid, a filter, or scrolling a long document (`emil:animate`).
+- My default, as taste, on a content or marketing page: content that arrives after the first paint, like a fetched list or an image, fades in over about 200 to 300ms instead of popping in, with at most a few pixels of slide. There it counts as asked for, so it isn't a pick, shared or not. What the server already rendered shows at once, and what stays instant above gets none (`emil:remove-animations`).
+- **Finishing something real gets a small reward**, since "that satisfying reward feel" makes an app fun to use, like a check that draws itself, or confetti for the rare big one. It plays once, only when the thing is truly done and never on opening or hovering, and never holds up the next press. The small ones stay well under a second, and the rarer the moment, the bigger and longer it can be.
+
+## How it moves
+
+- UI motion is short: under about 300ms for most transitions, with modals and drawers allowed longer and exits shorter than entrances, and eased out on a strong custom curve, since the stock `ease-out` is weak and ease-in starts slow just when the user is watching (`emil:animate`). A showpiece or an animated page I picked can run longer and move farther, the slide above included.
+- **A control moves like a small real mechanism**, fluid and a little springy, the way Motion's demos feel. What moves or changes size springs by default: there in about 200ms, past its place by a pixel or two, then still. A switch or a row of tabs has one chip that slides and stretches to the choice you press and lights each word as it passes, while what it switches changes at once and a key moves the chip at once. On the web that's one `layoutId` in Motion with `visualDuration: 0.2` and `bounce: 0.2`, or a CSS transition where Motion isn't there. Bounce is a share of the trip, so what travels far, like a row going to another group, gets none, and more of it is for a drag or a playful moment. Fades and colors stay a short ease.
+- Anything the user can reverse mid-motion turns around from where it is, so never a keyframe animation, which restarts from zero (`emil:interrupt-ui`). For movement they can change their mind on, like a toggle, a drag or a cancel, prefer a real spring, since it keeps its speed as it turns while a CSS transition loses it. In Motion that means `visualDuration` or stiffness and damping, since a spring set with plain `duration` ignores speed, and so does a CSS `linear()` spring. A CSS transition is still fine for hovers, fades, colors, and small moves where Motion isn't there.
+- A popover, menu, or card grows from about 0.96 of its size out of what was pressed, with `transform-origin` at the trigger or the library's origin variable, while a dialog grows from the center.
+- Something that appears, disappears, or changes place fades in and out, eased out, and never cuts, when motion makes sense for it, like an outline that hides and returns. An icon that changes with a press moves along with what it changes, in the same time and easing, like a section's arrow turning as it opens.
+- **A layout eases into its next shape.** At a breakpoint, what stays moves to its new place, what goes fades out before its room closes, and what comes fades in, in about 200ms, so a resize never snaps. The size itself follows the pointer or the window with no delay, crossing back midway turns it round from where it is, and reduced motion swaps at once. Where that can't stay within a frame while an edge is dragged, it stays a snap, and the close says so.
+
+## What it's made of
+
+- Motion moves `transform` and `opacity` rather than width, height, top, or left, and names the properties it transitions, since `transition: all` also animates layout (`emil:animation-performance`).
+- Check the first and last frame of every motion, both ways: each matches what stands there at rest, in crop, size, corners and place, and nothing leaves its box on the way.
+- Under `prefers-reduced-motion: reduce`, movement goes (slides, scaling, zooms, parallax) and fades or instant changes take its place, and nothing is shown only through motion.
+- Motion that loops stops while nobody can see it, when the tab or window is hidden or it's scrolled out of view. With reduced motion it holds one still frame that looks finished.

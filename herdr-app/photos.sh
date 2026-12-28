@@ -26,7 +26,7 @@
 # screen while it runs, since only Windows can open it out of sight (TRY_SHOW).
 set -u
 
-# The first two sizes "Before a screen is done" in ui.md asks for: a quarter of
+# The first two sizes "The whole screen" in ui-done.md asks for: a quarter of
 # the 4K screen, and its left half.
 SIZES="${PHOTOS_SIZES:-1920x1080 1920x2160}" # A MacBook's, on GitHub's Mac (.github/mac-window.sh).
 THEMES="dark light"

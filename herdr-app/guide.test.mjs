@@ -27,7 +27,14 @@ const START = "docs/herdr-ui.md",
       HERE,
     ),
   ),
-  docs = named(globSync(["*.md", "docs/*.md", ".claude/references/*.md", "plugins/**/*.md"], HERE));
+  docs = named(
+    globSync(
+      ["*.md", "docs/*.md", ".claude/*.md", ".claude/agents/*.md", ".claude/references/*.md", "plugins/**/*.md"],
+      HERE,
+    ),
+  ),
+  // The UI reference: its core and the parts beside it.
+  ui = docs.filter((file) => /^\.claude\/references\/ui(-\w+)?\.md$/.test(file));
 // Files that are on a computer and not in this repo, or that somebody else makes.
 const ELSEWHERE = new Set(
   (
@@ -135,6 +142,50 @@ test("every heading the guide, a doc or a skill sends someone to is on its page"
       assert.ok(file, `${from} names ${page}, which is gone`);
       assert.ok(headings(file).has(name), `${from} names "${name}" in ${file}, which has no such heading`);
     }
+});
+
+// The parts are named by hand all over: in the global file, the skills, an agent, and notes in the code.
+test("every part of the UI reference anything names is there, with the heading or rule it names", () => {
+  // Not a test, whose sample of a chat can name anything.
+  const all = new Set([
+    ...docs,
+    ...files.filter((file) => /\.(?:m?js|sh|ts|md)$/.test(file) && !/\.test\.\w+$/.test(file)),
+  ]);
+  const rules = (file) => [...read(file).matchAll(/\*\*(.+?)\*\*/g)].map(([, name]) => name.replace(/[.:,]$/, ""));
+  let some = 0;
+  for (const from of all) {
+    // A note in the code goes on over several lines.
+    const text = read(from).replace(/\n\s*(?:\/\/|#)?\s*/g, " ");
+    const named = [
+      ...[...text.matchAll(/(?<![\w-])(ui(?:-\w+)?\.md)(?:`?, "([^"]+)")?/g)].map(([, page, name]) => [page, name]),
+      ...[...text.matchAll(/"([^"]+)" in `?(?:[\w./~-]*\/)?(ui(?:-\w+)?\.md)/g)].map(([, name, page]) => [page, name]),
+    ];
+    for (const [page, name] of named) {
+      some++;
+      const file = ui.find((one) => one.endsWith(`/${page}`));
+      assert.ok(file, `${from} names ${page}, which is gone`);
+      if (name)
+        assert.ok(
+          headings(file).has(name) || rules(file).includes(name),
+          `${from} names "${name}" in ${page}, which has no such heading or rule`,
+        );
+    }
+    // The section it was until 2026-12-28 is ui-done.md now.
+    assert.doesNotMatch(text, /"Before a screen is done"/, `${from} names a section that's ui-done.md now`);
+  }
+  assert.ok(some > 40);
+});
+
+test("the core of the UI reference names every part, and each says when to read it", () => {
+  const core = read(".claude/references/ui.md");
+  assert.ok(ui.length > 7);
+  for (const file of ui) {
+    const page = path.basename(file);
+    assert.match(read(file).split("\n")[2], /^Read this (before|when) /, `${page} doesn't open with when to read it`);
+    // How to measure is for whoever is at the checks already.
+    if (page !== "ui.md" && page !== "ui-checks.md")
+      assert.match(core, new RegExp(`^\\| .+ \\| \`${page}\` \\|$`, "m"), `the table in ui.md has no line for ${page}`);
+  }
 });
 
 test("every link in the guide goes somewhere", () => {

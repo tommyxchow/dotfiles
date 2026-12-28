@@ -1,6 +1,6 @@
 # Building a real-feel piece
 
-Read this once I've asked for or picked a real-feel (skeuomorphic) piece, or before drawing one as a direction. `ui.md` says when to offer one. This comes from two batches built in December 2026, and one metal piece built from these notes as a test. The second batch was only seen in test renders, so treat it as a strong starting point and trust what you see over what it says.
+Read this once I've asked for or picked a real-feel (skeuomorphic) piece, or before drawing one as a direction. `ui-look.md` says when to offer one. This comes from two batches built in December 2026, and one metal piece built from these notes as a test. The second batch was only seen in test renders, so treat it as a strong starting point and trust what you see over what it says.
 
 Skeuomorphic design has two uses: a material that shows what a control does, and one that's only for looks. The first earns its place more easily.
 
@@ -26,7 +26,7 @@ Skeuomorphic design has two uses: a material that shows what a control does, and
 
 ## How much of it
 
-- One or two pieces a screen, as `ui.md` says. Up to three, with one as the hero, was suggested but never tried.
+- One or two pieces a screen, as `ui-look.md` says. Up to three, with one as the hero, was suggested but never tried.
 - Text I read, numbers, and layout stay plain, apart from the headline and the card above. The material goes on what I touch, or on one key figure, with one accent color.
 - Tabs, a field, a checkbox, a slider, progress, a menu, and a toast can take it and still be used every day. A showier one, like cloth or a bubble loader, appears once in an app.
 - A round knob is for something that turns or has a dial's meaning. A plain amount gets a slider.

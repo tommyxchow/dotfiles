@@ -4,7 +4,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 
 This guide is in parts now, one page for each area, in `herdr-app/guide`. Start at [Changing Herdr's UI](herdr-ui.md), which says how a change goes and which part has the rules for what you're changing. Read that part and no other.
 
-- **[Trying a change](../herdr-app/guide/trying.md).** The windows a change is looked at in, the pictures, the timing and the tests. Its parts: "Where to look at a change", "How fast it is, and random presses", "Tests", "The private window itself".
+- **[Trying a change](../herdr-app/guide/trying.md).** The windows a change is looked at in, the pictures, the timing and the tests. Its parts: "Where to look at a change", "Before a Herdr screen is done", "How fast it is, and random presses", "Tests", "The private window itself".
 - **[Herdr in a cloud session](../herdr-app/guide/cloud-session.md).** Opening and photographing Herdr on a Linux computer with no screen. Its parts: "In a cloud session".
 - **[The look](../herdr-app/guide/look.md).** Sizes, colors, corners, depth, words, icons and themes, and the shared parts that have them. Its parts: "One set of parts", "Shapes and depth", "Colors and themes", "Words", "Icons".
 - **[Motion](../herdr-app/guide/motion.md).** What may move, what a mark that turns costs, and how something opens, slides or lights up. Its parts: "What Herdr can move", "What goes on by itself", "What slides or arrives".

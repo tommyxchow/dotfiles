@@ -69,7 +69,7 @@ For OpenCode, `day.mjs` uses a read-only snapshot of `opencode.db`. A message po
 
 **Look flaws.** For each one the user named that day, say which check should have seen it first (the kitchen sink for what can be measured, the critic, or HQ's look-over) and why it didn't. The smallest change to that check is a pick, the first time too.
 
-**Taste, every time.** Read the messages step 8 prints for what the user likes as well as what went wrong, and group what they repeated or said as a principle. List only what `.claude/CLAUDE.md`, `.claude/references/ui.md`, and `docs/design-picks.md` in dotfiles don't say yet: the quote, its date, and a proposed line, merged into an existing one where it can be. Keep what would still hold in a year, and name what you left out as a one-off. Each is a pick marked `ask`. Dotfiles is public, so nothing from work goes into a proposed line.
+**Taste, every time.** Read the messages step 8 prints for what the user likes as well as what went wrong, and group what they repeated or said as a principle. List only what `.claude/CLAUDE.md`, `.claude/references/ui.md` and the parts beside it, and `docs/design-picks.md` in dotfiles don't say yet: the quote, its date, and a proposed line, merged into an existing one where it can be. Keep what would still hold in a year, and name what you left out as a one-off. Each is a pick marked `ask`. Dotfiles is public, so nothing from work goes into a proposed line.
 
 **Outdated notes.** Check those saved notes against what the day shipped and the user decided, and list each one it finished, replaced, or contradicted, leaving out any you can't prove. HQ corrects these itself, so they are not picks.
 

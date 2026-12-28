@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Draws the before and after, options, and report pictures ui.md's picture
+// Draws the before and after, options, and report pictures ui-pictures.md's picture
 // standard asks for, so every session's look the same and none lays out its own.
 //
 //   node picture.mjs <spec.mjs> <out.png> [phone]
@@ -126,7 +126,7 @@ const DIAGRAM = readFileSync(new URL("./diagram.js", import.meta.url), "utf8")
   .replace(/^import .*$/m, `const typeSize = ${JSON.stringify(typeSize)};`)
   .replace(/^export /gm, "");
 
-// Two of the 1080px tall windows ui.md names; Docs shrinks anything taller.
+// Two of the 1080px tall windows ui-done.md names; Docs shrinks anything taller.
 export const TWO_SCREENS = 2160;
 // How wide the page is. Docs draws a wide picture about 1,000 to 1,120px across beside its sidebar, on half a 4K screen and
 // on a 16-inch MacBook, so at this width the words stay near their real size. A phone is about 390px across, so its

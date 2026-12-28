@@ -2,7 +2,7 @@
 
 Verdict: nothing for you; a session reads this before it designs or changes a screen of mine.
 
-These are choices I made, as of December 21, 2026: what won, what lost, and why. They are examples of my taste, not rules. The rules are in `~/.claude/references/ui.md`, and they win where the two differ. A pick was made for one screen, so take the reason from it before the look.
+These are choices I made, as of December 21, 2026: what won, what lost, and why. They are examples of my taste, not rules. The rules are in `~/.claude/references/ui.md` and the parts it names, and they win where the two differ. A pick was made for one screen, so take the reason from it before the look.
 
 Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, Changes its diff view, Home a page that sums up the day, and HQ the session that runs the others. In a picture, each option says Picked or Lost, and a part with neither is there for context. A number like 165f is the question and the option. Quotes are what I typed in chat, with only the spelling fixed. Each source is a plan under `~/docs` or `~/.claude/plans`, on the machine where I picked.
 

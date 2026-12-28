@@ -314,7 +314,7 @@ copy_shared() {
   fi
 }
 
-# The window first opens at a quarter of the 4K screen ui.md asks about first,
+# The window first opens at a quarter of the 4K screen ui-done.md asks about first,
 # then at the size it was left at, unless TRY_SIZE says otherwise.
 set_size() {
   local size="${TRY_SIZE:-}"

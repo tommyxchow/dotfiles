@@ -463,11 +463,11 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   read-only, no body, `model: haiku` at `high` effort, the level `hq` runs the
   cheapest model at. `.claude/agents/critic.md` is the cold look at a finished
   screen (2026-12-05): the session's model at `high` effort, read-only, no
-  body. Its instructions live in `.claude/references/ui.md` under "Before a
-  screen is done", which every screen task already reads, so a plain session
+  body. Its instructions live in `.claude/references/ui-done.md` under "The
+  critic", which every screen task already reads, so a plain session
   and OpenCode 2 get the same pass in words. Both `lookup` and `critic` set
   `omitClaudeMd: true` (2026-12-06), which saves about 27,000 tokens a run in
-  this repo: each takes everything from its prompt, and that `ui.md` section
+  this repo: each takes everything from its prompt, and that section
   tells the caller to hand the critic the repo's instruction file when it
   holds the design language. The reviewer keeps the instruction files, since
   it checks the change against them. It is not a skill, since it only

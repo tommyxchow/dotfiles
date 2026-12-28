@@ -1,6 +1,6 @@
 # Measuring UI checks
 
-Read this when running the checks under "Before a screen is done" in `ui.md`, or when reproducing a reported UI bug. `ui.md` says what has to hold; this file says how to see whether it does.
+Read this when running the checks in `ui-done.md`, "The whole screen", or when reproducing a reported UI bug. `ui-done.md` says what has to hold; this file says how to see whether it does.
 
 ## Measuring
 
