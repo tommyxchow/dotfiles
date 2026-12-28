@@ -74,6 +74,15 @@ async function open(more = {}) {
     title: () => docs.doc()?.title ?? null,
     tabs: () => docs.open.map((key) => docs.doc(key).title),
     at: (id) => find(draw(), id),
+    preview(id) {
+      if (!docs.cards.shows(id)) {
+        const row = find(draw(), `row-${id}`),
+          start = later.length;
+        row.handlers.on_hover(true, cx);
+        for (const { then } of later.splice(start).sort((a, b) => a.ms - b.ms)) then(cx);
+      }
+      return find(draw(), `${id}-inside`);
+    },
     click: async (id) => {
       find(draw(), id).handlers.on_click({}, cx);
       await settle();
@@ -130,11 +139,12 @@ test("a press goes to the next doc in the order there was when you opened the fi
   p.docs.show(p.doc("New one").key, p.cx);
   assert.deepEqual(p.docs.order.parts[2], ["Unread", UNREAD.map((title) => p.doc(title).key)]);
   for (const title of UNREAD) p.store.markRead(p.doc(title));
-  assert.match(p.at("turn-on").tip, /^Next doc.*New two/s);
+  assert.match(style(p.at("turn-on"), "accessibility_label"), /New two/);
+  assert.match(text(p.preview("turn-on")), /^Next.*New two.*Words/s);
   await p.click("turn-on");
   assert.equal(p.title(), "New two");
-  assert.match(p.at("turn-on").tip, /^Next section: Last 7 days/);
-  assert.match(p.at("turn-back").tip, /^Previous doc.*New one/s, "still the one before it");
+  assert.match(text(p.preview("turn-on")), /^Next.*Last 7 days/);
+  assert.match(text(p.preview("turn-back")), /^Previous.*New one/s, "still the one before it");
   p.docs.go("back", p.cx);
   assert.equal(p.title(), "New one");
   p.docs.show(null, p.cx);
@@ -214,18 +224,35 @@ test("words you were typing stay with their doc as an arrow turns the page", asy
   assert.equal(note().input.value(), "but not on a phone");
 });
 
-test("the first and the last have an arrow that's off and says so, and a doc that's gone is passed over", async () => {
+test("only arrows with a destination show, and a doc that's gone is passed over", async () => {
   const p = await open();
   p.docs.show(p.doc("Ask one").key, p.cx);
-  assert.equal(p.at("turn-back").tip, "This is the first doc");
-  await p.click("turn-back");
+  assert.equal(p.at("turn-back"), null);
+  await p.key("left");
   assert.equal(p.title(), "Ask one");
   p.docs.docs = p.docs.docs.filter(({ title }) => title !== "Ask two");
   await p.click("turn-on");
   assert.equal(p.title(), "Ask old");
   p.docs.show(null, p.cx);
   p.docs.show(p.doc("Older plan").key, p.cx);
-  assert.equal(p.at("turn-on").tip, "This is the last doc");
+  assert.equal(p.at("turn-on"), null);
+  await p.key("right");
+  assert.equal(p.title(), "Older plan");
+  assert.ok(p.at("turn-back"));
+});
+
+test("a square arrow clears the comment margin when its destination goes away under the pointer", async () => {
+  const p = await open();
+  p.docs.show(p.doc("Old plan").key, p.cx);
+  const button = p.at("turn-on"),
+    bar = p.at("turn-on-bar");
+  assert.equal(style(bar, "w"), style(button, "size"));
+  assert.equal(style(button, "w"), undefined);
+  bar.handlers.on_hover(true, p.cx);
+  assert.equal(p.docs.comments.covered, true);
+  await p.click("turn-on");
+  assert.equal(p.at("turn-on"), null);
+  assert.equal(p.docs.comments.covered, false);
 });
 
 test("the left and right keys turn the page too, but not from a box, held down, or over a large picture", async () => {
@@ -354,15 +381,18 @@ test("as the list of sections comes or goes the text eases to its new place, and
   assert.equal(left(text), undefined, "back on it at another width, it's in its place");
 });
 
-test("a doc ends in the one the right arrow goes to, unless it still asks something or is the last", async () => {
+test("the end link names and previews the right arrow's destination even with questions or no margins", async () => {
   const p = await open();
   p.docs.show(p.doc("Ask one").key, p.cx);
-  assert.equal(p.at("next-doc"), null, "its bar has the way on");
+  assert.match(text(p.at("next-doc")), /Ask two/);
   p.docs.show(p.doc("New one").key, p.cx);
+  p.docs.width = 340;
   const next = p.docs.around(p.docs.doc()).on.doc;
   assert.equal(text(p.at("next-doc")), `Next${next.title}`);
+  assert.match(text(p.preview("next-doc")), /New two.*Words/s);
   await p.click("next-doc");
   assert.equal(p.docs.doc().key, next.key);
+  p.docs.width = 1400;
   while (p.docs.around(p.docs.doc()).on) await p.click("turn-on");
   assert.equal(p.at("next-doc"), null);
 });
@@ -464,17 +494,37 @@ test("closing a tab goes on in the same order", async () => {
   assert.deepEqual(p.docs.order.parts, before);
 });
 
-test("a doc that's up has its arrows with no order kept yet, and says no doc is the last one while they're still read", async () => {
+test("a doc that's up gets its arrows once their destinations are known, even with no order kept yet", async () => {
   const p = await open();
   p.docs.show(p.doc("New one").key, p.cx);
   p.docs.order.set(null);
   await p.docs.load(p.cx);
-  assert.match(p.at("turn-on").tip, /New two/);
+  assert.match(text(p.preview("turn-on")), /New two/);
   const { docs } = p.docs;
   p.docs.visitors.set(p.docs.active, p.docs.doc()); // As a reload has the one that's up before the others.
   p.docs.docs = null;
-  assert.match(p.at("turn-on").tip, /^Next doc/);
+  assert.equal(p.at("turn-on"), null);
+  assert.equal(p.at("turn-back"), null);
   p.docs.docs = docs;
+});
+
+test("the preview names the destination project and waits until the next hover for a late picture", async () => {
+  const p = await open({ "new-two/plan.md": [read("New two") + "\n![Preview](receipt.png)\n", 1] }),
+    next = p.doc("New two"),
+    picture = `${next.key}|receipt.png`,
+    images = () => findAll(p.preview("turn-on"), (el) => el.kind === "image").map((el) => el.arg);
+  p.docs.show(p.doc("New one").key, p.cx);
+  p.docs.findProject = (doc) => (doc === next ? "billing" : "shop");
+  p.docs.images.set(picture, { hash: next.hash, reading: true, path: "previous-version.png" });
+  assert.match(text(p.preview("turn-on")), /billing/);
+  assert.deepEqual(images(), []);
+  p.docs.images.set(picture, { hash: next.hash, path: "ready.png", size: { width: 900, height: 600 } });
+  assert.deepEqual(images(), [], "nothing moves while the card is open");
+  p.docs.cards.reset();
+  assert.deepEqual(images(), ["ready.png"]);
+  await p.click("turn-on");
+  assert.equal(p.docs.doc(), next);
+  assert.equal(p.at("turn-on-inside"), null);
 });
 
 test("the pictures of the docs beside the open one draw nothing as they come", async () => {

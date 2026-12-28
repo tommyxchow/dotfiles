@@ -110,6 +110,7 @@ import { linesFor } from "./shared/found-line.js";
 import { withMarks } from "./shared/found-marks.js";
 import { MOST_OF_THEM, spotsIn } from "./shared/words.js";
 import { aboutOf, KINDS } from "./about.js";
+import { turnCard } from "./turn-card.js";
 import { Harnesses } from "./harness.js";
 import {
   loadDocs,
@@ -660,12 +661,9 @@ const PICTURES_MS = 270; // Between two draws for pictures that come in.
 const STAYS = 15, // Looks for its pane, five a second.
   HANDOFF_MS = 10000,
   SOON = 1000; // How long what was asked for is waited for, and how long its tab takes to come to the front.
-// An arrow beside a doc's text: as wide as it's tall, as far from the words as TURN_GAP where there's room, and clear of what's on its other side, the
-// scroll bar or the list of sections, by TURN_EDGE. In narrow margins it's slimmer and closer, and under TURN_LEAST there is none.
-const TURN = FLOAT_TALL,
-  TURN_GAP = 16,
-  TURN_EDGE = 12,
-  TURN_LEAST = 28;
+// A square icon button in each margin. Keep clear of the scroll bar and list of sections, and at least a button's padding off the words.
+const TURN_GAP = 16,
+  TURN_EDGE = 12;
 const READY_PICTURES = 3; // Of the docs beside the open one, about as many as a first screenful has.
 const NEXT_MOST = 340; // The most the button after the last answer takes, with its doc's title in it.
 
@@ -2721,7 +2719,7 @@ export default class Docs extends View {
     if (own) this.handTab(doc, to, { at, known }, cx);
     if (!known) this.tidy(cx);
     if (!this.turning) this.sayBar();
-    // Over the bar, so it's never under an arrow's tooltip, and moves nothing.
+    // Over the bar, so the section name moves nothing.
     if (next.part)
       this.said.say(
         `Section: ${next.part}`,
@@ -2754,67 +2752,72 @@ export default class Docs extends View {
     const { left, column, outlined, list } = across,
       end = left + column,
       room = Math.min(left, (outlined && this.isListLow(doc) ? list : this.width) - end) - TURN_EDGE,
-      wide = Math.min(TURN, room - 4),
-      gap = Math.min(TURN_GAP, room - wide),
+      gap = Math.min(TURN_GAP, room - ROW),
       taken = Math.min(TEXT, column);
     return {
       left: left + Math.round((column - taken) / 2),
       column: taken,
-      turns: wide < TURN_LEAST ? null : { back: left - gap - wide, on: end + gap, wide },
+      turns: gap < FLOAT_PAD ? null : { back: left - gap - ROW, on: end + gap },
     };
   }
   // Whether the list of sections can come down to where the arrows are, with all of its parts open.
   isListLow(doc) {
     const rows = doc.blocks.filter(({ kind }) => kind === "h2" || kind === "h3").length;
-    return this.top() + (rows + 1) * LISTED_TALL > this.height - FLOAT_UP - TURN - LISTED_TALL;
+    return this.top() + (rows + 1) * LISTED_TALL > this.height - FLOAT_UP - FLOAT_TALL - LISTED_TALL;
   }
-  // The arrows, each a small bar of its own at the end of the doc's.
+  // The card opens just above the button, toward the text, clear of the bar even when it has two rows.
+  turnPreview(t, id, trigger, next, past = 0) {
+    return this.cards.card(
+      id,
+      t,
+      trigger,
+      () => {
+        const { doc } = next,
+          project = isMany() ? this.projectOf(doc) : this.findProject(doc),
+          first = this.firstPicture(doc),
+          held = first < 0 ? null : this.heldImage(doc, first),
+          ready = held?.hash === doc.hash && !held.reading && held.path ? held : null,
+          picture = this.cards.asOpened(id, doc.key, ready);
+        return turnCard(t, id, next, project, forTheme(picture, t));
+      },
+      { width: Math.min(CARD, this.width - 2 * TURN_EDGE), end: id === "turn-on", past },
+    );
+  }
+  // Level with the buttons in the bar, without a second frame around each arrow.
   turns(t, doc) {
     const { turns } = this.foot(this.across(doc), doc),
       around = turns && this.around(doc);
-    if (!around) {
-      this.comments.covered = false; // Herdr doesn't say the pointer left one that went.
-      return [];
-    }
-    const covers = (on) => {
-      this.comments.covered = on;
-    };
+    if (!around?.[this.overTurn]) this.comments.covered = false; // Herdr doesn't say the pointer left one that went.
+    if (!around) return [];
+    const bottom = FLOAT_UP + FLOAT_PAD + 1,
+      past = this.height - this.barTop(doc) - bottom - ROW;
     const one = (way, next) => {
+      if (!next) return null;
       const back = way < 0,
         id = back ? "turn-back" : "turn-on",
         name = back ? "Previous" : "Next";
-      const tip = next
-        ? {
-            title: next.part ? `${name} section: ${next.part}` : `${name} doc`,
-            keys: [back ? "←" : "→"],
-            under: next.doc.title,
-          }
-        : this.docs
-          ? `This is the ${back ? "first" : "last"} doc`
-          : `${name} doc`; // Off until they're read.
-      return floatBar(
-        t,
-        id + "-bar",
-        [
-          iconButton(
-            id,
-            `mods/tc-docs/chevron-${back ? "left" : "right"}.svg`,
-            Boolean(next),
-            t,
-            (cx) => this.turnTo(way, cx, true), // Any press on it counts, however close to the last: it's an arrow still.
-            tip,
-            floatCorner(t),
-          ).when(turns.wide < TURN, (e) => e.w(turns.wide - 2 * FLOAT_PAD - 2)),
-        ],
-        { left: back ? turns.back : turns.on, width: turns.wide, shift: this.shift },
-      ).on_hover(covers);
+      const button = iconButton(id, `mods/tc-docs/chevron-${back ? "left" : "right"}.svg`, true, t, (cx) =>
+        this.turnTo(way, cx, true),
+      )
+        .bg(t.popover)
+        .accessibility_label(`${name} doc: ${next.doc.title}`);
+      return floatBar(t, id + "-bar", [this.turnPreview(t, id, button, next, past)], {
+        left: back ? turns.back : turns.on,
+        width: ROW,
+        shift: this.shift,
+        bare: true,
+      })
+        .bottom(bottom)
+        .on_hover((on) => {
+          this.overTurn = on ? (back ? "back" : "on") : null;
+          this.comments.covered = on;
+        });
     };
-    return [one(-1, around.back), one(1, around.on)];
+    return [one(-1, around.back), one(1, around.on)].filter(Boolean);
   }
-  // After a doc's last line, the one the right arrow goes to, so you can read on from there. Not while the doc asks something, since the bar has
-  // the way on then.
+  // The same destination after the last line, even where there's no margin for an arrow.
   nextRow(t, doc, column) {
-    const next = !needsYou(doc, this.kept()) && this.around(doc)?.on;
+    const next = this.around(doc)?.on;
     if (!next) return [];
     return [
       h_flex()
@@ -2832,9 +2835,15 @@ export default class Docs extends View {
             .cursor_pointer()
             .text_size(TEXT_PX)
             .on_click((_e, cx) => this.turnTo(1, cx, true))
-            .child(div().flex_none().text_color(t.dim).child("Next"))
+            .child(
+              div()
+                .flex_none()
+                .text_color(t.dim)
+                .child(needsYou(doc, this.kept()) ? "Next in Docs" : "Next"),
+            )
             .child(div().min_w(0).truncate().font_medium().text_color(t.foreground).child(next.doc.title))
-            .child(svg("mods/tc-docs/chevron-right.svg").size(ICON_PX).flex_none().text_color(t.dim)),
+            .child(svg("mods/tc-docs/chevron-right.svg").size(ICON_PX).flex_none().text_color(t.dim))
+            .map((el) => this.turnPreview(t, "next-doc", el, next)),
         ),
     ];
   }
