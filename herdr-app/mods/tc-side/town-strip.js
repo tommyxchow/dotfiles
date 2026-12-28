@@ -289,6 +289,8 @@ export class TownStrip {
     this.pets = [];
     this.form = null;
     this.day = null; // What `dayIn` in town.js made of today.
+    // Herdr keeps a loaded file through updates. The hills and callbacks waiting for them live only as long as this strip.
+    this.scenes = new Map();
     this.shown = null; // The hills as they are, null until the first are made, and `under` them the ones they come in over.
     this.under = null;
     this.nth = 0; // Which ones they are.
@@ -409,9 +411,10 @@ export class TownStrip {
     const goesOn = (cx) => {
       if (!this.how) return;
       this.litAt = now;
-      if (this.shown?.its !== scene({ ...this.how, now }, cx, redraw)) asksFor("the light on the hills", cx);
+      if (this.shown?.its !== scene(this.scenes, { ...this.how, now }, cx, redraw))
+        asksFor("the light on the hills", cx);
     };
-    if (scene({ ...this.how, now }, cx, goesOn)) goesOn(cx);
+    if (scene(this.scenes, { ...this.how, now }, cx, goesOn)) goesOn(cx);
   }
   // Has one of them walk or do its trick when it's time, and whoever is on the way go on. A step draws them and nothing else, but for what can be pointed at
   // while the pointer is there, and the sidebar once as a walk ends.
@@ -665,7 +668,7 @@ export class TownStrip {
     this.how = { wide: cellsIn(wide), dark: isDark(t), shipped, still: isStill() };
     this.litAt ??= Date.now();
     const was = this.shown,
-      its = scene({ ...this.how, now: this.litAt }, cx, redraw);
+      its = scene(this.scenes, { ...this.how, now: this.litAt }, cx, redraw);
     if (ended.length || (was && was.shipped !== null && shipped > was.shipped))
       cx.timer.after(NEXT, (cx) => this.wakes(cx, "news"));
     if (was) was.shipped = shipped;

@@ -96,11 +96,12 @@ test("a step that never showed what it was for is named, at any size", () => {
 });
 
 test("installs that leave too much fail, and so does an engine that filled up or was replaced meanwhile", () => {
-  const at = (mb, engine = "a") => ({ mb, engine });
+  const at = (mb, engine = "a", updates = 2) => ({ mb, engine, updates });
   assert.equal(installsOf([at(52), at(82)]).over, false);
   assert.equal(installsOf([at(52), at(96)]).over, true);
   assert.equal(installsOf([at(52), at(null)]).over, true);
   assert.equal(installsOf([at(52), at(60, "b")]).over, true);
+  assert.equal(installsOf([at(52), at(60, "a", 1)]).over, true, "one of the updates never loaded");
 });
 
 test("what sessions say fails when each change has the panels draw for too long, or when none was made", () => {

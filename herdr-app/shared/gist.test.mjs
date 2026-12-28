@@ -354,3 +354,24 @@ test("after an update the headlines are there before the log is read again", asy
   }
   assert.equal((await import("./gist.js?copy=2")).glance(entry), its);
 });
+
+test("replacing the log reader releases its old headlines even while Herdr keeps its module", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "TC_LOG_CODE", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  const entry = { title: "An invoice has its date", body: "" };
+  Object.assign(globalThis, { TC_CARRIES_ON: true, TC_LOG_CODE: "before" });
+  const old = await import("./gist.js?before"),
+    first = new WeakRef(old.atFirst(entry));
+  globalThis.TC_LOG_CODE = "after";
+  const next = await import("./gist.js?after"),
+    second = next.atFirst(entry);
+  assert.notEqual(first.deref(), second);
+  setFlagsFromString("--expose-gc");
+  const gc = runInNewContext("gc");
+  for (let i = 0; i < 5; i++) {
+    await new Promise((done) => setImmediate(done));
+    gc();
+  }
+  assert.equal(first.deref(), undefined);
+  assert.equal(next.glance(entry), second);
+  assert.equal(await old.ready([entry], {}), false, "a late read cannot fill the old cache again");
+});

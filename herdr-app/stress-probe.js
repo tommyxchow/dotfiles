@@ -269,7 +269,7 @@ async function timed(
     const mb = await memory(cx);
     if (ours) Object.assign(ours, { over: was, mark: null });
     if (tends) tends.busy = 0;
-    return { name, mb, engine: engine() };
+    return { name, mb, engine: engine(), updates: globalThis.stressLooks?.size ?? 0 };
   }
   if (what === "waits") {
     const most = all.most;

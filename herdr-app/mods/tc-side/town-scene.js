@@ -847,9 +847,8 @@ export const carsOf = (its, at, { out = null, lived = 0, pace = 0 } = {}) =>
 const SLICE_MS = 5,
   LOST_MS = 2000, // With no slice for this long its timer went with the view it came from.
   KEPT = 8;
-const kept = new Map(); // By key, each { its, waits, at }: the hills once they're made, and what to call then.
 // The hills for `how` (`madeOf`), or null while they're being made. `ready(cx)` is called once they are.
-export function scene(how, cx, ready) {
+export function scene(kept, how, cx, ready) {
   const { wide, now, dark, shipped = 0, round = 0, still = false } = how,
     lies = JSON.stringify([wide, seasonOf(now), isTree(now), dark, Math.min(MOST_OAKS, shipped), round, still]),
     key = `${lies} ${JSON.stringify(Object.values(lightAt(now)))}`,
@@ -871,7 +870,9 @@ export function scene(how, cx, ready) {
       const { done, value } = making.next();
       if (!done) continue;
       mine.its = value;
-      for (const ready of mine.waits) ready(cx);
+      const waiting = mine.waits;
+      mine.waits = null;
+      for (const ready of waiting) ready(cx);
       return;
     }
     cx.timer.after(SLICE_MS, goOn);

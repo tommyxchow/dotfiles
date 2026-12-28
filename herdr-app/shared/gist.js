@@ -427,10 +427,18 @@ const SPARE = 500,
   SLICE = 8,
   // Each panel's own, since `forget` goes by the entries that panel lists, and a page can be on days the sidebar has none of.
   // Held whole, since the next copy finds it only while this one holds it.
-  headlines = together(`headlines of ${panelIn(new Error().stack)}`, globalThis.TC_LOG_CODE, () => ({
-    kept: new Map(),
-    lengths: new WeakMap(), // Of each headline kept, how short it can be said (short-title.js).
-  })),
+  headlines = together(`headlines of ${panelIn(new Error().stack)}`, globalThis.TC_LOG_CODE, (was) => {
+    // Herdr keeps the old file even after an update. Its last read may still be on a pause in `ready`.
+    if (was) {
+      was.replaced = true;
+      was.kept.clear();
+    }
+    return {
+      kept: new Map(),
+      lengths: new WeakMap(), // Of each headline kept, how short it can be said (short-title.js).
+      replaced: false,
+    };
+  }),
   keys = new WeakMap();
 export const keyOf = (entry) => {
   if (!keys.has(entry)) keys.set(entry, JSON.stringify(entry));
@@ -466,6 +474,7 @@ export async function ready(entries, cx) {
   let since = Date.now(),
     any = false;
   for (const entry of entries) {
+    if (headlines.replaced) return false;
     if (headlines.kept.has(keyOf(entry))) continue;
     atFirst(entry);
     any = true;
