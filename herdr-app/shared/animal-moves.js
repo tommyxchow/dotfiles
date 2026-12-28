@@ -54,11 +54,26 @@ export const MOVES = {
   dolphin: { ms: 280, goes: ["leaps", "dives", "steps", "stands", "stands", "stands", "steps", "rises"] },
   // Spouts.
   whale: { ms: 280, goes: ["spouts", "sprays", "spouts", "sprays", "stands", "stands", "stands", "stands"] },
-  // Both gallop, there and back.
-  zebra: { ms: 140, goes: gallop("gallops", "gathers") },
+  // Springs straight up off all four, twice, and stands.
+  zebra: {
+    ms: 140,
+    goes: [
+      ...Array(2)
+        .fill([["gathers", 0, 1], ["gallops", 0, 3], ["gallops", 0, 3], ["gathers", 0, 1], "stands"])
+        .flat(),
+      ...Array(4).fill("stands"),
+    ],
+  },
+  // Gallops, there and back.
   horse: { ms: 140, goes: gallop("gallops", "gathers") },
-  // Charges, and backs off for the next one.
-  rhino: { ms: 140, goes: [...gallop("runs", "low"), "low", "low", "low", "low"] },
+  // Paws the ground, charges, and backs off for the next one.
+  rhino: {
+    ms: 140,
+    goes: [
+      ...["low", "runs", "low", "runs", ["runs", 3], ["low", 5], ["low", 5], ["low", 5]],
+      ...[["runs", 4], ["low", 3], ["runs", 2], ["low", 1], "low", "low", "low"],
+    ],
+  },
   // Pounces nose first.
   fox: { ms: 280, goes: ["pounces", "lands", "lands", "crouches", "crouches", "crouches"] },
   // Climbs a trunk.
@@ -75,6 +90,30 @@ export const MOVES = {
   octopus: { ms: 280, goes: ["turns", "blends", "blends", "blends", "turns", "stands", "stands", "stands"] },
   // Lifts its tusk out of the water.
   narwhal: { ms: 280, goes: ["rears", "rears", "dips", "dips"] },
+  // Beats its wide wings, and glides.
+  eagle: { ms: 280, goes: ["soars", "glides", "soars", "glides", "glides", "glides"] },
+  // Hops, there and back.
+  kangaroo: {
+    ms: 140,
+    goes: [
+      "hops",
+      ["hops", 1, 1],
+      ["lands", 2],
+      ["hops", 3],
+      ["hops", 4, 1],
+      ["lands", 5],
+      ["hops-left", 4],
+      ["hops-left", 3, 1],
+      ["lands-left", 2],
+      ["hops-left", 1],
+      "lands-left",
+      ...Array(3).fill("stands"),
+    ],
+  },
+  // Sits in its hot spring, with snow on its head.
+  monkey: { ms: 280, goes: ["soaks", "soaks", "steams", "steams"] },
+  // Rows with its long flippers.
+  turtle: { ms: 280, goes: ["strokes", "stands", "sweeps", "sweeps", "stands", "stands"] },
   // HQ's: a wave goes along its body, and it rises and sinks a little like a cloud.
   dragon: { ms: 280, goes: Array.from({ length: 8 }, (_, i) => rippling("right", i)) },
 };

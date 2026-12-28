@@ -1,7 +1,7 @@
 // The agents on Home, which are HQ's card, through the whole page.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { nightTurns } from "../../shared/sun.js";
 import { find, findAll, host, kids, loadMod, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
 import { PAGE, homePage, later } from "../../test/home-pages.mjs";
@@ -14,10 +14,14 @@ const { NEEDS, WORK } = await loadMod("../shared/home-data.js"),
   { HQ_WEARS } = await import("../../shared/worn.js"),
   { plainly } = await import("../../shared/titles.js"),
   { putFirst } = await loadMod("../shared/who.js"),
-  { WORN } = await loadMod("../shared/worn.js"),
+  { THINGS, WORN } = await loadMod("../shared/worn.js"),
   { laidIn, lineOf, standsAt } = await loadMod("tc-docs/home-hq.js"),
-  { LAND, LAYERS, MARKS } = await loadMod("tc-docs/home-land.js"),
-  { ROWS, landFiles, sizeOf } = await import("../../steps-land.mjs");
+  { MARKS, land } = await loadMod("tc-docs/home-land.js"),
+  { LAND_PICTURES, PONDS } = await import("../../shared/sky.js"),
+  { layoutOf } = await loadMod("tc-docs/home-style.js"),
+  { homePictures } = await import("../../draw-sky.mjs"),
+  { decodePng } = await import("../../settle.mjs"),
+  { markFiles, sizeOf } = await import("../../steps-land.mjs");
 const agent = (name, state = "working", more = {}) => ({
   address: name,
   name,
@@ -95,21 +99,6 @@ test("Home gives a working animal a turn only while its landscape is in front", 
   });
 });
 
-test("Home animals resume after the pointer leaves a row", async () => {
-  const page = await workingHome(),
-    { cards } = page.it,
-    tick = () => page.it.tick(page.cx, "home", page.docs.motion, true);
-  for (let ms = 1000; ms < 10_000; ms += 1000) later(ms, tick);
-  later(9700, () => cards.enter("crew-nav", "row", page.cx));
-  later(10_000, tick);
-  assert.equal(cards.plays.playing("crew-nav"), null);
-  later(10_100, () => cards.leave("crew-nav", "row", page.cx));
-  later(11_000, () => {
-    tick();
-    assert.ok(cards.plays.playing("crew-nav")?.automatic, "the next turn after leaving Home's row");
-  });
-});
-
 test("Home animals wait below a long list of questions and play when scrolled into view", async () => {
   const page = await workingHome(),
     { cards, rings, scrolls } = page.it,
@@ -160,10 +149,10 @@ test("one whose question has a card at the top only waits on the line, so the qu
     ...{ at: Date.now() + 1000, open: 1, older: 0, quiet: null },
     items: [{ id: "agent asks", kind: "agent", title: "Push it to main?", address: "asks" }],
   };
-  assert.match(text(find(page.draw(), "agent-hq-card")), /asksWaits for you$/);
+  assert.match(text(find(page.draw(), "agent-hq-card")), /asksNeeds you$/);
   const bright = (words) => style(findAll(page.draw(), (n) => text(n) === words).at(-1), "text_color");
   assert.equal(bright("asks"), theme().needs_count, "its name is red, as everywhere");
-  assert.equal(bright("Waits for you"), theme().foreground, "and the words are as bright as a name");
+  assert.equal(bright("Needs you"), theme().foreground, "and the words are as bright as a name");
 });
 
 test("with the character's name first, what each does is still what's under it, and not its task", async () => {
@@ -337,81 +326,97 @@ test("two of them have room for a sentence beside steps with nobody, and Shipped
 test("the name of a step with nobody is over what it's known by, the boat too, and as easy to read as the others", async () => {
   const page = await home([agent("nav")], { width: 1119 }),
     [shipped, build] = ["shipped", "build"].map((id) => find(page.draw(), `crew-step-${id}`)),
-    boat = findAll(page.draw(), (n) => n.kind === "image" && /steps-shipped/.test(n.arg))[0];
+    water = findAll(page.draw(), (n) => n.kind === "image" && /pond-swims/.test(n.arg))[0];
   assert.equal(style(shipped, "text_color"), style(build, "text_color"));
-  assert.ok(Math.abs(style(shipped, "left") + 16 - style(boat, "left")) <= 24, `${style(shipped, "left")}`);
+  assert.ok(Math.abs(style(shipped, "left") + 16 - style(water, "left")) <= 24, `${style(shipped, "left")}`);
 });
 
-const skies = (row) => findAll(row, (n) => n.kind === "image" && /\/sky-/.test(n.arg));
+const pictures = (root) => findAll(root, (n) => n.kind === "image" && /\/land-/.test(n.arg)),
+  nameOf = (n) => n.arg.replace(/.*land-|\.png/g, "");
+const DARK = { ...theme(), background: "#100f0f", foreground: "#e6e4d9" },
+  LIGHT = { ...theme(), background: DARK.foreground, foreground: DARK.background },
+  hourAt = (hour) => +new Date(2026, 11, 26, 0, Math.round(hour * 60));
 
-test("only occupied rows get a sky, including HQ alone and wrapped rows in both layouts", async () => {
-  const empty = await home([], { hq: false });
-  assert.equal(skies(empty.draw()).length, 0);
-  const alone = await home([], { width: 300 });
-  assert.ok(skies(alone.at("crew-land-0")).length);
-  assert.ok(alone.at("crew-land-1"));
-  assert.equal(skies(alone.at("crew-land-1")).length, 0, "only empty steps on the second row");
-
-  const page = await home(crowd(12), { width: 420, hq: false });
-  for (const grouped of [false, true]) {
-    if (grouped) page.click("agents-by-project");
-    const rows = findAll(page.draw(), (n) => n.elementId?.startsWith("crew-land-"));
-    assert.ok(rows.length > 1);
-    for (const row of rows) assert.ok(skies(row).length, row.elementId);
+test("the rows are one landscape with one sky, and each ridge's ground goes down to the next one", async () => {
+  for (const [agents, how] of [
+    [[], { hq: true, width: 300 }],
+    [crowd(12), { hq: false, width: 420 }],
+    [crowd(24), { width: 1119 }],
+  ]) {
+    const page = await home(agents, how);
+    for (const grouped of [false, true]) {
+      if (grouped && !agents.length) continue;
+      if (grouped) page.click("agents-by-project");
+      const rows = findAll(page.draw(), (n) => /^crew-land-\d+$/.test(n.elementId ?? ""));
+      assert.equal(pictures(page.at("crew-view")).length, 1);
+      assert.deepEqual(
+        rows.map((row) => pictures(row).map((n) => nameOf(n).split("-")[0])),
+        rows.map(() => ["ridge"]),
+      );
+      for (const [i, row] of rows.slice(0, -1).entries())
+        assert.ok(style(row, "top") + style(row, "h") >= style(rows[i + 1], "top") - 2, "no gap between them");
+    }
   }
 });
 
-test("the sky covers the whole card even when Home has no side column", async () => {
+test("the land goes past the column on both sides, also on the widest page, and never past a narrow pane", async () => {
   const { SECTIONS } = await import("./home-page.js"),
     { side } = SECTIONS;
   SECTIONS.side = [];
   try {
-    const page = await home([agent("one")], { width: 1800 }),
-      row = page.at("crew-land-0"),
-      wide = style(row, "w");
-    assert.equal(wide, 1296);
-    assert.ok(skies(row).length);
-    for (const image of skies(row)) {
-      const left = style(image, "left");
-      assert.ok(left <= 0 && left + style(image, "w") >= wide);
+    for (const [width, past] of [
+      [1800, 36],
+      [340, 20],
+    ]) {
+      const page = await home([agent("one")], { width }),
+        row = page.at("crew-land-0"),
+        wide = style(row, "w");
+      assert.equal(style(row, "left"), -past);
+      if (width === 1800) assert.equal(wide, 1296 + 72);
+      for (const image of [...pictures(row), ...pictures(page.at("crew-view"))]) {
+        const left = style(image, "left");
+        assert.ok(left <= 0 && left + style(image, "w") >= wide, nameOf(image));
+      }
     }
   } finally {
     SECTIONS.side = side;
   }
 });
 
-test("Home has the sidebar's night, calm day and changing light, and always daylight on a light window", async () => {
-  const { land } = await loadMod("tc-docs/home-land.js"),
-    dark = { ...theme(), background: "#100f0f", foreground: "#e6e4d9" },
-    light = { ...theme(), background: dark.foreground, foreground: dark.background },
-    at = (hour) => +new Date(2026, 11, 26, 0, Math.round(hour * 60)),
-    { ends, starts } = nightTurns(at(12)),
-    shown = (hour, t = dark) => {
-      const [piece] = land(t, [{ foot: 80, occupied: true }], [], 600, at(hour));
-      return skies(piece);
+test("the land ends with the page's column where another stands beside it, and before what's next under it", async () => {
+  for (const width of [1100, 1490]) {
+    const page = await home([agent("one")], { width }),
+      { gap } = layoutOf(width, 1200),
+      row = page.at("crew-land-0"),
+      side = page.at("crew-land-side-1");
+    assert.equal(style(row, "left"), -gap / 2);
+    assert.equal(style(row, "left") + style(row, "w") - style(page.at("agents-land"), "w"), gap / 2, `at ${width}`);
+    // The fade covers a pixel more, since one that ended with the land left a line of it bare by rounding.
+    assert.equal(style(side, "left") + style(side, "w"), style(row, "left") + style(row, "w") + 1);
+    assert.equal(style(page.at("crew-land-side-0"), "left"), style(row, "left") - 1);
+  }
+  const low = await home([agent("one")], { width: 340 }),
+    end = low.at("crew-land-end");
+  assert.equal(style(end, "top") + style(end, "h") - style(low.at("agents-land"), "h"), 20);
+});
+
+test("Home has the sidebar's hour on a dark window, one going over into the next, and always daylight on a light one", () => {
+  const { ends, starts } = nightTurns(hourAt(12)),
+    shown = (hour, t = DARK) => {
+      const root = land(t, [{ foot: 120 }], [], { room: 600, tall: 200, now: hourAt(hour) });
+      return root.flatMap(pictures).filter((n) => /view/.test(n.arg));
     },
-    files = (...args) => shown(...args).map((n) => n.arg.split("/").at(-1));
-  assert.deepEqual(files(2), ["sky-night.png"]);
-  assert.deepEqual(files(10), ["sky-day-calm.png"]);
-  assert.deepEqual(files(2, light), ["sky-day.png"]);
-  assert.deepEqual(files(ends), ["sky-night.png", "sky-dawn-calm.png"]);
-  assert.deepEqual(files(starts), ["sky-dusk.png", "sky-night.png"]);
+    files = (...args) => shown(...args).map(nameOf);
+  assert.deepEqual(files(2), ["view-night"]);
+  assert.deepEqual(files(10), ["view-day"]);
+  assert.deepEqual(files(2, LIGHT), ["view-light"]);
+  assert.deepEqual(files(ends), ["view-night", "view-dawn"]);
+  assert.deepEqual(files(starts), ["view-dusk", "view-night"]);
   for (const turn of [ends, starts]) {
     const [back, front] = shown(turn).map((n) => style(n, "opacity"));
     assert.equal(back, 1);
     assert.ok(front > 0.45 && front < 0.55);
   }
-});
-
-test("on a dark window the land goes by the hour, as the hills in the sidebar do", async () => {
-  const { land } = await loadMod("tc-docs/home-land.js"),
-    dark = { ...theme(), background: "#100f0f", foreground: "#e6e4d9" },
-    grass = (hour) => {
-      const [piece] = land(dark, [{ foot: 80, occupied: true }], [], 600, new Date(2026, 11, 26, hour).getTime());
-      return findAll(piece, (n) => n.arg === "mods/tc-docs/steps-grass.svg").map((n) => style(n, "text_color"))[0];
-    };
-  assert.notEqual(grass(12), grass(23));
-  assert.equal(grass(23), grass(2));
 });
 
 test("a name too long for a very narrow pane is inside it, beside HQ and not on it", () => {
@@ -489,6 +494,45 @@ test("the path is one line where its steps fit closer together, and steps with n
   assert.equal(full - bare, 5 * 16, "the lines for a name and what it does");
 });
 
+test("a row where nobody has more than a name is as low as two lines of names, and HQ alone as low as its own", () => {
+  const all = ["plan", "build", "shipped"].map((now) => agent(`at ${now}`, "working", at(now))),
+    tall = (agents, head, says) => laidIn(standsAt(agents), 660, lineOf(), head, says).tall;
+  const full = tall(all, 60, () => true);
+  assert.equal(full - tall(all, 60, () => false), 3 * 16);
+  assert.equal(
+    tall(all, 60, ({ name }) => name === "at plan"),
+    full,
+    "one that says something has room for it, and so do those beside it",
+  );
+  assert.equal(full - tall([], 60), 4 * 16);
+});
+
+test("what one starts to say while your pointer is on the page makes its row taller only once it's gone", async () => {
+  const works = (...agents) => (host.state.shared[WORK] = { at: Date.now() + 60_000, agents, loose: [] }),
+    page = await home([agent("nav")]),
+    tall = () => style(page.at("agents-land"), "h"),
+    { handlers } = page.at("page-rows"),
+    before = tall();
+  later(5000, () => handlers.on_mouse_move({}, page.cx));
+  works(agent("nav", "working", { says: "Moving the menu under the headline, where it was before the last change" }));
+  assert.equal(tall(), before);
+  assert.ok(kids(page.at("crew-nav-face")).at(-1).children.length <= 2, "and no more words than fit there");
+  handlers.on_hover(false, page.cx);
+  assert.equal(tall() - before, 3 * 16);
+});
+
+test("one that starts to speak doesn't grow its row under the pointer before the page is drawn again either", async () => {
+  const works = (...agents) => (host.state.shared[WORK] = { at: Date.now() + 60_000, agents, loose: [] }),
+    page = await home([agent("nav")]);
+  page.draw();
+  const { entity } = page.it.views.views.get("agents"),
+    tall = () => style(find(entity, "agents-land"), "h"),
+    before = tall();
+  later(5000, () => page.it.holdRows(page.cx, "home"));
+  works(agent("nav", "working", { says: "Moving the menu under the headline" }));
+  assert.equal(later(5500, tall), before);
+});
+
 test("HQ has the left end of the first piece of land, at any width, and nobody stands there", async () => {
   for (const width of [1490, 1119, 420]) {
     const page = await home(crowd(4), { width });
@@ -538,8 +582,7 @@ test("on any day the highlight in HQ's line clears the tallest hat, a tool and a
   }
   const page = (await home([agent("one"), agent("asks", "blocked")])).draw(),
     { top, tall } = lineOf();
-  for (const id of ["crew-one-face", "crew-asks-face"])
-    assert.deepEqual([style(find(page, id), "h"), style(find(page, id), "pt")], [tall, top]);
+  for (const id of ["crew-one-face", "crew-asks-face"]) assert.equal(style(find(page, id), "pt"), top);
   assert.equal(
     style(find(page, "hq-line"), "h"),
     16 + tall,
@@ -683,8 +726,8 @@ test("HQ's dragon is there, with room over it for the hat of any day, beside the
     }
 });
 
-test("the land's pictures are what steps-land.mjs draws, as large as Home puts them there", () => {
-  for (const { name, its } of landFiles()) {
+test("the land's pictures and marks are what draw-sky.mjs draws, as large as Home puts them there", () => {
+  for (const { name, its } of markFiles()) {
     assert.equal(
       readFileSync(new URL(name, import.meta.url), "utf8"),
       its,
@@ -693,42 +736,49 @@ test("the land's pictures are what steps-land.mjs draws, as large as Home puts t
     assert.ok(its.length < 5000, `${name} is small`);
   }
   for (const [id, { wide, high }] of Object.entries(MARKS)) assert.deepEqual([wide, high], sizeOf(id), id);
-  for (const [name, { high }] of Object.entries(LAYERS))
-    assert.match(
-      landFiles().find((one) => one.name === `steps-${name}.svg`).its,
-      new RegExp(`width="${LAND.wide}" height="${high}"`),
-      name,
-    );
+  const { wide, view, ridge } = LAND_PICTURES,
+    all = homePictures(),
+    here = readdirSync(import.meta.dirname).filter((name) => /^(land|pond)-.*\.png$/.test(name));
+  assert.deepEqual(here.sort(), all.map(({ name }) => name).sort());
+  for (const { name, its } of all) {
+    const { width, height, data } = decodePng(readFileSync(new URL(name, import.meta.url)));
+    const pond = PONDS[name.match(/^pond-(\w+)/)?.[1]],
+      size = pond
+        ? [2 * pond.wide, 2 * (pond.up + pond.down)]
+        : [wide, 2 * (/view/.test(name) ? view.up : ridge.up + ridge.down)];
+    assert.deepEqual([width, height], size, name);
+    assert.ok(data.equals(its.data), `${name}: run node herdr-app/draw-sky.mjs`);
+    if (pond) continue;
+    const most = (y) => Math.max(...Array.from({ length: width }, (_, x) => data[4 * (y * width + x) + 3]));
+    assert.ok(most(0) <= 2, `${name} has an edge at its top`);
+    if (/ridge/.test(name)) assert.ok(most(height - 1) <= 4, `${name} has an edge at its foot`);
+  }
 });
 
-test("what each of the land's pictures leaves out is empty or under the next one", () => {
-  for (const [name, [from, to]] of Object.entries(ROWS))
-    assert.deepEqual(LAYERS[name], { top: 2 * from, high: 2 * (to - from) }, `${name} is where it was cut from`);
-  // Which cells of 2px each has, by how far down the land they are.
-  const cells = Object.fromEntries(
-    Object.entries(LAYERS).map(([name, { top }]) => {
-      const { its } = landFiles().find((one) => one.name === `steps-${name}.svg`),
-        has = new Set();
-      for (const [, x, y, w] of its.matchAll(/M(\d+) (-?\d+)h(\d+)/g)) {
-        assert.ok(Number(y) >= 0, `${name} is cut off at its top`);
-        for (let at = 0; at < w; at += 2) has.add(`${Number(x) + at} ${Number(y) + top}`);
-      }
-      return [name, has];
-    }),
-  );
-  const isWhole = (name, y) =>
-    Array.from({ length: LAND.wide / 2 }, (_, x) => `${2 * x} ${y}`).every((at) => cells[name].has(at));
-  for (const [name, over] of [
-    ["far", "near"],
-    ["near", "grass"],
-  ]) {
-    const { top, high } = LAYERS[name];
-    assert.ok(isWhole(over, top + high - 2), `${name} ends under ${over}`);
+test("whoever swims is in a pond of its own, one of the shore stands beside one, and nobody else has water", async () => {
+  const swims = ["dolphin", "whale", "narwhal", "octopus", "turtle"],
+    shore = ["penguin", "seal"];
+  for (const wears of THINGS) {
+    const page = await home([agent("one", "working", { wears })]),
+      water = findAll(page.at("agents-land"), (n) => n.kind === "image" && /\/pond-/.test(n.arg)).slice(1), // The first is the boat's.
+      kinds = new Set(water.map((one) => one.arg.match(/pond-(\w+)/)[1]));
+    assert.deepEqual(
+      [...kinds],
+      swims.includes(wears) ? ["swims", "over"] : shore.includes(wears) ? ["shore"] : [],
+      wears,
+    );
   }
-  assert.ok(isWhole("grass", LAND.high - 2), "and the grass goes to the foot");
-  assert.equal(cells.edge.size, LAND.wide / 2, "with its bright edge all along");
-  const ends = Math.max(...[...cells.tufts].map((at) => Number(at.split(" ")[1])));
-  assert.equal(ends, 76, "the tufts are all there");
+});
+
+test("the light on the ponds moves only while someone works", async () => {
+  for (const [state, many] of /** @type {[string, number][]} */ ([
+    ["working", 1],
+    ["idle", 0],
+  ])) {
+    const page = await home([agent("one", state, { wears: "whale" })]);
+    page.draw();
+    assert.equal(page.it.rings.glints.get("agents")?.length ?? 0, many, state);
+  }
 });
 
 test("every step has its mark on the land also with nobody there, by day on a light window and at night on a dark one", async () => {

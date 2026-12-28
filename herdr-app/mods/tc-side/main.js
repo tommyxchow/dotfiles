@@ -60,7 +60,7 @@ import {
 import { FinishedCard } from "./finished.js";
 import { HomeShare, MarkShare, docsShown } from "./home.js";
 import { Presses, SHAKES } from "./shared/edges.js";
-import { CHANGED, changedDot, changesNow, railChange, forgetChange } from "./shared/changed.js";
+import { CHANGED, changeOn, changedDot, changesNow, railChange, forgetChange } from "./shared/changed.js";
 import { projectsIn } from "./projects.js";
 import { SHOWN as DOC_SHOWN } from "./shared/doc-tab.js";
 import { SHOWS, shownPages } from "./shared/pages.js";
@@ -180,6 +180,23 @@ const WRITE = "a write";
 // The ring of a pick being worked on, in the column of its row's mark: past the list's 8px and the row's, and centered in the mark's 14.
 const pickRing = (t, { y }) =>
   div().absolute().left(17).top(y).h(LINE_PX).flex().items_center().child(stateMark(t, "working"));
+
+// What stands for the agents with none to list.
+const noAgents = (t) =>
+  div()
+    .mt(4)
+    .py(5)
+    .pl(8 + COLUMN)
+    .pr(8)
+    .line_height("18px")
+    .text_color(t.dim)
+    .map(
+      tipOn(t, "agents-block", {
+        title: "One that runs can be missing here",
+        under: "Older versions, and agents inside tmux, may not say they're running",
+      }),
+    )
+    .child(pretty("No agents to show yet. Each one you start shows here."));
 
 export default class SheetSide extends View {
   init(options, cx) {
@@ -1074,7 +1091,8 @@ export default class SheetSide extends View {
       most = split.spacesMost();
     const cell = this.rail.render(t, {
       counts: agents.counts(at),
-      face: agents.face(t, at),
+      // With no agents at all, what's new of them still needs a mark for its dot.
+      face: agents.face(t, at) ?? (changeOn("agents") ? icon(SECTION_ICONS.agents, GLYPH).text_color(t.muted) : null),
       holding: Boolean(shared(HOLDING)) && at.list.some((a) => agents.isHq(a)),
       cells: sections.cells(),
       list: (id, width) => (id === AGENTS ? this.agentsCard(t, at) : sections.inCard(t, id, width)),
@@ -1130,7 +1148,8 @@ export default class SheetSide extends View {
 
   // All the agents, under the open sidebar's heading with its sort button.
   agentsCard(t, at) {
-    const rows = this.agents.rows(t, at);
+    const its = this.agents.rows(t, at),
+      rows = its.length ? its : [noAgents(t)];
     return {
       top: this.heading(t, this.agentsTitle(t), canGroup() ? this.sort(t, !at.ordered.length) : null, null),
       rows,
@@ -1231,7 +1250,10 @@ export default class SheetSide extends View {
   }
   // `lap` names each piece of it in the log (`laps` in stalls.js).
   agentList(t, width, cx, lap) {
-    if (this.wasRail) this.sections.cameAt = Date.now();
+    if (this.wasRail) {
+      this.sections.cameAt = Date.now();
+      for (const { cards } of [this.agents, this.sections]) cards.sweeps();
+    }
     this.wasRail = false;
     this.agents.width = width;
     this.agents.scrolled = this.top.turned;
@@ -1394,26 +1416,7 @@ export default class SheetSide extends View {
                             // its 28px, so the first line centers where that header's text would, wrapped or not.
                             .children(
                               this.motion.folded("agents", !folded, () =>
-                                empty && !loading()
-                                  ? [
-                                      div()
-                                        .mt(4)
-                                        .py(5)
-                                        .pl(8 + COLUMN)
-                                        .pr(8)
-                                        .line_height("18px")
-                                        .text_color(t.dim)
-                                        .map(
-                                          tipOn(t, "agents-block", {
-                                            title: "One that runs can be missing here",
-                                            under:
-                                              "Older versions, and agents inside tmux, may not say they're running",
-                                          }),
-                                        )
-                                        .child(pretty("No agents to show yet. Each one you start shows here.")),
-                                      rowsEnd("agents"),
-                                    ]
-                                  : rows,
+                                empty && !loading() ? [noAgents(t), rowsEnd("agents")] : rows,
                               ),
                             )
                             .map(

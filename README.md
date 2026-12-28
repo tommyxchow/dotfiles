@@ -229,7 +229,7 @@ what a session must not change about them.
 
 | Event | Script | What it does | Test |
 |---|---|---|---|
-| `PreToolUse`, Bash and PowerShell | `.claude/hooks/guards.sh` | Reads the command once and starts only the guards below whose words are in it, so an ordinary command starts none. | `stdin.test.mjs` |
+| `PreToolUse`, Bash and PowerShell | `.claude/hooks/guards.sh` | Reads the command once and starts only the guards below whose words are in it, so an ordinary command starts none. A guard that fails partway blocks the command, and so does one that arrives cut off. | `stdin.test.mjs` |
 | through `guards.sh`, Bash | `.claude/hooks/shell-parse-guard.sh` | Parses the command with `zsh -n` under Claude Code's shell options and blocks one that doesn't parse. With no zsh, as on Windows, or a Claude Code shell other than zsh, it lets everything run, so it only works on a Mac; a `bash -n` branch for Git Bash is a follow-up with no replay behind it yet. | `shell-parse-guard.test.sh` |
 | through `guards.sh`, Bash | `.claude/hooks/rm-guard.sh` | Blocks a delete Claude Code would stop at a permission prompt even in auto mode, like `$DIR/*`, `$DIR/{a,b}`, `$DIR/$name`, a bare `*`, or `old/*` after a `cd`, and says how to write it. `rm-guard.ask.mjs` tries its cases on the installed Claude Code. It also blocks a command holding `$${` or `$$(` where Claude Code can't read it and would ask. | `rm-guard.test.sh` |
 | through `guards.sh` | `.claude/hooks/package-guard.sh` | Blocks a bare command of another package manager where the nearest lockfile is Bun's or pnpm's, names the right one, and allows `npm view`. The global package manager line keeps the rule in words for OpenCode, which runs no such hook. | `package-guard.test.sh` |

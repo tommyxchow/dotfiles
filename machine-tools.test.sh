@@ -34,9 +34,9 @@ refute() {
   fi
 }
 
-expect windows "  WARN  jq is missing (needed): the guard hooks let commands through, merge-guard asks on every merge, and the statusline and hq scripts break; run winget install --id jqlang.jq -e" \
+expect windows "  WARN  jq is missing (needed): the guard hooks block every command they check, merge-guard asks on every merge, and the statusline and hq scripts break; run winget install --id jqlang.jq -e" \
   "a missing needed tool gives its winget line on Windows"
-expect macos "  WARN  jq is missing (needed): the guard hooks let commands through, merge-guard asks on every merge, and the statusline and hq scripts break; run brew install jq" \
+expect macos "  WARN  jq is missing (needed): the guard hooks block every command they check, merge-guard asks on every merge, and the statusline and hq scripts break; run brew install jq" \
   "a missing needed tool gives its Homebrew line on macOS"
 expect windows "  NOTE  ffmpeg is missing (optional): uat walkthrough videos come out bigger and skip the black and frozen frame checks; run winget install --id Gyan.FFmpeg -e" \
   "a missing optional tool is a NOTE on Windows"

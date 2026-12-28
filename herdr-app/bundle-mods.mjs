@@ -17,6 +17,7 @@ import { PIECES, cut, turning } from "./pieces.mjs";
 
 // What Herdr itself starts of a panel: the panel, and what opens a file pressed in a terminal, which some have.
 const STARTS = ["main.js", "link.js"];
+const timing = import.meta.main && process.argv[2] === "--here";
 // What one copy of a panel may hand on to the next as it is (shared/carry-on.js): its code is the same as long as all these are, with all
 // they import but what's `apart`.
 const SAME = {
@@ -66,14 +67,22 @@ async function bundle(entry, find, define = {}, apart = []) {
     plugins: [
       {
         name: "shared",
-        setup: (build) =>
+        setup: (build) => {
+          // These stand in for Herdr in the timing window. Bundling their `export *` adds helpers before the
+          // first file, so cut() would fall back to reloading the entire panel on every update.
+          if (timing)
+            build.onResolve({ filter: /^\.{1,2}\/stress-(herdr|kit)\.js$/ }, ({ path }) => ({
+              path: `./${basename(path)}`,
+              external: true,
+            }));
           build.onResolve({ filter: /^\.\/(?:shared\/)?[^/]+\.js$/ }, ({ path, importer }) => {
             const [, own, name] = /^\.\/(shared\/)?(.+)$/.exec(path);
             if (!own && !/[\\/]shared[\\/][^\\/]+$/.test(importer)) return; // One shared file asks for another beside it.
             return apart.includes(`shared/${name}`)
               ? { path: `./shared/${name}`, external: true }
               : { path: find(name) };
-          }),
+          });
+        },
       },
     ],
   });
@@ -145,12 +154,13 @@ export function besides(mods, names, find) {
 }
 
 // For stress.mjs: each of these files in place, with a panel's folder as it is once installed.
-if (import.meta.main && process.argv[2] === "--here") {
+if (timing) {
   const files = process.argv.slice(3).map((file) => resolve(file)),
     findFor = (file) => (name) => join(dirname(file), "shared", name),
     docs = files.find((file) => basename(dirname(file)) === "tc-docs") ?? files[0],
     define = await sameCode(dirname(docs), findFor(docs)),
     said = await Promise.all(files.map((file) => panelFiles(basename(dirname(file)), file, findFor(file), define)));
+  for (const { says } of said) if (says) console.error(says);
   await Promise.all(
     said.flatMap(({ files: its }, i) =>
       Object.entries(its).map(([name, text]) =>

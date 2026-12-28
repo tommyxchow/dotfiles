@@ -162,9 +162,10 @@ import { bare, ownTitle } from "../herdr-app/shared/titles.js";
 import { sentences } from "../herdr-app/shared/gist.js";
 import { shippedIn } from "../herdr-app/shared/shipped.js";
 import { headlineDue, headlineOf, holds, storiesOf, wordsOn } from "../herdr-app/shared/stories.js";
-import { AWAY, awayIn, frontIn, sleptIn, withFront } from "../herdr-app/shared/today-front.js";
+import { AWAY, OPENED_AWAY, awayIn, frontIn, sleptIn, withFront } from "../herdr-app/shared/today-front.js";
 import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-side/summary.mjs";
 import { FIND_KINDS, asFound, find, inDocs, inLog, isKind, lineOf } from "./activity-find.mjs";
+import { replaceFile } from "./replace-file.mjs";
 import {
   PAGE,
   TooMuch,
@@ -731,7 +732,7 @@ function lane(args) {
   // Read once it's this one's turn, or a move by another command in between would be lost.
   const move = () => {
     fs.writeFileSync(`${file}.new`, `${JSON.stringify(movedTo(ownLanesWhole(), project, name), null, 2)}\n`);
-    fs.renameSync(`${file}.new`, file); // Whole or not at all, for who reads it meanwhile.
+    replaceFile(`${file}.new`, file);
   };
   alone(`${file}.lock`, move, { what: LANES_FILE });
   console.log(`${project} is in ${name} now`);
@@ -1849,10 +1850,11 @@ function writeToday(now, words = null) {
     const starts = !was || isPast(its),
       isBefore = isPast(its) && day < theDay(now),
       page = starts ? filled(back, facts, now) : filled(was, facts, now, saved),
-      // What was written at night for the morning is read then, though the day it was written in is over.
-      kept = isBefore ? keepNight(page, was, { now, saved }) : page,
-      written = words === null ? kept : withWords(kept, words),
-      wrote = wroteIn(written, was, now, saved),
+      next = words === null ? page : withWords(page, words),
+      catchUp = isBefore || (!starts && words !== null),
+      opened = catchUp && sharedNote(OPENED_AWAY),
+      written = catchUp ? keepNight(next, was, { now, saved, words, opened }) : next,
+      wrote = wroteIn(written, was, now, saved, opened),
       // The day before leaves its headline and its picture as its page gives way to this one, and they stay for as long as this one does.
       before = isBefore
         ? beforeFrom(was, frontIn(was), day, headOf(was)?.title)
@@ -1868,7 +1870,7 @@ function writeToday(now, words = null) {
     if (text !== was) {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(`${file}.new`, text);
-      fs.renameSync(`${file}.new`, file);
+      replaceFile(`${file}.new`, file);
     }
     return text;
   });

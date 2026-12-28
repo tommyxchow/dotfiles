@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { landingOf, partsOf } from "../herdr-app/shared/ship-times.js";
 import { allEntries } from "./activity.mjs";
+import { replaceFile } from "./replace-file.mjs";
 import { waitedDays } from "./waits.mjs";
 
 const MINUTE = 60_000,
@@ -161,7 +162,7 @@ const read = (file, none) => {
 const write = (file, value) => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(`${file}.${process.pid}`, JSON.stringify(value));
-  fs.renameSync(`${file}.${process.pid}`, file);
+  replaceFile(`${file}.${process.pid}`, file);
 };
 const monthOf = (at) => {
   const d = new Date(at);

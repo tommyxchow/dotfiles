@@ -3,7 +3,6 @@
 // It's all in cells, from the middle and from the bottom up.
 
 import { SKY } from "./town-sky.js";
-import { chance } from "./town.js";
 
 // The light of each hour. The sky from its top to where it ends, what the sun or the moon lights and what it doesn't, how much of its own color a
 // thing loses, what far things fade into, the fog and the sea. Then which side is in the `shades`, of a hill's left and right flank, the thin edge of light along

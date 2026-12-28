@@ -28,7 +28,7 @@ import { readForCard } from "./next.js";
 import { idsOf, isDue, isKept, keepOld, loadOld, newId, oldPieces, tidyOld } from "./old-texts.js";
 import { askOf, questionsIn } from "./questions.js";
 import { recallQuestions } from "./shared/questions.js";
-import { copyLong, forgetSaved, savedDocs, saveOne, stampOf } from "./saved-docs.js";
+import { copyLong, forgetSaved, savedDocs, saveOne, shareBody, stampOf } from "./saved-docs.js";
 import { isAllOnWay, isAtRest } from "./answers.js";
 import { restsNow } from "./shared/at-rest.js";
 import { ANSWERS, MOVED, answersTo, askedAt, keepAnswers, keyNow } from "./shared/doc-answers.js";
@@ -322,7 +322,7 @@ async function readDocs(wait, busy) {
     return saved;
   };
   // They come in the order they're asked for, and the texts are many.
-  /** @type {[Promise<Map<string, { text: string, stamp: string, docAt: (where: object) => object }>> | null, ReturnType<typeof listing>, Promise<void>]} */
+  /** @type {[Promise<Map<string, { text: string, stamp: string, docAt: (where: object, source: string) => object }>> | null, ReturnType<typeof listing>, Promise<void>]} */
   const underWay = [first ? before() : null, listing(folders()), loadLines()],
     early = first ? askEarly(each) : new Map(),
     [saved, { files, sure }] = await Promise.all(underWay);
@@ -371,7 +371,9 @@ async function readDocs(wait, busy) {
       };
       const had = saved?.get(path)?.text === text && !same() ? saved.get(path) : null,
         where = { path, key: keyOf(path), task: taskOf(path, slash(home())), at, size };
-      const doc = had ? had.docAt(where) : { ...(same() ?? (await readInSteps(path, text, rest))), ...where };
+      const doc = had
+        ? had.docAt(where, text)
+        : shareBody({ ...(same() ?? (await readInSteps(path, text, rest))), ...where }, text);
       const now = parsed.get(path);
       if (now?.text === text && now.doc.at === at && now.doc.size === size) {
         now.from = Math.max(now.from, from);

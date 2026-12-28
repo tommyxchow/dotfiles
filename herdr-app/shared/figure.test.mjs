@@ -1,6 +1,6 @@
 // Tests for figure.js. Run: node --test herdr-app/shared/figure.test.mjs
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { test } from "node:test";
 import { findAll, loadMod, theme } from "../test/fake-host.mjs";
 
@@ -12,7 +12,6 @@ const { CHARACTERS, asleep, bodyOf, overhead, poseOf, reaches, reporterOf, signA
   { appIcon } = await import("./app-icon.js"),
   { character } = await loadMod("tc-docs/characters.js"),
   { drawnAs, figure } = await loadMod("tc-side/town-crew.js");
-const read = (name) => readFileSync(new URL(`../mods/tc-docs/${name}.svg`, import.meta.url), "utf8");
 const filesOf = (el) =>
   findAll({ children: [el] }, (n) => n.arg)
     .map(({ arg }) => /([\w-]+)\.svg$/.exec(arg)?.[1])
@@ -116,19 +115,8 @@ test("a line of them has room for the tallest at work, with the hat of any day",
   assert.ok(stillOf("whale") === "spouts");
 });
 
-test("the sign of one that needs you is clear of an animal's tail, and of an arm that waves", () => {
-  const LEFT = -3, // Where an animal's drawing starts in its square,
-    MARK = 12, // how wide the sign is,
-    ROWS = [10, 22]; // and which of the drawing's px it stands beside.
-  for (const wears of THINGS) {
-    const boxes = [...read(`animal-${wears}-calls`).matchAll(/<path fill="#\w+" d="([^"]+)"/g)].flatMap(([, d]) =>
-        [...d.matchAll(/M(\d+) (\d+)H\d+V(\d+)/g)].map((one) => one.slice(1).map(Number)),
-      ),
-      starts = Math.min(...boxes.filter(([, top, foot]) => foot > ROWS[0] && top < ROWS[1]).map(([x]) => x)),
-      gap = LEFT + starts - (signAt(bodyOf({ wears })) + MARK);
-    // One that lies low has it no further in than this, or it would stand over its back.
-    assert.ok(gap === 3 || (starts > 6 && gap > 3), `${wears}: ${gap}`);
-  }
+// An animal's is held clear of it in drawings-there.test.mjs.
+test("the sign of one that needs you is clear of a program's arm that waves", () => {
   const plain = bodyOf({ app: { icon: "icons/claude.svg" } });
   assert.ok(signAt(plain, true) < signAt(plain));
 });

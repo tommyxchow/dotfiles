@@ -11,6 +11,7 @@ import { failureIn, isDismissed, whoHas } from "./shared/failures.js";
 import { FIX_PX, FIX_TALL, failureLine, failureMenu, rowButton } from "./shared/failure-view.js";
 import { tipOn } from "./shared/tip.js";
 import { LINE_PAD, WORDS, heading, line, placeIn, placePx, pressable, rows, section, spreadOut } from "./home-parts.js";
+import { ASK_MARK as MARK, ASK_WORDS as WORDS_AT } from "./home-style.js";
 
 const isPush = ({ id }) => id.startsWith("failed-");
 
@@ -35,7 +36,7 @@ export function wrong(view) {
     ); // One that's over waits for the pointer to go.
   if (!open.length) return null;
   const shown = open.slice(0, 3),
-    room = view.at.main - 14 - 10,
+    room = view.at.main,
     sizes = [];
   const words = shown.map((entry) => {
     const at = day(entry.at),
@@ -45,6 +46,8 @@ export function wrong(view) {
       { first: lines, cut } = linesOf(entry.title, "", TEXT, free, 2);
     sizes.push({
       mark: true,
+      inset: -WORDS_AT,
+      gap: WORDS_AT - MARK,
       lines: lines.map((words) => drawnPx(words, TEXT)),
       end: drawnPx(at, TEXT) + placePx(entry),
       up: LINE_PAD,
@@ -62,17 +65,26 @@ export function wrong(view) {
       heading(t, "wrong", "Went wrong", open.length, { says: "See all", go: () => openActivity("wrong") }),
       rows(
         LINE_PAD,
+        // Their marks stand in the margin, as those of your requests do, so the words start under the heading.
         ...words.map(({ entry, at, failure, lines, cut }) => {
           const id = `wrong-${entry.id}`;
-          const row = pressable(t, id, h_flex().py(LINE_PAD).gap(10).items_start(), () =>
-            openActivity(`wrong/${entry.id}`),
+          const row = pressable(
+            t,
+            id,
+            h_flex()
+              .py(LINE_PAD)
+              .gap(WORDS_AT - MARK)
+              .items_start(),
+            () => openActivity(`wrong/${entry.id}`),
           )
             .map(tipOn(t, id, cut ? entry.title : null))
             .child(h_flex().h(WORDS).flex_none().items_center().child(kindIcon(t, "wrong")))
             .child(spreadOut(lines).flex_1().text_color(t.foreground))
             .children(placeIn(t, entry).map((el) => el.line_height(`${WORDS}px`)))
             .child(div().flex_none().line_height(`${WORDS}px`).text_color(t.dim).child(at));
-          return failure ? withFix(t, id, row, failure) : row;
+          return v_flex()
+            .ml(-WORDS_AT)
+            .child(failure ? withFix(t, id, row, failure) : row);
         }),
       ),
     );
@@ -84,7 +96,7 @@ const withFix = (t, id, row, failure) =>
     .child(row)
     .child(
       h_flex()
-        .pl(14 + 10)
+        .pl(WORDS_AT)
         .gap(8)
         .items_center()
         .child(

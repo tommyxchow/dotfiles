@@ -11,11 +11,15 @@ The two pages about today: what each section is and which file draws it. A page 
   `commits.mjs` reads your commits by day and repo, and `home-grid.js` turns them into the weeks of squares.
   An agent's card, on the Agents page, says
   what it's for, what it's doing, what it finished last and its step, and is as tall as that takes or as the one beside it. Its animal
-  does its move twice as it comes to a step, and then holds still (`characters.js`). Home has each agent once: `home-hq.js` stands them on a small piece of the sidebar's hills, the five steps as places along it,
+  does its move twice as it comes to a step, and then holds still (`characters.js`). Home has each agent once: `home-hq.js` stands them in a landscape like the sidebar's hills, the five steps as places along it,
   with every session at the step its work is at and what it's doing under its name, HQ at the left end, what's ready but not pushed under "To ship", and those with no known steps under "Other".
   Each step has a mark of its own on the land, a plan on a board, a house's frame, a lookout, a gate, crates and a boat, so one with nobody is still a place and not an empty line. They stand the way
-  that's least tall (`laidIn`): beside each other, in rows, or wrapped like words on a second piece of land. The land is pictures (`home-land.js`), drawn by `steps-land.mjs` through
-  `node herdr-app/draw-sky.mjs`. Each row with someone on it, even HQ alone, gets a sky behind the hills, both together and By project.
+  that's least tall (`laidIn`): beside each other, in rows, or wrapped like words. All of it is one landscape with no box around it (`home-land.js`): the first row has the sky, the firs and the water behind it, and each row
+  is a ridge with the names on the ground under it, which goes all the way into the page's own color before the next: ground of one tone behind the words was a gray card again. It comes out of the page at its top and sides, and in a narrow pane it goes from edge to edge.
+  A row nobody speaks in is as low as its names, and one with nobody lower still (`tallOf`). A press on the land goes to HQ.
+  Whoever swims is in a pond of its own, with its body behind the water's near half, and a seal or a penguin stands beside one (`ponds` in `home-land.js`). The light on them moves only while someone works, and is drawn
+  over the page's parts like its rings (`glint` in `home-rings.js`), where it costs next to nothing.
+  The land is pictures, drawn by `land-pictures.mjs` and `steps-land.mjs` through `node herdr-app/draw-sky.mjs` with the colors the sidebar's hills have, darker by day, since words lie on it.
   A light window always shows day. A dark one follows the sidebar through dawn, day, dusk and night (`shared/sky.js`) on Home's usual minute update.
   The stars are part of the picture, so they stand still.
   A session in the cloud stands there too, on the step its note says, with the cloud after its name (`home-cloud.js`). One with no note is only counted beside the heading, "2 more in the cloud, no step yet",
@@ -35,6 +39,7 @@ The two pages about today: what each section is and which file draws it. A page 
   limit past it, `tc-docs.budget=250` a week's, and `tc-docs.budget=0` clears it. The spending comes from `token-spend --json`,
   so it's this computer's Claude Code at list prices, and its pace counts Monday to Friday. `home-facts.js` still counts it while a page is on screen, for the ring.
   `shared/usage.js` works out how each bar stands and what it says.
+  Every list's words start under its heading, with the mark of a line out in the margin (`ASK_WORDS` in `home-style.js`).
   Your requests leaves out one a card at the top asks already: the Inbox says which those are (`carded` in `inbox.js`), so the headline's number and the list go by one answer. What's left of that number is under "Also needs you" there, and with no card at the top under "Needs you" (`needsName` in `asked-one.js`). The rest that need you are rows there too (`request-rows.js`), and what you settle in either place goes through `shared/asked-settled.js`, so both show it at once with the same Undo.
   What you picked keeps a line in the Inbox and on Home while its work runs. `shared/picked.js` says how that's known and when the line goes, `shared/pick-rows.js` draws it, and the Inbox alone works it out (`picks.js`) and tells Home. A pick or a request counts as being
   worked on only while its session is at work, here or in the cloud (`shared/at-work.js`), and stays so for three minutes after its last turn, so none hops between two lines. The others are "waiting their turn". One a push named by number and letter, like "456a", is done whatever its request's mark says, and so is one whose next step is yours. One that waits for something says "Parked" with what (`standsAt`).

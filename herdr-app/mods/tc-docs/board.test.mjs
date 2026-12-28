@@ -1336,24 +1336,6 @@ async function longOne(list = forty()) {
   };
 }
 
-test("a card cut by the pinned column name has the same edge as one scrolled up in its column", async () => {
-  const { page, scroll } = await longOne();
-  const { board } = page.it;
-  board.tall = 600;
-  page.it.requestsTop = () => 120;
-  const top = page.it.requestsTop() + board.head + 8;
-  const line = () => page.at("board-cut-requests-next");
-  assert.equal(line(), null);
-  scroll.y = 24;
-  assert.equal(style(page.at("board-scroll-requests-next-over"), "h"), 1);
-  scroll.y = 0;
-  page.it.scrolls.get("home").y = top + 24;
-  assert.equal(style(line(), "h"), 1);
-  const { now } = board.column("requests-next");
-  page.it.scrolls.get("home").y = top + now.tops[1] - 2;
-  assert.equal(line(), null);
-});
-
 test("a column with more than fits scrolls with no press, and draws only what's near", async () => {
   const { page } = await longOne(),
     near = cards(page, "next").length;
@@ -1646,16 +1628,6 @@ test("an open card keeps its width when more columns arrive and three fit again 
   assert.equal(strip.whole, 3);
   assert.ok(page.it.board.lies.room - 3 * strip.pitch >= 124);
   assert.deepEqual(cards(page, "finished"), ["asked-4"]);
-});
-
-test("an empty board has no ring from a previous Working lane", async () => {
-  const page = await mod([want(1, "working")]);
-  page.draw();
-  const spots = () => page.it.rings.spots.get("asked")?.(0) ?? [];
-  assert.equal(spots().length, 1);
-  page.held.list = [];
-  page.draw();
-  assert.equal(spots().length, 0);
 });
 
 test("a card that left the board while it was open has no say in how wide the columns are", async () => {

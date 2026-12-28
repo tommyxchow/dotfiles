@@ -28,6 +28,8 @@ if [ -f "$FAKE_GH/bodies/$pr.fail" ]; then
   exit 1
 fi
 cat "$FAKE_GH/bodies/$pr"
+# As gh does when asked for its own last line, which .cut stands in for a body without.
+[ -f "$FAKE_GH/bodies/$pr.cut" ] || echo 'merge-guard: end of body'
 EOF
 chmod +x "$tmp/bin/gh"
 export FAKE_GH="$tmp" PATH="$tmp/bin:$PATH"
@@ -54,7 +56,8 @@ body 6 '**Data load**
 Load the seed file.'
 body current '# Migration notes'
 body 7 'clean'
-touch "$tmp/bodies/8.fail" "$tmp/bodies/9.slow"
+touch "$tmp/bodies/8.fail" "$tmp/bodies/9.slow" "$tmp/bodies/10" "$tmp/bodies/11.cut"
+body 11 'clean so far'
 body 9 '## Migration'
 
 # run <command> [folder]: prints the guard's stdout, and its exit code last.
@@ -154,6 +157,8 @@ TOOL=PowerShell expect_ask 'gh pr merge 1 --squash'           '## Migration'    
 TOOL=PowerShell expect_quiet 'gh pr merge 7 --squash'         "PowerShell: a clean body runs"
 expect_quiet 'gh pr merge 2 --squash'                        "headings in fences and words in prose don't count"
 expect_quiet 'gh pr merge 7 --squash'                        "a clean body runs"
+expect_quiet 'gh pr merge 10 --squash'                       "an empty body runs"
+expect_refusal 'gh pr merge 11 --squash' 'to the end'        "a body that was cut off is refused"
 expect_ask 'gh pr -R someone/app merge 1 --squash'           '## Migration'             "a --repo before the word merge asks"
 expect_ask 'gh pr --repo=someone/app merge 1'                '## Migration'             "--repo= before the word merge asks"
 expect_ask 'gh api -X PUT repos/someone/app/pulls/1/merge'   '## Migration'             "a merge through gh api asks"
@@ -247,6 +252,7 @@ printf '#!%s\nwhile IFS= read -r line || [ -n "$line" ]; do printf "%%s\\n" "$li
 chmod +x "$tmp/no-jq/cat"
 no_jq() { jq -n --arg command "$1" '{tool_name: "Bash", tool_input: {command: $command}}' | PATH="$tmp/no-jq" "$BASH" "$guard" 2>&1; }
 case "$(no_jq 'gh pr merge 7')" in *"jq isn't installed"*) ;; *) echo "FAIL  without jq, a PR merge is asked about: $(no_jq 'gh pr merge 7')"; failed=1 ;; esac
+case "$(no_jq 'gh pr -R o/r merge 7')" in *"jq isn't installed"*) ;; *) echo "FAIL  without jq, a merge with a repo before the word is asked about"; failed=1 ;; esac
 [ -z "$(no_jq 'git merge highlight-merge')" ] || { echo "FAIL  without jq, a git merge is left alone: $(no_jq 'git merge highlight-merge')"; failed=1; }
 
 # Input it can't read is the agent's to write again, and only when it looks like a PR merge.
@@ -264,6 +270,7 @@ expect_view 'cd sub && cd - && gh pr merge 7'                  '/repo/sub ::'   
 expect_view 'gh pr merge 7 && cd sub'                         '/repo ::'                  "a cd after the merge doesn't count"
 expect_view '(cd sub) && gh pr merge 7'                       '/repo ::'                  "a cd inside a subshell ends with it"
 expect_view "cd \"$tmp/repo/other\" && gh pr merge 7"         '/repo/other ::'            "an absolute cd is followed"
+case "$(run 'gh pr merge 7' "$tmp/nowhere")" in *'"deny"'*) ;; *) echo "FAIL  a merge from a folder that isn't there is refused, not read from another"; failed=1 ;; esac
 expect_view 'cd missing && gh pr merge 7'                     '/repo ::'                  "a cd to a folder that isn't there falls back to the session's"
 expect_view "bash -c 'cd sub && gh pr merge 7'"               '/repo/sub ::'              "a cd inside bash -c is followed"
 expect_view 'cd sub && gh pr merge 7 && cd ../other && gh pr merge 1' '/repo/other :: pr view 1' "each merge reads its own folder"

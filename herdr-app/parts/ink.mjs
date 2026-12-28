@@ -186,10 +186,10 @@ const median = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length 
 const isGlow = ({ kind, says }) => kind === "icon" && /\/(light-\w+-\w+|bead)\.svg$/.test(says),
   isTurning = ({ says }) => /\/(spinner|ring)\.svg$/.test(says),
   // An animal bigger than the words' own stands on a line of its own, as the hills behind the steps do.
-  isScene = ({ says }) => /\/(animal-[a-z]+-[a-z]+|steps-[a-z]+)\.svg$/.test(says);
+  isScene = ({ says }) => /\/(animal-[a-z]+-[a-z]+|steps-[a-z-]+)\.svg$/.test(says);
 
 // The hills behind the steps, in front of which a step has its name.
-const isFar = ({ says }) => /\/steps-far\.svg$/.test(says);
+const isFar = ({ says }) => /\/land-[a-z]+-[a-z]+\.png$/.test(says);
 
 // A doc's code, and its colors: the same words laid over it, each line set in by spaces. So much of that mixes that there it can come out as
 // anything, and nothing over it is told.

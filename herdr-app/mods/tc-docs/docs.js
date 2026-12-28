@@ -24,7 +24,7 @@ import { quotedIn, tldrOf, unquoted } from "./tldr.js";
 import { askedAt } from "./shared/doc-answers.js";
 import { newReplies } from "./shared/doc-comments.js";
 import { DOC_FOLDERS, isToday } from "./shared/docs-page.js";
-import { frontIn } from "./shared/today-front.js";
+import { blankFront, frontIn } from "./shared/today-front.js";
 import { day } from "./shared/format.js";
 import { BARE_ASK, SAYS, paragraphEnd, verdictAt } from "./shared/verdict.js";
 
@@ -143,12 +143,14 @@ export function parseDoc(...args) {
 // The same in parts, so a very long doc can be read over a few steps (store.js).
 export function* readingDoc(file, text, year) {
   const { front, source } = splitFront(text),
+    kept = frontIn(source),
+    // The hidden page's closing mark mustn't close a quoted opening mark in the news above it.
+    wordsOfPage = kept ? blankFront(source) : source,
     charts = new Map(),
-    lines = withoutComments(source.split("\n"), undefined, (line, i) => {
+    lines = withoutComments(wordsOfPage.split("\n"), undefined, (line, i) => {
       const note = chartNote(line);
       if (note) charts.set(i + 1, note);
     });
-  const kept = frontIn(source);
   yield;
   let title = null,
     titled = null, // With its quote marks as they're drawn, when only its Markdown can tell which are in code.

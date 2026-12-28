@@ -238,7 +238,7 @@ test("the sidebar's panel, the panes beside it and a picture over one start and 
   globalThis.window.paint_path = paint_path;
   showFile({ file: "/a.png" });
   const [, overlay] = host.ran.findLast(([name]) => name === "openOverlay");
-  assert.deepEqual([overlay.at.y, overlay.at.y + overlay.height], [starts, ends]);
+  assert.deepEqual([overlay.at.y, overlay.at.y + overlay.props.height], [starts, ends]);
   shutPicture(false);
   // The sidebar's letters stand a pixel over the middle of their row, whose first pixel is the part's own.
   assert.equal(1 + FIRST_TOP + 28 / 2 - 1, pane.header.height / 2);

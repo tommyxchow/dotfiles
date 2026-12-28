@@ -159,6 +159,30 @@ test("a start takes each doc as it was read last time, whole", async () => {
   assert.deepEqual(titles((await pc.start()).docs), ["Notes", "Pick a font (saved)"]);
 });
 
+test("an indexed doc keeps one copy of its text and still gives the reader the exact body", async () => {
+  const words = "A choice: 日本 “quoted” 🎉.\n".repeat(500),
+    files = {
+      "plan.md": { text: `---\nwide: true\n---\n# Plan\n\nVerdict: good, nothing for you\n\n${words}`, at: OLD },
+      "other.md": { text: "# Other\r\nFirst<!-- hidden --> line\r\nSecond\r\n", at: OLD },
+    },
+    pc = machine(files);
+  for (let i = 0; i < 2; i++) {
+    const { docs, store } = await pc.start();
+    await store.readyWords(docs, settle);
+    const plan = docs.find((doc) => doc.title === "Plan"),
+      other = docs.find((doc) => doc.title === "Other");
+    assert.equal(plan.body, `\n\n\n\n${words}`);
+    assert.equal(other.body, "\nFirst line\nSecond\n");
+    assert.ok(Object.getOwnPropertyDescriptor(plan, "body").get, "no second full text on the doc");
+    await pc.save(store);
+    if (!i) continue;
+    files["plan.md"].text += "A later change.\n";
+    const next = await store.loadDocs(settle);
+    assert.equal(next.find((doc) => doc.title === "Plan").body, `\n\n\n\n${words}A later change.\n`);
+    assert.equal(plan.body, `\n\n\n\n${words}`, "a reader still on the old version keeps its own words");
+  }
+});
+
 test("a doc that changed while Herdr was closed is read again, even with the same time and size", async () => {
   const files = {
       "same.md": { text: "# Same\n\nVerdict: needs you: a\n", at: OLD },

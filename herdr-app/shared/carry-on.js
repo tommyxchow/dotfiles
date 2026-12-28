@@ -114,7 +114,8 @@ export function together(name, code, make) {
   if (!isOn() || !code) return make();
   const was = known(name);
   if (was?.code === code) return was.it;
-  const it = make();
+  // A file Herdr keeps can still hold a cache. Let its replacement release the old contents.
+  const it = make(was?.it);
   keep(name, code, it);
   return it;
 }

@@ -9,21 +9,10 @@ import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { deflateSync, crc32 } from "node:zlib";
 import { petFiles } from "./pets.mjs";
-import { landFiles } from "./steps-land.mjs";
-import { HOME_SKY, isCalmer, isDeep, skyFile } from "./shared/sky.js";
-import {
-  CALMER,
-  DEEP,
-  GLOWS,
-  INK,
-  SKY,
-  STAR,
-  WHEELS,
-  WIDER,
-  left,
-  turned,
-  wheelFile,
-} from "./mods/tc-side/town-sky.js";
+import { markFiles } from "./steps-land.mjs";
+import { landPictures } from "./land-pictures.mjs";
+import { isCalmer, isDeep, skyFile } from "./shared/sky.js";
+import { CALMER, DEEP, GLOWS, INK, SKY, WHEELS, WIDER, left, turned, wheelFile } from "./mods/tc-side/town-sky.js";
 
 export const TALL = 100,
   WIDE = TALL * WIDER;
@@ -106,34 +95,9 @@ export const pictures = () =>
       its: picture(hour, dark),
     })),
   );
-// The sidebar has its stars in a separate layer so some can twinkle. Here the few between the
-// titles and the ridge are part of the night picture, so nothing needs to draw again.
-function homeSky(hour, dark) {
-  const sky = picture(hour, dark, HOME_SKY);
-  if (hour === "night") {
-    const star = channels(STAR);
-    for (let i = 0; i < 40; i++) {
-      const x = 2 * Math.floor((chance(i, 5) * sky.width) / 2),
-        y = 30 + 2 * Math.floor(chance(i, 6) * 4);
-      for (const offset of [0, 1, sky.width, sky.width + 1])
-        sky.data.set([...star, Math.round(255 * (0.2 + 0.35 * chance(i, 7)))], (y * sky.width + x + offset) * 4);
-    }
-  } else if (dark) {
-    // Keep both pictures of a changing hour quiet behind the step names. Let the low sun through below them.
-    for (let y = 0; y < 40; y++) {
-      const amount = 0.45 + 0.55 * soft(Math.max(0, (y - 26) / 14));
-      for (let x = 0; x < sky.width; x++) sky.data[4 * (y * sky.width + x) + 3] *= amount;
-    }
-  }
-  return sky;
-}
-export const homeSkies = () =>
-  Object.keys(SKY).flatMap((hour) =>
-    (hour === "day" ? [true, false] : [true]).map((dark) => ({
-      name: skyFile(hour, dark),
-      its: homeSky(hour, dark),
-    })),
-  );
+// Home's landscape, whose sky is the same air (land-pictures.mjs).
+export const homePictures = () =>
+  landPictures((light, size) => picture(light === "light" ? "day" : light, light !== "light", size));
 
 // The wheels that turn behind a slot in the hills (mods/tc-side/town-alive.js), as drawings, one color each. At the start its top is in the slot.
 // How strong a small one is all around: `rest`, and brighter toward each of `swells`, as { at, wide, most }, in degrees and in shares of whole.
@@ -243,7 +207,7 @@ export const wheels = () =>
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const put = (name, its, mod = "tc-side") => writeFileSync(new URL(`./mods/${mod}/${name}`, import.meta.url), its);
   for (const { name, its } of pictures()) put(name, png(its));
-  for (const { name, its } of homeSkies()) put(name, png(its), "tc-docs");
+  for (const { name, its } of homePictures()) put(name, png(its), "tc-docs");
   for (const { name, its } of [...wheels(), ...petFiles()]) put(name, its);
-  for (const { name, its } of landFiles()) put(name, its, "tc-docs");
+  for (const { name, its } of markFiles()) put(name, its, "tc-docs");
 }

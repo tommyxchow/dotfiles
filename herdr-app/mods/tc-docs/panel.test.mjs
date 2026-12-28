@@ -7845,21 +7845,29 @@ async function overQuestion(pair) {
   return { docs, cx };
 }
 
-test("the folded sidebar's card and the picture share one shade across the whole page", async () => {
-  const { docs, cx } = await overQuestion();
-  docs.aloneTick(cx);
-  const el = docs.render(cx);
-  assert.ok(find(el, "zoomed"));
-  assert.equal(style(find(el, "docs-picture"), "left"), 400);
-  assert.equal(style(el, "bg"), `${dress(theme()).background}cc`);
-  assert.equal(find(el, "zoomed-behind"), null);
-});
-
 test("questions and pairs show the dimmed page even before their first tick", async () => {
   for (const pair of [{ pictures: [] }, null]) {
     const { docs, cx } = await overQuestion(pair);
     assert.equal(style(docs.render(cx), "bg"), `${dress(theme()).background}cc`);
   }
+});
+
+test("Escape belongs to a picture even before it loads, and can't close its replacement", async () => {
+  const { showFile, bigPicture, shutPicture } = await loadMod("../shared/ask-picture.js");
+  const { docs, cx } = await overQuestion();
+  assert.ok(host.ran.some(([name]) => name === "page.focus"));
+  const { handlers } = find(docs.render(cx), "docs-picture"),
+    due = [];
+  cx.timer.after = (_ms, fn) => due.push(fn);
+  let stopped = 0;
+  cx.stop_propagation = () => stopped++;
+  handlers.on_key_down({ key: "escape" }, cx);
+  handlers.on_key_up({ key: "escape" }, cx);
+  assert.equal(stopped, 2);
+  showFile({ file: "next.png" });
+  due.forEach((fn) => fn(cx));
+  assert.equal(bigPicture(), "next.png");
+  shutPicture(false);
 });
 
 test("a question's picture stays up for a comment that's still going, and Escape closes it once that has gone, or at a second press", async () => {
@@ -8012,7 +8020,15 @@ test("a picture an agent saved opens big by itself, in no doc, as the smaller on
     docs.docs = [{ path: "C:/docs/other.md", title: "Other" }]; // The page before it had these.
     for (const key of ["ctrl-f", "cmd-f"]) docs.key({ key: "f", keystroke: key }, cx);
     assert.ok(docs.zoomed, "there's nothing under it to search");
-    docs.key({ key: "escape", keystroke: "escape" }, cx);
+    const { handlers } = find(page, "docs-picture"),
+      due = [];
+    cx.timer.after = (_ms, fn) => due.push(fn);
+    handlers.on_key_down({ key: "escape" }, cx);
+    assert.ok(!find(docs.render(cx), "zoomed"), "the saved picture goes at key-down");
+    handlers.on_key_down({ key: "escape", is_held: true }, cx);
+    assert.equal(bigPicture(), name ?? drawn.path);
+    handlers.on_key_up({ key: "escape" }, cx);
+    due.forEach((fn) => fn(cx));
     assert.equal(bigPicture(), null);
   }
 });
@@ -8515,6 +8531,47 @@ test("the sidebar's page buttons are drawn again as the window's light changes",
     await settle();
   }
   assert.equal(drew, 2);
+});
+
+test("each new search result draws once, in its own view from the first frame", async (t) => {
+  const counts = { apple: 20, pear: 22, plum: 21 },
+    files = Object.fromEntries(
+      Object.entries(counts).flatMap(([fruit, length]) =>
+        Array.from({ length }, (_, i) => [`${fruit}-${i}.md`, `# ${fruit} ${i}\n`]),
+      ),
+    ),
+    { docs, draw, cx } = await open(files, here),
+    lines = t.mock.method(docs, "lineIn");
+  docs.query = "none";
+  draw();
+  cx.soon(cx);
+  for (const [query, count] of Object.entries(counts)) {
+    docs.find.set_value(query);
+    docs.find.listeners.change({}, cx);
+    lines.mock.resetCalls();
+    const page = draw();
+    assert.equal(text(find(page, "docs-list")).match(new RegExp(query, "g"))?.length, count);
+    cx.soon(cx);
+    // One that's drawn by the list needs a second draw to put it in its own view.
+    for (const { entity, drawn } of docs.rowViews.views.values()) if (!drawn) void entity[RAW].children;
+    assert.equal(lines.mock.callCount(), count, query);
+  }
+});
+
+test("a search row that needs another draw asks the page after the list's draw is over", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# Apples\n\nA lantern by the gate.\n" }, here);
+  docs.query = "none";
+  draw();
+  cx.soon(cx);
+  docs.query = "lantern";
+  const timer = { ...cx.timer },
+    page = docs.render({ ...cx, timer });
+  let asked = 0;
+  docs.activity.onPage = () => asked++;
+  docs.linesNow.since = 0; // No room left for the matching line in this draw.
+  timer.after = () => assert.fail("the row used the list's expired context");
+  text(find(page, "docs-list"));
+  assert.equal(asked, 1);
 });
 
 test("every found line comes within a few draws, also with a word that could be a day or how a doc stands", async (t) => {

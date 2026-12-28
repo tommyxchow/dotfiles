@@ -2,8 +2,8 @@
 //
 // They're in tc-docs: `animal-lion-14.svg` for beside a name, on a grid of 14 with its edge around that, and the big one on a grid of 18 by 17 cells of 2px, facing right
 // with its feet on the last row, for Home. That one also lies down as it `peeks`, `naps`, `looks` round while it waits, `calls` with a paw up, and
-// it's a `ghost` on Halloween. What only it does, and so what it does at work, is in animal-moves.js. One of the sea has its bit of water under it, or its
-// floe, in every drawing. On the hills they're miniatures with rows of their own (herdr-app/pets.mjs).
+// it's a `ghost` on Halloween. What only it does, and so what it does at work, is in animal-moves.js. One of the sea has its bit of water under it in every
+// drawing. On the hills they're miniatures with rows of their own (herdr-app/pets.mjs).
 //
 // To change one, or add one: each drawing is a few boxes on whole pixels, a color each, that show on a dark and a light window. An animal is known by one
 // thing at that size, a mane or a horn, and by its outline, so make that thing larger than life. A new one needs all of those and its line here.
@@ -14,32 +14,36 @@ import { HEAD } from "./holidays.js";
 import { CELL as HILL, measured, petOf } from "./town-pets.js";
 
 // How many cells `tall` it stands, how many `low`er it lies, where a day's hat sits, as the middle of its head and how far down that starts, and how far
-// in its `back` or tail begins, up where the sign of one that needs you stands. `works` is how tall it is at work, where that's more, and one that `swims`
-// has its patch of water in the last rows of each drawing.
+// in its `back` or tail begins, up where the sign of one that needs you stands. `works` is how tall it is at work, where that's more, one that `swims`
+// has its patch of water in the last rows of each drawing, and one of the `shore` has none and stands beside it where there's land (`waterOf`).
 export const ANIMALS = {
   tiger: { tall: 13, low: 7, head: [13.5, 1], back: 1 },
   lion: { tall: 13, low: 3, head: [11.5, 0], works: 14 },
   elephant: { tall: 13, low: 3, head: [11, 0], works: 15 },
   giraffe: { tall: 15, low: 3, head: [12.5, 2], back: 3 },
   panda: { tall: 13, low: 5, head: [13, 0], back: 1, works: 14 },
-  bear: { tall: 13, low: 6, head: [13, 0], back: 1, works: 15 },
-  wolf: { tall: 14, low: 8, head: [12.5, 1], works: 15 },
-  gorilla: { tall: 14, low: 6, head: [12, 0], back: 1, works: 15 },
+  bear: { tall: 13, low: 4, head: [13, 0], back: 1, works: 15 },
+  wolf: { tall: 14, low: 5, head: [12.5, 1], works: 15 },
+  gorilla: { tall: 14, low: 3, head: [12, 0], back: 1, works: 15 },
   dog: { tall: 13, low: 7, head: [12, 0], back: 1 },
-  cat: { tall: 13, low: 7, head: [12.5, 1] },
-  dolphin: { tall: 8, low: 2, head: [14, 0], back: 4, works: 14, swims: true },
+  cat: { tall: 13, low: 4, head: [12.5, 1] },
+  dolphin: { tall: 8, low: 0, head: [14, 0], back: 4, works: 14, swims: true },
   whale: { tall: 10, low: 2, head: [7.5, 1], back: 1, works: 15, swims: true },
-  zebra: { tall: 15, low: 9, head: [12, 1] },
-  horse: { tall: 15, low: 8, head: [13.5, 1] },
+  zebra: { tall: 15, low: 4, head: [12, 1] },
+  horse: { tall: 15, low: 4, head: [13.5, 1] },
   rhino: { tall: 13, low: 3, head: [12.5, 2], back: 1 },
-  fox: { tall: 14, low: 8, head: [13, 2], works: 15 },
+  fox: { tall: 14, low: 5, head: [13, 2], works: 15 },
   koala: { tall: 13, low: 3, head: [9, 1], back: 2, works: 15 },
-  penguin: { tall: 15, low: 2, head: [9.5, 0], back: 2 },
-  seal: { tall: 13, low: 6, head: [13, 0], works: 15 },
-  raccoon: { tall: 13, low: 7, head: [12.5, 1] },
+  penguin: { tall: 14, low: 2, head: [9.5, 0], back: 2, shore: true },
+  seal: { tall: 12, low: 5, head: [13, 0], back: 4, works: 14, shore: true },
+  raccoon: { tall: 13, low: 4, head: [12.5, 1] },
   capybara: { tall: 14, low: 5, head: [12, 3], back: 3 },
   octopus: { tall: 13, low: 2, head: [9, 0], back: 1, swims: true },
   narwhal: { tall: 12, low: 2, head: [8.5, 4], works: 15, swims: true },
+  eagle: { tall: 15, low: 3, head: [11.5, 0], back: 2, works: 16 },
+  kangaroo: { tall: 15, low: 3, head: [12.5, 2], back: 4, works: 16 },
+  monkey: { tall: 15, low: 4, head: [11.5, 0], back: 1 },
+  turtle: { tall: 12, low: 3, head: [15.5, 2], back: 1, works: 13, swims: true },
 };
 // HQ's dragon, longer than any of them, in a square of its own size, 36. It drifts a little over the ground, and each way it looks is there four times
 // (`rippling` in animal-moves.js) for the wave that goes along its body.
@@ -60,8 +64,10 @@ const HEADS = {
   "bear-scratches": [7, 3],
   "bear-rubs": [7, 4],
   "wolf-looks": [13.5, 4],
-  "wolf-lifts": [11, 5],
-  "wolf-howls": [11, 5],
+  "wolf-lifts": [9.5, 5],
+  "wolf-howls": [9.5, 4],
+  "gorilla-naps": [9, 6],
+  "gorilla-peeks": [9, 6],
   "gorilla-looks": [13, 3],
   "gorilla-beats": [9, 2],
   "gorilla-calls": [9, 3],
@@ -71,6 +77,8 @@ const HEADS = {
   "cat-looks": [15.5, 5],
   "cat-stalks": [10.5, 10],
   "cat-wiggles": [10.5, 10],
+  "dolphin-naps": [11.5, 10],
+  "dolphin-peeks": [11.5, 10],
   "dolphin-steps": null,
   "dolphin-looks": [4, 9],
   "dolphin-leaps": [13.5, 6],
@@ -93,8 +101,8 @@ const HEADS = {
   "fox-crouches": [12.5, 10],
   "koala-climbs": [7.5, 5],
   "koala-clings": [7.5, 4],
-  "seal-looks": [14, 4],
-  "seal-catches": [12.5, 7],
+  "seal-looks": [14, 5],
+  "seal-catches": [12.5, 8],
   "raccoon-looks": [14.5, 5],
   "raccoon-washes": [11.5, 5],
   "raccoon-rinses": [11.5, 5],
@@ -104,7 +112,24 @@ const HEADS = {
   "narwhal-looks": [9.5, 9],
   "narwhal-rears": [12, 8],
   "narwhal-dips": [10.5, 10],
+  "eagle-looks": [10.5, 2],
+  "eagle-soars": [8.5, 2],
+  "eagle-glides": [8.5, 2],
+  "kangaroo-looks": [11.5, 4],
+  "kangaroo-hops": [13.5, 3],
+  "kangaroo-lands": [12.5, 6],
+  "monkey-looks": [9.5, 2],
+  "monkey-soaks": [9, 2],
+  "monkey-steams": [9, 2],
+  "turtle-naps": [15.5, 10],
+  "turtle-peeks": [15.5, 10],
+  "turtle-looks": [2.5, 7],
+  "turtle-calls": [15.5, 3],
+  "turtle-strokes": [15.5, 8],
 };
+// The pond one is at on land (`PONDS` in sky.js), or null. One that swims is that much lower in it, in px.
+export const waterOf = (name) => (ANIMALS[name]?.swims ? "swims" : ANIMALS[name]?.shore ? "shore" : null),
+  SINKS = 4;
 export const CELL = 2; // In px, in a square of its own size.
 const // Its grid and, but for under its feet, a thin dark edge around whatever is on it, or a lion would be lost in dry grass.
   EDGE = 1,

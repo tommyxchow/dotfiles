@@ -121,8 +121,12 @@ rm "$tmp/ahead"
 one="$to/tc-two/.pieces/$(ls "$to/tc-two/.pieces" | head -n 1)"
 good="$(cat "$one")"
 : > "$one"
+other="$to/tc-two/.pieces/$(ls "$to/tc-two/.pieces" | tail -n 1)"
+cp "$other" "$tmp/original"
+LC_ALL=C tr '[:alpha:]' '_' < "$tmp/original" > "$other"
 run > /dev/null
 [ "$(cat "$one")" = "$good" ] || fail "a damaged piece is put right"
+cmp -s "$other" "$tmp/original" || fail "a piece of the right name and size but wrong contents is put right"
 [ ! -f "$tmp/ahead" ] || fail "with nothing new nobody is asked; got: $(cat "$tmp/ahead")"
 # An old piece that another program has open stays till the next install, and doesn't end this one.
 (
@@ -172,6 +176,17 @@ said="$(node "$here/test/odd-panels.mjs" check "$odd/odd" "$odd/odd-out" 2>&1)" 
 # Each of ours is whole once it's cut, and its next copy reads nothing again.
 said="$(cd "$here/.." && .github/bun.sh herdr-app/bundle-mods.mjs herdr-app "$tmp/ours" 2>&1)" && [ -z "$said" ] || fail "all our panels can be cut; got: $said"
 said="$(node "$here/test/cut-panels.mjs" "$(cygpath -m "$tmp/ours" 2>/dev/null || echo "$tmp/ours")" 2>&1)" || fail "all our panels are whole; got: $(printf '%s' "$said" | head -n 12)"
+
+# The timing window wraps Herdr's imports, in shared code too. Its panels must still reuse pieces on a reload.
+timed="$tmp/timed/tc-two"
+mkdir -p "$timed/shared"
+printf 'export * from "node:path";\nexport const join = () => "counted";\n' > "$timed/stress-herdr.js"
+printf 'export * from "node:path";\nexport const sep = "kit";\n' > "$timed/stress-kit.js"
+printf 'import { join, basename } from "../stress-herdr.js";\nexport const called = basename(join());\nexport const text = "%s";\n' "$(head -c 70000 /dev/zero | tr '\0' x)" > "$timed/shared/look.js"
+printf 'import { sep, dirname } from "./stress-kit.js";\nimport { called, text } from "./shared/look.js";\nexport default [called, dirname(sep + "/a"), text.length, "%s".length];\n' "$(head -c 70000 /dev/zero | tr '\0' y)" > "$timed/own.js"
+(cd "$tmp/timed" && "$here/../.github/bun.sh" "$here/bundle-mods.mjs" --here tc-two/own.js) || fail "the timing window bundles its panel"
+said="$(cd "$timed" && node -e 'import("./own.js").then(m => console.log(m.default.join(" "), globalThis.tcPieces?.made.size))')"
+[ "$said" = "counted kit 70000 70000 2" ] || fail "the timing window counts calls and loads the same two pieces as a real panel; got: $said"
 
 # One that Bun can't read leaves no panel half done.
 printf 'export const used = ;\n' > "$from/shared/both.js"

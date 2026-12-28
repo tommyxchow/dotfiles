@@ -1888,6 +1888,7 @@ export class Inbox {
     if (this.narrow === !narrow) {
       this.on.clear();
       this.split.still.here.clear();
+      if (!narrow) this.cards.sweeps();
       if (narrow) this.spins = []; // The view over the open list can't draw a ring over the card.
     } // Herdr never says the pointer left what a fold took away.
     this.narrow = narrow;

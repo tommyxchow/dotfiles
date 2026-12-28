@@ -425,14 +425,26 @@ export function gistOf(entry, report = null) {
 // Kept by what the entry says, since each load of the log makes every entry anew.
 const SPARE = 500,
   SLICE = 8,
-  // Each panel's own, since `forget` goes by the entries that panel lists, and a page can be on days the sidebar has none of.
-  // Held whole, since the next copy finds it only while this one holds it.
-  headlines = together(`headlines of ${panelIn(new Error().stack)}`, globalThis.TC_LOG_CODE, () => ({
-    kept: new Map(),
-    lengths: new WeakMap(), // Of each headline kept, how short it can be said (short-title.js).
-  })),
-  keys = new WeakMap();
+  panel = panelIn(new Error().stack),
+  // Take over under each panel's old name too, so the first update releases its separate copy.
+  headlines = together(`headlines of ${panel}`, globalThis.TC_LOG_CODE, (was) => {
+    // Herdr keeps the old file even after an update. Its last read may still be on a pause in `ready`.
+    if (was) {
+      was.replaced = true;
+      was.kept.clear();
+      was.keys = new WeakMap();
+    }
+    // The log hands the same entries to the sidebar and Activity. Share the full-text keys as well as the headlines.
+    return together("activity headlines", globalThis.TC_LOG_CODE, () => ({
+      kept: new Map(),
+      keys: new WeakMap(),
+      lists: new Map(),
+      lengths: new WeakMap(), // Of each headline kept, how short it can be said (short-title.js).
+      replaced: false,
+    }));
+  });
 export const keyOf = (entry) => {
+  const { keys } = headlines;
   if (!keys.has(entry)) keys.set(entry, JSON.stringify(entry));
   return keys.get(entry);
 };
@@ -457,8 +469,17 @@ export function shortTitleOf(entry, room) {
 }
 // Lets go of those no entry in the log has any more, once there are enough of them.
 export function forget(entries) {
-  if (headlines.kept.size <= entries.length + SPARE) return;
-  const now = new Set(entries.map(keyOf));
+  // A page can show older days than the sidebar. Keep both lists' headlines, without holding a closed page's entries.
+  headlines.lists.set(panel, new WeakRef(entries));
+  const lists = new Set();
+  for (const ref of headlines.lists.values()) {
+    const list = ref.deref();
+    if (!list) continue;
+    if (headlines.kept.size <= list.length + SPARE) return;
+    lists.add(list);
+  }
+  const now = new Set();
+  for (const list of lists) for (const entry of list) now.add(keyOf(entry));
   for (const key of [...headlines.kept.keys()]) if (!now.has(key)) headlines.kept.delete(key);
 }
 // Works out those of `entries` that aren't yet, a few milliseconds at a time, and says whether there were any.
@@ -466,6 +487,7 @@ export async function ready(entries, cx) {
   let since = Date.now(),
     any = false;
   for (const entry of entries) {
+    if (headlines.replaced) return false;
     if (headlines.kept.has(keyOf(entry))) continue;
     atFirst(entry);
     any = true;

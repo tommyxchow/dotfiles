@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
-# For hq: starts one Claude Code worker, in a new worktree of its own. It looks
-# before it acts, since a start typed by hand once went ahead although the check
-# in the same command said the computer was full (2026-12-21): the name has to be
-# free in hc and in Claude Code, the repo trusted, and the computer to have room, or nothing is made.
-# It must stay portable to Git Bash on Windows and bash 3.2 on macOS.
+# HQ starts a Claude Code worker only after checking name, trust and capacity.
+# A manual start ignored a full computer (2026-12-21). Git Bash and macOS bash 3.2.
 #
 #   start-worker.sh [options] <name> <brief file> <effort> "<goal>"
 #   start-worker.sh --load
@@ -23,8 +20,7 @@
 #   --anyway           start even when the computer is full
 #   --hooks            start from a branch that changes hooks, once Tommy has read them
 #
-# Its doc is there before it is: plan.md in that folder, made here with the goal
-# as its title, or the one a session before it left, which it carries on.
+# Keep the existing doc or create plan.md with the goal as its title.
 #
 # Prints the worker's address, like t7n. Exit 1 means nothing was started, 3
 # that the computer is full or a worker is starting, and 4 that hc didn't say, so look for it first.
@@ -296,17 +292,14 @@ if [ -z "$folder" ]; then
   made=1
 fi
 
-# An old close under this name would read as this worker's, so it moves to the
-# archive. The retro reads the worker's name off the front, so the suffix keeps
-# the shape closeWorker in its day.mjs takes.
+# Archive older closes under the name and date that day.mjs reads.
 kept="$state/closes-archive/$name-$(date +%Y-%m-%d-%H%M%S)"
 [ ! -f "$state/closes/seen/$name.md" ] || { mkdir -p "$state/closes-archive" && mv "$state/closes/seen/$name.md" "${kept}_seen.md"; }
 if [ -f "$state/closes/$name.md" ]; then
   mkdir -p "$state/closes-archive" && mv "$state/closes/$name.md" "$kept.md" && echo "start-worker: an unread close of an older $name is now $kept.md" >&2
 fi
 
-# Its doc, so its card and the Docs page have one from the first minute. One
-# that's there already is the subject's, and stays word for word.
+# Prepare the doc before the worker's card appears.
 doc="$HOME/docs/$subject/$doc_name" wrote="" made_dir=""
 if [ -e "$doc" ]; then
   about="It has what an earlier session wrote on this subject, so read it first and carry it on."
@@ -323,6 +316,13 @@ Your one doc is ~/docs/$subject/$doc_name. $about It's on your card in Herdr and
 else
   echo "start-worker: couldn't make $doc, so $name starts without a doc" >&2
 fi
+case "${CLAUDE_CONFIG_DIR%[/\\]}" in
+  *[/\\].claude2) message="$message
+
+To avoid permission prompts on this account, redirect long output to a file in your own scratchpad and read it there.
+Keep each command's output under 20,000 characters, and if a result says the full output was saved to a file, run the command again in parts and never open that file with a command, since that stops at a permission prompt.
+Put anything worth saving in your close instead of writing a memory note." ;;
+esac
 
 # Tools a builder doesn't use, Tommy's Chrome among them, since it checks screens
 # in a browser of its own. That takes about 17K tokens off every call (2.1.352).

@@ -34,7 +34,7 @@ import { whoHas } from "./shared/failures.js";
 import { failureCard, failureLine, failureMenu, rowButton } from "./shared/failure-view.js";
 import { agentProject, goTo, groupHeading, heading, icon, inGroups, pressable, rows, section } from "./home-parts.js";
 import { OUT_GAP, isOut, outArrow } from "./shared/outward.js";
-import { LEAD, SECTION, SECTION_SHORT, SMALL, TABLE_AT, TABLE_ROW, columnsOf } from "./home-style.js";
+import { ASK_WORDS, LEAD, SECTION, SECTION_SHORT, SMALL, TABLE_AT, TABLE_ROW, columnsOf } from "./home-style.js";
 
 // How it stands now, in words, and the color they take.
 export function nowOf(t, { state, says, since, finished }) {
@@ -202,10 +202,8 @@ export function steps(t, { crew, at, clicks, byProject, usual }) {
   const rowOf = (agent, grouped) => {
       const project = agentProject(agent),
         place = !grouped && placeOf(project, false, usual),
-        hidden = !grouped && !place && leftOut(project, false, usual),
-        { quiet, isTurned } = namesOf(agent.name, agent.address),
-        where = [!isTurned && quiet, place].filter(Boolean).join(" ");
-      return { ...agent, id: agent.address, where, place, hidden };
+        hidden = !grouped && !place && leftOut(project, false, usual);
+      return { ...agent, id: agent.address, where: place, place, hidden };
     },
     table = at.main >= TABLE_AT,
     columns = table ? columnsOf(at.main) : { who: 0 };
@@ -293,11 +291,14 @@ function failed(t, row, clicks, cards) {
 
 // The work no agent here has, as the sidebar has it: "Retry failed uploads  #37 in review", and which sessions it could be
 // from. The only row has its heading beside it on a page with one column, so what's under it on Home stays in sight.
-export function loose({ loose: all, at }) {
+// On Home their marks stand in the margin, as in its other lists. On the Agents page every row starts with its icon (`onAgents`).
+export function loose({ loose: all, at, onAgents = false }) {
   const groups = grouped(all);
-  return groups.length ? (t, { clicks, cards }) => looseIn(t, { all, groups, at, clicks, cards }) : null;
+  return groups.length
+    ? (t, { clicks, cards }) => looseIn(t, { all, groups, at, clicks, cards, out: onAgents ? 0 : ASK_WORDS })
+    : null;
 }
-function looseIn(t, { all, groups, at, clicks, cards }) {
+function looseIn(t, { all, groups, at, clicks, cards, out }) {
   const line = (row, room = at.main) => {
     if (row.failure) return failed(t, row, clicks, cards);
     const [who, color] = nowOf(t, row),
@@ -407,7 +408,14 @@ function looseIn(t, { all, groups, at, clicks, cards }) {
         section(
           group.id,
           heading(t, group.id, group.name, group.rows.length, null, group.says),
-          rows((ROW - 20) / 2, ...group.rows.map((row) => line(row))),
+          rows(
+            (ROW - 20) / 2,
+            ...group.rows.map((row) =>
+              v_flex()
+                .ml(-out)
+                .child(line(row, at.main + out)),
+            ),
+          ),
         ),
       ),
     );

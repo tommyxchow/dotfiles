@@ -4,9 +4,10 @@
 // This can go with the release after Herdr 0.1.21, once a ring in a view within another is seen to cost no draw there: their main branch turns a
 // drawing without drawing any view again (8d9b03b).
 
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { settings } from "herdr";
-import { NEXT } from "./shared/motion.js";
+import { isDark } from "./shared/look.js";
+import { NEXT, isStill } from "./shared/motion.js";
 import { stateMark } from "./shared/work-states.js";
 
 // In each box's id: Herdr doesn't say the size of one it knew before a reload.
@@ -18,6 +19,23 @@ const FOLDS_MS = 80, // How often it looks again while rows fold.
   HELD_MS = 2000; // A press let go of elsewhere is over by then.
 const highOf = ({ height }) => height / (settings().zoom ?? 1);
 
+// The light on a pond (home-hq.js): a wheel seen through a slot, as the glints of the hills' water are (tc-side/town-alive.js), and so it's drawn like the rings.
+const GLINT = { wide: 6, tall: 2, wheel: 48, far: 16, ms: 17_000, more: 2300 };
+const glint = (t, i) =>
+  div()
+    .w(GLINT.wide)
+    .h(GLINT.tall)
+    .overflow_hidden()
+    .child(
+      svg("mods/tc-side/turns-glint.svg")
+        .absolute()
+        .left((GLINT.wide - GLINT.wheel) / 2)
+        .top((GLINT.tall - GLINT.wheel) / 2 + GLINT.far)
+        .size(GLINT.wheel)
+        .text_color(isDark(t) ? "#cfdcf4b0" : "#ffffffe0")
+        .spin(GLINT.ms + i * GLINT.more), // Or they'd blink as one.
+    );
+
 export class HomeRings {
   // `redraw(then)` runs `then` and draws the page.
   constructor(redraw) {
@@ -25,6 +43,7 @@ export class HomeRings {
     this.parts = new Map(); // What each part laid at its last draw, and how tall each came out, by its name.
     this.tall = new Map(); // How tall each part is, by its name.
     this.spots = new Map(); // What says where the rings of a part are that isn't laid line by line, the board: each { key, x, y } from its corner.
+    this.glints = new Map(); // Where the light on a part's ponds is, each { key, up, left } from its end.
     this.waits = Infinity; // When it looks next.
     this.told = []; // What `changed` compares with.
     this.on = []; // What the page draws now, as { part, key, up, left }, `up` from the part's end.
@@ -59,6 +78,11 @@ export class HomeRings {
     };
     return Object.assign(lay, { sized });
   }
+  glint(part, all, cx) {
+    if (JSON.stringify(all) === JSON.stringify(this.glints.get(part) ?? [])) return;
+    this.glints.set(part, all);
+    this.soon(cx);
+  }
   // Whether rows of a part fold, also those that are views of their own.
   folds = ({ motion }) =>
     motion.isFolding || [...(motion.rows?.views.values() ?? [])].some((row) => row.motion?.isFolding);
@@ -66,7 +90,8 @@ export class HomeRings {
   // still in its line, and turns again once what the press did is there.
   press(cx) {
     this.held = Date.now();
-    if (this.on.length) this.redraw(() => (this.on = []));
+    if (this.on.some(({ isGlint }) => !isGlint))
+      this.redraw(() => (this.on = this.on.filter(({ isGlint }) => isGlint)));
     this.soon(cx, HELD_MS);
   }
   // What a part's rings stand on goes sideways, which they'd stay behind for.
@@ -83,14 +108,14 @@ export class HomeRings {
   changed() {
     const keys = (rings, part) =>
         rings
-          .filter((ring) => ring.part === part)
+          .filter((ring) => ring.part === part && !ring.isGlint)
           .map(({ key }) => key)
           .join("\n"),
       { told, on } = this;
     this.told = on;
     return [...this.parts.keys()].filter((part) => keys(told, part) !== keys(on, part));
   }
-  has = (key) => this.on.some((ring) => ring.key === key);
+  has = (key) => this.on.some((ring) => ring.key === key && !ring.isGlint);
   // One look for all that asks at once, and only one that finds a change draws the page.
   soon(cx, after = NEXT) {
     const due = Date.now() + after;
@@ -130,6 +155,10 @@ export class HomeRings {
       this.waitsFor ||= spots === null;
       for (const { key, x, y } of spots ?? [])
         if (under + y - RING / 2 >= top / 2 && under + y + RING / 2 <= height) found.push({ part, key, x, y });
+      for (const one of this.glints.get(part) ?? []) {
+        const y = under + tall - one.up;
+        if (y >= top / 2 && y <= height) found.push({ part, ...one, isGlint: true });
+      }
       if (its && !this.folds(its) && laid.every(({ id }) => heights.has(id))) {
         let up = low;
         for (const { id, rings } of [...laid].reverse()) {
@@ -190,7 +219,12 @@ export class HomeRings {
       .child(lift > 0 ? el.mt(0) : el)
       .children(
         this.on
-          .filter((ring) => ring.part === part)
+          .filter((ring) => ring.part === part && ring.isGlint && !isStill())
+          .map(({ key, up, left }, i) => glint(t, i).id(`glint-${key}`).absolute().left(left).bottom(up)),
+      )
+      .children(
+        this.on
+          .filter((ring) => ring.part === part && !ring.isGlint)
           .map(({ key, up, left, x, y }) =>
             div()
               .id(`turns-${key}`)

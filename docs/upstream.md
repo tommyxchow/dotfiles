@@ -200,19 +200,70 @@ ever pushed to this repo.
 
 1. Get this repo's current state the way step 1 does, and find the fork's
    last sync the same way.
-2. Use one local session. Before editing, check you're in the fork's clean
-   permanent checkout, with the right Git identity. Check local overrides,
-   package policy and tool versions against what's coming in. Read this repo's
-   commit bodies since the last sync for why each change landed and what
-   happened to each item of a note.
+2. Use one local session. Finish any interrupted install per step 6 first.
+   `sync from personal` takes the newest commit on `main` where `check.yml`,
+   `mac.yml` and `mac-window.yml` all passed. `through <commit>` takes that
+   commit and `latest` takes the fetched tip, even without those passes.
+   In every case, stop unless the target is on `main` after the last sync.
+
+   For the default, set `last` to the last sync hash and `tip` to the fetched
+   `<remote>/main` hash (in a temporary clone, use its `HEAD` and run there).
+   Read public results signed out, since `gh` may be signed in elsewhere.
+   Walk in commit order and check only the few Mac window passes by hash:
+
+   ```bash
+   (
+     set -eo pipefail
+     api=https://api.github.com/repos/tommyxchow/dotfiles/actions/workflows
+     runs() {
+       curl -qfsS "$api/$1.yml/runs?branch=main&status=success&per_page=100&$2" |
+         jq -ej '.workflow_runs | map(select(.conclusion=="success").head_sha) | join(" ")'
+     }
+     git merge-base --is-ancestor "$last" "$tip"
+     commits=$(git rev-list --date-order --ancestry-path "$last..$tip")
+     page=1
+     windows=
+     while [ -n "$commits" ]; do
+       batch=$(runs mac-window "page=$page")
+       windows="$windows $batch "
+       [ "$(wc -w <<< "$batch")" -lt 100 ] && break
+       page=$((page+1))
+     done
+     while read -r sha; do
+       [ -n "$sha" ] && [[ $windows == *" $sha "* ]] || continue
+       mac=$(runs mac "head_sha=$sha")
+       [[ " $mac " == *" $sha "* ]] || continue
+       check=$(runs check "head_sha=$sha")
+       [[ " $check " == *" $sha "* ]] || continue
+       echo "$sha"
+       exit 0
+     done <<< "$commits"
+     echo "No newer commit passed all three workflows."
+   )
+   ```
+
+   On a read error, including the limit of 60 requests an hour, report it and
+   stop. A cancelled run doesn't count. If nothing newer passed, say so and
+   stop. Keep following this fetched playbook, but set `target` to the chosen
+   hash for incoming files, commit bodies, queue decisions and the final trailer.
+   In the close, give `git rev-list --count "$target..$tip"` in one line:
+   “Synced through abc1234. I left 7 newer commits for next time because
+   they're untested on a Mac.” If a check failed or an explicit cutoff left
+   tested commits behind, give the actual reason. At the tip, say zero remain.
+
+   Before editing, check you're in the fork's clean permanent checkout, with
+   the right Git identity. Check local overrides, package policy and tool
+   versions against what's coming in. Read the commit bodies from the last
+   sync through the target for why each change landed and what happened to
+   each item of a note.
 
    **Only when crossing the 12/23/2026 reformat:** format the fork's side too,
    so its own edits don't clash. Find the formatting commit and its parent
-   together. With a temporary clone, run this in the clone with `HEAD` in
-   place of `<remote>/main`, then return to the fork:
+   together. With a temporary clone, run this in the clone, then return to
+   the fork:
 
    ```bash
-   git log -1 --format='%H %P' --grep='^style: format every JS file with bun fmt$' <remote>/main
+   git log -1 --format='%H %P' --grep='^style: format every JS file with bun fmt$' "$target"
    ```
 
    Sync through the parent (second hash) using steps 3–5. From the clean

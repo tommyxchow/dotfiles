@@ -51,7 +51,8 @@ def answers:
     elif $name | IN("awk", "gawk") then any($args[]; test("\\bexit\\b"))
     else false end;
 
-select(.tool_name == "Bash")
+# The script takes an answer without the line `end` as cut off.
+(select(.tool_name == "Bash")
 | .tool_input.command // "" | select(test("pipefail|PIPESTATUS") | not)
 | join_lines | strip_heredocs
 | [items[] | select(.cmd) | {w: (.cmd | unwrap(infinite) | .w), raw: (.cmd | join(" ")), end}] as $all
@@ -64,4 +65,4 @@ select(.tool_name == "Bash")
    | select(if $end.end | IN("&&", "||") then $next.w[0] // "" | IN("true", ":") | not
             else ($end.end | IN(";", "\n")) and ($next.raw | test("\\$\\?|\\$\\{\\?\\}")) end)
    | $check | .[0:120]]
-| first // empty
+| first // empty), "end"

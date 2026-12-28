@@ -5,7 +5,7 @@
 // other doc.
 
 import { DAYS, clock } from "./format.js";
-import { imagesIn, plain } from "./markdown.js";
+import { hash, imagesIn, plain } from "./markdown.js";
 
 export const STARTS = 5; // The hour a day begins at, as bin/today.mjs and the retro have it.
 const HOUR = 3_600_000;
@@ -30,6 +30,8 @@ export function frontIn(text) {
 // words someone wrote can stand under it or have the same sign in them.
 const HALF = /^<!-- today \{"stories":(?!.*-->).*$/gm;
 export const withoutFront = (text) => (text.includes("<!-- today {") ? text.replace(KEPT, "").replace(HALF, "") : text);
+// For the reader, leave every newline where it is: a link can name a line by number.
+export const blankFront = (text) => text.replace(KEPT, (part) => part.slice(0, part.indexOf("<")));
 // A title with --> in it would end the comment early, so none of its signs stands there as itself.
 export const withFront = (text, front) =>
   front
@@ -40,6 +42,9 @@ export const withFront = (text, front) =>
 
 export const AWAY = "While you were away",
   TIP = "For you"; // The one thing a day's retro says to you.
+// The page and the writer recognize the same news across changes of date, counts and pictures elsewhere.
+export const OPENED_AWAY = "tc.docs.away";
+export const awayEdition = (lines) => (lines.length ? hash(JSON.stringify(lines)) : "");
 
 const ITEM = /^\s{0,3}(?:[-*+]|\d+[.)])\s+/,
   LINK = /(?<!!)\[((?:[^[\]\\]|\\.)*)\]\((?:<([^<>]*)>|((?:[^()\s<>]|\([^()\s<>]*\))+))[^)]*\)/;

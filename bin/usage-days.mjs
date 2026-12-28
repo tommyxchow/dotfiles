@@ -11,6 +11,7 @@ import path from "node:path";
 import { listTranscripts } from "../plugins/tc/skills/hq/watch.mjs";
 import { KEEP_DAYS, dayOf } from "../herdr-app/shared/activity.js";
 import { isModelName } from "../herdr-app/shared/usage.js";
+import { replaceFile } from "./replace-file.mjs";
 import { PRICED, TYPES, costUnits, priceKey, tokensOf, windowStart } from "./token-spend.mjs";
 
 const VERSION = 1,
@@ -61,11 +62,10 @@ export function saveWhole(file, text, current) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   try {
     fs.writeFileSync(next, text, { flush: true });
-    if (current && !current()) {
+    if (!replaceFile(next, file, current)) {
       fs.rmSync(next, { force: true });
       return null;
     }
-    fs.renameSync(next, file);
     return true;
   } catch {
     fs.rmSync(next, { force: true }); // Windows refuses while another program has it open, and then this piece is only read again.

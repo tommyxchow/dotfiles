@@ -5,7 +5,8 @@ import { div } from "../../test/fake-modules/gpui-kit.mjs";
 import { findAll, loadMod, style } from "../../test/fake-host.mjs";
 
 const { HomeRings } = await loadMod("tc-docs/home-rings.js"),
-  { Motion } = await loadMod("../shared/motion.js");
+  { Motion } = await loadMod("../shared/motion.js"),
+  { setStill } = await import("../../shared/motion.js");
 const LOST = { timer: { after() {} } }; // Whose timers never run.
 const sized = (el, height, cx) => el.handlers.on_size_change({ width: 800, height }, cx);
 
@@ -156,6 +157,38 @@ test("it says once in which parts a ring came or went, since each shows its stil
   assert.deepEqual(rings.changed(), ["needs"]);
   rings.on = rings.on.map((ring) => ({ ...ring, up: ring.up + 20 }));
   assert.deepEqual(rings.changed(), [], "one that only moved is the page's alone");
+});
+
+const COLORS = { working: "#fc0", background: "#100f0f", foreground: "#e6e4d9" };
+test("the light on a pond is there while it's in sight, stays through a press, and is no ring", () => {
+  const { rings, keys, settle, it } = page(),
+    cx = { timer: { after: () => {} } },
+    glints = () => rings.on.filter(({ isGlint }) => isGlint).map(({ key }) => key);
+  rings.changed();
+  rings.glint("needs", [{ key: "one", up: 40, left: 8 }], cx);
+  rings.look();
+  settle();
+  assert.deepEqual(glints(), ["one"]);
+  const moves = () => findAll(rings.over(COLORS, "needs", div()), (n) => n.elementId === "glint-one").length;
+  assert.equal(moves(), 1);
+  setStill(true);
+  try {
+    assert.equal(moves(), 0, "with less motion asked for");
+  } finally {
+    setStill(false);
+  }
+  assert.deepEqual(rings.changed(), [], "no ring came or went");
+  const { draws } = it;
+  rings.glint("needs", [{ key: "one", up: 40, left: 8 }], cx);
+  rings.look();
+  assert.equal(it.draws, draws, "and what's the same draws nothing");
+  rings.over(COLORS, "needs", div()).handlers.on_mouse_down({}, cx);
+  assert.deepEqual(keys(), ["one"], "the light alone");
+  assert.equal(rings.has("one"), false);
+  rings.held = 0;
+  it.from = 400;
+  rings.look();
+  assert.deepEqual(glints(), []);
 });
 
 test("a press holds the rings in their lines until what it opened is there", () => {

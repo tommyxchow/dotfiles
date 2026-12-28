@@ -7,34 +7,43 @@ import { clock } from "./shared/format.js";
 import { harnessOf } from "./shared/harness.js";
 import { called } from "./shared/hq.js";
 import { foldArrow } from "./shared/motion.js";
+import { taskWords } from "./shared/names.js";
 import { terminals } from "./shared/one-read.js";
-import { here, projectIn } from "./shared/projects.js";
-import { named, programAt } from "./shared/session-line.js";
+import { rowAnimal } from "./shared/plays.js";
+import { here, leftOut, placeOf, projectIn } from "./shared/projects.js";
+import { NAME_GAP, named, programAt } from "./shared/session-line.js";
 import { keptForDay, shippedOn } from "./shared/shipped.js";
 import { TEXT } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
 import { nameOf } from "./shared/titles.js";
-import { cloudAgents, homeOf, opensIt } from "./home-cloud.js";
+import { cloudAgents, cloudDoing, homeOf, opensIt } from "./home-cloud.js";
 import { LINE, LINE_PAD, goTo, heading, line, pressable, rows, section } from "./home-parts.js";
+
+// From an icon to the name after it, as in Steps and the table, so every name on the page starts in one column.
+const NAME_AT = 8;
 
 export function hqRow({ hq }) {
   if (!hq) return null;
   return (t) =>
-    line(t, "agents-hq", () => goTo(hq.address)).children(named(t, "HQ", [{ name: "HQ", app: programAt(hq.address) }]));
+    line(t, "agents-hq", () => goTo(hq.address))
+      .gap(NAME_AT - NAME_GAP) // The icon has a gap of its own.
+      .children(named(t, "HQ", [{ name: "HQ", app: programAt(hq.address) }]));
 }
 
 // The Inbox knows their names and projects, but has no terminal to open.
-export function background({ running }) {
+export function background({ running, usual }) {
   const jobs = running?.alone ?? [];
   if (!jobs.length) return null;
   return (t) =>
     section(
       "background",
-      heading(t, "background", "In the background"),
+      heading(t, "background", "In the background", jobs.length),
       rows(
         LINE_PAD,
         ...jobs.map(({ name, project }, i) => {
-          const words = called(name);
+          const words = called(name),
+            place = placeOf(project, false, usual),
+            hidden = place ? "" : leftOut(project, false, usual);
           return h_flex()
             .h(LINE)
             .items_center()
@@ -43,39 +52,57 @@ export function background({ running }) {
               div()
                 .min_w(0)
                 .truncate()
-                .map(tipOn(t, `background-${i}`, words, { cut: TEXT }))
+                .map(
+                  hidden
+                    ? tipOn(t, `background-${i}`, { title: words, under: hidden })
+                    : tipOn(t, `background-${i}`, words, { cut: TEXT }),
+                )
                 .child(words),
             )
-            .when(Boolean(project), (el) => el.child(div().min_w(0).truncate().text_color(t.dim).child(project)));
+            .when(Boolean(place), (el) => el.child(div().min_w(0).truncate().text_color(t.dim).child(place)));
         }),
       ),
     );
 }
 
-export function cloudRows({ inCloud }) {
+export function cloudRows({ inCloud, usual }) {
   if (!inCloud.length) return null;
   return (t, view) =>
     section(
       "cloud",
-      heading(t, "cloud", "Cloud"),
+      heading(t, "cloud", "Cloud", inCloud.length),
       rows(
         LINE_PAD,
         ...cloudAgents(inCloud).map((agent) => {
           const id = `agents-${agent.address}`,
             name = called(agent.name),
-            project = homeOf(agent);
+            place = placeOf(homeOf(agent), false, usual),
+            hidden = place ? "" : leftOut(homeOf(agent), false, usual),
+            doing = cloudDoing(view, agent);
           return line(t, id, (cx) => opensIt(view, agent, cx))
-            .map(tipOn(t, id, name, { cut: TEXT }))
-            .children(named(t, name, [{ name, app: agent.app }]))
-            .when(Boolean(project), (el) =>
+            .gap(NAME_AT)
+            .map(hidden ? tipOn(t, id, { title: name, under: hidden }) : tipOn(t, id, name, { cut: TEXT }))
+            .child(rowAnimal(t, { ...agent.app, wears: agent.wears }, agent))
+            .child(taskWords(t, div().min_w(0).truncate(), { needs: agent.state === "blocked" }).child(name))
+            .when(Boolean(place), (el) =>
               el.child(
                 div()
                   .min_w(0)
                   .truncate()
                   .text_ellipsis_middle()
                   .text_color(t.dim)
-                  .map(tipOn(t, `${id}-project`, project, { cut: TEXT }))
-                  .child(project),
+                  .map(tipOn(t, `${id}-project`, place, { cut: TEXT }))
+                  .child(place),
+              ),
+            )
+            .when(Boolean(doing), (el) =>
+              el.child(
+                div()
+                  .min_w(0)
+                  .truncate()
+                  .text_color(agent.state === "blocked" ? t.foreground : t.muted)
+                  .map(tipOn(t, `${id}-doing`, doing, { cut: TEXT }))
+                  .child(doing),
               ),
             );
         }),

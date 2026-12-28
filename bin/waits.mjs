@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { replaceFile } from "./replace-file.mjs";
 
 const SLEEP = /\bsleep\s+(\d+(?:\.\d+)?)|\bStart-Sleep\s+(?:-Seconds\s+)?(\d+(?:\.\d+)?)/g;
 // What it waited for, by the words in it. The first that fits is it.
@@ -152,6 +153,6 @@ export function waitedDays({ cache, since, first, dayStart, root = path.join(os.
   }
   fs.mkdirSync(path.dirname(cache), { recursive: true });
   fs.writeFileSync(`${cache}.${process.pid}`, JSON.stringify(kept));
-  fs.renameSync(`${cache}.${process.pid}`, cache);
+  replaceFile(`${cache}.${process.pid}`, cache);
   return sums;
 }

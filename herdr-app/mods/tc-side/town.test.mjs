@@ -2,6 +2,8 @@
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { findAll, loadMod, theme } from "../../test/fake-host.mjs";
 
 const { dayIn, happens, isTree, saysOf, seasonOf } = await loadMod("tc-side/town.js");
@@ -571,19 +573,45 @@ test("on the card and in a wide sidebar each of those oaks shows, however many t
     }
 });
 
+test("an update can release the old hills and the sidebar waiting for their light", async () => {
+  const before = () => {
+    const strip = { lit: false, scenes: new Map() },
+      timers = [],
+      cx = { timer: { after: (_ms, fn) => timers.push(fn) } },
+      how = { wide: 200, now: at(9, 15), dark: true, shipped: 7 };
+    scene(strip.scenes, how, cx, () => (strip.lit = true));
+    while (timers.length) timers.shift()(cx);
+    const made = scene(strip.scenes, how, cx);
+    assert.ok(strip.lit && made);
+    return [new WeakRef(strip), new WeakRef(made)];
+  };
+  const refs = before();
+  setFlagsFromString("--expose-gc");
+  const gc = runInNewContext("gc");
+  for (let i = 0; i < 5; i++) {
+    await new Promise((done) => setImmediate(done));
+    gc();
+  }
+  assert.deepEqual(
+    refs.map((ref) => Boolean(ref.deref())),
+    [false, false],
+  );
+});
+
 test("the hills are made a little at a time, once for all who ask, and one that was lost is made again", (t) => {
   let now = at(6, 12);
   t.mock.method(Date, "now", () => (now += 1)); // Each look at the clock takes a ms, so a slice is five steps or so.
-  const timers = [],
+  const kept = new Map(),
+    timers = [],
     cx = { timer: { after: (_ms, fn) => timers.push(fn) } },
     how = { wide: 240, now, dark: true, shipped: 3 },
     calls = [];
   assert.equal(
-    scene(how, cx, () => calls.push("a")),
+    scene(kept, how, cx, () => calls.push("a")),
     null,
   );
   assert.equal(
-    scene(how, cx, () => calls.push("b")),
+    scene(kept, how, cx, () => calls.push("b")),
     null,
   );
   assert.equal(timers.length, 1);
@@ -591,26 +619,26 @@ test("the hills are made a little at a time, once for all who ask, and one that 
   assert.deepEqual(calls, ["a", "b"], "all who asked hear of it");
   calls.length = 0;
   how.dark = false;
-  scene(how, cx, () => calls.push("lost"));
+  scene(kept, how, cx, () => calls.push("lost"));
   timers.length = 0;
   now += 5000;
   assert.equal(
-    scene(how, cx, () => calls.push("c")),
+    scene(kept, how, cx, () => calls.push("c")),
     null,
   );
   let slices = 0;
   for (; timers.length; slices++) timers.shift()(cx);
   assert.ok(slices > 5, `${slices}`);
   assert.deepEqual(calls, ["c"]);
-  const made = scene(how, cx);
+  const made = scene(kept, how, cx);
   assert.ok(made.front.length > 10 && made.back.length > 4);
-  assert.equal(scene({ ...how, now: how.now + 60_000 }, cx), made);
+  assert.equal(scene(kept, { ...how, now: how.now + 60_000 }, cx), made);
   assert.equal(
-    scene({ ...how, shipped: 4 }, cx, () => {}),
+    scene(kept, { ...how, shipped: 4 }, cx, () => {}),
     null,
   );
   assert.equal(
-    scene({ ...how, round: 5 }, cx, () => {}),
+    scene(kept, { ...how, round: 5 }, cx, () => {}),
     null,
   );
   assert.deepEqual(

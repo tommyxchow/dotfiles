@@ -34,14 +34,14 @@ export const SPOTS = {
   point: { x: 85, up: 24 },
   cape: { x: 104, up: 23 },
   end: { x: 121, up: 25 },
-  cove: { x: 65, up: 38, isSea: true },
   bay: { x: 78, up: 37, isSea: true },
   deep: { x: 91, up: 38, isSea: true },
   swell: { x: 107, up: 36, isSea: true },
   far: { x: 126, up: 38, isSea: true },
   open: { x: 146, up: 34, isSea: true },
 };
-export const AT_SEA = new Set(["dolphin", "whale", "narwhal", "octopus", "seal", "penguin"]);
+export const AT_SEA = new Set(["dolphin", "whale", "narwhal", "octopus", "seal", "penguin", "turtle"]);
+const AT_FRONT = 40; // In px: the row there is lower than this and every spot is higher.
 const LATE = 30_000; // Later than that it's no longer news.
 const DIVES = 6; // Steps of the clock a dive takes, half of them where it goes down.
 export const OFTEN = {
@@ -268,11 +268,11 @@ export class Roam {
     }
     return { x, up };
   }
-  // Whether one is out on the bay now, and not in its own patch of water at the front.
-  isAfloat(address) {
+  // Where the pond is of one that lives in the water and is at the front, as { x, up }, or null at sea and past an edge. It stays there as whoever is in it hops.
+  pondOf(address) {
     const walk = this.walks.get(address),
       { x, up } = walk ? along(walk, this.land) : this.placeOf(address);
-    return this.spots.some((spot) => spot.isSea && spot.x === x && spot.up === up);
+    return up < AT_FRONT && x >= 0 && x <= this.wide ? { x, up } : null;
   }
   // How high one is that stands `up` and goes to `x`: on the land there, or on the water.
   under(wears, up, x) {

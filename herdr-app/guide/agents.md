@@ -61,7 +61,7 @@ Its steps, state, names, icon, animal, doc and what it used, wherever it's drawn
   but for HQ, which is always the same one (`wornIn`).
 - **Who each one is** comes from `CREW` in `shared/worn.js`: an animal everyone knows, which is its picture everywhere too, whatever program or model it
   runs, so the lion in the list is the lion on the hills. The program and model are words in its card. One is
-  drawn by chance from the first fifteen that are free, the best known, and one new agent in eight is a rarer guest (`COMMON` and `RARELY`), as are all once
+  drawn by chance from the first nineteen that are free, the best known, and one new agent in eight is a rarer guest (`COMMON` and `RARELY`), as are all once
   those are taken. So no two on screen are ever the same, and the chance comes from the session itself, so every panel gets the same answer. A session
   keeps its own for as long as it exists: the sidebar shares it (`tc.side.worn`) and puts it on the session as the label `tc.character`, which is also
   how a terminal finds it, with `hc ls --label tc.character=wolf`. To change a name, change it there. HQ is HQ and is
@@ -71,7 +71,7 @@ Its steps, state, names, icon, animal, doc and what it used, wherever it's drawn
   `cloud.js` keeps which it is (`cloud.animals`). It doesn't walk the hills, where everyone goes by what a terminal here says.
 - **How an animal is drawn** is in `shared/animals.js`, from its drawings in `tc-docs`: `animal-lion-14.svg` beside a name, and `stands`, `naps`,
   `peeks`, `looks`, `calls`, `ghost` and the frames of its move for Home. Each is told by its outline and one part drawn larger than life, like a mane or a horn, since that's
-  all that's left of it at 14. One of the sea has its patch of water or its floe in every drawing, so it never stands on grass. `program-mark.test.mjs` holds them to whole pixels, an edge that shows on a dark and a light window, no two alike, and no color near a state's. `town.test.mjs` holds the miniatures to standing out from the grass of every hour and season, which the thin dark edge around each is for.
+  all that's left of it at 14. Each also sits its own way for work that went wrong (the horse and the zebra hang their heads), and has one move at work that no other has (`animal-moves.js`, and `town-tricks.js` for the hills). A drawing that takes turns with another in a move is as tall, with its head in the same place, or it looks like it pulses. One that swims has its patch of water in every drawing, for a row, where there's no land. On land `waterOf` says whether it's in a pond or stands beside one, as a seal and a penguin do, and `PONDS` in `shared/sky.js` how large that is. `program-mark.test.mjs` holds them to whole pixels, an edge that shows on a dark and a light window, no two alike, and no color near a state's. `town.test.mjs` holds the miniatures to standing out from the grass of every hour and season, which the thin dark edge around each is for.
 - **Resting on an agent has its animal do its move once**, on the row and in the card that opens (`shared/plays.js`), where it is the same small one on the name's line, so every line of a card starts at one edge. The row's `HoverCards` starts it as the card
   comes up, and with one up already only where the pointer rests as long as for a first card. There's a timer only while it plays, one draw of that row for each drawing that
   differs. A new kind of row says which move it has with `agentIcon` and `cards.moving(id)`, and so does its card. One asleep only opens an eye, and with less motion asked for none moves.
@@ -80,6 +80,7 @@ Its steps, state, names, icon, animal, doc and what it used, wherever it's drawn
 
 - **What an agent is for comes from its `tc.goal` label**, one plain line HQ sets when it starts a worker, then its plan's title, then
   its pull request's. With none of them a card leads with the session's name, and nothing is guessed.
+- **An animal's name is only on a card.** A row in Steps, the Table, Home or the sidebar has the animal itself. One in the cloud or without a terminal has the same row, and names its project as any does (`placeOf`).
 - **A card about an agent has the same parts in the same order, whatever program it runs**: who it is and what it's for, its doc, what it's doing now, its steps,
   its branch and changes, its last words, what it used and how full it is, and last what runs it, like "GPT-6.3 Astra · high · OpenCode" (`shared/model-name.js`). What a program
   can't say is left out. Between two parts is 8, and 4 or less inside one. The Kitchen sink has one of each kind side by side, under "The card of each kind".

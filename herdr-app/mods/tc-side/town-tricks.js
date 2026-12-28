@@ -37,9 +37,20 @@ export const MOVES = {
   cat: { ms: 280, goes: [A, A, A, B, A, B] }, // Stalks a mouse.
   dolphin: { ms: 280, goes: [A, B, "steps", "stands", "stands", "stands"] }, // Leaps, and dives back in.
   whale: { ms: 280, goes: [...now(A, B, 2), "stands", "stands", "stands", "stands"] }, // Spouts.
-  zebra: { ms: 140, goes: run },
-  horse: { ms: 140, goes: run },
-  rhino: { ms: 140, goes: [...run, "stands", "stands", "stands"] },
+  // Springs up off all four.
+  zebra: {
+    ms: 140,
+    goes: [[A, 0, 1], [A, 0, 1], B, "stands", [A, 0, 1], [A, 0, 1], B, ...Array(5).fill("stands")],
+  },
+  horse: { ms: 140, goes: run }, // Gallops, there and back.
+  // Paws the ground, charges, and backs off.
+  rhino: {
+    ms: 140,
+    goes: [
+      ...[A, B, A, B, [A, 3], [B, 5], [B, 5], [B, 5]],
+      ...[[A, 4], [B, 3], [A, 2], [B, 1], "stands", "stands", "stands"],
+    ],
+  },
   fox: { ms: 280, goes: [[A, 0, 1], [B, 1], [B, 1], B, B, B] }, // Pounces.
   koala: { ms: 280, goes: [A, A, B, B] }, // Climbs a trunk.
   penguin: { ms: 280, goes: [...now(A, "stands", 3), "stands", "stands"] }, // Flaps.
@@ -48,6 +59,18 @@ export const MOVES = {
   capybara: { ms: 280, goes: [A, A, B, B, B] }, // Grazes.
   octopus: { ms: 280, goes: [A, A, B, B, A, "stands", "stands", "stands"] }, // Changes color.
   narwhal: { ms: 280, goes: [A, A, B, B] }, // Lifts its tusk.
+  eagle: { ms: 280, goes: [A, B, A, B, B, B] }, // Beats its wings, and glides.
+  // Hops, there and back.
+  kangaroo: {
+    ms: 140,
+    goes: [
+      ...[A, [A, 1, 1], [B, 2], [A, 3], [A, 4, 1], [B, 5]],
+      ...[[`${A}-left`, 4], [`${A}-left`, 3, 1], [`${B}-left`, 2], [`${A}-left`, 1], `${B}-left`],
+      ...["stands", "stands", "stands"],
+    ],
+  },
+  monkey: { ms: 280, goes: [A, A, B, B] }, // Sits in its hot spring.
+  turtle: { ms: 280, goes: [A, "stands", B, B, "stands", "stands"] }, // Rows with its flippers.
 };
 // What some do now and then in place of that.
 const OWN = {

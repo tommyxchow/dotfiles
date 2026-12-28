@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 import { dayOf } from "../herdr-app/shared/activity.js";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 import { UNITS_PER_DOLLAR } from "./token-spend.mjs";
-import { projectOf, readUsage, usageFile } from "./usage-days.mjs";
+import { projectOf, readUsage, saveWhole, usageFile } from "./usage-days.mjs";
 
 const NOON = new Date(2026, 11, 6, 12, 0).getTime(),
   HOUR = 3_600_000,
@@ -393,6 +393,23 @@ test("both the usage snapshot and its ids are flushed before replacement", (t) =
     const write = writes.mock.calls.find(({ arguments: [path] }) => path === `${file}.${process.pid}`);
     assert.equal(write?.arguments[2]?.flush, true, file);
   }
+});
+
+test("another writer's snapshot wins while a busy file waits to be replaced", (t) => {
+  const file = usageFile(desk().dir);
+  assert.equal(saveWhole(file, "first"), true);
+  const rename = fs.renameSync;
+  t.mock.method(fs, "renameSync", (from, to) => {
+    if (to !== file || readFileSync(file, "utf8") !== "first") return rename(from, to);
+    writeFileSync(file, "newer");
+    throw Object.assign(new Error("open for reading"), { code: "EPERM" });
+  });
+  assert.equal(
+    saveWhole(file, "older", () => readFileSync(file, "utf8") === "first"),
+    null,
+  );
+  assert.equal(readFileSync(file, "utf8"), "newer");
+  assert.ok(!existsSync(`${file}.${process.pid}`));
 });
 
 test("an interrupted snapshot leaves the previous day, cursor and ids usable together", (t) => {

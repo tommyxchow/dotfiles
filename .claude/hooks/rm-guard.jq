@@ -173,10 +173,11 @@ def between:
   "(^|[\\s/;&|(])(ba|z|da|k)?sh(\\.exe)?\\s+(-\\S+\\s+)*-[A-Za-z]*c\\s+" as $script
   | test($script + "[\"'][\\s\\S]*[;&|(\n]\\s*rm(dir)?\\s[\\s\\S]*" + $script + "\"(([^\"\\\\]|\\\\.)*[;&|(\n])?\\s*(\\\\\")?\\\\\\$");
 
-select(.tool_name == "Bash")
+# The script takes an answer without the line `end` as cut off.
+(select(.tool_name == "Bash")
 | .tool_input.command // ""
 | if unreadable then "$$" else
   join_lines | strip_heredocs
 | if between then "between" else
   asked([])
-  end end
+  end end), "end"

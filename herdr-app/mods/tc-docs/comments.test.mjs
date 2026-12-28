@@ -2821,6 +2821,46 @@ test("a comparison in the viewer is one stop, at the page's split, with both ori
   assert.equal(large.docs.zoomed.among.of, 3);
 });
 
+test("a removed pin on a comparison can be undone here or back on the page with its last edit", async () => {
+  const page = await pair(),
+    { cx } = page;
+  page.docs.enlarge(page.docs.doc());
+  const { docs, at } = await overlay(page),
+    click = (id) => at(id).handlers.on_click({}, cx),
+    type = (words) => {
+      docs.comments.input.set_value(words);
+      docs.comments.input.listeners.change({}, cx);
+    };
+  click("zoomed-comment");
+  const stage = at("zoomed"),
+    e = { click_count: 1, local_position: { x: 150, y: 400 } };
+  stage.handlers["on_mouse_down left"](e, cx);
+  stage.handlers["on_mouse_up left"](e, cx);
+  type("Here");
+  click("comment-add");
+  const [{ id, on }] = kept().list;
+  for (const back of [false, true]) {
+    click(`pin-${id}`);
+    const words = back ? "Here\nand just below" : "Here too";
+    type(words);
+    click("comment-remove");
+    assert.deepEqual(kept().list, []);
+    assert.ok(at(`undo-${id}`), "Undo over the comparison");
+    if (back) {
+      docs.closeImage(cx);
+      host.state.props = {};
+      page.docs.tick(cx);
+      assert.ok(page.at(`undo-${id}`), "Undo back on the page");
+      await page.click(`undo-${id}`);
+    } else click(`undo-${id}`);
+    assert.deepEqual(
+      kept().list.map((c) => [c.id, c.on, c.text]),
+      [[id, on, words]],
+    );
+    assert.equal(page.at(`undo-${id}`), null);
+  }
+});
+
 test("moving the line in a 4K window never asks for either file again", async () => {
   const page = await pair();
   page.docs.enlarge(page.docs.doc());
@@ -2834,6 +2874,19 @@ test("moving the line in a 4K window never asks for either file again", async ()
   const split = view.split();
   assert.equal(split.left + style(at("pair-handle-zoomed"), "left") + 20, 1100);
   assert.equal(findAll(at("zoomed-picture"), (n) => n.kind === "image").length, 2);
+  at("zoomed").handlers["on_mouse_up left"]({}, page.cx);
+  const draws = page.docs.pairs.onPage.ran;
+  docs.closeImage(page.cx);
+  host.state.props = {};
+  await settle();
+  assert.ok(page.docs.pairs.onPage.ran > draws, "the page redraws when uncovered");
+  assert.equal(page.line(), Math.round(((1100 - split.left) / split.wide) * 100), "the page keeps the split");
+  page.press(page.line() / 100);
+  page.drag(0.8);
+  await page.letGo();
+  page.docs.enlarge(page.docs.doc());
+  const again = await overlay(page);
+  assert.equal(Math.round(again.docs.zoomed.pair.share * 100), page.line());
 });
 
 test("stepping from a single picture to a pair opens it across the window and keeps the drawing tool", async () => {
@@ -3129,6 +3182,133 @@ test("Find closes an enlarged pair, keeps the draft and focuses the page's searc
     kept().drafts.map((d) => d.text),
     ["half a thought"],
   );
+});
+
+async function escaping(t) {
+  const page = await pair(),
+    { cx } = page;
+  host.state.focused = { pane: "agent", tab: "one", terminal: "t14" };
+  page.docs.enlarge(page.docs.doc());
+  const large = await overlay(page);
+  const { shutPicture } = await loadMod("../shared/ask-picture.js");
+  t.after(() => shutPicture(false));
+  host.state.closed = null;
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: Date.now() });
+  cx.timer.every = (ms, fn) => {
+    const timer = setInterval(() => fn(cx), ms);
+    return { cancel: () => clearInterval(timer) };
+  };
+  cx.timer.after = (ms, fn) => {
+    const timer = setTimeout(() => fn(cx), ms);
+    return { cancel: () => clearTimeout(timer) };
+  };
+  const escape = (event, held = false) => {
+    let stopped = false;
+    large
+      .at("docs-picture")
+      .handlers[event](
+        { key: "escape", keystroke: "escape", is_held: held },
+        { ...cx, stop_propagation: () => (stopped = true) },
+      );
+    assert.ok(stopped);
+    assert.ok(!host.ran.some(([name]) => name === "pane.focus"), "the agent got the keyboard mid-press");
+  };
+  assert.ok(large.at("zoomed"));
+  escape("on_key_down");
+  assert.ok(!large.at("zoomed"), "the first draw after key-down shows the page again");
+  assert.equal(style(large.draw(), "w"), 0, "a click can reach the page while the window has the keys");
+  return { large, cx, escape, tick: (ms) => t.mock.timers.tick(ms) };
+}
+
+test("a held Escape or two rapid presses stay with the comparison until it closes", async (t) => {
+  const { escape, tick } = await escaping(t);
+  escape("on_key_down", true);
+  escape("on_key_up");
+  escape("on_key_down");
+  tick(200);
+  escape("on_key_down", true);
+  escape("on_key_up");
+  tick(200);
+  assert.equal(host.state.closed, host.state.props.overlay);
+  assert.equal(host.ran.filter(([name]) => name === "pane.focus").length, 1);
+});
+
+test("without an Escape release the next letter goes to the original terminal once", async (t) => {
+  const { large, cx, tick } = await escaping(t);
+  let stopped = false;
+  large
+    .at("docs-picture")
+    .handlers.on_key_down(
+      { key: "l", keystroke: "l", key_char: "l" },
+      { ...cx, stop_propagation: () => (stopped = true) },
+    );
+  assert.equal(host.state.closed, host.state.props.overlay);
+  assert.ok(stopped);
+  tick(1500);
+  assert.deepEqual(
+    host.ran.filter(([name]) => name === "terminal.send_key" || name === "pane.focus"),
+    [
+      ["pane.focus", { pane: "agent" }],
+      ["terminal.send_key", { terminal: "t14", keys: "l" }],
+    ],
+  );
+});
+
+test("without an Escape release an inactive window gives the keyboard back", async (t) => {
+  const { tick } = await escaping(t);
+  host.state.window.active = false;
+  tick(50);
+  assert.equal(host.state.closed, host.state.props.overlay);
+});
+
+test("a letter after Escape never goes to a replacement terminal", async (t) => {
+  const { large, cx } = await escaping(t);
+  host.state.focused.shown = "t9";
+  large.at("docs-picture").handlers.on_key_down({ key: "a", keystroke: "a" }, cx);
+  assert.equal(host.state.closed, host.state.props.overlay);
+  assert.ok(!host.ran.some(([name]) => name === "terminal.send_key"));
+});
+
+test("a click anywhere after Escape leaves the clicked control in charge", async (t) => {
+  const { large, cx, tick } = await escaping(t);
+  large.at("docs-picture").handlers.on_mouse_down_out?.({}, cx);
+  assert.equal(host.state.closed, host.state.props.overlay);
+  tick(1500);
+  assert.ok(!host.ran.some(([name]) => name === "pane.focus"));
+});
+
+test("a missing Escape release keeps the keys for at most 1.2 seconds", async (t) => {
+  const { tick } = await escaping(t);
+  tick(1200);
+  assert.equal(host.state.closed, host.state.props.overlay);
+});
+
+for (const released of [true, false]) {
+  test(`five seconds of Escape repeats stay with the picture, then close ${released ? "on release" : "even with no release"}`, async (t) => {
+    const { tick, escape } = await escaping(t);
+    for (let i = 0; i < 10; i++) {
+      tick(500);
+      escape("on_key_down", true);
+    }
+    if (released) escape("on_key_up");
+    tick(released ? 199 : 1199);
+    assert.notEqual(host.state.closed, host.state.props.overlay);
+    tick(1);
+    assert.equal(host.state.closed, host.state.props.overlay);
+  });
+}
+
+test("a single picture keeps Escape on the way back to the page", async () => {
+  const { docs, cx, at } = await enlarged();
+  let stopped = 0;
+  cx.stop_propagation = () => stopped++;
+  const press = (is_held) => at("docs").handlers.on_key_down({ key: "escape", is_held }, cx);
+  press(true);
+  assert.ok(docs.zoomed);
+  press(false);
+  assert.ok(docs.leaving);
+  press(false);
+  assert.equal(stopped, 3);
 });
 
 test("the button on a pair enlarges both pictures over the window and Escape leaves the page in place", async () => {

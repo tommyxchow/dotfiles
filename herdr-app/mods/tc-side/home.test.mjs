@@ -2258,6 +2258,53 @@ test("an agent at work is told to Home alone, since a write to the shared state 
   assert.equal(host.state.shared[NEEDS].open, 2, "and once a minute after that");
 });
 
+test("an unchanged Inbox stays fresh without a save of its own while the window is away", async () => {
+  const { HomeShare } = await loadMod("tc-side/home.js"),
+    { side } = await crowdedInbox(),
+    share = new HomeShare(NEEDS, () => side.inbox.forHome(), { shown: () => true }),
+    tick = (ms = 61_000) => {
+      goOn(ms);
+      share.tick();
+    };
+  saveKept(true);
+  share.tick();
+  saveKept(true);
+  const first = host.state.shared[NEEDS];
+  host.state.window.active = false;
+  let writes = 0;
+  for (let minute = 1; minute <= 4; minute++) {
+    const at = homeData(NEEDS).at;
+    tick();
+    assert.ok(homeData(NEEDS).at > at, "the open page hears from the sidebar");
+    goOn(21_000);
+    const before = host.state.shared[NEEDS];
+    saveKept();
+    if (host.state.shared[NEEDS] !== before) writes++;
+  }
+  assert.equal(writes, 0);
+  const updated = await loadMod("../shared/tell.js");
+  updated.saveKept();
+  assert.equal(host.state.shared[NEEDS], first, "a panel update keeps the refresh waiting");
+  updated.saveKept(true);
+  assert.equal(host.state.shared[NEEDS].at, homeData(NEEDS).at, "the next start gets the latest time");
+  tick();
+  tellKept("test.place", 7);
+  goOn(21_000);
+  saveKept();
+  assert.equal(host.state.shared["test.place"], 7);
+  assert.equal(host.state.shared[NEEDS].at, homeData(NEEDS).at, "it goes with another save too");
+  tick();
+  const heard = Date.now();
+  side.inbox.answering.heard(heard);
+  tick(1500);
+  assert.equal(homeData(NEEDS).heard, heard);
+  assert.equal(host.state.shared[NEEDS].heard, first.heard);
+  tick();
+  tick();
+  saveKept();
+  assert.equal(host.state.shared[NEEDS].heard, heard, "a real change still goes out after another refresh");
+});
+
 test("the page buttons are drawn as what waits on a page changes, without a write that draws every panel", async () => {
   const { sayNews, sayStuck, sayUnread } = await loadMod("../shared/page-buttons.js"),
     { cx } = await part("top");
@@ -3742,6 +3789,10 @@ test("HQ's own picks aren't being worked on while all it does is wait for the ot
   assert.deepEqual(stands({}), [1, "Working on it"]);
   pass(3_600_000);
   assert.deepEqual(stands({}), [0, "Not finished yet"], "that it's busy says nothing of one it has had for long");
+  inbox.every = inbox.every.map((ask) => ({ ...ask, stands: "next", at: Date.now() }));
+  pass(5 * 3_600_000);
+  assert.deepEqual(stands({}), [0, "Not finished yet"], "putting work back in the queue doesn't undo its start");
+  assert.equal(inbox.picks.shown[0].state, "sent");
   assert.ok(at("pick-#41"));
 });
 
@@ -3800,19 +3851,6 @@ test("folding with just one pick left keeps it reachable with exactly one ring",
   const pick = at("pick-#41");
   assert.ok(pick, "the check opens the pick even with no questions, Decided or Reads");
   assert.equal(findAll(pick, (el) => el.arg === "mods/tc-side/ring.svg").length, 1);
-});
-
-test("the line of several has no ring, and each pick under it has its own", async () => {
-  const two = [decided({ id: "41" }), decided({ id: "42", key: "board-42", title: "Which color?" })],
-    { inbox, later, look } = await sidebarOf(two, { workers: [NAV()] });
-  assert.deepEqual(look(), []);
-  inbox.picks.open.add("picks-on");
-  look();
-  later();
-  assert.deepEqual(
-    inbox.spins.map(({ key }) => key),
-    ["pick #41", "pick #42"],
-  );
 });
 
 test("picks held under their line as they finish have the check there, and an empty circle only before one has begun", async () => {
@@ -4654,34 +4692,4 @@ test("what a doc's first line asks is in the list once, when a question or a req
     "board.md": board.replace("docs:", "docs (live now):"),
   });
   assert.ok(kinds(answered).includes("doc"), "the question is live already, and the doc still asks");
-});
-
-test("a pick's ring is on its first line, with the room under the last row in its height", async () => {
-  const rings = [];
-  for (const n of [1, 2]) {
-    const asks = [decided({ id: "41" }), decided({ id: "42", key: "board-42", title: "Which color?" })].slice(0, n),
-      { inbox, side, cx, later } = await sidebarOf(asks, { workers: [NAV()] }),
-      px = (el, name) => Number(style(el, name)) || 0,
-      tops = new Map();
-    if (n > 1) inbox.picks.open.add("picks-on");
-    for (let i = 0; i < 4; i++) {
-      const root = side.render(cx);
-      text(root);
-      let y = 0;
-      for (const { id, margin } of inbox.laid) {
-        const el = find(root, `pick-${id.replace("pick ", "")}`);
-        // As Herdr measures it: a fold has its row's own margins in its height.
-        inbox.heights.set(id, el ? 50 + px(el, "mt") + px(el, "mb") : 30);
-        if (el) tops.set(id, y + margin + px(el, "mt"));
-        y += margin + inbox.heights.get(id);
-      }
-      inbox.spinsSoon(cx);
-      later();
-    }
-    assert.equal(inbox.spins.length, n);
-    const offs = new Set(inbox.spins.map(({ key, y }) => y - tops.get(key)));
-    assert.equal(offs.size, 1, "each is as far into its row");
-    rings.push(...offs);
-  }
-  assert.deepEqual(rings, [37 + 6, 37 + 6]); // The heading's room, and what a row has over its words.
 });

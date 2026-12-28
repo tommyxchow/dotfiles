@@ -32,7 +32,6 @@ import {
   readSync,
   readdirSync,
   realpathSync,
-  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -40,6 +39,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { listTranscripts } from "../plugins/tc/skills/hq/watch.mjs";
+import { replaceFile } from "./replace-file.mjs";
 
 const MIN = 60_000,
   HOUR = 60 * MIN;
@@ -579,18 +579,12 @@ function write(file, value) {
   mkdirSync(path.dirname(file), { recursive: true });
   const next = `${file}.${process.pid}`;
   writeFileSync(next, `${JSON.stringify(value)}\n`);
-  // Windows refuses while another run has the file open, which is over within a moment.
-  for (let tries = 1; ; tries++)
-    try {
-      return renameSync(next, file);
-    } catch (error) {
-      if (tries < 50 && ["EPERM", "EACCES", "EBUSY"].includes(error.code)) {
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5 + Math.random() * 10);
-        continue;
-      }
-      rmSync(next, { force: true });
-      throw error;
-    }
+  try {
+    replaceFile(next, file);
+  } catch (error) {
+    rmSync(next, { force: true });
+    throw error;
+  }
 }
 // Each in a file of its own, so two that start at once never write over each other.
 const notedIn = (dir) => {

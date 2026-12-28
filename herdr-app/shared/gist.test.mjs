@@ -354,3 +354,48 @@ test("after an update the headlines are there before the log is read again", asy
   }
   assert.equal((await import("./gist.js?copy=2")).glance(entry), its);
 });
+
+test("the sidebar and Activity share a headline but keep the days only one of them shows", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "TC_LOG_CODE", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  Object.assign(globalThis, { TC_CARRIES_ON: true, TC_LOG_CODE: "same" });
+  const { together } = await import("./carry-on.js"),
+    previous = ["tc-side", "tc-docs"].map((panel) =>
+      together(`headlines of ${panel}`, "before sharing", () => ({ kept: new Map([["a", {}]]), replaced: false })),
+    ),
+    side = await import("./gist.js?mods/tc-side/one"),
+    page = await import("./gist.js?mods/tc-docs/two"),
+    all = Array.from({ length: 1000 }, (_, i) => ({ id: `${i}`, title: `Invoice ${i}`, body: "" })),
+    today = [all[0]],
+    first = side.atFirst(today[0]);
+  assert.equal(await page.ready(today, {}), false, "the page already has the sidebar's headline");
+  for (const old of previous) assert.ok(old.replaced && !old.kept.size, "the old panel released its own headlines");
+  assert.equal(page.glance({ ...today[0] }), first);
+  const last = all.map(page.atFirst).at(-1);
+  page.forget(all);
+  side.forget(today);
+  assert.equal(page.glance(all.at(-1)), last);
+  page.forget(today);
+  assert.notEqual(page.glance(all.at(-1)), last, "neither list still shows that day");
+  assert.equal(side.glance(today[0]), first);
+});
+
+test("replacing the log reader releases its old headlines even while Herdr keeps its module", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "TC_LOG_CODE", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  const entry = { title: "An invoice has its date", body: "" };
+  Object.assign(globalThis, { TC_CARRIES_ON: true, TC_LOG_CODE: "before" });
+  const old = await import("./gist.js?before"),
+    first = new WeakRef(old.atFirst(entry));
+  globalThis.TC_LOG_CODE = "after";
+  const next = await import("./gist.js?after"),
+    second = next.atFirst(entry);
+  assert.notEqual(first.deref(), second);
+  setFlagsFromString("--expose-gc");
+  const gc = runInNewContext("gc");
+  for (let i = 0; i < 5; i++) {
+    await new Promise((done) => setImmediate(done));
+    gc();
+  }
+  assert.equal(first.deref(), undefined);
+  assert.equal(next.glance(entry), second);
+  assert.equal(await old.ready([entry], {}), false, "a late read cannot fill the old cache again");
+});

@@ -20,9 +20,9 @@ import { AskedDays } from "./asked-dates.js";
 import { REQUESTS } from "./asked-board.js";
 import { HeldList, Resting } from "./shared/held-list.js";
 import { agents, busy, cards, crewOf } from "./home-cards.js";
-import { homeOf } from "./home-cloud.js";
+import { cloudAgents, homeOf } from "./home-cloud.js";
 import { background, cloudRows, ended, finished, hqRow, liveNames } from "./agents-extra.js";
-import { stepOf } from "./home-hq.js";
+import { hasWords, stepOf } from "./home-hq.js";
 import { landedOf } from "./asked-landed.js";
 import { dayLine, today } from "./home-numbers.js";
 import { HomeData } from "./home-facts.js";
@@ -110,7 +110,7 @@ export const SECTIONS = {
     wrong, // Here with something broken only, so it isn't missed under the rest.
     dayLine, // On a page with no side column.
     // Then what's going on, and what's left over.
-    agents, // As tall every day, so it's over the requests, which grow.
+    agents, // About as tall every day, so it's over the requests, which grow.
     asked,
     reviews,
     loose,
@@ -189,7 +189,8 @@ function newsOf(part, view, minute) {
 // And the rest are lists. What each says is worked out with the page, by `part(view)`, so an empty one has no view. That gives what draws it, with (theme, { show, clicks }), or null with nothing to show.
 const isList = (part) => !OWN.has(part) && !APART.has(part);
 // What a section is called where its usual name is taken: on Agents, and as wide as a page with nothing else for the side.
-const ON_AGENTS = "loose-agents",
+const WIDER_LEAST = 100, // Less than about a step's column to gain, and the table only looks out of line with the page. On a half window it's 48.
+  ON_AGENTS = "loose-agents",
   wideName = (part) => `${part.name}-wide`;
 // The log as the project that's shown has it, the same one until either is another, since what's drawn goes by that.
 let scoped = null;
@@ -526,6 +527,9 @@ export class HomePage {
           agents: work && !work.stale ? work.agents : null,
           projects: new Map((work?.agents ?? []).map((agent) => [agent.address, projectOf(agent)])),
           cloud: work?.cloud,
+          spoke: new Set(
+            [...(work?.agents ?? []), ...cloudAgents(work?.cloud)].filter(hasWords).map(({ address }) => address),
+          ),
           loose: work?.loose,
           listed: work?.listed,
           needs: needs?.items,
@@ -549,7 +553,14 @@ export class HomePage {
       places = (agents = []) =>
         id === AGENTS
           ? agents
-          : agents.map((agent) => [agent.address, busy(agent), stepOf(agent), agent.name, agent.group]),
+          : agents.map((agent) => [
+              agent.address,
+              busy(agent),
+              stepOf(agent),
+              agent.name,
+              agent.group,
+              hasWords(agent),
+            ]),
       turns = (needs = []) => needs.map(({ address }) => address);
     if (
       this.stands.isLate ||
@@ -1005,7 +1016,8 @@ export class HomePage {
     this.saysDrawn = saysNow(work);
     const saying = sayingNow(work),
       crew = Object.entries(view.crew).map(([name, them]) => [name, Array.isArray(them) ? them.map(saying) : them]);
-    return part(t, { ...its, crew: Object.fromEntries(crew) }, motion.cx);
+    // Held or not is as it is now, since the page isn't drawn as the pointer comes onto it.
+    return part(t, { ...its, crew: { ...Object.fromEntries(crew), spoke: this.heldRows.asks?.spoke } }, motion.cx);
   }
   // The page's `view` for what `t` draws, whose presses go through `onPage` where that has a view of its own.
   within({ motion }, view) {
@@ -1173,7 +1185,12 @@ export class HomePage {
       room = at.two ? at.main + at.gap + at.side : at.main,
       shown = viewOf(localStorage.getItem(VIEW)),
       any = crew.all.length > 0,
-      under = { ...view, at: { ...at, main: room }, usual: usualIn(this, AGENTS, crew.all.map(agentProject)) };
+      under = {
+        ...view,
+        onAgents: true,
+        at: { ...at, main: room },
+        usual: usualIn(this, AGENTS, crew.all.map(agentProject)),
+      };
     const stands = !work
       ? ""
       : work.stale
@@ -1243,9 +1260,9 @@ export class HomePage {
             .items_start()
             .child(v_flex().gap(4).min_w(0).child(name).children(says))
             .child(pick.flex_wrap().max_w(room));
-    // Only the Steps table reaches into the margins. Its switch and the other sections stay put.
+    // Only the Steps table reaches into the margins, where there's room for it to gain by. Its switch and the other sections stay put.
     const draw = (part) => {
-      if (part !== steps || at.full === room) return this.part(t, under, part, cx);
+      if (part !== steps || at.full - room < WIDER_LEAST) return this.part(t, under, part, cx);
       const wide = this.part(t, { ...under, at: { ...at, main: at.full } }, part, cx);
       return (
         wide &&
@@ -1449,6 +1466,7 @@ export class HomePage {
         line: ours(crew.line),
         lineWas: ours(crew.lineWas),
         asked: crew.asked,
+        spoke: kept?.spoke,
       },
       inCloud: ours(cloud.map((row) => ({ row }))).map(({ row }) => row),
       cloud,

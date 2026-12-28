@@ -150,13 +150,12 @@ function headOfAway({ says, link }) {
     : { title: AWAY, under: [says], link };
 }
 
-// The day in one line for another page, { title, name }: what the page is headed with, where that's something that happened and not a count. `isBack` is
-// whether what happened while you were away still leads there, and then `name` says so and `title` is its first line, whole where it has no headline.
+// The day in one line for another page, { title, name }. When what happened while you were away still leads,
+// `first` is the line the edition already read, whole where it has no headline.
 const BIGGEST = "The biggest so far"; // Of what went live, so it isn't taken for all the day came to.
-export function lineOf({ front, body }, phase, isBack) {
+export function lineOf({ front }, phase, first) {
   if (!front) return null;
-  const [first] = isBack ? linesUnder(body, AWAY) : [],
-    head = first ? headOfAway(first) : headOf(front, phase);
+  const head = first ? headOfAway(first) : headOf(front, phase);
   if (first) return { title: head.title === AWAY ? first.says : head.title, name: AWAY };
   return head.isOwn ? { title: head.title, name: null } : head.of ? { title: head.title, name: BIGGEST } : null;
 }

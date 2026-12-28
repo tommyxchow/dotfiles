@@ -61,7 +61,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { focused, machines, hc, run, setAgentOrder, settings, window } from "herdr";
 import { unheard } from "./shared/lists.js";
 import { inDraw, isDrawing, onceADraw, read, shared, spaces, terminals, write } from "./shared/one-read.js";
-import { whoWords } from "./shared/names.js";
+import { nameRed, whoWords } from "./shared/names.js";
 import { goalOf } from "./work.js";
 import { dressedAs, isNameFirst, namesOf, wearsAt, whoIs } from "./shared/who.js";
 import { hasMark } from "./shared/program-mark.js";
@@ -996,7 +996,7 @@ export class AgentList {
   }
 
   // What a folded group holds: everyone in it, by name, with how each stands in one column beside them, and what one that stopped partway left.
-  // It's as wide as the longest name needs, and says all of them (Tommy, 12/28): in a short window the rows get closer first, and then it scrolls.
+  // A name is red and has its project beside it as its row does. It's as wide as the longest name needs, and says all of them (Tommy, 12/28): in a short window the rows get closer first, and then it scrolls.
   // `count` is the heading's own, and `waits` how many of them only wait, which that leaves out.
   groupCard(t, label, everyone, { count = everyone.length, waits = 0 } = {}) {
     const left = everyone.filter((one) => one.left).length,
@@ -1007,14 +1007,23 @@ export class AgentList {
       room = windowTall() - 2 * CARD_CLEAR - CARD_TOP - lines * LINE_HIGH,
       gap = Math.max(ROWS_CLOSE, Math.min(STEP, Math.floor(room / Math.max(1, everyone.length - 1)))),
       px = (words) => textPx(words, TEXT) * 1.04,
+      marks = CARD_APART + Math.max(...ends.map(({ steps }) => endPx(steps))),
+      // As its row has it, the project comes only where it fits beside the whole name.
+      placed = everyone.map(({ name, address, place }) => {
+        const wide = place ? px(called(name, address)) + NAME_GAP + px(place) : 0;
+        return wide && ICON + GAP + wide + marks + 2 * CARD_SIDE <= CARD_MOST
+          ? { place, wide }
+          : { place: "", wide: 0 };
+      }),
       names = Math.max(
         ...everyone.flatMap(({ name, address, left }) => [called(name, address), left].filter(Boolean).map(px)),
+        ...placed.map(({ wide }) => wide),
       ),
       top =
         px(label) +
         (number === null ? 0 : 6 + figuresPx(number, TEXT)) +
         (beside ? CARD_APART + px(`${beside.n} ${beside.does}`) : 0),
-      inner = Math.max(top, ICON + GAP + names + CARD_APART + Math.max(...ends.map(({ steps }) => endPx(steps))));
+      inner = Math.max(top, ICON + GAP + names + marks);
     const content = () =>
       new CardParts({
         gap,
@@ -1041,7 +1050,20 @@ export class AgentList {
               v_flex()
                 .flex_1()
                 .min_w(0)
-                .child(div().truncate().child(called(name, address)))
+                .child(
+                  h_flex()
+                    .gap(NAME_GAP)
+                    .child(
+                      div()
+                        .min_w(0)
+                        .truncate()
+                        .when(this.needsYou(k, status), (el) => el.text_color(nameRed(t)))
+                        .child(called(name, address)),
+                    )
+                    .when(Boolean(placed[i].place), (el) =>
+                      el.child(whoWords(t, div().flex_none()).child(placed[i].place)),
+                    ),
+                )
                 .when(Boolean(left), (el) => el.child(div().truncate().text_color(t.muted).child(left))),
             )
             .child(
@@ -1639,9 +1661,10 @@ export class AgentList {
     }));
     return [...own, ...hqs];
   }
-  // What the Home page shows of them (shared/home-data.js), in the order of the sidebar's groups and in each the worst first.
+  // What the Home page shows of them (shared/home-data.js), in the order the sidebar's list has them, or the worst first where it holds no places.
   // With `helpers` it has every agent's, which only a window opened on one asks for.
   forHome(some = (_agent) => true, how = {}) {
+    const holds = !groupedBySpace() && this.order.isFresh();
     return this.everyone(how)
       .filter(some)
       .map(({ address, status, group, name }) => {
@@ -1676,6 +1699,7 @@ export class AgentList {
       .sort(
         (a, b) =>
           GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) ||
+          (holds ? this.order.sort(a, b) : 0) ||
           urgency(b.state) - urgency(a.state) ||
           (b.since ?? 0) - (a.since ?? 0) ||
           b.born - a.born,
@@ -2200,6 +2224,7 @@ export class AgentList {
                     program: a.program,
                     status,
                     name: titles.get(a.address).name,
+                    place: byPriority || a.pinned ? placeSaid(projectOf(a), true, this.usual) : "",
                   }
                 : { k, address: k.address, program: k.program, status, name: helperName(k) },
             )

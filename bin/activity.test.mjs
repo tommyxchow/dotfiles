@@ -38,7 +38,7 @@ import {
   summariesOf,
 } from "../herdr-app/shared/activity.js";
 import { clock } from "../herdr-app/shared/format.js";
-import { frontIn, withoutFront } from "../herdr-app/shared/today-front.js";
+import { AWAY, awayEdition, frontIn, linesUnder, withoutFront } from "../herdr-app/shared/today-front.js";
 import { nodeAs } from "../herdr-app/test/node-as.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
@@ -4278,7 +4278,55 @@ test("what HQ and the retro write at night is on the morning's page, with when y
     assert.deepEqual([away.to, away.pictures], [null, { 0: { src: "../menu/a.png", size: [1600, 900] } }]);
     went(21, 8);
     cli(["today"], { home });
-    assert.doesNotMatch(todayIn(home), /away|For you/);
+    assert.match(todayIn(home), /While you were away/);
+    assert.doesNotMatch(todayIn(home), /For you/);
+    went(22, 2);
+    const more = "## While you were away\n\n- The receipts are ready.\n- Nobody tried a Mac.\n";
+    cli(["today", "-"], { home, input: "## While you were away\n\n- First draft.\n" });
+    went(22, 6);
+    cli(["today", "-"], { home, input: "## While you were away\n\n- Second draft.\n" });
+    went(22, 8);
+    cli(["today", "-"], { home, input: more });
+    went(24, 8);
+    cli(["today"], { home });
+    assert.doesNotMatch(todayIn(home), /draft\./);
+    assert.deepEqual(todayIn(home).match(/While you were away|receipts|The menu|Nobody tried a Mac/g), [
+      "While you were away",
+      "receipts",
+      "Nobody tried a Mac",
+      "The menu",
+    ]);
+    went(24, 10);
+    cli(["today", "-"], { home, input: "## While you were away\n\n- The last one is ready too.\n" });
+    // HQ can send the whole list back with one more item, too.
+    const again = todayIn(home).split("## Being worked on")[0].split("## While you were away")[1];
+    cli(["today", "-"], { home, input: `## While you were away\n\n- The total is right.${again}` });
+    went(25, 8);
+    cli(["today"], { home });
+    const seen = linesUnder(pageIn(home), AWAY);
+    assert.deepEqual(
+      seen.map(({ says }) => says),
+      [
+        "The total is right.",
+        "The last one is ready too.",
+        "The receipts are ready.",
+        "Nobody tried a Mac.",
+        "The menu stays put.",
+      ],
+    );
+    const shared = join(home, ".config/herdr-app/shared.json");
+    mkdirSync(dirname(shared), { recursive: true });
+    writeFileSync(shared, JSON.stringify({ "tc.docs.away": { is: awayEdition(seen), at: at(25, 9) } }));
+    went(26, 8);
+    cli(["today"], { home });
+    assert.doesNotMatch(todayIn(home), /While you were away/);
+    went(27, 2);
+    cli(["today", "-"], { home, input });
+    went(27, 8);
+    cli(["today"], { home });
+    assert.match(todayIn(home), /While you were away/);
+    cli(["today", "-"], { home, input: "## While you were away\n\n## For you\n" });
+    assert.doesNotMatch(todayIn(home), /While you were away|For you/, "HQ can still clear an outdated note");
   } finally {
     ahead = noon;
   }
@@ -4753,19 +4801,58 @@ test("a project goes to another lane with one word, in a file of this computer's
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { Client: ['a "b" c', 3], Work: ["café", "shop"] });
 });
 
+test("a lane move waits for a reader and reports the last refusal if the file stays busy", (t) => {
+  const home = temp(),
+    file = join(logIn(home), "lanes.json"),
+    lane = (to) => cli(["lane", "shop", to], { home }),
+    rename = fs.renameSync;
+  cli(["ask", "Sort the list", "--project", checkout("shop")], { home });
+  assert.equal(lane("setup").status, 0);
+  const refuses = ["EPERM", "EACCES"];
+  let busy = false,
+    attempts = 0;
+  t.mock.method(fs, "renameSync", (from, to) => {
+    if (to !== file) return rename(from, to);
+    const code = busy ? "EBUSY" : refuses.shift();
+    if (code) throw Object.assign(new Error(`refused ${++attempts}: ${code}`), { code });
+    return rename(from, to);
+  });
+  const moved = lane("work");
+  assert.equal(moved.status, 0, moved.stderr);
+  assert.equal(attempts, 2);
+  const saved = readFileSync(file, "utf8");
+  assert.deepEqual(JSON.parse(saved).Work, ["shop"]);
+  busy = true;
+  attempts = 0;
+  const failed = lane("setup");
+  assert.equal(failed.status, 1);
+  assert.ok(attempts > 1);
+  assert.equal(failed.stderr.trim(), `activity: refused ${attempts}: EBUSY`);
+  assert.equal(readFileSync(file, "utf8"), saved);
+});
+
 test("projects moved at the same moment are all moved", async () => {
   const home = temp(),
     many = ["a", "b", "c", "d", "e"].map((one) => `repo-${one}`);
-  for (const name of many) cli(["ask", `Sort ${name}`, "--project", checkout(name)], { home });
-  await Promise.all(
+  for (const name of many) {
+    const ask = cli(["ask", `Sort ${name}`, "--project", checkout(name)], { home });
+    assert.equal(ask.status, 0, ask.stderr);
+  }
+  const moves = await Promise.all(
     many.map(
       (name) =>
-        new Promise((done) =>
-          spawn(process.execPath, [SCRIPT, "lane", name, "work"], {
-            env: { ...process.env, HOME: home, USERPROFILE: home },
-          }).on("close", done),
-        ),
+        new Promise((done, reject) => {
+          const child = spawn(process.execPath, [SCRIPT, "lane", name, "work"], { env: setting(home) });
+          let stderr = "";
+          child.stderr.setEncoding("utf8").on("data", (s) => (stderr += s));
+          child.on("error", reject);
+          child.on("close", (code, signal) => done({ name, code, signal, stderr }));
+        }),
     ),
+  );
+  assert.deepEqual(
+    moves.filter(({ code }) => code !== 0),
+    [],
   );
   assert.deepEqual(JSON.parse(readFileSync(join(logIn(home), "lanes.json"), "utf8")).Work.sort(), many);
 });

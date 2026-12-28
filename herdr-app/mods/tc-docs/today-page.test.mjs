@@ -5,6 +5,7 @@ import { host, loadMod, nested, find, findAll, style, text, theme } from "../../
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { openDocs } from "../../test/open-docs.mjs";
 import { withFront } from "../../shared/today-front.js";
+import { filled, keepNight } from "../../../bin/today.mjs";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const HOME = "/fake/home",
@@ -18,6 +19,8 @@ const FILES = {
   "tax/plan.md": "# Tax\n\nVerdict: good, nothing for you\n\nWords.\n",
 };
 const DAYS = Array.from({ length: 10 }, (_, i) => ({ day: `2026-12-${24 - i}`, title: `December ${24 - i}` }));
+
+const { dress } = await loadMod("../shared/look.js");
 
 let opened = 0;
 async function open({ files = FILES, terminals = [], days = DAYS } = {}) {
@@ -106,7 +109,13 @@ test("Home gets what the page is headed with, and what happened while you were a
     lineOf = async (files) => (await open({ files })).docs.dayLine();
   assert.deepEqual(await lineOf(page("")), { title: "Every invoice exports now", name: null });
   const p = await open({ files: page("\n## While you were away\n\n- Tax is ready.\n") });
+  const doc = p.docs.docs.find(({ key }) => key === TODAY),
+    body = doc.body;
+  let reads = 0;
+  Object.defineProperty(doc, "body", { get: () => (reads++, body) });
+  p.docs.todayPage.last = null;
   assert.deepEqual(p.docs.dayLine(), { title: "Tax is ready", name: "While you were away" });
+  assert.equal(reads, 1, "the headline uses the first line the edition already read");
   const long = `Tax is ready ${"and so is the rest ".repeat(8)}of it`;
   assert.deepEqual(await lineOf(page(`\n## While you were away\n\n- ${long}\n`)), {
     title: long,
@@ -190,6 +199,9 @@ test("the dot follows the day's page and the away part, never a routine rewrite"
   assert.ok(dot());
   assert.equal(p.rows().filter((id) => id.includes(TODAY)).length, 1);
   assert.match(text(find(p.draw(), `doc-${TODAY}`)), /While you were away.*refunds/);
+  const colorOf = (key) => style(find(p.draw(), `act-${key}`), "text_color");
+  assert.equal(colorOf(TODAY), theme().foreground, "only what needs you has the solid button");
+  assert.notEqual(colorOf("~/docs/nav/plan.md"), colorOf(TODAY));
   await p.click(`doc-${TODAY}`);
   assert.match(text(p.draw()), /While you were away.*refunds/);
   assert.ok(!p.rows().includes(`doc-${TODAY}`));
@@ -513,6 +525,22 @@ test("in the morning the first story keeps its Before, though the day's own list
   assert.ok(find(p.draw(), "page-cut"));
 });
 
+test("an enlarged picture on Today counts from the largest story, wherever that is in the file", async () => {
+  const body = `${today()}\n\n![The menu](../shots/menu.png)\n\n![The order](../shots/order.png)\n`,
+    p = await openFront(FRONT, body);
+  p.draw();
+  const doc = p.docs.doc(TODAY),
+    at = (name) => {
+      const index = doc.blocks.findIndex((block) => block.src?.includes(name)),
+        { all, at } = p.docs.among({ doc, blocks: doc.blocks, index });
+      return `${at + 1} of ${all.length}`;
+    };
+  assert.deepEqual([at("order"), at("menu")], ["1 of 2", "2 of 2"]);
+  p.docs.stops = null;
+  p.docs.todayFront.isText = () => true;
+  assert.deepEqual([at("order"), at("menu")], ["2 of 2", "1 of 2"], "as text it's the file's own order");
+});
+
 test("the leading picture on Today gets a cut only while passing the top", async () => {
   const p = await openFront();
   p.docs.imageOf = () => ({ path: "x.png", size: { width: 1280, height: 720 } });
@@ -634,9 +662,22 @@ test("nothing is seen, or read, in front of an empty chair", async () => {
     p.draw();
     assert.ok(p.rows().includes("back-end"), "so in the morning it still leads");
     assert.ok(dot());
+    const tomorrow = new Date(2026, 11, 27, 8).getTime(),
+      saved = at(4)(),
+      next = (body) =>
+        keepNight(filled("", { waits: [], working: [], live: [] }, tomorrow), body, {
+          now: tomorrow,
+          saved,
+          opened: host.state.shared["tc.docs.away"],
+        });
+    p.docs.dayLine();
+    const news = p.docs.doc().body;
+    assert.match(next(news), /The refunds go out/, "neither Home nor a window left open reads the news");
     p.docs.todayPage.someone();
     p.docs.keepFront(p.cx);
     assert.ok(!dot(), "and it's seen once you're there");
+    assert.doesNotMatch(next(news), /The refunds go out/, "it won't return tomorrow");
+    assert.match(next(news.replace("refunds", "receipts")), /The receipts go out/, "only the words you saw count");
     // You leave, and a minute later there's more.
     const { parseDoc } = await loadMod("tc-docs/docs.js");
     Date.now = at(10);
@@ -669,6 +710,14 @@ test("the first line of what happened while you were away leads to its doc, and 
   assert.doesNotMatch(p.words(), new RegExp(story.title), "a link to a part of a doc is one to that doc");
   await p.click("front-headline");
   assert.equal(p.docs.active, "~/docs/nav/plan.md");
+});
+
+test("the hidden front page can't close a quoted start of a comment and hide the news after it", async () => {
+  const p = await openFront(
+    FRONT,
+    `${paper}\n## While you were away\n\n- A line starts here.\n  <!-- today {example\n- This still shows.\n`,
+  );
+  assert.match(p.words(), /This still shows/);
 });
 
 test("the picture of what happened while you were away gets its cut at the top too", async () => {
@@ -732,6 +781,24 @@ test("a picture is read only as it comes near the view, and a story whose pictur
   p.docs.imageOf = () => ({ path: null, reading: true });
   assert.ok(!find(p.draw(), "front-picture-lead"), "rechecking a missing picture keeps the story in type");
   assert.ok(!find(p.draw(), "front-picture-0"), "the smaller stories stay put too");
+});
+
+test("what waits for you is the number in Home's headline, with your requests and the cloud, as in the Inbox", async () => {
+  const p = await openFront(),
+    needs = {
+      at: Date.now(),
+      open: 2,
+      older: 0,
+      items: [{ kind: "doc" }, { kind: "agent" }],
+      requests: [{ number: 4, project: null }],
+      cloud: [{ project: null }],
+    };
+  host.state.shared["tc.home.needs"] = needs;
+  assert.equal(p.docs.waitsOnHome(), 4);
+  assert.match(p.words(), /4 wait for you on Home/);
+  host.state.shared["tc.home.needs"] = { ...needs, stale: true };
+  assert.equal(p.docs.waitsOnHome(), null, "a number that can be old isn't said");
+  delete host.state.shared["tc.home.needs"];
 });
 
 test("a story whose title is the headline says it once, also when its picture is gone", async () => {

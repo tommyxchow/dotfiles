@@ -613,6 +613,7 @@ export async function measure({
   code = here,
   keep = false,
   busy = false,
+  updates = 0,
   first = {},
   before = () => null,
   line = { why: "timing, which another check would disturb" },
@@ -727,15 +728,19 @@ export async function measure({
       if (!ours.includes(name)) copy(join(own, "mods", name), join(app, "mods", name));
     // A checkout's panels, each made ready once beside the window's home, so an edit there meanwhile never gets in.
     const readied = new Map();
-    const ready = (code, names) => {
-      const made = readied.get(code)?.made ?? join(work, `made-${readied.size + 1}`),
+    const ready = (code, names, update = 0) => {
+      const key = update || code,
+        made = readied.get(key)?.made ?? join(work, `made-${readied.size + 1}`),
         shared = join(made, "shared");
-      if (!readied.has(code)) {
-        readied.set(code, { made, names: new Set() });
+      if (!readied.has(key)) {
+        readied.set(key, { made, names: new Set() });
         copy(join(code, "shared"), shared);
         countIn(shared, "..");
+        // A comment doesn't survive bundling. Change actual code so every panel using it needs a new piece.
+        if (update)
+          appendFileSync(join(shared, "look.js"), `\n(globalThis.stressLooks ??= new Set()).add(${update});\n`);
       }
-      const has = readied.get(code).names,
+      const has = readied.get(key).names,
         fresh = names.filter((name) => !has.has(name));
       for (const name of fresh) {
         has.add(name);
@@ -752,7 +757,7 @@ export async function measure({
         ])
           writeFileSync(join(at, file), text);
       }
-      // Each in one file, as the installer puts them in, or a first press would take as long as it never does. By this checkout's bundler,
+      // Bundled as the installer puts them in, or a first press would take as long as it never does. By this checkout's bundler,
       // since an older one doesn't know `--here`.
       if (fresh.length && existsSync(join(code, "bundle-mods.mjs")))
         execFileSync(
@@ -780,6 +785,8 @@ export async function measure({
         writeFileSync(join(app, "mods", name, "main.js"), `${OWN(name, first[name])}// ${puts} ${n}\n`);
     };
     put(code, ours);
+    // Bundle before taking the timing window. Only putting the new files in belongs between the two measurements.
+    const changes = Array.from({ length: updates }, (_, i) => ready(code, ours, i + 1));
     copy(join(code, "badge.mjs"), join(app, "mods/tc-side/badge.mjs"));
     const has = (code) => ours.filter((name) => existsSync(join(code, "mods", name, "main.js"))),
       other = await before(work);
@@ -810,7 +817,29 @@ export async function measure({
       );
       await sleep(1000);
     };
-    return await scenes({ app, work, other, steps, command, again, swap, shot: (file) => tryIt("shot", dir, file) });
+    const updateLook = (i) => {
+      const made = changes[i];
+      for (const name of ours) {
+        const from = join(made, name),
+          to = join(app, "mods", name);
+        if (existsSync(join(from, ".pieces")))
+          cpSync(join(from, ".pieces"), join(to, ".pieces"), { recursive: true, force: false });
+        // Put the entry last. A checkout from before the bundler reads look.js itself.
+        const file = existsSync(join(code, "bundle-mods.mjs")) ? "own.js" : "shared/look.js";
+        copy(join(from, file), join(to, file));
+      }
+    };
+    return await scenes({
+      app,
+      work,
+      other,
+      steps,
+      command,
+      again,
+      swap,
+      updateLook,
+      shot: (file) => tryIt("shot", dir, file),
+    });
   } finally {
     took.over = Date.now();
     if (keep && !closing) {
@@ -1552,7 +1581,7 @@ const INSTALLS = 2, // With my amounts of data the third or fourth has the engin
 // and for this many at most while they start. It was 425 on 12/24, when a slow disk was enough to fill it, and is 214 since.
 const WAITS = 300,
   LEFT = 10; // And this many more for good after each install. None is what it was, and a refresh can be under way.
-async function installs({ app, steps, command }, out) {
+async function installs({ steps, command, updateLook }, out) {
   command("space.select", "--index", "1");
   command("tab.new", "--mod", "tc-docs", "--name", "Docs");
   const [{ never }] = await steps([{ name: "The list of docs", what: "run", args: ["tc-docs.press=home"], key: null }]);
@@ -1566,10 +1595,7 @@ async function installs({ app, steps, command }, out) {
   };
   out.push(await held());
   for (let i = 0; i < INSTALLS; i++) {
-    for (const name of readdirSync(join(app, "mods"))) {
-      const file = join(app, "mods", name, "shared/look.js");
-      if (existsSync(file)) writeFileSync(file, `${readFileSync(file, "utf8")}// ${i}\n`);
-    }
+    updateLook(i);
     await sleep(6000);
   }
   // The copies before keep their docs until they've been quiet for ten seconds (tc-docs/store.js), up to 28 MB that isn't left for good.
@@ -1580,6 +1606,7 @@ async function installs({ app, steps, command }, out) {
 export function installsOf([from, to]) {
   if (from.mb === null || to.mb === null || from.engine !== to.engine)
     return { over: true, says: "OVER  the engine filled up on the way" };
+  if (to.updates !== INSTALLS) return { over: true, says: `OVER  only ${to.updates} of ${INSTALLS} updates loaded` };
   const each = (to.mb - from.mb) / INSTALLS,
     over = each > KEPT_MB;
   return {
@@ -1808,7 +1835,14 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
     }
   };
   if (flags.includes("--installs")) {
-    const { out, stopped } = await measured({ times: 1, build, scenes: kept(installs), code, busy: true });
+    const { out, stopped } = await measured({
+      times: 1,
+      build,
+      scenes: kept(installs),
+      code,
+      busy: true,
+      updates: INSTALLS,
+    });
     if (stopped) {
       for (const { mb, waits } of out)
         console.log(`Before the first: ${mb} MB in use, and ${waits.now} things waited for.`);

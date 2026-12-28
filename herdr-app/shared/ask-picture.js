@@ -17,6 +17,7 @@ const none = {
   place: "",
   tab: null,
   pane: null,
+  terminal: null,
   card: false,
   unsent: false,
   keys: false,
@@ -60,8 +61,9 @@ export const goesOnAs = (of) => {
 // Herdr closed it by itself, as it does all of them when the layout changes.
 export const pictureGone = (id) => {
   if (up.id !== id) return;
-  const { full } = up;
+  const { full, page } = up;
   Object.assign(up, none);
+  page?.notify(); // Show the new split on return, without drawing the page on every move.
   if (full) wake(FULL_PICTURE);
 };
 // The folded sidebar's card has closed under it, so it's the pane that gets the keyboard back.
@@ -76,6 +78,16 @@ export function shutPicture(back = up.tab === focused()?.tab) {
   pictureGone(id);
   closeOverlay(id);
   if (back && pane) run("pane.focus", { pane });
+}
+// The current key still follows the old focus path. Only give it to the terminal the picture covered.
+export function shutForKey(keys, cx) {
+  const { tab, pane, terminal, card } = up,
+    now = focused();
+  shutPicture();
+  if (!terminal || !pane || card || now?.tab !== tab || now?.pane !== pane) return;
+  if ((now.shown ?? now.terminal) !== terminal) return;
+  run("terminal.send_key", { terminal, keys });
+  cx.stop_propagation();
 }
 // For a paste, which takes the keyboard to the chat, so nothing here takes it back, nor does the folded sidebar's card.
 export function shutForPaste() {
@@ -116,18 +128,24 @@ function openBig(of, left, card, picture, source = null, page = null) {
     kind: "window",
     frame: "none",
     at: { x: from * zoom, y: top * zoom },
-    width: width / zoom - from - past("sheet-right-margin"),
-    height: height / zoom - top - past("work-bottom"),
-    props: { part: "picture", ...picture, card },
+    props: {
+      part: "picture",
+      ...picture,
+      card,
+      width: width / zoom - from - past("sheet-right-margin"),
+      height: height / zoom - top - past("work-bottom"),
+    },
   });
+  const here = focused();
   Object.assign(up, none, {
     source,
     page,
     id,
     of,
     place: placeNow(),
-    tab: focused()?.tab,
-    pane: focused()?.pane ?? null,
+    tab: here?.tab,
+    pane: here?.pane ?? null,
+    terminal: here?.shown ?? here?.terminal ?? null,
     card: card > 0,
     full: Boolean(picture.pair),
   });

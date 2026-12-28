@@ -1,9 +1,5 @@
-// The sidebar hills and Home's land share one clock and the same pictures of the sky.
+// The sidebar hills and Home's land share one clock, and so the light of each hour.
 import { hourOf, nightTurns, sunTimes } from "./sun.js";
-
-// Herdr keeps a picture's proportions. Home needs one horizon across the widest card (1296px), ending just
-// behind the far ridge, which covers the full width from 44px down.
-export const HOME_SKY = { width: 1400, height: 48 };
 
 const turnsOf = (at) => {
   const { rise, set } = sunTimes(at),
@@ -41,3 +37,17 @@ export const skiesOf = ({ sky: { was, next, part }, dark }) =>
     [skyFile(was, dark), Math.min(1, 5 * (1 - part))],
     ...(part ? [[skyFile(next, dark), part]] : []),
   ]);
+// The pictures of Home's landscape (tc-docs/home-land.js, drawn by herdr-app/land-pictures.mjs): how wide, in px, and how many cells of 2px each goes up over
+// the foot of the row it's for and down under it.
+export const LAND_PICTURES = { wide: 1400, view: { up: 60 }, ridge: { up: 28, down: 54 } };
+// Which of them show, and how much of each, as the lights of the hours go over into one another like the skies do.
+export const landsOf = ({ was, next, part }) =>
+  /** @type {[string, number][]} */ ([[was, Math.min(1, 5 * (1 - part))], ...(part ? [[next, part]] : [])]);
+// And of the ponds on it, by who's at one: whoever `swims` is in the middle of the first, and has the `over` one in front of them, and one of the `shore`
+// stands at the second. `front` is for the small ones at the front of the sidebar's hills. How wide each is, how far to the right its middle is of theirs, and how many cells it goes up over their feet and down under them.
+export const PONDS = {
+  swims: { wide: 36, right: 0, up: 5, down: 6 },
+  over: { wide: 36, right: 0, up: 5, down: 6 },
+  shore: { wide: 22, right: 14, up: 3, down: 5 },
+  front: { wide: 19, right: 0, up: 2, down: 3 },
+};

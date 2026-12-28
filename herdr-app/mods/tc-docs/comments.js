@@ -544,7 +544,7 @@ export class Comments {
   undo(doc, id) {
     const back = this.removed.find((r) => r.comment.id === id);
     if (!back) return;
-    this.removed = this.removed.filter((r) => r !== back);
+    this.removed.splice(this.removed.indexOf(back), 1);
     const { list, gone } = commentsOn(doc),
       along = (back.along ?? []).filter((c) => !list.some(({ id }) => id === c.id));
     keepComments(doc, {

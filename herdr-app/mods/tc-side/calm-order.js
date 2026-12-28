@@ -87,7 +87,10 @@ export class CalmOrder {
   }
   // The same for a page beside the list, or null once nobody has drawn the list for a while, when its places are old.
   shown(address, now = Date.now()) {
-    return now - this.lookedAt < UNSEEN_MS ? (this.places.get(address)?.in ?? null) : null;
+    return this.isFresh(now) ? (this.places.get(address)?.in ?? null) : null;
+  }
+  isFresh(now = Date.now()) {
+    return now - this.lookedAt < UNSEEN_MS;
   }
   // Which of two is higher, each { address, born }. One not looked at yet is last. At work, by when each was `born`, so a new one joins
   // at the end. What needs you, by who has waited longest, for the same reason. What's finished, the latest first, since you've been past

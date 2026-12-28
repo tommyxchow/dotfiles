@@ -10,7 +10,8 @@ include "shell-words";
 # open the one the person asked to see, or put a reply on a comment there.
 def allowed: test("^tc-docs\\.(wait|read|open|mark-read|mark-done|reply)(=|$)");
 
-(.tool_name as $tool | .tool_input.command // ""
+# The script takes an answer without the line `end` as cut off.
+((.tool_name as $tool | .tool_input.command // ""
   | if $tool == "PowerShell" then gsub("\\\\"; "/") else . end
   | join_lines | strip_heredocs)
 | select(($ENV.HERDR_APP_HOME // "") == "")
@@ -21,4 +22,4 @@ def allowed: test("^tc-docs\\.(wait|read|open|mark-read|mark-done|reply)(=|$)");
     | select(any(.env[]; test("^HERDR_APP_HOME=.")) or (.vars | has("HERDR_APP_HOME")) | not)
     | .w[2] // "" | unquote
     | select(test("^[a-z]") and (allowed | not)))
-| first // empty
+| first // empty), "end"

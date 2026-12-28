@@ -25,7 +25,7 @@ export const unreadDot = (t) => div().size(NEW).flex_none().rounded_full().bg(t.
 
 const seen = () => shared(SEEN) ?? [];
 export const changesNow = ({ asks, entries }) => changesIn(asks, seen(), entries);
-const changeOn = (part) => {
+export const changeOn = (part) => {
   const rows = shared(CHANGED)?.[part];
   if (!Array.isArray(rows) || !rows.length) return null;
   const read = seen();

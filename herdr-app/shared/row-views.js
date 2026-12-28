@@ -114,6 +114,8 @@ export class RowViews {
   // Herdr never says the pointer left one that went, so what was lit in it is put out, and it's drawn again as it comes back.
   constructor(keeps = []) {
     this.views = new Map();
+    this.reserve = 0;
+    this.spare = [];
     this.draws = new Map();
     this.stays = new Set();
     this.apart = new Set();
@@ -155,6 +157,15 @@ export class RowViews {
     this.views.set(id, own);
   }
 
+  // A search can replace all its rows on one key. Herdr can't make a view during a draw, so have empty ones
+  // ready for the first results. Each is used once: no result inherits another's drawing or hover.
+  prepare(id) {
+    if (!this.spare.length || this.views.has(id)) return;
+    const own = this.spare.pop();
+    own.id = id;
+    this.views.set(id, own);
+  }
+
   // `most` is how many rows with no view yet are drawn here, about as many as are in sight. A row past those that says how `tall` it
   // is leaves only its room until its view is there, a moment later, or a long list would draw each row twice as it first shows.
   // So does every such row from when `full()` says that this draw has taken long enough. In a list with no `full` of its own any row
@@ -181,7 +192,8 @@ export class RowViews {
     this.draws = this.now;
     this.ids = [...this.now.keys()];
     // A view can't be made or told of a change in a draw. A cut-off one never gets here, and the rows stay as the last whole one had them.
-    if (this.draws.size || this.views.size) cx.timer.after(0, (cx) => this.settle(cx));
+    if (this.draws.size || this.views.size || this.spare.length < this.reserve)
+      cx.timer.after(0, (cx) => this.settle(cx));
     return el;
   }
 
@@ -272,6 +284,7 @@ export class RowViews {
       own.entity.release();
     }
     this.views.clear();
+    for (const own of this.spare.splice(0)) own.entity.release();
   }
   // Puts out the kept ones, or `all`. For when another page shows, which draws none of these.
   putOut(all = false) {
@@ -330,6 +343,11 @@ export class RowViews {
 
   settle(cx) {
     this.mend(cx);
+    while (this.spare.length < this.reserve) {
+      const own = {};
+      own.entity = cx.new(Row, { own });
+      this.spare.push(own);
+    }
     const again = [];
     // A row can draw after this. Only the first draws can fail so, and `carried` is where rows were handed on.
     if (this.carried && Date.now() - this.carried < MENDS_MS) cx.timer.after(MEND_MS, (cx) => this.mend(cx));
