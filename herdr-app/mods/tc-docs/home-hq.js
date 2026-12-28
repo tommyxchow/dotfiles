@@ -8,13 +8,14 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { WALK, character } from "./characters.js";
 import { homeOf, openedCloud, opensIt } from "./home-cloud.js";
-import { MARKS, PAST, land, pastOf, roomPast } from "./home-land.js";
+import { GLINTS, MARKS, PAST, POND, land, pastOf, ponds, roomPast } from "./home-land.js";
 import { menuOf, openedCard } from "./home-opened.js";
 import { byProject, goTo } from "./home-parts.js";
 import { AGENT_X, AGENT_Y, SMALL, WALKER, walkerOf } from "./home-style.js";
 import { CLOUD_ICON } from "./shared/cloud-row.js";
 import { appIcon } from "./shared/app-icon.js";
 import { hasMark } from "./shared/program-mark.js";
+import { SINKS, waterOf } from "./shared/animals.js";
 import { bodyOf, overhead, poseOf, reporterOf, signAt } from "./shared/figure.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { isDark, lookOf, textStyle } from "./shared/look.js";
@@ -355,7 +356,7 @@ function one(t, view, { agent, step, x, y, w, tall }, i, pace, top, doing) {
             step,
             moving: view.cards.moving(id),
             onLine: true,
-          }),
+          }).map((el) => (waterOf(bodyOf(agent)?.animal) === "swims" ? el.relative().top(SINKS) : el)),
         )
         .when(loud, (e) =>
           e.child(
@@ -453,7 +454,7 @@ function title(t, { id, name, x, y, w, all, project }, inside) {
       )
       .child(figures(all.length, SMALL));
   const wide = Math.ceil(textPx(name, SMALL)) + 2,
-    over = x + w < inside ? (MARKS.shipped.wide - wide) / 2 : 0,
+    over = x + w < inside ? (POND - wide) / 2 : 0,
     left = !all.length && MARKS[id]?.isWater ? x + Math.max(0, Math.round(w - wide - over)) : x;
   return h_flex()
     .id(`crew-step-${id}`)
@@ -591,6 +592,29 @@ export function hqCard(t, view, room, doing) {
           ),
       ];
   // A different layout gets its own land and places. Walking between them crosses names over one another.
+  // Each pond is where its animal goes, and doesn't walk along.
+  const wet = line.places.flatMap(({ agent, x, y, w }) => {
+      const wears = bodyOf(agent)?.animal,
+        kind = waterOf(wears),
+        { size } = walkerOf(agent);
+      if (!kind) return [];
+      const at = AGENT_X + x + Math.round((w - size) / 2) + size / 2;
+      return [
+        { key: agent.address, wears, x: at, feet: over + y + row.top + TALL - FEET + (kind === "swims" ? SINKS : 0) },
+      ];
+    }),
+    water = ponds(t, wet);
+  // The light on them moves only while someone works, as on the hills.
+  view.rings?.glint(
+    "agents",
+    !every.some(({ state }) => state === "working")
+      ? []
+      : wet.map(({ key, wears, x, feet }) => {
+          const { x: on, down } = GLINTS[waterOf(wears)];
+          return { key, up: tall - feet - down, left: x + on };
+        }),
+    view.motion.cx,
+  );
   const body = div()
     .id(grouped ? "agents-project-land" : "agents-land")
     .when(!isStill(), (el) => el.transition("height", PICK))
@@ -613,15 +637,17 @@ export function hqCard(t, view, room, doing) {
           tall,
           past: Math.min(PAST, view.at.two ? view.at.gap / 2 : view.at.edge),
           sides: view.at.two || view.at.edge > PAST,
-          shades: line.places.map(({ x, y, w }) => ({
-            x: AGENT_X + x + w / 2,
-            feet: over + y + row.top + TALL - FEET,
-          })),
+          // Whoever swims has a pond there instead.
+          shades: line.places
+            .filter(({ agent }) => waterOf(bodyOf(agent)?.animal) !== "swims")
+            .map(({ x, y, w }) => ({ x: AGENT_X + x + w / 2, feet: over + y + row.top + TALL - FEET })),
         },
       ),
     )
+    .children(water.under)
     .children(who)
-    .child(others);
+    .child(others)
+    .children(water.over);
   // The land is HQ's to press, under everyone who stands on it.
   return div()
     .id(hq ? "agent-hq-card" : "agent-line")

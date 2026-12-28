@@ -33,10 +33,11 @@ import { HQ_WEARS, isAnimal } from "./shared/worn.js";
 import { asksFor } from "./shared/stalls.js";
 import { SEA, groundAt } from "./town-bay.js";
 import { clearOf, placed, slot, starSlots } from "./town-alive.js";
+import { waterOf } from "./shared/animals.js";
 import { sizeAt } from "./shared/town-pets.js";
 import { AT_SEA, Roam, asks, landIn, spotsIn } from "./town-roam.js";
 import { CELL, HIGH, asideIn, carsOf, carsOut, cellsIn, fogOf, layer, mix, scene } from "./town-scene.js";
-import { skiesOf } from "./shared/sky.js";
+import { PONDS, landsOf, skiesOf } from "./shared/sky.js";
 import { STAR } from "./town-sky.js";
 import { chance, isNear } from "./town.js";
 
@@ -55,6 +56,7 @@ const SAYS_TEXT = typeSize.small,
   POINTS = 14, // How far in from its end it can point down, clear of its round corner.
   HEAD = 24, // How far over the ground it says so where there's little room, clear of every head there.
   SHADOW = 5, // How long one's shadow is with the sun as high as it is, in px.
+  BESIDE = 5 * CELL, // How far to the right its pond is of one that only stands at it.
   FEET = 5 * CELL, // How far under the ground's edge they stand,
   LOWEST = (Math.round(groundAt(0)) - 3) * CELL - FEET, // so about here at the least.
   ROW_UP = 20, // Nobody in the row at the front stands higher than that.
@@ -877,15 +879,26 @@ export class TownStrip {
         ),
       );
   }
-  stands(t, { casts, isDarkOut }, pet, { left: stood, up, across, size, as, late, isAfloat = false }, at) {
+  stands(t, { casts, isDarkOut, sky }, pet, { left: stood, up, across, size, as, late, pond }, at) {
     const now = beatOf(pet, as, at, late),
       left = stood + CELL * (now?.on ?? 0),
       long = CELL * Math.round((casts * SHADOW) / CELL), // Longer to one side with the sun low.
-      inks = isDarkOut && !isDark(t) ? onDark(t) : t;
+      inks = isDarkOut && !isDark(t) ? onDark(t) : t,
+      water = pet.hq ? null : waterOf(pet.wears);
     return [
-      // What keeps it on the ground, which water has none of.
-      ...(isAfloat
-        ? []
+      // What keeps it on the ground, which water has none of. On land whoever swims is in a pond of its own, and one of the shore stands beside it.
+      ...(water
+        ? [
+            ...(pond ? landsOf(sky) : []).map(([hour, part]) =>
+              image(`mods/tc-docs/pond-front-${hour === "day" ? "light" : hour}.png`)
+                .absolute()
+                .left(pond.x - (CELL * PONDS.front.wide) / 2 + (water === "shore" ? BESIDE : 0))
+                .bottom(pond.up - CELL * PONDS.front.down)
+                .w(CELL * PONDS.front.wide)
+                .h(CELL * (PONDS.front.up + PONDS.front.down))
+                .opacity(part),
+            ),
+          ]
         : [
             div()
               .absolute()
@@ -971,7 +984,7 @@ export class TownStrip {
     return {
       as: where.as ?? (this.pointed === pet.address && isAnimal(pet.wears) ? sees : drawn),
       size,
-      isAfloat: isHere && this.roam.isAfloat(pet.address),
+      pond: isHere ? this.roam.pondOf(pet.address) : where,
       late: 3 * (this.places.get(pet.address) ?? 0), // Each goes a little after the one beside it.
       across,
       left: CELL * Math.round((x - across / 2) / CELL),

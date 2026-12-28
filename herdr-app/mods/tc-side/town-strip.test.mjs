@@ -288,9 +288,54 @@ test("with more of the sea than the bay has room for, the others are at the fron
   one.draw("town", 410);
   assert.equal(one.strip.inView().length, pets.length);
   for (const its of pets.filter(({ wears }) => AT_SEA.has(wears))) {
-    const { up, isAfloat } = one.strip.spot(its, 410);
-    assert.ok(isAfloat || up < 32, `${its.wears} is on no hill`);
+    const { up, pond } = one.strip.spot(its, 410),
+      isAtSea = one.strip.roam.spots.some((spot) => spot.isSea && spot.up === up);
+    assert.equal(pond === null, isAtSea, `${its.wears} is at sea or in a pond, and on no hill`);
   }
+});
+
+test("a pond is there for each that lives in the water and isn't at sea, stays in the ground as one hops, and HQ and the others have none", () => {
+  const pets = [
+      pet("hq", "working", { hq: true, wears: HQ_WEARS }),
+      pet("wolf", "working", { wears: "wolf" }),
+      ...["whale", "seal"].map((wears) => pet(wears, "blocked", { wears })),
+      pet("octopus", "working", { wears: "octopus" }),
+    ],
+    one = standing(pets),
+    ponds = () =>
+      findAll(one.strip.crew(theme(), 410), (n) => n.kind === "image" && /pond-front/.test(n.arg)).map((n) => [
+        style(n, "left"),
+        style(n, "bottom"),
+      ]);
+  one.draw("town", 410);
+  const { roam } = one.strip,
+    before = ponds();
+  assert.equal(before.length, 2, "the whale's and the seal's, who ask");
+  roam.trick = { address: "whale", wears: "whale", what: "joy", i: 1 };
+  assert.notEqual(roam.where("whale").up, roam.placeOf("whale").up, "in the air");
+  assert.deepEqual(ponds(), before);
+  const { x, up } = roam.placeOf("octopus");
+  roam.trick = null;
+  roam.walks.set("octopus", {
+    from: { x, up: up + 4 },
+    to: { x: 200, up: 14 },
+    n: 6,
+    i: 0,
+    ms: 280,
+    spot: null,
+    isDive: true,
+  });
+  assert.equal(roam.pondOf("octopus"), null, "nor out at sea where it was called in the middle of a hop");
+  roam.walks.set("seal", {
+    from: { x: -24, up: 14 },
+    to: { x: 200, up: 14 },
+    n: 6,
+    i: 0,
+    ms: 280,
+    spot: null,
+    isDive: true,
+  });
+  assert.equal(roam.pondOf("seal"), null, "nor past the edge");
 });
 
 test("past the places at the front the rest are out on the land, so all are there at the width it usually has, and one of them comes to the front to ask", () => {

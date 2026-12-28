@@ -14,10 +14,10 @@ const { NEEDS, WORK } = await loadMod("../shared/home-data.js"),
   { HQ_WEARS } = await import("../../shared/worn.js"),
   { plainly } = await import("../../shared/titles.js"),
   { putFirst } = await loadMod("../shared/who.js"),
-  { WORN } = await loadMod("../shared/worn.js"),
+  { THINGS, WORN } = await loadMod("../shared/worn.js"),
   { laidIn, lineOf, standsAt } = await loadMod("tc-docs/home-hq.js"),
   { MARKS, land } = await loadMod("tc-docs/home-land.js"),
-  { LAND_PICTURES } = await import("../../shared/sky.js"),
+  { LAND_PICTURES, PONDS } = await import("../../shared/sky.js"),
   { layoutOf } = await loadMod("tc-docs/home-style.js"),
   { homePictures } = await import("../../draw-sky.mjs"),
   { decodePng } = await import("../../settle.mjs"),
@@ -326,9 +326,9 @@ test("two of them have room for a sentence beside steps with nobody, and Shipped
 test("the name of a step with nobody is over what it's known by, the boat too, and as easy to read as the others", async () => {
   const page = await home([agent("nav")], { width: 1119 }),
     [shipped, build] = ["shipped", "build"].map((id) => find(page.draw(), `crew-step-${id}`)),
-    boat = findAll(page.draw(), (n) => n.kind === "image" && /steps-shipped/.test(n.arg))[0];
+    water = findAll(page.draw(), (n) => n.kind === "image" && /pond-swims/.test(n.arg))[0];
   assert.equal(style(shipped, "text_color"), style(build, "text_color"));
-  assert.ok(Math.abs(style(shipped, "left") + 16 - style(boat, "left")) <= 24, `${style(shipped, "left")}`);
+  assert.ok(Math.abs(style(shipped, "left") + 16 - style(water, "left")) <= 24, `${style(shipped, "left")}`);
 });
 
 const pictures = (root) => findAll(root, (n) => n.kind === "image" && /\/land-/.test(n.arg)),
@@ -735,15 +735,46 @@ test("the land's pictures and marks are what draw-sky.mjs draws, as large as Hom
   for (const [id, { wide, high }] of Object.entries(MARKS)) assert.deepEqual([wide, high], sizeOf(id), id);
   const { wide, view, ridge } = LAND_PICTURES,
     all = homePictures(),
-    here = readdirSync(import.meta.dirname).filter((name) => /^land-.*\.png$/.test(name));
+    here = readdirSync(import.meta.dirname).filter((name) => /^(land|pond)-.*\.png$/.test(name));
   assert.deepEqual(here.sort(), all.map(({ name }) => name).sort());
   for (const { name, its } of all) {
     const { width, height, data } = decodePng(readFileSync(new URL(name, import.meta.url)));
-    assert.deepEqual([width, height], [wide, 2 * (/view/.test(name) ? view.up : ridge.up + ridge.down)], name);
+    const pond = PONDS[name.match(/^pond-(\w+)/)?.[1]],
+      size = pond
+        ? [2 * pond.wide, 2 * (pond.up + pond.down)]
+        : [wide, 2 * (/view/.test(name) ? view.up : ridge.up + ridge.down)];
+    assert.deepEqual([width, height], size, name);
     assert.ok(data.equals(its.data), `${name}: run node herdr-app/draw-sky.mjs`);
+    if (pond) continue;
     const most = (y) => Math.max(...Array.from({ length: width }, (_, x) => data[4 * (y * width + x) + 3]));
     assert.ok(most(0) <= 2, `${name} has an edge at its top`);
     if (/ridge/.test(name)) assert.ok(most(height - 1) <= 4, `${name} has an edge at its foot`);
+  }
+});
+
+test("whoever swims is in a pond of its own, one of the shore stands beside one, and nobody else has water", async () => {
+  const swims = ["dolphin", "whale", "narwhal", "octopus"],
+    shore = ["penguin", "seal"];
+  for (const wears of THINGS) {
+    const page = await home([agent("one", "working", { wears })]),
+      water = findAll(page.at("agents-land"), (n) => n.kind === "image" && /\/pond-/.test(n.arg)).slice(1), // The first is the boat's.
+      kinds = new Set(water.map((one) => one.arg.match(/pond-(\w+)/)[1]));
+    assert.deepEqual(
+      [...kinds],
+      swims.includes(wears) ? ["swims", "over"] : shore.includes(wears) ? ["shore"] : [],
+      wears,
+    );
+  }
+});
+
+test("the light on the ponds moves only while someone works", async () => {
+  for (const [state, many] of /** @type {[string, number][]} */ ([
+    ["working", 1],
+    ["idle", 0],
+  ])) {
+    const page = await home([agent("one", state, { wears: "whale" })]);
+    page.draw();
+    assert.equal(page.it.rings.glints.get("agents")?.length ?? 0, many, state);
   }
 });
 

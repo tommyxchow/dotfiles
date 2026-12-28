@@ -5,12 +5,13 @@
 //   land-view-<light>.png    what's far off behind the first row: the sky, a ridge with firs, fog, and at its right end the water.
 //   land-ridge-<light>.png   the ridge a row stands on, with mist and trees behind it, and the ground under it, where the names are, which goes all
 //                            the way into the page's own color.
+//   pond-<which>-<light>.png the water for one that swims, what of it is in front of them, and the smaller one another stands beside (`PONDS`).
 //
 // All of it is counted in cells from the picture's right end, where the water is, and up from the foot of a row, which is GRASS under its feet (home-hq.js).
 
 import { HOURS, SEASONS } from "./mods/tc-side/town-bay.js";
 import { INK, STAR } from "./mods/tc-side/town-sky.js";
-import { LAND_PICTURES } from "./shared/sky.js";
+import { LAND_PICTURES, PONDS } from "./shared/sky.js";
 
 const CELL = 2,
   WIDE = LAND_PICTURES.wide / CELL;
@@ -22,6 +23,7 @@ const CALMS = { night: 0, dawn: 0.74, day: 0.77, dusk: 0.42 },
 
 const rgb = (c) => [1, 3, 5].map((i) => Number.parseInt(c.slice(i, i + 2), 16)),
   between = (a, b, part) => a.map((one, i) => one + (b[i] - one) * part),
+  hexOf = (all) => `#${all.map((n) => Math.round(n).toString(16).padStart(2, "0")).join("")}`,
   soft = (n) => n * n * (3 - 2 * n),
   within = (n) => Math.max(0, Math.min(1, n));
 const chance = (a, b = 0) => {
@@ -34,29 +36,29 @@ const wave = (x, ...all) =>
 const bump = (x, at, wide, tall) => tall * Math.exp(-(((x - at) / wide) ** 2));
 
 // A picture of cells, each a color and how much of it there is.
-function canvas(up, down) {
+function canvas(up, down, wide = WIDE) {
   const high = up + down,
-    data = new Float64Array(4 * WIDE * high);
+    data = new Float64Array(4 * wide * high);
   const put = (x, y, color, part = 1) => {
     const row = up - 1 - Math.round(y);
     x = Math.round(x);
-    if (x < 0 || x >= WIDE || row < 0 || row >= high || part <= 0) return;
-    const at = 4 * (row * WIDE + x),
+    if (x < 0 || x >= wide || row < 0 || row >= high || part <= 0) return;
+    const at = 4 * (row * wide + x),
       had = data[at + 3],
       all = part + had * (1 - part);
     for (let i = 0; i < 3; i++) data[at + i] = (color[i] * part + data[at + i] * had * (1 - part)) / all;
     data[at + 3] = all;
   };
-  return { put, high, data };
+  return { put, high, wide, data };
 }
 // As { width, height, data } in RGBA, over `behind`, a picture of the same size whose dots are as small as they come.
-function picture({ high, data }, behind = null) {
-  const width = CELL * WIDE,
+function picture({ high, wide, data }, behind = null) {
+  const width = CELL * wide,
     height = CELL * high,
     out = Buffer.alloc(4 * width * height);
   for (let y = 0; y < height; y++)
     for (let x = 0; x < width; x++) {
-      const from = 4 * ((y >> 1) * WIDE + (x >> 1)),
+      const from = 4 * ((y >> 1) * wide + (x >> 1)),
         to = 4 * (y * width + x),
         part = data[from + 3],
         under = behind ? (behind.data[to + 3] / 255) * (1 - part) : 0,
@@ -74,18 +76,18 @@ const coast = (x) => 1 / (1 + Math.exp((x - 78) / 9));
 const FAR = (x) => 34 + wave(x, [4, 210, 0.1], [2.4, 83, 0.6], [1, 31, 0.2]) - 22 * coast(x),
   RIDGE = (x) => 27 + wave(x, [3.2, 160, 0.55], [2, 57, 0.1], [0.8, 23, 0]) - 20 * coast(x - 22),
   HILLS = (x) => 17 + wave(x, [2.6, 118, 0.2], [1.4, 43, 0.5]) - 5 * coast(x - 30);
-export const CREST = (x) => 10 + wave(x, [0.9, 195, 0], [0.5, 82, 0.3]);
+const CREST = (x) => 10 + wave(x, [0.9, 195, 0], [0.5, 82, 0.3]);
 // How many cells under its top the ground is all page.
 const SINKS = 58;
 const SEA = 20,
   MOON = { x: WIDE - 62, y: 39 };
 
 // The colors one light gives things, as the sidebar's hills have them (`seen` in town-scene.js).
-function lightOf(name) {
+function lightOf(name, calms = 1) {
   const dark = name !== "light",
     hour = dark ? name : "day",
     light = HOURS[hour],
-    calm = (color) => (dark ? between(color, rgb(INK), CALMS[hour]) : color);
+    calm = (color) => (dark ? between(color, rgb(INK), calms * CALMS[hour]) : color);
   const seen = (color, away = 0, isLit = true) => {
     const its = rgb(color),
       gray = 0.3 * its[0] + 0.59 * its[1] + 0.11 * its[2],
@@ -238,11 +240,72 @@ function ridgeOf(name) {
   return picture(its);
 }
 
+// A pond cut into the ground, rounder on one side than on the other. The far bank's earth shows over the water, the near one hides its own, and the grass
+// there has the light on it. `over` is only the water in front of whoever is in it: they show through under its line, and not further down.
+function pondOf(name, which) {
+  // It ends over the names, so it's brighter than the ground they're on. The hills have none at all.
+  const { hour, dark, seen, of, ...light } = lightOf(name, which === "front" ? 0 : 0.5),
+    { wide, up, down } = PONDS[which],
+    its = canvas(up, down, wide),
+    { put } = its,
+    middle = (up - down) / 2 - 0.5,
+    tall = (up + down) / 2 - 1,
+    half = wide / 2 - 1.5,
+    // Whether there's water at that cell.
+    isIn = (x, y) => {
+      const on = (x - (wide - 1) / 2) / half,
+        over = (y - middle) / tall;
+      return Math.abs(on + 0.07 * over) ** 2.6 + Math.abs(over) ** 2.2 < 0.93;
+    },
+    // Much of the day's blue at any hour, or in a low sun it's a puddle of mud and at night a hole.
+    [far, deep] = light.sea.map((color, i) =>
+      of(hexOf(between(rgb(color), rgb(HOURS.day.sea[i]), hour === "night" ? 0.32 : 0.55))),
+    ),
+    earth = seen("#7a5a3c", 0, false),
+    lip = between(seen(grass, 0), of(light.rim), dark ? 0.12 : 0.25);
+  const water = (y) => between(deep, far, soft(within((y + down - 1) / (up + down - 2))) ** 0.8);
+  for (let x = 0; x < wide; x++)
+    for (let y = -down; y < up; y++) {
+      if (which === "over") {
+        if (isIn(x, y) && y < 4) put(x, y, water(y), y > 1 ? [0.6, 0.2][y - 2] : 1);
+        continue;
+      }
+      if (isIn(x, y)) put(x, y, isIn(x, y + 1) ? water(y) : between(earth, deep, 0.45));
+      else if (isIn(x, y - 1)) put(x, y, earth);
+      else if (isIn(x, y + 1)) put(x, y, lip);
+      else if (isIn(x + 1, y) || isIn(x - 1, y)) put(x, y, earth, 0.7);
+    }
+  // The light on it: a line that breaks where they come out of it, and a few ripples nearer by.
+  const shine = between(far, of(light.rim), 0.6),
+    lines =
+      which === "shore"
+        ? [
+            [9, 0, 5],
+            [13, -2, 4],
+          ]
+        : which === "front"
+          ? [
+              [3, 0, 3],
+              [11, -2, 4],
+            ]
+          : [
+              [4, 1, 4],
+              [28, 1, 4],
+              [9, -2, 5],
+              [21, -3, 6],
+            ];
+  for (const [from, y, long] of lines)
+    for (let on = 0; on < long; on++) if (isIn(from + on, y)) put(from + on, y, shine, 0.55);
+  return picture(its);
+}
+
+const LIGHTS = ["night", "dawn", "day", "dusk", "light"];
 export const landPictures = (skyOf) =>
-  ["night", "dawn", "day", "dusk", "light"].flatMap((name) => [
+  LIGHTS.flatMap((name) => [
     {
       name: `land-view-${name}.png`,
       its: viewOf(name, skyOf(name, { width: LAND_PICTURES.wide, height: CELL * view.up })),
     },
     { name: `land-ridge-${name}.png`, its: ridgeOf(name) },
+    ...Object.keys(PONDS).map((which) => ({ name: `pond-${which}-${name}.png`, its: pondOf(name, which) })),
   ]);

@@ -7,7 +7,8 @@
 import { div, image } from "gpui-kit";
 import { isDark } from "./shared/look.js";
 import { across, at, box, down, solid } from "./shared/shapes.js";
-import { LAND_PICTURES, landsOf, lightAt } from "./shared/sky.js";
+import { waterOf } from "./shared/animals.js";
+import { LAND_PICTURES, PONDS, landsOf, lightAt } from "./shared/sky.js";
 
 const { wide: WIDE, view: VIEW, ridge: RIDGE } = LAND_PICTURES,
   CELL = 2;
@@ -19,7 +20,7 @@ const OVER = 28, // The same at its top, where there's no room for the whole sky
   NEXT = 260, // Each row has another part of the ridge.
   SHADE = 28, // How wide the shadow under one is.
   STANDS = 16, // How far over a row's foot a mark stands, and the boat's water.
-  FLOATS = 4;
+  FLOATS = 10;
 // How large each mark is, in px, and how much of that goes past the air beside whoever stands there. The boat's water is at its place's other end.
 export const MARKS = {
   plan: { wide: 24, high: 24, past: 12 },
@@ -27,16 +28,43 @@ export const MARKS = {
   review: { wide: 16, high: 28, past: 8 },
   uat: { wide: 28, high: 24, past: 12 },
   "to-ship": { wide: 24, high: 18, past: 12 },
-  shipped: { wide: 62, high: 28, past: 24, isWater: true },
+  shipped: { wide: 20, high: 16, past: 24, isWater: true },
 };
 export const pastOf = (id) => MARKS[id]?.past ?? 0,
   roomPast = (id) => (MARKS[id]?.isWater ? MARKS[id].past : (MARKS[id]?.wide ?? 0));
+export const POND = CELL * PONDS.swims.wide; // How wide the boat's is.
+// The lights whose pictures show, and how much of each. It's always day on a light window.
+const lightsOf = (t, now) => /** @type {[string, number][]} */ (isDark(t) ? landsOf(lightAt(now)) : [["light", 1]]);
+// One pond, by the middle and the feet of whoever it's for.
+const pond = (lights, which, { x, feet }) => {
+  const { wide, right, up, down } = PONDS[which];
+  return lights.map(([light, part]) =>
+    image(`mods/tc-docs/pond-${which}-${light}.png`)
+      .absolute()
+      .left(x + CELL * right - (CELL * wide) / 2)
+      .top(feet - CELL * up)
+      .w(CELL * wide)
+      .h(CELL * (up + down))
+      .opacity(part),
+  );
+};
+// The ponds of `all` who live in the water or beside it, as what goes `under` everybody and what goes `over` them. Each is { wears, x, feet }: its middle, and
+// where its drawing ends.
+export function ponds(t, all, now = Date.now()) {
+  const lights = lightsOf(t, now);
+  return {
+    under: all.flatMap((one) => pond(lights, waterOf(one.wears), one)),
+    over: all.filter(({ wears }) => waterOf(wears) === "swims").flatMap((one) => pond(lights, "over", one)),
+  };
+}
+// Where the light moves on each pond, from its middle and its feet: over water nobody is in.
+export const GLINTS = { swims: { x: 18, down: 3 }, shore: { x: 32, down: 3 } };
 // The landscape in a card `room` px wide, `past` px wider at each side and `tall` high. `rows` are { foot } for each row, how far down the card its ridge's foot is.
 // `steps` are { id, x, w, row } for each step's place, in the card's px, and `shades` { x, feet } of whoever stands on it. It has `sides` where the page
-// goes on beside it, and in a narrow pane it goes from one edge to the other. It's always day on a light window.
+// goes on beside it, and in a narrow pane it goes from one edge to the other.
 export function land(t, rows, steps, { room, tall, shades = [], sides = true, past = PAST, now = Date.now() }) {
   const dark = isDark(t),
-    lights = /** @type {[string, number][]} */ (dark ? landsOf(lightAt(now)) : [["light", 1]]),
+    lights = lightsOf(t, now),
     wide = room + 2 * past,
     first = rows[0].foot;
   const drawn = (name, shift, top, { up, down = 0 }) =>
@@ -50,13 +78,17 @@ export function land(t, rows, steps, { room, tall, shades = [], sides = true, pa
         .opacity(part),
     );
   const mark = ({ id, x, w }, foot) => {
-    const { wide, high, isWater } = MARKS[id];
-    return image(`mods/tc-docs/steps-${id}-${dark ? "dark" : "light"}.svg`)
-      .absolute()
-      .left(isWater ? x + w - wide : x)
-      .top(foot - (isWater ? FLOATS : STANDS) - high)
-      .w(wide)
-      .h(high);
+    const { wide, high, isWater } = MARKS[id],
+      middle = x + w - POND / 2;
+    return [
+      ...(isWater ? pond(lights, "swims", { x: middle, feet: foot - FLOATS }) : []),
+      image(`mods/tc-docs/steps-${id}-${dark ? "dark" : "light"}.svg`)
+        .absolute()
+        .left(isWater ? middle - wide / 2 : x)
+        .top(foot - (isWater ? FLOATS : STANDS) - high)
+        .w(wide)
+        .h(high),
+    ];
   };
   const piece = (id, top, high) => div().id(id).absolute().left(-past).top(top).w(wide).h(high).overflow_hidden();
   const over = first - CELL * VIEW.up, // How much of the sky there's no room for.
@@ -104,6 +136,6 @@ export function land(t, rows, steps, { room, tall, shades = [], sides = true, pa
         .rounded(CELL)
         .bg(dark ? "#00000066" : "#2f4a1c40"),
     ),
-    ...steps.filter(({ id }) => MARKS[id]).map((step) => mark(step, rows[step.row].foot)),
+    ...steps.filter(({ id }) => MARKS[id]).flatMap((step) => mark(step, rows[step.row].foot)),
   ];
 }

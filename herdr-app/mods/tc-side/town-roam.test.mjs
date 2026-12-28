@@ -67,7 +67,7 @@ test("the spots are on the land, in sight at any width, clear of each other and 
           );
     }
   }
-  assert.equal(spotsIn(410, asideIn(cellsIn(410)), EDGE).filter(({ isSea }) => isSea).length, 3);
+  assert.equal(spotsIn(410, asideIn(cellsIn(410)), EDGE).filter(({ isSea }) => isSea).length, 2);
   for (const [id, { x, up, isSea = false }] of Object.entries(SPOTS))
     for (let at = x - 3; at <= x + 3; at++) {
       const land = Math.max(LAND.front(at), LAND.domes(at));
@@ -300,7 +300,7 @@ test("those of the sea are in the bay where it's free and never on the land, and
   };
   assert.equal([...roam.at.keys()].filter((address) => address !== "a0").length, room, "as many as there's room for");
   right();
-  for (const [address, id] of roam.at) assert.equal(roam.isAfloat(address), isSea.get(id));
+  for (const [address, id] of roam.at) if (isSea.get(id)) assert.equal(roam.pondOf(address), null);
   // With more room than there are of them they also get about in it.
   const wide = roaming(pets.slice(0, 2), 760);
   let dives = 0;
@@ -329,7 +329,7 @@ test("those of the sea are in the bay where it's free and never on the land, and
 test("one of the sea goes to the bay as soon as there's room, also one that comes later or needed you, and stays out there", () => {
   const land = [pet("a0", { wears: "wolf" }), pet("a1", { wears: "dog" })],
     whale = (state) => pet("a2", { wears: "whale", state }),
-    isOut = (roam) => roam.isAfloat("a2"),
+    isOut = (roam) => roam.pondOf("a2") === null,
     { roam, settle, lives, ends } = roaming(land);
   settle([...land, whale("working")], { may: false });
   assert.ok(isOut(roam), "at once where nobody may walk");

@@ -13,8 +13,6 @@ const LIGHTS = {
       r: "#b65f4d",
       d: "#4b5a43",
       g: "#dfeaf0",
-      s: "#8dbfd0",
-      S: "#c2e0e6",
     },
   },
   dark: {
@@ -25,8 +23,6 @@ const LIGHTS = {
       r: "#94554a",
       d: "#18241d",
       g: "#e8c878",
-      s: "#24405a",
-      S: "#4d7390",
     },
   },
 };
@@ -96,22 +92,16 @@ wcWWcwwcWWcw
 wccccwwccccw
 wwwwwwwwwwww
 wwwwwwwwwwww`,
-  // It lies in the grass and not on it, with a bank at either side.
+  // On a pond of its own (`PONDS` in shared/sky.js).
   shipped: `
-..............c................
-..............cc...............
-..............ccc..............
-..............cccc.............
-..............ccccc............
-..............w................
-...........rrrrrrrrrr..........
-SSSSSSSSSSSSrrrrrrrrSSSSSSSSSSS
-.sssssssSSssssssssssssssssssss.
-.ssssssssssssssssssssssSSsssss.
-..ssssssssssssssssssssssssss...
-...sssssSSssssssssssssssssss...
-....sssssssssssssssSSssssss....
-.....sssssssssssssssssssss.....`,
+...c......
+...cc.....
+...ccc....
+...cccc...
+...ccccc..
+...w......
+rrrrrrrrrr
+.rrrrrrrr.`,
 };
 const rowsOf = (mark) => MARKS[mark].trim().split("\n");
 /** @returns {[number, number]} */

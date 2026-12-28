@@ -17,6 +17,8 @@ The two pages about today: what each section is and which file draws it. A page 
   that's least tall (`laidIn`): beside each other, in rows, or wrapped like words. All of it is one landscape with no box around it (`home-land.js`): the first row has the sky, the firs and the water behind it, and each row
   is a ridge with the names on the ground under it, which goes all the way into the page's own color before the next: ground of one tone behind the words was a gray card again. It comes out of the page at its top and sides, and in a narrow pane it goes from edge to edge.
   A row nobody speaks in is as low as its names, and one with nobody lower still (`tallOf`). A press on the land goes to HQ.
+  Whoever swims is in a pond of its own, with its body behind the water's near half, and a seal or a penguin stands beside one (`ponds` in `home-land.js`). The light on them moves only while someone works, and is drawn
+  over the page's parts like its rings (`glint` in `home-rings.js`), where it costs next to nothing.
   The land is pictures, drawn by `land-pictures.mjs` and `steps-land.mjs` through `node herdr-app/draw-sky.mjs` with the colors the sidebar's hills have, darker by day, since words lie on it.
   A light window always shows day. A dark one follows the sidebar through dawn, day, dusk and night (`shared/sky.js`) on Home's usual minute update.
   The stars are part of the picture, so they stand still.

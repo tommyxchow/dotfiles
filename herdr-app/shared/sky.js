@@ -1,4 +1,4 @@
-// The sidebar hills and Home's land share one clock and the same pictures of the sky.
+// The sidebar hills and Home's land share one clock, and so the light of each hour.
 import { hourOf, nightTurns, sunTimes } from "./sun.js";
 
 const turnsOf = (at) => {
@@ -43,3 +43,11 @@ export const LAND_PICTURES = { wide: 1400, view: { up: 60 }, ridge: { up: 28, do
 // Which of them show, and how much of each, as the lights of the hours go over into one another like the skies do.
 export const landsOf = ({ was, next, part }) =>
   /** @type {[string, number][]} */ ([[was, Math.min(1, 5 * (1 - part))], ...(part ? [[next, part]] : [])]);
+// And of the ponds on it, by who's at one: whoever `swims` is in the middle of the first, and has the `over` one in front of them, and one of the `shore`
+// stands at the second. `front` is for the small ones at the front of the sidebar's hills. How wide each is, how far to the right its middle is of theirs, and how many cells it goes up over their feet and down under them.
+export const PONDS = {
+  swims: { wide: 36, right: 0, up: 5, down: 6 },
+  over: { wide: 36, right: 0, up: 5, down: 6 },
+  shore: { wide: 22, right: 14, up: 3, down: 5 },
+  front: { wide: 19, right: 0, up: 2, down: 3 },
+};
