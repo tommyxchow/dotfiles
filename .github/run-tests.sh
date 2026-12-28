@@ -103,10 +103,17 @@ limited() {
 # They need a minute of it, or a few on a busy PC. GitHub's is under the four minutes that github-tests.mjs waits for its answer.
 # With `node`, which runs them all, GitHub's own limits come first.
 node_limit=${NODE_LIMIT:-$(if [ "$1" = node ]; then echo 900; elif [ -n "$CI" ]; then echo 200; else echo 420; fi)}
-# nodes <node's arguments...>: Node names the files it was still at once it's asked to stop.
+# In Windows runs 52221164353, 52222043016 and 52223687661 the tests in focus-view.test.mjs took
+# 270, 251 and 288s together. Give a file twice that. A changed run has a shorter overall limit.
 nodes() {
-  local code
-  limited "$node_limit" "$out/node.hung" node "$heap" --test "$@"
+  local code reporter=$here/node-files.mjs tap=$1
+  shift
+  if command -v cygpath >/dev/null; then reporter=/$(cygpath -m "$reporter"); fi
+  # Allow cleanup before the group timeout, or GitHub's 14-minute step timeout if it comes first.
+  export NODE_FILE_BUDGET=$((node_limit - 20))
+  if [ "$RUNNER_OS" = Windows ] && [ "$NODE_FILE_BUDGET" -gt 780 ]; then export NODE_FILE_BUDGET=780; fi
+  limited "$node_limit" "$out/node.hung" node "$heap" --test --test-reporter="file://$reporter" \
+    --test-reporter-destination="$tap" "$@"
   code=$?
   [ ! -e "$out/node.hung" ] || echo "::error::the Node tests hung: stopped after ${node_limit}s, and what was still running is above"
   return "$code"
@@ -124,8 +131,7 @@ if [ "$1" = node ]; then
   # files under herdr-app/test start too late to finish in five minutes, even in equal parts.
   parallel=()
   if [ "$RUNNER_OS" = Windows ]; then parallel=(--test-concurrency=5); fi
-  nodes "${parallel[@]}" --test-reporter=spec --test-reporter-destination=stdout \
-    --test-reporter=tap --test-reporter-destination="$out/tap" $mine
+  nodes "$out/tap" "${parallel[@]}" --test-reporter=spec --test-reporter-destination=stdout $mine
   code=$?
   # Named as errors, since those are what push-watch can read while the other jobs still run.
   [ "$code" = 0 ] || sed -n 's/^ *not ok [0-9]* - /::error::a Node test failed: /p' "$out/tap" | head -n 8
@@ -179,8 +185,8 @@ if [ "$1" = changed ]; then
   n=${part#*/}
   [ -z "$tests" ] || tests=$(timed <<<"$tests" | part=$((n + 1 - ${part%/*}))/$n share node)
   # Unquoted, a file each, as with `node` above.
-  [ -z "$tests" ] || nodes --test-concurrency=8 --test-reporter=dot --test-reporter-destination=stdout \
-    --test-reporter=tap --test-reporter-destination="$out/node.tap" $tests >"$out/node.log" 2>&1 &
+  [ -z "$tests" ] || nodes "$out/node.tap" --test-concurrency=8 \
+    --test-reporter=dot --test-reporter-destination=stdout $tests >"$out/node.log" 2>&1 &
   node_run=$!
 elif [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
   changed=$(git diff --name-only "$BEFORE" HEAD)

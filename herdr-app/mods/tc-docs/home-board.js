@@ -1,7 +1,7 @@
 // Your requests on Home as a board (board-view.js), and the switch between it and the list. With a second list of work named on this computer
 // (board-source.js) the switch has that too, by its name.
 //
-// To change it: `AS` is what it can show your requests as, and `boardAt` how much of the page a board takes.
+// To change it: `AS` is what it can show your requests as.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -39,20 +39,6 @@ export const askedAs = (other) => {
   return it === OTHER ? (other ? OTHER : BOARD) : it === BOARD || it === TIMELINE ? it : LIST;
 };
 export const keepAskedAs = (id) => localStorage.setItem(KEPT, id);
-
-// Your requests take the page, with three columns and the next one's edge. A second list keeps the list layout.
-export const boardAt = (at, width) => ({
-  ...at,
-  board: {
-    room: at.wideBoard ? at.full : at.main,
-    across: at.wideBoard ? 3 : Infinity,
-    ...(at.wideBoard
-      ? { left: at.edge, beyond: at.edge }
-      : at.two
-        ? { left: 0, beyond: 0 }
-        : { left: at.left, beyond: width - at.left - at.main }),
-  },
-});
 
 // The heading, the same over each of them, with the switch at the right edge of what's under it. After the words is what the one that's up has to go
 // by, `tools` as { px(room), draw(room), under }, `px` how wide that is in so much room. With no room beside the switch it's left out, or with `under` it has
@@ -119,11 +105,17 @@ export function board(t, view, cx) {
   if (isOther) view.notes.look([], cx); // None of your requests is in sight.
   const now = isOther ? (held.asks ?? live) : live,
     source = isOther ? now : requestsAs(view, NAME, cx);
-  if (!isOther && !source.cards.length && view.hasHistory) return earlierRequests(t, view);
+  if (!isOther && !source.cards.length && view.hasHistory) {
+    board.lies = null;
+    return earlierRequests(t, view);
+  }
   const over = OVER(source.columns),
     open = source.cards.filter((card) => !card.isOver && !over.has(card.state)).length,
     { all, draw, rows } = drawBoard(t, view, source, {
-      ...at.board,
+      room: at.main,
+      across: isOther ? Infinity : 3,
+      left: isOther && !at.two ? at.left : 0,
+      beyond: isOther && !at.two ? at.left : 0,
       short: at.short,
       tall: at.tall,
       scroll: view.down,
@@ -131,8 +123,9 @@ export function board(t, view, cx) {
   if (!isOther) view.lists?.("board", () => barsOf(all).slice(Math.round(board.strip.at)).slice(0, board.strip.whole));
   const el = () => {
     const { strip } = board,
-      arrows = (t) =>
-        h_flex()
+      arrows = (t) => {
+        strip.ends = `${strip.atStart} ${strip.atEnd}`;
+        return h_flex()
           .gap(2)
           .children(
             [
@@ -142,6 +135,7 @@ export function board(t, view, cx) {
               iconButton(`board-${way}`, `mods/tc-docs/chevron-${way}.svg`, can, t, (cx) => strip.step(by, cx), says),
             ),
           );
+      };
     return section(
       "asked",
       div()
@@ -160,16 +154,12 @@ export function board(t, view, cx) {
               ? null
               : {
                   px: () => 2 * ROW + 2,
+                  under: true,
                   draw: () => (rows ? rows.part(t, "board-arrows", arrows, div()) : arrows(t)),
                 },
           ),
         ),
-      at.wideBoard && at.full !== at.main
-        ? div()
-            .ml(at.edge - at.left)
-            .w(at.full)
-            .child(draw())
-        : draw(),
+      draw(),
     )
       .on_mouse_move(() => held.hold(now))
       .on_hover((over, cx) => {

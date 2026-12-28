@@ -1,7 +1,7 @@
 // What film.mjs films, and what jumps.mjs says of a film whose presses are known.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agreed, filmAll, filmedCount, report, touched } from "./film.mjs";
+import { agreed, filmAll, filmedCount, pressSheet, report, touched } from "./film.mjs";
 import { faultSays, pathsOf, wobbles } from "./jumps.mjs";
 import { CONTROLS, MOVES, SCENES, STILL, callsIn, controlsIn } from "./parts/moves.js";
 
@@ -53,6 +53,55 @@ test("what folds or picks a view has a line that presses it, and what folds goes
 test("each line has a name of its own and a scene there is", () => {
   assert.equal(new Set(MOVES.map(({ name }) => name)).size, MOVES.length);
   for (const { name, scene, open } of MOVES) assert.ok(SCENES[scene] && open.length, name);
+});
+
+test("the sheet pairs each actual press with its own frame, clip time and place in the crop", () => {
+  const takes = [
+    [
+      { id: "at:760,320", at: 550 },
+      { id: "key:escape", at: 1260 },
+    ],
+    [
+      { id: "at:790,330", at: 1050 },
+      { id: "key:escape", at: 1740 },
+    ],
+  ];
+  const { rows } = pressSheet(takes, [660, 220, 700, 330]);
+  assert.deepEqual(rows, [
+    [
+      { frame: 33, ms: 150, action: "press", point: [100, 100] },
+      { frame: 63, ms: 150, action: "press", point: [130, 110] },
+    ],
+    [
+      { frame: 76, ms: 860, action: "escape", point: null },
+      { frame: 104, ms: 840, action: "escape", point: null },
+    ],
+  ]);
+});
+
+test("the sheet widens a tight view for a moved target and never gives a command the next pointer's ring", () => {
+  const actions = [
+    { id: "mod.open", at: 110 },
+    { id: "to:840,555", at: 810 },
+    { id: "at:550,220", at: 1000 },
+  ];
+  const {
+    view: [x, y, width, height],
+    rows,
+  } = pressSheet([actions, actions], [660, 220, 700, 330]);
+  assert.deepEqual(rows[0][0], { frame: 7, ms: 110, action: "command", point: null });
+  assert.equal(rows[1][0].action, "hover");
+  assert.ok(x <= 550 && x + width >= 1360 && y <= 220 && y + height > 555);
+  assert.deepEqual(rows[2][1].point, [550 - x, 220 - y]);
+});
+
+test("the sheet keeps a hover near either corner inside the recorded window", () => {
+  const actions = [
+    { id: "to:10,10", at: 200 },
+    { id: "to:1590,990", at: 900 },
+  ];
+  const { view } = pressSheet([actions, actions], [660, 220, 700, 330]);
+  assert.deepEqual(view, [0, 0, 1600, 1000]);
 });
 
 test("only what a change touches is filmed, and all of it once the motion they share does", () => {

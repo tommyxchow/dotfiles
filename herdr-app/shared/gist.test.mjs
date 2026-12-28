@@ -11,6 +11,51 @@ const of = (report, entry = {}) =>
   gistOf({ kind: "shipped", title: "Logged", more: "", report: "a.md", ...entry }, report);
 const said = ({ title, says }) => [title, ...says];
 
+test("a sentence ending in an explicit gap counts in Checks, not in ordinary prose", () => {
+  for (const ending of ["remains unverified", "remain unproven", "is still untested", "are still unverified"]) {
+    const subject = ending.startsWith("are") || ending.startsWith("remain ") ? "Both themes" : "Touch input";
+    const sentence = `${subject} ${ending}.`;
+    assert.equal(of(`It opens.\n\nChecks: Windows passed. ${sentence} Types passed.`).unproven, sentence);
+    assert.equal(of(`It opens.\n\n${sentence}`).unproven, undefined);
+  }
+  assert.equal(of("It opens.\n\nChecks: The account is unverified until you sign in.").unproven, undefined);
+  assert.equal(
+    of("It opens.\n\nChecks: Windows passed. macOS remains unverified.").unproven,
+    "macOS remains unverified.",
+  );
+  assert.equal(of("It opens.\n\nChecks: Nothing remains unverified.").unproven, undefined);
+  assert.equal(of("It opens.\n\nChecks: Windows passed.\n\nThe account is unverified.").unproven, undefined);
+});
+
+test("a report's explicit gaps follow the summary, even when the commit supplies its title", () => {
+  const words = `The list stays put. You can still scroll.
+
+\`\`\`
+Unproven: example
+\`\`\`
+
+**Still unproven:** The [Mac](https://example.org) and a real trackpad. Windows passed.
+
+Checks: the tests pass.`;
+  assert.equal(of(words).unproven, "The Mac and a real trackpad.");
+  assert.deepEqual(of(words).says, ["You can still scroll"]);
+  assert.equal(of(words, { last: "The list stays put" }).unproven, "The Mac and a real trackpad.");
+  assert.equal(of("It opens.\n\n## Not checked\n\n- Touch input\n- Dark mode").unproven, "Touch input");
+  assert.equal(of("It opens.\n\n## What nobody checked\n\n- A real mouse.").unproven, "A real mouse.");
+  assert.equal(
+    of("It opens.\n\n**Unproven or left alone**\n- **Touch:** still pending.").unproven,
+    "Touch: still pending.",
+  );
+  assert.equal(of("It opens.\n\nChecks: Unverified: macOS.").unproven, "macOS.");
+  assert.equal(of("It opens.\n\nChecks: Windows passed. Unverified: macOS.").unproven, "macOS.");
+  assert.equal(of("It opens.\n\nChecks: everything passed.").unproven, undefined);
+  assert.equal(of("It opens.\n\nChecks: Windows passed.\n\n## Still unproven\n\n- Mac input").unproven, "Mac input");
+  assert.deepEqual(
+    of(words, { last: "The list stays put", more: "Details.\nAlso: Keep the menu open; Fix the hover." }).says,
+    ["Details", "Also: Keep the menu open; Fix the hover"],
+  );
+});
+
 test("a long first sentence is a short headline and what it means, and neither says the other's words", () => {
   assert.deepEqual(
     said(

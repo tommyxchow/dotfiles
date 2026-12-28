@@ -42,6 +42,63 @@ ends() {
   [ -n "$ended" ]
 }
 
+# While the shell cases run, exercise node-files.mjs with no failing assertions or group timeout to hide a miss.
+(
+  mkdir -p "$tmp/files/a" && cd "$tmp/files" && git init -q || exit 1
+  begins
+  echo 'import { existsSync } from "node:fs"; while (existsSync("running"));' >a/spins.test.mjs
+  echo 'import test from "node:test"; test("still runs", () => {});' >a/other.test.mjs
+  cat >a/child.test.mjs <<'EOF'
+import { spawn } from "node:child_process";
+spawn(process.execPath, ["-e", `
+  const fs = require("node:fs");
+  setInterval(() => fs.existsSync("running") ? fs.writeFileSync("alive", "") : process.exit(), 100);
+`], { stdio: "ignore" });
+EOF
+  git add a
+  out=$(NODE_FILE_LIMIT=3 NODE_LIMIT=60 bash "$run" node) && fail "a file that hangs fails its part"
+  for file in spins child; do
+    grep -Fxq "::error::a/$file.test.mjs hung: stopped after 3s" <<<"$out" || fail "the file limit names $file"
+  done
+  ! grep -q 'the Node tests hung' <<<"$out" && grep -q 'still runs (' <<<"$out" || fail "other files finish before the group limit"
+  ends || fail "the hung file's child ends too"
+  grep -F '::error::a/spins.test.mjs hung:' <<<"$out" | sed 's/^::error::/Expected timeout: /'
+
+  # Run just the spinner so even on a one-worker Mac it has started when the group runs out of time.
+  git rm -q --cached a/child.test.mjs a/other.test.mjs
+  begins
+  out=$(NODE_FILE_LIMIT=60 NODE_LIMIT=23 bash "$run" node) && fail "the group budget fails the run"
+  grep -Fxq "::error::a/spins.test.mjs didn't finish: the run was out of time" <<<"$out" &&
+    ! grep -q 'hung:' <<<"$out" || fail "a file cut short by the group budget isn't called hung"
+  git add a
+  # Force one worker so a healthy file is still queued when the time runs out.
+  reporter=$(node -p 'require("node:url").pathToFileURL(process.argv[1]).href' "${run%/*}/node-files.mjs")
+  out=$(NODE_FILE_BUDGET=2 node --test --test-concurrency=1 --test-reporter="$reporter" a/child.test.mjs a/other.test.mjs)
+  grep -Fxq "::error::a/other.test.mjs didn't start: the run was out of time" <<<"$out" &&
+    ! grep -q 'hung:' <<<"$out" || fail "a queued file is named without blaming it"
+  rm -f running
+
+  # The file exits successfully. Its output stays open until the program it started lets go.
+  git rm -qf a/spins.test.mjs a/child.test.mjs
+  begins
+  cat >a/inherited.test.mjs <<'EOF'
+import { spawn } from "node:child_process";
+spawn(process.execPath, ["-e", `
+  const fs = require("node:fs");
+  setInterval(() => { if (!fs.existsSync("running")) process.exit(); }, 100);
+  setTimeout(() => process.exit(), 20000);
+`], { stdio: "inherit", detached: true, windowsHide: true }).unref();
+process.exit(0);
+EOF
+  git add a/inherited.test.mjs
+  out=$(NODE_FILE_LIMIT=3 NODE_LIMIT=60 bash "$run" node); code=$?
+  rm -f running
+  [ "$code" = 1 ] && grep -Fxq '::error::a/inherited.test.mjs hung: stopped after 3s' <<<"$out" &&
+    grep -q 'still runs (' <<<"$out" || fail "a file whose program holds its output fails by name and the other result survives"
+  exit "$failed"
+) &
+files=$!
+
 split shell "with nothing known of the push"
 out=$(bash "$run" shell); [ "$(ran | sort)" = "$every" ] || fail "with no part named, every suite runs"
 # One slow suite, and one half as slow, have a part each, and the rest share the third.
@@ -185,5 +242,6 @@ out=$(in_temp); [ -z "$(ls "$tmp/temp")" ] || fail "and a later run clears it: $
 rm leaves.test.sh
 out=$(bash "$run" shell 4/3 2>&1); [ $? = 64 ] || fail "a part past the last is refused"
 
+wait "$files" || failed=1
 [ "$failed" = 0 ] && echo "run-tests: all cases pass"
 exit "$failed"

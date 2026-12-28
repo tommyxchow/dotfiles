@@ -335,6 +335,17 @@ test("waiting, empty and unpriced-only periods never show zero as a price", asyn
   }
 });
 
+test("an update keeps the last charts until the new numbers arrive", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const before = open();
+  await before.tick();
+  const next = open({ make: empty });
+  assert.equal(next.says(), before.says());
+  await next.tick();
+  assert.notEqual(next.says(), before.says());
+});
+
 test("the month is there as soon as it's picked, and it's what the page opens with from then on", async () => {
   const it = open();
   await it.tick();

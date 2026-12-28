@@ -260,7 +260,7 @@ test("the summary scrolls beside requests and rejoins them when the two columns 
   }
 });
 
-test("a narrow list links to Today in the headline, and Board puts Today before Agents", async () => {
+test("a narrow Home links to Today in the headline", async () => {
   const noon = new Date(2026, 11, 24, 12).getTime(),
     at = (width) => mod({ ...withToday(asks([doc(1)]), work()), now: noon, entries: [tookIn(42, noon - 2)], width }),
     { request } = await import("../../shared/pages.js"),
@@ -269,18 +269,10 @@ test("a narrow list links to Today in the headline, and Board puts Today before 
   assert.equal(narrow.at("section-today"), null);
   narrow.click("today-doc");
   assert.equal(request().path, TODAY_PATH);
-  for (const width of [1500, 700, 400]) {
-    const board = await at(width);
-    board.click("asked-as-board");
-    assert.equal(board.at("today-doc"), null);
-    const main = board.at("home-main");
-    assert.ok(find(main, "section-today"), `Today is in the main column at ${width}`);
-    assert.match(text(main), /TodayOpen.*1live42mto ship.*Agents.*Your requests/);
-  }
 });
 
-test("Board takes the page for three columns and a peek of Finished, List and Timeline return to their layout", async () => {
-  for (const width of [1490, 1040, 700]) {
+test("List, Board and Timeline share the same column without moving the rest of Home", async () => {
+  for (const width of [1920, 1490, 1040, 700, 480]) {
     const page = await mod({
         ...withToday(asks([doc(1)]), work()),
         asked: [want(1, "needs-you"), want(2, "working"), want(3, "next"), want(4, "live", HOUR)],
@@ -290,28 +282,90 @@ test("Board takes the page for three columns and a peek of Finished, List and Ti
       }),
       around = () => {
         page.draw();
-        return ["home-main", "section-needs", "today-doc", "section-today", "home-side-0"].map((id) => {
+        return [
+          "page-rows",
+          "home-main",
+          "section-needs",
+          "section-agents",
+          "today-doc",
+          "section-today",
+          "home-side-0",
+          "home-summary",
+        ].map((id) => {
           const el = page.at(id);
-          return el && [id === "home-main" ? null : text(el), ...["w", "pt"].map((name) => style(el, name))];
+          return (
+            el && [
+              ["home-main", "page-rows"].includes(id) ? null : text(el),
+              ...["w", "pt", "pl", "left"].map((name) => style(el, name)),
+            ]
+          );
         });
       },
-      was = around();
+      was = around(),
+      layout = page.it.views.as;
     for (const id of ["board", "timeline", "list", "board"]) {
       page.click(`asked-as-${id}`);
-      if (id !== "board") {
-        assert.deepEqual(around(), was, `${id} at ${width}`);
-        continue;
-      }
-      page.draw();
+      assert.deepEqual(around(), was, `${id} at ${width}`);
+      assert.equal(page.it.views.as, layout, "the rest of the page can keep its drawing");
+      if (id !== "board") continue;
       const {
         strip,
-        lies: { left, room },
+        lies: { room, each },
       } = page.it.board;
-      assert.ok(room >= width - 2 * left - 1 && left <= 76, `uses the page at ${width}`);
-      assert.equal(strip.whole, width === 700 ? 2 : 3);
-      assert.ok(strip.whole * strip.pitch < width - left, "the next column peeks in");
+      assert.equal(room, style(page.at("home-main"), "w"));
+      assert.ok(each >= 244);
+      assert.ok(page.at("board-right"), "the next lane is reachable even when the switch wraps");
+      assert.equal(strip.whole, width >= 1490 ? 3 : width >= 700 ? 2 : 1);
+      assert.ok(room - strip.whole * strip.pitch >= (width >= 1490 ? 124 : 36));
     }
   }
+});
+
+test("switching to a shorter request view at the bottom keeps the heading under the pointer", async () => {
+  const page = await apart({ ...shared(CLEAR, work()), asked: [want(1, "next")] }),
+    scroll = page.it.scrolls.get("home"),
+    { rings } = page.it,
+    list = page.it.viewId("asked");
+  Object.assign(scroll, { viewport: 900, content: 1200, y: 300 });
+  page.draw();
+  for (const part of rings.at.parts) rings.tall.set(part, 280);
+  for (const view of ["board", "timeline", "list", "board", "timeline"]) {
+    page.click(`asked-as-${view}`);
+    const first = page.docs.render(page.cx);
+    assert.ok(find(first, "asked-heading"), `the first draw of ${view} has its requests`);
+    assert.equal(style(page.at("requests-room"), "min_h"), 280, "what follows stays below a shorter view");
+    const section = view === "board" ? "board" : "asked";
+    assert.ok(page.it.views.keeps.has(page.it.viewId(section)), "a long list has its own view before the first draw");
+    assert.equal(Boolean(page.at("asked-group-next")), view === "list", "never measure the last List as Timeline");
+    if (view === "timeline")
+      assert.notEqual(page.it.viewId("asked"), list, "List and Timeline cannot share a cached drawing");
+    rings.tall.set("asked", 220);
+    await page.settle();
+  }
+  scroll.y = 180;
+  assert.equal(page.at("requests-room"), null);
+});
+
+test("a shorter view gives back only what scrolled away and stops holding space when filled", async () => {
+  const page = await apart({ ...shared(CLEAR, work()), asked: [want(1, "next")] }),
+    scroll = page.it.scrolls.get("home"),
+    { rings } = page.it;
+  Object.assign(scroll, { viewport: 900, content: 2600, y: 700 });
+  page.draw();
+  for (const part of rings.at.parts) rings.tall.set(part, 280);
+  rings.tall.set("asked", 2000);
+  scroll.y = page.it.requestsTop() - 20;
+  page.draw();
+  page.click("asked-as-timeline");
+  const room = () => page.at("requests-room");
+  assert.equal(style(room(), "min_h"), 880);
+  rings.tall.set("asked", 200);
+  scroll.y--;
+  assert.equal(style(room(), "min_h"), 879);
+  scroll.y -= 50;
+  assert.equal(style(room(), "min_h"), 829);
+  rings.tall.set("asked", 829);
+  assert.equal(room(), null);
 });
 
 test("the way to Today goes before a word of the headline or its line is cut", async () => {
@@ -1931,8 +1985,6 @@ test("until it knows what needs you, Home says none of it, and only once it give
 });
 
 test("a press in one section of Home draws that one at once, and the others with no news once the page is quiet", async () => {
-  // A box an earlier test left open can still have the keyboard here, and then what you type in doesn't wait.
-  for (const one of Object.values(globalThis[Symbol.for("tc.typing")] ?? {})) one.box = null;
   const crew = [agent("one", "working"), agent("two", "working")],
     page = await mod({
       asked: [{ number: 4, title: "Four", stands: "working", at: Date.now(), asked: Date.now(), links: [], id: "4" }],
@@ -2715,31 +2767,6 @@ test("the plan's use isn't on Home, which still counts what a budget is at, for 
 });
 
 const DAY = 86_400_000;
-test("Board measures one summary above Agents and includes the commit grid when three sections fit", async () => {
-  for (const width of [700, 1000, 1300, 1920]) {
-    const page = await withCommits(
-      { [dayOf(Date.now())]: { shop: 3, billing: 4 } },
-      {
-        width,
-        height: 900,
-        ...shared(CLEAR, work(), projects(["shop", "billing"])),
-        asked: [want(1, "working")],
-        entries: [tookIn(3, Date.now() - 1)],
-      },
-    );
-    const left = style(page.at("page-rows"), "pl");
-    page.click("asked-as-board");
-    const strip = page.at("board-summary");
-    assert.equal(style(page.at("page-rows"), "pl"), left, "only the board reaches into the margins");
-    assert.ok(find(strip, "section-today") && find(strip, "section-repos"));
-    assert.equal(Boolean(find(strip, "section-commits")), width >= 1000);
-    assert.deepEqual(page.it.rings.at.parts, ["needs", "summary", "agents", "asked"]);
-    assert.ok(page.at("over-board-summary"));
-    page.click("asked-as-timeline");
-    assert.equal(page.at("board-summary"), null);
-    assert.ok(page.at("section-commits"));
-  }
-});
 // Home with these commits already kept, as it opens, on a `width` wide page.
 async function withCommits(days, { now = Date.now(), ...more } = {}) {
   const page = await mod({ ...shared(CLEAR, work()), ...more });
@@ -3133,6 +3160,193 @@ test("a request far down an opened group works as one at its top does", async ()
   assert.equal(rows.views.size, 0);
 });
 
+test("a change in the sections above the viewport leaves the same line at the top", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next")] }),
+    scroll = page.it.scrolls.get("home");
+  Object.assign(scroll, { y: 800, viewport: 400, content: 1400 });
+  const above = () => page.at("above-requests");
+  above().handlers.on_size_change({ height: 450 }, page.cx);
+  const before = above();
+  before.handlers.on_size_change({ height: 530 }, page.cx);
+  assert.equal(scroll.offset().y, 880);
+  assert.equal(style(page.at("stays-down"), "top"), 880);
+  scroll.y = 880;
+  above().handlers.on_size_change({ height: 450 }, page.cx);
+  assert.equal(scroll.offset().y, 800);
+  scroll.y = 0;
+  above().handlers.on_size_change({ height: 530 }, page.cx);
+  assert.equal(scroll.offset().y, 0);
+});
+
+test("a second change above the reader adds to the scroll still on its way", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next")] }),
+    scroll = page.it.scrolls.get("home"),
+    resize = (height) => page.at("above-requests").handlers.on_size_change({ height }, page.cx);
+  Object.assign(scroll, { y: 800, viewport: 400, content: 1400 });
+  resize(450);
+  resize(480);
+  assert.equal(scroll.offset().y, 830);
+  resize(510);
+  assert.equal(scroll.offset().y, 860);
+  assert.equal(style(page.at("stays-down"), "top"), 860);
+  resize(450);
+  assert.equal(scroll.offset().y, 800);
+  assert.equal(page.at("stays-down"), null, "opposite changes cancel before Herdr scrolls");
+  scroll.y = 900;
+  assert.equal(scroll.offset().y, 900);
+});
+
+for (const height of [510, 450]) {
+  test(`two sizes before the next draw count only the change from 450 to ${height}`, async () => {
+    const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next")] }),
+      scroll = page.it.scrolls.get("home"),
+      size = () => page.at("above-requests").handlers.on_size_change;
+    Object.assign(scroll, { y: 800, viewport: 400, content: 1400 });
+    size()({ height: 450 }, page.cx);
+    const hear = size();
+    hear({ height: 480 }, page.cx);
+    hear({ height }, page.cx);
+    assert.equal(scroll.offset().y, 800 + height - 450);
+  });
+}
+
+test("a draw before the page hears from a row already has the scroll for the height it uses", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next")] }),
+    scroll = page.it.scrolls.get("home"),
+    tasks = [];
+  Object.assign(scroll, { y: 800, viewport: 400, content: 1400 });
+  page.it.onPage = (task) => tasks.push(task);
+  const resize = (height) => page.at("above-requests").handlers.on_size_change({ height }, page.cx);
+  resize(450);
+  resize(480);
+  assert.equal(style(page.at("stays-down"), "top"), 830);
+  resize(510);
+  for (const task of tasks) task(page.cx);
+  assert.equal(scroll.offset().y, 860);
+});
+
+test("an idle hour across midnight keeps the requests in sight through news above them and a session coming and going", async () => {
+  const start = new Date(2026, 11, 27, 23, 30).getTime(),
+    asked = Array.from({ length: 20 }, (_, n) =>
+      want(n + 1, "next", 1000, { asked: start - 60000, at: start - 1000, went: start - 1000 }),
+    ),
+    page = await mod({ ...shared(CLEAR, work()), asked, now: start, window: { visible: true, active: true } }),
+    scroll = page.it.scrolls.get("home"),
+    rings = page.it.rings;
+  Object.assign(scroll, { y: 800, viewport: 400, content: 1400 });
+  let now = start;
+  Date.now = () => now;
+  page.it.list.hand.open("next", { all: true });
+  const layout = () => {
+    const el = page.draw();
+    assert.ok(find(el, "asked-12"), `request missing at ${now - start}`);
+    const { heights, laid } = rings.parts.get("asked");
+    for (const ask of asked) heights.set(`asked-${ask.number}`, 28);
+    for (const { id } of laid)
+      heights.set(id, id === "asked-group-next" ? 44 + asked.filter((a) => a.stands === "next").length * 28 : 72);
+    for (const part of rings.at.parts)
+      rings.tall.set(part, part === "asked" ? 28 + laid.reduce((n, { id }) => n + heights.get(id), 0) : 160);
+    return el;
+  };
+  for (let second = 0; second <= 3600; second++) {
+    now = start + second * 1000;
+    const agents = second >= 30 && second < 120 ? [agent("nav", "working")] : [];
+    host.state.shared = shared(CLEAR, work(agents)).shared;
+    if (second === 60) Object.assign(asked[0], { stands: "done", at: now, went: now });
+    page.it.tick(page.cx, "home", page.docs.motion, true);
+    if (second % 30) continue;
+    const el = layout();
+    if (second === 0) find(el, "above-requests").handlers.on_size_change({ height: 160 }, page.cx);
+    if (second === 60) {
+      const above = find(el, "above-reading");
+      assert.ok(above, "new group above the viewport is measured before it can move the visible rows");
+      find(el, "above-requests").handlers.on_size_change({ height: 130 }, page.cx);
+      above.handlers.on_size_change({ height: 72 }, page.cx);
+      assert.equal(scroll.offset().y, 814, "a question shrank 30px and a 72px group replaced a 28px row");
+      scroll.y = 814;
+    }
+    assert.equal(scroll.offset().y, second < 60 ? 800 : 814);
+    if (second >= 60) assert.ok(find(el, "asked-group-new"), "ten minutes on Home isn't ten minutes away");
+  }
+  now += 601000;
+  page.it.tick(page.cx, "home", page.docs.motion, true);
+  assert.equal(find(layout(), "asked-group-new"), null);
+  const above = find(layout(), "above-reading");
+  assert.ok(above);
+  above.handlers.on_size_change({ height: 0 }, page.cx);
+  assert.equal(scroll.offset().y, 742, "a group removed above the reader gives back its height");
+});
+
+test("Home and Activity flag a failed first read without losing the list from before the update", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn", "TC_LOG_CODE"].forEach((key) => delete globalThis[key]));
+  Object.assign(globalThis, { TC_CARRIES_ON: true, TC_LOG_CODE: "before" });
+  const { it, cx } = await mod({ ...shared(CLEAR, work()), asked: [want(7, "working")] });
+  // Node shares the imported reader between both copies of Docs. Start with an empty cache as a changed reader does.
+  it.log.held.worked.clear();
+  it.log.picture = { ...it.log.picture, said: { ...it.log.picture.said, asks: it.log.asks } };
+  globalThis.TC_LOG_CODE = "after";
+  const { default: Docs } = await loadMod("tc-docs/main.js"),
+    next = new Docs();
+  next.init(null, { ...cx, spawn() {} });
+  Object.assign(next, { width: 1490, height: 1800 });
+  const { log } = next.activity,
+    draw = () => next.render(cx);
+  assert.ok(find(draw(), "asked-7"));
+  assert.equal(find(draw(), "activity-stale"), null);
+  log.fails(true, cx);
+  assert.ok(find(draw(), "asked-7"));
+  assert.ok(find(draw(), "activity-stale"), "Home warns that the list is old");
+  next.showPage("activity", cx);
+  assert.ok(find(draw(), "activity-stale"), "Activity warns too");
+  await log.load({ ...cx, sleep: async () => {}, spawn() {} });
+  assert.equal(log.asks.length, 0);
+  log.fails(false, cx);
+  assert.equal(find(draw(), "activity-stale"), null);
+  next.showPage("home", cx);
+  assert.ok(!find(draw(), "asked-7"), "the fresh read replaced the old list");
+});
+
+test("the Working heading and request have turning rings after each refresh and reader reload", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn", "TC_LOG_CODE"].forEach((key) => delete globalThis[key]));
+  Object.assign(globalThis, { TC_CARRIES_ON: true, TC_LOG_CODE: "before" });
+  const asked = [want(3, "working", HOUR, { by: "nav" })],
+    page = await mod({
+      ...shared({ ...CLEAR, atWork: ["nav"] }, work([agent("nav", "working")])),
+      asked,
+      height: 1800,
+    }),
+    { cx } = page;
+  const check = (docs) => {
+    const { home } = docs,
+      { rings } = home;
+    home.onPage = (press) => press(cx);
+    for (const ms of [0, 1000, 30000, 60000, 180000, 1800000])
+      later(ms, () => {
+        host.state.shared[WORK].at = host.state.shared[NEEDS].at = Date.now();
+        home.tick(cx, "home", docs.motion, true);
+        assert.ok(find(docs.render(cx), "asked-3"), `missing after ${ms}ms`);
+        for (const part of rings.at.parts) rings.tall.set(part, 160);
+        const { laid, heights } = rings.parts.get("asked");
+        for (const { id } of laid) heights.set(id, 72);
+        heights.set("asked-3", 28);
+        rings.look(cx);
+        const el = docs.render(cx);
+        for (const id of ["asked-group-working", "asked-3"]) assert.ok(find(el, `turns-${id}`), `${id} at ${ms}ms`);
+      });
+  };
+  check(page.docs);
+  // The fake log supplies its requests through a getter. Give the reload the same completed read.
+  page.it.log.picture.said.asks = asked;
+  for (const code of ["before", "after"]) {
+    globalThis.TC_LOG_CODE = code;
+    const { default: Docs } = await loadMod("tc-docs/main.js"),
+      next = new Docs();
+    next.init(null, cx);
+    Object.assign(next, { width: 1490, height: 1800 });
+    check(next);
+  }
+});
+
 test("a request that's being worked on is drawn again once its session has something on", async () => {
   const program = { name: "Claude Code", icon: "icons/claude.svg", agent: true },
     asked = Array.from({ length: 24 }, (_, i) => want(i + 1, "working", 2 * HOUR, { by: "nav" })),
@@ -3487,7 +3701,214 @@ test("one opened from the search opens its group only as far as it, and the page
   assert.match(text(page.at("asked-group-finished-more")), /^Show 20 of 30 more/);
   assert.ok(list.open.has(30));
   await page.settle();
-  assert.deepEqual([went, list.aim], [[780], null], "once, a little over it");
+  assert.deepEqual([went, list.aim.number], [[540], 30], "once, a third down the 1080px page, still following it");
+  page.it.releaseRequest();
+  assert.equal(list.aim, null);
+});
+
+test("a request opened on Home closes the picture covering it", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), asked: [want(7, "next")] });
+  page.docs.openImage({ path: "docs-images/a.png", size: { width: 800, height: 600 } });
+  assert.ok(page.docs.zoomed);
+  page.docs.runCommand("request=7", page.cx);
+  assert.equal(page.docs.zoomed, null);
+  assert.ok(page.at("asked-7"));
+});
+
+test("a settled jump gives the page back to normal scroll anchoring", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next")] });
+  const due = [];
+  page.cx.timer.after = (ms, then) => {
+    if (ms >= 1000) due.push(then);
+  };
+  page.it.rings.places = () => (page.it.rings.aimAt = 900);
+  page.it.openAsk(1, quickOf(page));
+  page.draw();
+  await page.settle();
+  assert.ok(page.it.list.aim);
+  for (const then of due) then(page.cx);
+  assert.equal(page.it.list.aim, null);
+  assert.equal(page.it.rings.follow, null);
+});
+
+test("a scroll bar drag wins over a late change above a Search result", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next")] }),
+    { rings } = page.it,
+    scroll = page.it.scrolls.get("home");
+  Object.assign(scroll, { y: 0, viewport: 700, content: 6000 });
+  let at = 900;
+  rings.places = () => {
+    rings.aimAt = at;
+    return [];
+  };
+  page.it.openAsk(1, quickOf(page), {
+    goes: async (s, top) => {
+      s.y = top;
+    },
+  });
+  page.draw();
+  await page.settle();
+  assert.ok(scroll.y > 0);
+  scroll.y = 3000;
+  rings.look(page.cx);
+  at += 80;
+  rings.look(page.cx);
+  await page.settle();
+  assert.equal(scroll.y, 3000);
+  assert.equal(page.it.list.aim, null);
+});
+
+test("a request sent before the tab comes forward survives ticks behind another tab", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), asked: [want(7, "next")] });
+  host.state.focused = { tab: "t2", pane: "p9" };
+  const scroll = page.it.scrolls.get("home");
+  Object.assign(scroll, { viewport: 700, content: 6000 });
+  page.it.rings.places = () => {
+    page.it.rings.aimAt = 1800;
+    return [];
+  };
+  page.docs.runCommand("request=7", page.cx);
+  assert.equal(page.it.list.aim?.number, 7);
+  page.draw();
+  page.it.rings.look(page.cx);
+  assert.equal(page.docs.glide.goal, null);
+  page.soon();
+  page.it.away(page.docs.motion, page.cx);
+  assert.equal(page.it.list.aim?.number, 7);
+  host.state.focused = { tab: "t1", pane: "p1" };
+  page.draw();
+  page.it.rings.look(page.cx);
+  await page.settle();
+  assert.ok(page.docs.glide.goal > 0);
+  page.it.away(page.docs.motion, page.cx);
+  assert.equal(page.it.list.aim, null);
+});
+
+test("when a question gets a card, a request opened by hand is not repeated below", async () => {
+  const page = await mod({
+    ...shared(asks([doc(1)], { carded: [1] }), work()),
+    localStorage: LOOKED,
+    asked: [want(1, "needs-you"), want(2, "next")],
+  });
+  page.it.list.turn(1, true);
+  assert.equal(Boolean(page.at("asked-1")), false);
+});
+
+test("a tall Search result fits under the bar even if it needs more than two thirds", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), height: 375, asked: [want(1, "next")] });
+  page.draw();
+  const { rings } = page.it;
+  rings.aimAt = 900;
+  for (const height of [280, 600]) {
+    rings.aimHeight = height;
+    const y = 900 - page.it.placeOf({ number: 1 }).top;
+    assert.ok(y > 32 + 8, "the title clears the header and its fade");
+    if (height === 280) assert.ok(y + height <= 375);
+    else assert.ok(y < 90);
+  }
+});
+
+test("Search opens the request itself even when its question has a card above the list or board", async () => {
+  for (const view of ["list", "board"]) {
+    const page = await mod({
+      ...shared(asks([doc(1)], { carded: [1] }), work()),
+      localStorage: { ...LOOKED, "home.asked": view },
+      asked: [want(1, "needs-you"), want(2, "next")],
+    });
+    page.it.openAsk(1, page.cx);
+    assert.ok(page.at("asked-1"), view);
+    assert.equal(localStorage.getItem("home.asked"), view);
+  }
+});
+
+test("Search distinguishes the destination from other open rows until the reader takes over", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next"), want(2, "next")] });
+  page.it.list.turn(1, true);
+  page.it.openAsk(2, page.cx);
+  const fill = (n) => style(page.at(`asked-${n}`), "bg");
+  assert.notEqual(fill(1), fill(2));
+  page.docs.key({ key: "down" }, page.cx);
+  assert.equal(fill(1), fill(2));
+});
+
+test("Search still lands when the first measurement comes after the page stopped drawing", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next")] }),
+    { rings } = page.it,
+    went = [];
+  let at = null;
+  rings.places = () => {
+    rings.aimAt = at;
+    return [];
+  };
+  page.it.openAsk(1, quickOf(page), { goes: async (_scroll, top) => went.push(top) });
+  page.draw();
+  await page.settle();
+  assert.deepEqual(went, []);
+  at = 1900;
+  rings.look(page.cx);
+  await page.settle();
+  assert.equal(went.length, 1);
+});
+
+test("a Search landing follows late sections until a wheel or press, even during the first measurements", async () => {
+  for (const event of ["on_scroll_wheel", "on_mouse_down"]) {
+    const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next"), want(2, "next")] }),
+      { rings } = page.it,
+      went = [],
+      quick = quickOf(page),
+      go = (number) => page.it.openAsk(number, quick, { goes: async (_scroll, top) => went.push(top) });
+    const interrupt = () => {
+      const area = findAll(page.draw(), (n) => n.elementId === "page-home" && n.handlers.on_scroll_wheel)[0];
+      area.handlers[event]({}, page.cx);
+    };
+    let at = 900;
+    rings.places = () => {
+      rings.aimAt = at;
+      return [];
+    };
+    go(1);
+    page.draw();
+    await page.settle();
+    const first = went[0];
+    at += 500;
+    rings.look(page.cx);
+    await page.settle();
+    assert.deepEqual(went, [first, first + 500], "an earlier section grew after the first jump");
+    interrupt();
+    at += 300;
+    rings.look(page.cx);
+    go(2);
+    interrupt();
+    await page.settle();
+    assert.equal(went.length, 2, event);
+  }
+});
+
+test("Back and Forward restore the place and group on a Home already open when Search picked a request", async () => {
+  const page = await mod({
+      ...shared(CLEAR, work()),
+      localStorage: LOOKED,
+      asked: Array.from({ length: 111 }, (_, i) => want(i + 1, "next")),
+    }),
+    { docs, it, cx } = page,
+    scroll = it.scrolls.get("home");
+  Object.assign(scroll, { y: 240, content: 6000, viewport: 700 });
+  page.click("asked-group-next");
+  it.list.hand.closed("next");
+  docs.past.push("~/docs/before.md");
+  docs.takes({ page: "home", request: { number: 75 } }, cx);
+  assert.ok(titles(page).includes(75));
+  scroll.y = 2700;
+  host.state.shared["tc.docs.moved"] = { "~/docs/before.md": "~/docs/after.md" };
+  docs.followMoved();
+  assert.ok(docs.past.includes("~/docs/after.md"));
+  docs.go("back", cx);
+  assert.equal(docs.glide.goal, 240);
+  assert.ok(!titles(page).includes(75));
+  scroll.y = 240;
+  docs.go("forward", cx);
+  assert.equal(docs.glide.goal, 2700);
+  assert.ok(titles(page).includes(75));
 });
 
 test("one hundreds of rows down opens on its day in the timeline, for that look alone", async () => {
@@ -5386,6 +5807,11 @@ test("a request that came with a before and an after has them over each other, a
   assert.equal(findAll(line, (n) => n.kind === "image").length, 2);
   assert.ok(![0, 1].some((n) => page.at(`asked-1-link-${n}`)), "both are in sight");
   assert.ok(!page.at("pair-asked-2-pair|0"), "two of another shape can't lie over each other");
+  page.click("enlarge-pair-asked-1-pair|0-frame");
+  assert.deepEqual(
+    host.ran.findLast(([name]) => name === "openOverlay")[1].props.pair.pictures.map((one) => one.file),
+    both("menu"),
+  );
   assert.ok(
     page.at("asked-2-link-0") && !page.at("asked-2-link-1"),
     "so the after is in sight, and the before a press away",
@@ -6652,6 +7078,34 @@ async function apart(state) {
 }
 const askOf = (id) => ({ id: `question ${id}`, kind: "question", title: `Which ${id}?`, number: id, onBoard: true });
 
+test("the arrows draw again at the last column after narrowing the pane", async () => {
+  const page = await apart({
+    ...shared(CLEAR, work()),
+    asked: [want(1, "next"), want(2, "working"), want(3, "needs-you"), want(4, "answered")],
+    width: 1500,
+    height: 1650,
+  });
+  page.click("asked-as-board");
+  await page.settle();
+  const { strip } = page.it.board;
+  strip.step(1, page.cx);
+  strip.moving = null;
+  await page.settle();
+  assert.ok(strip.atEnd);
+  page.docs.width = 700;
+  await page.settle();
+  await page.settle();
+  assert.ok(!strip.atEnd);
+  const told = [],
+    arrows = strip.views.get("board-arrows")?.entity;
+  strip.step(1, { ...page.cx, notify: (e) => told.push(e) });
+  assert.ok(strip.atEnd);
+  assert.ok(
+    told.filter((id) => id === arrows).length > (arrows || strip.views.has("board-strip") ? 0 : 1),
+    "turn off the right arrow",
+  );
+});
+
 test("a press in a section with a view of its own reaches the page", async () => {
   const many = ["1", "2", "3", "4", "5", "6", "7", "8"].map(askOf),
     page = await apart(shared(asks(many), work([agent("a", "working")])));
@@ -7330,16 +7784,4 @@ test("another way to see the agents, or another project, comes in one frame, sin
   assert.notEqual(table, was);
   Object.assign(host.state.shared, projects(["shop", "billing"], "shop", { names: { nav: "shop" } }));
   assert.notEqual(as(), table);
-});
-
-test("the press from list to board has every part at its new width in one frame", async () => {
-  const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next")], width: 1900, height: 1000 }),
-    sized = () => {
-      page.draw();
-      return page.it.views.as;
-    },
-    was = sized();
-  assert.equal(sized(), was);
-  page.click("asked-as-board");
-  assert.notEqual(sized(), was);
 });

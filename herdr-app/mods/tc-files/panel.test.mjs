@@ -1351,6 +1351,13 @@ test("a before and an after on one line lie over each other, and the second has 
     pictures = (node) => findAll(node, (n) => n.kind === "image").length;
   assert.deepEqual(pairs.map(pictures), [2]);
   assert.equal(pictures(page), 2, "and neither is drawn again under it");
+  const enlarge = findAll(page, (n) => n.elementId?.startsWith("enlarge-pair-"))[0];
+  assert.ok(enlarge, "a Markdown comparison opens from Files");
+  await run((cx) => enlarge.handlers.on_click({}, cx));
+  assert.deepEqual(
+    host.ran.findLast(([name]) => name === "openOverlay")[1].props.pair.pictures.map((one) => one.file),
+    [`${dir}/b.png`, `${dir}/a.png`],
+  );
 });
 
 test("what a check says stands under its line, goes while you type, and nothing runs on a key", async () => {

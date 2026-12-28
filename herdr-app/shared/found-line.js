@@ -8,25 +8,19 @@ import { spotsIn } from "./words.js";
 // The lines one draw may look for, since those of twenty long docs at once would take longer than a letter's results should. `later` has the
 // list drawn again, which then shows the rest.
 const LINES_MS = 6;
-export const linesFor = (later, previous = null) => ({ since: null, later, isBehind: false, before: previous?.found });
+export const linesFor = (later, previous = null) => ({ since: null, later, before: previous?.found });
 // The same as lineOf, or undefined for one that comes with the next draw.
 export function lineSoon(thing, found, draw) {
   draw.found = found;
-  const lines = linesOfResult(found);
-  if (!lines.has(thing)) {
-    const was = kept.get(draw.before)?.get(thing);
-    if (was && sameMatch(thing, draw, was.checked)) {
-      lines.set(thing, was);
-      return was.line;
-    }
-    draw.since ??= Date.now();
-    if (Date.now() - draw.since > LINES_MS) {
-      if (!draw.isBehind) draw.later();
-      draw.isBehind = true;
-      return undefined;
-    }
-  }
-  return lineOf(thing, found);
+  const had = kept.get(found)?.get(thing);
+  if (had) return had.line;
+  // A save changes the result even when it leaves this particular text and its match alone.
+  const was = kept.get(draw.before)?.get(thing);
+  if (was && sameMatch(thing, draw, was.checked)) return keep(thing, found, was);
+  draw.since ??= Date.now();
+  if (Date.now() - draw.since <= LINES_MS) return lineOf(thing, found);
+  draw.later?.();
+  draw.later = null;
 }
 
 // Where the paragraph, list item, heading or table row around `at` starts and ends, since a file can
@@ -153,9 +147,10 @@ function* linesOf(low, thing, { typed, tells, names, splits }) {
 const ESCAPES = /(`[^`]*`)|\\([!-/:-@[-`{-~])/g; // "41\." reads "41.", apart from code.
 
 const kept = new WeakMap(); // By what was found, then by the thing.
-function linesOfResult(found) {
+function keep(thing, found, entry) {
   if (!kept.has(found)) kept.set(found, new Map());
-  return kept.get(found);
+  kept.get(found).set(thing, entry);
+  return entry.line;
 }
 // A refresh can find new spellings elsewhere. Only those in this text can change which line wins.
 // A saved text gets a new thing, so we never look up the old line for it.
@@ -182,12 +177,10 @@ function sameMatch(thing, draw, checked) {
 // in the text from 1, `says` its words from a little before the found ones, without Markdown's marks, and `spots` where those are in it.
 // Null with none that shows.
 export function lineOf(thing, found) {
-  const its = linesOfResult(found);
-  if (!its.has(thing)) {
-    const checked = [];
-    its.set(thing, { line: best(thing, found, checked), checked });
-  }
-  return its.get(thing).line;
+  const had = kept.get(found)?.get(thing);
+  if (had) return had.line;
+  const checked = [];
+  return keep(thing, found, { line: best(thing, found, checked), checked });
 }
 function best(thing, found, checked) {
   const { text, title } = thing;

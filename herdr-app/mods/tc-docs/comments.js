@@ -1225,7 +1225,7 @@ export class Comments {
   writer(
     t,
     doc,
-    { changed = undefined, edge = 0, leaves = false, c = null },
+    { changed = undefined, edge = 0, leaves = false, c = null, side = null },
     width,
     filled,
     floats = false,
@@ -1314,6 +1314,7 @@ export class Comments {
         v_flex()
           .flex_1()
           .min_w(0)
+          .when(Boolean(side), (e) => e.child(div().text_size(TEXT).text_color(t.muted).child(`On “${side}”`)))
           // A text box keeps this much at its right for the caret, so without it the words would wrap sooner here than once saved.
           .child(
             div()

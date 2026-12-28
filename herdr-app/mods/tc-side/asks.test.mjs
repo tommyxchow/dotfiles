@@ -43,6 +43,27 @@ test("the board's numbered questions keep its order, the most urgent first, each
   ]);
 });
 
+test("a word before the colon stays in the question and can't claim the answer", () => {
+  for (const word of ["today", "tomorrow", "t0", "t3po", "t1l", "t7/t3", "-bad/t3"]) {
+    const [ask] = questionsOn(`## Needs you\n- **7.** agents-list (${word}): which look?`, HOME);
+    assert.equal(ask?.terminal, undefined);
+    assert.equal(ask?.who, "agents-list");
+    assert.equal(ask?.text, `(${word}) which look?`);
+  }
+});
+
+test("a real terminal after a word identifies the worker, including on another machine", () => {
+  for (const terminal of ["t7", "t2cv", "vps/t3", "box-1.a_b/t90z"]) {
+    const [ask] = questionsOn(
+      `## Needs you\n- **7.** agents-list (today) (${terminal}): which look? a (pick) dry / b none.`,
+      HOME,
+    );
+    assert.equal(ask?.terminal, terminal);
+    assert.equal(ask.text, "(today) which look?");
+    assert.equal(ask.options.length, 2);
+  }
+});
+
 test("a worker's terminal on a Needs you line stays out of the question and its choices", () => {
   for (const line of [
     "- **7.** nav (t2cv) (live now): menu look? a (pick) one, easier / b two (t4).",

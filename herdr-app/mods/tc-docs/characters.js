@@ -10,12 +10,12 @@
 import { div } from "gpui-kit";
 import { MOVES, drawingsOf, stillOf } from "./shared/animal-moves.js";
 import { CELL, animal } from "./shared/animals.js";
-import { bodyOf, dressed, poseOf, zs } from "./shared/figure.js";
+import { animalPose, bodyOf, dressed, poseOf, zs } from "./shared/figure.js";
 import { holiday } from "./shared/holidays.js";
 import { HELD, isStill } from "./shared/motion.js";
 import { CHECKED_MS } from "./shared/steps-view.js";
 import { lookOf } from "./shared/look.js";
-import { moveOf, unseen } from "./shared/plays.js";
+import { changing, moveOf, unseen } from "./shared/plays.js";
 import { lengthOf } from "./shared/ship-times.js";
 
 const LONG = 3 * 3_600_000,
@@ -91,15 +91,21 @@ export function character(
   t,
   agent,
   body,
-  { size, id, card, turn, entries, arrived = true, step = null, moving = (_move) => null },
+  { size, id, card, turn, entries, arrived = true, step = null, moving = (_move) => null, onLine = false },
 ) {
   const who = bodyOf(agent),
     faced = Boolean(who),
     box = div().relative().size(size).flex_none(),
     today = faced ? holiday() : null,
     drawn = (name) => dressed(t, who, name, body, size, today),
-    does = poseOf(agent),
-    stands = () => (does === "works" ? works(t, who, step, id, drawn) : drawn(does));
+    pose = poseOf(agent),
+    does = onLine && who?.animal ? animalPose(agent, pose) : pose,
+    stands = () =>
+      onLine && who?.animal
+        ? changing(t, id, does, drawn)
+        : does === "works"
+          ? works(t, who, step, id, drawn)
+          : drawn(does);
   const hop = `hop-${id}`,
     live = cheeredAt(entries, agent.name),
     fresh = (t.motion?.walks?.(`live-${id}`, live, { duration: WAITS }) ?? HELD) !== HELD;
@@ -115,7 +121,7 @@ export function character(
   if (sleeps) {
     const peeks = Boolean(t.motion?.has(card) || t.motion?.has(`${card}-lift`));
     return box
-      .child(faced ? drawn(peeks ? "peek" : "nap") : body())
+      .child(faced ? (peeks ? drawn("peek") : stands()) : body())
       .children(peeks ? [] : zs(size, today, lookOf(t).faint));
   }
   if (!cheers && frame?.as)

@@ -8836,6 +8836,19 @@ test("while the log is still being read, the folded strip has Activity's icon wh
   assert.deepEqual(await cells("0"), []);
 });
 
+test("the Activity card opens its entry in Activity, including after unfolding the section", async () => {
+  for (const folded of [false, true]) {
+    const { row, rest, cx } = await activity([{ id: "a", by: "nav", report: "2026-12-19-a.md" }], {
+      localStorage: { "activity.folded": String(folded) },
+    });
+    if (folded) click(row("section-activity"), cx);
+    const link = find(rest("activity-a"), "card-a-report");
+    assert.equal(text(link), "Open in Activity");
+    click(link, cx);
+    assert.deepEqual(host.ran.at(-1), ["tc-docs.activity=a", undefined]);
+  }
+});
+
 test("a click opens the entry on the Docs page, its card's name goes to its session while it's live, and See all opens the page", async () => {
   const sessions = [
     { address: "t2", state: "live", program: claude, name: "nav", created_ms: 1 },

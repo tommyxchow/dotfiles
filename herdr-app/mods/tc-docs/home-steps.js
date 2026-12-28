@@ -7,7 +7,7 @@ import { dayOf } from "./shared/activity.js";
 import { figuresPx, lineCounts } from "./shared/figures.js";
 import { clock } from "./shared/format.js";
 import { goalOf, hueIn } from "./shared/agent-card.js";
-import { appIcon } from "./shared/app-icon.js";
+import { rowAnimal } from "./shared/plays.js";
 import { textPx } from "./shared/lines.js";
 import { leftOut, placeOf } from "./shared/projects.js";
 import { LEAD_TALL, ICON, ROW, TEXT, lookOf, textStyle } from "./shared/look.js";
@@ -74,7 +74,7 @@ const stepsOf = (t, row, step, now) =>
 function line(t, row, columns, table, room, clicks) {
   const [stands, color] = nowOf(t, row),
     who = clicks.says(row.id) ?? stands,
-    app = appIcon({ ...row.app, wears: row.wears }, ICON, t),
+    app = rowAnimal(t, { ...row.app, wears: row.wears }, row),
     { lead, quiet: beside, isTurned } = namesOf(row.name, row.id),
     repeated = !table && !row.steps && who === stateName(row.state),
     says = columns.who > 0 || repeated ? (row.task === who ? null : goalOf(row)) : who,

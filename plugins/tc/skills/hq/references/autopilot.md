@@ -1,6 +1,6 @@
 # Autopilot
 
-While I'm away you keep the work moving, and when I'm back I get one short, honest recap. Autopilot gives you no new permission: you never answer a permission prompt, approve a plan, or say yes in my place.
+While I'm away you keep the work moving, and when I'm back I know what happened without asking. Autopilot gives you no new permission: you never answer a permission prompt, approve a plan, or say yes in my place.
 
 **It is on while `~/.local/state/hq/autopilot` holds the time it started.** Your wait writes that file and returns `reason: away` after 20 minutes with no key, no mouse, and nothing typed to you. When I say it myself, like "heading out", "back in an hour", or "keep going on autopilot", write it with `date +%s >~/.local/state/hq/autopilot`. My next message ends it: delete the file and open your answer with the recap. When that message says to keep going, or only asks something from my phone, answer it, write the file again, and carry on. An answer I give a worker or a doc, which your wait returns as `reason: answered`, ends it too, unless I last said I'm on my phone.
 
@@ -52,12 +52,6 @@ Otherwise make `bash <this skill's folder>/sleep-now.sh` the last call of the tu
 
 ## When I'm back
 
-One short message that links Today, then the Next block with every saved question. Today has what's live, so say only the biggest change, then what waits on me, then what nobody checked, which is the honest list: what no one looked at or tried, fixes no reviewer read, and anything you took back out and why. Choices you made for me follow Messages to me in `SKILL.md`: three at most, with the doc that holds the rest.
+**Judge by how much there is to know**, never by the hours or a count. What fits a short message is only said there. When it's more, have "While you were away" on top of Today before I'm back, with `activity today -`, and keep it current. Until that has such a part, use the TL;DR and "Worth trying now". It leads with what I can try now, with pictures of what looks different, then what needs me, then what nobody checked: what no one looked at or tried, fixes no reviewer read, and what you took back out and why. It goes once read, or with the next absence.
 
-```
-Everything you asked for is live, and long docs open without freezing the window. The rest is in Today.
-
-**Waiting on you:** the sign-in `nav-flicker` stopped at, and the two questions below.
-
-**Nobody checked:** the Mac and a real mouse, and the last fix to the Inbox, which no reviewer read. I took the new tab colors back out, because they made the open tab harder to see.
-```
+Your message then has the biggest change, what needs me, the link, and the Next block with every saved question.

@@ -4,13 +4,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { find, findAll, loadMod, text, theme } from "../../test/fake-host.mjs";
+import { find, findAll, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 
 const {
     Seen,
     cameFrom,
     gistOf,
     gistOfGone,
+    goneMarks,
     gonePart,
     headsIn,
     isLong,
@@ -24,6 +25,8 @@ const {
   } = await loadMod("tc-docs/was-view.js"),
   { whatChanged, LOST } = await loadMod("tc-docs/was.js"),
   { live, liveCode, oldsIn } = await loadMod("tc-docs/woven.js"),
+  { drawPiece } = await loadMod("../shared/page.js"),
+  { Motion, setStill } = await import("../../shared/motion.js"),
   { dress } = await loadMod("../shared/look.js");
 // Real colors, since a mark's are mixed from them.
 const real = JSON.parse(readFileSync(new URL("../../themes/tidy-dark.json", import.meta.url), "utf8")),
@@ -40,6 +43,133 @@ test("the margin has notes only where a few words fit on a line of it", () => {
 const bare = (words) => words.replace(/[\u200a\u2060]/g, "");
 // How the only piece of a doc shows what it said.
 const as = (was, now, isChoice = false) => shownAs(whatChanged([was], [now]), 0, now, isChoice);
+test("resting on either line reads just its removal, without changing what a selection means", () => {
+  const { woven } = as(
+      p("Pick **three** colors for the labels and seven icons for the cards."),
+      p("Pick **four** colors for the labels and six icons for the cards."),
+    ),
+    motion = new Motion(),
+    later = [],
+    cx = { notify() {}, timer: { after: (_, run) => later.push(() => run(cx)) } },
+    draw = () =>
+      drawPiece(
+        Object.assign(Object.create(t), { motion }),
+        "p",
+        [woven.block],
+        0,
+        { column: 300 },
+        {
+          marks: goneMarks(woven.olds),
+          onLink() {},
+          onSelect: (found) => (selection = live(found, woven.text)),
+        },
+      );
+  let selection;
+  draw();
+  const [[key]] = motion.marks.wants;
+  motion.marks.keep(
+    key,
+    [0, 0, 1].map((i, n) => ({
+      ref: { i },
+      x: 0,
+      y: n * 26,
+      width: 60,
+      height: 26,
+      first: n !== 1,
+      last: n !== 0,
+    })),
+  );
+  const marks = () => findAll(draw(), (el) => el.handlers?.on_hover),
+    on = () => marks().map((el) => style(el, "opacity") === 0),
+    rest = () => {
+      while (later.length) later.shift()();
+    };
+  assert.equal(marks().length, 3);
+  marks()[0].handlers.on_hover(true, cx);
+  marks()[0].handlers.on_hover(false, cx);
+  rest();
+  assert.deepEqual(on(), [false, false, false]);
+  marks()[1].handlers.on_hover(true, cx);
+  assert.deepEqual(on(), [false, false, false]);
+  rest();
+  assert.deepEqual(on(), [true, true, false]);
+  marks()[1].handlers.on_hover(false, cx);
+  marks()[0].handlers.on_hover(true, cx);
+  rest();
+  assert.deepEqual(on(), [true, true, false]);
+  const [words] = findAll(draw(), (el) => el.kind === "text_view");
+  for (const word of ["three", "four", "seven", "six"]) {
+    const start = words.arg.text.indexOf(word);
+    words.handlers.on_selection_change({ text: word, range: { start, end: start + word.length } }, cx);
+    assert.deepEqual(selection, { text: word, isOld: ["three", "seven"].includes(word) });
+  }
+  setStill(true);
+  try {
+    marks()[0].handlers.on_hover(false, cx);
+    marks()[2].handlers.on_hover(true, cx);
+    rest();
+    assert.deepEqual(on(), [false, false, true]);
+    marks()[2].handlers.on_hover(false, cx);
+    rest();
+    assert.deepEqual(on(), [false, false, false]);
+  } finally {
+    setStill(false);
+  }
+});
+test("the strike is measured on the same link and code as the selectable words", () => {
+  const motion = new Motion(),
+    own = Object.assign(Object.create(t), { motion }),
+    line = "- Bring the [guide](a.md) and `paper`.",
+    draw = () => gonePart(own, "gone", [p(line)], { column: 640 });
+  draw();
+  const [[key, ask]] = motion.marks.wants;
+  motion.marks.keep(key, [{ ref: { i: 0 }, x: 22, y: 0, width: 202, height: 26, first: true, last: true }]);
+  const [words] = findAll(draw(), (el) => el.kind === "text_view");
+  assert.equal(ask.source, words.arg.text);
+  assert.equal(ask.source.replaceAll("\u00a0", " "), line);
+});
+test("two removals in a quote are measured separately inside its rule", () => {
+  const { woven } = as(
+      p("> Pick three colors for the labels and seven icons for the cards."),
+      p("> Pick four colors for the labels and six icons for the cards."),
+    ),
+    motion = new Motion(),
+    draw = () =>
+      drawPiece(
+        Object.assign(Object.create(t), { motion }),
+        "quote",
+        [woven.block],
+        0,
+        { column: 640 },
+        {
+          marks: goneMarks(woven.olds),
+          onLink() {},
+        },
+      );
+  draw();
+  const [[key, ask]] = motion.marks.wants;
+  assert.match(ask.source, /^Pick /);
+  motion.marks.keep(
+    key,
+    [0, 1].map((i) => ({ ref: { i }, x: 37 + i * 200, y: 0, width: 40, height: 26, first: true, last: true })),
+  );
+  const hits = findAll(draw(), (el) => el.handlers?.on_hover);
+  assert.equal(hits.length, 2);
+  assert.equal(style(hits[0], "left"), 37 + 640 - ask.room);
+});
+test("the number's strike fades with the words of the item", () => {
+  const motion = new Motion(),
+    own = Object.assign(Object.create(t), { motion }),
+    draw = () => gonePart(own, "gone", [p("1. Pick a date.")], { column: 640 });
+  draw();
+  const [[key]] = motion.marks.wants;
+  motion.marks.keep(key, [{ ref: { i: 0 }, x: 22, y: 0, width: 90, height: 26, first: true, last: true }]);
+  const hit = () => findAll(draw(), (el) => el.handlers?.on_hover)[0];
+  assert.equal(findAll(hit(), (el) => style(el, "h") === 1).length, 2);
+  const cx = { notify() {}, timer: { after: (_, run) => run(cx) } };
+  hit().handlers.on_hover(true, cx);
+  assert.equal(style(hit(), "opacity"), 0);
+});
 test("old words stand crossed out right before the new ones, and a selection leaves them out again", () => {
   const now = p("The ferry **doesn't** run on Sundays."),
     { woven, isOver } = as(p("The ferry **does** run on Sundays."), now);
@@ -76,6 +206,45 @@ test("a changed line of code has the old one over it, which a selection leaves o
     ["trip add --nights 3"],
   );
   assert.equal(liveCode({ text: woven.block.text }, woven.block.text).text, now.text);
+});
+test("a changed table identifies only removed cells, even with literal tildes and an author's own strike", () => {
+  const cell = (words) => p(`| Item | Cost |\n| --- | --- |\n| ~~Retired~~ | ${words} |`, "table"),
+    { woven } = as(cell("**Old** `~~`"), cell("New"));
+  assert.deepEqual(
+    woven.olds.map(([from, to]) => bare(woven.text.slice(from, to))),
+    ["**Old** `~~`"],
+  );
+});
+test("resting on Monday in the table leaves Blue crossed out, and the other way round", () => {
+  const table = (day, color) =>
+      p(
+        `| Section | Before | After |\n| --- | --- | --- |\n| Header | ${day} | Friday |\n| Cards | Red | ${color} |`,
+        "table",
+      ),
+    { woven } = as(table("Monday", "Blue"), table("Tuesday", "Green")),
+    motion = new Motion(),
+    cx = { notify() {}, timer: { after: (_, run) => run(cx) } },
+    draw = () =>
+      drawPiece(
+        Object.assign(Object.create(t), { motion }),
+        "table",
+        [woven.block],
+        0,
+        { column: 640 },
+        {
+          marks: goneMarks(woven.olds),
+          onLink() {},
+          onSelect() {},
+        },
+      ),
+    hits = () => findAll(draw(), (el) => el.handlers?.on_hover),
+    words = () =>
+      bare(findAll(draw(), (el) => el.kind === "text_view" && el.handlers?.on_selection_change)[0].arg.text);
+  assert.equal(hits().length, 2);
+  hits()[0].handlers.on_hover(true, cx);
+  assert.match(words(), / Monday Tuesday .*~~Blue~~ Green/s);
+  hits()[1].handlers.on_hover(true, cx);
+  assert.match(words(), / ~~Monday~~ Tuesday .* Blue Green/s);
 });
 
 test("what takes no other words among its own has what it said over it, whole", () => {

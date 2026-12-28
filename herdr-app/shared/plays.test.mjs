@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findAll, host, kids, loadMod, style, theme } from "../test/fake-host.mjs";
+import { findAll, host, kids, loadMod, style, text, theme } from "../test/fake-host.mjs";
 
 const { div } = await import("gpui-kit"),
-  { Plays, agentIcon, rowIcon } = await loadMod("../shared/plays.js"),
+  { Plays, agentIcon, rowIcon, rowAnimal } = await loadMod("../shared/plays.js"),
   { MOVES, stillOf } = await loadMod("../shared/animal-moves.js"),
+  { SIZES } = await import("./town-sizes.js"),
   { HoverCards } = await loadMod("../shared/hover-card.js"),
   { setStill } = await import("./motion.js"),
   { hush } = await import("./quiet.js");
@@ -90,6 +91,137 @@ test("an animal does its move once as the card comes up, and then nothing runs a
     r.drew.b.every((as) => as === null),
     "and the others stay still",
   );
+});
+
+test("only one visible worker or short wait takes a turn, and a new state or hidden window stops it", (test) => {
+  test.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
+  host.reset();
+  const r = rows({ a: MOVES.dog, b: MOVES.cat, c: MOVES.fox }),
+    plays = r.cards.plays,
+    tick = () => plays.tick(r.cx, (cx) => cx.notify()),
+    later = (ms) => {
+      test.mock.timers.tick(ms);
+      r.pass(ms);
+    };
+  plays.listed = new Set(["a", "b"]);
+  for (const [id, animal, pose] of [
+    ["a", "dog", "works"],
+    ["b", "cat", "looks"],
+    ["c", "fox", "works"],
+  ])
+    plays.offer(id, animal, pose);
+  tick();
+  later(12_000);
+  plays.tick(
+    r.cx,
+    (cx) => cx.notify(),
+    () => false,
+  );
+  assert.equal(plays.on.size, 0);
+  tick();
+  tick();
+  assert.deepEqual([...plays.on.keys()], ["a"]);
+  later(150);
+  assert.equal(r.on("a"), "scoops");
+  plays.offer("a", "dog", "nap");
+  assert.equal(r.on("a"), null);
+  later(12_000);
+  host.state.window.active = false;
+  tick();
+  assert.equal(plays.on.size, 0);
+  host.state.window.active = true;
+  setStill(true);
+  tick();
+  setStill(false);
+  assert.equal(plays.on.size, 0);
+  tick();
+  later(150);
+  assert.equal(r.on("b"), "stands");
+  host.state.window.visible = false;
+  later(800);
+  assert.equal(plays.on.size, 0);
+  assert.equal(r.waits.length, 0);
+  host.reset();
+});
+
+test("a row scrolled out of view takes no turn ahead of one still on screen, and hover takes over", (test) => {
+  test.mock.timers.enable({ apis: ["Date"], now: 1_900_000_000_000 });
+  host.reset();
+  const r = rows({ a: MOVES.cat, b: MOVES.dog }),
+    plays = r.cards.plays;
+  plays.listed = new Set(["a", "b"]);
+  plays.offer("a", "cat", "works");
+  plays.offer("b", "dog", "works");
+  test.mock.timers.tick(11_000);
+  plays.tick(
+    r.cx,
+    (cx) => cx.notify(),
+    (id) => id === "b",
+  );
+  r.pass(150);
+  assert.equal(r.on("b"), "scoops");
+  assert.equal(r.on("a"), null);
+  plays.begins("b", r.cx, (cx) => cx.notify());
+  r.pass(150);
+  assert.equal(r.on("b"), "digs");
+  r.pass(2500);
+  assert.equal(r.on("b"), null);
+});
+
+test("a row shows what its animal is doing before any hover, with zs only when asleep", () => {
+  const draw = (state, sleeps = false, wears = "dog") =>
+    rowAnimal(t, { icon: "icons/claude.svg", wears }, { state, sleeps });
+  for (const [state, pose] of [
+    ["working", "digs"],
+    ["waiting", "looks"],
+    ["done", "peeks"],
+  ])
+    assert.match(screenOf(draw(state)), new RegExp(`dog-${pose}`));
+  for (const [state, pose] of [
+    ["wrong", "sits"],
+    ["blocked", "faces"],
+  ]) {
+    const [sheet] = findAll(draw(state), (el) => el.arg === "mods/tc-side/town-dog.svg"),
+      {
+        across,
+        near: { heads, wide, past },
+      } = SIZES.dog,
+      box = ((wide + 2 * past) * style(sheet, "w")) / across;
+    assert.equal(Object.keys(heads)[-style(sheet, "left") / box], pose);
+  }
+  assert.match(screenOf(draw("waiting", true)), /dog-naps/);
+  assert.equal(text(draw("waiting", true)), "z");
+  assert.equal(text(draw("done")), "");
+  assert.match(screenOf(draw("waiting", true, "dragon")), /dragon-14/);
+  assert.match(screenOf(draw("working", false, null)), /claude/);
+});
+
+test("the sidebar's faster tick leaves a turn for Home when both have work", (test) => {
+  test.mock.timers.enable({ apis: ["Date"], now: 2_000_000_000_000 });
+  host.reset();
+  const side = rows({ a: MOVES.cat, b: MOVES.dog }),
+    home = rows({ c: MOVES.fox });
+  for (const [r, id, animal] of [
+    [side, "a", "cat"],
+    [side, "b", "dog"],
+    [home, "c", "fox"],
+  ]) {
+    r.cards.plays.listed.add(id);
+    r.cards.plays.offer(id, animal, "works");
+  }
+  const tick = (r) => r.cards.plays.tick(r.cx, (cx) => cx.notify());
+  test.mock.timers.tick(10_000);
+  tick(side);
+  tick(home);
+  assert.deepEqual(side.reads, ["a"]);
+  assert.deepEqual(home.reads, []);
+  side.pass(1500);
+  test.mock.timers.tick(1500);
+  tick(side);
+  test.mock.timers.tick(500);
+  tick(home);
+  assert.deepEqual(home.reads, ["c"]);
+  assert.deepEqual(side.reads, ["a"]);
 });
 
 test("two drawings that are the same are one draw", () => {

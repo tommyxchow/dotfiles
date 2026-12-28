@@ -57,6 +57,44 @@ test("the project menu can't change the filter after its button disappears", () 
   assert.equal(find(draw(["one", "two"]), "projects-list"), null);
 });
 
+const tools = { wide: false };
+const openDocs = {
+  tools,
+  docs: Array.from({ length: 8 }, (_, i) => ({ key: `doc-${i}`, name: `Shipping orders ${i}`, on: i === 0 })),
+};
+for (const [menu, why, before, after, room] of [
+  ["look", "the doc closes", { tools }, {}],
+  [
+    "pile",
+    "nothing needs an answer",
+    { ...openDocs, pile: { rows: [{ key: "other", title: "Shipping", why: "One question" }] } },
+    openDocs,
+  ],
+  ["list", "the last doc closes", openDocs, {}],
+  ["list", "all tabs fit", openDocs, { ...openDocs, docs: openDocs.docs.slice(0, 1) }],
+  ["list", "only the current tab fits", openDocs, openDocs, 100],
+]) {
+  test(`the ${menu} menu ignores Enter when ${why}`, () => {
+    const { bar, t, cx } = header(),
+      pressed = [],
+      draw = (state) => bar.draw(t, { pane: "p", tab: "t" }, { page: "docs", ...state }, cx),
+      { id } = bar[menu];
+    bar.press = (command) => pressed.push(command);
+    bar.width = 800;
+    bar.room = 340;
+    assert.ok(find(draw(before), `${id}-button`));
+    bar[menu].setOpen(true, cx);
+    const old = find(draw(before), `${id}-list`).handlers.on_key_down;
+    old({ key: "down" }, cx);
+    if (room) bar.room = room;
+    assert.equal(find(draw(after), `${id}-button`), null);
+    old({ key: "enter" }, cx);
+    assert.deepEqual(pressed, []);
+    bar.room = 340;
+    assert.equal(find(draw(before), `${id}-list`), null);
+  });
+}
+
 test("an old key handler can't open the wrong plan.md after another tab closes", () => {
   const { bar, t, cx } = header(),
     opened = [],

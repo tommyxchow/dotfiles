@@ -69,7 +69,8 @@ const NOT_ALONE = {
   "Pieces, withButton, freshFill, Colored, CodeColors, drawColors, linkTips": "in a doc",
   "DeadLinks, deadLines, wavy": "under a link in a doc that leads nowhere, and a mistake in Files",
   enlargeSign: "over a picture that's pointed at, as a saved picture's frame has it",
-  "softly, softMark, wetOver, codeMarks, codeStrikes": "in what changed in a doc",
+  "softly, softMark, softMarks, wetOver, codeMarks, codeStrikes": "in what changed in a doc",
+  "oldLabel, readThrough": "the folded summary and the removed heading in What changed in a doc",
   "zs, dressed": "on the figures of Home's page and the hills",
   "programMark, smallAnimal, centered, faced, metal": "in the buttons and the icons",
   tabName: "in the row over a page",
@@ -98,6 +99,8 @@ const NOT_ALONE = {
   flare: "there only as something that failed comes in",
   keyStop: "over a cloud row's steps, only with the keyboard on it",
   Plays: "it draws nothing itself: it says which drawing of a move an animal is in",
+  changing: "the fade between two poses in Agent rows",
+  petOf: "the hill drawing that Agent rows uses for Went wrong and Needs you",
   rowIcon: "what `agentIcon` draws in the middle of a move, which is there only while you rest on the row",
   failSign: "before the words of what failed, which A push that failed and A list with none have",
 };

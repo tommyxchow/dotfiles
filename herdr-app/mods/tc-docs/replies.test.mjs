@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findAll, host, loadMod, style, text } from "../../test/fake-host.mjs";
-import { ASKS, HQ, KEY, NAV, kept, open, settle } from "../../test/doc-page.mjs";
+import { ASKS, HQ, KEY, NAV, PLAN, kept, open, settle } from "../../test/doc-page.mjs";
 
 const { setStill } = await import("../../shared/motion.js"); // The one the page has.
 const { WHOLE } = await loadMod("tc-docs/comment-store.js");
@@ -286,6 +286,38 @@ test("an answer that lands while another program is in front is still new when y
   host.state.window = { ...had, active: true };
   assert.equal(looks(), 0);
   host.state.window = had;
+});
+
+test("a pair keeps a reply new and the reading position still until the page can be seen again", async () => {
+  const { newReplies } = await loadMod("../shared/doc-comments.js"),
+    { shutPicture } = await loadMod("../shared/ask-picture.js"),
+    page = await answered(null, {
+      body: PLAN.replace("![The page](page.png)", "![Before: a](old.png) ![After: b](new.png)"),
+    }),
+    { docs, cx } = page;
+  docs.onScreen = () => true;
+  docs.height = 900;
+  for (const src of ["old.png", "new.png"])
+    docs.images.set(`${KEY}|${src}`, {
+      hash: docs.doc().hash,
+      path: `docs-images/${src}`,
+      size: { width: 2000, height: 1000 },
+    });
+  measured(page, 20, { 1: 20, 2: 20, 3: 20, 4: 20 });
+  docs.enlarge(docs.doc());
+  await page.answer("Because.");
+  const looks = () => {
+    page.has("comment-box");
+    for (let i = 0; i < 2; i++) {
+      docs.seeReplies(docs.doc(), cx);
+      docs.notePlace();
+    }
+    docs.placeNow();
+    return [newReplies()[KEY]?.length ?? 0, docs.noted.get(KEY) ?? 0];
+  };
+  assert.deepEqual(looks(), [1, 0]);
+  shutPicture();
+  assert.deepEqual(looks(), [0, 20]);
 });
 
 test("a doc marked read by its path has no new answer either", async () => {

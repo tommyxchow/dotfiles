@@ -103,7 +103,7 @@ import { CLEAR_MS, clearBetween } from "./clearing.js";
 import { TOP, TopHeading, UNDER as TOP_UNDER } from "./top-heading.js";
 import { SpaceList } from "./spaces.js";
 import {
-  DEFAULT_SIDEBAR_WIDTH,
+  sidebarWidth,
   expanded,
   findNode,
   fitRail,
@@ -113,7 +113,7 @@ import {
   Split,
   toggleSidebar,
 } from "./sidebar.js";
-import { listsAt } from "./shared/sidebar.js";
+import { listsAt, SIDEBAR_ROOM } from "./shared/sidebar.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { BETWEEN, CELL, FOOT_UNDER, GLYPH, GROUP } from "./shared/folded.js";
 import { count } from "./shared/format.js";
@@ -190,6 +190,7 @@ export default class SheetSide extends View {
       return;
     } // Opened by the Nothing new heading's button.
     this.part = options?.part ?? props()?.part ?? "lists";
+    if (["top", "lists", "foot"].includes(this.part)) hear(this, cx, [SIDEBAR_ROOM], (cx) => cx.notify());
     if (options?.part) this.motion.panel = `tc-side ${this.part}`; // Which Herdr has as the lists, with whom it's in one panel.
     if (this.part === "top") hear(this, cx, [...PAGE_COUNTS, SHOWS], (cx) => cx.notify()); // On their buttons.
     if (this.part === "foot") hear(this, cx, [GROUND], (cx) => asksFor("the ground under the hills", cx));
@@ -335,7 +336,7 @@ export default class SheetSide extends View {
         const button = this.views.views.get("town-fold")?.entity;
         if (button) cx.notify(button);
       };
-      onList = this.onList = onView(cx);
+      onList = this.onList = this.agents.onList = onView(cx);
       this.agents.redraw = this.agents.cards.redraw = this.sections.cards.redraw = redraw;
       this.rail = new Rail(this.split);
       this.rail.cards.redraw = redraw;
@@ -437,6 +438,7 @@ export default class SheetSide extends View {
             this.sections.work.ahead(cx);
             this.sections.tellLinks();
             this.agents.countDay(cx);
+            this.animals(cx);
             this.agents.strip.tick(cx, { log: this.agents.work?.log.entries ?? [], scrolled: this.top?.turned ?? 0 });
             tellKept(TESTING, testedAgain(this.sections.pipeline.found), true);
             wantWhy(this.sections.failures(), cx);
@@ -1090,6 +1092,31 @@ export default class SheetSide extends View {
       );
   }
 
+  // Check the scroll and layout only when a turn is due. A row out of sight doesn't take a turn from one in sight.
+  animals(cx) {
+    const { cards, pointed, slides } = this.agents;
+    if (cards.live(cards.on) || pointed || slides.moves) return;
+    let shown, tops, from, height;
+    cards.plays.tick(
+      cx,
+      (cx, id) => cards.tell(cx, id),
+      (id) => {
+        shown ??=
+          (this.wasRail ? this.rail.cards.shows(AGENTS) : !this.folded()) && !findNode(layout(), SIDEBAR.id)?.hidden;
+        if (!shown) return false;
+        if (!tops) {
+          const scroll = this.wasRail ? this.rail.rows[AGENTS].scroll : this.scroll;
+          height = this.wasRail ? scroll.viewport_size().height : this.listHeight;
+          from = scroll.offset().y;
+          const { beside } = this.agents;
+          tops = this.wasRail ? slides.tops(beside.keys(), beside) : slides.tops(slides.order ?? []);
+        }
+        const y = tops.get(id.slice("agent-".length)) - from;
+        return y >= 0 && y + ROW <= height;
+      },
+    );
+  }
+
   // All the agents, under the open sidebar's heading with its sort button.
   agentsCard(t, at) {
     const rows = this.agents.rows(t, at);
@@ -1446,7 +1473,7 @@ export default class SheetSide extends View {
     if (this.card) return this.card.render(t);
     const root = layout();
     const node = findNode(root, SIDEBAR.id);
-    const width = node?.size?.px ?? DEFAULT_SIDEBAR_WIDTH;
+    const width = sidebarWidth(node);
     const narrow = (this.split.narrow = !expanded(width)),
       inside = insideOf(width, narrow), // What the panel leaves of it.
       blockTall = (id) => findNode(root, id)?.size?.px ?? 0,

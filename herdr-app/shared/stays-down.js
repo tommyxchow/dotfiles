@@ -10,7 +10,7 @@ import { div } from "gpui-kit";
 import { checking } from "herdr";
 
 const LANDS_MS = 1000; // Past this it's where it is, however it got there.
-const waiting = new WeakMap(); // A scroll on its way -> { top, tall, shift, shownAt, lands, free }.
+const waiting = new WeakMap(); // A scroll on its way -> { top, tall, shift, sent, shownAt, lands, free }.
 
 // In `init`, where the last copy's `was` can still be asked: Herdr lets go of it before the first draw. Until `scroll` is there it says that
 // it is, so what a list draws near its place, and the headings that stand at its edges, are right from the first draw on.
@@ -29,12 +29,37 @@ export function standsAt(scroll) {
 // The same for a place that was noted: `place` as `offset()` says it, in a `room` as `viewport_size()` does.
 export function staysAt(scroll, place, room, all) {
   if (checking() || !(room.height >= 1) || Math.abs(place.y - scroll.offset().y) < 1) return;
+  // A previous draw can still move this scroll, even if the latest change cancels that move.
+  const pending = waiting.get(scroll),
+    sent = pending?.sent ?? new Set();
+  goesFree(scroll);
+  let from = scroll.offset().y;
+  if (!sent.size && Math.abs(place.y - from) < 1) return;
   const its = { offset: scroll.offset, content_size: scroll.content_size, viewport_size: scroll.viewport_size },
-    from = scroll.offset().y, // The top, but for a page that was in another's place.
-    now = { top: place.y, tall: room.height, shift: from - place.y, shownAt: Infinity },
+    now = {
+      top: place.y,
+      tall: room.height,
+      shift: from - place.y,
+      // After the size report Herdr scrolls to item zero in this very draw. Move that item without
+      // asking again: by the time a second request ran, item zero would be the page itself.
+      shownAt: Math.abs(from - place.y) < 1 ? Date.now() : (pending?.shownAt ?? Infinity),
+      sent,
+    },
     asks = (name) => its[name].call(scroll);
   now.lands = () => {
-    if (Math.abs(asks("offset").y - from) < 1 && Date.now() - now.shownAt < LANDS_MS) return false;
+    const y = asks("offset").y;
+    if (Date.now() - now.shownAt < LANDS_MS) {
+      if (Math.abs(y - from) < 1) return false;
+      // Only a stop we asked for can be an intermediate one. Any other move is the reader's.
+      const earlier = [...sent].find((top) => Math.abs(y - top) < 1);
+      if (Math.abs(y - now.top) >= 1 && earlier !== undefined) {
+        sent.delete(earlier);
+        from = y;
+        now.shift = y - now.top;
+        now.shownAt = Infinity;
+        return false;
+      }
+    }
     now.free();
     return true;
   };
@@ -63,6 +88,7 @@ export function down(scroll, anchor = null) {
   const now = waiting.get(scroll);
   if (!now || now.lands()) return [];
   const first = now.shownAt === Infinity;
+  now.sent.add(now.top);
   if (first) scroll.scroll_to_item(0);
   return [
     div()
