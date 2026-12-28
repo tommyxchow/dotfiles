@@ -232,14 +232,24 @@ test("a folder with a day's name is no day, and a log that can't be read says so
 
 // Stands in for Herdr's hc, which on Windows has to be a real program: Node by that name, asked to run a
 // file called "get" or "ls" in the folder it's run from.
-function inHerdr(terminal) {
+function inHerdr(terminal, others = []) {
   const home = temp(),
     bin = join(home, "bin"),
-    answer = JSON.stringify(terminal);
+    answer = JSON.stringify(terminal),
+    list = others.length ? { terminals: [terminal, ...others] } : terminal;
   mkdirSync(bin);
-  if (process.platform === "win32") nodeAs(join(bin, "hc"));
-  else writeFileSync(join(bin, "hc"), `#!/bin/sh\ncat <<'EOF'\n${answer}\nEOF\n`, { mode: 0o755 });
-  for (const part of ["get", "ls"]) writeFileSync(join(home, part), `console.log(${JSON.stringify(answer)})`);
+  nodeAs(join(bin, "hc"));
+  writeFileSync(
+    join(home, "ls"),
+    `const list = ${JSON.stringify(list)};
+    if (list.terminals) list.terminals = list.terminals.filter(t => process.argv[2] !== "--label" ||
+      process.argv[3] === "tc.agent=" + t.labels?.["tc.agent"]).map(({labels, ...row}) => row);
+    console.log(JSON.stringify(list))`,
+  );
+  writeFileSync(
+    join(home, "get"),
+    `console.log(JSON.stringify(${JSON.stringify(others)}.find(t => t.address === process.argv[2]) ?? ${answer}))`,
+  );
   return { home, env: { HC_TERMINAL_ID: "t1", PATH: `${bin}${delimiter}${process.env.PATH}` } };
 }
 
@@ -1820,8 +1830,8 @@ const questionAt = (path, id, to = "t7", more = {}) => ({
   ],
 });
 // A home with these questions open, and an `hc` that says who runs the command.
-function asked(docs, { board, me = { address: "t7", name: "nav" } } = {}) {
-  const { home, env } = inHerdr(me);
+function asked(docs, { board, me = { address: "t7", name: "nav" }, others } = {}) {
+  const { home, env } = inHerdr(me, others);
   mkdirSync(join(home, ".config/herdr-app"), { recursive: true });
   writeFileSync(join(home, ".config/herdr-app/shared.json"), JSON.stringify({ "tc.docs.questions": docs }));
   if (board) {
@@ -1848,6 +1858,50 @@ const type = (where, prompt, more) => {
   assert.deepEqual([r.status, r.stdout, r.stderr], [0, "", ""]);
 };
 const brief = (all) => all.map((one) => [one.id, one.pick, one.note, one.back, one.to, one.typed]);
+
+test("a typed answer uses the chat that submitted it, and a marked one the session on the terminal", () => {
+  const where = asked([questionAt("/d/a.md", "20"), questionAt("/d/b.md", "21"), questionAt("/d/c.md", "22")], {
+    me: { address: "t7", name: "nav", labels: { "tc.session": "after-clear" } },
+  });
+  type(where, "20a", { session_id: "before-clear" });
+  assert.equal(cli(["answer", "21b"], where).status, 0);
+  assert.equal(cli(["add", "decided", "22a: One"], where).status, 0);
+  assert.deepEqual(
+    answersOf(where).map((a) => a.asker),
+    ["before-clear", "after-clear", "after-clear"],
+  );
+});
+
+test("a worker's name with no unique session never takes HQ's id", () => {
+  const where = asked([], {
+    board: "## Needs you\n\n- 30. nav: menu look (a, pick: one / b: two)\n",
+    me: { address: "t4", labels: { "tc.agent": "hq", "tc.session": "boss" } },
+    others: ["nav", "NAV"].map((name, i) => ({
+      name,
+      address: `t${8 + i}`,
+      status: "working",
+      labels: { "tc.session": name },
+    })),
+  });
+  type(where, "30b", { session_id: "boss" });
+  assert.deepEqual(
+    answersOf(where).map((a) => a.asker),
+    [undefined],
+  );
+});
+
+test("a worker HQ picked up has its name only as a label, which can outlive the session", () => {
+  const where = asked([], {
+    board: "## Needs you\n\n- 30. nav: menu look (a, pick: one / b: two)\n",
+    me: { address: "t4", labels: { "tc.agent": "hq", "tc.session": "boss" } },
+    others: [
+      { address: "t8", status: null, labels: { "tc.agent": "nav", "tc.session": "gone" } },
+      { address: "t9", status: "idle", labels: { "tc.agent": "nav", "tc.session": "worker" } },
+    ],
+  });
+  assert.equal(cli(["answer", "30a"], where).status, 0);
+  assert.equal(answersOf(where)[0].asker, "worker");
+});
 
 test("a pick typed to the session that asked is written down once, with its question", () => {
   const where = asked([questionAt("/d/a.md", "20"), questionAt("/d/b.md", "21", "t9")]);
@@ -1935,11 +1989,16 @@ test("what the transcript says no person typed answers nothing, and what one typ
 test("HQ hears an answer to any agent's question and to its board's, and a plain message writes nothing", () => {
   const where = asked([questionAt("/d/a.md", "20")], {
     board: "## Needs you\n\n- 30. nav: menu look (a, pick: one / b: two)\n",
-    me: { address: "t4", labels: { "tc.agent": "hq" } },
+    me: { address: "t4", labels: { "tc.agent": "hq", "tc.session": "boss" } },
+    others: [{ address: "t7", name: "nav", status: "idle", labels: { "tc.session": "worker" } }],
   });
   type(where, "why is 20 still open?");
   assert.deepEqual(answersOf(where), []);
-  type(where, "20a 30b");
+  type(where, "20a 30b", { session_id: "boss" });
+  assert.deepEqual(
+    answersOf(where).map((a) => a.asker),
+    ["worker", "worker"],
+  );
   assert.deepEqual(brief(answersOf(where)), [
     ["20", "a", "", false, "t7", "t4"],
     ["30", "b", "", false, "", "t4"],
@@ -2403,7 +2462,6 @@ test("a message typed while the open questions can't be read isn't taken as read
 test("a message whose session can't be told isn't taken as read", () => {
   const where = asked([questionAt("/d/a.md", "20")]);
   writeFileSync(join(where.home, "get"), "process.exit(1)");
-  if (process.platform !== "win32") writeFileSync(join(where.home, "bin/hc"), "#!/bin/sh\nexit 1\n");
   const r = program(["said"], { ...where, input: JSON.stringify({ prompt: "20a" }) });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /hc didn't say which terminal/);

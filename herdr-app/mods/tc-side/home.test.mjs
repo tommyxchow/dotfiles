@@ -3020,6 +3020,34 @@ test("one set aside stays so as HQ takes up its doc's question, and as HQ closes
   );
 });
 
+test("a Home answer delivered to HQ records only an unambiguous worker's session", async () => {
+  const answers = [],
+    nav = worker("nav", { labels: { "tc.session": "first" } });
+  for (const workers of [[nav], [nav, worker("NAV", { labels: { "tc.session": "second" } })]]) {
+    const { tick, later } = await requested([], {
+      workers,
+      board: "## Needs you\n- **5.** nav: push it? a (pick) yes, it's green / b no.\n",
+      hc: async () => ({ code: 0, stdout: "", stderr: "" }),
+    });
+    const exec = host.state.exec;
+    host.state.exec = async (command, args) => {
+      if (args[2] !== "decided") return exec(command, args);
+      answers.push(...JSON.parse(args.find((arg) => arg.startsWith("--answers=")).slice(10)));
+      return { code: 0 };
+    };
+    tick();
+    const { id, answer } = homeData(NEEDS).items[0];
+    tell(HOME_ANSWERS, [{ id, letter: "a", name: answer.options[0].name, note: "", send: true, at: Date.now() }]);
+    tick();
+    later();
+    await until(() => answers.length === workers.length);
+  }
+  assert.deepEqual(
+    answers.map((a) => a.asker),
+    ["first", undefined],
+  );
+});
+
 test("a Send from a page that has gone on since is taken however late, and one from a card isn't", async () => {
   const { docsShown } = await loadMod("tc-side/home.js"),
     files = { "board.md": "## Needs you\n- **5.** hq: push it? a (pick) yes, it's green / b no.\n" };

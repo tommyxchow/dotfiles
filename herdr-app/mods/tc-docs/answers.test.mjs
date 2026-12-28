@@ -168,11 +168,13 @@ test("the sidebar's button opens the doc at its question, once the doc is drawn"
 });
 
 test("answers sent from the doc go in the activity log as one decision", async () => {
-  const page = await open(),
+  const page = await open({ terminals: [{ ...HQ, labels: { ...HQ.labels, "tc.session": "original" } }] }),
     list = host.state.exec,
+    answers = [],
     logged = [];
   host.state.exec = async (command, args, ...more) => {
     if (args?.[2] === "decided") {
+      answers.push(...JSON.parse(args.find((arg) => arg.startsWith("--answers=")).slice(10)));
       logged.push(args.slice(3).filter((arg) => !arg.startsWith("--answers=")));
       return { code: 0, stdout: "", stderr: "" };
     }
@@ -182,6 +184,10 @@ test("answers sent from the doc go in the activity log as one decision", async (
   await page.click(page.choice(1, "a"));
   await page.click("answers-send");
   await settle();
+  assert.deepEqual(
+    answers.map((a) => a.asker),
+    ["original", "original"],
+  );
   assert.deepEqual(logged, [
     [
       "--more=20. Which direction? Picked b, The reader. Over a, The list.\n21. Answer here? Picked a, Yes. Over b, No.",

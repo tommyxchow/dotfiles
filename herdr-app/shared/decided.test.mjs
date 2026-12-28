@@ -101,6 +101,24 @@ test("the answers go in the record word for word, each with its doc and the term
   );
 });
 
+test("an unnamed doc asker is known by address, but a closed one doesn't give its answer to a namesake", async () => {
+  const answers = [];
+  host.reset({
+    terminals: [
+      { address: "t7", name: "nav", state: "live", program: { agent: true }, labels: { "tc.session": "new" } },
+    ],
+    exec: async (_, args) => {
+      answers.push(...JSON.parse(args.find((arg) => arg.startsWith("--answers=")).slice(10)));
+      return { code: 0 };
+    },
+  });
+  for (const to of [{ to: "t7" }, { by: "nav", to: null }]) await logDecision([menu], { m: { pick: "a" } }, to);
+  assert.deepEqual(
+    answers.map((a) => a.asker),
+    ["new", undefined],
+  );
+});
+
 test("it runs activity with whose question it was and its doc, whatever the words start with", async () => {
   const ran = [];
   host.reset({

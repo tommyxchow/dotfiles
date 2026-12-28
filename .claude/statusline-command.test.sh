@@ -26,6 +26,7 @@ check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got '$2',
 
 both=',"rate_limits":{"five_hour":{"used_percentage":81.6,"resets_at":1766273400},"seven_day":{"used_percentage":40,"resets_at":1766613600}}'
 mkdir -p "$S/.claude" "$S/.claude2"
+check "the chat in this terminal" "$(TMPDIR="$S" label ',"session_id":"chat-123"' tc.session)" chat-123
 check "a main session replaces the account on a reused terminal" "$(CLAUDE_CONFIG_DIR='' label "$both" tc.account)" claude
 check "the second account" "$(CLAUDE_CONFIG_DIR="$S/.claude2/" label "$both" tc.account)" claude2
 check "a Windows account path" "$(CLAUDE_CONFIG_DIR="$S\\.claude2" label "$both" tc.account)" claude2

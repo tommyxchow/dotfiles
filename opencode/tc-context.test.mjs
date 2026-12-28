@@ -66,6 +66,37 @@ function turn(t, { type = "session.execution.succeeded", sessionID = "ses_shown"
   return execFileSync("git", ["-C", path.join(home, "docs"), "log", "-1", "--format=%B"], { env, encoding: "utf8" });
 }
 
+test("the terminal names the current chat even before its first reply, and forgets it on exit", async (t) => {
+  const { syncBuiltinESMExports } = await import("node:module"),
+    { default: child } = await import("node:child_process"),
+    labels = [];
+  t.mock.method(child, "execFile", (command, args, _, done) => {
+    if (command === "hc") labels.push(args.slice(2));
+    done(null, '{"data":[]}');
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  const { default: plugin } = await import("./tc-context/tui.js");
+  const before = process.env.HC_TERMINAL_ID;
+  process.env.HC_TERMINAL_ID = "t1";
+  const stop = plugin.setup({
+    ui: { router: { current: () => ({ type: "session", sessionID: "ses_shown" }) } },
+    data: { listen: () => () => {} },
+  });
+  if (before) process.env.HC_TERMINAL_ID = before;
+  else delete process.env.HC_TERMINAL_ID;
+  await new Promise(setImmediate);
+  stop();
+  await new Promise(setImmediate);
+  assert.deepEqual(
+    labels.map((all) => all.find((label) => label.startsWith("tc.session="))),
+    ["tc.session=ses_shown", "tc.session="],
+  );
+});
+
 test("a finished turn outside the desktop app saves the docs", (t) => {
   const message = turn(t, {});
   assert.match(message, /^nav\/plan\.md changed, saved when /);

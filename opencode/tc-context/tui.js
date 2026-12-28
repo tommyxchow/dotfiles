@@ -356,7 +356,7 @@ function setup(api) {
     const sessionID = routeSession();
     chain = chain.then(async () => {
       const labels = sessionID ? await labelsFor(sessionID) : CLEARED;
-      if (labels && !disposed) await run("hc", ["label", terminal, ...labels]);
+      if (!disposed) await run("hc", ["label", terminal, `tc.session=${sessionID ?? ""}`, ...(labels ?? [])]);
     });
   }
 
@@ -382,7 +382,7 @@ function setup(api) {
     stopSaving();
     // Labels outlive the program, so clear them for whatever runs here next.
     // Queued behind any publish in flight, so its labels can't land after.
-    chain = chain.then(() => run("hc", ["label", terminal, ...CLEARED]));
+    chain = chain.then(() => run("hc", ["label", terminal, "tc.session=", ...CLEARED]));
   };
 }
 

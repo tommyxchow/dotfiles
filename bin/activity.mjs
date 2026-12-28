@@ -1469,13 +1469,24 @@ function unsaid(found, now, typedAt = now, marked = false) {
   return found.filter((one) => !same(one));
 }
 const saidIn = (fresh) => Object.fromEntries(fresh.map(({ ask, pick, note }) => [ask.key, { pick, note }]));
-const asAnswers = (fresh, me, { typedAt, marked } = {}) =>
+function askerOf({ to, board, who }, me, session) {
+  if (board && who) {
+    const named = hcSays("ls")?.terminals?.filter((k) => k.name?.toLowerCase() === who.toLowerCase()),
+      picked = hcSays("ls", "--label", `tc.agent=${who}`)?.terminals?.filter((k) => !k.name),
+      live = named && picked && [...named, ...picked].filter((k) => k.status);
+    if (live?.length === 1) to = live[0].address;
+  }
+  if (!to) return;
+  return to === me.address ? session || me.labels?.["tc.session"] : hcSays("get", to)?.labels?.["tc.session"];
+}
+const asAnswers = (fresh, me, { typedAt, marked, session } = {}) =>
   recorded(
     fresh.map(({ ask }) => ask),
     saidIn(fresh),
     {},
   ).map((answer, i) => ({
     ...answer,
+    asker: askerOf(fresh[i].ask, me, session),
     ...(fresh[i].ask.to && { to: fresh[i].ask.to }),
     typed: me.address,
     ...(typedAt && { typedAt }),
@@ -1521,7 +1532,7 @@ function isSent(message, me, transcript) {
 
 // OpenCode's plugin can only read a message once its turn starts, so it says when it was typed.
 function said(input, now = Date.now()) {
-  const { prompt: message, typed_at: typedAt, transcript_path: transcript } = JSON.parse(input);
+  const { prompt: message, typed_at: typedAt, transcript_path: transcript, session_id: session } = JSON.parse(input);
   if (typeof message !== "string" || !process.env.HC_TERMINAL_ID || !isTyped(message)) return;
   const open = questionsNow();
   // Asking who this is takes a program of its own, so only for a message that may answer one. A number two
@@ -1536,7 +1547,7 @@ function said(input, now = Date.now()) {
     found.filter(({ ask }) => !mayMeanAnother(before, ask, me, now)),
     me,
     now,
-    { typedAt: Number.isFinite(typedAt) ? typedAt : now },
+    { typedAt: Number.isFinite(typedAt) ? typedAt : now, session },
   );
 }
 

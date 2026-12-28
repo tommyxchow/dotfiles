@@ -3,6 +3,9 @@
 
 import { exec, home } from "herdr";
 import { decision, recorded } from "./decision.js";
+import { terminals } from "./one-read.js";
+import { isAgent } from "./sessions.js";
+import { nameOf } from "./titles.js";
 
 const LOG_MS = 20_000;
 
@@ -10,7 +13,15 @@ const LOG_MS = 20_000;
 // a log that can't be written says so in Herdr's log only.
 export async function logDecision(asks, answers, { by = "", to = null, path = null }) {
   const { title, more } = decision(asks, answers),
-    file = `${home().replace(/\\/g, "/")}/.local/bin/activity`;
+    file = `${home().replace(/\\/g, "/")}/.local/bin/activity`,
+    live = terminals().filter(isAgent),
+    sent = recorded(asks, answers, { to, path });
+  for (const answer of sent) {
+    const who = answer.who || by,
+      named = live.filter((k) => !who || nameOf(k)?.toLowerCase() === who.toLowerCase()),
+      own = named.find((k) => k.address === to) ?? (answer.who && named.length === 1 ? named[0] : null);
+    answer.asker = own?.labels?.["tc.session"];
+  }
   const r = await exec(
     "node",
     [
@@ -20,7 +31,7 @@ export async function logDecision(asks, answers, { by = "", to = null, path = nu
       `--more=${more}`,
       `--by=${by}`,
       ...(path ? [`--link=${path}`] : []),
-      `--answers=${JSON.stringify(recorded(asks, answers, { to, path }))}`,
+      `--answers=${JSON.stringify(sent)}`,
       "--",
       title,
     ],

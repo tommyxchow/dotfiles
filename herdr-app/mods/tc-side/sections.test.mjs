@@ -4497,13 +4497,25 @@ test("a sent question holds its place while the pointer is on the Inbox, however
 
 test("sent answers go in the activity log as one decision, and answers that didn't go don't", async () => {
   const logged = [],
+    answers = [],
     exec = async (_command, args) => {
+      for (const arg of args) if (arg.startsWith("--answers=")) answers.push(...JSON.parse(arg.slice(10)));
       if (args[2] === "decided") logged.push(args.slice(3).filter((arg) => !arg.startsWith("--answers=")));
       return { code: 0, stdout: "{}", stderr: "" };
     };
-  const { row, cx } = await answerHQ({ exec });
+  const { row, cx } = await answerHQ({
+    exec,
+    terminals: [
+      { ...hq, labels: { ...hq.labels, "tc.session": "boss" } },
+      { address: "t2", name: "nav-menu", state: "live", program: claude, labels: { "tc.session": "worker" } },
+    ],
+  });
   for (const id of ["question-row-10", "choice-10-b", "send-10"]) click(row(id), cx);
   await settle();
+  assert.deepEqual(
+    answers.map(({ to, asker }) => [to, asker]),
+    [["t1", "worker"]],
+  );
   assert.deepEqual(logged, [
     [
       "--more=10. Menu look. Picked b, one list. Over a, three sections.",
