@@ -7501,6 +7501,43 @@ test("a question's picture, opened from the Inbox, is the picture view alone, an
   assert.ok(host.ran.some(([name]) => name === "tc-tabs.paste"));
 });
 
+test("a card keeps both previews until both originals are ready and swaps without moving the zoom or line", async () => {
+  const dir = tempFolder("pair-full-").replaceAll("\\", "/");
+  const pictures = ["Before", "After"].map((name) => ({
+    name,
+    file: `${dir}/${name}.png`,
+    path: `card/${name}-small.png`,
+    size: { width: 400, height: 200 },
+  }));
+  const { docs, cx } = await open();
+  docs.height = 900;
+  docs.onlyPicture = host.state.props = { part: "picture", pair: { pictures, share: 0.25 } };
+  const header = Buffer.alloc(33);
+  header.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
+  header.writeUInt32BE(2400, 16);
+  header.writeUInt32BE(1200, 20);
+  writeFileSync(pictures[0].file, header);
+  const paths = () => findAll(find(docs.render(cx), "zoomed-picture"), (n) => n.kind === "image").map((n) => n.arg);
+  await docs.openAlone(cx);
+  assert.deepEqual(paths(), ["card/After-small.png", "card/Before-small.png"]);
+  writeFileSync(pictures[1].file, header);
+  const ready = docs.openAlone(cx);
+  assert.deepEqual(paths(), ["card/After-small.png", "card/Before-small.png"]);
+  docs.zoomed.pinch(2, docs.zoomed.middle(), cx);
+  docs.zoomed.divide(0.7);
+  const box = () =>
+    ["left", "top", "w", "h"].map((side) => Math.round(style(find(docs.render(cx), "zoomed-picture"), side)));
+  const before = box();
+  await ready;
+  assert.deepEqual(
+    paths().map((path) => path.split("/")[0]),
+    ["docs-images", "docs-images"],
+  );
+  assert.equal(docs.zoomed.size.width, 2400);
+  assert.equal(docs.zoomed.pair.share, 0.7);
+  assert.deepEqual(box(), before);
+});
+
 test("a picture an agent saved opens big by itself, in no doc, as the smaller one its card had once the file is gone, and Escape closes it", async () => {
   const { showFile, bigPicture } = await loadMod("../shared/ask-picture.js"),
     folder = tempFolder("alone-"),

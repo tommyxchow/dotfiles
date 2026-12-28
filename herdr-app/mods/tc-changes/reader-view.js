@@ -1379,8 +1379,14 @@ export class Reader {
         marks = item.marks.map(([from, to]) => [from, to, lookOf(t).fresh]),
         head = block.kind === "h2" || block.kind === "h3",
         // By its place in the page, so the line stays where it is while the file is read again.
-        pair = this.pairs.inPage(t, `${this.page.id}|${item.path}`, item.blocks, item.index, across, (b) =>
-          this.picture(b, item.path, cx),
+        pair = this.pairs.inPage(
+          t,
+          `${this.page.id}|${item.path}`,
+          item.blocks,
+          item.index,
+          across,
+          (b) => this.picture(b, item.path, cx),
+          under(this.panel.root, item.path),
         );
       if (pair === COVERED) return div();
       return drawPiece(t, `${this.page.id}|${item.key}`, item.blocks, item.index, across, {

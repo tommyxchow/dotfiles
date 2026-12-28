@@ -152,7 +152,7 @@ export class Pictures {
                       true,
                       t,
                       typeof opens === "function" ? opens : () => {},
-                      name ? `Enlarge “${name}”` : "Enlarge",
+                      name ? "Enlarge comparison" : "Enlarge",
                       corner - 1,
                     ),
                   ),

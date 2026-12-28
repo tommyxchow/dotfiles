@@ -172,7 +172,7 @@ export const PARTS = {
     "shipped-card-more": "What shipped: more",
     "shipped-picture": "What shipped: the picture, open it large",
     "enlarge-shipped-picture": "What shipped: the picture, open it large",
-    "enlarge-pair-*": "What shipped: a before or an after, open it large",
+    "enlarge-pair-*": "What shipped: open the comparison",
     "pair-*": "What shipped: a before and an after over each other",
     "shipped-again": "What shipped: the rocket, for the launch again",
     "shipped-*": "What shipped: one of them",
@@ -423,6 +423,8 @@ export const PARTS = {
     "zoomed-*": "A large picture: zoom or step",
   },
   "tc-changes": {
+    "pair-*": "A before and an after over each other",
+    "enlarge-pair-*": "Open the comparison",
     "view-list": "The List view",
     "view-reader": "The Reader view",
     "focus-focus": "Only the files to read",
@@ -503,6 +505,8 @@ export const PARTS = {
     "fold-*": "Reader: open what's folded",
   },
   "tc-files": {
+    "pair-*": "A before and an after over each other",
+    "enlarge-pair-*": "Open the comparison",
     "view-files": "The Files view",
     "view-search": "The Search view",
     "files-tree": "A file or folder",

@@ -1630,6 +1630,12 @@ test("a request that came with a before and an after has both on the card, one o
   assert.deepEqual(shows(), [true, false]);
   const drawn = findAll(row("pair-shipped-pair|0"), (n) => n.kind === "image").map((n) => n.arg);
   assert.deepEqual(drawn.toSorted(), ["shipped-images/0.png", "shipped-images/1.png"]);
+  row("enlarge-pair-shipped-pair|0-frame").handlers.on_click({}, cx);
+  assert.deepEqual(
+    host.ran.findLast(([name]) => name === "openOverlay")[1].props.pair.pictures.map((one) => one.file),
+    files,
+  );
+  assert.equal(row("pair-shipped-pair|0"), null);
 });
 
 test("a before and an after that can't lie over each other never stand in for the result on the card", async (t) => {
