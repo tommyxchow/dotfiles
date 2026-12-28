@@ -188,7 +188,7 @@ test("a column's count of what waits its turn leaves out one that waits for you"
       shared: { [NEEDS]: { at: now, ...CLEAR, atWork: [] }, [WORK]: { at: now, agents, loose: [] } },
     });
   assert.doesNotMatch(text(page.at("asked-1")), /Waiting its turn/);
-  assert.deepEqual(columns(page), ["Not started1", "Waiting1"]);
+  assert.deepEqual(columns(page), ["Not started1", "Needs you1"]);
 });
 
 test("only active requests count as Working on the board and list, even when the log still says working", async () => {
@@ -456,7 +456,7 @@ test("the board keeps a brief pause in Working and still shows what a session wa
       return cards.toSorted((a, b) => a.id - b.id).map((card) => [card.state, says(card).state, card.waits]);
     };
   const active = ["working", null, false];
-  assert.deepEqual(says("blocked"), [["waiting", "blocked", true], active]);
+  assert.deepEqual(says("blocked"), [["needs-you", "blocked", false], active]);
   assert.deepEqual(says("idle"), [active, active]);
   assert.deepEqual(says("waiting"), [["working", "waiting", true], active]);
   assert.deepEqual(says("waiting", true), [["waiting", "waiting", true], active]);
@@ -531,7 +531,7 @@ test("a request follows the address in its own project across case, filters and 
         [WORK]: { at, agents, loose: [] },
       },
     });
-  assert.deepEqual(columns(page), ["Not started1", "Working1", "Waiting1"]);
+  assert.deepEqual(columns(page), ["Not started1", "Working1", "Needs you1"]);
   assert.match(text(page.at("asked-1")), /Build/);
   assert.match(text(page.at("asked-2")), /Review/);
   page.click("asked-3");
@@ -572,7 +572,7 @@ test("local and cloud names share neither a stop nor a step, including cloud row
         [WORK]: { at, agents: [agent], cloud: rows, loose: [] },
       },
     });
-    assert.deepEqual(columns(page), ["Working2", "Waiting1"]);
+    assert.deepEqual(columns(page), ["Working2", "Needs you1"]);
     assert.match(text(page.at("asked-1")), /Plan/);
     assert.match(text(page.at("asked-2")), /Review/);
     assert.doesNotMatch(text(page.at("asked-3")), /Plan|Build|Review|Waiting/);
@@ -851,7 +851,7 @@ test("only this computer's labeled HQ owns a check or an HQ shortcut", async () 
 test("an unnamed request follows HQ when it stops, even during the sidebar grace period", async () => {
   for (const [status, column, note] of [
     ["idle", "Not started1", "Waiting its turn"],
-    ["blocked", "Waiting1", "Waiting for your answer"],
+    ["blocked", "Needs you1", "Waiting for your answer"],
   ]) {
     const page = await mod([want(1, "working", 1000, { by: "" })], {
       terminals: [
@@ -865,9 +865,27 @@ test("an unnamed request follows HQ when it stops, even during the sidebar grace
   }
 });
 
-test("missing status, pending checks and background work never claim a request is active", async () => {
+test("before the sidebar reports, the list and board keep working requests where the log put them", async () => {
+  const at = Date.now(),
+    page = await mod([want(1, "working", HOUR, { by: "nav" }), want(2, "working")], {
+      shared: { [WORK]: { at, agents: [{ address: "n", name: "nav", state: "idle" }], loose: [] } },
+    });
+  assert.deepEqual(columns(page), ["Working2"]);
+  assert.doesNotMatch(text(page.at("section-asked")), /Status unavailable/);
+  host.state.shared[NEEDS] = { at, ...CLEAR };
+  page.click("asked-as-list");
+  assert.equal(text(page.at("asked-group-working")), "Working2");
+  assert.doesNotMatch(text(page.at("section-asked")), /Status unavailable/);
+  host.state.shared[NEEDS] = { at, ...CLEAR, atWork: [] };
+  assert.equal(text(page.at("asked-group-next")), "Not started2");
+});
+
+test("stale status, pending checks and background work never claim a request is active", async () => {
   const list = [want(1, "working", HOUR, { by: "nav" }), want(2, "working", HOUR, { by: "nav", did: Date.now() })];
-  for (const more of [{}, { stale: true, atWork: ["nav"] }, { at: Date.now() - HOUR, atWork: ["nav"] }]) {
+  for (const more of [
+    { stale: true, atWork: ["nav"] },
+    { at: Date.now() - HOUR, atWork: ["nav"] },
+  ]) {
     const page = await mod(list, { shared: { [NEEDS]: { ...CLEAR, at: Date.now(), ...more } } });
     assert.deepEqual(columns(page), ["Waiting2"]);
     assert.match(text(page.at("asked-1")), /Status unavailable/);

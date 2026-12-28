@@ -143,7 +143,7 @@ export function requestsAs(view, name, cx) {
       waits: place === "waits" || place === "pausing" || state === "waiting",
       // In a column of two kinds, those that move or can be begun are over the rest, and those with a date go by it.
       after: place === "waits" ? 1 : place === "later" ? (waitsFor(ask, now) ?? 1) : 0,
-      hasStep: state === "needs-you" && hasStep(ask, sessions),
+      hasStep: place === "needs-you" && hasStep(ask, sessions),
     });
   }
   const landed = new Map();
@@ -200,7 +200,7 @@ export function requestsAs(view, name, cx) {
       const { ask, open } = itsOf(card),
         { isNew, isAway, check, its, agent, row, has, waits, place, project } = factsOf(ask),
         address = its?.address ?? null,
-        isYours = card.state === "needs-you",
+        isYours = place === "needs-you",
         isOne = byOne(ask) && check?.who !== "HQ" && !isHq(its);
       return {
         open,
@@ -216,7 +216,7 @@ export function requestsAs(view, name, cx) {
         hq: isYours && !its ? hq : null,
         opens: isYours ? ask.links.map((link) => known(link).name) : null,
         copied: isYours && list.copied?.startsWith(`${ask.number} `) ? list.copied : null,
-        state: card.waits ? (place === "blocked" ? "blocked" : "waiting") : null,
+        state: place === "blocked" ? "blocked" : card.waits ? "waiting" : null,
         from: waitingFor(place) ?? card.from,
         step:
           isOne && (card.state === "working" || place === "blocked" || place === "waiting")
@@ -253,7 +253,7 @@ export function requestsAs(view, name, cx) {
         inside: () => [...one.over(), ...one.todoLines(), ...one.inside()],
         main: () => (one.does.length ? one.main() : null),
         behind: one.behind,
-        rest: card.state === "needs-you" ? one.under : null,
+        rest: ask.stands === "needs-you" && card.state === "needs-you" ? one.under : null,
       };
     },
   };

@@ -76,7 +76,7 @@ const UNDER = {
   earlier: "finished",
   pausing: "working",
   unknown: "waiting",
-  blocked: "waiting",
+  blocked: "needs-you",
   check: "waiting",
 };
 export const groupOf = (place) => UNDER[place] ?? place;
@@ -187,9 +187,11 @@ export function atWorkIn({ needs, work = null, crew = null, inCloud = [], rest, 
       recent = state === "waiting" && fromRow && agent.sleeps != null ? !agent.sleeps : !since || now - since < DOZES;
     note(address, state, recent);
   }
-  const facts = [fresh ? needs.atWork : null, stopped, fresh ? needs.checks : null],
-    [working, waiting, checks] = rest ? JSON.parse(rest.keep("asked-at-work", JSON.stringify(facts), scope)) : facts;
-  return { atWork: working && new Set(working), stuck: new Map(waiting), checks, sessions };
+  const facts = [fresh ? needs.atWork : null, stopped, fresh ? needs.checks : null, Boolean(needs && !fresh)],
+    [working, waiting, checks, stale] = rest
+      ? JSON.parse(rest.keep("asked-at-work", JSON.stringify(facts), scope))
+      : facts;
+  return { atWork: working && new Set(working), stuck: new Map(waiting), checks, sessions, stale };
 }
 // Where one stands. One you put away waits for tomorrow, beside what waits for another date. And once it's known who is at work (`atWork`), one whose
 // session isn't has a place of its own, as a pick has a line. The group it goes under is `groupOf` of this.
@@ -208,6 +210,8 @@ export function placeIn(ask, work, now) {
     // Only attribute an unnamed request to HQ within the same window as isWorkedOn.
     session = !owner.by && active ? sessions?.hq : sessions?.of(owner),
     state = stuck?.get(session?.row ? `cloud:${session.row.id}` : session?.address);
+  // Until the sidebar reports, keep the log's group. An empty list is an answer.
+  if (!atWork && !work.stale && state !== "blocked") return "working";
   if (state === "pausing") return active ? "pausing" : "waiting";
   if (state === "resting" && active && owner.by) return "working";
   if (state === "resting" || state === "waits") return checking ? "check" : "waits";
