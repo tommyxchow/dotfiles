@@ -9854,11 +9854,17 @@ test("Reads stays on the next line throughout both folds, and only its rows chan
   }
 });
 
-test("under a list that's full, Reads takes nothing more from it as it opens or closes, or it would jump", async () => {
-  const { row, cx, side } = await inbox({ entries: () => [], none: true, shared: { "tc.docs.reads": READS } }),
+test("under a full Inbox, Reads opens to a whole doc without shrinking the list above", async () => {
+  const { row, cx, side } = await inbox({
+      room: 800,
+      entries: () => [],
+      none: true,
+      shared: { "tc.docs.reads": READS },
+    }),
     { inbox: own } = side;
   own.missed = (t) => [own.lay("tall", own.quietRow(t, "tall", "Tall", null))];
   own.sizes.set("tall", 2000);
+  for (const { path } of READS) own.sizes.set(`read-${path}`, 50);
   const room = () => style(row("inbox-room"), "max_h"),
     closed = room(),
     seen = [];
@@ -9869,6 +9875,9 @@ test("under a list that's full, Reads takes nothing more from it as it opens or 
       cx.after.splice(0).forEach((fn) => fn(cx));
     }
     seen.push(room());
+    const available = style(row("reads-part"), "max_h") - own.reads.least();
+    if (press) assert.equal(available, 0);
+    else assert.ok(available >= 50, `only ${available}px for a doc`);
   }
   assert.ok(closed > 0 && closed < 2000);
   assert.deepEqual([...new Set(seen)], [closed]);

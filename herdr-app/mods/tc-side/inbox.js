@@ -1554,7 +1554,8 @@ export class Inbox {
       half = Math.floor(both / 2);
     // Until the column has a size, only the heading is sure to fit.
     const own = Math.max(HEAD_PX + 1, half - past - reads),
-      room = Math.floor(this.pastOpen() ? (both * 2) / 3 : half) - Math.min(waits, own);
+      // Open Reads can use the same extra room as open Decided without moving either heading.
+      room = Math.floor(this.pastOpen() || this.reads.laid.length ? (both * 2) / 3 : half) - Math.min(waits, own);
     // What's worth a read is at most two rows, so it takes what it needs of the room under what waits, and Decided scrolls in the
     // rest. Open, Decided keeps half of that room if it needs it, since it's the one you just asked to see.
     const kept = this.pastOpen() ? Math.min(past + this.tall(this.past.laid), Math.floor(room / 2)) : 0,
