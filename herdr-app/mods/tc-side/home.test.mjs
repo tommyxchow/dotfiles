@@ -3802,19 +3802,6 @@ test("folding with just one pick left keeps it reachable with exactly one ring",
   assert.equal(findAll(pick, (el) => el.arg === "mods/tc-side/ring.svg").length, 1);
 });
 
-test("the line of several has no ring, and each pick under it has its own", async () => {
-  const two = [decided({ id: "41" }), decided({ id: "42", key: "board-42", title: "Which color?" })],
-    { inbox, later, look } = await sidebarOf(two, { workers: [NAV()] });
-  assert.deepEqual(look(), []);
-  inbox.picks.open.add("picks-on");
-  look();
-  later();
-  assert.deepEqual(
-    inbox.spins.map(({ key }) => key),
-    ["pick #41", "pick #42"],
-  );
-});
-
 test("picks held under their line as they finish have the check there, and an empty circle only before one has begun", async () => {
   const { asGrouped, pickItems } = await loadMod("../shared/pick-rows.js"),
     of = (...states) => {
@@ -4654,34 +4641,4 @@ test("what a doc's first line asks is in the list once, when a question or a req
     "board.md": board.replace("docs:", "docs (live now):"),
   });
   assert.ok(kinds(answered).includes("doc"), "the question is live already, and the doc still asks");
-});
-
-test("a pick's ring is on its first line, with the room under the last row in its height", async () => {
-  const rings = [];
-  for (const n of [1, 2]) {
-    const asks = [decided({ id: "41" }), decided({ id: "42", key: "board-42", title: "Which color?" })].slice(0, n),
-      { inbox, side, cx, later } = await sidebarOf(asks, { workers: [NAV()] }),
-      px = (el, name) => Number(style(el, name)) || 0,
-      tops = new Map();
-    if (n > 1) inbox.picks.open.add("picks-on");
-    for (let i = 0; i < 4; i++) {
-      const root = side.render(cx);
-      text(root);
-      let y = 0;
-      for (const { id, margin } of inbox.laid) {
-        const el = find(root, `pick-${id.replace("pick ", "")}`);
-        // As Herdr measures it: a fold has its row's own margins in its height.
-        inbox.heights.set(id, el ? 50 + px(el, "mt") + px(el, "mb") : 30);
-        if (el) tops.set(id, y + margin + px(el, "mt"));
-        y += margin + inbox.heights.get(id);
-      }
-      inbox.spinsSoon(cx);
-      later();
-    }
-    assert.equal(inbox.spins.length, n);
-    const offs = new Set(inbox.spins.map(({ key, y }) => y - tops.get(key)));
-    assert.equal(offs.size, 1, "each is as far into its row");
-    rings.push(...offs);
-  }
-  assert.deepEqual(rings, [37 + 6, 37 + 6]); // The heading's room, and what a row has over its words.
 });

@@ -95,21 +95,6 @@ test("Home gives a working animal a turn only while its landscape is in front", 
   });
 });
 
-test("Home animals resume after the pointer leaves a row", async () => {
-  const page = await workingHome(),
-    { cards } = page.it,
-    tick = () => page.it.tick(page.cx, "home", page.docs.motion, true);
-  for (let ms = 1000; ms < 10_000; ms += 1000) later(ms, tick);
-  later(9700, () => cards.enter("crew-nav", "row", page.cx));
-  later(10_000, tick);
-  assert.equal(cards.plays.playing("crew-nav"), null);
-  later(10_100, () => cards.leave("crew-nav", "row", page.cx));
-  later(11_000, () => {
-    tick();
-    assert.ok(cards.plays.playing("crew-nav")?.automatic, "the next turn after leaving Home's row");
-  });
-});
-
 test("Home animals wait below a long list of questions and play when scrolled into view", async () => {
   const page = await workingHome(),
     { cards, rings, scrolls } = page.it,

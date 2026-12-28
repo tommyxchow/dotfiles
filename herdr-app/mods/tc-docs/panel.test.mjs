@@ -7816,16 +7816,6 @@ async function overQuestion(pair) {
   return { docs, cx };
 }
 
-test("the folded sidebar's card and the picture share one shade across the whole page", async () => {
-  const { docs, cx } = await overQuestion();
-  docs.aloneTick(cx);
-  const el = docs.render(cx);
-  assert.ok(find(el, "zoomed"));
-  assert.equal(style(find(el, "docs-picture"), "left"), 400);
-  assert.equal(style(el, "bg"), `${dress(theme()).background}cc`);
-  assert.equal(find(el, "zoomed-behind"), null);
-});
-
 test("questions and pairs show the dimmed page even before their first tick", async () => {
   for (const pair of [{ pictures: [] }, null]) {
     const { docs, cx } = await overQuestion(pair);

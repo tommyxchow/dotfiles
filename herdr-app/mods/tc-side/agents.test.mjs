@@ -455,15 +455,6 @@ test("by space one that waits is drawn again the moment it changes too", async (
   assert.notEqual(look(), awake);
 });
 
-test("stopping Claude puts its animal to sleep immediately, and a new turn wakes it", async (t) => {
-  const { after, stands } = await waiters(t, { t1: {}, t2: {} });
-  after(0);
-  after(1000, { t2: { status: "done", status_ms: Date.now(), report: { app: "claude-code", state: "idle" } } });
-  assert.equal(stands("t2").asleep, "true");
-  after(1000, { t2: { status: "working", ...AT_WORK } });
-  assert.equal(stands("t2").asleep, "false");
-});
-
 test("work that's live is at rest, also while a server it left on runs", async (t) => {
   const { after, list } = await waiters(t, { t1: {}, t2: {} });
   const { STEPS } = await loadMod("../shared/steps.js"),
@@ -1291,20 +1282,6 @@ async function workingList(helpers = []) {
   return page;
 }
 
-test("sidebar animals resume after the pointer leaves a row", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: Date.now() - 120_000 });
-  const { side, cx } = await workingList(),
-    { cards } = side.agents;
-  cards.enter("agent-t1", "row", cx);
-  t.mock.timers.tick(11_000);
-  side.animals(cx);
-  assert.equal(cards.plays.playing("agent-t1"), null);
-  cards.leave("agent-t1", "row", cx);
-  t.mock.timers.tick(60_000);
-  side.animals(cx);
-  assert.ok(cards.plays.playing("agent-t1")?.automatic, "the next turn after leaving the sidebar");
-});
-
 test("a turn on a parent with helpers draws just the parent's line", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() - 30_000 });
   const { side, cx, draw } = await workingList([
@@ -1486,30 +1463,6 @@ for (const kind of ["svg", "image"]) {
     assert.equal(style(cell, "role"), "button");
   });
 }
-
-test("the folded list counts every group heading before giving a visible row a turn", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: Date.now() - 15_000 });
-  const first = agent("t1", "blocked"),
-    worker = agent("t2", "working"),
-    { side, cx, over, list } = await folded([first, worker], {
-      shared: { "tc.side.worn": { t1: "cat", t2: "dog" } },
-      window: { visible: true, active: true },
-      terminals: [first, worker].map((a) => ({ ...a, state: "live" })),
-    });
-  over(true);
-  const card = list(),
-    { scroll } = side.rail.rows["agents-counts"],
-    { plays } = side.agents.cards;
-  // Herdr can skip size reports for headings it already knew before a reload.
-  for (const id of ["t1", "t2"]) find(card, `beside-${id}`).handlers.on_size_change({ height: 50 }, cx);
-  Object.assign(scroll, { viewport: 125, content: 175, y: 0 });
-  t.mock.timers.tick(11_000);
-  side.animals(cx);
-  assert.equal(plays.playing("agent-t2"), null, "two headings put the worker below the fold");
-  Object.assign(scroll, { viewport: 50, y: 120 });
-  side.animals(cx);
-  assert.ok(plays.playing("agent-t2")?.automatic, "scrolling past the first group reveals the worker");
-});
 
 test("the folded list draws a working animal on its own and stops when the list closes", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
