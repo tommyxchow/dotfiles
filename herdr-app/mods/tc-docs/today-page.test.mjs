@@ -525,6 +525,22 @@ test("in the morning the first story keeps its Before, though the day's own list
   assert.ok(find(p.draw(), "page-cut"));
 });
 
+test("an enlarged picture on Today counts from the largest story, wherever that is in the file", async () => {
+  const body = `${today()}\n\n![The menu](../shots/menu.png)\n\n![The order](../shots/order.png)\n`,
+    p = await openFront(FRONT, body);
+  p.draw();
+  const doc = p.docs.doc(TODAY),
+    at = (name) => {
+      const index = doc.blocks.findIndex((block) => block.src?.includes(name)),
+        { all, at } = p.docs.among({ doc, blocks: doc.blocks, index });
+      return `${at + 1} of ${all.length}`;
+    };
+  assert.deepEqual([at("order"), at("menu")], ["1 of 2", "2 of 2"]);
+  p.docs.stops = null;
+  p.docs.todayFront.isText = () => true;
+  assert.deepEqual([at("order"), at("menu")], ["2 of 2", "1 of 2"], "as text it's the file's own order");
+});
+
 test("the leading picture on Today gets a cut only while passing the top", async () => {
   const p = await openFront();
   p.docs.imageOf = () => ({ path: "x.png", size: { width: 1280, height: 720 } });

@@ -10443,6 +10443,14 @@ export default class Docs extends View {
         if (!group || i === group.first || !this.isPair(doc, group)) all.push({ index: i, block });
         positions.set(i, all.length - 1);
       }
+      // Today's page leads with its largest story, so its pictures go in the order they stand there, not the file's.
+      if (doc.front && doc.blocks === blocks && !this.todayFront.isText(doc)) {
+        const drawn = this.todayFront.order.flatMap(({ pictures }) => pictures),
+          seat = ({ block }) => (drawn.includes(block.src) ? drawn.indexOf(block.src) : drawn.length),
+          was = [...all];
+        all.sort((a, b) => seat(a) - seat(b));
+        for (const [i, at] of positions) positions.set(i, all.indexOf(was[at]));
+      }
       this.stops = { blocks, turn: this.images.turn, all, positions };
     }
     return { all: this.stops.all, at: this.stops.positions.get(index) ?? -1 };
