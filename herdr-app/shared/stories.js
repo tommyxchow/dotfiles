@@ -5,7 +5,7 @@
 import { dayOf } from "./activity.js";
 import { same } from "./by-day.js";
 import { sameQuestion } from "./answer-text.js";
-import { askersOf, capital, flat, isHq, isShared, isTheirs, pickedByTitle, toldIn } from "./decision.js";
+import { SENTENCE_END, askersOf, capital, flat, isHq, isShared, isTheirs, pickedByTitle, toldIn } from "./decision.js";
 import { count } from "./format.js";
 import { isStatus } from "./gist.js";
 import { areaName } from "./shipped.js";
@@ -234,9 +234,8 @@ function outcome(words) {
   return said.get(words);
 }
 export { shippedAs };
-// The first of some sentences, and what's left. A sentence ends at a mark before a capital or a digit, so "e.g. this" and "v2.1" don't end one, and neither does "40 ms vs. 120 ms".
-const SENTENCE_END = /(?<!\b(?:vs|approx|ca|e\.g|i\.e)\.)(?<=[.!?]["”’')\]]*)\s+(?=["“'(]?[\p{Lu}\d])/u,
-  bare = (words) => words.replace(/\s*https?:\/\/\S+/g, "").trim(); // Its links have a row of their own.
+// The first of some sentences, and what's left.
+const bare = (words) => words.replace(/\s*https?:\/\/\S+/g, "").trim(); // Its links have a row of their own.
 const parted = (words) => {
   const [first = "", ...rest] = bare(words).split(SENTENCE_END);
   return [first, rest.join(" ")];

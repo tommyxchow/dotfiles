@@ -537,4 +537,21 @@ test("a choice with only its letter in bold is named by its first sentence, with
     "Yes. For now",
     "No",
   ]);
+  // A short form's dot isn't the end of one.
+  assert.deepEqual(
+    names(
+      "**a.** Match iOS vs. Android. It's what most apps do.",
+      "**b.** Ask Dr. Lee on Main St. Louis can wait, e.g. Monday. It's slower.",
+      "**c.** Show approx. 40 rows. More is slow.",
+    ),
+    ["Match iOS vs. Android", "Ask Dr. Lee on Main St. Louis can wait, e.g. Monday", "Show approx. 40 rows"],
+  );
+  assert.deepEqual(
+    names(
+      "**a.** Dr. Lee decides. It's quicker.",
+      "**b.** Approx. 40 rows. Less.",
+      "**c.** Keep No. 5 on top. It's best.",
+    ),
+    ["Dr. Lee decides", "Approx. 40 rows", "Keep No. 5 on top"],
+  );
 });

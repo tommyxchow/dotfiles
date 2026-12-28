@@ -25,9 +25,18 @@ export const shownTitle = ({ kind, title }) =>
 export const REASON_LINES = 3;
 // A choice's name on its own, without the comma, colon or full stop that joined it to its reason.
 export const asName = (says) => says.replace(/(?<!\.)[.,;:]$/, "");
+// Where a sentence ends: at a mark before a capital or a digit, so "e.g. this" and "v2.1" don't end one, and neither does "iOS vs. Android".
+export const SENTENCE_END =
+  /(?<!\b(?:vs|approx|ca|e\.g|i\.e|Dr|Mr|Mrs|Ms|Prof|St)\.)(?<=[.!?]["”’')\]]*)\s+(?=["“'(]?[\p{Lu}\d])/u;
 // One with only its letter in bold, "**a.** Use it from now on. *Recommended: it's quicker.*", is named by its first sentence, or its reason
 // would stand in its name.
-const firstOf = (says) => /^.{2,}?[.!?](?= [A-Z"“])/.exec(says)?.[0] ?? says;
+// Before a digit it goes on, as in "Keep No. 5 on top", and a letter with a dot isn't a name.
+const firstOf = (says) => {
+  const end = [...says.matchAll(new RegExp(SENTENCE_END, "gu"))].find(
+    ({ index, 0: gap }) => index > 2 && !/\d/.test(says[index + gap.length]),
+  );
+  return end ? says.slice(0, end.index) : says;
+};
 // A doc's choice has its words as { text } and a sidebar's as a string. One that is only a picture has what the picture shows.
 export const named = (option) =>
   asName(
