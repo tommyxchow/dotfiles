@@ -1,18 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { host } from "../test/fake-host.mjs";
+import { tempFolder } from "../test/temp-folder.mjs";
 import { runIt } from "../mods/tc-side/on-pc.mjs";
 
 const load = () => import(`./where.js?${Math.random()}`);
 const ok = (stdout = "") => ({ code: 0, stdout, stderr: "" });
 // Herdr with `wsl` as "This computer", or without one. `there` answers a program run where the sessions are, and `pc` one in Windows.
-function start(t, wsl, there, pc = () => assert.fail("nothing here runs in Windows")) {
-  const appHome = mkdtempSync(join(tmpdir(), "tc-where-")).replaceAll("\\", "/"),
+function start(wsl, there, pc = () => assert.fail("nothing here runs in Windows")) {
+  const appHome = tempFolder("tc-where-").replaceAll("\\", "/"),
     ran = [];
-  t.after(() => rmSync(appHome, { recursive: true, force: true }));
   host.reset({
     appHome,
     settings: { wsl },
@@ -32,8 +30,8 @@ function start(t, wsl, there, pc = () => assert.fail("nothing here runs in Windo
   return { appHome, ran };
 }
 
-test("with no Linux as this computer, everything runs as it did", async (t) => {
-  const { appHome, ran } = start(t, undefined, () => ok("said"));
+test("with no Linux as this computer, everything runs as it did", async () => {
+  const { appHome, ran } = start(undefined, () => ok("said"));
   const { helper, helperOnPc, onPc, seenOnPc, readdir, readFile } = await load();
   assert.equal((await helper("tc-side/reviews.mjs")).stdout, "said");
   await helperOnPc("tc-side/machine.mjs", ["now"]);
@@ -48,10 +46,9 @@ test("with no Linux as this computer, everything runs as it did", async (t) => {
   assert.deepEqual([await readdir(appHome), `${await readFile(`${appHome}/a`)}`], [["a"], "words"]);
 });
 
-test("in a Linux a helper runs from where it was sent, and one that couldn't be sent is tried again", async (t) => {
+test("in a Linux a helper runs from where it was sent, and one that couldn't be sent is tried again", async () => {
   let sends = 0;
   const { appHome, ran } = start(
-    t,
     "Tux",
     () => ok("done"),
     async () =>
@@ -68,8 +65,8 @@ test("in a Linux a helper runs from where it was sent, and one that couldn't be 
   ]);
 });
 
-test("a session on another machine is asked about there, from Windows too", async (t) => {
-  const { appHome, ran } = start(t, undefined, (_command, args) =>
+test("a session on another machine is asked about there, from Windows too", async () => {
+  const { appHome, ran } = start(undefined, (_command, args) =>
     ok(/carry/.test(args[0]) ? "/home/me/panels/v1\n" : "done"),
   );
   const { helper, machineOf, onIts } = await load();
@@ -84,8 +81,8 @@ test("a session on another machine is asked about there, from Windows too", asyn
   );
 });
 
-test("a program for the PC gives back its words and code, says why it couldn't start, and leaves no file", async (t) => {
-  const { appHome } = start(t, "Tux", () => assert.fail("it isn't for Linux"), runIt);
+test("a program for the PC gives back its words and code, says why it couldn't start, and leaves no file", async () => {
+  const { appHome } = start("Tux", () => assert.fail("it isn't for Linux"), runIt);
   const { onPc } = await load();
   const said = await onPc("node", [
     "-e",
@@ -103,8 +100,8 @@ test("a program for the PC gives back its words and code, says why it couldn't s
   assert.deepEqual(readdirSync(`${appHome}/on-pc`), []);
 });
 
-test("a Linux's own folders and files are read by a program in it, and one that isn't there says so", async (t) => {
-  const { ran } = start(t, "Tux", (command, args) =>
+test("a Linux's own folders and files are read by a program in it, and one that isn't there says so", async () => {
+  const { ran } = start("Tux", (command, args) =>
     args.at(-1) === "/home/me/gone"
       ? { code: 1, stdout: "", stderr: `${command}: /home/me/gone: No such file or directory\n` }
       : ok(command === "base64" ? Buffer.from([0, 200, 10]).toString("base64") : "a b\0c\nd\0"),
@@ -119,10 +116,9 @@ test("a Linux's own folders and files are read by a program in it, and one that 
   assert.equal(seenOnPc("//host/share"), "//host/share");
 });
 
-test("a panel that sent the scripts before the newest one was installed sends them again", async (t) => {
+test("a panel that sent the scripts before the newest one was installed sends them again", async () => {
   let sends = 0;
   start(
-    t,
     "Tux",
     (_command, [script]) =>
       script === "/panels/v2/tc-side/new.mjs"
@@ -140,7 +136,6 @@ test("scripts sent a while ago are sent again, so a changed one is there and non
   let sends = 0;
   t.mock.timers.enable({ apis: ["Date"], now: 1e12 });
   start(
-    t,
     "Tux",
     () => ok("done"),
     async () => (sends++, ok("/home/me/panels/v1\n")),
@@ -161,10 +156,9 @@ const until = async (holds) => {
 };
 const soon = () => new Promise((done) => setTimeout(done, 50));
 
-test("a folder in a Linux is watched there, each time on from where the same watch left off", async (t) => {
+test("a folder in a Linux is watched there, each time on from where the same watch left off", async () => {
   const ends = [],
     { ran } = start(
-      t,
       "Tux",
       (command) =>
         command === "pkill"
@@ -197,9 +191,8 @@ test("a folder in a Linux is watched there, each time on from where the same wat
   assert.equal(ends.length, 4, "nobody waits any more, so it isn't started again");
 });
 
-test("a watch that's stopped ends its program in the Linux, and no other", async (t) => {
+test("a watch that's stopped ends its program in the Linux, and no other", async () => {
   const { ran } = start(
-      t,
       "Tux",
       (command) => (command === "pkill" ? ok() : new Promise(() => {})),
       async () => ok("/panels\n"),
@@ -220,10 +213,9 @@ test("a watch that's stopped ends its program in the Linux, and no other", async
 });
 
 // Herdr keeps this file's memory over a panel's reload, and drops what the panel waited for, which then never ends.
-test("what a panel waited for when it was reloaded holds up nothing after", async (t) => {
+test("what a panel waited for when it was reloaded holds up nothing after", async () => {
   let sends = 0;
   start(
-    t,
     "Tux",
     () => ok('{"at":1,"paths":["a"]}'),
     () => (sends++ > 1 ? ok("/panels\n") : new Promise(() => {})),
@@ -236,9 +228,8 @@ test("what a panel waited for when it was reloaded holds up nothing after", asyn
   assert.deepEqual(await watchFolder("/home/me/docs"), ["a"]);
 });
 
-test("a folder that can't be watched says so, and one of Windows' own is Herdr's to watch", async (t) => {
+test("a folder that can't be watched says so, and one of Windows' own is Herdr's to watch", async () => {
   start(
-    t,
     "Tux",
     () => ({ code: 1, stdout: "", stderr: "ENOENT: no such folder" }),
     async () => ok("/panels\n"),
@@ -252,14 +243,14 @@ test("a folder that can't be watched says so, and one of Windows' own is Herdr's
 test("a private window's own marks go along, so a script there knows it from the person's", async (t) => {
   t.after(() => delete globalThis.__trySafe);
   globalThis.__trySafe = { keeps: () => null, env: { HC_SESSION: "try-1-2" } };
-  start(t, "Tux", () => assert.fail("it isn't for Linux"), runIt);
+  start("Tux", () => assert.fail("it isn't for Linux"), runIt);
   const { onPc } = await load();
   assert.equal((await onPc("node", ["-p", "process.env.HC_SESSION"])).stdout, "try-1-2\n");
 });
 
-test("the picture a session in a Linux saved for its card is found", async (t) => {
+test("the picture a session in a Linux saved for its card is found", async () => {
   const card = { at: 5, small: [10, 5], big: [20, 10] };
-  start(t, "Tux", (command, args) => {
+  start("Tux", (command, args) => {
     assert.deepEqual([command, args.at(-1)], ["cat", "/home/me/w/card/card.json"]);
     return ok(JSON.stringify(card));
   });
@@ -268,11 +259,11 @@ test("the picture a session in a Linux saved for its card is found", async (t) =
 });
 
 // Herdr gives plain bytes, and Node a Buffer, whose toString reads them.
-test("a file's words come out the same wherever it is", async (t) => {
-  const { appHome } = start(t, undefined, () => assert.fail("nothing runs for a file here"));
+test("a file's words come out the same wherever it is", async () => {
+  const { appHome } = start(undefined, () => assert.fail("nothing runs for a file here"));
   writeFileSync(`${appHome}/card.json`, '{"at":5}');
   const { readFile } = await load();
   assert.equal(await readFile(`${appHome}/card.json`, "utf8"), '{"at":5}');
-  start(t, "Tux", () => ok('{"at":6}'));
+  start("Tux", () => ok('{"at":6}'));
   assert.equal(await readFile("/home/me/card.json", "utf8"), '{"at":6}');
 });
