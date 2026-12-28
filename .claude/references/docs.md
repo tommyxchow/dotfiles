@@ -17,7 +17,7 @@ Above `## Details` it has only these parts, in this order, in about 300 words wi
 3. **`## How it was solved`:** written once the work is done, in about 150 words. It says what was really wrong or missing, how it was built and why that way over the next best, what was tried and dropped, and how it was tested, with the one number or picture that proves it. Use everyday words and leave the names in the code to Details. Add a small drawing when three or more parts have to fit together. A tiny fix gets two sentences, or none. When later work changes the answer, tell it again as one story.
 4. **Worth knowing,** when it has one.
 
-The newest picture goes in the part it proves, and one is enough. The third part reads like this:
+The newest picture goes in the part it proves, and one is enough. A picture I'm meant to judge is there at its full size, and a render is at least 2,560 pixels wide, with both sides of a before and after alike. The third part reads like this:
 
 ```markdown
 ## How it was solved
