@@ -50,7 +50,7 @@
       },
       "base": "#100f0f",
       "muted": "#4a4a49",
-      "faint": "#6e6e6d"
+      "faint": "#656564"
     },
     "background": {
       "action": {
@@ -123,7 +123,7 @@
       "string": "$hue.cyan.400",
       "number": "$hue.purple.400",
       "type": "$hue.yellow.400",
-      "comment": "#6e6e6d",
+      "comment": "$text.faint",
       "operator": "#4a4a49",
       "punctuation": "#4a4a49"
     },
@@ -355,7 +355,7 @@
     "text": {
       "base": "#cecdc3",
       "muted": "#b7b5ac",
-      "faint": "#878580",
+      "faint": "#8b8984",
       "action": {
         "primary": {
           "$focused": "#100f0f"
@@ -400,7 +400,7 @@
       }
     },
     "syntax": {
-      "comment": "#878580",
+      "comment": "$text.faint",
       "operator": "#b7b5ac",
       "punctuation": "#b7b5ac"
     },
