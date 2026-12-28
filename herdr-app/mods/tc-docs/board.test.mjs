@@ -178,6 +178,16 @@ test("a column's mark starts by what's drawn of it just inside its cards' edge, 
   }
 });
 
+test("a column's count of what waits its turn leaves out one that waits for you", async () => {
+  const now = Date.now(),
+    agents = [{ address: "nav", name: "nav", state: "blocked", steps: [] }],
+    page = await mod([want(1, "working", HOUR, { by: "nav" }), want(2, "working", 2 * HOUR, { by: "totals" })], {
+      shared: { [NEEDS]: { at: now, ...CLEAR, atWork: [] }, [WORK]: { at: now, agents, loose: [] } },
+    });
+  assert.doesNotMatch(text(page.at("asked-1")), /Waiting its turn/);
+  assert.deepEqual(columns(page), ["Working21 waiting its turn"]);
+});
+
 test("one whose session isn't at work waits for its turn, as in the list, once the sidebar has said who is", async () => {
   const list = [want(1, "working", HOUR, { by: "nav" }), want(2, "working", 2 * HOUR, { by: "totals" })],
     now = Date.now(),

@@ -198,7 +198,11 @@ export function requestsAs(view, name, cx) {
     columns: COLUMNS.map((one) => ({
       ...one,
       name: one.id === "needs-you" ? needsName(view.needs) : one.name,
-      aside: asideOf(one, cards),
+      // One that waits for you isn't waiting its turn: it has the red dot.
+      aside: asideOf(
+        one,
+        cards.filter((card) => !(card.waits && factsOf(by.get(card.id), card).stuck)),
+      ),
     })),
     cards,
     ends: view.needs?.carded?.length ? ["needs-you"] : [], // A card at the top of Home says those.
