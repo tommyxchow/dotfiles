@@ -294,7 +294,9 @@ test("with more of the sea than the bay has room for, the others are at the fron
   }
 });
 
-test("a pond is there for each that lives in the water and isn't at sea, stays in the ground as one hops, and HQ and the others have none", () => {
+test("a pond is there for each that lives in the water and isn't at sea, stays in the ground as one hops, and HQ and the others have none", (t) => {
+  // At noon, since a pond is two pictures while one light turns into the next.
+  t.mock.method(Date, "now", () => NOON);
   const pets = [
       pet("hq", "working", { hq: true, wears: HQ_WEARS }),
       pet("wolf", "working", { wears: "wolf" }),
