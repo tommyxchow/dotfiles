@@ -7,16 +7,20 @@ import { isDark, mix } from "./look.js";
 import { NEXT, isStill } from "./motion.js";
 import { at, box, down, solid } from "./shapes.js";
 
+// How long the green of something good stays before it goes, in ms: the window's light once nothing needs you, the bead of an agent that
+// finished, and the light behind the check of answers that went. Tommy, 12/28: "that green thing should linger longer". Each holds still and
+// only then fades, since Herdr lays out the whole panel at each step of a fade. No press waits for one and no row is held by one.
+export const LINGERS = { light: 20_000, finished: 2600, sent: 900 };
+
 const BEAD = "mods/tc-side/bead.svg",
-  PLAYS = 1500,
   SIZE = 10;
 // It cools before it goes, and what goes shows the check that was under it all along.
 const COOLS = { duration: 620, delay: 180, easing: "ease-in-out" },
-  GOES = { duration: 420, delay: 1040, easing: "ease-out" };
+  GOES = { duration: 420, easing: "ease-out" };
 
 // Which agents just finished. The list tells it how each stands on every draw, with its own `cx`, since it's the list that has to
 // be drawn again and a row may have no view yet. `at` is "before" on the first draw after one finished in front of you, "after"
-// while that plays, and null otherwise. `checks` says whether it still has its check, which outlasts what played.
+// while that cools and stays, "goes" as it fades, and null otherwise. `checks` says whether it still has its check, which outlasts what played.
 export class Finishes {
   constructor() {
     this.was = new Map();
@@ -50,12 +54,15 @@ export class Finishes {
     return one;
   }
   plays(id, cx) {
-    const one = this.set(id, "after");
-    cx.timer.after(PLAYS + 100, (cx) => {
-      if (this.now.get(id) !== one) return;
-      this.set(id, "played");
-      cx.notify();
-    });
+    const steps = (phase, ms, then) => {
+      const one = this.set(id, phase);
+      cx.timer.after(ms, (cx) => {
+        if (this.now.get(id) !== one) return;
+        then(cx);
+        cx.notify();
+      });
+    };
+    steps("after", LINGERS.finished, () => steps("goes", GOES.duration + 100, () => this.set(id, "played")));
   }
   // The list was folded away: one that ends now doesn't play once it's back. Its check stays until `state` says you've opened it.
   folds(states) {
@@ -106,7 +113,7 @@ export function bead(t, id, phase, x, y) {
     .absolute()
     .inset_0()
     .child(
-      part(`${id}-all`, starts, GOES).children([
+      part(`${id}-all`, phase !== "goes", GOES).children([
         glow(at(t.finished, dark ? 0.5 : 0.34), 36, x, y),
         ...ball(t.finished),
         part(`${id}-hot`, starts, COOLS).children([glow(at(hot, dark ? 0.6 : 0.42), 42, x, y), ...ball(hot)]),
@@ -118,7 +125,8 @@ export function bead(t, id, phase, x, y) {
 // from the middle out. `starts()` as it's done, and `draw` wherever its check is, in a box the light may shine out of.
 const MIDDLE = { duration: 300, easing: "ease-out" },
   AROUND = { duration: 520, delay: 120, easing: "ease-out" },
-  LATEST = 1000; // One nobody drew by then has nobody to play to, and never plays as you come back.
+  LATEST = 1000, // One nobody drew by then has nobody to play to, and never plays as you come back.
+  GONE = AROUND.delay + AROUND.duration + 100;
 export function shine(t, id, phase, x, y) {
   const starts = phase === "before",
     dark = isDark(t);
@@ -135,7 +143,7 @@ export class Shine {
     this.one = isStill() ? null : { phase: "before", at: now, runs: false };
   }
   at(now = Date.now()) {
-    if (this.one && now - this.one.at > LATEST) this.one = null;
+    if (this.one && now - this.one.at > (this.one.runs ? LATEST + LINGERS.sent + GONE : LATEST)) this.one = null;
     return this.one?.phase ?? null;
   }
   // `cx` is the view's that draws it. Nothing is drawn again at its end, since by then there's nothing to see.
@@ -144,7 +152,7 @@ export class Shine {
     const { one } = this;
     if (one.phase === "before" && cx && !one.runs) {
       one.runs = true;
-      cx.timer.after(NEXT, (cx) => {
+      cx.timer.after(LINGERS.sent, (cx) => {
         one.phase = "after";
         cx.notify();
       });

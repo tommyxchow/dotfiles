@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import "../test/fake-host.mjs";
+import { theme } from "../test/fake-host.mjs";
 
-const { Finishes } = await import("./finish.js");
+const { Finishes, LINGERS, Shine } = await import("./finish.js");
 
 // Timers that run when the test says so.
 function clock() {
@@ -28,7 +28,11 @@ test("a turn that ends in front of you plays once, and stops", () => {
   assert.equal(it.at("t1"), "after");
   it.see("t1", "done", time.cx, false);
   assert.equal(it.at("t1"), "after");
-  time.pass(5000);
+  time.pass(LINGERS.finished - 1);
+  assert.equal(it.at("t1"), "after", "the green stays for its time");
+  time.pass(1);
+  assert.equal(it.at("t1"), "goes");
+  time.pass(1000);
   assert.equal(it.at("t1"), null);
   it.see("t1", "done", time.cx, false);
   assert.equal(it.at("t1"), null, "once");
@@ -90,6 +94,7 @@ test("a second finish right after the first plays whole, and one that's closed o
   time.pass(100);
   time.pass(1000);
   assert.equal(it.at("t1"), "after", "the first one's timer doesn't end it");
+  time.pass(LINGERS.finished);
   time.pass(1000);
   assert.equal(it.at("t1"), null);
   it.see("t1", "working", time.cx, false);
@@ -99,6 +104,21 @@ test("a second finish right after the first plays whole, and one that's closed o
   assert.deepEqual([it.was.size, it.now.size], [0, 0]);
   it.see("t1", "done", time.cx, false);
   assert.equal(it.at("t1"), null, "back, it finished who knows when");
+});
+
+test("the light behind a check holds for its time and then goes, and never plays late", () => {
+  const it = new Shine(),
+    time = clock();
+  it.starts(0);
+  assert.ok(it.draw(theme(), "told", 0, 0, time.cx, 10).length);
+  time.pass(LINGERS.sent - 1);
+  assert.equal(it.at(LINGERS.sent), "before");
+  time.pass(1);
+  assert.equal(it.at(LINGERS.sent + 11), "after");
+  assert.equal(it.at(LINGERS.sent + 600), "after", "a draw meanwhile doesn't cut it off");
+  assert.equal(it.at(10_000), null);
+  it.starts(0);
+  assert.equal(it.at(1001), null, "one nobody drew has nobody to play to");
 });
 
 test("one that ends while the list is folded away doesn't play once it's back", () => {

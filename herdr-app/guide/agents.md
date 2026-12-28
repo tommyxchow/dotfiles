@@ -33,7 +33,7 @@ Its steps, state, names, icon, animal, doc and what it used, wherever it's drawn
   `shared/work-states.js`. A resting agent has no mark.
 - **"Quiet 22m" on an agent at work** is `tc-side/progress.js`, first on the line under its name. Its message, step, turn and context count as progress, never its screen, and
   `QUIET_MS` says how it was picked. An agent that doesn't say how full its context is never gets it.
-- **An agent that finishes has a moment, and only from the real event** (`finish.js`): in front of you, its ring turns into a bead that cools to green, once. One that ended
+- **An agent that finishes has a moment, and only from the real event** (`finish.js`): in front of you, its ring turns into a bead that cools to green, once, and stays a moment (`LINGERS`, which has the times of every green like it). One that ended
   while Herdr wasn't in front has only its check, since Tommy found a light that stays on too much (12/23). The check stays until you've opened it. The agent you have open has neither, since you're watching it. Herdr says "done" of one with
   no tab, like what HQ runs, for as long as it rests, so there `focused().terminal` is what says you've opened it. A private window is never in front, so there none plays.
 

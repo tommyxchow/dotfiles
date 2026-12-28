@@ -4481,7 +4481,8 @@ test("a question pressed on Home opens in the Inbox, in the folded sidebar's car
 
 test("the window's light is red while something needs you, green for a moment as the last of it is settled, then calm", async (t) => {
   const { inbox } = (await moving(t)).side,
-    { SETTLED_MS } = await loadMod("tc-side/inbox.js"),
+    { LINGERS } = await loadMod("../shared/finish.js"),
+    SETTLED_MS = LINGERS.light,
     said = [];
   const cx = { timer: { after: (_ms, run) => run() } };
   const now = (red, more = 0) => {

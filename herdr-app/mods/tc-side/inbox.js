@@ -203,6 +203,7 @@ import { stillDown, writtenDown } from "./shared/written-down.js";
 import { lightNow, onLight, sayLight } from "./shared/window-light.js";
 import { metal } from "./shared/metal.js";
 import { REVISIT, keyStop, trade } from "./shared/row-end.js";
+import { LINGERS } from "./shared/finish.js";
 import { END_LINE, FADE, scrollBar } from "./shared/scroll-bar.js";
 import { down, staysDown } from "./shared/stays-down.js";
 import { job } from "./shared/stalls.js";
@@ -400,7 +401,6 @@ function beforeFirstTurn(k) {
   );
 }
 
-export const SETTLED_MS = 7000; // How long the light is green.
 const LIT = 120; // How far down the Inbox the light can be seen (window-light.js).
 
 export class Inbox {
@@ -3160,7 +3160,7 @@ export class Inbox {
     if (!this.known) return; // Or it'd say all is clear while the agents are still being read.
     if (this.red) Object.assign(this, { wasRed: true, settledAt: null });
     else if (this.wasRed && window()?.visible !== false) Object.assign(this, { wasRed: false, settledAt: Date.now() });
-    if (this.settledAt && Date.now() - this.settledAt >= SETTLED_MS) this.settledAt = null;
+    if (this.settledAt && Date.now() - this.settledAt >= LINGERS.light) this.settledAt = null;
     const stands = this.red ? "needs" : this.wasRed || this.settledAt ? "settled" : "calm";
     if (stands !== lightNow()) cx.timer.after(0, () => sayLight(stands));
   }

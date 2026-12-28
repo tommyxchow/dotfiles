@@ -1890,6 +1890,7 @@ test("an agent that finishes has its bead on its row in front of you, and only i
     };
     over();
     assert.equal(has("t1-bead"), active, case_);
+    over(); // It stays a moment, and then fades.
     over();
     assert.equal(has("finish-t1"), false, `${case_}: once`);
     assert.equal(checked(), true, `${case_}: it has its check`);
