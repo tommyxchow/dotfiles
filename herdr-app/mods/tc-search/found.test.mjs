@@ -1,12 +1,18 @@
 // What the search finds, over docs read by the panel that reads them and requests from a real log. Run:
 //   node --test herdr-app/mods/tc-search/found.test.mjs
 
-import { test } from "node:test";
+import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { SEARCHES } from "./searches.mjs";
 import { findAll, style, text } from "../../test/fake-host.mjs";
 import { look, Words } from "../../shared/words.js";
 import { opened } from "./opened.mjs";
+
+// A busy runner can spend the 6 ms for descriptions on the first row alone.
+// Only the slow-draw test advances the clock between rows.
+beforeEach((t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+});
 
 test("each of the searches has what it should first", async (t) => {
   const search = await opened(t),
