@@ -10,6 +10,7 @@ import { findNode, panesAt } from "./sidebar.js";
 
 const none = {
   source: null,
+  page: null,
   id: null,
   of: null,
   place: "",
@@ -81,10 +82,19 @@ export const showPicture = (of, { left, card = 0 }, { doc, index }) => openBig(o
 export const showFile = ({ file, drawn, alt }) =>
   openBig(file ?? drawn.path, px("sidebar", 0), 0, { file, drawn, alt });
 // Comparisons have no question beside them. Keep the doc in memory for files opened from outside Docs.
-export const showPair = (pair, doc = null, index = null, pin = null) =>
-  openBig(doc?.key ?? pair.pictures[0].path, 0, 0, { pair, ...(doc && { doc: { key: doc.key }, index, pin }) }, doc);
+export const showPair = (pair, doc = null, index = null, pin = null, page = null) =>
+  openBig(
+    doc?.key ?? pair.pictures[0].path,
+    0,
+    0,
+    { pair, ...(doc && { doc: { key: doc.key }, index, pin }) },
+    doc,
+    page,
+  );
 export const pairSource = () => up.source;
-function openBig(of, left, card, picture, source = null) {
+// Only the page that opened it is covered, even with the same doc in another pane.
+export const pairPage = () => up.page;
+function openBig(of, left, card, picture, source = null, page = null) {
   shutPicture(false);
   up.source = source;
   const zoom = settings().zoom ?? 1,
@@ -104,6 +114,7 @@ function openBig(of, left, card, picture, source = null) {
   });
   Object.assign(up, none, {
     source,
+    page,
     id,
     of,
     place: placeNow(),

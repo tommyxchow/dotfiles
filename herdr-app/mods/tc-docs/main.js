@@ -276,6 +276,7 @@ import { pagesPlace } from "./shared/page-buttons.js";
 import { askIn, besideAsk, cardsUnder, tipFor } from "./shared/red-card.js";
 import {
   isUp,
+  pairPage,
   pairSource,
   pictureGone,
   sayUnsent,
@@ -964,6 +965,7 @@ export default class Docs extends View {
       this.arrivesUntil = 0; // When the page that's coming in is there.
       this.groups = new Groups();
       this.pairs = this.groups.pairs = new Pairs(onView(cx));
+      this.pairPage = { find: null };
       this.clips = new Clips();
       this.zoomed = null;
       this.marking = { on: false, shape: "box" };
@@ -1253,6 +1255,14 @@ export default class Docs extends View {
   }
 
   tick(cx) {
+    if (this.pairPage.find) {
+      const key = this.pairPage.find;
+      this.pairPage.find = null;
+      if (this.doc()?.key === key) {
+        this.openFind();
+        cx.notify();
+      }
+    }
     if (playing()) {
       if (hushed()) this.takeHandoff(cx);
       return;
@@ -1635,6 +1645,9 @@ export default class Docs extends View {
             up = open && this.changed.now && this.changed.on === marks(open).pieces,
             first = !this.docs;
           this.docs = docs;
+          // A stroke can end before the picture window's next tick. Move its targets with the doc.
+          if (this.onlyPicture?.pair && this.zoomed?.set && this.zoomed.set.doc.hash !== this.doc()?.hash)
+            this.readImage(this.zoomed, cx);
           if (!this.row && !this.onlyPicture) this.followMoved(); // Before what's typed is looked after, which is by the open doc.
           // A box being typed in goes over to its question as it is now before the next draw, which would leave it out and take its keyboard.
           if (open && this.answers.typingAt(open) >= 0 && this.doc()) this.answers.tick(this.doc());
@@ -2984,7 +2997,11 @@ export default class Docs extends View {
   // The same for what goes with a comment on an enlarged picture, where no question is in view, so what's set aside never does. One opened from
   // the Inbox has no walk of its own, only the place a Docs page kept.
   mayGoAlong(doc) {
-    const only = this.onlyPicture ? null : this.mayGo(doc),
+    const only = this.onlyPicture?.pair
+        ? (this.onlyPicture.pair.just ?? [])
+        : this.onlyPicture
+          ? null
+          : this.mayGo(doc),
       aside = new Set(this.walkAsks().flatMap((ask) => (ask.aside && ask.doc === doc.key ? [ask.key] : [])));
     return aside.size ? (only ?? questionsIn(doc).map(({ key }) => key)).filter((key) => !aside.has(key)) : only;
   }
@@ -3157,11 +3174,14 @@ export default class Docs extends View {
     const ask = this.walkAsks().find(({ id }) => id === this.tour.left[0]);
     return knowsAsks() && !(ask && isOpen(ask));
   }
+  covered() {
+    return Boolean(this.zoomed) || pairPage() === this.pairPage;
+  }
   // One that has gone while it's up, answered in the Inbox or by its session, gives way to the next.
   passGone(cx) {
     const doc = this.doc();
     if (!this.tour || !(this.asking || doc?.key === this.tour.on) || this.cameAt > Date.now() - TOUR_SETTLES) return;
-    if (this.zoomed || (doc && this.answers.goes(doc))) return; // Under a picture it waits, since the Send there would be for the next one unseen.
+    if (this.covered() || (doc && this.answers.goes(doc))) return;
     const asks = this.walkAsks();
     if (!this.isGone()) {
       const ask = asks.find(({ id }) => id === this.tour.left[0]);
@@ -3921,8 +3941,12 @@ export default class Docs extends View {
   }
   // A reply is seen once it was in view for two looks in a row, all of it over the bar.
   seeReplies(doc, cx) {
+    if (this.covered()) {
+      this.sawNew = null;
+      return;
+    }
     if (this.wantsReply === doc.key && this.measured(doc)) this.toReply(doc, cx);
-    const up = this.zoomed || !this.looking() || !this.measured(doc) ? [] : this.newOn(doc).filter((one) => one.isUp),
+    const up = !this.looking() || !this.measured(doc) ? [] : this.newOn(doc).filter((one) => one.isUp),
       seen = up.filter(({ index }) => this.sawNew?.has(index));
     this.sawNew = new Set(up.map(({ index }) => index));
     if (seen.length) this.comments.sawReplies(seen);
@@ -4233,7 +4257,7 @@ export default class Docs extends View {
     const doc = this.doc(),
       scroll = doc && this.scrolls.get(doc.key),
       tall = scroll?.viewport_size().height;
-    if (!tall || this.zoomed || !this.measured(doc)) return;
+    if (!tall || this.covered() || !this.measured(doc)) return;
     if (this.held?.resuming && this.drawn && this.holding())
       Object.assign(this.held, { resuming: false, until: Date.now() + HOLD });
     const y = scroll.offset().y,
@@ -4265,7 +4289,7 @@ export default class Docs extends View {
   placeNow() {
     const doc = this.doc(),
       scroll = doc && this.scrolls.get(doc.key);
-    if (!scroll?.viewport_size().height || this.zoomed || !this.measured(doc) || this.holding()) return;
+    if (!scroll?.viewport_size().height || this.covered() || !this.measured(doc) || this.holding()) return;
     if (scroll.offset().y !== (this.noted.get(doc.key) ?? 0)) this.keepAt(doc, scroll);
   }
   // An element with a time in it, which resting on says in full. Drawing it again as the pointer comes
@@ -4846,7 +4870,16 @@ export default class Docs extends View {
     }
     if (e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") {
       if (this.onlyPicture && !this.doc()) return; // There's nothing under it to search.
-      if (this.doc()) this.openFind();
+      if (this.onlyPicture?.pair) {
+        const page = pairPage(),
+          id = this.onlyPicture.overlay;
+        if (page && isUp(id))
+          this.closeImage(cx, () => {
+            if (!isUp(id)) return;
+            page.find = this.onlyPicture.doc.key;
+            shutPicture(false); // Find takes the keys. A separate pane.focus can take them back.
+          });
+      } else if (this.doc()) this.openFind();
       else if (this.here() === null && this.docs?.length) this.openSearch(cx);
       else if (this.here() === ACTIVITY && this.activity.any()) {
         this.closeImage();
@@ -9854,7 +9887,11 @@ export default class Docs extends View {
     this.pictures.over = this.pressed = null;
     // Today's extra pictures share the doc's key but have no place in its text to attach comments to.
     if (doc === this.todayFront.beside?.doc) showPair(pair);
-    else showPair(pair, doc, index, pin);
+    else {
+      // The other window has no walk. Even off the walk, only questions here now may go.
+      const just = this.mayGoAlong(doc) ?? questionsIn(doc).map(({ key }) => key);
+      showPair({ ...pair, just }, doc, index, pin, this.pairPage);
+    }
   }
 
   // One that's in no doc. Its file can be gone, and then there's the smaller one its card had.
@@ -9925,10 +9962,6 @@ export default class Docs extends View {
         if (pin) this.openPin(pin);
         else if (pair.tool) this.pickTool(pair.tool, cx);
       }
-      cx.notify();
-    }
-    if (this.onlyPicture.pair && this.zoomed.set?.doc.hash !== doc.hash) {
-      this.readImage(this.zoomed, cx);
       cx.notify();
     }
     if (this.comments.tick(doc)) cx.notify();
@@ -10650,13 +10683,25 @@ export default class Docs extends View {
   readImage(view, cx) {
     const { set } = view,
       now = this.doc(set.doc.key);
-    if (now && now.hash !== set.doc.hash)
+    if (now && now.hash !== set.doc.hash) {
       Object.assign(set, {
         doc: now,
         blocks: now.blocks,
         index: pictureAfter(set.blocks, now.blocks, set.index),
         first: { ...set.first, index: pictureAfter(set.blocks, now.blocks, set.first.index) },
       });
+      // A pin needs the new block positions as soon as the doc changes, even while both files are being read.
+      if (view.pair) {
+        const group = groupAt(now, set.index);
+        if (group?.sides && view.pair.pictures.every((one, i) => now.blocks[group.all[i]]?.src === one.src)) {
+          for (const pictures of [view.pair.pictures, view.pair.shown])
+            pictures.forEach((one, i) => (one.index = group.all[i]));
+        } else {
+          view.pair = null;
+          view.size = view.dark = view.light = null;
+        }
+      }
+    }
     const { doc, blocks, index } = set,
       block = blocks[index],
       group = block?.side && doc.blocks === blocks && groupAt(doc, index),

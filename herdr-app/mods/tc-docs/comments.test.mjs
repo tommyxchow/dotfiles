@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { overlay } from "../../test/open-docs.mjs";
 import assert from "node:assert/strict";
 import { host, loadMod, nested, find, findAll, icons, kids, style, text } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -2903,23 +2904,160 @@ test("a pair keeps its line through a save, and one of another shape or with a f
   assert.ok(find(page.draw(), `stage-${KEY}|${now().first}`));
 });
 
-async function overlay(page) {
-  const at = host.ran.findLastIndex(([name]) => name === "openOverlay");
-  assert.ok(at >= 0, "the pair opened over the window");
-  const spec = host.ran[at][1];
-  assert.deepEqual(spec.at, { x: 0, y: 0 });
-  host.state.props = { ...spec.props, overlay: `overlay-${at + 1}` };
-  const { default: Docs } = await loadMod("tc-docs/main.js");
-  const docs = new Docs(),
-    { cx } = page;
-  docs.init(null, cx);
-  await settle();
-  docs.width = 1400;
-  docs.height = 900;
-  docs.aloneTick(cx);
-  const draw = () => docs.render(cx);
-  return { docs, draw, at: (id) => find(draw(), id) };
+for (const kind of ["a single picture", "a pair", "an added pin on a pair"])
+  test(`Add this and send takes the letters typed since the button was drawn on ${kind}`, async () => {
+    const single = kind === "a single picture",
+      edit = kind === "an added pin on a pair",
+      page = single ? await enlarged() : await pair(),
+      { cx } = page;
+    if (!single) {
+      page.press(0.8);
+      await page.letGo();
+    }
+    const { docs, at } = single ? page : await overlay(page);
+    const type = (words) => {
+      docs.comments.input.set_value(words);
+      docs.comments.input.listeners.change({}, cx);
+    };
+    at("zoomed-comment").handlers.on_click({}, cx);
+    if (!single) {
+      const stage = at("zoomed"),
+        { left, wide } = docs.zoomed.split();
+      const e = { click_count: 1, local_position: { x: left + wide * 0.75, y: docs.zoomed.middle().y } };
+      stage.handlers["on_mouse_down left"](e, cx);
+      stage.handlers["on_mouse_up left"](e, cx);
+      docs.answers.copyOf = async () => ({ path: "docs-images/new.png" });
+      const list = host.state.exec;
+      host.state.exec = (program, args, ...more) =>
+        String(args[0]).endsWith("close-up.mjs")
+          ? Promise.resolve({ code: 0, stdout: "{}", stderr: "" })
+          : list(program, args, ...more);
+    }
+    if (edit) {
+      type("Dark");
+      at("comment-add").handlers.on_click({}, cx);
+      docs.openPin(kept().list[0].id);
+      at("zoomed");
+    }
+    type(edit ? "Dark h" : "T");
+    const send = at("zoomed-send"),
+      words = edit ? "Dark here" : "Too dark";
+    type(words);
+    const tasks = [];
+    send.handlers.on_click({}, { ...cx, spawn: (fn) => tasks.push(fn(cx)) });
+    await Promise.all(tasks);
+    const messages = page.sent.filter(([kind]) => kind === "send");
+    assert.equal(messages.length, 1);
+    assert.ok(messages[0][2].includes(words));
+    assert.deepEqual(
+      kept().list.map((c) => [c.text, Boolean(c.sent)]),
+      [[words, true]],
+    );
+    assert.equal(docs.comments.box, null);
+  });
+
+function readingPair(docs) {
+  docs.imageOf = (block, doc) => {
+    const id = `${doc.key}|${block.src}`,
+      known = docs.images.get(id);
+    if (known?.hash !== doc.hash) docs.images.set(id, { ...known, hash: doc.hash, reading: true });
+    return docs.images.get(id);
+  };
 }
+
+for (const draw of [false, true])
+  test(`a ${draw ? "stroke" : "pin"} ending just after a save stays on the pair before its next tick`, async () => {
+    const page = await pair(),
+      { cx } = page;
+    page.press(0.8);
+    await page.letGo();
+    const { docs, at } = await overlay(page);
+    at(draw ? "zoomed-draw" : "zoomed-comment").handlers.on_click({}, cx);
+    const stage = at("zoomed"),
+      { left, wide } = docs.zoomed.split(),
+      y = docs.zoomed.middle().y;
+    const point = (d) => ({
+      click_count: 1,
+      pressed_button: "left",
+      local_position: { x: left + wide * 0.75 + d, y: y + d },
+    });
+    stage.handlers["on_mouse_down left"](point(0), cx);
+    if (draw) for (let d = 5; d < 60; d += 5) docs.zoomed.move(point(d), cx, null);
+    page.files["plan.md"] = PAIR.replace("## One", "## One\n\nNew words.");
+    readingPair(docs);
+    await docs.load(cx);
+    at("zoomed").handlers["on_mouse_up left"](point(draw ? 60 : 0), cx);
+    const spot = docs.comments.box?.on.spot;
+    assert.equal(spot?.src, "new.png");
+    assert.equal(spot.file, "new.png");
+    if (draw) assert.equal(spot.ink.length, 1);
+  });
+
+test("a save above an enlarged pair keeps each pin on the picture pressed while the files are read", async () => {
+  const page = await pair(),
+    { cx } = page;
+  page.press(0.8);
+  await page.letGo();
+  const { docs, at } = await overlay(page);
+  at("zoomed-comment").handlers.on_click({}, cx);
+  page.files["plan.md"] = PAIR.replace("## One", "## One\n\nNew words.");
+  readingPair(docs);
+  await docs.load(cx);
+  docs.aloneTick(cx);
+  for (const [share, src] of [
+    [0.75, "new.png"],
+    [0.25, "old.png"],
+  ]) {
+    const stage = at("zoomed"),
+      { left, wide } = docs.zoomed.split();
+    const e = { click_count: 1, local_position: { x: left + wide * share, y: docs.zoomed.middle().y } };
+    stage.handlers["on_mouse_down left"](e, cx);
+    stage.handlers["on_mouse_up left"](e, cx);
+    const { spot } = docs.comments.box.on;
+    assert.deepEqual([spot.src, spot.file], [src, src]);
+    docs.comments.input.set_value(`On ${src}`);
+    docs.comments.input.listeners.change({}, cx);
+    docs.shutBox();
+  }
+  for (const image of docs.images.values()) image.reading = false;
+  docs.draw(cx);
+  assert.deepEqual(
+    kept()
+      .drafts.map(({ text, on }) => [text, on.spot.src])
+      .sort(),
+    [
+      ["On new.png", "new.png"],
+      ["On old.png", "old.png"],
+    ],
+  );
+});
+
+test("Find closes an enlarged pair, keeps the draft and focuses the page's search", async () => {
+  const page = await pair(),
+    { cx } = page;
+  host.state.focused = { pane: "reader", tab: "one" };
+  page.press(0.8);
+  await page.letGo();
+  const { docs, at } = await overlay(page);
+  const focused = [];
+  docs.search.input.focus = () => focused.push("overlay");
+  page.docs.search.input.focus = () => focused.push("page");
+  docs.handle.is_focused = () => true;
+  at("zoomed-comment").handlers.on_click({}, cx);
+  docs.comments.input.set_value("half a thought");
+  docs.comments.input.listeners.change({}, cx);
+  docs.key({ key: "f", keystroke: "ctrl-f" }, cx);
+  assert.equal(host.state.closed, host.state.props.overlay);
+  assert.ok(!host.ran.some(([command]) => command === "pane.focus"), "the pane would take the keys back");
+  host.state.props = {};
+  page.docs.tick(cx);
+  assert.deepEqual(focused, ["page"]);
+  assert.ok(page.docs.search.open);
+  assert.deepEqual(
+    kept().drafts.map((d) => d.text),
+    ["half a thought"],
+  );
+});
 
 test("the button on a pair enlarges both pictures over the window and Escape leaves the page in place", async () => {
   const page = await pair(),
