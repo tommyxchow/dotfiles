@@ -8,7 +8,6 @@ import { requestOwners } from "./shared/asked-now.js";
 import { fileOf, linkName } from "./shared/activity-view.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { workingInCloud } from "./shared/cloud-row.js";
-import { DOZES } from "./shared/figure.js";
 import { daysAgo } from "./shared/format.js";
 import { called, isHq } from "./shared/hq.js";
 import { STALE_MS } from "./shared/home-data.js";
@@ -159,33 +158,19 @@ export const knownIn = (docs) => (link) => {
 // The sidebar keeps a session between turns in atWork, even while it's waiting. Keep both facts still under the pointer.
 export function atWorkIn({ needs, work = null, crew = null, inCloud = [], rest, scope = "" }) {
   const stopped = [];
-  function note(address, state, recent = false) {
-    if (state === "error" || state === "blocked") stopped.push([address, "blocked"]);
-    else if (state === "waiting") stopped.push([address, recent ? "pausing" : "waiting"]);
-    else if (state === "idle" || state === "done") stopped.push([address, recent ? "resting" : "waits"]);
-    else if (state === "shipped" || state === "wrong") stopped.push([address, "waits"]);
-  }
   const now = Date.now(),
     fresh = needs && !needs.stale && (needs.at == null || now - needs.at < STALE_MS),
     agents = work?.agents ?? crew?.all ?? [],
     cloud = work?.cloud ?? inCloud,
     sessions = requestOwners(agents, cloud, fresh ? needs.alone : []);
   for (const { agent, its, row, address } of sessions.choices) {
-    // Even after a namesake closes, its name stays in atWork between turns.
-    if (row) {
-      note(
-        `cloud:${row.id}`,
-        row.stands ?? (workingInCloud(row, now) ? "working" : "idle"),
-        row.stands === "waiting" && now - row.note?.at < DOZES,
-      );
-      continue;
-    }
-    // Nods knows when a wait ends its grace period. A terminal can get ahead of its row.
-    const fromRow = Boolean(agent?.state && agent.state !== "working"),
-      state = fromRow ? agent.state : shownStatus(its),
-      since = fromRow ? agent.since : its?.status_ms,
-      recent = state === "waiting" && fromRow && agent.sleeps != null ? !agent.sleeps : !since || now - since < DOZES;
-    note(address, state, recent);
+    const key = row ? `cloud:${row.id}` : address,
+      terminal = its && shownStatus(its),
+      state = row?.stands ?? agent?.state;
+    if ([state, terminal].some((one) => one === "blocked" || one === "error")) stopped.push([key, "blocked"]);
+    else if (state === "waiting" || terminal === "waiting") stopped.push([key, "waiting"]);
+    // A cloud row with no current status or sign of life can't borrow another project's active name.
+    else if (row && !state && !workingInCloud(row, now)) stopped.push([key, "waits"]);
   }
   // The loading timeout can hide the sidebar's cards before it has sent its first list of active names.
   const staleReport = Boolean(needs && !needs.neverReported && !fresh),
@@ -213,11 +198,10 @@ export function placeIn(ask, work, now) {
     session = !owner.by && active ? sessions?.hq : sessions?.of(owner),
     state = stuck?.get(session?.row ? `cloud:${session.row.id}` : session?.address);
   // Until the sidebar reports, keep the log's group. An empty list is an answer.
-  if (!atWork && !work.stale && state !== "blocked") return "working";
-  if (state === "pausing") return active ? "pausing" : "waiting";
-  if (state === "resting" && active && owner.by) return "working";
-  if (state === "resting" || state === "waits") return checking ? "check" : "waits";
-  if (state) return state;
+  if (state === "blocked") return "blocked";
+  if (!atWork && !work.stale) return "working";
+  if (state === "waiting") return active ? "pausing" : "waiting";
+  if (state === "waits") return checking ? "check" : "waits";
   if (active && session !== null) return "working";
   if (checking) return "check";
   return atWork ? "waits" : "unknown";

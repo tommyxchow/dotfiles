@@ -5036,7 +5036,7 @@ const inTwo = (only) =>
 test("shop, billing and All keep their own requests and counts in both views", async () => {
   const page = await mod({
     ...shared(
-      { ...CLEAR, atWork: ["nav", "export"] },
+      { ...CLEAR, atWork: ["nav"] },
       work([agent("nav", "working"), agent("export", "waiting", { sleeps: true })]),
       projects(["shop", "billing"]),
     ),
@@ -5732,16 +5732,17 @@ test("under a pointer, one you just answered has no red count left, and letting 
 });
 
 test("a cloud request needing your answer is separate from one waiting on a job", async () => {
-  for (const [stands, note, group, heading] of [
-    ["blocked", "Waiting for your answer", "needs-you", "Needs you1"],
-    ["waiting", "Waiting for a job to finish", "waiting", "Waiting1"],
+  for (const [stands, atWork, note, group, heading] of [
+    ["blocked", ["fix totals"], "Waiting for your answer", "needs-you", "Needs you1"],
+    ["waiting", ["fix totals"], "Waiting for a job to finish", "working", "Working1"],
+    ["waiting", [], "Waiting for a job to finish", "waiting", "Waiting1"],
   ]) {
     const cloud = [{ id: "c1", name: "Fix totals", stands, repo: { repo: "billing" } }],
       page = await mod({
-        ...shared({ ...CLEAR, atWork: ["fix totals"] }, { ...work(), cloud }, projects(["shop", "billing"], "billing")),
+        ...shared({ ...CLEAR, atWork }, { ...work(), cloud }, projects(["shop", "billing"], "billing")),
         asked: [want(1, "working", HOUR, { by: "fix totals", project: "billing" })],
       });
-    assert.equal(page.at("asked-group-working"), null);
+    if (group !== "working") assert.equal(page.at("asked-group-working"), null);
     assert.equal(text(page.at(`asked-group-${group}`)), heading);
     assert.ok(text(page.at("asked-1")).includes(note));
     page.click("asked-as-board");

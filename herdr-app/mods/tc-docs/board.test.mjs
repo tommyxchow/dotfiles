@@ -413,7 +413,7 @@ test("a shut card says that there's a note you haven't sent", async () => {
   });
   assert.match(text(page.at("asked-1")), /Unsent note: Ask them first/);
 });
-test("a pause stays in Working until the sidebar puts the session to sleep", async () => {
+test("a pause stays in Working until the sidebar drops the name after five minutes", async () => {
   const { Picks } = await loadMod("tc-side/picks.js"),
     { Nods } = await loadMod("tc-side/nods.js"),
     { atWorkIn, groupOf, placeIn } = await loadMod("tc-docs/asked-one.js"),
@@ -440,15 +440,101 @@ test("a pause stays in Working until the sidebar puts the session to sleep", asy
   }
 });
 
+test("the sidebar's active name keeps each nonblocked state in Working", async () => {
+  const at = Date.now(),
+    { atWorkIn, groupOf, placeIn } = await loadMod("tc-docs/asked-one.js"),
+    ask = want(1, "working", 600_000, { by: "Nav" }),
+    terminal = {
+      address: "a",
+      name: "Nav",
+      state: "live",
+      created_ms: at - HOUR,
+      labels: {},
+      program: { agent: true },
+    };
+  await mod([ask], { terminals: [terminal] });
+  const group = (state) => {
+    terminal.status = ["idle", "done"].includes(state) ? state : "working";
+    const agent = { address: "a", name: "Nav", state, since: at - 1000, sleeps: false },
+      work = atWorkIn({ needs: { at, atWork: ["nav"] }, work: { agents: [agent] } });
+    return groupOf(placeIn(ask, work, at));
+  };
+  assert.deepEqual(
+    Object.fromEntries(
+      ["working", "idle", "done", "waiting", "shipped", "wrong", "blocked"].map((state) => [state, group(state)]),
+    ),
+    {
+      working: "working",
+      idle: "working",
+      done: "working",
+      waiting: "working",
+      shipped: "working",
+      wrong: "working",
+      blocked: "needs-you",
+    },
+  );
+});
+
+test("a shell wait after a ten-minute turn stays in Working before and after its row catches up", async () => {
+  const at = Date.now(),
+    { shownStatus } = await loadMod("../shared/waiting.js"),
+    { Picks } = await loadMod("tc-side/picks.js"),
+    { atWorkIn, groupOf, placeIn } = await loadMod("tc-docs/asked-one.js"),
+    ask = want(1, "working", 600_000, { by: "Nav" }),
+    terminal = {
+      address: "a",
+      name: "Nav",
+      state: "live",
+      status: "working",
+      status_ms: at - 600_000,
+      created_ms: at - HOUR,
+      labels: {},
+      program: { agent: true },
+      report: { app: "claude-code", state: "done" },
+      records: { b1: { state: "working", app: "claude-code", title: "bun test" } },
+    };
+  await mod([ask], { terminals: [terminal] });
+  assert.equal(shownStatus(terminal), "waiting");
+  const picks = new Picks();
+  for (const [state, elapsed] of [
+    ["working", 0],
+    ["waiting", 1000],
+    ["waiting", 300_000],
+  ]) {
+    picks.sees(at + elapsed);
+    const agent = { address: "a", name: "Nav", state, since: at, sleeps: elapsed >= 300_000 },
+      work = atWorkIn({ needs: { at, atWork: picks.atWork }, work: { agents: [agent] } });
+    assert.ok(picks.atWork.includes("nav"));
+    assert.equal(groupOf(placeIn(ask, work, at + elapsed)), "working", `${state} at ${elapsed}`);
+  }
+});
+
+test("a cloud pause follows atWork even when its last note is old", async () => {
+  const at = Date.now(),
+    { atWorkIn, groupOf, placeIn } = await loadMod("tc-docs/asked-one.js"),
+    ask = want(1, "working", 600_000, { by: "Nav" }),
+    row = { id: "c", name: "Nav", repo: { repo: "x" }, started: at - HOUR };
+  await mod([ask]);
+  for (const change of [
+    { stands: "idle", state: "idle", since: at - 1000, seen: at - 1000 },
+    ...[1000, 360_000].map((age) => ({ stands: "waiting", note: { at: at - age, step: "review", waits: true } })),
+  ]) {
+    const group = (atWork) =>
+      groupOf(placeIn(ask, atWorkIn({ needs: { at, atWork }, work: { cloud: [{ ...row, ...change }] } }), at));
+    assert.equal(group(["nav"]), "working", change.stands);
+    assert.equal(group([]), change.stands === "idle" ? "next" : "waiting");
+  }
+});
+
 test("the board keeps a brief pause in Working and still shows what a session waits for", async () => {
   const agent = { name: "nav", address: "nav", state: "blocked", steps: [] },
     page = await mod([want(1, "working", HOUR, { by: "nav" }), want(2, "working", HOUR, { by: "pay" })]),
     { requestsAs } = await loadMod("tc-docs/asked-board.js"),
-    says = (state, sleeps = false) => {
+    says = (state, atWork = ["nav", "pay"]) => {
       const view = {
         ...page.it,
-        needs: { atWork: ["nav", "pay"] },
-        crew: { all: [{ ...agent, state, sleeps }] },
+        needs: { atWork },
+        crew: { all: [{ ...agent, state }] },
         requests: page.held.list,
         held: { asks: null },
       };
@@ -459,7 +545,7 @@ test("the board keeps a brief pause in Working and still shows what a session wa
   assert.deepEqual(says("blocked"), [["needs-you", "blocked", false], active]);
   assert.deepEqual(says("idle"), [active, active]);
   assert.deepEqual(says("waiting"), [["working", "waiting", true], active]);
-  assert.deepEqual(says("waiting", true), [["waiting", "waiting", true], active]);
+  assert.deepEqual(says("waiting", ["pay"]), [["waiting", "waiting", true], active]);
   assert.deepEqual(says("done"), [active, active]);
   assert.deepEqual(says("working"), [active, active]);
 });
@@ -668,6 +754,7 @@ test("a blocked namesake stays blocked before its sidebar row arrives", async ()
       },
     );
   assert.deepEqual(cards(page, "working"), ["asked-1"]);
+  assert.deepEqual(cards(page, "needs-you"), ["asked-2"]);
   assert.match(text(page.at("asked-2")), /Waiting for your answer/);
 });
 
@@ -685,8 +772,8 @@ test("a closed namesake's grace period can't restart stale cloud work or a block
       ["blocked", /Waiting for your answer/],
       ["error", /Waiting for your answer/],
       ["waiting", /Waiting for a job/],
-      ["idle", /Waiting its turn/],
-      ["done", /Waiting its turn/],
+      ["idle", null],
+      ["done", null],
     ].map(([status, why]) => [
       [{ ...blocked, status, status_ms: at - HOUR }],
       [],
@@ -702,7 +789,8 @@ test("a closed namesake's grace period can't restart stale cloud work or a block
         [WORK]: { at, agents, cloud, loose: [] },
       },
     });
-    assert.match(text(page.at("asked-1")), reason);
+    if (reason) assert.match(text(page.at("asked-1")), reason);
+    else assert.deepEqual(columns(page), ["Working1"], "an old terminal timestamp can't override atWork");
     assert.doesNotMatch(text(page.at("asked-1")), /Review/);
   }
 });
@@ -881,20 +969,28 @@ test("only this computer's labeled HQ owns a check or an HQ shortcut", async () 
   }
 });
 
-test("an unnamed request follows HQ when it stops, even during the sidebar grace period", async () => {
-  for (const [status, column, note] of [
-    ["idle", "Not started1", "Waiting its turn"],
-    ["blocked", "Needs you1", "Waiting for your answer"],
-  ]) {
-    const page = await mod([want(1, "working", 1000, { by: "" })], {
-      terminals: [
-        { name: "hq", address: "t7", state: "live", labels: { "tc.agent": "hq" }, program: { agent: true }, status },
-      ],
-    });
-    assert.deepEqual(columns(page), [column]);
-    assert.ok(text(page.at("asked-1")).includes(note));
+test("an unnamed request stays with HQ between turns, but moves when HQ needs you", async () => {
+  for (const status of ["idle", "blocked"]) {
+    const page = await mod(
+      ["", "hq"].map((by, i) => want(i + 1, "working", 600_000, { by })),
+      {
+        terminals: [
+          {
+            name: "HQ",
+            address: "t7",
+            state: "live",
+            labels: { "tc.agent": "hq" },
+            program: { agent: true },
+            status,
+            status_ms: Date.now() - 1000,
+          },
+        ],
+      },
+    );
+    assert.deepEqual(columns(page), [status === "idle" ? "Working2" : "Needs you2"]);
+    assert.equal(text(page.at("asked-1")).includes("Waiting for your answer"), status === "blocked");
     page.click("asked-1");
-    assert.ok(text(page.at("asked-1")).includes(note));
+    assert.equal(text(page.at("asked-1")).includes("Waiting for your answer"), status === "blocked");
   }
 });
 
