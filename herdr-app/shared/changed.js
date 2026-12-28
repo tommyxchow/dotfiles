@@ -11,12 +11,14 @@ import { fileOf, linkTo, LINK_PAD } from "./activity-view.js";
 import { imageCopier } from "./doc-images.js";
 import { savedIn, drawnFrom } from "./spot.js";
 import { fitted, drawn, opens } from "./saved-picture.js";
-import { LINE_TALL, TEXT, lookOf, raised, textStyle } from "./look.js";
+import { LINE_TALL, TEXT, RAIL_W, lookOf, raised, textStyle } from "./look.js";
+import { railWidth } from "./sidebar.js";
 import { tipOn } from "./tip.js";
 
 export const CHANGED = "tc.changed",
   SEEN = "tc.changed.seen";
-const HIT = 24;
+const HIT = 24,
+  RAIL_HIT = 12;
 // The dot on what's new, wherever one is.
 export const NEW = 8;
 export const unreadDot = (t) => div().size(NEW).flex_none().rounded_full().bg(t.unread);
@@ -176,7 +178,7 @@ export function changedDot(
   };
   const trigger = h_flex()
     .id(id)
-    .size(rail ? 12 : HIT)
+    .size(rail ? RAIL_HIT : HIT)
     .when(!rail, (e) => e.mx((NEW - HIT) / 2))
     .flex_none()
     .items_center()
@@ -194,6 +196,10 @@ export function changedDot(
         changeCard(t, rows, current.pictures, (cx) => {
           list?.reset();
           toggle(false, cx);
+        }).when(rail, (card) => {
+          // Inbox joins its cell. The other lists start a gap beyond the rail.
+          const inset = part === "agents" ? (railWidth() - RAIL_W) / 2 : 0;
+          return card.ml(RAIL_HIT + inset + (part === "inbox" ? 0 : STEP));
         }),
       ),
     );
