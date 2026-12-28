@@ -36,6 +36,10 @@ export const named = (option) =>
       flat(option?.shows),
   );
 
+// What was picked, as "A: One list", or its letter alone where nothing names it.
+export const pickSays = (letter, option, id = "") =>
+  [`${id}${shownLetter(letter)}`, option && named(option)].filter(Boolean).join(": ");
+
 // An answer with a note and no pick, to a question that had choices, asks for another round of it. The
 // question waits on its agent then, and nothing was decided.
 export const isSentBack = (ask, answer) =>

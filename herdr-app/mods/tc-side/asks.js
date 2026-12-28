@@ -196,9 +196,14 @@ const TERMINAL = new RegExp(`^(- [^:]*?) \\(((?:${MACHINE}/)?${ID})\\)(?=[^:]*:)
 // "- **231.** agents-list (live now): what stands beside it? …" asks about a look that's already live with HQ's pick. That exact mark, right before
 // the line's first colon, is all that says so: "live now" anywhere else is only words. A doc has it at the end of the question's heading (shared/questions.js).
 const LIVE = /^(- [^:(]*?) *\(live now\)(?=:)/;
+// When it was asked, "- **487.** today-page, 12/28: …", which isn't what it asks.
+const ASKED = /^(- (?:\*\*)?\d+\.?(?:\*\*)?\.? [\w-]+), \d{1,2}\/\d{1,2}(?=:)/;
 // Keep a word like "(today)" with the question before looseOne strips date asides.
 const unmarked = (line) =>
-  line.replace(LIVE, "$1").replace(/^(- \**\d+\.?\** [\w-]+) (\([^()\s:]*[a-z][^()\s:]*\)): /i, "$1: $2 ");
+  line
+    .replace(LIVE, "$1")
+    .replace(ASKED, "$1")
+    .replace(/^(- \**\d+\.?\** [\w-]+) (\([^()\s:]*[a-z][^()\s:]*\)): /i, "$1: $2 ");
 
 // Whether a numbered line there isn't in a shape it knows, so a question may be missing from the list. So is one written
 // anywhere else on the board but Parked, which holds what waits on purpose, or with a word before its number, like

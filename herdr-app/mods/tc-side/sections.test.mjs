@@ -12516,6 +12516,35 @@ test("opening the ones you set aside shows them at once under the pointer, and c
 
 const LIVE = [14, 15].map((n) => `- **${n}.** fonts (live now): font ${n}? a (pick) serif / b sans.`);
 
+test("a choice that's a plain sentence is named by it, and a question without who asked it and when, in the Inbox and on Today", async (t) => {
+  localStorage.removeItem("inbox.decided");
+  const { row, write, press, side, over, later, cx } = await pointed(t),
+    { madeOn } = await loadMod("../shared/made-for-you.js");
+  over(false);
+  side.inbox.knows = true;
+  host.state.shared["tc.side.made"] = { all: {}, yours: 0, day: 0 };
+  await write(
+    "- **487.** today-page, 12/28 (live now): where does the headline go on Home? a (pick) over the chart, at the right / b across the top.",
+  );
+  for (let i = 0; i < 4; i++) {
+    later(1000);
+    row("inbox-list");
+    cx.frames?.();
+  }
+  press("section-decided");
+  const [ask] = side.inbox.answers().groups.flatMap(({ asks }) => asks);
+  assert.equal(ask.title, "Where does the headline go on Home?");
+  // As its doc has it: only its letter is in bold there.
+  for (const option of ask.options)
+    Object.assign(option, { why: `Over the chart, at the right, ${option.letter}. It stays quiet.`, label: "" });
+  side.inbox.sayRests();
+  assert.match(text(row("question-row-487")), /A: Over the chart, at the right, a(?!\.)/);
+  assert.deepEqual(
+    madeOn().made.map(({ title, says }) => [title, says]),
+    [["Where does the headline go on Home?", "A: Over the chart, at the right, a"]],
+  );
+});
+
 test("Decided has only its count by its name, and at its end how many were for you while it's folded, which goes before the count", async (t) => {
   localStorage.removeItem("inbox.decided");
   const { inbox } = (await pointed(t)).side,

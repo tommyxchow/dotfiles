@@ -143,7 +143,7 @@ import { STARTS } from "./shared/start-agent.js";
 import { isHeldUp, isLimited, shownStatus } from "./shared/waiting.js";
 import { appIcon, harnessIcon } from "./shared/app-icon.js";
 import { hasMark } from "./shared/program-mark.js";
-import { REASON_LINES, asName, capital, listOf, named, shownLetter } from "./shared/decision.js";
+import { REASON_LINES, asName, capital, listOf, named, pickSays, shownLetter } from "./shared/decision.js";
 import { SMALL_LETTER, letterAt, letterBox, optionRow } from "./shared/choice-letter.js";
 import { choiceRows, idBesideIcons } from "./shared/decided-view.js";
 import {
@@ -2987,7 +2987,7 @@ export class Inbox {
         return {
           id: ask.id,
           title: ask.title,
-          says: pick ? `${shownLetter(pick.letter)}: ${asName(pick.label)}` : "",
+          says: pick ? pickSays(pick.letter, pick) : "",
           path: ask.path ?? null,
           board: ask.boardKey ?? null,
           project: this.projectOf({ ask }) ?? null,
@@ -3745,17 +3745,16 @@ export class Inbox {
     else moves?.stays(folds); // Closed before it went.
     const owner = this.owner(ask.path, ask.who, ask.boardKey ? null : group.to.address);
     const task = owner.goal || this.titleOf(ask.path) || "";
-    const tag = `${ask.id ?? ""}${shownLetter(chosen)}`,
-      named = option?.label ? `${tag}: ${asName(option.label)}` : tag,
+    const picks = pickSays(chosen, option, ask.id ?? ""),
       note = answer.note?.trim().replace(/\s+/g, " ");
     // With choices to pick from, words alone can also be a question back.
     const wrote = ask.options.length ? "note" : "answer",
       changes = !went && !answer.sent && answering.stands(group, ask, answer); // With a change that hasn't gone.
-    const words = answer.pick ? named : answer.words || note,
+    const words = answer.pick ? picks : answer.words || note,
       done = Boolean(words) && !answer.sent && !answer.returned;
     const again = !answer.pick && !note && !answer.was && this.before(ask);
     // Shorter on a sidebar where the lead would leave the choice no room on its line.
-    const [picked, advised] = twoLines(`Recommended ${tag}: abcdef`, TEXT, room).rest
+    const [picked, advised] = twoLines(`Recommended ${ask.id ?? ""}${shownLetter(chosen)}: abcdef`, TEXT, room).rest
       ? ["Pick", "Rec"]
       : ["Your pick", "Recommended"];
     // One line, always as tall: what you said or what became of it, else what the task is for, and what's recommended only
@@ -3779,18 +3778,18 @@ export class Inbox {
               : again
                 ? `Asked again after you picked ${again.id}${shownLetter(again.pick)}${again.says ? `: ${again.says}` : ""}`
                 : answer.pick
-                  ? `${picked} ${named}${note ? `. ${note}` : ""}`
+                  ? `${picked} ${picks}${note ? `. ${note}` : ""}`
                   : note
                     ? `Your ${wrote}: ${note}`
                     : (this.leftWhy(ask) ?? "");
     // One that was decided for you says so, and what it was, where another says whose it is. Whoever asked is on its card.
     const isMade = Boolean(ask.live) && !aside && !state && !gone,
-      chose = option?.label ? `${shownLetter(chosen)}: ${asName(option.label)}` : shownLetter(chosen);
+      chose = pickSays(chosen, option);
     const says = gone
       ? "No longer asked"
       : isMade
         ? chose
-        : state || task || (open || !chosen ? "" : `${advised} ${named}`);
+        : state || task || (open || !chosen ? "" : `${advised} ${picks}`);
     const click = (cx) => {
       if (gone && can && !open) return;
       if (can) {

@@ -10,7 +10,7 @@ import { COLUMN, LINE, cardWords } from "./agent-card.js";
 import { harnessIcon } from "./app-icon.js";
 import { byText } from "./by-text.js";
 import { choiceRows, idBesideIcons } from "./decided-view.js";
-import { REASON_LINES, asName, capital, shownLetter } from "./decision.js";
+import { REASON_LINES, asName, capital, pickSays, shownLetter } from "./decision.js";
 import { called } from "./hq.js";
 import { withProject } from "./projects.js";
 import { SMALL_LETTER, letterAt, letterBox } from "./choice-letter.js";
@@ -434,7 +434,7 @@ export function askLine(t, { id, title, options = [] }, column, words) {
         .children(
           [
             words("question", title),
-            pick?.label && words("pick", `Recommended ${shownLetter(pick.letter)}: ${asName(pick.label)}`, t.muted),
+            pick && words("pick", `Recommended ${pickSays(pick.letter, pick)}`, t.muted),
           ].filter(Boolean),
         ),
     );
