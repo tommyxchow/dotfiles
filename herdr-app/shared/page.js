@@ -950,6 +950,7 @@ const newDot = (t, id, says, top, big) =>
 //   `newSince` is what resting on the blue dot before it says, which is there where all of its section is new
 // - `linkSays(url)` is what a link's tooltip says, and `dead` the links that are known to lead nowhere (dead-links.js)
 // - `was(boxes, tall)` gives what stands beside its words, once it's known where the marks are, and its `over` is as softMarks has it
+// - `ground` is what it all stands on, as a solid color, where that isn't the page: the corners of code and tables are painted over with it
 // - `crossed` is the resting opacity of a removed block. Only a heading needs its own strike added here.
 // - `onSelect(selection, cx)` hears what's selected in its text, or null once nothing is. Only a page that has it draws quote marks curly,
 //   since it's how a copy gets the doc's own (quotes.js). `picks` hears the same on any other page
@@ -984,6 +985,7 @@ export function drawPiece(
     dead = null,
     was = null,
     crossed = 0,
+    ground = t.background,
   },
 ) {
   const block = blocks[index],
@@ -993,7 +995,7 @@ export function drawPiece(
     drawnAs = onSelect ? neat : heldWords;
   const behind = (top, bottom, at) => (e) =>
       fresh ? freshFill(t, fresh, top, bottom, { column: width, ...at })(e) : e,
-    page = fresh ? lookOf(t).marks.pane : t.background;
+    page = fresh ? lookOf(t).marks.pane : ground;
   if (block.kind === "front")
     return div()
       .w(width)

@@ -2134,6 +2134,7 @@ export class ActivityPage {
           pressPicture: docs.pressPicture,
           away: docs.away === `${doc.key}|${i}`,
           framed: (el, picture) => docs.framed(t, el, picture, doc),
+          ground: seenOver(t.background, t.hover), // An open entry's own fill.
         },
       ),
     );

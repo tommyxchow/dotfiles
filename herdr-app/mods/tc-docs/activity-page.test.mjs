@@ -20,7 +20,7 @@ import {
   saidNow,
 } from "../../test/fake-host.mjs";
 import { textPx } from "../../shared/lines.js";
-import { dress } from "../../shared/look.js";
+import { dress, seenOver } from "../../shared/look.js";
 import { looseIn } from "../../test/loose-ends.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
@@ -391,6 +391,31 @@ test("a short report is already under its heading, selectable and without a repe
   assert.equal(page.at("entry-b-box") && text(page.at("entry-b-box")), "Work b12:01pm");
   await page.click("entry-c");
   assert.equal(box(), "Work c12:02pmin app");
+});
+
+test("the corners of code and a table in an open report are the color it stands on, and not the page's", async () => {
+  const page = await open(SOME, { width: 700 });
+  writeFileSync(
+    join(page.home, ".local/state/activity/reports/2026-12-19-c.md"),
+    "It works.\n\n```\nnpm test\n```\n\n| a | b |\n|-|-|\n| 1 | 2 |",
+  );
+  page.docs.showPage("activity", page.cx);
+  await page.click("entry-c");
+  const { window } = globalThis,
+    { paint_path } = window,
+    t = dress(theme()),
+    fills = [];
+  try {
+    window.paint_path = (path, fill) => {
+      fills.push(fill);
+      return paint_path.call(window, path, fill);
+    };
+    page.draw();
+  } finally {
+    window.paint_path = paint_path;
+  }
+  const many = (color) => fills.filter((fill) => fill === color).length;
+  assert.deepEqual([many(seenOver(t.background, t.hover)), many(t.background)], [8, 0]);
 });
 
 test("a long report unfolds below the same summary, then folds without leaving the row", async () => {

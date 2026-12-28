@@ -467,6 +467,15 @@ function build(home) {
       links: ["https://example.com/shop/commit/50ab30c7f417ed"],
     },
     {
+      id: "y3",
+      at: when.toISOString(),
+      kind: "shipped",
+      title: "Every invoice exports now",
+      by: "export-check",
+      repo: "shop",
+      report: `${when.toISOString().slice(0, 10)}-y3.md`, // Alone in its story, or its report doesn't show. With what has corners of its own in it.
+    },
+    {
       id: "y2",
       at: when.toISOString(),
       kind: "decided",
@@ -485,6 +494,10 @@ function build(home) {
       ],
     },
   ]);
+  put(
+    join(home, `.local/state/activity/reports/${when.toISOString().slice(0, 10)}-y3.md`),
+    "Every invoice exports now.\n\n```\nbun test\n12 pass\n```\n\n| Invoices | Sent |\n|-|-|\n| Paid | 6 |\n| Open | 2 |\n",
+  );
   requested(home, when);
   const repo = join(home, "Developer/shop");
   const git = (...args) =>
@@ -831,6 +844,7 @@ function addFew(home) {
   // One request, and nothing finished today.
   const log = join(home, ".local/state/activity");
   for (const name of readdirSync(log)) {
+    if (name === "reports") continue; // The folder of them.
     const kept = readFileSync(join(log, name), "utf8")
       .split("\n")
       .filter((line) => !line.includes('"ask-') || line.includes('"ask-6"'));
