@@ -8420,6 +8420,7 @@ test("a send to HQ under way before Docs reads its doc holds the doc too, so Doc
   for (const id of ["question-row-10", "choice-10-b", "send-10"]) click(row(id), cx);
   const { sendUnderWay } = await loadMod("../shared/doc-answers.js");
   assert.ok(sendUnderWay({ key: asking().key }), "Docs sees the send under way");
+  await settle(); // It looks up whose chat it is first.
   finish({ code: 1, stdout: "", stderr: "no such terminal" });
   await settle();
   assert.ok(!sendUnderWay({ key: asking().key }), "and lets go of the doc when it fails");
