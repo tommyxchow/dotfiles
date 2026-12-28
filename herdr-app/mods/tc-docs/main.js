@@ -7941,7 +7941,7 @@ export default class Docs extends View {
             }
           : null;
       const hits = this.found(t, doc, i + 1),
-        hears = this.selects(doc, HEAD.tldr(i), moved);
+        hears = this.selects(doc, HEAD.tldr(i), (at) => at + moved);
       const marks = [
         ...this.marksOf(t, i, as && { woven, isOver: !woven }),
         ...(woven ? hits.map(([from, to, ...how]) => [woven.to(from), woven.toEnd(to), ...how]) : hits),
@@ -8544,7 +8544,7 @@ export default class Docs extends View {
         onLink,
       });
     const code = block.kind === "code" ? this.codeAt(doc, index) : null,
-      selects = this.selects(doc, index + 1);
+      selects = this.selects(doc, index + 1, range?.source);
     // One with old words in it is drawn between the same two, so the space around it stays.
     const [blocks, at] =
       woven || range
@@ -8720,7 +8720,7 @@ export default class Docs extends View {
   }
 
   // What's selected in one piece of the doc. A sweep over several is one selection in each.
-  selects(doc, piece, offset = 0) {
+  selects(doc, piece, source = (at) => at) {
     return (found, cx) => {
       const was = this.picked?.hash === doc.hash && !(this.picked.gone && found) ? this.picked : null,
         parts = new Map(was?.parts),
@@ -8735,7 +8735,7 @@ export default class Docs extends View {
       else parts.delete(piece);
       if (found?.isOld) {
         const range = found.range;
-        olds.set(piece, range && { start: range.start + offset, end: range.end + offset });
+        olds.set(piece, range && { start: source(range.start), end: source(range.end) });
       } else olds.delete(piece);
       // The pointer can be on the button already, as it is for a select all, and then nothing says so again.
       this.picked = parts.size
