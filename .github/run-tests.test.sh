@@ -50,18 +50,40 @@ ends() {
   echo 'import test from "node:test"; test("still runs", () => {});' >a/other.test.mjs
   cat >a/child.test.mjs <<'EOF'
 import { spawn } from "node:child_process";
+// Escape the shell's final process-group kill so only the file timeout can stop us.
 spawn(process.execPath, ["-e", `
   const fs = require("node:fs");
   setInterval(() => fs.existsSync("running") ? fs.writeFileSync("alive", "") : process.exit(), 100);
-`], { stdio: "ignore" });
+`], { stdio: "ignore", detached: true, windowsHide: true });
+EOF
+  # Run before the reporter's spawn listener arms the three-second timer. The child
+  # writes from another process, so it can signal even while the runner waits.
+  cat >ready.mjs <<'EOF'
+import { subscribe } from "node:diagnostics_channel";
+import { existsSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
+subscribe("child_process", ({ process: file }) => {
+  file.prependOnceListener("spawn", () => {
+    if (basename(file.spawnargs.at(-1)) !== "child.test.mjs") return;
+    const deadline = Date.now() + 20000;
+    const wait = new Int32Array(new SharedArrayBuffer(4));
+    while (!existsSync("alive") && Date.now() < deadline) Atomics.wait(wait, 0, 0, 25);
+    if (existsSync("alive")) writeFileSync("ready", "");
+  });
+});
 EOF
   git add a
-  out=$(NODE_FILE_LIMIT=3 NODE_LIMIT=60 bash "$run" node) && fail "a file that hangs fails its part"
+  out=$(NODE_OPTIONS=--require=./ready.mjs NODE_FILE_LIMIT=3 NODE_LIMIT=60 bash "$run" node) && fail "a file that hangs fails its part"
   for file in spins child; do
     grep -Fxq "::error::a/$file.test.mjs hung: stopped after 3s" <<<"$out" || fail "the file limit names $file"
   done
   ! grep -q 'the Node tests hung' <<<"$out" && grep -q 'still runs (' <<<"$out" || fail "other files finish before the group limit"
-  ends || fail "the hung file's child ends too"
+  if [ ! -e ready ]; then
+    rm -f running
+    fail "the hung file's child didn't signal startup in time"
+  else
+    ends || fail "the hung file's child kept running after the file stopped"
+  fi
   grep -F '::error::a/spins.test.mjs hung:' <<<"$out" | sed 's/^::error::/Expected timeout: /'
 
   # Run just the spinner so even on a one-worker Mac it has started when the group runs out of time.
