@@ -3706,6 +3706,15 @@ test("one opened from the search opens its group only as far as it, and the page
   assert.equal(list.aim, null);
 });
 
+test("a request opened on Home closes the picture covering it", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), asked: [want(7, "next")] });
+  page.docs.openImage({ path: "docs-images/a.png", size: { width: 800, height: 600 } });
+  assert.ok(page.docs.zoomed);
+  page.docs.runCommand("request=7", page.cx);
+  assert.equal(page.docs.zoomed, null);
+  assert.ok(page.at("asked-7"));
+});
+
 test("a settled jump gives the page back to normal scroll anchoring", async () => {
   const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next")] });
   const due = [];

@@ -2525,6 +2525,7 @@ export default class Docs extends View {
   // One of your requests, unfolded on Home, with the page at it at once: a slide would pass hundreds of others.
   openAsk(number, cx, asked = null) {
     if (this.here() === HOME) {
+      this.closeImage();
       this.rememberHome(this.past);
       this.future = [];
     } else this.showPage(HOME, cx);
