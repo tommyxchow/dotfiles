@@ -270,7 +270,7 @@ function card(
   view,
   width,
   tall,
-  { over, own: task, who, inFolder, isNamed, title, picture, room, words, lines, timed },
+  { over, own: task, who, inFolder, isNamed, title, picture, room, words, lines, timed, isSaid },
 ) {
   const { box, card: fill, cardOver, cardPress } = lookOf(t),
     now = Date.now();
@@ -318,11 +318,15 @@ function card(
         )
         // The step it stands on has its mark, and one agent has one ring.
         .children([steps ? null : stateMark(t, state)].filter(Boolean))
-        .child(
-          div()
-            .flex_none()
-            .text_color(stateWords(t, state, t.muted))
-            .child(stateName(state)),
+        .children(
+          isSaid
+            ? []
+            : [
+                div()
+                  .flex_none()
+                  .text_color(stateWords(t, state, t.muted))
+                  .child(stateName(state)),
+              ],
         )
         .when(Boolean(since), (e) => e.child(div().flex_none().text_color(lookOf(t).faint).child(since))),
     )
@@ -477,8 +481,11 @@ function grids(t, view, sections) {
   const over = Math.floor(at.main - AGENT_GAP * (across - 1) - width * across), // Zoomed, a page is part of a px wider.
     wides = groups.flatMap((group) => group.map((_, i) => width + (i % across < over ? 1 : 0)));
   reads(view, shown);
-  const laid = sections.flatMap(({ agents, name }) =>
-    agents.map((agent) => laidOut(t, agent, view, width, Boolean(name))),
+  const laid = sections.flatMap(({ id, agents, name }) =>
+    agents.map((agent) => ({
+      ...laidOut(t, agent, view, width, Boolean(name)),
+      isSaid: !name && stateName(agent.state) === stateName(id), // The heading over it says how it stands (Tommy, 12/28).
+    })),
   );
   // Each card is as tall as its row, and a row is only of its own group.
   const tall = groups.flatMap((group, nth) => {

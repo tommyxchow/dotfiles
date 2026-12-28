@@ -2720,6 +2720,17 @@ test("under a moving pointer no agent's card or row moves on either page when on
   }
 });
 
+test("a card leaves out how its agent stands where the heading over it says that, and says it where it doesn't", async () => {
+  const it = await mod({
+      page: "agents",
+      ...shared(CLEAR, work([agent("works", "working"), agent("ended", "done", { group: "working" })])),
+    }),
+    says = (id) => text(it.at(`face-${id}`));
+  localStorage.setItem("agents.view", "cards");
+  assert.doesNotMatch(says("works"), /Working/);
+  assert.match(says("ended"), /Finished/, "it keeps its place under Working for a while");
+});
+
 test("the Agents page has every agent under a heading by how it stands, in the sidebar's order, also with only one group", async () => {
   // Shipped is what its work came to, and one whose helper needs you says so by its group alone.
   const all = [
@@ -6837,11 +6848,12 @@ test("an idle worker under Finished agrees with the count, apart from real waits
   for (const view of ["table", "steps", "cards"]) {
     page.click(`agents-view-${view}`);
     const row = (name) => text(page.at(`${view === "cards" ? "face" : "work"}-${name}`));
-    assert.match(row("report"), /Finished/, view);
+    // On a card the heading over it says it.
+    assert.match(view === "cards" ? text(page.at("group-done")) : row("report"), /Finished/, view);
     assert.doesNotMatch(row("report"), /Report.*Report|Waiting|Needs you/);
     assert.match(row("checks"), /Waiting for CI/);
     assert.match(row("permission"), /Needs (you|an answer)/);
-    assert.match(row("fresh"), /Nothing new/);
+    assert.match(view === "cards" ? text(page.at("group-idle")) : row("fresh"), /Nothing new/);
   }
 });
 

@@ -251,12 +251,12 @@ test("Activity has one day whole, with the day before a press away under it", as
   page.docs.showPage("activity", page.cx);
   const says = () => text(kids(page.at("activity-list"))[1]);
   assert.deepEqual(lines(page), ["Nothing yet today."], "no other day's work stands in for it");
-  assert.equal(says(), "ActivityDayWeekMonthTodayAllShippedDecidedWent wrongTo read");
+  assert.equal(says(), "ActivityDayWeekMonthTodayAllShippedDecidedWent wrong");
   page.ended();
   assert.equal(text(page.at("activity-earlier")), "YesterdayWork c", "and what yesterday was about");
   await page.click("activity-earlier");
   assert.deepEqual(lines(page), ["Work c12:02pmin app", "Work b12:01pm"], "all of it, and nothing of the day before");
-  assert.equal(says(), "ActivityDayWeekMonthYesterdayTodayAll2Shipped1Decided1Went wrongTo read");
+  assert.equal(says(), "ActivityDayWeekMonthYesterdayTodayAll2Shipped1Decided1Went wrong");
   await page.click("activity-kind-decided");
   assert.deepEqual(lines(page), ["Work b12:01pm"]);
   await page.click("activity-kind-decided");
@@ -279,7 +279,7 @@ test("the numbers over the page are what its day has of each kind, each thing on
   ]);
   page.docs.showPage("activity", page.cx);
   const says = () => text(kids(page.at("activity-list"))[1]);
-  assert.match(says(), /All4Shipped2DecidedWent wrongTo read$/, "one the day has none of has no number");
+  assert.match(says(), /All4Shipped2DecidedWent wrong$/, "one the day has none of has no number");
   assert.equal(lines(page).length, 4, "and All has two sessions' work on one change as two rows");
   await page.click("activity-kind-shipped");
   assert.equal(lines(page).length, 2, "as many rows as it says");
@@ -290,7 +290,7 @@ test("the numbers over the page are what its day has of each kind, each thing on
   assert.match(text(page.at("activity-earlier")), /1 went wrong$/);
   await page.click("activity-earlier");
   assert.deepEqual(lines(page), ["CI failed12:00pm"]);
-  assert.match(says(), /All1ShippedDecidedWent wrong1To read$/);
+  assert.match(says(), /All1ShippedDecidedWent wrong1$/);
   await page.click("activity-after");
   assert.deepEqual(lines(page), ["Nothing went wrong yesterday."]);
   await page.click("activity-kind-all");
@@ -2440,12 +2440,27 @@ test("a list of one kind opened from elsewhere is on the last day that has any",
   page.docs.showPage("activity", page.cx);
   page.docs.activity.showKind("wrong", page.cx);
   assert.deepEqual([shown(page), lines(page)], [longName(3), ["Work a12:00pm"]]);
-  page.docs.activity.showKind("read", page.cx);
+  page.docs.activity.showKind("decided", page.cx);
   assert.deepEqual(
     [shown(page), lines(page)],
-    ["Today", ["Nothing came to read today."]],
+    ["Today", ["Nothing was decided today."]],
     "and on today where none has",
   );
+});
+
+test("what came to read is in its day, and one who had picked only that sees the whole day", async () => {
+  const page = await open(
+    [
+      { id: "a", kind: "read", days: 0 },
+      { id: "b", days: 0 },
+    ],
+    { today: true },
+  );
+  page.docs.showPage("activity", page.cx);
+  page.docs.activity.showKind("read", page.cx);
+  assert.equal(page.docs.activity.kind, null);
+  assert.equal(localStorage.getItem("activity.kind"), "");
+  assert.equal(lines(page).length, 2);
 });
 
 test("a kind asked for before the page has read its log is on its last day once it has", async () => {

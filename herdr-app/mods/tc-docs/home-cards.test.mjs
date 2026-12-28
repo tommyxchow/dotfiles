@@ -114,7 +114,7 @@ test("a card says what its agent is for, what it's doing, what it finished and w
   await page.tick();
   assert.equal(
     text(page.at("face-nav")),
-    `navWorking${clock(since)}A calmer menuMoving the menuThe menu has a test12:33amBuild`,
+    `nav${clock(since)}A calmer menuMoving the menuThe menu has a test12:33amBuild`,
   );
 });
 
@@ -185,7 +185,8 @@ test("the latest report on a finished worker agrees with the face on Agents", as
     page = await home([worker]);
   t.after(() => globalThis.tcTold.by.delete(WORK));
   tell(WORK, { at: Date.now() + 1000, agents: [worker], loose: [] }, { quiet: true });
-  assert.match(text(page.at("face-reads")), /Finished/);
+  assert.match(text(page.at("group-done")), /Finished/);
+  assert.doesNotMatch(text(page.at("face-reads")), /Working|Waiting|Nothing new/);
   assert.match(text(page.opened("reads")), /Finished/);
 });
 

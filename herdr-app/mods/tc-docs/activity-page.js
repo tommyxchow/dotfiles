@@ -126,11 +126,13 @@ const DAYS = 7,
   MOST = 400;
 const MINUTE = 60_000;
 // What a day has of each kind, where it's only named, and what one with none of it says.
+// What came to read is in its day, with no button of its own, since Docs lists what's unread (Tommy, 12/28).
+const PICKS = KINDS.filter(({ id }) => id !== "read"),
+  pickable = (kind) => (PICKS.some(({ id }) => id === kind) ? kind : null);
 const SAYS = {
   shipped: { some: (n) => `${n} shipped`, none: "Nothing shipped" },
   decided: { some: (n) => `${n} decided`, none: "Nothing was decided" },
   wrong: { some: (n) => `${n} went wrong`, none: "Nothing went wrong" },
-  read: { some: (n) => count(n, "doc"), none: "Nothing came to read" },
 };
 // How many stories make a day busy enough to sort by place.
 const BUSY = 10;
@@ -297,7 +299,7 @@ export class ActivityPage {
     this.pointed = false; // Whether the pointer came onto the list and hasn't scrolled it since.
     this.wide = new Set(); // The places that show all their stories, each by its day.
     this.copy = new ChatCopy();
-    this.kind = localStorage.getItem("activity.kind") || null;
+    this.kind = pickable(localStorage.getItem("activity.kind"));
     this.opened = null; // The most recent one, for moving the page to another pane.
     this.reading = new Map(); // By entry, since a shipment or a filter can change which row contains it.
     this.glide = new Glide();
@@ -564,9 +566,9 @@ export class ActivityPage {
     };
   }
   pick(kind) {
-    this.kind = kind;
+    this.kind = pickable(kind);
     this.aim = null;
-    localStorage.setItem("activity.kind", kind ?? "");
+    localStorage.setItem("activity.kind", this.kind ?? "");
   }
 
   // A search covers every day kept, which are read as the first one starts.
@@ -954,7 +956,7 @@ export class ActivityPage {
       // Each number is how many rows its press shows, and one kind's are single entries.
       many = whole.length,
       // A day has every kind over it, also those it has nothing of, so they stand still as you go from day to day.
-      kinds = KINDS.filter(({ id }) =>
+      kinds = PICKS.filter(({ id }) =>
         searching ? found.some((kinds) => kinds[id].length) : this.log.entries.length > 0,
       ).map((kind) => [kind, found.reduce((sum, kinds) => sum + kinds[kind.id].length, 0)]);
     const kind = kinds.some(([one]) => one.id === this.kind) ? this.kind : null,
@@ -1144,7 +1146,7 @@ export class ActivityPage {
                   .flex_wrap()
                   .gap(6)
                   .pb(HEAD_UNDER)
-                  .children([44, 104, 92, 114, 86].map((wide) => block(t, wide, ROW, lookOf(t).corner))),
+                  .children([44, 104, 92, 114].map((wide) => block(t, wide, ROW, lookOf(t).corner))),
               ),
             )
             .children(
