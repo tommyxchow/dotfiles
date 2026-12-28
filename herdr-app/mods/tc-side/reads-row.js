@@ -16,6 +16,7 @@ import { lights } from "./shared/motion.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { here } from "./shared/projects.js";
 import { WAVED, WAVE_OFF, trade } from "./shared/row-end.js";
+import { nameWeight } from "./shared/names.js";
 import { tipOn } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { UNDO_MS } from "./shared/undo-time.js";
@@ -184,7 +185,13 @@ export class ReadsRow {
         el
           .h(LINES * LINE_PX + 12)
           .text_color(faint)
-          .child(v_flex().flex_1().min_w(0).child(line(title)).child(line("Won't show here again")))
+          .child(
+            v_flex()
+              .flex_1()
+              .min_w(0)
+              .child(nameWeight(line(title)))
+              .child(line("Won't show here again")),
+          )
           .child(textButton(`${id}-undo`, "Undo", t, (cx) => wave(false, cx)).my((LINES * LINE_PX - ROW) / 2)),
       );
     const row = el
@@ -203,7 +210,7 @@ export class ReadsRow {
           .child(
             h_flex()
               .gap(GAP)
-              .child(line(title).flex_1().min_w(0))
+              .child(nameWeight(line(title)).flex_1().min_w(0))
               // How long it takes gives its place to the way to wave it off while the pointer is here, so neither moves the title.
               .child(
                 trade(t, id, this.length(t, doc), {

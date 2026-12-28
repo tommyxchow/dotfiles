@@ -499,7 +499,7 @@ export default class Search extends View {
                   .child(
                     marks(item.title, room - ends, item.spots)
                       .when(more, (e) => e.text_color(on ? t.foreground : t.muted))
-                      .when(item.kind === "agent", (e) => taskWords(t, e)),
+                      .when(item.kind === "agent", (e) => taskWords(t, e, { alone: true })),
                   )
                   // It gives way before the name is cut.
                   .when(Boolean(note), (e) =>

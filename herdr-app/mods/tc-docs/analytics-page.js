@@ -801,6 +801,7 @@ export class AnalyticsPage {
               div()
                 .truncate()
                 .line_height("17px")
+                .map(textStyle.name)
                 .text_color(t.foreground)
                 .child(it.name)
                 .map(tipOn(t, `${id}-${i}-name`, it.name, { cut: TEXT })),

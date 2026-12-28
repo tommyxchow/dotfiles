@@ -167,9 +167,9 @@ const inside = (press) => (_e, cx) => {
 // The agents at work there, each a press from its session. As many as leave the name its room, and the rest as a number.
 const EACH = ICON + BESIDE, // An animal, with the room before it.
   NAME_LEAST = 90,
-  MEDIUM = 1.06; // How much wider the weight of a name is than the one it's measured in. Short of that a name shows as "s…".
+  SPARE = 1.06; // A name can come out this much wider than it measures. Short of that it shows as "s…".
 // What a name keeps whatever is beside it. Zoomed in, every animal can round up a pixel, which came off a short name.
-const nameLeast = (name) => Math.min(NAME_LEAST, Math.ceil(drawnPx(name, TEXT) * MEDIUM));
+const nameLeast = (name) => Math.min(NAME_LEAST, Math.ceil(drawnPx(name, TEXT) * SPARE));
 // Every name has the same room, so the dots after them stand in one column: as much as the longest takes, or the next while that would take an
 // agent, or its number, from another line. A longer name pushes only its own.
 function namesPx(shown, left) {
@@ -318,7 +318,7 @@ function lineOf(t, one, { at, strength, ci, left, names, isNarrow, view, scope }
             .truncate()
             .text_ellipsis_middle()
             .map(tipOn(t, `name-${id}`, name, { cut: TEXT }))
-            .map(textStyle.label)
+            .map(textStyle.row)
             .text_color(scope && !selected ? t.muted : t.foreground)
             .child(name),
         )
@@ -354,7 +354,7 @@ const quietLine = (t, quiet, scope) =>
               .px(4)
               .mx(-4)
               .rounded(lookOf(t).corner)
-              .when(Boolean(matches(one, scope)), (e) => e.bg(t.selected).text_color(t.foreground).map(textStyle.label))
+              .when(Boolean(matches(one, scope)), (e) => e.bg(t.selected).text_color(t.foreground))
               .when(Boolean(go), (e) =>
                 e.map(lightsWords(t, id)).on_click((_e, cx) => {
                   go(cx);

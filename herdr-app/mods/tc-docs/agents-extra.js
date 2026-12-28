@@ -83,7 +83,9 @@ export function cloudRows({ inCloud, usual }) {
             .gap(NAME_AT)
             .map(hidden ? tipOn(t, id, { title: name, under: hidden }) : tipOn(t, id, name, { cut: TEXT }))
             .child(rowAnimal(t, { ...agent.app, wears: agent.wears }, agent))
-            .child(taskWords(t, div().min_w(0).truncate(), { needs: agent.state === "blocked" }).child(name))
+            .child(
+              taskWords(t, div().min_w(0).truncate(), { needs: agent.state === "blocked", alone: true }).child(name),
+            )
             .when(Boolean(place), (el) =>
               el.child(
                 div()

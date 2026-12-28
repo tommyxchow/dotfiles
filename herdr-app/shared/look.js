@@ -53,6 +53,7 @@ const strong = (el) => el.font_semibold();
 export const textStyle = {
   detail: (el) => el.font_normal(),
   name: medium,
+  row: (el) => el.font_normal(), // The title of a one-line row (names.js).
   label: medium,
   button: medium,
   group: medium,

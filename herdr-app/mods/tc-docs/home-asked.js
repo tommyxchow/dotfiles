@@ -556,7 +556,7 @@ function drawn(whole, view, cx, rows = null) {
       // What its heading doesn't say.
       tail = [isYours && !project && placeOf(null), !isOpen && stood, isAway && "Put away"].filter(Boolean),
       ends = tail.reduce((sum, one) => sum + textPx(one, TEXT) + 8, atEdge),
-      own = (words - ends) / (now.isNew ? MEDIUM : 1),
+      own = words - ends,
       at = place === "blocked" || place === "working" ? place : "waiting";
     return {
       ...now,
@@ -596,10 +596,7 @@ function drawn(whole, view, cx, rows = null) {
         },
       );
     const titled = wordLines(ask.title, LEAD, own, WHOLE),
-      lines = [
-        ...titled.map((line) => drawnPx(line, LEAD) * (isNew ? MEDIUM : 1)),
-        ...todos.map((line) => drawnPx(line, LEAD)),
-      ];
+      lines = [...titled.map((line) => drawnPx(line, LEAD)), ...todos.map((line) => drawnPx(line, LEAD))];
     if (t === whole)
       sizes.push({
         lines,
@@ -615,7 +612,6 @@ function drawn(whole, view, cx, rows = null) {
         .line_height(`${LINE + 1}px`) // Odd, as LEAD_TALL is.
         .whitespace_nowrap()
         .text_size(LEAD)
-        .when(isNew, textStyle.name)
         .text_color(gone ? t.dim : came ? t.muted : t.foreground)
         .child(line),
     );

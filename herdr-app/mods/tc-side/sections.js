@@ -581,7 +581,7 @@ export class Sections {
                 .text_color(isReview(row) ? t.muted : hueOf(t, row)),
         ),
       )
-      .child(nameWords(t, (!clicked && plain) || row.name, loud, row.id).flex_1())
+      .child(nameWords(t, (!clicked && plain) || row.name, loud, row.id, true).flex_1())
       // Where there's no room for it, the mark's color and the card say it, and only what a click did takes the name's.
       .when(Boolean(says), (e) =>
         e.child(

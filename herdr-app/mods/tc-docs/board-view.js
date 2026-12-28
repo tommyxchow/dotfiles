@@ -47,7 +47,7 @@ import { LEAD } from "./home-style.js";
 // What a column can be marked as, each with the mark that state has everywhere (work-states.js), and how its cards stand out: what needs you is
 // the brightest thing on the board, and what's over is the quietest.
 export const MARKS = {
-  needs: { mark: "blocked", loud: true }, // On a brighter card, in bolder words, and what to do about it is in sight.
+  needs: { mark: "blocked", loud: true }, // On a brighter card, and what to do about it is in sight.
   working: { mark: "working" },
   waiting: { mark: "waiting" },
   next: { mark: "next" },
@@ -61,7 +61,7 @@ const SPOTS = { x: 12, top: 10, low: 8, titles: 3, line: 20, note: 20, foot: 20,
   NAMES = 36, // A column's name with the space over and under it.
   EDGE = 3, // How far in from its cards' edges that is, at both ends: it's the column's, and not in line with a card's words.
   OVER = 8, // From the board's heading to the board (`section` in home-parts.js).
-  MEDIUM = 1.06, // How much wider a new one's title is than the weight the lines are measured in.
+  MEDIUM = 1.06, // How much wider a column's name is than the weight it's measured in.
   SCROLLS = 16, // As many columns as your requests and another list have together.
   EMPTY = 60, // The place in a column with no cards, as tall as a card with one line and a time.
   FADE = 10, // Under a name that cards go by under.
@@ -297,8 +297,6 @@ const cornerPx = ({ link, picture = null, isNew = false, when, from }) =>
   (link || picture ? SPOTS.foot + 6 : 0) + (isNew ? NEW + 6 : 0) + whenPx({ when, from });
 // What you do about one is under it, with the corner beside it where nobody is on it.
 const BUTTON = 8 + ROW + 4;
-// The words of a title, which one that's new or needs you has bolder.
-const wordsFor = (words, isBold) => (isBold ? words / MEDIUM : words);
 // With nobody on it and nothing said of it, that corner would be a line of its own under the title. It shares the title's last one where that leaves
 // room, and it's in the same corner either way. `last` is how wide that line is.
 const isShared = (its, lines, last, words) =>
@@ -335,10 +333,9 @@ function drawCard(t, card, its, { mark, each, board, view }) {
     { loud = false, quiet: isOver = false } = MARKS[mark] ?? {},
     does = gone ? behind?.() : main?.(),
     link = does ? null : its.link, // It's where that goes.
-    isBold = isNew || loud,
     words = wordsIn(each),
     symbol = state ?? card.mark,
-    room = wordsFor(titleRoom(words, card), isBold),
+    room = titleRoom(words, card),
     all = board.linesOf(card.title, room),
     isCut = all.length > titles,
     folds = t.motion.folds.has(id),
@@ -362,10 +359,10 @@ function drawCard(t, card, its, { mark, each, board, view }) {
           hasStep: does,
         },
         all.length,
-        drawnPx(all.at(-1), LEAD) * (isBold ? MEDIUM : 1),
+        drawnPx(all.at(-1), LEAD),
         words,
       );
-  const titleLine = (line) => lineOf(line, LEAD).when(isBold, textStyle.label).text_color(ink);
+  const titleLine = (line) => lineOf(line, LEAD).text_color(ink);
   const title = (line, i) =>
     symbol
       ? h_flex()
@@ -611,7 +608,7 @@ function emptyLine(t, empty, room) {
 function columnOf(board, view, source, { id: own, name, mark, aside, cards, most = Infinity }, { each, rest }) {
   const id = `${source.id}-${own}`, // Two lists can both have a "done".
     words = wordsIn(each),
-    roomFor = (card) => wordsFor(titleRoom(words, card), card.isNews || MARKS[mark]?.loud),
+    roomFor = (card) => titleRoom(words, card),
     guess = (card) => {
       const room = roomFor(card),
         key = `${room} ${card.title}`,

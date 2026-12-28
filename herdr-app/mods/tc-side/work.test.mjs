@@ -1,4 +1,5 @@
 import "../../test/midday.mjs"; // First: no test here is under way as its day ends.
+import { lookOfWords } from "../../test/words-look.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -3324,4 +3325,28 @@ test("the card on what shipped shows the picture it read, also where another one
   const card = what.opened(theme(), log, 1);
   assert.equal(card.picture?.file, "/p/menu-before.png");
   assert.equal(what.pairOf(card.sides, theme())?.length, 2);
+});
+
+// Tommy, 12/28: "it looks like it has bolder font weights than the activity section".
+test("the titles of every list of one-line rows look the same", async () => {
+  const { row, side, cx } = await sidebar({
+      localStorageMore: { "prs.all": "true" },
+      prs: pulls(["fix: a button", "open"]),
+      folders: {
+        [hq.cwd.split("/").at(-1)]: { files: ["settings.json"], changed: 1, added: 3, removed: 1, loose: true },
+      },
+      log: [{ id: "a", kind: "shipped", at: Date.now() - 60_000, by: "nav", title: "The menu stays" }],
+    }),
+    drawn = side.render(cx),
+    looks = ["A button", "settings.json changed in hq", "The menu stays"].map((words) => [
+      words,
+      lookOfWords(drawn, words),
+    ]);
+  assert.ok(row("section-activity"));
+  for (const [words, look] of looks) {
+    assert.ok(look, `${words} is drawn`);
+    assert.equal(look.weight, "font_normal", words);
+    assert.equal(look.size, looks[0][1].size, words);
+    assert.equal(look.color ?? theme().foreground, theme().foreground, words);
+  }
 });

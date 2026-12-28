@@ -3262,7 +3262,7 @@ export class Inbox {
               .child(
                 h_flex()
                   .gap(8)
-                  .child(line(first).flex_1().min_w(0))
+                  .child(nameWeight(line(first)).flex_1().min_w(0))
                   .children(
                     doc
                       ? [

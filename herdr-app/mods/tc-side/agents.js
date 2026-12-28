@@ -61,7 +61,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { focused, machines, hc, run, setAgentOrder, settings, window } from "herdr";
 import { unheard } from "./shared/lists.js";
 import { inDraw, isDrawing, onceADraw, read, shared, spaces, terminals, write } from "./shared/one-read.js";
-import { nameRed, whoWords } from "./shared/names.js";
+import { nameRed, nameWeight, whoWords } from "./shared/names.js";
 import { goalOf } from "./work.js";
 import { dressedAs, isNameFirst, namesOf, wearsAt, whoIs } from "./shared/who.js";
 import { hasMark } from "./shared/program-mark.js";
@@ -1057,6 +1057,7 @@ export class AgentList {
                       div()
                         .min_w(0)
                         .truncate()
+                        .map(nameWeight)
                         .when(this.needsYou(k, status), (el) => el.text_color(nameRed(t)))
                         .child(called(name, address)),
                     )

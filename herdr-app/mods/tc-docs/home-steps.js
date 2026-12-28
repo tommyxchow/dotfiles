@@ -267,7 +267,7 @@ function failed(t, row, clicks, cards) {
             .truncate()
             .text_size(LEAD)
             .line_height(LEAD_TALL)
-            .map(textStyle.name)
+            .map(textStyle.row)
             .text_color(t.foreground)
             .child(row.name),
         )
@@ -351,7 +351,7 @@ function looseIn(t, { all, groups, at, clicks, cards, out }) {
               .map(tipOn(t, `loose-name-${row.id}`, row.name, { cut: LEAD }))
               .text_size(LEAD)
               .line_height(LEAD_TALL)
-              .map(textStyle.name)
+              .map(textStyle.row)
               .text_color(t.foreground)
               .child(row.name),
           )

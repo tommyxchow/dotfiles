@@ -1,5 +1,6 @@
 // Home and Agents, drawn whole through Docs.
 import "../../test/midday.mjs";
+import { lookOfWords } from "../../test/words-look.mjs";
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -8004,4 +8005,16 @@ test("another way to see the agents, or another project, comes in one frame, sin
   assert.notEqual(table, was);
   Object.assign(host.state.shared, projects(["shop", "billing"], "shop", { names: { nav: "shop" } }));
   assert.notEqual(as(), table);
+});
+
+test("on Home the titles of every list of one-line rows look the same", async () => {
+  const page = await mod(shared(CLEAR, { ...work([], [PR]), reviews: [review(1)] })),
+    looks = [
+      ["section-reviews", review(1).name],
+      ["section-loose", PR.name],
+    ].map(([id, words]) => [words, lookOfWords(page.at(id), words)]);
+  for (const [words, look] of looks) {
+    assert.ok(look, `${words} is drawn`);
+    assert.deepEqual(look, { ...looks[0][1], weight: "font_normal" }, words);
+  }
 });

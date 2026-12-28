@@ -23,7 +23,7 @@ import {
 } from "./shared/look.js";
 import { windowRoom } from "./shared/place.js";
 import { textPx } from "./shared/lines.js";
-import { nameRed, nameWeight } from "./shared/names.js";
+import { nameRed, nameWeight, rowWeight } from "./shared/names.js";
 import { LIT, NO_FILL, foldArrow, lights, shy } from "./shared/motion.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { spoken } from "./shared/titles.js";
@@ -105,9 +105,10 @@ export const line = (text) => div().h(LINE_PX).line_height(`${LINE_PX}px`).trunc
 // every other has one brightness (Tommy, 12/25: "maybe they should change color when they need my attention", in place of bold). As it turns, one
 // color fades over the other, which takes an `id`.
 const TURNED_MS = 2 * LIT.duration;
-export const nameWords = (t, words, needs = false, id = null) => {
+// `alone` is for a list of one-line rows.
+export const nameWords = (t, words, needs = false, id = null, alone = false) => {
   const its = (color) =>
-    nameWeight(div().h(LINE_PX).line_height(`${LINE_PX}px`).min_w(0).truncate())
+    (alone ? rowWeight : nameWeight)(div().h(LINE_PX).line_height(`${LINE_PX}px`).min_w(0).truncate())
       .text_color(color)
       .child(words);
   if (!id || !t.motion?.aside) return its(needs ? nameRed(t) : t.foreground);

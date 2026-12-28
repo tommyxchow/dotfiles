@@ -172,7 +172,7 @@ export function pickRow(
               line(pick.title)
                 .id(`${name}-title`)
                 .flex_1()
-                .map(textStyle.name)
+                .map(beside ? textStyle.row : textStyle.name)
                 .text_color(t.foreground)
                 .map(tipOn(t, `${name}-title`, pick.title, { cut: size })),
             )

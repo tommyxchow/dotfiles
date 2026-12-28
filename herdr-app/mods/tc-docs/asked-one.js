@@ -88,7 +88,7 @@ export const needsName = (needs) =>
 export const LINE = 20,
   BUTTONS_GAP = 8,
   WHOLE = Infinity, // As many lines as it takes.
-  MEDIUM = 1.06; // How much wider a new one's title is than the weight the lines are measured in.
+  MEDIUM = 1.06; // How much wider a button's word is than the weight it's measured in.
 // What you typed for one, once it's sent, and what's left of it where it can't be any more.
 const TYPED_MOST = 4,
   WAITS = "wrote, and it hasn't gone yet",

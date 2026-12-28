@@ -47,7 +47,7 @@ function drawn(t, { list, at, cards, clicks }) {
                 .truncate()
                 .text_size(LEAD)
                 .line_height(LEAD_TALL)
-                .map(textStyle.label)
+                .map(textStyle.row)
                 .text_color(t.foreground)
                 .child(review.name),
             )

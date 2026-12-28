@@ -51,7 +51,7 @@ import { DRAWN, tipOn } from "./shared/tip.js";
 import { BETWEEN, CELL } from "./shared/folded.js";
 import { countsOf } from "./pipeline.js";
 import { HEADING_BOTTOM, ROWS_END, headRoom } from "./parts.js";
-import { nameWeight } from "./shared/names.js";
+import { rowWeight } from "./shared/names.js";
 import { CHECKOUTS } from "./shared/open-pull.js";
 import { checkoutsIn, placesOf } from "./shared/pull-address.js";
 import { tellKept } from "./shared/tell.js";
@@ -1291,7 +1291,7 @@ export class SpaceList {
               .id(`name-${w.id}`)
               .min_w(tail.length > 0 ? Math.min(NAME_FLOOR_PX, textPx(shown, TEXT)) : 0)
               .truncate()
-              .map(nameWeight)
+              .map(rowWeight)
               .text_color(t.foreground)
               .child(shown),
           )
