@@ -8502,7 +8502,7 @@ export default class Docs extends View {
   sessionLink(t, doc, room) {
     const own = this.sessionOf(doc),
       { address } = own,
-      { lead: name, quiet } = namesOf(own.name, address),
+      { lead: name, quiet, isTurned } = namesOf(own.name, address),
       app = this.harnesses.of(doc, own),
       row = (address ? lit(t, "session", h_flex()) : h_flex().id("session"))
         .flex_none()
@@ -8512,7 +8512,8 @@ export default class Docs extends View {
         .text_color(address ? t.foreground : t.dim);
     const icon = harnessIcon(t, "header", app, Boolean(address)),
       most = Math.max(40, room - (icon.length ? 20 : 0)),
-      beside = quiet && factPx(name) + 6 + factPx(quiet) <= most ? quiet : null,
+      // Its animal's name is only on a card, and with those first the task's name is beside it.
+      beside = isTurned && quiet && factPx(name) + 6 + factPx(quiet) <= most ? quiet : null,
       cut = factPx(name) > most;
     const named = row
       .children(icon)

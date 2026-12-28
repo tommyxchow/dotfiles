@@ -142,3 +142,9 @@ test("its row is drawn as soon as the sidebar says how the session does", async 
   await settle();
   assert.equal(drawn, 1);
 });
+
+test("its animal is its icon, and is named beside it only where those come first", () => {
+  const says = (first) => open({ shared: { "tc.side.worn": { k1: "wolf" }, "tc.names.first": first } }).says();
+  assert.doesNotMatch(says(false), /Wolf/);
+  assert.match(says(true), /Wolf.*Nav/);
+});

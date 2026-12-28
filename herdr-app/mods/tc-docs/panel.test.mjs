@@ -2675,6 +2675,25 @@ const session = (address, name, more = {}) => ({
 const BUILTINS = "builtins-audit/plan.md",
   ASKS = "# What Claude Code ships\n\nVerdict: needs you: say yes to six commits.\n";
 
+test("under a doc's title its session has its animal as an icon, and that one's name only where those come first", async () => {
+  for (const [first, says] of [
+    [false, "Builtins audit"],
+    [true, "WolfBuiltins audit"],
+  ]) {
+    const { docs, draw, cx } = await open(
+      { [BUILTINS]: ASKS },
+      {
+        ...here,
+        terminals: [session("t9", "builtins-audit")],
+        panes: [{ pane: "p4", terminal: "t9", tab: "x" }],
+        shared: { "tc.side.worn": { t9: "wolf" }, "tc.names.first": first },
+      },
+    );
+    docs.show(key(BUILTINS), cx);
+    assert.equal(text(find(draw(), "session")).trim(), says);
+  }
+});
+
 test("a doc's page names its session first under the title, and a click goes there while it runs", async () => {
   const { docs, draw, cx } = await open(
     { [BUILTINS]: ASKS },

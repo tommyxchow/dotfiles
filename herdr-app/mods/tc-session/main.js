@@ -147,11 +147,11 @@ export default class SessionHead extends View {
       label = (home || space) && fits(textPx(keep, TEXT)),
       timed = Boolean(time) && fits(TIME),
       line = Boolean(steps) && !needs && status && fits(STEPS);
-    const { lead: named, quiet } = namesOf(name, terminal),
+    const { lead: named, quiet, isTurned } = namesOf(name, terminal),
       nameMost = Math.min(NAME_MOST, (this.width ?? Infinity) * 0.36),
       nameWide = textPx(named, TEXT) * NAME_WIDER,
-      // Who it is comes after what it's called, and before what it's doing takes the rest.
-      beside = quiet && nameWide <= nameMost && fits(textPx(quiet, TEXT)) ? quiet : null,
+      // Its animal's name is only on a card. With those first, what it's called comes after, before what it's doing takes the rest.
+      beside = isTurned && quiet && nameWide <= nameMost && fits(textPx(quiet, TEXT)) ? quiet : null,
       isCut = nameWide > nameMost || beside !== quiet || nameWide + GAP + textPx(doing, TEXT) > room + WORDS - 8;
     // What the step it's at was before it gave way to that.
     const standing = (el) =>
