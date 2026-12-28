@@ -10959,6 +10959,11 @@ test("a row under the agents is drawn again only when it says something else, an
     [],
     "nothing changed",
   );
+  t.mock.timers.tick(60_000);
+  side.sections.lookAgain(cx, true);
+  assert.deepEqual(told.filter((id) => id?.startsWith("activity-")).sort(), ["activity-a", "activity-b"]);
+  assert.match(text(views.views.get("activity-b").entity), /6m$/);
+  assert.deepEqual(stale(), [], "a minute passed while the list stood still");
 
   const more = async (...entries) => {
       logged(entries, home);
@@ -11084,6 +11089,81 @@ test("one line stands between what came since you looked and what you've seen, a
   globalThis.tcSince.state = null;
 });
 
+test("New since separates visible rows, never the last row from Show more", async () => {
+  const entries = Array.from({ length: 49 }, (_, i) => ({ id: `m${i}`, minutes: i + 1 }));
+  const { row, side, cx } = await activity(entries, { localStorage: lookedAt(30) });
+  side.sections.fits = { activity: 22 };
+  assert.equal(row("since-line"), null);
+  assert.equal(text(row("activity-more")), "Show 27 more");
+  side.sections.fits.activity = 30;
+  assert.equal(row("since-line"), null);
+  assert.equal(row("activity-row-m29"), null, "the first older row waits until the divider fits with it");
+  assert.equal(text(row("activity-more")), "Show 20 more");
+  side.sections.fits.activity = 31;
+  assert.ok(row("since-line"));
+  assert.ok(row("activity-row-m29"));
+  side.sections.fits.activity = 22;
+  atNoonNow(() => click(row("activity-more"), cx));
+  assert.ok(row("since-line"));
+  assert.ok(row("activity-row-m29"), "the first entry already seen is below the line");
+  assert.equal(text(row("activity-more")), "Show fewer");
+  const fresh = await activity(entries.slice(0, 4), { localStorage: lookedAt(30) });
+  assert.equal(fresh.row("since-line"), null);
+  assert.equal(fresh.row("activity-more"), null);
+  globalThis.tcSince.state = null;
+});
+
+test("Activity dates every row, even the same minute twice and in a narrow sidebar", async () => {
+  const entries = [0, 4, 4, 59, 60, 120].map((minutes, i) => ({ id: `item${i}`, minutes }));
+  for (const width of [430, 210]) {
+    const { row, rest } = await activity(entries, { width });
+    assert.deepEqual(
+      entries.map(({ id }) => text(row(`activity-row-${id}`)).replace(`Work ${id}`, "")),
+      ["now", "4m", "4m", "59m", "1h", "2h"],
+    );
+    assert.match(text(rest("activity-item2")), /11:56am/);
+  }
+  const yesterday = new Date(NOW - 24 * HOUR * 60_000),
+    date = yesterday.toLocaleString("en-US", { month: "short", day: "numeric" }),
+    { row, rest } = await activity([{ id: "older", minutes: 24 * HOUR }]);
+  assert.ok(text(row("activity-row-older")).endsWith(date));
+  const clock = yesterday
+    .toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+    .replace(/\s/g, "")
+    .toLowerCase();
+  assert.ok(text(rest("activity-older")).includes(clock));
+});
+
+test("a full Activity list catches up while idle, even when a row leaves before its turn", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const entries = Array.from({ length: 21 }, (_, i) => ({ id: `m${i}`, minutes: 59 })),
+    { side, cx, draw } = await activity(entries),
+    { sections, views } = side;
+  sections.fits = { activity: entries.length };
+  const stale = keepRows(cx, views, () => {
+    draw();
+    views.settle(cx);
+  });
+  assert.deepEqual(stale(), []);
+  const times = () =>
+    [...views.views.values()].filter(({ id }) => id.startsWith("activity-")).map(({ entity }) => text(entity));
+  assert.equal(times().length, entries.length);
+  t.mock.timers.tick(60_000);
+  for (let i = 0; i < 8; i++) sections.lookAgain(cx, true);
+  assert.ok(
+    times().every((s) => s.endsWith("1h")),
+    times().join(", "),
+  );
+  t.mock.timers.tick(60 * 60_000);
+  sections.lookAgain(cx, true);
+  sections.fits.activity = 7;
+  draw();
+  views.settle(cx);
+  assert.equal(times().length, 7);
+  for (let i = 0; i < 8; i++) sections.lookAgain(cx, true);
+  assert.deepEqual(stale(), []);
+});
+
 test("a title too long for its row is a short one that ends whole, and its card has every word", async () => {
   const title =
     "The build stops at the first failed step, so the page everyone has open keeps working for the rest of that day";
@@ -11091,6 +11171,22 @@ test("a title too long for its row is a short one that ends whole, and its card 
   assert.match(text(row("activity-row-a")), /The build stops at the first failed step(?!,)/);
   assert.doesNotMatch(text(row("activity-row-a")), /…/);
   assert.match(text(rest("activity-a")), /rest of that day/);
+});
+
+test("a project and change count leave room for the work and its time in a narrow sidebar", async () => {
+  const entries = [1, 2].map((minutes) => ({
+    id: `nav${minutes}`,
+    title: `The menu opens on the first press ${minutes}`,
+    by: "nav",
+    repo: "shop-checkout",
+    minutes,
+  }));
+  const { row, rest } = await activity(entries, {
+    width: 190,
+    shared: { "tc.projects": { active: ["web", "shop-checkout"], of: {}, names: {}, spaces: {} } },
+  });
+  assert.match(text(row("activity-row-nav1")), /^The menu.*1m$/);
+  assert.match(text(rest("activity-nav1")), /shop-checkout/);
 });
 
 test("Activity's rows are pieces of work, each titled with what came of it, and what you decided isn't among them", async () => {
@@ -11115,7 +11211,7 @@ test("Activity's rows are pieces of work, each titled with what came of it, and 
     ids()
       .filter((id) => /^activity-row/.test(id))
       .map((id) => text(row(id))),
-    ["Edges go back2 changes11:58am", "The PC sleeps at night11:56am", "The fan is quiet11:55am"],
+    ["Edges go back2 changes2m", "The PC sleeps at night4m", "The fan is quiet5m"],
   );
   assert.equal(text(row("section-activity")), "ActivitySee all", "the rows are the count");
   const card = text(rest("activity-s1"));
