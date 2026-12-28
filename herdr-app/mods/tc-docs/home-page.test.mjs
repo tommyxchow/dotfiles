@@ -1497,6 +1497,15 @@ test("the open question stays on a short page whose room is all taken by cards o
   assert.ok(page.at("needs-question 3-answers"));
 });
 
+test("a question's second sentence only opens in full when it is cut", async () => {
+  const item = { ...answered("7"), title: "Which date? The first one." },
+    page = await mod(shared(asks([item]), work())),
+    more = page.at("needs-question 7-more");
+  assert.equal(text(more), "The first one.");
+  assert.equal(more.tip, undefined);
+  assert.ok(more.tipLayer, "still available when narrow");
+});
+
 test("an answer that didn't go says so on its line, and a line has a tooltip only for what it cuts", async () => {
   const why = "Couldn't send to HQ: it closed. Your answer is still here.",
     page = await mod(shared(asks([answered("7"), answered("8", { failed: why }), answered("9")]), work())),

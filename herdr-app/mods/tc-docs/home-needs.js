@@ -492,7 +492,7 @@ function card(
             .flex_1()
             .min_w(0)
             .truncate()
-            .map(tipOn(t, `${name}-more`, more))
+            .map(tipOn(t, `${name}-more`, more, { cut: TEXT }))
             .child(more),
         ),
       );
@@ -552,7 +552,7 @@ function card(
             .h(20)
             .truncate()
             .text_color(t.dim)
-            .map(tipOn(t, `${name}-more`, more))
+            .map(tipOn(t, `${name}-more`, more, { cut: TEXT }))
             .child(more),
         ]
       : []),
