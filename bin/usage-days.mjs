@@ -205,6 +205,11 @@ function openCode(state, file, now) {
           .filter((n) => Number.isSafeInteger(n) && n > 0)
           .reduce((a, b) => a + b, 0);
       if (!n || !Number.isSafeInteger(seq) || !/^ses_[\w-]+$/.test(id)) continue;
+      if (state.sessions[id]?.project === undefined) {
+        if (!projects.has(directory)) projects.set(directory, directory ? projectOf(directory) : "");
+        (state.sessions[id] ??= {}).project = projects.get(directory);
+        changed = true;
+      }
       // A reread belongs to the original row, even after travel or an effort change.
       const prior = last.get(id);
       if (seq === prior?.seq) {
@@ -219,8 +224,6 @@ function openCode(state, file, now) {
         last.set(id, row);
       }
       changed = true;
-      if (!projects.has(directory)) projects.set(directory, directory ? projectOf(directory) : "");
-      state.sessions[id] ??= { project: projects.get(directory) };
     }
   } catch (error) {
     if (error.code !== "ERR_SQLITE_ERROR") throw error;

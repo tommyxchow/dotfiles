@@ -399,6 +399,17 @@ test("an OpenCode answer stays in its original row as effort, zone and token cou
   ]);
 });
 
+test("an unchanged OpenCode answer restores the project an older writer dropped", (t) => {
+  const d = openCodeDesk(t);
+  d.say(1, NOON, 7);
+  const { state } = d.read();
+  writeFileSync(usageFile(d.dir), JSON.stringify({ ...state, sessions: {} }));
+  const next = d.read();
+  assert.equal(next.state.sessions.ses_a?.project, "shop");
+  assert.equal(JSON.parse(readFileSync(usageFile(d.dir), "utf8")).sessions.ses_a.project, "shop");
+  assert.deepEqual(next.state.days, state.days);
+});
+
 test("OpenCode helpers, effort switches and missing models survive shorter input without changing Claude dollars", () => {
   const d = desk(),
     openCodeDb = join(dirname(d.dir), "opencode.db"),
