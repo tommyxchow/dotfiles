@@ -291,7 +291,11 @@ const nameOf = ({ file, id }) => file.slice(file.lastIndexOf(id));
 
 // Local noon keeps the date stable across daylight saving changes.
 function newestDay(state) {
-  const date = Object.keys(state.days).sort().at(-1);
+  const dates = Object.keys(state.days).sort(),
+    last = dates.at(-1),
+    previous = dates.at(-2);
+  // One stray timestamp must not retire real days. A second day back confirms a long break.
+  const date = previous && Date.parse(last) - Date.parse(previous) > 2 * WEEK ? previous : last;
   return date ? new Date(`${date}T12:00`).getTime() : null;
 }
 

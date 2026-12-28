@@ -151,8 +151,8 @@ test("a line longer than what's read at once is no end of the file", () => {
 test("what's older than the log is kept for goes, and so do the ids of days nothing is added to any more", () => {
   const d = desk();
   d.add("old.jsonl", reply("a1", NOON - 85 * DAY), NOON - 85 * DAY);
-  d.add("one.jsonl", reply("a2", NOON));
-  assert.equal(Object.keys(d.read().state.days).length, 2);
+  d.add("one.jsonl", reply("back", NOON - 10 * DAY) + reply("a2", NOON));
+  assert.equal(Object.keys(d.read().state.days).length, 3);
   assert.deepEqual(
     readdirSync(d.dir).filter((name) => name.startsWith("ids-")),
     [`ids-${dayOf(NOON)}.json`],
@@ -160,7 +160,7 @@ test("what's older than the log is kept for goes, and so do the ids of days noth
   const at = NOON + 8 * DAY;
   d.add("later.jsonl", reply("a3", at), at);
   const later = d.read({ now: at });
-  assert.deepEqual(Object.keys(later.state.days).sort(), [dayOf(NOON), dayOf(at)]);
+  assert.deepEqual(Object.keys(later.state.days).sort(), [dayOf(NOON - 10 * DAY), dayOf(NOON), dayOf(at)]);
   assert.equal(later.state.sessions.old, undefined);
 });
 
@@ -175,6 +175,37 @@ test("a clock 100 days ahead cannot erase usage or close days without new data",
   const next = d.read({ now: NOON + DAY });
   assert.deepEqual(dollarsOn(next, NOON), { one: [1, 0] });
   assert.deepEqual(dollarsOn(next, NOON + DAY), { one: [1, 0] });
+});
+
+test("a far-future reply cannot expire saved days or stop the next real answer", () => {
+  const d = desk();
+  d.add("one.jsonl", reply("a", NOON));
+  const before = d.read().state;
+  d.add("one.jsonl", reply("b", NOON + 100 * DAY));
+  const after = d.read().state;
+  assert.deepEqual(after.days[dayOf(NOON)], before.days[dayOf(NOON)]);
+  assert.equal(after.closed, before.closed);
+  d.add("one.jsonl", reply("c", NOON + DAY), NOON + DAY);
+  const next = d.read({ now: NOON + DAY });
+  for (const at of [NOON, NOON + DAY, NOON + 100 * DAY]) assert.deepEqual(dollarsOn(next, at), { one: [1, 0] });
+});
+
+test("only a gap over two weeks delays retirement, and the first day back is kept", () => {
+  for (const gap of [14, 15, 21]) {
+    const d = desk(),
+      back = NOON + gap * DAY;
+    d.add("one.jsonl", reply("a", NOON));
+    const before = d.read().state;
+    d.add("one.jsonl", reply("b", back), back);
+    const next = d.read({ now: back });
+    assert.deepEqual(next.state.days[dayOf(NOON)], before.days[dayOf(NOON)]);
+    assert.deepEqual(dollarsOn(next, back), { one: [1, 0] });
+    assert.equal(next.state.closed, gap === 14 ? dayOf(back - 8 * DAY) : before.closed);
+    d.add("one.jsonl", reply("c", back + DAY), back + DAY);
+    const again = d.read({ now: back + DAY });
+    assert.equal(again.state.closed, dayOf(back - 7 * DAY));
+    for (const at of [NOON, back, back + DAY]) assert.deepEqual(dollarsOn(again, at), { one: [1, 0] });
+  }
 });
 
 test("a model with no price is flagged and a new price table cannot double the day", () => {
