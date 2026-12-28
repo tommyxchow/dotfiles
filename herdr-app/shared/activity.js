@@ -118,6 +118,13 @@ export const oneLine = (value) => {
   return PLAIN.test(said) && !said.includes("  ") ? said : said.replace(/\s+/g, " ");
 };
 
+// Activity has its own mark. Only strip a leading run, including joined emoji and keycaps, never a plain # or digit.
+export const activityTitle = (value) =>
+  oneLine(value).replace(
+    /^(?:(?:[\p{Extended_Pictographic}\p{Emoji_Presentation}✓]\uFE0F?\u200D?|[#*0-9]\uFE0F?\u20E3) *)+/u,
+    "",
+  );
+
 // A note keeps its lines, since it is read as it was written.
 function answer(said) {
   if (!said || typeof said !== "object") return null;
@@ -162,7 +169,7 @@ const SUMMARY_SAYS = ["now", "next", "you"],
 const FIELDS = {
   kind: (v) => (kinds.has(v) ? v : ""),
   // Until 12/21 an answer whose choice had no words was titled "10a: . Menu look".
-  title: (v) => oneLine(v).replace(/^([A-Z]{0,2}\d+[a-z]): \. /, "$1: "),
+  title: (v) => activityTitle(v).replace(/^([A-Z]{0,2}\d+[a-z]): \. /, "$1: "),
   more: text,
   by: oneLine,
   repo: oneLine,
@@ -172,7 +179,7 @@ const FIELDS = {
   branch: oneLine,
   sha: oneLine,
   merged: oneLine,
-  last: oneLine,
+  last: activityTitle,
   commits: (v) =>
     Array.isArray(v)
       ? v
@@ -902,7 +909,7 @@ function saysLess({ title, more }, before, change) {
 // commits known, as for a push from another clone, it's the subject of the one the push ended on. A line that doesn't name
 // its commits is from before they were kept, and is told by its message, as it was then.
 const ALSO_MOST = 6;
-const subject = (title) => bare(title.replace(/ \(#\d+\)$/, ""));
+const subject = (title) => activityTitle(bare(title.replace(/ \(#\d+\)$/, "")));
 const mainOf = (commits) =>
   commits?.find(({ title }) => /^(?:[A-Z][A-Z0-9]*-\d+:? )?feat\b/.test(title)) ?? commits?.[0];
 // The part each commit names itself, "docs" in "fix(docs): ...", once for each that does.

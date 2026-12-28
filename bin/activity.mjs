@@ -131,6 +131,7 @@ import {
   kindOf,
   linesIn,
   oneLine,
+  activityTitle,
   startOf,
   summariesOf,
   weighed,
@@ -381,7 +382,7 @@ function add(args) {
     },
   });
   const [kind, words, ...rest] = positionals,
-    title = oneLine(typed(words, "the title"));
+    title = activityTitle(typed(words, "the title"));
   if (!kindOf(kind))
     throw new Misuse(
       `${kind === undefined ? "a kind is missing" : `"${kind}" isn't a kind`}, use ${KINDS.map((k) => k.id).join(", ")}`,
@@ -981,7 +982,7 @@ export function storyIn(message) {
     .split(/\n\s*\n/)
     .map((part) => part.split(CHECKS)[0].trim());
   const [first = "", ...rest] = parts.filter((part) => part && !/^(\||>|[-*] |\d+\. |!\[|-{3,}$)/.test(part)),
-    words = plain(first);
+    words = activityTitle(plain(first));
   // A sentence ends at a mark before a capital or a digit, so "e.g. this" and "v2.1" don't end one.
   const end = /[.!?]["')\]]?(?=\s+["'(]?[\p{Lu}\p{N}])/u.exec(words),
     whole = end ? words.slice(0, end.index + end[0].length) : words;
@@ -1331,7 +1332,7 @@ function merged(args) {
   const about = here.filter((line) => line.closed && line.at > before && line.at < at + SAME_WORK_MS),
     was = about.findLast((line) => line.at <= at);
   const last = about.findLast((line) => !was || line.at <= at || line.sha === was.sha);
-  const whole = plain(bare(oneLine(values.title))),
+  const whole = activityTitle(plain(bare(oneLine(values.title)))),
     title = cut(whole, TITLE_MAX - 1),
     more = [title !== whole && whole, values.more?.trim()].filter(Boolean).join("\n");
   // Two windows can tell of one merge at once, so without a message its address names the entry. So it does

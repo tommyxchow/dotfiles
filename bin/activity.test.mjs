@@ -156,6 +156,21 @@ test("a field that isn't what it should be is left out, and never takes away a g
   assert.deepEqual(only(line({ links: ["", 3, "https://a.test"] }))[0].links, ["https://a.test"]);
 });
 
+test("a report title drops leading emoji and checks when written and when an old day is read", () => {
+  for (const prefix of ["❌ ", "✓", "✔️ ", "✅ ✓ ", "👩🏽‍💻 ", "🇨🇦 ", "1️⃣ "]) {
+    const words = "Four issues reproduced in the fake host";
+    assert.equal(storyIn(`**${prefix}${words}.** Next sentence.`).title, words, prefix);
+    assert.equal(only(line({ title: `  ${prefix}${words}` }))[0].title, words, prefix);
+  }
+  for (const words of ["#954 keeps the ✓ and ❌", "4 rows 👩‍💻 remain", "Both remaining #954 cases are fixed"]) {
+    assert.equal(storyIn(words).title, words);
+    assert.equal(only(line({ title: words }))[0].title, words);
+  }
+  assert.equal(storyIn("✅").title, "");
+  assert.deepEqual(only(line({ title: "✅" })), []);
+  assert.equal(only(line({ title: "Before" }), line({ title: "✓ After" }))[0].title, "After");
+});
+
 test("control characters never reach a screen, and emoji and other scripts do", () => {
   const [entry] = only(line({ title: "\u001b[2JRed\u202e  and\tblue\n家 👩‍💻", more: "One\r\nTwo\u0007" }));
   assert.equal(entry.title, "[2JRed and blue 家 👩‍💻");
