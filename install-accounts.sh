@@ -10,6 +10,15 @@ ACCOUNT_PARTS="agents hooks skills plugins"
 # What Claude Code wrote there is never moved: a session can be open and writing, and an install can stop halfway.
 share_with_account() {
   local held name="$1" ours="$HOME/.claude/$1" theirs="$HOME/.claude2/$1"
+  # Link history before either account first writes it. history.jsonl is a file.
+  case " $ACCOUNT_HISTORY " in
+    *" $name "*)
+      if [ ! -d "$ours" ] && ! mkdir -p "$ours"; then
+        printf "  WARN  %s couldn't be created, so it isn't shared\n" "$ours"
+        return 0
+      fi
+      ;;
+  esac
   if [ ! -e "$ours" ]; then
     printf "  SKIP  %s (the main account has none yet)\n" "$theirs"
     return 0
