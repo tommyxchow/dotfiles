@@ -31,6 +31,8 @@ export const PARTS = {
     "font-*": "A doc: its font",
     "project-*": "Show one project",
     "changed-*": "The dot on what's new",
+    "changed-activity-*": "A change: see it in Activity",
+    "changed-picture-*": "A change: enlarge its picture",
     "card-*-copy": "A card's copy button",
     "card-*-session": "A card's button to its session",
     "card-*-report": "A card's report",

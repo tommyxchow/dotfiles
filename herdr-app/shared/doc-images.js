@@ -59,7 +59,15 @@ export function imageCopier(name, keeps = () => [], video = null) {
   const empty = async () => {
     await fs.mkdir(dir(), { recursive: true });
     const kept = new Set(keeps().map((path) => path.split("/").at(-1)));
-    for (const old of await fs.readdir(dir()))
+    // A private window can write its own images while its cache is outside the demo home's read roots.
+    let oldFiles;
+    try {
+      oldFiles = await fs.readdir(dir());
+    } catch (error) {
+      if (/outside every granted read root/.test(error.message)) return;
+      throw error;
+    }
+    for (const old of oldFiles)
       if (!jobs.has(old) && !kept.has(old)) await fs.unlink(`${dir()}/${old}`).catch(() => {});
   };
   // The name carries a sample of the file, so a redrawn picture gets a new name.

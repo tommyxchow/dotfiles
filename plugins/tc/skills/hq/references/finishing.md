@@ -14,7 +14,7 @@ At a worker's close, run `node ~/.claude/skills/uat/picture.mjs --check <doc.md>
 
 **End a worker in the same turn you hear the lander has joined its branch**. A later question goes to its report in Activity, its doc or a fresh session. `--apply` ends it once it's sure the work is the lander's. The worktree and branch stay until the batch is on `main`.
 
-**Whoever lands a batch marks its asks live in the same turn**, with `activity ask <number> live "<what came of it>"` for each. Add its best real before-and-after picture with `--link`, since Today shows it. Something with no look goes without, and nobody makes one up. When one changed something I look at in Herdr, add `--on <part>`, which puts a dot there. When a worker lands it, its brief names the numbers. After each install, `herdr-app status` shows no errors before you say it's live.
+**Whoever lands a batch marks each ask live that turn**: `activity ask <number> live "<what changed and where to look>"`. A worker's brief names the numbers. Add `--on <part>` only where I can see or try something new in Herdr. For Today and the dot, `--link` one real close-up, before beside after when available. Skip whole windows, test tables and mock-ups. After each install, check `herdr-app status` for errors before calling it live.
 
 The other hints:
 

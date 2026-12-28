@@ -1,18 +1,22 @@
-// The dot on a part that changed because you asked. Resting on it says what, and a press opens the change to read: its before and after,
-// or else its entry in Activity. The sidebar reads the asks and shares which parts have one (changed-parts.js), so every panel shows
-// the same. A press takes the dot off everywhere, and so does time.
+// A press opens this part's changes in place. The sidebar shares the list, and each panel knows which card is open in it.
 
 import { div } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, v_flex, Popover } from "gpui-base";
 import { setShared, shared } from "./one-read.js";
-import { changesIn } from "./changed-parts.js";
-import { openActivity, openPicture } from "./docs-open.js";
+import { changesIn, opened } from "./changed-parts.js";
+import { tomorrow } from "./at-rest.js";
+import { openActivity } from "./docs-open.js";
+import { CardParts, CARD_ENDS, CARD_SIDE, CARD_ROOM, WIDTH, STEP } from "./hover-card.js";
+import { fileOf } from "./activity-view.js";
+import { imageCopier } from "./doc-images.js";
+import { savedIn, drawnFrom } from "./spot.js";
+import { fitted, drawn, opens } from "./saved-picture.js";
+import { LINE_TALL, TEXT, lookOf, raised, textStyle } from "./look.js";
 import { tipOn } from "./tip.js";
 
 export const CHANGED = "tc.changed",
   SEEN = "tc.changed.seen";
-const KEPT = 40,
-  HIT = 24;
+const HIT = 24;
 // The dot on what's new, wherever one is.
 export const NEW = 8;
 export const unreadDot = (t) => div().size(NEW).flex_none().rounded_full().bg(t.unread);
@@ -20,38 +24,173 @@ export const unreadDot = (t) => div().size(NEW).flex_none().rounded_full().bg(t.
 const seen = () => shared(SEEN) ?? [];
 export const changesNow = ({ asks, entries }) => changesIn(asks, seen(), entries);
 const changeOn = (part) => {
-  const one = shared(CHANGED)?.[part];
-  return one && !seen().includes(one.key) ? one : null;
+  const rows = shared(CHANGED)?.[part];
+  if (!Array.isArray(rows) || !rows.length) return null;
+  const read = seen();
+  return {
+    rows,
+    quiet: rows.every(({ key }) => read.some((one) => (typeof one === "string" ? one : one.key) === key)),
+  };
 };
 // Which it is, for a part that's drawn again only when something it says changes.
-export const changeKey = (part) => changeOn(part)?.key ?? "";
+export const changeKey = (part) => {
+  const one = changeOn(part);
+  return one ? `${one.quiet}:${one.rows.map((row) => row.key).join()}` : "";
+};
+const cards = new WeakMap(),
+  overRail = new WeakSet(),
+  copy = imageCopier("changed-images");
 
-// The dot after a heading's words, or null. It's small, so what the pointer has to reach is a row's height around it, in room the
-// heading has anyway. `still` is its look alone, for a heading's copy.
-export function changedDot(t, part, still = false) {
+// Only the close-up saved for this result, never an arbitrary screenshot beside it.
+async function preview(link, cx) {
+  const file = fileOf(link),
+    it = await savedIn(file.slice(0, file.lastIndexOf("/")));
+  if (!it || it.of !== file.split("/").at(-1)) return null;
+  return drawnFrom(it, copy, (ms) => cx.sleep(ms));
+}
+
+export function changeCard(t, rows, pictures, close) {
+  const { box, rim } = lookOf(t);
+  return v_flex()
+    .id("changed-card")
+    .w(WIDTH)
+    .max_h(420)
+    .overflow_y_scroll()
+    .px(CARD_SIDE - 1)
+    .py(CARD_ENDS)
+    .gap(STEP)
+    .rounded(box)
+    .border_1()
+    .border_color(rim)
+    .bg(t.popover)
+    .map(raised.menu)
+    .text_size(TEXT)
+    .line_height(LINE_TALL)
+    .text_color(t.foreground)
+    .on_scroll_wheel((_e, cx) => cx.stop_propagation())
+    .children(
+      rows.map(({ number, title, more, entry }) => {
+        const [before, after] = pictures.get(number) ?? [];
+        const images =
+          after &&
+          [before, after].flatMap((saved, i) => {
+            const image = fitted(t, saved, before ? (CARD_ROOM - STEP) / 2 : CARD_ROOM);
+            if (!image) return [];
+            return [
+              opens(t, `changed-picture-${number}${i ? "" : "-before"}`, saved, drawn(image), close, {
+                small: true,
+                alt: more || title,
+              }),
+            ];
+          });
+        const activity = div()
+          .id(`changed-activity-${number}`)
+          .flex_none()
+          .cursor_pointer()
+          .text_color(t.muted)
+          .hover((s) => s.text_color(t.foreground))
+          .on_click((_e, cx) => {
+            cx.stop_propagation();
+            close(cx);
+            openActivity(entry);
+          })
+          .child("Activity");
+        return new CardParts({
+          top: h_flex()
+            .items_start()
+            .gap(STEP)
+            .child(div().flex_1().min_w(0).map(textStyle.section).child(title))
+            .child(activity),
+          body: [more && div().text_color(t.muted).child(more), images && h_flex().gap(STEP).children(images)],
+        })
+          .whole()
+          .flex_none();
+      }),
+    );
+}
+
+// The folded list stays up while the pointer crosses into the dot's card.
+export const readingChange = (motion, part) => cards.get(motion)?.id === `changed-${part}`;
+export const onRailDot = (t, part) => {
+  const id = `changed-${part}-rail`;
+  return Boolean(shared(CHANGED)?.[part]?.length) && (overRail.has(t.motion) || cards.get(t.motion)?.id === id);
+};
+export const railChange =
+  (t, part, list = null) =>
+  (cell) => {
+    const dot = changedDot(t, part, { rail: true, list });
+    return dot ? cell.relative().child(div().absolute().top(0).right(0).child(dot)) : cell;
+  };
+
+export function changedDot(t, part, { rail = false, list = null } = {}) {
   const one = changeOn(part);
   if (!one) return null;
-  const look = unreadDot(t);
-  if (still) return look;
-  const id = `changed-${part}`;
-  return h_flex()
+  const { rows, quiet } = one,
+    title = rows[0].title;
+  const look = quiet ? div().size(NEW).flex_none().rounded_full().border_1().border_color(t.muted) : unreadDot(t);
+  const id = `changed-${part}${rail ? "-rail" : ""}`,
+    owner = t.motion ?? t,
+    current = cards.get(owner),
+    up = current?.id === id;
+  const toggle = (open, cx) => {
+    if (open) {
+      if (rail) {
+        list?.reset();
+        t.motion?.away?.();
+      }
+      const pictures = new Map();
+      cards.set(owner, { pictures, id });
+      for (const { number, picture, before } of rows)
+        if (picture)
+          cx.spawn(async (cx) => {
+            pictures.set(number, await Promise.all([before && preview(before, cx), preview(picture, cx)]));
+            cx.notify();
+          });
+      if (!quiet) {
+        const read = opened(seen()),
+          until = tomorrow();
+        for (const { key } of rows) read.set(key, until);
+        setShared(
+          SEEN,
+          [...read].map(([key, until]) => ({ key, until })),
+        );
+      }
+    } else if (cards.get(owner)?.id === id) {
+      cards.delete(owner);
+      overRail.delete(owner);
+    }
+    cx.notify();
+  };
+  const trigger = h_flex()
     .id(id)
-    .size(HIT)
-    .mx((NEW - HIT) / 2)
+    .size(rail ? 12 : HIT)
+    .when(!rail, (e) => e.mx((NEW - HIT) / 2))
     .flex_none()
     .items_center()
     .justify_center()
     .cursor_pointer()
-    .accessibility_label(`Changed: ${one.title}`)
-    .map(tipOn(t, id, one.title))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      const now = changeOn(part) ?? one; // Its entry can come after a row that isn't drawn again for it.
-      setShared(SEEN, [...seen(), now.key].slice(-KEPT));
-      if (now.picture) openPicture(now.picture);
-      else openActivity(now.entry);
-    })
+    .accessibility_label(`Changed: ${title}`)
+    .when(rail && Boolean(list), (e) =>
+      e.on_hover((on, cx) => {
+        if (on) overRail.add(owner);
+        else overRail.delete(owner);
+        cx.notify();
+      }),
+    )
+    .when(!up, tipOn(t, id, title))
     .child(look);
+  return Popover.new(`${id}-popover`)
+    .open(up)
+    .on_open_change(toggle)
+    .trigger(trigger)
+    .when(up, (el) =>
+      el.content(
+        changeCard(t, rows, current.pictures, (cx) => {
+          list?.reset();
+          toggle(false, cx);
+        }),
+      ),
+    );
 }
 
 // The switch for showing what changed in a doc, in the bar at its foot: a square in the color of what's tinted, filled while it is.

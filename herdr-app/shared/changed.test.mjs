@@ -1,8 +1,9 @@
-// The dot on a part that changed because you asked: who gets one, what it says and opens, and that only a press or time takes it off.
+// The dot on a part that changed: who gets one, what it opens and when it goes away.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
-import { find, host, loadMod, style, text, saidNow } from "../test/fake-host.mjs";
+import { readFileSync, readdirSync, mkdirSync, writeFileSync } from "node:fs";
+import { tempFolder } from "../test/temp-folder.mjs";
+import { find, host, loadMod, theme, text, saidNow, style, kids } from "../test/fake-host.mjs";
 import { PARTS, changesIn } from "./changed-parts.js";
 
 const { CHANGED, SEEN, changedDot } = await loadMod("../shared/changed.js");
@@ -20,7 +21,7 @@ const ask = (number, on, more = {}) => ({
 
 test("a live ask that names its part gets a dot there, the newest three, for seven days", () => {
   const at = (asks, seen) =>
-    Object.entries(changesIn(asks, seen, [], NOW)).map(([part, one]) => `${part} ${one.title}`);
+    Object.entries(changesIn(asks, seen, [], NOW)).map(([part, [one]]) => `${part} ${one.title}`);
   assert.deepEqual(
     at([
       ask(1, "inbox"),
@@ -41,22 +42,26 @@ test("a live ask that names its part gets a dot there, the newest three, for sev
     ["inbox Ask 1"],
     "one dot a part, for the last thing that changed there",
   );
-  const [{ key }] = Object.values(changesIn([ask(1, "inbox")], [], [], NOW));
+  const [{ key }] = changesIn([ask(1, "inbox")], [], [], NOW).inbox;
   assert.deepEqual(at([ask(1, "inbox")], [key]), []);
   assert.deepEqual(at([ask(1, "inbox", { went: NOW })], [key]), ["inbox Ask 1"], "changed again, it's new again");
   assert.deepEqual(
     at([ask(1, "inbox"), ask(2, "inbox"), ask(3, "docs")], [key]),
-    ["docs Ask 3"],
-    "an older one there doesn't bring back a dot you cleared",
+    ["inbox Ask 2", "docs Ask 3"],
+    "an older unseen one still has its turn",
   );
   assert.equal(
-    changesIn([ask(1, "inbox", { links: ["/d/plan.md", "/d/two.png"] })], [], [], NOW).inbox.picture,
+    changesIn([ask(1, "inbox", { links: ["/d/plan.md", "/d/two.png"] })], [], [], NOW).inbox[0].picture,
     "/d/two.png",
   );
   const both = ["/d/nav-before.png", "/d/nav-after.png"];
-  assert.equal(changesIn([ask(1, "inbox", { links: both })], [], [], NOW).inbox.picture, both[1], "never how it was");
   assert.equal(
-    changesIn([ask(1, "inbox", { links: ["https://example.com/two.png"] })], [], [], NOW).inbox.picture,
+    changesIn([ask(1, "inbox", { links: both })], [], [], NOW).inbox[0].picture,
+    both[1],
+    "never how it was",
+  );
+  assert.equal(
+    changesIn([ask(1, "inbox", { links: ["https://example.com/two.png"] })], [], [], NOW).inbox[0].picture,
     null,
     "one on the web opens in no page",
   );
@@ -91,9 +96,9 @@ test("with no picture it opens what its session shipped nearest to then, and Act
       entry("read", "nav", 2, "read"),
       entry("other", "hq", 2),
     ];
-  const opens = (by) => changesIn([ask(2, "inbox", { by })], [], entries, NOW).inbox.entry;
+  const opens = (by) => changesIn([ask(2, "inbox", { by })], [], entries, NOW).inbox[0].entry;
   assert.deepEqual([opens("nav"), opens("gone"), opens("")], ["near", null, null]);
-  const picks = (...entries) => changesIn([ask(2, "inbox", { by: "nav" })], [], entries, NOW).inbox.entry;
+  const picks = (...entries) => changesIn([ask(2, "inbox", { by: "nav" })], [], entries, NOW).inbox[0].entry;
   assert.equal(picks(entry("old", "nav", 72)), null, "its own may still be waiting on CI, and this is other work");
   assert.equal(
     picks(entry("other", "nav", 3), { ...entry("own", "nav", 0), took: { live: { at: NOW - 2 * HOUR } } }),
@@ -102,27 +107,103 @@ test("with no picture it opens what its session shipped nearest to then, and Act
   );
 });
 
-test("resting on a dot says what changed and leaves it, and a press opens the change and takes the dot off everywhere", () => {
-  const change = { key: "7-1", title: "Make Send instant", at: NOW, picture: null, entry: "close-7" };
-  const t = { unread: "#4af" };
-  for (const [more, opens] of [
-    [{ picture: "/d/two.png" }, ({ picture }) => picture === "/d/two.png"],
-    [{}, ({ activity }) => activity?.id === "close-8"],
-  ]) {
-    host.reset({ shared: { [CHANGED]: { inbox: { ...change, ...more } } } });
-    assert.equal(changedDot(t, "docs"), null);
-    assert.equal(changedDot(t, "inbox", true).handlers.on_click, undefined, "a heading's copy has only its look");
-    const dot = find(changedDot(t, "inbox"), "changed-inbox");
-    assert.equal(dot.tip, "Make Send instant");
-    dot.handlers.on_hover?.(true, { notify() {} });
-    dot.handlers.on_hover?.(false, { notify() {} });
-    assert.ok(changedDot(t, "inbox"), "the pointer passing over it takes nothing away");
-    let stopped = 0;
-    if (!more.picture) host.state.shared[CHANGED] = { inbox: { ...change, entry: "close-8" } }; // Known since it was drawn.
-    dot.handlers.on_click({}, { stop_propagation: () => (stopped += 1) });
-    assert.equal(stopped, 1, "the heading under it doesn't fold or go anywhere");
-    assert.deepEqual(host.state.shared[SEEN], ["7-1"]);
-    assert.equal(changedDot(t, "inbox"), null);
-    assert.ok(opens(saidNow["tc.docs.open"]), JSON.stringify(more));
-  }
+test("press, close and reopen the dot without leaving the heading", (test) => {
+  const five = +new Date(2026, 11, 28, 5);
+  test.mock.timers.enable({ apis: ["Date"], now: five - 1 });
+  const asks = [ask(1, "inbox", { title: "Send", more: "Undo stays for seven seconds.", by: "nav" })];
+  host.reset({ shared: { [CHANGED]: changesIn(asks, [], [], NOW) } });
+  const t = theme(),
+    cx = { notify() {}, stop_propagation() {} };
+  const draw = () => changedDot(t, "inbox");
+  assert.equal(changedDot(t, "docs"), null);
+  assert.equal(find(draw(), "changed-inbox").tip, "Send");
+  assert.equal(host.state.shared[SEEN], undefined);
+  const toggle = (open) => draw().handlers.on_open_change(open, cx);
+  toggle(true);
+  assert.match(text(draw()), /Undo stays/);
+  toggle(false);
+  assert.doesNotMatch(text(draw()), /Undo stays/);
+  assert.equal(style(kids(find(draw(), "changed-inbox"))[0], "border_color"), t.muted, "a hollow dot remains");
+  assert.equal(host.state.shared[SEEN][0].until, five);
+  host.state.shared[CHANGED] = changesIn(
+    asks,
+    host.state.shared[SEEN],
+    [{ id: "late", by: "nav", kind: "shipped", at: NOW }],
+    Date.now(),
+  );
+  toggle(true);
+  assert.match(text(draw()), /Undo stays/);
+  assert.equal(saidNow["tc.docs.open"], undefined);
+  find(draw(), "changed-activity-1").handlers.on_click({}, cx);
+  assert.equal(saidNow["tc.docs.open"].activity.id, "late");
+});
+
+test("one card keeps all three in order, quiet until local 5am even on day seven", () => {
+  const five = +new Date(2026, 11, 28, 5),
+    asks = [3, 1, 2].map((n) => ask(n, "agents", { went: five - n * HOUR }));
+  asks.push(ask(4, "agents", { went: five - 168 * HOUR - 1 }));
+  const rows = changesIn(asks, [], [], five - 2).agents;
+  assert.deepEqual(
+    rows.map((row) => row.number),
+    [1, 2, 3, 4],
+  );
+  const seen = rows.map(({ key }) => ({ key, until: five }));
+  assert.equal(changesIn(asks, seen, [], five - 1).agents.length, 4);
+  assert.deepEqual(changesIn(asks, seen, [], five), {});
+  assert.deepEqual(
+    Object.keys(
+      changesIn(
+        [
+          ...asks,
+          ...["home", "docs", "spaces", "inbox"].map((part, n) => ask(n + 5, part, { went: five - (5 + n) * HOUR })),
+        ],
+        seen,
+        [],
+        five - 1,
+      ),
+    ),
+    ["agents", "home", "docs", "spaces"],
+  );
+});
+
+test("only a saved close look opens, with the live note as its caption", async () => {
+  const home = tempFolder("changed-").replaceAll("\\", "/"),
+    folder = `${home}/docs/nav`,
+    more = "The arrows sit under the picture.";
+  mkdirSync(`${folder}/card`, { recursive: true });
+  writeFileSync(
+    `${folder}/card/card.json`,
+    JSON.stringify({ of: "before-after.png", at: NOW, small: [80, 40], big: [160, 80] }),
+  );
+  for (const size of ["small", "big"]) writeFileSync(`${folder}/card/dark-${size}.png`, Buffer.alloc(32));
+  const pair = ["before", "after"].map((side) => {
+    const dir = `${folder}/${side}`;
+    mkdirSync(`${dir}/card`, { recursive: true });
+    writeFileSync(
+      `${dir}/card/card.json`,
+      JSON.stringify({ of: `nav-${side}.png`, at: NOW, small: [80, 40], big: [160, 80] }),
+    );
+    for (const size of ["small", "big"]) writeFileSync(`${dir}/card/dark-${size}.png`, Buffer.alloc(32));
+    return `${dir}/nav-${side}.png`;
+  });
+  const asks = [
+    ask(1, "docs", { more, links: [`${folder}/before-after.png`] }),
+    ask(2, "docs", { links: [`${folder}/window.png`] }),
+    ask(3, "docs", { more, links: pair }),
+  ];
+  host.reset({ home, appHome: `${home}/app`, shared: { [CHANGED]: changesIn(asks, [], [], NOW) } });
+  const jobs = [],
+    cx = { notify() {}, stop_propagation() {}, sleep: () => new Promise(() => {}), spawn: (fn) => jobs.push(fn(cx)) },
+    draw = () => changedDot(theme(), "docs");
+  draw().handlers.on_open_change(true, cx);
+  await Promise.all(jobs);
+  assert.match(text(draw()), /Ask 1.*arrows.*Ask 2/s);
+  assert.equal(host.state.shared[SEEN].length, 3);
+  assert.ok(find(draw(), "changed-picture-3-before"));
+  assert.ok(find(draw(), "changed-picture-3"));
+  assert.equal(find(draw(), "changed-picture-2"), null);
+  const picture = find(draw(), "changed-picture-1");
+  assert.ok(picture, "the card shows the saved crop");
+  picture.handlers.on_click({}, cx);
+  assert.equal(host.ran.find(([cmd]) => cmd === "openOverlay")[1].props.alt, more);
 });

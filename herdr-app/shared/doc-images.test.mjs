@@ -2,6 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import fs from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { host, loadMod } from "../test/fake-host.mjs";
 import { tempFolder } from "../test/temp-folder.mjs";
 
@@ -45,6 +47,25 @@ test("a picture shows its light copy in a light theme, and only one the script m
     assert.deepEqual(other, dark, name);
   }
   assert.equal(forTheme(null, LIGHT), null);
+});
+
+test("a private window can save a picture when it cannot list old copies to tidy", async (t) => {
+  const root = tempFolder("private-picture-").replaceAll("\\", "/"),
+    bytes = png(80, 40, { panels: [] });
+  host.reset({ appHome: `${root}/app` });
+  writeFileSync(`${root}/crop.png`, bytes);
+  const { imageCopier } = await loadMod("../shared/doc-images.js");
+  const list = t.mock.method(fs, "readdir", () => {
+    throw new TypeError("outside every granted read root");
+  });
+  syncBuiltinESMExports();
+  try {
+    const copy = await imageCopier("changed-images")(`${root}/crop.png`, "", async () => {});
+    assert.deepEqual(readFileSync(`${root}/app/${copy.path}`), bytes);
+  } finally {
+    list.mock.restore();
+    syncBuiltinESMExports();
+  }
 });
 
 test("a picture says how big it is before its copy is made, and that it's slow only once it is", async () => {

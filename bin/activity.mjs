@@ -30,8 +30,8 @@
 //                                 you like, takes the place of the ones before. A picture alone takes only the place of
 //                                 pictures, and `--link none` takes all off. `--replaces <number>` takes an older
 //                                 ask off, for one that overtakes it. `--again <number>` says this is a finished one back, since it wasn't
-//                                 right after all, and `--again none` takes that back. `--on <part>` names the part of Herdr it changes,
-//                                 which gets a dot once it's live, and `--on none` takes that back. `--project <repo>` says which project
+//                                 right after all, and `--again none` takes that back. `--on <part>` puts a dot only where I can see
+//                                 or try something new in Herdr once live. `--on none` clears it. `--project <repo>` says which project
 //                                 it's for, or `--project everyday` that it's for none: any lane's name will do. A session's own request has
 //                                 its repo by itself, and one with none said has its session's. A session's own ask is by that session, and
 //                                 HQ says whose with `--by`. `--at <when>` says when it came to stand there, for one marked

@@ -83,7 +83,7 @@ declare module "herdr" {
     "space.colors": Record<string, string>;
     "new-menu.agents": Record<string, { name: string; command: string }[]>;
     "workspace.panels": string[];
-    "tc.changed.seen": string[];
+    "tc.changed.seen": (string | { key: string; until: number })[];
     "tc.side.holding": string;
     "tc.reads.waved": { path: string; at: number };
     "tc.docs.here": { path: string; title: string; section: string | null; at: string };

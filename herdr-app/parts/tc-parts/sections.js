@@ -88,7 +88,7 @@ import {
   tickBox,
   toggleButton,
 } from "./shared/buttons.js";
-import { CHANGED, changedDot, switchMark, unreadDot } from "./shared/changed.js";
+import { CHANGED, changeCard, changedDot, railChange, switchMark, unreadDot } from "./shared/changed.js";
 import { LETTER, SMALL_LETTER, letterBox } from "./shared/choice-letter.js";
 import { BUBBLE, WORDS, commentBox, commentRow, removedWords } from "./shared/comments.js";
 import { answersStory, choiceRow } from "./shared/decided-view.js";
@@ -1243,9 +1243,17 @@ const ROWS = {
       { make: (cx) => [1, 2, 3].map(() => new SessionPicker(cx)) },
     ),
     part("New since you looked", (t) => {
-      setShared(CHANGED, { parts: { key: "parts", title: "Rows stay put", at: ago(90), picture: null, entry: null } });
+      const parts = [
+        { number: "1@over", key: "parts", title: "Rows stay put", more: "Press a heading and it stays in place." },
+      ];
+      setShared(CHANGED, { parts });
       return [
         ["After a heading", h_flex().h(28).gap(6).items_center().child(words("Docs")).child(changedDot(t, "parts"))],
+        [
+          "On the folded sidebar",
+          h_flex().size(32).items_center().justify_center().child(words("2")).map(railChange(t, "parts")),
+        ],
+        ["Open, Activity pointed at", changeCard(t, parts, new Map(), none)],
         ["On a row", h_flex().h(28).gap(6).items_center().child(words("Remember the filter")).child(unreadDot(t))],
       ];
     }),

@@ -122,7 +122,7 @@ import {
   wordless,
 } from "./shared/answer-text.js";
 import { selectable } from "./shared/select.js";
-import { changedDot } from "./shared/changed.js";
+import { changedDot, railChange, readingChange, onRailDot } from "./shared/changed.js";
 import { count, day, duration } from "./shared/format.js";
 import { apart, sectionLine } from "./shared/gaps.js";
 import { HOME_ANSWERS, PRESS_LASTS, SEND_LASTS, STOPPED } from "./shared/home-data.js";
@@ -526,7 +526,12 @@ export class Inbox {
     this.asking = null; // The card over a row you're answering in, once you've pressed something in it: { name, from }, `from` being where you were.
     this.cards.keeps = () => this.keepsCard();
     this.peeks.keeps = () =>
-      this.card.peek && (this.own.focused || this.notes.own.focused || this.keepsCard() || this.beside)
+      this.card.peek &&
+      (this.own.focused ||
+        this.notes.own.focused ||
+        this.keepsCard() ||
+        this.beside ||
+        readingChange(this.motion, "inbox"))
         ? "keys"
         : false;
     this.split.still.cards.add(this.cards);
@@ -2238,14 +2243,17 @@ export class Inbox {
               .when(!card.open && !lately, (el) => el.on_click(() => unfold()))
           : null;
     // Null with nothing to say, like while it's all still being read, and then its group isn't there.
-    if (!cell || !(names.length || lately || card.open)) return cell;
+    if (!cell || !(names.length || lately || card.open)) return cell?.map(railChange(t, "inbox", peeks)) ?? null;
+    const atDot = onRailDot(t, "inbox");
     if (!card.open || card.peek)
-      return peeks.list(
-        PEEK,
-        cell.on_click((_e, cx) => this.showCard(true, cx)),
-        "top_left",
-        (over, up) => (rows ? this.answerCard(t, rows, cx, { over, up }) : div()),
-      );
+      return peeks
+        .list(
+          PEEK,
+          cell.on_click((_e, cx) => this.showCard(true, cx)),
+          "top_left",
+          (over, up) => (rows && !atDot ? this.answerCard(t, rows, cx, { over, up }) : div()),
+        )
+        .map(railChange(t, "inbox", peeks));
     return Popover.new("answer-card")
       .anchor("top_left")
       .open(true)
@@ -3055,7 +3063,7 @@ export class Inbox {
       closed = !inCard && this.folded(),
       clear = !inCard && quiet?.kind === "clear";
     const dot = quiet ? quiet.kind === "agent" : open + requests.length > 0 || answers.missed.length > 0,
-      mark = inCard ? null : changedDot(t, "inbox"),
+      mark = changedDot(t, "inbox", { list: inCard ? this.peeks : null }),
       room = width - SIDES_PX - (dot ? DOT_PX : 0) - (mark ? DOT_PX + 1 : 0);
     const fold = listed(answers)
       ? (cx, e) => {

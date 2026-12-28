@@ -1,9 +1,9 @@
-// Where a change you asked for landed, so a small dot can stand on that part until you've pressed it (changed.js draws it).
+// Where a change you asked for landed (changed.js draws its dot).
 //
 // The session that finishes an ask names its part: `activity ask 12 live "…" --on inbox` (bin/activity.mjs), which takes only a name from
 // here. A part is one heading, or a page by its name in the row over it. With no part named, or one that isn't drawn any more, there's no dot.
 
-import { resultIn } from "./request-pictures.js";
+import { beforeAfter, resultIn } from "./request-pictures.js";
 
 export const PARTS = {
   inbox: "the Inbox",
@@ -26,28 +26,41 @@ const MOST = 3,
 // A file here, since one on the web opens in no page.
 const PICTURE = /^(?!https?:).*\.(?:png|jpe?g|gif|webp)$/i;
 
-// Each part with a dot, as { part: { key, title, at, picture, entry } }, from what was asked, the keys of those already pressed and Activity's entries. `key` is one
-// time an ask went live, so one that's changed again gets a dot again.
-export function changesIn(asks, seen = [], entries = [], now = Date.now()) {
-  const fresh = asks
-    .filter((ask) => ask.stands === "live" && ask.on in PARTS && now - ask.went < LASTS_MS)
-    .map((ask) => ({
-      part: ask.on,
-      key: `${ask.number}-${ask.went}`,
-      title: ask.title,
-      at: ask.went,
-      picture: resultIn(ask.links.filter((link) => PICTURE.test(link))),
-      by: ask.by,
-    }));
-  const parts = {};
-  // The newest on each part first, and then whether it was pressed, or an older one would bring back a dot you just cleared.
-  for (const { part, ...one } of fresh.sort((a, b) => b.at - a.at)) parts[part] ??= one;
-  return Object.fromEntries(
-    Object.entries(parts)
-      .filter(([, one]) => !seen.includes(one.key))
-      .slice(0, MOST)
-      .map(([part, { by, ...one }]) => [part, { ...one, entry: entryOf(by, one.at, entries) }]),
+// Old presses were just keys and stay dismissed. A new one has the time its hollow dot goes away.
+export const opened = (seen, now = Date.now()) =>
+  new Map(
+    seen
+      .map((one) => (typeof one === "string" ? [one, 0] : [one.key, one.until]))
+      .filter(([key, until]) => until > now || now - Number(key.split("-")[1]) < LASTS_MS),
   );
+export function changesIn(asks, seen = [], entries = [], now = Date.now()) {
+  const read = opened(seen, now),
+    parts = {},
+    blue = new Set();
+  for (const { number, on, title, more, went, links, by } of asks
+    .filter((ask) => ask.stands === "live" && Object.hasOwn(PARTS, ask.on))
+    .sort((a, b) => b.went - a.went)) {
+    const key = `${number}-${went}`,
+      until = read.get(key);
+    if (until === undefined) {
+      if (now - went >= LASTS_MS) continue;
+      if (!blue.has(on) && blue.size === MOST) continue;
+      blue.add(on);
+    } else if (now >= until) continue;
+    const local = links.filter((link) => PICTURE.test(link)),
+      picture = resultIn(local),
+      pair = beforeAfter(local);
+    (parts[on] ??= []).push({
+      number,
+      key,
+      title,
+      more: more?.trim().split("\n", 1)[0],
+      picture,
+      before: pair && pair[1] === picture ? pair[0] : null,
+      entry: entryOf(by, went, entries),
+    });
+  }
+  return parts;
 }
 
 // An ask doesn't name its entry, so it's the one its session shipped nearest to when the ask went live, told by when that went live too, as

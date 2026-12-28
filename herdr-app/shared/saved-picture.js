@@ -67,7 +67,7 @@ export function opens(t, id, saved, el, before = (_cx) => {}, look = {}) {
       showFile({
         file: saved.full ?? null,
         drawn: { path: saved.dark.big.image, light: saved.light?.big.image ?? null, size: size(saved.dark) },
-        alt: "",
+        alt: look.alt ?? "",
       });
     },
     look,
