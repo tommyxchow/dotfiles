@@ -5,7 +5,7 @@
 // block or ask is also checked to do so here, so no other broken read passes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,7 +33,7 @@ const bash = gitBash();
 const bin = tempFolder("stdin-test-bin-");
 fs.writeFileSync(
   path.join(bin, "gh"),
-  '#!/bin/bash\n[ -z "$GH_ASKED" ] || : >"$GH_ASKED"\nprintf \'## Migration\\nRun it after deploy.\\n\'\n',
+  '#!/bin/bash\n[ -z "$GH_ASKED" ] || : >"$GH_ASKED"\nprintf \'## Migration\\nRun it after deploy.\\nmerge-guard: end of body\\n\'\n',
   { mode: 0o755 },
 );
 fs.writeFileSync(
@@ -62,7 +62,44 @@ const home = path.join(bin, "home");
 fs.cpSync(here, path.join(home, ".claude", "hooks"), { recursive: true });
 const shell = process.platform === "win32" ? bash : "sh";
 
-function feed(guard, command, env = {}, files = [], tool = "Bash") {
+// Everything a hook answered, for a failed check's message.
+const told = ({ status, signal, error, stdout, stderr }) =>
+  `exit ${status ?? signal ?? error}, stdout: ${stdout || "(nothing)"}, stderr: ${stderr || "(nothing)"}`;
+
+function decision(result) {
+  assert.equal(result.status, 0, told(result));
+  try {
+    return JSON.parse(result.stdout).hookSpecificOutput;
+  } catch {
+    return assert.fail(`no decision, or a cut one: ${told(result)}`);
+  }
+}
+
+function feed(...given) {
+  const { program, args, options, cwd } = hookRun(...given);
+  const result = spawnSync(program, args, options);
+  fs.rmSync(cwd, { recursive: true, force: true });
+  return result;
+}
+
+// The same without holding up the others, for the many runs with a failing program.
+async function feedBeside(...given) {
+  const { program, args, options, cwd } = hookRun(...given);
+  const child = spawn(program, args, options);
+  const result = { stdout: "", stderr: "" };
+  for (const name of ["stdout", "stderr"]) child[name].setEncoding("utf8").on("data", (text) => (result[name] += text));
+  // A hook that ends without reading its input closes the pipe.
+  child.stdin.on("error", () => {});
+  child.stdin.end(options.input);
+  [result.status, result.signal] = await new Promise((done, failed) => {
+    child.on("error", failed);
+    child.on("close", (...how) => done(how));
+  });
+  fs.rmSync(cwd, { recursive: true, force: true });
+  return result;
+}
+
+function hookRun(guard, command, env = {}, files = [], tool = "Bash", raw = undefined) {
   const cwd = tempFolder("stdin-test-");
   for (const file of files) fs.writeFileSync(path.join(cwd, file), "");
   const input = JSON.stringify({ tool_name: tool, cwd, tool_input: { command } });
@@ -73,8 +110,8 @@ function feed(guard, command, env = {}, files = [], tool = "Bash") {
     guard === "settings"
       ? [shell, ["-c", settings.hooks.PreToolUse[0].hooks[0].command]]
       : [bash, [path.join(here, guard).replaceAll("\\", "/")]];
-  const result = spawnSync(program, args, {
-    input,
+  const options = {
+    input: raw ?? input,
     encoding: "utf8",
     env: {
       ...process.env,
@@ -85,10 +122,10 @@ function feed(guard, command, env = {}, files = [], tool = "Bash") {
       CLAUDE_CODE_SHELL: "",
       ...env,
     },
-    timeout: 20000,
-  });
-  fs.rmSync(cwd, { recursive: true, force: true });
-  return result;
+    // What Claude Code gives it. A full computer can start no program for 20 seconds.
+    timeout: settings.hooks.PreToolUse[0].hooks[0].timeout * 1000,
+  };
+  return { program, args, options, cwd };
 }
 
 for (const guard of guards) {
@@ -100,7 +137,7 @@ for (const guard of guards) {
 
 test("the push guard blocks a worker's push of main piped from node", () => {
   const result = feed("push-guard.sh", "git push origin main", { HC_TERMINAL_ID: "t-worker" });
-  assert.equal(result.status, 2, result.stderr);
+  assert.equal(result.status, 2, told(result));
   assert.match(result.stderr, /git push origin <sha>:main/);
 });
 
@@ -115,34 +152,32 @@ test("one hook stands before both shells", () => {
 for (const tool of ["Bash", "PowerShell"]) {
   test(`settings: a merge asks through ${tool}`, () => {
     const result = feed("settings", "gh pr merge 7 --squash", {}, [], tool);
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(JSON.parse(result.stdout).hookSpecificOutput.permissionDecision, "ask");
+    assert.equal(decision(result).permissionDecision, "ask", told(result));
   });
 
   test(`settings: a merge the agent has to rewrite is refused, with how, through ${tool}`, () => {
     const result = feed("settings", 'gh pr merge "$PR" --squash', {}, [], tool);
-    assert.equal(result.status, 0, result.stderr);
-    const { permissionDecision, permissionDecisionReason } = JSON.parse(result.stdout).hookSpecificOutput;
+    const { permissionDecision, permissionDecisionReason } = decision(result);
     assert.equal(permissionDecision, "deny");
     assert.match(permissionDecisionReason, /one plain command with the PR's number/);
   });
 
   test(`settings: a worker's push of main is blocked through ${tool}`, () => {
     const result = feed("settings", "git push origin main", { HC_TERMINAL_ID: "t-worker" }, [], tool);
-    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.status, 2, told(result));
     assert.match(result.stderr, /git push origin <sha>:main/);
   });
 
   test(`settings: pnpm is blocked in a Bun project through ${tool}`, () => {
     const result = feed("settings", "pnx cowsay hi", {}, ["bun.lock"], tool);
-    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.status, 2, told(result));
     assert.match(result.stderr, /Bun project/);
   });
 
   for (const command of ["npm install", "npx cowsay hi", "yarn add x"]) {
     test(`settings: ${command} is blocked in a pnpm project through ${tool}`, () => {
       const result = feed("settings", command, {}, ["pnpm-lock.yaml"], tool);
-      assert.equal(result.status, 2, result.stderr);
+      assert.equal(result.status, 2, told(result));
       assert.match(result.stderr, /pnpm project/);
     });
   }
@@ -150,33 +185,33 @@ for (const tool of ["Bash", "PowerShell"]) {
 
 test("settings: a delete Claude Code would ask about is blocked, at the start of a line too", () => {
   const result = feed("settings", 'cd /tmp\nrm -rf "$S"/*');
-  assert.equal(result.status, 2, result.stderr);
+  assert.equal(result.status, 2, told(result));
   assert.match(result.stderr, /permission prompt/);
 });
 
 test("settings: text Claude Code can't read is blocked with no delete in it", () => {
   for (const text of ["$${HOME}", "$$(printf 1)"]) {
     const result = feed("settings", `echo "a ${text}"`);
-    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.status, 2, told(result));
     assert.match(result.stderr, /can't read/);
   }
 });
 
 test("settings: a Bash command that doesn't parse is blocked", () => {
   const result = feed("settings", "echo BROKEN");
-  assert.equal(result.status, 2, result.stderr);
+  assert.equal(result.status, 2, told(result));
   assert.match(result.stderr, /doesn't parse/);
 });
 
 test("settings: a piped check whose exit code is used is blocked", () => {
   const result = feed("settings", "node --test a.test.mjs | tail -5 && git commit -m x");
-  assert.equal(result.status, 2, result.stderr);
+  assert.equal(result.status, 2, told(result));
   assert.match(result.stderr, /set -o pipefail/);
 });
 
 test("settings: a command past the first read is still checked", () => {
   const result = feed("settings", `echo "${"é ".repeat(6000)}"; npm install`, {}, ["pnpm-lock.yaml"]);
-  assert.equal(result.status, 2, result.stderr);
+  assert.equal(result.status, 2, told(result));
   assert.match(result.stderr, /pnpm project/);
 });
 
@@ -184,7 +219,7 @@ for (const tool of ["Bash", "PowerShell"]) {
   test(`settings: a worker's command for the real window is blocked through ${tool}`, () => {
     const env = { HC_TERMINAL_ID: "t-worker", HERDR_APP_HOME: "" };
     const result = feed("settings", "herdr-app do tab.close --id tb1", env, [], tool);
-    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.status, 2, told(result));
     assert.match(result.stderr, /user's own window/);
   });
 }
@@ -193,7 +228,7 @@ test("settings: every guard a command trips is heard", () => {
   const result = feed("settings", "npm install && git push origin main", { HC_TERMINAL_ID: "t-worker" }, [
     "pnpm-lock.yaml",
   ]);
-  assert.equal(result.status, 2, result.stderr);
+  assert.equal(result.status, 2, told(result));
   assert.match(result.stderr, /pnpm project/);
   assert.match(result.stderr, /git push origin <sha>:main/);
 });
@@ -205,7 +240,7 @@ test("settings: a blocked push is said without asking GitHub", () => {
     HC_TERMINAL_ID: "t-worker",
     GH_ASKED: asked,
   });
-  assert.equal(result.status, 2, result.stderr);
+  assert.equal(result.status, 2, told(result));
   assert.match(result.stderr, /git push origin <sha>:main/);
   assert.ok(!fs.existsSync(asked), "it asked gh");
   // The same fake gh does leave its mark when it's asked.
@@ -219,11 +254,139 @@ test("settings: the repo's own guards stand in until the installer links guards.
   fs.mkdirSync(path.join(fresh, ".claude"), { recursive: true });
   fs.symlinkSync(path.join(here, "..", "settings.json"), path.join(fresh, ".claude", "settings.json"), "file");
   const result = feed("settings", "npm install", { HOME: fresh.replaceAll("\\", "/") }, ["pnpm-lock.yaml"]);
-  assert.equal(result.status, 2, result.stderr);
+  assert.equal(result.status, 2, told(result));
   assert.match(result.stderr, /pnpm project/);
 });
 
 test("settings: an ordinary command runs with nothing said", () => {
   const result = feed("settings", "git status --short && ls");
   assert.deepEqual([result.status, result.stdout, result.stderr], [0, "", ""]);
+});
+
+// A step that fails never lets a command through in silence. On a full computer
+// jq once didn't start, and a merge would have run with nobody asked. Each
+// program the hook starts is made to fail in turn, each time it is started.
+const up = (p) => p.replaceAll("\\", "/").replace(/^([A-Za-z]):/, (_, drive) => `/${drive.toLowerCase()}`);
+const failures = {
+  "doesn't start": "exit 127",
+  "says it's broken": "exit 128",
+  dies: "exit 1",
+  "ends early and says it went well": "exit 0",
+  "says half and that it went well": 'out=$("$REAL" "$@"); printf %s "${out:0:$((${#out} / 2))}"; exit 0',
+};
+const programs = Object.fromEntries(
+  ["bash", "cat", "jq", "git"].map((name) => [
+    name,
+    execFileSync(bash, ["-c", `command -v ${name}`], { encoding: "utf8" }).trim(),
+  ]),
+);
+programs.gh = up(path.join(bin, "gh"));
+programs.hc = up(path.join(bin, "hc"));
+
+// Runs the hook with a program failing the nth time it starts, or null when it isn't started that often.
+async function feedFailing(program, how, nth, command, env, files) {
+  const broken = fs.mkdtempSync(path.join(bin, "broken-"));
+  // Git Bash puts its own programs first on PATH, so BASH_ENV puts these before them again.
+  const start = path.join(broken, "start");
+  fs.writeFileSync(start, `PATH="${up(broken)}:${up(bin)}:$PATH"\n`);
+  fs.writeFileSync(
+    path.join(broken, program),
+    `#!/bin/bash
+here='${up(broken)}' REAL='${programs[program]}' n=
+[ ! -f "$here/count" ] || read -r n <"$here/count"
+echo $((n + 1)) >"$here/count"
+[ $((n + 1)) = ${nth} ] || exec "$REAL" "$@"
+${failures[how]}
+`,
+    { mode: 0o755 },
+  );
+  const result = await feedBeside(
+    "settings",
+    command,
+    { BASH_ENV: start.replaceAll("\\", "/"), PATH: [broken, bin, process.env.PATH].join(path.delimiter), ...env },
+    files,
+  );
+  const count = path.join(broken, "count");
+  return fs.existsSync(count) && Number(fs.readFileSync(count, "utf8")) >= nth ? result : null;
+}
+
+// onFailure blocks on every exit but 0, like the 127 of an sh that can't start bash.
+function stopped(result, what) {
+  if (result.status > 0) return;
+  assert.match(decision(result).permissionDecision, /^(ask|deny)$/, `${what}: ${told(result)}`);
+}
+
+const worker = { HC_TERMINAL_ID: "t-worker", HERDR_APP_HOME: "" };
+// A repo whose default branch is trunk, and one that doesn't know its default.
+function repo(name, branch, known) {
+  const dir = path.join(bin, name);
+  const git = (...args) => execFileSync("git", ["-C", dir, ...args]);
+  execFileSync("git", ["init", "-q", "-b", branch, dir]);
+  git("remote", "add", "origin", "https://github.com/o/r.git");
+  if (known) git("symbolic-ref", "refs/remotes/origin/HEAD", `refs/remotes/origin/${branch}`);
+  return dir.replaceAll("\\", "/");
+}
+const trunk = repo("trunk", "trunk", true);
+const main = repo("main", "main", false);
+const guarded = [
+  ["a merge", "gh pr merge 7 --squash", ["bash", "cat", "jq", "gh"]],
+  ["a long merge", `echo "${"x".repeat(5000)}"; gh pr merge 7`, ["cat"]],
+  ["npm in a Bun project", "npm install", ["bash", "cat", "jq"], {}, ["bun.lock"]],
+  ["a delete", 'rm -rf "$S"/*', ["jq"]],
+  ["a piped check", "node --test a.test.mjs | tail -5 && git commit -m x", ["jq"]],
+  ["a worker's push of main", "git push origin main", ["jq", "hc"], worker],
+  ["a worker's push of trunk", `cd '${trunk}' && git push origin trunk`, ["git"], worker],
+  ["a worker's bare push on main", `cd '${main}' && git push`, ["git"], worker],
+  ["a worker's command for the real window", "herdr-app do tab.close --id tb1", ["jq", "hc"], worker],
+];
+const failing = guarded.flatMap(([what, command, names, ...rest]) =>
+  names.map((name) => [what, command, name, ...rest]),
+);
+test("settings: a command is stopped when a program fails", { concurrency: 4 }, async (t) => {
+  const each = failing.map(([what, command, program, env, files]) =>
+    t.test(`${what} when ${program} fails`, async () => {
+      // The one with no trace is enough for jq's lists, which all end the same way.
+      const hows = /merge|trunk|bare/.test(what) ? Object.keys(failures) : ["ends early and says it went well"];
+      for (const how of hows) {
+        let nth = 1;
+        for (let result; (result = await feedFailing(program, how, nth, command, env, files)); nth++)
+          stopped(result, `${program} ${how}, start ${nth}`);
+        assert.ok(nth > 1, `${program} never started`);
+      }
+    }),
+  );
+  await Promise.all(each);
+});
+
+test("settings: a merge is stopped when a guard's file is missing, empty or cut", () => {
+  const broken = path.join(bin, "broken-home");
+  for (const file of ["guards.sh", "merge-guard.sh", "merge-guard.jq", "shell-words.jq"]) {
+    for (const how of ["missing", "empty", "cut"]) {
+      fs.cpSync(here, path.join(broken, ".claude", "hooks"), { recursive: true });
+      const target = path.join(broken, ".claude", "hooks", file);
+      const lines = fs.readFileSync(target, "utf8").split("\n");
+      if (how === "missing") fs.rmSync(target);
+      else fs.writeFileSync(target, how === "empty" ? "" : lines.slice(0, lines.length / 2).join("\n"));
+      stopped(feed("settings", "gh pr merge 7", { HOME: broken.replaceAll("\\", "/") }), `${file} ${how}`);
+      fs.rmSync(broken, { recursive: true, force: true });
+    }
+  }
+});
+
+test("settings: with no hooks folder, a merge is blocked and the word alone doesn't", () => {
+  const env = { HOME: path.join(bin, "no-home").replaceAll("\\", "/") };
+  for (const command of ["gh pr merge 7", "cd x\ngh pr merge 7"])
+    assert.equal(feed("settings", command, env).status, 2, command);
+  const result = feed("settings", "git commit -m 'keep the highlight after a merge'", env);
+  assert.deepEqual([result.status, result.stdout], [0, ""], told(result));
+});
+
+test("settings: a command that arrives cut off is blocked", () => {
+  for (const input of ["", '{"tool_name":"Bash","tool_input":{"command":"gh pr me'])
+    assert.equal(feed("settings", "", {}, [], "Bash", input).status, 2);
+});
+
+// The exits a script can't turn into a block itself, like a hook that can't start or runs out of time.
+test("settings: Claude Code blocks when the hook itself fails", () => {
+  assert.equal(settings.hooks.PreToolUse[0].hooks[0].onFailure, "block");
 });

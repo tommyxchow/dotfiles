@@ -18,39 +18,43 @@
 # in a session nobody watches a bare no. With both in one command it refuses, and
 # asks once that is fixed. It never prints the body.
 #
-# Either goes to stdout as Claude Code's permission decision; exit 0 both
-# ways. It must stay portable to Git Bash on Windows and bash 3.2 on macOS.
+# Either goes to stdout as Claude Code's permission decision. checked ends every run
+# that got to its end, and tells guards.sh so; any other exit means a step failed,
+# and guards.sh blocks on it. It must stay portable to Git Bash on Windows and bash 3.2 on macOS.
 # MERGE_GUARD_TIMEOUT overrides the 10 seconds, for the tests.
 
 # cat, not $(</dev/stdin), which Git Bash can't open when a Windows program
 # like Claude Code pipes the input.
-input=$(cat)
+checked() { exit "${GUARD_CHECKED:-0}"; }
+input=$(cat) || exit 1
 case "$input" in
   *gh*merge*) ;;
-  *) exit 0 ;;
+  *'}') checked ;;
+  *) exit 1 ;;
 esac
 
 ask() { decide ask "$1"; }
 refuse() { decide deny "$1"; }
+# Written without jq: a jq that didn't start here once left no question at all.
 decide() {
-  if command -v jq >/dev/null 2>&1; then
-    jq -n --arg decision "$1" --arg reason "merge-guard: $2" \
-      '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: $decision, permissionDecisionReason: $reason}}'
-  else
-    local reason="${2//\\/\\\\}"
-    reason="${reason//\"/\\\"}"
-    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"%s","permissionDecisionReason":"merge-guard: %s"}}\n' "$1" "$reason"
-  fi
-  exit 0
+  local reason="${2//\\/\\\\}"
+  reason="${reason//\"/\\\"}"
+  reason="${reason//[[:cntrl:]]/ }"
+  printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "%s", "permissionDecisionReason": "merge-guard: %s"}}\n' "$1" "$reason" || exit 1
+  checked
 }
 
 plain="Write the merge as one plain command with the PR's number, like \`gh pr merge 12 --squash\`, in a call of its own"
 
 # unparsed <ask or refuse> <why>: with no parse to go on, only text that looks
-# like a PR merge counts, since the filter above lets through words like "highlight" too.
+# like a PR merge, or has gh as a word of its own before "merge", counts, since the
+# filter above lets through words like "highlight" too.
+gh_word='(^|\\[nt]|[^A-Za-z0-9_.-])gh([.]exe)?[^A-Za-z0-9_.-].*merge'
 unparsed() {
   case "$input" in *"pr merge"* | *pulls/*merge*) "$1" "$2" ;; esac
-  exit 0
+  [[ ! $input =~ $gh_word ]] || "$1" "$2"
+  [[ $input != *'}' ]] || checked
+  exit 1
 }
 command -v jq >/dev/null 2>&1 ||
   unparsed ask "jq isn't installed, so this can't check the PR for a migration or release step before merging."
@@ -59,23 +63,26 @@ case "${BASH_SOURCE[0]}" in
   */*) here="${BASH_SOURCE[0]%/*}" ;;
   *) here=. ;;
 esac
-[ -f "$here/merge-guard.jq" ] || exit 0
 parsed=$(jq -r -R -s -L "$here" --arg mode parse -f "$here/merge-guard.jq" <<<"$input" 2>/dev/null) ||
   unparsed refuse "couldn't read this command, so it can't check the PR for a migration or release step before merging. $plain."
 
 cwd=
 first=true
+end=
 merges=()
 while IFS= read -r line; do
   line="${line%$'\r'}"
-  if [ "$first" = true ]; then
+  if [ "$line" = end ]; then
+    end=1
+  elif [ "$first" = true ]; then
     cwd="${line//\\//}"
     first=false
   else
     merges+=("$line")
   fi
 done <<<"$parsed"
-[ "${#merges[@]}" -gt 0 ] || exit 0
+[ -n "$end" ] || exit 1
+[ "${#merges[@]}" -gt 0 ] || checked
 
 # resolve <base> <path>: the path read from base, the way cd reads it.
 resolve() {
@@ -96,9 +103,9 @@ reasons=()
 refusals=()
 
 for merge in "${merges[@]}"; do
-  IFS=$'\037' read -r cd_dir pr repo env_line <<<"$merge"
+  IFS=$'\037' read -r cd_dir pr repo env_line <<<"$merge" || exit 1
   env_words=() given=()
-  [ -n "$env_line" ] && IFS=$'\036' read -r -a given <<<"$env_line"
+  [ -z "$env_line" ] || IFS=$'\036' read -r -a given <<<"$env_line" || exit 1
   # Only what says which GitHub to ask, and as whom. Another, like LD_PRELOAD, could run a program
   # of its own here, before anyone has said yes to the command.
   for word in ${given[@]+"${given[@]}"}; do
@@ -108,7 +115,7 @@ for merge in "${merges[@]}"; do
   done
   # A cd to a folder that isn't there fails, so the merge never runs from it;
   # the session's folder is the best guess left.
-  dir=$(resolve "$cwd" "$cd_dir")
+  dir=$(resolve "$cwd" "$cd_dir") || exit 1
   [ -d "$dir" ] || dir="$cwd"
   if [ -z "$pr" ]; then name="the current branch's PR"; else name="PR $pr"; fi
   if [ "$pr" = "?" ]; then
@@ -123,7 +130,8 @@ for merge in "${merges[@]}"; do
   args=(pr view)
   [ -n "$pr" ] && args+=("$pr")
   [ -n "$repo" ] && args+=(--repo "$repo")
-  args+=(--json body --jq .body)
+  # The last line shows gh got to its end, since a body may be empty.
+  args+=(--json body --jq '.body, "merge-guard: end of body"')
 
   # Past the limit gh is left to finish, since any gh command can first renew
   # the sign-in, and one stopped halfway signs you out. It has none of the
@@ -131,8 +139,8 @@ for merge in "${merges[@]}"; do
   status=
   IFS= read -r -t "$limit" status < <(
     exec 2>/dev/null </dev/null
-    cd "$dir"
-    env ${env_words[@]+"${env_words[@]}"} gh "${args[@]}" >"$tmp.body" 2>"$tmp.err"
+    cd "$dir" &&
+      env ${env_words[@]+"${env_words[@]}"} gh "${args[@]}" >"$tmp.body" 2>"$tmp.err"
     echo $?
   )
   if [ -z "$status" ]; then
@@ -148,11 +156,17 @@ for merge in "${merges[@]}"; do
     continue
   fi
 
-  found=$(jq -r -R -s -L "$here" --arg mode scan -f "$here/merge-guard.jq" <"$tmp.body" 2>/dev/null)
+  found=$(jq -r -R -s -L "$here" --arg mode scan -f "$here/merge-guard.jq" <"$tmp.body" 2>/dev/null) || found=
+  found=$'\n'"${found//$'\r'/}"
+  if [[ $found != *$'\n'end ]]; then
+    refusals+=("couldn't read $name's body to the end, so it couldn't check it for a migration or release step. Run the merge again")
+    continue
+  fi
+  found="${found%$'\n'end}"
   if [ -n "$found" ]; then
+    found="${found#$'\n'}"
     list=
     while IFS= read -r hit; do
-      hit="${hit%$'\r'}"
       list="${list:+$list, }\"$hit\""
     done <<<"$found"
     reasons+=("$name's body has $list. Check that step is done or planned before merging")
@@ -167,3 +181,4 @@ join() {
 }
 [ "${#refusals[@]}" = 0 ] || refuse "$(join "${refusals[@]}")"
 [ "${#reasons[@]}" = 0 ] || ask "$(join "${reasons[@]}")"
+checked

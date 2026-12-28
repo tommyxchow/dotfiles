@@ -77,7 +77,7 @@ a 27" monitor
 EOF'                                                          "a heredoc body is not a command"
 
 printf 'not json, but it says npm install' | bash "$guard" 2>/dev/null
-if [ $? != 0 ]; then echo "FAIL  input that is not JSON is let through"; failed=1; fi
+if [ $? != 1 ]; then echo "FAIL  input it can't read exits 1, which guards.sh blocks on"; failed=1; fi
 jq -n '{tool_input: {command: "npm install"}}' | bash "$guard" 2>/dev/null
 if [ $? != 0 ]; then echo "FAIL  input with no folder is let through"; failed=1; fi
 

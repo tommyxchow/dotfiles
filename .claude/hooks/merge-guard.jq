@@ -7,10 +7,12 @@
 # current branch's PR, and ? when it is a variable.
 #
 # scan: a PR body. Prints up to three lines that mark a step someone has to do
-# around the merge: a heading that starts with Migration, Release, Data load,
+# around the merge, once gh's own last line shows the body is all there: a heading that starts with Migration, Release, Data load,
 # or Risk and rollback (the section `pr` writes only for a risky change), at
 # any level and in any case, a line that is only such a label in bold, or a
 # line starting with "Release steps". Code fences are skipped.
+#
+# Both end with a line `end`, which shows merge-guard.sh it got everything.
 
 include "shell-words";
 
@@ -139,20 +141,22 @@ def marks:
 if $mode == "parse" then
   # PowerShell escapes with a backtick, so a backslash there is a path
   # separator, which the bash parsing would read as an escape.
-  fromjson
+  fromjson | if type == "object" then . else error("no input") end
   | (.cwd // ""),
     (.tool_name as $tool | .tool_input.command // ""
      | if $tool == "PowerShell" then gsub("\\\\"; "/") else . end
      | join_lines | strip_heredocs | merges
      | . as $merge | target | select(. != null)
-     | "\($merge.cd)\u001f\(.pr)\u001f\(.repo)\u001f\($merge.env | join("\u001e"))")
+     | "\($merge.cd)\u001f\(.pr)\u001f\(.repo)\u001f\($merge.env | join("\u001e"))"),
+    "end"
 else
-  split("\n")
+  sub("\r?\n$"; "") | split("\n")
+  | if (.[-1] // "") == "merge-guard: end of body" then .[:-1] else error("the body was cut off") end
   | reduce (.[] | sub("\r$"; "")) as $line ({fence: null, hits: []};
       (($line | capture("^\\s{0,3}(?<f>```|~~~)")? | .f) // null) as $f
       | if .fence != null then (if $f == .fence then .fence = null else . end)
         elif $f != null then .fence = $f
         elif any(marks; . as $mark | $line | test($mark; "i")) then .hits += [$line | sub("^\\s+"; "") | .[0:80]]
         else . end)
-  | .hits[0:3][]
+  | .hits[0:3][], "end"
 end

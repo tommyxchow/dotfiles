@@ -214,8 +214,15 @@ out=$(run 'git push origin main' "" t-child)
 case "$out" in *"Blocked: "*"exit=2") ;; *) echo "FAIL  a terminal a worker started is under hq too, got: $out"; failed=1 ;; esac
 out=$(run 'git push origin main' "" t-old-worker)
 case "$out" in *"Blocked: "*"exit=2") ;; *) echo "FAIL  a retired HQ's worker is still guarded, got: $out"; failed=1 ;; esac
+# A repo that was never cloned doesn't know origin's default, so main stands for it.
+git init -q -b main "$tmp/fresh" && git -C "$tmp/fresh" remote add origin https://github.com/o/fresh.git
+expect_pass 'git push origin task/nav'                       "a task branch where origin's default isn't known" "$tmp/fresh"
+expect_block 'git push origin main'                          "main where origin's default isn't known" "$tmp/fresh"
+
 out=$(HC_FAIL=1 run 'git push origin main')
-[ "$out" = "exit=0" ] || { echo "FAIL  a failing hc lets the push run, got: $out"; failed=1; }
+case "$out" in *'`git push origin <sha>:main`'*exit=2) ;; *) echo "FAIL  a failing hc blocks the push, with the way that always works, got: $out"; failed=1 ;; esac
+out=$(HC_FAIL=1 run 'git push origin task/nav')
+[ "$out" = "exit=0" ] || { echo "FAIL  a failing hc leaves other pushes alone, got: $out"; failed=1; }
 expect_pass 'git push origin main' "outside the Herdr app" "" ""
 
 [ ! -s "$FAKE_HC.log" ] || { echo "FAIL  the guard called hc get, which marks a worker's news seen: $(cat "$FAKE_HC.log")"; failed=1; }

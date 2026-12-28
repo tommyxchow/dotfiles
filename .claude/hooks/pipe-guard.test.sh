@@ -89,7 +89,8 @@ passes 'cat > notes.md <<EOF
 pnpm test | tail -5 && git push
 EOF'
 passes 'pnpm test | tail -5 && echo ok' PowerShell
-printf 'pnpm test | tail && but not json' | bash "$guard" 2>/dev/null || { echo "FAIL  input that isn't JSON runs"; failed=1; }
+printf 'pnpm test | tail && but not json' | bash "$guard" 2>/dev/null
+[ $? = 1 ] || { echo "FAIL  input it can't read exits 1, which guards.sh blocks on"; failed=1; }
 
 [ "$failed" = 0 ] && echo "pipe-guard: all cases pass"
 exit "$failed"

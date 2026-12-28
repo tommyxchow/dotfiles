@@ -74,4 +74,6 @@ def pushes:
 (.cwd // ""),
 (.tool_name as $tool | .tool_input.command // ""
   | if $tool == "PowerShell" then gsub("\\\\"; "/") else . end
-  | join_lines | strip_heredocs | pushes)
+  | join_lines | strip_heredocs | pushes),
+# The script takes a list without this line as cut off.
+"end"

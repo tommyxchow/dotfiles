@@ -13,45 +13,51 @@
 # under-hq.sh says who counts as a worker. HQ itself and the user's own sessions
 # pass.
 #
-# Exit 2 blocks the command and shows stderr to the agent; exit 0 lets it run.
-# Every doubt exits 0: outside the Herdr app, without jq or hc, when a lookup
-# fails, or for a push inside $(...), which the parser reads as one word. It
-# must stay portable to Git Bash on Windows and bash 3.2 on macOS.
+# Exit 2 blocks the command and shows stderr to the agent. checked lets it run, and
+# tells guards.sh this got to its end. Any other exit means a step failed, and
+# guards.sh blocks on it. A push outside the Herdr app, or inside $(...), which
+# the parser reads as one word, gets through. It must stay portable to Git Bash on
+# Windows and bash 3.2 on macOS.
+checked() { exit "${GUARD_CHECKED:-0}"; }
 
 # cat, not $(</dev/stdin), which Git Bash can't open when a Windows program
 # like Claude Code pipes the input. A case filters it, so a command that
 # isn't a push starts no other process.
-input=$(cat)
+input=$(cat) && [[ $input == *'}' ]] || exit 1
 case "$input" in
   *git*push*) ;;
-  *) exit 0 ;;
+  *) checked ;;
 esac
-[ -n "$HC_TERMINAL_ID" ] || exit 0
-command -v jq >/dev/null 2>&1 || exit 0
-command -v hc >/dev/null 2>&1 || exit 0
+[ -n "$HC_TERMINAL_ID" ] || checked
 
 case "${BASH_SOURCE[0]}" in
   */*) here="${BASH_SOURCE[0]%/*}" ;;
   *) here=. ;;
 esac
-[ -f "$here/push-guard.jq" ] || exit 0
-parsed=$(jq -r -L "$here" -f "$here/push-guard.jq" <<<"$input" 2>/dev/null) || exit 0
+parsed=$(jq -r -L "$here" -f "$here/push-guard.jq" <<<"$input") || exit 1
 
 cwd=
 pushes=()
 first=1
+end=
 while IFS= read -r line; do
   line="${line%$'\r'}"
-  if [ -n "$first" ]; then
+  if [ "$line" = end ]; then
+    end=1
+  elif [ -n "$first" ]; then
     cwd="${line//\\//}"
     first=
   else
     pushes+=("$line")
   fi
 done <<<"$parsed"
-[ "${#pushes[@]}" -gt 0 ] || exit 0
+[ -n "$end" ] || exit 1
+[ "${#pushes[@]}" -gt 0 ] || checked
 
-. "$here/under-hq.sh" 2>/dev/null && under_hq || exit 0
+. "$here/under-hq.sh" || exit 1
+under_hq
+worker=$?
+[ "$worker" != 1 ] || checked
 
 # resolve <base> <path>: the path read from base, the way cd and -C read it.
 resolve() {
@@ -66,18 +72,32 @@ resolve() {
 }
 
 for push in "${pushes[@]}"; do
-  IFS=$'\037' read -r cd_dir c_dir remote sources <<<"$push"
-  dir=$(resolve "$cwd" "$cd_dir")
-  dir=$(resolve "$dir" "$c_dir")
+  IFS=$'\037' read -r cd_dir c_dir remote sources <<<"$push" || exit 1
+  dir=$(resolve "$cwd" "$cd_dir") || exit 1
+  dir=$(resolve "$dir" "$c_dir") || exit 1
   [ -d "$dir" ] || continue
 
-  default=$(git -C "$dir" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null)
-  default="${default#*/}"
-  [ -n "$default" ] || default=main
+  # A git that breaks can exit with the same number as one that doesn't know origin's
+  # default or is outside a repo, so only its words count.
+  outside=
+  default=$(LC_ALL=C git -C "$dir" symbolic-ref refs/remotes/origin/HEAD 2>&1)
+  case "$?:$default" in
+    0:refs/remotes/origin/?*) default="${default#refs/remotes/origin/}" ;;
+    128:*"is not a symbolic ref"*) default=main ;;
+    128:*"not a git repository"*) default=main outside=1 ;;
+    *) exit 1 ;;
+  esac
   current=
   case "$sources" in
     bare* | head* | *$'\t'bare* | *$'\t'head*)
-      current=$(git -C "$dir" symbolic-ref -q --short HEAD 2>/dev/null) ;;
+      current=$(git -C "$dir" symbolic-ref -q HEAD 2>/dev/null)
+      case "$?:$current" in
+        0:refs/heads/?*) current="${current#refs/heads/}" ;;
+        128:) [ -n "$outside" ] || exit 1 ;;
+        # 1 is off any branch, or a git that died, so ask in a way that answers.
+        1:) off=$(git -C "$dir" rev-parse --symbolic-full-name HEAD 2>/dev/null) && [ "$off" = HEAD ] || exit 1 ;;
+        *) exit 1 ;;
+      esac ;;
   esac
 
   how=
@@ -101,11 +121,13 @@ for push in "${pushes[@]}"; do
   case "$remote" in *:*) remote="<remote>" ;; esac
   case "$url" in /* | [A-Za-z]:[/\\]* | '~'* | .* | file:* | *'$'* | *'`'*) continue ;; esac
 
-  if [ "$how" = all ]; then
+  if [ "$worker" != 0 ]; then
+    echo "Blocked: this push publishes \`$default\`, and \`hc ls\` didn't say whether this terminal is an hq worker's, which may not push it by name. Run it again, or push your own commit by its sha, like \`git push $remote <sha>:${dest:-$default}\`." >&2
+  elif [ "$how" = all ]; then
     echo "Blocked: this push sends every matching branch, including \`$default\`, which every hq worker shares, so it can carry another worker's commits; push only your own commit by its sha, like \`git push $remote <sha>:$default\`." >&2
   else
     echo "Blocked: this push publishes \`$default\` by $how, and every hq worker shares that ref, so it can carry another worker's commits; push your own commit by its sha instead, like \`git push $remote <sha>:${dest:-$default}\`." >&2
   fi
   exit 2
 done
-exit 0
+checked

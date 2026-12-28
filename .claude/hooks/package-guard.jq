@@ -5,7 +5,8 @@
 
 include "shell-words";
 
-(.cwd // "" | gsub("\\\\"; "/")) as $cwd
+# The script takes a list without the line `end` as cut off.
+((.cwd // "" | gsub("\\\\"; "/")) as $cwd
 | select($cwd != "")
 | (.tool_name as $tool | .tool_input.command // ""
    # PowerShell escapes with a backtick, so a backslash there is a path separator.
@@ -14,4 +15,4 @@ include "shell-words";
 | commands({cd: "", lost: false, env: [], vars: {}})[]
 | (.w | command_name) as $name
 | select(($name | IN("npm", "npx", "pnpm", "pnpx", "pnx", "yarn")) and (.lost | not) and ($name != "npm" or .w[1] != "view"))
-| $name + "\u001f" + (if .cd == "" then $cwd else .cd | onto($cwd) end)
+| $name + "\u001f" + (if .cd == "" then $cwd else .cd | onto($cwd) end)), "end"

@@ -9,16 +9,20 @@
 # and a command Claude Code can't read, which it asks about in case a
 # delete is hidden in it. rm-guard.jq says which, and when that can go.
 #
-# Exit 2 blocks the command and shows stderr to the agent; exit 0 lets it run, as
-# every doubt does. It must stay portable to Git Bash on Windows and bash 3.2 on
-# macOS.
+# Exit 2 blocks the command and shows stderr to the agent. checked lets it run, and
+# tells guards.sh this got to its end. Any other exit means a step failed, and
+# guards.sh blocks on it. It must stay portable to Git Bash on Windows and
+# bash 3.2 on macOS.
+checked() { exit "${GUARD_CHECKED:-0}"; }
 
-input=$(cat)
-case "$input" in *rm*[\$\*]* | *rm*..* | *rm*sh* | *sh*rm* | *'$${'* | *'$$('*) ;; *) exit 0 ;; esac
-command -v jq >/dev/null 2>&1 || exit 0
+input=$(cat) && [[ $input == *'}' ]] || exit 1
+case "$input" in *rm*[\$\*]* | *rm*..* | *rm*sh* | *sh*rm* | *'$${'* | *'$$('*) ;; *) checked ;; esac
 here="${BASH_SOURCE[0]%/*}"
-found=$(jq -r -L "$here" -f "$here/rm-guard.jq" <<<"$input" 2>/dev/null | tr -d '\r') || exit 0
-[ -n "$found" ] || exit 0
+found=$(jq -r -L "$here" -f "$here/rm-guard.jq" <<<"$input") || exit 1
+found="${found//$'\r'/}"
+[ "$found" != end ] || checked
+[[ $found == *$'\n'end ]] || exit 1
+found="${found%$'\n'end}"
 if [ "$found" = '$$' ]; then
   echo 'Blocked, and nothing ran: Claude Code can'"'"'t read `$${` or `$$(` in a command and would stop to ask. Write that text with the Write tool.' >&2
   exit 2

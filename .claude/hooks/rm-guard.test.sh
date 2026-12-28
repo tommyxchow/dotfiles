@@ -209,7 +209,8 @@ EOF'
 passes 'npm *'
 passes 'rm -rf $S/*' PowerShell
 [ -z "$RM_GUARD_LIST" ] || exit 0
-printf 'rm -rf $S/* but not json' | bash "$guard" 2>/dev/null || { echo "FAIL  input that isn't JSON runs"; failed=1; }
+printf 'rm -rf $S/* but not json' | bash "$guard" 2>/dev/null
+[ $? = 1 ] || { echo "FAIL  input it can't read exits 1, which guards.sh blocks on"; failed=1; }
 
 # Every command waits for this, so a huge one has to be quick too. It took over a
 # minute once, and takes about a second.

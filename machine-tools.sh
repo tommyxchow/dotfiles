@@ -9,7 +9,7 @@
 # match, or a plain "install <tool>". Package ids were checked with
 # `winget show --id` and formulae.brew.sh on 2026-12-07, and Bun's with bun.com on 2026-12-23.
 MACHINE_TOOLS='
-jq|needed|winget install --id jqlang.jq -e|brew install jq|the guard hooks let commands through, merge-guard asks on every merge, and the statusline and hq scripts break
+jq|needed|winget install --id jqlang.jq -e|brew install jq|the guard hooks block every command they check, merge-guard asks on every merge, and the statusline and hq scripts break
 node|needed|winget install --id OpenJS.NodeJS.LTS -e|brew install node|pushes to the dotfiles repo stop, and the uat, retro, and hq scripts and the Herdr layout cannot run
 gh|needed|winget install --id GitHub.cli -e|brew install gh|PR and CI steps and merge-guard cannot reach GitHub
 bun|needed|winget install --id Oven-sh.Bun -e|brew install oven-sh/bun/bun|JS installs cannot run, including the one for typescript-language-server, and nothing formats or checks this repo

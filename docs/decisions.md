@@ -197,6 +197,11 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   The merge guard refuses what the agent can put right and asks me only about a
   step to judge, or a missing `jq` or `gh` (2026-12-22): an ask about anything
   else was a prompt I couldn't judge.
+  Since 2026-12-28 a guard that fails partway blocks the command instead of
+  letting it run, since a `jq` that didn't start on a full computer would have let
+  a merge through unasked. Only a command whose words started a guard, or one that
+  arrived cut off, can be stopped that way. `onFailure: "block"` covers a hook
+  that can't start or runs out of time, which does stop any command.
   Neither hq hook ever exits 2, which would keep the session going:
   `wait-guard.sh` always exits 0, and `save-close.sh` exits 1 only when it
   can't save a close. `activity-close.sh` is `async`, so it can take its time:
