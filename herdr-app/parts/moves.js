@@ -179,9 +179,13 @@ export const MOVES = [
   {
     name: "inbox-decided",
     scene: "side",
-    open: [["at:120,427"]],
+    open: [["section-decided"]],
     half: null,
-    moves: ["mods/tc-side/inbox.js fold PAST", "mods/tc-side/reads-row.js fold READS_FOLD"],
+    moves: [
+      "mods/tc-side/inbox.js fold PAST",
+      "mods/tc-side/reads-row.js fold READS_FOLD",
+      'mods/tc-side/sections.js transition "height"',
+    ],
   },
   {
     name: "inbox-question",

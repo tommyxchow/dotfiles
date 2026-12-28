@@ -7671,6 +7671,32 @@ test("as Agents opens the footer keeps headings before the next height arrives",
   assert.deepEqual(below(lay()), [], "a short list leaves room for both");
 });
 
+test("as Decided takes room from Agents, the pinned headings move by a row without jumping", async (t) => {
+  const { lay, below, side } = await short(300),
+    { setStill, isStill, HELD } = await import("../../shared/motion.js"),
+    was = isStill();
+  t.after(() => setStill(was));
+  const at = (room, y = 0) => {
+    const root = lay({ y, room });
+    return { headings: below(root).filter(Boolean), foot: find(root, "sections-below") };
+  };
+  side.motion.back = 0;
+  const full = at(300);
+  assert.deepEqual(at(300, 92).headings, ["section-activity"]);
+  assert.deepEqual(style(at(300).foot, "transition"), ["height", HELD], "a scroll is immediate");
+  const shortList = at(220);
+  assert.deepEqual(full.headings, ["section-folder", "section-activity"]);
+  assert.deepEqual(shortList.headings, ["section-folder"]);
+  assert.equal(style(full.foot, "h") - style(shortList.foot, "h"), ROW);
+  for (const { foot } of [shortList, at(300)]) {
+    const [what, how] = style(foot, "transition");
+    assert.equal(what, "height");
+    assert.ok(how.duration > 1);
+  }
+  setStill(true);
+  assert.deepEqual(style(at(220).foot, "transition"), ["height", HELD]);
+});
+
 test("a heading kept at the bottom has its icon while its section is open, and the arrow while it's folded", async () => {
   const seen = async (folded) => {
     const { lay } = await short(300, {
@@ -9719,6 +9745,34 @@ test("in the Inbox's card a long answer has no tooltip that would keep its own c
     findAll(its, (el) => /^decided-#7-(?!lit)/.test(el.elementId ?? "")).map((el) => el.elementId),
     [],
   );
+});
+
+test("the Decided film presses the same heading to open and close without moving the Inbox above it", async () => {
+  const { row, rows, cx, side } = await inbox(),
+    { open, close = open } = MOVES.find(({ name }) => name === "inbox-decided"),
+    above = () => [
+      style(row("inbox-room"), "max_h"),
+      style(row("section-decided"), "mt"),
+      side.inbox.scroll.offset().y,
+    ];
+  side.inbox.missed = (t) => [side.inbox.lay("tall", side.inbox.quietRow(t, "tall", "Tall", null))];
+  side.inbox.sizes.set("tall", 2000);
+  side.inbox.scroll.y = 80;
+  const before = above();
+  for (const [steps, shown] of [
+    [open, true],
+    [close, false],
+  ]) {
+    const [[id]] = steps;
+    const target = row(id);
+    assert.ok(target, `the Inbox has no row named ${id}`);
+    assert.equal(target.elementId, "section-decided");
+    click(target, cx);
+    assert.deepEqual(above(), before);
+    cx.after.splice(0).forEach((fn) => fn(cx));
+    assert.equal(rows().length > 0, shown);
+    assert.deepEqual(above(), before);
+  }
 });
 
 test("Decided opens what you last answered, with every choice on its own line and what you picked checked", async () => {

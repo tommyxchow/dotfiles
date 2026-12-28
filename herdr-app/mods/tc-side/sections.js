@@ -85,7 +85,7 @@ import { drawnPx, textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
 import { ROWS } from "./shared/skeleton.js";
 import { Waits, rowBars } from "./shared/waits.js";
-import { NEXT, lights, putOut } from "./shared/motion.js";
+import { HELD, NEXT, PICK, isStill, lights, putOut } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { called } from "./shared/hq.js";
 import { changeIn } from "./shared/titles.js";
@@ -188,6 +188,7 @@ const KEPT_SHARE = 1 / 3;
 // How much of the list `count` headings at its bottom take, with the same space over the first and under the last as a
 // heading has under a line. The room the list is told of leaves out the space under its last row, which they cover too.
 const keptTall = (count) => (count ? count * ROW + HEADING_TOP : 0);
+const keptLimit = (room) => Math.max(1, Math.floor(((room + TOP) * KEPT_SHARE - TOP - keptTall(1) + ROW) / ROW));
 // When you last had Activity in sight (new-since.js), looked at this often, and kept for the next start a little less.
 const LOOK_MS = 2000,
   KEEP_MS = 60_000;
@@ -1292,7 +1293,7 @@ export class Sections {
       headings.unshift(row.section);
     }
     // In a list too short for them all, the ones that come next, and never fewer than one.
-    const most = Math.max(1, Math.floor(((room + TOP) * KEPT_SHARE - TOP - keptTall(1) + ROW) / ROW));
+    const most = keptLimit(room);
     return headings.length <= most
       ? headings
       : all
@@ -1311,9 +1312,14 @@ export class Sections {
       activity: 0, // It says no number: HQ's row has what shipped today, and the page the rest.
       ...Object.fromEntries(this.groups().map(({ id, rows }) => [id, rows.length])),
     };
+    // As Decided grows, losing one slot would drop every remaining heading by a whole row at once.
+    // Follow changes in the room for headings, so scrolling through them still takes effect at once.
     return v_flex()
       .id("sections-below")
       .flex_none()
+      .h(keptTall(headings.length) + HEADING_TOP + 1)
+      .overflow_hidden()
+      .transition("height", isStill() ? HELD : t.motion.walks("sections-below", keptLimit(room), PICK))
       .px(8)
       .relative()
       .pt(HEADING_TOP + 1)
