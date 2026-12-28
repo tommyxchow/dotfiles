@@ -806,6 +806,9 @@ export default class Docs extends View {
     // Not one that has a place to get to, which it finds only once all of it is measured.
     this.pieces.waits = () => this.comingIn() && !this.held?.resuming && !this.arriving;
     this.pieces.strayed = () => {
+      // A draw can spot the drag before the glide's next step. Don't send its old anchor again.
+      if (this.comments.room?.turn === this.glide.turn) this.glide.stop();
+      this.comments.room = null;
       if (this.glide.goal !== null) return;
       this.letGo();
       this.arriving = null; // They're somewhere by themselves, so a link that still waits takes them nowhere.
@@ -959,7 +962,17 @@ export default class Docs extends View {
       this.past = [];
       this.future = []; // What Back and Forward go to: a doc's key, a page, or null for the list.
       this.comments = new Comments(() => this.pieces.moving());
-      this.comments.grew = (cx) => this.keepClear(cx, (doc) => this.comments.opensAt(doc));
+      this.comments.grew = (cx) => {
+        const doc = this.doc(),
+          { box, room } = this.comments;
+        if (!doc || !box || this.zoomed) return;
+        if (box.on.kind === "doc")
+          return this.keepClear(cx, (doc) => (this.comments.box === box ? this.comments.opensAt(doc) : null));
+        const at = this.comments.opensAt(doc);
+        if (room?.box !== box || at == null || at < 0 || this.inCard(doc, at)) return;
+        room.piece = seatOf(doc, at) + 1;
+        this.clearComment(cx);
+      };
       this.comments.done = (cancelled = null) => {
         if (!this.zoomed) return;
         if (cancelled && !cancelled.on.spot) this.marking.on = false; // It never got to a spot, so that was all of it.
@@ -3616,6 +3629,7 @@ export default class Docs extends View {
   // down the view that lands. It stays there while pictures above come in, which make the page longer.
   jump(doc, index, cx, from = index, down = isClose(doc, from) ? MELTS : 0) {
     if (from >= doc.blocks.length) return;
+    this.comments.room = null;
     this.arriving = null;
     this.groups.show(doc, index);
     const { kind, text } = doc.blocks[from] ?? {}; // The header, at -1, is always there.
@@ -3869,6 +3883,7 @@ export default class Docs extends View {
       next = all.find((one) => !one.isUp && one.end > y) ?? all.find((one) => !one.isUp) ?? all[0];
     if (!next) return;
     if (next.index >= 0) this.groups.show(doc, next.index);
+    this.comments.room = null;
     this.jumpedTo = null;
     this.held = null;
     const place = () => {
@@ -4765,6 +4780,7 @@ export default class Docs extends View {
   }
 
   toTop(doc, cx, atOnce = false) {
+    this.comments.room = null;
     this.arriving = null;
     this.jumpedTo = null;
     this.held = null;
@@ -8180,9 +8196,17 @@ export default class Docs extends View {
   besideParts({ left }, right) {
     return this.tight() ? 0 : Math.max(0, Math.min(BESIDE, this.width - left - right - BUTTON - BAR - 2));
   }
+  // The field can open before its paragraph has grown, or before a long doc has all its heights.
+  // Keep one check for that opening. Only a new measurement can ask again, never the scroll itself.
+  clearComment(cx) {
+    const { room } = this.comments;
+    if (!room?.piece || room.pending || room.box !== this.comments.box || this.zoomed) return;
+    room.pending = true;
+    this.keepClear(cx, (doc) => this.comments.typingAt(doc), false, room);
+  }
   // Scrolls just enough for all of a part to be over the bar: the box being typed in, or a choice as it's picked. `find(doc)`
   // says which part it is, and `whole` leaves one taller than the view at its top.
-  keepClear(cx, find, whole = false) {
+  keepClear(cx, find, whole = false, room = null) {
     if (this.zoomed) return; // Over a picture, it's in view already.
     cx.timer.after(Math.max(SETTLES, this.comments.opensFor(this.motion, this.doc())), (cx) => {
       // Once it has opened.
@@ -8190,6 +8214,15 @@ export default class Docs extends View {
         scroll = doc && this.scrolls.get(doc.key),
         found = doc && find(doc),
         index = found == null ? found : found === WHOLE ? doc.blocks.length : seatOf(doc, found);
+      if (room) {
+        room.pending = false;
+        room.waiting = false;
+        if (room !== this.comments.room || room.box !== this.comments.box || this.zoomed) return;
+        if (index == null || index + 1 !== room.piece) return;
+        this.pieces.moves(scroll.offset().y);
+        if (room !== this.comments.room) return;
+        room.waiting = !this.measured(doc);
+      }
       if (index == null || index < 0 || this.inCard(doc, index) || !this.measured(doc)) return;
       const y = scroll.offset().y,
         tops = this.tops(doc),
@@ -8199,6 +8232,12 @@ export default class Docs extends View {
       this.jumpedTo = null;
       this.held = null;
       const place = () => {
+        if (room) {
+          // A scrollbar drag can arrive between two steps, before the next draw notices it.
+          this.pieces.moves(scroll.offset().y);
+          if (room !== this.comments.room || room.box !== this.comments.box || this.zoomed) return null;
+          room.turn = this.glide.turn;
+        }
         const now = this.doc(doc.key);
         return now?.hash === doc.hash
           ? { item: ANCHOR, tops: this.tops(now), at: index + 1, down: tops[index + 1] - y - under }
@@ -9137,6 +9176,7 @@ export default class Docs extends View {
     this.seen.watch(this.tinted, () => this.changesInView(doc), cx);
     this.foldAnswers(doc, cx);
     this.comments.look(doc, this.tight(), this.motion); // Asked once a draw, not for every piece.
+    if (this.comments.room?.waiting && this.measured(doc)) this.clearComment(cx);
     this.holdForReply(doc);
     // An ask marked done has nothing left to say, so its color goes, slowly: both are there, and one fades as the other comes.
     const needs = this.answers.asking(doc);
@@ -9148,7 +9188,9 @@ export default class Docs extends View {
         .w_full()
         .flex_none()
         .on_size_change((size, cx) => {
+          const grew = this.comments.room?.piece === i && this.tall(doc, i) !== size.height / zoom;
           this.heights.set(`${doc.key}|${i}`, size.height / zoom);
+          if (grew) this.clearComment(cx);
           if (this.holding()) {
             this.held.moved = true;
             cx.notify();
@@ -9209,6 +9251,7 @@ export default class Docs extends View {
               .track_scroll(this.scrolls.get(doc.key))
               .font_family(UI_FONT)
               .on_scroll_wheel((_e, cx) => {
+                this.comments.room = null;
                 this.letGo();
                 this.arriving = null;
                 this.glide.stop();
@@ -9449,6 +9492,7 @@ export default class Docs extends View {
           if (tall !== was.tall) {
             was.tall = tall;
             was.most = Math.max(was.most, bare ? 0 : tall);
+            this.clearComment(cx);
             cx.notify();
           }
         },
@@ -10609,10 +10653,13 @@ export default class Docs extends View {
               this.height = size.height / zoom;
             },
             draw = (cx, drawn) => {
+              this.clearComment(cx);
               if (!drawn) cx.notify();
             };
           if (this.width > 0 && size.height / zoom === this.height) this.widening.change(cx, take, draw);
           else {
+            // A glide's anchor is as tall as the old view. Only restart the one making room for this box.
+            if (this.comments.room?.turn === this.glide.turn) this.glide.stop();
             this.widening.next = null;
             take();
             draw(cx);

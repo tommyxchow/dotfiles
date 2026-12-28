@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { host, loadMod, nested, find, findAll, kids, style } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
+import { InputState } from "../../test/fake-modules/gpui-base.mjs";
 
 const TALL = 800,
   FRAME = 16,
@@ -24,12 +25,12 @@ globalThis.Date = class extends RealDate {
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const PLANS = "/fake/home/.claude/plans",
   KEY = "~/.claude/plans/a.md";
-const high = (i, words) => (i ? 30 + (words.length % 5) * 20 : 300);
+const heightOf = (i, words) => (i ? 30 + (words.length % 5) * 20 : 300);
 const long = (lines) =>
   `# Long\n\nIntro.\n\n${Array.from({ length: lines }, (_, i) => `${i % 20 ? "" : `## Part ${i}\n\n`}Line ${i} ${"word ".repeat(1 + (i % 9))}`).join("\n\n")}\n`;
 
-async function open(lines, shared = {}, { pieceMs = PIECE_MS } = {}) {
-  const files = { "a.md": long(lines) };
+async function open(lines, shared = {}, { pieceMs = PIECE_MS, high = heightOf, width = 1400, view = TALL } = {}) {
+  const files = { "a.md": typeof lines === "string" ? lines : long(lines) };
   let saves = 0;
   host.reset({
     shared,
@@ -77,7 +78,7 @@ async function open(lines, shared = {}, { pieceMs = PIECE_MS } = {}) {
   docs.init(null, cx);
   docs.born = Infinity;
   await settle();
-  Object.assign(docs, { width: 1400, height: TALL + 44 });
+  Object.assign(docs, { width, height: view + 44 });
   Object.defineProperty(docs.motion, "spent", { get: () => 4 + docs.sized.drawn.length * pieceMs });
   const words = (i) => (i ? (docs.doc().blocks[i - 1].text ?? "") : "");
   const lay = (fresh) => {
@@ -90,7 +91,7 @@ async function open(lines, shared = {}, { pieceMs = PIECE_MS } = {}) {
     scroll.scroll_to_item = (i) => {
       asked = i;
     };
-    scroll.viewport = TALL;
+    scroll.viewport = view;
     tops = [];
     let y = 0;
     const now = new Map(),
@@ -122,9 +123,9 @@ async function open(lines, shared = {}, { pieceMs = PIECE_MS } = {}) {
       const [top, h] = tops[asked];
       asked = null;
       if (top < scroll.y) scroll.y = top;
-      else if (top + h > scroll.y + TALL) scroll.y = top + h - TALL;
+      else if (top + h > scroll.y + view) scroll.y = top + h - view;
     }
-    scroll.y = Math.max(0, Math.min(scroll.y, scroll.content - TALL));
+    scroll.y = Math.max(0, Math.min(scroll.y, scroll.content - view));
     if (fresh) {
       known = now;
       for (const [el, height] of says) el[RAW].handlers.on_size_change?.({ width: 700, height }, cx);
@@ -176,6 +177,19 @@ async function open(lines, shared = {}, { pieceMs = PIECE_MS } = {}) {
     },
     left: () => docs.doc().blocks.length + 1 - docs.sized.pieces.size,
     scroll: () => docs.scrolls.get(KEY),
+    redraw() {
+      tree = docs.render(cx);
+      lay(true);
+    },
+    at: (id) => find(tree, id),
+    bottom: (piece) => {
+      const [top, height] = tops.find((row) => row[2] === docs.boxOf(docs.doc(), piece));
+      return top + height - page.scroll().y;
+    },
+    resize(width, height) {
+      view = height;
+      page.at("docs")[RAW].handlers.on_size_change({ width, height: view + 44 }, cx);
+    },
     holds: (input) => findAll(tree, (n) => n.arg === input).length > 0,
     wheel: () => find(tree, `scroll-${KEY}`)[RAW].handlers.on_scroll_wheel({}, cx),
     piece: (text) => docs.doc().blocks.findIndex((block) => block.text?.includes(text)) + 1,
@@ -185,12 +199,12 @@ async function open(lines, shared = {}, { pieceMs = PIECE_MS } = {}) {
       const i = page.piece(text),
         id = docs.boxOf(docs.doc(), i),
         { y } = page.scroll();
-      return tops.some(([top, h, el]) => el === id && top < y + TALL && top + h > y);
+      return tops.some(([top, h, el]) => el === id && top < y + view && top + h > y);
     },
     // Whether part of the screen is an empty gap where pieces should be.
     blank: () => {
       const { y } = page.scroll();
-      return tops.slice(1).some(([top, h, el]) => h && !el?.startsWith("piece-") && top < y + TALL && top + h > y);
+      return tops.slice(1).some(([top, h, el]) => h && !el?.startsWith("piece-") && top < y + view && top + h > y);
     },
     // Reading a doc takes a few steps with a wait between, so frames go by while it loads.
     async until(done, check = () => {}) {
@@ -223,6 +237,160 @@ const settled = async (lines) => {
   await page.run(40);
   return page;
 };
+
+// Open beside the last paragraph above the bar. The editor and the paragraph containing it report their sizes separately.
+async function commentAtFoot(t, { slow = false, late = false } = {}) {
+  const lines = (n) => Array.from({ length: n }, (_, i) => `Line ${i}.`).join("\n\n"),
+    body = `# Plan\n\nVerdict: needs you: one question.\n\n## First\n\n${lines(12)}\n\n## Middle\n\n${lines(slow ? 320 : 38)}\n\n## 20. Which way?\n\n- **a. List.** Recommended.\n- **b. Reader.**\n\n## Last\n`;
+  let piece,
+    extra = 0;
+  const page = await open(
+    body,
+    {},
+    {
+      width: 1920,
+      view: 1080,
+      pieceMs: slow ? 2 : PIECE_MS,
+      high: (i, words) => (i === 0 ? 434 : words === "First" ? 54 : 44) + (i === piece ? extra : 0),
+    },
+  );
+  const { docs, cx } = page,
+    size = (id, height) => page.at(id)[RAW].handlers.on_size_change({ width: 400, height }, cx),
+    bar = (height) => size(`float-${KEY}-in`, height),
+    grow = () => {
+      extra = 62;
+      cx.notify();
+    };
+  if (!slow) await page.measured();
+  await page.run(14);
+  piece = page.piece("Line 11.");
+  bar(38);
+  assert.equal(page.bottom(piece), 1016);
+  docs.comments.point(true, piece - 1, cx);
+  await page.frame();
+  page.at(`comment-${piece - 1}`)[RAW].handlers.on_click({}, cx);
+  cx.notify();
+  await page.frame();
+  const input = docs.comments.input;
+  input.listeners.focus({}, cx);
+  t.after(() => input.listeners.blur({}, cx));
+  size("comment-box", 40);
+  if (!late) grow();
+  const check = async () => {
+    await page.measured();
+    await page.run(80);
+    assert.equal(InputState.focused, input);
+    assert.ok(page.holds(input) && docs.comments.focused);
+    assert.equal(page.bottom(piece), docs.overBar(docs.doc()), "the comment stops just clear of the bar");
+  };
+  return { page, input, grow, bar, check };
+}
+
+test("a focused inline comment clears the bar once the rest of a long doc is measured", async (t) => {
+  const { page, check } = await commentAtFoot(t, { slow: true });
+  await page.run(30);
+  assert.ok(page.left() > 0);
+  await check();
+});
+
+test("a focused inline comment clears the bar when its paragraph reports its height late", async (t) => {
+  const { page, grow, check } = await commentAtFoot(t, { late: true });
+  await page.run(40);
+  grow();
+  await check();
+});
+
+test("a focused inline comment stays clear as the view shortens or the bar grows", async (t) => {
+  const { page, bar, check } = await commentAtFoot(t);
+  await check();
+  page.resize(1920, 1020);
+  await check();
+  bar(70);
+  await check();
+});
+
+for (const when of ["pending", "moving"]) {
+  for (const interrupt of ["wheel", "drag", "blur", "top", "another comment"]) {
+    test(`a ${when} inline comment scroll gives way to ${interrupt}`, async (t) => {
+      const { page, input, bar } = await commentAtFoot(t);
+      const { docs, cx } = page,
+        scroll = page.scroll();
+      if (when === "moving") {
+        await page.until(() => scroll.y > 0);
+        assert.ok(scroll.y < 60);
+      } else await page.frame();
+      if (interrupt === "wheel") page.wheel();
+      if (interrupt === "drag") scroll.y = when === "moving" ? 120 : 12;
+      if (interrupt === "blur") input.listeners.blur({}, cx);
+      if (interrupt === "top") docs.toTop(docs.doc(), cx);
+      if (interrupt === "another comment") docs.comments.open(docs.doc(), page.piece("Middle") - 1);
+      const at = interrupt === "top" ? 0 : scroll.y;
+      await page.run(45);
+      bar(70);
+      await page.run(60);
+      assert.equal(scroll.y, at);
+    });
+  }
+}
+
+test("a jump while a focused inline comment waits for measurements keeps its destination", async (t) => {
+  const { page } = await commentAtFoot(t, { slow: true });
+  await page.run(30);
+  assert.ok(page.left() > 0);
+  const { docs, cx } = page;
+  docs.jump(docs.doc(), page.piece("First") - 1, cx);
+  await page.measured();
+  await page.run(90);
+  assert.equal(page.scroll().y, page.top(page.piece("First")));
+  page.resize(1920, 550);
+  await page.run(90);
+  assert.equal(page.scroll().y, page.top(page.piece("First")));
+});
+
+test("a focused inline comment keeps the text and caret through a late resize", async (t) => {
+  const { page, input, check } = await commentAtFoot(t);
+  await check();
+  input.set_value("A question");
+  input.listeners.change({}, page.cx);
+  input.set_selected_range({ start: 2, end: 4 });
+  page.resize(420, 950);
+  await check();
+  assert.equal(input.value(), "A question");
+  assert.deepEqual(input.selected_range(), { start: 2, end: 4 });
+});
+
+test("a focused inline comment finishes clear when the view shrinks during the opening scroll", async (t) => {
+  const { page, check } = await commentAtFoot(t);
+  await page.until(() => page.scroll().y > 0);
+  page.resize(1920, 920);
+  await check();
+});
+
+test("a redraw after a scrollbar drag leaves the inline comment where it was dragged", async (t) => {
+  const { page } = await commentAtFoot(t);
+  await page.until(() => page.scroll().y > 0);
+  page.scroll().y = 120;
+  page.redraw();
+  await page.run(60);
+  assert.equal(page.scroll().y, 120);
+});
+
+test("pressing Comment again on the same paragraph keeps its opening scroll", async (t) => {
+  const { page, check } = await commentAtFoot(t);
+  page.at(`comment-${page.piece("Line 11.") - 1}`)[RAW].handlers.on_click({}, page.cx);
+  await check();
+});
+
+test("scrolling away from a focused inline comment wins over late measurements and resizing", async (t) => {
+  const { page, check, bar } = await commentAtFoot(t);
+  await check();
+  page.scroll().y = 0;
+  page.wheel();
+  page.resize(1920, 950);
+  bar(70);
+  await page.run(80);
+  assert.equal(page.scroll().y, 0);
+});
 
 test("On this page follows a short final section at the bottom and returns when scrolling back", async () => {
   const page = await settled(41),
