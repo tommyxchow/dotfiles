@@ -7960,7 +7960,7 @@ export default class Docs extends View {
             neat(text),
             marks,
             { size: 14, line: 1.5, font: reading },
-            (left) =>
+            (left, clear) =>
               markdown(
                 id,
                 neat(text),
@@ -7970,6 +7970,7 @@ export default class Docs extends View {
                   text,
                   neat(text),
                 ),
+                clear,
               )
                 .selectable(true)
                 .on_link_click((url, cx) => this.openLink(url, doc)(cx)),
@@ -7996,16 +7997,26 @@ export default class Docs extends View {
               div()
                 .py(3)
                 .child(
-                  markdown(
+                  softly(
+                    t,
                     id,
                     neat(piece.text),
-                    [],
-                    exactly(
-                      this.selectsOld(doc, HEAD.tldr(i) - (name === "was" ? 2e-5 : 4e-5) + k / 1e6),
-                      piece.text,
-                      neat(piece.text),
-                    ),
-                  ).selectable(true),
+                    piece.marks ?? [],
+                    { size: 14, line: 1.5, font: reading },
+                    (left, clear) =>
+                      markdown(
+                        id,
+                        neat(piece.text),
+                        left,
+                        exactly(
+                          this.selectsOld(doc, HEAD.tldr(i) - (name === "was" ? 2e-5 : 4e-5) + k / 1e6),
+                          piece.text,
+                          neat(piece.text),
+                        ),
+                        clear,
+                      ).selectable(true),
+                    Object.assign(() => [], { over: overMarks(lookOf(t).card) }),
+                  ),
                 ),
           },
         );
@@ -8470,7 +8481,6 @@ export default class Docs extends View {
       side: side && { ...side, from: woven.to(side.from), to: woven.toEnd(side.to) },
       gone: {
         lines: woven.lines,
-        veil: true,
         without: { block: doc.blocks[index], code, marks: [...this.marksOf(t, index), ...hits], onSelect: selects },
       },
     };

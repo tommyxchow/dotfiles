@@ -10,7 +10,7 @@ import { shortButton, textButton, toggleButton } from "./buttons.js";
 import { forTheme } from "./doc-images.js";
 import { CodeColors, drawColors, wrapped } from "./code-colors.js";
 import { codeBeside, codeFont, codeWords, codeWordsPx } from "./code-font.js";
-import { folderIn, textPx } from "./lines.js";
+import { drawnPx, folderIn, textPx } from "./lines.js";
 import { readingFont } from "./reading-font.js";
 import { dollars } from "./dollars.js";
 import { END_MOST, hearsPlainly, pretty } from "./pretty.js";
@@ -18,7 +18,7 @@ import { curly, curlyHeading, exactly, heldWords, neat } from "./quotes.js";
 import { SERIFS, facesOf } from "./serifs.js";
 import { deadLines } from "./dead-links.js";
 import { linkTips } from "./link-spots.js";
-import { asSquares, codeMarks, codeStrikes, readIn, softMarks } from "./soft-marks.js";
+import { asSquares, codeMarks, codeStrikes, readIn, readThrough, softMarks, withoutStrikes } from "./soft-marks.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
 import { TEXT, ROW, ICON, FLOAT_PAD, UI_FONT, lookOf, seenOver } from "./look.js";
 import { OVER, PULSE } from "./skeleton.js";
@@ -247,10 +247,15 @@ export function captionOf(blocks, index, size) {
 
 // Markdown with its prices drawn as prices (dollars.js), so any that a doc or a person wrote goes through here. `marks` are [from, to, color]
 // in `words`, and `onSelect` hears its range in them too.
-export function markdown(id, words, marks = [], onSelect = null) {
-  const { text, to, from } = dollars(words);
+export function markdown(id, words, marks = [], onSelect = null, clear = null) {
+  const drawn = dollars(clear ? clear.text : words),
+    to = clear ? (at) => drawn.to(clear.to(at)) : drawn.to,
+    from = clear ? (at) => clear.from(drawn.from(at)) : drawn.from;
   return marks
-    .reduce((el, [start, end, color]) => el.highlight_range(to(start), to(end), color), TextView.markdown(id, text))
+    .reduce(
+      (el, [start, end, color]) => el.highlight_range(to(start), to(end), color),
+      TextView.markdown(id, drawn.text),
+    )
     .when(Boolean(onSelect), (e) =>
       e.on_selection_change((found, cx) =>
         onSelect(
@@ -259,6 +264,86 @@ export function markdown(id, words, marks = [], onSelect = null) {
         ),
       ),
     );
+}
+
+// Herdr gives us the size of the table but no cell bounds. Estimate just the pointer targets from
+// the same column widths as tableWants. The actual highlights and wrapping are always Herdr's.
+const lastCell = new WeakMap();
+function cellZones(block, old, room) {
+  const width = (s) => drawnPx(s.replace(/~~|\u2060/g, ""), 14),
+    columns = columnsOf(block),
+    wants = columns.map(
+      (col) =>
+        CELL_SIDES +
+        Math.min(
+          CELL_MOST,
+          col.reduce((w, s) => Math.max(w, width(s)), 0),
+        ),
+    ),
+    sum = wants.reduce((a, b) => a + b, 0),
+    widths = wants.map((w) => (w * room) / sum),
+    heights = columns[0].map((_, row) => {
+      const lines = columns.reduce(
+        (n, col, i) => Math.max(n, Math.ceil(width(col[row]) / Math.max(1, widths[i] - CELL_SIDES))),
+        1,
+      );
+      return 14 + 22 * lines;
+    }),
+    total = heights.reduce((a, b) => a + b, 0),
+    rows = block.text.split("\n"),
+    align = rows[1]
+      .trim()
+      .replace(/^\||\|$/g, "")
+      .split("|");
+  let row = 0,
+    start = 0,
+    top = 0;
+  return old.map(([from, to]) => {
+    while (row < rows.length - 1 && start + rows[row].length < from) {
+      start += rows[row].length + 1;
+      if (row !== 1) top += heights[row ? row - 1 : 0];
+      row++;
+    }
+    const before = block.text.slice(start, from).trimStart().replace(/^\|/, ""),
+      col = Math.min(widths.length - 1, before.split(/(?<!\\)\|/).length - 1),
+      n = row ? row - 1 : 0,
+      left = widths.slice(0, col).reduce((a, b) => a + b, 0),
+      cell = width(columns[col][n]),
+      shift = /:\s*$/.test(align[col])
+        ? Math.max(0, widths[col] - CELL_SIDES - cell) / (/^\s*:/.test(align[col]) ? 2 : 1)
+        : 0,
+      wide = width(plain(block.text.slice(from, to))) + CELL_SIDES;
+    return div()
+      .absolute()
+      .left(left + shift)
+      .w(Math.min(wide, widths[col] - shift))
+      .top(`${(100 * top) / total}%`)
+      .h(`${(100 * heights[n]) / total}%`);
+  });
+}
+function oldBlock(t, id, words, marks, onSelect, onLink, old, strength = 1, block = null, room = 0) {
+  const rest = marks.filter(([, , , look]) => !look?.isGone);
+  const show = (ranges) => {
+    const red = ranges.map(([from, to]) => [from, to, lookOf(t).marks.lines["-"].over]);
+    return markdown(id, words, [...red, ...rest], onSelect, withoutStrikes(words, ranges))
+      .selectable(true)
+      .on_link_click(onLink);
+  };
+  // Leave the selectable source alone as the pointer leaves, including during the return fade.
+  const cell = (index) => {
+    if (index >= 0) lastCell.set(block, index);
+    return show([old[lastCell.get(block)] ?? old[0]]);
+  };
+  return readThrough(
+    t,
+    id,
+    markdown(`${id}-before`, words, rest)
+      .selectable(false)
+      .on_link_click(() => {}),
+    block ? cell : show(old),
+    strength,
+    block && cellZones(block, old, room),
+  );
 }
 
 // A press that began on the words under a picture selects them, wherever it's let go, and never enlarges the picture. The words hear it
@@ -415,7 +500,7 @@ export function withButton(
 // - `act`, { label, tip, click }, is what else its code is for, like typing it into a session.
 // - `side`, { handle, from, to }, is the part of the piece's text to show where it scrolls, like a match far along a line.
 //   The handle's `scroll_to_item(1)` goes to it.
-// - `gone`, { lines, veil, without }, is the lines that aren't in it any more, each [from, to] in the piece's text. `without` is the block, its
+// - `gone`, { lines, without }, is the lines that aren't in it any more, each [from, to] in the piece's text. `without` is the block, its
 //   `marks`, `code` and `onSelect` with none of them.
 // - `colors` gives its code's colors for how many letters a line has room for, and null while there are none.
 const CODE_PAD = 13,
@@ -462,7 +547,7 @@ function codeBox(t, id, block, width, page, its, marks, onLink, onSelect) {
       block.text,
       starts,
       columns,
-      gone.lines.map((line) => [...line, null, gone]),
+      gone.lines.map(([from, to], line) => [from, to, null, { line }]),
     );
   // Where nobody can say how a line wraps, one that's gone would look like one that's there, so it's drawn without them.
   if (gone && !struck && gone.without)
@@ -530,7 +615,7 @@ function codeBox(t, id, block, width, page, its, marks, onLink, onSelect) {
           .right(CODE_PAD)
           .text_size(size)
           .line_height(CODE_LINE)
-          .children(codeStrikes(t, id, struck, char, { fill: seenOver(page, fill), veil: gone.veil })),
+          .children(codeStrikes(t, id, struck, char, seenOver(page, fill))),
       ),
     );
   // Both ways are its own to scroll, as a wide table's are. It ends inside the box's line, which is see-through, so
@@ -846,7 +931,7 @@ const newDot = (t, id, says, top, big) =>
 //   `newSince` is what resting on the blue dot before it says, which is there where all of its section is new
 // - `linkSays(url)` is what a link's tooltip says, and `dead` the links that are known to lead nowhere (dead-links.js)
 // - `was(boxes, tall)` gives what stands beside its words, once it's known where the marks are, and its `over` is as softMarks has it
-// - `crossed` draws a heading that was taken out, whose words are never read as Markdown. Any other piece comes with its words crossed out
+// - `crossed` is the resting opacity of a removed block. Only a heading needs its own strike added here.
 // - `onSelect(selection, cx)` hears what's selected in its text, or null once nothing is. Only a page that has it draws quote marks curly,
 //   since it's how a copy gets the doc's own (quotes.js). `picks` hears the same on any other page
 // - `code`, what codeBox takes, with `step` on one stepRow draws, puts buttons on a block of code; without it the block has only its name
@@ -877,7 +962,7 @@ export function drawPiece(
     linkSays = null,
     dead = null,
     was = null,
-    crossed = false,
+    crossed = 0,
   },
 ) {
   const block = blocks[index],
@@ -912,12 +997,10 @@ export function drawPiece(
       .map(headed)
       .map(behind(top, bottom))
       .when(Boolean(newSince), (e) => e.relative().child(newDot(t, id, newSince, top, big)));
-    if (crossed)
-      return el.child(
-        TextView.markdown(`${id}-words`, dollars(`~~${literal(pretty(words))}~~`).text)
-          .selectable(true)
-          .when(Boolean(hears), (e) => e.on_selection_change(hears)),
-      );
+    if (crossed) {
+      const said = `~~${literal(pretty(words))}~~`;
+      return el.child(oldBlock(t, `${id}-words`, said, [], hears, onLink, [[2, said.length - 2]], crossed));
+    }
     const size = big ? 22 : 18,
       line = big ? 1.25 : 1.3,
       both = [...marks, ...found];
@@ -1140,9 +1223,23 @@ export function drawPiece(
   const soft = wide
     ? { behind: [], over: [], square: both.filter(([from, to]) => from < to), beside: null }
     : softMarks(t, id, said, both, { room: box.wide, size: 16, line: 1.6, font: reading }, was?.over);
-  const text = markdown(id, said, soft.square, hears && exactly(hears, block.text, said))
-    .selectable(true)
-    .on_link_click(onLink);
+  const select = hears && exactly(hears, block.text, said),
+    old = soft.square.filter(([, , , look]) => look?.isGone);
+  const text =
+    old.length && (block.kind === "table" || (old.length === 1 && (wide || soft.beside)))
+      ? oldBlock(
+          t,
+          id,
+          said,
+          soft.square,
+          select,
+          onLink,
+          old,
+          crossed || 1,
+          block.kind === "table" ? block : null,
+          box.full || box.wide,
+        )
+      : markdown(id, said, soft.square, select, soft.clear).selectable(true).on_link_click(onLink);
   const edge = left - reach;
   // It runs to the pane's edges, so the cut shows there's more. Both ways are its own to scroll,
   // with nothing to scroll down, or Herdr would turn a wheel over it sideways.

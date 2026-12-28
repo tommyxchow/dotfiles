@@ -113,7 +113,7 @@ import { markdown } from "./shared/page.js";
 import { saysIn } from "./shared/link-says.js";
 import { deadLines } from "./shared/dead-links.js";
 import { linkTips } from "./shared/link-spots.js";
-import { softly } from "./shared/soft-marks.js";
+import { oldLabel, softly } from "./shared/soft-marks.js";
 import {
   FLOAT_GAP,
   FLOAT_WORDS,
@@ -2258,7 +2258,7 @@ export class Answers {
         drawn,
         said.marks,
         { size: 16, line: 1.5, font: inUi, bold: named && name === "label" },
-        (left) => markdown(`${id}-${name}`, drawn, left).on_link_click(onLink),
+        (left, clear) => markdown(`${id}-${name}`, drawn, left, null, clear).on_link_click(onLink),
         note,
       )
         .map(
@@ -2299,7 +2299,7 @@ export class Answers {
         .font_medium()
         .text_color(given ? t.foreground : t.muted)
         .child(RECOMMENDED);
-    const untag = () => div().flex_none().mt(2).text_size(13).line_through().text_color(t.muted).child(RECOMMENDED);
+    const untag = () => oldLabel(t, `${id}-was-tag`, RECOMMENDED).flex_none().mt(2).text_size(13).text_color(t.muted);
     // It comes right after the choice's name, or goes below a name it won't fit beside.
     const tagged = option.recommended && (!(on && answer.sent) || leaves || Boolean(hit)),
       untagged = !tagged && moved?.advice === "gone",
