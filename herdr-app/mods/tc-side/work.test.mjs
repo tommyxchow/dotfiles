@@ -2605,7 +2605,35 @@ test("a row's icon and the gap after it are one box, so its name starts where th
   }
 });
 
-test("the mark in front of a pull request says what kind of change it is, what needs you comes first and the rest go by kind, and drafts say it once", async () => {
+test("PRs counts only open non-drafts and puts drafts on hover, even while CI runs or fails", async () => {
+  const prs = pulls(
+    ["fix: totals", "open"],
+    ["feat: orders", "approved"],
+    ["docs: orders", "changes"],
+    ["test: totals", "open", "running"],
+    ["test: checkout", "draft", "failed"],
+    ["docs: returns", "draft", "running"],
+    ...Array.from({ length: 18 }, (_, i) => [`fix: order ${i}`]),
+  );
+  const { row, side } = await sidebar({ prs });
+  const head = row("section-prs");
+  assert.equal(text(head), "PRs4");
+  assert.match(head.tip, /20 drafts/);
+  const t = Object.assign(theme(), { motion: side.motion });
+  for (const copy of ["-top", "-kept"]) {
+    const pinned = side.sections.heading(t, "prs", prs.length, true, null, copy);
+    assert.match(text(pinned), /^PRs4/);
+    assert.match(pinned.tip, /20 drafts/);
+  }
+  const card = side.sections.inCard(t, "prs", 360);
+  assert.equal(text(card.top), "PRs4");
+  assert.match(card.top.tip, /20 drafts/);
+  const only = (await sidebar({ prs: pulls(["fix: order"]) })).row("section-prs");
+  assert.equal(text(only), "PRs0");
+  assert.match(only.tip, /1 draft\b/);
+});
+
+test("the mark in front of a pull request says what kind of change it is, what needs you comes first and the rest go by kind", async () => {
   const { side, cx, row, restOn } = await sidebar({
     localStorageMore: { "prs.all": "true" },
     prs: pulls(
@@ -2637,14 +2665,16 @@ test("the mark in front of a pull request says what kind of change it is, what n
       "Bring back the old page",
     ],
   );
-  assert.equal(text(row("section-prs")), "PRs8· 5 drafts");
+  assert.equal(text(row("section-prs")), "PRs2");
+  assert.match(row("section-prs").tip, /6 drafts/);
   const heads = findAll(side.render(cx), ({ elementId = "" }) => /^section-[a-z]+$/.test(elementId));
   assert.ok(heads.length > 1);
   for (const head of heads)
     assert.equal(style(head, "font_medium"), true, `${head.elementId} is as heavy as the others`);
   assert.match(text(restOn(`work-pr-${REPO}-101`)), /^Keep tryingFix in chat/, "what the mark means is in its card");
   const all = await sidebar({ prs: pulls(["fix: a"], ["fix: b"]) });
-  assert.equal(text(all.row("section-prs")), "PRs2drafts");
+  assert.equal(text(all.row("section-prs")), "PRs0");
+  assert.match(all.row("section-prs").tip, /2 drafts/);
   assert.equal(text((await sidebar({ prs: pulls(["fix: a", "open"]) })).row("section-prs")), "PRs1");
 });
 

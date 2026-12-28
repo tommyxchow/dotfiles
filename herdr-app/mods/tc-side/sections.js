@@ -42,7 +42,7 @@ import { asksFor } from "./shared/stalls.js";
 import { shippedAs } from "./shared/stories.js";
 import { CUSTOM } from "./shared/custom.js";
 import { toldIn } from "./shared/decision.js";
-import { day } from "./shared/format.js";
+import { count as howMany, day } from "./shared/format.js";
 import { sectionLine } from "./shared/gaps.js";
 import {
   ActivityLog,
@@ -212,19 +212,13 @@ const nowOf = ({ state }) => stepState(isPending(state) ? "waiting" : null, stat
 // A pull request's number is in its card. One that waits for you says for how long.
 const isReview = (row) => Boolean(row.asked);
 const isDraft = (row) => Boolean(row.number) && row.state === "draft";
-// A draft has the part it's of at its end, since the heading says how many are drafts, where that leaves its name whole or enough of it to be
+// A draft has the part it's of at its end where that leaves its name whole or enough of it to be
 // told from the next: about 22 letters, and more than a state does, since the state is worth more than a part.
 const BESIDE_PART = 160;
 const partOf = (row, width) => {
   const part = changeIn(row.title)?.part,
     name = Math.min(BESIDE_PART, textPx(row.name, TEXT));
   return part && width - SIDES_PX - INDENT_PX - 2 * GAP - ICON - textPx(part, TEXT) >= name ? part : null;
-};
-// "24 drafts" or "24 · 20 drafts" in the heading, whose own number is the first.
-const draftsSay = (rows) => {
-  const { length } = rows.filter(isDraft),
-    word = length === 1 ? "draft" : "drafts";
-  return !length ? null : length === rows.length ? word : `· ${length} ${word}`;
 };
 const needsYou = (row) => (isCloud(row) ? waitsOnYou(row) : !isReview(row) && isYours(row));
 const standsOf = (row) =>
@@ -1108,7 +1102,7 @@ export class Sections {
     ];
   }
 
-  /** @returns {{ name?: string, says?: string, tip?: string, rows?: { failure: object | null, name?: string, push?: any, asked?: number, at?: number }[] }} */
+  /** @returns {{ name?: string, says?: string, tip?: string, rows?: { failure: object | null, name?: string, review?: string, push?: any, asked?: number, at?: number }[] }} */
   saying(id) {
     return this.groups().find((group) => group.id === id) ?? {};
   }
@@ -1165,7 +1159,7 @@ export class Sections {
     onClick,
     copy = "",
     live = true,
-    { name, says, tip, rows } = this.saying(id),
+    { name, says, tip, rows = [] } = this.saying(id),
     folded = closed,
   ) {
     if (id !== "activity") {
@@ -1178,9 +1172,11 @@ export class Sections {
         // Out of sight it counts only those that need you, as the Inbox's red number does.
         needs =
           closed || copy ? (this.saying(id).rows ?? []).filter((row) => isCloud(row) && waitsOnYou(row)).length : 0,
-        counts = needs ? { count: needs, color: t.foreground, dot: true } : { count },
-        // What most of its rows would say each, said once.
-        drafts = count && draftsSay(this.saying(id).rows ?? []);
+        // CI can take the place of "draft" on a row. Its review still says whether to count it.
+        drafts = id === "prs" ? rows.filter((row) => row.review === "draft").length : 0,
+        counts = needs ? { count: needs, color: t.foreground, dot: true } : { count: count - drafts },
+        zero = drafts > 0 && drafts === count,
+        under = drafts ? howMany(drafts, "draft") : tip;
       return heading(t, id, name, {
         label: t.foreground,
         ...counts,
@@ -1188,24 +1184,14 @@ export class Sections {
         folded,
         onClick,
         copy,
-        // Words after the number, so a space stands between them and not the room a heading has beside its own.
-        extra: drafts
-          ? div()
-              .flex_none()
-              .ml(textPx(" ", TEXT) - BESIDE)
-              .text_color(t.dim)
-              .child(figures(drafts, TEXT))
-          : null,
+        extra: zero ? div().flex_none().text_color(t.dim).child(figures(0, TEXT)) : null,
         mark,
         icon,
         iconColor: own ? t.wrong : null,
         says: this.endOf(t, id, { name, rows }, counts.count, {
           open: !folded,
           copy,
-          more:
-            (counts.dot ? DOT_PX : 0) +
-            (mark ? ICON + 6 : 0) +
-            (drafts ? textPx(" ", TEXT) + figuresPx(drafts, TEXT) : 0),
+          more: (counts.dot ? DOT_PX : 0) + (mark ? ICON + 6 : 0) + (zero ? BESIDE + figuresPx(0, TEXT) : 0),
           marked: Boolean(mark),
           live,
         }),
@@ -1217,7 +1203,7 @@ export class Sections {
             openHidden(e.position);
           }),
         )
-        .map(tipOn(t, `section-${id}${copy}`, live && (tip ? { title: says, under: tip } : says))); // It can be in the list too.
+        .map(tipOn(t, `section-${id}${copy}`, live && (under ? { title: says, under } : says))); // It can be in the list too.
     }
     return dayHeading(t, id, ACTIVITY, {
       width: this.width,
