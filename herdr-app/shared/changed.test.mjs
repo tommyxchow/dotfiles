@@ -1,7 +1,7 @@
 // The dot on a part that changed: who gets one, what it opens and when it goes away.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, mkdirSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { tempFolder } from "../test/temp-folder.mjs";
 import { find, host, loadMod, theme, text, saidNow, style, kids } from "../test/fake-host.mjs";
 import { PARTS, changesIn } from "./changed-parts.js";
@@ -165,6 +165,33 @@ test("one card keeps all three in order, quiet until local 5am even on day seven
     ),
     ["agents", "home", "docs", "spaces"],
   );
+});
+
+test("opening a second panel's picture preserves the sidebar's saved crop on disk", async () => {
+  const home = tempFolder("changed-").replaceAll("\\", "/"),
+    appHome = `${home}/app`;
+  const asks = ["inbox", "docs"].map((part, i) => {
+    const dir = `${home}/docs/${part}`;
+    mkdirSync(`${dir}/card`, { recursive: true });
+    writeFileSync(`${dir}/card/card.json`, JSON.stringify({ of: "a.png", at: NOW, small: [80, 40], big: [160, 80] }));
+    for (const size of ["small", "big"]) writeFileSync(`${dir}/card/dark-${size}.png`, Buffer.alloc(32, i + 1));
+    return ask(i + 1, part, { links: [`${dir}/a.png`] });
+  });
+  host.reset({ home, appHome, shared: { [CHANGED]: changesIn(asks, [], [], NOW) } });
+  const jobs = [],
+    cx = { notify() {}, sleep: () => new Promise(() => {}), spawn: (fn) => jobs.push(fn(cx)) };
+  const open = async (mod, part, number) => {
+    const t = theme(),
+      draw = () => mod.changedDot(t, part);
+    draw().handlers.on_open_change(true, cx);
+    await Promise.all(jobs.splice(0));
+    const path = kids(find(draw(), `changed-picture-${number}`))[0].arg;
+    assert.ok(existsSync(`${appHome}/${path}`));
+    return `${appHome}/${path}`;
+  };
+  const sidebar = await open(await import("./changed.js?side"), "inbox", 1);
+  await open(await import("./changed.js?docs"), "docs", 2);
+  assert.ok(existsSync(sidebar), "the sidebar image still exists");
 });
 
 test("only a saved close look opens, with the live note as its caption", async () => {

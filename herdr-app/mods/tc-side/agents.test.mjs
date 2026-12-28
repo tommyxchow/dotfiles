@@ -1441,6 +1441,17 @@ test("folded, the list stays up while its own sort menu is open, and goes with i
   assert.equal(cards.keeps(), true);
 });
 
+test("unfolding while pointing at the rail dot leaves the Agents list reachable next time", async () => {
+  const { at, cx, draw } = await folded([agent("t1", "working")]);
+  host.state.shared["tc.changed"] = { agents: [{ key: `1-${Date.now()}`, number: 1, title: "Groups" }] };
+  at("changed-agents-rail").handlers.on_hover(true, cx);
+  host.state.sidebarWidth = 480;
+  draw();
+  host.state.sidebarWidth = 48;
+  draw();
+  assert.ok(at("row-agents-counts"));
+});
+
 test("folded, Agents shows the change on the rail and opens it in the list", async () => {
   const { at, over, list, cx } = await folded([agent("t1", "working")]);
   host.state.shared["tc.changed"] = {

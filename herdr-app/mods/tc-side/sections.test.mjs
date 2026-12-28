@@ -7358,6 +7358,44 @@ async function sidebar(width, { room = 900, ...state } = {}, part = "agents") {
   return { side, cx, tick, draw };
 }
 
+async function inboxChange(width) {
+  const page = await sidebar(width, { window: { visible: true, active: true } }, "inbox");
+  host.state.shared["tc.changed"] = {
+    inbox: [{ key: `1-${Date.now()}`, number: 1, title: "Send is instant", more: "Undo stays for seven seconds." }],
+  };
+  return { ...page, at: (id) => find(page.draw(), id) };
+}
+test("a pinned Inbox stays open while its change card has the keyboard and receives presses", async () => {
+  const { side, cx, tick, at } = await inboxChange(48);
+  const { inbox } = side;
+  let focused = true;
+  inbox.card.handle.is_focused = () => focused;
+  at("answer-count").handlers.on_click({}, cx);
+  for (const one of cx.after.splice(0)) one(cx);
+  tick();
+  at("changed-inbox-popover").handlers.on_open_change(true, cx);
+  focused = false;
+  assert.ok(at("changed-card"));
+  for (let i = 0; i < 3; i++) tick();
+  assert.ok(at("answer-card-inside"));
+  at("answer-card").handlers.on_open_change(false, cx);
+  assert.ok(at("changed-card"));
+  inbox.showCard(false, cx);
+  at("answer-count").handlers.on_click({}, cx);
+  assert.equal(at("changed-card"), null);
+});
+
+test("folding with a change open leaves the next Inbox list free of its card", async () => {
+  const { side, cx, draw, at } = await inboxChange(480);
+  at("changed-inbox-popover").handlers.on_open_change(true, cx);
+  host.state.sidebarWidth = 48;
+  draw();
+  at("row-answer-peek").handlers.on_hover(true, cx);
+  side.inbox.peeks.warm = side.inbox.peeks.up = true;
+  assert.ok(at("changed-inbox"));
+  assert.equal(Boolean(at("changed-card")), false);
+});
+
 test("folded, the sidebar keeps the count of what waits on you, and a screen reader hears the first few", async () => {
   const { draw } = await sidebar(44, {}, "inbox");
 

@@ -122,7 +122,7 @@ import {
   wordless,
 } from "./shared/answer-text.js";
 import { selectable } from "./shared/select.js";
-import { changedDot, railChange, readingChange, onRailDot } from "./shared/changed.js";
+import { changedDot, railChange, readingChange, onRailDot, forgetChange } from "./shared/changed.js";
 import { count, day, duration } from "./shared/format.js";
 import { apart, sectionLine } from "./shared/gaps.js";
 import { HOME_ANSWERS, PRESS_LASTS, SEND_LASTS, STOPPED } from "./shared/home-data.js";
@@ -2260,7 +2260,8 @@ export class Inbox {
       .track_focus(card.handle)
       .on_open_change((open, cx) => {
         // A press on what's beside it, the picture or the card of one of its rows, isn't one that leaves it.
-        if (!open && !this.beside && !this.cards.onCard) this.showCard(false, cx);
+        if (!open && !this.beside && !this.cards.onCard && !readingChange(this.motion, "inbox"))
+          this.showCard(false, cx);
       })
       .trigger(cell)
       .content(this.answerCard(t, rows, cx));
@@ -2315,6 +2316,7 @@ export class Inbox {
   // The question it opened by itself closes with it, or the open sidebar would show one you never opened.
   shut() {
     const { card, answering } = this;
+    forgetChange(this.motion);
     if (card.first && answering.opened === card.first) answering.opened = null;
     Object.assign(card, { open: false, peek: false, up: true, first: null });
     this.cards.reset();
@@ -2331,7 +2333,7 @@ export class Inbox {
     if (this.asking && (this.asking.from !== tabNow() || this.cards.unused)) this.cardDone(cx);
     const { card } = this;
     if (card.peek && this.peeks.unused) this.peeks.hide(cx);
-    if (!card.open || card.peek || this.beside) return; // A press on the picture beside it isn't one that leaves it.
+    if (!card.open || card.peek || this.beside || readingChange(this.motion, "inbox")) return;
     // Nor is one in the card of a row, which takes the keyboard from it. It's back once for each press, or nothing else could have it.
     if (this.cards.took) {
       this.cards.took = false;

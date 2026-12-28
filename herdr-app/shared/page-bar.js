@@ -147,7 +147,8 @@ const LATE_MS = 1000;
 const VEIL = 0.12; // make-layout.mjs has the same.
 /** @import { MenuRow } from "./menu.js" */
 export class PageBar {
-  constructor(cx) {
+  constructor(cx, copyChange = undefined) {
+    this.copyChange = copyChange;
     this.closing = new Map(); // The docs whose tab was just closed here, by key, as { at, on }: when, and whether it was the one up.
     this.motion = new Motion();
     this.watching = null; // The timer that looks after it.
@@ -253,7 +254,7 @@ export class PageBar {
             : (Boolean(doc) || tabs) && width < ROOMY,
           bar,
         ),
-        ...[changedDot(t, PAGE_PARTS[page.id] ?? page.id)].filter(Boolean).map((dot) =>
+        ...[changedDot(t, PAGE_PARTS[page.id] ?? page.id, { copy: this.copyChange })].filter(Boolean).map((dot) =>
           div()
             .flex_none()
             .ml(DOT_GAP)

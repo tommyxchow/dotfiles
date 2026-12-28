@@ -22,6 +22,7 @@ import { stripAt, stripSays, stripUp } from "./shared/edges.js";
 import { dress, shortCorner, typeSize, textStyle } from "./shared/look.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
+import { imageCopier } from "./shared/doc-images.js";
 import { BAR, SHOWS, stripDrawn } from "./shared/pages.js";
 import { hasMark, programMark } from "./shared/program-mark.js";
 import { folderPath, liveTerminals, markOf, stripName } from "./shared/tab.js";
@@ -30,6 +31,8 @@ import { tipOn, tipRoom } from "./shared/tip.js";
 import { hear } from "./shared/tell.js";
 import { stateMark, stateName } from "./shared/work-states.js";
 import { dressedAs } from "./shared/who.js";
+
+const copyChange = imageCopier("pane-changed-images");
 
 function icon(p, size, color) {
   return hasMark(p) ? programMark(p, size, color) : null;
@@ -79,7 +82,7 @@ export default class Pane extends View {
   init(_e, cx) {
     this.hovered = false;
     this.closer = new CloseTwice();
-    this.bar = new PageBar(cx);
+    this.bar = new PageBar(cx, copyChange);
     if (!checking()) hear(this, cx, [BAR, SHOWS], (cx) => cx.notify());
   }
 

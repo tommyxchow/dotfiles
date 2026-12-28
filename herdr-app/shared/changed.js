@@ -39,10 +39,17 @@ export const changeKey = (part) => {
 };
 const cards = new WeakMap(),
   overRail = new WeakSet(),
-  copy = imageCopier("changed-images");
+  // Each mod clears its own folder on first use. The pane header supplies its own copier too.
+  sideImages = imageCopier("side-changed-images"),
+  docsImages = imageCopier("docs-changed-images");
+
+export function forgetChange(motion) {
+  cards.delete(motion);
+  overRail.delete(motion);
+}
 
 // Only the close-up saved for this result, never an arbitrary screenshot beside it.
-async function preview(link, cx) {
+async function preview(link, cx, copy) {
   const file = fileOf(link),
     it = await savedIn(file.slice(0, file.lastIndexOf("/")));
   if (!it || it.of !== file.split("/").at(-1)) return null;
@@ -131,7 +138,11 @@ export const railChange =
     return dot ? cell.relative().child(div().absolute().top(0).right(0).child(dot)) : cell;
   };
 
-export function changedDot(t, part, { rail = false, list = null } = {}) {
+export function changedDot(
+  t,
+  part,
+  { rail = false, list = null, copy = ["inbox", "spaces", "agents"].includes(part) ? sideImages : docsImages } = {},
+) {
   const one = changeOn(part);
   if (!one) return null;
   const { rows, quiet } = one,
@@ -154,7 +165,7 @@ export function changedDot(t, part, { rail = false, list = null } = {}) {
       for (const { number, picture, before } of rows)
         if (picture)
           cx.spawn(async (cx) => {
-            pictures.set(number, await Promise.all([before && preview(before, cx), preview(picture, cx)]));
+            pictures.set(number, await Promise.all([before && preview(before, cx, copy), preview(picture, cx, copy)]));
             cx.notify();
           });
       if (!quiet) {
@@ -167,8 +178,7 @@ export function changedDot(t, part, { rail = false, list = null } = {}) {
         );
       }
     } else if (cards.get(owner)?.id === id) {
-      cards.delete(owner);
-      overRail.delete(owner);
+      forgetChange(owner);
     }
     cx.notify();
   };

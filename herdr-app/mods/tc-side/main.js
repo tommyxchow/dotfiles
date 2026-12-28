@@ -60,7 +60,7 @@ import {
 import { FinishedCard } from "./finished.js";
 import { HomeShare, MarkShare, docsShown } from "./home.js";
 import { Presses, SHAKES } from "./shared/edges.js";
-import { CHANGED, changedDot, changesNow, railChange, readingChange } from "./shared/changed.js";
+import { CHANGED, changedDot, changesNow, railChange, readingChange, forgetChange } from "./shared/changed.js";
 import { projectsIn } from "./projects.js";
 import { SHOWN as DOC_SHOWN } from "./shared/doc-tab.js";
 import { SHOWS, shownPages } from "./shared/pages.js";
@@ -1453,6 +1453,9 @@ export default class SheetSide extends View {
       panel = (y, el) => sidePanel(t, { y, width, narrow }, el);
     if (onFrame(narrow)) t.chrome = t.canvas; // What fades into the sidebar's color fades into the frame's there.
     this.motion.tipsWithin = width; // Its tooltips keep to the sidebar.
+    const flipped = this.wasNarrow !== undefined && this.wasNarrow !== narrow;
+    if (flipped) forgetChange(this.motion);
+    this.wasNarrow = narrow;
     if (this.part === "top") rememberWidth(root, node);
     switch (this.part) {
       case "top":
@@ -1464,9 +1467,8 @@ export default class SheetSide extends View {
         return this.inbox.render(t, narrow, inside, cx);
       case "agents": {
         if (!this.agents) return div().size_full();
-        const flips = this.over && this.wasNarrow !== undefined && this.wasNarrow !== narrow && !checking();
+        const flips = this.over && flipped && !checking();
         if (flips) this.split.folds(narrow);
-        this.wasNarrow = narrow;
         const draw = () =>
           this.views.drawing(cx, () => (narrow ? this.agentRail(t, cx) : this.agentList(t, inside, cx, lap)));
         const lap = laps("tc-side lists");
