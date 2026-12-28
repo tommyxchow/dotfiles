@@ -88,6 +88,9 @@ test("it opens with what's kept, before the program has said anything", async ()
   const says = it.says();
   for (const question of QUESTIONS) assert.ok(says.includes(question), question);
   assert.ok(says.includes("$2,839 at API prices"));
+  it.press("analytics-view-models");
+  assert.match(it.says(), /Model counts are still loading/);
+  assert.doesNotMatch(it.says(), /before model tracking|Unattributed/);
   assert.deepEqual(it.ran, [["node", `${HOME}/.local/bin/token-spend`, "analytics", "4000", "--page"]]);
 });
 
@@ -184,10 +187,13 @@ test("Models works without Claude logs and explains days before the split", asyn
   await it.tick();
   it.press("analytics-view-models");
   assert.match(it.says(), /Astra · highUnknown121/);
-  const old = open();
+  const old = open({
+    run: () => ({ at: NOW, models: { week: [{ ...measured().models.week[2], units: 2839 * UNITS_PER_DOLLAR }] } }),
+  });
   await old.tick();
   old.press("analytics-view-models");
   assert.match(old.says(), /before model tracking/);
+  assert.match(old.says(), /Unattributed\$2,839\.00/);
 });
 
 test("a refresh with the same overview can fill in models, but stale and malformed totals cannot replace it", async () => {
@@ -196,8 +202,8 @@ test("a refresh with the same overview can fill in models, but stale and malform
   await it.tick();
   it.press("analytics-view-models");
   const missing = () => {
-    assert.doesNotMatch(it.says(), /Opus|NaN|undefined/);
-    assert.match(it.says(), /Unattributed\$2,839\.00/);
+    assert.doesNotMatch(it.says(), /Opus|NaN|undefined|Unattributed|before model tracking/);
+    assert.match(it.says(), /Model counts are (still loading|unavailable)/);
   };
   missing();
   response = measured();
@@ -214,6 +220,23 @@ test("a refresh with the same overview can fill in models, but stale and malform
     await it.tick(it.page.ranAt + 60000);
     missing();
   }
+});
+
+test("another window publishing new totals during a lock leaves the last complete split in view", async () => {
+  let response = { ...measured(), jobs: { week: [{ model: "astra", project: "", jobs: 7, known: 7, sentBack: 2 }] } };
+  const it = open({ run: () => response });
+  await it.tick();
+  it.press("analytics-view-models");
+  const before = it.says();
+  assert.match(before, /Opus.*2 of 7/);
+  it.put(empty, NOW + 60_000);
+  response = null;
+  await it.tick(it.page.ranAt + 60_000);
+  assert.equal(it.says(), before);
+  response = { at: NOW + 60_000, models: { week: [] } };
+  await it.tick(it.page.ranAt + 60_000);
+  assert.match(it.says(), /No usage recorded/);
+  assert.doesNotMatch(it.says(), /Opus|2 of 7/);
 });
 
 test("an unchanged refresh keeps its model counts through a lock or failure without redrawing", async () => {
@@ -304,7 +327,7 @@ test("waiting, empty and unpriced-only periods never show zero as a price", asyn
       /no known list price/,
     ],
   ]) {
-    const it = open({ make });
+    const it = open({ make, run: () => ({ at: NOW, models: { week: [] } }) });
     await it.tick();
     it.press("analytics-view-models");
     assert.match(it.says(), expected);

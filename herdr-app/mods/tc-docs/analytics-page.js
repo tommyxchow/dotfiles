@@ -266,7 +266,8 @@ export class AnalyticsPage {
     if (why) this.left = 0; // So it's tried again in a minute, and not each second.
     const turned = Boolean(why) !== Boolean(this.failed);
     this.failed = why;
-    await this.read(cx, response);
+    // On a lock, keep the last split and its matching Overview until we can refresh both.
+    if (response || why || !this.spans.size) await this.read(cx, response);
     if (turned) cx.notify();
   }
   get span() {

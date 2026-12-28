@@ -27,16 +27,16 @@ function valid(row) {
 }
 
 function rowsOf({ usage, models }) {
-  if (usage?.waits) return [];
+  if (usage?.waits || models == null) return [];
   const values = usage?.parts.flatMap(({ values }) => values) ?? [],
     known = values.reduce((sum, n) => sum + Math.round(n * UNITS_PER_DOLLAR), 0);
   // Overview rounds each part of each day to cents. The private response
   // sums the original units, so allow only that much rounding error.
-  if (Array.isArray(models) && models.length && models.every(valid)) {
+  if (Array.isArray(models) && models.every(valid)) {
     const sum = models.reduce((n, row) => n + (row.units ?? 0), 0);
     if (Number.isSafeInteger(sum) && Math.abs(sum - known) <= (values.length * CENT) / 2) return models;
   }
-  return known ? [{ project: "", model: null, units: known, tokens: null, calls: null, unpriced: false }] : [];
+  return null;
 }
 
 function nameOf(model) {
@@ -165,7 +165,8 @@ function table(t, groups, room, byProject, jobs = false) {
 }
 
 export function modelsDrawn(t, span, room, split, end) {
-  const rows = rowsOf(span),
+  const counts = rowsOf(span),
+    rows = counts ?? [],
     jobs = Array.isArray(span.jobs) ? span.jobs : [],
     hasProjects = rows.some((row) => row.project) || jobs.some((row) => row.project),
     byProject = hasProjects && split === "project",
@@ -174,6 +175,13 @@ export function modelsDrawn(t, span, room, split, end) {
     gap = rows.some((row) => row.calls === null),
     note = (s) => div().text_size(TEXT).line_height("18px").text_color(t.muted).child(pretty(s)),
     title = (s) => div().text_size(typeSize.lead).map(textStyle.section).text_color(t.foreground).child(pretty(s));
+  function emptyMessage() {
+    if (span.usage?.waits) return "Claude Code usage is still loading.";
+    if (span.models == null) return "Model counts are still loading.";
+    if (!counts) return "Model counts are unavailable.";
+    if (rows.length || unknown) return "This usage was recorded before model tracking began.";
+    return "No usage recorded for this period.";
+  }
   return v_flex()
     .w(room)
     .gap(16)
@@ -184,19 +192,7 @@ export function modelsDrawn(t, span, room, split, end) {
         .child(title("Which models did I use?"))
         .children(hasProjects ? [end.of] : []),
     )
-    .children(
-      measured
-        ? []
-        : [
-            note(
-              span.usage?.waits
-                ? "Claude Code usage is still loading."
-                : rows.length || unknown
-                  ? "This usage was recorded before model tracking began."
-                  : "No usage recorded for this period.",
-            ),
-          ],
-    )
+    .children(measured ? [] : [note(emptyMessage())])
     .children(table(t, grouped(rows, byProject), room, byProject))
     .child(
       v_flex()
