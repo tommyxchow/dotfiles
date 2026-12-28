@@ -19,6 +19,22 @@ Building, changing, or mocking up a screen also loads the installed craft skills
 - **Before the critic:** sections 3 to 5 of `~/.claude/plugins/marketplaces/interfaces/skills/interface-review/SKILL.md`, as a lens, since it starts only when typed.
 - **Only when I ask:** `better-interface`, which runs all of Jakub Krehel's. Never `better-writing`: the global voice rules win.
 
+  When I ask for a design cleanup or consistency pass over a whole app, run
+  better-interface over its main screens, and also count the distinct values
+  in use for margins, padding, gaps, borders, radii, shadows, type sizes, and
+  icon sizes. Propose the smallest set of tokens and shared parts that covers
+  them, and what to delete: duplicate styles, one-off values, extra borders
+  and wrappers, and decoration that does nothing. Keep the app's look, and
+  offer a typeface or icon set change only as a separate option with pictures.
+  Show the findings and plan first, worst first, and change nothing until I say
+  go.
+
+  Never drop information people read at a glance just to look cleaner.
+
+  After I say go, work one layer at a time across every screen, with before and
+  after pictures for each: spacing and alignment, then corners and padding,
+  then icons, then type and what each screen says.
+
 They are craft guidance, not rules: where they disagree with this file, the global instructions, or the repo's AGENTS.md, ours win, and inside a design system its components' own motion and tokens win, over Feel by default too. They refine only what the task touches.
 
 When the `shadcn` skill or its docs say `npx shadcn@latest`, run the project's installed copy through its package manager instead, like `bun run shadcn info --json`, and never `@latest`. The skill's project context shows as disabled on purpose, and that same command prints it.

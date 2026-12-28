@@ -240,6 +240,7 @@
       "/btw asks a side question without adding it to the conversation.",
       "/goal plus a condition keeps a session working until it's true.",
       "/branch tries another direction and keeps this conversation as it was.",
+      "Ask for a design cleanup and it finds mismatched spacing, borders and type across the whole app.",
       "/interfaces:state-machine shows every state of a component on one page.",
       "/interfaces:variant builds a few versions of a component so you can pick one.",
       "/interfaces:viewport-audit checks the app at every width and fixes what breaks.",
