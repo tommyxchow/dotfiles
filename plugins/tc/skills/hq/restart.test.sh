@@ -27,6 +27,17 @@ EOF
 fake "$tmp/bin/hc" <<'EOF'
 #!/bin/bash
 echo "$*" >>"$FAKE/log"
+# With `land`, a message reaches HQ at that call, and its turn ends six calls later.
+if [ -f "$FAKE/land" ]; then
+  left=$(($(<"$FAKE/land") - 1)); echo "$left" >"$FAKE/land"
+  if [ "$left" = 0 ] && [ "$(<"$FAKE/pid")" = 20 ]; then
+    [ ! -f "$FAKE/rerun" ] || echo 7-2 >"$HOME/.local/state/hq/restarting"
+    echo LANDED >>"$FAKE/log"; echo working >"$FAKE/state"
+    printf '{"type":"user","timestamp":"2099-01-01T00:00:00.000Z","message":{"content":"ok push it"}}\n' >>"$FAKE/talk.jsonl"
+  elif [ "$left" = -6 ] && [ "$(<"$FAKE/state")" = working ]; then
+    echo idle >"$FAKE/state"; echo $(($(<"$FAKE/turn") + 1)) >"$FAKE/turn"
+  fi
+fi
 case "$1" in
   run) case "$*" in *--now*) ;; *) echo '{"address": "t2"}' ;; esac; exit 0 ;;
 esac
@@ -41,10 +52,12 @@ esac
 case "$1" in
   get)
     [ ! -f "$FAKE/blink" ] || { rm "$FAKE/blink"; exit 1; }
-    printf '{"pid": %s, "argv": ["pwsh.exe"], "state": "live", "turn": %s, "labels": {"tc.agent": "%s", "effort": "%s"}, "foreground": {"pid": %s, "argv": %s}, "status": {"state": "idle", "app": "%s"}}\n' \
-      "$(<"$FAKE/shell")" "$(<"$FAKE/turn")" "$(<"$FAKE/label")" "$(<"$FAKE/effort")" "$(<"$FAKE/pid")" "$(<"$FAKE/argv")" "$(<"$FAKE/app")" ;;
+    printf '{"pid": %s, "argv": ["pwsh.exe"], "state": "live", "turn": %s, "labels": {"tc.agent": "%s", "effort": "%s", "model": "%s"}, "foreground": {"pid": %s, "argv": %s}, "status": {"state": "%s", "app": "%s"}}\n' \
+      "$(<"$FAKE/shell")" "$(<"$FAKE/turn")" "$(<"$FAKE/label")" "$(<"$FAKE/effort")" "$(<"$FAKE/model")" "$(<"$FAKE/pid")" "$(<"$FAKE/argv")" "$(<"$FAKE/state")" "$(<"$FAKE/app")" ;;
   keys)
-    case "$*" in *enter) ! grep -q '^keys t1 / r' "$FAKE/log" || { [ -f "$FAKE/stuck" ] || grep '^keys t1 / r' "$FAKE/log" | tail -1 | sed 's/.*space //; s/ //g' >"$FAKE/name"; exit 0; } ;; esac
+    # A message starts a turn while the command is being typed.
+    [ ! -f "$FAKE/moves" ] || echo 5 >"$FAKE/turn"
+    case "$*" in *enter) ! grep -q '^keys t1 / r' "$FAKE/log" || { [ -f "$FAKE/stuck" ] || grep '^keys t1 / r' "$FAKE/log" | tail -1 | sed 's/.*space //; s/ //g' >"$FAKE/name"; echo $(($(<"$FAKE/turn") + 1)) >"$FAKE/turn"; exit 0; } ;; esac
     case "$*" in *enter) [ -f "$FAKE/stuck" ] || echo 10 >"$FAKE/pid" ;; esac ;;
   send) echo 30 >"$FAKE/pid" ;;
   attach) echo painted ;;
@@ -65,6 +78,11 @@ exit 0
 EOF
 fake "$tmp/bin/claude" <<'EOF'
 #!/bin/bash
+# Asked to answer once on a model, as the check of a full name does.
+case "$*" in
+  *-p*claude-opus-9-9*) echo "There's an issue with the selected model (claude-opus-9-9). It may not exist"; exit 1 ;;
+  *-p*) echo "tried on ${CLAUDE_CONFIG_DIR:-main} $*" >>"$FAKE/log"; echo ok; exit 0 ;;
+esac
 [ "$1" = agents ] && jq -n --arg n "$(cat "$FAKE/name")" '[{pid: 20, name: $n, sessionId: "abc-1"}]'
 EOF
 fake "$tmp/bin/opencode" <<'EOF'
@@ -79,10 +97,11 @@ fake "$tmp/bin/activity" <<'EOF'
 #!/bin/bash
 echo "activity $*" >>"$FAKE/log"
 EOF
-# No time passes, except that a sleep counts for sixty times its length.
+# No time passes, except that each of restart.sh's sleeps counts for a minute, and
+# the one that lets a screen paint takes a moment.
 # Functions, since restart.sh puts /usr/bin first on Windows.
 sleep() {
-  case "$1" in 1 | 5) echo $(($(cat "$FAKE/clock" 2>/dev/null || echo 0) + $1 * 60)) >"$FAKE/clock" ;; esac
+  case "$1" in 1 | 2 | 0.4) echo $(($(cat "$FAKE/clock" 2>/dev/null || echo 0) + 60)) >"$FAKE/clock" ;; 0.2) command sleep 0.1 ;; esac
   if [ -f "$FAKE/close-by-hand" ]; then
     rm "$FAKE/close-by-hand"
     echo 10 >"$FAKE/pid"
@@ -99,9 +118,12 @@ fresh() {
   echo 20 >"$tmp/pid"; echo 10 >"$tmp/shell"; echo hq >"$tmp/label"; echo claude-code >"$tmp/app"
   echo '["claude.exe", "--name", "hqv", "--model", "fable", "--resume", "x"]' >"$tmp/argv"
   printf '# HQ board\n\n## Handoff, 9:00pm\nx\n' >"$state/board.md"
-  echo hq >"$tmp/name"; echo medium >"$tmp/effort"; echo 40 >"$tmp/new"
+  echo hq >"$tmp/name"; echo medium >"$tmp/effort"; echo "Fable 5.2" >"$tmp/model"; echo 40 >"$tmp/new"
+  echo idle >"$tmp/state"; rm -f "$tmp/land"
+  # The words that asked for this, before the note.
+  printf '{"type":"user","timestamp":"2026-01-01T00:00:00.000Z","message":{"content":"restart on opus"}}\n' >"$tmp/talk.jsonl"
   : >"$tmp/screen"; rm -f "$tmp/asks" "$tmp/leftover"
-  echo 0 >"$tmp/waits"; echo 3 >"$tmp/turn"; rm -f "$tmp/nosend" "$tmp/typed" "$tmp/stuck" "$tmp/close-by-hand" "$tmp/shell-moved" "$tmp/blink" "$tmp/clock" "$state/restarting" "$state/restart.log"; : >"$tmp/log"
+  echo 0 >"$tmp/waits"; echo 3 >"$tmp/turn"; rm -f "$tmp/rerun" "$tmp/moves" "$tmp/nosend" "$tmp/typed" "$tmp/stuck" "$tmp/close-by-hand" "$tmp/shell-moved" "$tmp/blink" "$tmp/clock" "$state/restarting" "$state/restart.log"; : >"$tmp/log"
 }
 ask() { said=$(bash "$tmp/hq/restart.sh" "$@" 2>&1); code=$?; }
 # refused <words it says> <what the case shows>
@@ -120,15 +142,35 @@ fresh; echo 1 >"$tmp/waits"; : >"$tmp/leftover"; ask
 [ "$code" = 0 ] || fail "what a stopped wait leaves behind ends by itself, and is waited for: $code $said"
 
 fresh; ask
-[ "$code" = 0 ] && grep -q -- '--no-parent .*--name hq-restart .*restart.sh --now t1 20 3 claude claude --name hq --model fable --effort high /hq$' "$tmp/log" ||
+[ "$code" = 0 ] && grep -q -- '--no-parent .*--name hq-restart .*restart.sh --now [0-9-]* t1 20 3 claude claude --name hq --model fable --effort high /hq$' "$tmp/log" ||
   fail "the helper gets the line to type, with the model HQ was started on, and high effort: $code $said $(cat "$tmp/log")"
 
 [ -f "$state/restarting" ] || fail "the stop hook is told a restart is on its way"
-echo '["claude.exe", "--model", "fable[1m]"]' >"$tmp/argv"; ask
+# message <the line in HQ's conversation, where NOW is after the note> <0 or 1, whether it restarts> <what the case shows>
+mkdir -p "$HOME/.claude/projects/app"
+message() {
+  fresh; printf '%b\n' "${1//NOW/2099-01-01T00:00:00.000Z}" >"$HOME/.claude/projects/app/talk-1.jsonl"
+  CLAUDE_CODE_SESSION_ID=talk-1 ask
+  [ "$code" = "$2" ] || fail "$3: $code $said"
+}
+message '{"type":"user","timestamp":"NOW","message":{"content":"ok push it"}}' 1 "a message after the note has to be in it first"
+message '{"type":"user","timestamp":"NOW","message":{"content":[{"type":"text","text":"ok"}]}}' 1 "also one with parts"
+message '{"type":"queue-operation","operation":"enqueue","timestamp":"NOW","content":"ok push it"}' 1 "one still waiting its turn"
+message '{"type":"attachment","timestamp":"NOW","attachment":{"type":"queued_command","prompt":"ok"}}' 1 "and one that reached HQ at work"
+message '{"type":"user","timestamp":"2026-01-01T00:00:00.000Z","message":{"content":"restart"}}' 0 "one from before it is in it"
+saved='{"type":"user","timestamp":"NOW","message":{"content":[{"type":"tool_result","content":"note saved"}]}}'
+message "$saved"'\n{"type":"attachment","timestamp":"2026-01-01T00:00:00.000Z","attachment":{"type":"queued_command","prompt":"ok"}}' 1 "one sent while HQ wrote the note, that it saw after"
+message '{"type":"attachment","timestamp":"2026-01-01T00:00:00.000Z","attachment":{"type":"queued_command","prompt":"ok"}}\n'"$saved" 0 "one it saw before it wrote the note is in it"
+message "$saved"'\n{"type":"user","timestamp":"NOW","message":"odd"}\n{"type":"user","timestamp":"NOW","message":{"content":"ok"}}' 1 "an entry of another shape hides no message"
+message "$saved"'\n{"type":"user","isCompactSummary":true,"timestamp":"NOW","message":{"content":"so far"}}' 0 "a summary of the conversation is no message"
+message '{"type":"user","timestamp":"NOW","message":{"content":[{"type":"tool_result","content":"x"}]}}' 0 "a command's result is no message"
+message '{"type":"queue-operation","operation":"enqueue","timestamp":"NOW","content":"<task-notification> done"}' 0 "nor is news of a background task"
+echo '["claude.exe", "--model", "fable[1m]"]' >"$tmp/argv"; : >"$tmp/log"; ask
 grep -q -- "claude --name hq --model 'fable\[1m\]' --effort high /hq$" "$tmp/log" || fail "a model with brackets is kept, in quotes: $(tail -1 "$tmp/log")"
 # effort <what HQ was started on, or -> <what it runs on now> <what the new one gets> <what the case shows>
 effort() {
   fresh; echo "$2" >"$tmp/effort"
+  : >"$tmp/model"
   if [ "$1" = - ]; then echo '["claude.exe", "--name", "hq", "/hq"]'; else echo "[\"claude.exe\", \"--effort\", \"$1\", \"/hq\"]"; fi >"$tmp/argv"
   ask
   grep -q -- "claude --name hq --effort $3 /hq$" "$tmp/log" || fail "$4: $code $(tail -1 "$tmp/log")"
@@ -142,7 +184,7 @@ effort xhigh "" xhigh "with no label, what it was started on counts"
 
 # account <the folder it's on, or none> <the one named, or none> <what's typed>
 account() {
-  fresh; echo '["claude.exe"]' >"$tmp/argv"
+  fresh; echo '["claude.exe"]' >"$tmp/argv"; : >"$tmp/model"
   CLAUDE_CONFIG_DIR=$1 ask $2
   [ "$code" = 0 ] && grep -q -- " $3 --name hq --effort high /hq$" "$tmp/log" || fail "on '$1', asked for '$2', it comes back as $3: $code $said $(tail -1 "$tmp/log")"
 }
@@ -152,10 +194,64 @@ account 'C:\Users\x\.claude2' "" claude2
 account "" claude2 claude2
 account "$HOME/.claude2" claude claude
 grep -qF -- ' $env:CLAUDE_CONFIG_DIR = $null; claude --name hq' "$tmp/log" || fail "a folder the tab's own shell has set is cleared on the way back: $(tail -1 "$tmp/log")"
-fresh; ask claude3
-[ "$code" = 1 ] && ! grep -q '^run' "$tmp/log" || fail "an account it doesn't know starts nothing: $code $said"
 
-now() { bash "$tmp/hq/restart.sh" --now t1 20 3 "$@" >/dev/null 2>&1; code=$?; }
+# asked <what's named> <the end of what's typed> <what the case shows>
+asked() {
+  fresh; echo max >"$tmp/effort"
+  ask $1
+  [ "$code" = 0 ] && grep -qF -- " $2 /hq" "$tmp/log" || fail "$3: $code $said $(tail -1 "$tmp/log")"
+}
+asked "" "claude --name hq --model fable --effort max" "with nothing named, all three stay"
+asked opus "claude --name hq --model opus --effort max" "a model named alone changes only that"
+asked low "claude --name hq --model fable --effort low" "an effort named alone too"
+asked "claude2 sonnet xhigh" "claude2 --name hq --model sonnet --effort xhigh" "all three go together"
+asked "medium opus claude2" "claude2 --name hq --model opus --effort medium" "in any order"
+asked "opus[1m]" "claude --name hq --model 'opus[1m]' --effort max" "one with brackets is quoted"
+grep -q '^tried' "$tmp/log" && fail "a short name needs no trying"
+asked claude-opus-5-6 "claude --name hq --model claude-opus-5-6 --effort max" "a full name works"
+grep -q '^tried on main .*--model claude-opus-5-6' "$tmp/log" || fail "once it answered on that account"
+fresh; CLAUDE_CONFIG_DIR="$HOME/.claude2" ask claude claude-opus-5-6
+grep -q '^tried on main ' "$tmp/log" || fail "which is the one it goes to, not the one it leaves: $(cat "$tmp/log")"
+# bad <what's named> <words it says>
+bad() {
+  fresh; ask $1
+  case "$code $said" in 1*"$2"*) ;; *) fail "'$1' is refused: $code $said" ;; esac
+  grep -q '^run' "$tmp/log" && fail "'$1' starts nothing"
+  [ ! -f "$state/restarting" ] || fail "'$1' leaves no mark"
+}
+bad claude3 "claude3 is no account, model or effort"
+bad opuss "opuss is no account, model or effort"
+bad ultra "low, medium, high, xhigh or max"
+bad claude-opus-9-9 "issue with the selected model"
+bad "opus sonnet" "two models"
+bad "low high" "two efforts"
+bad "claude claude2" "two accounts"
+bad "claude-x';calc" "no account, model or effort"
+fresh; said=$(bash "$tmp/hq/restart.sh" $'opus\ncalc' 2>&1); code=$?
+[ "$code" = 1 ] && ! grep -q '^run' "$tmp/log" || fail "a second line can't ride along with a good name: $code $said"
+fresh; OPENCODE_SESSION_ID=ses_old ask opus
+[ "$code" = 1 ] && ! grep -q '^run' "$tmp/log" || fail "OpenCode takes none of these: $code $said"
+# picked <the model on its status line> <what's typed> <what the case shows> [what HQ was started on, or none]
+picked() {
+  fresh; echo "$1" >"$tmp/model"
+  case "$4" in "") ;; none) echo '["claude.exe"]' >"$tmp/argv" ;; *) echo "[\"claude.exe\", \"--model\", \"$4\"]" >"$tmp/argv" ;; esac
+  ask
+  grep -qF -- "claude --name hq --model $2 --effort high /hq" "$tmp/log" || fail "$3: $code $(tail -1 "$tmp/log")"
+}
+picked "Opus 5.6" claude-opus-5-6 "a model picked with /model since the start stays"
+picked "Fable 5.2" fable "the short name it was started on counts as that one"
+picked "Opus 5" claude-opus-5 "so does an older one of the same family" claude-opus-5-6
+picked "Haiku 4.5" claude-haiku-4-5-20251001 "a full name with a date is that version" claude-haiku-4-5-20251001
+picked "Sonnet 5.6" claude-sonnet-5-6 "one picked after best stays" best
+picked "Opus 5.6" best "and best stays while it's that" best
+picked "Opus 5.6" opus "with no model named at the start, the one it's on is, as another session can change the saved default" none
+picked "Fable 5.2" claude-fable-5-2 "and one picked after opusplan" opusplan
+picked "Sonnet 5.6" opusplan "which itself runs on Sonnet too" opusplan
+picked "" fable "with none on the status line, what it was started on counts"
+picked "Something new" fable "nor does a name it can't place change it"
+
+# The turn that asked has ended by now, which is the fourth.
+now() { [ "$(<"$tmp/turn")" != 3 ] || echo 4 >"$tmp/turn"; printf '%s\n' 7-1 "$tmp/talk.jsonl" 2026-06-01T00:00:00 >"$state/restarting"; bash "$tmp/hq/restart.sh" --now 7-1 t1 20 3 "$@" >/dev/null 2>&1; code=$?; }
 fresh; now claude "claude --name hq /hq"
 [ "$code" = 0 ] && grep -qx 'send t1 claude --name hq /hq' "$tmp/log" && grep -q 'restarted with: claude --name hq /hq' "$state/restart.log" || fail "HQ closes and starts again: $code $(cat "$tmp/log" "$state/restart.log")"
 grep -q '^kill' "$tmp/log" && fail "nothing is killed"
@@ -200,7 +296,64 @@ fresh; echo 61 >"$tmp/new"; unlist abc-2
 [ "$code" = 1 ] && grep -qx 'kill t2' "$tmp/log" && [ "$(grep -c '^run' "$tmp/log")" = 1 ] || fail "one that never connects is ended, with no second helper: $said"
 
 fresh; echo 5 >"$tmp/turn"; now claude "claude --name hq /hq"
-[ "$code" = 1 ] && ! grep -q '^keys' "$tmp/log" && grep -q '^send t1 restart.sh stopped.*after the handoff' "$tmp/log" || fail "a turn after the handoff keeps HQ, and it hears why: $(cat "$tmp/log")"
+[ "$code" = 1 ] && ! grep -q '^keys' "$tmp/log" && grep -q '^send t1 .*message came in after.*same restart.sh command again' "$tmp/log" || fail "a turn after the handoff keeps HQ, and it hears how to go on: $(cat "$tmp/log")"
+fresh; : >"$tmp/moves"; now claude "claude --name hq /hq"
+[ "$code" = 1 ] && ! grep -qE '^(keys t1 enter|send t1 claude)' "$tmp/log" && grep -q '^keys t1 backspace' "$tmp/log" && grep -q 'stopped: a message came in' "$state/restart.log" ||
+  fail "a message that comes in while /exit is typed keeps HQ open: $code $(cat "$tmp/log")"
+# A message that lands at any moment: if HQ got it, no new one starts from the old
+# note, and HQ or Activity hears why. One that lands once the old HQ is hq-old is
+# still there for the new one, which reads it first (pickup.md). With LAND="1 2 3" it tries those moments.
+for at in ${LAND:-$((RANDOM % 12 + 1)) $((RANDOM % 14 + 13)) $((RANDOM % 14 + 27))}; do
+  for tab in 10 20; do
+    fresh; echo "$tab" >"$tmp/shell"; echo "$at" >"$tmp/land"; now claude "claude --name hq /hq"
+    if grep -A99 'tc.agent=hq-retired' "$tmp/log" | grep -q LANDED; then
+      ! grep -A99 LANDED "$tmp/log" | grep -qE '^kill t1|x i t'
+    elif grep -q LANDED "$tmp/log"; then
+      ! grep -qE '^send t[12] claude' "$tmp/log" && grep -qE '^(send t1 restart|activity)' "$tmp/log"
+    else
+      grep -qE '^send t[12] claude' "$tmp/log"
+    fi && { grep -q '^send t2 claude' "$tmp/log" || [ "$(cat "$tmp/name")" = hq ]; } || fail "a message at call $at, with shell $tab: $code $(grep -vE '^(get|attach)' "$tmp/log")"
+  done
+done
+# HQ answers it and runs restart.sh again while the older helper waits to give it its name back.
+for at in 16 17 18 19; do
+  fresh; echo 20 >"$tmp/shell"; echo "$at" >"$tmp/land"; : >"$tmp/rerun"; now claude "claude --name hq /hq"
+  # Only a message before the last look has it wait.
+  grep -q '^send t2 claude' "$tmp/log" || { [ "$code" = 0 ] && [ "$(cat "$state/restarting")" = 7-2 ] && ! grep -qE '^(send t1|activity)|r e n a m e space h q$' "$tmp/log"; } ||
+    fail "the older helper leaves all to the newer one, message at call $at: $code $(grep -vE '^(get|attach)' "$tmp/log")"
+done
+fresh; echo 20 >"$tmp/shell"; : >"$tmp/moves"; now claude "claude --name hq /hq"
+[ "$code" = 1 ] && ! grep -q '^send t2' "$tmp/log" || fail "also where it would be renamed: $code $(cat "$tmp/log")"
+fresh; echo 10 >"$tmp/pid"; echo 5 >"$tmp/turn"; now claude "claude --name hq /hq"
+[ "$code" = 1 ] && ! grep -q '^send' "$tmp/log" && grep -q "^activity add wrong HQ didn't restart --more .*claude --resume" "$tmp/log" ||
+  fail "one closed by hand after a later message isn't replaced from the old note: $code $(cat "$tmp/log")"
+# HQ put that message in its note and ran restart.sh again, so a newer helper has it.
+fresh; echo 5 >"$tmp/turn"; echo 7-2 >"$state/restarting"; bash "$tmp/hq/restart.sh" --now 7-1 t1 20 3 claude "claude --name hq /hq" >/dev/null 2>&1; code=$?
+[ "$code" = 0 ] && ! grep -qE '^(send|keys|activity)' "$tmp/log" && [ "$(cat "$state/restarting")" = 7-2 ] || fail "an older helper leaves it to the newer one: $code $(cat "$tmp/log")"
+fresh; echo half >"$tmp/typed"; now claude "claude --name hq /hq"
+[ "$code" = 1 ] && ! grep -qE '^(send t1 claude|keys)' "$tmp/log" && [ "$(grep -c 'waiting: words' "$state/restart.log")" = 1 ] || fail "words in its input hold it, and the log says so once: $code $(cat "$state/restart.log")"
+
+# A screen that animates never stops painting, and its first picture has the box.
+fresh; mv "$tmp/bin/hc" "$tmp/hc.off"
+fake "$tmp/bin/hc" <<'EOF'
+#!/bin/bash
+[ "$1" = attach ] || exec "$FAKE/hc.off" "$@"
+for ((i = 0; i < 400; i++)); do echo painted; read -r -t 0.05 <> <(:); done
+EOF
+: >"$tmp/looks"; sleep() { echo x >>"$FAKE/looks"; command sleep "$1"; }; export -f sleep
+bash "$tmp/hq/quit.sh" --look t1 || fail "an input on a screen that never rests is read"
+[ "$(wc -l <"$tmp/looks")" -le 3 ] || fail "and at its first picture: $(wc -l <"$tmp/looks") looks"
+mv "$tmp/hc.off" "$tmp/bin/hc"
+sleep() {
+  case "$1" in 1 | 2 | 0.4) echo $(($(cat "$FAKE/clock" 2>/dev/null || echo 0) + 60)) >"$FAKE/clock" ;; 0.2) command sleep 0.1 ;; esac
+  if [ -f "$FAKE/close-by-hand" ]; then
+    rm "$FAKE/close-by-hand"
+    echo 10 >"$FAKE/pid"
+    : >"$FAKE/blink"
+  fi
+  if [ -f "$FAKE/shell-moved" ]; then echo 40 >"$FAKE/pid"; fi
+}
+export -f sleep
 
 # While OpenCode stays open, the helper never touches its input.
 fresh; echo opencode >"$tmp/app"; now opencode "opencode mini -s ses_New1" ses_New1
@@ -218,7 +371,7 @@ fresh; : >"$tmp/stuck"
 grep -q '^kill' "$tmp/log" && fail "nor is it killed then"
 
 fresh; echo opencode >"$tmp/app"; said=$(OPENCODE_SESSION_ID=ses_old bash "$tmp/hq/restart.sh" 2>&1)
-grep -q -- '--now t1 20 3 opencode opencode mini -s ses_New1 ses_New1$' "$tmp/log" &&
+grep -q -- '--now [0-9-]* t1 20 3 opencode opencode mini -s ses_New1 ses_New1$' "$tmp/log" &&
   grep -q 'session.create.*"id":"m","variant":"high".*"directory":"C:/x"' "$tmp/log" ||
   fail "OpenCode Mini gets a new session on the same model, effort and folder: $said $(cat "$tmp/log")"
 case "$said" in *'/exit'*) ;; *) fail "OpenCode HQ hears how to finish restarting: $said" ;; esac

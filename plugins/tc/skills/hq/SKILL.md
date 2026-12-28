@@ -21,7 +21,7 @@ The references are in this skill's `references/`, and the board is `~/.local/sta
 
 | When | Read |
 |---|---|
-| HQ turns on, or I ask for a fresh HQ | `pickup.md` and `board.md`, in the same round as the `pickup.sh` run |
+| HQ turns on, or I ask to restart you, also on another model, effort or account | `pickup.md` and `board.md`, in the same round as the `pickup.sh` run |
 | I hand you a task, or a worker needs a fresh session | `dispatch.md` |
 | You send a worker anything, or one is blocked on a card or prompt | `reaching.md` |
 | A wait returns | `waits.md` |

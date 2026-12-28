@@ -27,7 +27,7 @@ Claude Code stops before a conversation goes on under another account, since tha
 ## Moving to the other account
 
 - **Any session:** `/exit`, then `claude2 --resume` in the same tab, and pick it.
-- **HQ, with usage left:** say to move HQ to the second account. It writes its handoff note and restarts there by itself (`restart.sh claude2`), and `restart.sh claude` brings it back.
+- **HQ, with usage left:** say to move HQ to the second account. It writes its handoff note and restarts there by itself (`restart.sh claude2`), and `restart.sh claude` brings it back. A model or effort can go along, like "the second account, on Sonnet".
 - **HQ, with none left:** in its tab, `/exit`, then `claude2 --resume hq`. It's the same conversation in the same terminal, so its workers stay its own.
 - **Workers:** one that HQ starts is on HQ's account. One that was stopped by the other account's limit is replaced the usual way, with a fresh session in its worktree.
 - **OpenCode** has its own sign-in, so it's the same from either.
