@@ -30,7 +30,19 @@ import { count, day } from "./shared/format.js";
 import { HOME_ANSWERS, heardOf } from "./shared/home-data.js";
 import { tell, told, toldKept } from "./shared/tell.js";
 import { CHECK, HIDDEN, awayButton, goTo, onHeadline } from "./home-parts.js";
-import { ASK, ASK_WORDS, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, REACH, SMALL } from "./home-style.js";
+import {
+  ASK,
+  ASK_MARK,
+  ASK_STAND,
+  ASK_WORDS,
+  BESIDE_AT,
+  CARD_X,
+  CARD_Y,
+  CARD_Y_SHORT,
+  LEAD,
+  REACH,
+  SMALL,
+} from "./home-style.js";
 import { opensIt } from "./home-cloud.js";
 import { todayLink } from "./home-numbers.js";
 import { questionsIn } from "./questions.js";
@@ -678,10 +690,11 @@ const PICKS = "home-picks";
 function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
   const shown = new Set(cards.map(({ item }) => `${item.path ?? ""} ${item.number ?? item.title}`)),
     picks = (needs?.picks ?? []).filter(({ path, id, title }) => !shown.has(`${path ?? ""} ${id ?? title}`)),
-    gap = 10,
+    lead = ASK_STAND + ASK_MARK,
     at = {
-      lead: ASK_WORDS - gap,
-      gap,
+      lead,
+      inset: ASK_STAND,
+      gap: ASK_WORDS - lead,
       px: REACH,
       high: 20,
       room: room - ASK_WORDS - 20,
@@ -725,7 +738,7 @@ function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
                         doc: () => openDoc(pick.path, { id: pick.id, key: pick.question }),
                         change: () => tell(CHANGE, { row: pick.row, at: Date.now() }),
                       }),
-                  (many ?? pick).turns ? [{ key, mid: 16, left: pick ? 0 : null }] : [],
+                  (many ?? pick).turns ? [{ key, mid: 16, left: pick ? ASK_STAND : null }] : [],
                 ),
               ]),
           })),

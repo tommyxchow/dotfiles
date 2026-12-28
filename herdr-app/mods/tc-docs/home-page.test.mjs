@@ -6425,6 +6425,7 @@ test("Home lines up picks, folded and open, with the Working heading and its req
   function start(el, words, x = 0) {
     if (typeof el === "string") return el === words ? x : undefined;
     x += (style(el, "ml") ?? style(el, "mx") ?? 0) + (style(el, "pl") ?? style(el, "px") ?? 0);
+    if (el.arg === words) return x;
     for (const child of kids(el)) {
       if (style(child, "absolute")) continue;
       const found = start(child, words, x);
@@ -6443,6 +6444,13 @@ test("Home lines up picks, folded and open, with the Working heading and its req
         request = start(rows, "Ask 1");
       assert.ok(request > 0);
       for (const label of labels) assert.equal(start(rows, label), request, label);
+      const rings = (part) => page.it.rings.parts.get(part).laid.flatMap(({ rings }) => rings),
+        stand = rings("asked").find(({ key }) => key === "asked-group-working").left,
+        picks = page.at("home-picks");
+      assert.equal(start(picks, "mods/tc-docs/check.svg"), stand, "the pick's own mark");
+      if (labels.includes("Question 1")) {
+        assert.equal(rings("needs").find(({ key }) => key === "pick 1").left, stand, "its turning ring");
+      }
     };
     check("Working", "3 picks being worked on", "Question 4");
     page.click("picks-on");

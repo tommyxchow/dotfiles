@@ -107,7 +107,7 @@ function workMark(t, id, pick, isDrawn) {
 
 // `at` is how the list around it is laid out: `lead` how wide the place of its mark is, `gap` what's after that, `room` what its words
 // have, `size` and `high` their lines, `px` what's beside it, and `over` the keys of those whose ring the list draws. `presses` are { doc(cx), change(cx) }.
-export function pickRow(t, pick, { lead, gap = 6, room, size = TEXT, high, px = 8, over = [] }, presses) {
+export function pickRow(t, pick, { lead, inset = 0, gap = 6, room, size = TEXT, high, px = 8, over = [] }, presses) {
   const name = `pick-${pick.row}`,
     saysPx = pick.says ? textPx(`\u00a0· ${pick.says}`, size) : 0,
     // Your pick has at least half, and what the work says gets the rest.
@@ -136,6 +136,7 @@ export function pickRow(t, pick, { lead, gap = 6, room, size = TEXT, high, px = 
     .child(
       h_flex()
         .w(lead)
+        .pl(inset)
         .h(high)
         .flex_none()
         .items_center()
