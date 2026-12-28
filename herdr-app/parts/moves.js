@@ -284,7 +284,12 @@ export const MOVES = [
     half: null,
     moves: ['shared/fold-field.js transition "width"'],
   },
-  { name: "activity-entry", scene: "activity", open: [["entry-2026*tax-rules@shop"]], atOnce: true, moves: [] },
+  {
+    name: "activity-entry",
+    scene: "activity",
+    open: [["entry-2026*tax-rules@shop"]],
+    moves: ["mods/tc-docs/activity-page.js eases `${id}-details`"],
+  },
   {
     name: "activity-month",
     scene: "activity",
@@ -396,6 +401,7 @@ const UNFILMED = {
     'shared/pairs.js transition "opacity"',
     "shared/pairs.js loadedIn div(",
     "shared/pick-rows.js swap t",
+    'shared/plays.js transition "opacity"',
     'shared/scroll-bar.js transition "opacity"',
     'shared/skeleton.js transition "opacity"',
     'shared/slides.js transition "opacity"',

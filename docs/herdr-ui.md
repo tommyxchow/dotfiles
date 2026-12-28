@@ -24,6 +24,8 @@ That is all `ui.md` asks of a small fix, so it isn't read for one, and neither a
 - Before it's live, look at it in the made-up window, dark and light, with nothing in it and with a lot, and press it. The steps are at the top of `herdr-app/win.mjs`. The made-up day starts with nothing decided, shipped or committed. In a cloud session, with that window open, `node herdr-app/photos-demo.mjs parts ~/.local/state/herdr-windows/bed-1/demo` puts some in it, and `heavy` a lot. Commits stay at none, since the made-up repos have no `user.email`: set one with `git config` in the repo under `bed-1/demo/Developer`, commit there, and wait three minutes, which is how often Home counts them.
 - Then do the checks and the critic of `.claude/references/ui.md`, "Before a screen is done".
 
+**Anything changed in the sidebar is looked at folded too**, with the list each cell opens and a row's card beside it: `do layout.resize --id sidebar --px 48`, then `move` over the cells.
+
 ## A bigger change
 
 A new part, page or layout, a part many screens share, anything that moves, or anything that saves, sends, deletes or takes typing.

@@ -27,6 +27,8 @@ import {
   FIRST_TOP,
   GAP,
   HEADING_BOTTOM,
+  ROWS_END,
+  rowsEnd,
   SECTION_END,
   HELD,
   HOLDING,
@@ -231,7 +233,7 @@ const HEAD_PX = 1 + FIRST_TOP + ROW + HEADING_BOTTOM,
   END_PX = SECTION_END + 1;
 // How tall an Inbox with nothing in it is.
 const LEAST_PX = HEAD_PX + END_PX;
-// Decided closed: the same heading and room, without the pixels at the part's ends. What's over it is `past.over`.
+// Decided closed: the same heading and room, without the pixels at the part's ends.
 const PAST_PX = ROW + HEADING_BOTTOM + SECTION_END;
 // Bolder than the icons around it, since it's the one that says you're done.
 const CHECK = "mods/tc-side/check-bold.svg",
@@ -279,7 +281,6 @@ const PICK_PX = 2 * LINE_PX + 2 + 6,
   SCROLLED_MS = 200; // A list that hasn't moved for this long has stopped.
 // Over the first doc under the questions, and over what you answered at another time than the one above. A row's measured height leaves it out.
 const APART = 6,
-  GROUP_APART = 6, // Over the first line of what waits on nobody. More made it look like a section of its own (Tommy, 12/26).
   SENT_APART = 8;
 // The rows of the open sidebar and of the folded one's card, for what leaves each (motion.js).
 const LIST = "inbox",
@@ -432,7 +433,7 @@ export class Inbox {
     this.pastPressed = false; // From the press that opens it to the draw that has its rows.
     // What the last draw had under Decided: none while it's closed, and null for `rows` with nothing in it at all. `made` is how many were
     // decided for you, and `lives` their rows, to draw.
-    this.past = { rows: [], laid: [], over: 0, made: 0, lives: [], scroll: ScrollHandle.new() };
+    this.past = { rows: [], laid: [], made: 0, lives: [], scroll: ScrollHandle.new() };
     this.reads = new ReadsRow(this);
     this.apps = appsIn([]);
     this.said = JSON.stringify([[], [], [], [], 0, null, []]);
@@ -1560,7 +1561,7 @@ export class Inbox {
   }
   // Decided closed. The room under it is the last part's, so it has none with one under it.
   pastLeast() {
-    return this.past.rows ? this.past.over + PAST_PX - (this.reads.docs.length ? END_PX - 1 : 0) : 0;
+    return this.past.rows ? PAST_PX - (this.reads.docs.length ? END_PX - 1 : 0) : 0;
   }
   // It has that room, and its rows, until it has closed.
   pastOpen() {
@@ -1624,10 +1625,10 @@ export class Inbox {
       picks = new Map(this.pickItems.map((item) => [item.key, item])),
       rings = [];
     let y = HEAD_PX - from;
-    for (const { id, margin } of this.laid) {
+    for (const { id, margin, end } of this.laid) {
       const high = this.heights.get(id),
         { pick } = picks.get(id) ?? {},
-        at = y + margin + high - PICK_PX; // From its end, since what's over the first one is in its height.
+        at = y + margin + high - end - PICK_PX; // From its end, since what's over the first one is in its height, as is the room under the last.
       if (high === undefined) return [];
       if (pick?.turns && at >= HEAD_PX && at + LINE_PX <= room) rings.push({ key: id, y: at });
       y += margin + high;
@@ -1651,8 +1652,8 @@ export class Inbox {
   // Each row is drawn through here, which notes what it is and how tall it comes out. Herdr says a size
   // only when it changes, by the element's own id, so `id` has to change exactly when that one does: a
   // question HQ reworded, noted under its words, had no height and was cut off after its first line.
-  lay(id, el, { margin = 0, past = false, rests = false, line = false, goes = false, under = null } = {}) {
-    this.laid.push({ id, margin, past, rests, line, goes, under });
+  lay(id, el, { margin = 0, past = false, rests = false, under = null, end = 0 } = {}) {
+    this.laid.push({ id, margin, past, rests, under, end });
     const { heights } = this;
     return el.on_size_change((size, cx) => {
       const high = size.height / (settings().zoom ?? 1),
@@ -1670,14 +1671,6 @@ export class Inbox {
       at = this.laid.findIndex(here);
     if (at >= 0) (this.narrow ? this.card.rows.scroll : this.scroll).scroll_to_item(at);
     else if (past.laid.some(here)) past.scroll.scroll_to_item(past.laid.findIndex(here)); // Decided has a list of its own.
-  }
-
-  // The room over a line that folds, Decided closed or open among them: none right under another such line or the Inbox's own heading, so
-  // they read as one list, and `apart` under what waits. With a heading's room Decided read as a section of its own (Tommy, 12/25). A row on
-  // its way out doesn't count, so what's under the last question moves once, with it. Under a last pick it first steps down these few px.
-  overLine(apart, laid = this.laid) {
-    const last = laid.findLast(({ goes }) => !goes);
-    return !last || last.line ? 0 : apart;
   }
 
   tall(laid = this.laid) {
@@ -1888,7 +1881,6 @@ export class Inbox {
     }
     motionOf(t)?.forget(CARD_LIST);
     const rows = this.rows(t, width, false, cx);
-    this.past.over = this.overLine(APART, this.folded() ? this.laid.slice(0, this.top.length) : this.laid); // From the press on, while they fold.
     this.reads.look(t, this.answers());
     const past = this.pastRows(t, width),
       reads = this.reads.docs.length > 0;
@@ -1962,7 +1954,7 @@ export class Inbox {
             .when(!this.split.own, (e) => e.flex_none())
             .min_h(this.pastLeast())
             .overflow_hidden()
-            .child(this.pastHeading(t, width).mx(8).mt(this.past.over).mb(HEADING_BOTTOM))
+            .child(this.pastHeading(t, width).mx(8).mb(HEADING_BOTTOM))
             .child(
               v_flex()
                 .relative()
@@ -2581,10 +2573,7 @@ export class Inbox {
         ...later.map(requestKey),
       ]),
       goes = drawn.filter(({ item }) => item.rests === "aside" && !isAside.has(item.key)).length,
-      asideLine = () => {
-        const over = this.overLine(GROUP_APART);
-        return row("set-aside", this.setAsideLine(t, put + goes).mt(over), { rests: true, margin: over, line: true });
-      },
+      asideLine = () => row("set-aside", this.setAsideLine(t, put + goes), { rests: true, margin: HEADING_BOTTOM }),
       // How many were decided for you, with those you answered just now while they still show their check. The first and the last come and
       // go as a row does, not under the pointer.
       isLive = new Set(
@@ -2596,13 +2585,11 @@ export class Inbox {
           place,
         ).length + drawn.filter(({ item }) => item.rests === "live" && !isLive.has(item.key)).length,
       hasMade = firstLive >= 0 || (still.of("inbox") ? this.past.made : decided) > 0,
-      pastLine = () => {
-        const over = this.overLine(APART);
-        return this.lay("decided-heading", this.pastHeading(t, width, true).mt(over).mb(HEADING_BOTTOM), {
-          margin: over + HEADING_BOTTOM,
+      pastLine = () =>
+        this.lay("decided-heading", this.pastHeading(t, width, true).mb(HEADING_BOTTOM), {
+          margin: HEADING_BOTTOM,
           past: true,
         });
-      };
     if (!hasMade !== !decided) still.waits = true;
     // One you changed is in the log as yours while its row still shows its check, and counts once.
     this.past.both = drawn.filter(
@@ -2612,13 +2599,47 @@ export class Inbox {
         decidedOn(this.allDecided).some((one) => isAsk(one, ask) && !isAnothers(one, ask)),
     ).length;
     this.past.made = hasMade ? decided || this.past.made : 0;
+    // The last row of each run has the room under it (`ROWS_END` in parts.js), so it folds, and goes, with that row. One on its way out has it
+    // only where they all are, so what's under them moves once.
+    const ends = new Set(),
+      shutAside = put > 0 && firstAside < 0, // Its heading comes right after what waits.
+      follows =
+        !all ||
+        hasMade ||
+        shutAside ||
+        lately.length > 0 ||
+        this.past.going.length > 0 ||
+        this.reads.docs.length > 0 ||
+        Boolean(away || older);
+    let run = [],
+      its = null;
+    const endRun = () => {
+      const last = run.findLast(({ open }) => open) ?? run.at(-1);
+      if (last) ends.add(last.item.key);
+      run = [];
+    };
+    for (const [i, one] of drawn.entries()) {
+      const line = underLine(one.item);
+      if (one.item.many || line !== its || i === firstAside) endRun();
+      its = line;
+      if (!one.item.many) run.push(one);
+    }
+    // What you decided goes on under those decided for you, and a late answer under what waits. A card ends with its last row.
+    if (its === "live" ? !lately.length : follows && (its || shutAside || !late.length)) endRun();
+    // What went wrong has it too where a heading is next, whether that's open or not.
+    const first = drawn.find(({ item }) => item.rests !== "live")?.item,
+      overHeading = first ? first.many || first.rests === "aside" : shutAside || !late.length;
+    if (missed.length && ((!all && this.folded()) || overHeading)) {
+      this.heights.set("top-end", ROWS_END);
+      missed.push(this.lay("top-end", rowsEnd("top")));
+    }
     let drafts;
     const waits = (ask) => (drafts ??= new Set(answers.groups.flatMap((one) => this.answering.waiting(one)))).has(ask);
     const lines = (draw) => ({ under: null, open: true, draw: () => [draw()] }),
       listed = drawn.flatMap(({ item, open, done }, i) => {
         const { agent, group, ask, request, talk, doc } = item,
           rests = Boolean(item.rests),
-          apart = (i === firstDoc || i === firstPick) && i > 0;
+          apart = !item.many && (i === firstDoc || i === firstPick) && i > 0; // Over a heading is the last row's room.
         const over = i === firstAside ? [lines(asideLine)] : [];
         // An answer that waits for its Send, and one that shows its check, stay as their line closes.
         const line = underLine(item),
@@ -2633,7 +2654,7 @@ export class Inbox {
               // What one that waits for its draw keeps free, so what's under it stays put. An open question's height has its choices too.
               const tall = this.heights.get(item.key);
               const isOpen = ask ? this.answering.opened === idOf(group, ask) : request && this.todo === request.number;
-              this.standing = tall && !isOpen ? tall - (apart ? APART : 0) : null;
+              this.standing = tall && !isOpen ? tall - (apart ? APART : 0) - (ends.has(item.key) ? ROWS_END : 0) : null;
               const its = () =>
                 item.rests === "pick"
                   ? this.pickedRow(t, item, room).when(apart, (el) => el.mt(APART))
@@ -2663,12 +2684,17 @@ export class Inbox {
               try {
                 const el = its();
                 this.notShown.delete(item.key);
-                return el;
+                return el.when(ends.has(item.key), (row) => row.mb(ROWS_END));
               } catch (e) {
                 return this.cantShow(t, item, e);
               }
             },
-            { margin: apart ? APART : 0, rests, line: rests, goes: !open || Boolean(under && shut), under },
+            {
+              margin: (apart ? APART : 0) + (ends.has(item.key) ? ROWS_END : 0) + (item.many ? HEADING_BOTTOM : 0),
+              rests,
+              under,
+              end: ends.has(item.key) ? ROWS_END : 0,
+            },
           );
         return [...over, { under, open: !shut, draw: its, isMade: item.rests === "live" }];
       }),
@@ -2678,20 +2704,25 @@ export class Inbox {
     return [
       ...(all ? missed : []),
       ...(motion ? motion.underLines(waiting) : waiting.flatMap(({ draw }) => draw())),
-      ...(put && firstAside < 0 ? [asideLine()] : []),
+      ...(shutAside ? [asideLine()] : []),
       ...late.map((one, i) =>
         row(
           `late-${one.group.id}`,
-          this.lateRow(t, one, room, !late.slice(0, i).some(({ group }) => group.to.address === one.group.to.address)),
-          { margin: i || !drawn.length ? 0 : APART }, // Or its button reads as the last question's.
+          this.lateRow(
+            t,
+            one,
+            room,
+            !late.slice(0, i).some(({ group }) => group.to.address === one.group.to.address),
+          ).when(follows && i === late.length - 1, (el) => el.mb(ROWS_END)),
+          { margin: (i || !drawn.length ? 0 : APART) + (follows && i === late.length - 1 ? ROWS_END : 0) }, // Or its button reads as the last question's.
         ),
       ),
-      ...(away ? [row("elsewhere", this.away(t, away), { line: true })] : []),
-      ...(older ? [row("older", this.older(t, older), { line: true })] : []),
+      ...(away ? [row("elsewhere", this.away(t, away))] : []),
+      ...(older ? [row("older", this.older(t, older))] : []),
       // In the card it goes on under what waits, in one list.
       ...(all && (hasMade || lately.length || this.past.going.length) ? [pastLine()] : []),
       ...(all ? this.past.lives.filter(({ under }) => !under || isOpen.live).flatMap(({ draw }) => draw()) : []),
-      ...(all && isOpen.live ? this.decisions(t, lately, width) : []),
+      ...(all && isOpen.live ? this.decisions(t, lately, width, this.reads.docs.length > 0) : []),
       ...(all ? this.reads.inCard(t) : []),
     ];
   }
@@ -2760,15 +2791,17 @@ export class Inbox {
     ];
     return Math.max(ICON + 2, ...ids.map(idBesideIcons));
   }
-  decisions(t, lately, width) {
+  // `ends` is whether the room under an open part's rows is there, which a card has none of at its end.
+  decisions(t, lately, width, ends = true) {
     const now = Date.now(),
       room = width - SIDES_PX - INDENT_PX - (this.lead - ICON - 2);
     return lately.map((one, i) => {
       const above = lately[i - 1],
         along = Boolean(above) && one.entry === above.entry && one.doc === above.doc,
-        apart = Boolean(above) && !along ? SENT_APART : 0;
-      return this.lay(`decided ${one.row}`, this.decision(t, one, now, room, along).mt(apart), {
-        margin: apart,
+        apart = Boolean(above) && !along ? SENT_APART : 0,
+        under = ends && i === lately.length - 1 ? ROWS_END : 0;
+      return this.lay(`decided ${one.row}`, this.decision(t, one, now, room, along).mt(apart).mb(under), {
+        margin: apart + under,
         past: true,
       });
     });
@@ -3014,7 +3047,7 @@ export class Inbox {
 
   // A heading like Agents' and Activity's: its icon, its name and a count, and its rows under it. With nothing that needs you it has a check at its
   // end, where an agent that's done has one, and no words: with them it read as one more row, hanging over the others (Tommy, 12/27).
-  // In the card it only names it, with no fold, and has the words.
+  // In the folded sidebar's list it's the same, but doesn't fold, and it has the words.
   heading(t, width, inCard = false) {
     const answers = this.answers(),
       { groups, open, requests } = answers,
@@ -3046,7 +3079,7 @@ export class Inbox {
       dot,
       mark: mark && div().flex_none().ml(1).child(mark),
       closed: fold && !inCard ? closed : null,
-      icon: inCard ? null : SECTION_ICONS.inbox,
+      icon: SECTION_ICONS.inbox,
       onClick: inCard ? null : (fold ?? (quiet?.go ? () => goTo(quiet.go) : null)),
       extra: quiet && !clear && this.quietLine(t, quiet, room),
       end: clear
@@ -5054,11 +5087,19 @@ export class Inbox {
     // A pick has no number, so its words start where the lines' around it do, however wide the numbers of the questions are.
     const at = { lead: HEAD_LEAD, high: LINE_PX, over: this.spins.map(({ key }) => key) };
     if (many)
-      return manyRow(t, many, this.picks.open.has(many.key), { ...at, heading: true }, (cx) => {
-        this.foldsUnder(many.key, opensLine(this.picks.open, many.key), cx);
-        this.picks.keep();
-        cx.notify();
-      }).map(textStyle.detail);
+      return manyRow(
+        t,
+        many,
+        this.picks.open.has(many.key),
+        { ...at, heading: true, pad: (ROW - LINE_PX) / 2 },
+        (cx) => {
+          this.foldsUnder(many.key, opensLine(this.picks.open, many.key), cx);
+          this.picks.keep();
+          cx.notify();
+        },
+      )
+        .mb(HEADING_BOTTOM)
+        .map(textStyle.detail);
     return pickRow(
       t,
       pick,
@@ -5099,7 +5140,8 @@ export class Inbox {
   quietRow(t, id, [words, many = null], go, arrow = null) {
     return h_flex()
       .id(id)
-      .h(arrow ? LINE_PX + 2 * 6 : ROW) // One that folds is as tall as the lines of picks, which it stands under.
+      .h(ROW)
+      .when(Boolean(arrow), (el) => el.mb(HEADING_BOTTOM)) // One that folds is a heading, like the lines of picks it stands under.
       .px(8)
       .gap(6)
       .flex_none()

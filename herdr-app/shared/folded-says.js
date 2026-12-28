@@ -32,12 +32,19 @@ const told = ({ says, needs = false, icon = null, who = null }) => ({
   who: hasMark(dressedAs(who?.program, who?.address)) ? who : null,
 });
 
-// What needs you comes first, then what went wrong, then what's moving, then the newest.
-export function worthOf(rows) {
+// Those of them that have a figure. One that's on its way up has none yet.
+const crewOf = (rows) => rows.flatMap(({ who }) => (hasMark(dressedAs(who?.program, who?.address)) ? who : []));
+// What needs you comes first, then what went wrong, then what's moving, then the newest. With `all` it's who is in it, whatever they're at, which
+// is what a group of agents says (Tommy, 12/28: "Animals on the right side, I kind of like that though").
+export function worthOf(rows, all = false) {
+  if (all) {
+    const crew = crewOf(rows);
+    if (crew.length) return { crew };
+  }
   const loud = rows.find((row) => row.needs && row.says) ?? rows.find((row) => row.wrong && row.says);
   if (loud) return told(loud);
   const moving = rows.filter((row) => row.moves);
-  const crew = moving.flatMap(({ who }) => (hasMark(dressedAs(who?.program, who?.address)) ? who : [])); // One that's on its way up has no figure yet.
+  const crew = crewOf(moving);
   if (crew.length) return { crew };
   const newest = (moving.length ? moving : rows)
     .filter((row) => row.says)
@@ -73,7 +80,7 @@ export function crewIn(many, room) {
 // the heading's row, `right` what's at its end already, and `high` how tall it is. `dot` is off where the heading has the red dot by its
 // count, and `tip` where a card over the heading has the words in full, or it's a look alone, which takes no handlers. `gives` is for a
 // heading that has a button there once it's open, which comes at once, so the words don't fade under it. `color` is the words', no brighter
-// than the heading's own.
+// than the heading's own. `all` is `worthOf`'s.
 export function foldedSays(
   t,
   id,
@@ -87,13 +94,15 @@ export function foldedSays(
     dot = true,
     tip = true,
     gives = false,
+    all = false,
     color = lookOf(t).faint,
   },
 ) {
   const last = lastOf(t.motion),
     fades = open && gives ? null : closingOf(t, fold, open);
   if (!fades) return null;
-  if (!open) last.set(id, { worth: room - CLEAR >= ICON ? worthOf(rows()) : null, free: room - CLEAR, right, dot });
+  if (!open)
+    last.set(id, { worth: room - CLEAR >= ICON ? worthOf(rows(), all) : null, free: room - CLEAR, right, dot });
   const { worth, free, right: from, dot: dotted } = last.get(id) ?? {};
   if (!worth) return null;
   const end = h_flex()

@@ -1910,6 +1910,20 @@ test("HQ's own unmarked board questions keep its chat for typed and marked answe
   );
 });
 
+test("a word in brackets leaves the answer with HQ or the worker whose address follows it", () => {
+  const where = asked([], {
+    board:
+      "## Needs you\n- 30. hq (today): menu look (a, pick: one / b: two)\n- 31. nav (tomorrow) (vps/t3): font (a, pick: one / b: two)\n",
+    me: { address: "t4", labels: { "tc.agent": "hq", "tc.session": "boss" } },
+    others: [{ address: "vps/t3", status: "idle", labels: { "tc.session": "worker" } }],
+  });
+  assert.equal(cli(["answer", "30a", "31b"], where).status, 0);
+  assert.deepEqual(
+    answersOf(where).map((a) => a.asker),
+    ["boss", "worker"],
+  );
+});
+
 test("a board answer can't give a closed worker's question to the only nav left", () => {
   const where = asked([], {
     board:

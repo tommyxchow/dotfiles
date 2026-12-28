@@ -8,6 +8,7 @@ import { CUSTOM } from "./custom.js";
 // How wide the sidebar starts, and what a double click on its edge gives: as wide as Herdr lets it be, since Tommy keeps it there
 // and in Herdr's own 268 the pages' names turn into icons (12/24).
 export const DEFAULT_SIDEBAR_WIDTH = 480;
+export const railFor = (mac) => (mac ? 84 : 48);
 export const CELL = 32,
   GLYPH = 16,
   BETWEEN = 1,

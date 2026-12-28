@@ -54,14 +54,14 @@ The part for me is about one screen here too, with the evidence under `## Detail
 
 - **Research:** the answer by question. Details: what this rests on, and sources. When you learn more, change the answer itself instead of adding a dated part under it.
 - **Picks:** a section per choice with its picture, what it adds and what it costs. What I took from elsewhere. Not checked. What gets built first. Details: what each pick rests on.
-- **Today:** `~/docs/today/plan.md`, the one place I catch up, so no other doc lists the day. `activity today` writes it, and HQ adds the words with `activity today -`: what's worth trying first, what to do with a few free minutes, and tomorrow, each linked to its task's doc and repeating nothing from it.
+- **Today:** `~/docs/today/plan.md`, the one place I catch up, so no other doc lists the day. `activity today` writes it, and HQ adds the words with `activity today -`: what's worth trying first, what to do with a few free minutes, and tomorrow, each linked to its task's doc and repeating nothing from it. The retro adds its one tip.
 - **Retro and a check by hand:** as the `retro` and `uat` skills lay them out.
 
-**TL;DR:** research, a review or a retro past about one screen opens with one of at most 8 lines, and Today always has one of at most 4. It's a list under a bold `**TL;DR**` line, right on its own, with the answer or pick, what I have to do, and each open question with its pick, and no commit ids, paths or file names. When the doc needs me, its first item says what the task is and where it stands, and links the task's doc. A task's doc has none, since Where it stands says it.
+**TL;DR:** research or a review past about one screen opens with one of at most 8 lines, and Today always has one of at most 4. It's a list under a bold `**TL;DR**` line, right on its own, with the answer or pick, what I have to do, and each open question with its pick, and no commit ids, paths or file names. When the doc needs me, its first item says what the task is and where it stands, and links the task's doc. A task's doc has none, since Where it stands says it.
 
 ## Pictures
 
-**Draw one when I'd otherwise hold three or more parts in my head**: what talks to what, an order with a wait or a way back, what ran at the same time, or what a change adds and takes away. Two parts, a plain order of steps, or a list stays in words.
+**Draw one when I'd otherwise hold three or more parts in my head**, like what talks to what, an order with a wait or a way back, what ran at the same time, or what a change adds and takes away. Two parts, a plain order of steps, or a list stays in words.
 
 - Make it with `node ~/.claude/skills/uat/picture.mjs <spec> <out.png>` and a `draw` panel, never Mermaid or a page of your own. The top of that file shows each kind. On GitHub, use Mermaid.
 - It makes one point, which its title says, with about seven boxes at most, a few words on each line, and the path it's about marked `main`.

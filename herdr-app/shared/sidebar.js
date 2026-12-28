@@ -4,11 +4,12 @@
 
 import { layout, run, settings, window } from "herdr";
 import { setShared, shared } from "./one-read.js";
-import { CELL, DEFAULT_SIDEBAR_WIDTH, FRAME, PAGES_OPEN, blocksTall } from "./folded.js";
+import { CELL, DEFAULT_SIDEBAR_WIDTH, FRAME, PAGES_OPEN, blocksTall, railFor } from "./folded.js";
 import { apart } from "./gaps.js";
 import { windowTall } from "./motion.js";
 
 export const SIDEBAR = { id: "sidebar" };
+export const SIDEBAR_ROOM = "tc.sidebar.room";
 export { DEFAULT_SIDEBAR_WIDTH };
 // The least it takes to show the pages' names, all but Analytics', past where their row starts. With gaps their two boxes take some more
 // (page-buttons.js). page-buttons.test.mjs has both follow them.
@@ -17,7 +18,19 @@ export const namesRoom = () => (apart() ? 395 : 377);
 export const OPENS_AT = 160;
 export const expanded = (width) => typeof width === "number" && width >= OPENS_AT;
 // On macOS its own close, minimize and expand buttons, 52 wide, with the 16 before them (make-layout.mjs) after them too.
-export const railWidth = () => (window()?.platform === "macos" ? 84 : 48);
+export const railWidth = () => railFor(window()?.platform === "macos");
+// layout.resize saves even a width the column can't draw. Keep it within the same bounds as a native drag.
+export function boundedWidth(px, sidebar) {
+  return Math.max(railWidth(), sidebar?.min ?? 0, Math.min(px, sidebar?.max ?? DEFAULT_SIDEBAR_WIDTH));
+}
+const chosenWidth = (sidebar) => boundedWidth(sidebar?.size?.px ?? DEFAULT_SIDEBAR_WIDTH, sidebar);
+// Only drawing and a drag follow the window. A fold or a temporary resize keeps the chosen width.
+export function withinWindow(px, zoom = settings().zoom ?? 1) {
+  const wide = globalThis.window?.viewport_size?.().width;
+  return wide ? Math.min(px, Math.floor(wide / zoom)) : px;
+}
+export const sidebarWidth = (sidebar = findNode(layout(), SIDEBAR.id)) =>
+  boundedWidth(withinWindow(sidebar?.size?.px ?? DEFAULT_SIDEBAR_WIDTH), sidebar);
 // How far in from the window's left edge those buttons reach over the layout, with the 12 between two things on the row.
 // They're drawn 1 in from where the layout puts them. 0 where they aren't over it, which is on Windows, in full screen and
 // under a system title bar. They don't grow with the zoom, so zoomed in they take fewer of a mod's px.
@@ -60,9 +73,12 @@ export const sidebarWidthKey = (name = shared("layout")) => JSON.stringify(["sid
 // How tall the window is for what stands in the folded sidebar, which on macOS has a button more, under the counts.
 export const foldedTall = () => windowTall() - (lightsRoom() > 0 ? CELL : 0);
 // The blocks in it that are another height with it folded go in the same go, or for a frame each would be drawn in the other's room.
-export function resizeSidebar(px) {
+export function resizeSidebar(request, sidebar = findNode(layout(), SIDEBAR.id), previous = null) {
+  const px = boundedWidth(request, sidebar);
+  if (px === previous) return px;
   run("layout.resize", { ...SIDEBAR, px });
   fitBlocks(px);
+  return px;
 }
 // It asks only for those that are off, since Herdr keeps their heights.
 export function fitBlocks(width, only = null) {
@@ -74,14 +90,22 @@ export function fitBlocks(width, only = null) {
 }
 
 export function rememberWidth(root, sidebar) {
-  if (!sidebar || (!sidebar.hidden && expanded(sidebar.size?.px))) return;
+  if (!sidebar) return;
+  // Repair an old saved drag even before the next press.
+  const width = chosenWidth(sidebar);
+  if (!sidebar.hidden) {
+    if (sidebar.size?.px !== undefined && sidebar.size.px !== width) resizeSidebar(width, sidebar);
+    if (expanded(width)) return;
+  }
   const key = sidebarWidthKey();
-  if (expanded(shared(key))) return;
   const source = root?.cloned_from?.name;
-  const inherited = [sidebar.size?.px, source ? shared(sidebarWidthKey(source)) : null, shared("sidebar.width")].find(
-    expanded,
-  );
-  if (inherited !== undefined) setShared(key, inherited);
+  const saved = shared(key);
+  const inherited = expanded(saved)
+    ? saved
+    : [sidebar.size?.px, source ? shared(sidebarWidthKey(source)) : null, shared("sidebar.width")].find(expanded);
+  if (inherited === undefined) return;
+  const next = boundedWidth(inherited, sidebar);
+  if (next !== saved) setShared(key, next);
 }
 
 export function findNode(node, id) {
@@ -97,7 +121,7 @@ export function toggleSidebar() {
   const root = layout();
   const sidebar = findNode(root, SIDEBAR.id);
   if (!sidebar) return;
-  const width = sidebar.size?.px ?? DEFAULT_SIDEBAR_WIDTH;
+  const width = chosenWidth(sidebar);
   if (sidebar.hidden || !expanded(width)) {
     rememberWidth(root, sidebar);
     const remembered = shared(sidebarWidthKey());

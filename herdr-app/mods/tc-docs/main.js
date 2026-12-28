@@ -448,7 +448,7 @@ import {
 import { harnessIcon } from "./shared/app-icon.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/hq.js";
-import { clock, count, datesOf, day, daysAgo, momentTip, thousands } from "./shared/format.js";
+import { fewOf, clock, count, datesOf, day, daysAgo, momentTip, thousands } from "./shared/format.js";
 import { apart } from "./shared/gaps.js";
 import { ROUND } from "./shared/folded.js";
 import { drawnPx, textPx, twoLines, wide, wordLines } from "./shared/lines.js";
@@ -468,6 +468,7 @@ import {
 } from "./docs-skeleton.js";
 import { HEAD as HEAD_TALL, MELTS, PageEdge } from "./shared/page-edge.js";
 import { LIGHT } from "./shared/window-light.js";
+import { SIDEBAR_ROOM } from "./shared/sidebar.js";
 import { SINCE as LOOKED } from "./shared/new-since.js";
 import { quoted } from "./shared/notice.js";
 import { glow } from "./glow.js";
@@ -1144,7 +1145,7 @@ export default class Docs extends View {
     }
     for (const dir of folders()) cx.spawn((cx) => this.watch(dir, cx));
     if (this.row) {
-      hear(this, cx, [...PAGE_COUNTS, SHOWS, LIGHT], (cx) => cx.notify()); // The buttons are its own while the sidebar is folded.
+      hear(this, cx, [...PAGE_COUNTS, SHOWS, LIGHT, SIDEBAR_ROOM], (cx) => cx.notify()); // The buttons are its own while the sidebar is folded.
       this.keepUp(cx);
       cx.timer.every(1000, (cx) => {
         keeps.closed();
@@ -2025,9 +2026,7 @@ export default class Docs extends View {
     }
     if (want.activity) {
       this.show(ACTIVITY, cx);
-      const { id, report, view, from, day } = want.activity;
-      if (view) this.activity.calendar.goOn(view, from ?? null, cx); // One that moved goes on with its week, whatever was open in its days.
-      else if (id) this.activity.ask(id, report, cx, day);
+      this.activity.take(want.activity, cx);
       cx.notify();
       return;
     }
@@ -7953,8 +7952,9 @@ export default class Docs extends View {
         : { of: "news", label: "What changed:", words: doc.news };
     const words = news ? doc.news : "",
       left = sectionsLeft(doc.blocks, stops, words),
-      names = left.slice(0, LISTED).map((i) => this.linkTo(doc, i));
-    if (left.length > LISTED) names.push(`${left.length - LISTED} more`);
+      few = fewOf(left, LISTED),
+      names = few.map((i) => this.linkTo(doc, i));
+    if (left.length > few.length) names.push(`${left.length - few.length} more`);
     const rest = names.length
       ? `${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ` : ""}${names.at(-1)} ${words ? "also " : ""}changed.`
       : words
@@ -8296,7 +8296,7 @@ export default class Docs extends View {
             .mx(-8)
             .my(-3) // The room its rows have of their own.
             .children(
-              sections.slice(0, TOLD).map(({ stop, i, others }) =>
+              fewOf(sections, TOLD).map(({ stop, i, others }) =>
                 lit(t, `since-${i}`, h_flex())
                   .px(8)
                   .py(3)
@@ -8314,7 +8314,7 @@ export default class Docs extends View {
                   .child(gist(stop).when(others > 0, (e) => e.child(`and ${others} more`))),
               ),
             )
-            .when(sections.length > TOLD, (e) =>
+            .when(sections.length > TOLD + 1, (e) =>
               e.child(
                 div()
                   .px(8)

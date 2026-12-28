@@ -339,6 +339,7 @@ export class HomePage {
     );
     if (cx) this.views.ahead(cx); // So each part has a draw of its own from the first one on.
     this.rings = new HomeRings((then) => this.onPage(then));
+    this.animals = new Map(); // Each drawing's top and bottom, counted up from the landscape's bottom.
     this.round = new Round();
     this.parts = new Map();
     this.had = new Map(); // By a part's id: whether the last draw of it had anything, whether what it's made of had been read.
@@ -433,6 +434,18 @@ export class HomePage {
     const { asks } = this.heldRows;
     if (this.heldRows.tick()) this.freeRows(cx, id, asks);
     this.followCard(cx, id);
+    if (id === HOME && looking && !this.cards.live(this.cards.on) && this.had.get(agents.name)?.any) {
+      const end = this.rings.endOf(agents.name);
+      if (end !== null)
+        this.cards.plays.tick(
+          cx,
+          (cx, id) => this.cards.tell(cx, id),
+          (id) => {
+            const { top, bottom } = this.animals.get(id);
+            return end - top >= this.rings.at.top / 2 && end - bottom <= this.rings.at.height;
+          },
+        );
+    }
     this.data.tick(cx);
     this.skeleton.tick();
     this.looks.tick(cx);
@@ -463,6 +476,7 @@ export class HomePage {
   }
   // As you go to another page, or while the tab is behind another.
   away(motion, cx) {
+    this.cards.plays.listed.clear();
     this.fold = null;
     this.typing.away();
     this.notes.away();
@@ -1296,6 +1310,7 @@ export class HomePage {
       height,
       top,
       rings: id === HOME ? this.rings : null,
+      animals: this.animals,
       ...told,
       work,
       // Those of what's shown, for the line that counts them.

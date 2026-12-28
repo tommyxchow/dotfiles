@@ -9,7 +9,7 @@ import { div } from "gpui-kit";
 import { isDark, lookOf } from "./look.js";
 import { FRAME, ROUND } from "./folded.js";
 import { COVERS } from "./light-colors.js";
-import { floats, insideOf, panesAt } from "./sidebar.js";
+import { floats, insideOf, panesAt, withinWindow } from "./sidebar.js";
 import { sidebarGrip } from "./sidebar-grip.js";
 import { apart } from "./gaps.js";
 import { at as part, box, down, solid } from "./shapes.js";
@@ -21,14 +21,13 @@ export const onFrame = (narrow) => narrow && apart();
 
 // `y` is where the block starts in the window.
 export function sidePanel(t, { y, width, narrow }, el) {
-  if (onFrame(narrow))
-    return div()
-      .relative()
-      .size_full()
-      .overflow_hidden()
-      .child(windowLight(t, { y }))
-      .child(el)
-      .children([sidebarGrip(width, 0, false)].filter(Boolean));
+  const panel = div()
+    .relative()
+    .size_full()
+    .when(width >= withinWindow(Infinity), (e) => e.max_w(width))
+    .overflow_hidden()
+    .child(windowLight(t, { y }));
+  if (onFrame(narrow)) return panel.child(el).children([sidebarGrip(width, 0, false)].filter(Boolean));
   const free = floats(narrow),
     edge = free ? FRAME : 0,
     over = free ? panesAt() : 0, // Level with the panes beside it. Over it are the page buttons, in the frame as the tabs are (tc-side/top.js).
@@ -61,11 +60,7 @@ export function sidePanel(t, { y, width, narrow }, el) {
     begins = free ? least + ((more - least) * -(edge - over)) / (next - (edge - over)) : least;
   const steps = [[0, begins], ...ends.slice(1), [high, 1]].filter(([from]) => from <= high);
   return (
-    div()
-      .relative()
-      .size_full()
-      .overflow_hidden()
-      .child(windowLight(t, { y }))
+    panel
       .children(
         steps.slice(1).map(([to, more], i) => {
           const [from, some] = steps[i];

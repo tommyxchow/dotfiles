@@ -3,7 +3,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { appIcon } from "./shared/app-icon.js";
+import { rowAnimal } from "./shared/plays.js";
 import { goalOf } from "./shared/agent-card.js";
 import { openDoc } from "./shared/docs-open.js";
 import { figures } from "./shared/figures.js";
@@ -172,7 +172,7 @@ const CELLS = {
           .w(ICON)
           .flex_none()
           .items_center()
-          .children([appIcon({ ...row.app, wears: row.wears }, ICON, t)].filter(Boolean)),
+          .children([rowAnimal(t, { ...row.app, wears: row.wears }, row)].filter(Boolean)),
       )
       .child(
         v_flex()
