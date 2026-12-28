@@ -64,11 +64,13 @@ EOF
   ends || fail "the hung file's child ends too"
   grep -F '::error::a/spins.test.mjs hung:' <<<"$out" | sed 's/^::error::/Expected timeout: /'
 
-  # A run ending early says nothing about whether the file itself was stuck.
+  # Run just the spinner so even on a one-worker Mac it has started when the group runs out of time.
+  git rm -q --cached a/child.test.mjs a/other.test.mjs
   begins
   out=$(NODE_FILE_LIMIT=60 NODE_LIMIT=23 bash "$run" node) && fail "the group budget fails the run"
   grep -Fxq "::error::a/spins.test.mjs didn't finish: the run was out of time" <<<"$out" &&
     ! grep -q 'hung:' <<<"$out" || fail "a file cut short by the group budget isn't called hung"
+  git add a
   # Force one worker so a healthy file is still queued when the time runs out.
   reporter=$(node -p 'require("node:url").pathToFileURL(process.argv[1]).href' "${run%/*}/node-files.mjs")
   out=$(NODE_FILE_BUDGET=2 node --test --test-concurrency=1 --test-reporter="$reporter" a/child.test.mjs a/other.test.mjs)
