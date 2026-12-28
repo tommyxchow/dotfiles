@@ -199,10 +199,12 @@ link "bin/phone-picks.mjs"           "$HOME/.local/bin/phone-picks"
 link "bin/slow-steps.mjs"            "$HOME/.local/bin/slow-steps"
 link "bin/release-check.mjs"         "$HOME/.local/bin/release-check"
 link "bin/cloud-sessions.mjs"        "$HOME/.local/bin/cloud-sessions"
+link "bin/claude2"                   "$HOME/.local/bin/claude2"
 # PowerShell can't run a script with no extension, so each command also has a file it can.
 if [ "$WINDOWS" = 1 ]; then
   link "bin/push-watch.cmd"          "$HOME/.local/bin/push-watch.cmd"
   link "bin/wait-for.ps1"            "$HOME/.local/bin/wait-for.ps1"
+  link "bin/claude2.ps1"             "$HOME/.local/bin/claude2.ps1"
   for name in token-spend leak-check docs-history docs-backup activity phone-doc phone-picks slow-steps release-check cloud-sessions; do
     link "bin/node-command.ps1"      "$HOME/.local/bin/$name.ps1"
   done
@@ -243,6 +245,10 @@ done
 for name in pnpm-guard.sh pnpm-guard.jq; do
   [ ! -L "$HOME/.claude/hooks/$name" ] || [ -e "$HOME/.claude/hooks/$name" ] || rm "$HOME/.claude/hooks/$name"
 done
+
+# A second Claude account, where there is one.
+. "$DOTFILES/install-accounts.sh"
+link_second_account
 
 # npm and pnpm wait three days before they take a new release, as Bun does through its linked file. Each is a line in the
 # manager's own file and not a link, since both keep sign-ins there. A wait set anywhere else, like a work machine's,
@@ -367,6 +373,7 @@ check_tools "$PLATFORM"
 . "$DOTFILES/install-claude-config.sh"
 set_claude_cloud_config
 set_claude_global_config leftArrowOpensAgents false
+[ ! -f "$HOME/.claude2/.claude.json" ] || set_claude_global_config leftArrowOpensAgents false "$HOME/.claude2/.claude.json"
 
 # The history that keeps older versions of the docs in ~/docs. Each turn's end
 # saves into it, through the hook in settings.json or OpenCode's tc-context.

@@ -135,7 +135,9 @@ files=()
 [ ! -f "$HOME/.claude/settings.json" ] || files+=(--rawfile user "$HOME/.claude/settings.json")
 [ ! -f "$project_dir/.claude/settings.json" ] || files+=(--rawfile project "$project_dir/.claude/settings.json")
 [ ! -f "$project_dir/.claude/settings.local.json" ] || files+=(--rawfile local "$project_dir/.claude/settings.local.json")
-[ ! -f "$HOME/.claude.json" ] || files+=(--rawfile state "$HOME/.claude.json")
+# Another account keeps its own (docs/accounts.md).
+state_file="${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json"
+[ ! -f "$state_file" ] || files+=(--rawfile state "$state_file")
 # Should one of them not open just then, the line is drawn without them.
 drawn=$(fields ${files[@]+"${files[@]}"} 2>/dev/null) || drawn=$(fields)
 IFS="$us" read -r model model_id five_used five_over seven_used seven_over effort size size_raw project cur_dir five_reset seven_reset five_in seven_in cost repo wt used_k used_raw cold fast limit_raw beat <<<"$drawn"

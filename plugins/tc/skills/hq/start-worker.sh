@@ -108,6 +108,13 @@ sample() {
   case "$total" in "" | 0 | *[!0-9]*) total=16384 ;; esac
   case "$reservable" in *[!0-9]*) reservable="" ;; esac
 }
+# A worker runs on the account this session is on, which hc run alone can't do (run-as.mjs says why).
+hc_run() {
+  if [ -z "$CLAUDE_CONFIG_DIR" ]; then hc run "$@"; return; fi
+  local script="$here/run-as.mjs"
+  [ -z "$windows" ] || script=$(cygpath -m "$script")
+  node "$script" "$@"
+}
 # Every live Claude Code session, as JSON, empty when Claude Code doesn't answer.
 list_sessions() { listed=$(claude agents --json 2>/dev/null </dev/null | tr -d '\r'); }
 # Samples, then says in $load how full the computer is. It fails when that is too
@@ -245,7 +252,7 @@ sessions=$(printf '%s' "$listed" | jq -r --arg name "$name" '[.[] | select(.name
 # prompt is Tommy's to answer.
 trusted=$(jq --arg p "$main" '($p | ascii_downcase | gsub("\\\\"; "/") | rtrimstr("/")) as $want
   | any(.projects // {} | to_entries[]; (.key | ascii_downcase | gsub("\\\\"; "/") | rtrimstr("/")) == $want and .value.hasTrustDialogAccepted == true)' \
-  "$HOME/.claude.json" 2>/dev/null | tr -d '\r')
+  "${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json" 2>/dev/null | tr -d '\r')
 [ "$trusted" != false ] || stop "Claude Code doesn't trust $main yet. Ask Tommy to open it there once and trust it"
 
 reserve
@@ -343,7 +350,7 @@ labels=(--label "tc.goal=$goal")
 # would be read as more tool names.
 errors=$(mktemp)
 refresh_start
-started=$(MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' hc run --bg --json --outlive-parent --no-notify \
+started=$(MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' hc_run --bg --json --outlive-parent --no-notify \
   --name "$name" --cwd "$folder" "${labels[@]}" \
   claude --name "$name" --disallowedTools "$off" ${settings[@]+"${settings[@]}"} \
   --model "$model" --effort "$effort" "$message" 2>"$errors" </dev/null)

@@ -9,7 +9,7 @@ failed=0
 fail() { echo "FAIL  $1"; failed=1; }
 
 export HOME="$tmp/home" FAKE="$tmp" PATH="$tmp/bin:$PATH" HC_TERMINAL_ID=t1
-unset OPENCODE_SESSION_ID
+unset OPENCODE_SESSION_ID CLAUDE_CONFIG_DIR
 state="$HOME/.local/state/hq"
 mkdir -p "$tmp/bin" "$tmp/hq" "$state"
 cp "$here/restart.sh" "$here/quit.sh" "$tmp/hq/"
@@ -103,7 +103,7 @@ fresh() {
   : >"$tmp/screen"; rm -f "$tmp/asks" "$tmp/leftover"
   echo 0 >"$tmp/waits"; echo 3 >"$tmp/turn"; rm -f "$tmp/nosend" "$tmp/typed" "$tmp/stuck" "$tmp/close-by-hand" "$tmp/shell-moved" "$tmp/blink" "$tmp/clock" "$state/restarting" "$state/restart.log"; : >"$tmp/log"
 }
-ask() { said=$(bash "$tmp/hq/restart.sh" 2>&1); code=$?; }
+ask() { said=$(bash "$tmp/hq/restart.sh" "$@" 2>&1); code=$?; }
 # refused <words it says> <what the case shows>
 refused() {
   ask
@@ -139,6 +139,21 @@ effort - max max "an effort picked by hand stays"
 effort high medium medium "a lower one picked by hand too"
 effort medium medium medium "and it stays through the next restart"
 effort xhigh "" xhigh "with no label, what it was started on counts"
+
+# account <the folder it's on, or none> <the one named, or none> <what's typed>
+account() {
+  fresh; echo '["claude.exe"]' >"$tmp/argv"
+  CLAUDE_CONFIG_DIR=$1 ask $2
+  [ "$code" = 0 ] && grep -q -- " $3 --name hq --effort high /hq$" "$tmp/log" || fail "on '$1', asked for '$2', it comes back as $3: $code $said $(tail -1 "$tmp/log")"
+}
+printf '#!/bin/bash\n' | fake "$tmp/bin/claude2"
+account "$HOME/.claude2" "" claude2
+account 'C:\Users\x\.claude2' "" claude2
+account "" claude2 claude2
+account "$HOME/.claude2" claude claude
+grep -qF -- ' $env:CLAUDE_CONFIG_DIR = $null; claude --name hq' "$tmp/log" || fail "a folder the tab's own shell has set is cleared on the way back: $(tail -1 "$tmp/log")"
+fresh; ask claude3
+[ "$code" = 1 ] && ! grep -q '^run' "$tmp/log" || fail "an account it doesn't know starts nothing: $code $said"
 
 now() { bash "$tmp/hq/restart.sh" --now t1 20 3 "$@" >/dev/null 2>&1; code=$?; }
 fresh; now claude "claude --name hq /hq"

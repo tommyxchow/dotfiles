@@ -11,7 +11,7 @@ fail() { echo "FAIL  $1"; failed=1; }
 
 mkdir -p "$tmp/bin" "$tmp/home/.local/state/hq/closes/seen"
 export HOME="$tmp/home" FAKE="$tmp" PATH="$tmp/bin:$PATH"
-unset HC_TERMINAL_ID
+unset HC_TERMINAL_ID CLAUDE_CONFIG_DIR
 fake() { cat >"$tmp/bin/$1" && chmod +x "$tmp/bin/$1"; }
 # hc keeps each word of a start on a line of its own, with a brief's line ends as |.
 fake hc <<'EOF'
@@ -442,6 +442,35 @@ rm "$tmp/run.fails" "$hook"
 touch "$tmp/run.odd"
 start odd "$tmp/brief.md" high g
 [ "$code" = 0 ] && [ "$(printf '%s\n' "$said" | tail -1)" = t8 ] && [ -d "$worktrees/me-odd" ] || fail "a worker that runs is found by name when hc's answer can't be read: $said"
+
+# From a session on another account the worker is on that one too, through hc's API, and it's that account's trust that counts.
+rm -f "$tmp/run.odd" "$tmp/asked"
+fake hc-connect <<'EOF'
+#!/usr/bin/env node
+require("readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  require("fs").writeFileSync(require("path").join(__dirname, "../asked"), line);
+  console.log(JSON.stringify({ jsonrpc: "2.0", id: 0, method: "a note" }));
+  console.log(JSON.stringify({ jsonrpc: "2.0", id: JSON.parse(line).id, result: { address: "t9" } }));
+});
+EOF
+# Node starts only a real program on Windows, so the stand-in is put in its place there.
+export NODE_OPTIONS="--require=$(cygpath -m "$tmp/hc.cjs" 2>/dev/null || echo "$tmp/hc.cjs")"
+cat >"$tmp/hc.cjs" <<'EOF'
+const child = require("child_process"), real = child.spawn;
+child.spawn = (name, words, options) => name === "hc" && words[0] === "connect" ? real(process.execPath, [require("path").join(__dirname, "bin/hc-connect")], options) : real(name, words, options);
+require("module").syncBuiltinESMExports();
+EOF
+mkdir "$HOME/.claude2"
+export CLAUDE_CONFIG_DIR="$HOME/.claude2"
+jq '.projects[].hasTrustDialogAccepted = false' "$HOME/.claude.json" >"$HOME/.claude2/.claude.json"
+start second "$tmp/brief.md" high "It runs on that account"
+[ "$code" = 1 ] && [ ! -e "$tmp/asked" ] && [ ! -e "$tmp/run" ] || fail "a repo only the main account trusts isn't started on another: $code $said"
+cp "$HOME/.claude.json" "$HOME/.claude2/.claude.json"
+start second "$tmp/brief.md" high "It runs on that account"
+[ "$code" = 0 ] && [ "$(printf '%s\n' "$said" | tail -1)" = t9 ] && [ ! -e "$tmp/run" ] || fail "a worker starts on another account: $code $said"
+jq -e '.params | (.env.CLAUDE_CONFIG_DIR | endswith(".claude2")) and .name == "second" and .outlive_parent and .no_notify and .labels["tc.goal"] == "It runs on that account"
+  and .argv[:3] == ["claude", "--name", "second"] and (.argv[-1] | contains("do \"it\" for $5.\n\n/usr/bin stays"))' "$tmp/asked" >/dev/null 2>&1 || fail "it gets the account and the same words: $(cat "$tmp/asked" 2>/dev/null)"
+unset CLAUDE_CONFIG_DIR NODE_OPTIONS
 
 # dispatch.md gives HQ this script's own options, and leaves the trust prompt to Tommy.
 for option in $(grep -oE -- '`--[a-z]+' "$here/references/dispatch.md" | tr -d '`' | sort -u); do

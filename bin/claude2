@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Claude Code on the second account, whose sign-in is in ~/.claude2. Plain `claude` stays on the main one.
+# docs/accounts.md says what the two share. claude2.ps1 is the same for PowerShell.
+export CLAUDE_CONFIG_DIR="$HOME/.claude2"
+if command -v cygpath > /dev/null 2>&1; then CLAUDE_CONFIG_DIR="$(cygpath -w "$CLAUDE_CONFIG_DIR")"; fi
+# Both accounts are mine, so a conversation the other one began goes on without asking first.
+export CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1
+exec claude "$@"

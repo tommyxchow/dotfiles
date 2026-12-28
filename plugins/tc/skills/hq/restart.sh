@@ -9,6 +9,8 @@
 #
 #   restart.sh      check that HQ can go, then leave a helper that restarts it
 #                   once its turn ends
+#   restart.sh claude | claude2
+#                   the same, on that account, like when this one's usage runs out
 #   restart.sh --now <address> <app's pid> <its turn> <program> <what to start> [OpenCode session]
 #                   the helper
 #
@@ -113,7 +115,15 @@ if [ "$1" = --now ]; then
   done
   fail "$gone, and \"$line\" didn't start in its tab"
 fi
-[ $# = 0 ] || stop "it takes no arguments"
+# The account it's on stays, unless another is named.
+claude=claude
+case "${CLAUDE_CONFIG_DIR%[/\\]}" in *[/\\].claude2) claude=claude2 ;; esac
+case "$#$1" in
+  0) ;;
+  1claude | 1claude2) [ -z "$OPENCODE_SESSION_ID" ] || stop "OpenCode has its own account, so there's none to name"; claude=$1 ;;
+  *) stop "it takes nothing, claude or claude2" ;;
+esac
+command -v "$claude" >/dev/null 2>&1 || stop "$claude isn't on PATH, so run ./install.sh in the dotfiles repo"
 
 me=$HC_TERMINAL_ID
 [ -n "$me" ] && [ "$(field "$me" '.labels["tc.agent"]')" = hq ] || stop "this terminal isn't HQ's"
@@ -158,7 +168,14 @@ else
   # Git Bash would turn /hq into a Windows path.
   first=/hq
   case "$(field "$me" '.argv[0]')" in *bash* | sh | */sh) [ -z "$WINDIR" ] || first=//hq ;; esac
-  line="claude --name hq${flags:+ $flags} --effort $effort $first"
+  line="$claude --name hq${flags:+ $flags} --effort $effort $first"
+  # The variable can be set in the tab's own shell, where plain claude would stay on the account it's leaving.
+  if [ "$1" = claude ] && [ -n "$CLAUDE_CONFIG_DIR" ]; then
+    case "$(field "$me" '.argv[0]')" in
+      *pwsh* | *powershell*) line="\$env:CLAUDE_CONFIG_DIR = \$null; $line" ;;
+      *) line="unset CLAUDE_CONFIG_DIR; $line" ;;
+    esac
+  fi
 fi
 
 turn=$(field "$me" .turn)

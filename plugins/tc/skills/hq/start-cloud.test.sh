@@ -4,6 +4,7 @@
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
+unset CLAUDE_CONFIG_DIR
 failed=0
 fail() { echo "FAIL  $1"; failed=1; }
 
@@ -55,6 +56,12 @@ seen() {
 start() { rm -f "$tmp/run" "$tmp/added" "$tmp/calls"; out=$(bash "$here/start-cloud.sh" --repo "$tmp/repo" "$@" 2>&1); code=$?; }
 
 nothing_ran() { [ ! -f "$tmp/run" ] && [ ! -f "$tmp/added" ] && [ ! -f "$tmp/calls" ] || fail "$1 started one"; }
+# The second account's cloud isn't set up.
+echo '{"cloud": "claude"}' >"$setting"
+CLAUDE_CONFIG_DIR="$HOME/.claude2" start nav "$tmp/brief" "The list"
+[ "$code" = 1 ] && case "$out" in *"do this task here"*) true ;; *) false ;; esac || fail "from the second account it says to do it here: $code $out"
+nothing_ran "the second account"
+rm "$setting"
 # Off, with no file at all and by its word, before anything else is looked at.
 seen
 for off in "" '{"cloud": "off"}' 'claude'; do

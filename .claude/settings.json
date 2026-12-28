@@ -31,6 +31,7 @@
       "Read(~/.config/gh/hosts.yml)",
       "Read(~/**/.wrangler/config/**)",
       "Read(~/.claude/.credentials.json)",
+      "Read(~/.claude2/.credentials.json)",
       "Read(~/.local/share/opencode/*auth.json)",
       "Read(~/.local/share/opencode/account.json)",
       "Read(~/**/.env.production)",

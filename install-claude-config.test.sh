@@ -33,6 +33,14 @@ out="$(set_claude_global_config leftArrowOpensAgents false)"
 [ "$out" = "  OK    ~/.claude.json leftArrowOpensAgents is false" ] || { echo "FAIL  a rerun reports OK, got: $out"; failed=1; }
 cmp -s "$HOME/.claude.json" "$tmp/expected.json" || { echo "FAIL  a rerun leaves the file byte for byte"; failed=1; }
 
+# A second account's own file, which leaves the main one alone.
+mkdir "$HOME/.claude2" && printf '%s\n' "$made_up_config" > "$HOME/.claude2/.claude.json"
+out="$(set_claude_global_config leftArrowOpensAgents false "$HOME/.claude2/.claude.json")"
+[ "$out" = "  SET   ~/.claude2/.claude.json leftArrowOpensAgents = false" ] || { echo "FAIL  a second account's file is set, got: $out"; failed=1; }
+[ "$(jq -c '[.leftArrowOpensAgents, .numStartups]' "$HOME/.claude2/.claude.json")" = "[false,42]" ] || { echo "FAIL  the second account's file has the key"; failed=1; }
+cmp -s "$HOME/.claude.json" "$tmp/expected.json" || { echo "FAIL  the main file is left alone"; failed=1; }
+rm -r "$HOME/.claude2"
+
 # Turned back on through /config: the repo's value wins again.
 jq '.leftArrowOpensAgents = true' "$tmp/expected.json" > "$HOME/.claude.json"
 out="$(set_claude_global_config leftArrowOpensAgents false)"

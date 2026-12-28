@@ -48,6 +48,12 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   there is no hook, script or `autoMode` line behind it, and `.npmrc` and
   public files like `.crt` and `.pub` outside `.ssh` stay readable. A `.pem`
   that is public or a test's, like Flutter's `dummy-cert.pem`, is refused too.
+  The second account's sign-in is there since 2026-12-27.
+
+- **Two Claude accounts share everything but the sign-in (2026-12-27, my ask:
+  "share as much as possible").** `docs/accounts.md` has what's shared and how
+  to switch. Teaching each script to read two folders lost: about ten places
+  read `~/.claude`, and the next one would forget the second.
 
 - **The `GIT_CONFIG_*` lines in the settings `env` block keep git's manual out
   of my browser (2026-12-22, my pick).** On Windows `git <command> --help`
