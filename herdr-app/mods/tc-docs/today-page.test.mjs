@@ -550,9 +550,12 @@ test("an enlarged picture on Today counts from the largest story, wherever that 
       return `${at + 1} of ${all.length}`;
     };
   assert.deepEqual([at("order"), at("menu")], ["1 of 2", "2 of 2"]);
-  p.docs.stops = null;
   p.docs.todayFront.isText = () => true;
   assert.deepEqual([at("order"), at("menu")], ["2 of 2", "1 of 2"], "as text it's the file's own order");
+  p.docs.todayFront.isText = () => false;
+  assert.deepEqual([at("order"), at("menu")], ["1 of 2", "2 of 2"], "and back on the front page it's that one's");
+  p.docs.todayFront.order = [...p.docs.todayFront.order].reverse();
+  assert.deepEqual([at("order"), at("menu")], ["2 of 2", "1 of 2"], "another story leads now");
 });
 
 test("the leading picture on Today gets a cut only while passing the top", async () => {
