@@ -3,7 +3,7 @@
 //
 //   { title: "Edit", lesson: { name: "file-edit", under: "Or double-click the code" } }
 //
-// It shows until you've pressed that button `ENOUGH` times, and from then on only the name, the keys and what's true just now do. To read it
+// It shows until you've read it or pressed that button `ENOUGH` times in all. Then only the name, keys and current facts show. To read it
 // again, keep the pointer where it is: it comes back after `AGAIN` (tip.js). `name` is what the count is kept by, on this computer and between
 // restarts, so the same button in two panels has one count. Reword a lesson freely, and give it a new name where it teaches something new.
 //
@@ -14,6 +14,7 @@ import { tellKept, toldKept } from "./tell.js";
 
 export const LESSONS = "tc.lessons";
 export const ENOUGH = 2;
+export const READ_MS = 1500; // From when the full tooltip opens, not when the pointer arrives.
 export const AGAIN = 2400; // In ms, once the short one shows: about three seconds of rest in all, which no press on its way through takes.
 
 // The same line in two panels, so it's one lesson: a press on either is a press on both.
@@ -21,7 +22,7 @@ export const PICKS_WAIT = { name: "picks-wait", under: "Nothing goes out until y
 
 const uses = () => toldKept(LESSONS) ?? {};
 export const isLearned = ({ name }) => (uses()[name] ?? 0) >= ENOUGH;
-// A press on its button. Past enough there's nothing more to count, so nothing more is written.
+// A read or a press. Past enough there's nothing more to count, so nothing more is written.
 export function used(lesson) {
   if (!isLearned(lesson)) tellKept(LESSONS, { ...uses(), [lesson.name]: (uses()[lesson.name] ?? 0) + 1 });
 }

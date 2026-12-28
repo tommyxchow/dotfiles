@@ -11,7 +11,7 @@
 //                  `icon` in that color before the value
 //   looks          what asks for a title that isn't known yet, `(cx, still)`, once the pointer has rested on it (tip.js)
 //   picture        { wide, tall, draw(t, up) }, over the words, for what moving explains better than they do
-//   lesson         { name, under, picture }, what it teaches, which shows until you've used its button a few times (lessons.js)
+//   lesson         { name, under, picture }, what it teaches, which shows until two reads or presses (lessons.js)
 //
 // It ends where a hover card begins (hover-card.js). A tooltip is about one control, has nothing to press in it and goes with the
 // pointer. What has more than about four facts, or a link, is a card. Both have the same type, edge and

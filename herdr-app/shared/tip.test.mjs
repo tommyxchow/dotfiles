@@ -330,6 +330,80 @@ test("one that's drawn only with the pointer on its row stays until it has faded
 const LESSON = { title: "Edit", keys: ["E"], lesson: { name: "test-edit", under: "Or double-click the code" } };
 const untaught = () => tellKept(LESSONS, null);
 
+test("reading twice without pressing shortens the next visit, never the one still open", () => {
+  untaught();
+  const r = view();
+  r.words.pin = { title: "Comment", lesson: { name: "picture-comment", under: "Type, click a spot, or drag a box" } };
+  for (let visit = 1; visit <= 2; visit++) {
+    r.at(210, 410);
+    r.pass(600);
+    assert.match(r.says(), /drag a box/);
+    r.pass(1500);
+    assert.deepEqual(toldKept(LESSONS), { "picture-comment": visit });
+    r.pass(5000);
+    assert.match(r.says(), /drag a box/);
+    r.at(0, 0);
+    r.pass(500);
+  }
+  r.at(210, 410);
+  r.pass(600);
+  assert.equal(r.says(), "Comment");
+  r.pass(AGAIN);
+  assert.match(r.says(), /drag a box/);
+});
+
+test("passing over a lesson ten times never adds up to a read", () => {
+  untaught();
+  const r = view();
+  r.words.pin = LESSON;
+  r.at(250, 410);
+  r.pass(600);
+  for (let i = 0; i < 10; i++) {
+    r.at(210, 410);
+    assert.match(r.says(), /double-click/);
+    r.pass(i === 0 ? 1499 : 100);
+    r.at(250, 410);
+    r.pass(200);
+  }
+  r.pass(2000);
+  assert.equal(toldKept(LESSONS), null);
+  r.at(210, 410);
+  r.pass(1500);
+  assert.deepEqual(toldKept(LESSONS), { "test-edit": 1 });
+});
+
+test("a control that stops teaching while open doesn't finish a read", () => {
+  untaught();
+  const r = view();
+  r.words.pin = LESSON;
+  r.at(210, 410);
+  r.pass(800);
+  assert.match(r.says(), /double-click/);
+  r.words.pin = "Stop editing";
+  assert.equal(r.says(), "Stop editing");
+  r.pass(1500);
+  assert.equal(toldKept(LESSONS), null);
+});
+
+for (const first of ["one press", "an old saved count"]) {
+  test(`${first} plus one read shortens the next visit`, () => {
+    untaught();
+    const r = view();
+    r.words.pin = LESSON;
+    if (first === "one press") r.press("pin");
+    else tellKept(LESSONS, { "test-edit": 1 });
+    r.at(210, 410);
+    r.pass(600);
+    assert.match(r.says(), /double-click/);
+    r.pass(1500);
+    r.at(0, 0);
+    r.pass(500);
+    r.at(210, 410);
+    r.pass(600);
+    assert.doesNotMatch(r.says(), /double-click/);
+  });
+}
+
 test("what a tooltip teaches stops once its button was used twice, and its name and keys stay", () => {
   untaught();
   const r = view();
@@ -347,7 +421,7 @@ test("what a tooltip teaches stops once its button was used twice, and its name 
   assert.match(shows(), /double-click/);
   r.at(0, 0);
   r.pass(1000);
-  assert.match(shows(), /double-click/, "reading it isn't knowing it");
+  assert.match(shows(), /double-click/, "a brief glimpse doesn't count");
   uses();
   assert.match(shows(), /double-click/);
   uses({ click_count: 2 });
