@@ -4998,6 +4998,15 @@ test("requests whose session stopped on a question never push out the one that w
   own.finish();
   assert.ok(own.at("asked-7"));
   assert.ok(own.it.list.open.has(7), "and it stays open");
+  own.click("asked-7");
+  own.draw();
+  assert.ok(own.at("asked-7"), "shut, it folds where it stands before it goes");
+  own.finish();
+  own.it.openAsk(5, own.cx);
+  own.finish();
+  own.click("asked-5");
+  own.finish();
+  assert.ok(own.at("asked-5"), "a group opened as far as one you came for stays so");
 });
 
 // As in the Inbox (tc-side/home.test.mjs), with what a right-click offers too.

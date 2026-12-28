@@ -263,7 +263,7 @@ const isOver = ({ open, at, had }, all, starts, looked) =>
 // `aim` is the number of one to have in sight, and `aimed` its place in the group that has it, or -1.
 export function askedIn(
   asks,
-  { looked, aim = null, isQuiet = null, isOpened = () => false, ...work },
+  { looked, aim = null, isQuiet = null, isOpened = null, ...work },
   firsts,
   hand = new Map(),
   now = Date.now(),
@@ -303,7 +303,7 @@ export function askedIn(
       by = was && !isOver(was, all, starts, looked) ? was : null,
       most = by && !by.open ? 0 : by?.all ? all.length : first + (by?.more ?? 0),
       // One you have open goes on being there when others come over it, or its box would shut as you type.
-      shown = all.filter((ask, i) => i < most || (most && isOpened(ask))),
+      shown = all.filter((ask, i) => i < most || (most && isOpened?.(ask))),
       left = all.length - shown.length;
     return {
       ...group,
@@ -314,6 +314,7 @@ export function askedIn(
       put: each.filter((ask) => ask.settled === "later").length, // Still open, though it goes from here.
       side: later.filter(isOpen).length,
       first,
+      most,
       shown,
       aimed: aim === null ? -1 : all.findIndex(({ number }) => number === aim),
       next: upTo(Math.min(STEP, left), left),
@@ -448,14 +449,14 @@ function drawn(whole, view, cx, rows = null) {
     { sessions } = by,
     line = isTimed ? timelineOf(asks, list.way, looked.it?.since, Date.now(), view.reach.from) : null,
     { aim = null } = list,
-    isOpened = ({ number }) => list.open.has(number),
+    isOpened = ({ number }) => list.open.has(number) || moves(`asked-${number}`),
     grouped = () => askedIn([...asks, ...unasked], { ...by, isOpened, aim: aim?.number }, at.rows.asked, list.hand);
   let all = isTimed ? [] : grouped();
   // Opened from elsewhere, its group opens just as far as it, so what else it holds back stays so.
   if (aim && !isTimed) {
     const its = all.find(({ aimed }) => aimed >= 0);
     aim.isAway = !its; // A card at the top of the page has it.
-    if (its && !its.shown.some(({ number }) => number === aim.number)) {
+    if (its && its.aimed >= its.most) {
       list.hand.open(its.id, { more: Math.max(0, its.aimed + 1 - its.first) });
       all = grouped();
     }
