@@ -698,8 +698,9 @@ export function analyze({ home = os.homedir(), now = Date.now(), ms = Infinity, 
         now,
         ms,
         clock,
-      }),
-      log = readLog(home, dir, needing),
+      });
+    if (!read) return;
+    const log = readLog(home, dir, needing),
       notes = readNotes(home),
       jobs = page ? readJobs(home) : [],
       usage = { ...read, workers: workersWithCloses(closeDirsIn(home)) };

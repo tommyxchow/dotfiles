@@ -243,6 +243,27 @@ test("a malformed reply can't poison other models or take the id of a complete r
   assert.deepEqual(dollarsOn(d.read(), NOON), { one: [1, 0] });
 });
 
+test("a writer waking after its lock expired leaves the other writer's days and ids alone", () => {
+  const d = desk();
+  d.add("one.jsonl", reply("a", NOON));
+  d.read();
+  d.add("one.jsonl", reply("b", NOON));
+  let calls = 0;
+  const sleeping = d.read({
+    clock() {
+      if (++calls === 2) {
+        d.add("two.jsonl", reply("c", NOON - DAY));
+        d.read();
+      }
+      return NOON;
+    },
+  });
+  const next = d.read();
+  assert.deepEqual(dollarsOn(next, NOON - DAY), { two: [1, 0] });
+  assert.deepEqual(dollarsOn(next, NOON), { one: [2, 0] });
+  assert.equal(sleeping, null);
+});
+
 test("an interrupted snapshot leaves the previous day, cursor and ids usable together", (t) => {
   const d = desk(),
     rename = fs.renameSync;

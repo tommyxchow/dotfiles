@@ -33,22 +33,26 @@ const fresh = () => ({
   unpriced: false,
 });
 export const usageFile = (dir) => path.join(dir, "usage.json");
-export function loadUsage(dir) {
+function snapshot(dir) {
   try {
-    const state = parsed(fs.readFileSync(usageFile(dir), "utf8"));
-    if (
-      state?.v !== VERSION ||
-      ![state.days, state.sessions, state.files].every(
-        (value) => value && typeof value === "object" && !Array.isArray(value),
-      )
-    )
-      throw new Error("Cannot read saved usage");
-    // Even yesterday's chats may have disappeared. Never start the sum over on a price change.
-    return { ...state, priced: PRICED };
+    return fs.readFileSync(usageFile(dir), "utf8");
   } catch (error) {
-    if (error.code === "ENOENT") return fresh();
+    if (error.code === "ENOENT") return null;
     throw error;
   }
+}
+export function loadUsage(dir, text = snapshot(dir)) {
+  if (text === null) return fresh();
+  const state = parsed(text);
+  if (
+    state?.v !== VERSION ||
+    ![state.days, state.sessions, state.files].every(
+      (value) => value && typeof value === "object" && !Array.isArray(value),
+    )
+  )
+    throw new Error("Cannot read saved usage");
+  // Even yesterday's chats may have disappeared. Never start the sum over on a price change.
+  return { ...state, priced: PRICED };
 }
 // Whole and then in place, so nobody reads half of it.
 export function saveWhole(file, text) {
@@ -66,14 +70,16 @@ export function saveWhole(file, text) {
 
 // The ids of each day that's still open, read when a line of that day first comes.
 class Ids {
-  constructor(dir) {
+  constructor(dir, fresh) {
     this.dir = dir;
+    this.fresh = fresh;
     this.days = new Map();
     this.beside = new Map(); // The days before and after each.
     this.added = {};
   }
   file = (day) => path.join(this.dir, `ids-${day}.json`);
   of(day) {
+    if (this.fresh && !this.days.has(day)) this.days.set(day, new Set());
     if (!this.days.has(day)) {
       let ids = [];
       try {
@@ -279,14 +285,14 @@ function count(state, ids, { id, main }, buffer, end, from) {
 const nameOf = ({ file, id }) => file.slice(file.lastIndexOf(id));
 
 // Reads on for `ms`. Gives { state, left, all, unread }: how many bytes there still are to read, and of how many, and `unread` has each file with
-// some, by when it was last written.
+// some, by when it was last written. Null if another writer got there first.
 export function readUsage(dir, { projectsDir, openCodeDb, now = Date.now(), ms = Infinity, clock = Date.now }) {
-  const state = loadUsage(dir),
-    ids = new Ids(dir),
+  const before = snapshot(dir),
+    state = loadUsage(dir, before),
+    ids = new Ids(dir, before === null),
     from = windowStart(KEEP_DAYS, now),
     began = clock();
   // Finish an interrupted save before advancing a cursor. A second union is harmless.
-  if (!Object.keys(state.days).length) ids.forget();
   for (const [day, replies] of Object.entries(state.pending ?? {})) {
     if (!/^\d{4}-\d\d-\d\d$/.test(day)) throw new Error("Cannot read usage ids");
     if (day > state.closed) for (const id of replies) ids.add(day, id);
@@ -361,7 +367,10 @@ export function readUsage(dir, { projectsDir, openCodeDb, now = Date.now(), ms =
   for (const id of Object.keys(state.sessions)) if (!used.has(id)) delete state.sessions[id];
   // Commit new ids with the sums, then copy them to the old reader's day files.
   state.pending = Object.fromEntries(Object.entries(ids.added).filter(([day]) => day > state.closed));
+  // A long sleep can outlast the page lock. Don't publish stale totals, ids or spans.
+  if (snapshot(dir) !== before) return null;
   if ((changed || due.length || state.closed !== wasClosed) && saveWhole(usageFile(dir), JSON.stringify(state))) {
+    if (before === null) ids.forget();
     ids.save();
     if (!unread.length) ids.forget(state.closed);
   }
