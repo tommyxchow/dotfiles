@@ -775,21 +775,377 @@ test("Not this and Don't get it leave the caret at the end and a press outside k
     await page.click(`whole-${name}`);
     assert.equal(comments.input.value(), words);
     assert.deepEqual(comments.input.selected_range(), { start: words.length, end: words.length });
-    assert.deepEqual(
-      kept().list.map((c) => c.text),
-      [words],
-    );
+    assert.deepEqual([kept().list, kept().drafts.map((d) => d.text)], [[], [words]], "still being written, and kept");
     const later = [];
     page.cx.timer.after = (_ms, fn) => later.push(fn);
     comments.input.listeners.focus({}, page.cx);
     comments.input.listeners.blur({}, page.cx);
     for (const after of later) after(page.cx);
     assert.equal(comments.box, null);
+    assert.deepEqual([kept().list.map((c) => c.text), kept().drafts], [[words], []]);
     assert.ok(page.at("answers-send"));
     assert.deepEqual(page.sent, []);
     await page.click(`whole-${name}`);
     assert.deepEqual(kept().list, []);
   }
+});
+
+// Every place a mark has a box: under the doc, on words you selected, and over an enlarged picture.
+const markedOn = {
+  "all of the doc": async () => {
+    const page = await open();
+    return { page, press: () => page.click("whole-not") };
+  },
+  "selected words": async () => {
+    const page = await open(),
+      select = selecting(page);
+    return {
+      page,
+      press: () => {
+        select([page.part("Second") + 1, "Second"]);
+        return page.click("quote-not");
+      },
+    };
+  },
+  "a picture": async () => {
+    const page = await enlarged();
+    await page.whole();
+    return { page, press: () => page.click("zoomed-not") };
+  },
+};
+for (const [where, begins] of Object.entries(markedOn)) {
+  test(`Cancel takes out a mark on ${where} that's still being written, and Undo brings back its reason too`, async () => {
+    const { unsentOn } = await loadMod("../shared/doc-comments.js");
+    for (const reload of [false, true]) {
+      const { page, press } = await begins();
+      await press();
+      const { id } = page.docs.comments.box;
+      page.type("Not this, it's too wide");
+      page.docs.comments.keep();
+      let { docs } = page;
+      if (reload) {
+        // Another copy of Docs goes on with the box, as after an update.
+        docs = (await page.page()).docs;
+        if (!docs.comments.box) docs.comments.edit(docs.doc(), id); // One on all of the doc waits at its end.
+        assert.equal(docs.comments.box.id, id);
+      }
+      docs.comments.cancel(docs.doc());
+      assert.deepEqual(
+        [kept().list, kept().drafts, unsentOn(docs.doc())],
+        [[], [], []],
+        "nothing of it waits for a Send",
+      );
+      docs.comments.undo(docs.doc(), id);
+      assert.deepEqual(
+        kept().list.map((c) => c.text),
+        ["Not this, it's too wide"],
+      );
+    }
+  });
+
+  test(`Cancel right after a mark on ${where} takes it out, and Undo brings it back`, async () => {
+    const { page, press } = await begins(),
+      { comments } = page.docs;
+    await press();
+    const { id } = comments.box;
+    comments.cancel(page.docs.doc());
+    assert.deepEqual([kept().list, kept().drafts], [[], []]);
+    comments.undo(page.docs.doc(), id);
+    assert.deepEqual(
+      kept().list.map((c) => c.text),
+      ["Not this"],
+    );
+  });
+
+  test(`a mark on ${where} whose box is still open is kept as you go elsewhere, and pressed again it's taken back`, async () => {
+    const { page, press } = await begins(),
+      { comments } = page.docs;
+    if (where !== "all of the doc") {
+      // There the box has the place of the buttons.
+      await press();
+      await press();
+      assert.deepEqual([kept().list, kept().drafts, comments.box], [[], [], null]);
+    }
+    await press();
+    comments.leave();
+    assert.deepEqual([kept().list.map((c) => c.text), kept().drafts], [["Not this"], []]);
+  });
+
+  test(`a reason on ${where} that you clear to write another holds the mark back from every Send`, async () => {
+    const { unsentOn } = await loadMod("../shared/doc-comments.js"),
+      { page, press } = await begins(),
+      { comments } = page.docs;
+    await press();
+    page.type("Not this, because it");
+    comments.keep();
+    page.type("");
+    comments.input.listeners.blur({}, page.cx);
+    assert.deepEqual([unsentOn(page.docs.doc()), kept().list], [[], []]);
+  });
+
+  test(`a reason you're halfway through on ${where} stays open and isn't sent from elsewhere as you click away`, async () => {
+    const { openOn, unsentOn } = await loadMod("../shared/doc-comments.js"),
+      { page, press } = await begins(),
+      { comments } = page.docs,
+      later = [],
+      leaves = () => {
+        comments.input.listeners.focus({}, page.cx);
+        comments.input.listeners.blur({}, page.cx);
+        for (const after of later.splice(0)) after(page.cx);
+      };
+    page.cx.timer.after = (_ms, fn) => later.push(fn);
+    await press();
+    page.type("Not this, because it");
+    leaves();
+    assert.ok(page.at("comment-cancel"));
+    assert.equal(page.at("comment-remove"), null, "Cancel is what takes it out");
+    assert.equal(comments.box?.text, "Not this, because it");
+    assert.deepEqual(unsentOn(page.docs.doc()), []);
+    assert.equal(openOn(page.docs.doc()).length, 1);
+    page.type("Not this");
+    leaves();
+    assert.equal(comments.box, null, "back to only the mark there's nothing more to it");
+    assert.deepEqual(
+      unsentOn(page.docs.doc()).map((c) => c.text),
+      ["Not this"],
+    );
+  });
+}
+
+test("Cancel on a mark that was added before is as on any comment: it says what it said", async () => {
+  const page = await open(),
+    { comments } = page.docs;
+  await page.click("whole-not");
+  page.type("Not this size");
+  await page.click("comment-add");
+  const [{ id }] = kept().list;
+  comments.edit(page.docs.doc(), id);
+  page.type("Not this size or color");
+  comments.cancel(page.docs.doc());
+  assert.deepEqual(
+    kept().list.map((c) => c.text),
+    ["Not this size"],
+  );
+});
+
+test("a Send from elsewhere takes a mark with nothing added, none from the first letter on, and one here takes it with its reason", async () => {
+  const { unsentOn } = await loadMod("../shared/doc-comments.js"),
+    page = await open(),
+    select = selecting(page);
+  select([page.part("Second") + 1, "Second"]);
+  await page.click("quote-not");
+  const says = () => unsentOn(page.docs.doc()).map((c) => c.text);
+  assert.deepEqual(says(), ["Not this"]);
+  page.type("Not this,");
+  assert.deepEqual(says(), [], "before the typing rests");
+  page.type("Not this, it's too wide");
+  await page.click("answers-send");
+  assert.match(page.sent[0][2], /Not this, it's too wide/);
+  assert.deepEqual(
+    kept().list.map((c) => [c.text, Boolean(c.sent)]),
+    [["Not this, it's too wide", true]],
+  );
+});
+
+test("a mark whose pane closed or stopped with its box open still goes with any Send, once", async () => {
+  const { commentsWent, openOn, unsentOn } = await loadMod("../shared/doc-comments.js");
+  for (const [where, begins] of Object.entries(markedOn))
+    for (const closes of [true, false]) {
+      const { page, press } = await begins(),
+        doc = page.docs.doc();
+      await press();
+      if (closes) page.docs.close(undefined, page.cx);
+      const all = unsentOn(doc);
+      assert.deepEqual([all.map((c) => c.text), openOn(doc)], [["Not this"], []], where);
+      commentsWent(doc, all, { at: 5, to: "t14" });
+      assert.deepEqual(
+        [kept().list.map((c) => [c.text, c.sent]), kept().drafts, unsentOn(doc)],
+        [[["Not this", 5]], [], []],
+        where,
+      );
+    }
+});
+
+test("another pane that had the mark's box too and goes on leaves yours open, with its reason held back", async () => {
+  const { unsentOn } = await loadMod("../shared/doc-comments.js"),
+    page = await open(),
+    select = selecting(page);
+  select([page.part("Second") + 1, "Second"]);
+  await page.click("quote-not");
+  const { comments } = page.docs,
+    { id } = comments.box,
+    other = await page.page();
+  assert.equal(other.docs.comments.box?.id, id);
+  other.docs.comments.leave();
+  comments.tick(page.docs.doc());
+  assert.equal(comments.box?.id, id);
+  page.type("Not this, it's too wide");
+  assert.deepEqual(unsentOn(page.docs.doc()), []);
+  comments.cancel(page.docs.doc());
+  assert.deepEqual([kept().list, kept().drafts], [[], []]);
+  comments.undo(page.docs.doc(), id);
+  assert.deepEqual(
+    kept().list.map((c) => c.text),
+    ["Not this, it's too wide"],
+  );
+});
+
+test("a reason typed after its mark went comes back with Undo as a comment of its own", async () => {
+  const { commentsWent, unsentOn } = await loadMod("../shared/doc-comments.js"),
+    page = await open(),
+    { comments } = page.docs,
+    doc = page.docs.doc();
+  await page.click("whole-not");
+  const { box } = comments;
+  commentsWent(doc, unsentOn(doc), { at: 5, to: "t14" });
+  comments.edit(doc, box.id);
+  page.type("Not this, it's too wide");
+  comments.cancel(doc);
+  const says = () => kept().list.map((c) => [c.text, c.sent]);
+  assert.deepEqual(says(), [["Not this", 5]], "what went stays");
+  const [{ comment }] = comments.removed;
+  assert.match(text(page.at(`end-${KEY}`)), /Removed .Not this, it's too wide/);
+  comments.undo(doc, comment.id);
+  assert.deepEqual(says(), [
+    ["Not this", 5],
+    ["Not this, it's too wide", undefined],
+  ]);
+});
+
+test("a mark you erase to the last letter is gone as any comment is, and isn't sent", async () => {
+  const { unsentOn } = await loadMod("../shared/doc-comments.js");
+  for (const [where, begins] of Object.entries(markedOn)) {
+    const { page, press } = await begins();
+    await press();
+    page.type("");
+    page.docs.comments.leave();
+    assert.deepEqual([kept().list, kept().drafts, unsentOn(page.docs.doc())], [[], [], []], where);
+  }
+});
+
+test("a Send that waits its turn leaves one that's being written again, also after its doc moved to another folder", async () => {
+  const { stillSays, unsentOn, wayOf } = await loadMod("../shared/doc-comments.js");
+  for (const kind of ["a mark", "a comment"]) {
+    const page = await open(),
+      { comments } = page.docs;
+    if (kind === "a mark") await page.click("whole-not");
+    else {
+      comments.open(page.docs.doc(), page.part("Second"));
+      page.type("It's too wide");
+      comments.shut(true);
+    }
+    const [c] = unsentOn(page.docs.doc()),
+      way = wayOf(c);
+    page.files["moved.md"] = page.files["plan.md"];
+    delete page.files["plan.md"];
+    await page.docs.load(page.cx);
+    await settle();
+    assert.notEqual(page.docs.doc().key, KEY);
+    assert.ok(stillSays({ key: KEY }, way), kind);
+    if (kind === "a comment") comments.edit(page.docs.doc(), c.id);
+    page.type(`${c.text}, and`);
+    comments.keep();
+    assert.equal(stillSays({ key: KEY }, way), false, kind);
+  }
+});
+
+test("a mark open in two panes goes once, and closes in the other as it's taken back or cancelled", async () => {
+  for (const act of ["press", "cancel"]) {
+    const page = await open(),
+      other = await page.page();
+    await page.click("whole-not");
+    other.docs.comments.tick(other.docs.doc());
+    other.draw();
+    if (act === "press") await other.click("whole-not");
+    else {
+      const { id } = page.docs.comments.box;
+      other.docs.comments.edit(other.docs.doc(), id);
+      other.docs.comments.cancel(other.docs.doc());
+    }
+    page.docs.comments.tick(page.docs.doc());
+    assert.equal(page.docs.comments.box, null, act);
+    assert.deepEqual([kept().list, kept().drafts], [[], []], act);
+  }
+});
+
+test("a reason typed while Docs loads again is still a new comment's, so Cancel gives it back", async () => {
+  const page = await open(),
+    { keepTyped } = await loadMod("../mods/tc-docs/comment-store.js"),
+    select = selecting(page);
+  select([page.part("Second") + 1, "Second"]);
+  await page.click("quote-not");
+  const { box } = page.docs.comments;
+  keepTyped({ ...box }, "Not this, it's too wide", box.text);
+  const { docs } = await page.page();
+  docs.comments.cancel(docs.doc());
+  assert.deepEqual([kept().list, kept().drafts], [[], []]);
+  docs.comments.undo(docs.doc(), box.id);
+  assert.deepEqual(
+    kept().list.map((c) => c.text),
+    ["Not this, it's too wide"],
+  );
+});
+
+test("a mark on a few words stays with their part as a save moves it, and never goes to the one that took its place", async () => {
+  // Long enough that its own words find it wherever it goes, which the few selected ones wouldn't.
+  const green = "Green is the color of most leaves, and of the light that says go at a crossing.",
+    lines = ["Red.", green, "Blue.", "Gray."],
+    body = (some) => `# Colors\n\n## One\n\n${some.join("\n\n")}\n\n## Two\n\nThe end.\n`,
+    page = await open({ body: body(lines) }),
+    select = selecting(page),
+    i = page.part("Green");
+  select([i + 1, "Gr"]);
+  await page.click("quote-love");
+  const [{ on }] = kept().list,
+    { anchorOf, placeOf } = await loadMod("../mods/tc-docs/comment-store.js");
+  const { index, key, text: said } = anchorOf(page.docs.doc(), i);
+  await page.save(body(["Red.", "Yellow.", "Blue.", "Gray."]).replace("The end.", `The end.\n\n${green}`));
+  assert.deepEqual(placeOf(page.docs.doc(), on), { index: page.part("Green"), changed: false });
+  assert.deepEqual([on.index, on.key, on.text], [index, key, said], "its part is kept as any comment's is");
+  await page.click("answers-send");
+  assert.match(page.sent[0][2], /> Gr\n   Love it/);
+});
+
+test("a mark on a long selection keeps it short, as Comment does, and each selection has its own", async () => {
+  const { inShort } = await loadMod("../shared/markdown.js"),
+    long = (end) => `${"so many words of one paragraph ".repeat(1500)}${end}`,
+    page = await open(),
+    select = selecting(page),
+    i = page.part("Second"),
+    marks = (words) => {
+      select([i + 1, words]);
+      return page.click("quote-love");
+    };
+  await marks(long("here"));
+  await marks(long("here").replace("so many words", "so many WORDS").replaceAll("of one", "of  one"));
+  await marks(`${"so many words of one paragraph ".repeat(1501)}here`);
+  assert.equal(kept().list.length, 3);
+  assert.ok(JSON.stringify(kept().list).length < 5000);
+  await marks(long("here"));
+  assert.equal(kept().list.length, 2, "pressed again on the same words it's taken back");
+  await page.click("answers-send");
+  assert.ok(page.sent[0][2].length < 5000, `${page.sent[0][2].length} letters`);
+  assert.ok(page.sent[0][2].includes(`> ${inShort(long("here"))}`));
+});
+
+test("a mark kept before its words had a place of their own still shows, goes and can be taken back", async () => {
+  const page = await open(),
+    select = selecting(page),
+    { keepComments, anchorOf } = await loadMod("../mods/tc-docs/comment-store.js"),
+    doc = page.docs.doc(),
+    i = page.part("Second"),
+    old = (n, text) => ({ id: `mark-love-${n}`, on: { ...anchorOf(doc, i), text }, text: "Love it" });
+  keepComments(doc, { list: [old(1, "Second"), old(2, "far too long ".repeat(4000))] });
+  assert.match(under(page, i), /Love it/);
+  select([i + 1, "Second"]);
+  assert.ok(page.at("quote-love"));
+  await page.click("answers-send");
+  assert.match(page.sent[0][2], /> Second\n   Love it/);
+  assert.ok(page.sent[0][2].length < 5000, "one that's too long for a message doesn't hold up the rest");
+  keepComments(doc, { list: [old(1, "Second")] });
+  select([i + 1, "Second"]);
+  await page.click("quote-love");
+  assert.deepEqual(kept().list, []);
 });
 
 test("a press never takes back words since typed here or in another pane", async () => {
@@ -883,6 +1239,7 @@ test("a mark added between Send and its answer stays behind, even with the same 
   await page.click("whole-not");
   answer.resolve({ code: 0, stdout: "", stderr: "" });
   await settle();
+  page.docs.comments.shut();
   assert.equal(got.length, 1);
   assert.equal(got[0].match(/Love it/g).length, 1);
   assert.doesNotMatch(got[0], /Not this/);
@@ -915,7 +1272,8 @@ test("a mark added while the recipient's draft holds Send stays out of the messa
 });
 
 test("marks, typing, taking back, Send, reloads and closing Docs in any order", async () => {
-  const marks = { love: "Love it", not: "Not this", why: "Don't get it" };
+  const marks = { love: "Love it", not: "Not this", why: "Don't get it" },
+    { openOn, unsentOn } = await loadMod("../shared/doc-comments.js");
   for (let seed = 1; seed <= Number(process.env.RUNS ?? 5); seed++) {
     const roll = random(seed),
       first = await open(),
@@ -963,11 +1321,13 @@ test("marks, typing, taking back, Send, reloads and closing Docs in any order", 
         page.docs.show(KEY, page.cx);
       } else if (action === "reload") await restart();
       const where = `seed ${seed}, step ${step}: ${action}`;
-      assert.deepEqual(
-        page.docs.comments.all(page.docs.doc()).map((c) => ({ text: c.text, sent: Boolean(c.sent) })),
-        expected,
-        where,
-      );
+      // One you're still writing comes after those that were added.
+      const inOrder = (some) => some.map(({ text, sent }) => `${text}${sent ? ", sent" : ""}`).sort();
+      assert.deepEqual(inOrder(page.docs.comments.all(page.docs.doc())), inOrder(expected), where);
+      // From the Inbox too, unless it says you're still writing it. One that's in neither would wait there unseen.
+      const doc = page.docs.doc(),
+        elsewhere = [...unsentOn(doc), ...openOn(doc).map((d) => ({ ...d, text: d.text.trim() }))];
+      assert.deepEqual(inOrder(elsewhere), inOrder(expected.filter((c) => !c.sent)), where);
       assert.deepEqual(
         first.sent.map(([, , message]) =>
           message

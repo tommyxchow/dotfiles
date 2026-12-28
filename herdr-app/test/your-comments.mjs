@@ -404,6 +404,22 @@ export async function begins(it, { isSends = false, calm = false, stops = Number
       await it.pass(it.some([0, 0, 30, 700]));
       return typed && `${typed} in ${page.pane}`;
     },
+    // A quick mark, on the whole doc or on words you selected, mostly with its reason right after.
+    marks: async () => {
+      const page = it.some(reading());
+      if (!page) return false;
+      const { view } = page,
+        doc = view.doc();
+      if (it.chance(0.5)) {
+        view.pane ??= { x: 0, y: 0 };
+        const piece = doc.blocks.findIndex(({ text }) => text?.includes("Second")) + 1;
+        view.selects(doc, piece)({ text: "Second", position: { x: 200, y: 300 } }, page.cx);
+        page.cx.notify();
+        await it.pass(20);
+      }
+      const all = pressable(/^(?:whole|end|quote)-(?:love|not|why)$/).filter(({ panel }) => panel === page);
+      return presses(it.some([...all.filter(({ id }) => id.startsWith("quote-")), ...all]));
+    },
     types: async () => {
       const typed = await types();
       await it.pass(it.some([0, 30, 700]));

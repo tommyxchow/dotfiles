@@ -5,7 +5,7 @@ import { commentItem } from "./comments.js";
 import { ANSWERS, goingAnywhere, keyNow, waitsOf } from "./doc-answers.js";
 import { THREADS, answersOn, forgetGone, rootOf } from "./doc-threads.js";
 import { day } from "./format.js";
-import { hash, plain } from "./markdown.js";
+import { hash, inShort as cutShort, plain } from "./markdown.js";
 import { isHq } from "./hq.js";
 import { read, terminals, write } from "./one-read.js";
 
@@ -14,6 +14,7 @@ import { read, terminals, write } from "./one-read.js";
 // `on` is the part (`anchorOf`), `sent` when it went, `was` when one edited since had gone, and `drafts` is what's in
 // each page's open box, with the id of the comment it edits or its own, so two pages never write over each other,
 // and with the words it was opened with (`quote`). `shut` is on one whose box you closed: it goes with a Send from anywhere.
+// A mark on a few words of its part (quick-marks.js) has those in `on` as `words`.
 // A comment on one spot of a picture or one area of it has that in `on` too, as `spot` (pins.js).
 // `re` in `on` is the first comment of the thread this one goes on with (doc-threads.js), and then it says nothing of a spot.
 // `gone` are those that went after another page had removed them, whose Undo there has to say so.
@@ -45,15 +46,23 @@ export function into(list, { id, on, text, quote = null }) {
 export const isBare = (box) => Boolean(box.on.spot?.ink?.length) && !saysOf(box);
 // Whether what a draft says is among the comments already, so there's nothing in it to keep.
 export const isSaved = (list, d) => list.some((c) => c.id === d.id && c.text === saysOf(d) && spotOf(c) === spotOf(d));
+// The quick marks (quick-marks.js) and what each says. Its name is in the comment's id, so it's known from the same words typed by hand.
+export const MARKS = { love: "Love it", not: "Not this", why: "Don't get it" };
+export const markId = (name) => `mark-${name}-`;
+export const isMarkAlone = ({ id, text }) =>
+  Object.entries(MARKS).some(([name, says]) => id.startsWith(markId(name)) && text.trim() === says);
+// Whether a draft goes with a Send from anywhere: one whose box you closed, and a new mark with nothing added to it, which is all there is to say
+// whatever became of its box. Docs can have closed or stopped with that open, and nobody would send it then.
+const isDone = (list, d) => Boolean(d.shut) || (isMarkAlone(d) && !list.some((c) => c.id === d.id));
 // The drafts whose box is still open somewhere, or was as its page went, with something in them that isn't saved.
 export function openOn(doc) {
   const { list, drafts } = commentsOn(doc);
-  return drafts.filter((d) => !d.shut && !isBare(d) && !isSaved(list, d));
+  return drafts.filter((d) => !isDone(list, d) && !isBare(d) && !isSaved(list, d));
 }
-// The comments, with those in a box you closed among them.
+// The comments, with the drafts that are done among them.
 export const listOn = (doc) => {
   const { list, drafts } = commentsOn(doc);
-  return drafts.filter((d) => d.shut).reduce(into, list);
+  return drafts.filter((d) => isDone(list, d)).reduce(into, list);
 };
 export const isWhole = (on) => on.kind === "doc";
 
@@ -146,8 +155,8 @@ export const countOf = (docs) => docs.reduce((sum, { list }) => sum + list.lengt
 export function stillSays({ key }, way) {
   const { id } = fromWay(way),
     is = (c) => c.id === id,
-    // A doc that moved to another folder can have it in both for a while.
-    doc = [{ key: keyNow(key) }, { key }].find((one) => listOn(one).some(is)),
+    // A doc that moved to another folder can have it in both for a while. Where it is now counts, also as one that's still being written.
+    doc = [{ key: keyNow(key) }, { key }].find((one) => [...commentsOn(one).list, ...commentsOn(one).drafts].some(is)),
     now = doc && listOn(doc).find(is);
   return Boolean(now && !now.sent && wayOf(now) === way && !openOn(doc).some(is));
 }
@@ -175,10 +184,10 @@ function wentFrom(doc, sent, how) {
     { gone } = kept,
     isIn = ({ id }) => sent.some((c) => c.id === id),
     // One that went from a box you'd closed is among the comments from here on, and what its box says stands if you opened that again since.
-    drafts = kept.drafts.filter((d) => !(d.shut && isIn(d))),
+    drafts = kept.drafts.filter((d) => !(isDone(kept.list, d) && isIn(d))),
     // `sent` has only ids and words after a reload, so where one stands comes from its draft.
     list = kept.drafts.filter(isIn).reduce((all, d) => {
-      if (d.shut) return into(all, d);
+      if (isDone(kept.list, d)) return into(all, d);
       return all.some((c) => c.id === d.id)
         ? all
         : into(all, { id: d.id, on: d.on, text: sent.find(({ id }) => id === d.id).text });
@@ -289,6 +298,10 @@ export function howToReply(address) {
     `Keep it to what I asked. Where you only changed the doc, say in one line what you changed.${hq ? ` The terminal is the one of whoever answers, ${address} for you, so pass this on with the comment.` : ""}`,
   ].join("\n");
 }
+// What a comment is on, by line. A part's own words are never this long, only a mark's from before 12/28 on a long selection, and Windows starts
+// no command past 32,767 letters, which would hold up everything that goes with it.
+const PART_MOST = 500;
+const quoteOf = ({ words, text }) => (words ? [words] : text.length > PART_MOST ? [cutShort(text)] : text.split("\n"));
 // Every comment in `list` in the order of the doc, each with enough of its part to find it. `beside` is set when answers go in the same
 // message: true where its words name the doc, so nothing here can be taken for one of them, and "named" where they can be to more than
 // one. `place` says where a part is now, as { index, changed }, and with none each is where it was when it was last seen. `to` is who gets
@@ -312,7 +325,7 @@ export function textOf(
       .join(" ");
     return commentItem(
       `${head}${changed ? ", which has changed since I wrote this" : ""}`,
-      isWhole(on) ? [] : on.spot ? spotLines(on, seen[id]) : on.text.split("\n"),
+      isWhole(on) ? [] : on.spot ? spotLines(on, seen[id]) : quoteOf(on),
       text,
     );
   });

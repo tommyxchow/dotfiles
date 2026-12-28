@@ -1,16 +1,21 @@
 // A mark is a comment. Its id tells it apart from the same words typed by hand, even after a reload.
 import { toggleButton } from "./shared/buttons.js";
 import { commentId } from "./shared/comments.js";
-import { into } from "./shared/doc-comments.js";
+import { MARKS, into, markId } from "./shared/doc-comments.js";
 import { ROW } from "./shared/look.js";
+import { hash, inShort } from "./shared/markdown.js";
 import { swap } from "./shared/motion.js";
 import { WHOLE, anchorOf, commentsOn, keepComments, placeOf } from "./comment-store.js";
 import { questionsIn, startsIn } from "./questions.js";
 
+// The words a mark is on, kept beside its part (`anchorOf`), which stays as it is or a save would move the mark to another. They're cut short
+// as Comment does, so `of` tells two long selections apart. Until 12/28 all of them were in place of the part's own words.
+const onWords = (words) => ({ words: inShort(words), of: hash(words) }),
+  isOn = (on, words) => (words === null ? !on.of : on.of ? on.of === hash(words) : on.text === words);
 const marks = [
-  { name: "love", text: "Love it", icon: "heart" },
-  { name: "not", text: "Not this", icon: "thumbs-down" },
-  { name: "why", text: "Don't get it", icon: "question" },
+  { name: "love", icon: "heart" },
+  { name: "not", icon: "thumbs-down" },
+  { name: "why", icon: "question" },
 ];
 export const MARKS_WIDE = marks.length * (ROW + 2); // Each follows another button in the bar.
 
@@ -30,17 +35,21 @@ export function quickMarks(
   { index = WHOLE, corner = undefined, words = null, current = null, edit = (id) => comments.edit(doc, id) } = {},
 ) {
   const saved = commentsOn(doc);
-  return marks.map(({ name, text, icon }) => {
-    const button = `${where}-${name}`,
+  return marks.map(({ name, icon }) => {
+    const text = MARKS[name],
+      button = `${where}-${name}`,
       path = `mods/tc-docs/${icon}`,
-      prefix = `mark-${name}-`,
+      prefix = markId(name),
       waiting = ({ list, drafts }) => {
-        return list.findLast((c) => {
+        // One whose box is still open is only a draft.
+        const added = list.filter((c) => !drafts.some((d) => d.id === c.id)),
+          open = drafts.filter((d) => !list.some((c) => c.id === d.id));
+        return [...added, ...open].findLast((c) => {
           if (!c.id.startsWith(prefix) || c.sent || c.was || c.text !== text) return false;
-          if (words !== null && c.on.text !== words) return false;
+          if (!isOn(c.on, words)) return false;
           if (comments.box?.id === c.id && (comments.box.typed || comments.box.text !== text)) return false;
           const at = placeOf(doc, c.on);
-          return !at.changed && at.index === index && !drafts.some((d) => d.id === c.id) && !comments.since?.(doc, c);
+          return !at.changed && at.index === index && !comments.since?.(doc, c);
         });
       },
       found = waiting(saved),
@@ -56,13 +65,13 @@ export function quickMarks(
           comments.remove(doc, found.id);
         } else {
           const id = prefix + commentId(),
-            on = anchorOf(doc, index);
-          // The anchor already quotes its part in the message. Quote just the selected words.
-          if (words !== null) on.text = words;
-          keepComments(doc, { list: into(now.list, { id, on, text }) });
-          if (name !== "love") {
+            on = { ...anchorOf(doc, index), ...(words !== null && onWords(words)) };
+          // The other two take a reason, so they're a comment you're still writing until their box closes. Added at once, a Send from elsewhere
+          // took the mark while you typed, and Cancel took it for an edit.
+          if (name === "love") keepComments(doc, { list: into(now.list, { id, on, text }) });
+          else {
+            keepComments(doc, { drafts: [...now.drafts, { id, on, text }] });
             edit(id);
-            comments.box.quick = true;
           }
         }
         cx.notify();

@@ -20,7 +20,7 @@ import {
   without,
 } from "./comment-store.js";
 import { caretInSight, setWords } from "./shared/caret-in-sight.js";
-import { into, isBare, isSaved, isWhole, received, saysOf, spotOf } from "./shared/doc-comments.js";
+import { into, isBare, isMarkAlone, isSaved, isWhole, received, saysOf, spotOf } from "./shared/doc-comments.js";
 import { keyNow } from "./shared/doc-answers.js";
 import { answersOn, markSeen, rootOf } from "./shared/doc-threads.js";
 import { groupAt } from "./groups.js";
@@ -149,11 +149,13 @@ export class Comments {
       if (!box || input !== this.input || text === box.text) return;
       const filled = Boolean(saysOf({ ...box, text })) !== Boolean(saysOf(box)),
         turns = this.oneLine(text) !== this.oneLine(box.text),
+        wasMark = this.isMark(),
         drew = this.strokes;
       this.strokes = null;
       Object.assign(box, { text, typed: Date.now() });
       if (this.room?.box !== box) this.room = { box };
-      if (filled && !saysOf(box)) this.keep(); // At once, or a Send from another page would still take what it said.
+      // At once, or a Send from another page would still take what it said.
+      if ((filled && !saysOf(box)) || (wasMark && !this.isMark())) this.keep();
       // The box draws its own words, so a key draws the doc again only when it changes something else: whether there's
       // anything to add, or where the buttons go.
       if (this.writing && !filled && !turns && !drew) return;
@@ -174,14 +176,7 @@ export class Comments {
       this.focused = this.writing = false;
       this.room = null;
       this.keep();
-      if (this.box?.quick) {
-        const box = this.box;
-        cx.timer.after(EMPTIED, (cx) => {
-          if (box !== this.box || this.focused || globalThis.window?.is_window_active?.() === false) return;
-          this.shut(true);
-          cx.notify();
-        });
-      } else if (this.onAll()) cx.timer.after(EMPTIED, (cx) => this.drop(cx));
+      if (this.onAll() || this.isMark()) cx.timer.after(EMPTIED, (cx) => this.drop(cx));
       cx.notify();
     });
     return input;
@@ -191,15 +186,19 @@ export class Comments {
   onAll(doc = null) {
     return Boolean(this.box) && (!doc || this.box.key === doc.key) && isOnAll(this.box.on);
   }
-  // It takes the bar's place, so one left with nothing in it goes, once it's clear that the press wasn't on the box itself.
-  // Another window in front takes the keyboard too, and the box is still there after that.
+  // Whether it's a new mark that nothing was added to, which is all there is to say as you leave it.
+  isMark(box = this.box) {
+    return Boolean(box) && isMarkAlone(box) && !commentsOn(this.box).list.some((c) => c.id === box.id);
+  }
+  // One on the whole doc takes the bar's place, so left with nothing in it it goes, once it's clear that the press wasn't on the box itself. A
+  // mark with no reason closes then too, and is added. Another window in front takes the keyboard as well, and the box is still there after that.
   drop(cx) {
-    if (!this.onAll() || this.focused || saysOf(this.box)) return;
+    if (this.focused || !(this.isMark() || (this.onAll() && !saysOf(this.box)))) return;
     if (globalThis.window?.is_window_active?.() === false) {
       cx.timer.after(EMPTIED, (cx) => this.drop(cx));
       return;
     }
-    this.box = null;
+    this.shut();
     cx.notify();
   }
 
@@ -266,7 +265,9 @@ export class Comments {
     // Not one that was cancelled or removed there, which would come back with that key.
     const isKept = Boolean(box) && commentsOn(doc).list.some((c) => c.id === box.id && c.text.includes(saysOf(box)));
     this.stray = !next && isKept && this.focused ? { input: this.input, box } : null;
-    this.box = next ? { ...next, key: doc.key, kept: true, had: next.text, saw: next.text, typed: 0 } : null;
+    this.box = next
+      ? { ...next, key: doc.key, kept: true, had: next.text, saw: next.text, typed: 0, isTaken: true }
+      : null;
     if (next) setWords(this.input, next.text);
     return true;
   }
@@ -282,7 +283,10 @@ export class Comments {
     // Going by the draft, since another page can have typed more in it than the box here knows of.
     const { list, drafts } = commentsOn(box),
       own = drafts.find((d) => d.id === box.id);
-    if (own && isSaved(list, own)) keepComments(box, { drafts: without(drafts, own.id) });
+    // One taken from a draft can still be open where it was made, so there its box stays.
+    if (own && this.isMark(own) && box.isTaken) markShut(box, own.id, true);
+    else if (own && this.isMark(own)) keepComments(box, { list: into(list, own), drafts: without(drafts, own.id) });
+    else if (own && isSaved(list, own)) keepComments(box, { drafts: without(drafts, own.id) });
   }
   // Closes the box and keeps what's in it as a draft, which waits under its part with the comments not sent yet.
   // `closed` is by your own hand, and then it goes with a Send from the Inbox too, where one still being written stays.
@@ -523,6 +527,13 @@ export class Comments {
     this.drops(box.id);
     if (saysOf(now) && !isEdit)
       this.removed.push({ comment: { id: box.id, on: box.on, text: now.text.trim() }, before: list.map((c) => c.id) });
+    // A mark that went while its box was open has no reason yet, so one typed since is new, and it can come back as a comment of its own.
+    const went = list.find((c) => c.id === box.id);
+    if (went && (went.sent || went.was) && isMarkAlone(went) && saysOf(now) && !isMarkAlone(now))
+      this.removed.push({
+        comment: { id: commentId(), on: box.on, text: now.text.trim() },
+        before: list.map((c) => c.id),
+      });
     // Nothing brings back what's dropped of an edit, so what another page put in since stays: it wasn't on screen here.
     if (own && !(isEdit && own.text !== box.saw)) keepComments(doc, { drafts: without(drafts, box.id) });
   }
@@ -998,7 +1009,7 @@ export class Comments {
   // The words the part had when it was commented on, once it says something else. In `room` they're cut to share a line
   // with what's at its other end, or it's null when too few of them would fit.
   was(t, { id, on }, room = null) {
-    const said = saidOf(on),
+    const said = saidOf({ text: on.words ?? on.text }), // Of a mark on a few words, those.
       says = (most) =>
         `On text that changed. It said “${said.length > most ? `${said.slice(0, most).replace(/\s+\S*$/, "")}…` : said}”`,
       least = Math.min(SAID_LEAST, said.length);
