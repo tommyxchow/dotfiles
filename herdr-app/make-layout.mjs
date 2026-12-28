@@ -20,7 +20,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { CUSTOM } from "./shared/custom.js";
-import { DEFAULT_SIDEBAR_WIDTH, FRAME, PAGES_OPEN, PANE_STRIP, ROUND, panelId } from "./shared/folded.js";
+import { DEFAULT_SIDEBAR_WIDTH, FRAME, PAGES_OPEN, PANE_STRIP, ROUND, panelId, railFor } from "./shared/folded.js";
 import { SERIFS } from "./shared/serifs.js";
 
 // The family name of the Allo files in fonts/allo-tt.
@@ -182,7 +182,7 @@ export function tcLayout(main, version, { panels } = CUSTOM, before = null) {
     return {
       ...node,
       ...looks[node.id],
-      ...(node.id === "sidebar" && { size: sidebar }),
+      ...(node.id === "sidebar" && { size: sidebar, min: railFor(process.platform === "darwin") }),
       ...(content ? { content } : {}),
       ...(node.children
         ? {

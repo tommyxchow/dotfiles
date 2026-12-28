@@ -103,7 +103,7 @@ import { CLEAR_MS, clearBetween } from "./clearing.js";
 import { TOP, TopHeading, UNDER as TOP_UNDER } from "./top-heading.js";
 import { SpaceList } from "./spaces.js";
 import {
-  DEFAULT_SIDEBAR_WIDTH,
+  sidebarWidth,
   expanded,
   findNode,
   fitRail,
@@ -113,7 +113,7 @@ import {
   Split,
   toggleSidebar,
 } from "./sidebar.js";
-import { listsAt } from "./shared/sidebar.js";
+import { listsAt, SIDEBAR_ROOM } from "./shared/sidebar.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { BETWEEN, CELL, FOOT_UNDER, GLYPH, GROUP } from "./shared/folded.js";
 import { count } from "./shared/format.js";
@@ -190,6 +190,7 @@ export default class SheetSide extends View {
       return;
     } // Opened by the Nothing new heading's button.
     this.part = options?.part ?? props()?.part ?? "lists";
+    if (["top", "lists", "foot"].includes(this.part)) hear(this, cx, [SIDEBAR_ROOM], (cx) => cx.notify());
     if (options?.part) this.motion.panel = `tc-side ${this.part}`; // Which Herdr has as the lists, with whom it's in one panel.
     if (this.part === "top") hear(this, cx, [...PAGE_COUNTS, SHOWS], (cx) => cx.notify()); // On their buttons.
     if (this.part === "foot") hear(this, cx, [GROUND], (cx) => asksFor("the ground under the hills", cx));
@@ -1471,7 +1472,7 @@ export default class SheetSide extends View {
     if (this.card) return this.card.render(t);
     const root = layout();
     const node = findNode(root, SIDEBAR.id);
-    const width = node?.size?.px ?? DEFAULT_SIDEBAR_WIDTH;
+    const width = sidebarWidth(node);
     const narrow = (this.split.narrow = !expanded(width)),
       inside = insideOf(width, narrow), // What the panel leaves of it.
       blockTall = (id) => findNode(root, id)?.size?.px ?? 0,
