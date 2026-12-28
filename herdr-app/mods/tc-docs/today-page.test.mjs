@@ -20,6 +20,8 @@ const FILES = {
 };
 const DAYS = Array.from({ length: 10 }, (_, i) => ({ day: `2026-12-${24 - i}`, title: `December ${24 - i}` }));
 
+const { dress } = await loadMod("../shared/look.js");
+
 let opened = 0;
 async function open({ files = FILES, terminals = [], days = DAYS } = {}) {
   const asked = [],
@@ -191,6 +193,9 @@ test("the dot follows the day's page and the away part, never a routine rewrite"
   assert.ok(dot());
   assert.equal(p.rows().filter((id) => id.includes(TODAY)).length, 1);
   assert.match(text(find(p.draw(), `doc-${TODAY}`)), /While you were away.*refunds/);
+  const colorOf = (key) => style(find(p.draw(), `act-${key}`), "text_color");
+  assert.equal(colorOf(TODAY), theme().foreground, "only what needs you has the solid button");
+  assert.notEqual(colorOf("~/docs/nav/plan.md"), colorOf(TODAY));
   await p.click(`doc-${TODAY}`);
   assert.match(text(p.draw()), /While you were away.*refunds/);
   assert.ok(!p.rows().includes(`doc-${TODAY}`));

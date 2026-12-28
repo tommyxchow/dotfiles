@@ -5654,7 +5654,8 @@ export default class Docs extends View {
       red = (part) => mix(t.background, t.needs, part),
       { box } = lookOf(t);
     /** @type {ReturnType<Docs["actionOf"]>} */
-    const action = recap ? { kind: "open", ask: AWAY, press: open } : this.actionOf(doc);
+    // Only what needs you has the solid button, so news beside it isn't one more thing to answer.
+    const action = recap ? { kind: "open", ask: AWAY, press: open, quiet: true } : this.actionOf(doc);
     const go = this.mainButton(t, doc, action, done);
     // Marked done, it has nothing left to press while it folds away.
     const acts = (row) =>
@@ -5782,7 +5783,7 @@ export default class Docs extends View {
   }
   // What a doc's main button does, here and on Home: { kind, label, does, now, press }, for actionButton. With no next step it opens
   // the doc. `ask`, `asks` and `pick` are the doc's words, its first question's key and what that recommends, for a card drawn from an older list.
-  /** @returns {{ kind: string, press: (cx) => void, label?: string, does?: string, who?: object[], now?: string | null, ask: string, asks?: string, pick?: string }} */
+  /** @returns {{ kind: string, press: (cx) => void, label?: string, does?: string, who?: object[], now?: string | null, quiet?: boolean, ask: string, asks?: string, pick?: string }} */
   actionOf(doc) {
     const next = this.nextOf(doc),
       of = {
@@ -5806,7 +5807,12 @@ export default class Docs extends View {
       press: (cx) => this.doNext(doc, next, cx),
     };
   }
-  mainButton(t, doc, /** @type {ReturnType<Docs["actionOf"]>} */ { kind, label, does, now, press, who }, off = false) {
+  mainButton(
+    t,
+    doc,
+    /** @type {ReturnType<Docs["actionOf"]>} */ { kind, label, does, now, press, who, quiet },
+    off = false,
+  ) {
     return actionButton(
       t,
       `act-${doc.key}`,
@@ -5815,7 +5821,7 @@ export default class Docs extends View {
         if (!off) press(cx);
         cx.notify();
       },
-      { does, now, who, label },
+      { does, now, who, label, quiet },
     );
   }
   doNext(doc, next, cx) {
