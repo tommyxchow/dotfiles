@@ -4,6 +4,22 @@ import { host, loadMod } from "../test/fake-host.mjs";
 import { keyless } from "./send.js";
 
 const { bothFailed, chatAt, chatOnceUp, deliver, isHeld, sendBoth } = await loadMod("../shared/deliver.js");
+test("a reused process number belongs to the later chat in either account", async () => {
+  const files = new Map();
+  host.reset({ readTextFile: async (path) => files.get(path) ?? null });
+  const put = (dir, startedAt) =>
+    files.set(`/fake/home/${dir}/sessions/51.json`, JSON.stringify({ sessionId: dir, startedAt }));
+  put(".claude", 100);
+  put(".claude2", 200);
+  const { claudeSession } = await loadMod("../shared/claude-session.js");
+  const latest = await claudeSession(51);
+  assert.equal(latest.session.sessionId, ".claude2");
+  assert.equal(latest.folders[0], "/fake/home/.claude2");
+  put(".claude", 300);
+  assert.equal((await claudeSession(51)).session.sessionId, ".claude");
+  put(".claude2", 300);
+  await assert.rejects(claudeSession(51));
+});
 test("a second-account chat is identified before sending and a conflicting session is unsafe", async () => {
   const files = new Map([["/fake/home/.claude2/sessions/90001.json", '{"sessionId":"second"}']]);
   host.reset({ chats: () => ({ pid: 90001 }), readTextFile: async (path) => files.get(path) ?? null });

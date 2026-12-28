@@ -500,9 +500,8 @@ const planAsks = (path) => {
     return false;
   }
 };
-// A shared directory can appear twice. With two different files for the
-// same process or chat, neither is enough evidence to close or resend.
-function onlyFile(paths) {
+// Linked accounts point to the same file, so read it once.
+function distinctFiles(paths) {
   const files = new Set();
   for (const path of paths) {
     try {
@@ -511,19 +510,23 @@ function onlyFile(paths) {
       if (error.code !== "ENOENT") throw error;
     }
   }
-  if (files.size > 1) throw new Error("conflicting Claude files");
-  return [...files][0] ?? null;
+  return [...files];
 }
 const accounts = () => [join(home(), ".claude"), join(home(), ".claude2")];
 function sessionOf(pid) {
   if (!Number.isInteger(pid)) throw new Error("unknown process");
-  const file = onlyFile(accounts().map((dir) => join(dir, "sessions", `${pid}.json`)));
-  if (!file) throw new Error("unknown session");
-  return JSON.parse(readFileSync(file, "utf8"));
+  const [first, second] = distinctFiles(accounts().map((dir) => join(dir, "sessions", `${pid}.json`))).map((file) =>
+    JSON.parse(readFileSync(file, "utf8")),
+  );
+  if (!first) throw new Error("unknown session");
+  if (!second) return first;
+  if (!Number.isFinite(first.startedAt) || !Number.isFinite(second.startedAt) || first.startedAt === second.startedAt)
+    throw new Error("conflicting sessions");
+  return first.startedAt > second.startedAt ? first : second;
 }
 function transcriptOf(id) {
   if (!/^[\w-]+$/.test(id ?? "")) return null;
-  return onlyFile(
+  const files = distinctFiles(
     accounts().flatMap((dir) => {
       const projects = join(dir, "projects");
       try {
@@ -536,6 +539,8 @@ function transcriptOf(id) {
       }
     }),
   );
+  if (files.length > 1) throw new Error("conflicting Claude files");
+  return files[0] ?? null;
 }
 // How a message is among the lines of what a session got, both without their spaces: "whole" when it has lines of its own there, also
 // under a draft it was sent with, "part" where it may have gone in right behind other words, or null. "9a" in "19a" is "part": it's the answer to

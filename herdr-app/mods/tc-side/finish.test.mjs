@@ -573,6 +573,20 @@ test("a session at rest with its work on main is finished", async (t) => {
   assert.deepEqual(await desk(t).look(), { why: null, note: "On main" });
 });
 
+test("a stale session with a reused process number cannot block or authorize a close", async (t) => {
+  const { root, look } = desk(t, { session: { startedAt: 200 } }),
+    second = join(root, "home/.claude2/sessions");
+  mkdirSync(second, { recursive: true });
+  const put = (startedAt) =>
+    writeFileSync(join(second, "50.json"), JSON.stringify({ sessionId: "other", status: "working", startedAt }));
+  put(100);
+  assert.deepEqual(await look(), { why: null, note: "On main" });
+  put(300);
+  assert.deepEqual(await look(), { why: "working" });
+  put(200);
+  await assert.rejects(look());
+});
+
 test("linked accounts still identify one chat when checking a close", async (t) => {
   const { root, look } = desk(t),
     main = join(root, "home/.claude"),
