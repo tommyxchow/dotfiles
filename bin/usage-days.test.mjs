@@ -399,6 +399,14 @@ test("an OpenCode answer stays in its original row as effort, zone and token cou
   ]);
 });
 
+test("OpenCode keeps the provider in a model name with a slash", (t) => {
+  const d = openCodeDesk(t);
+  d.say(1, NOON, 7, "medium", "provider/example-1");
+  d.read();
+  const day = JSON.parse(readFileSync(usageFile(d.dir), "utf8")).days[dayOf(NOON)];
+  assert.equal(Object.values(day.models)[0].model, "provider/example-1");
+});
+
 test("an unchanged OpenCode answer restores the project an older writer dropped", (t) => {
   const d = openCodeDesk(t);
   d.say(1, NOON, 7);

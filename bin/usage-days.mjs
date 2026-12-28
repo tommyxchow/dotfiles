@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { listTranscripts } from "../plugins/tc/skills/hq/watch.mjs";
 import { KEEP_DAYS, dayOf } from "../herdr-app/shared/activity.js";
+import { isModelName } from "../herdr-app/shared/usage.js";
 import { PRICED, TYPES, costUnits, priceKey, tokensOf, windowStart } from "./token-spend.mjs";
 
 const VERSION = 1,
@@ -162,10 +163,9 @@ export function projectOf(cwd) {
   }
 }
 
-const label = (s) => (typeof s === "string" && /^[\w.:@+-]{1,256}$/.test(s) ? s : null);
 function addModel(day, id, name, level, tokens, units) {
-  const model = label(name),
-    effort = label(level),
+  const model = isModelName(name) ? name : null,
+    effort = typeof level === "string" && /^[\w.:@+-]{1,256}$/.test(level) ? level : null,
     key = JSON.stringify([id, model, effort, units === null]),
     rows = (day.models ??= {}),
     row = (rows[key] ??= { id, model, effort, calls: 0, tokens: 0, units: units === null ? null : 0 });

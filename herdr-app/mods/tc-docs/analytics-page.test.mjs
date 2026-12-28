@@ -151,6 +151,22 @@ test("Models counts every job, but only shows a rate with seven known outcomes, 
   assert.doesNotMatch(it.says(), /Astra/);
 });
 
+test("a model with a slash keeps its name alongside other models", async () => {
+  const response = measured();
+  response.models.week.push({
+    project: "shop",
+    model: "provider/example-1",
+    units: null,
+    tokens: 7,
+    calls: 1,
+    unpriced: true,
+  });
+  const it = open({ run: () => response });
+  await it.tick();
+  it.press("analytics-view-models");
+  assert.match(it.says(), /Opus 5\.6.*provider\/example-1/);
+});
+
 test("Models works without Claude logs and explains days before the split", async () => {
   const row = {
     project: "shop",

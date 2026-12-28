@@ -104,6 +104,7 @@ test("only the page response carries the model totals, with the same timestamp a
     jobs,
     [
       JSON.stringify(job),
+      JSON.stringify({ ...job, built: "provider/example-1" }),
       "{bad",
       ...[1, 0, null].map((sentBack) => JSON.stringify({ ...job, sentBack })),
       JSON.stringify({ ...job, date: dayOf(now - 10 * 86400000) }),
@@ -130,6 +131,7 @@ test("only the page response carries the model totals, with the same timestamp a
     ]);
     assert.deepEqual(response.jobs[name], [
       { project: "shop", model: "gpt-6.3-astra", effort: "high", jobs: name === "week" ? 4 : 5, known: 2, sentBack: 1 },
+      { project: "shop", model: "provider/example-1", effort: "high", jobs: 1, known: 0, sentBack: 0 },
     ]);
   }
 });

@@ -34,7 +34,7 @@ import { standsTo, weeksUsual } from "../herdr-app/shared/chart-math.js";
 import { FULL, KINDS, NOTES, notesIn } from "../herdr-app/shared/day-notes.js";
 import { lengthOf, middle } from "../herdr-app/shared/ship-times.js";
 import { shippedIn } from "../herdr-app/shared/shipped.js";
-import { NEARLY, SAME_MS } from "../herdr-app/shared/usage.js";
+import { NEARLY, SAME_MS, isModelName } from "../herdr-app/shared/usage.js";
 import { needingDocs } from "./activity.mjs";
 import { locked } from "./live-spend.mjs";
 import { UNITS_PER_DOLLAR, sessionLabel } from "./token-spend.mjs";
@@ -654,7 +654,7 @@ function readJobs(home) {
       .flatMap((line) => {
         try {
           const { date, built, effort, project, sentBack } = JSON.parse(line);
-          if (typeof built !== "string" || !/^[\w.:@+-]{1,256}$/.test(built)) return [];
+          if (!isModelName(built)) return [];
           return [{ date, built, effort, project, sentBack }];
         } catch {
           return [];

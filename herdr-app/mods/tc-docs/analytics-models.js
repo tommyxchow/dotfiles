@@ -7,6 +7,7 @@ import { byName, compact, thousands } from "./shared/format.js";
 import { TEXT, textStyle, typeSize } from "./shared/look.js";
 import { pretty } from "./shared/pretty.js";
 import { tipOn } from "./shared/tip.js";
+import { isModelName } from "./shared/usage.js";
 
 // token-spend.mjs counts in these units. Round only after adding all projects.
 const UNITS_PER_DOLLAR = 1e10,
@@ -16,7 +17,7 @@ function valid(row) {
   return (
     typeof row?.project === "string" &&
     !/[\x00-\x1f\\/]/.test(row.project) &&
-    (row.model === null || (typeof row.model === "string" && /^[\w.:@+-]{1,256}$/.test(row.model))) &&
+    (row.model === null || isModelName(row.model)) &&
     typeof row.unpriced === "boolean" &&
     (row.units === null ? row.unpriced : positive(row.units)) &&
     (row.calls === null
