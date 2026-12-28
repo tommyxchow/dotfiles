@@ -94,6 +94,13 @@ export function gistLines(t, id, gist, { size = TEXT, high = LINE_HIGH, room, pa
         .child(pretty(gist.own ? words : wordLines(words, size, room, LINES).join(" "))),
     ),
     ...(points.length ? [v_flex().gap(6).children(points)] : []),
+    ...(gist.unproven
+      ? [
+          div()
+            .text_color(t.muted)
+            .child(pretty(wordLines(`Unverified: ${gist.unproven}`, size, room, 2).join(" "))),
+        ]
+      : []),
     ...(gist.state
       ? [
           beside(
@@ -121,10 +128,12 @@ const keyOf = ({ id, report, at, change }) => [id, report, at, change].join("\n"
 // The entries a view draws, each read once, ahead of its card: one that grew under the pointer would move what's being read.
 // `find` looks for an entry's picture (saved-picture.js), and `found(picture, cx)` hears of each, once the entry can be drawn.
 export class Gists {
-  constructor({ read, find, found = null }) {
+  constructor({ read, find, found = null, parse = null, visible = (_entry) => true }) {
     this.read = read;
+    this.parse = parse;
     this.find = find;
     this.found = found;
+    this.visible = visible;
     this.known = new Map();
     this.asked = new Map();
     this.landed = 0;
@@ -136,7 +145,7 @@ export class Gists {
   want(entries) {
     const now = Date.now();
     for (const entry of entries) {
-      if (whole(entry)) continue;
+      if (whole(entry) && !(entry.report && this.parse)) continue;
       const key = keyOf(entry),
         was = this.known.get(entry.id),
         job = this.asked.get(entry.id),
@@ -161,7 +170,7 @@ export class Gists {
       job.begun = true;
       cx.spawn((cx) => this.look(job, cx));
       cx.timer.after(LATE, (cx) => {
-        if (this.asked.get(job.entry.id) === job) cx.notify();
+        if (this.asked.get(job.entry.id) === job && this.visible(job.entry)) cx.notify();
       });
       await cx.sleep(1);
     }
@@ -174,21 +183,32 @@ export class Gists {
     const gist = gistOf(entry, report); // Here and not in a draw, which has even less time.
     await cx.sleep(1);
     const picture = await this.find(entry, report, (ms) => cx.sleep(ms)).catch(() => null);
+    if (this.asked.get(entry.id) !== job) return; // A later close or retry owns that entry now.
     const unread = entry.report && report === null && tries < TRIES;
     const again = unread || (!picture && mayCome(entry)) ? Date.now() + AGAIN : Infinity;
     const news = entry.kind === "shipped" && report ? shippedWords(report) : "";
-    this.known.set(entry.id, { key, tries, again, gist, picture, news });
-    if (this.asked.get(entry.id) === job) this.asked.delete(entry.id);
+    const blocks = report !== null && this.parse ? this.parse(report) : null;
+    this.known.set(entry.id, { key, tries, again, gist, picture, news, blocks });
+    this.asked.delete(entry.id);
     // Those that land together are one draw.
-    const turn = ++this.landed;
-    if (this.asked.size) await cx.sleep(50);
-    if (turn === this.landed) cx.notify();
+    if (this.visible(entry)) {
+      const turn = ++this.landed;
+      if (this.asked.size) await cx.sleep(50);
+      if (turn === this.landed && this.visible(entry)) cx.notify();
+    }
     if (picture) await this.found?.(picture, cx);
   }
 
   // False until its first report is read, for a view that would rather wait a frame than change its words. One that takes longer isn't worth waiting for.
   ready(entry) {
+    if (this.parse && entry.report)
+      return Boolean(this.forShipped(entry)) || Date.now() - this.asked.get(entry.id)?.at >= LATE;
     return whole(entry) || this.known.has(entry.id) || Date.now() - this.asked.get(entry.id)?.at >= LATE;
+  }
+  retry(entry) {
+    this.known.delete(entry.id);
+    this.asked.delete(entry.id);
+    this.want([entry]);
   }
   // What to draw of one: its own few words until its report is read, and those of its last report until a newer one is.
   of(entry) {

@@ -3523,7 +3523,8 @@ async function sidebarOf(asks, more = {}) {
   const look = () => {
     for (let i = 0; i < 4; i++) {
       text(side.render(cx)); // Its words, since a view within it only draws once it is looked at.
-      for (const { id } of inbox.laid) inbox.heights.set(id, id.startsWith("picks-") ? 36 : 56); // With the 6px over the first.
+      // With the 6px over the first, and the room under the last, as Herdr measures them.
+      for (const { id, end } of inbox.laid) inbox.heights.set(id, id.startsWith("picks-") ? 36 : 56 + end);
       inbox.spinsSoon(cx);
       later();
     }
@@ -3580,7 +3581,7 @@ test("a pick's ring turns only while a session works on it, here or in the cloud
 });
 
 // Tommy, 12/25: "how come the decided section has a bigger gap?" It had a heading's room, under two lines that fold just as it does.
-test("Decided stands under what's over it as one more line that folds, open or not, and the Inbox's height follows", async () => {
+test("Decided has no room of its own over it, under any line or question, open or not", async () => {
   // One from before the Inbox kept your picks, so it's in Decided and has no line of its own.
   const before = {
       ...decided({ id: "9", key: "board-9", title: "Which font?" }),
@@ -3591,10 +3592,10 @@ test("Decided stands under what's over it as one more line that folds, open or n
       { id: `ask-${i + 1}`, ask: "working", title: "Do it", by: "nav", questions: [id] },
     ]),
     board = "## Needs you\n- **1.** nav: this look? a (pick) one / b two.\n";
-  // How much room is over it in the sidebar and in the folded sidebar's card, and what it takes of the Inbox's height closed.
+  // How much room it has over it in the sidebar and in the folded sidebar's card, and what it takes of the Inbox's height closed.
   const stands = async (asks, more = {}) => {
     const it = await sidebarOf(asks, { workers: [NAV()], ...more }),
-      over = (el) => style(find(el, "section-decided"), "mt"),
+      over = (el) => style(find(el, "section-decided"), "mt") ?? 0,
       look = () => {
         it.look();
         const inSidebar = over(it.side.render(it.cx)),
@@ -3614,11 +3615,7 @@ test("Decided stands under what's over it as one more line that folds, open or n
   assert.match(text(under.side.render(under.cx)), /Which font/);
   assert.deepEqual(under.look().over[0], 0, "pressed, it stays where it was");
 
-  const asked = (await stands([before], { board })).look(),
-    first = style((await stands(picks, { board })).at("picks-on"), "mt");
-  assert.ok(first > 0);
-  assert.deepEqual(asked.over, [first, first], "under a question, where the first of those lines would stand");
-  assert.equal(asked.tall - alone.tall, first, "and the Inbox is as much taller");
+  assert.deepEqual((await stands([before], { board })).look(), alone, "under a question, which has the room under it");
 });
 
 // Tommy, 12/26: "how come below picks waiting you there's like extra spacing?" Each kind of line had a room of its own over it.
@@ -3647,21 +3644,20 @@ test("the lines of what waits on nobody are one even list, whichever of them the
           .map((el) => style(el, "mt") ?? 0);
       };
       const says = `${asks ? "a question, " : ""}${[picked && "picks", aside && "set aside", live && "for you", past && "yours"].filter(Boolean)}`,
-        even = [picked, aside, live || past].filter(Boolean).map((_, i) => (i || !asks ? 0 : 6));
+        even = [picked, aside, live || past].filter(Boolean).map(() => 0);
       side.render(cx);
-      if (!picked || !asks) assert.deepEqual(overs(), even, says);
-      else assert.deepEqual(overs().slice(1), even.slice(1), says); // The room over the picks is their row's own.
+      assert.deepEqual(overs(), even, says);
       if (picked) inbox.picks.open.add("picks-on");
       if (live) inbox.opensDecided(true);
       inbox.asides = aside;
-      assert.deepEqual(overs().slice(picked && asks ? 1 : 0), even.slice(picked && asks ? 1 : 0), `${says}, open`);
+      assert.deepEqual(overs(), even, `${says}, open`);
     }
 });
 
 test("what you set aside is one more of the lines that fold under your picks", async () => {
   const board = "## Needs you\n- **3.** tabs: tabs look? a (pick) one / b two.\n",
     { side, inbox, cx, at, tick } = await requested([], { board, workers: [worker("tabs")] }),
-    over = () => style(at("set-aside"), "mt");
+    over = () => style(at("set-aside"), "mt") ?? 0;
   setAside(homeData(NEEDS).items[0].id, "tabs", Date.now());
   tick();
   assert.equal(over(), 0, "right under the Inbox's heading");
@@ -4601,4 +4597,34 @@ test("what a doc's first line asks is in the list once, when a question or a req
     "board.md": board.replace("docs:", "docs (live now):"),
   });
   assert.ok(kinds(answered).includes("doc"), "the question is live already, and the doc still asks");
+});
+
+test("a pick's ring is on its first line, with the room under the last row in its height", async () => {
+  const rings = [];
+  for (const n of [1, 2]) {
+    const asks = [decided({ id: "41" }), decided({ id: "42", key: "board-42", title: "Which color?" })].slice(0, n),
+      { inbox, side, cx, later } = await sidebarOf(asks, { workers: [NAV()] }),
+      px = (el, name) => Number(style(el, name)) || 0,
+      tops = new Map();
+    if (n > 1) inbox.picks.open.add("picks-on");
+    for (let i = 0; i < 4; i++) {
+      const root = side.render(cx);
+      text(root);
+      let y = 0;
+      for (const { id, margin } of inbox.laid) {
+        const el = find(root, `pick-${id.replace("pick ", "")}`);
+        // As Herdr measures it: a fold has its row's own margins in its height.
+        inbox.heights.set(id, el ? 50 + px(el, "mt") + px(el, "mb") : 30);
+        if (el) tops.set(id, y + margin + px(el, "mt"));
+        y += margin + inbox.heights.get(id);
+      }
+      inbox.spinsSoon(cx);
+      later();
+    }
+    assert.equal(inbox.spins.length, n);
+    const offs = new Set(inbox.spins.map(({ key, y }) => y - tops.get(key)));
+    assert.equal(offs.size, 1, "each is as far into its row");
+    rings.push(...offs);
+  }
+  assert.deepEqual(rings, [37 + 6, 37 + 6]); // The heading's room, and what a row has over its words.
 });

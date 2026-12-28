@@ -1,7 +1,7 @@
 // The Activity page: one day of the activity log, all of it, with the way to any other over it (activity-dates.js). A day is its stories (shared/stories.js), what you
 // asked, picked and got under one title, and a busy one has them by the part of the app they're about, under the day in a few words. One
-// kind, or a search, is a plain list. A search goes through every day kept, each a line with its entries' icons on it. A row opens in place to its story, its links and the
-// whole report. The sidebar's section has the newest few, and opens one here. shared/activity.js holds what the log says.
+// kind, or a search, is a plain list. A row opens in place to its story, report and links.
+// The sidebar's section has the newest few, and opens one here. shared/activity.js holds what the log says.
 
 import { div, svg } from "gpui-kit";
 import { InputState, h_flex, v_flex } from "gpui-base";
@@ -9,7 +9,7 @@ import { loggedBy } from "./logged-in.js";
 import { checking, home, readTextFile, settings, window } from "herdr";
 import { KEEP_DAYS, KINDS, dayOf, kindOf } from "./shared/activity.js";
 import { doneColor } from "./shared/work-states.js";
-import { textPx } from "./shared/lines.js";
+import { textPx, wordLines } from "./shared/lines.js";
 import {
   ActivityLog,
   ChatCopy,
@@ -21,8 +21,8 @@ import {
   joint,
   kindIcon,
   linkRow,
-  linkTo,
   linksOf,
+  replyTo,
   reportPath,
   story,
   whose,
@@ -44,17 +44,29 @@ import {
 } from "./shared/projects.js";
 import { oneRead } from "./shared/one-read.js";
 import { harnessIcon } from "./shared/app-icon.js";
-import { ready, titleOf } from "./shared/gist.js";
+import { glance, ready, titleOf } from "./shared/gist.js";
 import { Gists } from "./shared/gist-view.js";
 import { codeFont } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { forTheme, imageCopier } from "./shared/doc-images.js";
 import { drawn, finder, fitted, opens } from "./shared/saved-picture.js";
-import { pageOf } from "./shared/markdown.js";
+import { pageOf, plain } from "./shared/markdown.js";
 import { TOOK_ROOM, tookLine } from "./shared/took-view.js";
-import { BESIDE_WORDS, Counted, Pieces, drawPiece, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
+import { BESIDE_WORDS, Counted, Glide, Pieces, drawPiece, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
 import { hung, textButton } from "./shared/buttons.js";
-import { TEXT, ROW, ICON, WORDS_TALL, lookOf, typeSize, textStyle, titleLine } from "./shared/look.js";
+import {
+  TEXT,
+  ROW,
+  ICON,
+  WORDS_TALL,
+  lookOf,
+  typeSize,
+  textStyle,
+  titleLine,
+  readingLine,
+  seenOver,
+} from "./shared/look.js";
+import { at as alpha, box as rect, down as gradient, solid } from "./shared/shapes.js";
 import { ROWS, bar, block, fainter } from "./shared/skeleton.js";
 import { Waits } from "./shared/waits.js";
 import { saysIn } from "./shared/link-says.js";
@@ -231,6 +243,40 @@ const isRow = (part) => Boolean(part?.row || part?.place || part?.folded || part
 
 const smallsIn = (stories) => smallSays(stories); // One for each row it opens to.
 
+// Half of 200 recent reports fit in twelve wrapped lines. For the rest leave enough of the list to pick the next row.
+const BRIEF = 12,
+  PREVIEW = 5,
+  REPORT_LINE = typeSize.body * readingLine;
+function reportPreview(blocks, width) {
+  let lines = 0,
+    end = 0;
+  for (const block of blocks) {
+    if (lines < PREVIEW + 1) end++;
+    if (block.kind === "image") lines += BRIEF;
+    else
+      for (const line of block.text.split("\n")) {
+        lines += Math.max(1, wordLines(plain(line), typeSize.body, width, BRIEF + 1).length);
+        if (lines > BRIEF) break;
+      }
+    if (lines > BRIEF) return blocks.slice(0, end);
+  }
+  return null;
+}
+
+// Keep the original, selectable Markdown for anything the summary would say again.
+function underHeading(blocks, title, gist, width) {
+  if (!blocks) return { gist, blocks, first: "", preview: null };
+  const flat = (s) => s.trim().toLowerCase().replace(/\.$/, "");
+  if (blocks[0]?.kind === "text" && flat(blocks[0].text) === flat(title)) blocks = blocks.slice(1);
+  const preview = reportPreview(blocks, width);
+  const first = (preview ?? blocks)
+    .filter((b) => b.kind === "text")
+    .map((b) => plain(b.text))
+    .join("\n");
+  const points = gist.points.filter(({ lead, words }) => !first.includes([lead, words].filter(Boolean).join(" ")));
+  return { gist: { ...gist, points, unproven: preview ? gist.unproven : undefined }, first, blocks, preview };
+}
+
 export class ActivityPage {
   constructor(cx) {
     this.onPage = onView(cx);
@@ -252,10 +298,15 @@ export class ActivityPage {
     this.wide = new Set(); // The places that show all their stories, each by its day.
     this.copy = new ChatCopy();
     this.kind = localStorage.getItem("activity.kind") || null;
-    this.opened = localStorage.getItem("activity.opened") || null;
-    this.gists = new Gists({ read: (entry) => readTextFile(reportPath(entry)), find: finder(copyPicture, home()) });
-    this.reports = new Map(); // An entry's report file -> its pieces, or null for one that's gone.
-    this.reading = null; // The entry whose report is open under it.
+    this.opened = null; // The most recent one, for moving the page to another pane.
+    this.reading = new Map(); // By entry, since a shipment or a filter can change which row contains it.
+    this.glide = new Glide();
+    this.gists = new Gists({
+      read: (entry) => readTextFile(reportPath(entry)),
+      find: finder(copyPicture, home()),
+      parse: (text) => pageOf(text).blocks,
+      visible: (entry) => this.reading.has(entry.id),
+    });
     this.wanted = null; // The entry to open once the log is read.
     this.dayAt = null; // Midnight the day shown starts at, or null for today, whichever day that is by now.
     this.tried = null; // The last day the log was read back for, and when that began, while it's under way.
@@ -277,8 +328,9 @@ export class ActivityPage {
     this.stood = null;
     this.list = null;
     this.aim = null;
+    this.pinned = null;
     this.pieces.strayed = () => {
-      this.aim = null;
+      this.aim = this.pinned = null;
     }; // The part an entry asked for starts at, till all over it are measured.
     this.calendar = new Calendar(this, cx);
     this.box = InputState.new({ placeholder: "Search activity" });
@@ -380,9 +432,6 @@ export class ActivityPage {
     // The log has grown since the search on screen.
     if ((this.looked !== this.log.entries || this.lookedIn !== only()) && typedIn(this.query).length)
       cx.spawn((cx) => this.look(cx));
-    // Its session has closed again since the report on screen.
-    const reading = this.reading && this.log.entries.find((one) => one.id === this.reading);
-    if (reading) this.fetch(reading, cx);
     if (!this.wanted || !this.log.ready) return;
     if (this.wanted.newest) {
       const { newest } = this.wanted;
@@ -407,8 +456,7 @@ export class ActivityPage {
     }
     this.dayAt = this.asDay((story || entry).at);
     this.pick(among);
-    this.open(id);
-    if (report && !isStory(entry)) this.read(entry, cx);
+    this.open(id, report);
     this.scrollTo = id;
     cx.notify();
   }
@@ -459,11 +507,17 @@ export class ActivityPage {
     const { view, month, end } = this.calendar,
       isOther = view === "day" && this.dayAt !== null;
     // One left open on another day isn't on screen, so it's not what to go to.
-    const isShown = view !== "day" || !this.log.ready || this.listed().parts.some(({ row }) => row && this.isOpen(row)),
-      id = isShown ? this.opened : null;
+    const shown = view === "day" && this.log.ready ? this.listed().parts : null;
+    const opened = [...this.reading.values()];
+    const reading = opened
+      .filter(({ id }) => !shown || shown.some(({ row }) => (isStory(row) ? holds(row, id) : row?.id === id)))
+      .map(({ id, all }) => ({ id, all }));
+    const last = reading.at(-1);
+    const id = last && last.id === opened.at(-1).id ? this.opened : (last?.id ?? null);
     return {
       id,
-      report: Boolean(id) && this.reading === id,
+      report: Boolean(last?.all),
+      ...(reading.length && { reading, kind: this.kind, wide: [...this.wide] }),
       ...(id && isOther && !this.hits && { day: this.dayAt }),
       ...((view !== "day" || (isOther && !id)) && {
         view,
@@ -471,35 +525,48 @@ export class ActivityPage {
       }),
     };
   }
-  open(id) {
+  take({ id, report, view, from, day, reading, kind, wide }, cx) {
+    if (reading) {
+      this.pick(kind);
+      this.opened = id;
+      for (const key of wide) this.wide.add(key);
+      for (const row of reading) this.reading.set(row.id, { id: row.id, all: row.all });
+    }
+    if (view) this.calendar.goOn(view, from ?? null, cx);
+    else if (id) this.ask(id, report, cx, day);
+  }
+  open(id, all = false) {
+    this.pinned = null;
+    this.glide.stop();
     this.opened = id;
-    this.reading = null;
-    localStorage.setItem("activity.opened", id ?? "");
-    const story = this.told().stories.find((one) => one.id === id);
-    this.gists.want(story ? [mainOf(story, id)].filter(Boolean) : this.log.entries.filter((entry) => entry.id === id)); // At the press, so its words are there as it opens.
+    if (!id) return this.reading.clear();
+    const story = this.told().stories.find((one) => holds(one, id));
+    const main = story && !this.kind ? mainOf(story, id) : this.log.entries.find((entry) => entry.id === id);
+    const chosen = main?.id ?? id;
+    const selection = this.reading.get(chosen) ?? { id: chosen, all: false };
+    if (all) selection.all = true;
+    this.reading.delete(chosen);
+    this.reading.set(chosen, selection);
+    if (main) this.gists.want([main]);
+  }
+  // The summary and report come from one read. While it runs, show the log's words immediately.
+  summaryOf(entry, selection) {
+    this.gists.want([entry]);
+    const current = this.gists.forShipped(entry);
+    // Only a report already on screen can stand in while this entry is being updated.
+    if (current) selection.last = current;
+    const shown = current ?? selection.last;
+    return {
+      gist: shown?.gist ?? glance(entry),
+      title: shown ? this.gists.title(entry) : titleOf(entry),
+      picture: shown?.picture,
+      blocks: shown?.blocks,
+    };
   }
   pick(kind) {
     this.kind = kind;
     this.aim = null;
     localStorage.setItem("activity.kind", kind ?? "");
-  }
-
-  read(entry, cx) {
-    if (this.reading === entry.id) {
-      this.reading = null;
-      return;
-    }
-    this.reading = this.lastRead = entry.id;
-    this.fetch(entry, cx);
-  }
-  fetch(entry, cx) {
-    if (!entry.report || this.reports.has(entry.report)) return;
-    this.reports.set(entry.report, undefined); // On its way.
-    cx.spawn(async (cx) => {
-      const text = await readTextFile(reportPath(entry)).catch(() => null);
-      this.reports.set(entry.report, text == null ? null : pageOf(text).blocks);
-      cx.notify();
-    });
   }
 
   // A search covers every day kept, which are read as the first one starts.
@@ -833,6 +900,10 @@ export class ActivityPage {
     if (!on && this.visit && this.visit.visit !== since()?.visit) cx.notify();
   }
   left(cx) {
+    this.hovering = null;
+    this.open(null);
+    this.wasOpen.clear();
+    this.wanted = this.scrollTo = this.aim = this.anchor = null;
     this.visit = null;
     this.pointed = false;
     if (this.calendar.dates.open) this.calendar.dates.setOpen(false, cx);
@@ -1103,6 +1174,8 @@ export class ActivityPage {
       );
   }
   draw(t, scroll, layout, docs, cx) {
+    this.scroll = scroll;
+    this.motion = t.motion;
     this.calendar.size(layout);
     this.overnight(docs.shows, cx);
     this.bring(cx);
@@ -1261,6 +1334,7 @@ export class ActivityPage {
       if (at >= 0)
         for (const ms of [0, 60])
           cx.timer.after(ms, (cx) => {
+            if (this.pinned) return;
             this.goTop(scroll, this.stood.tops[top], height);
             cx.notify();
           });
@@ -1273,6 +1347,7 @@ export class ActivityPage {
         cx.notify();
       });
     }
+    const anchor = this.glide.anchor(scroll) ?? this.anchor;
     return div()
       .relative()
       .size_full()
@@ -1285,12 +1360,13 @@ export class ActivityPage {
           .on_hover((on, cx) => this.points(on, cx))
           .on_scroll_wheel((_e, cx) => {
             this.points(false, cx);
-            this.anchor = this.aim = null;
+            this.glide.stop();
+            this.anchor = this.aim = this.pinned = null;
             this.pieces.movedAt = Date.now();
             if (this.pieces.near(scroll.offset().y)) cx.notify();
           })
-          .children(this.log.ready || this.anchor ? down(scroll, this.anchor && scrollAnchor(this.anchor)) : []) // What the page scrolls to.
-          .children(this.anchor ? [] : [div().absolute().size(0)])
+          .children(this.log.ready || anchor ? down(scroll, anchor && scrollAnchor(anchor)) : [])
+          .children(anchor ? [] : [div().absolute().size(0)])
           .children(
             this.waits.wait ? [list[0], this.waits.fade(v_flex().id("activity-came").children(list.slice(1)))] : list,
           ),
@@ -1328,8 +1404,8 @@ export class ActivityPage {
     const as = ({ key, row, summary, heading, slim }) => {
         if (summary) return JSON.stringify(summary);
         if (!row) return key;
-        const entry = isStory(row) ? mainOf(row, this.opened) : row,
-          open = this.isOpen(row),
+        const open = this.selection(row),
+          entry = isStory(row) ? mainOf(row, open?.id) : row,
           whom = [whose(row, this.usual), Boolean(appOf(this.log.apps, row, this.live))], // Whether it has a line for them, and where that breaks.
           said = [
             this.hits && this.said.query,
@@ -1338,16 +1414,24 @@ export class ActivityPage {
             ...whom,
             isStory(row) ? storyKey(row) : `${row.change}|${titleOf(row)}|${row.more}`,
           ].join("|");
-        return open
-          ? `${this.opened}|${this.reading === entry?.id}|${entry && this.gists.ready(entry)}|open|${said}|${this.failing(row)}`
-          : said;
+        return open ? `${open.id}|${entry && this.gists.ready(entry)}|${open.all}|${said}|${this.failing(row)}` : said;
       },
       known = (i) => drawnAs.get(parts[i].key) === as(parts[i]) && heights.has(parts[i].key);
     // One above the view that came out another height would move what's being read, so the page goes along with it.
     const at = was && y > 0 ? pieceAt(was.tops, y) : 0,
       first = was?.keys[at];
+    // Leave enough room under the pressed heading even when the last row gets shorter.
+    const before = this.pinned && was ? was.keys.indexOf(this.pinned) : -1;
+    if (before >= 0 && was.keys !== keys) {
+      const chosen = this.selection(was.parts[before].row);
+      this.pinned = chosen ? (parts.find(({ row }) => row && this.selection(row) === chosen)?.key ?? null) : null;
+    }
+    const pinned = this.pinned && was ? keys.indexOf(this.pinned) : -1;
     const aim = this.aim && this.anchor ? parts.findIndex(({ key }) => key === this.aim) : -1;
-    if (aim >= 0) {
+    if (pinned >= 0 && before >= 0) {
+      const top = Math.max(0, (this.anchor?.top ?? y) + now()[pinned] - was.tops[before]);
+      if (this.anchor?.top !== top) this.goTop(scroll, top, height);
+    } else if (aim >= 0) {
       const top = Math.max(
         0,
         Math.min(Math.round(now()[aim]), now().at(-1) - (scroll.viewport_size().height || height)),
@@ -1356,9 +1440,10 @@ export class ActivityPage {
       if (parts.every((_part, i) => known(i))) this.aim = null;
     } else if (at > 0 && first === parts[at]?.key && Math.abs(now()[at] - was.tops[at]) >= 1)
       this.goTop(scroll, now()[at] + y - was.tops[at], height);
-    this.stood = { keys, tops: now() };
+    this.stood = { keys, parts, tops: now() };
     // A shorter list than the one it was sent into would keep room for the old place.
-    if (this.anchor) this.anchor.top = Math.max(0, Math.min(this.anchor.top, now().at(-1) - this.anchor.tall));
+    if (pinned < 0 && this.anchor)
+      this.anchor.top = Math.max(0, Math.min(this.anchor.top, now().at(-1) - this.anchor.tall));
     const wanted = new Set(),
       { unseen } = this.pieces.draw(
         cx,
@@ -1461,15 +1546,12 @@ export class ActivityPage {
       if (i === parts.length) break;
       const rows = parts[i].block,
         looks = rows?.map((j) => look(parts[j]));
-      // A report draws pictures, menus and notices over the page, so its block is the page's own, and stays so once it's closed.
-      // So does an open story, for its picture.
+      // Pictures, selection and the fold need the page's view even while a row closes.
       if (
-        rows?.some(
-          (j) =>
-            parts[j].row &&
-            (parts[j].row.id === this.lastRead ||
-              (isStory(parts[j].row) && (this.isOpen(parts[j].row) || this.wasOpen.has(parts[j].key)))),
-        )
+        rows?.some((j) => {
+          const { row, key } = parts[j];
+          return this.wasOpen.has(key) || (row && (isStory(row) || row.report) && this.isOpen(row));
+        })
       ) {
         list.push(...rows.map((j) => line(t, j)));
         i = rows.at(-1);
@@ -1626,8 +1708,27 @@ export class ActivityPage {
       .child(div().flex_none().text_size(ROW_TEXT).text_color(t.muted).child(title))
       .children(isOpen ? [] : [div().min_w(0).truncate().text_size(TEXT).text_color(t.dim).child(names)]);
   }
+  selection(row) {
+    if (!isStory(row)) return this.reading.get(row.id);
+    // Two open shipments can share one story. Show the most recently chosen one.
+    let chosen;
+    for (const selection of this.reading.values()) if (holds(row, selection.id)) chosen = selection;
+    return chosen;
+  }
   isOpen(row) {
-    return Boolean(this.opened) && (isStory(row) ? holds(row, this.opened) : row.id === this.opened);
+    return Boolean(this.selection(row));
+  }
+  press(id, entry, open, cx) {
+    this.hovering = null;
+    this.motion.eases(`${id}-details`, cx, { opens: !open, folds: true });
+    if (open) {
+      this.glide.stop();
+      for (const key of this.reading.keys())
+        if (isStory(entry) ? holds(entry, key) : entry.id === key) this.reading.delete(key);
+      this.opened = [...this.reading.values()].at(-1)?.id ?? null;
+    } else this.open(entry.id);
+    this.aim = this.anchor = null;
+    this.pinned = id;
   }
   row(t, { row, last, heading, slim }, layout, docs) {
     if (!isStory(row)) return this.entry(t, row, last, layout, docs, { found: row });
@@ -1652,7 +1753,8 @@ export class ActivityPage {
     { tale = null, brief = false, heading = null, slim = false, found = entry } = {},
   ) {
     const { column, tight } = layout,
-      open = this.isOpen(entry),
+      selection = this.selection(entry),
+      open = Boolean(selection),
       name = whose(entry, this.usual),
       hidden = leftOut(projectIn(entry), false, this.usual),
       id = `entry-${entry.id}`,
@@ -1687,16 +1789,11 @@ export class ActivityPage {
         .id(`${id}-time`)
         .map(tipOn(t, `${id}-time`, name || !hidden ? moment : { title: moment, under: hidden }, { within: id }));
     // Where the log cut its title short, an open one has the rest of it, from its report.
-    const gist = !tale && open && this.gists.ready(entry) ? this.gists.of(entry) : null,
+    const main = tale ? mainOf(tale, open ? selection.id : entry.id) : entry,
+      summary = open && main ? this.summaryOf(main, selection) : null,
       said = underPlace(
         heading,
-        tale
-          ? tale.title
-          : gist
-            ? this.gists.title(entry)
-            : brief
-              ? shippedAs({ title: titleOf(entry) })
-              : titleOf(entry),
+        tale ? tale.title : summary ? summary.title : brief ? shippedAs({ title: titleOf(entry) }) : titleOf(entry),
       );
     const searched = this.hits && !open ? this.foundIn(found) : null,
       spots = searched?.spotsOf(said) ?? [],
@@ -1728,6 +1825,20 @@ export class ActivityPage {
       .gap(GAP)
       .items_start()
       .cursor_pointer()
+      .when(!open && Boolean(main?.report), (el) =>
+        el.on_hover((on, cx) => {
+          if (!on) {
+            if (this.hovering?.entry === main) this.hovering = null;
+            return;
+          }
+          const hover = { entry: main };
+          this.hovering = hover;
+          cx.timer.after(90, () => {
+            if (this.hovering !== hover || this.pieces.moving() || this.glide.moving(this.scroll)) return;
+            if (!this.reading.has(main.id) && this.log.entries.includes(main)) this.gists.want([main]);
+          });
+        }),
+      )
       // An open one's title can be selected, and a drag over it doesn't close the entry.
       .when(open, (el) =>
         el
@@ -1742,7 +1853,7 @@ export class ActivityPage {
       )
       .on_click(() => {
         if (open && this.pressed?.swept) return;
-        this.onPage(() => this.open(open ? null : entry.id));
+        this.onPage((cx) => this.press(id, entry, open, cx));
       })
       .map(entryMenu(tale ? asEntry(tale) : entry))
       .child(
@@ -1813,69 +1924,47 @@ export class ActivityPage {
         .text_size(ROW_TEXT)
         .line_height(1.5)
         .children(inside);
-    if (!open) return box.child(row);
-    if (tale) return this.tale(t, id, tale, { box, row, below, width: room }, layout, docs);
-    this.gists.want([entry]); // One that was open before a reload.
-    if (!this.gists.ready(entry)) return box.bg(t.hover).child(row); // A few ms, for its report.
-    const width = room,
-      report =
-        entry.report &&
-        linkTo(t, `${id}-report`, this.reading === entry.id ? "Hide report" : "Report", reportPath(entry), () =>
-          this.onPage((cx) => this.read(entry, cx)),
-        ).flex_none();
-    // The report says the same at length, so it takes the story's place, but not how long it took.
-    const reading = this.reading === entry.id;
-    const took = tookLine(t, id, entry, Math.min(TOOK_ROOM, width));
-    const failure = this.failureOf(entry);
-    const says = reading
-      ? []
-      : failure
-        ? failureStory(t, id, failure, entry)
-        : story(t, id, entry, gist, { size: ROW_TEXT, high: ROW_TEXT * 1.5, room: width, past: said });
-    const picture = !reading && fitted(t, this.gists.picture(entry), width);
-    if (picture) says.push(this.saved(t, id, entry, picture));
-    const links = linkRow(report, linksOf(t, id, entry, this.live.get(entry.by)?.address)).map((el) =>
-      el.text_size(TEXT),
-    );
-    const inside = [
-      ...says,
-      ...took,
-      ...links,
-      ...(failure ? [failureFoot(t, id, failure, { reads: false })] : []),
-      ...(reading ? [this.report(t, entry, width, layout, docs)] : []),
-    ];
-    return box
-      .bg(t.hover)
-      .child(row)
-      .when(inside.length > 0, (el) =>
-        el.child(
-          v_flex()
-            .pl(PAD + text)
-            .pr(PAD)
-            .pb(10)
-            .gap(8)
-            .text_size(ROW_TEXT)
-            .line_height(1.5)
-            .children(inside),
-        ),
+    const details = `${id}-details`;
+    box.child(row);
+    if (!open) {
+      if (this.wasOpen.has(id)) box.child(this.motion.eased(details, div().h(0)));
+      return box;
+    }
+    if (tale || entry.report) this.wasOpen.add(id);
+    const { blocks, first, preview, gist } = underHeading(summary?.blocks, said, summary?.gist, room);
+    const inside = [];
+    const failure = !tale && this.failureOf(entry);
+    if (tale)
+      inside.push(
+        ...this.tale(t, id, tale, { width: room, main, gist, first, picture: summary?.picture }, layout, docs),
       );
+    else {
+      inside.push(
+        ...(failure
+          ? failureStory(t, id, failure, entry)
+          : story(t, id, entry, gist, { size: ROW_TEXT, high: ROW_TEXT * 1.5, room, past: `${said}\n${first}` })),
+      );
+      const picture = fitted(t, summary.picture, room);
+      if (picture) inside.push(this.saved(t, id, entry, picture));
+      inside.push(...tookLine(t, id, entry, Math.min(TOOK_ROOM, room)));
+    }
+    const about = tale ? asEntry(tale, main) : entry;
+    if (preview && selection.all) {
+      const reply = replyTo(t, `${id}-top`, about);
+      if (reply) inside.push(h_flex().child(reply));
+    }
+    const toggle =
+      main?.report && this.report(t, id, main, selection, blocks, preview, room, layout.height, docs, inside);
+    const links = linksOf(t, id, about, this.live.get(about.by)?.address);
+    inside.push(...linkRow(toggle, links).map((el) => el.text_size(TEXT)));
+    if (failure) inside.push(failureFoot(t, id, failure, { reads: false }));
+    return box.bg(t.hover).child(this.motion.eased(details, inside.length ? below(inside) : div().h(0)));
   }
 
   // What an open story has under its row.
-  tale(t, id, tale, { box, row, below, width }, layout, docs) {
-    this.wasOpen.add(`entry-${tale.id}`);
-    const main = mainOf(tale, this.opened);
-    if (main) this.gists.want([main]);
-    const all = asEntry(tale, main),
-      reading = Boolean(main) && this.reading === main.id;
-    const report =
-      main?.report &&
-      linkTo(t, `${id}-report`, reading ? "Hide report" : "Report", reportPath(main), () =>
-        this.onPage((cx) => this.read(main, cx)),
-      ).flex_none();
-    const gist = main && this.gists.ready(main) ? this.gists.of(main) : null,
-      asked = tale.asks.flatMap(({ links }) => links).find(isPicture),
-      saved = !asked && main && fitted(t, this.gists.picture(main), width),
+  tale(t, id, tale, { width, main, gist, first, picture }, layout, docs) {
+    const asked = tale.asks.flatMap(({ links }) => links).find(isPicture),
+      saved = !asked && main && fitted(t, picture, width),
       room = width - EVENT_IN;
     const under = ({ entry, ask }) => {
       // Whichever entry is the main one, since it's what's left to do.
@@ -1890,24 +1979,100 @@ export class ActivityPage {
               failureFoot(t, own, failure, { reads: entry !== main }),
             ]),
         ];
-      if (reading) return [];
       if (ask) return asked && ask.links.includes(asked) ? [this.picture(t, tale, asked, room, layout, docs)] : [];
       return entry === main && gist
-        ? story(t, id, main, gist, { size: ROW_TEXT, high: ROW_TEXT * 1.5, room, past: titleOf(main) })
+        ? story(t, id, main, gist, { size: ROW_TEXT, high: ROW_TEXT * 1.5, room, past: `${titleOf(main)}\n${first}` })
         : [];
     };
-    const inside = [
+    return [
       storyEvents(t, id, tale, main, under, (entry) =>
         this.onPage((cx) => {
+          this.motion.eases(`${id}-details`, cx);
           this.open(entry.id);
-          cx.notify();
         }),
       ),
-      ...(saved && !reading ? [this.saved(t, id, main, saved)] : []),
-      ...linkRow(report, linksOf(t, id, all, this.live.get(tale.by)?.address)).map((el) => el.text_size(TEXT)),
-      ...(reading ? [this.report(t, main, width, layout, docs)] : []),
+      ...(saved ? [this.saved(t, id, main, saved)] : []),
     ];
-    return box.bg(t.hover).child(row).child(below(inside));
+  }
+
+  report(t, id, entry, selection, blocks, preview, width, height, docs, inside) {
+    if (!blocks) {
+      if (!this.gists.ready(entry)) return null;
+      inside.push(
+        div()
+          .text_color(t.muted)
+          .child(this.gists.forShipped(entry) ? "Couldn't read the report." : "Still reading the report."),
+      );
+      return hung(textButton(`${id}-report`, "Try again", t, () => this.gists.retry(entry), null, true));
+    }
+    if (!blocks.length) return null;
+    const doc = { key: `report-${entry.id}`, path: reportPath(entry), hash: entry.report, blocks };
+    const short = preview && !selection.all;
+    const body = v_flex()
+      .id(`${id}-body`)
+      .w(width)
+      .relative()
+      .flex_none()
+      .children(this.blocks(t, doc, short ? preview : blocks, width, height, docs));
+    if (short) {
+      const color = seenOver(t.background, t.hover),
+        fade = Math.ceil(REPORT_LINE * 1.5);
+      body
+        .h(Math.round(PREVIEW * REPORT_LINE))
+        .overflow_hidden()
+        .child(
+          div()
+            .absolute()
+            .bottom(0)
+            .left(0)
+            .w(width)
+            .h(fade)
+            .child(solid(rect(0, 0, width, fade, 0), gradient(alpha(color, 0), color, 0, 0.96))),
+        );
+    }
+    inside.push(body);
+    if (!preview) return null;
+    return hung(
+      textButton(
+        `${id}-report`,
+        short ? "Show all" : "Show less",
+        t,
+        (cx) => this.toggleReport(id, selection, cx),
+        `mods/tc-docs/chevron-${short ? "down" : "up"}.svg`,
+        true,
+      ),
+    );
+  }
+
+  toggleReport(id, selection, cx) {
+    const { scroll, stood } = this;
+    const toggle = (cx) => {
+      this.motion.eases(`${id}-details`, cx, { opens: !selection.all, folds: true });
+      selection.all = !selection.all;
+      this.aim = this.anchor = null;
+      this.pinned = id;
+      cx.notify();
+    };
+    const at = stood.keys.indexOf(id);
+    if (!selection.all || at < 0 || scroll.offset().y <= stood.tops[at]) return toggle(cx);
+    // Bring the heading into view before shortening a long report, so the bottom can't snap up.
+    this.anchor = this.pinned = this.aim = null;
+    cx.spawn(async (cx) => {
+      const heading = () => {
+        const at = this.stood.keys.indexOf(id);
+        return at < 0 ? null : { item: 0, tops: this.stood.tops, at };
+      };
+      await this.glide.to(scroll, heading, cx);
+      // A wheel or another press can interrupt the return. Never fold under a reader who's still below the heading.
+      const now = heading();
+      if (
+        now &&
+        scroll.offset().y <= now.tops[now.at] + 1 &&
+        this.reading.get(selection.id) === selection &&
+        selection.all
+      )
+        toggle(cx);
+    });
   }
   // The picture an entry's session saved, which a press opens big.
   saved(t, id, entry, picture) {
@@ -1944,24 +2109,11 @@ export class ActivityPage {
       : "";
   }
 
-  // A report is kept without the sections a link to one needs. A file that's no doc does what it does in one.
+  // Files named in a session's words can be relative to any checkout, so don't resolve them beside the log.
   follow(link, docs, cx) {
     if (!link.startsWith("#")) follow(link, cx, () => docs.openFile(link.replace(/^~(?=[\\/])/, home()), cx));
   }
 
-  report(t, entry, width, { height }, docs) {
-    const blocks = this.reports.get(entry.report),
-      says = (words) => div().text_color(t.muted).child(pretty(words));
-    const doc = { key: `report-${entry.id}`, path: reportPath(entry), hash: entry.report };
-    return v_flex()
-      .w(width)
-      .mt(4)
-      .pt(6)
-      .border_t(1)
-      .border_color(t.border)
-      .when(blocks === null, (el) => el.child(says("The report isn't there any more.")))
-      .children(this.blocks(t, doc, blocks ?? [], width, height, docs));
-  }
   blocks(t, doc, blocks, width, height, docs) {
     return blocks.map((_block, i) =>
       drawPiece(

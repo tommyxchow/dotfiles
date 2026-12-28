@@ -1009,7 +1009,7 @@ const PR = (branch, review) => ({
 const listed = (row, names) => names.filter((name) => row(`agent-${name}`) ?? row(`helper-hq-${name}`)),
   IDLE = "agent-section-status-idle";
 
-test("Idle folds every row it has, and its heading says how many of them are unfinished", async () => {
+test("Idle folds every row it has, and its card says which of them are unfinished, not its heading", async () => {
   const names = ["lines", "both", "side", "draft", "plain", "live"],
     folded = { "idle.open": "false" };
   const some = await sidebar({
@@ -1020,7 +1020,9 @@ test("Idle folds every row it has, and its heading says how many of them are unf
     localStorageMore: folded,
   });
   assert.deepEqual(listed(some.row, names), []);
-  assert.equal(text(some.row(IDLE)), "Nothing new64unfinished");
+  assert.equal(text(some.row(IDLE)), "Nothing new6");
+  const unfinished = ({ side }) => names.filter((address) => side.agents.unfinished(side.agents.byAddr.get(address)));
+  assert.deepEqual(unfinished(some), ["lines", "both", "side", "draft"]);
   assert.doesNotMatch(text(some.row(IDLE)), /Close/);
 
   const press = () => {
@@ -1041,7 +1043,7 @@ test("Idle folds every row it has, and its heading says how many of them are unf
     folders: { lines: { added: "+9" }, both: { added: "+9", ahead: 3 } },
     localStorageMore: folded,
   });
-  assert.deepEqual([listed(every.row, names), text(every.row(IDLE))], [[], "Nothing new2unfinished"]);
+  assert.deepEqual([listed(every.row, names), text(every.row(IDLE))], [[], "Nothing new2"]);
   const none = await sidebar({
     workers: ["plain", "live"].map((name) => worker(name)),
     pushes: [push("live", "passed")],
@@ -1054,29 +1056,30 @@ test("a branch merged since its push, and a tag on a commit main has, are finish
   const at = Date.now(),
     side = push("side", "passed", { main: false, branch: "side", pushed: at - 9e5, at: at - 6e5 }),
     tag = push("live", "passed", { main: false, branch: "v2" });
-  const heading = async (more) =>
-    text(
-      (
-        await sidebar({
-          workers: ["side", "live"].map((name) => worker(name)),
-          localStorageMore: { "idle.open": "false" },
-          ...more,
-        })
-      ).row(IDLE),
-    );
-  assert.equal(
-    await heading({
+  // Those its folded heading's card says have work left.
+  const left = async (more) => {
+    const names = ["side", "live"],
+      { side: view, row } = await sidebar({
+        workers: names.map((name) => worker(name)),
+        localStorageMore: { "idle.open": "false" },
+        ...more,
+      });
+    assert.equal(text(row(IDLE)), "Nothing new2");
+    return names.filter((address) => view.agents.unfinished(view.agents.byAddr.get(address)));
+  };
+  assert.deepEqual(
+    await left({
       pushes: [tag, side, push("live", "passed")],
       merged: [{ branch: "side", at: at - 3e5, title: "side", url: "https://pr/1" }],
     }),
-    "Nothing new2",
+    [],
   );
-  assert.equal(
-    await heading({
+  assert.deepEqual(
+    await left({
       pushes: [side, push("live", "passed")],
       merged: [{ branch: "side", at: at - 2e6, title: "side", url: "https://pr/1" }],
     }),
-    "Nothing new21unfinished",
+    ["side"],
     "pushed again after that merge",
   );
 });
@@ -1957,6 +1960,12 @@ test("a request that came with a before and an after has both on the card, one o
   assert.deepEqual(shows(), [true, false]);
   const drawn = findAll(row("pair-shipped-pair|0"), (n) => n.kind === "image").map((n) => n.arg);
   assert.deepEqual(drawn.toSorted(), ["shipped-images/0.png", "shipped-images/1.png"]);
+  row("enlarge-pair-shipped-pair|0-frame").handlers.on_click({}, cx);
+  assert.deepEqual(
+    host.ran.findLast(([name]) => name === "openOverlay")[1].props.pair.pictures.map((one) => one.file),
+    files,
+  );
+  assert.equal(row("pair-shipped-pair|0"), null);
 });
 
 test("a ready pair leads, a smaller change keeps its own result, and late pictures wait for the next opening", async (t) => {
@@ -2155,7 +2164,8 @@ test("a picture the sidebar finds for an entry has its thumbnail cut before its 
   const saved = { dark: { big: { image: "side-images/big.png", width: 398, height: 90 } }, light: null };
   gists.find = async () => saved;
   thumbs.make = async (all) => (cut.push(...all), true);
-  await gists.look({ entry, key: "p" }, { ...cx, sleep: async () => {} });
+  gists.want([entry]);
+  await gists.look(gists.asked.get(entry.id), { ...cx, sleep: async () => {} });
   assert.deepEqual(cut, [saved.dark]);
 });
 test("on a day with more than yesterday the card says so beside a rocket, which goes up as it opens and again on a press", async (t) => {
@@ -2316,7 +2326,7 @@ const placeIn = (one, total, agents) => {
     size("sheet-agents-room", total - townTall(root));
     size("agents-rows", agents);
     for (const { id, heading } of side.sections.laid) if (heading) size(id.replace(" ", "-"), 28);
-    size("rows-activity", 28 * ((side.sections.fits?.activity ?? 7) + 1));
+    size("rows-activity", 28 * ((side.sections.fits?.activity ?? 7) + 1) + ROWS_END);
     side.sections.moved(cx);
     fire();
   }
@@ -2324,6 +2334,7 @@ const placeIn = (one, total, agents) => {
   return { town: townTall(root), rows: side.sections.fits?.activity };
 };
 const { TOP } = await loadMod("tc-side/top-heading.js"),
+  { ROWS_END } = await loadMod("tc-side/parts.js"),
   { HORIZON } = await loadMod("tc-side/town-strip.js"),
   { airIn, skyTall } = await loadMod("tc-side/town-sky.js");
 const busyDay = () => {
@@ -2337,7 +2348,7 @@ test("the town keeps its place under a long Activity, which has fewer rows for i
   const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }),
     tall = placeIn(one, 1700, 520);
   assert.equal(tall.town, 168);
-  const list = 520 + 28 * (tall.rows + 1);
+  const list = 520 + 28 * (tall.rows + 1) + ROWS_END;
   const over = 1700 - 168 - airIn(1700);
   assert.ok(list < over && list > over - 3 * 28, `${tall.rows} rows end where its sky does`);
   const sky = (one) => style(find(one.side.render(one.cx), "town-sky-room"), "h");
@@ -2354,7 +2365,7 @@ test("the town keeps its place under a long Activity, which has fewer rows for i
 test("a short sidebar has the small town while Activity can't keep its rows, and none only once the agents don't fit over that", async (t) => {
   atOne(t);
   const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] });
-  assert.equal(placeIn(one, 900, 440).town, 168);
+  assert.equal(placeIn(one, 900 + ROWS_END, 440).town, 168);
   const short = placeIn(one, 760, 440);
   assert.ok(short.town > 50 && short.town < 80, `${short.town}`);
   assert.equal(short.rows, 7, "Activity's rows don't go below what it always had");

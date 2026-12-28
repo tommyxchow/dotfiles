@@ -27,3 +27,34 @@ test("it and Herdr's own grip have the whole gap between them, and a drag from i
   sidebarGrip(420, 0, true).handlers["on_window_mouse_up left"]({}, cx);
   assert.equal(sidebarGrip(48, 0, false), null);
 });
+
+test("repeated drags past the widest edge stop there and follow the first pixel back", () => {
+  const sidebar = { id: "sidebar", size: { px: 400 }, max: 480 };
+  host.reset({ layout: { children: [sidebar] } });
+  const grip = () => sidebarGrip(sidebar.size.px, 0, true);
+  for (const x of [394, 474, 474, 474]) {
+    grip().handlers["on_mouse_down left"]({ position: { x } }, cx);
+    for (const to of [650, 800]) {
+      move(grip(), to);
+      // Herdr remembers the request even when the column stops at its maximum.
+      sidebar.size.px = widths().at(-1) ?? sidebar.size.px;
+    }
+    grip().handlers["on_window_mouse_up left"]({}, cx);
+  }
+  grip().handlers["on_mouse_down left"]({ position: { x: 474 } }, cx);
+  for (const x of [700, 474, 473]) move(grip(), x);
+  grip().handlers["on_window_mouse_up left"]({}, cx);
+  assert.deepEqual(widths(), [480, 479]);
+});
+
+test("a deliberate drag in a narrow window stops at the visible edge", (t) => {
+  const was = globalThis.window.viewport_size;
+  t.after(() => (globalThis.window.viewport_size = was));
+  globalThis.window.viewport_size = () => ({ width: 630, height: 900 });
+  host.reset({ sidebarWidth: 400, settings: { zoom: 1.5 } });
+  const grip = () => sidebarGrip(400, 0, true);
+  grip().handlers["on_mouse_down left"]({ position: { x: 591 } }, cx);
+  for (const x of [640, 680, 618]) move(grip(), x);
+  grip().handlers["on_window_mouse_up left"]({}, cx);
+  assert.deepEqual(widths(), [420, 418]);
+});

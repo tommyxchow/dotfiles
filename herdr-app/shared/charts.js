@@ -238,6 +238,33 @@ function linesOf(values, slots, y) {
   return [path.build(), ...(dots.length ? [pathOf(dots)] : [])];
 }
 
+function dashed(width, y) {
+  const path = PathBuilder.stroke(1.5);
+  for (let x = 0; x < width; x += 10) path.move_to(x, y).line_to(Math.min(x + 6, width), y);
+  return path.build();
+}
+
+// Keep the event above its row, outside the range of measured values.
+function eventAt(t, id, { words }, x, width) {
+  const left = x > width / 2;
+  return [
+    div()
+      .id(`${id}-event`)
+      .absolute()
+      .left(x - 4)
+      .top(-16)
+      .size(8)
+      .rounded_full()
+      .bg(t.error),
+    word(t.foreground, words)
+      .top(-20)
+      .truncate()
+      .when(left, (e) => e.right(width - x + 10).max_w(x - 10))
+      .when(!left, (e) => e.left(x + 10).max_w(width - x - 10))
+      .map(tipOn(t, `${id}-event-label`, words, { cut: SMALL })),
+  ];
+}
+
 // The series of a table. Only the marks and names that fit get elements, with one hit area for the whole plot.
 export function seriesPlot(t, id, { chart, room, tall, pointed, colors, hidden, current = chart.names.length - 1 }) {
   const { names, kind, parts, scale } = chart,
@@ -263,7 +290,10 @@ export function seriesPlot(t, id, { chart, room, tall, pointed, colors, hidden, 
         floor = Math.round(y(0)),
         visible = parts.filter((_, k) => !hidden.has(k)),
         paths = visible.map(() => []);
-      if (line) visible.forEach(({ values }, k) => (paths[k] = linesOf(values, slots, y)));
+      if (line)
+        visible.forEach(({ values, limit }, k) => {
+          paths[k] = limit ? [dashed(width, y(values[0]))] : linesOf(values, slots, y);
+        });
       else
         for (const down of [false, true]) {
           const most = down ? -low : high;
@@ -302,6 +332,7 @@ export function seriesPlot(t, id, { chart, room, tall, pointed, colors, hidden, 
     { at } = pointed,
     x = at === null ? null : slots[at].x + slots[at].w / 2;
   const graph = plot(t, id, width, tall, false)
+    .children(chart.event ? eventAt(t, id, chart.event, slots[chart.event.at].x, width) : [])
     .children(
       ticks.map((tick) =>
         div()

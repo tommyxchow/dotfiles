@@ -145,6 +145,57 @@ test("with nothing that has every word, those with the most of them come, and it
   );
 });
 
+test("Search, Docs and Activity can alternate without losing the lines each has already found", (t) => {
+  const docs = made([
+      ["Gate", "A lantern by the gate."],
+      ["Tree", "A lantern by the tree."],
+    ]),
+    activity = made([
+      ["Today", "A lantern was lit."],
+      ["Yesterday", "A lantern was ordered."],
+    ]),
+    sources = [[docs, activity], [docs], [activity]],
+    results = sources.map((from) => look("lantern", from));
+  for (const found of results) {
+    for (const hits of found.by) for (const { thing } of hits) lineOf(thing, found);
+  }
+  let now = 0;
+  t.mock.method(Date, "now", () => (now += 10));
+  for (const [i, from] of sources.entries()) {
+    const found = look("lantern", from),
+      draw = linesFor(() => assert.fail("a finished line was deferred again"));
+    assert.deepEqual(
+      found.by.map((hits) => hits.length),
+      results[i].by.map((hits) => hits.length),
+    );
+    for (const hits of found.by) for (const { thing } of hits) assert.ok(lineSoon(thing, found, draw));
+  }
+  assert.equal(look("lantern", [activity, docs]).by[0].at(0).thing.title, "Today");
+  activity.drop("Today");
+  activity.drop("Yesterday");
+  assert.deepEqual(
+    look("lantern", [activity, docs]).by.map((hits) => hits.length),
+    [0, 2],
+  );
+  assert.deepEqual(
+    look("lantern", [docs, activity]).by.map((hits) => hits.length),
+    [2, 0],
+  );
+  assert.deepEqual(titles(docs, "tree"), ["Tree"]);
+});
+
+test("typing in another list retires old results but keeps the one still on screen", () => {
+  const docs = made([["A lantern"]]),
+    find = (query) => look(query, [docs]),
+    active = find("lantern"),
+    old = find("a");
+  for (const query of ["l", "la", "lan", "lant", "lante", "lanter"]) {
+    find(query);
+    assert.equal(find("lantern"), active);
+  }
+  assert.notEqual(find("a"), old);
+});
+
 test("what's changed is found as it is now, however often it changes, and what's gone isn't", () => {
   let seed = 11;
   const any = (n) => (seed = (seed * 48271) % 2147483647) % n,

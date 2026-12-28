@@ -422,6 +422,23 @@ test("a doc's change shows as its page, old words above new, and code under the 
   assert.match(text(draw()), /Line 44save/);
 });
 
+test("the old words above a change become readable in place and stay selectable", async () => {
+  const { panel, items, draw, cx, over } = await open(),
+    item = items().find((item) => item.kind === "old"),
+    id = `${panel.reader.page.id}|${item.key}`,
+    passage = () => find(draw(), `${id}-passage`),
+    clear = () => find(passage(), `${id}-clear`);
+  passage().handlers.on_hover(true, cx);
+  assert.equal(style(clear(), "opacity"), 0);
+  over();
+  assert.equal(style(clear(), "opacity"), 1);
+  const [words] = findAll(clear(), (el) => el.kind === "text_view");
+  assert.ok(words?.handlers.on_selection_change);
+  passage().handlers.on_hover(false, cx);
+  over();
+  assert.equal(style(clear(), "opacity"), 0);
+});
+
 test("what a link in a page says is what pressing it does", async () => {
   const { panel, cx, draw } = await open();
   draw();

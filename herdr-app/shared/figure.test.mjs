@@ -23,7 +23,14 @@ const dayOf = (name) =>
   );
 const DAYS = [new Date(2026, 5, 9, 12), ...HOLIDAYS.map(({ name }) => dayOf(name))];
 const onHome = (t, agent, size = 30) =>
-  character(t, agent, () => appIcon(agent.app, size, t), { size, id: "w", card: "c", turn: 0, entries: [] });
+  character(t, agent, () => appIcon(agent.app, size, t), {
+    size,
+    id: "w",
+    card: "c",
+    turn: 0,
+    entries: [],
+    onLine: true,
+  });
 
 const onHills = (t, agent, now) => figure(t, agent, drawnAs(agent, poseOf(agent, now)), "near");
 
@@ -38,8 +45,11 @@ test("an agent is the same animal on Home and on the hills, whatever it does and
           const agent = { address: "a", name: "nav", app: icon && { icon }, state, wears, since: day - 60 * 60_000 },
             th = new Motion().on(theme(), null),
             why = `${icon} ${wears} ${state} on ${day.toDateString()}`;
+          const onSheet = state === "wrong" || state === "blocked";
           assert.ok(
-            filesOf(onHome(th, agent)).some((name) => name.startsWith(`animal-${wears}-`)),
+            filesOf(onHome(th, agent)).some((name) =>
+              onSheet ? name === `town-${wears}` : name.startsWith(`animal-${wears}-`),
+            ),
             why,
           );
           assert.ok(filesOf(onHills(th, agent, day.getTime())).includes(`town-${wears}`), why);

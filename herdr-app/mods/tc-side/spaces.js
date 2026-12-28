@@ -50,7 +50,7 @@ import { Waits, rowBars } from "./shared/waits.js";
 import { DRAWN, tipOn } from "./shared/tip.js";
 import { BETWEEN, CELL } from "./shared/folded.js";
 import { countsOf } from "./pipeline.js";
-import { headRoom } from "./parts.js";
+import { HEADING_BOTTOM, ROWS_END, headRoom } from "./parts.js";
 import { nameWeight } from "./shared/names.js";
 import { CHECKOUTS } from "./shared/open-pull.js";
 import { checkoutsIn, placesOf } from "./shared/pull-address.js";
@@ -275,6 +275,7 @@ export class SpaceList {
     this.badgesRunning = 0;
     this.width = Infinity; // the sidebar's, set by the view before each draw
     this.asking = () => new Set(); // The spaces with a session that needs you, which the view knows.
+    this.agents = () => []; // And the agents, each with its space.
     // Spaces made while this runs wait (at most a moment) for their git, so a
     // worktree appears under its repo instead of jumping there.
     this.shown = new Set(spaces().map((s) => s.id));
@@ -734,8 +735,12 @@ export class SpaceList {
     return out.filter((r) => this.shown.has(r.w.id));
   }
 
-  // What spaces come to while they're folded away (shared/folded-says.js): the one with a session that needs you, else the one you're in.
+  // What spaces come to while they're folded away (shared/folded-says.js): the agents in them, as a folded group of agents has them. With none it's
+  // the one with a session that needs you, else the one you're in.
   worth(spaces) {
+    const ids = new Set(spaces.map(({ id }) => id)),
+      crew = this.agents().filter(({ space }) => ids.has(space));
+    if (crew.length) return crew.map(({ address, program }) => ({ who: { address, program } }));
     const asks = this.asking();
     return spaces
       .filter(({ id, active }) => active || asks.has(id))
@@ -790,17 +795,22 @@ export class SpaceList {
             ? ["…"]
             : waitsFor(m).bars(`machine-${m ?? "local"}`, () => rowBars(t, { pad: 0, gap: 8, rows: 1 })),
         );
+    // The room under the last row of an open list (parts.js). Folded, they're letters with a gap of their own.
+    const ended = (rows) =>
+      collapsed
+        ? rows
+        : rows.map((row, i) => (i < rows.length - 1 ? row : v_flex().w_full().flex_none().pb(ROWS_END).child(row)));
     if (!remote.length) {
       // The only one has no other to go to, so it isn't there, folded or not. Counted before Git has said where each is, or the part would come late.
       this.alone = sp.length < 2;
       if (this.alone || (collapsed && rows.length < 2)) return [];
       if (loading(null) && !rows.length) {
         this.keys = ["loading"];
-        return [loadingRow(null)];
+        return ended([loadingRow(null)]);
       }
       this.keys = rows.map((r) => `space-${r.w.id}`);
       this.activeAt = rows.findIndex((r) => r.w.active);
-      return rows.map(draw);
+      return ended(rows.map(draw));
     }
     this.alone = false;
     const machineNames = [null, ...remote];
@@ -874,7 +884,7 @@ export class SpaceList {
           cx.notify();
         })
         .when(collapsed && stops, (el) => el.child(stopsSign()))
-        .when(!collapsed, (el) => el.child(icon))
+        .when(!collapsed, (el) => el.mb(HEADING_BOTTOM).child(icon))
         .when(collapsed, (el) =>
           el.child(
             div()
@@ -964,6 +974,7 @@ export class SpaceList {
             foldedSays(t, `machine-${m ?? "local"}`, () => this.worth(mine.map(({ w }) => w)), {
               open: !folded,
               fold: under,
+              all: true,
               right: 8 + after,
               room: headRoom(this.width, name, 0, after),
             }),
@@ -1051,7 +1062,7 @@ export class SpaceList {
         cell(head),
         ...guidance,
         ...t.motion.spread(under, !folded, () =>
-          mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)],
+          ended(mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)]),
         ),
       ];
       const first = folded ? -1 : mine.findIndex((r) => r.w.active);

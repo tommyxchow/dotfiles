@@ -80,6 +80,7 @@ export class Board {
     this.held = new HeldList();
     this.opens = true; // Till its first draw since you came.
     this.kept = null; // How its columns were laid out, which stays while you have a card open.
+    this.lies = null; // The columns in sight, for the rings over them.
     this.last = { id: null, column: null }; // The card you opened last, and where it stood.
     this.open = new Set(); // The cards unfolded, by the source's id and theirs. Your requests keep their own, which the list has too.
     // How far down each column is. Herdr lets go of a scroll with the view it was made in, so they come from here, where the whole panel starts.

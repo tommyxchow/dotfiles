@@ -23,6 +23,7 @@ on:
       - 'herdr-app/shared/clip-image.js'
       - 'herdr-app/shared/idle-shells.js'
       - 'herdr-app/try-safe/guard.js'
+      - '.github/node-files.mjs'
       - '.github/workflows/mac.yml'
   schedule:
     - cron: '23 11 * * *' # In the middle of the night, when nothing else is waiting for a Mac.

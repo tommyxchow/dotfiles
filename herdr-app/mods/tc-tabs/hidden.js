@@ -5,6 +5,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { closeOverlay, panes, props, run, spaces } from "herdr";
 import { TEXT, ROW, ICON, FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, lookOf, nested } from "./shared/look.js";
+import { menuKeys } from "./shared/menu.js";
 import { shaded } from "./shared/open-menu.js";
 import { lights, picked } from "./shared/motion.js";
 import { closeTab } from "./shared/close-tab.js";
@@ -17,46 +18,54 @@ export const HIDDEN_WIDTH = 300;
 const MOST = 14; // Rows before it scrolls. Half of the next one shows, which says there's more.
 export const hiddenHeight = (count) => 2 * (FLOAT_PAD + 1) + ROW * (count > MOST ? MOST + 0.5 : count);
 
+const close = () => closeOverlay(props().overlay);
+function pick(tab) {
+  close();
+  run("tab.select", { id: tab.id });
+}
+
 export class HiddenTabs {
   constructor(ids, cx) {
     // Sorted once, as it opens: one that starts to need you meanwhile gets its dot, and no row moves under the pointer.
     const all = panes(),
       live = liveTerminals(),
       here = (spaces().find((s) => s.active)?.tabs ?? []).filter((tab) => ids.includes(tab.id)),
-      first = here.filter((tab) => this.asks(tab, all, live));
+      first = here.filter((tab) => !tab.active && tabFace(tab, all, live).state === "blocked");
     this.ids = [...first, ...here.filter((tab) => !first.includes(tab))].map((tab) => tab.id);
-    const tabs = this.tabs();
-    this.at = this.asks(tabs[0])
-      ? 0
-      : Math.max(
-          0,
-          tabs.findIndex((tab) => tab.active),
-        );
+    this.rowId = first[0]?.id ?? here.find((tab) => tab.active)?.id ?? this.ids[0];
+    this.at = this.ids.indexOf(this.rowId);
+    this.turn = 0;
     this.middle = null; // The tab the middle button went down on.
     this.focus = cx.focus_handle();
     this.scroll = ScrollHandle.new();
     this.focus.focus();
-    if (ids.length > MOST) this.scroll.scroll_to_item(this.at);
-  }
-  asks(tab, all = panes(), live = liveTerminals()) {
-    return Boolean(tab) && !tab.active && tabFace(tab, all, live).state === "blocked";
+    if (here.length > MOST) this.scroll.scroll_to_item(this.at);
   }
   tabs() {
     const open = new Map((spaces().find((s) => s.active)?.tabs ?? []).map((tab) => [tab.id, tab]));
     return this.ids.map((id) => open.get(id)).filter(Boolean);
   }
 
+  key(e, tabs, cx) {
+    if (pastes(e, cx)) return close(); // A dictation is for the chat.
+    if (e.key === "escape") close();
+    else if ((e.key === "up" || e.key === "down") && tabs.length) {
+      const step = e.key === "down" ? 1 : -1;
+      this.at = this.at < 0 ? (step > 0 ? 0 : tabs.length - 1) : (this.at + step + tabs.length) % tabs.length;
+      this.rowId = tabs[this.at].id;
+      if (tabs.length > MOST) this.scroll.scroll_to_item(this.at);
+    } else if (e.key === "enter") {
+      if (tabs[this.at]) pick(tabs[this.at]);
+    } else return;
+    cx.stop_propagation();
+    cx.notify();
+  }
+
   render(t) {
-    const close = () => closeOverlay(props().overlay),
-      all = panes(),
+    const all = panes(),
       live = liveTerminals();
     const tabs = this.tabs(),
       long = tabs.length > MOST;
-    this.at = Math.max(0, Math.min(this.at, tabs.length - 1)); // The one it was on can have closed.
-    const pick = (tab) => {
-      close();
-      run("tab.select", { id: tab.id });
-    };
     // The shape of the menus our panels open (shared/menu.js), its rows' corners level with its own.
     const { box, rim } = lookOf(t),
       corner = nested(box, FLOAT_PAD + 1);
@@ -74,18 +83,7 @@ export class HiddenTabs {
         .bg(t.popover)
         .text_size(TEXT)
         .when(long, (el) => el.h(hiddenHeight(tabs.length)))
-        .on_key_down((e, cx) => {
-          if (pastes(e, cx)) return close(); // A dictation is for the chat.
-          if (e.key === "escape") close();
-          else if ((e.key === "up" || e.key === "down") && tabs.length) {
-            this.at = (this.at + (e.key === "down" ? 1 : tabs.length - 1)) % tabs.length;
-            if (long) this.scroll.scroll_to_item(this.at);
-          } else if (e.key === "enter") {
-            if (tabs[this.at]) pick(tabs[this.at]);
-          } else return;
-          cx.stop_propagation();
-          cx.notify();
-        })
+        .on_key_down(menuKeys(this, tabs, long ? (i) => this.scroll.scroll_to_item(i) : null))
         .child(
           div()
             .relative()

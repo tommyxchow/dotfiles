@@ -12,6 +12,8 @@ import {
   GAP,
   HEADING_BOTTOM,
   HEADING_TOP,
+  ROWS_END,
+  rowsEnd,
   SECTION_END,
   INDENT_PX,
   iconFirst,
@@ -191,8 +193,10 @@ const tallOf = (t, row) => (row.failure ? FAILED_TALL : isCloud(row) ? cloudTall
 const KEPT_SHARE = 1 / 3;
 // How much of the list `count` headings at its bottom take, with the same space over the first and under the last as a
 // heading has under a line. The room the list is told of leaves out the space under its last row, which they cover too.
-const keptTall = (count) => (count ? count * ROW + HEADING_TOP : 0);
-const keptLimit = (room) => Math.max(1, Math.floor(((room + TOP) * KEPT_SHARE - TOP - keptTall(1) + ROW) / ROW));
+const KEPT_ROW = ROW + HEADING_BOTTOM;
+const keptTall = (count) => (count ? count * KEPT_ROW + HEADING_TOP - HEADING_BOTTOM : 0);
+const keptLimit = (room) =>
+  Math.max(1, Math.floor(((room + TOP) * KEPT_SHARE - TOP - keptTall(1) + KEPT_ROW) / KEPT_ROW));
 // When you last had Activity in sight (new-since.js), looked at this often, and kept for the next start a little less.
 const LOOK_MS = 2000,
   KEEP_MS = 60_000;
@@ -377,50 +381,59 @@ export class Sections {
   inWork(t, width) {
     const all = this.groups();
     if (isFolded(CLOUD.id) || !all.some(({ id }) => id === CLOUD.id)) this.outAt = null; // As under the rows, below.
+    const had = ({ id, rows }) => (id === CLOUD.id && !this.cut(id, rows).more ? lookOf(t).apart : 0);
     return all.flatMap(({ id, rows }) =>
-      this.section(t, id, true, rows.length, () => {
-        const fits = roomFor(rows, width),
-          { shown, more } = this.cut(id, rows),
-          needs = rows.filter(needsYou),
-          first = [...needs, ...rows.filter((row) => !needs.includes(row))],
-          over = gapsOver(first),
-          gaps = gapsOver(shown);
-        // Herdr never says that the pointer left a row that went.
-        if (id === CLOUD.id && !shown.some((row) => this.isOut(row))) this.outAt = null;
-        this.listed.set(id, {
-          id,
-          least: Math.max(MOST[id], needs.length),
-          rows: first.map((row, i) => over[i] + tallOf(t, row)),
-        });
-        return [
-          ...shown.flatMap((row, i) => [
-            ...(gaps[i] ? [kindGap(row)] : []),
-            this.own(t, `work-${row.id}`, (its) => this.loosely(its, row, fits, width, its === t), {
-              tall: tallOf(t, row),
-              // One that failed says who's on it, which changes with no word of it in the row.
-              look: row.failure
-                ? null
-                : this.lookOfRow(`work-${row.id}`, [
-                    row,
-                    plainly(row, width) ?? endsWith(row, fits, width),
-                    this.clicks.says(row.id),
-                    isShown(row),
-                    isCloud(row) && [
-                      standsNow(row),
-                      underSays(row),
-                      this.cloudIn(row),
-                      width,
-                      whoIs(row.id),
-                      isNameFirst(),
-                      this.isOut(row),
-                    ],
-                  ]),
-              over: isCloud(row) ? this.cloudOver(t, row, width) : null,
-            }),
-          ]),
-          ...(more ? [this.moreRow(t, id, more)] : []),
-        ];
-      }),
+      this.section(
+        t,
+        id,
+        true,
+        rows.length,
+        () => {
+          const fits = roomFor(rows, width),
+            { shown, more } = this.cut(id, rows),
+            needs = rows.filter(needsYou),
+            first = [...needs, ...rows.filter((row) => !needs.includes(row))],
+            over = gapsOver(first),
+            gaps = gapsOver(shown);
+          // Herdr never says that the pointer left a row that went.
+          if (id === CLOUD.id && !shown.some((row) => this.isOut(row))) this.outAt = null;
+          this.listed.set(id, {
+            id,
+            least: Math.max(MOST[id], needs.length),
+            rows: first.map((row, i) => over[i] + tallOf(t, row)),
+            under: ROWS_END - had({ id, rows }),
+          });
+          return [
+            ...shown.flatMap((row, i) => [
+              ...(gaps[i] ? [kindGap(row)] : []),
+              this.own(t, `work-${row.id}`, (its) => this.loosely(its, row, fits, width, its === t), {
+                tall: tallOf(t, row),
+                // One that failed says who's on it, which changes with no word of it in the row.
+                look: row.failure
+                  ? null
+                  : this.lookOfRow(`work-${row.id}`, [
+                      row,
+                      plainly(row, width) ?? endsWith(row, fits, width),
+                      this.clicks.says(row.id),
+                      isShown(row),
+                      isCloud(row) && [
+                        standsNow(row),
+                        underSays(row),
+                        this.cloudIn(row),
+                        width,
+                        whoIs(row.id),
+                        isNameFirst(),
+                        this.isOut(row),
+                      ],
+                    ]),
+                over: isCloud(row) ? this.cloudOver(t, row, width) : null,
+              }),
+            ]),
+            ...(more ? [this.moreRow(t, id, more)] : []),
+          ];
+        },
+        had({ id, rows }),
+      ),
     );
   }
   // One section as the folded sidebar's card has it, which is all of that card, so nothing in it folds.
@@ -958,7 +971,7 @@ export class Sections {
     });
   }
   listDay(rows) {
-    this.listed.set("activity", { id: "activity", least: MOST.activity, rows: Array(rows).fill(ROW) });
+    this.listed.set("activity", { id: "activity", least: MOST.activity, rows: Array(rows).fill(ROW), under: ROWS_END });
   }
   // Its rows, how many lines they take, how many all of them would, and how wide their words are for the bars that stand in for them.
   dayLines(t, width) {
@@ -1090,7 +1103,8 @@ export class Sections {
     asksFor("the hills folded", cx);
   }
   // A heading that folds its rows.
-  section(t, id, any, count, rows) {
+  // `had` is the room its last row has under it by itself.
+  section(t, id, any, count, rows, had = 0) {
     if (!any) return [];
     const key = `${id}.folded`,
       folded = isFolded(id);
@@ -1118,7 +1132,9 @@ export class Sections {
         tall: ROW,
       }),
       // One thing to the list, so it's one to scroll to.
-      ...t.motion.folded(`rows-${id}`, !folded, rows).map((el) => this.lay(id, `rows ${id}`, el)),
+      ...t.motion
+        .folded(`rows-${id}`, !folded, () => [...rows(), rowsEnd(id, had)])
+        .map((el) => this.lay(id, `rows ${id}`, el)),
     ];
   }
 
@@ -1137,11 +1153,12 @@ export class Sections {
           const wrong = kind === "wrong" && !entry.fixed;
           return { says: title || this.gists.title(entry), at, wrong, icon: wrong ? "failed" : null };
         });
+    // Its count is only of those that wait on you while any does.
     if (id === CLOUD.id)
-      return rows.map((row) => ({
+      return (rows.some(waitsOnYou) ? rows.filter(waitsOnYou) : rows).map((row) => ({
         says: waitsOnYou(row) ? called(row.name) : row.push && pushedSays(row.push),
         needs: waitsOnYou(row),
-        who: waitsOnYou(row) && !row.other ? { program: HARNESSES.claude, address: row.id } : null,
+        who: row.other ? null : { program: HARNESSES.claude, address: row.id },
         at: row.push?.at,
       }));
     return rows.map((row) => ({
@@ -1166,6 +1183,7 @@ export class Sections {
         dot: false,
         tip: live,
         gives,
+        all: id === CLOUD.id,
       },
     );
   }
@@ -1332,7 +1350,7 @@ export class Sections {
       .px(8)
       .relative()
       .pt(HEADING_TOP + 1)
-      .pb(HEADING_TOP)
+      .pb(HEADING_TOP - HEADING_BOTTOM)
       .child(sectionLine(t).top(0))
       .children(
         headings.map((id) =>
@@ -1351,7 +1369,7 @@ export class Sections {
             true,
             undefined,
             isFolded(id),
-          ),
+          ).mb(HEADING_BOTTOM),
         ),
       );
   }
@@ -1651,9 +1669,9 @@ export class Sections {
       };
     const report =
       entry.report &&
-      linkTo(t, `${id}-report`, "Report", "Open it in Docs", (cx) => {
+      linkTo(t, `${id}-report`, "Open in Activity", "Read the report in Activity", (cx) => {
         this.cards.goes(cx);
-        run(`tc-docs.report=${entry.id}`);
+        run(`tc-docs.activity=${entry.id}`);
       }).flex_none();
     // One answer alone has its choices as the Inbox's card does, under its kind's icon as every card here.
     const [one, another] = toldIn(entry) ?? [],

@@ -957,9 +957,7 @@ export function needs(t, view, cx) {
             )
             .when(beside && Boolean(line), (e) => e.child(onHeadline(line, headline)))
             .children(
-              [needs && !view.at.two && !view.at.wideBoard && todayLink(t, free)]
-                .filter(Boolean)
-                .map((el) => onHeadline(el, headline, TEXT)),
+              [needs && !view.at.two && todayLink(t, free)].filter(Boolean).map((el) => onHeadline(el, headline, TEXT)),
             ),
         )
         .when(!beside && Boolean(line), (e) => e.child(line))

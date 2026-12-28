@@ -8,7 +8,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { focused, layout, run } from "herdr";
+import { focused, run } from "herdr";
 import { PLACES, pressPage } from "./docs-open.js";
 import { BETWEEN, FRAME, GLYPH, pageCell } from "./folded.js";
 import { count } from "./format.js";
@@ -20,7 +20,7 @@ import { menuTall, openMenu } from "./open-menu.js";
 import { PAGES, shownPage, shownPages } from "./pages.js";
 import { SEARCH } from "./search.js";
 import { searchTip } from "./shortcut.js";
-import { DEFAULT_SIDEBAR_WIDTH, SIDEBAR, expanded, findNode, foldedTall, insideOf, rowStart } from "./sidebar.js";
+import { expanded, foldedTall, insideOf, rowStart, sidebarWidth } from "./sidebar.js";
 import { SLIDES, hush } from "./quiet.js";
 import { tellKept, toldKept } from "./tell.js";
 import { tipOn } from "./tip.js";
@@ -46,7 +46,7 @@ export function buttonPx(width) {
   return button;
 }
 
-export const sidebarWidth = () => findNode(layout(), SIDEBAR.id)?.size?.px ?? DEFAULT_SIDEBAR_WIDTH;
+export { sidebarWidth };
 // `inside` is how wide what's in the sidebar is.
 export function pagesPlace(width = sidebarWidth(), inside = insideOf(width)) {
   if (!expanded(width)) return "column";

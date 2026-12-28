@@ -11,6 +11,7 @@
 import { div, image } from "gpui-kit";
 import { lookOf, stillOf } from "./animal-moves.js";
 import { HEAD } from "./holidays.js";
+import { CELL as HILL, measured, petOf } from "./town-pets.js";
 
 // How many cells `tall` it stands, how many `low`er it lies, where a day's hat sits, as the middle of its head and how far down that starts, and how far
 // in its `back` or tail begins, up where the sign of one that needs you stands. `works` is how tall it is at work, where that's more, and one that `swims`
@@ -182,6 +183,20 @@ export function over(name, size, today) {
 
 // One in a square of `size`, in a figure's `pose` or as any of its drawings, with what it wears `today`.
 export function animal(name, pose, size, today = null) {
+  // Only the hills have these two poses. Fit their near drawing on the same baseline as the large ones.
+  if (pose === "sits" || pose === "faces") {
+    const { wide, tall } = measured(name, "near"),
+      px = size / 10;
+    return div()
+      .relative()
+      .size_full()
+      .child(
+        petOf(name, "near", pose, today, px)
+          .absolute()
+          .left((size - (wide * px) / HILL) / 2)
+          .top((size * SQUARE.feet) / SQUARE.size - (tall * px) / HILL),
+      );
+  }
   const { size: own, left, feet, wide, rows } = squareOf(name),
     px = size / own,
     high = CELL * rows + MARGIN,

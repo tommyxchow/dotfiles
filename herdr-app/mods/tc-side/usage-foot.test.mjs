@@ -70,7 +70,8 @@ async function foot({
   host.reset({
     props: { part: "foot" },
     localStorage,
-    sidebarWidth: width,
+    // Exercise the wide labels too, in a layout that lets the column reach 620.
+    layout: { children: [{ id: "sidebar", size: { px: width }, max: 620 }] },
     terminals: sessions,
     window: { visible },
     panes: sessions.map((k, i) => ({ pane: `p${i}`, tab: `t${i}`, terminal: k.address })),

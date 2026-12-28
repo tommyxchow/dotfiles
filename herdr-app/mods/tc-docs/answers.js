@@ -113,7 +113,7 @@ import { markdown } from "./shared/page.js";
 import { saysIn } from "./shared/link-says.js";
 import { deadLines } from "./shared/dead-links.js";
 import { linkTips } from "./shared/link-spots.js";
-import { softly } from "./shared/soft-marks.js";
+import { oldLabel, softly } from "./shared/soft-marks.js";
 import {
   FLOAT_GAP,
   FLOAT_WORDS,
@@ -1671,7 +1671,12 @@ export class Answers {
   // `again` has the keys of what a reload cut off (`takeUp`), which is all that goes. `then` is called in the press itself, once your words
   // are taken and it shows as sent, for the page to go on without waiting for it. Not for a copy, which you paste next.
   // `chat` is which one of that session's `again` is for (deliver.js).
-  async send(doc, cx, { only = false, just = null, field = null, again = null, then = null, chat = undefined } = {}) {
+  // `counted` has the IDs the picture's button counted. The box can take more letters without another draw.
+  async send(
+    doc,
+    cx,
+    { only = false, just = null, counted = null, field = null, again = null, then = null, chat = undefined } = {},
+  ) {
     if (this.blocked(doc) || this.pressing.has(doc.key)) return null;
     const asks = needsYou(doc, state());
     if (asks) {
@@ -1693,6 +1698,7 @@ export class Answers {
       comments = field ? [] : only || again ? unsentOn(doc) : this.comments.take(doc);
     if (field) list = list.filter(({ key }) => key === field.key);
     if (just) list = list.filter(({ key }) => just.includes(key));
+    if (counted) comments = comments.filter((c) => counted.has(c.id));
     if (again) {
       list = list.filter(({ key }) => again[key] && isSure(key));
       comments = comments.filter((c) => again[wayOf(c)] && isSure(wayOf(c)));
@@ -2269,7 +2275,7 @@ export class Answers {
         drawn,
         said.marks,
         { size: typeSize.body, line: 1.5, font: inUi, weight: named && name === "label" ? "emphasis" : null },
-        (left) => markdown(`${id}-${name}`, drawn, left).on_link_click(onLink),
+        (left, clear) => markdown(`${id}-${name}`, drawn, left, null, clear).on_link_click(onLink),
         note,
       )
         .map(
@@ -2311,7 +2317,7 @@ export class Answers {
         .text_color(given ? t.foreground : t.muted)
         .child(RECOMMENDED);
     const untag = () =>
-      div().flex_none().mt(2).text_size(typeSize.ui).line_through().text_color(t.muted).child(RECOMMENDED);
+      oldLabel(t, `${id}-was-tag`, RECOMMENDED).flex_none().mt(2).text_size(typeSize.ui).text_color(t.muted);
     // It comes right after the choice's name, or goes below a name it won't fit beside.
     const tagged = option.recommended && (!(on && answer.sent) || leaves || Boolean(hit)),
       untagged = !tagged && moved?.advice === "gone",
@@ -2617,12 +2623,13 @@ export class Answers {
   sendOver(t, doc, writes = false, just = () => null) {
     const to = sendsTo(doc),
       who = called(to.name, to.address),
-      comments = this.comments.waiting(doc).length,
+      waiting = this.comments.waiting(doc),
+      comments = waiting.length,
       may = just(),
-      picks = this.asking(doc) ? this.waiting(doc).filter(({ key }) => !may || may.includes(key)).length : 0,
+      picks = this.asking(doc) ? this.waiting(doc).filter(({ key }) => !may || may.includes(key)) : [],
       sending = this.blocked(doc),
       ready = !sending && comments > 0;
-    const what = [comments && count(comments, "comment"), picks && count(picks, "answer")]
+    const what = [comments && count(comments, "comment"), picks.length && count(picks.length, "answer")]
         .filter(Boolean)
         .join(" and "),
       verb = to.address ? "Send" : "Copy",
@@ -2631,7 +2638,13 @@ export class Answers {
       late = done && waitsThere(this.told),
       slow = done && isSlow(this.told);
     const says = sending ? "Sending…" : done ? (this.told.to.address ? "Sent" : "Copied") : label,
-      press = (cx) => cx.spawn((cx) => this.send(doc, cx, { just: just() }));
+      press = (cx) =>
+        cx.spawn((cx) => {
+          // A later pick can't join a button that didn't count it. Setting one aside can still take it out.
+          const now = just();
+          const allowed = may ? picks.map(({ key }) => key).filter((key) => !now || now.includes(key)) : now;
+          return this.send(doc, cx, { just: allowed, counted: new Set(waiting.map((c) => c.id)) });
+        });
     return (
       ready && writes
         ? textButton("zoomed-send", says, t, press, null, false, false, floatCorner(t)).px(0).justify_center()

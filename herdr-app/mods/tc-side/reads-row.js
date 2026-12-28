@@ -7,7 +7,7 @@ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { run } from "herdr";
 import { toldKept } from "./shared/tell.js";
 import { SECTION_ICONS } from "./section-icons.js";
-import { GAP, HEADING_BOTTOM, HEADING_TOP, LINE_PX, SECTION_END, heading, line } from "./parts.js";
+import { GAP, HEADING_BOTTOM, LINE_PX, ROWS_END, SECTION_END, heading, line, rowsEnd } from "./parts.js";
 import { READS } from "./shared/docs-page.js";
 import { textButton } from "./shared/buttons.js";
 import { docCard } from "./shared/inbox-cards.js";
@@ -72,6 +72,10 @@ export class ReadsRow {
     const { laid } = inbox;
     this.laid = inbox.laid = [];
     this.rows = !inbox.narrow && (this.open || this.folding) ? this.docs.map((doc) => this.row(t, doc)) : [];
+    if (this.rows.length) {
+      inbox.heights.set("reads-end", ROWS_END);
+      this.rows.push(inbox.lay("reads-end", rowsEnd("reads")));
+    }
     inbox.laid = laid;
   }
   // One waved off with the pointer elsewhere, from its menu or by the keyboard, keeps its place and its Undo until then.
@@ -79,13 +83,8 @@ export class ReadsRow {
     this.stays = since + UNDO_MS;
     cx?.timer.after(this.stays - Date.now(), (cx) => cx.notify());
   }
-  // Like Decided, it stays on the next line while its rows fold underneath it (`overLine` in inbox.js).
-  get over() {
-    const { rows, over } = this.inbox.past;
-    return rows ? 0 : over;
-  }
   least() {
-    return this.over + ROW + HEADING_BOTTOM + UNDER;
+    return ROW + HEADING_BOTTOM + UNDER;
   }
   // How much of the Inbox's height it takes.
   tall() {
@@ -119,7 +118,6 @@ export class ReadsRow {
             count: this.docs.length,
           })
             .mx(8)
-            .mt(this.over)
             .mb(HEADING_BOTTOM)
             // Closed, which docs they are. In the row a title read as a line of its own beside the others.
             .map(tipOn(t, "section-reads", open ? SAYS : { title: SAYS, under: this.docs.map(({ title }) => title) })),
@@ -148,12 +146,11 @@ export class ReadsRow {
   // In the folded sidebar's card, at its end, where nothing folds.
   inCard(t) {
     if (!this.docs.length) return [];
-    const top = heading(t, "reads", TITLE, { label: t.muted, icon: SECTION_ICONS.reads })
-      .mt(HEADING_TOP)
+    const top = heading(t, "reads", TITLE, { label: t.muted, icon: SECTION_ICONS.reads, count: this.docs.length })
       .mb(HEADING_BOTTOM)
       .map(tipOn(t, "section-reads", SAYS));
     return [
-      this.inbox.lay("reads-heading", top, { margin: HEADING_TOP + HEADING_BOTTOM, past: true }),
+      this.inbox.lay("reads-heading", top, { margin: HEADING_BOTTOM, past: true }),
       ...this.docs.map((doc) => this.row(t, doc)),
     ];
   }

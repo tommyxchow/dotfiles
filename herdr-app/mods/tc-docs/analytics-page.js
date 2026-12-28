@@ -40,6 +40,7 @@ import {
 import { effortDrawn, effortIn, effortSays } from "./analytics-effort.js";
 import { modelsDrawn } from "./analytics-models.js";
 import { iconButton, switchPx, switcher, textButton } from "./shared/buttons.js";
+import { earlier } from "./shared/carry-on.js";
 import { onLog, slotsIn } from "./shared/chart-math.js";
 import {
   Pointed,
@@ -114,7 +115,9 @@ const once = (span, key, make) => {
 
 export class AnalyticsPage {
   constructor() {
-    this.spans = new Map(); // "week" and "month", each what its file had, once it's read.
+    // Keep the charts up through a reload, but read both files again, including ones written during the reload.
+    const last = earlier("analytics", this).findLast((page) => page.spans.size);
+    this.spans = new Map([...(last?.spans ?? [])].filter(([, span]) => span.v === VERSION));
     this.texts = new Map();
     this.period = SPANS.find((id) => id === localStorage.getItem("analytics.period")) ?? "week";
     this.split = localStorage.getItem("analytics.split") === "project" ? "project" : "who";

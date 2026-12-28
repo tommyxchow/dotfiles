@@ -31,8 +31,9 @@ export class Row extends View {
   init({ own }) {
     this.own = own;
     this.motion = own.motion = new Motion();
-    this.motion.own = own;
-  } // Which is how a card knows its row's view.
+    this.motion.own = own; // Which is how a card knows its row's view.
+    if (own.inside) Object.assign(this.motion, { rows: own.inside });
+  }
   render(cx) {
     if (!this.own.list) return div(); // Made ahead, and nothing to show yet.
     Object.assign(this.own, { drawn: true, shown: this.own.told });
@@ -135,7 +136,17 @@ export class RowViews {
     if (checking()) return;
     if (was) this.ids = [...was.ids];
     if (was || (name && takeOver(`rows of ${name}`, this, ["ids"]))) this.carried = Date.now();
-    for (const id of [...this.keeps, ...this.ids]) if (!this.views.has(id)) this.make(cx, id, {});
+    for (const id of new Set([...this.keeps, ...this.ids])) {
+      if (!this.views.has(id)) this.make(cx, id, {});
+      // A section's own list can also run out of its first draw halfway down a long page.
+      const inside = was?.views?.get(id)?.motion?.rows;
+      if (inside?.ids.length) {
+        // In Herdr the new row's init can still be ahead of it, so it has no motion yet.
+        const own = this.views.get(id);
+        const rows = own.motion ? rowsIn(own.motion) : (own.inside = new RowViews());
+        rows.ahead(cx, null, inside);
+      }
+    }
   }
   make(cx, id, now) {
     const own = { ...now, id, told: now, kept: this.keeps.has(id) };
@@ -217,9 +228,11 @@ export class RowViews {
   // For while nobody sees the view: what a row drew last is old by the time it's back. Herdr shows that drawing again unless the row's view
   // itself was told to draw, so each kept one is, once, and its first draw back has what's true by then. The others see to it in `row`,
   // since a long list would draw them all at once.
-  away(cx) {
-    for (const [id, own] of this.views) {
-      if (!own.drawn || own.old) continue;
+  /** @param {Iterable<string>} [ids] */
+  away(cx, ids = this.views.keys()) {
+    for (const id of ids) {
+      const own = this.views.get(id);
+      if (!own?.drawn || own.old) continue;
       own.old = true;
       own.motion?.rows?.away(cx);
       if (own.kept) cx.notify(own.entity);

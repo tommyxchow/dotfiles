@@ -64,6 +64,29 @@ const waited = (page) => {
   };
 };
 
+test("a narrower board tells its arrows when the new last column comes into sight", async () => {
+  const page = await mod([want(1, "next"), want(2, "working"), want(3, "needs-you"), want(4, "answered")]),
+    { strip } = page.it.board;
+  page.draw();
+  strip.step(1, page.cx);
+  strip.moving = null;
+  const dim = style(page.at("board-right"), "text_color");
+  assert.ok(strip.atEnd);
+  page.docs.width = 700;
+  page.draw();
+  assert.notEqual(style(page.at("board-right"), "text_color"), dim);
+  const told = [];
+  strip.views = new Map([
+    ["board-strip", { entity: "strip" }],
+    ["board-arrows", { entity: "arrows" }],
+  ]);
+  strip.step(1, { ...page.cx, notify: (id) => told.push(id) });
+  assert.ok(strip.atEnd);
+  assert.ok(told.includes("arrows"));
+  strip.moving = null;
+  assert.equal(style(page.at("board-right"), "text_color"), dim);
+});
+
 test("a column is never too narrow to read nor wider than its words need, and the next one shows a little", () => {
   assert.deepEqual(columnsIn(1100, 40, 3), { fits: true, whole: 3, each: MOST }, "three have no reason to be wider");
   for (const [room, beyond] of [
@@ -604,12 +627,12 @@ test("Search brings the card into the visible part of a column taller than Home"
       Array.from({ length: 369 }, (_, i) => want(i + 1, i < 111 ? "next" : "live", 2 * HOUR + i * 1000)),
       { width: 790, height: 375 },
     ),
-    { board, rings, overBoard } = page.it,
+    { board, rings } = page.it,
     scroll = board.scrollOf("requests-finished"),
     quick = { ...page.cx, sleep: async () => {} };
   page.draw();
   Object.assign(scroll, { viewport: 600, content: 20000 });
-  overBoard.set("agents", 900);
+  page.it.requestsTop = () => rings.at.top + 900 + rings.at.gap;
   const went = [];
   page.it.openAsk(142, { ...quick, spawn: (fn) => void fn(quick) }, { goes: async (_scroll, y) => went.push(y) });
   page.draw();
@@ -1521,7 +1544,7 @@ test("every column that shows has its cards, one that peeks and one that opens b
   page.draw();
   assert.deepEqual([page.it.board.strip.at, page.it.board.strip.whole], [0, 3]);
   const { strip, lies } = page.it.board;
-  assert.ok(1500 - lies.left - 3 * strip.pitch >= 100, "the peek has room for the Finished heading");
+  assert.ok(lies.room - 3 * strip.pitch >= 124, "the peek has room for the Finished heading");
   assert.deepEqual(cards(page, "finished"), ["asked-4"], "only its edge shows");
   const one = await mod([want(2, "working")]);
   one.click("asked-2");
@@ -1530,7 +1553,30 @@ test("every column that shows has its cards, one that peeks and one that opens b
   assert.deepEqual(cards(one, "needs-you"), ["asked-3"]);
 });
 
-test("a wide Board keeps three columns and a peek when more arrive beside an open card", async () => {
+test("only a focused board takes left and right, leaving the page keys and typing alone", async () => {
+  const page = await mod([want(1, "next"), want(2, "working"), want(3, "needs-you"), want(4, "answered")]);
+  const { docs, cx } = page,
+    { strip } = page.it.board;
+  let taken = 0;
+  cx.stop_propagation = () => taken++;
+  const key = (keystroke) => docs.key({ key: keystroke, keystroke }, cx);
+  page.draw();
+  docs.handle.is_focused = () => true;
+  key("right");
+  assert.equal(strip.at, 1);
+  for (const press of ["right", "down", "pageup"]) key(press);
+  docs.handle.is_focused = () => false;
+  key("left");
+  assert.equal(strip.at, 1);
+  docs.handle.is_focused = () => true;
+  key("left");
+  assert.equal(strip.at, 0);
+  page.click("asked-as-list");
+  key("right");
+  assert.equal(taken, 2);
+});
+
+test("an open card keeps its width when more columns arrive and three fit again when it closes", async () => {
   const page = await mod([want(1, "next")], { width: 1920 }),
     { strip } = page.it.board;
   page.click("asked-1");
@@ -1539,9 +1585,23 @@ test("a wide Board keeps three columns and a peek when more arrive beside an ope
   page.held.list = [want(1, "next"), want(2, "working"), want(3, "needs-you"), want(4, "answered")];
   page.draw();
   assert.equal(strip.pitch, pitch);
+  assert.equal(strip.whole, 2);
+  assert.ok(page.it.board.lies.room - 2 * pitch >= 36);
+  page.click("asked-1");
+  page.draw();
   assert.equal(strip.whole, 3);
-  assert.ok(3 * pitch - GAP >= page.it.board.lies.room - 2, "the first three fill the available width");
+  assert.ok(page.it.board.lies.room - 3 * strip.pitch >= 124);
   assert.deepEqual(cards(page, "finished"), ["asked-4"]);
+});
+
+test("an empty board has no ring from a previous Working lane", async () => {
+  const page = await mod([want(1, "working")]);
+  page.draw();
+  const spots = () => page.it.rings.spots.get("asked")?.(0) ?? [];
+  assert.equal(spots().length, 1);
+  page.held.list = [];
+  page.draw();
+  assert.equal(spots().length, 0);
 });
 
 test("a card that left the board while it was open has no say in how wide the columns are", async () => {

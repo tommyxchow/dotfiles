@@ -320,7 +320,7 @@ export const switchPx = (labels) => 2 * TRACK + labels.reduce((sum, label) => su
 // The picked one has a chip, and a press sends it to the next one like a real switch: it slides there as wide as that one is,
 // turns around when another is pressed on the way, and the words it passes over light up only where it is. So the words are there
 // twice, and the lit ones show through a window that moves with the chip while they stand still. A key or a command changes it at once.
-export function switcher(name, choices, picked, t, onPick, outline = null) {
+export function switcher(name, choices, picked, t, onPick) {
   const { corner, picked: fill } = lookOf(t),
     tall = ROW - 2 * TRACK,
     widths = choices.map(choicePx),
@@ -363,13 +363,7 @@ export function switcher(name, choices, picked, t, onPick, outline = null) {
       h_flex()
         .relative()
         .h(tall)
-        .when(at >= 0, (e) =>
-          e.child(
-            chip("chip")
-              .bg(fill)
-              .when(Boolean(outline), (el) => el.border_1().border_color(outline)),
-          ),
-        )
+        .when(at >= 0, (e) => e.child(chip("chip").bg(fill)))
         .children(
           choices.map((choice, i) =>
             div()

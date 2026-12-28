@@ -3,13 +3,15 @@
 // place (woven.js), in a narrow pane as in a wide one, and the margin only names what the marks can't say, like "Moved up". was.js works out what
 // changed, and shared/soft-marks.js draws the marks.
 
+import { fewOf } from "./shared/format.js";
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { textPx } from "./shared/lines.js";
 import { ICON, lookOf, typeSize, textStyle } from "./shared/look.js";
-import { codeOf, literal, plain } from "./shared/markdown.js";
+import { codeOf, literal, overSpans, plain } from "./shared/markdown.js";
 import { foldArrow } from "./shared/motion.js";
 import { HANG, drawPiece, spaceAround } from "./shared/page.js";
+import { oldLabel } from "./shared/soft-marks.js";
 import { curly } from "./shared/quotes.js";
 import { shownLetter } from "./shared/decision.js";
 import { tipOn } from "./shared/tip.js";
@@ -130,15 +132,22 @@ const aroundBox =
       .rounded(6)
       .bg(look.wet && look.strong ? look.strong : look.fill);
 // The old words among the new ones as marks with no color, so they're found too, and `page` can go over them.
-export const goneMarks = (olds = []) => olds.map(([from, to]) => [from, to, EMPTY, { fill: EMPTY, isGone: true }]);
+export const goneMarks = (olds = [], quote = null) =>
+  olds.map(([from, to]) => [
+    from,
+    to,
+    EMPTY,
+    { fill: EMPTY, isGone: true, quoted: quote && quote.start < to && quote.end > from },
+  ]);
 const VEIL = 0.42;
 // What goes over a mark: the page's own color over words that are gone, which quiets them.
-export const overMarks = (page) => (look) => (look.isGone ? (el) => el.bg(page).opacity(VEIL) : null);
+export const overMarks =
+  (page, veil = VEIL) =>
+  (look) =>
+    look.isGone ? (el) => el.bg(page).opacity(veil) : null;
 
 // ---- the margin
 
-// A line through a sign by itself would hide which one it was.
-const struck = (el, words) => el.when(/[\p{L}\p{N}]/u.test(words), (e) => e.line_through());
 const inMargin = (el, room, inset = 0) =>
   el
     .absolute()
@@ -219,15 +228,31 @@ export const cameFrom = (was, i) => {
 const GONE = 0.62; // How much of the page's own strength it has: 4.5:1 for its words in both looks.
 const isHead = ({ kind }) => kind === "h2" || kind === "h3";
 const crossedAs = new WeakMap();
+// crossedLine removes an author's strikes outside code before wrapping each passage. Count only
+// those pairs, so a literal `~~` inside the passage never ends it.
+const removed = (kind, text) => {
+  const hidden = overSpans(text, (code) => " ".repeat(code.length));
+  const olds = [...hidden.matchAll(/~~[\s\S]*?~~/g)].map(({ index, 0: all }) => [index + 2, index + all.length - 2]);
+  const marks = goneMarks(olds);
+  // Herdr draws a list's number before its words. Its own short line belongs to the same passage.
+  if (kind === "text") {
+    const numbered = shown(text).filter(({ mark, words }) => mark === "1" && words.length);
+    for (const { words, number } of numbered) {
+      const mark = marks.find(([from, to]) => words[0].from >= from && words[0].from < to);
+      if (mark) mark[3].numberWidth = String(number).length * 9 + 4;
+    }
+  }
+  return { kind, text, marks };
+};
 // The pieces as they were, crossed out.
 const struckPieces = (gone) => {
   let its = crossedAs.get(gone);
   if (!its) {
     its = gone.map((piece) =>
       piece.kind === "text"
-        ? { kind: "text", text: crossedText(piece.text) }
+        ? removed("text", crossedText(piece.text))
         : piece.kind === "table"
-          ? { kind: "table", text: crossedTable(piece.text) }
+          ? removed("table", crossedTable(piece.text))
           : { ...piece },
     );
     crossedAs.set(gone, its);
@@ -324,15 +349,15 @@ export function gonePart(t, id, gone, across, more = {}) {
       {
         onLink: () => {},
         picture: () => ({}),
-        crossed: isHead(piece),
+        crossed: GONE,
         onSelect: onSelect && ((found, cx) => onSelect(i, found, cx)),
-        code: piece.kind === "code" ? { gone: { lines: linesAt(piece.text), veil: false } } : null,
-        was: numbersOf(t, piece),
-        marks: numberMarks(piece),
+        code: piece.kind === "code" ? { gone: { lines: linesAt(piece.text) } } : null,
+        was: Object.assign(() => [], { over: overMarks(t.background, 1 - GONE) }),
+        marks: piece.marks,
       },
     );
   };
-  const rows = () => [v_flex().id(`${id}-as-it-was`).w_full().opacity(GONE).children(pieces.map(one))];
+  const rows = () => [v_flex().id(`${id}-as-it-was`).w_full().children(pieces.map(one))];
   return v_flex()
     .id(`${id}-gone`)
     .relative()
@@ -378,7 +403,12 @@ function foldRow(t, id, gone, column, { open, press }) {
         .child(foldArrow(t, `${id}-arrow`, open).text_color(t.dim))
         // Open, its first words stand right under it.
         .child(
-          (open ? div().child("Hide") : struck(div(), text).child(curly(text)))
+          (open
+            ? div().child("Hide")
+            : /[\p{L}\p{N}]/u.test(text)
+              ? oldLabel(t, `${id}-summary`, curly(text))
+              : div().child(curly(text))
+          )
             .min_w(0)
             .truncate()
             .text_color(open ? t.dim : (look.faint ?? t.dim)),
@@ -403,41 +433,8 @@ const goneImage = (t, id, { text, alt = null }, column) =>
     .h(IMAGE_ROW)
     .gap(8)
     .text_size(typeSize.lead)
-    .child(svg("mods/tc-docs/image.svg").size(ICON).flex_none().text_color(t.foreground))
-    .child(
-      div()
-        .min_w(0)
-        .truncate()
-        .line_through()
-        .child(curly(alt ?? (plain(text) || "Picture"))),
-    );
-// The number of an item is Herdr's own to draw, so the line through it is ours: over each, right before where its words start.
-const NUMBER = { wide: 9, apart: 8 };
-const numberMarks = ({ kind, text }) =>
-  kind === "text"
-    ? shown(text).flatMap(({ mark, number, words }) =>
-        mark === "1" && words.length
-          ? [[words[0].from, words[0].from, EMPTY, { fill: EMPTY, number, at: () => div() }]]
-          : [],
-      )
-    : [];
-const numbersOf = (t, piece) =>
-  numberMarks(piece).length
-    ? (boxes) =>
-        (boxes ?? []).flatMap(({ x, y, height, look }) => {
-          if (look.number === undefined || !x) return [];
-          const wide = String(look.number).length * NUMBER.wide + 4;
-          return [
-            div()
-              .absolute()
-              .left(x - NUMBER.apart - wide)
-              .top(y + Math.round(height / 2))
-              .w(wide)
-              .h(1)
-              .bg(t.foreground),
-          ];
-        })
-    : null;
+    .child(svg("mods/tc-docs/image.svg").size(ICON).flex_none().text_color(t.foreground).opacity(GONE))
+    .child(oldLabel(t, `${id}-picture`, curly(alt ?? (plain(text) || "Picture")), GONE).min_w(0));
 
 // A doc that's mostly new, by its headings, in Markdown: which are new, which are gone and which say what they did, since marks on nearly all
 // of it would say nothing. `link(i)` is a link to one. The words are left out where it has no headings.
@@ -456,8 +453,9 @@ export function headsIn(blocks, was, link) {
   return Object.entries(parts)
     .filter(([, names]) => names.length)
     .map(([what, names]) => {
-      const more = names.length - NAMED;
-      return `${what}: ${names.slice(0, NAMED).join(", ")}${more > 0 ? ` and ${more} more` : ""}.`;
+      const few = fewOf(names, NAMED),
+        more = names.length - few.length;
+      return `${what}: ${few.join(", ")}${more > 0 ? ` and ${more} more` : ""}.`;
     })
     .join(" ");
 }

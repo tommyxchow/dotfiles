@@ -6,7 +6,7 @@ argument-hint: "[YYYY-MM-DD | recap YYYY-MM-DD | look back]"
 
 # Retro
 
-You read one day of work at once, so the same friction stops repeating across days, and you write what should change. You run in a session of your own so the day's transcripts never fill HQ's context. You propose and never edit: no instruction file, skill, code, board, or memory changes, and no commits. There are two exceptions: the dictation tool's word list, in step 9, and the day in Activity, which your last step corrects and recaps. HQ acts on your doc: it sends your cuts and small fixes to a worker, and the user's taste decides the real choices.
+You read one day of work at once, so the same friction stops repeating across days, and you write what should change. You run in a session of your own so the day's transcripts never fill HQ's context. You propose and never edit: no instruction file, skill, code, board, or memory changes, and no commits. There are two exceptions: the dictation tool's word list, in step 9, and the day in Activity, which your last step corrects and recaps. HQ acts on your doc.
 
 When the argument is `look back`, do only that section, at the end. With `recap <date>`, do only "The day in Activity" for that day and write no doc. Otherwise the day is the one the argument names, or else the one `node <this skill's folder>/day.mjs due` prints, or else today. When it prints `recap` or `quiet` after the date, that day needs only its recap too. **It runs from 5am to 5am**, so work after midnight belongs to the day it began and is never counted twice; transcripts store UTC timestamps, so convert the window before you grep, which `day.mjs` does for you and prints at the top.
 
@@ -14,16 +14,16 @@ When the argument is `look back`, do only that section, at the end. With `recap 
 
 Collect the evidence with commands, never by reading a transcript whole. Claude Code keeps each session as JSONL at `~/.claude/projects/<project>/<session id>.jsonl` and a subagent's under `<session id>/subagents/`, and a named session is found by `rg -l '"customTitle":"<title>"'` or its `agent-name` line.
 
-1. **The day's log** comes from the command `day.mjs` prints at its top: what shipped, what the user decided, what went wrong, and what was left to read, each with its story and whose it was. Read it first, so the retro follows what mattered that day and goes to a transcript only for the cause. Something it lacks is a gap in the log, not proof that nothing happened.
+1. **The day's log** comes from the command `day.mjs` prints at its top: what shipped, what the user decided, what went wrong, and what was left to read, each with its story and whose it was. Read it first, and go to a transcript only for the cause. Something it lacks is a gap in the log, not proof that nothing happened.
 2. **`node <this skill's folder>/day.mjs [date]`** prints the digest the rest of this skill works from, under its own headings, with a `session:line` pointer on each item. Two sections overcount: a late worker finish is only one HQ's wait likely missed, and a fix of a change from the 48 hours before counts even when it only touched a recent line, so read a row's two commits before calling one shipped broken. Its Stories part comes from Activity's timelines: say in the doc what went another round and the cause, and check each old open request against what was built before you call it missing or late.
-3. **`token-spend today`** (or `token-spend 1` run on that day) for dollars by session and model. For a past date, read `day.mjs`'s token column instead and say so. It counts from midnight, so name that in the doc when it matters. Then **`activity times [date]`** for how long the day's shipped things took, where that time went, and what one usually cost. It counts only what the log can prove, and says from how many.
+3. **`token-spend today`** (or `token-spend 1` run on that day) for dollars by session and model. For a past date, read `day.mjs`'s token column instead. `token-spend` counts from midnight. Then **`activity times [date]`** for how long the day's shipped things took, where that time went, and what one usually cost. It counts only what the log can prove, and says from how many.
 4. **`node <this skill's folder>/overkill.mjs [date]`** for what the day overdid, each number beside the line past which it's overkill, and whether earlier cuts held. Then **`better.mjs again [date]`** there lists the ten pairs likeliest to be a finished one back: mark each real one with `activity ask <new> --again <old>`. A next step isn't.
 5. **HQ's board**, `~/.local/state/hq/board.md`: its Needs you and Parked lines, so nothing is proposed twice. **The queues**: the newest `Retro *.md` in `~/docs/retro/` from the last few days, any plan file a close names, and open follow-ups in the saved notes, `~/.claude/projects/*/memory/MEMORY.md` for HQ's folder and each repo the day touched.
 6. **Review comments and tester replies** on the day's PRs, when it had any (`gh pr view <number> --json reviews,comments`, plus the PR's inline comments through `gh api`).
 7. **The last seven days'** picks, in `Retro *.md`.
 8. **What the user asked for.** This prints each message typed into a session with its line, on every transcript HQ had that day and any other session the user worked in directly: `jq -r 'select((.origin // .attachment.origin).kind=="human") | "\(input_line_number) \(.timestamp) \(.message.content // .attachment.prompt | if type=="string" then . else map(.text // empty) | join(" ") end | gsub("\\s+"; " "))"' <file>`. A worker's brief carries the same tag, so skip those. The digest's corrections only catch a message that opens with one, so read these for the rest.
-9. **Words the dictation tool got wrong**, on a machine that has one, when anything was dictated that day. Read the day's dictated messages in the tool's own history and add each misheard word to its word list, with the spelling it came out as. Add one that came out wrong twice in the past week, or that the user pointed out, and only when it's clear what they meant. When the misheard spelling is an ordinary word they also say, leave it out and name it in the doc, since adding it would rewrite the ordinary word too. With Hex, that's `hex history --since <day> --limit 10000 --json`, `hex vocabulary list`, and `hex vocabulary add`; try each new word with `hex transcribe` on a clip made by macOS `say -o`, beside an ordinary sentence, and take out one that does nothing or rewrites the sentence.
-10. **The Herdr window, pressed at random**, on a Windows PC with the dotfiles checkout, when a panel changed that day: `node <the dotfiles checkout>/herdr-app/presses.mjs`, then `node <the dotfiles checkout>/herdr-app/stress.mjs --installs`, in the background, about four minutes together. The short run before each push misses what only many presses find, and nothing before a push looks at what an install leaves in memory. An error either one finds is a red flag, with the seed it prints.
+9. **Words the dictation tool got wrong**, on a machine that has one, when anything was dictated that day. Read the day's dictated messages in the tool's own history and add each misheard word to its word list, with the spelling it came out as. Add one that came out wrong twice in the past week, or that the user pointed out, and only when it's clear what they meant. Leave out a misheard spelling that's an ordinary word they also say, since that would be rewritten too, and name it in the doc. With Hex, that's `hex history --since <day> --limit 10000 --json`, `hex vocabulary list`, and `hex vocabulary add`; try each new word with `hex transcribe` on a clip made by macOS `say -o`, beside an ordinary sentence, and take out one that does nothing or rewrites the sentence.
+10. **The Herdr window, pressed at random**, on a Windows PC with the dotfiles checkout, when a panel changed that day: `node <the dotfiles checkout>/herdr-app/presses.mjs`, then `node <the dotfiles checkout>/herdr-app/stress.mjs --installs`, in the background, about four minutes together. The short run before each push misses what these find. An error either one finds is a red flag, with the seed it prints.
 
 Drill into a Claude Code pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1-600`, or a short script. Hand anything that would print more than a few dozen lines to the `lookup` agent with the exact question and file, and take back its answer, not the text.
 
@@ -87,20 +87,20 @@ Mark every pick with one of three routes, so HQ never has to judge it again:
 
 ## Write
 
-Write one doc, `~/docs/retro/Retro <YYYY-MM-DD>.md`. A second run the same day rewrites it rather than adding a second file. Write it for the user skimming it in a minute: plain sentences, one name per thing, and no quote longer than a line. **A `session:line` pointer never goes in the parts the user reads**, since it looks like a broken link: say when it happened instead, like "at 11:39am". The ones the next session needs go in one list at the very end, as the shape shows. A quiet day says so in one line under the summary and skips the empty sections.
+Write one doc, `~/docs/retro/Retro <YYYY-MM-DD>.md`, and rewrite it on a second run. **It's the retro's notes**: a decision reaches the user through HQ and the Inbox, and what the day was is the recap's to tell, so the doc does neither. They can still open it, so write plain sentences, one name per thing, and no quote longer than a line. **A `session:line` pointer goes only in the list at the very end**, since it looks like a broken link: elsewhere say when it happened, like "at 11:39am". A quiet day says so in one line under the summary and skips the empty sections.
 
-Also keep the trend: one line per day in `~/.local/state/retro/trend.md` with the date, the corrections (the user saying a result was wrong), the catches (a guard, review, or check that stopped a miss), `look: we 9, user 2` for the look flaws each found first (the first number should rise and the second fall), and what `activity times` prints. A rerun replaces that day's line. Write it from the digest's counts as soon as that's in, and correct it once you have judged the day. On a Friday, show the week's lines under the summary. A Scorecard section follows the summary: the true sentence `better.mjs` opens with, then one line per change or rule on trial, saying whether it helped. On a Friday it ends with the week's lessons to read, from `better.mjs lessons [date]`, by topic and eight at most.
+Also keep the trend: one line per day in `~/.local/state/retro/trend.md` with the date, the corrections (the user saying a result was wrong), the catches (a guard, review, or check that stopped a miss), `look: we 9, user 2` for the look flaws each found first (the first number should rise and the second fall), and what `activity times` prints. A rerun replaces that day's line. Write it from the digest's counts as soon as that's in, and correct it once you have judged the day. A Scorecard section follows the summary: the true sentence `better.mjs` opens with, then one line per change or rule on trial, saying whether it helped.
 
 The shape, with the reasoning in full sentences:
 
 ```markdown
 # Retro 2026-12-06
 
-Verdict: needs you: R1 is a question.
+Verdict: good, nothing for you: with HQ
 
 **Why you have this:** HQ runs one at a busy day's end, and eleven things shipped on 12/6.
 
-Two or three sentences on the day: how many sessions and what they shipped, the worst thing that went wrong, and what it cost.
+A sentence or two on the worst thing that went wrong and what it cost.
 
 ## Scorecard
 
@@ -111,7 +111,7 @@ The sentence on how the day turned out, then a line per change on trial.
 **R1. Block a branch push from the main checkout** · `ask`
 Two workers pushed `main` from the shared checkout, at 2:10pm and 6:45pm, and either push could carry another session's commits.
 - **a (recommended):** a `PreToolUse` hook on `Bash` that blocks `git push` without a `<sha>:` refspec when the folder isn't a worktree. It is `ask` because it would also stop the user's own pushes to `main` from that checkout.
-- **b:** leave it. A push carrying an unfinished commit from another worker stays possible on any busy day.
+- **b:** leave it, and an unfinished commit can still slip out on any busy day.
 
 ## Details
 
@@ -147,7 +147,7 @@ One line each: the note, what is true now, and the commit, close, or message tha
 
 ### Dictation
 
-One line each: the word as heard and as meant, and whether it was added. Never a whole dictation.
+One line each: the word as heard and as meant, and whether it was added. Never a whole dictation. Then the day's tip in a few words, or that there was none.
 
 ### This retro
 
@@ -166,7 +166,7 @@ Picks go worst first, weighing each pattern by what it took to recover as well a
 
 ## The day in Activity
 
-For each day you cover. The page opens a day on its recap, and both are only as right as the log under it.
+For each day you cover. Its page and Today both tell the day by its recap, which is only as right as the log under it.
 
 **Make the log right before you write This retro**, which says what you corrected. Start from "Likely wrong in Activity" in the digest, then lay the day's commits and closes beside its log for something that shipped and has no entry. Change only what a commit or a close proves, and leave a doubt as it is. `--at` says when it happened, since a line without it lands on today:
 
@@ -190,9 +190,15 @@ activity summary --day 2026-12-06 --theme "Checkout became one page, and paying 
 
 A quiet day takes one or two sentences and no highlights. The command refuses what's too long or leads nowhere, and says why.
 
+## One tip, in Today
+
+Today's last part, "For you", is the one place for a day's advice to the user. Give it the one thing that would help most, or nothing on a day without a good one: a sentence they typed or dictated that was misread or took a guess, a word dictation got wrong on two or more days, a habit that cost time, something to try, or anything else as useful.
+
+It's three short lines: the moment, what to do instead, and why it helps, like: *You ended a question with "no", and it was taken as a no. End it with "right?", so nobody has to guess.* Never a grade, a count, a list, anything private from work, or a tip the docs of the last two weeks have. Write it with `activity today -`, or in your close while that has no such part.
+
 ## Close
 
-End with a short close for HQ: the doc's path, the day's theme, then the picks as one line each with their number, route, and few words, `cut` ones first and `dispatch` next, how many outdated notes the doc lists for HQ to correct, and what you couldn't read. End with the `Checks:` line the global rules ask for; this skill runs no tests, so it names what you read and what you skipped.
+End with a short close for HQ: the doc's path, the picks as one line each with their number, route, and few words, `cut` ones first and `dispatch` next, how many outdated notes it lists, and what you couldn't read. End with the `Checks:` line, naming what you read and what you skipped.
 
 ## Look back
 
@@ -204,7 +210,7 @@ Say six things, each resting on dates and commits:
 - **Which fixes held**, so nobody loosens them by accident.
 - **Which rules nobody needs now**: no retro in the stretch shows one helping, or the mistake behind it stopped for another reason. A rule that works also goes quiet, so name what makes you think it's safe to cut.
 - **What the user's taste has settled on**: preferences that held across several retros, and any that later ones reversed.
-- **What was worth learning**: at most five lessons from the stretch, one line each with a link, out of the `**Worth knowing:**` parts of `~/docs` and the closes in `~/.local/state/hq/closes-archive/`. Name the one most worth ten minutes with `learn`. It isn't a pick.
-- **What the user uses in Herdr**, on a computer where `node <the dotfiles checkout>/herdr-app/used.mjs` prints a list. Turn it into short suggestions: what's used most gets faster first, what nobody touched is dropped or made easier to find, and what's left right away may not give what they came for. Look at each part before suggesting anything, since the counts miss a glance, a keyboard shortcut and typing or scrolling in a session, and a rare thing can still matter. Name the parts and leave the numbers out, because they stay on this computer and `~/docs` is copied to GitHub. Taking something away is an `ask`. Then name one useful thing they haven't used that fits what they're doing now, with what to type, and HQ puts it under "Worth trying now" in Today.
+- **What was worth learning**: at most five of the lessons `better.mjs lessons` prints, one line each with a link. Name the one most worth ten minutes with `learn`. It isn't a pick.
+- **What the user uses in Herdr**, on a computer where `node <the dotfiles checkout>/herdr-app/used.mjs` prints a list. Turn it into short suggestions: what's used most gets faster first, what nobody touched is dropped or made easier to find, and what's left right away may not give what they came for. Look at each part before suggesting anything, since the counts miss a glance, a keyboard shortcut and typing or scrolling in a session, and a rare thing can still matter. Name the parts and leave the numbers out, because they stay on this computer and `~/docs` is copied to GitHub. Taking something away is an `ask`. Then name one useful thing they haven't used that fits what they're doing now, with what to type, for HQ to put in "For you" on a day without a tip.
 
-Write one doc, `~/docs/retro/Look back <date of the last retro it covers>.md`, in the shape above with these six as its sections and at most seven picks, worst first. It only proposes, and closes as a retro does. It isn't the setup audit: `docs/audit.md` in dotfiles checks the setup against what the harnesses and models can do now, and reads outside docs for that. This reads only our own record, and a pick that needs the outside view says "for the audit". When one does, or a notably better model shipped since the last audit, end the close by offering the audit in one line with the reason. Never start it unasked.
+Write one doc, `~/docs/retro/Look back <date of the last retro it covers>.md`, in the shape above with these six as its sections and at most seven picks, worst first. It only proposes, and closes as a retro does. It reads only our own record, so a pick that needs an outside view says "for the audit", which is `docs/audit.md` in dotfiles. When one does, or a notably better model shipped since the last audit, end the close by offering the audit in one line with the reason. Never start it unasked.

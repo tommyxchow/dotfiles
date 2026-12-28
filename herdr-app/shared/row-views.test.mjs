@@ -487,6 +487,13 @@ test("after an update a list's first draw has every row in a view of its own, ho
     assert.equal(draw(was, ["a", "b", "c"]).words, "a", "with nothing to go by it's a little at a time");
     is.ahead(cx, "agents");
     assert.deepEqual(draw(is, ["a", "b"]), { inList: 0, words: "ab" });
+    const inside = new RowViews();
+    is.views.get("a").motion.rows = inside;
+    assert.equal(draw(inside, ["one", "two", "three"]).words, "one");
+    const next = new RowViews(["a"]);
+    next.ahead(cx, null, is);
+    const list = next.views.get("a").motion.rows ?? new RowViews();
+    assert.equal(draw(list, ["one", "two", "three"]).words, "onetwothree");
     for (const run of waits.splice(0)) run(cx);
     assert.deepEqual([...is.views.keys()], ["a", "b"]);
   } finally {

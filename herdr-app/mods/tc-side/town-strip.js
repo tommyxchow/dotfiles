@@ -33,7 +33,7 @@ import { HQ_WEARS, isAnimal } from "./shared/worn.js";
 import { asksFor } from "./shared/stalls.js";
 import { SEA, groundAt } from "./town-bay.js";
 import { clearOf, placed, slot, starSlots } from "./town-alive.js";
-import { sizeAt } from "./town-pets.js";
+import { sizeAt } from "./shared/town-pets.js";
 import { AT_SEA, Roam, asks, landIn, spotsIn } from "./town-roam.js";
 import { CELL, HIGH, asideIn, carsOf, carsOut, cellsIn, fogOf, layer, mix, scene } from "./town-scene.js";
 import { skiesOf } from "./shared/sky.js";

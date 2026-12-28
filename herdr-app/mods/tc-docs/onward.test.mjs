@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, nested, find, text } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
-import { openDocs } from "../../test/open-docs.mjs";
+import { openDocs, overlay } from "../../test/open-docs.mjs";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const PLANS = "/fake/home/.claude/plans",
@@ -1200,6 +1200,116 @@ test("on the walk, Send over an enlarged picture leaves behind what you set asid
   page.sidebar();
   docs.onlyPicture = {};
   assert.equal(along(), null, "all of them");
+});
+
+const paired = DOCS.two.replace("## 20", "## Look\n\n![Before: a](old.png) ![After: b](new.png)\n\nWords.\n\n## 20");
+async function enlargePair(page) {
+  const { docs } = page;
+  docs.height = 900;
+  for (const src of ["old.png", "new.png"])
+    docs.images.set(`${key("two")}|${src}`, {
+      hash: docs.doc().hash,
+      path: `docs-images/${src}`,
+      size: { width: 2000, height: 1000 },
+    });
+  docs.enlarge(docs.doc());
+  return overlay(page);
+}
+
+test("Send on a pair excludes a skipped pick from both the button and the message", async () => {
+  const box = mailbox(),
+    page = await walk({ hc: box.hc, first: "two", docs: { two: paired }, asks: (all) => all });
+  await page.click(`choice-${page.docs.touring().ask.key}-a`);
+  await page.click("skip-question");
+  assert.equal(page.docs.touring().ask.number, "21");
+  const { docs, at } = await enlargePair(page);
+  at("zoomed-comment").handlers.on_click({}, page.cx);
+  docs.comments.input.set_value("Too dark");
+  docs.comments.input.listeners.change({}, page.cx);
+  at("comment-add").handlers.on_click({}, page.cx);
+  const send = at("zoomed-send");
+  send.handlers.on_click({}, page.cx);
+  await lands();
+  assert.equal(box.went.length, 1);
+  assert.match(box.went[0], /Too dark/);
+  assert.doesNotMatch(box.went[0], /\b20a\b/);
+  assert.equal(send.tip, "Send 1 comment to HQ");
+  assert.deepEqual(page.said("two"), [["a", false]]);
+});
+
+for (const why of ["without the page's list", "picked after the button was drawn"])
+  test(`Send on a pair leaves an answer behind ${why}`, async () => {
+    const box = mailbox(),
+      page = await walk({ hc: box.hc, first: "two", docs: { two: paired }, asks: (all) => all }),
+      choice = `choice-${page.docs.touring().ask.key}-a`,
+      late = why.startsWith("picked");
+    if (!late) await page.click(choice);
+    const { docs, at } = await enlargePair(page);
+    if (!late) delete docs.onlyPicture.pair.just;
+    at("zoomed-comment").handlers.on_click({}, page.cx);
+    docs.comments.input.set_value("More space");
+    docs.comments.input.listeners.change({}, page.cx);
+    at("comment-add").handlers.on_click({}, page.cx);
+    const send = at("zoomed-send");
+    assert.equal(send.tip, "Send 1 comment to HQ");
+    if (late) await page.click(choice);
+    send.handlers.on_click({}, page.cx);
+    await lands();
+    assert.match(box.went[0], /More space/);
+    assert.doesNotMatch(box.went[0], /\b20a\b/);
+  });
+
+test("a comment added elsewhere after the pair showed Send stays behind", async () => {
+  const box = mailbox(),
+    page = await walk({ hc: box.hc, first: "two", docs: { two: paired }, asks: (all) => all }),
+    { docs, at } = await enlargePair(page);
+  at("zoomed-comment").handlers.on_click({}, page.cx);
+  docs.comments.input.set_value("More space");
+  docs.comments.input.listeners.change({}, page.cx);
+  at("comment-add").handlers.on_click({}, page.cx);
+  const send = at("zoomed-send");
+  assert.equal(send.tip, "Send 1 comment to HQ");
+  const other = page.docs.comments,
+    doc = page.docs.doc();
+  other.open(
+    doc,
+    doc.blocks.findIndex((block) => block.text === "Words."),
+  );
+  other.input.set_value("Still writing");
+  other.input.listeners.change({}, page.cx);
+  other.add(doc);
+  send.handlers.on_click({}, page.cx);
+  await lands();
+  assert.match(box.went[0], /More space/);
+  assert.doesNotMatch(box.went[0], /Still writing/);
+  assert.deepEqual(
+    other.waiting(doc).map(({ text }) => text),
+    ["Still writing"],
+  );
+});
+
+test("sending over a pair leaves the walk on its question until the pair closes", async () => {
+  const box = mailbox(),
+    page = await walk({ hc: box.hc, first: "two", docs: { two: paired, three: DOCS.three }, asks: (all) => all }),
+    { docs, cx } = page;
+  if (page.on() !== "Two") await page.click("skip-question");
+  const [first, next] = docs.tour.left;
+  await page.click(`choice-${docs.touring().ask.key}-a`);
+  const large = await enlargePair(page);
+  await large.docs.answers.send(large.docs.doc(), cx, { just: large.docs.mayGoAlong(large.docs.doc()) });
+  await lands();
+  assert.match(box.went[0], /\b20a\b/);
+  const props = host.state.props;
+  host.state.props = {};
+  page.sidebar();
+  docs.cameAt = 0;
+  docs.passGone(cx);
+  assert.equal(docs.tour.left[0], first);
+  host.state.props = props;
+  large.docs.key({ key: "escape", keystroke: "escape" }, cx);
+  host.state.props = {};
+  docs.passGone(cx);
+  assert.equal(docs.tour.left[0], next);
 });
 
 test("the walk waits under an enlarged picture whose question was sent, and goes on once that's closed", async () => {

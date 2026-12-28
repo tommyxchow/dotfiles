@@ -21,12 +21,11 @@
 //   leave in place of its last words while that's known (shared/leave.js). By space they stay under it.
 // - The state headings are quiet, with only the count of what needs you or went wrong in color (Herdr colors the
 //   whole heading). Working folds like Idle, though it starts open, and its choice is kept as working.open. Every
-//   group folds all its rows, whatever is in them, to its name, its count and an arrow, and says who's in it on hover.
-//   Folded, Nothing new says at its right end how many in it left work partway, or by its name when they all did, like "Nothing new 2 unfinished",
-//   so two counts never read as one number. Its card says the same, and has those first.
+//   group folds all its rows, whatever is in them, to its name, its count and the animals of those it counts at its right end, and its card
+//   names everyone in it. How many in Nothing new left work partway is only on that card, which has those first.
 // - A helper has the same row, its icon under its parent's name, one step in per level,
 //   with no tree lines. One that is a plain program, like a shell, takes the name line alone.
-// - Pinned agents lead the list with no heading.
+// - Pinned agents lead the list, under a heading of their own.
 // - The folded sidebar has a count for each state in place of Herdr's icon for each agent (rail.js), and this list in a card beside it.
 // - Text, rows, corners and icons take the sizes our mods share (shared/look.js). Red and amber
 //   words are the theme's brighter ones (ansi9, ansi11), which read better in light mode, and the
@@ -73,8 +72,9 @@ import { Nods } from "./nods.js";
 import { Finished, closePx } from "./finished.js";
 import { Progress } from "./progress.js";
 import {
-  GROUP_H,
-  GROUP_TOP,
+  HEADING_BOTTOM,
+  ROWS_END,
+  rowsEnd,
   HELD,
   HOLDING,
   SHOW,
@@ -96,7 +96,7 @@ import { LEAVE, LEAVE_GAP, leaveOf, leaveWords } from "./shared/leave.js";
 import { textPx } from "./shared/lines.js";
 import { runsOn } from "./shared/model-name.js";
 import { Finishes, bead } from "./shared/finish.js";
-import { TEXT, ICON, lookOf, nested, shortCorner, textStyle } from "./shared/look.js";
+import { TEXT, ICON, LINE_HIGH, ROW, lookOf, nested, shortCorner, textStyle } from "./shared/look.js";
 import { isMany, placeOf as placeSaid, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
 import { openChange } from "./shared/open-changes.js";
@@ -104,7 +104,7 @@ import { menuTall, openMenu } from "./shared/open-menu.js";
 import { PIN, UNPIN, trade } from "./shared/row-end.js";
 import { openSession } from "./shared/session-window.js";
 import { Slides } from "./shared/slides.js";
-import { NO_FILL, foldArrow, isStill, lights, lightsWords, picked } from "./shared/motion.js";
+import { NO_FILL, foldArrow, isStill, lights, lightsWords, picked, windowTall } from "./shared/motion.js";
 import {
   agentsNow,
   cutOff,
@@ -119,14 +119,23 @@ import { failureFoot } from "./shared/failure-view.js";
 import { COLUMN, agentCard } from "./shared/agent-card.js";
 import { called } from "./shared/hq.js";
 import { appIcon } from "./shared/app-icon.js";
-import { agentIcon } from "./shared/plays.js";
-import { CardParts, HoverCards } from "./shared/hover-card.js";
+import { agentIcon, rowAnimal } from "./shared/plays.js";
+import { asleep } from "./shared/figure.js";
+import {
+  CARD_SIDE,
+  CLEAR as CARD_CLEAR,
+  CardParts,
+  HoverCards,
+  STEP,
+  WIDTH as CARD_MOST,
+} from "./shared/hover-card.js";
 import { ROW_PX, STEPS_H, endPx, isShipped, markFrom, rowEnd, rowRing, whereIn } from "./shared/steps-view.js";
 import { asksFor, partOf } from "./shared/stalls.js";
 import { staysShut } from "./shared/stays-shut.js";
 import { tipOn } from "./shared/tip.js";
 import { tell, told, toldKept } from "./shared/tell.js";
 import {
+  COUNTS_ITS_OWN,
   GROUPS,
   YOURS,
   groupOf,
@@ -328,21 +337,22 @@ function labelsFor(list, ownName) {
   return labels;
 }
 
-// How many of a folded Nothing new have work left, after its count, and how many under Working wait there still awake.
-// `CLEAR` is what keeps those words off the button after them, or the two read as one phrase.
+// How many of a folded Nothing new have work left, on its card, and how many under Working wait there still awake.
+// `CLEAR` is what keeps the words before a button off it, or the two read as one phrase.
 const UNFINISHED = "unfinished",
   WAITING = "waiting",
   CLEAR = 8,
   leftOver = (t, n, words) => h_flex().flex_none().gap(4).text_color(t.dim).child(figures(n, TEXT)).child(words);
-// How many a folded group's card names, and one line of a card's words.
+const endOf = (group) => `end ${group}`; // What the room under a group's rows is called among them.
 const SCROLLS = 150; // How long after a turn of the wheel the list may still be on its way.
-const GROUP_MOST = 8,
-  CARD_LINE = 19;
+const CARD_LEAST = 200, // How narrow the card gets, so it's about as wide from one group to the next.
+  CARD_TOP = 60, // What a card has over and under its rows, its heading too.
+  CARD_APART = 20, // Between the longest name and the marks, near enough that the eye goes straight across.
+  ROWS_CLOSE = 2; // How near the rows get where the window is short.
 
 // What a session starts, before it has done anything.
 const isNew = (k) => Boolean(k?.parent) && !k.status && !k.turn;
 const LABEL_AGAIN_MS = 5 * 60_000; // How long till a label that didn't take is tried again.
-export const wrongSign = (t) => ({ path: workState("wrong").icon, color: stateColor(t, "wrong") });
 const activity = (k) => (typeof k?.report === "string" ? k.report : (saidBy(k) ?? waitsFor(k))) || null;
 
 // "Opus 5.6 · medium · Claude Code", as its card says it too. Its picture is its animal, so the program is only here, in words.
@@ -516,9 +526,11 @@ export class AgentList {
     this.views = null; // each row's own (shared/row-views.js), set by the view
     this.finishes = new Finishes(); // which just finished
     this.slides = new Slides(); // which are on their way to another group
+    this.beside = new Map(); // The rail's list has its own width and scroll, and never slides.
     this.pointed = false; // whether the pointer is on them, also once it has rested there so long that the list goes on
     this.scrolled = -Infinity; // when the sidebar last scrolled
     this.redraw = (cx) => asksFor("what a row changed in the list", cx); // for what a row changes in the list, set by the view
+    this.onList = (press) => press(cx);
     this.still = null; // what holds the list still under the pointer (sidebar.js), set by the view
     this.seen = undefined; // When each was last looked at, by its address, from the first look on (`track`).
     this.work = null; // whose work is whose (work.js), set by the view before each draw
@@ -983,57 +995,69 @@ export class AgentList {
     return this.cards.card(id, t, row, card, { beside: true, ...how });
   }
 
-  // What a folded group holds: who, and what each says, as its row would have it.
-  groupCard(t, label, everyone) {
-    const more = everyone.length - GROUP_MOST,
-      partway = (list) => list.filter(({ left }) => left).length,
-      left = partway(everyone),
-      whole = left === everyone.length,
-      past = partway(everyone.slice(GROUP_MOST));
-    return new CardParts({
-      top: h_flex()
-        .gap(6)
-        .child(div().map(textStyle.title).child(label))
-        .when(!whole, (el) =>
-          el.child(div().text_color(t.dim).child(figures(everyone.length, TEXT))).child(div().flex_1()),
-        )
-        .when(left > 0, (el) => el.child(leftOver(t, left, UNFINISHED))),
-      body: everyone.slice(0, GROUP_MOST).map(({ k, address, program, status, name, left }) => {
-        const says = [left, this.rowSays(k, status)].filter(Boolean).join(" · ");
-        return h_flex()
-          .id(`group-${address}`)
-          .gap(GAP)
-          .items_start()
-          .child(
-            h_flex()
-              .w(ICON)
-              .h(CARD_LINE)
-              .flex_none()
-              .items_center()
-              .children([appIcon(dressedAs(program, address), ICON, t)].filter(Boolean)),
-          )
-          .child(
-            v_flex()
-              .flex_1()
-              .min_w(0)
-              .child(div().truncate().child(called(name, address)))
-              .when(Boolean(says), (el) => el.child(div().truncate().text_color(t.muted).child(says))),
-          )
-          .child(
-            h_flex()
-              .h(CARD_LINE)
-              .flex_none()
-              .items_center()
-              .child(rowEnd(t, `group-${address}`, this.endOf(k, status))),
-          );
-      }),
-      foot:
-        more > 0 &&
-        div()
-          .pl(ICON + GAP)
-          .text_color(t.dim)
-          .child(`and ${more} more${past ? `, ${past} unfinished` : ""}`),
-    });
+  // What a folded group holds: everyone in it, by name, with how each stands in one column beside them, and what one that stopped partway left.
+  // It's as wide as the longest name needs, and says all of them (Tommy, 12/28): in a short window the rows get closer first, and then it scrolls.
+  // `count` is the heading's own, and `waits` how many of them only wait, which that leaves out.
+  groupCard(t, label, everyone, { count = everyone.length, waits = 0 } = {}) {
+    const left = everyone.filter((one) => one.left).length,
+      beside = left ? { n: left, does: UNFINISHED } : waits ? { n: waits, does: WAITING } : null,
+      number = count ?? (waits ? null : everyone.length), // Where they all wait, that's the only count.
+      ends = everyone.map(({ k, status }) => this.endOf(k, status)),
+      lines = everyone.length + left,
+      room = windowTall() - 2 * CARD_CLEAR - CARD_TOP - lines * LINE_HIGH,
+      gap = Math.max(ROWS_CLOSE, Math.min(STEP, Math.floor(room / Math.max(1, everyone.length - 1)))),
+      px = (words) => textPx(words, TEXT) * 1.04,
+      names = Math.max(
+        ...everyone.flatMap(({ name, address, left }) => [called(name, address), left].filter(Boolean).map(px)),
+      ),
+      top =
+        px(label) +
+        (number === null ? 0 : 6 + figuresPx(number, TEXT)) +
+        (beside ? CARD_APART + px(`${beside.n} ${beside.does}`) : 0),
+      inner = Math.max(top, ICON + GAP + names + CARD_APART + Math.max(...ends.map(({ steps }) => endPx(steps))));
+    const content = () =>
+      new CardParts({
+        gap,
+        top: h_flex()
+          .gap(6)
+          .child(div().map(textStyle.title).child(label))
+          .when(number !== null, (el) => el.child(div().text_color(t.dim).child(figures(number, TEXT))))
+          .child(div().flex_1())
+          .when(Boolean(beside), (el) => el.child(leftOver(t, beside.n, beside.does))),
+        body: everyone.map(({ address, program, name, left, k, status }, i) =>
+          h_flex()
+            .id(`group-${address}`)
+            .gap(GAP)
+            .items_start()
+            .child(
+              h_flex()
+                .w(ICON)
+                .h(LINE_HIGH)
+                .flex_none()
+                .items_center()
+                .children([rowAnimal(t, dressedAs(program, address), this.looksOf(k, status))].filter(Boolean)),
+            )
+            .child(
+              v_flex()
+                .flex_1()
+                .min_w(0)
+                .child(div().truncate().child(called(name, address)))
+                .when(Boolean(left), (el) => el.child(div().truncate().text_color(t.muted).child(left))),
+            )
+            .child(
+              h_flex()
+                .h(LINE_HIGH)
+                .flex_none()
+                .items_center()
+                .child(rowEnd(t, `group-${address}`, ends[i])),
+            ),
+        ),
+      });
+    return {
+      content,
+      width: Math.ceil(Math.min(CARD_MOST, Math.max(CARD_LEAST, inner + 2 * CARD_SIDE))),
+      tall: CARD_TOP + lines * LINE_HIGH + (everyone.length - 1) * gap,
+    };
   }
 
   // Goes to where the question a session waits on is answered: its doc, or the Inbox over this list.
@@ -1217,7 +1241,7 @@ export class AgentList {
       state: state === "done" && work.steps && isShipped(work.steps) ? "shipped" : state,
       steps: work.steps ?? null,
       since: this.began(k?.address),
-      sleeps: this.nods.sleeps(k?.address),
+      sleeps: this.nods.sleeps(k?.address) || (state === "idle" && cutOff(k)),
       finished: (k && this.work?.finishedBy(k)) ?? null,
       born: k?.created_ms ?? 0,
     };
@@ -1307,28 +1331,23 @@ export class AgentList {
         isNameFirst(),
         isStill(),
       ],
-      [state, steps, now, this.quiet(k, state)],
+      [state, steps, now, this.quiet(k, state), state !== "working" && asleep(this.looksOf(k, a.status))],
       [k?.parent && this.git[k.cwd], this.rowSays(k, a.status), goalOf(k), modelLine(k), this.needsYou(k, a.status)],
       a.status === "idle" && this.unfinished(k),
     ]);
   }
-  row(t, a, { name, detail, tab }, members, now, byPriority, folded, forced, ring = true) {
+  row(t, a, { name, detail, tab }, members, now, byPriority, folded, forced, list = t) {
     const toggle = (_e, cx) => {
       cx.stop_propagation();
       saveHelperChoices({ ...helperChoices(), [a.address]: !folded });
-      t.motion.fold(`helpers-${a.address}`, folded, cx);
-      asksFor("helpers folded", cx);
+      // The button is in the parent's view. Its helpers and the fold around them belong to the list.
+      this.onList((cx) => list.motion.fold(`helpers-${a.address}`, folded, cx));
     };
     const { machine, indent, room } = this.roomIn(a);
     const lead = this.isHq(a),
       look = lookOf(t);
     const its = dressedAs(a.program, a.address),
-      pic = agentIcon(
-        t,
-        its,
-        this.looksOf(this.byAddr.get(a.address), a.status),
-        this.cards.moving(`agent-${a.address}`),
-      );
+      pic = rowAnimal(t, its, this.looksOf(this.byAddr.get(a.address), a.status), this.cards, `agent-${a.address}`);
     const full = byPriority || a.pinned || lead;
     const k = this.byAddr.get(a.address);
     const {
@@ -1468,7 +1487,7 @@ export class AgentList {
           // The fold sits beside the name, so the free width comes after it.
           .when(members.length > 0, (el) => el.child(div().flex_1()))
           .when(!lead, (el) => el.child(h_flex().id(`pin-slot-${a.address}`).w(PIN_PX).flex_none().child(pin())))
-          .child(this.stands(t, k, a.status, { ring })),
+          .child(this.stands(t, k, a.status, { ring: t === list })),
       )
       // One with nothing to say for a moment keeps the line, so what's under it stays where it is.
       .when(Boolean(status) || lined, (el) =>
@@ -1707,39 +1726,14 @@ export class AgentList {
       .join("|");
   }
 
-  // What one comes to for a heading it's folded under (shared/folded-says.js).
-  // `icon` is the sign of one that went wrong, where no heading says so. Those that only wait are at work while nobody else is.
-  worthIn(all, icon = null) {
-    const busy = all.some(({ status }) => status === "working") ? "working" : "waiting";
-    return all.map((one) => this.worthOf(one, icon, busy));
-  }
-  worthOf({ address, program, status, name }, icon, busy) {
-    return {
-      says: status === "idle" ? null : namesOf(name, address).lead, // With nothing new, there's nothing to open it for.
-      needs: status === "blocked",
-      wrong: status === "wrong",
-      icon: status === "wrong" ? icon : null,
-      moves: status === busy,
-      who: { program, address },
-      at: this.changed[address]?.at,
-    };
-  }
-  // The same of all of them, for the heading over the whole list: those its count has, so helpers and what HQ started too, and HQ itself
-  // only when it needs you.
-  worth({ ordered, helpers }, icon) {
+  // Who the heading over the whole list has the animals of while it's folded (shared/folded-says.js): those its count has, so helpers and what HQ
+  // started too, and HQ itself only when it needs you.
+  worth({ ordered, helpers }) {
     const all = ordered.map(({ agent }) => agent).filter((a) => !this.isHq(a) || a.status === "blocked"),
-      kids = ordered.flatMap(({ agent }) => helpers.get(agent.address) ?? []).filter(({ terminal: k }) => !isPlain(k)),
-      titles = labelsFor(all, (a) => this.ownName(a));
-    return this.worthIn(
-      [
-        ...all.map((a) => ({
-          ...a,
-          name: this.isHq(a) ? "HQ" : titles.get(a.address).name,
-        })),
-        ...kids.map(({ terminal: k, status }) => ({ ...k, status, name: helperName(k) })),
-      ],
-      icon,
-    );
+      kids = ordered.flatMap(({ agent }) => helpers.get(agent.address) ?? []).filter(({ terminal: k }) => !isPlain(k));
+    return [...all, ...kids.map(({ terminal }) => terminal)].map(({ address, program }) => ({
+      who: { address, program },
+    }));
   }
 
   // The agent's own name wins over its tab's: two sessions sharing a tab would otherwise read the same.
@@ -1935,7 +1929,7 @@ export class AgentList {
   face(t, { ordered }) {
     const a = ordered[0]?.agent;
     return a
-      ? (appIcon(dressedAs(a.program, a.address), ICON, t) ??
+      ? (rowAnimal(t, dressedAs(a.program, a.address), this.looksOf(this.byAddr.get(a.address), a.status)) ??
           svg("mods/tc-docs/terminal.svg").size(ICON).text_color(t.dim))
       : null;
   }
@@ -1985,11 +1979,14 @@ export class AgentList {
 
   // Folded, no row is drawn to say which of them you've opened.
   folds({ ordered }) {
+    this.cards.plays.listed.clear();
+    this.pointed = false;
     this.slides.forget();
     this.finishes.folds(new Map(ordered.map(({ agent: a }) => [a.address, this.ended(a)])));
   }
 
   rows(t, { helpers, listed, now, byPriority, leads, rest, ordered } = this.arrange()) {
+    this.cards.plays.listed.clear();
     const titles = labelsFor(
       ordered.map(({ agent }) => agent),
       (a) => this.ownName(a),
@@ -2052,6 +2049,7 @@ export class AgentList {
     if (slides) {
       const order = [],
         heads = new Set(),
+        ends = new Set(),
         inside = new Map();
       for (const group of groups) {
         const leads = group.id === "leads";
@@ -2062,14 +2060,20 @@ export class AgentList {
         for (const { agent: a } of group.members)
           if (leads || isOpen(group)) order.push(a.address);
           else inside.set(a.address, group.id);
+        // The room under them comes, goes and slides as one more of them, and how tall it is needs no draw to be known.
+        if (leads || isOpen(group)) {
+          order.push(endOf(group.id));
+          ends.add(endOf(group.id));
+          slides.tall.set(endOf(group.id), ROWS_END - lookOf(t).apart);
+        }
       }
       const busy = this.pointed || Date.now() - this.scrolled < SCROLLS;
       // A new one has no height yet to slide by, so it opens up, with its heading where that's new too.
       if (slides.order && !missed && !busy) {
         const isNew = (id) => !slides.order.includes(id) && !t.motion.folds.has(`comes-${id}`),
-          comes = order.filter((id) => !heads.has(id) && isNew(id) && !slides.tall.has(id));
+          comes = order.filter((id) => !heads.has(id) && !ends.has(id) && isNew(id) && !slides.tall.has(id));
         if (comes.length)
-          for (const id of [...comes, ...order.filter((id) => heads.has(id) && isNew(id))])
+          for (const id of [...comes, ...order.filter((id) => (heads.has(id) || ends.has(id)) && isNew(id))])
             t.motion.opensItself(`comes-${id}`, t.motion.cx);
       }
       const { folds } = t.motion,
@@ -2080,6 +2084,8 @@ export class AgentList {
       slides.look(order, inside, heads, t.motion.cx, missed || folding || busy, missed);
     }
     const byAddress = new Map(ordered.map((item) => [item.agent.address, item]));
+    const was = this.beside;
+    if (this.within) this.beside = new Map();
     return groups.flatMap((group) => {
       const { id, members, state } = group,
         idle = state === "idle",
@@ -2087,34 +2093,49 @@ export class AgentList {
         only = idle && groups.length === 1;
       const fills = { page: t.chrome, lit: lookOf(t).over, corner: lookOf(t).corner };
       // `again` is `rowsOf`, handed on: two that name each other stay in memory, with the whole list, until the engine clears.
-      const placed = (one, what, again) =>
-        slides
-          ? [
-              slides.place(
-                one,
-                t.motion.spread(`comes-${one}`, true, () => what),
-                fills,
-                (gone) => again(byAddress.get(gone), null),
-              ),
-            ]
-          : what;
+      const placed = (one, what, again) => {
+        if (this.within && this.views) {
+          // The heading and the gap after a group have fixed heights even if Herdr skips their size reports.
+          if (one === id || one === endOf(id)) {
+            this.beside.set(one, one === id ? ROW + HEADING_BOTTOM : ROWS_END - lookOf(t).apart);
+            return what;
+          }
+          this.beside.set(one, was.get(one) ?? 0);
+          return [
+            v_flex()
+              .id(`beside-${one}`)
+              .flex_none()
+              .on_size_change(({ height }) => this.beside.set(one, height / (settings()?.zoom ?? 1)))
+              .children(what),
+          ];
+        }
+        if (!slides) return what;
+        return [
+          slides.place(
+            one,
+            t.motion.spread(`comes-${one}`, true, () => what),
+            fills,
+            (gone) => again(byAddress.get(gone), null),
+          ),
+        ];
+      };
       const rowsOf = ({ agent: a }, again) => {
         const kids = helpers.get(a.address);
         const { forced, folded } = foldedOf(a);
-        // One with helpers folds them, which is the list's to draw, and so is a card's.
         const list = t,
-          draw = (t) => this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced, t === list);
+          draw = (t) => this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced, list);
         // One on its way into a folded group is drawn again there, so it's no view.
         if (!again) return [draw(t)];
-        const row =
-          kids.length || this.within || !this.views
-            ? draw(t)
-            : this.views.row(t, `agent-${a.address}`, draw, {
-                // What turns shows through whatever covers it, so it holds still for as long as rows pass each other.
-                over: this.ringOver(t, a, slides?.moves),
-                look: unheard(() => this.lookOfRow(a, titles.get(a.address), byPriority)),
-                tall: slides?.tall.get(a.address) ?? TWO_LINES,
-              });
+        this.cards.plays.listed.add(`agent-${a.address}`);
+        const row = !this.views
+          ? draw(t)
+          : this.views.row(t, `agent-${a.address}`, draw, {
+              // What turns shows through whatever covers it, so it holds still for as long as rows pass each other.
+              over: this.ringOver(t, a, slides?.moves),
+              // Its helper count, urgency and fold button follow the list, even when the parent hasn't changed.
+              look: kids.length ? null : unheard(() => this.lookOfRow(a, titles.get(a.address), byPriority)),
+              tall: kids.length ? TWO_LINES : (slides?.tall.get(a.address) ?? TWO_LINES),
+            });
         return placed(
           a.address,
           [
@@ -2126,7 +2147,11 @@ export class AgentList {
           again,
         );
       };
-      if (id === "leads") return members.flatMap((item) => rowsOf(item, rowsOf));
+      const its = () => [
+        ...members.flatMap((item) => rowsOf(item, rowsOf)),
+        ...(this.within && group === groups.at(-1) ? [] : placed(endOf(id), [rowsEnd(id, lookOf(t).apart)], rowsOf)),
+      ];
+      if (id === "leads") return its();
       const all = Boolean(this.within),
         open = isOpen(group);
       const toggle = (_e, cx) => {
@@ -2179,62 +2204,59 @@ export class AgentList {
                 : { k, address: k.address, program: k.program, status, name: helperName(k) },
             )
             .map((one) => ({ ...one, left: idle ? this.unfinished(one.k) : null })),
+        whole = waits > 0 && count === null, // They all wait, so that's the count by its name.
+        // Those its number has: Working's and Waiting's leave out one that's there for the moment in another state.
+        counted = () =>
+          named().filter(({ status }) =>
+            whole ? status === "waiting" : count === null || !COUNTS_ITS_OWN.has(state) || status === state,
+          ),
         everyone = open ? [] : named();
-      const unfinished = everyone.filter((one) => one.left).length,
-        whole = unfinished === count || (waits > 0 && count === null),
-        beside = waits ? { n: waits, does: WAITING } : { n: unfinished, does: UNFINISHED };
-      if (unfinished) everyone.sort((a, b) => Number(!a.left) - Number(!b.left));
+      everyone.sort((a, b) => Number(!a.left) - Number(!b.left));
       // How wide the heading is with `words` in it, and what it has.
       const needs = (words) => figuresPx(words, TEXT) + ICON + 18,
         room = this.width - SIDES_PX,
         short = needs(`${label} ${count ?? ""}`) > room - closePx() - CLEAR;
       const close = idle
         ? this.finished.button(t, {
-            arrow: !all,
             tip: !this.within,
             short,
             reset: () => this.cards.reset(),
             hide: (cx) => this.within?.hide(cx),
           })
         : [];
-      // Beside that button on a narrow sidebar there's no room for it, and the card has it.
-      // Two counts never stand side by side, or they're read as one (Tommy, 12/27). A second one is at the row's end, and folded, where that has
-      // the figures of who's at work, the card says who waits.
-      const says =
-          beside.n > 0 &&
-          (whole || open || !waits) &&
-          needs(`${label} ${whole ? "" : `${count} `}${beside.n} ${beside.does}`) <=
-            room - (close.length ? closePx(short) + CLEAR : 0),
-        marked = !open && !state && top && top !== "idle";
-      // Those with nothing new have what they left instead, and the way to close them. A space, or Pinned, says who needs you or went wrong with their
-      // sign before the name, so it has none of its own then.
-      const loud = marked && (top === "blocked" || top === "wrong"),
-        signed = marked && !loud;
-      const ends =
-        !idle && !all
-          ? foldedSays(t, `agents-${id}`, () => this.worthIn(named(), state ? null : wrongSign(t)), {
+      // Two counts never stand side by side, or they're read as one (Tommy, 12/27). A second one is at the row's end while the group is open.
+      const says = waits > 0 && (whole || (open && needs(`${label} ${count} ${waits} ${WAITING}`) <= room)),
+        // A space's name doesn't say how its agents are, as a state's does, and neither does Pinned.
+        marked = !open && !state && top && top !== "idle",
+        after = (marked ? ICON + 6 : 0) + (close.length ? closePx(short) : 0);
+      // Every folded group reads the same: its name, its count and who's in it, before the way to close them or its sign where it has one.
+      const ends = all
+        ? null
+        : foldedSays(
+            t,
+            `agents-${id}`,
+            () => counted().map(({ address, program }) => ({ who: { address, program } })),
+            {
               open,
               fold: `rows-${id}`,
-              high: GROUP_H,
-              right: 8 + (signed ? ICON + 6 : 0),
+              high: ROW,
+              right: 8 + after,
               room: headRoom(
                 this.width,
                 label,
-                whole ? 0 : (count ?? 0),
-                (says ? textPx(`${beside.n} ${beside.does}`, TEXT) + 12 : 0) +
-                  (state === "blocked" ? ICON + 6 : 0) +
-                  (signed ? ICON + 6 : 0),
+                whole ? waits : (count ?? 0),
+                (whole ? textPx(` ${WAITING}`, TEXT) + 4 : 0) + (state === "blocked" ? ICON + 6 : 0) + after,
               ),
-              dot: !state, // Needs you has it by its count.
+              all: true,
               gives: says && !whole, // Its second count comes there.
               color: t.dim,
               tip: false, // And its card has them all.
-            })
-          : null;
+            },
+          );
       const header = h_flex()
         .id(`agent-section-${id}`)
         .map(textStyle.detail)
-        .h(GROUP_H)
+        .h(ROW)
         .px(8)
         .gap(6)
         .flex_none()
@@ -2252,10 +2274,8 @@ export class AgentList {
         )
         // Open too, though its rows have their own by then: without it the count would move over.
         .when(state === "blocked", (el) => el.child(rowMark(t, state)))
-        .when((byPriority || !open) && !(says && whole) && count !== null, (el) =>
-          el.child(div().child(figures(count, TEXT))),
-        )
-        .when(says && whole, (el) => el.child(leftOver(t, beside.n, beside.does)))
+        .when((byPriority || !open) && count !== null, (el) => el.child(div().child(figures(count, TEXT))))
+        .when(whole, (el) => el.child(leftOver(t, waits, WAITING)))
         .when(!all, (el) =>
           el
             .cursor_pointer()
@@ -2263,13 +2283,15 @@ export class AgentList {
             .on_click(toggle),
         )
         .child(div().flex_1())
-        .when(says && !whole, (el) =>
-          el.child(leftOver(t, beside.n, beside.does).when(close.length > 0, (one) => one.mr(CLEAR))),
-        )
+        .when(says && !whole, (el) => el.child(leftOver(t, waits, WAITING)))
         .children(close)
-        // A space's name doesn't say how its agents are, as a state's does, and neither does Pinned.
-        .when(signed || (loud && !ends), (el) => el.child(mark(t, top)))
+        .when(marked, (el) => el.child(mark(t, top)))
         .children(ends ? [ends] : []);
+      // Its size takes measuring each name, so only while it's up.
+      const card =
+        everyone.length && this.cards.holds(`agent-section-${id}`)
+          ? this.groupCard(t, label, everyone, { count, waits })
+          : null;
       return [
         ...placed(
           id,
@@ -2279,15 +2301,15 @@ export class AgentList {
                   `agent-section-${id}`,
                   t,
                   header,
-                  idle && this.finished.over ? null : () => this.groupCard(t, label, everyone),
-                  { beside: true },
+                  idle && this.finished.over ? null : (card?.content ?? (() => null)),
+                  { beside: true, ...(card && { width: card.width, tall: card.tall }) },
                 )
               : header
-            ).mt(GROUP_TOP),
+            ).mb(HEADING_BOTTOM),
           ],
           rowsOf,
         ),
-        ...t.motion.folded(`rows-${id}`, open, () => members.flatMap((item) => rowsOf(item, rowsOf))),
+        ...t.motion.folded(`rows-${id}`, open, its),
       ];
     });
   }

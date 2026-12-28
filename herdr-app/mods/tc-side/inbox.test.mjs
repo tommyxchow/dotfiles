@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, focus_handle, host, loadMod, nested, style, text, theme } from "../../test/fake-host.mjs";
+import { find, findAll, focus_handle, host, loadMod, nested, style, text, theme } from "../../test/fake-host.mjs";
 
 const claude = { key: "claude", name: "Claude Code", agent: true };
 async function open(state) {
@@ -51,6 +51,30 @@ test("a report waiting before its first turn wakes the folded Inbox without expo
   reports.pull = { at, to: "t9" };
   Object.assign(writer, { status: "working", turn: 1 });
   assert.equal(count(), null);
+});
+
+test("the folded sidebar's Inbox has the open one's heading: its icon, its name and its number", async () => {
+  const at = Date.now(),
+    both = ["t8", "t9"],
+    one = { state: "live", program: claude, status: "blocked" },
+    { inbox } = await open({
+      terminals: both.map((address) => ({ ...one, address, name: `report-${address}`, turn: 1, created_ms: at })),
+      agents: both.map((address) => ({
+        ...one,
+        address,
+        tab: `tab-${address}`,
+        space: "s1",
+        focused: false,
+        title: "x",
+      })),
+    }),
+    says = (inCard) => {
+      const heading = inbox.heading(theme(), 400, inCard);
+      return [text(heading), findAll(heading, (el) => String(el.arg).includes("tray")).length];
+    };
+  assert.deepEqual(says(true), says(false));
+  assert.match(says(true)[0], /^Inbox2/);
+  assert.equal(says(true)[1], 1);
 });
 
 for (const key of ["opencode", "claude"]) {

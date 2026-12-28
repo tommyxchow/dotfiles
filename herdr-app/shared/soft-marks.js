@@ -9,7 +9,7 @@ import { TextView } from "gpui-base";
 import { settings } from "herdr";
 import { dollars } from "./dollars.js";
 import { lookOf, typeSize, textStyle, readingLine } from "./look.js";
-import { Motion, NEXT, drawRow } from "./motion.js";
+import { LIT, Motion, NEXT, UNLIT, drawRow } from "./motion.js";
 import { Row } from "./row-views.js";
 import { boxesOf, placeIn } from "./word-boxes.js";
 import { shared } from "./one-read.js";
@@ -222,51 +222,173 @@ export const asSquares = (marks) =>
     .filter(([from, to]) => from < to)
     .map(([from, to, color, look]) => [from, to, look?.wet && look.strong ? look.strong : color, look]);
 
-// The marks of a paragraph, as { behind, over, square, boxes, beside }: what goes behind the text and over it in a `relative` box as wide as the text, what's left for
-// Herdr to paint, and where each mark is, or null while that isn't known. `source` is the Markdown just as it's drawn, `marks` are
-// [from, to, color, look], where a `look` says it can be soft and what it is (lookOf(t).marks), and `style` how it's drawn: { room, size, line, font, weight }.
 export const marksFor = (t) => (t.motion instanceof Motion ? (t.motion.marks ??= new Marks()) : null);
+// One hit box per line, one light for the passage. Wait as long as a link does before a draw, and
+// give the next line a frame to take over. Motion forgets a passage that scrolls out of the draw.
+const resting = (motion, id, line = 0, quoted = false) => {
+  motion.drawn.add(id);
+  const hover = (over, cx) => {
+    const was = motion.readingOld;
+    if (over) {
+      if (was?.id === id && motion.over.has(id)) {
+        was.line = line;
+        return;
+      }
+      if (was && motion.over.delete(was.id)) motion.lights(cx);
+      const next = { id, line };
+      motion.readingOld = next;
+      cx.timer.after(LIT.duration, (cx) => {
+        if (motion.readingOld !== next || !motion.drawn.has(id)) return;
+        motion.over.add(id);
+        motion.lights(cx);
+      });
+    } else if (was?.id === id && was.line === line) {
+      if (!motion.over.has(id)) motion.readingOld = null;
+      else {
+        was.line = null;
+        cx.timer.after(NEXT, (cx) => {
+          if (motion.readingOld === was && was.line === null && motion.over.delete(id)) motion.lights(cx);
+        });
+      }
+    }
+  };
+  return { on: quoted || motion.over.has(id), hover };
+};
+const fade = (el, on, strength = 1) => el.opacity(on ? strength : 0).transition("opacity", on ? LIT : UNLIT);
+// Native tables and plain text give us no letter positions. Fade between the two drawings in the same
+// place, each as wide as the other. Only the upper one owns selection, links and the height.
+export function readThrough(t, id, crossed, clear, strength = 1, zones = null, quoted = -1) {
+  if (!t.motion?.drawn) return crossed;
+  const hits = (zones ?? [null]).map((_, i) => resting(t.motion, `${id}-read-${i}`)),
+    at = quoted >= 0 ? quoted : hits.findIndex((hit) => hit.on),
+    on = at >= 0;
+  return div()
+    .id(`${id}-passage`)
+    .relative()
+    .when(!zones, (e) => e.on_hover(hits[0].hover))
+    .child(fade(div().id(`${id}-lined`).absolute().inset_0(), !on, strength).child(crossed))
+    .child(fade(div().id(`${id}-clear`), on).child(zones ? clear(at) : clear))
+    .children(zones?.map((el, i) => el.id(`${id}-cell-${i}`).on_hover(hits[i].hover)) ?? []);
+}
+// A label in a row that already takes a click, such as a folded passage or a choice.
+export function oldLabel(t, id, words, strength = 1) {
+  return readThrough(
+    t,
+    id,
+    div().truncate().line_through().child(words),
+    div().truncate().rounded(MARK.round).bg(looks(t).lines["-"].over).text_color(t.foreground).child(words),
+    strength,
+  );
+}
+// Leave the author's own strikes alone. Measurements and the selectable text must see the same
+// Markdown: breaking a strike at a link or a code span can make Herdr count its tildes as letters.
+export function withoutStrikes(words, old) {
+  const cuts = old.flatMap(([from, to]) =>
+    from >= 2 && from < to && words.startsWith("~~", from - 2) && words.startsWith("~~", to) ? [from - 2, to] : [],
+  );
+  if (!cuts.length) return null;
+  let text = "",
+    last = 0;
+  for (const at of cuts) {
+    text += words.slice(last, at);
+    last = at + 2;
+  }
+  return {
+    text: text + words.slice(last),
+    to: (at) => at - 2 * cuts.filter((cut) => cut < at).length,
+    from: (at) => cuts.reduce((place, cut) => (place >= cut ? place + 2 : place), at),
+  };
+}
+// What goes behind and over the text in a `relative` box, the square marks left for Herdr and the
+// boxes of each mark. `clear` maps the original Markdown to the words without our strikes and back.
+// `marks` are [from, to, color, look] and `style` is { room, size, line, font, weight }.
 export function softMarks(t, id, source, marks, style, over = (_look, _i) => null) {
   const soft = marks.filter(([, , , look]) => look),
     plain = marks.filter(([, , , look]) => !look);
   if (!soft.length) return { behind: [], over: [], square: marks, boxes: null, beside: null };
-  const asks = marksFor(t),
+  const old = soft.filter(([, , , look]) => look.isGone),
+    clear = old.length ? withoutStrikes(source, old) : null,
+    // Herdr sets a paragraph of a quote one em in from its rule. The rule itself isn't text.
+    lead = clear ? (/^ {0,3}>[ \t]?(?=[^\n]*$)/.exec(clear.text)?.[0].length ?? 0) : 0,
+    inset = lead ? style.size : 0,
+    room = style.room - inset,
+    words = clear ? clear.text.slice(lead) : source,
+    measured = clear ? soft.map(([a, b]) => [clear.to(a) - lead, clear.to(b) - lead]) : soft,
+    asks = marksFor(t),
     key = [
-      Math.round(style.room * 10),
+      Math.round(room * 10),
       style.size,
       style.weight ?? "",
       settings().zoom ?? 1,
       JSON.stringify(shared("tc.docs.font") ?? null),
-      soft.map(([from, to]) => `${from}-${to}`).join(),
-      source,
+      measured.map(([from, to]) => `${from}-${to}`).join(),
+      words,
     ].join("|");
   const pick = (said, before, words) => {
     // Each paragraph hears the marks that reach into it, in its own places.
     const from = before.length,
       to = from + words.length;
-    return soft.flatMap(([start, end], i) =>
+    return measured.flatMap(([start, end], i) =>
       end < from || start > to ? [] : [{ i, from: placeIn(said, start - from), to: placeIn(said, end - from) }],
     );
   };
-  const boxes = style.room > 0 ? asks?.of(key, { ...style, source, pick }) : undefined;
+  const boxes = room > 0 ? asks?.of(key, { ...style, room, source: words, pick }) : undefined;
   // One with no place, as in a quote, keeps Herdr's mark, and what stands beside it is at the top.
   const lost = soft.filter((_, i) => !boxes?.some(({ ref }) => ref.i === i)),
     square = [...plain, ...asSquares(lost)],
     atTop = lost.map(([, , , look]) => ({ y: 0, height: style.size * style.line, first: true, look }));
   if (!boxes) return { behind: [], over: [], square, boxes: null, beside: boxes === null ? atTop : null };
+  if (lost.some(([, , , look]) => look.isGone))
+    return { behind: [], over: [], square: asSquares(marks), boxes: null, beside: atTop };
   // One goes past its words only into a space, or it would cover the comma after them, or the rest of the word a search found a part of.
   const open = (at) => (/\S/.test(source[at] ?? " ") ? 0 : MARK.side);
   const all = boxes.map(({ ref, ...box }) => ({
     ...box,
+    x: box.x + inset,
     i: ref.i,
     look: soft[ref.i][3],
     before: box.first && !soft[ref.i][3].isGone ? open(soft[ref.i][0] - 1) : MARK.side,
     after: box.last && !soft[ref.i][3].isGone ? open(soft[ref.i][1]) : MARK.side,
   }));
+  // Draw the line ourselves, leaving one selectable text underneath, unchanged as the pointer moves.
+  const reads = all.map((box, n) =>
+    box.look.isGone ? resting(t.motion, `${id}-read-${box.i}`, n, box.look.quoted) : null,
+  );
   return {
-    behind: all.map((box) => softMark(t, `${id}-mark`, box, style.size)),
+    clear,
+    behind: all.map((box, n) =>
+      reads[n]
+        ? fade(
+            spotOf(box, style.size).id(`${id}-read-fill-${n}`).rounded(MARK.round).bg(looks(t).lines["-"].over),
+            reads[n].on,
+          )
+        : softMark(t, `${id}-mark`, box, style.size),
+    ),
     over: all.flatMap((box, n) => {
       const el = over(box.look, n); // Each line of a mark by itself, or both would show a tooltip.
+      if (reads[n]) {
+        const { on, hover } = reads[n],
+          number = box.first && box.look.numberWidth,
+          before = number ? number + 8 : 0,
+          strike = () =>
+            div()
+              .absolute()
+              .top(Math.round(box.height / 2))
+              .h(1)
+              .bg(t.foreground);
+        const hit = div()
+          .absolute()
+          .id(`${id}-over-${n}`)
+          .left(box.x - before)
+          .top(box.y)
+          .w(box.width + before)
+          .h(box.height)
+          .on_hover(hover)
+          .when(Boolean(number), (e) => e.child(strike().left(0).w(number)))
+          .child(strike().left(before).w(box.width))
+          .child(el ? el(div().absolute().inset_0()) : div().absolute().inset_0().bg(t.background).opacity(VEIL));
+        return [fade(hit, !on)];
+      }
       return el ? [el(spotOf(box, style.size).id(`${id}-over-${n}`))] : [];
     }),
     square,
@@ -274,7 +396,7 @@ export function softMarks(t, id, source, marks, style, over = (_look, _i) => nul
     beside: [...atTop, ...all],
   };
 }
-// A paragraph whose width only its place says, like one in a card: `make(square)` draws its text with the marks that are left for Herdr.
+// A paragraph whose width only its place says, like one in a card: `make(square, clear)` draws it with the marks left for Herdr.
 // `was(boxes, tall)` adds what stands beside them, for lines so tall, and its `over` is as for softMarks.
 export function softly(t, id, source, marks, style, make, was = null) {
   if (!marks.some(([, , , look]) => look))
@@ -283,7 +405,7 @@ export function softly(t, id, source, marks, style, make, was = null) {
       .child(make(marks))
       .children(was?.(null, style.size * style.line) ?? []);
   const { rooms } = marksFor(t) ?? {},
-    { behind, over, square, beside } = softMarks(
+    { behind, over, square, beside, clear } = softMarks(
       t,
       id,
       source,
@@ -303,7 +425,7 @@ export function softly(t, id, source, marks, style, make, was = null) {
       cx.notify();
     })
     .children(behind)
-    .child(make(square))
+    .child(make(square, clear))
     .children(over)
     .children(was?.(beside, style.size * style.line) ?? []);
 }
@@ -360,14 +482,16 @@ export const wavy = (el, color, long) =>
 
 // What a page draws once for all of them.
 export const marksLayer = (t, cx) => (t.motion instanceof Motion ? (t.motion.marks?.layer(t, cx) ?? []) : []);
-// Lines of code that aren't there any more, over their letters: a line through each, and with `veil` some of the block's own fill over it, so
-// it's quieter than those that are. They stand as `codeMarks` has them.
+// Put the hit box on the line itself, leaving the empty lines that position it out of the way.
 const VEIL = 0.42;
-export const codeStrikes = (t, id, spots, char, { fill, veil }) =>
+export const codeStrikes = (t, id, spots, char, fill) =>
   spots
     .filter(({ from, to }) => to > from)
-    .map(({ row, from, to }, i) =>
-      div()
+    .map(({ row, from, to, look }, i) => {
+      const { on, hover } = t.motion?.drawn
+        ? resting(t.motion, `${id}-code-read-${look.line}`, i, look.quoted)
+        : { on: false };
+      return div()
         .id(`${id}-code-gone-${i}`)
         .absolute()
         .top(0)
@@ -376,12 +500,23 @@ export const codeStrikes = (t, id, spots, char, { fill, veil }) =>
         .children(row ? [div().opacity(0).child(Array(row).fill("0").join("\n"))] : [])
         .child(
           div()
+            .id(`${id}-hit-${i}`)
             .relative()
+            .when(Boolean(hover), (e) => e.on_hover(hover))
             .child(div().opacity(0).child("0"))
-            .when(veil, (e) => e.child(div().absolute().inset_0().bg(fill).opacity(VEIL)))
-            .child(div().absolute().inset_0().flex().items_center().child(div().w_full().h(1).bg(t.muted))),
-        ),
-    );
+            .child(
+              fade(
+                div().id(`${id}-red-${i}`).absolute().inset_0().rounded(MARK.round).bg(looks(t).lines["-"].fill),
+                on,
+              ),
+            )
+            .child(
+              fade(div().id(`${id}-strike-${i}`).absolute().inset_0().flex().items_center(), !on)
+                .child(div().absolute().inset_0().bg(fill).opacity(VEIL))
+                .child(div().w_full().h(1).bg(t.muted)),
+            ),
+        );
+    });
 // The looks of a mark, from the shared look.
 export const looks = (t) => lookOf(t).marks;
 

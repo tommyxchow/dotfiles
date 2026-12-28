@@ -3,6 +3,7 @@
 // filled surface, so the answer is the first thing read and the others are there to weigh it against.
 // Plain data goes in, so a Node test draws each without the Inbox.
 
+import { fewOf } from "./format.js";
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { COLUMN, LINE, cardWords } from "./agent-card.js";
@@ -440,15 +441,15 @@ export function askLine(t, { id, title, options = [] }, column, words) {
 }
 export function docCard(t, { title, owner = {}, task = "", when, why, ask, questions = [], points = [] }) {
   const { faint } = lookOf(t),
-    more = questions.length - ASKED;
+    shown = fewOf(questions, ASKED),
+    more = questions.length - shown.length;
   const line = (lead, column, words) =>
       h_flex()
         .items_start()
         .child(div().w(column).flex_none().child(lead))
         .child(v_flex().flex_1().min_w(0).children(words)),
     inset = (el) => div().pl(COLUMN).child(el);
-  const shown = questions.slice(0, ASKED),
-    column = asksColumn(shown);
+  const column = asksColumn(shown);
   return new CardParts({
     long: tooLong(title, TEXT, ROOM - COLUMN),
     top: cardTop(

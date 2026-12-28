@@ -948,6 +948,41 @@ test("what's copied and commented on beside old words in the card is only what's
   assert.equal(docs.copied(), 'Some "other" words that go away, all of them, to it.');
 });
 
+test("a comment on removed words keeps just that passage readable until the box closes", async () => {
+  const doc = (a, b) =>
+      `# Labels\n\nPick ${a} colors for the labels and ${b} icons for the cards.\n\n${"The board stays the same. ".repeat(15)}`,
+    { docs, draw, cx, press } = await reread("labels.md", doc("three", "seven"), doc("four", "six"));
+  docs.pane = { x: 0, y: 0 };
+  const marks = docs.motion.marks,
+    key = [...marks.wants.keys()].find((key) => key.includes("three"));
+  marks.keep(
+    key,
+    [0, 1, 1, 2, 3].map((i, n) => ({
+      ref: { i },
+      x: 0,
+      y: n * 26,
+      width: 60,
+      height: 26,
+      first: n !== 2,
+      last: n !== 1,
+    })),
+  );
+  const clear = () =>
+    findAll(draw(), (n) => n.elementId?.includes("-read-fill-")).map((n) => style(n, "opacity") === 1);
+  assert.deepEqual(clear(), [false, false, false]);
+  const [words] = findAll(draw(), (n) => n.kind === "text_view" && n.arg.text.includes("seven")),
+    start = words.arg.text.indexOf("seven");
+  words.handlers.on_selection_change(
+    { text: "seven", range: { start, end: start + 5 }, position: { x: 200, y: 300 } },
+    cx,
+  );
+  press("comment-quote");
+  assert.equal(docs.comments.input.value(), '"seven": ');
+  assert.deepEqual(clear(), [false, true, true]);
+  docs.comments.cancel(docs.doc());
+  assert.deepEqual(clear(), [false, false, false]);
+});
+
 test("what stood there before is beside what changed, and what was taken out leaves a line where it stood", async () => {
   const was = ["# Long", "Top.", "It costs $40 a month.", "We drop this one.", "The last."].join("\n\n"),
     { docs, draw, press, cx } = await reread(
@@ -3022,6 +3057,7 @@ test("after an update each page and list you'd scrolled is where it was from its
     scrollsOf = (docs) => ({
       list: docs.scrolls.get("list"),
       activity: docs.scrolls.get("activity"),
+      analytics: docs.scrolls.get("analytics"),
       home: docs.home.scrolls.get("home"),
       agents: docs.home.scrolls.get("agents"),
       doc: docs.scrolls.get(key("ask.md")),
@@ -3031,6 +3067,7 @@ test("after an update each page and list you'd scrolled is where it was from its
     ["home", ""],
     ["agents", ""],
     ["activity", ""],
+    ["analytics", ""],
     ["doc", ""],
     ["doc", "\n\nMore."],
   ]) {
@@ -3057,6 +3094,43 @@ test("after an update each page and list you'd scrolled is where it was from its
     const goal = find(next.render(cx), "stays-down");
     assert.equal(goal && style(goal, "top"), says ? null : 480, `${page}${says}`);
   }
+});
+
+test("Docs still has the list on the first draw while a changed reader lists it again", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const { docs, cx, draw } = await open(DOCS, {
+    ...here,
+    focused: { tab: "tab1", pane: "p2" },
+    panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }],
+  });
+  docs.show(null, cx);
+  draw();
+  docs.copy = null;
+  const { lastDocs, holdDocs } = await import("./store.js");
+  holdDocs();
+  for (const copy of globalThis[Symbol.for("tc-docs.copies")]) copy.letGo();
+  holdDocs();
+  assert.equal(lastDocs(), null);
+  const { default: Docs } = await loadMod("tc-docs/main.js"),
+    next = new Docs();
+  next.init(null, { ...cx, spawn() {} }); // Herdr dropped the first read.
+  assert.ok(docs.docs.length);
+  assert.deepEqual(
+    next.docs?.map(({ key }) => key),
+    docs.docs.map(({ key }) => key),
+  );
+  const tasks = [],
+    retry = () => next.loadAgain({ ...cx, spawn: (task) => tasks.push(task) });
+  retry();
+  assert.equal(tasks.length, 0, "the first read still has time");
+  next.askedAt = Date.now() - 8000;
+  retry();
+  assert.equal(tasks.length, 1, "a borrowed list doesn't count as a completed read");
+  assert.equal(await tasks.shift()(cx), true);
+  next.askedAt = Date.now() - 8000;
+  retry();
+  assert.equal(tasks.length, 0, "stop retrying once this copy read the docs");
 });
 
 test("what you've opened on Home is open in its first draw after an update", async (t) => {
@@ -3095,6 +3169,9 @@ test("what you've opened on Home is open in its first draw after an update", asy
   click(find(docs.render(cx), "picks-on"), cx);
   docs.home.asks.open = "two";
   docs.home.list.open.add(7);
+  docs.home.byProject = true;
+  Object.assign(docs.home.summaryScroll, { viewport: 700, content: 1200, y: 232 });
+  Object.assign(docs, { width: 1500, height: 700 });
   docs.copy = null; // Of the code before the update.
   Object.assign(docs.scrolls.get("list"), { viewport: 700, content: 4000 });
   const before = says(docs),
@@ -3104,14 +3181,57 @@ test("what you've opened on Home is open in its first draw after an update", asy
   next.init(null, cx);
   assert.match(says(next), /Which color/);
   assert.equal(next.home.asks.openId, "two");
+  assert.equal(next.home.byProject, true);
+  assert.equal(style(find(find(next.render(cx), "home-summary"), "stays-down"), "top"), 232);
   assert.deepEqual([...next.home.list.open], [7]);
   // It took itself for the only Home in sight, and is one with nothing open, or one nobody has noted a place of.
   next.takesPlace("p9");
+  assert.equal(next.home.byProject, false);
   assert.deepEqual([next.home.asks.open, next.home.list.open.size, next.home.asks.picksOpen.size], [null, 0, 0]);
   next.takesPlace("p2");
   next.home.list.open.add(9);
   next.takesPlace("p2");
   assert.deepEqual([...next.home.list.open], [7], "and not what was open on the other as well");
+});
+
+test("a fresh engine recovers Home's two scrolls and grouping for this pane without storing its words", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const { docs, cx, draw } = await open(DOCS, {
+    ...here,
+    focused: { tab: "tab1", pane: "p2" },
+    panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }],
+  });
+  docs.showPage("home", cx);
+  Object.assign(docs, { width: 1500, height: 700 });
+  draw();
+  docs.home.byProject = true;
+  docs.home.list.open.add(7);
+  docs.home.asks.open = "words from a private question";
+  docs.activity.log.ready = true;
+  Object.assign(docs.home.scrolls.get("home"), { viewport: 700, content: 1700, y: 480 });
+  Object.assign(docs.home.summaryScroll, { viewport: 700, content: 1200, y: 232 });
+  docs.keepHome();
+  assert.doesNotMatch(localStorage.getItem("home.places"), /private question/);
+  delete globalThis.tcCarriesOn;
+  const { default: Docs } = await docsMod(),
+    next = new Docs();
+  next.init(null, cx);
+  assert.equal(next.home.byProject, true);
+  assert.deepEqual([...next.home.list.open], [7]);
+  assert.equal(next.home.scrolls.get("home").offset().y, 480);
+  assert.equal(next.home.summaryScroll.offset().y, 232);
+  Object.assign(next, { width: 1500, height: 700 });
+  next.activity.log.ready = true;
+  next.home.skeleton.wait.bars = 1;
+  const scroll = next.home.scrolls.get("home");
+  next.render(cx);
+  assert.deepEqual(scroll.scrolledTo, [], "a shorter skeleton would clamp the saved position");
+  next.home.skeleton.wait.bars = null;
+  next.render(cx);
+  assert.deepEqual(scroll.scrolledTo, [0]);
+  next.takesPlace("p9");
+  assert.equal(next.home.scrolls.get("home").offset().y, 0);
 });
 
 test("after an update the list keeps its place until the docs are read again, and older days of Activity have none", async (t) => {
@@ -4347,6 +4467,124 @@ test("a match off screen is scrolled to, and one on screen stays put", async () 
     at > top && at < top + style(anchor, "h") && top + style(anchor, "h") <= end,
     "the last match's place, not past the end",
   );
+});
+
+async function findOverComment({ width, height, title, heading, late, from = 0, source }) {
+  const { docs, draw, cx } = await open(
+    { "a.md": source ?? `# Plan\n\nFirst.\n\n## ${title}\n\nLater.\n` },
+    { ...here, width },
+  );
+  docs.show(key("a.md"), cx);
+  docs.height = height;
+  const doc = docs.doc(),
+    scroll = docs.scrolls.get(doc.key),
+    editor = 186;
+  scroll.viewport = height;
+  scroll.content = 1800;
+  const page = draw(),
+    piece = doc.blocks.findIndex((block) => block.text === title) + 1,
+    headingBox = find(page, `piece-${doc.key}|${piece}`),
+    inset = style(kids(headingBox)[0], "pt") ?? 0;
+  for (let i = 0; i <= doc.blocks.length; i++) {
+    const measured = i === 0 ? 240 : i === piece ? heading : i < piece ? 582 : 900;
+    find(page, `piece-${doc.key}|${i}`).handlers.on_size_change({ width, height: measured }, cx);
+  }
+  click(find(draw(), "comment-whole"), cx);
+  draw();
+  typeIn(docs.comments.input, "1\n2\n3\n4\n5\n6\n7\n8", cx);
+  const measure = () => find(draw(), `float-${doc.key}-in`).handlers.on_size_change({ width, height: editor }, cx);
+  if (!late) measure();
+  scroll.y = from;
+  press(draw, "ctrl-f", cx);
+  docs.comments.input.listeners.blur({}, cx);
+  typeIn(docs.search.input, "Target middle", cx);
+  if (late) {
+    const anchor = find(draw(), "scroll-anchor");
+    if (from) assert.equal(anchor, null, "the match starts clear");
+    else scroll.y = style(anchor, "top");
+    measure();
+  }
+  const tree = draw(),
+    bar = find(tree, "find-bar"),
+    above = style(bar, "top") + style(bar, "h"),
+    below = height - style(find(tree, `float-${doc.key}`), "bottom") - editor,
+    anchor = find(tree, "scroll-anchor"),
+    y = anchor ? style(anchor, "top") : scroll.y,
+    top = docs.tops(doc)[piece] - y,
+    match = docs.place(doc, docs.hits(doc)[0]) - y;
+  assert.ok(find(tree, "comment-box"));
+  docs.search.input.listeners.blur({}, cx);
+  return { above, below, top, match, y, inset };
+}
+
+test("Ctrl+F keeps the heading between Find and a whole-doc comment, or just the match if space is tight", async () => {
+  const heading = 54;
+  for (const [width, height, late, from = 0] of [
+    [760, 330],
+    [455, 270],
+    [760, 300],
+    [760, 480],
+    [760, 330, true],
+    [760, 330, true, 690],
+    [760, 480, true, 680],
+    [760, 240],
+  ]) {
+    const { above, below, top, match, y } = await findOverComment({
+      width,
+      height,
+      title: "Target middle",
+      heading,
+      late,
+      from,
+    });
+    if (below - above >= heading)
+      assert.ok(top >= above && top + heading <= below, `heading ${top}–${top + heading} outside ${above}–${below}`);
+    else if (below > above) assert.ok(match > above && match < below, `match ${match} outside ${above}–${below}`);
+    else assert.ok(match > 0 && match < below, "even with the bars overlapping, the editor leaves the match exposed");
+    if (height === 480 && from) assert.equal(y, from, "the editor still leaves the match clear");
+    if (height === 480 && !from) assert.ok(Math.abs(match - height / 2) <= 0.5, "the usual jump already fits");
+  }
+});
+
+test("Find makes room for the matched line of a wrapped heading when only one line fits", async () => {
+  const line = 27.5,
+    before = 36,
+    heading = before + 3 * line + 5;
+  const others = "A long section with more than a single line of text in the narrow reader";
+  for (const [title, row] of [
+    [`Target middle ${others}`, 0],
+    [`${others} the Target middle`, 2],
+  ]) {
+    const { top, above, below } = await findOverComment({ width: 455, height: 270, title, heading });
+    const middle = top + before + (row + 0.5) * line;
+    assert.ok(middle > above && middle < below, `line ${row + 1} at ${middle} outside ${above}–${below}`);
+  }
+});
+
+test("Find clears the editor below a wrapped question heading with extra space above it", async () => {
+  const title = "2. Target middle A long section with more than a single line of text in the narrow reader",
+    ordinary = `# Plan\n\nFirst.\n\n## ${title}\n\nLater.\n`,
+    questions = `# Plan\n\nFirst.\n\n## 1. Which way?\n\n- **a. One.** Recommended: quicker.\n- **b. Two.** Nicest.\n\n## ${title}\n\n- **a. One.** Recommended: quicker.\n- **b. Two.** Nicest.\n\nLater.\n`,
+    line = 27.5,
+    before = 36;
+  for (const [source, extra] of [
+    [ordinary, 0],
+    [questions, 12],
+  ]) {
+    const { above, below, top, inset } = await findOverComment({
+      width: 455,
+      height: 270,
+      source,
+      title,
+      heading: before + extra + 3 * line + 5,
+    });
+    assert.equal(inset, extra, "the fake host draws the expected inset above the heading");
+    const center = top + inset + before + line / 2;
+    assert.ok(
+      Math.abs(center - (above + below) / 2) <= 0.5,
+      `line center at ${center} should be centered in ${above}–${below} (inset ${inset})`,
+    );
+  }
 });
 
 test("Ctrl+F opens find, Escape closes it and gives the page the keyboard back", async () => {
@@ -7501,6 +7739,43 @@ test("a question's picture, opened from the Inbox, is the picture view alone, an
   assert.ok(host.ran.some(([name]) => name === "tc-tabs.paste"));
 });
 
+test("a card keeps both previews until both originals are ready and swaps without moving the zoom or line", async () => {
+  const dir = tempFolder("pair-full-").replaceAll("\\", "/");
+  const pictures = ["Before", "After"].map((name) => ({
+    name,
+    file: `${dir}/${name}.png`,
+    path: `card/${name}-small.png`,
+    size: { width: 400, height: 200 },
+  }));
+  const { docs, cx } = await open();
+  docs.height = 900;
+  docs.onlyPicture = host.state.props = { part: "picture", pair: { pictures, share: 0.25 } };
+  const header = Buffer.alloc(33);
+  header.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
+  header.writeUInt32BE(2400, 16);
+  header.writeUInt32BE(1200, 20);
+  writeFileSync(pictures[0].file, header);
+  const paths = () => findAll(find(docs.render(cx), "zoomed-picture"), (n) => n.kind === "image").map((n) => n.arg);
+  await docs.openAlone(cx);
+  assert.deepEqual(paths(), ["card/After-small.png", "card/Before-small.png"]);
+  writeFileSync(pictures[1].file, header);
+  const ready = docs.openAlone(cx);
+  assert.deepEqual(paths(), ["card/After-small.png", "card/Before-small.png"]);
+  docs.zoomed.pinch(2, docs.zoomed.middle(), cx);
+  docs.zoomed.divide(0.7);
+  const box = () =>
+    ["left", "top", "w", "h"].map((side) => Math.round(style(find(docs.render(cx), "zoomed-picture"), side)));
+  const before = box();
+  await ready;
+  assert.deepEqual(
+    paths().map((path) => path.split("/")[0]),
+    ["docs-images", "docs-images"],
+  );
+  assert.equal(docs.zoomed.size.width, 2400);
+  assert.equal(docs.zoomed.pair.share, 0.7);
+  assert.deepEqual(box(), before);
+});
+
 test("a picture an agent saved opens big by itself, in no doc, as the smaller one its card had once the file is gone, and Escape closes it", async () => {
   const { showFile, bigPicture } = await loadMod("../shared/ask-picture.js"),
     folder = tempFolder("alone-"),
@@ -7726,6 +8001,9 @@ test("a row of the list that's kept shows what it would if it were drawn again, 
       delete files["new.md"];
       return load();
     },
+    "a search finds a line": () => (docs.query = "first"),
+    "the same row matches by title": () => (docs.query = "report"),
+    "the search is cleared": () => (docs.query = ""),
   };
   for (const [what, change] of Object.entries(changes)) {
     await change();
@@ -7751,10 +8029,19 @@ test("the list's first draw stops on a busy computer and the rest comes a moment
   docs.query = "gate";
   assert.equal(shown(), 7, "while it's typed");
   later();
-  docs.typedOut = "gate";
-  assert.equal(shown(), 7, "once the typing paused, before they have views again");
+  assert.equal(
+    findAll(draw(), (node) => node.elementId?.startsWith("view-doc-")).length,
+    7,
+    "each hit can redraw on its own before typing pauses",
+  );
+  docs.query = "Doc number 3";
+  assert.equal(shown(), 1, "the next keystrokes narrow the visible results");
   later();
-  docs.query = docs.typedOut = "The gate";
+  assert.match(text(draw()), /Doc number 3/);
+  docs.query = "gate";
+  assert.equal(shown(), 7, "before the other results have views again");
+  later();
+  docs.query = "The gate";
   docs.rowViews.views.clear();
   docs.scrolls.get("list").y = 500;
   assert.equal(shown(), 7, "scrolled, too");
