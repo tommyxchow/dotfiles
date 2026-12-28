@@ -50,7 +50,7 @@ export function barRoom(t, scroll) {
 
 // How tall the fade is where a list goes on past its edge. Past the widest gap between two rows, so one that's cut in a gap
 // still has a dimmed line at its end that says there's more.
-const FADE = 22;
+export const FADE = 22;
 // Which ends of a list have more past them, or null for one that fits.
 export function moreAt(scroll) {
   const most = scroll.content_size().height - scroll.viewport_size().height,

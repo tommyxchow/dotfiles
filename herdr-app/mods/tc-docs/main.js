@@ -1020,6 +1020,7 @@ export default class Docs extends View {
       this.view = localStorage.getItem("view") === "kind" ? "kind" : "day"; // How the list's last part is grouped.
       this.passed = new Map(); // Each doc you went past with Next while it asked, and when it had asked.
       this.past = [];
+      this.homeStops = new WeakMap(); // A request can open on the same page. Keep the place beside its history entry.
       this.future = []; // What Back and Forward go to: a doc's key, a page, or null for the list.
       // Crossing a picture's edge while dragging its divider isn't a new comment target.
       this.comments = new Comments(() => this.pieces.moving() || Boolean(this.pairs.drag?.moved));
@@ -1846,7 +1847,6 @@ export default class Docs extends View {
     else if (/^agents=(cards|steps|table)$/.test(command)) this.home.pick(command.slice(7));
     else if (/^requests=(list|board|timeline|other)$/.test(command)) this.home.showAs(command.slice(9), cx);
     else if (/^request=\d+$/.test(command)) {
-      this.show(HOME, cx);
       this.openAsk(Number(command.slice(8)), cx);
     } else if (command === "close" && this.active) this.closeByHand(this.active, cx);
     else if (command.startsWith("pin=")) {
@@ -2044,8 +2044,8 @@ export default class Docs extends View {
       return;
     }
     if (want.page) {
-      this.showPage(want.page, cx);
       if (want.request) this.openAsk(want.request.number, cx, want.request.asked);
+      else this.showPage(want.page, cx);
       cx.notify();
       return;
     }
@@ -2212,7 +2212,9 @@ export default class Docs extends View {
     if (![this.active, ...this.open, ...this.past, ...this.future].some((key) => now(key) !== key)) return;
     for (const key of this.open) if (this.scrolls.has(key)) this.scrolls.set(now(key), this.scrolls.get(key));
     this.active = now(this.active);
-    for (const keys of ["open", "past", "future"]) this[keys] = this[keys].map(now);
+    // History entries have Home positions indexed by their stack and place in it.
+    for (const stack of [this.open, this.past, this.future])
+      for (const [i, key] of stack.entries()) stack[i] = now(key);
     this.sync();
     this.save();
   }
@@ -2543,10 +2545,61 @@ export default class Docs extends View {
   }
   // One of your requests, unfolded on Home, with the page at it at once: a slide would pass hundreds of others.
   openAsk(number, cx, asked = null) {
+    if (this.here() === HOME) {
+      this.closeImage();
+      this.rememberHome(this.past);
+      this.future = [];
+    } else this.showPage(HOME, cx);
     this.home.openAsk(number, cx, {
       asked,
-      goes: (scroll, top) => this.glide.to(scroll, () => ({ item: 0, tops: [top], at: 0 }), cx, { atOnce: true }),
+      visible: () => this.onScreen() && this.here() === HOME,
+      stop: () => this.glide.stop(),
+      goes: (scroll, top, cx) => this.glide.to(scroll, () => ({ item: 0, tops: [top], at: 0 }), cx, { atOnce: true }),
     });
+  }
+  rememberHome(stack) {
+    const { home, homeStops } = this;
+    if (!homeStops.has(stack)) homeStops.set(stack, new Map());
+    homeStops.get(stack).set(stack.length, {
+      y: this.scrollOf(HOME).offset().y,
+      scope: onlyProject(),
+      open: unfoldedOn(home),
+      jumped: home.list.jumped,
+      groups: new Map(home.list.hand.it),
+      way: { ...home.list.way },
+      lent: home.lent,
+      first: home.board.strip.first,
+    });
+    stack.push(HOME);
+  }
+  restoreHome(place, cx) {
+    const { home } = this;
+    home.releaseRequest();
+    if (place.scope !== onlyProject()) showOnly(place.scope);
+    home.lent = place.lent;
+    Object.assign(home.list.way, place.way);
+    home.list.hand.it = place.groups;
+    home.list.hand.shuts.clear();
+    home.list.hand.keep();
+    home.held.drop();
+    unfold(home, place.open);
+    home.list.jumped = place.jumped;
+    home.board.strip.first = place.first;
+    home.board.glide.stop();
+    for (const [id, at] of place.open.columns) {
+      if (!at) continue;
+      const scroll = home.board.scrollOf(id);
+      // An anchor from the jump would override the restored position on the next draw.
+      home.board.glide.at.delete(scroll);
+      staysAt(scroll, ...at);
+      if (isOnItsWay(scroll) && home.board.views?.has(`board-column-${id}`)) {
+        home.board.redraw(id, cx);
+        home.board.column(id).looks?.(cx);
+      }
+    }
+    cx.spawn((cx) =>
+      this.glide.to(this.scrollOf(HOME), () => ({ item: 0, tops: [place.y], at: 0 }), cx, { atOnce: true }),
+    );
   }
   showPage(id, cx) {
     if (id === this.pageId()) return;
@@ -2592,8 +2645,11 @@ export default class Docs extends View {
   }
   // Where Back or Forward would land, passing over a doc that's gone, and what another page beside this one is on.
   ahead(way) {
-    return (way === "back" ? this.past : this.future).findLastIndex(
-      (key) => key !== this.here() && (key === null || isPage(key) || this.doc(key)) && !this.isBeside(key),
+    const stack = way === "back" ? this.past : this.future;
+    return stack.findLastIndex(
+      (key, i) =>
+        (key === HOME && this.homeStops.get(stack)?.has(i)) ||
+        (key !== this.here() && (key === null || isPage(key) || this.doc(key)) && !this.isBeside(key)),
     );
   }
   go(way, cx, clicked = false) {
@@ -2608,9 +2664,18 @@ export default class Docs extends View {
       { places, nth, id } = this.leftAsk ?? {},
       asks = places === from && nth === at && this.tour?.left[0] === id && this.tour.on === null;
     const [key] = at < 0 ? [null] : from.splice(at);
+    const stops = this.homeStops.get(from),
+      place = stops?.get(at);
+    if (stops) for (const i of stops.keys()) if (i >= at) stops.delete(i);
+    if (place && this.here() === HOME) {
+      this.rememberHome(to);
+      this.restoreHome(place, cx);
+      return;
+    }
     to.push(this.here());
     if (clicked) this.turn(way === "back" ? -1 : 1, key, cx, true);
     else this.show(key, cx, true);
+    if (place) this.restoreHome(place, cx);
     if (alone) this.leftAsk = { places: to, nth: to.length - 1, id: alone };
     if (asks) this.landTour(cx);
   }
@@ -4941,6 +5006,7 @@ export default class Docs extends View {
     if (seen) cx.notify();
   }
   key(e, cx) {
+    this.home.releaseRequest();
     if (this.pastes(e, cx)) return;
     if (this.handHeld(e, cx)) return cx.stop_propagation();
     if (this.glide.goal !== null) {
@@ -11154,6 +11220,7 @@ export default class Docs extends View {
         .on_action(STEPS.left, (_e, cx) => this.arrowOver("left", cx))
         .on_action(STEPS.right, (_e, cx) => this.arrowOver("right", cx))
         .on_mouse_down("left", (e) => {
+          this.home.releaseRequest();
           // A press that gets here isn't on the button by a selection. Herdr doesn't say so when that scrolled away from under the pointer.
           if (this.picked) this.picked.over = false;
           forgetChosen();
@@ -11183,6 +11250,7 @@ export default class Docs extends View {
         })
         // On a picture or a row it opened a menu, which is put where the press was, and Herdr has nothing to add.
         .on_mouse_down("right", (e, cx) => {
+          this.home.releaseRequest();
           if (menu()) {
             this.pane = e.bounds ?? this.pane;
             cx.stop_propagation();
