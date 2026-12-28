@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { beforeEach, test } from "node:test";
 import { paste } from "../../test/paste.mjs";
 import { asWritten } from "../../test/doc-page.mjs";
 import assert from "node:assert/strict";
@@ -133,14 +133,24 @@ async function open({ files = { [BOARD]: board, [PICKS]: "# Picks" }, ...state }
 }
 // Inbox and the sections under the agents as one list, from the top of the sidebar down.
 const panelCode = async () => [await loadMod("tc-side/inbox.js"), await loadMod("tc-side/sections.js")];
-let code = null;
-// For a test that opens a page many times over: they share one copy of the code, since Node never lets go of one and the suite has 768 MB.
-async function oneCopy(t) {
-  code = await panelCode();
-  t.after(() => (code = null));
+// Node never lets go of a copy of the code, and one for every page this file opens came to more than a test file may take. So the first page of
+// each test is on the same copy, and any after it on a copy of its own, as after a reload, which has only what was saved.
+const shared = await panelCode();
+let next = shared,
+  always = null;
+beforeEach(() => (next = shared));
+// For a test that opens a page many times over and means no reload by it: all of them are on that copy.
+function oneCopy(t) {
+  always = shared;
+  t.after(() => (always = null));
+}
+async function nextCode() {
+  const code = always ?? next ?? (await panelCode());
+  next = null;
+  return code;
 }
 async function panel(cx, persist) {
-  const [{ Inbox }, { Sections }] = code ?? (await panelCode()),
+  const [{ Inbox }, { Sections }] = await nextCode(),
     inbox = new Inbox(cx, persist),
     sections = new Sections(cx, persist);
   return {
@@ -2321,7 +2331,7 @@ test("a short answer isn't taken for part of a longer word", async () => {
 const RUNS = 40,
   STEPS = 30;
 test("words you wrote are never lost, sent twice or called unsent, whatever happens and in whatever order", async (t) => {
-  await oneCopy(t);
+  oneCopy(t);
   const LINES = {
     a: "menu look (a, pick: three sections / b: one list)",
     reworded: "the menu look? (a, pick: three sections / b: one list)",
@@ -5244,7 +5254,7 @@ for (const [how, stays, isPressed] of [
 // Two windows, your draft and a slow `hc`, in an order drawn from the run's number: windows that stand still and go on, or close and open again,
 // presses in either, and messages that hang, whether they arrived or not. Each answer goes once at most, and is never said to be sent when it isn't.
 test("whatever two windows do, and however `hc` hangs, an answer never goes twice, to another chat, or counts as sent when it didn't", async (t) => {
-  await oneCopy(t);
+  oneCopy(t);
   t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
   const { sendBoth } = await loadMod("../shared/deliver.js"),
     only = Number(process.env.RUN ?? 0);
@@ -6874,7 +6884,7 @@ test("a pick outlives a board that's read halfway through a save", async () => {
 // Presses at any pace, mixed with HQ writing its board, answers from elsewhere and draws that come late: what a Send said is what goes, once, and
 // one that sends nothing says why.
 test("whatever is written meanwhile, a press on Send sends what it said, once, or says why not", async (t) => {
-  await oneCopy(t);
+  oneCopy(t);
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   for (let run = 1; run <= 60; run++) {
     let seed = run * 7919;
@@ -11889,7 +11899,7 @@ test("Use recommended leaves a pick made since its button was drawn", async () =
   assert.deepEqual([answering.answer(asked("10").ask).pick, answering.answer(asked("9").ask).pick], ["a", "a"]);
 });
 test("whatever comes between a pick and its save, the last pick and the last words are what shows and what's kept", async (t) => {
-  await oneCopy(t);
+  oneCopy(t);
   for (let run = 0; run < 60; run++) {
     let seed = run * 7919 + 1;
     const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n,
