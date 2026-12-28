@@ -513,16 +513,22 @@ function distinctFiles(paths) {
   return [...files];
 }
 const accounts = () => [join(home(), ".claude"), join(home(), ".claude2")];
-function sessionOf(pid) {
+function sessionOf(k) {
+  const pid = k.foreground?.pid;
   if (!Number.isInteger(pid)) throw new Error("unknown process");
   const [first, second] = distinctFiles(accounts().map((dir) => join(dir, "sessions", `${pid}.json`))).map((file) =>
     JSON.parse(readFileSync(file, "utf8")),
   );
   if (!first) throw new Error("unknown session");
-  if (!second) return first;
-  if (!Number.isFinite(first.startedAt) || !Number.isFinite(second.startedAt) || first.startedAt === second.startedAt)
+  if (
+    second &&
+    (!Number.isFinite(first.startedAt) || !Number.isFinite(second.startedAt) || first.startedAt === second.startedAt)
+  )
     throw new Error("conflicting sessions");
-  return first.startedAt > second.startedAt ? first : second;
+  // Even the newest file can predate this terminal. The status line updates tc.session asynchronously after /clear.
+  const session = second && second.startedAt > first.startedAt ? second : first;
+  if (session.startedAt < k.created_ms) throw new Error("stale session");
+  return session;
 }
 function transcriptOf(id) {
   if (!/^[\w-]+$/.test(id ?? "")) return null;
@@ -569,7 +575,7 @@ export async function arrived(address, since, words) {
   if (address.includes("/")) return "unknown"; // Its files are on another machine.
   const k = await get(address);
   if (k.state !== "live" || k.status?.app !== "claude-code") return "unknown";
-  const { sessionId } = sessionOf(k.foreground?.pid),
+  const { sessionId } = sessionOf(k),
     file = transcriptOf(sessionId),
     bare = (text) =>
       String(text ?? "")
@@ -633,7 +639,7 @@ export async function judge({ address, turn }, all, table) {
 
   // Claude Code writes down which session each of its processes runs, and whether it's at rest.
   const pid = k.foreground?.pid,
-    session = sessionOf(pid);
+    session = sessionOf(k);
   if (session.status === "shell") return { why: "running" };
   if (session.status !== "idle") return { why: "working" };
   const file = transcriptOf(session.sessionId),

@@ -58,13 +58,32 @@ pid_now() {
   now=$(hc get "$address" --json 2>/dev/null | jq -r '.foreground.pid // empty')
   printf '%s\n' "${now%$cr}"
 }
+# Check both lists before resuming a chat. If either lookup fails, don't risk opening it twice.
+agents() (
+  unset CLAUDE_CONFIG_DIR
+  local main second
+  main=$(claude agents --json </dev/null) && [ -n "$main" ] || return 1
+  if [ -d "$HOME/.claude2/sessions" ] && ! [ "$HOME/.claude2/sessions" -ef "$HOME/.claude/sessions" ]; then
+    export CLAUDE_CONFIG_DIR="$HOME/.claude2"
+    [ -z "$WINDIR" ] || CLAUDE_CONFIG_DIR=$(cygpath -w "$CLAUDE_CONFIG_DIR")
+    second=$(claude agents --json </dev/null) && [ -n "$second" ] || return 1
+  fi
+  printf '%s\n' "$main" "$second" | jq -s 'select(all(.[]; type == "array")) | add'
+)
 # The id of the live Claude Code session whose process is $1.
-session_of() { claude agents --json 2>/dev/null </dev/null | jq -r --arg p "$1" '.[] | select((.pid | tostring) == $p) | .sessionId // empty' 2>/dev/null | tr -d '\r'; }
+session_of() { agents 2>/dev/null | jq -r --arg p "$1" '[.[] | select((.pid | tostring) == $p) | .sessionId] | unique | select(length == 1) | .[0] // empty' 2>/dev/null | tr -d '\r'; }
 name_of() { claude agents --json 2>/dev/null </dev/null | jq -r --arg p "$1" '.[] | select((.pid | tostring) == $p) | .name // empty' 2>/dev/null | tr -d '\r'; }
 
 # Whether process $1 is connected to an entry on the claude.ai list, as Claude Code
 # notes in a file of its own.
-listed() { [ -n "$(jq -r '.bridgeSessionId // empty' "$HOME/.claude/sessions/$1.json" 2>/dev/null)" ]; }
+listed() {
+  local file
+  case "$1" in "" | *[!0-9]*) return 1 ;; esac
+  for file in "$HOME"/.claude{,2}/sessions/"$1.json"; do
+    [ -f "$file" ] && jq -e --arg id "$2" '.sessionId == $id and ((.bridgeSessionId // "") != "")' "$file" >/dev/null 2>&1 && return 0
+  done
+  return 1
+}
 
 if [ "$1" = --unlist ]; then
   id=$2
@@ -78,7 +97,7 @@ if [ "$1" = --unlist ]; then
   # A session open twice would write one transcript from both. One just killed
   # can take a moment to be gone.
   for _ in 1 2 3 4 5; do
-    live=$(claude agents --json 2>/dev/null </dev/null | jq -r --arg s "$id" 'any(.[]; .sessionId == $s)' 2>/dev/null | tr -d '\r')
+    live=$(agents 2>/dev/null | jq -r --arg s "$id" 'any(.[]; .sessionId == $s)' 2>/dev/null | tr -d '\r')
     [ "$live" = true ] || break
     sleep 1
   done
@@ -110,7 +129,7 @@ if [ "$1" = --unlist ]; then
     sleep 0.5
     tries=$((tries - 1))
     pid=$(pid_now)
-    listed "$pid" || continue
+    listed "$pid" "$id" || continue
     [ "$(hc get "$address" --json 2>/dev/null | jq -r '.status.state // empty' | tr -d '\r')" = idle ] || continue
     sleep 2
     how=$(QUIT_NO_UNLIST=1 bash "$here/quit.sh" "$address")
@@ -208,8 +227,14 @@ kill_it() {
   [ -z "$pid" ] || { echo stayed; exit 3; }
   # A leftover /exit is this script's own.
   ! has_input || ! read_words || [ -z "$words" ] || [ "$words" = /exit ] || leave_typed
-  local id=""
-  [ "$app" != claude-code ] || [ -n "$QUIT_NO_UNLIST" ] || ! listed "$(pid_now)" || id=$(session_of "$(pid_now)")
+  local id="" current
+  if [ "$app" = claude-code ] && [ -z "$QUIT_NO_UNLIST" ]; then
+    current=$(pid_now)
+    if [ -f "$HOME/.claude/sessions/$current.json" ] || [ -f "$HOME/.claude2/sessions/$current.json" ]; then
+      id=$(session_of "$current")
+      listed "$current" "$id" || id=""
+    fi
+  fi
   [ -z "$turn" ] || read_it
   hc kill "$address" >/dev/null 2>&1
   if [ -n "$id" ]; then

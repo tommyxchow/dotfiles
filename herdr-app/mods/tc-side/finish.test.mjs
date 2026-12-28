@@ -573,8 +573,28 @@ test("a session at rest with its work on main is finished", async (t) => {
   assert.deepEqual(await desk(t).look(), { why: null, note: "On main" });
 });
 
+test("a lone session file older than the terminal cannot authorize a close or confirm delivery", async (t) => {
+  const { look } = desk(t, { session: { startedAt: 999 } });
+  await assert.rejects(look(), /stale session/);
+  await assert.rejects(arrived("t2", 1000, "go"), /stale session/);
+});
+
+test("a finished session still counts while the terminal label lags behind its file", async (t) => {
+  const { look } = desk(t, { session: { startedAt: 1100 }, k: { labels: { "tc.session": "before-clear" } } });
+  assert.deepEqual(await look(), { why: null, note: "On main" });
+});
+
+test("a sent message can be confirmed while the terminal label lags behind its file", async (t) => {
+  desk(t, {
+    session: { startedAt: 1100 },
+    k: { labels: { "tc.session": "before-clear" } },
+    transcript: [line("user", "go", { timestamp: new Date(1300).toISOString() })],
+  });
+  assert.equal(await arrived("t2", 1200, "go"), "yes");
+});
+
 test("a stale session with a reused process number cannot block or authorize a close", async (t) => {
-  const { root, look } = desk(t, { session: { startedAt: 200 } }),
+  const { root, look } = desk(t, { k: { created_ms: 200 }, session: { startedAt: 200 } }),
     second = join(root, "home/.claude2/sessions");
   mkdirSync(second, { recursive: true });
   const put = (startedAt) =>
