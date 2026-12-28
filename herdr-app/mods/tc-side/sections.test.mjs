@@ -7385,6 +7385,18 @@ test("a pinned Inbox stays open while its change card has the keyboard and recei
   assert.equal(at("changed-card"), null);
 });
 
+test("a pin stays when Herdr reports the outer dismissal just before the dot opens", async () => {
+  const { cx, at } = await inboxChange(48);
+  at("answer-count").handlers.on_click({}, cx);
+  const dot = at("changed-inbox-popover");
+  at("answer-card").handlers.on_open_change(false, cx);
+  dot.handlers.on_open_change(true, cx);
+  assert.ok(at("changed-card"));
+  at("changed-inbox-popover").handlers.on_open_change(false, cx);
+  at("answer-card").handlers.on_open_change(false, cx);
+  assert.equal(at("answer-card-inside"), null);
+});
+
 test("folding with a change open leaves the next Inbox list free of its card", async () => {
   const { side, cx, draw, at } = await inboxChange(480);
   at("changed-inbox-popover").handlers.on_open_change(true, cx);
@@ -7403,6 +7415,38 @@ test("folded, the sidebar keeps the count of what waits on you, and a screen rea
   assert.equal(text(count), "3");
   assert.equal(style(count, "accessibility_label"), "Inbox: Save the rule, Menu look, Audit");
   assert.equal(find(draw(), "answer-clear"), null);
+});
+
+test("a decision in another project alone leaves the folded check free to unfold", async () => {
+  const { draw } = await sidebar(
+    48,
+    {
+      files: { [BOARD]: "## Needs you\n- **2.** nav (live now): nav look? a (pick) one / b two.\n" },
+      shared: {
+        "tc.projects": { active: ["app", "shop"], of: {}, names: { nav: "app" }, spaces: {} },
+        "tc.projects.only": "shop",
+      },
+    },
+    "inbox",
+  );
+  assert.ok(find(draw(), "answer-clear"));
+  assert.equal(Boolean(find(draw(), "row-answer-peek")), false);
+  host.state.shared["tc.projects.only"] = "app";
+  assert.ok(find(draw(), "row-answer-peek"));
+});
+
+test("folding keeps the Inbox's warning, never a check or silence", async () => {
+  for (const state of [
+    { files: {}, shared: {} },
+    { files: { [BOARD]: "## Needs you\n" }, shared: { "tc.marks": { t1: "wrong" } } },
+    { terminals: [], shared: {} },
+  ]) {
+    const { draw } = await sidebar(480, state, "inbox");
+    const heading = text(find(draw(), "section-answer"));
+    host.state.sidebarWidth = 48;
+    assert.equal(find(draw(), "answer-clear"), null);
+    assert.equal(find(draw(), "rail-inbox")?.tip, heading.slice("Inbox".length), heading);
+  }
 });
 
 test("the folded count opens what waits on you beside it, at the first question left, to answer there", async () => {
@@ -8600,6 +8644,10 @@ test("docs that asked before yesterday are one quiet line the count leaves out, 
   assert.deepEqual(alone.ids(), ["section-answer", "older-docs"]);
   assert.equal(text(alone.row("section-answer")), "Inbox");
   for (const id of ["answer-count", "answer-clear"]) assert.equal(find(alone.sections.inbox.rail(theme()), id), null);
+  const { draw, cx } = await sidebar(48, { terminals: [], files: {}, shared: { "tc.docs.needs": [old(3)] } }, "inbox");
+  assert.ok(find(draw(), "rail-inbox"), "older docs still have a way in");
+  click(find(draw(), "rail-inbox"), cx);
+  assert.ok(find(draw(), "older-docs"));
 });
 
 test("an answer changed after it was sent stays with its question when the doc is reworded", async () => {

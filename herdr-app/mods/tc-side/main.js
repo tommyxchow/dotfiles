@@ -744,7 +744,8 @@ export default class SheetSide extends View {
       was = [split.inbox, split.spaces];
     const drawn = draw();
     Object.assign(split, { inbox: inbox.inbox.need(), spaces: spaces.spacesTall() });
-    return split.inbox === was[0] && Math.abs(split.spaces - was[1]) < 1 ? drawn : draw();
+    const resized = split.inbox !== was[0] || Math.abs(split.spaces - was[1]) >= 1;
+    return { over: resized ? draw() : drawn, resized };
   }
 
   // How tall Spaces' rows are together, each measured where it's drawn (spaceList).
@@ -1044,6 +1045,15 @@ export default class SheetSide extends View {
     );
   }
 
+  // Once every repo is hidden, the PRs heading is gone. A right click in empty space still brings them back.
+  restoreMenu(el) {
+    return el.when(hiddenRepos().length > 0, (el) =>
+      el.on_mouse_down("right", (e, cx) => {
+        this.sections.cards.goes(cx);
+        openHidden(e.position);
+      }),
+    );
+  }
   // The folded sidebar's: a count for each state, and the list itself beside it while they're pointed at (rail.js).
   agentRail(t, cx) {
     this.ground(null, cx);
@@ -1077,6 +1087,7 @@ export default class SheetSide extends View {
     if (this.persist && split.spacesMost() !== most) cx.timer.after(0, (cx) => this.told(cx));
     return v_flex()
       .id("sheet-agents-part")
+      .map((el) => this.restoreMenu(el))
       .size_full()
       .min_h(0)
       .items_center()
@@ -1309,13 +1320,7 @@ export default class SheetSide extends View {
         .min_h(0)
         .pt(TOP)
         .text_size(TEXT)
-        // With every repo you have put away the PRs are gone, and their menu with them, so this is the way back that's always there.
-        .when(hiddenRepos().length > 0, (el) =>
-          el.on_mouse_down("right", (e, cx) => {
-            this.sections.cards.goes(cx);
-            openHidden(e.position);
-          }),
-        )
+        .map((el) => this.restoreMenu(el))
         .map(
           sized("sheet-agents-part", (tall, cx) => {
             this.sections.whole = tall - TOP - LIST_END;
@@ -1509,8 +1514,12 @@ export default class SheetSide extends View {
         }
         // In the draw that folds or opens it Herdr has the old ones of the two views over it at hand, and tells them only after, so
         // for that one frame they're drawn right here. How close the folded counts stand goes by their heights.
-        const over = flips ? this.flipped(cx) : this.over;
-        if (flips && narrow) list = draw();
+        let over = this.over;
+        if (flips) {
+          const now = this.flipped(cx);
+          over = now.over;
+          if (narrow && now.resized) list = draw();
+        }
         // Herdr draws only the views it placed when a doc, a session or anything shared changes, so the ones in here are told.
         // Not in the middle of a slide, which another draw of the window would take a frame from. A fold can't wait for that: the
         // next draw would show the lists as they were.

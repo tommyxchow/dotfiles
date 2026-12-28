@@ -52,6 +52,46 @@ const icon = (node) => findAll(node, (n) => n.kind === "svg")[0],
   pushes = { id: "pushes", name: "Failed", rows: [work("c", "failed"), work("d", "failed")] },
   folder = { id: "folder", name: "Unpushed", rows: [work("e", "push")] };
 
+test("every sidebar section and work state has a folded form or a reason to leave it out", async () => {
+  const { GROUPS, WORK_STATES } = await loadMod("../shared/work-states.js");
+  const cells = ["cloud", "reviews", "prs", "pushes", "folder", "activity"],
+    counts = ["wrong", "working", "waiting", "done", "idle", "shipped"];
+  // Decided and Reads open in the Inbox. Spaces use letters, Agents use counts. Hills need the full width.
+  // Change dots stay on the marks for Inbox, Spaces and Agents.
+  const sections = [...cells, "inbox", "decided", "reads", "spaces", "agents", "hills"];
+  assert.deepEqual(sections.sort(), Object.keys(SECTION_ICONS).sort());
+  // The Inbox counts blocked agents once. Up next has no session to count.
+  const states = new Set([...GROUPS, ...WORK_STATES.map(({ id }) => id)]);
+  assert.deepEqual(new Set([...counts, "blocked", "next"]), states);
+  const { side, at } = await strip([
+    { id: "cloud", name: "Cloud", rows: [] },
+    { id: "reviews", name: "Reviews", rows: [] },
+    prs,
+    pushes,
+    folder,
+  ]);
+  side.sections.log.entries = [{ id: "a", kind: "shipped", title: "Work", at: Date.now() }];
+  for (const id of cells) assert.equal(icon(at(`rail-${id}`)).arg, SECTION_ICONS[id], id);
+  for (const id of states) {
+    const rail = side.rail.render(theme(), { counts: { [id]: 2 } });
+    if (counts.includes(id)) assert.equal(text(find(rail, `count-${id}`)), "2", id);
+    else assert.equal(rail, null, id);
+  }
+});
+
+test("the folded Activity list keeps its loading rows until the log arrives", async () => {
+  const { point } = await strip([], { storage: { "activity.rows": "3" } });
+  assert.ok(find(point("activity"), "activity-room"));
+});
+
+test("even with every PR hidden the empty space still opens the restore menu", async () => {
+  const { at, cx } = await strip([]);
+  host.state.shared["tc.repos.hidden"] = ["shop"];
+  const area = at("sheet-agents-part");
+  area.handlers["on_mouse_down right"]({ position: { x: 20, y: 300 } }, cx);
+  assert.equal(host.ran.at(-1)?.[1]?.props?.tab, "hidden");
+});
+
 test("each section has a cell with its heading's own icon, and a number only where it's worth a glance", async () => {
   const { at } = await strip([prs, pushes, folder]),
     cells = ["prs", "pushes", "folder"].map((id) => at(`count-${id}`));

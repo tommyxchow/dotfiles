@@ -1234,21 +1234,32 @@ async function agentsPart(list, more = {}) {
   return { cx, side, draw: () => side.render(cx) };
 }
 
-test("the folded sidebar's list of agents says what the open one does: each heading, count, row and mark", async () => {
+test("the folded sidebar's list of agents says what the open one does: each heading, count, row and mark", async (test) => {
+  test.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const list = [
     agent("t1", "blocked", { title: "Tax rules" }),
     agent("t2", "working", { title: "Nav flicker" }),
     agent("t3", "done", { title: "Git tags" }),
     agent("t4", "idle", { title: "Sort orders" }),
+    agent("t5", "wrong", { title: "Missing docs" }),
+    agent("t6", "working", { title: "Check build" }),
   ];
   const { cx, side, draw } = await agentsPart(list, {
     sidebarWidth: 400,
     localStorage: { "idle.open": "true", "working.open": "true" },
   });
+  Object.assign(
+    host.state.terminals.find(({ address }) => address === "t6"),
+    WATCHES,
+    { program: claude, status: "working" },
+  );
+  draw();
+  test.mock.timers.tick(301_000);
   draw();
   const t = side.motion.on(theme(), cx);
+  const { GROUPS } = await loadMod("../shared/work-states.js");
   const ids = [
-      ...["blocked", "working", "done", "idle"].map((state) => `agent-section-status-${state}`),
+      ...GROUPS.map((state) => `agent-section-status-${state}`),
       ...list.map(({ address }) => `agent-${address}`),
     ],
     said = (rows) => ids.map((id) => text(rows.map((row) => find(row, id)).find(Boolean)));
@@ -1256,6 +1267,12 @@ test("the folded sidebar's list of agents says what the open one does: each head
     open = said(side.agents.rows(t, at)),
     title = text(side.agentsTitle(t));
   assert.ok(open.every(Boolean), JSON.stringify(open));
+  for (const state of GROUPS) find(draw(), `agent-section-status-${state}`).handlers.on_click({}, cx);
+  side.motion.folds.clear();
+  assert.ok(
+    list.every(({ address }) => !find(draw(), `agent-${address}`)),
+    "every group folded",
+  );
   side.stand(side.rail.cards);
   const { top, rows } = side.agentsCard(t, at);
   assert.deepEqual(said(rows), open);
@@ -1667,7 +1684,7 @@ test("folded, the counts stand closer where the window is short, and the card st
   starts(at("row-agents-counts"));
 });
 
-test("the draw that folds has the counts as far apart as they stay, however long the Inbox was open", async () => {
+test("the draw that folds has the counts as far apart as they stay, however long the Inbox was open", async (t) => {
   const { CELL } = await import("../../shared/folded.js"),
     { side, draw } = await agentsPart([agent("t1", "working"), agent("t2", "wrong")], {
       props: { part: "lists" },
@@ -1678,6 +1695,12 @@ test("the draw that folds has the counts as far apart as they stay, however long
   host.state.sidebarWidth = 48;
   const counts = findAll(draw(), (n) => /^count-/.test(n.elementId ?? ""));
   assert.deepEqual([counts.length > 1, ...new Set(counts.map((n) => style(n, "h")))], [true, CELL]);
+  host.state.sidebarWidth = 480;
+  draw();
+  const render = t.mock.method(side.rail, "render");
+  host.state.sidebarWidth = 48;
+  assert.ok(find(draw(), "count-working"));
+  assert.equal(render.mock.callCount(), 1, "the same heights need only one draw of the strip");
 });
 
 test("going to another tab draws Spaces, and the Inbox only when a doc it could be about is up there or before", async () => {
