@@ -26,6 +26,7 @@ import {
   newAsks,
   nothingWaits,
   recapped,
+  sessions,
   week,
   worked,
 } from "./made-up-week.js";
@@ -37,7 +38,7 @@ import SessionHead from "./session/main.js";
 import { parseDoc } from "./docs/docs.js";
 import { questionsIn } from "./docs/questions.js";
 import { markOpened, markRead } from "./docs/store.js";
-import { NEEDS, TO_SEND } from "./shared/home-data.js";
+import { NEEDS, TO_SEND, WORK } from "./shared/home-data.js";
 import { addNotice } from "./shared/notices.js";
 import { FRAME } from "./shared/frame.js";
 import { CAP } from "./shared/nav-button.js";
@@ -210,7 +211,8 @@ const page_ = (says, size, more) => page(says, Docs, size, more);
 const WAITS = { files: null, exec: () => undefined };
 const HOME_WEEK = docs("A normal week", [900, 900], { page: "home", side: true }),
   LIST = docs("By day", [640, 900], {}),
-  NONE = { set: [], pages: {}, ...NOTHING };
+  NONE = { set: [], pages: {}, ...NOTHING },
+  HQ_ONLY = () => ({ ...NONE, board: "# Board\n", set: sessions().filter((k) => k.labels["tc.agent"] === "hq") });
 const HOMES = {
   id: "home-page",
   name: "Home and Agents",
@@ -240,7 +242,8 @@ const HOMES = {
     ]),
     part("Home, narrow and empty", [
       docs("Narrow", [400, 900], { page: "home", side: true }),
-      docs("Nothing yet", [620, 420], { page: "home", side: true, world: NONE }),
+      docs("Nothing yet", [620, 520], { page: "home", side: true, world: NONE }),
+      docs("Only HQ", [620, 520], { page: "home", side: true, world: HQ_ONLY }),
     ]),
     part("Agents", [
       docs("Cards", [900, 900], { page: "agents", side: true }),
@@ -261,10 +264,29 @@ const HOMES = {
       }),
       docs("Narrow", [390, 520], { page: "agents", side: true, does: ["agents=table"] }),
     ]),
-    part("Agents, with nothing to show", [
+    part("Agents, with no local workers", [
       docs("None", [517, 260], { page: "agents", side: true, world: NONE }),
-      // The sidebar tells it, so without one it can't know.
-      docs("Couldn't hear from the sidebar", [517, 260], { page: "agents", waited: true }),
+      docs("Only HQ", [517, 260], { page: "agents", side: true, world: HQ_ONLY }),
+      docs("After work", [390, 400], {
+        page: "agents",
+        side: true,
+        world: () => ({ ...HQ_ONLY(), log: worked(6, 1) }),
+      }),
+      docs("Three background jobs", [517, 400], {
+        page: "agents",
+        world: () => ({ ...HQ_ONLY(), log: worked(6, 1) }),
+        tells: () => {
+          const at = Date.now(),
+            alone = ["fix-totals", "export-orders", "receipt-copy"].map((name) => ({ name, project: "shop" }));
+          tell(NEEDS, { at, items: [], open: 0, older: 0, alone });
+          tell(WORK, { at, agents: [], loose: [] });
+        },
+      }),
+      docs("Couldn't hear from the sidebar", [517, 260], {
+        page: "agents",
+        waited: true,
+        world: { ...NONE, layout: { id: "root", children: [] } },
+      }),
     ]),
   ],
 };

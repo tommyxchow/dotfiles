@@ -5,7 +5,7 @@ import { iconButton, shortButton, switcher } from "./shared/buttons.js";
 import { AXIS, Pointed, hue, seriesPlot } from "./shared/charts.js";
 import { figures, figureWidth } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
-import { ROW, TEXT, contrast, inkOn, mix } from "./shared/look.js";
+import { ROW, TEXT, contrast, inkOn, mix, textStyle } from "./shared/look.js";
 import { NO_FILL } from "./shared/motion.js";
 import { thousands } from "./shared/format.js";
 import { tipOn } from "./shared/tip.js";
@@ -92,7 +92,7 @@ export function docChart(t, id, chart, room, table = false, pick = (_next, _cx) 
         .min_w(0)
         .truncate()
         .text_size(TEXT)
-        .font_medium()
+        .map(textStyle.label)
         .text_color(t.foreground)
         .child(heading)
         .map(tipOn(t, `row-${id}`, heading, { cut: TEXT })),

@@ -5,7 +5,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { dayOf } from "./activity.js";
 import { figures } from "./figures.js";
-import { TEXT, lookOf, mix } from "./look.js";
+import { TEXT, lookOf, mix, typeSize, textStyle } from "./look.js";
 import { DRIFT, isStill } from "./motion.js";
 import { down, stretched } from "./shapes.js";
 import { tipOn } from "./tip.js";
@@ -24,7 +24,7 @@ import {
 import { pretty } from "./pretty.js";
 
 const LIMIT = 6, // How thick a bar is.
-  SMALL = 12; // The line under one.
+  SMALL = typeSize.small; // The line under one.
 // Amber once it's nearly used up. Red is only for what needs you.
 const limitFill = (t, used) => (used >= NEARLY ? t.nearly_full : t.dim);
 const limitText = (t, used) => (used >= NEARLY ? t.nearly_full_words : t.foreground);
@@ -53,7 +53,7 @@ function limit(
             e.child(
               div()
                 .flex_none()
-                .font_semibold()
+                .map(textStyle.emphasis)
                 .text_color(limitText(t, used))
                 .child(figures(`${used}%`, TEXT)),
             ),

@@ -9,7 +9,7 @@ import { dayOf } from "./shared/activity.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, day, daysAgo } from "./shared/format.js";
 import { drawnPx, textPx } from "./shared/lines.js";
-import { ICON, TEXT } from "./shared/look.js";
+import { ICON, TEXT, lookOf, textStyle } from "./shared/look.js";
 import { lightsWords } from "./shared/motion.js";
 import { OUT_PX, isOut, isWeb, openOut, outArrow } from "./shared/outward.js";
 import { programMark } from "./shared/program-mark.js";
@@ -166,12 +166,19 @@ const inside = (press) => (_e, cx) => {
   cx.notify();
 };
 // The agents at work there, each a press from its session. As many as leave the name its room, and the rest as a number.
-const EACH = ICON + BESIDE, // An animal, or the number of the others, with the room before it.
-  NAME_LEAST = 90;
+const EACH = ICON + BESIDE, // An animal, with the room before it.
+  NAME_LEAST = 90,
+  MEDIUM = 1.06; // How much wider the weight of a name is than the one it's measured in. Short of that a name shows as "s…".
+// What a name keeps whatever is beside it. Zoomed in, every animal can round up a pixel, which came off a short name.
+const nameLeast = (name) => Math.min(NAME_LEAST, Math.ceil(drawnPx(name, TEXT) * MEDIUM));
 export function fittingIn(left, { name, needs, working }) {
-  const free = left - Math.min(NAME_LEAST, textPx(name, TEXT)) - (needs ? badgePx(needs) + BESIDE : 0),
+  const many = working.length,
+    free = left - nameLeast(name) - (needs ? badgePx(needs) + BESIDE : 0),
     fits = Math.max(0, Math.floor(free / EACH));
-  return working.length <= fits ? working.length : Math.max(0, fits - 1);
+  if (many <= fits) return many;
+  let shown = fits;
+  while (shown && shown * EACH + BESIDE + drawnPx(`+${many - shown}`, TEXT) > free) shown--;
+  return shown;
 }
 function crew(t, one, left, view) {
   const { name, working } = one,
@@ -220,7 +227,7 @@ const badge = (t, { name, needs }) =>
     .justify_center()
     .bg(faded(t.needs, 0.18))
     .text_size(SMALL)
-    .font_semibold()
+    .map(textStyle.emphasis)
     .text_color(t.needs_count)
     .map(tipOn(t, `needs-${name}`, `${needs} ${needs === 1 ? "needs" : "need"} you`))
     .child(figures(needs, SMALL));
@@ -268,19 +275,23 @@ function pushOf(t, { name, push }, px, isNarrow) {
   );
 }
 
-// To its space, or with none to only what's of it on every page, and back to all of them from there. A repo that's in no switch opens its last run.
+// A project in the switch filters Home. Others can still open a space or the last run.
 const goesTo = ({ name, repo, push }) => {
-  const space = spaceOf(repo);
-  if (space) return () => run("space.select", { id: space });
   if (isMany() && lanes().some((lane) => lane.name === name || lane.projects.includes(name)))
     return () => showOnly(only() === name ? null : name);
+  const space = spaceOf(repo);
+  if (space) return () => run("space.select", { id: space });
   return isWeb(push?.link) ? (cx) => openOut(push.link, cx) : null;
 };
-function lineOf(t, one, { at, strength, ci, left, isNarrow, view }) {
+// A lane can stand for one project under the lane's name, or for several rows together.
+const matches = ({ name, repo }, scope) => scope && (scope === name || (repo && isHere(repo, scope)));
+function lineOf(t, one, { at, strength, ci, left, isNarrow, view, scope }) {
   const { name, needs } = one,
     id = `project-${name}`,
+    selected = matches(one, scope),
     go = goesTo(one);
   return (go ? line(t, id, go) : h_flex().id(id).h(LINE).flex_none().items_center())
+    .when(Boolean(selected), (e) => e.bg(t.selected))
     .gap(GAP)
     .child(
       h_flex()
@@ -291,12 +302,12 @@ function lineOf(t, one, { at, strength, ci, left, isNarrow, view }) {
         .child(
           div()
             .id(`name-${id}`)
-            .min_w(0)
+            .min_w(nameLeast(name))
             .truncate()
             .text_ellipsis_middle()
             .map(tipOn(t, `name-${id}`, name, { cut: TEXT }))
-            .font_medium()
-            .text_color(t.foreground)
+            .map(textStyle.label)
+            .text_color(scope && !selected ? t.muted : t.foreground)
             .child(name),
         )
         .children(needs ? [badge(t, one)] : [])
@@ -305,7 +316,7 @@ function lineOf(t, one, { at, strength, ci, left, isNarrow, view }) {
     .child(week(t, one, at, strength))
     .children(ci ? [pushOf(t, one, ci, isNarrow)] : []);
 }
-const quietLine = (t, quiet) =>
+const quietLine = (t, quiet, scope) =>
   h_flex()
     .flex_wrap()
     .gap_x(5)
@@ -328,6 +339,10 @@ const quietLine = (t, quiet) =>
               .id(id)
               .min_w(0)
               .truncate()
+              .px(4)
+              .mx(-4)
+              .rounded(lookOf(t).corner)
+              .when(Boolean(matches(one, scope)), (e) => e.bg(t.selected).text_color(t.foreground).map(textStyle.label))
               .when(Boolean(go), (e) =>
                 e.map(lightsWords(t, id)).on_click((_e, cx) => {
                   go(cx);
@@ -342,7 +357,8 @@ const quietLine = (t, quiet) =>
 
 // The lines of these, in `side` px, their weeks in the greens `strength` has for a day's commits. `view` is Home's, for a press on one in the cloud.
 export function standingRows({ shown, quiet }, side, strength, view = null) {
-  const isNarrow = side < WIDE,
+  const scope = only(),
+    isNarrow = side < WIDE,
     // Only as wide as what's in it, since a narrow page has little left for the names.
     whens = shown.flatMap(({ push }) => (push ? [drawnPx(day(push.at), TEXT)] : [])),
     out = shown.some(({ push }) => isOut(push?.link)) ? MARK_GAP + OUT_PX : 0,
@@ -352,8 +368,8 @@ export function standingRows({ shown, quiet }, side, strength, view = null) {
   return (t) =>
     rows(
       LINE_PAD,
-      ...shown.map((one) => lineOf(t, one, { at, strength, ci, left, isNarrow, view })),
-      ...(quiet.length ? [quietLine(t, quiet)] : []),
+      ...shown.map((one) => lineOf(t, one, { at, strength, ci, left, isNarrow, view, scope })),
+      ...(quiet.length ? [quietLine(t, quiet, scope)] : []),
     );
 }
 

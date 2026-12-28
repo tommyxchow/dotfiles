@@ -6,7 +6,7 @@ import { gist } from "./docs.js";
 import { selectable } from "./shared/select.js";
 import { EVERYDAY } from "./shared/lanes.js";
 import { THUMB, THUMB_GAP } from "./shared/thumbs.js";
-import { lookOf } from "./shared/look.js";
+import { lookOf, textStyle } from "./shared/look.js";
 import { within } from "./shared/page.js";
 
 export function turnCard(t, id, { doc, part }, project, picture) {
@@ -24,7 +24,7 @@ export function turnCard(t, id, { doc, part }, project, picture) {
         .child(
           div()
             .flex_none()
-            .font_medium()
+            .map(textStyle.label)
             .child(id === "turn-back" ? "Previous  ←" : "Next  →"),
         )
         .child(
@@ -43,7 +43,7 @@ export function turnCard(t, id, { doc, part }, project, picture) {
     )
     .child(
       div()
-        .font_semibold()
+        .map(textStyle.title)
         .child(selectable(`${id}-title`, doc.title)),
     )
     .when(Boolean(detail), (el) => el.child(div().truncate().text_color(t.muted).child(detail)));

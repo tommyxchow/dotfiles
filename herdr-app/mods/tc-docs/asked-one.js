@@ -4,17 +4,21 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { ASK_LINKS_MOST, waitsFor } from "./shared/activity.js";
+import { requestOwners } from "./shared/asked-now.js";
 import { fileOf, linkName } from "./shared/activity-view.js";
 import { hung, textButton } from "./shared/buttons.js";
+import { workingInCloud } from "./shared/cloud-row.js";
 import { daysAgo } from "./shared/format.js";
 import { called, isHq } from "./shared/hq.js";
+import { STALE_MS } from "./shared/home-data.js";
 import { LETTER } from "./shared/choice-letter.js";
-import { isWorkedOn } from "./shared/at-work.js";
+import { isHqsNow, isWorkedOn } from "./shared/at-work.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { capital } from "./shared/decision.js";
 import { linkTip } from "./shared/link-says.js";
 import { linkLabels } from "./shared/request-links.js";
 import { beforeAfter, resultIn } from "./shared/request-pictures.js";
+import { shownStatus } from "./shared/waiting.js";
 import { isOut, outArrow, outAtEnd } from "./shared/outward.js";
 import { sentences } from "./shared/gist.js";
 import { ROW, TEXT } from "./shared/look.js";
@@ -57,19 +61,23 @@ export const GROUPS = [
   { id: "needs-you", state: "blocked", name: stateName("blocked"), besides: null }, // By `needsName`.
   // Of those that are over, the ones that were while you were away. Once you've been away again they're under Finished, where the board has them all along.
   { id: NEWS, state: NEWS, name: "New since you looked", besides: null },
-  // With those that were begun or given to a session nobody is at just now.
-  {
-    id: "working",
-    state: "working",
-    name: stateName("working"),
-    besides: (n) => `${n} waiting ${n > 1 ? "their" : "its"} turn`,
-  },
+  { id: "working", state: "working", name: stateName("working"), besides: null },
+  { id: "waiting", state: "waiting", name: stateName("waiting"), besides: null },
   // With those that can't be begun before a day still to come, the last in it.
   { id: "next", state: "next", name: "Not started", besides: (n) => `${n} ${n > 1 ? "start" : "starts"} later` },
   // What you asked for, what you were told, and what went live besides (asked-landed.js).
   { id: "finished", state: "done", name: stateName("done"), besides: null },
 ];
-const UNDER = { waits: "working", later: "next", today: "finished", earlier: "finished" };
+const UNDER = {
+  waits: "next",
+  later: "next",
+  today: "finished",
+  earlier: "finished",
+  pausing: "working",
+  unknown: "waiting",
+  blocked: "needs-you",
+  check: "waiting",
+};
 export const groupOf = (place) => UNDER[place] ?? place;
 
 // What the ones that need you go under. The headline counts them with the cards under it, so by the cards they're what's left of its number, and
@@ -147,19 +155,58 @@ export const knownIn = (docs) => (link) => {
   return { name: doc?.title ?? linkName(file) };
 };
 
-// Who is at work, by name, or null until the sidebar has said it. None hops to another place under the pointer.
-export function atWorkIn({ needs, rest }) {
-  const now = needs?.atWork && !needs.stale ? needs.atWork.join("\n") : null,
-    names = rest ? rest.keep("asked-at-work", now) : now;
-  return names === null ? null : new Set(names.split("\n"));
+// The sidebar keeps a session between turns in atWork, even while it's waiting. Keep both facts still under the pointer.
+export function atWorkIn({ needs, work = null, crew = null, inCloud = [], rest, scope = "" }) {
+  const stopped = [];
+  const now = Date.now(),
+    fresh = needs && !needs.stale && (needs.at == null || now - needs.at < STALE_MS),
+    agents = work?.agents ?? crew?.all ?? [],
+    cloud = work?.cloud ?? inCloud,
+    sessions = requestOwners(agents, cloud, fresh ? needs.alone : []);
+  for (const { agent, its, row, address } of sessions.choices) {
+    const key = row ? `cloud:${row.id}` : address,
+      terminal = its && shownStatus(its),
+      state = row?.stands ?? agent?.state;
+    if ([state, terminal].some((one) => one === "blocked" || one === "error")) stopped.push([key, "blocked"]);
+    else if (state === "waiting" || terminal === "waiting") stopped.push([key, "waiting"]);
+    // A cloud row with no current status or sign of life can't borrow another project's active name.
+    else if (row && !state && !workingInCloud(row, now)) stopped.push([key, "waits"]);
+  }
+  // The loading timeout can hide the sidebar's cards before it has sent its first list of active names.
+  const staleReport = Boolean(needs && !needs.neverReported && !fresh),
+    facts = [fresh ? needs.atWork : null, stopped, fresh ? needs.checks : null, staleReport],
+    [working, waiting, checks, stale] = rest
+      ? JSON.parse(rest.keep("asked-at-work", JSON.stringify(facts), scope))
+      : facts;
+  return { atWork: working && new Set(working), stuck: new Map(waiting), checks, sessions, stale };
 }
 // Where one stands. One you put away waits for tomorrow, beside what waits for another date. And once it's known who is at work (`atWork`), one whose
 // session isn't has a place of its own, as a pick has a line. The group it goes under is `groupOf` of this.
-export function placeIn(ask, atWork, now) {
+export function placeIn(ask, work, now) {
   if (!ask.settled && isPutAway(ask)) return "later";
   const its = askGroup(ask, now),
     id = its === "answers" ? "today" : its;
-  return id === "working" && atWork && !isWorkedOn(atWork, { by: ask.by, at: ask.at }, now) ? "waits" : id;
+  if (id !== "working") return id;
+  const { atWork, stuck, checks, sessions } = work,
+    checking = isChecked(ask),
+    check = checking && checks?.[ask.number];
+  if (checking && !check?.has) return "check";
+  // If its own session went away the sidebar may have sent the check to HQ.
+  const owner = check?.who === "HQ" ? { by: "hq", at: ask.at } : ask,
+    active = atWork && isWorkedOn(atWork, owner, now),
+    // Only attribute an unnamed request to HQ within the same window as isWorkedOn. One that names it waits its turn after that too: what HQ does
+    // this minute, like asking you something, says nothing of it.
+    isOld = owner.by?.toLowerCase() === "hq" && !isHqsNow(owner.at, now),
+    session = isOld ? undefined : !owner.by && active ? sessions?.hq : sessions?.of(owner),
+    state = stuck?.get(session?.row ? `cloud:${session.row.id}` : session?.address);
+  // Until the sidebar reports, keep the log's group. An empty list is an answer.
+  if (state === "blocked") return "blocked";
+  if (!atWork && !work.stale) return "working";
+  if (state === "waiting") return active ? "pausing" : "waiting";
+  if (state === "waits") return checking ? "check" : "waits";
+  if (active && session !== null) return "working";
+  if (checking) return "check";
+  return atWork ? "waits" : "unknown";
 }
 
 // The day one can be begun, "From Jan 4", or null for any other.
@@ -168,18 +215,19 @@ export function fromDay(ask, now) {
   return day && `From ${daysAgo(day, now) === -1 ? "tomorrow" : shortDay(day)}`;
 }
 
-// How the session on one stands when it isn't at work: it can wait for you with its request still being worked on.
-export const stuckState = (state) => (state === "blocked" || state === "waiting" ? state : null);
-export const stuckOf = (view, name) => stuckState(view.crew?.all.find((agent) => agent.name === name)?.state);
+export const waitingFor = (place) => {
+  if (place === "unknown") return "Status unavailable";
+  if (place === "check") return "Waiting for a check";
+  if (place === "blocked") return "Waiting for your answer";
+  if (place === "waiting" || place === "pausing") return "Waiting for a job to finish";
+  if (place === "waits") return "Waiting its turn";
+  return null;
+};
 
+const STUCK = { waits: "turn", pausing: "waiting", waiting: "waiting", blocked: "blocked" };
 // What came of one as the line over it says it (shared/two-parts.js), and `quiet`, what stands there while there's nothing to read yet. `facts`
-// are from `standsNow`, with `isTurn` where nobody is at it just now.
-export function replyOf(
-  ask,
-  view,
-  { its, project, check, waits, isTurn = false, stuck = stuckOf(view, ask.by) },
-  now = Date.now(),
-) {
+// are from `standsNow`.
+export function replyOf(ask, view, { its, project, check, waits, place, has }, now = Date.now()) {
   const { stands, by, went, at } = ask,
     whom = by ? called(by, its?.address) : null,
     app = by ? (dressedAs(its?.program, its?.address) ?? wornIn(view.log.apps?.names.get(by.toLowerCase()), by)) : null,
@@ -193,21 +241,24 @@ export function replyOf(
           ? `${whom} has it`
           : "";
   return {
-    line: cameLine(
-      {
-        stands,
-        whom,
-        app,
-        within: placeOf(project),
-        went,
-        at,
-        stuck: isTurn ? "turn" : stuck,
-        check: check && checkSays(check),
-        isOwn: Boolean(ask.before),
-        first,
-      },
-      now,
-    ),
+    line:
+      !check && (place === "unknown" || (!whom && waitingFor(place)))
+        ? { state: place === "blocked" ? "blocked" : "waiting", name: waitingFor(place), rest: "" }
+        : cameLine(
+            {
+              stands,
+              whom,
+              app,
+              within: placeOf(project),
+              went,
+              at,
+              stuck: STUCK[place] ?? null,
+              check: check && has,
+              isOwn: Boolean(ask.before),
+              first,
+            },
+            now,
+          ),
     quiet:
       stands === "next"
         ? first
@@ -232,11 +283,11 @@ const flat = (words) =>
 export const isTitle = ({ said, title }) => !said || ` ${flat(title)} `.includes(` ${flat(said)} `);
 
 // How one stands, before anything is measured: `check` once you did your part, `its` the session on it, `whom` what that's called, `has`
-// what's said of it at its edge, and `who` the session named in that. `sessions` are those that run, by name.
-export function standsNow(ask, view, sessions) {
+// what's said of it at its edge, and `who` the session named in that.
+export function standsNow(ask, view, sessions, place, checks) {
   const isAway = !ask.settled && isPutAway(ask),
-    check = !ask.settled && isChecked(ask) ? (view.needs?.checks?.[ask.number] ?? {}) : null, // You did your part.
-    its = sessions.get(ask.by),
+    check = !ask.settled && isChecked(ask) ? (checks?.[ask.number] ?? {}) : null, // You did your part.
+    { its, agent, row } = (check?.who === "HQ" ? { its: sessions.hq } : sessions.of(ask)) ?? {},
     whom = ask.stands === "working" && ask.by && !check ? called(ask.by, its?.address) : null, // The only ones that say who.
     waits =
       ask.stands === "next" &&
@@ -246,17 +297,23 @@ export function standsNow(ask, view, sessions) {
     app =
       whom && (dressedAs(its?.program, its?.address) ?? wornIn(view.log.apps?.names.get(ask.by.toLowerCase()), ask.by));
   return {
+    place,
     isYours: ask.stands === "needs-you" && !isAway,
     isAway,
     check,
     isNew: view.looked.isNew(ask),
     isNews: view.looked.isNews(ask),
     its,
+    agent,
+    row,
     project,
     whom,
     waits,
-    who: whom ? [{ name: whom, app }] : [],
-    has: check ? checkSays(check) : whom ? [whom, placeOf(project)].filter(Boolean).join(" ") : waits && capital(waits),
+    who: whom && !waitingFor(place) ? [{ name: whom, app }] : [],
+    has:
+      check && (place === "working" || check.has === false)
+        ? checkSays(check)
+        : (waitingFor(place) ?? (whom ? [whom, placeOf(project)].filter(Boolean).join(" ") : waits && capital(waits))),
   };
 }
 
@@ -264,11 +321,10 @@ export function standsNow(ask, view, sessions) {
 export const isWritten = (ask, list) =>
   ask.stands === "needs-you" && !ask.settled && list.open.has(ask.number) && !isPutAway(ask);
 // Whether there's a button for what you do about one, which is known before it's drawn.
-export const hasStep = (ask, sessions) =>
-  Boolean(ask.copy || ask.links.length || sessions.has(ask.by) || [...sessions.values()].some(isHq));
+export const hasStep = (ask, sessions) => Boolean(ask.copy || ask.links.length || sessions.of(ask)?.its || sessions.hq);
 
 // What `ask` does and shows past its title. `t` is of the view it's drawn in and `whole` the list's or the board's, where one that's settled
-// goes on from. `words` is how wide its words can be, `facts` are from `standsNow` with `isTurn`, whether nobody is at it just now, and
+// goes on from. `words` is how wide its words can be, `facts` are from `standsNow`, and
 // `folds(ask)` gives what starts it on its way out. With `paged` a press that changes the list runs on the page. `out` is how far left of
 // its words the list has its marks, where the icons of who speaks stand too.
 export function oneOf(
@@ -309,32 +365,39 @@ export function oneOf(
     if (t.motion.sizes.has(`${id}-title`)) t.motion.eases(`${id}-title`, cx, { opens: on, folds: true });
     if (card) view.notes.redraw(cx); // A press on a card draws its column again, and the page has to hear that a note box came or went.
   };
-  // Nobody is on these two yet, so you can take one off the list yourself.
-  // With `box`, what its note box shows goes along: for a button beside that, and not for one in the menu of a right-click.
-  const settling = (as, box) => (cx) => {
-    // It's drawn in the list from here on, which hasn't seen how tall it is.
-    if (open && isYours) {
-      whole.motion.sizes.set(`${id}-low`, t.motion.sizes.get(`${id}-low`));
-      whole.motion.fold(`${id}-low`, false, cx);
-    }
-    list.settled.settle(ask, as, cx, folds(ask), box);
-    cx.notify();
+  // Apply the press while this is still the row on screen. Only the redraw can wait for the page.
+  const onRequest = (press) => (cx) => {
+    if (!view.currentRequests()) return;
+    press(cx);
+    if (view.onPage) view.onPage(() => {});
+    else cx.notify();
   };
-  const undo = (cx) => {
+  // With `box`, what its note box shows goes along: for a button beside that, and not for one in the menu of a right-click.
+  const settling = (as, box) =>
+    onRequest((cx) => {
+      // The timer belongs to the page, since the section can go.
+      list.settled.settle(ask, as, view.cx, folds(ask), box);
+      // It's drawn in the list from here on, which hasn't seen how tall it is.
+      if (open && isYours) {
+        whole.motion.sizes.set(`${id}-low`, t.motion.sizes.get(`${id}-low`));
+        whole.motion.fold(`${id}-low`, false, cx);
+      }
+    });
+  const undo = onRequest((cx) => {
     if (list.settled.undo(ask, cx) && open && isYours) t.motion.fold(`${id}-low`, true, cx);
+  });
+  const overUndo = (over) => {
+    if (!over || view.currentRequests()) list.settled.rests(ask, over, view.undoOwner);
   };
   // On the page, since the row's own view and its timers go once it's settled or the group folds.
   const onList = (press) => (paged ? () => view.onPage(press) : press);
-  const settle = (as) => ({ action: onList(settling(as, view.notes)), inMenu: onList(settling(as, null)) });
+  const settle = (as) => ({ action: settling(as, view.notes), inMenu: settling(as, null) });
   if (open && isYours) list.sends.set(ask.number, settling("did", view.notes));
   const drop = { id: `${id}-drop`, label: NOT_NEEDED, ...settle("dropped") },
     done = { id: `${id}-done`, label: "Mark as done", ...settle("done") },
     did = { id: `${id}-did`, label: DID, ...settle("did") };
   const settles = isAway
-    ? [
-        { id: `${id}-back`, label: "Bring back", action: onList((cx) => (list.settled.bringBack(ask), cx.notify())) },
-        drop,
-      ]
+    ? [{ id: `${id}-back`, label: "Bring back", action: onRequest(() => list.settled.bringBack(ask)) }, drop]
     : isYours
       ? [did, { id: `${id}-later`, label: NOT_NOW, ...settle("later"), tip: "Back tomorrow" }, drop]
       : check && check.who === null
@@ -379,7 +442,7 @@ export function oneOf(
       ),
       own = its && !isHq(its) ? its : null,
       // With nothing else to press, only HQ knows what it's about.
-      session = own ?? (links.length || ask.copy ? null : [...sessions.values()].find((one) => isHq(one)));
+      session = own ?? (links.length || ask.copy ? null : sessions.hq);
     return [
       ...(isOn ? [did] : []),
       ...(first && !isOn
@@ -454,9 +517,7 @@ export function oneOf(
   // A card has no room for Undo beside what it says. There it's at the right end under it all, so a second click of the same press isn't on it.
   const behind = () => {
     const says = div().min_w(0).text_color(t.muted).child(ask.says),
-      undoes = ask.leaves
-        ? []
-        : [textButton(`${id}-undo`, "Undo", t, onList(undo)).on_hover((over) => list.settled.rests(ask, over))],
+      undoes = ask.leaves ? [] : [textButton(`${id}-undo`, "Undo", t, undo).on_hover(overUndo)],
       line = h_flex().id(`${id}-taken`).w_full().items_center();
     return v_flex()
       .pt(BUTTONS_GAP)

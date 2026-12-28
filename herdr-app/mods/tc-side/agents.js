@@ -10,11 +10,11 @@
 //   (shared/agent-card.js), which has the rest: the task, its steps by name, which one it's at and since when (step-times.js), who has it, its
 //   last words, how long and how full (Herdr prints the age, and has a tooltip).
 // - The line under the name says what the agent reports it's doing, or last did, orange when its work went wrong;
-//   "Reworking question 20" while it reworks a question; with no report, where it runs (a
-//   named tab, the space when no space header is above, or a paneless worker's branch and uncommitted lines,
-//   since it has no space row of its own); and failing those, the model and effort, like "Fable · medium".
+//   "Reworking question 20" while it reworks a question; with no report, the goal it was started with (`tc.goal`); with none, where it
+//   runs (a named tab, or the space when no space header is above); and failing those, the model and effort, like "Fable · medium".
 //   One that waits on you says nothing of what it asks, since the Inbox and its card do.
-//   It has the row's whole width. One at work that gets nowhere says "Quiet 22m" there first (progress.js).
+//   A paneless worker's uncommitted lines are at its right end, since it has no space row of its own, and its branch is on its card.
+//   One at work that gets nowhere says "Quiet 22m" there first (progress.js).
 // - HQ (`tc.agent=hq`) leads the list with no pin, and by priority the sessions it started have rows of their own,
 //   grouped by state like the rest (Herdr nests them under it). Its row is like any other, with what shipped today where
 //   theirs have the five steps, and a line more while it holds new work back. It says whether you can
@@ -56,14 +56,14 @@
 // - No row moves, comes or goes while the pointer is on the list, for up to five seconds after its last move (sidebar.js).
 // - The Nothing new heading has "Close finished" once a session under it is done with (finished.js).
 // - An OpenCode row's title drops OpenCode's leading "OC | ", since its icon says so.
-// - A worker's branch cuts at the start, keeping the end that differs.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { focused, machines, hc, run, setAgentOrder, window } from "herdr";
+import { focused, machines, hc, run, setAgentOrder, settings, window } from "herdr";
 import { unheard } from "./shared/lists.js";
 import { inDraw, isDrawing, onceADraw, read, shared, spaces, terminals, write } from "./shared/one-read.js";
 import { whoWords } from "./shared/names.js";
+import { goalOf } from "./work.js";
 import { dressedAs, isNameFirst, namesOf, wearsAt, whoIs } from "./shared/who.js";
 import { hasMark } from "./shared/program-mark.js";
 import { LABEL, WORN, labelOf, wornBy } from "./shared/worn.js";
@@ -91,12 +91,11 @@ import {
 } from "./parts.js";
 import { foldedSays } from "./shared/folded-says.js";
 import { fallbackName, ownTitle } from "./shared/titles.js";
-import { codeWords } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leaveWords } from "./shared/leave.js";
 import { textPx } from "./shared/lines.js";
 import { Finishes, bead } from "./shared/finish.js";
-import { TEXT, ICON, lookOf, nested, shortCorner } from "./shared/look.js";
+import { TEXT, ICON, lookOf, nested, shortCorner, textStyle } from "./shared/look.js";
 import { isMany, placeOf as placeSaid, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
 import { openChange } from "./shared/open-changes.js";
@@ -288,7 +287,7 @@ const SHIPPED = "hq-shipped",
 const PIN_PX = ICON + 4;
 // The arrow that folds an agent's helpers, with how many there are.
 const FOLD_PX = 40;
-// The least a name gets, seven letters or so, before its machine's goes. Its project and its character never take any of it: what the work is comes first.
+// The least a name gets, seven letters or so, before its machine's goes. Its project never takes any of it: what the work is comes first.
 const NAME_LEAST_PX = 56;
 // Each agent's detail: its own name (`ownName`), else its own title, else the tab
 // someone named (one carrying only the program's name counts as unnamed), and an
@@ -827,9 +826,9 @@ export class AgentList {
     return stepsPx(this.width);
   }
 
-  // What has room on a name's line beside the name: the machine first, which the row's card doesn't say, then the project and its character,
-  // which it does, where none of its task's words go for them.
-  besideName(title, { room, machine, project, who = null, folds, lead, steps = null }) {
+  // What has room on a name's line beside the name: the machine first, which the row's card doesn't say, then the project,
+  // which it does, where none of its task's words go for it. Which animal it is only the card says, since you seldom need that.
+  besideName(title, { room, machine, project, folds, lead, steps = null }) {
     const taken = endPx(steps, this.stepsPx()) + (lead ? 0 : GAP + PIN_PX) + GAP + (folds ? FOLD_PX + 2 * GAP : 0),
       px = Math.ceil(textPx(title, TEXT)),
       free = room - taken - Math.min(NAME_LEAST_PX, px),
@@ -837,14 +836,14 @@ export class AgentList {
       // Keep the machine on the same line when the steps arrive beside a longer name.
       far = Boolean(machine) && machinePx + this.stepsPx() - endPx(steps, this.stepsPx()) <= free;
     const left = free - (far ? machinePx : 0) - Math.max(0, px - NAME_LEAST_PX),
-      near = Boolean(project) && NAME_GAP + textPx(project, TEXT) <= left,
-      names = Boolean(who) && NAME_GAP + textPx(near ? `${who} ${project}` : who, TEXT) <= left;
-    return { far, beside: [names && who, near && project].filter(Boolean).join(" ") };
+      near = Boolean(project) && NAME_GAP + textPx(project, TEXT) <= left;
+    return { far, beside: near ? project : "" };
   }
 
   // The line under the name: what the agent says it's doing, or last said, or what went wrong; failing that
-  // where it runs, and failing both, its model and effort, but for one that needs you. It has the row's whole width.
-  // Null with nothing to say, so the row is its name line alone. `room`: how wide it is, and `end`, as { el, px }, what HQ's has at its end.
+  // what it's for, then where it runs, and failing all, its model and effort, but for one that needs you.
+  // Null with nothing to say, so the row is its name line alone. `room`: how wide it is, and `end`, as { el, px }, what HQ's has at its end,
+  // where another's has its uncommitted lines.
   // `machine` is the one it's on, where the name's line has no room for it.
   // `task` is what it's called, where its character has the line over this (shared/who.js).
   // `leave` is whether you can go (shared/leave.js), which HQ's row says in place of its last words, as those are on its card too.
@@ -855,12 +854,10 @@ export class AgentList {
       g.added && div().flex_none().text_color(t.added_words).child(figures(g.added, TEXT)),
       g.removed && div().flex_none().text_color(t.removed).child(figures(g.removed, TEXT)),
     ].filter(Boolean);
-    // The line counts follow the branch as they do on a space row; a tab or space after them takes a dot.
-    // A branch cuts at the start: they share a long prefix like tommyxchow/ and differ at the end.
-    const git = [
-      g.branch && div().min_w(0).truncate().text_ellipsis_start().map(codeWords()).child(g.branch),
-      counts.length &&
-        h_flex()
+    if (counts.length)
+      end ??= {
+        px: [g.added, g.removed].filter(Boolean).reduce((px, one) => px + 4 + figuresPx(one, TEXT), -4),
+        el: h_flex()
           .id(`lines-${id}`)
           .flex_none()
           .gap(4)
@@ -872,17 +869,13 @@ export class AgentList {
             asksFor("the changes of an agent, opened", cx);
           })
           .children(counts),
-    ].filter(Boolean);
+      };
     where = [machine, where].filter(Boolean).join(" · ");
-    const place = [
-      ...git,
-      where && git.length && div().flex_none().child("·"),
-      where && div().min_w(0).truncate().child(where),
-    ].filter(Boolean);
     const can = leave && leaveWords(leave, room - (end ? end.px + GAP : 0), TEXT),
       left = status === "idle" ? this.unfinished(k) : null, // Why it's still here.
       quiet = this.quiet(k, status), // One that gets nowhere says that first, brighter than what it's doing.
-      own = [left, this.rowSays(k, status)].filter(Boolean),
+      news = [left, this.rowSays(k, status)].filter(Boolean),
+      own = news.length ? news : [goalOf(k)].filter(Boolean),
       isWrong = status === "wrong", // Then the machine's name is what's cut.
       says = can
         ? `${can.lead} ${can.rest}`
@@ -890,12 +883,11 @@ export class AgentList {
             .filter(Boolean)
             .join(" · ") || null,
       // The program alone belongs on the card. Show it here only with a model or effort.
-      model =
-        !says && !place.length && status !== "blocked" && (k?.labels?.model || k?.labels?.effort) ? modelLine(k) : null;
+      model = !says && !where && status !== "blocked" && (k?.labels?.model || k?.labels?.effort) ? modelLine(k) : null;
     const beside =
       end && (room >= BESIDE_PX || !isWrong || !says || textPx(says, TEXT) <= room - end.px - GAP) ? end.el : null;
-    if (!quiet && !says && !model && !place.length && !beside) return null;
-    const words = says || model;
+    if (!quiet && !says && !model && !where && !beside) return null;
+    const words = says || where || model;
     return h_flex()
       .id(`status-${id}`)
       .flex_none()
@@ -917,13 +909,13 @@ export class AgentList {
                     .id("hq-leave")
                     .min_w(0)
                     .gap(LEAVE_GAP)
-                    .child(div().flex_none().font_medium().text_color(t.foreground).child(can.lead))
+                    .child(div().flex_none().map(textStyle.label).text_color(t.foreground).child(can.lead))
                     .child(div().min_w(0).truncate().child(can.rest)),
                 ]
               : [
                   quiet && div().flex_none().text_color(t.foreground).child(quiet),
-                  quiet && (words || place.length > 0) && div().flex_none().child("·"),
-                  ...(words ? [div().id(`says-${id}`).min_w(0).truncate().child(words)] : place),
+                  quiet && words && div().flex_none().child("·"),
+                  words && div().id(`says-${id}`).min_w(0).truncate().child(words),
                 ].filter(Boolean),
           ),
       )
@@ -1008,7 +1000,7 @@ export class AgentList {
     return new CardParts({
       top: h_flex()
         .gap(6)
-        .child(div().font_semibold().child(label))
+        .child(div().map(textStyle.title).child(label))
         .when(!whole, (el) =>
           el.child(div().text_color(t.dim).child(figures(everyone.length, TEXT))).child(div().flex_1()),
         )
@@ -1085,6 +1077,17 @@ export class AgentList {
       .map(lights(t, SHIPPED, { radius: nested(lookOf(t).corner, PRESS_X) }))
       .hover((s) => s.text_color(t.foreground))
       .on_click((_e, cx) => this.openShipped(cx))
+      .role("button")
+      .tab_index(0)
+      .focus((s) => s.bg(t.selected))
+      .on_key_down((e, cx) => {
+        if (e.is_held) return;
+        if (e.key === "enter" || e.key === "space") return this.openShipped(cx);
+        if (e.key === "down") this.cards.now(SHIPPED, cx);
+        else if (e.key === "escape" && this.cards.on === SHIPPED) this.cards.hide(cx);
+        else return;
+        cx.stop_propagation();
+      })
       .accessibility_label(`${shipped} shipped today`)
       .child(figures(shipped, TEXT))
       .child(stateMark(t, "shipped"));
@@ -1103,11 +1106,17 @@ export class AgentList {
   // The card on what shipped today, over `el`.
   shippedOver(t, id, el, how = {}) {
     const { cards, shipped } = this,
+      viewport = globalThis.window?.viewport_size?.().width,
+      width = viewport ? Math.min(SHIPPED_WIDTH, Math.floor(viewport / (settings().zoom ?? 1)) - 32) : SHIPPED_WIDTH,
       nth = cards.openingOf(id),
       kept = (name, value) => cards.asOpened(id, name, value);
     const content = () => {
-      const it = kept("shipped", shipped.opened(t, this.work.log, nth));
+      // Keep both the choices and the work of picking them to the opening draw.
+      const snapshot = kept("shipped", {}),
+        it = (snapshot.card ??= shipped.opened(t, this.work.log, nth, width));
       return shippedCard(t, it, {
+        width,
+        thumb: (picture) => shipped.copyOf(picture, t),
         drawn: shipped.copyOf(it.picture, t),
         pair: shipped.pairOf(it.sides, t),
         day: kept("day", this.day?.is ?? null),
@@ -1125,7 +1134,7 @@ export class AgentList {
         },
       });
     };
-    return cards.card(id, t, el, content, { beside: true, width: SHIPPED_WIDTH, ...how });
+    return cards.card(id, t, el, content, { beside: true, width, ...how });
   }
   // What today is beside the days before it, by the timer and never in a draw, since it goes through a week of the log. Again only once
   // something shipped, the log was read or it's another day.
@@ -1306,7 +1315,7 @@ export class AgentList {
         isStill(),
       ],
       [state, steps, now, this.quiet(k, state)],
-      [k?.parent && this.git[k.cwd], this.rowSays(k, a.status), modelLine(k), this.needsYou(k, a.status)],
+      [k?.parent && this.git[k.cwd], this.rowSays(k, a.status), goalOf(k), modelLine(k), this.needsYou(k, a.status)],
       a.status === "idle" && this.unfinished(k),
     ]);
   }
@@ -1345,7 +1354,6 @@ export class AgentList {
       room,
       machine,
       project: says,
-      who: isTurned ? null : quiet,
       folds: members.length > 0,
       lead,
       steps: this.endOf(k, a.status).steps,
@@ -2228,6 +2236,7 @@ export class AgentList {
           : null;
       const header = h_flex()
         .id(`agent-section-${id}`)
+        .map(textStyle.detail)
         .h(GROUP_H)
         .px(8)
         .gap(6)
@@ -2239,7 +2248,7 @@ export class AgentList {
         .child(all ? noArrow() : headArrow(t, `agent-section-arrow-${id}`, open))
         .child(
           div()
-            .font_medium()
+            .map(textStyle.section)
             .truncate()
             .text_color(state ? headColor(t, state) : t.dim)
             .child(label),

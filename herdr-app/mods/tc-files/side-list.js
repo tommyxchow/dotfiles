@@ -5,7 +5,7 @@ import { div } from "gpui-kit";
 import { VirtualListScrollHandle, h_flex, v_flex } from "gpui-base";
 import { iconButton, textButton } from "./shared/buttons.js";
 import { codeBeside } from "./shared/code-font.js";
-import { BAR, TEXT } from "./shared/look.js";
+import { BAR, TEXT, textStyle } from "./shared/look.js";
 import { NEXT } from "./shared/motion.js";
 import { notice, trouble } from "./shared/notice.js";
 import { Waits, rowBars } from "./shared/waits.js";
@@ -80,7 +80,7 @@ export class SideList {
               .min_w(0)
               .truncate()
               .when(now.isCode, (el) => el.map(codeBeside()))
-              .font_medium()
+              .map(textStyle.label)
               .child(title),
           )
           .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(note))

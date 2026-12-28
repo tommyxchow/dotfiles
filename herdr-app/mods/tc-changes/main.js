@@ -343,6 +343,8 @@ import {
   lookOf,
   nested,
   shortCorner,
+  typeSize,
+  textStyle,
 } from "./shared/look.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
@@ -4454,7 +4456,7 @@ export default class Changes extends View {
               .top((height - 2 - ICON) / 2)
               .child(gapArrow(t, `gap-${row.gap.key}`, open)),
           )
-          .text_size(size - 1.5)
+          .text_size(typeSize.codeNote(size))
           .child(action)
       : band.bg(t.hover);
     return div()
@@ -4471,7 +4473,7 @@ export default class Changes extends View {
               .min_w(0)
               .truncate()
               .map(this.codeFont)
-              .text_size(size - 2)
+              .text_size(typeSize.codeMark(size))
               .text_color(t.muted)
               .child(context),
           ),
@@ -4526,7 +4528,7 @@ export default class Changes extends View {
           numbers.map((number) => {
             const e = div().w(this.gutter(size)).mr(3).flex_none();
             if (number === undefined) return e;
-            return (commented ? e.font_bold() : e)
+            return (commented ? e.map(textStyle.mark) : e)
               .text_right()
               .text_color(selected ? t.foreground : commented ? t.picked : t.dim)
               .child(String(number));
@@ -4864,7 +4866,7 @@ export default class Changes extends View {
         .id(`card-whole-${c.id}`)
         .flex_none()
         .text_size(TEXT)
-        .font_medium()
+        .map(textStyle.label)
         .text_color(t.muted)
         .cursor_pointer()
         .hover((s) => s.text_color(t.foreground))
@@ -4955,7 +4957,7 @@ export default class Changes extends View {
                   .items_center()
                   .justify_center()
                   .text_size(TEXT)
-                  .font_medium()
+                  .map(textStyle.label)
                   .rounded(corner)
                   .cursor_pointer()
                   .text_color(t.muted)
@@ -5593,7 +5595,7 @@ export default class Changes extends View {
           .px(parts.steps ? PATH_PAD : 8)
           .overflow_hidden()
           .map(codeBeside())
-          .font_medium()
+          .map(textStyle.label)
           .map(tipOn(t, "file-path", (file.oldPath || !whole) && pathTip(file.path, file.oldPath)))
           .map(offersCopy("Copy path", file.path))
           .children(this.pathParts(file, room(), t, true)),
@@ -6208,7 +6210,7 @@ export default class Changes extends View {
                       .min_w(0)
                       .truncate()
                       .text_size(TEXT)
-                      .font_medium()
+                      .map(textStyle.label)
                       .child(comments.length ? count(comments.length, "comment", "comments") : "No comments"),
                   )
                   .child(

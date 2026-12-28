@@ -7,19 +7,17 @@ import { dayOf, kindOf } from "./shared/activity.js";
 import { kindIcon } from "./shared/activity-view.js";
 import { clock, longDay, momentTip } from "./shared/format.js";
 import { evenLines, textPx, wordLines } from "./shared/lines.js";
-import { ICON, TEXT, lookOf, mix } from "./shared/look.js";
+import { ICON, TEXT, lookOf, mix, typeSize, textStyle } from "./shared/look.js";
 import { lit } from "./shared/motion.js";
 import { OUT_GAP, isOut, outArrow } from "./shared/outward.js";
 import { TEXT_WIDTH } from "./shared/page.js";
 import { tipOn } from "./shared/tip.js";
 
-const THEME = 24, // The largest words of the day, under only the page's own name.
-  THEME_NARROW = 20,
-  THEME_LINE = 1.25,
+const THEME_LINE = 1.25,
   BY_TIME = 24, // From it to when it was written.
-  SAYS = 15,
+  SAYS = typeSize.summary,
   SAYS_LINE = 23,
-  LIGHT = 14, // As tall as the titles in the list, since they lead to it.
+  LIGHT = typeSize.lead, // As tall as the titles in the list, since they lead to it.
   LIGHT_LINE = 20,
   LIGHT_PAD = 4, // Over and under one, so it's as tall as a row.
   GAP = 12, // As the list has it, so their words start in one line where the two are over each other.
@@ -43,7 +41,7 @@ const lines = (words, size, room) => wordLines(words, size, room, Infinity).map(
 // its words. `time` is how wide the column of the list's times is, or 0 where they stand under the titles. `go(highlight, cx)` is a press on one.
 export function dayRecap(t, { at, theme, happened = "", highlights = [] }, { column, time, day }, go) {
   const id = `recap-${day}`,
-    size = time ? THEME : THEME_NARROW,
+    size = time ? typeSize.shortTitle : typeSize.feature,
     beside = column >= BESIDE && highlights.length > 0 && Boolean(happened),
     longest = Math.max(0, ...highlights.map(({ says }) => textPx(says, LIGHT))),
     lightPx = Math.min(Math.round(column * LIGHTS_MOST), Math.ceil(longest) + ICON + GAP),
@@ -116,7 +114,7 @@ export function dayRecap(t, { at, theme, happened = "", highlights = [] }, { col
   const says = v_flex()
     .text_size(size)
     .line_height(THEME_LINE)
-    .font_semibold()
+    .map(textStyle.title)
     .text_color(t.foreground)
     .children(
       themeLines(theme.replace(/(?<!\.)\.$/, ""), size, column - (time && wroteWide + BY_TIME)).map((line) =>

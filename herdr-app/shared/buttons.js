@@ -3,7 +3,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { TEXT, ROW, ICON, WORDS_TALL, edge, lookOf, nested, shortCorner } from "./look.js";
+import { TEXT, ROW, ICON, WORDS_TALL, edge, lookOf, nested, shortCorner, textStyle } from "./look.js";
 import { textPx } from "./lines.js";
 import { COVERED, HELD, NO_FILL, PICK, isStill, lights, lit, more, slid } from "./motion.js";
 import { NAME_GAP } from "./session-line.js";
@@ -179,7 +179,7 @@ export function solidButton(
     .justify_center()
     .text_size(TEXT)
     .line_height(WORDS_TALL)
-    .font_semibold();
+    .map(textStyle.primary);
   return (
     off
       ? el.rounded(radius).bg(lookOf(t).over).text_color(t.dim).child(div().min_w(0).truncate().child(label))
@@ -213,7 +213,7 @@ function pressed(e, cx, here, onClick, again = false) {
 export function sendWords(t, who, on = true, app = null) {
   const quiet = (words) =>
       div()
-        .font_medium()
+        .map(textStyle.button)
         .whitespace_nowrap()
         .when(on !== false, (e) => e.text_color(on ? `${t.solid_foreground}a6` : t.muted))
         .child(words),
@@ -264,7 +264,7 @@ export function textButton(
     )
       .text_size(TEXT)
       .line_height(WORDS_TALL)
-      .font_medium()
+      .map(textStyle.button)
       .text_color(t.foreground)
       .on_click((e, cx) => {
         cx.stop_propagation();
@@ -286,7 +286,7 @@ export function textButton(
     .cursor_pointer()
     .text_size(TEXT)
     .line_height(WORDS_TALL)
-    .font_medium()
+    .map(textStyle.button)
     .text_color(filled ? t.foreground : t.muted)
     .hover((s) => s.text_color(t.foreground))
     .on_click((e, cx) => {
@@ -336,7 +336,7 @@ export function switcher(name, choices, picked, t, onPick) {
       .justify_center()
       .text_size(TEXT)
       .line_height(WORDS_TALL)
-      .font_medium()
+      .map(textStyle.button)
       .whitespace_nowrap()
       .child(icon ? svg(icon).size(ICON) : label);
   const chip = (part) =>

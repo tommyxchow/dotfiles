@@ -117,6 +117,22 @@ const ONE = [{ ...KINDS.find((one) => one.title === "✳ Git tags") }];
 
 // A list's harder cases: a long line, a bar nearly full, work of its own.
 const PARTS = [
+  // One in OpenCode, which never says what it's doing.
+  {
+    app: "opencode",
+    name: "receipt-reminders",
+    under: "hq",
+    says: ["working"],
+    line: "",
+    where: "nav-flicker",
+    labels: {
+      "tc.step": "build",
+      "tc.goal": "Customers get one reminder for a receipt they never opened, and no more",
+      model: "gpt-6.3-astra",
+      effort: "high",
+      ctx: "42% 172K/400K",
+    },
+  },
   {
     name: "export-retry",
     says: ["working"],

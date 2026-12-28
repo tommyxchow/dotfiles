@@ -4,7 +4,7 @@
 // To change it: GROUPS in asked-one.js is which columns there are, and AS their order here and how each is marked.
 
 import { waitsFor } from "./shared/activity.js";
-import { running } from "./shared/asked-now.js";
+import { endOf } from "./shared/cloud-row.js";
 import { duration } from "./shared/format.js";
 import { isHq } from "./shared/hq.js";
 import { EVERYDAY } from "./shared/lanes.js";
@@ -30,7 +30,7 @@ import {
   oneOf,
   placeIn,
   standsNow,
-  stuckState,
+  waitingFor,
 } from "./asked-one.js";
 
 // A column for each place one can stand: the list's groups by the same names (GROUPS in asked-one.js), with what each is marked as (MARKS in board-view.js). They stand in
@@ -39,6 +39,7 @@ import {
 const AS = {
   next: { mark: "next" },
   working: { mark: "working" },
+  waiting: { mark: "waiting" },
   "needs-you": { mark: "needs" },
   // With what went live that nobody asked for. Forty cards tell nobody what a day came to, so the board is no taller for them than for the newest few.
   finished: { mark: "done", most: 7 },
@@ -49,7 +50,7 @@ const COLUMNS = Object.entries(AS).map(([id, as]) => {
 });
 // What a heading of the list says at its end.
 function asideOf({ id, besides }, cards) {
-  const many = cards.filter(({ state, isOver, after }) => state === id && !isOver && after > 0).length;
+  const many = cards.filter(({ state, isOver, after, waits }) => state === id && !isOver && !waits && after > 0).length;
   return besides && many ? besides(many) : null;
 }
 // Whether a session is on it. HQ keeps this list, so its name on a card says nothing.
@@ -90,12 +91,13 @@ function plainOf(ask) {
   return plain.get(ask);
 }
 // Only a real step has a duration, never the age of the request or turn.
-function stepOf(agent, now) {
-  if (!agent?.steps?.length) return null;
-  const step = whereIn(agent.steps, agent.state);
+function stepOf(agent, row, now) {
+  const { steps, state } = row ? endOf(row) : (agent ?? {});
+  if (!steps?.length) return null;
+  const step = whereIn(steps, state);
   if (!step?.isOn) return step?.name ?? null;
-  const since = agent.row?.note?.since,
-    spent = since ? now - since : stepMs(agent.time);
+  const since = row?.note?.since,
+    spent = since ? now - since : stepMs(agent?.time);
   return spent !== null && spent >= 60_000 ? `${step.name} · ${duration(spent)}` : step.name;
 }
 
@@ -124,7 +126,7 @@ export function requestsAs(view, name, cx) {
   );
   // The card itself closes up as it goes (board-view.js), so nothing has to be started.
   list.settled.look(view.cx, () => () => {});
-  const sessions = running(),
+  const { sessions } = atWork,
     states = new Map(), // By its number, as on its card.
     under = new Map(COLUMNS.map(({ id }) => [id, []]));
   for (const ask of asks) {
@@ -138,10 +140,11 @@ export function requestsAs(view, name, cx) {
       from: place === "later" ? fromDay(ask, now) : null,
       note: missedSays(ask) || (ask.stands === "answered" ? "Answered" : null),
       isNews: news(ask),
-      waits: place === "waits",
+      waits: place === "waits" || place === "pausing" || state === "waiting",
       // In a column of two kinds, those that move or can be begun are over the rest, and those with a date go by it.
-      after: place === "waits" ? 1 : place === "later" ? (waitsFor(ask, now) ?? 1) : 0,
-      hasStep: state === "needs-you" && hasStep(ask, sessions),
+      // What waits for you by itself is over what only waits because its session stopped on a question.
+      after: place === "waits" || place === "blocked" ? 1 : place === "later" ? (waitsFor(ask, now) ?? 1) : 0,
+      hasStep: place === "needs-you" && hasStep(ask, sessions),
     });
   }
   const landed = new Map();
@@ -171,20 +174,8 @@ export function requestsAs(view, name, cx) {
     return [...some.sort(late), ...rest].sort((a, b) => a.after - b.after);
   });
   const known = knownIn(view.docs),
-    hq = [...sessions.values()].find((one) => isHq(one))?.address ?? null,
-    factsOf = (ask, card) => {
-      const facts = standsNow(ask, view, sessions);
-      if (ask.stands !== "working") return facts;
-      if (!byOne(ask) || isHq(facts.its)) return { ...facts, isTurn: card.waits };
-      // Home's line includes cloud work. Prefer the actual terminal when two sessions share a name.
-      const name = ask.by.toLowerCase(),
-        agent = (view.crew?.line ?? view.crew?.all)?.find((one) =>
-          facts.its ? one.address === facts.its.address : one.name?.toLowerCase() === name,
-        ),
-        stuck = stuckState(agent?.state);
-      // A session stopped on a question can still be on this request.
-      return { ...facts, agent, stuck, isTurn: card.waits && !stuck };
-    },
+    hq = sessions.hq?.address ?? null,
+    factsOf = (ask) => standsNow(ask, view, sessions, placeIn(ask, atWork, now), atWork.checks),
     // The request of a card, and whether it's open: as it was, on one that's closing up where it stood.
     itsOf = ({ id, state }) =>
       (states.get(id) === state ? null : board.left.get(id)) ?? {
@@ -198,23 +189,20 @@ export function requestsAs(view, name, cx) {
     columns: COLUMNS.map((one) => ({
       ...one,
       name: one.id === "needs-you" ? needsName(view.needs) : one.name,
-      // One that waits for you isn't waiting its turn: it has the red dot.
-      aside: asideOf(
-        one,
-        cards.filter((card) => !(card.waits && factsOf(by.get(card.id), card).stuck)),
-      ),
+      aside: asideOf(one, cards),
     })),
     cards,
-    ends: view.needs?.carded?.length ? ["needs-you"] : [], // A card at the top of Home says those.
+    ends: view.needs?.carded?.length ? ["waiting", "needs-you"] : ["waiting"],
     isOpen: (card) => itsOf(card).open,
     opened: [...list.open].map(String),
     has: ({ id }) => by.has(id) || board.left.has(id),
     says(card) {
       if (landed.has(card.id)) return {};
       const { ask, open } = itsOf(card),
-        { isNew, isAway, check, its, has, waits, project, agent, stuck, isTurn } = factsOf(ask, card),
+        { isNew, isAway, check, its, agent, row, has, waits, place, project } = factsOf(ask),
         address = its?.address ?? null,
-        isYours = card.state === "needs-you";
+        isYours = place === "needs-you",
+        isOne = byOne(ask) && check?.who !== "HQ" && !isHq(its);
       return {
         open,
         toldWhen: true, // Open, the lines over its two parts say when.
@@ -229,9 +217,12 @@ export function requestsAs(view, name, cx) {
         hq: isYours && !its ? hq : null,
         opens: isYours ? ask.links.map((link) => known(link).name) : null,
         copied: isYours && list.copied?.startsWith(`${ask.number} `) ? list.copied : null,
-        state: isTurn ? "waiting" : (stuck ?? null),
-        from: isTurn ? "Waiting its turn" : card.from,
-        step: card.state === "working" && !isTurn ? stepOf(agent, now) : null,
+        state: place === "blocked" ? "blocked" : card.waits ? "waiting" : null,
+        from: waitingFor(place) ?? card.from,
+        step:
+          isOne && (card.state === "working" || place === "blocked" || place === "waiting")
+            ? stepOf(agent, row, now)
+            : null,
       };
     },
     does(card, { t, words }) {
@@ -248,7 +239,7 @@ export function requestsAs(view, name, cx) {
           whole: t,
           view,
           words,
-          facts: factsOf(ask, card),
+          facts: factsOf(ask),
           sessions,
           known,
           folds: () => () => {},
@@ -263,7 +254,7 @@ export function requestsAs(view, name, cx) {
         inside: () => [...one.over(), ...one.todoLines(), ...one.inside()],
         main: () => (one.does.length ? one.main() : null),
         behind: one.behind,
-        rest: card.state === "needs-you" ? one.under : null,
+        rest: ask.stands === "needs-you" && card.state === "needs-you" ? one.under : null,
       };
     },
   };

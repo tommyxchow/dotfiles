@@ -44,6 +44,10 @@ export class RequestWords extends PageWords {
   note({ number }, words) {
     keepDraft(number, words);
   }
+  // A key can reach the previous box just after its row went out of sight.
+  take({ number }, words, had) {
+    keepDraft(number, typedOver(draftOf(number), had, words));
+  }
 
   // `asks` are those whose buttons are in sight, as the page is drawn.
   look(asks, cx) {
@@ -85,7 +89,7 @@ export class RequestWords extends PageWords {
     }
     this.last = number;
     if (!overdue) return false;
-    if (typed.input.value() !== had) keepDraft(number, typedOver(draftOf(number), had, typed.input.value()));
+    if (typed.input.value() !== had) this.take({ number }, typed.input.value(), had);
     this.own.keeps.give(typed);
     return true;
   }

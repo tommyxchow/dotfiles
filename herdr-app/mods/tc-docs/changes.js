@@ -9,7 +9,7 @@ import { switchMark, switchTip } from "./shared/changed.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { FLOAT_WORDS, floatCorner, floatSteps, STEPS_ALONE } from "./shared/float-bar.js";
 import { sectionAt } from "./shared/markdown.js";
-import { ROW, TEXT } from "./shared/look.js";
+import { ROW, TEXT, textStyle } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
 import { whenIn } from "./docs.js";
 import { LONGEST } from "./was-view.js";
@@ -244,7 +244,7 @@ export class ChangesBar extends Stepper {
       el: row.child(
         (steps
           ? floatSteps(t, words, holds, ...this.arrows(t, "changes", now, "change", go), null, start)
-          : h_flex().px(FLOAT_WORDS).font_medium().child(words)
+          : h_flex().px(FLOAT_WORDS).map(textStyle.label).child(words)
         )
           .id("changes-bar")
           .flex_1(),

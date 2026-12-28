@@ -11,7 +11,7 @@ import { solidButton, textButton } from "./shared/buttons.js";
 import { colorOf } from "./shared/code-colors.js";
 import { codeFont } from "./shared/code-font.js";
 import { agoShort, byPath, count } from "./shared/format.js";
-import { BAR, TEXT, WORDS_TALL, lookOf } from "./shared/look.js";
+import { BAR, TEXT, WORDS_TALL, lookOf, textStyle } from "./shared/look.js";
 import { failed } from "./shared/notice.js";
 import { sessionList } from "./shared/sessions.js";
 import { TOKEN_CHARS, syntaxFor, tokenize } from "./shared/syntax.js";
@@ -714,7 +714,7 @@ export class Editing {
         .child(
           h_flex()
             .gap(6)
-            .child(div().text_color(color).font_medium().child(label))
+            .child(div().text_color(color).map(textStyle.label).child(label))
             .children(lines.length ? [div().text_color(t.dim).child(`Line ${line}`)] : []),
         )
         .child(

@@ -21,7 +21,8 @@ const made = () => ({
   said: null, // The last of { asks, answers }.
 });
 // All that shows of one or that finds it. New wording leaves its `at` as it was.
-const sameIn = ({ number, at, stands, title, said, more }) => JSON.stringify([number, at, stands, title, said, more]);
+const sameIn = ({ number, at, stands, title, said, more, by, project }) =>
+  JSON.stringify([number, at, stands, title, said, more, by, project]);
 const items = new Map(); // By number, so nothing is made ready for typing twice.
 const askedWords = together("asked.words", globalThis.TC_WORDS_CODE, () => new Words());
 

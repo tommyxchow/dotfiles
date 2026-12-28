@@ -3,9 +3,9 @@
 //
 // A task and the character that does it are two names side by side, or one over the other. In one gray and one weight they read as three words of a
 // sentence, "Undo last Warbler" (Tommy, 12/25: "the name should be more distinguishable"). So the task is the name, and who does it is quiet.
-import { lookOf } from "./look.js";
+import { lookOf, textStyle } from "./look.js";
 
-export const nameWeight = (el) => el.font_medium();
+export const nameWeight = textStyle.name;
 export const NAME_WIDER = 1.06; // Than the weight words are measured in.
 // The red of a name that waits on you or went wrong. It's the stronger of the theme's two for words, since the other is faint on the open row in light.
 export const nameRed = (t) => t.needs_count;

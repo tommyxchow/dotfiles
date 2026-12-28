@@ -217,6 +217,7 @@ export const MOVES = [
     moves: [],
   },
   // Home
+  { name: "home-by-project", scene: "home", open: [["agents-by-project"]], atOnce: true, moves: [] },
   {
     name: "home-needs",
     scene: "home",
@@ -256,6 +257,7 @@ export const MOVES = [
   },
   { name: "board-card", scene: "board", open: [["asked-2"]], moves: ["mods/tc-docs/board-view.js fold id"] },
   // Agents, Activity and Analytics
+  { name: "agents-by-project", scene: "agents", open: [["agents-by-project"]], atOnce: true, moves: [] },
   {
     name: "agents-as",
     scene: "agents",
@@ -413,6 +415,7 @@ const UNFILMED = {
   "nobody presses it: it's the hills, the pets and what they wear, which move by a clock of their own": [
     'mods/tc-docs/characters.js transition "top"',
     'mods/tc-docs/home-cards.js transition "left"',
+    'mods/tc-docs/home-hq.js transition "height"',
     'mods/tc-docs/home-hq.js transition "left"',
     'mods/tc-docs/home-hq.js transition "top"',
     'mods/tc-docs/parade.js transition "left"',
@@ -487,6 +490,7 @@ const UNFILMED = {
     'mods/tc-tabs/main.js aside "panel-room"',
   ],
   "the made-up sessions and docs have none of it": [
+    "mods/tc-docs/agents-extra.js fold FOLD",
     "mods/tc-docs/home-needs.js fold underOf(many.key",
     "shared/dialog.js pop div(",
     'shared/metal.js transition "top"',
@@ -531,6 +535,7 @@ export const CONTROLS = {
   "mods/tc-docs/activity-page.js foldArrow id":
     "a day's rows are a list that draws only what's in sight, so they're there at once",
   'mods/tc-docs/analytics-page.js switcher "analytics-period"': "analytics-range",
+  "mods/tc-docs/agents-extra.js foldArrow FOLD": "the demo has no closed sessions in Finished today",
   'mods/tc-docs/analytics-page.js switcher "analytics-split"': "analytics-split",
   "mods/tc-docs/doc-chart.js switcher `chart-as-${id}`":
     "the sample docs have no marked tables; analytics-range presses the same switch",

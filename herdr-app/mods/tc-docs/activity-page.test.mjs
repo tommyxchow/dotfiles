@@ -2301,6 +2301,21 @@ test("Activity opens on its days, and the week has each session on the day it ra
   assert.equal(text(page.at("activity-date-button")), "Yesterday");
 });
 
+test("the week reserves a day name's own size while its larger summary loads", async () => {
+  const page = await open(),
+    { bar } = await loadMod("../shared/skeleton.js");
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-week");
+  const [name] = findAll(page.at(`activity-on-${dayName(1)}`), (n) => style(n, "font_semibold")),
+    [expected] = kids(bar(theme(), 64, style(name, "text_size"), 22));
+  page.docs.activity.calendar.waits.over = (id, el, bars) => bars().id(id);
+  const [day] = kids(page.at("activity-calendar-wait")),
+    [label, summary] = kids(day),
+    height = (column) => style(kids(kids(column)[0])[0], "h");
+  assert.equal(height(label), style(expected, "h"));
+  assert.ok(height(label) < height(summary));
+});
+
 test("a day's name in the week shows that day at the top", async () => {
   const page = await open([worked("glow", 1, -60, 0), worked("nav", 3, 0, 30), { id: "x", days: 3 }]);
   page.docs.showPage("activity", page.cx);

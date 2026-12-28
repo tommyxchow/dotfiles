@@ -27,7 +27,7 @@ import { FULL as NEARLY_FULL } from "./shared/day-notes.js";
 import { figureWidth, figures, figuresPx } from "./shared/figures.js";
 import { BETWEEN, CELL, RING_CELL, ringsFit } from "./shared/folded.js";
 import { CARD_ROOM, HoverCards } from "./shared/hover-card.js";
-import { RAIL_W, ROW, TEXT, lookOf, mix } from "./shared/look.js";
+import { RAIL_W, ROW, TEXT, lookOf, mix, textStyle, typeSize } from "./shared/look.js";
 import { duration } from "./shared/format.js";
 import { drawnPx, textPx } from "./shared/lines.js";
 import { DRIFT, isStill, lights } from "./shared/motion.js";
@@ -117,9 +117,7 @@ const BESIDE = 5,
 const RINGS = 0,
   NUMBERS = 1,
   NAMES = 2;
-// Folded, a number is under its ring, smaller than a row's words, or 100% would fill the strip from edge to edge.
-const UNDER = 11,
-  UNDER_LINE = 13;
+const UNDER_LINE = 13;
 // From the row's line to the meters, so their card stands clear of the line.
 const ABOVE = 8;
 
@@ -430,7 +428,7 @@ export class Usage {
         .justify_center()
         .gap(1)
         .child(ring(one))
-        .children(fits ? [this.number(t, one, UNDER).h(UNDER_LINE).line_height(`${UNDER_LINE}px`)] : []);
+        .children(fits ? [this.number(t, one, typeSize.meter).h(UNDER_LINE).line_height(`${UNDER_LINE}px`)] : []);
     const drawn = (
       narrow
         ? el.relative().w(RAIL_W).flex_col().gap(BETWEEN)
@@ -476,7 +474,7 @@ export class Usage {
         .flex_none()
         .text_size(px)
         .whitespace_nowrap()
-        .when(used >= high, (el) => el.font_medium())
+        .when(used >= high, textStyle.label)
         .text_color(used === null ? t.dim : used >= high ? t.nearly_full_words : t.muted)
         // Until the first try is back there's nothing to say yet.
         .child(figures(used !== null ? `${used}%` : this.tried ? "–" : "", px))
@@ -864,7 +862,7 @@ export class Usage {
         named(t, one, {
           number: div()
             .id(`usage-${id}-number`)
-            .font_medium()
+            .map(textStyle.label)
             .text_color(part.old ? t.dim : t.foreground)
             .child(over(`${id}-number`, its, speedAt(t, its.says), 52, true)),
         }),
@@ -945,7 +943,7 @@ const speedAt = (t, says) =>
     .children(
       says === NONE || !says
         ? [says ?? BLANK]
-        : [figures(says.n, TEXT), div().font_normal().text_color(t.dim).child(says.unit)],
+        : [figures(says.n, TEXT), div().map(textStyle.detail).text_color(t.dim).child(says.unit)],
     );
 
 // A column for each moment, up to `top`. Those from where it ran high are amber, as a full bar is, and only the newest is in its full color, or
@@ -1004,7 +1002,7 @@ const asItIs = (el) => el;
 function percentOf(t, { id, high }, { used, old = false, says }, around = asItIs) {
   return div()
     .id(`usage-bar-${id}-number`)
-    .font_medium()
+    .map(textStyle.label)
     .text_color(!old && used >= high ? t.nearly_full_words : old ? t.dim : t.foreground)
     .child(
       around(

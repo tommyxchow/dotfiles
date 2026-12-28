@@ -13,7 +13,7 @@ import { h_flex } from "gpui-base";
 import { iconButton } from "./shared/buttons.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
-import { TEXT, lookOf, seenOver } from "./shared/look.js";
+import { TEXT, lookOf, seenOver, textStyle } from "./shared/look.js";
 import { HELD, isStill, lightsWords } from "./shared/motion.js";
 import { AROUND_IMAGE, captionOf, imageBox, within } from "./shared/page.js";
 import { ringedDot } from "./shared/ringed.js";
@@ -596,7 +596,7 @@ export class Groups {
               .id(`group-comment-${box ? "box" : c.id}`)
               .map(lightsWords(t, `group-comment-${box ? "box" : c.id}`))
               .text_size(TEXT)
-              .font_medium()
+              .map(textStyle.label)
               .text_color(t.muted)
               .hover((s) => s.text_color(t.foreground))
               .on_click((_e, cx) => {

@@ -9,7 +9,11 @@ import { onceDrawn } from "./once-drawn.mjs";
 
 const panel = /[\\/]mods[\\/](tc-[a-z]+)[\\/][^\\/]+\.test\.mjs$/.exec(process.argv[1] ?? "")?.[1];
 // A pages' row is drawn over them by tc-pane, and its tests are with the pages'.
-const others = { "tc-docs": ["tc-pane"] };
+// The sidebar's Home integration test renders the actual Requests switch even on an empty page.
+const others = {
+  "tc-docs": ["tc-pane"],
+  "tc-side": /[\\/]home\.test\.mjs$/.test(process.argv[1] ?? "") ? ["tc-docs"] : [],
+};
 
 const nameless = new Set();
 // Its id can come after its handler, so it's read once the draw is over.

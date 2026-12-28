@@ -4,7 +4,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { focusRing } from "./field.js";
-import { ICON, UI_FONT, lookOf, nested } from "./look.js";
+import { ICON, UI_FONT, lookOf, nested, typeSize } from "./look.js";
 import { NO_FILL } from "./motion.js";
 
 const QUOTE_LINES = 12;
@@ -19,7 +19,7 @@ export function commentItem(head, quote, words) {
 export const removedWords = (text) => `Removed “${text.replace(/\s*\n\s*/g, " ")}”`;
 export const commentId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-export const WORDS = 14,
+export const WORDS = typeSize.lead,
   LINE = 22; // Its text and how tall a line of it is.
 export const PAD = 9,
   SIDE = 14,

@@ -31,8 +31,9 @@ import {
 } from "./town-bay.js";
 import { STARS, isLive, livelierAt, livesIn } from "./town-alive.js";
 import { STEP } from "./town-moves.js";
-import { CALMER, INK, isCalmer } from "./town-sky.js";
-import { chance, isTree, lightAt, seasonOf } from "./town.js";
+import { isCalmer, lightAt } from "./shared/sky.js";
+import { CALMER, INK, STAR } from "./town-sky.js";
+import { chance, isTree, seasonOf } from "./town.js";
 
 export const CELL = 2; // In px.
 export const HIGH = 84;
@@ -235,7 +236,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
   }
   yield;
   if (hour === "night")
-    one(back, clear("#dfe6ff", 0.55 * own), (its) => {
+    one(back, clear(STAR, 0.55 * own), (its) => {
       for (let i = 0; i < 26; i++) {
         const x = from + chance(i, 5) * (to - from),
           y = HIGH * (0.64 + (dark || round ? 0.26 : 0.18) * chance(i, 6));

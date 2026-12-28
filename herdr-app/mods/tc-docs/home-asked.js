@@ -9,7 +9,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { window } from "herdr";
 import { figures } from "./shared/figures.js";
 import { entryMenu } from "./shared/activity-view.js";
-import { STANDS, running, standsMark } from "./shared/asked-now.js";
+import { STANDS, standsMark } from "./shared/asked-now.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { capital, isHq } from "./shared/decision.js";
 import { openActivity } from "./shared/docs-open.js";
@@ -19,11 +19,11 @@ import { clock, day, daysAgo } from "./shared/format.js";
 import { called } from "./shared/hq.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { named, namedPx } from "./shared/session-line.js";
-import { LEAD_TALL, ROW, TEXT } from "./shared/look.js";
+import { LEAD_TALL, ROW, TEXT, textStyle } from "./shared/look.js";
 import { foldArrow, putOut, shy, windowTall } from "./shared/motion.js";
 import { AFTER_MS, undoEnds } from "./shared/undo-time.js";
 import { headColor, stateMark } from "./shared/work-states.js";
-import { inRepo, placeOf } from "./shared/projects.js";
+import { inOnly, inRepo, placeOf } from "./shared/projects.js";
 import { rowsIn } from "./shared/row-views.js";
 import { answerOf, foldedSmall, isSmall, smallSays } from "./shared/small.js";
 import { asksFor } from "./shared/stalls.js";
@@ -46,15 +46,15 @@ import {
   placeIn,
   sinceOf,
   standsNow,
-  stuckOf,
+  waitingFor,
   timesOf,
 } from "./asked-one.js";
 import { NEW, pressable, reaching, section, unreadDot } from "./home-parts.js";
 import { landedOf } from "./asked-landed.js";
-import { TIMELINE, askedHeading } from "./home-board.js";
+import { TIMELINE, askedHeading, earlierRequests } from "./home-board.js";
 import { datesPx } from "./activity-dates.js";
 import { dayHead, dayInSight, timelineOf } from "./asked-timeline.js";
-import { LEAD, REACH, WHEN } from "./home-style.js";
+import { ASK_MARK as MARK, ASK_WORDS as WORDS, LEAD, REACH, WHEN } from "./home-style.js";
 
 // A look lasts while Home is on screen in the window you're using, and going to a session and back within this is still
 // the same one. So what's new stays marked until you've been away.
@@ -158,6 +158,10 @@ export class LastLook {
   isNew(ask) {
     return this.isNews(ask) && !this.marked?.its.has(seenAs(ask)) && !this.opened.has(seenAs(ask));
   }
+  // Yesterday's news stays until it's read, or until Mark all as seen can no longer be undone.
+  keeps(ask) {
+    return this.marked?.its.has(seenAs(ask)) || this.isNew(ask);
+  }
   open(ask) {
     this.opened.add(seenAs(ask));
   }
@@ -192,7 +196,7 @@ const isNews = (ask, looked) => !ask.ship && looked.isNews(ask);
 // starts again once you've been away. `shuts` has those folding away, drawn as they were till they're gone.
 const HAND = "home.groups",
   // What a group was before it went into another, whose rows may be more than it had to its end. What closed one had isn't all the other has.
-  WAS = { today: ENDED, answers: ENDED, earlier: ENDED, waits: "working", later: "next" },
+  WAS = { today: ENDED, answers: ENDED, earlier: ENDED, waits: "next", later: "next" },
   asNow = ([id, it]) =>
     it.open ? [[WAS[id] ?? id, WAS[id] ? { open: true, more: STEP, at: it.at } : it]] : WAS[id] ? [] : [[id, it]],
   isKept = (it, now) =>
@@ -259,7 +263,7 @@ const isOver = ({ open, at, had }, all, starts, looked) =>
 // `aim` is the number of one to have in sight, and `aimed` its place in the group that has it, or -1.
 export function askedIn(
   asks,
-  { looked, atWork = null, aim = null, isQuiet = null },
+  { looked, aim = null, isQuiet = null, isOpened = null, ...work },
   firsts,
   hand = new Map(),
   now = Date.now(),
@@ -271,19 +275,23 @@ export function askedIn(
     // A heading takes about a row's room, so an open group never holds back just one.
     upTo = (n, all) => (all - n <= 1 ? all : n);
   // Each is looked at once, since this runs in every draw and there are hundreds.
-  const under = new Map(GROUPS.map(({ id }) => [id, { news: [], rest: [], waits: [], later: [] }]));
+  const under = new Map(GROUPS.map(({ id }) => [id, { news: [], rest: [], blocked: [], waits: [], later: [] }]));
   for (const ask of asks) {
-    const place = placeIn(ask, atWork, now),
+    const place = placeIn(ask, work, now),
       group = groupOf(place),
       isIt = isNews(ask, looked),
       its = under.get(isIt && group === ENDED ? NEWS : group);
     (its[place] ?? (isIt ? its.news : its.rest)).push(ask);
   }
   return GROUPS.map((group) => {
-    const { news, rest, waits, later } = under.get(group.id),
+    const { news, rest, blocked, waits, later } = under.get(group.id),
       isOpen = (ask) => !ask.settled,
-      leads = [...news.sort(late), ...(group.id === ENDED ? endedIn(rest, isQuiet) : rest.sort(stood))],
-      each = [...news, ...rest, ...waits, ...later],
+      leads = [
+        ...news.sort(late),
+        ...(group.id === ENDED ? endedIn(rest, isQuiet) : rest.sort(stood)),
+        ...blocked.sort(stood), // One session that stops can bring many, which would push what waits for you by itself out of sight.
+      ],
+      each = [...news, ...rest, ...blocked, ...waits, ...later],
       all = [
         ...leads,
         ...waits.sort((a, b) => isNews(b, looked) - isNews(a, looked) || stood(a, b)),
@@ -293,22 +301,25 @@ export function askedIn(
       first = starts.length ? upTo(Math.min(firsts[group.id], starts.length), all.length) : 0,
       was = hand.get(group.id),
       by = was && !isOver(was, all, starts, looked) ? was : null,
-      shown = all.slice(0, by && !by.open ? 0 : by?.all ? all.length : first + (by?.more ?? 0)),
+      most = by && !by.open ? 0 : by?.all ? all.length : first + (by?.more ?? 0),
+      // One you have open goes on being there when others come over it, or its box would shut as you type.
+      shown = all.filter((ask, i) => i < most || (most && isOpened?.(ask))),
       left = all.length - shown.length;
     return {
       ...group,
       all,
       many: each.length,
-      had: starts.length ? () => [...starts, ...waits].map((ask) => keyIn(ask, looked)) : () => null, // One that waits its turn is in it too.
+      had: starts.length ? () => starts.map((ask) => keyIn(ask, looked)) : () => null,
       open: each.filter(isOpen).length,
       put: each.filter((ask) => ask.settled === "later").length, // Still open, though it goes from here.
-      side: [...waits, ...later].filter(isOpen).length,
+      side: later.filter(isOpen).length,
       first,
+      most,
       shown,
       aimed: aim === null ? -1 : all.findIndex(({ number }) => number === aim),
       next: upTo(Math.min(STEP, left), left),
       left,
-      news: all.slice(shown.length).some(isNew),
+      news: all.some((ask) => isNew(ask) && !shown.includes(ask)),
       isOver: Boolean(was && !by),
     };
   }).filter(({ many }) => many);
@@ -344,18 +355,9 @@ function tidy(list, groups, shown) {
   for (const number of [...list.open]) if (!seen.has(number)) list.turn(number, false);
 }
 
-// A line's columns: its arrow, how it stands, and its words, which start where those of the cards at the top do.
-const MARK = 14,
-  STAND = MARK + 4,
-  WORDS = STAND + MARK + 8,
-  PAD = 4, // Over and under a row, which makes it as tall as every other list's.
+const PAD = 4, // Over and under a row, which makes it as tall as every other list's.
   HEAD = LINE + 2 * PAD,
-  GUTTER = MARK + 8, // From a mark to the words.
-  HOUR = Math.ceil(Math.max(...["12:00am", "12:00pm"].map((says) => textPx(says, TEXT)))), // On the timeline, before the mark.
-  LATER = HOUR + 12 + GUTTER, // And where its words start.
   OVER_AIM = "asked-over-aim", // What stands over the one the page goes to, in its group or its day.
-  OPENS = 18, // Its arrow, at the end of a row there.
-  MARKED = { mark: true, inset: STAND, gap: WORDS - STAND - MARK }, // For its bars while it loads (home-skeleton.js).
   APART_OPEN = 4, // Clear of the highlight of either neighbor. Two open rows are as far apart as the cards at the top.
   APART = 16, // Between two groups, and
   DAYS = 6, // between two days of one, which are nearer to each other.
@@ -380,11 +382,12 @@ const wontBe = (t) =>
 const isLetGo = (settled, { number }) => settled.it.get(number)?.press.as === "dropped";
 const everyOne = (asks, left, settled) => {
   const now = new Map(left.map((ask) => [ask.number, ask]));
-  return asks.flatMap((ask) => {
-    if (now.has(ask.number)) return [now.get(ask.number)];
-    if (isLetGo(settled, ask)) return [];
-    return [settled.it.get(ask.number)?.press.as === "done" ? { ...ask, stands: "done" } : ask];
-  });
+  // A press still has its Undo even if a newer reading of the log no longer has that request.
+  for (const ask of asks) {
+    if (now.has(ask.number) || isLetGo(settled, ask)) continue;
+    now.set(ask.number, settled.it.get(ask.number)?.press.as === "done" ? { ...ask, stands: "done" } : ask);
+  }
+  return [...now.values()];
 };
 // What a row says at its edge: when it came to stand there, or for one that can't be begun yet, from when it can.
 function edgeOf(ask, place, isNew, now = Date.now()) {
@@ -393,6 +396,8 @@ function edgeOf(ask, place, isNew, now = Date.now()) {
   if (place === "later") return fromDay(ask, now) ?? day(at, { now });
   return place === "earlier" && !isNew && days < 7 ? clock(at) : day(at, { now });
 }
+
+export const noRequests = () => `Nothing you asked for${inOnly()} yet`;
 
 // `whole` is the list's own theme and motion. What a press on "20 more" adds has a view for each row, which `t` is then for: with 80 of
 // them every move of the pointer drew them all, for 19 ms.
@@ -409,17 +414,16 @@ function drawn(whole, view, cx, rows = null) {
     isApart = ({ number, went }) =>
       number === list.aim?.number || (list.open.has(number) && !list.small.has(`small-${dateOf(went)}`)),
     isQuiet = (ask) => !ask.settled && !isNews(ask, looked) && isSmall(ask, view.log.entries),
-    by = { looked, atWork: atWorkIn(view), isQuiet: (ask) => isQuiet(ask) && !isApart(ask) },
+    by = { looked, ...atWorkIn(view), isQuiet: (ask) => isQuiet(ask) && !isApart(ask) },
     t = whole,
     moves = (id) => t.motion.folds.has(id) || Boolean(rows?.views.get(id)?.motion.folds.has(id)),
     kept = view.held.asks ?? view.requests,
     // By when you asked, where each has its hour in place of its group.
     isTimed = view.askedAs.shown === TIMELINE,
-    lead = isTimed ? LATER : WORDS,
     // Pressed here or in the Inbox, a row goes the same way.
     folds = (ask) => (cx) => {
       if (isTimed && !isLetGo(list.settled, ask)) return; // It stays where it was asked.
-      for (const part of [`asked-${ask.number}`, `asked-group-${groupOf(placeIn(ask, by.atWork, Date.now()))}`])
+      for (const part of [`asked-${ask.number}`, `asked-group-${groupOf(placeIn(ask, by, Date.now()))}`])
         whole.motion.fold(`${part}-gone`, false, cx);
     },
     left = list.settled.over(kept, view.requests, (number) => t.motion.folds.has(`asked-${number}-gone`)),
@@ -428,9 +432,10 @@ function drawn(whole, view, cx, rows = null) {
   looked.look?.(view.cx, whole.motion);
   // With another list of work beside them the switch to that is here all the same.
   const unasked = landedOf(view);
+  if (!asks.length && !unasked.length && view.hasHistory) return earlierRequests(t, view);
   if (!asks.length && (isTimed || !unasked.length))
     return view.askedAs?.other || (isTimed && unasked.length)
-      ? section("asked", askedHeading(t, view, {}), div().text_color(t.dim).child("Nothing you asked for yet"))
+      ? section("asked", askedHeading(t, view, {}), div().text_color(t.dim).child(noRequests()))
       : null;
   for (const id of [...list.hand.shuts.keys()]) if (!t.motion.folds.has(`asked-group-${id}`)) list.hand.closed(id);
   // Marked as seen, its rows are gone once they've folded away, as in a group you close.
@@ -438,19 +443,20 @@ function drawn(whole, view, cx, rows = null) {
     isShut = marked && !t.motion.folds.has(`asked-group-${NEWS}`);
   for (const number of [...list.whole])
     if (!list.open.has(numberIn(number)) && !moves(`asked-${numberIn(number)}`)) list.whole.delete(number);
-  const hang = { left: REACH, width: at.main, right: REACH }, // So one keeps its background's sides as it folds away.
-    speaks = { left: GUTTER, right: 0, width: at.main - lead }, // For who speaks, whose icon is in the column of the marks.
-    words = at.main - lead,
-    sessions = running(),
+  const hang = { left: REACH, width: at.main + WORDS, right: REACH }, // Keep its background's sides as it folds away.
+    speaks = { left: WORDS, right: 0, width: at.main },
+    words = at.main,
+    { sessions } = by,
     line = isTimed ? timelineOf(asks, list.way, looked.it?.since, Date.now(), view.reach.from) : null,
     { aim = null } = list,
-    grouped = () => askedIn([...asks, ...unasked], { ...by, aim: aim?.number }, at.rows.asked, list.hand);
+    isOpened = ({ number }) => list.open.has(number) || moves(`asked-${number}`),
+    grouped = () => askedIn([...asks, ...unasked], { ...by, isOpened, aim: aim?.number }, at.rows.asked, list.hand);
   let all = isTimed ? [] : grouped();
   // Opened from elsewhere, its group opens just as far as it, so what else it holds back stays so.
   if (aim && !isTimed) {
     const its = all.find(({ aimed }) => aimed >= 0);
     aim.isAway = !its; // A card at the top of the page has it.
-    if (its && its.aimed >= its.shown.length) {
+    if (its && its.aimed >= its.most) {
       list.hand.open(its.id, { more: Math.max(0, its.aimed + 1 - its.first) });
       all = grouped();
     }
@@ -469,32 +475,19 @@ function drawn(whole, view, cx, rows = null) {
   list.sends = new Map();
   view.notes.look(list.hand.shuts.size || marked ? [] : inSight.filter((ask) => isWritten(ask, list)), cx);
   const known = knownIn(view.docs),
-    sizes = [],
-    now = Date.now(),
-    edge = (ask) => edgeOf(ask, placeIn(ask, by.atWork, now), looked.isNews(ask), now),
-    // One place for when over the whole list. Only a new one has a dot before it, so no other makes it wider, like "From Jan 4" does its own.
-    whens = groups.reduce(
-      (most, { shown }) =>
-        eachIn(shown, list).reduce(
-          (most, ask) => (isNews(ask, looked) ? Math.max(most, textPx(edge(ask), TEXT)) : most),
-          most,
-        ),
-      WHEN,
-    );
+    sizes = [];
   // What a row says while it's shut, and how much room that leaves its words.
   const factsOf = (ask) => {
-    const now = standsNow(ask, view, sessions),
+    const place = placeIn(ask, by, Date.now()),
+      now = standsNow(ask, view, sessions, place, by.checks),
       { isYours, isAway, isNews, project, who } = now,
       isOpen = list.open.has(ask.number),
-      place = placeIn(ask, by.atWork, Date.now()),
       has = groupOf(place) === "finished" ? placeOf(project) : now.has,
       // At the edge too, right before since when. Open, the line over what came of it says it, so its title has that room.
       fits = has && !isOpen && words >= WHOM_AT,
       hasPx = fits ? Math.min(WHOM_MOST, namedPx(has, who)) : 0,
-      when = isTimed ? clock(ask.asked) : edgeOf(ask, place, isNews), // At the edge, as when a thing shipped is, till the arrow takes its place.
-      last = isTimed ? OPENS : Math.max(whens, textPx(when, TEXT)),
-      // The dot stands right before the time, and what's over is before the dot, so a name is where it is with no dot.
-      whenIs = isTimed ? last : textPx(when, TEXT),
+      when = isTimed ? clock(ask.asked) : edgeOf(ask, place, isNews),
+      last = textPx(when, TEXT) + (now.isNew ? NEW + 6 : 0),
       atEdge = last + 10 + (hasPx ? hasPx + 8 : 0),
       // A small one that's shut says what came of it after its title, where that has a line to itself.
       came =
@@ -508,31 +501,29 @@ function drawn(whole, view, cx, rows = null) {
       // What its heading doesn't say.
       tail = [isYours && !project && placeOf(null), !isOpen && stood, isAway && "Put away"].filter(Boolean),
       ends = tail.reduce((sum, one) => sum + textPx(one, TEXT) + 8, atEdge),
-      own = isNews ? (words - ends - NEW - 8) / MEDIUM : words - ends;
+      own = (words - ends) / (now.isNew ? MEDIUM : 1);
     return {
       ...now,
       has,
-      isTurn: place === "waits",
       came,
       stands:
-        place === "waits"
-          ? "waiting"
-          : place === "working"
-            ? (stuckOf(view, ask.by) ?? "working")
-            : isTimed
-              ? (STANDS.get(ask.stands)?.mark ?? "none")
-              : null,
+        ask.stands === "working"
+          ? place === "blocked" || place === "working"
+            ? place
+            : "waiting"
+          : isTimed
+            ? (STANDS.get(ask.stands)?.mark ?? "none")
+            : null,
       tail,
       hasPx,
       when,
       last,
-      whenIs,
       own,
     };
   };
   const row = (ask, t = whole) => {
     const facts = factsOf(ask),
-      { isYours, isNew, isNews, stands, tail, who, has, hasPx, when, last, whenIs, own, came } = facts,
+      { isYours, isNew, stands, tail, who, has, hasPx, when, last, own, came } = facts,
       { id, gone, open, press, settles, inMenu, does, main, behind, over, under, todos, todoLines, inside } = oneOf(
         ask,
         {
@@ -544,7 +535,7 @@ function drawn(whole, view, cx, rows = null) {
           sessions,
           known,
           folds,
-          out: GUTTER,
+          out: WORDS,
         },
       );
     const titled = wordLines(ask.title, LEAD, own, WHOLE),
@@ -554,7 +545,6 @@ function drawn(whole, view, cx, rows = null) {
       ];
     if (t === whole)
       sizes.push({
-        ...(isTimed ? { inset: lead } : stands ? MARKED : { inset: WORDS }),
         lines,
         titles: lines.length,
         end: drawnPx(when, TEXT) + (hasPx ? hasPx + 8 : 0),
@@ -568,7 +558,7 @@ function drawn(whole, view, cx, rows = null) {
         .line_height(`${LINE + 1}px`) // Odd, as LEAD_TALL is.
         .whitespace_nowrap()
         .text_size(LEAD)
-        .when(isNew, (e) => e.font_medium())
+        .when(isNew, textStyle.name)
         .text_color(gone ? t.dim : came ? t.muted : t.foreground)
         .child(line),
     );
@@ -578,14 +568,15 @@ function drawn(whole, view, cx, rows = null) {
     const box = h_flex().py(PAD).items_start();
     // Both gaps move with the row as it opens.
     const around = t.motion.part(id, `${id}-air`, open);
-    const whenOf = (wide) =>
-      h_flex()
-        .id(`${id}-when`)
-        .map(tipOn(t, `${id}-when`, timesOf(ask, view, facts), { within: id }))
-        .w(wide)
-        .items_center()
-        .justify_end()
-        .child(div().whitespace_nowrap().child(when));
+    const time = h_flex()
+      .id(`${id}-when`)
+      .map(tipOn(t, `${id}-when`, timesOf(ask, view, facts), { within: id }))
+      .w(last)
+      .gap(6)
+      .items_center()
+      .justify_end()
+      .children(isNew ? [unreadDot(t, id)] : [])
+      .child(div().whitespace_nowrap().child(when));
     const el = (gone ? reaching(t, box.id(id)) : pressable(t, id, box, press))
       .when(!gone && settles.length > 0, (e) => e.on_mouse_down("right", (e) => view.menu(inMenu, e)))
       .when(open, (e) => e.bg(t.hover))
@@ -597,10 +588,10 @@ function drawn(whole, view, cx, rows = null) {
             v_flex()
               .w_full()
               .relative()
-              .pl(lead)
-              // Its arrow, where its group has one: there while it's open or the pointer is on it.
+              .pl(WORDS)
+              // One place for the mark or the disclosure arrow.
               .children(
-                gone || isTimed
+                gone || stands
                   ? []
                   : [
                       h_flex()
@@ -618,15 +609,21 @@ function drawn(whole, view, cx, rows = null) {
                   ? [
                       (stands === "none" ? wontBe(t) : standIn(t, stands, Boolean(view.rings?.has(id))))
                         .map(
-                          isTimed ? tipOn(t, `${id}-stands`, STANDS.get(ask.stands)?.says, { within: id }) : (e) => e,
+                          isTimed
+                            ? tipOn(
+                                t,
+                                `${id}-stands`,
+                                (facts.check && has) || waitingFor(facts.place) || STANDS.get(ask.stands)?.says,
+                                { within: id },
+                              )
+                            : (e) => e,
                         )
                         .absolute()
-                        .left(lead - GUTTER)
+                        .left(0)
                         .top(0),
                     ]
                   : [],
               )
-              .children(isTimed ? [whenOf(HOUR).absolute().left(0).top(0).h(LINE).text_color(t.muted)] : [])
               .child(
                 h_flex()
                   .items_start()
@@ -671,30 +668,7 @@ function drawn(whole, view, cx, rows = null) {
                             ]
                           : [],
                       )
-                      .children(
-                        isNew
-                          ? [unreadDot(t, id).ml(last - whenIs)]
-                          : isNews
-                            ? [
-                                div()
-                                  .id(`${id}-read`)
-                                  .w(NEW + last - whenIs)
-                                  .flex_none(),
-                              ]
-                            : [],
-                      )
-                      .child(
-                        isTimed
-                          ? h_flex()
-                              .w(last)
-                              .justify_end()
-                              .children(
-                                gone ? [] : [open ? foldArrow(t, id, open) : shy(t, id, foldArrow(t, id, open))],
-                              )
-                          : whenOf(isNews ? whenIs : last)
-                              .relative()
-                              .h_full(),
-                      ),
+                      .child(time.relative().h_full()),
                   ),
               )
               .children(isYours ? t.motion.folded(`${id}-who`, open, over, 0, speaks) : [])
@@ -715,10 +689,9 @@ function drawn(whole, view, cx, rows = null) {
       [name, place] = words >= WHOM_AT ? [has ? called(has) : "", inRepo(ship)] : ["", ""],
       whom = [name, place].filter(Boolean).join(" "),
       // More where a short title leaves it.
-      most = Math.max(WHOM_MOST, words - drawnPx(title, LEAD) - Math.max(whens, drawnPx(when, TEXT)) - 2 * 8);
+      most = Math.max(WHOM_MOST, words - drawnPx(title, LEAD) - Math.max(WHEN, drawnPx(when, TEXT)) - 2 * 8);
     if (t === whole)
       sizes.push({
-        inset: WORDS,
         lines: [drawnPx(title, LEAD)],
         titles: 1,
         end: drawnPx(when, TEXT) + (whom ? drawnPx(whom, TEXT) + 8 : 0),
@@ -761,7 +734,7 @@ function drawn(whole, view, cx, rows = null) {
               ]
             : [],
         )
-        .child(h_flex().min_w(whens).justify_end().flex_none().text_color(t.dim).child(when)),
+        .child(h_flex().min_w(WHEN).justify_end().flex_none().text_color(t.dim).child(when)),
     ];
   };
   // A day's small things, which open to a row each where the line stands.
@@ -772,7 +745,6 @@ function drawn(whole, view, cx, rows = null) {
       now = Date.now(),
       when = daysAgo(went, now) < 7 ? "" : day(went, { now }); // Its day is over it, but for those from before a week.
     sizes.push({
-      inset: WORDS,
       lines: [Math.min(words, drawnPx(title, LEAD) + 10 + drawnPx(names, TEXT))],
       titles: 1,
       end: drawnPx(when, TEXT),
@@ -820,7 +792,7 @@ function drawn(whole, view, cx, rows = null) {
     if (rows && ask.ship)
       return [
         rows.row(t, `landed-${ask.ship.id}`, (t) => v_flex().children(landed(ask, t)), {
-          look: JSON.stringify([ask, words, whens, inRepo(ask.ship)]),
+          look: JSON.stringify([ask, words, inRepo(ask.ship)]),
           tall: LINE + 2 * PAD,
         }),
       ];
@@ -860,8 +832,6 @@ function drawn(whole, view, cx, rows = null) {
       seen = id === NEWS ? marked : null,
       shuts = list.hand.shuts.has(id) || Boolean(seen),
       isOpen = shown.length > 0 && !shuts,
-      // The ring is for what moves, so with every one of them waiting its turn it's their mark.
-      mark = state === "working" && side === open ? "waiting" : state,
       more = () => list.hand.open(id, next === left ? { all: true } : { more: shown.length - first + next }),
       head = h_flex().h(HEAD).flex_none().items_center();
     const back = (cx) => looked.unmark() && t.motion.fold(by, true, cx),
@@ -871,14 +841,15 @@ function drawn(whole, view, cx, rows = null) {
       };
     const press = (cx) => {
       if (seen) return back(cx);
-      if (isOpen) list.hand.close(id, had());
-      else if (shown.length) list.hand.stays(id);
+      if (isOpen) {
+        view.keepHeading(kept, t.motion.sizes.get(by));
+        list.hand.close(id, had());
+      } else if (shown.length) list.hand.stays(id);
       else if (first) list.hand.open(id);
       else more();
       t.motion.fold(by, !isOpen, cx);
     };
     sizes.push({
-      ...MARKED,
       lines: [drawnPx(name, TEXT) * MEDIUM + 8 + drawnPx(String(open), TEXT)],
       titles: 0,
       end: id === NEWS ? drawnPx(MARK_ALL, TEXT) : side ? drawnPx(besides(side), TEXT) : 0,
@@ -911,14 +882,7 @@ function drawn(whole, view, cx, rows = null) {
                 h_flex()
                   .w(WORDS)
                   .flex_none()
-                  .child(
-                    div()
-                      .w(STAND)
-                      .flex_none()
-                      .text_color(t.dim)
-                      .child(foldArrow(t, by, isOpen)),
-                  )
-                  .child(standIn(t, mark, Boolean(view.rings?.has(by))).when(Boolean(seen), (e) => e.opacity(0.4))),
+                  .child(standIn(t, state, Boolean(view.rings?.has(by))).when(Boolean(seen), (e) => e.opacity(0.4))),
               )
               .child(
                 h_flex()
@@ -929,11 +893,16 @@ function drawn(whole, view, cx, rows = null) {
                   .child(
                     div()
                       .when(id === NEWS, (e) => e.id(`${by}-name`).map(tipOn(t, `${by}-name`, NEWS_TIP)))
-                      .font_medium()
+                      .map(textStyle.group)
                       .text_color(seen ? t.dim : state === NEWS ? t.foreground : headColor(t, state))
                       .child(name),
                   )
-                  .children(open ? [div().text_color(t.dim).child(figures(open, TEXT))] : []),
+                  .children(open ? [div().text_color(t.dim).child(figures(open, TEXT))] : [])
+                  .child(
+                    div()
+                      .text_color(t.dim)
+                      .child(foldArrow(t, by, isOpen)),
+                  ),
               )
               .child(
                 h_flex()
@@ -971,11 +940,11 @@ function drawn(whole, view, cx, rows = null) {
           ),
         [
           ...aimIn(ids, HEAD),
-          ...(mark === "working" ? [{ key: by, mid: HEAD / 2, left: STAND }] : []),
+          ...(state === "working" ? [{ key: by, mid: HEAD / 2, left: -WORDS }] : []),
           ...turning.map((ask) => {
             const key = `asked-${ask.number}`;
             const down = list.open.has(ask.number) ? APART_OPEN : 0;
-            return { key, mid: HEAD + PAD + LINE / 2 + down, left: STAND, under: ids.slice(0, ids.indexOf(key)) };
+            return { key, mid: HEAD + PAD + LINE / 2 + down, left: -WORDS, under: ids.slice(0, ids.indexOf(key)) };
           }),
         ],
       );
@@ -1014,15 +983,16 @@ function drawn(whole, view, cx, rows = null) {
         v_flex()
           .pt(APART)
           .child(dayHead(t, day, HEAD))
-          .children(overAim(ids, day.asks.map(apart))),
+          .child(
+            v_flex()
+              .ml(-WORDS)
+              .children(overAim(ids, day.asks.map(apart))),
+          ),
         aimIn(ids, APART + HEAD),
       );
     });
     const { next, left } = line,
-      more = (label, press) =>
-        h_flex()
-          .pl(lead)
-          .child(hung(textButton("asked-timeline-more", label, t, press, null, true))),
+      more = (label, press) => h_flex().child(hung(textButton("asked-timeline-more", label, t, press, null, true))),
       rest =
         next > 0
           ? [
@@ -1055,7 +1025,11 @@ function drawn(whole, view, cx, rows = null) {
   const laid = isTimed ? [] : groups.flatMap(group),
     drew = isTimed
       ? timed()
-      : section("asked", askedHeading(t, view, { many: openIn(groups) }), v_flex().mt(-PAD).mb(-APART).children(laid));
+      : section(
+          "asked",
+          askedHeading(t, view, { many: openIn(groups) }),
+          v_flex().ml(-WORDS).mt(-PAD).mb(-APART).children(laid),
+        );
   view.lists?.("asked", () => sizes);
   return drew
     .on_mouse_move(() => view.held.hold(kept))

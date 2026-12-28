@@ -14,7 +14,7 @@ import { clock, count, duration, longDay } from "./shared/format.js";
 import { CardParts, HoverCards } from "./shared/hover-card.js";
 import { called, isHq } from "./shared/hq.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { ICON, ROW, TEXT, lookOf, mix } from "./shared/look.js";
+import { ICON, ROW, TEXT, lookOf, mix, typeSize, textStyle } from "./shared/look.js";
 import { foldArrow, lit, lights, more, shy } from "./shared/motion.js";
 import { isHere, only } from "./shared/projects.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -53,17 +53,17 @@ const VIEWS = [
 ];
 export const isView = (id) => VIEWS.some((view) => view.id === id);
 // Whether the title, the search's icon and the switch have room side by side on a page this narrow.
-export const titleFits = (column) => textPx("Activity", 24) + 12 + 28 + 8 + VIEWS_PX <= column;
+export const titleFits = (column) => textPx("Activity", typeSize.shortTitle) + 12 + 28 + 8 + VIEWS_PX <= column;
 export const VIEWS_PX = switchPx(VIEWS.map(({ label }) => label));
 
-const SMALL = 12,
+const SMALL = typeSize.small,
   MINUTE = 60_000,
   DAY = 24 * 60 * MINUTE;
 const PAD = 40,
   PAD_TIGHT = 24;
 const LABEL = 112,
   NARROW = 520; // Less than this, and a day's name is over its words and not beside them.
-const LEAD = 15, // What a day was about, and how tall a line of it is. Then the same of the things under it, and of its count.
+const LEAD = typeSize.summary, // What a day was about, and how tall a line of it is. Then the same of the things under it, and of its count.
   LEAD_LINE = 22,
   THING_LINE = 20,
   COUNT_LINE = 18,
@@ -568,7 +568,7 @@ export class Calendar {
         over: [],
         rows: [
           div()
-            .text_size(14)
+            .text_size(typeSize.lead)
             .text_color(t.muted)
             .child(pretty(`Nothing ran ${only() ? `in ${only()} ` : ""}in these seven days.`)),
         ],
@@ -741,7 +741,7 @@ export class Calendar {
               .bg(t.foreground)
               .text_color(t.background)
               .text_size(SMALL)
-              .font_semibold()
+              .map(textStyle.emphasis)
               .child(pill),
           ]),
     ];
@@ -795,9 +795,7 @@ export class Calendar {
                     .h(LEAD_LINE)
                     .justify_between()
                     .items_center()
-                    .child(
-                      line(words, LEAD, LEAD_LINE, quiet ? t.dim : t.foreground).when(!quiet, (el) => el.font_medium()),
-                    )
+                    .child(line(words, LEAD, LEAD_LINE, quiet ? t.dim : t.foreground).when(!quiet, textStyle.label))
                     .when(opens && i === 0, (el) => el.child(this.arrow(t, id, open, press))),
                 ),
               )
@@ -855,9 +853,9 @@ export class Calendar {
       .on_click(() => this.page.onPage((cx) => this.open(start, cx)))
       .child(
         div()
-          .text_size(14)
+          .text_size(typeSize.lead)
           .line_height("22px")
-          .font_semibold()
+          .map(textStyle.section)
           .whitespace_nowrap()
           .text_color(t.foreground)
           .child(name),
@@ -965,7 +963,7 @@ export class Calendar {
                   .items_center()
                   .text_size(SMALL)
                   .line_height("16px")
-                  .child(div().min_w(0).truncate().font_medium().text_color(name).child(called(by)))
+                  .child(div().min_w(0).truncate().map(textStyle.name).text_color(name).child(called(by)))
                   .when(inside && rest > 90 && Boolean(story?.title), (el) =>
                     el.child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(story.title)),
                   );
@@ -1058,7 +1056,7 @@ const weekBars = (t, { side, narrow, beside, room }) =>
                   div()
                     .w(LABEL)
                     .flex_none()
-                    .child(bar(t, 64, 14, LEAD_LINE)),
+                    .child(bar(t, 64, typeSize.lead, LEAD_LINE)),
                 ],
           )
           .child(
@@ -1107,7 +1105,7 @@ const when = ({ from, to, known, live }) =>
 const head = (t, title, says) =>
   v_flex()
     .gap(2)
-    .child(div().font_semibold().text_color(t.foreground).child(pretty(title)))
+    .child(div().map(textStyle.title).text_color(t.foreground).child(pretty(title)))
     .child(div().text_color(t.muted).child(pretty(says)));
 const happened = (t, { kind, says, at, back }) =>
   h_flex()

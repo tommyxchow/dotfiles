@@ -8,7 +8,7 @@ import { div } from "gpui-kit";
 import { TextView } from "gpui-base";
 import { settings } from "herdr";
 import { dollars } from "./dollars.js";
-import { lookOf } from "./look.js";
+import { lookOf, typeSize, textStyle, readingLine } from "./look.js";
 import { LIT, Motion, NEXT, UNLIT, drawRow } from "./motion.js";
 import { Row } from "./row-views.js";
 import { boxesOf, placeIn } from "./word-boxes.js";
@@ -178,7 +178,7 @@ class Marks {
     return unseen()
       .w(FAR)
       .flex()
-      .map(styled({ size: 16, line: 1.6, font: pageStyle }))
+      .map(styled({ size: typeSize.body, line: readingLine, font: pageStyle }))
       .child(
         div()
           .id("soft-sample")
@@ -206,13 +206,11 @@ let pageStyle = (el) => el;
 // The font a page is read in (page.js says it, since this one can't ask for it back).
 export const readIn = (font) => (pageStyle = font);
 const styled =
-  ({ size, line, font, bold = false }) =>
-  (el) =>
-    el
-      .text_size(size)
-      .line_height(line)
-      .map(font)
-      .when(bold, (e) => e.font_semibold());
+  ({ size, line, font, weight = null }) =>
+  (el) => {
+    const words = el.text_size(size).line_height(line).map(font);
+    return weight ? words.map(textStyle[weight]) : words;
+  };
 
 // How far a mark goes past its words, and how tall it is for letters of a size: under the line's height, so the page shows between two lines.
 export const MARK = { side: 2, round: 5 };
@@ -303,7 +301,7 @@ export function withoutStrikes(words, old) {
 }
 // What goes behind and over the text in a `relative` box, the square marks left for Herdr and the
 // boxes of each mark. `clear` maps the original Markdown to the words without our strikes and back.
-// `marks` are [from, to, color, look] and `style` is { room, size, line, font, bold }.
+// `marks` are [from, to, color, look] and `style` is { room, size, line, font, weight }.
 export function softMarks(t, id, source, marks, style, over = (_look, _i) => null) {
   const soft = marks.filter(([, , , look]) => look),
     plain = marks.filter(([, , , look]) => !look);
@@ -320,7 +318,7 @@ export function softMarks(t, id, source, marks, style, over = (_look, _i) => nul
     key = [
       Math.round(room * 10),
       style.size,
-      style.bold ? "b" : "",
+      style.weight ?? "",
       settings().zoom ?? 1,
       JSON.stringify(shared("tc.docs.font") ?? null),
       measured.map(([from, to]) => `${from}-${to}`).join(),

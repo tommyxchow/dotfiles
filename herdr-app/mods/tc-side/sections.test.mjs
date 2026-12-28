@@ -11443,7 +11443,10 @@ test("nothing in the Inbox moves sideways as a part of it opens or closes, or as
   side.inbox.picks.shown = ["#41", "#42"].map((row) => ({ ...pick, row }));
   for (const id of HEADS) {
     assert.equal(wordsAt(row(id)), wordsAt(row("section-decided")), `${id} starts where Decided does`);
-    assert.equal(style(row(id), "font_medium"), true, `${id} is medium`);
+    const labels = findAll(row(id), (el) => style(el, "font_semibold")).map(drawn);
+    assert.equal(labels.length, 1, `${id} has one semibold heading`);
+    assert.doesNotMatch(labels[0], /\d/, `${id} leaves the count out of the heading weight`);
+    assert.equal(style(row(id), "font_normal"), true, `${id} leaves counts regular`);
   }
   side.inbox.picks.shown = [];
   side.inbox.lately = [];

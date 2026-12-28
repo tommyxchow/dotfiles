@@ -24,7 +24,7 @@ import { CODE_TEXT, codeWords, codeWordsPx } from "./code-font.js";
 import { figures, figuresPx } from "./figures.js";
 import { taught } from "./lessons.js";
 import { evenLines, textPx } from "./lines.js";
-import { ICON, ROW, TEXT, UI_FONT, inkOn, lookOf, nested, raised, tipFill } from "./look.js";
+import { ICON, ROW, TEXT, UI_FONT, inkOn, lookOf, nested, raised, tipFill, typeSize, textStyle } from "./look.js";
 
 // The room beside and over the words: tight round a few of them, and nearly a card's round more.
 const PILL_X = 9,
@@ -85,7 +85,7 @@ export function saysOf(tip) {
     .join("\n");
 }
 
-const capPx = (key) => Math.max(CAP, textPx(key, TEXT - 1) + 2 * CAP_X);
+const capPx = (key) => Math.max(CAP, textPx(key, typeSize.small) + 2 * CAP_X);
 const keysPx = (keys) => keys.reduce((sum, key) => sum + capPx(key) + CAP_GAP, KEYS_GAP - CAP_GAP);
 const cap = (t, key, radius) =>
   h_flex()
@@ -97,7 +97,7 @@ const cap = (t, key, radius) =>
     .justify_center()
     .rounded(radius)
     .bg(lookOf(t).key)
-    .text_size(TEXT - 1)
+    .text_size(typeSize.small)
     .text_color(inkOn(t, t.muted, lookOf(t).key, tipFill(t)))
     .child(key);
 
@@ -192,7 +192,7 @@ export function faceOf(
             ),
         ),
       )
-      .child(words(heads, (el) => el.text_color(t.foreground).when(strong, (e) => e.font_medium())))
+      .child(words(heads, (el) => el.text_color(t.foreground).when(strong, textStyle.label)))
       .children(
         ends.map(({ text, color: its }) =>
           div()
@@ -304,7 +304,7 @@ export function faceOf(
       .text_size(TEXT)
       .line_height(`${LINE_TALL}px`)
       .text_color(t.foreground)
-      .font_normal()
+      .map(textStyle.detail)
       .whitespace_normal()
       .text_decoration_0()
       .child(inside(up));

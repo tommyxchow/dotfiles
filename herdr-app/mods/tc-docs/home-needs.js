@@ -18,7 +18,7 @@ import { NAME_GAP, iconPx, named as naming } from "./shared/session-line.js";
 import { inPlace } from "./shared/cloud-row.js";
 import { outArrow } from "./shared/outward.js";
 import { harnessIcon } from "./shared/app-icon.js";
-import { LEAD_TALL, ICON, TEXT, dress, lookOf, mix } from "./shared/look.js";
+import { LEAD_TALL, ICON, TEXT, dress, lookOf, mix, textStyle } from "./shared/look.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leavePx, leaveWords } from "./shared/leave.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { DRIFT, NO_FILL, PICK, checkOver, lifted, lightsWords, lit } from "./shared/motion.js";
@@ -29,8 +29,8 @@ import { tipOn } from "./shared/tip.js";
 import { count, day } from "./shared/format.js";
 import { HOME_ANSWERS, heardOf } from "./shared/home-data.js";
 import { tell, told, toldKept } from "./shared/tell.js";
-import { CHECK, HIDDEN, awayButton, goTo, onHeadline } from "./home-parts.js";
-import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, REACH, SMALL } from "./home-style.js";
+import { CHECK, HIDDEN, LINE, LINE_PAD, WORDS, awayButton, goTo, onHeadline } from "./home-parts.js";
+import { ASK, ASK_MARK, ASK_WORDS, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, REACH, SMALL } from "./home-style.js";
 import { opensIt } from "./home-cloud.js";
 import { todayLink } from "./home-numbers.js";
 import { questionsIn } from "./questions.js";
@@ -683,7 +683,16 @@ function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
     picks = kept(needs?.picks ?? [], ({ project }) => project).filter(
       ({ path, id, title }) => !shown.has(`${path ?? ""} ${id ?? title}`),
     ),
-    at = { lead: 14, gap: 10, px: REACH, high: 20, room: room - 24 - 20, over: rings?.on.map(({ key }) => key) }, // In the columns of what's under "Your requests".
+    at = {
+      lead: ASK_MARK,
+      gap: ASK_WORDS - ASK_MARK,
+      px: REACH,
+      high: WORDS,
+      pad: LINE_PAD,
+      beside: room >= 400,
+      room: room - 20,
+      over: rings?.on.map(({ key }) => key),
+    },
     grouped = (own.picks = asGrouped(picks, own.picks ?? [], rest.resting)),
     isHeld = asGrouped(picks, [], false).some(({ on }, i) => on !== grouped[i].on),
     underOf = (line) => (line ? `${PICKS}-under-${line}` : null),
@@ -702,7 +711,8 @@ function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
   return [
     v_flex()
       .id(PICKS)
-      .mx(-REACH)
+      .ml(-REACH - ASK_WORDS)
+      .mr(-REACH)
       .pt(8)
       .children(
         motion.underLines(
@@ -722,7 +732,7 @@ function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
                         doc: () => openDoc(pick.path, { id: pick.id, key: pick.question }),
                         change: () => tell(CHANGE, { row: pick.row, at: Date.now() }),
                       }),
-                  (many ?? pick).turns ? [{ key, mid: 16, left: pick ? 0 : null }] : [],
+                  (many ?? pick).turns ? [{ key, mid: LINE / 2, left: pick ? -ASK_WORDS : null }] : [],
                 ),
               ]),
           })),
@@ -804,8 +814,7 @@ export function needs(t, view, cx) {
         (cx) => opensIt(view, inCloud[0], cx),
         null,
         true,
-      ).child(outArrow(t)),
-    first = (isFirst, link) => (isFirst ? hung(link) : link);
+      ).child(outArrow(t));
   // One on HQ's board has a card of its own.
   const carded = new Set(
     [...items, ...cards.map(({ item }) => item)]
@@ -891,7 +900,7 @@ export function needs(t, view, cx) {
           .line_height(LEAD_TALL)
           .text_color(t.muted)
           .map(tipOn(t, "can-go", can.tip))
-          .child(div().flex_none().font_semibold().text_color(t.foreground).child(can.lead))
+          .child(div().flex_none().map(textStyle.emphasis).text_color(t.foreground).child(can.lead))
           .child(div().min_w(0).truncate().child(can.rest))
       : div()
           .map((e) => (beside ? e.min_w(0).truncate() : e.flex_none()))
@@ -928,7 +937,7 @@ export function needs(t, view, cx) {
                 .items_baseline()
                 .text_size(headline)
                 .line_height(1.2)
-                .font_semibold()
+                .map(textStyle.title)
                 .text_color(t.foreground)
                 .relative()
                 .when(Boolean(said.clear), (e) =>
@@ -999,6 +1008,9 @@ export function needs(t, view, cx) {
     .when(more !== null || Boolean(away) || Boolean(further) || Boolean(clouded), (e) =>
       e.child(
         h_flex()
+          .id("needs-under")
+          .flex_wrap()
+          .ml(-REACH) // Each line of it starts under the headline, and not only the first.
           .pt(8)
           .mb(-4)
           .when(more !== null, (row) =>
@@ -1006,24 +1018,20 @@ export function needs(t, view, cx) {
               div()
                 .opacity(more ? 1 : 0)
                 .child(
-                  hung(
-                    textButton(
-                      "needs-more",
-                      more || "Show more",
-                      t,
-                      () => more && view.showAll(!view.allNeeds),
-                      null,
-                      true,
-                    ),
-                  ),
+                  textButton(
+                    "needs-more",
+                    more || "Show more",
+                    t,
+                    () => more && view.showAll(!view.allNeeds),
+                    null,
+                    true,
+                  ).px(REACH),
                 ),
             ),
           )
-          .when(Boolean(further), (row) => row.child(first(more === null, further)))
-          .when(Boolean(clouded), (row) => row.child(first(more === null && !further, clouded)))
-          .when(Boolean(away), (row) =>
-            row.child(first(more === null && !further && !clouded, awayButton(t, "needs-elsewhere", away))),
-          ),
+          .when(Boolean(further), (row) => row.child(further.px(REACH)))
+          .when(Boolean(clouded), (row) => row.child(clouded.px(REACH)))
+          .when(Boolean(away), (row) => row.child(awayButton(t, "needs-elsewhere", away).px(REACH))),
       ),
     )
     .children(picked(t, view, cards, room, cx));

@@ -1,13 +1,13 @@
 // The land the agents stand on in Home's part for them (home-hq.js), a small piece of the sidebar's hills: hills far off, the grass in front of them, and
 // between those what each step is known by, a plan on a board, a house's frame, a lookout, a gate, crates and a boat on the water. All of it is pictures, made by
-// herdr-app/steps-land.mjs, so none of it is worked out here and none of it moves.
+// herdr-app/steps-land.mjs and draw-sky.mjs, so none of it is worked out here and none of it moves.
 
 import { div, image, svg } from "gpui-kit";
 import { isDark } from "./shared/look.js";
-import { isNight } from "./shared/sun.js";
+import { HOME_SKY, lightAt, skiesOf } from "./shared/sky.js";
 
 // How large those of the land are, how far apart two rows' pieces of it are, and how far over its foot a mark stands.
-export const LAND = { wide: 1400, high: 80 };
+export const LAND = { wide: HOME_SKY.width, high: 80 };
 // How far down each of the land's pictures starts and how high it is, which is only as much of it as shows (`ROWS` in steps-land.mjs).
 export const LAYERS = {
   far: { top: 20, high: 36 },
@@ -37,18 +37,23 @@ const COLORS = {
   dark: { far: "#1a2229", near: "#1f2b38", grass: "#2c4236", edge: "#46614c", tufts: "#22342b" },
 };
 
-// One piece as wide as the card for each of `rows`, how far down its foot is. `steps` are { id, x, w, row } for each step's place, in the card's px.
+// One piece as wide as the card for each of `rows`, with its foot and whether anyone stands there.
+// `steps` are { id, x, w, row } for each step's place, in the card's px.
 export function land(t, rows, steps, room, now = Date.now()) {
-  const light = isDark(t) ? "dark" : "light",
-    colors = COLORS[light === "dark" && !isNight(now) ? "dim" : light];
-  return rows.map((foot, i) => {
+  const dark = isDark(t),
+    light = dark ? "dark" : "light",
+    sky = dark ? lightAt(now) : { is: "day", was: "day", next: "day", part: 0 },
+    pictures = skiesOf({ sky, dark }),
+    colors = COLORS[dark && sky.is !== "night" ? "dim" : light];
+  return rows.map(({ foot, occupied }, i) => {
     const left = -(i * NEXT) % (LAND.wide - room);
     // Each is one color laid over the last, as a picture of them all has a dark line where it ends in the open.
     const layer = ([name, color]) =>
       svg(`mods/tc-docs/steps-${name}.svg`)
         .absolute()
         .left(left)
-        .top(LAYERS[name].top)
+        // Two cells lower at the back leaves sky between the titles and the ridge without moving anyone.
+        .top(LAYERS[name].top + (occupied && name === "far" ? 4 : 0))
         .w(LAND.wide)
         .h(LAYERS[name].high)
         .text_color(color);
@@ -71,6 +76,19 @@ export function land(t, rows, steps, room, now = Date.now()) {
       .w(room)
       .h(LAND.high)
       .overflow_hidden()
+      .when(occupied, (el) =>
+        el.children(
+          pictures.map(([file, opacity]) =>
+            image(`mods/tc-docs/${file}`)
+              .absolute()
+              .left(Math.floor((room - HOME_SKY.width) / 2))
+              .top(0)
+              .w(HOME_SKY.width)
+              .h(HOME_SKY.height)
+              .opacity(opacity),
+          ),
+        ),
+      )
       .children([
         ...[far, near],
         ...marks.filter(({ id }) => !MARKS[id].isWater).map(mark),

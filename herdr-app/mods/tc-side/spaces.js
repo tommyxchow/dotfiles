@@ -37,7 +37,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { foldedSays } from "./shared/folded-says.js";
 import { count, thousands } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
-import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
+import { TEXT, ROW, ICON, RAIL_W, lookOf, typeSize, textStyle } from "./shared/look.js";
 import { openChange } from "./shared/open-changes.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { foldArrow, lights, lightsWords, picked, putOut } from "./shared/motion.js";
@@ -225,10 +225,10 @@ const letterMark = (name, fill) =>
     .flex_none()
     .rounded(5)
     .bg(fill)
-    .font_bold()
+    .map(textStyle.mark)
     // Whichever of white or near-black reads better on it.
     .text_color(/^#[0-9a-f]{6}$/i.test(fill) && luminance(fill) > 0.18 ? "#1b1b1b" : "#ffffff")
-    .child(centered([...name][0]?.toUpperCase() ?? "?", 18, 10.5));
+    .child(centered([...name][0]?.toUpperCase() ?? "?", 18, typeSize.initial));
 
 // The whole leading emoji, which stands in for the mark (same rule in the picker).
 // Newer pictographs such as 🖥 may be drawn as emoji without VS16. A trailing
@@ -1313,7 +1313,7 @@ export class SpaceList {
           this.menu(w, e, known ? g : undefined);
         })
         .map(tipOn(t, `space-${w.id}`, { title: w.name, keys: keysFor("space.select", nth), ...factsOf(space, t) }))
-        .child(emoji ? div().text_size(14).child(emoji) : letterMark(w.name, fill)),
+        .child(emoji ? div().text_size(typeSize.lead).child(emoji) : letterMark(w.name, fill)),
     );
   }
 

@@ -9,7 +9,7 @@ import { boxOf } from "./shared/deliver.js";
 import { tipRoom } from "./shared/tip.js";
 import { named, programAt } from "./shared/session-line.js";
 import { called } from "./shared/hq.js";
-import { FLOAT_PAD, TEXT, WORDS_TALL, lookOf } from "./shared/look.js";
+import { FLOAT_PAD, TEXT, WORDS_TALL, lookOf, textStyle } from "./shared/look.js";
 export { typeInto } from "./shared/type-into.js";
 
 // The bar, with the room around its buttons that every bar that floats has. It goes once the words have left the box, the session is
@@ -103,7 +103,7 @@ export class SendBar {
       .bg(t.popover)
       .text_size(TEXT)
       .line_height(WORDS_TALL)
-      .font_medium()
+      .map(textStyle.label)
       .text_color(t.muted)
       .child(
         h_flex()

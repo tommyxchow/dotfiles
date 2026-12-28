@@ -5,9 +5,9 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, TextView } from "gpui-base";
 import { capital } from "./decision.js";
-import { gistOf, glance, titleOf } from "./gist.js";
+import { gistOf, glance, shippedWords, titleOf } from "./gist.js";
 import { wordLines } from "./lines.js";
-import { ICON, LINE_HIGH, TEXT, lookOf } from "./look.js";
+import { ICON, LINE_HIGH, TEXT, lookOf, textStyle } from "./look.js";
 import { literal } from "./markdown.js";
 import { mayCome } from "./saved-picture.js";
 import { chooses, pretty } from "./pretty.js";
@@ -25,20 +25,20 @@ const LINES = 3;
 // A point as it's drawn: its name in bold with what it says after it, or a plain sentence when that's all it is, since
 // three bold sentences in a row are a block of text again.
 function pointWords(t, id, { lead, words }, size, room) {
+  // The sidebar card has its own bullet column and keeps every point whole.
+  const fit = (line, extra = 0) => (room === null ? line : wordLines(line, size, room - extra, LINES).join(" "));
   if (!words || !lead)
     return div()
       .text_color(t.muted)
-      .child(pretty(wordLines(lead || capital(words), size, room, LINES).join(" ")));
+      .child(pretty(fit(lead || capital(words))));
   const apart = /^[,.;:!?)]/.test(words) ? "" : " ",
-    all = wordLines(`${lead}${apart}${words}`, size, room - BOLD, LINES).join(" ");
+    all = fit(`${lead}${apart}${words}`, BOLD);
+  if (!all.startsWith(lead + apart)) return div().map(textStyle.emphasis).text_color(t.muted).child(pretty(all));
   const said = `**${literal(lead)}**${apart}${literal(all.slice(lead.length + apart.length))}`;
-  // A name longer than its lines is cut in the middle of it.
-  return all.startsWith(lead)
-    ? TextView.markdown(id, heldWords(said))
-        .selectable(true)
-        .on_selection_change(exactly(chooses(id), said, heldWords(said)))
-        .text_color(t.muted)
-    : div().font_semibold().text_color(t.muted).child(pretty(all));
+  return TextView.markdown(id, heldWords(said))
+    .selectable(true)
+    .on_selection_change(exactly(chooses(id), said, heldWords(said)))
+    .text_color(t.muted);
 }
 
 // Its lines as elements, `room` px wide. A dot or an icon before one stands in a column of its own, so all the words start on one edge:
@@ -71,10 +71,12 @@ export function gistLines(t, id, gist, { size = TEXT, high = LINE_HIGH, room, pa
                 .child(el),
             ),
         )
-        .child(div().flex_1().min_w(0).child(words)),
-    left = room - (column ? 0 : inner);
+        .child(div().flex_1().min_w(0).child(words));
   const points = gist.points.map((point, i) =>
-    beside(div().size(DOT).rounded_full().bg(lookOf(t).faint), pointWords(t, `${id}-point-${i}`, point, size, left)),
+    beside(
+      div().size(DOT).rounded_full().bg(lookOf(t).faint),
+      pointWords(t, `${id}-point-${i}`, point, size, column ? null : room - inner),
+    ),
   );
   if (gist.state && gist.more)
     points.push(
@@ -174,7 +176,8 @@ export class Gists {
     const picture = await this.find(entry, report, (ms) => cx.sleep(ms)).catch(() => null);
     const unread = entry.report && report === null && tries < TRIES;
     const again = unread || (!picture && mayCome(entry)) ? Date.now() + AGAIN : Infinity;
-    this.known.set(entry.id, { key, tries, again, gist, picture });
+    const news = entry.kind === "shipped" && report ? shippedWords(report) : "";
+    this.known.set(entry.id, { key, tries, again, gist, picture, news });
     if (this.asked.get(entry.id) === job) this.asked.delete(entry.id);
     // Those that land together are one draw.
     const turn = ++this.landed;
@@ -190,6 +193,11 @@ export class Gists {
   // What to draw of one: its own few words until its report is read, and those of its last report until a newer one is.
   of(entry) {
     return this.known.get(entry.id)?.gist ?? glance(entry);
+  }
+  // A previous close can be about different work. Only use the current one on the shipped card.
+  forShipped(entry) {
+    const was = this.known.get(entry.id);
+    return was?.key === keyOf(entry) ? was : null;
   }
   // Its headline, the same on its row and its card: the log's, which is there at once, or the report's where the log cut that short.
   title(entry) {

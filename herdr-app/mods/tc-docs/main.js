@@ -520,6 +520,12 @@ import {
   raised,
   shortCorner,
   inkOn,
+  typeSize,
+  textStyle,
+  titleLine,
+  headingLine,
+  subheadingLine,
+  readingLine,
 } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { down, goesFree, isOnItsWay, standsAt, staysAt } from "./shared/stays-down.js";
@@ -641,7 +647,13 @@ const MARGIN = 40,
   SETTLES = 60; // A comment's button beside a part or over one, and how long a size takes to be known, in ms.
 const OVER_BAR = 10; // Between the bar over the page and what's kept clear of it.
 const FIND_TOP = 8;
-const LINES = { h2: 27.5, h3: 23.4, text: 25.6, image: 48 }; // How tall a part's first line is, for that button to center on: on a picture, level with its own buttons. Any other's is at the top of its box.
+// Center a comment on the first line or, for a picture, on its buttons.
+const LINES = {
+  h2: typeSize.heading * headingLine,
+  h3: typeSize.subheading * subheadingLine,
+  text: typeSize.body * readingLine,
+  image: 48,
+};
 // Where a list item's words start, for a comment on it to start there too: Herdr sets them in this much for each level, in ems.
 const ITEM = 1.375,
   itemAt = ({ kind, text }, size) => (kind === "text" && listOf(text) ? Math.round(ITEM * size) : 0);
@@ -659,7 +671,7 @@ const SINCE = 440,
 const APART = 16,
   OWNER = 120,
   NAMED = 60; // Between two facts under a title, and what a session's name with its icon keeps before the length goes, and before the time does.
-const factPx = (words) => textPx(words, 13); // How wide a fact there draws.
+const factPx = (words) => textPx(words, typeSize.ui); // How wide a fact there draws.
 // Comment in a picture's bar. On, it's blue like the area it draws, and Draw is red like its ink: the fill alone is too faint for what changes a drag.
 const AREA = "mods/tc-docs/message-area.svg",
   AREA_FILLED = "mods/tc-docs/message-area-fill.svg";
@@ -761,7 +773,9 @@ const standingMark = (t, id, state, letter) =>
           .text_color(state === "sent" ? t.dim : t.finished),
       ),
     )
-    .when(Boolean(letter), (e) => e.child(div().text_size(13).line_height("18px").font_medium().child(letter)));
+    .when(Boolean(letter), (e) =>
+      e.child(div().text_size(typeSize.ui).line_height("18px").map(textStyle.label).child(letter)),
+    );
 const tone = (t, kind) => (kind === "needs" ? t.needs : kind === "good" ? t.finished : t.muted);
 const updatedAt = (doc) => `Updated ${whenIn(doc.at)}`;
 const TO_READ = "Mark as read",
@@ -2866,7 +2880,7 @@ export default class Docs extends View {
                 .text_color(t.dim)
                 .child(needsYou(doc, this.kept()) ? "Next in Docs" : "Next"),
             )
-            .child(div().min_w(0).truncate().font_medium().text_color(t.foreground).child(next.doc.title))
+            .child(div().min_w(0).truncate().map(textStyle.name).text_color(t.foreground).child(next.doc.title))
             .child(svg("mods/tc-docs/chevron-right.svg").size(ICON_PX).flex_none().text_color(t.dim))
             .map((el) => this.turnPreview(t, "next-doc", el, next)),
         ),
@@ -3647,7 +3661,7 @@ export default class Docs extends View {
     // that don't fill theirs.
     const high = ({ at, sub, asks }) => {
       const room = OUTLINE - (sub ? 28 : 16) - (asks ? 10 + STANDS : 10),
-        px = textPx(curlyHeading(doc.blocks[at]), 13);
+        px = textPx(curlyHeading(doc.blocks[at]), typeSize.ui);
       return 18 * (px > room ? Math.ceil(px / (room - 24)) : 1) + (sub ? 8 : 12);
     };
     const sum = (some) => {
@@ -4656,7 +4670,7 @@ export default class Docs extends View {
         height = LINES[block.kind];
         const rows = Math.round((heading - before - after) / height);
         if (rows > 0) {
-          const size = block.kind === "h2" ? 22 : 18,
+          const size = block.kind === "h2" ? typeSize.heading : typeSize.subheading,
             through = wordLines(block.text.slice(0, hit.to), size, this.across(doc).column, rows);
           offset = before + (through.length - 0.5) * height - above;
         }
@@ -5442,7 +5456,7 @@ export default class Docs extends View {
                     .id(`title-${doc.key}`)
                     .map((e) => (action.does ? e.flex_none().max_w(Math.round(room * TITLE)) : e.min_w(0)))
                     .truncate()
-                    .text_size(13)
+                    .text_size(typeSize.ui)
                     .text_color(t.muted)
                     .when(Boolean(name), (e) => e.map(tipOn(t, `title-${doc.key}`, `From ${name}`)))
                     .child(doc.title),
@@ -5454,13 +5468,13 @@ export default class Docs extends View {
                   ),
                 )
                 .when(Boolean(place) && !(under && action.does), (e) =>
-                  e.child(div().flex_none().text_size(13).text_color(t.dim).child(place)),
+                  e.child(div().flex_none().text_size(typeSize.ui).text_color(t.dim).child(place)),
                 )
                 .when(!(action.does && (under || place)), (e) =>
                   e.child(
                     this.timed(t, div(), `when-${doc.key}`, doc.at)
                       .flex_none()
-                      .text_size(13)
+                      .text_size(typeSize.ui)
                       .text_color(t.dim)
                       .child(this.dated(doc.at)),
                   ),
@@ -5470,7 +5484,7 @@ export default class Docs extends View {
                   e.child(
                     h_flex()
                       .min_w(0)
-                      .text_size(13)
+                      .text_size(typeSize.ui)
                       .text_color(t.muted)
                       .children(naming(t, action.does, action.who ?? [])),
                   ),
@@ -5770,7 +5784,7 @@ export default class Docs extends View {
     const tight = this.tight(),
       width = this.across().column - less,
       icon = harnessIcon(t, id, app, Boolean(address), row),
-      small = (el) => el.flex_none().text_size(13).text_color(t.dim);
+      small = (el) => el.flex_none().text_size(typeSize.ui).text_color(t.dim);
     // Its session, as a way to it while it runs, and only its quiet name once it has closed.
     const from = h_flex()
       .id(`from-${id}`)
@@ -5801,7 +5815,7 @@ export default class Docs extends View {
     const whose = icon.length || name ? [from] : [],
       room = tight ? 0 : this.whosePx({ name, app }),
       signed = sign ? SIGN_PX : 0;
-    const { first, rest, cut } = twoLines(words, 14, width, room + signed),
+    const { first, rest, cut } = twoLines(words, typeSize.lead, width, room + signed),
       one = this.short() || carded,
       lines = (one ? [words] : [first, rest]).filter((line, i) => line || (!i && room));
     // A tight pane gives what kind of doc it is and whose a line of their own, so its words keep theirs.
@@ -5812,7 +5826,7 @@ export default class Docs extends View {
     return [
       v_flex()
         .id(`says-${id}`)
-        .text_size(14)
+        .text_size(typeSize.lead)
         .text_color(color)
         .when(!carded && (this.short() ? Boolean(rest) : cut), (e) =>
           e.map(tipOn(t, `says-${id}`, words, { within: row })),
@@ -5825,7 +5839,7 @@ export default class Docs extends View {
               .line_height("20px")
               .when(room > 0 && !i, (e) => e.child(h_flex().flex_none().pr(BETWEEN).items_center().children(whose)))
               .when(!i, (e) => e.children(signIcon(t, sign).map((el) => el.mr(SIGN_PX - ICON_PX))))
-              .child(this.lit(t, line, 14, width - (i ? 0 : room + signed), found).flex_1()),
+              .child(this.lit(t, line, typeSize.lead, width - (i ? 0 : room + signed), found).flex_1()),
           ),
         ),
     ];
@@ -5836,12 +5850,15 @@ export default class Docs extends View {
   }
   // What a wide row has for its title, past the time and what else sits beside it.
   titleRoom(doc, facts, { less = 0, chip = true, many = 0 } = {}) {
-    const beside = [chip && textPx(aboutOf(doc).kind.one, 12) + 14, many && figuresPx(many, 13)].filter(Boolean);
+    const beside = [
+      chip && textPx(aboutOf(doc).kind.one, typeSize.small) + 14,
+      many && figuresPx(many, typeSize.ui),
+    ].filter(Boolean);
     return (
       this.across().column -
       less -
       14 -
-      Math.max(TOOLS, textPx(facts, 13)) -
+      Math.max(TOOLS, textPx(facts, typeSize.ui)) -
       beside.reduce((sum, px) => sum + px + 10, 0)
     );
   }
@@ -5849,7 +5866,7 @@ export default class Docs extends View {
   whosePx({ name = null, app = null }) {
     return name || app
       ? BETWEEN +
-          (name ? Math.min(Math.ceil(wide(name, 13) * 1.03), NAME) : 0) +
+          (name ? Math.min(Math.ceil(wide(name, typeSize.ui) * 1.03), NAME) : 0) +
           (app ? ICON_PX : 0) +
           (name && app ? 6 : 0)
       : 0;
@@ -5862,8 +5879,9 @@ export default class Docs extends View {
     const lowered = (el) => div().flex_none().relative().top(2).child(el),
       tight = this.tight(),
       room = this.across().column - less,
-      words = (line, wide) => this.lit(t, line, 16, wide, found).text_size(16).font_medium().text_color(color);
-    const { first, rest } = tight ? twoLines(title, 16, room, taken) : { first: title, rest: "" };
+      words = (line, wide) =>
+        this.lit(t, line, typeSize.body, wide, found).text_size(typeSize.body).map(textStyle.name).text_color(color);
+    const { first, rest } = tight ? twoLines(title, typeSize.body, room, taken) : { first: title, rest: "" };
     return [
       h_flex()
         .h(22)
@@ -5976,7 +5994,7 @@ export default class Docs extends View {
         over: i
           ? null
           : {
-              name: drawnPx(it.over, 14),
+              name: drawnPx(it.over, typeSize.lead),
               switch: switchPx(it.views.map(({ label }) => label)),
               chips:
                 sections.length > 2
@@ -5987,15 +6005,15 @@ export default class Docs extends View {
     ].filter(({ many }) => many);
     const shape = shorten({
       title: drawnPx(it.title, 100) / 100,
-      says: it.says ? drawnPx(it.says, 16) : 0,
+      says: it.says ? drawnPx(it.says, typeSize.body) : 0,
       counts: it.counts,
       today: it.today ? [it.today] : [],
       cards: it.cards,
       under: it.under.map((says) => drawnPx(says, TEXT_PX)),
       parts: parts.map(
         ({ key, name, many, first, older = 0, asks = false, works = false, top = false, over = null }) => ({
-          head: counted(name, many, 14),
-          older: older && this.isOpen(key) ? counted("Older", older, 13) : 0,
+          head: counted(name, many, typeSize.lead),
+          older: older && this.isOpen(key) ? counted("Older", older, TEXT_PX) : 0,
           top,
           over,
           rows: opened(key, first).map((row) => ({
@@ -6023,10 +6041,13 @@ export default class Docs extends View {
       place = inProject(this.projectOf(doc));
     const line = [doc.title, place, !(does && place) && this.dated(doc.at)]
       .filter(Boolean)
-      .map((words) => drawnPx(words, 13));
+      .map((words) => drawnPx(words, typeSize.ui));
     return {
-      ask: drawnPx(plain(askOf(doc)) || "Open it to see what it asks.", 16),
-      line: line.reduce((sum, px) => sum + px + 10, does ? drawnPx(does, 13) + (who?.length ? ICON_PX + 6 : 0) : -10),
+      ask: drawnPx(plain(askOf(doc)) || "Open it to see what it asks.", typeSize.body),
+      line: line.reduce(
+        (sum, px) => sum + px + 10,
+        does ? drawnPx(does, typeSize.ui) + (who?.length ? ICON_PX + 6 : 0) : -10,
+      ),
       button: { wide: labelWidth({ label }), least: ASK },
     };
   }
@@ -6035,10 +6056,10 @@ export default class Docs extends View {
       { kind, line, sign } = aboutOf(doc),
       who = this.whosePx(this.whose(doc));
     return {
-      title: drawnPx(this.titled(doc, true), 16),
-      says: drawnPx(asks ? gist(doc) : works ? this.newsOf(doc) : line, 14) + (sign && !asks ? SIGN_PX : 0),
-      date: drawnPx(this.dated(at, day), 13),
-      chip: chip ? drawnPx(kind.one, 12) + 14 : 0,
+      title: drawnPx(this.titled(doc, true), typeSize.body),
+      says: drawnPx(asks ? gist(doc) : works ? this.newsOf(doc) : line, typeSize.lead) + (sign && !asks ? SIGN_PX : 0),
+      date: drawnPx(this.dated(at, day), typeSize.ui),
+      chip: chip ? drawnPx(kind.one, typeSize.small) + 14 : 0,
       who: Math.max(0, who - BETWEEN),
     };
   }
@@ -6123,8 +6144,8 @@ export default class Docs extends View {
       .flex()
       .items_center()
       .bg(`${hueOf(t, kind.color)}${quiet ? "14" : "24"}`)
-      .text_size(12)
-      .font_medium()
+      .text_size(typeSize.small)
+      .map(textStyle.label)
       .text_color(inkOf(t, kind, quiet))
       .child(kind.one);
   }
@@ -6144,8 +6165,8 @@ export default class Docs extends View {
         tight = this.tight(),
         { column } = this.across(),
         title = this.titled(doc, true),
-        cutTitle = tight ? twoLines(title, 16, column, 90).cut : wide(title, 16) > titleRoom;
-      const line = this.short() || wide(says, 14) > room ? "" : says.toLowerCase(),
+        cutTitle = tight ? twoLines(title, typeSize.body, column, 90).cut : wide(title, typeSize.body) > titleRoom;
+      const line = this.short() || wide(says, typeSize.lead) > room ? "" : says.toLowerCase(),
         said = (words) => line.includes(brief(words).toLowerCase());
       const words = (points.length > 1 ? points : [about]).filter((point) => point && !said(point)).slice(0, POINTS),
         listed = points.length > 1;
@@ -6158,7 +6179,7 @@ export default class Docs extends View {
           .when(cutTitle, (e) =>
             e.child(
               div()
-                .font_semibold()
+                .map(textStyle.title)
                 .child(selectable(`${id}-title`, title)),
             ),
           )
@@ -6180,7 +6201,7 @@ export default class Docs extends View {
           stands &&
             !said(stands) &&
             div()
-              .when(words.length > 0, (e) => e.font_medium())
+              .when(words.length > 0, textStyle.name)
               .child(selectable(`${id}-stands`, stands)),
           ...words.map((point, i) =>
             h_flex()
@@ -6262,7 +6283,7 @@ export default class Docs extends View {
               // How many docs, as the headings say it, since the word would repeat down the list.
               many: this.facts(t)
                 .id(`many-${folder}`)
-                .child(figures(thousands(docs.length), 13)),
+                .child(figures(thousands(docs.length), typeSize.ui)),
               right: [this.dateOrTools(t, face, over, this.facts(t).child(facts), { main: true })],
             }),
           )
@@ -6406,7 +6427,7 @@ export default class Docs extends View {
 
   // The small words at the end of a row's title, down onto its baseline.
   facts(t) {
-    return div().flex_none().pt(4).text_size(13).text_color(t.dim);
+    return div().flex_none().pt(4).text_size(typeSize.ui).text_color(t.dim);
   }
 
   // The arrow of a row that opens in place, in the column the marks hang in.
@@ -6462,8 +6483,8 @@ export default class Docs extends View {
           .h(20)
           .gap(4)
           .items_center()
-          .text_size(14)
-          .font_medium()
+          .text_size(typeSize.lead)
+          .map(textStyle.label)
           .text_color(t.muted)
           .child(`${count(this.cleared.asks.size, "doc", "docs")} marked as done`)
           .child(
@@ -6490,6 +6511,7 @@ export default class Docs extends View {
     { strong = true, tint = t.foreground, count = t.dim, tool = null, dot = false } = {},
   ) {
     const open = this.isOpen(key),
+      size = strong ? typeSize.lead : typeSize.ui,
       { pad, gap } = this.rowEdge();
     return [
       v_flex()
@@ -6511,21 +6533,13 @@ export default class Docs extends View {
                 .h(20)
                 .gap(8)
                 .items_center()
-                .text_size(strong ? 14 : 13)
-                .when(strong, (e) => e.font_semibold())
-                .when(!strong, (e) => e.font_medium())
+                .text_size(size)
+                .when(strong, textStyle.section)
+                .when(!strong, textStyle.group)
                 .text_color(tint)
                 .child(div().child(name))
                 .children(dot && !open ? [div().size(8).flex_none().rounded_full().bg(t.needs)] : [])
-                .children(
-                  many
-                    ? [
-                        div()
-                          .text_color(count)
-                          .child(figures(many, strong ? 14 : 13)),
-                      ]
-                    : [],
-                ),
+                .children(many ? [div().text_color(count).child(figures(many, size))] : []),
             )
             .children(tool && open ? [div().ml_auto().mt(-3).mb(-5).mr(-9).child(tool)] : []),
         )
@@ -6568,11 +6582,11 @@ export default class Docs extends View {
       .pl(this.rowEdge().text)
       .pb(4)
       .gap(8)
-      .text_size(13)
-      .font_medium()
+      .text_size(typeSize.ui)
+      .map(textStyle.label)
       .text_color(t.dim)
       .child(div().child(name))
-      .child(div().child(figures(many, 13)));
+      .child(div().child(figures(many, typeSize.ui)));
   }
   /** @returns {ReturnType<Docs["byDays"]>} */
   byKinds(t, docs) {
@@ -6636,7 +6650,7 @@ export default class Docs extends View {
             .items_center()
             .cursor_pointer()
             .text_size(TEXT_PX)
-            .font_medium()
+            .map(textStyle.button)
             .bg(kind ? `${hue}${on ? "38" : "14"}` : on ? t.selected : t.hover)
             .text_color(kind ? inkOf(t, kind, back) : t.foreground)
             .on_click((_e, cx) => {
@@ -6861,10 +6875,10 @@ export default class Docs extends View {
       .child(
         h_flex()
           .gap(4)
-          .text_size(12)
+          .text_size(typeSize.small)
           .line_height(1.3)
           .text_color(t.muted)
-          .child(div().font_semibold().text_color(t.unread).child(String(unread)))
+          .child(div().map(textStyle.emphasis).text_color(t.unread).child(String(unread)))
           .child("unread"),
       );
   }
@@ -6938,7 +6952,7 @@ export default class Docs extends View {
     // Green once nothing needs you. While something does, its card has the red, and that's enough.
     const asked = all.needs.length + olds || hidden,
       known = !this.error && this.docs?.length > 0,
-      big = column < 560 || short ? 24 : 30,
+      big = column < 560 || short ? typeSize.shortTitle : typeSize.title,
       { clear } = lookOf(dress(t)),
       tick = Math.round(big * clear.of);
     // The search is an icon at the end of the title's line. Its box opens beside the title while both fit, and over it in a pane too narrow for that.
@@ -7102,8 +7116,8 @@ export default class Docs extends View {
           .h(ROW)
           .gap(8)
           .items_center()
-          .text_size(14)
-          .font_semibold()
+          .text_size(typeSize.lead)
+          .map(textStyle.section)
           .child(div().text_color(t.foreground).child(name[0]))
           .children(name[1] ? [div().text_color(t.dim).child(String(name[1]))] : [])
           .children(tool ? [div().ml_auto().child(tool)] : []);
@@ -7124,7 +7138,7 @@ export default class Docs extends View {
                 .gap(8)
                 .child(
                   // In a pane too narrow for both, the switch goes under the name.
-                  switchUnder(drawnPx(over, 14), switchPx(views.map(({ label }) => label)), column)
+                  switchUnder(drawnPx(over, typeSize.lead), switchPx(views.map(({ label }) => label)), column)
                     ? v_flex().gap(8).child(titled(named)).child(h_flex().child(pick))
                     : titled(named, pick),
                 )
@@ -7176,7 +7190,9 @@ export default class Docs extends View {
                           )
                         : titled(["Found", matched.length]),
                     )
-                    .children(isWhole ? [] : [div().text_size(14).text_color(t.muted).child(pretty(MOST_OF_THEM))]),
+                    .children(
+                      isWhole ? [] : [div().text_size(typeSize.lead).text_color(t.muted).child(pretty(MOST_OF_THEM))],
+                    ),
                 ),
               )
               .child(
@@ -7363,8 +7379,8 @@ export default class Docs extends View {
                       .when(!beside && this.finder.isOpen(this.finding, this.query), (e) => e.opacity(0))
                       .min_h(title ? 0 : 35)
                       .text_size(big)
-                      .line_height(1.15)
-                      .font_semibold()
+                      .line_height(titleLine)
+                      .map(textStyle.title)
                       .text_color(t.foreground)
                       .child(pretty(title))
                       // In the column the list's marks hang in.
@@ -7447,7 +7463,7 @@ export default class Docs extends View {
                       .pt(36)
                       .child(
                         div()
-                          .text_size(16)
+                          .text_size(typeSize.body)
                           .text_color(t.muted)
                           .child(
                             pretty(`No docs match ${quoted(this.query)}${onlyProject() ? ` in ${onlyProject()}` : ""}`),
@@ -7675,7 +7691,7 @@ export default class Docs extends View {
     const { parts } = marks(doc),
       stops = this.changesIn(doc),
       line = this.saysOf(doc),
-      size = short ? 24 : titleSize(width);
+      size = short ? typeSize.shortTitle : titleSize(width);
     const read = v && verdictIn(v),
       dead = this.dead.of(doc);
     // The theme's stronger green, since the plain one is hard to read on its own tint.
@@ -7689,9 +7705,9 @@ export default class Docs extends View {
         .gap(8)
         .flex_none()
         .items_center()
-        .text_size(16)
+        .text_size(typeSize.body)
         .line_height(1.5)
-        .font_semibold()
+        .map(textStyle.emphasis)
         .when(asks, (e) => e.child(div().size(8).flex_none().rounded_full().bg(t.needs)))
         .child(copyable(`label-${doc.key}`, called, ink, this.selects(doc, HEAD.label)));
     const says = () =>
@@ -7706,9 +7722,9 @@ export default class Docs extends View {
     const text = () =>
       div()
         .min_w(0)
-        .text_size(16)
+        .text_size(typeSize.body)
         .line_height(1.5)
-        .font_medium()
+        .map(textStyle.name)
         .text_color(done ? t.muted : t.foreground)
         // What was asked is back where a search found something in it.
         .when(Boolean(picked?.text) && !hits.length, (e) =>
@@ -7719,9 +7735,9 @@ export default class Docs extends View {
             .child(says())
             .map(
               deadLines(t, `verdict-${doc.key}`, neat(read.text), dead, {
-                size: 16,
+                size: typeSize.body,
                 line: 1.5,
-                font: (el) => el.font_medium(),
+                font: (el) => el.map(textStyle.name),
               }),
             )
             .map(linkTips(t, `verdict-${doc.key}`, neat(read.text), saysIn(t, doc, { dead }))),
@@ -7775,21 +7791,23 @@ export default class Docs extends View {
                   );
                 })
                 .when(does !== null, (e) => e.child(act().mr(0).my(0)))
-                .when(Boolean(gone), (e) => e.child(div().px(4).text_size(13).text_color(t.muted).child(gone))),
+                .when(Boolean(gone), (e) =>
+                  e.child(div().px(4).text_size(typeSize.ui).text_color(t.muted).child(gone)),
+                ),
             ),
         );
       // Words that don't fit on the button's line have the whole width under it, or it would hold a column beside them all.
-      const beside = width - 2 * CARD_SIDE - textPx(called, 16) - textPx(does ?? "", TEXT_PX) - 60;
+      const beside = width - 2 * CARD_SIDE - textPx(called, typeSize.body) - textPx(does ?? "", TEXT_PX) - 60;
       const whole = (el, inset = 0) =>
         own.child(
           v_flex()
             .gap(4)
             .child(el)
             .when(Boolean(gone), (e) =>
-              e.child(div().pl(inset).text_size(13).line_height(1.5).text_color(t.muted).child(gone)),
+              e.child(div().pl(inset).text_size(typeSize.ui).line_height(1.5).text_color(t.muted).child(gone)),
             ),
         );
-      if (does && (narrow || textPx(picked && !hits.length ? picked.text : plain(read.text), 16) > beside))
+      if (does && (narrow || textPx(picked && !hits.length ? picked.text : plain(read.text), typeSize.body) > beside))
         return whole(
           v_flex()
             .gap(8)
@@ -7831,8 +7849,8 @@ export default class Docs extends View {
           .child(
             div()
               .text_size(size)
-              .line_height(1.15)
-              .font_semibold()
+              .line_height(titleLine)
+              .map(textStyle.title)
               .text_color(t.foreground)
               .map(titled)
               .child(
@@ -7937,7 +7955,7 @@ export default class Docs extends View {
       .px(CARD_SIDE)
       .pt(above)
       .pb(doc.tldr ? 0 : CARD_FOOT)
-      .text_size(14)
+      .text_size(typeSize.lead)
       .line_height(1.5)
       .text_color(t.foreground)
       .child(
@@ -7954,7 +7972,7 @@ export default class Docs extends View {
               .selectable(true)
               .on_link_click((url, cx) => this.openLink(url, doc)(cx)),
           )
-          .map(deadLines(t, `says-${doc.key}`, neat(line), dead, { size: 14, line: 1.5, font: reading }))
+          .map(deadLines(t, `says-${doc.key}`, neat(line), dead, { size: typeSize.lead, line: 1.5, font: reading }))
           .map(linkTips(t, `says-${doc.key}`, neat(line), saysIn(t, doc, { dead }))),
       );
   }
@@ -8004,7 +8022,7 @@ export default class Docs extends View {
             `tldr-${id}`,
             neat(text),
             marks,
-            { size: 14, line: 1.5, font: reading },
+            { size: typeSize.lead, line: 1.5, font: reading },
             (left, clear) =>
               markdown(
                 id,
@@ -8021,7 +8039,7 @@ export default class Docs extends View {
                 .on_link_click((url, cx) => this.openLink(url, doc)(cx)),
             this.noteOn(t, doc, i, `tldr-${id}`, CARD_SIDE, lookOf(t).card),
           )
-            .map(deadLines(t, `tldr-${id}`, neat(text), dead, { size: 14, line: 1.5, font: reading }))
+            .map(deadLines(t, `tldr-${id}`, neat(text), dead, { size: typeSize.lead, line: 1.5, font: reading }))
             .map(linkTips(t, `tldr-${id}`, neat(text), saysIn(t, doc, { dead }))),
         );
       const gone = this.goneAt(doc, i, true),
@@ -8047,7 +8065,7 @@ export default class Docs extends View {
                     id,
                     neat(piece.text),
                     piece.marks ?? [],
-                    { size: 14, line: 1.5, font: reading },
+                    { size: typeSize.lead, line: 1.5, font: reading },
                     (left, clear) =>
                       markdown(
                         id,
@@ -8080,7 +8098,7 @@ export default class Docs extends View {
               edge: CARD_SIDE + MARGIN,
               beside,
               width: width - 2 * CARD_SIDE,
-              indent: itemAt(doc.blocks[i], 14),
+              indent: itemAt(doc.blocks[i], typeSize.lead),
             }),
           ),
       ];
@@ -8090,10 +8108,12 @@ export default class Docs extends View {
       .px(CARD_SIDE)
       .pt(above)
       .pb(CARD_FOOT)
-      .text_size(14)
+      .text_size(typeSize.lead)
       .line_height(1.5)
       .text_color(t.foreground)
-      .when(named, (e) => e.child(div().pb(3).text_size(13).font_semibold().text_color(t.muted).child("TL;DR")))
+      .when(named, (e) =>
+        e.child(div().pb(3).text_size(typeSize.ui).map(textStyle.section).text_color(t.muted).child("TL;DR")),
+      )
       .children(Array.from({ length: to - at }, (_, n) => row(at + n)).flat());
   }
   sessionOf(doc) {
@@ -8113,8 +8133,8 @@ export default class Docs extends View {
     // One from outside the docs folders is nobody's, so where it is says the most.
     if (doc.visits)
       return div()
-        .text_size(13)
-        .font_medium()
+        .text_size(typeSize.ui)
+        .map(textStyle.label)
         .text_color(t.dim)
         .truncate()
         .text_ellipsis_middle()
@@ -8136,8 +8156,8 @@ export default class Docs extends View {
       .items_center()
       .gap_x(APART / 2)
       .gap_y(10)
-      .text_size(13)
-      .font_medium()
+      .text_size(typeSize.ui)
+      .map(textStyle.label)
       .text_color(t.dim)
       .child(
         h_flex()
@@ -8235,7 +8255,7 @@ export default class Docs extends View {
     };
     return new CardParts({
       top: div()
-        .font_semibold()
+        .map(textStyle.section)
         .child(pretty(`Changed since ${read ? `${whenIn(read)}, when you read it` : "you read it"}`)),
       body: [
         sections.length > 0 &&
@@ -8313,7 +8333,7 @@ export default class Docs extends View {
       line: LINES[block.kind],
       beside: this.besideParts(across, wide - out),
       width: column,
-      indent: itemAt(block, 16),
+      indent: itemAt(block, typeSize.body),
       button,
       group: group && { ...group, label: (entry) => this.groups.label(t, doc, group, entry) },
       tint: block.kind === "text" || /^h\d$/.test(block.kind),
@@ -8690,7 +8710,7 @@ export default class Docs extends View {
       note = last && (!answer.sent || (moving && just)) ? motion.part(all, `note-${all}`, open) : null;
     return div()
       .w(width)
-      .text_size(16)
+      .text_size(typeSize.body)
       .when(Boolean(own), (e) =>
         e.child(
           own
@@ -8981,9 +9001,9 @@ export default class Docs extends View {
           .py(sub ? 3 : 5)
           .gap(asks ? 4 : 8)
           .items_start()
-          .text_size(13)
+          .text_size(typeSize.ui)
           .line_height("18px")
-          .when(!sub, (e) => e.font_medium())
+          .when(!sub, textStyle.group)
           .text_color(now || state === "open" || (fresh && !sub) ? t.foreground : t.muted)
           // It fades from one to the next as the page scrolls.
           .when(!sub, (e) =>
@@ -9064,7 +9084,9 @@ export default class Docs extends View {
             .pt(this.top() + 4)
             .pb(24)
             .gap(2)
-            .child(div().pb(6).px(16).text_size(13).font_medium().text_color(t.dim).child("On this page"))
+            .child(
+              div().pb(6).px(16).text_size(typeSize.ui).map(textStyle.group).text_color(t.dim).child("On this page"),
+            )
             .children(this.sectionLinks(t, doc, shows ? (i, cx) => this.jump(doc, i, cx) : null, this.listAs)),
         )
     );
@@ -10131,7 +10153,7 @@ export default class Docs extends View {
       e
         .w(wide)
         .gap(6)
-        .font_medium()
+        .map(textStyle.button)
         .accessibility_label(on ? tip.title : label)
         .child(
           div()

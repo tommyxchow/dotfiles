@@ -12,7 +12,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { figures } from "./figures.js";
 import { clock, day } from "./format.js";
 import { textPx } from "./lines.js";
-import { TEXT, lookOf } from "./look.js";
+import { TEXT, lookOf, textStyle, typeSize } from "./look.js";
 import { HELD, isStill } from "./motion.js";
 import { STEPS, badCi, nameOf, whereOf } from "./steps.js";
 import { LIVE, canTurn, stateColor, stateMark, stateName, stateWords, turningRing } from "./work-states.js";
@@ -430,7 +430,7 @@ export function stepColumns(t, id, steps, now, column, { tall = LARGE.box, each 
     );
 }
 
-const NAME = 12;
+const NAME = typeSize.small;
 // A step's name, `middle` px from the left of what holds it.
 const named = (name, middle) =>
   h_flex()
@@ -480,7 +480,7 @@ export function namedSteps(t, id, steps, now, room) {
             named(nameOf({ id: step, name, at }), left + middleOf(i, long, LARGE))
               .id(`name-${id}-${step}`)
               .text_color(at === "now" ? t.foreground : at === "done" ? t.muted : faint)
-              .when(at === "now", (el) => el.font_medium()),
+              .when(at === "now", textStyle.label),
           ),
         ),
     );

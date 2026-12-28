@@ -12,7 +12,7 @@ import { shortButton, solidButton, textButton } from "./shared/buttons.js";
 import { count } from "./shared/format.js";
 import { called } from "./shared/hq.js";
 import { textPx } from "./shared/lines.js";
-import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
+import { ICON, ROW, TEXT, lookOf, textStyle } from "./shared/look.js";
 import { openMenu, shaded } from "./shared/open-menu.js";
 import { pastes } from "./shared/paste.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -309,7 +309,7 @@ export class FinishedCard {
           h_flex()
             .flex_none()
             .justify_between()
-            .child(div().font_semibold().child(title))
+            .child(div().map(textStyle.title).child(title))
             .when(cut && n > 0 && stay > 0, (el) => el.child(div().text_color(faint).child(stays))),
         )
         .child(
@@ -327,7 +327,7 @@ export class FinishedCard {
                 .children(leaving.map((one) => this.row(t, one)))
                 .when(n > 0 && stay > 0, (el) =>
                   el.child(
-                    h_flex().h(ROW).flex_none().items_end().pb(4).text_color(t.muted).font_medium().child(stays),
+                    h_flex().h(ROW).flex_none().items_end().pb(4).text_color(t.muted).map(textStyle.label).child(stays),
                   ),
                 )
                 .children(staying.map((one) => this.row(t, one))),

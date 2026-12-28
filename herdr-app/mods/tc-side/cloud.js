@@ -7,7 +7,7 @@
 import { svg } from "gpui-kit";
 import { window } from "herdr";
 import { warn } from "./tc.js";
-import { ago, endOf, inPlace, isDone, isIdle, saidOf, standsNow, underSays } from "./shared/cloud-row.js";
+import { ago, endOf, inPlace, isIdle, standsNow, underSays, workingInCloud } from "./shared/cloud-row.js";
 import { duration } from "./shared/format.js";
 import { endPx, rowEnd, rowRing } from "./shared/steps-view.js";
 import { tell, told } from "./shared/tell.js";
@@ -38,8 +38,7 @@ const EVERY_MS = 60_000,
   // Who each one is, by its id, since it has no terminal here to have that on as a label, and what's shared is gone when Herdr starts again.
   ANIMALS = "cloud.animals",
   ANIMALS_KEPT = 40,
-  MARK_PX = 12, // As wide as every mark at a row's end.
-  FRESH_MS = 30 * 60_000; // HQ looks now and then, and one that runs goes on for about that long.
+  MARK_PX = 12; // As wide as every mark at a row's end.
 
 // How wide they are, of the `room` a row's have.
 export const cloudPx = (row, room) => endPx(row.note, room);
@@ -77,11 +76,7 @@ const keptRows = () => {
 // and is the best sign there is that it runs.
 export const namesInCloud = (now = Date.now()) =>
   keptRows()
-    .filter((row) => {
-      const { state, seen, push, started, note } = row,
-        heard = Math.max((state === "running" && seen) || 0, push?.at || 0, started || 0, note?.at || 0);
-      return !["needs", "idle"].includes(state) && !isDone(saidOf(row)) && now - heard < FRESH_MS;
-    })
+    .filter((row) => workingInCloud(row, now))
     .map(({ name }) => name?.toLowerCase())
     .filter(Boolean);
 

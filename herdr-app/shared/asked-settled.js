@@ -41,7 +41,7 @@ const saysOf = ({ number, as, words }) => {
 };
 export const SETTLED = "tc.asks.settled"; // Heard by both places, as one is pressed, taken back, or saved.
 
-// All our panels run in one script engine, which has these two: which Undo the pointer is on or was, by its press ({ isOn, left }), and what was
+// All our panels run in one script engine, which has these two: which Undo the pointer is on or was, by its press ({ isOn, left, owner }), and what was
 // saved just now, for a list that read the log before ({ press, at }).
 const rests = (globalThis.tcUndoRests ??= new Map()),
   saved = (globalThis.tcPressesSaved ??= new Map());
@@ -79,7 +79,8 @@ export const after = (cx, ms, go) =>
       });
 
 export class Settled {
-  constructor() {
+  constructor(shows = (_ask) => true) {
+    this.shows = shows;
     this.it = new Map(); // By its number: { press, saved, leaves, left, went, timed }. `went` once the log had it.
     this.seen = new Set(saved.keys()); // This one reads the log after those.
   }
@@ -102,7 +103,7 @@ export class Settled {
     this.take();
     const press =
       this.it.get(ask.number)?.press ?? [...saved.values()].find((one) => one.press.number === ask.number)?.press;
-    if (!press) return false;
+    if (!press || (ask.pressId && ask.pressId !== press.id)) return false;
     const isBack = notes.takeBack(press.id);
     if (isBack) this.take();
     else notify({ title: "Too late to undo", body: `${ask.title}: that was just saved.`, level: "warning" });
@@ -163,9 +164,12 @@ export class Settled {
     }
   }
   // Whether the pointer is on its Undo, which stays for as long and a moment after.
-  rests({ number }, isOver) {
+  rests({ number, pressId }, isOver, owner = null) {
     const { press } = this.it.get(number) ?? {};
-    if (press && isWaiting(press) && !isDue(press)) rests.set(press.id, { isOn: isOver, left: Date.now() });
+    if (!press || (pressId && pressId !== press.id) || !isWaiting(press) || isDue(press)) return;
+    // The old row can hear that the pointer left after the new one heard it arrive.
+    if (!isOver && (rests.get(press.id)?.owner ?? null) !== owner) return;
+    rests.set(press.id, { isOn: isOver, left: Date.now(), owner });
   }
   // Saves the next one whose Undo is over, if none is on its way: one that was cut off comes after those nobody tried yet.
   save(cx) {
@@ -248,6 +252,8 @@ export class Settled {
     if (!this.it.size) return asks;
     const all = new Map(asks.map((ask) => [ask.number, ask]));
     for (const [number, one] of this.it) {
+      // A different project's log says nothing about this press. Its timer still runs in look().
+      if (!this.shows(one.press.ask)) continue;
       const { ask, as } = one.press,
         had = live.find((other) => other.number === number),
         stood = had?.at === ask.at && had.stands === ask.stands,
@@ -264,6 +270,7 @@ export class Settled {
       if (!one.left)
         all.set(number, {
           ...ask,
+          pressId: one.press.id,
           settled: as,
           says: saysOf(one.press),
           typed: one.press.words,

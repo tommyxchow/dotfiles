@@ -16,7 +16,7 @@ import { SMALL_LETTER, letterAt, letterBox } from "./choice-letter.js";
 import { choiceLines, RECOMMENDED } from "./choice-row.js";
 import { linesOf, textPx, twoLines } from "./lines.js";
 import { CardParts, tooLong } from "./hover-card.js";
-import { ICON, TEXT, lookOf } from "./look.js";
+import { ICON, TEXT, lookOf, textStyle } from "./look.js";
 import { selectable } from "./select.js";
 import { pretty } from "./pretty.js";
 
@@ -107,7 +107,7 @@ export const cardTop = (t, lead, title, under, column = COLUMN, end = null) =>
         .min_w(0)
         .child(
           div()
-            .font_semibold()
+            .map(textStyle.title)
             .child(typeof title === "string" ? selectable("card-title", title) : title),
         )
         .children(under ? [under] : []),
@@ -139,7 +139,7 @@ export function choiceWords(
   // It comes right after the name, or under a name of more than one line.
   const named = div()
       .text_color(on || !sent ? t.foreground : faint)
-      .when(on, (el) => el.font_medium())
+      .when(on, textStyle.name)
       .child(sent && on ? pretty(name) : words("name", name, on || !sent ? t.foreground : faint)),
     under = Boolean(tag) && Boolean(twoLines(name, TEXT, room - TAG).rest),
     tagged = () => div().flex_none().truncate().text_color(faint).child(tag);
@@ -236,7 +236,7 @@ export function pickWords(
         end: slot,
         // Its weight stays as you pick it, or what's after it on the line would move.
         names: names.map((name) =>
-          line(name, on || !sent ? t.foreground : faint).when(Boolean(on && sent), (el) => el.font_medium()),
+          line(name, on || !sent ? t.foreground : faint).when(Boolean(on && sent), textStyle.name),
         ),
         reasons: [
           ...says.map((one) => line(one, sent && !on ? faint : t.muted)),
@@ -324,7 +324,7 @@ export function questionCard(
       lead ??
         div()
           .whitespace_nowrap()
-          .font_semibold()
+          .map(textStyle.title)
           .text_color(sent ? faint : t.foreground)
           .child(ask.id ? String(ask.id) : "?"),
       ask.title,
@@ -347,8 +347,8 @@ export function questionCard(
               .items_start()
               .children(
                 sent
-                  ? checked(t, div().font_medium().child(pretty(own)))
-                  : [div().flex_1().min_w(0).font_medium().child(pretty(own))],
+                  ? checked(t, div().map(textStyle.label).child(pretty(own)))
+                  : [div().flex_1().min_w(0).map(textStyle.label).child(pretty(own))],
               ),
           ),
       note &&
@@ -376,7 +376,7 @@ export function answeredCard(
       ? cardIcon(mark)
       : div()
           .whitespace_nowrap()
-          .font_semibold()
+          .map(textStyle.emphasis)
           .text_color(lookOf(t).faint)
           .child(one.id ? String(one.id) : "?");
   return new CardParts({
@@ -417,7 +417,7 @@ const point = (t) =>
 export const asksColumn = (questions) => Math.max(COLUMN, ...questions.map(({ id }) => columnOf(id)));
 export function askLine(t, { id, title, options = [] }, column, words) {
   const pick = options.find((option) => option.recommended),
-    number = id && div().whitespace_nowrap().font_semibold().text_color(t.foreground).child(String(id));
+    number = id && div().whitespace_nowrap().map(textStyle.emphasis).text_color(t.foreground).child(String(id));
   return h_flex()
     .items_start()
     .child(

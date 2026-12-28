@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { nightTurns } from "../../shared/sun.js";
 import { find, findAll, host, kids, loadMod, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
 import { PAGE, homePage, later } from "../../test/home-pages.mjs";
 
@@ -64,7 +65,9 @@ const home = (agents, { hq = true, cloud = [], ...state } = {}) =>
     ...state,
   });
 const line = (page) =>
-  findAll(page.draw(), (n) => /^crew-.*-place$/.test(n.elementId ?? "")).map((n) => n.elementId.slice(5, -6));
+  findAll(page.draw(), (n) => /^(?:project-)?crew-.*-place$/.test(n.elementId ?? "")).map((n) =>
+    n.elementId.replace(/^(?:project-)?crew-/, "").slice(0, -6),
+  );
 
 const at = (now, state = "working") => ({ state, steps: stepsOf({ now, done: [] }) });
 const LIVE = { steps: stepsOf({ now: null, done: ["plan", "build", "review", "uat"] }) };
@@ -89,7 +92,9 @@ test("everyone stands once at the step their work is at, with what they're doing
   assert.deepEqual(line(none), ["asks", "one"]);
   const plain = await home([agent("one", "working", { app: null })]);
   assert.ok(find(plain.draw(), "crew-one"), "a program with no icon still has its name there");
-  assert.equal(find((await home([])).draw(), "agent-hq-card"), null, "an HQ alone has nobody to stand in line");
+  const alone = await home([]);
+  assert.ok(alone.at("agent-hq-card"));
+  assert.doesNotMatch(text(alone.at("page-rows")), /No agents/);
 });
 
 test("one whose question has a card at the top only waits on the line, so the question is there once", async () => {
@@ -149,6 +154,9 @@ test("a press on HQ's card goes to HQ, and one on a session in its line goes the
       find(page.draw(), id).handlers.on_click({}, { ...page.cx, stop_propagation: () => (stopped = true) });
       return [host.ran.findLast(([name]) => /focus|select/.test(name))?.[1]?.pane, stopped];
     };
+  assert.deepEqual(goes("agent-hq-card"), ["pane-boss", false]);
+  assert.deepEqual(goes("crew-one"), ["pane-one", true]);
+  page.click("agents-by-project");
   assert.deepEqual(goes("agent-hq-card"), ["pane-boss", false]);
   assert.deepEqual(goes("crew-one"), ["pane-one", true]);
 });
@@ -277,11 +285,72 @@ test("the name of a step with nobody is over what it's known by, the boat too, a
   assert.ok(Math.abs(style(shipped, "left") + 16 - style(boat, "left")) <= 24, `${style(shipped, "left")}`);
 });
 
+const skies = (row) => findAll(row, (n) => n.kind === "image" && /\/sky-/.test(n.arg));
+
+test("only occupied rows get a sky, including HQ alone and wrapped rows in both layouts", async () => {
+  const empty = await home([], { hq: false });
+  assert.equal(skies(empty.draw()).length, 0);
+  const alone = await home([], { width: 300 });
+  assert.ok(skies(alone.at("crew-land-0")).length);
+  assert.ok(alone.at("crew-land-1"));
+  assert.equal(skies(alone.at("crew-land-1")).length, 0, "only empty steps on the second row");
+
+  const page = await home(crowd(12), { width: 420, hq: false });
+  for (const grouped of [false, true]) {
+    if (grouped) page.click("agents-by-project");
+    const rows = findAll(page.draw(), (n) => n.elementId?.startsWith("crew-land-"));
+    assert.ok(rows.length > 1);
+    for (const row of rows) assert.ok(skies(row).length, row.elementId);
+  }
+});
+
+test("the sky covers the whole card even when Home has no side column", async () => {
+  const { SECTIONS } = await import("./home-page.js"),
+    { side } = SECTIONS;
+  SECTIONS.side = [];
+  try {
+    const page = await home([agent("one")], { width: 1800 }),
+      row = page.at("crew-land-0"),
+      wide = style(row, "w");
+    assert.equal(wide, 1296);
+    assert.ok(skies(row).length);
+    for (const image of skies(row)) {
+      const left = style(image, "left");
+      assert.ok(left <= 0 && left + style(image, "w") >= wide);
+    }
+  } finally {
+    SECTIONS.side = side;
+  }
+});
+
+test("Home has the sidebar's night, calm day and changing light, and always daylight on a light window", async () => {
+  const { land } = await loadMod("tc-docs/home-land.js"),
+    dark = { ...theme(), background: "#100f0f", foreground: "#e6e4d9" },
+    light = { ...theme(), background: dark.foreground, foreground: dark.background },
+    at = (hour) => +new Date(2026, 11, 26, 0, Math.round(hour * 60)),
+    { ends, starts } = nightTurns(at(12)),
+    shown = (hour, t = dark) => {
+      const [piece] = land(t, [{ foot: 80, occupied: true }], [], 600, at(hour));
+      return skies(piece);
+    },
+    files = (...args) => shown(...args).map((n) => n.arg.split("/").at(-1));
+  assert.deepEqual(files(2), ["sky-night.png"]);
+  assert.deepEqual(files(10), ["sky-day-calm.png"]);
+  assert.deepEqual(files(2, light), ["sky-day.png"]);
+  assert.deepEqual(files(ends), ["sky-night.png", "sky-dawn-calm.png"]);
+  assert.deepEqual(files(starts), ["sky-dusk.png", "sky-night.png"]);
+  for (const turn of [ends, starts]) {
+    const [back, front] = shown(turn).map((n) => style(n, "opacity"));
+    assert.equal(back, 1);
+    assert.ok(front > 0.45 && front < 0.55);
+  }
+});
+
 test("on a dark window the land goes by the hour, as the hills in the sidebar do", async () => {
   const { land } = await loadMod("tc-docs/home-land.js"),
     dark = { ...theme(), background: "#100f0f", foreground: "#e6e4d9" },
     grass = (hour) => {
-      const [piece] = land(dark, [80], [], 600, new Date(2026, 11, 26, hour).getTime());
+      const [piece] = land(dark, [{ foot: 80, occupied: true }], [], 600, new Date(2026, 11, 26, hour).getTime());
       return findAll(piece, (n) => n.arg === "mods/tc-docs/steps-grass.svg").map((n) => style(n, "text_color"))[0];
     };
   assert.notEqual(grass(12), grass(23));
@@ -436,6 +505,20 @@ test("those that need you stand first, as the cards that ask you have them", asy
   const now = [agent("first"), agent("second", "blocked"), agent("a", "blocked"), ...agents.slice(3)],
     held = crewOf({ agents: now }, { agents }, asks);
   assert.equal(names(held.line), names(crew.line));
+});
+
+test("a draw with twelve agents frames only the picture of the card being shown", async (t) => {
+  const page = await home(crowd(12)),
+    framed = t.mock.method(page.it.pictures, "framed");
+  const ids = line(page);
+  assert.equal(ids.length, 12);
+  assert.equal(framed.mock.callCount(), 0);
+  const id = `crew-${ids[0]}`;
+  page.at(`row-${id}`).handlers.on_hover(true, page.cx);
+  page.it.cards.warm = true;
+  assert.ok(page.at(`${id}-inside`));
+  const calls = framed.mock.calls.map(({ arguments: args }) => args[1].address);
+  assert.deepEqual([...new Set(calls)], [ids[0]]);
 });
 
 test("resting on any on the steps has its picture", async () => {
@@ -629,6 +712,96 @@ const inCloud = (name, step, more = {}) => ({
   ...more,
 });
 
+test("switching the hills replaces the layout without walking names across each other, even on a quick reversal", async () => {
+  const page = await home([agent("menu"), agent("tax", "working", at("review"))]),
+    layout = (land, place) => {
+      const body = page.at(land);
+      assert.ok(body && find(body, place));
+      assert.ok(find(body, "crew-menu"));
+      assert.ok(find(body, "crew-tax"));
+    };
+  layout("agents-land", "crew-menu-place");
+  page.click("agents-by-project");
+  layout("agents-project-land", "project-crew-menu-place");
+  later(60, () => {
+    page.click("agents-by-project");
+    layout("agents-land", "crew-menu-place");
+  });
+});
+
+test("a cloud repo arriving under the pointer waits for release just like a local project", async () => {
+  const page = await home([agent("notes")], { cloud: [inCloud("banner", "uat", { repo: null })] });
+  page.click("agents-by-project");
+  const group = () => text(page.at("hill-project-0"));
+  assert.equal(group(), "Everyday2");
+  page.it.awake = 0;
+  const { handlers } = page.at("page-rows");
+  handlers.on_mouse_move({}, page.cx);
+  host.state.shared[WORK] = { ...host.state.shared[WORK], at: Date.now() + 2000, cloud: [inCloud("banner", "uat")] };
+  assert.equal(group(), "Everyday2");
+  handlers.on_hover(false, page.cx);
+  assert.equal(group(), "shop1");
+});
+
+test("By project never calls resumed work shipped", async () => {
+  const page = await home([agent("menu", "working", { ...LIVE, says: "Building again" })]);
+  page.click("agents-by-project");
+  assert.match(text(page.at("crew-menu")), /Building again/);
+  assert.doesNotMatch(text(page.at("crew-menu")), /Shipped/);
+});
+
+test("By project keeps the same hills crew, counts worktrees together and follows the picker back to All", async (t) => {
+  const { projectsIn } = await loadMod("tc-side/projects.js"),
+    { setStill } = await loadMod("../shared/motion.js"),
+    all = [
+      agent("menu", "working", { folder: "/code/shop" }),
+      agent("tax", "working", at("review")),
+      agent("cart", "working", { folder: "/trees/cart" }),
+      agent("scratch", "idle", { steps: null }),
+    ],
+    page = await home(all, { cloud: [inCloud("banner", "uat"), inCloud("later", null)], width: 420 });
+  host.state.shared["tc.projects"] = projectsIn({
+    agents: all,
+    folders: {
+      "/code/shop": { main: "/code/shop" },
+      "/trees/cart": { main: "/code/shop" },
+      "/code/tax": { main: "/code/billing" },
+    },
+    entries: [],
+    spaces: [],
+    panes: [],
+  });
+  host.state.shared[NEEDS].alone = [{ name: "check", project: "shop" }];
+  const before = line(page).sort();
+  assert.ok(page.at("crew-step-build"));
+  setStill(true);
+  t.after(() => setStill(false));
+  page.click("agents-by-project");
+  const groups = () => findAll(page.at("section-agents"), (n) => n.elementId?.startsWith("hill-project-")).map(text);
+  assert.deepEqual(groups(), ["billing1", "shop3", "Everyday1"]);
+  assert.deepEqual(line(page).sort(), before);
+  assert.equal(findAll(page.draw(), (n) => n.elementId === "hq-stands").length, 1);
+  const ids = findAll(page.at("hq-line"), (n) => Boolean(n.elementId)).map((n) => n.elementId);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.match(text(page.at("crew-cloud-banner")), /UAT/);
+  assert.match(text(page.at("crew-tax")), /Review/);
+  assert.match(text(page.at("agents-heading")), /1 in the background.*1 more in the cloud/);
+  host.state.shared["tc.projects.only"] = "billing";
+  assert.deepEqual(line(page), ["tax"]);
+  assert.deepEqual(groups(), ["billing1"]);
+  host.state.shared["tc.projects.only"] = null;
+  assert.deepEqual(groups(), ["billing1", "shop3", "Everyday1"]);
+  host.state.shared[WORK] = {
+    ...host.state.shared[WORK],
+    at: Date.now() + 3000,
+    agents: all.map((a) => (a.name === "menu" ? { ...a, ...at("uat"), says: "Checking it" } : a)),
+  };
+  assert.match(text(page.at("crew-menu")), /UAT.*Checking it/);
+  page.click("agents-by-project");
+  assert.ok(page.at("crew-step-uat"));
+  assert.deepEqual(line(page).sort(), before);
+});
+
 test("one in the cloud stands on the step it said, as its own animal with the cloud after its name, and opens in the browser", async () => {
   const page = await home([agent("one")], { cloud: [inCloud("banner", "uat")] });
   host.state.shared[WORN] = { "cloud-banner": "zebra" };
@@ -673,7 +846,7 @@ test("one in the cloud that never said its step is only counted, and one of them
   const after = findAll(find(page.draw(), "crew-cloud-asks"), (n) => text(n) === "Asks").at(-1);
   assert.equal(style(after, "text_color"), theme().needs_count, "opening it is no answer");
   const alone = await home([], { cloud: [inCloud("quiet", null)] });
-  assert.equal(find(alone.draw(), "agent-hq-card"), null, "that alone is the sidebar's to say");
+  assert.match(text(alone.at("agents-heading")), /1 in the cloud, no step yet/);
   const only = await home([], { cloud: [inCloud("banner", "build")] });
   assert.deepEqual(line(only), ["cloud-banner"], "and one that's on a step is there with nobody here");
 });

@@ -5,6 +5,7 @@ import { terminals } from "./shared/lists.js";
 import { aloneNow, namesInCloud } from "./cloud.js";
 import { isWorkedOn, steadyAtWork } from "./shared/at-work.js";
 import { keepLast, lastKnown, reads, takeOver } from "./shared/carry-on.js";
+import { DOZES } from "./shared/figure.js";
 import { called, isHq } from "./shared/hq.js";
 import { asGrouped, shownPick } from "./shared/pick-rows.js";
 import { changeSays, picksNow } from "./shared/picked.js";
@@ -63,11 +64,17 @@ export class Picks {
   sees(now = Date.now()) {
     const worked = told(NOW_AT_WORK) ?? {},
       alone = this.alone(now).map(({ name }) => name.toLowerCase()),
-      works = steadyAtWork(worked, [...this.turning(now), ...namesInCloud(now), ...alone], now),
-      names = Object.keys(works).sort();
-    if (works !== worked) tell(NOW_AT_WORK, works, { quiet: true });
-    const isOther = names.join("\n") !== [...(this.works?.names ?? [])].join("\n");
-    this.works = { names: isOther || !this.works ? new Set(names) : this.works.names, since: works };
+      turning = [...this.turning(now), ...namesInCloud(now), ...alone],
+      // Keep the longer history across a reload. Picks still have their own shorter pause.
+      requests = steadyAtWork(worked, turning, now, DOZES),
+      works = steadyAtWork(worked, turning, now),
+      names = Object.keys(works).sort(),
+      atWork = Object.keys(requests).sort();
+    if (requests !== worked) tell(NOW_AT_WORK, requests, { quiet: true });
+    const isOther =
+      names.join("\n") !== [...(this.works?.names ?? [])].join("\n") ||
+      atWork.join("\n") !== (this.works?.atWork ?? []).join("\n");
+    this.works = { names: isOther || !this.works ? new Set(names) : this.works.names, since: works, atWork };
     return isOther;
   }
   // Those that work with no terminal, as [{ name, project }].
@@ -82,7 +89,7 @@ export class Picks {
   // For Home, also before the first look, so that one finds nothing new and has the Inbox drawn for nothing.
   get atWork() {
     if (!this.works) this.sees();
-    return [...this.works.names];
+    return this.works.atWork;
   }
   keep() {
     if (this.persist) keepLast(LAST, { list: this.list, shown: this.shown, open: [...this.open] });

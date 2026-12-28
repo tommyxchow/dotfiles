@@ -17,7 +17,7 @@ import { linkTip } from "./link-says.js";
 import { codeWords } from "./code-font.js";
 import { inDocs } from "./docs-open.js";
 import { appsIn } from "./harness.js";
-import { ICON, TEXT, lookOf } from "./look.js";
+import { ICON, TEXT, lookOf, textStyle } from "./look.js";
 import { offersCopy } from "./open-menu.js";
 import { isOtherAddress, isWhole, openOrSay, partsOf, pathIn } from "./open-file.js";
 import { LANES_FILE, lanesFrom } from "./lanes.js";
@@ -493,7 +493,7 @@ export function linkTo(t, id, label, tip, onClick, { quiet = false, out = false 
     .min_w(0)
     .py(LINK_PAD)
     .cursor_pointer()
-    .when(!quiet, (el) => el.font_medium())
+    .when(!quiet, textStyle.label)
     .text_color(quiet ? lookOf(t).faint : t.link)
     .map(tipOn(t, id, tip))
     .hover((s) => s.text_color(t.foreground))

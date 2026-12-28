@@ -133,7 +133,7 @@ import { NOTE, OWN, RECOMMENDED, choiceLines } from "./shared/choice-row.js";
 import { fieldSend, pencil } from "./shared/own-words.js";
 import { asName, isSentBack, listOf, shownLetter } from "./shared/decision.js";
 import { Shine } from "./shared/finish.js";
-import { ICON, ROW, TEXT, UI_FONT, WORDS_TALL, lookOf, nested, seenOver } from "./shared/look.js";
+import { ICON, ROW, TEXT, UI_FONT, WORDS_TALL, lookOf, nested, seenOver, typeSize, textStyle } from "./shared/look.js";
 import { sendWords, solidButton, textButton } from "./shared/buttons.js";
 import { saysEarly, turnedDown } from "./shared/meant.js";
 import { goingTo, iconPx, named as naming, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
@@ -2053,8 +2053,8 @@ export class Answers {
                   div()
                     .flex_1()
                     .min_w(0)
-                    .text_size(13)
-                    .font_medium()
+                    .text_size(typeSize.ui)
+                    .map(textStyle.button)
                     .text_color(t.muted)
                     .child("Hide the other choices"),
                 )
@@ -2066,12 +2066,7 @@ export class Answers {
                   .flex_1()
                   .min_w(0)
                   .gap(2)
-                  .child(
-                    div()
-                      .text_color(t.foreground)
-                      .when(named, (e) => e.font_semibold())
-                      .child(pretty(says)),
-                  )
+                  .child(div().text_color(t.foreground).when(named, textStyle.emphasis).child(pretty(says)))
                   .child(this.foot(t, doc, q, option, answer)),
               ),
             ),
@@ -2112,8 +2107,8 @@ export class Answers {
             .my(-4.25)
             .mr(-6)
             .items_center()
-            .text_size(13)
-            .font_medium()
+            .text_size(typeSize.ui)
+            .map(textStyle.button)
             .text_color(t.muted)
             .hover((s) => s.text_color(t.foreground))
             .on_click((_e, cx) => {
@@ -2135,7 +2130,10 @@ export class Answers {
         (sum, words) =>
           sum +
           2 +
-          24 * words.split("\n").reduce((lines, line) => lines + Math.max(1, Math.ceil(textPx(line, 16) / room)), 0),
+          24 *
+            words
+              .split("\n")
+              .reduce((lines, line) => lines + Math.max(1, Math.ceil(textPx(line, typeSize.body) / room)), 0),
         43.5,
       )
     );
@@ -2150,8 +2148,8 @@ export class Answers {
     return h_flex()
       .gap(6)
       .items_center()
-      .text_size(13)
-      .font_medium()
+      .text_size(typeSize.ui)
+      .map(textStyle.label)
       .text_color(t.foreground)
       .child(late ? svg(CLOCK).size(ICON).flex_none().text_color(t.muted) : lead)
       .child(
@@ -2257,16 +2255,16 @@ export class Answers {
         `${id}-${name}`,
         drawn,
         said.marks,
-        { size: 16, line: 1.5, font: inUi, bold: named && name === "label" },
+        { size: typeSize.body, line: 1.5, font: inUi, weight: named && name === "label" ? "emphasis" : null },
         (left, clear) => markdown(`${id}-${name}`, drawn, left, null, clear).on_link_click(onLink),
         note,
       )
         .map(
           deadLines(t, `${id}-${name}`, drawn, dead, {
-            size: 16,
+            size: typeSize.body,
             line: 1.5,
             font: inUi,
-            bold: named && name === "label",
+            weight: named && name === "label" ? "emphasis" : null,
           }),
         )
         .map(linkTips(t, `${id}-${name}`, drawn, saysIn(t, doc, { dead })));
@@ -2295,19 +2293,24 @@ export class Answers {
             .bg(given.wet ? given.strong : given.fill),
         )
         .when(Boolean(hit), (e) => e.bg(hit[2]))
-        .text_size(13)
-        .font_medium()
+        .text_size(typeSize.ui)
+        .map(textStyle.label)
         .text_color(given ? t.foreground : t.muted)
         .child(RECOMMENDED);
-    const untag = () => oldLabel(t, `${id}-was-tag`, RECOMMENDED).flex_none().mt(2).text_size(13).text_color(t.muted);
+    const untag = () =>
+      oldLabel(t, `${id}-was-tag`, RECOMMENDED).flex_none().mt(2).text_size(typeSize.ui).text_color(t.muted);
     // It comes right after the choice's name, or goes below a name it won't fit beside.
     const tagged = option.recommended && (!(on && answer.sent) || leaves || Boolean(hit)),
       untagged = !tagged && moved?.advice === "gone",
       tags = [isNew && (!answer.sent || leaves) && "New", (tagged || untagged) && RECOMMENDED].filter(Boolean);
     const below =
       tags.length > 0 &&
-      textPx(plain((named ? name : option.body).text), 16) >
-        width - 2 * 14 - LETTER.box - LETTER_GAP - tags.reduce((sum, words) => sum + 10 + textPx(words, 13), 0);
+      textPx(plain((named ? name : option.body).text), typeSize.body) >
+        width -
+          2 * 14 -
+          LETTER.box -
+          LETTER_GAP -
+          tags.reduce((sum, words) => sum + 10 + textPx(words, typeSize.ui), 0);
     // A blue card alone among gray ones could pass for the picked one, so it says what the blue means.
     const withTags = (el) =>
       el
@@ -2316,8 +2319,8 @@ export class Answers {
             div()
               .flex_none()
               .mt(2)
-              .text_size(13)
-              .font_medium()
+              .text_size(typeSize.ui)
+              .map(textStyle.label)
               .text_color(isWet ? t.unread_words : t.dim)
               .child("New"),
           ),
@@ -2357,7 +2360,7 @@ export class Answers {
                     names: [
                       div()
                         .text_color(t.foreground)
-                        .when(named, (e) => e.font_semibold())
+                        .when(named, textStyle.emphasis)
                         .child(named ? words(name, "label") : words(option.body, "body")),
                     ],
                     below,
@@ -2424,7 +2427,9 @@ export class Answers {
             left.map((one) =>
               v_flex()
                 .gap(2)
-                .child(div().text_size(13).font_medium().text_color(t.muted).child(`Not sent, ${one.from}`))
+                .child(
+                  div().text_size(typeSize.ui).map(textStyle.label).text_color(t.muted).child(`Not sent, ${one.from}`),
+                )
                 .children(
                   [one.pick, one.answer.note?.trim()]
                     .filter(Boolean)
@@ -2453,8 +2458,8 @@ export class Answers {
           .gap(6)
           .items_center()
           .line_height(WORDS_TALL)
-          .text_size(13)
-          .font_medium()
+          .text_size(typeSize.ui)
+          .map(textStyle.label)
           .text_color(t.muted)
           .child("Answer dismissed")
           .child(textButton(`restore-${one.key}`, "Undo", t, () => this.restore(doc, one))),
@@ -2511,7 +2516,7 @@ export class Answers {
             .id(`own-${q.key}`)
             .px(13)
             .pt(4)
-            .text_size(13)
+            .text_size(typeSize.ui)
             .text_color(t.muted)
             .opacity(isAnswered(this.seen(doc)[q.key]) ? 0 : 1) // It keeps its room, so a pick moves nothing.
             .child(OWN_ANSWER),
@@ -2529,8 +2534,8 @@ export class Answers {
               drawn?.out && !drawn.copied
                 ? h_flex()
                     .gap(6)
-                    .text_size(13)
-                    .font_medium()
+                    .text_size(typeSize.ui)
+                    .map(textStyle.label)
                     .text_color(t.foreground)
                     .child(`With ${this.holder(doc, drawn)}`)
                     .child(
@@ -2554,13 +2559,19 @@ export class Answers {
               .flex_1()
               .min_w(0)
               .min_h(20)
-              .text_size(14)
+              .text_size(typeSize.lead)
               .line_height("20px")
               .when(drawn?.going || !note?.input.value(), (el) =>
                 el.child(div().absolute().inset_0().truncate().text_color(t.muted).child(hint)),
               )
               .when(Boolean(note) && !drawn?.going, (el) =>
-                el.child(Textarea.new(note.input).w_full().text_size(14).line_height("20px").text_color(t.foreground)),
+                el.child(
+                  Textarea.new(note.input)
+                    .w_full()
+                    .text_size(typeSize.lead)
+                    .line_height("20px")
+                    .text_color(t.foreground),
+                ),
               ),
           )
           .child(
@@ -2699,7 +2710,8 @@ export class Answers {
       late = waitsThere(told),
       slow = isSlow(told) && !late,
       comments = this.comments.waiting(doc).length;
-    const words = (el) => el.px(FLOAT_WORDS).flex_none().whitespace_nowrap().font_medium().text_color(t.foreground);
+    const words = (el) =>
+      el.px(FLOAT_WORDS).flex_none().whitespace_nowrap().map(textStyle.button).text_color(t.foreground);
     const leads = (on, row) =>
       on ? floatRow().w_full().child(tools.el).child(floatRule(t)).child(row.flex_1()) : row.w_full();
     // Once all of it has gone, the way on to the next doc that needs you, or Close (`leave`) where there's none. It says one thing at a
@@ -2774,7 +2786,7 @@ export class Answers {
                           .child(
                             h_flex()
                               .whitespace_nowrap()
-                              .font_normal()
+                              .map(textStyle.detail)
                               .text_color(t.muted)
                               .children(naming(t, after, its)),
                           ),
@@ -3002,7 +3014,7 @@ export class Answers {
                 .pb(6)
                 .gap(FLOAT_GAP)
                 .items_start()
-                .font_medium()
+                .map(textStyle.button)
                 .line_height(20 / 13)
                 .text_color(failed ? t.foreground : t.muted)
                 .child(

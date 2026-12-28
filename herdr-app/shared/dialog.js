@@ -5,7 +5,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, props } from "herdr";
-import { LINE_TALL, TEXT, lookOf } from "./look.js";
+import { LINE_TALL, TEXT, lookOf, typeSize, textStyle } from "./look.js";
 import { pop } from "./motion.js";
 import { pastes } from "./paste.js";
 import { SHADE, shaded } from "./open-menu.js";
@@ -98,7 +98,7 @@ export function dialog(t, { title, shown, handle, keys, pressed = null, body = [
             cx.stop_propagation();
             cx.notify();
           })
-          .child(div().text_size(15).line_height("21px").font_semibold().child(pretty(title)))
+          .child(div().text_size(typeSize.summary).line_height("21px").map(textStyle.title).child(pretty(title)))
           .children(body)
           .child(h_flex().mt(PAD).gap(12).justify_end().children(buttons)),
         shut,

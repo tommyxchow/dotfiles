@@ -5,17 +5,17 @@
 import { bodyOf } from "./shared/figure.js";
 import { STEPS } from "./shared/steps.js";
 import { textPx } from "./shared/lines.js";
-import { TEXT, mix } from "./shared/look.js";
+import { TEXT, mix, typeSize } from "./shared/look.js";
 
 // The page's text sizes over the shared 13: the headline, and what a card asks. `SMALL` is under a chart.
 // The room a list keeps for when, which is that of the widest a time gets within a week, whatever each row has there. So a dot or a name before it
 // stands in one column down the whole list, and stays there as "12:02am" turns into "Yesterday".
 export const WHEN = Math.max(...["12:00pm", "Yesterday"].map((says) => textPx(says, TEXT)));
-export const HEADLINE = 30,
-  HEADLINE_SMALL = 24,
-  ASK = 16,
-  LEAD = 14,
-  SMALL = 12;
+export const HEADLINE = typeSize.title,
+  HEADLINE_SMALL = typeSize.shortTitle,
+  ASK = typeSize.body,
+  LEAD = typeSize.lead,
+  SMALL = typeSize.small;
 // The widest the page's words run: the two columns and the gap between them.
 export const MAIN_MOST = 884;
 const SIDE_MOST = 360,
@@ -40,9 +40,9 @@ export const SECTION = 32,
 const ROWS = {
   asks: [0, 5, 10],
   asked: [
-    { "needs-you": 2, new: 3, working: 1 },
-    { "needs-you": 3, new: 5, working: 2 },
-    { "needs-you": 5, new: 8, working: 4 },
+    { "needs-you": 2, new: 3, working: 1, waiting: 1 },
+    { "needs-you": 3, new: 5, working: 2, waiting: 2 },
+    { "needs-you": 5, new: 8, working: 4, waiting: 4 },
   ],
   reviews: [2, 5, 8],
   repos: [2, 3, 5],
@@ -56,11 +56,12 @@ const STEP = 64,
 export const TABLE_AT = NAME_LEAST + 6 * STEP_LEAST;
 
 // Where everything goes at one size: { left, main, side, two, abreast, short, tall, rows, headline, gap }. `side` is one chart's width.
-export function layoutOf(width, height, wideBoard = false) {
+export function layoutOf(width, height, { wideBoard = false } = {}) {
   const two = !wideBoard && width >= TWO_AT,
     short = height > 0 && height < SHORT,
     edge = width >= 1200 ? 76 : width >= 700 ? 40 : width >= 560 ? 36 : width >= 360 ? 24 : 20; // From 360 to 1200, Docs' own.
-  const all = wideBoard ? width - 2 * edge : Math.min(width - 2 * edge, two ? MAIN_MOST + 52 + SIDE_MOST : MAIN_MOST),
+  const full = width - 2 * edge,
+    all = Math.min(full, width >= TWO_AT ? MAIN_MOST + 52 + SIDE_MOST : MAIN_MOST),
     left = Math.max(edge, Math.floor((width - all) / 2));
   const gap = width >= 1200 ? 52 : 40,
     abreast = !two && all >= ABREAST_AT;
@@ -74,6 +75,8 @@ export function layoutOf(width, height, wideBoard = false) {
     rows = Object.fromEntries(Object.entries(ROWS).map(([name, counts]) => [name, counts[short ? 0 : tall ? 2 : 1]]));
   return {
     left,
+    edge,
+    full,
     main,
     side,
     two,
@@ -92,10 +95,14 @@ export const alone = (at) => (at.two ? { ...at, main: at.main + at.gap + at.side
 
 // The table's columns in `room`: each step's, how it stands now (0 where the row says that under its name), and the name's.
 export function columnsOf(room) {
+  // Let the name and steps grow together, then leave the rest to Now so an update is still near its row on an ultrawide.
+  const extra = Math.min(260, Math.max(0, Math.floor((room - 1000) * 0.3)));
   const wide = room >= NAME_LEAST + STEPS.length * STEP + WHO,
-    step = wide ? STEP : Math.max(STEP_LEAST, Math.min(STEP, Math.floor((room - NAME_LEAST) / STEPS.length))),
+    step = wide
+      ? STEP + Math.floor(extra / STEPS.length)
+      : Math.max(STEP_LEAST, Math.min(STEP, Math.floor((room - NAME_LEAST) / STEPS.length))),
     all = STEPS.length * step;
-  const name = wide ? Math.min(NAME_MOST, room - all - WHO) : room - all;
+  const name = wide ? Math.min(NAME_MOST + Math.floor(extra * 0.7), room - all - WHO) : room - all;
   return { step, name, who: wide ? room - all - name : 0 };
 }
 
@@ -103,6 +110,9 @@ export function columnsOf(room) {
 // row's highlight reaches past the words it lines up.
 export const TABLE_ROW = 50,
   REACH = 8;
+// Marks hang in the page margin so the first word stays under the heading.
+export const ASK_MARK = 14,
+  ASK_WORDS = ASK_MARK + 8;
 // A card's padding, tighter on a short page, and from how much room its buttons sit beside the words.
 export const CARD_X = 13,
   CARD_Y = 10,
@@ -116,7 +126,7 @@ export const AGENT_LEAST = 320,
   AGENT_GAP = 12,
   AGENT_X = 16,
   AGENT_Y = 12,
-  GOAL = 15;
+  GOAL = typeSize.summary;
 // A card is as tall as what it says, and as the tallest beside it. The picture its agent saved is whole in a frame at its
 // right end, under how it stands and over the steps, on a card at least `PICTURE_AT` wide: under that the words have no room. The frames are
 // half of what picture.mjs in the uat skill fits it in (CARD), the same on every card whatever its shape. `PICTURE_GAP` is the room around

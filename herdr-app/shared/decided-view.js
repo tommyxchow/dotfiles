@@ -5,7 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { capital, listOf, shownLetter, toldIn } from "./decision.js";
-import { ICON, LINE_HIGH, TEXT, lookOf } from "./look.js";
+import { ICON, LINE_HIGH, TEXT, lookOf, textStyle } from "./look.js";
 import { pretty } from "./pretty.js";
 
 // The one that also says a sent answer went, here and in Docs.
@@ -69,7 +69,7 @@ export const choiceRow = (t, { letter, words, won }, { wide, high, gap, size = T
         .flex_1()
         .min_w(0)
         .text_color(won ? t.foreground : lookOf(t).faint)
-        .when(won, (el) => el.font_medium()),
+        .when(won, textStyle.label),
     );
 
 // All of one answer's choices, a line each in the order asked, and its note under the choice it came with. A list hands over how it
@@ -114,7 +114,7 @@ export function answersStory(t, entry, { size = TEXT, high = LINE_HIGH, gap = 6 
                     .w(wide)
                     .flex_none()
                     .whitespace_nowrap()
-                    .font_semibold()
+                    .map(textStyle.emphasis)
                     .text_color(lookOf(t).faint),
                 )
                 .child(words(one.title).flex_1().min_w(0)),

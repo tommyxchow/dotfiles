@@ -10,7 +10,7 @@ import { count, longDay } from "./shared/format.js";
 import { Pointed, dayColumns, hue } from "./shared/charts.js";
 import { isVideo, splitBlocks } from "./shared/markdown.js";
 import { hung, solidButton, textButton } from "./shared/buttons.js";
-import { TEXT, isDark, lookOf, mix } from "./shared/look.js";
+import { TEXT, isDark, lookOf, mix, typeSize, textStyle } from "./shared/look.js";
 import { evenLines, textEm, wordLines } from "./shared/lines.js";
 import { lights, lightsWords, loadedIn } from "./shared/motion.js";
 import { boxEdge, cornersOver, pictureBlock } from "./shared/page.js";
@@ -46,7 +46,7 @@ const titled = (el, px) =>
   el
     .font_family(SERIF)
     .text_size(px)
-    .line_height(px > 30 ? 1.1 : 1.25);
+    .line_height(px > typeSize.title ? 1.1 : 1.25);
 // A headline over lines about as long as each other, so its last is never a word or two. Its letters are a little
 // narrower than those a line's length is told by.
 const SERIF_TO = 0.97;
@@ -56,7 +56,8 @@ const evenly = (el, words, px, room) =>
       div().whitespace_nowrap().child(line),
     ),
   );
-const said = (t, words, px = 15) => div().text_size(px).line_height(1.5).text_color(t.muted).child(set(words));
+const said = (t, words, px = typeSize.summary) =>
+  div().text_size(px).line_height(1.5).text_color(t.muted).child(set(words));
 // As much of some words as fits `most` lines of a column `room` wide, so one long title doesn't push the rest of the page away.
 const within = (words, px, room, most) => wordLines(words, px, room, most).join(" ");
 const named = (t, words) => div().text_size(TEXT).line_height("20px").text_color(t.muted).child(words);
@@ -313,9 +314,9 @@ export class TodayFront {
       { title: words, under } = head,
       [lead] = storiesOn(front, phase),
       isStory = Boolean(head.of),
-      most = room >= 900 ? 52 : room >= 640 ? 38 : 30,
+      most = room >= 900 ? typeSize.front : room >= 640 ? typeSize.frontNarrow : typeSize.title,
       big = textEm(words) > 40 ? Math.round(most * 0.75) : most, // A long one is set smaller, so it stays a headline and not the page.
-      small = most >= 38 ? 17 : 15,
+      small = most >= typeSize.frontNarrow ? typeSize.intro : typeSize.summary,
       says = isStory && !lead.picture ? [lead.says, under].filter(Boolean).join(" ") : under,
       // Home counts a stuck agent too, which the file knows nothing of, so the number is Home's own.
       waits =
@@ -342,7 +343,7 @@ export class TodayFront {
                     .items_center()
                     .text_size(TEXT)
                     .line_height("20px")
-                    .font_medium()
+                    .map(textStyle.label)
                     .text_color(t.foreground)
                     .map(lightsWords(t, "front-waits"))
                     .on_click((_e, cx) => home(cx))
@@ -462,7 +463,8 @@ export class TodayFront {
         : null,
       drawn = shown ?? (picture && this.picture(on, "lead", picture, one.title, wide, high, false)),
       isTold = head.of === one.id, // The headline has its title.
-      column = drawn && isBeside ? third(room) : Math.min(room, 720);
+      column = drawn && isBeside ? third(room) : Math.min(room, 720),
+      storySize = room >= 640 ? typeSize.story : typeSize.storyNarrow;
     if (isTold && !one.says) return shown ? div().my(-12).child(shown) : (drawn ?? div());
     // With nothing to show, its words are what's large.
     const seen = shown ? div().flex_none().my(-12).child(shown) : drawn; // A doc's own part brings the room it has between two others.
@@ -484,14 +486,14 @@ export class TodayFront {
                 : [
                     drawn
                       ? div()
-                          .text_size(20)
+                          .text_size(typeSize.feature)
                           .line_height(1.3)
-                          .font_semibold()
+                          .map(textStyle.title)
                           .text_color(t.foreground)
-                          .child(set(within(one.title, 20, column, isBeside ? 4 : 2)))
-                      : titled(div(), room >= 640 ? 34 : 26)
+                          .child(set(within(one.title, typeSize.feature, column, isBeside ? 4 : 2)))
+                      : titled(div(), storySize)
                           .text_color(t.foreground)
-                          .child(set(within(one.title, room >= 640 ? 34 : 26, column, 3))),
+                          .child(set(within(one.title, storySize, column, 3))),
                   ],
             )
             .children(one.says ? [said(t, one.says)] : []),
@@ -520,18 +522,20 @@ export class TodayFront {
               ? []
               : [
                   isSet
-                    ? titled(div(), 20)
+                    ? titled(div(), typeSize.feature)
                         .text_color(t.foreground)
-                        .child(set(within(one.title, 20, wide, 4)))
+                        .child(set(within(one.title, typeSize.feature, wide, 4)))
                     : div()
-                        .text_size(15)
+                        .text_size(typeSize.summary)
                         .line_height(1.4)
-                        .font_medium()
+                        .map(textStyle.name)
                         .text_color(t.foreground)
-                        .child(set(within(one.title, 15, stacks ? room - 148 : wide, 3))),
+                        .child(set(within(one.title, typeSize.summary, stacks ? room - 148 : wide, 3))),
                 ],
           )
-          .children(one.says ? [said(t, within(one.says, 14, stacks ? room - 148 : wide, 2), 14)] : []),
+          .children(
+            one.says ? [said(t, within(one.says, typeSize.lead, stacks ? room - 148 : wide, 2), typeSize.lead)] : [],
+          ),
       );
     if (stacks)
       return v_flex()
@@ -581,9 +585,9 @@ export class TodayFront {
       .hover((s) => s.bg(mix(t.background, t.foreground, 0.07)))
       .on_click((_e, cx) => (one.link ? follow(one.link, doc) : (cx) => story(one.id, cx))(cx))
       .child(
-        titled(div(), 18)
+        titled(div(), typeSize.subheading)
           .text_color(t.foreground)
-          .child(set(within(one.title, 18, wide - 32, 3))),
+          .child(set(within(one.title, typeSize.subheading, wide - 32, 3))),
       );
   }
 
@@ -655,7 +659,7 @@ export class TodayFront {
                       .top(7)
                       .left(i === now ? Math.min(slots[i].x, room - 28) : slots[i].x)
                       .whitespace_nowrap()
-                      .text_size(12)
+                      .text_size(typeSize.small)
                       .line_height("16px")
                       .text_color(i === now ? t.foreground : t.muted)
                       .child(i === now ? "Now" : hourOf(hour)),
@@ -687,7 +691,7 @@ export class TodayFront {
     return v_flex()
       .items_start()
       .child(named(t, name))
-      .child(div().pt(8).text_size(17).line_height(1.45).text_color(t.foreground).child(set(first.says)))
+      .child(div().pt(8).text_size(typeSize.intro).line_height(1.45).text_color(t.foreground).child(set(first.says)))
       .children(
         first.link
           ? [
@@ -732,7 +736,7 @@ export class TodayFront {
                 .flex_1()
                 .min_w(0)
                 .gap(10)
-                .text_size(15)
+                .text_size(typeSize.summary)
                 .line_height("24px")
                 .child(div().min_w(0).truncate().text_color(t.foreground).child(set(one.title)))
                 .children(
@@ -778,7 +782,7 @@ export class TodayFront {
       .gap(6)
       .children(
         items.map(({ says, link }, i) => {
-          const el = div().text_size(15).line_height(1.5).text_color(t.foreground),
+          const el = div().text_size(typeSize.summary).line_height(1.5).text_color(t.foreground),
             key = `front-line-${id}-${i}`;
           return (
             link
@@ -828,10 +832,10 @@ export class TodayFront {
                 div()
                   .flex_1()
                   .min_w(0)
-                  .text_size(15)
+                  .text_size(typeSize.summary)
                   .line_height(1.5)
                   .text_color(t.foreground)
-                  .child(set(within(title, 15, column, 2))),
+                  .child(set(within(title, typeSize.summary, column, 2))),
               );
           }),
         ),
@@ -880,7 +884,7 @@ export class TodayFront {
               .map(lights(t, "front-before"))
               .on_click((_e, cx) => openDay(day, cx))
               .child(named(t, isLast ? "Yesterday" : longDay(then.getTime())))
-              .child(titled(div(), 22).text_color(t.foreground).child(set(title))),
+              .child(titled(div(), typeSize.heading).text_color(t.foreground).child(set(title))),
           ),
       );
   }

@@ -6,7 +6,7 @@ import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { CARD_SIDE, CardParts, HoverCards, tooLong } from "./hover-card.js";
 import { askLine, asksColumn } from "./inbox-cards.js";
-import { TEXT, lookOf } from "./look.js";
+import { TEXT, lookOf, textStyle } from "./look.js";
 import { menuKeys } from "./menu.js";
 import { NEXT, NO_FILL, lit } from "./motion.js";
 import { pastes } from "./paste.js";
@@ -58,7 +58,7 @@ export class TabAsks {
     const { faint, line, box } = lookOf(t),
       column = asksColumn(rows.map(({ ask }) => ask)),
       corner = box - REACH + 1,
-      title = heading ? div().font_semibold().child(pretty(heading)) : null;
+      title = heading ? div().map(textStyle.title).child(pretty(heading)) : null;
     const words = (_part, words, color = t.foreground) => div().text_color(color).child(pretty(words));
     // Each row's fill keeps its own room over its words, so the first is nearly at the heading.
     return new CardParts({

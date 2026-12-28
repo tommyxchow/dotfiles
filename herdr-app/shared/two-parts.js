@@ -13,7 +13,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { appIcon } from "./app-icon.js";
 import { clock, dayAt, daysAgo } from "./format.js";
 import { textPx } from "./lines.js";
-import { ICON, TEXT, lookOf } from "./look.js";
+import { ICON, TEXT, lookOf, textStyle } from "./look.js";
 import { pretty } from "./pretty.js";
 import { NAME_GAP } from "./session-line.js";
 import { tipOn } from "./tip.js";
@@ -134,7 +134,7 @@ export function speaker(t, id, line, { room, out = 0 }) {
             .id(`${id}-name`)
             .min_w(0)
             .truncate()
-            .font_medium()
+            .map(textStyle.label)
             .text_color(t.muted)
             .map(tipOn(t, `${id}-name`, name, { cut: TEXT }))
             .child(name),
@@ -153,5 +153,5 @@ export const yours = (t, did) =>
     .flex_none()
     .whitespace_nowrap()
     .text_color(t.dim)
-    .child(div().font_medium().text_color(t.muted).child("You"))
+    .child(div().map(textStyle.label).text_color(t.muted).child("You"))
     .child(`\u00a0${did}\u00a0\u00a0`);

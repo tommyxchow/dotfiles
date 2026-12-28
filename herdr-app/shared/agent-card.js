@@ -14,7 +14,7 @@ import { kindIcon } from "./activity-view.js";
 import { lineCounts } from "./figures.js";
 import { CODE_TEXT, codeWords } from "./code-font.js";
 import { CARD_ROOM, CardParts, tooLong } from "./hover-card.js";
-import { ICON, LINE_HIGH, LINE_TALL, TEXT } from "./look.js";
+import { ICON, LINE_HIGH, LINE_TALL, TEXT, typeSize, textStyle } from "./look.js";
 import { forChat } from "./for-chat.js";
 import { fullBar } from "./full-bar.js";
 import { called, toldAs } from "./hq.js";
@@ -40,7 +40,7 @@ import { besides, dressedAs, namesOf } from "./who.js";
 export const LINE = LINE_HIGH;
 const GAP = 8,
   FOOT_GAP = 4, // Between its lines of facts, as between those of what it used (spent.js), so they read as one group.
-  LEAD = 14;
+  LEAD = typeSize.lead;
 // Icons stand in a column of their own, on every card, and all its words start past it. One with no icon at its top has none.
 export const COLUMN = ICON + GAP;
 const past = (el, column) => (column ? div().pl(column).child(el) : el);
@@ -157,7 +157,7 @@ export function cardHead(
                   div()
                     .min_w(0)
                     .max_w_full()
-                    .map((e) => (goal && !isTurned ? taskWords(t, e, { under: true }) : e.font_semibold()))
+                    .map((e) => (goal && !isTurned ? taskWords(t, e, { under: true }) : e.map(textStyle.title)))
                     .child(words("name", lead, goal && !isTurned ? t.muted : null)),
                 )
                 .when(Boolean(beside), (el) =>
@@ -177,13 +177,7 @@ export function cardHead(
         ),
     )
     .when(Boolean(under), (el) =>
-      el.child(
-        div()
-          .pl(column)
-          .text_size(LEAD)
-          .when(!isTurned, (el) => el.font_semibold())
-          .child(words("goal", under)),
-      ),
+      el.child(div().pl(column).text_size(LEAD).when(!isTurned, textStyle.title).child(words("goal", under))),
     )
     .when(Boolean(when), (el) =>
       el.child(

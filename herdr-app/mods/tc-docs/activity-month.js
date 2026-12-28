@@ -17,7 +17,7 @@ import { CardParts } from "./shared/hover-card.js";
 import { figures } from "./shared/figures.js";
 import { longDay } from "./shared/format.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { TEXT, lookOf, mix } from "./shared/look.js";
+import { TEXT, lookOf, mix, typeSize, textStyle } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { pretty } from "./shared/pretty.js";
 import { EVERYDAY } from "./shared/lanes.js";
@@ -29,7 +29,7 @@ import { strengths } from "./home-grid.js";
 import { countsOf } from "./activity-week.js";
 import { byDay, digestOf, monthStart, togetherOf, weeksIn } from "./month-days.js";
 
-const SMALL = 12;
+const SMALL = typeSize.small;
 export const MONTH_MOST = 1720; // Past this a day's few words are one long line.
 const CELL_LEAST = 92,
   CELL_MOST = 176,
@@ -384,11 +384,11 @@ export class Month {
                         .rounded_full()
                         .bg(t.foreground)
                         .text_color(t.background)
-                        .font_semibold()
+                        .map(textStyle.emphasis)
                     : el
                         .items_center()
                         .text_color(known && !out ? t.foreground : t.dim)
-                        .when(known, (el) => el.font_semibold()),
+                        .when(known, textStyle.emphasis),
                 )
                 .child(number),
             )
@@ -429,7 +429,7 @@ export class Month {
 function dayCard(t, { at, says, things = [], shipped, wrong }) {
   const counts = countsOf({ shipped, wrong });
   return new CardParts({
-    top: div().font_semibold().text_color(t.foreground).child(longDay(at)),
+    top: div().map(textStyle.emphasis).text_color(t.foreground).child(longDay(at)),
     body: [says, ...things].filter(Boolean).map((words, i) =>
       div()
         .text_color(i ? t.muted : t.foreground)

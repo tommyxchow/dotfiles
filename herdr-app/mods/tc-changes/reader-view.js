@@ -51,7 +51,18 @@ import { statusColor } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
 import { codeWords, codeWordsPx } from "./shared/code-font.js";
 import { floatBar, floatCorner, floatSteps } from "./shared/float-bar.js";
-import { TEXT, ROW, ICON, UI_FONT, lookOf, shortCorner } from "./shared/look.js";
+import {
+  TEXT,
+  ROW,
+  ICON,
+  UI_FONT,
+  lookOf,
+  shortCorner,
+  typeSize,
+  textStyle,
+  titleLine,
+  readingLine,
+} from "./shared/look.js";
 import { bar, block, fainter } from "./shared/skeleton.js";
 import { foldArrow, gapArrow, lights, putOut } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
@@ -1405,8 +1416,12 @@ export class Reader {
     if (kind === "old")
       return box()
         .pt(9)
-        .map((e) => (["code", "table", "front"].includes(item.like) ? e.text_size(14) : e.text_size(16).map(reading)))
-        .line_height(1.6)
+        .map((e) =>
+          ["code", "table", "front"].includes(item.like)
+            ? e.text_size(typeSize.lead)
+            : e.text_size(typeSize.body).map(reading),
+        )
+        .line_height(readingLine)
         .text_color(t.dim)
         .child(
           div()
@@ -1465,14 +1480,14 @@ export class Reader {
       .pl(left)
       .w(left + column)
       .child(div().h(32))
-      .child(bar(t, title ? drawnPx(title, size) : Math.min(column * 0.6, 340), size, Math.round(size * 1.15)))
+      .child(bar(t, title ? drawnPx(title, size) : Math.min(column * 0.6, 340), size, Math.round(size * titleLine)))
       .child(div().h(8))
       .child(bar(t, source ? drawnPx(source, TEXT) : Math.min(column * 0.5, 270), TEXT, Math.round(TEXT * 1.5)))
       .child(div().h(38))
       .child(
         h_flex()
           .justify_between()
-          .child(bar(t, 58, 18, 26))
+          .child(bar(t, 58, typeSize.subheading, 26))
           .child(bar(t, 60, TEXT, 26)),
       )
       .child(div().h(4))
@@ -1518,7 +1533,9 @@ export class Reader {
       .w(column)
       .pt(32)
       .pb(12)
-      .child(div().text_size(titleSize(column)).line_height(1.15).font_semibold().map(titled).child(pretty(title)))
+      .child(
+        div().text_size(titleSize(column)).line_height(titleLine).map(textStyle.title).map(titled).child(pretty(title)),
+      )
       .child(
         h_flex()
           .pt(8)
@@ -1579,7 +1596,7 @@ export class Reader {
               .items_center()
               .when(body, (e) => e.text_color(t.dim).child(foldArrow(t, `arrow-${key}`, open))),
           )
-          .child(div().flex_1().min_w(0).text_size(16).line_height("24px").child(pretty(commit.title)))
+          .child(div().flex_1().min_w(0).text_size(typeSize.body).line_height("24px").child(pretty(commit.title)))
           .when(Boolean(commit.area) && column >= NARROW, (e) =>
             e.child(
               div()
@@ -1649,7 +1666,7 @@ export class Reader {
     const label = `${this.panel.limited ? "First " : ""}${count(files.length, "file", "files")}`,
       notes = [!all && "Biggest first", viewed > 0 && `${thousands(viewed)} viewed`].filter(Boolean);
     const roomy = () =>
-      textPx(label, 18) * 1.06 +
+      textPx(label, typeSize.subheading) * 1.06 +
         notes.reduce((px, note) => px + textPx(note, TEXT) + 10, 0) +
         slots.add +
         slots.del +
@@ -1670,10 +1687,11 @@ export class Reader {
           .mb(4)
           .gap(10)
           .items_center()
-          .child(div().text_size(18).font_semibold().child(label))
+          .child(div().text_size(typeSize.subheading).map(textStyle.section).child(label))
           .children(notes.map((note) => div().flex_none().text_size(TEXT).text_color(t.dim).child(note)))
-          .when(switches && textPx(label, 18) * 1.06 + slots.add + slots.del + modePx + 40 <= column, (e) =>
-            e.child(this.counts(total, t)),
+          .when(
+            switches && textPx(label, typeSize.subheading) * 1.06 + slots.add + slots.del + modePx + 40 <= column,
+            (e) => e.child(this.counts(total, t)),
           )
           .child(div().flex_1())
           .child(switches ? modeSwitch(this, t) : this.counts(total, t, slots)),
@@ -1725,7 +1743,7 @@ export class Reader {
                 .truncate()
                 .text_ellipsis_middle()
                 .text_size(TEXT)
-                .font_medium()
+                .map(textStyle.name)
                 .child(name),
             )
             .when(narrow && fits(file, note), (e) =>
@@ -1818,7 +1836,7 @@ export class Reader {
               .overflow_hidden()
               .map(tipOn(t, `band-${path}`, (file.oldPath || !whole) && pathTip(path, file.oldPath)))
               .map(offersCopy("Copy path", path))
-              .child(div().min_w(0).truncate().text_ellipsis_middle().map(inCode).font_semibold().child(name))
+              .child(div().min_w(0).truncate().text_ellipsis_middle().map(inCode).map(textStyle.emphasis).child(name))
               .when(!small && Boolean(folder) && codeWordsPx(said) <= folderRoom, (e) =>
                 e.child(
                   div()
@@ -1895,8 +1913,8 @@ export class Reader {
     const words = div()
       .map(reading)
       .pt(6)
-      .text_size(16)
-      .line_height(1.6)
+      .text_size(typeSize.body)
+      .line_height(readingLine)
       .text_color(t.dim)
       .child(this.oldWords(item, t));
     if (isShort(item)) return div().w(column).pt(3).pb(9).child(words);
@@ -2096,7 +2114,7 @@ export class Reader {
               .items_center()
               .rounded(corner)
               .cursor_pointer()
-              .font_medium()
+              .map(textStyle.label)
               .map(lights(t, "viewed-next", { radius: corner }))
               .on_click((_e, cx) => this.viewedNext(cx))
               .child(next)

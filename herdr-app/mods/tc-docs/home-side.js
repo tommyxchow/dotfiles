@@ -5,7 +5,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { thousands } from "./shared/format.js";
 import { figures } from "./shared/figures.js";
 import { CardParts } from "./shared/hover-card.js";
-import { TEXT } from "./shared/look.js";
+import { TEXT, textStyle } from "./shared/look.js";
 import { NO_FILL } from "./shared/motion.js";
 import { pretty } from "./shared/pretty.js";
 import { WEEKS, cardOf, countOf, shadesOf, weeksOf } from "./home-grid.js";
@@ -45,7 +45,7 @@ const column = (t, view, days, at, wide, fill) =>
 const dayCard = (t, { title, says, rows }) =>
   new CardParts({
     top: v_flex()
-      .child(div().font_semibold().child(title))
+      .child(div().map(textStyle.section).child(title))
       .child(div().text_color(t.muted).child(pretty(says))),
     body: [
       rows.length > 0 &&

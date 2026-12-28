@@ -6,7 +6,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, run, window } from "herdr";
 import { iconButton, textButton } from "./shared/buttons.js";
 import { onCard } from "./shared/edges.js";
-import { ICON, TEXT, WORDS_TALL, lookOf, raised } from "./shared/look.js";
+import { ICON, TEXT, WORDS_TALL, lookOf, raised, textStyle } from "./shared/look.js";
 import { FAILED, NO_FILL, lights, pop } from "./shared/motion.js";
 import {
   CARD_SHADE,
@@ -131,7 +131,7 @@ export class NoticeCard {
           .min_w(0)
           .py(5)
           .gap(2)
-          .child(div().font_medium().child(pretty(title)))
+          .child(div().map(textStyle.label).child(pretty(title)))
           .when(Boolean(body), (el) =>
             el.child(
               div()

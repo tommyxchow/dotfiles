@@ -5,9 +5,9 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { isTwice, shortButton } from "./buttons.js";
 import { capital, shownLetter } from "./decision.js";
-import { count } from "./format.js";
+import { thousands } from "./format.js";
 import { textPx } from "./lines.js";
-import { ICON, TEXT, lookOf } from "./look.js";
+import { ICON, TEXT, lookOf, textStyle } from "./look.js";
 import { foldArrow, lights, swap } from "./motion.js";
 import { WORKING, changeSays, isFinal, workSays } from "./picked.js";
 import { tipOn } from "./tip.js";
@@ -27,7 +27,7 @@ export const MANY = "picks-on",
 const isOver = ({ state }) => state === "done" || state === "none";
 // Those that finish while the pointer is on the list stay under the line they were in.
 const manySays = (many) =>
-  `${count(many.count, "pick")} ${isOver(many) ? "settled" : many.key === MANY ? "being worked on" : "waiting their turn"}`;
+  `${many.count === 1 ? "pick" : "picks"} ${isOver(many) ? "settled" : many.key === MANY ? "being worked on" : "waiting their turn"}`;
 
 // Plain, so Home can have it from the Inbox: `from` is one of picksNow's, `who` whose work it is as it's called, or null, and `can` whether
 // anybody is there to hear a change.
@@ -107,17 +107,23 @@ function workMark(t, id, pick, isDrawn) {
 
 // `at` is how the list around it is laid out: `lead` how wide the place of its mark is, `gap` what's after that, `room` what its words
 // have, `size` and `high` their lines, `px` what's beside it, and `over` the keys of those whose ring the list draws. `presses` are { doc(cx), change(cx) }.
-export function pickRow(t, pick, { lead, gap = 6, room, size = TEXT, high, px = 8, over = [] }, presses) {
+export function pickRow(
+  t,
+  pick,
+  { lead, inset = 0, gap = 6, room, size = TEXT, high, px = 8, pad = 6, beside = false, over = [] },
+  presses,
+) {
   const name = `pick-${pick.row}`,
     saysPx = pick.says ? textPx(`\u00a0· ${pick.says}`, size) : 0,
     // Your pick has at least half, and what the work says gets the rest.
-    left = room - (pick.did ? yoursPx(pick.did, size) : 0), // An Inbox from before an update says no more than your words.
+    left = (beside ? room / 2 : room) - (pick.did ? yoursPx(pick.did, size) : 0), // An Inbox from before an update says no more than your words.
     most = Math.max(left - textPx(pick.words, size), left / 2);
   const line = (words) => div().min_w(0).truncate().line_height(`${high}px`).text_size(size).child(words);
   return h_flex()
     .id(name)
     .px(px)
-    .py(6)
+    .py(pad)
+    .when(beside, (el) => el.h(high + 2 * pad))
     .gap(gap)
     .flex_none()
     .items_start()
@@ -136,17 +142,19 @@ export function pickRow(t, pick, { lead, gap = 6, room, size = TEXT, high, px = 
     .child(
       h_flex()
         .w(lead)
+        .pl(inset)
         .h(high)
         .flex_none()
         .items_center()
         .child(workMark(t, name, pick, over.includes(pickKey(pick)))),
     )
     .child(
-      v_flex()
+      (beside ? h_flex().items_center().gap(12) : v_flex())
         .flex_1()
         .min_w(0)
         .child(
           h_flex()
+            .when(beside, (el) => el.flex_1().min_w(0))
             .gap(8)
             .items_center()
             .child(
@@ -172,7 +180,7 @@ export function pickRow(t, pick, { lead, gap = 6, room, size = TEXT, high, px = 
         .child(
           h_flex()
             .h(high)
-            .mt(2)
+            .map((el) => (beside ? el.max_w(room / 2).min_w(0) : el.mt(2)))
             .children(pick.did ? [yours(t, pick.did).text_size(size).line_height(`${high}px`)] : [])
             .child(
               line(pick.words)
@@ -194,10 +202,19 @@ export function pickRow(t, pick, { lead, gap = 6, room, size = TEXT, high, px = 
 }
 
 // Its arrow is on the left, as on every line that folds, and how it stands at its end, open too, so nothing but the arrow moves.
-export const manyRow = (t, many, open, { lead, gap = 6, size = TEXT, high, px = 8, over = [] }, press) =>
-  h_flex()
+export function manyRow(
+  t,
+  many,
+  open,
+  { lead, gap = 6, size = TEXT, high, px = 8, pad = 6, over = [], heading = false },
+  press,
+) {
+  // Only in the sidebar is this a section heading. Its leading number stays regular.
+  const number = `${thousands(many.count)} `,
+    words = manySays(many);
+  return h_flex()
     .id(many.key)
-    .h(high + 12)
+    .h(high + 2 * pad)
     .px(px)
     .gap(gap)
     .flex_none()
@@ -214,5 +231,18 @@ export const manyRow = (t, many, open, { lead, gap = 6, size = TEXT, high, px = 
         .flex_none()
         .child(foldArrow(t, `${many.key}-arrow`, open)),
     )
-    .child(div().flex_1().min_w(0).truncate().child(manySays(many)))
+    .child(
+      heading
+        ? h_flex()
+            .flex_1()
+            .min_w(0)
+            .child(div().flex_none().child(number))
+            .child(div().min_w(0).truncate().map(textStyle.section).child(words))
+        : div()
+            .flex_1()
+            .min_w(0)
+            .truncate()
+            .child(number + words),
+    )
     .child(workMark(t, many.key, many, over.includes(many.key)));
+}
