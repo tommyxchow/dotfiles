@@ -59,8 +59,11 @@ export function imageCopier(name, keeps = () => [], video = null) {
   const empty = async () => {
     await fs.mkdir(dir(), { recursive: true });
     const kept = new Set(keeps().map((path) => path.split("/").at(-1)));
-    for (const old of await fs.readdir(dir()))
-      if (!jobs.has(old) && !kept.has(old)) await fs.unlink(`${dir()}/${old}`).catch(() => {});
+    // A private window may write here and not list it, which Herdr throws at once. Old copies left lying are no reason to show no picture.
+    try {
+      for (const old of await fs.readdir(dir()))
+        if (!jobs.has(old) && !kept.has(old)) await fs.unlink(`${dir()}/${old}`).catch(() => {});
+    } catch {}
   };
   // The name carries a sample of the file, so a redrawn picture gets a new name.
   const put = async (path, bytes, ext, sleep) => {
