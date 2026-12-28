@@ -17,3 +17,13 @@ const leftOf = (end) => {
 };
 export const hushed = () => leftOf(until);
 export const sliding = () => leftOf(all.until) > 0;
+// The same while you scroll a long page in any mod: each step has Herdr lay all of that out, and there's no time left in it for more. A notch of a
+// wheel comes up to a fifth of a second after the one before.
+const SCROLLS = 250;
+export const scrolls = () => {
+  all.scrolledAt = Date.now();
+};
+export const scrolling = () => {
+  const since = Date.now() - (all.scrolledAt ?? 0);
+  return since >= 0 && since < SCROLLS;
+};

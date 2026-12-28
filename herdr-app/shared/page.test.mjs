@@ -191,6 +191,42 @@ test("a scroll draws again only as what was left out comes near, and never the w
   }
 });
 
+// Herdr draws us in the same frame as a step of the wheel, and lays out all of it each time. So what's drawn past the screen only costs.
+test("while the wheel turns a page draws little past the screen on its way and nothing behind it, and none on screen is ever missing", (t) => {
+  for (const [from, by] of [
+    [2000, 30],
+    [7000, -30],
+  ]) {
+    const p = paged(t, 100);
+    p.at.y = from;
+    p.draw();
+    assert.equal(p.at.drawn.length, 4, "at rest it's half a screen on both sides");
+    const step = (way) => {
+      t.mock.timers.tick(16);
+      p.pieces.wheeled();
+      p.at.y += way;
+      p.pieces.moves(p.at.y);
+      if (p.pieces.near(p.at.y)) p.draw();
+      const [first, last] = [Math.floor(p.at.y / 100), Math.ceil((p.at.y + 200) / 100) - 1];
+      for (let i = first; i <= last; i++) assert.ok(p.at.drawn.includes(i), `piece ${i} is missing at ${p.at.y}`);
+      return p.at.drawn.length;
+    };
+    const drawn = Array.from({ length: 100 }, () => step(by)).slice(10);
+    assert.ok(Math.max(...drawn) <= 4, `${Math.max(...drawn)} pieces`);
+    for (let i = 0; i < 40; i++) step(-by); // Turned back, where nothing was kept.
+    // At rest it has half a screen on both sides again, since a drag of the scroll bar says nothing.
+    p.at.redrawn = 0;
+    for (let i = 0; i < 40; i++) {
+      t.mock.timers.tick(20);
+      p.look();
+      if (p.at.redrawn === 1 && p.at.drawn.length < 5) p.draw();
+    }
+    assert.equal(p.at.redrawn, 1, "once");
+    for (const y of [p.at.y - 90, p.at.y + 290]) assert.ok(p.at.drawn.includes(Math.floor(y / 100)), `${y} is missing`);
+    t.mock.timers.reset();
+  }
+});
+
 test("a page looks again by itself, since a dragged scrollbar says nothing, until another page is up", (t) => {
   const p = paged(t, 30);
   p.draw();

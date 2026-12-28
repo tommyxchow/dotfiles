@@ -38,7 +38,7 @@ import {
 import { OVER, PULSE } from "./skeleton.js";
 import { partOf } from "./stalls.js";
 import { tipOn, tipRoom } from "./tip.js";
-import { hushed } from "./quiet.js";
+import { hushed, scrolling, scrolls } from "./quiet.js";
 
 // Where a full line of docs holds about 81 characters in Allo and 80 in Literata. 45 to 75 is the usual
 // advice for reading at length (Bringhurst), and 80 the most (WCAG 1.4.8), but docs are mostly short
@@ -251,9 +251,18 @@ export function blockBox(block, across) {
 // What a picture shows, from its alt text, for a line under it. None for one that only says its heading
 // or its file's name again, or for a small one like a badge.
 export function captionOf(blocks, index, size) {
+  if (size?.width <= SMALL_IMAGE) return null; // An SVG's size isn't known.
+  if (!captions.has(blocks)) captions.set(blocks, new Map());
+  const its = captions.get(blocks);
+  if (!its.has(index)) its.set(index, captionIn(blocks, index));
+  return its.get(index);
+}
+// Kept, since each draw asks for every picture of a group on the page, and one goes through all of the doc above it.
+const captions = new WeakMap();
+function captionIn(blocks, index) {
   const { alt, src } = blocks[index],
     said = plain(alt ?? "");
-  if (!said || size?.width <= SMALL_IMAGE) return null; // An SVG's size isn't known.
+  if (!said) return null;
   const heading = blocks.slice(0, index).findLast((b) => b.kind === "h2" || b.kind === "h3");
   const known = new Set([...FILLER, ...wordsOf(heading?.text ?? ""), ...wordsOf(src.split(/[\\/]/).at(-1))]);
   return wordsOf(said).every((word) => known.has(word)) ? null : said;
@@ -1162,8 +1171,9 @@ export function drawPiece(
           ),
         );
     // Herdr opens a picture's whole file even where nobody sees it, so only for how tall it is there's an empty box as large.
-    const shows =
-      measuring && path && size
+    const shows = group?.draws // It has a picture of its own.
+      ? null
+      : measuring && path && size
         ? div()
             .w(shown + 2)
             .h(high + 2)
@@ -1480,10 +1490,11 @@ export function topsOf(heights) {
 // ---- drawing only what's near the view
 
 // Herdr lays out all a mod drew again for each step of a scroll, and cuts off a draw at about 50ms. So a page draws
-// what's on screen and half a screen on both sides of it, however long it is, and the rest is one empty space on each
+// what's on screen and half a screen on both sides of it (`room` has less while the wheel turns), however long it is, and the rest is one empty space on each
 // side, as tall as what it stands for. A page nobody has drawn whole yet draws the rest a few at a time while it holds
 // still, once each, since only drawing a piece says how tall it is.
 const AHEAD = 0.5,
+  WHEELED = 0.3,
   ENOUGH = 20,
   LATE = 30,
   GUESS = 40,
@@ -1537,6 +1548,8 @@ export class Pieces {
     this.where = null;
     this.y = null;
     this.movedAt = 0;
+    this.wheeledAt = 0;
+    this.way = 0; // Which way it last went: 1 is down.
     this.of = null;
     this.sent = [];
     this.bottom = null;
@@ -1616,11 +1629,13 @@ export class Pieces {
     for (const view of views.slice(1)) fill(view, view + tall, true);
     keep.forEach(take);
     // Then outward from the screen, the nearest first. One above it with no height yet would push the rest down.
-    for (const room = tall * this.ahead; !covered && (this.ahead === Infinity || motion.spent < enough);) {
+    const [over, under] = this.room(tall);
+    while (!covered && (this.ahead === Infinity || motion.spent < enough)) {
       const below = to < all ? end - y - tall : Infinity,
         above = from > 0 && known(from - 1) ? y - tops[from] : Infinity;
-      if (!(Math.min(below, above) < room)) break; // Written so that a size Herdr hasn't said yet ends it too.
-      if (below <= above) {
+      const down = below < under && !(above < over && above < below);
+      if (!down && !(above < over)) break; // Written so that a size Herdr hasn't said yet ends it too.
+      if (down) {
         take(to);
         end += high(to);
         to++;
@@ -1664,6 +1679,7 @@ export class Pieces {
       known,
       made,
       full,
+      leans: over < tall * this.ahead || under < tall * this.ahead, // Drawn with less than it has at rest.
       up: near - 1,
       down: near,
       news: 0,
@@ -1741,9 +1757,29 @@ export class Pieces {
     const last = this.bottom?.() ?? Infinity,
       ends = y >= last - 1 && (y < from || this.sent.some((top) => top > y));
     if (ends || this.sent.some((top) => Math.abs(top - y) < 2)) return;
-    this.movedAt = Date.now();
+    this.way = Math.sign(y - from);
+    this.scrolled();
     this.sent = [];
     this.strayed?.(y - from);
+  }
+  scrolled() {
+    this.movedAt = Date.now();
+    scrolls();
+  }
+  // By the wheel. Herdr has us draw in the same frame as a step of it, so nothing is ever missing on screen, however little is drawn past it.
+  // A drag of the scroll bar tells us nothing, so that has the usual room again as the wheel rests (`leans`).
+  wheeled() {
+    this.wheeledAt = Date.now();
+    this.scrolled();
+  }
+  // How much to draw above the screen and below it. Herdr lays out all that's drawn at each step, so while the wheel turns it's little, and
+  // nothing on the side it comes from.
+  room(tall) {
+    const room = tall * this.ahead,
+      since = Date.now() - this.wheeledAt;
+    if (!this.way || !(since >= 0 && since < RESTS)) return [room, room];
+    const front = Math.min(room, tall * WHEELED);
+    return this.way > 0 ? [0, front] : [front, 0];
   }
   moving() {
     const since = Date.now() - this.movedAt;
@@ -1785,12 +1821,14 @@ export class Pieces {
   near(y) {
     if (!this.span) return false;
     // What was drawn can have come out shorter since, which brings up what's under it.
-    const { from, to, all, tall, now, rest } = this.span,
+    const { from, to, all, tall, now, rest, leans } = this.span,
       tops = now(),
-      shows = (room) => (from > 0 && tops[from] > y - room) || (to < all && tops[to] < y + tall + room);
+      [over, under] = this.room(tall),
+      shows = (part) => (from > 0 && tops[from] > y - over * part) || (to < all && tops[to] < y + tall + under * part);
     return (
       shows(0) ||
-      (Math.abs(y - this.span.y) > tall / 8 && shows((tall * this.ahead) / 2)) ||
+      (Math.abs(y - this.span.y) > tall / 8 && shows(0.5)) ||
+      (leans && !scrolling() && !this.moving() && shows(1)) || // Once, as the wheel rests: a drag of the scroll bar may be next.
       (rest && this.rests() && (this.apart ? this.learned() : true))
     );
   }

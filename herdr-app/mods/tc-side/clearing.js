@@ -9,11 +9,12 @@
 // one that ends up past the 256MB there are would never come, and then every panel fails (fresh-engine.js).
 
 import { isTyping } from "./shared/keep-typing.js";
+import { scrolling } from "./shared/quiet.js";
 import { counts, job } from "./shared/stalls.js";
 
 const MB = 1 << 20,
   ALL = 256, // MB, what Herdr gives the engine.
-  // How many MB of rubbish there may be once the pointer rests and nobody types, and at the latest. Draws leave 8 to 18 a minute.
+  // How many MB of rubbish there may be once the pointer rests and nobody types or scrolls, and at the latest. Draws leave 8 to 18 a minute.
   RESTS = 8,
   LATEST = 24, // At 12 each took as long (118ms against 88, 12/26) and there were twice as many.
   OWN = 1.45, // Never past this much of what was left the last time, since at 1.5 the engine does it by itself.
@@ -75,7 +76,7 @@ function clear() {
 // Called from a timer, so never in a draw.
 export function clearBetween(types = isTyping) {
   const at = JSON.stringify(globalThis.window?.mouse_position?.() ?? null),
-    rests = at === all.pointer && !types();
+    rests = at === all.pointer && !types() && !scrolling(); // The wheel leaves the pointer where it is.
   all.pointer = at;
   if (all.over || globalThis.tcEngine?.held.length) return; // Or it's being filled up on purpose, for a new one to start.
   // In a new engine, or after one that came by itself, as an install brings, what was left isn't known, so one of ours finds out. At

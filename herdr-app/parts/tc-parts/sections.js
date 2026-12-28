@@ -3298,7 +3298,7 @@ const LIGHT = {
             blocks: docOf("![Before: something needs you](red.svg) ![After: it's settled](green.svg)").blocks,
           },
           // Each sample is a view already, and Herdr stops one that makes more of them as it draws.
-          pairs: Object.assign(new Pairs(none), { views: { part: (t, _key, draw) => draw(t) } }),
+          pairs: Object.assign(new Pairs(none), { views: { prepare: none, part: (t, _key, draw) => draw(t) } }),
           frames: new Pictures(cx, none),
           pictures: WAS_AND_IS,
         }),

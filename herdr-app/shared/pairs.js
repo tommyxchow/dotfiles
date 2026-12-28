@@ -158,6 +158,8 @@ export function divider(key, x, wide, high, dragged, down, moves = (el, _side) =
   ];
 }
 
+// How many views wait for the next pairs to scroll in. One made after it first showed had the whole page drawn again for it.
+const AHEAD = 3;
 export class Pairs {
   // `onPage(press)` runs what changes more than the pair, as if on the page itself (`onView`).
   constructor(onPage) {
@@ -168,6 +170,9 @@ export class Pairs {
       timer: { after: (ms, then) => onPage((cx) => cx.timer.after(ms, then)) },
     };
     this.views = new RowViews();
+    this.views.reserve = AHEAD;
+    this.scrolls = () => false; // Whether the page is being scrolled, from who made it.
+    this.drew = new Map(); // What each drew last: its pictures and how large.
     this.measures = false; // While one is drawn out of sight, only for how tall it is, as groups.js has it.
     this.at = new Map(); // How much of the before shows, from 0 to 1, by its doc and file, so a save leaves it.
     this.presses = new Presses();
@@ -235,7 +240,8 @@ export class Pairs {
     const key = `${doc.key}|${group.first}`,
       [before, after] = group.all,
       both = [before, after].map(picture),
-      { wide, high } = room.shown;
+      { wide, high } = room.shown,
+      now = [wide, high, away, ...both.map(({ path }) => path)].join("|");
     const more = () => (this.share(group) > 0.5 ? before : after),
       rests = () => this.onPage(() => rest(more()));
     // Of the after, only the comments right of the line: one under the before would take a press that nobody sees it for.
@@ -258,6 +264,7 @@ export class Pairs {
       );
     };
     const draw = (t) => {
+      this.drew.set(key, now);
       const share = this.share(group),
         x = Math.round(share * wide),
         dragged = this.drag?.key === keyOf(group),
@@ -315,9 +322,11 @@ export class Pairs {
       });
     };
     const ready = both.every(({ path }) => path);
+    if (ready && !this.measures) this.views.prepare(key);
     return {
       id: key,
       ...room,
+      draws: true,
       stage: () =>
         this.measures
           ? div()
@@ -330,7 +339,11 @@ export class Pairs {
                   .h(high + 2),
                 `came-pair-${key}`,
                 [before, after].every(came),
-              ).child(this.views.part(t, key, draw, div()))
+              ).child(
+                this.views.part(t, key, draw, div(), {
+                  rests: this.scrolls() && this.drew.get(key) === now, // Other pictures, or another size, can't wait.
+                }),
+              )
             : pictureBlock(
                 t,
                 `pair-${key}`,

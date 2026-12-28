@@ -20,10 +20,15 @@ Herdr's limits on a draw, a press and a timer, and who is drawn when something c
   draws, not by how much shows. `Pieces` draws what's on screen and half a screen past it, with one empty space for the rest on each
   side, and measures the rest a few at a time, out of sight, while the page holds still. Docs does that in a view of its own
   (`apart`, `shared/unseen.js`), since measuring in the page's draw drew the whole screen again at each step, and on a full PC each of those was
-  cut off and asked for again (2026-12-28). What it learns waits in `learnt` until the page draws, so nothing goes by new heights and the old
+  cut off and asked for again (2026-12-28). While the wheel turns it draws only 0.3 of a screen past it on its way, and nothing behind: a draw
+  for a step runs in the same frame as that step, so nothing on screen is ever missing. A drag of the scroll bar tells us nothing, so as the
+  wheel rests it draws the half screen on both sides again, once. What it learns waits in `learnt` until the page draws, so nothing goes by new heights and the old
   layout at once, and a part is never in both, or its field has the keyboard twice. On each draw, work out nothing from the whole
   doc: keep what comes from it until it changes, like `tops` in tc-docs. A scroll area only scrolls to
   its own children, so a page scrolls to an unseen first child, whose number never changes.
+- **What can wait does, while you scroll** (`scrolling()` in `shared/quiet.js`, for all panels). Before-and-after pictures are views of their own, and
+  drawing one again after a step has Herdr lay the page out twice, so they rest (`rests` in `RowViews.part`), as do clearing memory and lists that
+  take turns. On a full PC that halved how long a long doc stood still (2026-12-28).
 - **Ask for a long list of files a hundred at a time**, through `shared/at-most.js`. Herdr refuses the 1025th thing all our panels wait for together, whichever asks, and a reload counts the old copy's until the new one has started. A wait that never ends counts for good, so a load that has to stop throws, and never waits on a promise nobody settles. `stress.mjs --installs` counts them, and `shared/fresh-engine.js` starts afresh with under 300 left. A timer's step is cut off at 500ms, so work it does for every doc looks things up in a map, and passes `TIMER` to `oneRead`.
 - A long list whose rows light up or open cards draws each row as a view of its own, through `RowViews` (`shared/row-views.js`). A hover then draws one row, about 1ms, where the sidebar's whole list took 28ms and got cut off at Herdr's 50ms on a busy computer. In such a row, `cx.notify()` draws that row alone, so a press that changes the rest of the list runs through `onView` from the same file, which also draws what that press puts off, like a fold's end or a file it reads.
 

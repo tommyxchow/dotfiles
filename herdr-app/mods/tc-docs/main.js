@@ -1012,6 +1012,7 @@ export default class Docs extends View {
       this.arrivesUntil = 0; // When the page that's coming in is there.
       this.groups = new Groups();
       this.pairs = this.groups.pairs = new Pairs(onView(cx));
+      this.pairs.scrolls = () => this.pieces.moving();
       this.unseen = null; // What the view that measures a doc's parts draws them with, from the page's last draw.
       this.aside = { of: null, parts: [] }; // What the view that measures drew last.
       this.measurer = this.spare = null;
@@ -9951,7 +9952,7 @@ export default class Docs extends View {
                 this.letGo();
                 this.arriving = null;
                 this.glide.stop();
-                this.pieces.movedAt = Date.now();
+                this.pieces.wheeled();
                 this.followScroll(cx);
               })
               .children(down(this.scrolls.get(doc.key), anchor && scrollAnchor(anchor)))

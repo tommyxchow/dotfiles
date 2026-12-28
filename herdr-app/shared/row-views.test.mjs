@@ -648,6 +648,93 @@ test("a part with no news of its own waits until the page is quiet, however ofte
   assert.ok(waited > 1000 && waited < 2500, `${waited} ms while the page draws all the time`);
 });
 
+test("a part that rests while the page scrolls is drawn again once, as that's over, and a pressed one at once", () => {
+  const it = list([]),
+    { views } = it,
+    drawn = (rests) => {
+      it.told.length = 0;
+      views.drawing(it.cx, () => {
+        const t = Object.assign(Object.create(theme()), it.motion.on(theme(), it.cx));
+        const { turn } = it;
+        return views.part(t, "a", () => div().child(`now ${turn}`), div(), { rests });
+      });
+      it.pass(0);
+      return seen();
+    },
+    seen = () => {
+      const told = it.told.splice(0);
+      if (told.includes("a")) text(views.views.get("a").entity);
+      return told.join("");
+    };
+  drawn(false);
+  text(views.views.get("a").entity);
+  assert.equal(drawn(false), "a", "at rest it's drawn with the page");
+  for (it.turn = 1; it.turn < 8; it.turn++) {
+    assert.equal(drawn(true), "");
+    it.pass(50);
+    assert.equal(seen(), "");
+  }
+  it.pass(400);
+  assert.equal(seen(), "a");
+  assert.equal(text(views.views.get("a").entity), "now 7", "with what the page had last");
+  it.pass(3000);
+  assert.equal(seen(), "", "and once");
+  views.pressed.add("a");
+  assert.equal(drawn(true), "a");
+});
+
+// A before and an after, one over the other, is a part that rests while its page scrolls (pairs.js).
+for (const what of ["another in its place after a save", "a new size, whose first draw was cut off"])
+  test(`a pair that rests is drawn at once with ${what}`, async () => {
+    const { Pairs } = await loadMod("../shared/pairs.js"),
+      it = list([]),
+      pairs = new Pairs(() => {}),
+      size = { width: 1600, height: 800 };
+    let src = "old",
+      wide = 400,
+      scrolls = false;
+    pairs.scrolls = () => scrolls;
+    const drawn = (isCut = false) => {
+      it.told.length = 0;
+      const draw = () =>
+        pairs.views.drawing(it.cx, () => {
+          pairs
+            .parts(Object.assign(Object.create(theme()), it.motion.on(theme(), it.cx)), {
+              doc: { key: "d", blocks: [{ src: `${src}-a.png` }, { src: `${src}-b.png` }] },
+              group: { first: 0, all: [0, 1], names: new Map([[0, `d|0|${src}`]]), sides: ["Before", "After"] },
+              column: 700,
+              room: { wide: wide + 2, out: 0, high: 202, shown: { wide, high: 200 } },
+              picture: (i) => ({ path: `${src}-${i}.png`, size }),
+              came: () => true,
+              away: false,
+              framed: (_t, el) => el,
+              pinned: (_t, el) => el,
+              words: () => ({}),
+            })
+            .stage();
+          if (isCut) throw new Error("cut off");
+        });
+      if (isCut) assert.throws(draw, /cut off/);
+      else draw();
+      it.pass(0);
+      const told = it.told.length;
+      if (told) text(pairs.views.views.get("d|0").entity);
+      return told;
+    };
+    drawn();
+    text(pairs.views.views.get("d|0").entity);
+    drawn();
+    scrolls = true;
+    assert.equal(drawn(), 0, "it rests");
+    if (what.startsWith("another")) src = "new";
+    else {
+      wide = 200;
+      drawn(true);
+    }
+    assert.equal(drawn(), 1);
+    assert.equal(drawn(), 0, "and rests again");
+  });
+
 test("only a part that says its news waits, and one you pressed has its turn though the first draw had no time for it", () => {
   const it = list(["a", "b"]),
     { views } = it;

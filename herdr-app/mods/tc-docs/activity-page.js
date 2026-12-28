@@ -1364,7 +1364,7 @@ export class ActivityPage {
             this.points(false, cx);
             this.glide.stop();
             this.anchor = this.aim = this.pinned = null;
-            this.pieces.movedAt = Date.now();
+            this.pieces.wheeled();
             if (this.pieces.near(scroll.offset().y)) cx.notify();
           })
           .children(this.log.ready || anchor ? down(scroll, anchor && scrollAnchor(anchor)) : [])

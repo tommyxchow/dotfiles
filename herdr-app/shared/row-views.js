@@ -225,10 +225,11 @@ export class RowViews {
 
   // Any other part of the view as one of its own, in `box`, which says where it is: a scroll bar or a menu's button, beside a
   // mark that turns (docs/mods.md, "What a drawing costs"), or what follows the pointer. `look` is as a row's. In its own view
-  // `draw(t, cx)` has the view's `cx` too, and with `alone` it's only ever drawn there, as a row is.
-  part(t, id, draw, box, { look = null, alone = false } = {}) {
+  // `draw(t, cx)` has the view's `cx` too, and with `alone` it's only ever drawn there, as a row is. While the page scrolls, `rests` leaves it as it
+  // is until that's over: drawn again after each step, it had Herdr lay the page out twice for one (2026-12-28).
+  part(t, id, draw, box, { look = null, alone = false, rests = false } = {}) {
     if (checking()) return box.child(draw(t));
-    this.now.set(id, { draw, list: t, look: look === null ? null : `${this.colors}\n${look}` });
+    this.now.set(id, { draw, list: t, look: look === null ? null : `${this.colors}\n${look}`, rests });
     const own = this.first(id)?.entity;
     return own || !alone ? box.child(own ?? draw(t)) : box;
   }
@@ -310,6 +311,7 @@ export class RowViews {
 
   // Whether one that isn't as it was can wait until the page is quiet. Asked before it's told.
   canRest(own, now) {
+    if (now.rests) return !own.old && !this.at.has(own.id);
     return (
       this.as !== null &&
       !this.asNew &&

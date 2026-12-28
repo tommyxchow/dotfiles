@@ -103,6 +103,7 @@ async function open(
     bind_keys() {},
     notify(entity) {
       if (inside.has(entity)) inside.get(entity).dirty = true;
+      else if (entity) page.parts++; // It draws alone, and the page keeps what it has.
       else dirty = true;
     },
     stop_propagation() {},
@@ -192,6 +193,7 @@ async function open(
     docs,
     cx,
     draws: 0,
+    parts: 0, // How often a view in the page was told to draw.
     took: [], // How long each draw had taken when it was done.
     async frame() {
       clock += FRAME;
@@ -560,13 +562,17 @@ const compared = (piece) =>
   `# Compared\n\n${Array.from({ length: 165 }, (_, i) => `${i % 8 ? "" : `## Part ${i}\n\n`}Line ${i} says what changed.\n\n${piece(i)}\n\nAnd line ${i} why.`).join("\n\n")}\n`;
 const PICTURE = (i) => `![What ${i} looks like](pictures/${i}.png)`,
   TABLE = (i) => `| Thing ${i} | Cost |\n| --- | --- |\n| A bench | ${i} |`;
-// Set wide, with nothing of the page before it, since a page starts with that one's docs, heights and place.
-async function openWide(text, { size, piece = null, ...laid } = {}) {
+// A page starts with the docs, heights, pictures and place of the one before it, so this lets go of those.
+async function forget() {
   const { holdDocs } = await import("./store.js"); // The one every page here shares, which loadMod would give a copy of.
   holdDocs();
   for (const copy of globalThis[Symbol.for("tc-docs.copies")]) copy.letGo();
   holdDocs();
   globalThis.tcKept?.facts.clear();
+}
+// Set wide, with nothing of the page before it.
+async function openWide(text, { size, piece = null, ...laid } = {}) {
+  await forget();
   const places = piece
       ? {
           "tc.docs.places": {
@@ -824,8 +830,9 @@ for (const [parts, width, from] of [60, 560, 2000].flatMap((parts) =>
       (most > 1 || (parts === 60 && from !== "the top")) && most * 3 <= 12,
       `${most} parts at once out of sight`,
     );
-    // The page itself catches up now and then, away from the top with a draw where it was and one where it goes, and never for each step.
-    assert.ok(onScreen <= 6 + (2 * frames * FRAME) / 700, `the page was drawn ${onScreen} times in ${frames} frames`);
+    // The page itself catches up now and then, away from the top with a draw where it was and one where it goes, once as the wheel rests, and never
+    // for each step.
+    assert.ok(onScreen <= 7 + (2 * frames * FRAME) / 700, `the page was drawn ${onScreen} times in ${frames} frames`);
     await page.run(40); // What came in with the doc settles.
     const { draws } = page;
     await page.run(200);
@@ -1328,3 +1335,44 @@ test("a doc is measured to its end though Herdr dropped the timers that make the
     "what it had before is let go of",
   );
 });
+
+// A before and an after, one over the other, is a view of its own. Drawn again after each step of a scroll, they had Herdr lay the page out twice.
+for (const view of [800, 2160])
+  test(`a doc of before and after pictures draws none of them again while it's scrolled, ${view} high`, async () => {
+    await forget();
+    const pairs = Array.from(
+        { length: 30 },
+        (_, i) => `![Before: a ${i}](a${i}.png) ![After: b ${i}](b${i}.png)\n\nWhat changed in ${i}.`,
+      ),
+      size = { width: 1600, height: 900 },
+      page = await open(
+        `# Pictures\n\n${pairs.join("\n\n")}\n`,
+        {},
+        { view, high: (i, words) => (i ? (words ? 44 : 420) : 300) },
+      ),
+      { docs, cx } = page,
+      doc = docs.doc();
+    for (const { src } of doc.blocks)
+      if (src) docs.images.set(`${doc.key}|${src}`, { hash: doc.hash, path: `docs-images/${src}`, size });
+    cx.notify();
+    await page.measured();
+    await page.run(40);
+    const steps = 50;
+    Object.assign(page, { draws: 0, parts: 0 });
+    for (let i = 0; i < steps; i++) {
+      page.wheel();
+      page.scroll().y += 60;
+      await page.frame();
+    }
+    assert.ok(page.draws > 5, "it drew what came in");
+    assert.ok(docs.pairs.views.views.size, "each in a view of its own");
+    // Once in two seconds they're drawn all the same, so nothing in them stays old for long.
+    const most = 4 + Math.ceil((steps * FRAME) / 2000) * (2 * Math.ceil(view / 420) + 2);
+    assert.ok(page.parts <= most, `${page.parts} draws of its pairs in ${page.draws} of the page`);
+    page.parts = 0;
+    await page.run(40);
+    assert.ok(page.parts > 0, "and as it's over");
+    Object.assign(page, { draws: 0, parts: 0 });
+    await page.run(60);
+    assert.deepEqual([page.draws, page.parts], [0, 0], "then nothing draws");
+  });

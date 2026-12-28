@@ -96,6 +96,21 @@ test("one that's due waits while you type, as it does for the pointer", (t) => {
   assert.equal(own.look({ waste: 9 }).ours, 1);
 });
 
+test("one that's due waits while you scroll, since the wheel leaves the pointer where it is", (t) => {
+  const own = engine(t, 100),
+    scrolls = (is) => Object.assign(globalThis.tcSlides, { scrolledAt: is ? Date.now() : 0 });
+  t.after(() => scrolls(false));
+  own.look();
+  own.look();
+  scrolls(true);
+  assert.equal(own.look({ waste: 20 }).ours, 0);
+  assert.equal(own.look({ waste: 5 }).ours, 1, "a long scroll doesn't hold it up for good");
+  scrolls(true);
+  assert.equal(own.look({ waste: 9 }).ours, 0);
+  scrolls(false);
+  assert.equal(own.look().ours, 1);
+});
+
 test("when what's in use grows a lot, the engine still clears by itself below what it has", (t) => {
   const own = engine(t, 48);
   own.look();

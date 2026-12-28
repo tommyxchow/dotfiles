@@ -265,6 +265,58 @@ test("while a page slides in news waits, and after it panels still draw one by o
   assert.ok(drew().filter(Boolean).length > 0);
 });
 
+test("while you scroll a page news waits, and not for ever", async (t) => {
+  const { all, pass, shows, drew, news } = await inTurns(t, 3),
+    { scrolls } = await import("./quiet.js"); // The copy that lists.js has.
+  const scroll = async (ms) => {
+    for (let i = 0; i < ms; i += 50) {
+      scrolls();
+      await pass(50);
+    }
+  };
+  await scroll(50);
+  await news("done");
+  await scroll(800);
+  assert.deepEqual(drew(), [0, 0, 0]);
+  await pass(400);
+  assert.ok(drew().some(Boolean), "it comes once that's over");
+  await pass(1000);
+  all.forEach(shows);
+  await pass(1000);
+  drew();
+  await scroll(50);
+  await news("working");
+  await scroll(800);
+  assert.deepEqual(drew(), [0, 0, 0]);
+  await scroll(1600);
+  assert.ok(drew().some(Boolean));
+});
+
+test("news comes to each panel within seconds of a scroll that goes on, though the page you scroll draws all the time", async (t) => {
+  for (const every of [30, 90]) {
+    const { all, pass, drew, news } = await inTurns(t, 5),
+      { scrolls } = await import("./quiet.js"),
+      came = all.map(() => null);
+    const scroll = async (ms) => {
+      for (let i = 0; i < ms; i += 10) {
+        scrolls();
+        if (i % every === 0) Object.assign(globalThis.tcLists, { drewAt: Date.now(), drewBy: "the page you scroll" });
+        await pass(10);
+        drew().forEach((n, j) => n && (came[j] ??= i));
+      }
+    };
+    await scroll(50);
+    came.fill(null);
+    await news("done");
+    await scroll(5000);
+    assert.ok(
+      came.every((ms) => ms !== null && ms < 2500),
+      `drawn every ${every} ms, it came after ${came}`,
+    );
+    t.mock.timers.reset();
+  }
+});
+
 test("news still comes with no row to keep the turns, and when that row goes while some wait", async (t) => {
   const { all, pass, shows, drew, news } = await inTurns(t, 3);
   await news("done");

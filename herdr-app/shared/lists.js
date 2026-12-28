@@ -14,7 +14,7 @@
 
 import { checking, terminals as own } from "herdr";
 import { hasHelp, onlyWaits } from "./jobs.js";
-import { sliding } from "./quiet.js";
+import { scrolling, sliding } from "./quiet.js";
 import { counts } from "./stalls.js";
 
 // `lender` is { list, at, by, facts } of the row that keeps it now, or of whoever does in its place, and `ears` who to wake, held weakly, since Herdr never says that a panel is
@@ -246,7 +246,7 @@ export function follow(motion, cx) {
 // Panels woken by the same news draw one after another: one alone takes about 45ms with what Herdr does for it, two in the same frame 63 and
 // six 70 (2026-12-25), in which nothing you press or type shows. The one you're using draws by itself, and the rest after it. Small ones
 // share a frame, going by their last draw, since each frame costs Herdr about 20ms. One that draws at every frame holds the others up for
-// a while only, and so does a page that slides.
+// a while only, and so does a page that slides or that you scroll.
 // They wait in a line that the row's timer goes through (`lend`), and none waits by itself: what runs when a view is woken is in the turn of
 // the panel that woke it, so a sleep there ends with that one, and never comes back once it has closed.
 export const APART_MS = 60;
@@ -267,10 +267,11 @@ const takesTurn = (motion) => {
   all.takes = motion.took ?? Infinity;
   drewNow(motion);
 };
+const isMoving = () => sliding() || scrolling();
 function lineUp(ear) {
   const line = (all.line ??= new Map());
   if (!within(all.passedAt, STOPPED_MS) || ear.isUnseen()) return ear.goes();
-  if (!line.size && !sliding() && !within(all.drewAt, APART_MS)) {
+  if (!line.size && !isMoving() && !within(all.drewAt, APART_MS)) {
     takesTurn(ear.motion);
     return ear.goes();
   }
@@ -280,11 +281,11 @@ function pass() {
   all.passedAt = Date.now();
   const { line } = all;
   if (!line?.size) return void (all.slidesFrom = null);
-  if (sliding() && within((all.slidesFrom ??= Date.now()), LONGEST_SLIDE_MS)) {
+  if (isMoving() && within((all.slidesFrom ??= Date.now()), LONGEST_SLIDE_MS)) {
     for (const ear of line.keys()) line.set(ear, Date.now()); // From then on they wait as long as ever.
     return;
   }
-  all.slidesFrom = null;
+  if (!isMoving()) all.slidesFrom = null; // One that goes on had its wait. Begun again after each pass, a long scroll kept news away for good.
   let isFirst = true;
   for (const [ear, from] of line) {
     // One that has drawn by now, as each does at a write up to Herdr 0.1.21, has it already.
