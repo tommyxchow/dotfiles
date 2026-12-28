@@ -1139,6 +1139,17 @@ test("with what changed hidden its steps leave the bar and the square stays, in 
   assert.equal(bar(), said);
 });
 
+test("when a change count sits above Send, both end at the right edge", async () => {
+  const { docs, draw, press } = await reread("long.md", LONG, LONGER);
+  docs.width = 420;
+  docs.comments.tick(docs.doc());
+  press("end-love");
+  const lines = kids(find(draw(), `float-${docs.doc().key}-in`));
+  assert.ok(find(lines[0], "changes-words") && find(lines.at(-1), "answers-send"), lines.map(text).join(" | "));
+  assert.ok(style(find(lines[0], "changes-words"), "justify_end"), "change count ends above Send");
+  assert.ok(style(lines.at(-1), "justify_between"), "Send ends the second row");
+});
+
 test("showing or hiding what changed keeps the line being read where it is", async () => {
   const was = ["# Long", "Top.", "We drop this one.", ...Array.from({ length: 12 }, (_, i) => `Line ${i}.`)].join(
       "\n\n",

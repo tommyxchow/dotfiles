@@ -5668,7 +5668,7 @@ export default class Changes extends View {
       .child(
         findSteps(
           t,
-          { typed: Boolean(this.query), at: this.findAt, count, more: limited ? "+" : "" },
+          { typed: Boolean(this.query), at: this.findAt, count, more: limited ? "+" : "", state: this },
           iconButton(
             "find-prev",
             "mods/tc-changes/chevron-up.svg",

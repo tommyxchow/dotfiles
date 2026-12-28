@@ -412,8 +412,10 @@ export class Groups {
       stage,
       // On its words and arrows too, since a press there moves the picture.
       over: (on, cx) => {
-        if (on) this.near = key;
-        else if (this.near === key) this.near = null;
+        if (on) {
+          this.near = key;
+          this.nearNth = nth;
+        } else if (this.near === key) this.near = null;
         cx.notify();
       },
       foot: (words) => this.foot(t, key, words, { doc, group, index, nth, room, column, picture, marks }, cx),
@@ -425,14 +427,15 @@ export class Groups {
     const { all } = group,
       said = all.map((i) => captionOf(doc.blocks, i, picture(i).size)),
       count = `${nth + 1} of ${all.length}`,
-      turns = figuresPx(`${all.length} of ${all.length}`, TEXT) + 2 * (ARROW + TIGHT);
+      turns = (n) => figuresPx(`${n} of ${all.length}`, TEXT) + 2 * (ARROW + TIGHT),
+      most = turns(all.length);
     const sizes = all.map((i) => smallSize(picture(i).size)),
       starts = [0];
     for (const { wide } of sizes) starts.push(starts.at(-1) + wide + 2 * RING + TIGHT);
     const whole = starts.at(-1) - TIGHT,
       space =
         room.wide -
-        turns -
+        most -
         3 * INSET - // As `wide` takes off beside the small ones.
         Math.min(WORDS, Math.ceil(Math.max(...said.map((one) => (one ? textPx(one, TEXT) * 1.05 : 0))))),
       strip = whole <= space ? whole : space >= 3 * (MOST / 1.5) ? space : 0;
@@ -443,13 +446,13 @@ export class Groups {
     if (strip) this.starts.set(key, start);
     // With no small ones to be on, what's marked on another picture shows beside the arrows, which always have the room for it.
     const others = strip ? [] : all.filter((_i, k) => k !== nth).map(marks),
-      counted = turns + (strip ? 0 : MARK),
+      counted = turns((this.near === key ? this.nearNth : nth) + 1),
       mark = others.some(({ comment }) => comment)
         ? svg("mods/tc-docs/message-square-fill.svg").size(12).text_color(t.foreground)
         : others.some(({ fresh }) => fresh)
           ? div().size(8).rounded(4).bg(t.unread)
           : null;
-    const wide = Math.min(column, room.wide - counted - (strip ? strip + INSET : 0) - 2 * INSET),
+    const wide = Math.min(column, room.wide - most - (strip ? strip + INSET : MARK) - 2 * INSET),
       lines = Math.max(1, ...said.map((one) => (one ? Math.ceil((textPx(one, TEXT) * 1.05) / wide) : 1))),
       row = strip ? SMALL + 2 * RING : ARROW;
     const arrow = (by, id, tip) =>
@@ -559,7 +562,7 @@ export class Groups {
         .text_color(t.dim)
         .child(
           h_flex()
-            .w(counted)
+            .w(counted + (mark ? MARK : 0))
             .h(row)
             .flex_none()
             .items_center()
@@ -567,14 +570,7 @@ export class Groups {
             .gap(TIGHT)
             .children(mark ? [div().mr(4).child(mark)] : [])
             .child(arrow(-1, "group-prev", "Previous image"))
-            .child(
-              div()
-                .flex_1()
-                .max_w(turns - 2 * (ARROW + TIGHT))
-                .flex()
-                .justify_center()
-                .child(figures(count, TEXT)),
-            )
+            .child(div().flex_1().flex().justify_center().child(figures(count, TEXT)))
             .child(arrow(1, "group-next", "Next image")),
         )
         .children(

@@ -717,17 +717,34 @@ test("in a short pane the marks appear once at the doc's end and stay when Send 
   assert.deepEqual(kept().list, []);
 });
 
-test("the first mark brings Send up above the buttons under the pointer", async () => {
-  const page = await open();
-  const bar = () => page.at(`float-${KEY}-in`);
-  bar().handlers.on_size_change({ width: 320, height: 42 }, page.cx);
-  bar().handlers.on_hover(true, page.cx);
-  assert.equal(text(page.at("comment-whole")), "Comment");
-  await page.click("whole-love");
-  assert.match(text(bar()), /^1 unsent comment.*Comment$/);
-  assert.equal(text(page.at("comment-whole")), "Comment");
-  bar().handlers.on_hover(false, page.cx);
-  assert.ok(page.at("answers-send"));
+test("the first mark brings Send up above the buttons under the pointer and both rows end flush", async () => {
+  for (const width of [1400, 380, 320]) {
+    const page = await open();
+    page.docs.width = width;
+    const bar = () => page.at(`float-${KEY}-in`),
+      label = text(page.at("comment-whole")),
+      ends = () => {
+        const rows = kids(bar()),
+          send = rows.find((row) => find(row, "answers-send")),
+          tools = rows.at(-1);
+        assert.ok(send && send !== tools);
+        assert.ok(style(send, "w_full") && (style(send, "justify_between") || style(send, "justify_end")));
+        assert.equal(kids(tools).at(-1).elementId, "to-top");
+        assert.ok(style(tools, "w_full") && style(find(tools, "to-top"), "ml_auto"), `arrow at the end at ${width}`);
+        assert.equal(text(find(tools, "comment-whole")), label);
+        assert.ok(!style(find(tools, "comment-whole"), "flex_1"), "the heart stays beside Comment");
+      };
+    bar().handlers.on_size_change({ width: Math.min(width, 320), height: 42 }, page.cx);
+    bar().handlers.on_hover(true, page.cx);
+    await page.click("whole-love");
+    assert.match(text(bar()), /^1 unsent comment/);
+    ends();
+    bar().handlers.on_hover(false, page.cx);
+    ends();
+    await page.write("First", "More.");
+    assert.match(text(bar()), /^2 unsent comments/);
+    ends();
+  }
 });
 
 test("on a doc with questions the marks are at the end, clear of the choices and answer count", async () => {
@@ -2956,6 +2973,28 @@ test("a group that opens its doc goes back to its first picture too", async () =
   await click(`group-next-${key}`);
   await click(`group-prev-${key}`);
   assert.match(text(at(`foot-${key}`)), /From the road.*1 of 2/);
+});
+
+test("a group's arrows fit the count at rest and stay put as it goes from one digit to two", async () => {
+  const page = await gallery(
+      `# Plan\n\n## One\n\n${Array.from({ length: 20 }, (_, i) => `![Take ${i + 1}](wide.png)`).join("\n")}\n\nEnd.`,
+    ),
+    { figuresPx } = await loadMod("../shared/figures.js"),
+    { TEXT } = await loadMod("../shared/look.js"),
+    turns = () => findAll(page.at(page.footId), (e) => style(e, "w") && find(e, page.next)).at(-1),
+    hover = (on) => page.at(`around-${page.key}`).handlers.on_hover(on, page.cx);
+  for (const width of [576, 1344]) {
+    page.docs.width = width;
+    const count = () => style(turns(), "w");
+    const initial = count();
+    assert.ok(initial <= figuresPx("1 of 20", TEXT) + 2 * (32 + 2) + 2);
+    hover(true);
+    for (let n = 1; n < 10; n++) await page.click(page.next);
+    assert.equal(count(), initial);
+    hover(false);
+    assert.ok(count() > initial);
+    for (let n = 1; n < 10; n++) await page.click(page.prev);
+  }
 });
 
 test("beside twenty small pictures, short words still have room for one line", async () => {

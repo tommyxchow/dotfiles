@@ -522,6 +522,7 @@ const UNFILMED = {
     'mods/tc-tabs/main.js aside "panel-room"',
   ],
   "the made-up sessions and docs have none of it": [
+    'mods/tc-docs/changes.js transition "width"',
     "mods/tc-docs/agents-extra.js fold FOLD",
     "mods/tc-docs/home-needs.js fold underOf(many.key",
     "shared/dialog.js pop div(",

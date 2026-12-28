@@ -4974,7 +4974,7 @@ export default class Docs extends View {
       .child(
         findSteps(
           t,
-          { typed: Boolean(words.trim()), ready: !doc || readyToFind(doc), at, count: hits.length },
+          { typed: Boolean(words.trim()), ready: !doc || readyToFind(doc), at, count: hits.length, state: this.search },
           button("find-prev", "chevron-up", some, (cx) => this.step(-1, cx), {
             title: "Previous match",
             keys: ["⇧", "Enter"],
@@ -10049,7 +10049,7 @@ export default class Docs extends View {
           : (this.floated = { key: doc.key, tall: 0, most: 0, wide: 0, at: null, eases: null, column });
     if (was.column !== column) Object.assign(was, { column, at: null, eases: null });
     const put = this.motion.aside("float", true, doc.key, (el, up) => pop(el, up));
-    const bar = (rows, bare = false, plain = null) => [
+    const bar = (rows, bare = false) => [
       floatBar(t, `float-${doc.key}`, rows, {
         left,
         width: column,
@@ -10057,10 +10057,7 @@ export default class Docs extends View {
         put,
         bare,
         held: bare ? null : was, // Sending your answers takes Send away, and nothing moves back under your hand.
-        onHover: (on, cx) => {
-          was.plain = on && plain;
-          heldBar(was, column, on, cx);
-        },
+        onHover: (on, cx) => heldBar(was, column, on, cx),
         onSize: (size, cx) => {
           const zoom = settings().zoom ?? 1,
             tall = size.height / zoom;
@@ -10123,30 +10120,32 @@ export default class Docs extends View {
         textButton("new-replies", newWords, t, (cx) => this.toReply(doc, cx), dot(), true, false, corner).text_color(
           t.unread,
         );
-    const tools = (el) =>
+    const tools = (el, ownRow = false) =>
         h_flex()
           .gap(2)
           .flex_none()
+          .when(ownRow, (e) => e.w_full())
           .items_center()
           .child(el)
           .children(inBar ? quickMarks(t, this.comments, doc, "whole", { corner }) : [])
           .children(news ? [toNew()] : [])
-          .child(top()),
+          .child(top().when(ownRow, (e) => e.ml_auto())),
       named = () =>
         textButton("comment-whole", "Comment", t, comment, BUBBLE, true, false, corner).map(
           tipOn(t, "comment-whole", says),
         ),
-      // On a row of its own it's as wide as the bar, so no end of that has a gap.
-      alone = () => tools(named().flex_1().justify_center()).w_full(),
-      el = tools(iconButton("comment-whole", BUBBLE, true, t, comment, says, corner)),
+      icon = () => iconButton("comment-whole", BUBBLE, true, t, comment, says, corner),
+      alone = (compact = false) => tools(compact ? icon() : named(), true),
+      el = tools(icon()),
       both = { el, wide: 2 * ROW + 2 + (inBar ? MARKS_WIDE : 0) + newWide + rule };
-    const steps = (room, start) =>
+    const steps = (room, end = false) =>
       this.changed.row(t, told, {
         shows: Boolean(now),
         turn: (on, cx) => this.showChanges(doc, on, cx),
         read: lastRead(doc),
         room,
-        start,
+        start: Boolean(asks),
+        end,
         go: (stop, cx) => this.goToChange(doc, stop, cx),
         kind: (stop) => kindOf(stop, this.tinted, this.was),
         seen: (stop) => this.seen.all(this.tinted, stop),
@@ -10155,8 +10154,9 @@ export default class Docs extends View {
       asks = this.askSteps.now,
       arrows =
         asks && this.askSteps.arrows(t, "answers", asks, "question", (stop, cx) => this.goToChange(doc, stop, cx));
-    // If a first mark brings up Send, keep the buttons under the pointer on their own row until it leaves.
-    const keepRow = inBar && was.at !== null && was.plain;
+    // Keep a whole-doc mark on the same row even after the pointer leaves it.
+    const keepRow =
+      inBar && commentsOn(doc).list.some((c) => !c.sent && c.on.kind === "doc" && c.id.startsWith("mark-"));
     const answers = this.answers.bar(
       t,
       doc,
@@ -10182,10 +10182,12 @@ export default class Docs extends View {
     const out = answers || (questionsIn(doc).length > 0 && this.answers.goes(doc)) ? null : this.wayOut(t, doc, true),
       ending = out ? [out.el] : [],
       endsPx = out ? FLOAT_GAP + out.wide : 0;
-    const compact = both.wide - rule + endsPx + COMMENT_WIDE - ROW > room;
+    // Reserve the same label space as before the first mark replaced Close with Send.
+    const closePx = keepRow ? this.wayOut(t, doc, true)?.wide : 0;
+    const compact = both.wide - rule + (closePx ? closePx + FLOAT_GAP : endsPx) + COMMENT_WIDE - ROW > room;
     const closing = () => {
-      if (!out) return compact ? el : alone();
-      if (both.wide - rule + endsPx > room) return v_flex().items_center().child(out.el).child(el);
+      if (!out) return alone(compact);
+      if (both.wide - rule + endsPx > room) return v_flex().child(out.el.ml_auto()).child(alone(true));
       return floatRow()
         .w_full()
         .justify_between()
@@ -10193,15 +10195,14 @@ export default class Docs extends View {
         .child(out.el);
     };
     if (!told) {
-      if (!answers) return bar([closing()], false, compact ? "icon" : "label");
-      const held = () => (was.plain === "icon" ? el : tools(named()));
-      const below = answers.led || short ? [] : [floatRule(t, true), keepRow ? held() : compact ? el : alone()];
+      if (!answers) return bar([closing()]);
+      const below = answers.led || short ? [] : [floatRule(t, true), alone(compact)];
       return bar([...answers.rows, ...below]);
     }
     // All of it on one row where that fits, the words for the changes giving way first.
     const one = answers?.one && !answers.steps,
       ends = one ? rule + answers.wide : endsPx,
-      beside = steps(room - both.wide - ends, Boolean(asks));
+      beside = steps(room - both.wide - ends);
     if ((one || !answers) && both.wide + beside.wide + ends <= room)
       return bar([
         ...(answers ? answers.rows.slice(0, -1) : []),
@@ -10213,10 +10214,10 @@ export default class Docs extends View {
           .children(answers ? [floatRule(t), answers.rows.at(-1).flex_1()] : ending),
       ]);
     // Else the changes are over your answers, or with none over the buttons and Close. A short pane has no second row for those, and only Close where it fits.
-    const over = steps(room - both.wide, Boolean(asks)),
+    const over = steps(room - both.wide, true),
       led = Boolean(answers) && over.wide + both.wide <= room,
-      ended = !answers && short && steps(room - endsPx, false).wide + endsPx <= room,
-      changes = led ? over : steps(room - (ended ? endsPx : 0), Boolean(asks));
+      ended = !answers && short && steps(room - endsPx).wide + endsPx <= room,
+      changes = led ? over : steps(room - (ended ? endsPx : 0), !ended);
     return bar([
       led
         ? floatRow().w_full().child(el).child(floatRule(t)).child(changes.el.flex_1())

@@ -67,7 +67,7 @@ const EDGE = 16,
   CAPTION = 640,
   LINES = 5; // The bar is EDGE off the bottom, with the caption GAP above it: as wide as reads well, and at most LINES tall.
 // How wide the parts of the bar are.
-const ZOOM = 2 * ROW + 4 + Math.ceil(figuresPx(`${MOST * 100}%`, typeSize.ui)) + 16; // The zoom: its two buttons, and what it's at between them.
+const ZOOM = 2 * ROW + 4 + 16; // The two buttons and the padding around the percentage.
 const APART = 2, // Between two things in the bar, and more between two kinds of them, like the zoom and Copy, or Draw and Send.
   KINDS = 8,
   RULE = 9 + 2 * APART; // What the line takes, with APART on both sides of it.
@@ -665,8 +665,7 @@ export class ImageView {
     const { path, size, phase } = this,
       home = phase === "placed" || phase === "back",
       ms = { duration: phase === "back" ? BACK : phase === "open" ? 0 : GROW, easing: "ease-out" };
-    const space = room.width - 2 * EDGE,
-      counted = among ? figuresPx(`${among.of} of ${among.of}`, TEXT) : 0;
+    const space = room.width - 2 * EDGE;
     const view = size && this.shown(),
       inside = view && this.zoomedIn();
     // Closer to its picture than to the bar. Over the picture, it's right above the bar.
@@ -737,7 +736,6 @@ export class ImageView {
     const bar = this.bar(t, {
       room,
       space,
-      counted,
       inside,
       view,
       button,
@@ -975,6 +973,10 @@ export class ImageView {
                 quiet(
                   h_flex()
                     .id("zoomed-bar")
+                    .on_hover((on, cx) => {
+                      this.heldNumbers = on ? bar.numbers : null;
+                      if (!on) cx.notify();
+                    })
                     .map(tipRoom(t, "zoomed-bar", FLOAT_PAD))
                     .items_center()
                     .gap(APART)
@@ -1039,9 +1041,19 @@ export class ImageView {
   // saying something: Comment, Draw and Send. The one line in it is between the two. A pane with no room for it all leaves out the words
   // beside Comment and Draw, then Fit, then the zoom, then copy, which a right click has too, and then which picture it is. Nothing in it comes, goes
   // or grows as you use it, so a button is where you left it.
-  bar(t, { room, space, counted, inside, view, button, word, copy, comment, send, sendWide }) {
+  bar(t, { room, space, inside, view, button, word, copy, comment, send, sendWide }) {
     const { among, size } = this,
       tools = comment ?? [],
+      percent = size ? `${Math.round(view.scale * 100)}%` : "–",
+      count = among ? `${among.at} of ${among.of}` : "",
+      numbers =
+        this.heldNumbers?.space === space
+          ? this.heldNumbers
+          : {
+              space,
+              count: figuresPx(count, TEXT),
+              zoom: figuresPx(percent, typeSize.ui),
+            },
       dimensions = (one) => `${one.size.width} × ${one.size.height}`,
       pixels = this.pair
         ? [
@@ -1064,10 +1076,10 @@ export class ImageView {
       const some = all.filter((px) => px > 0);
       return some.reduce((sum, px) => sum + px, 0) + Math.max(0, some.length - 1) * gap;
     };
-    const wide = () => {
+    const wide = ({ count, zoom }) => {
       const looks = [
-          has.steps ? 2 * ROW + APART + (has.count ? counted + APART : 0) : 0,
-          has.zoom ? ZOOM : 0,
+          has.steps ? 2 * ROW + APART + (has.count ? count + APART : 0) : 0,
+          has.zoom ? ZOOM + zoom : 0,
           has.pixels ? Math.ceil(textPx(pixels, TEXT)) : 0,
           has.fit ? FIT : 0,
           copy && has.copy ? ROW : 0,
@@ -1076,9 +1088,13 @@ export class ImageView {
       return row([row(looks, KINDS), row(says, gap)], RULE) + 2 * FLOAT_PAD + 2;
     };
     let gap = KINDS;
+    const most = {
+      count: among ? figuresPx(`${among.of} of ${among.of}`, TEXT) : 0,
+      zoom: figuresPx(`${MOST * 100}%`, typeSize.ui),
+    };
     for (const one of ["words", "fit", "zoom", "copy", "count", "steps", "pixels"]) {
-      if (one === "steps" && wide() > space) gap = APART;
-      if (wide() > space) has[one] = false;
+      if (one === "steps" && wide(most) > space) gap = APART;
+      if (wide(most) > space) has[one] = false;
     }
     const step = (id, glyph, tip, by, on) => button(id, glyph, tip, (cx) => among.step(by, cx), on);
     const kinds = (all, gap) => h_flex().flex_none().gap(gap).items_center().children(all.filter(Boolean));
@@ -1088,14 +1104,14 @@ export class ImageView {
         has.count &&
           div()
             .id("zoomed-at")
-            .w(counted)
+            .w(numbers.count)
             .flex_none()
             .flex()
             .justify_center()
             .text_size(TEXT)
             .map(textStyle.label)
             .text_color(t.foreground)
-            .child(figures(`${among.at} of ${among.of}`, TEXT)),
+            .child(figures(count, TEXT)),
         step("zoomed-next", "arrow-right", { title: "Next image", keys: ["→"] }, 1, among.at < among.of),
       ],
       has.zoom && [
@@ -1108,11 +1124,7 @@ export class ImageView {
         ),
         word(
           "zoomed-real",
-          div()
-            .min_w(figuresPx(`${MOST * 100}%`, typeSize.ui))
-            .flex()
-            .justify_center()
-            .child(figures(size ? `${Math.round(view.scale * 100)}%` : "–", typeSize.ui)),
+          div().w(numbers.zoom).flex().justify_center().child(figures(percent, typeSize.ui)),
           "Actual size",
           (cx) => this.real(cx),
         ),
@@ -1147,9 +1159,10 @@ export class ImageView {
       send,
     ].filter(Boolean);
     return {
-      wide: wide(),
+      numbers,
+      wide: wide(numbers),
       // Once even the arrows are gone, give up the side margins before clipping Copy comments.
-      x: Math.round(Math.max(0, (room.width - wide()) / 2)),
+      x: Math.round(Math.max(0, (room.width - wide(numbers)) / 2)),
       parts: [
         looks.length && kinds(looks, KINDS),
         looks.length && says.length && floatRule(t),

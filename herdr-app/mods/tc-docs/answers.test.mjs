@@ -300,12 +300,11 @@ test("it says HQ is on what was sent only once HQ has begun a turn since", async
   await page.click("recommend");
   await page.click("answers-send");
   assert.doesNotMatch(bar(page), /on it/);
-  const least = () => style(page.at("answer-told"), "min_w"),
-    was = least();
+  const least = () => style(page.at("answer-told"), "min_w");
+  assert.ok(!least(), "no room kept at rest for a longer receipt");
   hq.turn = 5;
   assert.match(bar(page), /^HQ is on it, sent at \d+:\d\d[ap]mClose$/, "in place of the other, so it names HQ once");
-  assert.ok(was > 0);
-  assert.equal(least(), was, "and nothing moves as it does");
+  assert.ok(!least(), "no space left behind by the receipt");
 });
 
 test("sending some leaves the rest open, and what was sent can't change or go twice", async () => {
@@ -478,7 +477,7 @@ test("the bar has as many rows once all is answered as before, at any width, and
       docs.width = width;
       return rows();
     };
-  // As wide as its buttons were before, so the bar is too.
+  // A row keeps room for the recommendation only while a press could land there.
   const sends = (width) => {
     docs.width = width;
     const row = page.at("answer-bar"),
@@ -497,7 +496,24 @@ test("the bar has as many rows once all is answered as before, at any width, and
   await page.click("recommend");
   assert.equal(page.at("recommend"), null);
   assert.deepEqual(widths.map(at), before);
-  assert.deepEqual(widths.map(sends), room, "and Send has the same place at its end");
+  assert.ok(
+    widths.map(sends).every((px) => px === 0),
+    "nothing left over from Use recommended",
+  );
+  const bar = () => page.at(`float-${KEY}-in`);
+  for (const width of [576, 1344]) {
+    docs.width = width;
+    bar().handlers.on_size_change({ width: 380, height: 42 }, cx);
+    bar().handlers.on_hover(true, cx);
+    assert.ok(style(bar(), "min_w") >= 380);
+    bar().handlers.on_hover(false, cx);
+    assert.equal(style(bar(), "min_w"), undefined);
+  }
+  docs.width = 420;
+  const counts = page.at("answer-says"),
+    send = page.at("answer-bar");
+  assert.ok(style(counts, "w_full") && style(page.at("answer-counts"), "justify_end"), "count ends above Send");
+  assert.ok(style(send, "w_full") && style(send, "justify_end"), "Send ends the second row");
 });
 
 test("the bar's ends stay where they are while the pointer is on it, and then it's as wide as what's in it", async () => {

@@ -50,7 +50,7 @@ import { columnOf } from "./shared/width-switch.js";
 import { statusColor } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
 import { codeWords, codeWordsPx } from "./shared/code-font.js";
-import { floatBar, floatCorner, floatSteps } from "./shared/float-bar.js";
+import { floatBar, floatCorner, floatSteps, heldBar } from "./shared/float-bar.js";
 import {
   TEXT,
   ROW,
@@ -100,7 +100,6 @@ const isShort = ({ count, text }) => count <= 2 && text.length < 240; // Taken-o
 const BATCH = 10; // Milliseconds of a draw spent on items out of sight, to learn their heights. Herdr stops a draw near 100.
 const SUMMARY_PIECES = 8; // A commit's or a pull request's text shown before the rest folds, about a screen.
 
-const NEXT = 122; // The floating bar's last button, as wide as "Viewed, next file", so the arrows stay under the pointer.
 const LIST_INSET = 22; // Where the kit starts a list item's words, so what one used to say lines up with them.
 
 const BAND_PAD = 4,
@@ -2074,52 +2073,65 @@ export class Reader {
         : left
           ? "Viewed, next file"
           : "Viewed";
-    const says = (n) =>
-      `${n} of ${total}${this.panel.width < 360 ? "" : changes.length === 1 ? " change" : " changes"}`;
-    return floatBar(t, "reader-bar", [
-      floatSteps(
-        t,
-        h_flex().child(figures(says(thousands(at + 1)), TEXT)),
-        Math.ceil(figuresPx(says(total), TEXT)) + 2,
-        iconButton(
-          "reader-prev",
-          "mods/tc-changes/chevron-up.svg",
-          changes.length > 1,
+    const width = this.panel.width,
+      says = `${thousands(at + 1)} of ${total}${width < 360 ? "" : changes.length === 1 ? " change" : " changes"}`;
+    if (this.floated?.width !== width) this.floated = { width, wide: 0, at: null, eases: null };
+    const held = this.floated;
+    return floatBar(
+      t,
+      "reader-bar",
+      [
+        floatSteps(
           t,
-          (cx) => {
-            this.stepChange(-1);
-            cx.notify();
-          },
-          "Previous change",
-          corner,
+          h_flex().child(figures(says, TEXT)),
+          figuresPx(says, TEXT),
+          iconButton(
+            "reader-prev",
+            "mods/tc-changes/chevron-up.svg",
+            changes.length > 1,
+            t,
+            (cx) => {
+              this.stepChange(-1);
+              cx.notify();
+            },
+            "Previous change",
+            corner,
+          ),
+          iconButton(
+            "reader-next",
+            "mods/tc-docs/chevron-down.svg",
+            changes.length > 1,
+            t,
+            (cx) => {
+              this.stepChange(1);
+              cx.notify();
+            },
+            "Next change",
+            corner,
+          ),
+          next
+            ? h_flex()
+                .id("viewed-next")
+                .h(ROW)
+                .px(10)
+                .justify_center()
+                .items_center()
+                .rounded(corner)
+                .cursor_pointer()
+                .map(textStyle.label)
+                .map(lights(t, "viewed-next", { radius: corner }))
+                .on_click((_e, cx) => this.viewedNext(cx))
+                .child(next)
+            : h_flex().px(10).text_color(t.dim).child("All viewed"),
         ),
-        iconButton(
-          "reader-next",
-          "mods/tc-docs/chevron-down.svg",
-          changes.length > 1,
-          t,
-          (cx) => {
-            this.stepChange(1);
-            cx.notify();
-          },
-          "Next change",
-          corner,
-        ),
-        next
-          ? h_flex()
-              .id("viewed-next")
-              .h(ROW)
-              .w(NEXT)
-              .justify_center()
-              .items_center()
-              .rounded(corner)
-              .cursor_pointer()
-              .map(textStyle.label)
-              .map(lights(t, "viewed-next", { radius: corner }))
-              .on_click((_e, cx) => this.viewedNext(cx))
-              .child(next)
-          : h_flex().w(NEXT).justify_center().text_color(t.dim).child("All viewed"),
-      ),
-    ]);
+      ],
+      {
+        held,
+        onHover: (on, cx) => heldBar(held, width, on, cx),
+        onSize: (size) => {
+          held.wide = size.width / (settings().zoom ?? 1);
+        },
+      },
+    );
   }
 }

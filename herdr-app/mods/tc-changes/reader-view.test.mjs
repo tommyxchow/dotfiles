@@ -716,13 +716,15 @@ test("List opens the file being read at that line, and Reader comes back to it",
 });
 
 test("the floating bar counts the changes, and ticking one off goes to the next file", async () => {
-  const { panel, draw, click, measure, settle, items } = await open();
+  const { panel, draw, click, measure, settle, items, cx } = await open();
   measure();
   assert.equal(find(draw(), "reader-bar"), null, "the summary needs no bar");
 
   panel.reader.stepChange(1);
   assert.match(text(find(draw(), "reader-bar")), /^1 of 4 changesViewed, next file$/);
-  const wide = style(find(draw(), "viewed-next"), "w");
+  const bar = () => find(draw(), "reader-bar-in");
+  bar().handlers.on_size_change({ width: 330, height: 40 }, cx);
+  bar().handlers.on_hover(true, cx);
   click("viewed-next");
   await settle();
   draw();
@@ -738,8 +740,13 @@ test("the floating bar counts the changes, and ticking one off goes to the next 
   assert.match(text(find(draw(), "reader-bar")), /All viewed$/);
   panel.files.find((file) => file.path !== panel.reader.place().path).viewed = false;
   assert.match(text(find(draw(), "viewed-next")), /^Next file$/);
-  assert.ok(wide > 0);
-  assert.equal(style(find(draw(), "viewed-next"), "w"), wide, "its arrows stay where they were");
+  assert.equal(style(bar(), "min_w"), 330, "its arrows stay where they were");
+  bar().handlers.on_hover(false, cx);
+  for (const width of [576, 1344]) {
+    panel.width = width;
+    assert.equal(style(find(draw(), "viewed-next"), "w"), undefined, "no room saved for Viewed, next file");
+    assert.equal(style(bar(), "min_w"), undefined);
+  }
 });
 
 // A panel whose first hash of a new file waits until it's let go.

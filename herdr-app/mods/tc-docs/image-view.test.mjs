@@ -1,10 +1,29 @@
 // What an enlarged picture is drawn as while it grows out of its place and goes back there.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, loadMod, style, text, theme } from "../../test/fake-host.mjs";
+import { find, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 
 const { ImageView } = await loadMod("tc-docs/image-view.js"),
   { dress } = await loadMod("../shared/look.js");
+
+test("the enlarged picture's bar fits its count and zoom at rest, and keeps the buttons still under the pointer", () => {
+  const { width, height } = { width: 3840, height: 2160 };
+  for (const across of [576, 1344]) {
+    const view = new ImageView({ path: "large", size: { width, height }, alt: "" }, () => {});
+    view.among = { at: 1, of: 120, step() {} };
+    const draw = () => view.draw(dress(theme()), { width: across, height: 900 }, "docs", () => {}),
+      left = () => style(find(draw(), "zoomed-tools"), "left"),
+      hover = (on) => find(draw(), "zoomed-bar").handlers.on_hover(on, { notify() {} });
+    const was = left();
+    assert.ok(style(find(draw(), "zoomed-at"), "w") < 60, "1 of 120 fits without two unused digits");
+    assert.ok(style(kids(find(draw(), "zoomed-real")).at(-1), "w") < 40, "no four-digit space for a two-digit zoom");
+    hover(true);
+    view.among.at = 120;
+    assert.equal(left(), was);
+    hover(false);
+    assert.ok(left() < was);
+  }
+});
 
 test("drag the comparison by either edge of its handle even when zoomed, and pan anywhere else", () => {
   const view = new ImageView({ path: "b", size: null, alt: "" }, () => {}),

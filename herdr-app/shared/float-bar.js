@@ -5,7 +5,6 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { figures, figuresPx } from "./figures.js";
 import { thousands } from "./format.js";
-import { textPx } from "./lines.js";
 import { NEXT, isStill } from "./motion.js";
 import { WORDS_TALL, FLOAT_PAD, ROW, TEXT, lookOf, nested, raised, textStyle } from "./look.js";
 import { tipRoom } from "./tip.js";
@@ -27,9 +26,8 @@ export const floatRule = (t, flat = false) =>
 
 // A row that steps through a page, its changes or its questions, the same in every bar that has one: the two arrows together at its left, the words, then
 // a line and what ends the row. So the words are always between an arrow, pressed over and over, and what a slip mustn't hit.
-// `slot` is the width of the longest thing they say, and they're in the middle of it, so nothing moves as they change and
-// what's left over is even on both sides. With `start` they're right after the arrows instead: for a row over or under
-// another one with arrows, so both start on one column, and for a count whose longest words are seldom there. STEPS_ROOM
+// `slot` is the width of the words now. Choose the row by what could fit, but draw only what's there. With `start`
+// they're right after the arrows, for a row over or under another one with arrows. STEPS_ROOM
 // is what the row takes besides that and `ends`, and STEPS_ALONE with no `ends`: for the changes in a doc, or where the buttons are on
 // a row of their own.
 export const STEPS_ALONE = 2 * FLOAT_WORDS + 2 * ROW + 2 * 2,
@@ -52,28 +50,35 @@ export const floatSteps = (t, words, slot, back, next, ends = null, start = fals
     )
     .children(ends ? [floatRule(t), ends] : []);
 
-// The same row beside the box of a search in a page, where its close is as easy to hit by a slip. `at` is the match it's
-// on, `more` a "+" when there are more than were counted, and `ready` is false until they've been counted. With nothing
-// typed it says "0 of 0", so the room it keeps isn't a hole, and it fits two digits from the start.
+// `at` is the match it's on, `more` a "+" when there are more than were counted.
 const NONE = "No results";
-export function findSteps(t, { typed, ready = true, at, count, more = "" }, back, next, close) {
-  const most = thousands(Math.max(99, count)),
-    none = typed && ready && !count;
+export function findSteps(t, { typed, ready = true, at, count, more = "", state = null }, back, next, close) {
+  const none = typed && ready && !count;
   const says = none ? NONE : typed && !ready ? "" : `${thousands(count && at + 1)} of ${thousands(count)}${more}`;
+  const slot = state?.heldFind?.count === count ? state.heldFind.slot : figuresPx(says, TEXT);
   return floatSteps(
     t,
     h_flex()
       .id("find-count")
+      .w(slot + 2 * FLOAT_WORDS)
       .child(
         div()
           .when(!count, (e) => e.text_color(t.muted))
           .child(figures(says, TEXT)),
       ),
-    Math.max(figuresPx(`${most} of ${most}${more}`, TEXT), textPx(NONE, TEXT)),
+    slot,
     back,
     next,
     close,
-  ).flex_none();
+  )
+    .flex_none()
+    .id("find-steps")
+    .when(Boolean(state), (e) =>
+      e.on_hover((hovering, cx) => {
+        state.heldFind = hovering ? { count, slot } : null;
+        if (!hovering) cx.notify();
+      }),
+    );
 }
 
 // A bar stays as it is while the pointer is on it: a press can take something out of it, or add to it, and no button may move away from your

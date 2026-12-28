@@ -173,6 +173,7 @@ export class FindInCode {
             t,
             {
               typed: Boolean(this.words),
+              state: this,
               at: this.at,
               count: Math.min(length, MOST),
               more: length > MOST ? "+" : "",

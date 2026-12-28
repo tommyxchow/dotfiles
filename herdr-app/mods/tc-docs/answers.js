@@ -2775,7 +2775,7 @@ export class Answers {
               ? `${its[0].name} is on it`
               : told.text,
         when = late || slow ? "" : begun(told) ? `, sent at ${clock(told.at)}` : ` at ${clock(told.at)}`,
-        // As wide as the longer of the two, so nothing moves as one takes the other's place.
+        // Pick the row once for both receipts. The bar itself holds its width under the pointer.
         least =
           late || slow || told.turn == null
             ? 0
@@ -2808,7 +2808,6 @@ export class Answers {
                   .id("answer-told")
                   .h(ROW)
                   .max_w(most)
-                  .min_w(Math.min(least, most))
                   .gap(6)
                   .items_center()
                   .child(
@@ -2946,14 +2945,29 @@ export class Answers {
     };
     const beside = tools && tools.wide + sayPx <= room ? laid(tools.wide) : null,
       { steps, label, one, led, wide } = beside && (beside.one || !short) ? beside : laid(0);
-    // Each as wide as it was before the send, so nothing beside it moves.
     const count = figures(counts, TEXT),
+      drawn = figuresPx(counts, TEXT),
       says = (ends) =>
         steps
-          ? floatSteps(t, h_flex().id("answer-counts").child(count), sayPx - 2 * FLOAT_WORDS, ...arrows, ends, true)
+          ? floatSteps(
+              t,
+              h_flex()
+                .id("answer-counts")
+                .when(!ends, (e) => e.justify_end())
+                .child(count),
+              drawn,
+              ...arrows,
+              ends,
+              true,
+            )
           : floatRow()
               .justify_between()
-              .child(words(div()).id("answer-counts").min_w(sayPx).child(count))
+              .child(
+                words(h_flex())
+                  .id("answer-counts")
+                  .when(!ends, (e) => (led ? e.ml_auto().justify_end() : e.flex_1().justify_center()))
+                  .child(count),
+              )
               .children(ends ? [ends] : []);
     // In a narrow pane the words for all the picks at once get shorter, before the row goes over the bar's edge.
     const way = Math.max(
@@ -3006,8 +3020,7 @@ export class Answers {
       floatRow()
         .justify_end()
         .when(!one, (e) => e.w_full())
-        // With all of them picked the bar stays as wide, so Send stays where it is.
-        .when(beforePx > 0 && !waysPx, (e) => e.min_w(tookPx(tookWays[way]) + FLOAT_GAP + sendPx(label)))
+        .when(recommends, (e) => e.min_w(tookPx(takesAll[way]) + FLOAT_GAP + sendPx(label)))
         .when(waysPx > 0, (e) =>
           e
             .child(
@@ -3028,7 +3041,7 @@ export class Answers {
               this.turnedAt = Date.now();
               this.recommend(doc);
             })
-              .min_w(tookPx(tookWays[way]))
+              .min_w(tookPx(takesAll[way]))
               .justify_center()
               .when(!one, (b) => b.flex_1())
               .map(
@@ -3042,7 +3055,7 @@ export class Answers {
               ),
           ),
         )
-        .child(go);
+        .child(go.when(!one && !recommends && !waysPx, (e) => e.flex_1().justify_center()));
     return {
       wide,
       steps,

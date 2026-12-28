@@ -10,6 +10,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { FLOAT_WORDS, floatCorner, floatSteps, STEPS_ALONE } from "./shared/float-bar.js";
 import { sectionAt } from "./shared/markdown.js";
 import { ROW, TEXT, textStyle } from "./shared/look.js";
+import { isStill } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { whenIn } from "./docs.js";
 import { LONGEST } from "./was-view.js";
@@ -198,7 +199,7 @@ export class ChangesBar extends Stepper {
   // is, and `seen(stop)` whether it has been on screen a moment. So it says how many changes there are, then how many are left, and that it's
   // all of them once none is, which is what someone reading on wants from it. The square is first, and `turn(on, cx)` is what it does. With what
   // changed hidden (`shows`) it's there alone, and `wide` is still what all of it takes, so the rows of the bar are the same either way.
-  row(t, now, { read, room, start = false, go, kind = null, seen = null, shows = true, turn }) {
+  row(t, now, { read, room, start = false, end = false, go, kind = null, seen = null, shows = true, turn }) {
     const { stops, at } = now,
       stop = stops[at],
       n = stops.length,
@@ -208,8 +209,7 @@ export class ChangesBar extends Stepper {
       more = (i) => `${thousands(i)} not seen yet`,
       of = (i) => `${thousands(i)} of ${thousands(n)}`,
       named = (i, what) => (kind ? `${of(i)} · ${what}` : of(i) + when);
-    // With no room for when or for its kind it has neither. Its room is what the longest of them takes, so nothing moves as they change. With all
-    // of them seen it says no more by itself, so then it's as wide as its words.
+    // The longest wording decides how many rows fit. Only the current words decide how wide the bar draws.
     const ways = [
         { rest: counted(n) + when, step: named },
         { rest: counted(n), step: named },
@@ -223,10 +223,18 @@ export class ChangesBar extends Stepper {
       counts = steps || slot + 2 * FLOAT_WORDS + MARK <= room;
     const isOver = !stop && !left && Boolean(seen),
       says = stop ? way.step(at + 1, kind?.(stop)) : isOver ? all : left < n ? (way.some ?? more)(left) : way.rest,
-      holds = isOver ? figuresPx(all, TEXT) + 2 : slot;
+      // Keep just the digits of a countdown steady, even from ten to nine.
+      holds = figuresPx(!stop && left && left < 10 && n >= 10 ? (way.some ?? more)(10) : says, TEXT);
     const words = h_flex()
       .id("changes-words")
-      .child(figures(says, TEXT))
+      .when(end, (e) => e.flex_1().justify_end())
+      .child(
+        figures(says, TEXT)
+          .id("changes-width")
+          .w(holds)
+          .overflow_hidden()
+          .when(!isStill(), (e) => e.transition("width", { duration: 160, easing: "ease-out" })),
+      )
       .map(tipOn(t, "changes-words", stop?.name ?? null));
     const mark = iconButton(
         "highlights",
@@ -243,7 +251,7 @@ export class ChangesBar extends Stepper {
       wide: MARK + slot + (steps ? STEPS_ALONE : 2 * FLOAT_WORDS),
       el: row.child(
         (steps
-          ? floatSteps(t, words, holds, ...this.arrows(t, "changes", now, "change", go), null, start)
+          ? floatSteps(t, words, 0, ...this.arrows(t, "changes", now, "change", go), null, start || end)
           : h_flex().px(FLOAT_WORDS).map(textStyle.label).child(words)
         )
           .id("changes-bar")

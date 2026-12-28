@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, loadMod, style, theme } from "../../test/fake-host.mjs";
+import { find, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
+import { div } from "../../test/fake-modules/gpui-kit.mjs";
 
 const { stopsIn, barAt, ChangesBar } = await loadMod("tc-docs/changes.js");
 // "2" and "3" are headings of those levels and "." is a paragraph; a "!" after one says it changed.
@@ -40,23 +41,85 @@ test("the arrows go to the nearest change off the screen, until one is stepped t
   );
 });
 
-test("once all changes were seen the bar takes no more room than its words, and until then it holds it for its longest", () => {
+const { figuresPx } = await loadMod("../shared/figures.js");
+const { FLOAT_WORDS, findSteps } = await loadMod("../shared/float-bar.js");
+const { TEXT } = await loadMod("../shared/look.js");
+
+// Check the room a drawn count adds between its neighbours, including when it's last in its row.
+function closeFit(words) {
+  const says = text(words),
+    ink = figuresPx(says, TEXT);
+  const held = (node) => Math.max(style(node, "w") ?? 0, style(node, "min_w") ?? 0);
+  const extra = Math.max(held(words) - 2 * FLOAT_WORDS, held(kids(words)[0])) - ink;
+  assert.ok(extra <= FLOAT_WORDS, `${says}: ${extra}px left over`);
+}
+
+test("change counts fit their words at rest and choose the same rows throughout a read", () => {
   const bar = new ChangesBar(),
-    now = { stops: four, at: -1, next: 1, back: -1 };
-  const room = (seen) => {
-    const { el } = bar.row(theme(), now, {
-        read: null,
-        room: 900,
-        go: () => {},
-        seen,
-        turn: () => {},
-      }),
-      words = find(el, "changes-words");
-    return style(words, "min_w");
+    stops = Array.from({ length: 28 }, (_, i) => ({ i }));
+  for (const width of [576, 1344]) {
+    for (const beside of [0, 288, 344]) {
+      const widths = new Set();
+      for (const [at, seen] of [
+        [-1, 0],
+        [-1, 1],
+        [-1, 19],
+        [-1, 28],
+        [0, 1],
+        [27, 28],
+      ]) {
+        const { el, wide } = bar.row(
+          theme(),
+          { stops, at, next: 1, back: -1 },
+          {
+            room: width - beside,
+            read: Date.now(),
+            seen: (stop) => stop.i < seen,
+            kind: (stop) => (stop.i ? "Small change" : "New"),
+            go() {},
+            turn() {},
+          },
+        );
+        widths.add(wide);
+        closeFit(find(el, "changes-words"));
+      }
+      assert.equal(widths.size, 1);
+    }
+  }
+});
+
+test("a countdown stays still at ten and nine but doesn't leave hundreds of changes' digits behind", () => {
+  const bar = new ChangesBar(),
+    stops = Array.from({ length: 224 }, (_, i) => i);
+  const drawn = (left) => {
+    const { el } = bar.row(
+      theme(),
+      { stops, at: -1, next: 0, back: -1 },
+      {
+        room: 576,
+        read: Date.now(),
+        seen: (i) => i >= left,
+        go() {},
+        turn() {},
+      },
+    );
+    closeFit(find(el, "changes-words"));
+    return style(find(el, "changes-width"), "w");
   };
-  assert.ok(room(() => true) < room(() => false) - 40, `${room(() => true)} and ${room(() => false)}`);
-  assert.equal(
-    room((stop) => stop === four[0]),
-    room(() => false),
-  );
+  assert.equal(drawn(10), drawn(9));
+  assert.equal(drawn(9), drawn(1));
+});
+
+test("a short search count leaves no room for a longer result", () => {
+  for (const count of [0, 1, 10, 4096]) {
+    const state = {},
+      row = (at) => findSteps(theme(), { typed: true, at, count, state }, div(), div(), div());
+    closeFit(find(row(0), "find-count"));
+    const width = (at) => style(find(row(at), "find-count"), "min_w");
+    const first = width(0);
+    row(0).handlers.on_hover(true, { notify() {} });
+    assert.equal(width(Math.max(0, count - 1)), first);
+    row(0).handlers.on_hover(false, { notify() {} });
+    if (count >= 10) assert.ok(width(count - 1) > first);
+  }
 });
