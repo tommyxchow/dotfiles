@@ -156,6 +156,21 @@ test("a field that isn't what it should be is left out, and never takes away a g
   assert.deepEqual(only(line({ links: ["", 3, "https://a.test"] }))[0].links, ["https://a.test"]);
 });
 
+test("a report title drops leading emoji and checks when written and when an old day is read", () => {
+  for (const prefix of ["❌ ", "✓", "✔️ ", "✅ ✓ ", "👩🏽‍💻 ", "🇨🇦 ", "1️⃣ "]) {
+    const words = "Four issues reproduced in the fake host";
+    assert.equal(storyIn(`**${prefix}${words}.** Next sentence.`).title, words, prefix);
+    assert.equal(only(line({ title: `  ${prefix}${words}` }))[0].title, words, prefix);
+  }
+  for (const words of ["#954 keeps the ✓ and ❌", "4 rows 👩‍💻 remain", "Both remaining #954 cases are fixed"]) {
+    assert.equal(storyIn(words).title, words);
+    assert.equal(only(line({ title: words }))[0].title, words);
+  }
+  assert.equal(storyIn("✅").title, "");
+  assert.deepEqual(only(line({ title: "✅" })), []);
+  assert.equal(only(line({ title: "Before" }), line({ title: "✓ After" }))[0].title, "After");
+});
+
 test("control characters never reach a screen, and emoji and other scripts do", () => {
   const [entry] = only(line({ title: "\u001b[2JRed\u202e  and\tblue\n家 👩‍💻", more: "One\r\nTwo\u0007" }));
   assert.equal(entry.title, "[2JRed and blue 家 👩‍💻");
@@ -3792,6 +3807,65 @@ test("a push keeps the commits it took to main, by what each says first, and one
   pushed("passed", "--branch", "main", "--commit", git("rev-parse", "origin/main"), "--by", "");
   assert.deepEqual(said().at(-1).commits, []);
   assert.ok(existsSync(folder));
+});
+
+test("sharing a checkout with the author gives neither a review nor a follow-up a rocket", () => {
+  const message = (id, minute, title) =>
+      closed(id, 8, minute, {
+        session: id,
+        by: id,
+        sha: "tip",
+        branch: "pick-scope",
+        ahead: 1,
+        title,
+        report: `2026-12-19-${id}.md`,
+      }),
+    reports = [
+      message("author", 0, "Fixed locally"),
+      message("review", 20, "❌ Four issues reproduced in the fake host"),
+      message("again", 40, "Both introduced #954 issues are fixed"),
+      message("again", 45, "Both remaining #954 cases are fixed"),
+    ];
+  assert.deepEqual(only(...reports), [], "a local commit alone isn't live");
+  const own = push("tip", "passed", 9, 10, {
+    sha: "tip",
+    session: "author",
+    commits: [commit("tip", "fix: filter picks by project")],
+  });
+  assert.deepEqual(
+    told(...reports, own),
+    [
+      "shipped: Fixed locally",
+      "read: Both remaining #954 cases are fixed",
+      "read: Four issues reproduced in the fake host",
+    ],
+    "untagged commits belong to the session that pushed them",
+  );
+  const unknown = push("unknown", "passed", 9, 10, { sha: "other", carries: ["tip"] });
+  assert.deepEqual(
+    only(...reports, unknown).map(({ kind }) => kind),
+    ["read", "read", "read"],
+  );
+  for (const sha of ["rebased", "tip"]) {
+    const landed = push(sha, "passed", 9, 10, {
+      sha,
+      carries: ["tip"],
+      commits: [{ ...commit(sha, "fix: filter picks by project"), session: "author" }],
+    });
+    const rows = only(...reports, landed);
+    assert.deepEqual(
+      rows.map(({ id, kind, live, title }) => [id, kind, live, title]),
+      [
+        ["author", "shipped", "passed", "Filter picks by project"],
+        ["again", "read", undefined, "Both remaining #954 cases are fixed"],
+        ["review", "read", undefined, "Four issues reproduced in the fake host"],
+      ],
+    );
+    for (const row of rows.slice(1)) {
+      assert.equal(row.report, `2026-12-19-${row.id}.md`);
+      assert.equal(row.took, undefined);
+    }
+  }
 });
 
 test("work another session landed is told by its own commits, and the one that landed it only by its own", () => {

@@ -42,7 +42,7 @@ import { asksFor } from "./shared/stalls.js";
 import { shippedAs } from "./shared/stories.js";
 import { CUSTOM } from "./shared/custom.js";
 import { toldIn } from "./shared/decision.js";
-import { agoShort, day } from "./shared/format.js";
+import { agoShort, count as howMany, day } from "./shared/format.js";
 import { shortDay } from "./shared/usage.js";
 import { sectionLine } from "./shared/gaps.js";
 import {
@@ -86,7 +86,7 @@ import { drawnPx, textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
 import { ROWS } from "./shared/skeleton.js";
 import { Waits, rowBars } from "./shared/waits.js";
-import { NEXT, drawRow, lights, putOut } from "./shared/motion.js";
+import { HELD, NEXT, PICK, drawRow, isStill, lights, putOut } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { called } from "./shared/hq.js";
 import { changeIn } from "./shared/titles.js";
@@ -192,6 +192,7 @@ const KEPT_SHARE = 1 / 3;
 // How much of the list `count` headings at its bottom take, with the same space over the first and under the last as a
 // heading has under a line. The room the list is told of leaves out the space under its last row, which they cover too.
 const keptTall = (count) => (count ? count * ROW + HEADING_TOP : 0);
+const keptLimit = (room) => Math.max(1, Math.floor(((room + TOP) * KEPT_SHARE - TOP - keptTall(1) + ROW) / ROW));
 // When you last had Activity in sight (new-since.js), looked at this often, and kept for the next start a little less.
 const LOOK_MS = 2000,
   KEEP_MS = 60_000;
@@ -215,19 +216,13 @@ const nowOf = ({ state }) => stepState(isPending(state) ? "waiting" : null, stat
 // A pull request's number is in its card. One that waits for you says for how long.
 const isReview = (row) => Boolean(row.asked);
 const isDraft = (row) => Boolean(row.number) && row.state === "draft";
-// A draft has the part it's of at its end, since the heading says how many are drafts, where that leaves its name whole or enough of it to be
+// A draft has the part it's of at its end where that leaves its name whole or enough of it to be
 // told from the next: about 22 letters, and more than a state does, since the state is worth more than a part.
 const BESIDE_PART = 160;
 const partOf = (row, width) => {
   const part = changeIn(row.title)?.part,
     name = Math.min(BESIDE_PART, textPx(row.name, TEXT));
   return part && width - SIDES_PX - INDENT_PX - 2 * GAP - ICON - textPx(part, TEXT) >= name ? part : null;
-};
-// "24 drafts" or "24 · 20 drafts" in the heading, whose own number is the first.
-const draftsSay = (rows) => {
-  const { length } = rows.filter(isDraft),
-    word = length === 1 ? "draft" : "drafts";
-  return !length ? null : length === rows.length ? word : `· ${length} ${word}`;
 };
 const needsYou = (row) => (isCloud(row) ? waitsOnYou(row) : !isReview(row) && isYours(row));
 const standsOf = (row) =>
@@ -1127,7 +1122,7 @@ export class Sections {
     ];
   }
 
-  /** @returns {{ name?: string, says?: string, tip?: string, rows?: { failure: object | null, name?: string, push?: any, asked?: number, at?: number }[] }} */
+  /** @returns {{ name?: string, says?: string, tip?: string, rows?: { failure: object | null, name?: string, review?: string, push?: any, asked?: number, at?: number }[] }} */
   saying(id) {
     return this.groups().find((group) => group.id === id) ?? {};
   }
@@ -1184,7 +1179,7 @@ export class Sections {
     onClick,
     copy = "",
     live = true,
-    { name, says, tip, rows } = this.saying(id),
+    { name, says, tip, rows = [] } = this.saying(id),
     folded = closed,
   ) {
     if (id !== "activity") {
@@ -1197,9 +1192,11 @@ export class Sections {
         // Out of sight it counts only those that need you, as the Inbox's red number does.
         needs =
           closed || copy ? (this.saying(id).rows ?? []).filter((row) => isCloud(row) && waitsOnYou(row)).length : 0,
-        counts = needs ? { count: needs, color: t.foreground, dot: true } : { count },
-        // What most of its rows would say each, said once.
-        drafts = count && draftsSay(this.saying(id).rows ?? []);
+        // CI can take the place of "draft" on a row. Its review still says whether to count it.
+        drafts = id === "prs" ? rows.filter((row) => row.review === "draft").length : 0,
+        counts = needs ? { count: needs, color: t.foreground, dot: true } : { count: count - drafts },
+        zero = drafts > 0 && drafts === count,
+        under = drafts ? howMany(drafts, "draft") : tip;
       return heading(t, id, name, {
         label: t.foreground,
         ...counts,
@@ -1207,24 +1204,14 @@ export class Sections {
         folded,
         onClick,
         copy,
-        // Words after the number, so a space stands between them and not the room a heading has beside its own.
-        extra: drafts
-          ? div()
-              .flex_none()
-              .ml(textPx(" ", TEXT) - BESIDE)
-              .text_color(t.dim)
-              .child(figures(drafts, TEXT))
-          : null,
+        extra: zero ? div().flex_none().text_color(t.dim).child(figures(0, TEXT)) : null,
         mark,
         icon,
         iconColor: own ? t.wrong : null,
         says: this.endOf(t, id, { name, rows }, counts.count, {
           open: !folded,
           copy,
-          more:
-            (counts.dot ? DOT_PX : 0) +
-            (mark ? ICON + 6 : 0) +
-            (drafts ? textPx(" ", TEXT) + figuresPx(drafts, TEXT) : 0),
+          more: (counts.dot ? DOT_PX : 0) + (mark ? ICON + 6 : 0) + (zero ? BESIDE + figuresPx(0, TEXT) : 0),
           marked: Boolean(mark),
           live,
         }),
@@ -1236,7 +1223,7 @@ export class Sections {
             openHidden(e.position);
           }),
         )
-        .map(tipOn(t, `section-${id}${copy}`, live && (tip ? { title: says, under: tip } : says))); // It can be in the list too.
+        .map(tipOn(t, `section-${id}${copy}`, live && (under ? { title: says, under } : says))); // It can be in the list too.
     }
     return dayHeading(t, id, ACTIVITY, {
       width: this.width,
@@ -1295,6 +1282,9 @@ export class Sections {
       .flatMap(({ rows }) => rows.map(({ id }) => id)));
   }
 
+  limit(room) {
+    return this.holding && keptTall(this.holding) + ROW < room ? this.holding : keptLimit(room);
+  }
   // What stays at the list's bottom edge: each heading that is below it, so a section never goes
   // unseen. `above` is how tall the agents are and `room` the list with what is kept under it, so
   // what's kept never changes the answer.
@@ -1312,7 +1302,7 @@ export class Sections {
       headings.unshift(row.section);
     }
     // In a list too short for them all, the ones that come next, and never fewer than one.
-    const most = Math.max(1, Math.floor(((room + TOP) * KEPT_SHARE - TOP - keptTall(1) + ROW) / ROW));
+    const most = this.limit(room);
     return headings.length <= most
       ? headings
       : all
@@ -1331,9 +1321,14 @@ export class Sections {
       activity: 0, // It says no number: HQ's row has what shipped today, and the page the rest.
       ...Object.fromEntries(this.groups().map(({ id, rows }) => [id, rows.length])),
     };
+    // As Decided grows, losing one slot would drop every remaining heading by a whole row at once.
+    // Follow changes in the room for headings, so scrolling through them still takes effect at once.
     return v_flex()
       .id("sections-below")
       .flex_none()
+      .h(keptTall(headings.length) + HEADING_TOP + 1)
+      .overflow_hidden()
+      .transition("height", isStill() ? HELD : t.motion.walks("sections-below", this.limit(room), PICK))
       .px(8)
       .relative()
       .pt(HEADING_TOP + 1)
@@ -1426,7 +1421,7 @@ export class Sections {
     ) {
       if (!form) this.wasTown = this.form;
       this.givesWay = true;
-      this.motion.fold(HILLS, Boolean(form), cx, null, false, true);
+      this.motion.fold(HILLS, Boolean(form), cx, null, false, Boolean(form));
     }
     this.form = form;
     this.fits = { ...this.fits, ...fits }; // One that's folded keeps what it had, for when it opens.
@@ -1496,6 +1491,17 @@ export class Sections {
   // Redraws only when what's there changes, not on every wheel step.
   // `now` is what changed since: the height above them or the room for them all.
   moved(cx, now = {}) {
+    // A second press on Decided can give the slot straight back. Don't drop it for just a few frames.
+    if (now.room && this.look?.room && this.kept && !isStill() && cx.timer && !this.holding) {
+      const was = keptLimit(this.look.room);
+      if (keptLimit(now.room) < was) {
+        this.holding = was;
+        cx.timer.after(SETTLE_MS, (cx) => {
+          this.holding = null;
+          this.moved(cx);
+        });
+      }
+    }
     Object.assign(this.look ?? {}, now);
     if (cx.timer) {
       this.settle(cx);
