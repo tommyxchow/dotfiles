@@ -1,7 +1,7 @@
 // What the sidebar shares with the Home page (shared/home-data.js), out of the real parts.
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import {
   style,
   heldView,
@@ -21,6 +21,9 @@ import { main as activityMain } from "../../../bin/activity.mjs";
 import { looseIn } from "../../test/loose-ends.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { dear, turning } from "../../test/turning.mjs";
+
+// As Herdr reads one: null when it isn't there.
+const readOrNull = (path) => (existsSync(path) ? readFileSync(path, "utf8") : null);
 
 const { HOME_ANSWERS, NEEDS, TO_SEND, WORK, homeData } = await loadMod("../shared/home-data.js");
 const { saveKept, tell, tellKept, told } = await loadMod("../shared/tell.js");
@@ -468,7 +471,7 @@ test("a request that needs you counts on Home and in the Inbox alike, once, till
       writeFileSync(`${home}/docs/nav/plan.md`, "# The nav\n");
       const { side, tick, cx } = await part("inbox", {
         home,
-        readTextFile: async (path) => (path.endsWith("board.md") ? board : readFileSync(path, "utf8")),
+        readTextFile: async (path) => (path.endsWith("board.md") ? board : readOrNull(path)),
       });
       await until(() => side.inbox.heard && side.inbox.asks.length);
       tick();
@@ -579,7 +582,7 @@ async function requested(
       );
       return { code: await saves(args), stdout: "", stderr: "disk is full" };
     },
-    readTextFile: async (path) => (path.endsWith("board.md") ? board : readFileSync(path, "utf8")),
+    readTextFile: async (path) => (path.endsWith("board.md") ? board : readOrNull(path)),
     ...state,
   });
   const { side, cx, tick } = its,
@@ -2085,7 +2088,7 @@ test("a request is left out of Home only while a card asks all it needs, and com
         home,
         workers,
         exec: () => new Promise(() => {}),
-        readTextFile: async (path) => (path.endsWith("board.md") ? words : readFileSync(path, "utf8")),
+        readTextFile: async (path) => (path.endsWith("board.md") ? words : readOrNull(path)),
       });
       await until(() => side.inbox.heard && side.inbox.asks.length);
       tick();
@@ -3379,7 +3382,7 @@ test("a session hears that you did your part only once nothing you pressed since
       { side, cx } = await startedOver(t, "update", asks, {
         shared: words,
         hc: async (args) => (sent.push(...args.filter((one) => one === "send")), { code: 0, stdout: "", stderr: "" }),
-        readTextFile: async (path) => readFileSync(path, "utf8"),
+        readTextFile: async (path) => readOrNull(path),
       }),
       { inbox } = side.inside[0];
     await until(() => inbox.knows);
