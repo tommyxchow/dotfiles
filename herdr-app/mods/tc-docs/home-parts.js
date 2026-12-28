@@ -181,11 +181,17 @@ export function inGroups({ all, was }, grouped = false, table = null) {
         ),
       ]
     : groups;
+  // Home counts the whole project, including rows pinned above it here.
+  const projects = grouped && Map.groupBy(all, (agent) => agentProject(agent) || EVERYDAY);
   return sections
-    .map((group) => ({ ...group, agents: group.agents.map(({ address }) => now.get(address)).filter(Boolean) }))
+    .map((group) => ({
+      ...group,
+      total: group.name ? projects.get(group.name)?.length : undefined,
+      agents: group.agents.map(({ address }) => now.get(address)).filter(Boolean),
+    }))
     .filter(({ agents }) => agents.length);
 }
-export function groupHeading(t, { id, agents, name = null }) {
+export function groupHeading(t, { id, agents, name = null, total = agents.length }) {
   if (name)
     return h_flex()
       .id(`group-${id}`)
@@ -204,7 +210,7 @@ export function groupHeading(t, { id, agents, name = null }) {
           .text_color(t.foreground)
           .child(name),
       )
-      .child(figures(agents.length, TEXT));
+      .child(figures(total, TEXT));
   const { count, waits } = headed(
     id,
     agents.map(({ state, isNew }) => (isNew ? "new" : state)),

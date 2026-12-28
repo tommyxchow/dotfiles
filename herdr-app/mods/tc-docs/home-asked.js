@@ -23,7 +23,7 @@ import { LEAD_TALL, ROW, TEXT } from "./shared/look.js";
 import { foldArrow, putOut, shy, windowTall } from "./shared/motion.js";
 import { AFTER_MS, undoEnds } from "./shared/undo-time.js";
 import { headColor, stateMark } from "./shared/work-states.js";
-import { inRepo, placeOf } from "./shared/projects.js";
+import { inOnly, inRepo, placeOf } from "./shared/projects.js";
 import { rowsIn } from "./shared/row-views.js";
 import { answerOf, foldedSmall, isSmall, smallSays } from "./shared/small.js";
 import { asksFor } from "./shared/stalls.js";
@@ -394,6 +394,8 @@ function edgeOf(ask, place, isNew, now = Date.now()) {
   return place === "earlier" && !isNew && days < 7 ? clock(at) : day(at, { now });
 }
 
+export const noRequests = () => `Nothing you asked for${inOnly()} yet`;
+
 // `whole` is the list's own theme and motion. What a press on "20 more" adds has a view for each row, which `t` is then for: with 80 of
 // them every move of the pointer drew them all, for 19 ms.
 export function asked(whole, view, cx) {
@@ -430,7 +432,7 @@ function drawn(whole, view, cx, rows = null) {
   const unasked = landedOf(view);
   if (!asks.length && (isTimed || !unasked.length))
     return view.askedAs?.other || (isTimed && unasked.length)
-      ? section("asked", askedHeading(t, view, {}), div().text_color(t.dim).child("Nothing you asked for yet"))
+      ? section("asked", askedHeading(t, view, {}), div().text_color(t.dim).child(noRequests()))
       : null;
   for (const id of [...list.hand.shuts.keys()]) if (!t.motion.folds.has(`asked-group-${id}`)) list.hand.closed(id);
   // Marked as seen, its rows are gone once they've folded away, as in a group you close.

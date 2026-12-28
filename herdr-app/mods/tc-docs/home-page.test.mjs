@@ -4985,6 +4985,19 @@ test("with two projects on the go a card and an agent each say theirs, and with 
   assert.doesNotMatch(text(alone.at("work-export")), /in billing/);
 });
 
+test("an empty project names where there are no requests in every view", async () => {
+  const page = await mod({
+    ...shared(CLEAR, work(), projects(["shop", "billing"], "billing")),
+    asked: [{ ...want(1, "working", HOUR), project: "shop" }],
+  });
+  for (const view of ["list", "board", "timeline"]) {
+    page.click(`asked-as-${view}`);
+    assert.match(text(page.at("section-asked")), /in billing/, view);
+  }
+  host.state.shared["tc.projects.only"] = "shop";
+  assert.match(text(page.at("section-asked")), /Ask 1/);
+});
+
 test("with one project shown, a request whose card is another's is listed and counted, and one just answered is neither", async () => {
   const card = { ...question("1"), number: "7", from: "nav", project: "billing" },
     look = async (items) => {
@@ -5311,6 +5324,30 @@ test("compact Steps keeps the project ahead of a second name and says Working on
   assert.match(row, /Send the receipts againin billing/);
   assert.equal(row.match(/Working/g)?.length, 1);
   assert.ok(findAll(page.at("work-export"), (n) => n.tipLayer?.elementId === "where-export-tip").length);
+});
+
+test("project totals on Agents include those pinned under Needs you, as on Home", async () => {
+  const all = ["a", "b", "c"].map((name) => agent(name, "blocked")),
+    of = { a: "billing", b: "billing", c: "billing", tax: "billing", nav: "shop" },
+    page = await mod(
+      shared(
+        CLEAR,
+        work([...all, agent("tax", "working"), agent("nav", "working")]),
+        projects(["billing", "shop"], null, { of }),
+      ),
+    );
+  page.click("agents-by-project");
+  assert.equal(text(page.at("hill-project-0")), "billing4");
+  page.click("agents-more");
+  for (const view of ["cards", "steps", "table"]) {
+    page.click(`agents-view-${view}`);
+    assert.equal(text(page.at("group-project-0")), "billing4", view);
+    assert.equal(text(page.at("group-project-1")), "shop1", view);
+    assert.equal(
+      findAll(page.at("page-rows"), (el) => el.elementId === `${view === "cards" ? "face" : "work"}-a`).length,
+      1,
+    );
+  }
 });
 
 test("By project carries through See all and all three views, with attention pinned and the chosen sort inside projects", async () => {

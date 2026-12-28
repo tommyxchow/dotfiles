@@ -10,7 +10,7 @@ import { ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { layout, notify, settings, shared, window } from "herdr";
 import { Settled } from "./shared/asked-settled.js";
 import { WayBack, midnight, timelineOf } from "./asked-timeline.js";
-import { ByHand, LastLook, areSame, asked } from "./home-asked.js";
+import { ByHand, LastLook, areSame, asked, noRequests } from "./home-asked.js";
 import { groupOf, placeIn } from "./asked-one.js";
 import {
   BOARD,
@@ -813,7 +813,7 @@ export class HomePage {
     if (isList(part)) return this.listed(t, view, part, id);
     // The same empty state in all three views, without asking an empty board to lay out columns.
     if ((part === asked || part === board) && view.log.ready) {
-      const empty = hasAsked(view) ? null : view.log.asks.length ? "No other requests" : "Nothing you asked for yet",
+      const empty = hasAsked(view) ? null : view.log.asks.length ? `No other requests${inOnly()}` : noRequests(),
         words = view.rest.keep("empty-asked", empty, `${view.scope}/${view.askedAs.shown}`) ?? empty;
       if (words) return section("asked", askedHeading(t, view, {}), div().text_color(t.dim).child(words));
     }
