@@ -36,6 +36,8 @@ expect 0 'GREEN: *never started*' "one failed read of its jobs is retried"
 fresh; look 1 "[$passed, {\"databaseId\": 2, \"status\": \"completed\", \"conclusion\": \"cancelled\", \"workflowName\": \"mac\"}]"
 jobs 1 "$win"; jobs 2 "$lost,${win/success/cancelled}"
 expect 0 'GREEN: *test (macos) never started*' "nor is a run that called itself off"
+jobs 2 ''
+expect 0 'GREEN: *mac never started*' "a newer push replaced the waiting Mac run before it had jobs"
 fresh; look 1 "[${passed/success/failure}]"; jobs 1 "$lost"
 expect 3 "NO RESULT: GitHub never started test (macos) on ${sha:0:7} (main)*runs/1" "with no other job there is no result"
 case "$out" in *"Failed log"*) fail "points at the log of a job that has none" ;; esac
