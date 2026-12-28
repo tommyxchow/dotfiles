@@ -293,6 +293,13 @@ export const MOVES = [
     moves: [],
   },
   {
+    name: "analytics-view",
+    scene: "analytics",
+    ...either("analytics-view-models", "analytics-view-overview"),
+    atOnce: true,
+    moves: [],
+  },
+  {
     name: "analytics-range",
     scene: "analytics",
     ...either("analytics-period-month", "analytics-period-week"),
@@ -540,6 +547,7 @@ export const CONTROLS = {
     "a day's rows are a list that draws only what's in sight, so they're there at once",
   'mods/tc-docs/analytics-page.js switcher "analytics-period"': "analytics-range",
   "mods/tc-docs/agents-extra.js foldArrow FOLD": "the demo has no closed sessions in Finished today",
+  'mods/tc-docs/analytics-page.js switcher "analytics-view"': "analytics-view",
   'mods/tc-docs/analytics-page.js switcher "analytics-split"': "analytics-split",
   "mods/tc-docs/doc-chart.js switcher `chart-as-${id}`":
     "the sample docs have no marked tables; analytics-range presses the same switch",

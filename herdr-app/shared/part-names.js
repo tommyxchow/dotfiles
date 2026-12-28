@@ -321,6 +321,7 @@ export const PARTS = {
     "activity-day-*": "Activity: a day's sessions in the week",
     "activity-in-*": "Activity: a day of the month",
     "bar-*": "Activity: a session in the week",
+    "analytics-view-*": "Analytics: overview or models",
     "analytics-period-*": "Analytics: the week or the month",
     "analytics-split-*": "Analytics: usage by who or by project",
     "waited-*": "Analytics: a question still waiting, to answer it on Home",

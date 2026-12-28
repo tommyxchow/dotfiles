@@ -38,6 +38,7 @@ import {
   whenSays,
 } from "./analytics-says.js";
 import { effortDrawn, effortIn, effortSays } from "./analytics-effort.js";
+import { modelsDrawn } from "./analytics-models.js";
 import { iconButton, switchPx, switcher, textButton } from "./shared/buttons.js";
 import { onLog, slotsIn } from "./shared/chart-math.js";
 import {
@@ -117,6 +118,7 @@ export class AnalyticsPage {
     this.texts = new Map();
     this.period = SPANS.find((id) => id === localStorage.getItem("analytics.period")) ?? "week";
     this.split = localStorage.getItem("analytics.split") === "project" ? "project" : "who";
+    this.view = localStorage.getItem("analytics.view") === "models" ? "models" : "overview";
     this.picked = null; // The one thing whose time line is up, as { day, nth, it }: which of `ships.days` it is, and what its file says of it.
     this.near = null; // The dot under the pointer, as { day, nth }.
     this.left = 0; // How much is still to be read, by the program's last word.
@@ -155,7 +157,7 @@ export class AnalyticsPage {
         if (!this.spans.size) cx.notify();
       });
   }
-  async read(cx) {
+  async read(cx, response = null) {
     const was = this.span;
     let isNew = false;
     for (const id of SPANS) {
@@ -163,13 +165,23 @@ export class AnalyticsPage {
         () => null,
       );
       // Each minute's is mostly the same but for its time, and then the page needn't be drawn again.
-      const said = text?.replace(/"at":\d+/, "");
-      if (!text || said === this.texts.get(id)) continue;
+      if (!text) continue;
       try {
         const span = JSON.parse(text);
         if (span.v !== VERSION) continue; // From before an update. The program writes it anew right after.
-        this.texts.set(id, said);
+        // A different window may have published a newer period since our program finished.
+        const prior = this.spans.get(id);
+        for (const field of ["models", "jobs"])
+          span[field] =
+            response?.at === span.at ? response?.[field]?.[id] : prior?.at === span.at ? prior[field] : null;
+        const said = text.replace(/"at":\d+/, "") + JSON.stringify([span.models, span.jobs]);
+        // Even when nothing needs redrawing, remember which snapshot these models belong to.
+        if (said === this.texts.get(id)) {
+          prior.at = span.at;
+          continue;
+        }
         this.spans.set(id, span);
+        this.texts.set(id, said);
         isNew = true;
       } catch {
         /* Half a file. The next one is whole. */
@@ -229,17 +241,20 @@ export class AnalyticsPage {
     cx.notify(view?.entity);
   }
   async run(cx) {
-    let why = null;
+    let why = null,
+      response = null;
     try {
       const { code, stdout, stderr } = await exec(
         "node",
-        [`${home()}/.local/bin/token-spend`, "analytics", String(PIECE_MS)],
+        [`${home()}/.local/bin/token-spend`, "analytics", String(PIECE_MS), "--page"],
         {
           timeout: LIMIT,
         },
       );
-      if (code === 0) this.left = JSON.parse(stdout)?.left ?? this.left; // It says null while another window has it at work.
-      else {
+      if (code === 0) {
+        response = JSON.parse(stdout);
+        this.left = response?.left ?? this.left; // It says null while another window has it at work.
+      } else {
         const lines = String(stderr).trim().split("\n");
         why = (lines.find((line) => /^\w*Error\b/.test(line)) ?? lines.at(-1)) || `It ended with ${code}`; // Node's last line is its version.
       }
@@ -251,7 +266,8 @@ export class AnalyticsPage {
     if (why) this.left = 0; // So it's tried again in a minute, and not each second.
     const turned = Boolean(why) !== Boolean(this.failed);
     this.failed = why;
-    await this.read(cx);
+    // On a lock, keep the last split and its matching Overview until we can refresh both.
+    if (response || why || !this.spans.size) await this.read(cx, response);
     if (turned) cx.notify();
   }
   get span() {
@@ -267,7 +283,7 @@ export class AnalyticsPage {
         side = width < 560 ? 20 : 40,
         abreast = width >= ABREAST,
         room = Math.min(COLUMN, width - 2 * side),
-        all = abreast ? 2 * room + 80 : room;
+        all = abreast && this.view === "overview" ? 2 * room + 80 : room;
       const column = v_flex()
         .mx_auto()
         .w(all)
@@ -276,12 +292,15 @@ export class AnalyticsPage {
         .gap(tight ? 20 : 28)
         .on_scroll_wheel((_e, cx) => this.cards.hide(cx))
         .child(this.title(t, all, tight, span));
+      if (span && this.view === "models")
+        return column.child(modelsDrawn(t, span, room, this.split, this.splitBy(t, this.split)));
       if (span) return column.child(this.questions(t, span, { room, abreast }));
       return this.failed ? column.child(this.cannot(t)) : column.children(this.isSlow ? [this.waiting(t, room)] : []);
     });
   }
   title(t, room, tight, span) {
-    const px = switchPx(["Week", "Month"]);
+    const px = switchPx(["Week", "Month"]),
+      tabWidth = switchPx(["Overview", "Models"]) + 12;
     const old = this.failed && span && Date.now() - span.at > STALE_MS;
     const note = old
       ? `From ${clock(span.at)}, since it can't be worked out now`
@@ -289,8 +308,26 @@ export class AnalyticsPage {
         ? readSays(span.reading)
         : null;
     const big = tight ? typeSize.shortTitle : typeSize.title,
-      under = textPx("Analytics", big) * 1.06 + 12 + px > room; // As Activity's does.
-    return (under ? v_flex().gap(10).items_start() : h_flex().gap(12).items_center())
+      needed = textPx("Analytics", big) * 1.06 + 12 + px,
+      under = needed > room,
+      separate = needed + tabWidth > room;
+    const views = switcher(
+      "analytics-view",
+      [
+        { id: "overview", label: "Overview" },
+        { id: "models", label: "Models" },
+      ],
+      this.view,
+      t,
+      (id, cx) => {
+        this.cards.reset();
+        this.view = id;
+        localStorage.setItem("analytics.view", id);
+        this.pointed.at = this.pointed.over = null;
+        cx.notify();
+      },
+    );
+    const header = (under ? v_flex().gap(10).items_start() : h_flex().gap(12).items_center())
       .w(room)
       .child(
         div()
@@ -303,7 +340,7 @@ export class AnalyticsPage {
           .child("Analytics"),
       )
       .children(
-        note && textPx(note, SMALL) + px + 180 < room
+        note && textPx(note, SMALL) + px + (separate ? 0 : tabWidth) + 180 < room
           ? [
               div()
                 .flex_none()
@@ -314,6 +351,7 @@ export class AnalyticsPage {
             ]
           : [],
       )
+      .children(separate ? [] : [views])
       .child(
         switcher(
           "analytics-period",
@@ -332,6 +370,7 @@ export class AnalyticsPage {
           },
         ),
       );
+    return separate ? v_flex().gap(10).items_start().child(header).child(views) : header;
   }
   questions(t, span, { room, abreast }) {
     const stacked = room < STACKED,
@@ -655,12 +694,13 @@ export class AnalyticsPage {
   }
 
   splitBy(t, split) {
+    const label = this.view === "models" ? "All" : "Who";
     return {
-      px: switchPx(["Who", "Project"]),
+      px: switchPx([label, "Project"]),
       of: switcher(
         "analytics-split",
         [
-          { id: "who", label: "Who" },
+          { id: "who", label },
           { id: "project", label: "Project" },
         ],
         split,

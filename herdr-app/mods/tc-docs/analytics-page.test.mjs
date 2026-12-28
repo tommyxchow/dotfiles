@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { empty, first, heavy, numbers, things } from "../../parts/tc-parts/made-up-numbers.js";
+import { UNITS_PER_DOLLAR } from "../../../bin/token-spend.mjs";
+import { empty, first, heavy, modelReply, numbers, things } from "../../parts/tc-parts/made-up-numbers.js";
 import { find, findAll, host, kids, loadMod, nested, style, text, theme } from "../../test/fake-host.mjs";
 import { textPx } from "../../shared/lines.js";
 import { TEXT } from "../../shared/look.js";
@@ -14,6 +15,7 @@ const HOME = "/home/me";
 // A page over made-up files, with a program that answers as `run` says.
 function open({ make = numbers, run = () => ({ left: 0, all: 0 }), width = 1300, kept = {}, visible = true } = {}) {
   const files = new Map(),
+    reads = [],
     ran = [],
     soon = [],
     late = [];
@@ -32,7 +34,10 @@ function open({ make = numbers, run = () => ({ left: 0, all: 0 }), width = 1300,
     home: HOME,
     window: { platform: "windows", visible },
     localStorage: kept,
-    readTextFile: async (path) => files.get(path) ?? null,
+    readTextFile: async (path) => {
+      reads.push(path);
+      return files.get(path) ?? null;
+    },
     exec: async (program, args) => {
       ran.push([program, ...args]);
       const said = await run(ran.length);
@@ -56,6 +61,7 @@ function open({ make = numbers, run = () => ({ left: 0, all: 0 }), width = 1300,
     cx,
     put,
     files,
+    reads,
     ran,
     draw,
     says: () => plainly(text(draw())),
@@ -82,7 +88,251 @@ test("it opens with what's kept, before the program has said anything", async ()
   const says = it.says();
   for (const question of QUESTIONS) assert.ok(says.includes(question), question);
   assert.ok(says.includes("$2,839 at API prices"));
-  assert.deepEqual(it.ran, [["node", `${HOME}/.local/bin/token-spend`, "analytics", "4000"]]);
+  it.press("analytics-view-models");
+  assert.match(it.says(), /Model counts are still loading/);
+  assert.doesNotMatch(it.says(), /before model tracking|Unattributed/);
+  assert.deepEqual(it.ran, [["node", `${HOME}/.local/bin/token-spend`, "analytics", "4000", "--page"]]);
+});
+
+const measured = (at = NOW) => ({
+  at,
+  left: 0,
+  models: {
+    week: [
+      {
+        project: "shop",
+        model: "claude-opus-5-6",
+        units: 1800 * UNITS_PER_DOLLAR,
+        tokens: 23450,
+        calls: 123,
+        unpriced: false,
+      },
+      {
+        project: "site",
+        model: "claude-opus-5-6",
+        units: 1000 * UNITS_PER_DOLLAR,
+        tokens: 550,
+        calls: 6,
+        unpriced: false,
+      },
+      { project: "", model: null, units: 39 * UNITS_PER_DOLLAR, tokens: null, calls: null, unpriced: false },
+    ],
+  },
+});
+test("Models combines projects or shows them apart, shares the period and asks for no extra data", async () => {
+  const it = open({ run: () => measured() });
+  await it.tick();
+  const before = it.reads.length;
+  it.press("analytics-view-models");
+  assert.match(it.says(), /Opus 5\.6\$2,800\.0024,000129Unattributed\$39\.00/);
+  assert.match(it.says(), /OpenCode/);
+  it.press("analytics-split-project");
+  assert.match(it.says(), /shop.*Opus 5\.6\$1,800\.0023,450123.*site.*Opus 5\.6\$1,000\.005506/);
+  it.press("analytics-period-month");
+  assert.doesNotMatch(it.says(), /Opus/);
+  it.press("analytics-view-overview");
+  assert.match(it.says(), /Is this month normal/);
+  assert.equal(it.ran.length, 1);
+  assert.equal(it.reads.length, before);
+});
+
+test("Models counts every job, but only shows a rate with seven known outcomes, per effort and project", async () => {
+  const jobs = [
+    { project: "shop", model: "gpt-6.3-astra", effort: "high", jobs: 9, known: 6, sentBack: 2 },
+    { project: "site", model: "gpt-6.3-astra", effort: "high", jobs: 1, known: 1, sentBack: 0 },
+    { project: "site", model: "gpt-6.3-astra", effort: "medium", jobs: 3, known: 0, sentBack: 0 },
+  ];
+  const it = open({ run: () => ({ ...measured(), jobs: { week: jobs } }) });
+  await it.tick();
+  it.press("analytics-view-models");
+  assert.match(it.says(), /Astra · high102 of 7.*29%/);
+  assert.match(it.says(), /Astra · medium3–/);
+  it.press("analytics-split-project");
+  assert.match(it.says(), /shop.*Astra · high92 of 6/);
+  assert.doesNotMatch(it.says(), /%/);
+  it.press("analytics-period-month");
+  assert.doesNotMatch(it.says(), /Astra/);
+});
+
+test("a model with a slash keeps its name alongside other models", async () => {
+  const response = measured();
+  response.models.week.push({
+    project: "shop",
+    model: "provider/example-1",
+    units: null,
+    tokens: 7,
+    calls: 1,
+    unpriced: true,
+  });
+  const it = open({ run: () => response });
+  await it.tick();
+  it.press("analytics-view-models");
+  assert.match(it.says(), /Opus 5\.6.*provider\/example-1/);
+});
+
+test("Models works without Claude logs and explains days before the split", async () => {
+  const row = {
+    project: "shop",
+    model: "gpt-6.3-astra",
+    effort: "high",
+    units: null,
+    tokens: 12,
+    calls: 1,
+    unpriced: true,
+  };
+  const it = open({
+    make: (now) => ({ ...empty(now), usage: null }),
+    run: () => ({ at: NOW, models: { week: [row] } }),
+  });
+  await it.tick();
+  it.press("analytics-view-models");
+  assert.match(it.says(), /Astra · highUnknown121/);
+  const old = open({
+    run: () => ({ at: NOW, models: { week: [{ ...measured().models.week[2], units: 2839 * UNITS_PER_DOLLAR }] } }),
+  });
+  await old.tick();
+  old.press("analytics-view-models");
+  assert.match(old.says(), /before model tracking/);
+  assert.match(old.says(), /Unattributed\$2,839\.00/);
+});
+
+test("a refresh with the same overview can fill in models, but stale and malformed totals cannot replace it", async () => {
+  let response = measured(NOW - 1);
+  const it = open({ run: () => response });
+  await it.tick();
+  it.press("analytics-view-models");
+  const missing = () => {
+    assert.doesNotMatch(it.says(), /Opus|NaN|undefined|Unattributed|before model tracking/);
+    assert.match(it.says(), /Model counts are (still loading|unavailable)/);
+  };
+  missing();
+  response = measured();
+  await it.tick(it.page.ranAt + 60000);
+  assert.match(it.says(), /Opus 5\.6/);
+  for (const week of [
+    null,
+    {},
+    [null],
+    [{ ...measured().models.week[0], units: 3000 * UNITS_PER_DOLLAR }],
+    [{ ...measured().models.week[0], calls: "invalid" }],
+  ]) {
+    response = { at: NOW, models: { week } };
+    await it.tick(it.page.ranAt + 60000);
+    missing();
+  }
+});
+
+test("another window publishing new totals during a lock leaves the last complete split in view", async () => {
+  let response = { ...measured(), jobs: { week: [{ model: "astra", project: "", jobs: 7, known: 7, sentBack: 2 }] } };
+  const it = open({ run: () => response });
+  await it.tick();
+  it.press("analytics-view-models");
+  const before = it.says();
+  assert.match(before, /Opus.*2 of 7/);
+  it.put(empty, NOW + 60_000);
+  response = null;
+  await it.tick(it.page.ranAt + 60_000);
+  assert.equal(it.says(), before);
+  response = { at: NOW + 60_000, models: { week: [] } };
+  await it.tick(it.page.ranAt + 60_000);
+  assert.match(it.says(), /No usage recorded/);
+  assert.doesNotMatch(it.says(), /Opus|2 of 7/);
+});
+
+test("an unchanged refresh keeps its model counts through a lock or failure without redrawing", async () => {
+  let response = measured();
+  const it = open({ run: () => response });
+  await it.tick();
+  it.press("analytics-view-models");
+  const drew = it.drawn();
+  response = measured(NOW + 60_000);
+  it.put(numbers, response.at);
+  await it.tick(it.page.ranAt + 60_000);
+  assert.equal(it.drawn(), drew);
+  for (response of [null, new Error("timeout")]) {
+    await it.tick(it.page.ranAt + 60_000);
+    assert.match(it.says(), /Opus 5\.6\$2,800\.0024,000129/);
+  }
+  it.put(numbers, NOW + 120_000);
+  await it.tick(it.page.ranAt + 60_000);
+  assert.doesNotMatch(it.says(), /Opus/);
+});
+
+test("sub-cent amounts add up to the same rounded total in All and Project", async () => {
+  const week = [0.001, 0.002, 0.012].map((dollars, i) => ({
+    project: ["c", "b", "a"][i],
+    model: "opus",
+    units: dollars * UNITS_PER_DOLLAR,
+    tokens: 10,
+    calls: 1,
+    unpriced: false,
+  }));
+  const it = open({
+    run: () => ({ at: NOW, models: { week } }),
+    make: (now) => {
+      const span = empty(now);
+      span.usage.parts = [{ id: "own", values: [0.02, 0, 0, 0, 0, 0, 0] }];
+      return span;
+    },
+  });
+  await it.tick();
+  it.press("analytics-view-models");
+  assert.match(it.says(), /opus\$0\.02303/);
+  it.press("analytics-split-project");
+  assert.match(it.says(), /opus<\$0\.01.*Known total\$0\.02303/);
+});
+
+test("unpriced calls remain visible, even with a known price for the same model, and missing counts stay unknown", async () => {
+  const response = measured();
+  response.models.week.push(
+    { project: "shop", model: "claude-opus-5-6", units: null, tokens: 2000, calls: 1, unpriced: true },
+    { project: "shop", model: "future", units: null, tokens: 4, calls: 1, unpriced: true },
+  );
+  const it = open({
+    run: () => response,
+    make: (now, many) => {
+      const span = numbers(now, many);
+      span.usage.unpriced = true;
+      return span;
+    },
+  });
+  await it.tick();
+  it.press("analytics-view-models");
+  assert.match(it.says(), /futureUnknown41.*Opus 5\.6\$2,800\.00\+26,000130.*Unattributed\$39\.00––/);
+  assert.match(it.says(), /A \+ marks a known subtotal/);
+  assert.match(it.says(), /subscription/);
+  assert.match(it.says(), /jobs/);
+});
+
+test("the Models total follows the same weeks as Overview, even with only partial measurements", async () => {
+  const it = open({ run: () => modelReply(NOW) });
+  await it.tick();
+  it.press("analytics-view-models");
+  assert.match(it.says(), /Known total\$2,839\.00/);
+  it.press("analytics-period-month");
+  const dollars = numbers(NOW, 28).normal[0].value * 4;
+  assert.ok(it.says().includes(`Known total$${dollars.toLocaleString("en-US")}.00`));
+});
+
+test("waiting, empty and unpriced-only periods never show zero as a price", async () => {
+  for (const [make, expected] of [
+    [first, /still loading/],
+    [empty, /No usage recorded/],
+    [
+      (now, many) => {
+        const span = empty(now, many);
+        span.usage.unpriced = true;
+        return span;
+      },
+      /no known list price/,
+    ],
+  ]) {
+    const it = open({ make, run: () => ({ at: NOW, models: { week: [] } }) });
+    await it.tick();
+    it.press("analytics-view-models");
+    assert.match(it.says(), expected);
+    assert.doesNotMatch(it.says(), /\$0/);
+  }
 });
 
 test("the month is there as soon as it's picked, and it's what the page opens with from then on", async () => {
@@ -155,7 +405,7 @@ test("with nothing kept yet it waits a moment, then says what it does, and fills
   let done;
   const it = open({ make: null, run: () => new Promise((then) => (done = then)) });
   await it.tick();
-  assert.equal(it.says(), "AnalyticsWeekMonth");
+  assert.equal(it.says(), "AnalyticsOverviewModelsWeekMonth");
   it.after();
   assert.ok(it.says().includes("Working these out for the first time"));
   it.put(numbers);
