@@ -33,6 +33,10 @@ for name in projects sessions plans file-history paste-cache; do
   [ "$name" = plans ] || [ "$B/$name" -ef "$A/$name" ] || fail "$name is shared before the first session"
 done
 [ ! -L "$B/plans" ] && [ "$(cat "$B/plans/own.md")" = second ] || fail "plans of its own stay"
+[ -f "$A/history.jsonl" ] && [ ! -s "$A/history.jsonl" ] && [ "$B/history.jsonl" -ef "$A/history.jsonl" ] || fail "prompt history is shared before the first prompt"
+echo first > "$A/history.jsonl"
+run
+[ "$(cat "$B/history.jsonl")" = first ] || fail "an existing prompt history stays intact"
 H="$tmp/home"
 A="$H/.claude" B="$H/.claude2"
 mkdir -p "$A/projects/app/memory" "$A/plugins" "$A/skills/hq" "$A/sessions" "$A/plans" "$B/projects/app" "$B/plugins"
