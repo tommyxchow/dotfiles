@@ -3821,6 +3821,32 @@ test("the arrows on the timeline go a day at a time, over one with nothing in it
   assert.deepEqual(day(), ["Today", [1, 2]]);
 });
 
+test("the calendar heading toggles months and a year arrow reaches only months with requests", async () => {
+  const page = await mod({
+    ...shared(CLEAR, work()),
+    now: new Date(2026, 11, 26, 14).getTime(),
+    localStorage: { "home.asked": "timeline" },
+    asked: [2025, 2026].map((year, i) => want(i + 1, "live", 0, { asked: new Date(year, 9, 12, 9).getTime() })),
+  });
+  const { dates } = page.it;
+  dates.setOpen(true, page.cx);
+  await page.settle();
+  page.click("asked-pick-heading");
+  assert.equal(text(page.at("asked-pick-heading")), "2026");
+  assert.ok(!page.at("asked-month-2026-11").handlers.on_click);
+  assert.ok(page.at("asked-month-2026-10").handlers.on_click);
+  page.click("asked-pick-before");
+  assert.equal(text(page.at("asked-pick-heading")), "2025");
+  page.click("asked-pick-heading");
+  assert.equal(text(page.at("asked-pick-heading")), "December 2026");
+  page.click("asked-pick-heading");
+  page.click("asked-pick-before");
+  page.click("asked-month-2025-10");
+  assert.equal(text(page.at("asked-pick-heading")), "October 2025");
+  page.click("asked-pick-2025-10-12");
+  assert.deepEqual([titles(page), dates.open], [[1], false]);
+});
+
 test("the small month over the timeline has the days you asked anything, each with how many", async () => {
   const page = await mod({
       ...shared(CLEAR, work()),

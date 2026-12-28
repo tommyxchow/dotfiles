@@ -68,6 +68,7 @@ export class Dates extends Menu {
     super(`${over.id}-date`, cx);
     this.over = over;
     this.start = null; // Midnight the month it shows starts at, while it's open.
+    this.year = null; // Browse years without changing the month until one is picked.
     this.known = new Set(); // The days the log has read something of, what that's from, and how far back it had read by then.
     this.knownOf = [];
     this.knownFrom = 0;
@@ -77,6 +78,7 @@ export class Dates extends Menu {
   setOpen(open, cx) {
     if (open && !this.open) {
       this.start = monthStart(this.over.shownAt());
+      this.year = null;
       this.learn(); // At the press, since a draw has no time for it.
       cx.spawn(async (cx) => {
         this.files = await this.over.days.files(cx);
@@ -178,22 +180,61 @@ export class Dates extends Menu {
     });
   }
 
+  months(t, width, now) {
+    const available = new Set();
+    for (const day of this.known) available.add(day.slice(0, 7));
+    // Before the part already read, use the same evidence as the day picker.
+    for (const day of this.files) {
+      if (new Date(`${day}T00:00:00`).getTime() < this.knownFrom && this.over.days.has(day))
+        available.add(day.slice(0, 7));
+    }
+    const month = (index) => {
+      const at = new Date(this.year, index, 1).getTime(),
+        key = dayOf(at).slice(0, 7),
+        id = `${this.over.id}-month-${key}`,
+        face = h_flex()
+          .id(id)
+          .w((width - 2 * EDGE) / 3)
+          .h(CELL * 1.5)
+          .items_center()
+          .justify_center()
+          .rounded(cornerIn(t))
+          .child(monthWords(at).slice(0, 3));
+      if (at > now || !available.has(key)) return face.text_color(mix(t.popover, t.dim, 0.5));
+      return face
+        .cursor_pointer()
+        .when(at === this.start, (e) => e.bg(t.selected).map(textStyle.label))
+        .map(lights(t, id, { radius: cornerIn(t), color: t.hover, press: t.selected }))
+        .on_click((_e, cx) => {
+          this.start = at;
+          this.year = null;
+          cx.notify();
+        });
+    };
+    return Array.from({ length: 4 }, (_, row) => h_flex().children([0, 1, 2].map((i) => month(row * 3 + i))));
+  }
   // A month to pick a day from. Today has the mark it has in the Month view, the day shown an edge that leaves its green, and one with nothing in it is dim.
   small(t, width, shown) {
     const now = Date.now(),
       { id: its, days } = this.over,
-      weeks = weeksIn(this.start, now),
-      shade = days.shades(weeks),
-      cell = (width - 2 * EDGE) / 7,
+      browsing = this.year !== null,
       first = [...this.files, ...this.known].reduce((least, day) => (day < least ? day : least), dayOf(now)),
       turn = (by) => (cx) => {
-        this.start = monthStart(this.start, by);
+        if (browsing) this.year += by;
+        else this.start = monthStart(this.start, by);
         cx.notify();
-      },
-      slot = () => h_flex().w(cell).h(CELL).flex_none().items_center().justify_center();
+      };
     const step = (id, icon, on, by) =>
-      iconButton(`${its}-pick-${id}`, `mods/tc-docs/${icon}.svg`, on, t, turn(by), `The month ${id}`, cornerIn(t));
-    return v_flex()
+      iconButton(
+        `${its}-pick-${id}`,
+        `mods/tc-docs/${icon}.svg`,
+        on,
+        t,
+        turn(by),
+        `The ${browsing ? "year" : "month"} ${id}`,
+        cornerIn(t),
+      );
+    const panel = v_flex()
       .py(FLOAT_ENDS)
       .child(
         h_flex()
@@ -201,10 +242,42 @@ export class Dates extends Menu {
           .flex_none()
           .justify_between()
           .items_center()
-          .child(step("before", "arrow-left", dayOf(this.start) > first, -1))
-          .child(div().map(textStyle.label).child(monthWords(this.start)))
-          .child(step("after", "arrow-right", this.start < monthStart(now), 1)),
-      )
+          .child(
+            step(
+              "before",
+              "arrow-left",
+              browsing ? this.year > Number(first.slice(0, 4)) : dayOf(this.start) > first,
+              -1,
+            ),
+          )
+          .child(
+            textButton(
+              `${its}-pick-heading`,
+              browsing ? String(this.year) : monthWords(this.start),
+              t,
+              (cx) => {
+                this.year = browsing ? null : new Date(this.start).getFullYear();
+                cx.notify();
+              },
+              null,
+              true,
+            ).map(textStyle.label),
+          )
+          .child(
+            step(
+              "after",
+              "arrow-right",
+              browsing ? this.year < new Date(now).getFullYear() : this.start < monthStart(now),
+              1,
+            ),
+          ),
+      );
+    if (browsing) return panel.children(this.months(t, width, now));
+    const weeks = weeksIn(this.start, now),
+      shade = days.shades(weeks),
+      cell = (width - 2 * EDGE) / 7,
+      slot = () => h_flex().w(cell).h(CELL).flex_none().items_center().justify_center();
+    return panel
       .child(
         h_flex().children(weeks[0].map(({ at }) => slot().text_color(lookOf(t).faint).child(longDay(at).slice(0, 2)))),
       )
