@@ -403,6 +403,23 @@ test("search finds New session by its name, program or folder until it has a tit
   assert.equal(titled.picked(), "Fix the footer");
 });
 
+test("an agent's animal is its icon, and is named only beside one that has no name of its own", async () => {
+  const { terminals } = STATE,
+    worn = (terminal, says) => ({
+      terminals: [{ ...terminal, status: "working", report: { msg: "Running the tests" } }],
+      shared: { ...STATE.shared, "tc.side.worn": { k1: "wolf" }, ...says },
+    }),
+    row = async (state) => (await open(state)).rows().find((one) => /Running the tests/.test(one));
+  const named = { ...terminals[0], address: "k1", name: "nav-flicker" };
+  assert.equal(await row(worn(named)), "Nav flickerRunning the testsWorking");
+  assert.match(await row(worn({ ...named, name: "", title: "" })), /Wolf . Running the testsWorking$/);
+  assert.match(
+    await row(worn(named, { "tc.names.first": true })),
+    /^WolfNav flicker . Running the testsWorking$/,
+    "led by it",
+  );
+});
+
 test("a command that ends something isn't first in the list next time", async () => {
   const search = await open();
   search.type("close tab");

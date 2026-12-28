@@ -556,16 +556,18 @@ function drawn(whole, view, cx, rows = null) {
       // What its heading doesn't say.
       tail = [isYours && !project && placeOf(null), !isOpen && stood, isAway && "Put away"].filter(Boolean),
       ends = tail.reduce((sum, one) => sum + textPx(one, TEXT) + 8, atEdge),
-      own = (words - ends) / (now.isNew ? MEDIUM : 1);
+      own = (words - ends) / (now.isNew ? MEDIUM : 1),
+      at = place === "blocked" || place === "working" ? place : "waiting";
     return {
       ...now,
       has,
       came,
+      // Under a heading only one at work has a mark, as the ring says which of them moves. The red dot is on Needs you, right over it.
       stands:
         ask.stands === "working"
-          ? place === "blocked" || place === "working"
-            ? place
-            : "waiting"
+          ? isTimed || at !== "blocked"
+            ? at
+            : null
           : isTimed
             ? (STANDS.get(ask.stands)?.mark ?? "none")
             : null,

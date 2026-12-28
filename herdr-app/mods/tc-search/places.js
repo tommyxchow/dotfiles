@@ -71,12 +71,14 @@ export function agentItems(t, typed) {
         name = nameOf(k),
         own = name || fallbackName(k.program),
         folder = name ? "" : basename(k.cwd ?? ""),
-        { lead: title, quiet } = namesOf(own, k.address);
+        { lead: title, quiet, isTurned } = namesOf(own, k.address),
+        // Its animal is the icon, as on every other row, so its name is said only beside one that has no name of its own.
+        beside = isTurned || !name ? quiet : null;
       return {
         id: `agent:${k.address}`,
         kind: "agent",
         title,
-        note: inLine(quiet, says || (place === own ? "" : place)),
+        note: inLine(beside, says || (place === own ? "" : place)),
         more: `${own} ${quiet ?? ""} agent session ${k.program?.name ?? ""} ${folder} ${place} ${tabOf.get(k.address) ?? ""} ${k.address}`,
         lead: appIcon(dressedAs(k.program, k.address), ICON, t),
         state,

@@ -2636,22 +2636,25 @@ test("a session at its usage limit waits, saying when that resets, and any other
   };
   const waits = (says) => ({ heads: [false, true], says, needs: 0, stopped: 0, marks: {}, home: says });
   for (const [msg, says] of [
-    ["You've hit your 5-hour limit · resets 7pm (America/Los_Angeles)", "Resets 7pm"],
-    ["You've hit your 5-hour limit · resets 1:20am (America/Los_Angeles) · out of usage credits", "Resets 1:20am"],
-    ["You've hit your weekly limit · resets Dec 27, 9am (America/Los_Angeles)", "Resets Dec 27, 9am"],
-    ["You've hit your Opus limit · resets Dec 27, 9am (America/Los_Angeles)", "Resets Dec 27, 9am"],
+    ["You've hit your 5-hour limit · resets 7pm (America/Los_Angeles)", "Limit resets 7pm"],
+    [
+      "You've hit your 5-hour limit · resets 1:20am (America/Los_Angeles) · out of usage credits",
+      "Limit resets 1:20am",
+    ],
+    ["You've hit your weekly limit · resets Dec 27, 9am (America/Los_Angeles)", "Limit resets Dec 27, 9am"],
+    ["You've hit your Opus limit · resets Dec 27, 9am (America/Los_Angeles)", "Limit resets Dec 27, 9am"],
   ])
     assert.deepEqual(await at(failed(msg)), waits(says), msg);
   const msg = "You've hit your 5-hour limit · resets 7pm (America/Los_Angeles)",
     second = Math.round(Date.now() / 1000);
-  assert.deepEqual(await at(failed(msg), { nav: { ahead: 3 } }), waits("Resets 7pm"), "whatever its work is at");
+  assert.deepEqual(await at(failed(msg), { nav: { ahead: 3 } }), waits("Limit resets 7pm"), "whatever its work is at");
   for (const [resets, says] of [
-    [second + 60, "Resets 7pm"],
+    [second + 60, "Limit resets 7pm"],
     [second - 60, "Limit reset at 7pm"],
   ])
     assert.equal((await at(failed(msg, { labels: { limits: `5h:100:${resets} 7d:40:` } }))).says, says);
   const opus = failed("You've hit your Opus limit · resets 9am", { labels: { limits: `5h:12:${second - 60} 7d:40:` } });
-  assert.equal((await at(opus)).says, "Resets 9am", "the 5-hour one's reset isn't its own");
+  assert.equal((await at(opus)).says, "Limit resets 9am", "the 5-hour one's reset isn't its own");
   for (const other of [
     "You've hit your monthly spend limit · /usage-credits to raise it",
     "You've hit your org's monthly spend limit · contact your admin to increase it",

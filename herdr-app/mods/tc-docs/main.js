@@ -7704,7 +7704,10 @@ export default class Docs extends View {
                       .child(this.button(t, "retry", "Try again", (cx) => cx.spawn((cx) => this.load(cx)))),
                   ),
                 )
-                .when(!searching, (e) => e.child(this.motion.room("needs", 12)))
+                // The day's card has the room under the headline by itself too, where nothing else asks.
+                .when(!searching, (e) =>
+                  e.child(recap ? div().id("needs-room").flex_none().h(12) : this.motion.room("needs", 12)),
+                )
                 .when(cards.length > 0 || Boolean(recap), (e) =>
                   e.child(
                     v_flex()

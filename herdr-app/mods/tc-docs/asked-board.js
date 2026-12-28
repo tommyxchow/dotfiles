@@ -217,7 +217,8 @@ export function requestsAs(view, name, cx) {
         hq: isYours && !its ? hq : null,
         opens: isYours ? ask.links.map((link) => known(link).name) : null,
         copied: isYours && list.copied?.startsWith(`${ask.number} `) ? list.copied : null,
-        state: place === "blocked" ? "blocked" : card.waits ? "waiting" : null,
+        // Its column's name has the red dot, so a card only does while it's held in another.
+        state: place === "blocked" ? (card.state === "needs-you" ? null : "blocked") : card.waits ? "waiting" : null,
         from: waitingFor(place) ?? card.from,
         step:
           isOne && (card.state === "working" || place === "blocked" || place === "waiting")

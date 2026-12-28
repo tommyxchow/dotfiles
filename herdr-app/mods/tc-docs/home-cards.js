@@ -33,6 +33,7 @@ import {
   icon,
   inGroups,
   onAgents,
+  PROJECT_PAD,
   projectButton,
   section,
   startButton,
@@ -540,7 +541,8 @@ export function agents(t, view) {
               .flex_1()
               .min_w(0),
           )
-          .when(crew.line.length > 0, (el) => el.child(projectButton(t, view))),
+          // Its words end where the column does, and only its fill reaches past it.
+          .when(crew.line.length > 0, (el) => el.child(projectButton(t, view).mr(-PROJECT_PAD))),
     hqCard(t, view, at.main, (agent) => doingOf(t, view, agent)),
   );
 }

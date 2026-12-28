@@ -189,7 +189,7 @@ export function modelsDrawn(t, span, room, split, end) {
     .child(
       (room < 360 ? v_flex().items_start() : h_flex().items_center().justify_between())
         .gap(8)
-        .child(title("Which models did I use?"))
+        .child(title("Which models did you use?"))
         .children(hasProjects ? [end.of] : []),
     )
     .children(measured ? [] : [note(emptyMessage())])
@@ -222,7 +222,7 @@ export function modelsDrawn(t, span, room, split, end) {
     .children(
       jobs.length
         ? [
-            title("How often did reviews send work back?"),
+            title("How often did reviews send work back?").mt(28), // As far from what's over it as Overview's parts are.
             ...table(t, grouped(jobs, byProject), room, byProject, true),
             note("Jobs include all finished HQ work. Rates start at 7 known review outcomes."),
           ]

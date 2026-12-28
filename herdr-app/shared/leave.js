@@ -124,15 +124,20 @@ export function leaveWords(leave, room = Infinity, size = typeSize.ui, reviews =
   const { go, names } = leave,
     n = names.length,
     lead = go ? "You can go." : "Stay a minute.";
-  const fits = (whys, bare) => {
-    const all = [...whys.map((rest) => ({ lead, rest, why: true })), { lead, rest: bare, why: false }];
+  const fits = (whys, ...bare) => {
+    const all = [true, false].flatMap((why) => (why ? whys : bare).map((rest) => ({ lead, rest, why })));
     return all.find((one) => leavePx(one, size) <= room) ?? all.at(-1);
   };
   if (!go) {
     const stuck = (who, many) =>
         `${who} ${many > 1 ? "are" : "is"} stuck until you answer${leave.number ? ` ${leave.number}` : ""}.`,
       whole = stuck(listed(names), n);
-    const said = fits([...(n > 2 ? [stuck(`${names[0]} and ${n - 1} more`, n)] : [whole]), stuck(n, n)], "");
+    // The shortest is for a narrow sidebar. It leaves out what to do, so Home rather says it all on a line of its own.
+    const said = fits(
+      [...(n > 2 ? [stuck(`${names[0]} and ${n - 1} more`, n)] : [whole]), stuck(n, n)],
+      `${n} ${n > 1 ? "are" : "is"} stuck.`,
+      "",
+    );
     return { ...said, tip: said.rest === whole ? null : whole };
   }
   const own =

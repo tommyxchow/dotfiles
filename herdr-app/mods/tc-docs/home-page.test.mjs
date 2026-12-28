@@ -6985,6 +6985,42 @@ test("what needs you in a project is a red dot and a number, as in the Inbox and
   assert.equal(style(needs, "bg"), undefined, "no chip behind it");
 });
 
+test("the dots after the projects' names stand in one column", async () => {
+  const { standingRows } = await loadMod("tc-docs/home-repos.js"),
+    { drawnPx } = await import("../../shared/lines.js"),
+    one = (name) => ({ name, repo: null, week: null, needs: 2, working: [], push: null }),
+    t = dress(theme());
+  const drawn = standingRows({ shown: ["shop", "billing"].map(one), quiet: [] }, 360, () => 0)(t),
+    least = ["shop", "billing"].map((name) => style(find(drawn, `name-project-${name}`), "min_w"));
+  assert.equal(least[0], least[1]);
+  assert.ok(least[0] >= drawnPx("billing", 13));
+});
+
+test("sharing the room of the longest name takes no agent and no width from another line", async () => {
+  const { standingRows } = await loadMod("tc-docs/home-repos.js"),
+    agent = (n) => ({ name: `a${n}`, address: `a${n}`, app: { key: "claude", agent: true } }),
+    push = { passed: true, at: Date.now(), link: "https://github.com/x/y/actions/runs/1" },
+    one = (name, needs, many) => ({
+      name,
+      repo: null,
+      week: [1, 1, 1, 1, 1, 1, 1],
+      needs,
+      working: Array.from({ length: many }, (_, i) => agent(i)),
+      push,
+    }),
+    t = dress(theme()),
+    drawn = (shown, side) => standingRows({ shown, quiet: [] }, side, () => 0)(t),
+    agentsIn = (el) => findAll(find(el, "project-shop"), (e) => /^works-shop-a/.test(e.elementId ?? "")).length;
+  for (let side = 220; side <= 420; side += 5) {
+    const shop = one("shop", 2, 3);
+    assert.equal(
+      agentsIn(drawn([shop, one("customer-portal", 1, 2)], side)),
+      agentsIn(drawn([shop], side)),
+      `in ${side}px`,
+    );
+  }
+});
+
 test("a line leaves the name its room, and says how many of who works there don't fit", async () => {
   const { fittingIn } = await loadMod("tc-docs/home-repos.js"),
     fits = (left, many, more = {}) =>
@@ -7101,6 +7137,8 @@ test("a cloud request needing your answer is separate from one waiting on a job"
         asked: [want(1, "working", HOUR, { by: "fix totals", project: "billing" })],
       });
     if (group !== "working") assert.equal(page.at("asked-group-working"), null);
+    const dots = findAll(page.at("asked-1"), (el) => style(el, "bg") === dress(theme()).needs_words);
+    assert.equal(dots.length, 0, "the red dot is on its heading, right over it");
     assert.equal(text(page.at(`asked-group-${group}`)), heading);
     assert.ok(text(page.at("asked-1")).includes(note));
     page.click("asked-as-board");

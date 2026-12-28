@@ -183,6 +183,14 @@ test("it says the most that fits whole, and the rest is on hover", () => {
     says({ go: false, names: ["nav", "menu", "docs"], number: null }),
     "Stay a minute. nav and 2 more are stuck until you answer.",
   );
+  // A narrow sidebar said only "Stay a minute.", and not why.
+  const stuck = { go: false, names: ["nav", "menu", "docs"], number: null };
+  assert.equal(says(stuck, 170), "Stay a minute. 3 are stuck.");
+  assert.equal(leaveWords(stuck, 170, 13).why, false, "Home has a line under its headline for all of it");
+  assert.equal(
+    says({ go: false, names: ["a-worker-with-a-long-name"], number: null }, 160),
+    "Stay a minute. 1 is stuck.",
+  );
   for (const leave of [
     go(["nav", "menu"]),
     go(["a-worker-with-a-rather-long-name"]),

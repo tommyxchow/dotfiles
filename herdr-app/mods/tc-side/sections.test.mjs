@@ -9472,7 +9472,7 @@ test("a doc whose session was found only by its name is left to the Docs page, w
     shared: { "tc.docs.needs": [needs[0]], "tc.docs.questions": [doc] },
   });
   assert.deepEqual(ids(), [...EMPTY, `row-needs-${PICKS}`]);
-  assert.match(text(row(`row-needs-${PICKS}`)), /Not sure it's theirs, so answer in the doc/);
+  assert.match(text(row(`row-needs-${PICKS}`)), /Answer in the doc, since it may not be theirs/);
 });
 
 // ---- answers typed in chat, and questions sent back

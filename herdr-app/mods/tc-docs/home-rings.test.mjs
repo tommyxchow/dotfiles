@@ -254,6 +254,7 @@ test("on a board the working column's name has its ring where the columns stand,
         ],
         left: 40,
         room: 700,
+        beyond: 40,
         each: 252,
       },
     },
@@ -267,6 +268,9 @@ test("on a board the working column's name has its ring where the columns stand,
   board.strip.px = 400;
   assert.deepEqual(ringSpots(board, 0), [], "cut at the board's edge");
   board.strip.px = 0;
+  Object.assign(board.lies, { room: 300, beyond: 0 });
+  assert.deepEqual(ringSpots(board, 0), [], "under the fade, which it would be drawn over");
+  Object.assign(board.lies, { room: 700, beyond: 40 });
   rings.parts.delete("asked");
   rings.spots.set("asked", (down) => ringSpots(board, down));
   const keys = () => rings.places().map(({ key }) => key);

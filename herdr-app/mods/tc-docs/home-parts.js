@@ -44,9 +44,10 @@ export const startButton = (t) =>
   );
 
 const BY_PROJECT = "By project";
-export const BY_PROJECT_PX = textPx(BY_PROJECT, TEXT) + 14 + 6 + 12;
+export const PROJECT_PAD = 6;
+export const BY_PROJECT_PX = textPx(BY_PROJECT, TEXT) + 14 + 6 + 2 * PROJECT_PAD;
 export const projectButton = (t, view) =>
-  shortButton(t, "agents-by-project", 26, { pad: 6 })
+  shortButton(t, "agents-by-project", 26, { pad: PROJECT_PAD })
     .gap(6)
     .text_size(TEXT)
     .whitespace_nowrap()

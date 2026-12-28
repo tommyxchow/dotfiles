@@ -12,6 +12,7 @@ const { day } = await loadMod("../shared/format.js");
 const { columnsIn, BoardStrip, GAP, LEAST, MOST, PAD } = await loadMod("tc-docs/board-strip.js");
 const { NAMES } = await loadMod("tc-docs/board-view.js");
 const { cardsIn, linkOf, namedIn, pictureIn } = await loadMod("tc-docs/board-source.js");
+const { needs_words } = (await loadMod("../shared/look.js")).dress(theme());
 
 const HOUR = 3_600_000,
   CLEAR = { open: 0, older: 0, quiet: { kind: "clear", says: "Nothing needs you" }, items: [] };
@@ -85,6 +86,38 @@ test("a narrower board tells its arrows when the new last column comes into sigh
   assert.ok(told.includes("arrows"));
   strip.moving = null;
   assert.equal(style(page.at("board-right"), "text_color"), dim);
+});
+
+test("a board that ends inside the page fades where a column goes on past it, on the side that has more", async () => {
+  const page = await mod([want(1, "next"), want(2, "working"), want(3, "needs-you"), want(4, "answered")]),
+    { strip } = page.it.board,
+    fades = () => ["left", "right"].filter((side) => page.at(`board-fades-${side}`));
+  const step = (way) => {
+    strip.step(way, page.cx);
+    strip.moving = null;
+    page.draw();
+  };
+  page.docs.width = 700;
+  page.draw();
+  assert.deepEqual(
+    fades(),
+    ["right"],
+    "it opens at what needs you, in the middle, with a whole column at its left edge",
+  );
+  while (!strip.atStart) step(-1);
+  assert.deepEqual(fades(), ["right"]);
+  while (!strip.atEnd) step(1);
+  assert.deepEqual(fades(), ["left"]);
+  // An open card makes the board taller than its columns were counted, so the fade goes by the board and not by a height of its own.
+  assert.equal(style(page.at("board-fades-left"), "bottom"), 0);
+  // Dragged until 5px of a column are left, it's only over those, and not over the whole one after it.
+  const { each } = page.it.board.lies,
+    pressed = (x) => ({ position: { x }, pressed_button: "left" });
+  strip.down(pressed(0), page.cx);
+  strip.drags(pressed(strip.px - (each - 5)), page.cx);
+  assert.equal(Math.round(strip.px), each - 5);
+  page.draw();
+  assert.equal(Math.round(style(page.at("board-fades-left"), "w")), 5);
 });
 
 test("a column is never too narrow to read nor wider than its words need, and the next one shows a little", () => {
@@ -565,7 +598,7 @@ test("the board keeps a brief pause in Working and still shows what a session wa
       return cards.toSorted((a, b) => a.id - b.id).map((card) => [card.state, says(card).state, card.waits]);
     };
   const active = ["working", null, false];
-  assert.deepEqual(says("blocked"), [["needs-you", "blocked", false], active]);
+  assert.deepEqual(says("blocked"), [["needs-you", null, false], active], "its column's name says it");
   assert.deepEqual(says("idle"), [active, active]);
   assert.deepEqual(says("waiting"), [["working", "waiting", true], active]);
   assert.deepEqual(says("waiting", ["pay"]), [["waiting", "waiting", true], active]);
@@ -1107,6 +1140,8 @@ test("an unnamed request stays with HQ between turns, but moves when HQ needs yo
     );
     assert.deepEqual(columns(page), [status === "idle" ? "Working2" : "Needs you2"]);
     assert.equal(text(page.at("asked-1")).includes("Waiting for your answer"), status === "blocked");
+    const dots = findAll(page.at("asked-1"), (el) => style(el, "bg") === needs_words);
+    assert.equal(dots.length, 0, "the red dot is by its column's name");
     page.click("asked-1");
     assert.equal(text(page.at("asked-1")).includes("Waiting for your answer"), status === "blocked");
   }

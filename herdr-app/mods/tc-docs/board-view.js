@@ -37,7 +37,7 @@ import { named } from "./shared/session-line.js";
 import { RING, flushMark, headColor, stateMark } from "./shared/work-states.js";
 import { HeldList } from "./shared/held-list.js";
 import { PEEK, peek, pictureOf } from "./asked-pictures.js";
-import { at, box, down as fadeDown, solid } from "./shared/shapes.js";
+import { across, at, box, down as fadeDown, solid } from "./shared/shapes.js";
 import { BoardStrip, GAP, PAD, columnsIn } from "./board-strip.js";
 import { Turns } from "./board-wheel.js";
 import { NUMBER, hasPriority, isWay, numberLine, priorityMark, prioritySaid } from "./ticket-marks.js";
@@ -695,6 +695,19 @@ function nearIn(board, one) {
 // About how wide a title is, by its letters alone.
 const pxOf = (title) => title.length * LEAD * 0.52;
 
+const SIDE_FADE = 28,
+  TALLEST = 20_000; // Of a fade, which its own box cuts.
+// How much of the board fades at its left and at its right: only where a column goes on past an edge that isn't the page's.
+function sideFades({ all, left, room, beyond, each }, strip) {
+  const starts = all.map((_, i) => i * strip.pitch - strip.px),
+    first = starts.find((x) => x < -1 && x + each > 1),
+    last = starts.find((x) => x < room - 1 && x + each > room + 1);
+  return [
+    left || first === undefined ? 0 : Math.min(SIDE_FADE, first + each),
+    beyond || last === undefined ? 0 : Math.min(SIDE_FADE, room - last),
+  ];
+}
+const standsTall = (one) => NAMES + (one.cards.length ? one.tall : EMPTY + PAD) + (one.isLong ? LOW : 0);
 function drawStrip(t, view, all, { left, room, beyond, each, pitch, scroll, inOwn }) {
   const { board } = view,
     { strip } = board,
@@ -706,17 +719,30 @@ function drawStrip(t, view, all, { left, room, beyond, each, pitch, scroll, inOw
       return !strip.isStill || (x + each > -left && x < room + beyond);
     };
   board.views = rows?.views ?? null;
-  board.lies = { all, left, room, each };
+  board.lies = { all, left, room, beyond, each };
   board.rings = view.rings;
   const column = (one, i) => {
     const key = `board-column-${one.id}`,
       box = v_flex().id(`${key}-box`).w(each).flex_none().rounded(cornersOf(t).column).bg(lookOf(t).lane.fill),
       // It draws by itself too, and a board that changed out of its sight has only told it so.
       draw = (t) => drawColumn(t, board, board.column(one.id).now);
-    if (!inSight(i) && !one.held.size)
-      return box.h(NAMES + (one.cards.length ? one.tall : EMPTY + PAD) + (one.isLong ? LOW : 0));
+    if (!inSight(i) && !one.held.size) return box.h(standsTall(one));
     return rows ? rows.part(t, key, draw, box, { look: columnLook(rows, key, board, one) }) : box.child(draw(t));
   };
+  // Where the board ends short of the page's edge, a column that goes on past it fades out there, so it reads as more to see and not as cut off.
+  // It's as wide as what shows of that column at most, so it's never over the next one, and as tall as the board, an open card and all.
+  const fade = (side, x, wide, from, to) =>
+      div()
+        .id(`board-fades-${side}`)
+        .absolute()
+        .top(0)
+        .bottom(0)
+        .left(x)
+        .w(wide)
+        .overflow_hidden()
+        .child(solid(box(0, 0, wide, TALLEST, 0), across(from, to))),
+    clear = at(t.background, 0),
+    [before, after] = sideFades(board.lies, strip);
   const el = () =>
     div()
       .id("board")
@@ -751,7 +777,9 @@ function drawStrip(t, view, all, { left, room, beyond, each, pitch, scroll, inOw
                 .child(names(t, all, { board, pitch, each, scroll })),
             ),
           ),
-      );
+      )
+      .children(before ? [fade("left", 0, before, t.background, clear)] : [])
+      .children(after ? [fade("right", left + room - after, after, clear, t.background)] : []);
   return rows ? rows.drawing(t.motion.cx, el) : el();
 }
 
@@ -764,13 +792,15 @@ export function ringSpots(board, down) {
     top = board.head + OVER;
   if (!strip.isStill) return null; // Till they rest.
   if (!all || down > top) return [];
+  // It's drawn over the board, so one under a fade would stay clear of it: the name draws its own there.
+  const [before, after] = sideFades(board.lies, strip);
   return all.flatMap(({ id, mark, cards }, i) => {
     const starts = i * strip.pitch - strip.px, // Where it stands: what the strip calls `starts` is where it stops.
       x = starts + PAD + EDGE;
     return MARKS[mark]?.mark === "working" &&
       cards.some(({ waits }) => !waits) && // With all in it waiting their turn, nothing moves.
-      x >= -left &&
-      x + RING <= Math.min(room, starts + each)
+      x >= (before || -left) &&
+      x + RING <= Math.min(room - after, starts + each)
       ? [{ key: turnsAt(id), x: x + RING / 2, y: top + NAMES / 2 }]
       : [];
   });

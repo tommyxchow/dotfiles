@@ -4968,7 +4968,7 @@ export class Inbox {
     // Its first question's number leads it, as a question's own does, so it can be found from the number HQ said. All of
     // them go in the line under the title, or this title would start further in than the others, except where its own words have them.
     const words = unsure
-      ? "Not sure it's theirs, so answer in the doc"
+      ? "Answer in the doc, since it may not be theirs"
       : ids.length > 1 && !back.length && !doc.ask.startsWith(`${ids[0]}. `)
         ? `${numbersOf(ids)}: ${ask}`
         : ask;

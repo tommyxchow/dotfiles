@@ -22,7 +22,7 @@ export const cutOff = (k) => k?.report?.app === "claude-code" && k.report.state 
 const LIMIT = /\bhit your\b(?!.*\bspend\b).*\blimit\b.*\bresets?\b/i,
   RESETS = /\bresets? (?:at )?([^·(]*[^·(\s])/i;
 export const isLimited = (k) => k?.status === "error" && LIMIT.test(ownReport(k)?.msg ?? "");
-// When it can go on, "Resets 7pm". Past that it still waits until something starts it, so it says that in the past. Its `limits` label has
+// When it can go on, "Limit resets 7pm". Past that it still waits until something starts it, so it says that in the past. Its `limits` label has
 // the moment itself for two of them, like "5h:100:1766273400 7d:40:", and one of another kind, like Opus's own, only says when.
 function resetSays(k, now = Date.now()) {
   const { msg } = ownReport(k),
@@ -34,7 +34,7 @@ function resetSays(k, now = Date.now()) {
         : null,
     [, resets] = which?.exec(k.labels?.limits ?? "") ?? [];
   if (!at) return "At its usage limit";
-  return resets && Number(resets) * 1000 <= now ? `Limit reset at ${at}` : `Resets ${at}`;
+  return resets && Number(resets) * 1000 <= now ? `Limit reset at ${at}` : `Limit resets ${at}`;
 }
 
 // agents(), with each status as its session means it.
@@ -67,7 +67,7 @@ export const shownStatus = (k) => (waitingOnly(k) || isLimited(k) ? "waiting" : 
 
 // The same in a few words, for its mark's tooltip. Null where it's no command of its own and no limit, which its work says.
 export function waitsFor(k) {
-  if (isLimited(k)) return resetSays(k).replace(/^Resets/, "Its usage limit resets");
+  if (isLimited(k)) return resetSays(k).replace(/^Limit resets/, "Its usage limit resets");
   if (!waitingOnly(k)) return null;
   const titles = running(k).map(([, record]) => record.title ?? "");
   if (titles.some((title) => /\b(?:re-?)?(?:run|watch|wait for)\b.*\b(?:tests|test suite)\b/i.test(title)))

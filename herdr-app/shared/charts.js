@@ -508,6 +508,8 @@ export function dayCells(t, id, { room, tall, slots, rows, most, color, pointed 
 // outside the band is in ink, so the eye goes to what's different. The scale is times the usual one, from half to double, so dollars and minutes
 // can stand under each other: every line's middle is at the same place, and how far a dot is from it means the same in each. With nothing usual
 // yet it's only the line, since a dot's place would say something nobody knows, and with no `value` there's no dot.
+const OFF_BAND = 5 + 12, // Half a dot, and a gap that shows at a glance.
+  LEAST_BAND = 6;
 export function usualLine(t, { room, value, usual, stands }) {
   const TALL = 20,
     middle = TALL / 2,
@@ -517,14 +519,24 @@ export function usualLine(t, { room, value, usual, stands }) {
   // Where the middle week had none, any at all is far more than usual.
   const times = (n) => (usual.mid ? n / usual.mid : n ? 2 : 1),
     x = (n) => Math.round(onLog(times(n), 0.5, 2) * (room - 10)) + 5,
-    low = x(usual.low);
+    mid = x(usual.mid);
+  let from = x(usual.low),
+    to = Math.max(mid + 1, x(usual.high)); // The middle one's line is a pixel wide, and in it.
+  // Past double or half everything ends at the line's end, so a band that reaches there gives way to a dot that's off it, or $9,000 beside a
+  // usual $150 to $860 looks like the most of what's usual.
+  // It never leaves the middle one's line, and what it has to be at least grows away from the dot.
+  if (value !== null && stands === "more") {
+    to = Math.min(to, Math.max(mid + 1, x(value) - OFF_BAND));
+    from = Math.min(from, to - LEAST_BAND);
+  }
+  if (value !== null && stands === "less") from = Math.max(from, Math.min(mid, x(value) + OFF_BAND));
   return line
     .child(flat)
     .child(
       div()
         .absolute()
-        .left(low)
-        .w(Math.max(6, x(usual.high) - low))
+        .left(from)
+        .w(Math.max(LEAST_BAND, to - from))
         .top(middle - 4)
         .h(9)
         .rounded(4)
@@ -533,7 +545,7 @@ export function usualLine(t, { room, value, usual, stands }) {
     .child(
       div()
         .absolute()
-        .left(x(usual.mid))
+        .left(mid)
         .w(1)
         .top(middle - 4)
         .h(9)

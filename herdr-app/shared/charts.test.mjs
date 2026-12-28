@@ -141,6 +141,56 @@ test("a value against what's usual is in ink only when it's off it", async () =>
   assert.equal(style(dot(3, "more", none), "left"), 200);
 });
 
+test("one far off what's usual stands clear of the band, however wide that is", async () => {
+  const { usualLine } = await charts(),
+    // Its band and its dot, each as [from, to].
+    ends = (value, stands, usual) => {
+      const [band, , dot] = kids(usualLine(t, { room: 210, value, usual, stands })).slice(1);
+      return [band, dot].map((el) => [style(el, "left"), style(el, "left") + (style(el, "w") ?? style(el, "size"))]);
+    };
+  // A week of $9,469 beside a usual $149 to $864, both past the end of the scale.
+  const [band, dot] = ends(9469, "more", { low: 149, mid: 300, high: 864 });
+  assert.ok(dot[0] - band[1] >= 10, `${band} ${dot}`);
+  const [lowBand, lowDot] = ends(5, "less", { low: 100, mid: 300, high: 864 });
+  assert.ok(lowBand[0] - lowDot[1] >= 10, `${lowBand} ${lowDot}`);
+  // Near the middle one the band is short, and stays on that one's line, with its least width away from the dot.
+  const near = { low: 99, mid: 100, high: 101 },
+    middle = 105;
+  for (const [value, stands] of [
+    [97, "less"],
+    [98.5, "less"],
+    [101.5, "more"],
+    [103, "more"],
+    [150, "more"],
+  ]) {
+    const [[from, to], [dotFrom, dotTo]] = ends(value, stands, near);
+    assert.ok(from <= middle && to > middle, `${value}: ${from} to ${to} is off the middle`);
+    assert.ok(to - from >= 6);
+    // The least width there is grows away from it.
+    assert.ok(
+      stands === "less" ? from >= dotTo - 6 : to <= dotFrom + 6,
+      `${value}: ${from} to ${to}, ${dotFrom} to ${dotTo}`,
+    );
+  }
+  // The middle one's line is in the band when every week was the same too.
+  for (const same of [
+    { low: 0, mid: 0, high: 0 },
+    { low: 5, mid: 5, high: 5 },
+    { low: 3, mid: 5, high: 5 },
+  ])
+    for (const [value, stands] of [
+      [1, "less"],
+      [5, "usual"],
+      [9, "more"],
+    ]) {
+      const [[from, to]] = ends(value, stands, same);
+      assert.ok(from <= middle && to > middle, `${JSON.stringify(same)} ${value}: ${from} to ${to}`);
+    }
+  // One inside it, or off it with room between, moves nothing.
+  const usual = { low: 80, mid: 100, high: 120 };
+  assert.deepEqual(ends(100, "usual", usual)[0], ends(190, "more", usual)[0]);
+});
+
 test("bars start on one line, and what's left over has none", async () => {
   const { barRows } = await charts(),
     row = (name, value, more) => ({ name, says: String(value), parts: [{ value, color: "#808080" }], ...more }),

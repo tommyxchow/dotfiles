@@ -118,7 +118,7 @@ test("one whose agent waits on your answer asks too, however it's closed", () =>
   const limited = closing("tab", "t1");
   assert.deepEqual(
     [limited.says, limited.agents.map((one) => one.says)],
-    ["Its agent is at its usage limit, and this ends it.", ["Resets 7pm"]],
+    ["Its agent is at its usage limit, and this ends it.", ["Limit resets 7pm"]],
     "it stopped partway, so it still asks",
   );
   waits("k1");

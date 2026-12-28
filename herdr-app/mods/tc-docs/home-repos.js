@@ -170,18 +170,35 @@ const EACH = ICON + BESIDE, // An animal, with the room before it.
   MEDIUM = 1.06; // How much wider the weight of a name is than the one it's measured in. Short of that a name shows as "s…".
 // What a name keeps whatever is beside it. Zoomed in, every animal can round up a pixel, which came off a short name.
 const nameLeast = (name) => Math.min(NAME_LEAST, Math.ceil(drawnPx(name, TEXT) * MEDIUM));
-export function fittingIn(left, { name, needs, working }) {
+// Every name has the same room, so the dots after them stand in one column: as much as the longest takes, or the next while that would take an
+// agent, or its number, from another line. A longer name pushes only its own.
+function namesPx(shown, left) {
+  const each = shown.map(({ name }) => nameLeast(name)),
+    keeps = (names) =>
+      shown.every((one, i) => {
+        const has = Math.max(names, each[i]),
+          many = fittingIn(left, one);
+        return names <= each[i] || (fittingIn(left, one, has) === many && has + besidePx(one, many) <= left);
+      });
+  return each.toSorted((a, b) => b - a).find(keeps) ?? 0;
+}
+// What a line has after its name, with `shown` of its agents.
+const besidePx = ({ needs, working }, shown) =>
+  (needs ? needsPx(needs) + BESIDE : 0) +
+  shown * EACH +
+  (working.length > shown ? BESIDE + drawnPx(`+${working.length - shown}`, TEXT) : 0);
+export function fittingIn(left, { name, needs, working }, names = nameLeast(name)) {
   const many = working.length,
-    free = left - nameLeast(name) - (needs ? needsPx(needs) + BESIDE : 0),
+    free = left - names - (needs ? needsPx(needs) + BESIDE : 0),
     fits = Math.max(0, Math.floor(free / EACH));
   if (many <= fits) return many;
   let shown = fits;
   while (shown && shown * EACH + BESIDE + drawnPx(`+${many - shown}`, TEXT) > free) shown--;
   return shown;
 }
-function crew(t, one, left, view) {
+function crew(t, one, left, names, view) {
   const { name, working } = one,
-    some = working.slice(0, fittingIn(left, one)),
+    some = working.slice(0, fittingIn(left, one, Math.max(names, nameLeast(name)))),
     rest = working.slice(some.length);
   return [
     ...some.map((agent) => {
@@ -280,7 +297,7 @@ const goesTo = ({ name, repo, push }) => {
 };
 // A lane can stand for one project under the lane's name, or for several rows together.
 const matches = ({ name, repo }, scope) => scope && (scope === name || (repo && isHere(repo, scope)));
-function lineOf(t, one, { at, strength, ci, left, isNarrow, view, scope }) {
+function lineOf(t, one, { at, strength, ci, left, names, isNarrow, view, scope }) {
   const { name, needs } = one,
     id = `project-${name}`,
     selected = matches(one, scope),
@@ -297,7 +314,7 @@ function lineOf(t, one, { at, strength, ci, left, isNarrow, view, scope }) {
         .child(
           div()
             .id(`name-${id}`)
-            .min_w(nameLeast(name))
+            .min_w(Math.max(names, nameLeast(name)))
             .truncate()
             .text_ellipsis_middle()
             .map(tipOn(t, `name-${id}`, name, { cut: TEXT }))
@@ -306,7 +323,7 @@ function lineOf(t, one, { at, strength, ci, left, isNarrow, view, scope }) {
             .child(name),
         )
         .children(needs ? [needing(t, one)] : [])
-        .children(crew(t, one, left, view)),
+        .children(crew(t, one, left, names, view)),
     )
     .child(week(t, one, at, strength))
     .children(ci ? [pushOf(t, one, ci, isNarrow)] : []);
@@ -359,11 +376,12 @@ export function standingRows({ shown, quiet }, side, strength, view = null) {
     out = shown.some(({ push }) => isOut(push?.link)) ? MARK_GAP + OUT_PX : 0,
     ci = whens.length ? ICON + (isNarrow ? 0 : MARK_GAP + 2 + Math.max(...whens)) + out : 0,
     at = weekSquares(side, DAYS),
-    left = side - GAP - at.wide - (ci ? GAP + ci : 0);
+    left = side - GAP - at.wide - (ci ? GAP + ci : 0),
+    names = namesPx(shown, left);
   return (t) =>
     rows(
       LINE_PAD,
-      ...shown.map((one) => lineOf(t, one, { at, strength, ci, left, isNarrow, view, scope })),
+      ...shown.map((one) => lineOf(t, one, { at, strength, ci, left, names, isNarrow, view, scope })),
       ...(quiet.length ? [quietLine(t, quiet, scope)] : []),
     );
 }

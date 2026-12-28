@@ -178,6 +178,20 @@ test("without a Today file there is no broken link", async () => {
   assert.equal(find((await bar(p))(), "today-tab"), null);
 });
 
+test("with nothing that needs you, the day's card is as far under the headline as a doc that does", async () => {
+  const front = {
+      stories: [],
+      went: [],
+      working: [],
+      says: { title: "Every invoice exports now.", rest: "" },
+      wrote: {},
+    },
+    away = `${today("good, nothing for you")}\n## While you were away\n\n- Tax is ready.\n`,
+    p = await open({ files: { "tax/plan.md": FILES["tax/plan.md"], "today/plan.md": withFront(away, front) } });
+  assert.match(text(p.draw()), /Nothing needs you.*While you were away/);
+  assert.equal(style(find(p.draw(), "needs-room"), "h"), 12);
+});
+
 test("the dot follows the day's page and the away part, never a routine rewrite", async () => {
   const p = await open(),
     draw = await bar(p),
