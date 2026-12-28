@@ -163,25 +163,16 @@ export function projectOf(cwd) {
 }
 
 const label = (s) => (typeof s === "string" && /^[\w.:@+-]{1,256}$/.test(s) ? s : null);
-function addModel(day, id, name, level, tokens, units, seq) {
+function addModel(day, id, name, level, tokens, units) {
   const model = label(name),
     effort = label(level),
     key = JSON.stringify([id, model, effort, units === null]),
     rows = (day.models ??= {}),
     row = (rows[key] ??= { id, model, effort, calls: 0, tokens: 0, units: units === null ? null : 0 });
-  // A streaming OpenCode answer can gain tokens between two reads.
-  if (seq !== undefined) {
-    if (seq < row.seq || (seq === row.seq && tokens <= row.last)) return false;
-    const more = seq === row.seq ? tokens - row.last : tokens;
-    if (seq !== row.seq) row.calls++;
-    row.seq = seq;
-    row.last = tokens;
-    row.tokens += more;
-    return true;
-  }
   row.calls++;
   row.tokens += tokens;
   if (units !== null) row.units += units;
+  return row;
 }
 
 // Same read-only source as retro. OpenCode has no Claude list price. Keep each
@@ -198,9 +189,9 @@ function openCode(state, file, now) {
     // one may still be streaming, so read it again along with any new ones.
     const last = new Map();
     for (const day of Object.values(state.days))
-      for (const { id, seq } of Object.values(day.models ?? {}))
-        if (seq !== undefined) last.set(id, Math.max(seq, last.get(id) ?? 0));
-    db.function("last_seen", (id) => last.get(id) ?? 0);
+      for (const row of Object.values(day.models ?? {}))
+        if (row.seq > (last.get(row.id)?.seq ?? -1)) last.set(row.id, row);
+    db.function("last_seen", (id) => last.get(id)?.seq ?? 0);
     const read = db.prepare(`SELECT s.id, s.directory, m.seq, m.time_created AS at,
       json_extract(m.data,'$.model.id') AS model, json_extract(m.data,'$.model.variant') AS effort,
       json_extract(m.data,'$.tokens') AS usage
@@ -214,8 +205,19 @@ function openCode(state, file, now) {
           .filter((n) => Number.isSafeInteger(n) && n > 0)
           .reduce((a, b) => a + b, 0);
       if (!n || !Number.isSafeInteger(seq) || !/^ses_[\w-]+$/.test(id)) continue;
-      const day = (state.days[dayOf(at)] ??= { hours: Array(24).fill(0), by: {} });
-      if (!addModel(day, id, model, effort, n, null, seq)) continue;
+      // A reread belongs to the original row, even after travel or an effort change.
+      const prior = last.get(id);
+      if (seq === prior?.seq) {
+        if (n <= prior.last) continue;
+        prior.tokens += n - prior.last;
+        prior.last = n;
+      } else {
+        const day = (state.days[dayOf(at)] ??= { hours: Array(24).fill(0), by: {} }),
+          row = addModel(day, id, model, effort, n, null);
+        row.seq = seq;
+        row.last = n;
+        last.set(id, row);
+      }
       changed = true;
       if (!projects.has(directory)) projects.set(directory, directory ? projectOf(directory) : "");
       state.sessions[id] ??= { project: projects.get(directory) };

@@ -354,6 +354,51 @@ test("a price change with fewer chats cannot discard a recent day or its split",
   assert.equal(Object.values(next.state.days[dayOf(NOON)].models).length, 3);
 });
 
+function openCodeDesk(t) {
+  const d = desk(),
+    openCodeDb = join(dirname(d.dir), "opencode.db"),
+    db = new DatabaseSync(openCodeDb);
+  t.after(() => db.close());
+  db.exec(`CREATE TABLE session_v2(id TEXT, directory TEXT);
+    CREATE TABLE session_message(session_id TEXT, seq INTEGER PRIMARY KEY, type TEXT, time_created INTEGER, data TEXT);
+    INSERT INTO session_v2 VALUES ('ses_a','/.herdr/worktrees/shop/nav')`);
+  const put = db.prepare("INSERT OR REPLACE INTO session_message VALUES ('ses_a', ?, 'assistant', ?, ?)");
+  return {
+    ...d,
+    read: (options) => d.read({ openCodeDb, ...options }),
+    say(seq, at, output, variant = "high", id = "gpt-6.3-astra") {
+      put.run(seq, at, JSON.stringify({ model: { id, variant }, tokens: { output } }));
+    },
+  };
+}
+
+test("an OpenCode answer stays in its original row as effort, zone and token count change", (t) => {
+  changeZone(t, "America/Los_Angeles");
+  const d = openCodeDesk(t),
+    at = Date.parse("2026-12-06T06:00:00Z"),
+    original = dayOf(at);
+  d.say(1, at, 7);
+  d.read({ now: at });
+  process.env.TZ = "America/New_York";
+  assert.notEqual(dayOf(at), original);
+  const totals = () =>
+    Object.entries(d.read({ now: at }).state.days).flatMap(([date, day]) =>
+      Object.values(day.models).map((r) => [date, r.effort, r.calls, r.tokens]),
+    );
+  assert.deepEqual(totals(), [[original, "high", 1, 7]]);
+  d.say(1, at, 11, "medium");
+  d.say(2, at, 3, "medium");
+  assert.deepEqual(totals(), [
+    [original, "high", 1, 11],
+    [dayOf(at), "medium", 1, 3],
+  ]);
+  d.say(2, at, 4, "low");
+  assert.deepEqual(totals(), [
+    [original, "high", 1, 11],
+    [dayOf(at), "medium", 1, 4],
+  ]);
+});
+
 test("OpenCode helpers, effort switches and missing models survive shorter input without changing Claude dollars", () => {
   const d = desk(),
     openCodeDb = join(dirname(d.dir), "opencode.db"),
