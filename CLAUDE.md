@@ -105,16 +105,16 @@ or a paste into a web app, say so in the close.
 
 ## Gotchas
 
-- **An edit here is live when it is saved.** `~/.claude/settings.json` and
-  `~/.claude/CLAUDE.md` are links to the files in this repo. `.claude/CLAUDE.md`
-  is global, so anything specific to this repo belongs in this file instead.
+- **Edits are live on save.** `~/.claude/settings.json` and `~/.claude/CLAUDE.md`
+  link here. The latter is global; repo rules go in this file. Claude Code
+  defaults like `/model` and `/effort` often explain a dirty settings file.
+  Read the diff and decide what belongs here. `git checkout` undoes the
+  live setting too.
 
-- **Slash commands write into the repo through those links.** `/model`, `/effort`,
-  and anything else Claude Code saves as a default lands in
-  `.claude/settings.json`, so a dirty settings file after a session is usually a
-  preference a command saved, not an edit someone meant to keep. Read the diff
-  and decide whether that default belongs in the repo. Discarding it with
-  `git checkout` also undoes the live setting, since the two are one file.
+- **Anything that learns from past work stays current.** It weighs recent
+  work most and adapts to model or setup changes without edits. On a new
+  computer it starts empty and says so or stays quiet until it knows enough.
+  It checks predictions against results and stops showing unreliable ones.
 
 - **Build first and I veto after (kept 2026-12-13).** Live edits alone
   don't need a branch, worktree, or PR.
