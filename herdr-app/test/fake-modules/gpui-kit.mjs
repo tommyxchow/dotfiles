@@ -32,9 +32,14 @@ function addChild(node, c, method) {
 // nowhere. The list takes the clicks for them, and a row lights up by its hover style alone.
 export const rowsOf = { list: false };
 
-// Herdr's elements share one, which the counting of what you use listens at (shared/use-count.js). These answer by themselves, so
-// it's there for that alone, and its test puts on it what an element of Herdr's has.
+// Herdr's elements share one. The reader guards moves there, and the use-count test adds the methods for presses.
 const PROTOTYPE = {};
+const moves = new Set(["on_hover", "on_mouse_move", "on_window_mouse_move"]);
+for (const name of moves)
+  PROTOTYPE[name] = function (handler) {
+    this[RAW].handlers[name] = handler;
+    return this;
+  };
 
 export function element(kind, arg) {
   const node = {
@@ -114,6 +119,7 @@ export function element(kind, arg) {
               return proxy;
             };
           if (prop.startsWith("on_") && rowsOf.list) throw new Error(`${prop} can't be set on a virtual list's row`);
+          if (moves.has(prop)) return PROTOTYPE[prop];
           if (prop.startsWith("on_"))
             return (...args) => {
               node.handlers[prop] = args.at(-1);

@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { overlay } from "../../test/open-docs.mjs";
 import assert from "node:assert/strict";
 import { host, loadMod, nested, find, findAll, icons, kids, style, text } from "../../test/fake-host.mjs";
@@ -815,6 +816,43 @@ async function enlarged(body = PICTURES) {
   };
   return { ...page, enlarge, keys, whole, say, icon, tool, sits, onPage: () => onPage };
 }
+
+test("Comment moves the page's one live box to the picture and keeps the draft", async () => {
+  const page = await enlarged();
+  const { docs, cx } = page;
+  const index = docs.zoomed.set.index;
+  docs.closeImage();
+  docs.comments.open(docs.doc(), index);
+  page.type("Half a thought");
+  const due = [];
+  cx.timer.after = (ms, fn) => {
+    if (!ms) due.push(fn);
+  };
+  let kept;
+  cx.notify = (view) => {
+    if (view === docs.behind) kept = null;
+  };
+  Object.defineProperty(docs.behind[RAW], "children", {
+    get: () => (kept ??= [docs.behind.view.render(cx)]),
+  });
+  const boxes = () => {
+    const tree = page.draw();
+    for (const fn of due.splice(0)) fn(cx);
+    return findAll(tree, (n) => n.elementId === "comment-box").length;
+  };
+  page.enlarge();
+  assert.equal(boxes(), 1);
+  docs.pickTool("box", cx);
+  assert.equal(docs.zoomed.writes, docs.comments.box.id);
+  assert.equal(boxes(), 1);
+  assert.equal(docs.comments.input.value(), "Half a thought");
+  docs.backOut(cx);
+  if (docs.zoomed) docs.backOut(cx);
+  assert.deepEqual(
+    docs.comments.waiting(docs.doc()).map((c) => c.text),
+    ["Half a thought"],
+  );
+});
 
 test("a send that failed has a red sign and plain words over a picture too", async () => {
   const page = await enlarged();

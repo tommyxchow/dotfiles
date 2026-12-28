@@ -232,7 +232,7 @@ import { awayButton, signIcon, goTo as toSession } from "./home-parts.js";
 import { setBudget } from "./home-facts.js";
 import { budgetIn } from "./shared/usage.js";
 import { fitPages, pagesRow } from "./pages-row.js";
-import { BACK, GROW, ImageView } from "./image-view.js";
+import { BACK, GROW, ImageView, pictureShade } from "./image-view.js";
 import { Said } from "./said.js";
 import { forTheme, pictureIn, pictureKind, sameSize, sizeOf, waits } from "./shared/doc-images.js";
 import {
@@ -997,6 +997,7 @@ export default class Docs extends View {
         this.behind = cx.new(Behind, { page: this });
         this.behindKey = this.backdropDrawn = null;
         this.pictureMotion = new Motion();
+        this.motion.coveredByPicture = () => Boolean(this.zoomed);
       }
       this.marking = { on: false, shape: "box" };
       this.leaving = null;
@@ -10110,7 +10111,7 @@ export default class Docs extends View {
       .size_full()
       .relative()
       .when(apart(), (el) => el.rounded(ROUND))
-      .when(!view, (el) => el.bg(t.background))
+      .bg(pictureShade(t))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .child(
         v_flex()
@@ -10180,6 +10181,11 @@ export default class Docs extends View {
     this.crop = null;
     this.closeImage();
     this.pictures.over = null; // Herdr doesn't say the pointer left it.
+    this.comments.over = this.copies.over = null;
+    this.motion.away();
+    this.motion.tips?.away();
+    this.home.views.putOut(true);
+    this.home.cards.reset();
     this.zoomed = new ImageView(
       {
         ...found,
@@ -10238,6 +10244,7 @@ export default class Docs extends View {
     const picture = this.enlargedOf(view),
       at = this.commentedAt(view);
     return {
+      shaded: Boolean(this.onlyPicture),
       ...(at && this.pinsOver(t, view, at)),
       back: (cx) => this.backOut(cx),
       comment: this.commentButtons(t, view),
@@ -10883,6 +10890,7 @@ export default class Docs extends View {
     }
     view.closed = true;
     this.zoomed = null;
+    this.pictureMotion?.used?.clear();
     this.marking.on = false;
     view.writes = null; // On its way back it shows no box, since the page can have it again.
     if (this.held?.until === Infinity) this.held.until = Date.now() + HOLD;
@@ -11097,7 +11105,8 @@ export default class Docs extends View {
     const reading = doc || [HOME, AGENTS].includes(this.here());
     // Keep this drawing through zoom and pan. A new mount can already have drawn by
     // the time the timer runs. On close let go of the old page before the next open.
-    const behind = covered && reading ? JSON.stringify([this.here(), this.width, this.height, theme()]) : null;
+    const behind =
+      covered && reading ? JSON.stringify([this.here(), this.width, this.height, theme(), this.zoomed.writes]) : null;
     if (this.behindKey !== behind) {
       cx.timer.after(0, (cx) => {
         if (this.behindKey !== this.backdropDrawn) cx.notify(this.behind);

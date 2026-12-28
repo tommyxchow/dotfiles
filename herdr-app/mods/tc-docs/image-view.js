@@ -53,6 +53,9 @@ import { Stroke, inkArea, pointsOf, strokeOf } from "./ink.js";
 import { Wet, marksOf } from "./pen.js";
 import { pretty } from "./shared/pretty.js";
 
+/** @param {Theme} t @returns {`#${string}`} */
+export const pictureShade = (t) => `${t.background}cc`;
+
 const STEP = 1.5,
   ARROW = 80;
 export const GROW = 260,
@@ -636,6 +639,7 @@ export class ImageView {
       ask = null,
       comment = null,
       box: written = null,
+      shaded = false,
       back = close,
       pins = [],
       marks = null,
@@ -794,7 +798,9 @@ export class ImageView {
     return (
       stage
         .map(tipRoom(t, "zoomed", 12))
-        .child(shade(div().id("zoomed-behind").absolute().top(0).left(0).size_full().bg(`${t.background}cc`)))
+        .when(!shaded, (e) =>
+          e.child(shade(div().id("zoomed-behind").absolute().top(0).left(0).size_full().bg(pictureShade(t)))),
+        )
         .child(
           size
             ? faded(

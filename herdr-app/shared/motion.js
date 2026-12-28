@@ -326,6 +326,7 @@ export function drawRow(cx, own) {
 // shared piece, so a button needs no state of its own.
 export class Motion {
   constructor() {
+    this.coveredByPicture = null;
     this.over = new Set();
     this.asked = new Set(); // What a draw asked `has` about, which is drawn again for the pointer.
     this.moved = new Set(); // What the pointer has moved on since it came there.
@@ -412,7 +413,7 @@ export class Motion {
     draws((this.panel ??= this.own?.list?.motion?.panel ?? panel()), this.own?.id);
     let el;
     try {
-      const drawn = () => drawnBy(() => inDraw(draw, this.used));
+      const drawn = () => drawnBy(() => inDraw(draw, this.used), this.coveredByPicture);
       try {
         el = drawn();
       } catch (e) {

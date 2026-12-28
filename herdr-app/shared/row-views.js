@@ -36,6 +36,7 @@ export class Row extends View {
   }
   render(cx) {
     if (!this.own.list) return div(); // Made ahead, and nothing to show yet.
+    this.motion.coveredByPicture = this.own.list.motion.coveredByPicture;
     Object.assign(this.own, { drawn: true, shown: this.own.told });
     if (!this.own.kept) this.own.old = false; // On screen again, so from here on it's told like any other.
     return this.motion.drawing(cx, () => this.draw(cx));
