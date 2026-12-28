@@ -54,7 +54,7 @@ const standing = ({ steps, state }) =>
 // ones with `grow` share what's left. `from` is the least room it's there from, and `lead` stands off a number before it.
 /** @type {{ id: string, label: string, px: number, by: (row, now?) => unknown, grow?: number, most?: number, roomy?: number, right?: boolean, from?: number, down?: boolean, lead?: number }[]} */
 const COLUMNS = [
-  { id: "name", label: "Session", px: 124, grow: 1, most: 270, by: ({ name }) => name.toLowerCase() },
+  { id: "name", label: "Session", px: 124, grow: 12, most: 270, by: ({ name }) => name.toLowerCase() },
   {
     id: "project",
     label: "Project",

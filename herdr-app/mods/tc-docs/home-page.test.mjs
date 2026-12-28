@@ -1832,13 +1832,14 @@ test("three jobs without a terminal count on Home and have names on Agents, even
       },
     ],
     page = await mod(shared({ ...CLEAR, alone }, { ...work(), cloud }));
+  host.state.shared["tc.projects"] = { active: ["shop", "billing"], of: {}, names: {}, spaces: {} };
   assert.match(text(page.at("agents-heading")), /3 in the background/);
   assert.doesNotMatch(text(page.at("page-rows")), /No agents/);
   page.show("agents");
   assert.match(text(page.at("agents-stand")), /3 working in the background/);
   assert.match(text(page.at("section-background")), /In the background ?3.*Fix totals.*Export orders.*Receipt copy/);
   assert.match(text(page.at("section-cloud")), /Cloud ?1/);
-  assert.match(text(page.at("agents-cloud-nav")), /nav.*billing/i);
+  assert.match(text(page.at("agents-cloud-nav")), /nav.*in billing/i);
   assert.ok(
     findAll(page.at("agents-cloud-nav"), (n) => n.tipLayer?.elementId === "agents-cloud-nav-project-tip").length,
   );

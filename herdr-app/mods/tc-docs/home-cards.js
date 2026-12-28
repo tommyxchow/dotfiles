@@ -506,13 +506,13 @@ function grids(t, view, sections) {
 }
 
 // What one on Home's line says under its name: what it's doing, or what it did last. A question that has a card over it is on that one, so
-// here it's only said that it waits. Only what needs you is as bright as the names.
+// here it's only said that it needs you, as on its card. Only what needs you is as bright as the names.
 function doingOf(t, view, agent) {
   const loud = ["blocked", "wrong"].includes(agent.state),
     words = agent.row
       ? cloudDoing(view, agent)
       : agent.state === "blocked" && view.crew.asked.has(agent.address)
-        ? "Waits for you"
+        ? "Needs you"
         : saysOf(t, agent).lines.find(({ isTask }) => !isTask)?.words;
   return words ? { words, color: loud ? t.foreground : t.muted } : null;
 }

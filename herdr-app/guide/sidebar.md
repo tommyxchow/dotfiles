@@ -9,7 +9,8 @@ Its sections, their room and order, the rings and the card at its foot, and how 
   sight whatever that says, `needsYou` there, and a list I opened with "Show 15 more" takes no room from the others. For another number, change `MOST`.
 - **By priority an agent's row holds its place**, by one rule, `tc-side/calm-order.js`: those at work or waiting stand as they were started, one goes up
   the moment it needs you or went wrong, and down once it has been finished for 30 seconds. Its waits are the numbers at the top of that file, with what
-  they were picked from. The keys go by the same order.
+  they were picked from. The keys go by the same order, and so do the pages (`forHome` in `agents.js`).
+- **Unfolding opens no card**: a row that slides in under a pointer that hasn't moved waits for it to move (`sweeps` in `shared/hover-card.js`).
 
 ## Reviews, PRs and the cloud
 

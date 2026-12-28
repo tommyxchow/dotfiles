@@ -149,10 +149,10 @@ test("one whose question has a card at the top only waits on the line, so the qu
     ...{ at: Date.now() + 1000, open: 1, older: 0, quiet: null },
     items: [{ id: "agent asks", kind: "agent", title: "Push it to main?", address: "asks" }],
   };
-  assert.match(text(find(page.draw(), "agent-hq-card")), /asksWaits for you$/);
+  assert.match(text(find(page.draw(), "agent-hq-card")), /asksNeeds you$/);
   const bright = (words) => style(findAll(page.draw(), (n) => text(n) === words).at(-1), "text_color");
   assert.equal(bright("asks"), theme().needs_count, "its name is red, as everywhere");
-  assert.equal(bright("Waits for you"), theme().foreground, "and the words are as bright as a name");
+  assert.equal(bright("Needs you"), theme().foreground, "and the words are as bright as a name");
 });
 
 test("with the character's name first, what each does is still what's under it, and not its task", async () => {
