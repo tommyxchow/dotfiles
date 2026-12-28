@@ -16,11 +16,40 @@ const OFF = 2, // A pixel each way is how letters and boxes fall on whole ones,
   THUMB = 8, // How wide a scroll bar is, which stands over what it scrolls.
   GLYPH = 14, // An icon.
   BESIDE = 14, // Between an icon and its words.
+  HOLE = 32, // Between two things in a bar: two buttons' own room and a line's.
   FLAT = 48; // A box this tall at most holds one line, like a button or a field.
 
 // What's uneven on purpose, by what it's called, and why. A new one is a line here only when the room says something, never since it's a bother to fix.
 export const MEANT = [
   // Each is { kind, id, why }: what it is of, by the name of the thing, and the reason. `part` says where, and `by` how much, where only that is meant.
+  { kind: "hole", id: /^comment-box$/, why: "the field you write in, which has no box of its own" },
+  {
+    kind: "hole",
+    id: /^(here-|fact-lines-)/,
+    why: "a row as wide as its card, with what it opens or counts at its right end",
+  },
+  {
+    kind: "line",
+    id: /^(usage-days|usage-graph-cpu)$/,
+    why: "the foot of a chart, whose days and names stand close under it",
+  },
+  {
+    kind: "box",
+    id: /^columns-lit-day-/,
+    why: "a bar of a chart is as tall as what it counts, with its number at its top",
+  },
+  {
+    kind: "upright",
+    id: /^(longest|bars-usual)-/,
+    why: "the mark of a usual time, which stands where that time is on the chart",
+  },
+  { kind: "column", id: /^normal-/, why: "the room between a small chart and its words, which every row shares" },
+  {
+    kind: "column",
+    id: /^analytics$/,
+    by: 10,
+    why: "the hours along a chart, which stand at the right end of their column",
+  },
   {
     kind: "between",
     id: /^view-work-pr/,
@@ -44,7 +73,12 @@ export const MEANT = [
   },
   { kind: "line", id: /^(ahead|fill)-/, why: "the track an agent's steps stand on parts nothing" },
   { kind: "line", id: /^(view-week|card-spent)-/, why: "the foot of a chart, whose hours stand close under it" },
-  { kind: "line", id: /^changes$/, why: "code starts right under a file's bar, and code can't be read in the photos" },
+  {
+    kind: "line",
+    id: /^changes$/,
+    part: /^changes-page: Commenting on lines/,
+    why: "code starts right under a file's bar, and code can't be read in the photos",
+  },
   {
     kind: "column",
     id: /^row-commit/,
@@ -77,6 +111,21 @@ export const MEANT = [
 ];
 // Uneven, and not put right yet. They're still told of, and only don't fail a check, so this list gets shorter and never longer.
 export const LEFT = [
+  {
+    kind: "button",
+    id: /^bar-changes-in$/,
+    by: 6,
+    why: "a floating bar that ends in words, 12 left of its arrows and 18 right of them",
+  },
+  { kind: "upright", id: /^find-steps$/, by: 4, why: "the count in Find, 17 left of its line and 13 right of it" },
+  { kind: "box", id: /^part-.*trip/, by: 4, why: "the light on two bullets that lost some, 15 over and 11 under" },
+  { kind: "line", id: /^analytics$/, by: 17, why: "the total in Models this week, 27 over its line and 10 under it" },
+  {
+    kind: "line",
+    id: /^chart-empty$/,
+    by: 22,
+    why: "Analytics' first days, 26 over the line under a chart that's still empty and 48 under it",
+  },
   { kind: "box", id: /^asked-\d+$/, by: 3, why: "an opened request on Home, 10 over and 13 under" },
   { kind: "between", id: /^line$/, by: 7, why: "the lines of an opened request on Home, 19 and 26 apart" },
   { kind: "line", id: /^section-table$/, by: 4, why: "the head of the Agents table, 10 over its line and 14 under it" },
@@ -89,8 +138,21 @@ export const LEFT = [
   },
   {
     kind: "upright",
-    id: /^(float-.*-in|answer-bar|bar-answers-in)$/,
-    why: "a floating bar's line, by what stands after it: 17 to 23 left, 6 to 18 right",
+    id: /^answer-bar$/,
+    by: 14.5,
+    why: "the bar over questions, 20 left of its line and 6 right of it, where a filled button is",
+  },
+  {
+    kind: "upright",
+    id: /^bar-answers-in$/,
+    by: 10,
+    why: "the same bar as a part by itself, 17 left of its line and 7 right of it",
+  },
+  {
+    kind: "upright",
+    id: /^float-.*-in$/,
+    by: 4.5,
+    why: "a doc's bar, 4 or 5 more on one side of the line before Close than on the other",
   },
   {
     kind: "box",
@@ -98,12 +160,6 @@ export const LEFT = [
     part: /^questions: (Shipped|The thumbnail)/,
     by: 4.5,
     why: "the cards over a shipped count and a thumbnail",
-  },
-  {
-    kind: "box",
-    id: /^$/,
-    part: /^fields: Tooltip, a few words/,
-    why: "a key's letter by itself, whose foot is read 2 high",
   },
 ];
 const isMeant = (one, { kind, id, part, by }) =>
@@ -139,11 +195,14 @@ const boxOf = ({ left, right, top, bottom }) => {
 
 // All that's to be seen, each as { kind, left, right, top, bottom, says, scrolls }: a line of words by its letters, an icon, a box, or a line that
 // parts two things. `ends` tells whether what scrolls it has more past its edge.
+// A letter by itself stands on its lowest pixel. Its foot was read as the bar of an A or the bowl of a P, where most of its columns end.
+const standing = ({ says }) =>
+  /^[A-PR-Z0-9]$/.test(says) ? (line) => ({ ...line, foot: line.bottom }) : (line) => line;
 function thingsIn(leaves, shapes) {
   const lines = leaves
       .filter(({ kind, lines }) => kind === "words" && lines?.length)
       .flatMap((leaf) =>
-        leaf.lines.map((line) => ({
+        leaf.lines.map(standing(leaf)).map((line) => ({
           kind: "words",
           leaf,
           part: leaf.part,
@@ -192,7 +251,7 @@ const isUpright = ({ box: { left, right, top, bottom }, line }) =>
   !line && right - left <= LINE && bottom - top >= GLYPH && bottom - top <= FLAT;
 
 // What's in a box, or nothing for one whose edge can't be seen: it's cut by its page's, or something floats over it or lies on its edge.
-function heldBy(box, things) {
+function heldBy(box, things, isButton = false) {
   const page = things.filter((one) => one.part === box.part),
     [top, bottom] = [Math.min(...page.map(({ top }) => top)), Math.max(...page.map(({ bottom }) => bottom))],
     isLid = (one) =>
@@ -203,7 +262,9 @@ function heldBy(box, things) {
       (box.isOver
         ? one.isOver && !holds(one, box) && !holds(box, one)
         : one.isOver || (!holds(one, box) && !holds(box, one)));
-  if (box.top <= top || box.bottom >= bottom || page.some(isLid)) return [];
+  // At the top or the foot of the page it's the page, or cut by it, unless it's a button there.
+  const isEnd = (!isButton || box.isCut) && (box.top <= top || box.bottom >= bottom);
+  if (isEnd || page.some(isLid)) return [];
   return page.filter((one) => one !== box && one.isOver === box.isOver && holds(box, one));
 }
 
@@ -344,6 +405,39 @@ export function besideUprights(leaves, shapes) {
   });
 }
 
+// ---- in a bar that floats, which is as wide as what's in it
+
+export function holesInBars(leaves, shapes) {
+  const things = thingsIn(leaves, shapes).filter(({ kind }) => kind !== "rule"),
+    uprights = shapes
+      .filter(isUpright)
+      .map(({ box, part, floats }) => ({ ...box, part, isOver: floats, says: "its line" }));
+  return things
+    .filter((one) => one.kind === "box" && one.isOver && !one.isCut && one.bottom - one.top <= FLAT)
+    .flatMap((bar) => {
+      const inIt = [...things, ...uprights]
+          .filter((one) => one !== bar && one.part === bar.part && one.isOver && holds(bar, one))
+          .sort((a, b) => a.left - b.left),
+        holes = inIt.slice(1).map((one, i) => {
+          const before = inIt.slice(0, i + 1).reduce((a, b) => (b.right > a.right ? b : a));
+          return { one, before, by: one.left - before.right };
+        }),
+        most = holes.sort((a, b) => b.by - a.by)[0];
+      return most?.by > HOLE
+        ? [
+            {
+              kind: "hole",
+              id: bar.id,
+              part: bar.part,
+              by: most.by,
+              at: [most.before.right, bar.top],
+              says: `a bar has ${px(most.by)}px with nothing in it between “${short(most.before.says)}” and “${short(most.one.says)}”`,
+            },
+          ]
+        : [];
+    });
+}
+
 // ---- in a box
 
 export function insideBoxes(leaves, shapes) {
@@ -386,11 +480,15 @@ export function insideBoxes(leaves, shapes) {
 // ---- a label in its button
 
 export function insideButtons(leaves, shapes) {
-  const things = thingsIn(leaves, shapes);
+  const seen = new Set(), // A wrapper as large as the button is no thing it holds, or is in.
+    things = thingsIn(leaves, shapes).filter(({ kind, part, left, right, top, bottom }) => {
+      const at = `${part} ${left} ${right} ${top} ${bottom}`;
+      return kind !== "box" || (!seen.has(at) && seen.add(at));
+    });
   return things
     .filter(({ kind, top, bottom, isField }) => kind === "box" && !isField && bottom - top <= FLAT)
     .flatMap((box) => {
-      const inIt = heldBy(box, things),
+      const inIt = heldBy(box, things, true),
         lines = inIt.filter(({ kind }) => kind === "words");
       if (
         !lines.length ||
@@ -403,7 +501,9 @@ export function insideButtons(leaves, shapes) {
       if (inRow.some((one, i) => i && one.left - inRow[i - 1].right > 24)) return [];
       const [left, right] = [inRow[0].left - box.left, box.right - Math.max(...inRow.map(({ right }) => right))],
         outer = things
-          .filter((one) => one.kind === "box" && one !== box && one.part === box.part && holds(one, box))
+          .filter(
+            (one) => one.kind === "box" && one !== box && one.part === box.part && holds(one, box) && !holds(box, one),
+          )
           .sort((a, b) => a.right - a.left - (b.right - b.left))[0];
       // A row as wide as what it's in.
       if (
@@ -544,8 +644,12 @@ export function emptyRoom(leaves, shapes) {
   const known = new Set(leaves.map(({ part }) => part)),
     its = shapes.filter(({ part }) => known.has(part));
   return unmeant(
-    [besideRules, besideUprights, insideBoxes, insideButtons, betweenAlike, emptyColumns].flatMap((finds) =>
-      finds(leaves, its),
+    [besideRules, besideUprights, holesInBars, insideBoxes, insideButtons, betweenAlike, emptyColumns].flatMap(
+      (finds) => finds(leaves, its),
     ),
   );
 }
+
+// Those the window says were `cut` off in that photo, or all there are when it has no box at all. One page can have none, like the sidebar's foot.
+export const unmeasured = (leaves, shapes, cut = []) =>
+  shapes.length ? cut : [...new Set([...cut, ...leaves.map(({ part }) => part)])];

@@ -307,6 +307,14 @@ const BOARD = `# Board
 
 - nav-flicker: ready to push.
 `;
+// Enough of them to be gone through one by one.
+export const manyAsked = () =>
+  BOARD.replace(
+    "\n## Workers",
+    ["does the footer say the year?", "do saved cards show their bank?", "does Help open beside the cart?"]
+      .map((asks, i) => `- ${51 + i}. hq: ${asks} (a, pick: yes / b: no).\n`)
+      .join("") + "\n## Workers",
+  );
 const JOBS = ["nav-flicker", "invoice-export", "tax", LONG, "saved-cards", "help-pages", "x"];
 export const entries = () => {
   const at = (minutes) => new Date(now() - minutes * MIN).toISOString(),

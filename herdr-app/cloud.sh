@@ -56,7 +56,9 @@ has_packages() { [ "$(dpkg-query -W -f '${db:Status-Status}\n' $packages 2>/dev/
 get_packages() {
   local sudo=""
   [ "$(id -u)" = 0 ] || sudo=sudo
-  $sudo apt-get update -qq && $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $packages
+  # A mirror that says nothing for 15 seconds is asked again, since a stall here has taken minutes.
+  local again="-o Acquire::Retries=3 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15"
+  $sudo apt-get update -qq $again && $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $again $packages
 }
 # Read before it runs, so half a download is never run.
 get_herdr() { curl -fsSL "$installer" -o "$state/install.sh" && sh "$state/install.sh" 9>&-; }

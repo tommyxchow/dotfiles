@@ -248,8 +248,8 @@ export default class Board extends View {
       this.again(cx);
       await this.inked(cx);
       await cx.sleep(90);
-      await drawnWhole(cx, this.shown());
-      return { shapes: toldShapes((world) => this.pageOf(world), lookOf(dress(theme())).field) };
+      const cut = (await drawnWhole(cx, this.shown())).map(({ id }) => id);
+      return { cut, shapes: toldShapes((world) => this.pageOf(world), lookOf(dress(theme())).field) };
     }
     shapes.on = false;
     if (does === "sheets") {

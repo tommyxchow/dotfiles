@@ -2,7 +2,7 @@
 // number of its own (tc-parts/ink.js): words over other words, words that are cut with no way to read the rest, an icon off the
 // middle of the words beside it, a line a little further from the next than the others, one that nearly starts where the next does, a word
 // alone on the last line, Markdown that shows its signs, an icon on a picture, one thing with two icons, and what a page has to have in sight
-// and hasn't. It says nothing of color, of empty room or of what moves.
+// and hasn't. It says nothing of color or of what moves, and room.mjs beside it says what's uneven in the empty room.
 
 // These match ink.js.
 export const PHOTOS = 5,

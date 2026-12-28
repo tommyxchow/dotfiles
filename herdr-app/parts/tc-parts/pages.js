@@ -15,6 +15,7 @@ import {
   FILES,
   HOME,
   BOARD_FILE,
+  manyAsked,
   NOTHING,
   busy,
   checkedOut,
@@ -130,6 +131,8 @@ const opened = (px, isShut = false) => ({
     ),
   },
 });
+// Every other one is another by now, so none of its changes run together.
+const packed = (what) => Array.from({ length: 56 }, (_, i) => (i % 2 ? `Thing ${i}` : `A ${what} thing, ${i}`));
 const SIDEBAR = {
   id: "sidebar",
   name: "Sidebar",
@@ -141,6 +144,7 @@ const SIDEBAR = {
     ]),
     part("Lists, full and empty", [
       lists("Far more than fits, the longest names", [430, 1000], { world: { set: "heavy", ...side(430) } }),
+      lists("Questions to go through", [430, 700], { world: () => ({ board: manyAsked(), ...side(430) }) }),
       lists("One session, no HQ", [268, 420], { world: { set: "few", ...NOTHING, ...side(268) } }),
       lists("None", [268, 420], { world: { set: [], ...NOTHING, ...side(268) } }),
       lists("Still reading", [268, 420], {
@@ -428,6 +432,17 @@ const DOCS = {
       docs("Two bullets taken out", [640, 560], {
         world: { pages: { "trip/plan.md": [trip(["Boots", "A map"]), 5] } },
         then: readAs(trip(["Boots", "**Rain jackets** for all", "Two stoves, from the shed", "A map"])),
+        does: [`open=${TRIP}`],
+        rests: 250,
+      }),
+      docs("28 changes, some of them seen", [640, 560], {
+        world: { pages: { "trip/plan.md": [trip(packed("new")), 5] } },
+        // Those in sight have been seen, which takes someone at the computer. So the bar says how many are left, in fewer words.
+        then: (it) => {
+          readAs(trip(packed("old")))();
+          const all = it.seen.all.bind(it.seen);
+          it.seen.all = (pieces, stop) => stop.at < 12 || all(pieces, stop);
+        },
         does: [`open=${TRIP}`],
         rests: 250,
       }),

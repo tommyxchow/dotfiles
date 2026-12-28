@@ -1,7 +1,7 @@
 // The check for empty room finds what looks uneven, and lets be what only seems to.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MEANT, emptyRoom, unmeant } from "./room.mjs";
+import { LEFT, MEANT, emptyRoom, isLeft, unmeant, unmeasured } from "./room.mjs";
 
 // What ink.mjs reads from the photos of a line of words whose letters stand on `foot`, and of an icon.
 let key = 0;
@@ -83,6 +83,61 @@ test("an upright line in a bar with more room on one side is found, as beside \u
   assert.deepEqual(says([close], upright), [], "with nothing on one side it parts nothing");
 });
 
+test("a button is measured in a wrapper of its own size too, as “Go through 3” was on 12/28", () => {
+  const label = words("Go through 3", 22, 33, { wide: 78 });
+  const button = (id) => box(id, 10, 16, 122, 24);
+  assert.deepEqual(says([label], button("go-through"), button("go-through-tip")).slice(0, 1), [
+    "the button “Go through 3” has 12px left of its label and 32px right of it",
+  ]);
+});
+
+test("a button is measured in the top row of its page too", () => {
+  const label = words("Go through 3", 22, 33, { wide: 78 });
+  const found = emptyRoom([label, words("One page wins.", 40, 100)], [box("go-through", 10, 16, 122, 24)]);
+  assert.deepEqual(
+    found.map(({ id }) => id),
+    ["go-through"],
+  );
+  const row = box("row", 10, 16, 122, 24, { cut: [false, false, true, true] });
+  assert.deepEqual(emptyRoom([label, words("One page wins.", 40, 100)], [row]), [], "but not one that's cut there");
+});
+
+test("a page whose boxes never came is no even one", () => {
+  const leaves = [words("One page wins.", 40, 100)];
+  assert.deepEqual(unmeasured(leaves, []), ["p"]);
+  assert.deepEqual(unmeasured(leaves, [PAGE]), []);
+  assert.deepEqual(unmeasured([...leaves, words("CPU", 40, 100, { part: "foot" })], [PAGE]), [], "one can have none");
+  assert.deepEqual(unmeasured(leaves, [PAGE], ["p"]), ["p"], "or came in part");
+});
+
+test("what's let be is only as uneven as it was, and only where it was", () => {
+  const upright = (id, by) => ({ kind: "upright", id, by, part: "p" });
+  assert.deepEqual(
+    [4, 14, 40].map((by) => isLeft(upright("float-~/docs/x.md-in", by))),
+    [true, false, false],
+  );
+  const line = (part) => ({ kind: "line", id: "changes", by: 57, part });
+  assert.equal(unmeant([line("changes-page: Commenting on lines, One"), line("changes-page: Files")]).length, 1);
+});
+
+test("a letter by itself stands on its lowest pixel, and not on the bar of an A", () => {
+  const letter = words("A", 14, 24, { wide: 9 });
+  letter.lines[0].bottom = 27;
+  assert.deepEqual(says([letter], box("choice", 10, 11, 18, 23, { corners: [6, 6, 6, 6] })), []);
+});
+
+test("a hole in a floating bar is found, even on both sides of its words, as beside “28 changes” on 12/28", () => {
+  const over = { floats: true },
+    bar = box("bar", 10, 10, 330, 36, over),
+    arrow = icon("chevron-down", 30, 21, { isOver: true }),
+    close = words("Close", 290, 33, { wide: 30, isOver: true }),
+    count = (left) => words("28 changes", left, 33, { wide: 70, isOver: true });
+  assert.deepEqual(says([arrow, count(130), close], bar), [
+    "a bar has 90px with nothing in it between “28 changes” and “Close”",
+  ]);
+  assert.deepEqual(says([arrow, count(60), words("Close", 150, 33, { wide: 30, isOver: true })], bar), []);
+});
+
 test("a box with more room at one end is found, and one that's cut or has something over it isn't", () => {
   const inIt = [words("First", 30, 39), words("Last", 30, 79)],
     card = box("card", 10, 10, 200, 100);
@@ -132,8 +187,8 @@ test("a column kept for an icon with nothing in it is found, as in the row under
 });
 
 test("what's meant is let be by what it's called, and each line in that list says why", () => {
-  for (const { kind, id, why } of MEANT) {
-    assert.ok(["line", "upright", "box", "button", "between", "column"].includes(kind) && id instanceof RegExp);
+  for (const { kind, id, why } of [...MEANT, ...LEFT]) {
+    assert.ok(["line", "upright", "box", "button", "between", "column", "hole"].includes(kind) && id instanceof RegExp);
     assert.ok(why.length > 20, `${id} has its reason`);
   }
   const gap = (id, by, part = "p") => ({ kind: "between", id, by, part, says: "" }),

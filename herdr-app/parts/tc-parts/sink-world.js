@@ -141,6 +141,7 @@ export async function drawnWhole(cx, parts, tries = 80) {
     }
     for (const [i, { made, view }] of pages.entries()) if (made.draws === was[i]) made.cuts.add(view); // Still to come.
   }
+  return parts.filter(isCut); // What never got there.
 }
 Object.defineProperty(globalThis, "localStorage", {
   configurable: true,

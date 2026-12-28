@@ -4,11 +4,14 @@ name: empty room
 # window with made-up data, on a computer with no screen (herdr-app/cloud.sh). For each change to what a screen is drawn with.
 on:
   push:
-    branches: [main, tommyxchow/empty-room-try]
+    branches: [main]
     paths:
       - 'herdr-app/mods/**'
       - 'herdr-app/shared/**'
       - 'herdr-app/parts/**'
+      - 'herdr-app/themes/**'
+      - 'herdr-app/stand-ins.mjs'
+      - 'fonts/**'
       - 'herdr-app/kitchen-sink.mjs'
       - 'herdr-app/cloud.sh'
       - 'herdr-app/try.sh'
@@ -27,7 +30,7 @@ jobs:
   room:
     name: ${{ matrix.part }}
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20 # The packages alone took seven once.
     strategy:
       fail-fast: false
       matrix:

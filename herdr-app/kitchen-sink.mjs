@@ -52,7 +52,7 @@ import {
   uneven,
   unseen,
 } from "./parts/ink.mjs";
-import { emptyRoom, isLeft } from "./parts/room.mjs";
+import { emptyRoom, isLeft, unmeasured } from "./parts/room.mjs";
 import { boxesIn, cornerSays, misfits, notches, zigzags } from "./parts/corners.mjs";
 import { TIMES } from "./parts/tc-parts/zoom.js";
 import { pickTheme, slugOf, themeNamed } from "./pick-theme.mjs";
@@ -494,10 +494,23 @@ async function main(asked, { keep = false, check = false, forPage = false, named
       ),
     );
     for (const finds of [offLine, twoLooks]) found.push(...finds(all.flatMap(({ leaves }) => leaves)));
-    for (const { i, turn, shapes, file } of corners) {
+    for (const { i, turn, shapes, cut, file } of corners) {
+      // With no boxes and lines to measure from it would find nothing, and call that even.
+      if (check)
+        errors.push(
+          ...unmeasured(all[i].leaves, shapes, cut).map((id) => ({
+            id,
+            error: "its boxes and lines weren't drawn whole, so its room wasn't measured",
+          })),
+        );
       const drawn = boxesIn(seen(file), shapes);
       for (const one of emptyRoom(all[i].leaves, drawn))
-        found.push({ part: one.part, says: one.says, at: [...one.at, file], isNew: !isLeft(one) });
+        found.push({
+          part: one.part,
+          says: one.says,
+          at: [...one.at, file],
+          isNew: !isLeft(one) && `${one.kind} ${one.id}`,
+        });
       const boxes = drawn.filter(({ line }) => !line);
       for (const { box, says } of [
         ...misfits(boxes).map((one) => ({ box: one.inner.box, says: cornerSays(one) })),
@@ -550,6 +563,10 @@ async function main(asked, { keep = false, check = false, forPage = false, named
     await gone;
     isFine = true;
     const many = check ? new Set(found.filter(({ isNew }) => isNew).map(({ says }) => says)).size : 0;
+    if (many)
+      list("New, by kind and name", [
+        ...new Set(found.flatMap(({ isNew, says }) => (isNew ? [`${isNew}: ${says}`] : []))),
+      ]);
     if (check)
       console.log(
         many
