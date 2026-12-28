@@ -197,3 +197,55 @@ test("words typed in one window as another sends the answer before them are writ
     },
     { message: () => 20_000 },
   ));
+// The last keys can reach a box that has just closed by itself, one after the other. By then another window's words can be there too.
+for (const place of ["question 10", "request 1"])
+  for (const panel of ["side", "docs"])
+    for (const goesOn of [false, true, "at once"])
+      test(`keys that reach a box closed by itself are kept once, beside another window's words${goesOn ? ` that go on too${goesOn === true ? "" : ` ${goesOn}`}` : ""}, for ${place} in ${panel}`, () =>
+        inWindow(async (it, page) => {
+          const { by } = page,
+            { inbox } = by.side.view,
+            [, number] = place.split(" "),
+            isRequest = place.startsWith("request"),
+            kept = () => (isRequest ? [host.state.shared["tc.asks.words"].drafts[number].words] : notes()),
+            others = (words) => {
+              const all = host.state.shared,
+                its = all["tc.asks.words"];
+              if (isRequest)
+                host.state.shared = {
+                  ...all,
+                  "tc.asks.words": { ...its, drafts: { ...its.drafts, [number]: { words, at: it.now } } },
+                };
+              else
+                inbox.answering.note(
+                  inbox.answering
+                    .now()
+                    .flatMap(({ asks }) => asks)
+                    .find(({ id }) => id === number),
+                  words,
+                );
+            };
+          await opens(it, page, place, panel);
+          becomes(it, "Call them");
+          await it.pass(2500);
+          assert.deepEqual(kept(), ["Call them"]);
+          const { box } = it.keyboard,
+            words = panel === "side" ? { typing: inbox, notes: inbox.notes } : by.docs.view.home,
+            { own } = isRequest ? words.notes : words.typing;
+          assert.equal(own.input, box);
+          own.close(true);
+          others("Call them. Mon");
+          await it.pass(panel === "side" ? 0 : 1000); // Home hears of it from the sidebar.
+          for (const letters of ["x", "xy", "xyz"]) {
+            box.set_value(`Call them ${letters}`);
+            it.tells(box, "change", by[panel]);
+            await it.pass(goesOn === true ? 1000 : 90);
+            if (goesOn && letters === "x") {
+              if (goesOn !== true) for (let i = 0; i < 100 && !kept()[0].endsWith("x"); i++) await it.pass(10);
+              others(kept()[0].replace("Mon", "Mon, Tue")); // At once, Home hasn't heard of it by the next key.
+            }
+            if (goesOn === true) await it.pass(1000);
+          }
+          await it.pass(2500);
+          assert.deepEqual(kept(), [`Call them. Mon${goesOn ? ", Tue" : ""}\nxyz`]);
+        }));

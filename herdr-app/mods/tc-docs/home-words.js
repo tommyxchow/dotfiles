@@ -73,9 +73,9 @@ export class HomeWords extends PageWords {
     return this.asks.some((ask) => ask.id === id && this.pressed.isSending(ask.name));
   }
   // Over what the box `had`, and with what was kept from elsewhere since.
-  take(ask, words, had, read) {
-    const { note } = this.kept(ask);
-    this.note(ask, typedOver(note, had, words), had, read);
+  take(ask, words, had, read, { over = typedOver } = {}) {
+    const { note } = this.kept(this.asks.find(({ id }) => id === ask.id) ?? ask); // Its draft is another by now than as its box closed.
+    this.note(ask, over(note, had, words), note, read); // With all of that in it, so that's what it goes over in the sidebar too.
   }
   note(ask, words, had, read) {
     const at = nextAt();

@@ -123,11 +123,34 @@ export function typedOver(now, had, words) {
   const same = (one) => (one ?? "").trim();
   if (!same(now) || same(now) === same(had)) return words;
   if (hasWords(words, now) || goesOn(words, now)) return words;
+  // Each side changed other lines of the same ones, so each line is as whoever changed it has it.
+  const [was, theirs, ours] = [had, now, words].map((one) => (one ?? "").split("\n"));
+  if (
+    [theirs, ours].every(({ length }) => length === was.length) &&
+    was.every((line, i) => line === theirs[i] || line === ours[i])
+  )
+    return was.map((line, i) => (line === ours[i] ? theirs[i] : ours[i])).join("\n");
   // Both went on from the same words, so those are kept once.
   if (same(had) && !hasWords(now, had) && [now, words].every((one) => goesOn(one, had.trim())))
     return `${now}\n${words.slice(had.trim().length).replace(/^[\s,.;:]+/, "")}`;
   const since = hasWords(now, had) ? withoutWords(now, had) : now;
   return since ? both(since, words) : words;
+}
+// `typedOver` for keys that come one after the other to a box which only hands over what it has: each goes over what the first of them did, not over what the
+// one before it made of that, or two windows' words had part of a line twice. Whatever else came since stays.
+export function eachOver() {
+  let last = null; // What the key before went over and made: { from, had, as }.
+  return (now, had, words) => {
+    const from = last && withoutLast(now, last);
+    last = { from: from ?? now, had: from == null ? had : last.had };
+    return (last.as = typedOver(last.from, last.had, words));
+  };
+}
+// `now` without what the key before added to it, or null where that isn't there as it was.
+function withoutLast(now, { from, as }) {
+  if (now === as) return from ?? "";
+  const added = from && as.startsWith(`${from}\n`) ? as.slice(from.length + 1) : null;
+  return added && hasWords(now, added) ? (withoutWords(now, added) ?? "") : null;
 }
 export function merged(there, early) {
   const words = (note) => (note ?? "").trim(),

@@ -1095,18 +1095,18 @@ export class Answering {
   // Words handed over by another box than the Inbox's, or typed as it was started over: over what that box `had`, and with what its question
   // got meanwhile. With HQ closed or the question gone it's `ask` as it was, or something older would come back in their place.
   // `tried` are those that box had here before, which can be kept by now (`writeDown`), and then what it had is those.
-  take(ask, words, before, read, first = (_as) => {}, tried = []) {
+  take(ask, words, before, read, { over = typedOver, first = (_as) => {}, tried = [] } = {}) {
     const { note, sent } = this.kept(ask),
       wrote = note == null && !sent && own().wrote.find((one) => isSameAsk(one.ask, ask));
     if (wrote) this.keep(ask, { ...this.kept(ask), pick: wrote.pick, note: wrote.note, read: wrote.read }, wrote.note); // `forget` had it go, and its pick with it.
     const had = tried.findLast(({ as }) => !sent && as === note)?.had ?? before,
-      as = typedOver(sent ? null : note, had, words);
+      as = over(sent ? null : note, had, words);
     first(as);
     this.note(ask, as, had, read);
   }
   // What was written down (shared/written-down.js): all of it is kept, and only then it's taken off there.
   takeDown(ask, one) {
-    this.take(ask, one.words, one.had, one.read, (as) => becomes(one, as), one.tried);
+    this.take(ask, one.words, one.had, one.read, { first: (as) => becomes(one, as), tried: one.tried });
     this.offList(({ box, at }) => box === one.box && at === one.at);
   }
   // Heard first: stopped in between, its page still shows what's on the list, where the other way round it would show those words for good.
