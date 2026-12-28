@@ -187,6 +187,20 @@ test("a cell with no number keeps to the column of those that have one, and stan
   assert.equal(wide([0, 0]), 1);
 });
 
+test("an entry from the folded sidebar opens its row and dismisses the list", async () => {
+  const { side, cx, point, at } = await strip([]);
+  side.sections.log.entries = [
+    { id: "a", kind: "shipped", title: "Work", more: "", links: [], report: "2026-12-19-a.md", at: Date.now() },
+  ];
+  const { tellDay } = await loadMod("tc-side/day-rows.js");
+  side.sections.log.made = await tellDay({ entries: side.sections.log.entries, asks: [] }, {}, cx, true);
+  find(point("activity"), "row-activity-a").handlers.on_hover(true, cx);
+  side.sections.cards.warm = true;
+  at("card-a-report").handlers.on_click({}, cx);
+  assert.deepEqual(host.ran.at(-1), ["tc-docs.activity=a", undefined]);
+  assert.equal(at("rail-activity-beside"), null);
+});
+
 test("a page opened from Activity's heading takes the list with it", async () => {
   const { side, cx, point, at } = await strip([]);
   side.sections.log.entries = [{ id: "a", kind: "shipped", title: "Work", at: Date.now() }];

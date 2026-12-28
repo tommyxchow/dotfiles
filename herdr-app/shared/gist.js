@@ -164,10 +164,17 @@ export function headline(sentence, change = "") {
 
 // A report as its paragraphs and lists in order, each with the heading it's under, up to its line of checks.
 const CHECKS = /^\W*Checks\W*:/;
+// Only an explicit note from the author counts. In particular, a list of tests that ran says nothing about what didn't.
+const GAP =
+  /^(?:still |what(?:'s|’s| remains) (?:still )?)?(?:unproven|unverified|untested|what nobody checked|not (?:proven|verified|tested|checked|tried))(?: or left alone)?(?:\s*[:.]\s*|$)(.*)$/i;
+const GAP_END = /\b(?:remains?|is|are) (?:still )?(?:unverified|unproven|untested)\.?$/i;
 const HEADING = /^(?:#{1,6}\s+(.+)|\*\*([^*]+)\*\*:?)$/,
   ITEM = /^(?:[-*+]|\d+[.)])\s+(.+)$/;
 function blocks(markdown) {
   const out = [];
+  let unproven,
+    belowGap = false,
+    checks = false;
   let under = "",
     open = null;
   let fence = "";
@@ -183,12 +190,36 @@ function blocks(markdown) {
       } else if (mark.startsWith(fence)) fence = "";
       continue;
     }
-    if (CHECKS.test(words)) break;
+    if (CHECKS.test(words)) {
+      checks = true;
+      belowGap = false;
+    }
     if (!words) {
       if (open && !open.items) open = null;
       continue;
     }
     const heading = HEADING.exec(words);
+    if (heading) belowGap = false;
+    if (belowGap || /unproven|unverified|untested|nobody checked|not /i.test(words)) {
+      const line = said(item?.[1] ?? heading?.[1] ?? words).replace(/^Checks:\s*/, ""),
+        gap = belowGap ? line : GAP.exec(line)?.[1];
+      if (gap !== undefined) {
+        belowGap = belowGap || !gap;
+        if (gap) unproven ??= sentences(gap)[0];
+        open = null;
+        continue;
+      }
+      if (checks && !unproven) {
+        for (const sentence of sentences(line)) {
+          // A platform like macOS can start a new sentence with a lowercase letter.
+          const last = sentence.split(/(?<=[.!?;])\s+/).at(-1);
+          unproven = GAP.exec(sentence)?.[1];
+          if (!unproven && CHECKS.test(words) && GAP_END.test(last) && !/^nothing\b/i.test(last)) unproven = last;
+          if (unproven) break;
+        }
+      }
+    }
+    if (checks) continue;
     // Bold words are a heading only on a line of their own, and first of all they're the news itself.
     if (heading && (heading[1] || (out.length && !open?.text))) {
       under = said(heading[1] ?? heading[2]);
@@ -213,7 +244,7 @@ function blocks(markdown) {
     } else if (open?.text) open.text += ` ${words}`;
     else out.push((open = { under, text: words, first: !out.length }));
   }
-  return out;
+  return { all: out, unproven };
 }
 // What a report has for whoever builds or reviews next. Its lists aren't what the work means for you.
 const ASIDE =
@@ -260,7 +291,7 @@ function point(item) {
 // Read from the original words: a headline may already have lost the condition at its end.
 export function shippedWords(markdown, { request = false } = {}) {
   if (!markdown) return "";
-  for (const block of blocks(markdown)) {
+  for (const block of blocks(markdown).all) {
     if (ASIDE.test(block.under)) continue;
     for (const line of block.items ?? [block.text]) {
       // The second sentence of a review bullet describes the finding, not a separate change.
@@ -324,11 +355,14 @@ export function gistOf(entry, report = null) {
   // One told by its commits or its pull request is headed by that, and says what they say first, since its report can be only
   // the last step of the work. The points are still the report's, which is where a list of what changed is.
   if (entry.last) {
-    const { points, more } = gistOf({ ...entry, last: "", title: entry.last, more: "" }, report),
-      [first = ""] = entry.more.split("\n");
-    const says = /^Also: /.test(first) ? [] : sentences(said(first)).filter((words) => !isAside(words));
+    const { points, more, unproven } = gistOf({ ...entry, last: "", title: entry.last, more: "" }, report),
+      [first = "", ...rest] = entry.more.split("\n");
+    const says = sentences(said(first)).filter((words) => !isAside(words)),
+      also = rest.find((line) => line.startsWith("Also: "));
+    if (also && !points.length) says.splice(1, says.length, said(also));
     return {
       title: entry.title,
+      unproven,
       points,
       more,
       says: (says.length || points.length ? says : [entry.last])
@@ -338,7 +372,7 @@ export function gistOf(entry, report = null) {
     };
   }
   const { title, more = "", change = "" } = entry,
-    all = blocks(report ?? `${title.replace(/…$/, "")}\n\n${more}`),
+    { all, unproven } = blocks(report ?? `${title.replace(/…$/, "")}\n\n${more}`),
     at = all.findIndex((block) => block.text),
     first = all[at]?.text ?? title;
   const [opening = title, ...after] = sentences(said(first));
@@ -379,6 +413,7 @@ export function gistOf(entry, report = null) {
     news += "…";
   return {
     title: news,
+    unproven,
     points: fewOf(found, POINTS),
     more: found.length - fewOf(found, POINTS).length,
     says: says.slice(0, SENTENCES).map((words) => whole(bare(words), SENTENCE)),

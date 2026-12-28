@@ -2158,7 +2158,8 @@ test("a picture the sidebar finds for an entry has its thumbnail cut before its 
   const saved = { dark: { big: { image: "side-images/big.png", width: 398, height: 90 } }, light: null };
   gists.find = async () => saved;
   thumbs.make = async (all) => (cut.push(...all), true);
-  await gists.look({ entry, key: "p" }, { ...cx, sleep: async () => {} });
+  gists.want([entry]);
+  await gists.look(gists.asked.get(entry.id), { ...cx, sleep: async () => {} });
   assert.deepEqual(cut, [saved.dark]);
 });
 test("on a day with more than yesterday the card says so beside a rocket, which goes up as it opens and again on a press", async (t) => {

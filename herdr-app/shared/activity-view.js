@@ -11,6 +11,7 @@ import { harnessIcon } from "./app-icon.js";
 import { forget, ready } from "./gist.js";
 import { gistLines } from "./gist-view.js";
 import { answersStory } from "./decided-view.js";
+import { hung, textButton } from "./buttons.js";
 import { goToSession, sessionFinder } from "./doc-session.js";
 import { called, toldAs } from "./hq.js";
 import { linkTip } from "./link-says.js";
@@ -536,29 +537,36 @@ export function linksOf(t, id, entry, address = null, leaving = (_cx) => {}) {
         .when(!isOut(link), (el) => el.text_ellipsis_middle()),
     );
   const ways = address
-      ? [
-          linkTo(t, `${id}-session`, "Session", "Go to session", (cx) => {
-            leaving(cx);
-            goToSession(address);
-          }).flex_none(),
-        ]
-      : [],
-    to = answers(entry);
-  if (to)
-    ways.push(
-      linkTo(
-        t,
-        `${id}-reply`,
-        "Reply",
-        `Type it to ${called(to.name, to.address)}, for you to add to and send`,
-        (cx) => {
+    ? [
+        linkTo(t, `${id}-session`, "Session", "Go to session", (cx) => {
           leaving(cx);
-          cx.spawn((cx) => typeInto(to, `${entryForChat(entry)}\n\n`, null, cx)); // What you add starts on a line of its own.
-        },
-      ).flex_none(),
-    );
+          goToSession(address);
+        }).flex_none(),
+      ]
+    : [];
+  const reply = replyTo(t, id, entry, leaving);
+  if (reply) ways.unshift(reply);
   const those = (out) => drawn.filter((_link, i) => isOut(links[i]) === out);
-  return { stays: [...those(false), ...ways], leaves: those(true) };
+  return { stays: [...ways, ...those(false)], leaves: those(true) };
+}
+
+export function replyTo(t, id, entry, leaving = (_cx) => {}) {
+  const to = answers(entry);
+  if (!to) return null;
+  const reply = `${id}-reply`;
+  return hung(
+    textButton(
+      reply,
+      "Reply",
+      t,
+      (cx) => {
+        leaving(cx);
+        cx.spawn((cx) => typeInto(to, `${entryForChat(entry)}\n\n`, null, cx)); // What you add starts on a line of its own.
+      },
+      "mods/tc-docs/message-square.svg",
+      true,
+    ),
+  ).map(tipOn(t, reply, `Quote this in ${called(to.name, to.address)}’s input for you to finish and send`));
 }
 
 // The story's lines, each a paragraph of its own.
@@ -657,10 +665,9 @@ export const whose = (entry, usual = null) =>
     : entry.repo && !(usual && projectIn(entry) === usual)
       ? `in ${entry.repo}`
       : "";
-// Where an entry goes on to, on a row under its story, or no row at all with nowhere to go: its report first, where it has one, then
-// `linksOf`'s.
+// The disclosure stays by the report's words, with Reply first among the actions and the commit at the far end.
 const LINKS_GAP = 14;
 export function linkRow(report, { stays, leaves }) {
   const links = outAtEnd([report, ...stays].filter(Boolean), leaves, LINKS_GAP);
-  return links.length ? [h_flex().w_full().gap_x(LINKS_GAP).flex_wrap().children(links)] : [];
+  return links.length ? [h_flex().w_full().gap_x(LINKS_GAP).flex_wrap().items_center().children(links)] : [];
 }
