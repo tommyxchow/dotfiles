@@ -30,19 +30,7 @@ import { count, day } from "./shared/format.js";
 import { HOME_ANSWERS, heardOf } from "./shared/home-data.js";
 import { tell, told, toldKept } from "./shared/tell.js";
 import { CHECK, HIDDEN, LINE, LINE_PAD, WORDS, awayButton, goTo, onHeadline } from "./home-parts.js";
-import {
-  ASK,
-  ASK_MARK,
-  ASK_STAND,
-  ASK_WORDS,
-  BESIDE_AT,
-  CARD_X,
-  CARD_Y,
-  CARD_Y_SHORT,
-  LEAD,
-  REACH,
-  SMALL,
-} from "./home-style.js";
+import { ASK, ASK_MARK, ASK_WORDS, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, REACH, SMALL } from "./home-style.js";
 import { opensIt } from "./home-cloud.js";
 import { todayLink } from "./home-numbers.js";
 import { questionsIn } from "./questions.js";
@@ -695,16 +683,14 @@ function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
     picks = kept(needs?.picks ?? [], ({ project }) => project).filter(
       ({ path, id, title }) => !shown.has(`${path ?? ""} ${id ?? title}`),
     ),
-    lead = ASK_STAND + ASK_MARK,
     at = {
-      lead,
-      inset: ASK_STAND,
-      gap: ASK_WORDS - lead,
+      lead: ASK_MARK,
+      gap: ASK_WORDS - ASK_MARK,
       px: REACH,
       high: WORDS,
       pad: LINE_PAD,
       beside: room >= 400,
-      room: room - ASK_WORDS - 20,
+      room: room - 20,
       over: rings?.on.map(({ key }) => key),
     },
     grouped = (own.picks = asGrouped(picks, own.picks ?? [], rest.resting)),
@@ -725,7 +711,8 @@ function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
   return [
     v_flex()
       .id(PICKS)
-      .mx(-REACH)
+      .ml(-REACH - ASK_WORDS)
+      .mr(-REACH)
       .pt(8)
       .children(
         motion.underLines(
@@ -745,7 +732,7 @@ function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
                         doc: () => openDoc(pick.path, { id: pick.id, key: pick.question }),
                         change: () => tell(CHANGE, { row: pick.row, at: Date.now() }),
                       }),
-                  (many ?? pick).turns ? [{ key, mid: LINE / 2, left: pick ? ASK_STAND : null }] : [],
+                  (many ?? pick).turns ? [{ key, mid: LINE / 2, left: pick ? -ASK_WORDS : null }] : [],
                 ),
               ]),
           })),

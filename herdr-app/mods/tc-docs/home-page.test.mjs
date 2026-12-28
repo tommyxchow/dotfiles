@@ -4484,7 +4484,7 @@ test("a request unfolds where it is, with all that came of it, when, and a butto
   assert.match(row(1), /Show allGo to session/);
   assert.match(
     row(5),
-    /^Ask 52:00pmYou asked at 6:00amA session whose name is long\s*has been on it since 2:00pmNothing has come back yet\.How the sidebar keeps its folded sections 1How the sidebar keeps its folded sections 2$/,
+    /^Ask 52:00pmYou asked at 6:00amA session whose name is long hasbeen on it since 2:00pmNothing has come back yet\.How the sidebar keeps its folded sections 1How the sidebar keeps its folded sections 2$/,
     "two lines where one has no room",
   );
   page.docs.width = 1490;
@@ -7094,7 +7094,7 @@ test("Home lines up picks, folded and open, with the Working heading and its req
     const check = (...labels) => {
       const rows = page.at("page-rows"),
         request = start(rows, "Ask 1");
-      assert.ok(request > 0);
+      assert.equal(request, style(rows, "pl"), "no indent under Your requests");
       for (const label of labels) assert.equal(start(rows, label), request, label);
       const rings = (part) => page.it.rings.parts.get(part).laid.flatMap(({ rings }) => rings),
         stand = rings("asked").find(({ key }) => key === "asked-group-working").left,
@@ -7107,6 +7107,9 @@ test("Home lines up picks, folded and open, with the Working heading and its req
     check("Working", "3 picks being worked on", "Question 4");
     page.click("picks-on");
     check("3 picks being worked on", "Question 1", "Question 4");
+    page.click("asked-as-timeline");
+    const rows = page.at("page-rows");
+    assert.equal(start(rows, "Ask 1"), style(rows, "pl"), "no indent under the day");
   }
 });
 
