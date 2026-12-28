@@ -356,7 +356,14 @@ function setup(api) {
     const sessionID = routeSession();
     chain = chain.then(async () => {
       const labels = sessionID ? await labelsFor(sessionID) : CLEARED;
-      if (!disposed) await run("hc", ["label", terminal, `tc.session=${sessionID ?? ""}`, ...(labels ?? [])]);
+      // The numbers follow the view, but answers belong to the top session, even with a nested subagent open.
+      let owner = sessionID;
+      while (owner) {
+        const session = api.data.session.get(owner) ?? (await server("session.get", "--param", `sessionID=${owner}`));
+        if (!session?.parentID) break;
+        owner = session.parentID;
+      }
+      if (!disposed) await run("hc", ["label", terminal, `tc.session=${owner ?? ""}`, ...(labels ?? [])]);
     });
   }
 
