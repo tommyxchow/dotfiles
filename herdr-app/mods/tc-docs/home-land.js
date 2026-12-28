@@ -112,7 +112,8 @@ export function land(t, rows, steps, { room, tall, shades = [], sides = true, pa
     ),
     ...(sides
       ? [
-          { left: -past, fill: across(t.background, clear) },
+          // A pixel past the land at each side, or rounding can leave a line of it uncovered.
+          { left: -past - 1, fill: across(t.background, clear) },
           { left: room - SIDE, fill: across(clear, t.background) },
         ]
       : []
@@ -122,9 +123,9 @@ export function land(t, rows, steps, { room, tall, shades = [], sides = true, pa
         .absolute()
         .left(left)
         .top(0)
-        .w(past + SIDE)
+        .w(past + SIDE + 1)
         .h(ends)
-        .child(solid(box(0, 0, past + SIDE, ends, 0), fill)),
+        .child(solid(box(0, 0, past + SIDE + 1, ends, 0), fill)),
     ),
     ...shades.map(({ x, feet }) =>
       div()

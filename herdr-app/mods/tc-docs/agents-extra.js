@@ -11,7 +11,7 @@ import { taskWords } from "./shared/names.js";
 import { terminals } from "./shared/one-read.js";
 import { rowAnimal } from "./shared/plays.js";
 import { here, projectIn } from "./shared/projects.js";
-import { named, programAt } from "./shared/session-line.js";
+import { NAME_GAP, named, programAt } from "./shared/session-line.js";
 import { keptForDay, shippedOn } from "./shared/shipped.js";
 import { TEXT } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
@@ -26,7 +26,7 @@ export function hqRow({ hq }) {
   if (!hq) return null;
   return (t) =>
     line(t, "agents-hq", () => goTo(hq.address))
-      .gap(NAME_AT)
+      .gap(NAME_AT - NAME_GAP) // The icon has a gap of its own.
       .children(named(t, "HQ", [{ name: "HQ", app: programAt(hq.address) }]));
 }
 

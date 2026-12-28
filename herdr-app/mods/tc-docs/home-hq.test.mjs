@@ -389,8 +389,11 @@ test("the land ends with the page's column where another stands beside it, and b
       { gap } = layoutOf(width, 1200),
       row = page.at("crew-land-0"),
       side = page.at("crew-land-side-1");
-    assert.equal(style(side, "left") + style(side, "w") - style(page.at("agents-land"), "w"), gap / 2, `at ${width}`);
     assert.equal(style(row, "left"), -gap / 2);
+    assert.equal(style(row, "left") + style(row, "w") - style(page.at("agents-land"), "w"), gap / 2, `at ${width}`);
+    // The fade covers a pixel more, since one that ended with the land left a line of it bare by rounding.
+    assert.equal(style(side, "left") + style(side, "w"), style(row, "left") + style(row, "w") + 1);
+    assert.equal(style(page.at("crew-land-side-0"), "left"), style(row, "left") - 1);
   }
   const low = await home([agent("one")], { width: 340 }),
     end = low.at("crew-land-end");
