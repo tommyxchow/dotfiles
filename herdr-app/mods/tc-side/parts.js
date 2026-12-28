@@ -1,6 +1,7 @@
 // What the sidebar's Inbox (inbox.js) and the sections under the agents (sections.js) are both drawn
 // with, so their headings and rows line up.
 
+import { fewOf } from "./shared/format.js";
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { home, machines, settings } from "herdr";
@@ -41,19 +42,25 @@ export const GAP = 8,
 export const iconFirst = (icon) => div().flex_none().w(INDENT_PX).mr(-GAP).child(icon);
 // A line of a row's words, as tall as an agent's status line.
 export const LINE_PX = 18;
-// The space around a heading, which a row's measured height leaves out.
+// The sidebar has two distances, and no section sets one for itself (Tommy, 12/28: "one rule for the whole sidebar"):
+// - A heading is ROW tall with HEADING_BOTTOM under it, open or folded, so folded ones stand 30 apart, and pressing one never moves it.
+// - The last row of any open one has ROWS_END under it. It's a part of the rows, so it folds away with them.
+// A section's own heading has a line over it besides, with SECTION_END over that and HEADING_TOP under it.
 export const HEADING_TOP = 8,
   HEADING_BOTTOM = 2,
+  ROWS_END = 16,
   LIST_END = HEADING_TOP; // Under the last thing in the sidebar.
+// `had` is what the last row has under it already, where rows stand a pixel apart.
+export const rowsEnd = (id, had = 0) =>
+  div()
+    .id(`rows-end-${id}`)
+    .h(ROWS_END - had)
+    .flex_none();
 // Over the first heading of all, after the part's own pixel: its words are on one line with those in the strip over the pane beside it, by the letters.
 export const FIRST_TOP = (PANE_STRIP - ROW) / 2;
 // Over the line that parts two sections. From the letters over it to the line is as far as from there to the next heading's, since a row has as much
 // room under its words as a heading has over its own, and some more (Tommy, 12/25: "make sure we're all even").
 export const SECTION_END = 6;
-// A heading inside a list, like Needs you: lower than a section's and much nearer its own rows than the ones above, so
-// a group reads as one block with no line around it.
-export const GROUP_TOP = 18,
-  GROUP_H = 24;
 export const DOCS_ICONS = "mods/tc-docs";
 
 export const userHome = () => home().replace(/\\/g, "/");
@@ -507,6 +514,6 @@ export class CardRows {
 export const cardAs = () => cardWide() - 2 * (CARD_PAD + 1) + 16;
 // Three name what it is without a tooltip taller than the rail's rows.
 export const firstFew = (names) =>
-  `${names.slice(0, 3).join(", ")}${names.length > 3 ? `, and ${names.length - 3} more` : ""}`;
+  `${fewOf(names, 3).join(", ")}${names.length > 4 ? `, and ${names.length - 3} more` : ""}`;
 
 export { goToSession as goTo } from "./shared/doc-session.js";

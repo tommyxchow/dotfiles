@@ -2,6 +2,7 @@
 // you. A closing message says all of it in full, with commits, paths and what CI did in between, and the
 // whole of it is a click away, so what's left out here is never lost. Calls nothing of Herdr's, so Node can test it.
 
+import { fewOf } from "./format.js";
 import { capital, shownTitle } from "./decision.js";
 import { together } from "./carry-on.js";
 import { panelIn } from "./panel-in.js";
@@ -295,8 +296,8 @@ function wrong({ title, more, fixed }) {
     listed = another ? names : [];
   return {
     title,
-    points: listed.slice(0, POINTS).map((lead) => ({ lead, words: "" })),
-    more: Math.max(0, listed.length - POINTS),
+    points: fewOf(listed, POINTS).map((lead) => ({ lead, words: "" })),
+    more: listed.length - fewOf(listed, POINTS).length,
     says: !one ? [] : another ? ["What was pushed:"] : [`What was pushed: ${one}`],
     state: state ? { words: bare(state), good: Boolean(fixed) } : null,
   };
@@ -378,8 +379,8 @@ export function gistOf(entry, report = null) {
     news += "…";
   return {
     title: news,
-    points: found.slice(0, POINTS),
-    more: Math.max(0, found.length - POINTS),
+    points: fewOf(found, POINTS),
+    more: found.length - fewOf(found, POINTS).length,
     says: says.slice(0, SENTENCES).map((words) => whole(bare(words), SENTENCE)),
     state: null,
   };

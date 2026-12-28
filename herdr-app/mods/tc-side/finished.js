@@ -22,8 +22,9 @@ import { dressedAs } from "./shared/who.js";
 
 const CLOSE = "Close finished",
   SHORT = "Close"; // The short one where the heading has no room for both.
-// How much of the heading its button takes, with the space on both sides.
-export const closePx = (short = false) => textPx(short ? SHORT : CLOSE, TEXT) + (short ? 18 : 24);
+const BUTTON_PAD = 6;
+// How much of the heading its button takes, from the column the rows end on, with the space before its word.
+export const closePx = (short = false) => textPx(short ? SHORT : CLOSE, TEXT) + BUTTON_PAD + 8;
 
 // How long an answer that keeps one open stands while nothing about it changes: a merge or a commit doesn't show in its terminal.
 const AGAIN_MS = 4 * 60_000;
@@ -76,16 +77,15 @@ export class Finished {
 
   // The heading's button, there once at least one can be closed. `reset` puts away the card the heading had open, and
   // `hide` the one the whole list is in, beside the folded sidebar, where there's no `tip`.
-  button(t, { arrow, tip, short, reset, hide }) {
+  button(t, { tip, short, reset, hide }) {
     const n = this.idle.filter(({ why }) => !why).length;
     if (!n) {
       this.over = false;
       return [];
     } // Herdr never says the pointer left one that went.
-    // Apart from the arrow the heading ends with, which is the heading's own.
     return [
-      shortButton(t, "close-finished", 20, { pad: 6, color: lookOf(t).faint })
-        .mr(!arrow ? -6 : short ? 0 : 6)
+      shortButton(t, "close-finished", 20, { pad: BUTTON_PAD, color: lookOf(t).faint })
+        .mr(-BUTTON_PAD) // Its word ends where the rows' marks do.
         .when(tip, (el) => el.map(tipOn(t, "close-finished", `Close ${count(n, "finished session")}`)))
         .on_hover((over, cx) => {
           this.over = over;
