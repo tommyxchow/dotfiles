@@ -51,7 +51,7 @@ The retro is a worker named `retro` in the dotfiles main checkout, started as `d
 
 **The retro's `cut` and `dispatch` picks go straight to one worker, without asking me**, each as a commit of its own. The worker's close opens with a plain line for each, with why and how to undo it. Once a cut is live it runs `node ~/.claude/skills/retro/overkill.mjs cut <the number's id, like tests> <commit> "<that line>"`, so later retros check that it held. What should bring down a number of `better.mjs` is noted there: `change <number> <commit> "<that line>"`, and a new rule or check `rule <commit> <times needed that day> "<pattern>" "<that line>"`. Relay only the `ask` picks.
 
-**Its doc is its notes**, so mark it read (`tc-docs.mark-read`) and never send it to me. A tip in its close goes in Today's "For you", or until that's there, under "When you have a few minutes".
+**Its doc is its notes**, so mark it read (`tc-docs.mark-read`) and never send it to me. A tip in its close goes in Today's "For you".
 
 **Keep one Activity entry for it**, the one its close made. Change it, by the id the first command prints, or `retro-<date>` when it prints nothing, as you relay the picks and as each fix goes live or I turn one down:
 
