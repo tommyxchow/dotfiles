@@ -472,7 +472,7 @@ start second "$tmp/brief.md" high "It runs on that account"
 jq -e '.params | (.env.CLAUDE_CONFIG_DIR | endswith(".claude2")) and .name == "second" and .outlive_parent and .no_notify and .labels["tc.goal"] == "It runs on that account"
   and .argv[:3] == ["claude", "--name", "second"] and (.argv[-1] | contains("do \"it\" for $5.\n\n/usr/bin stays"))' "$tmp/asked" >/dev/null 2>&1 || fail "it gets the account and the same words: $(cat "$tmp/asked" 2>/dev/null)"
 case "$(jq -r '.params.argv[-1]' "$tmp/asked")" in
-  *"long output"*"file"*"your own scratchpad"*"read"*"close"*"memory note"*) ;;
+  *"long output"*"file"*"your own scratchpad"*"read"*"under 20,000 characters"*"run the command again in parts"*"never open that file with a command"*"close"*"memory note"*) ;;
   *) fail "the second account needs both the output and memory warnings" ;;
 esac
 unset CLAUDE_CONFIG_DIR NODE_OPTIONS

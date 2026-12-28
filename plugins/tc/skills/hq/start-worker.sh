@@ -320,6 +320,7 @@ case "${CLAUDE_CONFIG_DIR%[/\\]}" in
   *[/\\].claude2) message="$message
 
 To avoid permission prompts on this account, redirect long output to a file in your own scratchpad and read it there.
+Keep each command's output under 20,000 characters, and if a result says the full output was saved to a file, run the command again in parts and never open that file with a command, since that stops at a permission prompt.
 Put anything worth saving in your close instead of writing a memory note." ;;
 esac
 
