@@ -124,6 +124,16 @@ test("one that's plainly not finished is never looked into: on screen, pinned, H
   assert.deepEqual(asked, [["look", ["t8"]]]);
 });
 
+test("the resume tip follows only the accounts being closed", async () => {
+  const second = { address: "t2", labels: { "tc.account": "claude2" } };
+  const one = await card(await sidebar([front, second], { t2: DONE }));
+  assert.match(text(one.draw()), /claude2 --resume/);
+  assert.doesNotMatch(text(one.draw()), /claude --resume/);
+  const both = await card(await sidebar([front, second, { address: "t3" }], { t2: DONE, t3: DONE }));
+  assert.match(text(both.draw()), /claude --resume/);
+  assert.match(text(both.draw()), /claude2 --resume/);
+});
+
 test("the card names what it closes, then what stays and why, and only a second press closes them", async () => {
   const side = await sidebar([front, { address: "t2" }, { address: "t3" }, { address: "t4" }], (what) =>
     what === "look"

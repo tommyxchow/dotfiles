@@ -12,6 +12,8 @@ import { textPx, wordLines } from "./shared/lines.js";
 import { TEXT, UI_FONT } from "./shared/look.js";
 import { selectable } from "./shared/select.js";
 import { helper } from "./shared/where.js";
+import { terminals } from "./shared/one-read.js";
+import { accountOf } from "./shared/account.js";
 import { CodeCard } from "./code-card.js";
 import { codePitch } from "./code-view.js";
 
@@ -57,10 +59,15 @@ export class Problems {
     const { view, now } = this;
     if (checking() || !view || window()?.active === false) return;
     const { file } = this.panel,
+      { target } = this.panel.location(),
+      account = accountOf(
+        terminals().find((k) => k.address === target && k.state === "live" && k.program?.key === "claude"),
+      ),
       at = Date.now();
-    if (now.file !== file || now.text !== view.text)
+    if (now.file !== file || now.text !== view.text || now.account !== account)
       this.now = {
         file,
+        account,
         text: view.text,
         due: at + Math.max(REST, now.file === file ? Math.min(SETTLED, this.took) : 0),
       };
@@ -74,7 +81,7 @@ export class Problems {
     cx.spawn(async (cx) => {
       let said;
       try {
-        const { code, stdout } = await helper("tc-files/check-file.mjs", [file.abs], {
+        const { code, stdout } = await helper("tc-files/check-file.mjs", [file.abs, mine.account], {
           timeout: LIMIT,
         });
         said = code === 0 ? JSON.parse(stdout) : null;

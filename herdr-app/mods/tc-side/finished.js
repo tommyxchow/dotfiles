@@ -6,6 +6,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { closeOverlay, props, settings } from "herdr";
 import { terminals } from "./shared/one-read.js";
+import { accountOf } from "./shared/account.js";
 import { appIcon } from "./shared/app-icon.js";
 import { shortButton, solidButton, textButton } from "./shared/buttons.js";
 import { count } from "./shared/format.js";
@@ -168,7 +169,7 @@ export class FinishedCard {
       const k = live.get(one.address);
       if (!k) return { ...one, why: null, closed: true };
       const why = k.turn !== one.turn ? "working" : (plainly(k, one) ?? one.why);
-      return { ...one, why, note: why === one.why ? one.note : null };
+      return { ...one, account: accountOf(k), why, note: why === one.why ? one.note : null };
     });
   }
 
@@ -273,7 +274,12 @@ export class FinishedCard {
     const stays = `${stay} ${stay === 1 ? "stays" : "stay"} open`,
       rows = shows(n, stay),
       cut = rows % 1 > 0,
-      many = over ? closed > 1 : n > 1;
+      many = over ? closed > 1 : n > 1,
+      accounts = new Set((over ? all.filter((one) => one.closed) : leaving).map((one) => one.account)),
+      resume =
+        accounts.size > 1
+          ? "“claude --resume” or “claude2 --resume”"
+          : `“${accounts.has("claude2") ? "claude2" : "claude"} --resume”`;
     return shaded(
       v_flex()
         .id("close-finished-card")
@@ -333,7 +339,7 @@ export class FinishedCard {
               .mt(10)
               .text_color(faint)
               .child(
-                `${many ? "Only the sessions end. Their folders, branches and files stay." : "Only the session ends. Its folder, branch and files stay."} To get one back, run “claude --resume” in its folder and pick its name.`,
+                `${many ? "Only the sessions end. Their folders, branches and files stay." : "Only the session ends. Its folder, branch and files stay."} To get one back, run ${resume} in its folder and pick its name.`,
               ),
           ),
         )

@@ -1377,8 +1377,10 @@ test("what a check says stands under its line, goes while you type, and nothing 
       },
     ];
   Date.now = () => clock;
+  let account;
   host.state.exec = async (cmd, args, options) => {
     if (!String(args[0]).endsWith("check-file.mjs")) return exec(cmd, args, options);
+    account = args[2];
     checks++;
     return { code: 0, stdout: JSON.stringify({ found, ran: ["Linter"], failed: [], why: null }), stderr: "" };
   };
@@ -1390,10 +1392,16 @@ test("what a check says stands under its line, goes while you type, and nothing 
     panel.width = 900;
     await run((cx) => panel.show({ path: "a.js" }, cx));
     draw();
+    const place = panel.location();
+    panel.location = () => ({ ...place, target: "t2" });
+    host.state.terminals = [
+      { address: "t2", state: "live", program: { key: "claude", agent: true }, labels: { "tc.account": "claude2" } },
+    ];
     await later(0);
     assert.equal(checks, 0, "it stands still first");
     await later(1000);
     assert.equal(checks, 1);
+    assert.equal(account, "claude2");
     draw();
     const { under } = panel.code,
       { layout } = panel.code;
@@ -1439,6 +1447,10 @@ test("what a check says stands under its line, goes while you type, and nothing 
     assert.equal(checks, was);
     assert.equal(panel.problems.count(), null);
     await run((cx) => panel.edit.stop(cx));
+    host.state.terminals[0].labels["tc.account"] = "claude";
+    await later(0);
+    await later(25_000);
+    assert.equal(account, "claude");
   } finally {
     Date.now = now;
     host.state.exec = exec;

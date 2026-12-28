@@ -175,10 +175,10 @@ test("a project nobody trusted has nothing of its own run, and a file nothing ch
     );
     writeFileSync(join(project, "a.js"), "b();\n");
     writeFileSync(join(project, "a.txt"), "b\n");
-    const check = (name) =>
+    const check = (name, ...account) =>
       JSON.parse(
-        execFileSync(process.execPath, [join(here, "check-file.mjs"), join(project, name)], {
-          env: { ...process.env, CLAUDE_CONFIG_DIR: dir },
+        execFileSync(process.execPath, [join(here, "check-file.mjs"), join(project, name), ...account], {
+          env: { ...process.env, HOME: dir, USERPROFILE: dir, CLAUDE_CONFIG_DIR: dir },
           encoding: "utf8",
         }),
       );
@@ -187,6 +187,14 @@ test("a project nobody trusted has nothing of its own run, and a file nothing ch
       execFileSync(process.execPath, ["-e", `require("fs").readFileSync("ran")`], { cwd: project, stdio: "pipe" }),
     );
     assert.match(check("a.txt").why, /Nothing here checks/);
+    mkdirSync(join(dir, ".claude2"));
+    const trust = JSON.stringify({ projects: { [realpathSync.native(project)]: { hasTrustDialogAccepted: true } } });
+    writeFileSync(join(dir, ".claude2/.claude.json"), trust);
+    assert.match(check("a.js", "claude").why, /trusted in Claude Code/);
+    assert.equal(check("a.js", "claude2").why, null);
+    writeFileSync(join(dir, ".claude2/.claude.json"), "{}");
+    writeFileSync(join(dir, ".claude.json"), trust);
+    assert.match(check("a.js", "claude2").why, /trusted in Claude Code/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
