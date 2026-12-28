@@ -412,6 +412,11 @@ function nearly(word, sources, swaps) {
 
 // ---- the search
 
+// Search, Docs and Activity can all draw in turn. Keep a place for each and one for a new query.
+// Only the caller holds the result and its indexes alive.
+const RECENT = 4,
+  recent = [];
+
 // Finds `query` in all of `sources`, each a `Words`: { typed, isWhole, by, names }. `by` has for each source its finds (`Finds`), the best first, each
 // { thing, place, each }, where `each` is how good every typed word is there. `isWhole` is off when nothing
 // anywhere has every word, and then they're those with the most of them. Null with no word typed.
@@ -420,23 +425,22 @@ function nearly(word, sources, swaps) {
 export function look(query, sources, facts = null) {
   if (facts && (facts.among || typedIn(query).some(({ chunk }) => facts.might(chunk))))
     return lookNow(query, sources, facts);
-  const isSame =
-    last?.query === query &&
-    last.sources.length === sources.length &&
-    sources.every((words, i) => words === last.sources[i].deref() && words.version === last.versions[i]);
-  // A list draws again and again for the same words. Whoever shows what was found holds it, so a copy of the code that's gone holds nothing.
-  const had = isSame && last.found?.deref();
-  if (had) return had;
+  for (const [i, entry] of recent.entries()) {
+    if (entry.query !== query) continue;
+    const found = entry.result.deref();
+    if (found?.by.length !== sources.length || !sources.every((words, n) => words === found.by[n].words)) continue;
+    recent.splice(i, 1);
+    if (!sources.every((words, n) => words.version === entry.versions[n])) break;
+    recent.unshift(entry);
+    return found;
+  }
   const found = lookNow(query, sources);
-  last = {
-    query,
-    sources: sources.map((words) => new WeakRef(words)),
-    versions: sources.map(({ version }) => version),
-    found: found && new WeakRef(found),
-  };
+  if (found) {
+    recent.unshift({ query, versions: sources.map(({ version }) => version), result: new WeakRef(found) });
+    if (recent.length > RECENT) recent.pop();
+  }
   return found;
 }
-let last = null;
 function lookNow(query, sources, facts = null) {
   const typed = typedIn(query);
   if (!typed.length) return null;
