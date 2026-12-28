@@ -6,6 +6,7 @@ import { host, loadMod, nested, find, findAll, icons, kids, style, text } from "
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { paste } from "../../test/paste.mjs";
 import { asWritten } from "../../test/doc-page.mjs";
+import { random } from "../../random.mjs";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const DIR = "/fake/home/.claude/plans",
@@ -686,6 +687,285 @@ test("a page never opens a box another page is writing in, once it's up itself",
   assert.deepEqual([kept().list.map((c) => c.text), kept().drafts.map((d) => d.text)], [["Done."], ["Half a th"]]);
 });
 
+test("Love it adds an ordinary comment, and only that press's words can be taken back", async () => {
+  const page = await open();
+  await page.click("comment-whole");
+  page.type("Love it");
+  await page.click("comment-add");
+  const written = ids();
+  assert.ok(page.at("whole-love"), "Love it beside Comment");
+  await page.click("whole-love");
+  assert.deepEqual(
+    kept().list.map((c) => c.text),
+    ["Love it", "Love it"],
+  );
+  assert.equal(page.docs.comments.box, null);
+  assert.match(text(page.at(`end-${KEY}`)), /Love itNot sent yet · whole doc/);
+  assert.deepEqual(page.sent, []);
+  await (await page.page()).click("whole-love");
+  assert.deepEqual(ids(), written);
+});
+
+test("in a short pane the marks appear once at the doc's end and stay when Send needs the bar", async () => {
+  const page = await open();
+  page.docs.height = 320;
+  assert.ok(page.at("end-love"));
+  assert.equal(Boolean(page.at("whole-love")), false);
+  await page.click("end-love");
+  assert.ok(page.at("answers-send"));
+  await page.click("end-love");
+  assert.deepEqual(kept().list, []);
+});
+
+test("the first mark brings Send up above the buttons under the pointer", async () => {
+  const page = await open();
+  const bar = () => page.at(`float-${KEY}-in`);
+  bar().handlers.on_size_change({ width: 320, height: 42 }, page.cx);
+  bar().handlers.on_hover(true, page.cx);
+  assert.equal(text(page.at("comment-whole")), "Comment");
+  await page.click("whole-love");
+  assert.match(text(bar()), /^1 unsent comment.*Comment$/);
+  assert.equal(text(page.at("comment-whole")), "Comment");
+  bar().handlers.on_hover(false, page.cx);
+  assert.ok(page.at("answers-send"));
+});
+
+test("on a doc with questions the marks are at the end, clear of the choices and answer count", async () => {
+  const page = await open({ body: ASKS });
+  assert.ok(page.at("end-why"));
+  assert.equal(page.at("whole-why"), null);
+  await page.click("end-love");
+  assert.deepEqual(page.docs.answers.waiting(page.docs.doc()), []);
+  assert.equal(kept().list[0].text, "Love it");
+});
+
+test("Comment gives up its label before the marks push Close off a narrow bar", async () => {
+  const page = await open();
+  page.docs.width = 320;
+  assert.equal(text(page.at("comment-whole")), "");
+  assert.ok(page.at("whole-why"));
+  assert.ok(page.at("close-doc"));
+});
+
+test("Not this and Don't get it leave the caret at the end and a press outside keeps the comment", async () => {
+  for (const [name, words] of [
+    ["not", "Not this"],
+    ["why", "Don't get it"],
+  ]) {
+    const page = await open(),
+      { comments } = page.docs;
+    assert.ok(page.at(`whole-${name}`), words);
+    await page.click(`whole-${name}`);
+    assert.equal(comments.input.value(), words);
+    assert.deepEqual(comments.input.selected_range(), { start: words.length, end: words.length });
+    assert.deepEqual(
+      kept().list.map((c) => c.text),
+      [words],
+    );
+    const later = [];
+    page.cx.timer.after = (_ms, fn) => later.push(fn);
+    comments.input.listeners.focus({}, page.cx);
+    comments.input.listeners.blur({}, page.cx);
+    for (const after of later) after(page.cx);
+    assert.equal(comments.box, null);
+    assert.ok(page.at("answers-send"));
+    assert.deepEqual(page.sent, []);
+    await page.click(`whole-${name}`);
+    assert.deepEqual(kept().list, []);
+  }
+});
+
+test("a press never takes back words since typed here or in another pane", async () => {
+  const page = await open(),
+    other = await page.page();
+  await page.click("whole-not");
+  const takeBack = other.at("whole-not").handlers.on_click;
+  page.type("Not this size");
+  await page.click("comment-add");
+  takeBack({}, other.cx);
+  assert.deepEqual(
+    kept().list.map((c) => c.text),
+    ["Not this size"],
+  );
+  await other.click("whole-not");
+  other.type("Not this color");
+  other.docs.comments.keep();
+  await page.click("whole-not");
+  assert.deepEqual(
+    page.docs.comments.waiting(page.docs.doc()).map((c) => c.text),
+    ["Not this size", "Not this color", "Not this"],
+  );
+});
+
+test("marks on selected words keep each selection with its own comment", async () => {
+  const page = await open(),
+    select = selecting(page),
+    i = page.part("Second");
+  select([i + 1, "Second"]);
+  assert.ok(page.at("quote-love"));
+  await page.click("quote-love");
+  assert.match(under(page, i), /Love it/);
+  select([i + 1, "part"]);
+  await page.click("quote-love");
+  select([i + 1, "Second"]);
+  await page.click("quote-love");
+  await page.click("quote-why");
+  assert.equal(page.docs.comments.input.value(), "Don't get it");
+  page.type("Don't get it yet");
+  await page.click("comment-add");
+  await page.click("answers-send");
+  assert.match(page.sent[0][2], /> part\n   Love it/);
+  assert.match(page.sent[0][2], /> Second\n   Don't get it yet/);
+});
+
+test("a selection that touches a question or its choices never offers marks", async () => {
+  for (const part of ["Which way", "The reader"]) {
+    const page = await open({ body: ASKS }),
+      select = selecting(page);
+    select([page.part("Why we ask") + 1, "ask"]);
+    assert.ok(page.at("quote-love"));
+    select([page.part(part) + 1, part]);
+    assert.ok(page.at("copy-quote"));
+    assert.equal(Boolean(page.at("quote-love")), false);
+  }
+});
+
+test("a late press can't mark words, a picture or a doc that's no longer there", async () => {
+  const page = await open(),
+    select = selecting(page),
+    i = page.part("First");
+  select([i + 1, "First"]);
+  const quote = page.at("quote-not").handlers.on_click;
+  select([i + 1, "part"]);
+  quote({}, page.cx);
+  assert.deepEqual(ids(), []);
+  const whole = page.at("whole-love").handlers.on_click;
+  page.docs.show(null, page.cx);
+  whole({}, page.cx);
+  assert.deepEqual(ids(), []);
+  const pictures = await enlarged(),
+    picture = pictures.at("zoomed-why").handlers.on_click;
+  await pictures.click("zoomed-next");
+  picture({}, pictures.cx);
+  assert.deepEqual(ids(), []);
+});
+
+test("a mark added between Send and its answer stays behind, even with the same words", async () => {
+  const answer = Promise.withResolvers(),
+    got = [];
+  const page = await open({
+    hc: async (args) => {
+      got.push(asWritten(args[2]));
+      return answer.promise;
+    },
+  });
+  await page.click("whole-love");
+  await page.click("answers-send");
+  assert.equal(got.length, 1);
+  await page.click("whole-love");
+  await page.click("whole-not");
+  answer.resolve({ code: 0, stdout: "", stderr: "" });
+  await settle();
+  assert.equal(got.length, 1);
+  assert.equal(got[0].match(/Love it/g).length, 1);
+  assert.doesNotMatch(got[0], /Not this/);
+  assert.deepEqual(
+    kept().list.map((c) => [c.text, Boolean(c.sent)]),
+    [
+      ["Love it", true],
+      ["Love it", false],
+      ["Not this", false],
+    ],
+  );
+});
+
+test("a mark added while the recipient's draft holds Send stays out of the message", async () => {
+  const page = await open();
+  host.state.boxes = () => "draft";
+  page.cx.sleep = settle;
+  await page.write("First", "Only this.");
+  await page.click("answers-send");
+  assert.deepEqual(page.sent, []);
+  await page.click("whole-love");
+  host.state.boxes = () => "empty";
+  for (let i = 0; i < 60 && !page.sent.length; i++) await settle();
+  assert.match(page.sent[0][2], /Only this\.$/);
+  assert.doesNotMatch(page.sent[0][2], /Love it/);
+  assert.deepEqual(
+    kept().list.map((c) => Boolean(c.sent)),
+    [true, false],
+  );
+});
+
+test("marks, typing, taking back, Send, reloads and closing Docs in any order", async () => {
+  const marks = { love: "Love it", not: "Not this", why: "Don't get it" };
+  for (let seed = 1; seed <= Number(process.env.RUNS ?? 5); seed++) {
+    const roll = random(seed),
+      first = await open(),
+      expected = [],
+      sent = [];
+    let page = first;
+    for (let step = 0; step < 32; step++) {
+      const action = ["love", "not", "why", "love", "type", "send", "close", "reload"][Math.floor(roll() * 8)];
+      const restart = async () => {
+        page.docs.close();
+        page = await first.page();
+      };
+      if (action in marks) {
+        const text = marks[action],
+          i = expected.findIndex((c) => !c.sent && c.text === text);
+        await page.click(`whole-${action}`);
+        if (i >= 0) expected.splice(i, 1);
+        else {
+          const next = { text, sent: false };
+          expected.push(next);
+          if (action !== "love") {
+            if (roll() < 0.5) {
+              next.text += ` because ${step}`;
+              page.type(page.docs.comments.input.value() + ` because ${step}`);
+            }
+            if (roll() < 0.5) await restart();
+            else await page.click("comment-add");
+          }
+        }
+      } else if (action === "type") {
+        const text = `word ${step}`;
+        await page.write("First", text);
+        expected.push({ text, sent: false });
+      } else if (action === "send" && expected.some((c) => !c.sent)) {
+        sent.push(
+          expected
+            .filter((c) => !c.sent)
+            .map((c) => c.text)
+            .sort(),
+        );
+        for (const c of expected) c.sent = true;
+        await page.click("answers-send");
+      } else if (action === "close") {
+        page.docs.close(KEY, page.cx);
+        page.docs.show(KEY, page.cx);
+      } else if (action === "reload") await restart();
+      const where = `seed ${seed}, step ${step}: ${action}`;
+      assert.deepEqual(
+        page.docs.comments.all(page.docs.doc()).map((c) => ({ text: c.text, sent: Boolean(c.sent) })),
+        expected,
+        where,
+      );
+      assert.deepEqual(
+        first.sent.map(([, , message]) =>
+          message
+            .split("\n")
+            .filter((line) => /^   [^>]/.test(line))
+            .map((line) => line.trim())
+            .sort(),
+        ),
+        sent,
+        where,
+      );
+    }
+  }
+});
+
 test("the bar takes a comment on all of a doc, which stands at its end, goes with the others and says so", async () => {
   const page = await open(),
     last = page.docs.doc().blocks.length,
@@ -850,6 +1130,36 @@ async function enlarged(body = PICTURES) {
   };
   return { ...page, enlarge, keys, whole, say, icon, tool, sits, onPage: () => onPage };
 }
+
+test("a picture's marks leave a draft alone and stay on that picture", async () => {
+  const page = await enlarged(),
+    { docs } = page;
+  await page.say("in progress");
+  assert.ok(page.at("zoomed-love"));
+  await page.click("zoomed-love");
+  assert.equal(docs.comments.input.value(), "in progress");
+  await page.click("zoomed-why");
+  assert.equal(docs.comments.input.value(), "Don't get it");
+  assert.ok(page.at("comment-box"));
+  await page.click("zoomed-why");
+  assert.equal(docs.comments.box, null);
+  assert.deepEqual(
+    kept().drafts.map((c) => c.text),
+    ["in progress"],
+  );
+  await page.click("zoomed-next");
+  await page.click("zoomed-love");
+  assert.deepEqual(
+    kept().list.map((c) => c.on.text),
+    ["![First](one.png)", "![Second](two.png)"],
+  );
+});
+
+test("a question's pictures have no marks", async () => {
+  const page = await enlarged(ASKS.replace("Which way?", "Which way?\n\n![First](one.png)"));
+  assert.ok(page.at("zoomed-comment"));
+  assert.equal(Boolean(page.at("zoomed-love")), false);
+});
 
 test("Comment moves the page's one live box to the picture and keeps the draft", async () => {
   const page = await enlarged();
@@ -2299,7 +2609,7 @@ test("the bar has looking on its left and saying something on its right, with on
     names = flat(page.at("zoomed-bar")).map((el) => el.elementId ?? "|");
   assert.deepEqual(
     names.filter((name) => !/-tips$/.test(name)).map((name) => (name.startsWith("copy-") ? "zoomed-copy" : name)),
-    "prev at next out real in fit copy | comment draw send"
+    "prev at next out real in fit copy | comment love not why draw send"
       .split(" ")
       .map((one) => (one === "|" ? one : `zoomed-${one}`)),
   );
@@ -2338,6 +2648,8 @@ test("in a very narrow pane the bar lets go of the arrows too, before it goes ov
   host.state.terminals = [];
   delete host.state.shared["tc.docs.answers"][KEY].from;
   assert.deepEqual([420, 300].map(steps), [true, false], "Copy comments is wider");
+  assert.ok(page.at("zoomed-why"));
+  assert.ok(style(page.at("zoomed-tools"), "left") <= 4, "the 292px of buttons fit in 300px");
 });
 
 test("one press on Comment has the words' box open and ready, another ends it, and Draw takes over from it with its words kept", async () => {

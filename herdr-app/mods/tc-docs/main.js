@@ -293,6 +293,7 @@ import {
 } from "./shared/ask-picture.js";
 import { askOf, questionsIn, splitAsk, isAnswered, startOf, startsIn, breaksIn } from "./questions.js";
 import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
+import { MARKS_WIDE, asksHere, quickMarks } from "./quick-marks.js";
 import { VERDICT, WHOLE, anchorOf, placeOf } from "./comment-store.js";
 import {
   commentsOn,
@@ -9164,12 +9165,13 @@ export default class Docs extends View {
     const done = copy.done && picked.copied; // Not when what was copied is the selection before this one.
     if (picked.gone && !(picked.copied ? done : picked.over)) return null;
     const on = doc.visits ? null : this.takesComment(doc, parts),
-      wide = COPY_WIDE + (on === null ? 0 : 2 + COMMENT_WIDE) + 2 * FLOAT_PAD + 2,
+      marks = on !== null && ![...parts.keys()].some((piece) => asksHere(doc, seatedWith(doc, piece))),
+      wide = COPY_WIDE + (on === null ? 0 : 2 + COMMENT_WIDE) + (marks ? MARKS_WIDE : 0) + 2 * FLOAT_PAD + 2,
       left = (at.x - this.pane.x) / zoom + 6,
       top = (at.y - this.pane.y) / zoom + 14 - (this.scrolls.get(doc.key).offset().y - y);
     return top < 0 || top > this.height - FLOAT_TALL
       ? null
-      : { picked, copy, done, on, words, top, left: Math.max(8, Math.min(left, this.width - wide - 8)) };
+      : { picked, copy, done, on, words, marks, top, left: Math.max(8, Math.min(left, this.width - wide - 8)) };
   }
   // The part a comment on what's selected goes on: the last one it reaches, so the box opens near the words' end. A choice
   // has a note of its own, and the title and the dates take none, so with only those it's null.
@@ -9261,6 +9263,19 @@ export default class Docs extends View {
                   BUBBLE,
                   true,
                 ),
+              ),
+            )
+            .when(Boolean(now?.marks), (e) =>
+              e.children(
+                quickMarks(t, this.comments, doc, "quote", {
+                  index: on,
+                  words,
+                  current: () => this.picked === picked,
+                  edit: (id) => {
+                    this.comments.edit(doc, id);
+                    this.picked = null;
+                  },
+                }),
               ),
             ),
         ),
@@ -9789,7 +9804,7 @@ export default class Docs extends View {
                       cx.notify();
                     }
                   })
-                  .child(this.comments.atEnd(t, doc, column, this.short()))
+                  .child(this.comments.atEnd(t, doc, column, this.marksAtEnd(doc)))
                   .children(this.frontTurn(t, doc))
                   .children(this.nextRow(t, doc, column)),
               )
@@ -10004,7 +10019,7 @@ export default class Docs extends View {
                   .pl(left)
                   .w_full()
                   .flex_none()
-                  .child(this.comments.atEnd(t, doc, room, this.short()))
+                  .child(this.comments.atEnd(t, doc, room, this.marksAtEnd(doc)))
                   .children(this.frontTurn(t, doc)),
               )
               .child(div().h(this.after(doc)).flex_none()),
@@ -10012,6 +10027,11 @@ export default class Docs extends View {
           .children(scrollBar(t, `scroll-${doc.key}`, scroll)),
       )
       .children(this.floats(t, doc, null, across));
+  }
+
+  // Leave the full bar to the counts and arrows for questions and changes.
+  marksAtEnd(doc) {
+    return this.short() || questionsIn(doc).length > 0 || Boolean(marks(doc).parts);
   }
 
   // The one bar of a doc, at the page's foot on every doc, short or long, so it's always on the same spot. It's there as
@@ -10029,7 +10049,7 @@ export default class Docs extends View {
           : (this.floated = { key: doc.key, tall: 0, most: 0, wide: 0, at: null, eases: null, column });
     if (was.column !== column) Object.assign(was, { column, at: null, eases: null });
     const put = this.motion.aside("float", true, doc.key, (el, up) => pop(el, up));
-    const bar = (rows, bare = false) => [
+    const bar = (rows, bare = false, plain = null) => [
       floatBar(t, `float-${doc.key}`, rows, {
         left,
         width: column,
@@ -10037,7 +10057,10 @@ export default class Docs extends View {
         put,
         bare,
         held: bare ? null : was, // Sending your answers takes Send away, and nothing moves back under your hand.
-        onHover: (on, cx) => heldBar(was, column, on, cx),
+        onHover: (on, cx) => {
+          was.plain = on && plain;
+          heldBar(was, column, on, cx);
+        },
         onSize: (size, cx) => {
           const zoom = settings().zoom ?? 1,
             tall = size.height / zoom;
@@ -10070,6 +10093,7 @@ export default class Docs extends View {
       );
     }
     const short = this.short(),
+      inBar = !this.marksAtEnd(doc),
       rule = 9 + 2 * FLOAT_GAP,
       corner = floatCorner(t),
       comment = (cx) => {
@@ -10105,16 +10129,17 @@ export default class Docs extends View {
           .flex_none()
           .items_center()
           .child(el)
+          .children(inBar ? quickMarks(t, this.comments, doc, "whole", { corner }) : [])
           .children(news ? [toNew()] : [])
           .child(top()),
-      el = tools(iconButton("comment-whole", BUBBLE, true, t, comment, says, corner));
-    const named = () =>
+      named = () =>
         textButton("comment-whole", "Comment", t, comment, BUBBLE, true, false, corner).map(
           tipOn(t, "comment-whole", says),
         ),
       // On a row of its own it's as wide as the bar, so no end of that has a gap.
       alone = () => tools(named().flex_1().justify_center()).w_full(),
-      both = { el, wide: 2 * ROW + 2 + newWide + rule };
+      el = tools(iconButton("comment-whole", BUBBLE, true, t, comment, says, corner)),
+      both = { el, wide: 2 * ROW + 2 + (inBar ? MARKS_WIDE : 0) + newWide + rule };
     const steps = (room, start) =>
       this.changed.row(t, told, {
         shows: Boolean(now),
@@ -10130,13 +10155,15 @@ export default class Docs extends View {
       asks = this.askSteps.now,
       arrows =
         asks && this.askSteps.arrows(t, "answers", asks, "question", (stop, cx) => this.goToChange(doc, stop, cx));
+    // If a first mark brings up Send, keep the buttons under the pointer on their own row until it leaves.
+    const keepRow = inBar && was.at !== null && was.plain;
     const answers = this.answers.bar(
       t,
       doc,
       {
         room,
         short,
-        tools: told ? null : both,
+        tools: told || keepRow ? null : both,
         arrows: tour ? null : arrows,
         tour: tour && {
           ...tour,
@@ -10155,11 +10182,22 @@ export default class Docs extends View {
     const out = answers || (questionsIn(doc).length > 0 && this.answers.goes(doc)) ? null : this.wayOut(t, doc, true),
       ending = out ? [out.el] : [],
       endsPx = out ? FLOAT_GAP + out.wide : 0;
-    const closing = () => (out ? floatRow().w_full().justify_between().child(tools(named())).child(out.el) : alone());
-    if (!told)
-      return bar(
-        answers ? [...answers.rows, ...(answers.led || short ? [] : [floatRule(t, true), alone()])] : [closing()],
-      );
+    const compact = both.wide - rule + endsPx + COMMENT_WIDE - ROW > room;
+    const closing = () => {
+      if (!out) return compact ? el : alone();
+      if (both.wide - rule + endsPx > room) return v_flex().items_center().child(out.el).child(el);
+      return floatRow()
+        .w_full()
+        .justify_between()
+        .child(compact ? el : tools(named()))
+        .child(out.el);
+    };
+    if (!told) {
+      if (!answers) return bar([closing()], false, compact ? "icon" : "label");
+      const held = () => (was.plain === "icon" ? el : tools(named()));
+      const below = answers.led || short ? [] : [floatRule(t, true), keepRow ? held() : compact ? el : alone()];
+      return bar([...answers.rows, ...below]);
+    }
     // All of it on one row where that fits, the words for the changes giving way first.
     const one = answers?.one && !answers.steps,
       ends = one ? rule + answers.wide : endsPx,
@@ -10612,6 +10650,17 @@ export default class Docs extends View {
             },
           ),
       },
+      ...(asksHere(at.doc, at.index)
+        ? []
+        : quickMarks(t, this.comments, at.doc, "zoomed", {
+            index: at.index,
+            corner: 7,
+            current: () => this.zoomed === view && this.commentedAt(view)?.index === at.index,
+            edit: (id) => {
+              this.marking.on = false;
+              this.writeOver(view, at, () => this.comments.edit(at.doc, id));
+            },
+          }).map((button) => ({ label: null, draw: () => button }))),
       {
         label: "Draw",
         draw: (wide) =>

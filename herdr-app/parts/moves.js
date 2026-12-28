@@ -361,6 +361,12 @@ export const MOVES = [
     moves: ['shared/choice-letter.js transition "opacity"'],
   },
   {
+    name: "love",
+    scene: "comments",
+    ...either("whole-love", "whole-love"),
+    moves: ["mods/tc-docs/quick-marks.js swap t"],
+  },
+  {
     name: "comment",
     scene: "doc",
     open: [run("tc-docs.comment=open 1")],

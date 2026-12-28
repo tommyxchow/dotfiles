@@ -51,6 +51,7 @@ import { textPx, wide } from "./shared/lines.js";
 import { Motion, lit } from "./shared/motion.js";
 import { keeps } from "./keeps.js";
 import { pretty } from "./shared/pretty.js";
+import { quickMarks } from "./quick-marks.js";
 
 export const BUTTON = 24,
   BESIDE = 14; // The button in the margin, and how far it is from the text, past the fill behind that.
@@ -173,7 +174,14 @@ export class Comments {
       this.focused = this.writing = false;
       this.room = null;
       this.keep();
-      if (this.onAll()) cx.timer.after(EMPTIED, (cx) => this.drop(cx));
+      if (this.box?.quick) {
+        const box = this.box;
+        cx.timer.after(EMPTIED, (cx) => {
+          if (box !== this.box || this.focused || globalThis.window?.is_window_active?.() === false) return;
+          this.shut(true);
+          cx.notify();
+        });
+      } else if (this.onAll()) cx.timer.after(EMPTIED, (cx) => this.drop(cx));
       cx.notify();
     });
     return input;
@@ -900,11 +908,14 @@ export class Comments {
       )
       .when(starts && !doc.visits, (e) =>
         e.child(
-          h_flex().child(
-            textButton("comment-end", "Comment", t, () => this.open(doc, WHOLE), BUBBLE).map(
-              tipOn(t, "comment-end", ON_ALL),
-            ),
-          ),
+          h_flex()
+            .gap(2)
+            .child(
+              textButton("comment-end", "Comment", t, () => this.open(doc, WHOLE), BUBBLE).map(
+                tipOn(t, "comment-end", ON_ALL),
+              ),
+            )
+            .children(quickMarks(t, this, doc, "end")),
         ),
       );
   }

@@ -1059,7 +1059,7 @@ export class ImageView {
         words: true,
         pixels: Boolean(pixels),
       };
-    const wideOf = ({ label }) => (has.words ? Math.ceil(textPx(label, TEXT)) + ICON + 6 + 18 : ROW);
+    const wideOf = ({ label }) => (has.words && label ? Math.ceil(textPx(label, TEXT)) + ICON + 6 + 18 : ROW);
     const row = (all, gap) => {
       const some = all.filter((px) => px > 0);
       return some.reduce((sum, px) => sum + px, 0) + Math.max(0, some.length - 1) * gap;
@@ -1073,10 +1073,13 @@ export class ImageView {
           copy && has.copy ? ROW : 0,
         ],
         says = [row(tools.map(wideOf), APART), send ? sendWide : 0];
-      return row([row(looks, KINDS), row(says, KINDS)], RULE) + 2 * FLOAT_PAD + 2;
+      return row([row(looks, KINDS), row(says, gap)], RULE) + 2 * FLOAT_PAD + 2;
     };
-    for (const one of ["words", "fit", "zoom", "copy", "count", "steps", "pixels"])
+    let gap = KINDS;
+    for (const one of ["words", "fit", "zoom", "copy", "count", "steps", "pixels"]) {
+      if (one === "steps" && wide() > space) gap = APART;
       if (wide() > space) has[one] = false;
+    }
     const step = (id, glyph, tip, by, on) => button(id, glyph, tip, (cx) => among.step(by, cx), on);
     const kinds = (all, gap) => h_flex().flex_none().gap(gap).items_center().children(all.filter(Boolean));
     const looks = [
@@ -1145,11 +1148,12 @@ export class ImageView {
     ].filter(Boolean);
     return {
       wide: wide(),
-      x: Math.round(Math.max(EDGE, (room.width - wide()) / 2)),
+      // Once even the arrows are gone, give up the side margins before clipping Copy comments.
+      x: Math.round(Math.max(0, (room.width - wide()) / 2)),
       parts: [
         looks.length && kinds(looks, KINDS),
         looks.length && says.length && floatRule(t),
-        says.length && kinds(says, KINDS),
+        says.length && kinds(says, gap),
       ].filter(Boolean),
     };
   }
