@@ -146,13 +146,18 @@ export function picksNow(
     if (one.at < from || now - one.at > DAY) continue;
     const old = was[one.row]?.at === one.at ? was[one.row] : { at: one.at, place };
     if (old.gone) {
-      its[one.row] = old;
-      continue;
+      // A push may have finished only part of it. A busy session alone doesn't bring a pick back.
+      const ask = old.done && askFor(one, asks);
+      if (ask?.stands !== "next" || ask.at <= old.done) {
+        its[one.row] = old;
+        continue;
+      }
     }
     const at = standsAt(one, { asks, run: runOf(one), kept: old, isOn: (ask) => runs(ask, one), named, now }),
       next = { ...old };
-    if (at.state === "working") {
-      next.worked = true;
+    if (at.state === "working") next.worked = true;
+    if (old.gone || at.state === "working" || at.state === "sent") {
+      delete next.gone;
       delete next.done;
       delete next.seen;
       delete next.then;
