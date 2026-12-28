@@ -331,6 +331,14 @@ test("the name of a step with nobody is over what it's known by, the boat too, a
   assert.ok(Math.abs(style(shipped, "left") + 16 - style(water, "left")) <= 24, `${style(shipped, "left")}`);
 });
 
+test("a step's name has a backing where it stands over San Francisco's lights, and only there", async () => {
+  const page = await home([agent("nav")], { width: 1119 }),
+    backed = ["plan", "build", "review", "uat", "to-ship", "shipped"].filter((id) =>
+      style(find(page.draw(), `crew-step-${id}`), "bg"),
+    );
+  assert.ok(backed.includes("shipped") && !backed.includes("plan") && !backed.includes("build"), backed.join(" "));
+});
+
 const pictures = (root) => findAll(root, (n) => n.kind === "image" && /\/land-/.test(n.arg)),
   nameOf = (n) => n.arg.replace(/.*land-|\.png/g, "");
 const DARK = { ...theme(), background: "#100f0f", foreground: "#e6e4d9" },

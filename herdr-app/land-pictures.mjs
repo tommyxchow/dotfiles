@@ -81,7 +81,7 @@ const CREST = (x) => 10 + wave(x, [0.9, 195, 0], [0.5, 82, 0.3]);
 const SINKS = 58;
 const SEA = 20,
   // Where the city's `x` of 0 is, so all of it but its last houses is clear of where the picture fades out.
-  CITY = WIDE - 136,
+  CITY = WIDE - LAND_PICTURES.city,
   MOON = { x: CITY + 34, y: 45 };
 
 // The colors one light gives things, as the sidebar's hills have them (`seen` in town-scene.js).

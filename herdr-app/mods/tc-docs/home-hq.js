@@ -8,7 +8,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { WALK, character } from "./characters.js";
 import { homeOf, openedCloud, opensIt } from "./home-cloud.js";
-import { GLINTS, MARKS, PAST, POND, land, pastOf, ponds, roomPast } from "./home-land.js";
+import { GLINTS, MARKS, PAST, POND, isOverCity, land, pastOf, ponds, roomPast } from "./home-land.js";
 import { menuOf, openedCard } from "./home-opened.js";
 import { byProject, goTo } from "./home-parts.js";
 import { AGENT_X, AGENT_Y, SMALL, WALKER, walkerOf } from "./home-style.js";
@@ -439,7 +439,7 @@ function one(t, view, { agent, step, x, y, w, tall }, i, pace, top, doing) {
 }
 
 // Over what its step is known by, which for one with nobody at the water is the boat, whose water goes on past the last place's end.
-function title(t, { id, name, x, y, w, all, project }, inside) {
+function title(t, { id, name, x, y, w, all, project }, inside, first, past) {
   if (project)
     return h_flex()
       .id(`hill-${id}`)
@@ -467,10 +467,17 @@ function title(t, { id, name, x, y, w, all, project }, inside) {
   const wide = Math.ceil(textPx(name, SMALL)) + 2,
     over = x + w < inside ? (POND - wide) / 2 : 0,
     left = !all.length && MARKS[id]?.isWater ? x + Math.max(0, Math.round(w - wide - over)) : x;
+  const isOver = y === first && isOverCity(AGENT_X + left + wide, inside + 2 * AGENT_X, past);
   return h_flex()
     .id(`crew-step-${id}`)
     .absolute()
-    .left(left)
+    .left(isOver ? left - 6 : left)
+    .when(isOver, (el) =>
+      el
+        .px(6)
+        .rounded(TITLE / 2)
+        .bg(at(t.background, 0.72)),
+    )
     .top(y)
     .h(TITLE)
     .items_center()
@@ -495,7 +502,8 @@ export function hqCard(t, view, room, doing) {
     speaks = (agent) => view.crew.spoke?.has(agent.address) ?? hasWords(agent),
     line = laidIn(places, inside, row, hq ? HEAD + HEAD_GAP : 0, speaks),
     over = AGENT_Y + (view.at.short ? 0 : AIR),
-    tall = over + line.tall + EDGE;
+    tall = over + line.tall + EDGE,
+    past = Math.min(PAST, view.at.two ? view.at.gap / 2 : view.at.edge);
   for (const { agent, y } of line.places) {
     const id = `crew-${agent.address}`,
       top = line.tall + EDGE - y - row.top;
@@ -513,7 +521,7 @@ export function hqCard(t, view, room, doing) {
     .top(over)
     .w(inside)
     .h(line.tall)
-    .children(line.titles.map((step) => title(t, step, inside)))
+    .children(line.titles.map((step) => title(t, step, inside, line.titles[0].y, past)))
     .when(Boolean(grouped), (el) =>
       el.children(
         line.titles
@@ -646,7 +654,7 @@ export function hqCard(t, view, room, doing) {
         {
           room,
           tall,
-          past: Math.min(PAST, view.at.two ? view.at.gap / 2 : view.at.edge),
+          past,
           sides: view.at.two || view.at.edge > PAST,
           // Whoever swims has a pond there instead.
           shades: [

@@ -10,7 +10,7 @@ import { across, at, box, down, solid } from "./shared/shapes.js";
 import { waterOf } from "./shared/animals.js";
 import { LAND_PICTURES, PONDS, landsOf, lightAt } from "./shared/sky.js";
 
-const { wide: WIDE, view: VIEW, ridge: RIDGE } = LAND_PICTURES,
+const { wide: WIDE, view: VIEW, ridge: RIDGE, city: CITY } = LAND_PICTURES,
   CELL = 2;
 // How far it goes past the column at either side, where it's on its way into the page.
 export const PAST = 36;
@@ -59,6 +59,8 @@ export function ponds(t, all, now = Date.now()) {
 }
 // Where the light moves on each pond, from its middle and its feet: over water nobody is in.
 export const GLINTS = { swims: { x: 18, down: 3 }, shore: { x: 32, down: 3 } };
+// Whether what ends at `x` in the first row is over San Francisco, whose lights are too much to read a word on.
+export const isOverCity = (x, room, past = PAST) => x > room + past - CELL * CITY;
 // The landscape in a card `room` px wide, `past` px wider at each side and `tall` high. `rows` are { foot } for each row, how far down the card its ridge's foot is.
 // `steps` are { id, x, w, row } for each step's place, in the card's px, and `shades` { x, feet } of whoever stands on it. It has `sides` where the page
 // goes on beside it, and in a narrow pane it goes from one edge to the other.
