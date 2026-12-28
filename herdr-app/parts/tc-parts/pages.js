@@ -26,6 +26,7 @@ import {
   newAsks,
   nothingWaits,
   recapped,
+  withReport,
   sessions,
   week,
   worked,
@@ -303,6 +304,11 @@ const daysBack = (days) => (it, cx) => it.activity.goDay(Date.now() - days * 86_
     daysBack(3)(it, cx);
     it.activity.calendar.dates.setOpen(true, cx);
   };
+const opensReport = (it, cx) => {
+  daysBack(1)(it, cx);
+  it.activity.open("r1", true);
+  cx.notify();
+};
 const PLAN = "~/docs/nav-flicker/plan.md";
 // Today's front page, as it is at a part of the day.
 const front = (says, size, at, isQuiet) =>
@@ -451,6 +457,14 @@ const ACTIVITY = {
       docs("Narrow", [390, 900], { page: "activity" }),
       docs("Still reading", [517, 340], { page: "activity", world: WAITS }),
       docs("Nothing yet", [517, 340], { page: "activity", world: { ...NOTHING } }),
+    ]),
+    part("An open report", [
+      docs("With code and a table", [640, 640], {
+        page: "activity",
+        rests: 250,
+        world: withReport(),
+        later: opensReport,
+      }),
     ]),
     part("Another day, and the small month to pick one from", [
       docs("Yesterday", [640, 640], { page: "activity", rests: 250, world: { log: worked() }, later: daysBack(1) }),

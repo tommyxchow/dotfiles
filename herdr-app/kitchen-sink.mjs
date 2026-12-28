@@ -51,7 +51,7 @@ import {
   uneven,
   unseen,
 } from "./parts/ink.mjs";
-import { boxesIn, cornerSays, misfits, zigzags } from "./parts/corners.mjs";
+import { boxesIn, cornerSays, misfits, notches, zigzags } from "./parts/corners.mjs";
 import { TIMES } from "./parts/tc-parts/zoom.js";
 import { pickTheme, slugOf, themeNamed } from "./pick-theme.mjs";
 import { decodePng, encodePng, plainSize } from "./settle.mjs";
@@ -497,6 +497,8 @@ async function main(asked, { keep = false, forPage = false, named = null } = {})
       for (const { box, says } of [
         ...misfits(boxes).map((one) => ({ box: one.inner.box, says: cornerSays(one) })),
         ...zigzags(boxes, all[i].leaves),
+        // Only light has that photo, and a box lies in the same place in both.
+        ...THEMES.flatMap((theme) => notches(boxes, seen(photos[`${theme}-${i}`]))),
       ]) {
         const { left, top } = box,
           sheet = sheets[turn[Math.floor(left / wide)]],

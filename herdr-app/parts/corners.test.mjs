@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boxesIn, cornerSays, misfits, zigzags } from "./corners.mjs";
+import { boxesIn, cornerSays, misfits, notches, zigzags } from "./corners.mjs";
 
 const colorOf = (n) => ((n + 1) * 0x9e3779b1) >>> 8;
 // Draws each as { left, top, wide, tall, round } over the ones before it, and says what they were given.
@@ -36,6 +36,51 @@ test("what isn't in the corner, or lies further in than it bends, has any corner
 });
 test("one that's cut off where it's seen isn't judged by a corner that isn't there", () => {
   assert.deepEqual(found({ ...capsule, square: true }, { left: 15, top: 15, wide: 60, tall: 28, round: 9 }), []);
+});
+
+test("a corner painted over in another color than the ground is found, and one in the ground's color isn't", () => {
+  const box = { left: 20, top: 20, wide: 80, tall: 40, round: 12 },
+    [shapesPhoto, given] = photo([box]),
+    boxes = boxesIn(shapesPhoto, given);
+  // The same view in real colors: the ground, square corners in `cover`, then the round box.
+  const real = (ground, cover) => {
+    const data = Buffer.alloc(shapesPhoto.data.length);
+    for (let i = 0; i < data.length; i += 4) {
+      const x = (i / 4) % 200,
+        y = Math.floor(i / 800),
+        inside = x >= 20 && x < 100 && y >= 20 && y < 60;
+      data.writeUIntBE(shapesPhoto.data.readUIntBE(i, 3) ? 0xe0e0dc : inside ? cover : ground, i, 3);
+    }
+    return { ...shapesPhoto, data };
+  };
+  // An open entry in Activity, in light and in dark, whose code had the page's color in its corners.
+  assert.deepEqual(
+    notches(boxes, real(0xecebe9, 0xfafaf8)).map(({ says }) => says),
+    ["“box 0” has a corner in another color than what it's on"],
+  );
+  assert.equal(notches(boxes, real(0x1d1c18, 0x100f0f)).length, 1);
+  assert.deepEqual(notches(boxes, real(0xecebe9, 0xecebe9)), []);
+  assert.deepEqual(notches(boxes, real(0x1d1c18, 0x1d1c18)), []);
+});
+
+test("a wrong corner is found close inside another round box too", () => {
+  const outer = { left: 10, top: 10, wide: 120, tall: 60, round: 12 },
+    inner = { left: 15, top: 15, wide: 110, tall: 50, round: 12 },
+    [shapesPhoto, given] = photo([outer, inner]),
+    boxes = boxesIn(shapesPhoto, given),
+    real = (cover) => {
+      const data = Buffer.alloc(shapesPhoto.data.length);
+      for (let i = 0; i < data.length; i += 4) {
+        const n = shapesPhoto.data.readUIntBE(i, 3),
+          x = (i / 4) % 200,
+          y = Math.floor(i / 800),
+          inside = x >= 15 && x < 125 && y >= 15 && y < 65;
+        data.writeUIntBE(n === colorOf(1) ? 0xe0e0dc : inside ? cover : n ? 0xecebe9 : 0xfafaf8, i, 3);
+      }
+      return { ...shapesPhoto, data };
+    };
+  assert.equal(notches(boxes, real(0xfafaf8)).length, 1);
+  assert.deepEqual(notches(boxes, real(0xecebe9)), []);
 });
 
 test("dots before words that end in one line are found when they aren't in a column", () => {

@@ -86,6 +86,46 @@ const px = (n) => String(Math.round(n * 10) / 10);
 export const cornerSays = ({ inner, outer, gap, has, fits }) =>
   `“${inner.says}” has a corner of ${px(has)}px, ${px(gap)}px inside one of ${px(Math.max(...outer.corners))}px (${outer.says ? `“${outer.says}”` : "the box around it"}), so ${px(fits)}px would fit`;
 
+// A round box whose corner is filled with a color that's neither its own nor what it stands on. Herdr cuts only along straight lines, so what's
+// square in a round box has its corners painted over in the ground's color, and that shows once it's the wrong one (Tommy, 12/28: "that same
+// border issue on light mode"). `photo` is of the same view in its real colors.
+const ROUND = 6, // Less leaves no room for a color of its own.
+  OUT = [1, 2, 3], // How far outside the box its ground is read: right beside it, since the box around it can end soon after, or past its line.
+  WRONG = 8, // Of 255. A shadow under the box is up to 7 darker there, and the ones Tommy saw were 12 and more.
+  SEEN = 3; // Of 255: a light behind it changes by less from one pixel to the next few.
+export function notches(shapes, { width, height, data }) {
+  const at = (x, y) =>
+      x >= 0 && y >= 0 && x < width && y < height
+        ? [...data.subarray((y * width + x) * 4, (y * width + x) * 4 + 3)]
+        : null,
+    apart = (a, b) => Math.max(...a.map((part, i) => Math.abs(part - b[i])));
+  return shapes.flatMap((shape) => {
+    const { left, top, right, bottom } = shape.box;
+    const worst = [
+      [left, top, 1, 1],
+      [right - 1, top, -1, 1],
+      [right - 1, bottom - 1, -1, -1],
+      [left, bottom - 1, 1, -1],
+    ]
+      .map(([x, y, dx, dy], i) => {
+        if (shape.corners[i] < ROUND || shape.cut[i]) return 0;
+        const tip = at(x, y);
+        let least = Infinity;
+        for (const out of OUT) {
+          // The ground on both sides of the corner. Where they differ something else is there, like a neighbor.
+          const grounds = [at(x - out * dx, y), at(x, y - out * dy), at(x - out * dx, y - out * dy)];
+          if (grounds.some((one) => !one || apart(one, grounds[0]) > SEEN)) break;
+          least = Math.min(least, ...grounds.map((one) => apart(tip, one)));
+        }
+        return least === Infinity ? 0 : least;
+      })
+      .reduce((a, b) => Math.max(a, b));
+    return worst > WRONG
+      ? [{ box: shape.box, by: worst, says: `“${shape.says}” has a corner in another color than what it's on` }]
+      : [];
+  });
+}
+
 // Dots with words after them, like the ones on new requests before their time, where the words end in one line and the dots don't stand in a
 // column. `leaves` are the words of the same photo (ink.mjs).
 const DOTS = { from: 5, to: 10 }, // Less is the end of a meter or a chart's bar.

@@ -28,6 +28,8 @@ Sizes, colors, corners, depth, words, icons and themes, and the shared parts tha
   in than the box's own corner keeps its own, and a button that's in several places looks the same in all of them.
   The Kitchen sink names one that's off by over 1.5px (`herdr-app/parts/corners.mjs`), so draw a new shape there in its box, lit.
   Then look at it at real size. What holds words says how tall a line is, or they sit up to a pixel high and the icon beside them looks low: `WORDS_TALL` from `look.js` for a bar with buttons, `LINE_TALL` at the top of a page, a card or a menu, and `LEAD_TALL` for words at 14.
+- **A square thing in a round box has its corners painted over in the color of what it stands on**, since Herdr cuts only along straight lines (`cornersOver` in `shared/page.js`). So `drawPiece` is told its
+  `ground` wherever that isn't the page. The Kitchen sink names a corner that's another color than the ground beside it, dark and light.
 - **Only the main button has depth** (`solidButton` in `buttons.js`, drawn by `metal.js`, and Send in the Inbox): a steel rim whose face goes down when it's
   pressed, with a light where the pointer is. So depth means "this is the one to press", and every other button is flat, one that's off too. One
   group has one, and where many show at once the first has it and the rest are flat, as on Home. Its width is its words', so it's drawn from pieces that stretch (`stretched` in `shapes.js`).

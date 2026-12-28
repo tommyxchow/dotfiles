@@ -481,6 +481,28 @@ export const recapped = () => {
     },
   ];
 };
+// One that shipped yesterday, with a report that has what's square in a round box in it.
+export const withReport = () => {
+  const at = now() - 24 * 60 * MIN,
+    report = `${dayOf(at)}-r1.md`;
+  return {
+    log: [
+      {
+        id: "r1",
+        at: new Date(at).toISOString(),
+        kind: "shipped",
+        title: "Every invoice exports now",
+        by: "invoice-export",
+        repo: "shop",
+        report,
+      },
+    ],
+    files: {
+      [`${HOME}/.local/state/activity/reports/${report}`]:
+        "Every invoice exports now.\n\n```\nbun test\n12 pass\n```\n\n| Invoices | Sent |\n|-|-|\n| Paid | 6 |\n| Open | 2 |\n",
+    },
+  };
+};
 const logged = (lines) =>
   Object.entries(Object.groupBy(lines, ({ at }) => dayOf(at))).map(([day, some]) => [
     `${HOME}/.local/state/activity/${day}.jsonl`,
