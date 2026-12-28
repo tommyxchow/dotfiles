@@ -150,6 +150,7 @@ printf '%s\n' "$ran" | grep -qx "tc.step=plan" || fail "new work starts at Plan"
 [ "$(word_after --disallowedTools)" = "Artifact,ReportFindings,ScheduleWakeup,Workflow,mcp__claude-in-chrome" ] || fail "the tools it goes without: $(word_after --disallowedTools)"
 for flag in --bg --outlive-parent --no-notify; do printf '%s\n' "$ran" | grep -qx -- "$flag" || fail "hc run gets $flag"; done
 case "$(printf '%s\n' "$ran" | tail -1)" in 'Goal: do "it" for $5.||/usr/bin stays as written.||Your one doc is ~/docs/nav/plan.md. It only says that you just started.'*) ;; *) false ;; esac || fail "the brief arrives word for word: $(printf '%s\n' "$ran" | tail -1)"
+case "$ran" in *scratchpad*|*"memory note"*) fail "the main account got the second account's warnings" ;; esac
 # A flag that takes a list reads every word up to the next flag, so the brief
 # after one becomes more tool names. That lost HQ two starts.
 [ "$(printf '%s\n' "$ran" | grep '^--' | tail -1)" = --effort ] || fail "a flag with one value comes right before the brief"
@@ -470,6 +471,10 @@ start second "$tmp/brief.md" high "It runs on that account"
 [ "$code" = 0 ] && [ "$(printf '%s\n' "$said" | tail -1)" = t9 ] && [ ! -e "$tmp/run" ] || fail "a worker starts on another account: $code $said"
 jq -e '.params | (.env.CLAUDE_CONFIG_DIR | endswith(".claude2")) and .name == "second" and .outlive_parent and .no_notify and .labels["tc.goal"] == "It runs on that account"
   and .argv[:3] == ["claude", "--name", "second"] and (.argv[-1] | contains("do \"it\" for $5.\n\n/usr/bin stays"))' "$tmp/asked" >/dev/null 2>&1 || fail "it gets the account and the same words: $(cat "$tmp/asked" 2>/dev/null)"
+case "$(jq -r '.params.argv[-1]' "$tmp/asked")" in
+  *"long output"*"file"*"your own scratchpad"*"read"*"close"*"memory note"*) ;;
+  *) fail "the second account needs both the output and memory warnings" ;;
+esac
 unset CLAUDE_CONFIG_DIR NODE_OPTIONS
 
 # dispatch.md gives HQ this script's own options, and leaves the trust prompt to Tommy.
