@@ -20,6 +20,21 @@ const cx = () => {
 };
 
 const settle = () => new Promise((resolve) => setImmediate(resolve)); // A press goes as a command only once no page has heard it.
+test("the pane shows a named session even before it has a title, unless the pane has its own name", async () => {
+  const program = { name: "OpenCode", key: "opencode", agent: true };
+  host.reset({
+    props: { pane: "p" },
+    panes: [{ pane: "p", tab: "t", terminal: "k", program, title: "OpenCode" }],
+    terminals: [{ address: "k", state: "live", program, labels: { "tc.agent": "nav-flicker" } }],
+  });
+  const { default: Pane } = await loadMod("tc-pane/main.js"),
+    pane = new Pane();
+  pane.init(null, cx());
+  assert.match(text(pane.render()), /Nav flicker/);
+  host.state.panes[0].name = "custom";
+  assert.match(text(pane.render()), /custom/);
+});
+
 test("the × over a terminal asks first while its session works, and closes it on a second press when it's at rest", async (t) => {
   let now = Date.now();
   t.mock.method(Date, "now", () => now);

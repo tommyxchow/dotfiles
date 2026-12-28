@@ -390,6 +390,19 @@ test("an agent is found by the name you gave its tab, and so is a pane beside it
   );
 });
 
+test("search finds New session by its name, program or folder until it has a title", async () => {
+  const program = { name: "OpenCode", key: "opencode", agent: true },
+    findSession = (title) => open({ terminals: [terminal("k1", { program, title, cwd: "/code/warehouse" })] });
+  const fresh = await findSession("OpenCode");
+  for (const query of ["opencode", "new session", "warehouse"]) {
+    fresh.type(query);
+    assert.equal(fresh.picked(), "New session", query);
+  }
+  const titled = await findSession("OC | Fix the footer");
+  titled.type("fix the footer");
+  assert.equal(titled.picked(), "Fix the footer");
+});
+
 test("a command that ends something isn't first in the list next time", async () => {
   const search = await open();
   search.type("close tab");

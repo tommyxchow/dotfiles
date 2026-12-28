@@ -144,13 +144,14 @@ export default class Pane extends View {
     const base = (this.dressed = dress(this.bar.motion.on(theme(), cx)));
     const background = p.program_background;
     const t = background ? programInk(base, background) : base;
-    const name = stripName(p);
+    const terminal = liveTerminals().get(p.terminal);
+    const name = stripName(p, terminal);
     const pic = icon(
       p.program?.agent ? dressedAs(p.program, p.terminal) : p.program,
       14,
       p.focused ? t.foreground : t.dim,
     );
-    const st = markOf(p, liveTerminals().get(p.terminal));
+    const st = markOf(p, terminal);
     // Its tab right above has the same mark, so it's here only where the tab holds another terminal it could be of.
     const shares = all.some((one) => one !== p && one.tab === p.tab && one.terminal);
     const inCode = codeWords();

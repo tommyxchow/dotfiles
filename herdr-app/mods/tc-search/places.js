@@ -13,10 +13,10 @@ import { openDoc, openPage } from "./shared/docs-open.js";
 import { DOC_LIST, taskOf } from "./shared/docs-page.js";
 import { ICON } from "./shared/look.js";
 import { MOD as PAGES_MOD, PAGES } from "./shared/pages.js";
-import { sessionName } from "./shared/sessions.js";
+import { basename } from "./shared/sessions.js";
 import { DEFAULT_COLOR, markFill } from "./shared/space-colors.js";
 import { askedOf, liveTerminals, paneName, paneState, picture, tabFace } from "./shared/tab.js";
-import { spoken } from "./shared/titles.js";
+import { fallbackName, nameOf, spoken } from "./shared/titles.js";
 import { SHELLS_ONLY, isLimited, waitingOn } from "./shared/waiting.js";
 import { GROUPS, groupOf, urgency } from "./shared/work-states.js";
 import { dressedAs, inLine, namesOf } from "./shared/who.js";
@@ -68,14 +68,16 @@ export function agentItems(t, typed) {
         busy = state === "blocked" || state === "working" || state === "waiting";
       const place = named.get(told.get(k.address)?.space) ?? "",
         says = busy ? (state === "blocked" && askedOf(k)) || (isLimited(k) && waitingOn(k)) || saidBy(k) : "",
-        own = sessionName(k, k.cwd ?? "") || k.address,
+        name = nameOf(k),
+        own = name || fallbackName(k.program),
+        folder = name ? "" : basename(k.cwd ?? ""),
         { lead: title, quiet } = namesOf(own, k.address);
       return {
         id: `agent:${k.address}`,
         kind: "agent",
         title,
         note: inLine(quiet, says || (place === own ? "" : place)),
-        more: `${own} ${quiet ?? ""} agent session ${k.program?.name ?? ""} ${place} ${tabOf.get(k.address) ?? ""} ${k.address}`,
+        more: `${own} ${quiet ?? ""} agent session ${k.program?.name ?? ""} ${folder} ${place} ${tabOf.get(k.address) ?? ""} ${k.address}`,
         lead: appIcon(dressedAs(k.program, k.address), ICON, t),
         state,
         since: k.created_ms ?? 0,

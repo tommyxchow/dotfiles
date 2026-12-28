@@ -90,7 +90,7 @@ import {
   iconFirst,
 } from "./parts.js";
 import { foldedSays } from "./shared/folded-says.js";
-import { ownTitle } from "./shared/titles.js";
+import { fallbackName, ownTitle } from "./shared/titles.js";
 import { codeWords } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leaveWords } from "./shared/leave.js";
@@ -319,7 +319,11 @@ function labelsFor(list, ownName) {
     labels.set(a.address, { agent: a, detail, tab, key });
   }
   for (const entry of labels.values()) {
-    if (entry.detail === null && seen.get(entry.key) > 1) entry.detail = tabNumber(entry.agent);
+    if (entry.detail === null && seen.get(entry.key) > 1) {
+      const number = tabNumber(entry.agent);
+      if (number) entry.detail = entry.agent.program?.agent ? `${fallbackName(entry.agent.program)} ${number}` : number;
+    }
+    entry.name = entry.detail || fallbackName(entry.agent.program) || entry.agent.tab_name;
   }
   return labels;
 }
@@ -357,7 +361,8 @@ const RUNS = new Set(["running", "checking", "failed", "stopped"]);
 
 const open = (a) => (a.pane ? run("pane.focus", { pane: a.pane }) : openSession(a.address));
 
-const helperName = (k) => k.name || k.template || k.program?.name || k.address;
+const helperName = (k) =>
+  k.name || k.template || (k.program?.agent && nameOf(k)) || fallbackName(k.program) || k.address;
 
 // Its state's mark (shared/work-states.js), in a slot as wide for all of them. Idle draws nothing in it, so the
 // name doesn't move when it changes.
@@ -829,7 +834,8 @@ export class AgentList {
       px = Math.ceil(textPx(title, TEXT)),
       free = room - taken - Math.min(NAME_LEAST_PX, px),
       machinePx = machine ? Math.min(Math.ceil(textPx(machine, TEXT)), Math.round(this.width / 5)) + GAP : 0,
-      far = Boolean(machine) && machinePx <= free;
+      // Keep the machine on the same line when the steps arrive beside a longer name.
+      far = Boolean(machine) && machinePx + this.stepsPx() - endPx(steps, this.stepsPx()) <= free;
     const left = free - (far ? machinePx : 0) - Math.max(0, px - NAME_LEAST_PX),
       near = Boolean(project) && NAME_GAP + textPx(project, TEXT) <= left,
       names = Boolean(who) && NAME_GAP + textPx(near ? `${who} ${project}` : who, TEXT) <= left;
@@ -883,7 +889,9 @@ export class AgentList {
         : (own.length || task ? (isWrong ? [task, ...own, machine] : [task, machine, ...own]) : [])
             .filter(Boolean)
             .join(" · ") || null,
-      model = !says && !place.length && status !== "blocked" ? modelLine(k) : null;
+      // The program alone belongs on the card. Show it here only with a model or effort.
+      model =
+        !says && !place.length && status !== "blocked" && (k?.labels?.model || k?.labels?.effort) ? modelLine(k) : null;
     const beside =
       end && (room >= BESIDE_PX || !isWrong || !says || textPx(says, TEXT) <= room - end.px - GAP) ? end.el : null;
     if (!quiet && !says && !model && !place.length && !beside) return null;
@@ -1302,7 +1310,7 @@ export class AgentList {
       a.status === "idle" && this.unfinished(k),
     ]);
   }
-  row(t, a, { detail, tab }, members, now, byPriority, folded, forced, ring = true) {
+  row(t, a, { name, detail, tab }, members, now, byPriority, folded, forced, ring = true) {
     const toggle = (_e, cx) => {
       cx.stop_propagation();
       saveHelperChoices({ ...helperChoices(), [a.address]: !folded });
@@ -1321,8 +1329,11 @@ export class AgentList {
       );
     const full = byPriority || a.pinned || lead;
     const k = this.byAddr.get(a.address);
-    const name = detail || a.program?.name || a.tab_name,
-      { lead: title, quiet, isTurned } = detail ? namesOf(name, a.address) : { lead: name, quiet: whoIs(a.address) };
+    const {
+      lead: title,
+      quiet,
+      isTurned,
+    } = detail ? namesOf(name, a.address) : { lead: name, quiet: whoIs(a.address) };
     // Without a space header above (priority, pinned), the space goes on the second
     // line, after a named tab so a narrow sidebar cuts the space first.
     // One in the project most of them share has neither that nor its space, so its words get the room.
@@ -1597,7 +1608,7 @@ export class AgentList {
         address: a.address,
         status: a.status,
         group: groups.get(a.address),
-        name: titles.get(a.address).detail || a.program?.name || a.tab_name,
+        name: titles.get(a.address).name,
       }));
     const under = helpers ? [...now.helpers.values()].flat() : this.hqs(now);
     const hqs = under.map(({ terminal: k, status }) => ({
@@ -1722,7 +1733,7 @@ export class AgentList {
       [
         ...all.map((a) => ({
           ...a,
-          name: this.isHq(a) ? "HQ" : titles.get(a.address).detail || a.program?.name || a.tab_name,
+          name: this.isHq(a) ? "HQ" : titles.get(a.address).name,
         })),
         ...kids.map(({ terminal: k, status }) => ({ ...k, status, name: helperName(k) })),
       ],
@@ -1907,10 +1918,10 @@ export class AgentList {
     const titles = labelsFor(idle, (a) => this.ownName(a));
     this.finished.look(
       this.persist ? cx : null,
-      idle.map(({ address, tab, tab_name, program }) => ({
+      idle.map(({ address, tab, program }) => ({
         address,
         tab,
-        name: titles.get(address).detail || program?.name || tab_name,
+        name: titles.get(address).name,
         program,
         helpers: helpers.get(address).length,
       })),
@@ -2162,7 +2173,7 @@ export class AgentList {
                     address: a.address,
                     program: a.program,
                     status,
-                    name: titles.get(a.address).detail || a.program?.name || a.tab_name,
+                    name: titles.get(a.address).name,
                   }
                 : { k, address: k.address, program: k.program, status, name: helperName(k) },
             )

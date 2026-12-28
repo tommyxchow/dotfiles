@@ -28,7 +28,7 @@ import { sinceOf, statusWords, stepLine, whereIn } from "./shared/steps-view.js"
 import { folderPath } from "./shared/tab.js";
 import { hear, tell, told } from "./shared/tell.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
-import { nameOf, spoken } from "./shared/titles.js";
+import { fallbackName, nameOf, spoken } from "./shared/titles.js";
 import { LIVE, stateMark, stateName, stateSaid, stateWords, stepState } from "./shared/work-states.js";
 import { NAME_WIDER, taskWords, whoWords } from "./shared/names.js";
 import { dressedAs, namesOf, whoIs } from "./shared/who.js";
@@ -75,7 +75,7 @@ export default class SessionHead extends View {
     if (known) return known;
     const says = typeof k?.report === "string" ? k.report : k?.report?.msg;
     return {
-      name: (k && nameOf(k)) || k?.template || k?.program?.name || terminal || "",
+      name: (k && nameOf(k)) || k?.template || fallbackName(k?.program) || terminal || "",
       state: agents().find((a) => a.address === terminal)?.status ?? k?.status ?? null,
       says: spoken(says)?.replace(/\s+/g, " ") ?? null,
       since: null,

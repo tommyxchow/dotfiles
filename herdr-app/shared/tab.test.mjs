@@ -21,9 +21,25 @@ const face = (panes, { tab = {}, live = [], ...state } = {}) => {
 
 test("a tab opened as Files goes by the session that's beside it now, and one you named stays", () => {
   const both = [pane({ mod: "tc-files", program: null }), pane()];
-  assert.equal(face(both, { tab: { name: "Files", named: true } }).name, "Claude Code");
+  assert.equal(face(both, { tab: { name: "Files", named: true } }).name, "New session");
   assert.equal(face(both, { tab: { name: "invoices", named: true } }).name, "invoices");
   assert.equal(face(both.slice(0, 1), { tab: { name: "Files", named: true } }).name, "Files");
+});
+
+test("an agent tab and pane go from New session to the title of the work", async () => {
+  const { stripName } = await loadMod("../shared/tab.js"),
+    program = { name: "OpenCode", key: "opencode", agent: true };
+  for (const [title, name] of [
+    ["OpenCode", "New session"],
+    ["OC | ", "New session"],
+    ["OC | Fix the footer", "Fix the footer"],
+  ]) {
+    const one = pane({ program, title });
+    assert.deepEqual([face([one]).name, stripName(one)], [name, name]);
+  }
+  assert.equal(stripName(pane({ name: "custom", title: "✳ Claude Code" })), "custom");
+  assert.equal(stripName(pane({ program: shell, title: "/code/shop" })), "pwsh");
+  assert.equal(stripName(pane({ program: vim, title: "notes.txt" })), "notes.txt");
 });
 
 test("only a turn that finished has a check, not one you stopped yourself", () => {

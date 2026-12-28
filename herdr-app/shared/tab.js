@@ -15,7 +15,7 @@ import { PANELS } from "./panel-tab.js";
 import { hasMark, programMark } from "./program-mark.js";
 import { projectOf } from "./projects.js";
 import { called } from "./hq.js";
-import { ownTitle } from "./titles.js";
+import { fallbackName, ownTitle } from "./titles.js";
 import { dressedAs, inLine, namesOf } from "./who.js";
 import { agentsNow, isLimited, waitingOnly } from "./waiting.js";
 import { MARKS, YOURS, rowMark, stateName, urgency, yoursOf } from "./work-states.js";
@@ -60,16 +60,17 @@ export function paneName(pane, k) {
       called(
         k?.name || k?.labels?.["tc.agent"] || pane.name || ownTitle(pane.title, program, pane.terminal),
         pane.terminal,
-      ) || program.name
+      ) || fallbackName(program)
     );
   return pane.name || (program?.shell && folderName(pane.cwd)) || program?.name || "Terminal";
 }
 
-// The name over a terminal, which says what runs in it, where a tab's says which session or folder it is.
-export function stripName({ name, program, title, terminal }) {
+// Over a terminal, name the session for an agent and the program for a shell.
+export function stripName({ name, program, title, terminal }, k) {
   // A program that sets no title leaves the terminal's address ("t16"): that isn't a name.
   const own = title && title !== terminal && !/^t\d+$/.test(title) ? title : null;
-  return name || ((program?.agent || program?.shell) && program.name) || own || program?.name || "terminal";
+  if (program?.agent) return name || paneName({ program, title: own, terminal }, k);
+  return name || (program?.shell && program.name) || own || program?.name || "terminal";
 }
 
 // Each terminal by its address, with `told`, its agent's status as the sidebar has it. The one a terminal reports itself
