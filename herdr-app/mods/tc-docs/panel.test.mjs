@@ -5072,6 +5072,27 @@ test("a doc left with words in it that haven't gone keeps its tab", async () => 
   assert.deepEqual(p.names(), ["one.md", "three.md", "two.md"]);
 });
 
+test("the page bar gives back the dot's margins after the pointer leaves or the page changes", async () => {
+  const { PageBar } = await loadMod("../shared/page-bar.js");
+  host.reset();
+  const cx = context(),
+    row = new PageBar(cx);
+  row.width = 1200;
+  const draw = (page = "docs") => row.draw(row.motion.on(theme(), cx), { pane: "p1", tab: "t1" }, { page }, cx);
+  const count = () => kids(kids(find(draw(), "page-bar"))[0]).length;
+  const plain = count();
+  for (const leave of [false, true]) {
+    host.state.shared["tc.changed"] = { docs: [{ key: "d", title: "Read" }] };
+    assert.equal(count(), plain + 1);
+    find(draw(), "page-bar").handlers.on_hover?.(true, cx);
+    host.state.shared["tc.changed"] = {};
+    assert.equal(count(), plain + 1, "the row stays put under the pointer");
+    if (leave) find(draw(), "page-bar").handlers.on_hover?.(false, cx);
+    else draw("home");
+    assert.equal(count(), plain);
+  }
+});
+
 test("the row over a page draws while the docs it closed together aren't read yet, and brings them back once they are", async () => {
   const { PageBar } = await loadMod("../shared/page-bar.js");
   host.reset({});

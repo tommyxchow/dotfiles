@@ -8,7 +8,7 @@ import { h_flex } from "gpui-base";
 import { checking, run, settings, theme, window as app } from "herdr";
 import { panes, spaces } from "./one-read.js";
 import { iconButton, shortButton, toggleButton } from "./buttons.js";
-import { changeKey, changedDot, unreadDot } from "./changed.js";
+import { changeKey, changedDot, NEW, unreadDot } from "./changed.js";
 import { PLACES, amongMany, closeHalf, onHalf, placeOf, usual, whyNot } from "./docs-open.js";
 import { TODAY } from "./docs-page.js";
 import { fieldDoor } from "./field.js";
@@ -244,6 +244,10 @@ export class PageBar {
       !tabs || width < TIGHT || open.length < 2
         ? 0
         : 3 * TOOL - 2 + (pile ? pilePx(pile.rows.length, nextStays(bar), width, half) : 0);
+    // Keep the tabs under a resting pointer only until it leaves this row or the page changes.
+    const dot = changedDot(t, PAGE_PARTS[page.id] ?? page.id, { copy: this.copyChange });
+    if (dot) this.marked = page.id;
+    else if (!this.overBar || this.marked !== page.id) this.marked = null;
     const start = [
         tool("back", glyph("arrow-left"), toList ? "Back to all docs" : "Back", "back", { off: !back }),
         // There with nowhere to go too, dimmed as Back is, so the row never shifts under the pointer.
@@ -257,7 +261,7 @@ export class PageBar {
             : (Boolean(doc) || hasTabs) && width < ROOMY,
           bar,
         ),
-        ...[changedDot(t, PAGE_PARTS[page.id] ?? page.id, { copy: this.copyChange })].filter(Boolean).map((dot) =>
+        ...[this.marked && (dot ?? div().w(NEW))].filter(Boolean).map((dot) =>
           div()
             .flex_none()
             .ml(DOT_GAP)
@@ -306,6 +310,10 @@ export class PageBar {
     return (
       h_flex()
         .id("page-bar")
+        .on_hover((over, cx) => {
+          this.overBar = over;
+          if (!over && this.marked && !dot) cx.notify();
+        })
         .relative()
         .map(tipRoom(t, "page-bar", END, END))
         .size_full()

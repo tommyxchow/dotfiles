@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { tempFolder } from "../test/temp-folder.mjs";
 import { find, host, loadMod, theme, text, saidNow, style, kids } from "../test/fake-host.mjs";
-import { PARTS, changesIn } from "./changed-parts.js";
+import { PARTS, changesIn, timeUsed } from "./changed-parts.js";
 
-const { CHANGED, SEEN, changedDot } = await loadMod("../shared/changed.js");
+const { CHANGED, SEEN, changedDot, changesNow } = await loadMod("../shared/changed.js");
 const NOW = 1_800_000_000_000,
   HOUR = 3_600_000;
 const ask = (number, on, more = {}) => ({
@@ -19,7 +19,7 @@ const ask = (number, on, more = {}) => ({
   ...more,
 });
 
-test("a live ask that names its part gets a dot there, the newest three, for seven days", () => {
+test("a live ask that names its part gets a dot there, the newest three, at most two days", () => {
   const at = (asks, seen) =>
     Object.entries(changesIn(asks, seen, [], NOW)).map(([part, [one]]) => `${part} ${one.title}`);
   assert.deepEqual(
@@ -28,7 +28,7 @@ test("a live ask that names its part gets a dot there, the newest three, for sev
       ask(2, undefined),
       ask(3, "gone-part"),
       ask(4, "docs", { stands: "working" }),
-      ask(169, "home"),
+      ask(48, "home"),
     ]),
     ["inbox Ask 1"],
   );
@@ -116,7 +116,7 @@ test("press, close and reopen the dot without leaving the heading", (test) => {
     cx = { notify() {}, stop_propagation() {} };
   const draw = () => changedDot(t, "inbox");
   assert.equal(changedDot(t, "docs"), null);
-  assert.equal(find(draw(), "changed-inbox").tip, "Send");
+  assert.equal(find(draw(), "changed-inbox").tip, "Send\nPress to see it");
   assert.equal(host.state.shared[SEEN], undefined);
   const toggle = (open) => draw().handlers.on_open_change(open, cx);
   toggle(true);
@@ -124,7 +124,7 @@ test("press, close and reopen the dot without leaving the heading", (test) => {
   toggle(false);
   assert.doesNotMatch(text(draw()), /Undo stays/);
   assert.equal(style(kids(find(draw(), "changed-inbox"))[0], "border_color"), t.dim, "a dim hollow dot remains");
-  assert.equal(host.state.shared[SEEN][0].until, five);
+  assert.equal(host.state.shared[SEEN][0].until, five - 1 + 120_000);
   host.state.shared[CHANGED] = changesIn(
     asks,
     host.state.shared[SEEN],
@@ -139,10 +139,10 @@ test("press, close and reopen the dot without leaving the heading", (test) => {
   assert.equal(saidNow["tc.docs.open"].activity.id, "late");
 });
 
-test("one card keeps all three in order, quiet until local 5am even on day seven", () => {
+test("one card keeps its changes in order and hollow dots leave room for three unread parts", () => {
   const five = +new Date(2026, 11, 28, 5),
     asks = [3, 1, 2].map((n) => ask(n, "agents", { went: five - n * HOUR }));
-  asks.push(ask(4, "agents", { went: five - 168 * HOUR - 1 }));
+  asks.push(ask(4, "agents", { went: five - 47 * HOUR }));
   const rows = changesIn(asks, [], [], five - 2).agents;
   assert.deepEqual(
     rows.map((row) => row.number),
@@ -165,6 +165,220 @@ test("one card keeps all three in order, quiet until local 5am even on day seven
     ),
     ["agents", "home", "docs", "spaces"],
   );
+});
+
+test("a card stays open, then both windows and a restart get two minutes from close", async (test) => {
+  test.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const log = { asks: [3, 1, 2].map((n) => ask(n, "inbox")) };
+  host.reset();
+  host.state.shared[CHANGED] = changesNow(log);
+  const t = theme(),
+    draw = () => changedDot(t, "inbox"),
+    cx = { notify() {} };
+  assert.equal(find(draw(), "changed-inbox").tip, "Ask 1\nand 2 more, press to see them");
+  draw().handlers.on_open_change(true, cx);
+  const other = await import("./changed.js?second");
+  assert.ok(other.changeOn("inbox").quiet);
+  log.asks.push(ask(4, "inbox", { went: NOW }));
+  host.state.shared[CHANGED] = other.changesNow(log);
+  assert.equal(other.changeOn("inbox").quiet, false);
+  assert.doesNotMatch(text(draw()), /Ask 4/);
+  test.mock.timers.tick(180_000);
+  host.state.shared[CHANGED] = other.changesNow(log);
+  assert.match(text(draw()), /Ask 1.*Ask 2.*Ask 3/s);
+  draw().handlers.on_open_change(false, cx);
+  const saved = structuredClone(host.state.shared);
+  host.reset({ shared: saved });
+  test.mock.timers.tick(119_999);
+  assert.equal(other.changesNow(log).inbox.length, 4);
+  test.mock.timers.tick(1);
+  host.state.shared[CHANGED] = changesNow(log);
+  assert.equal(other.changeOn("inbox").quiet, false);
+  assert.deepEqual(
+    other.changeOn("inbox").rows.map((one) => one.number),
+    [4],
+  );
+});
+
+test("only time in use counts, once across windows, and expiry waits for the pointer", async (test) => {
+  test.mock.timers.enable({ apis: ["Date"], now: NOW });
+  host.reset();
+  const { counting } = await import("./counted.js");
+  const log = { asks: [ask(7, "docs")] },
+    t = theme(),
+    draw = () => changedDot(t, "docs");
+  const tick = () => {
+    counting().sign = Date.now();
+    host.state.shared[CHANGED] = changesNow(log);
+    changesNow(log);
+    if (host.state.window.active) {
+      host.state.window.active = false;
+      changesNow(log);
+      host.state.window.active = true;
+    }
+  };
+  for (let i = 0; i < 60; i++) {
+    test.mock.timers.tick(60_000);
+    changesNow(log);
+  }
+  tick();
+  test.mock.timers.tick(12 * HOUR);
+  changesNow(log);
+  host.state.window.active = false;
+  for (let i = 0; i < 60; i++) {
+    test.mock.timers.tick(60_000);
+    tick();
+  }
+  host.state.window.active = true;
+  tick();
+  for (let i = 0; i < 60; i++) {
+    assert.ok(find(draw(), "changed-docs"));
+    if (i === 59) find(draw(), "changed-docs").handlers.on_hover(true, { notify() {} });
+    test.mock.timers.tick(60_000);
+    tick();
+  }
+  assert.deepEqual(host.state.shared[CHANGED], {});
+  find(draw(), "changed-docs").handlers.on_hover(false, { notify() {} });
+  assert.equal(draw(), null, "no button or blank column after leaving");
+});
+
+test("an hour with one unread dot starts no saves, and closing saves the hour for restart", async (test) => {
+  test.mock.timers.enable({ apis: ["Date"], now: NOW });
+  host.reset();
+  const { saveKept } = await import("./tell.js"),
+    { counting } = await import("./counted.js");
+  const log = { asks: [ask(8, "home")] },
+    writes = [];
+  host.afterShared = (key) => writes.push(key);
+  test.after(() => {
+    host.afterShared = null;
+  });
+  for (let i = 0; i <= 3600; i++) {
+    counting().sign = Date.now();
+    changesNow(log);
+    saveKept();
+    test.mock.timers.tick(1000);
+  }
+  assert.equal(writes.length, 0);
+  saveKept(true);
+  assert.equal(writes.length, 1);
+  host.reset({ shared: structuredClone(host.state.shared) });
+  const restarted = await import("./changed.js?restart");
+  assert.deepEqual(restarted.changesNow(log), {});
+});
+
+test("a restart halfway through the hour restores the unused half", async (test) => {
+  test.mock.timers.enable({ apis: ["Date"], now: NOW });
+  host.reset();
+  const { counting } = await import("./counted.js"),
+    { saveKept } = await import("./tell.js");
+  const log = { asks: [ask(2, "docs")] };
+  const use = (read) => {
+    counting().sign = Date.now();
+    return read(log);
+  };
+  use(changesNow);
+  for (let i = 0; i < 30; i++) {
+    test.mock.timers.tick(60_000);
+    assert.ok(use(changesNow).docs);
+  }
+  saveKept(true);
+  host.reset({ shared: structuredClone(host.state.shared) });
+  test.mock.timers.tick(8 * HOUR);
+  const { changesNow: restarted } = await import("./changed.js?morning");
+  for (let i = 0; i < 30; i++) {
+    assert.ok(use(restarted).docs);
+    test.mock.timers.tick(60_000);
+  }
+  assert.deepEqual(use(restarted), {});
+});
+
+test("with counting off, moving the pointer starts the hour", async (test) => {
+  test.mock.timers.enable({ apis: ["Date"], now: NOW });
+  host.reset();
+  const { counting } = await import("./counted.js"),
+    old = globalThis.window;
+  Object.assign(counting(), { press: null, sign: 0 });
+  let x = 0;
+  globalThis.window = { ...old, mouse_position: () => ({ x, y: 4 }) };
+  test.after(() => {
+    globalThis.window = old;
+  });
+  const log = { asks: [ask(1, "home")] };
+  changesNow(log);
+  for (x = 1; x <= 60; x++) {
+    assert.ok(changesNow(log).home);
+    test.mock.timers.tick(60_000);
+  }
+  assert.deepEqual(changesNow(log), {});
+});
+
+test("the fourth part gets its own hour after a place opens up", () => {
+  const asks = ["home", "docs", "agents", "inbox"].map((part, i) => ask(i + 1, part));
+  const used = timeUsed(asks, [], {}, NOW, HOUR);
+  assert.deepEqual(Object.keys(changesIn(asks, [], [], NOW, used)), ["inbox"]);
+  assert.deepEqual(changesIn(asks, [], [], NOW + HOUR, timeUsed(asks, [], used, NOW + HOUR, HOUR)), {});
+});
+
+function dotWindow() {
+  const log = { asks: [ask(1, "docs")] },
+    t = Object.create(theme()),
+    cx = { notify() {} };
+  host.reset();
+  const refresh = () => {
+    host.state.shared[CHANGED] = changesNow(log);
+  };
+  refresh();
+  const draw = () => changedDot(t, "docs"),
+    dot = () => find(draw(), "changed-docs");
+  return {
+    t,
+    refresh,
+    draw,
+    dot,
+    hover: (over) => dot().handlers.on_hover(over, cx),
+    toggle: (open) => draw().handlers.on_open_change(open, cx),
+  };
+}
+
+test("a page change by key drops the old hover without a pointer event", async (test) => {
+  test.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const { Motion } = await import("./motion.js"),
+    motion = new Motion();
+  const { t, hover, draw } = dotWindow();
+  Object.assign(t, motion.on(theme()));
+  hover(true);
+  host.state.shared[CHANGED] = {};
+  motion.on(theme());
+  changedDot(t, "home");
+  motion.on(theme());
+  assert.equal(draw(), null);
+});
+
+test("closing under the pointer keeps the hollow dot until the pointer leaves", (test) => {
+  test.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const { hover, toggle, refresh, dot, t } = dotWindow();
+  hover(true);
+  toggle(true);
+  toggle(false);
+  test.mock.timers.tick(120_000);
+  refresh();
+  assert.ok(dot());
+  assert.equal(style(kids(dot())[0], "border_color"), t.dim);
+  hover(false);
+});
+
+test("a long read leaves a hollow dot immediately on close, before the next refresh", (test) => {
+  test.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const { toggle, refresh, dot, t } = dotWindow();
+  toggle(true);
+  test.mock.timers.tick(180_000);
+  refresh();
+  toggle(false);
+  assert.ok(dot());
+  assert.equal(style(kids(dot())[0], "border_color"), t.dim);
+  refresh();
+  assert.ok(dot());
 });
 
 test("opening a second panel's picture preserves the sidebar's saved crop on disk", async () => {

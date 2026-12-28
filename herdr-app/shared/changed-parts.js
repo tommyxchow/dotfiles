@@ -22,7 +22,8 @@ export const PARTS = {
 
 // At most this many at once, the newest, and none longer than this after it went live, so what you never press doesn't pile up.
 const MOST = 3,
-  LASTS_MS = 7 * 86_400_000;
+  LASTS_MS = 2 * 86_400_000,
+  IN_USE_MS = 3_600_000;
 // A file here, since one on the web opens in no page.
 const PICTURE = /^(?!https?:).*\.(?:png|jpe?g|gif|webp)$/i;
 
@@ -33,20 +34,42 @@ export const opened = (seen, now = Date.now()) =>
       .map((one) => (typeof one === "string" ? [one, 0] : [one.key, one.until]))
       .filter(([key, until]) => until > now || now - Number(key.split("-")[1]) < LASTS_MS),
   );
-export function changesIn(asks, seen = [], entries = [], now = Date.now()) {
+// Give time only to the blue dots that had a place at the start of this interval.
+// Keep expired keys until the two days are up, or they'd come back with a fresh hour.
+function visible(asks, seen, used, now, next = null, elapsed = 0) {
   const read = opened(seen, now),
-    parts = {},
+    shown = [],
     blue = new Set();
-  for (const { number, on, title, more, went, links, by } of asks
+  for (const ask of asks
     .filter((ask) => ask.stands === "live" && Object.hasOwn(PARTS, ask.on))
     .sort((a, b) => b.went - a.went)) {
+    const { number, on, went } = ask;
     const key = `${number}-${went}`,
       until = read.get(key);
     if (until === undefined) {
       if (now - went >= LASTS_MS) continue;
+      const time = used[key] ?? 0;
+      if (next && time) next[key] = time;
+      if (time >= IN_USE_MS) continue;
       if (!blue.has(on) && blue.size === MOST) continue;
       blue.add(on);
+      if (next && went < now) next[key] = Math.min(IN_USE_MS, time + Math.min(elapsed, now - went));
     } else if (now >= until) continue;
+    shown.push({ ask, key });
+  }
+  return shown;
+}
+
+export function timeUsed(asks, seen, used, now, elapsed) {
+  const next = {};
+  visible(asks, seen, used, now, next, elapsed);
+  return next;
+}
+
+export function changesIn(asks, seen = [], entries = [], now = Date.now(), used = {}) {
+  const parts = {};
+  for (const { ask, key } of visible(asks, seen, used, now)) {
+    const { number, on, title, more, went, links, by } = ask;
     const local = links.filter((link) => PICTURE.test(link)),
       picture = resultIn(local),
       pair = beforeAfter(local);

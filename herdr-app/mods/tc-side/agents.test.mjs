@@ -1572,13 +1572,18 @@ test("unfolding with a change open leaves the Agents list reachable next time", 
 });
 
 test("folded with no agents, a change to Agents has its dot on the heading's icon", async () => {
-  const { at, over, list } = await folded([]);
+  const { at, over, list, cx } = await folded([]);
   assert.equal(at("agents-counts"), null, "with no agents and nothing new there's no cell");
   host.state.shared["tc.changed"] = { agents: [{ key: `1-${Date.now()}`, number: 1, title: "Groups" }] };
   assert.ok(at("changed-agents-rail"));
   assert.ok(at("agents-face"));
   over(true);
   assert.match(text(list()), /No agents/);
+  at("changed-agents-rail-popover").handlers.on_open_change(true, cx);
+  host.state.shared["tc.changed"] = {};
+  assert.ok(at("changed-card"), "the only thing keeping the cell is the open change");
+  at("changed-agents-rail-popover").handlers.on_open_change(false, cx);
+  assert.ok(at("changed-agents-rail"), "no blink while the list catches up");
 });
 
 test("folded, Agents keeps one dot on the rail after its list opens", async () => {

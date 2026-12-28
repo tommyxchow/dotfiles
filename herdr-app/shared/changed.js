@@ -2,9 +2,11 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Popover } from "gpui-base";
+import { window as frame } from "herdr";
 import { setShared, shared } from "./one-read.js";
-import { changesIn, opened } from "./changed-parts.js";
-import { tomorrow } from "./at-rest.js";
+import { changesIn, timeUsed, opened } from "./changed-parts.js";
+import { counting } from "./counted.js";
+import { keepLater, toldKept } from "./tell.js";
 import { openActivity } from "./docs-open.js";
 import { CardParts, CARD_ENDS, CARD_SIDE, CARD_ROOM, WIDTH, STEP } from "./hover-card.js";
 import { fileOf, linkTo, LINK_PAD } from "./activity-view.js";
@@ -24,7 +26,35 @@ export const NEW = 8;
 export const unreadDot = (t) => div().size(NEW).flex_none().rounded_full().bg(t.unread);
 
 const seen = () => shared(SEEN) ?? [];
-export const changesNow = ({ asks, entries }) => changesIn(asks, seen(), entries);
+// The sidebar checks once a second. Only the front window charges time, and a missed stretch
+// (sleep, restart or a hidden window) never counts. Save with the other panel state.
+const USED = "tc.changed.used";
+let lastUse = 0,
+  pointer,
+  moved = 0;
+export function changesNow({ asks, entries }) {
+  const now = Date.now(),
+    read = seen(),
+    used = toldKept(USED) ?? {};
+  // Use the same three-minute reading interval as use-count. The pointer works even with counting off.
+  const front = frame()?.active;
+  // A second window's sidebar can run between any two checks in the front one.
+  if (!front) return changesIn(asks, read, entries, now, used);
+  if (!counting().press) {
+    const spot = globalThis.window?.mouse_position?.();
+    if (spot && pointer && (spot.x !== pointer.x || spot.y !== pointer.y)) moved = now;
+    pointer = spot;
+  }
+  const active = now - Math.max(counting().sign ?? 0, moved) < 180_000;
+  const elapsed = now - lastUse;
+  lastUse = active ? now : 0;
+  if (active && elapsed > 0 && elapsed <= 60_000) {
+    const next = timeUsed(asks, read, used, now, elapsed);
+    if (JSON.stringify(next) !== JSON.stringify(used)) keepLater(USED, next, true);
+    return changesIn(asks, read, entries, now, next);
+  }
+  return changesIn(asks, read, entries, now, used);
+}
 export const changeOn = (part) => {
   const rows = shared(CHANGED)?.[part];
   if (!Array.isArray(rows) || !rows.length) return null;
@@ -40,12 +70,52 @@ export const changeKey = (part) => {
   return one ? `${one.quiet}:${one.rows.map((row) => row.key).join()}` : "";
 };
 const cards = new WeakMap(),
+  hovered = new WeakMap(),
+  closing = new WeakMap(),
   // Each mod clears its own folder on first use. The pane header supplies its own copier too.
   sideImages = imageCopier("side-changed-images"),
   docsImages = imageCopier("docs-changed-images");
 
 export function forgetChange(motion) {
+  const card = cards.get(motion);
+  if (card) {
+    const until = markRead(card.rows);
+    if (!changeOn(card.part)) closing.set(motion, { id: card.id, rows: card.rows, quiet: true, until });
+    const over = hovered.get(motion);
+    if (over?.id === card.id) over.quiet = true;
+  }
   cards.delete(motion);
+}
+
+// A card can outlive the shared list. Its trigger stays until the sidebar publishes the new deadline.
+function shownChange(owner, id, part) {
+  const card = cards.get(owner);
+  const over = hovered.get(owner);
+  // Herdr omits the leave event when a keyboard command replaces the page.
+  if (over && over.drawn < owner.draws - 1) hovered.delete(owner);
+  else if (over?.id === id) over.drawn = owner.draws;
+  if (card?.id === id) return card;
+  if (hovered.get(owner)?.id === id) return over;
+  const live = changeOn(part),
+    last = closing.get(owner);
+  if (last?.id === id) {
+    if (!live && Date.now() < last.until) return last;
+    closing.delete(owner);
+  }
+  return live;
+}
+
+export const railHasChange = (t, part) => Boolean(shownChange(t.motion ?? t, `changed-${part}-rail`, part));
+
+function markRead(rows) {
+  const read = opened(seen()),
+    until = Date.now() + 120_000;
+  for (const { key } of rows) read.set(key, until);
+  setShared(
+    SEEN,
+    [...read].map(([key, until]) => ({ key, until })),
+  );
+  return until;
 }
 
 // Only the close-up saved for this result, never an arbitrary screenshot beside it.
@@ -137,17 +207,18 @@ export function changedDot(
   part,
   { rail = false, list = null, copy = ["inbox", "spaces", "agents"].includes(part) ? sideImages : docsImages } = {},
 ) {
-  const one = changeOn(part);
-  if (!one) return null;
-  const { rows, quiet } = one,
-    title = rows[0].title;
-  const look = quiet
-    ? div().size(NEW).flex_none().rounded_full().border_1().border_color(t.dim).opacity(0.75)
-    : unreadDot(t);
   const id = `changed-${part}${rail ? "-rail" : ""}`,
     owner = t.motion ?? t,
     current = cards.get(owner),
-    up = current?.id === id;
+    up = current?.id === id,
+    one = shownChange(owner, id, part);
+  if (!one) return null;
+  const { rows, quiet } = one,
+    title = rows[0].title,
+    under = rows.length === 1 ? "Press to see it" : `and ${rows.length - 1} more, press to see them`;
+  const look = quiet
+    ? div().size(NEW).flex_none().rounded_full().border_1().border_color(t.dim).opacity(0.75)
+    : unreadDot(t);
   const toggle = (open, cx) => {
     if (open) {
       if (rail) {
@@ -155,22 +226,15 @@ export function changedDot(
         t.motion?.away?.();
       }
       const pictures = new Map();
-      cards.set(owner, { pictures, id });
+      if (cards.has(owner)) forgetChange(owner);
+      cards.set(owner, { pictures, id, part, rows, quiet: true });
       for (const { number, picture, before } of rows)
         if (picture)
           cx.spawn(async (cx) => {
             pictures.set(number, await Promise.all([before && preview(before, cx, copy), preview(picture, cx, copy)]));
             cx.notify();
           });
-      if (!quiet) {
-        const read = opened(seen()),
-          until = tomorrow();
-        for (const { key } of rows) read.set(key, until);
-        setShared(
-          SEEN,
-          [...read].map(([key, until]) => ({ key, until })),
-        );
-      }
+      markRead(rows);
     } else if (cards.get(owner)?.id === id) {
       forgetChange(owner);
     }
@@ -185,7 +249,14 @@ export function changedDot(
     .justify_center()
     .cursor_pointer()
     .accessibility_label(`Changed: ${title}`)
-    .when(!up, tipOn(t, id, title))
+    .on_hover((over, cx) => {
+      if (over) hovered.set(owner, { id, rows, quiet, drawn: owner.draws });
+      else if (hovered.get(owner)?.id === id) {
+        hovered.delete(owner);
+        cx.notify();
+      }
+    })
+    .when(!up, tipOn(t, id, { title, under }))
     .child(look);
   return Popover.new(`${id}-popover`)
     .open(up)

@@ -60,7 +60,7 @@ import {
 import { FinishedCard } from "./finished.js";
 import { HomeShare, MarkShare, docsShown } from "./home.js";
 import { Presses, SHAKES } from "./shared/edges.js";
-import { CHANGED, changeOn, changedDot, changesNow, railChange, forgetChange } from "./shared/changed.js";
+import { CHANGED, railHasChange, changedDot, changesNow, railChange, forgetChange } from "./shared/changed.js";
 import { projectsIn } from "./projects.js";
 import { SHOWN as DOC_SHOWN } from "./shared/doc-tab.js";
 import { SHOWS, shownPages } from "./shared/pages.js";
@@ -1096,7 +1096,9 @@ export default class SheetSide extends View {
     const cell = this.rail.render(t, {
       counts: agents.counts(at),
       // With no agents at all, what's new of them still needs a mark for its dot.
-      face: agents.face(t, at) ?? (changeOn("agents") ? icon(SECTION_ICONS.agents, GLYPH).text_color(t.muted) : null),
+      face:
+        agents.face(t, at) ??
+        (railHasChange(t, "agents") ? icon(SECTION_ICONS.agents, GLYPH).text_color(t.muted) : null),
       holding: Boolean(shared(HOLDING)) && at.list.some((a) => agents.isHq(a)),
       cells: sections.cells(),
       list: (id, width) => (id === AGENTS ? this.agentsCard(t, at) : sections.inCard(t, id, width)),
