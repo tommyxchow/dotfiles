@@ -738,6 +738,7 @@ const HEAD = {
   verdict: 0,
   says: 5e-5,
   tldr: (index) => (index + 1) / 1e4,
+  why: 0.4, // Under all of that.
 };
 // How many rows a section shows before it folds the rest. Every row is built again on each draw, on the
 // screen or not, and Herdr stops a draw of about 90 while the computer is busy with other work.
@@ -8075,6 +8076,8 @@ export default class Docs extends View {
     const about = this.about(t, doc, width, news, stops);
     // Under the title in a doc with nothing else left to be on.
     const bare = !v && !doc.blocks.length;
+    // The result comes before why you have it, and what's new comes before both.
+    const last = Boolean(doc.tldr) && line?.of === "why";
     // Its copy button shows while the pointer is on its line, as a section's does, and keeps its place meanwhile.
     const copy = this.copies.at(`title-${doc.key}`),
       title = doc.titled ?? curly(doc.title);
@@ -8134,8 +8137,11 @@ export default class Docs extends View {
                 }),
               ),
             )
-            .when(Boolean(line), (e) => e.child(this.says(t, doc, line, room.under + 2)))
-            .when(Boolean(doc.tldr), (e) => e.child(this.tldr(t, doc, !v, width, line ? 8 : room.under))),
+            .when(Boolean(line) && !last, (e) => e.child(this.says(t, doc, line, room.under + 2, !doc.tldr)))
+            .when(Boolean(doc.tldr), (e) =>
+              e.child(this.tldr(t, doc, !v, width, line && !last ? 8 : room.under, !last)),
+            )
+            .when(last, (e) => e.child(this.says(t, doc, line, 8, true))),
         ),
       );
   }
@@ -8154,10 +8160,11 @@ export default class Docs extends View {
         label: `Mostly rewritten ${since}.`,
         words: news ? capital(doc.news) : was ? headsIn(doc.blocks, was, (i) => this.linkTo(doc, i)) : "",
       };
-    if (!(doc.why || doc.news)) return null;
+    const why = doc.whyInPage ? "" : doc.why;
+    if (!(why || doc.news)) return null;
     if (!parts && !news)
-      return doc.why
-        ? { of: "why", label: "Why you have this:", words: doc.why }
+      return why
+        ? { of: "why", label: "Why you have this:", words: why }
         : { of: "news", label: "What changed:", words: doc.news };
     const words = news ? doc.news : "",
       left = sectionsLeft(doc.blocks, stops, words),
@@ -8187,7 +8194,8 @@ export default class Docs extends View {
     // Its quote marks need no backslash, and with one they'd stay straight, as those in code do.
     return `[${written ? words : words.replace(/\\(["'])/g, "$1")}](#${slugsOf(doc.blocks)[i]})`;
   }
-  says(t, doc, { of, label, words }, above) {
+  // `ends` is whether nothing comes under it in the card.
+  says(t, doc, { of, label, words }, above, ends) {
     const lead = `**${label}** `,
       line = lead + words,
       hits = of ? this.found(t, doc, 0, of) : [],
@@ -8196,7 +8204,7 @@ export default class Docs extends View {
       .id("top-line")
       .px(CARD_SIDE)
       .pt(above)
-      .pb(doc.tldr ? 0 : CARD_FOOT)
+      .pb(ends ? CARD_FOOT : 0)
       .text_size(typeSize.lead)
       .line_height(1.5)
       .text_color(t.foreground)
@@ -8209,7 +8217,7 @@ export default class Docs extends View {
               `says-${doc.key}`,
               neat(line),
               hits.map(([from, to, color]) => [from + lead.length, to + lead.length, color]),
-              exactly(this.selects(doc, HEAD.says), line, neat(line)),
+              exactly(this.selects(doc, of === "why" ? HEAD.why : HEAD.says), line, neat(line)),
             )
               .selectable(true)
               .on_link_click((url, cx) => this.openLink(url, doc)(cx)),
@@ -8220,7 +8228,7 @@ export default class Docs extends View {
   }
   // The doc's TL;DR, as the second part of its top card: smaller than the page, each point its own piece, with
   // the blue of what's new. With no verdict over it, it says what it is.
-  tldr(t, doc, named, width, above) {
+  tldr(t, doc, named, width, above, ends) {
     const dead = this.dead.of(doc);
     const { at, to, skip, lead: open } = doc.tldr;
     const beside = CARD_SIDE + this.besideParts(this.across(doc), width);
@@ -8349,7 +8357,7 @@ export default class Docs extends View {
       .id("tldr")
       .px(CARD_SIDE)
       .pt(above)
-      .pb(CARD_FOOT)
+      .pb(ends ? CARD_FOOT : 0)
       .text_size(typeSize.lead)
       .line_height(1.5)
       .text_color(t.foreground)
@@ -9108,7 +9116,7 @@ export default class Docs extends View {
           ? piece - 1
           : piece === HEAD.verdict || piece === HEAD.label
             ? VERDICT
-            : piece > HEAD.says
+            : piece > HEAD.says && piece !== HEAD.why
               ? Math.round(piece * 1e4) - 1
               : null;
     return (

@@ -7424,6 +7424,28 @@ test("a doc's top line is why you have it, until it changes after you read it, a
   );
 });
 
+test("a doc's result comes before why you have it, in the top card and on the page", async () => {
+  const { docs, draw, cx } = await open({
+      "list.md": topped(WHY),
+      "stands.md": `# Two\n\nVerdict: good.\n\n## Where it stands\n\nIt's live.\n\n${WHY}\n`,
+    }),
+    order = () =>
+      findAll(find(draw(), "top-card"), ({ elementId }) => elementId === "tldr" || elementId === "top-line").map(
+        ({ elementId }) => elementId,
+      );
+  docs.show(key("list.md"), cx);
+  assert.deepEqual(order(), ["tldr", "top-line"], "under the summary");
+  docs.show(key("stands.md"), cx);
+  assert.deepEqual(order(), [], "one the page has isn't in the card as well");
+  assert.match(text(draw()), /It’s live\.[^]*Why you have this/);
+});
+
+test("what changed in a doc still comes before its summary", async () => {
+  const page = await reread("one.md", topped(WHY), topped(`${WHY}\n\n**What changed:** the total.`, "other")),
+    drawn = text(find(page.draw(), "top-card"));
+  assert.ok(drawn.indexOf("Since you read it") < drawn.indexOf("One page."), drawn);
+});
+
 test("a link in a doc's top line that leads nowhere has the wavy line, as one on the page has", async () => {
   const page = await reread("one.md", topped(WHY), topped("**Why you have this:** it's in [the plan](nowhere.md)."));
   click(find(inDocMenu(page), "read-mark"), page.cx);

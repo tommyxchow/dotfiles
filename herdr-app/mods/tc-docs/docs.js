@@ -124,6 +124,7 @@ function outOfQuote(top, lines, split) {
     tldr = tldrOf(blocks, { at, to: at + inside.length });
   return tldr && { body: [...lines.slice(0, from), ...own, ...lines.slice(to)].join("\n"), blocks, tldr };
 }
+const STANDS = /^##\s+where it stands\b/i;
 export function parseDoc(...args) {
   const work = readingDoc(...args);
   for (;;) {
@@ -144,7 +145,8 @@ export function* readingDoc(file, text, year) {
   let title = null,
     titled = null, // With its quote marks as they're drawn, when only its Markdown can tell which are in code.
     verdict = null,
-    early = true;
+    early = true,
+    stands = false; // Under the first section, where that says where it stands.
   const says = {};
   for (const i of outsideCode(lines)) {
     if (title === null && /^# \S/.test(lines[i])) {
@@ -161,13 +163,17 @@ export function* readingDoc(file, text, year) {
       lines.fill("", i, its.end);
       continue;
     }
-    if (/^#{1,6}\s/.test(lines[i]) && !/^#+\s+\W*tl;?dr\b/i.test(lines[i])) early = false;
-    const [, name, first] = (early && SAYS.exec(lines[i])) || [],
+    if (/^#{1,6}\s/.test(lines[i]) && !/^#+\s+\W*tl;?dr\b/i.test(lines[i])) {
+      stands = early && STANDS.test(lines[i]);
+      early = false;
+    }
+    const [, name, first] = ((early || stands) && SAYS.exec(lines[i])) || [],
       key = name && (/^why/i.test(name) ? "why" : /^worth/i.test(name) ? "read" : "news");
-    if (!key || says[key]) continue;
+    if (!key || says[key] || (stands && key !== "why")) continue;
     const end = paragraphEnd(lines, i);
     says[key] = [first, ...lines.slice(i + 1, end)].map((line) => line.trim()).join(" ");
-    lines.fill("", i, end);
+    if (stands) says.inPage = true; // Right under what works now, so it's drawn there, and lists still have its words.
+    else lines.fill("", i, end);
   }
   yield;
   const split = (body, offset = 0) =>
@@ -211,6 +217,7 @@ export function* readingDoc(file, text, year) {
     tldr,
     ...(charts.size && { chartIndices: blocks.flatMap((b, i) => (b.chart ? [i] : [])) }),
     why: says.why ?? "",
+    ...(says.inPage && { whyInPage: true }),
     news: says.news ?? "",
     read: says.read ?? "",
     // A doc asks to fill the page with `wide: true`, or with Obsidian's `cssclasses: wide`.
@@ -333,13 +340,15 @@ export function readMore(doc) {
 function partsIn(doc) {
   const parts = [{ piece: 0, in: "title", text: doc.title, kind: "plain" }];
   if (doc.verdict?.text) parts.push({ piece: 0, in: "verdict", text: verdictIn(doc.verdict).text, kind: "text" });
-  for (const name of ["why", "news"]) if (doc[name]) parts.push({ piece: 0, in: name, text: doc[name], kind: "text" }); // The page shows one of them.
+  // The page shows one of these, what changed over the TL;DR and why you have it under that.
+  const says = (name) => (doc[name] ? [{ piece: 0, in: name, text: doc[name], kind: "text" }] : []);
   const page = doc.blocks
     .map((b, i) => ({ piece: i + 1, in: "block", text: b.text, kind: b.kind }))
     .filter(({ kind }) => kind !== "image" && kind !== "front");
   // The TL;DR is in the card at the top, so it comes before a line written over it.
   const inCard = ({ piece }) => piece > doc.tldr?.at && piece <= doc.tldr.to;
-  parts.push(...page.filter(inCard), ...page.filter((part) => !inCard(part)));
+  parts.push(...says("news"), ...page.filter(inCard), ...(doc.whyInPage ? [] : says("why")));
+  parts.push(...page.filter((part) => !inCard(part)));
   return parts;
 }
 

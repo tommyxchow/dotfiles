@@ -732,6 +732,23 @@ test("why you have a doc and what changed end where something else starts, and l
   );
 });
 
+test("why you have a doc is also read under Where it stands, and stays there for the page to draw", () => {
+  const its = (body) => {
+    const { why, whyInPage, blocks } = parseDoc("a.md", `# A\n\nVerdict: good\n\n${body}\n`);
+    return [why, Boolean(whyInPage), blocks.map(({ text }) => text)];
+  };
+  const W = "**Why you have this:** you asked.";
+  assert.deepEqual(its(`## Where it stands\n\nIt's live.\n\n${W}\n\n## One\n\na`), [
+    "you asked.",
+    true,
+    ["Where it stands", "It's live.", W, "One", "a"],
+  ]);
+  assert.deepEqual(its(`${W}\n\n## Where it stands\n\nIt's live.`).slice(0, 2), ["you asked.", false], "over it");
+  assert.equal(its(`${W}\n\n## Where it stands\n\n**Why you have this:** no.`)[0], "you asked.", "the first one");
+  assert.equal(its(`## One\n\n${W}`)[0], "", "under any other heading it's only words");
+  assert.equal(its(`## Where it stands\n\na\n\n### More\n\n${W}`)[0], "", "and under one below it");
+});
+
 test("words in the text that only start like it stay there", () => {
   for (const body of [
     "What changed: the parser splits rows.",
