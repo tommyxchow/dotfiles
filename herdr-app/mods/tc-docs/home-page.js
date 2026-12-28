@@ -405,6 +405,7 @@ export class HomePage {
     this.other = new OtherBoard();
     this.overBoard = new Map(); // How tall each part over it is.
     this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
+    this.summaryScroll = ScrollHandle.new();
     this.made = this.awake = this.ticked = Date.now();
     this.parade = new Parade();
     this.skeleton = new HomeSkeleton();
@@ -985,24 +986,47 @@ export class HomePage {
       sides = [all.slice(0, half), all.slice(half)].filter((parts) => parts.length);
     // With one alone it takes both, so no half stands empty beside cut words.
     if (at.abreast && all.length === 1) {
-      return column(
-        [
-          ...main,
-          ...SECTIONS.side
-            .map((part) => this.part(t, { ...view, at: { ...at, side: at.main } }, part, cx, wideName(part)))
-            .filter(Boolean),
-        ],
-        at.main,
-      );
+      return {
+        main: column(
+          [
+            ...main,
+            ...SECTIONS.side
+              .map((part) => this.part(t, { ...view, at: { ...at, side: at.main } }, part, cx, wideName(part)))
+              .filter(Boolean),
+          ],
+          at.main,
+        ),
+      };
     }
     const side = sides.map((parts, i) => comes(column(parts, at.side, `home-side-${i}`)));
-    if (at.two)
-      return h_flex()
-        .items_start()
-        .gap(at.gap)
-        .child(column(main, at.main))
-        .children(side.map((one) => one.pt(4))); // Its first heading is level with the headline.
-    return column([...main, ...(side.length ? [h_flex().items_start().gap(at.gap).children(side)] : [])], at.main);
+    if (at.two) {
+      // Split the gap so hovers can extend past the words and no wheel event reaches both columns.
+      const halfGap = at.gap / 2,
+        split = at.left + at.main + halfGap;
+      return {
+        main: column(main, at.main),
+        split,
+        summary: this.rest
+          .on(div().id("home-summary"))
+          .absolute()
+          .top(0)
+          .bottom(0)
+          .left(split)
+          .right(0)
+          .overflow_y_scroll()
+          .track_scroll(this.summaryScroll)
+          .child(
+            div()
+              .pl(halfGap)
+              .pt(view.top + 4)
+              .pb(64)
+              .children(side),
+          ),
+      };
+    }
+    return {
+      main: column([...main, ...(side.length ? [h_flex().items_start().gap(at.gap).children(side)] : [])], at.main),
+    };
   }
 
   // Only local workers have cards, steps and a table. Leave their count out until the sidebar has answered.
@@ -1367,6 +1391,7 @@ export class HomePage {
         this.fold = null;
       else fold.y = y;
     }
+    const { main, summary, split } = id === HOME ? this.home(t, view, cx) : { main: this.agents(t, view, cx) };
     const el = div()
       .relative()
       .size_full()
@@ -1376,7 +1401,7 @@ export class HomePage {
       .child(
         this.rest
           .on(div().id(`page-${id}`))
-          .size_full()
+          .map((e) => (summary ? e.w(split).h_full() : e.size_full()))
           .overflow_y_scroll()
           .track_scroll(scroll)
           .on_scroll_wheel((_e, cx) => {
@@ -1426,10 +1451,11 @@ export class HomePage {
                   .pb(64)
                   .on_mouse_move((_e, cx) => this.holdRows(cx, id))
                   .on_hover((over, cx) => (over ? this.holdRows(cx, id) : this.freeRows(cx, id)))
-                  .child(id === HOME ? this.home(t, view, cx) : this.agents(t, view, cx)),
+                  .child(main),
               ),
           ),
       )
+      .children(summary ? [summary] : [])
       .child(
         this.views.part(
           t,

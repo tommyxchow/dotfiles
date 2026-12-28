@@ -233,6 +233,33 @@ test("Today stands over the side column as the day by its hours with a few numbe
   assert.equal(quiet.at("section-today"), null, "unpinned");
 });
 
+test("the summary scrolls beside requests and rejoins them when the two columns no longer fit", async () => {
+  for (const width of [1000, 1300, 1920, 700]) {
+    const page = await mod({
+      ...shared(CLEAR, work(), projects(["shop", "billing"])),
+      width,
+      height: 460,
+      asked: [want(1, "working")],
+    });
+    for (const id of ["list", "timeline"]) {
+      page.click(`asked-as-${id}`);
+      const main = findAll(page.draw(), (el) => el.elementId === "page-home" && el.handlers.on_scroll_wheel)[0],
+        side = page.at("home-summary");
+      assert.ok(find(main, "section-asked"));
+      if (width < 900) {
+        assert.equal(side, null);
+        assert.ok(find(main, "section-repos"));
+      } else {
+        assert.equal(find(main, "home-side-0"), null);
+        assert.ok(find(side, "section-today") && find(side, "section-repos"));
+        assert.ok(style(side, "overflow_y_scroll"));
+        assert.equal(style(main, "w"), style(side, "left"), "the wheel over the summary cannot also reach requests");
+        assert.notEqual(style(side, "track_scroll"), style(main, "track_scroll"));
+      }
+    }
+  }
+});
+
 test("a narrow list links to Today in the headline, and Board puts Today under the requests", async () => {
   const noon = new Date(2026, 11, 24, 12).getTime(),
     at = (width) => mod({ ...withToday(asks([doc(1)]), work()), now: noon, entries: [tookIn(42, noon - 2)], width }),
@@ -6686,7 +6713,7 @@ test("the pointer over anything on Home draws the section it's in and never the 
     [],
   );
   // What the page itself draws hears the pointer only to know that it's there.
-  assert.deepEqual(ownHovers(page), ["page-home", "page-rows"]);
+  assert.deepEqual(ownHovers(page), ["home-summary", "page-home", "page-rows"]);
   const from = page.pageDraws();
   let hovers = 0;
   for (const id of page.views.keys()) hovers += pointAt(page, id, true);
