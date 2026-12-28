@@ -1185,7 +1185,12 @@ export class HomePage {
       room = at.two ? at.main + at.gap + at.side : at.main,
       shown = viewOf(localStorage.getItem(VIEW)),
       any = crew.all.length > 0,
-      under = { ...view, at: { ...at, main: room }, usual: usualIn(this, AGENTS, crew.all.map(agentProject)) };
+      under = {
+        ...view,
+        onAgents: true,
+        at: { ...at, main: room },
+        usual: usualIn(this, AGENTS, crew.all.map(agentProject)),
+      };
     const stands = !work
       ? ""
       : work.stale

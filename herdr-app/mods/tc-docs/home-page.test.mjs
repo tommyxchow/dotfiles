@@ -2011,7 +2011,7 @@ test("Your requests leaves out what a card asks already, and lists the ones no c
   assert.match(text(only.at("section-asked")), /No other requests/);
 });
 
-test("the marks of Went wrong, Reviews and Your requests all stand in the margin, so every list's words start under its heading", async () => {
+test("the marks of Went wrong, Reviews, Unpushed and Your requests all stand in the margin, so every list's words start under its heading", async () => {
   const { ASK_WORDS, REACH } = await loadMod("tc-docs/home-style.js"),
     fail = {
       id: "failed-main",
@@ -2032,6 +2032,11 @@ test("the marks of Went wrong, Reviews and Your requests all stand in the margin
     };
   assert.equal(startOf("section-wrong", "wrong-failed-main"), 0);
   assert.equal(startOf("section-reviews", "review-1"), 0);
+  const two = [PR, { ...PR, id: "pr-2" }];
+  page.at = (await mod(shared(CLEAR, work([], two)))).at;
+  assert.equal(startOf("section-loose", "loose-pr"), 0);
+  page.at = (await mod({ page: "agents", ...shared(CLEAR, work([], two)) })).at;
+  assert.equal(startOf("section-loose", "loose-pr"), ASK_WORDS, "on the Agents page every row starts with its icon");
 });
 
 test("a failed push is there until one passes, and anything else that went wrong for its day", async () => {
