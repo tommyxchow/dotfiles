@@ -228,9 +228,11 @@ export class RowViews {
   // For while nobody sees the view: what a row drew last is old by the time it's back. Herdr shows that drawing again unless the row's view
   // itself was told to draw, so each kept one is, once, and its first draw back has what's true by then. The others see to it in `row`,
   // since a long list would draw them all at once.
-  away(cx) {
-    for (const [id, own] of this.views) {
-      if (!own.drawn || own.old) continue;
+  /** @param {Iterable<string>} [ids] */
+  away(cx, ids = this.views.keys()) {
+    for (const id of ids) {
+      const own = this.views.get(id);
+      if (!own?.drawn || own.old) continue;
       own.old = true;
       own.motion?.rows?.away(cx);
       if (own.kept) cx.notify(own.entity);

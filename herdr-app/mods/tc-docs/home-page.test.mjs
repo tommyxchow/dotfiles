@@ -260,7 +260,7 @@ test("the summary scrolls beside requests and rejoins them when the two columns 
   }
 });
 
-test("a narrow list links to Today in the headline, and Board puts Today before Agents", async () => {
+test("a narrow Home links to Today in the headline", async () => {
   const noon = new Date(2026, 11, 24, 12).getTime(),
     at = (width) => mod({ ...withToday(asks([doc(1)]), work()), now: noon, entries: [tookIn(42, noon - 2)], width }),
     { request } = await import("../../shared/pages.js"),
@@ -269,18 +269,10 @@ test("a narrow list links to Today in the headline, and Board puts Today before 
   assert.equal(narrow.at("section-today"), null);
   narrow.click("today-doc");
   assert.equal(request().path, TODAY_PATH);
-  for (const width of [1500, 700, 400]) {
-    const board = await at(width);
-    board.click("asked-as-board");
-    assert.equal(board.at("today-doc"), null);
-    const main = board.at("home-main");
-    assert.ok(find(main, "section-today"), `Today is in the main column at ${width}`);
-    assert.match(text(main), /TodayOpen.*1live42mto ship.*Agents.*Your requests/);
-  }
 });
 
-test("Board takes the page for three columns and a peek of Finished, List and Timeline return to their layout", async () => {
-  for (const width of [1490, 1040, 700]) {
+test("List, Board and Timeline share the same column without moving the rest of Home", async () => {
+  for (const width of [1920, 1490, 1040, 700, 480]) {
     const page = await mod({
         ...withToday(asks([doc(1)]), work()),
         asked: [want(1, "needs-you"), want(2, "working"), want(3, "next"), want(4, "live", HOUR)],
@@ -290,28 +282,68 @@ test("Board takes the page for three columns and a peek of Finished, List and Ti
       }),
       around = () => {
         page.draw();
-        return ["home-main", "section-needs", "today-doc", "section-today", "home-side-0"].map((id) => {
+        return [
+          "page-rows",
+          "home-main",
+          "section-needs",
+          "section-agents",
+          "today-doc",
+          "section-today",
+          "home-side-0",
+          "home-summary",
+        ].map((id) => {
           const el = page.at(id);
-          return el && [id === "home-main" ? null : text(el), ...["w", "pt"].map((name) => style(el, name))];
+          return (
+            el && [
+              ["home-main", "page-rows"].includes(id) ? null : text(el),
+              ...["w", "pt", "pl", "left"].map((name) => style(el, name)),
+            ]
+          );
         });
       },
-      was = around();
+      was = around(),
+      layout = page.it.views.as;
     for (const id of ["board", "timeline", "list", "board"]) {
       page.click(`asked-as-${id}`);
-      if (id !== "board") {
-        assert.deepEqual(around(), was, `${id} at ${width}`);
-        continue;
-      }
-      page.draw();
+      assert.deepEqual(around(), was, `${id} at ${width}`);
+      assert.equal(page.it.views.as, layout, "the rest of the page can keep its drawing");
+      if (id !== "board") continue;
       const {
         strip,
-        lies: { left, room },
+        lies: { room, each },
       } = page.it.board;
-      assert.ok(room >= width - 2 * left - 1 && left <= 76, `uses the page at ${width}`);
-      assert.equal(strip.whole, width === 700 ? 2 : 3);
-      assert.ok(strip.whole * strip.pitch < width - left, "the next column peeks in");
+      assert.equal(room, style(page.at("home-main"), "w"));
+      assert.ok(each >= 244);
+      assert.ok(page.at("board-right"), "the next lane is reachable even when the switch wraps");
+      assert.equal(strip.whole, width >= 1490 ? 3 : width >= 700 ? 2 : 1);
+      assert.ok(room - strip.whole * strip.pitch >= (width >= 1490 ? 124 : 36));
     }
   }
+});
+
+test("switching to a shorter request view at the bottom keeps the heading under the pointer", async () => {
+  const page = await apart({ ...shared(CLEAR, work()), asked: [want(1, "next")] }),
+    scroll = page.it.scrolls.get("home"),
+    { rings } = page.it,
+    list = page.it.viewId("asked");
+  Object.assign(scroll, { viewport: 900, content: 1200, y: 300 });
+  page.draw();
+  for (const part of rings.at.parts) rings.tall.set(part, 280);
+  for (const view of ["board", "timeline", "list", "board", "timeline"]) {
+    page.click(`asked-as-${view}`);
+    const first = page.docs.render(page.cx);
+    assert.ok(find(first, "asked-heading"), `the first draw of ${view} has its requests`);
+    assert.equal(style(page.at("requests-room"), "min_h"), 280, "what follows stays below a shorter view");
+    const section = view === "board" ? "board" : "asked";
+    assert.ok(page.it.views.keeps.has(page.it.viewId(section)), "a long list has its own view before the first draw");
+    assert.equal(Boolean(page.at("asked-group-next")), view === "list", "never measure the last List as Timeline");
+    if (view === "timeline")
+      assert.notEqual(page.it.viewId("asked"), list, "List and Timeline cannot share a cached drawing");
+    rings.tall.set("asked", 220);
+    await page.settle();
+  }
+  scroll.y = 180;
+  assert.equal(page.at("requests-room"), null);
 });
 
 test("the way to Today goes before a word of the headline or its line is cut", async () => {
@@ -2715,31 +2747,6 @@ test("the plan's use isn't on Home, which still counts what a budget is at, for 
 });
 
 const DAY = 86_400_000;
-test("Board measures one summary above Agents and includes the commit grid when three sections fit", async () => {
-  for (const width of [700, 1000, 1300, 1920]) {
-    const page = await withCommits(
-      { [dayOf(Date.now())]: { shop: 3, billing: 4 } },
-      {
-        width,
-        height: 900,
-        ...shared(CLEAR, work(), projects(["shop", "billing"])),
-        asked: [want(1, "working")],
-        entries: [tookIn(3, Date.now() - 1)],
-      },
-    );
-    const left = style(page.at("page-rows"), "pl");
-    page.click("asked-as-board");
-    const strip = page.at("board-summary");
-    assert.equal(style(page.at("page-rows"), "pl"), left, "only the board reaches into the margins");
-    assert.ok(find(strip, "section-today") && find(strip, "section-repos"));
-    assert.equal(Boolean(find(strip, "section-commits")), width >= 1000);
-    assert.deepEqual(page.it.rings.at.parts, ["needs", "summary", "agents", "asked"]);
-    assert.ok(page.at("over-board-summary"));
-    page.click("asked-as-timeline");
-    assert.equal(page.at("board-summary"), null);
-    assert.ok(page.at("section-commits"));
-  }
-});
 // Home with these commits already kept, as it opens, on a `width` wide page.
 async function withCommits(days, { now = Date.now(), ...more } = {}) {
   const page = await mod({ ...shared(CLEAR, work()), ...more });
@@ -7439,16 +7446,4 @@ test("another way to see the agents, or another project, comes in one frame, sin
   assert.notEqual(table, was);
   Object.assign(host.state.shared, projects(["shop", "billing"], "shop", { names: { nav: "shop" } }));
   assert.notEqual(as(), table);
-});
-
-test("the press from list to board has every part at its new width in one frame", async () => {
-  const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next")], width: 1900, height: 1000 }),
-    sized = () => {
-      page.draw();
-      return page.it.views.as;
-    },
-    was = sized();
-  assert.equal(sized(), was);
-  page.click("asked-as-board");
-  assert.notEqual(sized(), was);
 });

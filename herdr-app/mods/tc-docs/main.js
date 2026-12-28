@@ -4864,6 +4864,16 @@ export default class Docs extends View {
       this.activity.calendar.key(e, cx)
     ) {
       /* it went to another day, or opened one */
+    } else if (
+      !this.zoomed &&
+      this.here() === HOME &&
+      ["left", "right"].includes(e.keystroke) &&
+      this.handle.is_focused()
+    ) {
+      const { strip, lies } = this.home.board,
+        left = e.key === "left";
+      if (!lies || !strip.of || (left ? strip.atStart : strip.atEnd)) return;
+      strip.step(left ? -1 : 1, cx);
     }
     // A press, not a key held down, which would go through the whole list.
     else if (!this.zoomed && ["left", "right"].includes(e.keystroke) && this.doc() && this.handle.is_focused()) {
