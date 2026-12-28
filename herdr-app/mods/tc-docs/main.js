@@ -432,7 +432,6 @@ import { tipOn, tipRoom } from "./shared/tip.js";
 import { CardParts, HoverCards, tooLong, within } from "./shared/hover-card.js";
 import { Resting } from "./shared/held-list.js";
 import {
-  NEXT,
   ARRIVES,
   GOES_MS,
   NO_FILL,
@@ -6931,6 +6930,7 @@ export default class Docs extends View {
     const { asks = false, hit = null, ...rest } = how,
       id = `doc-${doc.key}`,
       kept = this.keptNow;
+    if (hit) this.rowViews.prepare(id);
     const look = hit
       ? null
       : this.lookOfRow(
@@ -7108,7 +7108,10 @@ export default class Docs extends View {
     this.pins = new Set(keptTabs());
     this.keptSeen = localStorage.getItem("tabs.kept") ?? null;
     // Its rows go by this one too, since working it out goes through every doc.
-    this.linesNow = linesFor(() => cx.timer.after(NEXT, (cx) => cx.notify()), this.linesNow);
+    // A hit can need another draw after the list's own cx has expired.
+    this.linesNow = linesFor(() => this.activity.onPage(() => {}), this.linesNow);
+    // The next letter can find a whole new first page, including the two extra rows `newest` leaves unfolded.
+    this.rowViews.reserve = Math.min(this.docs?.length ?? 0, IN_DAY + 2);
     const kept = (this.keptNow = this.kept()),
       now = groupDocs(this.docs ?? [], kept),
       searching = Boolean(this.query.trim()),

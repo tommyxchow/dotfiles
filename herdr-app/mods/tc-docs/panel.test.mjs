@@ -8478,6 +8478,47 @@ test("the sidebar's page buttons are drawn again as the window's light changes",
   assert.equal(drew, 2);
 });
 
+test("each new search result draws once, in its own view from the first frame", async (t) => {
+  const counts = { apple: 20, pear: 22, plum: 21 },
+    files = Object.fromEntries(
+      Object.entries(counts).flatMap(([fruit, length]) =>
+        Array.from({ length }, (_, i) => [`${fruit}-${i}.md`, `# ${fruit} ${i}\n`]),
+      ),
+    ),
+    { docs, draw, cx } = await open(files, here),
+    lines = t.mock.method(docs, "lineIn");
+  docs.query = "none";
+  draw();
+  cx.soon(cx);
+  for (const [query, count] of Object.entries(counts)) {
+    docs.find.set_value(query);
+    docs.find.listeners.change({}, cx);
+    lines.mock.resetCalls();
+    const page = draw();
+    assert.equal(text(find(page, "docs-list")).match(new RegExp(query, "g"))?.length, count);
+    cx.soon(cx);
+    // One that's drawn by the list needs a second draw to put it in its own view.
+    for (const { entity, drawn } of docs.rowViews.views.values()) if (!drawn) void entity[RAW].children;
+    assert.equal(lines.mock.callCount(), count, query);
+  }
+});
+
+test("a search row that needs another draw asks the page after the list's draw is over", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# Apples\n\nA lantern by the gate.\n" }, here);
+  docs.query = "none";
+  draw();
+  cx.soon(cx);
+  docs.query = "lantern";
+  const timer = { ...cx.timer },
+    page = docs.render({ ...cx, timer });
+  let asked = 0;
+  docs.activity.onPage = () => asked++;
+  docs.linesNow.since = 0; // No room left for the matching line in this draw.
+  timer.after = () => assert.fail("the row used the list's expired context");
+  text(find(page, "docs-list"));
+  assert.equal(asked, 1);
+});
+
 test("every found line comes within a few draws, also with a word that could be a day or how a doc stands", async (t) => {
   const files = Object.fromEntries(
       Array.from({ length: 12 }, (_, i) => [`d${i}.md`, `# Doc ${i}\n\nA zebra to read in march, ${i}.\n`]),
