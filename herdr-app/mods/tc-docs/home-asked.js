@@ -19,7 +19,7 @@ import { clock, day, daysAgo } from "./shared/format.js";
 import { called } from "./shared/hq.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { named, namedPx } from "./shared/session-line.js";
-import { LEAD_TALL, ROW, TEXT, textStyle } from "./shared/look.js";
+import { LEAD_TALL, ROW, TEXT, lookOf, textStyle } from "./shared/look.js";
 import { foldArrow, putOut, shy, windowTall } from "./shared/motion.js";
 import { AFTER_MS, undoEnds } from "./shared/undo-time.js";
 import { headColor, stateMark } from "./shared/work-states.js";
@@ -504,14 +504,13 @@ function drawn(whole, view, cx, rows = null) {
     words = at.main,
     { sessions } = by,
     line = isTimed ? timelineOf(asks, list.way, looked.it?.since, Date.now(), view.reach.from) : null,
-    { aim = null } = list,
+    { aim } = list,
     isOpened = ({ number }) => list.open.has(number) || moves(`asked-${number}`),
     grouped = () => askedIn([...asks, ...unasked], { ...by, isOpened, aim: aim?.number }, at.rows.asked, list.hand);
   let all = isTimed ? [] : grouped();
   // Opened from elsewhere, its group opens just as far as it, so what else it holds back stays so.
   if (aim && !isTimed) {
     const its = all.find(({ aimed }) => aimed >= 0);
-    aim.isAway = !its; // A card at the top of the page has it.
     if (its && its.aimed >= its.most) {
       list.hand.open(its.id, { more: Math.max(0, its.aimed + 1 - its.first) });
       all = grouped();
@@ -635,7 +634,7 @@ function drawn(whole, view, cx, rows = null) {
       .child(div().whitespace_nowrap().child(when));
     const el = (gone ? reaching(t, box.id(id)) : pressable(t, id, box, press))
       .when(!gone && settles.length > 0, (e) => e.on_mouse_down("right", (e) => view.menu(inMenu, e)))
-      .when(open, (e) => e.bg(t.hover))
+      .when(open, (e) => e.bg(list.marked(ask.number, t) ? lookOf(t).fresh : t.hover))
       .child(
         v_flex()
           .flex_1()
@@ -924,7 +923,9 @@ function drawn(whole, view, cx, rows = null) {
         day = dayOf(i);
       return [
         ...(day && (!i || dayOf(i - 1) !== day) ? [dayName(day, i)] : []),
-        ...(turning.length || measure ? [lay.sized(ids[i], v_flex().children(own))] : own),
+        ...(turning.length || measure || ask.number === aim?.number
+          ? [lay.sized(ids[i], v_flex().children(own))]
+          : own),
       ];
     };
     const el = () =>
@@ -1039,14 +1040,15 @@ function drawn(whole, view, cx, rows = null) {
     view.rings?.lay("asked", t.motion, isTimed ? -PAD : -APART) ??
     Object.assign((_id, el) => el, { sized: (_id, el) => el });
   // What's over the request the page goes to is measured as one, which says how far down that is.
-  const aimAt = (ids) => (aim ? ids.indexOf(`asked-${aim.number}`) : -1),
+  const over = `${OVER_AIM}-${aim?.number}`,
+    aimAt = (ids) => (aim ? ids.indexOf(`asked-${aim.number}`) : -1),
     overAim = (ids, rows) => {
       const i = aimAt(ids);
       return i < 0
         ? rows.flat()
-        : [lay.sized(OVER_AIM, v_flex().children(rows.slice(0, i).flat())), ...rows.slice(i).flat()];
+        : [lay.sized(over, v_flex().children(rows.slice(0, i).flat())), ...rows.slice(i).flat()];
     },
-    aimIn = (ids, mid) => (aimAt(ids) < 0 ? [] : [{ key: OVER_AIM, isAim: true, mid, under: [OVER_AIM] }]);
+    aimIn = (ids, mid) => (aimAt(ids) < 0 ? [] : [{ key: over, isAim: true, number: aim.number, mid, under: [over] }]);
   // The timeline's: the days to go back to, then each day's own.
   const timed = () => {
     const { can, on } = view.reach;
