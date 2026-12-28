@@ -7,7 +7,7 @@ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { run } from "herdr";
 import { toldKept } from "./shared/tell.js";
 import { SECTION_ICONS } from "./section-icons.js";
-import { GAP, HEADING_BOTTOM, LINE_PX, ROWS_END, SECTION_END, heading, line, rowsEnd } from "./parts.js";
+import { GAP, HEADING_BOTTOM, LINE_PX, SECTION_END, heading, line, rowsEnd, underRows } from "./parts.js";
 import { READS } from "./shared/docs-page.js";
 import { textButton } from "./shared/buttons.js";
 import { docCard } from "./shared/inbox-cards.js";
@@ -74,8 +74,8 @@ export class ReadsRow {
     this.laid = inbox.laid = [];
     this.rows = !inbox.narrow && (this.open || this.folding) ? this.docs.map((doc) => this.row(t, doc)) : [];
     if (this.rows.length) {
-      inbox.heights.set("reads-end", ROWS_END);
-      this.rows.push(inbox.lay("reads-end", rowsEnd("reads")));
+      inbox.heights.set("reads-end", underRows("line"));
+      this.rows.push(inbox.lay("reads-end", rowsEnd("reads", "line")));
     }
     inbox.laid = laid;
   }

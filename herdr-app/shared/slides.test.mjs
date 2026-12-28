@@ -44,7 +44,7 @@ function list() {
       )[0]
       .fn(cx);
   };
-  return { slides, draw, next, waits, el: (id) => drawn.get(id), carried };
+  return { slides, cx, draw, next, waits, el: (id) => drawn.get(id), carried };
 }
 const near = (one, other) => assert.ok(Math.abs(one - other) < 1e-9, `${one} is not ${other}`);
 const BEFORE = ["#working", "a", "b", "#idle", "c"],
@@ -68,6 +68,34 @@ test("a row that changes group starts where it was and goes with what makes room
   assert.equal(l.waits.length, 0, "and it rests");
   assert.deepEqual(l.draw(BEFORE), there, "the way up starts where it was too");
   assert.equal(l.carried("a").by, "c");
+});
+
+test("the room under a group is another once it's the last, and the rows still start where they were", () => {
+  const l = list(),
+    look = (order, ends) =>
+      l.slides.look(order, new Map(), new Set(order.filter((id) => id[0] === "#")), l.cx, false, false, ends);
+  l.draw(["#working", "a", "b", "end-1"]);
+  l.slides.tall.set("end-1", 1); // The last group, so a line is next.
+  const two = ["#working", "a", "end-1", "#idle", "b", "end-2"];
+  look(
+    two,
+    new Map([
+      ["end-1", 15],
+      ["end-2", 1],
+    ]),
+  );
+  assert.equal(l.slides.under.px, 71 - 116, "what's under the list starts where it stood");
+  assert.equal(l.slides.from.get("#idle")?.px ?? 0, 0);
+  assert.equal(l.slides.from.get("b").px, 50 - 95);
+  l.slides.rest();
+  look(
+    ["#idle", "b", "end-2", "#working", "a", "end-1"],
+    new Map([
+      ["end-2", 15],
+      ["end-1", 1],
+    ]),
+  );
+  assert.equal(l.slides.from.get("a").px, 30 - 95, "and back again, by the room it had");
 });
 
 test("what stands under the list goes along as it gets shorter or taller, also when it's turned around on the way", () => {

@@ -68,8 +68,13 @@ export class Slides {
 
   // Before each draw: `order` is what it has from the top, `heads` which of those are headings, and `inside` the heading each one is
   // folded into. With `quiet` they're there at once, as when nobody saw them go or a fold is moving them already.
-  // `missed` is while nobody saw the list, when a row has its new line at once too.
-  look(order, inside, heads, cx, quiet = false, missed = false) {
+  // `missed` is while nobody saw the list, when a row has its new line at once too. `fixed` is how tall the ones are that no draw has to say, by
+  // where they stand now: where they stood goes by what they were.
+  look(order, inside, heads, cx, quiet = false, missed = false, fixed = new Map()) {
+    const fix = () => {
+      for (const [id, px] of fixed) this.tall.set(id, px);
+    };
+    for (const [id, px] of fixed) if (!this.tall.has(id)) this.tall.set(id, px);
     this.missed = missed;
     const was = this.order,
       group = this.groups(order, heads),
@@ -77,6 +82,7 @@ export class Slides {
     this.over = [];
     this.group = group;
     if (was && was.length === order.length && was.every((id, i) => id === order[i]) && !quiet) {
+      fix();
       this.inside = inside;
       for (const [id, { to }] of this.goes) if (inside.get(id) !== to) this.goes.delete(id); // Closed on the way.
       return;
@@ -90,10 +96,16 @@ export class Slides {
     // Headings are all as tall, so a new one is known before it's drawn. With a row that isn't, the rest would start at the wrong place.
     const tall = this.tall.get([...heads].find((id) => this.tall.has(id)));
     if (tall !== undefined) for (const id of heads) if (!this.tall.has(id)) this.tall.set(id, tall);
-    if (!was || quiet || !cx || isStill() || [...was, ...order].some((id) => !this.tall.has(id))) return this.rest();
+    if (!was || quiet || !cx || isStill() || [...was, ...order].some((id) => !this.tall.has(id))) {
+      fix();
+      return this.rest();
+    }
+    const whole = (order) => order.reduce((sum, id) => sum + (this.tall.get(id) ?? 0), 0),
+      wasWhole = whole(was),
+      old = this.tops(was);
+    fix();
     const gone = this.left === null ? 0 : Date.now() - this.left,
       still = glideAt(gone),
-      old = this.tops(was),
       tops = this.tops(order);
     // Turned around on the way, each goes on from where it is and as much of it as is seen.
     const stood = (id) => {
@@ -111,8 +123,7 @@ export class Slides {
       goes = new Map(),
       far = windowTall();
     const near = (px) => Math.max(-far, Math.min(far, px));
-    const whole = (order) => order.reduce((sum, id) => sum + (this.tall.get(id) ?? 0), 0),
-      stands = (this.under?.px ?? 0) * still;
+    const stands = (this.under?.px ?? 0) * still;
     for (const id of order) {
       const at = stood(id) ?? stood(wasIn.get(id)),
         px = at === undefined ? 0 : near(at - tops.get(id));
@@ -131,7 +142,7 @@ export class Slides {
     this.grew.clear();
     this.from = from;
     this.goes = goes;
-    this.under = { px: near(whole(was) + stands - whole(order)), stood: stands, off: false };
+    this.under = { px: near(wasWhole + stands - whole(order)), stood: stands, off: false };
     this.left = null;
     const turn = ++this.turn;
     for (const id of from.keys()) this.trips.set(id, turn);

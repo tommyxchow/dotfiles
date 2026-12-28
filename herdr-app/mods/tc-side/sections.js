@@ -12,7 +12,8 @@ import {
   GAP,
   HEADING_BOTTOM,
   HEADING_TOP,
-  ROWS_END,
+  underRows,
+  lineOver,
   rowsEnd,
   SECTION_END,
   INDENT_PX,
@@ -123,8 +124,6 @@ import { takeOver } from "./shared/carry-on.js";
 
 // From an Activity row's title to how much more its session did: about a space, so it reads as the title's.
 const COUNT_GAP = 5;
-// As tall as the line is, among the rows, whose list starts 8px in.
-const lineOver = (id, line) => div().id(`rule-${id}`).relative().flex_none().h(1).mx(-8).mt(SECTION_END).child(line);
 const ACTIVITY = "Activity";
 const isFolded = (id) => localStorage.getItem(`${id}.folded`) === "true";
 const hides = (id) => CUSTOM.hide.sidebar.includes(id);
@@ -401,7 +400,7 @@ export class Sections {
             id,
             least: Math.max(MOST[id], needs.length),
             rows: first.map((row, i) => over[i] + tallOf(t, row)),
-            under: ROWS_END - had({ id, rows }),
+            under: underRows("line", had({ id, rows })),
           });
           return [
             ...shown.flatMap((row, i) => [
@@ -977,7 +976,12 @@ export class Sections {
     });
   }
   listDay(rows) {
-    this.listed.set("activity", { id: "activity", least: MOST.activity, rows: Array(rows).fill(ROW), under: ROWS_END });
+    this.listed.set("activity", {
+      id: "activity",
+      least: MOST.activity,
+      rows: Array(rows).fill(ROW),
+      under: underRows("line"),
+    });
   }
   // Its rows, how many lines they take, how many all of them would, and how wide their words are for the bars that stand in for them.
   dayLines(t, width) {
@@ -1131,7 +1135,7 @@ export class Sections {
         this.heading(t, id, count, folded, live ? (cx) => this.top.press(id, cx) : null, "-top", live, says),
     });
     return [
-      this.lay(id, `rule ${id}`, lineOver(id, sectionLine(t)), { margin: SECTION_END, tall: 1 }),
+      this.lay(id, `rule ${id}`, lineOver(id, t), { margin: SECTION_END, tall: 1 }),
       this.lay(id, `heading ${id}`, this.heading(t, id, count, folded, press).mt(HEADING_TOP).mb(HEADING_BOTTOM), {
         margin: HEADING_TOP + HEADING_BOTTOM,
         heading: true,
@@ -1139,7 +1143,7 @@ export class Sections {
       }),
       // One thing to the list, so it's one to scroll to.
       ...t.motion
-        .folded(`rows-${id}`, !folded, () => [...rows(), rowsEnd(id, had)])
+        .folded(`rows-${id}`, !folded, () => [...rows(), rowsEnd(id, "line", had)])
         .map((el) => this.lay(id, `rows ${id}`, el)),
     ];
   }

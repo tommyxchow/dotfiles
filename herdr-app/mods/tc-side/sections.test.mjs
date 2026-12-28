@@ -10574,6 +10574,34 @@ test("every heading has the same room over it, and every open section's last row
   assert.deepEqual(its, ["picks-on", "picks-waiting", "section-decided", "section-reads"]);
 });
 
+test("Reads is there in the first draw of a new copy with a project picked, and its rows are as tall as the open list's after the card", async () => {
+  const { row, side } = await inbox({
+      entries: () => [],
+      none: true,
+      shared: {
+        "tc.docs.reads": READS,
+        "tc.projects": { active: ["shop", "billing"], of: {}, names: {}, spaces: {} },
+        "tc.projects.only": "shop",
+      },
+      localStorage: { "reads.open": "true" },
+    }),
+    { inbox: own } = side;
+  own.sessions = undefined; // As it starts, and here nothing has been drawn yet.
+  assert.ok(row("sheet-inbox-part"));
+  const page = await inbox({
+      entries: () => [],
+      none: true,
+      shared: { "tc.docs.reads": READS },
+      localStorage: { "reads.open": "true" },
+    }),
+    card = new Map();
+  page.row("reads-part");
+  page.side.inbox.sizes.delete("reads-end");
+  page.side.inbox.heights = card; // Since the card was open.
+  assert.ok(page.row("reads-part"));
+  assert.deepEqual([card.has("reads-end"), page.side.inbox.sizes.has("reads-end")], [false, true]);
+});
+
 test("Reads stays on the next line throughout both folds, and only its rows change the Inbox's height", async (t) => {
   const { setStill, isStill } = await import("../../shared/motion.js"),
     was = isStill();
@@ -12506,7 +12534,7 @@ test("opening the ones you set aside shows them at once under the pointer, and c
     { open, requests } = side.inbox.answers();
   assert.equal(counted.size, open + requests.length, "what's said to be under the end is what the heading counts");
   assert.ok(laid.length > counted.size && laid.every(({ id, rests }) => !rests || !counted.has(id)));
-  assert.equal(style(row("question-10"), "mb"), 16, "and its last row has the same room under it as any section's");
+  assert.equal(style(row("question-10"), "mb"), 2, "and its last row has the same room under it as any over a line");
   press("set-aside");
   for (let i = 0; i < 4; i++) {
     later(500);
@@ -13915,6 +13943,8 @@ test("Set aside stays where it's pressed, whatever stands over it", async (t) =>
           if (asks || (missed && !picks)) assert.ok(shut >= 2, `${says} has room over it, not ${shut}`);
           press("set-aside");
           assert.equal(over("set-aside"), shut, says);
+          const after = look().find(({ id }) => id?.startsWith("late-"));
+          if (after) assert.ok(after.over >= 16, `${says}: a late answer isn't one of those set aside`);
           localStorage.clear?.();
           t.mock.timers.reset();
         }
@@ -13959,4 +13989,19 @@ test("Decided stays where it's pressed under what went wrong, with only those de
   assert.equal(shut, 16);
   own.opensDecided(true);
   assert.equal(over(), shut);
+});
+
+test("what went wrong stands as far from the Inbox's line closed, whatever the fold hides", async (t) => {
+  const page = await pointed(t, 362, { shared: { "tc.docs.needs": [] }, files: {} }),
+    { inbox: own } = page.side;
+  own.lately = [];
+  own.missed = (t) => [own.lay("missed-0", own.quietRow(t, "missed-0", "Not sent", null))];
+  localStorage.setItem("answer.folded", "true");
+  const answers = own.answers.bind(own),
+    under = (older) => {
+      own.answers = (...of) => ({ ...answers(...of), older });
+      page.row("inbox-list");
+      return own.heights.get("top-end");
+    };
+  assert.deepEqual([under(0), under(3)], [2, 2]);
 });

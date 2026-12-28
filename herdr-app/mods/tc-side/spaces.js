@@ -50,7 +50,7 @@ import { Waits, rowBars } from "./shared/waits.js";
 import { DRAWN, tipOn } from "./shared/tip.js";
 import { BETWEEN, CELL } from "./shared/folded.js";
 import { countsOf } from "./pipeline.js";
-import { HEADING_BOTTOM, ROWS_END, headRoom } from "./parts.js";
+import { HEADING_BOTTOM, headRoom, underRows } from "./parts.js";
 import { rowWeight } from "./shared/names.js";
 import { CHECKOUTS } from "./shared/open-pull.js";
 import { checkoutsIn, placesOf } from "./shared/pull-address.js";
@@ -796,10 +796,12 @@ export class SpaceList {
             : waitsFor(m).bars(`machine-${m ?? "local"}`, () => rowBars(t, { pad: 0, gap: 8, rows: 1 })),
         );
     // The room under the last row of an open list (parts.js). Folded, they're letters with a gap of their own.
-    const ended = (rows) =>
+    const ended = (rows, next = "line") =>
       collapsed
         ? rows
-        : rows.map((row, i) => (i < rows.length - 1 ? row : v_flex().w_full().flex_none().pb(ROWS_END).child(row)));
+        : rows.map((row, i) =>
+            i < rows.length - 1 ? row : v_flex().w_full().flex_none().pb(underRows(next)).child(row),
+          );
     if (!remote.length) {
       // The only one has no other to go to, so it isn't there, folded or not. Counted before Git has said where each is, or the part would come late.
       this.alone = sp.length < 2;
@@ -1062,7 +1064,10 @@ export class SpaceList {
         cell(head),
         ...guidance,
         ...t.motion.spread(under, !folded, () =>
-          ended(mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)]),
+          ended(
+            mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)],
+            m === machineNames.at(-1) ? "line" : "heading",
+          ),
         ),
       ];
       const first = folded ? -1 : mine.findIndex((r) => r.w.active);

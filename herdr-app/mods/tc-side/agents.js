@@ -73,7 +73,7 @@ import { Finished, closePx } from "./finished.js";
 import { Progress } from "./progress.js";
 import {
   HEADING_BOTTOM,
-  ROWS_END,
+  underRows,
   rowsEnd,
   HELD,
   HOLDING,
@@ -2080,12 +2080,14 @@ export class AgentList {
       );
     // Not under the pointer, where rows would move as you press one.
     if (!this.within && !loading() && !this.still?.over.size) this.opensAgain(t, groups, mattersIn);
+    // Under the last group is the line over what comes next, or the sidebar's end.
+    const nextOf = (group) => (group === groups.at(-1) ? "line" : "heading");
     // Only the sidebar's own list has rows that slide.
     const slides = this.views && !this.within ? this.slides : null;
     if (slides) {
       const order = [],
         heads = new Set(),
-        ends = new Set(),
+        ends = new Map(),
         inside = new Map();
       for (const group of groups) {
         const leads = group.id === "leads";
@@ -2099,8 +2101,7 @@ export class AgentList {
         // The room under them comes, goes and slides as one more of them, and how tall it is needs no draw to be known.
         if (leads || isOpen(group)) {
           order.push(endOf(group.id));
-          ends.add(endOf(group.id));
-          slides.tall.set(endOf(group.id), ROWS_END - lookOf(t).apart);
+          ends.set(endOf(group.id), underRows(nextOf(group), lookOf(t).apart));
         }
       }
       const busy = this.pointed || Date.now() - this.scrolled < SCROLLS;
@@ -2117,7 +2118,7 @@ export class AgentList {
           folds.has("agents") ||
           groups.some(({ id }) => folds.has(`rows-${id}`)) ||
           order.some((id) => folds.has(`comes-${id}`));
-      slides.look(order, inside, heads, t.motion.cx, missed || folding || busy, missed);
+      slides.look(order, inside, heads, t.motion.cx, missed || folding || busy, missed, ends);
     }
     const byAddress = new Map(ordered.map((item) => [item.agent.address, item]));
     const was = this.beside;
@@ -2133,7 +2134,7 @@ export class AgentList {
         if (this.within && this.views) {
           // The heading and the gap after a group have fixed heights even if Herdr skips their size reports.
           if (one === id || one === endOf(id)) {
-            this.beside.set(one, one === id ? ROW + HEADING_BOTTOM : ROWS_END - lookOf(t).apart);
+            this.beside.set(one, one === id ? ROW + HEADING_BOTTOM : underRows(nextOf(group), lookOf(t).apart));
             return what;
           }
           this.beside.set(one, was.get(one) ?? 0);
@@ -2185,7 +2186,9 @@ export class AgentList {
       };
       const its = () => [
         ...members.flatMap((item) => rowsOf(item, rowsOf)),
-        ...(this.within && group === groups.at(-1) ? [] : placed(endOf(id), [rowsEnd(id, lookOf(t).apart)], rowsOf)),
+        ...(this.within && group === groups.at(-1)
+          ? []
+          : placed(endOf(id), [rowsEnd(id, nextOf(group), lookOf(t).apart)], rowsOf)),
       ];
       if (id === "leads") return its();
       const all = Boolean(this.within),

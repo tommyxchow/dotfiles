@@ -28,6 +28,7 @@ import { LIT, NO_FILL, foldArrow, lights, shy } from "./shared/motion.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { spoken } from "./shared/titles.js";
 import { SHELLS_ONLY } from "./shared/waiting.js";
+import { sectionLine } from "./shared/gaps.js";
 import { barRoom, scrollBar } from "./shared/scroll-bar.js";
 
 // No such folder yet, or too many watches: look again this often, like the Docs page does.
@@ -42,25 +43,25 @@ export const GAP = 8,
 export const iconFirst = (icon) => div().flex_none().w(INDENT_PX).mr(-GAP).child(icon);
 // A line of a row's words, as tall as an agent's status line.
 export const LINE_PX = 18;
-// The sidebar has two distances, and no section sets one for itself (Tommy, 12/28: "one rule for the whole sidebar"):
+// What's between two things in the sidebar is set here alone, and goes by what's next (Tommy, 12/28: "you're supposed to only have spacing between and
+// not the same one on the outside edges"):
 // - A heading is ROW tall with HEADING_BOTTOM under it, open or folded, so folded ones stand 30 apart, and pressing one never moves it.
-// - The last row of any open one has ROWS_END under it. It's a part of the rows, so it folds away with them.
-// A section's own heading has a line over it besides, with SECTION_END over that and HEADING_TOP under it.
+// - `underRows` is what's under the last row of an open one. Before another heading it parts the two. Before a line, or the sidebar's end, it's no
+//   more than a folded heading has, so the line has the same room over it, from the letters, as under it. It's a part of the rows, so it folds with them.
+// - Two sections have a line between them (`lineOver`), SECTION_END under the one and HEADING_TOP over the other. A row's own room under its letters
+//   and a heading's over its own come to the rest.
 export const HEADING_TOP = 8,
   HEADING_BOTTOM = 2,
-  ROWS_END = 16,
+  SECTION_END = HEADING_TOP - HEADING_BOTTOM,
   LIST_END = HEADING_TOP; // Under the last thing in the sidebar.
-// `had` is what the last row has under it already, where rows stand a pixel apart.
-export const rowsEnd = (id, had = 0) =>
-  div()
-    .id(`rows-end-${id}`)
-    .h(ROWS_END - had)
-    .flex_none();
+// `next` is "heading", "line", or null at the end of a card, whose own room is under it. `had` is what the last row has under it already, where rows stand a pixel apart.
+export const underRows = (next, had = 0) => (next ? (next === "heading" ? 16 : HEADING_BOTTOM) - had : 0);
+export const rowsEnd = (id, next, had) => div().id(`rows-end-${id}`).h(underRows(next, had)).flex_none();
+// As tall as the line is, among the rows, whose list starts 8px in.
+export const lineOver = (id, t) =>
+  div().id(`rule-${id}`).relative().flex_none().h(1).mx(-8).mt(SECTION_END).child(sectionLine(t));
 // Over the first heading of all, after the part's own pixel: its words are on one line with those in the strip over the pane beside it, by the letters.
 export const FIRST_TOP = (PANE_STRIP - ROW) / 2;
-// Over the line that parts two sections. From the letters over it to the line is as far as from there to the next heading's, since a row has as much
-// room under its words as a heading has over its own, and some more (Tommy, 12/25: "make sure we're all even").
-export const SECTION_END = 6;
 export const DOCS_ICONS = "mods/tc-docs";
 
 export const userHome = () => home().replace(/\\/g, "/");

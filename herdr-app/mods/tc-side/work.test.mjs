@@ -2336,7 +2336,7 @@ const placeIn = (one, total, agents) => {
   return { town: townTall(root), rows: side.sections.fits?.activity };
 };
 const { TOP } = await loadMod("tc-side/top-heading.js"),
-  { ROWS_END } = await loadMod("tc-side/parts.js"),
+  ROWS_END = (await loadMod("tc-side/parts.js")).underRows("line"),
   { HORIZON } = await loadMod("tc-side/town-strip.js"),
   { airIn, skyTall } = await loadMod("tc-side/town-sky.js");
 const busyDay = () => {

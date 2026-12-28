@@ -1416,7 +1416,7 @@ export default class SheetSide extends View {
                             // its 28px, so the first line centers where that header's text would, wrapped or not.
                             .children(
                               this.motion.folded("agents", !folded, () =>
-                                empty && !loading() ? [noAgents(t), rowsEnd("agents")] : rows,
+                                empty && !loading() ? [noAgents(t), rowsEnd("agents", "line")] : rows,
                               ),
                             )
                             .map(
