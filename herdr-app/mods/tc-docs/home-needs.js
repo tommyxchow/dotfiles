@@ -32,7 +32,6 @@ import { tell, told, toldKept } from "./shared/tell.js";
 import { CHECK, HIDDEN, LINE, LINE_PAD, WORDS, awayButton, goTo, onHeadline } from "./home-parts.js";
 import { ASK, ASK_MARK, ASK_WORDS, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, REACH, SMALL } from "./home-style.js";
 import { opensIt } from "./home-cloud.js";
-import { todayLink } from "./home-numbers.js";
 import { questionsIn } from "./questions.js";
 import { DOC_LIST, NEEDS_DOCS, isDealtWith } from "./shared/docs-page.js";
 import { capital, flat, named, shownLetter } from "./shared/decision.js";
@@ -887,8 +886,6 @@ export function needs(t, view, cx) {
     lined = rest.keep("stands", Boolean(stands), room);
   const under = rest.keep("under", cards.length ? null : said.clear ? "cheer" : said.older ? "older" : null);
   const cheer = under === "cheer" && said.clear ? view.cheer() : null;
-  // What of the row the headline and its line leave, for the way to Today where no side column begins beside it.
-  const free = left - (beside && stands ? (can ? leavePx(can, LEAD) : Math.ceil(textPx(stands, LEAD))) : -HEAD_GAP);
   const line =
     (beside ? stands : lined) &&
     (can
@@ -956,10 +953,7 @@ export function needs(t, view, cx) {
                 .when(Boolean(said.lead), (e) => e.child(div().flex_none().child(said.lead)))
                 .child(div().min_w(0).child(said.says)),
             )
-            .when(beside && Boolean(line), (e) => e.child(onHeadline(line, headline)))
-            .children(
-              [needs && !view.at.two && todayLink(t, free)].filter(Boolean).map((el) => onHeadline(el, headline, TEXT)),
-            ),
+            .when(beside && Boolean(line), (e) => e.child(onHeadline(line, headline))),
         )
         .when(!beside && Boolean(line), (e) => e.child(line))
         .children(

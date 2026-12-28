@@ -91,6 +91,49 @@ async function bar({ docs, cx }) {
   return () => row.draw(row.motion.on(theme(), cx), { pane: "p2", tab: docs.at }, docs.bar(), cx);
 }
 
+test("Home gets what the page is headed with, and what happened while you were away until you've read it", async () => {
+  const front = {
+      stories: [],
+      went: [],
+      working: [],
+      says: { title: "Every invoice exports now.", rest: "" },
+      wrote: {},
+    },
+    page = (words, more = {}) => ({
+      ...FILES,
+      "today/plan.md": withFront(`${today()}${words}`, { ...front, ...more }),
+    }),
+    lineOf = async (files) => (await open({ files })).docs.dayLine();
+  assert.deepEqual(await lineOf(page("")), { title: "Every invoice exports now", name: null });
+  const p = await open({ files: page("\n## While you were away\n\n- Tax is ready.\n") });
+  assert.deepEqual(p.docs.dayLine(), { title: "Tax is ready", name: "While you were away" });
+  const long = `Tax is ready ${"and so is the rest ".repeat(8)}of it`;
+  assert.deepEqual(await lineOf(page(`\n## While you were away\n\n- ${long}\n`)), {
+    title: long,
+    name: "While you were away",
+  });
+  p.docs.show(TODAY, p.cx);
+  p.draw();
+  const now = Date.now;
+  Date.now = () => now() + 60 * 60_000;
+  try {
+    assert.deepEqual(p.docs.dayLine(), { title: "Every invoice exports now", name: null });
+  } finally {
+    Date.now = now;
+  }
+  const story = { id: "a", title: "An order says when it left", says: "", at: 1 };
+  assert.deepEqual(await lineOf(page("", { says: null, stories: [story], went: [story] })), {
+    title: story.title,
+    name: "The biggest so far",
+  });
+  assert.equal(await lineOf(page("", { says: null })), null, "a count is Home's own already");
+  assert.equal(await lineOf(FILES), null, "written by an older version");
+  const last = p.docs.dayLine(),
+    next = await openDocs(p.cx);
+  next.docs = null;
+  assert.deepEqual(next.dayLine(), last, "the last one until the docs are read, so nothing moves");
+});
+
 test("Today opens from its own button with or without an old pin, outside the list and draggable tabs", async () => {
   for (const pins of [[], [TODAY]]) {
     const p = await open(),

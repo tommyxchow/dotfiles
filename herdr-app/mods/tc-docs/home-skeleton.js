@@ -4,11 +4,11 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { settings } from "herdr";
-import { ROW, TEXT, lookOf } from "./shared/look.js";
+import { ROW, TEXT, lookOf, typeSize } from "./shared/look.js";
 import { ROWS, Wait, bar, block, fainter } from "./shared/skeleton.js";
 import { boardBars } from "./home-board.js";
 import { LINE_PAD, WORDS, heading, rows, section } from "./home-parts.js";
-import { ASK, DAY, LEAD, SECTION, SECTION_SHORT } from "./home-style.js";
+import { ASK, DAY, HEAD_LINE, LEAD, SECTION, SECTION_SHORT } from "./home-style.js";
 
 const MARK = 14,
   KEPT = "home.shapes",
@@ -123,31 +123,35 @@ const headed = (t, { px, rows: [top] }) => {
     );
 };
 
-// The day (home-numbers.js): the line its squares stand on, and a bar for each part of its numbers, or one for what it says with none of them.
-const theDay = (t, { rows: its = [] }) =>
-  its[0]?.day
-    ? v_flex()
-        .child(
-          div()
-            .relative()
-            .h(DAY.tall + DAY.axis)
-            .mt(-DAY.closer)
-            .child(div().absolute().left(0).right(0).top(DAY.line).h(1).bg(lookOf(t).rule)),
-        )
-        .child(
-          h_flex()
-            .pt(DAY.over)
-            .items_start()
-            .children(
-              its.map(({ lines: [first, second] }, i) =>
-                fainter(v_flex(), i)
-                  .flex_1()
-                  .child(second ? bar(t, first, DAY.figure, DAY.number) : bar(t, first, TEXT, WORDS))
-                  .children(second ? [bar(t, second, TEXT, WORDS)] : []),
-              ),
-            ),
-        )
-    : listOf(LINE_PAD)(t, { rows: its });
+// The day (home-numbers.js): two for its headline, the line its squares stand on, and a bar for each part of its numbers, or one for what it says with none of them.
+const theDay = (t, { rows: its = [] }) => {
+  const [first] = its;
+  if (!first?.day && !first?.head) return listOf(LINE_PAD)(t, { rows: its });
+  const headline = () =>
+      v_flex()
+        .mt(-6)
+        .mb(22)
+        .children([200, 130].map((wide) => bar(t, wide, typeSize.intro, HEAD_LINE))),
+    chart = () =>
+      div()
+        .relative()
+        .h(DAY.tall + DAY.axis)
+        .mt(-DAY.closer)
+        .child(div().absolute().left(0).right(0).top(DAY.line).h(1).bg(lookOf(t).rule)),
+    numbers = () =>
+      h_flex()
+        .pt(DAY.over)
+        .items_start()
+        .children(
+          its.map(({ lines: [first, second] }, i) =>
+            fainter(v_flex(), i)
+              .flex_1()
+              .child(second ? bar(t, first, DAY.figure, DAY.number) : bar(t, first, TEXT, WORDS))
+              .children(second ? [bar(t, second, TEXT, WORDS)] : []),
+          ),
+        );
+  return v_flex().children([...(first.head ? [headline()] : []), ...(first.day ? [chart(), numbers()] : [])]);
+};
 
 // By the name of the part's function: what it's headed and what stands for its rows. All but what needs you come out of the log.
 const LATE = {

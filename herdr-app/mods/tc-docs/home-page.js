@@ -24,7 +24,7 @@ import { homeOf } from "./home-cloud.js";
 import { background, cloudRows, ended, finished, hqRow, liveNames } from "./agents-extra.js";
 import { stepOf } from "./home-hq.js";
 import { landedOf } from "./asked-landed.js";
-import { today } from "./home-numbers.js";
+import { dayLine, today } from "./home-numbers.js";
 import { HomeData } from "./home-facts.js";
 import { Looks } from "./home-looks.js";
 import { Pictures } from "./home-pictures.js";
@@ -103,11 +103,12 @@ export const HOME = "home",
 // Home's sections, in order. Each is drawn with (theme, view, cx) and is null with nothing to show, but for the lists (`isList`). `main` is
 // the wide column and `side` the one beside it, whose room it takes while that has none. On a narrower page that one comes after it, as two halves while both fit. One a copy of
 // this repo hides is left out. Each says something no other place does: what's told elsewhere is a page away and not here too.
-const kept = (parts) => parts.filter((part) => !CUSTOM.hide.home.includes(part.name));
+const kept = (parts) => parts.filter((part) => !CUSTOM.hide.home.includes((part === dayLine ? today : part).name)); // That line is what a narrow page has of Today.
 export const SECTIONS = {
   main: kept([
     needs,
     wrong, // Here with something broken only, so it isn't missed under the rest.
+    dayLine, // On a page with no side column.
     // Then what's going on, and what's left over.
     agents, // As tall every day, so it's over the requests, which grow.
     asked,
@@ -910,6 +911,7 @@ export class HomePage {
   // `id` is its view's name. One out of the activity log has a skeleton over it until that's read.
   part(t, view, part, cx, id = part.name) {
     if (part === today && !view.at.two && !view.log.ready) return null;
+    if (part === dayLine && view.at.two) return null; // Or a draw that ran out of time leaves a box for it.
     // One that's old from being away has its turn however late, as its view draws again anyway, and would draw what was true before.
     if (!this.round.has(id, view.motion) && !(this.views.isOld(this.viewId(id)) && this.round.skips !== id))
       return this.asItWas(t, view, part, id);
@@ -1305,7 +1307,7 @@ export class HomePage {
   }
 
   // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, docs, show(id), actionOn(path), follow(link) }, where `top` is
-  // how far under the bar a page starts and `docs` every doc, or null until they've been read, `cheer()` the line under an all clear, and `looking` whether the page is on screen in the window in front.
+  // how far under the bar a page starts and `docs` every doc, or null until they've been read, `cheer()` the line under an all clear, `dayLine` what the doc called Today is headed with, and `looking` whether the page is on screen in the window in front.
   draw(t, id, page, cx) {
     const { aim } = this.list;
     if (id === HOME && aim && !aim.seen && (!aim.visible || aim.visible())) {
@@ -1329,7 +1331,21 @@ export class HomePage {
   whole(
     t,
     id,
-    { width, height, top, motion, docs, show, actionOn, follow, menu, cheer, looking = false, anchor = null },
+    {
+      width,
+      height,
+      top,
+      motion,
+      docs,
+      show,
+      actionOn,
+      follow,
+      menu,
+      cheer,
+      dayLine = null,
+      looking = false,
+      anchor = null,
+    },
     cx,
   ) {
     const lap = laps("tc-docs");
@@ -1470,6 +1486,7 @@ export class HomePage {
       follow,
       menu,
       cheer,
+      dayLine,
       looked: this.looked,
       lists: (...its) => this.skeleton.lists(...its),
       dates: this.dates,

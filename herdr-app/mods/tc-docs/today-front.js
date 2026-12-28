@@ -104,7 +104,7 @@ export function headOf(front, phase) {
     under = (...some) => [...some, slept && `${slept}.`].filter(Boolean),
     story = lead && { title: told.title, under: under(told.rest, lead.says), of: lead.id };
   if (story && slept && night.stories?.some(({ id }) => id === lead.id)) return story;
-  if (own) return { title: own.title, under: under(own.rest, front.says.rest) };
+  if (own) return { title: own.title, under: under(own.rest, front.says.rest), isOwn: true };
   if (story) return story;
   if (live)
     return {
@@ -148,6 +148,17 @@ function headOfAway({ says, link }) {
   return its
     ? { title: its.title, under: [its.rest, rest].filter(Boolean), link }
     : { title: AWAY, under: [says], link };
+}
+
+// The day in one line for another page, { title, name }: what the page is headed with, where that's something that happened and not a count. `isBack` is
+// whether what happened while you were away still leads there, and then `name` says so and `title` is its first line, whole where it has no headline.
+const BIGGEST = "The biggest so far"; // Of what went live, so it isn't taken for all the day came to.
+export function lineOf({ front, body }, phase, isBack) {
+  if (!front) return null;
+  const [first] = isBack ? linesUnder(body, AWAY) : [],
+    head = first ? headOfAway(first) : headOf(front, phase);
+  if (first) return { title: head.title === AWAY ? first.says : head.title, name: AWAY };
+  return head.isOwn ? { title: head.title, name: null } : head.of ? { title: head.title, name: BIGGEST } : null;
 }
 
 export class TodayFront {

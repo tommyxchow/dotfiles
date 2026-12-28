@@ -71,7 +71,10 @@ test("the names it can hide are the ones the sidebar and Home have", async () =>
           .map((part) => part.name),
       ),
     ];
-  assert.deepEqual(HIDES.home.toSorted(), names.filter((name) => !["needs", "agents"].includes(name)).sort());
+  assert.deepEqual(
+    HIDES.home.toSorted(),
+    names.filter((name) => !["needs", "agents", "dayLine"].includes(name)).sort(),
+  ); // The last goes with "today".
 });
 
 test("a section Home hides is in none of its layouts", async () => {
@@ -81,6 +84,13 @@ test("a section Home hides is in none of its layouts", async () => {
       .map((part) => part.name);
     assert.ok(!names.includes("usage") && !names.includes("asked") && names.includes("commits"));
   });
+  await withCustom({ hide: { sidebar: [], home: ["today"] } }, "tc-docs/home-page.js", ({ SECTIONS }) =>
+    assert.ok(
+      !Object.values(SECTIONS)
+        .flat(2)
+        .some(({ name }) => ["today", "dayLine"].includes(name)),
+    ),
+  );
 });
 
 test("a panel gets a block of its own over or under the sidebar's lists", () => {
