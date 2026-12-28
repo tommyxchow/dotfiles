@@ -1117,9 +1117,12 @@ export class Inbox {
   }
   // Those with a row of their own now: the question's own, which still shows its check or is open to be changed, comes first.
   pickRows(shown) {
-    const asks = [...shown.flatMap((group) => group.asks), ...this.leaves.map(({ ask }) => ask).filter(Boolean)];
-    return this.picks.shown.filter(({ row }) => {
+    const project = projectShown(),
+      asks = [...shown.flatMap((group) => group.asks), ...this.leaves.map(({ ask }) => ask).filter(Boolean)];
+    return this.picks.shown.filter(({ row, path }) => {
       const one = this.picks.of(row);
+      // The session that asked, as when you reopen it, even when another session took on the work.
+      if (project && !isHere(this.owner(path, one?.by).project, project)) return false;
       return !asks.some((ask) => one && isAsk(one, ask) && !isAnothers(one, ask));
     });
   }
@@ -2379,9 +2382,15 @@ export class Inbox {
                     .map((request) => ({ key: requestKey(request), request })),
                   ...comments.map((talk) => ({ key: talkOf(talk), talk })),
                   ...docs.map((doc) => ({ key: `doc ${doc.path}`, doc })),
-                  // What you picked, while its work runs, in the place of which one opens to be changed.
+                  // A pick opened to be changed takes the place of its quiet row.
                   ...are(null).filter(({ group }) => group.again),
-                  ...this.pickItems.map((item) => ({ ...item, rests: "pick" })),
+                ],
+                place,
+              ),
+              // pickRows filtered these before grouping. A line of several has no project of its own.
+              ...this.pickItems.map((item) => ({ ...item, rests: "pick" })),
+              ...here(
+                [
                   // What waits on nobody, under a line of its own.
                   ...are("aside"),
                   ...(this.isOut("aside", this.asides) ? later : []).map((request) => ({

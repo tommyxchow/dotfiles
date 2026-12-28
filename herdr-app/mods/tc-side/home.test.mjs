@@ -3180,6 +3180,67 @@ const decided = (more = {}, over = "") => ({
   SINCE = { "tc.side.picks": { from: Date.now() - 3600_000, its: {} } },
   NAV = () => worker("nav", { status: "working" });
 
+test("the Inbox keeps a pick in the project that asked, even when HQ took the answer", async () => {
+  const { at, inbox } = await requested([{ ...decided({ who: "nav" }), by: "hq" }], {
+    workers: [NAV()],
+    shared: {
+      ...SINCE,
+      "tc.projects": { active: ["app", "billing"], of: { nav: "app" }, names: { nav: "app" } },
+      "tc.projects.only": "app",
+    },
+  });
+  assert.ok(at("pick-#41"));
+  assert.equal(inbox.answers().open, 0);
+  host.state.shared["tc.projects.only"] = "billing";
+  at("inbox-list");
+  inbox.moves.folds.clear(); // Let the old row finish closing.
+  assert.equal(at("pick-#41"), null);
+});
+
+test("the Inbox groups only this project's picks and keeps every waiting answer and draft across switches", async () => {
+  const names = { nav: "app", dates: "billing" },
+    { at, click, inbox } = await requested(
+      ["nav", "dates", "nav", "other"].map((by, i) => ({
+        ...decided({ id: String(41 + i), key: `board-${41 + i}`, title: `Question ${41 + i}` }),
+        by,
+      })),
+      {
+        workers: ["nav", "dates", "other"].map((name) => worker(name, { status: "working" })),
+        board:
+          "## Needs you\n- 10. dates: which date? (a, pick: today / b: none)\n- 11. nav: which menu? (a, pick: sections / b: list)\n",
+        shared: {
+          ...SINCE,
+          "tc.projects": { active: ["app", "billing"], of: names, names, bare: ["Everyday"] },
+          "tc.projects.only": "app",
+        },
+      },
+    ),
+    { answering } = inbox,
+    menu = () => inbox.answers().waiting.find(({ id }) => id === "11"),
+    card = (project) => {
+      host.state.shared["tc.projects.only"] = project;
+      const drawn = { children: inbox.rows(theme(), 362, true) };
+      return [41, 42, 43, 44].filter((id) => find(drawn, `pick-#${id}`));
+    };
+  answering.note(menu(), KEPT);
+  assert.equal(text(at("picks-on")), "2 picks being worked on");
+  assert.equal(text(at("inbox-elsewhere")), "1 more in billing");
+  assert.deepEqual(card("billing"), [42], "a single pick needs no heading to open");
+  assert.deepEqual(card("app"), []);
+  click("picks-on");
+  assert.deepEqual(card("app"), [41, 43]);
+  assert.deepEqual(card("billing"), [42]);
+  assert.deepEqual(card("Projects"), [41, 42, 43]);
+  assert.deepEqual(card("Everyday"), [44]);
+  assert.deepEqual(card(null), [41, 42, 43, 44]);
+  assert.equal(inbox.answers().open, 2);
+  assert.equal(answering.answer(menu()).note, KEPT);
+  assert.deepEqual(
+    inbox.answers().groups.flatMap((group) => answering.waiting(group).map((ask) => ask.id)),
+    ["11"],
+  );
+});
+
 test("what you picked keeps a quiet row while its session works, with where its request stands, and needs nobody", async (t) => {
   const pass = minutes(t);
   const { side, cx, at } = await requested([decided()], { shared: SINCE, workers: [NAV()] }),
