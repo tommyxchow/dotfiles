@@ -10,7 +10,7 @@ import { PathBuilder, div } from "gpui-kit";
 import { checking } from "herdr";
 import { down } from "./shared/shapes.js";
 import {
-  CITY,
+  FAR_FOOT,
   FIRS_TO,
   FOG_FOOT,
   FOG_TO,
@@ -29,6 +29,17 @@ import {
   groundAt,
   waves,
 } from "./town-bay.js";
+import {
+  BEACONS,
+  BRIDGE,
+  LIGHTS as CITY_LIGHTS,
+  ISLAND,
+  WALLS,
+  WINDOWS,
+  cityOf,
+  cityTop,
+  lightsOnWater,
+} from "./town-city.js";
 import { STARS, isLive, livelierAt, livesIn } from "./town-alive.js";
 import { STEP } from "./town-moves.js";
 import { isCalmer, lightAt } from "./shared/sky.js";
@@ -84,6 +95,9 @@ const known = (top, from, to) => {
   return (x) => at[Math.round(x) - from] ?? top(x);
 };
 // A narrow place has the land this much further to the left, or the sea would be out of sight.
+// And the house and its fir further in, or its edge would cut them off.
+export const homeIn = (wide) => Math.max(0, HOUSE_IN - (wide / 2 + HOUSE));
+const HOUSE_IN = 14;
 export const asideIn = (wide) => Math.max(0, Math.round(SEEN_TO - wide / 2));
 
 // Cells of one color, each only once, however much of what's put there overlaps: Herdr leaves out what a path covers twice.
@@ -158,18 +172,26 @@ function oaks(list, body, light, trunk) {
 // The oaks there are: those that are always there (OAKS), and one more for each thing that shipped, each day's in the same places, so one more
 // moves none of the others.
 export const oaksFor = (shipped, wide) => {
-  const half = wide / 2 - 4;
+  const half = wide / 2 - 4,
+    home = homeIn(wide) + (HOUSE + TREE) / 2;
   return [
     ...OAKS,
     ...Array.from({ length: Math.min(MOST_OAKS, shipped) }, (_, i) => {
       const land = i % 3 === 1 ? "domes" : "front",
-        at = Math.round((((i * 0.618 + 0.31) % 1) * 2 - 1) * half),
-        near = at - (HOUSE + TREE) / 2, // None stands by the house and its fir.
-        x = Math.abs(near) > 20 ? at : at + (near < 0 && at - 21 > -half ? -21 : near < 0 ? 42 : 21);
-      return { land, x, size: (land === "front" ? 1.7 : 1.2) + chance(i, 31) * 0.8, seed: i + 50 };
+        // Where the sea begins, and on the near hill none stands by the house and its fir.
+        to = Math.min(half, SHORE[land] - asideIn(wide)),
+        [left, right] = land === "front" ? [Math.max(-half, home - 20), Math.min(to, home + 20)] : [to, to],
+        on = ((i * 0.618 + 0.88) % 1) * (left + half + to - right) - half;
+      return {
+        land,
+        x: Math.round(on < left ? on : on + right - left),
+        size: (land === "front" ? 1.7 : 1.2) + chance(i, 31) * 0.8,
+        seed: i + 60,
+      };
     }),
   ];
 };
+const SHORE = { front: 58, domes: 46 };
 
 const lightIn = (now) => {
   const { was, next, part } = lightAt(now);
@@ -189,6 +211,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     from = -Math.ceil(wide / 2),
     to = -from,
     aside = asideIn(wide),
+    [house, tree] = [HOUSE, TREE].map((x) => x + homeIn(wide)),
     [far, ridge, domes, hills] = ["far", "ridge", "domes", "front"].map((name) =>
       known((x) => LAND[name](x + aside), from - 4, to + 4),
     ),
@@ -235,11 +258,13 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     back.push({ fill: [middle, end], line: band(from, to, bends, SEA) });
   }
   yield;
+  const moon = ORBS.night && { x: ORBS.night[0] - aside, y: ORBS.night[1], size: ORBS.night[2] };
   if (hour === "night")
     one(back, clear(STAR, 0.55 * own), (its) => {
       for (let i = 0; i < 26; i++) {
         const x = from + chance(i, 5) * (to - from),
           y = HIGH * (0.64 + (dark || round ? 0.26 : 0.18) * chance(i, 6));
+        if (Math.hypot(x - moon.x, y - moon.y) < 2.4 * moon.size || y < SEA + cityTop(x + aside) + 2) continue;
         stars.push({ x: Math.round(x), y: Math.round(y), nth: i, seed: i });
         if (isAlive && STARS.has(i)) continue;
         if (!round || x > from + 96 || y < HIGH - 24) its.put(x, y); // A card has its count there.
@@ -261,7 +286,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
       });
   }
   yield;
-  back.push({ fill: light.sea.map(calm), line: outline(SEA_FROM - aside, to, () => SEA) });
+  back.push({ fill: light.sea.map(calm), line: outline(Math.max(from, SEA_FROM - aside), to, () => SEA) });
   yield;
   one(back, clear(calm(light.fog), 0.3), (its) => {
     for (let i = 0; i < 40; i++)
@@ -274,51 +299,51 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
   yield;
   // A thin line of light where the sky meets it.
   one(back, clear(calm(light.rim), light.rims[1]), (its) => its.put(SEA_FROM - aside, SEA - 1, to + aside - SEA_FROM));
-  // The city stands in the haze over there, a little darker than the sky it's in front of, and at night with a light here and there and all
-  // of them in the air over it.
-  if (hour === "night")
-    glow(back, 88 - aside, SEA, CITY.lights.slice(0, 7), [
-      [16, 8, 0.045 * own],
-      [10, 5, 0.07 * own],
-    ]);
-  one(
-    back,
-    mix(
-      mix(beyond, seen("#4a6a5c", 0.4, false), 0.5 + 0.35 * light.over),
-      mix(end, zenith, 0.8),
-      hour === "night" ? own : 0,
-    ),
-    (its) => {
-      for (const [x, wide, high] of [...CITY.hill, ...CITY.towers]) its.put(x - aside, SEA, wide, high);
-      const { x, over, rows } = CITY.mast;
-      for (const [i, row] of rows.toReversed().entries())
-        for (const { index } of row.matchAll(/#/g)) its.put(x + index - aside, SEA + over + i);
-    },
-  );
-  yield;
-  const masts = [0, 4].map((on) => ({
-    x: CITY.mast.x + on - aside,
-    y: SEA + CITY.mast.over + CITY.mast.rows.length - 1,
-  }));
-  if (hour === "night") {
-    // On the water under each tower, in short dashes that get wider apart and fade toward here.
-    for (const [part, from, to, least] of [
-      [0.34, 2, 6, 0.35],
-      [0.22, 6, 11, 0.5],
-      [0.12, 11, 17, 0.6],
-    ])
-      one(back, clear(CITY.lights, part * own), (its) => {
-        for (const [x, wide, high] of CITY.towers)
-          for (let down = from; down < Math.min(to, 3 + 1.7 * high); down += 2)
-            if (chance(x, down + 40) > least)
-              its.put(
-                x - aside + Math.round(chance(down, x) * 2 - 1),
-                SEA - down,
-                wide + Math.round(chance(down, x + 1)),
-              );
-      });
-    if (!isAlive) one(back, CITY.red, (its) => masts.forEach(({ x, y }) => its.put(x, y)));
+  // The city stands in the haze over there. In a low sun behind it it's dark, with its first lights on.
+  const behindIt = mix(beyond, zenith, 0.3),
+    wall = (color, isLit, isFurther = false) =>
+      mix(mix(seen(color, 0.32, isLit), behindIt, isFurther ? 0.5 : 0.14), mix(zenith, INK, 0.2), 0.55 * light.over);
+  for (const { fill, cells } of cityOf({
+    wall,
+    lamps,
+    side: light.shades[0] > light.shades[1] ? -1 : 1,
+    fog: calm(light.fog),
+  })) {
+    one(back, fill, (its) => {
+      for (const { x, up, wide = 1 } of cells) its.put(x - aside, SEA + up, wide);
+    });
+    yield;
   }
+  const masts = BEACONS.map(({ x, up, turned }) => ({ x: x - aside, y: SEA + up, turned }));
+  if (lamps > 0.05)
+    for (const { fill, cells } of lightsOnWater(lamps)) {
+      one(back, fill, (its) => {
+        for (const { x, down, wide } of cells) its.put(x - aside, SEA - down, wide);
+      });
+      yield;
+    }
+  for (const [name, cells] of Map.groupBy(ISLAND, ({ wall }) => wall))
+    one(back, mix(seen(WALLS[name], 0.24, light.over < 0.5), mix(zenith, INK, 0.2), 0.3 * light.over), (its) => {
+      for (const { x, down } of cells) its.put(x - aside, SEA - down);
+    });
+  if (lamps > 0.05)
+    one(back, clear(CITY_LIGHTS.white, lamps), (its) => its.put(ISLAND[0].x - aside, SEA - ISLAND[0].down));
+  if (hour === "night")
+    // The moon's own way over it.
+    for (const [part, first, last] of [
+      [0.34, 3, 9],
+      [0.24, 9, 18],
+      [0.15, 18, 28],
+    ])
+      one(back, clear(ORBS.night[3], part * own), (its) => {
+        for (let down = first; down < last; down++) {
+          const half = 1.5 + down / 6;
+          if (chance(down, 51) > 0.3)
+            its.put(moon.x - half + chance(down, 52) * half, SEA - down, 1 + Math.round(chance(down, 53) * half));
+        }
+      });
+  if (hour === "night" && !isAlive)
+    one(back, `${CITY_LIGHTS.red}90`, (its) => masts.forEach(({ x, y }) => its.put(x, y)));
   // The thin line of light along `top`, where that faces it.
   const edge = (into, top, part = 1) => {
     const facing = Map.groupBy([0, 1, 2], (side) => light.rims[side]);
@@ -333,11 +358,11 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
   };
   const landAt = back.length;
   yield;
-  land(back, far, seen("#4a6a5c", 0.62, false));
+  land(back, far, seen("#4a6a5c", 0.62, false), FAR_FOOT);
   yield;
   if (light.rims[1] !== light.rims[0] || light.rims[1] !== light.rims[2]) edge(back, far, 0.55);
   yield;
-  back.push({ fill: seen("#35523f", 0.36, false), line: outline(from, to, ridge) });
+  back.push({ fill: seen("#35523f", 0.36, false), line: outline(from, to, (x) => Math.max(0, ridge(x))) });
   yield;
   one(back, seen("#35523f", 0.36, false), (its) => {
     // Firs along it, as far as it's a ridge, with a bare stretch now and then.
@@ -444,7 +469,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
         .map(({ x, size, seed }) => {
           const edge = Math.round(top(x)),
             isFront = name === "front",
-            y = edge - (isFront && byRoad(x + aside) ? 5 : 2) - Math.floor(chance(seed, 4) * (isFront ? 5 : 8));
+            y = edge - (isFront && byRoad(x + aside) ? 5 : 2) - Math.floor(chance(seed, 4) * (isFront ? 7 : 8));
           return [x, Math.max(y, isFront ? Math.round(ground(x)) : (behind.get(x) ?? 0) + 1), size, seed];
         });
     shadows(
@@ -452,8 +477,8 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
         ...theirs.map(([x, y, size]) => [x, y, 3 * size]),
         ...(name === "front"
           ? [
-              [HOUSE + (light.casts > 0 ? 7 : 0), Math.round(top(HOUSE)) - 2, 5],
-              ...(isTree(now) ? [[TREE, Math.round(top(TREE)) - 2, 11]] : []),
+              [house + (light.casts > 0 ? 7 : 0), Math.round(top(house)) - 2, 5],
+              ...(isTree(now) ? [[tree, Math.round(top(tree)) - 2, 11]] : []),
             ]
           : []),
       ],
@@ -471,7 +496,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     if (name === "front")
       leaves.push(
         ...bright.runs
-          .filter(({ x, y, wide }) => wide > 2 && y > ground(x) + 1 && (x + wide < HOUSE - 2 || x > TREE + 6))
+          .filter(({ x, y, wide }) => wide > 2 && y > ground(x) + 1 && (x + wide < house - 2 || x > tree + 6))
           .map(({ x, y, wide }) => ({ x, y, wide: Math.min(4, wide - 1) })),
       );
     if (name !== "domes") continue;
@@ -485,19 +510,19 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     roadAt = front.length;
   }
 
-  const at = Math.round(hills(HOUSE)) - 3;
+  const at = Math.round(hills(house)) - 3;
   yield;
-  one(front, seen("#d8cdb8", 0.05), (its) => its.put(HOUSE, at, 8, 5));
+  one(front, seen("#d8cdb8", 0.05), (its) => its.put(house, at, 8, 5));
   yield;
   one(front, seen("#8a4b3a", 0.05), (its) =>
     its
-      .put(HOUSE - 1, at + 5, 10)
-      .put(HOUSE, at + 6, 8)
-      .put(HOUSE + 2, at + 7, 4),
+      .put(house - 1, at + 5, 10)
+      .put(house, at + 6, 8)
+      .put(house + 2, at + 7, 4),
   );
   yield;
   one(front, mix(seen("#4b6070", 0, false), "#ffd38a", Math.min(1, 2 * lamps)), (its) =>
-    its.put(HOUSE + 5, at + 2, 2, 2),
+    its.put(house + 5, at + 2, 2, 2),
   );
   yield;
   // What falls out of it, on the wall and down the grass.
@@ -527,31 +552,31 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
       ],
     ]))
       one(front, clear("#ffc878", part * lamps), (its) => {
-        for (const [x, y, wide] of rows) its.put(HOUSE + x, at + y, wide);
+        for (const [x, y, wide] of rows) its.put(house + x, at + y, wide);
       });
   // From the first of December until the sixth of January one fir beside it is lit.
   yield;
   if (isTree(now)) {
-    const foot = Math.round(hills(TREE)) - 3,
+    const foot = Math.round(hills(tree)) - 3,
       high = 13,
       half = (row) => Math.max(0, Math.round((high - row) * 0.36 - (row % 3) * 0.5));
     if (lamps)
-      glow(front, TREE, foot + 3, "#ffc878", [
+      glow(front, tree, foot + 3, "#ffc878", [
         [11, 8, 0.05],
         [7, 5, 0.075],
       ]);
     one(front, seen("#2f5a3c", 0, false), (its) => {
-      for (let row = 0; row < high; row++) its.put(TREE - half(row), foot + row, 2 * half(row) + 1);
+      for (let row = 0; row < high; row++) its.put(tree - half(row), foot + row, 2 * half(row) + 1);
     });
     for (const [nth, color] of LIGHTS.entries())
       one(front, color, (its) => {
         for (let row = 1 + nth; row < high - 1; row += 3) {
-          const x = TREE - half(row) + Math.floor(chance(row, nth) * (2 * half(row) + 1));
+          const x = tree - half(row) + Math.floor(chance(row, nth) * (2 * half(row) + 1));
           // One that goes on and off by itself isn't drawn here, or it'd be there under its own light.
           if (chance(row, nth + 5) > 0.4) lights.push({ x, y: foot + row, color });
           if (!isAlive || chance(row, nth + 5) <= 0.4) its.put(x, foot + row);
         }
-        if (!nth) its.put(TREE - 1, foot + high, 3).put(TREE, foot + high - 1, 1, 3);
+        if (!nth) its.put(tree - 1, foot + high, 3).put(tree, foot + high - 1, 1, 3);
       });
     // Once it's dark each still glows a little while it's off.
     if (isAlive && lamps)
@@ -610,24 +635,21 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     ),
   }));
   yield;
-  // Each window over there that no hill hides. They go on and off by themselves, so they're drawn with the cars.
-  const windows = new Map();
+  // Whether a cell is in sight past the land. The headland's foot is at the water's far side, with more water before it.
+  const isOut = (x, y) =>
+    y >= Math.round(Math.max(ridge(x), domes(x), hills(x), ground(x))) && !(y >= FAR_FOOT && y < Math.round(far(x)));
+  // Each window over there that goes on and off by itself and that no hill hides. They're drawn with the cars.
+  const windows = [];
   if (hour === "night")
-    for (const [x, wide, high] of CITY.towers)
-      for (let i = 0; i < wide; i++)
-        for (let up = 0; up < high - 1 || up < 1; up++) {
-          const [at, y] = [x + i - aside, SEA + up];
-          if (at >= from && at < to && y >= Math.round(Math.max(far(at), ridge(at), domes(at), hills(at))))
-            windows.set(`${at} ${y}`, { x: at, y, seed: 100 * (x + i) + up });
-        }
+    for (const { x, up, seed, tone } of WINDOWS) {
+      const [at, y] = [x - aside, SEA + up];
+      if (at >= from && at < to && isOut(at, y)) windows.push({ x: at, y, seed, tone });
+    }
   yield;
   // What's alive has to be in sight: over all the land, and behind nothing that stands on it.
   const open = (spots) => {
     const seen = spots.filter(({ x, y, wide = 1 }) =>
-        [x, x + wide - 1].every(
-          (at) =>
-            at >= from && at < to && y >= Math.round(Math.max(far(at), ridge(at), domes(at), hills(at), ground(at))),
-        ),
+        [x, x + wide - 1].every((at) => at >= from && at < to && isOut(at, y)),
       ),
       rows = Map.groupBy(seen, ({ y }) => y),
       hidden = new Set();
@@ -649,9 +671,12 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     },
     thinnest = fogAt(0, aside, ridge).at(-1).top;
   yield;
-  const near = isAlive && highest([domes, hills], front);
+  const near = isAlive && highest([domes, hills], front),
+    boat = seen("#f4f1e8", 0.2),
+    hull = seen("#3f6a94", 0.2);
   yield;
-  const sky = isAlive && highest([far, ridge, domes, hills], [...back.slice(landAt), ...front]);
+  const sky =
+    isAlive && highest([far, ridge, domes, hills, (x) => SEA + cityTop(x + aside)], [...back.slice(landAt), ...front]);
   yield;
   const { slots, more } = isAlive
     ? yield* livesIn({
@@ -661,7 +686,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
         to,
         seaFrom: SEA_FROM - aside,
         stars,
-        windows: [...windows.values()],
+        windows,
         mast: masts,
         open,
         land: {
@@ -678,8 +703,8 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
         leaves,
         lights,
         colors: {
-          window: CITY.lights,
-          lamp: CITY.red.slice(0, 7),
+          window: `${CITY_LIGHTS.warm}cc`,
+          lamp: CITY_LIGHTS.red,
           isDark: dark,
           wisp: mix(calm(light.fog), "#ffffff", 0.5 - 0.25 * lamps), // On dark fog that much more would be a lamp.
           birds: `${mix(light.haze, "#1c2430", 0.7)}d0`,
@@ -693,7 +718,8 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     to,
     aside,
     road,
-    windows: [...windows.values()].filter((one) => !isAlive || !isLive(one)),
+    ferry: isAlive && { sees: (x, y) => x >= from && x < to && y >= near(x) && isOut(x, y), boat, hull },
+    windows: windows.filter((one) => !isAlive || !isLive(one)),
     slots,
     more,
     sky: { was, next, part },
@@ -791,6 +817,32 @@ export function carsOut({ road, aside }, at, was, now) {
   );
 }
 const whereAt = (start, goes, at) => ROAD.from + ((((start + goes * Math.floor(at / STEP)) % AGAIN) + AGAIN) % AGAIN);
+// A ferry that goes over the water, and at night the lights of a car on the bridge now and then. Both go by the cars' clock, a cell every so many
+// of its steps, and are out of sight for much of their way.
+const FERRY = { from: 128, long: 190, steps: 3, down: 9, rows: ["..##..", ".####.", "######"] },
+  CROSSES = { long: 130, color: "#fff3d6" };
+export function boatsAt({ ferry, aside, lamps }, at) {
+  if (!ferry) return [];
+  const [boat, hull, light, car] = Array.from({ length: 4 }, () => new Cells()),
+    step = Math.floor(at / STEP),
+    left = FERRY.from - (Math.floor(step / FERRY.steps) % FERRY.long) - aside,
+    put = (its, x, y) => ferry.sees(x, y) && its.put(x, y);
+  for (const [i, row] of FERRY.rows.toReversed().entries())
+    for (const { index } of row.matchAll(/#/g)) {
+      const [x, y] = [left + index, SEA - FERRY.down + i];
+      put(i ? boat : hull, x, y);
+      if (i === 1) put(light, x, y);
+      else if (!i && index % 2) put(light, x, y - 1);
+    }
+  const on = BRIDGE.from + (step % CROSSES.long);
+  if (lamps > 0.5 && on <= BRIDGE.to) put(car, on - aside, SEA + BRIDGE.deck + 1);
+  return [
+    [hull, ferry.hull],
+    [boat, ferry.boat],
+    [light, clear(CITY_LIGHTS.warm, lamps)],
+    [car, CROSSES.color],
+  ].flatMap(([{ runs }, fill]) => (runs.length && !fill.endsWith("00") ? [{ fill, runs }] : []));
+}
 // Where they are as their clock has it. `out` are those that go, or all.
 export function carsAt({ road, aside, lamps: dark }, at, out = null) {
   const lamps = new Map(),
@@ -836,11 +888,14 @@ export function windowsAt({ windows, own }, lived) {
   const its = new Cells();
   for (const { x, y, seed } of windows)
     if (chance(seed, 17 + Math.floor(lived / TURNS_MS + chance(seed, 18))) > 0.58) its.put(x, y);
-  return its.runs.length ? [{ fill: clear(CITY.lights, 0.8 * own), runs: its.runs }] : [];
+  return its.runs.length ? [{ fill: clear(CITY_LIGHTS.warm, 0.9 * own), runs: its.runs }] : [];
 }
 // All that also moves with nobody pointing at it, and with `pace` of what the pointer adds.
 export const carsOf = (its, at, { out = null, lived = 0, pace = 0 } = {}) =>
-  pathsOf([...windowsAt(its, lived), ...livelierAt(its, lived, pace), ...carsAt(its, at, out)], its);
+  pathsOf(
+    [...windowsAt(its, lived), ...livelierAt(its, lived, pace), ...boatsAt(its, at), ...carsAt(its, at, out)],
+    its,
+  );
 
 // A panel has 50 ms to draw itself, and all of this takes longer in Herdr's engine. So it's made ahead, a slice of a few ms at a time, once for an
 // hour's light, a season, a width and a count, and until then a place shows the one it had.

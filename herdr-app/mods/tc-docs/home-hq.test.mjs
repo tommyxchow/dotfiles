@@ -720,7 +720,7 @@ test("HQ's dragon is there, with room over it for the hat of any day, beside the
         over = findAll(card, (n) => findAll(n, (one) => one === own[0]).length)
           .map((n) => style(n, "pt") ?? 0)
           .reduce((sum, pt) => sum + pt, 0),
-        needs = reaches({ wears: HQ_WEARS }, 36);
+        needs = reaches({ wears: HQ_WEARS }, 36) + 12 - 16; // It's 12 over the grass, and has the 16 of the others' titles over it.
       assert.equal(own.length, 1, now.toDateString());
       assert.ok(over >= needs + 4, `at ${width} on ${now.toDateString()}: ${over} for ${needs}`);
     }
@@ -753,6 +753,24 @@ test("the land's pictures and marks are what draw-sky.mjs draws, as large as Hom
     assert.ok(most(0) <= 2, `${name} has an edge at its top`);
     if (/ridge/.test(name)) assert.ok(most(height - 1) <= 4, `${name} has an edge at its foot`);
   }
+});
+
+const OVER = 6; // The room over them in a row, so a wing never lies over the title there.
+test("HQ and an eagle at work are in the air with their shadow on the ground, and an eagle at rest stands", async () => {
+  const lifts = async (state, wears) => {
+    const page = await home([agent("one", state, { wears })], { terminals: [HQ] }),
+      face = find(page.draw(), "crew-one-face");
+    return findAll(face, (n) => style(n, "top") === -OVER).length;
+  };
+  assert.deepEqual(
+    [await lifts("working", "eagle"), await lifts("idle", "eagle"), await lifts("working", "bear")],
+    [1, 0, 0],
+  );
+  const page = await home([agent("one", "working", { wears: "eagle" })], { terminals: [HQ] }),
+    hq = find(page.draw(), "hq-itself");
+  assert.ok(style(hq, "top") < -8);
+  const shades = findAll(page.at("agents-land"), (n) => style(n, "h") === 4 && style(n, "rounded") === 2);
+  assert.equal(shades.length, 2, `one for each: ${shades.length}`);
 });
 
 test("whoever swims is in a pond of its own, one of the shore stands beside one, and nobody else has water", async () => {

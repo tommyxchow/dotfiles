@@ -4,9 +4,10 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
 
 - **The Bay's hills** are at the sidebar's bottom (`tc-side/town-strip.js`).
   `town-scene.js` paints them, as shapes: no picture and no other program. What makes it the Bay is all in `town-bay.js`: `HOURS` and
-  `SEASONS` are its colors, `LAND` how the hills lie, `ROAD` the highway, `CITY` the skyline beyond the water, and the fog and the first oaks. Another
-  place would be a file like that one. `oaksFor` adds an oak for each thing that shipped, 60 at most. From the first of December to the sixth of
-  January one fir is lit. To take the city out, empty its three lists.
+  `SEASONS` are its colors, `LAND` how the hills lie, `ROAD` the highway, and the fog and the first oaks. San Francisco and the Golden Gate Bridge across the water are in
+  `town-city.js`, which Home's landscape is painted from too. Another place would be two files like those. `oaksFor` adds an oak for each thing that shipped, 60 at most. From the first of December to the sixth of
+  January one fir is lit. To take the city out, have `cityOf` give no shapes.
+  The land lies further to the left in a narrow sidebar (`asideIn`), so the bridge, the pyramid, the rounded tower and the mast are in sight at any width, and the house comes in from its edge (`homeIn`).
 - **It's made ahead**, in slices of about 5 ms, since Herdr stops a panel's draw after 50 ms and all of it takes longer (`scene`). The last eight are kept.
   A change to what it goes by belongs in that function's key.
 - **Each hour has a light of its own**, all of it in `HOURS` in `town-bay.js`: what the sun or the moon lights and what's in the shade, which side that's on, how
@@ -22,11 +23,15 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
   holiday. Nobody holds a tool: the step is in words beside each. How each stands says how it is: at work it does what only its animal does, one that waits looks round, and sleeps after five minutes of it,
   one that's done lies down, one asleep has its Zs, one whose work went wrong sits, and one that needs you looks out at you under a red dot. That's `drawnAs` in `town-crew.js`.
   Resting on one opens the card of its row, and a right click that row's menu.
-- **The animals live on all of the hills**, by `tc-side/town-roam.js`: each has its own place in the row at the front, and `SPOTS` is where else one can be, by the
-  house, the tree and the road, up the hill or at the water. Every 75 to 105 seconds one of them walks to another spot or does its trick (`OWN` in
-  `town-tricks.js`, or else its move at work). A walk is a straight line in steps of 6px, three or four a second, between two drawings, with no path to find, and nobody stops on
-  somebody else. Those of the sea have spots of their own in the bay, and go under and come up there instead of walking. One of them with no room there, or that needs you, is in a small pond at the front (`stands` in `town-strip.js`). One that needs you hurries back to the row. HQ never goes. A step draws the view with whoever stands there and nothing else, and there's
+- **The animals live on all of the hills, at sea and in the air**, by `tc-side/town-roam.js`: each has its own place in the row at the front, and `SPOTS` is where else one can be: on the near hill,
+  out in the bay, and past the highway on the far hill, where only the small ones go (`SMALL`), or they'd be taller than the house. Every 75 to 105 seconds one of them goes to another spot or does its trick (`OWN` in
+  `town-tricks.js`, or else its move at work). A walk goes in steps of 6px, three or four a second, between two drawings, straight there, or round behind the near hill where that would cross the highway (`wayTo`): a test has
+  nobody on it in hours of walks at every width. Nobody stops on somebody else. Those of the sea go under and come up there instead of walking, and are smaller further out. One of them that needs you is in a small pond at the front (`stands` in `town-strip.js`). One that needs you hurries back to the row.
+  A step draws the view with whoever stands there and nothing else, and there's
   none in a scroll, with the processor full, while words of yours lie in a box, or out of sight. To have less of it, raise `OFTEN.walks`.
+- **HQ's dragon is always in the air**, over everybody else, and flies over to whoever has just reported. The eagle is up there as long as it works, and comes down once it's done or needs you. `SKY` in
+  `town-roam.js` is where they can be, clear of the moon and the fold button. They're in a view of their own (`fliers` in `town-strip.js`), whose wave and wings go by the cars' clock, so at rest they cost no draw of their own, with a
+  shadow on the ground under each. What HQ says up there is under it. Where only the ground shows HQ stands in the middle of the row.
 - **The miniatures are drawn in the land's own cells of 2px**, in `herdr-app/pets.mjs`: rows of letters, `near` for the front, 7 to 11 cells tall, and `far` for up the hills, 4 to 8,
   so they get smaller with the land and none is taller than the house. The large drawings made smaller would be a smudge. `node herdr-app/draw-sky.mjs` makes a sheet of each,
   `tc-side/town-<animal>.svg`, and `town-sizes.js` with where each drawing is on it, and a test fails while they differ from the rows. A new animal needs its rows there too, and so does the hat of a new holiday (`HATS`).

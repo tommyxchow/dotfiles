@@ -2,7 +2,8 @@
 // (`HOURS` and `SEASONS` in mods/tc-side/town-bay.js), so the two are one place. `node herdr-app/draw-sky.mjs` makes them, and a test fails while they
 // differ from this. One of each for every light:
 //
-//   land-view-<light>.png    what's far off behind the first row: the sky, a ridge with firs, fog, and at its right end the water.
+//   land-view-<light>.png    what's far off behind the first row: the sky, a ridge with firs, fog, and at its right end the bay with San Francisco
+//                            beyond it, as town-city.js has it for the sidebar too.
 //   land-ridge-<light>.png   the ridge a row stands on, with mist and trees behind it, and the ground under it, where the names are, which goes all
 //                            the way into the page's own color.
 //   pond-<which>-<light>.png the water for one that swims, what of it is in front of them, and the smaller one another stands beside (`PONDS`).
@@ -10,6 +11,8 @@
 // All of it is counted in cells from the picture's right end, where the water is, and up from the foot of a row, which is GRASS under its feet (home-hq.js).
 
 import { HOURS, SEASONS } from "./mods/tc-side/town-bay.js";
+import { BEACONS, ISLAND, LIGHTS as LIT, WALLS, cityOf, cityTop, lightsOnWater } from "./mods/tc-side/town-city.js";
+import { chance } from "./mods/tc-side/town-chance.js";
 import { INK, STAR } from "./mods/tc-side/town-sky.js";
 import { LAND_PICTURES, PONDS } from "./shared/sky.js";
 
@@ -26,11 +29,6 @@ const rgb = (c) => [1, 3, 5].map((i) => Number.parseInt(c.slice(i, i + 2), 16)),
   hexOf = (all) => `#${all.map((n) => Math.round(n).toString(16).padStart(2, "0")).join("")}`,
   soft = (n) => n * n * (3 - 2 * n),
   within = (n) => Math.max(0, Math.min(1, n));
-const chance = (a, b = 0) => {
-  let h = (Math.imul(a + 101, 374761393) + Math.imul(b + 7, 668265263)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-};
 const wave = (x, ...all) =>
   all.reduce((sum, [high, long, from]) => sum + high * Math.sin((x / long + from) * 2 * Math.PI), 0);
 const bump = (x, at, wide, tall) => tall * Math.exp(-(((x - at) / wide) ** 2));
@@ -72,15 +70,19 @@ function picture({ high, wide, data }, behind = null) {
 }
 
 // How high each part of the land is over a row's foot, `x` cells from the right end of the picture. The two at the back run down to the water there.
-const coast = (x) => 1 / (1 + Math.exp((x - 78) / 9));
-const FAR = (x) => 34 + wave(x, [4, 210, 0.1], [2.4, 83, 0.6], [1, 31, 0.2]) - 22 * coast(x),
+const coast = (x, wide = 9) => 1 / (1 + Math.exp((x - 150) / wide));
+// The headland the bridge starts from ends steeply, right where the bridge does.
+const FAR = (x) =>
+    34 + wave(x, [4, 210, 0.1], [2.4, 83, 0.6], [1, 31, 0.2]) - 22 * coast(x + 25, 3) - 4 * coast(x - 14),
   RIDGE = (x) => 27 + wave(x, [3.2, 160, 0.55], [2, 57, 0.1], [0.8, 23, 0]) - 20 * coast(x - 22),
-  HILLS = (x) => 17 + wave(x, [2.6, 118, 0.2], [1.4, 43, 0.5]) - 5 * coast(x - 30);
+  HILLS = (x) => 17 + wave(x, [2.6, 118, 0.2], [1.4, 43, 0.5]) - 6 * coast(x - 30);
 const CREST = (x) => 10 + wave(x, [0.9, 195, 0], [0.5, 82, 0.3]);
 // How many cells under its top the ground is all page.
 const SINKS = 58;
 const SEA = 20,
-  MOON = { x: WIDE - 62, y: 39 };
+  // Where the city's `x` of 0 is, so all of it but its last houses is clear of where the picture fades out.
+  CITY = WIDE - 136,
+  MOON = { x: CITY + 34, y: 45 };
 
 // The colors one light gives things, as the sidebar's hills have them (`seen` in town-scene.js).
 function lightOf(name, calms = 1) {
@@ -88,24 +90,30 @@ function lightOf(name, calms = 1) {
     hour = dark ? name : "day",
     light = HOURS[hour],
     calm = (color) => (dark ? between(color, rgb(INK), calms * CALMS[hour]) : color);
-  const seen = (color, away = 0, isLit = true) => {
+  const seenIn = (color, away = 0, isLit = true) => {
     const its = rgb(color),
       gray = 0.3 * its[0] + 0.59 * its[1] + 0.11 * its[2],
       by = rgb(isLit ? light.sun : light.shade);
-    return calm(
-      between(
-        its.map((n, i) => Math.min(255, ((n + (gray - n) * light.grays) * by[i]) / 200)),
-        rgb(light.haze),
-        away,
-      ),
+    return between(
+      its.map((n, i) => Math.min(255, ((n + (gray - n) * light.grays) * by[i]) / 200)),
+      rgb(light.haze),
+      away,
     );
   };
-  return { ...light, hour, dark, calm, seen, of: (color) => calm(rgb(color)) };
+  return {
+    ...light,
+    hour,
+    dark,
+    calm,
+    seenIn,
+    seen: (...what) => calm(seenIn(...what)),
+    of: (color) => calm(rgb(color)),
+  };
 }
 const { grass, dry, oak } = SEASONS.spring;
 
 function viewOf(name, sky) {
-  const { hour, dark, seen: seenAt, of: ofAt, ...light } = lightOf(name),
+  const { hour, dark, seen: seenAt, seenIn, of: ofAt, ...light } = lightOf(name),
     its = canvas(view.up, 0),
     { put } = its,
     paler = (color, part = PALER) => (dark ? color : between(color, [255, 255, 255], part)),
@@ -118,7 +126,8 @@ function viewOf(name, sky) {
     for (let i = 0; i < 90; i++) {
       const y = 36 + chance(i, 6) * (view.up - 40);
       const x = chance(i, 5) * WIDE;
-      if (Math.hypot(x - MOON.x, y - MOON.y) > 14) put(x, y, rgb(STAR), 0.16 + 0.42 * chance(i, 7));
+      if (Math.hypot(x - MOON.x, y - MOON.y) > 14 && y > SEA + cityTop(x - CITY) + 2)
+        put(x, y, rgb(STAR), 0.16 + 0.42 * chance(i, 7));
     }
     // The moon, over the water, in the light it has around it.
     for (const [big, part] of [
@@ -138,16 +147,49 @@ function viewOf(name, sky) {
     () => SEA,
     (_, y) => between(here, out, within((y - 8) / (SEA - 8))),
   );
-  for (let x = 0; x < 130; x++) put(WIDE - 1 - x, SEA - 1, of(light.rim), 0.45);
-  for (let i = 0; i < 46; i++) {
-    const at = WIDE - chance(i, 9) * 110,
+  for (let x = 0; x < 190; x++) put(WIDE - 1 - x, SEA - 1, of(light.rim), 0.45);
+  for (let i = 0; i < 74; i++) {
+    const at = WIDE - chance(i, 9) * 178,
       y = SEA - 2 - chance(i, 8) ** 1.5 * 9;
     for (let on = 0; on < 2 + chance(i, 10) * 6; on++) put(at + on, y, of(light.fog), 0.3);
+  }
+  // San Francisco, in the haze over there.
+  const [zenith, end, away] = light.sky.map((color) => rgb(color)),
+    behind = between(between(away, end, light.over), zenith, 0.3),
+    night = between(zenith, rgb(INK), 0.2),
+    wall = (color, isLit, isFurther = false) =>
+      hexOf(
+        paler(
+          // It's what one looks for there, so it goes less far into the dark than the hills.
+          lightOf(name, 0.72).calm(
+            between(between(seenIn(color, 0.32, isLit), behind, isFurther ? 0.5 : 0.14), night, 0.55 * light.over),
+          ),
+          0.5,
+        ),
+      ),
+    paint = (fill, cells, yOf) => {
+      const part = fill.length > 7 ? Number.parseInt(fill.slice(7), 16) / 255 : 1;
+      for (const cell of cells)
+        for (let on = 0; on < (cell.wide ?? 1); on++) put(CITY + cell.x + on, yOf(cell), rgb(fill), part);
+    };
+  for (const { fill, cells } of cityOf({
+    wall,
+    lamps: light.lamps,
+    side: light.shades[0] > light.shades[1] ? -1 : 1,
+    fog: hexOf(of(light.fog)),
+  }))
+    paint(fill, cells, ({ up }) => SEA + up);
+  if (light.lamps > 0.05)
+    for (const { fill, cells } of lightsOnWater(light.lamps)) paint(fill, cells, ({ down }) => SEA - down);
+  for (const cell of ISLAND) paint(wall(WALLS[cell.wall], light.over < 0.5), [cell], ({ down }) => SEA - down);
+  if (hour === "night") {
+    paint(LIT.white, ISLAND.slice(0, 1), ({ down }) => SEA - down);
+    paint(`${LIT.red}b0`, BEACONS, ({ up }) => SEA + up);
   }
   fill(FAR, () => seen("#4a6a5c", 0.62, false));
   for (let x = 0; x < WIDE; x++) if (FAR(x) > SEA) put(WIDE - 1 - x, FAR(x) - 1, of(light.rim), 0.16);
   fill(RIDGE, () => seen("#35523f", 0.36, false));
-  for (let x = 84; x < WIDE; x += 3 + Math.floor(chance(x, 11) * 2)) {
+  for (let x = 156; x < WIDE; x += 3 + Math.floor(chance(x, 11) * 2)) {
     if (wave(x, [1, 47, 0.3], [0.6, 19, 0]) > 0.75) continue;
     const foot = Math.round(RIDGE(x)) - 1,
       tall = 3 + Math.floor(chance(x, 12) * 3);
@@ -162,7 +204,7 @@ function viewOf(name, sky) {
       [18, 0.3, 0.7],
     ]) {
       const top = over + wave(x, [1.8, 97, from], [0.9, 37, 3 * from]) - 6 * coast(x - 30);
-      for (let y = 8; y < Math.round(top); y++) put(WIDE - 1 - x, y, of(light.fog), part * within((x - 50) / 60));
+      for (let y = 8; y < Math.round(top); y++) put(WIDE - 1 - x, y, of(light.fog), part * within((x - 122) / 60));
     }
   fill(HILLS, (x, y) =>
     between(seen(grass, 0.17, false), seen(dry, 0.17), (light.lamps ? 0.45 : 0.75) * within((y - 6) / 14)),

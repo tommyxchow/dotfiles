@@ -86,7 +86,7 @@ export const SEASONS = {
 // morning it comes up where the ridge dips. At noon it's over the picture.
 /** @type {Record<string, [number, number, number, string, boolean]>} */
 export const ORBS = {
-  night: [52, 71, 5, "#e0e2dc", false],
+  night: [35, 72, 5, "#e0e2dc", true],
   dawn: [-14, 57, 6, "#fff0c4", true],
   dusk: [86, 55, 8, "#ffcf7e", true],
 };
@@ -98,25 +98,34 @@ export const waves = (x, ...all) => {
 };
 const bump = (x, at, wide, tall) => tall * Math.exp(-(((x - at) / wide) ** 2));
 // How high each part of the land is at `x`. Past the middle all of it but the front runs down to the sea.
-const coast = (x) => -30 / (1 + Math.exp(-(x - 62) / 11));
+const coast = (x) => -40 / (1 + Math.exp(-(x - 14) / 10));
+export const FAR_FOOT = 41;
 export const LAND = {
-  far: (x) => 58 + waves(x, [4, 210, 0.12], [2.2, 83, 0.6], [1, 31, 0.2]) + 0.8 * coast(x),
-  ridge: (x) => 47 + waves(x, [3.5, 160, 0.75], [2, 57, 0.1]) + bump(x, -78, 38, 7) - bump(x, -16, 20, 11) + coast(x),
+  // The headland the bridge starts from, which ends at the water.
+  far: (x) =>
+    Math.max(
+      FAR_FOOT,
+      55 +
+        waves(x, [3, 210, 0.12], [1.6, 83, 0.6], [0.8, 31, 0.2]) -
+        6 / (1 + Math.exp(-(x + 12) / 9)) -
+        15 / (1 + Math.exp(-(x - 15) / 2.6)),
+    ),
+  ridge: (x) =>
+    47 + waves(x, [3.5, 160, 0.75], [2, 57, 0.1]) + bump(x, -78, 38, 7) - bump(x, -16, 20, 11) + 1.3 * coast(x + 4),
   domes: (x) =>
-    21 +
-    bump(x, 26, x < 26 ? 24 : 40, 21) +
-    bump(x, -6, 16, 4) +
-    bump(x, 86, 34, 21) +
+    18 +
+    bump(x, -14, x < -14 ? 24 : 34, 21) +
+    bump(x, 34, 26, 8) +
     bump(x, -112, 60, 14) +
-    waves(x, [0.8, 40, 0.3]) +
-    0.42 * coast(x),
-  front: (x) => 17 + bump(x, -58, 46, 17) + bump(x, 120, 42, 9) + waves(x, [1, 52, 0.7]),
+    waves(x, [0.8, 40, 0.3]) -
+    12 / (1 + Math.exp(-(x - 58) / 7)),
+  front: (x) => 17 + bump(x, -58, 46, 17) + waves(x, [1, 52, 0.7]) - 9 / (1 + Math.exp(-(x - 62) / 8)),
 };
 export const groundAt = (x) => 12 + waves(x, [1.6, 190, 0.2], [0.7, 71, 0.5]);
 export const SEA = 43,
-  SEA_FROM = 30, // Behind the hills that run down to it.
-  SEEN_TO = 98, // A narrow place still has this much of it in sight, or the city would be cut off.
-  FIRS_TO = 56, // As far as the ridge is one.
+  SEA_FROM = -40, // Behind the hills that run down to it.
+  SEEN_TO = 112, // A narrow place still has this much of it in sight, less the 10 it may be made too wide, or the city would be cut off.
+  FIRS_TO = 10, // As far as the ridge is one.
   HOUSE = -58,
   TREE = -36;
 
@@ -126,34 +135,11 @@ export const ROAD = {
   pale: "#cbc7b8",
   dark: "#6d7076", // What's left of it once the cars have their lights on.
   from: -44,
-  to: 92,
+  to: 30,
   low: 52, // Up to here the oaks before it stand further down, or a day with many of them would hide it.
-  at: (x) => 20.6 + 12.5 / (1 + Math.exp(-(x - 50) / 11)) + bump(x, -34, 22, 4),
-  lane: (x) => Math.max(0.6, 2 - (x + 10) * 0.024),
-  grass: (x) => Math.max(0, 1.3 - (x + 10) * 0.027),
-};
-
-// The city beyond the water: how high it is over the sea, as [x, wide, high]. First the hill, with its mast on it: three prongs over a crossbar,
-// on legs that lean in, as rows from the top down. Then the towers, with one that's thin and pointed and one that's tall and round.
-export const CITY = {
-  lights: "#ffd48ccc",
-  red: "#ff6a5590",
-  mast: { x: 76, over: 2, rows: ["#.#.#", "#.#.#", "#####", ".#.#.", ".###.", ".#.#.", "#...#"] },
-  hill: [
-    [68, 18, 1],
-    [74, 9, 2],
-  ],
-  towers: [
-    [84, 14, 1],
-    [84, 1, 3],
-    [86, 3, 3],
-    [87, 1, 7],
-    [89, 1, 2],
-    [90, 3, 8],
-    [91, 1, 9],
-    [94, 2, 5],
-    [96, 1, 3],
-  ],
+  at: (x) => 20.6 + 8 / (1 + Math.exp(-(x - 8) / 9)) + bump(x, -34, 22, 4),
+  lane: (x) => Math.max(0.6, 2 - (x + 40) * 0.022),
+  grass: (x) => Math.max(0, 1.3 - (x + 40) * 0.022),
 };
 
 // How the fog's upper edge lies in each of its three layers, `at` ms on the town's clock. It fills what's behind the near hills up to a level,
@@ -165,7 +151,7 @@ const FOG = [
 ];
 const FOG_LEVEL = 46;
 export const FOG_FOOT = 14, // Behind the front hill everywhere.
-  FOG_TO = 58; // By then it's under the hills that run down to the sea.
+  FOG_TO = 12; // By then it's under the hills that run down to the sea.
 export const fogAt = (at, aside = 0, ridge = (x) => LAND.ridge(x + aside)) =>
   FOG.map(({ over, part, pace }, i) => {
     const moved = (at / 1000) * pace;
@@ -179,6 +165,6 @@ export const fogAt = (at, aside = 0, ridge = (x) => LAND.ridge(x + aside)) =>
 
 // The oaks that are always there, as { land, x, size, seed }.
 export const OAKS = [
-  ...[-104, -96, 58, 64, 110].map((x, i) => ({ land: "domes", x, size: 1.5 + (i % 2) / 2, seed: i + 1 })),
-  ...[-90, -80, 104, 115].map((x, i) => ({ land: "front", x, size: 2.2 + (i % 3) / 2, seed: i + 21 })),
+  ...[-104, -96].map((x, i) => ({ land: "domes", x, size: 1.5 + (i % 2) / 2, seed: i + 1 })),
+  ...[-90, -80].map((x, i) => ({ land: "front", x, size: 2.2 + (i % 3) / 2, seed: i + 21 })),
 ];

@@ -29,14 +29,14 @@ import { stateSaid, urgency } from "./shared/work-states.js";
 import { called } from "./shared/hq.js";
 import { beatOf, bodyIn, drawnAs, figure, headOf } from "./town-crew.js";
 import { STEP, TownMoves, paceAt } from "./town-moves.js";
-import { HQ_WEARS, isAnimal } from "./shared/worn.js";
+import { HQ_WEARS, isAnimal, isFlying } from "./shared/worn.js";
 import { asksFor } from "./shared/stalls.js";
-import { SEA, groundAt } from "./town-bay.js";
+import { HOUSE, SEA, TREE, groundAt } from "./town-bay.js";
 import { clearOf, placed, slot, starSlots } from "./town-alive.js";
 import { waterOf } from "./shared/animals.js";
 import { sizeAt } from "./shared/town-pets.js";
-import { AT_SEA, Roam, asks, landIn, spotsIn } from "./town-roam.js";
-import { CELL, HIGH, asideIn, carsOf, carsOut, cellsIn, fogOf, layer, mix, scene } from "./town-scene.js";
+import { AT_SEA, Roam, asks, beatIn, landIn, spotsIn } from "./town-roam.js";
+import { CELL, HIGH, asideIn, carsOf, carsOut, cellsIn, fogOf, homeIn, layer, mix, scene } from "./town-scene.js";
 import { PONDS, landsOf, skiesOf } from "./shared/sky.js";
 import { STAR } from "./town-sky.js";
 import { chance, isNear } from "./town.js";
@@ -101,10 +101,11 @@ export const groundUnder = (color, last, wide) =>
 export const cutLand = (color, wide) => faded(color, `${color}00`, wide, 30);
 
 // Which place each has, as a Map from address to place. Whoever had one keeps it, or a session that ends would move all the others. New ones
-// start in the middle, and HQ is at their head, as on Home, but for a place too narrow for more than two. With more of them than places, each
+// start in the middle, and HQ is right there, where it has come down to, but for a place too narrow for more than two. With more of them than places, each
 // that needs you has one before anybody else. Then there's one in each pose, or several at work would leave nobody asleep, and then the most urgent.
 export function placesOf(was, all, places) {
   const lead = places > 2 ? all.find(({ hq }) => hq) : null,
+    head = Math.floor((places - 1) / 2),
     pets = all.filter(({ hq }) => !hq),
     ranked = pets
       .map((pet, i) => ({ ...pet, i, isNew: was.has(pet.address) ? 0 : 1 }))
@@ -117,9 +118,11 @@ export function placesOf(was, all, places) {
       .slice(0, places - (lead ? 1 : 0))
       .map(({ address }) => address),
     has = new Map(
-      picked.filter((one) => was.get(one) < places && !(lead && was.get(one) === 0)).map((one) => [one, was.get(one)]),
+      picked
+        .filter((one) => was.get(one) < places && !(lead && was.get(one) === head))
+        .map((one) => [one, was.get(one)]),
     );
-  if (lead) has.set(lead.address, 0);
+  if (lead) has.set(lead.address, head);
   const taken = new Set(has.values()),
     middle = (places - 1) / 2,
     open = Array.from({ length: places }, (_, i) => i)
@@ -319,7 +322,8 @@ export class TownStrip {
     this.roam.stops();
     this.rest = null; // Nothing says that the pointer left what's no longer there.
     this.moves.rest();
-    this.moves.forgets("fog", "cars", "crew");
+    this.moves.forgets("fog", "cars", "crew", "fliers");
+    this.reported = undefined;
     this.states = new Map();
   }
 
@@ -425,7 +429,7 @@ export class TownStrip {
     // the middle of a leap until that's over.
     if (roam.goes && (isTyping() || told(FULL))) {
       roam.lands();
-      this.moves.draws("crew", cx);
+      this.drawCrew(cx);
       asksFor("an animal that walked on the hills", cx);
       return;
     }
@@ -444,7 +448,7 @@ export class TownStrip {
           // Held up, it goes on from there with the next tick that may.
           if (!this.mayIdle() || hushed() || isTyping()) return;
           const isThere = roam.step(ms);
-          this.moves.draws("crew", cx);
+          this.drawCrew(cx);
           // What lives on its own there is to stay clear of where it stands now (`liesOver`), which only the sidebar's own draw does.
           if (isThere) asksFor("an animal that walked on the hills", cx);
           else if (this.over) this.drawPeople(cx);
@@ -452,6 +456,11 @@ export class TownStrip {
         });
       };
     next(cx);
+  }
+  // Those that fly have a view of their own, and their shadow is with whoever stands there.
+  drawCrew(cx) {
+    this.moves.draws("crew", cx);
+    if (this.inView().some((pet) => this.isUp(pet))) this.moves.draws("fliers", cx);
   }
   drawPeople(cx) {
     try {
@@ -602,14 +611,14 @@ export class TownStrip {
     if (this.pointed === address) return;
     this.pointed = address;
     this.pat = null;
-    this.moves.draws("crew", cx);
+    this.drawCrew(cx);
     if (!address || isStill()) return;
     const pat = { address, i: 0 },
       goes = (cx) => {
         if (this.pointed !== address || (pat.i && this.pat !== pat)) return;
         const isOver = ++pat.i > HEART_UP + HEART_STAYS;
         this.pat = isOver ? null : pat;
-        if (isOver || pat.i <= HEART_UP) this.moves.draws("crew", cx);
+        if (isOver || pat.i <= HEART_UP) this.drawCrew(cx);
         if (!isOver) cx.timer.after(HEART_MS, goes);
       };
     cx.timer.after(PATS_MS, goes);
@@ -625,17 +634,25 @@ export class TownStrip {
     }
     const slept = new Set(this.pets.filter((pet) => !pet.hq && asleep(pet)).map(({ address }) => address));
     Object.assign(this, { form, pets: [...pets], day });
-    const front = placesIn(wide);
-    this.places = placesOf(this.places, pets, front);
+    const front = placesIn(wide),
+      isUp = (pet) => form === "town" && Boolean(pet.hq);
+    this.places = placesOf(
+      this.places,
+      pets.filter((pet) => !isUp(pet)),
+      front,
+    );
     // The rest are out on the land for as long as there's room, with a place past those at the front.
     const aside = asideIn(cellsIn(wide)),
-      spots = spotsIn(wide, aside, EDGE),
+      from = wide / 2 + CELL * homeIn(cellsIn(wide)),
+      spots = spotsIn(wide, aside, EDGE, { x: from + CELL * (HOUSE - 1), wide: CELL * (TREE + 6 - HOUSE) }),
       outside =
         form === "town"
           ? pets
               .filter(({ address, wears, state }) => !this.places.has(address) && isAnimal(wears) && !asks({ state }))
-              .slice(0, MOST - this.places.size)
+              .slice(0, MOST - 1 - this.places.size)
           : [];
+    // HQ flies over all of them, with no place in the row.
+    for (const pet of pets.filter(isUp)) this.places.set(pet.address, MOST);
     this.beaches(outside, spots.filter(({ isSea }) => isSea).length);
     outside.forEach(({ address }, i) => this.places.set(address, front + i));
     // HQ ends a turn at every message, so that's no news.
@@ -643,6 +660,12 @@ export class TownStrip {
       ended = [...states].filter(([one, state]) => ENDED.includes(state) && RAN.includes(this.states.get(one))),
       woke = [...states].filter(([one, state]) => state === "working" && slept.has(one));
     this.states = states;
+    // HQ flies over to whoever has just reported.
+    const last = reporterOf(this.standing()),
+      reported = last?.since ?? 0,
+      isNews = this.reported !== undefined && reported > this.reported;
+    // One from before, once the last has gone back to work, is no news.
+    this.reported = Math.max(this.reported ?? 0, reported);
     this.cameAt ??= Date.now();
     const homes = new Map(this.standing().map((pet) => [pet.address, this.homeAt(pet, wide)]));
     if (form !== "town") this.roam.stops();
@@ -655,10 +678,12 @@ export class TownStrip {
         spots,
         land: landIn(wide, aside),
         wide,
+        aside,
         may: this.mayIdle() && !isTyping() && Date.now() - this.cameAt > STANDS_FOR,
         still: isStill(),
       });
     for (const { address } of outside) if (!this.roam.at.has(address)) this.places.delete(address);
+    if (isNews && form === "town" && this.places.has(last.address)) this.roam.calls = this.roam.placeOf(last.address).x;
     for (const [what, some] of /** @type {const} */ ([
       ["joy", ended],
       ["wakes", woke],
@@ -721,7 +746,7 @@ export class TownStrip {
       Boolean(this.under),
       wide,
       part === "front" && this.shown?.shipped > 0,
-      part === "crew" && [
+      (part === "crew" || part === "fliers") && [
         holiday()?.name,
         this.roam.cuts,
         this.bubble?.up && this.bubble.who,
@@ -869,18 +894,85 @@ export class TownStrip {
     this.out = carsOut(its, at, this.out, Date.now());
     return layer(its, carsOf(its, at, { out: this.out, lived: this.moves.lived, pace: paceAt(this.moves.glow) }), wide);
   }
-  // Whoever stands there, as a picture alone.
+  // Whoever stands there, as a picture alone, and on the ground the shadow of whoever flies over it.
   crew(t, wide) {
     if (!this.shown) return div();
-    const at = this.moves.seenBy("crew", t, STEP, { rests: true });
+    const at = this.moves.seenBy("crew", t, STEP, { rests: true }),
+      all = this.inView();
+    return div()
+      .size_full()
+      .overflow_hidden()
+      .children(all.filter((pet) => this.isUp(pet)).map((pet) => this.shade(t, this.spot(pet, wide), wide)))
+      .children(
+        all
+          .filter((pet) => !this.isUp(pet))
+          .flatMap((pet) => this.stands(t, this.shown.its, pet, this.spot(pet, wide), this.moves.on ? at : null)),
+      );
+  }
+  shade(t, { x, across }, wide) {
+    const long = CELL * Math.round((across * 0.24) / CELL),
+      up = CELL * Math.round(groundAt((x - wide / 2) / CELL)) - FEET - 3 * CELL;
+    return (
+      div()
+        .absolute()
+        .left(CELL * Math.round((x - long) / CELL) - 3 * CELL)
+        .bottom(up)
+        .w(2 * long + 6 * CELL)
+        .h(CELL)
+        .opacity(isDark(t) ? 0.26 : 0.15)
+        // Fainter toward its ends, as from something high up.
+        .children([
+          div().absolute().size_full().bg("#0a102080"),
+          div()
+            .absolute()
+            .left(3 * CELL)
+            .w(2 * long)
+            .h(CELL)
+            .bg("#0a1020"),
+        ])
+    );
+  }
+  // Those in the air. They go by the cars' clock, whose steps draw the window anyway, so a wave along the dragon costs next to nothing.
+  fliers(t, wide) {
+    if (!this.shown) return div();
+    const all = this.inView().filter((pet) => this.isUp(pet)),
+      nth = Math.floor(
+        this.moves.seenBy("fliers", t, STEP, { by: "road", there: () => this.pets.some(isFlying) }) / STEP,
+      );
     return div()
       .size_full()
       .overflow_hidden()
       .children(
-        this.inView().flatMap((pet) =>
-          this.stands(t, this.shown.its, pet, this.spot(pet, wide), this.moves.on ? at : null),
-        ),
+        all.map((pet) => {
+          const { left, up, as, size } = this.spot(pet, wide),
+            goes = this.roam.walks.has(pet.address),
+            isLong = pet.wears === HQ_WEARS,
+            // An eagle glides, and beats its wings now and then.
+            now =
+              goes || isStill()
+                ? as
+                : isLong
+                  ? beatIn(pet.wears, nth)
+                  : this.moves.on && nth % 14 < 4
+                    ? beatIn(pet.wears, nth % 14)
+                    : "flies-b",
+            sways = goes || isStill() ? 0 : CELL * [0, 0, 1, 1, 1, 0][Math.floor(nth / 2) % 6];
+          return div()
+            .id(`town-crew-${pet.address}`)
+            .absolute()
+            .left(left)
+            .bottom(up + sways)
+            .child(
+              figure(t, pet, now, size, {
+                says: this.bubble?.who === pet.address && this.bubble.up && this.bubble.key.startsWith("asks "),
+                pat: this.pat?.address === pet.address ? Math.min(HEART_UP, this.pat.i) : null,
+              }),
+            );
+        }),
       );
+  }
+  isUp({ address }) {
+    return this.isOpen && Boolean(this.roam.where(address).isUp);
   }
   stands(t, { casts, isDarkOut, sky }, pet, { left: stood, up, across, size, as, late, pond }, at) {
     const now = beatOf(pet, as, at, late),
@@ -979,12 +1071,13 @@ export class TownStrip {
     const isHere = this.isOpen && wide === this.roam.wide,
       where = isHere ? this.roam.where(pet.address) : this.homeAt(pet, wide),
       { up, x } = where,
-      size = pet.hq ? "near" : sizeAt(up),
+      size = where.isUp ? "air" : pet.hq ? "near" : sizeAt(up, { isSea: AT_SEA.has(pet.wears) }),
       { wide: across } = bodyIn(pet, size),
-      drawn = drawnAs(pet, poseOf(pet.hq ? { ...pet, looks: this.gazeOf(wide) } : pet)),
+      drawn = drawnAs(pet, poseOf(pet.hq ? { ...pet, looks: this.gazeOf(pet, wide) } : pet)),
       // The one you point at looks at you, and one that sleeps only opens its eyes.
       sees = pet.hq ? "stands" : drawn === "naps" || drawn === "lies" ? "lies" : "faces";
     return {
+      isUp: Boolean(where.isUp),
       as: where.as ?? (this.pointed === pet.address && isAnimal(pet.wears) ? sees : drawn),
       size,
       pond: isHere ? this.roam.pondOf(pet.address) : where,
@@ -995,14 +1088,15 @@ export class TownStrip {
       x,
     };
   }
-  // Where HQ looks: toward whoever reported last, who is to its right, or up at one that's out on the land.
-  gazeOf(wide) {
-    const last = reporterOf(this.standing());
+  // Where HQ looks with only the ground there, where it stands in the middle of the row: toward whoever reported last.
+  gazeOf(hq, wide) {
+    const last = this.form === "town" ? null : reporterOf(this.standing());
     if (!last) return "stands";
-    return this.spot(last, wide).up > ROW_UP ? "up" : "right";
+    return this.homeAt(last, wide).x < this.homeAt(hq, wide).x ? "left" : "right";
   }
   // Its place in the row at the front, as { x, up }, with `x` its middle.
   homeAt(pet, wide) {
+    if (pet.hq && this.form === "town") return { x: CELL * Math.round(wide / 2 / CELL), up: 132, isUp: true };
     const place = Math.min(this.places.get(pet.address), placesIn(wide) - 1), // One with none there is never at it.
       step = (wide - 2 * EDGE) / placesIn(wide),
       x = CELL * Math.round((EDGE + step * (place + 0.5)) / CELL),
@@ -1017,10 +1111,17 @@ export class TownStrip {
   }
   pet(t, pet, wide, { open, who, menu }) {
     const { address, name, state, since } = pet,
-      { left, bottom, wide: across, tall } = this.hitOf(pet, wide),
+      hit = this.hitOf(pet, wide),
+      { left, wide: across } = hit,
+      isUp = this.isUp(pet),
       id = `town-pet-${address}`,
       says = this.isSaid() ? this.saysAt(wide) : null,
-      isUnder = says && left < says.left + says.px && says.left < left + across && bottom < says.bottom + SAYS_HIGH,
+      isBehind =
+        says && left < says.left + says.px && says.left < left + across && hit.bottom < says.bottom + SAYS_HIGH,
+      // One in the air over HQ's words has only its feet behind them, and can be pointed at from over them on.
+      bottom = isBehind && isUp && hit.bottom >= says.bottom - CELL ? says.bottom + SAYS_HIGH : hit.bottom,
+      tall = hit.tall - (bottom - hit.bottom),
+      isUnder = isBehind && bottom === hit.bottom,
       // Up to where what one says starts, or pointing at that would point at who's behind it too.
       high = isUnder ? Math.min(tall, says.bottom - bottom) : tall,
       face = div()
@@ -1040,7 +1141,7 @@ export class TownStrip {
         // The ground lights up under whoever you point at.
         .border_b(2)
         .border_color("#fff4d800")
-        .hover((s) => s.border_color("#fff4d8a0"))
+        .hover((s) => (isUp ? s : s.border_color("#fff4d8a0")))
         // Its card says as much as its bubble.
         .on_hover((over, cx) => {
           // That it left one can be told after that it's on the next.
@@ -1062,7 +1163,8 @@ export class TownStrip {
   }
   // How high over the bottom one says something: over its head, or as high as fits where there's only the ground.
   sayAt(pet, wide) {
-    const { up, size } = this.spot(pet, wide);
+    const { up, size, isUp } = this.spot(pet, wide);
+    if (isUp) return up - SAYS_HIGH - TAIL_HIGH - 2 * CELL; // Under one in the air, since the list is over it.
     return Math.min(up + headOf(pet, size) + TAIL_HIGH + CELL, placeOf(this.form) - SAYS_HIGH - 2);
   }
   // Whether something is said, by one that still stands there.
@@ -1075,7 +1177,7 @@ export class TownStrip {
       pet = who ? this.pets.find(({ address }) => address === who) : null,
       px = Math.min(wide - 2 * EDGE, CELL * Math.ceil((textPx(says, SAYS_TEXT) + 2 * SAYS_PAD + 2) / CELL)),
       spot = pet ? this.spot(pet, wide) : null,
-      hq = pet && !pet.hq && this.standing().find((one) => one.hq),
+      hq = pet && !pet.hq && this.form !== "town" && this.standing().find((one) => one.hq),
       // Past HQ, whose hat is higher than what one beside it says, as far as that still points at who says it.
       least = hq ? Math.min(this.spot(hq, wide).left + bodyIn(hq, "near").wide + 4, spot.x - POINTS) : EDGE,
       left = Math.max(EDGE, Math.min(wide - EDGE - px, Math.max(least, Math.round((spot?.x ?? wide / 2) - px / 2)))),
@@ -1087,6 +1189,7 @@ export class TownStrip {
   says(t, wide, answer) {
     const { says, up } = this.bubble,
       { pet, px, spot, left, bottom } = this.saysAt(wide),
+      isUp = Boolean(spot?.isUp),
       rim = isDark(t) ? "#0d1118" : "#3a4048",
       block = (x, y, w, h, color) => div().absolute().left(x).top(y).w(w).h(h).bg(color),
       tail = pet ? CELL * Math.round((spot.x - left) / CELL) : 0;
@@ -1128,12 +1231,12 @@ export class TownStrip {
               block(0, CELL, px, SAYS_HIGH - 2 * CELL, rim),
               ...(pet
                 ? [
-                    block(tail - 2 * CELL, SAYS_HIGH, 4 * CELL, CELL, rim),
-                    block(tail - CELL, SAYS_HIGH + CELL, 2 * CELL, CELL, rim),
+                    block(tail - 2 * CELL, isUp ? -CELL : SAYS_HIGH, 4 * CELL, CELL, rim),
+                    block(tail - CELL, isUp ? -2 * CELL : SAYS_HIGH + CELL, 2 * CELL, CELL, rim),
                   ]
                 : []),
               block(CELL, CELL, px - 2 * CELL, SAYS_HIGH - 2 * CELL, t.popover),
-              ...(pet ? [block(tail - CELL, SAYS_HIGH - CELL, 2 * CELL, 2 * CELL, t.popover)] : []),
+              ...(pet ? [block(tail - CELL, isUp ? -CELL : SAYS_HIGH - CELL, 2 * CELL, 2 * CELL, t.popover)] : []),
             ])
             .child(
               div()

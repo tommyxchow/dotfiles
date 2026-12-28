@@ -65,8 +65,8 @@ Its steps, state, names, icon, animal, doc and what it used, wherever it's drawn
   those are taken. So no two on screen are ever the same, and the chance comes from the session itself, so every panel gets the same answer. A session
   keeps its own for as long as it exists: the sidebar shares it (`tc.side.worn`) and puts it on the session as the label `tc.character`, which is also
   how a terminal finds it, with `hc ls --label tc.character=wolf`. To change a name, change it there. HQ is HQ and is
-  the dragon of the Chinese zodiac, which nobody else is (`HQ_WEARS`), jade and gold and never red, and one that another agent started to help it isn't one. It never sleeps, and it looks toward whoever
-  reported last (`reporterOf` in `figure.js`). Beside a name it's its face alone, since a long body is a line at 14.
+  the dragon of the Chinese zodiac, which nobody else is (`HQ_WEARS`), jade and gold and never red, and one that another agent started to help it isn't one. It never sleeps. On the hills it's in the air, and flies over to whoever
+  reported last (`reporterOf` in `figure.js`). On Home it looks toward them. Beside a name it's its face alone, since a long body is a line at 14.
   One of Claude's in the cloud is one of them too, by its row's id in place of an address, and no agent here is ever the same one (`elsewhere` in `agents.js`). It has no terminal for the label, so
   `cloud.js` keeps which it is (`cloud.animals`). It doesn't walk the hills, where everyone goes by what a terminal here says.
 - **How an animal is drawn** is in `shared/animals.js`, from its drawings in `tc-docs`: `animal-lion-14.svg` beside a name, and `stands`, `naps`,

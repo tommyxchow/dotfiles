@@ -28,6 +28,7 @@ import { figures } from "./shared/figures.js";
 import { NAME_WIDER, taskWords } from "./shared/names.js";
 import { namesOf, wearsAt } from "./shared/who.js";
 import { stateMark } from "./shared/work-states.js";
+import { isFlying } from "./shared/worn.js";
 
 // HQ's own size, the room it has at the land's left end, and how far that is from the first step.
 const BIG = 36,
@@ -65,6 +66,10 @@ const BETWEEN = 8;
 // Where they stand in a row, from its top, and how tall it is, `on` a holiday or not.
 const TALL = WALKER.size,
   FEET = WALKER.under; // The air a drawing has under its feet.
+// How far over the grass one is that flies: HQ, and the eagle as it works. Its shadow stays on the ground, over its name.
+// The eagle has its wings up, so less of that keeps it clear of the title over it.
+const LIFT = 12,
+  EAGLE_LIFT = OVER;
 const BIG_FEET = Math.round((FEET * BIG) / TALL);
 export function lineOf(on) {
   const top = OVER + overhead(TALL, on);
@@ -356,7 +361,13 @@ function one(t, view, { agent, step, x, y, w, tall }, i, pace, top, doing) {
             step,
             moving: view.cards.moving(id),
             onLine: true,
-          }).map((el) => (waterOf(bodyOf(agent)?.animal) === "swims" ? el.relative().top(SINKS) : el)),
+          }).map((el) =>
+            waterOf(bodyOf(agent)?.animal) === "swims"
+              ? el.relative().top(SINKS)
+              : isFlying(agent)
+                ? el.relative().top(-(agent.wears === "eagle" ? EAGLE_LIFT : LIFT))
+                : el,
+          ),
         )
         .when(loud, (e) =>
           e.child(
@@ -580,7 +591,7 @@ export function hqCard(t, view, room, doing) {
                   .h(TALL)
                   .flex_none()
                   .items_end()
-                  .children(own.map((el) => el.relative().top(BIG_FEET - FEET))),
+                  .children(own.map((el) => el.relative().top(BIG_FEET - FEET - LIFT))),
               )
               .child(
                 lineIn(HEAD)
@@ -638,9 +649,12 @@ export function hqCard(t, view, room, doing) {
           past: Math.min(PAST, view.at.two ? view.at.gap / 2 : view.at.edge),
           sides: view.at.two || view.at.edge > PAST,
           // Whoever swims has a pond there instead.
-          shades: line.places
-            .filter(({ agent }) => waterOf(bodyOf(agent)?.animal) !== "swims")
-            .map(({ x, y, w }) => ({ x: AGENT_X + x + w / 2, feet: over + y + row.top + TALL - FEET })),
+          shades: [
+            ...(hq ? [{ x: AGENT_X + HEAD / 2, feet: over + TITLE + row.top + TALL - FEET }] : []),
+            ...line.places
+              .filter(({ agent }) => waterOf(bodyOf(agent)?.animal) !== "swims")
+              .map(({ x, y, w }) => ({ x: AGENT_X + x + w / 2, feet: over + y + row.top + TALL - FEET })),
+          ],
         },
       ),
     )

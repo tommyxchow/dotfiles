@@ -101,7 +101,7 @@ export function* livesIn({
       .forEach(put(more, "star", "#f4f6ffc0", (seed) => paced("star", seed) / 6));
     windows.filter(isLive).forEach(put(slots, "lit", colors.window, (seed) => paced("lit", seed)));
     // One a good while after the other, or they'd be an alarm.
-    open(mast).forEach((spot, i) => put(slots, "lamp", colors.lamp, () => LAMP_MS)({ ...spot, turned: 0.4 * i }, i));
+    open(mast).forEach(put(slots, "lamp", colors.lamp, () => LAMP_MS));
   }
   yield;
   const water = [];

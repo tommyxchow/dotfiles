@@ -51,6 +51,9 @@ export const isAnimal = (thing) => THINGS.includes(thing);
 // HQ is none of them, so what it is stays out of that list: the dragon of the Chinese zodiac, long and
 // without wings.
 export const HQ_WEARS = "dragon";
+// Whether one is in the air for as long as it's like this, on the hills and on Home's land: HQ's dragon always, and the eagle as long as it works.
+export const isFlying = ({ wears, state = null, hq = false }) =>
+  hq || wears === HQ_WEARS || (wears === "eagle" && state === "working");
 export const isDrawn = (thing) => isAnimal(thing) || thing === HQ_WEARS;
 
 // Its character is on its terminal too, as this label with the name in small letters, so `hc ls --label tc.character=wolf` finds it, and it

@@ -33,7 +33,12 @@ export class TownMoves {
   // Said by each view that moves as it's drawn, for the time to draw it at. That goes on `every` so many ms, and in between it isn't drawn.
   // One that `rests` looks another way once it has stopped, so it's drawn that once more. `by` is the clock it goes by, and it's forgotten once
   // it's no longer `there()`. One that `eases` has something that comes in with the pace, so it's drawn at each step on the way there and back.
-  seenBy(name, t, every, { rests = false, eases = false, by = "at", there = () => true } = {}) {
+  seenBy(
+    name,
+    t,
+    every,
+    { rests = false, eases = false, by = "at", there = /** @returns {boolean} */ () => true } = {},
+  ) {
     const view = t.motion.own?.entity;
     if (view) this.views[name] = { view, every, rests, eases, by, there };
     return every * Math.floor(this[by] / every);

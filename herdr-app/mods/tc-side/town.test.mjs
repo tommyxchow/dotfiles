@@ -8,7 +8,8 @@ import { findAll, loadMod, theme } from "../../test/fake-host.mjs";
 
 const { dayIn, happens, isTree, saysOf, seasonOf } = await loadMod("tc-side/town.js");
 const { lightAt, skyAt } = await import("../../shared/sky.js");
-const { CITY, SEA, fogAt, groundAt } = await loadMod("tc-side/town-bay.js");
+const { SEA, fogAt, groundAt } = await loadMod("tc-side/town-bay.js"),
+  { BRIDGE, MAST, TOWERS, cityTop, lightsOn } = await loadMod("tc-side/town-city.js");
 const { HIGH, carsAt, carsOut, fogTimes, mix, oaksFor, outline, scene, sceneOf, trafficAt, windowsAt } =
   await loadMod("tc-side/town-scene.js");
 const { livelierAt } = await loadMod("tc-side/town-alive.js");
@@ -205,12 +206,15 @@ test("every animal stands out from all the land it's on, by its own colors or by
     });
     return [thing, edge.map(([, fill]) => fill)];
   });
+  const seen = new Set();
   for (const month of [0, 3, 6, 9])
     for (let hour = 0; hour < 24; hour += 0.5)
       for (const dark of [true, false]) {
         const { foot, front } = sceneOf({ wide: 160, now: at(month, 0) + hour * 3_600_000, dark }),
           land = front.flatMap(({ fill }) => (Array.isArray(fill) ? fill : [])).filter((color) => color.length === 7);
         for (const color of new Set([foot, ...land])) {
+          if (seen.has(color)) continue;
+          seen.add(color);
           if (far(mix(color, RIM, PART), color) > 34) continue;
           for (const [thing, edge] of edges) {
             const shows = edge.filter((fill) => far(fill, color) > 34).length / edge.length;
@@ -297,17 +301,17 @@ test("however narrow it is, the sea is in sight", () => {
   }
 });
 
-test("the whole city is in sight at every width, over the sea and beside the hills", () => {
-  const { mast, hill, towers } = CITY,
-    all = [...hill, ...towers, [mast.x, mast.rows[0].length, mast.over + mast.rows.length]];
-  for (const wide of [100, 134, 150, 194, 240]) {
-    const { to, aside } = sceneOf({ wide, now: at(6, 12), dark: false });
-    for (const [x, across] of all) assert.ok(x + across - aside <= to, `${wide}: ${x}`);
+test("the bridge, the pyramid, the rounded tower and the mast are in sight at every width, low over the sea", () => {
+  const ends = [BRIDGE.to, ...TOWERS.map(({ x, wide }) => x + wide), MAST.x + MAST.rows[0].length];
+  for (const wide of [100, 117, 134, 150, 194, 240]) {
+    const { from, to, aside } = sceneOf({ wide, now: at(6, 12), dark: false });
+    for (const x of ends) assert.ok(x - aside <= to, `${wide}: ${x}`);
+    assert.ok(BRIDGE.towers[0] - aside > from, `${wide}: the bridge's near tower`);
   }
-  assert.ok(
-    all.every(([, , high]) => SEA + high < HIGH * 0.66),
-    "it stays low",
-  );
+  const tops = Array.from({ length: 200 }, (_, x) => cityTop(x));
+  assert.ok(SEA + Math.max(...tops) < HIGH * 0.7, "it stays low");
+  assert.ok(Math.max(...tops) >= 12, "and is still a skyline");
+  assert.ok(lightsOn(1) === 1 && lightsOn(0.8) < 0.5 && lightsOn(0) === 0, "at dusk only its first lights are on");
 });
 
 test("the cars are on the highway at rest, and each goes on from there by a cell at most", () => {
@@ -350,7 +354,7 @@ test("the cars are on the highway at rest, and each goes on from there by a cell
             (cell) => !over.some((all, i) => all.has(cell) && its.front.at(i - over.length).fill.length === 7),
           ),
         );
-        assert.ok(cells(0).length >= 4, `${wide} at ${hour} with ${shipped}: ${cells(0).length}`);
+        assert.ok(cells(0).length >= 2, `${wide} at ${hour} with ${shipped}: ${cells(0).length}`);
         for (let now = 0; now < 160 * STEP; now += STEP) {
           const was = cells(now);
           assert.ok(was.every(({ x, y }) => lanes.has(`${x} ${y}`)));

@@ -2191,6 +2191,39 @@ export const PETS = {
         d..bbb..d
         ...www...`,
     },
+    // From the side, with its wings up, level as it glides, and down.
+    air: {
+      flies: `
+        ......dd.......
+        .....ddd.......
+        ....dddd.......
+        ....ddddd......
+        .....ddddwww...
+        ww..bbdddwwkwy.
+        wwwbbbbbbwwwwyy
+        .wwbbbbbb....y.
+        ....yy.........`,
+      "flies-b": `
+        ...............
+        ...............
+        ...............
+        ddddd....www...
+        wwddddddbwwkwy.
+        wwwbdddddwwwwyy
+        .wwbbbbbbdddwy.
+        ....yy...ddddd.
+        ............dd.`,
+      "flies-c": `
+        ...............
+        ...............
+        ...............
+        .........www...
+        ww..bbbbbwwkwy.
+        wwwbbddddwwwwyy
+        .wwbddddd....y.
+        ....dddd.......
+        ....ddd........`,
+    },
   },
   kangaroo: {
     ink: { a: "#B28865", b: "#8C5F44", c: "#EADBC4", j: "#DDB088", k: "#2A2726" },
@@ -2508,6 +2541,7 @@ export const PETS = {
         yy...ccjdc......
         ......cd........`,
     },
+    air: {}, // `dragonFlies` draws it.
   },
 };
 // What they hold or do it with, the same for all of them.
@@ -2560,12 +2594,16 @@ const sunk = (rows, by, isPart) =>
   rows.map((row, y) =>
     [...row.padEnd(wideOf(rows), ".")].map((own, x) => (isPart(x) ? (rows[y - by]?.[x] ?? ".") : own)).join(""),
   );
+const drawnIn = (name, size) =>
+  Object.fromEntries(Object.entries(PETS[name][size]).map(([pose, its]) => [pose, rowsOf(its)]));
 // All the drawings of one of a `size`, as { pose: its rows }: what's drawn above, and what that makes with a part of it changed.
 export function posesOf(name, size) {
+  if (size === "air") {
+    const its = name === "dragon" ? dragonFlies() : drawnIn(name, size);
+    return { ...its, ghost: ghostOf(its.flies, EYES[name] ?? "k") };
+  }
   if (name === "dragon") return dragonPoses();
-  const { stride, ...drawn } = Object.fromEntries(
-      Object.entries(PETS[name][size]).map(([pose, its]) => [pose, rowsOf(its)]),
-    ),
+  const { stride, ...drawn } = drawnIn(name, size),
     { stands, faces } = drawn,
     half = wideOf(stands) / 2 - 1,
     down = size === "near" ? 2 : 1,
@@ -2623,6 +2661,50 @@ function dragonPoses() {
     ),
     ["ghost", ghostOf(its, "k")],
   ]);
+}
+// HQ in the air, long as a Chinese dragon is: a wave goes along its body from its head to its tail in six drawings, and its head holds still.
+const FLIES = ["flies", "flies-b", "flies-c", "flies-d", "flies-e", "flies-f"];
+function dragonFlies() {
+  const LONG = 29, // Its body, up to where the head starts.
+    HIGH = 14,
+    head = rowsOf(PETS.dragon.near.stands)
+      .slice(0, 8)
+      .map((row) => row.slice(9)),
+    NECK = 6.5; // How far down its middle is there.
+  return Object.fromEntries(
+    FLIES.map((pose, nth) => {
+      const cells = Array.from({ length: HIGH }, () => Array(LONG + 7).fill(".")),
+        put = (x, y, ink) => cells[y]?.[x] === "." && (cells[y][x] = ink),
+        middle = (x) => {
+          const back = (LONG - x) / LONG,
+            sways = 3.6 * Math.sin(Math.PI * Math.min(1, 0.12 + 1.15 * back)) ** 0.8;
+          return NECK + sways * Math.sin(2 * Math.PI * (x / 21 + nth / FLIES.length + 0.1));
+        };
+      for (const [y, row] of head.entries())
+        for (const [x, own] of [...row].entries()) if (own !== ".") put(LONG + x, y, own);
+      for (let x = 0; x < LONG + 1; x++) {
+        const y = Math.round(middle(x));
+        if (x < 3) {
+          // The tail's tuft.
+          for (const off of [[-2, 2], [-1, 1], [0]][x]) put(x, y + off, "y");
+          continue;
+        }
+        const thick = x < 7 ? 1 : x < 12 ? 2 : 3;
+        for (let i = 0; i < thick; i++) put(x, y - 1 + i + (thick < 2 ? 1 : 0), "j");
+        if (thick > 1) put(x, y + thick - 1, "c");
+        if (x % 3 === 0) put(x, y - (thick > 1 ? 2 : 1), "y");
+      }
+      // Two pairs of short legs, each with a claw.
+      for (const x of [13, 23]) {
+        const y = Math.round(middle(x)) + 3;
+        put(x, y, "d");
+        put(x - 1, y, "d");
+        put(x - 1, y + 1, "y");
+        put(x - 2, y + 1, "y");
+      }
+      return [pose, cells.map((row) => row.join(""))];
+    }),
+  );
 }
 const mixed = (a, b, part) =>
   `#${[1, 3, 5]
@@ -2696,9 +2778,10 @@ export function sheetOf(name) {
   const sheet = new Sheet(inkOf(name)),
     facts = {};
   let [across, down] = [0, 0];
-  for (const size of ["near", "far"].filter((one) => PETS[name][one])) {
+  for (const size of ["near", "far", "air"].filter((one) => PETS[name][one])) {
     const poses = posesOf(name, size),
-      [wide, tall] = [wideOf(poses.stands), poses.stands.length],
+      [first] = Object.values(poses),
+      [wide, tall] = [wideOf(first), first.length],
       past = 1 + Math.max(...Object.values(poses).map((rows) => wideOf(rows) - wide)),
       high = 2 + Math.max(...Object.values(poses).map(({ length }) => length)),
       box = wide + 2 * past;

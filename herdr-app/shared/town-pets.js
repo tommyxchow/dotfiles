@@ -1,5 +1,5 @@
 // The hills' miniatures: every agent's animal and HQ's dragon as they stand on the land (town-crew.js), in its own blocks of 2px. One in the row at the
-// front is `near`, and one up the hills is `far` and smaller. Each has one sheet with all its drawings, town-<animal>.svg, and shows a box of it,
+// front is `near`, one up the hills is `far` and smaller, and one that flies is in the `air`. Each has one sheet with all its drawings, town-<animal>.svg, and shows a box of it,
 // so once that's read none is ever blank. herdr-app/pets.mjs has the rows they're made of, and town-sizes.js what's where.
 
 import { div, image } from "gpui-kit";
@@ -7,7 +7,10 @@ import { SIZES } from "./town-sizes.js";
 
 export const CELL = 2;
 const FAR_UP = 32; // Up from here one is far: past the row at the front, and before the first place on the land.
-export const sizeAt = (up) => (up < FAR_UP ? "near" : "far");
+// Out on the water that's further up, or the ones who live there would all be small. One that flies has drawings of its own.
+const FAR_OUT = 56;
+export const sizeAt = (up, { isSea = false, isUp = false } = {}) =>
+  isUp ? "air" : up < (isSea ? FAR_OUT : FAR_UP) ? "near" : "far";
 export const isPet = (wears) => Object.hasOwn(SIZES, wears ?? "") && wears !== "hats";
 // How `wide` and `tall` one stands, in px.
 export function measured(name, size) {
@@ -45,7 +48,7 @@ function worn(name, size, as, { art, behind = false, isHeld = false, isFace = fa
   if (isFace) return null;
   const { wide, tall, heads } = SIZES[name][size],
     at = heads[poseIn(as)],
-    its = SIZES.hats[art]?.[size];
+    its = SIZES.hats[art]?.[size === "air" ? "near" : size];
   if (!at || !its) return null;
   const [, , w, h] = its,
     isLeft = as.endsWith("-left"),
