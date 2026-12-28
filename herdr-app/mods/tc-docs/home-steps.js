@@ -106,7 +106,9 @@ function line(t, row, columns, table, room, clicks) {
       : words;
   return pressable(t, `work-${row.id}`, h_flex(), (cx) => clicks.press(row, cx, goTo))
     .h(TABLE_ROW)
-    .when(room >= 1200, (el) => el.border_b(1).border_color(lookOf(t).rule))
+    .when(room >= 1200, (el) =>
+      el.relative().child(div().absolute().left(0).right(0).bottom(0).h(1).bg(lookOf(t).rule)),
+    )
     .flex_none()
     .items_center()
     .child(

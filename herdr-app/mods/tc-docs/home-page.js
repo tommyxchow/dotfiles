@@ -1050,6 +1050,20 @@ export class HomePage {
             .items_start()
             .child(v_flex().gap(4).min_w(0).child(name).children(says))
             .child(pick.flex_wrap().max_w(room));
+    // Only the Steps table reaches into the margins. Its switch and the other sections stay put.
+    const draw = (part) => {
+      if (part !== steps || at.full === room) return this.part(t, under, part, cx);
+      const wide = this.part(t, { ...under, at: { ...at, main: at.full } }, part, cx);
+      return (
+        wide &&
+        div()
+          .id("steps-wide")
+          .ml(at.edge - at.left)
+          .w(at.full)
+          .flex_none()
+          .child(wide)
+      );
+    };
     return v_flex()
       .w(room)
       .gap(at.short ? 12 : 20)
@@ -1072,7 +1086,7 @@ export class HomePage {
           .gap(SECTION)
           .children(
             [
-              ...[hqRow, shown.draw, background, cloudRows, finished].map((part) => this.part(t, under, part, cx)),
+              ...[hqRow, shown.draw, background, cloudRows, finished].map(draw),
               this.part(t, under, loose, cx, ON_AGENTS),
             ].filter(Boolean),
           ),
@@ -1111,7 +1125,7 @@ export class HomePage {
     if (!goesOn) this.rest.waits = false;
     const other = this.other.source(),
       shown = this.viewAs(),
-      lies = layoutOf(width, height, id === AGENTS && localStorage.getItem(VIEW) === "steps"),
+      lies = layoutOf(width, height),
       home = SECTIONS.side.length ? lies : alone(lies),
       at = id !== HOME ? lies : shown === LIST || shown === TIMELINE ? home : boardAt(home, width),
       now = Date.now(),

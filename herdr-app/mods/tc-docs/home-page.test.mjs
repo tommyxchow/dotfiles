@@ -5178,7 +5178,7 @@ test("only Steps takes the wide pane, sharing it between the session, aligned st
     left = () => style(page.at("page-rows"), "pl");
   const before = left();
   page.click("agents-view-steps");
-  assert.equal(left(), 76);
+  assert.equal(left(), before, "the header keeps the Cards margin");
   const { columnsOf } = await loadMod("tc-docs/home-style.js");
   for (const width of [1600, 2400, 3800]) {
     page.docs.width = width;
@@ -5186,6 +5186,7 @@ test("only Steps takes the wide pane, sharing it between the session, aligned st
       { step, name, who } = columnsOf(room);
     assert.ok(step > 64 && name > 400 && who > 400);
     assert.equal(name + 5 * step + who, room);
+    assert.equal(left() + style(page.at("steps-wide"), "ml"), 76, "only the table reaches into the margins");
     assert.equal(style(page.at("cell-nav-plan"), "w"), step);
     assert.equal(style(page.at("cell-nav-shipped"), "left"), 4 * step);
     assert.equal(text(page.at("now-nav")), "Checking changes");
@@ -5195,6 +5196,15 @@ test("only Steps takes the wide pane, sharing it between the session, aligned st
   assert.equal(left(), before);
   page.show("home");
   assert.ok(left() > 76);
+});
+
+test("wide Steps separates rows with a straight line independent of the rounded hover", async () => {
+  const page = await mod({ page: "agents", width: 1920, ...shared(CLEAR, work([agent("nav", "working")])) });
+  page.click("agents-view-steps");
+  const row = page.at("work-nav");
+  assert.ok(style(row, "rounded"));
+  assert.ok(!style(row, "border_b"));
+  assert.ok(kids(row).some((el) => style(el, "h") === 1 && style(el, "bottom") === 0 && !style(el, "rounded")));
 });
 
 test("a worktree's project arriving moves nobody under the pointer, then updates both pages", async () => {

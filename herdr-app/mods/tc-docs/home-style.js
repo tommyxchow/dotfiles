@@ -56,11 +56,12 @@ const STEP = 64,
 export const TABLE_AT = NAME_LEAST + 6 * STEP_LEAST;
 
 // Where everything goes at one size: { left, main, side, two, abreast, short, tall, rows, headline, gap }. `side` is one chart's width.
-export function layoutOf(width, height, full = false) {
+export function layoutOf(width, height) {
   const two = width >= TWO_AT,
     short = height > 0 && height < SHORT,
     edge = width >= 1200 ? 76 : width >= 700 ? 40 : width >= 560 ? 36 : width >= 360 ? 24 : 20; // From 360 to 1200, Docs' own.
-  const all = full ? width - 2 * edge : Math.min(width - 2 * edge, two ? MAIN_MOST + 52 + SIDE_MOST : MAIN_MOST),
+  const full = width - 2 * edge,
+    all = Math.min(full, two ? MAIN_MOST + 52 + SIDE_MOST : MAIN_MOST),
     left = Math.max(edge, Math.floor((width - all) / 2));
   const gap = width >= 1200 ? 52 : 40,
     abreast = !two && all >= ABREAST_AT;
@@ -74,6 +75,8 @@ export function layoutOf(width, height, full = false) {
     rows = Object.fromEntries(Object.entries(ROWS).map(([name, counts]) => [name, counts[short ? 0 : tall ? 2 : 1]]));
   return {
     left,
+    edge,
+    full,
     main,
     side,
     two,
