@@ -2258,6 +2258,53 @@ test("an agent at work is told to Home alone, since a write to the shared state 
   assert.equal(host.state.shared[NEEDS].open, 2, "and once a minute after that");
 });
 
+test("an unchanged Inbox stays fresh without a save of its own while the window is away", async () => {
+  const { HomeShare } = await loadMod("tc-side/home.js"),
+    { side } = await crowdedInbox(),
+    share = new HomeShare(NEEDS, () => side.inbox.forHome(), { shown: () => true }),
+    tick = (ms = 61_000) => {
+      goOn(ms);
+      share.tick();
+    };
+  saveKept(true);
+  share.tick();
+  saveKept(true);
+  const first = host.state.shared[NEEDS];
+  host.state.window.active = false;
+  let writes = 0;
+  for (let minute = 1; minute <= 4; minute++) {
+    const at = homeData(NEEDS).at;
+    tick();
+    assert.ok(homeData(NEEDS).at > at, "the open page hears from the sidebar");
+    goOn(21_000);
+    const before = host.state.shared[NEEDS];
+    saveKept();
+    if (host.state.shared[NEEDS] !== before) writes++;
+  }
+  assert.equal(writes, 0);
+  const updated = await loadMod("../shared/tell.js");
+  updated.saveKept();
+  assert.equal(host.state.shared[NEEDS], first, "a panel update keeps the refresh waiting");
+  updated.saveKept(true);
+  assert.equal(host.state.shared[NEEDS].at, homeData(NEEDS).at, "the next start gets the latest time");
+  tick();
+  tellKept("test.place", 7);
+  goOn(21_000);
+  saveKept();
+  assert.equal(host.state.shared["test.place"], 7);
+  assert.equal(host.state.shared[NEEDS].at, homeData(NEEDS).at, "it goes with another save too");
+  tick();
+  const heard = Date.now();
+  side.inbox.answering.heard(heard);
+  tick(1500);
+  assert.equal(homeData(NEEDS).heard, heard);
+  assert.equal(host.state.shared[NEEDS].heard, first.heard);
+  tick();
+  tick();
+  saveKept();
+  assert.equal(host.state.shared[NEEDS].heard, heard, "a real change still goes out after another refresh");
+});
+
 test("the page buttons are drawn as what waits on a page changes, without a write that draws every panel", async () => {
   const { sayNews, sayStuck, sayUnread } = await loadMod("../shared/page-buttons.js"),
     { cx } = await part("top");

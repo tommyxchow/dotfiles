@@ -264,10 +264,16 @@ test("what an older version of this kept still goes within its own minute, whate
   host.reset({ window: { active: true, visible: true }, shared: {} });
   saveKept(true);
   tellKept("place", 1);
+  delete globalThis.tcKept.refresh;
   delete globalThis.tcKept.matters;
   t.mock.timers.tick(59_000);
   tellKept("another", 2);
   t.mock.timers.tick(1000);
   saveKept();
   assert.deepEqual([host.state.shared.place, host.state.shared.another], [1, 2]);
+  tellKept("place", 3);
+  delete globalThis.tcKept.refresh; // The version that knew when a save mattered, before a refresh could wait.
+  t.mock.timers.tick(60_000);
+  saveKept();
+  assert.equal(host.state.shared.place, 3);
 });

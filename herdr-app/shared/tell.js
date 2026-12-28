@@ -57,9 +57,12 @@ export function tellReaders(key, value) {
   keepLater(key, value, true);
   wakeReaders(key);
 }
-// Only keeps it for the next start, with what else waits for that. Nobody hears of it.
-export function keepLater(key, value, derived = false) {
-  if (!kept.facts.size) Object.assign(kept, { since: Date.now(), matters: null });
+// Only keeps it for the next start, with what else waits for that. Nobody hears of it. A timestamp alone
+// waits for another save, even away from the window. It never holds up a change that's already waiting.
+const onlyRefresh = () => kept.facts.size === 1 && kept.facts.has(kept.refresh);
+export function keepLater(key, value, derived = false, refresh = false) {
+  if (!kept.facts.size || onlyRefresh())
+    Object.assign(kept, { since: Date.now(), matters: null, refresh: refresh ? key : null });
   // What code from before this kept has none, right after the update that brought it, and may matter.
   else if (kept.matters === undefined) kept.matters = kept.since;
   if (!derived) kept.matters ??= Date.now();
@@ -120,6 +123,7 @@ export function saveKept(now = false) {
   const away = window()?.active === false,
     left = away && !kept.away;
   kept.away = away;
+  if (!now && onlyRefresh()) return;
   const old = Date.now() - startedAt(),
     starts = old >= 0 && old < LATER,
     waits = starts ? STARTING : away ? AWAY : LATER,

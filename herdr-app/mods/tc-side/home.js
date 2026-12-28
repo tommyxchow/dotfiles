@@ -5,7 +5,7 @@
 // with Herdr, before the sidebar has said anything.
 
 import { shared, window } from "herdr";
-import { ASKING, STALE_MS } from "./shared/home-data.js";
+import { ASKING, NEEDS, STALE_MS } from "./shared/home-data.js";
 import { same } from "./shared/lists.js";
 import { counts } from "./shared/stalls.js";
 import { inDraw, setShared } from "./shared/one-read.js";
@@ -89,7 +89,10 @@ export class HomeShare {
     this.said = said;
     this.told = now;
     if (!shown || !this.keeps || now - this.kept < AGAIN_MS) return;
-    keepLater(this.key, all, true);
+    // The Inbox is often unchanged for hours. Its new timestamp can go with another save or as the page closes.
+    const refresh = this.key === NEEDS && this.keptSaid === said;
+    keepLater(this.key, all, true, refresh);
+    if (this.key === NEEDS) this.keptSaid = said;
     this.kept = now;
   }
 }

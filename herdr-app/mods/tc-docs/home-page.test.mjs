@@ -7465,6 +7465,30 @@ test("back on Home on a busy computer, an agent you answered meanwhile isn't ask
   }
 });
 
+test("after a restart with an unsaved refresh, only the questions the sidebar still has appear", async () => {
+  const { HomeShare } = await loadMod("tc-side/home.js"),
+    { saveKept } = await loadMod("../shared/tell.js"),
+    needs = (id) => new HomeShare(NEEDS, () => asks([askOf(id)]), { shown: () => true });
+  for (const age of [70_000, 10 * 3_600_000]) {
+    host.reset();
+    const before = needs("1");
+    before.tick(Date.now() - age);
+    saveKept(true);
+    const saved = host.state.shared[NEEDS];
+    before.tick();
+    assert.ok(toldOf(NEEDS).at > saved.at);
+    // A new window has only what reached shared state, whether the old timestamp is still recent or hours old.
+    const page = await mod({ ...shared(saved, work()), justBegan: true });
+    assert.equal(cardsOf(page), "");
+    assert.equal(
+      later(5000, () => cardsOf(page)),
+      "",
+    );
+    needs("2").tick();
+    assert.equal(cardsOf(page), "2");
+  }
+});
+
 test("as Herdr starts, what needs you waits in its room with no bars, and a hidden sidebar's last word is drawn once it had its moment", async () => {
   const its = () => ({ ...shared({ ...asks([askOf("1")]), at: Date.now() - 20_000 }, work()), justBegan: true }),
     page = await mod(its());
