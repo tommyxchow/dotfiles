@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadMod, style, text, theme } from "../test/fake-host.mjs";
+import { kids, loadMod, style, text, theme } from "../test/fake-host.mjs";
 
 const { runsOf } = await loadMod("../shared/word-boxes.js"),
   { codeMarks, softMark, softMarks, softly, wetOver } = await loadMod("../shared/soft-marks.js"),
@@ -82,6 +82,24 @@ test("where the words can't be laid out Herdr's mark stays, and what stood there
       [0, "Three"],
     ],
   ]);
+});
+
+test("identical words in a detail and a heading get measured and cached in their own weights", () => {
+  const own = { ...t, motion: new Motion() },
+    draw = (weight) => softMarks(own, "a", "Next day", [[0, 4, fresh.fill, fresh]], { ...style16, weight });
+  draw("detail");
+  draw("section");
+  const { marks } = own.motion;
+  assert.equal(marks.wants.size, 2);
+  const asks = [...marks.wants.values()].map((style) => ({ id: style.weight, words: style.source, style }));
+  const [detail, heading] = kids(marks.laid(own, { asks }));
+  assert.equal(style(detail, "font_normal"), true);
+  assert.equal(style(heading, "font_semibold"), true);
+  for (const [key, ask] of marks.wants) {
+    marks.keep(key, [{ ref: { i: 0 }, x: 0, y: 0, width: ask.weight === "section" ? 36 : 32, height: 26 }]);
+  }
+  assert.equal(draw("section").boxes[0].width, 36);
+  assert.equal(draw("detail").boxes[0].width, 32);
 });
 
 test("words taken out after a bold word at the end are found there", () => {

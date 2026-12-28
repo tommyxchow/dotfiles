@@ -8,7 +8,7 @@ import { div } from "gpui-kit";
 import { TextView } from "gpui-base";
 import { settings } from "herdr";
 import { dollars } from "./dollars.js";
-import { lookOf } from "./look.js";
+import { lookOf, typeSize, textStyle, readingLine } from "./look.js";
 import { Motion, NEXT, drawRow } from "./motion.js";
 import { Row } from "./row-views.js";
 import { boxesOf, placeIn } from "./word-boxes.js";
@@ -178,7 +178,7 @@ class Marks {
     return unseen()
       .w(FAR)
       .flex()
-      .map(styled({ size: 16, line: 1.6, font: pageStyle }))
+      .map(styled({ size: typeSize.body, line: readingLine, font: pageStyle }))
       .child(
         div()
           .id("soft-sample")
@@ -206,13 +206,11 @@ let pageStyle = (el) => el;
 // The font a page is read in (page.js says it, since this one can't ask for it back).
 export const readIn = (font) => (pageStyle = font);
 const styled =
-  ({ size, line, font, bold = false }) =>
-  (el) =>
-    el
-      .text_size(size)
-      .line_height(line)
-      .map(font)
-      .when(bold, (e) => e.font_semibold());
+  ({ size, line, font, weight = null }) =>
+  (el) => {
+    const words = el.text_size(size).line_height(line).map(font);
+    return weight ? words.map(textStyle[weight]) : words;
+  };
 
 // How far a mark goes past its words, and how tall it is for letters of a size: under the line's height, so the page shows between two lines.
 export const MARK = { side: 2, round: 5 };
@@ -226,7 +224,7 @@ export const asSquares = (marks) =>
 
 // The marks of a paragraph, as { behind, over, square, boxes, beside }: what goes behind the text and over it in a `relative` box as wide as the text, what's left for
 // Herdr to paint, and where each mark is, or null while that isn't known. `source` is the Markdown just as it's drawn, `marks` are
-// [from, to, color, look], where a `look` says it can be soft and what it is (lookOf(t).marks), and `style` how it's drawn: { room, size, line, font, bold }.
+// [from, to, color, look], where a `look` says it can be soft and what it is (lookOf(t).marks), and `style` how it's drawn: { room, size, line, font, weight }.
 export const marksFor = (t) => (t.motion instanceof Motion ? (t.motion.marks ??= new Marks()) : null);
 export function softMarks(t, id, source, marks, style, over = (_look, _i) => null) {
   const soft = marks.filter(([, , , look]) => look),
@@ -236,7 +234,7 @@ export function softMarks(t, id, source, marks, style, over = (_look, _i) => nul
     key = [
       Math.round(style.room * 10),
       style.size,
-      style.bold ? "b" : "",
+      style.weight ?? "",
       settings().zoom ?? 1,
       JSON.stringify(shared("tc.docs.font") ?? null),
       soft.map(([from, to]) => `${from}-${to}`).join(),

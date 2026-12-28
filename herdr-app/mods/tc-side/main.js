@@ -125,7 +125,7 @@ import { SETTLED } from "./shared/asked-settled.js";
 import { CLOSED } from "./shared/one-box.js";
 import { STARTED, TURNS } from "./shared/request-do.js";
 import { LEAVE } from "./shared/leave.js";
-import { LINE_TALL, TEXT, ROW, ICON, RAIL_W, WORDS_TALL, dress, lookOf } from "./shared/look.js";
+import { LINE_TALL, TEXT, ROW, ICON, RAIL_W, WORDS_TALL, dress, lookOf, textStyle } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
 import { FRAME, floats, insideOf, onFrame, sidePanel } from "./shared/frame.js";
 import { LIGHT } from "./shared/window-light.js";
@@ -326,6 +326,7 @@ export default class SheetSide extends View {
       this.sections = new Sections(cx, persist);
       if (persist) takeOver("the list's room", this, [], ["listHeight", "agentsHeight"]);
       this.agents.work = this.sections.work;
+      this.agents.shipped.gists = this.sections.gists;
       this.agents.elsewhere = this.sections.cloud;
       this.agents.still = this.split.still;
       this.split.asks = (k) => this.sections.work.asks(k);
@@ -529,7 +530,7 @@ export default class SheetSide extends View {
     return h_flex()
       .gap(6)
       .items_center()
-      .child(div().text_color(t.foreground).child("Agents"))
+      .child(div().map(textStyle.section).text_color(t.foreground).child("Agents"))
       .when(total > 0, (el) => el.child(div().text_color(t.dim).opacity(0.8).child(figures(total, TEXT))))
       .when(needs > 0, (el) =>
         el.child(rowMark(t, "blocked")).child(
@@ -568,7 +569,7 @@ export default class SheetSide extends View {
         .items_center()
         .rounded(lookOf(t).corner)
         .line_height(WORDS_TALL)
-        .font_medium()
+        .map(textStyle.detail)
         .relative()
         .text_color(t.dim)
         .when(Boolean(press), (el) =>
@@ -920,7 +921,7 @@ export default class SheetSide extends View {
               t,
               h_flex()
                 .gap(6)
-                .child(div().text_color(t.foreground).child("Spaces"))
+                .child(div().map(textStyle.section).text_color(t.foreground).child("Spaces"))
                 .when(folded, (el) => el.child(figures(allSpaces.length, TEXT))),
               this.headingButton(
                 t,
@@ -1023,7 +1024,7 @@ export default class SheetSide extends View {
       div()
         .id("sheet-agent-sort")
         .flex_none()
-        .font_normal()
+        .map(textStyle.detail)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => cx.stop_propagation())
         // With no agents there is nothing to sort: dimmed like the Changes panel's idle switches, still working.

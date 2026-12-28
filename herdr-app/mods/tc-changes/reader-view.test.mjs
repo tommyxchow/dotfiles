@@ -534,37 +534,42 @@ test("a pushed branch's pull request speaks for it, and a branch that was never 
   }
 });
 
-test("uncommitted work is told by what its session last said, and by its files alone when that's older", async () => {
-  const said = (at) => {
-    mkdirSync(`${home}/.claude/sessions`, { recursive: true });
-    writeFileSync(`${home}/.claude/sessions/4242.json`, JSON.stringify({ sessionId: "abc-1", cwd: root }));
-    const folder = `${home}/.claude/projects/${root.replace(/[^A-Za-z0-9]/g, "-")}`;
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(
-      `${folder}/abc-1.jsonl`,
-      JSON.stringify({
-        type: "assistant",
-        timestamp: new Date(at).toISOString(),
-        message: {
-          stop_reason: "end_turn",
-          content: [{ type: "text", text: "The notes are in. Nothing else changed." }],
-        },
-      }) + "\n",
-    );
-  };
-  const shown = async () =>
-    await open({
-      localStorage: { options: JSON.stringify({ compare: "uncommitted" }) },
-      hc: async () => ({ code: 0, stdout: JSON.stringify({ foreground: { pid: 4242 } }), stderr: "" }),
-    });
+for (const [account, pid] of [
+  [".claude", 4241],
+  [".claude2", 4242],
+]) {
+  test(`${account}: uncommitted work is told by what its session last said, and by its files alone when that's older`, async () => {
+    const said = (at) => {
+      mkdirSync(`${home}/${account}/sessions`, { recursive: true });
+      writeFileSync(`${home}/${account}/sessions/${pid}.json`, JSON.stringify({ sessionId: `abc-${pid}`, cwd: root }));
+      const folder = `${home}/${account}/projects/${root.replace(/[^A-Za-z0-9]/g, "-")}`;
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(
+        `${folder}/abc-${pid}.jsonl`,
+        JSON.stringify({
+          type: "assistant",
+          timestamp: new Date(at).toISOString(),
+          message: {
+            stop_reason: "end_turn",
+            content: [{ type: "text", text: "The notes are in. Nothing else changed." }],
+          },
+        }) + "\n",
+      );
+    };
+    const shown = async () =>
+      await open({
+        localStorage: { options: JSON.stringify({ compare: "uncommitted" }) },
+        hc: async () => ({ code: 0, stdout: JSON.stringify({ foreground: { pid } }), stderr: "" }),
+      });
 
-  said(Date.now());
-  const told = await shown();
-  assert.match(text(told.draw()), /Uncommitted changesFrom what Quick save last said, \d+:\d\d[ap]m/);
-  assert.equal(told.pieces()[0], "The notes are in. Nothing else changed.");
-  said(Date.now() - 86400000);
-  assert.match(text((await shown()).draw()), /Uncommitted changesNo commit or pull request describes this yet1 file/);
-});
+    said(Date.now());
+    const told = await shown();
+    assert.match(text(told.draw()), /Uncommitted changesFrom what Quick save last said, \d+:\d\d[ap]m/);
+    assert.equal(told.pieces()[0], "The notes are in. Nothing else changed.");
+    said(Date.now() - 86400000);
+    assert.match(text((await shown()).draw()), /Uncommitted changesNo commit or pull request describes this yet1 file/);
+  });
+}
 
 test("focus moving to another session in the folder tells what that one said, though the first one's answer comes late", async () => {
   const folder = `${home}/.claude/projects/${root.replace(/[^A-Za-z0-9]/g, "-")}`;

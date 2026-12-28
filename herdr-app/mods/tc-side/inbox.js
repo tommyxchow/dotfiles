@@ -9,7 +9,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
 import { focused, layout, machines, readTextFile, run, settings, window } from "herdr";
-import { terminals } from "./shared/one-read.js";
+import { agents, terminals } from "./shared/one-read.js";
 import { onceADraw, oneRead, read as shared, TIMER, write as setShared } from "./shared/one-read.js"; // Herdr copies a value whole at each look.
 import { AskPictures } from "./ask-picture.js";
 import { heldOn, questionsOn, unreadable } from "./asks.js";
@@ -121,14 +121,15 @@ import {
 } from "./shared/answer-text.js";
 import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
-import { count, day } from "./shared/format.js";
+import { count, day, duration } from "./shared/format.js";
 import { apart, sectionLine } from "./shared/gaps.js";
 import { HOME_ANSWERS, PRESS_LASTS, SEND_LASTS, STOPPED } from "./shared/home-data.js";
 import { MARKS } from "./shared/work-states.js";
 import { isAway, isByItself, sayAway } from "./shared/tell-outside.js";
 import { tell, told, toldKept } from "./shared/tell.js";
 import { TOUR_FROM } from "./shared/tour.js";
-import { isLimited, shownStatus } from "./shared/waiting.js";
+import { STARTS } from "./shared/start-agent.js";
+import { isHeldUp, isLimited, shownStatus } from "./shared/waiting.js";
 import { appIcon, harnessIcon } from "./shared/app-icon.js";
 import { hasMark } from "./shared/program-mark.js";
 import { REASON_LINES, asName, capital, listOf, named, shownLetter } from "./shared/decision.js";
@@ -180,7 +181,7 @@ import { textPx, twoLines } from "./shared/lines.js";
 import { ownerOf } from "./shared/owner.js";
 import { pastes } from "./shared/paste.js";
 import { goalOf } from "./work.js";
-import { TEXT, ROW, ICON, lookOf, nested, shortCorner } from "./shared/look.js";
+import { TEXT, ROW, ICON, lookOf, nested, shortCorner, typeSize, textStyle } from "./shared/look.js";
 import { Motion, NEXT, PICK, SEEN_IN_A_ROW, checkOver, foldArrow, lights, pop, putOut } from "./shared/motion.js";
 import { staysShut } from "./shared/stays-shut.js";
 import { tipOn } from "./shared/tip.js";
@@ -377,6 +378,21 @@ const check = (t, icon = CHECK, up = 1) => svg(icon).size(ICON).flex_none().rela
 const LEAD = "mods/tc-docs/check.svg";
 
 const needsAny = (answers) => answers.open + answers.requests.length > 0 || answers.missed.length > 0;
+
+// Before the first status Herdr can leave a session out of agents() altogether. Silence means nothing for a tab
+// opened without a task. Only HQ's goal or a report requested for this launch says it had one.
+function beforeFirstTurn(k) {
+  if (k.state !== "live" || k.turn !== 0 || k.program?.shell || !STARTS.includes(k.program?.key)) return false;
+  if (k.status !== "blocked" && (!isHeldUp(k) || !k.created_ms || k.report || k.status_ms > k.created_ms)) return false;
+  // The list of terminals can be a frame behind a session already at work.
+  if (agents().some((a) => a.address === k.address)) return false;
+  if (k.status === "blocked" || k.labels?.["tc.goal"]?.trim()) return true;
+  // A report can stay on file after its terminal is gone. Match the launch window in start-agent.js, too.
+  return Object.values(shared("tc.changes.reports") ?? {}).some(
+    ({ at, to, why }) => !why && to === k.address && at <= k.created_ms && k.created_ms - at <= 30_000,
+  );
+}
+
 export const SETTLED_MS = 7000; // How long the light is green.
 const LIT = 120; // How far down the Inbox the light can be seen (window-light.js).
 
@@ -539,7 +555,12 @@ export class Inbox {
       step("the Inbox's questions", () => {
         this.answering.renew(cx);
         if (hqTerminal() && this.answering.waitsToHear()) this.hear();
-        const { groups } = this.answers();
+        const { groups, only, stopped } = this.answers();
+        // A silent start crossing the wait in isHeldUp changes no terminal and wouldn't wake the Inbox.
+        if (this.stands && (only || stopped.length)) {
+          const shown = this.stands.split("|");
+          if ((only ? [only] : stopped).some((k) => !shown.includes(`stopped ${k.address}`))) cx.notify();
+        }
         this.answering.link(groups);
         this.answering.follow(groups);
         this.answering.bringBack(groups);
@@ -911,14 +932,21 @@ export class Inbox {
     const all = loading() ? [] : terminals(),
       needing = new Set(needingYou(listedAgents(all), all));
     const stopped = all
-      .filter((k) => needing.has(k.address))
-      .map((k) => ({
-        address: k.address,
-        app: dressedAs(k.program, k.address),
-        own: nameOf(k) || "An agent",
-        name: called(nameOf(k), k.address) || "An agent",
-        says: (kidStatus(k) !== "blocked" && toldKept(YOURS)?.[k.address]?.says) || sayOf(k)?.replace(/\s+/g, " "),
-      }));
+      .filter((k) => needing.has(k.address) || beforeFirstTurn(k))
+      .map((k) => {
+        // Only an unlisted launch can still have its first prompt for a title.
+        const early = !needing.has(k.address),
+          own = early ? k.name || k.labels?.["tc.agent"] || k.address : nameOf(k);
+        return {
+          address: k.address,
+          app: dressedAs(k.program, k.address),
+          own: own || "An agent",
+          name: called(own, k.address) || "An agent",
+          says: early
+            ? null
+            : (kidStatus(k) !== "blocked" && toldKept(YOURS)?.[k.address]?.says) || sayOf(k)?.replace(/\s+/g, " "),
+        };
+      });
     const unsent = loading()
       ? []
       : this.answering.left(groups, {
@@ -1222,9 +1250,10 @@ export class Inbox {
       ];
     const threads = this.threadsOf(waiting);
     // One that's open here to be changed has that row alone.
-    const picks = this.picks.shown.filter(
-      ({ row }) => !shown.some((group) => group.asks.some((ask) => ask.again?.row === row)),
-    );
+    // Home can switch projects before the next snapshot. Give it every pick with the project that asked.
+    const picks = this.picks.shown
+      .filter(({ row }) => !shown.some((group) => group.asks.some((ask) => ask.again?.row === row)))
+      .map((pick) => ({ ...pick, project: this.owner(pick.path, this.picks.of(pick.row)?.by).project }));
     const items = [
       ...local.map(({ address, name, says, app }) => ({
         id: `agent ${address}`,
@@ -1525,7 +1554,8 @@ export class Inbox {
       half = Math.floor(both / 2);
     // Until the column has a size, only the heading is sure to fit.
     const own = Math.max(HEAD_PX + 1, half - past - reads),
-      room = Math.floor(this.pastOpen() ? (both * 2) / 3 : half) - Math.min(waits, own);
+      // Open Reads can use the same extra room as open Decided without moving either heading.
+      room = Math.floor(this.pastOpen() || this.reads.laid.length ? (both * 2) / 3 : half) - Math.min(waits, own);
     // What's worth a read is at most two rows, so it takes what it needs of the room under what waits, and Decided scrolls in the
     // rest. Open, Decided keeps half of that room if it needs it, since it's the one you just asked to see.
     const kept = this.pastOpen() ? Math.min(past + this.tall(this.past.laid), Math.floor(room / 2)) : 0,
@@ -2158,7 +2188,11 @@ export class Inbox {
       isMade = here([...answers.live], (ask) => this.projectOf({ ask })).length > 0,
       lately = isMade || this.decided(answers).length > 0 || this.reads.docs.length > 0,
       count = many
-        ? div().text_size(16).font_semibold().text_color(t.needs_count).child(figures(many, 16))
+        ? div()
+            .text_size(typeSize.body)
+            .map(textStyle.emphasis)
+            .text_color(t.needs_count)
+            .child(figures(many, typeSize.body))
         : needsDot(t);
     motionOf(t)?.forget(LIST);
     // It stays until the last one has shown its check and gone, and while the pointer holds one that was taken back.
@@ -3049,7 +3083,7 @@ export class Inbox {
         .min_w(0)
         .gap(4)
         .items_center()
-        .font_normal()
+        .map(textStyle.detail)
         .when(!fits, (el) => el.map(tipOn(t, "inbox-quiet", says)))
         // It goes to the agent even where a click on the rest of the heading folds the rows.
         .when(Boolean(go), (el) =>
@@ -3373,6 +3407,8 @@ export class Inbox {
   }
   stoppedIn(t, { address, name, says, app, row: cloud }, goal, project, done) {
     const go = (cx) => this.leave(cx, () => (cloud ? this.cloudClicks.press(cloud, cx, goTo) : goTo(address)));
+    const age = cloud?.seen && Date.now() - cloud.seen,
+      seen = cloud?.seen ? ` · seen ${age < 60_000 ? "just now" : `${duration(age)} ago`}` : "";
     const row = h_flex()
       .id(`stopped-${address}`)
       .px(8)
@@ -3409,7 +3445,11 @@ export class Inbox {
               .when(Boolean(goal), (el) => el.child(line(`· ${goal}`).flex_1().min_w(0).text_color(lookOf(t).faint))),
           )
           .child(
-            line(cloud ? (this.cloudClicks.says(address) ?? `Needs you in ${inPlace(cloud)}`) : (says ?? "Needs you"))
+            line(
+              cloud
+                ? (this.cloudClicks.says(address) ?? `Needs you in ${inPlace(cloud)}${seen}`)
+                : (says ?? "Needs you"),
+            )
               .id(`stopped-says-${address}`)
               .mt(UNDER)
               .text_color(t.muted),
@@ -3436,10 +3476,10 @@ export class Inbox {
     // The agents list knows its work (home.js), and until it has said so its card has what Herdr says of it.
     const facts = () => ({
       address,
-      name,
       app,
       state: "blocked",
       ...told(STOPPED)?.find((one) => one.address === address),
+      name,
       says,
     });
     return this.cards.card(
@@ -4491,7 +4531,7 @@ export class Inbox {
       .flex_none()
       .items_center()
       .line_height(`${LINE_PX}px`)
-      .font_medium()
+      .map(textStyle.button)
       .when(arrow, (el) => el.w(tall).px(0).justify_center());
     // Down until it closes with what went.
     const isQuiet = Boolean(of) && !card && this.isOneOfMany();
@@ -5006,11 +5046,11 @@ export class Inbox {
   pickedRow(t, { pick, many }, room) {
     const at = { lead: this.lead, high: LINE_PX, over: this.spins.map(({ key }) => key) };
     if (many)
-      return manyRow(t, many, this.picks.open.has(many.key), { ...at, lead: HEAD_LEAD }, (cx) => {
+      return manyRow(t, many, this.picks.open.has(many.key), { ...at, lead: HEAD_LEAD, heading: true }, (cx) => {
         this.foldsUnder(many.key, opensLine(this.picks.open, many.key), cx);
         this.picks.keep();
         cx.notify();
-      }).font_medium();
+      }).map(textStyle.detail);
     return pickRow(
       t,
       pick,
@@ -5061,15 +5101,15 @@ export class Inbox {
       .text_color(lookOf(t).faint)
       .map(lights(t, id))
       .when(Boolean(go), (el) => el.on_click((_e, cx) => this.leave(cx, go)))
-      .when(Boolean(arrow), (el) => el.font_medium())
+      .when(Boolean(arrow), textStyle.detail)
       .child(
         div()
           .w(arrow ? HEAD_LEAD : this.lead)
           .flex_none()
           .children([arrow].filter(Boolean)),
       )
-      .child(words)
-      .when(Boolean(many), (el) => el.child(div().font_normal().child(many)));
+      .child(arrow ? div().map(textStyle.section).child(words) : words)
+      .when(Boolean(many), (el) => el.child(div().child(many)));
   }
 }
 
@@ -5220,7 +5260,7 @@ const number = (t, n, color = t.muted) =>
     .whitespace_nowrap()
     .h(LINE_PX)
     .line_height(`${LINE_PX}px`)
-    .font_semibold()
+    .map(textStyle.emphasis)
     .text_color(color)
     .child(String(n));
 // The Docs sidebar row opens it, where the person has the page set to open.

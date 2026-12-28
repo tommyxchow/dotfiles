@@ -73,6 +73,19 @@ test("one you named starts with that, and still says what it goes back to", () =
   }
 });
 
+test("renaming a pane previews its session name when the field is cleared", () => {
+  const program = { name: "Claude Code", agent: true };
+  for (const [title, name] of [
+    ["✳ Claude Code", "New session"],
+    ["✳ Fix the footer", "Fix the footer"],
+  ]) {
+    setUp({ pane: { program, title, name: "custom" } });
+    assert.equal(asked(() => rename("pane", "p1")).hint, `Leave it empty to go back to “${name}”.`);
+  }
+  host.state.terminals = [{ address: "k1", state: "live", program, name: "nav-flicker" }];
+  assert.equal(asked(() => rename("pane", "p1")).hint, "Leave it empty to go back to “Nav flicker”.");
+});
+
 test("a shortcut renames what's in front of you", () => {
   setUp();
   for (const what of ["tab", "pane", "space"])

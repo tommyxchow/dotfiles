@@ -9,9 +9,11 @@ import { checking, window } from "herdr";
 import { hung, textButton } from "./shared/buttons.js";
 import { clock } from "./shared/format.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { TEXT, UI_FONT } from "./shared/look.js";
+import { TEXT, UI_FONT, typeSize } from "./shared/look.js";
 import { selectable } from "./shared/select.js";
 import { helper } from "./shared/where.js";
+import { terminals } from "./shared/one-read.js";
+import { accountOf } from "./shared/account.js";
 import { CodeCard } from "./code-card.js";
 import { codePitch } from "./code-view.js";
 
@@ -23,7 +25,7 @@ const REST = 700, // How long a file stands still first.
   KEPT = 40; // Files whose problems are remembered, so they're there at once when you come back.
 // Each line of a note takes one row of the code's own, so the code after it stays on its grid, with as much free over it as under it.
 // Tommy picked where it stands (350a) and asked for even room. Half a row more on both sides, or only under it, read as a gap in the code.
-const SIZE = 12,
+const SIZE = typeSize.small,
   LONG = 90, // Letters in a line of one, at the most.
   LINES = 3, // The rest is in its card.
   EACH = 3, // Notes under one line.
@@ -57,10 +59,15 @@ export class Problems {
     const { view, now } = this;
     if (checking() || !view || window()?.active === false) return;
     const { file } = this.panel,
+      { target } = this.panel.location(),
+      account = accountOf(
+        terminals().find((k) => k.address === target && k.state === "live" && k.program?.key === "claude"),
+      ),
       at = Date.now();
-    if (now.file !== file || now.text !== view.text)
+    if (now.file !== file || now.text !== view.text || now.account !== account)
       this.now = {
         file,
+        account,
         text: view.text,
         due: at + Math.max(REST, now.file === file ? Math.min(SETTLED, this.took) : 0),
       };
@@ -74,7 +81,7 @@ export class Problems {
     cx.spawn(async (cx) => {
       let said;
       try {
-        const { code, stdout } = await helper("tc-files/check-file.mjs", [file.abs], {
+        const { code, stdout } = await helper("tc-files/check-file.mjs", [file.abs, mine.account], {
           timeout: LIMIT,
         });
         said = code === 0 ? JSON.parse(stdout) : null;

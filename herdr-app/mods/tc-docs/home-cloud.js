@@ -5,10 +5,10 @@
 import { CLOUD_ICON, cloudCard, endOf, inPlace, underSays } from "./shared/cloud-row.js";
 import { HARNESSES } from "./shared/harness.js";
 import { WORK } from "./shared/home-data.js";
-import { projectIn, projectOf } from "./shared/projects.js";
+import { projectIn } from "./shared/projects.js";
 import { told } from "./shared/tell.js";
 import { wearsAt } from "./shared/who.js";
-import { goTo } from "./home-parts.js";
+import { agentProject, goTo } from "./home-parts.js";
 
 // One as the agents of this computer are, with its `row`.
 const asAgent = (row) => ({
@@ -23,7 +23,8 @@ const asAgent = (row) => ({
   row,
 });
 // The project of an agent, or of one in the cloud, whose repo is known.
-export const homeOf = (agent) => (agent.row ? projectIn({ repo: agent.row.repo?.repo }) : projectOf(agent));
+export const homeOf = (agent) =>
+  agent.row && agent.heldProject === undefined ? projectIn({ repo: agent.row.repo?.repo }) : agentProject(agent);
 export const cloudAgents = (rows) => (rows ?? []).map(asAgent);
 const hasPlace = ({ steps, state }) => Boolean(steps) || state === "blocked";
 export const inCloud = (rows) => cloudAgents(rows).filter(hasPlace);

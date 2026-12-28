@@ -606,6 +606,69 @@ test("an agent of any program is an animal, also one Herdr has no icon for, and 
   );
 });
 
+test("a new OpenCode row leaves out the program-only line and picks up its session title", async () => {
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    program = { name: "OpenCode", key: "opencode", agent: true },
+    report = { app: "opencode", state: "idle" },
+    session = { program, title: "OpenCode", report, status: "idle" };
+  reset({
+    agents: [agent("t1", "idle", session)],
+    terminals: [{ address: "t1", state: "live", ...session }],
+    spaces: space(["tab-t1"]),
+    localStorage: { "idle.open": "true" },
+    shared: {
+      "tc.side.worn": { t1: "giraffe" },
+      "tc.projects": { active: ["billing", "shop"], of: {}, names: {}, spaces: {} },
+    },
+  });
+  const list = new AgentList(context().cx, false);
+  list.width = 400;
+  const row = () => list.rows(theme()).find((r) => r.elementId === "agent-t1"),
+    first = row();
+  assert.deepEqual(kids(first).map(text), ["New sessionGiraffe in Everyday"]);
+  assert.equal(list.forHome()[0].name, "New session");
+  for (const one of [host.state.agents[0], host.state.terminals[0]]) one.title = "OC | Fix the footer";
+  assert.deepEqual(kids(row()).map(text), ["Fix the footerGiraffe in Everyday"]);
+  host.state.terminals[0].labels = { model: "Astra", effort: "high" };
+  assert.equal(text(find(row(), "status-t1")), "OpenCode · Astra · high");
+});
+
+test("two untitled sessions in one space keep their names beside their tab numbers", async () => {
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    agents = ["t1", "t2"].map((address) => agent(address, "working")),
+    tabs = agents.map(({ tab }, i) => ({ id: tab, name: String(i + 1) }));
+  reset({ agents, terminals: agents.map((a) => ({ ...a, state: "live" })), spaces: [{ id: "s1", name: "api", tabs }] });
+  const list = new AgentList(context().cx, false);
+  list.width = 400;
+  const rows = list.rows(theme());
+  assert.match(text(rows.find((r) => r.elementId === "agent-t2")), /New session 2/);
+  assert.deepEqual(
+    list.forHome().map(({ name }) => name),
+    ["New session 1", "New session 2"],
+  );
+});
+
+test("an unnamed helper uses its title when it has one, and keeps a template or a non-agent program", async () => {
+  const { AgentList } = await loadMod("tc-side/agents.js");
+  const helper = (extra) => {
+    reset({
+      agents: [agent("t1", "working", { title: "nav" })],
+      terminals: [
+        { address: "t1", state: "live", status: "working", program: claude },
+        { address: "k1", state: "live", parent: "t1", status: "working", program: claude, ...extra },
+      ],
+      spaces: space(["tab-t1"]),
+    });
+    const list = new AgentList(context().cx, false);
+    list.width = 400;
+    return text(list.rows(theme()).find((r) => r.elementId === "helper-t1-k1"));
+  };
+  assert.equal(helper({ title: "✳ Claude Code" }), "New session");
+  assert.equal(helper({ title: "✳ Fix the footer" }), "Fix the footer");
+  assert.equal(helper({ template: "reviewer" }), "reviewer");
+  assert.equal(helper({ program: { name: "vim" }, status: null, title: "notes.txt" }), "Vim");
+});
+
 test("a list of sessions at work holds still through short stops, and moves only for one that needs you or has finished", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-24T21:27:00") });
   const names = ["t1", "t2", "t3", "t4"],
@@ -1641,6 +1704,7 @@ test("a left-behind session's own helpers sit under it, and one that's blocked c
 test("a click on the Agents heading folds its rows, remembered, and still says who needs you", async () => {
   reset({
     props: { part: "agents" },
+    sidebarWidth: 430,
     agents: [agent("t1", "blocked"), agent("t5", "idle")],
     terminals: [
       { address: "t1", state: "live" },
@@ -1669,7 +1733,7 @@ test("a click on the Agents heading folds its rows, remembered, and still says w
     over();
     await ran();
   }
-  assert.deepEqual([text(heading()), dots()], ["Agents21 needs you1", 1]);
+  assert.deepEqual([text(heading()), dots()], ["Agents21 needs youNew session 1", 1]);
   assert.equal(find(side.render(cx), "agent-t1"), null);
   assert.equal(find(side.render(cx), "sheet-agent-sort"), null, "there is nothing in sight to sort");
   const again = new SheetSide();
@@ -1698,6 +1762,8 @@ test("a status section counts only the agents in its state, so helpers in anothe
   const rows = new AgentList(context().cx, false).rows(theme());
 
   assert.equal(text(rows[0]), "Needs you2");
+  assert.deepEqual(findAll(rows[0], (n) => style(n, "font_semibold")).map(text), ["Needs you"]);
+  assert.equal(style(rows[0], "font_normal"), true, "the count stays regular");
   assert.equal(rows.length, 5);
 });
 

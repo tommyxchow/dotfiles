@@ -42,20 +42,24 @@ function nameIn(worktree) {
 // Those whose transcript grew lately, as [{ name, project, folder, grew }]. One with a terminal is among them too, which only the panel can tell.
 export function aloneNow(home, now = Date.now()) {
   const worktrees = join(home, ".herdr/worktrees"),
-    transcripts = join(home, ".claude/projects"),
+    transcripts = [".claude", ".claude2"].map((dir) => join(home, dir, "projects")).filter(existsSync),
     found = [];
-  if (!existsSync(transcripts)) return found;
+  if (!transcripts.length) return found;
   for (const repo of list(worktrees, { withFileTypes: true })) {
     if (!repo.isDirectory()) continue;
     for (const one of list(join(worktrees, repo.name), { withFileTypes: true })) {
       if (!one.isDirectory()) continue;
       const worktree = join(worktrees, repo.name, one.name),
-        kept = join(transcripts, worktree.replace(/[^A-Za-z0-9]/g, "-")), // How Claude Code names a folder's transcripts.
-        last = newest(kept);
-      if (!last.at) continue;
-      const helpers = newest(join(kept, last.name.replace(/\.jsonl$/, ""), "subagents")).at;
-      const grew = Math.max(last.at, helpers);
-      if (now - grew > GREW_MS) continue;
+        project = worktree.replace(/[^A-Za-z0-9]/g, "-");
+      let grew = 0;
+      for (const root of transcripts) {
+        const kept = join(root, project),
+          last = newest(kept);
+        if (!last.at) continue;
+        const helpers = newest(join(kept, last.name.replace(/\.jsonl$/, ""), "subagents")).at;
+        grew = Math.max(grew, last.at, helpers);
+      }
+      if (!grew || now - grew > GREW_MS) continue;
       const name = nameIn(worktree);
       if (name) found.push({ name, project: repo.name, folder: worktree, grew });
     }

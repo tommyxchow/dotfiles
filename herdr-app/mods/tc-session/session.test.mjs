@@ -122,6 +122,11 @@ test("a name that needs you is red and the words beside its dot aren't, as in th
 test("before the sidebar has said, and for a helper it never lists, it says what Herdr knows", () => {
   const at = open({ agents: [{ address: "k1", status: "working" }] });
   assert.match(at.says(), /Nav.*Working/);
+  const says = (extra) =>
+    open({ terminals: [{ address: "k1", state: "live", program: claude, parent: "hq", ...extra }] }).says();
+  assert.match(says({ title: "✳ Claude Code" }), /New session/);
+  assert.match(says({ title: "✳ Fix the footer" }), /Fix the footer/);
+  assert.match(says({ template: "reviewer" }), /reviewer/);
 });
 
 test("its row is drawn as soon as the sidebar says how the session does", async () => {

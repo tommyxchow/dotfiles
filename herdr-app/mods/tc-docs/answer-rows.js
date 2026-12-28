@@ -14,7 +14,7 @@ import { chatAt } from "./shared/deliver.js";
 import { HOME_ANSWERS, PRESS_SHOWS, SEND_SHOWS } from "./shared/home-data.js";
 import { REASON_LINES } from "./shared/decision.js";
 import { linesOf, textPx, wordLines } from "./shared/lines.js";
-import { TEXT, lookOf, nested } from "./shared/look.js";
+import { TEXT, lookOf, nested, typeSize, textStyle } from "./shared/look.js";
 import { withSign } from "./shared/notice.js";
 import { NO_FILL } from "./shared/motion.js";
 import { goingTo, iconPx, namedLines } from "./shared/session-line.js";
@@ -134,7 +134,7 @@ export function answerRows(
   const { options, picked, note, words: typed, to, at, app, failed, busy, sending, comments = 0 } = answer,
     sends = !onward,
     { corner, card } = lookOf(t),
-    size = onward ? 16 : TEXT,
+    size = onward ? typeSize.body : TEXT,
     high = onward ? 24 : LINE,
     pad = onward ? 14 : PAD + 1,
     mark = onward ? LETTER : SMALL_LETTER,
@@ -162,7 +162,7 @@ export function answerRows(
           its = shows(letter, room - 2 * pad);
         const lines = choiceLines(
           {
-            names: both.map((line) => words(line, t.foreground).font_medium()),
+            names: both.map((line) => words(line, t.foreground).map(textStyle.label)),
             tag: recommended ? words(RECOMMENDED, t.muted).text_size(TEXT).flex_none() : null,
             below,
             reasons: [

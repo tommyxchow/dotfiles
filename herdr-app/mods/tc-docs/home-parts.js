@@ -2,13 +2,17 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { textButton } from "./shared/buttons.js";
+import { shortButton, textButton, tickBox } from "./shared/buttons.js";
 import { NEW, changedDot, unreadDot as dot } from "./shared/changed.js";
 import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
-import { LEAD_TALL, ICON, ROW, TEXT, lookOf } from "./shared/look.js";
+import { LEAD_TALL, ICON, ROW, TEXT, lookOf, textStyle } from "./shared/look.js";
 import { lights, lit, shy } from "./shared/motion.js";
-import { inRepo, showOnly } from "./shared/projects.js";
+import { openMenu } from "./shared/open-menu.js";
+import { inRepo, projectOf, showOnly } from "./shared/projects.js";
+import { EVERYDAY } from "./shared/lanes.js";
+import { whereOf } from "./shared/steps.js";
+import { whereIn } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
 import { GROUPS, groupOf, headColor, headed, stateName } from "./shared/work-states.js";
 import { LEAD, REACH } from "./home-style.js";
@@ -27,6 +31,48 @@ export const signIcon = (t, sign) => (sign ? [icon(SIGNS[sign][0], t[SIGNS[sign]
 
 export { goToSession as goTo } from "./shared/doc-session.js";
 
+// The tab bar's + menu does the discovery and starts the one you choose.
+export const START = "Start an agent";
+export const startButton = (t) =>
+  textButton(
+    "agents-start",
+    START,
+    t,
+    (_cx, e) => openMenu(e.bounds ?? e.position, { width: 250, height: 640 }, { tab: "new" }, "tc-menu", { gap: 4 }),
+    null,
+    true,
+  );
+
+const BY_PROJECT = "By project";
+export const BY_PROJECT_PX = textPx(BY_PROJECT, TEXT) + 14 + 6 + 12;
+export const projectButton = (t, view) =>
+  shortButton(t, "agents-by-project", 26, { pad: 6 })
+    .gap(6)
+    .text_size(TEXT)
+    .whitespace_nowrap()
+    .on_click((_e, cx) => view.toggleProjects(cx))
+    .child(tickBox(t, "agents-project-tick", view.byProject))
+    .child(BY_PROJECT);
+
+// A worktree can be identified while the pointer is moving. Keep even a null project until it rests.
+export const agentProject = (agent) => (agent.heldProject === undefined ? projectOf(agent) : agent.heldProject);
+// Match the count in agentsLine while a finished turn stays under Finished after it's been read.
+export const onAgents = (agent) =>
+  agent.state === "idle" && agent.group === "done" ? { ...agent, state: "done" } : agent;
+
+// Cards and the table already say the state. A current step still counts if Shipped belongs to an earlier turn.
+export function stepBesideState({ steps, state }) {
+  const at = steps?.some(({ at }) => at === "now") ? whereOf(steps) : whereIn(steps, state);
+  return at && at.name !== stateName(state) ? at.name : "";
+}
+
+// Use the same project as the picker. Keep unassigned work last in either direction.
+export function byProject(agents, of, down = false) {
+  return [...Map.groupBy(agents, of)]
+    .sort(([a], [b]) => (!a || !b ? Number(!a) - Number(!b) : a.localeCompare(b) * (down ? -1 : 1)))
+    .map(([project, agents], i) => ({ id: `project-${i}`, name: project || EVERYDAY, agents }));
+}
+
 // Smaller words in one row with a page's headline, on the line its letters stand on. Herdr's items_baseline() puts the ends of the boxes on one line
 // and not the words, which stand 0.36 of their size under the middle of theirs: beside 30px, 14px would hang 1 to 2px low.
 const under = (size, tall) => tall / 2 - 0.36 * size;
@@ -36,7 +82,7 @@ export const onHeadline = (el, headline, size = LEAD, tall = parseFloat(LEAD_TAL
 // A section's name, how many it has, and a way to all of them at the end, there while the pointer is on the heading.
 export function heading(t, id, name, many = null, more = null, says = null) {
   const words = [
-    div().flex_none().font_semibold().text_color(t.foreground).child(name),
+    div().flex_none().map(textStyle.section).text_color(t.foreground).child(name),
     many !== null &&
       div()
         .map((e) =>
@@ -115,15 +161,56 @@ export function heading(t, id, name, many = null, more = null, says = null) {
 }
 // The agents of the Agents page by how each stands, under the headings the sidebar has and in its order, as [{ id, agents }]. While the pointer is
 // on the page each stays in the group it was in (`was`), so none moves under it. A sidebar from before an update says no `group`.
-export function inGroups({ all, was }) {
+export function inGroups({ all, was }, grouped = false, table = null) {
   const now = new Map(all.map((agent) => [agent.address, agent])),
-    under = Map.groupBy(was, ({ group, state }) => group ?? groupOf(state));
-  return GROUPS.map((id) => ({
-    id,
-    agents: (under.get(id) ?? []).map(({ address }) => now.get(address)).filter(Boolean),
-  })).filter(({ agents }) => agents.length);
+    under = Map.groupBy(was, ({ group, state }) =>
+      table ? (state === "blocked" ? "blocked" : "rest") : (group ?? groupOf(state)),
+    ),
+    groups = (table ? ["blocked", "rest"] : GROUPS).flatMap((id) =>
+      under.has(id) ? [{ id, name: null, agents: under.get(id) }] : [],
+    );
+  // Leave what needs attention at the top. Within a project keep the status order, or the table's chosen sort.
+  const pinned = table ? ["blocked"] : ["blocked", "wrong"];
+  const sections = grouped
+    ? [
+        ...groups.filter(({ id }) => pinned.includes(id)),
+        ...byProject(
+          groups.flatMap(({ id, agents }) => (pinned.includes(id) ? [] : agents)),
+          agentProject,
+          table?.id === "project" && table.down,
+        ),
+      ]
+    : groups;
+  // Home counts the whole project, including rows pinned above it here.
+  const projects = grouped && Map.groupBy(all, (agent) => agentProject(agent) || EVERYDAY);
+  return sections
+    .map((group) => ({
+      ...group,
+      total: group.name ? projects.get(group.name)?.length : undefined,
+      agents: group.agents.map(({ address }) => now.get(address)).filter(Boolean),
+    }))
+    .filter(({ agents }) => agents.length);
 }
-export function groupHeading(t, { id, agents }) {
+export function groupHeading(t, { id, agents, name = null, total = agents.length }) {
+  if (name)
+    return h_flex()
+      .id(`group-${id}`)
+      .w_full()
+      .h(20)
+      .gap(8)
+      .items_center()
+      .text_color(t.dim)
+      .child(
+        div()
+          .min_w(0)
+          .truncate()
+          .text_ellipsis_middle()
+          .map(tipOn(t, `group-${id}-name`, name, { cut: TEXT }))
+          .map(textStyle.group)
+          .text_color(t.foreground)
+          .child(name),
+      )
+      .child(figures(total, TEXT));
   const { count, waits } = headed(
     id,
     agents.map(({ state, isNew }) => (isNew ? "new" : state)),
@@ -137,7 +224,7 @@ export function groupHeading(t, { id, agents }) {
       .flex_none()
       .gap(8)
       .items_center()
-      .child(div().font_medium().text_color(headColor(t, id)).child(stateName(id)))
+      .child(div().map(textStyle.group).text_color(headColor(t, id)).child(stateName(id)))
       .text_color(t.dim)
       .children(count === null ? [] : [figures(count, TEXT)])
       .children(waits && count === null ? [waiting()] : [])

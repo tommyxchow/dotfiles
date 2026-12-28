@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// For start-worker.sh: `hc run --bg`, on the Claude account this session is on. `hc run` starts a program with the computer's
+// For start-worker.sh and quit.sh: `hc run --bg`, on the Claude account CLAUDE_CONFIG_DIR names. `hc run` starts a program with the computer's
 // own environment, so a worker of a session on the second account (CLAUDE_CONFIG_DIR, docs/accounts.md) would run on the main one.
 // Only hc's API takes an environment, which a terminal also keeps when hc brings it back. This can go once `hc run` takes one.
 //
@@ -9,7 +9,13 @@
 import { spawn } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-const FLAGS = { "--bg": null, "--json": null, "--outlive-parent": "outlive_parent", "--no-notify": "no_notify" },
+const FLAGS = {
+    "--bg": null,
+    "--json": null,
+    "--outlive-parent": "outlive_parent",
+    "--no-notify": "no_notify",
+    "--no-parent": "no_parent",
+  },
   VALUES = { "--name": "name", "--cwd": "cwd" };
 const ANSWER_MS = 60_000;
 

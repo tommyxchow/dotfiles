@@ -20,7 +20,7 @@ import { TO_SESSION, menuSays, showSays } from "./shared/work-rows.js";
 import { programMark } from "./shared/program-mark.js";
 import { rename } from "./shared/rename.js";
 import { PIN, REVISIT, UNPIN, WAVED, WAVE_OFF } from "./shared/row-end.js";
-import { STARTS } from "./shared/start-agent.js";
+import { STARTS, agentCommand } from "./shared/start-agent.js";
 import { shortcutFor } from "./shared/shortcut.js";
 import { ICON } from "./shared/look.js";
 import { paneName } from "./shared/tab.js";
@@ -288,7 +288,7 @@ export function newRows(t, known, failed) {
       ? {
           hint: i < 9 ? String(i + 1) : "",
           digit: i < 9 ? String(i + 1) : null,
-          go: () => run("tab.new", { space, argv: one.run }),
+          go: () => run("tab.new", { space, argv: agentCommand(one, space) }),
         }
       : { hint: "not installed", off: true }),
   });

@@ -28,13 +28,11 @@ export const LINES = [
   { id: "test-growth", over: 90, unit: "", says: "lines of test added for every 100 of code that day", least: 500 },
   { id: "false-alarms", over: 50, unit: "%", says: "of the failed CI runs were no real bug", least: 3 },
   { id: "clean-reviews", over: 50, unit: "%", says: "of the reviews found nothing, or only small things", least: 5 },
-  { id: "unread-docs", over: 50, unit: "%", says: "of the docs written for you that week were never opened", least: 5 },
 ];
 
 const DAY = 86400_000,
   share = (part, all) => Math.round((part / all) * 100);
-const git = (args, cwd = REPO) =>
-  spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", maxBuffer: 1 << 28 }).stdout ?? "";
+const git = (args) => spawnSync("git", ["-C", REPO, ...args], { encoding: "utf8", maxBuffer: 1 << 28 }).stdout ?? "";
 const isTest = (file) => /\.test\.(mjs|js|sh|ts|tsx)$/.test(file),
   isCode = (file) => /\.(mjs|js|sh|ts|tsx|css|html|jq)$/.test(file) || /^bin\/[^.]+$/.test(file);
 const inside =
@@ -203,41 +201,6 @@ function reviews(window) {
   };
 }
 
-// Docs saved in the week up to that day that say why Tommy has them, a day old at least, and not in the Docs tab's list of opened ones.
-function unread({ until }) {
-  const docs = path.join(os.homedir(), "docs"),
-    opened =
-      JSON.parse(fs.readFileSync(path.join(os.homedir(), ".config", "herdr-app", "shared.json"), "utf8"))["tc.docs"]
-        ?.opened ?? {};
-  const has = new Set(Object.keys(opened).map((file) => file.replaceAll("\\", "/").toLowerCase()));
-  const named = new Set(
-    git(
-      [
-        "log",
-        "--diff-filter=A",
-        "--name-only",
-        "--format=",
-        `--since=@${Math.floor((until - 7 * DAY) / 1000)}`,
-        `--until=@${Math.floor((until - DAY) / 1000)}`,
-        "--",
-        "*.md",
-      ],
-      docs,
-    )
-      .split("\n")
-      .filter(Boolean),
-  );
-  const mine = [...named].filter((file) => {
-    try {
-      return /^\*\*Why you have this:\*\*/m.test(fs.readFileSync(path.join(docs, file), "utf8"));
-    } catch {
-      return false;
-    }
-  });
-  const missed = mine.filter((file) => ![...has].some((one) => one.endsWith(file.toLowerCase())));
-  return { of: mine.length, value: mine.length ? share(missed.length, mine.length) : 0 };
-}
-
 export async function measure(window, entries = allEntries()) {
   const said = {},
     put = async (id, get) => {
@@ -250,7 +213,6 @@ export async function measure(window, entries = allEntries()) {
     put("tests", () => tests(window)),
     put("test-growth", () => growth(window)),
     put("clean-reviews", () => reviews(window)),
-    put("unread-docs", () => unread(window)),
     put("false-alarms", async () => runsSay(await ci(window))),
   ]);
   return said;
@@ -276,8 +238,8 @@ export function report(day, said, kept) {
       `  ${isOver(line, got) ? "OVER" : "ok  "}  ${line.id}: ${got.value}${line.unit} ${line.says}, and past ${line.over}${line.unit} is overkill${got.more ? ` (${got.more})` : ""}`,
     );
   }
-  // The day a cut was made is mostly from before it, and the docs are a week's.
-  const early = ({ day: when, cut }) => Date.parse(day) - Date.parse(when) < (cut === "unread-docs" ? 8 : 1) * DAY;
+  // The day a cut was made is mostly from before it.
+  const early = ({ day: when }) => day === when;
   const cuts = kept.filter((one) => one.cut && one.day <= day);
   if (cuts.length) out.push("", "Earlier cuts");
   for (const one of cuts) {

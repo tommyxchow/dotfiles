@@ -12,9 +12,10 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
 - **Each hour has a light of its own**, all of it in `HOURS` in `town-bay.js`: what the sun or the moon lights and what's in the shade, which side that's on, how
   long shadows are, the thin edge along a hilltop and how much the lamps show. Morning light comes from the left, the evening's and the moon's from the
   right. At night the land has little color of its own and what's lit has it: headlights on the road, the house's window, the fir and the far city. One
-  hour goes over into the next in 32 steps over 40 minutes (`lightAt` in `town.js`). At rest nothing draws the sidebar, so `lights` in `town-strip.js` has each
+  hour goes over into the next in 32 steps over 40 minutes (`lightAt` in `shared/sky.js`). At rest nothing draws the sidebar, so `lights` in `town-strip.js` has each
   step made and then drawn once, with no fade, and not while you type or scroll. For a darker or a brighter night change `sun`, `shade`, `haze` and `fog`
-  under `night`. The sky's own colors, with where the sun glows, are in `town-sky.js`, and `node herdr-app/draw-sky.mjs` draws its pictures again. A test
+  under `night`. The sky's own colors, with where the sun glows, are in `town-sky.js`. `node herdr-app/draw-sky.mjs` draws the sidebar's pictures
+  and the wider ones for Home, where the light fades behind the step and project names. A test
   holds the night dark, and whoever stands there clear of the ground's color all day.
 - **Who stands there** is HQ and every other session, each the same animal as on Home, as a miniature. `shared/figure.js` alone says who one is, what it does, the
   day's hat and when it's asleep, and both take it from there, which `figure.test.mjs` holds them to for every state and

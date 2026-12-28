@@ -1001,9 +1001,19 @@ function* shipped(closes, pushed) {
     });
   };
   // In the order they were made, since CI can end in another, and each looks for what the ones before it made live.
-  const passed = all.filter((one) => one.push === "passed").sort((a, b) => a.since - b.since);
-  for (const [i, push] of passed.entries()) {
+  const failed = new Map();
+  for (const [i, push] of all.toSorted((a, b) => a.since - b.since).entries()) {
     if (i % PUSHES_A_STEP === 0) yield;
+    const branch = `${push.repo}\n${push.branch}`;
+    if (push.push === "failed") {
+      if (!failed.has(branch)) failed.set(branch, []);
+      failed.get(branch).push(push);
+    }
+    if (push.push !== "passed") continue;
+    // A plain push has no session. Repeating a waiting tip ties the repair to the batch it landed.
+    const attempts = (failed.get(branch) ?? []).reverse(),
+      batch = attempts.filter((one) => one.carries?.some((sha) => push.carries?.includes(sha)));
+    failed.delete(branch);
     const later = Math.min(
       ...others(push)
         .filter((one) => one.since > push.since)
@@ -1017,12 +1027,17 @@ function* shipped(closes, pushed) {
     // message is about all of them.
     const spoke =
       push.session && first ? (said(push).findLast((close) => close.at < first.at && live.has(close))?.at ?? 0) : 0;
-    const before =
+    const work =
       push.session && first
-        ? others(push)
-            .filter((one) => one.since >= spoke && one.since < push.since)
-            .sort((a, b) => b.since - a.since)
-        : [];
+        ? [
+            push,
+            ...others(push)
+              .filter((one) => one.since >= spoke && one.since < push.since)
+              .sort((a, b) => b.since - a.since),
+          ]
+        : [...batch.filter((one) => !one.session), push];
+    // A repair can undo another session's change. Resolve reverts across the whole batch before assigning credit.
+    const undone = revertedIn([push, ...attempts.filter((one) => batch.includes(one) || work.includes(one))]);
     for (const close of [first, ...waited].filter(Boolean)) {
       const known = live.get(close);
       live.set(close, {
@@ -1031,14 +1046,19 @@ function* shipped(closes, pushed) {
         change: push.title,
         push,
         commits: together(
-          ...[push, ...(close === first ? before : [])].map((one) => ({ commits: ownOf(one, close) })),
+          ...(close === first ? work : [push]).map((one) => ownOf(one, close, undone, one.session ?? close.session)),
           known,
         ),
       });
     }
     // The push's own title is of its last commit, which is someone else's work.
     for (const close of took(push))
-      if (!live.has(close)) live.set(close, { at: push.at, commit: commitAt(push), push, commits: ownOf(push, close) });
+      if (!live.has(close)) {
+        // Only an explicit credit belongs to a worker. Untagged commits are the pusher's, even on a plain push.
+        const commits = together(...[push, ...batch].map((one) => ownOf(one, close, undone)));
+        if (!commits?.length && [...undone].some((one) => one.session === close.session)) continue;
+        live.set(close, { at: push.at, commit: commitAt(push), push, commits });
+      }
   }
   yield;
   return { live, pushes: all };
@@ -1176,11 +1196,26 @@ function askedOf(lines) {
     .map(({ marks, ...one }) => ({ ...one, working: marks.find((mark) => mark.by === one.by)?.at ?? 0 }));
 }
 
+// The log keeps titles, not Git's revert bodies. Walk pushes newest first so a reverted revert undoes nothing.
+function revertedIn(pushes) {
+  const titles = new Set(),
+    undone = new Set();
+  for (const { commits } of pushes) {
+    if (!commits?.length) continue;
+    for (const one of commits) if (titles.delete(one.title)) undone.add(one);
+    for (const one of commits) {
+      const match = /^Revert "(.+)"$/.exec(one.title);
+      if (match && !undone.has(one)) titles.add(match[1]);
+    }
+  }
+  return undone;
+}
+
 // The commits of a push that a closing message is about: its own session's. Undefined when they're all someone else's, since the
 // message says more than they do, and empty when the push names none.
-function ownOf({ commits, session }, close) {
-  const own = commits?.filter((one) => (one.session ?? session ?? close.session) === close.session);
-  return own?.length || !commits?.length ? own : undefined;
+function ownOf({ commits }, close, undone, uncredited) {
+  const own = commits?.filter((one) => !undone.has(one) && (one.session ?? uncredited) === close.session);
+  return own?.length || !commits?.length ? { commits: own } : undefined;
 }
 // The commits of some pushes, given newest first, each once, or undefined when none of them names any.
 const together = (...pushes) =>

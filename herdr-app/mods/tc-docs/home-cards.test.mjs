@@ -179,6 +179,16 @@ test("the card that opens has the whole sentences of what the agent said last, a
   assert.deepEqual([page.asked.length, page.at("look-talks")], [0, null]);
 });
 
+test("the latest report on a finished worker agrees with the face on Agents", async (t) => {
+  const { tell } = await loadMod("../shared/tell.js"),
+    worker = agent("reads", "idle", { group: "done", steps: null }),
+    page = await home([worker]);
+  t.after(() => globalThis.tcTold.by.delete(WORK));
+  tell(WORK, { at: Date.now() + 1000, agents: [worker], loose: [] }, { quiet: true });
+  assert.match(text(page.at("face-reads")), /Finished/);
+  assert.match(text(page.opened("reads")), /Finished/);
+});
+
 test("a card that's open says what's true now, of which the page is told without being drawn", async () => {
   const { tell } = await loadMod("../shared/tell.js"),
     was = agent("reads", "working", { did: ["The old one"] }),
@@ -272,11 +282,29 @@ test("a card opened after a turn has that turn's last words, which the page wasn
   }
 });
 
-test("one at it again after its work shipped says that, and doesn't call itself shipped", async () => {
+test("Shipped is said once on the face, keeping real titles and a new step after shipping", async () => {
   const steps = stepsOf({ done: ["build", "shipped"] }),
-    page = await home([agent("again-on-it", "working", { steps }), agent("rests-now", "shipped", { steps })]);
+    page = await home([
+      agent("again-on-it", "working", { steps }),
+      agent("blue", "shipped", { steps, name: "Blue", since: null }),
+      agent("label", "shipped", { steps, task: "Shipped" }),
+      agent("resumed", "shipped", { steps: stepsOf({ now: "build", done: ["shipped"] }) }),
+      agent("active", "working", { steps: stepsOf({ now: "build", done: ["shipped"] }) }),
+    ]);
   assert.equal(text(walker(page, "again-on-it")) + text(page.at("ahead-again-on-it")), "");
-  assert.equal(text(page.at("ahead-rests-now")), "Shipped");
+  for (const grouped of [false, true]) {
+    if (grouped) page.click("agents-by-project");
+    for (const width of [1490, 390]) {
+      page.docs.width = width;
+      const face = page.at("face-blue");
+      assert.equal(text(face).match(/Shipped/g)?.length, 1, text(face));
+      assert.ok(find(face, "step-blue-shipped"));
+      assert.equal(text(page.at("title-label")), "Shipped");
+      assert.equal(text(page.at("step-resumed")), "Build");
+      assert.equal(text(page.at("step-active")), "Build");
+    }
+  }
+  assert.match(text(page.opened("blue")), /PlanBuildReviewUATShipped/);
 });
 
 test("one agent has one ring at most on Home and in each view of Agents, whatever it's at", async () => {

@@ -43,6 +43,8 @@ import { SMALL_THINGS } from "./small.js";
 import { base, within } from "./sink-world.js";
 import { ROOM, placed } from "./zoom.js";
 import DocsMod from "./docs/main.js";
+import { docChart } from "./docs/doc-chart.js";
+import { parseDoc } from "./docs/docs.js";
 import { aboutOf } from "./docs/about.js";
 import { Clips } from "./docs/clip.js";
 import { Groups, groupAt, roomOf } from "./docs/groups.js";
@@ -61,7 +63,7 @@ import { standingRows } from "./docs/home-repos.js";
 import { ASK as ASK_PX, HEADLINE, LEAD, SMALL } from "./docs/home-style.js";
 import { DOT_PX, GROUP_H, dayHeading, headRoom, heading, railCell } from "./side/parts.js";
 import { meter } from "./side/meters.js";
-import { shippedCard } from "./side/shipped-card.js";
+import { SHIPPED_WIDTH, shippedCard } from "./side/shipped-card.js";
 import { ACTIONS, ACTION_WIDTH, actionButton } from "./shared/actions.js";
 import { landing, landingSlot } from "./shared/landing.js";
 import { linkTip } from "./shared/link-says.js";
@@ -121,6 +123,7 @@ import {
   emptyChart,
   hue,
   partNames,
+  seriesPlot,
   tickNames,
   usualLine,
   waitingColumns,
@@ -1868,6 +1871,36 @@ const WORKERS = {
       },
       { make: (cx) => ({ full: new Usage(cx, false), high: new Usage(cx, false), first: new Usage(cx, false) }) },
     ),
+    part("Charts in a doc", (t) =>
+      ["line", "bar", "stacked"].flatMap((kind) => {
+        const { blocks } = parseDoc(
+          "sample.md",
+          `<!-- chart: ${kind}, unit: ms -->
+| Day | Waiting | Working |
+|---|---:|---:|
+| Mon | 3 | 6 |
+| Tue | 5 | 2 |
+| Wed | | 8 |
+| Thu | -2 | 4 |
+| Friday afternoon with the whole queue | 1 | 5 |`,
+        );
+        const { chart } = blocks[0];
+        return [
+          [kind, docChart(t, `example-${kind}`, chart, 320)],
+          [
+            `${kind}, long label, third row picked with one series hidden`,
+            seriesPlot(t, `pointed-${kind}`, {
+              chart,
+              room: 320,
+              tall: 110,
+              colors: [t.decided, t.changed],
+              hidden: new Set([0]),
+              pointed: Object.assign(new Pointed(none), { at: 2 }),
+            }),
+          ],
+        ];
+      }),
+    ),
     part("Charts by the day", (t) => {
       const room = 280,
         tall = 110,
@@ -2377,20 +2410,18 @@ const QUESTIONS = {
           shippedCard(
             t,
             {
-              says: "2 things you asked for shipped today",
+              requests: 2,
               count: 22,
               yours: [
-                { id: 1, words: "Stop the nav flicker on sign-in", at: ago(5), from: {}, links: [] },
+                { id: 1, words: "The menu stays still as you sign in.", at: ago(5), entry: {}, links: [] },
                 {
                   id: 2,
-                  words: "Ask customers to check their email before the first order",
+                  words: "Customers confirm their email before their first order.",
                   at: ago(80),
-                  from: {},
+                  entry: {},
                   links: [],
                 },
               ],
-              unshown: 0,
-              also: [],
               rest: [...Array(20)].map((_, id) => ({ entry: { id } })),
               places: new Map([...Array(20)].map((_, id) => [id, id < 12 ? "Orders" : "Checkout"])),
               picture: null,
@@ -2398,7 +2429,7 @@ const QUESTIONS = {
             },
             { day: { beats: true, more: 8 }, rocket: { isUp: true, again: none }, go: none },
           ),
-          390,
+          SHIPPED_WIDTH,
         ),
       ],
     ]),
@@ -2529,7 +2560,7 @@ const USUAL_DAY = {
   };
 // Each once, since a week of entries takes longer to make up than a draw has.
 const madeDays = new Map();
-const theDay = (t, cards, [hour, minute], its, usual, { side = 360, day = null } = {}) => {
+const theDay = (t, { cards, rest }, [hour, minute], its, usual, { side = 360, day = null } = {}) => {
   const now = new Date(2026, 11, 26, hour, minute).getTime(),
     key = JSON.stringify([now, its, usual]);
   if (!madeDays.has(key)) madeDays.set(key, daysTo(now, its, usual));
@@ -2541,6 +2572,8 @@ const theDay = (t, cards, [hour, minute], its, usual, { side = 360, day = null }
           at: { two: true, side, board: false },
           log: madeDays.get(key),
           cards,
+          rest,
+          scope: "",
           day: () => day,
           point: none,
         },
@@ -2596,7 +2629,7 @@ const HOMES = {
         ["The pointer on an hour", theDay(t, v.made, [11, 24], MORNING, USUAL_DAY, { day: "hour-2" })],
         ["In the narrowest column", theDay(t, v.made, [11, 24], { ...MORNING, took: 610 }, USUAL_DAY, { side: 280 })],
       ],
-      { make: () => new HoverCards() },
+      { make: () => make() },
     ),
     part(
       "Agents",

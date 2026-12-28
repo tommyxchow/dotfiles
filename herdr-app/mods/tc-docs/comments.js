@@ -97,6 +97,7 @@ export class Comments {
       thread: this.listened("Reply"),
     };
     this.box = null;
+    this.room = null; // The page can still make room for this opening, until they scroll or leave the box.
     this.stray = null; // The one that closed with no press here, as another page sent or added it, till the keyboard leaves its text box.
     this.left = null; // An empty one that's closing, as { box, key, place }, drawn until its room has closed.
     this.roots = new Map(); // Whose thread each comment was drawn in, by their ids, as of the last look.
@@ -150,6 +151,7 @@ export class Comments {
         drew = this.strokes;
       this.strokes = null;
       Object.assign(box, { text, typed: Date.now() });
+      if (this.room?.box !== box) this.room = { box };
       if (filled && !saysOf(box)) this.keep(); // At once, or a Send from another page would still take what it said.
       // The box draws its own words, so a key draws the doc again only when it changes something else: whether there's
       // anything to add, or where the buttons go.
@@ -169,6 +171,7 @@ export class Comments {
       if (this.stray?.input === input) this.stray = null;
       if (this.box && input !== this.input) return;
       this.focused = this.writing = false;
+      this.room = null;
       this.keep();
       if (this.onAll()) cx.timer.after(EMPTIED, (cx) => this.drop(cx));
       cx.notify();
@@ -276,6 +279,7 @@ export class Comments {
   // Closes the box and keeps what's in it as a draft, which waits under its part with the comments not sent yet.
   // `closed` is by your own hand, and then it goes with a Send from the Inbox too, where one still being written stays.
   shut(closed = false) {
+    this.room = null;
     this.letGo();
     const { box } = this;
     if (closed && box) markShut(box, box.id, true);
@@ -386,6 +390,7 @@ export class Comments {
   }
   // Gives the box the keyboard, after the last word in it.
   goOn() {
+    if (this.room?.box !== this.box) this.room = { box: this.box };
     const end = this.box.text.length;
     this.input.set_selected_range({ start: end, end });
     this.input.focus();
@@ -1304,7 +1309,7 @@ export class Comments {
     )
       .when(edge > 0, (e) => e.pl(SIDE - edge))
       .on_click(() => input.focus())
-      .on_size_change((_size, cx) => leaves || this.grew?.(cx))
+      .on_size_change((_size, cx) => leaves || box !== this.box || this.grew?.(cx))
       .child(
         v_flex()
           .flex_1()

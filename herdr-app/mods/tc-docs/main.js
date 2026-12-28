@@ -102,6 +102,7 @@ import {
   looksOf,
 } from "./docs.js";
 import { forLooking } from "./looking.js";
+import { asTable, chartPiece, tablePage } from "./doc-chart.js";
 import { readAt } from "./store.js";
 import { dayOf } from "./shared/activity.js";
 import { searchDocs, standingFor } from "./search-docs.js";
@@ -413,7 +414,7 @@ import { withSign } from "./shared/notice.js";
 import { selectable } from "./shared/select.js";
 import { SPENT } from "./shared/spent.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
-import { CardParts, HoverCards, tooLong } from "./shared/hover-card.js";
+import { CardParts, HoverCards, tooLong, within } from "./shared/hover-card.js";
 import { Resting } from "./shared/held-list.js";
 import {
   NEXT,
@@ -508,6 +509,12 @@ import {
   raised,
   shortCorner,
   inkOn,
+  typeSize,
+  textStyle,
+  titleLine,
+  headingLine,
+  subheadingLine,
+  readingLine,
 } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { down, goesFree, isOnItsWay, standsAt, staysAt } from "./shared/stays-down.js";
@@ -617,13 +624,20 @@ const STEP = 8; // Between two slices of a doc being read, in ms.
 const THIS_COPY = Symbol("copy"); // Which copy of this code a page is of: an update brings another.
 const ANCHOR = 0; // The scroll area's first child, which is what it scrolls to.
 const WIDENS = new Set(["image", "table"]); // The pieces that go past the text's edges.
+const LOOKS = 8; // How many of those a draw looks at before it knows which are on screen.
 const NOTHING = []; // What changed with the highlights off: one list, so nothing takes it for another reading.
 const READING_LINE = 90;
 const MARGIN = 40,
   BUTTON_ROOM = 18,
   SETTLES = 60; // A comment's button beside a part or over one, and how long a size takes to be known, in ms.
 const OVER_BAR = 10; // Between the bar over the page and what's kept clear of it.
-const LINES = { h2: 27.5, h3: 23.4, text: 25.6, image: 48 }; // How tall a part's first line is, for that button to center on: on a picture, level with its own buttons. Any other's is at the top of its box.
+// Center a comment on the first line or, for a picture, on its buttons.
+const LINES = {
+  h2: typeSize.heading * headingLine,
+  h3: typeSize.subheading * subheadingLine,
+  text: typeSize.body * readingLine,
+  image: 48,
+};
 // Where a list item's words start, for a comment on it to start there too: Herdr sets them in this much for each level, in ems.
 const ITEM = 1.375,
   itemAt = ({ kind, text }, size) => (kind === "text" && listOf(text) ? Math.round(ITEM * size) : 0);
@@ -641,7 +655,7 @@ const SINCE = 440,
 const APART = 16,
   OWNER = 120,
   NAMED = 60; // Between two facts under a title, and what a session's name with its icon keeps before the length goes, and before the time does.
-const factPx = (words) => textPx(words, 13); // How wide a fact there draws.
+const factPx = (words) => textPx(words, typeSize.ui); // How wide a fact there draws.
 // Comment in a picture's bar. On, it's blue like the area it draws, and Draw is red like its ink: the fill alone is too faint for what changes a drag.
 const AREA = "mods/tc-docs/message-area.svg",
   AREA_FILLED = "mods/tc-docs/message-area-fill.svg";
@@ -747,7 +761,9 @@ const standingMark = (t, id, state, letter) =>
           .text_color(state === "sent" ? t.dim : t.finished),
       ),
     )
-    .when(Boolean(letter), (e) => e.child(div().text_size(13).line_height("18px").font_medium().child(letter)));
+    .when(Boolean(letter), (e) =>
+      e.child(div().text_size(typeSize.ui).line_height("18px").map(textStyle.label).child(letter)),
+    );
 const tone = (t, kind) => (kind === "needs" ? t.needs : kind === "good" ? t.finished : t.muted);
 const updatedAt = (doc) => `Updated ${whenIn(doc.at)}`;
 const TO_READ = "Mark as read",
@@ -806,6 +822,9 @@ export default class Docs extends View {
     // Not one that has a place to get to, which it finds only once all of it is measured.
     this.pieces.waits = () => this.comingIn() && !this.held?.resuming && !this.arriving;
     this.pieces.strayed = () => {
+      // A draw can spot the drag before the glide's next step. Don't send its old anchor again.
+      if (this.comments.room?.turn === this.glide.turn) this.glide.stop();
+      this.comments.room = null;
       if (this.glide.goal !== null) return;
       this.letGo();
       this.arriving = null; // They're somewhere by themselves, so a link that still waits takes them nowhere.
@@ -889,7 +908,7 @@ export default class Docs extends View {
       this.images = new Counted();
       this.placed = new WeakMap();
       this.spread = new Map(); // Which open docs are mostly to look at, by key.
-      this.wides = new WeakMap(); // How tall each piece is, the pictures read so far, and what's worked out from them.
+      this.listTalls = new WeakMap(); // How tall each piece is, the pictures read so far, and what's worked out from them or from the headings.
       this.width = 0;
       this.height = 0;
       this.floated = { key: null, tall: 0, most: 0 };
@@ -959,7 +978,17 @@ export default class Docs extends View {
       this.past = [];
       this.future = []; // What Back and Forward go to: a doc's key, a page, or null for the list.
       this.comments = new Comments(() => this.pieces.moving());
-      this.comments.grew = (cx) => this.keepClear(cx, (doc) => this.comments.opensAt(doc));
+      this.comments.grew = (cx) => {
+        const doc = this.doc(),
+          { box, room } = this.comments;
+        if (!doc || !box || this.zoomed) return;
+        if (box.on.kind === "doc")
+          return this.keepClear(cx, (doc) => (this.comments.box === box ? this.comments.opensAt(doc) : null));
+        const at = this.comments.opensAt(doc);
+        if (room?.box !== box || at == null || at < 0 || this.inCard(doc, at)) return;
+        room.piece = seatOf(doc, at) + 1;
+        this.clearComment(cx);
+      };
       this.comments.done = (cancelled = null) => {
         if (!this.zoomed) return;
         if (cancelled && !cancelled.on.spot) this.marking.on = false; // It never got to a spot, so that was all of it.
@@ -1019,7 +1048,7 @@ export default class Docs extends View {
       this.marked = new Set();
       this.resting = new Resting();
       this.pins = new Set(); // The docs you pinned, by their keys,
-      this.pinsUp = new Set(); // those that stand in Pinned now, which follows once the pointer has left the list,
+      this.pinsUp = new Set(); // those that stand in Pinned now, which follows once the pointer has left the row,
       this.pinsDrawn = null; // and those it had in the last draw, or null where the list wasn't up.
       this.pinsLast = [];
       this.resting.cards.add(this.cards);
@@ -2818,7 +2847,7 @@ export default class Docs extends View {
             .text_size(TEXT_PX)
             .on_click((_e, cx) => this.turnTo(1, cx, true))
             .child(div().flex_none().text_color(t.dim).child("Next"))
-            .child(div().min_w(0).truncate().font_medium().text_color(t.foreground).child(next.doc.title))
+            .child(div().min_w(0).truncate().map(textStyle.name).text_color(t.foreground).child(next.doc.title))
             .child(svg("mods/tc-docs/chevron-right.svg").size(ICON_PX).flex_none().text_color(t.dim)),
         ),
     ];
@@ -3528,68 +3557,95 @@ export default class Docs extends View {
     if (!scroll || !across.outlined || !across.covers) return false;
     // Until the page has been laid out, a picture that isn't read yet and a piece that isn't drawn can turn out to be
     // wide, so the list waits for those beside it. What a save adds later doesn't take away a list that's up.
-    const { wides, unread, longest } = this.widest(doc, across),
-      unsure = this.laidOut !== doc.key,
-      may = unsure ? [...wides, ...unread] : wides;
-    if (!may.length) return false;
-    // Going somewhere, like back to where it was left, it's judged from there.
-    const held = this.holding(),
+    const unsure = this.laidOut !== doc.key,
+      // Going somewhere, like back to where it was left, it's judged from there.
+      held = this.holding(),
       y = this.glide.goal ?? (held?.resuming ? this.heldAt(doc, held).top : scroll.offset().y),
-      { tops, unknown } = this.standing(doc);
+      { tops, heights } = this.standing(doc),
+      { height } = scroll.viewport_size();
     // It's taken as tall as its longest section makes it. By how tall it is now, one that opened its sub-headings would
     // grow into the picture and go again at once.
-    const tall = Math.min(this.top() + 60 + longest, scroll.viewport_size().height);
-    if (unsure && unknown <= pieceAt(tops, y + tall)) return true;
-    // One with no height isn't drawn, like a picture between the choices of an answered question. A page rests on
+    const over = this.top() + 60,
+      tall = Math.min(over + this.listTall(doc, height - over), height);
+    if (unsure) {
+      // Those with no height yet all start where the next one with one does, also the ones above a place it was left at, which are
+      // measured last. So it goes from that place, as Pieces does, or else from the first of them.
+      const last = pieceAt(tops, y + 1);
+      let at = last;
+      while (at > 0 && heights[at - 1] === undefined && tops[at - 1] === tops[last]) at--;
+      if (held && held.piece >= at && held.piece <= last) at = held.piece;
+      for (; at <= doc.blocks.length && tops[at] < y + tall; at++)
+        if (heights[at] === undefined) return this.mayReach(doc, across);
+    }
+    // Only what's beside the list is looked at: with all of a doc's pictures and tables, one with 165 pictures took longer than a draw has
+    // (2026-12-27). One with no height isn't drawn, like a picture between the choices of an answered question. A page rests on
     // whole pixels and a piece may not end on one, so one that ends within a pixel of the top is past.
-    return may.some((i) => tops[i + 2] > y + 1 && tops[i + 1] < y + tall && tops[i + 2] !== tops[i + 1]);
+    for (let at = Math.max(1, pieceAt(tops, y + 1)); at <= doc.blocks.length && tops[at] < y + tall; at++)
+      if (
+        tops[at + 1] !== tops[at] &&
+        (this.reachesList(doc, at - 1, across) || (unsure && this.stillToRead(doc, at - 1)))
+      )
+        return true;
+    return false;
   }
   // Once out of the way it stays so until the page holds still, so going back and forth past a picture doesn't make it blink.
   outlineAway(doc) {
     const { outlined, covers } = this.across(doc);
     return this.passing(doc) || (this.listAway === doc.key && outlined && covers && this.pieces.moving());
   }
-  // The pieces that reach the list, by their place among the doc's, the pictures not read yet, and how tall the list's rows
-  // are at their most.
-  widest(doc, across) {
-    const { column, reach, past, clear } = across,
-      as = [column, reach, past, this.height, this.images.turn].join("|"),
-      known = this.wides.get(doc);
-    if (known?.as === as && known.tinted === this.tinted) return known; // A table with its old column in it is wider.
-    const wides = doc.blocks.flatMap((b, i) => {
-      if (!WIDENS.has(b.kind) || seatOf(doc, i) !== i) return [];
-      const { wide, out, full } =
-        b.kind === "image" ? this.pictureBox(doc, i, across) : blockBox(this.drawnBlock(doc, i), across);
-      return full || wide - out - clear > OUTLINE_GAP / 2 ? [i] : [];
+  // Whether a doc's piece goes past its text to where the list is. A group of pictures counts as its first.
+  reachesList(doc, i, across) {
+    if (!WIDENS.has(doc.blocks[i].kind) || seatOf(doc, i) !== i) return false;
+    const { wide, out, full } =
+      doc.blocks[i].kind === "image" ? this.pictureBox(doc, i, across) : blockBox(this.drawnBlock(doc, i), across);
+    return full || wide - out - across.clear > OUTLINE_GAP / 2;
+  }
+  // Whether its picture, or one of its group's, isn't read yet and has no size.
+  stillToRead(doc, i) {
+    if (doc.blocks[i].kind !== "image" || seatOf(doc, i) !== i) return false;
+    return (groupAt(doc, i)?.all ?? [i]).some((at) => {
+      const image = this.images.get(`${doc.key}|${doc.blocks[at].src}`);
+      return !image || (image.loading && !image.size);
     });
-    const unread = doc.blocks.flatMap((b, i) => {
-      const image = b.kind === "image" && (this.images.get(`${doc.key}|${b.src}`) ?? { loading: true });
-      return image?.loading && !image.size ? [seatOf(doc, i)] : [];
-    });
+  }
+  // Whether anything in a doc could turn out to reach the list, before what's beside it is drawn. It looks at a few, and past those the
+  // list waits, for a draw or two: this comes before a doc's first part is drawn, so it can't take longer for a longer doc.
+  mayReach(doc, across) {
+    let looked = 0;
+    for (const [i, { kind }] of doc.blocks.entries()) {
+      if (!WIDENS.has(kind) || seatOf(doc, i) !== i) continue;
+      if (looked++ >= LOOKS || this.stillToRead(doc, i) || this.reachesList(doc, i, across)) return true;
+    }
+    return false;
+  }
+  // How tall the list's rows are with its longest section open, or `most` where that's less.
+  listTall(doc, most) {
+    if (most <= 0) return 0;
+    const known = this.listTalls.get(doc);
+    if (known?.most === most) return known.tall;
     // As sectionLinks draws them: a heading takes as many lines as it wraps to, and a little more is counted for the words
     // that don't fill theirs.
     const high = ({ at, sub, asks }) => {
       const room = OUTLINE - (sub ? 28 : 16) - (asks ? 10 + STANDS : 10),
-        px = textPx(curlyHeading(doc.blocks[at]), 13);
+        px = textPx(curlyHeading(doc.blocks[at]), typeSize.ui);
       return 18 * (px > room ? Math.ceil(px / (room - 24)) : 1) + (sub ? 8 : 12);
     };
-    const rows = outlineOf(doc.blocks, () => true, { questions: questionsIn(doc) }),
-      sum = (some) => some.reduce((all, one) => all + high(one), 0),
-      under = [
-        ...Map.groupBy(
-          rows.filter(({ sub }) => sub),
-          (one) => one.under,
-        ).values(),
-      ].map(sum);
-    const now = {
-      as,
-      tinted: this.tinted,
-      wides,
-      unread,
-      longest: sum(rows.filter(({ sub }) => !sub)) + Math.max(0, ...under),
-    };
-    this.wides.set(doc, now);
-    return now;
+    const sum = (some) => {
+        let all = 0;
+        for (const one of some) if (all < most) all += high(one);
+        return all;
+      },
+      rows = outlineOf(doc.blocks, () => true, { questions: questionsIn(doc) }),
+      heads = sum(rows.filter(({ sub }) => !sub));
+    let under = 0;
+    for (const some of Map.groupBy(
+      rows.filter(({ sub }) => sub),
+      (one) => one.under,
+    ).values())
+      if (heads + under < most) under = Math.max(under, sum(some));
+    const tall = Math.min(most, heads + under);
+    this.listTalls.set(doc, { most, tall });
+    return tall;
   }
 
   // Where each of a doc's pieces starts in its scroll area; piece 0 is the header. It's asked for many times with each
@@ -3607,7 +3663,7 @@ export default class Docs extends View {
     ];
     // The first piece with no height yet, or past the last.
     const none = heights.indexOf(undefined),
-      now = { turn, tops: topsOf(heights), whole: none < 0, unknown: none < 0 ? Infinity : none };
+      now = { turn, heights, tops: topsOf(heights), whole: none < 0, unknown: none < 0 ? Infinity : none };
     this.placed.set(doc, now);
     return now;
   }
@@ -3616,6 +3672,7 @@ export default class Docs extends View {
   // down the view that lands. It stays there while pictures above come in, which make the page longer.
   jump(doc, index, cx, from = index, down = isClose(doc, from) ? MELTS : 0) {
     if (from >= doc.blocks.length) return;
+    this.comments.room = null;
     this.arriving = null;
     this.groups.show(doc, index);
     const { kind, text } = doc.blocks[from] ?? {}; // The header, at -1, is always there.
@@ -3869,6 +3926,7 @@ export default class Docs extends View {
       next = all.find((one) => !one.isUp && one.end > y) ?? all.find((one) => !one.isUp) ?? all[0];
     if (!next) return;
     if (next.index >= 0) this.groups.show(doc, next.index);
+    this.comments.room = null;
     this.jumpedTo = null;
     this.held = null;
     const place = () => {
@@ -4089,6 +4147,7 @@ export default class Docs extends View {
   forgetNeeds() {
     for (const name of ["needs", "older", "section", "pinned", "pinned-part"]) this.motion.forget(name);
     this.pinsDrawn = null;
+    this.pinWait = null;
   }
   onScreen() {
     return Boolean(this.at) && window()?.visible !== false && focused()?.tab === this.at;
@@ -4473,7 +4532,7 @@ export default class Docs extends View {
       to = s.hits.length;
     while (from < to) {
       const half = (from + to) >> 1;
-      if (this.place(doc, s.hits[half]) < top) from = half + 1;
+      if (this.place(doc, s.hits[half], true) < top) from = half + 1;
       else to = half;
     }
     s.at = s.goesOn != null && s.goesOn < s.hits.length ? s.goesOn : from < s.hits.length ? from : 0; // After a reload, the match it was on.
@@ -4530,11 +4589,21 @@ export default class Docs extends View {
 
   // About how far down the page a match is drawn. Herdr says how tall a piece is, not where
   // its lines are.
-  place(doc, hit) {
+  place(doc, hit, starting = false) {
     const card = this.inCard(doc, hit.piece - 1);
     if (card) return card.top + card.tall * shareAbove(doc.blocks[hit.piece - 1], hit.from);
     const height = this.heights.get(`${doc.key}|${hit.piece}`) ?? 0,
       block = doc.blocks[hit.piece - 1];
+    if (block?.chart) {
+      // When choosing the first match, count earlier and later pages above and below the visible rows.
+      // Once chosen, measure the page that holds it, with deleted rows in the same places as on screen.
+      const { range, woven } = this.chartAt(doc, hit.piece - 1, starting ? null : hit);
+      if (range) {
+        const at = range.offset(woven ? woven.to(hit.from) : hit.from);
+        const share = at < 0 ? 0 : at >= range.block.text.length ? 1 : shareAbove(range.block, at);
+        return this.tops(doc)[hit.piece] + height * share;
+      }
+    }
     const share = !block
       ? hit.in === "title"
         ? 0.4
@@ -4587,10 +4656,11 @@ export default class Docs extends View {
   }
 
   // A piece's matches as [from, to, color], for the text in it named by `where`.
-  found(t, doc, piece, where = "block") {
+  found(t, doc, piece, where = "block", range = null, woven = null) {
     if (!this.search.open || !readyToFind(doc)) return []; // Until then what was found is another version's.
     this.hits(doc);
-    return (this.search.byPiece.get(piece) ?? [])
+    const hits = this.search.byPiece.get(piece) ?? [];
+    return (range ? range.matches(hits, woven) : hits)
       .filter((h) => h.in === where)
       .map((h) => {
         const look = lookOf(t).marks[h.i === this.search.at ? "now" : "found"];
@@ -4764,6 +4834,7 @@ export default class Docs extends View {
   }
 
   toTop(doc, cx, atOnce = false) {
+    this.comments.room = null;
     this.arriving = null;
     this.jumpedTo = null;
     this.held = null;
@@ -5086,8 +5157,23 @@ export default class Docs extends View {
   shownAs(doc, i) {
     return shownAs(this.was, i, doc.blocks[i], Boolean(this.answers.at(doc, i, this.asks)));
   }
+  // Measure the same rows we draw. Find opens the page with the matching cell.
+  chartAt(doc, i, hit = this.search.open && this.search.doc === doc && this.search.hits[this.search.at]) {
+    const block = doc.blocks[i],
+      { chart } = block;
+    if (!chart) return null;
+    const find = this.search.open,
+      table = find || asTable(chart, Boolean(this.tinted[i]?.length));
+    if (!table) return { table, range: null };
+    const woven = this.tinted[i] && this.shownAs(doc, i).woven;
+    const from = hit && hit.piece === i + 1 ? (woven ? woven.to(hit.from) : hit.from) : null;
+    return { table, woven, range: tablePage(woven?.block ?? block, chart, from) };
+  }
   // The piece as the page draws it, so with what it said in it where that's shown there.
   drawnBlock(doc, i) {
+    const view = this.chartAt(doc, i);
+    if (view && !view.table) return NO_BLOCK;
+    if (view?.range) return view.range.block;
     return (this.tinted[i] && this.shownAs(doc, i).woven?.block) || doc.blocks[i];
   }
   // Whether a piece is among a question's choices that have folded away, and what was said there with them.
@@ -5299,7 +5385,7 @@ export default class Docs extends View {
                     .id(`title-${doc.key}`)
                     .map((e) => (action.does ? e.flex_none().max_w(Math.round(room * TITLE)) : e.min_w(0)))
                     .truncate()
-                    .text_size(13)
+                    .text_size(typeSize.ui)
                     .text_color(t.muted)
                     .when(Boolean(name), (e) => e.map(tipOn(t, `title-${doc.key}`, `From ${name}`)))
                     .child(doc.title),
@@ -5311,13 +5397,13 @@ export default class Docs extends View {
                   ),
                 )
                 .when(Boolean(place) && !(under && action.does), (e) =>
-                  e.child(div().flex_none().text_size(13).text_color(t.dim).child(place)),
+                  e.child(div().flex_none().text_size(typeSize.ui).text_color(t.dim).child(place)),
                 )
                 .when(!(action.does && (under || place)), (e) =>
                   e.child(
                     this.timed(t, div(), `when-${doc.key}`, doc.at)
                       .flex_none()
-                      .text_size(13)
+                      .text_size(typeSize.ui)
                       .text_color(t.dim)
                       .child(this.dated(doc.at)),
                   ),
@@ -5327,7 +5413,7 @@ export default class Docs extends View {
                   e.child(
                     h_flex()
                       .min_w(0)
-                      .text_size(13)
+                      .text_size(typeSize.ui)
                       .text_color(t.muted)
                       .children(naming(t, action.does, action.who ?? [])),
                   ),
@@ -5627,7 +5713,7 @@ export default class Docs extends View {
     const tight = this.tight(),
       width = this.across().column - less,
       icon = harnessIcon(t, id, app, Boolean(address), row),
-      small = (el) => el.flex_none().text_size(13).text_color(t.dim);
+      small = (el) => el.flex_none().text_size(typeSize.ui).text_color(t.dim);
     // Its session, as a way to it while it runs, and only its quiet name once it has closed.
     const from = h_flex()
       .id(`from-${id}`)
@@ -5658,7 +5744,7 @@ export default class Docs extends View {
     const whose = icon.length || name ? [from] : [],
       room = tight ? 0 : this.whosePx({ name, app }),
       signed = sign ? SIGN_PX : 0;
-    const { first, rest, cut } = twoLines(words, 14, width, room + signed),
+    const { first, rest, cut } = twoLines(words, typeSize.lead, width, room + signed),
       one = this.short() || carded,
       lines = (one ? [words] : [first, rest]).filter((line, i) => line || (!i && room));
     // A tight pane gives what kind of doc it is and whose a line of their own, so its words keep theirs.
@@ -5669,7 +5755,7 @@ export default class Docs extends View {
     return [
       v_flex()
         .id(`says-${id}`)
-        .text_size(14)
+        .text_size(typeSize.lead)
         .text_color(color)
         .when(!carded && (this.short() ? Boolean(rest) : cut), (e) =>
           e.map(tipOn(t, `says-${id}`, words, { within: row })),
@@ -5682,7 +5768,7 @@ export default class Docs extends View {
               .line_height("20px")
               .when(room > 0 && !i, (e) => e.child(h_flex().flex_none().pr(BETWEEN).items_center().children(whose)))
               .when(!i, (e) => e.children(signIcon(t, sign).map((el) => el.mr(SIGN_PX - ICON_PX))))
-              .child(this.lit(t, line, 14, width - (i ? 0 : room + signed), found).flex_1()),
+              .child(this.lit(t, line, typeSize.lead, width - (i ? 0 : room + signed), found).flex_1()),
           ),
         ),
     ];
@@ -5693,12 +5779,15 @@ export default class Docs extends View {
   }
   // What a wide row has for its title, past the time and what else sits beside it.
   titleRoom(doc, facts, { less = 0, chip = true, many = 0 } = {}) {
-    const beside = [chip && textPx(aboutOf(doc).kind.one, 12) + 14, many && figuresPx(many, 13)].filter(Boolean);
+    const beside = [
+      chip && textPx(aboutOf(doc).kind.one, typeSize.small) + 14,
+      many && figuresPx(many, typeSize.ui),
+    ].filter(Boolean);
     return (
       this.across().column -
       less -
       14 -
-      Math.max(TOOLS, textPx(facts, 13)) -
+      Math.max(TOOLS, textPx(facts, typeSize.ui)) -
       beside.reduce((sum, px) => sum + px + 10, 0)
     );
   }
@@ -5706,7 +5795,7 @@ export default class Docs extends View {
   whosePx({ name = null, app = null }) {
     return name || app
       ? BETWEEN +
-          (name ? Math.min(Math.ceil(wide(name, 13) * 1.03), NAME) : 0) +
+          (name ? Math.min(Math.ceil(wide(name, typeSize.ui) * 1.03), NAME) : 0) +
           (app ? ICON_PX : 0) +
           (name && app ? 6 : 0)
       : 0;
@@ -5719,8 +5808,9 @@ export default class Docs extends View {
     const lowered = (el) => div().flex_none().relative().top(2).child(el),
       tight = this.tight(),
       room = this.across().column - less,
-      words = (line, wide) => this.lit(t, line, 16, wide, found).text_size(16).font_medium().text_color(color);
-    const { first, rest } = tight ? twoLines(title, 16, room, taken) : { first: title, rest: "" };
+      words = (line, wide) =>
+        this.lit(t, line, typeSize.body, wide, found).text_size(typeSize.body).map(textStyle.name).text_color(color);
+    const { first, rest } = tight ? twoLines(title, typeSize.body, room, taken) : { first: title, rest: "" };
     return [
       h_flex()
         .h(22)
@@ -5833,7 +5923,7 @@ export default class Docs extends View {
         over: i
           ? null
           : {
-              name: drawnPx(it.over, 14),
+              name: drawnPx(it.over, typeSize.lead),
               switch: switchPx(it.views.map(({ label }) => label)),
               chips:
                 sections.length > 2
@@ -5844,15 +5934,15 @@ export default class Docs extends View {
     ].filter(({ many }) => many);
     const shape = shorten({
       title: drawnPx(it.title, 100) / 100,
-      says: it.says ? drawnPx(it.says, 16) : 0,
+      says: it.says ? drawnPx(it.says, typeSize.body) : 0,
       counts: it.counts,
       today: it.today ? [it.today] : [],
       cards: it.cards,
       under: it.under.map((says) => drawnPx(says, TEXT_PX)),
       parts: parts.map(
         ({ key, name, many, first, older = 0, asks = false, works = false, top = false, over = null }) => ({
-          head: counted(name, many, 14),
-          older: older && this.isOpen(key) ? counted("Older", older, 13) : 0,
+          head: counted(name, many, typeSize.lead),
+          older: older && this.isOpen(key) ? counted("Older", older, TEXT_PX) : 0,
           top,
           over,
           rows: opened(key, first).map((row) => ({
@@ -5880,10 +5970,13 @@ export default class Docs extends View {
       place = inProject(this.projectOf(doc));
     const line = [doc.title, place, !(does && place) && this.dated(doc.at)]
       .filter(Boolean)
-      .map((words) => drawnPx(words, 13));
+      .map((words) => drawnPx(words, typeSize.ui));
     return {
-      ask: drawnPx(plain(askOf(doc)) || "Open it to see what it asks.", 16),
-      line: line.reduce((sum, px) => sum + px + 10, does ? drawnPx(does, 13) + (who?.length ? ICON_PX + 6 : 0) : -10),
+      ask: drawnPx(plain(askOf(doc)) || "Open it to see what it asks.", typeSize.body),
+      line: line.reduce(
+        (sum, px) => sum + px + 10,
+        does ? drawnPx(does, typeSize.ui) + (who?.length ? ICON_PX + 6 : 0) : -10,
+      ),
       button: { wide: labelWidth({ label }), least: ASK },
     };
   }
@@ -5892,10 +5985,10 @@ export default class Docs extends View {
       { kind, line, sign } = aboutOf(doc),
       who = this.whosePx(this.whose(doc));
     return {
-      title: drawnPx(this.titled(doc, true), 16),
-      says: drawnPx(asks ? gist(doc) : works ? this.newsOf(doc) : line, 14) + (sign && !asks ? SIGN_PX : 0),
-      date: drawnPx(this.dated(at, day), 13),
-      chip: chip ? drawnPx(kind.one, 12) + 14 : 0,
+      title: drawnPx(this.titled(doc, true), typeSize.body),
+      says: drawnPx(asks ? gist(doc) : works ? this.newsOf(doc) : line, typeSize.lead) + (sign && !asks ? SIGN_PX : 0),
+      date: drawnPx(this.dated(at, day), typeSize.ui),
+      chip: chip ? drawnPx(kind.one, typeSize.small) + 14 : 0,
       who: Math.max(0, who - BETWEEN),
     };
   }
@@ -5920,7 +6013,6 @@ export default class Docs extends View {
   // The rows of Pinned, as `leaving` in motion.js has them: the docs you pinned, in the order you did, less those whose card is up. Under a
   // pointer it's as it was, since each one that comes or goes moves all the rows under it. One of no known project shows with any picked.
   pinned(of, carded, cx) {
-    if (!this.pinsDrawn) this.resting.kept.delete("pinned"); // Nobody saw how it was before the list was up.
     const all = new Map(this.pins.size ? (this.docs ?? []).map((doc) => [doc.key, doc]) : []),
       now = here(
         [...this.pins]
@@ -5929,11 +6021,21 @@ export default class Docs extends View {
           .filter(Boolean),
         of,
       ).filter((d) => !carded.has(d.key)),
-      keys = JSON.stringify(now.map((d) => d.key)),
-      stood = this.resting.keep("pinned", keys, onlyProject()) !== keys,
-      docs = stood ? this.pinsLast.map((doc) => all.get(doc.key) ?? doc).filter((d) => !carded.has(d.key)) : now,
-      drawn = this.pinsDrawn;
+      drawn = this.pinsDrawn,
+      project = onlyProject(),
+      changed = drawn && (drawn.size !== now.length || now.some((d, i) => d.key !== this.pinsLast[i].key)),
+      // A drag can leave the whole list before the button comes up.
+      stood =
+        changed && this.pinsProject === project && ((this.pinWait?.held && window()?.active) || this.resting.held()),
+      // Two presses can arrive before a draw. Only those docs move; changes from other pages still wait.
+      released = this.pinWait?.left ? this.pinWait.labels : null,
+      docs = stood
+        ? this.pinsLast.filter((d) => !carded.has(d.key) && !released?.has(d.key)).map((doc) => all.get(doc.key) ?? doc)
+        : now;
+    this.pinsProject = project;
+    if (stood && released) docs.push(...now.filter((d) => released.has(d.key)));
     this.pinsLast = docs;
+    if (!stood || released) this.pinWait = null;
     // What comes in while the list is up eases in: the first one with its heading, and any other by itself.
     if (drawn && docs.length && !drawn.size) this.motion.fold("pinned-part-pinned", true, cx);
     else if (drawn) for (const { key } of docs) if (!drawn.has(key)) this.motion.fold(`pinned-${key}`, true, cx);
@@ -5971,8 +6073,8 @@ export default class Docs extends View {
       .flex()
       .items_center()
       .bg(`${hueOf(t, kind.color)}${quiet ? "14" : "24"}`)
-      .text_size(12)
-      .font_medium()
+      .text_size(typeSize.small)
+      .map(textStyle.label)
       .text_color(inkOf(t, kind, quiet))
       .child(kind.one);
   }
@@ -5992,8 +6094,8 @@ export default class Docs extends View {
         tight = this.tight(),
         { column } = this.across(),
         title = this.titled(doc, true),
-        cutTitle = tight ? twoLines(title, 16, column, 90).cut : wide(title, 16) > titleRoom;
-      const line = this.short() || wide(says, 14) > room ? "" : says.toLowerCase(),
+        cutTitle = tight ? twoLines(title, typeSize.body, column, 90).cut : wide(title, typeSize.body) > titleRoom;
+      const line = this.short() || wide(says, typeSize.lead) > room ? "" : says.toLowerCase(),
         said = (words) => line.includes(brief(words).toLowerCase());
       const words = (points.length > 1 ? points : [about]).filter((point) => point && !said(point)).slice(0, POINTS),
         listed = points.length > 1;
@@ -6006,7 +6108,7 @@ export default class Docs extends View {
           .when(cutTitle, (e) =>
             e.child(
               div()
-                .font_semibold()
+                .map(textStyle.title)
                 .child(selectable(`${id}-title`, title)),
             ),
           )
@@ -6028,7 +6130,7 @@ export default class Docs extends View {
           stands &&
             !said(stands) &&
             div()
-              .when(words.length > 0, (e) => e.font_medium())
+              .when(words.length > 0, textStyle.name)
               .child(selectable(`${id}-stands`, stands)),
           ...words.map((point, i) =>
             h_flex()
@@ -6094,6 +6196,7 @@ export default class Docs extends View {
       over = `folder-${folder}`;
     const row = rowFrame(lit(t, `folder-${folder}`, h_flex()), { pad, gap })
       .on_hover(this.hovering(over))
+      .on_mouse_down("left", ({ bounds }) => (this.rowPress = bounds))
       .cursor_pointer()
       .on_click(() => this.activity.onPage((cx) => this.fold(folder, cx)))
       .child(this.arrow(t, `arrow-${folder}`, open, 22))
@@ -6109,7 +6212,7 @@ export default class Docs extends View {
               // How many docs, as the headings say it, since the word would repeat down the list.
               many: this.facts(t)
                 .id(`many-${folder}`)
-                .child(figures(thousands(docs.length), 13)),
+                .child(figures(thousands(docs.length), typeSize.ui)),
               right: [this.dateOrTools(t, face, over, this.facts(t).child(facts), { main: true })],
             }),
           )
@@ -6132,11 +6235,31 @@ export default class Docs extends View {
         });
   }
 
+  // Only a pin pressed here can move while the pointer is still in Docs. Wait for a real move off the row:
+  // a hover card can report a leave by itself, and a second press in the same spot must still hit the same pin.
+  pinHere({ key }, box) {
+    this.pin(key, !this.pins.has(key));
+    if (!box || key === TODAY || this.query.trim()) return;
+    const labels = this.pinWait?.labels ?? new Map();
+    if (this.pins.has(key) || this.pinsUp.has(key)) labels.set(key, "");
+    else labels.delete(key);
+    this.pinWait = labels.size ? { labels, box } : null;
+  }
+  movePin({ position, pressed_button }, cx) {
+    if (!this.pinWait) return;
+    this.pinWait.held = pressed_button === "left";
+    this.pinWait.left = !pressed_button && !within(position, this.pinWait.box);
+    if (!this.pinWait.left) return;
+    this.cards.reset();
+    cx.notify();
+  }
+
   // The end of a row: when it changed, and in its place under the pointer a button that pins the doc and one that copies its link. Their
   // tooltips open under them, over the row's own second line and not what's above it. The pin of one that moves to Pinned once the pointer
-  // has left the list shows meanwhile, or the press would seem to have done nothing.
+  // has left the row shows meanwhile, or the press would seem to have done nothing.
   dateOrTools(t, doc, row, date, { main = false, moves = true } = {}) {
-    const over = this.over === row || this.copies.copied === `row-${row}`,
+    const pending = moves && this.pinWait?.labels.get(doc.key),
+      over = Boolean(pending) || this.over === row || this.copies.copied === `row-${row}`,
       waits = moves && this.pins.has(doc.key) && !this.pinsUp.has(doc.key),
       tip = main ? "Copy a link to its main doc" : undefined;
     return h_flex()
@@ -6144,7 +6267,14 @@ export default class Docs extends View {
       .relative()
       .min_w(TOOLS)
       .justify_end()
-      .child(date.opacity(over || waits ? 0 : 1))
+      .child(
+        pending
+          ? this.facts(t)
+              .mr(TOOLS + 8)
+              .text_color(t.muted)
+              .child(pending)
+          : date.opacity(over || waits ? 0 : 1),
+      )
       .when(over || waits, (e) =>
         e.child(
           h_flex()
@@ -6165,7 +6295,8 @@ export default class Docs extends View {
       .map(tipOn(t, id, main ? `${says} its main doc` : says, { below: true }))
       .on_click((_e, cx) => {
         cx.stop_propagation();
-        this.activity.onPage(() => this.pin(doc.key, !this.pins.has(doc.key)));
+        const box = this.rowPress;
+        this.activity.onPage(() => this.pinHere(doc, box));
       })
       .child(swap(t, `${id}-icon`, kept, `${ICON}/pin.svg`, `${ICON}/pin-fill.svg`, ICON_PX));
   }
@@ -6208,7 +6339,7 @@ export default class Docs extends View {
           id: "row-pin",
           label: this.pins.has(doc.key) ? "Unpin" : "Pin",
           action: () => {
-            this.pin(doc.key, !this.pins.has(doc.key));
+            this.pinHere(doc, e.bounds);
             this.resting.here.add("lists");
           },
         },
@@ -6225,7 +6356,7 @@ export default class Docs extends View {
 
   // The small words at the end of a row's title, down onto its baseline.
   facts(t) {
-    return div().flex_none().pt(4).text_size(13).text_color(t.dim);
+    return div().flex_none().pt(4).text_size(typeSize.ui).text_color(t.dim);
   }
 
   // The arrow of a row that opens in place, in the column the marks hang in.
@@ -6281,8 +6412,8 @@ export default class Docs extends View {
           .h(20)
           .gap(4)
           .items_center()
-          .text_size(14)
-          .font_medium()
+          .text_size(typeSize.lead)
+          .map(textStyle.label)
           .text_color(t.muted)
           .child(`${count(this.cleared.asks.size, "doc", "docs")} marked as done`)
           .child(
@@ -6309,6 +6440,7 @@ export default class Docs extends View {
     { strong = true, tint = t.foreground, count = t.dim, tool = null, dot = false } = {},
   ) {
     const open = this.isOpen(key),
+      size = strong ? typeSize.lead : typeSize.ui,
       { pad, gap } = this.rowEdge();
     return [
       v_flex()
@@ -6330,21 +6462,13 @@ export default class Docs extends View {
                 .h(20)
                 .gap(8)
                 .items_center()
-                .text_size(strong ? 14 : 13)
-                .when(strong, (e) => e.font_semibold())
-                .when(!strong, (e) => e.font_medium())
+                .text_size(size)
+                .when(strong, textStyle.section)
+                .when(!strong, textStyle.group)
                 .text_color(tint)
                 .child(div().child(name))
                 .children(dot && !open ? [div().size(8).flex_none().rounded_full().bg(t.needs)] : [])
-                .children(
-                  many
-                    ? [
-                        div()
-                          .text_color(count)
-                          .child(figures(many, strong ? 14 : 13)),
-                      ]
-                    : [],
-                ),
+                .children(many ? [div().text_color(count).child(figures(many, size))] : []),
             )
             .children(tool && open ? [div().ml_auto().mt(-3).mb(-5).mr(-9).child(tool)] : []),
         )
@@ -6387,11 +6511,11 @@ export default class Docs extends View {
       .pl(this.rowEdge().text)
       .pb(4)
       .gap(8)
-      .text_size(13)
-      .font_medium()
+      .text_size(typeSize.ui)
+      .map(textStyle.label)
       .text_color(t.dim)
       .child(div().child(name))
-      .child(div().child(figures(many, 13)));
+      .child(div().child(figures(many, typeSize.ui)));
   }
   /** @returns {ReturnType<Docs["byDays"]>} */
   byKinds(t, docs) {
@@ -6455,7 +6579,7 @@ export default class Docs extends View {
             .items_center()
             .cursor_pointer()
             .text_size(TEXT_PX)
-            .font_medium()
+            .map(textStyle.button)
             .bg(kind ? `${hue}${on ? "38" : "14"}` : on ? t.selected : t.hover)
             .text_color(kind ? inkOf(t, kind, back) : t.foreground)
             .on_click((_e, cx) => {
@@ -6546,6 +6670,7 @@ export default class Docs extends View {
       Boolean(this.hushed),
       this.copies.copied === `row-${id}`,
       this.pins.has(docs[0].key) && [this.pinsUp.has(docs[0].key)],
+      this.pinWait?.labels.get(docs[0].key),
       more,
     ]);
   }
@@ -6575,6 +6700,7 @@ export default class Docs extends View {
     const facts = this.dated(doc.at, day);
     const row = rowFrame(lit(t, `doc-${id}`, h_flex()), { pad, gap })
       .on_hover(this.hovering(`doc-${id}`))
+      .on_mouse_down("left", ({ bounds }) => (this.rowPress = bounds))
       .cursor_pointer()
       .on_click(() =>
         this.activity.onPage((cx) => {
@@ -6679,10 +6805,10 @@ export default class Docs extends View {
       .child(
         h_flex()
           .gap(4)
-          .text_size(12)
+          .text_size(typeSize.small)
           .line_height(1.3)
           .text_color(t.muted)
-          .child(div().font_semibold().text_color(t.unread).child(String(unread)))
+          .child(div().map(textStyle.emphasis).text_color(t.unread).child(String(unread)))
           .child("unread"),
       );
   }
@@ -6764,7 +6890,7 @@ export default class Docs extends View {
     // Green once nothing needs you. While something does, its card has the red, and that's enough.
     const asked = all.needs.length + olds || hidden,
       known = !this.error && this.docs?.length > 0,
-      big = column < 560 || short ? 24 : 30,
+      big = column < 560 || short ? typeSize.shortTitle : typeSize.title,
       { clear } = lookOf(dress(t)),
       tick = Math.round(big * clear.of);
     // The search is an icon at the end of the title's line. Its box opens beside the title while both fit, and over it in a pane too narrow for that.
@@ -6834,6 +6960,23 @@ export default class Docs extends View {
         listed.filter((d) => !holds.has(d) && !elsewhere.has(d.key) && still(d)),
       ),
       days = this.view === "day";
+    for (const key of this.pinWait?.labels.keys() ?? []) {
+      if (this.pins.has(key)) {
+        this.pinWait.labels.set(key, "Pinned");
+        continue;
+      }
+      const doc = this.doc(key),
+        to = needs.includes(doc)
+          ? "Still waiting"
+          : busy.includes(doc)
+            ? "In progress"
+            : updated.includes(doc)
+              ? "Unread"
+              : holds.size > 1
+                ? "Everything else"
+                : "All docs";
+      this.pinWait.labels.set(key, this.tight() ? `→ ${to}` : `Unpinned · ${to}`);
+    }
     const views = [
         ["day", "By day"],
         ["kind", "By kind"],
@@ -6911,8 +7054,8 @@ export default class Docs extends View {
           .h(ROW)
           .gap(8)
           .items_center()
-          .text_size(14)
-          .font_semibold()
+          .text_size(typeSize.lead)
+          .map(textStyle.section)
           .child(div().text_color(t.foreground).child(name[0]))
           .children(name[1] ? [div().text_color(t.dim).child(String(name[1]))] : [])
           .children(tool ? [div().ml_auto().child(tool)] : []);
@@ -6933,7 +7076,7 @@ export default class Docs extends View {
                 .gap(8)
                 .child(
                   // In a pane too narrow for both, the switch goes under the name.
-                  switchUnder(drawnPx(over, 14), switchPx(views.map(({ label }) => label)), column)
+                  switchUnder(drawnPx(over, typeSize.lead), switchPx(views.map(({ label }) => label)), column)
                     ? v_flex().gap(8).child(titled(named)).child(h_flex().child(pick))
                     : titled(named, pick),
                 )
@@ -6985,7 +7128,9 @@ export default class Docs extends View {
                           )
                         : titled(["Found", matched.length]),
                     )
-                    .children(isWhole ? [] : [div().text_size(14).text_color(t.muted).child(pretty(MOST_OF_THEM))]),
+                    .children(
+                      isWhole ? [] : [div().text_size(typeSize.lead).text_color(t.muted).child(pretty(MOST_OF_THEM))],
+                    ),
                 ),
               )
               .child(
@@ -7143,6 +7288,14 @@ export default class Docs extends View {
               cx.notify();
             }
           })
+          .when(Boolean(this.pinWait), (e) =>
+            e
+              .on_mouse_down("left", ({ position }, cx) => this.movePin({ position, pressed_button: "left" }, cx))
+              .on_window_mouse_move((event, cx) => this.movePin(event, cx))
+              .on_window_mouse_up("left", (event, cx) => {
+                if (this.pinWait?.held) this.movePin(event, cx);
+              }),
+          )
           .size_full()
           .map((e) => this.wait.real(e))
           .overflow_y_scroll()
@@ -7164,8 +7317,8 @@ export default class Docs extends View {
                       .when(!beside && this.finder.isOpen(this.finding, this.query), (e) => e.opacity(0))
                       .min_h(title ? 0 : 35)
                       .text_size(big)
-                      .line_height(1.15)
-                      .font_semibold()
+                      .line_height(titleLine)
+                      .map(textStyle.title)
                       .text_color(t.foreground)
                       .child(pretty(title))
                       // In the column the list's marks hang in.
@@ -7248,7 +7401,7 @@ export default class Docs extends View {
                       .pt(36)
                       .child(
                         div()
-                          .text_size(16)
+                          .text_size(typeSize.body)
                           .text_color(t.muted)
                           .child(
                             pretty(`No docs match ${quoted(this.query)}${onlyProject() ? ` in ${onlyProject()}` : ""}`),
@@ -7476,7 +7629,7 @@ export default class Docs extends View {
     const { parts } = marks(doc),
       stops = this.changesIn(doc),
       line = this.saysOf(doc),
-      size = short ? 24 : titleSize(width);
+      size = short ? typeSize.shortTitle : titleSize(width);
     const read = v && verdictIn(v),
       dead = this.dead.of(doc);
     // The theme's stronger green, since the plain one is hard to read on its own tint.
@@ -7490,9 +7643,9 @@ export default class Docs extends View {
         .gap(8)
         .flex_none()
         .items_center()
-        .text_size(16)
+        .text_size(typeSize.body)
         .line_height(1.5)
-        .font_semibold()
+        .map(textStyle.emphasis)
         .when(asks, (e) => e.child(div().size(8).flex_none().rounded_full().bg(t.needs)))
         .child(copyable(`label-${doc.key}`, called, ink, this.selects(doc, HEAD.label)));
     const says = () =>
@@ -7507,9 +7660,9 @@ export default class Docs extends View {
     const text = () =>
       div()
         .min_w(0)
-        .text_size(16)
+        .text_size(typeSize.body)
         .line_height(1.5)
-        .font_medium()
+        .map(textStyle.name)
         .text_color(done ? t.muted : t.foreground)
         // What was asked is back where a search found something in it.
         .when(Boolean(picked?.text) && !hits.length, (e) =>
@@ -7520,9 +7673,9 @@ export default class Docs extends View {
             .child(says())
             .map(
               deadLines(t, `verdict-${doc.key}`, neat(read.text), dead, {
-                size: 16,
+                size: typeSize.body,
                 line: 1.5,
-                font: (el) => el.font_medium(),
+                font: (el) => el.map(textStyle.name),
               }),
             )
             .map(linkTips(t, `verdict-${doc.key}`, neat(read.text), saysIn(t, doc, { dead }))),
@@ -7576,21 +7729,23 @@ export default class Docs extends View {
                   );
                 })
                 .when(does !== null, (e) => e.child(act().mr(0).my(0)))
-                .when(Boolean(gone), (e) => e.child(div().px(4).text_size(13).text_color(t.muted).child(gone))),
+                .when(Boolean(gone), (e) =>
+                  e.child(div().px(4).text_size(typeSize.ui).text_color(t.muted).child(gone)),
+                ),
             ),
         );
       // Words that don't fit on the button's line have the whole width under it, or it would hold a column beside them all.
-      const beside = width - 2 * CARD_SIDE - textPx(called, 16) - textPx(does ?? "", TEXT_PX) - 60;
+      const beside = width - 2 * CARD_SIDE - textPx(called, typeSize.body) - textPx(does ?? "", TEXT_PX) - 60;
       const whole = (el, inset = 0) =>
         own.child(
           v_flex()
             .gap(4)
             .child(el)
             .when(Boolean(gone), (e) =>
-              e.child(div().pl(inset).text_size(13).line_height(1.5).text_color(t.muted).child(gone)),
+              e.child(div().pl(inset).text_size(typeSize.ui).line_height(1.5).text_color(t.muted).child(gone)),
             ),
         );
-      if (does && (narrow || textPx(picked && !hits.length ? picked.text : plain(read.text), 16) > beside))
+      if (does && (narrow || textPx(picked && !hits.length ? picked.text : plain(read.text), typeSize.body) > beside))
         return whole(
           v_flex()
             .gap(8)
@@ -7632,8 +7787,8 @@ export default class Docs extends View {
           .child(
             div()
               .text_size(size)
-              .line_height(1.15)
-              .font_semibold()
+              .line_height(titleLine)
+              .map(textStyle.title)
               .text_color(t.foreground)
               .map(titled)
               .child(
@@ -7738,7 +7893,7 @@ export default class Docs extends View {
       .px(CARD_SIDE)
       .pt(above)
       .pb(doc.tldr ? 0 : CARD_FOOT)
-      .text_size(14)
+      .text_size(typeSize.lead)
       .line_height(1.5)
       .text_color(t.foreground)
       .child(
@@ -7755,7 +7910,7 @@ export default class Docs extends View {
               .selectable(true)
               .on_link_click((url, cx) => this.openLink(url, doc)(cx)),
           )
-          .map(deadLines(t, `says-${doc.key}`, neat(line), dead, { size: 14, line: 1.5, font: reading }))
+          .map(deadLines(t, `says-${doc.key}`, neat(line), dead, { size: typeSize.lead, line: 1.5, font: reading }))
           .map(linkTips(t, `says-${doc.key}`, neat(line), saysIn(t, doc, { dead }))),
       );
   }
@@ -7805,7 +7960,7 @@ export default class Docs extends View {
             `tldr-${id}`,
             neat(text),
             marks,
-            { size: 14, line: 1.5, font: reading },
+            { size: typeSize.lead, line: 1.5, font: reading },
             (left) =>
               markdown(
                 id,
@@ -7821,7 +7976,7 @@ export default class Docs extends View {
                 .on_link_click((url, cx) => this.openLink(url, doc)(cx)),
             this.noteOn(t, doc, i, `tldr-${id}`, CARD_SIDE, lookOf(t).card),
           )
-            .map(deadLines(t, `tldr-${id}`, neat(text), dead, { size: 14, line: 1.5, font: reading }))
+            .map(deadLines(t, `tldr-${id}`, neat(text), dead, { size: typeSize.lead, line: 1.5, font: reading }))
             .map(linkTips(t, `tldr-${id}`, neat(text), saysIn(t, doc, { dead }))),
         );
       const gone = this.goneAt(doc, i, true),
@@ -7870,7 +8025,7 @@ export default class Docs extends View {
               edge: CARD_SIDE + MARGIN,
               beside,
               width: width - 2 * CARD_SIDE,
-              indent: itemAt(doc.blocks[i], 14),
+              indent: itemAt(doc.blocks[i], typeSize.lead),
             }),
           ),
       ];
@@ -7880,10 +8035,12 @@ export default class Docs extends View {
       .px(CARD_SIDE)
       .pt(above)
       .pb(CARD_FOOT)
-      .text_size(14)
+      .text_size(typeSize.lead)
       .line_height(1.5)
       .text_color(t.foreground)
-      .when(named, (e) => e.child(div().pb(3).text_size(13).font_semibold().text_color(t.muted).child("TL;DR")))
+      .when(named, (e) =>
+        e.child(div().pb(3).text_size(typeSize.ui).map(textStyle.section).text_color(t.muted).child("TL;DR")),
+      )
       .children(Array.from({ length: to - at }, (_, n) => row(at + n)).flat());
   }
   sessionOf(doc) {
@@ -7903,8 +8060,8 @@ export default class Docs extends View {
     // One from outside the docs folders is nobody's, so where it is says the most.
     if (doc.visits)
       return div()
-        .text_size(13)
-        .font_medium()
+        .text_size(typeSize.ui)
+        .map(textStyle.label)
         .text_color(t.dim)
         .truncate()
         .text_ellipsis_middle()
@@ -7926,8 +8083,8 @@ export default class Docs extends View {
       .items_center()
       .gap_x(APART / 2)
       .gap_y(10)
-      .text_size(13)
-      .font_medium()
+      .text_size(typeSize.ui)
+      .map(textStyle.label)
       .text_color(t.dim)
       .child(
         h_flex()
@@ -8025,7 +8182,7 @@ export default class Docs extends View {
     };
     return new CardParts({
       top: div()
-        .font_semibold()
+        .map(textStyle.section)
         .child(pretty(`Changed since ${read ? `${whenIn(read)}, when you read it` : "you read it"}`)),
       body: [
         sections.length > 0 &&
@@ -8103,7 +8260,7 @@ export default class Docs extends View {
       line: LINES[block.kind],
       beside: this.besideParts(across, wide - out),
       width: column,
-      indent: itemAt(block, 16),
+      indent: itemAt(block, typeSize.body),
       button,
       group: group && { ...group, label: (entry) => this.groups.label(t, doc, group, entry) },
       tint: block.kind === "text" || /^h\d$/.test(block.kind),
@@ -8114,9 +8271,17 @@ export default class Docs extends View {
   besideParts({ left }, right) {
     return this.tight() ? 0 : Math.max(0, Math.min(BESIDE, this.width - left - right - BUTTON - BAR - 2));
   }
+  // The field can open before its paragraph has grown, or before a long doc has all its heights.
+  // Keep one check for that opening. Only a new measurement can ask again, never the scroll itself.
+  clearComment(cx) {
+    const { room } = this.comments;
+    if (!room?.piece || room.pending || room.box !== this.comments.box || this.zoomed) return;
+    room.pending = true;
+    this.keepClear(cx, (doc) => this.comments.typingAt(doc), false, room);
+  }
   // Scrolls just enough for all of a part to be over the bar: the box being typed in, or a choice as it's picked. `find(doc)`
   // says which part it is, and `whole` leaves one taller than the view at its top.
-  keepClear(cx, find, whole = false) {
+  keepClear(cx, find, whole = false, room = null) {
     if (this.zoomed) return; // Over a picture, it's in view already.
     cx.timer.after(Math.max(SETTLES, this.comments.opensFor(this.motion, this.doc())), (cx) => {
       // Once it has opened.
@@ -8124,6 +8289,15 @@ export default class Docs extends View {
         scroll = doc && this.scrolls.get(doc.key),
         found = doc && find(doc),
         index = found == null ? found : found === WHOLE ? doc.blocks.length : seatOf(doc, found);
+      if (room) {
+        room.pending = false;
+        room.waiting = false;
+        if (room !== this.comments.room || room.box !== this.comments.box || this.zoomed) return;
+        if (index == null || index + 1 !== room.piece) return;
+        this.pieces.moves(scroll.offset().y);
+        if (room !== this.comments.room) return;
+        room.waiting = !this.measured(doc);
+      }
       if (index == null || index < 0 || this.inCard(doc, index) || !this.measured(doc)) return;
       const y = scroll.offset().y,
         tops = this.tops(doc),
@@ -8133,6 +8307,12 @@ export default class Docs extends View {
       this.jumpedTo = null;
       this.held = null;
       const place = () => {
+        if (room) {
+          // A scrollbar drag can arrive between two steps, before the next draw notices it.
+          this.pieces.moves(scroll.offset().y);
+          if (room !== this.comments.room || room.box !== this.comments.box || this.zoomed) return null;
+          room.turn = this.glide.turn;
+        }
         const now = this.doc(doc.key);
         return now?.hash === doc.hash
           ? { item: ANCHOR, tops: this.tops(now), at: index + 1, down: tops[index + 1] - y - under }
@@ -8319,7 +8499,10 @@ export default class Docs extends View {
     const as = this.tinted[index] ? this.shownAs(doc, index) : undefined,
       woven = as?.woven,
       changed = this.marksOf(t, index, as);
-    const hits = this.found(t, doc, index + 1),
+    if (block.chart && this.search.open) this.hits(doc);
+    const view = this.chartAt(doc, index),
+      range = view?.range,
+      hits = this.found(t, doc, index + 1, "block", range, woven),
       found = woven ? hits.map(([from, to, ...how]) => [woven.to(from), woven.toEnd(to), ...how]) : hits,
       onLink = (url, cx) => this.openLink(url, doc)(cx);
     const asked = this.answers.at(doc, index, this.asks),
@@ -8348,14 +8531,15 @@ export default class Docs extends View {
     const code = block.kind === "code" ? this.codeAt(doc, index) : null,
       selects = this.selects(doc, index + 1);
     // One with old words in it is drawn between the same two, so the space around it stays.
-    const [blocks, at] = woven
-      ? [[doc.blocks[index - 1] ?? NO_BLOCK, woven.block, doc.blocks[index + 1] ?? NO_BLOCK], 1]
-      : [doc.blocks, index];
+    const [blocks, at] =
+      woven || range
+        ? [[doc.blocks[index - 1] ?? NO_BLOCK, range?.block ?? woven.block, doc.blocks[index + 1] ?? NO_BLOCK], 1]
+        : [doc.blocks, index];
     const dead = this.dead.of(doc);
     const drawn = () =>
       drawPiece(
         t,
-        id,
+        range ? `${id}-rows-${range.first}` : id,
         blocks,
         at,
         { ...across, height: this.height },
@@ -8365,14 +8549,11 @@ export default class Docs extends View {
           dead,
           onSelect: woven
             ? (found, cx) =>
-                selects(
-                  found && { ...found, ...(block.kind === "code" ? liveCode : live)(found, woven.block.text) },
-                  cx,
-                )
+                selects(found && { ...found, ...(block.kind === "code" ? liveCode : live)(found, blocks[at].text) }, cx)
             : selects,
           fresh,
-          marks: changed,
-          found,
+          marks: range ? range.marks(changed) : changed,
+          found: range ? range.marks(found) : found,
           was: this.tinted[index] ? this.noteOn(t, doc, index, id) : null,
           copy: this.links.at(id, { doc, block }),
           newSince: this.newSince(doc, index),
@@ -8405,11 +8586,28 @@ export default class Docs extends View {
             .children(note(null, block.kind === "table" ? 32 : 24)),
         );
     };
+    const body = () =>
+      view
+        ? chartPiece(
+            t,
+            id,
+            block.chart,
+            width,
+            this.pairs,
+            doc.hash,
+            view.table,
+            drawn,
+            () => {
+              if (this.search.open) this.closeFind();
+            },
+            range,
+          )
+        : drawn();
     return within
       ? div()
           .w_full()
-          .children(folds(() => [drawn()]))
-      : noted(drawn()); // A picture or code between two choices goes with them.
+          .children(folds(() => [body()]))
+      : noted(body()); // A picture or code between two choices goes with them.
   }
 
   // A choice of a question, the first with the line over it once it's answered. All of them move as one.
@@ -8432,7 +8630,7 @@ export default class Docs extends View {
       note = last && (!answer.sent || (moving && just)) ? motion.part(all, `note-${all}`, open) : null;
     return div()
       .w(width)
-      .text_size(16)
+      .text_size(typeSize.body)
       .when(Boolean(own), (e) =>
         e.child(
           own
@@ -8718,9 +8916,9 @@ export default class Docs extends View {
           .py(sub ? 3 : 5)
           .gap(asks ? 4 : 8)
           .items_start()
-          .text_size(13)
+          .text_size(typeSize.ui)
           .line_height("18px")
-          .when(!sub, (e) => e.font_medium())
+          .when(!sub, textStyle.group)
           .text_color(now || state === "open" || (fresh && !sub) ? t.foreground : t.muted)
           // It fades from one to the next as the page scrolls.
           .when(!sub, (e) =>
@@ -8801,7 +8999,9 @@ export default class Docs extends View {
             .pt(this.top() + 4)
             .pb(24)
             .gap(2)
-            .child(div().pb(6).px(16).text_size(13).font_medium().text_color(t.dim).child("On this page"))
+            .child(
+              div().pb(6).px(16).text_size(typeSize.ui).map(textStyle.group).text_color(t.dim).child("On this page"),
+            )
             .children(this.sectionLinks(t, doc, shows ? (i, cx) => this.jump(doc, i, cx) : null, this.listAs)),
         )
     );
@@ -8909,6 +9109,10 @@ export default class Docs extends View {
       add = (i, what) => now.set(i, `${now.get(i) ?? ""}|${what}`),
       { tldr } = doc;
     for (const i of picturesOf(doc.blocks)) add(i + 1, this.height);
+    for (const i of doc.chartIndices ?? []) {
+      const { table, range } = this.chartAt(doc, i);
+      add(i + 1, range?.first ?? table);
+    }
     for (const q of this.asks)
       for (let i = q.options[0].at; i <= q.options.at(-1).at; i++)
         add(i + 1, !this.search.open && this.answers.folded(doc, q));
@@ -9001,9 +9205,12 @@ export default class Docs extends View {
         keep: [...(held ? [held.piece] : []), ...typing, ...folding, ...picked, ...(sweeping ?? [])],
         where: () => (this.doc()?.key === doc.key && this.zoomed?.phase !== "open" ? scroll.offset().y : null),
       },
-      (i) => {
+      (i, unseen = false) => {
         this.sized.drawn.push(i);
-        return make(i);
+        this.groups.measures = unseen;
+        const el = make(i);
+        this.groups.measures = false;
+        return el;
       },
     );
     const tops = this.tops(doc);
@@ -9071,6 +9278,7 @@ export default class Docs extends View {
     this.seen.watch(this.tinted, () => this.changesInView(doc), cx);
     this.foldAnswers(doc, cx);
     this.comments.look(doc, this.tight(), this.motion); // Asked once a draw, not for every piece.
+    if (this.comments.room?.waiting && this.measured(doc)) this.clearComment(cx);
     this.holdForReply(doc);
     // An ask marked done has nothing left to say, so its color goes, slowly: both are there, and one fades as the other comes.
     const needs = this.answers.asking(doc);
@@ -9082,7 +9290,9 @@ export default class Docs extends View {
         .w_full()
         .flex_none()
         .on_size_change((size, cx) => {
+          const grew = this.comments.room?.piece === i && this.tall(doc, i) !== size.height / zoom;
           this.heights.set(`${doc.key}|${i}`, size.height / zoom);
+          if (grew) this.clearComment(cx);
           if (this.holding()) {
             this.held.moved = true;
             cx.notify();
@@ -9143,6 +9353,7 @@ export default class Docs extends View {
               .track_scroll(this.scrolls.get(doc.key))
               .font_family(UI_FONT)
               .on_scroll_wheel((_e, cx) => {
+                this.comments.room = null;
                 this.letGo();
                 this.arriving = null;
                 this.glide.stop();
@@ -9383,6 +9594,7 @@ export default class Docs extends View {
           if (tall !== was.tall) {
             was.tall = tall;
             was.most = Math.max(was.most, bare ? 0 : tall);
+            this.clearComment(cx);
             cx.notify();
           }
         },
@@ -9768,7 +9980,7 @@ export default class Docs extends View {
       e
         .w(wide)
         .gap(6)
-        .font_medium()
+        .map(textStyle.button)
         .accessibility_label(on ? tip.title : label)
         .child(
           div()
@@ -10421,6 +10633,7 @@ export default class Docs extends View {
     const t = dress(this.motion.on(theme(), cx));
     if (this.sender) return this.sender.render(t);
     if (this.row) return this.sidebarRow(t, cx);
+    this.groups.measures = false; // A draw that was cut off never got to say so.
     this.lookUp(cx);
     this.findsPlace();
     // Whichever page is up, so neither shows its skeleton once it's no longer waiting.
@@ -10543,10 +10756,13 @@ export default class Docs extends View {
               this.height = size.height / zoom;
             },
             draw = (cx, drawn) => {
+              this.clearComment(cx);
               if (!drawn) cx.notify();
             };
           if (this.width > 0 && size.height / zoom === this.height) this.widening.change(cx, take, draw);
           else {
+            // A glide's anchor is as tall as the old view. Only restart the one making room for this box.
+            if (this.comments.room?.turn === this.glide.turn) this.glide.stop();
             this.widening.next = null;
             take();
             draw(cx);

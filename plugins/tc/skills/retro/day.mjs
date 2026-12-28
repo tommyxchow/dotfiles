@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// For retro: one day's evidence from Claude Code transcripts and HQ's state,
+// For retro: one day's evidence from Claude Code, OpenCode and HQ's state,
 // printed as a short digest so the retro session reads this instead of the
 // transcripts themselves.
 //
@@ -787,7 +787,98 @@ function trialFacts(file) {
   return { began, largest };
 }
 
-export function collect({ projectsDir, closeDirs, window, commits = true, kept = [] }) {
+// One SQLite read transaction sees a consistent snapshot, including the write-ahead log.
+// Keep only pointers and classifications: even titles, errors and command arguments can contain secrets.
+function readOpenCode(file, { since, until }, out) {
+  if (!fs.existsSync(file)) return { missed: "database not found" };
+  let db;
+  try {
+    const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+    db = new DatabaseSync(file, { readOnly: true });
+    db.exec("BEGIN");
+    const rows = (sql) => db.prepare(sql).iterate(since, until);
+    const sessions = new Map(),
+      messages = [],
+      errors = new Map(),
+      pushes = [],
+      corrections = [],
+      interrupts = [];
+    const error = (key, id, where) => {
+      const group = errors.get(key) ?? { key, where, count: 0, sessions: new Set() };
+      group.sessions.add(id);
+      group.count++;
+      errors.set(key, group);
+    };
+    for (const row of rows(`
+      SELECT s.id, s.parent_id IS NOT NULL AS helper, s.title = 'hq' AS hq,
+        m.time_created AS at, m.seq,
+        CASE WHEN m.type = 'user' AND s.parent_id IS NULL AND json_type(m.data, '$.metadata.sessionOrigin') IS NULL
+          THEN json_extract(m.data, '$.text') END AS prompt,
+        CASE WHEN m.type IN ('assistant', 'compaction') THEN json_extract(m.data, '$.tokens') END AS usage,
+        CASE WHEN m.type = 'idle' THEN json_extract(m.data, '$.outcome') END AS outcome
+      FROM session_message m JOIN session_v2 s ON s.id = m.session_id
+      WHERE m.time_created >= ? AND m.time_created < ? ORDER BY m.time_created, m.seq`)) {
+      const { id, helper, hq, at, seq } = row;
+      if (!/^ses_[a-z0-9]+$/i.test(id) || !Number.isSafeInteger(seq)) continue;
+      const session = sessions.get(id) ?? { id, helper, hq, calls: 0, tokens: 0 };
+      sessions.set(id, session);
+      const where = `${hq ? "hq " : ""}${id}:${seq}`;
+      if (row.usage) {
+        const { input, output, reasoning, cache } = JSON.parse(row.usage);
+        session.tokens += [input, output, reasoning, cache?.read, cache?.write]
+          .filter(Number.isFinite)
+          .reduce((n, v) => n + v, 0);
+        session.calls++;
+      }
+      const prompt = row.prompt?.trim();
+      if (prompt && !prompt.startsWith("<")) {
+        const correction = prompt.length < 600 && CORRECTION.test(prompt);
+        messages.push({ id, at, where, correction });
+        if (correction) corrections.push({ where, text: "OpenCode user correction" });
+      }
+      if (row.outcome === "failed") error("OpenCode turn failed", id, where);
+      if (row.outcome === "interrupted") interrupts.push({ where, text: "OpenCode turn interrupted" });
+    }
+    for (const part of rows(`
+      SELECT p.session_id AS id, p.ordinal, p.time_created AS at,
+        coalesce(json_extract(p.data, '$.state.input.workdir'), s.directory) AS directory,
+        json_extract(p.data, '$.state.status') AS status,
+        json_extract(p.data, '$.state.metadata.exit') AS code,
+        CASE WHEN json_extract(p.data, '$.name') = 'shell'
+          THEN json_extract(p.data, '$.state.input.command') END AS command
+      FROM session_part p JOIN session_v2 s ON s.id = p.session_id
+      WHERE p.type = 'tool' AND p.time_created >= ? AND p.time_created < ? ORDER BY p.time_created`)) {
+      const { id, command, status, code, ordinal, at } = part;
+      if (!/^ses_[a-z0-9]+$/i.test(id) || !Number.isSafeInteger(ordinal) || !Number.isSafeInteger(at)) continue;
+      const where = `${id}:${at}/${ordinal}`;
+      if (status === "error") error("OpenCode tool failed", id, where);
+      else if (Number.isInteger(code) && code !== 0) error(`OpenCode exit ${code}`, id, where);
+      if (status !== "completed" || !command || !runsPush(command) || deletesBranch(command)) continue;
+      const cwd = part.directory ?? "";
+      if (!pushesInFakeFolder(command, cwd))
+        pushes.push({
+          where,
+          shared: !isWorktree(pushTarget(command, cwd)),
+          bySha: pushesBySha(command),
+          command: PUSH_WATCH.test(stripMessages(command)) ? "push-watch" : "git push",
+        });
+    }
+    out.pushes.push(...pushes);
+    out.corrections.push(...corrections);
+    out.interrupts.push(...interrupts);
+    for (const [key, group] of errors) out.errors.set(key, group);
+    return {
+      sessions: [...sessions.values()].sort((a, b) => b.tokens - a.tokens),
+      messages,
+    };
+  } catch {
+    return { missed: "database couldn't be read" };
+  } finally {
+    db?.close();
+  }
+}
+
+export function collect({ projectsDir, closeDirs, window, commits = true, kept = [], openCodeDb }) {
   const state = emptyState();
   const flags = scan({
     projectsDir,
@@ -855,6 +946,7 @@ export function collect({ projectsDir, closeDirs, window, commits = true, kept =
     });
   }
   sessions.sort((a, b) => b.tokens - a.tokens);
+  const openCode = openCodeDb && readOpenCode(openCodeDb, window, out);
   const { turnEnds, hqCalls, ...rest } = out;
   hqCalls.sort((a, b) => a - b);
   // The worst late wake-up per session, with how many it had.
@@ -874,6 +966,7 @@ export function collect({ projectsDir, closeDirs, window, commits = true, kept =
   return {
     window,
     sessions,
+    openCode,
     shortened,
     leftOut,
     flags,
@@ -1008,7 +1101,7 @@ export function render(data) {
   const { window, stories } = data;
   const lines = [
     `Retro evidence for ${dayName(window.since)}, ${clock(window.since)} to ${clock(window.until)} local (UTC ${new Date(window.since).toISOString()} to ${new Date(window.until).toISOString()})`,
-    "Tokens and minutes are whole-session totals; costs come from token-spend.",
+    "Claude Code tokens and minutes are whole-session totals; costs come from token-spend.",
     `Its log: { activity --json ${dayName(window.since)}; activity --json ${dayName(window.since + 86400_000)}; } | jq -c 'select(.at >= ${window.since} and .at < ${window.until})'`,
     "",
     `Sessions (${data.sessions.length}, by tokens)`,
@@ -1035,6 +1128,31 @@ export function render(data) {
     for (const item of shown) lines.push(`  ${format(item)}`);
     if (items.length > shown.length) lines.push(`  ...and ${items.length - shown.length} more`);
   };
+  const oc = data.openCode;
+  if (oc?.missed) lines.push("", `OpenCode: ${oc.missed}`);
+  else if (oc) {
+    const helpers = oc.sessions.filter((s) => s.helper).length;
+    section(
+      `OpenCode: ${oc.sessions.length} sessions, ${helpers} helpers, by tokens this day`,
+      oc.sessions,
+      (s) => `${s.hq ? "hq " : ""}${s.id}${s.helper ? " (helper)" : ""} · ${s.tokens} tokens, ${s.calls} calls`,
+      (s) => s.hq,
+    );
+    const hq = (m) => m.where.startsWith("hq "),
+      first = new Set(),
+      messages = oc.messages.filter((m) => {
+        if (hq(m)) return true;
+        if (first.has(m.id)) return false;
+        first.add(m.id);
+        return true;
+      });
+    section(
+      `OpenCode user messages: ${messages.length - first.size} in HQ, first message from ${first.size} other sessions`,
+      messages,
+      (m) => `${clock(m.at)} ${m.where}${m.correction ? " · correction" : ""}`,
+      hq,
+    );
+  }
   if (stories) {
     const by = (one) => (one.by ? ` (${one.by})` : ""),
       few = (title, items, format) => section(title, items, format, undefined, STORY_ROWS);
@@ -1190,6 +1308,11 @@ async function main(argv) {
   const kept = readKept();
   const data = collect({
     projectsDir: path.join(os.homedir(), ".claude", "projects"),
+    openCodeDb: path.join(
+      process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share"),
+      "opencode",
+      "opencode.db",
+    ),
     closeDirs: closeDirsIn(os.homedir()),
     window,
     kept,

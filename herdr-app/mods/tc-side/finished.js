@@ -6,12 +6,13 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { closeOverlay, props, settings } from "herdr";
 import { terminals } from "./shared/one-read.js";
+import { accountOf } from "./shared/account.js";
 import { appIcon } from "./shared/app-icon.js";
 import { shortButton, solidButton, textButton } from "./shared/buttons.js";
 import { count } from "./shared/format.js";
 import { called } from "./shared/hq.js";
 import { textPx } from "./shared/lines.js";
-import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
+import { ICON, ROW, TEXT, lookOf, textStyle } from "./shared/look.js";
 import { openMenu, shaded } from "./shared/open-menu.js";
 import { pastes } from "./shared/paste.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -147,7 +148,9 @@ export function openFinished(t, under, e, sessions) {
 
 export class FinishedCard {
   constructor(sessions, cx) {
-    this.sessions = sessions;
+    // Keep the resume command even after a terminal disappears during closing.
+    const accounts = new Map(terminals().map((k) => [k.address, accountOf(k)]));
+    this.sessions = sessions.map((one) => ({ ...one, account: accounts.get(one.address) }));
     this.phase = "ask";
     this.scroll = ScrollHandle.new();
     this.focus = cx.focus_handle();
@@ -273,7 +276,12 @@ export class FinishedCard {
     const stays = `${stay} ${stay === 1 ? "stays" : "stay"} open`,
       rows = shows(n, stay),
       cut = rows % 1 > 0,
-      many = over ? closed > 1 : n > 1;
+      many = over ? closed > 1 : n > 1,
+      accounts = new Set((over ? all.filter((one) => one.closed) : leaving).map((one) => one.account)),
+      resume =
+        accounts.size > 1
+          ? "“claude --resume” or “claude2 --resume”"
+          : `“${accounts.has("claude2") ? "claude2" : "claude"} --resume”`;
     return shaded(
       v_flex()
         .id("close-finished-card")
@@ -301,7 +309,7 @@ export class FinishedCard {
           h_flex()
             .flex_none()
             .justify_between()
-            .child(div().font_semibold().child(title))
+            .child(div().map(textStyle.title).child(title))
             .when(cut && n > 0 && stay > 0, (el) => el.child(div().text_color(faint).child(stays))),
         )
         .child(
@@ -319,7 +327,7 @@ export class FinishedCard {
                 .children(leaving.map((one) => this.row(t, one)))
                 .when(n > 0 && stay > 0, (el) =>
                   el.child(
-                    h_flex().h(ROW).flex_none().items_end().pb(4).text_color(t.muted).font_medium().child(stays),
+                    h_flex().h(ROW).flex_none().items_end().pb(4).text_color(t.muted).map(textStyle.label).child(stays),
                   ),
                 )
                 .children(staying.map((one) => this.row(t, one))),
@@ -333,7 +341,7 @@ export class FinishedCard {
               .mt(10)
               .text_color(faint)
               .child(
-                `${many ? "Only the sessions end. Their folders, branches and files stay." : "Only the session ends. Its folder, branch and files stay."} To get one back, run “claude --resume” in its folder and pick its name.`,
+                `${many ? "Only the sessions end. Their folders, branches and files stay." : "Only the session ends. Its folder, branch and files stay."} To get one back, run ${resume} in its folder and pick its name.`,
               ),
           ),
         )

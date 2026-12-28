@@ -3,7 +3,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { ICON, ROW, TEXT } from "./look.js";
+import { ICON, ROW, TEXT, typeSize, titleSize, titleLine, readingLine } from "./look.js";
 import { ROWS, Wait, bar, block, fainter, space } from "./skeleton.js";
 
 const UNSEEN = 1000; // A busy computer draws them well within this.
@@ -152,8 +152,12 @@ export const pageBars = (t, { column, left, title = column * 0.6 }) =>
   v_flex()
     .pl(left)
     .pt(32)
-    .child(bar(t, title, 28, 34))
+    .child(bar(t, title, titleSize(column), Math.round(titleSize(column) * titleLine)))
     .child(div().h(14))
     .children(
-      PARTS.map((part, i) => (part ? fainter(div(), i * 0.8).child(bar(t, column * part, 16, 26)) : div().h(16))),
+      PARTS.map((part, i) =>
+        part
+          ? fainter(div(), i * 0.8).child(bar(t, column * part, typeSize.body, Math.round(typeSize.body * readingLine)))
+          : div().h(16),
+      ),
     );

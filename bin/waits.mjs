@@ -26,10 +26,12 @@ const ran = (command) =>
       TO_A_SHELL.test(command.slice(0, at)) ? `${rest}\n${script}` : rest,
     )
     .replace(
-      /\\[\s\S]|(\b(?:(?:ba|z|da|pw)?sh|powershell)(?:\.exe)?\s+(?:-\w+\s+)*-\w*c\s+|-Command\s+)?("(?:\\[\s\S]|[^"\\])*"|'[^']*')|(?<!\S)#.*/g,
+      // A complete $(...) can't also match as plain text, even when the closing quote is missing.
+      /\\[\s\S]|(\b(?:(?:ba|z|da|pw)?sh|powershell)(?:\.exe)?\s+(?:-\w+\s+)*-\w*c\s+|-Command\s+)?("(?:\\[\s\S]|\$\((?:[^()"]|"[^"]*"|\([^()]*\))*\)|[^"\\$]|\$(?!\((?:[^()"]|"[^"]*"|\([^()]*\))*\)))*"|'[^']*')|(?<![^\s;&|()])#.*/g,
       (all, shell, text) => {
         if (all.startsWith("\\")) return all;
-        if (shell) return ` ${text.slice(1, -1)} `;
+        if (shell)
+          return ` ${ran(text.startsWith('"') ? text.slice(1, -1).replace(/\\(["\\$`])/g, "$1") : text.slice(1, -1))} `;
         const inside = text?.startsWith('"') ? [...text.matchAll(/\$\(((?:[^()]|\([^()]*\))*)\)/g)] : [];
         return ['""', ...inside.map(([, runs]) => ran(runs))].join("; ");
       },

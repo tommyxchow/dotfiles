@@ -59,7 +59,7 @@ test("the columns fill the page's width and never pass it, with fewer of them th
     assert.ok(columns.length >= last);
     last = columns.length;
   }
-  assert.equal(last, 7);
+  assert.equal(last, 8);
 });
 
 test("rows held under the pointer are sorted by the time they were held at", () => {
@@ -85,10 +85,10 @@ test("in a very narrow pane the name keeps its room, and how long goes", () => {
 });
 
 test("with no doc to show, the names and what they're doing have its room", () => {
-  const [, doing] = columnsIn(1280),
+  const doing = (columns) => columns.find(({ id }) => id === "doing").wide,
     without = columnsIn(1280, false);
   assert.ok(!without.some(({ id }) => id === "doc"));
-  assert.ok(without[1].wide > doing.wide + 100);
+  assert.ok(doing(without) > doing(columnsIn(1280)) + 100);
 });
 
 test("Status sorts by how each stands as the cards order it, and within that by its step", () => {

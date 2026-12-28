@@ -27,7 +27,7 @@ import { FULL as NEARLY_FULL } from "./shared/day-notes.js";
 import { figureWidth, figures, figuresPx } from "./shared/figures.js";
 import { BETWEEN, CELL, RING_CELL, ringsFit } from "./shared/folded.js";
 import { CARD_ROOM, HoverCards } from "./shared/hover-card.js";
-import { RAIL_W, ROW, TEXT, lookOf, mix } from "./shared/look.js";
+import { RAIL_W, ROW, TEXT, lookOf, mix, textStyle, typeSize } from "./shared/look.js";
 import { duration } from "./shared/format.js";
 import { drawnPx, textPx } from "./shared/lines.js";
 import { DRIFT, isStill, lights } from "./shared/motion.js";
@@ -36,6 +36,7 @@ import { SLOW, Wait, bar as wordBar } from "./shared/skeleton.js";
 import { foldedTall } from "./shared/sidebar.js";
 import { limitBars } from "./shared/limit-bars.js";
 import { BUDGET, NEARLY, SPENT, budgetLimit, budgetOf, limitsIn, spentOf } from "./shared/usage.js";
+import { hqAccount } from "./shared/account.js";
 import { takeOver } from "./shared/carry-on.js";
 import { tell, told } from "./shared/tell.js";
 import { tipOn } from "./shared/tip.js";
@@ -116,9 +117,7 @@ const BESIDE = 5,
 const RINGS = 0,
   NUMBERS = 1,
   NAMES = 2;
-// Folded, a number is under its ring, smaller than a row's words, or 100% would fill the strip from edge to edge.
-const UNDER = 11,
-  UNDER_LINE = 13;
+const UNDER_LINE = 13;
 // From the row's line to the meters, so their card stands clear of the line.
 const ABOVE = 8;
 
@@ -157,9 +156,12 @@ export class Usage {
     }
     this.shows = RINGS;
     try {
-      this.kept = JSON.parse(localStorage.getItem(KEPT)) ?? [];
+      this.kept = {
+        claude: JSON.parse(localStorage.getItem(KEPT)) ?? [],
+        claude2: JSON.parse(localStorage.getItem(`${KEPT}-claude2`)) ?? [],
+      };
     } catch {
-      this.kept = [];
+      this.kept = { claude: [], claude2: [] };
     }
     if (persist && !checking()) {
       takeOver("meters", this, ["machine", "read", "tried", "vitals", "past"]);
@@ -187,10 +189,12 @@ export class Usage {
   }
 
   limits(now = Date.now()) {
-    const { found, keep } = limitsIn(terminals(), this.kept, now);
+    const all = terminals(),
+      account = hqAccount(all),
+      { found, keep } = limitsIn(all, this.kept[account], now);
     if (keep) {
-      this.kept = found;
-      localStorage.setItem(KEPT, JSON.stringify(found));
+      this.kept[account] = found;
+      localStorage.setItem(account === "claude" ? KEPT : `${KEPT}-claude2`, JSON.stringify(found));
     }
     // A plan with no limits has the budget you set, if you did.
     return found.length ? found : [budgetLimit(shared(BUDGET), shared(SPENT), now)].filter(Boolean);
@@ -198,14 +202,28 @@ export class Usage {
 
   // Each limit as it changes, for Analytics (day-notes.js).
   note(now = Date.now()) {
-    const found = limitsIn(terminals(), this.kept, now).found.filter(({ resets }) => resets),
+    const all = terminals(),
+      account = hqAccount(all),
+      key = account === "claude" ? NOTED : `${NOTED}-claude2`,
+      found = limitsIn(all, this.kept[account], now).found.filter(({ resets }) => resets),
       said = JSON.stringify(found.map(({ id, used, resets }) => [id, used, resets]));
-    if (!found.length || localStorage.getItem(NOTED) === said) return;
-    const before = new Set((JSON.parse(localStorage.getItem(NOTED) ?? "[]") ?? []).map(String));
-    localStorage.setItem(NOTED, said);
+    if (!found.length || localStorage.getItem(key) === said) return;
+    const before = new Set((JSON.parse(localStorage.getItem(key) ?? "[]") ?? []).map(String));
+    localStorage.setItem(key, said);
     for (const { id, used, resets } of found)
       if (!before.has(String([id, used, resets])))
-        addNote("limits", { id: `${id}-${resets}-${used}`, at: now, window: id, used, resets }, now);
+        addNote(
+          "limits",
+          {
+            id: `${account === "claude" ? "" : "claude2-"}${id}-${resets}-${used}`,
+            at: now,
+            window: id,
+            used,
+            resets,
+            account,
+          },
+          now,
+        );
   }
 
   // Another window can have read it already, and then this one starts nothing.
@@ -410,7 +428,7 @@ export class Usage {
         .justify_center()
         .gap(1)
         .child(ring(one))
-        .children(fits ? [this.number(t, one, UNDER).h(UNDER_LINE).line_height(`${UNDER_LINE}px`)] : []);
+        .children(fits ? [this.number(t, one, typeSize.meter).h(UNDER_LINE).line_height(`${UNDER_LINE}px`)] : []);
     const drawn = (
       narrow
         ? el.relative().w(RAIL_W).flex_col().gap(BETWEEN)
@@ -456,7 +474,7 @@ export class Usage {
         .flex_none()
         .text_size(px)
         .whitespace_nowrap()
-        .when(used >= high, (el) => el.font_medium())
+        .when(used >= high, textStyle.label)
         .text_color(used === null ? t.dim : used >= high ? t.nearly_full_words : t.muted)
         // Until the first try is back there's nothing to say yet.
         .child(figures(used !== null ? `${used}%` : this.tried ? "–" : "", px))
@@ -844,7 +862,7 @@ export class Usage {
         named(t, one, {
           number: div()
             .id(`usage-${id}-number`)
-            .font_medium()
+            .map(textStyle.label)
             .text_color(part.old ? t.dim : t.foreground)
             .child(over(`${id}-number`, its, speedAt(t, its.says), 52, true)),
         }),
@@ -925,7 +943,7 @@ const speedAt = (t, says) =>
     .children(
       says === NONE || !says
         ? [says ?? BLANK]
-        : [figures(says.n, TEXT), div().font_normal().text_color(t.dim).child(says.unit)],
+        : [figures(says.n, TEXT), div().map(textStyle.detail).text_color(t.dim).child(says.unit)],
     );
 
 // A column for each moment, up to `top`. Those from where it ran high are amber, as a full bar is, and only the newest is in its full color, or
@@ -984,7 +1002,7 @@ const asItIs = (el) => el;
 function percentOf(t, { id, high }, { used, old = false, says }, around = asItIs) {
   return div()
     .id(`usage-bar-${id}-number`)
-    .font_medium()
+    .map(textStyle.label)
     .text_color(!old && used >= high ? t.nearly_full_words : old ? t.dim : t.foreground)
     .child(
       around(

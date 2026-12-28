@@ -4,23 +4,24 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { appIcon } from "./shared/app-icon.js";
+import { goalOf } from "./shared/agent-card.js";
 import { openDoc } from "./shared/docs-open.js";
 import { figures } from "./shared/figures.js";
 import { day, duration } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { LEAD_TALL, ICON, TEXT, lookOf, shortCorner } from "./shared/look.js";
 import { lightsWords, lit } from "./shared/motion.js";
-import { projectOf } from "./shared/projects.js";
-import { sinceOf, whereIn } from "./shared/steps-view.js";
+import { EVERYDAY } from "./shared/lanes.js";
+import { sinceOf } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
 import { isLoud, taskWords, whoWords } from "./shared/names.js";
-import { besides, inLine, namesOf } from "./shared/who.js";
+import { inLine, namesOf } from "./shared/who.js";
 import { stateMark, stateName, stateWords } from "./shared/work-states.js";
-import { goTo, pressable, section } from "./home-parts.js";
+import { agentProject, goTo, groupHeading, inGroups, pressable, section, stepBesideState } from "./home-parts.js";
 import { LEAD, SMALL } from "./home-style.js";
 
 const TALL = 36,
-  TALL_TWO = 50, // With what it's doing under its name, as the steps' rows are.
+  TALL_TWO = 50, // With the project under the name. Details have another line even when empty, so rows stay put.
   GAP = 20;
 const UNDER_AT = 620; // Less room than this, and what it's doing goes under its name.
 const SORT = "agents.sort";
@@ -39,18 +40,30 @@ export function spentOf(row, now) {
   return since ? now - since : null;
 }
 export const shippedAt = ({ shippedAt, finished }) => shippedAt ?? (finished?.kind === "shipped" ? finished.at : null);
-const doing = ({ says, task }) => says || task || "";
+const doing = (row) => {
+  const { isTurned, quiet } = namesOf(row.name, row.address);
+  const detail = row.says || goalOf(row);
+  return isTurned && quiet !== detail ? inLine(quiet, detail) : detail || "";
+};
 // How it stands, in the order the cards have, and then how far it's got: a hundred for each state, and its step on top.
 const STATES = ["idle", "done", "shipped", "next", "waiting", "working", "wrong", "blocked"];
 const standing = ({ steps, state }) =>
-  STATES.indexOf(state) * 100 + (whereIn(steps, state) ? steps.findIndex(({ at }) => at === "now") + 1 : 0);
+  STATES.indexOf(state) * 100 + (steps?.findIndex(({ at }) => at === "now") ?? -1) + 1;
 
 // `by` is what a column sorts by, null where a row has nothing there, and `down` whether its most comes first. `px` is how wide it is, and the
 // ones with `grow` share what's left. `from` is the least room it's there from, and `lead` stands off a number before it.
 /** @type {{ id: string, label: string, px: number, by: (row, now?) => unknown, grow?: number, most?: number, roomy?: number, right?: boolean, from?: number, down?: boolean, lead?: number }[]} */
 const COLUMNS = [
-  { id: "name", label: "Session", px: 150, grow: 1, most: 270, by: ({ name }) => name.toLowerCase() },
-  { id: "doing", label: "Doing", px: 180, grow: 3, from: UNDER_AT, by: (row) => doing(row).toLowerCase() || null },
+  { id: "name", label: "Session", px: 124, grow: 1, most: 270, by: ({ name }) => name.toLowerCase() },
+  {
+    id: "project",
+    label: "Project",
+    px: 90,
+    grow: 0.5,
+    from: 680,
+    by: (row) => agentProject(row)?.toLowerCase() ?? null,
+  },
+  { id: "doing", label: "Details", px: 100, grow: 4, from: UNDER_AT, by: (row) => doing(row).toLowerCase() || null },
   { id: "step", label: "Status", px: 116, roomy: 172, by: standing, down: true },
   { id: "time", label: "How long", px: 74, right: true, from: 320, by: spentOf, down: true },
   { id: "shipped", label: "Last shipped", px: 92, right: true, from: 780, by: shippedAt, down: true },
@@ -66,7 +79,7 @@ const COLUMNS = [
   {
     id: "doc",
     label: "Doc",
-    px: 166,
+    px: 150,
     grow: 1.4,
     from: 960,
     lead: 16,
@@ -78,10 +91,16 @@ const COLUMNS = [
 export function columnsIn(room, docs = true) {
   const shown = COLUMNS.filter(({ id, from = 0 }) => room >= from && (id !== "doc" || docs)).map((one) => ({
       ...one,
-      px: room >= UNDER_AT ? (one.roomy ?? one.px) : one.px,
     })),
     grows = shown.reduce((sum, { grow = 0 }) => sum + grow, 0);
   let left = room - shown.reduce((sum, { px }) => sum + px, 0) - GAP * (shown.length - 1);
+  // Leave space for the step beside its state only after each heading fits.
+  for (const column of shown) {
+    if (!column.roomy || room < UNDER_AT) continue;
+    const extra = Math.min(left, column.roomy - column.px);
+    column.px += extra;
+    left -= extra;
+  }
   const [first] = shown,
     more = Math.min((left * first.grow) / grows, (shown.length > 3 ? first.most : Infinity) - first.px);
   left -= more;
@@ -138,14 +157,11 @@ const words = (t, id, says, { wide }, tip = cut(says, TEXT, wide)) =>
 const LOWER = 0.36 * (LEAD - TEXT);
 
 const CELLS = {
-  name: (t, row, column, { under: says, usual }) => {
+  name: (t, row, column, { under, compact }) => {
     const { lead, quiet, isTurned } = namesOf(row.name, row.id),
-      who = isTurned ? null : quiet,
-      whole = besides(who, projectOf(row), false, usual),
-      under = says && isTurned ? inLine(quiet, says) : says,
+      who = isTurned ? "" : quiet || "",
       room = column.wide - ICON - 8,
-      // All of it, or who it is alone.
-      place = [whole, who].find((one) => one && textPx(lead, LEAD) + 6 + textPx(one, TEXT) <= room);
+      fits = who && textPx(lead, LEAD) + 6 + textPx(who, TEXT) <= room;
     return h_flex()
       .min_w(0)
       .gap(8)
@@ -176,39 +192,33 @@ const CELLS = {
                   .when(Boolean(row.app), (el) => el.text_ellipsis_middle())
                   .text_size(LEAD)
                   .map((el) => taskWords(t, el, { needs: isLoud(row) }))
-                  .map(
-                    tipOn(
-                      t,
-                      `name-${row.id}`,
-                      (whole !== (place ?? "") || cut(lead, LEAD, room)) && inLine(lead, whole),
-                    ),
-                  )
+                  .map(tipOn(t, `name-${row.id}`, ((who && !fits) || cut(lead, LEAD, room)) && inLine(lead, who)))
                   .child(lead),
               )
-              .when(Boolean(place), (el) =>
-                el.child(whoWords(t, div().flex_none().mt(LOWER).line_height(LEAD_TALL)).child(place)),
+              .when(Boolean(fits), (el) =>
+                el.child(whoWords(t, div().flex_none().mt(LOWER).line_height(LEAD_TALL)).child(who)),
               ),
           )
+          .when(compact, (el) => el.child(CELLS.project(t, row, { wide: room }).h(18).line_height("18px")))
           .when(Boolean(under), (el) =>
-            el.child(
-              words(t, `under-${row.id}`, under, { wide: column.wide - ICON - 8 })
-                .h(18)
-                .line_height("18px")
-                .text_color(t.muted),
-            ),
+            el.child(words(t, `under-${row.id}`, under, { wide: room }).h(18).line_height("18px").text_color(t.muted)),
           ),
       );
   },
+  project: (t, row, column) =>
+    words(t, `project-${row.id}`, agentProject(row) || EVERYDAY, column)
+      .text_ellipsis_middle()
+      .text_color(t.muted),
   doing: (t, row, column, { says }) =>
     says
       ? words(t, `doing-${row.id}`, says, column).text_color(row.state === "wrong" ? stateWords(t, "wrong") : t.muted)
       : div(),
   // Its state in the words its card has, and then its step.
   step: (t, row, column) => {
-    const at = row.state === "blocked" ? null : whereIn(row.steps, row.state),
+    const name = stepBesideState(row),
       loud = row.state === "blocked" || row.state === "wrong",
       says = stateName(row.state) ?? "",
-      step = at && at.name !== says && textPx(`${says}  ${at.name}`, TEXT) <= column.wide - ICON - 6 ? at.name : "";
+      step = name && textPx(`${says}  ${name}`, TEXT) <= column.wide - ICON - 6 ? name : "";
     return h_flex()
       .min_w(0)
       .gap(6)
@@ -305,19 +315,17 @@ function headings(t, columns, sort, pick) {
 }
 
 export function table(t, view) {
-  const { crew, at, clicks, usual } = view,
+  const { crew, at, clicks } = view,
     now = Date.now(),
     columns = columnsIn(
       at.main,
       crew.all.some(({ doc }) => doc),
     ),
     sort = sortOf(localStorage.getItem(SORT)),
-    rowsNow = new Map(crew.all.map((agent) => [agent.address, agent])),
     // By what they were as the pointer came over the page, so no row moves under it.
-    rows = sorted(crew.was, sort, crew.at)
-      .map(({ address }) => rowsNow.get(address))
-      .filter(Boolean),
+    groups = inGroups({ ...crew, was: sorted(crew.was, sort, crew.at) }, view.byProject, sort),
     two = !columns.some(({ id }) => id === "doing"),
+    compact = !columns.some(({ id }) => id === "project"),
     { rule } = lookOf(t);
   const pick = (id, cx) => {
     const { id: by, down } = pressed(sort, id);
@@ -329,24 +337,29 @@ export function table(t, view) {
     v_flex()
       .child(headings(t, columns, sort, pick))
       .children(
-        rows.map((agent) => {
-          const row = { ...agent, id: agent.address },
-            says = clicks.says(row.id) ?? doing(row);
-          return div()
-            .border_t(1)
-            .border_color(rule)
-            .child(
-              pressable(t, `work-${row.id}`, h_flex(), (cx) => clicks.press(row, cx, goTo))
-                .h(two ? TALL_TWO : TALL)
-                .gap(GAP)
-                .items_center()
-                .children(
-                  columns.map((column) =>
-                    cell(column).child(CELLS[column.id](t, row, column, { now, says, usual, under: two ? says : "" })),
+        groups.flatMap((group) => [
+          ...(view.byProject ? [groupHeading(t, group).mt(12).mb(4)] : []),
+          ...group.agents.map((agent) => {
+            const row = { ...agent, id: agent.address },
+              says = clicks.says(row.id) ?? doing(row);
+            return div()
+              .border_t(1)
+              .border_color(rule)
+              .child(
+                pressable(t, `work-${row.id}`, h_flex(), (cx) => clicks.press(row, cx, goTo))
+                  .h(two ? TALL_TWO + 18 : compact ? TALL_TWO : TALL)
+                  .gap(GAP)
+                  .items_center()
+                  .children(
+                    columns.map((column) =>
+                      cell(column).child(
+                        CELLS[column.id](t, row, column, { now, says, compact, under: two ? says : "" }),
+                      ),
+                    ),
                   ),
-                ),
-            );
-        }),
+              );
+          }),
+        ]),
       ),
   );
 }

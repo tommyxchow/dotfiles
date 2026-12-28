@@ -8420,6 +8420,7 @@ test("a send to HQ under way before Docs reads its doc holds the doc too, so Doc
   for (const id of ["question-row-10", "choice-10-b", "send-10"]) click(row(id), cx);
   const { sendUnderWay } = await loadMod("../shared/doc-answers.js");
   assert.ok(sendUnderWay({ key: asking().key }), "Docs sees the send under way");
+  await settle(); // It looks up whose chat it is first.
   finish({ code: 1, stdout: "", stderr: "no such terminal" });
   await settle();
   assert.ok(!sendUnderWay({ key: asking().key }), "and lets go of the doc when it fails");
@@ -9853,11 +9854,17 @@ test("Reads stays on the next line throughout both folds, and only its rows chan
   }
 });
 
-test("under a list that's full, Reads takes nothing more from it as it opens or closes, or it would jump", async () => {
-  const { row, cx, side } = await inbox({ entries: () => [], none: true, shared: { "tc.docs.reads": READS } }),
+test("under a full Inbox, Reads opens to a whole doc without shrinking the list above", async () => {
+  const { row, cx, side } = await inbox({
+      room: 800,
+      entries: () => [],
+      none: true,
+      shared: { "tc.docs.reads": READS },
+    }),
     { inbox: own } = side;
   own.missed = (t) => [own.lay("tall", own.quietRow(t, "tall", "Tall", null))];
   own.sizes.set("tall", 2000);
+  for (const { path } of READS) own.sizes.set(`read-${path}`, 50);
   const room = () => style(row("inbox-room"), "max_h"),
     closed = room(),
     seen = [];
@@ -9868,6 +9875,9 @@ test("under a list that's full, Reads takes nothing more from it as it opens or 
       cx.after.splice(0).forEach((fn) => fn(cx));
     }
     seen.push(room());
+    const available = style(row("reads-part"), "max_h") - own.reads.least();
+    if (press) assert.equal(available, 0);
+    else assert.ok(available >= 50, `only ${available}px for a doc`);
   }
   assert.ok(closed > 0 && closed < 2000);
   assert.deepEqual([...new Set(seen)], [closed]);
@@ -11433,7 +11443,10 @@ test("nothing in the Inbox moves sideways as a part of it opens or closes, or as
   side.inbox.picks.shown = ["#41", "#42"].map((row) => ({ ...pick, row }));
   for (const id of HEADS) {
     assert.equal(wordsAt(row(id)), wordsAt(row("section-decided")), `${id} starts where Decided does`);
-    assert.equal(style(row(id), "font_medium"), true, `${id} is medium`);
+    const labels = findAll(row(id), (el) => style(el, "font_semibold")).map(drawn);
+    assert.equal(labels.length, 1, `${id} has one semibold heading`);
+    assert.doesNotMatch(labels[0], /\d/, `${id} leaves the count out of the heading weight`);
+    assert.equal(style(row(id), "font_normal"), true, `${id} leaves counts regular`);
   }
   side.inbox.picks.shown = [];
   side.inbox.lately = [];

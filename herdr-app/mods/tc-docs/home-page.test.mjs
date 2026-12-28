@@ -18,6 +18,7 @@ import {
   saidNow,
 } from "../../test/fake-host.mjs";
 import { homePage, later } from "../../test/home-pages.mjs";
+import { ringsIn } from "../../test/rings.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
 import { looseIn } from "../../test/loose-ends.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -142,12 +143,51 @@ const tookIn = (minutes, at) => ({
   links: [],
   took: { asked: { at: at - minutes * 60_000, by: "ask" }, live: { at, by: "push" } },
 });
+test("an empty Home keeps the hills, requests and Today, with one way to start and no empty news", async () => {
+  for (const width of [390, 1490]) {
+    const page = await mod({ ...shared(CLEAR, work()), width });
+    assert.ok(page.at("agent-line"));
+    assert.match(text(page.at("section-agents")), /No agents running/);
+    assert.doesNotMatch(text(page.at("section-needs")), /No agents/);
+    assert.ok(page.at("agents-start"));
+    assert.ok(page.at("section-today"));
+    for (const id of ["wrong", "reviews"]) assert.equal(page.at(`section-${id}`), null);
+    for (const as of ["board", "timeline", "list"]) {
+      page.click(`asked-as-${as}`);
+      assert.match(text(page.at("section-asked")), /Nothing you asked for yet/);
+    }
+  }
+});
+
 test("what went live today is on Home with nothing asked for, as a list and as a board", async () => {
   const noon = new Date(2026, 11, 24, 12).getTime(),
     page = await mod({ ...shared(CLEAR, work()), now: noon, entries: [tookIn(10, noon - 1)], width: 1500 });
   assert.match(text(page.at("section-asked")), /Finished1/);
   page.click("asked-as-board");
   assert.match(text(page.at("section-asked")), /Finished1/);
+});
+
+test("the first request waits for the pointer, and Today stays when the first shipment arrives without a doc", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), width: 620 });
+  page.it.awake = 0;
+  pointer(page)(true);
+  page.it.log.asks.push({
+    id: "ask-1",
+    number: 1,
+    title: "Set the date",
+    stands: "next",
+    asked: Date.now(),
+    at: Date.now(),
+    went: Date.now(),
+    by: "",
+    links: [],
+    more: "",
+  });
+  assert.match(text(page.at("section-asked")), /Nothing you asked for yet/);
+  pointer(page)(false);
+  assert.match(text(page.at("section-asked")), /Not started1/);
+  const sent = await mod({ ...shared(CLEAR, work()), width: 620, entries: [tookIn(10, Date.now() - 1)] });
+  assert.match(text(sent.at("section-today")), /1live/);
 });
 
 const TODAY_PATH = await loadMod("../shared/doc-paths.js").then(({ folders }) => `${folders()[0]}/today/plan.md`);
@@ -188,7 +228,7 @@ test("Today stands over the side column as the day by its hours with a few numbe
   );
   const noDoc = { ...shared(needs, work()) };
   assert.equal(text((await at(noDoc)).at("section-today")).startsWith("Today12am"), true, "with no doc to open");
-  assert.equal((await at({ ...noDoc, entries: [] })).at("section-today"), null, "and with neither it isn't there");
+  assert.match(text((await at({ ...noDoc, entries: [] })).at("section-today")), /Nothing yet today/);
   localStorage.setItem("today.pinned", "1");
   assert.equal(quiet.at("section-today"), null, "unpinned");
 });
@@ -307,6 +347,16 @@ test("Today is as tall with nothing yet as on a full day, so nothing under it mo
   assert.deepEqual(none.tall, full.tall);
 });
 
+test("the first shipment waits for the pointer to leave before expanding Today", async () => {
+  const page = await homePage({ ...shared(CLEAR, work()) });
+  assert.match(text(page.at("section-today")), /Nothing yet today/);
+  pointer(page)(true);
+  page.it.log.entries = [tookIn(10, Date.now())];
+  assert.equal(page.at("today-hours"), null);
+  pointer(page)(false);
+  assert.match(text(page.at("section-today")), /1live/);
+});
+
 test("with one project picked, no number is another one than the page it opens shows", async () => {
   const noon = new Date(2026, 11, 24, 12).getTime(),
     { numbersIn } = await loadMod("tc-docs/home-numbers.js"),
@@ -410,9 +460,10 @@ test("a sidebar that stopped is said to be hidden, soon after, and its last fact
       assert.equal(page.at("section-agents"), null);
       page.show("agents");
       assert.equal(
-        text(page.at("page-agents")),
-        "AgentsThis comes from the sidebar, which is hidden. Show the sidebar to see it.",
+        text(page.at("agents-stand")),
+        "This comes from the sidebar, which is hidden. Show the sidebar to see it.",
       );
+      assert.ok(page.at("agents-start"));
       assert.equal(page.at("agents-view"), null, "nothing to switch");
       page.show("home");
     });
@@ -1499,6 +1550,172 @@ test("a session in the cloud that needs you is in the headline's number, and a l
   assert.deepEqual(opened, ["https://example.com/refund", "https://example.com/refund"]);
 });
 
+test("Agents has the tab menu even before the sidebar answers, and shows HQ alone as a real session", async () => {
+  const hq = { address: "t9", state: "live", labels: { "tc.agent": "hq" }, program: { ...claude, agent: true } };
+  const waiting = await mod({ page: "agents", justBegan: true });
+  assert.doesNotMatch(text(waiting.at("page-rows")), /No agents/);
+  assert.ok(waiting.at("agents-start"));
+  for (const terminals of [[], [hq]]) {
+    const page = await mod({
+      page: "agents",
+      terminals,
+      agents: terminals.map(({ address }) => ({ address, pane: "hq-pane" })),
+      ...shared(CLEAR, work()),
+    });
+    if (terminals.length) {
+      assert.doesNotMatch(text(page.at("page-rows")), /No agents/);
+      assert.match(text(page.at("agents-hq")), /HQ/);
+      page.click("agents-hq");
+      assert.ok(said().some(([, args]) => args?.pane === "hq-pane"));
+    } else assert.match(text(page.at("agents-stand")), /No agents are running/);
+    assert.equal(page.at("agents-view-steps"), null);
+    assert.equal(page.at("agents-by-project"), null);
+    page.click("agents-start");
+    const menu = said().findLast(([id]) => id === "openOverlay")[1];
+    assert.deepEqual([menu.mod, menu.props.tab], ["tc-menu", "new"]);
+    assert.equal(
+      said().some(([id]) => id === "tab.new"),
+      false,
+    );
+  }
+});
+
+test("three jobs without a terminal count on Home and have names on Agents, even alongside cloud work", async () => {
+  const alone = ["fix-totals", "export-orders", "receipt-copy"].map((name) => ({ name, project: "shop" })),
+    cloud = [
+      {
+        id: "cloud-nav",
+        name: "nav",
+        cloud: true,
+        stands: "working",
+        url: "https://example.org/nav",
+        repo: { repo: "billing" },
+      },
+    ],
+    page = await mod(shared({ ...CLEAR, alone }, { ...work(), cloud }));
+  assert.match(text(page.at("agents-heading")), /3 in the background/);
+  assert.doesNotMatch(text(page.at("page-rows")), /No agents/);
+  page.show("agents");
+  assert.match(text(page.at("agents-stand")), /3 working in the background/);
+  assert.match(text(page.at("section-background")), /Fix totals.*Export orders.*Receipt copy/);
+  assert.match(text(page.at("agents-cloud-nav")), /nav.*billing/i);
+  assert.ok(
+    findAll(page.at("agents-cloud-nav"), (n) => n.tipLayer?.elementId === "agents-cloud-nav-project-tip").length,
+  );
+  let pressed;
+  page.it.clicks.press = (row) => (pressed = row.id);
+  page.click("agents-cloud-nav");
+  assert.equal(pressed, "cloud-nav");
+});
+
+test("Finished today keeps each ended session once, newest first, and folds under running agents", async () => {
+  const now = new Date(2026, 11, 24, 12).getTime(),
+    close = (by, hour, repo = "shop") => ({
+      by,
+      id: `${by}-${hour}`,
+      session: `ses_${by}`,
+      closed: true,
+      repo,
+      at: new Date(now).setHours(hour),
+      title: "Checked the invoice",
+    }),
+    sent = close("invoice-export", 9),
+    entries = [{ ...sent, kind: "shipped", change: "fix(shop): correct the total", more: "", links: [] }],
+    closes = [
+      close("yesterday", -1),
+      close("hq", 10),
+      sent,
+      close("invoice-export", 8),
+      close("tax", 11, "billing"),
+      close("check-orders", 10),
+    ],
+    at = async (agents = []) => {
+      const page = await mod({
+        page: "agents",
+        now,
+        entries,
+        ...shared(CLEAR, work(agents), projects(["shop", "billing"], "shop", { names: { "check-orders": "shop" } })),
+      });
+      page.it.log.closes = closes;
+      return page;
+    };
+  const page = await at();
+  assert.match(
+    text(page.at("section-finished")),
+    /^Finished today2Check orders.*Checked the invoice.*10:00amInvoice export.*Correct the total.*9:00am$/,
+  );
+  page.click("finished-invoice-export-9");
+  const { request } = await import("../../shared/pages.js");
+  assert.match(JSON.stringify(request()), /shipped\/invoice-export-9/);
+  page.it.awake = 0;
+  page.at("page-rows").handlers.on_mouse_move({}, page.cx);
+  host.state.shared["tc.projects.only"] = "billing";
+  assert.match(text(page.at("section-finished")), /^Finished today1Tax/);
+  const busy = await at([agent("check-orders", "working"), agent("nav", "working")]);
+  assert.equal(text(busy.at("section-finished")), "Finished today1");
+  busy.click("agents-finished");
+  assert.match(text(busy.at("section-finished")), /Invoice export/);
+});
+
+test("Finished today checks live terminals before the sidebar answers", async () => {
+  const terminals = [
+      { address: "t1", state: "live", name: "Export" },
+      { address: "t2", state: "live", labels: { "tc.agent": "tax" } },
+      { address: "t3", state: "exited", name: "receipt" },
+    ],
+    page = await mod({ page: "agents", terminals });
+  page.it.log.closes = ["export", "tax", "receipt"].map((by) => ({ id: by, by, at: Date.now() }));
+  assert.match(text(page.at("section-finished")), /^Finished today1Receipt/);
+  const { handlers } = page.at("page-rows");
+  handlers.on_mouse_move({}, page.cx);
+  host.state.terminals = [];
+  assert.match(text(page.at("section-finished")), /^Finished today1Receipt/);
+  handlers.on_hover(false, page.cx);
+  assert.match(text(page.at("section-finished")), /^Finished today3/);
+});
+
+test("Finished today checks the whole team even when their current project is hidden", async () => {
+  const page = await mod({
+    page: "agents",
+    ...shared(
+      { ...CLEAR, alone: [{ name: "returns", project: "billing" }] },
+      { ...work([agent("export", "working")]), cloud: [{ name: "audit", repo: { repo: "billing" } }] },
+      projects(["shop", "billing"], "shop"),
+    ),
+  });
+  page.it.log.closes = ["export", "returns", "audit", "receipt"].map((by) => ({
+    id: by,
+    by,
+    repo: "shop",
+    at: Date.now(),
+  }));
+  assert.match(text(page.at("section-finished")), /^Finished today1Receipt/);
+});
+
+test("while the sidebar is hidden Activity still waits for the pointer to leave Agents", async () => {
+  const page = await mod({ page: "agents", layout: { id: "root", children: [] } });
+  page.draw();
+  page.it.awake = 0;
+  assert.match(text(page.at("agents-stand")), /sidebar/);
+  page.at("page-rows").handlers.on_mouse_move({}, page.cx);
+  page.it.log.closes = [{ id: "one", by: "receipt", at: Date.now(), title: "Checked the receipt" }];
+  assert.equal(Boolean(page.at("section-finished")), false);
+  page.at("page-rows").handlers.on_hover(false, page.cx);
+  assert.match(text(page.at("section-finished")), /Receipt/);
+});
+
+test("a new background job and a finished session wait until the pointer leaves Agents", async () => {
+  const page = await mod({ page: "agents", ...shared(CLEAR, work()) });
+  page.it.awake = 0;
+  page.at("page-rows").handlers.on_mouse_move({}, page.cx);
+  host.state.shared[NEEDS] = { ...CLEAR, at: Date.now(), alone: [{ name: "nav", project: "shop" }] };
+  page.it.log.closes = [{ id: "one", by: "receipt", at: Date.now(), title: "Checked the receipt" }];
+  for (const id of ["background", "finished"]) assert.equal(page.at(`section-${id}`), null);
+  page.at("page-rows").handlers.on_hover(false, page.cx);
+  assert.match(text(page.at("section-background")), /Nav/);
+  assert.equal(text(page.at("section-finished")), "Finished today1");
+});
+
 test("the line over the Agents page counts each under the heading it stands under", async () => {
   const { agentsLine } = await loadMod("tc-docs/home-needs.js"),
     all = [
@@ -1545,10 +1762,9 @@ test("Your requests leaves out what a card asks already, and lists the ones no c
     "one that's being worked on needs nothing of you, so it stays",
   );
   assert.deepEqual(await look({ carded: undefined }), [1, 2, 3], "from a sidebar that doesn't say yet");
-  assert.equal(
-    (await mod({ ...shared({ ...CLEAR, carded: [1] }, work()), asked: asked.slice(0, 1) })).at("section-asked"),
-    null,
-  );
+  const only = await mod({ ...shared({ ...CLEAR, carded: [1] }, work()), asked: asked.slice(0, 1) });
+  assert.deepEqual(titles(only), []);
+  assert.match(text(only.at("section-asked")), /No other requests/);
 });
 
 test("a failed push is there until one passes, and anything else that went wrong for its day", async () => {
@@ -1844,7 +2060,12 @@ test("how the agents stand goes under the page's name and its switch where the t
       return findAll(page.draw(), (n) => /^Agents(?=.)/.test(text(n)) && /Table$/.test(text(n))).at(-1);
     };
   assert.match(text(await beside(1200)), /^Agents1 needs you.*CardsStepsTable$/);
-  assert.equal(text(await beside(420)), "AgentsCardsStepsTable", "so the words have the page's full width");
+  assert.equal(
+    text(await beside(640)),
+    "AgentsStart an agentBy projectCardsStepsTable",
+    "so the words have the page's full width",
+  );
+  assert.match(text(await beside(420)), /^Agents1 needs you.*Start an agentBy projectCardsStepsTable$/);
   assert.match(text(await beside(270)), /^Agents1 needs you.*CardsStepsTable$/, "one under the other");
 });
 
@@ -2564,7 +2785,7 @@ const undoOver = async (page, finish, ms = 9000) => {
 };
 
 test("your requests stand under where they stand, what's new first in each, and aren't there with none kept", async () => {
-  assert.equal((await mod(shared(CLEAR, work()))).at("section-asked"), null);
+  assert.match(text((await mod(shared(CLEAR, work()))).at("section-asked")), /Nothing you asked for yet/);
   const list = [
     want(1, "live"),
     want(2, "next"),
@@ -5012,16 +5233,18 @@ test("each Home that waits for a request's picture hears when it's read", async 
   assert.deepEqual([told, pictureOf("/nowhere/gone.png", home("three"))], [["one", "two"], null]);
 });
 
-const projects = (active, only = null, more = {}) => ({
-  "tc.projects": {
-    active,
-    of: { export: "billing", nav: "shop", tax: "billing" },
-    names: {},
-    spaces: { billing: "s2" },
-    ...more,
-  },
-  "tc.projects.only": only,
-});
+function projects(active, only = null, more = {}) {
+  return {
+    "tc.projects": {
+      active,
+      of: { export: "billing", nav: "shop", tax: "billing" },
+      names: {},
+      spaces: { billing: "s2" },
+      ...more,
+    },
+    "tc.projects.only": only,
+  };
+}
 const inTwo = (only) =>
   shared(
     asks([
@@ -5129,7 +5352,9 @@ for (const view of ["list", "board", "timeline"]) {
     assert.doesNotMatch(text(page.at("section-asked")), /Cart note|Undo/);
     assert.deepEqual(titles(page).sort(), [2, 3]);
     showOnly("empty");
-    assert.equal(page.at("section-asked"), null);
+    assert.match(text(page.at("section-asked")), /Nothing you asked for in empty yet$/);
+    assert.equal(page.at("asked-1-undo"), null);
+    assert.doesNotMatch(text(page.at("section-asked")), /Cart note|Undo/);
     showOnly(null);
     assert.deepEqual(titles(page).sort(), [1, 2, 3]);
     if (view !== "timeline") assert.equal(text(page.at("asked-heading")), "Your requests2 open");
@@ -5232,14 +5457,17 @@ for (const view of ["list", "board", "timeline"]) {
     page.draw();
     const [ask] = page.it.log.asks.splice(0, 1);
     press(ask, "did", "Only for Shop");
-    assert.equal(page.at("section-asked"), null);
+    assert.match(text(page.at("section-asked")), /Nothing you asked for in empty yet$/);
+    assert.equal(page.at("asked-1-undo"), null);
+    assert.doesNotMatch(text(page.at("section-asked")), /Only for Shop|Undo/);
     showOnly("shop");
     assert.equal(text(page.at("asked-1-typed-0")), "Only for Shop");
     showOnly(null);
     assert.deepEqual(titles(page).sort(), [1, 2, 3]);
     page.click("asked-1-undo");
     showOnly("shop");
-    assert.equal(page.at("section-asked"), null);
+    assert.match(text(page.at("section-asked")), /Nothing you asked for in shop yet$/);
+    assert.equal(page.at("asked-1-undo"), null);
     assert.equal(page.it.notes.wordsOf(ask), "Only for Shop");
   });
   test(`${view}: leaving Shop's old Undo cannot end the hover on All's Undo`, async () => {
@@ -5378,6 +5606,23 @@ test("with two projects on the go a card and an agent each say theirs, and with 
     ),
   });
   assert.doesNotMatch(text(alone.draw()), /in billing/);
+  alone.show("agents");
+  assert.doesNotMatch(text(alone.at("face-export")), /in billing/);
+  alone.click("agents-view-steps");
+  assert.doesNotMatch(text(alone.at("work-export")), /in billing/);
+});
+
+test("an empty project names where there are no requests in every view", async () => {
+  const page = await mod({
+    ...shared(CLEAR, work(), projects(["shop", "billing"], "billing")),
+    asked: [{ ...want(1, "working", HOUR), project: "shop" }],
+  });
+  for (const view of ["list", "board", "timeline"]) {
+    page.click(`asked-as-${view}`);
+    assert.match(text(page.at("section-asked")), /in billing/, view);
+  }
+  host.state.shared["tc.projects.only"] = "shop";
+  assert.match(text(page.at("section-asked")), /Ask 1/);
 });
 
 test("with one project shown, a request whose card is another's is listed and counted, and one just answered is neither", async () => {
@@ -5555,18 +5800,324 @@ test("an agent that waits on you in another lane is said on the Agents page, a p
   assert.equal(page.at("agents-elsewhere"), null);
 });
 
-test("the agents' cards leave out the project most of them share", async () => {
+test("a blocked worker stays in the other lane notice until its row can appear", async () => {
+  const page = await mod({ page: "agents", ...shared(CLEAR, work([agent("lost", "blocked")]), inLanes("Setup")) });
+  const { handlers } = page.at("page-rows");
+  handlers.on_mouse_move({}, page.cx);
+  const known = host.state.shared["tc.projects"];
+  host.state.shared["tc.projects"] = { ...known, of: { ...known.of, lost: "dotfiles" } };
+  assert.equal(page.at("face-lost"), null);
+  assert.equal(text(page.at("agents-elsewhere")), "1 in Everyday needs you");
+  handlers.on_hover(false, page.cx);
+  assert.ok(page.at("face-lost"));
+  assert.equal(page.at("agents-elsewhere"), null);
+});
+
+test("without steps the ring belongs to the status, outside all five step columns", async () => {
+  const agents = [
+      agent("nav", "working", { steps: null }),
+      agent("tax", "working", { steps: stepsOf({ now: "plan" }) }),
+    ],
+    page = await mod({ page: "agents", ...shared(CLEAR, work(agents), projects(["shop", "billing"])) });
+  page.click("agents-view-steps");
+  for (const grouped of [false, true]) {
+    if (grouped) page.click("agents-by-project");
+    for (const width of [1490, 900, 640, 390]) {
+      page.docs.width = width;
+      const row = page.at("work-nav"),
+        plan = page.at("work-tax");
+      assert.equal(ringsIn(row), 1);
+      assert.equal(find(row, "steps-nav"), null);
+      assert.ok(find(plan, "here-tax-plan"));
+      if (width === 390) {
+        assert.equal(text(find(row, "status-block-nav")), "Working");
+        assert.equal(text(find(plan, "status-block-tax")), "Plan");
+      } else {
+        const span = kids(row).find((el) => text(el) === "No steps");
+        assert.ok(span);
+        assert.equal(ringsIn(span), 0, `no ring under Plan or any other heading at ${width}`);
+        assert.ok(findAll(row, (el) => text(el) === "Working" && ringsIn(el) === 1).length);
+      }
+    }
+  }
+});
+
+test("only Steps takes the wide pane, sharing it between the session, aligned steps and Now", async () => {
+  const page = await mod({
+      page: "agents",
+      width: 2400,
+      ...shared(CLEAR, work([agent("nav", "working", { says: "Checking changes" })])),
+    }),
+    left = () => style(page.at("page-rows"), "pl");
+  const before = left();
+  page.click("agents-view-steps");
+  assert.equal(left(), before, "the header keeps the Cards margin");
+  const { columnsOf } = await loadMod("tc-docs/home-style.js");
+  for (const width of [1600, 2400, 3800]) {
+    page.docs.width = width;
+    const room = width - 152,
+      { step, name, who } = columnsOf(room);
+    assert.ok(step > 64 && name > 400 && who > 400);
+    assert.equal(name + 5 * step + who, room);
+    assert.equal(left() + style(page.at("steps-wide"), "ml"), 76, "only the table reaches into the margins");
+    assert.equal(style(page.at("cell-nav-plan"), "w"), step);
+    assert.equal(style(page.at("cell-nav-shipped"), "left"), 4 * step);
+    assert.equal(text(page.at("now-nav")), "Checking changes");
+  }
+  page.docs.width = 2400;
+  page.click("agents-view-table");
+  assert.equal(left(), before);
+  page.show("home");
+  assert.ok(left() > 76);
+});
+
+test("wide Steps separates rows with a straight line independent of the rounded hover", async () => {
+  const page = await mod({ page: "agents", width: 1920, ...shared(CLEAR, work([agent("nav", "working")])) });
+  page.click("agents-view-steps");
+  const row = page.at("work-nav");
+  assert.ok(style(row, "rounded"));
+  assert.ok(!style(row, "border_b"));
+  assert.ok(kids(row).some((el) => style(el, "h") === 1 && style(el, "bottom") === 0 && !style(el, "rounded")));
+});
+
+test("a worktree's project arriving moves nobody under the pointer, then updates both pages", async () => {
+  for (const view of ["home", "cards", "steps", "table", "sort"]) {
+    const page = await mod({
+      page: view === "home" ? "home" : "agents",
+      ...shared(CLEAR, work([agent("notes", "working"), agent("nav", "working")]), projects(["billing", "shop"])),
+    });
+    if (view !== "home") page.click(`agents-view-${view === "sort" ? "table" : view}`);
+    if (view === "sort") page.click("agents-sort-project");
+    else page.click("agents-by-project");
+    const order = () =>
+      findAll(page.at("page-rows"), (n) => /^(?:crew|face|work)-(nav|notes)$/.test(n.elementId)).map((n) =>
+        n.elementId.slice(5),
+      );
+    assert.deepEqual(order(), ["nav", "notes"], view);
+    page.it.awake = 0;
+    const { handlers } = page.at("page-rows");
+    handlers.on_mouse_move({}, page.cx);
+    const known = host.state.shared["tc.projects"];
+    host.state.shared["tc.projects"] = { ...known, of: { ...known.of, notes: "billing" } };
+    assert.deepEqual(order(), ["nav", "notes"], view);
+    const before = page.drew();
+    handlers.on_hover(false, page.cx);
+    assert.ok(page.drew() > before, view);
+    assert.deepEqual(order(), ["notes", "nav"], view);
+  }
+});
+
+test("the table keeps Needs you first and adds the current step only where it fits", async () => {
+  const { stepsFor } = await loadMod("tc-side/pipeline.js"),
+    agents = [
+      agent("cart", "blocked"),
+      agent("tax", "blocked", { steps: stepsOf({ now: "review" }) }),
+      agent("ask", "blocked", { steps: null }),
+      agent("again", "blocked", { steps: stepsOf({ now: null }) }),
+      agent("back", "blocked", { steps: stepsFor(null, { label: "shipped,build" }) }),
+      agent("nav", "working"),
+    ],
+    page = await mod({ page: "agents", width: 1490, ...shared(CLEAR, work(agents)) });
+  page.click("agents-view-table");
+  for (const grouped of [false, true]) {
+    if (grouped) page.click("agents-by-project");
+    page.docs.width = 1490;
+    const row = (id) => text(page.at(`work-${id}`));
+    assert.match(row("cart"), /Needs youBuild$/);
+    assert.match(row("back"), /Needs youBuild$/);
+    assert.match(row("tax"), /Needs youReview$/);
+    assert.match(row("nav"), /WorkingBuild$/);
+    for (const id of ["ask", "again"]) assert.match(row(id), /Needs you$/);
+    const order = () => findAll(page.at("section-table"), (n) => n.elementId?.startsWith("name-")).map(text);
+    page.click("agents-sort-step");
+    assert.deepEqual(order(), ["Tax", "Cart", "Back", "Ask", "Again", "Nav"]);
+    page.click("agents-sort-step");
+    assert.deepEqual(order(), ["Ask", "Again", "Cart", "Back", "Tax", "Nav"]);
+    page.docs.width = 390;
+    assert.match(row("cart"), /Needs you$/);
+  }
+});
+
+test("new details in a compact table keep the same row height", async () => {
+  const first = agent("nav", "working"),
+    page = await mod({ page: "agents", width: 400, ...shared(CLEAR, work([first, agent("tax", "working")])) });
+  page.click("agents-view-table");
+  const height = () => style(page.at("work-nav"), "h"),
+    before = height();
+  page.at("page-rows").handlers.on_mouse_move({}, page.cx);
+  host.state.shared[WORK] = {
+    at: Date.now() + 1000,
+    ...work([{ ...first, says: "Checking it" }, agent("tax", "working")]),
+  };
+  assert.match(text(page.at("work-nav")), /Checking it/);
+  assert.equal(height(), before);
+});
+
+test("a table with character names first keeps the task once at either width", async () => {
+  const page = await mod({
+    page: "agents",
+    ...shared(CLEAR, work([agent("report", "idle", { task: "Report", group: "done" })]), {
+      "tc.names.first": true,
+      "tc.side.worn": { report: "wolf" },
+    }),
+  });
+  page.click("agents-view-table");
+  for (const width of [1480, 400]) {
+    page.docs.width = width;
+    const row = text(page.at("work-report"));
+    assert.match(row, /Wolf/);
+    assert.equal(row.match(/Report/g)?.length, 1, row);
+  }
+});
+
+test("compact Steps keeps the project ahead of a second name and says Working only once", async () => {
+  const page = await mod({
+    page: "agents",
+    width: 400,
+    ...shared(CLEAR, work([agent("export", "working", { steps: null, name: "send-the-receipts-again" })]), {
+      ...projects(["shop", "billing"]),
+      "tc.side.worn": { export: "whale" },
+    }),
+  });
+  page.click("agents-view-steps");
+  const row = text(page.at("work-export"));
+  assert.match(row, /Send the receipts againin billing/);
+  assert.equal(row.match(/Working/g)?.length, 1);
+  assert.ok(findAll(page.at("work-export"), (n) => n.tipLayer?.elementId === "where-export-tip").length);
+});
+
+test("project totals on Agents include those pinned under Needs you, as on Home", async () => {
+  const all = ["a", "b", "c"].map((name) => agent(name, "blocked")),
+    of = { a: "billing", b: "billing", c: "billing", tax: "billing", nav: "shop" },
+    page = await mod(
+      shared(
+        CLEAR,
+        work([...all, agent("tax", "working"), agent("nav", "working")]),
+        projects(["billing", "shop"], null, { of }),
+      ),
+    );
+  page.click("agents-by-project");
+  assert.equal(text(page.at("hill-project-0")), "billing4");
+  page.click("agents-more");
+  for (const view of ["cards", "steps", "table"]) {
+    page.click(`agents-view-${view}`);
+    assert.equal(text(page.at("group-project-0")), "billing4", view);
+    assert.equal(text(page.at("group-project-1")), "shop1", view);
+    assert.equal(
+      findAll(page.at("page-rows"), (el) => el.elementId === `${view === "cards" ? "face" : "work"}-a`).length,
+      1,
+    );
+  }
+});
+
+test("By project carries through See all and all three views, with attention pinned and the chosen sort inside projects", async () => {
+  const all = [
+      agent("tax", "waiting"),
+      agent("nav", "working"),
+      agent("export", "working"),
+      agent("help", "blocked"),
+      agent("scratch", "idle"),
+    ],
+    page = await mod(shared(CLEAR, work(all), projects(["billing", "shop"]))),
+    order = (view) =>
+      findAll(page.at("page-rows"), (n) => (view === "cards" ? /^face-\w+$/ : /^work-\w+$/).test(n.elementId)).map(
+        (n) => n.elementId.slice(5),
+      );
+  page.click("agents-by-project");
+  page.click("agents-more");
+  assert.equal(page.docs.active, "agents");
+  for (const view of ["cards", "steps", "table"]) {
+    page.click(`agents-view-${view}`);
+    assert.deepEqual(
+      order(view),
+      ["help", ...(view === "table" ? ["tax", "export"] : ["export", "tax"]), "nav", "scratch"],
+      view,
+    );
+    assert.match(text(page.at("page-rows")), /billing2/);
+    assert.match(text(page.at("agents-stand")), /1 needs you, 2 working, 1 waiting, 1 with nothing new/);
+  }
+  page.click("agents-sort-name");
+  assert.deepEqual(order("table"), ["help", "export", "tax", "nav", "scratch"]);
+  page.click("agents-sort-project");
+  page.click("agents-sort-project");
+  assert.deepEqual(order("table"), ["help", "nav", "tax", "export", "scratch"]);
+  page.click("agents-by-project");
+  assert.equal(localStorage.getItem("agents.sort"), "project down");
+  assert.equal(host.state.shared["tc.projects.only"], null);
+  page.show("home");
+  assert.ok(page.at("crew-step-build"));
+});
+
+test("an idle worker under Finished agrees with the count, apart from real waits and prompts", async () => {
+  const oc = { app: { icon: "icons/opencode.svg" }, steps: null, model: "Astra" };
+  const page = await mod({
+    page: "agents",
+    ...shared(
+      CLEAR,
+      work([
+        agent("report", "idle", { ...oc, group: "done", task: "Report" }),
+        agent("checks", "waiting", { ...oc, group: "waiting", says: "Waiting for CI" }),
+        agent("permission", "blocked", oc),
+        agent("fresh", "idle", oc),
+      ]),
+    ),
+  });
+  assert.match(text(page.at("agents-stand")), /1 needs you, 1 waiting, 1 finished, 1 with nothing new/);
+  for (const view of ["table", "steps", "cards"]) {
+    page.click(`agents-view-${view}`);
+    const row = (name) => text(page.at(`${view === "cards" ? "face" : "work"}-${name}`));
+    assert.match(row("report"), /Finished/, view);
+    assert.doesNotMatch(row("report"), /Report.*Report|Waiting|Needs you/);
+    assert.match(row("checks"), /Waiting for CI/);
+    assert.match(row("permission"), /Needs (you|an answer)/);
+    assert.match(row("fresh"), /Nothing new/);
+  }
+});
+
+test("Project sorts both ways, keeping attention first and unknown projects last", async () => {
+  const page = await mod({
+    page: "agents",
+    ...shared(
+      CLEAR,
+      work([
+        agent("notes", "idle", { folder: "/code/shop" }),
+        agent("nav", "working"),
+        agent("export", "working"),
+        agent("help", "blocked"),
+      ]),
+      projects(["shop", "billing"]),
+    ),
+  });
+  page.click("agents-view-table");
+  const order = () => findAll(page.at("section-table"), (n) => n.elementId?.startsWith("name-")).map(text);
+  page.click("agents-sort-project");
+  assert.deepEqual(order(), ["Help", "Export", "Nav", "Notes"]);
+  page.click("agents-sort-project");
+  assert.deepEqual(order(), ["Help", "Nav", "Export", "Notes"]);
+  assert.match(text(page.at("work-notes")), /Everyday/);
+});
+
+test("Cards and Steps omit the usual project, while Table keeps it beside long session names", async () => {
   const names = ["a", "b", "c", "d", "export"],
     page = await mod({
       page: "agents",
       ...shared(
         CLEAR,
-        work(names.map((name) => agent(name, "working"))),
+        work(names.map((name) => agent(name, "working", { name: `reconcile-accounts-before-export-${name}` }))),
         projects(["shop", "billing"], null, { of: { a: "shop", b: "shop", c: "shop", d: "shop", export: "billing" } }),
       ),
     });
-  assert.match(text(page.draw()), /in billing/);
-  assert.doesNotMatch(text(page.draw()), /in shop/);
+  for (const view of ["cards", "steps", "table"]) {
+    page.click(`agents-view-${view}`);
+    const row = (name) => page.at(`${view === "cards" ? "face" : "work"}-${name}`);
+    assert.match(text(row("export")), /billing/, view);
+    for (const name of names.slice(0, -1)) assert.equal(text(row(name)).includes("shop"), view === "table", view);
+    if (view === "steps") assert.ok(page.at("name-a").tipLayer);
+  }
+  page.docs.width = 380;
+  assert.equal(page.at("agents-sort-project"), null);
+  assert.match(text(page.at("work-a")), /shop/);
+  assert.match(text(page.at("work-export")), /billing/);
 });
 
 test("with one project shown, Commits has only its own", async () => {
@@ -6481,6 +7032,9 @@ test("closing a line of picks takes them away at once, and one that's done waits
     };
   rest.here.add("lists");
   assert.deepEqual(rows(), []);
+  const line = page.at("picks-on");
+  assert.deepEqual(findAll(line, (n) => style(n, "truncate")).map(text), ["3 picks being worked on"]);
+  assert.equal(findAll(line, (n) => style(n, "font_semibold")).length, 0, "on Home the picks are an ordinary row");
   page.click("picks-on");
   assert.deepEqual(rows(), [1, 2, 3]);
   host.state.shared[NEEDS] = { ...host.state.shared[NEEDS], picks: picks.slice(1) };

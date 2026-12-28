@@ -10,14 +10,14 @@ import { harnessIcon } from "./shared/app-icon.js";
 import { figures } from "./shared/figures.js";
 import { FLOAT_WORDS, floatBar, floatRow } from "./shared/float-bar.js";
 import { day } from "./shared/format.js";
-import { TEXT } from "./shared/look.js";
+import { TEXT, typeSize, textStyle } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { tipOn } from "./shared/tip.js";
 import { ASIDE_TIP, SKIP_TIP, saysPlace } from "./shared/tour.js";
 import { pretty } from "./shared/pretty.js";
 
 const COLUMN = 620,
-  ASK = 20,
+  ASK = typeSize.feature,
   ASK_LINE = 28,
   LINE = 20,
   BUTTON_PAD = 10; // What textButton has at each side.
@@ -39,7 +39,7 @@ export function askPage(t, item, answer, place, { width, height, top, scroll, bo
         .px(FLOAT_WORDS)
         .flex_none()
         .whitespace_nowrap()
-        .font_medium()
+        .map(textStyle.label)
         .text_color(t.foreground)
         .child(figures(saysPlace(place), TEXT)),
     )
@@ -98,7 +98,7 @@ export function askPage(t, item, answer, place, { width, height, top, scroll, bo
                       .mb(18)
                       .text_size(ASK)
                       .line_height(`${ASK_LINE}px`)
-                      .font_semibold()
+                      .map(textStyle.title)
                       .text_color(t.foreground)
                       .child(pretty([item.number && `${item.number}.`, item.title].filter(Boolean).join(" "))),
                     ...(answer

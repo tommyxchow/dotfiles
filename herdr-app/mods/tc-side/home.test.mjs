@@ -1,7 +1,7 @@
 // What the sidebar shares with the Home page (shared/home-data.js), out of the real parts.
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import {
   style,
   heldView,
@@ -21,6 +21,9 @@ import { main as activityMain } from "../../../bin/activity.mjs";
 import { looseIn } from "../../test/loose-ends.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { dear, turning } from "../../test/turning.mjs";
+
+// As Herdr reads one: null when it isn't there.
+const readOrNull = (path) => (existsSync(path) ? readFileSync(path, "utf8") : null);
 
 const { HOME_ANSWERS, NEEDS, TO_SEND, WORK, homeData } = await loadMod("../shared/home-data.js");
 const { saveKept, tell, tellKept, told } = await loadMod("../shared/tell.js");
@@ -468,7 +471,7 @@ test("a request that needs you counts on Home and in the Inbox alike, once, till
       writeFileSync(`${home}/docs/nav/plan.md`, "# The nav\n");
       const { side, tick, cx } = await part("inbox", {
         home,
-        readTextFile: async (path) => (path.endsWith("board.md") ? board : readFileSync(path, "utf8")),
+        readTextFile: async (path) => (path.endsWith("board.md") ? board : readOrNull(path)),
       });
       await until(() => side.inbox.heard && side.inbox.asks.length);
       tick();
@@ -579,7 +582,7 @@ async function requested(
       );
       return { code: await saves(args), stdout: "", stderr: "disk is full" };
     },
-    readTextFile: async (path) => (path.endsWith("board.md") ? board : readFileSync(path, "utf8")),
+    readTextFile: async (path) => (path.endsWith("board.md") ? board : readOrNull(path)),
     ...state,
   });
   const { side, cx, tick } = its,
@@ -2085,7 +2088,7 @@ test("a request is left out of Home only while a card asks all it needs, and com
         home,
         workers,
         exec: () => new Promise(() => {}),
-        readTextFile: async (path) => (path.endsWith("board.md") ? words : readFileSync(path, "utf8")),
+        readTextFile: async (path) => (path.endsWith("board.md") ? words : readOrNull(path)),
       });
       await until(() => side.inbox.heard && side.inbox.asks.length);
       tick();
@@ -3197,6 +3200,44 @@ test("the Inbox keeps a pick in the project that asked, even when HQ took the an
   assert.equal(at("pick-#41"), null);
 });
 
+test("Home groups the Inbox's picks by the project that asked, even when HQ took the answer", async (t) => {
+  const names = { nav: "app", dates: "billing" },
+    projects = {
+      "tc.projects": { active: ["app", "billing"], of: names, names, bare: ["Everyday"], spaces: {} },
+      "tc.projects.only": "app",
+    },
+    { inbox } = await requested(
+      ["nav", "dates", "nav", "other"].map((who, i) => ({
+        ...decided({ who, id: String(41 + i), key: `board-${41 + i}`, title: `Question ${41 + i}` }),
+        by: i ? who : "hq",
+      })),
+      {
+        workers: ["nav", "dates", "other"].map((name) => worker(name, { status: "working" })),
+        shared: { ...SINCE, ...projects },
+      },
+    );
+  // The fake Home supplies its own clock and sidebar for the duration of this test.
+  const { homePage } = await import("../../test/home-pages.mjs");
+  t.after(() => {
+    Date.now = clock;
+    delete globalThis.tcTold.by.get;
+  });
+  const page = await homePage({ shared: { ...projects, [NEEDS]: { at: Date.now(), ...inbox.forHome() } } }),
+    rows = (project) => {
+      host.state.shared["tc.projects.only"] = project;
+      const drawn = page.draw();
+      return [41, 42, 43, 44].filter((id) => find(drawn, `pick-#${id}`));
+    };
+  const heading = text(page.at("picks-on"));
+  page.click("picks-on");
+  assert.deepEqual([heading, rows("app")], ["2 picks being worked on", [41, 43]]);
+  page.it.rest.here.add("lists");
+  assert.deepEqual(rows("billing"), [42]);
+  assert.deepEqual(rows("Projects"), [41, 42, 43]);
+  assert.deepEqual(rows("Everyday"), [44]);
+  assert.deepEqual(rows(null), [41, 42, 43, 44]);
+});
+
 test("the Inbox groups only this project's picks and keeps every waiting answer and draft across switches", async () => {
   const names = { nav: "app", dates: "billing" },
     { at, click, inbox } = await requested(
@@ -3379,7 +3420,7 @@ test("a session hears that you did your part only once nothing you pressed since
       { side, cx } = await startedOver(t, "update", asks, {
         shared: words,
         hc: async (args) => (sent.push(...args.filter((one) => one === "send")), { code: 0, stdout: "", stderr: "" }),
-        readTextFile: async (path) => readFileSync(path, "utf8"),
+        readTextFile: async (path) => readOrNull(path),
       }),
       { inbox } = side.inside[0];
     await until(() => inbox.knows);
@@ -4231,6 +4272,45 @@ test("two picks with the same words and number are each changed by themselves, a
   await until(() => sent.length);
   assert.equal(sent[0][1], "web");
   assert.deepEqual(waiting(), [["nav", "b"]]);
+});
+
+test("each pick from Home reaches its asker even when HQ recorded it and the doc isn't the session's plan", async () => {
+  const names = { nav: "app", web: "billing" };
+  for (const [who, project] of Object.entries(names)) {
+    const sent = [],
+      { inbox, cx, click, later } = await requested(
+        TWINS.map((entry) => ({
+          ...entry,
+          by: "hq",
+          answers: [{ ...entry.answers[0], who: entry.by }],
+        })),
+        {
+          workers: Object.keys(names).map((name) =>
+            worker(name, { status: "working", labels: { "tc.plan": `/other/${name}.md` } }),
+          ),
+          shared: {
+            ...SINCE,
+            "tc.projects": { active: Object.values(names), of: names, names },
+            "tc.projects.only": project,
+          },
+          hc: async (args) => {
+            sent.push(args);
+            return { code: 0, stdout: "", stderr: "" };
+          },
+        },
+      ),
+      { row } = inbox.forHome().picks.find((pick) => pick.project === project),
+      id = `again ${row}-again ${row}`;
+    inbox.changePick(row, cx);
+    click(`choice-${id}-b`);
+    click(`send-${id}`);
+    later();
+    await until(() => sent.length);
+    assert.deepEqual(
+      sent.map(([, to]) => to),
+      [who],
+    );
+  }
 });
 
 test("a change is logged in the place of what was picked, though its doc is gone", async () => {

@@ -12,7 +12,7 @@ import { goToSession } from "./shared/doc-session.js";
 import { figures } from "./shared/figures.js";
 import { count, duration, thousands } from "./shared/format.js";
 import { wordLines } from "./shared/lines.js";
-import { ICON, ROW, TEXT, WORDS_TALL, lookOf, mix } from "./shared/look.js";
+import { ICON, ROW, TEXT, WORDS_TALL, lookOf, mix, typeSize, textStyle } from "./shared/look.js";
 import { foldArrow, lights } from "./shared/motion.js";
 import { failSign } from "./shared/notice.js";
 import { OUT_GAP, openPage, outArrow } from "./shared/outward.js";
@@ -56,7 +56,7 @@ const STUCK = {
     newer: "The session writing a new one is at its usage limit.",
   },
 };
-const TITLE = 14,
+const TITLE = typeSize.lead,
   IN = 12, // Of a block, on every side.
   SAYS_TALL = 18,
   WIDE = 400, // A block from here on has its sentence a size up, so its room does some work.
@@ -270,19 +270,21 @@ export class Report {
           ),
         );
     if (kind === "rtitle") return this.title(t, column);
-    if (kind === "rwhat")
+    if (kind === "rwhat") {
+      const narrow = column < 460;
       return box()
         .pt(4)
-        .text_size(column < 460 ? 16 : 17)
-        .line_height(column < 460 ? "25px" : "27px")
+        .text_size(narrow ? typeSize.body : typeSize.intro)
+        .line_height(narrow ? "25px" : "27px")
         .map(reading)
         .child(pretty(curly(item.text)));
+    }
     if (kind === "rsince") return this.since(t, column);
     if (kind === "rrisk") return this.risk(t, column);
     if (kind === "rflow") return this.flow(t, column);
     if (kind === "rmap") return this.map(t, column);
     if (kind === "rleft") return this.left(item, t, column);
-    if (kind === "rhead") return said(box().pt(16).pb(4), t.foreground).font_semibold().child(pretty(item.text));
+    if (kind === "rhead") return said(box().pt(16).pb(4), t.foreground).map(textStyle.section).child(pretty(item.text));
     if (kind === "rfile") return this.file(item.file, t, column);
     if (kind === "rmore")
       return box().child(
@@ -379,7 +381,7 @@ export class Report {
             v_flex()
               .flex_1()
               .min_w(0)
-              .child(div().font_semibold().child(title))
+              .child(div().map(textStyle.title).child(title))
               .child(
                 div()
                   .text_color(t.muted)
@@ -419,7 +421,7 @@ export class Report {
             ),
           ),
       )
-      .child(div().font_semibold().child(LEVELS[level]));
+      .child(div().map(textStyle.emphasis).child(LEVELS[level]));
   }
   see = ({ to }, t, button = textButton) => button("report-session", "Open its session", t, () => goToSession(to));
   waiting(asked, { row, failed, stopped, write }, t) {
@@ -506,7 +508,7 @@ export class Report {
       .w(column)
       .pt(10)
       .pb(10)
-      .child(div().text_size(22).line_height(1.2).font_semibold().map(titled).child(pretty(title)))
+      .child(div().text_size(typeSize.heading).line_height(1.2).map(textStyle.title).map(titled).child(pretty(title)))
       .child(
         h_flex()
           .pt(5)
@@ -524,7 +526,9 @@ export class Report {
               .hover((s) => s.text_color(t.foreground))
               .on_click((_e, cx) => openPage(url ?? pullOf(this.link).url, cx))
               .child(div().min_w(0).child(pretty(says)))
-              .child(div().flex_none().map(this.reader.panel.codeFont).text_size(12).child(commit.slice(0, 7)))
+              .child(
+                div().flex_none().map(this.reader.panel.codeFont).text_size(typeSize.small).child(commit.slice(0, 7)),
+              )
               .child(outArrow(t)),
           ),
       );
@@ -538,7 +542,7 @@ export class Report {
       .child(this.meter(level, t, TITLE).line_height("20px"))
       .child(
         div()
-          .text_size(15)
+          .text_size(typeSize.summary)
           .line_height("23px")
           .child(pretty(curly(why))),
       )
@@ -616,7 +620,7 @@ export class Report {
       says: wordLines(says, this.saysPx(width), room, Infinity).length,
     };
   }
-  saysPx = (width) => (width >= WIDE ? 15 : TEXT);
+  saysPx = (width) => (width >= WIDE ? typeSize.summary : TEXT);
   saysTall = (width) => (width >= WIDE ? 21 : SAYS_TALL);
   map(t, column) {
     const { report } = this.reader.page.report;
@@ -645,7 +649,13 @@ export class Report {
           .items_center()
           .text_size(TEXT)
           .line_height("20px")
-          .child(div().flex_none().text_size(18).font_semibold().child(count(report.parts.length, "part")))
+          .child(
+            div()
+              .flex_none()
+              .text_size(typeSize.subheading)
+              .map(textStyle.section)
+              .child(count(report.parts.length, "part")),
+          )
           .child(this.reader.counts({ add, del }, t))
           .child(div().flex_1())
           .child(
@@ -691,7 +701,7 @@ export class Report {
           .pb(2)
           .text_size(TEXT)
           .line_height("20px")
-          .font_semibold()
+          .map(textStyle.emphasis)
           .child(pretty(curly(`Files in “${title}”`))),
       )
       .children(files.slice(0, max).map((file) => this.file(file, t, column)))
@@ -744,7 +754,7 @@ export class Report {
               .min_w(0)
               .text_size(TITLE)
               .line_height("19px")
-              .font_semibold()
+              .map(textStyle.emphasis)
               .child(pretty(curly(title))),
           )
           .child(

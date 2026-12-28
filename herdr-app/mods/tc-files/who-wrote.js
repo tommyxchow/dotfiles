@@ -12,7 +12,7 @@ import { openOrSay } from "./shared/open-file.js";
 import { namedLines, whoAre } from "./shared/session-line.js";
 import { selectable } from "./shared/select.js";
 import { SLOW, bar } from "./shared/skeleton.js";
-import { TEXT } from "./shared/look.js";
+import { TEXT, textStyle } from "./shared/look.js";
 import { READ, blameArgs, byLine, isNew, parseBlame, titleOf, whyOf } from "./shared/blame.js";
 import { helper } from "./shared/where.js";
 import { CodeCard } from "./code-card.js";
@@ -145,7 +145,7 @@ export class WhoWrote {
       .gap(8)
       .child(
         v_flex()
-          .child(v_flex().font_semibold().child(selectable("who-title", title)))
+          .child(v_flex().map(textStyle.title).child(selectable("who-title", title)))
           .child(
             v_flex()
               .text_color(t.muted)

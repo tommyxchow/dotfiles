@@ -25,7 +25,7 @@ import { figures } from "./shared/figures.js";
 import { PICTURE } from "./shared/request-pictures.js";
 import { linkTip } from "./shared/link-says.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
-import { ICON, ROW, TEXT, lookOf, nested, onLane } from "./shared/look.js";
+import { ICON, ROW, TEXT, lookOf, nested, onLane, textStyle } from "./shared/look.js";
 import { afterScroll, isStill, lit, more } from "./shared/motion.js";
 import { isWeb, openOut, outArrow } from "./shared/outward.js";
 import { Glide, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
@@ -338,10 +338,7 @@ function drawCard(t, card, its, { mark, each, board, view }) {
         drawnPx(all.at(-1), LEAD) * (isBold ? MEDIUM : 1),
         words,
       );
-  const titleLine = (line) =>
-    lineOf(line, LEAD)
-      .when(isBold, (e) => e.font_medium())
-      .text_color(ink);
+  const titleLine = (line) => lineOf(line, LEAD).when(isBold, textStyle.label).text_color(ink);
   const title = (line, i) =>
     symbol
       ? h_flex()
@@ -778,7 +775,7 @@ function names(theme, all, { board, pitch, each, scroll }) {
         div()
           .min_w(0)
           .truncate()
-          .font_medium()
+          .map(textStyle.group)
           .text_color(MARKS[mark] ? headColor(t, MARKS[mark].mark) : t.muted) // As the same group is in a list.
           .child(name),
       )

@@ -84,6 +84,9 @@ export function plainly(name) {
 // What a session is called: its own name, else HQ's for it, else what its title says it does.
 export const nameOf = (k) => k.name || k.labels?.["tc.agent"] || ownTitle(k.title, k.program, k.address);
 
+// An agent with no name or title yet is a new session. Other programs keep their names.
+export const fallbackName = (program) => (program?.agent ? "New session" : (program?.name ?? null));
+
 // The terminal's title when it names the work, like Claude Code's own session title;
 // null when it only repeats the program, its terminal's address, a path, or user@host.
 // An OpenCode title drops OpenCode's leading "OC | ", since its icon says so.

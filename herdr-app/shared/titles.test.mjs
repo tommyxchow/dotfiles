@@ -1,7 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { bare, changeIn, pullMark } from "./titles.js";
+import { bare, changeIn, fallbackName, pullMark } from "./titles.js";
+
+test("only agents get New session as their fallback name", () => {
+  for (const name of ["OpenCode", "Claude Code", "Codex"])
+    assert.equal(fallbackName({ name, agent: true }), "New session");
+  assert.equal(fallbackName({ name: "pwsh", shell: true }), "pwsh");
+  assert.equal(fallbackName({ name: "vim" }), "vim");
+  assert.equal(fallbackName(undefined), null);
+});
 
 test("a title says what kind of change it is, and of what part, whatever stands around that", () => {
   for (const [title, icon, part, says, name] of [

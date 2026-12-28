@@ -63,10 +63,16 @@ export function isTrusted(folders, projects) {
     }
   });
 }
-const projects = () => {
-  const { CLAUDE_CONFIG_DIR } = process.env;
+const projects = (account) => {
+  // Files follows the session being read. Standalone calls use their own config.
+  const dir =
+    account === "claude2"
+      ? join(homedir(), ".claude2")
+      : account === "claude"
+        ? homedir()
+        : process.env.CLAUDE_CONFIG_DIR || homedir();
   try {
-    return JSON.parse(text(join(CLAUDE_CONFIG_DIR || homedir(), ".claude.json"))).projects;
+    return JSON.parse(text(join(dir, ".claude.json"))).projects;
   } catch {
     return {};
   }
@@ -300,7 +306,7 @@ export function gather(found, lines) {
     .slice(0, MOST);
 }
 
-export async function checkFile(file) {
+export async function checkFile(file, account) {
   const none = (why) => ({ found: [], ran: [], failed: [], why }),
     checks = CHECKS.filter(({ ends }) => ends.includes(extname(file).toLowerCase()));
   if (!checks.length) return none("Nothing here checks this kind of file");
@@ -314,7 +320,7 @@ export async function checkFile(file) {
   if (!due.length) return none("This project has no check for this kind of file");
   // Git takes the folder's own word for what its project is, so a file that isn't in there is in nobody's.
   const isIn = `${real(dir)}/`.startsWith(`${real(root).replace(/\/$/, "")}/`);
-  if (!isIn || !isTrusted([root, ...checkoutOf(root, own, common)], projects()))
+  if (!isIn || !isTrusted([root, ...checkoutOf(root, own, common)], projects(account)))
     return none("Its checks run only in a project you've trusted in Claude Code");
   const lines = (text(file) ?? "").split(/\r?\n/),
     found = [],
@@ -337,5 +343,5 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   } catch {
     // It runs as it is then.
   }
-  console.log(JSON.stringify(await checkFile(resolve(process.argv[2]))));
+  console.log(JSON.stringify(await checkFile(resolve(process.argv[2]), process.argv[3])));
 }

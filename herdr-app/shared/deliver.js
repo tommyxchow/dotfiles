@@ -4,7 +4,8 @@
 // there. Then it pastes them behind the draft and sends both. It also goes by the keys alone, so a box emptied with Esc or Ctrl+W
 // waits like a full one. So this looks in the box first: what a draft holds up waits here, and only an empty box gets it.
 
-import { exec, hc, home, readTextFile, run } from "herdr";
+import { exec, hc, run } from "herdr";
+import { claudeSession } from "./claude-session.js";
 import { setShared, shared, terminals } from "./one-read.js";
 import { textButton } from "./buttons.js";
 import { textPx } from "./lines.js";
@@ -107,8 +108,7 @@ async function chatNow(address) {
 async function claudeIn(pid) {
   for (let left = 3; ; left--)
     try {
-      const its = await readTextFile(`${home()}/.claude/sessions/${pid}.json`);
-      return its === null ? "" : (JSON.parse(its).sessionId ?? "");
+      return (await claudeSession(pid)).session?.sessionId ?? "";
     } catch (e) {
       if (left <= 1) throw new Error(CANT_TELL, { cause: e });
     }

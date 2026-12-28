@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import {
   collect,
@@ -1055,6 +1056,103 @@ test("an error seen once is left out of the digest, and still counted for the ru
   const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false });
   assert.equal(data.errors.length, 0);
   assert.equal(tracesOf(data).filter((row) => /^Error .*npm install/.test(row)).length, 1);
+});
+
+test("OpenCode includes HQ after midnight, separates helpers and worker mail, and keeps private text out of the digest", () => {
+  const home = tempFolder("retro-open-"),
+    openCodeDb = join(home, "opencode.db"),
+    window = localDay("2026-12-26", Date.parse("2026-12-28")),
+    opts = { projectsDir: join(home, "projects"), closeDirs: [], window, commits: false, openCodeDb },
+    midnight = +new Date("2026-12-27T00:01:28"),
+    secret = "FAKE-TEST-not-a-real-secret",
+    db = new DatabaseSync(openCodeDb);
+  db.exec(`
+    CREATE TABLE session_v2 (id TEXT, parent_id TEXT, title TEXT, directory TEXT);
+    CREATE TABLE session_message (session_id TEXT, seq INTEGER, type TEXT, time_created INTEGER, data TEXT);
+    CREATE TABLE session_part (session_id TEXT, ordinal INTEGER, type TEXT, time_created INTEGER, data TEXT);
+  `);
+  const session = db.prepare("INSERT INTO session_v2 VALUES (?, ?, ?, ?)"),
+    message = db.prepare("INSERT INTO session_message VALUES (?, ?, ?, ?, ?)"),
+    tool = db.prepare("INSERT INTO session_part VALUES (?, ?, 'tool', ?, ?)"),
+    say = (seq, text, time, metadata) => message.run("ses_main", seq, "user", time, JSON.stringify({ text, metadata }));
+  session.run("ses_main", null, "hq", MAIN);
+  session.run("ses_child", "ses_main", secret, TREE);
+  for (let i = 0; i < 16; i++) {
+    session.run(`ses_other${i}`, null, secret, MAIN);
+    message.run(`ses_other${i}`, 1, "user", window.since + i, JSON.stringify({ text: secret }));
+  }
+  message.run("ses_other0", 2, "user", window.since + 20, JSON.stringify({ text: secret }));
+  say(1, "stop", window.since - 1);
+  say(2, "hello", window.since);
+  say(4, `why did this fail? password=${secret}`, midnight);
+  say(5, "no, from a worker", midnight, { sessionOrigin: { id: "ses_child" } });
+  say(6, "<hc from='worker'>stop</hc>", midnight);
+  say(7, "wait", window.until);
+  message.run("ses_child", 1, "user", midnight, JSON.stringify({ text: "stop, a helper brief" }));
+  const use = JSON.stringify({
+    model: { id: "gpt-6" },
+    tokens: { input: 10, output: 3, reasoning: 2, cache: { read: 20, write: 1 } },
+    credentialID: secret,
+  });
+  for (const id of ["ses_main", "ses_child"]) message.run(id, 8, "assistant", midnight, use);
+  message.run("ses_main", 9, "assistant", window.until, use);
+  message.run("ses_main", 10, "idle", midnight, JSON.stringify({ outcome: "failed", error: secret }));
+  const run = (i, command, exit, time = midnight) =>
+    tool.run(
+      "ses_main",
+      i,
+      time,
+      JSON.stringify({
+        name: "shell",
+        state: { status: "completed", input: { command }, metadata: { exit }, content: secret },
+      }),
+    );
+  run(1, `git push origin main --push-option=${secret}`, 0);
+  run(2, "git push --delete origin old", 0);
+  run(3, "git push origin main", 0, window.until);
+  for (const n of [4, 6, 7]) run(n, "git status", 1);
+  tool.run(
+    "ses_main",
+    5,
+    midnight,
+    JSON.stringify({
+      name: "shell",
+      state: { status: "completed", input: { workdir: TREE, command: "push-watch main" } },
+    }),
+  );
+  tool.run("ses_child", 1, midnight, JSON.stringify({ name: "read", state: { status: "error", error: secret } }));
+  db.close();
+  const data = collect(opts),
+    text = render(data).join("\n");
+  assert.equal(data.openCode?.sessions.length, 18);
+  assert.equal(data.openCode.messages.length, 19);
+  assert.equal(data.openCode.sessions.find((s) => s.id === "ses_main").tokens, 36);
+  assert.equal(data.corrections.length, 1);
+  assert.deepEqual(data.pushes.map((p) => p.shared).sort(), [false, true]);
+  assert.equal(
+    data.allErrors.reduce((n, one) => n + one.count, 0),
+    5,
+  );
+  assert.equal(text.match(/OpenCode exit 1/g)?.length, 1, "one group for the three errors");
+  assert.match(text, /OpenCode.*18 sessions.*1 helper/);
+  assert.ok(text.includes("12:01am hq ses_main:4"), "HQ after 16 earlier sessions");
+  assert.match(text, /OpenCode user messages.*2 in HQ.*16 other sessions/);
+  assert.ok(text.indexOf("12:01am hq ses_main:4") < text.indexOf("ses_other0:1"));
+  assert.ok(!text.includes("ses_other0:2"));
+  assert.ok(![text, ...tracesOf(data)].join("\n").includes(secret));
+});
+
+test("an absent or unreadable OpenCode database leaves Claude available and never creates a database", () => {
+  const home = tempFolder("retro-empty-"),
+    openCodeDb = join(home, "opencode.db");
+  const digest = () =>
+    render(
+      collect({ projectsDir: join(home, "projects"), closeDirs: [], window: DAY, commits: false, openCodeDb }),
+    ).join("\n");
+  assert.match(digest(), /OpenCode.*not found/);
+  writeFileSync(openCodeDb, "FAKE-TEST-not-a-real-secret", { flag: "wx" });
+  assert.match(digest(), /OpenCode.*couldn't be read/);
+  assert.ok(!digest().includes("FAKE-TEST"));
 });
 
 test("run as a program, it prints the day and keeps what the rules found", () => {

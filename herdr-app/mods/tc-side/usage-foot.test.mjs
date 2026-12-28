@@ -1264,6 +1264,28 @@ test("the busiest line is brighter wherever it stands, and none is while nothing
   assert.deepEqual(await lit({ programs: [{ name: "Spotify", file: "Spotify", cpu: 4 }] }), []);
 });
 
+test("Analytics records both windows from HQ's account together", async () => {
+  const written = [];
+  await foot({
+    sessions: [
+      session("t1", { labels: { limits: `5h:100:${hours(4)} 7d:60:${hours(40)}` } }),
+      session("t2", {
+        labels: { "tc.agent": "hq", "tc.account": "claude2", limits: `5h:23:${hours(1)} 7d:3:${hours(80)}` },
+      }),
+    ],
+    writeTextFile: async (path, text) => {
+      if (path.includes("/analytics/limits/")) written.push(JSON.parse(text));
+    },
+  });
+  assert.deepEqual(
+    written.map(({ used, account }) => [used, account]),
+    [
+      [23, "claude2"],
+      [3, "claude2"],
+    ],
+  );
+});
+
 test("each limit is noted for Analytics as it changes, and by one window only", async () => {
   const written = [],
     resets = [hours(2), hours(80)],

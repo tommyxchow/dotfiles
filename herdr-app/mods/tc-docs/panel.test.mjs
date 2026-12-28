@@ -1039,16 +1039,19 @@ test("a doc with a wide table opens as the first one a page shows, and goes by i
       `# ${title}\n\nVerdict: good.\n\n${["One", "Two", "Three"].map((name) => `## ${name}\n\n${wide}`).join("\n\n")}\n`,
     { docs, draw, cx } = await open({ "first.md": doc("First"), "next.md": doc("Next") });
   docs.height = 900;
+  const { reachesList } = docs;
+  let known = 0;
+  docs.reachesList = function (its, ...rest) {
+    known++;
+    assert.equal(this.tinted, this.tintedIn(its), `${its.title} at ${this.width}`);
+    return reachesList.call(this, its, ...rest);
+  };
   for (const name of ["first.md", "next.md"]) {
     docs.show(key(name), cx);
-    let known = 0;
+    known = 0;
     for (const width of [1400, 1600, 1920, 1200]) {
       docs.width = width;
       draw();
-      const its = docs.wides.get(docs.doc());
-      if (!its) continue;
-      known++;
-      assert.equal(its.tinted, docs.tinted, `${name} at ${width}`);
     }
     assert.ok(known, "whether a table reaches the list of sections was asked");
   }
@@ -3725,7 +3728,167 @@ test("pinned docs lead the list in the order they were pinned, each there once, 
   assert.equal(findAll(p.draw(), (n) => n.elementId === `doc-${key("a.md")}`).length, 1, "a search has it once too");
 });
 
-test("under a pointer nothing moves as a doc is pinned or let go, and its pin says it was", async () => {
+const pinBox = { x: 100, y: 300, width: 700, height: 60 };
+function pressRowPin(p, name) {
+  const id = `doc-${key(name)}`;
+  find(p.draw(), id).handlers.on_hover(true, p.cx);
+  find(p.draw(), id).handlers["on_mouse_down left"]({ bounds: pinBox }, p.cx);
+  click(find(p.draw(), `pin-row-${id}`), p.cx);
+}
+function moveFromPin(p, y, pressed_button) {
+  const event = { position: { x: 500, y }, pressed_button };
+  const list = find(p.draw(), "docs-list");
+  list.handlers.on_mouse_move(event, p.cx);
+  list.handlers.on_window_mouse_move?.(event, p.cx);
+}
+
+test("pinning a closed doc in In progress moves it when the pointer leaves its row, still inside Docs", async () => {
+  const p = await pinnable({ terminals: [{ address: "t7", status: "working" }] });
+  host.state.shared["tc.docs.plans"] = [{ address: "t7", path: `${PLANS}/d.md`, at: NOW }];
+  comes(p.draw, p.cx);
+  assert.equal(p.parts().working, "d");
+  pressRowPin(p, "d.md");
+  moveFromPin(p, 320);
+  p.rests();
+  assert.equal(p.parts().working, "d", "still over the row");
+  assert.ok(says(find(p.draw(), `doc-${key("d.md")}`), "Pinned"), "the destination shows immediately");
+  moveFromPin(p, 390);
+  p.rests();
+  assert.equal(p.parts().pinned, "d", "over the next row");
+  assert.equal(p.parts().working, undefined);
+  assert.deepEqual(p.docs.open, []);
+  pressRowPin(p, "d.md");
+  assert.ok(says(find(p.draw(), `doc-${key("d.md")}`), "Unpinned · In progress"));
+  moveFromPin(p, 250);
+  p.rests();
+  assert.equal(p.parts().working, "d");
+});
+
+test("unpinning from a row menu waits through a held press, then returns the doc once, with less motion too", async (t) => {
+  const { setStill } = await import("../../shared/motion.js");
+  t.after(() => setStill(false));
+  for (const still of [false, true]) {
+    const p = await pinnable();
+    setStill(still);
+    p.press("b.md");
+    p.rests();
+    comes(p.draw, p.cx);
+    const row = () => find(p.draw(), `doc-${key("b.md")}`);
+    row().handlers["on_mouse_down right"]({ position: { x: 500, y: 330 }, bounds: pinBox }, p.cx);
+    p.draw();
+    Object.assign(p.docs, { pane: { x: 0, y: 0, width: 1400, height: 900 }, height: 900 });
+    click(find(p.draw(), "row-pin"), p.cx);
+    assert.ok(says(row(), "Unpinned · Unread"));
+    moveFromPin(p, 390, "left");
+    p.rests();
+    assert.equal(p.parts().pinned, "b");
+    gone(p.draw, p.cx);
+    p.rests();
+    assert.equal(p.parts().pinned, "b", "dragging past the edge of Docs still holds the row");
+    find(p.draw(), "docs-list").handlers["on_window_mouse_up left"]({ position: { x: 500, y: 390 } }, p.cx);
+    p.rests();
+    assert.equal(p.parts().reading, "b");
+    assert.equal(p.parts().pinned, undefined);
+    assert.equal(findAll(p.draw(), (n) => n.elementId === `doc-${key("b.md")}`).length, 1);
+  }
+});
+
+test("a press on the next row before the redraw keeps it there until release", async () => {
+  const p = await pinnable();
+  comes(p.draw, p.cx);
+  pressRowPin(p, "d.md");
+  const list = find(p.draw(), "docs-list"),
+    event = { position: { x: 500, y: 390 } };
+  list.handlers.on_window_mouse_move(event, p.cx);
+  list.handlers["on_mouse_down left"](event, p.cx);
+  p.rests();
+  assert.equal(p.parts().Today, "cd");
+  list.handlers["on_window_mouse_up left"](event, p.cx);
+  p.rests();
+  assert.equal(p.parts().pinned, "d");
+});
+
+test("two different pins pressed before Docs redraws both settle on leaving the second row", async () => {
+  const p = await pinnable();
+  comes(p.draw, p.cx);
+  pressRowPin(p, "d.md");
+  const id = `doc-${key("c.md")}`;
+  find(p.draw(), id).handlers.on_hover(true, p.cx);
+  const tree = p.draw(),
+    list = find(tree, "docs-list").handlers,
+    event = { position: { x: 500, y: 260 }, bounds: { ...pinBox, y: 240 } };
+  list.on_window_mouse_move(event, p.cx);
+  find(tree, id).handlers["on_mouse_down left"](event, p.cx);
+  list["on_mouse_down left"](event, p.cx);
+  list["on_window_mouse_up left"](event, p.cx);
+  click(find(tree, `pin-row-${id}`), p.cx);
+  moveFromPin(p, 390);
+  p.rests();
+  assert.equal(p.parts().pinned, "dc");
+  assert.deepEqual(p.docs.open, []);
+});
+
+test("leaving a pin releases only that doc while a pin from another page still waits", async () => {
+  const p = await pinnable();
+  comes(p.draw, p.cx);
+  p.docs.pin(key("b.md"), true);
+  assert.equal(p.parts().pinned, undefined);
+  pressRowPin(p, "c.md");
+  pressRowPin(p, "c.md");
+  assert.doesNotMatch(text(find(p.draw(), `doc-${key("c.md")}`)), /Unpinned/, "no move remains for this row");
+  pressRowPin(p, "d.md");
+  moveFromPin(p, 390);
+  p.rests();
+  assert.equal(p.parts().pinned, "d");
+  assert.equal(p.parts().reading, "b");
+  gone(p.draw, p.cx);
+  p.rests();
+  assert.equal(p.parts().pinned, "bd");
+});
+
+test("a pin in a filtered list stays in the results until the filter clears", async () => {
+  const p = await pinnable();
+  p.docs.query = "d";
+  comes(p.draw, p.cx);
+  pressRowPin(p, "d.md");
+  moveFromPin(p, 390);
+  p.rests();
+  assert.equal(findAll(p.draw(), (n) => n.elementId === `doc-${key("d.md")}`).length, 1);
+  assert.equal(find(p.draw(), "more-pinned"), null);
+  p.docs.query = "";
+  p.rests();
+  assert.equal(p.parts().pinned, "d");
+});
+
+test("a second press on the same pin cancels the move, and the next pin respects a folded group", async () => {
+  const p = await pinnable();
+  p.press("c.md");
+  p.rests();
+  click(find(p.draw(), "more-pinned"), p.cx);
+  p.rests();
+  comes(p.draw, p.cx);
+  pressRowPin(p, "d.md");
+  pressRowPin(p, "d.md");
+  moveFromPin(p, 400);
+  p.rests();
+  assert.equal(p.parts().Today, "d");
+  assert.equal(p.docs.here(), null);
+  pressRowPin(p, "d.md");
+  moveFromPin(p, 400);
+  p.rests();
+  assert.match(text(find(p.draw(), "more-pinned")), /Pinned ?2/);
+  assert.equal(find(p.draw(), `doc-${key("d.md")}`), null);
+  click(find(p.draw(), "more-pinned"), p.cx);
+  p.rests();
+  assert.equal(p.parts().pinned, "cd");
+  pressRowPin(p, "c.md");
+  pressRowPin(p, "c.md");
+  moveFromPin(p, 400);
+  p.rests();
+  assert.equal(p.parts().pinned, "dc", "repinning puts it last");
+});
+
+test("without a row exit the list still holds a pin or unpin until the pointer leaves Docs", async () => {
   const p = await pinnable(),
     was = p.parts(),
     pinOf = (name) => find(p.draw(), `pin-row-doc-${key(name)}`);
@@ -3733,7 +3896,7 @@ test("under a pointer nothing moves as a doc is pinned or let go, and its pin sa
   p.press("d.md");
   p.rests();
   assert.deepEqual(p.parts(), was);
-  assert.equal(pinOf("d.md").tip ?? pinOf("d.md").label, "Unpin", "with the pointer on another row by now");
+  assert.equal(pinOf("d.md").tip ?? pinOf("d.md").label, "Unpin", "even after a minute at rest");
   assert.ok(!pinOf("c.md"));
   gone(p.draw, p.cx);
   p.rests();

@@ -6,11 +6,11 @@ import { h_flex, v_flex } from "gpui-base";
 import { dayOf } from "./shared/activity.js";
 import { figuresPx, lineCounts } from "./shared/figures.js";
 import { clock } from "./shared/format.js";
-import { hueIn } from "./shared/agent-card.js";
+import { goalOf, hueIn } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { textPx } from "./shared/lines.js";
-import { placeOf, leftOut, projectOf } from "./shared/projects.js";
-import { LEAD_TALL, ICON, ROW, TEXT } from "./shared/look.js";
+import { leftOut, placeOf } from "./shared/projects.js";
+import { LEAD_TALL, ICON, ROW, TEXT, lookOf, textStyle } from "./shared/look.js";
 import { STEPS } from "./shared/steps.js";
 import { columnNames, sinceOf, statusBlock, statusPx, stepColumns } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
@@ -32,7 +32,7 @@ import {
 import { named as naming, namedPx, tipNaming, whoAre } from "./shared/session-line.js";
 import { whoHas } from "./shared/failures.js";
 import { failureCard, failureLine, failureMenu, rowButton } from "./shared/failure-view.js";
-import { goTo, groupHeading, heading, icon, inGroups, pressable, rows, section } from "./home-parts.js";
+import { agentProject, goTo, groupHeading, heading, icon, inGroups, pressable, rows, section } from "./home-parts.js";
 import { OUT_GAP, isOut, outArrow } from "./shared/outward.js";
 import { LEAD, SECTION, SECTION_SHORT, SMALL, TABLE_AT, TABLE_ROW, columnsOf } from "./home-style.js";
 
@@ -53,22 +53,15 @@ const NAME_LEAST = 90; // As in the sidebar.
 const MEDIUM = 1.04; // How much wider the weight of a name is than plain words, as in answers.js.
 const AFTER_STEPS = 16; // Between the last column and how it stands, so the two don't touch.
 // A mark under each of the table's columns, joined. A skipped one says why on hover, Shipped what CI came to, and the one it's at how long it's been. With no step known it says so,
-// since five empty marks would read as none of them done, beside its state's mark. That's the one place on a row with that mark, so an agent has one ring.
+// since five empty marks would read as none of them done. Its state's mark goes with its words, clear of all five headings.
 const stepsOf = (t, row, step, now) =>
   !row.steps
     ? h_flex()
         .w(STEPS.length * step)
         .flex_none()
-        .gap(6)
+        .justify_center()
         .items_center()
         .text_color(t.dim)
-        .child(
-          h_flex()
-            .w(ICON)
-            .flex_none()
-            .justify_center()
-            .children([stateMark(t, row.state)].filter(Boolean)),
-        )
         .child("No steps")
     : stepColumns(t, row.id, row.steps, now, step, {
         tall: 20,
@@ -83,15 +76,39 @@ function line(t, row, columns, table, room, clicks) {
     who = clicks.says(row.id) ?? stands,
     app = appIcon({ ...row.app, wears: row.wears }, ICON, t),
     { lead, quiet: beside, isTurned } = namesOf(row.name, row.id),
-    says = columns.who > 0 ? row.task : who, // Never the same words twice on a row.
+    repeated = !table && !row.steps && who === stateName(row.state),
+    says = columns.who > 0 || repeated ? (row.task === who ? null : goalOf(row)) : who,
     under = isTurned ? inLine(beside, says) : says;
   const at = stepState(row.state, row.wrong);
   // What's cut has the whole of it on hover.
   const own = (table ? columns.name : room - statusPx(room)) - 16 - ICON - 8,
-    whole = (words, size, room) => (textPx(words, size) > room ? words : null);
+    whole = (words, size, room) => (textPx(words, size) > room ? words : null),
+    full = inLine(lead, row.where),
+    cut = whole(full, LEAD * MEDIUM, own),
+    where = cut && row.place ? row.place : row.where;
   const quiet = columns.who > 0 ? t.muted : color === t.muted ? t.dim : color;
+  // Use the space before Now, or under the app icon on a narrower row, without shortening either line.
+  const mark = table && !row.steps && stateMark(t, row.state);
+  const marked = (words) =>
+    mark
+      ? h_flex()
+          .items_center()
+          .gap(8)
+          .child(
+            h_flex()
+              .ml(-ICON - 8)
+              .w(ICON)
+              .flex_none()
+              .justify_center()
+              .child(mark),
+          )
+          .child(words.flex_1().min_w(0))
+      : words;
   return pressable(t, `work-${row.id}`, h_flex(), (cx) => clicks.press(row, cx, goTo))
     .h(TABLE_ROW)
+    .when(room >= 1200, (el) =>
+      el.relative().child(div().absolute().left(0).right(0).bottom(0).h(1).bg(lookOf(t).rule)),
+    )
     .flex_none()
     .items_center()
     .child(
@@ -113,15 +130,7 @@ function line(t, row, columns, table, room, clicks) {
                   div()
                     .id(`name-${row.id}`)
                     .min_w(0)
-                    .map(
-                      tipOn(
-                        t,
-                        `name-${row.id}`,
-                        row.hidden
-                          ? { title: lead, under: row.hidden }
-                          : whole(inLine(lead, row.where), LEAD * MEDIUM, own),
-                      ),
-                    )
+                    .map(tipOn(t, `name-${row.id}`, row.hidden ? { title: cut || lead, under: row.hidden } : cut))
                     .h(20)
                     .line_height(LEAD_TALL)
                     .truncate()
@@ -130,8 +139,21 @@ function line(t, row, columns, table, room, clicks) {
                     .map((e) => taskWords(t, e, { needs: isLoud(row) }))
                     .child(lead),
                 )
-                .when(Boolean(row.where), (e) =>
-                  e.child(whoWords(t, div().flex_none().h(20).line_height(LEAD_TALL).text_size(LEAD)).child(row.where)),
+                .when(Boolean(where), (e) =>
+                  e.child(
+                    whoWords(
+                      t,
+                      div()
+                        .flex_none()
+                        .max_w(Math.max(0, Math.floor(own / 2)))
+                        .map(tipOn(t, `where-${row.id}`, cut || row.where, cut ? {} : { cut: LEAD }))
+                        .truncate()
+                        .text_ellipsis_middle()
+                        .h(20)
+                        .line_height(LEAD_TALL)
+                        .text_size(LEAD),
+                    ).child(where),
+                  ),
                 ),
             )
             .when(Boolean(under), (e) =>
@@ -143,7 +165,8 @@ function line(t, row, columns, table, room, clicks) {
                   .truncate()
                   .text_color(quiet)
                   .map(tipOn(t, `under-${row.id}`, whole(under, TEXT, own)))
-                  .child(under),
+                  .child(under)
+                  .map((words) => (columns.who ? words : marked(words))),
               ),
             ),
         ),
@@ -162,25 +185,27 @@ function line(t, row, columns, table, room, clicks) {
       e.child(
         div()
           .id(`now-${row.id}`)
-          .ml(AFTER_STEPS)
-          .flex_1()
-          .min_w(0)
           .truncate()
           .text_color(color)
           .map(tipOn(t, `now-${row.id}`, whole(who, TEXT, columns.who - AFTER_STEPS)))
-          .child(who),
+          .child(who)
+          .map(marked)
+          .ml(AFTER_STEPS)
+          .flex_1()
+          .min_w(0),
       ),
     );
 }
 
 // Agents, by their steps: every one, a session that only sits there too, or the page would seem to have lost it.
-export function steps(t, { crew, at, clicks, usual }) {
-  const rowOf = (agent) => {
-      const project = projectOf(agent),
-        place = placeOf(project, false, usual),
+export function steps(t, { crew, at, clicks, byProject, usual }) {
+  const rowOf = (agent, grouped) => {
+      const project = agentProject(agent),
+        place = !grouped && placeOf(project, false, usual),
+        hidden = !grouped && !place && leftOut(project, false, usual),
         { quiet, isTurned } = namesOf(agent.name, agent.address),
         where = [!isTurned && quiet, place].filter(Boolean).join(" ");
-      return { ...agent, id: agent.address, where, hidden: place ? "" : leftOut(project, false, usual) };
+      return { ...agent, id: agent.address, where, place, hidden };
     },
     table = at.main >= TABLE_AT,
     columns = table ? columnsOf(at.main) : { who: 0 };
@@ -203,10 +228,12 @@ export function steps(t, { crew, at, clicks, usual }) {
           .when(table, (el) => el.pt(8))
           .gap(at.short ? SECTION_SHORT : SECTION)
           .children(
-            inGroups(crew).map((group) =>
+            inGroups(crew, byProject).map((group) =>
               v_flex()
                 .child(groupHeading(t, group))
-                .children(group.agents.map((agent) => line(t, rowOf(agent), columns, table, at.main, clicks))),
+                .children(
+                  group.agents.map((agent) => line(t, rowOf(agent, group.name), columns, table, at.main, clicks)),
+                ),
             ),
           ),
       ),
@@ -243,7 +270,7 @@ function failed(t, row, clicks, cards) {
             .truncate()
             .text_size(LEAD)
             .line_height(LEAD_TALL)
-            .font_medium()
+            .map(textStyle.name)
             .text_color(t.foreground)
             .child(row.name),
         )
@@ -324,7 +351,7 @@ function looseIn(t, { all, groups, at, clicks, cards }) {
               .map(tipOn(t, `loose-name-${row.id}`, row.name, { cut: LEAD }))
               .text_size(LEAD)
               .line_height(LEAD_TALL)
-              .font_medium()
+              .map(textStyle.name)
               .text_color(t.foreground)
               .child(row.name),
           )

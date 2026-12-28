@@ -7,7 +7,19 @@ import { home, machines, settings } from "herdr";
 import { figures, figuresPx } from "./shared/figures.js";
 import { CELL, PANE_STRIP } from "./shared/folded.js";
 import { railWidth } from "./sidebar.js";
-import { TEXT, ROW, ICON, RAIL_W, FLOAT_CLEAR, FLOAT_ENDS, WORDS_TALL, lookOf, nested, raised } from "./shared/look.js";
+import {
+  TEXT,
+  ROW,
+  ICON,
+  RAIL_W,
+  FLOAT_CLEAR,
+  FLOAT_ENDS,
+  WORDS_TALL,
+  lookOf,
+  nested,
+  raised,
+  textStyle,
+} from "./shared/look.js";
 import { windowRoom } from "./shared/place.js";
 import { textPx } from "./shared/lines.js";
 import { nameRed, nameWeight } from "./shared/names.js";
@@ -249,7 +261,7 @@ export function heading(
     .items_center()
     .rounded(lookOf(t).corner)
     .line_height(WORDS_TALL)
-    .font_medium()
+    .map(textStyle.detail)
     .text_color(t.dim)
     .when(Boolean(onClick), (el) =>
       el
@@ -283,7 +295,7 @@ export function heading(
           .children([lead ?? (icon && svg(icon).size(ICON).flex_none().text_color(label))].filter(Boolean)),
       ),
     )
-    .child(div().min_w(0).truncate().text_color(label).child(title))
+    .child(div().min_w(0).truncate().map(textStyle.section).text_color(label).child(title))
     .when(dot, (el) => el.child(needsDot(t)))
     .when(count > 0, (el) => el.child(div().flex_none().text_color(color).child(figures(count, TEXT))))
     .when(Boolean(extra), (el) => el.child(extra))
@@ -292,7 +304,7 @@ export function heading(
     .children([...end, says].filter(Boolean));
 }
 // What's left of a heading's row in a sidebar this wide, after its name, its count and `more`: for what it says while it's folded
-// (shared/folded-says.js), which gives way before the name is cut. The name is medium, which runs a little wider than it measures.
+// (shared/folded-says.js), which gives way before the name is cut. Semibold words run a little wider than they measure.
 export const headRoom = (width, title, count = 0, more = 0) =>
   width -
   SIDES_PX -
@@ -344,7 +356,7 @@ export function dayHeading(
         .items_center()
         .rounded(lookOf(t).corner)
         .cursor_pointer()
-        .font_normal()
+        .map(textStyle.detail)
         .text_color(t.muted)
         .when(Boolean(all), (el) =>
           el
@@ -365,10 +377,10 @@ export function dayHeading(
     onClick,
     copy,
     icon,
-    extra: said && div().font_normal().child(said),
+    extra: said && div().map(textStyle.detail).child(said),
     end: closed
       ? tail && figuresPx(tail, TEXT) <= room
-        ? [div().id(`${id}-tail`).flex_none().font_normal().child(figures(tail, TEXT))]
+        ? [div().id(`${id}-tail`).flex_none().map(textStyle.detail).child(figures(tail, TEXT))]
         : []
       : said || !count || textPx(SEE_ALL, TEXT) <= room
         ? [seeAll()]

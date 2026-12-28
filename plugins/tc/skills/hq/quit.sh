@@ -32,6 +32,7 @@
 #
 # --rename types /rename the same careful way, and never ends anything. It prints
 # "renamed" once Claude Code lists the new name, else "typed" or "stayed" with 3.
+# Both print "moved", with 3, when a message starts a turn before Enter.
 #
 # --unlist takes a session that was killed or crashed off the claude.ai list: it
 # resumes it, which connects it to the same entry there, and quits it on /exit.
@@ -84,9 +85,24 @@ if [ "$1" = --unlist ]; then
   [ "$live" = false ] || end "not unlisted: it still runs, or Claude Code didn't say"
   # From this repo, whose folder is trusted; the session's own may be gone.
   folder="$(cd "$here/../../../.." && { pwd -W 2>/dev/null || pwd; })"
+  # On the account it was on, not HQ's. Both keep their conversations in one place
+  # (docs/accounts.md), and each notes there which account it's on, the last one last.
+  org=$(cat "$HOME"/.claude/projects/*/"$id".jsonl 2>/dev/null | grep '"type":"credential_org"' | tail -1 | jq -r '.attachment.organizationUuid // empty' 2>/dev/null | tr -d '\r')
+  unset CLAUDE_CONFIG_DIR
+  if [ -n "$org" ] && [ "$org" = "$(jq -r '.oauthAccount.organizationUuid // empty' "$HOME/.claude2/.claude.json" 2>/dev/null | tr -d '\r')" ]; then
+    export CLAUDE_CONFIG_DIR="$HOME/.claude2"
+    [ -z "$WINDIR" ] || CLAUDE_CONFIG_DIR=$(cygpath -w "$CLAUDE_CONFIG_DIR")
+  fi
+  # hc run alone drops the account, as run-as.mjs says.
+  hc_run() {
+    if [ -z "$CLAUDE_CONFIG_DIR" ]; then hc run "$@"; return; fi
+    local script="$here/run-as.mjs"
+    [ -z "$WINDIR" ] || script=$(cygpath -m "$script")
+    node "$script" "$@"
+  }
   name=$(cat "$HOME"/.claude/projects/*/"$id".jsonl 2>/dev/null | grep '^{"type":"agent-name"' | tail -1 | jq -r '.agentName // empty' 2>/dev/null | tr -d '\r')
   name=${name#ended-}
-  address=$(hc run --bg --json --no-parent --no-notify --cwd "$folder" claude --resume "$id" --name "ended-${name:-${id%%-*}}" --tools "" --strict-mcp-config --no-chrome --settings '{"autoContinueAtUsageLimit":false}' 2>/dev/null </dev/null | jq -r '.address // empty' 2>/dev/null | tr -d '\r')
+  address=$(hc_run --bg --json --no-parent --no-notify --cwd "$folder" claude --resume "$id" --name "ended-${name:-${id%%-*}}" --tools "" --strict-mcp-config --no-chrome --settings '{"autoContinueAtUsageLimit":false}' 2>/dev/null </dev/null | jq -r '.address // empty' 2>/dev/null | tr -d '\r')
   [ -n "$address" ] || end "not unlisted: hc didn't start it"
   # Quitting before it has connected would leave the entry.
   tries=60 how=""
@@ -146,31 +162,39 @@ read_it() {
   exit 3
 }
 
+# Its turn, and whether it's at work on one.
+turn_now() { hc get "$address" --json 2>/dev/null | jq -r '"\(.turn) \(.status.state | if . == "idle" or . == "done" then "rests" else . end)"' 2>/dev/null | tr -d '\r'; }
+
 has_input() { [ "$app" = claude-code ] || [ "$app" = opencode ]; }
 
 # Reads the words waiting in such a session's input into $words, as the
 # sidebar does. Fails when no input shows.
 read_words() {
-  local paint watch size part last="" status LC_ALL=C
+  local paint watch size part last="" status=1 LC_ALL=C
   words=""
   paint=$(mktemp) || return 1
   hc attach --observe "$address" >"$paint" 2>/dev/null </dev/null &
   watch=$!
-  # It paints at once and then watches on, so it's stopped once nothing more
-  # comes, or after five seconds. One that ended by itself had nothing to show.
-  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do
+  # It paints the whole screen at once and then watches on. A screen that
+  # animates never stops, so the first picture with the input in it will do
+  # (2026-12-27: waiting for the paint to stop took 7 seconds a look). One with
+  # none is looked at until nothing more comes, or for about five seconds.
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
     sleep 0.2
+    # One that ended by itself has nothing more to show.
+    kill -0 "$watch" 2>/dev/null || watch=""
     size=0
     # A zero byte would end a read early.
     while IFS= read -r -d '' part || [ -n "$part" ]; do size=$((size + ${#part} + 1)); done <"$paint"
-    [ "$size" -gt 0 ] && [ "$size" = "$last" ] && break
+    if [ "$size" -gt 0 ]; then
+      words=$(node "$here/../../../../herdr-app/mods/tc-side/finish.mjs" typed <"$paint" 2>/dev/null)
+      status=$?
+      [ "$status" != 0 ] && [ "$size" != "$last" ] || break
+    fi
+    [ -n "$watch" ] || break
     last=$size
-    kill -0 "$watch" 2>/dev/null || break
   done
-  kill "$watch" 2>/dev/null
-  wait "$watch" 2>/dev/null
-  words=$(node "$here/../../../../herdr-app/mods/tc-side/finish.mjs" typed <"$paint" 2>/dev/null)
-  status=$?
+  [ -z "$watch" ] || { kill "$watch" 2>/dev/null; wait "$watch" 2>/dev/null; }
   rm -f "$paint"
   return "$status"
 }
@@ -197,6 +221,7 @@ kill_it() {
   exit 0
 }
 
+[ -z "$pid" ] || began=$(turn_now)
 read_it
 if [ -n "$look" ]; then
   ! has_input || { read_words && [ -z "$words" ]; } || leave_typed
@@ -221,7 +246,7 @@ done
 MSYS_NO_PATHCONV=1 hc keys "$address" $keys >/dev/null 2>&1 || kill_it
 # Enter sends whatever is in the box, so it's read once more, a few times over
 # since the command is drawn a moment after it's typed.
-for _ in 1 2 3; do
+for _ in 1 2 3 4 5 6 7 8; do
   read_words
   case "$command" in "$words") break ;; "$words"*) ;; *) break ;; esac
 done
@@ -232,6 +257,15 @@ if [ "$words" != "$command" ]; then
   [ -z "$mine" ] || hc keys "$address" $back >/dev/null 2>&1
   [ -z "$words" ] && [ -z "$turn" ] && kill_it
   leave_typed
+fi
+# A message that came in meanwhile has HQ at work again, on what no handoff note has yet.
+if [ -n "$pid" ] && [ "$(turn_now)" != "$began" ]; then
+  # Someone may have typed on, and then the box is theirs.
+  read_words
+  [ "$words" = "$command" ] || leave_typed
+  hc keys "$address" $back >/dev/null 2>&1
+  echo moved
+  exit 3
 fi
 hc keys "$address" enter >/dev/null 2>&1 || kill_it
 

@@ -7,7 +7,7 @@ import { figures, figuresPx } from "./figures.js";
 import { thousands } from "./format.js";
 import { textPx } from "./lines.js";
 import { NEXT, isStill } from "./motion.js";
-import { WORDS_TALL, FLOAT_PAD, ROW, TEXT, lookOf, nested, raised } from "./look.js";
+import { WORDS_TALL, FLOAT_PAD, ROW, TEXT, lookOf, nested, raised, textStyle } from "./look.js";
 import { tipRoom } from "./tip.js";
 
 // How far it is over the page's end, and how tall it is with one row in it.
@@ -47,7 +47,7 @@ export const floatSteps = (t, words, slot, back, next, ends = null, start = fals
         .px(FLOAT_WORDS)
         .when(!start, (e) => e.justify_center())
         .whitespace_nowrap()
-        .font_medium()
+        .map(textStyle.button)
         .text_color(t.foreground),
     )
     .children(ends ? [floatRule(t), ends] : []);

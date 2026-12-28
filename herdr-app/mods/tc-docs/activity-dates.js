@@ -10,7 +10,7 @@ import { ACTIVITY_DIR, dayIn, dayOf } from "./shared/activity.js";
 import { iconButton, textButton } from "./shared/buttons.js";
 import { daysAgo, longDay } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
-import { FLOAT_ENDS, FLOAT_PAD, ICON, ROW, TEXT, lookOf, mix, nested } from "./shared/look.js";
+import { FLOAT_ENDS, FLOAT_PAD, ICON, ROW, TEXT, lookOf, mix, nested, textStyle } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
 import { lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
@@ -202,7 +202,7 @@ export class Dates extends Menu {
           .justify_between()
           .items_center()
           .child(step("before", "arrow-left", dayOf(this.start) > first, -1))
-          .child(div().font_medium().child(monthWords(this.start)))
+          .child(div().map(textStyle.label).child(monthWords(this.start)))
           .child(step("after", "arrow-right", this.start < monthStart(now), 1)),
       )
       .child(
@@ -228,7 +228,7 @@ export class Dates extends Menu {
         .justify_center()
         .rounded(cornerIn(t)),
       number = String(new Date(at).getDate()),
-      edged = (el) => (isShown ? el.border_1().border_color(t.foreground).font_semibold() : el);
+      edged = (el) => (isShown ? el.border_1().border_color(t.foreground).map(textStyle.emphasis) : el);
     if (!this.has(one))
       return face
         .text_color(mix(t.popover, t.dim, 0.5))
@@ -238,7 +238,7 @@ export class Dates extends Menu {
       .cursor_pointer()
       .when(strong > 0, (el) => el.bg(mix(t.popover, t.finished, TINTS[strong])))
       .map(edged)
-      .when(isToday, (el) => el.bg(t.foreground).text_color(t.background).font_semibold())
+      .when(isToday, (el) => el.bg(t.foreground).text_color(t.background).map(textStyle.emphasis))
       .map(lights(t, id, { radius: cornerIn(t), color: t.hover, press: t.selected }))
       .map(tipOn(t, id, over.days.says?.(day) ?? null))
       .on_click((_e, cx) => {

@@ -35,9 +35,10 @@ const pick = (id, more = {}) => ({
 // Looks at these picks as time goes on, `see({ ... })` with what holds at that moment. Gives what each line says of its work, by id.
 function look(answers) {
   let kept = { from: AT - MIN, its: {} };
-  return (after, { asks = [], run = null, place = "home", seen = false, pointed = false, read = [] } = {}) => {
+  return (after, { asks = [], named, run = null, place = "home", seen = false, pointed = false, read = [] } = {}) => {
     const said = picksNow(answers, kept, {
       asks,
+      named,
       runOf: () => run,
       place,
       inSight: () => seen,
@@ -82,6 +83,7 @@ test("a pick that only settles something goes once you're somewhere else, ten se
   assert.deepEqual(see(S), { 41: "none" });
   assert.deepEqual(see(4 * S, { place: "chat" }), { 41: "none" });
   assert.deepEqual(see(11 * S), {}, "back again counts too");
+  assert.deepEqual(see(MIN, { asks: [ask("next", { at: AT + MIN })] }), {}, "it never had work to finish");
   const stays = look([pick(41, { by: "hq" })]);
   stays(S);
   assert.deepEqual(stays(HOUR), { 41: "none" }, "you're still where you picked it");
@@ -309,6 +311,38 @@ const afterPushes = (id, ...pushes) => {
     now: AT + HOUR,
   }).state;
 };
+
+test("a request marked next after a push keeps the pick open until a later push", () => {
+  const one = pick("456", { pick: "a", by: "hq" }),
+    asks = [ask("next", { questions: ["456"], at: AT + 2 * MIN })],
+    state = (...lines) => standsAt(one, { asks, named: namedIn(lines), now: AT + HOUR }).state;
+  for (const more of ["the rest of 456a comes next", "First part of 456a"]) {
+    const partial = pushed(AT + MIN, more);
+    assert.equal(state(partial), "sent");
+    assert.equal(state(partial, pushed(AT + 3 * MIN, "Finished 456a")), "done");
+  }
+});
+
+for (const seconds of [10, 21]) {
+  test(`a pick seen for ${seconds}s after a partial push gets its full time again after the last push`, () => {
+    const see = look([pick(456, { pick: "a", by: "hq" })]),
+      partial = pushed(AT + MIN, "First part of 456a"),
+      named = namedIn([partial]),
+      next = (at) => [ask("next", { questions: ["456"], at: AT + at })],
+      asks = next(2 * MIN),
+      last = namedIn([partial, pushed(AT + 3 * MIN, "Finished 456a")]);
+    assert.deepEqual(see(MIN, { named, seen: true, pointed: true }), { 456: "done" });
+    assert.deepEqual(see(MIN + seconds * S, { named }), seconds > 20 ? {} : { 456: "done" });
+    if (seconds > 20) assert.deepEqual(see(MIN + 22 * S, { named, asks: next(MIN) }), {}, "no newer request");
+    assert.deepEqual(see(2 * MIN, { named, asks }), { 456: "sent" });
+    const finished = { named: last, asks, place: "chat", seen: true };
+    assert.deepEqual(see(3 * MIN, finished), { 456: "done" });
+    assert.deepEqual(see(4 * MIN, { ...finished, pointed: true }), { 456: "done" });
+    assert.deepEqual(see(4 * MIN + 19 * S, finished), { 456: "done" });
+    assert.deepEqual(see(4 * MIN + 20 * S, finished), {});
+    assert.deepEqual(see(4 * MIN + 21 * S, finished), {}, "the same request can't bring it back twice");
+  });
+}
 
 test("a GitHub pass alone doesn't finish a pick whose deployment failed", () => {
   const run = "https://github.com/me/app/actions/runs/7",

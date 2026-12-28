@@ -25,7 +25,9 @@ Collect the evidence with commands, never by reading a transcript whole. Claude 
 9. **Words the dictation tool got wrong**, on a machine that has one, when anything was dictated that day. Read the day's dictated messages in the tool's own history and add each misheard word to its word list, with the spelling it came out as. Add one that came out wrong twice in the past week, or that the user pointed out, and only when it's clear what they meant. When the misheard spelling is an ordinary word they also say, leave it out and name it in the doc, since adding it would rewrite the ordinary word too. With Hex, that's `hex history --since <day> --limit 10000 --json`, `hex vocabulary list`, and `hex vocabulary add`; try each new word with `hex transcribe` on a clip made by macOS `say -o`, beside an ordinary sentence, and take out one that does nothing or rewrites the sentence.
 10. **The Herdr window, pressed at random**, on a Windows PC with the dotfiles checkout, when a panel changed that day: `node <the dotfiles checkout>/herdr-app/presses.mjs`, then `node <the dotfiles checkout>/herdr-app/stress.mjs --installs`, in the background, about four minutes together. The short run before each push misses what only many presses find, and nothing before a push looks at what an install leaves in memory. An error either one finds is a red flag, with the seed it prints.
 
-Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1-600`, or a short script. Hand anything that would print more than a few dozen lines to the `lookup` agent with the exact question and file, and take back its answer, not the text. OpenCode sessions aren't covered yet; say so when the day had any.
+Drill into a Claude Code pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1-600`, or a short script. Hand anything that would print more than a few dozen lines to the `lookup` agent with the exact question and file, and take back its answer, not the text.
+
+For OpenCode, `day.mjs` uses a read-only snapshot of `opencode.db`. A message pointer is `session_id:seq` in `session_message`, a tool pointer `session_id:time_created/ordinal` in `session_part`. Check only the rows needed, keeping private text, commands and credentials out of the output. Say when the digest couldn't read the database.
 
 ## Judge
 
@@ -190,7 +192,7 @@ A quiet day takes one or two sentences and no highlights. The command refuses wh
 
 ## Close
 
-End with a short close for HQ: the doc's path, the day's theme, then the picks as one line each with their number, route, and few words, `cut` ones first and `dispatch` next, how many outdated notes the doc lists for HQ to correct, and what you couldn't read (OpenCode sessions, a transcript too big). End with the `Checks:` line the global rules ask for; this skill runs no tests, so it names what you read and what you skipped.
+End with a short close for HQ: the doc's path, the day's theme, then the picks as one line each with their number, route, and few words, `cut` ones first and `dispatch` next, how many outdated notes the doc lists for HQ to correct, and what you couldn't read. End with the `Checks:` line the global rules ask for; this skill runs no tests, so it names what you read and what you skipped.
 
 ## Look back
 

@@ -4,7 +4,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { codeFont, codeWordsPx } from "./code-font.js";
 import { textPx } from "./lines.js";
-import { TEXT, lookOf } from "./look.js";
+import { TEXT, lookOf, typeSize } from "./look.js";
 import { pretty } from "./pretty.js";
 import { tipOn } from "./tip.js";
 
@@ -21,7 +21,7 @@ export function pasted(t, name, words, { tall }) {
     .rounded(lookOf(t).corner)
     .bg(t.selected)
     .map(codeFont())
-    .text_size(TEXT - 1)
+    .text_size(typeSize.small)
     .children(
       lines.slice(0, more === 1 ? PASTED_MOST + 1 : PASTED_MOST).map((line, i) =>
         div()

@@ -117,6 +117,6 @@ test("the report marks what's past its line, says whether each cut held, and nam
     /200 then, too early to tell/,
     "the day it was made is mostly from before it",
   );
-  assert.match(says, /^No cut in 14 days, .*: (?!.*\b(?:tests|waiting)\b).*unread-docs/m);
+  assert.match(says, /^No cut in 14 days, .*: (?!.*\b(?:tests|waiting)\b).*clean-reviews/m);
   assert.doesNotMatch(report("2026-12-22", got, [start]), /No cut in/);
 });

@@ -60,7 +60,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { focused, machines, hc, run, setAgentOrder, window } from "herdr";
+import { focused, machines, hc, run, setAgentOrder, settings, window } from "herdr";
 import { unheard } from "./shared/lists.js";
 import { inDraw, isDrawing, onceADraw, read, shared, spaces, terminals, write } from "./shared/one-read.js";
 import { whoWords } from "./shared/names.js";
@@ -90,13 +90,13 @@ import {
   iconFirst,
 } from "./parts.js";
 import { foldedSays } from "./shared/folded-says.js";
-import { ownTitle } from "./shared/titles.js";
+import { fallbackName, ownTitle } from "./shared/titles.js";
 import { codeWords } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leaveWords } from "./shared/leave.js";
 import { textPx } from "./shared/lines.js";
 import { Finishes, bead } from "./shared/finish.js";
-import { TEXT, ICON, lookOf, nested, shortCorner } from "./shared/look.js";
+import { TEXT, ICON, lookOf, nested, shortCorner, textStyle } from "./shared/look.js";
 import { isMany, placeOf as placeSaid, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
 import { openChange } from "./shared/open-changes.js";
@@ -319,7 +319,11 @@ function labelsFor(list, ownName) {
     labels.set(a.address, { agent: a, detail, tab, key });
   }
   for (const entry of labels.values()) {
-    if (entry.detail === null && seen.get(entry.key) > 1) entry.detail = tabNumber(entry.agent);
+    if (entry.detail === null && seen.get(entry.key) > 1) {
+      const number = tabNumber(entry.agent);
+      if (number) entry.detail = entry.agent.program?.agent ? `${fallbackName(entry.agent.program)} ${number}` : number;
+    }
+    entry.name = entry.detail || fallbackName(entry.agent.program) || entry.agent.tab_name;
   }
   return labels;
 }
@@ -357,7 +361,8 @@ const RUNS = new Set(["running", "checking", "failed", "stopped"]);
 
 const open = (a) => (a.pane ? run("pane.focus", { pane: a.pane }) : openSession(a.address));
 
-const helperName = (k) => k.name || k.template || k.program?.name || k.address;
+const helperName = (k) =>
+  k.name || k.template || (k.program?.agent && nameOf(k)) || fallbackName(k.program) || k.address;
 
 // Its state's mark (shared/work-states.js), in a slot as wide for all of them. Idle draws nothing in it, so the
 // name doesn't move when it changes.
@@ -435,6 +440,12 @@ export function agentCount(list, all) {
 }
 
 const byAddress = (all) => new Map(all.map((k) => [k.address, k]));
+// A saved chat question can outlive its session. A new one at that address hasn't had a turn to ask it in.
+const askedNow = (byAddr) =>
+  Object.fromEntries(
+    Object.entries(toldKept(YOURS) ?? {}).filter(([address, ask]) => !ask.turn || byAddr.get(address)?.turn !== 0),
+  );
+
 // The addresses of the agents that need you, helpers included: one for each Needs you mark. A helper
 // that needs you is never folded away, so each of these shows its mark. One that waits on you with no question or doc of
 // its own, like one that ended its turn by asking in its chat (`alone` in YOURS), is one of them, since nothing else in the Inbox would say so.
@@ -456,8 +467,8 @@ export const spacesNeeding = (list, all) =>
 // Every listed agent and helper with its status as its row draws it, so one that only has a command running is at rest, and
 // what it has for you there.
 function statusesOf(list, all) {
-  const asked = toldKept(YOURS),
-    byAddr = byAddress(all),
+  const byAddr = byAddress(all),
+    asked = askedNow(byAddr),
     spaceOf = new Map(list.map(({ address, space }) => [address, space]));
   return [
     ...list.map(({ address, status, space }) => ({
@@ -823,7 +834,8 @@ export class AgentList {
       px = Math.ceil(textPx(title, TEXT)),
       free = room - taken - Math.min(NAME_LEAST_PX, px),
       machinePx = machine ? Math.min(Math.ceil(textPx(machine, TEXT)), Math.round(this.width / 5)) + GAP : 0,
-      far = Boolean(machine) && machinePx <= free;
+      // Keep the machine on the same line when the steps arrive beside a longer name.
+      far = Boolean(machine) && machinePx + this.stepsPx() - endPx(steps, this.stepsPx()) <= free;
     const left = free - (far ? machinePx : 0) - Math.max(0, px - NAME_LEAST_PX),
       near = Boolean(project) && NAME_GAP + textPx(project, TEXT) <= left,
       names = Boolean(who) && NAME_GAP + textPx(near ? `${who} ${project}` : who, TEXT) <= left;
@@ -877,7 +889,9 @@ export class AgentList {
         : (own.length || task ? (isWrong ? [task, ...own, machine] : [task, machine, ...own]) : [])
             .filter(Boolean)
             .join(" · ") || null,
-      model = !says && !place.length && status !== "blocked" ? modelLine(k) : null;
+      // The program alone belongs on the card. Show it here only with a model or effort.
+      model =
+        !says && !place.length && status !== "blocked" && (k?.labels?.model || k?.labels?.effort) ? modelLine(k) : null;
     const beside =
       end && (room >= BESIDE_PX || !isWrong || !says || textPx(says, TEXT) <= room - end.px - GAP) ? end.el : null;
     if (!quiet && !says && !model && !place.length && !beside) return null;
@@ -903,7 +917,7 @@ export class AgentList {
                     .id("hq-leave")
                     .min_w(0)
                     .gap(LEAVE_GAP)
-                    .child(div().flex_none().font_medium().text_color(t.foreground).child(can.lead))
+                    .child(div().flex_none().map(textStyle.label).text_color(t.foreground).child(can.lead))
                     .child(div().min_w(0).truncate().child(can.rest)),
                 ]
               : [
@@ -994,7 +1008,7 @@ export class AgentList {
     return new CardParts({
       top: h_flex()
         .gap(6)
-        .child(div().font_semibold().child(label))
+        .child(div().map(textStyle.title).child(label))
         .when(!whole, (el) =>
           el.child(div().text_color(t.dim).child(figures(everyone.length, TEXT))).child(div().flex_1()),
         )
@@ -1071,6 +1085,17 @@ export class AgentList {
       .map(lights(t, SHIPPED, { radius: nested(lookOf(t).corner, PRESS_X) }))
       .hover((s) => s.text_color(t.foreground))
       .on_click((_e, cx) => this.openShipped(cx))
+      .role("button")
+      .tab_index(0)
+      .focus((s) => s.bg(t.selected))
+      .on_key_down((e, cx) => {
+        if (e.is_held) return;
+        if (e.key === "enter" || e.key === "space") return this.openShipped(cx);
+        if (e.key === "down") this.cards.now(SHIPPED, cx);
+        else if (e.key === "escape" && this.cards.on === SHIPPED) this.cards.hide(cx);
+        else return;
+        cx.stop_propagation();
+      })
       .accessibility_label(`${shipped} shipped today`)
       .child(figures(shipped, TEXT))
       .child(stateMark(t, "shipped"));
@@ -1089,11 +1114,17 @@ export class AgentList {
   // The card on what shipped today, over `el`.
   shippedOver(t, id, el, how = {}) {
     const { cards, shipped } = this,
+      viewport = globalThis.window?.viewport_size?.().width,
+      width = viewport ? Math.min(SHIPPED_WIDTH, Math.floor(viewport / (settings().zoom ?? 1)) - 32) : SHIPPED_WIDTH,
       nth = cards.openingOf(id),
       kept = (name, value) => cards.asOpened(id, name, value);
     const content = () => {
-      const it = kept("shipped", shipped.opened(t, this.work.log, nth));
+      // Keep both the choices and the work of picking them to the opening draw.
+      const snapshot = kept("shipped", {}),
+        it = (snapshot.card ??= shipped.opened(t, this.work.log, nth, width));
       return shippedCard(t, it, {
+        width,
+        thumb: (picture) => shipped.copyOf(picture, t),
         drawn: shipped.copyOf(it.picture, t),
         pair: shipped.pairOf(it.sides, t),
         day: kept("day", this.day?.is ?? null),
@@ -1111,7 +1142,7 @@ export class AgentList {
         },
       });
     };
-    return cards.card(id, t, el, content, { beside: true, width: SHIPPED_WIDTH, ...how });
+    return cards.card(id, t, el, content, { beside: true, width, ...how });
   }
   // What today is beside the days before it, by the timer and never in a draw, since it goes through a week of the log. Again only once
   // something shipped, the log was read or it's another day.
@@ -1296,7 +1327,7 @@ export class AgentList {
       a.status === "idle" && this.unfinished(k),
     ]);
   }
-  row(t, a, { detail, tab }, members, now, byPriority, folded, forced, ring = true) {
+  row(t, a, { name, detail, tab }, members, now, byPriority, folded, forced, ring = true) {
     const toggle = (_e, cx) => {
       cx.stop_propagation();
       saveHelperChoices({ ...helperChoices(), [a.address]: !folded });
@@ -1315,8 +1346,11 @@ export class AgentList {
       );
     const full = byPriority || a.pinned || lead;
     const k = this.byAddr.get(a.address);
-    const name = detail || a.program?.name || a.tab_name,
-      { lead: title, quiet, isTurned } = detail ? namesOf(name, a.address) : { lead: name, quiet: whoIs(a.address) };
+    const {
+      lead: title,
+      quiet,
+      isTurned,
+    } = detail ? namesOf(name, a.address) : { lead: name, quiet: whoIs(a.address) };
     // Without a space header above (priority, pinned), the space goes on the second
     // line, after a named tab so a narrow sidebar cuts the space first.
     // One in the project most of them share has neither that nor its space, so its words get the room.
@@ -1526,8 +1560,8 @@ export class AgentList {
   }
   lookOver(all) {
     this.redone = beingRedone();
-    this.yours = toldKept(YOURS) ?? {};
     this.looked = byAddress(all);
+    this.yours = askedNow(this.looked);
     const found = listedAgents(all);
     this.work?.look(everyAddress(found, all));
     const list = found.map((agent) => {
@@ -1591,7 +1625,7 @@ export class AgentList {
         address: a.address,
         status: a.status,
         group: groups.get(a.address),
-        name: titles.get(a.address).detail || a.program?.name || a.tab_name,
+        name: titles.get(a.address).name,
       }));
     const under = helpers ? [...now.helpers.values()].flat() : this.hqs(now);
     const hqs = under.map(({ terminal: k, status }) => ({
@@ -1716,7 +1750,7 @@ export class AgentList {
       [
         ...all.map((a) => ({
           ...a,
-          name: this.isHq(a) ? "HQ" : titles.get(a.address).detail || a.program?.name || a.tab_name,
+          name: this.isHq(a) ? "HQ" : titles.get(a.address).name,
         })),
         ...kids.map(({ terminal: k, status }) => ({ ...k, status, name: helperName(k) })),
       ],
@@ -1901,10 +1935,10 @@ export class AgentList {
     const titles = labelsFor(idle, (a) => this.ownName(a));
     this.finished.look(
       this.persist ? cx : null,
-      idle.map(({ address, tab, tab_name, program }) => ({
+      idle.map(({ address, tab, program }) => ({
         address,
         tab,
-        name: titles.get(address).detail || program?.name || tab_name,
+        name: titles.get(address).name,
         program,
         helpers: helpers.get(address).length,
       })),
@@ -2156,7 +2190,7 @@ export class AgentList {
                     address: a.address,
                     program: a.program,
                     status,
-                    name: titles.get(a.address).detail || a.program?.name || a.tab_name,
+                    name: titles.get(a.address).name,
                   }
                 : { k, address: k.address, program: k.program, status, name: helperName(k) },
             )
@@ -2211,6 +2245,7 @@ export class AgentList {
           : null;
       const header = h_flex()
         .id(`agent-section-${id}`)
+        .map(textStyle.detail)
         .h(GROUP_H)
         .px(8)
         .gap(6)
@@ -2222,7 +2257,7 @@ export class AgentList {
         .child(all ? noArrow() : headArrow(t, `agent-section-arrow-${id}`, open))
         .child(
           div()
-            .font_medium()
+            .map(textStyle.section)
             .truncate()
             .text_color(state ? headColor(t, state) : t.dim)
             .child(label),

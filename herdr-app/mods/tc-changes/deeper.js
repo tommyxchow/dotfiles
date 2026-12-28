@@ -11,7 +11,7 @@ import { READ, blameArgs, byLine, parseBlame, titleOf, whyOf } from "./shared/bl
 import { hung, switcher, switchPx, textButton } from "./shared/buttons.js";
 import { codeWords } from "./shared/code-font.js";
 import { count, thousands } from "./shared/format.js";
-import { TEXT, UI_FONT, WORDS_TALL, lookOf } from "./shared/look.js";
+import { TEXT, UI_FONT, WORDS_TALL, lookOf, textStyle } from "./shared/look.js";
 import { gapArrow, lights } from "./shared/motion.js";
 import { textPx } from "./shared/lines.js";
 import { bar } from "./shared/skeleton.js";
@@ -217,7 +217,7 @@ export class Deeper {
     const { who } = this.now;
     const said = (title, under, why) =>
       v_flex()
-        .child(div().font_semibold().child(title))
+        .child(div().map(textStyle.title).child(title))
         .children(under ? [div().text_color(t.muted).child(under)] : [])
         .children(why ? [div().pt(4).text_color(t.muted).child(why)] : []);
     if (who === undefined)

@@ -9,13 +9,13 @@ import { field } from "./shared/field.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, thousands } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
-import { ICON, ROW, TEXT, WORDS_TALL, lookOf } from "./shared/look.js";
+import { ICON, ROW, TEXT, WORDS_TALL, lookOf, typeSize, textStyle } from "./shared/look.js";
 import { foldArrow, lights } from "./shared/motion.js";
 import { pathTip } from "./shared/tip-face.js";
 import { tipOn } from "./shared/tip.js";
 import { SOURCES, isBig, restWords, toRead } from "./focus.js";
 
-const HEAD = 18, // The size of the page's section heads.
+const HEAD = typeSize.subheading, // The size of the page's section heads.
   LINE = 32; // A row of its lists.
 const MODES = [
   { id: "focus", label: "Focus" },
@@ -84,7 +84,7 @@ function head(reader, item, t, column) {
         .min_h(ROW)
         .gap(10)
         .items_center()
-        .child(div().min_w(0).truncate().text_size(HEAD).font_semibold().child(label))
+        .child(div().min_w(0).truncate().text_size(HEAD).map(textStyle.section).child(label))
         .when(roomy, (e) => e.child(totals(t, sum)))
         .child(div().flex_1())
         .child(modeSwitch(reader, t)),
@@ -214,7 +214,7 @@ function heading({ label, note, picks, isQuiet, key }, reader, t, column) {
           div()
             .min_w(0)
             .truncate()
-            .font_semibold()
+            .map(textStyle.emphasis)
             .text_color(t.muted) // The files under it are what to look at.
             .child(label),
         )
@@ -267,7 +267,7 @@ function row(reader, { key, file, why: said, isQuiet, stacked }, t, column) {
                 .truncate()
                 .text_ellipsis_middle()
                 .text_color(isQuiet ? t.muted : t.foreground)
-                .when(!isQuiet, (e) => e.font_medium())
+                .when(!isQuiet, textStyle.label)
                 .child(name),
             )
             .child(
@@ -295,7 +295,7 @@ function packaged({ name, version, was }, t, column) {
     .items_center()
     .text_size(TEXT)
     .line_height(WORDS_TALL)
-    .child(div().min_w(0).truncate().font_medium().child(name))
+    .child(div().min_w(0).truncate().map(textStyle.name).child(name))
     .child(div().flex_none().text_color(t.muted).child(says));
 }
 

@@ -92,7 +92,9 @@ export function standsAt(
   const ask = askFor(one, asks, isOn),
     isBusy = ask ? ask.stands === "working" && Boolean(isOn?.(ask)) : Boolean(run?.atWork) && !isHq(one.by);
   // It went out, also where nobody marked its request. A session that's still on it wins, since some go out in steps.
-  if (!isBusy && one.pick && named.get(`${one.id}${one.pick}`.toLowerCase()) > one.at)
+  // Marking the request next after a push says there's still work left.
+  const since = ask?.stands === "next" ? Math.max(one.at, ask.at) : one.at;
+  if (!isBusy && one.pick && named.get(`${one.id}${one.pick}`.toLowerCase()) > since)
     return { state: "done", says: "", by: ask?.by ?? one.by };
   if (ask) {
     const said = ask.at >= one.at ? (sentences(ask.more ?? "")[0] ?? "") : "";
@@ -144,13 +146,18 @@ export function picksNow(
     if (one.at < from || now - one.at > DAY) continue;
     const old = was[one.row]?.at === one.at ? was[one.row] : { at: one.at, place };
     if (old.gone) {
-      its[one.row] = old;
-      continue;
+      // A push may have finished only part of it. A busy session alone doesn't bring a pick back.
+      const ask = old.done && askFor(one, asks);
+      if (ask?.stands !== "next" || ask.at <= old.done) {
+        its[one.row] = old;
+        continue;
+      }
     }
     const at = standsAt(one, { asks, run: runOf(one), kept: old, isOn: (ask) => runs(ask, one), named, now }),
       next = { ...old };
-    if (at.state === "working") {
-      next.worked = true;
+    if (at.state === "working") next.worked = true;
+    if (old.gone || at.state === "working" || at.state === "sent") {
+      delete next.gone;
       delete next.done;
       delete next.seen;
       delete next.then;

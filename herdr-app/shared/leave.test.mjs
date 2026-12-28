@@ -26,6 +26,18 @@ const can = (all = team(), said = {}, marks = {}) =>
 
 test("you can go while HQ listens for exactly the sessions at work", () => {
   assert.deepEqual(can(), { go: true, names: ["Nav", "Menu"], sleeps: true });
+  const other = team();
+  other[0].labels["tc.account"] = "claude2";
+  other[1].labels.limits = `5h:100:${S + 900}`;
+  assert.equal(can(other), null, "a busy session on the other account can still be cut off");
+  const resting = agent("resting", {
+    status: "idle",
+    turn: 1,
+    labels: { limits: other[1].labels.limits, "herdr.seen": "1" },
+  });
+  assert.equal(can([other[0], ...team().slice(1), resting])?.go, true, "the other account's resting session can wait");
+  other[1].labels["tc.account"] = "claude2";
+  assert.equal(can(other), null);
   const shells = hq({
     status: "working",
     report: { app: "claude-code", state: "done" },

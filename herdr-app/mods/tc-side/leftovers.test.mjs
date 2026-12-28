@@ -49,6 +49,7 @@ const find = (programs, { live = LIVE, ...more } = {}) =>
     home: "C:/Users/sam",
     appHome: "C:/Users/sam/.config/herdr-app",
     config: "C:/Users/sam/.claude",
+    claudes: [],
     isTest: () => true,
     real: (path) => path,
     ...more,
@@ -172,6 +173,24 @@ test("OpenCode says only which terminal it was in, and nothing at all while any 
 test("asked from a test window it lists nothing, since the person's own terminals aren't known there", () => {
   assert.deepEqual(pids([program(10)], { own: "try-10-1" }), []);
   assert.deepEqual(pids([program(10)], { own: "other" }), [], "nor in another Herdr than the one it was started in");
+});
+
+test("both accounts can leave programs behind and a live session on either protects them", () => {
+  const home = tempFolder("accounts-"),
+    config = join(home, ".claude"),
+    second = join(home, ".claude2"),
+    one = program(10, { marks: { ...MARKS, CLAUDE_CONFIG_DIR: second } }),
+    up = program(700, { name: "claude", marks: {} });
+  for (const dir of [config, second]) mkdirSync(join(dir, "sessions"), { recursive: true });
+  const check = (config) => pids([one, up], { home, config, claudes: undefined });
+  assert.deepEqual(check(config), [10]);
+  for (const dir of [second, config]) {
+    writeFileSync(join(dir, "sessions/700.json"), '{"sessionId":"s1"}');
+    assert.deepEqual(check(dir === second ? config : second), []);
+    writeFileSync(join(dir, "sessions/700.json"), '{"sessionId":"other"}');
+  }
+  assert.deepEqual(check(second), [10]);
+  assert.deepEqual(check(join(home, "other")), []);
 });
 
 test("while a session can't be read there's no telling what is its own", () => {
@@ -337,12 +356,21 @@ test("macOS' list takes marks from the environment alone, never from an argument
   );
 });
 
+// Cold PowerShell on a busy Windows runner can take the app's whole 15 seconds.
+async function list() {
+  if (process.platform !== "win32") return programsNow();
+  const script = fileURLToPath(new URL("leftovers.ps1", import.meta.url));
+  const args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script];
+  return readWindows(await run("powershell.exe", args, { timeout: 60_000 }));
+}
+
 test("on this computer it finds this very program", async () => {
-  const all = await programsNow();
+  const all = await list();
   if (!["win32", "darwin"].includes(process.platform)) return;
   const me = all.find(({ pid }) => pid === process.pid);
   assert.equal(me.from, process.ppid);
   assert.ok(Math.abs(Date.now() - process.uptime() * 1000 - me.at) < 2500, "started when it says");
+  // Once warm, exercise the app's own call too.
   assert.ok((await programsNow()).find(({ pid }) => pid === process.pid).work > me.work, "asking was work");
 });
 
@@ -739,7 +767,7 @@ test("on this computer a program whose session is over ends, and one beside it w
   };
   t.after(() => [left, theirs].filter(isUp).forEach((pid) => process.kill(pid)));
   const look = async () =>
-    leftovers(await programsNow(), [["t9", homeless]], { old: 0, claudes: [], config: "", home: "/nowhere" }).filter(
+    leftovers(await list(), [["t9", homeless]], { old: 0, claudes: [], config: "", home: "/nowhere" }).filter(
       ({ pid }) => pid === left || pid === theirs,
     );
   const homeless = join(folder, "..", "elsewhere"),

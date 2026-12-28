@@ -35,6 +35,7 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
    - **Opus keeps** HQ, plans, research, how a screen should look, a bug nobody can explain, and whatever could lose words or data or touches a sign-in, a permission, privacy, deleting, or a migration.
    - **Opus reads what Astra built before it goes live.** The worker commits and stops without a review or a push, as `opencode.md` words its brief. You start one `reviewer` with only the diff and the checklist, at the depth the global rule on sizing a review gives, and one for several small branches together. Its findings go to the same Astra worker, which fixes them and pushes.
    - **When Claude's 5-hour window is used up faster than its time passes, Astra takes more.** `5h 47% 3h 53m` is 47% used with 22% of the five hours gone. While the share used is 10 or more ahead, small research and docs jobs go to Astra too, and only the rest of what Opus keeps still starts on Claude. The week counts the same way, and the `limits` label beside `usage` has its reset, as `7d:<used>:<epoch seconds>`. Say so when you tell me what you started.
+   - On my $100 Claude plan, at most two Claude workers run at once, with HQ and Opus's reviews on top, and Astra takes the rest.
    - **When OpenAI's limit is reached**, its jobs go to Claude by the list below until it resets.
 
    My standing calls for Claude's workers, by role, with today's model beside each:

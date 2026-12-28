@@ -201,8 +201,7 @@ export async function programsNow() {
 
 // Claude Code keeps a file for each session that's up, with its number. One that can't be read, as while it's written, has no
 // `sessionId`, and with no folder to read there's no telling at all.
-export const claudeFolder = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
-export function claudesNow(folder = join(claudeFolder(), "sessions")) {
+export function claudesNow(folder) {
   try {
     return readdirSync(folder)
       .filter((name) => /^\d+\.json$/.test(name))
@@ -222,16 +221,25 @@ export function claudesNow(folder = join(claudeFolder(), "sessions")) {
 
 // ---- which of them are left over
 
+// Only accept marks from accounts whose sessions we checked. A custom config stays isolated.
+function accounts(home, config) {
+  const main = join(home, ".claude"),
+    second = join(home, ".claude2");
+  if (![main, second].some((dir) => plain(dir) === plain(config))) return [config];
+  return [main, second].filter((dir) => plain(dir) === plain(config) || existsSync(join(dir, "sessions")));
+}
+
 export function leftovers(
   programs,
   live,
   {
     now = Date.now(),
-    claudes = [],
     appHome = "",
     own = "",
     home = homedir(),
-    config = claudeFolder(),
+    config = process.env.CLAUDE_CONFIG_DIR || join(home, ".claude"),
+    configs = accounts(home, config),
+    claudes = configs.map((dir) => claudesNow(join(dir, "sessions"))).flat(),
     isTest = (folder) => existsSync(join(folder, "try-safe")),
     real = realPath,
     old = OLD_MS,
@@ -241,7 +249,7 @@ export function leftovers(
 ) {
   // With no terminal up there's no telling a list that's empty from one that couldn't be had, and a test window knows nothing of
   // the person's own terminals.
-  if (!live.length || !claudes || TEST.test(own)) return [];
+  if (!live.length || !claudes || claudes.includes(null) || TEST.test(own)) return [];
   const by = new Map(programs.map((one) => [one.pid, one])),
     addresses = new Set(live.map(([address]) => address)),
     // A number is used again once its program has ended, so one that's newer than what it's said to have started isn't it.
@@ -268,7 +276,7 @@ export function leftovers(
       AGENTS.test(name) ||
       NEVER.test(command) ||
       Boolean(marks.OPENCODE && openCode) ||
-      Boolean(CLAUDE_CONFIG_DIR && plain(CLAUDE_CONFIG_DIR) !== plain(config)) ||
+      Boolean(CLAUDE_CONFIG_DIR && !configs.some((dir) => plain(CLAUDE_CONFIG_DIR) === plain(dir))) ||
       Boolean(claude && alive(Number(claude), at)) ||
       Boolean(session && sessions.has(session)) ||
       Boolean(address && (marks.HC_SESSION ?? "") !== core) ||
@@ -708,7 +716,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
   const [what, live, which] = process.argv.slice(2),
     look = async (up = JSON.parse(live), { programs, ...more } = {}) =>
       leftovers(programs ?? (await programsNow()), up, {
-        claudes: claudesNow(),
         own: process.env.HC_SESSION ?? "",
         // It's run from its copy in there: <home>/mods/tc-side.
         appHome: process.env.HERDR_APP_HOME || dirname(dirname(dirname(fileURLToPath(import.meta.url)))),

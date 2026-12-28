@@ -6,7 +6,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { textPx } from "./shared/lines.js";
-import { ICON, lookOf } from "./shared/look.js";
+import { ICON, lookOf, typeSize, textStyle } from "./shared/look.js";
 import { codeOf, literal, plain } from "./shared/markdown.js";
 import { foldArrow } from "./shared/motion.js";
 import { HANG, drawPiece, spaceAround } from "./shared/page.js";
@@ -16,7 +16,7 @@ import { tipOn } from "./shared/tip.js";
 import { says, shown } from "./shown.js";
 import { crossedTable, crossedText, wovenCode, wovenText } from "./woven.js";
 
-const NOTE = 13,
+const NOTE = typeSize.ui,
   LINE = 18,
   APART = 14, // Between a note and the blue beside it.
   LEAST = 88, // Under this a note is a word or two to a line.
@@ -151,7 +151,7 @@ const inMargin = (el, room, inset = 0) =>
 const ARROWS = { "Moved up": "arrow-up", "Moved down": "arrow-down" };
 const labelled = (t, label, wet) => {
   const says = div()
-    .font_medium()
+    .map(textStyle.label)
     .text_color(wet && ISNEW.has(label) ? t.unread_words : t.dim)
     .child(label);
   if (!ARROWS[label]) return says;
@@ -241,7 +241,7 @@ const linesIn = ({ kind, text }, width) => {
   if (kind === "table") return text.split("\n").length;
   if (kind === "code") return text.split("\n").length;
   return shown(text).reduce(
-    (sum, { said }) => sum + Math.max(1, Math.ceil(textPx(said, 16) / Math.max(80, width - 30))),
+    (sum, { said }) => sum + Math.max(1, Math.ceil(textPx(said, typeSize.body) / Math.max(80, width - 30))),
     0,
   );
 };
@@ -370,7 +370,7 @@ function foldRow(t, id, gone, column, { open, press }) {
         .w(column + 12)
         .gap(6)
         .rounded(look.corner)
-        .text_size(14)
+        .text_size(typeSize.lead)
         .cursor_pointer()
         .hover((e) => e.bg(look.over))
         .accessibility_label(open ? "Hide what was taken out" : "Show what was taken out")
@@ -402,7 +402,7 @@ const goneImage = (t, id, { text, alt = null }, column) =>
     .w(column)
     .h(IMAGE_ROW)
     .gap(8)
-    .text_size(14)
+    .text_size(typeSize.lead)
     .child(svg("mods/tc-docs/image.svg").size(ICON).flex_none().text_color(t.foreground))
     .child(
       div()

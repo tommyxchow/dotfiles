@@ -62,7 +62,7 @@ import { CardParts, HoverCards } from "./shared/hover-card.js";
 import { textPx } from "./shared/lines.js";
 import { pressPage } from "./shared/docs-open.js";
 import { called } from "./shared/hq.js";
-import { TEXT } from "./shared/look.js";
+import { TEXT, typeSize, textStyle, titleLine } from "./shared/look.js";
 import { lights, lightsWords } from "./shared/motion.js";
 import { pretty } from "./shared/pretty.js";
 import { RowViews } from "./shared/row-views.js";
@@ -71,7 +71,7 @@ import { tipOn } from "./shared/tip.js";
 
 export const ANALYTICS = "analytics";
 
-const LEAD = 14, // A question, a step over the words under it.
+const LEAD = typeSize.lead, // A question, a step over the words under it.
   LINE = 18, // One line of those.
   NAMES = 84, // Beside a chart, for what its marks are.
   COLUMN = 1040, // As wide as one column of questions gets.
@@ -288,7 +288,7 @@ export class AnalyticsPage {
       : span?.reading
         ? readSays(span.reading)
         : null;
-    const big = tight ? 24 : 30,
+    const big = tight ? typeSize.shortTitle : typeSize.title,
       under = textPx("Analytics", big) * 1.06 + 12 + px > room; // As Activity's does.
     return (under ? v_flex().gap(10).items_start() : h_flex().gap(12).items_center())
       .w(room)
@@ -297,8 +297,8 @@ export class AnalyticsPage {
           .when(!under, (e) => e.flex_1())
           .min_w(0)
           .text_size(big)
-          .line_height(1.15)
-          .font_semibold()
+          .line_height(titleLine)
+          .map(textStyle.title)
           .text_color(t.foreground)
           .child("Analytics"),
       )
@@ -369,7 +369,7 @@ export class AnalyticsPage {
   words(t, says, under) {
     return v_flex()
       .gap(4)
-      .child(div().text_size(LEAD).font_semibold().text_color(t.foreground).child(pretty(says)))
+      .child(div().text_size(LEAD).map(textStyle.section).text_color(t.foreground).child(pretty(says)))
       .child(div().text_size(TEXT).line_height(`${LINE}px`).text_color(t.muted).child(pretty(under)));
   }
   cannot(t) {
@@ -426,7 +426,9 @@ export class AnalyticsPage {
           .h(20)
           .items_center()
           .justify_between()
-          .child(div().text_size(LEAD).line_height("20px").font_semibold().text_color(t.foreground).child(question))
+          .child(
+            div().text_size(LEAD).line_height("20px").map(textStyle.section).text_color(t.foreground).child(question),
+          )
           .children(end && isBeside ? [div().flex_none().my(-4).child(end.of)] : []),
       )
       .child(
@@ -436,7 +438,9 @@ export class AnalyticsPage {
               h_flex()
                 .items_start()
                 .gap(8)
-                .child(div().flex_none().font_medium().text_color(t.foreground).child(fullName(span.days[i], span)))
+                .child(
+                  div().flex_none().map(textStyle.label).text_color(t.foreground).child(fullName(span.days[i], span)),
+                )
                 .child(
                   div()
                     .flex_1()
@@ -966,7 +970,7 @@ function chatsCard(t, span, { name, where, dollars, chats }) {
             div()
               .flex_1()
               .min_w(0)
-              .font_semibold()
+              .map(textStyle.emphasis)
               .child(pretty(called(name))),
           )
           .child(

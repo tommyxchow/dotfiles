@@ -219,6 +219,39 @@ test("a space's color is picked by hand or by the arrow keys, and Escape folds t
 });
 
 const PAGES = ["Home", "Agents", "Docs", "Activity", "Analytics", "Files", "Changes"];
+test("the + menu follows HQ after a resume on the other account with shared history", async () => {
+  const files = new Map(
+    [".claude", ".claude2"].map((dir) => [`/fake/home/${dir}/sessions/50.json`, '{"sessionId":"hq-chat"}']),
+  );
+  for (const [platform, account, command] of [
+    ["windows", "claude", ["claude"]],
+    ["windows", "claude2", ["pwsh", "-NoProfile", "-File", "C:/Fake Home/.local/bin/claude2.ps1"]],
+    ["macos", "claude2", ["claude2"]],
+    ["windows", null, ["claude"]],
+  ]) {
+    const menu = await open(
+      { tab: "new" },
+      {
+        terminals: account
+          ? [
+              {
+                address: "k1",
+                state: "live",
+                labels: { "tc.agent": "hq", "tc.account": account },
+                program: { key: "claude", agent: true },
+              },
+            ]
+          : [],
+        window: { platform },
+        home: platform === "windows" ? "C:/Fake Home" : "/fake/home",
+        knownAgents: [{ ...agent("claude"), run: ["claude", "--model", "opus"] }],
+        readTextFile: async (path) => files.get(path) ?? null,
+      },
+    );
+    menu.click("menu-agent-claude");
+    assert.deepEqual(menu.ran(), [["tab.new", { space: "s1", argv: [...command, "--model", "opus"] }]]);
+  }
+});
 test("the + menu offers only Claude Code and OpenCode, by click or by number, whatever else is installed", async () => {
   const known = [agent("claude"), agent("gemini"), agent("codex", false), agent("opencode"), agent("pi", false)];
   const menu = await open({ tab: "new" }, { shared: { "new-menu.agents": { "": known } }, knownAgents: known });

@@ -18,7 +18,7 @@ import { NAME_GAP, iconPx, named as naming } from "./shared/session-line.js";
 import { inPlace } from "./shared/cloud-row.js";
 import { outArrow } from "./shared/outward.js";
 import { harnessIcon } from "./shared/app-icon.js";
-import { LEAD_TALL, ICON, TEXT, dress, lookOf, mix } from "./shared/look.js";
+import { LEAD_TALL, ICON, TEXT, dress, lookOf, mix, textStyle } from "./shared/look.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leavePx, leaveWords } from "./shared/leave.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { DRIFT, NO_FILL, PICK, checkOver, lifted, lightsWords, lit } from "./shared/motion.js";
@@ -51,8 +51,12 @@ import { capital, flat, named, shownLetter } from "./shared/decision.js";
 import { answersTo } from "./shared/doc-answers.js";
 import { elsewhere, here as kept, inOnly, noneHere, placeOf } from "./shared/projects.js";
 
-// The list of cards that fold away, by a name of its own, since the Docs list has one too.
-export const LEAVING = "home-needs";
+const LEAVING = "home-needs",
+  PICKS = "home-picks";
+export function forgetNeeds(motion) {
+  motion.forget(LEAVING);
+  motion.forget(PICKS);
+}
 const KINDS = {
   doc: ["doc needs you", "docs need you"],
   question: ["question needs you", "questions need you"],
@@ -686,10 +690,11 @@ function keyed(items, was = new Map()) {
 }
 
 // What you picked, while its work runs, under what still needs you, as the Inbox has it. A card that still shows its check comes first.
-const PICKS = "home-picks";
 function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
   const shown = new Set(cards.map(({ item }) => `${item.path ?? ""} ${item.number ?? item.title}`)),
-    picks = (needs?.picks ?? []).filter(({ path, id, title }) => !shown.has(`${path ?? ""} ${id ?? title}`)),
+    picks = kept(needs?.picks ?? [], ({ project }) => project).filter(
+      ({ path, id, title }) => !shown.has(`${path ?? ""} ${id ?? title}`),
+    ),
     lead = ASK_STAND + ASK_MARK,
     at = {
       lead,
@@ -907,7 +912,7 @@ export function needs(t, view, cx) {
           .line_height(LEAD_TALL)
           .text_color(t.muted)
           .map(tipOn(t, "can-go", can.tip))
-          .child(div().flex_none().font_semibold().text_color(t.foreground).child(can.lead))
+          .child(div().flex_none().map(textStyle.emphasis).text_color(t.foreground).child(can.lead))
           .child(div().min_w(0).truncate().child(can.rest))
       : div()
           .map((e) => (beside ? e.min_w(0).truncate() : e.flex_none()))
@@ -944,7 +949,7 @@ export function needs(t, view, cx) {
                 .items_baseline()
                 .text_size(headline)
                 .line_height(1.2)
-                .font_semibold()
+                .map(textStyle.title)
                 .text_color(t.foreground)
                 .relative()
                 .when(Boolean(said.clear), (e) =>

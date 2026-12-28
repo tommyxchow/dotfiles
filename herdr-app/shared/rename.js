@@ -29,7 +29,7 @@ export function rename(what, id) {
     page = pane?.mod && paneName(bare);
   const own = pane
     ? !pane.mod
-      ? stripName(bare)
+      ? stripName(bare, live.get(pane.terminal))
       : page === pane.mod || page === pane.title
         ? null
         : page

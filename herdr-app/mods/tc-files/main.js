@@ -203,6 +203,8 @@ import {
   dress,
   lookOf,
   mix,
+  textStyle,
+  titleLine,
 } from "./shared/look.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
@@ -1981,8 +1983,8 @@ export default class Files extends View {
         .pt(page.title ? 32 : 16)
         .pb(page.title ? 10 : 0)
         .text_size(titleSize(column))
-        .line_height(1.15)
-        .font_semibold()
+        .line_height(titleLine)
+        .map(textStyle.title)
         .text_color(t.foreground)
         .map(titled)
         .child(
@@ -1991,7 +1993,7 @@ export default class Files extends View {
             `${file.abs}|title`,
             literal(page.title ?? ""),
             marked === -1 && page.title ? [[0, literal(page.title).length, found.fill, { ...found, found: true }]] : [],
-            { size: titleSize(column), line: 1.15, bold: true, font: titled },
+            { size: titleSize(column), line: titleLine, weight: "title", font: titled },
             // It's all of the title or none of it.
             (left) =>
               markedWords(
@@ -2378,7 +2380,7 @@ export default class Files extends View {
     const on = index === this.quickAt,
       dim = on ? lookOf(t).faint : t.dim;
     // The theme's stronger blue on the picked row, whose fill leaves the plain one too close to it.
-    const bold = (el) => el.text_color(on ? t.match_words_on : t.match_words).font_medium();
+    const bold = (el) => el.text_color(on ? t.match_words_on : t.match_words).map(textStyle.label);
     return (
       listRow(t, on)
         .child(fileIcon(name, t, on))
@@ -2423,7 +2425,7 @@ export default class Files extends View {
           .items_center()
           .child(fileIcon(name, t))
           // Free to shrink, or a long name in a narrow list pushes the count off the edge.
-          .child(div().min_w(0).max_w(220).truncate().text_ellipsis_middle().font_medium().child(name))
+          .child(div().min_w(0).max_w(220).truncate().text_ellipsis_middle().map(textStyle.name).child(name))
           // Without its folder the row keeps the space, so the count stays at the right edge.
           .child(
             showFolder
@@ -2603,7 +2605,7 @@ export default class Files extends View {
                 .when(Boolean(folder) && this.width > 0, (e) => e.flex_none())
                 .truncate()
                 .text_ellipsis_middle()
-                .font_medium()
+                .map(textStyle.label)
                 .child(name),
             )
             .when(Boolean(line), (e) => e.child(div().flex_none().text_color(t.dim).child(line)))
@@ -2613,7 +2615,7 @@ export default class Files extends View {
                   .min_w(0)
                   .flex_shrink(1000)
                   .ml(FOLDER_GAP)
-                  .font_medium()
+                  .map(textStyle.label)
                   .text_color(t.dim)
                   .truncate()
                   .text_ellipsis_start()

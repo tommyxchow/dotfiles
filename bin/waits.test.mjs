@@ -35,6 +35,9 @@ test("a loop round a sleep is a wait for as long as it took, and a sleep in a co
   for (const written of [
     `git commit -m "fix: sleep 30 is gone"`,
     "grep -c 'sleep 30' try.sh # don't sleep 5",
+    "echo ok;# sleep 30",
+    `bash -c 'echo "sleep 30"'`,
+    String.raw`bash -c "echo \"sleep 30\""`,
     "cat > a.sh <<'E'\nwhile true; do sleep 9; done\nE\nbash -n a.sh",
   ])
     assert.equal(waitOf(written, 90), null, written);
@@ -43,10 +46,18 @@ test("a loop round a sleep is a wait for as long as it took, and a sleep in a co
     `pwsh -NoProfile -c "Start-Sleep 5"`,
     "bash <<'E'\necho 'sleep 9'\nsleep 5\nE",
     `out="$(sleep 5; grep -c 'sleep 9' f)"`,
+    `out="$(sleep 5; grep -c "sleep 9" f)"`,
+    `sh -c 'echo "sleep 9"; sleep 5'`,
     "echo it\\'s; sleep 5; echo 'x'",
   ])
     assert.equal(waitOf(run, 90)?.seconds, 5, run);
   assert.equal(waitOf('out="$(until grep -q GREEN f; do sleep 5; done; cat f)"', 90).seconds, 90);
+  // With the end cut off, trying every substitution again as plain text doubled the work for each one.
+  const cut = 'sleep 5; echo "' + "$(echo ok)".repeat(26),
+    start = process.cpuUsage();
+  assert.equal(waitOf(cut, 90).seconds, 5);
+  const { user } = process.cpuUsage(start);
+  assert.ok(user < 1_000_000, `an unclosed quote took ${user / 1000}ms of CPU time`);
 });
 
 test("each look adds only what's new, over a day's end and a command still running at the last one", () => {
