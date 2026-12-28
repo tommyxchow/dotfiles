@@ -386,6 +386,14 @@ export const counted = (text, up) =>
       `$&.when(by === "asked-group-working", el => el.on_window_mouse_move(({bounds}) => {
         globalThis.stress.working = bounds;
       }))`,
+    )
+    // The first row stays put when opened. Lower down the same point can be inside its details.
+    .replace(
+      "const row = lit(t, id, h_flex(), { color: open ? NO_FILL : t.hover, press: t.selected })",
+      `$&.when(!brief, el => el.on_window_mouse_move(({bounds}) => {
+        const first = globalThis.stress.activity;
+        if (bounds.y >= 0 && (!first || bounds.y < first.y)) globalThis.stress.activity = bounds;
+      }))`,
     );
 function countIn(folder, up) {
   for (const name of readdirSync(folder).filter((name) => name.endsWith(".js"))) {
@@ -1044,7 +1052,7 @@ export const SWEEPS = [
   {
     name: "Opening a row in Activity",
     page: "activity",
-    presses: [340, 340, 400, 400].map((y) => [930, y]),
+    presses: Array(4).fill("activity"),
     of: ["tc-docs", "tc-docs rows"],
     first: [
       { name: "", what: "run", args: ["tc-docs.page=activity"], key: "activity" },
@@ -1210,31 +1218,37 @@ export function sweeper({ steps, say, to, zoom, rest = sleep, save }) {
       if (presses) {
         await say("active");
         // A window that just opened stands still by itself for some seconds, with nothing pressed.
-        const working = presses[0] === "working";
+        const working = presses[0] === "working",
+          activity = presses[0] === "activity",
+          measure = working || activity,
+          state = activity ? "opened" : "working";
         let ready;
         for (let i = 0; i < 10; i++) {
-          if (working) await to(2 + i, 2); // A move reports the heading's box, wherever the pointer is.
-          [ready] = await steps([{ name, what: "rest", wait: 500, whole: true, atOnce: true, working }]);
-          if (ready.freeze <= ONCE && (!working || ready.box)) break;
+          if (measure) await to(2 + i, 2); // A move reports the heading's box, wherever the pointer is.
+          [ready] = await steps([{ name, what: "rest", wait: 500, whole: true, atOnce: true, working, activity }]);
+          if (ready.freeze <= ONCE && (!measure || ready.box)) break;
         }
-        if (working && !ready.box) throw new NoAnswer(`${name}: the Working heading never showed`);
+        if (measure && !ready.box)
+          throw new NoAnswer(`${name}: the ${activity ? "Activity row" : "Working heading"} never showed`);
         const each = [];
         const { x: left, y: top, width, height } = ready.box ?? {};
-        const heading = working && [(left + width / 2) / zoom, (top + height / 2) / zoom];
-        let open = ready.working;
+        const heading = measure && [(left + width / 2) / zoom, (top + height / 2) / zoom];
+        let open = ready[state];
         for (const spot of presses) {
           const [px, py] = heading || spot;
           await to(px, py);
           await rest(120); // What it lights up is no part of the press.
-          const counting = steps([{ name, what: "rest", wait: PRESS_MS, whole: true, atOnce: true, working }]);
+          const counting = steps([
+            { name, what: "rest", wait: PRESS_MS, whole: true, atOnce: true, working, activity },
+          ]);
           await rest(PRESS_MS / 3); // The window looks for a step ten times a second.
           await to(px, py, "down ");
           await rest(60);
           await to(px, py, "up ");
           const [step] = await counting;
           // Background draws alone used to count as a hit even on empty space.
-          each.push(working && step.working === open ? null : step);
-          open = step.working;
+          each.push(measure && step[state] === open ? null : step);
+          open = step[state];
         }
         return pressedIn(each, of);
       }

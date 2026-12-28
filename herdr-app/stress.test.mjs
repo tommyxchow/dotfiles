@@ -258,6 +258,41 @@ test("the Home presses fold Working and unfold it twice, even when unrelated dra
   );
 });
 
+test("Activity presses a visible row's heading four times, not its expanded details", async () => {
+  const activity = SWEEPS.find(({ name }) => name === "Opening a row in Activity");
+  const run = async (blocked) => {
+    let open = false;
+    const changes = [];
+    const sweep = sweeper({
+      say: async () => {},
+      rest: async () => {},
+      zoom: 1.25,
+      to: async (x, y, how) => {
+        if (how !== "up " || blocked || x < 600 || x > 1200 || Math.abs(y - 285) > 15) return;
+        open = !open;
+        changes.push(open);
+      },
+      steps: async () => [
+        {
+          freeze: 0,
+          panels: { "tc-docs rows": took([5]) },
+          box: { x: 750, y: 337.5, width: 750, height: 37.5 },
+          get opened() {
+            return open;
+          },
+        },
+      ],
+    });
+    const result = sweepOf(activity, [await sweep.once(activity)]);
+    if (!blocked) assert.deepEqual(changes, [true, false, true, false]);
+    return result;
+  };
+  assert.match((await run(false)).says, /^ok /);
+  assert.match((await run(true)).says, /^MISS /);
+  const source = readFileSync(join(here, "mods/tc-docs/activity-page.js"), "utf8");
+  assert.match(counted(source, "."), /globalThis\.stress\.activity/);
+});
+
 test("typing is one try of every letter's draws, and one that never showed a letter says nothing", () => {
   const step = (ms, more) => ({ panels: { "tc-docs": took([ms]) }, ...more }),
     word = (...steps) => sweepOf({ name: "Typing", of: ["tc-docs"], types: "type" }, [typedIn(steps)]);
@@ -378,6 +413,7 @@ function aWindow({ answers = () => true } = {}) {
       moved: 90,
       box: { x: 530, width: 880, y: 668, height: 28 },
       working: its.asked.length % 2 === 0,
+      opened: its.asked.length % 2 === 0,
       freeze: its.main ? 60 : 90,
       panels: Object.fromEntries(
         SWEEPS.flatMap(({ of }) => of)
