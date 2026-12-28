@@ -33,6 +33,15 @@ test("rows that stand elsewhere in the next picture moved by that much, and what
   assert.deepEqual(movesOf(a, a), []);
 });
 
+test("a line across the page is never taken for another one like it", () => {
+  const lined = (y) => {
+    const it = picture([{ y: 0, seed: 3 }]);
+    it.data.fill(90, y * W, (y + 1) * W);
+    return it;
+  };
+  assert.deepEqual(movesOf(lined(60), lined(200)), []);
+});
+
 test("a step alone jumps, several one way are motion, and one that turns around says so", () => {
   assert.deepEqual(kinds([step(500, 36)]), ["jump"]);
   assert.deepEqual(kinds([step(500, 20), step(517, 12), step(533, 4)]), []);

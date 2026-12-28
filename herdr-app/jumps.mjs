@@ -129,16 +129,19 @@ export function movesOf(a, b, least = LEAST) {
     }
     return false;
   };
+  // Something from left to right, since a line across the page is like any other one and says nothing of where it went. What's around it does.
   const drawn = (x, y) => {
-    let low = 255,
-      high = 0;
-    for (let r = y; r < y + TALL; r++)
+    for (let r = y; r < y + TALL; r++) {
+      let low = 255,
+        high = 0;
       for (let c = x; c < x + WIDE; c++) {
         const v = a.data[r * width + c];
         if (v < low) low = v;
         if (v > high) high = v;
       }
-    return high - low >= DRAWN;
+      if (high - low >= DRAWN) return true;
+    }
+    return false;
   };
   const spots = [];
   for (let y = 0; y + TALL <= height; y += TALL / 2)
