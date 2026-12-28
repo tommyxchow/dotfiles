@@ -119,12 +119,12 @@ export const oneLine = (value) => {
   return PLAIN.test(said) && !said.includes("  ") ? said : said.replace(/\s+/g, " ");
 };
 
-// Activity has its own mark. Only strip a leading run, including joined emoji and keycaps, never a plain # or digit.
-export const activityTitle = (value) =>
-  oneLine(value).replace(
-    /^(?:(?:[\p{Extended_Pictographic}\p{Emoji_Presentation}✓]\uFE0F?\u200D?|[#*0-9]\uFE0F?\u20E3) *)+/u,
-    "",
-  );
+// Activity has its own mark. Only strip a leading run, including joined emoji and keycaps, never a plain # or digit, nor a sign
+// that's drawn as text, like ©. One that is nothing else stays, or what it names would go unsaid.
+const MARKS =
+  /^(?:(?:(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}(?=\uFE0F)|[✓✔✗✘☑⚠])\uFE0F?\u200D?|[#*0-9]\uFE0F?\u20E3) *)+/u;
+export const isOnlyMarks = (value) => !oneLine(value).replace(MARKS, "");
+export const activityTitle = (value) => oneLine(value).replace(MARKS, "") || oneLine(value);
 
 // A note keeps its lines, since it is read as it was written.
 function answer(said) {
@@ -839,7 +839,7 @@ function entrySaid({ entries, apart }, [said, went, merge, read]) {
     ...said,
     id,
     live: now,
-    read,
+    read: read || was?.read, // What it says next of other work doesn't take that away.
     ...told,
     ...(whole && { title: whole.title, more: whole.more, last: said.title }),
   });
@@ -895,11 +895,17 @@ const TAIL = new RegExp(
     "i",
   ),
   WAITS = new RegExp(`^((?:\\S+ ){1,6}?)(is|are) ${UNPUSHED}$`, "i"),
+  HASH = "[0-9a-f]{7,40}\\b",
+  // "in separate local commit a42c740b1, directly on top of 8e6295238", up to that commit's own name.
+  LOCAL = new RegExp(
+    `( is| are)? (?:in (?:an? )?(?:separate local commits?(?: ${HASH})?|local commits? ${HASH})|locally and committed it as ${HASH})(?=$|[,.]| and )(?:, (?:directly )?(?:on top of|preserving) [^,]*${HASH})?`,
+    "i",
+  ),
   TELLS = /\b(?:when|if|that|which|whether|warns?|says?|shows?)\b/i;
 const TAILS_MOST = 3; // Each is a clause of its own: "built and committed, but not pushed" has two.
 export function nowLive(title) {
   if (TELLS.test(title)) return title;
-  let words = title;
+  let words = title.replace(LOCAL, (_, is) => (is ? `${is} live` : ""));
   for (let i = 0; i < TAILS_MOST; i++) words = words.replace(TAIL, "");
   return words.replace(WAITS, "$1$2 live");
 }
@@ -1050,12 +1056,19 @@ function* shipped(closes, pushed) {
         : [...batch.filter((one) => !one.session), push];
     // A repair can undo another session's change. Resolve reverts across the whole batch before assigning credit.
     const undone = revertedIn([push, ...attempts.filter((one) => batch.includes(one) || work.includes(one))]);
-    // Several sessions can stop on one checkout's tip. Only the one credited with a landed commit did the work.
-    // Keep the others' reports to read, without giving them the push's time, link or rocket.
+    // Several sessions can stop on one checkout's tip. Only the one credited with a landed commit did the work, or where nobody
+    // is, the one that closed there first, as commitsOf (bin/activity.mjs) has it. Keep the others' reports to read, without
+    // giving them the push's time, link or rocket. One that's there alone keeps it even when every commit is someone else's: a
+    // push can carry work whose commits went out in an earlier one, as nine did on 12/22.
+    const wrote = (close) =>
+      close.session && [push, ...batch].some((one) => ownOf(one, close, undone, one.session)?.commits?.length);
     const belongs = (close) => {
-      if (!on(close).some((other) => other.ahead && other.session !== close.session)) return true;
-      if (close.session && [push, ...batch].some((one) => ownOf(one, close, undone, one.session)?.commits?.length))
-        return true;
+      if (wrote(close)) return true;
+      const there = on(close).filter((other) => other.ahead);
+      if (!there.some(wrote)) {
+        const first = there.reduce((a, b) => (b.at < a.at ? b : a), close);
+        if (first.session === close.session) return true;
+      }
       if (close.report) reports.add(close);
       return false;
     };

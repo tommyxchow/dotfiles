@@ -132,6 +132,7 @@ import {
   linesIn,
   oneLine,
   activityTitle,
+  isOnlyMarks,
   startOf,
   summariesOf,
   weighed,
@@ -981,7 +982,9 @@ export function storyIn(message) {
     .replace(/^#{1,6} .*$/gm, "\n")
     .split(/\n\s*\n/)
     .map((part) => part.split(CHECKS)[0].trim());
-  const [first = "", ...rest] = parts.filter((part) => part && !/^(\||>|[-*] |\d+\. |!\[|-{3,}$)/.test(part)),
+  const kept = parts.filter((part) => part && !/^(\||>|[-*] |\d+\. |!\[|-{3,}$)/.test(part)),
+    says = (part) => !isOnlyMarks(plain(part)); // An emoji on a line of its own says nothing yet.
+  const [first = "", ...rest] = kept.some(says) ? kept.filter(says) : kept,
     words = activityTitle(plain(first));
   // A sentence ends at a mark before a capital or a digit, so "e.g. this" and "v2.1" don't end one.
   const end = /[.!?]["')\]]?(?=\s+["'(]?[\p{Lu}\p{N}])/u.exec(words),
@@ -1201,7 +1204,7 @@ function carried(cwd, repo, branch, sha, since) {
 // The commits a push took to the main branch, the newest first, by Git's own note of where that branch was before it. Only
 // a push made here has one: what a fetch brought can be anyone's. One that landed another session's work, as `carried` found
 // it, says so by that `session`, since the entry of each is told by its own.
-const COMMITS_MOST = 30;
+const COMMITS_MOST = 200; // It was 30 until 12/27, when a push of 40 left four sessions' work told by "in local commit 5b50e00ed".
 function commitsOf(cwd, repo, branch, sha, carries) {
   const moves = git(cwd, "reflog", "show", "--format=%H %gs", `refs/remotes/origin/${branch}`).split("\n"),
     i = moves.findIndex((line) => line === `${sha} update by push`),
