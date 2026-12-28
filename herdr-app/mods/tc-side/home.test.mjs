@@ -3742,6 +3742,10 @@ test("HQ's own picks aren't being worked on while all it does is wait for the ot
   assert.deepEqual(stands({}), [1, "Working on it"]);
   pass(3_600_000);
   assert.deepEqual(stands({}), [0, "Not finished yet"], "that it's busy says nothing of one it has had for long");
+  inbox.every = inbox.every.map((ask) => ({ ...ask, stands: "next", at: Date.now() }));
+  pass(5 * 3_600_000);
+  assert.deepEqual(stands({}), [0, "Not finished yet"], "putting work back in the queue doesn't undo its start");
+  assert.equal(inbox.picks.shown[0].state, "sent");
   assert.ok(at("pick-#41"));
 });
 

@@ -14,7 +14,7 @@ const MINUTE = 60_000,
 const BEGINS_MS = MINUTE,
   LEAST_MS = 10_000, // A pick with no work behind it stays at least this long.
   SEEN_MS = 20_000, // It stays this long once you've been there to see it.
-  SENT_MS = 3 * MINUTE; // How long one that waits says it was sent. After that it only hasn't started.
+  SENT_MS = 3 * MINUTE; // How long one that waits says it was sent before showing whether work began.
 
 // What's still to do comes before what's over, when more than one request is tied to a question.
 const FIRST = ["working", "next", "needs-you"],
@@ -80,7 +80,7 @@ const parkedOn = (ask, now) => {
 };
 
 // Where it stands: { state, says, by }, `state` one of
-//   sent      its session has it and hasn't begun
+//   sent      its session has it, possibly back in the queue after work began
 //   working   it's being worked on, `says` in the session's own words where it said some since
 //   done      that work is finished, `says` what came of it
 //   none      nothing works on it, so it only settled something
@@ -200,10 +200,10 @@ export const isFinal = ({ title = "", says = "", why = "" }) =>
 export const WORKING = "Working on it",
   RESTS = "Not finished yet", // Begun, and nobody is on it at this moment.
   WAITS = "Not started yet";
-export const workSays = ({ state, says, turns = true, began = true, isSent = true }, who) =>
+export const workSays = ({ state, says, turns = true, began = state === "working", isSent = true }, who) =>
   says ||
   {
-    sent: isSent ? `Sent${who ? ` to ${who}` : ""}` : WAITS,
+    sent: isSent ? `Sent${who ? ` to ${who}` : ""}` : began ? RESTS : WAITS,
     working: turns ? WORKING : began ? RESTS : WAITS,
     done: `${who || "Its session"} has finished`,
     none: "",
