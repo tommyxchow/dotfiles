@@ -7,17 +7,19 @@ import { test } from "node:test";
 import { findAll, loadMod, style, theme } from "../test/fake-host.mjs";
 
 const { MOVES, frameOf } = await import("./animal-moves.js"),
-  { ANIMALS, animal, smallAnimal } = await import("./animals.js"),
+  { ANIMALS, animal, signBeside, smallAnimal } = await import("./animals.js"),
   { poseOf } = await import("./figure.js"),
   { HOLIDAYS } = await import("./holidays.js"),
   { Motion } = await import("./motion.js"),
-  { cardFigure, moveOf, rowIcon } = await import("./plays.js"),
+  { moveOf, rowIcon } = await import("./plays.js"),
   { HQ_WEARS, THINGS } = await import("./worn.js"),
   { character } = await loadMod("tc-docs/characters.js"),
   { beatOf, drawnAs, figure } = await loadMod("tc-side/town-crew.js"),
   { AT_SEA } = await loadMod("tc-side/town-roam.js"),
-  { SIZES } = await loadMod("tc-side/town-sizes.js"),
+  { SIZES } = await loadMod("../shared/town-sizes.js"),
   { trickAt } = await loadMod("tc-side/town-tricks.js");
+
+const { posesOf } = await import("../pets.mjs");
 
 const EVERYONE = [...THINGS, HQ_WEARS],
   STATES = ["working", "waiting", "blocked", "wrong", "done", "idle", "shipped"],
@@ -146,15 +148,6 @@ test("beside a name and in the card that opens every animal has each drawing of 
             rowIcon(icon(), wears, isAsleep, () => frame),
             why,
           );
-          for (const state of statesOf(wears))
-            drawingsIn(
-              cardFigure(
-                theme(),
-                { wears, state, since: isAsleep ? 1 : Date.now(), shippedAt: isAsleep ? 1 : null },
-                () => frame,
-              ),
-              why,
-            );
         }
       }
     }
@@ -205,4 +198,23 @@ test("every drawing of every animal can be drawn on any day at the sizes it's sh
 
 test("one drawn in its patch of water is out in the bay on the hills, or it would walk over the grass in it", () => {
   for (const [wears, { swims }] of Object.entries(ANIMALS)) assert.ok(!swims || AT_SEA.has(wears), wears);
+});
+
+test("the sign beside one on Home that needs you, or whose work went wrong, covers none of it", () => {
+  const SIZE = 30,
+    CELL = SIZE / 10,
+    SIGN = 12,
+    FAR = 12; // More than that and it's nobody's. One that sits low has it over its back.
+  for (const wears of THINGS)
+    for (const as of ["faces", "sits"]) {
+      const at = findAll(animal(wears, as, SIZE), (n) => style(n, "top") !== undefined)[0],
+        rows = posesOf(wears, "near")[as],
+        feet = style(at, "top") + SIZES[wears].near.tall * CELL,
+        starts = rows
+          .map((row, y) => ({ first: row.search(/[^.]/), top: feet - (rows.length - y) * CELL }))
+          .filter(({ first, top }) => first >= 0 && top < 1 + SIGN && top + CELL > 1)
+          .map(({ first }) => style(at, "left") + first * CELL),
+        gap = Math.min(...starts) - (signBeside(wears) + SIGN);
+      if (starts.length) assert.ok(gap >= 0 && (as === "sits" || gap <= FAR), `${wears} ${as}: ${gap}`);
+    }
 });

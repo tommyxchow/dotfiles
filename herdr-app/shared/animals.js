@@ -35,14 +35,14 @@ export const ANIMALS = {
   fox: { tall: 14, low: 5, head: [13, 2], works: 15 },
   koala: { tall: 13, low: 3, head: [9, 1], back: 2, works: 15 },
   penguin: { tall: 14, low: 2, head: [9.5, 0], back: 2, shore: true },
-  seal: { tall: 12, low: 5, head: [13, 0], works: 14, shore: true },
+  seal: { tall: 12, low: 5, head: [13, 0], back: 4, works: 14, shore: true },
   raccoon: { tall: 13, low: 4, head: [12.5, 1] },
   capybara: { tall: 14, low: 5, head: [12, 3], back: 3 },
   octopus: { tall: 13, low: 2, head: [9, 0], back: 1, swims: true },
   narwhal: { tall: 12, low: 2, head: [8.5, 4], works: 15, swims: true },
   eagle: { tall: 15, low: 3, head: [11.5, 0], back: 2, works: 16 },
   kangaroo: { tall: 15, low: 3, head: [12.5, 2], back: 4, works: 16 },
-  monkey: { tall: 15, low: 4, head: [11.5, 0], back: 6 },
+  monkey: { tall: 15, low: 4, head: [11.5, 0], back: 1 },
   turtle: { tall: 12, low: 3, head: [15.5, 2], back: 1, works: 13, swims: true },
 };
 // HQ's dragon, longer than any of them, in a square of its own size, 36. It drifts a little over the ground, and each way it looks is there four times

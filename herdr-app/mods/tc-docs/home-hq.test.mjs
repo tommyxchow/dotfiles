@@ -753,7 +753,7 @@ test("the land's pictures and marks are what draw-sky.mjs draws, as large as Hom
 });
 
 test("whoever swims is in a pond of its own, one of the shore stands beside one, and nobody else has water", async () => {
-  const swims = ["dolphin", "whale", "narwhal", "octopus"],
+  const swims = ["dolphin", "whale", "narwhal", "octopus", "turtle"],
     shore = ["penguin", "seal"];
   for (const wears of THINGS) {
     const page = await home([agent("one", "working", { wears })]),
