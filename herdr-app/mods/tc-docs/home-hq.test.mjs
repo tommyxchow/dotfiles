@@ -507,6 +507,20 @@ test("those that need you stand first, as the cards that ask you have them", asy
   assert.equal(names(held.line), names(crew.line));
 });
 
+test("a draw with twelve agents frames only the picture of the card being shown", async (t) => {
+  const page = await home(crowd(12)),
+    framed = t.mock.method(page.it.pictures, "framed");
+  const ids = line(page);
+  assert.equal(ids.length, 12);
+  assert.equal(framed.mock.callCount(), 0);
+  const id = `crew-${ids[0]}`;
+  page.at(`row-${id}`).handlers.on_hover(true, page.cx);
+  page.it.cards.warm = true;
+  assert.ok(page.at(`${id}-inside`));
+  const calls = framed.mock.calls.map(({ arguments: args }) => args[1].address);
+  assert.deepEqual([...new Set(calls)], [ids[0]]);
+});
+
 test("resting on any on the steps has its picture", async () => {
   const agents = Array.from({ length: 7 }, (_, i) => agent(`busy-${i}`)),
     page = await home(agents),

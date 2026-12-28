@@ -109,10 +109,14 @@ function namePx(lead) {
 const CLOUD = { px: 12, gap: 4 },
   markPx = ({ row }) => (row ? CLOUD.gap + CLOUD.px : 0);
 // How much wider each column of a step would be with its names on one line.
-const wantsIn = ({ names, across, wide }) =>
-  wide.map((had, i) =>
-    Math.max(0, ...names.filter((_one, j) => j % across === i).map(({ whole }) => whole + 2 * ASIDE - had)),
-  );
+function wantsIn({ names, across, wide }) {
+  const wants = Array(across).fill(0);
+  for (let i = 0; i < names.length; i++) {
+    const col = i % across;
+    wants[col] = Math.max(wants[col], names[i].whole + 2 * ASIDE - wide[col]);
+  }
+  return wants;
+}
 // `wants` made to fit `spare`: all of them, or the same part of each.
 function shared(wants, spare) {
   const part = Math.min(1, Math.max(0, spare) / (sum(wants) || 1));
@@ -126,13 +130,20 @@ function nameOn(agent) {
 
 const sum = (list) => list.reduce((all, n) => all + n, 0);
 // The room each of `across` has beside the others at a step, by the longest name under one another.
-const columnsOf = (names, across, place = PLACE) =>
-  Array.from(
-    { length: across },
-    (_, i) => Math.max(place, ...names.filter((_one, j) => j % across === i).map(({ least }) => least)) + 2 * ASIDE,
-  );
+function columnsOf(names, across, place = PLACE) {
+  const widths = Array(across).fill(place + 2 * ASIDE);
+  for (let i = 0; i < names.length; i++) {
+    const col = i % across;
+    widths[col] = Math.max(widths[col], names[i].least + 2 * ASIDE);
+  }
+  return widths;
+}
 // How many rows a step stands in.
 const deepOf = ({ all, across }) => Math.max(1, Math.ceil(all.length / (across || 1)));
+function heightOf(list, row, head) {
+  const words = list.some(({ all }) => all.length) ? 0 : (LINES - (head ? 1 : 0)) * NAME;
+  return TITLE + Math.max(...list.map(deepOf)) * row.tall - words;
+}
 // How far past the start of its place the first one at a step stands, for what the step is known by. The sign of one that needs you is at its shoulder and is
 // clear of that too. Its room is there with no sign, so nobody moves as one comes.
 const CLEAR = 2;
@@ -191,14 +202,22 @@ export function laidIn(list, room, row, head = 0) {
       if (path) ways.push(...places.map((near) => [path, ...wrapped(rest, 0, near)]));
     }
   ways.push(...places.map((place) => wrapped(steps, head, place)));
-  const laid = (lines) =>
-    lines.reduce((all, list, i) => onLine(all, list, room, row, i ? 0 : head), {
-      tall: 0,
-      titles: [],
-      rows: [],
-      places: [],
-    });
-  return ways.map(laid).reduce((best, one) => (one.tall < best.tall ? one : best));
+  // Height depends on the rows alone. Only divide up spare pixels and place agents in the winning arrangement.
+  let best,
+    least = Infinity;
+  for (const lines of ways) {
+    const tall = lines.reduce((n, list, i) => n + (i ? BETWEEN : 0) + heightOf(list, row, i ? 0 : head), 0);
+    if (tall < least) {
+      best = lines;
+      least = tall;
+    }
+  }
+  return best.reduce((all, list, i) => onLine(all, list, room, row, i ? 0 : head), {
+    tall: 0,
+    titles: [],
+    rows: [],
+    places: [],
+  });
 }
 // Each one's width in `room`: all the same where the names allow it, so the steps read as one path, with the odd pixels to the first ones, and
 // the last line ends where the card's words do. The others with no step take only what they need.
@@ -250,9 +269,10 @@ function onLine({ tall, titles, rows, places }, list, room, row, head) {
       more = across ? Math.max(0, Math.min(STRETCH, Math.floor(free / across))) : 0,
       aside = Math.max(0, Math.floor((free - across * more) / 2)); // So they stand in the middle of what their mark leaves.
     titles.push({ ...step, x: left, y: from, w });
+    let x;
     all.forEach((agent, j) => {
-      const c = j % across,
-        x = left + (MARKS[id]?.isWater ? 0 : past) + aside + sum(wide.slice(0, c)) + c * more;
+      const c = j % across;
+      if (!c) x = left + (MARKS[id]?.isWater ? 0 : past) + aside;
       places.push({
         agent,
         step: step.project ? stepOf(agent) : id,
@@ -260,11 +280,11 @@ function onLine({ tall, titles, rows, places }, list, room, row, head) {
         y: from + TITLE + Math.floor(j / across) * row.tall,
         w: Math.min(room, wide[c] + more),
       });
+      x += wide[c] + more;
     });
     left += w + APART;
   });
-  const words = list.some(({ all }) => all.length) ? 0 : (LINES - (head ? 1 : 0)) * NAME;
-  return { tall: from + TITLE + deep * row.tall - words, titles, rows, places };
+  return { tall: from + heightOf(list, row, head), titles, rows, places };
 }
 
 // One that is no animal and whose program has no icon has nothing to stand there.
@@ -355,7 +375,12 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }, doing) {
           ).map((words) => lineIn(room).text_color(now.color).child(words)),
         ),
     );
-  const card = agent.row ? openedCloud(t, agent, view, id) : openedCard(t, agent, view, id, Infinity); // As wide as it goes, since a place is narrow.
+  // A picture can be ready for every agent. Frame only the one under the pointer and the one handing off to it.
+  const card = !view.cards.holds(id)
+    ? null
+    : agent.row
+      ? openedCloud(t, agent, view, id)
+      : openedCard(t, agent, view, id, Infinity);
   return div()
     .id(view.byProject ? `project-${id}-place` : `${id}-place`)
     .absolute()
@@ -377,7 +402,9 @@ function one(t, view, { agent, step, x, y, w }, i, pace, { top, tall }, doing) {
           view.cards.hide(cx);
           if (!agent.row) view.menu(menuOf(agent), e, cx);
         })
-        .child(view.cards.card(id, t, face, card.more, { below: true, width: card.wide, head: card.head, lights: id })),
+        .child(
+          view.cards.card(id, t, face, card?.more, { below: true, width: card?.wide, head: card?.head, lights: id }),
+        ),
     );
 }
 
