@@ -44,9 +44,13 @@ export const keepAskedAs = (id) => localStorage.setItem(KEPT, id);
 export const boardAt = (at, width) => ({
   ...at,
   board: {
-    room: at.main,
+    room: at.wideBoard ? at.full : at.main,
     across: at.wideBoard ? 3 : Infinity,
-    ...(at.two ? { left: 0, beyond: 0 } : { left: at.left, beyond: width - at.left - at.main }),
+    ...(at.wideBoard
+      ? { left: at.edge, beyond: at.edge }
+      : at.two
+        ? { left: 0, beyond: 0 }
+        : { left: at.left, beyond: width - at.left - at.main }),
   },
 });
 
@@ -160,7 +164,12 @@ export function board(t, view, cx) {
                 },
           ),
         ),
-      draw(),
+      at.wideBoard && at.full !== at.main
+        ? div()
+            .ml(at.edge - at.left)
+            .w(at.full)
+            .child(draw())
+        : draw(),
     )
       .on_mouse_move(() => held.hold(now))
       .on_hover((over, cx) => {

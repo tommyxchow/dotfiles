@@ -345,6 +345,20 @@ export function today(view, now = Date.now()) {
         : [{ day: true, lines: [drawnPx(NONE_YET, TEXT)] }],
   );
   const open = path && { says: "Open", go: () => openDoc(path) };
+  if (at.wideBoard && isDrawn && shown.length) {
+    const chart = Math.min(344, at.side - 24 - Math.min(shown.length, 4) * NUMBER_LEAST);
+    if (chart >= 200)
+      return (t) =>
+        section(
+          "today",
+          heading(t, "today", "Today", null, open, path ? IN_IT : null),
+          h_flex()
+            .gap(24)
+            .items_center()
+            .child(picture(t, { ...view, at: { ...at, side: chart } }, day, now))
+            .child(numbers(t, shown, at.side - chart - 24, day.before.length)),
+        );
+  }
   return (t) =>
     section(
       "today",

@@ -260,7 +260,7 @@ test("the summary scrolls beside requests and rejoins them when the two columns 
   }
 });
 
-test("a narrow list links to Today in the headline, and Board puts Today under the requests", async () => {
+test("a narrow list links to Today in the headline, and Board puts Today before Agents", async () => {
   const noon = new Date(2026, 11, 24, 12).getTime(),
     at = (width) => mod({ ...withToday(asks([doc(1)]), work()), now: noon, entries: [tookIn(42, noon - 2)], width }),
     { request } = await import("../../shared/pages.js"),
@@ -275,7 +275,7 @@ test("a narrow list links to Today in the headline, and Board puts Today under t
     assert.equal(board.at("today-doc"), null);
     const main = board.at("home-main");
     assert.ok(find(main, "section-today"), `Today is in the main column at ${width}`);
-    assert.match(text(main), /Your requests.*TodayOpen.*1live42mto ship/);
+    assert.match(text(main), /TodayOpen.*1live42mto ship.*Agents.*Your requests/);
   }
 });
 
@@ -2707,6 +2707,31 @@ test("the plan's use isn't on Home, which still counts what a budget is at, for 
 });
 
 const DAY = 86_400_000;
+test("Board measures one summary above Agents and includes the commit grid when three sections fit", async () => {
+  for (const width of [700, 1000, 1300, 1920]) {
+    const page = await withCommits(
+      { [dayOf(Date.now())]: { shop: 3, billing: 4 } },
+      {
+        width,
+        height: 900,
+        ...shared(CLEAR, work(), projects(["shop", "billing"])),
+        asked: [want(1, "working")],
+        entries: [tookIn(3, Date.now() - 1)],
+      },
+    );
+    const left = style(page.at("page-rows"), "pl");
+    page.click("asked-as-board");
+    const strip = page.at("board-summary");
+    assert.equal(style(page.at("page-rows"), "pl"), left, "only the board reaches into the margins");
+    assert.ok(find(strip, "section-today") && find(strip, "section-repos"));
+    assert.equal(Boolean(find(strip, "section-commits")), width >= 1000);
+    assert.deepEqual(page.it.rings.at.parts, ["needs", "summary", "agents", "asked"]);
+    assert.ok(page.at("over-board-summary"));
+    page.click("asked-as-timeline");
+    assert.equal(page.at("board-summary"), null);
+    assert.ok(page.at("section-commits"));
+  }
+});
 // Home with these commits already kept, as it opens, on a `width` wide page.
 async function withCommits(days, { now = Date.now(), ...more } = {}) {
   const page = await mod({ ...shared(CLEAR, work()), ...more });

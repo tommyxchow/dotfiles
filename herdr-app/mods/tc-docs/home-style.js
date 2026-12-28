@@ -61,7 +61,7 @@ export function layoutOf(width, height, { wideBoard = false } = {}) {
     short = height > 0 && height < SHORT,
     edge = width >= 1200 ? 76 : width >= 700 ? 40 : width >= 560 ? 36 : width >= 360 ? 24 : 20; // From 360 to 1200, Docs' own.
   const full = width - 2 * edge,
-    all = wideBoard ? full : Math.min(full, two ? MAIN_MOST + 52 + SIDE_MOST : MAIN_MOST),
+    all = Math.min(full, width >= TWO_AT ? MAIN_MOST + 52 + SIDE_MOST : MAIN_MOST),
     left = Math.max(edge, Math.floor((width - all) / 2));
   const gap = width >= 1200 ? 52 : 40,
     abreast = !two && all >= ABREAST_AT;

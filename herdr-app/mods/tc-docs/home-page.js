@@ -946,20 +946,45 @@ export class HomePage {
       .find(([one]) => one === now)[1];
     return isStill() ? (el) => el : put;
   }
+  // Board uses the width of both columns. Draw the same sections once in the space above Agents.
+  summary(t, view, cx) {
+    const { main } = view.at,
+      gap = 28,
+      across = main >= 580,
+      grid = main >= 880,
+      side = grid
+        ? Math.min(280, Math.max(220, Math.floor((main - 2 * gap - 420) / 2)))
+        : across
+          ? Math.floor((main - gap) / 2)
+          : main,
+      room = main - (across ? side + gap : 0) - (grid ? side + gap : 0);
+    const cells = SECTIONS.side.flatMap((part) => {
+      if (part === commits && !grid) return [];
+      const width = part === today ? Math.min(room, 680) : side,
+        cell = this.part(t, { ...view, at: { ...view.at, side: width } }, part, cx);
+      if (!cell) return [];
+      const box = v_flex().w(width).flex_none().child(cell);
+      return [part === repos ? box.id("board-projects").max_h(162).overflow_y_scroll() : box];
+    });
+    return cells.length
+      ? (across ? h_flex() : v_flex()).id("board-summary").items_start().gap(gap).children(cells)
+      : null;
+  }
   home(t, view, cx) {
     const { at } = view,
       comes = this.comes(t, at),
       as = (part) => (part === asked && at.board ? board : part),
-      over = at.board ? SECTIONS.main.slice(0, SECTIONS.main.indexOf(asked) + 1) : [],
+      sections = [...SECTIONS.main],
       drawn = [],
       draw = (sections) =>
         sections
           .map((part) => {
-            const el = this.part(t, view, as(part), cx),
-              rings = el && MEASURED.has(part);
+            const strip = part === this.summary,
+              el = strip ? this.summary(t, view, cx) : this.part(t, view, as(part), cx),
+              rings = el && (strip || MEASURED.has(part));
             if (rings) drawn.push(part);
             const all = rings ? this.rings.over(t, part.name, el, this.skeleton.lifts(part.name)) : el;
-            return over.includes(part) && part !== asked ? this.above(part, all) : all;
+            return at.board && (strip || MEASURED.has(part)) && part !== asked ? this.above(part, all) : all;
           })
           .filter(Boolean);
     const column = (parts, width, id = "home-main") =>
@@ -969,7 +994,11 @@ export class HomePage {
         .flex_none()
         .gap(at.short ? SECTION_SHORT : SECTION)
         .children(parts);
-    const main = draw(SECTIONS.main);
+    if (at.wideBoard) {
+      const before = sections.findIndex((part) => part === agents || part === asked);
+      sections.splice(before < 0 ? sections.length : before, 0, this.summary);
+    }
+    const main = draw(sections);
     // As a board it says where they are by its columns, and not line by line.
     if (at.board) this.rings.parts.delete(asked.name);
     if (at.board) this.rings.spots.set(asked.name, (down) => ringSpots(this.board, down));
@@ -981,6 +1010,7 @@ export class HomePage {
       from: () => this.scrolls.get(HOME).offset().y,
       parts: drawn.map(({ name }) => name),
     };
+    if (at.wideBoard) return { main: column(main, at.main) };
     const all = draw(SECTIONS.side),
       half = at.abreast ? Math.ceil(all.length / 2) : all.length,
       sides = [all.slice(0, half), all.slice(half)].filter((parts) => parts.length);
