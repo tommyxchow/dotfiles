@@ -396,6 +396,7 @@ const UNFILMED = {
     'shared/pairs.js transition "opacity"',
     "shared/pairs.js loadedIn div(",
     "shared/pick-rows.js swap t",
+    'shared/plays.js transition "opacity"',
     'shared/scroll-bar.js transition "opacity"',
     'shared/skeleton.js transition "opacity"',
     'shared/slides.js transition "opacity"',

@@ -70,6 +70,63 @@ const line = (page) =>
   );
 
 const at = (now, state = "working") => ({ state, steps: stepsOf({ now, done: [] }) });
+
+async function workingHome() {
+  const page = await home([agent("nav", "working", { wears: "dog" })], { now: Date.now() + 30_000 });
+  assert.ok(page.at("crew-nav-face"));
+  const { rings } = page.it;
+  for (const part of rings.at.parts) rings.tall.set(part, 200);
+  return page;
+}
+
+test("Home gives a working animal a turn only while its landscape is in front", async () => {
+  const page = await workingHome(),
+    { plays } = page.it.cards;
+  later(12_000, () => {
+    host.state.window.active = false;
+    page.tick();
+    assert.equal(plays.playing("crew-nav"), null);
+    host.state.window.active = true;
+    page.tick();
+    assert.deepEqual(plays.playing("crew-nav")?.goes, ["scoops"]);
+    assert.equal(plays.playing("hq"), null);
+    page.show("agents");
+    assert.equal(plays.listed.size, 0);
+  });
+});
+
+test("Home animals resume after the pointer leaves a row", async () => {
+  const page = await workingHome(),
+    { cards } = page.it,
+    tick = () => page.it.tick(page.cx, "home", page.docs.motion, true);
+  for (let ms = 1000; ms < 10_000; ms += 1000) later(ms, tick);
+  later(9700, () => cards.enter("crew-nav", "row", page.cx));
+  later(10_000, tick);
+  assert.equal(cards.plays.playing("crew-nav"), null);
+  later(10_100, () => cards.leave("crew-nav", "row", page.cx));
+  later(11_000, () => {
+    tick();
+    assert.ok(cards.plays.playing("crew-nav")?.automatic, "the next turn after leaving Home's row");
+  });
+});
+
+test("Home animals wait below a long list of questions and play when scrolled into view", async () => {
+  const page = await workingHome(),
+    { cards, rings, scrolls } = page.it,
+    scroll = scrolls.get("home");
+  rings.tall.set("needs", 1600);
+  later(12_000, () => {
+    page.tick();
+    assert.equal(cards.plays.playing("crew-nav"), null, "the landscape is below the window");
+    scroll.y = 2100;
+    page.tick();
+    assert.equal(cards.plays.playing("crew-nav"), null, "the landscape is above the window");
+    scroll.y = 1600;
+    page.tick();
+    assert.ok(cards.plays.playing("crew-nav")?.automatic, "the landscape is visible again");
+  });
+});
+
 const LIVE = { steps: stepsOf({ now: null, done: ["plan", "build", "review", "uat"] }) };
 
 test("everyone stands once at the step their work is at, with what they're doing under their name, with an HQ or without", async () => {

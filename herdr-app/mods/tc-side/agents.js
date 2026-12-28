@@ -119,7 +119,8 @@ import { failureFoot } from "./shared/failure-view.js";
 import { COLUMN, agentCard } from "./shared/agent-card.js";
 import { called } from "./shared/hq.js";
 import { appIcon } from "./shared/app-icon.js";
-import { agentIcon } from "./shared/plays.js";
+import { agentIcon, rowAnimal } from "./shared/plays.js";
+import { asleep } from "./shared/figure.js";
 import {
   CARD_SIDE,
   CLEAR as CARD_CLEAR,
@@ -525,9 +526,11 @@ export class AgentList {
     this.views = null; // each row's own (shared/row-views.js), set by the view
     this.finishes = new Finishes(); // which just finished
     this.slides = new Slides(); // which are on their way to another group
+    this.beside = new Map(); // The rail's list has its own width and scroll, and never slides.
     this.pointed = false; // whether the pointer is on them, also once it has rested there so long that the list goes on
     this.scrolled = -Infinity; // when the sidebar last scrolled
     this.redraw = (cx) => asksFor("what a row changed in the list", cx); // for what a row changes in the list, set by the view
+    this.onList = (press) => press(cx);
     this.still = null; // what holds the list still under the pointer (sidebar.js), set by the view
     this.seen = undefined; // When each was last looked at, by its address, from the first look on (`track`).
     this.work = null; // whose work is whose (work.js), set by the view before each draw
@@ -1021,7 +1024,7 @@ export class AgentList {
           .when(number !== null, (el) => el.child(div().text_color(t.dim).child(figures(number, TEXT))))
           .child(div().flex_1())
           .when(Boolean(beside), (el) => el.child(leftOver(t, beside.n, beside.does))),
-        body: everyone.map(({ address, program, name, left }, i) =>
+        body: everyone.map(({ address, program, name, left, k, status }, i) =>
           h_flex()
             .id(`group-${address}`)
             .gap(GAP)
@@ -1032,7 +1035,7 @@ export class AgentList {
                 .h(LINE_HIGH)
                 .flex_none()
                 .items_center()
-                .children([appIcon(dressedAs(program, address), ICON, t)].filter(Boolean)),
+                .children([rowAnimal(t, dressedAs(program, address), this.looksOf(k, status))].filter(Boolean)),
             )
             .child(
               v_flex()
@@ -1238,7 +1241,7 @@ export class AgentList {
       state: state === "done" && work.steps && isShipped(work.steps) ? "shipped" : state,
       steps: work.steps ?? null,
       since: this.began(k?.address),
-      sleeps: this.nods.sleeps(k?.address),
+      sleeps: this.nods.sleeps(k?.address) || (state === "idle" && cutOff(k)),
       finished: (k && this.work?.finishedBy(k)) ?? null,
       born: k?.created_ms ?? 0,
     };
@@ -1328,28 +1331,23 @@ export class AgentList {
         isNameFirst(),
         isStill(),
       ],
-      [state, steps, now, this.quiet(k, state)],
+      [state, steps, now, this.quiet(k, state), state !== "working" && asleep(this.looksOf(k, a.status))],
       [k?.parent && this.git[k.cwd], this.rowSays(k, a.status), goalOf(k), modelLine(k), this.needsYou(k, a.status)],
       a.status === "idle" && this.unfinished(k),
     ]);
   }
-  row(t, a, { name, detail, tab }, members, now, byPriority, folded, forced, ring = true) {
+  row(t, a, { name, detail, tab }, members, now, byPriority, folded, forced, list = t) {
     const toggle = (_e, cx) => {
       cx.stop_propagation();
       saveHelperChoices({ ...helperChoices(), [a.address]: !folded });
-      t.motion.fold(`helpers-${a.address}`, folded, cx);
-      asksFor("helpers folded", cx);
+      // The button is in the parent's view. Its helpers and the fold around them belong to the list.
+      this.onList((cx) => list.motion.fold(`helpers-${a.address}`, folded, cx));
     };
     const { machine, indent, room } = this.roomIn(a);
     const lead = this.isHq(a),
       look = lookOf(t);
     const its = dressedAs(a.program, a.address),
-      pic = agentIcon(
-        t,
-        its,
-        this.looksOf(this.byAddr.get(a.address), a.status),
-        this.cards.moving(`agent-${a.address}`),
-      );
+      pic = rowAnimal(t, its, this.looksOf(this.byAddr.get(a.address), a.status), this.cards, `agent-${a.address}`);
     const full = byPriority || a.pinned || lead;
     const k = this.byAddr.get(a.address);
     const {
@@ -1489,7 +1487,7 @@ export class AgentList {
           // The fold sits beside the name, so the free width comes after it.
           .when(members.length > 0, (el) => el.child(div().flex_1()))
           .when(!lead, (el) => el.child(h_flex().id(`pin-slot-${a.address}`).w(PIN_PX).flex_none().child(pin())))
-          .child(this.stands(t, k, a.status, { ring })),
+          .child(this.stands(t, k, a.status, { ring: t === list })),
       )
       // One with nothing to say for a moment keeps the line, so what's under it stays where it is.
       .when(Boolean(status) || lined, (el) =>
@@ -1931,7 +1929,7 @@ export class AgentList {
   face(t, { ordered }) {
     const a = ordered[0]?.agent;
     return a
-      ? (appIcon(dressedAs(a.program, a.address), ICON, t) ??
+      ? (rowAnimal(t, dressedAs(a.program, a.address), this.looksOf(this.byAddr.get(a.address), a.status)) ??
           svg("mods/tc-docs/terminal.svg").size(ICON).text_color(t.dim))
       : null;
   }
@@ -1981,11 +1979,14 @@ export class AgentList {
 
   // Folded, no row is drawn to say which of them you've opened.
   folds({ ordered }) {
+    this.cards.plays.listed.clear();
+    this.pointed = false;
     this.slides.forget();
     this.finishes.folds(new Map(ordered.map(({ agent: a }) => [a.address, this.ended(a)])));
   }
 
   rows(t, { helpers, listed, now, byPriority, leads, rest, ordered } = this.arrange()) {
+    this.cards.plays.listed.clear();
     const titles = labelsFor(
       ordered.map(({ agent }) => agent),
       (a) => this.ownName(a),
@@ -2083,6 +2084,8 @@ export class AgentList {
       slides.look(order, inside, heads, t.motion.cx, missed || folding || busy, missed);
     }
     const byAddress = new Map(ordered.map((item) => [item.agent.address, item]));
+    const was = this.beside;
+    if (this.within) this.beside = new Map();
     return groups.flatMap((group) => {
       const { id, members, state } = group,
         idle = state === "idle",
@@ -2090,34 +2093,49 @@ export class AgentList {
         only = idle && groups.length === 1;
       const fills = { page: t.chrome, lit: lookOf(t).over, corner: lookOf(t).corner };
       // `again` is `rowsOf`, handed on: two that name each other stay in memory, with the whole list, until the engine clears.
-      const placed = (one, what, again) =>
-        slides
-          ? [
-              slides.place(
-                one,
-                t.motion.spread(`comes-${one}`, true, () => what),
-                fills,
-                (gone) => again(byAddress.get(gone), null),
-              ),
-            ]
-          : what;
+      const placed = (one, what, again) => {
+        if (this.within && this.views) {
+          // The heading and the gap after a group have fixed heights even if Herdr skips their size reports.
+          if (one === id || one === endOf(id)) {
+            this.beside.set(one, one === id ? ROW + HEADING_BOTTOM : ROWS_END - lookOf(t).apart);
+            return what;
+          }
+          this.beside.set(one, was.get(one) ?? 0);
+          return [
+            v_flex()
+              .id(`beside-${one}`)
+              .flex_none()
+              .on_size_change(({ height }) => this.beside.set(one, height / (settings()?.zoom ?? 1)))
+              .children(what),
+          ];
+        }
+        if (!slides) return what;
+        return [
+          slides.place(
+            one,
+            t.motion.spread(`comes-${one}`, true, () => what),
+            fills,
+            (gone) => again(byAddress.get(gone), null),
+          ),
+        ];
+      };
       const rowsOf = ({ agent: a }, again) => {
         const kids = helpers.get(a.address);
         const { forced, folded } = foldedOf(a);
-        // One with helpers folds them, which is the list's to draw, and so is a card's.
         const list = t,
-          draw = (t) => this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced, t === list);
+          draw = (t) => this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced, list);
         // One on its way into a folded group is drawn again there, so it's no view.
         if (!again) return [draw(t)];
-        const row =
-          kids.length || this.within || !this.views
-            ? draw(t)
-            : this.views.row(t, `agent-${a.address}`, draw, {
-                // What turns shows through whatever covers it, so it holds still for as long as rows pass each other.
-                over: this.ringOver(t, a, slides?.moves),
-                look: unheard(() => this.lookOfRow(a, titles.get(a.address), byPriority)),
-                tall: slides?.tall.get(a.address) ?? TWO_LINES,
-              });
+        this.cards.plays.listed.add(`agent-${a.address}`);
+        const row = !this.views
+          ? draw(t)
+          : this.views.row(t, `agent-${a.address}`, draw, {
+              // What turns shows through whatever covers it, so it holds still for as long as rows pass each other.
+              over: this.ringOver(t, a, slides?.moves),
+              // Its helper count, urgency and fold button follow the list, even when the parent hasn't changed.
+              look: kids.length ? null : unheard(() => this.lookOfRow(a, titles.get(a.address), byPriority)),
+              tall: kids.length ? TWO_LINES : (slides?.tall.get(a.address) ?? TWO_LINES),
+            });
         return placed(
           a.address,
           [
