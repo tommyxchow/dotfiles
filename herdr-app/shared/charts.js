@@ -522,8 +522,8 @@ export function usualLine(t, { room, value, usual, stands }) {
     mid = x(usual.mid);
   let from = x(usual.low),
     to = Math.max(mid + 1, x(usual.high)); // The middle one's line is a pixel wide, and in it.
-  // Past double or half everything ends at the line's end, so a band that reaches there gives way to a dot that's off it, or $9,000 beside a
-  // usual $150 to $860 looks like the most of what's usual.
+  // Past double or half everything ends at the line's end, so a band that reaches there gives way to a dot that's off it, or $5,000 beside a
+  // usual $100 to $500 looks like the most of what's usual.
   // It never leaves the middle one's line, and what it has to be at least grows away from the dot.
   if (value !== null && stands === "more") {
     to = Math.min(to, Math.max(mid + 1, x(value) - OFF_BAND));

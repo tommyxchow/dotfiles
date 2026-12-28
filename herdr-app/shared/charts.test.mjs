@@ -148,10 +148,10 @@ test("one far off what's usual stands clear of the band, however wide that is", 
       const [band, , dot] = kids(usualLine(t, { room: 210, value, usual, stands })).slice(1);
       return [band, dot].map((el) => [style(el, "left"), style(el, "left") + (style(el, "w") ?? style(el, "size"))]);
     };
-  // A week of $9,469 beside a usual $149 to $864, both past the end of the scale.
-  const [band, dot] = ends(9469, "more", { low: 149, mid: 300, high: 864 });
+  // Both past the end of the scale.
+  const [band, dot] = ends(5000, "more", { low: 100, mid: 200, high: 500 });
   assert.ok(dot[0] - band[1] >= 10, `${band} ${dot}`);
-  const [lowBand, lowDot] = ends(5, "less", { low: 100, mid: 300, high: 864 });
+  const [lowBand, lowDot] = ends(5, "less", { low: 80, mid: 200, high: 500 });
   assert.ok(lowBand[0] - lowDot[1] >= 10, `${lowBand} ${lowDot}`);
   // Near the middle one the band is short, and stays on that one's line, with its least width away from the dot.
   const near = { low: 99, mid: 100, high: 101 },
