@@ -1661,9 +1661,10 @@ export class AgentList {
     }));
     return [...own, ...hqs];
   }
-  // What the Home page shows of them (shared/home-data.js), in the order of the sidebar's groups and in each the worst first.
+  // What the Home page shows of them (shared/home-data.js), in the order the sidebar's list has them, or the worst first where it holds no places.
   // With `helpers` it has every agent's, which only a window opened on one asks for.
   forHome(some = (_agent) => true, how = {}) {
+    const holds = !groupedBySpace() && this.order.isFresh();
     return this.everyone(how)
       .filter(some)
       .map(({ address, status, group, name }) => {
@@ -1698,6 +1699,7 @@ export class AgentList {
       .sort(
         (a, b) =>
           GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) ||
+          (holds ? this.order.sort(a, b) : 0) ||
           urgency(b.state) - urgency(a.state) ||
           (b.since ?? 0) - (a.since ?? 0) ||
           b.born - a.born,

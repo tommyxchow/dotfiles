@@ -2512,6 +2512,20 @@ test("Home's cards stand in the order of the sidebar's groups: those at work com
   );
 });
 
+test("the pages have those that need you in the sidebar's order, whoever has waited longest first", async () => {
+  const all = ["t1", "t2", "t3"],
+    { side, draw } = await agentsPart(all.map((address) => agent(address, "blocked")));
+  const { agents } = side,
+    now = Date.now();
+  draw();
+  for (const [i, address] of ["t2", "t3", "t1"].entries()) agents.order.places.get(address).at = now - 9000 + i * 1000;
+  agents.changed.t1 = { at: now }; // The latest to change, which used to be first on the pages.
+  assert.deepEqual(
+    agents.forHome().map(({ address }) => address),
+    ["t2", "t3", "t1"],
+  );
+});
+
 test("each helper's state is worked out once, however many there are", async () => {
   const { helperTrees } = await loadMod("tc-side/agents.js"),
     helper = (address, parent, status = "working", more = {}) => ({
