@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { noteIn } from "../../../../herdr-app/mods/tc-docs/close-up.mjs";
 import { isLightCopy } from "../../../../herdr-app/shared/markdown.js";
 import { decodePng } from "../../../../herdr-app/settle.mjs";
-import { PAGE, cardRefused, cardSays, drawPicture as drawAlone, spotOf } from "./picture.mjs";
+import { PAGE, cardRefused, cardSays, drawPicture as drawAlone, pageHtml, spotOf } from "./picture.mjs";
 import { launchChrome } from "./walk.mjs";
 import { wholeSpot } from "./whole-spot.mjs";
 import { ownTemp } from "../../../../herdr-app/test/temp-folder.mjs";
+import { main } from "../../../../herdr-app/test/herdr-layout.mjs";
+import { pageTheme } from "../../../../herdr-app/pick-theme.mjs";
 
 // These open a real headless Chrome, which both CI runners have.
 let dir, opened;
@@ -38,6 +40,191 @@ const pngSize = async (file) => {
   const png = await readFile(file);
   return [png.readUInt32BE(16), png.readUInt32BE(20)];
 };
+
+test("the standalone tc plugin checks local images and draws a diagram without Herdr", async () => {
+  const copy = path.join(dir, "standalone", "plugins", "tc");
+  await cp(new URL("../../", import.meta.url), copy, { recursive: true });
+  const script = path.join(copy, "skills", "uat", "picture.mjs");
+  const doc = path.join(dir, "alone.md");
+  const check = () => spawnSync(process.execPath, [script, "--check", doc], { encoding: "utf8" });
+  await writeFile(doc, "```\n![](example.jpg)\n```\n`![](sample.png)` ![](https://example.org/a.png)");
+  const first = check();
+  assert.equal(first.status, 0, first.stderr);
+  const { drawPicture } = await import(pathToFileURL(script).href);
+  const draw = { boxes: { one: { at: [0, 0], name: "Test" } } };
+  const out = path.join(dir, "alone.png");
+  const { warnings } = await drawPicture(await spec("alone", { rows: [[{ draw }], [box()]] }), out, { opened });
+  assert.ok(warnings.some((line) => line.includes("system font")));
+  await writeFile(doc, "![](alone.png)\n![](missing.png)");
+  const result = check();
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout.trim(), "2: missing.png (missing)");
+});
+
+test("a change of theme and UI font reaches the layout, drawings and phone pages", async () => {
+  const copy = path.join(dir, "another look"),
+    at = (name) => path.join(copy, name),
+    load = (name) => import(pathToFileURL(at(name)).href);
+  for (const name of [
+    "fonts",
+    "herdr-app/shared",
+    "herdr-app/themes",
+    "herdr-app/make-layout.mjs",
+    "herdr-app/pick-theme.mjs",
+    "herdr-app/mods/tc-docs/clip-size.js",
+    "herdr-app/parts/same.mjs",
+    "herdr-app/settle.mjs",
+    "plugins/tc/skills/uat",
+    "bin/phone-doc.mjs",
+    "bin/phone-picks.mjs",
+    "bin/phone-picks.html",
+  ])
+    await cp(new URL(`../../../../${name}`, import.meta.url), at(name), { recursive: true });
+  const look = at("herdr-app/shared/look.js");
+  await writeFile(look, (await readFile(look, "utf8")).replace('UI_FONT = "Allo TT"', 'UI_FONT = "Figtree"'));
+  for (const side of ["dark", "light"]) {
+    const file = at(`herdr-app/themes/tidy-${side}.json`),
+      theme = JSON.parse(await readFile(file, "utf8"));
+    theme.colors.foreground = side === "dark" ? "#eaddcc" : "#102030";
+    await writeFile(file, JSON.stringify(theme));
+  }
+  const { tcLayout } = await load("herdr-app/make-layout.mjs"),
+    layout = tcLayout(main(), "0.1.20"),
+    { pageHtml, fontCss } = await load("plugins/tc/skills/uat/picture.mjs"),
+    { pageFor } = await load("bin/phone-doc.mjs"),
+    { htmlFor, picksIn } = await load("bin/phone-picks.mjs"),
+    { pageOf } = await load("herdr-app/parts/same.mjs");
+  const words = "# Test\n\n## 1. Where?\n\n- **a. Home.** Here.\n- **b. Docs.** There.";
+  await writeFile(at("page.md"), words);
+  const pages = {
+    picture: [
+      pageHtml(
+        {
+          title: "Test",
+          rows: [
+            [box()],
+            [{ chart: { kind: "bar", names: ["Mon", "Tue"], parts: [{ name: "Time", values: [2, 1080] }] }, w: 320 }],
+          ],
+        },
+        { fonts: fontCss() },
+      ),
+      ["h1", ".made p", ".chart .value", ".diagram .ink"],
+    ],
+    pdf: [pageFor(at("page.md"), { fonts: fontCss() }).html, ["h1"]],
+    picks: [htmlFor(picksIn(words)), ["h1", ".head"]],
+    parts: [pageOf({ boxes: {}, sizes: {} }), ["h1"]],
+  };
+  const { cdp, id } = await opened.newPage();
+  try {
+    await cdp.send("Page.enable");
+    for (const [page, [html, selectors]] of Object.entries(pages)) {
+      const file = at(`${page}.html`);
+      await writeFile(file, html);
+      const loaded = cdp.once("Page.loadEventFired");
+      await cdp.send("Page.navigate", { url: pathToFileURL(file).href });
+      await loaded;
+      if (page === "picture")
+        await cdp.evaluate(`document.body.insertAdjacentHTML("beforeend",
+          drawDiagram({boxes:{one:{at:[0,0],name:"Test"}}}, () => 32).svg)`);
+      for (const side of ["dark", "light"]) {
+        const styles = await cdp.evaluate(`(async () => {
+          document.documentElement.dataset.theme = "${side}";
+          await document.fonts.ready;
+          return ${JSON.stringify(selectors)}.map(selector => {
+            const element = document.querySelector(selector), style = getComputedStyle(element);
+            return [element instanceof SVGElement ? style.fill : style.color, style.fontFamily.split(",")[0].replaceAll('"', ''), [...document.fonts].some(f => f.family.replaceAll('"', '') === "Figtree" && f.status === "loaded")];
+          });
+        })()`);
+        for (const [i, style] of styles.entries())
+          assert.deepEqual(
+            style,
+            [side === "dark" ? "rgb(234, 221, 204)" : "rgb(16, 32, 48)", "Figtree", true],
+            `${page} ${selectors[i]} ${side}`,
+          );
+      }
+    }
+  } finally {
+    cdp.close();
+    await opened.closePage(id);
+  }
+  assert.equal(layout.ui_font, "Figtree");
+  assert.ok(layout.tc_fonts.includes("Figtree-Regular.ttf"));
+  const { serveOutput } = await load("plugins/tc/skills/uat/walk.mjs");
+  const server = await serveOutput(copy);
+  try {
+    const html = await (await fetch(server.url)).text();
+    assert.ok(html.includes("Figtree") && html.includes("#eaddcc"), "the contact sheet uses the same font and ink");
+  } finally {
+    server.close();
+  }
+});
+
+const pair = (role) => `light-dark(${pageTheme("light")[role]},${pageTheme("dark")[role]})`;
+test("the six lines in a drawing use the same series colors as Docs", () => {
+  const roles = ["decided", "changed", "waiting", "finished", "link", "foreground"];
+  const parts = roles.map((name, i) => ({ name, values: [i, i + 1] }));
+  const chart = { kind: "line", names: ["Mon", "Tue"], parts };
+  const html = pageHtml({ rows: [[{ chart, w: 640 }]] });
+  assert.deepEqual(
+    [...html.matchAll(/style="stroke:([^"]+)"/g)].map((match) => match[1]),
+    roles.map(pair),
+  );
+});
+
+test("a drawn series keeps the unit with its name and only accents a bar named by the author", () => {
+  const chart = { kind: "bar", unit: "ms", names: ["Mon", "Tue"], parts: [{ name: "Waiting", values: [320, 1080] }] };
+  const plot = (extra) =>
+    pageHtml({ rows: [[{ chart: { ...chart, ...extra }, w: 640 }]] })
+      .split('<div class="chart"')
+      .at(-1);
+  const plain = plot({});
+  assert.match(plain, /Waiting, ms/);
+  assert.equal(plain.match(/<g style="fill:/g)?.length, 1);
+  assert.ok(plain.includes(`<g style="fill:${pair("decided")}">`));
+  assert.ok(plot({ mark: "Mon" }).includes(`<g style="fill:${pair("decided")}">`));
+  assert.equal(plot({ mark: "Mon" }).match(/<g style="fill:/g)?.length, 2);
+  assert.throws(() => plot({ mark: "Wed" }), /mark/);
+});
+
+test("the picture of a chart keeps gaps, signs and precision and drops the scale only with direct labels", () => {
+  const chart = {
+    kind: "bar",
+    names: ["A", "B", "C", "D"],
+    parts: [{ name: "Time", values: [1234.5, null, -4, 0], cells: ["1234.50", "", "-4", "0"] }],
+  };
+  const plot = (w, kind = "bar") =>
+    pageHtml({ title: "Test", rows: [[{ chart: { ...chart, kind }, w }]] })
+      .split('<div class="chart"')
+      .at(-1);
+  const wide = plot(640);
+  assert.ok(wide.includes("1,234.50") && wide.includes("−4"));
+  assert.equal(wide.match(/class="value"/g)?.length, 3);
+  assert.ok(!wide.includes("1,500"));
+  assert.ok(!wide.includes("fill:var(--grid)"));
+  assert.ok(plot(160).includes("1,500"));
+  assert.ok(plot(640, "line").includes("1,500"));
+  assert.throws(() => plot(640, "unknown"), /A chart needs/);
+});
+
+test("a line chart keeps the event above an empty row and the dashed limit from Docs", () => {
+  const chart = {
+    kind: "line",
+    names: ["Start", "Middle", "End"],
+    event: { at: 1, words: "Room opened" },
+    parts: [
+      { name: "Inside", values: [10, null, 30] },
+      { name: "Capacity", values: [50, 50, 50], limit: true },
+    ],
+  };
+  const html = pageHtml({ rows: [[{ chart }]] });
+  assert.match(html, /Room opened/);
+  assert.match(html, /stroke-dasharray/);
+  chart.event.at = 3;
+  assert.throws(() => pageHtml({ rows: [[{ chart }]] }), /event/);
+  chart.event.at = 1;
+  chart.parts[1].values[2] = 40;
+  assert.throws(() => pageHtml({ rows: [[{ chart }]] }), /limit/);
+});
 
 test("a picture is written at twice its size, dark and light, each with a check copy at half that", async () => {
   const out = path.join(dir, "plain.png");
@@ -414,7 +601,7 @@ test("a diagram names its boxes for Docs, is on a dark page and a light one, and
   assert.equal(existsSync(never), false);
 });
 
-test("a photo and a mock-up look the same in both copies, and a light photo that’s there under the light copy’s name is left alone", async () => {
+test("a mock-up follows the page and a photo under the light copy’s name is left alone", async () => {
   const out = path.join(dir, "kept.png"),
     file = await spec("kept", { title: "", rows: [[box({ html: "<p>Rough</p>", w: 200, h: 100, cap: "" })]] });
   const { light, checks } = await drawPicture(file, out);
@@ -427,7 +614,7 @@ test("a photo and a mock-up look the same in both copies, and a light photo that
     [await inside(out), await inside(light)],
     [
       [0x10, 0x0f, 0x0f],
-      [0x10, 0x0f, 0x0f],
+      [0xfa, 0xf9, 0xf7],
     ],
   );
   await writeFile(light, "a photo");

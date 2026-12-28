@@ -76,8 +76,13 @@ export const LINE_HIGH = 20,
   LEAD_TALL = "21px";
 // The same for a button, and a bar that has buttons beside words, which have no second line.
 export const WORDS_TALL = "18px";
-// Herdr's own font (make-layout.mjs), named where a control sits in text that has another, like a page or code.
+// One family for the layout and its exports. "Allo TT" reads fonts/allo-tt/AlloTT-Regular.ttf, etc.
 export const UI_FONT = "Allo TT";
+export const UI_FOLDER = UI_FONT.toLowerCase().replaceAll(" ", "-");
+export const THEME = { light: "tidy-light", dark: "tidy-dark" };
+// An annotation sits over either theme, deliberately distinct from anything in the panel.
+export const annotation = "#a259ff";
+export const chartSize = { tall: 160, axis: 22, corner: 2 };
 // A list row, a button, a chip and a text box, so they line up wherever they share a line.
 // Well over the 24px a target needs, and dense enough for a long file list.
 export const ROW = 28;

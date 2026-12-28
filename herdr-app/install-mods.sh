@@ -449,7 +449,13 @@ copy_herdr_app_mods() {
   [ "$inside" = 0 ] || printf "  PRUNE %s files of the panels, whose code is in each one's main.js now\n" "$inside"
   # Themes are copied like the mods; a linked theme reloading is untested.
   mkdir -p "$HERDR_APP_DIR/themes" "$HERDR_APP_DIR/fonts"
-  folders="allo-tt $(sed -n 's/^ .*folder: "\([^"]*\)".*/\1/p' "$MODS_FROM/herdr-app/shared/serifs.js")"
+  # These copies work before Node is installed. Follow UI_FOLDER's naming rule in look.js.
+  folders=$(awk -F'"' '
+    /^export const UI_FONT = "/ { font = tolower($2); gsub(/ /, "-", font); print font }
+    /folder: "/ { sub(/^.*folder: "/, ""); print $1 }
+    END { if (!font) exit 1 }
+  ' "$MODS_FROM/herdr-app/shared/look.js" "$MODS_FROM/herdr-app/shared/serifs.js") ||
+    echo "  WARN  could not read Herdr font folders"
   # The fonts below are compared here too, all at once, as each mod's files are.
   same="$({
     for src in "$MODS_FROM"/herdr-app/themes/*.json; do printf '%s|%s\n' "$src" "$HERDR_APP_DIR/themes/${src##*/}"; done
@@ -467,7 +473,7 @@ copy_herdr_app_mods() {
       printf "  COPY  %s -> herdr-app/themes/%s\n" "$target" "$name"
     fi
   done
-  # The tc layout's UI font (Allo, OFL) and the serifs a doc can be read in
+  # The tc layout's UI font and the serifs a doc can be read in
   # (all OFL, listed in shared/serifs.js), copied into the home's fonts/ folder,
   # which Herdr loads at start and on the next look change, so they draw even
   # where the per-user install in install-fonts.sh failed.

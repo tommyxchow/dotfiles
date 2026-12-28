@@ -11,6 +11,7 @@
 import { readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fontCss, pageCss } from "../pick-theme.mjs";
 import { decodePng } from "../settle.mjs";
 
 // What a real pointer or press would do there: [id, its handler, the event]. A held card is named by the row under it.
@@ -343,12 +344,12 @@ function crop(scene, look, [left, top, wide, high], size, most = high) {
     h = Math.min(size.height, box[1] + box[3] + PAD) - y;
   return `<i class="${look}" style="width:${w}px;height:${h}px;background:url(${scene}-${look}.png) -${x}px -${y}px"></i>`;
 }
-const STYLE = `body{margin:24px;background:#777;color:#fff;font:14px system-ui}h1,h2{margin:32px 0 12px}h1{font-size:24px}h2{font-size:17px}.same{display:flex;flex-wrap:wrap;gap:20px;align-items:start}
-figure{margin:0;display:flex;flex-direction:column;gap:6px}figcaption{font-size:12px}i{display:block;border-radius:4px}img{max-width:48%;margin-right:8px;vertical-align:top}b{color:#fd0}`;
+const STYLE = `body{margin:24px;background:var(--page);color:var(--ink);font:var(--lead) var(--font)}h1,h2{margin:32px 0 12px}h1{font-size:var(--shortTitle)}h2{font-size:var(--intro)}.same{display:flex;flex-wrap:wrap;gap:20px;align-items:start}
+figure{margin:0;display:flex;flex-direction:column;gap:6px}figcaption{font-size:var(--small)}i{display:block;border-radius:var(--chip)}img{max-width:48%;margin-right:8px;vertical-align:top}b{color:var(--gone)}`;
 const whole = (name) =>
   `<h2>${name}</h2>${LOOKS.map((look) => `<a href="${name}-${look}.png"><img src="${name}-${look}.png" loading="lazy"></a>`).join("")}`;
 const page = (body) =>
-  `<!doctype html><meta charset="utf-8"><title>Every part of our screens</title><style>${STYLE}</style>\n${body}`;
+  `<!doctype html><meta charset="utf-8"><title>Every part of our screens</title><style>${fontCss()}${pageCss()}${STYLE}</style>\n${body}`;
 export function pageOf({ boxes, sizes }) {
   const lined = SAME.map(
     ([what, places]) =>

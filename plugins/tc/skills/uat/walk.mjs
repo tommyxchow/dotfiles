@@ -15,6 +15,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { UI_FONT, annotation, fontCss, fontSource, lookOf, pageTheme, typeSize } from "./appearance.mjs";
 
 export const DEFAULTS = {
   width: 1280,
@@ -598,6 +599,10 @@ class SessionCdp {
 
 // ---------- the page overlay: caption bar, cursor, click ripple, highlight ----------
 
+// A caption must read over any site. Keep it on the dark surface, even on a light page.
+const night = pageTheme("dark"),
+  edge = lookOf(night).rule;
+const caption = `600 ${typeSize.feature}px "${UI_FONT}",system-ui,sans-serif`;
 const OVERLAY = `(() => {
   if (window.__walk) return;
   let root = null;
@@ -609,16 +614,16 @@ const OVERLAY = `(() => {
     root = host.attachShadow({ mode: 'open' });
     root.innerHTML = \`<style>
       .cursor{position:fixed;left:0;top:0;width:18px;height:18px;margin:-11px 0 0 -11px;border-radius:50%;
-        background:rgba(230,50,50,.9);border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.45);
+        background:${annotation};border:2px solid ${night.foreground};box-shadow:0 0 0 1px rgba(0,0,0,.45);
         transition:transform .35s ease-out}
       .ripple{position:fixed;width:46px;height:46px;margin:-25px 0 0 -25px;border-radius:50%;
-        border:3px solid rgba(230,50,50,.95);animation:ripple .55s ease-out forwards}
+        border:3px solid ${annotation};animation:ripple .55s ease-out forwards}
       @keyframes ripple{from{transform:scale(.3);opacity:1}to{transform:scale(1.7);opacity:0}}
-      .box{position:fixed;border:3px solid rgba(230,50,50,.95);border-radius:6px;
-        box-shadow:0 0 0 5px rgba(230,50,50,.25)}
+      .box{position:fixed;border:3px solid ${annotation};border-radius:${lookOf(night).corner}px;
+        box-shadow:0 0 0 5px ${annotation}40}
       .caption{position:fixed;left:0;right:0;bottom:0;padding:11px 20px;
-        font:600 19px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;color:#fff;
-        background:rgba(18,18,18,.86);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        font:600 ${typeSize.feature}px/1.35 "Walk ${UI_FONT}",system-ui,sans-serif;color:${night.foreground};
+        background:${night.background}db;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       [hidden]{display:none}
     </style><div class="box" hidden></div><div class="cursor"></div><div class="caption" hidden></div>\`;
     (document.body ?? document.documentElement).appendChild(host);
@@ -712,7 +717,7 @@ const describe = (target) => {
 
 // ---------- the processing page: thumbnails, contact sheet, Chrome's encoder ----------
 
-const PROCESS_PAGE = `<!doctype html><meta charset="utf-8"><script>
+const processingPage = () => `<!doctype html><meta charset="utf-8"><style>${fontCss(undefined, [600])}</style><script>
 const load = async (src) => { const img = new Image(); img.src = src; await img.decode(); return img; };
 window.__thumbs = async (names, w, h) => {
   const c = new OffscreenCanvas(w, h); const ctx = c.getContext('2d', { willReadFrequently: true });
@@ -729,12 +734,13 @@ window.__thumbs = async (names, w, h) => {
 window.__sheet = async (tiles, cols, tw, th) => {
   const label = 30, rows = Math.ceil(tiles.length / cols);
   const c = document.createElement('canvas'); c.width = cols * tw; c.height = rows * (th + label);
-  const ctx = c.getContext('2d'); ctx.fillStyle = '#111'; ctx.fillRect(0, 0, c.width, c.height);
+  await document.fonts.load('${caption}');
+  const ctx = c.getContext('2d'); ctx.fillStyle = '${night.background}'; ctx.fillRect(0, 0, c.width, c.height);
   for (let i = 0; i < tiles.length; i++) {
     const x = (i % cols) * tw, y = Math.floor(i / cols) * (th + label);
     ctx.drawImage(await load('/files/frames/' + tiles[i].name), x, y, tw, th);
-    ctx.strokeStyle = '#444'; ctx.strokeRect(x + 0.5, y + 0.5, tw - 1, th + label - 1);
-    ctx.fillStyle = '#fff'; ctx.font = '600 14px system-ui, "Segoe UI", sans-serif';
+    ctx.strokeStyle = '${edge}'; ctx.strokeRect(x + 0.5, y + 0.5, tw - 1, th + label - 1);
+    ctx.fillStyle = '${night.foreground}'; ctx.font = '600 ${typeSize.lead}px "${UI_FONT}",system-ui,sans-serif';
     let text = tiles[i].label; while (ctx.measureText(text).width > tw - 16 && text.length > 4) text = text.slice(0, -2) + '…';
     ctx.fillText(text, x + 8, y + th + 20);
   }
@@ -771,6 +777,7 @@ window.__encode = async (timeline, w, h, fps) => {
 };
 // Draws each pane's latest frame side by side, with the step caption across the bottom.
 window.__compose = async (list, pw, ph) => {
+  await document.fonts.load('${caption}');
   const n = list[0].srcs.length;
   const c = new OffscreenCanvas(pw * n, ph); const ctx = c.getContext('2d');
   const cache = new Map();
@@ -781,11 +788,11 @@ window.__compose = async (list, pw, ph) => {
       ctx.drawImage(cache.get(src), i * pw, 0, pw, ph);
     }
     for (const src of cache.keys()) if (!f.srcs.includes(src)) cache.delete(src);
-    ctx.fillStyle = '#222';
+    ctx.fillStyle = '${edge}';
     for (let i = 1; i < n; i++) ctx.fillRect(i * pw - 1, 0, 2, ph);
     if (f.caption) {
-      ctx.fillStyle = 'rgba(18,18,18,.86)'; ctx.fillRect(0, ph - 48, pw * n, 48);
-      ctx.fillStyle = '#fff'; ctx.font = '600 19px system-ui, "Segoe UI", sans-serif'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '${night.background}db'; ctx.fillRect(0, ph - 48, pw * n, 48);
+      ctx.fillStyle = '${night.foreground}'; ctx.font = '${caption}'; ctx.textBaseline = 'middle';
       let text = f.caption; while (ctx.measureText(text).width > pw * n - 40 && text.length > 4) text = text.slice(0, -2) + '…';
       ctx.fillText(text, 20, ph - 24);
     }
@@ -809,7 +816,7 @@ export async function serveOutput(outDir) {
     }
     const url = new URL(req.url, "http://127.0.0.1");
     if (req.method === "GET" && url.pathname === "/") {
-      res.writeHead(200, { "content-type": "text/html" }).end(PROCESS_PAGE);
+      res.writeHead(200, { "content-type": "text/html" }).end(processingPage());
       return;
     }
     if (req.method === "GET" && url.pathname.startsWith("/files/")) {
@@ -909,6 +916,13 @@ class Walk {
       });
     // A strict style-src would block the overlay's inline styles.
     await cdp.send("Page.setBypassCSP", { enabled: true });
+    // A private family name keeps the recording from changing the site's own text.
+    const source = fontSource("SemiBold");
+    if (source)
+      await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `document.fonts.add(new FontFace("Walk ${UI_FONT}", "${source}", {weight:"600"}))`,
+        runImmediately: true,
+      });
     await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: OVERLAY });
     await cdp.send("Page.startScreencast", {
       format: "jpeg",
