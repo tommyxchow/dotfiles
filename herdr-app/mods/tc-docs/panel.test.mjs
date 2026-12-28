@@ -4977,6 +4977,20 @@ async function stepping(files = TRIO, more = {}) {
     title: () => p.docs.doc().title,
   };
 }
+test("the page bar centers its dot and count with the same padding for one or two digits", async () => {
+  const { row } = await stepping(),
+    { figuresPx } = await loadMod("../shared/figures.js"),
+    { TEXT } = await loadMod("../shared/look.js");
+  const padding = [1, 3, 9, 10, 28].map((many) => {
+    const rows = Array.from({ length: many }, (_, key) => ({ key, title: `Doc ${key}`, why: "Needs you" })),
+      el = find(row.needing(dress(theme()), { rows, unread: 0 }, 800, false, false), "pile-button");
+    assert.equal(text(el), String(many));
+    assert.ok(style(el, "justify_center"));
+    return style(el, "w") - figuresPx(many, TEXT);
+  });
+  assert.equal(new Set(padding).size, 1);
+});
+
 // The sessions that asked, as `askers` has them by doc: one that's `gone` has closed since.
 async function asked(askers) {
   const agent = (name, status) => ({

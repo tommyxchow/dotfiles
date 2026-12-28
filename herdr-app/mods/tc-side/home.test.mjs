@@ -3136,7 +3136,7 @@ test("three questions or more with no pick have a button that goes through them,
   const line = (n) => `- **${n}.** nav: look ${n}? a (pick) one, as built / b two, wider.\n`,
     says = async (many) => {
       const { side } = await part("inbox", {
-        files: { "board.md": `## Needs you\n${[1, 2, 3, 4].slice(0, many).map(line).join("")}` },
+        files: { "board.md": `## Needs you\n${Array.from({ length: many }, (_, i) => line(i + 1)).join("")}` },
       });
       // As one draw has them.
       const answers = side.inbox.answers(),
@@ -3147,6 +3147,19 @@ test("three questions or more with no pick have a button that goes through them,
       };
       return { side, groups, button, says: () => (button() ? text(button().el) : null) };
     };
+  const { textPx } = await loadMod("../shared/lines.js");
+  for (const n of [1, 3, 9, 10, 28]) {
+    const { side, button } = await says(n);
+    // Below three the tour stays hidden. Exercise the same heading button with a single answer.
+    const el = n === 1 ? side.inbox.headButton(theme(), "send-all", "Send 1", () => {}) : button().el;
+    assert.equal(text(el), n === 1 ? "Send 1" : `Go through ${n}`);
+    if (n > 1) {
+      assert.ok(style(el, "justify_center"));
+      assert.equal(style(el, "w"), Math.ceil(textPx(text(el).replace(/\d/g, "0"), 13)) + 2 * style(el, "px"));
+    }
+    assert.ok(style(el, "px") > 0);
+    assert.equal(style(el, "pl") ?? style(el, "px"), style(el, "pr") ?? style(el, "px"));
+  }
   assert.equal((await says(2)).says(), null);
   const four = await says(4),
     pick = (n) =>
@@ -3154,7 +3167,6 @@ test("three questions or more with no pick have a button that goes through them,
         group.asks.filter(({ id }) => id === n).forEach((ask) => four.side.inbox.answering.pick(group, ask, "a")),
       );
   assert.equal(four.says(), "Go through 4");
-  const { textPx } = await loadMod("../shared/lines.js");
   assert.equal(four.button().px, Math.ceil(textPx("Go through 0", 13)) + 18, "no room is kept for a second digit");
   pick("1");
   assert.equal(four.says(), "Go through 4");
