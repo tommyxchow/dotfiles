@@ -35,6 +35,9 @@ test("a loop round a sleep is a wait for as long as it took, and a sleep in a co
   for (const written of [
     `git commit -m "fix: sleep 30 is gone"`,
     "grep -c 'sleep 30' try.sh # don't sleep 5",
+    "echo ok;# sleep 30",
+    `bash -c 'echo "sleep 30"'`,
+    String.raw`bash -c "echo \"sleep 30\""`,
     "cat > a.sh <<'E'\nwhile true; do sleep 9; done\nE\nbash -n a.sh",
   ])
     assert.equal(waitOf(written, 90), null, written);
@@ -43,6 +46,8 @@ test("a loop round a sleep is a wait for as long as it took, and a sleep in a co
     `pwsh -NoProfile -c "Start-Sleep 5"`,
     "bash <<'E'\necho 'sleep 9'\nsleep 5\nE",
     `out="$(sleep 5; grep -c 'sleep 9' f)"`,
+    `out="$(sleep 5; grep -c "sleep 9" f)"`,
+    `sh -c 'echo "sleep 9"; sleep 5'`,
     "echo it\\'s; sleep 5; echo 'x'",
   ])
     assert.equal(waitOf(run, 90)?.seconds, 5, run);
