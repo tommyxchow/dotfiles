@@ -116,15 +116,15 @@ or a paste into a web app, say so in the close.
   and decide whether that default belongs in the repo. Discarding it with
   `git checkout` also undoes the live setting, since the two are one file.
 
-- **Build first and I veto after (kept 2026-12-13).** An edit here goes live
-  when it is saved, and that is still no reason for a branch, worktree, or PR.
-  A change here that is easy to undo, like new wording for an existing rule in
-  `.claude/CLAUDE.md`, an installer check that only warns, a reference file,
-  a skill, or how HQ reports, doesn't wait on a question: it is built, pushed
-  to `main`, and quoted word for word in the close under "Built this way, say
-  if not", and I veto after reading it. Still asked first: the global ask
+- **Build first and I veto after (kept 2026-12-13).** Live edits alone
+  don't need a branch, worktree, or PR.
+  For reversible changes like rewording a global rule, a warning-only
+  installer check, a reference file, a skill or how HQ reports, build,
+  push to `main` and quote the change word for word in the close under
+  "Built this way, say if not". Still asked first: the global ask
   list, deletions, posts, and a new hook, script, or always-loaded rule, which
-  waits until its problem has shown up twice.
+  waits until its problem has shown up twice. For a rule alone, a lasting
+  preference I state counts as my yes on the first mention.
 
 - **Flexible over strict (2026-12-15).** Prefer a default with room to bend
   over a freeze, a cap, or a hard gate, and keep a hard line only where the
