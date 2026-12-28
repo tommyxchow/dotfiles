@@ -270,6 +270,64 @@ test("work in a checkout two agents share is neither's, and has a row that goes 
   );
 });
 
+test("a folder of its own that went from one session to the next is the next one's, once the one before is at rest", async () => {
+  const nav = { ahead: 5, branch: "sam/nav", main: "/code/app" },
+    whose = async (status, { turn = 1, folder = nav, pushes } = {}) => {
+      const page = await sidebar({
+        terminals: [
+          hq,
+          worker("nav", { status, turn: 3 }),
+          worker("menu", { cwd: "/code/nav", created_ms: 2, status: "working", turn }),
+        ],
+        workers: [worker("nav")],
+        folders: { nav: folder },
+        pushes,
+      });
+      page.side.render(page.cx);
+      return [...page.side.sections.work.owned.keys()];
+    };
+  assert.deepEqual(await whose("idle"), ["menu"]);
+  assert.deepEqual(await whose("done"), ["menu"], "or has finished and nobody looked");
+  assert.deepEqual(await whose("idle", { turn: 0 }), ["nav"], "one just opened there made none of it");
+  const made = { ...nav, ahead: 0, made: [["nav", Date.now() / 1000]] };
+  assert.deepEqual(
+    await whose("idle", { folder: made, pushes: [push("nav", "failed")] }),
+    ["menu"],
+    "or once it's pushed",
+  );
+  assert.deepEqual(await whose("working"), [], "with both at work it could be either's");
+  assert.deepEqual(
+    await whose("idle", { folder: { ...nav, main: "/code/nav" } }),
+    [],
+    "and in the repo's own folder too",
+  );
+});
+
+test("every row of work has a mark in the column kept for it, and its folder goes without whose branches they are", async () => {
+  const { row } = await sidebar({
+      terminals: [
+        hq,
+        ...["sam-nav", "notes"].flatMap((name) =>
+          ["one", "two"].map((n) => worker(`${name}-${n}`, { cwd: `/code/${name}`, status: "working" })),
+        ),
+      ],
+      workers: [worker("sam-nav"), worker("notes")],
+      folders: {
+        "sam-nav": { ahead: 5, branch: "sam/nav", main: "/code/app" },
+        notes: { added: "+9", files: ["a.md"], changed: 1, branch: "main" },
+      },
+      pushes: [push("gone", "failed")],
+    }),
+    first = (id) => icons(row(id))[0];
+  assert.equal(first("work-to-push-/code/sam-nav"), "git-commit.svg");
+  assert.equal(first("work-lines-/code/notes"), "square-pen.svg");
+  assert.equal(first(`work-push-${REPO}-main-gone`), "git-commit.svg");
+  assert.match(text(row("work-to-push-/code/sam-nav")), /^5 commits in nav/);
+  const { folderName } = await loadMod("tc-side/pipeline.js"),
+    site = { checkout: "/code/docs-site", branch: "docs/typo", main: "/code/docs-site" };
+  assert.equal(folderName(site), "docs-site", "a repo's own folder has its whole name");
+});
+
 test("the card of an agent that stopped while its push fails can give it that again, and one at work can't", async () => {
   const card = async (status) => {
     const { rest } = await sidebar({

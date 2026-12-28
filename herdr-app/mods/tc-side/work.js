@@ -184,9 +184,14 @@ export class Work {
     this.owned = new Map();
     this.loose = [];
     this.all = []; // Every row with something to do, with its agent, or null, and the names of each it could be from, in the order they're shown.
-    const ownerOf = ({ whose }) => {
+    // A worktree goes from one session to the next, so it's the newest one's while those before it are at rest. In the repo's own folder it could
+    // be any of them. One that never had a turn made none of it.
+    const isNext = ([, ...before]) => before.every((at) => ["idle", "done"].includes(live.get(at).status));
+    const ownerOf = ({ whose, isWorktree }) => {
       const could = (whose ?? []).filter((at) => live.has(at) && !isHq(live.get(at))),
-        own = could.filter((at) => !could.includes(live.get(at).parent));
+        all = could.filter((at) => !could.includes(live.get(at).parent)),
+        began = all.filter((at) => live.get(at).turn !== 0),
+        own = isWorktree && began.length && isNext(began) ? began.slice(0, 1) : all;
       return own.length === 1 && !this.owned.has(own[0]) ? own[0] : null;
     };
     for (const row of this.pipeline.rows(now)) {

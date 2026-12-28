@@ -124,6 +124,9 @@ import { takeOver } from "./shared/carry-on.js";
 
 // From an Activity row's title to how much more its session did: about a space, so it reads as the title's.
 const COUNT_GAP = 5;
+// The mark a row has. Its state's can be the one its heading has right over it, and then a push is the commits it is.
+const HEADINGS = new Set([SECTION_ICONS.folder, SECTION_ICONS.pushes]);
+const rowMark = (row) => (HEADINGS.has(markOf(row)) ? "mods/tc-side/git-commit.svg" : markOf(row));
 const ACTIVITY = "Activity";
 const isFolded = (id) => localStorage.getItem(`${id}.folded`) === "true";
 const hides = (id) => CUSTOM.hide.sidebar.includes(id);
@@ -572,12 +575,9 @@ export class Sections {
       })
       .child(
         iconFirst(
-          // The heading right over it has that one already, so only its room stays.
-          markOf(row) === (isReview(row) ? SECTION_ICONS.reviews : SECTION_ICONS.folder)
-            ? div().size(ICON)
-            : svg(markOf(row))
-                .size(ICON)
-                .text_color(isReview(row) ? t.muted : hueOf(t, row)),
+          svg(rowMark(row))
+            .size(ICON)
+            .text_color(isReview(row) ? t.muted : hueOf(t, row)),
         ),
       )
       .child(nameWords(t, (!clicked && plain) || row.name, loud, row.id, true).flex_1())
@@ -827,14 +827,11 @@ export class Sections {
           .h(ROW + 2)
           .gap(GAP)
           .items_center()
-          .when(!row.number, (line) => line.child(iconFirst(div().size(ICON))))
-          .when(row.number, (line) =>
-            line.child(
-              iconFirst(
-                svg(markOf(row))
-                  .size(ICON)
-                  .text_color(has.on ? t.muted : hueOf(t, row)),
-              ),
+          .child(
+            iconFirst(
+              svg(rowMark(row))
+                .size(ICON)
+                .text_color(has.on ? t.muted : hueOf(t, row)),
             ),
           )
           .child(nameWords(t, row.name, !has.on, id).flex_1())

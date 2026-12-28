@@ -160,6 +160,14 @@ export const testedAgain = ({ repos = {} } = {}) =>
     );
   });
 
+// A worktree's name, without whose branches they are: the one for "sam/nav" is "sam-nav", and "nav" says as much.
+const inWorktree = ({ main, checkout }) => Boolean(main) && main !== checkout;
+export const folderName = ({ checkout, branch, main }) => {
+  const name = checkout.split("/").at(-1),
+    whose = /^([^/]+)\//.exec(branch ?? "")?.[1];
+  return whose && inWorktree({ main, checkout }) && name.startsWith(`${whose}-`) ? name.slice(whose.length + 1) : name;
+};
+
 // What the script answered, as rows: { id, state, name, title, number, count, added, removed, url,
 // address, whose, also, failure }, where `name` is what the work is, its title or the folder it's in, and `whose` are the addresses it could belong to, the newest first. `sessions` are the agents as { address, name, folder, since }. The work in one
 // checkout is one row, its worst state, with the rest of it in `also`. `failure` is what shared/failures.js takes, on a row CI failed.
@@ -309,7 +317,7 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now, quiet 
       row = {
         checkout,
         folder: checkout.at.checkout,
-        name: checkout.at.checkout.split("/").at(-1),
+        name: folderName(checkout.at),
         address: checkout.sessions[0].address,
         whose: checkout.sessions.map((s) => s.address),
         at: 0,
@@ -329,7 +337,12 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now, quiet 
   const shown = [],
     known = new Map();
   for (const { checkout, ...row } of rows) {
-    const one = { ...row, name: row.name ?? bare(row.title), also: [] },
+    const one = {
+        ...row,
+        name: row.name ?? bare(row.title),
+        isWorktree: Boolean(checkout && inWorktree(checkout.at)),
+        also: [],
+      },
       first = checkout && known.get(checkout);
     if (first) {
       first.also.push(one);
