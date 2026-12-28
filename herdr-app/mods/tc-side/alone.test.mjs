@@ -6,10 +6,10 @@ import { test } from "node:test";
 import { GREW_MS, aloneNow } from "./alone.mjs";
 
 // A home with one worktree of `repo` on `branch`, whose transcript, and its helper's, grew that long ago.
-function worktree(home, { repo = "shop", branch, grew, helper = null }) {
+function worktree(home, { repo = "shop", branch, grew, helper = null, account = ".claude" }) {
   const folder = join(home, ".herdr/worktrees", repo, branch.replaceAll("/", "-")),
     git = join(home, "git", branch),
-    kept = join(home, ".claude/projects", folder.replace(/[^A-Za-z0-9]/g, "-")),
+    kept = join(home, account, "projects", folder.replace(/[^A-Za-z0-9]/g, "-")),
     write = (path, ago) => {
       writeFileSync(path, "{}\n");
       const at = new Date(Date.now() - ago);
@@ -28,6 +28,8 @@ test("a session with no terminal is at work while its transcript, or its helper'
   t.after(() => rmSync(home, { recursive: true, force: true }));
   assert.deepEqual(aloneNow(home), []); // A computer with no worktrees and no Claude Code.
   worktree(home, { branch: "sam/tidy-cart", grew: 60_000 });
+  worktree(home, { branch: "sam/tidy-cart", grew: GREW_MS * 2, account: ".claude2" });
+  worktree(home, { branch: "sam/checkout", grew: 60_000, account: ".claude2" });
   worktree(home, { branch: "sam/waits-on-helper", grew: GREW_MS * 2, helper: 60_000 });
   worktree(home, { branch: "sam/over", grew: GREW_MS + 60_000, helper: GREW_MS * 3 });
   assert.deepEqual(
@@ -35,6 +37,7 @@ test("a session with no terminal is at work while its transcript, or its helper'
       .sort((a, b) => a.name.localeCompare(b.name))
       .map(({ name, project }) => ({ name, project })),
     [
+      { name: "checkout", project: "shop" },
       { name: "tidy-cart", project: "shop" },
       { name: "waits-on-helper", project: "shop" },
     ],

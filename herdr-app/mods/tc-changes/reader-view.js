@@ -8,6 +8,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { exec, hc, home, notify, readTextFile, settings } from "herdr";
 import { terminals } from "./shared/one-read.js";
+import { claudeSession } from "./shared/claude-session.js";
 import {
   biggestFirst,
   CAPS,
@@ -653,26 +654,28 @@ export class Reader {
     if (!t || (t.agent && t.agent !== "claude-code")) return null;
     try {
       const got = await hc(["get", target, "--json"]);
-      const pid = got.code === 0 ? JSON.parse(got.stdout).foreground?.pid : null,
-        claude = `${home()
-          .replace(/[\\/]+$/, "")
-          .replace(/\\/g, "/")}/.claude`;
+      const pid = got.code === 0 ? JSON.parse(got.stdout).foreground?.pid : null;
       if (!Number.isInteger(pid)) return null;
-      const { sessionId, cwd } = JSON.parse((await readTextFile(`${claude}/sessions/${pid}.json`)) ?? "{}");
+      const { session, folders } = await claudeSession(pid),
+        { sessionId, cwd } = session ?? {};
       if (!/^[\w-]+$/.test(sessionId ?? "") || !cwd) return null;
       // Read through git, which brings `tail` along on Windows too.
-      const tail = await exec(
-        "git",
-        [
-          "-c",
-          `alias.tc-tail=!tail -c ${TAIL} --`,
-          "tc-tail",
-          `${claude}/projects/${cwd.replace(/[^A-Za-z0-9]/g, "-")}/${sessionId}.jsonl`,
-        ],
-        { cwd: this.panel.root },
-      );
-      const said = tail.code === 0 ? lastSaid(tail.stdout) : null;
-      return said && said.at > since ? { said, session: sessionName(t, this.panel.root) } : null;
+      for (const claude of folders) {
+        const tail = await exec(
+          "git",
+          [
+            "-c",
+            `alias.tc-tail=!tail -c ${TAIL} --`,
+            "tc-tail",
+            `${claude}/projects/${cwd.replace(/[^A-Za-z0-9]/g, "-")}/${sessionId}.jsonl`,
+          ],
+          { cwd: this.panel.root },
+        );
+        if (tail.code !== 0) continue;
+        const said = lastSaid(tail.stdout);
+        return said && said.at > since ? { said, session: sessionName(t, this.panel.root) } : null;
+      }
+      return null;
     } catch {
       return null;
     } // The files alone still say what changed.

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   arrived,
@@ -571,6 +571,30 @@ const leaves = (at) => () => {
 
 test("a session at rest with its work on main is finished", async (t) => {
   assert.deepEqual(await desk(t).look(), { why: null, note: "On main" });
+});
+
+test("linked accounts still identify one chat when checking a close", async (t) => {
+  const { root, look } = desk(t),
+    main = join(root, "home/.claude"),
+    second = `${main}2`;
+  mkdirSync(second);
+  for (const folder of ["sessions", "projects"]) symlinkSync(join(main, folder), join(second, folder), "junction");
+  writeFileSync(join(main, "projects/other.txt"), "");
+  assert.deepEqual(await look(), { why: null, note: "On main" });
+});
+
+test("the second account's session and transcript can each be shared separately", async (t) => {
+  const { root, look } = desk(t),
+    main = join(root, "home/.claude"),
+    second = `${main}2`;
+  mkdirSync(second);
+  for (const folder of ["sessions", "projects"]) {
+    renameSync(join(main, folder), join(second, folder));
+    mkdirSync(join(main, folder));
+    assert.deepEqual(await look(), { why: null, note: "On main" });
+  }
+  writeFileSync(join(main, "sessions/50.json"), '{"sessionId":"different"}');
+  await assert.rejects(look(), "two chats claim the same process");
 });
 
 test("anything that says it isn't done keeps it open, by its own reason", async (t) => {

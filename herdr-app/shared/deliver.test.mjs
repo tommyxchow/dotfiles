@@ -4,6 +4,13 @@ import { host, loadMod } from "../test/fake-host.mjs";
 import { keyless } from "./send.js";
 
 const { bothFailed, chatAt, chatOnceUp, deliver, isHeld, sendBoth } = await loadMod("../shared/deliver.js");
+test("a second-account chat is identified before sending and a conflicting session is unsafe", async () => {
+  const files = new Map([["/fake/home/.claude2/sessions/90001.json", '{"sessionId":"second"}']]);
+  host.reset({ chats: () => ({ pid: 90001 }), readTextFile: async (path) => files.get(path) ?? null });
+  assert.equal(await chatAt("t1"), "90001 second");
+  host.state.chats = () => ({ pid: 90001, id: "different" });
+  assert.equal(await chatAt("t1"), null);
+});
 const after = async (said, ms) => {
   const calls = [];
   let now = Date.now();

@@ -536,9 +536,9 @@ test("a pushed branch's pull request speaks for it, and a branch that was never 
 
 test("uncommitted work is told by what its session last said, and by its files alone when that's older", async () => {
   const said = (at) => {
-    mkdirSync(`${home}/.claude/sessions`, { recursive: true });
-    writeFileSync(`${home}/.claude/sessions/4242.json`, JSON.stringify({ sessionId: "abc-1", cwd: root }));
-    const folder = `${home}/.claude/projects/${root.replace(/[^A-Za-z0-9]/g, "-")}`;
+    mkdirSync(`${home}/.claude2/sessions`, { recursive: true });
+    writeFileSync(`${home}/.claude2/sessions/4242.json`, JSON.stringify({ sessionId: "abc-1", cwd: root }));
+    const folder = `${home}/.claude2/projects/${root.replace(/[^A-Za-z0-9]/g, "-")}`;
     mkdirSync(folder, { recursive: true });
     writeFileSync(
       `${folder}/abc-1.jsonl`,
