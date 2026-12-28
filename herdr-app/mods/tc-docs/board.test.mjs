@@ -898,6 +898,26 @@ test("an unnamed request follows HQ when it stops, even during the sidebar grace
   }
 });
 
+test("a sidebar that never spoke keeps Working after the loading screen times out", async () => {
+  const at = Date.now(),
+    page = await mod(
+      [want(1, "working", 600_000, { by: "nav" }), want(2, "working", 600_000, { by: "nav", did: at - 1000 })],
+      {
+        shared: { [WORK]: { at, agents: [{ address: "n", name: "nav", state: "working" }], loose: [] } },
+      },
+    );
+  delete host.state.shared[NEEDS];
+  page.it.skeleton.over = true;
+  page.it.awake = at - 9000;
+  page.draw();
+  assert.deepEqual(columns(page), ["Working1", "Waiting1"]);
+  assert.match(text(page.at("asked-2")), /Waiting for a check/);
+  assert.doesNotMatch(text(page.at("section-asked")), /Status unavailable/);
+  page.click("asked-as-list");
+  assert.equal(text(page.at("asked-group-working")), "Working1");
+  assert.doesNotMatch(text(page.at("section-asked")), /Status unavailable/);
+});
+
 test("before the sidebar reports, the list and board keep working requests where the log put them", async () => {
   const at = Date.now(),
     page = await mod([want(1, "working", HOUR, { by: "nav" }), want(2, "working")], {

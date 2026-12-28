@@ -187,7 +187,9 @@ export function atWorkIn({ needs, work = null, crew = null, inCloud = [], rest, 
       recent = state === "waiting" && fromRow && agent.sleeps != null ? !agent.sleeps : !since || now - since < DOZES;
     note(address, state, recent);
   }
-  const facts = [fresh ? needs.atWork : null, stopped, fresh ? needs.checks : null, Boolean(needs && !fresh)],
+  // The loading timeout can hide the sidebar's cards before it has sent its first list of active names.
+  const staleReport = Boolean(needs && !needs.neverReported && !fresh),
+    facts = [fresh ? needs.atWork : null, stopped, fresh ? needs.checks : null, staleReport],
     [working, waiting, checks, stale] = rest
       ? JSON.parse(rest.keep("asked-at-work", JSON.stringify(facts), scope))
       : facts;

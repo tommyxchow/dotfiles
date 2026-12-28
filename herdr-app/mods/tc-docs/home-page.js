@@ -712,7 +712,7 @@ export class HomePage {
       isBack = now - this.awake < AWAKE_MS && (it || key !== NEEDS || !(over || hasNeeds));
     return (it && now - it.at < STALE_MS) || isBack || (!over && sidebarOpen())
       ? it
-      : { stale: true, items: [], agents: [], loose: [], reviews: [] };
+      : { stale: true, neverReported: !it, items: [], agents: [], loose: [], reviews: [] };
   }
   // What the line under an all clear can be about (shared/day-facts.js), or null while a page that just came up reads the rest
   // of it. Only here is anything read, so `reads` is false on the other pages, which go by what there is.
