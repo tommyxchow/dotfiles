@@ -1990,9 +1990,7 @@ export default class Docs extends View {
     }
     if (want.activity) {
       this.show(ACTIVITY, cx);
-      const { id, report, view, from, day } = want.activity;
-      if (view) this.activity.calendar.goOn(view, from ?? null, cx); // One that moved goes on with its week, whatever was open in its days.
-      else if (id) this.activity.ask(id, report, cx, day);
+      this.activity.take(want.activity, cx);
       cx.notify();
       return;
     }

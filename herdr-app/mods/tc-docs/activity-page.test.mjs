@@ -283,18 +283,13 @@ test("with a project picked, a day that only a decision of its session is in lis
   assert.deepEqual([text(page.at("activity-kind-all")), lines(page)], ["All1", ["Work b12:01pmNav"]]);
 });
 
-test("an entry opens in place with its story and its whole report, and closes again", async () => {
+test("a short report is already under its heading, selectable and without a repeated first line", async () => {
   const page = await open();
   page.docs.showPage("activity", page.cx);
   await page.click("entry-c");
   const box = () => seen(page.at("entry-c-box"));
-  assert.equal(box(), "Work c12:02pmin appAll of it, with bold wordsReport", "in the few words that say what it means");
-  await page.click("entry-c-report");
-  assert.equal(
-    box(),
-    "Work c12:02pmin appHide reportAll of it, with **bold** words.CheckedYes.",
-    "which takes the story's place",
-  );
+  assert.equal(box(), "Work c12:02pmin appAll of it, with **bold** words.CheckedYes.");
+  assert.equal(page.at("entry-c-report"), null);
   assert.deepEqual(report(page), ["All of it, with **bold** words.", "Yes."]);
   const words = findAll(page.at("entry-c-box"), (n) => n.kind === "text_view")[0];
   words.handlers.on_selection_change({ text: "All of it", range: { start: 0, end: 9 } }, page.cx);
@@ -304,9 +299,359 @@ test("an entry opens in place with its story and its whole report, and closes ag
   assert.equal(copied, "All of it", "Ctrl+C has it too");
   assert.equal(style(page.at("entry-c-box"), "bg"), dress(theme()).hover);
   await page.click("entry-b");
-  assert.equal(box(), "Work c12:02pmin app", "one at a time");
+  assert.ok(page.at("entry-c-body"), "another press leaves this one in place");
   await page.click("entry-b");
   assert.equal(page.at("entry-b-box") && text(page.at("entry-b-box")), "Work b12:01pm");
+  await page.click("entry-c");
+  assert.equal(box(), "Work c12:02pmin app");
+});
+
+test("a long report unfolds below the same summary, then folds without leaving the row", async () => {
+  const page = await open(SOME, { width: 700 });
+  writeFileSync(
+    join(page.home, ".local/state/activity/reports/2026-12-19-c.md"),
+    ["The menu stays open.", ...Array.from({ length: 18 }, (_, i) => `Detail ${i}.`), "Unverified: Touch input."].join(
+      "\n\n",
+    ),
+  );
+  page.docs.showPage("activity", page.cx);
+  await page.click("entry-c");
+  const box = () => seen(page.at("entry-c-box"));
+  const preview = box();
+  assert.match(preview, /Unverified: Touch input.*The menu stays open.*Show all/);
+  assert.doesNotMatch(preview, /Detail 17/);
+  await page.click("entry-c-report");
+  assert.match(box(), /Unverified: Touch input.*The menu stays open.*Detail 17.*Show less/);
+  assert.equal(page.docs.here(), "activity");
+  await page.click("entry-c-report");
+  assert.equal(box(), preview);
+  await page.click("entry-c");
+  assert.doesNotMatch(box(), /Show all|Detail 0/);
+});
+
+test("a new shipment and the Shipped filter keep the chosen report open and pinned", async () => {
+  const page = await open([
+    { ...SOME[2], by: "nav" },
+    { id: "z", minutes: 1, by: "bar" },
+  ]);
+  const { activity } = page.docs;
+  page.docs.showPage("activity", page.cx);
+  await page.click("entry-c");
+  write(page.home, [{ id: "d", minutes: 3, by: "nav", repo: "app", title: "Another change" }]);
+  await activity.log.load(page.cx);
+  await settle();
+  page.draw();
+  await page.read();
+  const story = activity.listed().parts.find(({ row }) => row?.entries?.some(({ id }) => id === "c"));
+  assert.notEqual(story.key, "entry-c");
+  assert.match(seen(page.at(`${story.key}-box`)), /All of it/);
+  assert.equal(activity.pinned, story.key);
+  await page.click("activity-kind-shipped");
+  assert.ok(page.at("entry-c-body"));
+  assert.equal(activity.pinned, "entry-c");
+  await page.click("activity-kind-shipped");
+  assert.ok(page.at(`${story.key}-body`));
+  await page.click(story.key);
+  assert.equal(page.at(`${story.key}-body`), null);
+});
+
+test("passing over reports or scrolling skips the read, and preloading a closed one never redraws the page", async () => {
+  const page = await open(),
+    { activity } = page.docs;
+  page.docs.showPage("activity", page.cx);
+  const hover = page.at("entry-c").handlers.on_hover;
+  await settle();
+  let reads = 0,
+    notes = 0;
+  const late = Promise.withResolvers(),
+    timers = [];
+  page.cx.timer.after = (_, fn) => timers.push(fn);
+  const fire = () => timers.splice(0).forEach((fn) => fn(page.cx));
+  activity.gists.read = () => {
+    reads++;
+    return late.promise;
+  };
+  hover(true, page.cx);
+  hover(false, page.cx);
+  fire();
+  await turn();
+  assert.equal(reads, 0);
+  hover(true, page.cx);
+  page.at("activity-list").handlers.on_scroll_wheel({}, page.cx);
+  fire();
+  await turn();
+  assert.equal(reads, 0);
+  activity.pieces.movedAt = 0;
+  hover(false, page.cx);
+  hover(true, page.cx);
+  await turn();
+  assert.equal(reads, 0);
+  page.cx.notify = () => notes++;
+  fire();
+  await turn();
+  assert.equal(reads, 1);
+  fire(); // A late read shouldn't ask for a redraw either.
+  late.resolve("Ready on press.");
+  await page.read();
+  assert.equal(notes, 0);
+  await page.click("entry-c");
+  assert.match(seen(page.at("entry-c-box")), /Ready on press/);
+  assert.equal(reads, 1);
+});
+
+test("a hover reads once, and a report that finishes after another row opens stays closed", async () => {
+  const page = await open(),
+    { activity } = page.docs;
+  page.docs.showPage("activity", page.cx);
+  const late = Promise.withResolvers();
+  let reads = 0;
+  activity.gists.read = () => {
+    reads++;
+    return late.promise;
+  };
+  page.at("entry-c").handlers.on_hover(true, page.cx);
+  page.after.splice(0).forEach((fn) => fn(page.cx));
+  await turn();
+  assert.equal(reads, 1);
+  activity.open("c");
+  assert.ok(page.at("entry-c-box"));
+  page.at("entry-c").handlers.on_click({}, page.cx);
+  activity.open("b");
+  late.resolve("Here are the details.");
+  await page.read();
+  assert.doesNotMatch(seen(page.at("activity-list")), /Here are the details/);
+  await page.click("entry-c");
+  assert.equal(reads, 1);
+  assert.match(seen(page.at("entry-c-box")), /Here are the details/);
+});
+
+test("a later close can reuse a report name while the old read is still running", async () => {
+  const page = await open(),
+    { activity } = page.docs;
+  page.docs.showPage("activity", page.cx);
+  const old = Promise.withResolvers(),
+    current = Promise.withResolvers();
+  const entry = activity.log.entries.find(({ id }) => id === "c");
+  activity.gists.read = ({ change }) => (change === "new" ? current.promise : old.promise);
+  page.at("entry-c").handlers.on_hover(true, page.cx);
+  page.after.splice(0).forEach((fn) => fn(page.cx));
+  await turn();
+  entry.change = "new";
+  activity.open("c");
+  await turn();
+  current.resolve("The latest close.");
+  await page.read();
+  old.resolve("From last time.");
+  await turn();
+  assert.deepEqual(report(page), ["The latest close."]);
+});
+
+test("a held replacement keeps the expanded report and the place being read", async () => {
+  const page = await open(),
+    { activity } = page.docs,
+    scroll = page.docs.scrolls.get("activity");
+  const long = "Details here.\n\n".repeat(20);
+  activity.gists.read = async () => long + "Earlier result.";
+  page.docs.showPage("activity", page.cx);
+  await page.click("entry-c");
+  await page.click("entry-c-report");
+  activity.heights.set("entry-c", 1000);
+  scroll.content = 2000;
+  scroll.y = 250;
+  page.at("activity-list").handlers.on_scroll_wheel({}, page.cx);
+  const box = () => seen(page.at("entry-c-box"));
+  assert.match(box(), /Earlier result.*Show less/);
+  const calls = scroll.scrolledTo.length;
+  const late = Promise.withResolvers();
+  activity.gists.read = () => late.promise;
+  activity.log.entries.find(({ id }) => id === "c").at += 1000;
+  assert.match(box(), /Earlier result.*Show less/);
+  late.resolve(long + "New result.");
+  await page.read();
+  assert.match(box(), /New result.*Show less/);
+  assert.equal(scroll.scrolledTo.length, calls);
+  assert.equal(activity.anchor, null);
+});
+
+test("Show all anchors at the scrollbar's new position after a drag", async () => {
+  const page = await open(
+    [1, 2, 3, 4, 5].map((i) => ({ id: `r${i}`, minutes: i, by: `s${i}`, report: "2026-12-19-c.md" })),
+  );
+  const { activity } = page.docs,
+    scroll = page.docs.scrolls.get("activity");
+  activity.gists.read = async () => "More words here.\n\n".repeat(30);
+  page.docs.showPage("activity", page.cx);
+  for (const p of activity.listed().parts) activity.heights.set(p.key, 300);
+  scroll.content = 3000;
+  page.draw();
+  await page.click("entry-r2");
+  scroll.y = 100;
+  page.at("activity-list").handlers.on_scroll_wheel({}, page.cx);
+  await page.click("entry-r5");
+  page.draw();
+  assert.equal(activity.anchor.top, 100);
+  scroll.y = 900;
+  page.draw();
+  await page.click("entry-r2-report");
+  page.draw();
+  activity.heights.set("entry-r5", 330);
+  page.draw();
+  assert.equal(activity.anchor.top, 930);
+});
+
+test("interrupting Show less with the wheel leaves the rest of the report in sight", async () => {
+  const page = await open(),
+    { activity } = page.docs;
+  writeFileSync(join(page.home, ".local/state/activity/reports/2026-12-19-c.md"), "More words.\n\n".repeat(18));
+  page.docs.showPage("activity", page.cx);
+  await page.click("entry-c");
+  await page.click("entry-c-report");
+  const scroll = page.docs.scrolls.get("activity");
+  activity.heights.set("entry-c", 1000);
+  scroll.content = 2000;
+  scroll.y = 250;
+  page.at("entry-c-report").handlers.on_click({}, page.cx);
+  page.at("activity-list").handlers.on_scroll_wheel({}, page.cx);
+  await settle();
+  assert.match(seen(page.at("entry-c-box")), /Show less/);
+  assert.equal(activity.place().report, true);
+});
+
+test("switching rows keeps the pressed heading under the pointer and closing at the bottom leaves room", async () => {
+  const page = await open(),
+    { activity } = page.docs,
+    scroll = page.docs.scrolls.get("activity");
+  page.docs.showPage("activity", page.cx);
+  activity.heights.set("head", 500).set("entry-c", 40).set("entry-b", 40).set("foot", 900);
+  scroll.y = 500;
+  await page.click("entry-c");
+  activity.heights.set("entry-c", 155);
+  await page.click("entry-b");
+  assert.ok(page.at("entry-c-body"));
+  assert.equal(activity.anchor?.top, 500);
+  assert.equal(activity.stood.tops[activity.stood.keys.indexOf("entry-b")], 655);
+  activity.heights.set("entry-b", 200).set("foot", 210);
+  await page.click("entry-b");
+  activity.heights.set("entry-b", 40);
+  page.draw();
+  assert.equal(activity.anchor?.top, 500);
+  page.at("activity-list").handlers.on_scroll_wheel({}, page.cx);
+  page.draw();
+  assert.equal(activity.anchor, null);
+});
+
+test("reports fold on leaving Activity and a new page ignores the old saved row", async () => {
+  const page = await open(SOME, { localStorage: { "activity.opened": "c" } });
+  page.docs.showPage("activity", page.cx);
+  assert.equal(page.at("entry-c-body"), null);
+  await page.click("entry-c");
+  await page.click("entry-b");
+  page.docs.showPage("home", page.cx);
+  page.docs.showPage("activity", page.cx);
+  assert.equal(page.at("entry-c-body"), null);
+  assert.equal(page.docs.activity.opened, null);
+});
+
+test("at the top where the page can't scroll back, the preceding report stays until its heading is pressed", async () => {
+  const page = await open(),
+    { activity } = page.docs;
+  page.docs.showPage("activity", page.cx);
+  activity.heights.set("entry-c", 40).set("entry-b", 40);
+  await page.click("entry-c");
+  activity.heights.set("entry-c", 180);
+  await page.click("entry-b");
+  assert.ok(page.at("entry-c-body"));
+  assert.equal(activity.opened, "b");
+  await page.click("entry-c");
+  assert.equal(page.at("entry-c-body"), null);
+  assert.equal(activity.opened, "b");
+});
+
+test("an empty report leaves the summary alone and a short one says what's unverified once", async () => {
+  const page = await open();
+  page.docs.showPage("activity", page.cx);
+  const path = join(page.home, ".local/state/activity/reports/2026-12-19-c.md");
+  writeFileSync(path, "");
+  await page.click("entry-c");
+  assert.match(seen(page.at("entry-c-box")), /Work c/);
+  assert.doesNotMatch(seen(page.at("entry-c-box")), /Couldn't read|Try again/);
+  writeFileSync(path, "It opens.\n\nUnverified: Touch input.");
+  const other = await page.again();
+  other.docs.showPage("activity", other.cx);
+  await other.click("entry-c");
+  assert.equal(seen(other.at("entry-c-box")).match(/Touch input/g)?.length, 1);
+});
+
+test("following an entry from elsewhere and moving panes keep the other reports and their lengths", async () => {
+  const page = await open([SOME[2], { ...SOME[2], id: "d", minutes: 4, by: "other" }]);
+  writeFileSync(join(page.home, ".local/state/activity/reports/2026-12-19-c.md"), "More details.\n\n".repeat(20));
+  page.docs.showPage("activity", page.cx);
+  await page.click("entry-c");
+  await page.click("entry-c-report");
+  page.docs.takes({ activity: { id: "shipped/d" } }, page.cx);
+  await settle();
+  await page.read();
+  const check = (p) => {
+    assert.match(seen(p.at("entry-c-box")), /Show less/);
+    assert.match(seen(p.at("entry-d-box")), /Show all/);
+  };
+  check(page);
+  page.docs.takes({ activity: { id: "c" } }, page.cx);
+  await settle();
+  check(page);
+  const moved = JSON.parse(JSON.stringify(page.docs.activity.place()));
+  assert.doesNotMatch(JSON.stringify(moved), /More details/);
+  const other = await page.again();
+  other.docs.takes({ activity: moved }, other.cx);
+  await settle();
+  other.draw();
+  await other.read();
+  check(other);
+});
+
+test("a short report doesn't echo its bullets or the heading in the summary", async () => {
+  const page = await open();
+  writeFileSync(
+    join(page.home, ".local/state/activity/reports/2026-12-19-c.md"),
+    "Work c.\n\n- **Pinning** keeps the document still.\n- **Dragging** moves it.",
+  );
+  page.docs.showPage("activity", page.cx);
+  await page.click("entry-c");
+  const box = seen(page.at("entry-c-box"));
+  for (const words of ["Work c", "keeps the document still", "moves it"]) assert.equal(box.split(words).length, 2, box);
+});
+
+test("a long read keeps Reply by the summary as well as at the end", async () => {
+  const page = await open(SOME, {
+    terminals: [
+      {
+        address: "t2",
+        name: "hq",
+        state: "live",
+        labels: { "tc.agent": "hq" },
+        program: { agent: "claude" },
+        report: {},
+      },
+    ],
+  });
+  writeFileSync(join(page.home, ".local/state/activity/reports/2026-12-19-c.md"), "More details here.\n\n".repeat(20));
+  page.docs.showPage("activity", page.cx);
+  await page.click("entry-c");
+  assert.ok(page.at("entry-c-reply"));
+  await page.click("entry-c-report");
+  assert.match(seen(page.at("entry-c-box")), /Reply.*More details.*Show lessReply/);
+});
+
+test("an unreadable file keeps the summary and can be tried again without leaving Activity", async () => {
+  const page = await open();
+  page.docs.showPage("activity", page.cx);
+  page.docs.activity.gists.read = async () => null;
+  await page.click("entry-c");
+  assert.match(seen(page.at("entry-c-box")), /Work c.*Couldn't read the report.*Try again/);
+  page.docs.activity.gists.read = async () => "Here it is.";
+  await page.click("entry-c-report");
+  assert.match(seen(page.at("entry-c-box")), /Here it is/);
+  assert.equal(page.at("entry-c-report"), null);
 });
 
 test("a drag over an open entry's title leaves it open, and the next press closes it", async () => {
@@ -321,7 +666,7 @@ test("a drag over an open entry's title leaves it open, and the next press close
     page.ended();
     await settle();
   };
-  const isOpen = () => Boolean(page.at("entry-c-report"));
+  const isOpen = () => Boolean(report(page).length);
   await press(90);
   assert.ok(isOpen());
   await press(12);
@@ -403,7 +748,6 @@ test("a link in a report opens only a web address or a doc, and does what a doc'
     { activity } = page.docs;
   page.docs.showPage("activity", page.cx);
   await page.click("entry-c");
-  await page.click("entry-c-report");
   const own = page.home.replaceAll("\\", "/"),
     doc = `${own}/docs/a/plan.md`,
     said = [],
@@ -478,6 +822,8 @@ test("the sidebar's ask opens the page at an entry, whatever was filtered, and i
   await ask({ id: "c" });
   assert.equal(page.docs.activity.kind, null, "one of another kind is among all of them");
   await ask({ id: "shipped/c" });
+  await page.read();
+  assert.deepEqual(report(page), ["All of it, with **bold** words.", "Yes."]);
   assert.deepEqual(
     [page.docs.activity.kind, page.docs.activity.opened],
     ["shipped", "c"],
@@ -946,6 +1292,22 @@ const CROWDED = [
   },
   { ...{ id: "summary-1", kind: undefined, title: undefined, minutes: 40 }, summary: { now: "The Inbox was redone" } },
 ];
+
+test("moving a busy day keeps an earlier open report in sight even under Show more", async () => {
+  const page = await open(CROWDED.map((e) => (e.id === "d0" ? { ...e, report: "2026-12-19-c.md" } : e)));
+  for (const id of ["d0", "i4"]) {
+    page.docs.takes({ activity: { id } }, page.cx);
+    await settle();
+    await page.read();
+  }
+  assert.ok(page.at("entry-d0-body"));
+  const other = await page.again();
+  other.docs.takes({ activity: page.docs.activity.place() }, other.cx);
+  await settle();
+  other.draw();
+  await other.read();
+  assert.ok(other.at("entry-d0-body"));
+});
 
 test("a busy day has its stories by the part of the app, with the day in a few words on top, and the rest a press away", async () => {
   const page = await open(CROWDED);

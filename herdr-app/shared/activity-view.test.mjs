@@ -463,8 +463,15 @@ test("Reply on an entry types it to the session it's from, unsent, or to HQ once
     }),
     hq = session("t2", "hq", { "tc.agent": "hq" });
   const { linkRow, linksOf } = await logs([]),
+    { Motion } = await import("./motion.js"),
+    motion = new Motion(),
     { div } = await import("gpui-kit"),
-    link = () => find(div().children(linkRow(null, linksOf(theme(), "e", FROM_NAV))), "e-reply");
+    row = () => {
+      const t = motion.on(theme(), null),
+        entry = { ...FROM_NAV, links: ["https://github.com/me/app/commit/abcdef1234"] };
+      return div().children(linkRow(null, linksOf(t, "e", entry, "t7")));
+    },
+    link = () => find(row(), "e-reply");
   for (const [terminals, to] of [
     [[hq, session("t7", "nav")], "t7"],
     [[hq], "t2"],
@@ -472,6 +479,18 @@ test("Reply on an entry types it to the session it's from, unsent, or to HQ once
     host.state.terminals = terminals;
     host.state.focused = { tab: "tab", terminal: to };
     host.state.ran = [];
+    assert.match(text(row()), /^ReplySession.*abcdef1$/);
+    assert.ok(findAll(link(), (n) => n.kind === "svg").length);
+    const { tips } = motion;
+    tips.on = tips.want = "e-reply";
+    tips.up = tips.warm = true;
+    tips.over.set("e-reply", { x: 200, y: 200, width: 100, height: 20 });
+    motion.tipsWithin = 1000;
+    const tip = findAll(link().tipLayer, (n) => n.kind === "popup")
+      .map(text)
+      .join();
+    assert.match(tip, to === "t7" ? /Nav’s input/ : /HQ’s input/);
+    assert.match(tip, /for you to finish and send/);
     const copied = [];
     let job;
     const cx = {

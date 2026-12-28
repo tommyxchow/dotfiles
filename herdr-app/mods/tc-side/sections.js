@@ -1669,9 +1669,9 @@ export class Sections {
       };
     const report =
       entry.report &&
-      linkTo(t, `${id}-report`, "Report", "Open it in Docs", (cx) => {
+      linkTo(t, `${id}-report`, "Open in Activity", "Read the report in Activity", (cx) => {
         this.cards.goes(cx);
-        run(`tc-docs.report=${entry.id}`);
+        run(`tc-docs.activity=${entry.id}`);
       }).flex_none();
     // One answer alone has its choices as the Inbox's card does, under its kind's icon as every card here.
     const [one, another] = toldIn(entry) ?? [],
