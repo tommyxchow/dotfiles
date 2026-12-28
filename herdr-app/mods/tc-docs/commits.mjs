@@ -127,11 +127,16 @@ function relatives(repos) {
 
 // The folders Claude Code has been used in.
 export function known() {
-  try {
-    return Object.keys(JSON.parse(readFileSync(join(homedir(), ".claude.json"), "utf8")).projects ?? {});
-  } catch {
-    return [];
+  const folders = new Set();
+  for (const dir of [homedir(), join(homedir(), ".claude2")]) {
+    try {
+      const { projects } = JSON.parse(readFileSync(join(dir, ".claude.json"), "utf8"));
+      for (const path of Object.keys(projects ?? {})) folders.add(path);
+    } catch {
+      // Either account can be absent or still writing.
+    }
   }
+  return [...folders];
 }
 
 export async function commits(since, folders) {
