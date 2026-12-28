@@ -321,6 +321,15 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Between the sidebar's sections is a thin line** again, and none inside one. Two hours with only space there read as "It blends a bit too much".
 - **Source:** 12/25, `new-look`. Live.
 
+### Light mode is glass too, and light and dark weigh the same
+
+![Light's top row before and after, over dark's](design-picks/light-glass.webp)
+
+- **Won:** the bars along the top let the light through inside a white rim, and what's picked is a step nearer than its bar in both themes. A menu is white over the page. Font weights are the same in light and dark: medium for a name with a line under it, regular for a list of one-line rows, everywhere.
+- **Lost:** white bars with the open tab as a gray hole in one, which put light's layers the wrong way round. Glass on rows and buttons, which Apple keeps to controls and navigation. A lighter weight for light mode: the same words already have 11 to 26% less ink there, so they would come out thin.
+- **Why:** "It doesn't feel liquid glassy [...] it just feels less polished than the dark version. Like especially the top left controls". On the weights: "it looks like it has bolder font weights than the activity section", and "Not too bold, not too heavy at all".
+- **Source:** 12/28, `page-audit`. How much shows through is a session's pick that's open to a veto. Live.
+
 ## Character and motion
 
 ### More of its own, not a plainer kit
