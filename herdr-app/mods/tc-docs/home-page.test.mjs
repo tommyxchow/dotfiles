@@ -332,6 +332,43 @@ test("an hour of the day opens a card of what it had, and a press goes to that p
   assert.equal(page.it.day, null, "nor as you come back from the page it opened");
 });
 
+test("Today pairs both hourly counts, including zero, with the colors of the chart and totals", async () => {
+  const { today } = await loadMod("tc-docs/home-numbers.js"),
+    { hue } = await loadMod("../shared/charts.js"),
+    noon = new Date(2026, 11, 24, 12).getTime(),
+    t = dress(theme()),
+    log = { ready: true, entries: [tookIn(10, noon - HOUR)], decisions: [{ at: noon, title: "Which?" }] };
+  let hour = 11,
+    card;
+  const screen = today(
+    {
+      at: { two: true, side: 360 },
+      log,
+      rest: { keep: (_, value) => value },
+      day: () => `hour-${hour}`,
+      cards: {
+        card: (_id, _t, el, content) => {
+          card = content;
+          return el;
+        },
+      },
+    },
+    noon,
+  )(t);
+  const dots = (el) => findAll(el, (e) => style(e, "size") === 6).map((e) => style(e, "bg"));
+  const colors = [hue(t, "shipped"), hue(t, "you")];
+  assert.match(text(card().top), /1 live.*0 decided/);
+  assert.deepEqual(dots(card().top), colors);
+  assert.deepEqual(
+    ["live", "decided"].flatMap((id) => dots(find(screen, `today-${id}`))),
+    colors,
+  );
+  hour = 10;
+  assert.match(text(card().top), /0 live.*0 decided/);
+  hour = 12;
+  assert.match(text(card().top), /0 live.*1 decided/);
+});
+
 test("Today is as tall with nothing yet as on a full day, so nothing under it moves", async () => {
   const noon = new Date(2026, 11, 24, 12).getTime(),
     before = [1, 2, 3].map((ago) => tookIn(10, noon - ago * 24 * HOUR)),

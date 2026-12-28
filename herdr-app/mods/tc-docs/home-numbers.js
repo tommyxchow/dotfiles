@@ -43,7 +43,7 @@ const byNow = (_n, usual, before) =>
   };
 // Each number counts as the page it opens does: Activity's own counts, and Analytics' time from being asked for to being live.
 const NUMBERS = {
-  live: { says: "live", hue: "shipped", shown: String, tip: byNow, go: () => openActivity("shipped") },
+  live: { says: "live", shown: String, tip: byNow, go: () => openActivity("shipped") },
   took: {
     says: "to ship",
     shown: (n) => duration(n < LONG ? n * MINUTE : Math.round(n / 60) * 60 * MINUTE),
@@ -53,7 +53,7 @@ const NUMBERS = {
     }),
     go: () => openPage("analytics"),
   },
-  decided: { says: "decided", hue: "you", shown: String, tip: byNow, go: () => openActivity("decided") },
+  decided: { says: "decided", shown: String, tip: byNow, go: () => openActivity("decided") },
   read: { says: "new docs", one: "new doc", shown: String, tip: byNow, go: () => openActivity("read") },
 };
 // Analytics has all your projects, so its number would be another one than the page it opens shows.
@@ -92,7 +92,7 @@ function bricksOf(day, hour, room) {
 }
 // A brick of one of its halves, before the words that say what that is.
 const MARK = 6;
-const markOf = (t, name) => div().size(MARK).flex_none().bg(hue(t, name));
+const markOf = (t, name) => div().size(MARK).flex_none().rounded_full().bg(hue(t, name));
 const small = (color, words) =>
   div().absolute().whitespace_nowrap().text_size(SMALL).line_height("16px").text_color(color).child(words);
 
@@ -100,33 +100,40 @@ const small = (color, words) =>
 const CARD_ROWS = 5;
 function hourCard(t, day, hour, now) {
   const isAhead = hour > new Date(now).getHours(),
-    halves = HALVES.map((half) => ({ ...half, ...day[half.id][hour] })),
-    counts = halves.map(({ had, usual, many }) => [isAhead ? usual : had.length, many]).filter(([n]) => n);
-  if (!counts.length) return null;
-  const says = counts.map(([n, many]) => many(n)).join(", "),
-    listed = halves.flatMap(({ id, had, hue: name }) => {
-      const shown = had.length > CARD_ROWS + 1 ? had.slice(0, CARD_ROWS) : had;
-      return [
-        ...shown.map((one) => ({
-          mark: name,
-          // What was asked is quiet beside what you picked, where that's known.
-          asked: id === "decided" && one.says ? one.title : null,
-          words: id === "live" ? one.words : one.says || one.title,
-        })),
-        ...(shown.length < had.length ? [{ mark: null, asked: null, words: `${had.length - shown.length} more` }] : []),
-      ];
-    });
+    halves = HALVES.map((half) => ({ ...half, ...day[half.id][hour] }));
+  if (isAhead && !day.isKnown) return null;
+  const listed = halves.flatMap(({ id, had, hue: name }) => {
+    const shown = had.length > CARD_ROWS + 1 ? had.slice(0, CARD_ROWS) : had;
+    return [
+      ...shown.map((one) => ({
+        mark: name,
+        // What was asked is quiet beside what you picked, where that's known.
+        asked: id === "decided" && one.says ? one.title : null,
+        words: id === "live" ? one.words : one.says || one.title,
+      })),
+      ...(shown.length < had.length ? [{ mark: null, asked: null, words: `${had.length - shown.length} more` }] : []),
+    ];
+  });
   return new CardParts({
     top: v_flex()
       .child(
         div()
           .map(textStyle.section)
-          .child(`${hourName(hour)} to ${hourName(hour + 1)}`),
+          .child(`${isAhead ? "Usually " : ""}${hourName(hour)} to ${hourName(hour + 1)}`),
       )
       .child(
-        div()
+        h_flex()
+          .gap(16)
           .text_color(t.muted)
-          .child(isAhead ? `Usually ${says}` : says),
+          .children(
+            halves.map(({ had, usual, many, hue }) =>
+              h_flex()
+                .items_center()
+                .gap(6)
+                .child(markOf(t, hue))
+                .child(many(isAhead ? usual : had.length)),
+            ),
+          ),
       ),
     body: listed.map(({ mark, asked, words }) =>
       h_flex()
@@ -285,7 +292,8 @@ const numbers = (t, shown, side, before) => {
     .items_start()
     .children(
       shown.slice(0, across).map(({ id, n, usual }) => {
-        const its = NUMBERS[id];
+        const its = NUMBERS[id],
+          half = HALVES.find((one) => one.id === id);
         return h_flex()
           .w(px)
           .flex_none()
@@ -300,7 +308,7 @@ const numbers = (t, shown, side, before) => {
                   .gap(6)
                   .items_center()
                   .text_color(t.muted)
-                  .children(its.hue ? [markOf(t, its.hue)] : []) // Which of the picture's halves it counts.
+                  .children(half ? [markOf(t, half.hue)] : [])
                   .child(named(its, n)),
               )
               .child(
