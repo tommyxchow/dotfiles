@@ -52,17 +52,18 @@ if [ "$1" = --now ]; then
   stays="" old="" gone="HQ closed"
   [ "$shell" != "$pid" ] || stays=1
   # Words waiting in its input, or a turn that goes on, hold it for ten minutes.
-  end=$(($(date +%s) + 600)) said="its turn didn't end in ten minutes" pressed=""
+  end=$(($(date +%s) + 600)) said="its turn didn't end in ten minutes"
+  stale="a message came in after the handoff note, so the note is out of date"
   while :; do
     [ "$(date +%s)" -lt "$end" ] || fail "$said"
     now=$(field "$address" .foreground.pid)
     # It closed, whether by this or by hand.
     [ -z "$stays" ] && [ "$now" = "$shell" ] && break
-    [ "$now" = "$pid" ] && [ -z "$pressed" ] || { sleep 1; continue; }
+    [ "$now" = "$pid" ] || { sleep 1; continue; }
     case "$(field "$address" .status.state)" in idle | done) ;; *) sleep 1; continue ;; esac
     # The turn that asked for this counts once it ends. One after it isn't in the handoff.
     ran=$(field "$address" .turn)
-    [ "${ran:-0}" -le $((turn + 1)) ] || fail "a message came in after the handoff note, so the note is out of date"
+    [ "${ran:-0}" -le $((turn + 1)) ] || fail "$stale"
     if [ -n "$stays" ]; then
       # The new tab first, so a failure leaves HQ as it was.
       space=$(field "$address" '.labels["herdr.space"]')
@@ -85,13 +86,17 @@ if [ "$1" = --now ]; then
       how=$(bash "$here/quit.sh" --to-shell "$address" 20) || sleep 5
       [ "$how" != asked ] || fail "Claude Code asked about background work that still runs, and Escape closed that question. Delete your scheduled checks (CronList, CronDelete) and stop your background tasks"
     else
-      # Ctrl+D closes OpenCode only while its input is empty. Once, since beside words it can delete one, and a
-      # second could reach the shell and close that.
-      hc keys "$address" ctrl+d >/dev/null 2>&1
-      pressed=1 end=$(($(date +%s) + 30))
+      # Mini's Ctrl+C can clear the whole draft. Only the user exits OpenCode.
+      said="OpenCode didn't return to its shell in ten minutes"
+      sleep 1
     fi
   done
   sleep 1
+  if [ "$app" = opencode ]; then
+    read -r now ran <<<"$(field "$address" 'select(.foreground.pid != null and .turn != null) | "\(.foreground.pid) \(.turn)"')"
+    [ "$now" = "$shell" ] || fail "the shell and its turn couldn't be verified, so nothing was typed"
+    [ "$ran" -le $((turn + 1)) ] || fail "$stale"
+  fi
   # As a person would type it, so hc doesn't mark it as another agent's words.
   env -u HC_TERMINAL_ID hc send "$address" "$line" >/dev/null 2>&1 </dev/null || fail "$gone, but \"$line\" couldn't be typed in its tab"
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
@@ -136,7 +141,7 @@ if [ -n "$OPENCODE_SESSION_ID" ]; then
   [ -n "$body" ] || stop "OpenCode didn't say which model this session is on"
   session=$(opencode api session.create -d "$body" 2>/dev/null </dev/null | jq -r '.data.id // empty' 2>/dev/null | tr -d '\r')
   [ -n "$session" ] || stop "OpenCode made no new session"
-  line="opencode -s $session"
+  line="opencode mini -s $session"
 else
   app=claude
   # The model it was started with. One picked since is saved as the default,
@@ -163,4 +168,8 @@ bash=$BASH script="$here/restart.sh"
 [ -z "$WINDIR" ] || { bash=$(cygpath -m "$BASH") script=$(cygpath -m "$script"); }
 MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' hc run --bg --json --no-parent --no-notify --rm --name hq-restart \
   "$bash" "$script" --now "$me" "$pid" "$turn" "$app" "$line" ${session:+"$session"} >/dev/null 2>&1 </dev/null || { rm -f "$marker"; stop "hc didn't start the helper, so nothing changed"; }
-echo "HQ restarts $where as soon as this turn ends, with: $line. Start no wait before then."
+if [ "$app" = opencode ]; then
+  echo "After this turn ends, type /exit in HQ within ten minutes when its input is empty. The helper then starts: $line. Start no wait before then."
+else
+  echo "HQ restarts $where as soon as this turn ends, with: $line. Start no wait before then."
+fi
