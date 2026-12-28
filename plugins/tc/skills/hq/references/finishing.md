@@ -31,7 +31,7 @@ To end one by hand, or when I say to close a session, which covers nothing more,
 
 ## The day's retro
 
-A busy day ends with a retro, which also writes the recap that tops the day in Activity. Once I've said goodnight and the last worker is done, this prints the day that needs one. In the morning the note at your turn's end says it, and `tonight` goes:
+A busy day ends with a retro, which also writes the day's recap and the one tip in Today. What happens overnight goes in Today as after any absence (`autopilot.md`). Once I've said goodnight and the last worker is done, this prints the day that needs one. In the morning the note at your turn's end says it, and `tonight` goes:
 
 ```sh
 node ~/.claude/skills/retro/day.mjs due tonight
@@ -51,6 +51,8 @@ The retro is a worker named `retro` in the dotfiles main checkout, started as `d
 
 **The retro's `cut` and `dispatch` picks go straight to one worker, without asking me**, each as a commit of its own. The worker's close opens with a plain line for each, with why and how to undo it. Once a cut is live it runs `node ~/.claude/skills/retro/overkill.mjs cut <the number's id, like tests> <commit> "<that line>"`, so later retros check that it held. What should bring down a number of `better.mjs` is noted there: `change <number> <commit> "<that line>"`, and a new rule or check `rule <commit> <times needed that day> "<pattern>" "<that line>"`. Relay only the `ask` picks.
 
+**Its doc is its notes**, so mark it read (`tc-docs.mark-read`) and never send it to me. A tip in its close goes in Today's "For you", or until that's there, under "When you have a few minutes".
+
 **Keep one Activity entry for it**, the one its close made. Change it, by the id the first command prints, or `retro-<date>` when it prints nothing, as you relay the picks and as each fix goes live or I turn one down:
 
 ```sh
@@ -66,7 +68,7 @@ EOF
 
 **Once at a busy day's end, get a second look at the whole day**. For a repo of mine with about 25 or more commits on `main` today, fill in the repo, date and count in `second-look.txt` from this skill's folder, and start one session in the cloud with it, or here when the cloud is off, as `dispatch.md` says. One worker reproduces what it finds, then fixes it.
 
-**After every seven retros, start a look back yourself.** Once a retro is relayed, this counts the ones no finished look back has covered, and seven or more means it's due, unless one is running:
+**After every seven retros, start a look back yourself**, unless one is running. This counts the ones no finished one has covered:
 
 ```sh
 (cd ~/docs/retro && ls | grep '^Retro '; grep -L '^Verdict: .*just started' "Look back "*.md) 2>/dev/null | awk 'BEGIN { last = "2026-12-22.md" } /^Look back / && $3 > last { last = $3 } /^Retro / { day[$2] } END { for (one in day) n += (one > last); print n + 0 }'
