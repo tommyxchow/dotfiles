@@ -54,6 +54,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { isLightCopy } from "../herdr-app/shared/markdown.js";
 import { FAILED, WAS, blobId, namer, notPacked } from "./docs-pictures.mjs";
+import { replaceFile } from "./replace-file.mjs";
 import { DAY_MS } from "./when-away.mjs";
 
 // Windows looks for a program in the folder it starts in before PATH, and that can be a cloned repo with a gh.exe of its own.
@@ -156,7 +157,7 @@ const json = (file) => {
 // Whole or not at all, so one that was killed leaves the old one.
 const save = (file, value) => {
   fs.writeFileSync(`${file}.new`, `${JSON.stringify(value, null, 2)}\n`);
-  fs.renameSync(`${file}.new`, file);
+  replaceFile(`${file}.new`, file);
 };
 // One that only this computer has and that says what must stay here, so a broken one can't pass for an empty one.
 const mustRead = (file) => {

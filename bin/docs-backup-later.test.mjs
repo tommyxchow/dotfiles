@@ -262,6 +262,7 @@ test("a change to what looks for work words has everything looked through again"
   // With what they load.
   const others = [
     "docs-pictures.mjs",
+    "replace-file.mjs",
     "../herdr-app/fresh-engine.mjs",
     "../herdr-app/shared/markdown.js",
     "../herdr-app/mods/tc-docs/png.mjs",

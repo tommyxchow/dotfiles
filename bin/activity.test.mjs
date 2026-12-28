@@ -4753,19 +4753,58 @@ test("a project goes to another lane with one word, in a file of this computer's
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { Client: ['a "b" c', 3], Work: ["café", "shop"] });
 });
 
+test("a lane move waits for a reader and reports the last refusal if the file stays busy", (t) => {
+  const home = temp(),
+    file = join(logIn(home), "lanes.json"),
+    lane = (to) => cli(["lane", "shop", to], { home }),
+    rename = fs.renameSync;
+  cli(["ask", "Sort the list", "--project", checkout("shop")], { home });
+  assert.equal(lane("setup").status, 0);
+  const refuses = ["EPERM", "EACCES"];
+  let busy = false,
+    attempts = 0;
+  t.mock.method(fs, "renameSync", (from, to) => {
+    if (to !== file) return rename(from, to);
+    const code = busy ? "EBUSY" : refuses.shift();
+    if (code) throw Object.assign(new Error(`refused ${++attempts}: ${code}`), { code });
+    return rename(from, to);
+  });
+  const moved = lane("work");
+  assert.equal(moved.status, 0, moved.stderr);
+  assert.equal(attempts, 2);
+  const saved = readFileSync(file, "utf8");
+  assert.deepEqual(JSON.parse(saved).Work, ["shop"]);
+  busy = true;
+  attempts = 0;
+  const failed = lane("setup");
+  assert.equal(failed.status, 1);
+  assert.ok(attempts > 1);
+  assert.equal(failed.stderr.trim(), `activity: refused ${attempts}: EBUSY`);
+  assert.equal(readFileSync(file, "utf8"), saved);
+});
+
 test("projects moved at the same moment are all moved", async () => {
   const home = temp(),
     many = ["a", "b", "c", "d", "e"].map((one) => `repo-${one}`);
-  for (const name of many) cli(["ask", `Sort ${name}`, "--project", checkout(name)], { home });
-  await Promise.all(
+  for (const name of many) {
+    const ask = cli(["ask", `Sort ${name}`, "--project", checkout(name)], { home });
+    assert.equal(ask.status, 0, ask.stderr);
+  }
+  const moves = await Promise.all(
     many.map(
       (name) =>
-        new Promise((done) =>
-          spawn(process.execPath, [SCRIPT, "lane", name, "work"], {
-            env: { ...process.env, HOME: home, USERPROFILE: home },
-          }).on("close", done),
-        ),
+        new Promise((done, reject) => {
+          const child = spawn(process.execPath, [SCRIPT, "lane", name, "work"], { env: setting(home) });
+          let stderr = "";
+          child.stderr.setEncoding("utf8").on("data", (s) => (stderr += s));
+          child.on("error", reject);
+          child.on("close", (code, signal) => done({ name, code, signal, stderr }));
+        }),
     ),
+  );
+  assert.deepEqual(
+    moves.filter(({ code }) => code !== 0),
+    [],
   );
   assert.deepEqual(JSON.parse(readFileSync(join(logIn(home), "lanes.json"), "utf8")).Work.sort(), many);
 });

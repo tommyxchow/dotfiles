@@ -17,6 +17,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { crc32, deflate } from "node:zlib";
 import { chunksOf, isSolid, opened, pixelsOf, withoutAlpha } from "../herdr-app/mods/tc-docs/png.mjs";
+import { replaceFile } from "./replace-file.mjs";
 import { DAY_MS } from "./when-away.mjs";
 
 const squeeze = promisify(deflate);
@@ -159,7 +160,7 @@ function putWhole(file, bytes) {
 }
 const save = (file, value) => {
   putWhole(`${file}.new`, JSON.stringify(value));
-  fs.renameSync(`${file}.new`, file);
+  replaceFile(`${file}.new`, file);
 };
 // photos.sh and kitchen-sink.mjs publish whole sets beside their staging folders.
 const published = /^(before|after|parts|few|heavy|mac|kitchen-sink(-[a-z0-9-]+)?)$/;

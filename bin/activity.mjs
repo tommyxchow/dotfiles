@@ -165,6 +165,7 @@ import { headlineDue, headlineOf, holds, storiesOf, wordsOn } from "../herdr-app
 import { AWAY, awayIn, frontIn, sleptIn, withFront } from "../herdr-app/shared/today-front.js";
 import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-side/summary.mjs";
 import { FIND_KINDS, asFound, find, inDocs, inLog, isKind, lineOf } from "./activity-find.mjs";
+import { replaceFile } from "./replace-file.mjs";
 import {
   PAGE,
   TooMuch,
@@ -731,7 +732,7 @@ function lane(args) {
   // Read once it's this one's turn, or a move by another command in between would be lost.
   const move = () => {
     fs.writeFileSync(`${file}.new`, `${JSON.stringify(movedTo(ownLanesWhole(), project, name), null, 2)}\n`);
-    fs.renameSync(`${file}.new`, file); // Whole or not at all, for who reads it meanwhile.
+    replaceFile(`${file}.new`, file);
   };
   alone(`${file}.lock`, move, { what: LANES_FILE });
   console.log(`${project} is in ${name} now`);
@@ -1868,7 +1869,7 @@ function writeToday(now, words = null) {
     if (text !== was) {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(`${file}.new`, text);
-      fs.renameSync(`${file}.new`, file);
+      replaceFile(`${file}.new`, file);
     }
     return text;
   });

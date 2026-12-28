@@ -19,6 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { listTranscripts } from "../plugins/tc/skills/hq/watch.mjs";
+import { replaceFile } from "./replace-file.mjs";
 import { PRICED, TYPES, UNITS_PER_DOLLAR, costUnits, tokensOf, windowStart } from "./token-spend.mjs";
 
 const VERSION = 2;
@@ -84,7 +85,7 @@ function save(file, state) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   try {
     fs.writeFileSync(next, JSON.stringify(state));
-    fs.renameSync(next, file);
+    replaceFile(next, file);
   } catch {
     fs.rmSync(next, { force: true }); // Windows refuses while another one has it open, and then this part is only read again.
   }
