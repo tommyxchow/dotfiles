@@ -148,7 +148,9 @@ export function openFinished(t, under, e, sessions) {
 
 export class FinishedCard {
   constructor(sessions, cx) {
-    this.sessions = sessions;
+    // Keep the resume command even after a terminal disappears during closing.
+    const accounts = new Map(terminals().map((k) => [k.address, accountOf(k)]));
+    this.sessions = sessions.map((one) => ({ ...one, account: accounts.get(one.address) }));
     this.phase = "ask";
     this.scroll = ScrollHandle.new();
     this.focus = cx.focus_handle();
@@ -169,7 +171,7 @@ export class FinishedCard {
       const k = live.get(one.address);
       if (!k) return { ...one, why: null, closed: true };
       const why = k.turn !== one.turn ? "working" : (plainly(k, one) ?? one.why);
-      return { ...one, account: accountOf(k), why, note: why === one.why ? one.note : null };
+      return { ...one, why, note: why === one.why ? one.note : null };
     });
   }
 
