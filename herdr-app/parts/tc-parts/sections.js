@@ -130,6 +130,7 @@ import {
 } from "./shared/charts.js";
 import { taught } from "./shared/lessons.js";
 import { pageOf as docOf } from "./shared/markdown.js";
+import { runsOn } from "./shared/model-name.js";
 import { Menu } from "./shared/menu.js";
 import { checkOver, foldArrow, folderIcon, gapArrow, lifted, lit, swap } from "./shared/motion.js";
 import { outArrow } from "./shared/outward.js";
@@ -1555,6 +1556,118 @@ const WORKERS = {
         ["At work", cloudMark(t, row)],
         ["Another system's", cloudMark(t, { ...row, other: true })],
         ["Its card", surface(t, cloudCard(t, row, now))],
+      ];
+    }),
+    // The same parts in the same order, each without what its program can't give.
+    part("The card of each kind", (t) => {
+      const now = Date.now(),
+        branch = {
+          icon: "mods/tc-docs/git-branch.svg",
+          color: t.muted,
+          says: "ada/receipt-reminders",
+          code: "ada/receipt-reminders",
+        },
+        lines = {
+          icon: "mods/tc-docs/square-pen.svg",
+          color: t.muted,
+          says: "not committed",
+          counts: { added: "+390", removed: "−133" },
+        },
+        card = (id, state, wears, model, more) =>
+          surface(
+            t,
+            agentCard(t, {
+              id: `kind-${id}`,
+              name: id,
+              icon: agentIcon(t, { ...CLAUDE, wears }, { state, since: now }, () => null),
+              state,
+              ...stands(state, { since: now - 2_400_000 }),
+              now: stepState(state),
+              model: runsOn(model),
+              ...more,
+            }),
+          );
+      return [
+        [
+          "Claude Code",
+          card(
+            "receipt-reminders",
+            "working",
+            "panda",
+            { model: "Opus 5.6", effort: "medium", program: "Claude Code" },
+            {
+              task: "Customers get one reminder for a receipt they never opened",
+              steps: STEPS[1][1],
+              time: "Build since 9:50am, at work for 2m, usually 5 to 10m",
+              doing: "Running the tests",
+              work: [branch, lines],
+              context: { percent: 62, says: "Context 62% full" },
+            },
+          ),
+        ],
+        [
+          "OpenCode",
+          card(
+            "receipt-emails",
+            "working",
+            "wolf",
+            { model: "gpt-6.3-astra", effort: "high", program: "OpenCode" },
+            {
+              task: "Customers get one reminder for a receipt they never opened",
+              steps: STEPS[1][1],
+              time: "Build since 9:50am, at work for 2m, usually 5 to 10m",
+              work: [branch, lines],
+              context: { percent: 42, says: "Context 42% full" },
+            },
+          ),
+        ],
+        [
+          "HQ",
+          card(
+            "hq",
+            "done",
+            "dragon",
+            { model: "Opus 5.6", effort: "high", program: "Claude Code" },
+            { said: "Nothing needs you; nine agents are at work.", context: { percent: 68, says: "Context 68% full" } },
+          ),
+        ],
+        [
+          "In the cloud",
+          surface(
+            t,
+            cloudCard(
+              t,
+              {
+                id: "kind-cloud",
+                name: "receipt-reminders",
+                state: "working",
+                seen: now - 60_000,
+                started: now - 2_400_000,
+                branch: "ada/receipt-reminders",
+                goal: "Customers get one reminder for a receipt they never opened",
+                note: { step: "build", says: "Running the tests", at: now - 60_000, since: now - 600_000 },
+                repo: { repo: "shop" },
+              },
+              now,
+            ),
+          ),
+        ],
+        [
+          "Nothing new",
+          card(
+            "tab-resize",
+            "idle",
+            "tiger",
+            { model: "gpt-6.2-sol", effort: "high", program: "OpenCode" },
+            {
+              task: "Tabs keep their width while the sidebar folds",
+              steps: STEPS[1][1],
+              time: "Build since 4:56pm",
+              work: [branch],
+              context: { percent: 37, says: "Context 37% full" },
+            },
+          ),
+        ],
       ];
     }),
     part("In a table", (t) => [

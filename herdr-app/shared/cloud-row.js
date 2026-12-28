@@ -111,9 +111,7 @@ export function cloudCard(t, row, now = Date.now(), moving = (_move) => null) {
     title = push && bare(push.title),
     asks = pr && bare(pr.title),
     // Each title is said once: what it's for leads the card, and a pull request of one commit has its title.
-    isSaid = (title, ...said) => said.some((one) => one && one.trim().toLowerCase() === title.trim().toLowerCase()),
-    // One started from here is on a branch with its name, unless it was told another.
-    isOwn = branch?.split("/").at(-1) === name;
+    isSaid = (title, ...said) => said.some((one) => one && one.trim().toLowerCase() === title.trim().toLowerCase());
   return agentCard(t, {
     id,
     name,
@@ -132,7 +130,7 @@ export function cloudCard(t, row, now = Date.now(), moving = (_move) => null) {
         color: t.muted,
         says: `Started ${dayAt(started, { now })}, ${ago(started, now)}`,
       },
-      branch && !isOwn && { icon: "mods/tc-docs/git-branch.svg", color: t.muted, says: branch, code: branch },
+      branch && { icon: "mods/tc-docs/git-branch.svg", color: t.muted, says: branch, code: branch },
       push && {
         icon: "mods/tc-side/git-commit.svg",
         color: t.muted,

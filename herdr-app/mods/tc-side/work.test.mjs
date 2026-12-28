@@ -921,7 +921,7 @@ test("resting on an agent shows its task, steps, last words, what it did today a
     "Last saidThe nav waits now. Next is its test.",
     "LatelyThe nav has a test",
     "Context 39% full",
-    "Opus · high",
+    "Context 39% fullOpus 5.5 · high · Claude Code",
   ])
     assert.ok(words.includes(says), `${says} in ${words}`);
   assert.ok(!words.includes("Someone else's"));

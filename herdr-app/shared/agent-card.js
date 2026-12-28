@@ -30,7 +30,6 @@ import { spentLine } from "./spent.js";
 import { namedSteps } from "./steps-view.js";
 import { agentIcon } from "./plays.js";
 import { opened, stateColor, stateMark, stateName, stateWords, stepState, timeSaid } from "./work-states.js";
-import { tipOn } from "./tip.js";
 import { pretty } from "./pretty.js";
 import { lookOf } from "./look.js";
 import { taskWords, whoWords } from "./names.js";
@@ -202,30 +201,29 @@ export function cardHead(
     );
 }
 
+// How full it is, right under what it used, whose bar is alike, and then what runs it. Each has a line of its own: side by side a long model
+// was cut. One too long for a line goes on.
 export const cardMeter = (t, { id, context, model }) =>
-  h_flex()
+  v_flex()
     .id(`card-meter-${id}`)
-    .h(LINE)
-    .gap(GAP)
-    .items_center()
+    .gap(FOOT_GAP)
     .text_color(t.dim)
     .when(Boolean(context), (el) =>
-      el.child(fullBar(t, context)).child(
-        div()
-          .flex_none()
-          .when(context.high, (words) => words.text_color(t.nearly_full_words))
-          .child(context.says),
+      el.child(
+        h_flex()
+          .h(LINE)
+          .gap(GAP)
+          .items_center()
+          .child(fullBar(t, context))
+          .child(
+            div()
+              .flex_none()
+              .when(context.high, (words) => words.text_color(t.nearly_full_words))
+              .child(context.says),
+          ),
       ),
     )
-    .when(Boolean(model), (el) =>
-      el.child(div().flex_1()).child(
-        div()
-          .min_w(0)
-          .truncate()
-          .child(model)
-          .map(tipOn(t, `card-meter-${id}-model`, model, { cut: TEXT })),
-      ),
-    );
+    .when(Boolean(model), (el) => el.child(div().id(`card-model-${id}`).child(pretty(model))));
 
 // What its one line is, by its state. The head says that one needs you, so what it asks stands on its own.
 const DOING = { blocked: "", working: "Now", waiting: "Now" };
@@ -373,7 +371,7 @@ export function agentCard(theme, facts) {
       steps &&
         v_flex()
           .pl(column)
-          .gap(6)
+          .gap(2) // With the steps' own 2, half of what's between two parts, so the line reads as theirs.
           .children(
             [
               time && div().id(`time-${id}`).text_color(t.muted).child(time),

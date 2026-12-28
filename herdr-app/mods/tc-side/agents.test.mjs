@@ -384,9 +384,9 @@ const OVER = { report: { app: "claude-code", msg: "Pushed", state: "done" }, rec
 test("one that only waits says so at once and stays in its place awake, and after five minutes sleeps under Waiting", async (t) => {
   const { after, stands } = await waiters(t, { t1: {}, t2: {}, t3: {}, t4: { is: "idle" } });
   assert.deepEqual(after(0), ["Working3: t1 t2 t3", "Nothing new1: t4"]);
-  assert.deepEqual(after(1000, { t2: WATCHES }), ["Working2\u00b71waiting: t1 t2 t3", "Nothing new1: t4"]);
+  assert.deepEqual(after(1000, { t2: WATCHES }), ["Working21waiting: t1 t2 t3", "Nothing new1: t4"]);
   assert.deepEqual(stands("t2"), { state: "waiting", group: "working", asleep: "false" });
-  assert.deepEqual(after(5 * 60_000 - 1000), ["Working2\u00b71waiting: t1 t2 t3", "Nothing new1: t4"]);
+  assert.deepEqual(after(5 * 60_000 - 1000), ["Working21waiting: t1 t2 t3", "Nothing new1: t4"]);
   assert.deepEqual(stands("t2"), { state: "waiting", group: "working", asleep: "false" });
   assert.deepEqual(after(1000), ["Working2: t1 t3", "Waiting1: t2", "Nothing new1: t4"]);
   assert.deepEqual(stands("t2"), { state: "waiting", group: "waiting", asleep: "true" });
@@ -396,11 +396,11 @@ test("an update while one waits doesn't put it to sleep, and one that closes whi
   const { after, list, next } = await waiters(t, { t1: {}, t2: {} }, { persist: true });
   after(0);
   after(1000, { t2: WATCHES });
-  assert.deepEqual(after(31_000), ["Working1\u00b71waiting: t1 t2"]);
+  assert.deepEqual(after(31_000), ["Working11waiting: t1 t2"]);
   const updated = next();
   updated.width = 480;
   updated.arrange();
-  assert.deepEqual(under(updated), ["Working1\u00b71waiting: t1 t2"]);
+  assert.deepEqual(under(updated), ["Working11waiting: t1 t2"]);
   assert.ok(list.due > Date.now());
   host.state.terminals = host.state.terminals.filter(({ address }) => address !== "t2");
   host.state.agents = host.state.agents.filter(({ address }) => address !== "t2");
@@ -464,10 +464,10 @@ test("a short stop between two turns moves nothing, and the next one counts by i
   const { after, stands } = await waiters(t, { t1: {}, t2: {} });
   after(0);
   after(1000, { t1: WATCHES });
-  assert.deepEqual(after(4 * 60_000), ["Working1\u00b71waiting: t1 t2"]);
+  assert.deepEqual(after(4 * 60_000), ["Working11waiting: t1 t2"]);
   after(0, { t1: AT_WORK });
   after(25_000, { t1: WATCHES });
-  assert.deepEqual(after(4 * 60_000), ["Working1\u00b71waiting: t1 t2"]);
+  assert.deepEqual(after(4 * 60_000), ["Working11waiting: t1 t2"]);
   assert.equal(stands("t1").asleep, "false");
 });
 
@@ -532,11 +532,18 @@ test("the Working heading says how many wait there only where there's room, and 
     list.arrange();
     return text(list.rows(theme()).find((row) => row.elementId === "agent-section-status-working"));
   };
-  assert.equal(heading(480), "Working2\u00b71waiting");
+  assert.equal(heading(480), "Working21waiting");
   assert.equal(heading(150), "Working2");
   host.state.agents.push(agent("t5", "idle"));
   host.state.terminals.push({ address: "t5", state: "live", parent: "gone" });
-  assert.equal(heading(480), "Working2\u00b71waiting", "one just started is neither at work nor over");
+  assert.equal(heading(480), "Working21waiting", "one just started is neither at work nor over");
+  // The two never stand side by side, or they're read as one: the second is at the row's end, and folded only the card says it.
+  const parts = kids(list.rows(theme()).find((row) => row.elementId === "agent-section-status-working")).map(text),
+    end = parts.indexOf("1waiting");
+  assert.equal(parts[end - 1], "", "the room between them");
+  assert.equal(parts[end - 2], "2");
+  list.workingOpen = false;
+  assert.doesNotMatch(heading(480), /waiting/);
 });
 
 test("folded, a group says who needs you, who's at work by their figures, and who finished last", async () => {
@@ -576,11 +583,11 @@ test("an agent of any program is an animal, also one Herdr has no icon for, and 
     t1: [
       { name: "Claude Code", icon: "icons/claude.svg", agent: true },
       { model: "Opus 5", effort: "high" },
-      "Opus · high",
+      "Opus 5 · high · Claude Code",
     ],
     t2: [{ name: "Claude Code", icon: "icons/claude.svg", agent: true }, {}, "Claude Code"],
-    t3: [{ name: "OpenCode", icon: "icons/opencode.svg", agent: true }, { model: "Opus 5" }, "OpenCode · Opus"],
-    t4: [{ name: "Newcomer", icon: "icons/newcomer.svg", agent: true }, { model: "New 1" }, "Newcomer · New 1"],
+    t3: [{ name: "OpenCode", icon: "icons/opencode.svg", agent: true }, { model: "Opus 5" }, "Opus 5 · OpenCode"],
+    t4: [{ name: "Newcomer", icon: "icons/newcomer.svg", agent: true }, { model: "New 1" }, "New 1 · Newcomer"],
     t5: [{ name: "Unheard of", agent: true }, {}, "Unheard of"],
   };
   reset({
@@ -630,7 +637,7 @@ test("a new OpenCode row leaves out the program-only line and picks up its sessi
   for (const one of [host.state.agents[0], host.state.terminals[0]]) one.title = "OC | Fix the footer";
   assert.deepEqual(kids(row()).map(text), ["Fix the footerin Everyday"]);
   host.state.terminals[0].labels = { model: "Astra", effort: "high" };
-  assert.equal(text(find(row(), "status-t1")), "OpenCode · Astra · high");
+  assert.equal(text(find(row(), "status-t1")), "Astra · high · OpenCode");
 });
 
 test("two untitled sessions in one space keep their names beside their tab numbers", async () => {
@@ -1048,7 +1055,7 @@ test("under a name is what the agent says, or else its goal, with its lines at t
     "so a row that needs you is as tall",
   );
   // With no goal it's as it was, and never its branch.
-  assert.equal(text(find(line({ labels: { model: "Opus 5.6" } }), "says-kid")), "Opus");
+  assert.equal(text(find(line({ labels: { model: "Opus 5.6" } }), "says-kid")), "Opus 5.6");
   list.git = {};
   assert.equal(find(line(), "lines-kid"), null);
 });

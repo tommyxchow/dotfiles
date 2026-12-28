@@ -11,7 +11,7 @@
 //   last words, how long and how full (Herdr prints the age, and has a tooltip).
 // - The line under the name says what the agent reports it's doing, or last did, orange when its work went wrong;
 //   "Reworking question 20" while it reworks a question; with no report, the goal it was started with (`tc.goal`); with none, where it
-//   runs (a named tab, or the space when no space header is above); and failing those, the model and effort, like "Fable · medium".
+//   runs (a named tab, or the space when no space header is above); and failing those, what runs it, like "Opus 5.6 · medium · Claude Code".
 //   One that waits on you says nothing of what it asks, since the Inbox and its card do.
 //   A paneless worker's uncommitted lines are at its right end, since it has no space row of its own, and its branch is on its card.
 //   One at work that gets nowhere says "Quiet 22m" there first (progress.js).
@@ -94,6 +94,7 @@ import { fallbackName, ownTitle } from "./shared/titles.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leaveWords } from "./shared/leave.js";
 import { textPx } from "./shared/lines.js";
+import { runsOn } from "./shared/model-name.js";
 import { Finishes, bead } from "./shared/finish.js";
 import { TEXT, ICON, lookOf, nested, shortCorner, textStyle } from "./shared/look.js";
 import { isMany, placeOf as placeSaid, projectOf, showOnly, usualIn } from "./shared/projects.js";
@@ -344,16 +345,8 @@ const LABEL_AGAIN_MS = 5 * 60_000; // How long till a label that didn't take is 
 export const wrongSign = (t) => ({ path: workState("wrong").icon, color: stateColor(t, "wrong") });
 const activity = (k) => (typeof k?.report === "string" ? k.report : (saidBy(k) ?? waitsFor(k))) || null;
 
-// "Fable · medium" from the model and effort labels the dotfiles status line publishes (the OpenCode plugin too); either part drops out when unknown.
-// Its picture is its animal and says no program, so this names it, but for Claude Code where a model of Claude's says that already.
-function modelLine(k) {
-  const raw = k?.labels?.model;
-  // Claude names like "Fable 5.2" read as the family; anything else shows as given.
-  const family = raw?.match(/fable|opus|sonnet|haiku/i)?.[0].toLowerCase();
-  const model = family ? family[0].toUpperCase() + family.slice(1) : raw;
-  const program = family && k.program?.icon === "icons/claude.svg" ? null : k?.program?.name;
-  return [program, model, k?.labels?.effort].filter(Boolean).join(" · ") || null;
-}
+// "Opus 5.6 · medium · Claude Code", as its card says it too. Its picture is its animal, so the program is only here, in words.
+const modelLine = (k) => runsOn({ ...k?.labels, program: k?.program?.name });
 
 // The states of its work whose CI run is worth looking into: one still going, and one that didn't pass.
 const RUNS = new Set(["running", "checking", "failed", "stopped"]);
@@ -2189,7 +2182,7 @@ export class AgentList {
         everyone = open ? [] : named();
       const unfinished = everyone.filter((one) => one.left).length,
         whole = unfinished === count || (waits > 0 && count === null),
-        beside = waits ? { n: waits, does: WAITING } : { n: unfinished, does: UNFINISHED }; // After its count.
+        beside = waits ? { n: waits, does: WAITING } : { n: unfinished, does: UNFINISHED };
       if (unfinished) everyone.sort((a, b) => Number(!a.left) - Number(!b.left));
       // How wide the heading is with `words` in it, and what it has.
       const needs = (words) => figuresPx(words, TEXT) + ICON + 18,
@@ -2205,8 +2198,11 @@ export class AgentList {
           })
         : [];
       // Beside that button on a narrow sidebar there's no room for it, and the card has it.
+      // Two counts never stand side by side, or they're read as one (Tommy, 12/27). A second one is at the row's end, and folded, where that has
+      // the figures of who's at work, the card says who waits.
       const says =
           beside.n > 0 &&
+          (whole || open || !waits) &&
           needs(`${label} ${whole ? "" : `${count} `}${beside.n} ${beside.does}`) <=
             room - (close.length ? closePx(short) + CLEAR : 0),
         marked = !open && !state && top && top !== "idle";
@@ -2225,11 +2221,12 @@ export class AgentList {
                 this.width,
                 label,
                 whole ? 0 : (count ?? 0),
-                (says ? textPx(`\u00b7 ${beside.n} ${beside.does}`, TEXT) + 12 : 0) +
+                (says ? textPx(`${beside.n} ${beside.does}`, TEXT) + 12 : 0) +
                   (state === "blocked" ? ICON + 6 : 0) +
                   (signed ? ICON + 6 : 0),
               ),
               dot: !state, // Needs you has it by its count.
+              gives: says && !whole, // Its second count comes there.
               color: t.dim,
               tip: false, // And its card has them all.
             })
@@ -2258,8 +2255,7 @@ export class AgentList {
         .when((byPriority || !open) && !(says && whole) && count !== null, (el) =>
           el.child(div().child(figures(count, TEXT))),
         )
-        .when(says && waits > 0 && !whole, (el) => el.child("\u00b7"))
-        .when(says && (whole || waits > 0), (el) => el.child(leftOver(t, beside.n, beside.does)))
+        .when(says && whole, (el) => el.child(leftOver(t, beside.n, beside.does)))
         .when(!all, (el) =>
           el
             .cursor_pointer()
@@ -2267,7 +2263,7 @@ export class AgentList {
             .on_click(toggle),
         )
         .child(div().flex_1())
-        .when(says && !whole && !waits, (el) =>
+        .when(says && !whole, (el) =>
           el.child(leftOver(t, beside.n, beside.does).when(close.length > 0, (one) => one.mr(CLEAR))),
         )
         .children(close)
