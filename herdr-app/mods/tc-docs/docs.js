@@ -87,12 +87,20 @@ export function handsTo(text) {
 // The step a doc asks for when it isn't a lettered question, written as the first thing under the
 // verdict: "Type `yes` in the `nav` session.", "Run `pnpm dev`.", or a line that ends in a colon and
 // the code block under it, which is its block `at`. A sentence that only starts like one, or that
-// asks for more than one, stays prose.
+// asks for more than one, stays prose. In a doc that opens with Where it stands, it's the first one in there.
 const STEP =
   /^\**(?:(type) `([^`\n]+)` in (?:(this) session|(?:the )?`([^`\n]+)`( session)?)|(run) `([^`\n]+)`)\.?\**\.?$/i;
 export function stepOf(blocks) {
-  const from = blocks.findIndex((b) => b.kind !== "front"),
-    first = blocks[from],
+  const from = blocks.findIndex((b) => b.kind !== "front");
+  if (!/^h\d$/.test(blocks[from]?.kind) || !/^where it stands\b/i.test(blocks[from].text)) return stepAt(blocks, from);
+  for (let i = from + 1; i < blocks.length && !/^h\d$/.test(blocks[i].kind); i++) {
+    const step = stepAt(blocks, i);
+    if (step) return step;
+  }
+  return null;
+}
+function stepAt(blocks, from) {
+  const first = blocks[from],
     block = blocks[from + 1];
   if (first?.kind !== "text") return null;
   const [, type, words, own, session, says, run, command] = STEP.exec(first.text.trim()) ?? [];

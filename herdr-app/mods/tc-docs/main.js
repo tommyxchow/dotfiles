@@ -8160,12 +8160,11 @@ export default class Docs extends View {
         label: `Mostly rewritten ${since}.`,
         words: news ? capital(doc.news) : was ? headsIn(doc.blocks, was, (i) => this.linkTo(doc, i)) : "",
       };
-    const why = doc.whyInPage ? "" : doc.why;
-    if (!(why || doc.news)) return null;
-    if (!parts && !news)
-      return why
-        ? { of: "why", label: "Why you have this:", words: why }
-        : { of: "news", label: "What changed:", words: doc.news };
+    if (!(doc.why || doc.news)) return null;
+    if (!parts && !news) {
+      if (doc.why && !doc.whyInPage) return { of: "why", label: "Why you have this:", words: doc.why };
+      return doc.news ? { of: "news", label: "What changed:", words: doc.news } : null;
+    }
     const words = news ? doc.news : "",
       left = sectionsLeft(doc.blocks, stops, words),
       few = fewOf(left, LISTED),

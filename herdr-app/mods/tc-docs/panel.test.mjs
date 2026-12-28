@@ -7424,6 +7424,13 @@ test("a doc's top line is why you have it, until it changes after you read it, a
   );
 });
 
+test("a doc that says why under Where it stands still names the sections that changed since you read it", async () => {
+  const doc = (order) =>
+      `# Two\n\nVerdict: good.\n\n## Where it stands\n\nIt's live.\n\n${WHY}\n\n## The order\n\n${order}\n\n## The total\n\nc\n`,
+    page = await reread("in-page.md", doc("a"), doc("a, then the card"));
+  assert.equal(sinceRead(page), "[The order](#the-order) changed.");
+});
+
 test("a doc's result comes before why you have it, in the top card and on the page", async () => {
   const { docs, draw, cx } = await open({
       "list.md": topped(WHY),

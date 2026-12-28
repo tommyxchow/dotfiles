@@ -54,6 +54,10 @@ test("a doc that's live at its top and not pushed in its handoff is named by the
   assert.match(one, /^17: .*"One local commit, not pushed\."/);
   assert.deepEqual(said(doc({ stands: "Nothing is live yet.", rest: rest("One local commit, not pushed.") })), []);
   assert.deepEqual(said(doc({ rest: rest("Live as `abc`. The Mac fix isn't pushed.") })), [], "a line that says both");
+  const other = rest("The Mac branch isn't merged.");
+  assert.match(said(doc({ stands: "The fix is live since 5am.", rest: other }))[0], /still true/, "asked, not ordered");
+  assert.deepEqual(said(doc({ stands: "The fix is live.\n\nIts Mac half isn't merged.", rest: other })), []);
+  assert.deepEqual(said(doc({ stands: "All live charts draw faster, on the branch.", rest: other })), []);
 });
 
 test("Today, a picks doc and the Kitchen sink have shapes of their own", () => {

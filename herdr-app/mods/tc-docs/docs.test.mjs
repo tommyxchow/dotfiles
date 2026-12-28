@@ -706,6 +706,21 @@ test("the step under a verdict is read when it's the whole of the first line", (
   assert.equal(step("Run `pnpm dev`.", "good"), null, "a doc that asks nothing has no step");
 });
 
+test("the step is read under Where it stands too, wherever it comes there, and not in a later section", () => {
+  const step = (stands, rest = "") =>
+    parseDoc("a.md", `# A\n\nVerdict: needs you: type yes.\n\n## Where it stands\n\n${stands}\n\n${rest}`).step;
+  const type = "Type `yes` in the `nav` session.",
+    yes = { kind: "type", words: "yes", session: "nav", sure: true };
+  assert.deepEqual(step(`It works.\n\n**Why you have this:** you asked.\n\n${type}`), yes);
+  assert.deepEqual(step(type), yes);
+  assert.deepEqual(step("It works.\n\nPaste this into the `nav` session:\n\n```\nGo.\n```"), {
+    ...yes,
+    words: "Go.",
+    at: 3,
+  });
+  assert.equal(step("It works.", `## Details\n\n${type}`), null);
+});
+
 test("why you have a doc and what changed end where something else starts, and leave it in the page", () => {
   const read = (top) => {
     const { verdict, why, news, blocks } = parseDoc("a.md", `# A\n\n${top}\n\n## One\n\na\n`);

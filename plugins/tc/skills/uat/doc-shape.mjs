@@ -13,8 +13,7 @@ const OPENS = /^(?:tl;?dr\b|where it stands\b|how it was solved\b|worth knowing\
 // Laid out by a program, or only questions and a day's list.
 const OTHER = /(?:^|\/)(?:today|picks|phone|ui-board)\/[^/]*$/i;
 
-const LIVE =
-    /\b(?:is|are|it's|they're|all|both|now|went|been) (?:all |both |now )?live\b|\blive (?:since|on|now|as)\b|^live\b/i,
+const LIVE = /\b(?:is|are|it's|they're|now|went|been) (?:all |both |now )?live\b|\blive (?:since|on|now|as)\b|^live\b/i,
   WAITS =
     /\b(?:not|isn't|aren't|never|nothing is|nothing's) (?:yet |been |all )?(?:live|pushed|landed|merged|on main)\b|\bunpushed\b|\b(?:waits?|waiting) (?:for|on|to) (?:the |be |its )?(?:push|pushed|land|landed|landing|merge|merged)\b/i;
 
@@ -93,7 +92,7 @@ export function shapeOf(source, file = "") {
       );
   }
 
-  // Live at its top and not pushed further down, or the other way round. Which is true is for whoever wrote it.
+  // Live at its top and not pushed in its handoff. Which is true is for whoever wrote it, and a top that says what isn't live is fine.
   const state = [];
   for (let i = stands ? stands.at + 1 : 0, count = 0; i < first && count < STANDS; i++) {
     if (/^#/.test(lines[i])) {
@@ -103,14 +102,14 @@ export function shapeOf(source, file = "") {
     count += wordsIn(lines[i]);
     state.push(i);
   }
-  const live = state.find((i) => LIVE.test(lines[i]) && !WAITS.test(lines[i])),
+  const live = state.some((i) => WAITS.test(lines[i])) ? undefined : state.find((i) => LIVE.test(lines[i])),
     last = heads.find(({ name }) => /^for the next session\b/i.test(name));
   if (live !== undefined && last) {
     const old = lines.findIndex((line, i) => i > last.at && i < endOf(last) && WAITS.test(line) && !LIVE.test(line));
     if (old >= 0)
       say(
         old,
-        `The top says it's live, and this line says it isn't: "${lines[old].trim().slice(0, 90)}". Take out the old one.`,
+        `The top says it's live. Is this line still true: "${lines[old].trim().slice(0, 90)}"? Take it out, or say at the top what isn't live.`,
       );
   }
   return says.sort((a, b) => a.line - b.line);

@@ -38,7 +38,7 @@ Look at the gap under each card, which used to jump:
 - **Where it stands is always the first section, and its first sentence is the result with its limit**: what works now, whether it's live, and the biggest thing not tried. My card and Docs list show that sentence, so while you work it says what you're doing, and the next one says the one next step. Replace it when a step is done, never on a timer, and take the finished step out.
 - **Why I have it** is one short line under that, in a few of my own words with the date.
 - **What I should judge comes next**: the newest picture or pair, under a sentence that says where to look. Older views go in a named section, by angle and date.
-- **Open questions** follow, in the shape below.
+- **Open questions** follow, in the shape below. A step only I can do, when it isn't a question, is a paragraph of its own right under why I have it, since the verdict's button comes from it.
 - **How it was solved** comes once the work is done, in about 80 words: what was really wrong, why this way over the next best, and the one number that proves it. A tiny fix leaves it out. A lesson I'd use again ends it as a paragraph that opens with `**Worth knowing:**`: what happened and the principle behind it, never a restated change.
 - **What changed** is only for a doc I've read, in one to three sentences with a link to each section they name.
 
