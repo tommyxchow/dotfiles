@@ -849,6 +849,31 @@ test("a decision HQ asked for an agent is on that agent's card, and on neither o
   assert.deepEqual(on("t1").sort(), ["own", "through HQ"]);
 });
 
+test("an answer follows its session across a restart, never a namesake or a cleared chat", async () => {
+  const { entriesIn } = await import("../../shared/activity.js"),
+    now = Date.now(),
+    decision = (id, ...askers) =>
+      JSON.stringify({
+        id,
+        at: new Date(now).toISOString(),
+        kind: "decided",
+        title: `Picked ${id}`,
+        by: "print",
+        answers: askers.map((asker, i) => ({ id: String(i + 1), pick: "a", who: "print", to: "hq", asker })),
+      }),
+    log = entriesIn([decision("one", "first"), decision("mixed", "first", "second"), decision("unknown", null)]),
+    agent = (address, session, more) => worker("print", { address, labels: { "tc.session": session }, ...more }),
+    workers = [agent("t1", "first"), agent("t2", "second")],
+    { side } = await sidebar({ workers, log }),
+    cards = () => side.agents.forHome().flatMap(({ address, did }) => did.map(({ id }) => [address, id]));
+  assert.deepEqual(cards(), [["t1", "one"]]);
+  host.state.terminals = [hq, agent("t1", "cleared")];
+  assert.deepEqual(cards(), [["t1", "unknown"]], "only the answer with no known asker uses the old name check");
+  host.state.terminals = [hq, agent("t3", "first", { name: "renamed", created_ms: now + 1 })];
+  assert.deepEqual(cards(), [["t3", "one"]]);
+  assert.equal(side.sections.log.entries.length, 3);
+});
+
 test("a reused name only shows work since this agent started, even as the live list changes", async () => {
   const at = Date.now(),
     log = [1, 0, -1].map((n) => ({ id: String(n), at: at + n, kind: "read", title: `Plan ${n}`, by: "nav" })),
@@ -896,7 +921,7 @@ test("resting on an agent shows its task, steps, last words, what it did today a
     "Last saidThe nav waits now. Next is its test.",
     "LatelyThe nav has a test",
     "Context 39% full",
-    "Opus · high",
+    "Context 39% fullOpus 5.5 · high · Claude Code",
   ])
     assert.ok(words.includes(says), `${says} in ${words}`);
   assert.ok(!words.includes("Someone else's"));

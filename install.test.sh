@@ -27,6 +27,29 @@ git init -q "$repo"
 no_herdr="$(printf '%s\n' "$PATH" | tr ':' '\n' | while IFS= read -r folder; do [ -e "$folder/herdr-app" ] || [ -e "$folder/herdr-app.exe" ] || [ -e "$folder/herdr-app.cmd" ] || printf '%s:' "$folder"; done)"
 finished() { [ "$(printf '%s\n' "$1" | tail -n 1)" = "Done." ]; }
 
+# Claude Code lets an empty setting switch off a provider inherited from the shell.
+eval "$(sed -n '/^check_model_pins() {/,/^}/p' "$here/install.sh")"
+pins() (
+  unset CLAUDE_CODE_USE_VERTEX CLAUDE_CODE_USE_BEDROCK ANTHROPIC_DEFAULT_HAIKU_MODEL ANTHROPIC_DEFAULT_SONNET_MODEL
+  DOTFILES="$tmp/pins"
+  mkdir -p "$DOTFILES/.claude"
+  printf '{"env":{%s}}\n' "$1" > "$DOTFILES/.claude/settings.json"
+  shift
+  [ "$#" = 0 ] || export "$@"
+  check_model_pins
+)
+out="$(pins '"CLAUDE_CODE_USE_VERTEX":""')"
+[ -z "$out" ] || fail "a disabled provider needs no pin" "$out"
+out="$(pins '"CLAUDE_CODE_USE_BEDROCK":"1"' CLAUDE_CODE_USE_BEDROCK=)"
+[ -z "$out" ] || fail "the running session can switch off a configured provider" "$out"
+out="$(pins '"CLAUDE_CODE_USE_VERTEX":""' CLAUDE_CODE_USE_BEDROCK=1)"
+case "$out" in *"WARN  CLAUDE_CODE_USE_BEDROCK"*) ;; *) fail "only the active provider needs a pin" "$out" ;; esac
+out="$(pins '"CLAUDE_CODE_USE_VERTEX":"1"' ANTHROPIC_DEFAULT_HAIKU_MODEL=chosen)"
+case "$out" in *"OK "*"CLAUDE_CODE_USE_VERTEX"*) ;; *) fail "a provider in settings sees a pin from the shell" "$out" ;; esac
+out="$(pins '"CLAUDE_CODE_USE_BEDROCK":
+  "1", "ANTHROPIC_DEFAULT_HAIKU_MODEL":"chosen"')"
+case "$out" in *"OK "*"CLAUDE_CODE_USE_BEDROCK"*) ;; *) fail "a line break in settings keeps the provider active" "$out" ;; esac
+
 # A machine whose Git takes its hooks from one shared folder, set for every repo.
 printf '[core]\n\thooksPath = %s\n' "$tmp/shared-hooks" > "$tmp/shared.gitconfig"
 out="$(install "$tmp/shared.gitconfig")" || fail "a shared hooks folder doesn't fail the install" "$out"

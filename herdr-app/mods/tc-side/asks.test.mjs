@@ -43,6 +43,21 @@ test("the board's numbered questions keep its order, the most urgent first, each
   ]);
 });
 
+test("a worker's terminal on a Needs you line stays out of the question and its choices", () => {
+  for (const line of [
+    "- **7.** nav (t2cv) (live now): menu look? a (pick) one, easier / b two (t4).",
+    "- 8. nav (t2cv): menu look (a, pick: one / b: two). See ~/docs/menu.md.",
+    "- **9.** nav (t2cv): still waiting.",
+    "- **10.** nav (t2cv) (12/22): which line? a (pick) dry / b none.",
+    "- 11. nav, 12/26 (t2cv) (live now): which line? a (pick) dry / b none.",
+  ]) {
+    const marked = `## Needs you\n${line}\n`,
+      original = marked.replace(" (t2cv)", "");
+    assert.deepEqual(questionsOn(marked, HOME), [{ ...questionsOn(original, HOME)[0], terminal: "t2cv" }]);
+    assert.equal(unreadable(marked), false);
+  }
+});
+
 test("a worker's line that waits on you can say what to do, or which question it's about", () => {
   const of = (line) => heldOn(`## Workers\n- ${line}\n`).values().next().value;
   assert.deepEqual(of("deps (t1, app): PR 614 is up; for you: try it on your phone. · me"), {

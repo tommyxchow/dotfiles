@@ -293,6 +293,7 @@ export class Answering {
       return {
         id: q.number,
         who: q.who,
+        terminal: q.terminal,
         title: q.text,
         picture: from?.picture,
         pictures: from?.pictures,

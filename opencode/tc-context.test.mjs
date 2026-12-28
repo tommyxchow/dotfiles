@@ -66,6 +66,54 @@ function turn(t, { type = "session.execution.succeeded", sessionID = "ses_shown"
   return execFileSync("git", ["-C", path.join(home, "docs"), "log", "-1", "--format=%B"], { env, encoding: "utf8" });
 }
 
+test("the terminal keeps the top parent's id while viewing subagents and forgets it on exit", async (t) => {
+  const { syncBuiltinESMExports } = await import("node:module"),
+    { default: child } = await import("node:child_process"),
+    labels = [];
+  t.mock.method(child, "execFile", (command, args, _, done) => {
+    if (command === "hc") labels.push(args.slice(2));
+    if (args[1] === "session.get" && args.includes("sessionID=ses_middle"))
+      return done(null, '{"data":{"parentID":"ses_shown"}}');
+    done(null, '{"data":[]}');
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  const { default: plugin } = await import("./tc-context/tui.js");
+  const before = process.env.HC_TERMINAL_ID;
+  let shown = "ses_shown",
+    check;
+  t.mock.method(globalThis, "setInterval", (fn) => {
+    check = fn;
+  });
+  process.env.HC_TERMINAL_ID = "t1";
+  const stop = plugin.setup({
+    ui: { router: { current: () => ({ type: "session", sessionID: shown }) } },
+    data: {
+      listen: () => () => {},
+      session: {
+        get: (id) =>
+          id === "ses_middle" ? undefined : { id, parentID: { ses_sub: "ses_shown", ses_nested: "ses_middle" }[id] },
+      },
+    },
+  });
+  if (before) process.env.HC_TERMINAL_ID = before;
+  else delete process.env.HC_TERMINAL_ID;
+  await new Promise(setImmediate);
+  for (shown of ["ses_sub", "ses_nested", "ses_other"]) {
+    check();
+    await new Promise(setImmediate);
+  }
+  stop();
+  await new Promise(setImmediate);
+  assert.deepEqual(
+    labels.map((all) => all.find((label) => label.startsWith("tc.session="))),
+    ["tc.session=ses_shown", "tc.session=ses_shown", "tc.session=ses_shown", "tc.session=ses_other", "tc.session="],
+  );
+});
+
 test("a finished turn outside the desktop app saves the docs", (t) => {
   const message = turn(t, {});
   assert.match(message, /^nav\/plan\.md changed, saved when /);

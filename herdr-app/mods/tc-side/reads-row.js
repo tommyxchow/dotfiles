@@ -1,5 +1,5 @@
 // "Reads", the Inbox's last row: up to two docs for a quiet moment, picked by tc-docs/reads.js. It starts closed and
-// stays as it was left. It asks for nothing, so it has no count, dot or color, is on the folded sidebar only in the Inbox's card, and is
+// stays as it was left. It asks for nothing, so it has no dot or color, only a count like the Inbox's other lines, is on the folded sidebar only in the Inbox's card, and is
 // gone while anything waits on you, or may, and with nothing worth reading.
 
 import { div, svg } from "gpui-kit";
@@ -7,8 +7,7 @@ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { run } from "herdr";
 import { toldKept } from "./shared/tell.js";
 import { SECTION_ICONS } from "./section-icons.js";
-import { GAP, HEADING_BOTTOM, HEADING_TOP, LINE_PX, SECTION_END, headRoom, heading, line } from "./parts.js";
-import { foldedSays } from "./shared/folded-says.js";
+import { GAP, HEADING_BOTTOM, HEADING_TOP, LINE_PX, SECTION_END, heading, line } from "./parts.js";
 import { READS } from "./shared/docs-page.js";
 import { textButton } from "./shared/buttons.js";
 import { docCard } from "./shared/inbox-cards.js";
@@ -117,16 +116,13 @@ export class ReadsRow {
             closed: !open,
             onClick: flip,
             icon: SECTION_ICONS.reads,
-            says: foldedSays(t, "reads", () => this.docs.map(({ title, at }) => ({ says: title, at })), {
-              open,
-              fold: READS_FOLD,
-              room: headRoom(width, TITLE),
-            }),
+            count: this.docs.length,
           })
             .mx(8)
             .mt(this.over)
             .mb(HEADING_BOTTOM)
-            .map(tipOn(t, "section-reads", SAYS)),
+            // Closed, which docs they are. In the row a title read as a line of its own beside the others.
+            .map(tipOn(t, "section-reads", open ? SAYS : { title: SAYS, under: this.docs.map(({ title }) => title) })),
         )
         .child(
           v_flex()

@@ -448,8 +448,12 @@ while IFS=$'\t' read -r id _ conclusion run_url _ workflow; do
   # One cancelled before its first step never got a machine. GitHub marks its run failed, though nothing in it
   # was, and a workflow can call that off itself. One cancelled later was stopped, by its time limit too, which
   # is no excuse unless the whole run was called off. badge.mjs, which the sidebar runs, goes by the same rule.
-  jobs=$(twice gh run view "$id" -R "$repo" --json jobs --jq '.jobs[] | [(if .conclusion == "cancelled" and .steps == [] then "never started" elif .conclusion == "" then "none" else .conclusion end), .name] | @tsv') ||
+  if jobs=$(twice gh run view "$id" -R "$repo" --json jobs --jq '.jobs[] | [(if .conclusion == "cancelled" and .steps == [] then "never started" elif .conclusion == "" then "none" else .conclusion end), .name] | @tsv'); then
+    # A newer push can replace the whole Mac run before GitHub creates any jobs.
+    [ "$workflow:$conclusion:$jobs" != mac:cancelled: ] || jobs=$'never started\tmac'
+  else
     echo "$workflow: $conclusion (its jobs couldn't be read)"
+  fi
   waiting= broke= passed= stopped=  # its jobs that never got a machine, and whether any went wrong, passed, or was stopped
   while IFS=$'\t' read -r result job; do
     [ -n "$job" ] || continue

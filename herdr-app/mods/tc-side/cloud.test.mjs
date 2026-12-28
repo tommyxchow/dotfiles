@@ -276,7 +276,7 @@ test("with a name of its own nothing on screen says Cloud, however wide the side
     }
 });
 
-test("the card says no title that's what the session is for already, and no branch that's its name", async () => {
+test("the card says no title that's what the session is for already, and its branch as an agent's here does", async () => {
   const goal = "Keep the place",
     pr = { number: 7, title: "Keep the place", url: "https://x/p", draft: false },
     said = (await sidebar({ kept: [session("lists", 42, { goal, push, pr, branch: "me/lists" })] })).card(
@@ -284,7 +284,7 @@ test("the card says no title that's what the session is for already, and no bran
     );
   assert.equal(said.match(/keep the place/gi).length, 1, said);
   assert.match(said, /Pushed 12 minutes ago#7/);
-  assert.doesNotMatch(said, /me\/lists/);
+  assert.match(said, /me\/lists/);
 });
 
 test("one that needs you has its name in red, and the other names and the lines under them have one gray each", async () => {
@@ -756,6 +756,9 @@ test("the Inbox can reveal a cloud prompt in another project", async () => {
   assert.deepEqual(opened, [asks.url]);
 });
 
+// The Inbox's heading in words, and whether it has the check that says nothing needs you.
+const inboxSays = (el) => `${text(el)}${find(el, "inbox-clear") ? ", clear" : ""}`;
+
 test("the Inbox draws for a new cloud prompt and its return to work, keeping the last look across an error", async (t) => {
   const now = Date.now(),
     asks = session("refund", 38, { state: "needs" });
@@ -764,7 +767,7 @@ test("the Inbox draws for a new cloud prompt and its return to work, keeping the
   const { row, tick, waits, cx, side } = await sidebar({ part: "lists", says: () => said }),
     drawn = [];
   cx.notify = (view) => drawn.push(view);
-  assert.equal(text(row("section-answer")), "InboxNothing needs you");
+  assert.equal(inboxSays(row("section-answer")), "Inbox, clear");
   waits();
   side.render(cx);
   waits();
@@ -780,7 +783,7 @@ test("the Inbox draws for a new cloud prompt and its return to work, keeping the
   assert.equal(text(row("section-answer")), "Inbox1");
   said = [{ ...asks, state: "running" }];
   await tick(now + 6 * MIN);
-  assert.equal(text(row("section-answer")), "InboxNothing needs you");
+  assert.equal(inboxSays(row("section-answer")), "Inbox, clear");
   t.mock.timers.tick(1000); // Let the row fold away.
   waits();
   assert.equal(text(row("stopped-cloud-session_refund")), "");

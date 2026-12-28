@@ -1414,6 +1414,7 @@ export function openQuestions(shared, board, home = os.homedir()) {
         path: q.doc,
         to: null,
         who: q.who,
+        terminal: q.terminal,
         board: true,
         kept: inDocs(q)?.kept ?? own.find((one) => one.asked?.id === q.number),
       })),
@@ -1469,13 +1470,21 @@ function unsaid(found, now, typedAt = now, marked = false) {
   return found.filter((one) => !same(one));
 }
 const saidIn = (fresh) => Object.fromEntries(fresh.map(({ ask, pick, note }) => [ask.key, { pick, note }]));
-const asAnswers = (fresh, me, { typedAt, marked } = {}) =>
+function askerOf({ to, board, terminal, who }, me, session) {
+  const address = board ? (terminal ?? (who === "hq" ? me.address : null)) : to;
+  if (!address) return;
+  if (address === me.address) return session || me.labels?.["tc.session"];
+  const worker = hcSays("get", address);
+  return worker?.status && worker.address === address ? worker.labels?.["tc.session"] : undefined;
+}
+const asAnswers = (fresh, me, { typedAt, marked, session } = {}) =>
   recorded(
     fresh.map(({ ask }) => ask),
     saidIn(fresh),
     {},
   ).map((answer, i) => ({
     ...answer,
+    asker: askerOf(fresh[i].ask, me, session),
     ...(fresh[i].ask.to && { to: fresh[i].ask.to }),
     typed: me.address,
     ...(typedAt && { typedAt }),
@@ -1521,7 +1530,7 @@ function isSent(message, me, transcript) {
 
 // OpenCode's plugin can only read a message once its turn starts, so it says when it was typed.
 function said(input, now = Date.now()) {
-  const { prompt: message, typed_at: typedAt, transcript_path: transcript } = JSON.parse(input);
+  const { prompt: message, typed_at: typedAt, transcript_path: transcript, session_id: session } = JSON.parse(input);
   if (typeof message !== "string" || !process.env.HC_TERMINAL_ID || !isTyped(message)) return;
   const open = questionsNow();
   // Asking who this is takes a program of its own, so only for a message that may answer one. A number two
@@ -1536,7 +1545,7 @@ function said(input, now = Date.now()) {
     found.filter(({ ask }) => !mayMeanAnother(before, ask, me, now)),
     me,
     now,
-    { typedAt: Number.isFinite(typedAt) ? typedAt : now },
+    { typedAt: Number.isFinite(typedAt) ? typedAt : now, session },
   );
 }
 

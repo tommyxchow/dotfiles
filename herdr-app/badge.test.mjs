@@ -641,7 +641,12 @@ test("a push whose only trouble is a job GitHub found no machine for isn't faile
   const answer = (...jobs) =>
     JSON.stringify({
       data: Object.fromEntries(
-        jobs.map((nodes, i) => [`r${i}`, nodes && { checkSuite: { checkRuns: { totalCount: nodes.length, nodes } } }]),
+        jobs.map((nodes, i) => [
+          `r${i}`,
+          nodes && {
+            checkSuite: { checkRuns: { totalCount: nodes.length, nodes }, all: { totalCount: nodes.length } },
+          },
+        ]),
       ),
     });
   const said = async (name, runs, graphql) => {
@@ -701,6 +706,11 @@ test("a push whose only trouble is a job GitHub found no machine for isn't faile
     sayThat(states("by-hand", [one], answer([plain("CANCELLED")])), ["failed"]),
     sayThat(states("quoted", [one], answer([{ ...lost, conclusion: "FAILURE" }])), ["failed Mac"]),
     sayThat(states("no-jobs", [one], answer([])), ["failed"], "a workflow that couldn't start has no job to excuse it"),
+    sayThat(
+      both("replaced", [{ ...one, workflowName: "mac", conclusion: "cancelled" }], answer([])),
+      [["unrun"], "CI –"],
+      "a newer push replaced the waiting Mac run before it had jobs",
+    ),
     sayThat(
       states("many", [one], answer([lost]).replace('"totalCount":1', '"totalCount":21')),
       ["failed"],

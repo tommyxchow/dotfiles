@@ -503,7 +503,7 @@ async function excused(checkout, runs) {
   const failed = runs.filter((one) => one.conclusion === "failure" || one.conclusion === "cancelled");
   if (!failed.length) return runs;
   const bad = "conclusions: [ACTION_REQUIRED, CANCELLED, FAILURE, STALE, STARTUP_FAILURE, TIMED_OUT]",
-    jobsOf = `checkRuns(first: ${JOBS}, filterBy: {${bad}}) { totalCount nodes { name conclusion steps(first: 1) { totalCount } } }`;
+    jobsOf = `all: checkRuns(first: 1) { totalCount } checkRuns(first: ${JOBS}, filterBy: {${bad}}) { totalCount nodes { name conclusion steps(first: 1) { totalCount } } }`;
   const query = `query(${failed.map((_, i) => `$u${i}: URI!`)}) { ${failed.map((_, i) => `r${i}: resource(url: $u${i}) { ... on WorkflowRun { checkSuite { conclusion ${jobsOf} } } }`).join(" ")} }`;
   const answer = await ask(
     [
@@ -525,10 +525,12 @@ async function excused(checkout, runs) {
         { totalCount, nodes: jobs = [] } = suite?.checkRuns ?? {},
         off = (suite?.conclusion ?? one.conclusion).toLowerCase() === "cancelled",
         unmet = (job) => job.steps.totalCount === 0;
+      // A newer push can replace the whole Mac run before GitHub creates any jobs.
       const lost =
-        totalCount === jobs.length &&
-        jobs.some(unmet) &&
-        jobs.every((job) => job.conclusion === "CANCELLED" && (unmet(job) || off));
+        (off && one.workflowName === "mac" && suite?.all?.totalCount === 0) ||
+        (totalCount === jobs.length &&
+          jobs.some(unmet) &&
+          jobs.every((job) => job.conclusion === "CANCELLED" && (unmet(job) || off)));
       return [
         one,
         {

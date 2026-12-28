@@ -693,8 +693,8 @@ export class Sections {
       clicked = this.clicks.says(row.id),
       { lead, says } = underSays(row),
       isIdle = standsNow(row) === "idle",
-      { lead: name, quiet, isTurned } = namesOf(row.name, row.id),
-      // What's beside its name, as an agent's row has it (besideName in agents.js): the project it's in, and before that who it is. Neither cuts the name.
+      { lead: name } = namesOf(row.name, row.id),
+      // What's beside its name, as an agent's row has it (besideName in agents.js): the project it's in, which never cuts the name.
       free =
         width -
         SIDES_PX -
@@ -705,9 +705,7 @@ export class Sections {
         textPx(name, TEXT) * NAME_WIDER,
       fits = (words) => Boolean(words) && textPx(words, TEXT) <= free,
       place = this.cloudIn(row),
-      near = fits(place) ? place : "",
-      whole = [isTurned ? "" : quiet, near].filter(Boolean).join(" "),
-      beside = fits(whole) ? whole : near,
+      beside = fits(place) ? place : "",
       end = cloudEnd(t, row, stepsPx(width), inList);
     const el = v_flex()
       .id(id)

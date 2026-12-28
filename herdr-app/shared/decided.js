@@ -3,14 +3,29 @@
 
 import { exec, home } from "herdr";
 import { decision, recorded } from "./decision.js";
+import { terminals } from "./one-read.js";
+import { isAgent } from "./sessions.js";
+import { nameOf } from "./titles.js";
 
 const LOG_MS = 20_000;
 
-// `by` is the session that asked, `to` its terminal and `path` its doc. The answers have gone by now, so
-// a log that can't be written says so in Herdr's log only.
-export async function logDecision(asks, answers, { by = "", to = null, path = null }) {
+// `by` is the session that asked, `to` the recipient and `instead` says Docs sent to HQ for a missing asker.
+// The answers have gone by now, so a write failure goes only to Herdr's log.
+export async function logDecision(asks, answers, { by = "", to = null, path = null, instead = false }) {
   const { title, more } = decision(asks, answers),
-    file = `${home().replace(/\\/g, "/")}/.local/bin/activity`;
+    file = `${home().replace(/\\/g, "/")}/.local/bin/activity`,
+    live = terminals().filter(isAgent),
+    sent = recorded(asks, answers, { to, path });
+  for (const [i, answer] of sent.entries()) {
+    const ask = asks[i],
+      address = ask.board ? (ask.terminal ?? (ask.who === "hq" ? to : null)) : to,
+      own = live.find((k) => k.address === address),
+      viaHQ =
+        own?.labels?.["tc.agent"] === "hq" && by && !["hq", nameOf(own)?.toLowerCase()].includes(by.toLowerCase());
+    if (!instead && !viaHQ) answer.asker = own?.labels?.["tc.session"];
+    // With only HQ's address the old card reader would guess by name, even after that name changed hands.
+    if (ask.board && ask.who !== "hq" && !answer.asker) delete answer.to;
+  }
   const r = await exec(
     "node",
     [
@@ -20,7 +35,7 @@ export async function logDecision(asks, answers, { by = "", to = null, path = nu
       `--more=${more}`,
       `--by=${by}`,
       ...(path ? [`--link=${path}`] : []),
-      `--answers=${JSON.stringify(recorded(asks, answers, { to, path }))}`,
+      `--answers=${JSON.stringify(sent)}`,
       "--",
       title,
     ],
