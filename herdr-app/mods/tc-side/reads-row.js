@@ -146,7 +146,7 @@ export class ReadsRow {
   // In the folded sidebar's card, at its end, where nothing folds.
   inCard(t) {
     if (!this.docs.length) return [];
-    const top = heading(t, "reads", TITLE, { label: t.muted, icon: SECTION_ICONS.reads })
+    const top = heading(t, "reads", TITLE, { label: t.muted, icon: SECTION_ICONS.reads, count: this.docs.length })
       .mb(HEADING_BOTTOM)
       .map(tipOn(t, "section-reads", SAYS));
     return [

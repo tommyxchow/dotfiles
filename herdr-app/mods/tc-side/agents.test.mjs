@@ -2392,3 +2392,49 @@ test("each helper's state is worked out once, however many there are", async () 
   assert.equal(kids[kids.indexOf("k4") + 1], "deep", "right under its own");
   assert.equal(asked.length, new Set(asked).size, "none is asked for twice");
 });
+
+test("a group where everyone waits says so on its heading and its card, with the animals of those who do", async () => {
+  const drawn = { ...claude, icon: { svg: "claude.svg", mono: false } },
+    list = ["t1", "t2", "t3"].map((address) => agent(address, "working", { program: drawn }));
+  reset({
+    agents: list,
+    terminals: list.map(({ address, program }) => ({ address, state: "live", program })),
+    spaces: space(list.map(({ tab }) => tab)),
+    localStorage: { "working.open": "false" },
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    side = new AgentList(context().cx, false);
+  side.width = 362;
+  const at = side.arrange(),
+    now = { t1: "waiting", t2: "waiting", t3: "done" }; // The last just finished, and keeps its place for a moment.
+  for (const { agent: one } of at.ordered) one.status = now[one.address];
+  side.groupFor = () => "working";
+  const id = "agent-section-status-working",
+    draw = () =>
+      side
+        .rows(theme(), at)
+        .map((row) => find(row, id))
+        .find(Boolean),
+    head = draw();
+  assert.match(text(head), /^Working ?2 ?waiting$/);
+  assert.equal(kids(find(head, "says-agents-status-working")).length, 2);
+  const everyone = Object.entries(now).map(([address, status]) => ({ address, status, name: address })),
+    card = side.groupCard(theme(), "Working", everyone, { count: null, waits: 2 }).content();
+  assert.match(text(card.top), /^Working ?2 ?waiting$/);
+
+  // Sizing it measures every name, so a card that's gone isn't sized again.
+  let sized = 0;
+  const size = side.groupCard.bind(side);
+  side.groupCard = (...of) => {
+    sized++;
+    return size(...of);
+  };
+  side.cards.enter(id, "row", { timer: { after() {} }, notify() {} });
+  side.cards.opens(id);
+  draw();
+  assert.ok(sized > 0, "sized while it's up");
+  side.cards.reset();
+  sized = 0;
+  draw();
+  assert.equal(sized, 0);
+});

@@ -997,7 +997,8 @@ export class AgentList {
   // `count` is the heading's own, and `waits` how many of them only wait, which that leaves out.
   groupCard(t, label, everyone, { count = everyone.length, waits = 0 } = {}) {
     const left = everyone.filter((one) => one.left).length,
-      beside = left ? { n: left, does: UNFINISHED } : waits && count !== null ? { n: waits, does: WAITING } : null,
+      beside = left ? { n: left, does: UNFINISHED } : waits ? { n: waits, does: WAITING } : null,
+      number = count ?? (waits ? null : everyone.length), // Where they all wait, that's the only count.
       ends = everyone.map(({ k, status }) => this.endOf(k, status)),
       lines = everyone.length + left,
       room = windowTall() - 2 * CARD_CLEAR - CARD_TOP - lines * LINE_HIGH,
@@ -1007,7 +1008,9 @@ export class AgentList {
         ...everyone.flatMap(({ name, address, left }) => [called(name, address), left].filter(Boolean).map(px)),
       ),
       top =
-        px(label) + 6 + figuresPx(everyone.length, TEXT) + (beside ? CARD_APART + px(`${beside.n} ${beside.does}`) : 0),
+        px(label) +
+        (number === null ? 0 : 6 + figuresPx(number, TEXT)) +
+        (beside ? CARD_APART + px(`${beside.n} ${beside.does}`) : 0),
       inner = Math.max(top, ICON + GAP + names + CARD_APART + Math.max(...ends.map(({ steps }) => endPx(steps))));
     const content = () =>
       new CardParts({
@@ -1015,11 +1018,7 @@ export class AgentList {
         top: h_flex()
           .gap(6)
           .child(div().map(textStyle.title).child(label))
-          .child(
-            div()
-              .text_color(t.dim)
-              .child(figures(count ?? everyone.length, TEXT)),
-          )
+          .when(number !== null, (el) => el.child(div().text_color(t.dim).child(figures(number, TEXT))))
           .child(div().flex_1())
           .when(Boolean(beside), (el) => el.child(leftOver(t, beside.n, beside.does))),
         body: everyone.map(({ address, program, name, left }, i) =>
@@ -2187,11 +2186,13 @@ export class AgentList {
                 : { k, address: k.address, program: k.program, status, name: helperName(k) },
             )
             .map((one) => ({ ...one, left: idle ? this.unfinished(one.k) : null })),
+        whole = waits > 0 && count === null, // They all wait, so that's the count by its name.
         // Those its number has: Working's and Waiting's leave out one that's there for the moment in another state.
         counted = () =>
-          named().filter(({ status }) => count === null || !COUNTS_ITS_OWN.has(state) || status === state),
+          named().filter(({ status }) =>
+            whole ? status === "waiting" : count === null || !COUNTS_ITS_OWN.has(state) || status === state,
+          ),
         everyone = open ? [] : named();
-      const whole = waits > 0 && count === null; // They all wait, so that's the count by its name.
       everyone.sort((a, b) => Number(!a.left) - Number(!b.left));
       // How wide the heading is with `words` in it, and what it has.
       const needs = (words) => figuresPx(words, TEXT) + ICON + 18,
@@ -2270,7 +2271,7 @@ export class AgentList {
         .children(ends ? [ends] : []);
       // Its size takes measuring each name, so only while it's up.
       const card =
-        everyone.length && this.cards.openingOf(`agent-section-${id}`) !== null
+        everyone.length && this.cards.holds(`agent-section-${id}`)
           ? this.groupCard(t, label, everyone, { count, waits })
           : null;
       return [

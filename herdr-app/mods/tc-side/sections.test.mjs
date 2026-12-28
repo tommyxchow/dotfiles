@@ -24,7 +24,7 @@ import {
 import { keepRows } from "../../test/kept-rows.mjs";
 import { decidedLog } from "../../test/decided-log.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
-import { pressEach } from "../../test/spacing.mjs";
+import { pressEach, spaced } from "../../test/spacing.mjs";
 
 // What is drawn, with the space that keeps a name and its words apart as a plain one.
 const text = (el) => drawn(el).replaceAll("\u00a0", " "),
@@ -12789,3 +12789,106 @@ for (const [what, wants, does] of [
     startsAnew(inbox, cx);
     assert.deepEqual([all().said.k1.note, stillDown()], [wants, []]);
   });
+
+// What went wrong, a late answer and what's set aside, in every mix of them.
+test("Set aside stays where it's pressed, whatever stands over it", async (t) => {
+  const { setStill, isStill } = await import("../../shared/motion.js"),
+    { setAside } = await loadMod("../shared/at-rest.js"),
+    was = isStill();
+  t.after(() => setStill(was));
+  setStill(true);
+  const either = [false, true];
+  for (const late of either)
+    for (const missed of either)
+      for (const picks of either)
+        for (const asks of either) {
+          const { row, press, side, later } = await moving(t, {
+              shared: { "tc.docs.needs": [] },
+              files: { [BOARD]: board.replace(/ In ~.*/, "").replace(asks ? /$^/ : /- 9.*\n/, "") },
+            }),
+            { inbox: own } = side;
+          const ask = own
+            .answers()
+            .groups.flatMap(({ asks }) => asks)
+            .find(({ id }) => id === "10");
+          setAside(`question ${ask.boardKey}`, "nav-menu");
+          if (picks)
+            own.pickRows = () =>
+              ["1", "2"].map((one) => ({
+                row: one,
+                title: `Q ${one}`,
+                words: "Blue",
+                path: null,
+                at: Date.now(),
+                turns: true,
+              }));
+          if (missed) own.missed = (t) => [own.lay("missed-0", own.quietRow(t, "missed-0", "Not sent", null))];
+          const answers = own.answers.bind(own);
+          if (late)
+            own.answers = (...of) => {
+              const all = answers(...of),
+                group = all.groups[0] ?? { id: "hq", to: { name: "HQ", address: "t1" } },
+                asks = [{ id: "77", key: "77", boardKey: "77" }];
+              return { ...all, late: [{ group, asks, since: Date.now(), comments: 0 }] };
+            };
+          for (let i = 0; i < 4; i++) {
+            later(1000);
+            row("inbox-list");
+          }
+          own.asides = false;
+          const look = () =>
+              spaced(row("inbox-list"), (id) =>
+                /^(set-aside|picks-on|question-(9|10|11)|late-|missed-|pick-)/.test(id),
+              ),
+            over = (id) => look().find((one) => one.id === id)?.over,
+            says = JSON.stringify({ late, missed, picks, asks }),
+            shut = over("set-aside");
+          if (missed && !asks && picks) assert.equal(over("picks-on"), 16, `${says}, the line of picks`);
+          if (asks || (missed && !picks)) assert.ok(shut >= 2, `${says} has room over it, not ${shut}`);
+          press("set-aside");
+          assert.equal(over("set-aside"), shut, says);
+          localStorage.clear?.();
+          t.mock.timers.reset();
+        }
+});
+
+test("in the folded sidebar's list Reads has its number, and the room over it under an open line", async (t) => {
+  const { setStill, isStill } = await import("../../shared/motion.js"),
+    was = isStill();
+  t.after(() => setStill(was));
+  setStill(true);
+  const page = await inbox({ entries: () => [], none: true, shared: { "tc.docs.reads": READS } }),
+    { inbox: own, motion } = page.side;
+  own.pickRows = () =>
+    ["1", "2"].map((row) => ({ row, title: `Q ${row}`, words: "Blue", path: null, at: Date.now(), turns: true }));
+  page.draw();
+  own.picks.open.add("picks-on");
+  const rows = own.rows(motion?.on ? motion.on(theme(), page.cx) : theme(), 340, true, page.cx);
+  const reads = rows.map((row) => find(row, "section-reads")).find(Boolean);
+  assert.equal(text(reads), text(page.row("section-reads")));
+  const all = rows.flatMap((row) => spaced(row, (id) => /^(section-reads|pick-\d)$/.test(id)));
+  // Each row is looked at by itself, so the room under one is said by its own end.
+  const at = all.findIndex(({ id }) => id === "pick-2");
+  assert.equal(all[at + 1].over, 16);
+});
+
+test("Decided stays where it's pressed under what went wrong, with only those decided for you in it", async (t) => {
+  const page = await pointed(t, 362, { shared: { "tc.docs.needs": [] } }),
+    { inbox: own } = page.side;
+  await page.write(...LIVE);
+  own.lately = [];
+  own.missed = (t) => [own.lay("missed-0", own.quietRow(t, "missed-0", "Not sent", null))];
+  page.over(false);
+  const over = () => {
+    for (let i = 0; i < 6; i++) {
+      page.later(2000);
+      page.row("inbox-list");
+    }
+    const all = spaced(page.row("sheet-inbox-part"), (id) => /^(section-decided|missed-0)$/.test(id));
+    return all.find(({ id }) => id === "section-decided").over;
+  };
+  const shut = over();
+  assert.equal(shut, 16);
+  own.opensDecided(true);
+  assert.equal(over(), shut);
+});

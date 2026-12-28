@@ -1625,10 +1625,10 @@ export class Inbox {
       picks = new Map(this.pickItems.map((item) => [item.key, item])),
       rings = [];
     let y = HEAD_PX - from;
-    for (const { id, margin } of this.laid) {
+    for (const { id, margin, end } of this.laid) {
       const high = this.heights.get(id),
         { pick } = picks.get(id) ?? {},
-        at = y + margin + high - PICK_PX; // From its end, since what's over the first one is in its height.
+        at = y + margin + high - end - PICK_PX; // From its end, since what's over the first one is in its height, as is the room under the last.
       if (high === undefined) return [];
       if (pick?.turns && at >= HEAD_PX && at + LINE_PX <= room) rings.push({ key: id, y: at });
       y += margin + high;
@@ -1652,8 +1652,8 @@ export class Inbox {
   // Each row is drawn through here, which notes what it is and how tall it comes out. Herdr says a size
   // only when it changes, by the element's own id, so `id` has to change exactly when that one does: a
   // question HQ reworded, noted under its words, had no height and was cut off after its first line.
-  lay(id, el, { margin = 0, past = false, rests = false, under = null } = {}) {
-    this.laid.push({ id, margin, past, rests, under });
+  lay(id, el, { margin = 0, past = false, rests = false, under = null, end = 0 } = {}) {
+    this.laid.push({ id, margin, past, rests, under, end });
     const { heights } = this;
     return el.on_size_change((size, cx) => {
       const high = size.height / (settings().zoom ?? 1),
@@ -2602,7 +2602,15 @@ export class Inbox {
     // The last row of each run has the room under it (`ROWS_END` in parts.js), so it folds, and goes, with that row. One on its way out has it
     // only where they all are, so what's under them moves once.
     const ends = new Set(),
-      follows = !all || hasMade || lately.length > 0 || this.past.going.length > 0 || Boolean(away || older);
+      shutAside = put > 0 && firstAside < 0, // Its heading comes right after what waits.
+      follows =
+        !all ||
+        hasMade ||
+        shutAside ||
+        lately.length > 0 ||
+        this.past.going.length > 0 ||
+        this.reads.docs.length > 0 ||
+        Boolean(away || older);
     let run = [],
       its = null;
     const endRun = () => {
@@ -2617,8 +2625,11 @@ export class Inbox {
       if (!one.item.many) run.push(one);
     }
     // What you decided goes on under those decided for you, and a late answer under what waits. A card ends with its last row.
-    if (its === "live" ? !lately.length : follows && (its || !late.length)) endRun();
-    if (missed.length && (this.folded() || !(drawn.length + late.length))) {
+    if (its === "live" ? !lately.length : follows && (its || shutAside || !late.length)) endRun();
+    // What went wrong has it too where a heading is next, whether that's open or not.
+    const first = drawn.find(({ item }) => item.rests !== "live")?.item,
+      overHeading = first ? first.many || first.rests === "aside" : shutAside || !late.length;
+    if (missed.length && ((!all && this.folded()) || overHeading)) {
       this.heights.set("top-end", ROWS_END);
       missed.push(this.lay("top-end", rowsEnd("top")));
     }
@@ -2682,6 +2693,7 @@ export class Inbox {
               margin: (apart ? APART : 0) + (ends.has(item.key) ? ROWS_END : 0) + (item.many ? HEADING_BOTTOM : 0),
               rests,
               under,
+              end: ends.has(item.key) ? ROWS_END : 0,
             },
           );
         return [...over, { under, open: !shut, draw: its, isMade: item.rests === "live" }];
@@ -2692,7 +2704,7 @@ export class Inbox {
     return [
       ...(all ? missed : []),
       ...(motion ? motion.underLines(waiting) : waiting.flatMap(({ draw }) => draw())),
-      ...(put && firstAside < 0 ? [asideLine()] : []),
+      ...(shutAside ? [asideLine()] : []),
       ...late.map((one, i) =>
         row(
           `late-${one.group.id}`,
