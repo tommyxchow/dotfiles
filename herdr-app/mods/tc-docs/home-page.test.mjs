@@ -2013,7 +2013,7 @@ test("Your requests leaves out what a card asks already, and lists the ones no c
   assert.match(text(only.at("section-asked")), /No other requests/);
 });
 
-test("the marks of Went wrong, Reviews, Unpushed and Your requests all stand in the margin, so every list's words start under its heading", async () => {
+test("the marks of Went wrong, To review, Unpushed and Your requests all stand in the margin, so every list's words start under its heading", async () => {
   const { ASK_WORDS, REACH } = await loadMod("tc-docs/home-style.js"),
     fail = {
       id: "failed-main",
@@ -2368,7 +2368,7 @@ test("Agents has every agent, as cards or by their steps, and is on the one it w
   assert.match(text(page.at("work-scratch")), /A look aroundNo stepsNothing new/);
   assert.equal(page.at("steps-scratch"), null, "and no bar, which would say none of them is done");
   assert.equal(page.at("work-pr"), null, "a pull request isn't one of the agents");
-  assert.equal(text(page.at("section-loose")), "PRs1Fix uploads#3 in review");
+  assert.equal(text(page.at("section-loose")), "Your PRs1Fix uploads#3 in review");
   page.click("loose-pr");
   assert.deepEqual(page.opened, ["https://x/pull/3"]);
 
@@ -2640,7 +2640,7 @@ test("work a helper has, or agents that share a folder, says whose it could be, 
     page: "home",
     ...shared(CLEAR, work([agent("nav", "working")], [{ ...PR, by: ["fix"] }, here])),
   });
-  assert.equal(text(page.at("section-prs")), "PRs1Fix uploads#3 in review, by Fix");
+  assert.equal(text(page.at("section-prs")), "Your PRs1Fix uploads#3 in review, by Fix");
   assert.equal(text(page.at("section-folder")), "Unpushed1app+3−1not committed, shared by Nav, Menu and 2 more");
   page.click("loose-app");
   assert.equal(windowOf(said().at(-1)), "nav");
@@ -2650,11 +2650,32 @@ test("work no agent has is a line under the agents, on Home and on Agents, and o
   for (const name of ["home", "agents"])
     for (const agents of [[agent("nav", "working")], []]) {
       const page = await mod({ page: name, ...shared(CLEAR, work(agents, [PR])) });
-      assert.equal(text(page.at("section-loose")), "PRs1Fix uploads#3 in review", name);
+      assert.equal(text(page.at("section-loose")), "Your PRs1Fix uploads#3 in review", name);
       page.click("loose-pr");
       assert.deepEqual(page.opened, ["https://x/pull/3"]);
       assert.match(text(page.at("loose-pr")), /Opening…/, "or a browser behind the window looks like a dead click");
     }
+});
+
+test("dismissing a sign-out on Home takes effect even while the pointer holds the rows", async () => {
+  const githubNotice = "Signed out of a GitHub server";
+  const page = await mod(shared(CLEAR, { ...work(), githubNotice, signOut: Date.now() - 1000 }));
+  page.it.awake = 0;
+  page.at("page-rows").handlers.on_mouse_move({}, page.cx);
+  assert.equal(page.it.heldRows.asks.githubNotice, githubNotice);
+  page.click("github-notice-dismiss");
+  assert.equal(text(page.at("section-reviews")), "");
+});
+
+test("Home shows the sidebar's GitHub notice even without rows, once while both are in sight", async () => {
+  const githubNotice = "Sign in with gh for reviews and PRs";
+  const page = await mod({
+    layout: { id: "root", children: [{ id: "sidebar", size: { px: 268 } }] },
+    ...shared(CLEAR, { ...work(), githubNotice, listed: ["github-notice"] }),
+  });
+  assert.equal(page.at("section-reviews"), null);
+  host.state.layout.children[0].size.px = 48;
+  assert.equal(text(page.at("section-reviews")), `To review${githubNotice}`);
 });
 
 test("pull requests that wait for your review come over your own on Home, say what the sidebar's do, and aren't there with none", async () => {
@@ -2667,9 +2688,9 @@ test("pull requests that wait for your review come over your own on Home, say wh
   }
   const page = await on([review(1)]),
     whole = text(page.at("page-home"));
-  assert.equal(text(page.at("section-reviews")), "Reviews1Part 12 days");
+  assert.equal(text(page.at("section-reviews")), "To review1Part 12 days");
   assert.equal(page.at("reviews-heading").tip, "Pull requests waiting for your review");
-  assert.ok(whole.indexOf("Reviews") < whole.indexOf("PRs"));
+  assert.ok(whole.indexOf("To review") < whole.indexOf("Your PRs"));
   assert.match(whole, /Nothing needs you1 to review/, "or Home says all is clear over them");
   page.click("review-1");
   assert.deepEqual(page.opened, ["https://x/pull/1"]);

@@ -16,7 +16,7 @@ import { bare } from "./shared/titles.js";
 import { labelled, laterOf, stepsOf } from "./shared/steps.js";
 import { waitingOnly } from "./shared/waiting.js";
 import { isDismissed } from "./shared/failures.js";
-import { isIn } from "./shared/pull-address.js";
+import { isIn, samePull } from "./shared/pull-address.js";
 import { isHidden, isUnsaved, readHidden, saveHidden } from "./shared/hidden-repos.js";
 import { helper } from "./shared/where.js";
 import { asksFor } from "./shared/stalls.js";
@@ -90,6 +90,8 @@ export const STATES = [
 const PASSED_MS = 60 * 60_000;
 // A week, so Monday still shows Friday's. One nobody fixed by then was left.
 const FAILED_MS = 7 * 86400_000;
+// A quarter leaves room for a long break. Only drafts found outside the checkout lists age out.
+const DRAFT_MS = 90 * 86400_000;
 // A run here takes three minutes or more, so a minute late still catches it running.
 const EVERY_MS = 60_000;
 // The last answer said nothing of when what's new in it happened, once the one before it is this old.
@@ -172,7 +174,7 @@ export const folderName = ({ checkout, branch, main }) => {
 // address, whose, also, failure }, where `name` is what the work is, its title or the folder it's in, and `whose` are the addresses it could belong to, the newest first. `sessions` are the agents as { address, name, folder, since }. The work in one
 // checkout is one row, its worst state, with the rest of it in `also`. `failure` is what shared/failures.js takes, on a row CI failed.
 // `quiet` are the repos worked on lately that none of them is in, whose pull requests and pushes show all the same.
-export function pipelineRows({ folders = {}, repos = {} }, sessions, now, quiet = []) {
+export function pipelineRows({ folders = {}, repos = {} }, sessions, now, quiet = [], ownPrs = []) {
   const byFolder = new Map();
   for (const s of [...sessions].sort((a, b) => b.since - a.since)) {
     const at = folders[s.folder];
@@ -310,6 +312,18 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now, quiet 
       const row = rows.at(-1);
       if (FAILURES.has(row.state))
         row.failure = failureOf(repo, { ...row, branch: push.branch, testing: failure.testing }, own?.checkout);
+    }
+  }
+  // The checkout knows the session, the individual checks and where to fix a failure. Keep its copy,
+  // even when an SSH alias gives the repo a different name. Elsewhere there's only a link to GitHub.
+  if (ownPrs.length) {
+    const seen = new Set(rows.filter((row) => row.number).map((row) => samePull(row.url)));
+    for (const pr of ownPrs) {
+      if (pr.review === "draft" && now - pr.at > DRAFT_MS) continue;
+      const key = samePull(pr.url);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rows.push({ ...pr, id: `pr-${pr.repo}-${pr.number}`, state: prStateOf(pr, now) });
     }
   }
   for (const checkout of checkouts) {
@@ -607,10 +621,11 @@ export function untold(news, told) {
 
 export class Pipeline {
   // `inCloud` gives the sessions in the cloud (cloud.js).
-  constructor(cx, persist, nameOf, inCloud = () => []) {
+  constructor(cx, persist, nameOf, inCloud = () => [], ownPrs = () => []) {
     this.persist = persist;
     this.nameOf = nameOf;
     this.inCloud = inCloud;
+    this.ownPrs = ownPrs;
     this.askedAt = new Map(); // When GitHub was last asked about each repo.
     this.heard = undefined; // When each repo last answered, from the first look on (`lapsedIn`).
     this.tried = new Set(); // The folders last asked about, so one that gives no answer isn't asked on every draw.
@@ -637,7 +652,7 @@ export class Pipeline {
   }
   rows(now = Date.now()) {
     const sessions = asked(this.nameOf);
-    return pipelineRows(this.found, sessions, now, this.quiet(sessions, now));
+    return pipelineRows(this.found, sessions, now, this.quiet(sessions, now), this.ownPrs());
   }
 
   // Each repo worked on lately that none of `sessions` is in, as { repo, folder }, without those you hid.

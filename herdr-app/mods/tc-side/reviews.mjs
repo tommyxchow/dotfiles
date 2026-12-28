@@ -1,5 +1,5 @@
-// Prints the open pull requests that want your review, or your team's, on every GitHub you're signed in to, as JSON:
-// { hosts: { "github.com": { total, reviews } } }, or { error } for one that gave no answer. reviews.js runs it. It only
+// Prints your open pull requests and those that want your review, or your team's, on every GitHub you're signed in to:
+// { hosts: { "github.com": { total, reviews, own } } }, or { error } for one that gave no answer. reviews.js runs it. It only
 // reads, and nothing is written there.
 //
 // A GitHub Enterprise Server can be behind github.com, so before adding a field, look for it in the schema of the oldest
@@ -20,7 +20,20 @@ const MOST = 20,
 const WAITING = "is:open is:pr draft:false archived:false sort:created-asc";
 // Two lists, so that a team's old ones never push out a new one that wants you by name. Reviewers are named by id: without
 // the right to read a team, GitHub gives null for it and answers the rest.
-const QUERY = `query($named: String!, $all: String!, $most: Int!) { viewer { id }
+// The viewer's own list needs no search syntax or local repo. Take one full page, most recently updated first.
+// Enterprise Server 3.19 has this connection and the plain ISSUE search type.
+const QUERY = `query($named: String!, $all: String!, $most: Int!) {
+  viewer {
+    id
+    pullRequests(states: [OPEN], first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage }
+      nodes {
+        number title url updatedAt isDraft reviewDecision
+        repository { nameWithOwner }
+        statusCheckRollup { state }
+      }
+    }
+  }
   named: search(query: $named, type: ISSUE, first: $most) { nodes { ...pr } }
   all: search(query: $all, type: ISSUE, first: $most) { issueCount nodes { ...pr } }
 }
@@ -33,6 +46,19 @@ fragment pr on PullRequest {
   timelineItems(last: 20, itemTypes: [REVIEW_REQUESTED_EVENT]) { nodes { ... on ReviewRequestedEvent { createdAt requestedReviewer { ... on Node { id } } } } }
 }`;
 const CI = { SUCCESS: "passed", FAILURE: "failed", ERROR: "failed", PENDING: "running", EXPECTED: "running" };
+const DECISION = { APPROVED: "approved", CHANGES_REQUESTED: "changes" };
+
+function ownOf(pr, host) {
+  return {
+    number: pr.number,
+    title: pr.title,
+    url: pr.url,
+    repo: `${host}/${pr.repository.nameWithOwner}`.toLowerCase(),
+    review: pr.isDraft ? "draft" : (DECISION[pr.reviewDecision] ?? "open"),
+    ci: CI[pr.statusCheckRollup?.state] ?? null,
+    at: Date.parse(pr.updatedAt),
+  };
+}
 
 // The servers you're signed in to, as gh itself finds them: the names in its hosts file, and what the environment adds.
 // `gh auth status` would list them too, but it asks each server first.
@@ -110,22 +136,29 @@ const ask = (host, most = MOST) =>
       (error, stdout, stderr) => {
         // gh fails when any part of the answer couldn't be read, like one organization that wants another sign-in, and still
         // prints the rest of it.
-        let data = null;
+        let data;
         try {
           data = JSON.parse(stdout).data;
         } catch {}
-        if (data?.named?.nodes && data.all?.nodes) {
+        const mine = data?.viewer?.pullRequests,
+          reviews = data?.named?.nodes && data.all?.nodes;
+        if (reviews || mine?.nodes) {
           const found = new Map(
-            [...data.named.nodes, ...data.all.nodes]
-              .filter((pr) => pr?.url)
+            (reviews ? [...data.named.nodes, ...data.all.nodes] : [])
+              .filter((pr) => pr?.url && pr.repository)
               .map((pr) => [pr.url, reviewOf(pr, data.viewer?.id)]),
           );
-          return resolve({ total: Math.max(data.all.issueCount, found.size), reviews: [...found.values()] });
+          return resolve({
+            ...(reviews && { total: Math.max(data.all.issueCount ?? 0, found.size), reviews: [...found.values()] }),
+            partial: !reviews || !mine?.nodes,
+            own: mine?.nodes?.filter((pr) => pr?.url && pr.repository?.nameWithOwner).map((pr) => ownOf(pr, host)),
+            more: mine?.pageInfo?.hasNextPage,
+          });
         }
         // What gh says when the server gave up: its 5xx, or the web page sent in place of an answer.
         if (most > FEWER && /HTTP 5\d\d|invalid character/.test(stderr)) return resolve(ask(host, FEWER));
         resolve({
-          error: `gh api graphql on ${host}: ${stderr.trim().split("\n")[0] || error?.message || "no answer"}`,
+          error: `gh api graphql on ${host}: ${stderr.trim().split("\n")[0] || error?.code || "no answer"}`,
         });
       },
     );

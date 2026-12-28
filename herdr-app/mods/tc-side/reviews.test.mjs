@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { host, loadMod, find, findAll, text, focus_handle, nested } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, icons, text, focus_handle, nested } from "../../test/fake-host.mjs";
 import { nodeAs } from "../../test/node-as.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { hostsIn, reviewOf } from "./reviews.mjs";
@@ -119,8 +119,39 @@ function run(answers) {
   };
 }
 
-const found = (nodes, named = []) =>
-  JSON.stringify({ data: { viewer: { id: ME }, named: { nodes: named }, all: { issueCount: nodes.length, nodes } } });
+const found = (nodes, named = [], own = []) =>
+  JSON.stringify({
+    data: {
+      viewer: { id: ME, pullRequests: { nodes: own } },
+      named: { nodes: named },
+      all: { issueCount: nodes.length, nodes },
+    },
+  });
+
+test("a single Enterprise sign-in gets your open PRs and reviews together without a newer search type", () => {
+  const one = pr({
+    repository: { nameWithOwner: "A/Shop" },
+    headRefName: "cart",
+    reviewDecision: "CHANGES_REQUESTED",
+    updatedAt: "2024-10-01T12:00:00Z",
+  });
+  const { hosts, asked } = run({
+    "git.example.com": { stdout: found([pr()], [], [one, { ...one, number: 9, isDraft: true }]) },
+  });
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0][asked[0].indexOf("--hostname") + 1], "git.example.com");
+  const query = asked[0].find((arg) => arg.startsWith("query="));
+  assert.match(query, /viewer\s*\{[^}]*pullRequests\([^)]*states:\s*\[?OPEN/);
+  assert.doesNotMatch(query, /ISSUE_ADVANCED/);
+  assert.equal(hosts["git.example.com"].reviews.length, 1);
+  assert.deepEqual(
+    hosts["git.example.com"].own.map(({ repo, review, ci, at }) => [repo, review, ci, at]),
+    [
+      ["git.example.com/a/shop", "changes", "passed", Date.parse(one.updatedAt)],
+      ["git.example.com/a/shop", "draft", "passed", Date.parse(one.updatedAt)],
+    ],
+  );
+});
 
 test("each server is asked once, only to read, and one that gives no answer doesn't take the others with it", () => {
   const { hosts, asked } = run({
@@ -137,6 +168,7 @@ test("each server is asked once, only to read, and one that gives no answer does
     [hosts["github.com"].reviews.length, hosts["git.example.org"].reviews.map((one) => one.number)],
     [1, [8]],
   );
+  assert.ok(!hosts["git.example.org"].partial, "both lists arrived despite gh's error");
   assert.equal(
     hosts["git.example.com"].error,
     "gh api graphql on git.example.com: error connecting to git.example.com",
@@ -151,6 +183,31 @@ test("each server is asked once, only to read, and one that gives no answer does
     assert.doesNotMatch(args.join(" "), /mutation|--method|-X\b/);
   }
   assert.deepEqual(run({}).hosts, {}, "signed in to nothing");
+});
+
+test("a partial GraphQL answer updates the list it could read and keeps the other one", async () => {
+  const one = pr({ repository: { nameWithOwner: "a/shop" }, updatedAt: "2026-12-20T12:00:00Z" });
+  const repo = "git.example.com/a/shop",
+    first = JSON.parse(found([], [], [one])),
+    second = JSON.parse(found([pr({ number: 9, url: "https://x/pull/9" })]));
+  first.data.all = null;
+  second.data.viewer.pullRequests = null;
+  const partial = (response) => run({ "git.example.com": { stdout: JSON.stringify(response), code: 1 } }).hosts;
+  let said = { "git.example.com": answer([review(8, 2)]) };
+  const { row, tick, names } = await sidebar({ says: () => said }),
+    now = Date.now();
+  for (const [i, response, number] of [
+    [1, first, 8],
+    [2, second, 9],
+  ]) {
+    said = partial(response);
+    await tick(now + i * 121_000);
+    assert.deepEqual(names(), [number]);
+    assert.ok(row(`work-pr-${repo}-7`));
+    assert.equal(row("github-notice"), null, "a brief miss on either list stays quiet");
+  }
+  await tick(now + 20 * 60_000);
+  assert.match(text(row("github-notice")), /Couldn't refresh/, "the other list's successes don't reset the clock");
 });
 
 test("one that wants you by name is there however many a team has, and a server that gives up is asked for fewer", () => {
@@ -320,6 +377,13 @@ async function sidebar({
   };
 }
 
+test("a review with no change kind keeps its pull request mark distinct from its heading", async () => {
+  const { row } = await sidebar({ kept: answer([review(7, 3, { title: "Show the total" })]) });
+  const mark = icons(row("work-review-https://x/pull/7"))[0];
+  assert.equal(mark, "git-pull-request.svg");
+  assert.ok(!icons(row("section-reviews")).includes(mark));
+});
+
 test("a row says what it is and how long it has waited, over your own pull requests, and a press opens GitHub", async () => {
   const own = {
     folders: { "/code/nav": { checkout: "/code/nav", repo: "/r", branch: "nav", made: [] } },
@@ -338,9 +402,9 @@ test("a row says what it is and how long it has waited, over your own pull reque
     }),
     id = "review-https://x/pull/7",
     whole = text(side.render(cx));
-  assert.ok(whole.indexOf("Reviews") > 0 && whole.indexOf("Reviews") < whole.indexOf("PRs"));
-  assert.equal(text(row("section-reviews")), "Reviews1");
-  assert.equal(row("section-reviews").tip, "Pull requests waiting for your review", "what one word leaves out");
+  assert.ok(whole.indexOf("To review") > 0 && whole.indexOf("To review") < whole.indexOf("Your PRs"));
+  assert.equal(text(row("section-reviews")), "To review1");
+  assert.equal(row("section-reviews").tip, "Pull requests waiting for your review");
   assert.equal(text(row(`work-${id}`)), "Add part 73 hours");
   row(`work-${id}`).handlers.on_click({}, cx);
   assert.deepEqual(opened, ["https://x/pull/7"]);
@@ -372,7 +436,154 @@ test("GitHub is asked every two minutes while the window shows, not again by a n
   assert.equal(asks.length, 2, "hidden");
 });
 
-test("without an answer what was there stays, and the heading says since when once that's a while", async () => {
+test("more reveals the other authored PRs from the same answer, with no extra read", async () => {
+  const repo = "git.example.org/me/shop",
+    own = Array.from({ length: 100 }, (_, i) => ({
+      repo,
+      number: i + 1,
+      title: `Part ${i + 1}`,
+      url: `https://${repo}/pull/${i + 1}`,
+      review: "open",
+      at: Date.now() - i,
+    }));
+  const { row, cx, asks, opened } = await sidebar({
+    says: () => ({ "git.example.org": { ...answer([]), own } }),
+    agents: false,
+  });
+  const last = () => row(`work-pr-${repo}-100`);
+  assert.equal(text(row("section-prs")), "Your PRs100");
+  assert.equal(last(), null);
+  row("prs-more").handlers.on_click(null, cx);
+  last().handlers.on_click({}, cx);
+  assert.deepEqual(opened, [own.at(-1).url]);
+  row("prs-more").handlers.on_click(null, cx);
+  assert.equal(last(), null);
+  assert.equal(asks.length, 1);
+});
+
+test("a sign-in gap is visible once, including folded, and a healthy Enterprise-only answer clears it", async () => {
+  let said = {};
+  const { row, tick, side, cx } = await sidebar({ says: () => said, agents: false });
+  const now = Date.now();
+  assert.equal(text(side.render(cx)).match(/Sign in with gh/g)?.length, 1);
+  assert.ok(side.sections.cells().some(({ id }) => id === "reviews"));
+  assert.match(text(row("github-notice")), /reviews and PRs/);
+  assert.deepEqual(icons(row("github-notice")), ["info.svg"]);
+  said = { "git.example.org": answer([]) };
+  await tick(now + 121_000);
+  assert.equal(row("github-notice"), null);
+  assert.equal(row("section-reviews"), null);
+  said = {
+    "git.example.org": { error: "gh: Bad credentials (HTTP 401)" },
+    "second.example.org": answer([review(8, 1)]),
+  };
+  await tick(now + 242_000);
+  assert.match(text(row("github-notice")), /Sign in/);
+  assert.doesNotMatch(text(row("github-notice")), /example|401/);
+  assert.ok(row("work-review-https://x/pull/8"));
+  said = { "git.example.org": answer([]) };
+  for (const look of [3, 4, 5]) {
+    await tick(now + look * 121_000);
+    assert.match(text(row("github-notice")), /Signed out/, `look ${look}`);
+    assert.equal(row("work-review-https://x/pull/8"), null);
+  }
+  said = { ...said, "second.example.org": { error: "server down" } };
+  await tick(now + 6 * 121_000);
+  assert.match(text(row("github-notice")), /Signed out/, "the server hasn't answered yet");
+  said = { "git.example.org": { ...answer([]), more: true }, "second.example.org": answer([]) };
+  await tick(now + 7 * 121_000);
+  assert.match(text(row("github-notice")), /100 PRs/);
+});
+
+test("you can dismiss a missing server until the next sign-out", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const both = { "git.example.org": answer([]), "second.example.org": answer([]) },
+    one = { "git.example.org": answer([]) };
+  let said = both;
+  const { row, cx, tick } = await sidebar({ says: () => said });
+  const refresh = async (hosts) => {
+    said = hosts;
+    t.mock.timers.tick(121_000);
+    await tick(Date.now());
+  };
+  await refresh(one);
+  assert.match(text(row("github-notice")), /Signed out/);
+  row("github-notice-dismiss").handlers.on_click({}, cx);
+  assert.equal(text(row("github-notice")), "");
+  await refresh(one);
+  assert.equal(text(row("github-notice")), "");
+  await refresh(both);
+  await refresh(one);
+  assert.match(text(row("github-notice")), /Signed out/);
+});
+
+test("dismissing one sign-out doesn't dismiss a new one held back under the pointer", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const said = { "first.example.org": answer([]), "second.example.org": answer([]), "third.example.org": answer([]) };
+  const { row, side, cx, tick } = await sidebar({ says: () => said });
+  delete said["first.example.org"];
+  t.mock.timers.tick(121_000);
+  await tick(Date.now());
+  const reviews = side.sections.reviews;
+  reviews.isHeld = () => true;
+  delete said["second.example.org"];
+  t.mock.timers.tick(121_000);
+  await tick(Date.now());
+  assert.ok(reviews.next);
+  t.mock.timers.tick(1000);
+  row("github-notice-dismiss").handlers.on_click({}, cx);
+  assert.equal(text(row("github-notice")), "");
+  reviews.isHeld = () => false;
+  await tick(Date.now());
+  assert.match(text(row("github-notice")), /Signed out/);
+  said["second.example.org"] = answer([]);
+  t.mock.timers.tick(121_000);
+  await tick(Date.now());
+  assert.equal(text(row("github-notice")), "", "the first one stays dismissed");
+});
+
+test("a first miss after sleep starts its own 15 minutes", async () => {
+  const { row, tick } = await sidebar({
+    kept: answer([review(7, 3)]),
+    says: () => ({ "github.com": { error: "network waking up" } }),
+  });
+  const wake = Date.now() + DAY;
+  await tick(wake);
+  assert.equal(text(row("github-notice")), "");
+  await tick(wake + 15 * 60_000);
+  assert.match(text(row("github-notice")), /Couldn't refresh/);
+});
+
+test("a rejected query keeps both lists for that server, shows one notice and accepts later changes to PRs alone", async () => {
+  const repo = "git.example.org/a/shop",
+    one = { repo, number: 7, url: `https://${repo}/pull/7`, title: "Ship", at: Date.now(), review: "open" };
+  const good = { ...answer([review(8, 1)]), own: [one] };
+  let said = { "git.example.org": good };
+  const { row, tick, names, its, side } = await sidebar({ says: () => said }),
+    now = side.sections.reviews.found.asked;
+  const has = () => Boolean(row(`work-pr-${repo}-7`));
+  assert.ok(has());
+  said = { "git.example.org": { error: "Field 'newSearch' doesn't exist on type 'Query'" } };
+  await tick(now + 121_000);
+  assert.deepEqual([names(), has()], [[8], true]);
+  assert.equal(text(row("github-notice")), "", "one missed look isn't news");
+  await tick(now + 121_000 + 15 * 60_000 - 1);
+  assert.equal(text(row("github-notice")), "");
+  await tick(now + 121_000 + 15 * 60_000);
+  assert.match(text(row("github-notice")), /Couldn't/);
+  assert.doesNotMatch(row("section-reviews").tip, /last answered/);
+  said = { "git.example.org": good };
+  await tick(now + 20 * 60_000);
+  assert.equal(row("github-notice"), null);
+  const { redraws } = its;
+  said = { "git.example.org": { ...good, own: [] } };
+  await tick(now + 23 * 60_000);
+  assert.equal(its.redraws, redraws + 1);
+  assert.equal(has(), false);
+});
+
+test("a missing helper or server keeps cached rows and says so once after 15 minutes", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const now = Date.now(),
     logged = console.log,
     lines = [];
@@ -385,16 +596,44 @@ test("without an answer what was there stays, and the heading says since when on
         throw new Error("no node");
       },
     ]) {
+      t.mock.timers.setTime(now);
       const { row, tick, names } = await sidebar({ kept: answer([review(7, 3)]), says });
       await tick(now + 121_000);
       await tick(now + 242_000);
+      assert.equal(text(row("github-notice")), "");
+      t.mock.timers.setTime(now + 18 * 60_000);
+      await tick(Date.now());
       assert.deepEqual(names(), [7]);
+      assert.match(text(row("github-notice")), /Couldn't refresh/);
       assert.doesNotMatch(row("section-reviews").tip ?? "", /last answered/);
     }
     assert.equal(lines.filter((line) => /offline/.test(line)).length, 1, "each reason once in the log");
   } finally {
     console.log = logged;
   }
+});
+
+test("a missing list takes priority over a full page of PRs only after 15 minutes", async () => {
+  const { row, tick, side } = await sidebar({
+    says: () => ({ "git.example.org": { ...answer([]), more: true }, "other.example.org": { error: "offline" } }),
+  });
+  const now = side.sections.reviews.found.asked;
+  assert.match(text(row("github-notice")), /100 PRs/);
+  await tick(now + 15 * 60_000);
+  assert.match(text(row("github-notice")), /Couldn't refresh/);
+});
+
+test("on a first failure with no cache the 15 minutes start with that failure", async () => {
+  const { row, tick } = await sidebar({ says: () => ({ "git.example.org": { error: "offline" } }) });
+  const now = Date.now();
+  await tick(now + 14 * 60_000);
+  assert.equal(text(row("github-notice")), "");
+  await tick(now + 15 * 60_000);
+  assert.match(text(row("github-notice")), /Couldn't refresh/);
+});
+
+test("an old cache can still say when it was read before the first answer", async () => {
+  const now = Date.now();
   const { row } = await sidebar({
     storage: {
       reviews: JSON.stringify({

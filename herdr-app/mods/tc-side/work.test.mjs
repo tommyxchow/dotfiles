@@ -3077,7 +3077,7 @@ test("a row's icon and the gap after it are one box, so its name starts where th
   }
 });
 
-test("PRs counts only open non-drafts and puts drafts on hover, even while CI runs or fails", async () => {
+test("Your PRs counts every listed row including drafts, and still gives the draft count on hover", async () => {
   const prs = pulls(
     ["fix: totals", "open"],
     ["feat: orders", "approved"],
@@ -3089,19 +3089,19 @@ test("PRs counts only open non-drafts and puts drafts on hover, even while CI ru
   );
   const { row, side } = await sidebar({ prs });
   const head = row("section-prs");
-  assert.equal(text(head), "PRs4");
+  assert.equal(text(head), "Your PRs24");
   assert.match(head.tip, /20 drafts/);
   const t = Object.assign(theme(), { motion: side.motion });
   for (const copy of ["-top", "-kept"]) {
     const pinned = side.sections.heading(t, "prs", prs.length, true, null, copy);
-    assert.match(text(pinned), /^PRs4/);
+    assert.match(text(pinned), /^Your PRs24/);
     assert.match(pinned.tip, /20 drafts/);
   }
   const card = side.sections.inCard(t, "prs", 360);
-  assert.equal(text(card.top), "PRs4");
+  assert.equal(text(card.top), "Your PRs24");
   assert.match(card.top.tip, /20 drafts/);
   const only = (await sidebar({ prs: pulls(["fix: order"]) })).row("section-prs");
-  assert.equal(text(only), "PRs0");
+  assert.equal(text(only), "Your PRs1");
   assert.match(only.tip, /1 draft\b/);
 });
 
@@ -3137,7 +3137,7 @@ test("the mark in front of a pull request says what kind of change it is, what n
       "Bring back the old page",
     ],
   );
-  assert.equal(text(row("section-prs")), "PRs2");
+  assert.equal(text(row("section-prs")), "Your PRs8");
   assert.match(row("section-prs").tip, /6 drafts/);
   const heads = findAll(side.render(cx), ({ elementId = "" }) => /^section-[a-z]+$/.test(elementId));
   assert.ok(heads.length > 1);
@@ -3149,12 +3149,12 @@ test("the mark in front of a pull request says what kind of change it is, what n
   }
   assert.match(text(restOn(`work-pr-${REPO}-101`)), /^Keep tryingFix in chat/, "what the mark means is in its card");
   const all = await sidebar({ prs: pulls(["fix: a"], ["fix: b"]) });
-  assert.equal(text(all.row("section-prs")), "PRs0");
+  assert.equal(text(all.row("section-prs")), "Your PRs2");
   assert.match(all.row("section-prs").tip, /2 drafts/);
-  assert.equal(text((await sidebar({ prs: pulls(["fix: a", "open"]) })).row("section-prs")), "PRs1");
+  assert.equal(text((await sidebar({ prs: pulls(["fix: a", "open"]) })).row("section-prs")), "Your PRs1");
 });
 
-test("a little room parts one kind of pull request from the next, and what needs you from the rest", async () => {
+test("Your PRs keeps rows together across kinds and states, open and folded", async () => {
   const { side, cx } = await sidebar({
     localStorageMore: { "prs.all": "true" },
     prs: pulls(["fix: a", "changes"], ["feat: b", "approved"], ["feat: c"], ["fix: d"], ["fix: e"], ["test: f"]),
@@ -3162,7 +3162,9 @@ test("a little room parts one kind of pull request from the next, and what needs
   const starts = findAll(side.render(cx), (n) => /^(work-row-pr|kind-gap)/.test(n.elementId ?? "")).map((n) =>
     n.elementId.startsWith("kind") ? "|" : text(n)[0],
   );
-  assert.equal(starts.join(""), "AB|C|DE|F");
+  assert.equal(starts.join(""), "ABCDEF");
+  const card = side.sections.inCard(Object.assign(theme(), { motion: side.motion }), "prs", 360);
+  assert.equal(card.rows.length, 6);
 });
 
 test("the part a draft is of gives way before its name does, and a longer sidebar has room for it", async () => {

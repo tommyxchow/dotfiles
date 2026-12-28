@@ -48,7 +48,7 @@ async function strip(groups, { storage = {} } = {}) {
   return { cx, side, at, point };
 }
 const icon = (node) => findAll(node, (n) => n.kind === "svg")[0],
-  prs = { id: "prs", name: "PRs", says: "Not merged yet", rows: [work("a", "running"), work("b", "rereview")] },
+  prs = { id: "prs", name: "Your PRs", says: "Not merged yet", rows: [work("a", "running"), work("b", "rereview")] },
   pushes = { id: "pushes", name: "Failed", rows: [work("c", "failed"), work("d", "failed")] },
   folder = { id: "folder", name: "Unpushed", rows: [work("e", "push")] };
 
@@ -65,7 +65,7 @@ test("every sidebar section and work state has a folded form or a reason to leav
   assert.deepEqual(new Set([...counts, "blocked", "next"]), states);
   const { side, at } = await strip([
     { id: "cloud", name: "Cloud", rows: [] },
-    { id: "reviews", name: "Reviews", rows: [] },
+    { id: "reviews", name: "To review", rows: [] },
     prs,
     pushes,
     folder,
@@ -117,7 +117,7 @@ test("pointing at one opens its rows under its heading, each with its own card, 
   const { side, cx, at, point } = await strip([prs, folder]);
   assert.equal(at("rail-prs-beside"), null, "nothing is built until it's pointed at");
   const card = point("prs");
-  assert.match(text(card), /^PRs2.*a work.*b work/);
+  assert.match(text(card), /^Your PRs2.*a work.*b work/);
   assert.doesNotMatch(text(card), /Unpushed/);
   find(card, "row-work-pr-a").handlers.on_hover(true, cx);
   side.sections.cards.warm = true;
@@ -169,7 +169,7 @@ test("the agents' counts and the sections have room between them, the first thin
     draw = (counts, room = null) => {
       const el = side.rail.render(theme(), {
         counts,
-        cells: [{ id: "prs", name: "PRs", icon: "prs.svg", count: 0 }],
+        cells: [{ id: "prs", name: "Your PRs", icon: "prs.svg", count: 0 }],
         list: () => [],
         unfold() {},
         roomFor: () => room,

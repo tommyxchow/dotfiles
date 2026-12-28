@@ -524,6 +524,8 @@ export class HomePage {
       held.hold(
         {
           reviews: work?.reviews ?? [],
+          githubNotice: work?.githubNotice,
+          signOut: work?.signOut,
           agents: work && !work.stale ? work.agents : null,
           projects: new Map((work?.agents ?? []).map((agent) => [agent.address, projectOf(agent)])),
           cloud: work?.cloud,
@@ -573,6 +575,8 @@ export class HomePage {
           dayOf(Date.now()) !== dayOf(activity.now))) ||
       JSON.stringify([
         held.reviews,
+        held.githubNotice,
+        held.signOut,
         places(held.agents ?? []),
         held.cloud,
         held.alone,
@@ -583,6 +587,8 @@ export class HomePage {
       ]) !==
         JSON.stringify([
           work?.reviews ?? [],
+          work?.githubNotice,
+          work?.signOut,
           places(work?.agents),
           work?.cloud,
           this.fresh(NEEDS)?.alone ?? [],
@@ -1456,6 +1462,8 @@ export class HomePage {
         alone: here(jobs, ({ project }) => project),
       },
       reviews: unlisted(reviews),
+      githubNotice: !beside.has("github-notice") && (kept ?? work)?.githubNotice,
+      signOut: (kept ?? work)?.signOut,
       toReview: reviews.length,
       reviewsIn: (kept?.reviews ?? work?.reviews ?? []).map(workIn), // Of all of them, for what's said of the lanes that aren't shown.
       crew: {

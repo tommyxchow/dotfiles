@@ -1,6 +1,5 @@
 // The icon of each of the sidebar's sections, by its id. Each is the one the same thing has elsewhere in Herdr, taken from there where it's
-// kept, so the two can't come apart. Your own pull requests are the exception: theirs is the reviews' too,
-// right above them, so they have the sign for what you've sent out.
+// kept, so the two can't come apart. Your own pull requests have the sign for what you've sent out.
 
 import { KINDS } from "./shared/activity.js";
 import { CLOUD_ICON } from "./shared/cloud-row.js";

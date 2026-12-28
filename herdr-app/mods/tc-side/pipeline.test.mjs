@@ -959,7 +959,10 @@ test("news of a repo nobody could ask for a while says so, also beside one that 
 // A sidebar whose pull requests are `prs`, in repos named like GitHub's, over looks a minute apart. `at` is the time it is.
 const SHOP = "example.com/me/shop",
   HIDDEN_FILE = "/herdr-hidden-repos.json";
-async function working(t, { cloud = [], hidden = null, prs = { [SHOP]: [pr(1, "draft")] }, terminals = [nav] } = {}) {
+async function working(
+  t,
+  { cloud = [], hidden = null, prs = { [SHOP]: [pr(1, "draft")] }, terminals = [nav], own = [] } = {},
+) {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const files = new Map(hidden ? [["hidden", hidden]] : []),
     isList = (path) => path.replace(/\\/g, "/").endsWith(HIDDEN_FILE),
@@ -977,6 +980,12 @@ async function working(t, { cloud = [], hidden = null, prs = { [SHOP]: [pr(1, "d
       files.set("hidden", text);
     },
     exec: async (_command, args) => {
+      if (/reviews\.mjs$/.test(args[0]))
+        return {
+          code: 0,
+          stderr: "",
+          stdout: JSON.stringify({ hosts: { "example.com": { total: 0, reviews: [], own } } }),
+        };
       if (/cloud\.mjs$/.test(args[0])) return { code: 0, stderr: "", stdout: JSON.stringify({ sessions: cloud }) };
       if (args[1] !== "--pipeline") return new Promise(() => {});
       const folders = args.slice(2);
@@ -1028,7 +1037,53 @@ async function working(t, { cloud = [], hidden = null, prs = { [SHOP]: [pr(1, "d
 }
 const leaves = () => void (host.state.terminals = []);
 
-test("the pull requests of a repo stay after its last session ends, for seven days", async (t) => {
+test("your open pull request stays after a week away, when the checkout is no longer polled", async (t) => {
+  const one = pr(1, "open", { repo: SHOP, url: `https://${SHOP}/pull/1` });
+  const { has, later, looks, side } = await working(t, { own: [one], prs: { [SHOP]: [one] } });
+  assert.ok(has());
+  leaves();
+  await later(6 * DAY);
+  assert.ok(has());
+  const before = looks.length;
+  await later(2 * DAY);
+  assert.equal(looks.length, before);
+  assert.ok(has(), "still open on GitHub after eight days away");
+  assert.deepEqual(
+    side.sections.forHome([]).map((row) => row.url),
+    [one.url],
+  );
+});
+
+test("without a checkout, keep old ready PRs and drafts active in the last quarter, except in hidden repos", async (t) => {
+  const other = "example.com/me/library";
+  const own = [
+    pr(1, "draft", { at: NOW - 90 * DAY }),
+    pr(2, "draft", { at: NOW - 89 * DAY }),
+    pr(3, "open", { at: NOW - 730 * DAY, ci: "failed" }),
+  ].map((one) => ({ ...one, repo: SHOP, url: `https://${SHOP}/pull/${one.number}` }));
+  own.push({ ...own[1], repo: other, url: `https://${other}/pull/2` });
+  const { has, side } = await working(t, { own, terminals: [], hidden: '["library"]' });
+  assert.deepEqual([has(), has(SHOP, 2), has(SHOP, 3), has(other, 2)], [false, true, true, false]);
+  assert.deepEqual(
+    side.sections.forHome([]).map(({ number }) => number),
+    [3, 2],
+  );
+  assert.deepEqual(side.sections.work.failures(), [], "no folder to send a fix to");
+});
+
+test("a PR on a session's row stays there alone, even with an SSH alias and different case", async (t) => {
+  const one = pr(1, "open", { branch: "topic", url: "https://git.example.org/Me/Shop/pull/1" });
+  const { side } = await working(t, {
+    prs: { [SHOP]: [one] },
+    own: [{ ...one, repo: "git.example.org/me/shop", url: one.url.toLowerCase() }],
+  });
+  side.sections.work.look(new Set([nav.address]));
+  assert.deepEqual(side.sections.work.loose, []);
+  assert.equal(side.sections.work.of(nav).row.number, 1);
+  assert.deepEqual(side.sections.forHome([nav]), []);
+});
+
+test("the checkout's own list stays for seven days after its last session ends", async (t) => {
   const { has, later, looks } = await working(t);
   assert.ok(has());
   leaves();
@@ -1101,7 +1156,7 @@ test("a session in the cloud alone keeps its repo's pull requests, until seven d
   assert.equal(has(), false);
 });
 
-test("hidden repos leave no line or empty section and the PRs heading opens the restore menu", async (t) => {
+test("hidden repos leave no line or empty section and Your PRs opens the restore menu", async (t) => {
   const billing = "example.com/me/billing",
     prs = { [SHOP]: [pr(1, "draft")], [billing]: [pr(2, "draft")] },
     { cx, files, has, later, looks, row, settles, side } = await working(t, {

@@ -379,6 +379,8 @@ export default class SheetSide extends View {
               agents,
               loose: this.sections.forHome(agents),
               reviews: this.sections.reviews.rows,
+              githubNotice: this.sections.reviews.notice,
+              signOut: this.sections.reviews.signOut,
               cloud: this.sections.cloud.rows.map((row) => ({ ...row, stands: standsNow(row) })),
               listed: this.sections.inSight(),
             };
@@ -389,6 +391,8 @@ export default class SheetSide extends View {
                 ? null
                 : [
                     this.agents.states(),
+                    this.sections.reviews.notice,
+                    this.sections.reviews.signOut,
                     ...this.sections.reviews.rows.map(({ id, state }) => `${id} ${state}`),
                     ...this.sections.cloud.rows.map((row) => `${row.id} ${standsNow(row)} ${row.note?.step}`),
                     ...(this.sections.work.all ?? []).map(({ row, owner }) => `${row.id} ${row.state} ${owner}`),
@@ -1062,7 +1066,7 @@ export default class SheetSide extends View {
     );
   }
 
-  // Once every repo is hidden, the PRs heading is gone. A right click in empty space still brings them back.
+  // Once every repo is hidden, Your PRs is gone. A right click in empty space still brings them back.
   restoreMenu(el) {
     return el.when(hiddenRepos().length > 0, (el) =>
       el.on_mouse_down("right", (e, cx) => {

@@ -43,7 +43,7 @@ export const kindOf = (row) => (row.number ? (changeIn(row.title)?.says ?? null)
 export const isYours = (row) => row.state === "approved" || Boolean(stateOf(row.state).loud);
 // Those come first, and the other pull requests go by their kind, so what's alike stands together. `rowOf` gives the row of one of `list`,
 // and what isn't one of these stays where it is.
-export const placeOf = (row) => (isYours(row) ? -1 : row.number ? (changeIn(row.title)?.order ?? NO_CHANGE) : 0);
+const placeOf = (row) => (isYours(row) ? -1 : row.number ? (changeIn(row.title)?.order ?? NO_CHANGE) : 0);
 function inOrder(list, rowOf) {
   for (const isPull of [true, false]) {
     const at = list.flatMap((one, i) => (rowOf(one).url && Boolean(rowOf(one).number) === isPull ? [i] : [])),

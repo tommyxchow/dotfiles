@@ -7,7 +7,6 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { home, readTextFile, run, window } from "herdr";
 import {
-  BESIDE,
   DOT_PX,
   GAP,
   HEADING_BOTTOM,
@@ -37,7 +36,7 @@ import { CLOUD, Cloud, cloudEnd, cloudPx, cloudRing, isUnder } from "./cloud.js"
 import { SECTION_ICONS } from "./section-icons.js";
 import { AGENT_ROW, stepsPx } from "./agents.js";
 import { isOnlyHere, onHome, saysOf, whyOf } from "./only-here.js";
-import { Work, hueName, hueOf, isYours, kindOf, linesOf, markOf, ofToday, placeOf } from "./work.js";
+import { Work, hueName, hueOf, isYours, kindOf, linesOf, markOf, ofToday } from "./work.js";
 import { dayOf } from "./shared/activity.js";
 import { allSays, dayRows, moreSays, tellDay, titleIn } from "./day-rows.js";
 import { pretty } from "./shared/pretty.js";
@@ -75,7 +74,7 @@ import { imageCopier } from "./shared/doc-images.js";
 import { finder } from "./shared/saved-picture.js";
 import { THUMB, THUMB_GAP, Thumbs, asItIs, thumbnail } from "./shared/thumbs.js";
 import { stateColor, stepState } from "./shared/work-states.js";
-import { NAME_WIDER, nameWeight, whoWords } from "./shared/names.js";
+import { NAME_WIDER, nameWeight, rowWeight, whoWords } from "./shared/names.js";
 import { isNameFirst, namesOf, whoIs } from "./shared/who.js";
 import { STEPS_H } from "./shared/steps-view.js";
 import { tookLine } from "./shared/took-view.js";
@@ -83,7 +82,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { LINKS, linkKey } from "./shared/links.js";
 import { OUT_ARROW, OUT_PX, isOut, outArrow } from "./shared/outward.js";
 import { tell, wake } from "./shared/tell.js";
-import { REVIEWS, reviewCard, waitSays } from "./shared/review-card.js";
+import { NOTICE_ICON, REVIEWS, dismissSignOut, reviewCard, waitSays } from "./shared/review-card.js";
 import { HARNESSES } from "./shared/harness.js";
 import { drawnPx, textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
@@ -185,11 +184,6 @@ const cloudTall = (t, row) => {
   const { top, line, apart, status, under } = AGENT_ROW;
   return top + line + (isUnder(row) ? apart + status : 0) + under + lookOf(t).apart;
 };
-// The room over each of `rows`: a little where another kind of pull request starts, so those alike read as one group.
-const KIND_GAP = 8;
-const gapsOver = (rows) =>
-  rows.map((row, i) => (i && row.number && !isReview(row) && placeOf(row) !== placeOf(rows[i - 1]) ? KIND_GAP : 0));
-const kindGap = (row) => div().id(`kind-gap-${row.id}`).h(KIND_GAP).flex_none();
 const tallOf = (t, row) => (row.failure ? FAILED_TALL : isCloud(row) ? cloudTall(t, row) : ROW);
 // How much of the list its headings take at most, the one over it and the ones under it together, since the rows matter more.
 const KEPT_SHARE = 1 / 3;
@@ -286,12 +280,21 @@ export class Sections {
     this.cameAt = -Infinity; // When the sidebar last unfolded. As it does, all the room there is is given out at once.
     this.freeAt = null; // Since when there's room nobody has taken.
     this.whole = null; // How high the list is with the town under it, which the view measures: a room measured without it can be one draw old.
-    this.pipeline = new Pipeline(cx, persist, nameOf, () => this.cloud?.found ?? []);
+    this.pipeline = new Pipeline(
+      cx,
+      persist,
+      nameOf,
+      () => this.cloud?.found ?? [],
+      () => this.reviews.own,
+    );
     this.work = new Work(this.pipeline, this.log, persist);
     this.reviews = new Reviews(
       cx,
       persist,
-      () => this.motion?.has("reviews-more") || [this.cards, this.within].some((cards) => cards?.over.size > 0),
+      () =>
+        this.motion?.has("reviews-more") ||
+        this.motion?.has("prs-more") ||
+        [this.cards, this.within].some((cards) => cards?.over.size > 0),
     );
     this.cloud = new Cloud(
       cx,
@@ -355,11 +358,11 @@ export class Sections {
   // The lists of one line each, in order: the cloud's sessions, since they're agents too, the reviews, then the work, without what a
   // copy of this repo hides.
   groups() {
-    const { rows } = this.reviews,
+    const { rows, notice } = this.reviews,
       cloud = this.cloud.group();
     return [
       ...(cloud ? [cloud] : []),
-      ...(rows.length ? [{ ...REVIEWS, tip: this.reviews.tip(), rows }] : []),
+      ...(rows.length || notice ? [{ ...REVIEWS, tip: rows.length ? this.reviews.tip() : null, rows }] : []),
       ...grouped(this.work.loose),
     ].filter(({ id }) => !hides(id));
   }
@@ -394,20 +397,18 @@ export class Sections {
           const fits = roomFor(rows, width),
             { shown, more } = this.cut(id, rows),
             needs = rows.filter(needsYou),
-            first = [...needs, ...rows.filter((row) => !needs.includes(row))],
-            over = gapsOver(first),
-            gaps = gapsOver(shown);
+            first = [...needs, ...rows.filter((row) => !needs.includes(row))];
           // Herdr never says that the pointer left a row that went.
           if (id === CLOUD.id && !shown.some((row) => this.isOut(row))) this.outAt = null;
           this.listed.set(id, {
             id,
             least: Math.max(MOST[id], needs.length),
-            rows: first.map((row, i) => over[i] + tallOf(t, row)),
-            under: underRows("line", had({ id, rows })),
+            rows: first.map((row) => tallOf(t, row)),
+            under: underRows("line", had({ id, rows })) + (this.noticeFor(id) ? ROW : 0),
           });
           return [
-            ...shown.flatMap((row, i) => [
-              ...(gaps[i] ? [kindGap(row)] : []),
+            ...this.githubNotice(t, id),
+            ...shown.map((row) =>
               this.own(t, `work-${row.id}`, (its) => this.loosely(its, row, fits, width, its === t), {
                 tall: tallOf(t, row),
                 // One that failed says who's on it, which changes with no word of it in the row.
@@ -430,13 +431,40 @@ export class Sections {
                     ]),
                 over: isCloud(row) ? this.cloudOver(t, row, width) : null,
               }),
-            ]),
+            ),
             ...(more ? [this.moreRow(t, id, more)] : []),
           ];
         },
         had({ id, rows }),
       ),
     );
+  }
+  noticeFor(id) {
+    return id === REVIEWS.id && this.reviews.notice;
+  }
+  githubNotice(t, id) {
+    const notice = this.noticeFor(id);
+    return notice
+      ? [
+          h_flex()
+            .id("github-notice")
+            .h(ROW)
+            .flex_none()
+            .px(8)
+            .gap(GAP)
+            .items_center()
+            .text_color(t.muted)
+            .child(iconFirst(svg(NOTICE_ICON).size(ICON)))
+            .child(
+              line(notice)
+                .min_w(0)
+                .flex_1()
+                .map(rowWeight)
+                .map(tipOn(t, "github-notice", notice, { cut: TEXT })),
+            )
+            .children(dismissSignOut(t, notice, this.reviews.signOut)),
+        ]
+      : [];
   }
   // One section as the folded sidebar's card has it, which is all of that card, so nothing in it folds.
   inCard(t, id, width) {
@@ -446,12 +474,12 @@ export class Sections {
     if (id === "activity") return { top: top(0), rows: this.inActivity(t, width, true) };
     const rows = this.saying(id).rows ?? [],
       { shown, more } = this.cut(id, rows),
-      fits = roomFor(rows, width),
-      gaps = gapsOver(shown);
+      fits = roomFor(rows, width);
     return {
       top: top(rows.length),
       rows: [
-        ...shown.flatMap((row, i) => [...(gaps[i] ? [kindGap(row)] : []), this.loosely(t, row, fits, width)]),
+        ...this.githubNotice(t, id),
+        ...shown.map((row) => this.loosely(t, row, fits, width)),
         ...(more ? [this.moreRow(t, id, more)] : []),
       ],
     };
@@ -1217,10 +1245,9 @@ export class Sections {
         // Out of sight it counts only those that need you, as the Inbox's red number does.
         needs =
           closed || copy ? (this.saying(id).rows ?? []).filter((row) => isCloud(row) && waitsOnYou(row)).length : 0,
-        // CI can take the place of "draft" on a row. Its review still says whether to count it.
+        // A draft still counts when its row shows CI instead. The tooltip gives the breakdown.
         drafts = id === "prs" ? rows.filter((row) => row.review === "draft").length : 0,
-        counts = needs ? { count: needs, color: t.foreground, dot: true } : { count: count - drafts },
-        zero = drafts > 0 && drafts === count,
+        counts = needs ? { count: needs, color: t.foreground, dot: true } : { count },
         under = drafts ? howMany(drafts, "draft") : tip;
       return heading(t, id, name, {
         label: t.foreground,
@@ -1229,14 +1256,13 @@ export class Sections {
         folded,
         onClick,
         copy,
-        extra: zero ? div().flex_none().text_color(t.dim).child(figures(0, TEXT)) : null,
         mark,
         icon,
         iconColor: own ? t.wrong : null,
         says: this.endOf(t, id, { name, rows }, counts.count, {
           open: !folded,
           copy,
-          more: (counts.dot ? DOT_PX : 0) + (mark ? ICON + 6 : 0) + (zero ? BESIDE + figuresPx(0, TEXT) : 0),
+          more: (counts.dot ? DOT_PX : 0) + (mark ? ICON + 6 : 0),
           marked: Boolean(mark),
           live,
         }),
@@ -1304,7 +1330,7 @@ export class Sections {
     const shows = (row) => Boolean(row) && row.end - Math.max(0, (this.heights.get(row.id) ?? ROW) - FEW * ROW) <= end;
     return (this.sighted = this.groups()
       .filter(({ id }) => shows(placed.find((row) => row.id === `rows ${id}`)))
-      .flatMap(({ rows }) => rows.map(({ id }) => id)));
+      .flatMap(({ id, rows }) => [...(this.noticeFor(id) ? ["github-notice"] : []), ...rows.map(({ id }) => id)]));
   }
 
   limit(room) {

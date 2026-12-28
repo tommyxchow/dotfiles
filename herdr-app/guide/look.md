@@ -85,5 +85,5 @@ Sizes, colors, corners, depth, words, icons and themes, and the shared parts tha
   A day in Activity's week has it there too, since its words share their left edge with the lines under them.
 - **The mark in front of a pull request is what kind of change it is**, wherever one is listed: a star for a feature, a wrench for a fix, a flask for a
   test, a box for a build and a broom for the rest, from `CHANGES` in `shared/titles.js`, which reads it off the title's `fix(chat):`. A title with none has the
-  mark of a pull request. The mark's color is still how it stands, and the words at the end are too, except on a draft, which has the part it's of there, since the heading says how many are drafts.
-  Those to act on come first, then each kind with a little room before the next (`placeOf` in `tc-side/work.js`), and one that failed stays there once somebody is on it, or a press on Fix it would send its row away.
+  mark of a pull request. The mark's color is still how it stands, and the words at the end are too, except on a draft, which has the part it's of there. The heading counts every row, and its tooltip says how many are drafts.
+  Those to act on come first, then the rest by kind (`placeOf` in `tc-side/work.js`), and one that failed stays there once somebody is on it, or a press on Fix it would send its row away.

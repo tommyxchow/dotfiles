@@ -13,12 +13,11 @@ import { openOut } from "./outward.js";
 import { textPx } from "./lines.js";
 import { TEXT } from "./look.js";
 
-// In order. They never go by "agent", since under that they read as sessions that had closed. Each name is one word, and `says` is
-// what the word leaves out, for its tooltip.
+// In order. They never go by "agent", since under that they read as sessions that had closed. `says` adds detail in a tooltip.
 const GROUPS = [
   {
     id: "prs",
-    name: "PRs",
+    name: "Your PRs",
     says: "Your open pull requests that aren't on an agent's row",
     has: ({ url, number }) => url && number,
   },

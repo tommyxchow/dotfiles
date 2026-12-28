@@ -51,7 +51,7 @@ When Tommy says how something should look or feel from now on, or picks between 
 | The dots or ring that say how far an agent is | `shared/steps-view.js` | `agents.md`, "Its steps and state" |
 | An agent's name, icon or animal, the move it does | `shared/session-line.js`, `shared/worn.js`, `shared/animals.js`, `shared/animal-moves.js` | `agents.md`, "Its name, icon and animal" |
 | HQ's row, how many shipped today beside a rocket | `tc-side/agents.js`, `tc-side/shipped-card.js` | `home.md`, "Facts Home shares" |
-| Cloud, Reviews, PRs, Unpushed, Activity in the sidebar | `tc-side/sections.js`, `tc-side/cloud.js`, `tc-side/reviews.js` | `sidebar.md`, "Reviews, PRs and the cloud" |
+| Cloud, To review, Your PRs, Unpushed, Activity in the sidebar | `tc-side/sections.js`, `tc-side/cloud.js`, `tc-side/reviews.js` | `sidebar.md`, "To review, Your PRs and the cloud" |
 | Spaces | `tc-side/spaces.js` | `sidebar.md`, "Sections and their room" |
 | The hills, the town | `tc-side/town-scene.js`, `tc-side/town-strip.js`, `tc-side/town-bay.js` | `hills.md` |
 | The rings at the bottom, the usage card | `tc-side/usage-foot.js`, `tc-side/meters.js` | `sidebar.md`, "The rings and the card at its foot" |
@@ -59,7 +59,7 @@ When Tommy says how something should look or feel from now on, or picks between 
 | Home's headline, the cards that need you | `tc-docs/home-needs.js` | `home.md`, "What's on them" |
 | Today on Home, the day by its hours and its numbers | `tc-docs/home-numbers.js`, `tc-docs/home-day.js` | `home.md`, "What's on them" |
 | Your requests, Finished, the list and the board | `tc-docs/home-asked.js`, `tc-docs/asked-one.js`, `tc-docs/asked-landed.js`, `tc-docs/board-view.js` | `home.md`, "What's on them"; `board.md` |
-| Went wrong, Reviews, Where things stand and the commit squares on Home | `tc-docs/home-wrong.js`, `tc-docs/home-reviews.js`, `tc-docs/home-repos.js`, `tc-docs/home-side.js` | `home.md`, "What's on them" |
+| Went wrong, To review, Where things stand and the commit squares on Home | `tc-docs/home-wrong.js`, `tc-docs/home-reviews.js`, `tc-docs/home-repos.js`, `tc-docs/home-side.js` | `home.md`, "What's on them" |
 | The agents on Home, the Agents page as steps, cards or a table | `tc-docs/home-hq.js`, `tc-docs/home-steps.js`, `tc-docs/home-cards.js`, `tc-docs/home-table.js` | `home.md`, "What's on them" |
 | Which section is on Home, and its sizes | `SECTIONS` in `tc-docs/home-page.js`, `tc-docs/home-style.js` | `home.md`, "What's on them" |
 | The row over a page, the open docs | `shared/page-bar.js`, `tc-docs/tidy-tabs.js` | `pages.md`, "The five pages"; `docs.md`, "The reader and its list" |

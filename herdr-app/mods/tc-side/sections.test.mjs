@@ -86,6 +86,14 @@ async function open({ files = { [BOARD]: board, [PICKS]: "# Picks" }, ...state }
     shared: { "tc.docs.needs": needs },
     readTextFile: async (path) => files[path] ?? null,
     ...state,
+    // These screens have a healthy, empty GitHub list. The fake host otherwise fails every helper call.
+    localStorage: {
+      reviews: JSON.stringify({
+        asked: Date.now(),
+        hosts: { "git.example.org": { at: Date.now(), reviews: [], total: 0, own: [] } },
+      }),
+      ...state.localStorage,
+    },
   });
   const ticks = [],
     cx = {
@@ -9225,7 +9233,7 @@ test("folded, a section says what failed in it, else what came last, and nothing
     seenTo = pr("Being tested", "failed", fail({ testing: true })),
     t = theme(),
     says = (...rows) => {
-      const el = Sections.prototype.endOf.call(side.sections, t, "prs", { name: "PRs", rows }, rows.length, {
+      const el = Sections.prototype.endOf.call(side.sections, t, "prs", { name: "Your PRs", rows }, rows.length, {
         open: false,
         copy: "",
         marked: rows.some(({ name }) => name === "Nobody's"),
@@ -9266,7 +9274,8 @@ test("folded, Activity says what went wrong today, else what's newest, and nothi
   assert.equal(find(page.row("section-activity"), "says-activity"), null);
 });
 
-test("the look of a folded heading over the list takes no handlers, or Herdr draws the whole strip blank", async () => {
+test("the look of a folded heading over the list takes no handlers, or Herdr draws the whole strip blank", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const { side, lay } = await short(300, {
     ...UNDER,
     localStorage: { ...UNDER.localStorage, "activity.folded": "true" },

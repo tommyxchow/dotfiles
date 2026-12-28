@@ -9,9 +9,29 @@ import { agentCard, hueIn } from "./agent-card.js";
 import { count, duration, thousands } from "./format.js";
 import { ICON } from "./look.js";
 import { changeIn, pullMark } from "./titles.js";
+import { iconButton } from "./buttons.js";
+import { read, write } from "./one-read.js";
 
-export const REVIEWS = { id: "reviews", name: "Reviews", says: "Pull requests waiting for your review" };
-export const REVIEW_ICON = pullMark({ title: "" }); // The section's own. Each of its rows has the mark of what kind of change it is.
+export const REVIEWS = { id: "reviews", name: "To review", says: "Pull requests waiting for your review" };
+export const REVIEW_ICON = "mods/tc-docs/eye.svg"; // Leave the pull request mark to rows with no change kind.
+export const NOTICE_ICON = "mods/tc-search/info.svg";
+export const SIGNED_OUT = "Signed out of a GitHub server";
+const DISMISSED = "tc.reviews.dismissed";
+export const dismissedAt = () => read(DISMISSED) ?? 0;
+// Dismiss only what was on screen. A later sign-out can already be waiting under the pointer.
+export const dismissSignOut = (t, notice, signOut) =>
+  notice === SIGNED_OUT
+    ? [
+        iconButton(
+          "github-notice-dismiss",
+          "mods/tc-docs/x.svg",
+          true,
+          t,
+          () => write(DISMISSED, Math.max(dismissedAt(), signOut)),
+          "Dismiss",
+        ),
+      ]
+    : [];
 
 // "3 hours", or "your team, 3 hours" for one that anyone in a team of yours can take: all a row says beside the name, since
 // those two are what tell you which to take first, and they're the order the list is in.

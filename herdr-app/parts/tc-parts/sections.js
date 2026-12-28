@@ -1140,14 +1140,14 @@ const ROWS = {
         ["The heading has no dot", at("d", "Spaces", 3, [{ says: "billing", needs: true }])],
         [
           "It failed",
-          at("e", "PRs", 2, [
+          at("e", "Your PRs", 2, [
             { says: "Round the totals", wrong: true, icon: { path: "mods/tc-side/circle-x.svg", color: t.wrong } },
           ]),
         ],
-        ["The newest", at("f", "Reviews", 3, [{ says: "Sort by date" }])],
+        ["The newest", at("f", "To review", 3, [{ says: "Sort by date" }])],
         ["A long name", at("g", "Finished", 5, [{ says: LONG }])],
         ["No room left", at("h", "Finished", 5, [{ says: LONG }], {}, 130)],
-        ["Nothing worth saying", at("i", "Reviews", 1, [])],
+        ["Nothing worth saying", at("i", "To review", 1, [])],
       ];
     }),
     part("Folded sidebar", (t, v) => {

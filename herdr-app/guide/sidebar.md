@@ -12,17 +12,20 @@ Its sections, their room and order, the rings and the card at its foot, and how 
   they were picked from. The keys go by the same order, and so do the pages (`forHome` in `agents.js`).
 - **Unfolding opens no card**: a row that slides in under a pointer that hasn't moved waits for it to move (`sweeps` in `shared/hover-card.js`).
 
-## Reviews, PRs and the cloud
+## To review, Your PRs and the cloud
 
-- **"Reviews" is the pull requests that ask for you or your team**, in the sidebar and on Home, from
-  every GitHub `gh` is signed in to. `reviews.mjs` in `tc-side` asks, once every two minutes and only to read, `reviews.js`
-  there keeps the answer, and `shared/review-card.js` has the row's words and the card for both places. A GitHub Enterprise
+- **"To review" lists pull requests that ask for you or your team**, in the sidebar and on Home, from
+  every GitHub `gh` is signed in to. `reviews.mjs` in `tc-side` asks for both lists together every two minutes.
+  `reviews.js` keeps each list's last answer. It says once under To review when a list has been missing for 15 minutes.
+  A sign-out shows at once and stays until the server answers again or you dismiss it.
+  `shared/review-card.js` has the row's words and the card for both places. A GitHub Enterprise
   Server can be behind github.com, so check a new field against the schema `reviews.mjs` names. To try it, put a stand-in for that
   script in the private window's copy: `node herdr-app/photos-demo.mjs reviews heavy > <dir>/home/mods/tc-side/reviews.mjs`.
-- **The PRs list covers the repos worked on in the last seven days, less the ones you hid**: a repo stays for a week after the last session here
-  left it, and a cloud session on it counts too. `Pipeline` in `tc-side/pipeline.js` keeps each with its main checkout's folder and asks GitHub
-  about one nobody is in every five minutes, not every one. A cloud session on a repo no session here was ever in has no folder to ask from,
-  so that repo isn't listed. "Hide shop's pull requests" on a row's right click puts a repo away. Right-click a PR, the PRs heading
+- **"Your PRs" lists your open pull requests even in repos you haven't opened here.** Each server gives the 100 most recently updated.
+  `Pipeline` in `tc-side/pipeline.js` keeps the checkout's richer details where it has them, including which session has the work.
+  It checks repos with a session every minute and for a week after the last session here or in the cloud every five minutes.
+  Outside those lists it leaves out drafts untouched for over 90 days. Ready pull requests have no age limit.
+  "Hide shop's pull requests" on a row's right click puts a repo away. Right-click a PR, "Your PRs"
   or an empty spot under the Inbox for "Show shop's pull requests", since the section goes with its last repo. The hidden ones are a plain list of names in `~/.local/state/herdr-hidden-repos.json`, like `["billing", "me/old-shop"]`, which a session
   can write too (`shared/hidden-repos.js`). A menu's work ends as it closes, so the sidebar writes that file. A session in a hidden repo
   still shows its own pull request on its row.
@@ -78,7 +81,7 @@ Its sections, their room and order, the rings and the card at its foot, and how 
 
 ## Folded
 
-- **The folded sidebar's sizes are in `shared/folded.js`**: one cell, one gap between groups, and the two blocks that are another height with it folded. The Inbox's cell and the agents' counts are one group, a cell apart, with the gap over it under the pages, and the cells of the sections, like Reviews and Activity, are the next. The spaces, when there are two, stand between the cell and the counts and bring the gap on both their sides, so what isn't there takes no room. They scroll when the window is short, once the cells under them stand as close as 24px, and those only stand closer still, then scroll. **What the open sidebar shows or opens has a place folded too**: pointing at a cell opens its section's own rows in a card beside the strip (`rail.js`, `sections.inCard`), and a row there opens the card it has in the open sidebar, beside that one (`standIn` in `shared/hover-card.js`). It's the one place a card opens a second one, since the list stands in for the sidebar, and pointing back at the list closes only that card. The foot has all three rings with their numbers, and in a window under 694 tall (726 on a Mac, for the button it has there) the pages' cells get closer, and under 658 (690) only the ring furthest over is there (`ringsFit`). `resizeSidebar` asks for those blocks along with the width, and `tc-side` draws its lists itself in the draw that folds, or each would be a frame behind.
+- **The folded sidebar's sizes are in `shared/folded.js`**: one cell, one gap between groups, and the two blocks that are another height with it folded. The Inbox's cell and the agents' counts are one group, a cell apart, with the gap over it under the pages, and the cells of the sections, like To review and Activity, are the next. The spaces, when there are two, stand between the cell and the counts and bring the gap on both their sides, so what isn't there takes no room. They scroll when the window is short, once the cells under them stand as close as 24px, and those only stand closer still, then scroll. **What the open sidebar shows or opens has a place folded too**: pointing at a cell opens its section's own rows in a card beside the strip (`rail.js`, `sections.inCard`), and a row there opens the card it has in the open sidebar, beside that one (`standIn` in `shared/hover-card.js`). It's the one place a card opens a second one, since the list stands in for the sidebar, and pointing back at the list closes only that card. The foot has all three rings with their numbers, and in a window under 694 tall (726 on a Mac, for the button it has there) the pages' cells get closer, and under 658 (690) only the ring furthest over is there (`ringsFit`). `resizeSidebar` asks for those blocks along with the width, and `tc-side` draws its lists itself in the draw that folds, or each would be a frame behind.
 - **The folded sidebar says what the open one does** (Tommy, 12/28: "make sure our collapse sidebar mode is all updated throughout this, and make sure it's always updated accordingly"). Its lists are drawn by the same code (`agentsCard` in `tc-side/main.js`, `inCard` in `sections.js`, `heading` in `inbox.js`), so a change goes there once. Look at both before it's live, with a row's own card beside the list. A test compares the two.
   `rail.test.mjs` accounts for every section and work state. These are the differences to keep:
   - **Inbox** counts only what needs you. Its check, warning or tray still opens quiet rows, including picks, Set aside, Decided and Reads.
