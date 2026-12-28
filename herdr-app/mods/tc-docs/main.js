@@ -720,7 +720,6 @@ const TOOLS = 2 * SMALL - 4; // The room at a row's end for its two buttons, whi
 const ROW_LOW = 40,
   ROW_TALL = 60,
   ROWS_MS = 8; // How far into a draw of the list it still draws rows that have no view yet.
-const PAUSED = 400; // Without a letter for this long, a search's rows become views of their own.
 const SEARCH = 210; // The search box beside the list's title.
 const CARD = 400,
   POINTS = 3; // A row's card: wide enough for a point to take two lines or so, and what a glance takes in.
@@ -956,7 +955,6 @@ export default class Docs extends View {
       this.noted = new Map();
       this.landing = null; // How far down a page that moved here was.
       this.query = "";
-      this.typedOut = this.typing = ""; // The search as it was once the typing paused, and what a pause is waited for with.
       this.unfolded = new Set(JSON.parse(localStorage.getItem("unfolded") ?? "[]")); // The task folders open in the list, and the older days and kinds.
       this.harnesses = new Harnesses();
       this.view = localStorage.getItem("view") === "kind" ? "kind" : "day"; // How the list's last part is grouped.
@@ -6609,8 +6607,8 @@ export default class Docs extends View {
   }
 
   // How many rows of the list are on screen at most, or all of them where it isn't at its top, since any of them can be then.
-  // On a busy computer all of them at once would take longer than Herdr lets a draw go on. A search's were on screen already, without
-  // views while you type, so none of those goes away for a moment.
+  // On a busy computer all of them at once would take longer than Herdr lets a draw go on. Keep search hits in sight even when
+  // they're new and don't have views yet.
   rowsInSight() {
     const at = this.scrolls.get("list")?.offset().y ?? 0;
     if (at !== 0 || !(this.height > 0)) return this.query.trim() ? { full: () => false } : {}; // Nothing it found goes away.
@@ -6619,8 +6617,7 @@ export default class Docs extends View {
   // A doc's row, in a view of its own, so the pointer over it draws that row and not the list. What a press on it does is the
   // page's, through `onPage`, as the row's `cx` redraws the row alone.
   line(t, doc, how = {}) {
-    // What a search finds is drawn in the list while it's typed, since every letter changes all of it.
-    if (how.hit && this.query !== this.typedOut) return this.lineIn(t, doc, how);
+    // A hit keeps its view between letters, but its highlighted words can change on every key.
     /** @type {{ asks?: boolean, hit?: object | null, day?: string, works?: boolean }} */
     const { asks = false, hit = null, ...rest } = how,
       id = `doc-${doc.key}`,
@@ -6801,14 +6798,6 @@ export default class Docs extends View {
   list(t, cx) {
     this.pins = new Set(keptTabs());
     this.keptSeen = localStorage.getItem("tabs.kept") ?? null;
-    if (this.query !== this.typedOut && this.query !== this.typing) {
-      const words = (this.typing = this.query);
-      cx.timer.after(PAUSED, (cx) => {
-        if (this.query !== words) return;
-        this.typedOut = words;
-        cx.notify();
-      });
-    }
     // Its rows go by this one too, since working it out goes through every doc.
     this.linesNow = linesFor(() => cx.timer.after(NEXT, (cx) => cx.notify()), this.linesNow);
     const kept = (this.keptNow = this.kept()),

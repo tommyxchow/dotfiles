@@ -7726,6 +7726,9 @@ test("a row of the list that's kept shows what it would if it were drawn again, 
       delete files["new.md"];
       return load();
     },
+    "a search finds a line": () => (docs.query = "first"),
+    "the same row matches by title": () => (docs.query = "report"),
+    "the search is cleared": () => (docs.query = ""),
   };
   for (const [what, change] of Object.entries(changes)) {
     await change();
@@ -7751,10 +7754,19 @@ test("the list's first draw stops on a busy computer and the rest comes a moment
   docs.query = "gate";
   assert.equal(shown(), 7, "while it's typed");
   later();
-  docs.typedOut = "gate";
-  assert.equal(shown(), 7, "once the typing paused, before they have views again");
+  assert.equal(
+    findAll(draw(), (node) => node.elementId?.startsWith("view-doc-")).length,
+    7,
+    "each hit can redraw on its own before typing pauses",
+  );
+  docs.query = "Doc number 3";
+  assert.equal(shown(), 1, "the next keystrokes narrow the visible results");
   later();
-  docs.query = docs.typedOut = "The gate";
+  assert.match(text(draw()), /Doc number 3/);
+  docs.query = "gate";
+  assert.equal(shown(), 7, "before the other results have views again");
+  later();
+  docs.query = "The gate";
   docs.rowViews.views.clear();
   docs.scrolls.get("list").y = 500;
   assert.equal(shown(), 7, "scrolled, too");
