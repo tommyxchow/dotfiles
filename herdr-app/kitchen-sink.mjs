@@ -549,14 +549,14 @@ async function main(asked, { keep = false, check = false, forPage = false, named
     list("Slowest, of the 50 ms a draw has", speed.slice(0, 5).map(timeSays));
     await gone;
     isFine = true;
-    const uneven = check ? new Set(found.filter(({ isNew }) => isNew).map(({ says }) => says)).size : 0;
+    const many = check ? new Set(found.filter(({ isNew }) => isNew).map(({ says }) => says)).size : 0;
     if (check)
       console.log(
-        uneven
-          ? `\nThe room is uneven in ${uneven} new places, which are among those to look at. Even it out, or say in parts/room.mjs why it's meant.`
+        many
+          ? `\nThe room is uneven in ${many} new places, which are among those to look at. Even it out, or say in parts/room.mjs why it's meant.`
           : "\nThe room is even, but for what's listed in parts/room.mjs.",
       );
-    return errors.length || uneven ? 1 : 0;
+    return errors.length || many ? 1 : 0;
   } finally {
     reader?.end();
     await shut(keep && isFine);
