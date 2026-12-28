@@ -26,6 +26,12 @@ const can = (all = team(), said = {}, marks = {}) =>
 
 test("you can go while HQ listens for exactly the sessions at work", () => {
   assert.deepEqual(can(), { go: true, names: ["Nav", "Menu"], sleeps: true });
+  const other = team();
+  other[0].labels["tc.account"] = "claude2";
+  other[1].labels.limits = `5h:100:${S + 900}`;
+  assert.equal(can(other)?.go, true);
+  other[1].labels["tc.account"] = "claude2";
+  assert.equal(can(other), null);
   const shells = hq({
     status: "working",
     report: { app: "claude-code", state: "done" },

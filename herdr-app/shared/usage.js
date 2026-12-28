@@ -2,6 +2,7 @@
 // No Herdr imports, so Node can test it.
 
 import { clock, daysAgo, duration, longDay, thousands } from "./format.js";
+import { accountOf, hqAccount, local } from "./account.js";
 
 const HOUR = 3_600_000,
   WINDOWS = [
@@ -48,12 +49,14 @@ export function windowsNow(sessions, now) {
 // The limits as the running sessions report them, or while none does as the last ones did (`kept`), until those reset. Never
 // both: a plan can lose a window. A terminal keeps its labels once its session quit, so the older one, in words that
 // give no time, counts only where a session runs and where none has the newer one. `keep` says it's worth keeping anew.
-const local = (k) => !k.address.includes("/"); // Another computer can be on another account.
 export function limitsIn(terminals, kept, now) {
-  const all = terminals.filter((k) => k.state === "live" && local(k)),
+  const account = hqAccount(terminals),
+    all = terminals.filter((k) => k.state === "live" && local(k) && accountOf(k) === account),
     dated = all.filter((k) => k.labels?.limits),
     live = (dated.length ? dated : all.filter((k) => k.program?.agent)).map((k) => readWindows(k.labels));
-  const found = windowsNow(live.some((one) => one.length) ? live : [kept.filter((one) => one.resets)], now);
+  const previous = kept.filter((one) => (one.account ?? "claude") === account),
+    windows = windowsNow(live.some((one) => one.length) ? live : [previous.filter((one) => one.resets)], now),
+    found = account === "claude" ? windows : windows.map((one) => ({ ...one, account }));
   return { found, keep: JSON.stringify(found) !== JSON.stringify(kept) };
 }
 

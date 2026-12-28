@@ -9,6 +9,28 @@ const NOW = new Date(2026, 11, 20, 15, 0).getTime(),
   HOUR = 3_600_000; // A Sunday.
 const limits = (id, used, inHours) => `${id}:${used}:${(NOW + inHours * HOUR) / 1000}`;
 
+test("both windows follow local HQ, and old readings belong to the main account", async () => {
+  const { limitsIn } = await import("./usage.js"),
+    main = { state: "live", address: "m", labels: { limits: `${limits("5h", 100, 4)} ${limits("7d", 60, 40)}` } },
+    second = {
+      state: "live",
+      address: "s",
+      program: { agent: true, key: "claude" },
+      labels: { "tc.account": "claude2", "tc.agent": "hq", limits: `${limits("5h", 23, 1)} ${limits("7d", 3, 80)}` },
+    },
+    read = (all, kept = []) => limitsIn(all, kept, NOW).found;
+  const before = read([main]),
+    current = read([main, second], before);
+  assert.deepEqual(
+    current.map((x) => x.used),
+    [23, 3],
+  );
+  assert.deepEqual(read([main, { ...second, address: "remote/s" }]), before);
+  assert.deepEqual(read([main, { ...second, program: null }]), before);
+  assert.deepEqual(read([], current), []);
+  assert.deepEqual(read([{ ...second, labels: { ...second.labels, limits: "" } }], before), []);
+});
+
 test("the latest window counts, at the most any session saw of it, and one that has reset says nothing", () => {
   const behind = readWindows({ limits: `${limits("5h", 40, 2)} ${limits("7d", 10, 50)}` }),
     newest = readWindows({ limits: `${limits("5h", 82, 2)} ${limits("7d", 12, 50)}` }),

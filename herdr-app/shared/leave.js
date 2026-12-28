@@ -8,6 +8,7 @@
 
 import { window } from "herdr";
 import { called } from "./hq.js";
+import { accountOf, hqAccount, local } from "./account.js";
 import { terminals } from "./one-read.js";
 import { textPx } from "./lines.js";
 import { nameOf } from "./titles.js";
@@ -79,7 +80,12 @@ export function leaveOf(said, all = terminals(), marks = toldKept(MARKS) ?? {}, 
     (fact.after !== null && !(hq.turn > fact.after))
   )
     return null;
-  if (running.some((k) => nearLimit(k, now)) || (busy.length && fact.sleeps === "early")) return null;
+  const account = hqAccount(running);
+  if (
+    running.some((k) => local(k) && accountOf(k) === account && nearLimit(k, now)) ||
+    (busy.length && fact.sleeps === "early")
+  )
+    return null;
   const byAddress = new Map(others.map((k) => [k.address, k]));
   if (
     !busy.every((address) => {

@@ -36,6 +36,7 @@ import { SLOW, Wait, bar as wordBar } from "./shared/skeleton.js";
 import { foldedTall } from "./shared/sidebar.js";
 import { limitBars } from "./shared/limit-bars.js";
 import { BUDGET, NEARLY, SPENT, budgetLimit, budgetOf, limitsIn, spentOf } from "./shared/usage.js";
+import { hqAccount } from "./shared/account.js";
 import { takeOver } from "./shared/carry-on.js";
 import { tell, told } from "./shared/tell.js";
 import { tipOn } from "./shared/tip.js";
@@ -157,9 +158,12 @@ export class Usage {
     }
     this.shows = RINGS;
     try {
-      this.kept = JSON.parse(localStorage.getItem(KEPT)) ?? [];
+      this.kept = {
+        claude: JSON.parse(localStorage.getItem(KEPT)) ?? [],
+        claude2: JSON.parse(localStorage.getItem(`${KEPT}-claude2`)) ?? [],
+      };
     } catch {
-      this.kept = [];
+      this.kept = { claude: [], claude2: [] };
     }
     if (persist && !checking()) {
       takeOver("meters", this, ["machine", "read", "tried", "vitals", "past"]);
@@ -187,10 +191,12 @@ export class Usage {
   }
 
   limits(now = Date.now()) {
-    const { found, keep } = limitsIn(terminals(), this.kept, now);
+    const all = terminals(),
+      account = hqAccount(all),
+      { found, keep } = limitsIn(all, this.kept[account], now);
     if (keep) {
-      this.kept = found;
-      localStorage.setItem(KEPT, JSON.stringify(found));
+      this.kept[account] = found;
+      localStorage.setItem(account === "claude" ? KEPT : `${KEPT}-claude2`, JSON.stringify(found));
     }
     // A plan with no limits has the budget you set, if you did.
     return found.length ? found : [budgetLimit(shared(BUDGET), shared(SPENT), now)].filter(Boolean);
@@ -198,14 +204,28 @@ export class Usage {
 
   // Each limit as it changes, for Analytics (day-notes.js).
   note(now = Date.now()) {
-    const found = limitsIn(terminals(), this.kept, now).found.filter(({ resets }) => resets),
+    const all = terminals(),
+      account = hqAccount(all),
+      key = account === "claude" ? NOTED : `${NOTED}-claude2`,
+      found = limitsIn(all, this.kept[account], now).found.filter(({ resets }) => resets),
       said = JSON.stringify(found.map(({ id, used, resets }) => [id, used, resets]));
-    if (!found.length || localStorage.getItem(NOTED) === said) return;
-    const before = new Set((JSON.parse(localStorage.getItem(NOTED) ?? "[]") ?? []).map(String));
-    localStorage.setItem(NOTED, said);
+    if (!found.length || localStorage.getItem(key) === said) return;
+    const before = new Set((JSON.parse(localStorage.getItem(key) ?? "[]") ?? []).map(String));
+    localStorage.setItem(key, said);
     for (const { id, used, resets } of found)
       if (!before.has(String([id, used, resets])))
-        addNote("limits", { id: `${id}-${resets}-${used}`, at: now, window: id, used, resets }, now);
+        addNote(
+          "limits",
+          {
+            id: `${account === "claude" ? "" : "claude2-"}${id}-${resets}-${used}`,
+            at: now,
+            window: id,
+            used,
+            resets,
+            account,
+          },
+          now,
+        );
   }
 
   // Another window can have read it already, and then this one starts nothing.

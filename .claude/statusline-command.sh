@@ -355,7 +355,9 @@ if [ -n "$HC_TERMINAL_ID" ] && command -v hc >/dev/null 2>&1; then
   usage_plain="${usage_plain//"$reset"/}"
   usage_plain="${usage_plain//"$orange"/}"
   usage_plain="${usage_plain//"$red"/}"
-  common=("model=${label_model}" "effort=${effort}" "usage=${usage_plain}" "limits=${limits}")
+  account=claude
+  case "${CLAUDE_CONFIG_DIR%[/\\]}" in *[/\\].claude2) account=claude2 ;; esac
+  common=("model=${label_model}" "effort=${effort}" "usage=${usage_plain}" "limits=${limits}" "tc.account=$account")
   labels=("${common[@]}" "ctx=" "ctxhigh=")
   if [ -n "$pct" ]; then
     if [ "$pct" -ge "$ctx_orange" ]; then
