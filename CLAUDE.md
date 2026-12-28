@@ -18,7 +18,8 @@ stands in for a review.
 tests, its own look, and the local check pass, and HQ has what landed reviewed
 every few hours. Still reviewed before the push: what could cost words or data,
 a sign-in, a permission, privacy, a deletion, or a migration, what posts or
-sends, and any change made without HQ. The `Checked:` line says which it was.
+sends, and any change made without HQ. What an OpenAI model built is read by
+Opus before the push. The `Checked:` line says which it was.
 
 ## CI
 
