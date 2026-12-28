@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadMod } from "../test/fake-host.mjs";
+import { loadMod, theme } from "../test/fake-host.mjs";
 
 const { topsOf, blockBox, Glide, Pieces } = await loadMod("../shared/page.js");
 
@@ -229,4 +229,49 @@ test("tables in a reading column have one of two widths, and only one that needs
   assert.ok(more[0] > 640);
   assert.ok(wide(12, 12, 12, 12) > more[0], "all of what it needs");
   assert.equal(blockBox({ kind: "text", text: "word" }, across).wide, 640);
+});
+
+test("the corners of code and a table are always the color it stands on: the page's, one it's given, or the blue of what's new, also under the pointer", async () => {
+  const { drawPiece } = await loadMod("../shared/page.js"),
+    { pageOf } = await loadMod("../shared/markdown.js"),
+    { dress, lookOf, seenOver } = await loadMod("../shared/look.js"),
+    { window } = globalThis,
+    { paint_path } = window,
+    { blocks } = pageOf("```\nnpm test\n```\n\n| a | b |\n|-|-|\n| 1 | 2 |\n");
+  assert.deepEqual(
+    blocks.map(({ kind }) => kind),
+    ["code", "table"],
+  );
+  const names =
+      "background foreground chrome popover muted dim accent blocked working ansi1 ansi2 ansi3 ansi4 ansi5 ansi6 ansi7 ansi8 ansi9 ansi10 ansi11 ansi12 ansi0",
+    // Two of Herdr's own themes, dark and light (look.test.mjs).
+    colors = [
+      "17191d eeeeef 101114 25272b 98999b 696a6d 96b2d7 f0705f e5c07b dc8c95 a6bd91 d8be87 96b2d7 b5a2ce 8cbdc3 d2d4d9 818793 f0a5ad bad5a2 ead2a1 b0cbef 45484f",
+      "ffffff 1b1b1e f1f1ee ffffff 69696b 7f7f81 1f62d0 c93c2c 9a6700 c62a2a 1a7f37 8f5d00 1f62d0 7a45c8 0f6f74 5f6068 7b7e87 d1242f 1f883d 9a6700 0969da 25272c",
+    ];
+  for (const own of colors) {
+    const given = names.split(" ").map((name, i) => [name, `#${own.split(" ")[i]}`]),
+      t = dress({ ...theme(), border: "#88888840", ...Object.fromEntries(given) }),
+      { marks, over } = lookOf(t);
+    for (const [how, color] of [
+      [{}, t.background],
+      [{ ground: "#123456" }, "#123456"],
+      [{ fresh: {} }, marks.pane],
+      [{ fresh: { lit: true } }, seenOver(marks.pane, over)],
+    ])
+      for (const i of blocks.keys()) {
+        assert.match(color, /^#[0-9a-f]{6}$/);
+        const fills = [];
+        try {
+          window.paint_path = (path, fill) => {
+            fills.push(fill);
+            return paint_path.call(window, path, fill);
+          };
+          drawPiece(t, `p${i}`, blocks, i, { column: 300 }, { onLink() {}, ...how });
+        } finally {
+          window.paint_path = paint_path;
+        }
+        assert.deepEqual(fills, Array(4).fill(color), `${blocks[i].kind} ${JSON.stringify(how)}`);
+      }
+  }
 });

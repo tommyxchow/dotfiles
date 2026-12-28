@@ -995,7 +995,8 @@ export function drawPiece(
     drawnAs = onSelect ? neat : heldWords;
   const behind = (top, bottom, at) => (e) =>
       fresh ? freshFill(t, fresh, top, bottom, { column: width, ...at })(e) : e,
-    page = fresh ? lookOf(t).marks.pane : ground;
+    { marks: tints, over } = lookOf(t),
+    page = !fresh ? ground : fresh.lit ? seenOver(tints.pane, over) : tints.pane;
   if (block.kind === "front")
     return div()
       .w(width)
@@ -1197,7 +1198,7 @@ export function drawPiece(
             ? div()
                 .id(`around-${group.id}`)
                 .when(Boolean(group.over), (e) => e.on_hover(group.over))
-                .child(group.stage(shows, fresh?.lit ? seenOver(page, lookOf(t).over) : page))
+                .child(group.stage(shows, page))
                 .child(asWords(group.foot(under)))
             : shows,
         )
