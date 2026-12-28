@@ -1875,7 +1875,7 @@ const WORKERS = {
       ["line", "bar", "stacked"].flatMap((kind) => {
         const { blocks } = parseDoc(
           "sample.md",
-          `<!-- chart: ${kind}, unit: ms -->
+          `<!-- chart: ${kind}, unit: ms${kind === "line" ? ", event: Wed = One job failed" : ""} -->
 | Day | Waiting | Working |
 |---|---:|---:|
 | Mon | 3 | 6 |
@@ -1886,11 +1886,11 @@ const WORKERS = {
         );
         const { chart } = blocks[0];
         return [
-          [kind, docChart(t, `example-${kind}`, chart, 320)],
+          [kind === "line" ? "line, one job failed on Wednesday" : kind, docChart(t, `example-${kind}`, chart, 320)],
           [
             `${kind}, long label, third row picked with one series hidden`,
             seriesPlot(t, `pointed-${kind}`, {
-              chart,
+              chart: { ...chart, event: null },
               room: 320,
               tall: 110,
               colors: [t.decided, t.changed],

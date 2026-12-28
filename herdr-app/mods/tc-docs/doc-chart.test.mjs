@@ -1,11 +1,87 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, loadMod, text, theme } from "../../test/fake-host.mjs";
+import { find, findAll, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 
 const { parseDoc } = await loadMod("tc-docs/docs.js");
 const read = (text) => parseDoc("chart.md", text).blocks;
 const table = "| Run | Before | After |\n|---|---:|---:|\n| A | 1,234.50 | 0 |\n| B | | −4 |\n| C | 7 | 2 |";
 const line = "<!-- chart: line, unit: MB -->";
+
+test("the window ending is marked at the empty fifth install without adding a measurement", async () => {
+  const { docChart } = await loadMod("tc-docs/doc-chart.js");
+  const rows = Array.from({ length: 50 }, (_, i) => `| ${i + 1} | ${[306, 333, 368, 402][i] ?? ""} |`).join("\n");
+  const [{ chart }] = read(`<!-- chart: line, unit: MB, event: 5 = The window ended at install 5 -->
+| Install | Before |
+|---:|---:|
+${rows}`);
+  assert.ok(chart);
+  assert.equal(chart.parts[0].values[4], null);
+  const draw = () => docChart(theme(), "end", chart, 640);
+  assert.match(text(draw()), /Install 4 · MB.*Before402.*The window ended at install 5/);
+  const plot = find(draw(), "plot-end");
+  const x = 4 + (4 * (style(plot, "w") - 8)) / 49;
+  assert.ok(Math.abs(style(find(plot, "plot-end-event"), "left") + 4 - x) < 1);
+  plot.handlers.on_key_down({ key: "right" }, { notify() {}, stop_propagation() {} });
+  assert.match(text(draw()), /Install 5 · MB.*Before–/);
+});
+
+test("a named constant limit draws separate dashes at its value and hides with its legend entry", async (t) => {
+  const { docChart } = await loadMod("tc-docs/doc-chart.js");
+  const marked = `<!-- chart: line, unit: MB, limit: Swap threshold -->
+| Install | Script engine | Swap threshold |
+|---:|---:|---:|
+| 0 | 91 | 192 |
+| 1 | 121 | 192 |`;
+  const [{ chart }] = read(marked);
+  assert.ok(chart);
+  assert.equal(chart.scale.high, 192);
+  const paint = t.mock.method(globalThis.window, "paint_path");
+  const draw = () => docChart(theme(), "engine", chart, 640);
+  const view = draw();
+  const calls = paint.mock.calls.at(-1).arguments[0].calls;
+  const dashes = calls.filter(([op]) => op === "move_to");
+  assert.ok(dashes.length > 10);
+  assert.ok(dashes.every(([, [, y]]) => Math.abs(y - 6.4) < 0.6));
+  assert.match(text(view), /Swap threshold192/);
+  find(view, "series-engine-1").handlers.on_click({}, { notify() {} });
+  assert.equal(findAll(draw(), (n) => n.kind === "paint_path").length, 1);
+  for (const bad of [
+    marked.replace("121 | 192", "121 | 193"),
+    marked.replace("limit: Swap threshold", "limit: Missing"),
+  ])
+    assert.equal(read(bad)[0].chart, undefined);
+});
+
+test("bars and their legend share Analytics shades and the standard switch chip", async () => {
+  const { docChart } = await loadMod("tc-docs/doc-chart.js");
+  const { hue } = await import("../../shared/charts.js");
+  for (const kind of ["bar", "stacked"]) {
+    const [{ chart }] = read(`<!-- chart: ${kind} -->\n${table}`);
+    const t = theme(),
+      view = docChart(t, "days", chart, 640);
+    assert.equal(style(find(view, "chart-as-days-chip"), "border_1"), undefined);
+    const colors = findAll(view, (n) => n.kind === "paint_path").map((n) => n.arg);
+    for (const i of [0, 1]) {
+      assert.ok(colors.includes(hue(t, "usage", i)));
+      const [dot] = findAll(find(view, `series-days-${i}`), (n) => style(n, "rounded_full"));
+      assert.equal(style(dot, "bg"), hue(t, "usage", i));
+    }
+  }
+});
+
+test("ambiguous events and limits without two measurements leave the table intact", () => {
+  for (const [option, rows] of [
+    ["event: A = Closed", table.replace("| B |", "| A |")],
+    ["event: D = Closed", table],
+    ["event: A", table],
+    ["limit: After", table.replace("−4", "0").replace("| 7 | 2 |", "| | 0 |")],
+    ["limit: After", table.replace("−4", "").replace("| 7 | 2 |", "| 7 | 0 |")],
+  ]) {
+    const [block] = read(`<!-- chart: line, ${option} -->\n${rows}`);
+    assert.equal(block.text, rows);
+    assert.equal(block.chart, undefined);
+  }
+});
 
 test("a marked table keeps its Markdown and the exact cells, including a gap and zero", () => {
   const [first, second] = read(`${table}\n\n${line}\n${table}`);
@@ -166,6 +242,8 @@ test("5,000 rows use one pointer target, with the keyboard reaching rows a pixel
   const from = block.text.indexOf("4999");
   const last = tablePage(block, block.chart, from);
   assert.match(last.block.text, /^\| Frame \| Used \|[\s\S]*\| 4999 \| 7 \|$/);
+  assert.equal(last.source(last.block.text.indexOf("4999")), from);
+  assert.equal(last.source(2), 2, "a repeated header still points at the original header");
   const [[start, end]] = last.marks([
     [from, from + 4],
     [block.text.indexOf("| 1 |"), block.text.indexOf("| 1 |") + 1],

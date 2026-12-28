@@ -36,9 +36,10 @@ import { askPull, commitsAfter, commitsSince } from "./shared/pull-commits.js";
 import { listIn } from "./shared/focus-list.js";
 import { pullOf, reviewedAt, splitPath } from "./shared/pull-address.js";
 import { isCss } from "./shared/color-spots.js";
-import { Counted, drawPiece, pageFont, reading, titled, titleSize, topsOf } from "./shared/page.js";
+import { Counted, drawPiece, markdown, pageFont, reading, titled, titleSize, topsOf } from "./shared/page.js";
+import { readThrough } from "./shared/soft-marks.js";
 import { COVERED, PlainPairs } from "./shared/pairs.js";
-import { hash, resolvePath, sectionOf } from "./shared/markdown.js";
+import { hash, literal, resolvePath, sectionOf } from "./shared/markdown.js";
 import { imageCopier, pictureIn, waits } from "./shared/doc-images.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, day, momentTip, thousands } from "./shared/format.js";
@@ -1404,8 +1405,7 @@ export class Reader {
         .child(
           div()
             .pl(item.inset ? LIST_INSET : 0)
-            .line_through()
-            .child(item.text),
+            .child(this.oldWords(item, t)),
         );
     if (kind === "fold")
       return box()
@@ -1871,6 +1871,19 @@ export class Reader {
       .child(label);
   }
 
+  oldWords(item, t) {
+    const id = `${this.page.id}|${item.key}`,
+      words = literal(item.text).replaceAll("\n", "  \n");
+    return readThrough(
+      t,
+      id,
+      div().line_through().child(item.text),
+      markdown(id, words, [[0, words.length, lookOf(t).marks.lines["-"].over]], chooses(id, true))
+        .text_color(t.foreground)
+        .selectable(true),
+    );
+  }
+
   // Text taken out with nothing in its place: a line or two as it was, more as one line to open.
   gone(item, /** @type {Drawn} */ t, column) {
     const words = div()
@@ -1879,8 +1892,7 @@ export class Reader {
       .text_size(16)
       .line_height(1.6)
       .text_color(t.dim)
-      .line_through()
-      .child(item.text);
+      .child(this.oldWords(item, t));
     if (isShort(item)) return div().w(column).pt(3).pb(9).child(words);
     return div()
       .w(column)

@@ -948,6 +948,41 @@ test("what's copied and commented on beside old words in the card is only what's
   assert.equal(docs.copied(), 'Some "other" words that go away, all of them, to it.');
 });
 
+test("a comment on removed words keeps just that passage readable until the box closes", async () => {
+  const doc = (a, b) =>
+      `# Labels\n\nPick ${a} colors for the labels and ${b} icons for the cards.\n\n${"The board stays the same. ".repeat(15)}`,
+    { docs, draw, cx, press } = await reread("labels.md", doc("three", "seven"), doc("four", "six"));
+  docs.pane = { x: 0, y: 0 };
+  const marks = docs.motion.marks,
+    key = [...marks.wants.keys()].find((key) => key.includes("three"));
+  marks.keep(
+    key,
+    [0, 1, 1, 2, 3].map((i, n) => ({
+      ref: { i },
+      x: 0,
+      y: n * 26,
+      width: 60,
+      height: 26,
+      first: n !== 2,
+      last: n !== 1,
+    })),
+  );
+  const clear = () =>
+    findAll(draw(), (n) => n.elementId?.includes("-read-fill-")).map((n) => style(n, "opacity") === 1);
+  assert.deepEqual(clear(), [false, false, false]);
+  const [words] = findAll(draw(), (n) => n.kind === "text_view" && n.arg.text.includes("seven")),
+    start = words.arg.text.indexOf("seven");
+  words.handlers.on_selection_change(
+    { text: "seven", range: { start, end: start + 5 }, position: { x: 200, y: 300 } },
+    cx,
+  );
+  press("comment-quote");
+  assert.equal(docs.comments.input.value(), '"seven": ');
+  assert.deepEqual(clear(), [false, true, true]);
+  docs.comments.cancel(docs.doc());
+  assert.deepEqual(clear(), [false, false, false]);
+});
+
 test("what stood there before is beside what changed, and what was taken out leaves a line where it stood", async () => {
   const was = ["# Long", "Top.", "It costs $40 a month.", "We drop this one.", "The last."].join("\n\n"),
     { docs, draw, press, cx } = await reread(
@@ -4347,6 +4382,124 @@ test("a match off screen is scrolled to, and one on screen stays put", async () 
     at > top && at < top + style(anchor, "h") && top + style(anchor, "h") <= end,
     "the last match's place, not past the end",
   );
+});
+
+async function findOverComment({ width, height, title, heading, late, from = 0, source }) {
+  const { docs, draw, cx } = await open(
+    { "a.md": source ?? `# Plan\n\nFirst.\n\n## ${title}\n\nLater.\n` },
+    { ...here, width },
+  );
+  docs.show(key("a.md"), cx);
+  docs.height = height;
+  const doc = docs.doc(),
+    scroll = docs.scrolls.get(doc.key),
+    editor = 186;
+  scroll.viewport = height;
+  scroll.content = 1800;
+  const page = draw(),
+    piece = doc.blocks.findIndex((block) => block.text === title) + 1,
+    headingBox = find(page, `piece-${doc.key}|${piece}`),
+    inset = style(kids(headingBox)[0], "pt") ?? 0;
+  for (let i = 0; i <= doc.blocks.length; i++) {
+    const measured = i === 0 ? 240 : i === piece ? heading : i < piece ? 582 : 900;
+    find(page, `piece-${doc.key}|${i}`).handlers.on_size_change({ width, height: measured }, cx);
+  }
+  click(find(draw(), "comment-whole"), cx);
+  draw();
+  typeIn(docs.comments.input, "1\n2\n3\n4\n5\n6\n7\n8", cx);
+  const measure = () => find(draw(), `float-${doc.key}-in`).handlers.on_size_change({ width, height: editor }, cx);
+  if (!late) measure();
+  scroll.y = from;
+  press(draw, "ctrl-f", cx);
+  docs.comments.input.listeners.blur({}, cx);
+  typeIn(docs.search.input, "Target middle", cx);
+  if (late) {
+    const anchor = find(draw(), "scroll-anchor");
+    if (from) assert.equal(anchor, null, "the match starts clear");
+    else scroll.y = style(anchor, "top");
+    measure();
+  }
+  const tree = draw(),
+    bar = find(tree, "find-bar"),
+    above = style(bar, "top") + style(bar, "h"),
+    below = height - style(find(tree, `float-${doc.key}`), "bottom") - editor,
+    anchor = find(tree, "scroll-anchor"),
+    y = anchor ? style(anchor, "top") : scroll.y,
+    top = docs.tops(doc)[piece] - y,
+    match = docs.place(doc, docs.hits(doc)[0]) - y;
+  assert.ok(find(tree, "comment-box"));
+  docs.search.input.listeners.blur({}, cx);
+  return { above, below, top, match, y, inset };
+}
+
+test("Ctrl+F keeps the heading between Find and a whole-doc comment, or just the match if space is tight", async () => {
+  const heading = 54;
+  for (const [width, height, late, from = 0] of [
+    [760, 330],
+    [455, 270],
+    [760, 300],
+    [760, 480],
+    [760, 330, true],
+    [760, 330, true, 690],
+    [760, 480, true, 680],
+    [760, 240],
+  ]) {
+    const { above, below, top, match, y } = await findOverComment({
+      width,
+      height,
+      title: "Target middle",
+      heading,
+      late,
+      from,
+    });
+    if (below - above >= heading)
+      assert.ok(top >= above && top + heading <= below, `heading ${top}–${top + heading} outside ${above}–${below}`);
+    else if (below > above) assert.ok(match > above && match < below, `match ${match} outside ${above}–${below}`);
+    else assert.ok(match > 0 && match < below, "even with the bars overlapping, the editor leaves the match exposed");
+    if (height === 480 && from) assert.equal(y, from, "the editor still leaves the match clear");
+    if (height === 480 && !from) assert.ok(Math.abs(match - height / 2) <= 0.5, "the usual jump already fits");
+  }
+});
+
+test("Find makes room for the matched line of a wrapped heading when only one line fits", async () => {
+  const line = 27.5,
+    before = 36,
+    heading = before + 3 * line + 5;
+  const others = "A long section with more than a single line of text in the narrow reader";
+  for (const [title, row] of [
+    [`Target middle ${others}`, 0],
+    [`${others} the Target middle`, 2],
+  ]) {
+    const { top, above, below } = await findOverComment({ width: 455, height: 270, title, heading });
+    const middle = top + before + (row + 0.5) * line;
+    assert.ok(middle > above && middle < below, `line ${row + 1} at ${middle} outside ${above}–${below}`);
+  }
+});
+
+test("Find clears the editor below a wrapped question heading with extra space above it", async () => {
+  const title = "2. Target middle A long section with more than a single line of text in the narrow reader",
+    ordinary = `# Plan\n\nFirst.\n\n## ${title}\n\nLater.\n`,
+    questions = `# Plan\n\nFirst.\n\n## 1. Which way?\n\n- **a. One.** Recommended: quicker.\n- **b. Two.** Nicest.\n\n## ${title}\n\n- **a. One.** Recommended: quicker.\n- **b. Two.** Nicest.\n\nLater.\n`,
+    line = 27.5,
+    before = 36;
+  for (const [source, extra] of [
+    [ordinary, 0],
+    [questions, 12],
+  ]) {
+    const { above, below, top, inset } = await findOverComment({
+      width: 455,
+      height: 270,
+      source,
+      title,
+      heading: before + extra + 3 * line + 5,
+    });
+    assert.equal(inset, extra, "the fake host draws the expected inset above the heading");
+    const center = top + inset + before + line / 2;
+    assert.ok(
+      Math.abs(center - (above + below) / 2) <= 0.5,
+      `line center at ${center} should be centered in ${above}–${below} (inset ${inset})`,
+    );
+  }
 });
 
 test("Ctrl+F opens find, Escape closes it and gives the page the keyboard back", async () => {

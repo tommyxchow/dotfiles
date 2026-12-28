@@ -78,6 +78,7 @@ The part for me is about one screen here too, with the evidence under `## Detail
 - A quote block holds my words word for word, or the one warning a doc has, opened with a bold label. Two a doc at most.
 - Use a table for a grid of exact values: three or more facts about each row, and no cell past two sentences.
 - When the shape matters, like a trend over time or more than about six numbers to compare, put `<!-- chart: line, unit: MB -->` directly above a pipe table. Use `line`, `bar` or `stacked`. The unit is optional. Put labels in the first column and bare numbers in the rest, with an empty cell for a gap. Use the same kind and unit on consecutive tables for a shared scale. Docs can switch back to the table, and the phone PDF keeps it. Keep pictures for screens and diagrams.
+- On a line chart, add `, event: 5 = The window ended at install 5` to mark the row labeled `5`, even if its measurement is blank. Add `, limit: Swap threshold` to draw the column named `Swap threshold` as a dashed line. Repeat the limit in every row.
 - A heading covers more than a sentence or two and says what its section found. Three levels at most.
 - Link a doc, commit or page on its name, and embed a picture as `![what it shows](relative/path.png)`. Its path alone, or `![[name.png]]`, shows as raw text.
 - Docs shows these as raw text, so leave them out: `[!NOTE]` callouts, footnotes, fold-out sections, definition lists, and Mermaid.

@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadMod, style, text, theme } from "../test/fake-host.mjs";
+import { find, loadMod, style, text, theme } from "../test/fake-host.mjs";
 
 const { runsOf } = await loadMod("../shared/word-boxes.js"),
-  { codeMarks, softMark, softMarks, softly, wetOver } = await loadMod("../shared/soft-marks.js"),
+  { codeMarks, codeStrikes, softMark, softMarks, softly, wetOver } = await loadMod("../shared/soft-marks.js"),
   { dress, lookOf } = await loadMod("../shared/look.js"),
   { Motion } = await import("./motion.js");
 const t = dress(theme()),
@@ -39,6 +39,17 @@ async function found(source, from, to, box) {
   return softMarks(own, "a", source, [[from, to, fresh.fill, fresh]], style16);
 }
 const across = ({ behind: [mark] }) => [style(mark, "left"), style(mark, "w")];
+test("the two halves of a wrapped line of removed code fade together", () => {
+  const motion = new Motion(),
+    cx = { notify() {}, timer: { after: (_, run) => run(cx) } },
+    spots = [0, 0, 1].map((line, row) => ({ row, from: 0, to: 10, look: { line } })),
+    draw = () => codeStrikes(Object.assign(Object.create(t), { motion }), "code", spots, 8, t.background),
+    lines = () => draw().map((el, i) => style(find(el, `code-strike-${i}`), "opacity"));
+  find(draw()[1], "code-hit-1").handlers.on_hover(true, cx);
+  assert.deepEqual(lines(), [0, 0, 1]);
+  find(draw()[1], "code-hit-1").handlers.on_hover(false, cx);
+  assert.deepEqual(lines(), [1, 1, 1]);
+});
 test("a mark goes past its words into a space, and never over a comma or the rest of a word", async () => {
   assert.deepEqual(across(await found("The last day.", 4, 8)), [38, 64]);
   assert.deepEqual(across(await found("The last, day.", 4, 8)), [38, 62], "a comma after it");
