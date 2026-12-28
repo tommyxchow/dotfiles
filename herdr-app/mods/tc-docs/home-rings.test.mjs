@@ -4,14 +4,21 @@ import assert from "node:assert/strict";
 import { div } from "../../test/fake-modules/gpui-kit.mjs";
 import { findAll, loadMod, style } from "../../test/fake-host.mjs";
 
-const { HomeRings } = await loadMod("tc-docs/home-rings.js");
+const { HomeRings } = await loadMod("tc-docs/home-rings.js"),
+  { Motion } = await loadMod("../shared/motion.js");
+const LOST = { timer: { after() {} } }; // Whose timers never run.
 const sized = (el, height, cx) => el.handlers.on_size_change({ width: 800, height }, cx);
 
 // The page as far as the rings know it: what needs you, 300 high with three lines at its end, 32 over your requests, 200 high.
 function page({ from = 0, height = 1000, folds = 0, inRow = 0, unknown = false } = {}) {
   const due = [],
     cx = { timer: { after: (_ms, then) => due.push(then) } },
-    motion = { cx, folds: { size: folds }, rows: { views: new Map([[1, { motion: { folds: { size: inRow } } }]]) } },
+    folding = (many) => {
+      const motion = new Motion();
+      for (let i = 0; i < many; i++) motion.fold(`rows-${i}`, true, LOST);
+      return motion;
+    },
+    motion = Object.assign(folding(folds), { cx, rows: { views: new Map([[1, { motion: folding(inRow) }]]) } }),
     it = { draws: 0, from },
     rings = new HomeRings((then) => (then(), it.draws++));
   rings.at = { top: 90, gap: 32, height, from: () => it.from, parts: ["needs", "asked"] };
@@ -50,7 +57,7 @@ test("each ring is counted up from the end of its part, so a card that opens ove
 test("each row of a group has a ring of its own, under the rows over it and in its column", () => {
   const { rings, settle } = page(),
     cx = { timer: { after: () => {} } },
-    put = rings.lay("asked", { cx, folds: { size: 0 } }, -8),
+    put = rings.lay("asked", Object.assign(new Motion(), { cx }), -8),
     row = (key, under) => ({ key, mid: 28 + 14, left: 18, under }),
     ringsOf = () => rings.places().flatMap(({ part, ...ring }) => (part === "asked" ? [ring] : []));
   sized(put("group", div(), [{ key: "group", mid: 14, left: 18 }, row("a", []), row("b", ["a"])]), 128, cx);
@@ -118,6 +125,22 @@ test("while a part's rows fold, or one's height isn't known yet, its rings hold 
   assert.deepEqual(page({ unknown: true }).keys(), ["group"], "only in that part");
 });
 
+test("a fold whose last timer Herdr dropped, as it does on a busy computer, doesn't leave the rings standing", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  for (const isInRow of [false, true])
+    for (const opens of [true, false]) {
+      const { rings, keys } = page(),
+        { motion } = rings.parts.get("asked"),
+        its = isInRow ? motion.rows.views.get(1).motion : motion;
+      its.fold("rows", opens, LOST);
+      rings.look();
+      assert.deepEqual(keys(), [], "they hold still as it folds");
+      t.mock.timers.tick(5000);
+      rings.look();
+      assert.deepEqual(keys(), ["one", "many", "group"]);
+    }
+});
+
 test("it says once in which parts a ring came or went, since each shows its still mark in the ring's place", () => {
   const { it, rings } = page();
   assert.deepEqual(rings.changed(), ["needs", "asked"]);
@@ -155,7 +178,7 @@ test("a press holds the rings in their lines until what it opened is there", () 
 test("how far down the page a request it goes to is, by what's over it, or nothing while that isn't measured", () => {
   const { rings, settle, it } = page(),
     cx = { timer: { after: () => {} } },
-    put = rings.lay("asked", { cx, folds: { size: 0 } }, -8),
+    put = rings.lay("asked", Object.assign(new Motion(), { cx }), -8),
     aim = { key: "aim", isAim: true, mid: 28, under: ["over"] };
   sized(put("group", div(), [aim]), 160, cx);
   sized(put("rest", div()), 48, cx);

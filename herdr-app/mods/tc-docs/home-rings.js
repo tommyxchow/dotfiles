@@ -60,7 +60,7 @@ export class HomeRings {
   }
   // Whether rows of a part fold, also those that are views of their own.
   folds = ({ motion }) =>
-    motion.folds.size > 0 || [...(motion.rows?.views.values() ?? [])].some((row) => row.motion?.folds.size > 0);
+    motion.isFolding || [...(motion.rows?.views.values() ?? [])].some((row) => row.motion?.isFolding);
   // A press can open or fold rows, and the first of them would take a ring along until the page is drawn. So while the pointer is down each stands
   // still in its line, and turns again once what the press did is there.
   press(cx) {
