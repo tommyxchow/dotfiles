@@ -52,6 +52,12 @@ test("a loop round a sleep is a wait for as long as it took, and a sleep in a co
   ])
     assert.equal(waitOf(run, 90)?.seconds, 5, run);
   assert.equal(waitOf('out="$(until grep -q GREEN f; do sleep 5; done; cat f)"', 90).seconds, 90);
+  // With the end cut off, trying every substitution again as plain text doubled the work for each one.
+  const cut = 'sleep 5; echo "' + "$(echo ok)".repeat(26),
+    start = process.cpuUsage();
+  assert.equal(waitOf(cut, 90).seconds, 5);
+  const { user } = process.cpuUsage(start);
+  assert.ok(user < 1_000_000, `an unclosed quote took ${user / 1000}ms of CPU time`);
 });
 
 test("each look adds only what's new, over a day's end and a command still running at the last one", () => {
