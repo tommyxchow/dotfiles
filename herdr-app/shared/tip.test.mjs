@@ -18,6 +18,47 @@ const BOX = {
 const popups = (root) =>
   findAll(root, (n) => Boolean(n.tipLayer)).flatMap((n) => findAll(n.tipLayer, (at) => at.kind === "popup"));
 
+test("pointing anywhere on a picture labels the sign at its right edge, clear of the sign and the caption", async (test) => {
+  const { enlarges } = await import("./saved-picture.js");
+  const was = globalThis.window;
+  test.after(() => {
+    globalThis.window = was;
+  });
+  globalThis.window = { ...was, viewport_size: () => ({ width: 600, height: 500 }) };
+  const value = (el, key) => el.calls.find(([name]) => name === key)?.[1][0];
+  for (const small of [true, false]) {
+    for (const y of [12, 460]) {
+      const motion = new Motion(),
+        t = motion.on(theme(), null),
+        timers = [];
+      const cx = { timer: { after: (_, fn) => timers.push(fn) }, notify() {}, stop_propagation() {} };
+      let clicks = 0;
+      const draw = () => enlarges(t, "photo", div().w(370).h(120), () => clicks++, { small });
+      const bounds = { x: 220, y, width: 370, height: 120 };
+      draw().tipLayer.handlers.on_mouse_move({ bounds, position: { x: 230, y: y + 8 } }, cx);
+      while (timers.length) timers.shift()(cx);
+      const photo = draw(),
+        mark = find(photo, "photo-mark"),
+        [popup] = popups(photo);
+      assert.equal(value(popup, "anchor"), y === 12 ? "top_right" : "bottom_right");
+      assert.equal(value(popup, "left"), bounds.width - value(mark, "right"));
+      assert.equal(value(popup, "top"), value(mark, "top"));
+      assert.equal(value(popup, "h"), value(mark, "size"));
+      photo.handlers.on_click({}, cx);
+      assert.equal(clicks, 1);
+      const label = find(popup, "photo-tip-over");
+      for (const offset of [53, -20]) {
+        label.handlers["on_mouse_down left"]({ position: { x: 560, y: y + offset } }, cx);
+        label.handlers.on_click({}, cx);
+      }
+      assert.equal(clicks, 2, "only the part of the label over the picture takes its click");
+      label.handlers["on_mouse_down left"]({ position: { x: 560, y: y + 53 } }, cx);
+      find(popups(draw())[0], "photo-tip-over").handlers.on_click({}, cx);
+      assert.equal(clicks, 3, "a redraw between press and release keeps the picture press");
+    }
+  }
+});
+
 // Controls under a pointer, drawn again on every read. `pass` lets time go by.
 function view({ boxes = BOX, ...more } = {}) {
   const motion = new Motion(),

@@ -102,6 +102,7 @@ export class Tips {
     return [...this.cards].some((cards) => [...cards.rows.values()].some((row) => row.lights === id));
   }
   reset() {
+    this.picturePress = null;
     this.want = this.on = this.spot = null;
     this.warm = this.up = this.stays = false;
     this.hand.clear();
@@ -372,7 +373,7 @@ export class Tips {
   // One the pointer has left fades out where it was, by the box it had. A view says how wide its part of the window is in
   // `motion.tipsWithin`, which keeps its tooltips inside. One narrower than an open sidebar has them beside it, since its buttons
   // stand one under another and one over a button would cover the next. A card it opens over the page isn't in that strip.
-  shown(t, id, words, { below = false, cut = null, draws = null, adds = 0, aside = false }) {
+  shown(t, id, words, { below = false, cut = null, draws = null, adds = 0, aside = false, topRight = null }) {
     if (words.looks) this.steady.add(id);
     const face = faceOf(t, words, { draws, adds, aside, least: this.steady.has(id) ? LINE : 0 }),
       { wide, tall } = face,
@@ -381,11 +382,21 @@ export class Tips {
       box = last ? spot.box : (this.over.get(id) ?? (spot?.id === id ? spot.box : undefined)),
       rooms = box && this.around(id, box),
       within = t.motion.tipsWithin,
-      its = box && unzoomed(box),
+      hit = box && unzoomed(box),
+      // The whole picture hears the pointer, but only the sign in its corner is labelled.
+      its =
+        hit && topRight
+          ? {
+              x: hit.x + hit.width - topRight.inset - topRight.size,
+              y: hit.y + topRight.inset,
+              width: topRight.size,
+              height: topRight.size,
+            }
+          : hit,
       view = windowRoom(),
       // In a window with room on neither side of the list it's over it after all, or Herdr would push it onto what it's about.
       hasRoom = !its || Math.max(view.right - its.x - its.width, its.x - view.left) >= wide + GAP,
-      beside = (aside && hasRoom) || (within < OPENS_AT && !(its && its.x + its.width > within));
+      beside = !topRight && ((aside && hasRoom) || (within < OPENS_AT && !(its && its.x + its.width > within)));
     const want = beside ? "right" : below ? "below" : "above";
     // Beside one it's level with its middle.
     const side = !box
@@ -399,7 +410,12 @@ export class Tips {
         ? along(
             its,
             wide,
-            [...rooms, ...(within >= its.x + its.width ? [{ left: EDGE, right: within - EDGE }] : []), view],
+            [
+              ...(topRight ? [{ left: -Infinity, right: its.x + its.width }] : []),
+              ...rooms,
+              ...(within >= its.x + its.width ? [{ left: EDGE, right: within - EDGE }] : []),
+              view,
+            ],
             Boolean(cut) || its.width > WORDS,
           )
         : { hold: "center", x: 0 };
@@ -409,9 +425,8 @@ export class Tips {
         hold === "center"
           ? held.inset_0()
           : held
-              .top(0)
-              .bottom(0)
-              .left(Math.round(x - its.x))
+              .map((el) => (topRight ? el.top(topRight.inset).h(topRight.size) : el.top(0).bottom(0)))
+              .left(Math.round(x - hit.x))
               .w(0);
     return (
       at
@@ -422,10 +437,22 @@ export class Tips {
               : "right_center"
             : `${side === "above" ? "bottom" : "top"}_${hold}`,
         )
-        // It takes the clicks of what it covers, so it goes as soon as the pointer leaves for it.
+        // A popup takes the clicks of what it covers, even when that's the picture itself.
         .content(
           div()
             .id(`${id}-tip-over`)
+            .when(topRight && !last, (el) => {
+              return el
+                .cursor_pointer()
+                .on_mouse_down("left", ({ position }) => {
+                  this.picturePress = box && holds(box, position) ? id : null;
+                })
+                .on_click((e, cx) => {
+                  if (this.picturePress !== id) return;
+                  this.picturePress = null;
+                  topRight.open(e, cx);
+                });
+            })
             .on_mouse_move(({ position }, cx) => {
               if (this.on === id && (!box || !position || !holds(box, position))) this.hide(cx);
             })
@@ -452,6 +479,7 @@ const holds = (box, { x, y }) => x >= box.x && x <= box.x + box.width && y >= bo
 /**
  * @typedef {object} TipHow
  * @property {boolean} [below]
+ * @property {{inset: number, size: number, open: Function}} [topRight]
  * @property {boolean} [aside]
  * @property {string} [within]
  * @property {number} [cut]
@@ -460,12 +488,12 @@ const holds = (box, { x, y }) => x >= box.x && x <= box.x + box.width && y >= bo
  * @property {number | ((words: string) => number)} [adds]
  */
 export const tipOn =
-  (t, id, words, /** @type {TipHow} */ { below, aside, within, cut, px, draws, adds } = {}) =>
+  (t, id, words, /** @type {TipHow} */ { within, cut, ...side } = {}) =>
   (el) =>
     !words || (within && t.motion instanceof Motion && !t.motion.has(within) && !t.motion.tips?.lives(id, within))
       ? el
       : t.motion instanceof Motion
-        ? el.child((t.motion.tips ??= new Tips()).layer(t, id, words, { below, aside, cut, px, draws, adds }))
+        ? el.child((t.motion.tips ??= new Tips()).layer(t, id, words, { ...side, cut }))
         : cut
           ? el
           : el.tooltip(saysOf(words));

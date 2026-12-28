@@ -6,7 +6,7 @@ import { h_flex } from "gpui-base";
 import { showFile } from "./ask-picture.js";
 import { iconButton } from "./buttons.js";
 import { pictureKind } from "./doc-images.js";
-import { ICON, isDark, lookOf, nested, raised } from "./look.js";
+import { ICON, ROW, isDark, lookOf, nested, raised } from "./look.js";
 import { shy } from "./motion.js";
 import { drawnFrom, inTheme, savedIn } from "./spot.js";
 import { tipOn } from "./tip.js";
@@ -73,28 +73,30 @@ export function opens(t, id, saved, el, before = (_cx) => {}, look = {}) {
     look,
   );
 }
-// How far in from the picture's edges its sign is on a small one.
-const SMALL_IN = 4;
-// The same for one that `press(cx)` opens another way. A `small` one has only the sign in its corner, where a button would cover
-// most of it.
+const smallMark = { inset: 4, size: ICON + 8 },
+  largeMark = { inset: 6, size: ROW + 2 };
+// The picture and the part of its label over it take the same press.
 export function enlarges(t, id, el, press, { small = false } = {}) {
+  const open = (_e, cx) => {
+    cx.stop_propagation();
+    press(cx);
+  };
   return div()
     .id(id)
     .relative()
     .flex_none()
     .cursor_pointer()
     .on_hover(t.motion?.hovering?.(id) ?? (() => {}))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      press(cx);
-    })
+    .on_click(open)
     .child(el)
-    .when(small, tipOn(t, id, "Enlarge"))
+    .accessibility_label("Enlarge")
+    .map(tipOn(t, id, "Enlarge", { topRight: { ...(small ? smallMark : largeMark), open }, below: true }))
     .child(enlargeSign(t, id, small));
 }
 // That sign alone, over what has it in a `relative` box that says it's pointed at by `id`. `press(cx)` is for one that does something by itself.
-export function enlargeSign(t, id, small = false, press = (_cx) => {}) {
+export function enlargeSign(t, id, small = false, press = null) {
   const { corner, rim } = lookOf(t),
+    { inset, size } = small ? smallMark : largeMark,
     sign = "mods/tc-docs/maximize-2.svg";
   return shy(
     t,
@@ -102,18 +104,19 @@ export function enlargeSign(t, id, small = false, press = (_cx) => {}) {
     h_flex()
       .id(`${id}-mark`)
       .absolute()
-      .top(small ? SMALL_IN : 6)
-      .right(small ? SMALL_IN : 6)
-      .rounded(small ? nested(corner, SMALL_IN) : corner)
+      .top(inset)
+      .right(inset)
+      .size(size)
+      .justify_center()
+      .rounded(small ? nested(corner, inset) : corner)
       .border_1()
       .border_color(rim)
       .bg(t.popover)
       .map(raised.tip)
-      .when(small, (el) => el.size(ICON + 8).justify_center())
       .child(
-        small
-          ? svg(sign).size(ICON).text_color(t.foreground)
-          : iconButton(`enlarge-${id}`, sign, true, t, press, "Enlarge", corner - 1),
+        press
+          ? iconButton(`enlarge-${id}`, sign, true, t, press, "Enlarge", corner - 1)
+          : svg(sign).size(ICON).text_color(t.foreground),
       ),
   );
 }
