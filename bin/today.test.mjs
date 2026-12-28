@@ -16,7 +16,7 @@ import {
   writeDay,
   wroteIn,
 } from "./today.mjs";
-import { withFront } from "../herdr-app/shared/today-front.js";
+import { AWAY, awayEdition, linesUnder, withFront } from "../herdr-app/shared/today-front.js";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
 const at = (day, hour, minute = 0, month = 11) => new Date(2026, month, day, hour, minute).getTime();
@@ -46,7 +46,7 @@ test("a While you were away part leads the day through rewrites, until cleared",
   assert.equal(withWords(next, away), page);
 });
 
-test("a tip and what happened while you were away are there in the morning, and gone the day after", () => {
+test("only unread overnight news stays beyond the morning it was written for", () => {
   const night = at(26, 2), // Still the 25th's page.
     gave = "## While you were away\n\n- Tax is ready.\n\n## For you\n\n- End it with “right?”.\n",
     old = withWords(withWords(filled("", NOTHING, NOON), WORDS), gave),
@@ -60,12 +60,52 @@ test("a tip and what happened while you were away are there in the morning, and 
   const both = ["While you were away", "For you"];
   assert.deepEqual(next(was, at(26, 5, 1)), both);
   assert.deepEqual(next(was, at(26, 9)), both);
-  assert.deepEqual(next(was, at(27, 5, 1)), [], "the day after it's over");
+  assert.deepEqual(next(was, at(27, 5, 1)), [both[0]], "the tip expires, the unread news stays");
   const late = withFront(old, { stories: [], went: [], wrote: wroteIn(old, "", at(25, 23, 2)) });
   assert.deepEqual(next(late, at(26, 5, 5)), both, "whatever is logged after it, since that can be late");
   const noon = withFront(old, { stories: [], went: [], wrote: wroteIn(old, "", NOON) });
   assert.deepEqual(next(noon, at(26, 5, 1)), [], "nor is what was written for the day itself");
   assert.doesNotMatch(keepNight(filled("", NOTHING, at(26, 6)), was, { now: at(26, 6), saved: night }), /tax rules/);
+});
+
+// As in activity today: each write, even just a change of date, starts from the saved page.
+function rewrite(was, now, words = null) {
+  const page = filled(was, NOTHING, now),
+    next = keepNight(words ? withWords(page, words) : page, was, { now, saved: now, words });
+  return withFront(next, { stories: [], went: [], wrote: wroteIn(next, was, now) });
+}
+
+for (const prior of [false, true]) {
+  test(`the 8am list replaces 2am and 6am${prior ? " but keeps the earlier unread night once" : ""}`, () => {
+    const news = (words) => `## ${AWAY}\n\n- ${words}`,
+      earlier = prior ? rewrite("", at(25, 2), news("Older.\n- Shared.")) : "",
+      two = rewrite(earlier, at(26, 2), news("First draft.")),
+      six = rewrite(two, at(26, 6), news("Second draft.\n- Shared.")),
+      eight = rewrite(rewrite(six, at(26, 7)), at(26, 8), news("Ready.\n- Try it.")),
+      expected = ["Ready.", "Try it.", ...(prior ? ["Older.", "Shared."] : [])];
+    for (const page of [eight, rewrite(eight, at(27, 8))])
+      assert.deepEqual(
+        linesUnder(page, AWAY).map(({ says }) => says),
+        expected,
+      );
+  });
+}
+
+test("a new night starts at 5pm, even before the page changes date", () => {
+  const news = (day, hour, minute, item, was = "") => rewrite(was, at(day, hour, minute), `## ${AWAY}\n\n- ${item}`),
+    morning = news(25, 2, 0, "Morning."),
+    afternoon = news(25, 16, 59, "Earlier.", morning),
+    evening = news(25, 17, 0, "Tonight.", afternoon),
+    other = rewrite(evening, at(25, 18), "## For you\n\n- A tip."),
+    latest = news(26, 8, 0, "Newest.", other);
+  assert.deepEqual(
+    linesUnder(other, AWAY).map(({ says }) => says),
+    ["Tonight.", "Earlier."],
+  );
+  assert.deepEqual(
+    linesUnder(latest, AWAY).map(({ says }) => says),
+    ["Newest.", "Earlier."],
+  );
 });
 
 // Words are lost in orders nobody thinks of, so this makes up a few hundred of them.
@@ -91,6 +131,28 @@ test("no words of HQ's are lost, whatever they quote and whenever they were writ
     let page = withWords(filled("", NOTHING, wrote), gave);
     assert.deepEqual(kept(page), [], `written: ${say}\n${gave}`);
     page = withFront(page, { stories: [], went: [], wrote: wroteIn(page, "", wrote) });
+    if (i % 3 === 0) {
+      const updated = part(AWAY),
+        next = rewrite(page, at(26, 6), updated),
+        later = rewrite(next, at(27, 8));
+      assert.deepEqual(later.match(/w\d+/g), updated.match(/w\d+/g), `rewritten: ${say}`);
+    }
+    let last = page;
+    const is = awayEdition(linesUnder(page, AWAY));
+    for (let day = 26; day <= 29; day++) {
+      const now = at(day, 5 + roll(12)),
+        fresh = filled("", NOTHING, now),
+        next = keepNight(fresh, last, { now, saved: wrote, opened: { is, at: wrote - 1 } }),
+        read = keepNight(fresh, last, { now, saved: wrote, opened: { is, at: Math.max(wrote, now - 3600000) } });
+      assert.ok(!headings(read).includes(AWAY), `read before day ${day}: ${say}`);
+      assert.deepEqual(
+        next.match(/w\d+/g),
+        day === 26 ? words : gave.split("## For you")[0].match(/w\d+/g),
+        `day ${day}: ${say}`,
+      );
+      assert.equal(keepNight(next, last, { now, saved: wrote }), next, `a second pass: ${say}`);
+      last = withFront(next, { stories: [], went: [], wrote: wroteIn(next, last, now, wrote) });
+    }
     if (roll(2)) page = page.replace(/\} -->\n$/, ""); // Cut off, with nothing in it that says when they were written.
     else {
       const next = keepNight(filled("", NOTHING, began + 60_000), page, { now: began + 60_000, saved: wrote });

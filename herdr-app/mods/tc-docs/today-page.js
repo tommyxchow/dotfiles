@@ -1,13 +1,14 @@
 // What Docs does for the one doc called Today (bin/today.mjs): it asks for it to be written again once something it's made of changed, knows
 // what of it you've seen, and opens the days before it. No clock runs for any: a page on screen looks once a second already.
 
-import { exec, home, shared } from "herdr";
+import { exec, home } from "herdr";
+import { setShared, shared } from "./shared/one-read.js";
 import { openDoc } from "./shared/docs-open.js";
 import { DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
 import { slash } from "./shared/doc-paths.js";
 import { dayOf } from "./shared/activity.js";
 import { hash } from "./shared/markdown.js";
-import { AWAY, STARTS, linesUnder } from "./shared/today-front.js";
+import { AWAY, OPENED_AWAY, STARTS, awayEdition, linesUnder } from "./shared/today-front.js";
 
 const LIMIT_MS = 20_000;
 const DAY_STARTS = STARTS * 3_600_000;
@@ -57,7 +58,8 @@ export class TodayPage {
       this.last = {
         hash: doc.hash,
         day: hash(doc.title),
-        away: lines.length ? hash(JSON.stringify(lines)) : "",
+        away: awayEdition(lines),
+        wrote: doc.front?.wrote?.[AWAY] ?? 0,
         preview: lines[0]?.says,
       };
     }
@@ -71,23 +73,30 @@ export class TodayPage {
   }
   // Only what was actually drawn, with someone there. The front page can be holding back newer words. Says whether that's news.
   seen(doc) {
-    const { day, away } = this.edition(doc),
+    const { day, away, wrote } = this.edition(doc),
       now = `${day}/${away}`;
     if (this.drawn?.is !== now) this.drawn = { is: now, at: Date.now() };
     if (!this.isHere(this.drawn)) return false;
-    if (away && this.openedAt(away) === null) localStorage.setItem(OPENED, `${away}/${Date.now()}`);
+    if (away) {
+      const last = shared(OPENED_AWAY);
+      if (last?.is !== away || last.at < wrote)
+        setShared(OPENED_AWAY, { is: away, at: this.openedAt(away, wrote) ?? Date.now() });
+    }
     if (localStorage.getItem(SEEN) === now) return false;
     localStorage.setItem(SEEN, now);
     return true;
   }
-  openedAt(away) {
+  openedAt(away, wrote) {
+    const last = shared(OPENED_AWAY);
+    if (last) return last.is === away && last.at >= wrote ? last.at : null;
+    // Older pages kept the time only here, where the writer can't read it.
     const [of, at] = (localStorage.getItem(OPENED) ?? "").split("/");
-    return of === away ? Number(at) : null;
+    return of === away && Number(at) >= wrote ? Number(at) : null;
   }
   // Where "While you were away" goes: it "leads" until you've read it, then it's a "part" lower down, and "gone" once that day is over too.
   away(doc) {
-    const { away } = this.edition(doc),
-      opened = away ? this.openedAt(away) : null;
+    const { away, wrote } = this.edition(doc),
+      opened = away ? this.openedAt(away, wrote) : null;
     if (!away) return "gone";
     if (opened === null || Date.now() - opened < LEADS_MS) return "leads";
     return opened - DAY_STARTS >= new Date(Date.now() - DAY_STARTS).setHours(0, 0, 0, 0) ? "part" : "gone";

@@ -5,6 +5,7 @@ import { host, loadMod, nested, find, findAll, style, text, theme } from "../../
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { openDocs } from "../../test/open-docs.mjs";
 import { withFront } from "../../shared/today-front.js";
+import { filled, keepNight } from "../../../bin/today.mjs";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const HOME = "/fake/home",
@@ -634,9 +635,22 @@ test("nothing is seen, or read, in front of an empty chair", async () => {
     p.draw();
     assert.ok(p.rows().includes("back-end"), "so in the morning it still leads");
     assert.ok(dot());
+    const tomorrow = new Date(2026, 11, 27, 8).getTime(),
+      saved = at(4)(),
+      next = (body) =>
+        keepNight(filled("", { waits: [], working: [], live: [] }, tomorrow), body, {
+          now: tomorrow,
+          saved,
+          opened: host.state.shared["tc.docs.away"],
+        });
+    p.docs.dayLine();
+    const news = p.docs.doc().body;
+    assert.match(next(news), /The refunds go out/, "neither Home nor a window left open reads the news");
     p.docs.todayPage.someone();
     p.docs.keepFront(p.cx);
     assert.ok(!dot(), "and it's seen once you're there");
+    assert.doesNotMatch(next(news), /The refunds go out/, "it won't return tomorrow");
+    assert.match(next(news.replace("refunds", "receipts")), /The receipts go out/, "only the words you saw count");
     // You leave, and a minute later there's more.
     const { parseDoc } = await loadMod("tc-docs/docs.js");
     Date.now = at(10);
@@ -669,6 +683,14 @@ test("the first line of what happened while you were away leads to its doc, and 
   assert.doesNotMatch(p.words(), new RegExp(story.title), "a link to a part of a doc is one to that doc");
   await p.click("front-headline");
   assert.equal(p.docs.active, "~/docs/nav/plan.md");
+});
+
+test("the hidden front page can't close a quoted start of a comment and hide the news after it", async () => {
+  const p = await openFront(
+    FRONT,
+    `${paper}\n## While you were away\n\n- A line starts here.\n  <!-- today {example\n- This still shows.\n`,
+  );
+  assert.match(p.words(), /This still shows/);
 });
 
 test("the picture of what happened while you were away gets its cut at the top too", async () => {

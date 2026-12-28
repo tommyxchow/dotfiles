@@ -12,9 +12,20 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { dayOf } from "../herdr-app/shared/activity.js";
-import { imagesIn, literal, plain } from "../herdr-app/shared/markdown.js";
+import { imagesIn, literal, plain, withoutComments } from "../herdr-app/shared/markdown.js";
 import { headlineOf } from "../herdr-app/shared/stories.js";
-import { AWAY, STARTS, TIP, TOLD, frontIn, withFront, withoutFront } from "../herdr-app/shared/today-front.js";
+import {
+  AWAY,
+  STARTS,
+  TIP,
+  TOLD,
+  awayEdition,
+  blankFront,
+  frontIn,
+  linesUnder,
+  withFront,
+  withoutFront,
+} from "../herdr-app/shared/today-front.js";
 import { cut } from "../herdr-app/mods/tc-side/summary.mjs";
 
 export const PAGE = "today/plan.md"; // In ~/docs.
@@ -276,25 +287,86 @@ function withParts(text, parts, lead = "") {
 const NIGHTLY = [AWAY, TIP],
   EVENING = 12 * HOUR;
 const bodyIn = (text, name) => split(text).parts.find((part) => sameName(part.name, name))?.body ?? "";
-// When each of those two was written, by its name, as the page keeps it: `now` for one whose words are other ones than in the page as it `was`.
-export function wroteIn(text, was, now, saved = now) {
+// The writer sees the whole file. Match the lines Docs showed, without its hidden comments.
+function unreadNight(was, news, now, opened) {
+  if (!news || news >= dayFrom(now) || news < dayFrom(news) + EVENING) return false;
+  if (!(opened?.at >= news && opened.at <= now)) return true;
+  const body = withoutComments(linesOfFile(blankFront(was))).join("\n");
+  return opened.is !== awayEdition(linesUnder(body, AWAY));
+}
+// HQ rewrites one list from 5pm through the following day, across the page change at 5am.
+function evening(now) {
+  const start = new Date(now);
+  if (start.getHours() < 17) start.setDate(start.getDate() - 1);
+  return start.setHours(17, 0, 0, 0);
+}
+// Only earlier nights survive a rewrite. An item repeated in tonight's list still belongs to its earlier night too.
+function olderItems(body, when, older, since) {
+  if (when >= since) return [];
+  const all = items(body);
+  if (older?.since !== since || !Array.isArray(older.indices)) return all;
+  return older.indices.map((i) => all[i]).filter(Boolean);
+}
+// A round of news dates from its first unread night, even when HQ adds to it at noon.
+export function wroteIn(text, was, now, saved = now, opened = null) {
   const had = frontIn(was)?.wrote ?? {},
     wrote = {};
   for (const name of NIGHTLY) {
     const body = bodyIn(text, name);
-    if (body) wrote[name] = body === bodyIn(was, name) ? (had[name] ?? saved) : now;
+    if (!body) continue;
+    const earlier = bodyIn(was, name),
+      when = had[name] ?? saved,
+      kept = body === earlier || (name === AWAY && earlier && unreadNight(was, when, now, opened));
+    wrote[name] = kept ? when : now;
+    if (name !== AWAY || !kept) continue;
+    if (body === earlier) {
+      if (had.older) wrote.older = had.older;
+    } else {
+      // Store positions, never another copy of the words in the file.
+      const since = evening(now),
+        old = olderItems(earlier, when, had.older, since);
+      if (old.length) {
+        const positions = new Map(items(body).map((item, i) => [item, i]));
+        wrote.older = { since, indices: old.map((item) => positions.get(item)) };
+      }
+    }
   }
   return wrote;
 }
-// The new day's `page` with what was written for its morning in the page of the day before: a tip from that evening or night, and what
-// happened while you were away. Herdr leaves that out once you opened it the day before, so nothing here guesses whether you did: what the log
-// has can be written down later than you were there. What the new page already has stays.
-export function keepNight(page, was, { now, saved }) {
+// Keep whole items, including wrapped lines and code, when a later night has news of its own.
+function items(body) {
+  const lines = body.split("\n"),
+    { inside } = fencesIn(lines),
+    parts = [];
+  for (const [i, line] of lines.entries()) {
+    const paragraph = line.trim() && !lines[i - 1]?.trim() && !imagesIn(line).length;
+    if (!i || (!inside.has(i) && (ITEM.test(line) || paragraph))) parts.push([]);
+    parts.at(-1).push(line);
+  }
+  return parts.map((part) => part.join("\n").trim());
+}
+// The tip lasts one morning. Only the page itself can say the overnight news was read.
+export function keepNight(page, was, { now, saved, opened = null, words = null }) {
   const began = dayFrom(now),
-    wrote = wroteIn(was, was, saved, saved);
-  const parts = NIGHTLY.filter(
-    (name) => wrote[name] && !bodyIn(page, name) && wrote[name] >= began - EVENING && wrote[name] <= now,
-  ).map((name) => ({ name, body: bodyIn(was, name) }));
+    given = words ? split(words).parts : [],
+    cleared = (name) => given.some((part) => sameName(part.name, name) && !part.body),
+    wrote = wroteIn(was, was, saved, saved),
+    tip = wrote[TIP],
+    news = wrote[AWAY],
+    parts = [];
+  if (tip >= began - EVENING && tip < began && !bodyIn(page, TIP) && !cleared(TIP))
+    parts.push({ name: TIP, body: bodyIn(was, TIP) });
+  if (unreadNight(was, news, now, opened) && !cleared(AWAY)) {
+    const earlier = bodyIn(was, AWAY),
+      latest = given.find((part) => sameName(part.name, AWAY))?.body;
+    let body = earlier;
+    if (latest) {
+      const told = new Set(items(latest)),
+        old = olderItems(earlier, news, wrote.older, evening(now));
+      body = [latest, ...old.filter((item) => !told.has(item))].join("\n\n");
+    }
+    parts.push({ name: AWAY, body });
+  }
   return parts.length ? withParts(page, parts) : page;
 }
 // What of them is the day in a few words, for the top of Activity: { now, next }, each one line, or null while nobody has written it.

@@ -86,6 +86,7 @@ declare module "herdr" {
     "tc.changed.seen": (string | { key: string; until: number })[];
     "tc.side.holding": string;
     "tc.reads.waved": { path: string; at: number };
+    "tc.docs.away": { is: string; at: number };
     "tc.docs.here": { path: string; title: string; section: string | null; at: string };
     "tc.docs.font": { font?: string; serif?: string };
     "tc.docs.list": DocSaid[];

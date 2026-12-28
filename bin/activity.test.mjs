@@ -38,7 +38,7 @@ import {
   summariesOf,
 } from "../herdr-app/shared/activity.js";
 import { clock } from "../herdr-app/shared/format.js";
-import { frontIn, withoutFront } from "../herdr-app/shared/today-front.js";
+import { AWAY, awayEdition, frontIn, linesUnder, withoutFront } from "../herdr-app/shared/today-front.js";
 import { nodeAs } from "../herdr-app/test/node-as.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
@@ -4278,7 +4278,55 @@ test("what HQ and the retro write at night is on the morning's page, with when y
     assert.deepEqual([away.to, away.pictures], [null, { 0: { src: "../menu/a.png", size: [1600, 900] } }]);
     went(21, 8);
     cli(["today"], { home });
-    assert.doesNotMatch(todayIn(home), /away|For you/);
+    assert.match(todayIn(home), /While you were away/);
+    assert.doesNotMatch(todayIn(home), /For you/);
+    went(22, 2);
+    const more = "## While you were away\n\n- The receipts are ready.\n- Nobody tried a Mac.\n";
+    cli(["today", "-"], { home, input: "## While you were away\n\n- First draft.\n" });
+    went(22, 6);
+    cli(["today", "-"], { home, input: "## While you were away\n\n- Second draft.\n" });
+    went(22, 8);
+    cli(["today", "-"], { home, input: more });
+    went(24, 8);
+    cli(["today"], { home });
+    assert.doesNotMatch(todayIn(home), /draft\./);
+    assert.deepEqual(todayIn(home).match(/While you were away|receipts|The menu|Nobody tried a Mac/g), [
+      "While you were away",
+      "receipts",
+      "Nobody tried a Mac",
+      "The menu",
+    ]);
+    went(24, 10);
+    cli(["today", "-"], { home, input: "## While you were away\n\n- The last one is ready too.\n" });
+    // HQ can send the whole list back with one more item, too.
+    const again = todayIn(home).split("## Being worked on")[0].split("## While you were away")[1];
+    cli(["today", "-"], { home, input: `## While you were away\n\n- The total is right.${again}` });
+    went(25, 8);
+    cli(["today"], { home });
+    const seen = linesUnder(pageIn(home), AWAY);
+    assert.deepEqual(
+      seen.map(({ says }) => says),
+      [
+        "The total is right.",
+        "The last one is ready too.",
+        "The receipts are ready.",
+        "Nobody tried a Mac.",
+        "The menu stays put.",
+      ],
+    );
+    const shared = join(home, ".config/herdr-app/shared.json");
+    mkdirSync(dirname(shared), { recursive: true });
+    writeFileSync(shared, JSON.stringify({ "tc.docs.away": { is: awayEdition(seen), at: at(25, 9) } }));
+    went(26, 8);
+    cli(["today"], { home });
+    assert.doesNotMatch(todayIn(home), /While you were away/);
+    went(27, 2);
+    cli(["today", "-"], { home, input });
+    went(27, 8);
+    cli(["today"], { home });
+    assert.match(todayIn(home), /While you were away/);
+    cli(["today", "-"], { home, input: "## While you were away\n\n## For you\n" });
+    assert.doesNotMatch(todayIn(home), /While you were away|For you/, "HQ can still clear an outdated note");
   } finally {
     ahead = noon;
   }
