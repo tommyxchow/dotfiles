@@ -235,20 +235,14 @@ test("a folder with a day's name is no day, and a log that can't be read says so
 function inHerdr(terminal, others = []) {
   const home = temp(),
     bin = join(home, "bin"),
-    answer = JSON.stringify(terminal),
-    list = others.length ? { terminals: [terminal, ...others] } : terminal;
+    answer = JSON.stringify(terminal);
   mkdirSync(bin);
   nodeAs(join(bin, "hc"));
-  writeFileSync(
-    join(home, "ls"),
-    `const list = ${JSON.stringify(list)};
-    if (list.terminals) list.terminals = list.terminals.filter(t => process.argv[2] !== "--label" ||
-      process.argv[3] === "tc.agent=" + t.labels?.["tc.agent"]).map(({labels, ...row}) => row);
-    console.log(JSON.stringify(list))`,
-  );
+  const list = others.length ? { terminals: [terminal, ...others] } : terminal;
+  writeFileSync(join(home, "ls"), `console.log(JSON.stringify(${JSON.stringify(list)}))`);
   writeFileSync(
     join(home, "get"),
-    `console.log(JSON.stringify(${JSON.stringify(others)}.find(t => t.address === process.argv[2]) ?? ${answer}))`,
+    `console.log(JSON.stringify(process.argv[2] === "t1" ? ${answer} : ${JSON.stringify(others)}.find(t => t.address === process.argv[2]) ?? null))`,
   );
   return { home, env: { HC_TERMINAL_ID: "t1", PATH: `${bin}${delimiter}${process.env.PATH}` } };
 }
@@ -1872,35 +1866,51 @@ test("a typed answer uses the chat that submitted it, and a marked one the sessi
   );
 });
 
-test("a worker's name with no unique session never takes HQ's id", () => {
+test("HQ's own unmarked board questions keep its chat for typed and marked answers", () => {
   const where = asked([], {
-    board: "## Needs you\n\n- 30. nav: menu look (a, pick: one / b: two)\n",
-    me: { address: "t4", labels: { "tc.agent": "hq", "tc.session": "boss" } },
-    others: ["nav", "NAV"].map((name, i) => ({
-      name,
-      address: `t${8 + i}`,
-      status: "working",
-      labels: { "tc.session": name },
-    })),
+    board: "## Needs you\n- 30. hq: menu look (a, pick: one / b: two)\n- 31. hq: font (a, pick: one / b: two)\n",
+    me: { address: "t4", labels: { "tc.agent": "hq", "tc.session": "current" } },
   });
-  type(where, "30b", { session_id: "boss" });
+  type(where, "30b", { session_id: "typed" });
+  assert.equal(cli(["answer", "31a"], where).status, 0);
   assert.deepEqual(
     answersOf(where).map((a) => a.asker),
-    [undefined],
+    ["typed", "current"],
+  );
+});
+
+test("a board answer can't give a closed worker's question to the only nav left", () => {
+  const where = asked([], {
+    board:
+      "## Needs you\n- 30. nav: menu look (a, pick: one / b: two)\n- 31. nav (t2cv): font (a, pick: one / b: two)\n",
+    me: { address: "t4", labels: { "tc.agent": "hq", "tc.session": "boss" } },
+    others: [{ name: "nav", address: "t8", status: "working", labels: { "tc.session": "new" } }],
+  });
+  type(where, "30b 31a", { session_id: "boss" });
+  assert.deepEqual(
+    answersOf(where).map((a) => [a.who, a.asker]),
+    [
+      ["nav", undefined],
+      ["nav", undefined],
+    ],
   );
 });
 
 test("a worker HQ picked up has its name only as a label, which can outlive the session", () => {
   const where = asked([], {
-    board: "## Needs you\n\n- 30. nav: menu look (a, pick: one / b: two)\n",
+    board:
+      "## Needs you\n- 30. nav (t9): menu look (a, pick: one / b: two)\n- 31. nav (t8): font (a, pick: one / b: two)\n",
     me: { address: "t4", labels: { "tc.agent": "hq", "tc.session": "boss" } },
     others: [
       { address: "t8", status: null, labels: { "tc.agent": "nav", "tc.session": "gone" } },
       { address: "t9", status: "idle", labels: { "tc.agent": "nav", "tc.session": "worker" } },
     ],
   });
-  assert.equal(cli(["answer", "30a"], where).status, 0);
-  assert.equal(answersOf(where)[0].asker, "worker");
+  assert.equal(cli(["answer", "30a", "31b"], where).status, 0);
+  assert.deepEqual(
+    answersOf(where).map((a) => a.asker),
+    ["worker", undefined],
+  );
 });
 
 test("a pick typed to the session that asked is written down once, with its question", () => {
@@ -1988,7 +1998,7 @@ test("what the transcript says no person typed answers nothing, and what one typ
 
 test("HQ hears an answer to any agent's question and to its board's, and a plain message writes nothing", () => {
   const where = asked([questionAt("/d/a.md", "20")], {
-    board: "## Needs you\n\n- 30. nav: menu look (a, pick: one / b: two)\n",
+    board: "## Needs you\n\n- 30. nav (t7): menu look (a, pick: one / b: two)\n",
     me: { address: "t4", labels: { "tc.agent": "hq", "tc.session": "boss" } },
     others: [{ address: "t7", name: "nav", status: "idle", labels: { "tc.session": "worker" } }],
   });

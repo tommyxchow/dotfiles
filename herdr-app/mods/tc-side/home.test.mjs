@@ -3020,13 +3020,20 @@ test("one set aside stays so as HQ takes up its doc's question, and as HQ closes
   );
 });
 
-test("a Home answer delivered to HQ records only an unambiguous worker's session", async () => {
+test("Home keeps HQ's own answers and follows worker terminals even after a name is reused", async () => {
   const answers = [],
-    nav = worker("nav", { labels: { "tc.session": "first" } });
-  for (const workers of [[nav], [nav, worker("NAV", { labels: { "tc.session": "second" } })]]) {
+    nav = worker("nav", { address: "t2cv", labels: { "tc.session": "first" } }),
+    next = worker("nav", { address: "t3", labels: { "tc.session": "second" } });
+  for (const [who, workers] of [
+    ["hq", []],
+    ["nav", [next]],
+    ["nav (t2cv)", [next]],
+    ["nav (t2cv)", [nav, next]],
+  ]) {
+    const before = answers.length;
     const { tick, later } = await requested([], {
-      workers,
-      board: "## Needs you\n- **5.** nav: push it? a (pick) yes, it's green / b no.\n",
+      terminals: [{ ...hq, labels: { ...hq.labels, "tc.session": "boss" } }, ...workers],
+      board: `## Needs you\n- **5.** ${who}: push it? a (pick) yes, it's green / b no.\n`,
       hc: async () => ({ code: 0, stdout: "", stderr: "" }),
     });
     const exec = host.state.exec;
@@ -3040,11 +3047,16 @@ test("a Home answer delivered to HQ records only an unambiguous worker's session
     tell(HOME_ANSWERS, [{ id, letter: "a", name: answer.options[0].name, note: "", send: true, at: Date.now() }]);
     tick();
     later();
-    await until(() => answers.length === workers.length);
+    await until(() => answers.length > before);
   }
   assert.deepEqual(
-    answers.map((a) => a.asker),
-    ["first", undefined],
+    answers.map((a) => [a.who, a.asker, a.to]),
+    [
+      ["hq", "boss", "hq"],
+      ["nav", undefined, undefined],
+      ["nav", undefined, undefined],
+      ["nav", "first", "hq"],
+    ],
   );
 });
 

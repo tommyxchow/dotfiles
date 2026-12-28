@@ -4505,6 +4505,7 @@ test("sent answers go in the activity log as one decision, and answers that didn
     };
   const { row, cx } = await answerHQ({
     exec,
+    files: { [BOARD]: board.replace("nav-menu:", "nav-menu (t2):"), [PICKS]: "# Picks" },
     terminals: [
       { ...hq, labels: { ...hq.labels, "tc.session": "boss" } },
       { address: "t2", name: "nav-menu", state: "live", program: claude, labels: { "tc.session": "worker" } },

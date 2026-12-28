@@ -1414,6 +1414,7 @@ export function openQuestions(shared, board, home = os.homedir()) {
         path: q.doc,
         to: null,
         who: q.who,
+        terminal: q.terminal,
         board: true,
         kept: inDocs(q)?.kept ?? own.find((one) => one.asked?.id === q.number),
       })),
@@ -1469,15 +1470,12 @@ function unsaid(found, now, typedAt = now, marked = false) {
   return found.filter((one) => !same(one));
 }
 const saidIn = (fresh) => Object.fromEntries(fresh.map(({ ask, pick, note }) => [ask.key, { pick, note }]));
-function askerOf({ to, board, who }, me, session) {
-  if (board && who) {
-    const named = hcSays("ls")?.terminals?.filter((k) => k.name?.toLowerCase() === who.toLowerCase()),
-      picked = hcSays("ls", "--label", `tc.agent=${who}`)?.terminals?.filter((k) => !k.name),
-      live = named && picked && [...named, ...picked].filter((k) => k.status);
-    if (live?.length === 1) to = live[0].address;
-  }
-  if (!to) return;
-  return to === me.address ? session || me.labels?.["tc.session"] : hcSays("get", to)?.labels?.["tc.session"];
+function askerOf({ to, board, terminal, who }, me, session) {
+  const address = board ? (terminal ?? (who === "hq" ? me.address : null)) : to;
+  if (!address) return;
+  if (address === me.address) return session || me.labels?.["tc.session"];
+  const worker = hcSays("get", address);
+  return worker?.status && worker.address === address ? worker.labels?.["tc.session"] : undefined;
 }
 const asAnswers = (fresh, me, { typedAt, marked, session } = {}) =>
   recorded(

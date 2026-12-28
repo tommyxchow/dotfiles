@@ -16,11 +16,14 @@ export async function logDecision(asks, answers, { by = "", to = null, path = nu
     file = `${home().replace(/\\/g, "/")}/.local/bin/activity`,
     live = terminals().filter(isAgent),
     sent = recorded(asks, answers, { to, path });
-  for (const answer of sent) {
-    const who = answer.who || by,
-      named = live.filter((k) => !who || nameOf(k)?.toLowerCase() === who.toLowerCase()),
-      own = named.find((k) => k.address === to) ?? (answer.who && named.length === 1 ? named[0] : null);
+  for (const [i, answer] of sent.entries()) {
+    const ask = asks[i],
+      address = ask.board ? (ask.terminal ?? (ask.who === "hq" ? to : null)) : to,
+      own = live.find((k) => k.address === address);
+    if (!ask.board && by && nameOf(own ?? {})?.toLowerCase() !== by.toLowerCase()) continue;
     answer.asker = own?.labels?.["tc.session"];
+    // With only HQ's address the old card reader would guess by name, even after that name changed hands.
+    if (ask.board && ask.who !== "hq" && !answer.asker) delete answer.to;
   }
   const r = await exec(
     "node",
