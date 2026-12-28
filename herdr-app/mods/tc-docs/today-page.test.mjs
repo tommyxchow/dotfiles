@@ -761,6 +761,24 @@ test("a picture is read only as it comes near the view, and a story whose pictur
   assert.ok(!find(p.draw(), "front-picture-0"), "the smaller stories stay put too");
 });
 
+test("what waits for you is the number in Home's headline, with your requests and the cloud, as in the Inbox", async () => {
+  const p = await openFront(),
+    needs = {
+      at: Date.now(),
+      open: 2,
+      older: 0,
+      items: [{ kind: "doc" }, { kind: "agent" }],
+      requests: [{ number: 4, project: null }],
+      cloud: [{ project: null }],
+    };
+  host.state.shared["tc.home.needs"] = needs;
+  assert.equal(p.docs.waitsOnHome(), 4);
+  assert.match(p.words(), /4 wait for you on Home/);
+  host.state.shared["tc.home.needs"] = { ...needs, stale: true };
+  assert.equal(p.docs.waitsOnHome(), null, "a number that can be old isn't said");
+  delete host.state.shared["tc.home.needs"];
+});
+
 test("a story whose title is the headline says it once, also when its picture is gone", async () => {
   const p = await openFront({ ...FRONT, says: null, waits: 7 }),
     title = FRONT.stories[0].title;

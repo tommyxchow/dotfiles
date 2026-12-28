@@ -230,6 +230,7 @@ import { ANALYTICS, AnalyticsPage } from "./analytics-page.js";
 import { docPath, loggedIn } from "./logged-in.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { AGENTS, HOME, HomePage, unfold, unfoldedOn } from "./home-page.js";
+import { headlineOf } from "./home-needs.js";
 import { TALL } from "./home-style.js";
 import { awayButton, signIcon, goTo as toSession } from "./home-parts.js";
 import { setBudget } from "./home-facts.js";
@@ -9847,9 +9848,10 @@ export default class Docs extends View {
     if (this.todayFront.isOld(up, isEarlierDay(up), this.awayOn(up)) || this.todayFront.waiting !== this.waitsOnHome())
       asksFor("Today at another hour, or with news", cx);
   }
-  // How many Home has waiting, or null until it's told.
+  // How many Home has waiting, the number in its own headline, or null until that's known.
   waitsOnHome() {
-    return homeData(NEEDS)?.items?.length ?? null;
+    const needs = homeData(NEEDS);
+    return needs?.items && !needs.stale ? Number(headlineOf(needs).lead ?? 0) : null;
   }
   frontPage(t, doc, cx) {
     const across = this.across(doc),
