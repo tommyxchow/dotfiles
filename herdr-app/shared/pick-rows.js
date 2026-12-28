@@ -7,7 +7,6 @@ import { isTwice, shortButton } from "./buttons.js";
 import { capital, shownLetter } from "./decision.js";
 import { figures } from "./figures.js";
 import { count } from "./format.js";
-import { textPx } from "./lines.js";
 import { ICON, TEXT, lookOf, textStyle } from "./look.js";
 import { foldArrow, lights, swap } from "./motion.js";
 import { WORKING, changeSays, isFinal, workSays } from "./picked.js";
@@ -106,19 +105,16 @@ function workMark(t, id, pick, isDrawn) {
   );
 }
 
-const DOC_PX = ICON + 8; // What the button to its doc takes of the first line, with the gap before it.
-// What you read on resting there: what the row has no room for, how the work stands and what a press does.
-function restSays(pick, size, wide, beside) {
-  const fits = (words, px) => textPx(words, size) <= px,
-    room = beside ? wide / 2 : wide, // What the second line has, or on Home the end of the only one.
-    left = beside ? wide - 12 - Math.min(room, textPx(pick.came || pick.words, size)) : wide,
-    [title, ...under] = [
-      !fits(pick.title, left - (pick.path ? DOC_PX : 0)) && pick.title,
-      pick.did && (pick.came || !fits(pick.words, room)) && `You ${pick.did} ${pick.words}`,
-      !(pick.came && fits(pick.came, room)) && pick.says,
-      pick.tip,
-      pick.change && `Press to ${pick.change[0].toLowerCase()}${pick.change.slice(1)}`,
-    ].filter(Boolean);
+// Where there's room for both on one line, your pick has a column of its own, so all of them start at one place down the list.
+const BESIDE_GAP = 24,
+  besidePx = (room) => Math.round(room * 0.4);
+// What you read on resting there: how the work stands and what a press does. A question or a pick that's cut says the rest of itself.
+function restSays(pick) {
+  const [title, ...under] = [
+    pick.came ? pick.did && `You ${pick.did} ${pick.words}` : pick.says,
+    pick.tip,
+    pick.change && `Press to ${pick.change[0].toLowerCase()}${pick.change.slice(1)}`,
+  ].filter(Boolean);
   return title && { title, under };
 }
 
@@ -153,7 +149,7 @@ export function pickRow(
           if (!isTwice(e)) presses.change(cx);
         }),
     )
-    .map(tipOn(t, name, restSays(pick, size, room, beside)))
+    .map(tipOn(t, name, restSays(pick)))
     .child(
       h_flex()
         .w(lead)
@@ -164,7 +160,7 @@ export function pickRow(
         .child(workMark(t, name, pick, over.includes(pickKey(pick)))),
     )
     .child(
-      (beside ? h_flex().items_center().gap(12) : v_flex())
+      (beside ? h_flex().items_center().gap(BESIDE_GAP) : v_flex())
         .flex_1()
         .min_w(0)
         .child(
@@ -172,7 +168,14 @@ export function pickRow(
             .when(beside, (el) => el.flex_1().min_w(0))
             .gap(8)
             .items_center()
-            .child(line(pick.title).id(`${name}-title`).flex_1().map(textStyle.name).text_color(t.foreground))
+            .child(
+              line(pick.title)
+                .id(`${name}-title`)
+                .flex_1()
+                .map(textStyle.name)
+                .text_color(t.foreground)
+                .map(tipOn(t, `${name}-title`, pick.title, { cut: size })),
+            )
             .when(Boolean(pick.path), (el) =>
               el.child(
                 shortButton(t, `${name}-doc`, high + 4, { pad: 4 })
@@ -190,20 +193,16 @@ export function pickRow(
         .child(
           line(pick.came || pick.words)
             .id(`${name}-words`)
-            .map((el) => (beside ? el.max_w(room / 2) : el.mt(2))),
+            .map(tipOn(t, `${name}-words`, pick.came || pick.words, { cut: size }))
+            .map((el) => (beside ? el.w(besidePx(room)).flex_none() : el.mt(2))),
         ),
     );
 }
 
-// Its arrow is on the left, as on every line that folds, and how it stands at its end, open too, so nothing but the arrow moves. As a `heading` it's
+// Its arrow is on the left, as on every line that folds. Its words say how those under it stand, so it has no mark of its own: with one, two picks
+// being worked on had three rings (Tommy, 12/27). As a `heading` it's
 // like those around it in the Inbox, its name in their gray with the number after it.
-export const manyRow = (
-  t,
-  many,
-  open,
-  { lead, gap = 6, size = TEXT, high, px = 8, pad = 6, over = [], heading = false },
-  press,
-) =>
+export const manyRow = (t, many, open, { lead, gap = 6, size = TEXT, high, px = 8, pad = 6, heading = false }, press) =>
   h_flex()
     .id(many.key)
     .h(high + 2 * pad)
@@ -234,5 +233,4 @@ export const manyRow = (
             div().flex_1().child(figures(many.count, size)),
           ]
         : [div().flex_1().min_w(0).truncate().child(manySays(many))],
-    )
-    .child(workMark(t, many.key, many, over.includes(many.key)));
+    );

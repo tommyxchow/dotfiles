@@ -1383,6 +1383,30 @@ const ROWS = {
           ["Nobody to hear a change", pick("p5", { state: "none", change: null })],
           ["Long", pick("p4", { title: SENTENCE, words: SENTENCE, state: "working", turns: true, says: SENTENCE })],
           ["With nobody on it", pick("p6", { state: "working", turns: false, says: "Not finished yet" })],
+          [
+            "On Home, beside each other",
+            v_flex()
+              .w(860)
+              .children(
+                [
+                  [
+                    "w1",
+                    "Should a change to a queued comment cancel the one before?",
+                    "Only the one you confirmed",
+                    "sent",
+                  ],
+                  ["w2", "Which color?", "Blue", "working"],
+                  ["w3", SENTENCE, SENTENCE, "working"],
+                ].map(([row, title, words, state]) =>
+                  pickRow(
+                    t,
+                    { row, title, did: "picked", words, state, turns: state === "working", says: "", path: "/d.md" },
+                    { ...at, room: 820, beside: true },
+                    { doc: none, change: none },
+                  ),
+                ),
+              ),
+          ],
           ["Several", manyRow(t, { key: MANY, count: 3, state: "working", turns: true }, false, at, none)],
           ["Several waiting", manyRow(t, { key: WAITING, count: 3, state: "working" }, false, at, none)],
           ["Several settled", manyRow(t, { key: SETTLED, count: 7, state: "done" }, false, at, none)],
@@ -2315,18 +2339,19 @@ const QUESTIONS = {
     part(
       "The Inbox with nothing for you",
       (t, v) => {
-        const at = { lead: HEAD_LEAD, high: LINE_PX, room: 380 },
-          pick = (id, title, words, state, more = {}) =>
+        const at = { lead: HEAD_LEAD, high: LINE_PX },
+          pick = (width, id, title, words, state, more = {}) =>
             pickRow(
               t,
               { row: id, title, did: "picked", words, state, turns: state === "working", says: "", ...more },
-              at,
+              { ...at, room: width - 54 },
               none,
             ),
           many = (key, count, state, open = false) =>
             manyRow(t, { key, count, state, turns: state === "working" }, open, { ...at, heading: true }, none),
-          one = () =>
+          one = (width) =>
             pick(
+              width,
               "p1",
               "History routing: what should worker cards do with replies?",
               "Keep unclear replies in A",
@@ -2349,19 +2374,21 @@ const QUESTIONS = {
             );
         return [268, 414].flatMap((width) => [
           [`No picks, ${width} wide`, lists(width, [])],
-          [`One, ${width} wide`, lists(width, [one()])],
+          [`One, ${width} wide`, lists(width, [one(width)])],
           [
             `One that's over, ${width} wide`,
             lists(width, [
-              pick("p2", "Which date goes on an invoice?", "The day it was sent", "done", { came: "Built and tested" }),
+              pick(width, "p2", "Which date goes on an invoice?", "The day it was sent", "done", {
+                came: "Built and tested",
+              }),
             ]),
           ],
           [
             `Several, ${width} wide`,
             lists(width, [
               many(MANY, 2, "working", true),
-              one(),
-              pick("p3", "Which color?", "Blue", "working"),
+              one(width),
+              pick(width, "p3", "Which color?", "Blue", "working"),
               many(SETTLED, 7, "done"),
             ]),
           ],

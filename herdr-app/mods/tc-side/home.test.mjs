@@ -3673,7 +3673,7 @@ test("what you set aside is one more of the lines that fold under your picks", a
 });
 
 // Tommy, 12/25: "the top left spinner doesn't spin, four picks being worked on". Their sessions were out of a turn, with their tests running.
-test("picks say they're being worked on exactly while their ring turns, also while a session only waits on what it runs", async (t) => {
+test("picks say they're being worked on exactly while one of them turns, also while a session only waits on what it runs", async (t) => {
   const two = [decided({ id: "41" }), decided({ id: "42", key: "board-42", title: "Which color?" })].flatMap(
       (one, i) => [
         one,
@@ -3687,28 +3687,29 @@ test("picks say they're being worked on exactly while their ring turns, also whi
     stands = (more) => {
       Object.assign(nav, { report: undefined, records: undefined }, more);
       inbox.lookAtPicks(cx);
-      return [look().length, says()];
+      look();
+      return [inbox.picks.shown.filter(({ turns }) => turns).length, says()];
     };
   const waits = {
     status: "working",
     report: { app: "claude-code", msg: "Tests are running", state: "done" },
     records: { b4foqi6pe: { app: "claude-code", state: "working", title: "Run the tests" } },
   };
-  assert.deepEqual(stands({ status: "working" }), [1, "Picks being worked on2"]);
-  assert.deepEqual(stands(waits), [1, "Picks being worked on2"]);
+  assert.deepEqual(stands({ status: "working" }), [2, "Picks being worked on2"]);
+  assert.deepEqual(stands(waits), [2, "Picks being worked on2"]);
   for (const status of ["blocked", "done", "idle", "error"]) {
-    assert.deepEqual(stands({ status }), [1, "Picks being worked on2"], `${status}, between two turns`);
+    assert.deepEqual(stands({ status }), [2, "Picks being worked on2"], `${status}, between two turns`);
     pass();
     assert.deepEqual(stands({ status }), [0, "Picks waiting their turn2"], status);
-    assert.deepEqual(stands({ status: "working" }), [1, "Picks being worked on2"], "back at once");
+    assert.deepEqual(stands({ status: "working" }), [2, "Picks being worked on2"], "back at once");
   }
   // Another with its name is at work, so which of them has it can't be told, but somebody does.
   host.state.terminals.push({ ...NAV(), address: "nav-2" });
   pass();
-  assert.deepEqual(stands({ status: "idle" }), [1, "Picks being worked on2"], "one of two with that name");
+  assert.deepEqual(stands({ status: "idle" }), [2, "Picks being worked on2"], "one of two with that name");
   host.state.terminals.pop();
   // A dev server it left running never ends.
-  assert.deepEqual(stands(waits), [1, "Picks being worked on2"]);
+  assert.deepEqual(stands(waits), [2, "Picks being worked on2"]);
   pass(3_600_000);
   stands(waits);
   pass();
@@ -3763,10 +3764,9 @@ test("a pick with no request of its own isn't finished while its session's own t
   assert.equal(inbox.picks.shown[0].state, "done");
 });
 
-test("several being worked on have one ring, and it holds still in its row while the list moves or has it out of sight", async () => {
-  const two = [decided({ id: "41" }), decided({ id: "42", key: "board-42", title: "Which color?" })],
-    { cx, side, inbox, later, look } = await sidebarOf(two, { workers: [NAV()] });
-  assert.deepEqual(look(), ["picks-on"]);
+test("a pick being worked on has one ring, and it holds still in its row while the list moves or has it out of sight", async () => {
+  const { cx, side, inbox, later, look } = await sidebarOf([decided({ id: "41" })], { workers: [NAV()] });
+  assert.deepEqual(look(), ["pick #41"]);
   assert.equal(inbox.spins[0].y, 37 + 6 + 6, "under the heading, the 6px over the first pick, and the row's own 6");
   const [{ y }] = inbox.spins,
     at = (from) => {
@@ -3779,7 +3779,7 @@ test("several being worked on have one ring, and it holds still in its row while
   // It moves with no draw, by the wheel and by its bar.
   const { on_scroll_wheel } = find(side.render(cx), "inbox-list").handlers;
   for (const moved of [() => on_scroll_wheel({}, cx), () => inbox.tick(cx)]) {
-    assert.deepEqual(look(), ["picks-on"]);
+    assert.deepEqual(look(), ["pick #41"]);
     later();
     inbox.scroll.y = 400;
     moved();
@@ -3787,17 +3787,18 @@ test("several being worked on have one ring, and it holds still in its row while
     assert.deepEqual(inbox.spins, []);
     inbox.scroll.y = 0;
   }
+});
+
+test("the line of several has no ring, and each pick under it has its own", async () => {
+  const two = [decided({ id: "41" }), decided({ id: "42", key: "board-42", title: "Which color?" })],
+    { inbox, later, look } = await sidebarOf(two, { workers: [NAV()] });
+  assert.deepEqual(look(), []);
   inbox.picks.open.add("picks-on");
   look();
   later();
   assert.deepEqual(
-    inbox.spins.map(({ key, end }) => [key.startsWith("pick "), end]),
-    [
-      [false, true],
-      [true, false],
-      [true, false],
-    ],
-    "open too, its ring is at its end, where nothing of its rows is, and theirs lead them",
+    inbox.spins.map(({ key }) => key),
+    ["pick #41", "pick #42"],
   );
 });
 
@@ -3817,7 +3818,7 @@ test("picks held under their line as they finish have the check there, and an em
   assert.deepEqual([line("done"), line("working")], ["2 picks settled", "2 picks being worked on"]);
 });
 
-test("a line that stands for several picks has its arrow first and how they stand last, closed and open", async () => {
+test("a line that stands for several picks has its arrow and says how they stand, with no mark of its own", async () => {
   const { manyRow } = await loadMod("../shared/pick-rows.js"),
     look = { key: "picks-settled", count: 2, state: "done", turns: false };
   for (const open of [false, true]) {
@@ -3825,7 +3826,7 @@ test("a line that stands for several picks has its arrow first and how they stan
       manyRow(theme(), look, open, { lead: 14, high: 20 }, () => {}),
       (n) => n.kind === "svg" || Boolean(style(n, "truncate")),
     ).map((n) => (n.kind === "svg" ? n.arg.split("/").at(-1) : text(n)));
-    assert.deepEqual(all, [`chevron-${open ? "down" : "right"}.svg`, "2 picks settled", "check.svg"]);
+    assert.deepEqual(all, [`chevron-${open ? "down" : "right"}.svg`, "2 picks settled"]);
   }
 });
 

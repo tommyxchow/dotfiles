@@ -11,7 +11,8 @@ The Inbox, what needs you, sending to a session, and keeping every word you type
   while something needs you, the red dot and the count. With nothing, a check is at its right end and "Nothing needs you" is what you read on resting there, since beside
   the name those words read as one more row. The lines under it are of one kind, a name and then its count, like "Picks being worked on 2", "Decided 20" and "Reads 2".
 - **A question you answered has two lines, the question and one quiet fact** (Tommy, 12/27, on "You picked", the pick, a dot and "Built and tested" in one line: "a lot going on, a lot of
-  color changes"): your pick, or once it's over what came of it. The mark says it's being worked on, and the rest is on resting there.
+  color changes"): your pick, or once it's over what came of it. The mark says it's being worked on, and the rest is on resting there. On Home the two are
+  side by side, and all picks start on one line. A line of several has no mark: its words say it.
 - **What waits on nobody is under one line each, all of which fold**: your picks, what you set aside, and Decided. A closed one still has
   everything in it: `opensPast` and `asides` in `inbox.js` only say what's drawn, a link to one opens its line first, and an answer that waits
   for its Send is never folded away.

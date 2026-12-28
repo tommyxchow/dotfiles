@@ -276,7 +276,6 @@ const LETTER_PX = ICON;
 const CARD_REACH = 8;
 // How tall a pick's row is from the line its ring is in, and the line of several (pick-rows.js).
 const PICK_PX = 2 * LINE_PX + 2 + 6,
-  MANY_PX = LINE_PX + 6,
   SCROLLED_MS = 200; // A list that hasn't moved for this long has stopped.
 // Over the first doc under the questions, and over what you answered at another time than the one above. A row's measured height leaves it out.
 const APART = 6,
@@ -445,7 +444,7 @@ export class Inbox {
     this.tookAll = []; // The picks "Use recommended" made, as [id, letter], until one goes or its Undo is pressed.
     this.asOf = null; // What `answers` gives while this draws, as { at, answers }.
     this.laid = []; // What the last draw put in the list, in order: { id, margin }.
-    this.spins = []; // Where the rings of picks turn, which the view this is in draws over it: { key, y, end }.
+    this.spins = []; // Where the rings of picks turn, which the view this is in draws over it: { key, y }.
     this.pickItems = []; // The picks the last draw had, and the lines of several.
     this.spinsAt = 0; // How far the list was scrolled when that was worked out.
     this.heights = this.sizes = new Map(); // A row's id -> how tall it was laid out.
@@ -1627,11 +1626,10 @@ export class Inbox {
     let y = HEAD_PX - from;
     for (const { id, margin } of this.laid) {
       const high = this.heights.get(id),
-        { many, pick } = picks.get(id) ?? {},
-        at = y + margin + high - (many ? MANY_PX : PICK_PX); // From its end, since what's over the first one is in its height.
+        { pick } = picks.get(id) ?? {},
+        at = y + margin + high - PICK_PX; // From its end, since what's over the first one is in its height.
       if (high === undefined) return [];
-      if ((many ?? pick)?.turns && at >= HEAD_PX && at + LINE_PX <= room)
-        rings.push({ key: id, y: at, end: Boolean(many) });
+      if (pick?.turns && at >= HEAD_PX && at + LINE_PX <= room) rings.push({ key: id, y: at });
       y += margin + high;
     }
     return rings;

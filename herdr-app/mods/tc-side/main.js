@@ -176,17 +176,9 @@ const PLACES = new Set(["the focus", "panes", "spaces"]);
 // And what each that shows it hears of by itself.
 const WRITE = "a write";
 
-// The ring of a pick being worked on, in the column of its row's mark: past the list's 8px and the row's, and centered in the mark's 14. That's at the
-// row's start, and at its `end` on the line that stands for several.
-const pickRing = (t, { y, end }) =>
-  div()
-    .absolute()
-    .map((el) => (end ? el.right(17) : el.left(17)))
-    .top(y)
-    .h(LINE_PX)
-    .flex()
-    .items_center()
-    .child(stateMark(t, "working"));
+// The ring of a pick being worked on, in the column of its row's mark: past the list's 8px and the row's, and centered in the mark's 14.
+const pickRing = (t, { y }) =>
+  div().absolute().left(17).top(y).h(LINE_PX).flex().items_center().child(stateMark(t, "working"));
 
 export default class SheetSide extends View {
   init(options, cx) {
