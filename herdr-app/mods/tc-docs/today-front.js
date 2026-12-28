@@ -465,6 +465,7 @@ export class TodayFront {
       isTold = head.of === one.id, // The headline has its title.
       column = drawn && isBeside ? third(room) : Math.min(room, 720),
       storySize = room >= 640 ? typeSize.story : typeSize.storyNarrow;
+    if (drawn && !shown) on.filled({ wide, high });
     if (isTold && !one.says) return shown ? div().my(-12).child(shown) : (drawn ?? div());
     // With nothing to show, its words are what's large.
     const seen = shown ? div().flex_none().my(-12).child(shown) : drawn; // A doc's own part brings the room it has between two others.

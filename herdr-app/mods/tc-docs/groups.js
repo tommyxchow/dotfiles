@@ -276,13 +276,23 @@ export class Groups {
 
   // What drawPiece takes as `group`, for the picture that shows. `picture(i)` is what's known of one, and `marks(i)` says whether a comment is
   // on it and whether it's new.
-  parts(t, { doc, group, index, room, column, picture, marks }, cx) {
+  parts(t, { doc, group, index, room, column, picture, marks, covered = false }, cx) {
     const key = `${doc.key}|${group.first}`,
       { all } = group,
       nth = all.indexOf(index),
       slide = this.slide(key, index),
       far = room.wide + APART;
     this.drawn(doc, group, index);
+    // Keep its size and caption behind an enlarged picture, without reading the
+    // adjacent files or asking for a draw when the pointer passes over them.
+    if (covered)
+      return {
+        id: key,
+        ...room,
+        stage: (el) => h_flex().w(room.wide).h(room.high).items_center().justify_center().child(el),
+        foot: (words) =>
+          this.foot(t, key, words, { doc, group, index, nth, room, column, picture, marks, covered }, cx),
+      };
     const uneven = all.some((i) => {
       const { size } = picture(i),
         fits = size && within(size, room.wide - 2, room.high - 2);
@@ -404,7 +414,7 @@ export class Groups {
   }
   // The words of the one that shows, the arrows with which one it is, and the small ones, from one edge of the picture to the other. It's as
   // tall as the longest words need, and the room over it as the tallest picture, so an arrow stays under the pointer from press to press.
-  foot(t, key, words, { doc, group, index, nth, room, column, picture, marks }, cx) {
+  foot(t, key, words, { doc, group, index, nth, room, column, picture, marks, covered = false }, cx) {
     const { all } = group,
       said = all.map((i) => captionOf(doc.blocks, i, picture(i).size)),
       count = `${nth + 1} of ${all.length}`,
@@ -515,7 +525,7 @@ export class Groups {
     // The row is as tall without them, and they were most of what a group took: on a busy computer each draw that measured one of 18 was cut off,
     // and the next tried it again (2026-12-27). Their copies are asked for here all the same, to be there by the time they show.
     if (this.measures && strip) for (const i of all) this.smallOf(picture(i).path, picture(i).size, cx);
-    return h_flex()
+    const foot = h_flex()
       .id(`foot-${key}`)
       .w(room.wide)
       .h(Math.max(row, lines * LINE))
@@ -530,57 +540,58 @@ export class Groups {
           .text_size(TEXT)
           .line_height(`${LINE}px`)
           .children(words ? [div().w(wide).child(pretty(words))] : []),
-      )
-      .child(
-        h_flex()
-          .h(row)
-          .flex_none()
-          .gap(INSET)
-          .items_center()
-          .text_size(TEXT)
-          .text_color(t.dim)
-          .child(
-            h_flex()
-              .w(counted)
-              .h(row)
-              .flex_none()
-              .items_center()
-              .justify_end()
-              .gap(TIGHT)
-              .children(mark ? [div().mr(4).child(mark)] : [])
-              .child(arrow(-1, "group-prev", "Previous image"))
-              .child(
-                div()
-                  .flex_1()
-                  .max_w(turns - 2 * (ARROW + TIGHT))
-                  .flex()
-                  .justify_center()
-                  .child(figures(count, TEXT)),
-              )
-              .child(arrow(1, "group-next", "Next image")),
-          )
-          .children(
-            strip
-              ? [
-                  div()
-                    .id(`strip-${key}`)
-                    .relative()
-                    .w(strip)
-                    .h(SMALL + 2 * RING)
-                    .overflow_hidden()
-                    .child(
-                      div()
-                        .id(`strip-track-${key}`)
-                        .absolute()
-                        .top(0)
-                        .left(-start)
-                        .transition("left", isStill() ? HELD : GOES)
-                        .children(this.measures ? [] : all.map(small)),
-                    ),
-                ]
-              : [],
-          ),
       );
+    if (covered) return foot;
+    return foot.child(
+      h_flex()
+        .h(row)
+        .flex_none()
+        .gap(INSET)
+        .items_center()
+        .text_size(TEXT)
+        .text_color(t.dim)
+        .child(
+          h_flex()
+            .w(counted)
+            .h(row)
+            .flex_none()
+            .items_center()
+            .justify_end()
+            .gap(TIGHT)
+            .children(mark ? [div().mr(4).child(mark)] : [])
+            .child(arrow(-1, "group-prev", "Previous image"))
+            .child(
+              div()
+                .flex_1()
+                .max_w(turns - 2 * (ARROW + TIGHT))
+                .flex()
+                .justify_center()
+                .child(figures(count, TEXT)),
+            )
+            .child(arrow(1, "group-next", "Next image")),
+        )
+        .children(
+          strip
+            ? [
+                div()
+                  .id(`strip-${key}`)
+                  .relative()
+                  .w(strip)
+                  .h(SMALL + 2 * RING)
+                  .overflow_hidden()
+                  .child(
+                    div()
+                      .id(`strip-track-${key}`)
+                      .absolute()
+                      .top(0)
+                      .left(-start)
+                      .transition("left", isStill() ? HELD : GOES)
+                      .children(this.measures ? [] : all.map(small)),
+                  ),
+              ]
+            : [],
+        ),
+    );
   }
   // Over a comment on one of them, which says whose it is and goes there. It's as tall either way, so nothing moves.
   label(t, doc, group, { of, c, box }) {

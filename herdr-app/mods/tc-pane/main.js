@@ -19,6 +19,7 @@ import { panes } from "./shared/one-read.js";
 import { CloseTwice } from "./shared/close-twice.js";
 import { codeWords } from "./shared/code-font.js";
 import { stripAt, stripSays, stripUp } from "./shared/edges.js";
+import { cut } from "./shared/page-edge.js";
 import { dress, shortCorner, typeSize, textStyle } from "./shared/look.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
@@ -155,6 +156,8 @@ export default class Pane extends View {
     // Its tab right above has the same mark, so it's here only where the tab holds another terminal it could be of.
     const shares = all.some((one) => one !== p && one.tab === p.tab && one.terminal);
     const inCode = codeWords();
+    // Herdr tells us when history opens or closes. Stay inside the strip, clear of the first line of text.
+    const history = p.scroll?.from_bottom > 0 ? cut(t) : null;
     return (
       h_flex()
         .id(`pane-head-${pane}`)
@@ -164,6 +167,9 @@ export default class Pane extends View {
         .gap(8)
         .items_center()
         .when(!background, (el) => el.bg(t.background))
+        .when(Boolean(history), (el) =>
+          el.relative().child(div().id(`history-${pane}`).absolute().left(0).right(0).bottom(0).h(1).bg(history)),
+        )
         .text_size(typeSize.pane)
         .on_hover((hovered, cx) => {
           this.hovered = hovered;

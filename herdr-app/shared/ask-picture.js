@@ -7,6 +7,7 @@ import { apart } from "./gaps.js";
 import { FRAME } from "./folded.js";
 import { request, shownPage } from "./pages.js";
 import { findNode, panesAt } from "./sidebar.js";
+import { wake } from "./tell.js";
 
 const none = {
   source: null,
@@ -20,6 +21,7 @@ const none = {
   unsent: false,
   keys: false,
   pasted: false,
+  full: false,
 };
 const up = (globalThis[Symbol.for("tc.ask-picture")] ??= { ...none });
 const windowSize = () => {
@@ -34,6 +36,9 @@ const placeNow = () => {
 };
 
 export const bigPicture = () => up.of;
+// The light in the corner of a pane is a popup, above even a window overlay.
+export const FULL_PICTURE = "tc.picture.full";
+export const fullPicture = () => up.full;
 export const isUp = (id) => up.id === id;
 export const hasUnsent = () => up.unsent;
 export const sayUnsent = (unsent) => {
@@ -54,7 +59,10 @@ export const goesOnAs = (of) => {
 };
 // Herdr closed it by itself, as it does all of them when the layout changes.
 export const pictureGone = (id) => {
-  if (up.id === id) Object.assign(up, none);
+  if (up.id !== id) return;
+  const { full } = up;
+  Object.assign(up, none);
+  if (full) wake(FULL_PICTURE);
 };
 // The folded sidebar's card has closed under it, so it's the pane that gets the keyboard back.
 export const cardClosed = () => {
@@ -65,7 +73,7 @@ export function shutPicture(back = up.tab === focused()?.tab) {
   const { id, card } = up,
     pane = card ? null : up.pane;
   if (!id) return;
-  Object.assign(up, none);
+  pictureGone(id);
   closeOverlay(id);
   if (back && pane) run("pane.focus", { pane });
 }
@@ -121,7 +129,9 @@ function openBig(of, left, card, picture, source = null, page = null) {
     tab: focused()?.tab,
     pane: focused()?.pane ?? null,
     card: card > 0,
+    full: Boolean(picture.pair),
   });
+  if (up.full) wake(FULL_PICTURE);
 }
 // It's over one page, at one size and beside one sidebar, so it goes with any of them.
 export const strayed = () => up.id !== null && placeNow() !== up.place;

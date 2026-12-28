@@ -954,6 +954,7 @@ const newDot = (t, id, says, top, big) =>
 // - `onSelect(selection, cx)` hears what's selected in its text, or null once nothing is. Only a page that has it draws quote marks curly,
 //   since it's how a copy gets the doc's own (quotes.js). `picks` hears the same on any other page
 // - `code`, what codeBox takes, with `step` on one stepRow draws, puts buttons on a block of code; without it the block has only its name
+// - `filled`, where a picture or code box meets the page edge, in the coordinates of the piece
 export function drawPiece(
   t,
   id,
@@ -965,6 +966,7 @@ export function drawPiece(
     picture,
     openPicture = undefined,
     pressPicture = null,
+    filled = null,
     away = false,
     group = null,
     framed = (el, _picture) => el,
@@ -1104,6 +1106,18 @@ export function drawPiece(
       high =
         room?.high ??
         (group ? group.high - 2 : Math.round(size ? (shown * size.height) / size.width : shown * WINDOWED));
+    // A pair shows the larger picture's whole box, a group centers the current one in its room.
+    if (filled && size && !away) {
+      const w = (group?.shown?.wide ?? shown) + 2,
+        h = (group?.shown?.high ?? high) + 2,
+        centered = group && !group.shown;
+      filled({
+        left: left - out + (centered ? (wide - w) / 2 : 0),
+        wide: w,
+        top: 12 + (centered ? (group.high - h) / 2 : 0),
+        high: h,
+      });
+    }
     // The edge keeps a dark screenshot from melting into a dark page.
     const drawnIn = () =>
       h_flex()
@@ -1210,6 +1224,7 @@ export function drawPiece(
           ),
       ); // Nearer the line it belongs to.
   if (block.kind === "code") {
+    filled?.({ left, wide: width, top: 12 });
     let placed = null;
     const el = codeBox(
       t,
@@ -1524,7 +1539,7 @@ export class Pieces {
   draw(
     cx,
     motion,
-    { now, known, rest = false, views, aim = [], tall, keep = [], where, of = null, bottom = null },
+    { now, known, rest = false, views, aim = [], tall, keep = [], where, of = null, bottom = null, covered = false },
     make,
   ) {
     if (this.of !== of) {
@@ -1562,7 +1577,8 @@ export class Pieces {
           if (!known(i) && tops[i + 1] === tops[i] && !made.has(i) && guessed++ >= FEW && motion.spent >= this.enough)
             break;
           if (later && known(i) && !made.has(i) && motion.spent >= LATE) break;
-          take(i);
+          // The other pictures in a group are zero-height pieces, sometimes dozens of them.
+          if (!covered || tops[i + 1] !== tops[i] || !known(i)) take(i);
           at += high(i);
         }
       return [i, at];
@@ -1573,7 +1589,7 @@ export class Pieces {
     for (const view of views.slice(1)) fill(view, view + tall, true);
     keep.forEach(take);
     // Then outward from the screen, the nearest first. One above it with no height yet would push the rest down.
-    for (const room = tall * this.ahead; this.ahead === Infinity || motion.spent < this.enough;) {
+    for (const room = tall * this.ahead; !covered && (this.ahead === Infinity || motion.spent < this.enough);) {
       const below = to < all ? end - y - tall : Infinity,
         above = from > 0 && known(from - 1) ? y - tops[from] : Infinity;
       if (!(Math.min(below, above) < room)) break; // Written so that a size Herdr hasn't said yet ends it too.
@@ -1585,7 +1601,7 @@ export class Pieces {
     }
     const unseen = [];
     const full = to >= all || end >= y + tall; // What the screen has no time for isn't drawn out of sight either.
-    if (rest && full && this.rests()) {
+    if (!covered && rest && full && this.rests()) {
       let few = FEW;
       const measure = (i) => {
         if (known(i) || made.has(i)) return true;

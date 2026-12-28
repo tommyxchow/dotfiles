@@ -365,6 +365,22 @@ test("in the morning the first story keeps its Before, though the day's own list
   p.docs.heldImage = p.docs.imageOf;
   p.front.at = "morning";
   assert.ok(findAll(p.draw(), (el) => /^pair-line-/.test(el.elementId ?? "")).length);
+  p.docs.scrolls.get(TODAY).y = p.docs.top() + p.front.tops()[1] + 42;
+  assert.ok(find(p.draw(), "page-cut"));
+});
+
+test("the leading picture on Today gets a cut only while passing the top", async () => {
+  const p = await openFront();
+  p.docs.imageOf = () => ({ path: "x.png", size: { width: 1280, height: 720 } });
+  const picture = find(p.draw(), "front-picture-lead");
+  const scroll = p.docs.scrolls.get(TODAY);
+  const top = p.docs.top() + p.front.tops()[1];
+  scroll.y = top;
+  assert.equal(find(p.draw(), "page-cut"), null);
+  scroll.y += 12;
+  assert.equal(style(find(p.draw(), "page-cut"), "w"), style(picture, "w"));
+  scroll.y = top + style(picture, "h");
+  assert.equal(find(p.draw(), "page-cut"), null);
 });
 
 test("in a window too short for the whole picture it stands beside its words, and a story with none keeps the row's shape", async () => {

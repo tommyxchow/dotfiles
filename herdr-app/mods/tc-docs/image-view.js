@@ -31,6 +31,7 @@ import { forTheme } from "./shared/doc-images.js";
 import { divider, larger, pairName } from "./shared/pairs.js";
 import { plain } from "./shared/markdown.js";
 import { boxEdge, cornersOver, noPicture, pictureBlock } from "./shared/page.js";
+import { cut } from "./shared/page-edge.js";
 import { ringedDot } from "./shared/ringed.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import {
@@ -160,7 +161,7 @@ export class ImageView {
     const left = Math.max(0, view.x),
       top = Math.max(0, view.y),
       wide = Math.min(this.room.width, view.x + view.scale * this.size.width) - left,
-      high = Math.min(this.room.height, view.y + view.scale * this.size.height) - top;
+      high = Math.min(this.room.full ?? this.room.height, view.y + view.scale * this.size.height) - top;
     return { left, top, wide, high, x: Math.round(this.pair.share * wide) };
   }
   sideAt(x = undefined) {
@@ -613,7 +614,7 @@ export class ImageView {
     return {
       words,
       wide,
-      tall: words ? Math.min(LINES, Math.ceil(textPx(words, typeSize.ui) / wide)) * LINE + GAP : 0,
+      tall: words ? Math.min(LINES, Math.ceil(textPx(words, typeSize.ui) / Math.max(1, wide - 16))) * LINE + GAP : 0,
     };
   }
 
@@ -652,6 +653,7 @@ export class ImageView {
     const short = room.height - taken < LEAST;
     this.room = {
       width: room.width,
+      full: room.height,
       height: short ? room.height : room.height - taken,
       spare: this.spare,
       ...(this.pair && { fitLimit: MOST }),
@@ -718,6 +720,8 @@ export class ImageView {
       home && this.from
         ? this.from
         : size && { x: view.x, y: view.y, width: size.width * view.scale, height: size.height * view.scale };
+    const edge = cut(t);
+    const across = (side) => div().id(`zoomed-${side}`).absolute().left(place.x).w(place.width).h(1).bg(edge);
     const crop = this.from && this.crop, // What it's cut to is only where it's from.
       inner = crop && (home ? crop : { left: 0, top: 0, width: place.width, height: place.height });
     const faded = (el, out) => el.opacity(out ? 0 : 1).transition("opacity", ms),
@@ -790,7 +794,7 @@ export class ImageView {
     return (
       stage
         .map(tipRoom(t, "zoomed", 12))
-        .child(shade(div().id("zoomed-behind").absolute().top(0).left(0).size_full().bg(t.background)))
+        .child(shade(div().id("zoomed-behind").absolute().top(0).left(0).size_full().bg(`${t.background}cc`)))
         .child(
           size
             ? faded(
@@ -827,6 +831,14 @@ export class ImageView {
                         .child(boxEdge(t)),
                     ),
                 )
+                .when(!inside && !home, (e) =>
+                  e.child(
+                    boxEdge(t)
+                      .id("zoomed-rim")
+                      .rounded(corner - 1)
+                      .border_color(`${t.foreground}33`),
+                  ),
+                )
             : div()
                 .w_full()
                 .h(this.room.height)
@@ -861,11 +873,14 @@ export class ImageView {
                   .id("zoomed-words")
                   .max_w(caption.wide)
                   .max_h(LINES * LINE)
+                  .rounded(corner)
+                  .bg(t.background)
+                  .px(8)
                   .overflow_hidden()
                   .text_size(typeSize.ui)
                   .line_height(`${LINE}px`)
                   .text_center()
-                  .text_color(t.muted)
+                  .text_color(t.foreground)
                   .opacity(inside || (written && !written.at) || said ? 0 : 1)
                   .transition("opacity", 120)
                   .child(pretty(caption.words)),
@@ -905,6 +920,10 @@ export class ImageView {
             : [],
         )
         .when(Boolean(this.pair && view), (e) => e.child(this.slider(t, view)))
+        .when(Boolean(edge && inside && place.y < 0), (e) => e.child(across("top").top(0)))
+        .when(Boolean(edge && inside && place.y + place.height > room.height), (e) =>
+          e.child(across("bottom").bottom(0)),
+        )
         // Over every pin and mark, so a press there takes hold of the picture too, and under the bar and a comment's box.
         .when(hand, (e) =>
           e.child(

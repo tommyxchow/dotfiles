@@ -13,6 +13,7 @@ export const PARTS = {
     "page-docs": "Docs' button",
     "page-activity": "Activity's button",
     "page-analytics": "Analytics' button",
+    "page-edge-at": "The top of a scrolled page",
     "find-open": "Find on the page: open",
     "find-next": "Find on the page: next",
     "find-prev": "Find on the page: previous",

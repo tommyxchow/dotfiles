@@ -986,6 +986,20 @@ test("a tab's ring turns where a step of it is cheap", async () => {
   }
 });
 
+test("the pane corner stays out of a full-window picture and comes back on close", async () => {
+  const { showPair, shutPicture } = await loadMod("../shared/ask-picture.js");
+  const { row } = await open({ layoutOptions: { pane_gaps: true } });
+  const popups = () => findAll(row.corner[RAW].children[0], (n) => n.kind === "popup").length;
+  assert.equal(popups(), 1);
+  showPair({ pictures: [{ path: "before.png" }, { path: "after.png" }] });
+  try {
+    assert.equal(popups(), 0);
+  } finally {
+    shutPicture(false);
+  }
+  assert.equal(popups(), 1);
+});
+
 test("the light in the first pane's corner follows the sidebar's width, and isn't there with no sidebar", async () => {
   const { litCorner, sayLight } = await loadMod("../shared/window-light.js"),
     colorIn = (n) => findAll(n, (one) => one.kind === "paint_path")[0]?.arg.stops[0].color,

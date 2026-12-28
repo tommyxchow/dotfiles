@@ -29,6 +29,7 @@ import { ICON, ROW, TEXT, lookOf, nested, onLane, textStyle } from "./shared/loo
 import { afterScroll, isStill, lit, more } from "./shared/motion.js";
 import { isWeb, openOut, outArrow } from "./shared/outward.js";
 import { Glide, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
+import { cut } from "./shared/page-edge.js";
 import { down } from "./shared/stays-down.js";
 import { rowsIn } from "./shared/row-views.js";
 import { levelWith, moreAt, scrollBar } from "./shared/scroll-bar.js";
@@ -644,6 +645,11 @@ const sizeKey = ({ id, each }, card) => `${id} ${each} ${card.id}`;
 // Where each card of a column starts, and where the last one ends, by how tall they were drawn.
 const topsIn = (board, one) =>
   (one.tops ??= topsOf(one.cards.map((card) => board.sizes.get(sizeKey(one, card)) ?? one.guess(card))));
+function cutsCard(board, one, y) {
+  const tops = topsIn(board, one),
+    i = pieceAt(tops, y);
+  return y > tops[i] && y < tops[i + 1] - UNDER;
+}
 // Which of them are near what's in sight, from and to.
 function nearIn(board, one) {
   if (!one.isLong) return [0, one.cards.length];
@@ -742,9 +748,34 @@ const turnsAt = (id) => `board-name-${id}`;
 function names(theme, all, { board, pitch, each, scroll }) {
   const t = onLane(theme),
     { fill } = lookOf(t).lane;
-  const name = ({ id, name, mark, aside, cards }, i, isDown) => {
-    const many = figures(cards.filter(({ isOver }) => !isOver).length, TEXT),
+  const name = (one, i, down) => {
+    const { id, name, mark, aside, cards } = one,
+      many = figures(cards.filter(({ isOver }) => !isOver).length, TEXT),
       taken = ICON + textPx(name, TEXT) * MEDIUM + textPx(String(cards.length), TEXT) + 4 * 8;
+    const edge = (el) => {
+      const y = down + (one.isLong ? (board.scrolls.get(id)?.offset().y ?? 0) : 0);
+      const below = div().absolute().top(NAMES);
+      if (cutsCard(board, one, y)) {
+        const line = cut(t);
+        return line
+          ? el.child(
+              below
+                .id(`board-cut-${id}`)
+                .left(PAD / 2)
+                .w(each - 2 * PAD)
+                .h(1)
+                .bg(line),
+            )
+          : el;
+      }
+      return el.child(
+        below
+          .left(0)
+          .w(each - PAD)
+          .h(FADE)
+          .child(solid(box(0, 0, each - PAD, FADE, 0), fadeDown(fill, at(fill, 0)))),
+      );
+    };
     return h_flex()
       .id(`board-name-${id}`)
       .absolute()
@@ -754,17 +785,7 @@ function names(theme, all, { board, pitch, each, scroll }) {
       .px(EDGE + PAD / 2)
       .gap(8)
       .items_center()
-      .when(isDown, (e) =>
-        e.bg(fill).child(
-          div()
-            .absolute()
-            .top(NAMES)
-            .left(0)
-            .w(each - PAD)
-            .h(FADE)
-            .child(solid(box(0, 0, each - PAD, FADE, 0), fadeDown(fill, at(fill, 0)))),
-        ),
-      )
+      .when(down > 0, (e) => edge(e.bg(fill)))
       .children(
         !MARKS[mark]
           ? []
@@ -810,7 +831,7 @@ function names(theme, all, { board, pitch, each, scroll }) {
                   .left(0)
                   .w(all.length * pitch)
                   .h(NAMES)
-                  .children(all.map((one, i) => name(one, i, down > 0))),
+                  .children(all.map((one, i) => name(one, i, down))),
               ),
           ];
         },
@@ -912,6 +933,7 @@ function drawColumn(theme, board, one) {
                   right: -PAD,
                   ends: levelWith(0, UNDER), // From the first card's top to the last one's foot.
                   fades: lookOf(t).lane.fill,
+                  filled: (y) => cutsCard(board, its.now, y),
                 }),
               ),
       );

@@ -4,15 +4,17 @@
 import { View, div } from "gpui-kit";
 import { layout, theme } from "herdr";
 import { ROUND } from "./shared/folded.js";
+import { FULL_PICTURE, fullPicture } from "./shared/ask-picture.js";
 import { SIDEBAR, findNode, panesAt } from "./shared/sidebar.js";
 import { hear } from "./shared/tell.js";
 import { LIGHT, litCorner } from "./shared/window-light.js";
 
 export class Corner extends View {
   init(_props, cx) {
-    hear(this, cx, [LIGHT], (cx) => cx.notify());
+    hear(this, cx, [LIGHT, FULL_PICTURE], (cx) => cx.notify());
   }
   render() {
+    if (fullPicture()) return div();
     const x = findNode(layout(), SIDEBAR.id)?.size?.px ?? 0;
     return div()
       .absolute()

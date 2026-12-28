@@ -800,6 +800,20 @@ const TOUR_WAITS = 3000; // How long it waits for the sidebar to say what there 
 const TOUR_SETTLES = 1500; // How long a question that just came up can take to be told, and one you just answered to be told so.
 const LAST = "docs.last"; // The doc Docs showed last, for a tab that comes back to Docs after a reload, or "" for its list. Until then each copy knows its own.
 
+// Herdr keeps this drawing while the picture above it moves. It takes the page's
+// own scroll handle so closing the picture leaves the reader in the same place.
+class Behind extends View {
+  init({ page }) {
+    this.page = page;
+  }
+  render(cx) {
+    const page = this.page;
+    page.backdropDrawn = page.behindKey;
+    if (!page.zoomed || !page.behindKey) return div();
+    return page.motion.drawing(cx, () => page.reader(dress(page.motion.on(theme(), cx)), page.doc(), cx));
+  }
+}
+
 export default class Docs extends View {
   init(_props, cx) {
     this.row = props()?.part === "row";
@@ -901,6 +915,7 @@ export default class Docs extends View {
       this.edge = cx.new(PageEdge, {
         own: {
           down: () => page.isDown(),
+          crossing: () => page.crossing(),
           get width() {
             return page.width;
           },
@@ -978,6 +993,11 @@ export default class Docs extends View {
       this.pairPage = { find: null };
       this.clips = new Clips();
       this.zoomed = null;
+      if (!this.onlyPicture) {
+        this.behind = cx.new(Behind, { page: this });
+        this.behindKey = this.backdropDrawn = null;
+        this.pictureMotion = new Motion();
+      }
       this.marking = { on: false, shape: "box" };
       this.leaving = null;
       this.pane = null;
@@ -4588,8 +4608,8 @@ export default class Docs extends View {
 
   followScroll(cx) {
     const doc = this.doc();
-    // With a picture open over it nothing of the page is drawn, so what it finds here would be news at every tick until that closes.
-    if (!doc || this.zoomed?.phase === "open") return;
+    // Don't measure the rest of the page during a picture's flight or while it's open.
+    if (!doc || this.covered() || this.leaving) return;
     if (this.frontOn(doc)) {
       const scroll = this.scrolls.get(doc.key);
       if (this.todayFront.near(scroll.offset().y, this.height)) asksFor("the front page's pictures", cx);
@@ -5226,9 +5246,9 @@ export default class Docs extends View {
   // What drawPiece needs to draw a group's picture. The ones that don't show are read too, one at a time and the nearest first, since a
   // file is whole in memory while it's copied.
   grouped(t, doc, group, index, across, cx) {
-    const rest = group.all.filter((i) => i !== index).sort((a, b) => Math.abs(a - index) - Math.abs(b - index));
     this.imageOf(doc.blocks[index], doc, cx);
-    if (!group.all.some((i) => this.heldImage(doc, i).reading)) {
+    if (!this.zoomed && !group.all.some((i) => this.heldImage(doc, i).reading)) {
+      const rest = group.all.filter((i) => i !== index).sort((a, b) => Math.abs(a - index) - Math.abs(b - index));
       const next = rest.find((i) => this.heldImage(doc, i).hash !== doc.hash);
       if (next !== undefined) this.imageOf(doc.blocks[next], doc, cx);
     }
@@ -5239,6 +5259,7 @@ export default class Docs extends View {
         doc,
         group,
         index,
+        covered: Boolean(this.zoomed),
         room: this.groupRoom(doc, group, across),
         column: across.column,
         picture: (i) => forTheme(this.heldImage(doc, i), t),
@@ -5405,7 +5426,11 @@ export default class Docs extends View {
     if (!copy?.path) return;
     const group = groupAt(doc, index);
     if (!this.onlyPicture && group && this.isPair(doc, group)) return this.openPair(doc, group, index, null, scale);
-    this.openImage({ path: copy.path, size: copy.size, alt: block.alt }, null, { doc, blocks: doc.blocks, index });
+    this.openImage({ path: copy.path, size: copy.size, alt: block.alt, id: `${doc.key}|${index + 1}` }, null, {
+      doc,
+      blocks: doc.blocks,
+      index,
+    });
     if (copy.size && scale) {
       this.zoomed.room = { width: this.width, height: this.height };
       this.zoomed.jump(scaledTo(this.zoomed.fit(), scale, this.zoomed.middle(), copy.size, this.zoomed.room));
@@ -8749,6 +8774,7 @@ export default class Docs extends View {
             this.pressOn(bounds);
           },
           away: this.away() === id,
+          filled: across.filled ?? ((span) => this.fills.set(group?.first ?? index, span)),
           group: group && this.grouped(t, doc, group, index, { ...across, height: this.height }, cx),
           framed: (el, picture) =>
             this.pinnedIn(t, this.framed(t, el, picture, doc), picture, { doc, blocks: doc.blocks, index }),
@@ -9395,13 +9421,14 @@ export default class Docs extends View {
         now: () => this.tops(doc),
         known,
         rest,
+        covered: this.covered() || Boolean(this.leaving),
         views: [y, ...goals.filter((top) => top != null)],
         aim: [...(this.glide.moving(scroll) ? [this.glide.piece] : []), ...(held ? [held.piece] : [])],
         tall: scroll.viewport_size().height || this.height,
         of: doc.key,
         bottom: () => scroll.content_size().height - scroll.viewport_size().height,
         keep: [...(held ? [held.piece] : []), ...typing, ...folding, ...picked, ...(sweeping ?? [])],
-        where: () => (this.doc()?.key === doc.key && this.zoomed?.phase !== "open" ? scroll.offset().y : null),
+        where: () => (this.doc()?.key === doc.key && !this.covered() && !this.leaving ? scroll.offset().y : null),
       },
       (i, unseen = false) => {
         this.sized.drawn.push(i);
@@ -9475,7 +9502,7 @@ export default class Docs extends View {
     this.noteRoom = noteRoom(left);
     this.seen.watch(this.tinted, () => this.changesInView(doc), cx);
     this.foldAnswers(doc, cx);
-    this.comments.look(doc, this.tight(), this.motion); // Asked once a draw, not for every piece.
+    this.comments.look(doc, this.tight(), this.motion, this.zoomed);
     if (this.comments.room?.waiting && this.measured(doc)) this.clearComment(cx);
     this.holdForReply(doc);
     // An ask marked done has nothing left to say, so its color goes, slowly: both are there, and one fades as the other comes.
@@ -9493,7 +9520,7 @@ export default class Docs extends View {
           if (grew) this.clearComment(cx);
           if (this.holding()) {
             this.held.moved = true;
-            cx.notify();
+            if (!this.covered()) cx.notify();
           } else if (i && i - 1 === this.answers.typingAt(doc)) this.answers.grew(cx);
         })
         .child(el);
@@ -9654,6 +9681,7 @@ export default class Docs extends View {
       height: this.height,
       top: this.top(),
       y: scroll.offset().y,
+      filled: (span) => this.fills.set("lead", { ...span, left }),
       picture: (src, doc, cx) => this.imageOf({ src }, doc, cx),
       arrived: (src) => this.motion.arrived(`picture-${doc.key}|${src}`),
       copy: (path, size, wide, high, cx) =>
@@ -9683,7 +9711,16 @@ export default class Docs extends View {
           index = its.blocks.findIndex((block) => block.src === picture.src);
         }
         if (index < 0) return null;
-        return this.seated(t, its, seatOf(its, index), { ...across, left: 0, column, reach: 0, past: 0, least: 0 }, cx);
+        const box = {
+          ...across,
+          left: 0,
+          column,
+          reach: 0,
+          past: 0,
+          least: 0,
+          filled: (span) => this.fills.set("lead", { ...span, left: left + span.left }),
+        };
+        return this.seated(t, its, seatOf(its, index), box, cx);
       },
       waiting: (this.todayFront.waiting = this.waitsOnHome()),
       follow: (link, doc) => this.openLink(link, doc),
@@ -10073,7 +10110,7 @@ export default class Docs extends View {
       .size_full()
       .relative()
       .when(apart(), (el) => el.rounded(ROUND))
-      .bg(t.background)
+      .when(!view, (el) => el.bg(t.background))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .child(
         v_flex()
@@ -10180,6 +10217,7 @@ export default class Docs extends View {
   }
   // A picture's box in a doc or a report, with its copy button and right-click menu.
   framed(t, el, { id, path, src, wide, high, opens, clip }, doc) {
+    if (this.zoomed) return el; // No copy button or hover redraw on the page behind it.
     if (clip) return this.clips.frame(t, el, { id, path, wide, high, clip }, (...asked) => this.pictures.ask(...asked));
     return this.pictures.frame(t, el, { id, path, file: resolvePath(src, doc.path) }, { wide, high, opens });
   }
@@ -10886,20 +10924,39 @@ export default class Docs extends View {
       height: at.height / zoom - 2 * edge,
     };
   }
-  // The picture in the doc that a flying one stands in for, so it isn't there twice.
+  // A small picture in the page would peek out behind the same one centered over it.
   away() {
-    const view = this.leaving ?? this.zoomed;
-    return view?.from ? view.id : null;
+    return this.leaving?.from ? this.leaving.id : (this.zoomed?.id ?? null);
   }
 
-  // An enlarged picture covers the page, so there's nothing under the row then.
   isDown() {
     const scroll = this.scrollOf(this.here());
-    return this.zoomed?.phase !== "open" && (scroll?.offset().y ?? 0) > DOWN;
+    return (scroll?.offset().y ?? 0) > DOWN;
+  }
+  // Reuse the boxes drawn on the page. A turn of the wheel only looks up the
+  // piece at the edge. Captions, gaps and plain rows still melt.
+  crossing() {
+    const doc = this.doc();
+    if (!doc || this.zoomed || !this.fills?.size) return null;
+    const y = this.scrolls.get(doc.key).offset().y;
+    const lead = this.fills.get("lead");
+    if (lead) {
+      const front = this.todayFront;
+      const top = this.top() + front.tops()[front.order.findIndex(({ id }) => id === "lead")];
+      return y > top && y < top + lead.high ? lead : null;
+    }
+    const tops = this.tops(doc),
+      piece = pieceAt(tops, y),
+      i = piece - 1,
+      span = this.fills.get(i);
+    if (!span) return null;
+    const top = tops[piece] + breakInset(doc, i) + span.top,
+      bottom = span.high == null ? tops[piece + 1] - 12 : top + span.high;
+    return y > top && y < bottom ? span : null;
   }
   // Drawn again only as the page leaves its top or is back there, or gets another width or theme.
   followEdge(cx) {
-    const key = JSON.stringify([this.isDown(), this.zoomed?.phase === "open", this.width, theme()]);
+    const key = JSON.stringify([this.isDown(), this.width, theme()]);
     if (key === this.edgeKey) return;
     this.edgeKey = key;
     cx.timer.after(0, (cx) => {
@@ -10910,9 +10967,10 @@ export default class Docs extends View {
 
   render(cx) {
     // A draw that Herdr cuts off gets no further, and nothing it drew was measured, so what it noted counts from here.
-    this.motion.wasCut();
+    const motion = this.zoomed && this.pictureMotion ? this.pictureMotion : this.motion;
+    motion.wasCut();
     this.sized.drawn = [];
-    const el = this.motion.drawing(cx, () => this.draw(cx));
+    const el = motion.drawing(cx, () => this.draw(cx, motion));
     for (const i of this.sized.drawn.splice(0)) this.sized.pieces.add(i);
     if (!this.row && !this.sender && !this.onlyPicture) {
       this.home.skeleton.drawn(cx);
@@ -10959,11 +11017,45 @@ export default class Docs extends View {
       ...(this.measured(doc) ? [] : ["not all measured yet"]),
     ].join(", ");
   }
-  draw(cx) {
+  reader(t, doc, cx) {
+    if ([HOME, AGENTS].includes(this.here()))
+      return this.comes(div())
+        .flex_1()
+        .min_h(0)
+        .w_full()
+        .child(
+          this.home.draw(
+            t,
+            this.here(),
+            {
+              width: this.width,
+              height: this.height,
+              top: this.top(),
+              motion: this.motion,
+              docs: this.docs,
+              show: (id, cx) => this.show(id, cx),
+              actionOn: (path) => {
+                const doc = this.docs?.find((doc) => doc.path === path);
+                return doc && this.actionOf(doc);
+              },
+              follow: (link, cx) => this.openLink(link, NOWHERE)(cx),
+              menu: (rows, e, cx) => this.rowMenu.ask(rows, e, cx),
+              cheer: () => this.cheer(),
+              looking: this.looking(),
+              anchor: this.glide.anchor(this.scrollOf(this.here())),
+            },
+            cx,
+          ),
+        );
+    if (!doc) return div();
+    this.fills = new Map();
+    return this.pairs.views.drawing(cx, () => (this.frontOn(doc) ? this.frontPage(t, doc, cx) : this.page(t, doc, cx)));
+  }
+  draw(cx, motion = this.motion) {
     this.drew = true;
     this.cheers = false;
     this.widening.now();
-    const t = dress(this.motion.on(theme(), cx));
+    const t = dress(motion.on(theme(), cx));
     if (this.sender) return this.sender.render(t);
     if (this.row) return this.sidebarRow(t, cx);
     if (this.onlyPicture) return this.alonePicture(t, cx);
@@ -10990,7 +11082,7 @@ export default class Docs extends View {
     this.sessions = sessionFinder();
     this.harnesses.look();
     const shown = this.zoomed ?? this.leaving,
-      covered = this.zoomed?.phase === "open"; // While it flies the page shows around it.
+      covered = Boolean(this.zoomed);
     this.takeOff(this.zoomed, cx);
     if (this.zoomed?.set) this.readImage(this.zoomed, cx);
     this.zoomed?.wear(t);
@@ -11002,46 +11094,23 @@ export default class Docs extends View {
     this.resting.waits = false;
     const doc = this.doc();
     const menu = () => this.menus().find((one) => one.open);
+    const reading = doc || [HOME, AGENTS].includes(this.here());
+    // Keep this drawing through zoom and pan. A new mount can already have drawn by
+    // the time the timer runs. On close let go of the old page before the next open.
+    const behind = covered && reading ? JSON.stringify([this.here(), this.width, this.height, theme()]) : null;
+    if (this.behindKey !== behind) {
+      cx.timer.after(0, (cx) => {
+        if (this.behindKey !== this.backdropDrawn) cx.notify(this.behind);
+      });
+      this.behindKey = behind;
+    }
     const shows =
       this.width <= 0 || this.unsure()
         ? null
-        : [HOME, AGENTS].includes(this.here())
-          ? this.comes(div())
-              .flex_1()
-              .min_h(0)
-              .w_full()
-              .child(
-                covered
-                  ? div()
-                  : this.home.draw(
-                      t,
-                      this.here(),
-                      {
-                        width: this.width,
-                        height: this.height,
-                        top: this.top(),
-                        motion: this.motion,
-                        docs: this.docs,
-                        show: (id, cx) => this.show(id, cx),
-                        actionOn: (path) => {
-                          const doc = this.docs?.find((doc) => doc.path === path);
-                          return doc && this.actionOf(doc);
-                        },
-                        follow: (link, cx) => this.openLink(link, NOWHERE)(cx),
-                        menu: (rows, e, cx) => this.rowMenu.ask(rows, e, cx),
-                        cheer: () => this.cheer(),
-                        looking: this.looking(),
-                        anchor: this.glide.anchor(this.scrollOf(this.here())),
-                      },
-                      cx,
-                    ),
-              )
-          : doc
-            ? covered
-              ? div()
-              : this.pairs.views.drawing(cx, () =>
-                  this.frontOn(doc) ? this.frontPage(t, doc, cx) : this.page(t, doc, cx),
-                )
+        : behind
+          ? v_flex().flex_1().min_h(0).w_full().child(this.behind)
+          : reading
+            ? this.reader(t, doc, cx)
             : this.comes(div())
                 .flex_1()
                 .min_h(0)
@@ -11055,8 +11124,8 @@ export default class Docs extends View {
                         ? this.numbersPage(t, cx)
                         : this.rowViews.drawing(cx, () => this.list(t, cx), this.rowsInSight()),
                 );
-    if (shows || covered) this.followEdge(cx);
-    if (this.pairs.views.views.size && (!doc || covered)) this.pairs.views.leave(cx);
+    if (shows) this.followEdge(cx);
+    if (this.pairs.views.views.size && !doc) this.pairs.views.leave(cx);
     // A pair scrolled off the page won't hear the release.
     if (this.pairs.drag && !this.pairs.views.draws.has(this.pairs.drag.row)) this.pairs.drag = null;
     return this.withRow(
@@ -11123,7 +11192,6 @@ export default class Docs extends View {
         })
         // At once and not at the next tick, or the edge is missing over words already going under the row. The page has moved a moment later.
         .on_scroll_wheel((_e, cx) => cx.timer.after(0, (cx) => this.followEdge(cx)))
-        // A page under an enlarged image isn't drawn, so a long doc doesn't slow the zoom.
         .on_mouse_move(() => {
           if (this.glance) this.glance.idle = 0;
         })
@@ -11146,7 +11214,7 @@ export default class Docs extends View {
               ]
             : [],
         )
-        .children(shows ? [...this.motion.arriving(shows), this.edge] : [])
+        .children(shows ? [...motion.arriving(shows), this.edge] : [])
         // Keep the last list and its scroll until the first successful read, but say when that read failed.
         .when(
           this.activity.log.ready &&

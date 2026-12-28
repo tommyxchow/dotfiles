@@ -4138,7 +4138,7 @@ test("a pin made on another page shows in a list that's up, and the list's next 
   assert.equal(heads().length, 4, "over Still waiting, Unread and the day");
 });
 
-test("a change's picture opens over the page that's on screen, or over Home with none, and hides Home meanwhile", async () => {
+test("a change's picture opens over the page that's on screen, or over Home with none, and keeps Home visible", async () => {
   const { openPicture } = await loadMod("../shared/docs-open.js");
   const row = await open(DOCS, { props: ROW, ...SESSION });
   host.ran.length = 0;
@@ -4170,11 +4170,13 @@ test("a change's picture opens over the page that's on screen, or over Home with
   assert.equal(drawn, 1);
   docs.openImage({ path: "docs-images/a.png", size: { width: 2000, height: 1000 } });
   docs.zoomed.phase = "open";
-  draw();
-  assert.equal(drawn, 1, "nothing of Home shows through a picture");
+  const over = draw();
+  assert.equal(drawn, 1, "the picture doesn't rebuild Home");
+  assert.ok(find(over, "zoomed"));
+  assert.equal(drawn, 2, "Home shows through the dimming");
   docs.zoomed = null;
   draw();
-  assert.equal(drawn, 2);
+  assert.equal(drawn, 3);
 });
 
 // An enlarged image in a 1000 by 800 page, and the pointer over it.
@@ -4255,6 +4257,50 @@ async function gallery(name = "a.md") {
   };
 }
 
+test("the doc stays behind the picture without being rebuilt for zoom and pan", async () => {
+  const { docs, draw, cx, k } = await gallery();
+  docs.zoomed.phase = "open";
+  const page = draw();
+  assert.ok(find(page, `scroll-${k}`), "the reader stays where it was");
+  assert.equal(
+    style(find(page, `frame-${k}|${docs.zoomed.set.index + 1}`), "opacity"),
+    0,
+    "no second copy peeking out",
+  );
+  assert.ok(findAll(page, (n) => n.view && find(n, `scroll-${k}`)).length, "the reader has its own view");
+  const layer = find(page, "zoomed");
+  docs.page = () => assert.fail("the picture redrew the reader");
+  const at = { local_position: { x: 480, y: 350 } };
+  const stage = layer.handlers;
+  stage.on_scroll_wheel({ ...at, delta: { x: 0, y: 300 } }, cx);
+  const zoom = docs.zoomed.shown();
+  assert.ok(zoom.scale > docs.zoomed.fit().scale);
+  stage["on_mouse_down left"](at, cx);
+  stage.on_window_mouse_move({ pressed_button: "left", local_position: { x: 430, y: 350 } }, cx);
+  assert.equal(docs.zoomed.shown().x, zoom.x - 50);
+  assert.ok(find(layer, "zoomed-real"));
+  draw();
+});
+
+test("only the pixels of a picture crossing the top get a line, not its caption or the following text", async () => {
+  const { docs, k, draw } = await gallery();
+  docs.closeImage();
+  const doc = docs.doc(),
+    scroll = docs.scrolls.get(k);
+  const first = doc.blocks.findIndex((b) => b.kind === "image") + 1;
+  for (let i = 0; i <= doc.blocks.length; i++) docs.heights.set(`${k}|${i}`, i === first ? 520 : 90);
+  const start = docs.tops(doc)[first];
+  const edge = (y) => {
+    scroll.y = y;
+    return find(draw(), "page-cut");
+  };
+  assert.equal(edge(0), null);
+  assert.equal(edge(start + 12), null);
+  assert.ok(edge(start + 40));
+  assert.equal(edge(start + 490), null);
+  assert.equal(edge(start + 550), null);
+});
+
 test("a doc saved under an enlarged picture asks for no draws until the picture closes", async () => {
   const p = await gallery(),
     { docs, draw, cx } = p;
@@ -4272,7 +4318,7 @@ test("a doc saved under an enlarged picture asks for no draws until the picture 
   draw();
   assert.equal(looks(), 0);
   await p.save((body) => `${body}\n## Questions\n\n1. Which one?\n   - **a. This.** Recommended.\n   - **b. That.**\n`);
-  assert.equal(looks(), 0, "nothing of the page shows, so no draw could take it in");
+  assert.equal(looks(), 0, "the page waits until the picture closes to follow the scroll again");
   docs.zoomed = null;
   draw();
   assert.equal(looks(), 0, "and the first one after has it");

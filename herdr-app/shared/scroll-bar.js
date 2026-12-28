@@ -5,6 +5,7 @@ import { Scrollbar, v_virtual_list } from "gpui-base";
 import { checking } from "herdr";
 import { LIT, Motion, NEXT, UNLIT } from "./motion.js";
 import { at as part, box, solid } from "./shapes.js";
+import { cut } from "./page-edge.js";
 
 // At rest it stands in the 8px beside a list's rows, clear of what lights up there, and with the pointer on it it's wider.
 const REST = { wide: 4, right: 2 },
@@ -64,7 +65,7 @@ const ROUND_IN = 6,
 const SOLID = 0.1;
 const edge = (from, to, at) =>
   Background.linear_gradient(180, Background.stop(from, at ? 0 : SOLID), Background.stop(to, at ? 1 - SOLID : 1));
-const fade = (id, scroll, color, round, lit) =>
+const fade = (id, scroll, color, round, lit, filled, line) =>
   div()
     .absolute()
     .inset_0()
@@ -82,21 +83,24 @@ const fade = (id, scroll, color, round, lit) =>
             far = lit(),
             wide = width - (round ? 2 * ROUND_IN : 0),
             clear = part(color, 0),
-            at = (y, fill) =>
-              div()
+            at = (end, y, fill) => {
+              const card = filled?.(scroll.offset().y + (end === "under" ? height : 0));
+              if (card && !line) return div();
+              const el = div()
+                .id(`${id}-${end}`)
                 .absolute()
-                .top(y)
+                .top(card && end === "under" ? height - 1 : y)
                 .left(round ? ROUND_IN : 0)
-                .w(wide)
-                .h(FADE)
-                .child(solid(box(0, 0, wide, FADE, round ? ROUND : 0), fill));
+                .w(wide);
+              return card ? el.h(1).bg(line) : el.h(FADE).child(solid(box(0, 0, wide, FADE, round ? ROUND : 0), fill));
+            };
           return [
             div()
               .relative()
               .h(1)
               .children([
-                ...(over && far <= 0 ? [at(0, edge(color, clear, 0))] : []),
-                ...(under && far <= height - FADE ? [at(height - FADE, edge(clear, color, 1))] : []),
+                ...(over && far <= 0 ? [at("over", 0, edge(color, clear, 0))] : []),
+                ...(under && far <= height - FADE ? [at("under", height - FADE, edge(clear, color, 1))] : []),
               ]),
           ];
         },
@@ -107,6 +111,7 @@ const fade = (id, scroll, color, round, lit) =>
 // `overflow_y_scroll()`. `right` is less than 0 for a bar past the list's side, like one whose
 // rows end closer to it than 8px, and `ends` is how far it keeps from the list's own top and bottom, for a list that runs to a box's round corners, or both of those apart (`levelWith`). It shows while the pointer is on the list or drags the bar, and takes no room.
 // `fades` is the color of what the list is on, for one in something that floats: it fades into that where there's more.
+// `filled(y)` tells whether that position in the list cuts through a card rather than a gap or plain words.
 // `stays` has the bar there without the pointer on the list, for one that can end with no other sign that it goes on: a card, and the agents,
 // where the room between two groups is taller than the fade.
 // `lit()` is how far down from its top the window's light is behind it, for a list in the sidebar: a fade there would lie over it as a gray band.
@@ -118,6 +123,7 @@ export function scrollBar(
     ends = /** @type {number | number[]} */ (0),
     right = 0,
     fades = null,
+    filled = null,
     stays = false,
     lit = /** @returns {number} */ () => 0,
   } = {},
@@ -171,7 +177,7 @@ export function scrollBar(
   };
   const wide = (name, how) => thumb(t.muted, HELD, name, how);
   return [
-    ...(fades ? [fade(id, scroll, fades, first > 0, lit)] : []),
+    ...(fades ? [fade(id, scroll, fades, first > 0, lit, filled, cut(t))] : []),
     over()
       .overflow_hidden()
       .opacity(UNSEEN)
