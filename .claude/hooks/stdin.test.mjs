@@ -62,9 +62,24 @@ const home = path.join(bin, "home");
 fs.cpSync(here, path.join(home, ".claude", "hooks"), { recursive: true });
 const shell = process.platform === "win32" ? bash : "sh";
 
+// A guard once vanished with exit 0 and no stderr on Windows. Keep the last
+// line outside its process, since even an EXIT trap may never run. No commands.
+const trace = path.join(bin, "trace");
+fs.writeFileSync(
+  trace,
+  `case "$0" in
+  *-guard.sh)
+    unset BASH_ENV
+    exec 9>>"$GUARD_LINES"
+    set -T
+    trap 'if [ "$BASH_SUBSHELL" = 0 ]; then echo "\${0##*/}:$LINENO" >&9; fi' DEBUG ;;
+esac
+`,
+);
+
 // Everything a hook answered, for a failed check's message.
-const told = ({ status, signal, error, stdout, stderr }) =>
-  `exit ${status ?? signal ?? error}, stdout: ${stdout || "(nothing)"}, stderr: ${stderr || "(nothing)"}`;
+const told = ({ status, signal, error, stdout, stderr, last }) =>
+  `exit ${status ?? signal ?? error}, stdout: ${stdout || "(nothing)"}, stderr: ${stderr || "(nothing)"}${last ? `, last guard line: ${last}` : ""}`;
 
 function decision(result) {
   assert.equal(result.status, 0, told(result));
@@ -77,7 +92,13 @@ function decision(result) {
 
 function feed(...given) {
   const { program, args, options, cwd } = hookRun(...given);
+  const lines = path.join(cwd, "guard-lines");
+  if (given[0] === "settings") {
+    options.env.BASH_ENV = trace.replaceAll("\\", "/");
+    options.env.GUARD_LINES = lines.replaceAll("\\", "/");
+  }
   const result = spawnSync(program, args, options);
+  if (fs.existsSync(lines)) result.last = fs.readFileSync(lines, "utf8").trim().split("\n").at(-1);
   fs.rmSync(cwd, { recursive: true, force: true });
   return result;
 }
@@ -356,6 +377,17 @@ test("settings: a command is stopped when a program fails", { concurrency: 4 }, 
     }),
   );
   await Promise.all(each);
+});
+
+test("settings: a silent exit blocks the merge and the test reports the last guard line without its command", () => {
+  const broken = path.join(bin, "silent-home");
+  const hooks = path.join(broken, ".claude", "hooks");
+  fs.cpSync(here, hooks, { recursive: true });
+  fs.writeFileSync(path.join(hooks, "merge-guard.sh"), "#!/bin/bash\nprivate=FAKE-PRIVATE\nexit 0\n");
+  const result = feed("settings", "gh pr merge 7", { HOME: broken.replaceAll("\\", "/") });
+  assert.equal(result.status, 2, told(result));
+  assert.match(told(result), /merge-guard\.sh:3/);
+  assert.doesNotMatch(told(result), /FAKE-PRIVATE/);
 });
 
 test("settings: a merge is stopped when a guard's file is missing, empty or cut", () => {

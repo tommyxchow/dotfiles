@@ -129,7 +129,7 @@ test("a small copy is the size it's asked for, and one that can't be read leaves
   );
 });
 
-// The system's own programs do a photo. The browser gets what they couldn't, which here is nothing.
+// The system's own programs do a photo. The browser gets the broken and unwritable ones.
 test("a photo is made small by the system itself, and one that isn't a photo is left for the browser", async () => {
   const dir = ownTemp("small photo's, "),
     at = (name) => join(dir, name),
@@ -148,6 +148,7 @@ test("a photo is made small by the system itself, and one that isn't a photo is 
   await writeFile(at("held.bmp"), bmp);
   await mkdir(at("held-small.png")); // Nothing can be put in its place, like one another program has open.
   await writeFile(at("broken.jpg"), "not a picture");
+  const systemLimit = 60_000;
   let left = 0;
   await smaller(
     [
@@ -159,9 +160,9 @@ test("a photo is made small by the system itself, and one that isn't a photo is 
       left++;
       throw new Error("no browser here");
     },
-    undefined,
-    (pictures) => bySystem(pictures, { limit: 60_000 }), // A crowded CI machine can take over six seconds to start it.
-  ).catch(() => {});
+    systemLimit + 14_000, // The outer timer starts before Windows even launches PowerShell.
+    (pictures) => bySystem(pictures, { limit: systemLimit }),
+  );
   // Linux, where Herdr isn't used and only these tests run, has no such program, so there the browser gets all of them.
   const hasOne = ["win32", "darwin"].includes(process.platform);
   assert.equal(existsSync(at("one-small.png")), hasOne);

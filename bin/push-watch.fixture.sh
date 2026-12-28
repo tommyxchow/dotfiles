@@ -196,11 +196,24 @@ win='{"name": "test (windows)", "conclusion": "success", "steps": [{}]}'
 passed='{"databaseId": 1, "status": "completed", "conclusion": "success"}'
 running='{"databaseId": 1, "status": "in_progress", "conclusion": ""}'
 
-fail() { echo "FAIL  $name: $1"; sed 's/^/        /' <<<"$out"; failed=1; }
+# Once on Windows the watcher exited 0 just after "Pushed", with no verdict.
+# Record line numbers only, outside the process, even if it never runs an EXIT trap.
+cat >"$tmp/trace" <<'TRACE'
+unset BASH_ENV
+exec 9>"$FAKE/lines"
+set -T
+trap 'if [ "$BASH_SUBSHELL" = 0 ]; then echo "$LINENO" >&9; fi' DEBUG
+TRACE
+fail() {
+  echo "FAIL  $name: $1"
+  sed 's/^/        /' <<<"$out"
+  [ ! -s "$FAKE/lines" ] || echo "        Last line reached: push-watch:$(tail -n 1 "$FAKE/lines")"
+  failed=1
+}
 # expect <exit code> <glob the last line matches> <name> [arguments...]
 expect() {
   local want=$1 verdict=$2 got; name=$3; shift 3
-  out=$("$cmd" "$@" 2>&1); got=$?
+  out=$(BASH_ENV="$FAKE/trace" "$cmd" "$@" 2>&1); got=$?
   [ "$got" = "$want" ] || fail "exited $got, expected $want"
   # shellcheck disable=SC2254
   case "$(tail -n 1 <<<"$out")" in $verdict) ;; *) fail "the last line isn't like: $verdict" ;; esac
