@@ -6194,7 +6194,9 @@ test("Where things stand has a line for each project with something to say, with
   assert.equal(page.at("works-billing-tax"), null, "and not one that's idle");
   page.click("works-billing-export");
   page.click("project-billing");
-  assert.deepEqual(said().at(-1), ["space.select", { id: "s2" }]);
+  assert.equal(host.state.shared["tc.projects.only"], "billing", "filters even when the project has a space");
+  page.click("project-shop");
+  assert.equal(host.state.shared["tc.projects.only"], "shop");
   page.click("project-shop");
   assert.equal(
     host.state.shared["tc.projects.only"],
@@ -6205,13 +6207,32 @@ test("Where things stand has a line for each project with something to say, with
   assert.equal(host.state.shared["tc.projects.only"], "shop");
 });
 
+test("Where things stand shows the active filter on loud and quiet rows and clears it on a second press", async () => {
+  const { showOnly } = await loadMod("../shared/projects.js"),
+    page = await mod({ shared: { ...inTwo().shared, ...inLanes(null, { spaces: {} }) } }),
+    t = dress(theme()),
+    picked = (name) => style(page.at(`project-${name}`), "bg") === t.selected;
+  page.click("project-shop");
+  assert.ok(picked("shop"));
+  assert.equal(style(page.at("name-project-billing"), "text_color"), t.muted);
+  page.click("project-shop");
+  assert.ok(!picked("shop"));
+  assert.equal(style(page.at("name-project-billing"), "text_color"), t.foreground);
+  page.click("project-Setup");
+  assert.ok(picked("Setup"));
+  showOnly("Projects");
+  assert.ok(picked("shop") && picked("billing") && !picked("Setup"));
+});
+
 test("a lane that's one project is that one, and the others have a line only for what's in none of their projects", async () => {
   const lanes = await mod({ shared: { ...inTwo().shared, ...inLanes(null, { spaces: { dotfiles: "s9" } }) } });
   assert.deepEqual(standingOn(lanes), { shown: ["shop", "billing", "Everyday"], quiet: ["Setup"] });
   assert.match(text(lanes.at("section-repos")), /QuietSetup$/);
   assert.equal(text(lanes.at("project-Everyday")), "Everyday1");
   lanes.click("project-Setup");
-  assert.deepEqual(said().at(-1), ["space.select", { id: "s9" }]);
+  assert.equal(host.state.shared["tc.projects.only"], "Setup");
+  lanes.click("project-Setup");
+  assert.equal(host.state.shared["tc.projects.only"], null);
   const wants = await mod({
     shared: {
       ...shared(asks([], { requests: [{ project: null }, { project: null }] }), work()).shared,
