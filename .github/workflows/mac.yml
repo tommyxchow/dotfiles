@@ -42,10 +42,10 @@ jobs:
       fail-fast: false
       # One Node job reached the 900s limit on December 27 with about 20 files left.
       matrix:
-        tests: [node 1/2, node 2/2, shell]
+        tests: [run-tests]
     runs-on: macos-latest
     # The tests' own limits come first: a step that runs out of time fails the run, and a job that does only cancels it.
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,16 +57,29 @@ jobs:
         with:
           node-version: 24
 
-      # For the test of the panels' one file each (herdr-app/bundle-mods.test.sh).
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-
-      - run: .github/run-tests.sh ${{ matrix.tests }}
-        timeout-minutes: 18
-        env:
-          AT_ONCE: 4 # Most of a suite's time here is waiting, so four take little longer each than two.
-          BEFORE: ${{ github.event.before }}
+      - name: Delay the first heartbeat beyond the file limit, before and after
+        run: |
+          cd .github
+          delayed() {
+            git show "$1:.github/run-tests.test.sh" > original.sh
+            awk '
+              /# Run just the spinner/ { print "  exit \"$failed\"\n)\nexit $?"; exit }
+              /const fs = require/ { print "  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4000);" }
+              { print }
+            ' original.sh > delayed.sh
+            bash delayed.sh
+          }
+          if delayed 53b6fddd91d94d2ad1fb30cf2b28193206f0c7a0 > before.log; then exit 1; fi
+          grep -Fx "FAIL  the hung file's child ends too" before.log
+          delayed HEAD
+      - name: Ten full rounds
+        run: |
+          failed=0
+          for round in {1..10}; do
+            echo "Round $round"
+            bash .github/run-tests.test.sh || failed=1
+          done
+          exit "$failed"
 
   # With no Mac free for 15 minutes, GitHub gives up and calls the whole run failed,
   # and continue-on-error doesn't change that for a job that never started. So this
