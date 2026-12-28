@@ -16,8 +16,9 @@ import {
 
 const { stateColor } = await loadMod("../shared/work-states.js"),
   { Work } = await loadMod("../mods/tc-side/work.js"),
-  { storiesOf } = await loadMod("../shared/stories.js"),
+  { storiesOf, storiesSoon } = await loadMod("../shared/stories.js"),
   { dress } = await loadMod("../shared/look.js"),
+  { linesIn } = await import("../../shared/activity.js"),
   { clock } = await import("../../shared/format.js"),
   { setStill } = await import("../../shared/motion.js");
 // A step still ahead and one that's done, as the sidebar's look has them.
@@ -708,6 +709,72 @@ test("resting on an agent shows its task, steps, last words, what it did today a
   page.row("agent-nav");
   await page.settle();
   assert.equal(page.asked.filter(([verb]) => verb === "read").length, 2, "one at work is read once an opening");
+});
+
+test("an HQ board answer with no destination stays in Activity when only a namesake is left", async () => {
+  const original = worker("nav", { address: "t7", cwd: "/code/first" }),
+    survivor = worker("nav", { address: "t8", cwd: "/code/second" }),
+    at = new Date().toISOString(),
+    decided = (id, title, answers) => ({ id, at, kind: "decided", by: "nav", title, answers }),
+    board = { id: "30", key: "board-30", pick: "b", title: "Menu look", says: "One list", who: "nav", typed: "hq" },
+    log = linesIn([
+      [
+        decided("board", "30b: One list. Menu look", [board]),
+        decided("empty", "31b: Short names. Board wording", [
+          { ...board, id: "31", key: "board-31", title: "Board wording", says: "Short names", to: "" },
+        ]),
+        decided("old-board", "36b: Plain icons. Board style", [
+          { id: "36", key: "board-36", pick: "b", title: "Board style", says: "Plain icons", typed: "hq" },
+        ]),
+        decided("mixed", "34b and 35b: Extra room; Keep blue", [
+          { ...board, id: "34", key: "board-34", title: "Board spacing", says: "Extra room" },
+          { id: "35", key: "doc-35", pick: "b", title: "Doc colors", says: "Keep blue", to: "t8" },
+        ]),
+        decided("inbox", "32b: Show dates. Board layout", [
+          {
+            ...board,
+            id: "32",
+            key: "board-32",
+            title: "Board layout",
+            says: "Show dates",
+            typed: undefined,
+            to: "hq",
+          },
+        ]),
+        decided("direct", "33a: Use badges. Doc layout", [
+          { id: "33", key: "doc-33", pick: "a", title: "Doc layout", says: "Use badges", typed: "t8", to: "t8" },
+        ]),
+        decided("legacy", "Keep the nav as is"),
+      ]
+        .map((entry) => JSON.stringify(entry))
+        .join("\n"),
+    ]),
+    first = await sidebar({ workers: [original, survivor], log }),
+    { decided: activity } = await storiesSoon({ entries: log, asks: [] }, first.cx);
+  assert.equal(activity.filter(({ id }) => id === "decided/board/30").length, 1);
+  assert.equal(activity.filter(({ id }) => id === "decided/old-board/36").length, 1);
+  const localStorageMore = Object.fromEntries(localStorage.store),
+    reloaded = await sidebar({ workers: [survivor], log, localStorageMore }),
+    card = text(reloaded.rest(survivor.address));
+  assert.doesNotMatch(
+    card,
+    /One list|Short names|Plain icons|Extra room/,
+    "reloading with only a namesake cannot attribute a board reply",
+  );
+  assert.match(card, /Show dates.*Use badges.*Keep the nav as is/);
+
+  const late = await sidebar({ workers: [original, survivor] });
+  assert.ok(late.row(`agent-${original.address}`));
+  host.state.terminals = [hq, survivor];
+  late.row(`agent-${survivor.address}`);
+  late.side.sections.work.log = { entries: log };
+  const lateCard = text(late.rest(survivor.address));
+  assert.match(lateCard, /Use badges/);
+  assert.doesNotMatch(
+    lateCard,
+    /One list|Short names|Plain icons|Extra room/,
+    "the log can arrive after the worker leaves",
+  );
 });
 
 const PR = (branch, review) => ({

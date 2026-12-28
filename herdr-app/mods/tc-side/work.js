@@ -228,8 +228,13 @@ export class Work {
     const { entries } = this.log,
       lately = ofToday(entries, now);
     if (this.lately === lately) return;
+    // A board name without a destination can't identify the worker. A decision's title can cover several replies,
+    // so leave the whole entry in Activity if any of them can't be attributed.
     this.did = Map.groupBy(
-      lately.filter((entry) => entry.by),
+      lately.filter(
+        ({ by, kind, answers }) =>
+          by && !(kind === "decided" && answers?.some(({ id, key, who, to }) => !to && (who || key === `board-${id}`))),
+      ),
       (entry) => entry.by,
     );
     // How each one's work last came out, whichever day that was. What else it did since, like leaving a doc, doesn't undo it.
