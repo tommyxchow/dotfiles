@@ -5938,7 +5938,7 @@ test("a doc you keep outlives a day alone and a reload", async () => {
   assert.equal(again.docs.bar().docs.find((one) => one.key === key("d1.md")).kept, true);
 });
 
-test("nothing you press closes a pinned doc, Today too, and once it's unpinned each way closes it", async () => {
+test("nothing you press closes a pinned doc until it's unpinned, and Today stays either way", async () => {
   const { isKeptTab } = await loadMod("tc-docs/tidy-tabs.js"),
     today = "~/docs/today/plan.md";
   for (const [way, of] of [
@@ -5958,7 +5958,7 @@ test("nothing you press closes a pinned doc, Today too, and once it's unpinned e
       p.docs.runCommand(`pin=${one}`, p.cx);
       p.docs.show(one, p.cx);
       of(p, one);
-      assert.ok(!p.docs.open.includes(one), `${way}, on ${one} unpinned`);
+      assert.equal(p.docs.open.includes(one), one === today, `${way}, on ${one} unpinned`);
     }
 });
 

@@ -601,11 +601,12 @@ export function isFinished(doc) {
 // A worker's report counts as read until it's opened, since HQ already passed on what it says, and one
 // that only repeats a doc or a finished doc always does, unless it's marked unread by hand.
 export function statusOf(doc, state) {
+  if (isToday(doc)) return "read"; // Its button has its own dot, separate from Unread.
   const seen = state.seen[doc.key];
   if (seen === null || newReplies()[doc.key]) return "unread"; // A reply under a comment is news in a doc you've read too.
   // Its session sent it as finished, so it's news until it's read, whatever its verdict says.
   if (state.sent?.[doc.key]) return seen === doc.hash ? "read" : state.opened[doc.key] ? "changed" : "new";
-  if (isFinished(doc) || doc.repeats || isToday(doc)) return "read";
+  if (isFinished(doc) || doc.repeats) return "read";
   if (isReport(doc) && !state.opened[doc.key]) return "read";
   if (seen !== undefined) return seen === doc.hash ? "read" : state.opened[doc.key] ? "changed" : "new";
   return doc.at > state.since ? "new" : "read";

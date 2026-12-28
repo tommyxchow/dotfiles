@@ -24,7 +24,6 @@ import { tipOn } from "./shared/tip.js";
 import { bricksIn, dayIn, hourAt, hoursIn, mostOf, numbersOf, stackIn } from "./home-day.js";
 import { LINE_PAD, heading, line, pressable, rows, section } from "./home-parts.js";
 import { DAY, REACH, SMALL, ahead } from "./home-style.js";
-import { isTodayUp } from "./tidy-tabs.js";
 
 const MINUTE = 60_000,
   LONG = 10 * 60, // From this many minutes on, only the hours, or it would run into the next number.
@@ -60,10 +59,10 @@ const NUMBERS = {
 export const numbersIn = (log, now = Date.now()) =>
   numbersOf(dayIn(log, now), now).filter(({ id }) => id !== "took" || !only());
 
-// The way to Today, while there is one and you haven't unpinned it.
+// The way to Today, once its file exists.
 function todayAt() {
   const path = TODAY.replace("~", slash(home()));
-  return isTodayUp() && (shared(DOC_LIST) ?? []).some((doc) => doc.path === path) ? path : null;
+  return (shared(DOC_LIST) ?? []).some((doc) => doc.path === path) ? path : null;
 }
 
 // ---- the day
@@ -331,9 +330,9 @@ export function today(view, now = Date.now()) {
     day = dayIn(log, now),
     shown = numbersIn(log, now),
     isDrawn = view.rest.keep("today-chart", day.isKnown || shown.length > 0, view.scope);
-  if (!isDrawn && !path && isTodayUp())
+  if (!isDrawn && !path)
     return (t) => section("today", heading(t, "today", "Today"), div().text_color(t.dim).child(NONE_YET));
-  if ((!at.two && path) || (!isDrawn && !path)) return null;
+  if (!at.two && path) return null;
   view.lists?.("today", () =>
     !isDrawn
       ? [{ lines: [drawnPx(IN_IT, TEXT)], up: LINE_PAD }]

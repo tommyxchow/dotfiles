@@ -226,11 +226,13 @@ test("Today stands over the side column as the day by its hours with a few numbe
     "TodayOpenWhat to try, what waits and what went live",
     "no row of zeros",
   );
+  localStorage.setItem("today.pinned", "1");
+  localStorage.setItem("tabs.kept", "[]");
+  quiet.click("today-name");
+  assert.equal(request().path, TODAY_PATH, "even after unpinning it in an older version");
   const noDoc = { ...shared(needs, work()) };
   assert.equal(text((await at(noDoc)).at("section-today")).startsWith("Today12am"), true, "with no doc to open");
   assert.match(text((await at({ ...noDoc, entries: [] })).at("section-today")), /Nothing yet today/);
-  localStorage.setItem("today.pinned", "1");
-  assert.equal(quiet.at("section-today"), null, "unpinned");
 });
 
 test("the summary scrolls beside requests and rejoins them when the two columns no longer fit", async () => {

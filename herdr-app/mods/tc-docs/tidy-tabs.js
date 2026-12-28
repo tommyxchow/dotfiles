@@ -16,21 +16,12 @@ const write = (key, all) => localStorage.setItem(key, JSON.stringify(all));
 // The docs you pinned, on their tab or in the list, in the order you did. One stays pinned until you let it go, with its tab closed too: the
 // list has them first (`pinned` in main.js).
 const KEPT = "tabs.kept";
-export const keptTabs = () => read(KEPT);
+export const keptTabs = () => read(KEPT).filter((key) => key !== TODAY); // Ignore a pin from an older version.
 export const isKeptTab = (key) => keptTabs().includes(key);
 export function keepTab(key, keeps = true) {
+  if (key === TODAY) return;
   const others = keptTabs().filter((one) => one !== key);
-  write(KEPT, !keeps ? others : key === TODAY ? [key, ...others] : [...others, key]);
-}
-// Pins Today and opens its tab by itself, once: what you do with that pin later stands. False where that's been done, or where the row has yet to
-// be tidied for the first time (`isFirstTidy`).
-const PINNED = "today.pinned";
-export const isTodayUp = () => localStorage.getItem(PINNED) == null || isKeptTab(TODAY);
-export function pinToday() {
-  if (localStorage.getItem(PINNED) != null || localStorage.getItem(KEPT) == null) return false;
-  localStorage.setItem(PINNED, "1");
-  keepTab(TODAY);
-  return true;
+  write(KEPT, keeps ? [...others, key] : others);
 }
 // Writes down where the pinned docs that moved are now, since only the last moves are remembered (MOVED in store.js).
 export function followKept() {
@@ -40,12 +31,12 @@ export function followKept() {
 // The docs whose tab you brought back with others that had closed, so the next doc you open doesn't close them again. No pins, or bringing back
 // eight would put eight at the top of the list.
 const HELD = "tabs.held";
-export const isHeldTab = (key) => isKeptTab(key) || read(HELD).includes(key);
+export const isHeldTab = (key) => key === TODAY || isKeptTab(key) || read(HELD).includes(key);
 export const holdTabs = (keys) => write(HELD, [...new Set([...read(HELD), ...keys])]);
 // The open docs with the pinned ones first, each part in the order it had, and Today before them all.
 export function pinnedFirst(open) {
   const kept = new Set(keptTabs());
-  const rank = (key) => (!kept.has(key) ? 2 : key === TODAY ? 0 : 1);
+  const rank = (key) => (key === TODAY ? 0 : kept.has(key) ? 1 : 2);
   return open.toSorted((a, b) => rank(a) - rank(b));
 }
 // The same for a page that hasn't read them since another one pinned a tab or moved it. A file only this page has keeps its place.
@@ -74,7 +65,7 @@ export const closedTimes = () =>
       typeof one === "string" ? { key: keyNow(one), at: null } : { key: keyNow(one.key), at: one.at ?? null },
     )
     // A page still running the code from before can add one twice.
-    .filter((one, i, all) => all.findIndex((other) => other.key === one.key) === i);
+    .filter((one, i, all) => one.key !== TODAY && all.findIndex((other) => other.key === one.key) === i);
 export const closedTabs = () => closedTimes().map(({ key }) => key);
 export function sayClosed(key) {
   write(CLOSED, [{ key, at: Date.now() }, ...closedTimes().filter((one) => one.key !== key)].slice(0, MOST));

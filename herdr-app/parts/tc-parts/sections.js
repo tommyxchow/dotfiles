@@ -1196,11 +1196,22 @@ const ROWS = {
           },
           own = (page, more) => ({ page, back: true, toList: true, forward: false, docs: [], tools: null, ...more });
         return [
-          ["A doc, with others open", 1040, v.made[0], own("docs", { docs: open, tools, pile })],
-          ["In half a window", 640, v.made[1], own("docs", { docs: open, tools, pile })],
+          [
+            "A doc, with others open",
+            1040,
+            v.made[0],
+            own("docs", { docs: open, tools, pile, today: { phase: "day" } }),
+          ],
+          [
+            "In half a window",
+            640,
+            v.made[1],
+            own("docs", { docs: open, tools, pile, today: { phase: "morning", news: true } }),
+          ],
           ["Nothing to go back to, and no doc", 420, v.made[2], own("home", { back: false })],
           ["Beside a pinned one", 640, v.made[3], own("docs", { docs: kept, tools })],
           ["On a pinned one, beside a comment not sent", 640, v.made[4], own("docs", { docs: held, tools })],
+          ["On Today at night", 420, v.made[5], own("docs", { tools, today: { phase: "night", on: true } })],
         ].map(([says, w, bar, what]) => {
           bar.width = w;
           return [
@@ -1214,7 +1225,7 @@ const ROWS = {
         });
       },
       {
-        make: (cx) => [1, 2, 3, 4, 5].map(() => new PageBar(cx)),
+        make: (cx) => [1, 2, 3, 4, 5, 6].map(() => new PageBar(cx)),
         not: { over: "its buttons are the ones above", down: "its buttons are the ones above" },
       },
     ),

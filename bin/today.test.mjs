@@ -26,6 +26,14 @@ const WORDS = `**TL;DR**
 - Turn on the new tax rules.
 `;
 
+test("a While you were away part leads the day through rewrites, until cleared", () => {
+  const page = withWords(filled("", NOTHING, NOON), WORDS),
+    away = "## While you were away",
+    next = withWords(page, `${away}\n\n- Tax is ready.`);
+  assert.equal(headings(filled(next, NOTHING, NOON))[0], "While you were away");
+  assert.equal(withWords(next, away), page);
+});
+
 test("a day nobody wrote about has what a program knows, and says that the rest is missing", () => {
   const text = filled(
     "",

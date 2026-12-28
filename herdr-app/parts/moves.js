@@ -330,6 +330,15 @@ export const MOVES = [
   { name: "docs-group", scene: "docs", open: [["more-working"]], moves: ["mods/tc-docs/main.js fold path"] },
   { name: "docs-by", scene: "docs", ...either("view-kind", "view-day"), atOnce: true, moves: [] },
   {
+    name: "today-tab",
+    scene: "docs",
+    // The tab lives in the page header's own view, outside the probe. Send the same command it does.
+    open: [run("tc-docs.press=open=~/docs/today/plan.md")],
+    close: [run("tc-docs.home")],
+    atOnce: true,
+    moves: [],
+  },
+  {
     name: "page-turns",
     scene: "docs",
     open: [run("tc-docs.open=tax-rules/plan.md")],

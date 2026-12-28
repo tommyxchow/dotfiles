@@ -8,8 +8,9 @@ import { h_flex } from "gpui-base";
 import { checking, run, settings, theme, window as app } from "herdr";
 import { panes, spaces } from "./one-read.js";
 import { iconButton, shortButton, toggleButton } from "./buttons.js";
-import { changeKey, changedDot } from "./changed.js";
+import { changeKey, changedDot, unreadDot } from "./changed.js";
 import { PLACES, amongMany, closeHalf, onHalf, placeOf, usual, whyNot } from "./docs-open.js";
+import { TODAY } from "./docs-page.js";
 import { fieldDoor } from "./field.js";
 import { figures, figuresPx } from "./figures.js";
 import { earlier, sizeAs } from "./carry-on.js";
@@ -223,7 +224,9 @@ export class PageBar {
         ? toggleButton(id, icon, on, tip, t, () => this.press(command))
         : iconButton(id, icon, !off, t, () => this.press(command), tip);
     const glyph = (name) => `${OWN}/${name}.svg`,
-      tabs = open.length > 0 && !(doc && width < BARE);
+      today = page.id === "docs" && bar.today,
+      tabs = open.length > 0 && !(doc && width < BARE + (today ? TOOL : 0)),
+      hasTabs = tabs || today;
     if (!tabs) {
       this.asks.only([]);
       this.strip.gone();
@@ -250,7 +253,7 @@ export class PageBar {
           Boolean(doc),
           page.id === "home"
             ? width < HOMES + Math.min(PROJECT, textPx(only() ?? ALL, TEXT))
-            : (Boolean(doc) || tabs) && width < ROOMY,
+            : (Boolean(doc) || hasTabs) && width < ROOMY,
           bar,
         ),
         ...[changedDot(t, PAGE_PARTS[page.id] ?? page.id)].filter(Boolean).map((dot) =>
@@ -260,7 +263,8 @@ export class PageBar {
             .mr(DOT_GAP + 6)
             .child(dot),
         ),
-        ...(hasProjects && !tabs ? [this.project(t)] : []),
+        ...(today ? [this.todayTab(t, today)] : []),
+        ...(hasProjects && !hasTabs ? [this.project(t)] : []),
       ],
       ends = h_flex()
         .id("doc-tools")
@@ -270,7 +274,7 @@ export class PageBar {
         .items_center()
         .justify_end()
         .min_w(least)
-        .when(hasProjects && tabs, (e) => e.child(this.project(t)))
+        .when(hasProjects && hasTabs, (e) => e.child(this.project(t)))
         // Not while the list is beside the text.
         .when(doc?.contents != null && !doc.beside, (e) =>
           e.child(tool("contents", glyph("list"), "On this page", "contents", { on: doc.contents })),
@@ -566,6 +570,24 @@ export class PageBar {
       width: closed.length ? Math.min(CLOSED_WIDE, this.width - 16) : PAGES_WIDE,
       tip: closed.length ? "Other pages, and docs you closed" : "Go to another page",
     });
+  }
+
+  // Outside the strip, so even scrolling and dragging a pinned tab leave it first. Alternate the two sides
+  // of the usual icon fade as the day turns, waiting for the pointer to leave.
+  todayTab(t, { on, phase, news }) {
+    const id = "today-tab";
+    this.phase ??= phase;
+    if (this.phase !== phase && !this.motion.has(id)) {
+      this.lastPhase = this.phase;
+      this.phase = phase;
+      this.otherSide = !this.otherSide;
+    }
+    const now = `${OWN}/today-${this.phase}.svg`,
+      was = this.lastPhase ? `${OWN}/today-${this.lastPhase}.svg` : now,
+      icon = swap(t, "today-icon", this.otherSide, this.otherSide ? was : now, this.otherSide ? now : was);
+    return toggleButton(id, icon, on, "Today", t, () => this.press(`open=${TODAY}`)).when(news, (e) =>
+      e.child(unreadDot(t).id("today-news").absolute().top(1).right(1)),
+    );
   }
 
   // The open docs, each tab as wide as its name and what it has at its end (tab-strip.js), also while it's not the one being read, so going to
