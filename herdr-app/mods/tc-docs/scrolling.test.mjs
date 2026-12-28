@@ -839,6 +839,29 @@ for (const [parts, width, from] of [60, 560, 2000].flatMap((parts) =>
     assert.equal(page.draws, draws, "nothing is drawn while nothing changes");
   });
 
+test("pictures that are read out of sight wait for the page's next draw, and none of them asks for one", async () => {
+  const page = await openWide(compared(PICTURE), { width: 1300, pieceMs: 3 }),
+    { docs } = page;
+  let asked = 0;
+  const { pictureNews } = docs;
+  docs.pictureNews = function (cx) {
+    asked++;
+    return pictureNews.call(this, cx);
+  };
+  let frames = 0;
+  while ((page.left() || docs.pieces.span?.rest) && frames++ < 3000) await page.frame();
+  assert.equal(page.left(), 0);
+  assert.ok(asked < 12, `${asked} of 165 asked for a draw`); // Those on screen.
+  assert.ok(
+    page.draws <= 12 + (2 * frames * FRAME) / 700,
+    `the page was drawn ${page.draws} times in ${frames} frames`,
+  );
+  // What came is what's drawn there later.
+  docs.jump(docs.doc(), page.piece("Line 120 ") - 1, page.cx);
+  await page.run(60);
+  assert.ok(page.shows("Line 120 ") && !page.blank());
+});
+
 test("a part Herdr never has the time to draw is given a guess after three tries, and the rest is measured all the same", async () => {
   const page = await open(120),
     { docs } = page,

@@ -1834,8 +1834,17 @@ export class Pieces {
   }
   // Whether enough came from the view that measures for the page to be drawn with it. Without anything new it never is.
   learned() {
-    const { full, news, up, down, all, at } = this.span;
-    return !full || (news > 0 && ((up < 0 && down >= all) || Date.now() - at >= CATCH_UP));
+    const { full, news, up, down, all, at, late } = this.span;
+    return !full || (news > 0 && ((up < 0 && down >= all && !late) || Date.now() - at >= CATCH_UP));
+  }
+  // Says that these parts have to be measured again, like for a picture whose size just came. While none of them is drawn on the page, it can go
+  // on as it is until it next catches up. Whether it does: else the page has to be drawn.
+  later(parts) {
+    const { span } = this;
+    if (!this.apart || !span?.rest || !span.full || parts.some((i) => span.made.has(i))) return false;
+    span.news++;
+    span.late = true; // More of them come one by one, so all that's left being measured is no reason to draw at once.
+    return true;
   }
 }
 

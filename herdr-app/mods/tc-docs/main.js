@@ -5361,11 +5361,12 @@ export default class Docs extends View {
     this.images.set(id, waiting);
     cx.spawn(async (cx) => {
       // How tall its piece is changes with its size.
+      // Whether the page can wait with it, since nothing on it changes.
       const forget = () => {
-        const now = this.doc()?.key === doc.key ? this.doc() : doc;
-        now.blocks.forEach((b, i) => {
-          if (b.src === block.src) this.sizes.get(doc.key)?.pieces.delete(seatOf(now, i) + 1);
-        });
+        const now = this.doc()?.key === doc.key ? this.doc() : doc,
+          its = now.blocks.flatMap((b, i) => (b.src === block.src ? [seatOf(now, i) + 1] : []));
+        for (const i of its) this.sizes.get(doc.key)?.pieces.delete(i);
+        return now === this.doc() && !this.covered() && !this.leaving && this.pieces.later(its);
       };
       const copy = await pictureIn(
         copyImage,
@@ -5378,8 +5379,8 @@ export default class Docs extends View {
             held = this.holding();
           this.images.set(id, { ...was, ...more });
           if (!sameSize(was.size, more.size)) {
-            forget();
-            if (ahead()) return;
+            const waits = forget();
+            if (ahead() || waits) return;
             if (held) held.until = Math.max(held.until, Date.now() + HOLD);
           }
           if (!ahead()) this.pictureNews(cx);
@@ -5395,8 +5396,8 @@ export default class Docs extends View {
         if (block.nth !== undefined) this.pictureNews(cx); // The next one of its group is read after it.
         return; // As it was, so nothing changes.
       }
-      forget();
-      if (ahead()) return;
+      const later = forget();
+      if (ahead() || later) return; // One nobody saw loading needn't fade in either.
       if (waiting.loading) this.motion.comes(`picture-${id}`);
       if (held) held.until = Math.max(held.until, Date.now() + HOLD); // Its height comes with the next draw.
       this.pictureNews(cx);
@@ -10052,6 +10053,7 @@ export default class Docs extends View {
       zoom = settings().zoom ?? 1,
       scroll = this.scrolls.get(doc.key),
       held = this.todayFront.of(doc, isEarlierDay(doc), this.awayOn(doc));
+    this.pieces.span = null; // Those of its text, or a picture here would wait for a draw of that.
     this.seesToday(doc);
     this.font = pageFont();
     this.drawn = true;

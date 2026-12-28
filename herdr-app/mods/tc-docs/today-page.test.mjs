@@ -842,6 +842,20 @@ test("finding in it, and a comment on a part, bring its text, and you can read i
   assert.ok(isFront());
 });
 
+test("a picture that comes in on it is drawn, also right after you read its text and before that was all measured", async () => {
+  const p = await openFront(),
+    { docs } = p;
+  await p.click("front-text");
+  p.draw();
+  // As the text leaves it in the window: parts out of sight were still being measured, in a view of their own.
+  docs.pieces.apart = () => {};
+  Object.assign(docs.pieces.span, { rest: true, full: true });
+  assert.ok(docs.pieces.later([999]), "in the text it can wait");
+  await p.click("front-text");
+  p.draw();
+  assert.ok(!docs.pieces.later([999]), "here nothing else would draw it");
+});
+
 test("a link to a part of it opens its text there, which gives way to the front page once you leave", async () => {
   const p = await openFront({ ...FRONT, waits: 8 }, `${paper}\n## Later\n\nWords.\n`),
     { docs, cx } = p,
