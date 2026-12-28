@@ -9,7 +9,7 @@ export const MOST = 32;
 export function fitted(size, room) {
   const scale = Math.max(
     0.01,
-    Math.min(1, (room.width - 2 * MARGIN) / size.width, (room.height - 2 * MARGIN) / size.height),
+    Math.min(room.fitLimit ?? 1, (room.width - 2 * MARGIN) / size.width, (room.height - 2 * MARGIN) / size.height),
   );
   return placed({ scale, x: 0, y: 0 }, size, room);
 }
@@ -28,10 +28,9 @@ export function placed({ scale, x, y }, size, room) {
   };
 }
 
-// What's under `point` stays under it. An image never gets smaller than it is fitted, since
-// all of it already shows there.
+// What's under `point` stays under it. A comparison that fits above 100% can still show at actual size.
 export function scaledTo(view, scale, point, size, room) {
-  const to = Math.min(MOST, Math.max(fitted(size, room).scale, scale)),
+  const to = Math.min(MOST, Math.max(Math.min(1, fitted(size, room).scale), scale)),
     by = to / view.scale;
   return placed({ scale: to, x: point.x - (point.x - view.x) * by, y: point.y - (point.y - view.y) * by }, size, room);
 }

@@ -7,12 +7,12 @@
 
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { showFile } from "./ask-picture.js";
+import { showPair } from "./ask-picture.js";
 import { forTheme } from "./doc-images.js";
 import { Presses } from "./edges.js";
 import { textPx } from "./lines.js";
 import { LINE_TALL, TEXT, lookOf, raised, shortCorner } from "./look.js";
-import { literal } from "./markdown.js";
+import { literal, resolvePath } from "./markdown.js";
 import { captionOf, copyable, imageBox, pictureBlock, within } from "./page.js";
 import { isStill, loadedIn } from "./motion.js";
 import { curly, exactly } from "./quotes.js";
@@ -57,7 +57,7 @@ export function pairAt(blocks, index, key) {
     : null;
 }
 // The larger of two sizes, or null while none is known.
-const larger = (sizes) => sizes.reduce((most, one) => (one && !(most?.width >= one.width) ? one : most), null);
+export const larger = (sizes) => sizes.reduce((most, one) => (one && !(most?.width >= one.width) ? one : most), null);
 // The room of the larger one alone, and how big it's drawn in there.
 export function pairRoom(sizes, across) {
   const size = larger(sizes),
@@ -69,8 +69,73 @@ export function pairRoom(sizes, across) {
 }
 
 // The handle stays whole at either end, where the line has gone to the edge.
-const handleAt = (x, wide) => Math.min(wide - HANDLE / 2 - INSET, Math.max(HANDLE / 2 + INSET, x));
+const handleAt = (x, wide) => {
+  const inset = Math.min(wide / 2, HANDLE / 2 + INSET);
+  return Math.min(wide - inset, Math.max(inset, x));
+};
 const keyOf = (group) => group.names.get(group.first);
+
+export const pairName = (t, key, name, side, room) =>
+  h_flex()
+    .id(`pair-name-${key}-${side}`)
+    .absolute()
+    .bottom(INSET)
+    .map((e) => (side ? e.right(INSET) : e.left(INSET)))
+    .h(NAME)
+    .px(8)
+    .items_center()
+    .rounded(shortCorner(t, NAME))
+    .border_1()
+    .border_color(SHADE)
+    .bg(PALE)
+    .text_size(TEXT)
+    .text_color(INK)
+    .whitespace_nowrap()
+    .opacity(room < textPx(name, TEXT) + 18 + 2 * INSET ? 0 : 1)
+    .transition("opacity", 120)
+    .child(name);
+
+// In the enlarged view these dimensions are only the part of the picture still on screen.
+export function divider(key, x, wide, high, dragged, down, moves = (el, _side) => el) {
+  const left = Math.round(handleAt(x, wide)) - HANDLE / 2;
+  return [
+    moves(
+      div()
+        .id(`pair-line-${key}`)
+        .absolute()
+        .top(0)
+        .left(x - LINE / 2 - 1)
+        .w(LINE + 2)
+        .h(high)
+        .bg(SHADE)
+        .opacity(x > 0 && x < wide ? 1 : 0),
+      "left",
+    ).child(div().absolute().top(0).left(1).w(LINE).h(high).bg(PALE)),
+    moves(
+      h_flex()
+        .id(`pair-handle-${key}`)
+        .absolute()
+        .top(Math.round((high - HANDLE) / 2))
+        .left(left)
+        .size(HANDLE)
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .border_1()
+        .border_color(SHADE)
+        .bg(dragged ? LIT : PALE)
+        .hover((s) => s.bg(LIT))
+        .cursor_ew_resize()
+        .on_mouse_down("left", (e, cx) => down(e, cx, { left, wide: HANDLE }))
+        .map(raised.tip),
+      "left",
+    ).child(
+      svg("mods/tc-docs/move-horizontal.svg")
+        .size(HANDLE / 2)
+        .text_color(INK),
+    ),
+  ];
+}
 
 export class Pairs {
   // `onPage(press)` runs what changes more than the pair, as if on the page itself (`onView`).
@@ -83,13 +148,15 @@ export class Pairs {
     };
     this.views = new RowViews();
     this.at = new Map(); // How much of the before shows, from 0 to 1, by its doc and file, so a save leaves it.
-    this.bounds = new Map(); // Where each is on screen, for one that flies out of there.
     this.presses = new Presses();
     this.drag = null;
     this.held = null; // The one whose line the last press took hold of.
   }
   share(group) {
     return this.at.get(keyOf(group)) ?? 0.5;
+  }
+  split(group, share) {
+    this.at.set(keyOf(group), share);
   }
   // For what goes to one of the two from elsewhere, like a comment on it: at least half of it shows then.
   reveal(group, index) {
@@ -108,10 +175,11 @@ export class Pairs {
       near = Math.min(Math.abs(off), Math.abs(x - handleAt(this.share(group) * wide, wide))) <= GRAB,
       again = this.presses.count(e) === 2 && this.held === key;
     this.held = near ? key : null;
+    // The window release can come before the click, or both events before the next draw.
+    this.clicked = near ? null : key;
     if (near && again) this.at.set(key, 0.5); // As a double click does on every edge that drags.
     else {
       this.drag = { key, x, off: near ? off : 0, moved: false };
-      if (!near) this.at.set(key, Math.min(1, Math.max(0, x / wide)));
     }
     if (near && again) rest();
     cx.notify();
@@ -125,19 +193,21 @@ export class Pairs {
     const share = Math.min(1, Math.max(0, (x - drag.off) / wide));
     if (drag.moved && share === this.share(group)) return;
     drag.moved = true;
+    this.clicked = null;
     this.at.set(drag.key, share);
     cx.notify();
   }
   up(group, rest, cx) {
     if (this.drag?.key !== keyOf(group)) return;
+    const { moved } = this.drag;
     this.drag = null;
-    rest();
+    if (moved) rest();
     cx.notify();
   }
 
   // What drawPiece takes as `group`. `picture(i)` is what's known of one, `came(i)` whether it's faded in, `away` whether one flies out of here,
   // `framed(t, el, i, more)` adds the buttons and the menu of picture i, and `pinned(t, el, i, wide, high)` its comments. `rest(i)` hears
-  // which of the two shows more once the line is let go, and `open(i, bounds)` enlarges one. `words(i)` has the `onSelect` of its words,
+  // which of the two shows more once the line is let go, and `open(i, cx)` enlarges both. `words(i)` has the `onSelect` of its words,
   // and whether they're new.
   parts(t, { doc, group, room, column, picture, came, away, framed, pinned, rest, open, words }) {
     const key = `${doc.key}|${group.first}`,
@@ -166,31 +236,6 @@ export class Pairs {
         high,
         from,
       );
-    const name = (t, i, side) =>
-      h_flex()
-        .id(`pair-name-${key}-${side}`)
-        .absolute()
-        .bottom(INSET)
-        .map((e) => (side ? e.right(INSET) : e.left(INSET)))
-        .h(NAME)
-        .px(8)
-        .items_center()
-        .rounded(shortCorner(t, NAME))
-        .border_1()
-        .border_color(SHADE)
-        .bg(PALE)
-        .text_size(TEXT)
-        .text_color(INK)
-        .whitespace_nowrap()
-        // Gone before the line cuts into it.
-        .opacity(
-          (side ? wide - Math.round(this.share(group) * wide) : this.share(group) * wide) <
-            textPx(group.sides[side], TEXT) + 18 + 2 * INSET
-            ? 0
-            : 1,
-        )
-        .transition("opacity", 120)
-        .child(group.sides[side]);
     const draw = (t) => {
       const share = this.share(group),
         x = Math.round(share * wide),
@@ -207,11 +252,16 @@ export class Pairs {
         .border_1()
         .border_color(t.border)
         .overflow_hidden()
-        .cursor_ew_resize()
-        .when(away, (e) => e.opacity(0))
-        .on_mouse_move((e) => {
-          this.bounds.set(key, e.bounds);
+        .cursor_pointer()
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          if (this.clicked === keyOf(group)) {
+            this.clicked = null;
+            this.up(group, rests, cx);
+            open(more(), cx);
+          }
         })
+        .when(away, (e) => e.opacity(0))
         .on_mouse_down("left", (e, cx) => this.down(group, wide, rests, e, cx))
         .when(dragged, (e) =>
           e
@@ -221,7 +271,7 @@ export class Pairs {
         .child(
           layer(t, after, x)
             .left(0)
-            .child(name(t, after, 1)),
+            .child(pairName(t, key, group.sides[1], 1, wide - x)),
         )
         .child(
           moves(
@@ -230,56 +280,16 @@ export class Pairs {
           ).child(
             layer(t, before)
               .left(0)
-              .child(name(t, before, 0)),
+              .child(pairName(t, key, group.sides[0], 0, x)),
           ),
         )
-        .child(
-          moves(
-            div()
-              .id(`pair-line-${key}`)
-              .absolute()
-              .top(0)
-              .left(x - LINE / 2 - 1)
-              .w(LINE + 2)
-              .h(high)
-              .bg(SHADE)
-              .opacity(x > 0 && x < wide ? 1 : 0), // At an edge it would only cut the picture's corners.
-            "left",
-          ).child(div().absolute().top(0).left(1).w(LINE).h(high).bg(PALE)),
-        )
-        .child(
-          moves(
-            h_flex()
-              .id(`pair-handle-${key}`)
-              .absolute()
-              .top(Math.round((high - HANDLE) / 2))
-              .left(Math.round(handleAt(x, wide)) - HANDLE / 2)
-              .size(HANDLE)
-              .items_center()
-              .justify_center()
-              .rounded_full()
-              .border_1()
-              .border_color(SHADE)
-              .bg(dragged ? LIT : PALE)
-              .hover((s) => s.bg(LIT))
-              // Its own, or a comment under it would take the press.
-              .on_mouse_down("left", (e, cx) =>
-                this.down(group, wide, rests, e, cx, { left: handleAt(x, wide) - HANDLE / 2, wide: HANDLE }),
-              )
-              .map(raised.tip),
-            "left",
-          ).child(
-            svg("mods/tc-docs/move-horizontal.svg")
-              .size(HANDLE / 2)
-              .text_color(INK),
-          ),
-        );
+        .children(divider(key, x, wide, high, dragged, (e, cx, on) => this.down(group, wide, rests, e, cx, on), moves));
       return framed(t, stage, corner, {
         wide,
         high,
         over: `pair-${key}`,
         name: group.sides[corner === before ? 0 : 1],
-        opens: () => this.onPage((cx) => open(corner, this.bounds.get(key), cx)),
+        opens: () => this.onPage((cx) => open(corner, cx)),
         // In the press itself, or the page around it doesn't hear that a menu opened, and where.
         ask: (e) => framed.ask(of(e), e, this.page),
         run: this.onPage, // This view can go while a picture is copied.
@@ -360,8 +370,24 @@ export class PlainPairs extends Pairs {
     super((press) => press());
     this.views.part = (t, _key, draw) => draw(t);
   }
-  plain(t, { doc, group, room, column, picture, opens = null }) {
+  plain(t, { doc, group, room, column, picture, ahead = none }) {
     const now = (i) => forTheme(picture(i), t);
+    const pictures = group.all.map((i, side) => {
+      const { path, light, size, file } = picture(i),
+        block = doc.blocks[i];
+      return {
+        path,
+        light,
+        size,
+        file: file ?? (block && resolvePath(block.src, doc.path)),
+        alt: block?.alt,
+        name: group.sides[side],
+      };
+    });
+    const opens = (cx) => {
+      ahead(cx);
+      showPair({ pictures, share: this.share(group) });
+    };
     return this.parts(t, {
       doc,
       group,
@@ -370,12 +396,12 @@ export class PlainPairs extends Pairs {
       picture: now,
       came: () => true,
       away: false,
-      framed: Object.assign((t, el, i, { over }) => framed(t, over, el, opens && ((cx) => opens(i, cx))), {
+      framed: Object.assign((t, el, _i, { over }) => framed(t, over, el, opens), {
         ask: none,
       }),
       pinned: (_t, el) => el,
       rest: none,
-      open: none,
+      open: (_i, cx) => opens(cx),
       words: () => ({}),
     });
   }
@@ -391,22 +417,18 @@ export class PlainPairs extends Pairs {
       room: { wide: shown.wide + 2, out: 0, high: shown.high + 2, shown },
       column: wide,
       picture: (i) => pictures[i] ?? { loading: true },
-      opens: (i, cx) => {
-        ahead(cx);
-        const { file, path, light, size } = pictures[i];
-        showFile({ file, drawn: { path, light, size }, alt: SIDES[i] });
-      },
+      ahead,
     }).stage();
   }
   // What drawPiece takes as `group` for a page's block: a pair where its first picture is, COVERED where its second is, and null for any other.
-  inPage(t, key, blocks, index, across, pictureOf) {
+  inPage(t, key, blocks, index, across, pictureOf, path = key) {
     const group = pairAt(blocks, index, key),
       picture = (i) => pictureOf(blocks[i]);
     if (!group || !fitsOver(group, picture)) return null;
     if (index !== group.first) return COVERED;
     const sizes = group.all.map((i) => picture(i).size);
     return this.plain(t, {
-      doc: { key, blocks },
+      doc: { key, blocks, path },
       group,
       room: pairRoom(sizes, across),
       column: across.column,

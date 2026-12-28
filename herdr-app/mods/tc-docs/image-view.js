@@ -28,6 +28,7 @@ import { FLOAT_PAD, ICON, ROW, TEXT, WORDS_TALL, isDark, lookOf, raised } from "
 import { PICK, fadedIn, isStill, lit, pop } from "./shared/motion.js";
 import { slideFrom } from "./shared/place.js";
 import { forTheme } from "./shared/doc-images.js";
+import { divider, larger, pairName } from "./shared/pairs.js";
 import { plain } from "./shared/markdown.js";
 import { boxEdge, cornersOver, noPicture, pictureBlock } from "./shared/page.js";
 import { ringedDot } from "./shared/ringed.js";
@@ -113,6 +114,8 @@ export class ImageView {
     this.focus = focus;
     this.set = null;
     this.among = null;
+    this.pair = null;
+    this.sliding = null;
     this.loading = false;
     this.waits = null; // How large one is that's taking long, for the block in its place.
     this.view = null;
@@ -134,6 +137,111 @@ export class ImageView {
   // `path` is the one on screen: the light copy in a light theme, when there is one. Each draw asks, so it follows the theme.
   wear(t) {
     this.path = forTheme({ path: this.dark, light: this.light }, t).path;
+    if (this.pair) this.pair.shown = this.pair.pictures.map((one) => forTheme(one, t));
+  }
+  compare(pictures, share, save = (_share) => {}) {
+    const size = larger(pictures.map((one) => one.size));
+    if (this.pair && this.size.width !== size.width) {
+      // Swapping both previews for their originals must leave the same patch under the pointer.
+      const by = this.size.width / size.width;
+      for (const place of new Set([this.view, this.goal, this.drag?.from])) if (place) place.scale *= by;
+    }
+    this.pair = { pictures, shown: pictures, share, save };
+    this.size = size;
+    this.alt = [...new Set(pictures.map(({ alt, name }) => (alt && alt !== name ? alt : "")).filter(Boolean))].join(
+      "   ·   ",
+    );
+    this.dark = this.path = pictures[1].path;
+    this.light = pictures[1].light;
+    this.loading = false;
+  }
+  // The line divides the visible part, even when the rest is many screens wide.
+  split(view = this.shown()) {
+    const left = Math.max(0, view.x),
+      top = Math.max(0, view.y),
+      wide = Math.min(this.room.width, view.x + view.scale * this.size.width) - left,
+      high = Math.min(this.room.height, view.y + view.scale * this.size.height) - top;
+    return { left, top, wide, high, x: Math.round(this.pair.share * wide) };
+  }
+  sideAt(x = undefined) {
+    if (!this.pair) return null;
+    if (x === undefined) return this.pair.share > 0.5 ? 0 : 1;
+    const split = this.split();
+    return x < split.left + split.x ? 0 : 1;
+  }
+  compared(t, place, corner) {
+    const [before, after] = this.pair.shown,
+      { left, x } = this.split();
+    return [
+      image(after.path)
+        .size_full()
+        .rounded(corner - 1),
+      div()
+        .id("pair-before-zoomed")
+        .absolute()
+        .left(0)
+        .top(0)
+        .w(left + x - place.x)
+        .h_full()
+        .overflow_hidden()
+        .bg(t.background)
+        .child(
+          image(before.path)
+            .absolute()
+            .left(0)
+            .top(0)
+            .w(place.width)
+            .h(place.height)
+            .rounded(corner - 1),
+        ),
+    ];
+  }
+  slider(t, view) {
+    const { left, top, wide, high, x } = this.split(view),
+      [before, after] = this.pair.shown;
+    const down = (e, cx, on) => {
+      if (this.handOn() || this.drag) return;
+      cx.stop_propagation();
+      if (e.click_count === 2) this.divide(0.5);
+      else this.sliding = { off: on.left + this.at(e).x - x };
+      cx.notify();
+    };
+    const grip = 12; // A 24px target along the line, plus the whole round handle.
+    return div()
+      .absolute()
+      .left(left)
+      .top(top)
+      .w(wide)
+      .h(high)
+      .child(pairName(t, "zoomed", before.name, 0, x))
+      .child(pairName(t, "zoomed", after.name, 1, wide - x))
+      .child(
+        div()
+          .id("pair-grip-zoomed")
+          .absolute()
+          .left(x - grip)
+          .top(0)
+          .w(2 * grip)
+          .h(high)
+          .cursor_ew_resize()
+          .on_mouse_down("left", (e, cx) => down(e, cx, { left: x - grip })),
+      )
+      .children(
+        divider("zoomed", x, wide, high, Boolean(this.sliding), down).map((el, i) =>
+          i
+            ? el.map(
+                tipOn(t, "pair-handle-zoomed", {
+                  title: "Drag the line to compare",
+                  under: "Zoom in and drag the picture to pan.",
+                }),
+              )
+            : el,
+        ),
+      );
+  }
+  divide(share) {
+    this.pair.share = Math.max(0, Math.min(1, share));
+    this.pair.save(this.pair.share);
   }
   fit() {
     return fitted(this.size, this.room);
@@ -147,7 +255,7 @@ export class ImageView {
     return Boolean(this.size) && this.aim().scale > this.fit().scale;
   }
   shown() {
-    return this.zoomedIn() ? placed(this.view, this.size, this.room) : this.fit();
+    return this.view && (this.pair || this.zoomedIn()) ? placed(this.view, this.size, this.room) : this.fit();
   }
   aim() {
     return this.goal ?? this.shown();
@@ -158,7 +266,7 @@ export class ImageView {
 
   jump(view) {
     this.goal = null;
-    this.view = view.scale <= this.fit().scale ? null : view;
+    this.view = (this.pair ? view.scale === this.fit().scale : view.scale <= this.fit().scale) ? null : view;
   }
 
   // Glides there. Asked again on the way, it heads for the new place from where it is.
@@ -248,6 +356,7 @@ export class ImageView {
     // The second press of a double click while commenting comes after the first put a pin there, whose box keeps the keyboard.
     if (!shape || e.click_count < 2) this.focus();
     if (!at) return;
+    if (shape && this.pair) this.markSide = this.sideAt(at.x);
     if (e.click_count !== 2) this.entered = false;
     this.drag = {
       at,
@@ -321,6 +430,15 @@ export class ImageView {
   }
 
   move(e, cx, marks = null) {
+    if (this.sliding) {
+      if (e.pressed_button !== "left" || !this.pair) this.sliding = null;
+      else {
+        const { left, wide } = this.split();
+        this.divide((this.at(e).x - left - this.sliding.off) / wide);
+      }
+      cx.notify();
+      return;
+    }
     if (!this.drag || !this.size) return;
     // It was let go outside the window. What was drawn by then counts.
     if (e.pressed_button !== this.drag.by) {
@@ -387,7 +505,7 @@ export class ImageView {
       this.unwet(cx);
       return;
     }
-    wet.kept = `${stroke}`; // Until then the comment leaves this one to the pen.
+    wet.kept ??= `${stroke}`; // Until then the comment leaves this one to the pen.
     cx.spawn(async (cx) => {
       while (this.wet === wet && !wet.isDry() && !this.closed) {
         cx.notify(this.pen);
@@ -427,6 +545,7 @@ export class ImageView {
 
   // `marks` is what a comment put here does, as for `draw`, or null.
   release(e, cx, close, marks = null) {
+    this.sliding = null;
     const { drag } = this;
     if (drag?.grasped) {
       if (this.ungrasp("left")) cx.notify();
@@ -446,7 +565,11 @@ export class ImageView {
       if (!this.entered) this.go(this.fit(), cx);
     } else if (!this.zoomedIn()) {
       this.entered = true;
-      this.go(scaledTo(this.fit(), closer(this.fit()), drag.at, this.size, this.room), cx);
+      const fit = this.fit();
+      this.go(
+        scaledTo(fit, this.pair && fit.scale >= 1 ? fit.scale * 2 : closer(fit), drag.at, this.size, this.room),
+        cx,
+      );
     }
   }
 
@@ -523,7 +646,12 @@ export class ImageView {
     // It keeps the spare room once the box is gone, so the picture doesn't jump then.
     if (written && !written.at) this.spare = SPARE;
     const short = room.height - taken < LEAST;
-    this.room = { width: room.width, height: short ? room.height : room.height - taken, spare: this.spare };
+    this.room = {
+      width: room.width,
+      height: short ? room.height : room.height - taken,
+      spare: this.spare,
+      ...(this.pair && { fitLimit: MOST }),
+    };
     const { path, size, phase } = this,
       home = phase === "placed" || phase === "back",
       ms = { duration: phase === "back" ? BACK : phase === "open" ? 0 : GROW, easing: "ease-out" };
@@ -544,7 +672,7 @@ export class ImageView {
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_mouse_up("left", (e, cx) => {
           cx.stop_propagation();
-          if (this.drag?.moved || this.wet?.dries === null) this.release(e, cx, back, marks);
+          if (this.sliding || this.drag?.moved || this.wet?.dries === null) this.release(e, cx, back, marks);
         });
     const button = (id, glyph, tip, onClick, on = true) =>
       iconButton(
@@ -640,15 +768,17 @@ export class ImageView {
                 this.pinch(1 + e.delta, this.at(e) ?? this.middle(), cx);
               })
               .map((e) =>
-                holds?.kind === "draw"
-                  ? e.cursor_crosshair()
-                  : holds
-                    ? gripped(e, holds.handle)
-                    : !inside
-                      ? e.cursor_pointer()
-                      : this.drag
-                        ? e.cursor_grabbing()
-                        : e.cursor_grab(),
+                this.sliding
+                  ? e.cursor_ew_resize()
+                  : holds?.kind === "draw"
+                    ? e.cursor_crosshair()
+                    : holds
+                      ? gripped(e, holds.handle)
+                      : !inside
+                        ? e.cursor_pointer()
+                        : this.drag
+                          ? e.cursor_grabbing()
+                          : e.cursor_grab(),
               );
     return (
       stage
@@ -661,14 +791,15 @@ export class ImageView {
                 home && !this.from,
               )
                 .when(Boolean(shape) && holds?.kind !== "grab", (e) => e.cursor_crosshair())
-                .when(!crop, (e) =>
+                .when(Boolean(this.pair), (e) => e.children(this.compared(t, place, corner)))
+                .when(!crop && !this.pair, (e) =>
                   e.child(
                     image(path)
                       .size_full()
                       .rounded(corner - 1),
                   ),
                 )
-                .when(Boolean(crop), (e) =>
+                .when(Boolean(crop && !this.pair), (e) =>
                   e
                     .overflow_hidden()
                     .child(
@@ -736,9 +867,37 @@ export class ImageView {
         )
         .children(
           (pins.length || holds || marks?.pen) && phase === "open" && view
-            ? [this.pinned(t, view, pins, openPin, shape)]
+            ? this.pair
+              ? this.pair.shown.flatMap((_, side) => {
+                  const cut = this.split(view),
+                    edge = cut.left + cut.x;
+                  const left = side ? edge : 0,
+                    width = side ? room.width - edge : edge;
+                  const some = pins.filter((one) => one.side === side);
+                  if (this.pair.share === side || !width || (!some.length && this.markSide !== side)) return [];
+                  return [
+                    div()
+                      .absolute()
+                      .left(left)
+                      .top(0)
+                      .w(width)
+                      .h_full()
+                      .overflow_hidden()
+                      .child(
+                        div()
+                          .absolute()
+                          .left(-left)
+                          .top(0)
+                          .w(room.width)
+                          .h_full()
+                          .child(this.pinned(t, view, some, openPin, shape, side)),
+                      ),
+                  ];
+                })
+              : [this.pinned(t, view, pins, openPin, shape)]
             : [],
         )
+        .when(Boolean(this.pair && view), (e) => e.child(this.slider(t, view)))
         // Over every pin and mark, so a press there takes hold of the picture too, and under the bar and a comment's box.
         .when(hand, (e) =>
           e.child(
@@ -851,7 +1010,23 @@ export class ImageView {
   bar(t, { room, space, counted, inside, view, button, word, copy, comment, send, sendWide }) {
     const { among, size } = this,
       tools = comment ?? [],
-      has = { steps: Boolean(among), count: true, copy: true, zoom: true, fit: true, words: true };
+      dimensions = (one) => `${one.size.width} × ${one.size.height}`,
+      pixels = this.pair
+        ? [
+            ...new Set(
+              this.pair.pictures.filter((one) => view.scale * size.width > 2 * one.size.width).map(dimensions),
+            ),
+          ].join(" / ")
+        : "",
+      has = {
+        steps: Boolean(among),
+        count: true,
+        copy: true,
+        zoom: true,
+        fit: true,
+        words: true,
+        pixels: Boolean(pixels),
+      };
     const wideOf = ({ label }) => (has.words ? Math.ceil(textPx(label, TEXT)) + ICON + 6 + 18 : ROW);
     const row = (all, gap) => {
       const some = all.filter((px) => px > 0);
@@ -861,13 +1036,15 @@ export class ImageView {
       const looks = [
           has.steps ? 2 * ROW + APART + (has.count ? counted + APART : 0) : 0,
           has.zoom ? ZOOM : 0,
+          has.pixels ? Math.ceil(textPx(pixels, TEXT)) : 0,
           has.fit ? FIT : 0,
           copy && has.copy ? ROW : 0,
         ],
         says = [row(tools.map(wideOf), APART), send ? sendWide : 0];
       return row([row(looks, KINDS), row(says, KINDS)], RULE) + 2 * FLOAT_PAD + 2;
     };
-    for (const one of ["words", "fit", "zoom", "copy", "count", "steps"]) if (wide() > space) has[one] = false;
+    for (const one of ["words", "fit", "zoom", "copy", "count", "steps", "pixels"])
+      if (wide() > space) has[one] = false;
     const step = (id, glyph, tip, by, on) => button(id, glyph, tip, (cx) => among.step(by, cx), on);
     const kinds = (all, gap) => h_flex().flex_none().gap(gap).items_center().children(all.filter(Boolean));
     const looks = [
@@ -892,7 +1069,7 @@ export class ImageView {
           "minus",
           { title: "Zoom out", keys: ["−"] },
           (cx) => this.zoom(1 / STEP, this.middle(), cx),
-          Boolean(inside),
+          Boolean(inside || (this.pair && view.scale > 1)),
         ),
         word(
           "zoomed-real",
@@ -912,13 +1089,14 @@ export class ImageView {
           Boolean(size),
         ),
       ],
+      has.pixels && [div().text_size(TEXT).text_color(t.muted).whitespace_nowrap().child(pixels)],
       has.fit && [
         word(
           "zoomed-fit",
           "Fit",
           { title: "Fit to the window", keys: ["0"] },
           (cx) => this.go(this.fit(), cx),
-          Boolean(inside),
+          Boolean(inside || (this.pair && view.scale !== this.fit().scale)),
         ),
       ],
       copy && has.copy && [copy],
@@ -946,21 +1124,23 @@ export class ImageView {
 
   // The pins and areas, over the picture wherever it's moved to. They fade in once it has grown, and a pin just put there drops onto its spot.
   // The area whose box is open can be moved and resized until it's sent.
-  pinned(t, view, pins, open, tool = null) {
-    const now = this.drawing(),
+  pinned(t, view, pins, open, tool = null, side = null) {
+    const active = side === null || side === this.markSide,
+      now = active || this.drag?.kind === "grab" ? this.drawing() : null,
       of = [this.size.width, this.size.height],
       drawn =
         now?.kind === "draw"
           ? [{ id: "drawing", spot: { area: now.area, shape: now.shape, of }, open: true, drawing: true }]
           : [];
-    const layer = fadedIn(div(), "zoomed-pins", t.motion?.here("zoomed-pins") ?? true)
+    const key = side === null ? "zoomed-pins" : `zoomed-pins-${side}`;
+    const layer = fadedIn(div(), key, t.motion?.here(key) ?? true)
       .absolute()
       .top(0)
       .left(0);
     const under = []; // What an open area is moved by lies under every pin and line, so a pin in it can still be pressed.
     const all = pins.map((one) => (now?.id === one.id ? { ...one, spot: { ...spotTo(one.spot, now.area), of } } : one));
     const ink = marksOf(
-      "ink",
+      side === null ? "ink" : `ink-${side}`,
       all
         .filter(({ spot }) => spot.ink)
         .map(({ spot }) => ({
@@ -1037,7 +1217,13 @@ export class ImageView {
         );
       return [...outline, ...handles, pin];
     });
-    return layer.children([ink.edge, ...(this.pen && this.wet ? [this.pen] : []), ink.red, ...under, ...over]);
+    return layer.children([
+      ink.edge,
+      ...(active && this.pen && this.wet ? [this.pen] : []),
+      ink.red,
+      ...under,
+      ...over,
+    ]);
   }
   onScreen(spot, view) {
     const { x, y, wide, high } = areaOn(spot, this.size);

@@ -273,7 +273,17 @@ import { SLIDES, hush, hushed } from "./shared/quiet.js";
 import { pastes } from "./shared/paste.js";
 import { pagesPlace } from "./shared/page-buttons.js";
 import { askIn, besideAsk, cardsUnder, tipFor } from "./shared/red-card.js";
-import { isUp, pictureGone, sayUnsent, shutForPaste, shutPicture, strayed, takesKeys } from "./shared/ask-picture.js";
+import {
+  isUp,
+  pairSource,
+  pictureGone,
+  sayUnsent,
+  showPair,
+  shutForPaste,
+  shutPicture,
+  strayed,
+  takesKeys,
+} from "./shared/ask-picture.js";
 import { askOf, questionsIn, splitAsk, isAnswered, startOf, startsIn, breaksIn } from "./questions.js";
 import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
 import { VERDICT, WHOLE, anchorOf, placeOf } from "./comment-store.js";
@@ -293,7 +303,7 @@ import { Groups, groupAt, roomOf, seatOf } from "./groups.js";
 import { sameParts } from "./same-parts.js";
 import { Pairs, fitsOver, pairRoom } from "./shared/pairs.js";
 import { Pictures } from "./pictures.js";
-import { DRAGGED, PIN_OFF, SMALL_PIN, areaOn, pinAt, ringOf, spotOn, spotTo } from "./pins.js";
+import { DRAGGED, PIN_OFF, SMALL_PIN, areaFrom, areaOn, pinAt, ringOf, spotOn, spotTo } from "./pins.js";
 import { inkArea, isBeside } from "./ink.js";
 import { Pen, RED, marksOf } from "./pen.js";
 import { RightMenu } from "./right-menu.js";
@@ -1096,6 +1106,17 @@ export default class Docs extends View {
       nameReplies();
     }
     this.wasTyping = this.row || this.onlyPicture ? null : keeps.back();
+    if (this.onlyPicture?.pair && this.onlyPicture.doc) {
+      const doc = pairSource();
+      if (doc) {
+        if (!this.doc(doc.key)) this.visitors.set(doc.key, doc);
+        const { pictures, share } = this.onlyPicture.pair;
+        this.pairs.split(groupAt(doc, this.onlyPicture.index), share);
+        // A pending read belongs to the page. The overlay must start its own if it has no copy.
+        for (const one of pictures)
+          if (one.path && one.size) this.images.set(`${doc.key}|${one.src}`, { ...one, reading: false });
+      }
+    }
     if (this.onlyPicture && !this.onlyPicture.doc) {
       cx.spawn((cx) => this.openAlone(cx));
       cx.timer.every(TICK, (cx) => this.aloneTick(cx));
@@ -5136,11 +5157,7 @@ export default class Docs extends View {
         ),
       words: (i) => ({ onSelect: this.selects(doc, i + 1), fresh: this.isBlue(i) }),
       rest: (i) => this.groups.saw(doc, i),
-      open: (i, bounds, cx) => {
-        this.pressOn(bounds);
-        const { id, path } = its(i);
-        this.openImage({ path, size: picture(i).size, alt: blocks[i].alt, id }, cx, { doc, blocks, index: i });
-      },
+      open: (i) => this.openPair(doc, group, i),
     });
   }
   // A piece in its place, under what was taken out right over it and what it said itself, where that stands whole.
@@ -5260,6 +5277,8 @@ export default class Docs extends View {
       block = doc?.blocks[index],
       copy = block && this.images.get(`${doc.key}|${block.src}`);
     if (!copy?.path) return;
+    const group = groupAt(doc, index);
+    if (!this.onlyPicture && group && this.isPair(doc, group)) return this.openPair(doc, group, index, null, scale);
     this.openImage({ path: copy.path, size: copy.size, alt: block.alt }, null, { doc, blocks: doc.blocks, index });
     if (copy.size && scale) {
       this.zoomed.room = { width: this.width, height: this.height };
@@ -9786,8 +9805,50 @@ export default class Docs extends View {
 
   // ---- a picture by itself, a question's from the Inbox or one an agent saved (shared/ask-picture.js): only the picture view, with no page under it
 
+  pairPictures(doc, group) {
+    return group.all.map((i) => {
+      const { src, alt, side: name } = doc.blocks[i];
+      return { ...this.heldImage(doc, i), index: i, src, name, alt, file: resolvePath(src, doc.path) };
+    });
+  }
+  openPair(doc, group, index, pin = null, scale = null) {
+    const pair = {
+      pictures: this.pairPictures(doc, group),
+      share: this.pairs.share(group),
+      tool: this.marking.on && this.marking.shape,
+      scale,
+    };
+    this.closeImage();
+    this.pictures.over = this.pressed = null;
+    // Today's extra pictures share the doc's key but have no place in its text to attach comments to.
+    if (doc === this.todayFront.beside?.doc) showPair(pair);
+    else showPair(pair, doc, index, pin);
+  }
+
   // One that's in no doc. Its file can be gone, and then there's the smaller one its card had.
   async openAlone(cx) {
+    const { pair } = this.onlyPicture;
+    if (pair) {
+      this.openImage(pair.pictures[1]);
+      const view = this.zoomed;
+      view.compare(pair.pictures, pair.share);
+      cx.notify();
+      const originals = await Promise.all(
+        pair.pictures.map(async (one) => {
+          const full = one.file && (await copyImage(one.file, null, (ms) => cx.sleep(ms)).catch(() => null));
+          return full?.size && full.path ? { ...one, ...full, light: full.light } : null;
+        }),
+      );
+      if (
+        view === this.zoomed &&
+        originals.every(Boolean) &&
+        fitsOver({ sides: true, all: [0, 1] }, (i) => originals[i])
+      ) {
+        view.compare(originals, view.pair.share);
+        cx.notify();
+      }
+      return;
+    }
     const { file, drawn, alt } = this.onlyPicture,
       found = file && (await copyImage(file, null, (ms) => cx.sleep(ms)).catch(() => null));
     this.openImage({ ...(found ?? drawn), alt });
@@ -9816,22 +9877,31 @@ export default class Docs extends View {
     menu?.closeIfLeft(cx);
     if (!doc) return;
     if (!this.zoomed) {
-      const { index } = this.onlyPicture;
+      const { index, pair, pin } = this.onlyPicture;
       if (doc.blocks[index]?.kind !== "image") {
         shutPicture();
         return;
       }
       this.openImage({ path: null, size: null, alt: doc.blocks[index].alt }, null, { doc, blocks: doc.blocks, index });
+      if (pair) {
+        const view = this.zoomed;
+        this.readImage(view, cx);
+        if (pair.scale && view.size) {
+          view.room = { width: this.width, height: this.height };
+          view.jump(scaledTo(view.fit(), pair.scale, view.middle(), view.size, view.room));
+        }
+        if (pin) this.openPin(pin);
+        else if (pair.tool) this.pickTool(pair.tool, cx);
+      }
+      cx.notify();
+    }
+    if (this.onlyPicture.pair && this.zoomed.set?.doc.hash !== doc.hash) {
+      this.readImage(this.zoomed, cx);
       cx.notify();
     }
     if (this.comments.tick(doc)) cx.notify();
-    const pictures = this.zoomed.set ? this.among(this.zoomed.set).all : [];
     sayUnsent(
-      pictures.some(({ index }) =>
-        [this.comments.lastOn(doc, index), ...this.comments.pinsOn(doc, index)].some(
-          (one) => one?.text.trim() && !one.sent,
-        ),
-      ) ||
+      this.comments.waiting(doc).some(({ on, text }) => on.kind === "image" && text.trim()) ||
         (this.writesOn(this.zoomed) && this.comments.input.value().trim() !== "") ||
         Boolean(this.answers.busy),
     ); // Closing it would end a send that's still out.
@@ -9855,7 +9925,12 @@ export default class Docs extends View {
       menu = this.menus().find((one) => one.open),
       zoom = settings().zoom ?? 1,
       { card = 0 } = this.onlyPicture;
-    if (view?.set) this.readImage(view, cx);
+    // On a comparison, only a press or the doc watcher starts a file read. A draw can pick up its result.
+    if (
+      view?.set &&
+      (!this.onlyPicture.pair || (view.imageTurn !== this.images.turn && this.doc()?.hash === view.set.doc.hash))
+    )
+      this.readImage(view, cx);
     view?.wear(t);
     // All of the page is its ground, and the folded sidebar's card stands on that. It has no line of its own, which would show the page behind its corners.
     return div()
@@ -9923,6 +9998,10 @@ export default class Docs extends View {
   // With `cx`, from a click, it flies out of its place in the doc. A command just shows it.
   // `set` is { doc, blocks, index }: the page the picture is from and its place there.
   openImage(found, cx = null, set = null) {
+    if (cx && set && !this.onlyPicture && set.blocks[set.index]?.side) {
+      const group = groupAt(set.doc, set.index);
+      if (group && this.isPair(set.doc, group)) return this.openPair(set.doc, group, set.index);
+    }
     const flies = Boolean(cx && found.size),
       crop = flies && this.pressed ? this.crop : null;
     this.crop = null;
@@ -9947,9 +10026,21 @@ export default class Docs extends View {
     this.handle.focus();
   }
   // The page's pictures and which one is enlarged, as { at, all }.
-  among({ blocks, index }) {
-    const all = picturesIn(blocks).filter(({ block }) => !isVideo(block.src));
-    return { all, at: all.findIndex((one) => one.index === index) };
+  among({ doc, blocks, index }) {
+    // Keep the list through every move of the pointer. A size arriving can split a stop in two.
+    if (this.stops?.blocks !== blocks || this.stops.turn !== this.images.turn) {
+      const all = [],
+        positions = new Map();
+      for (const i of picturesOf(blocks)) {
+        const block = blocks[i];
+        if (isVideo(block.src)) continue;
+        const group = block.side && doc.blocks === blocks && groupAt(doc, i);
+        if (!group || i === group.first || !this.isPair(doc, group)) all.push({ index: i, block });
+        positions.set(i, all.length - 1);
+      }
+      this.stops = { blocks, turn: this.images.turn, all, positions };
+    }
+    return { all: this.stops.all, at: this.stops.positions.get(index) ?? -1 };
   }
   // A picture's box in a doc or a report, with its copy button and right-click menu.
   framed(t, el, { id, path, src, wide, high, opens, clip }, doc) {
@@ -9957,7 +10048,12 @@ export default class Docs extends View {
     return this.pictures.frame(t, el, { id, path, file: resolvePath(src, doc.path) }, { wide, high, opens });
   }
   // The same for the enlarged one, whose button is in its bar.
-  enlargedOf({ set, path, file, src = set?.blocks[set.index]?.src }) {
+  enlargedOf(view, x = undefined) {
+    const { set, path, file, src = set?.blocks[set.index]?.src } = view;
+    if (view.pair) {
+      const one = view.pair.shown[view.sideAt(x)];
+      return { ...one, id: `zoomed-${one.path}` };
+    }
     return path && file
       ? { id: `zoomed-${path}`, path, file }
       : path && src
@@ -9973,17 +10069,18 @@ export default class Docs extends View {
       comment: this.commentButtons(t, view),
       box: this.writesOn(view) ? this.boxOver(t) : null,
       ...(picture && {
-        copy: this.pictures.button(t, picture, 7),
-        ask: view.phase === "back" ? null : (e, cx) => this.pictures.ask(picture, e, cx),
+        copy: this.pictures.button(t, picture, 7, picture.name),
+        ask: view.phase === "back" ? null : (e, cx) => this.pictures.ask(this.enlargedOf(view, view.at(e)?.x), e, cx),
       }),
     };
   }
 
   // Where a comment on an enlarged picture goes, as { doc, index }. It's null for one that takes none: from a link or a
   // report, in a file that's only here to be read, or in a question's choices, which have a note of their own.
-  commentedAt({ set }) {
+  commentedAt(view, side = undefined) {
+    const { set, pair } = view;
     const doc = this.doc(),
-      index = set?.index;
+      index = pair ? pair.shown[side ?? view.sideAt()].index : set?.index;
     return doc &&
       !doc.visits &&
       set?.doc.key === doc.key &&
@@ -10131,18 +10228,23 @@ export default class Docs extends View {
     const { comments } = this,
       open = this.writesOn(view) ? comments.box.id : null,
       gone = comments.removed.find((r) => r.comment.id === view.undoes)?.comment,
-      failed = this.answers.failedOn(doc);
+      failed = this.answers.failedOn(doc),
+      pins = view.size
+        ? (view.pair?.shown ?? [{ index }]).flatMap(({ index }, side) =>
+            comments.pinsOn(doc, index).map(({ id, on, text, sent }) => ({
+              id,
+              index,
+              side,
+              spot: on.spot,
+              open: id === open,
+              sent: Boolean(sent),
+              words: text,
+              fresh: id === view.fresh,
+            })),
+          )
+        : [];
     return {
-      ...(view.size && {
-        pins: comments.pinsOn(doc, index).map(({ id, on, text, sent }) => ({
-          id,
-          spot: on.spot,
-          open: id === open,
-          sent: Boolean(sent),
-          words: text,
-          fresh: id === view.fresh,
-        })),
-      }),
+      pins,
       marks: {
         shape: this.marking.on ? this.marking.shape : null,
         pen: this.pen ?? null,
@@ -10151,8 +10253,10 @@ export default class Docs extends View {
         draw: (area, shape) => this.putSpot({ area, shape }),
         ink: (stroke, area, px) => this.putInk(stroke, area, px),
         reshape: (id, area) => {
-          const { spot } = comments.pinsOn(doc, index).find((c) => c.id === id)?.on ?? {};
-          if (spot) comments.reshape(doc, id, { ...spotTo(spot, area), ...this.seenOn(view, { doc, index }) });
+          const pin = pins.find((c) => c.id === id);
+          if (!pin) return;
+          const to = this.seenOn(view, { doc, index: pin.index }, { area });
+          comments.reshape(doc, id, { ...spotTo(pin.spot, to.area), ...to });
         },
       },
       openPin: (id) => {
@@ -10175,16 +10279,29 @@ export default class Docs extends View {
     };
   }
   // The picture a spot is on, as it's on screen.
-  seenOn({ size, path }, { doc, index }) {
-    return { of: [size.width, size.height], src: doc.blocks[index].src, file: path.split("/").at(-1) };
+  seenOn(view, { doc, index }, spot) {
+    // Both pictures move in the larger one's pixels. A saved mark belongs to its own original.
+    const { size, path } = view.pair?.shown.find((one) => one.index === index) ?? view,
+      by = size.width / view.size.width,
+      down = size.height / view.size.height;
+    if (by !== 1 || down !== 1) {
+      if (spot.ink) {
+        const ink = spot.ink.map((stroke) => stroke.map((v) => v * by));
+        spot = { ...spot, ink, area: inkArea(ink, size) };
+      } else if (spot.area) {
+        const [x, y, right, bottom] = spot.area;
+        spot = { ...spot, area: areaFrom({ x: x * by, y: y * down }, { x: right * by, y: bottom * down }, size) };
+      } else spot = { x: Math.floor(spot.x * by), y: Math.floor(spot.y * down) };
+    }
+    return { ...spot, of: [size.width, size.height], src: doc.blocks[index].src, file: path.split("/").at(-1) };
   }
   // `spot` is { x, y }, or { area, shape } (pins.js).
-  putSpot(spot) {
+  putSpot(spot, side = this.zoomed?.markSide) {
     const view = this.zoomed,
-      at = view && this.commentedAt(view);
+      at = view && this.commentedAt(view, side);
     if (at)
       this.writeOver(view, at, () => {
-        const to = { ...spot, ...this.seenOn(view, at) };
+        const to = this.seenOn(view, at, spot);
         if (!this.writesOn(view) || !this.comments.goesTo(at.doc, at.index, to))
           this.comments.pin(at.doc, at.index, to);
         view.fresh = this.comments.box.id;
@@ -10203,19 +10320,23 @@ export default class Docs extends View {
   // after that only where it's on what's drawn there or right beside it.
   putInk(stroke, area, px) {
     const view = this.zoomed,
-      at = view && this.commentedAt(view),
+      at = view && this.commentedAt(view, view.markSide),
       box = at && this.inkOpen(view),
       { spot } = box?.on ?? {};
+    if (!at) return;
+    const to = this.seenOn(view, at, { shape: "ink", ink: [stroke], area });
+    if (view.wet) view.wet.kept = `${to.ink[0]}`;
     const joins =
       spot &&
       spot.ink.length < STROKES &&
-      String(spot.of) === String(this.seenOn(view, at).of) &&
-      (!this.comments.input.value().trim() || isBeside(spot.area, area, px));
+      placeOf(at.doc, box.on).index === at.index &&
+      String(spot.of) === String(to.of) &&
+      (!this.comments.input.value().trim() || isBeside(spot.area, to.area, (px * to.of[0]) / view.size.width));
     const { strokes } = this.comments;
     if (joins) {
-      const ink = [...spot.ink, stroke];
+      const ink = [...spot.ink, to.ink[0]];
       this.writeOver(view, at, () => {
-        this.comments.reshape(at.doc, box.id, { ink, area: inkArea(ink, view.size) });
+        this.comments.reshape(at.doc, box.id, { ink, area: inkArea(ink, { width: to.of[0], height: to.of[1] }) });
         this.comments.goOn();
       });
     } else this.putSpot({ shape: "ink", ink: [stroke], area });
@@ -10238,7 +10359,8 @@ export default class Docs extends View {
     const box = this.inkOpen();
     const ink = box.on.spot.ink.slice(0, -1);
     this.zoomed.unwet(cx);
-    if (ink.length) this.comments.reshape(this.doc(), box.id, { ink, area: inkArea(ink, this.zoomed.size) });
+    const [width, height] = box.on.spot.of;
+    if (ink.length) this.comments.reshape(this.doc(), box.id, { ink, area: inkArea(ink, { width, height }) });
     else {
       this.comments.cancel(this.doc());
       this.handle.focus();
@@ -10310,6 +10432,8 @@ export default class Docs extends View {
             .on_click((_e, cx) => {
               cx.stop_propagation();
               const opens = () => {
+                const group = onPage && groupAt(set.doc, set.index);
+                if (group && this.isPair(set.doc, group)) return this.openPair(set.doc, group, set.index, c.id);
                 this.openImage(
                   { path, size, alt: set.blocks[set.index].alt, id, src: set.blocks[set.index].src },
                   null,
@@ -10355,7 +10479,7 @@ export default class Docs extends View {
     const doc = this.doc(),
       { comments } = this,
       { id, on } = comments.box,
-      { changed } = placeOf(doc, on);
+      { changed, index } = placeOf(doc, on);
     return {
       id: `over-${id}`,
       at: on.spot,
@@ -10364,7 +10488,7 @@ export default class Docs extends View {
         comments.writer(
           t,
           doc,
-          { changed },
+          { changed, side: this.zoomed.pair && doc.blocks[index]?.side },
           wide,
           false,
           true,
@@ -10455,11 +10579,14 @@ export default class Docs extends View {
       { all, at } = this.among(set),
       next = at >= 0 && all[at + by];
     if (!next) return;
+    const group = groupAt(set.doc, next.index);
+    if (!this.onlyPicture && set.blocks === set.doc.blocks && group && this.isPair(set.doc, group))
+      return this.openPair(set.doc, group, next.index);
     const typed = this.writesOnAll(view) && this.comments.focused;
     if (this.writesOn(view)) this.comments.shut(true); // Each picture keeps its own.
     view.closed = true;
     const back = next.index === set.first.index;
-    this.groups.show(set.doc, next.index); // The page has it there too, under this one.
+    if (!group || !this.isPair(set.doc, group)) this.groups.show(set.doc, next.index);
     const beside = groupAt(set.doc, next.index)?.all.includes(set.first.index),
       size = this.images.get(`${set.doc.key}|${next.block.src}`)?.size;
     this.zoomed = new ImageView(
@@ -10498,9 +10625,22 @@ export default class Docs extends View {
         index: pictureAfter(set.blocks, now.blocks, set.index),
         first: { ...set.first, index: pictureAfter(set.blocks, now.blocks, set.first.index) },
       });
-    const { all, at } = this.among(set),
-      block = all[at]?.block;
-    if (block) {
+    const { doc, blocks, index } = set,
+      block = blocks[index],
+      group = block?.side && doc.blocks === blocks && groupAt(doc, index),
+      both = group?.sides && group.all.map((i) => this.imageOf(blocks[i], doc, cx)),
+      { all, at } = this.among(set);
+    if (both && this.isPair(doc, group)) {
+      // Neither side changes until both are ready, including after the file is saved again.
+      if (both.every((one) => one.path && one.size && !one.reading)) {
+        view.compare(this.pairPictures(doc, group), this.pairs.share(group), (share) => this.pairs.split(group, share));
+      } else if (!view.pair) {
+        view.loading = true;
+        view.size = view.dark = view.light = null;
+        view.waits = both.some((one) => one.slow) && both.find((one) => one.size)?.size;
+      }
+    } else if (at >= 0) {
+      view.pair = null;
       const {
           path = null,
           light = null,
@@ -10517,6 +10657,7 @@ export default class Docs extends View {
     }
     view.among =
       at >= 0 && all.length > 1 ? { at: at + 1, of: all.length, step: (by, cx) => this.stepImage(by, cx) } : null;
+    view.imageTurn = this.images.turn;
   }
   // Leaves the page at the picture last looked at, unless it's in view already.
   showPicture({ doc, index: shown, first }) {
@@ -10625,7 +10766,7 @@ export default class Docs extends View {
     this.sized.drawn = [];
     const el = this.motion.drawing(cx, () => this.draw(cx));
     for (const i of this.sized.drawn.splice(0)) this.sized.pieces.add(i);
-    if (!this.row && !this.sender) {
+    if (!this.row && !this.sender && !this.onlyPicture) {
       this.home.skeleton.drawn(cx);
       this.sayBarSoon(cx);
       this.sayDrawn();
@@ -10677,6 +10818,7 @@ export default class Docs extends View {
     const t = dress(this.motion.on(theme(), cx));
     if (this.sender) return this.sender.render(t);
     if (this.row) return this.sidebarRow(t, cx);
+    if (this.onlyPicture) return this.alonePicture(t, cx);
     this.groups.measures = false; // A draw that was cut off never got to say so.
     this.lookUp(cx);
     this.findsPlace();
@@ -10699,7 +10841,6 @@ export default class Docs extends View {
     this.newsDrawn = news();
     this.sessions = sessionFinder();
     this.harnesses.look();
-    if (this.onlyPicture) return this.alonePicture(t, cx);
     const shown = this.zoomed ?? this.leaving,
       covered = this.zoomed?.phase === "open"; // While it flies the page shows around it.
     this.takeOff(this.zoomed, cx);

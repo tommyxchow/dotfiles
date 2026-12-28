@@ -50,7 +50,7 @@ import { Clips } from "./docs/clip.js";
 import { Groups, groupAt, roomOf } from "./docs/groups.js";
 import { whatChanged } from "./docs/was.js";
 import { goneMarks, gonePart, labelOf, marksIn, notes, notesOf, overMarks, shownAs } from "./docs/was-view.js";
-import { Pairs, PlainPairs, pairRoom } from "./shared/pairs.js";
+import { Pairs, PlainPairs, divider, pairName, pairRoom } from "./shared/pairs.js";
 import { Pictures } from "./docs/pictures.js";
 import { HomePage, SECTIONS as ON_HOME } from "./docs/home-page.js";
 import { Inbox } from "./side/inbox.js";
@@ -3043,6 +3043,18 @@ const LIGHT = {
                   }),
                 }),
               ),
+          ],
+          [
+            "Handle pressed at the left edge, only After shown",
+            div()
+              .relative()
+              .w(320)
+              .h(180)
+              .ml(40)
+              .child(image(pictures[1].path).size_full())
+              .child(pairName(t, "edge", "Before", 0, 0))
+              .child(pairName(t, "edge", "After", 1, 320))
+              .children(divider("edge", 0, 320, 180, true, none)),
           ],
         ];
       },
