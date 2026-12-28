@@ -45,7 +45,7 @@ Look at the gap under each card, which used to jump:
 **All of that is 150 to 200 words, open questions aside, and says each fact once.** Then:
 
 - **A long doc has three to five main sections, each with a few subheadings.** Name them by what I'd come back to find, like "Which model to use" or "What the review caught", and never collect them under one Details. A short job keeps a plain `## Details`.
-- **A heading says the finding or asks the question it answers**: "Its own review missed things", not "Review". Keep a heading's name when you rewrite under it, since links and my place go by it.
+- **A heading says the finding, its key words first**: "Its own review missed things", not "Review". A question is only for a choice I answer. Keep a heading's name when you rewrite under it, since links and my place go by it.
 - **For the next session goes last**: files, commits, scripts and what to do in which order. I never need it.
 
 ## Keeping it true
