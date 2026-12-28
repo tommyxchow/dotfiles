@@ -188,11 +188,17 @@ export function heldOn(board) {
   );
 }
 
+// herdr-core's terminals.rs (id_shaped) and addr.rs (check_name). Machine names can't themselves look like ids.
+const ID = "t[1-9][0-9bcdfghjkmnpqrstvwxyz]*";
+const MACHINE = `(?!${ID}/)[a-z0-9][a-z0-9._-]{0,31}`;
+const TERMINAL = new RegExp(`^(- [^:]*?) \\(((?:${MACHINE}/)?${ID})\\)(?=[^:]*:)`);
+
 // "- **231.** agents-list (live now): what stands beside it? …" asks about a look that's already live with HQ's pick. That exact mark, right before
 // the line's first colon, is all that says so: "live now" anywhere else is only words. A doc has it at the end of the question's heading (shared/questions.js).
-const TERMINAL = /^(- [^:]*?) \((t[0-9a-z]+)\)(?=[^:]*:)/;
 const LIVE = /^(- [^:(]*?) *\(live now\)(?=:)/;
-const unmarked = (line) => line.replace(LIVE, "$1");
+// Keep a word like "(today)" with the question before looseOne strips date asides.
+const unmarked = (line) =>
+  line.replace(LIVE, "$1").replace(/^(- \**\d+\.?\** [\w-]+) (\([^()\s:]*[a-z][^()\s:]*\)): /i, "$1: $2 ");
 
 // Whether a numbered line there isn't in a shape it knows, so a question may be missing from the list. So is one written
 // anywhere else on the board but Parked, which holds what waits on purpose, or with a word before its number, like
