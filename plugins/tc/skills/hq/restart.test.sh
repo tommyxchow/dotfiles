@@ -375,6 +375,11 @@ grep -q -- '--now [0-9-]* t1 20 3 opencode opencode mini -s ses_New1 ses_New1$' 
   grep -q 'session.create.*"id":"m","variant":"high".*"directory":"C:/x"' "$tmp/log" ||
   fail "OpenCode Mini gets a new session on the same model, effort and folder: $said $(cat "$tmp/log")"
 case "$said" in *'/exit'*) ;; *) fail "OpenCode HQ hears how to finish restarting: $said" ;; esac
+# A PATH with the stand-ins and the system's own tools, but no claude.
+mkdir -p "$tmp/no-claude"; for name in hc node opencode activity; do cp "$tmp/bin/$name" "$tmp/no-claude/"; done
+jq=$(dirname "$(command -v jq)"); [ -x "$jq/claude" ] || [ -x "$jq/claude.exe" ] && { cp "$(command -v jq)" "$tmp/no-claude/"; jq=/usr/bin; }
+fresh; echo opencode >"$tmp/app"; said=$(PATH="$tmp/no-claude:/usr/bin:/bin:$jq" OPENCODE_SESSION_ID=ses_old bash "$tmp/hq/restart.sh" 2>&1)
+grep -q -- '^run .*opencode mini -s ses_New1' "$tmp/log" || fail "an OpenCode HQ restarts on a computer without Claude Code: $said"
 fresh; echo opencode >"$tmp/app"; : >"$tmp/close-by-hand"; now opencode "opencode mini -s ses_New1" ses_New1
 [ "$code" = 0 ] && ! grep -q '^keys' "$tmp/log" && grep -qx 'send t1 opencode mini -s ses_New1' "$tmp/log" &&
   grep -q 'session.prompt --param sessionID=ses_New1' "$tmp/log" ||

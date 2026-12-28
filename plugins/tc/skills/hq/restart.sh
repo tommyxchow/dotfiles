@@ -192,7 +192,7 @@ for word in "$@"; do
       model=$word ;;
   esac
 done
-command -v "$claude" >/dev/null 2>&1 || stop "$claude isn't on PATH, so run ./install.sh in the dotfiles repo"
+[ -n "$OPENCODE_SESSION_ID" ] || command -v "$claude" >/dev/null 2>&1 || stop "$claude isn't on PATH, so run ./install.sh in the dotfiles repo"
 
 me=$HC_TERMINAL_ID
 [ -n "$me" ] && [ "$(field "$me" '.labels["tc.agent"]')" = hq ] || stop "this terminal isn't HQ's"
