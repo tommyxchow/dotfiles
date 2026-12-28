@@ -277,7 +277,9 @@ export class Work {
       here = repo && project(own);
     if (here && here !== repo.toLowerCase()) return false;
     // An answer says which terminal asked, even when it was typed in another. Never fall back from a closed one.
-    if (answers?.some(({ to }) => to)) return answers.every(({ to }) => to === k.address);
+    // One HQ asked for an agent went to HQ's terminal and says `who` it's about, so its address decides only among those of that name.
+    const sure = answers?.filter(({ who, to }) => !who || agents.some(({ address }) => address === to));
+    if (sure?.some(({ to }) => to)) return sure.every(({ to }) => to === k.address);
     // An unknown project can't break a tie in either direction.
     return agents.every((one) => {
       if (one === own || one.created_ms > at) return true;

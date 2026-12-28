@@ -827,6 +827,26 @@ test("a decision follows the asking terminal, never the one where it was typed o
   assert.equal(side.sections.log.entries.length, 3);
 });
 
+test("a decision HQ asked for an agent is on that agent's card, and on neither of two with its name", async () => {
+  const { entriesIn } = await import("../../shared/activity.js"),
+    decision = (id, to) =>
+      JSON.stringify({
+        id,
+        at: new Date().toISOString(),
+        kind: "decided",
+        title: `Picked ${id}`,
+        by: "print",
+        answers: [{ id: "1", pick: "a", who: "print", to }],
+      }),
+    log = entriesIn([decision("through HQ", "hq"), decision("own", "t1")]),
+    workers = ["t1", "t2"].map((address) => worker("print", { address })),
+    { side } = await sidebar({ workers, log }),
+    on = (at) => side.agents.forHome(({ address }) => address === at)[0].did.map(({ id }) => id);
+  assert.deepEqual([on("t1"), on("t2")], [["own"], []]);
+  host.state.terminals = [hq, workers[0]];
+  assert.deepEqual(on("t1").sort(), ["own", "through HQ"]);
+});
+
 test("a reused name only shows work since this agent started, even as the live list changes", async () => {
   const at = Date.now(),
     log = [1, 0, -1].map((n) => ({ id: String(n), at: at + n, kind: "read", title: `Plan ${n}`, by: "nav" })),
