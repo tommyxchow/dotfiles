@@ -138,6 +138,7 @@ export class Groups {
     this.slides = new Map(); // Each group's track, by its place in its doc.
     this.starts = new Map(); // The first small picture that shows, where they don't all fit.
     this.near = null; // The group under the pointer.
+    this.measures = false; // While a part is drawn out of sight, only for how tall it is.
     this.small = new Map(); // A picture's copy -> its small one, or null while that's made.
     this.waiting = [];
     this.pairs = null; // What draws a before over an after, and hears which of them is gone to.
@@ -511,6 +512,9 @@ export class Groups {
             ),
         );
     };
+    // The row is as tall without them, and they were most of what a group took: on a busy computer each draw that measured one of 18 was cut off,
+    // and the next tried it again (2026-12-27). Their copies are asked for here all the same, to be there by the time they show.
+    if (this.measures && strip) for (const i of all) this.smallOf(picture(i).path, picture(i).size, cx);
     return h_flex()
       .id(`foot-${key}`)
       .w(room.wide)
@@ -571,7 +575,7 @@ export class Groups {
                         .top(0)
                         .left(-start)
                         .transition("left", isStill() ? HELD : GOES)
-                        .children(all.map(small)),
+                        .children(this.measures ? [] : all.map(small)),
                     ),
                 ]
               : [],

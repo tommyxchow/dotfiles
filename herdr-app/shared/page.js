@@ -198,22 +198,22 @@ const centered = (wide, { column, reach = 0, past = 0 }) => ({
 export const STEADY = 880;
 const WRAPS = 1.7;
 const wanted = new WeakMap(); // Only the longest cell of each column is measured, since a letter at a time is slow in Herdr.
+const longestOf = (column) => {
+  let [most] = column,
+    long = cells(most);
+  for (const cell of column) {
+    const its = cells(cell);
+    if (its > long) [most, long] = [cell, its];
+  }
+  return most;
+};
 const tableWants = (block) => {
   if (!wanted.has(block))
     wanted.set(
       block,
       Math.ceil(
         columnsOf(block).reduce(
-          (sum, column) =>
-            sum +
-            Math.min(
-              CELL_MOST,
-              textPx(
-                column.reduce((most, cell) => (cells(cell) > cells(most) ? cell : most)),
-                14,
-              ) * CELL_ROOM,
-            ) +
-            CELL_SIDES,
+          (sum, column) => sum + Math.min(CELL_MOST, textPx(longestOf(column), 14) * CELL_ROOM) + CELL_SIDES,
           0,
         ),
       ),
@@ -1390,8 +1390,8 @@ export class Pieces {
   }
 
   // What to draw. `rows` is the page in order: `{ i, el }` for a piece, with what `make(i)` gave, and `{ from, to }` for a
-  // run left out. `unseen` is the ones to draw where nobody sees them, only to learn how tall they are: in the page
-  // itself, one above the view would push what's being read down until the next draw.
+  // run left out. `unseen` is the ones to draw where nobody sees them, only to learn how tall they are (`make(i, true)`): in
+  // the page itself, one above the view would push what's being read down until the next draw.
   // `now()` is where each piece starts and the end, as topsOf has it, the same list until a height changes, and
   // `known(i)` whether a piece's height is from the page as it is now, with `rest` saying some aren't. `views` is where
   // the top of the screen is, and then where it's going, and `aim` the pieces it's going to, since all that have no
@@ -1475,7 +1475,7 @@ export class Pieces {
         )
           return false;
         few--;
-        unseen.push(make(i));
+        unseen.push(make(i, true));
         return true;
       };
       // What's just above comes first, so scrolling up finds it there, and then what's below.

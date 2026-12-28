@@ -618,6 +618,7 @@ const STEP = 8; // Between two slices of a doc being read, in ms.
 const THIS_COPY = Symbol("copy"); // Which copy of this code a page is of: an update brings another.
 const ANCHOR = 0; // The scroll area's first child, which is what it scrolls to.
 const WIDENS = new Set(["image", "table"]); // The pieces that go past the text's edges.
+const LOOKS = 8; // How many of those a draw looks at before it knows which are on screen.
 const NOTHING = []; // What changed with the highlights off: one list, so nothing takes it for another reading.
 const READING_LINE = 90;
 const MARGIN = 40,
@@ -893,7 +894,7 @@ export default class Docs extends View {
       this.images = new Counted();
       this.placed = new WeakMap();
       this.spread = new Map(); // Which open docs are mostly to look at, by key.
-      this.wides = new WeakMap(); // How tall each piece is, the pictures read so far, and what's worked out from them.
+      this.listTalls = new WeakMap(); // How tall each piece is, the pictures read so far, and what's worked out from them or from the headings.
       this.width = 0;
       this.height = 0;
       this.floated = { key: null, tall: 0, most: 0 };
@@ -3542,45 +3543,72 @@ export default class Docs extends View {
     if (!scroll || !across.outlined || !across.covers) return false;
     // Until the page has been laid out, a picture that isn't read yet and a piece that isn't drawn can turn out to be
     // wide, so the list waits for those beside it. What a save adds later doesn't take away a list that's up.
-    const { wides, unread, longest } = this.widest(doc, across),
-      unsure = this.laidOut !== doc.key,
-      may = unsure ? [...wides, ...unread] : wides;
-    if (!may.length) return false;
-    // Going somewhere, like back to where it was left, it's judged from there.
-    const held = this.holding(),
+    const unsure = this.laidOut !== doc.key,
+      // Going somewhere, like back to where it was left, it's judged from there.
+      held = this.holding(),
       y = this.glide.goal ?? (held?.resuming ? this.heldAt(doc, held).top : scroll.offset().y),
-      { tops, unknown } = this.standing(doc);
+      { tops, heights } = this.standing(doc),
+      { height } = scroll.viewport_size();
     // It's taken as tall as its longest section makes it. By how tall it is now, one that opened its sub-headings would
     // grow into the picture and go again at once.
-    const tall = Math.min(this.top() + 60 + longest, scroll.viewport_size().height);
-    if (unsure && unknown <= pieceAt(tops, y + tall)) return true;
-    // One with no height isn't drawn, like a picture between the choices of an answered question. A page rests on
+    const over = this.top() + 60,
+      tall = Math.min(over + this.listTall(doc, height - over), height);
+    if (unsure) {
+      // Those with no height yet all start where the next one with one does, also the ones above a place it was left at, which are
+      // measured last. So it goes from that place, as Pieces does, or else from the first of them.
+      const last = pieceAt(tops, y + 1);
+      let at = last;
+      while (at > 0 && heights[at - 1] === undefined && tops[at - 1] === tops[last]) at--;
+      if (held && held.piece >= at && held.piece <= last) at = held.piece;
+      for (; at <= doc.blocks.length && tops[at] < y + tall; at++)
+        if (heights[at] === undefined) return this.mayReach(doc, across);
+    }
+    // Only what's beside the list is looked at: with all of a doc's pictures and tables, one with 165 pictures took longer than a draw has
+    // (2026-12-27). One with no height isn't drawn, like a picture between the choices of an answered question. A page rests on
     // whole pixels and a piece may not end on one, so one that ends within a pixel of the top is past.
-    return may.some((i) => tops[i + 2] > y + 1 && tops[i + 1] < y + tall && tops[i + 2] !== tops[i + 1]);
+    for (let at = Math.max(1, pieceAt(tops, y + 1)); at <= doc.blocks.length && tops[at] < y + tall; at++)
+      if (
+        tops[at + 1] !== tops[at] &&
+        (this.reachesList(doc, at - 1, across) || (unsure && this.stillToRead(doc, at - 1)))
+      )
+        return true;
+    return false;
   }
   // Once out of the way it stays so until the page holds still, so going back and forth past a picture doesn't make it blink.
   outlineAway(doc) {
     const { outlined, covers } = this.across(doc);
     return this.passing(doc) || (this.listAway === doc.key && outlined && covers && this.pieces.moving());
   }
-  // The pieces that reach the list, by their place among the doc's, the pictures not read yet, and how tall the list's rows
-  // are at their most.
-  widest(doc, across) {
-    const { column, reach, past, clear } = across,
-      hit = this.search.open && doc.chartIndices && this.search.hits[this.search.at],
-      as = [column, reach, past, this.height, this.images.turn, this.search.open, hit?.piece, hit?.from].join("|"),
-      known = this.wides.get(doc);
-    if (known?.as === as && known.tinted === this.tinted) return known; // A table with its old column in it is wider.
-    const wides = doc.blocks.flatMap((b, i) => {
-      if (!WIDENS.has(b.kind) || seatOf(doc, i) !== i) return [];
-      const { wide, out, full } =
-        b.kind === "image" ? this.pictureBox(doc, i, across) : blockBox(this.drawnBlock(doc, i), across);
-      return full || wide - out - clear > OUTLINE_GAP / 2 ? [i] : [];
+  // Whether a doc's piece goes past its text to where the list is. A group of pictures counts as its first.
+  reachesList(doc, i, across) {
+    if (!WIDENS.has(doc.blocks[i].kind) || seatOf(doc, i) !== i) return false;
+    const { wide, out, full } =
+      doc.blocks[i].kind === "image" ? this.pictureBox(doc, i, across) : blockBox(this.drawnBlock(doc, i), across);
+    return full || wide - out - across.clear > OUTLINE_GAP / 2;
+  }
+  // Whether its picture, or one of its group's, isn't read yet and has no size.
+  stillToRead(doc, i) {
+    if (doc.blocks[i].kind !== "image" || seatOf(doc, i) !== i) return false;
+    return (groupAt(doc, i)?.all ?? [i]).some((at) => {
+      const image = this.images.get(`${doc.key}|${doc.blocks[at].src}`);
+      return !image || (image.loading && !image.size);
     });
-    const unread = doc.blocks.flatMap((b, i) => {
-      const image = b.kind === "image" && (this.images.get(`${doc.key}|${b.src}`) ?? { loading: true });
-      return image?.loading && !image.size ? [seatOf(doc, i)] : [];
-    });
+  }
+  // Whether anything in a doc could turn out to reach the list, before what's beside it is drawn. It looks at a few, and past those the
+  // list waits, for a draw or two: this comes before a doc's first part is drawn, so it can't take longer for a longer doc.
+  mayReach(doc, across) {
+    let looked = 0;
+    for (const [i, { kind }] of doc.blocks.entries()) {
+      if (!WIDENS.has(kind) || seatOf(doc, i) !== i) continue;
+      if (looked++ >= LOOKS || this.stillToRead(doc, i) || this.reachesList(doc, i, across)) return true;
+    }
+    return false;
+  }
+  // How tall the list's rows are with its longest section open, or `most` where that's less.
+  listTall(doc, most) {
+    if (most <= 0) return 0;
+    const known = this.listTalls.get(doc);
+    if (known?.most === most) return known.tall;
     // As sectionLinks draws them: a heading takes as many lines as it wraps to, and a little more is counted for the words
     // that don't fill theirs.
     const high = ({ at, sub, asks }) => {
@@ -3588,23 +3616,22 @@ export default class Docs extends View {
         px = textPx(curlyHeading(doc.blocks[at]), 13);
       return 18 * (px > room ? Math.ceil(px / (room - 24)) : 1) + (sub ? 8 : 12);
     };
-    const rows = outlineOf(doc.blocks, () => true, { questions: questionsIn(doc) }),
-      sum = (some) => some.reduce((all, one) => all + high(one), 0),
-      under = [
-        ...Map.groupBy(
-          rows.filter(({ sub }) => sub),
-          (one) => one.under,
-        ).values(),
-      ].map(sum);
-    const now = {
-      as,
-      tinted: this.tinted,
-      wides,
-      unread,
-      longest: sum(rows.filter(({ sub }) => !sub)) + Math.max(0, ...under),
-    };
-    this.wides.set(doc, now);
-    return now;
+    const sum = (some) => {
+        let all = 0;
+        for (const one of some) if (all < most) all += high(one);
+        return all;
+      },
+      rows = outlineOf(doc.blocks, () => true, { questions: questionsIn(doc) }),
+      heads = sum(rows.filter(({ sub }) => !sub));
+    let under = 0;
+    for (const some of Map.groupBy(
+      rows.filter(({ sub }) => sub),
+      (one) => one.under,
+    ).values())
+      if (heads + under < most) under = Math.max(under, sum(some));
+    const tall = Math.min(most, heads + under);
+    this.listTalls.set(doc, { most, tall });
+    return tall;
   }
 
   // Where each of a doc's pieces starts in its scroll area; piece 0 is the header. It's asked for many times with each
@@ -3622,7 +3649,7 @@ export default class Docs extends View {
     ];
     // The first piece with no height yet, or past the last.
     const none = heights.indexOf(undefined),
-      now = { turn, tops: topsOf(heights), whole: none < 0, unknown: none < 0 ? Infinity : none };
+      now = { turn, heights, tops: topsOf(heights), whole: none < 0, unknown: none < 0 ? Infinity : none };
     this.placed.set(doc, now);
     return now;
   }
@@ -8552,7 +8579,6 @@ export default class Docs extends View {
             drawn,
             () => {
               if (this.search.open) this.closeFind();
-              this.wides.delete(doc);
             },
             range,
           )
@@ -9157,9 +9183,12 @@ export default class Docs extends View {
         keep: [...(held ? [held.piece] : []), ...typing, ...folding, ...picked, ...(sweeping ?? [])],
         where: () => (this.doc()?.key === doc.key && this.zoomed?.phase !== "open" ? scroll.offset().y : null),
       },
-      (i) => {
+      (i, unseen = false) => {
         this.sized.drawn.push(i);
-        return make(i);
+        this.groups.measures = unseen;
+        const el = make(i);
+        this.groups.measures = false;
+        return el;
       },
     );
     const tops = this.tops(doc);
@@ -10582,6 +10611,7 @@ export default class Docs extends View {
     const t = dress(this.motion.on(theme(), cx));
     if (this.sender) return this.sender.render(t);
     if (this.row) return this.sidebarRow(t, cx);
+    this.groups.measures = false; // A draw that was cut off never got to say so.
     this.lookUp(cx);
     this.findsPlace();
     // Whichever page is up, so neither shows its skeleton once it's no longer waiting.

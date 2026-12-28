@@ -1039,16 +1039,19 @@ test("a doc with a wide table opens as the first one a page shows, and goes by i
       `# ${title}\n\nVerdict: good.\n\n${["One", "Two", "Three"].map((name) => `## ${name}\n\n${wide}`).join("\n\n")}\n`,
     { docs, draw, cx } = await open({ "first.md": doc("First"), "next.md": doc("Next") });
   docs.height = 900;
+  const { reachesList } = docs;
+  let known = 0;
+  docs.reachesList = function (its, ...rest) {
+    known++;
+    assert.equal(this.tinted, this.tintedIn(its), `${its.title} at ${this.width}`);
+    return reachesList.call(this, its, ...rest);
+  };
   for (const name of ["first.md", "next.md"]) {
     docs.show(key(name), cx);
-    let known = 0;
+    known = 0;
     for (const width of [1400, 1600, 1920, 1200]) {
       docs.width = width;
       draw();
-      const its = docs.wides.get(docs.doc());
-      if (!its) continue;
-      known++;
-      assert.equal(its.tinted, docs.tinted, `${name} at ${width}`);
     }
     assert.ok(known, "whether a table reaches the list of sections was asked");
   }
