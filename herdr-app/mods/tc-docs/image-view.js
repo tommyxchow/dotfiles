@@ -718,7 +718,10 @@ export class ImageView {
       inner = crop && (home ? crop : { left: 0, top: 0, width: place.width, height: place.height });
     const faded = (el, out) => el.opacity(out ? 0 : 1).transition("opacity", ms),
       shade = (el) => faded(el, home),
-      moving = (el) => ["left", "top", "width", "height"].reduce((e, side) => e.transition(side, ms), el);
+      // Ease into the trip too: drawing the page underneath can cost the first frame, which
+      // jumped up to 170px with an ease-out. The shade and controls still fade immediately.
+      flight = { ...ms, easing: "ease-in-out" },
+      moving = (el) => ["left", "top", "width", "height"].reduce((e, side) => e.transition(side, flight), el);
     const bar = this.bar(t, {
       room,
       space,
