@@ -306,7 +306,10 @@ export function readUsage(dir, { projectsDir, openCodeDb, now = Date.now(), ms =
   // Finish an interrupted save before advancing a cursor. A second union is harmless.
   for (const [day, replies] of Object.entries(state.pending ?? {})) {
     if (!/^\d{4}-\d\d-\d\d$/.test(day)) throw new Error("Cannot read usage ids");
-    if (day > state.closed) for (const id of replies) ids.add(day, id);
+    if (day === state.closed) {
+      const kept = ids.of(day);
+      for (const id of replies) kept.add(id);
+    } else if (day > state.closed) for (const id of replies) ids.add(day, id);
   }
   const files = listTranscripts(projectsDir, from);
   // Newest week first, and in a week the oldest first, so a reply that a resumed session repeats counts for the session that made it.
@@ -383,6 +386,9 @@ export function readUsage(dir, { projectsDir, openCodeDb, now = Date.now(), ms =
   for (const id of Object.keys(state.sessions)) if (!used.has(id)) delete state.sessions[id];
   // Commit new ids with the sums, then copy them to the old reader's day files.
   state.pending = Object.fromEntries(Object.entries(ids.added).filter(([day]) => day > state.closed));
+  // After travel a closed day's replies can fall on the first open day.
+  // Keep those ids here because the older writer also removes closed days' id files.
+  if (state.days[state.closed]) state.pending[state.closed] = [...ids.of(state.closed)];
   // A long sleep can outlast the page lock. Don't publish stale totals, ids or spans.
   if (snapshot(dir) !== before) return null;
   if ((changed || due.length || state.closed !== wasClosed) && saveWhole(usageFile(dir), JSON.stringify(state))) {

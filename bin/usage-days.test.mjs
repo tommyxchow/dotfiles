@@ -240,6 +240,19 @@ test("travelling west cannot reopen a day whose ids were retired", (t) => {
   assert.equal(next.state.closed, closed);
 });
 
+test("a resumed reply on the last closed day cannot move into the first open day after flying east", (t) => {
+  changeZone(t, "America/Los_Angeles");
+  const d = desk(),
+    at = Date.parse("2026-12-01T06:00:00Z"),
+    now = at + 8 * DAY;
+  d.add("one.jsonl", reply("a", at) + reply("b", now), now);
+  const { days, closed } = d.read({ now }).state;
+  assert.equal(closed, dayOf(at));
+  process.env.TZ = "America/New_York";
+  d.add("again.jsonl", reply("a", at), now);
+  assert.deepEqual(d.read({ now }).state.days, days);
+});
+
 test("a day closed by an older writer stays closed even if the newest chat is older", () => {
   const d = desk(),
     old = NOON - 7 * DAY;
@@ -408,6 +421,83 @@ test("an OpenCode answer stays in its original row as effort, zone and token cou
     [original, "high", 1, 11],
     [dayOf(at), "medium", 1, 4],
   ]);
+});
+
+test("mixed restarts, crashes, old writes and travel never shrink or double a saved day", (t) => {
+  changeZone(t, "America/Los_Angeles");
+  const d = openCodeDesk(t),
+    file = usageFile(d.dir),
+    saved = () => JSON.parse(readFileSync(file, "utf8")),
+    expected = {},
+    replies = [],
+    start = Date.parse("2026-12-01T06:00:00Z");
+  let seed = 965;
+  const pick = (n) => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % n;
+  const sum = (numbers) => numbers.reduce((a, b) => a + b, 0);
+  for (let step = 0; step < 84; step++) {
+    const action = pick(7),
+      at = start + Math.floor(step / 4) * DAY,
+      date = dayOf(at),
+      today = (expected[date] ??= { dollars: 0, calls: 0, tokens: 0 }),
+      add = () => {
+        const line = reply(`r${replies.length}`, at);
+        replies.push(line);
+        d.add("one.jsonl", line, at);
+        today.dollars++;
+      };
+    add();
+    d.say(step, at, step + 1);
+    today.calls++;
+    today.tokens += step + 1;
+    if (action === 0 || action === 1) {
+      const rename = fs.renameSync;
+      const crash = t.mock.method(fs, "renameSync", (from, to) => {
+        if ((to === file) === (action === 0)) throw new Error("interrupted");
+        rename(from, to);
+      });
+      d.read({ now: at });
+      crash.mock.restore();
+    } else if (action === 2) {
+      let ticks = 0;
+      d.read({
+        now: at,
+        clock() {
+          if (++ticks === 2) {
+            add();
+            d.read({ now: at });
+          }
+          return at;
+        },
+      });
+    } else if (action === 3) {
+      d.read({ now: at + (pick(2) ? 100 : -100) * DAY });
+    } else if (action === 4) {
+      d.read({ now: at });
+      process.env.TZ = process.env.TZ === "America/New_York" ? "America/Los_Angeles" : "America/New_York";
+    } else if (action === 5) {
+      d.read({ now: at });
+      // The v1 writer adds dollars without a model and drops sessions with no Claude calls.
+      const state = saved(),
+        day = state.days[date];
+      day.hours[new Date(at).getHours()] += UNITS_PER_DOLLAR;
+      day.by.old ??= [0, 0];
+      day.by.old[0] += UNITS_PER_DOLLAR;
+      delete state.sessions.ses_a;
+      writeFileSync(file, JSON.stringify(state));
+      rmSync(join(d.dir, `ids-${state.closed}.json`), { force: true });
+      today.dollars++;
+    }
+    d.add("resume.jsonl", replies.slice(pick(replies.length)).join(""), at);
+    d.read({ now: at });
+    const actual = {};
+    for (const [key, day] of Object.entries(saved().days)) {
+      const rows = Object.values(day.models).filter((r) => r.id === "ses_a");
+      const dollars = sum(day.hours) / UNITS_PER_DOLLAR;
+      assert.equal(sum(Object.values(day.by).flat()), dollars * UNITS_PER_DOLLAR);
+      actual[key] = { dollars, calls: sum(rows.map((r) => r.calls)), tokens: sum(rows.map((r) => r.tokens)) };
+    }
+    assert.deepEqual(actual, expected, `step ${step}, action ${action}`);
+  }
 });
 
 test("OpenCode keeps the provider in a model name with a slash", (t) => {
