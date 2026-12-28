@@ -55,7 +55,7 @@ For OpenCode, `day.mjs` uses a read-only snapshot of `opencode.db`. A message po
 - a workaround whose named retire condition has come true, like its bug closed or its release out, checked with one lookup each
 - anything the day built or touched that is overbuilt, duplicated, or replaceable by something already here
 - a kind of doc written for the user that they never open
-- the day's docs, once: count the words above `## Details` in each `~/docs/*/plan.md` it changed, where about 300 is right, read the longest, and name the one hardest to read in a minute, with the line of `~/.claude/references/docs.md` it broke
+- the day's docs, once: run `node ~/.claude/skills/uat/picture.mjs --check <doc>` on each `~/docs/*/plan.md` it changed, say how many broke the shape and in what way most, and name the one hardest to read in a minute, with the line of `~/.claude/references/docs.md` it broke
 
 **Weigh a check by all it costs, the waiting and the upkeep included, against what it caught that nothing else would.** Having caught something once isn't enough to keep a check. The pick cuts, loosens, or merges, names its file and line and what would be lost, and never adds a check to hold itself in place. It needs no second occurrence, but check "Rejected, don't propose again" in the dotfiles `docs/audit.md` first.
 
@@ -75,7 +75,7 @@ For OpenCode, `day.mjs` uses a read-only snapshot of `opencode.db`. A message po
 
 **Repeated friction** is the same failure in two or more sessions that day, or once that day plus an existing queue line. Leave one-off friction out.
 
-**Spend and effort** says what HQ can act on, not the table again. It opens with the usual time to ship, its slowest part and what one thing cost, beside the last days' trend. Then, from `slow-steps week <date>`: what lost the most time, whether it's faster or slower than the week before, and what was done. Look for a session whose model or effort was above what its job needed, HQ itself as the day's most expensive session and why (its model, a long context, reading worker screens instead of close files), subagents that cost more than their session, and the cost of each red flag where you can count it.
+**What it cost** says what HQ can act on, not the table again. It opens with the usual time to ship, its slowest part and what one thing cost, beside the last days' trend. Then, from `slow-steps week <date>`: what lost the most time, whether it's faster or slower than the week before, and what was done. Look for a session whose model or effort was above what its job needed, HQ itself as the day's most expensive session and why (its model, a long context, reading worker screens instead of close files), subagents that cost more than their session, and the cost of each red flag where you can count it.
 
 **A pick** fixes a red flag or a repeat at the strongest level that works: a hook (name its event and matcher), a test, a type, an installer check, or a script, and a written rule last, since a written rule is what was already broken. A miss that already has a written rule gets a check as its pick, never more wording. A check pick names the real instance it must catch, by its time, with its `session:line` in the list at the end, so the worker that builds it runs the check against that case and shows it fails there before it lands. A rule pick names the file and the line it replaces or sits beside. Before proposing, check the day's commits and the queues: a fix that already landed goes under Already handled. A new hook, script, or always-loaded rule lands only when the problem has shown up twice, here or at work; a first occurrence gets a one-line note, and what it costs every session is named beside it. So a red flag seen once, with no earlier line in a past retro doc, stays a row in the Red flags table, and a pick that adds one names both occurrences.
 
@@ -89,7 +89,7 @@ Mark every pick with one of three routes, so HQ never has to judge it again:
 
 Write one doc, `~/docs/retro/Retro <YYYY-MM-DD>.md`, and rewrite it on a second run. **It's the retro's notes**: a decision reaches the user through HQ and the Inbox, and what the day was is the recap's to tell, so the doc does neither. They can still open it, so write plain sentences, one name per thing, and no quote longer than a line. **A `session:line` pointer goes only in the list at the very end**, since it looks like a broken link: elsewhere say when it happened, like "at 11:39am". A quiet day says so in one line under the summary and skips the empty sections.
 
-Also keep the trend: one line per day in `~/.local/state/retro/trend.md` with the date, the corrections (the user saying a result was wrong), the catches (a guard, review, or check that stopped a miss), `look: we 9, user 2` for the look flaws each found first (the first number should rise and the second fall), and what `activity times` prints. A rerun replaces that day's line. Write it from the digest's counts as soon as that's in, and correct it once you have judged the day. A Scorecard section follows the summary: the true sentence `better.mjs` opens with, then one line per change or rule on trial, saying whether it helped.
+Also keep the trend: one line per day in `~/.local/state/retro/trend.md` with the date, the corrections (the user saying a result was wrong), the catches (a guard, review, or check that stopped a miss), `look: we 9, user 2` for the look flaws each found first (the first number should rise and the second fall), and what `activity times` prints. A rerun replaces that day's line. Write it from the digest's counts as soon as that's in, and correct it once you have judged the day. "How the day turned out" follows the summary: the true sentence `better.mjs` opens with, then one line per change or rule on trial, saying whether it helped.
 
 The shape, with the reasoning in full sentences:
 
@@ -98,11 +98,13 @@ The shape, with the reasoning in full sentences:
 
 Verdict: good, nothing for you: with HQ
 
-**Why you have this:** HQ runs one at a busy day's end, and eleven things shipped on 12/6.
+## Where it stands
 
 A sentence or two on the worst thing that went wrong and what it cost.
 
-## Scorecard
+**Why you have this:** HQ runs one at a busy day's end, and eleven things shipped on 12/6.
+
+## How the day turned out
 
 The sentence on how the day turned out, then a line per change on trial.
 
@@ -113,7 +115,7 @@ Two workers pushed `main` from the shared checkout, at 2:10pm and 6:45pm, and ei
 - **a (recommended):** a `PreToolUse` hook on `Bash` that blocks `git push` without a `<sha>:` refspec when the folder isn't a worktree. It is `ask` because it would also stop the user's own pushes to `main` from that checkout.
 - **b:** leave it, and an unfinished commit can still slip out on any busy day.
 
-## Details
+## What went wrong
 
 ### Red flags
 
@@ -125,17 +127,19 @@ Two workers pushed `main` from the shared checkout, at 2:10pm and 6:45pm, and ei
 
 One line each: the failure, the sessions it hit, what it cost, and the pick that covers it.
 
-### Taste
-
-One line each: the quote and its date, the proposed line and where it goes, and the pick that covers it. Then one line on what was left out as a one-off.
-
 ### Overdone
 
 What `overkill.mjs` printed, then one line each for what no number shows, with the pick that covers it.
 
-### Spend and effort
+## What it cost
 
 The usual time to ship and cost, what lost the most time and what was done, then what HQ can act on, with numbers.
+
+## What to keep from it
+
+### Taste
+
+One line each: the quote and its date, the proposed line and where it goes, and the pick that covers it. Then one line on what was left out as a one-off.
 
 ### Already handled
 
@@ -153,7 +157,7 @@ One line each: the word as heard and as meant, and whether it was added. Never a
 
 Whether its earlier cuts held, what the last retro missed or got wrong, and the pick that changes this skill for it. Then one line on what you corrected in Activity.
 
-### For the next session
+## For the next session
 
 Each is a session's name and the line in its transcript, so a session can find the moment. Nothing here is for you.
 

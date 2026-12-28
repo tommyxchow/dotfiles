@@ -1,0 +1,117 @@
+// What a doc in ~/docs breaks of the shape ~/.claude/references/docs.md gives it, for the agent that wrote it: one line each, as
+// { line, says }. `picture.mjs --check` prints them. Only what can be counted is here, and how well a doc reads stays a judgment.
+
+export const TOP = 250, // Words over the first section named for its subject. The rules say 150 to 200, so a few more pass.
+  SECTIONS = 5, // Named ones a doc has at most,
+  PARTS = 7, // and the subheadings one of them holds before it's a pile again.
+  STANDS = 60; // Words up to the end of the second sentence, which is all that says how the work stands.
+
+// Its opening parts, and the two at its end that are nobody's to come back to.
+const OPENS = /^(?:tl;?dr\b|where it stands\b|how it was solved\b|worth knowing\b)/i,
+  LAST = /^(?:for the next session|history)\b/i,
+  ASKED = /^(?:question )?\d+[a-z]?[.:)]\s/i;
+// Laid out by a program, or only questions and a day's list.
+const OTHER = /(?:^|\/)(?:today|picks|phone|ui-board)\/[^/]*$/i;
+
+const LIVE =
+    /\b(?:is|are|it's|they're|all|both|now|went|been) (?:all |both |now )?live\b|\blive (?:since|on|now|as)\b|^live\b/i,
+  WAITS =
+    /\b(?:not|isn't|aren't|never|nothing is|nothing's) (?:yet |been |all )?(?:live|pushed|landed|merged|on main)\b|\bunpushed\b|\b(?:waits?|waiting) (?:for|on|to) (?:the |be |its )?(?:push|pushed|land|landed|landing|merge|merged)\b/i;
+
+const wordsIn = (text) =>
+  (
+    text
+      .replace(/!\[[^\]]*\]\((?:<[^>]*>|[^)]*)\)/g, " ")
+      .replace(/\]\((?:<[^>]*>|[^)]*)\)/g, "]")
+      .match(/[\p{L}\p{N}][^\s]*/gu) ?? []
+  ).length;
+
+// The doc's lines without code, comments and the front matter, which nobody reads as words.
+function proseIn(source) {
+  const lines = source.replace(/^\uFEFF/, "").split(/\r?\n/);
+  let fence = null,
+    comment = false;
+  const front = lines[0]?.trim() === "---" ? lines.indexOf("---", 1) : -1;
+  return lines.map((line, i) => {
+    if (i <= front) return "";
+    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence) {
+      if (mark?.startsWith(fence) && line.trim() === mark) fence = null;
+      return "";
+    }
+    if (mark) {
+      fence = mark;
+      return "";
+    }
+    const said = comment ? line.replace(/^.*?(?:-->|$)/, "") : line;
+    comment = comment ? !line.includes("-->") : /<!--(?!.*-->)/.test(line);
+    return said.replace(/<!--.*?(?:-->|$)/g, "");
+  });
+}
+
+export function shapeOf(source, file = "") {
+  if (OTHER.test(file.replaceAll("\\", "/"))) return [];
+  const lines = proseIn(source),
+    heads = lines.flatMap((line, i) => {
+      const [, marks, name] = /^(##|###) +(.+?)\s*#*$/.exec(line) ?? [];
+      return marks ? [{ at: i, deep: marks.length, name: name.replace(/[*_`]/g, "") }] : [];
+    }),
+    main = heads.filter(({ deep }) => deep === 2),
+    endOf = (head) => heads.find(({ at, deep }) => at > head.at && deep <= head.deep)?.at ?? lines.length,
+    named = main.filter(({ name }) => !OPENS.test(name) && !LAST.test(name) && !ASKED.test(name)),
+    says = [],
+    say = (at, words) => says.push({ line: at + 1, says: words });
+
+  // The top, with what's asked taken out of it.
+  const first = named[0]?.at ?? main.find(({ name }) => LAST.test(name))?.at ?? lines.length,
+    asked = main.filter(({ at, name }) => at < first && ASKED.test(name)),
+    top = lines.map((line, i) => (asked.some((q) => i >= q.at && i < endOf(q)) ? "" : line)).slice(0, first),
+    long = wordsIn(top.join("\n"));
+  if (long > TOP)
+    say(
+      0,
+      `${long} words come before the first named section, where 150 to 200 is right. Keep the result, its limit and what to judge.`,
+    );
+  const stands = main.find(({ name }) => /^where it stands\b/i.test(name)),
+    tldr = top.findIndex((line) => /^\s*(?:#+\s*)?[*_]*tl;?dr\b/i.test(line));
+  if (stands && stands.at < first && tldr >= 0)
+    say(tldr, "It has a TL;DR and Where it stands, which say the same. Keep one.");
+
+  if (named.length > SECTIONS)
+    say(
+      named[SECTIONS].at,
+      `${named.length} main sections. Group them into three to five, named by what someone comes back to find.`,
+    );
+  for (const head of named) {
+    const parts = heads.filter(({ at, deep }) => deep === 3 && at > head.at && at < endOf(head)).length;
+    if (parts > PARTS)
+      say(
+        head.at,
+        /^details\b/i.test(head.name)
+          ? `Details holds ${parts} parts. Give the doc three to five main sections named by subject.`
+          : `"${head.name}" holds ${parts} parts. Merge some, or split it by what someone comes back to find.`,
+      );
+  }
+
+  // Live at its top and not pushed further down, or the other way round. Which is true is for whoever wrote it.
+  const state = [];
+  for (let i = stands ? stands.at + 1 : 0, count = 0; i < first && count < STANDS; i++) {
+    if (/^#/.test(lines[i])) {
+      if (stands) break;
+      continue;
+    }
+    count += wordsIn(lines[i]);
+    state.push(i);
+  }
+  const live = state.find((i) => LIVE.test(lines[i]) && !WAITS.test(lines[i])),
+    last = heads.find(({ name }) => /^for the next session\b/i.test(name));
+  if (live !== undefined && last) {
+    const old = lines.findIndex((line, i) => i > last.at && i < endOf(last) && WAITS.test(line) && !LIVE.test(line));
+    if (old >= 0)
+      say(
+        old,
+        `The top says it's live, and this line says it isn't: "${lines[old].trim().slice(0, 90)}". Take out the old one.`,
+      );
+  }
+  return says.sort((a, b) => a.line - b.line);
+}

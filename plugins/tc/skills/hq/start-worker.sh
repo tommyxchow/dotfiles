@@ -312,7 +312,7 @@ if [ -e "$doc" ]; then
   about="It has what an earlier session wrote on this subject, so read it first and carry it on."
 else
   [ -d "$HOME/docs/$subject" ] || made_dir=1
-  mkdir -p "$HOME/docs/$subject" && printf '# %s\n\nVerdict: good, nothing for you: with HQ, just started\n\n**Why you have this:** HQ started `%s` on this at %s.\n\n## Where it stands\n\nJust started, reading what you asked for.\n\n## Details\n\nNothing here yet.\n' \
+  mkdir -p "$HOME/docs/$subject" && printf '# %s\n\nVerdict: good, nothing for you: with HQ, just started\n\n## Where it stands\n\nJust started, reading what you asked for.\n\n**Why you have this:** HQ started `%s` on this at %s.\n\n## Details\n\nNothing here yet.\n' \
     "$goal" "$name" "$(LC_ALL=C date '+%I:%M%p' | sed 's/^0//' | tr '[:upper:]' '[:lower:]')" >"$doc" && wrote=1
   about="It only says that you just started."
 fi

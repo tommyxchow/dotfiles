@@ -3,7 +3,8 @@
 // standard asks for, so every session's look the same and none lays out its own.
 //
 //   node picture.mjs <spec.mjs> <out.png> [phone]
-//   node picture.mjs --check <doc.md>   lists missing or unstamped pictures by line
+//   node picture.mjs --check <doc.md>   lists missing or unstamped pictures by line, and what
+//                                      the doc breaks of docs.md's shape (doc-shape.mjs)
 //
 // `phone` draws the same spec on a narrow page, for a picture sent while I'm on my phone.
 //
@@ -115,6 +116,7 @@ import { crc32 } from "node:zlib";
 import { isMain, launchChrome } from "./walk.mjs";
 import { FONTS, UI_FONT, chartSize, fontCss, hasHerdr, pageCss, pageTheme, typeSize } from "./appearance.mjs";
 export { fontCss };
+import { shapeOf } from "./doc-shape.mjs";
 import { wholeSpot } from "./whole-spot.mjs";
 
 const charts = hasHerdr ? await import("../../../../herdr-app/shared/chart-math.js") : null;
@@ -917,8 +919,13 @@ async function checkDoc(doc) {
   const { imagesIn, outsideCode, resolvePath } = hasHerdr
     ? await import("../../../../herdr-app/shared/markdown.js")
     : plainMarkdown;
-  const lines = (await readFile(doc, "utf8")).split(/\r?\n/);
+  const source = await readFile(doc, "utf8"),
+    lines = source.split(/\r?\n/);
   const from = path.resolve(doc).replaceAll("\\", "/");
+  for (const { line, says } of shapeOf(source, from)) {
+    console.log(`${line}: ${says}`);
+    process.exitCode = 1;
+  }
   for (const i of outsideCode(lines, null, true)) {
     for (const [, , angle, src] of imagesIn(lines[i])) {
       const name = (angle ?? src).trim();

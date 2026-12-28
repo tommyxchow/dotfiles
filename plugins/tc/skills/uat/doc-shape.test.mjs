@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { ownTemp } from "../../../../herdr-app/test/temp-folder.mjs";
+import { shapeOf } from "./doc-shape.mjs";
+
+const words = (many) => Array(many).fill("word").join(" ");
+const doc = ({ stands = "It's live on Windows. A Mac is untried.", top = "", rest = "## Details\n\nOne part." } = {}) =>
+  `# A list keeps its place\n\nVerdict: good, nothing for you\n\n## Where it stands\n\n${stands}\n\n${top}\n\n${rest}\n`;
+const said = (text, file) => shapeOf(text, file).map(({ line, says }) => `${line}: ${says}`);
+const sections = (many, marks = "##") =>
+  Array.from({ length: many }, (_, i) => `${marks} Part ${i + 1} of it\n\na\n`).join("\n");
+
+test("a doc in the shape docs.md gives has nothing to fix", () => {
+  assert.deepEqual(said(doc()), []);
+  assert.deepEqual(said(doc({ top: words(200), rest: `${sections(5)}\n## For the next session\n\nb` })), []);
+  assert.deepEqual(said("# Only a title\n"), []);
+});
+
+test("too many words at the top are counted without questions, pictures, links' addresses, code and comments", () => {
+  const [one, ...more] = said(doc({ top: words(260) }));
+  assert.match(one, /^1: 2\d\d words come before the first named section/);
+  assert.deepEqual(more, []);
+  for (const top of [
+    `## 20. Which font?\n\n${words(300)}`,
+    `![${words(300)}](a.png)`,
+    `[a](${"b/".repeat(300)}c.md)`,
+    `\`\`\`\n${words(300)}\n\`\`\``,
+    `<!--\n${words(300)}\n-->`,
+  ])
+    assert.deepEqual(said(doc({ top })), [], top.slice(0, 20));
+  assert.match(said(doc({ top: `## 20. Which font?\n\na\n\n## How it was solved\n\n${words(260)}` }))[0], /words come/);
+});
+
+test("a pile of parts is named, whether they're main sections or all under one", () => {
+  assert.match(said(doc({ rest: sections(6) }))[0], /^\d+: 6 main sections\. Group them/);
+  assert.match(said(doc({ rest: `## Details\n\n${sections(8, "###")}` }))[0], /^11: Details holds 8 parts/);
+  assert.match(said(doc({ rest: `## Which won\n\n${sections(8, "###")}` }))[0], /"Which won" holds 8 parts/);
+  assert.deepEqual(said(doc({ rest: `## Details\n\n${sections(7, "###")}` })), []);
+});
+
+test("a TL;DR beside Where it stands says it twice", () => {
+  assert.match(said(doc({ top: "**TL;DR**\n\n- It's live." }))[0], /Keep one/);
+  assert.deepEqual(said("# A\n\n**TL;DR**\n\n- It's live.\n\n## Which won\n\na"), []);
+});
+
+test("a doc that's live at its top and not pushed in its handoff is named by the old line", () => {
+  const rest = (line) => `## Details\n\na\n\n### For the next session\n\n${line}`;
+  const [one] = said(doc({ stands: "The rows went live at 11:20pm.", rest: rest("One local commit, not pushed.") }));
+  assert.match(one, /^17: .*"One local commit, not pushed\."/);
+  assert.deepEqual(said(doc({ stands: "Nothing is live yet.", rest: rest("One local commit, not pushed.") })), []);
+  assert.deepEqual(said(doc({ rest: rest("Live as `abc`. The Mac fix isn't pushed.") })), [], "a line that says both");
+});
+
+test("Today, a picks doc and the Kitchen sink have shapes of their own", () => {
+  for (const file of ["C:\\home\\docs\\today\\plan.md", "/home/docs/picks/Picks 2026-12-28.md"])
+    assert.deepEqual(said(doc({ top: words(400) }), file), []);
+});
+
+test("picture.mjs --check prints what a doc breaks, and exits 1 for it", () => {
+  const file = path.join(ownTemp("doc-shape-"), "plan.md"),
+    check = () =>
+      spawnSync(process.execPath, [fileURLToPath(new URL("picture.mjs", import.meta.url)), "--check", file], {
+        encoding: "utf8",
+      });
+  writeFileSync(file, doc({ rest: sections(6) }));
+  const { status, stdout } = check();
+  assert.equal(status, 1);
+  assert.match(stdout, /^\d+: 6 main sections/);
+  writeFileSync(file, doc());
+  assert.deepEqual([check().status, check().stdout], [0, ""]);
+});

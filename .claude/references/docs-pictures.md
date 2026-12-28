@@ -1,0 +1,26 @@
+# Pictures, charts and videos in a doc
+
+Look here when you add one. Numbers are a live chart. Screens and diagrams are pictures, embedded as `![what it shows](relative/path.png)`. A path alone, or `![[name.png]]`, shows as raw text.
+
+## Pictures
+
+- **One photo or render I look at for itself** stands alone at the column's full width, with its caption as text under it. Save it at least 1,900 pixels wide, and a render 2,560. A sheet of several is for comparing.
+- **A pair from before and after a change** goes on one line, both the same size: `![Before: what was wrong](a.png) ![After: what it does now](b.png)`. Docs lays them over each other with a line I drag.
+- **Several of one thing are a group**: put their lines right under each other, each with a caption, and Docs shows them in the room of one. It hides all but one, so what I compare at a glance, like a question's options, keeps an empty line between or goes on one sheet.
+- **A video** is written as a picture is, `![what it shows](clip.mp4)`. It plays for up to 60 seconds without its sound, so keep it to about ten.
+
+## Diagrams
+
+**Draw one when I'd otherwise hold three or more parts in my head**, like what talks to what, an order with a wait or a way back, or what a change adds and takes away. Two parts, a plain order of steps, or a list stays in words.
+
+- Make it with `node ~/.claude/skills/uat/picture.mjs <spec> <out.png>` and a `draw` panel, whose kinds are at the top of that file. On GitHub, use Mermaid.
+- It makes one point, which its title says, with about seven boxes, a few words on each line, and the path it's about marked `main`. The sentence above it says what to see.
+- Name only the dark file in the doc, since Docs finds the `-light.png` copy beside it. Fix what the script warns about, look at both, and keep the spec in the doc's folder. To redraw one with the current look, run its spec again with a fresh output name.
+
+## Charts
+
+Put `<!-- chart: line, unit: MB -->` directly above a pipe table, with labels in the first column, bare numbers in the rest, and an empty cell for a gap. The kinds are `line`, `bar` and `stacked`, and the unit is optional. The same kind and unit on tables in a row gives them one scale.
+
+- `, mark: Tue` highlights the row labeled `Tue` on a bar chart with one series.
+- `, event: 5 = The window ended at install 5` marks the row labeled `5` on a line chart, even when it has no number.
+- `, limit: Swap threshold` draws the column of that name as a dashed line. Repeat the limit in every row.
