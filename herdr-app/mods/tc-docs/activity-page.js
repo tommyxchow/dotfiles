@@ -186,7 +186,7 @@ const DONE = { says: "Done", icon: "mods/tc-docs/check.svg" };
 // A live request has Home's rocket even when its story has no change of its own in Shipped.
 const kindTip = (row) =>
   row.kind === "shipped" && isStory(row) && !row.entries.some((entry) => entry.kind === "shipped")
-    ? { title: STANDS.get("live").says, under: "No separate change in Shipped" }
+    ? { title: STANDS.get("live").says, under: "Part of another change" }
     : (kindOf(row.kind) ?? DONE).says;
 const PICTURE_HIGH = 480,
   TELLING_MOST = 8000;
