@@ -6963,6 +6963,29 @@ test("the count on a card that asks to push opens that code beside it, and doesn
   assert.deepEqual([changeShown().folder, changeShown().compare, stopped], ["/code/nav", "unpushed", true]);
 });
 
+test("Home gives a picked question and a folded group the same one-line hover as a request", async () => {
+  const picks = [1, 2, 3].map((row) => ({
+    row,
+    title: `Question ${row}`,
+    words: "Keep both",
+    change: "Change your pick",
+    says: "",
+    state: row === 1 ? "done" : "sent",
+  }));
+  const page = await mod({ ...shared({ ...CLEAR, picks }, work()), asked: [want(1, "working")] });
+  const question = page.at("pick-1"),
+    group = page.at("picks-waiting"),
+    request = page.at("asked-1");
+  assert.equal(style(question, "h"), style(group, "h"));
+  assert.equal(style(question, "h"), 2 * style(request, "py") + 20);
+  for (const row of [question, group]) {
+    assert.equal(style(row, "rounded"), style(request, "rounded"));
+    assert.equal(style(row, "px"), style(request, "px"));
+    assert.ok(find(row, `${row.elementId}-lit`));
+  }
+  assert.match(text(question), /Question 1.*Keep both/);
+});
+
 test("Home lines up picks, folded and open, with the Working heading and its requests", async () => {
   const picks = [1, 2, 3, 4].map((row) => ({
     row,

@@ -29,7 +29,7 @@ import { tipOn } from "./shared/tip.js";
 import { count, day } from "./shared/format.js";
 import { HOME_ANSWERS, heardOf } from "./shared/home-data.js";
 import { tell, told, toldKept } from "./shared/tell.js";
-import { CHECK, HIDDEN, awayButton, goTo, onHeadline } from "./home-parts.js";
+import { CHECK, HIDDEN, LINE, LINE_PAD, WORDS, awayButton, goTo, onHeadline } from "./home-parts.js";
 import {
   ASK,
   ASK_MARK,
@@ -701,7 +701,9 @@ function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
       inset: ASK_STAND,
       gap: ASK_WORDS - lead,
       px: REACH,
-      high: 20,
+      high: WORDS,
+      pad: LINE_PAD,
+      beside: room >= 400,
       room: room - ASK_WORDS - 20,
       over: rings?.on.map(({ key }) => key),
     },
@@ -743,7 +745,7 @@ function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
                         doc: () => openDoc(pick.path, { id: pick.id, key: pick.question }),
                         change: () => tell(CHANGE, { row: pick.row, at: Date.now() }),
                       }),
-                  (many ?? pick).turns ? [{ key, mid: 16, left: pick ? ASK_STAND : null }] : [],
+                  (many ?? pick).turns ? [{ key, mid: LINE / 2, left: pick ? ASK_STAND : null }] : [],
                 ),
               ]),
           })),

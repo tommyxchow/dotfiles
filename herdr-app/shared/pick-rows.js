@@ -107,17 +107,23 @@ function workMark(t, id, pick, isDrawn) {
 
 // `at` is how the list around it is laid out: `lead` how wide the place of its mark is, `gap` what's after that, `room` what its words
 // have, `size` and `high` their lines, `px` what's beside it, and `over` the keys of those whose ring the list draws. `presses` are { doc(cx), change(cx) }.
-export function pickRow(t, pick, { lead, inset = 0, gap = 6, room, size = TEXT, high, px = 8, over = [] }, presses) {
+export function pickRow(
+  t,
+  pick,
+  { lead, inset = 0, gap = 6, room, size = TEXT, high, px = 8, pad = 6, beside = false, over = [] },
+  presses,
+) {
   const name = `pick-${pick.row}`,
     saysPx = pick.says ? textPx(`\u00a0· ${pick.says}`, size) : 0,
     // Your pick has at least half, and what the work says gets the rest.
-    left = room - (pick.did ? yoursPx(pick.did, size) : 0), // An Inbox from before an update says no more than your words.
+    left = (beside ? room / 2 : room) - (pick.did ? yoursPx(pick.did, size) : 0), // An Inbox from before an update says no more than your words.
     most = Math.max(left - textPx(pick.words, size), left / 2);
   const line = (words) => div().min_w(0).truncate().line_height(`${high}px`).text_size(size).child(words);
   return h_flex()
     .id(name)
     .px(px)
-    .py(6)
+    .py(pad)
+    .when(beside, (el) => el.h(high + 2 * pad))
     .gap(gap)
     .flex_none()
     .items_start()
@@ -143,11 +149,12 @@ export function pickRow(t, pick, { lead, inset = 0, gap = 6, room, size = TEXT, 
         .child(workMark(t, name, pick, over.includes(pickKey(pick)))),
     )
     .child(
-      v_flex()
+      (beside ? h_flex().items_center().gap(12) : v_flex())
         .flex_1()
         .min_w(0)
         .child(
           h_flex()
+            .when(beside, (el) => el.flex_1().min_w(0))
             .gap(8)
             .items_center()
             .child(
@@ -173,7 +180,7 @@ export function pickRow(t, pick, { lead, inset = 0, gap = 6, room, size = TEXT, 
         .child(
           h_flex()
             .h(high)
-            .mt(2)
+            .map((el) => (beside ? el.max_w(room / 2).min_w(0) : el.mt(2)))
             .children(pick.did ? [yours(t, pick.did).text_size(size).line_height(`${high}px`)] : [])
             .child(
               line(pick.words)
@@ -199,7 +206,7 @@ export function manyRow(
   t,
   many,
   open,
-  { lead, gap = 6, size = TEXT, high, px = 8, over = [], heading = false },
+  { lead, gap = 6, size = TEXT, high, px = 8, pad = 6, over = [], heading = false },
   press,
 ) {
   // Only in the sidebar is this a section heading. Its leading number stays regular.
@@ -207,7 +214,7 @@ export function manyRow(
     words = manySays(many);
   return h_flex()
     .id(many.key)
-    .h(high + 12)
+    .h(high + 2 * pad)
     .px(px)
     .gap(gap)
     .flex_none()
