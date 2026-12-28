@@ -669,6 +669,12 @@ test("the Inbox counts a cloud session that needs you and opens it even with Clo
   assert.equal(row(`work-cloud-${asks.id}`), null);
   assert.equal(text(row("section-answer")), "Inbox1");
   assert.match(text(row(`stopped-cloud-${asks.id}`)), /Needs you in the cloud · seen 3h ago/);
+  // In a narrow sidebar when it was seen goes whole, and never as a dot with nothing after it.
+  const [says, seen] = kids(row(`stopped-says-cloud-${asks.id}`));
+  assert.equal(text(says), "Needs you in the cloud");
+  assert.equal(text(seen), " · seen 3h ago");
+  assert.ok(style(row(`stopped-says-cloud-${asks.id}`), "flex_wrap"), "it wraps out of a line that's one line tall");
+  assert.equal(style(row(`stopped-says-cloud-${asks.id}`), "overflow_hidden"), true);
   row(`stopped-cloud-${asks.id}`).handlers.on_click({}, cx);
   assert.deepEqual(opened, [asks.url]);
   assert.equal(text(row("section-answer")), "Inbox1", "opening it doesn't answer it");

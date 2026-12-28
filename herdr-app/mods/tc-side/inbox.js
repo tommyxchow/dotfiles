@@ -3521,7 +3521,8 @@ export class Inbox {
   stoppedIn(t, { address, name, says, app, row: cloud }, goal, project, done) {
     const go = (cx) => this.leave(cx, () => (cloud ? this.cloudClicks.press(cloud, cx, goTo) : goTo(address)));
     const age = cloud?.seen && Date.now() - cloud.seen,
-      seen = cloud?.seen ? ` · seen ${age < 60_000 ? "just now" : `${duration(age)} ago`}` : "";
+      seen = cloud?.seen ? ` · seen ${age < 60_000 ? "just now" : `${duration(age)} ago`}` : "",
+      opening = cloud && this.cloudClicks.says(address);
     const row = h_flex()
       .id(`stopped-${address}`)
       .px(8)
@@ -3558,10 +3559,16 @@ export class Inbox {
               .when(Boolean(goal), (el) => el.child(line(`· ${goal}`).flex_1().min_w(0).text_color(lookOf(t).faint))),
           )
           .child(
-            line(
-              cloud
-                ? (this.cloudClicks.says(address) ?? `Needs you in ${inPlace(cloud)}${seen}`)
-                : (says ?? "Needs you"),
+            // Where both don't fit, when it was seen wraps out of the line whole, or it would be cut to a dot.
+            (cloud && !opening
+              ? div()
+                  .flex()
+                  .flex_wrap()
+                  .h(LINE_PX)
+                  .overflow_hidden()
+                  .child(line(`Needs you in ${inPlace(cloud)}`).max_w_full())
+                  .child(line(seen).flex_none())
+              : line(opening ?? says ?? "Needs you")
             )
               .id(`stopped-says-${address}`)
               .mt(UNDER)
