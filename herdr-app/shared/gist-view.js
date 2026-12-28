@@ -7,7 +7,7 @@ import { h_flex, v_flex, TextView } from "gpui-base";
 import { capital } from "./decision.js";
 import { gistOf, glance, shippedWords, titleOf } from "./gist.js";
 import { wordLines } from "./lines.js";
-import { ICON, LINE_HIGH, TEXT, lookOf } from "./look.js";
+import { ICON, LINE_HIGH, TEXT, lookOf, textStyle } from "./look.js";
 import { literal } from "./markdown.js";
 import { mayCome } from "./saved-picture.js";
 import { chooses, pretty } from "./pretty.js";
@@ -17,18 +17,24 @@ const DOT = 4,
   BESIDE = 8,
   CHECK = "mods/tc-docs/check.svg",
   ALERT = "mods/tc-docs/triangle-alert.svg";
+// Bold letters are wider than the ones a line is measured in.
+const BOLD = 10;
 // One with no place to end sooner still gets to say what it's about.
 const LINES = 3;
 
 // A point as it's drawn: its name in bold with what it says after it, or a plain sentence when that's all it is, since
 // three bold sentences in a row are a block of text again.
-function pointWords(t, id, { lead, words }) {
+function pointWords(t, id, { lead, words }, size, room) {
+  // The sidebar card has its own bullet column and keeps every point whole.
+  const fit = (line, extra = 0) => (room === null ? line : wordLines(line, size, room - extra, LINES).join(" "));
   if (!words || !lead)
     return div()
       .text_color(t.muted)
-      .child(pretty(lead || capital(words)));
+      .child(pretty(fit(lead || capital(words))));
   const apart = /^[,.;:!?)]/.test(words) ? "" : " ",
-    said = `**${literal(lead)}**${apart}${literal(words)}`;
+    all = fit(`${lead}${apart}${words}`, BOLD);
+  if (!all.startsWith(lead + apart)) return div().map(textStyle.emphasis).text_color(t.muted).child(pretty(all));
+  const said = `**${literal(lead)}**${apart}${literal(all.slice(lead.length + apart.length))}`;
   return TextView.markdown(id, heldWords(said))
     .selectable(true)
     .on_selection_change(exactly(chooses(id), said, heldWords(said)))
@@ -67,7 +73,10 @@ export function gistLines(t, id, gist, { size = TEXT, high = LINE_HIGH, room, pa
         )
         .child(div().flex_1().min_w(0).child(words));
   const points = gist.points.map((point, i) =>
-    beside(div().size(DOT).rounded_full().bg(lookOf(t).faint), pointWords(t, `${id}-point-${i}`, point)),
+    beside(
+      div().size(DOT).rounded_full().bg(lookOf(t).faint),
+      pointWords(t, `${id}-point-${i}`, point, size, column ? null : room - inner),
+    ),
   );
   if (gist.state && gist.more)
     points.push(

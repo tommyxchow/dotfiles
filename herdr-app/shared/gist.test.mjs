@@ -144,6 +144,24 @@ test("a point says something by itself or isn't there, and what a review or a te
   );
 });
 
+test("Activity limits each point to three lines, including plain points and long bold names", async () => {
+  const { gistLines } = await loadMod("../shared/gist-view.js"),
+    { wordLines } = await loadMod("../shared/lines.js"),
+    words = "stay open after you return to the same page, but only if you left them open on this computer",
+    points = [
+      { lead: "Folders", words },
+      { lead: "", words: `Folders ${words}` },
+      { lead: `Folders ${words}`, words: "today" },
+    ],
+    [list] = gistLines(theme(), "open", { ...of("The list remembers."), points }, { room: 175, size: 14 });
+  assert.equal(kids(list).length, points.length);
+  for (const [i, row] of kids(list).entries()) {
+    const expected = wordLines(`Folders ${words}`, 14, 175 - 12 - (i === 1 ? 0 : 10), 3).join(" ");
+    assert.equal(text(row).replaceAll("**", ""), expected);
+    assert.match(text(row), /…/);
+  }
+});
+
 test("a point on a narrow card keeps the condition at the end, with the bullet in its own column", async () => {
   const { gistLines } = await loadMod("../shared/gist-view.js");
   const gist = of(`The list remembers what was open.
