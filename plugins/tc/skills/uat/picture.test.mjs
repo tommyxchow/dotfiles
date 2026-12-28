@@ -130,6 +130,8 @@ test("a change of theme and UI font reaches the layout, drawings and phone pages
         const styles = await cdp.evaluate(`(async () => {
           document.documentElement.dataset.theme = "${side}";
           await document.fonts.ready;
+          // With animations off, as on GitHub's Windows, colors still fade to the new theme.
+          for (const fade of document.getAnimations()) fade.finish();
           return ${JSON.stringify(selectors)}.map(selector => {
             const element = document.querySelector(selector), style = getComputedStyle(element);
             return [element instanceof SVGElement ? style.fill : style.color, style.fontFamily.split(",")[0].replaceAll('"', ''), [...document.fonts].some(f => f.family.replaceAll('"', '') === "Figtree" && f.status === "loaded")];
