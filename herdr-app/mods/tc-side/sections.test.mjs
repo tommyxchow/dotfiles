@@ -4741,6 +4741,35 @@ test("with no HQ, a doc's questions are answered here and go to the session that
   assert.deepEqual(host.ran, [[`tc-docs.answered=${PICKS}`, undefined]]);
 });
 
+test("a title change during a sidebar send keeps the asking session on the answer", async () => {
+  const answers = [],
+    worker = {
+      address: "t5",
+      name: "fix-sign-in",
+      state: "live",
+      program: claude,
+      labels: { "tc.session": "original" },
+    },
+    { row, cx } = await open({
+      terminals: [worker],
+      shared: { "tc.docs.needs": needs, "tc.docs.questions": [asking()] },
+      hc: async () => {
+        host.state.terminals = [{ ...worker, name: "sign-in-fixed" }];
+        return { code: 0, stdout: "", stderr: "" };
+      },
+      exec: async (_, args) => {
+        if (args[2] === "decided") answers.push(...JSON.parse(args.find((a) => a.startsWith("--answers=")).slice(10)));
+        return { code: 0, stdout: "{}", stderr: "" };
+      },
+    });
+  for (const id of [`question-row-${PICKS}-k1`, `choice-${PICKS}-k1-a`, DOC_ID]) click(row(id), cx);
+  await settle();
+  assert.deepEqual(
+    answers.map(({ to, asker }) => [to, asker]),
+    [["t5", "original"]],
+  );
+});
+
 const TWO = (n, title) => ({ ...asking().questions[0], id: String(n), key: `${title}${n}`, title: `${title} ${n}?` });
 test("with HQ here too, a doc's own questions have their choices, each doc's under its title, and go to its session", async () => {
   const other = `${HOME}/docs/export/plan.md`,

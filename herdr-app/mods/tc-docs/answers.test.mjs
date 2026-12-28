@@ -167,11 +167,8 @@ test("the sidebar's button opens the doc at its question, once the doc is drawn"
   assert.equal(docs.scrolls.get(KEY).scrolledTo.length, before, "one that has gone leaves the doc where it was");
 });
 
-test("answers sent from the doc go in the activity log as one decision", async () => {
-  const page = await open({ terminals: [{ ...HQ, labels: { ...HQ.labels, "tc.session": "original" } }] }),
-    list = host.state.exec,
-    answers = [],
-    logged = [];
+function captureDecisions(answers, logged = []) {
+  const list = host.state.exec;
   host.state.exec = async (command, args, ...more) => {
     if (args?.[2] === "decided") {
       answers.push(...JSON.parse(args.find((arg) => arg.startsWith("--answers=")).slice(10)));
@@ -180,6 +177,13 @@ test("answers sent from the doc go in the activity log as one decision", async (
     }
     return list(command, args, ...more);
   };
+}
+
+test("answers sent from the doc go in the activity log as one decision", async () => {
+  const page = await open({ terminals: [{ ...HQ, labels: { ...HQ.labels, "tc.session": "original" } }] }),
+    answers = [],
+    logged = [];
+  captureDecisions(answers, logged);
   await page.click(page.choice(0, "b"));
   await page.click(page.choice(1, "a"));
   await page.click("answers-send");
@@ -1204,6 +1208,25 @@ test("with its session gone, or never known, a doc's answers go to HQ while that
       /Copy answers/,
       JSON.stringify(no),
     );
+});
+
+test("HQ taking a doc answer for a closed or unknown worker never becomes its asker", async () => {
+  const answers = [],
+    keeper = { ...HQ, labels: { ...HQ.labels, "tc.session": "boss" } };
+  for (const from of [{ address: "t2", name: "nav" }, null]) {
+    const page = await open({ from, terminals: [keeper] });
+    captureDecisions(answers);
+    await page.click(page.choice(0, "b"));
+    await page.click("answers-send");
+    await settle();
+  }
+  assert.deepEqual(
+    answers.map(({ to, asker }) => [to, asker]),
+    [
+      ["t14", undefined],
+      ["t14", undefined],
+    ],
+  );
 });
 
 test("a send whose doc gets a new question while the list can't be read leaves the doc asking, and settles once it can be read", async () => {
@@ -3359,9 +3382,9 @@ test("what was on its way when Docs closed comes back saying it may have arrived
 
 // A page that reloads halfway through a send of "20b", `ahead` ms ago. `change` is what became of what's kept, `then` of the doc. `again` is
 // a page that starts after it, and `ends` one that looks until it has finished.
-async function cutOff(t, { ahead = 2000, arrived, change, then = (body) => body, both = false, note = null }) {
+async function cutOff(t, { ahead = 2000, arrived, change, then = (body) => body, both = false, note = null, from }) {
   const send = slow(),
-    page = await open({ hc: send.hc }),
+    page = await open({ hc: send.hc, from }),
     went = [],
     looks = [];
   page.docs.me = "p9";
@@ -3407,6 +3430,18 @@ async function cutOff(t, { ahead = 2000, arrived, change, then = (body) => body,
   return { page, kept, went, looks, told, again, looksOn, ends: async () => looksOn(await again()) };
 }
 const PAST = 11 * 60_000; // By then nothing can still arrive.
+
+test("a reload while HQ takes another worker's doc answer still leaves the asker unknown", async (t) => {
+  const one = await cutOff(t, { arrived: "yes", from: { name: "nav", address: "t7" } }),
+    answers = [];
+  host.state.terminals = [{ ...HQ, labels: { ...HQ.labels, "tc.session": "boss" } }];
+  captureDecisions(answers);
+  await one.ends();
+  assert.deepEqual(
+    answers.map(({ to, asker }) => [to, asker]),
+    [["t14", undefined]],
+  );
+});
 
 for (const [has, then] of [
   ["yes", ["21a"]],

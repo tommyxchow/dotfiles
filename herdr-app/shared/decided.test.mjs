@@ -101,21 +101,29 @@ test("the answers go in the record word for word, each with its doc and the term
   );
 });
 
-test("an unnamed doc asker is known by address, but a closed one doesn't give its answer to a namesake", async () => {
+test("a direct answer follows the terminal, a missing asker gets no id, and HQ keeps only its own", async () => {
   const answers = [];
   host.reset({
     terminals: [
       { address: "t7", name: "nav", state: "live", program: { agent: true }, labels: { "tc.session": "new" } },
+      {
+        address: "t1",
+        name: "keeper",
+        state: "live",
+        program: { agent: true },
+        labels: { "tc.agent": "hq", "tc.session": "boss" },
+      },
     ],
     exec: async (_, args) => {
       answers.push(...JSON.parse(args.find((arg) => arg.startsWith("--answers=")).slice(10)));
       return { code: 0 };
     },
   });
-  for (const to of [{ to: "t7" }, { by: "nav", to: null }]) await logDecision([menu], { m: { pick: "a" } }, to);
+  for (const to of [{ to: "t7" }, { by: "nav", to: null }, { by: "hq", to: "t1" }, { by: "nav", to: "t1" }])
+    await logDecision([menu], { m: { pick: "a" } }, to);
   assert.deepEqual(
     answers.map((a) => a.asker),
-    ["new", undefined],
+    ["new", undefined, "boss", undefined],
   );
 });
 
