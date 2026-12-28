@@ -29,6 +29,11 @@ export function standsAt(scroll) {
 // The same for a place that was noted: `place` as `offset()` says it, in a `room` as `viewport_size()` does.
 export function staysAt(scroll, place, room, all) {
   if (checking() || !(room.height >= 1) || Math.abs(place.y - scroll.offset().y) < 1) return;
+  // `place` already includes the pending scroll. Draw the whole difference from Herdr's actual position.
+  if (waiting.has(scroll)) {
+    goesFree(scroll);
+    if (Math.abs(place.y - scroll.offset().y) < 1) return;
+  }
   const its = { offset: scroll.offset, content_size: scroll.content_size, viewport_size: scroll.viewport_size },
     from = scroll.offset().y, // The top, but for a page that was in another's place.
     now = { top: place.y, tall: room.height, shift: from - place.y, shownAt: Infinity },

@@ -55,6 +55,19 @@ test("a list at its top, one that never showed, and one Herdr let go of start as
   }
 });
 
+test("a correction while the last one lands draws from the actual scroll and lets it go once", () => {
+  const scroll = at(800),
+    native = scroll.offset;
+  staysDown(scroll, at(830));
+  const first = find(drawn(scroll), "stays-down");
+  first.handlers.on_size_change({}, { notify() {} });
+  staysDown(scroll, at(860));
+  assert.equal(shift(drawn(scroll)), -60);
+  scroll.y = 860;
+  assert.deepEqual(down(scroll), []);
+  assert.equal(scroll.offset, native);
+});
+
 test("a copy nobody saw hands on the place it was still to go to", () => {
   const unseen = fresh(),
     next = fresh();

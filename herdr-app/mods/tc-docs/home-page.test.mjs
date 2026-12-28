@@ -1963,8 +1963,6 @@ test("until it knows what needs you, Home says none of it, and only once it give
 });
 
 test("a press in one section of Home draws that one at once, and the others with no news once the page is quiet", async () => {
-  // A box an earlier test left open can still have the keyboard here, and then what you type in doesn't wait.
-  for (const one of Object.values(globalThis[Symbol.for("tc.typing")] ?? {})) one.box = null;
   const crew = [agent("one", "working"), agent("two", "working")],
     page = await mod({
       asked: [{ number: 4, title: "Four", stands: "working", at: Date.now(), asked: Date.now(), links: [], id: "4" }],
@@ -3158,6 +3156,24 @@ test("a change in the sections above the viewport leaves the same line at the to
   assert.equal(scroll.offset().y, 0);
 });
 
+test("a second change above the reader adds to the scroll still on its way", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next")] }),
+    scroll = page.it.scrolls.get("home"),
+    resize = (height) => page.at("above-requests").handlers.on_size_change({ height }, page.cx);
+  Object.assign(scroll, { y: 800, viewport: 400, content: 1400 });
+  resize(450);
+  resize(480);
+  assert.equal(scroll.offset().y, 830);
+  resize(510);
+  assert.equal(scroll.offset().y, 860);
+  assert.equal(style(page.at("stays-down"), "top"), 860);
+  resize(450);
+  assert.equal(scroll.offset().y, 800);
+  assert.equal(page.at("stays-down"), null, "opposite changes cancel before Herdr scrolls");
+  scroll.y = 900;
+  assert.equal(scroll.offset().y, 900);
+});
+
 test("an idle hour across midnight keeps the requests in sight through news above them and a session coming and going", async () => {
   const start = new Date(2026, 11, 27, 23, 30).getTime(),
     asked = Array.from({ length: 20 }, (_, n) =>
@@ -3189,14 +3205,16 @@ test("an idle hour across midnight keeps the requests in sight through news abov
     page.it.tick(page.cx, "home", page.docs.motion, true);
     if (second % 30) continue;
     const el = layout();
+    if (second === 0) find(el, "above-requests").handlers.on_size_change({ height: 160 }, page.cx);
     if (second === 60) {
       const above = find(el, "above-reading");
       assert.ok(above, "new group above the viewport is measured before it can move the visible rows");
+      find(el, "above-requests").handlers.on_size_change({ height: 130 }, page.cx);
       above.handlers.on_size_change({ height: 72 }, page.cx);
-      assert.equal(scroll.offset().y, 844, "a 72px group replaced a 28px row above the reader");
-      scroll.y = 844;
+      assert.equal(scroll.offset().y, 814, "a question shrank 30px and a 72px group replaced a 28px row");
+      scroll.y = 814;
     }
-    assert.equal(scroll.offset().y, second < 60 ? 800 : 844);
+    assert.equal(scroll.offset().y, second < 60 ? 800 : 814);
     if (second >= 60) assert.ok(find(el, "asked-group-new"), "ten minutes on Home isn't ten minutes away");
   }
   now += 601000;
@@ -3205,7 +3223,7 @@ test("an idle hour across midnight keeps the requests in sight through news abov
   const above = find(layout(), "above-reading");
   assert.ok(above);
   above.handlers.on_size_change({ height: 0 }, page.cx);
-  assert.equal(scroll.offset().y, 772, "a group removed above the reader gives back its height");
+  assert.equal(scroll.offset().y, 742, "a group removed above the reader gives back its height");
 });
 
 test("the Working heading and request have turning rings after each refresh and reader reload", async (t) => {

@@ -93,7 +93,7 @@ import { changeKey } from "./shared/changed.js";
 import { Clicks } from "./shared/work-rows.js";
 import { scrollAnchor } from "./shared/page.js";
 import { scrollBar } from "./shared/scroll-bar.js";
-import { down, goesFree, isOnItsWay, standsAt, staysAt } from "./shared/stays-down.js";
+import { down, goesFree, standsAt, staysAt } from "./shared/stays-down.js";
 import { pretty } from "./shared/pretty.js";
 import { asksFor, laps, partOf } from "./shared/stalls.js";
 
@@ -1408,7 +1408,7 @@ export class HomePage {
             const at = standsAt(scroll);
             if (!at || !view.currentRequests()) return;
             const [place, room, all] = at;
-            if (!isOnItsWay(scroll) && place.y > 0 && Number.isFinite(delta))
+            if (place.y > 0 && Number.isFinite(delta))
               staysAt(scroll, { ...place, y: Math.max(0, place.y + delta) }, room, all);
             const row = this.views.views.get(this.viewId(asked.name));
             if (row) cx.notify(row.entity);
