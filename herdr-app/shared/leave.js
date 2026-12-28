@@ -82,7 +82,7 @@ export function leaveOf(said, all = terminals(), marks = toldKept(MARKS) ?? {}, 
     return null;
   const account = hqAccount(running);
   if (
-    running.some((k) => local(k) && accountOf(k) === account && nearLimit(k, now)) ||
+    running.some((k) => (busy.includes(k.address) || (local(k) && accountOf(k) === account)) && nearLimit(k, now)) ||
     (busy.length && fact.sleeps === "early")
   )
     return null;
