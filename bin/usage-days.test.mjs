@@ -199,6 +199,32 @@ test("a reply written on both sides of midnight counts once", () => {
   assert.deepEqual([dollarsOn(it, midnight - DAY), dollarsOn(it, NOON)], [{ one: [1, 0] }, {}]);
 });
 
+function changeZone(t, zone) {
+  const before = process.env.TZ;
+  t.after(() => {
+    if (before === undefined) delete process.env.TZ;
+    else process.env.TZ = before;
+  });
+  process.env.TZ = zone;
+}
+
+test("travelling west cannot reopen a day whose ids were retired", (t) => {
+  changeZone(t, "America/New_York");
+  const d = desk(),
+    now = Date.parse("2026-12-06T06:00:00Z"),
+    old = Date.parse("2026-11-28T17:00:00Z");
+  d.add("one.jsonl", reply("a", old), old);
+  d.add("new.jsonl", reply("b", now), now);
+  const { closed } = d.read({ now }).state;
+  assert.equal(closed, dayOf(old));
+  process.env.TZ = "America/Los_Angeles";
+  d.read({ now });
+  d.add("again.jsonl", reply("a", old), now);
+  const next = d.read({ now });
+  assert.deepEqual(dollarsOn(next, old), { one: [1, 0] });
+  assert.equal(next.state.closed, closed);
+});
+
 test("a day that closed with nothing new to read stays closed", () => {
   const d = desk(),
     old = NOON - 7 * DAY;

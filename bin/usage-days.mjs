@@ -350,8 +350,10 @@ export function readUsage(dir, { projectsDir, openCodeDb, now = Date.now(), ms =
   // Since when all is counted: the day after the newest file that isn't read to its end.
   const since = unread.length ? windowStart(0, Math.max(...unread.map(({ mtimeMs }) => mtimeMs))) : from;
   if (state.whole === null || since < state.whole) state.whole = since;
-  const wasClosed = state.closed;
-  if (!unread.length) state.closed = dayOf(windowStart(OPEN_DAYS + 1, now));
+  const wasClosed = state.closed,
+    closeThrough = dayOf(windowStart(OPEN_DAYS + 1, now));
+  // Once the ids are retired, even a change of time zone cannot reopen the day.
+  if (!unread.length && closeThrough > wasClosed) state.closed = closeThrough;
   const first = dayOf(from);
   const changed = openCode(state, openCodeDb, now);
   for (const day of Object.keys(state.days)) if (day < first) delete state.days[day];
