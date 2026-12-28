@@ -203,7 +203,7 @@ import { stillDown, writtenDown } from "./shared/written-down.js";
 import { lightNow, onLight, sayLight } from "./shared/window-light.js";
 import { metal } from "./shared/metal.js";
 import { REVISIT, keyStop, trade } from "./shared/row-end.js";
-import { scrollBar } from "./shared/scroll-bar.js";
+import { END_LINE, FADE, scrollBar } from "./shared/scroll-bar.js";
 import { down, staysDown } from "./shared/stays-down.js";
 import { job } from "./shared/stalls.js";
 import { keepLast, lastKnown, reads, takeOver } from "./shared/carry-on.js";
@@ -1685,6 +1685,45 @@ export class Inbox {
     }
     return rings;
   }
+  // How many of what the heading counts have their name under the list's end, where it fades, and the row a press goes on to: as far as leaves
+  // the first of them in sight. In a short window seven could look like six. None while the end of the one that's open is there, as its words
+  // are typed there.
+  hidden() {
+    const room = this.scroll.viewport_size().height,
+      edge = this.scroll.offset().y + room,
+      end = edge - END_LINE - FADE / 2;
+    let y = 0,
+      many = 0,
+      from = null,
+      to = null,
+      reaches = 0;
+    for (const [i, { id, margin }] of this.laid.entries()) {
+      const next = y + margin + (this.heights.get(id) ?? ROW);
+      if (id === this.openRow && y < edge && next > edge - END_LINE - FADE) return { many: 0, to: null };
+      if (this.counted?.has(id) && y + ROW > end) {
+        many++;
+        from ??= y;
+      }
+      // One that's in the list already wouldn't move it.
+      if (from !== null && (reaches <= edge || next - from <= room)) [to, reaches] = [i, next];
+      y = next;
+    }
+    return y <= edge ? { many: 0, to: null } : { many, to };
+  }
+  moreLine(t) {
+    const { many } = this.hidden();
+    return many
+      ? h_flex()
+          .id("inbox-more")
+          .size_full()
+          .pl(SIDES_PX / 2 + INDENT_PX)
+          .text_size(TEXT)
+          .text_color(t.muted)
+          .cursor_pointer()
+          .hover((s) => s.text_color(t.foreground))
+          .child(`${many} more`)
+      : null;
+  }
   spinsSoon(cx, after = 0) {
     if (!this.persist || this.spinning) return;
     this.spinning = true;
@@ -1993,7 +2032,22 @@ export class Inbox {
                   ]),
               )
               .children(
-                scrollBar(t, "inbox-list", this.scroll, { fades: t.chrome, lit: () => this.split.lit(HEAD_PX, 0) }),
+                scrollBar(t, "inbox-list", this.scroll, {
+                  fades: t.chrome,
+                  lit: () => this.split.lit(HEAD_PX, 0),
+                  goesOn: {
+                    says: () => this.moreLine(t),
+                    press: (cx) => {
+                      const { to } = this.hidden(),
+                        go = (cx) => {
+                          this.scroll.scroll_to_item(to);
+                          cx.notify();
+                        };
+                      go(cx);
+                      cx.timer.after(50, go); // To its end and back to its start, as in `scrollTo`, for one taller than the list.
+                    },
+                  },
+                }),
               ),
           ),
       )
@@ -2611,6 +2665,19 @@ export class Inbox {
       "inbox",
       drawn.filter(({ open }) => open).map(({ item }) => item),
     );
+    if (!all) {
+      const needs = new Set(this.waits({ ...answers, comments: [] }).flatMap(Object.values)); // What the heading's number counts.
+      this.openRow = drawn.find(({ item: { group, ask, request } }) =>
+        ask ? this.answering.opened === idOf(group, ask) : request && this.todo === request.number,
+      )?.item.key;
+      this.counted = new Set(
+        drawn
+          .filter(
+            ({ item, open, done }) => open && !done && needs.has(item.agent ?? item.ask ?? item.request ?? item.doc),
+          )
+          .map(({ item }) => item.key),
+      );
+    }
     const firstPick = drawn.findIndex(({ item }) => item.rests === "pick" || item.group?.again);
     const before = new Set(this.leaves.map(({ key }) => key));
     this.leaves = drawn.filter(({ going }) => going).map(({ item }) => item);

@@ -53,6 +53,70 @@ test("a report waiting before its first turn wakes the folded Inbox without expo
   assert.equal(count(), null);
 });
 
+test("the Inbox says how many of those it counts are under its end, and none once they're in sight", async () => {
+  const all = [1, 2, 3, 4, 5].map((n) => `t${n}`),
+    one = { state: "live", program: claude, status: "blocked" },
+    { inbox, cx } = await open({
+      terminals: all.map((address, i) => ({ ...one, address, name: `report-${address}`, turn: 1, created_ms: i })),
+      agents: all.map((address) => ({ ...one, address, tab: address, space: "s1", focused: false, title: "x" })),
+    }),
+    t = theme();
+  inbox.render(t, false, 400, cx);
+  const { laid } = inbox;
+  assert.equal(laid.length, 5);
+  Object.assign(inbox.scroll, { viewport: 180, content: 300 });
+  for (const { id } of laid) inbox.sizes.set(id, 60);
+  const list = inbox.render(t, false, 400, cx);
+  assert.equal(text(find(list, "inbox-list-goes-on")), "2 more", "the list's own row can draw it");
+  const later = [];
+  find(list, "inbox-list-goes-on-press").handlers.on_mouse_down(
+    {},
+    { stop_propagation() {}, notify() {}, timer: { after: (_ms, run) => later.push(run) } },
+  );
+  assert.deepEqual(inbox.scroll.scrolledTo, [4]);
+  for (const run of later) run(cx);
+  assert.deepEqual(inbox.scroll.scrolledTo, [4, 4], "one taller than the list ends at its start");
+  for (const { id } of laid) inbox.sizes.set(id, 60);
+  const seen = (y, height) => {
+    inbox.scroll = { offset: () => ({ y }), viewport_size: () => ({ height }), content_size: () => ({ height: 300 }) };
+    const line = inbox.moreLine(t);
+    return line && text(line);
+  };
+  assert.equal(seen(0, 150), "3 more", "the third's name is in the fade");
+  assert.equal(seen(0, 180), "2 more");
+  assert.equal(seen(120, 180), null, "the last one's name is clear of the end");
+  seen(0, 180);
+  assert.equal(inbox.hidden().to, 4, "a press goes on to the last one, with the first hidden one still in sight");
+  seen(0, 150);
+  assert.equal(inbox.hidden().to, 3, "and no further than that");
+  for (const [room, ...tall] of [
+    [150, 52, 52, 100, 52, 100, 52],
+    [100, 52, 52, 52, 52, 52, 52],
+    [320, ...Array(9).fill(52), 300, 52],
+    [180, 60, 60, 60, 60, 60],
+  ]) {
+    inbox.laid = tall.map((_, i) => ({ id: `row ${i}`, margin: 0 }));
+    inbox.counted = new Set(inbox.laid.map(({ id }) => id));
+    tall.forEach((high, i) => inbox.sizes.set(`row ${i}`, high));
+    let y = 0,
+      presses = 0;
+    for (; seen(y, room); presses++) {
+      const end = tall.slice(0, inbox.hidden().to + 1).reduce((sum, high) => sum + high, 0);
+      assert.ok(end > y + room, `press ${presses} in ${room}px moves the list`);
+      y = end - room; // As little as brings that row in, as Herdr does.
+    }
+    assert.ok(presses > 0 && y <= tall.reduce((sum, high) => sum + high, 0) - room);
+  }
+  inbox.laid = laid;
+  inbox.counted = new Set(laid.map(({ id }) => id));
+  inbox.openRow = laid[2].id;
+  assert.equal(seen(0, 180), null, "the end of the one you answer is never covered");
+  assert.equal(seen(0, 230), "2 more", "with that in sight it's said again");
+  inbox.openRow = undefined;
+  inbox.laid = [...laid.slice(0, 3), { id: "picks", margin: 0 }];
+  assert.equal(seen(0, 180), null, "a quiet row under the end needs nobody");
+});
+
 test("the folded sidebar's Inbox has the open one's heading: its icon, its name and its number", async () => {
   const at = Date.now(),
     both = ["t8", "t9"],

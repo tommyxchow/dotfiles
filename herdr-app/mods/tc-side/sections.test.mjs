@@ -12501,6 +12501,10 @@ test("opening the ones you set aside shows them at once under the pointer, and c
   assert.match(at(), /Set aside1$/);
   press("set-aside");
   assert.match(at(), /Set aside110.*Bring back/);
+  const { counted, laid } = side.inbox,
+    { open, requests } = side.inbox.answers();
+  assert.equal(counted.size, open + requests.length, "what's said to be under the end is what the heading counts");
+  assert.ok(laid.length > counted.size && laid.every(({ id, rests }) => !rests || !counted.has(id)));
   assert.equal(style(row("question-10"), "mb"), 16, "and its last row has the same room under it as any section's");
   press("set-aside");
   for (let i = 0; i < 4; i++) {

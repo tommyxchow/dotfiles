@@ -25,6 +25,36 @@ test("a card list cuts only the end crossing a card, leaving its gaps soft and i
   assert.equal(style(at(95, "under"), "top"), 149);
   assert.equal(at(300, "under"), null);
 });
+
+test("a list says what's under its end on a line it fades into, and nothing once it's scrolled there or nothing is left to say", () => {
+  const t = theme();
+  const at = (y, says) => {
+    let went = 0,
+      stopped = 0;
+    const [fade, strip] = scrollBar(t, "rows", listOf(150, 450, y), {
+      fades: t.background,
+      goesOn: { says, press: () => went++ },
+    });
+    strip.handlers.on_mouse_down({}, { stop_propagation: () => stopped++ });
+    return { line: find(fade, "rows-goes-on"), under: find(fade, "rows-under"), pressed: [went, stopped] };
+  };
+  const { line, under, pressed } = at(0, () => "2 more");
+  assert.deepEqual(pressed, [1, 1]);
+  assert.equal(style(line, "top") + style(line, "h"), 150);
+  assert.equal(style(under, "top") + style(under, "h"), style(line, "top"));
+  const end = at(300, () => "2 more");
+  assert.equal(end.line, null);
+  assert.deepEqual(end.pressed, [0, 0], "then a press is the row's under it");
+  const lit = scrollBar(t, "rows", listOf(150, 450, 0), {
+    fades: t.background,
+    goesOn: { says: () => "2 more" },
+    lit: () => 120,
+  })[0];
+  assert.equal(find(lit, "rows-goes-on"), null, "it would lie over the light");
+  const quiet = at(0, () => null);
+  assert.equal(quiet.line, null);
+  assert.equal(style(quiet.under, "top") + style(quiet.under, "h"), 150);
+});
 // How far the bar is from the list's top at its start, and from its bottom at its end.
 const gapsOf = (room, all, ends) => {
   const [over, under] = Array.isArray(ends) ? ends : [ends, ends],

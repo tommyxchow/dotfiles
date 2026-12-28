@@ -51,6 +51,8 @@ export function barRoom(t, scroll) {
 // How tall the fade is where a list goes on past its edge. Past the widest gap between two rows, so one that's cut in a gap
 // still has a dimmed line at its end that says there's more.
 export const FADE = 22;
+// How tall the line is that a list can end on while there's more, like "2 more". The list fades into it.
+export const END_LINE = 20;
 // Which ends of a list have more past them, or null for one that fits.
 export function moreAt(scroll) {
   const most = scroll.content_size().height - scroll.viewport_size().height,
@@ -65,7 +67,12 @@ const ROUND_IN = 6,
 const SOLID = 0.1;
 const edge = (from, to, at) =>
   Background.linear_gradient(180, Background.stop(from, at ? 0 : SOLID), Background.stop(to, at ? 1 - SOLID : 1));
-const fade = (id, scroll, color, round, lit, filled, line) =>
+const wordsAt = (scroll, lit, goesOn) =>
+  // It covers what's under it, so there's none where the light is behind it.
+  moreAt(scroll)?.under && Math.max(0, lit()) <= scroll.viewport_size().height - FADE - END_LINE
+    ? goesOn?.says()
+    : null;
+const fade = (id, scroll, color, round, lit, filled, line, goesOn) =>
   div()
     .absolute()
     .inset_0()
@@ -82,6 +89,8 @@ const fade = (id, scroll, color, round, lit, filled, line) =>
             { over, under } = (height >= FADE && moreAt(scroll)) || {},
             far = lit(),
             wide = width - (round ? 2 * ROUND_IN : 0),
+            words = wordsAt(scroll, lit, goesOn),
+            foot = height - (words ? END_LINE : 0),
             clear = part(color, 0),
             at = (end, y, fill) => {
               const card = filled?.(scroll.offset().y + (end === "under" ? height : 0));
@@ -100,7 +109,10 @@ const fade = (id, scroll, color, round, lit, filled, line) =>
               .h(1)
               .children([
                 ...(over && far <= 0 ? [at("over", 0, edge(color, clear, 0))] : []),
-                ...(under && far <= height - FADE ? [at("under", height - FADE, edge(clear, color, 1))] : []),
+                ...(under && far <= height - FADE ? [at("under", foot - FADE, edge(clear, color, 1))] : []),
+                ...(words
+                  ? [div().id(`${id}-goes-on`).absolute().top(foot).left(0).w(width).h(END_LINE).bg(color).child(words)]
+                  : []),
               ]),
           ];
         },
@@ -115,6 +127,8 @@ const fade = (id, scroll, color, round, lit, filled, line) =>
 // `stays` has the bar there without the pointer on the list, for one that can end with no other sign that it goes on: a card, and the agents,
 // where the room between two groups is taller than the fade.
 // `lit()` is how far down from its top the window's light is behind it, for a list in the sidebar: a fade there would lie over it as a gray band.
+// `goesOn` is a line of its own at the list's bottom edge while there's more under it: `says()` gives it, or null, and is asked on each frame, and
+// `press(cx)` is a press on it. What it says takes no handlers, since it's in a list's row, where one would leave the list with no fade either.
 export function scrollBar(
   t,
   id,
@@ -126,6 +140,7 @@ export function scrollBar(
     filled = null,
     stays = false,
     lit = /** @returns {number} */ () => 0,
+    goesOn = null,
   } = {},
 ) {
   const [first, last] = both(ends),
@@ -177,7 +192,24 @@ export function scrollBar(
   };
   const wide = (name, how) => thumb(t.muted, HELD, name, how);
   return [
-    ...(fades ? [fade(id, scroll, fades, first > 0, lit, filled, cut(t))] : []),
+    ...(fades ? [fade(id, scroll, fades, first > 0, lit, filled, cut(t), goesOn)] : []),
+    ...(fades && goesOn
+      ? [
+          // Always there, and it lets a press through to the row under it while there's no line.
+          div()
+            .id(`${id}-goes-on-press`)
+            .absolute()
+            .left(0)
+            .right(0)
+            .bottom(0)
+            .h(END_LINE)
+            .on_mouse_down("left", (_e, cx) => {
+              if (!wordsAt(scroll, lit, goesOn)) return;
+              cx.stop_propagation();
+              goesOn.press(cx);
+            }),
+        ]
+      : []),
     over()
       .overflow_hidden()
       .opacity(UNSEEN)
