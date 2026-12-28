@@ -136,25 +136,25 @@ export function choiceWords(
     tag = picked ? (sent ? "" : "Your pick") : recommended ? "Recommended" : "",
     name = capital(label ? asName(label) : why);
   const words = (part, said, color) => (id ? selectable(`${id}-${part}`, said, color) : pretty(said));
-  // Beside a name of more than one line the tag would squeeze every line, so it goes over it.
+  // It comes right after the name, or under a name of more than one line.
   const named = div()
       .text_color(on || !sent ? t.foreground : faint)
       .when(on, (el) => el.font_medium())
       .child(sent && on ? pretty(name) : words("name", name, on || !sent ? t.foreground : faint)),
-    over = Boolean(tag) && Boolean(twoLines(name, TEXT, room - TAG).rest),
+    under = Boolean(tag) && Boolean(twoLines(name, TEXT, room - TAG).rest),
     tagged = () => div().flex_none().truncate().text_color(faint).child(tag);
   return (
     v_flex()
       .flex_1()
       .min_w(0)
-      .children(over ? [tagged()] : [])
       .child(
         h_flex()
           .gap(GAP)
           .items_start()
-          .children(sent && on ? checked(t, named, high) : [named.flex_1().min_w(0)])
-          .when(Boolean(tag) && !over, (el) => el.child(tagged())),
+          .children(sent && on ? checked(t, named, high) : [tag && !under ? named.min_w(0) : named.flex_1().min_w(0)])
+          .when(Boolean(tag) && !under, (el) => el.child(tagged())),
       )
+      .children(under ? [tagged()] : [])
       .when(Boolean(label && why), (el) =>
         el.child(
           div()
@@ -194,12 +194,15 @@ function linedUp(option, { room, ends, most = REASON_LINES }) {
   const its = reasonIn(option, room, most);
   if (!its.names.length) return { ...its, names: [""], below: false, at: 0 };
   const { names, says, gives } = its,
-    fits = (line) => textPx(line, TEXT) <= room - ends,
+    last = names.length - 1,
     marked = Boolean(option.recommended),
-    // A long name starts beside the letter, with its recommendation and Send on the next line.
-    below = marked && !(names.length === 1 && textPx(names[0], TEXT) <= room - TAG - ends),
+    // "Recommended" is one more word of the name, after its last one or on the next line.
+    wraps = marked && textPx(names[last], TEXT) > room - TAG,
     all = [...names, ...says, ...gives],
-    at = fits(all[0]) ? 0 : all.findLastIndex(fits);
+    fits = (line, i) => textPx(line, TEXT) + (marked && i === last ? TAG : 0) <= room - ends,
+    at = fits(all[0], 0) ? 0 : all.findLastIndex(fits),
+    // With no other line for Send, both go on one of their own.
+    below = wraps || (marked && at < 0);
   if (below) return { ...its, below, at: names.length };
   if (at >= 0) return { ...its, below, at };
   const kept = reasonIn(option, room - ends, most);
@@ -231,7 +234,10 @@ export function pickWords(
         below,
         at,
         end: slot,
-        names: names.map((name) => line(name, on || !sent ? t.foreground : faint).when(on, (el) => el.font_medium())),
+        // Its weight stays as you pick it, or what's after it on the line would move.
+        names: names.map((name) =>
+          line(name, on || !sent ? t.foreground : faint).when(Boolean(on && sent), (el) => el.font_medium()),
+        ),
         reasons: [
           ...says.map((one) => line(one, sent && !on ? faint : t.muted)),
           ...gives.map((one) => line(one, faint)),
@@ -241,7 +247,7 @@ export function pickWords(
         h_flex()
           .gap(GAP)
           .items_start()
-          .child(el.flex_1().min_w(0))
+          .child(label ? el.min_w(0) : el.flex_1().min_w(0))
           .children(label ? [label] : [])
           .children(action ? [h_flex().flex_none().ml_auto().child(action)] : []),
     );

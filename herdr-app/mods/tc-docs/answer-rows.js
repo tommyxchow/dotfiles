@@ -29,7 +29,8 @@ const ROW = 38,
 const MOST = 4;
 // How much wider an answer is than the regular weight that textPx measures.
 const MEDIUM = 1.06;
-const TAG_PX = textPx(RECOMMENDED, TEXT);
+const TAG_PX = textPx(RECOMMENDED, TEXT),
+  TAG_GAP = 8; // Between a name and "Recommended" after it.
 // The least of an answer that's worth reading beside what's at its end.
 const LEAST = 150;
 const sendPx = (words) => Math.ceil(textPx(words, TEXT) * 1.05) + 26;
@@ -155,7 +156,7 @@ export function answerRows(
           // As many of its lines as the Inbox has. Only a longer one has a tooltip, beside the list, so it covers nothing you weigh it against, or
           // with no room there under it, clear of the question.
           under = linesOf(why ?? "", gives || "", size, most, onward ? Infinity : REASON_LINES),
-          below = recommended && px + TAG_PX + 10 > most,
+          below = recommended && Math.ceil(textPx(both.at(-1), size) * MEDIUM) + TAG_PX + TAG_GAP > most,
           whole = both.join(" ") === says && !under.cut;
         const words = (words, color) => div().truncate().text_color(color).child(words),
           its = shows(letter, room - 2 * pad);
@@ -169,7 +170,7 @@ export function answerRows(
               ...under.second.map((line) => words(line, lookOf(t).faint)),
             ],
           },
-          (name, tag) => h_flex().gap(10).items_start().child(name.flex_1().min_w(0)).child(tag),
+          (name, tag) => h_flex().gap(TAG_GAP).items_start().child(name.min_w(0)).child(tag),
         );
         return optionRow(t, id, { on, open: Boolean(press), face: done ? NO_FILL : card })
           .when(!its, (el) => el.h(lines.length * high + (onward ? 24 : ROW - LINE)))

@@ -2300,7 +2300,7 @@ export class Answers {
         .text_color(given ? t.foreground : t.muted)
         .child(RECOMMENDED);
     const untag = () => div().flex_none().mt(2).text_size(13).line_through().text_color(t.muted).child(RECOMMENDED);
-    // It ends the choice's first line or goes below a name it won't fit beside.
+    // It comes right after the choice's name, or goes below a name it won't fit beside.
     const tagged = option.recommended && (!(on && answer.sent) || leaves || Boolean(hit)),
       untagged = !tagged && moved?.advice === "gone",
       tags = [isNew && (!answer.sent || leaves) && "New", (tagged || untagged) && RECOMMENDED].filter(Boolean);
@@ -2390,7 +2390,7 @@ export class Answers {
                         ),
                     ],
                   },
-                  (name, tag) => h_flex().gap(10).items_start().child(name.flex_1().min_w(0)).child(tag),
+                  (name, tag) => h_flex().gap(10).items_start().child(name.min_w(0)).child(tag),
                 ),
               )
               .when(on && Boolean(answer.sent) && !leaves, (e) => e.child(this.went(t, answer, this.check(t, q))))

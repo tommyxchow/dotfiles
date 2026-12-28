@@ -101,6 +101,21 @@ test("where you pick a choice its whole reason is under it, up to three lines, a
   assert.equal(cutReason(long, { room: 340, ends: SEND, most: Infinity }), null, "its card has all of it");
 });
 
+test("Recommended is the word after a choice's name, on its last line or the next one, and never shares a line with its reason", () => {
+  const option = { ...real, label: "HQ does it in your Chrome while you're away, and tells you once it's done" };
+  let wrapped = 0,
+    after = 0;
+  for (let room = 150; room <= 420; room += 6) {
+    const { lines } = drawn(option, room),
+      at = lines.findIndex((line) => line.endsWith("Recommended")),
+      before = lines.slice(0, at + 1).join(" ");
+    assert.equal(before.replace(/ ?Recommended$/, ""), option.label, `at ${room}px`);
+    if (lines[at] === "Recommended") wrapped++;
+    else if (at > 0) after++;
+  }
+  assert.ok(wrapped > 0 && after > 0, "both on a line of its own and after a wrapped name's last word");
+});
+
 test("a choice's name has the whole line, and Send is on one that leaves it room, so a pick moves nothing", () => {
   const first = {
     letter: "a",
