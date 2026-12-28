@@ -552,6 +552,39 @@ test("a request follows the address in its own project across case, filters and 
   }
 });
 
+test("Go to session prefers a project match, then a working namesake with an unknown folder", async () => {
+  const at = Date.now(),
+    active = ["shop", "billing"],
+    page = await mod(
+      active.map((project, i) => want(i + 1, "working", HOUR, { by: "Cart", project })),
+      {
+        terminals: ["known", "unknown"].map((address, i) => ({
+          address,
+          name: "cart",
+          state: "live",
+          status: "working",
+          created_ms: at - 1000 + i,
+          labels: {},
+          program: { agent: true },
+        })),
+        shared: {
+          "tc.projects": { active, of: { known: "shop" }, names: { cart: "shop" }, spaces: {} },
+          [NEEDS]: { at, ...CLEAR, atWork: ["cart"] },
+          [WORK]: { at, agents: [], loose: [] },
+        },
+      },
+    );
+  assert.deepEqual(columns(page), ["Working2"]);
+  for (const [number, address] of [
+    [1, "known"],
+    [2, "unknown"],
+  ]) {
+    page.click(`asked-${number}`);
+    page.click(`asked-${number}-session`);
+    assert.equal(windowOf(host.ran.at(-1)), address);
+  }
+});
+
 test("local and cloud names share neither a stop nor a step, including cloud rows without steps", async () => {
   const at = Date.now(),
     { stepsOf } = await loadMod("../shared/steps.js"),

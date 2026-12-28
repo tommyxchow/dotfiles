@@ -87,7 +87,9 @@ export function requestOwners(agents = [], cloud = [], alone = []) {
         here = lane ? all.filter((one) => isHere(one.project, ask.project)) : all;
       if ((!ask.project || lane) && here.some((one) => one.project !== here[0].project)) return null;
       const project = !lane && askIn(ask)?.toLowerCase(),
-        matches = project ? here.filter((one) => one.project === project) : here,
+        exact = project ? here.filter((one) => one.project === project) : here,
+        // A folder the sidebar hasn't identified yet can still belong to this project.
+        matches = exact.length ? exact : here.filter((one) => !one.project),
         // Prefer a matching terminal even when its row hasn't arrived yet.
         local = matches.filter((one) => one.its),
         [first, second] = local.length ? local : matches;
