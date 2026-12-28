@@ -686,6 +686,7 @@ async function long() {
   while (docs.sized.pieces.size < pieces().length) {
     docs.pieces.movedAt = 0;
     draw();
+    docs.measurer.view.render(cx); // What's off screen is measured there.
   }
   scroll.content = pieces().length * 100;
   const there = () => {

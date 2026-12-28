@@ -51,6 +51,7 @@ export const fainter = (el, i) => el.opacity(Math.max(0, 1 - i * FAINTER));
 export class Wait {
   bars = null;
   calm = false; // Whether the bars hold still, once they've been up for long.
+  shown = () => true; // Whether what it's on is up, from who made it. Nothing is drawn for it where it isn't.
   rooms = new Map(); // By box: how tall what's in it is, and was while it waited.
   // Once, as the page starts. `waits` says whether it still does.
   start(cx, waits) {
@@ -64,7 +65,7 @@ export class Wait {
   }
   turn(bars, cx) {
     this.bars = bars;
-    cx.notify();
+    if (this.shown()) cx.notify();
   }
   // Each draw says whether what's real is there, or why it can't be.
   look(here, cx) {

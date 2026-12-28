@@ -168,6 +168,7 @@ export class Pairs {
       timer: { after: (ms, then) => onPage((cx) => cx.timer.after(ms, then)) },
     };
     this.views = new RowViews();
+    this.measures = false; // While one is drawn out of sight, only for how tall it is, as groups.js has it.
     this.at = new Map(); // How much of the before shows, from 0 to 1, by its doc and file, so a save leaves it.
     this.presses = new Presses();
     this.drag = null;
@@ -318,21 +319,25 @@ export class Pairs {
       id: key,
       ...room,
       stage: () =>
-        ready
-          ? loadedIn(
-              div()
-                .w(wide + 2)
-                .h(high + 2),
-              `came-pair-${key}`,
-              [before, after].every(came),
-            ).child(this.views.part(t, key, draw, div()))
-          : pictureBlock(
-              t,
-              `pair-${key}`,
-              wide + 2,
-              high + 2,
-              both.some(({ slow }) => slow),
-            ),
+        this.measures
+          ? div()
+              .w(wide + 2)
+              .h(high + 2)
+          : ready
+            ? loadedIn(
+                div()
+                  .w(wide + 2)
+                  .h(high + 2),
+                `came-pair-${key}`,
+                [before, after].every(came),
+              ).child(this.views.part(t, key, draw, div()))
+            : pictureBlock(
+                t,
+                `pair-${key}`,
+                wide + 2,
+                high + 2,
+                both.some(({ slow }) => slow),
+              ),
       foot: () => this.foot(t, { doc, group, wide: wide + 2, column, picture, words }),
     };
   }

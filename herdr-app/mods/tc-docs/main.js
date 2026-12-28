@@ -229,6 +229,7 @@ import { ACTIVITY, ActivityPage } from "./activity-page.js";
 import { ANALYTICS, AnalyticsPage } from "./analytics-page.js";
 import { docPath, loggedIn } from "./logged-in.js";
 import { RowViews, onView } from "./shared/row-views.js";
+import { Unseen, asPage, outOfSight } from "./shared/unseen.js";
 import { AGENTS, HOME, HomePage, unfold, unfoldedOn } from "./home-page.js";
 import { headlineOf } from "./home-needs.js";
 import { TALL } from "./home-style.js";
@@ -689,6 +690,7 @@ const EMPTY = "DocsEmptyOver";
 const STEPS = { left: "docs-image-before", right: "docs-image-after" };
 const STROKES = 24; // The most in one comment, since every panel holds a copy of it.
 const HOLD = 1000; // How long a resize's new heights have to come in.
+const GUESSED = 40; // How tall a part counts as that Herdr never has the time to draw, until it's on screen.
 const PICTURES_MS = 270; // Between two draws for pictures that come in.
 // A handoff still waiting after this is from before a restart.
 const STAYS = 15, // Looks for its pane, five a second.
@@ -815,7 +817,9 @@ class Behind extends View {
     const page = this.page;
     page.backdropDrawn = page.behindKey;
     if (!page.zoomed || !page.behindKey) return div();
-    return page.motion.drawing(cx, () => page.reader(dress(page.motion.on(theme(), cx)), page.doc(), cx));
+    return page.whole(() =>
+      page.motion.drawing(cx, () => page.reader(dress(page.motion.on(theme(), cx)), page.doc(), cx)),
+    );
   }
 }
 
@@ -856,15 +860,21 @@ export default class Docs extends View {
     this.pieces = new Pieces();
     // Not one that has a place to get to, which it finds only once all of it is measured.
     this.pieces.waits = () => this.comingIn() && !this.held?.resuming && !this.arriving;
-    this.pieces.strayed = () => {
+    this.pieces.strayed = (by) => {
       // A draw can spot the drag before the glide's next step. Don't send its old anchor again.
       if (this.comments.room?.turn === this.glide.turn) this.glide.stop();
       this.comments.room = null;
       if (this.glide.goal !== null) return;
-      this.letGo();
+      this.letGo(by);
       this.arriving = null; // They're somewhere by themselves, so a link that still waits takes them nowhere.
     };
     this.sizes = new Map();
+    this.learnt = new Map(); // How tall each doc's parts came out where nobody sees them, until it's drawn with that (takeLearnt).
+    // Where each doc's parts are on screen while a draw of it is under way, and after one that Herdr cut off, until one is whole. By then
+    // their heights can be new ones that nobody saw yet, so whoever asks what's being read asks `topsSeen`.
+    this.laid = new Map();
+    this.stood = new Map(); // Where they were in the last draw that was whole, and where the page was.
+    this.standsNow = null; // The same of the draw under way.
     this.sized = { pieces: new Set(), drawn: [] }; // Which pieces are measured, for each doc as it lay last, and for the one up.
     this.motion.scrolling = () => (this.here() === ACTIVITY ? this.activity.pieces : this.pieces).moving();
     if (props()?.part === "send") {
@@ -1002,6 +1012,19 @@ export default class Docs extends View {
       this.arrivesUntil = 0; // When the page that's coming in is there.
       this.groups = new Groups();
       this.pairs = this.groups.pairs = new Pairs(onView(cx));
+      this.unseen = null; // What the view that measures a doc's parts draws them with, from the page's last draw.
+      this.aside = { of: null, parts: [] }; // What the view that measures drew last.
+      this.measurer = this.spare = null;
+      this.oldMeasurers = [];
+      if (!checking()) {
+        this.measurer = this.newMeasurer(cx);
+        this.spare = this.newMeasurer(cx);
+        this.pieces.apart = (cx) => {
+          this.holdToMeasure();
+          this.readyMeasurers(cx); // Herdr can drop the timer that does it.
+          if (this.measurer) cx.notify(this.measurer);
+        };
+      }
       this.pairPage = { find: null, positions: this.pairs.at, notify: this.pairs.page.notify };
       this.clips = new Clips();
       this.zoomed = null;
@@ -1234,6 +1257,7 @@ export default class Docs extends View {
       cx,
       () => this.activity.log.ready || this.activity.log.failed,
       () => Boolean(toldKept(NEEDS)),
+      () => [HOME, AGENTS].includes(this.here()),
     );
     cx.spawn((cx) => this.activity.gists.watch(cx));
     // Your answers are looked up for each question, and one step copies them once (one-read.js).
@@ -3629,8 +3653,11 @@ export default class Docs extends View {
     if (!this.width) sizeAs(this, { width, height });
     if (!same || this.heights.size) return;
     const sizes = new Map();
-    for (const [key, { as, varies, pieces }] of page.sizes)
-      sizes.set(key, { as, varies, pieces: new Set(pieces), drawn: [] });
+    for (const [key, { as, varies, height, pieces }] of page.sizes) {
+      // What it learned and wasn't drawn with is measured again.
+      const learnt = page.learnt?.get(key);
+      sizes.set(key, { as, varies, height, pieces: new Set([...pieces].filter((i) => !learnt?.has(i))), drawn: [] });
+    }
     sizeAs(this, { heights: new Counted(page.heights) });
     lendTo(this, { images: new Counted(page.images), sizes });
     sizeAs(this.activity, { heights: new Counted(page.activity.heights) });
@@ -3965,12 +3992,16 @@ export default class Docs extends View {
     if (!doc || scroll.offset().y <= 0) return null;
     const down = scroll.viewport_size().height / 3,
       y = scroll.offset().y + down,
-      tops = this.tops(doc);
+      tops = this.topsSeen(doc);
     const piece = Math.min(
       doc.blocks.length,
       tops.findLastIndex((top) => top <= y),
     );
-    return { hash: doc.hash, piece, down, share: (y - tops[piece]) / (this.heights.get(`${doc.key}|${piece}`) || 1) };
+    return { hash: doc.hash, piece, down, share: (y - tops[piece]) / (tops[piece + 1] - tops[piece] || 1) };
+  }
+  topsSeen(doc) {
+    const laid = this.laid.get(doc.key);
+    return laid?.hash === doc.hash ? laid.tops : this.tops(doc);
   }
   // A save can add or take out text above, so before its docs take the old ones' place, where someone is gets found
   // in what was saved and held where it is in the view: the box they're typing in, or what they're reading. At its top
@@ -3987,9 +4018,11 @@ export default class Docs extends View {
         this.jumpedTo = at.changed ? null : at.index;
       } // The heading the outline marks.
       if (up && this.glide.moving(scroll)) continue; // On its way somewhere, it finds that itself.
+      if (up && this.pieces.of === key) this.pieces.moves(scroll.offset().y); // Or a scroll no draw has seen yet would count again after this.
       const kept = up ? this.holding() : this.savedAt.get(key),
-        place =
-          kept?.hash === was.hash ? kept : this.measured(was) ? (up && this.typedAt(was)) || this.readAt(was) : null;
+        // Scrolled while the rest was being measured, nothing is held, and it's still where it was drawn last.
+        known = this.measured(was) || this.stood.get(key)?.hash === was.hash,
+        place = kept?.hash === was.hash ? kept : known ? (up && this.typedAt(was)) || this.readAt(was) : null;
       const next = place && this.placeAfter(was, now, { ...place, hit: null, share: this.shareOf(was, place) }),
         held = next && { ...next, hash: now.hash, moved: true, anchor: null, until: Infinity, resuming: true };
       if (!up) {
@@ -4005,8 +4038,14 @@ export default class Docs extends View {
     for (const [key, sized] of this.sizes) {
       const was = this.doc(key),
         now = was && docs.find((d) => d.key === key);
-      if (!now) this.names.delete(key); // It can come back another length.
+      if (!now) {
+        this.names.delete(key); // It can come back another length.
+        this.learnt.delete(key);
+        this.stood.delete(key);
+        this.laid.delete(key);
+      }
       if (!now || now === was) continue;
+      this.takeLearnt(was);
       const id = (i) => `${key}|${i + 1}`,
         tall = was.blocks.map((_b, i) => this.heights.get(id(i))),
         pieces = new Set(),
@@ -4034,7 +4073,13 @@ export default class Docs extends View {
         if (sized.varies.has(at + 1)) varies.set(i + 1, sized.varies.get(at + 1));
       });
       for (let i = now.blocks.length; i < was.blocks.length; i++) this.heights.delete(id(i));
-      this.sizes.set(key, { as: sized.as.replace(was.hash, now.hash), varies, pieces, drawn: [] });
+      this.sizes.set(key, {
+        as: sized.as.replace(was.hash, now.hash),
+        height: sized.height,
+        varies,
+        pieces,
+        drawn: [],
+      });
     }
   }
   // What a piece's box is called: by its number, until a save moves it.
@@ -4057,7 +4102,7 @@ export default class Docs extends View {
       at = Math.max(this.answers.typingAt(doc), comment);
     if (at < 0) return null;
     const line = this.inCard(doc, at),
-      tops = this.tops(doc),
+      tops = this.topsSeen(doc),
       top = line?.top ?? tops[at + 1],
       bottom = line ? line.top + line.tall : (tops[at + 2] ?? top + (this.heights.get(`${doc.key}|whole`) ?? 0));
     return bottom > y && top < y + scroll.viewport_size().height
@@ -4543,11 +4588,15 @@ export default class Docs extends View {
   // The person scrolls, so nothing is held any more, and what's still to be measured above moves the page along with it
   // (inTime). Only one still on its way gets there first, since what's on screen isn't where they are yet: at the top
   // with more to come above, or nearer to where it was than to where it was sent.
-  letGo() {
+  letGo(by = 0) {
     const held = this.holding(),
       doc = this.doc(),
-      to = held?.anchor?.top;
-    if (held?.resuming && to === undefined) return;
+      to = this.laid.has(doc?.key) ? undefined : held?.anchor?.top; // A draw that was cut off never got to send it there.
+    if (held?.resuming && to === undefined) {
+      // What it's held for isn't on screen yet, so it still gets there, on by as much as they scrolled meanwhile.
+      held.down = (held.down ?? this.thirdOf(doc)) - by;
+      return;
+    }
     if (to === 0 && this.standing(doc).unknown < held.piece) return;
     const y = this.scrolls.get(doc?.key)?.offset().y;
     if (to !== undefined && Math.abs(y - to) > Math.abs(y - held.from)) return;
@@ -4559,21 +4608,34 @@ export default class Docs extends View {
   }
 
   // The empty child to scroll to, if any: where the held place is now.
+  // A draw of a doc, and then the scroll it wants. Asked for in a draw that's cut off, Herdr did that in the page it still showed, which went to
+  // its top.
+  whole(draw) {
+    this.sends = null;
+    const el = draw();
+    this.sends?.();
+    this.sends = null;
+    return el;
+  }
   anchors(doc) {
     const scroll = this.scrolls.get(doc.key),
       gliding = this.glide.anchor(scroll);
     if (gliding && this.glide.moving(scroll)) {
-      this.pieces.goes(gliding.top);
-      scroll.scroll_to_item(ANCHOR);
+      this.sends = () => {
+        this.pieces.goes(gliding.top);
+        scroll.scroll_to_item(ANCHOR);
+      };
       return [gliding];
     }
     const held = this.holding();
     if (held?.moved) {
       held.anchor = this.heldAt(doc, held);
-      held.moved = false;
       held.from = scroll.offset().y;
-      this.pieces.goes(held.anchor.top);
-      scroll.scroll_to_item(ANCHOR);
+      this.sends = () => {
+        held.moved = false;
+        this.pieces.goes(held.anchor.top);
+        scroll.scroll_to_item(ANCHOR);
+      };
     }
     return held?.anchor ? [held.anchor] : gliding ? [gliding] : [];
   }
@@ -4593,7 +4655,7 @@ export default class Docs extends View {
         this.tall(doc, held.piece) * (held.foot && !this.inCard(doc, held.card) ? 1 : held.share) +
         (this.inCard(doc, held.card)?.top ?? 0) +
         (held.foot ? (this.inCard(doc, held.card)?.tall ?? 0) : 0) -
-        (held.down ?? tall / 3);
+        (held.down ?? this.thirdOf(doc));
     return {
       top: Math.max(
         0,
@@ -4601,6 +4663,11 @@ export default class Docs extends View {
       ),
       tall,
     };
+  }
+
+  // How far down the view a place goes that nothing else says that of.
+  thirdOf(doc) {
+    return this.scrolls.get(doc.key).viewport_size().height / 3;
   }
 
   // The headings being read: the last ones above the reading line, or the one just clicked, since a
@@ -8955,6 +9022,7 @@ export default class Docs extends View {
           newSince: this.newSince(doc, index),
           says: this.standsAt(t, doc, index),
           code: woven && code ? this.wovenCode(t, doc, index, code, woven, hits, selects) : code,
+          measuring: this.groups.measures,
           picture: (b) => ({ ...this.imageOf(b, doc, cx), came: this.motion.arrived(`picture-${doc.key}|${b.src}`) }),
           openPicture: (image, cx) => this.openImage(image, cx, { doc, blocks: doc.blocks, index }),
           pressPicture: (bounds) => {
@@ -9518,13 +9586,12 @@ export default class Docs extends View {
       settings().zoom,
     ].join("|");
   }
-  // And the few pieces something else changes too, each with what it is now: a picture has to fit the pane's height, the
-  // choices of a question fold and Find opens them, and a comment sits under its part, or in the header's card.
+  // And the few pieces something else changes too, each with what it is now: the choices of a question fold and Find opens them, and a
+  // comment sits under its part, or in the header's card.
   varies(doc) {
     const now = new Map(),
       add = (i, what) => now.set(i, `${now.get(i) ?? ""}|${what}`),
       { tldr } = doc;
-    for (const i of picturesOf(doc.blocks)) add(i + 1, this.height);
     for (const i of doc.chartIndices ?? []) {
       const { table, range } = this.chartAt(doc, i);
       add(i + 1, range?.first ?? table);
@@ -9539,27 +9606,31 @@ export default class Docs extends View {
   }
 
   // The header and the pieces under it that are near the view, and an empty space as tall as the rest.
-  inTime(doc, cx, make) {
+  inTime(t, doc, cx, make) {
     const scroll = this.scrolls.get(doc.key),
       y = scroll.offset().y,
-      stood = this.stood;
+      stood = this.stood.get(doc.key);
+    // Before anything is held, or a scroll this draw is the first to see would let go of that again.
+    if (this.pieces.of === doc.key) this.pieces.moves(y);
     let held = this.holding();
     // One above the view that came out another height moves what's being read, so with nothing held the page goes along.
-    if (!held && y > 0 && stood?.hash === doc.hash && stood.key === doc.key && !this.glide.moving(scroll)) {
-      const at = pieceAt(stood.tops, y),
+    if (!held && y > 0 && stood?.hash === doc.hash && !this.glide.moving(scroll)) {
+      // Someone who scrolled since then sees what's drawn, where each part already is as tall as it came out.
+      const was = stood.y === y && stood.tops.at(-1) > y ? stood.tops : this.topsSeen(doc),
+        at = Math.min(pieceAt(was, y), doc.blocks.length),
         tops = this.tops(doc);
-      if (Math.abs((tops[at] ?? 0) - (stood.tops[at] ?? 0)) >= 1)
+      if (Math.abs(tops[at] - was[at]) >= 1)
         held = this.held = {
           hash: doc.hash,
-          piece: Math.min(at, doc.blocks.length),
-          share: (y - stood.tops[at]) / (this.heights.get(`${doc.key}|${at}`) || 1),
+          piece: at,
+          share: (y - was[at]) / (was[at + 1] - was[at] || 1),
           down: 0,
           moved: true,
           anchor: null,
           until: Date.now() + HOLD,
         };
     }
-    this.stood = { key: doc.key, hash: doc.hash, tops: this.tops(doc) };
+    this.standsNow = { hash: doc.hash, y, tops: this.tops(doc) };
     const id = (i) => `${doc.key}|${i}`,
       all = doc.blocks.length + 1;
     const as = this.lies(doc),
@@ -9567,6 +9638,11 @@ export default class Docs extends View {
     this.sized = this.sizes.get(doc.key);
     if (this.sized?.as !== as) this.sizes.set(doc.key, (this.sized = { as, varies, pieces: new Set(), drawn: [] }));
     const { pieces, varies: was } = this.sized;
+    // A picture has to fit the pane's height too. There can be hundreds, and a step of a scroll changes nothing of that.
+    if (this.sized.height !== this.height) {
+      if (this.sized.height !== undefined) for (const i of picturesOf(doc.blocks)) pieces.delete(seatOf(doc, i) + 1);
+      this.sized.height = this.height;
+    }
     if (was)
       for (const i of new Set([...was.keys(), ...varies.keys()])) if (was.get(i) !== varies.get(i)) pieces.delete(i);
     this.sized.varies = varies;
@@ -9633,12 +9709,13 @@ export default class Docs extends View {
       },
       (i, unseen = false) => {
         this.sized.drawn.push(i);
-        this.groups.measures = unseen;
-        const el = make(i);
-        this.groups.measures = false;
-        return el;
+        return unseen ? this.onlyTall(() => make(i, { t, cx })) : make(i);
       },
     );
+    this.unseen = { doc, sized: this.sized, make };
+    // What it drew last stays in it until it draws again, and a question's field in two places at once would have the keyboard in the wrong one.
+    const { of, parts } = this.aside;
+    if (parts.length && (of !== this.sized || rows.some(({ i }) => parts.includes(i)))) this.swapMeasurer(cx);
     const tops = this.tops(doc);
     if (sweeping) for (const { i } of rows) if (i !== undefined) sweeping.add(i);
     return [
@@ -9651,22 +9728,102 @@ export default class Docs extends View {
             .flex_none()
             .h(tops[to] - tops[from]),
       ),
-      ...(unseen.length
-        ? [
-            div()
-              .id("unseen")
-              .absolute()
-              .top(0)
-              .left(0)
-              .w_full()
-              .h(0)
-              .overflow_hidden()
-              .child(v_flex().absolute().top(0).left(0).w_full().children(unseen)),
-          ]
-        : []),
+      ...(this.measurer && rest
+        ? [outOfSight(this.measurer)]
+        : unseen.length
+          ? [outOfSight(v_flex().w_full().children(unseen))]
+          : []),
     ];
   }
+  newMeasurer(cx) {
+    return cx.new(Unseen, {
+      draw: (t, cx, motion) => this.measureParts(t, cx, motion),
+      shows: () => this.showsNow(this.aside.parts),
+    });
+  }
+  // One with nothing in it yet. Herdr makes no view during a draw, so there's always one ready, and the next is made after it. Without one the
+  // page goes without for this draw, and is drawn again once there is.
+  swapMeasurer(cx) {
+    if (this.measurer) this.oldMeasurers.push(this.measurer);
+    this.aside = { of: null, parts: [] };
+    this.measurer = this.spare;
+    this.spare = null;
+    const after = (cx) => {
+      if (!this.readyMeasurers(cx)) cx.timer.after(SETTLES, after);
+    };
+    cx.timer.after(0, after);
+  }
+  // Whether it could: until a draw was whole, the page on screen still has the old one.
+  readyMeasurers(cx) {
+    if (!this.motion.whole) return false;
+    for (const old of this.oldMeasurers.splice(0)) old.release();
+    const none = !this.measurer;
+    this.measurer ??= this.newMeasurer(cx);
+    this.spare ??= this.newMeasurer(cx);
+    if (none) cx.notify();
+    return true;
+  }
+  // Someone who reads further down stays where they are while what's above them is measured, also over a save or a while in another doc.
+  holdToMeasure() {
+    const doc = this.doc(),
+      scroll = this.scrolls.get(doc?.key);
+    if (!scroll || scroll.offset().y <= 0 || this.glide.moving(scroll)) return;
+    const held = this.holding();
+    if (held) held.until = Math.max(held.until, Date.now() + HOLD);
+    else if (this.pieces.span?.up >= 0 || this.learnt.has(doc.key)) this.holdPlace();
+  }
+  // What was learned out of sight counts only from the doc's next draw, or a save: with a new height for something above and the old place on
+  // screen, whoever asks what's in view meanwhile would be told of other parts.
+  takeLearnt(doc) {
+    const { heights } = this,
+      held = doc === this.doc() && this.holding();
+    for (const [i, tall] of this.learnt.get(doc.key) ?? []) {
+      const id = `${doc.key}|${i}`;
+      if (held && heights.get(id) !== tall) held.moved = true;
+      heights.set(id, tall);
+    }
+    this.learnt.delete(doc.key);
+  }
+  learns(doc, i, tall) {
+    if (!this.learnt.has(doc.key)) this.learnt.set(doc.key, new Map());
+    this.learnt.get(doc.key).set(i, tall);
+  }
+  // Draws a part only for how tall it is, with nothing in it that takes long and changes that by nothing.
+  onlyTall(draw) {
+    this.groups.measures = this.pairs.measures = true;
+    const el = draw();
+    this.groups.measures = this.pairs.measures = false;
+    return el;
+  }
+  // The next few parts of the doc that nobody has seen yet, for the view that measures them. What they ask for, like a picture's size, is the
+  // page's to do and to draw, since that view is gone before some of it comes.
+  measureParts(t, cx, motion) {
+    this.groups.measures = this.pairs.measures = false; // A draw that was cut off never got to say so.
+    const { unseen } = this;
+    if (!unseen || unseen.doc !== this.doc() || unseen.sized !== this.sized || this.covered() || this.leaving)
+      return [];
+    const { sized, make, doc } = unseen,
+      drawn = [],
+      its = asPage(this.pairs.onPage);
+    this.aside = { of: sized, parts: drawn };
+    const els = this.pieces.measure(
+      motion,
+      (i) => {
+        drawn.push(i);
+        return this.onlyTall(() => make(i, { t, cx: its }));
+      },
+      (i) => {
+        if (!this.heights.has(`${doc.key}|${i}`)) this.learns(doc, i, GUESSED);
+        sized.pieces.add(i);
+      },
+    );
+    for (const i of drawn) sized.pieces.add(i);
+    return els;
+  }
   page(t, doc, cx) {
+    this.laid.set(doc.key, { hash: doc.hash, tops: this.topsSeen(doc) });
+    this.standsNow = null;
+    this.takeLearnt(doc);
     this.seesToday(doc);
     const lap = laps("tc-docs"); // Each piece of a doc's draw has a name in the log.
     this.dead.look(doc, cx);
@@ -9710,15 +9867,22 @@ export default class Docs extends View {
     // An ask marked done has nothing left to say, so its color goes, slowly: both are there, and one fades as the other comes.
     const needs = this.answers.asking(doc);
     this.standings = this.answers.standings(doc, needs);
-    const child = (i, el) =>
+    const child = (i, el, unseen = null) =>
       div()
         .id(this.boxOf(doc, i))
         .pl(left)
         .w_full()
         .flex_none()
         .on_size_change((size, cx) => {
-          const grew = this.comments.room?.piece === i && this.tall(doc, i) !== size.height / zoom;
-          this.heights.set(`${doc.key}|${i}`, size.height / zoom);
+          const key = `${doc.key}|${i}`,
+            tall = size.height / zoom;
+          // The page is drawn with it a moment later, for a few at once (`learned` in shared/page.js).
+          if (unseen) {
+            if (this.doc(doc.key)?.hash === doc.hash) this.learns(doc, i, tall); // Since a save it's another part's place.
+            return;
+          }
+          const grew = this.comments.room?.piece === i && this.tall(doc, i) !== tall;
+          this.heights.set(key, tall);
           if (grew) this.clearComment(cx);
           if (this.holding()) {
             this.held.moved = true;
@@ -9743,19 +9907,21 @@ export default class Docs extends View {
             .child(under.has(i) ? div().mt(-20).child(el) : el)
             .when(breaks.has(i + 1), (e) => e.child(div().w(column).pt(40).border_b(1).border_color(t.border)));
     };
-    const header = () =>
+    const header = (unseen) =>
       child(
         0,
         div()
           .w(column)
           .pt(this.top())
-          .child(this.header(t, doc, column, cx)),
+          .child(this.header(unseen?.t ?? t, doc, column, unseen?.cx ?? cx)),
+        unseen,
       );
     lap("a doc, getting ready");
-    const pieces = this.inTime(doc, cx, (i) =>
+    // With `unseen` it's only for how tall it is, drawn by whoever's `t` and `cx` that has.
+    const pieces = this.inTime(t, doc, cx, (i, unseen = null) =>
         i
-          ? child(i, apart(i - 1, this.seated(t, doc, i - 1, across, cx)))
-          : partOf("tc-docs", "a doc's header", header),
+          ? child(i, apart(i - 1, this.seated(unseen?.t ?? t, doc, i - 1, across, unseen?.cx ?? cx)), unseen)
+          : partOf("tc-docs", "a doc's header", () => header(unseen)),
       ),
       [anchor] = this.anchors(doc);
     lap("a doc's parts");
@@ -11277,8 +11443,14 @@ export default class Docs extends View {
     const motion = this.zoomed && this.pictureMotion ? this.pictureMotion : this.motion;
     motion.wasCut();
     this.sized.drawn = [];
-    const el = motion.drawing(cx, () => this.draw(cx, motion));
+    const el = this.whole(() => motion.drawing(cx, () => this.draw(cx, motion)));
     for (const i of this.sized.drawn.splice(0)) this.sized.pieces.add(i);
+    const { key } = this.doc() ?? {};
+    if (this.standsNow) {
+      this.stood.set(key, this.standsNow);
+      this.laid.delete(key);
+      this.standsNow = null;
+    }
     if (!this.row && !this.sender && !this.onlyPicture) {
       this.home.skeleton.drawn(cx);
       this.sayBarSoon(cx);
@@ -11306,7 +11478,7 @@ export default class Docs extends View {
       inLog(`Docs, ${at === null ? "the list" : isPage(at) ? at : "a doc"}, for ${why.join(" and ") || "its own"}`);
   }
   // Which page is open, and of a doc how much there is and how far the draw came, but not which doc: its name can be about anything.
-  showsNow() {
+  showsNow(drawn = this.sized.drawn) {
     const at = this.here(),
       doc = this.doc();
     if (!doc)
@@ -11315,8 +11487,7 @@ export default class Docs extends View {
         : isPage(at)
           ? at
           : "a doc not read yet";
-    const { drawn } = this.sized,
-      last = drawn.at(-1);
+    const last = drawn.at(-1);
     return [
       `a doc of ${doc.blocks.length} parts, ${doc.blocks.filter(({ kind }) => kind === "image").length} of them pictures`,
       `${drawn.length} drawn`,
@@ -11371,7 +11542,7 @@ export default class Docs extends View {
     if (this.sender) return this.sender.render(t);
     if (this.row) return this.sidebarRow(t, cx);
     if (this.onlyPicture) return this.alonePicture(t, cx);
-    this.groups.measures = false; // A draw that was cut off never got to say so.
+    this.groups.measures = this.pairs.measures = false; // A draw that was cut off never got to say so.
     this.lookUp(cx);
     this.findsPlace();
     // Whichever page is up, so neither shows its skeleton once it's no longer waiting.

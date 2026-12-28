@@ -216,13 +216,15 @@ export class HomeSkeleton {
     this.kept = (all.find(([at]) => at === pane) ?? all.toSorted((a, b) => far(a) - far(b))[0])?.[1] ?? {};
   }
   // `ready` says whether the log has been read. `unsure` says that something is kept of what needs you, which
-  // the sidebar only has to look at again: its room waits empty for that moment, with no bars to come and go.
-  start(cx, ready, unsure = () => false) {
+  // the sidebar only has to look at again: its room waits empty for that moment, with no bars to come and go. `shown` says whether Home is up:
+  // a doc that was open instead was drawn whole three times for bars nobody saw (2026-12-28).
+  start(cx, ready, unsure = () => false, shown = () => true) {
+    this.wait.shown = this.needsWait.shown = shown;
     this.wait.start(cx, () => !ready());
     this.needsWait.start(cx, () => !this.hasNeeds && !unsure());
     cx.timer.after(GIVES_UP, (cx) => {
       this.over = this.wait.calm = true;
-      if (!ready() || !this.hasNeeds) cx.notify();
+      if (shown() && (!ready() || !this.hasNeeds)) cx.notify();
     });
   }
   // Each draw, before any of its parts.
@@ -242,7 +244,7 @@ export class HomeSkeleton {
           wait.isLate = false;
           cx.timer.after(TURNS_MOST, (cx) => {
             wait.isLate = true;
-            cx.notify();
+            if (wait.shown()) cx.notify();
           });
         }
         return false;

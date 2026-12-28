@@ -67,6 +67,7 @@ const NOT_ALONE = {
   "cardHead, cardWords, cardTop, cardIcon, askLine": "in the cards",
   "optionRow, choiceRows, choiceWords, pickWords, checkMark, letterAt, pencil, fieldSend": "in a question's card",
   "Pieces, withButton, freshFill, Colored, CodeColors, drawColors, linkTips": "in a doc",
+  "Unseen, outOfSight": "around the parts of a doc that are drawn only to learn how tall they are, where nothing shows",
   "DeadLinks, deadLines, wavy": "under a link in a doc that leads nowhere, and a mistake in Files",
   enlargeSign: "over a picture that's pointed at, as a saved picture's frame has it",
   "softly, softMark, softMarks, wetOver, codeMarks, codeStrikes": "in what changed in a doc",

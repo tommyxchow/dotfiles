@@ -358,6 +358,7 @@ async function timed(
     never: !wait && !shown,
     still: after(last),
     freeze: Math.max(0, ...gaps.map((gap) => gap.ms)),
+    stood: gaps.map((gap) => gap.ms), // Each time the window stood still, for how often it did.
     draws: its().length,
     drawing,
     longest: Math.max(0, ...its().map((one) => one.ms)),

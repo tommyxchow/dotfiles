@@ -291,14 +291,14 @@ export class Groups {
       far = room.wide + APART;
     this.drawn(doc, group, index);
     // Keep its size and caption behind an enlarged picture, without reading the
-    // adjacent files or asking for a draw when the pointer passes over them.
-    if (covered)
+    // adjacent files or asking for a draw when the pointer passes over them. The same is all it takes to learn how tall it is.
+    if (covered || this.measures)
       return {
         id: key,
         ...room,
         stage: (el) => h_flex().w(room.wide).h(room.high).items_center().justify_center().child(el),
         foot: (words) =>
-          this.foot(t, key, words, { doc, group, index, nth, room, column, picture, marks, covered }, cx),
+          this.foot(t, key, words, { doc, group, index, nth, room, column, picture, marks, covered: true }, cx),
       };
     const uneven = all.some((i) => {
       const { size } = picture(i),
@@ -589,7 +589,7 @@ export class Groups {
                       .top(0)
                       .left(-start)
                       .transition("left", isStill() ? HELD : GOES)
-                      .children(this.measures ? [] : all.map(small)),
+                      .children(all.map(small)),
                   ),
               ]
             : [],

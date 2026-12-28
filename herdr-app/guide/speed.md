@@ -18,7 +18,10 @@ Herdr's limits on a draw, a press and a timer, and who is drawn when something c
   after it, a `finally` included.
 - **Herdr lays out all a mod drew again for each step of a scroll**, so a long page costs by how much it
   draws, not by how much shows. `Pieces` draws what's on screen and half a screen past it, with one empty space for the rest on each
-  side, and measures the rest a few at a time, out of sight, while the page holds still. On each draw, work out nothing from the whole
+  side, and measures the rest a few at a time, out of sight, while the page holds still. Docs does that in a view of its own
+  (`apart`, `shared/unseen.js`), since measuring in the page's draw drew the whole screen again at each step, and on a full PC each of those was
+  cut off and asked for again (2026-12-28). What it learns waits in `learnt` until the page draws, so nothing goes by new heights and the old
+  layout at once, and a part is never in both, or its field has the keyboard twice. On each draw, work out nothing from the whole
   doc: keep what comes from it until it changes, like `tops` in tc-docs. A scroll area only scrolls to
   its own children, so a page scrolls to an unseen first child, whose number never changes.
 - **Ask for a long list of files a hundred at a time**, through `shared/at-most.js`. Herdr refuses the 1025th thing all our panels wait for together, whichever asks, and a reload counts the old copy's until the new one has started. A wait that never ends counts for good, so a load that has to stop throws, and never waits on a promise nobody settles. `stress.mjs --installs` counts them, and `shared/fresh-engine.js` starts afresh with under 300 left. A timer's step is cut off at 500ms, so work it does for every doc looks things up in a map, and passes `TIMER` to `oneRead`.

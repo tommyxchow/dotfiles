@@ -30,16 +30,46 @@ const heightOf = (i, words) => (i ? 30 + (words.length % 5) * 20 : 300);
 const long = (lines) =>
   `# Long\n\nIntro.\n\n${Array.from({ length: lines }, (_, i) => `${i % 20 ? "" : `## Part ${i}\n\n`}Line ${i} ${"word ".repeat(1 + (i % 9))}`).join("\n\n")}\n`;
 
+class Entity {
+  constructor(View, props, cx) {
+    this.view = new View();
+    this.view.init(props, cx);
+  }
+  release() {
+    this.gone = true;
+  }
+}
 // `lines` is how many a made-up doc has, or a doc of its own.
-async function open(lines, shared = {}, { pieceMs = PIECE_MS, high = heightOf, width = 1400, view = TALL } = {}) {
-  const files = { "a.md": typeof lines === "string" ? lines : long(lines) };
-  let saves = 0;
+async function open(
+  lines,
+  shared = {},
+  { pieceMs = PIECE_MS, high = heightOf, width = 1400, view = TALL, others = {} } = {},
+) {
+  const files = { "a.md": typeof lines === "string" ? lines : long(lines), ...others };
+  let saves = 0,
+    drawing = false;
+  // Herdr refuses a new view during a draw.
+  const draws = (draw) => {
+    const was = drawing;
+    drawing = true;
+    try {
+      return draw();
+    } finally {
+      drawing = was;
+    }
+  };
   host.reset({
     shared,
     appHome: tempFolder("docs-scroll-"),
     window: { platform: "windows", visible: true },
     spaces: [{ id: "s1", active: true, tabs: [{ id: "tab1" }] }],
-    exec: async () => ({ code: 0, stderr: "", stdout: `${1.79e12 + saves} ${files["a.md"].length} ${PLANS}/a.md` }),
+    exec: async () => ({
+      code: 0,
+      stderr: "",
+      stdout: Object.keys(files)
+        .map((name) => `${1.79e12 + (name === "a.md" ? saves : 0)} ${files[name].length} ${PLANS}/${name}`)
+        .join("\n"),
+    }),
     readTextFile: async (path) => files[path.slice(PLANS.length + 1)] ?? null,
   });
   const { default: Docs } = await loadMod("tc-docs/main.js");
@@ -49,11 +79,31 @@ async function open(lines, shared = {}, { pieceMs = PIECE_MS, high = heightOf, w
     known = new Map(),
     asked = null,
     tops = [];
+  // As in Herdr, a view inside the page keeps what it drew until it's told to draw again, and its first drawing comes with the page's.
+  const inside = new Map(),
+    keeps = (entity) => {
+      const its = { drawn: null, dirty: true };
+      inside.set(entity, its);
+      Object.defineProperty(entity.view.motion, "spent", { get: () => docs.aside.parts.length * pieceMs });
+      Object.defineProperty(entity, RAW, {
+        value: {
+          get children() {
+            if (its.dirty) Object.assign(its, { dirty: false, drawn: [draws(() => entity.view.render(cx))] });
+            return its.drawn;
+          },
+        },
+      });
+      return entity;
+    };
   const cx = {
-    new: (View, props) => nested(View, props, cx),
+    new: (View, props) => {
+      assert.ok(!drawing, "a view made during a draw");
+      return View.name === "Unseen" ? keeps(new Entity(View, props, cx)) : nested(View, props, cx);
+    },
     bind_keys() {},
-    notify() {
-      dirty = true;
+    notify(entity) {
+      if (inside.has(entity)) inside.get(entity).dirty = true;
+      else dirty = true;
     },
     stop_propagation() {},
     open_url() {},
@@ -84,8 +134,9 @@ async function open(lines, shared = {}, { pieceMs = PIECE_MS, high = heightOf, w
   Object.defineProperty(docs.motion, "spent", { get: () => 4 + docs.sized.drawn.length * pieceMs });
   const words = (i) => (i ? (docs.doc().blocks[i - 1].text ?? "") : "");
   const lay = (fresh) => {
-    const area = docs.doc() && find(tree, `scroll-${KEY}`),
-      scroll = docs.scrolls.get(KEY);
+    const up = docs.doc()?.key, // The other doc of a test that has one is laid out too.
+      area = up && find(tree, `scroll-${up}`),
+      scroll = docs.scrolls.get(up);
     if (!area) {
       known = new Map();
       return;
@@ -113,7 +164,11 @@ async function open(lines, shared = {}, { pieceMs = PIECE_MS, high = heightOf, w
           return;
         }
         if (el.elementId === "unseen") {
-          for (const piece of kids(kids(el)[0])) see(piece, "unseen/");
+          for (const piece of findAll(el, ({ elementId }) => elementId?.startsWith("piece-"))) {
+            // A field in both would have the keyboard in the wrong one.
+            assert.ok(!now.has(piece.elementId), `${piece.elementId} is on the page and out of sight at once`);
+            see(piece, "unseen/");
+          }
           return;
         }
         const h = el.elementId?.startsWith("piece-") ? see(el) : (style(el, "h") ?? 0);
@@ -149,7 +204,9 @@ async function open(lines, shared = {}, { pieceMs = PIECE_MS, high = heightOf, w
       timers = timers.filter((one) => one.at > clock);
       for (const { fn } of due) fn();
       await settle();
-      const fresh = dirty;
+      const fresh = dirty,
+        { sized } = docs,
+        many = sized.pieces.size;
       if (fresh) {
         dirty = false;
         page.draws++;
@@ -160,10 +217,12 @@ async function open(lines, shared = {}, { pieceMs = PIECE_MS, high = heightOf, w
             page.took.push(docs.motion.spent);
             return el;
           });
-        tree = docs.render(cx);
+        tree = draws(() => docs.render(cx));
         docs.motion.drawing = drawing;
       }
-      lay(fresh);
+      const aside = [...inside.values()].some((one) => one.dirty);
+      lay(fresh || aside);
+      if (docs.sized === sized && sized.pieces.size > many && aside) page.took.push(docs.measurer.view.motion.spent);
       await settle();
     },
     async run(frames) {
@@ -180,7 +239,7 @@ async function open(lines, shared = {}, { pieceMs = PIECE_MS, high = heightOf, w
     left: () => docs.doc().blocks.length + 1 - docs.sized.pieces.size,
     scroll: () => docs.scrolls.get(KEY),
     redraw() {
-      tree = docs.render(cx);
+      tree = draws(() => docs.render(cx));
       lay(true);
     },
     at: (id) => find(tree, id),
@@ -188,9 +247,15 @@ async function open(lines, shared = {}, { pieceMs = PIECE_MS, high = heightOf, w
       const [top, height] = tops.find((row) => row[2] === docs.boxOf(docs.doc(), piece));
       return top + height - page.scroll().y;
     },
+    isUp: (piece) => tops.some((row) => row[2] === docs.boxOf(docs.doc(), piece)),
     resize(width, height) {
       view = height;
       page.at("docs")[RAW].handlers.on_size_change({ width, height: view + 44 }, cx);
+    },
+    // How many pictures the parts out of sight would have Herdr open.
+    pictures: () => {
+      const unseen = find(tree, "unseen");
+      return unseen ? findAll(unseen, (n) => n.kind === "image").length : 0;
     },
     holds: (input) => findAll(tree, (n) => n.arg === input).length > 0,
     wheel: () => find(tree, `scroll-${KEY}`)[RAW].handlers.on_scroll_wheel({}, cx),
@@ -496,7 +561,7 @@ const compared = (piece) =>
 const PICTURE = (i) => `![What ${i} looks like](pictures/${i}.png)`,
   TABLE = (i) => `| Thing ${i} | Cost |\n| --- | --- |\n| A bench | ${i} |`;
 // Set wide, with nothing of the page before it, since a page starts with that one's docs, heights and place.
-async function openWide(text, { size, piece = null } = {}) {
+async function openWide(text, { size, piece = null, ...laid } = {}) {
   const { holdDocs } = await import("./store.js"); // The one every page here shares, which loadMod would give a copy of.
   holdDocs();
   for (const copy of globalThis[Symbol.for("tc-docs.copies")]) copy.letGo();
@@ -509,7 +574,7 @@ async function openWide(text, { size, piece = null } = {}) {
           },
         }
       : {},
-    page = await open(text, places);
+    page = await open(text, places, laid);
   localStorage.setItem(`wide:${KEY}`, "1");
   if (size)
     for (const [, src] of text.matchAll(/\]\((.*?)\)/g))
@@ -601,7 +666,8 @@ test("a group of pictures is measured without its small ones, which are there as
   assert.ok(measured, "it was measured out of sight");
   assert.equal(measured.small, 0);
   assert.equal(docs.groups.small.size, 18, "their copies are made by the time they show");
-  page.scroll().y = page.scroll().content - TALL;
+  await page.run(2); // The page is drawn once more with the last of the heights.
+  page.scroll().y = page.top(docs.doc().blocks.findIndex(({ kind }) => kind === "image") + 1) - 100;
   page.wheel();
   await page.run(5);
   const shown = page.at(`scroll-${KEY}`);
@@ -620,11 +686,34 @@ test("in a pane too narrow for the small ones no copies are made of them", async
 
 test("a draw cut off while it measures leaves the small pictures of whatever is drawn next alone", async () => {
   const page = await openWide(long(5));
-  page.docs.groups.measures = true; // Where Herdr stops it, nothing after it runs.
+  page.docs.groups.measures = page.docs.pairs.measures = true; // Where Herdr stops it, nothing after it runs.
   page.docs.show("home", page.cx);
   await page.run(2);
   assert.equal(page.docs.here(), "home");
-  assert.equal(page.docs.groups.measures, false);
+  assert.equal(page.docs.groups.measures || page.docs.pairs.measures, false);
+});
+
+test("a part scrolled to is never on the page and out of sight at once, which would give its field the keyboard twice", async () => {
+  const page = await open(400, {}, { pieceMs: 3 }),
+    { docs } = page,
+    // What was drawn out of sight last, once the page has room for it: while it scrolls nothing else is drawn there.
+    there = () => docs.aside.parts.find((i) => i > 40 && docs.heights.has(`${KEY}|${i}`));
+  docs.show(KEY, page.cx);
+  for (let i = 0; !there(); i++) {
+    assert.ok(i < 600 && page.left(), "the page catches up while there's more to measure");
+    await page.frame();
+  }
+  const part = there(),
+    words = docs.doc().blocks[part - 1].text,
+    { measurer } = docs;
+  page.wheel();
+  page.scroll().y = docs.tops(docs.doc())[part] - 300;
+  page.cx.notify();
+  await page.run(20); // The page model sees that no part is in both.
+  assert.ok(page.shows(words));
+  assert.notEqual(docs.measurer, measurer, "what was in there is gone");
+  await page.measured();
+  assert.equal(page.left(), 0);
 });
 
 test("the list of sections is there soon after a jump made while a long wide doc opens", async () => {
@@ -684,6 +773,101 @@ test("a long doc of pictures set wide opens where it was read, and stays there w
   }
   await page.run(40);
   assert.equal(docs.listAway, KEY, "the list of sections is out of a wide picture's way");
+});
+
+// 2026-12-28: a doc of 559 parts, 224 of them pictures, was cut off about every 200 ms on a full PC. Each step of measuring it drew the whole
+// screen again, so on a slow computer that alone took what a draw has. `UNITS` stand for time: what a draw may do in all, whatever the doc.
+const UNITS = 36;
+for (const [parts, width, from] of [60, 560, 2000].flatMap((parts) =>
+  [3200, 1300].flatMap((width) =>
+    ["the top", "the middle", "where it's scrolled to"].map((from) => [parts, width, from]),
+  ),
+))
+  test(`a doc of ${parts} parts, half of them pictures, is measured ${width} wide from ${from} without drawing its screen again each time`, async () => {
+    const text = Array.from({ length: parts }, (_, i) => (i % 2 ? PICTURE(i) : `Line ${i} of the plan.`)).join("\n\n"),
+      isPicture = (i) => i > 0 && i % 2 === 0,
+      page = await openWide(`# Plan\n\n${text}\n`, {
+        size: { width: 1920, height: 1080 },
+        width,
+        view: 2066,
+        high: (i) => (isPicture(i) ? 900 : 80),
+        pieceMs: 3,
+      }),
+      { docs } = page;
+    await page.frame();
+    const { blocks } = docs.doc();
+    assert.equal(blocks.length, parts);
+    if (from !== "the top") {
+      docs.jump(docs.doc(), Math.floor(parts * 0.65), page.cx);
+      await page.run(45);
+    }
+    if (from === "where it's scrolled to") {
+      page.wheel();
+      page.scroll().y += 1200;
+      await page.run(12);
+    }
+    page.took.length = 0;
+    let onScreen = 0,
+      most = 0,
+      frames = 0;
+    while ((page.left() || docs.pieces.span?.rest) && frames++ < 6 * parts) {
+      const was = page.draws;
+      await page.frame();
+      if (page.draws > was) onScreen++;
+      most = Math.max(most, docs.aside.parts.length);
+      assert.ok(!page.pictures(), "no picture is opened only to learn how tall it is");
+    }
+    assert.equal(page.left(), 0);
+    assert.ok(Math.max(...page.took) <= UNITS, `the longest draw did ${Math.max(...page.took)}`);
+    // A short doc is all measured by the time a jump is over.
+    assert.ok(
+      (most > 1 || (parts === 60 && from !== "the top")) && most * 3 <= 12,
+      `${most} parts at once out of sight`,
+    );
+    // The page itself catches up now and then, away from the top with a draw where it was and one where it goes, and never for each step.
+    assert.ok(onScreen <= 6 + (2 * frames * FRAME) / 700, `the page was drawn ${onScreen} times in ${frames} frames`);
+    await page.run(40); // What came in with the doc settles.
+    const { draws } = page;
+    await page.run(200);
+    assert.equal(page.draws, draws, "nothing is drawn while nothing changes");
+  });
+
+test("a part Herdr never has the time to draw is given a guess after three tries, and the rest is measured all the same", async () => {
+  const page = await open(120),
+    { docs } = page,
+    { view: measurer } = docs.measurer,
+    { parts } = measurer;
+  let tries = 0;
+  // Where Herdr stops a draw nothing after it runs, so what it was at stays noted.
+  measurer.parts = (t, cx, motion) => {
+    const { onlyTall } = docs;
+    docs.onlyTall = (draw) => {
+      if (docs.aside.parts.at(-1) === 70) {
+        tries++;
+        throw new Error("cut off");
+      }
+      return onlyTall.call(docs, draw);
+    };
+    try {
+      return parts(t, cx, motion);
+    } catch {
+      return [];
+    } finally {
+      docs.onlyTall = onlyTall;
+    }
+  };
+  docs.show(KEY, page.cx);
+  await page.measured();
+  assert.equal(page.left(), 0);
+  assert.ok(tries >= 3 && tries < 12, `${tries} tries`);
+  await page.run(4);
+  page.docs.jump(docs.doc(), 69, page.cx);
+  await page.run(30);
+  assert.equal(
+    docs.heights.get(`${KEY}|70`),
+    heightOf(70, docs.doc().blocks[69].text),
+    "on screen it says how tall it is",
+  );
 });
 
 test("on a slow computer no draw measures a long doc for so long that Herdr cuts it off, and all of it is still measured", async () => {
@@ -841,3 +1025,306 @@ const folding = (page) => {
     .filter((id) => id.startsWith("under-"))
     .map((id) => blocks[Number(id.split("|").at(-1))]?.text);
 };
+
+test("after an update, pictures measured at another height of the pane are measured again", async () => {
+  const page = await openWide(compared(PICTURE), { width: 1300 });
+  await page.measured();
+  await page.run(60); // The page has all of it.
+  const { docs } = page,
+    { default: Docs } = await loadMod("tc-docs/main.js"),
+    next = new Docs();
+  next.init(null, page.cx);
+  next.goOnFrom(docs);
+  const [was, now] = [docs, next].map((one) => one.sizes.get(KEY));
+  assert.ok(was.height > 0);
+  assert.deepEqual([now.height, now.pieces.size], [was.height, was.pieces.size], "it knows which height that was for");
+});
+
+test("a part that was cut off once isn't given up on for that later on", async () => {
+  const { Pieces } = await loadMod("../shared/page.js"),
+    pieces = new Pieces(),
+    motion = { spent: 0 };
+  let cut = true;
+  const go = () => {
+    pieces.span = { rest: true, full: true, up: -1, down: 12, all: 13, known: () => false, made: new Map(), news: 0 };
+    pieces.where = () => 0;
+    const skipped = [];
+    try {
+      pieces.measure(
+        motion,
+        () => assert.ok(!cut, "cut off"),
+        (i) => skipped.push(i),
+      );
+    } catch {}
+    return skipped;
+  };
+  // Twice where it can't be drawn, once where it can, and so on: never three in a row.
+  for (let i = 0; i < 9; i++) {
+    cut = i % 3 < 2;
+    assert.deepEqual(go(), []);
+  }
+  cut = true;
+  assert.deepEqual([go(), go(), go(), go()], [[], [], [], [12]]);
+});
+
+// Random steps in the middle of a doc that's still being measured, since three reviews in a row found a way to lose the place there
+// (2026-12-28). What you read stays where it is through anything but your own moves.
+const chance = (seed) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+};
+const OTHER = "~/.claude/plans/b.md";
+// Where a draw is cut off: before the parts, as it picks the place it goes to, and after them.
+const CUTS = ["across", "holdForReply", "anchors", "nextRow", "floats", "quoteButton"];
+for (const seed of Array.from(
+  { length: Number(process.env.RUNS ?? 24) },
+  (_, i) => i + 1 + Number(process.env.FROM ?? 0),
+))
+  test(`what you read stays put through random steps while the rest is measured, seed ${seed}`, async () => {
+    const random = chance(seed),
+      upTo = (n) => Math.floor(random() * n),
+      page = await open(500, {}, { pieceMs: 3, others: { "b.md": long(300).replace("Long", "Other") } }),
+      { docs, cx } = page,
+      did = [];
+    let added = 0;
+    docs.show(KEY, cx);
+    await page.run(4);
+    const move = [
+      async () => {
+        docs.jump(docs.doc(), page.piece(`Line ${60 + upTo(400)} `) - 1, cx);
+        await page.run(50);
+      },
+      async () => {
+        page.wheel();
+        const { y, content } = page.scroll();
+        page.scroll().y = Math.max(0, Math.min(y + upTo(3000) - 1000, content - TALL)); // It stops at the end of what there is.
+        await page.run(2);
+      },
+    ];
+    // What's a third down the view, and where.
+    const reads = () => {
+      const { y } = page.scroll(),
+        { blocks } = docs.doc();
+      for (let i = 1; i <= blocks.length; i++)
+        if (/^Line/.test(blocks[i - 1].text) && page.isUp(i) && page.bottom(i) > TALL / 3 && y > 0)
+          return { words: blocks[i - 1].text, at: page.bottom(i) };
+      return null;
+    };
+    // In Herdr what a switch says to the other panels draws the page.
+    const goes = (key) => {
+      docs.show(key, cx);
+      cx.notify();
+    };
+    const keep = {
+      waits: () => page.run(1 + upTo(60)),
+      saves: () =>
+        page.save((text) => {
+          const line = upTo(500);
+          return text.replace(`Line ${line} `, `New ${added++}, just now.\n\nLine ${line} `);
+        }),
+      home: async () => {
+        goes("home");
+        await page.run(1 + upTo(30));
+        goes(KEY);
+      },
+      other: async () => {
+        goes(OTHER);
+        await page.run(1 + upTo(60));
+        goes(KEY);
+      },
+      widens: () => page.resize(1300 + upTo(300), TALL),
+    };
+    // Where Herdr cuts a draw off nothing after that runs, and what was on screen stays there.
+    let cut = null,
+      last = null,
+      inDraw = false;
+    const { render } = docs;
+    docs.render = function (cx) {
+      try {
+        inDraw = true;
+        return (last = render.call(this, cx));
+      } catch (e) {
+        if (e.message !== "cut off") throw e;
+        return last;
+      } finally {
+        inDraw = false;
+      }
+    };
+    for (const at of CUTS) {
+      const own = docs[at];
+      docs[at] = function (...asked) {
+        if (inDraw && cut === at) {
+          cut = null;
+          throw new Error("cut off");
+        }
+        return own.apply(this, asked);
+      };
+    }
+    // On by a little with the wheel, which moves what's read by as much and no more.
+    const nudge = (was) => {
+      if (!page.at(`scroll-${KEY}`)) return; // The draw that brings it back was cut off, so another page is still up.
+      const { y, content } = page.scroll(),
+        to = Math.max(1, Math.min(y + upTo(120) - 60, content - TALL));
+      page.wheel();
+      page.scroll().y = to;
+      was.at -= to - y;
+    };
+    Object.assign(keep, {
+      "saves while away": async () => {
+        goes(upTo(2) ? "home" : OTHER);
+        await page.run(1 + upTo(20));
+        await keep.saves();
+        await page.run(upTo(20));
+        goes(KEY);
+      },
+      // Something else has the page drawn in the same frame, before it has seen the wheel.
+      "scrolls and draws": (was) => {
+        nudge(was);
+        page.redraw();
+      },
+      "scrolls over a draw that's cut off": async (was) => {
+        nudge(was);
+        cut = CUTS[upTo(CUTS.length)];
+        cx.notify();
+        await page.run(1);
+        nudge(was);
+        await page.run(30);
+        cut = null;
+      },
+      // Nothing of a draw that was cut off counts, whatever comes next, or it would be taken for what's on screen.
+      "leaves after a draw that's cut off": async () => {
+        await cuts();
+        goes(upTo(2) ? "home" : OTHER);
+        await page.run(1 + upTo(60));
+        cut = null;
+        goes(KEY);
+      },
+      "saves after a draw that's cut off": async (was) => {
+        await cuts();
+        if (upTo(2)) nudge(was);
+        await (upTo(2) ? keep.saves() : keep["takes text out"](was));
+        await page.run(30);
+        cut = null;
+      },
+      "scrolls and saves": async (was) => {
+        nudge(was);
+        await page.run(upTo(4));
+        await keep["takes text out"](was);
+      },
+      // Not the lines around the one you read, which would have to go somewhere else.
+      "takes text out": (was) =>
+        page.save((text) => {
+          const lines = text.split("\n\n"),
+            read = lines.findIndex((line) => line.trim() === was.words.trim()),
+            from = 2 + upTo(lines.length - 20);
+          assert.ok(read > 0);
+          return lines.filter((_line, i) => Math.abs(i - read) < 15 || i < from || i >= from + 12).join("\n\n");
+        }),
+    });
+    const cuts = async () => {
+      for (let i = 0; i < 1 + upTo(3); i++) {
+        cut = CUTS[upTo(CUTS.length)];
+        cx.notify();
+        await page.run(1);
+      }
+    };
+    const names = Object.keys(keep);
+    await move[0]();
+    for (let round = 0; round < 5; round++) {
+      if (random() < 0.6) await move[1]();
+      else if (random() < 0.3) await move[0]();
+      await page.run(12 + upTo(20)); // At rest, and measuring goes on.
+      const was = reads();
+      if (!was) continue;
+      for (let i = 0; i < 1 + upTo(3); i++) {
+        const name = names[upTo(names.length)];
+        did.push(name);
+        await keep[name](was);
+        await page.run(upTo(40));
+      }
+      await page.run(20);
+      // A draw with no time left for all of where it goes leaves the rest of it for the next one.
+      if (!page.isUp(page.piece(was.words))) await page.run(2);
+      const piece = page.piece(was.words),
+        now = page.isUp(piece) ? page.bottom(piece) : null; // Null where it isn't even drawn.
+      assert.ok(
+        now !== null && Math.abs(now - was.at) <= 2,
+        `${was.words.slice(0, 9)} was at ${was.at} and is at ${now}, after ${did.join(", ")}`,
+      );
+      did.push("|");
+    }
+    await page.measured();
+    await page.run(60);
+    assert.equal(page.left(), 0);
+    const { draws } = page;
+    await page.run(60);
+    assert.equal(page.draws, draws, "at rest it draws nothing");
+  });
+
+test("the wheel just as a doc opens leaves the place you left it at where it opens, also after a draw that's cut off", async () => {
+  const text = Array.from({ length: 400 }, (_, i) => `Line ${i} says what changed.`).join("\n\n"),
+    at = [];
+  for (const how of ["nothing", "the wheel", "a cut and the wheel"]) {
+    const page = await openWide(`# Plan\n\n${text}\n`, { piece: 102, pieceMs: 1 }),
+      { docs, cx } = page;
+    await page.run(1);
+    assert.equal(docs.held?.down, null, "it's on its way there");
+    if (how === "a cut and the wheel") {
+      const { anchors } = docs;
+      docs.anchors = () => {
+        throw new Error("cut off");
+      };
+      assert.throws(() => docs.render(cx), /cut off/);
+      docs.anchors = anchors;
+    }
+    if (how !== "nothing") page.wheel(); // What a trackpad still had in it, too little to move the page.
+    await page.run(150);
+    const line = page.piece("Line 100 says");
+    assert.ok(page.isUp(line), how);
+    at.push(page.bottom(line));
+  }
+  assert.deepEqual(at, [at[0], at[0], at[0]]);
+});
+
+test("the box you type in is where it stands on screen, not where a draw that was cut off had it", async () => {
+  const page = await open(500, {}, { pieceMs: 3 }),
+    { docs, cx } = page;
+  docs.show(KEY, cx);
+  await page.run(4);
+  docs.jump(docs.doc(), page.piece("Line 300 ") - 1, cx);
+  await page.run(50);
+  const box = () => page.piece("Line 303 ");
+  docs.comments.typingAt = () => box() - 1;
+  while (!([...(docs.learnt.get(KEY)?.keys() ?? [])].filter((i) => i < box()).length > 1)) await page.frame();
+  const { across } = docs,
+    stands = docs.typedAt(docs.doc()).down;
+  docs.across = () => {
+    throw new Error("cut off");
+  };
+  assert.throws(() => docs.render(cx), /cut off/);
+  docs.across = across;
+  assert.equal(docs.typedAt(docs.doc()).down, stands);
+});
+
+test("a doc is measured to its end though Herdr dropped the timers that make the next view for it", async () => {
+  const page = await open(300, {}, { pieceMs: 3 }),
+    { docs, cx } = page;
+  docs.show(KEY, cx);
+  await page.run(8);
+  assert.ok(page.left() > 0);
+  const old = [docs.measurer, docs.spare],
+    dropped = { ...cx, timer: { ...cx.timer, after() {} } };
+  docs.swapMeasurer(dropped);
+  docs.swapMeasurer(dropped);
+  cx.notify();
+  await page.measured();
+  await page.run(60);
+  assert.equal(page.left(), 0);
+  assert.deepEqual(
+    old.map(({ gone }) => gone),
+    [true, true],
+    "what it had before is let go of",
+  );
+});

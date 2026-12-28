@@ -965,6 +965,7 @@ export function drawPiece(
   {
     onLink,
     picture,
+    measuring = false,
     openPicture = undefined,
     pressPicture = null,
     filled = null,
@@ -1160,15 +1161,21 @@ export function drawPiece(
             ),
           ),
         );
-    const shows = path
-      ? drawnIn()
-      : loading
-        ? h_flex().child(pictureBlock(t, id, shown + 2, high + 2, slow))
-        : div()
-            .px(16)
-            .text_size(typeSize.body)
-            .text_color(t.dim)
-            .child(pretty(noPicture(block.alt, block.src)));
+    // Herdr opens a picture's whole file even where nobody sees it, so only for how tall it is there's an empty box as large.
+    const shows =
+      measuring && path && size
+        ? div()
+            .w(shown + 2)
+            .h(high + 2)
+        : path
+          ? drawnIn()
+          : loading
+            ? h_flex().child(pictureBlock(t, id, shown + 2, high + 2, slow))
+            : div()
+                .px(16)
+                .text_size(typeSize.body)
+                .text_color(t.dim)
+                .child(pretty(noPicture(block.alt, block.src)));
     const under =
       caption &&
       copyable(`${id}-caption`, caption, fresh ? t.muted : t.dim, exactly(hears, said, caption, literal(caption)));
@@ -1480,12 +1487,19 @@ const AHEAD = 0.5,
   ENOUGH = 20,
   LATE = 30,
   GUESS = 40,
-  FEW = 8;
+  FEW = 8,
+  AGAIN_FEW = 3;
 // How soon the next draw comes while there's more to measure, how often a page at rest looks where it is, since dragging
 // the scrollbar tells a mod nothing, and how long after its last move it counts as at rest.
 const SOON = 16,
   LOOK = 60,
   RESTS = 150;
+// How long the page itself is left alone while a view of its own measures the rest (`apart`): its scroll bar and what's kept in place
+// catch up this often. And how often a part that's cut off by itself is tried, before it's taken to be as tall as a guess until it shows.
+// That view draws little else, so a step of it stops at `APART_ENOUGH` ms: a full PC can add 30 to any draw, and at 20 many went over.
+const CATCH_UP = 700,
+  APART_ENOUGH = 8,
+  TRIES = 3;
 const SENT = 3; // A scroll lands a frame or two after it's asked for, so the last few places count.
 
 // A Map that counts its changes, so what's worked out from it is worked out again only after one.
@@ -1528,6 +1542,12 @@ export class Pieces {
     this.bottom = null;
     this.strayed = null;
     this.waits = null; // Whether to hold off for now, from who made it.
+    // Has the view that measures draw (unseen.js), from who made that. With none, the page measures in its own draw, and everything on
+    // screen is drawn again at each step of it.
+    this.apart = null;
+    this.trying = null; // What it's drawing there now, which is still here afterwards only if Herdr cut that off.
+    this.few = Infinity;
+    this.tries = new Map();
   }
 
   // What to draw. `rows` is the page in order: `{ i, el }` for a piece, with what `make(i)` gave, and `{ from, to }` for a
@@ -1549,12 +1569,17 @@ export class Pieces {
       this.of = of;
       this.y = null;
       this.sent = [];
+      this.trying = null; // By their number, so they say nothing of another page's.
+      this.tries.clear();
     }
     this.bottom = bottom;
     const tops = now(),
       all = tops.length - 1,
       made = new Map(),
-      [y] = views;
+      [y] = views,
+      // One that Herdr cut off is tried again with less in it, or a computer that's as busy as before would only cut it off again.
+      few = motion.missed ? AGAIN_FEW : FEW,
+      enough = motion.missed ? this.enough / 2 : this.enough;
     const take = (i) => {
       if (i >= 0 && i < all && !made.has(i)) made.set(i, make(i));
     };
@@ -1577,8 +1602,7 @@ export class Pieces {
         at = tops[i];
       for (; i < all && at < bottom; i++)
         if (!before(i)) {
-          if (!known(i) && tops[i + 1] === tops[i] && !made.has(i) && guessed++ >= FEW && motion.spent >= this.enough)
-            break;
+          if (!known(i) && tops[i + 1] === tops[i] && !made.has(i) && guessed++ >= few && motion.spent >= enough) break;
           if (later && known(i) && !made.has(i) && motion.spent >= LATE) break;
           // The other pictures in a group are zero-height pieces, sometimes dozens of them.
           if (!covered || tops[i + 1] !== tops[i] || !known(i)) take(i);
@@ -1592,7 +1616,7 @@ export class Pieces {
     for (const view of views.slice(1)) fill(view, view + tall, true);
     keep.forEach(take);
     // Then outward from the screen, the nearest first. One above it with no height yet would push the rest down.
-    for (const room = tall * this.ahead; !covered && (this.ahead === Infinity || motion.spent < this.enough);) {
+    for (const room = tall * this.ahead; !covered && (this.ahead === Infinity || motion.spent < enough);) {
       const below = to < all ? end - y - tall : Infinity,
         above = from > 0 && known(from - 1) ? y - tops[from] : Infinity;
       if (!(Math.min(below, above) < room)) break; // Written so that a size Herdr hasn't said yet ends it too.
@@ -1604,24 +1628,24 @@ export class Pieces {
     }
     const unseen = [];
     const full = to >= all || end >= y + tall; // What the screen has no time for isn't drawn out of sight either.
-    if (!covered && rest && full && this.rests()) {
-      let few = FEW;
+    // What's just above comes first, so scrolling up finds it there, and then what's below.
+    const near = aim.length ? Math.max(...aim) : from;
+    if (!covered && rest && full && !this.apart && this.rests()) {
+      let least = few;
       const measure = (i) => {
         if (known(i) || made.has(i)) return true;
         // A few come even in a draw that has taken enough, or a long doc is never done. Past LATE only one does: eight pictures more on a
         // busy computer went over Herdr's 50ms, and then the next draw did the same (2026-12-26).
         if (
           unseen.length >= this.most ||
-          (motion.spent >= this.enough && few <= 0) ||
+          (motion.spent >= enough && least <= 0) ||
           (unseen.length && motion.spent >= LATE)
         )
           return false;
-        few--;
+        least--;
         unseen.push(make(i, true));
         return true;
       };
-      // What's just above comes first, so scrolling up finds it there, and then what's below.
-      const near = aim.length ? Math.max(...aim) : from;
       partOf("a page", "its parts out of sight, to measure them", () => {
         let i = near,
           up = near - 1;
@@ -1629,7 +1653,22 @@ export class Pieces {
         if (up < 0) while (i < all && measure(i)) i++;
       });
     }
-    this.span = { from, to, all, tall, y, now, rest };
+    this.span = {
+      from,
+      to,
+      all,
+      tall,
+      y,
+      now,
+      rest,
+      known,
+      made,
+      full,
+      up: near - 1,
+      down: near,
+      news: 0,
+      at: Date.now(),
+    };
     this.where = where;
     this.look(cx);
     const rows = [];
@@ -1646,6 +1685,49 @@ export class Pieces {
     return { rows, unseen };
   }
 
+  // What the view that measures draws, a few parts at a time: `make(i)` gives each, and `skip(i)` hears of one that Herdr cut off each time it was
+  // tried alone. It goes on from where the last of these stopped, so one that's cut off costs only its own few.
+  measure(motion, make, skip) {
+    const { span, trying } = this;
+    this.trying = null;
+    if (trying) {
+      this.few = Math.max(1, trying.length >> 1);
+      if (trying.length === 1) this.tries.set(trying[0], (this.tries.get(trying[0]) ?? 0) + 1);
+    }
+    if (!this.left()) return [];
+    const { all, known, made } = span,
+      els = [],
+      tried = (this.trying = []);
+    // Whether it's dealt with, or null once there's no time for it.
+    const one = (i) => {
+      if (known(i) || made.has(i)) return true;
+      if (els.length && (els.length >= this.few || motion.spent >= Math.min(this.enough, APART_ENOUGH))) return null;
+      span.news++;
+      if (this.tries.get(i) >= TRIES) {
+        this.tries.delete(i);
+        skip(i);
+        return true;
+      }
+      tried.push(i);
+      els.push(make(i));
+      return true;
+    };
+    partOf("a page", "its parts out of sight, to measure them", () => {
+      while (span.up >= 0 && one(span.up)) span.up--;
+      if (span.up < 0) while (span.down < all && one(span.down)) span.down++;
+    });
+    this.trying = null;
+    for (const i of tried) this.tries.delete(i);
+    this.few = Math.min(Infinity, this.few * 2);
+    return els;
+  }
+  // Whether that view has anything to draw now.
+  left() {
+    const { span } = this;
+    return Boolean(
+      span?.rest && span.full && (span.up >= 0 || span.down < span.all) && this.rests() && this.where?.() != null,
+    );
+  }
   // A page that scrolls itself says where to in `goes`, so that isn't taken for the person scrolling: it would put off the
   // measuring that moved it. Anything else is them, which `strayed` hears, as a drag of the scrollbar says nothing itself.
   goes(top) {
@@ -1661,7 +1743,7 @@ export class Pieces {
     if (ends || this.sent.some((top) => Math.abs(top - y) < 2)) return;
     this.movedAt = Date.now();
     this.sent = [];
-    this.strayed?.();
+    this.strayed?.(y - from);
   }
   moving() {
     const since = Date.now() - this.movedAt;
@@ -1693,7 +1775,10 @@ export class Pieces {
       }
       this.moves(y);
       if (this.near(y)) cx.notify();
-      else this.look(cx);
+      else {
+        if (this.apart && this.left()) this.apart(cx);
+        this.look(cx);
+      }
     });
   }
   // Whether the page at `y` needs what was left out. It asks while there's still some of what was drawn ahead of it.
@@ -1704,8 +1789,15 @@ export class Pieces {
       tops = now(),
       shows = (room) => (from > 0 && tops[from] > y - room) || (to < all && tops[to] < y + tall + room);
     return (
-      shows(0) || (Math.abs(y - this.span.y) > tall / 8 && shows((tall * this.ahead) / 2)) || (rest && this.rests())
+      shows(0) ||
+      (Math.abs(y - this.span.y) > tall / 8 && shows((tall * this.ahead) / 2)) ||
+      (rest && this.rests() && (this.apart ? this.learned() : true))
     );
+  }
+  // Whether enough came from the view that measures for the page to be drawn with it. Without anything new it never is.
+  learned() {
+    const { full, news, up, down, all, at } = this.span;
+    return !full || (news > 0 && ((up < 0 && down >= all) || Date.now() - at >= CATCH_UP));
   }
 }
 
