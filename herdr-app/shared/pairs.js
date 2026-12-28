@@ -11,7 +11,7 @@ import { showPair } from "./ask-picture.js";
 import { forTheme } from "./doc-images.js";
 import { Presses } from "./edges.js";
 import { textPx } from "./lines.js";
-import { LINE_TALL, TEXT, lookOf, raised, shortCorner } from "./look.js";
+import { LINE_TALL, TEXT, lookOf, nested, raised, shortCorner } from "./look.js";
 import { literal, resolvePath } from "./markdown.js";
 import { captionOf, copyable, imageBox, pictureBlock, within } from "./page.js";
 import { isStill, loadedIn } from "./motion.js";
@@ -96,21 +96,42 @@ export const pairName = (t, key, name, side, room) =>
     .child(name);
 
 // In the enlarged view these dimensions are only the part of the picture still on screen.
-export function divider(key, x, wide, high, dragged, down, moves = (el, _side) => el) {
-  const left = Math.round(handleAt(x, wide)) - HANDLE / 2;
+export function divider(key, x, wide, high, dragged, down, moves = (el, _side) => el, corner = 0) {
+  const left = Math.round(handleAt(x, wide)) - HANDLE / 2,
+    lineLeft = x - LINE / 2 - 1;
+  // Herdr clips to a rectangle. Keep each rounded fill in place behind its moving strip.
+  const strip = (el, name, color, offset) =>
+    corner
+      ? el
+          .overflow_hidden()
+          .child(
+            moves(
+              div()
+                .id(`pair-line-${key}-${name}`)
+                .absolute()
+                .top(0)
+                .left(-offset)
+                .w(wide)
+                .h(high)
+                .rounded(corner)
+                .bg(color),
+              "left",
+            ),
+          )
+      : el.bg(color);
   return [
     moves(
       div()
         .id(`pair-line-${key}`)
         .absolute()
         .top(0)
-        .left(x - LINE / 2 - 1)
+        .left(lineLeft)
         .w(LINE + 2)
         .h(high)
-        .bg(SHADE)
+        .map((el) => strip(el, "shade", SHADE, lineLeft))
         .opacity(x > 0 && x < wide ? 1 : 0),
       "left",
-    ).child(div().absolute().top(0).left(1).w(LINE).h(high).bg(PALE)),
+    ).child(strip(div().absolute().top(0).left(1).w(LINE).h(high), "pale", PALE, lineLeft + 1)),
     moves(
       h_flex()
         .id(`pair-handle-${key}`)
@@ -217,25 +238,24 @@ export class Pairs {
     const more = () => (this.share(group) > 0.5 ? before : after),
       rests = () => this.onPage(() => rest(more()));
     // Of the after, only the comments right of the line: one under the before would take a press that nobody sees it for.
-    const layer = (t, i, from = 0) =>
-      pinned(
+    const layer = (t, i, from = 0) => {
+      const corner = nested(lookOf(t).corner, 1);
+      return pinned(
         t,
         div()
           .absolute()
           .top(0)
           .w(wide)
           .h(high)
-          .child(
-            image(picture(i).path)
-              .w(wide)
-              .h(high)
-              .rounded(lookOf(t).corner - 1),
-          ),
+          // Under a see-through Before, so the After doesn't show through its pixels.
+          .when(i === before, (e) => e.rounded(corner).bg(t.background))
+          .child(image(picture(i).path).w(wide).h(high).rounded(corner)),
         i,
         wide,
         high,
         from,
       );
+    };
     const draw = (t) => {
       const share = this.share(group),
         x = Math.round(share * wide),
@@ -275,16 +295,13 @@ export class Pairs {
             .child(pairName(t, key, group.sides[1], 1, wide - x)),
         )
         .child(
-          moves(
-            div().id(`pair-before-${key}`).absolute().top(0).left(0).h(high).w(x).overflow_hidden().bg(t.background), // Under one that's see-through, or the after would show in it.
-            "width",
-          ).child(
+          moves(div().id(`pair-before-${key}`).absolute().top(0).left(0).h(high).w(x).overflow_hidden(), "width").child(
             layer(t, before)
               .left(0)
               .child(pairName(t, key, group.sides[0], 0, x)),
           ),
         )
-        .children(divider(key, x, wide, high, dragged, down, moves));
+        .children(divider(key, x, wide, high, dragged, down, moves, nested(lookOf(t).corner, 1)));
       return framed(t, stage, corner, {
         wide,
         high,
