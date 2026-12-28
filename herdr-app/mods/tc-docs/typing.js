@@ -6,8 +6,8 @@ import { closeOverlay, focused, hc, props, run } from "herdr";
 import { COPIED, NAME_MAX, find, left, typed } from "./shared/type-into.js";
 import { iconButton, solidButton } from "./shared/buttons.js";
 import { boxOf } from "./shared/deliver.js";
-import { tipRoom } from "./shared/tip.js";
-import { named, programAt } from "./shared/session-line.js";
+import { tipOn, tipRoom } from "./shared/tip.js";
+import { named, namedPx, programAt } from "./shared/session-line.js";
 import { called } from "./shared/hq.js";
 import { FLOAT_PAD, TEXT, WORDS_TALL, lookOf, textStyle } from "./shared/look.js";
 export { typeInto } from "./shared/type-into.js";
@@ -87,7 +87,9 @@ export class SendBar {
   }
 
   render(t) {
-    const { box, rim } = lookOf(t);
+    const { box, rim } = lookOf(t),
+      name = called(this.to.name, this.to.address),
+      who = [{ name, app: programAt(this.to.address) }];
     return h_flex()
       .id("send-bar")
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()) // Or a press anywhere on it would drag it.
@@ -111,13 +113,11 @@ export class SendBar {
           .child(this.failed ? "Couldn't press Enter in" : typed(this.said))
           .child(
             h_flex()
+              .id("send-recipient")
               .max_w(NAME_MAX)
               .text_color(t.foreground)
-              .children(
-                named(t, called(this.to.name, this.to.address), [
-                  { name: called(this.to.name, this.to.address), app: programAt(this.to.address) },
-                ]),
-              ),
+              .map(tipOn(t, "send-recipient", name, { cut: TEXT, px: namedPx(name, who) }))
+              .children(named(t, name, who)),
           )
           .when(Boolean(this.copied), (e) => e.child(COPIED)),
       )

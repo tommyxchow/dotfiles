@@ -403,11 +403,12 @@ refused 1 "in /x/other already has the name" "a name only Claude Code knows" ren
 touch "$tmp/claude.down"
 refused 1 "Claude Code didn't answer" "no list of sessions" new "$tmp/brief.md" high g
 rm "$tmp/claude.down"
-refused 1 "at most 16" "a name past the sidebar's width" a-name-that-is-long "$tmp/brief.md" high g
+longest=faster-home-keyboard-presses
+refused 1 "at most 28" "a 29-character name" "${longest}x" "$tmp/brief.md" high g
 refused 1 "lowercase slug" "a name with a path in it" ../new "$tmp/brief.md" high g
 refused 1 "close isn't saved" "a throwaway session's name" test-trim "$tmp/brief.md" high g
 refused 1 "no effort" "an effort that isn't one" new "$tmp/brief.md" fast g
-refused 1 "empty or can't be read" "no brief" new "$tmp/none.md" high g
+refused 1 "empty or can't be read" "no brief with a valid 28-character name" "$longest" "$tmp/none.md" high g
 refused 1 "couldn't make the worktree" "a start point that isn't there" --from nowhere new "$tmp/brief.md" high g
 mkdir -p "$worktrees/me-new/node_modules"
 refused 1 "holds files" "a leftover folder" new "$tmp/brief.md" high g

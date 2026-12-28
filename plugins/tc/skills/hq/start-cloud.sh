@@ -45,7 +45,7 @@ case "$cloud" in claude | another) ;; *) exit 1 ;; esac
 # Claude's cloud needs GitHub and an environment set up on each account, and only the main one has them (docs/accounts.md).
 [ "$cloud" = another ] || [ -z "$CLAUDE_CONFIG_DIR" ] || stop "Claude's cloud is only set up on the main account, and this session is on another, so do this task here"
 name=$1 brief=$2 goal=$3
-printf '%s' "$name" | grep -qE '^[a-z0-9][a-z0-9-]{0,15}$' || stop "\"$name\" has to be a lowercase slug of at most 16 characters"
+printf '%s' "$name" | grep -qE '^[a-z0-9][a-z0-9-]{0,27}$' || stop "\"$name\" has to be a lowercase slug of at most 28 characters"
 [ -n "$goal" ] || stop "the goal is empty"
 message=$(cat "$brief" 2>/dev/null) && [ -n "$message" ] || stop "the brief $brief is empty or can't be read"
 repo=$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null) || stop "that isn't in a git repo"

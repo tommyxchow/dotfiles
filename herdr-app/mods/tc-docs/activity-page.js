@@ -152,7 +152,7 @@ const HEAD_UNDER = 20, // From what stands over a day to the day.
 const PAD = 12,
   ROW_PAD = 6,
   GAP = 12,
-  NAME_MAX = 220; // About 34 letters, far over the names HQ gives, since no column is as wide as the longest.
+  NAME_MAX = 220; // About 34 letters, since no column is as wide as the longest.
 const TIME = figuresPx("12:59pm", TEXT);
 
 // A row is an entry of the log or a story of a few, and only a story has decisions.
@@ -1777,12 +1777,13 @@ export class ActivityPage {
             .id(`${id}-by`)
             .max_w(nameMax)
             .truncate()
-            .text_ellipsis_middle()
-            .when(Boolean(hidden) || textPx(name, TEXT) > nameMax, (el) =>
-              el.map(tipOn(t, `${id}-by`, hidden ? { title: name, under: hidden } : name, { within: id })),
+            .map(
+              hidden
+                ? tipOn(t, `${id}-by`, { title: name, under: hidden }, { within: id })
+                : tipOn(t, `${id}-by`, name, { within: id, cut: TEXT }),
             )
             .child(marks?.line(name, nameMax) ?? name),
-        ); // Cut in the middle, since names from one job start alike.
+        );
     const moment = momentTip(entry.at); // One with no session has no name to say its project on.
     const time = () =>
       small(figures(clock(entry.at), TEXT))

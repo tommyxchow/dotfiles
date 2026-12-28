@@ -12,8 +12,9 @@ import { closeTab } from "./shared/close-tab.js";
 import { cutName, liveTerminals, picture, tabFace, tabMark } from "./shared/tab.js";
 import { pastes } from "./shared/paste.js";
 import { barRoom, scrollBar } from "./shared/scroll-bar.js";
+import { tipOn, tipRoom } from "./shared/tip.js";
 
-// Wide enough for the longest name a task gets, since this is where one the row had to cut is read whole.
+// The current tab shares this width with its label and state.
 export const HIDDEN_WIDTH = 300;
 const MOST = 14; // Rows before it scrolls. Half of the next one shows, which says there's more.
 export const hiddenHeight = (count) => 2 * (FLOAT_PAD + 1) + ROW * (count > MOST ? MOST + 0.5 : count);
@@ -72,6 +73,7 @@ export class HiddenTabs {
     return shaded(
       v_flex()
         .id("hidden-tabs")
+        .map(tipRoom(t, "hidden-tabs", FLOAT_PAD))
         .track_focus(this.focus)
         .w_full()
         .min_h(0)
@@ -135,7 +137,12 @@ export class HiddenTabs {
                               .flex_none()
                               .children([picture(face, t.foreground)].filter(Boolean)),
                           )
-                          .child(cutName(div().flex_1().min_w(0), face).child(face.name))
+                          .child(
+                            cutName(div().flex_1().min_w(0), face)
+                              .id(`${id}-name`)
+                              .map(tipOn(t, `${id}-name`, face.name, { cut: TEXT }))
+                              .child(face.name),
+                          )
                           // In words, as a check here is finished work.
                           .when(tab.active, (el) =>
                             el.child(div().flex_none().text_color(lookOf(t).faint).child("Current")),

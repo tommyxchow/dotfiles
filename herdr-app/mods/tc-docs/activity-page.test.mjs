@@ -1491,6 +1491,9 @@ test("on a tight page a long name leaves the time its room", async () => {
   page.docs.showPage("activity", page.cx);
   const most = style(page.at("entry-a-by"), "max_w");
   assert.ok(most > 60 && most <= 340 - 2 * 24 - 26 - 60, String(most));
+  assert.equal(style(page.at("entry-a-by"), "text_ellipsis_middle"), undefined);
+  page.at("entry-a-lit").handlers.on_hover(true, page.cx);
+  assert.ok(page.at("entry-a-by").tipLayer);
 });
 
 test("a row whose name changes is measured again", async () => {

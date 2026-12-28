@@ -62,8 +62,7 @@ export const spoken = (says) =>
 
 // A session's name in plain words, for people: "calm-antivirus" reads "Calm antivirus". Only one in small letters with dashes is a name
 // for commands; anything someone wrote as words, a ticket's number and a terminal's address stay as they are. The name itself is still what's sent, searched
-// and matched, so this is only ever for showing it. WRITTEN are the words with capitals of their own, without any that's an ordinary word too,
-// like windows or node.
+// and matched, so this is only ever for showing it.
 const WRITTEN = new Map(
   `AI API CI CLI CPU CSS CSV DB DNS FAQ FPS GPU HDR HQ HTML HTTP HTTPS ID IDE JS JSON MCP PC PCs PDF PR PRs RAM SDK SEO SQL SSD SSH
   SVG TS UAT UI URL USB UX VPN VRAM WSL
@@ -77,8 +76,24 @@ const FOR_COMMANDS = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/,
   NO_WORDS = /^(?:[a-z]\d+$|[a-z]{2,}-\d{2,}(?:-|$))/;
 export function plainly(name) {
   if (!name || !FOR_COMMANDS.test(name) || NO_WORDS.test(name)) return name;
-  const words = name.split("-").map((word) => WRITTEN.get(word) ?? word);
-  return [WRITTEN.has(name.split("-")[0]) ? words[0] : capital(words[0]), ...words.slice(1)].join(" ");
+  // A page has presses and tabs, but a home folder and saved docs are ordinary words.
+  return name
+    .split("-")
+    .map((word, i, words) => {
+      const before = words[i - 1],
+        after = words[i + 1];
+      if (word === "san" && after === "francisco") return "San";
+      if (word === "francisco" && before === "san") return "Francisco";
+      if (word === "windows" && (["on", "for", "from"].includes(before) || after === "ci")) return "Windows";
+      if (
+        (word === "home" || word === "docs") &&
+        (["on", "in", "to"].includes(before) ||
+          ["page", "tab", "button", "presses", "keyboard", "sidebar", "cards", "layout"].includes(after))
+      )
+        return capital(word);
+      return writtenAs(word) ?? (i ? word : capital(word));
+    })
+    .join(" ");
 }
 
 // What a session is called: its own name, else HQ's for it, else what its title says it does.

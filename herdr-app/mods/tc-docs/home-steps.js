@@ -1,5 +1,5 @@
 // The agents by how far each has got: a table with a row each, the five steps across it, and how it stands now. Under it,
-// and under the cards on Home and on Agents, the work no agent here has, as the sidebar lists it. A session's name is cut in the middle, since those of one job start alike.
+// and under the cards on Home and on Agents, the work no agent here has, as the sidebar lists it.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -134,7 +134,6 @@ function line(t, row, columns, table, room, clicks) {
                     .h(20)
                     .line_height(LEAD_TALL)
                     .truncate()
-                    .when(Boolean(row.app), (e) => e.text_ellipsis_middle())
                     .text_size(LEAD)
                     .map((e) => taskWords(t, e, { needs: isLoud(row) }))
                     .child(lead),

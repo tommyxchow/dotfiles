@@ -210,7 +210,6 @@ export const markPx = (face) => (both(face) ? ICON - 4 + BESIDE + figuresPx(face
 // Its picture: its session's animal, its program's own icon, or one of ours in the color of the words beside it.
 export const picture = (face, ink) => (hasMark(face) ? programMark(face, ICON, ink) : null);
 
-// Where its name is cut when it's too long. Sessions on one task start alike, so theirs keeps both ends, as one word does. Any other, like a
-// doc's title, is a phrase, which reads on from its start and loses its end.
+// A task reads from the start. A single file or folder name keeps both ends.
 export const cutName = (el, { name, isTask }) =>
-  el.truncate().when(isTask || !/\s/.test(name), (e) => e.text_ellipsis_middle());
+  el.truncate().when(!isTask && !/\s/.test(name), (e) => e.text_ellipsis_middle());

@@ -144,10 +144,14 @@ test("two agents in one tab: it's named after the first and marked for the one t
   assert.equal(heard(two), "HQ, shop, Invoices · Needs you");
 });
 
-test("a long name of a session's keeps both ends, and a doc's title or one you gave keeps its start", () => {
-  const live = [{ address: "k1", name: "customer-emails-export" }],
+test("a session name keeps its start and its tooltip tells two similar names apart", () => {
+  const live = [{ address: "k1", name: "faster-home-keyboard-presses" }],
     middle = (its) => Boolean(style(cutName(div(), its), "text_ellipsis_middle"));
-  assert.equal(middle(face([pane()], { live })), true);
+  for (const end of ["presses", "repeats"]) {
+    const tab = face([pane()], { live: [{ address: "k1", name: `faster-home-keyboard-${end}` }] });
+    assert.equal(middle(tab), false);
+    assert.ok(heard(tab).includes(`Faster Home keyboard ${end}`));
+  }
   assert.equal(middle(face([pane()], { live, tab: { named: true, name: "The spring release" } })), false);
 });
 

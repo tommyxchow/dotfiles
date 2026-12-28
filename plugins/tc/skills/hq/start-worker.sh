@@ -204,8 +204,8 @@ fi
 [ $# = 4 ] || usage
 name=$1 brief=$2 effort=$3 goal=$4
 
-# The sidebar shows 16 characters of a name.
-printf '%s' "$name" | grep -qE '^[a-z0-9][a-z0-9-]{0,15}$' || stop "\"$name\" has to be a lowercase slug of at most 16 characters"
+# Leave room for a fourth word when it helps.
+printf '%s' "$name" | grep -qE '^[a-z0-9][a-z0-9-]{0,27}$' || stop "\"$name\" has to be a lowercase slug of at most 28 characters"
 # save-close.sh skips these, so the worker's close would be lost.
 case "$name" in test-*) stop "a name that starts with test- is for a throwaway session, whose close isn't saved; lead with what it changes" ;; esac
 case "$effort" in low | medium | high | xhigh | max) ;; *) stop "there is no effort \"$effort\"" ;; esac

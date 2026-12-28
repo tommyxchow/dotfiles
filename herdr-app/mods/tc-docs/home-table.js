@@ -183,7 +183,6 @@ const CELLS = {
                   .min_w(0)
                   .line_height(LEAD_TALL)
                   .truncate()
-                  .when(Boolean(row.app), (el) => el.text_ellipsis_middle())
                   .text_size(LEAD)
                   .map((el) => taskWords(t, el, { needs: isLoud(row) }))
                   .map(tipOn(t, `name-${row.id}`, cut(lead, LEAD, room) && lead))

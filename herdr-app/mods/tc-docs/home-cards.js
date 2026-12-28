@@ -300,24 +300,20 @@ function card(
                 .children(
                   [
                     task &&
-                      taskWords(t, div().min_w(0).truncate(), { under: true, needs: needs && !inFolder })
-                        .when(!task.includes("…"), (e) => e.text_ellipsis_middle())
-                        .child(task),
+                      taskWords(t, div().min_w(0).truncate(), { under: true, needs: needs && !inFolder }).child(task),
                     who &&
                       whoWords(
                         t,
                         div()
                           .min_w(0)
                           .max_w(width / 2)
-                          .truncate()
-                          .text_ellipsis_middle(),
+                          .truncate(),
                       ).child(who),
                   ].filter(Boolean),
                 )
             : titled(t, title, needs && isNamed)
                 .flex_1()
-                .min_w(0)
-                .text_ellipsis_middle(),
+                .min_w(0),
         )
         // The step it stands on has its mark, and one agent has one ring.
         .children([steps ? null : stateMark(t, state)].filter(Boolean))

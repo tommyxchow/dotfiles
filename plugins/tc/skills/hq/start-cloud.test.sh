@@ -107,7 +107,9 @@ refused() { # <what> <pattern> <words...>
   [ "$code" != 0 ] && [ ! -f "$tmp/added" ] && grep -q "$pattern" <<<"$out" || fail "$what, got $code: $out"
 }
 refused "a name that's no slug" "lowercase slug" "My list" "$tmp/brief" Goal; nothing_ran "a bad name"
-refused "a brief that isn't there" "empty or can't be read" lists "$tmp/none" Goal; nothing_ran "no brief"
+longest=faster-home-keyboard-presses
+refused "a 29-character name" "at most 28" "${longest}x" "$tmp/brief" Goal; nothing_ran "a long name"
+refused "a brief that isn't there with a valid 28-character name" "empty or can't be read" "$longest" "$tmp/none" Goal; nothing_ran "no brief"
 refused "a branch that can't be one" "can't be a branch" --branch "a b" lists "$tmp/brief" Goal; nothing_ran "a bad branch"
 : >"$tmp/gh.out"
 refused "nobody signed in to GitHub" "name the branch" lists "$tmp/brief" Goal; nothing_ran "no user"

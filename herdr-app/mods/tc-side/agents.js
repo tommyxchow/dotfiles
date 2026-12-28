@@ -6,7 +6,7 @@
 //   through, and the one it's at has the mark of how it stands, one of the six the whole setup uses (shared/work-states.js), in
 //   place of Herdr's dot, bang and words: it turns while it works, and so a row has one ring and no word beside it. With no steps known
 //   that mark is alone at the same right end (rowEnd in shared/steps-view.js), so steps that turn up move no mark, and the name has the room.
-//   On hover the pin comes in beside it, in a slot kept for it, so the name doesn't move. Pointing at the marks says them in words. Resting on a row opens its card
+//   On hover the pin comes in beside it, taking room from the end of a long name. Pointing at the marks says them in words. Resting on a row opens its card
 //   (shared/agent-card.js), which has the rest: the task, its steps by name, which one it's at and since when (step-times.js), who has it, its
 //   last words, how long and how full (Herdr prints the age, and has a tooltip).
 // - The line under the name says what the agent reports it's doing, or last did, orange when its work went wrong;
@@ -293,7 +293,7 @@ const SHIPPED_FROM_PX = 184;
 const SHIPPED = "hq-shipped",
   PRESS_X = 4,
   PRESS_Y = 4;
-// The pin's room at the end of a name, kept while there's none: its icon and 2px around it.
+// The pin at the end of a name: its icon and 2px around it.
 const PIN_PX = ICON + 4;
 // The arrow that folds an agent's helpers, with how many there are.
 const FOLD_PX = 40;
@@ -1393,7 +1393,7 @@ export class AgentList {
       steps: this.endOf(k, a.status).steps,
     });
     const helperStatus = members.reduce((top, kid) => (urgency(kid.status) > urgency(top) ? kid.status : top), null);
-    const hovered = this.hovered === a.address;
+    const showPin = a.pinned || t.motion.has?.(`agent-${a.address}`);
     const status = this.status(t, k, a.status, {
       room,
       machine: far ? null : machine,
@@ -1508,7 +1508,17 @@ export class AgentList {
           )
           // The fold sits beside the name, so the free width comes after it.
           .when(members.length > 0, (el) => el.child(div().flex_1()))
-          .when(!lead, (el) => el.child(h_flex().id(`pin-slot-${a.address}`).w(PIN_PX).flex_none().child(pin())))
+          // Keep the keyboard stop in place. Only a visible pin needs room between the name and the steps.
+          .when(!lead, (el) =>
+            el.child(
+              h_flex()
+                .id(`pin-slot-${a.address}`)
+                .w(PIN_PX)
+                .when(!showPin, (slot) => slot.ml(-PIN_PX - GAP))
+                .flex_none()
+                .child(pin()),
+            ),
+          )
           .child(this.stands(t, k, a.status, { ring: t === list })),
       )
       // One with nothing to say for a moment keeps the line, so what's under it stays where it is.

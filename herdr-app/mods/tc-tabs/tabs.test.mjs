@@ -685,6 +685,16 @@ async function tabList(names, active) {
   return { cx, draw, key: (key, tree = draw()) => find(tree, "hidden-tabs").handlers.on_key_down({ key }, cx) };
 }
 
+test("a name cut beside Current in the tab list has its full text on hover", async () => {
+  const name = "faster-home-keyboard-presses";
+  const { HiddenTabs } = await loadMod("tc-tabs/hidden.js"),
+    { Motion } = await import("../../shared/motion.js"),
+    { cx } = await open({ names: [name], active: name }),
+    list = new HiddenTabs([name], { focus_handle }),
+    row = find(list.render(new Motion().on(theme(), cx)), `hidden-tab-${name}`);
+  assert.ok(find(row, `hidden-tab-${name}-name`)?.tipLayer);
+});
+
 test("Enter in the tab list follows the highlighted tab when an earlier one closes", async () => {
   const names = Array.from({ length: 18 }, (_, i) => `order-${i}`),
     { cx, draw, key } = await tabList(names, names[14]);

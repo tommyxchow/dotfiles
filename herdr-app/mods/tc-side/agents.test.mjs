@@ -1533,8 +1533,14 @@ test("pointing at the folded counts opens the whole list, and a click there goes
     },
     pinShows = () => style(find(list(), "pin-t2-spot"), "opacity") === 1;
   assert.ok(!pinShows());
+  const pinSpace = () => {
+    const slot = find(list(), "pin-slot-t2");
+    return style(slot, "w") + (style(slot, "ml") ?? 0);
+  };
+  assert.ok(pinSpace() < 0, "an invisible pin gives its width and the extra gap back to the name");
   on(list(), true);
   assert.ok(pinShows());
+  assert.ok(pinSpace() > 0, "the name stops before the visible pin");
   find(list(), "agent-t2").handlers.on_click({}, cx);
   assert.deepEqual(host.ran.at(-1)[0], "pane.focus");
   assert.equal(list(), null);

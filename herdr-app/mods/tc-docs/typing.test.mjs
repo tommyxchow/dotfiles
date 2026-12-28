@@ -220,6 +220,16 @@ const press = async (page) => {
   await new Promise(setImmediate);
 };
 
+test("the send bar gives the whole recipient when a wide name is cut", async () => {
+  const page = await bar();
+  page.send.to = { ...NAV, name: "w".repeat(28) };
+  const { Motion } = await import("../../shared/motion.js");
+  const motion = new Motion();
+  const drawn = page.send.render(dress(motion.on(theme(), page.cx)));
+  assert.ok(find(drawn, "send-recipient").tipLayer);
+  assert.match(text(drawn), /Ww{27}.*Send/);
+});
+
 test("Send presses Enter and marks the doc done, but not for the second half of a double click", async () => {
   const page = await bar();
   try {
