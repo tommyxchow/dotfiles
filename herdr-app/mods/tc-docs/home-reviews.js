@@ -3,14 +3,14 @@
 // isn't there.
 
 import { div } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
 import { hung, textButton } from "./shared/buttons.js";
 import { LEAD_TALL, ROW, textStyle } from "./shared/look.js";
 import { REVIEWS, reviewCard, waitSays } from "./shared/review-card.js";
 import { pullMark } from "./shared/titles.js";
 import { heading, icon, pressable, rows, section } from "./home-parts.js";
 import { isOut, outArrow } from "./shared/outward.js";
-import { LEAD } from "./home-style.js";
+import { ASK_MARK, ASK_WORDS, LEAD } from "./home-style.js";
 
 // Whether they all show, kept on this computer.
 const ALL = "reviews.all";
@@ -30,7 +30,7 @@ function drawn(t, { list, at, cards, clicks }) {
       t,
       pressable(t, review.id, h_flex(), (cx) => clicks.press(review, cx))
         .h(ROW)
-        .gap(8)
+        .gap(ASK_WORDS - ASK_MARK)
         .items_center()
         .child(icon(pullMark(review), t.muted))
         // The name is larger than the words after it, so they share a baseline. The waits are compared, so they end on one line.
@@ -64,7 +64,8 @@ function drawn(t, { list, at, cards, clicks }) {
   return section(
     REVIEWS.id,
     heading(t, REVIEWS.id, REVIEWS.name, list.length, null, REVIEWS.says),
-    rows((ROW - 20) / 2, ...shown.map(row)),
+    // Their marks stand in the margin, as those of your requests do, so the words start under the heading.
+    rows((ROW - 20) / 2, ...shown.map((review) => v_flex().ml(-ASK_WORDS).child(row(review)))),
   ).when(over, (e) =>
     e.child(
       h_flex().child(

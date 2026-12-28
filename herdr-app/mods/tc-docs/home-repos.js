@@ -13,7 +13,6 @@ import { ICON, TEXT, lookOf, textStyle } from "./shared/look.js";
 import { lightsWords } from "./shared/motion.js";
 import { OUT_PX, isOut, isWeb, openOut, outArrow } from "./shared/outward.js";
 import { programMark } from "./shared/program-mark.js";
-import { at as faded } from "./shared/shapes.js";
 import { isMany, laneOf, lanes, isHere, lanesWith, only, projectIn, showOnly, spaceOf } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
 import { STARTS } from "./shared/today-front.js";
@@ -22,7 +21,7 @@ import { stateMark } from "./shared/work-states.js";
 import { cloudAgents, homeOf, opensIt } from "./home-cloud.js";
 import { shadesOf, weeksOf } from "./home-grid.js";
 import { LINE, LINE_PAD, goTo, heading, line, rows, section } from "./home-parts.js";
-import { SMALL, dayFill } from "./home-style.js";
+import { dayFill } from "./home-style.js";
 
 const DAYS = 7,
   GAP = 14,
@@ -173,7 +172,7 @@ const EACH = ICON + BESIDE, // An animal, with the room before it.
 const nameLeast = (name) => Math.min(NAME_LEAST, Math.ceil(drawnPx(name, TEXT) * MEDIUM));
 export function fittingIn(left, { name, needs, working }) {
   const many = working.length,
-    free = left - nameLeast(name) - (needs ? badgePx(needs) + BESIDE : 0),
+    free = left - nameLeast(name) - (needs ? needsPx(needs) + BESIDE : 0),
     fits = Math.max(0, Math.floor(free / EACH));
   if (many <= fits) return many;
   let shown = fits;
@@ -213,24 +212,20 @@ function crew(t, one, left, view) {
       : []),
   ];
 }
-const BADGE = 18,
-  BADGE_X = 5,
-  badgePx = (needs) => Math.max(BADGE, figuresPx(needs, SMALL) + 2 * BADGE_X);
-const badge = (t, { name, needs }) =>
+// A red dot and how many, as the Inbox, the agents' groups and the tabs say it.
+const DOT = 8,
+  DOT_GAP = 6,
+  needsPx = (needs) => DOT + DOT_GAP + figuresPx(needs, TEXT);
+const needing = (t, { name, needs }) =>
   h_flex()
     .id(`needs-${name}`)
     .flex_none()
-    .h(BADGE)
-    .w(badgePx(needs))
-    .rounded_full()
     .items_center()
-    .justify_center()
-    .bg(faded(t.needs, 0.18))
-    .text_size(SMALL)
-    .map(textStyle.emphasis)
-    .text_color(t.needs_count)
+    .gap(DOT_GAP)
+    .text_color(t.foreground)
     .map(tipOn(t, `needs-${name}`, `${needs} ${needs === 1 ? "needs" : "need"} you`))
-    .child(figures(needs, SMALL));
+    .child(div().size(DOT).flex_none().rounded_full().bg(t.needs))
+    .child(figures(needs, TEXT));
 
 // How its last push ended and when, which a press opens. A narrow column has when in its tooltip, to leave the name some room.
 function pushOf(t, { name, push }, px, isNarrow) {
@@ -310,7 +305,7 @@ function lineOf(t, one, { at, strength, ci, left, isNarrow, view, scope }) {
             .text_color(scope && !selected ? t.muted : t.foreground)
             .child(name),
         )
-        .children(needs ? [badge(t, one)] : [])
+        .children(needs ? [needing(t, one)] : [])
         .children(crew(t, one, left, view)),
     )
     .child(week(t, one, at, strength))

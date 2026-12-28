@@ -1836,7 +1836,8 @@ test("three jobs without a terminal count on Home and have names on Agents, even
   assert.doesNotMatch(text(page.at("page-rows")), /No agents/);
   page.show("agents");
   assert.match(text(page.at("agents-stand")), /3 working in the background/);
-  assert.match(text(page.at("section-background")), /Fix totals.*Export orders.*Receipt copy/);
+  assert.match(text(page.at("section-background")), /In the background ?3.*Fix totals.*Export orders.*Receipt copy/);
+  assert.match(text(page.at("section-cloud")), /Cloud ?1/);
   assert.match(text(page.at("agents-cloud-nav")), /nav.*billing/i);
   assert.ok(
     findAll(page.at("agents-cloud-nav"), (n) => n.tipLayer?.elementId === "agents-cloud-nav-project-tip").length,
@@ -2008,6 +2009,29 @@ test("Your requests leaves out what a card asks already, and lists the ones no c
   const only = await mod({ ...shared({ ...CLEAR, carded: [1] }, work()), asked: asked.slice(0, 1) });
   assert.deepEqual(titles(only), []);
   assert.match(text(only.at("section-asked")), /No other requests/);
+});
+
+test("the marks of Went wrong, Reviews and Your requests all stand in the margin, so every list's words start under its heading", async () => {
+  const { ASK_WORDS, REACH } = await loadMod("tc-docs/home-style.js"),
+    fail = {
+      id: "failed-main",
+      at: Date.now(),
+      kind: "wrong",
+      title: "CI failed on main",
+      more: "",
+      by: "",
+      repo: "shop",
+      links: [],
+    },
+    page = await mod({ ...shared(CLEAR, { ...work(), reviews: [review(1)] }), entries: [fail] }),
+    // What a row's words start at, from the section's left edge: its own margin and padding, and its mark and the gap after it.
+    startOf = (section, id) => {
+      const row = page.at(id),
+        out = findAll(page.at(section), (el) => style(el, "ml") === -ASK_WORDS && find(el, id)).length;
+      return (out ? -ASK_WORDS : 0) + style(row, "mx") + REACH + 14 + style(row, "gap");
+    };
+  assert.equal(startOf("section-wrong", "wrong-failed-main"), 0);
+  assert.equal(startOf("section-reviews", "review-1"), 0);
 });
 
 test("a failed push is there until one passes, and anything else that went wrong for its day", async () => {
@@ -6602,6 +6626,8 @@ test("only Steps takes the wide pane, sharing it between the session, aligned st
     assert.equal(style(page.at("cell-nav-shipped"), "left"), 4 * step);
     assert.equal(text(page.at("now-nav")), "Checking changes");
   }
+  page.docs.width = 1484;
+  assert.equal(page.at("steps-wide"), null, "a few pixels of margin leave it in line with the page");
   page.docs.width = 2400;
   page.click("agents-view-table");
   assert.equal(left(), before);
@@ -6944,12 +6970,21 @@ test("a lane that's one project is that one, and the others have a line only for
   assert.deepEqual(standingOn(wants), { shown: ["Everyday"], quiet: ["Setup", "shop", "billing"] });
 });
 
+test("what needs you in a project is a red dot and a number, as in the Inbox and the agents' groups", async () => {
+  const lanes = await mod({ shared: { ...inTwo().shared, ...inLanes(null, { spaces: { dotfiles: "s9" } }) } }),
+    needs = lanes.at("needs-Everyday"),
+    t = dress(theme());
+  assert.equal(text(needs), "1");
+  assert.equal(findAll(needs, (el) => style(el, "bg") === t.needs && style(el, "size") === 8).length, 1);
+  assert.equal(style(needs, "bg"), undefined, "no chip behind it");
+});
+
 test("a line leaves the name its room, and says how many of who works there don't fit", async () => {
   const { fittingIn } = await loadMod("tc-docs/home-repos.js"),
     fits = (left, many, more = {}) =>
       fittingIn(left, { name: "shop", needs: 0, working: Array(many).fill({}), ...more });
   assert.deepEqual([fits(150, 4), fits(150, 5), fits(150, 20)], [4, 5, 4]);
-  assert.equal(fits(150, 5, { needs: 2 }), 3, "a red count takes some of it");
+  assert.equal(fits(150, 5, { needs: 2 }), 2, "a red count takes some of it");
   assert.equal(fits(100, 5, { name: "customer-email-verification-runs" }), 0);
   assert.equal(fits(20, 1), 0, "never less than none");
   // "+2" is wider than an animal, so it has its own room or it takes that from the name, which showed as "s…" (2026-12-27).
@@ -6957,7 +6992,7 @@ test("a line leaves the name its room, and says how many of who works there don'
   for (let left = 90; left <= 320; left++) {
     const shown = fits(left, 30, { needs: 5 }),
       rest = 8 + drawnPx(`+${30 - shown}`, 13);
-    if (shown) assert.ok(drawnPx("shop", 13) * 1.06 + 26 + shown * 22 + rest <= left, `the name is whole in ${left}`);
+    if (shown) assert.ok(drawnPx("shop", 13) * 1.06 + 30 + shown * 22 + rest <= left, `the name is whole in ${left}`);
   }
 });
 
