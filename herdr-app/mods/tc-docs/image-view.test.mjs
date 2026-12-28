@@ -1,10 +1,48 @@
 // What an enlarged picture is drawn as while it grows out of its place and goes back there.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, loadMod, style, theme } from "../../test/fake-host.mjs";
+import { find, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 
 const { ImageView } = await loadMod("tc-docs/image-view.js"),
   { dress } = await loadMod("../shared/look.js");
+
+test("drag the comparison by either edge of its handle even when zoomed, and pan anywhere else", () => {
+  const view = new ImageView({ path: "b", size: null, alt: "" }, () => {}),
+    cx = { notify() {}, stop_propagation() {} },
+    draw = () => view.draw(dress(theme()), { width: 1200, height: 900 }, "docs", () => {}),
+    stage = (key, x, y) =>
+      find(draw(), "zoomed").handlers[key]({ local_position: { x, y }, pressed_button: "left", click_count: 1 }, cx);
+  view.compare(
+    ["Before", "After"].map((name) => ({ name, path: name, size: { width: 300, height: 200 } })),
+    0.6,
+  );
+  assert.equal(style(find(draw(), "zoomed-picture"), "w"), 1152);
+  view.pinch(10, view.middle(), cx);
+  const handle = () => find(draw(), "pair-handle-zoomed"),
+    press = (x) => handle().handlers["on_mouse_down left"]({ local_position: { x, y: 20 }, click_count: 1 }, cx);
+  const was = view.shown();
+  press(39);
+  stage("on_window_mouse_move", 720 + 19 + 130, 700);
+  assert.equal(style(handle(), "left"), 850 - 20);
+  assert.deepEqual(view.shown(), was);
+  stage("on_window_mouse_move", -50, 0);
+  assert.ok(style(handle(), "left") >= 0);
+  stage("on_mouse_up left", 0, 0);
+  press(1);
+  stage("on_window_mouse_move", style(handle(), "left") + 1 + 600, 300);
+  stage("on_mouse_up left", 620, 300);
+  assert.equal(style(handle(), "left"), 580);
+  stage("on_mouse_down left", 200, 300);
+  stage("on_window_mouse_move", 350, 350);
+  stage("on_mouse_up left", 350, 350);
+  assert.equal(view.shown().x, was.x + 150);
+  assert.equal(style(handle(), "left"), 580);
+  assert.match(text(find(draw(), "zoomed-bar")), /300 × 200/);
+  view.jump({ scale: 2, x: 0, y: 0 });
+  assert.doesNotMatch(text(find(draw(), "zoomed-bar")), /300 × 200/);
+  view.jump({ scale: 2.01, x: 0, y: 0 });
+  assert.match(text(find(draw(), "zoomed-bar")), /300 × 200/);
+});
 
 test("one cut to a box starts as that part of it, opens up as it grows, and ends as the box again", () => {
   const from = { x: 100, y: 200, width: 300, height: 150 },

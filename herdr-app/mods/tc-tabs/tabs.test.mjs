@@ -676,6 +676,56 @@ test("the count at the end lists every tab under itself, and turns red and says 
   assert.deepEqual(spec.at, { x: 400 - SHADE.left, y: 60 - SHADE.top }, "less the room its shadow takes");
 });
 
+async function tabList(names, active) {
+  const { HiddenTabs } = await loadMod("tc-tabs/hidden.js"),
+    { cx } = await open({ names, active });
+  host.state.props = { overlay: "o1" };
+  const list = new HiddenTabs(names, { focus_handle }),
+    draw = () => list.render(theme());
+  return { cx, draw, key: (key, tree = draw()) => find(tree, "hidden-tabs").handlers.on_key_down({ key }, cx) };
+}
+
+test("Enter in the tab list follows the highlighted tab when an earlier one closes", async () => {
+  const names = Array.from({ length: 18 }, (_, i) => `order-${i}`),
+    { cx, draw, key } = await tabList(names, names[14]);
+  key("down");
+  const old = draw(),
+    first = find(old, "hidden-tab-order-0").handlers;
+  first["on_mouse_down middle"]({}, cx);
+  first["on_mouse_up middle"]({}, cx);
+  assert.deepEqual(host.ran, [["tab.close", { id: "order-0" }]]);
+  host.state.spaces[0].tabs.shift();
+  const now = draw();
+  assert.equal(style(find(now, "hidden-tab-order-15"), "bg"), theme().selected);
+  assert.equal(style(find(now, "hidden-rows"), "track_scroll").scrolledTo.at(-1), 14);
+  key("enter", old);
+  assert.equal(host.ran.length, 1);
+  key("enter", now);
+  assert.deepEqual(host.ran.slice(1), [["tab.select", { id: "order-15" }]]);
+  assert.equal(host.state.closed, "o1");
+});
+
+test("when the highlighted tab closes Enter waits for a new choice", async () => {
+  const { key } = await tabList(NAMES, "two");
+  host.state.spaces[0].tabs.splice(1, 1);
+  key("enter");
+  assert.deepEqual(host.ran, []);
+  assert.notEqual(host.state.closed, "o1");
+  key("up");
+  key("enter");
+  assert.deepEqual(host.ran, [["tab.select", { id: "three" }]]);
+});
+
+test("an empty tab list leaves the arrow keys and Enter with nothing to open", async () => {
+  const { key } = await tabList(NAMES, "two");
+  host.state.spaces = [];
+  key("down");
+  key("enter");
+  assert.deepEqual(host.ran, []);
+  key("escape");
+  assert.equal(host.state.closed, "o1");
+});
+
 test("a dictation while the list of tabs is open goes to the chat, and the list closes", async () => {
   const r = await open();
   host.state.props = { hidden: NAMES, overlay: "o1" };

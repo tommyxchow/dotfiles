@@ -9,6 +9,8 @@ import { request, shownPage } from "./pages.js";
 import { findNode, panesAt } from "./sidebar.js";
 
 const none = {
+  source: null,
+  page: null,
   id: null,
   of: null,
   place: "",
@@ -79,13 +81,27 @@ export const showPicture = (of, { left, card = 0 }, { doc, index }) => openBig(o
 // One that's in no doc. `file` is where it is, or null, and `drawn` a smaller one Herdr has its own copy of, as { path, light, size }, for a file that's gone.
 export const showFile = ({ file, drawn, alt }) =>
   openBig(file ?? drawn.path, px("sidebar", 0), 0, { file, drawn, alt });
-function openBig(of, left, card, picture) {
+// Comparisons have no question beside them. Keep the doc in memory for files opened from outside Docs.
+export const showPair = (pair, doc = null, index = null, pin = null, page = null) =>
+  openBig(
+    doc?.key ?? pair.pictures[0].path,
+    0,
+    0,
+    { pair, ...(doc && { doc: { key: doc.key }, index, pin }) },
+    doc,
+    page,
+  );
+export const pairSource = () => up.source;
+// Only the page that opened it is covered, even with the same doc in another pane.
+export const pairPage = () => up.page;
+function openBig(of, left, card, picture, source = null, page = null) {
   shutPicture(false);
+  up.source = source;
   const zoom = settings().zoom ?? 1,
     { width, height } = windowSize(),
-    top = apart() ? panesAt() : px("tabs", 46),
-    past = (id) => (apart() ? px(id, FRAME) : 0), // What's kept clear beside and under the pane,
-    from = left + (apart() ? 0 : 1); // and the line beside the sidebar.
+    top = picture.pair ? 0 : apart() ? panesAt() : px("tabs", 46),
+    past = (id) => (!picture.pair && apart() ? px(id, FRAME) : 0),
+    from = left + (picture.pair || apart() ? 0 : 1);
   // `at` is in the window's own pixels, and the size isn't.
   const id = openOverlay({
     mod: "tc-docs",
@@ -97,6 +113,8 @@ function openBig(of, left, card, picture) {
     props: { part: "picture", ...picture, card },
   });
   Object.assign(up, none, {
+    source,
+    page,
     id,
     of,
     place: placeNow(),

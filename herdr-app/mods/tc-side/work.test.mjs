@@ -1960,6 +1960,12 @@ test("a request that came with a before and an after has both on the card, one o
   assert.deepEqual(shows(), [true, false]);
   const drawn = findAll(row("pair-shipped-pair|0"), (n) => n.kind === "image").map((n) => n.arg);
   assert.deepEqual(drawn.toSorted(), ["shipped-images/0.png", "shipped-images/1.png"]);
+  row("enlarge-pair-shipped-pair|0-frame").handlers.on_click({}, cx);
+  assert.deepEqual(
+    host.ran.findLast(([name]) => name === "openOverlay")[1].props.pair.pictures.map((one) => one.file),
+    files,
+  );
+  assert.equal(row("pair-shipped-pair|0"), null);
 });
 
 test("a ready pair leads, a smaller change keeps its own result, and late pictures wait for the next opening", async (t) => {
@@ -2158,7 +2164,8 @@ test("a picture the sidebar finds for an entry has its thumbnail cut before its 
   const saved = { dark: { big: { image: "side-images/big.png", width: 398, height: 90 } }, light: null };
   gists.find = async () => saved;
   thumbs.make = async (all) => (cut.push(...all), true);
-  await gists.look({ entry, key: "p" }, { ...cx, sleep: async () => {} });
+  gists.want([entry]);
+  await gists.look(gists.asked.get(entry.id), { ...cx, sleep: async () => {} });
   assert.deepEqual(cut, [saved.dark]);
 });
 test("on a day with more than yesterday the card says so beside a rocket, which goes up as it opens and again on a press", async (t) => {

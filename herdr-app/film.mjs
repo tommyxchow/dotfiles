@@ -2,7 +2,7 @@
 // Films everything of ours that opens, closes, folds, slides, swaps or grows, and says what isn't smooth, so nobody has to look for it.
 //
 //   node herdr-app/film.mjs [name... | all]         with no name only what this branch's changes move
-//   node herdr-app/film.mjs clip <name> <file.mp4>  one clip of it, main beside this checkout: twice at real speed, once four times slower
+//   node herdr-app/film.mjs clip <name> <file.mp4>  main beside this checkout, twice at real speed and once 4x slower, and file-presses.png
 //
 // What moves is in parts/moves.js, a line for each. Every one opens, closes, opens again and is pressed again halfway, in a private window on
 // made-up data, and jumps.mjs looks at each picture of it. It prints a line for each fault and one for all the rest. A computer that's busy
@@ -27,7 +27,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { changedFiles, drawnWith, panels } from "./changed-panels.mjs";
@@ -339,9 +339,11 @@ async function shoot(room, line, file, { shut, up, gray = true }) {
   });
   const missed = times.flatMap(({ missed }) => missed);
   // Where the pointer was, which lights up what's under it.
-  const points = all.flatMap(([id]) => (/^(at|to):/.test(id) ? [id.slice(3).split(",").map(Number)] : []));
-  return { presses: times.map(({ does, at }) => ({ does, at })), missed, points };
+  const points = all.map(([id]) => pointOf(id)).filter(Boolean);
+  const actions = all.map(([id], i) => ({ id, at: said[i] - film.began }));
+  return { presses: times.map(({ does, at }) => ({ does, at })), missed, points, actions };
 }
+const pointOf = (id) => (/^(at|to):/.test(id) ? id.slice(3).split(",").map(Number) : null);
 // Looked at beside the filming, since that waits for the clock and this for the processor.
 const look = (file, how) =>
   new Promise((done, fail) => {
@@ -511,7 +513,7 @@ async function staysPut(room, line, keep) {
   }
   const [opens, closes] = pressesOf({ ...line, half: null }, spots.shut, spots.up),
     rest = () => sleep((line.full ?? FULL) + 150),
-    spotOf = ({ acts }) => /^(?:at|to):(.*)/.exec(acts[0][0])?.[1].split(",").map(Number) ?? null,
+    spotOf = ({ acts }) => pointOf(acts[0][0]),
     now = (acts) => acts.map(([id, how, event]) => [id, how, event, 0]);
   // The pointer is there already, so its light is in every picture.
   const rests = async (part) => {
@@ -573,6 +575,61 @@ export function touched(files = changedFiles() ?? []) {
 
 // ---- a clip for a person to look at
 
+// The two takes start at different times. Pick frames on each original clock, but label them from the start of the clip.
+export function pressSheet(takes, [left, top, width, height]) {
+  const starts = takes.map(([first]) => Math.max(0, first.at - LEAD));
+  // A close button may have moved outside the usual crop. Keep the same view for every still.
+  let x = left,
+    y = top,
+    right = left + width,
+    bottom = top + height;
+  for (const { id } of takes.flat()) {
+    const spot = pointOf(id);
+    if (!spot) continue;
+    x = Math.max(0, Math.min(x, spot[0] - 40));
+    y = Math.max(0, Math.min(y, spot[1] - 40));
+    right = Math.min(1600, Math.max(right, spot[0] + 40));
+    bottom = Math.min(1000, Math.max(bottom, spot[1] + 40));
+  }
+  const rows = takes[0].map((_, index) =>
+    takes.map((take, i) => {
+      const { id, at } = take[index],
+        spot = pointOf(id),
+        action = spot ? (id.startsWith("at:") ? "press" : "hover") : id.startsWith("key:") ? id.slice(4) : "command";
+      return {
+        frame: Math.round((at * 60) / 1000),
+        ms: at - starts[i],
+        action,
+        point: spot && [spot[0] - x, spot[1] - y],
+      };
+    }),
+  );
+  return { starts, view: [x, y, right - x, bottom - y], rows };
+}
+
+const font = "fontfile='C\\:/Windows/Fonts/segoeui.ttf':fontcolor=white:fontsize=20",
+  word = (text, x = 12) => `drawtext=${font}:text='${text}':x=${x}:y=8`;
+
+function sheetFilters({ rows, view: [x, y, w, h] }) {
+  const width = Math.min(w, 940),
+    height = Math.round((h * width) / w),
+    filters = [];
+  for (const [n, row] of rows.entries()) {
+    for (const [i, { frame, ms, action, point }] of row.entries()) {
+      const label = `${i ? "after" : "before"}    ${(ms / 1000).toFixed(3)} s    ${action}`,
+        ring = point
+          ? `drawtext=fontfile='C\\:/Windows/Fonts/seguisym.ttf':fontsize=80:fontcolor=0xffcc33:borderw=1:text='○':x=${(point[0] * width) / w}-tw/2:y=${(point[1] * height) / h}-th/2,`
+          : "";
+      filters.push(
+        `[${i}:v]trim=start_frame=${frame}:end_frame=${frame + 1},setpts=PTS-STARTPTS,crop=${w}:${h}:${x}:${y},scale=${width}:${height},format=rgb24,${ring}pad=iw+8:ih+40:4:40:0x202020,${word(label)}[still${n}_${i}]`,
+      );
+    }
+    filters.push(`[still${n}_0][still${n}_1]hstack[row${n}]`);
+  }
+  filters.push(`${rows.map((_, n) => `[row${n}]`).join("")}vstack=${rows.length}[sheet]`);
+  return filters;
+}
+
 // `name` opening and closing, as `before` has it and as `after` does, side by side: twice as it is, then once four times slower.
 export async function clip(name, to, before, after = here) {
   const line = { ...MOVES.find((one) => one.name === name), half: null },
@@ -580,33 +637,34 @@ export async function clip(name, to, before, after = here) {
     [from, until] = acrossOf(line) ?? [0, 1600],
     [x, y, w, h] = line.view ?? [from, 0, until - from, 1000],
     lasts = (2 * (line.full ?? FULL) + LEAD) / 1000,
-    starts = [];
+    sheet = join(dirname(to), `${basename(to, extname(to))}-presses.png`),
+    takes = [];
   try {
     for (const [i, code] of [before, after].entries()) {
       const room = await open(code);
       try {
         await arrange(room, line.scene, null);
         const spots = await rehearse(room, line),
-          { presses, missed } = spots.missed.length
+          { actions, missed } = spots.missed.length
             ? spots
             : await shoot(room, line, join(work, `${i}.mp4`), { ...spots, gray: false });
         if (missed.length) throw new Error(`${name} couldn't be pressed in ${code}: ${missed.join(", ")}`);
-        starts.push(presses[0].at / 1000 - LEAD / 1000);
+        takes.push(actions);
       } finally {
         await room.close();
       }
     }
     // Two across, or one above the other when they're wide.
-    const font = "fontfile='C\\:/Windows/Fonts/segoeui.ttf':fontcolor=white:fontsize=20",
-      word = (text, x = 12) => `drawtext=${font}:text='${text}':x=${x}:y=8`,
+    const stills = pressSheet(takes, [x, y, w, h]),
       half = (i, says) =>
-        `[${i}:v]trim=start=${Math.max(0, starts[i])}:duration=${lasts},setpts=PTS-STARTPTS,crop=${w}:${h}:${x}:${y},pad=iw+8:ih+40:4:40:0x202020,${word(says)}[p${i}]`,
+        `[${i}:v]trim=start=${stills.starts[i] / 1000}:duration=${lasts},setpts=PTS-STARTPTS,crop=${w}:${h}:${x}:${y},pad=iw+8:ih+40:4:40:0x202020,${word(says)}[p${i}]`,
       graph = [
         half(0, "before"),
         half(1, "after"),
         `[p0][p1]${w > 700 ? "vstack" : "hstack"},split=3[a][b][c]`,
         `[c]setpts=4*PTS,fps=60,${word("slowed down 4x", 100)}[slow]`,
         "[a][b][slow]concat=n=3:v=1,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p[v]",
+        ...sheetFilters(stills),
       ].join(";");
     mkdirSync(dirname(resolve(to)), { recursive: true });
     await new Promise((done, fail) =>
@@ -616,6 +674,8 @@ export async function clip(name, to, before, after = here) {
           "-hide_banner",
           "-loglevel",
           "error",
+          "-abort_on",
+          "empty_output_stream",
           "-y",
           "-i",
           join(work, "0.mp4"),
@@ -632,11 +692,19 @@ export async function clip(name, to, before, after = here) {
           "-movflags",
           "+faststart",
           to,
+          "-map",
+          "[sheet]",
+          "-frames:v",
+          "1",
+          "-update",
+          "1",
+          sheet,
         ],
         { windowsHide: true },
         (error, _out, err) => (error ? fail(new Error(err || error.message)) : done()),
       ),
     );
+    return sheet;
   } finally {
     rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
@@ -676,11 +744,12 @@ async function main(args) {
       return (console.error("usage: film.mjs clip <name> <file.mp4>"), 2);
     const old = await codeAt(before);
     try {
-      await clip(name, to, old, code);
+      const sheet = await clip(name, to, old, code);
+      console.log(`${name}: ${to}\nPresses: ${sheet}`);
     } finally {
       rmSync(dirname(old), { recursive: true, force: true });
     }
-    return (console.log(`${name}: ${to}`), 0);
+    return 0;
   }
   if (stays) {
     const { found, looked } = await stayAll(named, { code, keep });

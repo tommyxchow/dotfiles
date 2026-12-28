@@ -8,4 +8,5 @@ Read this before writing a migration, a query, a mutation, or a hand-run data sc
 - **One clock per mutation.** A mutation reads the current time once and passes it to every write it makes, since separate `now()` calls give one action several timestamps and break ordering and "changed together" checks.
 - **`LIKE` input.** Escape `%`, `_`, and the escape character in user input before it goes into `LIKE` or `ILIKE`. Parameters stop injection, but a parameterized `%` still matches everything.
 - **Soft deletes.** Filter deleted rows on every soft-deletable table in a join, not only the main one, and cascade a soft delete to children in the same transaction.
+- **Count the rows a first page loads, not only its requests.** Batching one request per row can still fetch the whole list. A long list fetches details for the rows in view and a few ahead, while totals and sorting still cover the whole set.
 - **Caps say what they cut.** A capped list, scan, or payload says it is incomplete, with `hasMore`, a cursor, or "at least N", instead of dropping rows silently, since a silent cap looks like complete data.

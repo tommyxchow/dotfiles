@@ -10,6 +10,14 @@ import { main } from "./test/herdr-layout.mjs";
 
 const at = (layout, ...path) => path.reduce((node, i) => node.children[i], layout);
 
+test("the native edge stops at the folded width and keeps the layout's maximum", () => {
+  const layout = main();
+  Object.assign(at(layout, 0), { min: 44, max: 480 });
+  const sidebar = at(tcLayout(layout, "0.1.20"), 0);
+  assert.equal(sidebar.min, process.platform === "darwin" ? 84 : 48);
+  assert.equal(sidebar.max, 480);
+});
+
 test("the sidebar's top and its lists move to tc-side, the lists as one block, and so does its foot", () => {
   const tc = tcLayout(main(), "0.1.20");
 

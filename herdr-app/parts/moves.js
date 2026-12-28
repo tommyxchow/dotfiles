@@ -284,7 +284,12 @@ export const MOVES = [
     half: null,
     moves: ['shared/fold-field.js transition "width"'],
   },
-  { name: "activity-entry", scene: "activity", open: [["entry-2026*tax-rules@shop"]], atOnce: true, moves: [] },
+  {
+    name: "activity-entry",
+    scene: "activity",
+    open: [["entry-2026*tax-rules@shop"]],
+    moves: ["mods/tc-docs/activity-page.js eases `${id}-details`"],
+  },
   {
     name: "activity-month",
     scene: "activity",

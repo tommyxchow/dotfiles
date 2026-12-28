@@ -2,7 +2,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { iconButton, shortButton, switcher } from "./shared/buttons.js";
-import { AXIS, Pointed, seriesPlot } from "./shared/charts.js";
+import { AXIS, Pointed, hue, seriesPlot } from "./shared/charts.js";
 import { figures, figureWidth } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { ROW, TEXT, contrast, inkOn, mix, textStyle } from "./shared/look.js";
@@ -20,7 +20,7 @@ function stateOf(chart) {
       widths: chart.parts.map(
         ({ cells }) => Math.ceil(cells.reduce((w, cell) => Math.max(w, cell.length), 1) * figureWidth(TEXT)) + 5,
       ),
-      last: chart.names.findLastIndex((_, i) => chart.parts.some(({ values }) => values[i] !== null)),
+      last: chart.names.findLastIndex((_, i) => chart.parts.some(({ values, limit }) => !limit && values[i] !== null)),
     });
   return states.get(chart);
 }
@@ -31,7 +31,8 @@ const choices = [
 ];
 const TALL = 160,
   LEGEND = 26,
-  ABOVE = 14;
+  ABOVE = 14,
+  PAD = 5;
 const seriesColor = (t, i) => {
   const inks = [t.decided, t.changed, t.waiting, t.finished, t.link, t.foreground];
   const color = mix(t.background, inks[i % inks.length], i < inks.length ? 1 : 0.7);
@@ -57,7 +58,8 @@ function layout(chart, room) {
     }
     used += w;
   }
-  return { sizes, tall: ROW + LEGEND * rows + ABOVE + TALL + AXIS };
+  const above = ABOVE + (chart.event ? 20 : 0);
+  return { sizes, above, tall: ROW + LEGEND * rows + above + TALL + AXIS };
 }
 
 export function docChart(t, id, chart, room, table = false, pick = (_next, _cx) => {}, pager = null) {
@@ -66,7 +68,7 @@ export function docChart(t, id, chart, room, table = false, pick = (_next, _cx) 
     { axis, unit, parts, names } = chart,
     at = pointed.at ?? last,
     colors = parts.map((_, k) => {
-      const color = seriesColor(t, k);
+      const color = chart.kind === "line" ? seriesColor(t, k) : hue(t, "usage", k);
       return state.over == null || state.over === k ? color : mix(t.background, color, 0.36);
     }),
     title = [axis, table ? "" : names[at]].filter(Boolean).join(" "),
@@ -109,19 +111,13 @@ export function docChart(t, id, chart, room, table = false, pick = (_next, _cx) 
         .focus((s) => s.border_color(t.focus))
         .on_key_down(keyPress((cx) => change(!table, cx)))
         .child(
-          switcher(
-            `chart-as-${id}`,
-            choices,
-            table ? "table" : "chart",
-            t,
-            (mode, cx) => change(mode === "table", cx),
-            t.dim,
-          ),
+          switcher(`chart-as-${id}`, choices, table ? "table" : "chart", t, (mode, cx) => change(mode === "table", cx)),
         ),
     );
   if (table) return top;
-  const { sizes } = layout(chart, room);
+  const { sizes, above } = layout(chart, room);
   const legend = h_flex()
+    .ml(-PAD - 1)
     .w(room)
     .flex_wrap()
     .items_center()
@@ -135,7 +131,7 @@ export function docChart(t, id, chart, room, table = false, pick = (_next, _cx) 
             else hidden.add(k);
             cx.notify();
           };
-        return shortButton(t, `series-${id}-${k}`, LEGEND, { pad: 5, color: off ? t.dim : t.muted })
+        return shortButton(t, `series-${id}-${k}`, LEGEND, { pad: PAD, color: off ? t.dim : t.muted })
           .w(sizes[k])
           .gap(6)
           .tab_index(0)
@@ -163,6 +159,7 @@ export function docChart(t, id, chart, room, table = false, pick = (_next, _cx) 
           .child(
             div()
               .truncate()
+              .flex_1()
               .min_w(0)
               .text_size(TEXT)
               .child(name)
@@ -182,7 +179,7 @@ export function docChart(t, id, chart, room, table = false, pick = (_next, _cx) 
     .child(legend)
     .child(
       div()
-        .pt(ABOVE)
+        .pt(above)
         .child(seriesPlot(t, `plot-${id}`, { chart, room, tall: TALL, pointed, colors, hidden, current: at })),
     );
 }
@@ -231,6 +228,7 @@ export function tablePage(block, chart, hit = null) {
     last,
     count,
     offset: (at) => (at < head ? at : at < from ? -1 : at - shift),
+    source: (at) => (at < head ? at : at + shift),
     // Matches arrive in source order. Only translate those on this page and the repeated header.
     matches: (hits, woven) => {
       const before = (edge) => {

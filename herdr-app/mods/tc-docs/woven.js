@@ -272,7 +272,12 @@ export function wovenCode(text, parts) {
 // A table with its old cells before the new ones, and the rows and columns that went where they stood. `marks` are its parts there.
 export function* wovenTable(text, { a, b, from, columns, became, left, parts }) {
   if (SIGNED.test(text)) return null;
-  const old = (cell) => (cell?.text ? signedLine(cell.text) : "");
+  const olds = [];
+  const old = (cell) => {
+    const words = cell?.text ? signedLine(cell.text) : "";
+    if (words.startsWith("~~") && words.endsWith("~~")) olds.push([out.length + 2, out.length + words.length - 2]);
+    return words;
+  };
   // Each column that went stands after the one that was before it.
   const order = from.map((_, i) => ({ now: i }));
   for (const column of columns) {
@@ -333,7 +338,7 @@ export function* wovenTable(text, { a, b, from, columns, became, left, parts }) 
     const place = places.find(([from, to]) => at >= from && at <= to);
     return place ? place[2] + at - place[0] : out.length;
   };
-  return sound({ text: out, marks, to, toEnd: to, olds: [] }, text);
+  return sound({ text: out, marks, to, toEnd: to, olds }, text);
 }
 
 // Where the old words are in a woven piece, as the places of the two signs around each.

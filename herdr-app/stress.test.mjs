@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -216,6 +216,83 @@ test("a press counts by how long the window stands still, each by its best try, 
   assert.match(says([press(40, { "tc-docs": took([9], { cut: 1 }) })]), /^OVER .*cut off/);
 });
 
+test("the Home presses fold Working and unfold it twice, even when unrelated draws would hide a miss", async () => {
+  const home = SWEEPS.find(({ name }) => name === "Opening a row on Home");
+  const run = async (middle, zoom, blocked = false) => {
+    let open = true;
+    const changes = [];
+    const sweep = sweeper({
+      say: async () => {},
+      rest: async () => {},
+      to: async (x, y, how) => {
+        if (how !== "up " || blocked || x < 530 || x > 1410 || Math.abs(y - middle) >= 14) return;
+        open = !open;
+        changes.push(open);
+      },
+      zoom,
+      // A step starts before the press and reports what was open after it.
+      steps: async () => [
+        {
+          freeze: 0,
+          panels: { "tc-docs rows": took([5]) },
+          box: middle && { x: 530 * zoom, width: 880 * zoom, y: (middle - 14) * zoom, height: 28 * zoom },
+          get working() {
+            return open;
+          },
+        },
+      ],
+    });
+    const result = sweepOf(home, [await sweep.once(home)]);
+    if (!blocked) assert.deepEqual(changes, [false, true, false, true]);
+    return result;
+  };
+  assert.match((await run(682, 1)).says, /^ok /);
+  assert.match((await run(500, 1.25)).says, /^ok /);
+  assert.match((await run(682, 1, true)).says, /^MISS /);
+  await assert.rejects(run(null, 1), /Working heading never showed/);
+  const source = readFileSync(join(here, "mods/tc-docs/home-asked.js"), "utf8");
+  assert.match(
+    counted(source, "."),
+    /globalThis\.stress\.working/,
+    "the private window still measures the real heading",
+  );
+});
+
+test("Activity presses a visible row's heading four times, not its expanded details", async () => {
+  const activity = SWEEPS.find(({ name }) => name === "Opening a row in Activity");
+  const run = async (blocked) => {
+    let open = false;
+    const changes = [];
+    const sweep = sweeper({
+      say: async () => {},
+      rest: async () => {},
+      zoom: 1.25,
+      to: async (x, y, how) => {
+        if (how !== "up " || blocked || x < 600 || x > 1200 || Math.abs(y - 285) > 15) return;
+        open = !open;
+        changes.push(open);
+      },
+      steps: async () => [
+        {
+          freeze: 0,
+          panels: { "tc-docs rows": took([5]) },
+          box: { x: 750, y: 337.5, width: 750, height: 37.5 },
+          get opened() {
+            return open;
+          },
+        },
+      ],
+    });
+    const result = sweepOf(activity, [await sweep.once(activity)]);
+    if (!blocked) assert.deepEqual(changes, [true, false, true, false]);
+    return result;
+  };
+  assert.match((await run(false)).says, /^ok /);
+  assert.match((await run(true)).says, /^MISS /);
+  const source = readFileSync(join(here, "mods/tc-docs/activity-page.js"), "utf8");
+  assert.match(counted(source, "."), /globalThis\.stress\.activity/);
+});
+
 test("typing is one try of every letter's draws, and one that never showed a letter says nothing", () => {
   const step = (ms, more) => ({ panels: { "tc-docs": took([ms]) }, ...more }),
     word = (...steps) => sweepOf({ name: "Typing", of: ["tc-docs"], types: "type" }, [typedIn(steps)]);
@@ -334,6 +411,9 @@ function aWindow({ answers = () => true } = {}) {
     const slow = Array(6).fill(its.main ? 20 : 30);
     return {
       moved: 90,
+      box: { x: 530, width: 880, y: 668, height: 28 },
+      working: its.asked.length % 2 === 0,
+      opened: its.asked.length % 2 === 0,
       freeze: its.main ? 60 : 90,
       panels: Object.fromEntries(
         SWEEPS.flatMap(({ of }) => of)

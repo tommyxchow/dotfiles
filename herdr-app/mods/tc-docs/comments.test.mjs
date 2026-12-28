@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { overlay } from "../../test/open-docs.mjs";
 import assert from "node:assert/strict";
 import { host, loadMod, nested, find, findAll, icons, kids, style, text } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -2723,6 +2724,60 @@ test("a comment on a picture of a group stays with that one, says which, and its
 // ---- a before and an after, on one line of the doc
 
 const PAIR = GROUP.replace(/!\[From[^]*small\.png\)/, "![Before: a gray list](old.png) ![After: a blue one](new.png)");
+test("a comparison in the viewer is one stop, at the page's split, with both originals in one zoom", async () => {
+  const page = await pair(),
+    { docs, cx } = page;
+  page.press(0.5);
+  page.drag(0.7);
+  await page.letGo();
+  page.press(0.2);
+  await page.letGo();
+  const large = await overlay(page);
+  const pictures = () => findAll(large.at("zoomed-picture"), (el) => el.kind === "image").map((el) => el.arg);
+  assert.deepEqual(pictures().sort(), ["docs-images/new.png", "docs-images/old.png"]);
+  const split = () => style(large.at("pair-before-zoomed"), "w") / style(large.at("zoomed-picture"), "w");
+  assert.ok(Math.abs(split() - 0.7) < 0.001);
+  assert.equal(large.docs.zoomed.among.of, 2);
+  large.docs.images.set(`${KEY}|alone.png`, docs.images.get(`${KEY}|alone.png`));
+  large.docs.stepImage(1, cx);
+  assert.deepEqual(pictures(), ["docs-images/alone.png"]);
+  large.docs.stepImage(-1, cx);
+  assert.equal(pictures().length, 2);
+  assert.ok(Math.abs(split() - 0.7) < 0.001);
+  large.docs.images.set(`${KEY}|old.png`, { hash: docs.doc().hash, path: "tall.png", size: SHAPES.tall });
+  assert.equal(pictures().length, 1);
+  assert.equal(large.docs.zoomed.among.of, 3);
+});
+
+test("moving the line in a 4K window never asks for either file again", async () => {
+  const page = await pair();
+  page.docs.enlarge(page.docs.doc());
+  const { at, docs } = await overlay(page);
+  docs.width = 3840;
+  docs.height = 2160;
+  docs.imageOf = () => assert.fail("a draw went back to the page for an image");
+  const view = docs.zoomed;
+  at("pair-grip-zoomed").handlers["on_mouse_down left"]({ local_position: { x: 12, y: 100 } }, page.cx);
+  view.move({ pressed_button: "left", local_position: { x: 1100, y: 200 } }, page.cx);
+  const split = view.split();
+  assert.equal(split.left + style(at("pair-handle-zoomed"), "left") + 20, 1100);
+  assert.equal(findAll(at("zoomed-picture"), (n) => n.kind === "image").length, 2);
+});
+
+test("stepping from a single picture to a pair opens it across the window and keeps the drawing tool", async () => {
+  const page = await pair(),
+    { docs, cx } = page;
+  const doc = docs.doc(),
+    index = doc.blocks.findIndex((b) => b.src === "alone.png");
+  docs.openImage(docs.images.get(`${KEY}|alone.png`), null, { doc, blocks: doc.blocks, index });
+  await page.click("zoomed-draw");
+  docs.stepImage(-1, cx);
+  const large = await overlay(page);
+  assert.ok(large.at("pair-handle-zoomed"));
+  assert.deepEqual(large.docs.marking, { on: true, shape: "ink" });
+  assert.equal(docs.zoomed, null);
+});
+
 async function pair(body = PAIR) {
   const page = await gallery(body),
     { cx } = page,
@@ -2743,21 +2798,23 @@ async function pair(body = PAIR) {
     press: (share, more) => el().handlers["on_mouse_down left"](spot(share, more), cx),
     drag: (share, more) => el().handlers.on_window_mouse_move?.(spot(share, more), cx),
     letGo: async () => {
-      el().handlers.on_window_mouse_up({}, cx);
+      const { handlers } = el();
+      handlers.on_window_mouse_up({}, cx);
+      handlers.on_click({}, cx);
       await settle();
     },
     line: () => Math.round((100 * style(page.at(`pair-before-${page.key}`), "w")) / wide()),
   };
 }
 
-test("a before and an after share the room of one, half way each, and a press or a drag moves the line", async () => {
+test("a before and an after share the room of one, half way each, and a drag moves the line", async () => {
   const page = await pair();
   assert.equal(page.line(), 50);
   assert.match(text(page.el()), /After.*Before/);
   assert.match(text(page.at(`foot-pair-${page.key}`)), /Before: a gray list.*After: a blue one/);
   assert.equal(find(page.draw(), page.next), null, "no arrows");
   page.press(0.8);
-  assert.equal(page.line(), 80, "a press moves it there");
+  assert.equal(page.line(), 50, "a click can open the pair without moving the line");
   page.drag(0.8001);
   page.drag(0.3);
   assert.equal(page.line(), 30);
@@ -2779,12 +2836,23 @@ test("a before and an after share the room of one, half way each, and a press or
   assert.equal(page.line(), 50, "a double click on it puts it back");
 });
 
-test("a double click beside the line only moves it there", async () => {
+test("a second press beside the line doesn't reset the split", async () => {
   const page = await pair();
-  page.press(0.2);
+  page.press(0.5);
+  page.drag(0.2);
   await page.letGo();
-  page.press(0.2, { click_count: 2 });
+  page.press(0.8, { click_count: 2 });
   assert.equal(page.line(), 20);
+});
+
+test("losing the pair during a drag leaves the next paragraph open to comments", async () => {
+  const page = await pair();
+  page.press(0.5);
+  page.drag(0.7);
+  await page.save(PLAN);
+  const i = page.part("One");
+  page.hover(i);
+  assert.ok(page.at(`comment-${i}`));
 });
 
 test("a comment goes on the side that shows more, says which, and going to it brings that side back", async () => {
@@ -2794,13 +2862,17 @@ test("a comment goes on the side that shows more, says which, and going to it br
     docs.groups.shown(docs.doc(), (await loadMod("tc-docs/groups.js")).groupAt(docs.doc(), page.first)),
     page.first + 1,
   );
-  page.press(0.9);
+  page.press(0.5);
+  page.drag(0.9);
+  page.hover(page.first);
+  assert.equal(Boolean(page.at(`comment-${page.first + 1}`)), false, "no comment target while dragging");
   await page.letGo();
-  docs.comments.open(docs.doc(), page.first);
+  await page.click(`comment-${page.first}`);
   page.type("Too gray");
   await page.click("comment-add");
   assert.match(under(page, page.first), /On “Before”.*Too gray/);
-  page.press(0);
+  page.press(0.9);
+  page.drag(0);
   await page.letGo();
   assert.equal(page.line(), 0);
   await page.click(`group-comment-${ids()[0]}`);
@@ -2809,7 +2881,8 @@ test("a comment goes on the side that shows more, says which, and going to it br
 
 test("a pair keeps its line through a save, and one of another shape or with a file gone is a group instead", async () => {
   const page = await pair();
-  page.press(0.25);
+  page.press(0.5);
+  page.drag(0.25);
   await page.letGo();
   await page.save(PAIR.replace("## One", "New words.\n\n## One"));
   page.know();
@@ -2831,21 +2904,179 @@ test("a pair keeps its line through a save, and one of another shape or with a f
   assert.ok(find(page.draw(), `stage-${KEY}|${now().first}`));
 });
 
-test("the button on a pair enlarges the side under it, from where the pair is", async () => {
+for (const kind of ["a single picture", "a pair", "an added pin on a pair"])
+  test(`Add this and send takes the letters typed since the button was drawn on ${kind}`, async () => {
+    const single = kind === "a single picture",
+      edit = kind === "an added pin on a pair",
+      page = single ? await enlarged() : await pair(),
+      { cx } = page;
+    if (!single) {
+      page.press(0.8);
+      await page.letGo();
+    }
+    const { docs, at } = single ? page : await overlay(page);
+    const type = (words) => {
+      docs.comments.input.set_value(words);
+      docs.comments.input.listeners.change({}, cx);
+    };
+    at("zoomed-comment").handlers.on_click({}, cx);
+    if (!single) {
+      const stage = at("zoomed"),
+        { left, wide } = docs.zoomed.split();
+      const e = { click_count: 1, local_position: { x: left + wide * 0.75, y: docs.zoomed.middle().y } };
+      stage.handlers["on_mouse_down left"](e, cx);
+      stage.handlers["on_mouse_up left"](e, cx);
+      docs.answers.copyOf = async () => ({ path: "docs-images/new.png" });
+      const list = host.state.exec;
+      host.state.exec = (program, args, ...more) =>
+        String(args[0]).endsWith("close-up.mjs")
+          ? Promise.resolve({ code: 0, stdout: "{}", stderr: "" })
+          : list(program, args, ...more);
+    }
+    if (edit) {
+      type("Dark");
+      at("comment-add").handlers.on_click({}, cx);
+      docs.openPin(kept().list[0].id);
+      at("zoomed");
+    }
+    type(edit ? "Dark h" : "T");
+    const send = at("zoomed-send"),
+      words = edit ? "Dark here" : "Too dark";
+    type(words);
+    const tasks = [];
+    send.handlers.on_click({}, { ...cx, spawn: (fn) => tasks.push(fn(cx)) });
+    await Promise.all(tasks);
+    const messages = page.sent.filter(([kind]) => kind === "send");
+    assert.equal(messages.length, 1);
+    assert.ok(messages[0][2].includes(words));
+    assert.deepEqual(
+      kept().list.map((c) => [c.text, Boolean(c.sent)]),
+      [[words, true]],
+    );
+    assert.equal(docs.comments.box, null);
+  });
+
+function readingPair(docs) {
+  docs.imageOf = (block, doc) => {
+    const id = `${doc.key}|${block.src}`,
+      known = docs.images.get(id);
+    if (known?.hash !== doc.hash) docs.images.set(id, { ...known, hash: doc.hash, reading: true });
+    return docs.images.get(id);
+  };
+}
+
+for (const draw of [false, true])
+  test(`a ${draw ? "stroke" : "pin"} ending just after a save stays on the pair before its next tick`, async () => {
+    const page = await pair(),
+      { cx } = page;
+    page.press(0.8);
+    await page.letGo();
+    const { docs, at } = await overlay(page);
+    at(draw ? "zoomed-draw" : "zoomed-comment").handlers.on_click({}, cx);
+    const stage = at("zoomed"),
+      { left, wide } = docs.zoomed.split(),
+      y = docs.zoomed.middle().y;
+    const point = (d) => ({
+      click_count: 1,
+      pressed_button: "left",
+      local_position: { x: left + wide * 0.75 + d, y: y + d },
+    });
+    stage.handlers["on_mouse_down left"](point(0), cx);
+    if (draw) for (let d = 5; d < 60; d += 5) docs.zoomed.move(point(d), cx, null);
+    page.files["plan.md"] = PAIR.replace("## One", "## One\n\nNew words.");
+    readingPair(docs);
+    await docs.load(cx);
+    at("zoomed").handlers["on_mouse_up left"](point(draw ? 60 : 0), cx);
+    const spot = docs.comments.box?.on.spot;
+    assert.equal(spot?.src, "new.png");
+    assert.equal(spot.file, "new.png");
+    if (draw) assert.equal(spot.ink.length, 1);
+  });
+
+test("a save above an enlarged pair keeps each pin on the picture pressed while the files are read", async () => {
+  const page = await pair(),
+    { cx } = page;
+  page.press(0.8);
+  await page.letGo();
+  const { docs, at } = await overlay(page);
+  at("zoomed-comment").handlers.on_click({}, cx);
+  page.files["plan.md"] = PAIR.replace("## One", "## One\n\nNew words.");
+  readingPair(docs);
+  await docs.load(cx);
+  docs.aloneTick(cx);
+  for (const [share, src] of [
+    [0.75, "new.png"],
+    [0.25, "old.png"],
+  ]) {
+    const stage = at("zoomed"),
+      { left, wide } = docs.zoomed.split();
+    const e = { click_count: 1, local_position: { x: left + wide * share, y: docs.zoomed.middle().y } };
+    stage.handlers["on_mouse_down left"](e, cx);
+    stage.handlers["on_mouse_up left"](e, cx);
+    const { spot } = docs.comments.box.on;
+    assert.deepEqual([spot.src, spot.file], [src, src]);
+    docs.comments.input.set_value(`On ${src}`);
+    docs.comments.input.listeners.change({}, cx);
+    docs.shutBox();
+  }
+  for (const image of docs.images.values()) image.reading = false;
+  docs.draw(cx);
+  assert.deepEqual(
+    kept()
+      .drafts.map(({ text, on }) => [text, on.spot.src])
+      .sort(),
+    [
+      ["On new.png", "new.png"],
+      ["On old.png", "old.png"],
+    ],
+  );
+});
+
+test("Find closes an enlarged pair, keeps the draft and focuses the page's search", async () => {
+  const page = await pair(),
+    { cx } = page;
+  host.state.focused = { pane: "reader", tab: "one" };
+  page.press(0.8);
+  await page.letGo();
+  const { docs, at } = await overlay(page);
+  const focused = [];
+  docs.search.input.focus = () => focused.push("overlay");
+  page.docs.search.input.focus = () => focused.push("page");
+  docs.handle.is_focused = () => true;
+  at("zoomed-comment").handlers.on_click({}, cx);
+  docs.comments.input.set_value("half a thought");
+  docs.comments.input.listeners.change({}, cx);
+  docs.key({ key: "f", keystroke: "ctrl-f" }, cx);
+  assert.equal(host.state.closed, host.state.props.overlay);
+  assert.ok(!host.ran.some(([command]) => command === "pane.focus"), "the pane would take the keys back");
+  host.state.props = {};
+  page.docs.tick(cx);
+  assert.deepEqual(focused, ["page"]);
+  assert.ok(page.docs.search.open);
+  assert.deepEqual(
+    kept().drafts.map((d) => d.text),
+    ["half a thought"],
+  );
+});
+
+test("the button on a pair enlarges both pictures over the window and Escape leaves the page in place", async () => {
   const page = await pair(),
     { docs, cx } = page;
-  page.el().handlers.on_mouse_move(page.spot(0.5), cx);
   const enlarge = async (i) => {
     find(page.draw(), `enlarge-${KEY}|${i + 1}`).handlers.on_click({}, { ...cx, stop_propagation() {} });
     await settle();
-    const { alt } = docs.zoomed;
-    docs.zoomed = null;
-    return alt;
+    const large = await overlay(page);
+    assert.match(text(large.at("zoomed")), /Before: a gray list.*After: a blue one/);
+    assert.equal(findAll(large.at("zoomed-picture"), (n) => n.kind === "image").length, 2);
+    large.docs.key({ key: "escape", keystroke: "escape" }, cx);
+    assert.equal(host.state.closed, host.state.props.overlay);
+    assert.equal(docs.zoomed, null);
   };
-  assert.equal(await enlarge(page.first + 1), "After: a blue one");
-  page.press(1);
+  await enlarge(page.first + 1);
+  page.press(0.5);
+  page.drag(1);
   await page.letGo();
-  assert.equal(await enlarge(page.first), "Before: a gray list");
+  await enlarge(page.first);
 });
 
 test("at an edge a pair's handle stays whole and can be taken hold of, and the covered side's name and words step back", async () => {
@@ -2853,7 +3084,8 @@ test("at an edge a pair's handle stays whole and can be taken hold of, and the c
     part = (name) => page.at(`pair-${name}${page.key}`),
     wide = style(page.el(), "w") - 2;
   assert.equal(style(part("line-"), "opacity"), 1);
-  page.press(1);
+  page.press(0.5);
+  page.drag(1);
   await page.letGo();
   const left = style(part("handle-"), "left");
   assert.ok(left > 0 && left + style(part("handle-"), "size") <= wide, `${left} of ${wide}`);
@@ -2872,7 +3104,8 @@ test("a pair's right click names the side under the pointer", async () => {
   const page = await pair(),
     asked = [];
   page.docs.pictures.ask = (picture) => asked.push(picture.name);
-  page.press(0.7);
+  page.press(0.5);
+  page.drag(0.7);
   await page.letGo();
   for (const share of [0.2, 0.9]) page.el().handlers["on_mouse_down right"](page.spot(share), page.cx);
   // In the press itself, as the page notes where a menu goes in that same one.
@@ -2925,19 +3158,103 @@ test("a copy from a pair goes on when the pair's own view is gone", async () => 
   assert.deepEqual(copied, [false], "it isn't the pair's to run");
 });
 
-test("enlarging a side from the pair leaves the line where it is", async () => {
+test("a click beside the handle opens the pair at its current split, a drag still moves it on the page", async () => {
   const page = await pair();
-  page.press(0.7);
+  page.press(0.5);
+  page.drag(0.7);
   await page.letGo();
-  page.el().handlers.on_mouse_move(page.spot(0.7), page.cx);
-  find(page.draw(), `enlarge-${KEY}|${page.first + 2}`).handlers.on_click({}, { ...page.cx, stop_propagation() {} });
+  // Both events can land in the same frame, before a redraw registers a window release.
+  const { handlers } = page.el();
+  handlers["on_mouse_down left"](page.spot(0.2), page.cx);
+  handlers.on_window_mouse_up?.({}, page.cx);
+  handlers.on_click({}, page.cx);
   await settle();
-  assert.equal(page.docs.zoomed.alt, "After: a blue one");
-  page.docs.zoomed = null;
+  const large = await overlay(page);
+  assert.ok(large.at("pair-handle-zoomed"));
+  assert.equal(large.docs.zoomed.pair.share, 0.7);
   assert.equal(page.line(), 70);
   const { groupAt } = await loadMod("tc-docs/groups.js"),
     doc = page.docs.doc();
   assert.equal(page.docs.groups.shown(doc, groupAt(doc, page.first)), page.first, "a comment is still on the before");
+});
+
+test("copy and pins follow the visible original, even when the after has half as many pixels", async () => {
+  const page = await pair(),
+    { cx } = page;
+  page.press(0.8);
+  await page.letGo();
+  const { docs, at } = await overlay(page);
+  const asked = [];
+  docs.pictures.ask = (picture) => asked.push([picture.name, picture.path]);
+  const press = (share, button) => {
+    const stage = at("zoomed"),
+      { left, wide } = docs.zoomed.split();
+    const e = { click_count: 1, local_position: { x: left + wide * share, y: docs.zoomed.middle().y } };
+    stage.handlers[`on_mouse_down ${button}`](e, cx);
+    if (button === "left") stage.handlers["on_mouse_up left"](e, cx);
+  };
+  for (const share of [0.25, 0.75]) press(share, "right");
+  assert.deepEqual(asked, [
+    ["Before", "docs-images/old.png"],
+    ["After", "docs-images/new.png"],
+  ]);
+  at("zoomed-comment").handlers.on_click({}, cx);
+  for (const [x, src, width] of [
+    [0.25, "old.png", 3840],
+    [0.75, "new.png", 1920],
+  ]) {
+    press(x, "left");
+    const {
+      on: { spot },
+      id,
+    } = docs.comments.box;
+    assert.deepEqual([spot.src, spot.file, spot.of[0], spot.x], [src, src, width, x * width]);
+    assert.ok(text(at("comment-box")).includes(x < 0.5 ? "On “Before”" : "On “After”"));
+    docs.comments.input.set_value("Keep this");
+    docs.comments.input.listeners.change({}, cx);
+    at("comment-add").handlers.on_click({}, cx);
+    assert.ok(at(`pin-${id}`));
+    docs.zoomed.divide(x < 0.5 ? 0 : 1);
+    assert.equal(at(`pin-${id}`), null);
+    docs.zoomed.divide(0.5);
+  }
+});
+
+test("a stroke belongs to the side where it started, and the other side keeps its own ink", async () => {
+  const page = await pair(),
+    { cx } = page;
+  page.press(0.8);
+  await page.letGo();
+  const { docs, at } = await overlay(page);
+  at("zoomed-draw").handlers.on_click({}, cx);
+  const stage = (key, share) => {
+    const { left, wide, top, high } = docs.zoomed.split();
+    at("zoomed").handlers[key](
+      {
+        click_count: 1,
+        pressed_button: "left",
+        local_position: { x: left + share * wide, y: top + high * 0.3 },
+      },
+      cx,
+    );
+  };
+  const draw = (from, to) => {
+    stage("on_mouse_down left", from);
+    stage("on_window_mouse_move", to);
+    stage("on_mouse_up left", to);
+    return docs.comments.box;
+  };
+  const first = draw(0.2, 0.6);
+  assert.equal(first.on.spot.src, "old.png");
+  const second = draw(0.7, 0.8);
+  assert.notEqual(first.id, second.id);
+  assert.equal(second.on.spot.src, "new.png");
+  assert.deepEqual(second.on.spot.of, [1920, 1080]);
+  assert.equal(second.on.spot.ink.length, 1);
+  assert.ok(Math.abs(second.on.spot.ink[0][0] - 1344) < 1);
+  assert.equal(draw(0.8, 0.9).on.spot.ink.length, 2);
+  docs.unInk(cx);
+  assert.equal(docs.comments.box.on.spot.ink.length, 1);
 });
 
 test("a comment pinned to the after isn't there where the before covers it", async () => {
@@ -2950,7 +3267,8 @@ test("a comment pinned to the after isn't there where the before covers it", asy
       : [];
   const pin = () => find(page.draw(), "small-pin-p");
   assert.equal(pin(), null);
-  page.press(0.02);
+  page.press(0.5);
+  page.drag(0.02);
   await page.letGo();
   assert.ok(pin());
 });
@@ -2964,11 +3282,11 @@ test("words selected under a pair are a comment's like any other caption's", asy
   foot()({}, { ...page.cx, stop_propagation: () => assert.fail("the page hears it too") });
   box()["on_mouse_down left"]({}, page.cx);
   box().on_click({}, page.cx);
-  assert.ok(!page.docs.zoomed, "words selected up into the picture don't enlarge it");
+  const opened = () => host.ran.some(([name]) => name === "openOverlay");
+  assert.ok(!opened(), "words selected up into the picture don't enlarge it");
   box()["on_mouse_down left"]({}, page.cx);
   box().on_click({}, page.cx);
-  assert.ok(page.docs.zoomed, "a press on the picture still does");
-  page.docs.zoomed = null;
+  assert.ok(opened(), "a press on the picture still does");
   page.docs.selects = (_doc, piece) => () => heard.push(piece);
   const words = findAll(
     page.draw(),
