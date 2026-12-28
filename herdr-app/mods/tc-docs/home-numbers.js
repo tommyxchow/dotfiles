@@ -2,7 +2,8 @@
 // midnight to midnight, with a brick over it for each thing that went live and one under it for each thing you decided, at the hour it was, so a busy hour
 // stands tall. The hours still to come have a usual day's as empty bricks, as the days still to come have among the commits. Then a few numbers of
 // the day, large, each with what's usual under it, and a press on one opens the page it's from. It's as tall on every day, so nothing under it moves as
-// the day fills up. On Board it goes under the requests. On other narrow pages a link ends the headline's row instead.
+// the day fills up. Over all of that is what the page called Today is headed with. On a page with no side column that's a line of its own under what
+// needs you, and nothing else of it.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -14,16 +15,17 @@ import { DOC_LIST, TODAY } from "./shared/docs-page.js";
 import { figures } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
 import { CardParts } from "./shared/hover-card.js";
-import { drawnPx, textPx } from "./shared/lines.js";
-import { TEXT, lookOf, textStyle } from "./shared/look.js";
-import { lightsWords } from "./shared/motion.js";
-import { pretty } from "./shared/pretty.js";
+import { drawnPx, textPx, wordLines } from "./shared/lines.js";
+import { ICON, TEXT, lookOf, textStyle, typeSize } from "./shared/look.js";
+import { HOLD, pretty } from "./shared/pretty.js";
+import { curly } from "./shared/quotes.js";
+import { partOfDay } from "./shared/today-front.js";
 import { only } from "./shared/projects.js";
 import { paint, pathOf } from "./shared/shapes.js";
 import { tipOn } from "./shared/tip.js";
 import { bricksIn, dayIn, hourAt, hoursIn, mostOf, numbersOf, stackIn } from "./home-day.js";
-import { LINE_PAD, heading, line, pressable, rows, section } from "./home-parts.js";
-import { DAY, REACH, SMALL, ahead } from "./home-style.js";
+import { LINE_PAD, WORDS, heading, line, pressable, rows, section } from "./home-parts.js";
+import { DAY, HEAD_LINE, HEAD_MOST, REACH, SMALL, ahead } from "./home-style.js";
 
 const MINUTE = 60_000,
   LONG = 10 * 60, // From this many minutes on, only the hours, or it would run into the next number.
@@ -58,6 +60,42 @@ const NUMBERS = {
 // Analytics has all your projects, so its number would be another one than the page it opens shows.
 export const numbersIn = (log, now = Date.now()) =>
   numbersOf(dayIn(log, now), now).filter(({ id }) => id !== "took" || !only());
+
+const HEADLINE = 84; // The longest one Today has.
+// A number stays on one line with what it counts.
+const set = (words) => pretty(curly(words)).replace(/(\d) (?=\p{Ll})/gu, `$1${HOLD}`);
+// What the day is headed with, over its picture: the headline Today has, in the same letters. It stands nearer to its heading than to the picture,
+// which it says nothing about.
+function headed(t, title, side, go) {
+  return pressable(t, "today-headline", h_flex().items_start().gap(8), go)
+    .py(4)
+    .mt(-10)
+    .line_height(`${HEAD_LINE}px`)
+    .child(
+      div()
+        .flex_1()
+        .min_w(0)
+        .font_family("Literata")
+        .text_size(typeSize.intro)
+        .text_color(t.foreground)
+        .child(set(title.length > HEADLINE ? wordLines(title, typeSize.intro, side - 40, HEAD_MOST).join(" ") : title)),
+    )
+    .child(
+      svg("mods/tc-docs/chevron-right.svg")
+        .size(ICON)
+        .mt((HEAD_LINE - ICON) / 2)
+        .flex_none()
+        .text_color(t.dim),
+    );
+}
+// What's beside the heading: where that line is from, or how much went live on a day with none.
+const besideToday = (view, head, now) => {
+  if (head) return head.name;
+  const live = view.log.ready ? numbersIn(view.log, now).find(({ id }) => id === "live") : null;
+  return live ? `${live.n} live` : null;
+};
+// It stays as it is while the pointer is on the page, since what's under it moves with its lines.
+const headIn = (view) => view.rest.keep("today-line", view.dayLine, view.scope);
 
 // The way to Today, once its file exists.
 function todayAt() {
@@ -156,7 +194,7 @@ function hourCard(t, day, hour, now) {
   });
 }
 
-function picture(t, view, day, now) {
+function picture(t, view, day, now, open) {
   const hour = new Date(now).getHours(),
     { at, halves } = bricksOf(day, hour, view.at.side),
     { line, tall, axis } = DAY,
@@ -179,7 +217,7 @@ function picture(t, view, day, now) {
     .relative()
     .w(at.wide)
     .h(tall)
-    .when(on !== null && HALVES.some(({ id }) => day[id][on].had.length), (e) => e.cursor_pointer())
+    .when(Boolean(open) || (on !== null && HALVES.some(({ id }) => day[id][on].had.length)), (e) => e.cursor_pointer())
     .on_mouse_move((e, cx) => {
       const its = spot(e),
         to = its && `hour-${hourAt(at, its.x)}`;
@@ -191,8 +229,9 @@ function picture(t, view, day, now) {
     .on_mouse_down("left", (e, cx) => {
       const its = spot(e),
         kind = its && kindAt(its);
-      if (!kind) return;
-      openActivity(kind);
+      if (!kind && !open) return;
+      if (kind) openActivity(kind);
+      else open.go(); // An hour with nothing in it is the day itself.
       cx.notify();
     })
     .when(on !== null, (e) =>
@@ -333,24 +372,35 @@ export function today(view, now = Date.now()) {
   if (!isDrawn && !path)
     return (t) => section("today", heading(t, "today", "Today"), div().text_color(t.dim).child(NONE_YET));
   if (!at.two && path) return null;
+  const open = path && { says: "Open", go: () => openDoc(path) },
+    head = path && headIn(view),
+    over = head && { head: true }; // Its bars have room for it.
   view.lists?.("today", () =>
     !isDrawn
-      ? [{ lines: [drawnPx(IN_IT, TEXT)], up: LINE_PAD }]
+      ? [head ? over : { lines: [drawnPx(IN_IT, TEXT)], up: LINE_PAD }]
       : shown.length
         ? shown.map(({ id, n }) => ({
             day: true,
+            ...over,
             lines: [Math.ceil(textPx(NUMBERS[id].shown(n), DAY.figure)), drawnPx(named(NUMBERS[id], n), TEXT)],
           }))
-        : [{ day: true, lines: [drawnPx(NONE_YET, TEXT)] }],
+        : [{ day: true, ...over, lines: [drawnPx(NONE_YET, TEXT)] }],
   );
-  const open = path && { says: "Open", go: () => openDoc(path) };
   return (t) =>
     section(
       "today",
-      heading(t, "today", "Today", null, open, isDrawn && path ? IN_IT : null),
+      heading(
+        t,
+        "today",
+        "Today",
+        head ? besideToday(view, head, now) : null,
+        open,
+        isDrawn && path && !head ? IN_IT : null,
+      ),
+      ...(head ? [headed(t, head.title, at.side, open.go).mb(10)] : []),
       ...(isDrawn
         ? [
-            picture(t, view, day, now),
+            picture(t, view, day, now, open),
             div()
               .h(DAY.numbers)
               .pt(DAY.over)
@@ -358,39 +408,27 @@ export function today(view, now = Date.now()) {
                 shown.length ? numbers(t, shown, at.side, day.before.length) : div().text_color(t.dim).child(NONE_YET),
               ),
           ]
-        : [
-            rows(
-              LINE_PAD,
-              line(t, "today-in-it", open.go).child(div().min_w(0).truncate().text_color(t.dim).child(IN_IT)),
-            ),
-          ]),
+        : head
+          ? []
+          : [
+              rows(
+                LINE_PAD,
+                line(t, "today-in-it", open.go).child(div().min_w(0).truncate().text_color(t.dim).child(IN_IT)),
+              ),
+            ]),
     );
 }
 
-const GLYPH = 13,
-  GAP = 5,
-  NAME = "Today",
-  BESIDE = 24; // From the headline's words, at least.
-// At the end of the headline's row, which leaves it `left`.
-export function todayLink(t, left) {
-  const path = left >= BESIDE + GLYPH + GAP + textPx(NAME, TEXT) ? todayAt() : null;
-  return (
-    path &&
-    h_flex()
-      .id("today-doc")
-      .flex_none()
-      .ml_auto()
-      .gap(GAP)
-      .items_baseline() // The word's, so it stands on the headline's own line.
-      .text_size(TEXT)
-      .text_color(t.muted)
-      .map(lightsWords(t, "today-doc"))
-      .map(tipOn(t, "today-doc", IN_IT))
-      .on_click((_e, cx) => {
-        openDoc(path);
-        cx.notify();
-      })
-      .child(svg("mods/tc-docs/file-text.svg").size(GLYPH).flex_none().self_center())
-      .child(NAME)
-  );
+// On a page with no side column: the same heading and line under what needs you, without the picture and the numbers.
+export function dayLine(view, now = Date.now()) {
+  const path = view.at.two ? null : todayAt();
+  if (!path) return null;
+  const go = () => openDoc(path),
+    head = headIn(view);
+  return (t) =>
+    section(
+      "day",
+      heading(t, "day", "Today", besideToday(view, head, now), { says: "Open", go }, head ? null : IN_IT),
+      ...(head ? [headed(t, head.title, view.at.main, go)] : []),
+    );
 }

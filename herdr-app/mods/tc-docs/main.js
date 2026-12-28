@@ -182,7 +182,7 @@ import { inboxAsks, knowsAsks, openInInbox, outsideDocs } from "./onward.js";
 import { InOrder, listParts } from "./in-order.js";
 import { SendBar, typeInto } from "./typing.js";
 import { DOC_LIST, PLANS, TODAY, asksNow, isEarlierDay, isToday } from "./shared/docs-page.js";
-import { TodayFront, WIDE as FRONT } from "./today-front.js";
+import { TodayFront, WIDE as FRONT, lineOf } from "./today-front.js";
 import { TodayPage } from "./today-page.js";
 import { TodayDays } from "./today-dates.js";
 import { Dates } from "./activity-dates.js";
@@ -815,6 +815,8 @@ class Behind extends View {
     return page.motion.drawing(cx, () => page.reader(dress(page.motion.on(theme(), cx)), page.doc(), cx));
   }
 }
+
+const DAY_LINE = "home.day-line";
 
 export default class Docs extends View {
   init(_props, cx) {
@@ -9754,6 +9756,22 @@ export default class Docs extends View {
       notes = [...this.comments.waiting(doc), ...(box?.key === doc.key ? [box] : [])];
     return !this.answers.asking(doc) && notes.every(({ on }) => on.kind === "doc");
   }
+  // What Today is headed with, for Home, null with nothing to say. It's worked out again only once the page or the
+  // part of the day is another one. Until the docs are read it's the last one there was, so Home opens as it was and nothing on it moves.
+  dayLine() {
+    if (!this.dayLined) this.dayLined = { key: "", line: JSON.parse(localStorage.getItem(DAY_LINE) ?? "null") };
+    if (!this.docs) return this.dayLined.line;
+    const doc = this.docs.find(isToday);
+    if (!doc) return null;
+    const isBack = this.todayPage.away(doc) === "leads",
+      phase = this.todayFront.at ?? partOfDay(Date.now()),
+      key = `${doc.hash}/${phase}/${isBack}`;
+    if (this.dayLined.key !== key) {
+      this.dayLined = { key, line: lineOf(doc, phase, isBack) };
+      localStorage.setItem(DAY_LINE, JSON.stringify(this.dayLined.line));
+    }
+    return this.dayLined.line;
+  }
   // What Today has is seen once it's drawn in the window you're at, and says whether that's news.
   seesToday(doc) {
     const isShown = isToday(doc) && this.looking() && (!this.frontOn(doc) || this.todayFront.held?.hash === doc.hash);
@@ -11187,6 +11205,7 @@ export default class Docs extends View {
             follow: (link, cx) => this.openLink(link, NOWHERE)(cx),
             menu: (rows, e, cx) => this.rowMenu.ask(rows, e, cx),
             cheer: () => this.cheer(),
+            dayLine: this.dayLine(),
             looking: this.looking(),
             anchor: this.glide.anchor(this.scrollOf(this.here())),
           },

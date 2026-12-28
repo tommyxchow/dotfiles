@@ -237,7 +237,7 @@ export const PARTS = {
     "today-live": "Home: today's number, what went live",
     "today-took": "Home: today's number, how fast it went live",
     "today-hours": "Home: an hour of today",
-    "today-doc": "Home: the doc called Today",
+    "today-headline": "Home: what Today is headed with",
     "front-waits": "Today: what waits for you",
     "front-headline": "Today: the first story",
     "front-all": "Today: all that went live",

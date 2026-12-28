@@ -212,7 +212,7 @@ test("Today stands over the side column as the day by its hours with a few numbe
     };
   assert.equal(text(page.at("section-today")), `TodayOpen12am6am6pmNow3live42mto ship${count}decided1new doc`);
   assert.match(text(page.at("home-side-0")), /^Today/, "over the rest of that column");
-  assert.equal(page.at("today-doc"), null, "there once");
+  assert.equal(page.at("section-day"), null, "there once");
   assert.match(opened("today-decided"), /decided/);
   assert.match(opened("today-read"), /read/);
   assert.match(opened("today-live"), /shipped/);
@@ -221,6 +221,7 @@ test("Today stands over the side column as the day by its hours with a few numbe
   assert.equal(request().path, TODAY_PATH);
 
   const quiet = await at({ entries: [] });
+  quiet.docs.dayLine = () => null;
   assert.equal(
     text(quiet.at("section-today")),
     "TodayOpenWhat to try, what waits and what went live",
@@ -262,15 +263,65 @@ test("the summary scrolls beside requests and rejoins them when the two columns 
   }
 });
 
-test("a narrow Home links to Today in the headline", async () => {
+test("Home says what Today is headed with, beside the chart or in a line of its own, and a press opens it", async () => {
   const noon = new Date(2026, 11, 24, 12).getTime(),
-    at = (width) => mod({ ...withToday(asks([doc(1)]), work()), now: noon, entries: [tookIn(42, noon - 2)], width }),
+    title = "Every invoice exports, also one with no email",
     { request } = await import("../../shared/pages.js"),
-    narrow = await at(700);
-  assert.equal(text(find(narrow.at("section-needs"), "today-doc")), "Today");
+    at = async (width, head, more = {}) => {
+      const page = await mod({
+        ...withToday(asks([doc(1)]), work()),
+        now: noon,
+        entries: [tookIn(42, noon - 2)],
+        width,
+        ...more,
+      });
+      page.docs.dayLine = () => head;
+      return page;
+    },
+    opens = (page, id) => {
+      page.click(id);
+      return request().path;
+    };
+  const wide = await at(1500, { title, name: null });
+  assert.equal(text(wide.at("today-headline")), title);
+  assert.equal(wide.at("section-day"), null, "there once");
+  assert.equal(opens(wide, "today-headline"), TODAY_PATH);
+
+  const narrow = await at(700, { title, name: null }),
+    order = () => text(narrow.at("home-main"));
+  assert.equal(text(narrow.at("section-day")), `TodayOpen${title}`);
   assert.equal(narrow.at("section-today"), null);
-  narrow.click("today-doc");
-  assert.equal(request().path, TODAY_PATH);
+  assert.ok(order().indexOf("needs you") < order().indexOf(title), "what needs you comes first");
+  assert.equal(opens(narrow, "today-headline"), TODAY_PATH);
+
+  const away = { title: "Tax is ready", name: "While you were away" };
+  assert.match(text((await at(1500, away)).at("section-today")), /^TodayWhile you were awayOpenTax is ready/);
+  assert.equal(text((await at(700, away)).at("section-day")), "TodayWhile you were awayOpenTax is ready");
+
+  // On a day headed by a count the chart has that already, and a narrow page says it beside the heading.
+  assert.equal((await at(1500, null)).at("today-headline"), null);
+  assert.equal(text((await at(700, null)).at("section-day")), "Today1 liveOpen");
+  assert.equal(text((await at(700, null, { entries: [] })).at("section-day")), "TodayOpen");
+  assert.equal((await at(700, null, shared(asks([doc(1)]), work()))).at("section-day"), null, "with no doc to open");
+  // The first line of a night can be longer than a headline.
+  const long = "Tax is ready and so is everything else that was asked for ".repeat(6);
+  assert.match(text((await at(1500, { title: long, name: away.name })).at("today-headline")), /…$/);
+
+  // A wide page has no box for the narrow line, not even in a draw that runs out of time.
+  const late = await at(1500, { title, name: null }),
+    waiting = [],
+    { asItWas } = late.it;
+  late.it.round.has = () => false;
+  late.it.asItWas = (...all) => {
+    waiting.push(all[2].name);
+    return asItWas.apply(late.it, all);
+  };
+  late.draw();
+  assert.ok(waiting.includes("agents") && !waiting.includes("dayLine"), waiting.join());
+  // Under the pointer it stays, since what's under it would move.
+  Object.defineProperty(wide.it.rest, "resting", { value: true });
+  wide.docs.dayLine = () => ({ title: "Another one", name: null });
+  assert.equal(text(wide.at("today-headline")), title);
 });
 
 test("List, Board and Timeline share the same column without moving the rest of Home", async () => {
@@ -289,7 +340,7 @@ test("List, Board and Timeline share the same column without moving the rest of 
           "home-main",
           "section-needs",
           "section-agents",
-          "today-doc",
+          "today-headline",
           "section-today",
           "home-side-0",
           "home-summary",
@@ -370,14 +421,6 @@ test("a shorter view gives back only what scrolled away and stops holding space 
   assert.equal(room(), null);
 });
 
-test("the way to Today goes before a word of the headline or its line is cut", async () => {
-  const { todayLink } = await loadMod("tc-docs/home-numbers.js"),
-    page = await mod({ ...withToday(asks([doc(1)]), work()), width: 700 }),
-    has = (left) => Boolean(todayLink(dress(theme()), left));
-  assert.ok(page.at("today-doc"));
-  assert.deepEqual([0, 30, 300].map(has), [false, false, true]);
-});
-
 test("an hour of the day opens a card of what it had, and a press goes to that part of Activity", async () => {
   const noon = new Date(2026, 11, 24, 12).getTime(),
     { request } = await import("../../shared/pages.js"),
@@ -413,9 +456,15 @@ test("an hour of the day opens a card of what it had, and a press goes to that p
   pressed(9, 10);
   page.it.leave({ forget() {} }, page.cx);
   assert.equal(page.it.day, null, "nor as you come back from the page it opened");
+  host.state.shared["tc.docs.list"] = [{ path: TODAY_PATH, title: "Today, December 24", at: noon }];
+  pressed(5, 10);
+  assert.equal(request().path, TODAY_PATH, "with a page for the day an empty hour opens that");
+  assert.ok(style(chart(), "cursor_pointer"));
+  assert.match(pressed(9, 10), /shipped/, "and a full one still its own part of Activity");
 });
 
 test("Today pairs both hourly counts, including zero, with the colors of the chart and totals", async () => {
+  host.reset({}); // With no doc of the day before it.
   const { today } = await loadMod("tc-docs/home-numbers.js"),
     { hue } = await loadMod("../shared/charts.js"),
     noon = new Date(2026, 11, 24, 12).getTime(),

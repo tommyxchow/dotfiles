@@ -177,6 +177,9 @@ export const DAY = {
   number: 30,
   numbers: 10 + 30 + 20 + 18,
 };
+// A line of the headline over it, and the most of them: a headline is 84 letters at most, and the first line of what happened can be longer.
+export const HEAD_LINE = 22,
+  HEAD_MOST = 3;
 // The least room a month's name takes under the grid.
 export const MONTH = 30;
 
