@@ -138,7 +138,7 @@ test("an absence is the quiet stretch the words were written in, or the one just
   assert.deepEqual(awayIn(evening, at(23, 2, 27), at(5, 5)), { from: evening[0], to: evening[1] }, "you went to bed");
   assert.deepEqual(awayIn([at(0, 40)], at(0, 50), at(5)), { from: at(0, 40), to: null }, "written as you left");
   assert.equal(awaySays({ from: at(0, 40), to: at(8, 57) }), "12:40am to 8:57am");
-  assert.equal(awaySays({ from: at(0, 40), to: null }), "since 12:40am");
+  assert.equal(awaySays({ from: at(0, 40), to: null }, at(9)), "since 12:40am");
   assert.equal(awaySays({ from: at(18, 5, 25), to: at(8, 57) }), "Friday 6:05pm to Monday 8:57am");
 });
 
