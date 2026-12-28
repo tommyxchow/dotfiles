@@ -2,9 +2,8 @@
 // (tc-docs/comments.js), and they go with any Send of that doc's answers, from its own bar, the Inbox or Home, or with one of their own.
 
 import { commentItem } from "./comments.js";
-import { ANSWERS, goingAnywhere, waitsOf } from "./doc-answers.js";
+import { ANSWERS, goingAnywhere, keyNow, waitsOf } from "./doc-answers.js";
 import { THREADS, answersOn, forgetGone, rootOf } from "./doc-threads.js";
-import { slash } from "./doc-paths.js";
 import { day } from "./format.js";
 import { hash, plain } from "./markdown.js";
 import { isHq } from "./hq.js";
@@ -143,13 +142,14 @@ export function unsentOn(doc) {
 }
 export const countOf = (docs) => docs.reduce((sum, { list }) => sum + list.length, 0);
 
-// The actual comments behind a count on an answer. The count can stay the same through an edit.
-export function attachedTo({ ask, comments: count }) {
-  if (!count || !ask?.path) return null;
-  const comments = (read(COMMENTED) ?? [])
-    .filter((doc) => slash(doc.path) === slash(ask.path))
-    .flatMap((doc) => unsentOn(doc).map((c) => [doc.key, wayOf(c)]));
-  return JSON.stringify(comments);
+// Whether one is still just what a Send was pressed with: there, not sent, with the same words, and in no box that has others by now.
+export function stillSays({ key }, way) {
+  const { id } = fromWay(way),
+    is = (c) => c.id === id,
+    // A doc that moved to another folder can have it in both for a while.
+    doc = [{ key: keyNow(key) }, { key }].find((one) => listOn(one).some(is)),
+    now = doc && listOn(doc).find(is);
+  return Boolean(now && !now.sent && wayOf(now) === way && !openOn(doc).some(is));
 }
 
 // A comment as it is once those in `receipts` went: as sent, or to send again where it says something else by now.

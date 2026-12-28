@@ -69,6 +69,7 @@ export const TAB_AGENTS = "tc.side.tab-agents";
 // the choice a question recommends and `why` its reason. One with choices has `answer` too, which its card on Home is answered with:
 // { options, picked, note, draft, ask, read, busy, to, at, app, failed }, where `options` are { letter, name, why, gives, recommended }, and none for one that
 // only your own words answer, `to`, `at` and `app` who gets the answer, by name, address and program, `busy` while another one is on its way there, and `failed` why this one didn't go.
+// `comments` is how many on its doc go along, and `ways` which, each as it says it now (`wayOf` in doc-comments.js), which a Send hands back.
 // `draft` is the note as it was typed, and `ask` and `read` the question and its words as the sidebar knows them, which go back with what's typed.
 // `heard` beside `items` is the `at` of the last such words it has kept, and `held` has the questions with some that still wait, each with the
 // last moment before those (`heardOf`).
@@ -76,15 +77,15 @@ export const TAB_AGENTS = "tc.side.tab-agents";
 export const NEEDS = "tc.home.needs";
 // Up to when words typed for the question `id` are in the draft it's told with.
 export const heardOf = (needs, id) => needs?.held?.[id] ?? needs?.heard;
-// What was pressed on those cards, for the sidebar to take, which keeps and sends every answer: [{ id, name, letter, note, send, at, chat }], or { id, show, at } to open
+// What was pressed on those cards, for the sidebar to take, which keeps and sends every answer: [{ id, name, letter, note, send, at, chat, ways }], or { id, show, at } to open
 // that one in the Inbox. `letter` is the pick from now on, or null for none, `name` that choice's words, `note` your words as the card has them, and `chat` a promise of who a Send is
 // for (`chatAt` in deliver.js).
 export const HOME_ANSWERS = "tc.home.answers";
 // tell.js hands the very same object to whichever sidebar takes it. Keep the card it came from only as
 // long as that press: a doc can keep its key while its recipient, question or choices change.
 export const homeCards = (globalThis[Symbol.for("tc.home.cards")] ??= new WeakMap());
-export const cardOf = ({ at, to, ask, read, options, comments }) =>
-  JSON.stringify([at, to, ask?.path, ask?.title, read, options, comments]);
+// What an answer is to, and who gets it. That session's name isn't in it, nor the comments: either can be another with the answer untouched.
+export const cardOf = ({ at, ask, read, options }) => JSON.stringify([at, ask?.path, ask?.title, read, options]);
 // The sidebar's last known choice and the last pick on each version of the card.
 // Another window may still be showing an older version under the same id.
 export const homePicks = (globalThis[Symbol.for("tc.home.picks")] ??= new Map());

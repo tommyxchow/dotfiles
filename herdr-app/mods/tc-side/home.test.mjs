@@ -3043,8 +3043,11 @@ test("Home keeps HQ's own answers and follows worker terminals even after a name
       return { code: 0 };
     };
     tick();
-    const { id, answer } = homeData(NEEDS).items[0];
-    tell(HOME_ANSWERS, [{ id, letter: "a", name: answer.options[0].name, note: "", send: true, at: Date.now() }]);
+    const { id, answer } = homeData(NEEDS).items[0],
+      press = { id, letter: "a", name: answer.options[0].name, note: "", at: Date.now() };
+    tell(HOME_ANSWERS, [{ ...press, late: true }]); // A Send only sends the pick that's there.
+    tick();
+    tell(HOME_ANSWERS, [{ ...press, send: true }]);
     tick();
     later();
     await until(() => answers.length > before);
@@ -3067,13 +3070,13 @@ test("a Send from a page that has gone on since is taken however late, and one f
     const { side, tick } = await part("inbox", { files });
     tick();
     const { id, answer } = homeData(NEEDS).items[0];
-    tell(HOME_ANSWERS, [
-      { id, letter: "a", name: answer.options[0].name, note: "", send: true, at: Date.now(), ...(late && { late }) },
-    ]);
+    const press = { id, letter: "a", name: answer.options[0].name, note: "" };
+    tell(HOME_ANSWERS, [{ ...press, send: false, at: Date.now(), late: true }]);
+    tick(300);
+    tell(HOME_ANSWERS, [{ ...press, send: true, at: Date.now(), ...(late && { late }) }]);
     tick(6500);
-    const [group] = side.inbox.answers().groups,
-      { pick = null } = side.inbox.answering.answer(group.asks[0]);
-    assert.equal(pick, late ? "a" : null);
+    const [group] = side.inbox.answers().groups;
+    assert.equal(side.inbox.answering.holds(group, group.asks[0]), late, "it's on its way");
     assert.ok(!docsShown(), "Docs isn't up");
   }
 });
@@ -3889,11 +3892,8 @@ test("a pick's line hears that its request is done, though the request no longer
   });
 });
 
-test("a pick whose question has left the board is changed as any answer is, and goes to its session, or to HQ once that has ended", async () => {
-  for (const [workers, to] of [
-    [[NAV()], "nav"],
-    [[], "hq"],
-  ]) {
+test("a pick whose question has left the board is changed as any answer is, and goes to HQ, also once its session has ended", async () => {
+  for (const workers of [[NAV()], []]) {
     const sent = [],
       { side, at, click, later } = await requested([decided({}, " Over b, wait for Monday.")], {
         shared: SINCE,
@@ -3908,8 +3908,7 @@ test("a pick whose question has left the board is changed as any answer is, and 
     if (!workers.length) side.inbox.picks.shown.length || assert.fail("it still shows for ten seconds");
     click(row);
     assert.deepEqual(side.inbox.pickRows(side.inbox.answers().shown), [], "the question stands in its place");
-    if (workers.length)
-      assert.match(text(at(`question-${name}`)), /Nav has started, and hears of a change once you send it/);
+    if (workers.length) assert.match(text(at(`question-${name}`)), /Nav has started\. HQ passes your change on\./);
     click(`choice-${name}-b`);
     assert.equal(side.inbox.answers().waiting.length, 0, "what went stands till its Send, so it doesn't need you");
     assert.match(text(at(`question-${name}`)), /· A stands until you send this/);
@@ -3919,8 +3918,8 @@ test("a pick whose question has left the board is changed as any answer is, and 
     assert.deepEqual(sent, [
       [
         "send",
-        to,
-        '41b (wait for Monday, instead of a: yes, push it)\n\nAnswered in the sidebar, on "Push it to main?".',
+        "hq",
+        '41b (wait for Monday, instead of a: yes, push it)\n\nAnswered in the sidebar, to pass on to nav, on "Push it to main?".',
       ],
     ]);
   }
@@ -4266,7 +4265,6 @@ const TWINS = ["nav", "web"].map((by) =>
 TWINS.forEach((one, i) =>
   Object.assign(one, { id: `twin-${i}`, by: ["nav", "web"][i], more: one.more.replace("41.", "1.") }),
 );
-
 test("words dropped on one of two docs' questions with the same words are for that one alone", async () => {
   const { side } = await requested([], { shared: SINCE }),
     { answering } = side.inbox,
@@ -4287,11 +4285,11 @@ test("words dropped on one of two docs' questions with the same words are for th
   for (const ask of [asked, line("Ship it now?")]) assert.equal(answering.shelvedOf(ask), "from the board");
 });
 
-test("two picks with the same words and number are each changed by themselves, and go to their own session", async () => {
+test("two picks with the same words and number are each changed by themselves, and HQ hears whose it is", async () => {
   const sent = [],
     { side, cx, at, click, later } = await requested(TWINS, {
       shared: SINCE,
-      workers: [NAV(), worker("web", { status: "working" })],
+      workers: ["nav", "web"].map((name) => worker(name, { status: "working" })),
       hc: async (args) => {
         sent.push(args);
         return { code: 0, stdout: "", stderr: "" };
@@ -4321,36 +4319,32 @@ test("two picks with the same words and number are each changed by themselves, a
   click(`send-${id(web)}`);
   later();
   await until(() => sent.length);
-  assert.equal(sent[0][1], "web");
+  assert.equal(sent[0][1], "hq");
+  assert.match(sent[0][2], /to pass on to web, on "Ship it\?"/);
   assert.deepEqual(waiting(), [["nav", "b"]]);
 });
 
-test("each pick from Home reaches its asker even when HQ recorded it and the doc isn't the session's plan", async () => {
-  const names = { nav: "app", web: "billing" };
-  for (const [who, project] of Object.entries(names)) {
-    const sent = [],
+// Which session asked can't be proven here: another can have its name, its terminal or its label by now, and the log's id comes from that label.
+for (const [what, more] of [
+  ["whose session is there", {}],
+  ["whose name another session has", { labels: { "tc.session": "another-chat" } }],
+  ["that HQ wrote down", { by: "hq" }],
+])
+  test(`a change to a pick ${what} goes to HQ alone, which hears whose it is`, async () => {
+    const { by = "nav", labels = { "tc.session": "nav-chat" } } = more,
+      sent = [],
       { inbox, cx, click, later } = await requested(
-        TWINS.map((entry) => ({
-          ...entry,
-          by: "hq",
-          answers: [{ ...entry.answers[0], who: entry.by }],
-        })),
+        [{ ...TWINS[0], by, answers: [{ ...TWINS[0].answers[0], who: "nav", asker: "nav-chat" }] }],
         {
-          workers: Object.keys(names).map((name) =>
-            worker(name, { status: "working", labels: { "tc.plan": `/other/${name}.md` } }),
-          ),
-          shared: {
-            ...SINCE,
-            "tc.projects": { active: Object.values(names), of: names, names },
-            "tc.projects.only": project,
-          },
+          shared: SINCE,
+          workers: [{ ...NAV(), labels }],
           hc: async (args) => {
             sent.push(args);
             return { code: 0, stdout: "", stderr: "" };
           },
         },
       ),
-      { row } = inbox.forHome().picks.find((pick) => pick.project === project),
+      [{ row }] = inbox.forHome().picks,
       id = `again ${row}-again ${row}`;
     inbox.changePick(row, cx);
     click(`choice-${id}-b`);
@@ -4359,9 +4353,58 @@ test("each pick from Home reaches its asker even when HQ recorded it and the doc
     await until(() => sent.length);
     assert.deepEqual(
       sent.map(([, to]) => to),
-      [who],
+      ["hq"],
     );
-  }
+    assert.match(sent[0][2], /^1b \(.*\)\n\nAnswered in the sidebar, to pass on to nav, on "Ship it\?"\.$/);
+  });
+
+test("a change opened before HQ got them all still says whose it is, and so do words left behind", async () => {
+  const sent = [],
+    { side, cx, click, later } = await requested([TWINS[0]], {
+      shared: SINCE,
+      workers: [NAV()],
+      hc: async (args) => (sent.push(args), { code: 0, stdout: "", stderr: "" }),
+    }),
+    { answering, picks } = side.inbox,
+    [{ one }] = picks.list,
+    turns = async (n = 60) => {
+      for (let i = 0; i < n; i++) await new Promise((done) => setImmediate(done));
+    },
+    own = () => host.state.shared["tc.side.answers"],
+    keeps = (change) =>
+      (host.state.shared = { ...host.state.shared, "tc.side.answers": { ...own(), ...structuredClone(change) } });
+  side.inbox.changePick(one.row, cx);
+  const [{ ask, ...rest }] = own().again,
+    { whose: _, ...again } = ask.again,
+    left = { ask: { ...ask, again }, note: "Words of mine", pick: null };
+  keeps({ again: [{ ...rest, ask: { ...ask, again } }] });
+  later();
+  click(`choice-again ${one.row}-again ${one.row}-b`);
+  click(`send-again ${one.row}-again ${one.row}`);
+  later();
+  await until(() => sent.length);
+  assert.match(sent[0][2], /to pass on to nav/);
+  await turns();
+
+  // The version before had those words on their way to the session with that name. They come back, and the next press has HQ get them.
+  sent.length = 0;
+  keeps({ again: [], wrote: [left] });
+  Object.assign(host.state, { boxes: () => "draft", arrived: () => "no" });
+  void answering.sendLeft(left, { address: "nav", name: "nav" }, cx);
+  await turns(6);
+  answering.outgoing.clear(); // As a new sidebar has it.
+  keeps({ sending: Object.fromEntries(Object.keys(own().sending).map((id) => [id, Date.now() - 66_000])) });
+  globalThis.tcBeats?.clear();
+  host.state.boxes = () => "empty";
+  cx.sleep = () => turns(1);
+  for (let i = 0; i < 2; i++) answering.resume(cx);
+  await turns();
+  assert.deepEqual(sent, []);
+  assert.match(answering.leavingOf(left).why, /HQ passes these on now/);
+  assert.equal(own().wrote.length, 1, "they're still there");
+  await answering.sendLeft(left, answering.takes(left), cx);
+  assert.equal(sent[0][1], "hq");
+  assert.match(sent[0][2], /Words of mine\n\nAnswered in the sidebar, to pass on to nav\.$/);
 });
 
 test("a change is logged in the place of what was picked, though its doc is gone", async () => {

@@ -11,7 +11,6 @@ import { LETTER, SMALL_LETTER, letterAt, letterBox, optionRow } from "./shared/c
 import { choiceLines, RECOMMENDED } from "./shared/choice-row.js";
 import { count } from "./shared/format.js";
 import { chatAt } from "./shared/deliver.js";
-import { attachedTo } from "./shared/doc-comments.js";
 import { HOME_ANSWERS, PRESS_SHOWS, SEND_SHOWS, cardOf, homeCards, homePicks } from "./shared/home-data.js";
 import { REASON_LINES } from "./shared/decision.js";
 import { linesOf, textPx, wordLines } from "./shared/lines.js";
@@ -109,6 +108,7 @@ export class Pressed {
       note: words ?? answer.note,
       ...one,
       ...(send && answer.at && { chat: chatAt(answer.at) }),
+      ...(send && { ways: answer.ways }), // The comments its card said go along, and no others.
     };
     // Follow only this page's own unacknowledged picks. A Send keeps its pick alive even if
     // the sidebar takes several frames to reach it behind other windows' presses.
@@ -125,7 +125,6 @@ export class Pressed {
       card,
       over,
       since: homePicks.get(id)?.picked,
-      comments: send && (shown ? shown.comments : attachedTo(answer)),
     });
     this.now.set(id, { ...one, key });
     tell(HOME_ANSWERS, [...queue, pressed], { quiet: true });

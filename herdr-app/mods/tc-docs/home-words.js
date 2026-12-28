@@ -9,7 +9,6 @@
 
 import { HOME_ANSWERS, NEEDS, cardOf, heardOf, homeData, homePick } from "./shared/home-data.js";
 import { typedOver } from "./shared/doc-answers.js";
-import { attachedTo } from "./shared/doc-comments.js";
 import { closeBoxes, namesOfAsked } from "./shared/one-box.js";
 import { PageWords } from "./shared/own-words.js";
 import { told } from "./shared/tell.js";
@@ -134,7 +133,6 @@ export class HomeWords extends PageWords {
       picked: answer.picked ?? null,
       note: answer.note,
       isBox,
-      comments: attachedTo(answer),
       last: last.get(card),
     };
     this.shown.set(item.key, shown);

@@ -768,3 +768,103 @@ test("what a key would send never reaches a terminal with the words", () => {
   const esc = String.fromCharCode(27);
   assert.equal(keyless(`a${esc}[201~\rrm -rf x\u0003b\u009b`), "a [201~\nrm -rf x b ");
 });
+
+// What a comment says can change during any look or while another's close-up is cut, and the words that were there before would go.
+const changing = async (does) => {
+  const { now: real } = Date,
+    texts = [];
+  let now = real(),
+    box = "draft";
+  Date.now = () => now;
+  globalThis.tcSendWaits.clear();
+  host.reset({
+    terminals: [{ address: "t1", status: "idle", program: { agent: "claude" }, turn: 1 }],
+    boxes: () => box,
+    hc: async (args) => (args[0] === "send" && texts.push(args[2]), ok),
+  });
+  const turns = async (n = 40) => {
+      for (let i = 0; i < n; i++) await new Promise((resolve) => setImmediate(resolve));
+    },
+    cx = {
+      spawn: (fn) => void fn(cx),
+      sleep: (ms) => new Promise((resolve) => setImmediate(() => ((now += Math.min(ms, 50)), resolve()))),
+    };
+  try {
+    const all = await does({
+      cx,
+      turns,
+      empty: () => (box = "empty"),
+      later: (ms) => (now += ms),
+      goes: (says) =>
+        deliver({ address: "t1", chat: "90001 a" }, says, cx).then(
+          () => "sent",
+          (e) => e.message,
+        ),
+    });
+    return { texts, all };
+  } finally {
+    Date.now = real;
+    host.state.looks = null;
+  }
+};
+// `edit` is done during the look at who's there after `skips` others.
+const asItLooks = (edit, skips = 0) => {
+  host.state.looks = async () => {
+    if (!skips--) edit();
+    return { ...ok, stdout: JSON.stringify({ state: "live", foreground: { pid: 90001 } }) };
+  };
+};
+for (const [when, sets] of [
+  ["another's close-up is cut", (edit, slow) => (slow.cut = edit)],
+  ["it looks who's there", (edit) => asItLooks(edit, 1)],
+])
+  test(`Send both now sends a comment as it is once all is ready, also when it changes while ${when}`, async () => {
+    for (const left of ["c1 as it is now", null]) {
+      let c1 = "c1 as it was";
+      const slow = { cut: null },
+        { texts, all } = await changing(async ({ cx, turns, goes }) => {
+          const went = [
+            goes(async () => c1),
+            goes(async () => {
+              const { cut } = slow;
+              slow.cut = null;
+              if (cut) {
+                await turns(3);
+                cut();
+              }
+              return "on a picture";
+            }),
+          ];
+          await turns();
+          sets(() => (c1 = left), slow);
+          await sendBoth("t1", 1, cx);
+          return Promise.all(went);
+        });
+      assert.deepEqual(texts, [left ? `${left}\n\non a picture` : "on a picture"]);
+      assert.deepEqual(all, [left ? "sent" : "it changed while it waited, so it stays yours to send", "sent"]);
+    }
+  });
+test("a comment that changes while it's looked who's there goes as it is by then", async () => {
+  let c1 = "c1 as it was";
+  const { texts } = await changing(({ empty, goes }) => {
+    empty();
+    asItLooks(() => (c1 = "c1 as it is now"));
+    return goes(async () => c1);
+  });
+  assert.deepEqual(texts, ["c1 as it is now"]);
+});
+test("one whose press ended before it asked what it says was never sent, so it goes on by itself", async () => {
+  const { texts, all } = await changing(async ({ turns, goes, later, empty }) => {
+    const went = goes(async () => "c1");
+    await turns();
+    const [one] = globalThis.tcSendWaits;
+    one.by = { at: Date.now(), went: new Promise(() => {}) }; // Its panel closed right then.
+    host.state.arrived = () => "unknown";
+    await turns();
+    later(130_000);
+    await turns();
+    empty();
+    return went;
+  });
+  assert.deepEqual([texts, all], [["c1"], "sent"]);
+});

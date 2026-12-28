@@ -44,6 +44,16 @@ The Inbox, what needs you, sending to a session, and keeping every word you type
   right before it types, and with another chat there it throws and the words stay with you. `/clear` is seen only in Claude Code on this computer;
   for any other agent or machine it's the program that counts. Keep `chat` beside any address that's sent to later.
 - **A Send goes with what's on screen**, never with what's kept by then: each place notes what it last drew (`onScreen` in `inbox.js`, `barSaid` in `tc-docs/answers.js`, `drew` in `tc-docs/home-words.js`), since another page or the doc can change an answer between a draw and a press. A new place with a Send does the same.
+- **A Send carries the exact comments it was pressed with, and nothing added since** (481a, 12/27, over holding the whole answer back): each by `wayOf` in `shared/doc-comments.js`,
+  its id with its words. `deliver` takes a function for what it says and asks it right before it types, so a comment that says something else by then, is gone or is open in its box
+  stays a draft, the rest goes, and with nothing left it says so. A look at who's there and the words are asked again until neither changed (`readyFor`), as each can while the other is asked. What was confirmed is looked up by itself (`confirmed` in `answering.js`), never in the list of what's there to send, which leaves out a doc
+  that has another Send waiting: that dropped them without a word. A Send that waits is kept in `tc.side.answers`, an answer's in `out` and a doc's comments' in `talks`, so a reload finishes it. One pressed in the very frame of an update hasn't begun, and Herdr calls no `close` on a sidebar as its mod is
+  updated (tried 2026-12-28), so the next one says it didn't go (`saysCut`), and a press sends it.
+- **A pick you change goes to HQ, which passes it on**, and the message says to whom (`reopen` in `answering.js`, 12/28). Going straight to the session was tried five ways, and each still reached one that never asked: by name, by when it
+  began, by its terminal's label, by an older line of the log, and by the chat id in the log, which is copied from that label and outlives its program. It can come back once the log has the id of the chat the answer was delivered to, as `deliver` proved it.
+- **An answer that waited and doesn't go hands its comments to `sendsAlone`**, live and after a reload, which sends them on their own or says why. Start it after the last answer that does go: a doc whose comments are on their way turns those away.
+- **Sends are tested in any order of events too**: `test/sends-any-order.test.mjs`, whose books are `your-sends.mjs`, answers, comments, edits, renames and reloads at random, and fails when a message has something
+  that wasn't confirmed or something confirmed never went. `SEED=9 STEPS=60` does one again, `RUNS=200` does more, `SAYS=1` or `2` tells what happens step by step, and `WINDOWS=2` opens a second window.
 - **Any line that says an answer waits for your draft ends with `bothButton`** from `shared/deliver.js`, which only a press sends.
 
 ## Boxes and Undo

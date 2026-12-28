@@ -154,6 +154,7 @@ import {
   heldTip,
   isHeld,
   isLate,
+  chatAt,
   knownSoon,
   onItsWay,
   waitsIn,
@@ -162,7 +163,7 @@ import { Settled } from "./shared/asked-settled.js";
 import { keepMade } from "./shared/made-for-you.js";
 import { isAside, newsIn, sayAtRest, setAside, takeBack } from "./shared/at-rest.js";
 import { answersTo, stillAsked } from "./shared/doc-answers.js";
-import { attachedTo, commentsOn, countOf, wayOf } from "./shared/doc-comments.js";
+import { commentsOn, countOf, wayOf } from "./shared/doc-comments.js";
 import { docShown } from "./shared/doc-tab.js";
 import { figures } from "./shared/figures.js";
 import {
@@ -464,10 +465,6 @@ export class Inbox {
     this.on = new Set(); // What of this the pointer is on: its list, or the card you answer in over it.
     this.cardAt = 0; // When it came onto that card.
     this.answering = new Answering(() => this.answers().groups);
-    this.answering.reaches = (name) => {
-      const address = oneNamed(name);
-      return address ? { address, name } : null;
-    };
     this.picks = new Picks(persist);
     this.checks = new Checks(persist);
     this.picks.hq = hqTerminal;
@@ -1394,7 +1391,8 @@ export class Inbox {
     if (!group || this.answeredAt(ask).there) return {};
     const { answering } = this,
       { address, name } = group.to,
-      { pick, note } = answering.answer(ask);
+      { pick, note } = answering.answer(ask),
+      along = answering.commentsWith([ask]);
     return {
       answer: {
         options: ask.options.map((option) => {
@@ -1419,7 +1417,8 @@ export class Inbox {
         at: address,
         app: programAt(address),
         failed: answering.failure(group, ask),
-        comments: countOf(answering.commentsWith([ask])),
+        comments: countOf(along),
+        ways: along.flatMap(({ list }) => list.map(wayOf)),
       },
     };
   }
@@ -1530,15 +1529,14 @@ export class Inbox {
       const matches = (group, ask) => {
         if (answering.isBehind(ask)) return false;
         const { answer } = this.forCard([group], ask);
-        return (
-          answer &&
-          answer.picked === letter &&
-          answer.note === note &&
-          (!drawn || (drawn.card === cardOf(answer) && drawn.comments === attachedTo(answer)))
-        );
+        return answer && answer.picked === letter && answer.note === note && (!drawn || drawn.card === cardOf(answer));
       };
-      if (matches(group, ask) && !answering.holds(group, ask) && answering.waiting(group).includes(ask))
-        this.letGo([[group, [ask]]], cx, [], press.chat && knownSoon(press.chat, cx), matches);
+      // Where only something else on its doc is going, it's pressed all the same, which says so on its card. Home can't show that sooner.
+      if (matches(group, ask) && !answering.since(group, ask) && answering.waiting(group).includes(ask))
+        this.letGo([[group, [ask]]], cx, {
+          chat: press.chat && knownSoon(press.chat, cx),
+          confirmed: { matches, ways: press.ways ?? [] },
+        });
     }
     this.asOf = null;
     cx.notify();
@@ -4506,7 +4504,7 @@ export class Inbox {
     if (card) this.answersIn(id, card, cx);
     if (of === null) this.settled.sendAll(cx, () => (cx) => cx.notify()); // What you just pressed on a request goes along.
     // Words its doc or another box had for it as well can turn up only now, and you haven't seen those, so it stays.
-    const went = this.letGo(parts, cx, alone);
+    const went = this.letGo(parts, cx, { docs: alone });
     if (went === manyOf(parts)) return;
     this.turnDown(id, went || alone.length ? REST_CHANGED : of === null ? SOME_CHANGED : CHANGED, cx);
     return false;
@@ -4561,16 +4559,23 @@ export class Inbox {
       : [];
   }
   // `docs` are those whose comments go on their own. The others go with the answers to their doc.
-  letGo(parts, cx, docs = [], chat = undefined, matches = null) {
+  // `confirmed` is what a card on Home said, which stands through the next frame and a wait behind another answer.
+  letGo(parts, cx, { docs = [], chat = undefined, confirmed = null } = {}) {
     // It looks sent first, since all that a send keeps draws every mod in the window again.
-    const held = this.answering.hold(parts, docs, chat);
-    // Keep Home's exact confirmation through the next frame and a wait behind another answer.
-    if (matches) for (const [, next] of held) for (const one of next) one.matches = matches;
+    const held = this.answering.hold(parts, docs, chat),
+      // Who's there now, as for an answer.
+      talks = docs.map((doc) => ({ ...doc, chat: chatAt(doc.to.address) }));
+    if (confirmed) for (const one of held.flatMap(([, next]) => next)) Object.assign(one, confirmed);
     cx.notify();
+    const press = this.answering.presses(held, docs);
     cx.timer.after(NEXT, (cx) =>
-      cx.spawn((cx) =>
-        Promise.all([this.answering.release(held, cx), ...docs.map((doc) => this.answering.sendComments(doc, cx))]),
-      ),
+      cx.spawn(async (cx) => {
+        if (!this.answering.begins(press)) return;
+        await Promise.all([
+          this.answering.release(held, cx),
+          ...talks.map((doc) => this.answering.sendComments(doc, cx)),
+        ]);
+      }),
     );
     cx.timer.after(LATE_MS + NEXT, (cx) => cx.notify());
     return manyOf(held);

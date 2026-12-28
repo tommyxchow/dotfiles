@@ -180,9 +180,11 @@ test("one that can't be undone never says that it can", () => {
   const final = pick(41, { title: "Close these 114? The emails can't be undone" });
   assert.match(changeSays({ one: final, state: "working" }, "nav"), /can't be undone/);
   assert.match(changeSays({ one: pick(41), state: "done" }, "nav"), /undoes what it can/);
-  assert.match(
-    changeSays({ one: pick(41), state: "working" }, "nav"),
-    /has started, and hears of a change once you send it/,
+  // HQ hears of it, and nav by way of HQ.
+  assert.equal(changeSays({ one: pick(41), state: "working" }, "nav"), "nav has started. HQ passes your change on.");
+  assert.equal(
+    changeSays({ one: pick(41), state: "working" }, "HQ"),
+    "HQ has started, and hears of a change once you send it.",
   );
 });
 
