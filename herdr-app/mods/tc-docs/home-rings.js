@@ -145,15 +145,20 @@ export class HomeRings {
     }
     return found;
   }
+  // How far the part's bottom is from the window's top. Null until it's there and measured.
+  endOf(name) {
+    const { parts = [], top, gap, from } = this.at ?? {},
+      over = parts.slice(0, parts.indexOf(name) + 1).map((part) => this.tall.get(part));
+    if (!over.length || over.includes(undefined)) return null;
+    return top - from() + over.reduce((sum, tall) => sum + tall + gap, -gap);
+  }
   // Where each thing a part laid starts, by its id, and its end: how far that is from the window's top edge, under nought once it's gone past it.
   // Null while that can't be told.
   past(name) {
-    const { parts = [], top, gap, from } = this.at ?? {},
-      { laid = [], heights, low = 0 } = this.parts.get(name) ?? {},
-      over = parts.slice(0, parts.indexOf(name) + 1).map((part) => this.tall.get(part));
-    if (!laid.length || !over.length || over.includes(undefined) || !laid.every(({ id }) => heights.has(id)))
-      return null;
-    let y = top - from() + over.reduce((sum, tall) => sum + tall + gap, -gap) - low;
+    const { laid = [], heights, low = 0 } = this.parts.get(name) ?? {},
+      bottom = this.endOf(name);
+    if (!laid.length || bottom === null || !laid.every(({ id }) => heights.has(id))) return null;
+    let y = bottom - low;
     const end = y;
     return {
       end,

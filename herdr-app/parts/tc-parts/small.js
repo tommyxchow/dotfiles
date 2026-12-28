@@ -13,6 +13,7 @@ import { colorSquare } from "./shared/color-square.js";
 import { bead } from "./shared/finish.js";
 import { HOLIDAYS } from "./shared/holidays.js";
 import { ICON } from "./shared/look.js";
+import { rowAnimal } from "./shared/plays.js";
 import { programMark } from "./shared/program-mark.js";
 import { copyMark } from "./shared/select.js";
 import { named } from "./shared/session-line.js";
@@ -89,6 +90,16 @@ export const SMALL_THINGS = {
   // Every one of them, so two that look alike at this size show.
   Characters: [...THINGS.map((thing) => [characterOf(thing), CLAUDE, thing]), ["HQ", CLAUDE, HQ_WEARS]].map(
     ([says, app, wears]) => one(says, 20, 20, (t) => programMark({ ...app, wears }, ICON, t.foreground)),
+  ),
+  "Agent rows": [
+    ["Working", "working"],
+    ["Waiting", "waiting"],
+    ["Asleep", "waiting", true],
+    ["Finished", "done"],
+    ["Went wrong", "wrong"],
+    ["Needs you", "blocked"],
+  ].map(([says, state, sleeps = false]) =>
+    one(says, 24, 24, (t) => rowAnimal(t, { ...CLAUDE, wears: "dog" }, { state, sleeps })),
   ),
   // And as large as on Home and the hills, each on the square it stands in, and one of them in all it does.
   Animals: THINGS.map((thing) => stood(characterOf(thing), thing, "stands")),

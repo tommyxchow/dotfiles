@@ -22,26 +22,26 @@ export function headIn(name, size, as) {
   return at && { x: CELL * (as.endsWith("-left") ? wide - at[0] : at[0]), up: CELL * at[1] };
 }
 // A box of a sheet, with its corner at `left` and `top`, all in cells.
-const cut = (file, { across, down }, [x, y, wide, tall], left, top) =>
+const cut = (file, { across, down }, [x, y, wide, tall], left, top, px) =>
   div()
     .absolute()
-    .left(left * CELL)
-    .top(top * CELL)
-    .w(wide * CELL)
-    .h(tall * CELL)
+    .left(left * px)
+    .top(top * px)
+    .w(wide * px)
+    .h(tall * px)
     .overflow_hidden()
     .child(
       image(`mods/tc-side/town-${file}.svg`)
         .absolute()
-        .left(-x * CELL)
-        .top(-y * CELL)
-        .w(across * CELL)
-        .h(down * CELL),
+        .left(-x * px)
+        .top(-y * px)
+        .w(across * px)
+        .h(down * px),
     );
 
 // How far up a day's hat goes over a head, in cells. What's held is beside it, by its shoulder, and what's `behind` all of it is in its middle.
 const SITS = 1;
-function worn(name, size, as, { art, behind = false, isHeld = false, isFace = false }) {
+function worn(name, size, as, { art, behind = false, isHeld = false, isFace = false }, px) {
   if (isFace) return null;
   const { wide, tall, heads } = SIZES[name][size],
     at = heads[poseIn(as)],
@@ -57,26 +57,33 @@ function worn(name, size, as, { art, behind = false, isHeld = false, isFace = fa
         : [Math.round(x - w / 2), tall - at[1] - h + SITS];
   // With the edge around it, which is a part of the cell beside it.
   const [sheetX, sheetY] = its;
-  return cut("hats", SIZES.hats, [sheetX - 1, sheetY - 1, w + 2, h + 2], left - 1, top - 1);
+  return cut("hats", SIZES.hats, [sheetX - 1, sheetY - 1, w + 2, h + 2], left - 1, top - 1, px);
 }
 // One as one of its drawings, `as` it stands or looks to the `-left`, with what it wears `today` (shared/holidays.js), in a box as large as it stands.
-export function petOf(name, size, as, today = null) {
+export function petOf(name, size, as, today = null, px = CELL) {
   const sheet = SIZES[name],
     own = sheet[size] ? size : "near",
     { wide, tall, past, high, top, heads } = sheet[own],
     pose = today?.is === "ghost" ? "ghost" : poseIn(as),
     box = wide + 2 * past,
     nth = Math.max(0, Object.keys(heads).indexOf(pose)),
-    itself = cut(name, sheet, [nth * box, top + (as.endsWith("-left") ? high : 0), box, high], -past, tall + 1 - high),
+    itself = cut(
+      name,
+      sheet,
+      [nth * box, top + (as.endsWith("-left") ? high : 0), box, high],
+      -past,
+      tall + 1 - high,
+      px,
+    ),
     hats = (isBehind) =>
       (today?.wears ?? [])
         .filter(({ behind = false }) => behind === isBehind)
-        .map((one) => worn(name, own, as, one))
+        .map((one) => worn(name, own, as, one, px))
         .filter(Boolean);
   return div()
     .relative()
-    .w(wide * CELL)
-    .h(tall * CELL)
+    .w(wide * px)
+    .h(tall * px)
     .children([...hats(true), itself, ...hats(false)]);
 }
 

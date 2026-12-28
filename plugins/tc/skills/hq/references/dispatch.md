@@ -1,8 +1,8 @@
 # Dispatch a task
 
-A task where taste is the judge, like how a screen looks or a game feels, can take two or three workers on the same brief, named with a letter, like `menu-feel-a`. Start the extra ones only on my yes to their cost.
+A task where taste is the judge, like how a screen looks or a game feels, can take a few workers on the same brief, named with a letter, like `menu-feel-a`. Start the extra ones only on my yes to their cost.
 
-**A new or unknown kind of feature is where I enjoy choosing**, so sketch two or three ways yourself first, a bold one among them, as `ui.md` says. The worker then draws only the picked one live. In my own repos your pick is built meanwhile, only when a redo is cheap. For something personal and big to redo, like a house I'd want to live in, the worker starts with a short `grill-me` interview, with pictures to pick from.
+**A new or unknown kind of feature is where I enjoy choosing**, so sketch a few ways yourself first, as `ui.md` says. The worker then draws only the picked one live. In my own repos your pick is built meanwhile, only when a redo is cheap. For something personal and big to redo, like a house I'd want to live in, the worker starts with a short `grill-me` interview, with pictures to pick from.
 
 **In my own repos, surprise me with a small idea of your own, at most once a day**, and only when everything I asked for is running or done and the computer has room. It takes one worker at `medium` effort or lower, touches nothing that would be a numbered question, fits the look I already have, adds no decoration, and its commit reverts alone. Write `Surprise 12/24` at the board's top, and tell me in one line that says it was your idea.
 
@@ -75,7 +75,7 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
 
    End with how it reports: "HQ reads your last message when your turn ends, so never type into HQ's terminal. After a push lands and the install runs, send your full close. In a repo of mine, watch its CI run in the background and don't wait on it: a red run comes back to you while you are still running, and it is yours to fix forward or revert. In a repo that isn't mine, send the close once its CI run is green. When the result is a doc, your close names it by full path, says what to look at first, and holds anything I have to pick, since HQ asks it and sends the doc. With no doc, a lesson I'd use again goes in one line that opens `Worth knowing:`, as `docs.md` says. Name a screen change's one best picture by full path, or for a question I can't answer without seeing its options, one with them all, which your doc holds too with the options under its letters."
 
-   **A brief for any screen work, small changes included, asks for the design work by name**: read `ui.md` first, load the craft skills it names, and search Mobbin as it says. Its close names each skill with one thing it changed, links only the apps it took something from, with what, and gives the design principle behind each look change in plain words, since I'm learning design.
+   **A brief for any screen work, small changes included, asks for the design work by name**: read `ui.md` first, load the craft skills it names, and search Mobbin as it says. Its close names each skill with one thing it changed, and gives the design principle behind each look change in plain words, since I'm learning design.
 6. **Add its board line**, start the wait from `SKILL.md` when none is running, and tell me in one line what you dispatched, with its model and effort, so I can change them.
 
 **A worker here pushes its own branch once it's done. Those of the cloud are landed by one session at a time**, all that are done in one go. Either way each is rebased on `main`, with the tests its conflicts touch run again. Branches that share files write down what must survive.

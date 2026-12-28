@@ -456,6 +456,7 @@ import {
 } from "./docs-skeleton.js";
 import { HEAD as HEAD_TALL, MELTS, PageEdge } from "./shared/page-edge.js";
 import { LIGHT } from "./shared/window-light.js";
+import { SIDEBAR_ROOM } from "./shared/sidebar.js";
 import { SINCE as LOOKED } from "./shared/new-since.js";
 import { quoted } from "./shared/notice.js";
 import { glow } from "./glow.js";
@@ -1119,7 +1120,7 @@ export default class Docs extends View {
     }
     for (const dir of folders()) cx.spawn((cx) => this.watch(dir, cx));
     if (this.row) {
-      hear(this, cx, [...PAGE_COUNTS, SHOWS, LIGHT], (cx) => cx.notify()); // The buttons are its own while the sidebar is folded.
+      hear(this, cx, [...PAGE_COUNTS, SHOWS, LIGHT, SIDEBAR_ROOM], (cx) => cx.notify()); // The buttons are its own while the sidebar is folded.
       this.keepUp(cx);
       cx.timer.every(1000, (cx) => {
         keeps.closed();

@@ -5,7 +5,8 @@ import { BETWEEN, LETTERS_LEAST, blocksTall, panelId, stacked } from "./shared/f
 import { HeldList, Resting } from "./shared/held-list.js";
 import { apart } from "./shared/gaps.js";
 import { NEXT, windowTall } from "./shared/motion.js";
-import { SIDEBAR, findNode, fitBlocks, foldedTall, railWidth, resizeSidebar } from "./shared/sidebar.js";
+import { SIDEBAR, SIDEBAR_ROOM, findNode, fitBlocks, foldedTall, sidebarWidth } from "./shared/sidebar.js";
+import { wake } from "./shared/tell.js";
 
 // Its width, and folding it, which the tab bar does too.
 export * from "./shared/sidebar.js";
@@ -171,11 +172,17 @@ export const grownRoom = () =>
 // Any other list there isn't joined to its cell, so it moves up as far as the tabs where it needs the room.
 export const listRoom = () => windowTall() - ROW_TOP - CLEAR;
 
-// One folded at an older, narrower width, or dragged under it, gets the width what's in it is drawn for, and its foot the height.
-// So do panels of a copy's own, whose height can be another than the one Herdr kept.
+// Keep the foot and a copy's own panels at the right height as the window changes.
 const FITTED = ["sidebar-footer", ...CUSTOM.panels.map(panelId)];
+let clipped = null;
 export function fitRail() {
-  const { hidden, size } = findNode(layout(), SIDEBAR.id) ?? {};
-  if (!hidden && size?.px < railWidth()) resizeSidebar(railWidth());
-  else fitBlocks(size?.px, FITTED);
+  const sidebar = findNode(layout(), SIDEBAR.id);
+  const width = sidebarWidth(sidebar);
+  fitBlocks(width, FITTED);
+  // Herdr keeps the column at its chosen width, so its blocks get no size event as the window crosses it.
+  const room = width < sidebar?.size?.px ? width : null;
+  if (room !== clipped) {
+    clipped = room;
+    wake(SIDEBAR_ROOM);
+  }
 }

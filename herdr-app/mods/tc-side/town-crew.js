@@ -7,8 +7,9 @@
 import { div } from "gpui-kit";
 import { appIcon } from "./shared/app-icon.js";
 import { frameOf, rippling } from "./shared/animal-moves.js";
+import { animalPose } from "./shared/figure.js";
 import { holiday } from "./shared/holidays.js";
-import { CELL, HEART, headIn, isPet, measured, petOf } from "./town-pets.js";
+import { CELL, HEART, headIn, isPet, measured, petOf } from "./shared/town-pets.js";
 import { Cells, painted, pathsOf } from "./town-scene.js";
 import { MOVES } from "./town-tricks.js";
 
@@ -23,8 +24,7 @@ export const headOf = (pet, size) => bodyIn(pet, size).tall + (holiday() && isPe
 
 const DRAWN = { works: "works", looks: "stands", peek: "lies", nap: "naps" };
 // Its drawing for a pose of shared/figure.js.
-export const drawnAs = ({ hq = false, state }, pose) =>
-  hq ? pose : pose === "waves" ? (state === "wrong" ? "sits" : "faces") : (DRAWN[pose] ?? pose);
+export const drawnAs = (pet, pose) => (pet.hq ? pose : (DRAWN[pose] ?? animalPose(pet, pose)));
 
 // HQ looks toward whoever reported last, and now and then round at the others.
 const WAVE = 280,
