@@ -157,9 +157,24 @@ test("what's older than the log is kept for goes, and so do the ids of days noth
     readdirSync(d.dir).filter((name) => name.startsWith("ids-")),
     [`ids-${dayOf(NOON)}.json`],
   );
-  const later = d.read({ now: NOON + 8 * DAY });
-  assert.deepEqual(Object.keys(later.state.days), [dayOf(NOON)]);
+  const at = NOON + 8 * DAY;
+  d.add("later.jsonl", reply("a3", at), at);
+  const later = d.read({ now: at });
+  assert.deepEqual(Object.keys(later.state.days).sort(), [dayOf(NOON), dayOf(at)]);
   assert.equal(later.state.sessions.old, undefined);
+});
+
+test("a clock 100 days ahead cannot erase usage or close days without new data", () => {
+  const d = desk();
+  d.add("one.jsonl", reply("a", NOON));
+  const { state } = d.read();
+  const future = d.read({ now: NOON + 100 * DAY });
+  assert.deepEqual(future.state.days, state.days);
+  assert.equal(future.state.closed, state.closed);
+  d.add("one.jsonl", reply("b", NOON + DAY), NOON + DAY);
+  const next = d.read({ now: NOON + DAY });
+  assert.deepEqual(dollarsOn(next, NOON), { one: [1, 0] });
+  assert.deepEqual(dollarsOn(next, NOON + DAY), { one: [1, 0] });
 });
 
 test("a model with no price is flagged and a new price table cannot double the day", () => {
@@ -225,12 +240,14 @@ test("travelling west cannot reopen a day whose ids were retired", (t) => {
   assert.equal(next.state.closed, closed);
 });
 
-test("a day that closed with nothing new to read stays closed", () => {
+test("a day closed by an older writer stays closed even if the newest chat is older", () => {
   const d = desk(),
     old = NOON - 7 * DAY;
   d.add("one.jsonl", reply("a1", old), old);
-  d.read();
-  d.read({ now: NOON + DAY }); // Only the day is another one.
+  const { state } = d.read();
+  writeFileSync(usageFile(d.dir), JSON.stringify({ ...state, closed: dayOf(old), pending: {} }));
+  rmSync(join(d.dir, `ids-${dayOf(old)}.json`));
+  d.read({ now: NOON + DAY });
   d.add("again.jsonl", reply("a1", old) + reply("a2", NOON + DAY), NOON + DAY);
   assert.deepEqual(dollarsOn(d.read({ now: NOON + DAY }), old), { one: [1, 0] });
 });

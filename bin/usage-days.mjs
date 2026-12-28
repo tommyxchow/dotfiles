@@ -284,21 +284,26 @@ function count(state, ids, { id, main }, buffer, end, from) {
 // A file by its place under its session, since two runs of a workflow can have helpers' files of one name.
 const nameOf = ({ file, id }) => file.slice(file.lastIndexOf(id));
 
+// Local noon keeps the date stable across daylight saving changes.
+function newestDay(state) {
+  const date = Object.keys(state.days).sort().at(-1);
+  return date ? new Date(`${date}T12:00`).getTime() : null;
+}
+
 // Reads on for `ms`. Gives { state, left, all, unread }: how many bytes there still are to read, and of how many, and `unread` has each file with
 // some, by when it was last written. Null if another writer got there first.
 export function readUsage(dir, { projectsDir, openCodeDb, now = Date.now(), ms = Infinity, clock = Date.now }) {
   const before = snapshot(dir),
     state = loadUsage(dir, before),
     ids = new Ids(dir, before === null),
-    from = windowStart(KEEP_DAYS, now),
+    from = windowStart(KEEP_DAYS, Math.min(now, newestDay(state) ?? now)),
     began = clock();
   // Finish an interrupted save before advancing a cursor. A second union is harmless.
   for (const [day, replies] of Object.entries(state.pending ?? {})) {
     if (!/^\d{4}-\d\d-\d\d$/.test(day)) throw new Error("Cannot read usage ids");
     if (day > state.closed) for (const id of replies) ids.add(day, id);
   }
-  const files = listTranscripts(projectsDir, from),
-    known = new Set(files.map(nameOf));
+  const files = listTranscripts(projectsDir, from);
   // Newest week first, and in a week the oldest first, so a reply that a resumed session repeats counts for the session that made it.
   const weeksAgo = ({ mtimeMs }) => Math.floor(Math.max(0, now - mtimeMs) / WEEK),
     due = files
@@ -350,17 +355,21 @@ export function readUsage(dir, { projectsDir, openCodeDb, now = Date.now(), ms =
   // Since when all is counted: the day after the newest file that isn't read to its end.
   const since = unread.length ? windowStart(0, Math.max(...unread.map(({ mtimeMs }) => mtimeMs))) : from;
   if (state.whole === null || since < state.whole) state.whole = since;
-  const wasClosed = state.closed,
-    closeThrough = dayOf(windowStart(OPEN_DAYS + 1, now));
+  const changed = openCode(state, openCodeDb, now),
+    latest = newestDay(state),
+    wasClosed = state.closed,
+    closeThrough = latest === null ? "" : dayOf(windowStart(OPEN_DAYS + 1, latest));
   // Once the ids are retired, even a change of time zone cannot reopen the day.
   if (!unread.length && closeThrough > wasClosed) state.closed = closeThrough;
-  const first = dayOf(from);
-  const changed = openCode(state, openCodeDb, now);
+  const keepFrom = latest === null ? from : windowStart(KEEP_DAYS, latest),
+    first = dayOf(keepFrom),
+    kept = files.filter(({ mtimeMs }) => mtimeMs >= keepFrom),
+    known = new Set(kept.map(nameOf));
   for (const day of Object.keys(state.days)) if (day < first) delete state.days[day];
   for (const name of Object.keys(state.files)) if (!known.has(name)) delete state.files[name];
   // One whose name was read can have its first answer in the next piece.
   const used = new Set([
-    ...files.map(({ id }) => id),
+    ...kept.map(({ id }) => id),
     ...Object.values(state.days).flatMap(({ by, models }) => [
       ...Object.keys(by),
       ...Object.values(models ?? {}).map((r) => r.id),
