@@ -4257,6 +4257,33 @@ test("a picture's name is the same on the front page as in the text, and only wh
   assert.ok(!JSON.stringify(stories).includes("An example"));
 });
 
+test("what HQ and the retro write at night is on the morning's page, with when you were away and its pictures", () => {
+  const home = docsHome({ "docs/menu/plan.md": "# Menu\n\n![It](a.png)\n", "docs/menu/a.png": png(1600, 900) }),
+    noon = ahead,
+    went = (day, hour, minute = 0) => (ahead = at(day, hour, minute) - realNow());
+  try {
+    went(20, 0, 40);
+    cli(["ask", "Keep the menu still", "working", "--by", "menu"], { home });
+    went(20, 3);
+    const input =
+      "## While you were away\n\n- [The menu](../menu/plan.md) stays put.\n- Nobody tried a Mac.\n\n## For you\n\n- End it with “right?”.\n";
+    cli(["today", "-"], { home, input });
+    assert.match(todayIn(home), /^# Today, Saturday, December 19\n/);
+    went(20, 8);
+    cli(["today"], { home });
+    const page = pageIn(home),
+      { away } = frontIn(page);
+    assert.match(page, /^# Today, Sunday, December 20\n[^]*## While you were away\n[^]*## For you\n/);
+    assert.ok(Math.abs(away.from - at(20, 0, 40)) < 60_000);
+    assert.deepEqual([away.to, away.pictures], [null, { 0: { src: "../menu/a.png", size: [1600, 900] } }]);
+    went(21, 8);
+    cli(["today"], { home });
+    assert.doesNotMatch(todayIn(home), /away|For you/);
+  } finally {
+    ahead = noon;
+  }
+});
+
 test("a picture shown only as code in a doc is nobody's", () => {
   const home = docsHome({
       "docs/code/plan.md": "# Code\n\n```md\n![An example](../menu/x.png)\n```\n",

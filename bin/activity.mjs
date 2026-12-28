@@ -61,8 +61,11 @@
 //   activity today                fills in what's known of the day in the doc called Today, ~/docs/today/plan.md, and says where it is. Each new
 //                                 line of the log does that too.
 //   activity today -              puts words of yours in it, from stdin, as the doc has them: a TL;DR of at most four lines, and up to
-//                                 three lines under each of "## Worth trying now", "## When you have a few minutes" and
-//                                 "## What I'd do tomorrow". A part you leave out stays, and one with nothing under it goes.
+//                                 three lines under each of "## Worth trying now", "## When you have a few minutes",
+//                                 "## What I'd do tomorrow" and "## For you", the one tip of the day's retro. "## While you were
+//                                 away" has up to seven, which lead the page until they're read: each with a picture of its own or
+//                                 the first in the doc it links. Both of the last two are still there the next morning when
+//                                 they're written at night. A part you leave out stays, and one with nothing under it goes.
 //                                 The first line of each also is the day's summary above, so that one needs no telling.
 //   activity today --days         the earlier days there are, newest first, as JSON
 //   activity today --day 2026-12-19
@@ -159,13 +162,14 @@ import { bare, ownTitle } from "../herdr-app/shared/titles.js";
 import { sentences } from "../herdr-app/shared/gist.js";
 import { shippedIn } from "../herdr-app/shared/shipped.js";
 import { headlineDue, headlineOf, holds, storiesOf, wordsOn } from "../herdr-app/shared/stories.js";
-import { frontIn, sleptIn, withFront } from "../herdr-app/shared/today-front.js";
+import { AWAY, awayIn, frontIn, sleptIn, withFront } from "../herdr-app/shared/today-front.js";
 import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-side/summary.mjs";
 import { FIND_KINDS, asFound, find, inDocs, inLog, isKind, lineOf } from "./activity-find.mjs";
 import {
   PAGE,
   TooMuch,
   alone,
+  keepNight,
   dayFrom,
   daysKept,
   filled,
@@ -178,8 +182,9 @@ import {
   theDay,
   withWords,
   writeDay,
+  wroteIn,
 } from "./today.mjs";
-import { beforeFrom, bySize, frontOf } from "./today-front.mjs";
+import { awayOf, beforeFrom, bySize, frontOf } from "./today-front.mjs";
 import { UNITS_PER_DOLLAR, report as spent } from "./token-spend.mjs";
 import { firstTyped, landingIn, sameWords, titleIn, transcriptTail, typedByPerson } from "./transcript.mjs";
 
@@ -324,9 +329,12 @@ Any order, another form of a word or a slip in it is fine. The best match is fir
 --open shows the best one in Herdr, which moves what they look at, so only when they ask to see it.
 It exits 1 with nothing found and 2 when it couldn't look.`,
   today: `Writes the doc called Today again: what waits, what runs and what went live, with the pictures of that.
-With - it takes HQ's words first: a **TL;DR** list, "## Worth trying now", "## When you have a few minutes" and
-"## What I'd do tomorrow". The list's first sentence is the page's headline, and the first thing worth trying gets
-an Open button where it has a link. --days lists the days before, and --day writes one to be read and says where.`,
+With - it takes HQ's words first: a **TL;DR** list, "## Worth trying now", "## When you have a few minutes",
+"## What I'd do tomorrow", "## While you were away" (up to seven lines) and "## For you" (one tip, up to three lines).
+The list's first sentence is the page's headline, or while it's unread the first line of what happened while you were
+away. A headline is a statement of 84 letters at most. The first thing worth trying gets an Open button where it has a
+link, and a line of "While you were away" shows its own picture, or the first in the doc it links to. What's written
+of those last two at night is there the next morning too. --days lists the days before, and --day writes one to be read and says where.`,
 };
 const helpOn = (part) => [`usage: ${USES[part] ?? PROGRAMS[part]}`, HELP[part]].filter(Boolean).join("\n");
 // Whether the words ask how it's used. Past a "--" they're only words.
@@ -1782,7 +1790,9 @@ function factsNow(now) {
     stories = storiesOf({ entries, asks: asksOf(lines) }),
     summaries = summariesOf(lines, now),
     few = summaries.get(theDay(now));
+  const acts = actsIn(lines, asks);
   return {
+    acts,
     waits,
     working: working.map(asRow),
     // What they asked for first, since that's what they look for.
@@ -1800,7 +1810,7 @@ function factsNow(now) {
         })),
         working: working.map((ask) => ({ ...asRow(ask), by: ask.by })),
         waits: waits.length,
-        slept: sleptIn(actsIn(lines, asks), began, now),
+        slept: sleptIn(acts, began, now),
         began,
         before: before && { ...before, title: summaries.get(before.day)?.recap?.theme ?? before.title },
         docs: docsDir(),
@@ -1837,15 +1847,24 @@ function writeToday(now, words = null) {
     // The day before is only there to be read again from here on, so nothing is written over it that isn't kept for sure.
     if (isPast(its) && !isKept(HISTORY(), was)) keepDay(COPIES(), day, was);
     const starts = !was || isPast(its),
-      page = starts ? filled(back, facts, now) : filled(was, facts, now, saved),
-      written = words === null ? page : withWords(page, words),
-      // The day before leaves its headline and its picture as its page gives way to this one, and they stay for as long as this one does.
       isBefore = isPast(its) && day < theDay(now),
+      page = starts ? filled(back, facts, now) : filled(was, facts, now, saved),
+      // What was written at night for the morning is read then, though the day it was written in is over.
+      kept = isBefore ? keepNight(page, was, { now, saved }) : page,
+      written = words === null ? kept : withWords(kept, words),
+      wrote = wroteIn(written, was, now, saved),
+      // The day before leaves its headline and its picture as its page gives way to this one, and they stay for as long as this one does.
       before = isBefore
         ? beforeFrom(was, frontIn(was), day, headOf(was)?.title)
         : frontIn(isPast(its) ? back : was)?.before,
       head = facts.says || words !== null ? headOf(written) : null,
-      text = withFront(written, { ...facts.front(before), ...(head && { says: head }) });
+      away = wrote[AWAY] && awayOf(written, awayIn(facts.acts, wrote[AWAY], now), docsDir()),
+      text = withFront(written, {
+        ...facts.front(before),
+        ...(head && { says: head }),
+        ...(away && { away }),
+        ...(Object.keys(wrote).length > 0 && { wrote }),
+      });
     if (text !== was) {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(`${file}.new`, text);

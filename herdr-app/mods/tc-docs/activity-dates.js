@@ -63,6 +63,7 @@ export async function daysWithFile() {
 //   days                  what the small month goes by: `from()`, a list that's another one once more is known, `known()`, { days, since }, the days with
 //                         something and how far back that's sure, `files()`, a promise of those with a file, `has(day)` whether one of those has
 //                         any, `shades(weeks)` how strong each one's color is, and `says(day)`, its tooltip
+//   now(), words(at, isShort)   where a day doesn't begin at midnight what time it is by its own, and the date in other words, if it has either
 export class Dates extends Menu {
   constructor(over, cx) {
     super(`${over.id}-date`, cx);
@@ -101,13 +102,18 @@ export class Dates extends Menu {
     return this.files.has(day) && this.over.days.has(day);
   }
 
+  now() {
+    return this.over.now?.() ?? Date.now();
+  }
   // What it says, by the view it's over.
   words(column) {
     const { over } = this,
-      at = over.shownAt();
+      at = over.shownAt(),
+      isShort = dateRoom(column) === SHORTEST;
+    if (over.words) return over.words(at, isShort);
     if (over.view === "month") return monthWords(at);
     if (over.view === "week") return weekWords(at);
-    return over.isAll ? "Every day" : dateWords(at, Date.now(), dateRoom(column) === SHORTEST);
+    return over.isAll ? "Every day" : dateWords(at, this.now(), isShort);
   }
 
   draw(t, column, cx) {
@@ -115,7 +121,7 @@ export class Dates extends Menu {
     const { over } = this,
       { id: its, view } = over,
       { corner, key } = lookOf(t),
-      now = Date.now(),
+      now = this.now(),
       wide = dateRoom(column),
       { before, after, none = null } = over.steps(),
       under = ROW + wide, // From the control's left edge, where the first arrow is, to the end of the date.
@@ -215,7 +221,7 @@ export class Dates extends Menu {
   }
   // A month to pick a day from. Today has the mark it has in the Month view, the day shown an edge that leaves its green, and one with nothing in it is dim.
   small(t, width, shown) {
-    const now = Date.now(),
+    const now = this.now(),
       { id: its, days } = this.over,
       browsing = this.year !== null,
       first = [...this.files, ...this.known].reduce((least, day) => (day < least ? day : least), dayOf(now)),

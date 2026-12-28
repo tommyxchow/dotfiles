@@ -119,6 +119,20 @@ const TODAY_WORDS = `**TL;DR**
 ## What I'd do tomorrow
 
 - Put the delivery date in the cart, since the hour an order comes in is known now.
+
+## While you were away
+
+- [Every invoice exports](../invoice-export/plan.md), also one with no email. The six that failed went out again.
+- [Help opens beside the cart](../parcel-dates/plan.md), and the cart stays as it was.
+- The menu keeps still while you sign in.
+- One question holds up the resent invoices, and it waits in the Inbox.
+- Nobody tried the shop on a phone yet.
+
+## For you
+
+- You asked “is the export done, no”, and it was taken as a no.
+- End it with “right?”.
+- Then nobody has to guess, and the answer comes a round sooner.
 `;
 const SHOP = join(import.meta.dirname, "test/shop"); // Made-up pages of the made-up shop, drawn for this.
 // What went live on Today's front page, by the minute of the day it did. The log's own day begins at midnight and is told on other pages.
@@ -185,12 +199,23 @@ function today(home, put) {
     "# An order says when its parcel left\n\nVerdict: good, nothing for you\n\n![An order with the day and the hour](../shop/parcel.webp)\n",
   );
   const written = withWords(filled("", facts, Date.now()), TODAY_WORDS);
-  put(join(home, "docs/today/plan.md"), withFront(written, { ...front, says: headOf(written), before }));
+  const hours = (n) => Date.now() - n * 3_600_000,
+    away = {
+      from: hours(9),
+      to: hours(0.1),
+      pictures: { 0: picture("invoices"), 1: picture("help"), 2: picture("menu-after") },
+    };
+  put(join(home, "docs/today/plan.md"), withFront(written, { ...front, says: headOf(written), before, away }));
   const days = Array.from({ length: 12 }, (_, i) => {
-    const at = new Date(Date.now() - (i + 1) * 86_400_000);
+    const at = Date.now() - (i + 1) * 86_400_000;
     return {
-      day: theDay(at.getTime()),
-      title: at.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }),
+      day: theDay(at),
+      // The day it is until five in the morning, as its page is called.
+      title: new Date(`${theDay(at)}T12:00`).toLocaleDateString("en-US", {
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+      }),
     };
   });
   put(

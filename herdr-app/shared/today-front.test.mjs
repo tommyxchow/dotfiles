@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  ORDER,
+  AWAY,
+  awayIn,
+  awaySays,
   busiest,
   frontIn,
+  headlineIn,
   hoursOf,
   linesUnder,
+  ORDER,
   partOfDay,
+  sentencesIn,
   sleptIn,
   withFront,
   withoutFront,
@@ -81,4 +86,76 @@ test("what's kept is found with words written by hand under it, and those stay",
   assert.deepEqual(frontIn(text.replaceAll("\n", "\r\n")), front, "also as Windows ends a line");
   assert.equal(withoutFront(text), "# Today\n\nWords.\n\n## A part of my own\n\nWritten by hand.\n");
   assert.equal(withFront(text, front).split("<!-- today").length, 2, "and it's kept once");
+});
+
+test("a headline is a statement that fits, and a long one is cut where a thought ends", () => {
+  assert.equal(headlineIn("Why was HQ so slow, was it me, and why is Claude quicker?"), null, "a question is none");
+  assert.equal(headlineIn("“Is it done?”"), null);
+  assert.equal(headlineIn("All six are built, in 21 commits ending at 8a28e3a6"), null, "nor what only an agent reads");
+  assert.deepEqual(headlineIn("Every invoice exports."), { title: "Every invoice exports", rest: "" });
+  assert.deepEqual(
+    headlineIn("A table in a doc can show as a chart: point at it to read its numbers, or switch back to the table"),
+    {
+      title: "A table in a doc can show as a chart",
+      rest: "Point at it to read its numbers, or switch back to the table.",
+    },
+  );
+  assert.deepEqual(
+    headlineIn(
+      "The shop exports every invoice, and the six that failed when they had no email went out again last night",
+    ),
+    {
+      title: "The shop exports every invoice",
+      rest: "And the six that failed when they had no email went out again last night.",
+    },
+  );
+  const long = "The shop exports every invoice again with the six that failed because they had no address of their own";
+  assert.equal(headlineIn(long), null, "one with nowhere to cut isn't cut in the middle");
+  assert.equal(headlineIn(`${long.slice(0, 60)}…`), null, "nor is one that was");
+});
+
+test("words that are too long end with a thought, and never with three dots where one is there", () => {
+  const says =
+    "The arrow shows only under the pointer, a tooltip is one line, and a closed card has only its name on it";
+  assert.equal(sentencesIn(says, 70), "The arrow shows only under the pointer, a tooltip is one line.");
+  assert.equal(sentencesIn("It holds. The other one holds too, for as long as it's there", 20), "It holds.");
+  assert.equal(sentencesIn("It holds", 20), "It holds.");
+  assert.equal(sentencesIn("The table holds exactly 12,500 rows of invoices", 30), "The table holds exactly…");
+  assert.equal(sentencesIn("Averyveryverylongwordwithnothingtocutitat andmore", 20).at(-1), "…");
+});
+
+test("an absence is the quiet stretch the words were written in, or the one just before you came back", () => {
+  const at = (hour, minute = 0, day = 28) => new Date(2026, 11, day, hour, minute).getTime(),
+    acts = [at(23, 0, 27), at(0, 40), at(8, 57), at(9, 5)];
+  assert.deepEqual(awayIn(acts, at(3), at(9, 10)), { from: at(0, 40), to: at(8, 57) });
+  assert.deepEqual(awayIn(acts, at(9, 1), at(9, 10)), { from: at(0, 40), to: at(8, 57) }, "written as you came back");
+  assert.deepEqual(awayIn(acts.slice(0, 2), at(3), at(4)), { from: at(0, 40), to: null }, "you're still away");
+  assert.equal(awayIn([at(9), at(9, 10)], at(9, 12), at(9, 15)), null, "ten minutes is none");
+  assert.equal(awayIn([], at(9), at(9)), null);
+  // Quiet once more after the words were written, which is another absence and not theirs.
+  assert.deepEqual(awayIn(acts, at(9, 1), at(11)), { from: at(0, 40), to: at(8, 57) }, "you read for an hour");
+  const evening = [at(20, 0, 27), at(23, 0, 27)];
+  assert.deepEqual(awayIn(evening, at(23, 2, 27), at(5, 5)), { from: evening[0], to: evening[1] }, "you went to bed");
+  assert.deepEqual(awayIn([at(0, 40)], at(0, 50), at(5)), { from: at(0, 40), to: null }, "written as you left");
+  assert.equal(awaySays({ from: at(0, 40), to: at(8, 57) }), "12:40am to 8:57am");
+  assert.equal(awaySays({ from: at(0, 40), to: null }), "since 12:40am");
+  assert.equal(awaySays({ from: at(18, 5, 25), to: at(8, 57) }), "Friday 6:05pm to Monday 8:57am");
+});
+
+test("a line of HQ's has its picture, also one on a line of its own, which is no line more", () => {
+  const text = `# T
+
+## While you were away
+
+- ![Before](../a/one.png) ![The menu](../a/two.png) [The menu](../a/plan.md) stays put.
+- Every invoice exports.
+
+  ![Invoices](../b/three.png)
+- Nobody tried it on a Mac.
+`;
+  assert.deepEqual(linesUnder(text, AWAY), [
+    { says: "The menu stays put.", link: "../a/plan.md", picture: "../a/two.png" },
+    { says: "Every invoice exports.", link: null, picture: "../b/three.png" },
+    { says: "Nobody tried it on a Mac.", link: null },
+  ]);
 });

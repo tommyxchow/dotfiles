@@ -62,6 +62,7 @@ async function open({ files = FILES, terminals = [], days = DAYS } = {}) {
   assert.equal(docs.docs.length, Object.keys(files).length);
   Object.assign(docs, { width: 1400, height: 2000 });
   docs.onScreen = () => true;
+  docs.todayPage.isHere = () => true;
   docs.newDay(cx);
   const draw = () => docs.render(cx);
   return {
@@ -197,37 +198,46 @@ test("the page has it written again when what it's made of changed, and not othe
   assert.equal(p.asked.length, 4);
 });
 
-test("the days before it are at its foot, a week of them first, and one opens from the history", async () => {
-  const p = await open(),
-    { request } = await loadMod("../shared/pages.js");
-  p.docs.show(TODAY, p.cx);
-  assert.equal(find(p.draw(), "today-earlier"), null, "with none there's no button that does nothing");
-  p.docs.todayPage.keep(p.cx);
-  for (let i = 0; i < 5; i++) await settle();
-  assert.equal(find(p.draw(), "today-2026-12-24"), null);
-  await p.click("today-earlier");
-  const days = () =>
-    new Set(findAll(p.draw(), (el) => /^today-2026-..-..$/.test(el.elementId ?? "")).map((el) => el.elementId)).size;
-  assert.equal(days(), 7);
-  await p.click("today-all");
-  assert.equal(days(), 10);
-  await p.click("today-2026-12-23");
-  assert.deepEqual(p.asked.at(-1), ["--day", "2026-12-23"]);
-  const path = `${HOME}/.local/state/today/2026-12-23.md`;
-  assert.equal(request().path, path);
-  // The day it opened has the others at its foot too, and says what it is, not where its file is.
-  const shown = p.docs.visitors;
-  shown.set("~/.local/state/today/2026-12-23.md", {
-    ...p.docs.doc(TODAY),
-    key: "~/.local/state/today/2026-12-23.md",
-    path,
-    visits: true,
-  });
-  p.docs.show("~/.local/state/today/2026-12-23.md", p.cx);
-  assert.equal(days(), 10);
-  assert.match(text(p.draw()), /As Today was at the end of that day/);
-  p.docs.show("~/docs/tax/plan.md", p.cx);
-  assert.equal(find(p.draw(), "today-earlier"), null);
+test("the date steps through the days there are and opens a month of them, also from an earlier day", async () => {
+  const p = await open({ days: DAYS.filter(({ day }) => day !== "2026-12-23") }),
+    { request } = await loadMod("../shared/pages.js"),
+    realNow = Date.now,
+    file = (day) => `${HOME}/.local/state/today/${day}.md`,
+    says = () => text(find(p.draw(), "today-date")),
+    ways = () => [p.docs.todayDays.steps().before, p.docs.todayDays.steps().after],
+    canGo = (id) => Boolean(find(p.draw(), id)?.handlers?.on_click);
+  Date.now = () => new Date(2026, 11, 26, 1).getTime(); // The day goes on until five in the morning.
+  try {
+    p.docs.show(TODAY, p.cx);
+    assert.match(says(), /Friday, December 25/);
+    p.draw();
+    assert.deepEqual(ways(), [false, false], "with none no arrow says there's one");
+    p.docs.todayPage.keep(p.cx);
+    for (let i = 0; i < 5; i++) await settle();
+    assert.deepEqual(ways(), [true, false]);
+    await p.click("today-before");
+    assert.equal(request().path, file("2026-12-24"));
+    const its = "~/.local/state/today/2026-12-24.md";
+    p.docs.visitors.set(its, { ...p.docs.doc(TODAY), key: its, path: file("2026-12-24"), visits: true });
+    p.docs.show(its, p.cx);
+    assert.match(says(), /Thursday, December 24/);
+    assert.match(text(p.draw()), /As Today was at the end of that day/);
+    await p.click("today-before");
+    assert.equal(request().path, file("2026-12-22"), "a day with no page is passed over");
+    p.docs.todayDates.setOpen(true, p.cx);
+    for (let i = 0; i < 5; i++) await settle();
+    assert.ok(canGo("today-pick-2026-12-22"));
+    assert.ok(!canGo("today-pick-2026-12-23"));
+    await p.click("today-after");
+    assert.equal(p.docs.active, TODAY);
+    p.docs.todayPage.opening = "2026-12-24"; // Still on its way as you press Today.
+    p.docs.todayDates.over.home(p.cx);
+    assert.equal(p.docs.todayPage.opening, null);
+    p.docs.show("~/docs/tax/plan.md", p.cx);
+    assert.equal(find(p.draw(), "today-date"), null);
+  } finally {
+    Date.now = realNow;
+  }
 });
 
 // ---- its front page
@@ -283,14 +293,7 @@ async function openFront(front, body) {
 test("Today is a front page: its headline, the biggest story, and one thing to try with a button that opens it", async () => {
   const p = await openFront(),
     words = p.words();
-  for (const said of [
-    /Nobody has to ask/,
-    /Something waits for you on Home/,
-    /The menu stays put/,
-    /3 went live today/,
-    /3 more on Home/,
-    /The shop has a search/,
-  ])
+  for (const said of [/Nobody has to ask/, /Something waits for you on Home/, /The menu stays put/, /3 more on Home/])
     assert.match(words, said);
   assert.doesNotMatch(words, /Verdict|TL;DR|Worth trying now/);
   await p.click("front-try");
@@ -299,14 +302,14 @@ test("Today is a front page: its headline, the biggest story, and one thing to t
 
 test("the same parts come in another order in the morning and at night", async () => {
   const p = await openFront();
-  assert.deepEqual(p.rows(), ["head", "lead", "stories", "try+way", "hours", "before"]);
+  assert.deepEqual(p.rows(), ["head", "lead", "stories", "try+way"]);
   p.front.at = "morning";
-  assert.deepEqual(p.rows(), ["head", "lead", "first+way", "stories", "try", "hours", "before"]);
+  assert.deepEqual(p.rows(), ["head", "lead", "stories", "first+way", "try", "before"]);
   assert.match(p.words(), /While you slept, 2 things went live\./);
   assert.match(text(find(p.draw(), "front-headline")), /Every invoice exports/, "what the night brought leads");
-  assert.doesNotMatch(text(find(p.draw(), "front-story-lead")), /Every invoice exports/, "and its title is said once");
+  assert.equal(find(p.draw(), "front-story-lead"), null, "and its words are said once");
   p.front.at = "night";
-  assert.deepEqual(p.rows(), ["head", "hours", "lead", "way", "stories", "try", "before"]);
+  assert.deepEqual(p.rows(), ["head", "lead", "stories", "way", "try"]);
 });
 
 test("it stays as it is while someone reads, and changes once nobody looks", async () => {
@@ -481,16 +484,193 @@ test("the leading picture on Today gets a cut only while passing the top", async
   assert.equal(find(p.draw(), "page-cut"), null);
 });
 
-test("in a window too short for the whole picture it stands beside its words, and a story with none keeps the row's shape", async () => {
-  const p = await openFront(),
-    wide = () => style(find(p.draw(), "front-picture-lead"), "w");
-  p.docs.imageOf = () => ({ path: "x.png", size: { width: 1280, height: 720 } });
-  p.docs.height = 2000;
-  const tall = wide();
+const seen = (p) => (p.docs.imageOf = p.docs.heldImage = () => ({ path: "x.png", size: { width: 1280, height: 720 } }));
+test("how many went live is said once, and a question is never the headline", async () => {
+  const asked = {
+      id: "q",
+      title: "Why was it slow, was it me?",
+      says: "It wasn’t you.",
+      link: null,
+      picture: shot("chart"),
+    },
+    long = { id: "l", title: `${"The shop exports every invoice again ".repeat(3)}today`, says: "", link: null },
+    count = (p) => p.words().match(/went live/g)?.length ?? 0;
+  for (const [says, stories, title, stands] of [
+    [null, [asked, ...FRONT.stories], /^An order says when it left$/, /It wasn’t you/],
+    [{ title: "Is it done?", rest: "" }, [asked, long, FRONT.stories[1]], /^The menu stays put$/, /Why was it slow/],
+    [
+      null,
+      [{ ...FRONT.stories[1], title: "Fix the menu", asked: true }, FRONT.stories[2]],
+      /^The footer says this year$/,
+      /Fix the menu/,
+    ],
+    [null, [asked, long], /^9 things went live today$/, /See all of today in Activity/],
+  ]) {
+    const p = await openFront({ ...FRONT, waits: 11, says, stories, went: Array(9).fill([500, "It"]) });
+    seen(p);
+    const headline = text(find(p.draw(), "front-row-head"));
+    assert.ok(headline.includes(title.source.slice(1, -1)), headline);
+    assert.doesNotMatch(headline, /\?/);
+    assert.match(p.words(), stands);
+    assert.equal(count(p), 1, p.words());
+  }
+});
+
+test("stories with a picture never share a row with an empty box, and a strip of a picture is none", async () => {
+  const strip = {
+      id: "s",
+      title: "One row is taller",
+      says: "",
+      link: null,
+      picture: { ...shot("row"), size: [796, 68] },
+    },
+    p = await openFront({ ...FRONT, waits: 12, stories: [...FRONT.stories, strip] });
+  seen(p);
+  const wide = (id) => style(find(p.draw(), id), "w");
+  assert.equal(wide("front-picture-lead"), 1040);
+  assert.ok(find(p.draw(), "front-picture-0"));
+  for (const id of ["front-picture-1", "front-picture-2"]) assert.equal(find(p.draw(), id), null, id);
+  assert.match(text(find(p.draw(), "front-story-2")), /One row is taller/);
   p.docs.height = 750;
-  assert.ok(wide() < tall, `${wide()} and ${tall}`);
-  p.docs.height = 2000;
-  assert.match(text(find(p.draw(), "front-plate-1")), /The footer says this year/);
+  assert.equal(wide("front-picture-lead"), 1040, "in a short window it's cut from its top, and as wide");
+});
+
+test("what happened while you were away leads the page until you've read it, then it's a part of the day", async () => {
+  const realNow = Date.now,
+    by = new Date(2026, 11, 26, 12).getTime() - realNow();
+  Date.now = () => realNow() + by;
+  const p = await openFront(
+    {
+      ...FRONT,
+      waits: 13,
+      away: { from: Date.now() - 9 * 3_600_000, to: null, pictures: { 1: shot("menu") } },
+    },
+    `${paper}\n## While you were away\n\n- [The refunds go out](../nav/plan.md). Each says when.\n- The menu is new.\n- Nobody tried a Mac.\n\n## For you\n\n- End it with “right?”.\n- Nobody has to guess then.\n`,
+  );
+  seen(p);
+  p.front.at = null;
+  const head = () => text(find(p.draw(), "front-row-head"));
+  assert.match(head(), /While you were away, since .*The refunds go out.*Each says when\./);
+  const rows = p.rows();
+  assert.deepEqual(rows.slice(0, 3), ["head", "back-more", "back-end"]);
+  assert.equal(rows.at(-1), "tip");
+  assert.match(text(find(p.draw(), "front-row-back-more")), /The menu is new.*Nobody tried a Mac\./);
+  assert.doesNotMatch(p.words(), /An order says when it left/, "a story it links to isn't told again");
+  try {
+    for (const [minutes, leads] of [
+      [10, true],
+      [40, false],
+    ]) {
+      p.docs.show("~/docs/tax/plan.md", p.cx);
+      p.docs.keepFront(p.cx);
+      Date.now = () => realNow() + by + minutes * 60_000;
+      p.docs.show(TODAY, p.cx);
+      assert.equal(p.rows().includes("back-end"), leads, `${minutes} minutes on`);
+      assert.match(p.words(), /The refunds go out/);
+    }
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test("nothing is seen, or read, in front of an empty chair", async () => {
+  const realNow = Date.now,
+    at = (hour) => () => new Date(2026, 11, 26, hour, 30).getTime();
+  Date.now = at(4);
+  const p = await openFront(FRONT, `${paper}\n## While you were away\n\n- The refunds go out.\n`),
+    draw = await bar(p),
+    dot = () => Boolean(find(draw(), "today-news"));
+  delete p.docs.todayPage.isHere;
+  p.front.at = null;
+  try {
+    p.docs.keepFront(p.cx);
+    p.draw();
+    assert.ok(dot(), "written at night on a window left open");
+    Date.now = at(9);
+    p.docs.keepFront(p.cx);
+    p.draw();
+    assert.ok(p.rows().includes("back-end"), "so in the morning it still leads");
+    assert.ok(dot());
+    p.docs.todayPage.someone();
+    p.docs.keepFront(p.cx);
+    assert.ok(!dot(), "and it's seen once you're there");
+    // You leave, and a minute later there's more.
+    const { parseDoc } = await loadMod("tc-docs/docs.js");
+    Date.now = at(10);
+    p.docs.todayPage.someone();
+    const left = Date.now();
+    Date.now = () => left + 60_000;
+    p.docs.docs = p.docs.docs.map((doc) =>
+      doc.key === TODAY
+        ? {
+            ...doc,
+            ...parseDoc("plan.md", withFront(`${paper}\n## While you were away\n\n- The receipts too.\n`, FRONT)),
+          }
+        : doc,
+    );
+    p.front.leave();
+    p.draw();
+    p.docs.keepFront(p.cx);
+    assert.ok(dot(), "you were just there, but not since it was written");
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test("the first line of what happened while you were away leads to its doc, and isn't told again", async () => {
+  const story = { ...FRONT.stories[0], link: "../nav/plan.md" },
+    p = await openFront(
+      { ...FRONT, stories: [story, ...FRONT.stories.slice(1)], waits: 21 },
+      `${paper}\n## While you were away\n\n- [The refunds go out](../nav/plan.md#refunds)\n`,
+    );
+  assert.doesNotMatch(p.words(), new RegExp(story.title), "a link to a part of a doc is one to that doc");
+  await p.click("front-headline");
+  assert.equal(p.docs.active, "~/docs/nav/plan.md");
+});
+
+test("the picture of what happened while you were away gets its cut at the top too", async () => {
+  const p = await openFront(
+    { ...FRONT, waits: 25, away: { from: 1, to: 2, pictures: { 0: shot("menu") } } },
+    `${paper}\n## While you were away\n\n- The refunds go out.\n`,
+  );
+  seen(p);
+  p.draw();
+  const at = p.rows().indexOf("back"),
+    scroll = p.docs.scrolls.get(TODAY);
+  scroll.y = p.docs.top() + p.front.tops()[at] + 12;
+  assert.ok(find(p.draw(), "page-cut"));
+});
+
+test("in the morning the page still says how many went live when what happened while you were away leads", async () => {
+  const night = { from: 0, to: 0, shipped: 4, stories: FRONT.stories.slice(1) },
+    p = await openFront(
+      { ...FRONT, night, waits: 22, went: Array(9).fill([500, "It"]) },
+      `${paper}\n## While you were away\n\n- The refunds go out.\n`,
+    );
+  p.front.at = "morning";
+  assert.match(p.words(), /All 9 that went live today/);
+});
+
+test("a tip in one line keeps its own sign, and a strip is no picture of the day before", async () => {
+  const strip = { ...shot("row"), size: [796, 68] },
+    p = await openFront(
+      { ...FRONT, waits: 23, before: { day: "2026-12-24", title: "A calm day", picture: strip } },
+      `${paper}\n## For you\n\n- Want fewer misreads? End it with “right?”.\n`,
+    );
+  seen(p);
+  p.front.at = "morning";
+  assert.match(p.words(), /Want fewer misreads\?(?!\.)/);
+  assert.equal(find(p.draw(), "front-picture-before"), null);
+  assert.match(p.words(), /A calm day/);
+});
+
+test("a lone picture has its own words beside it, and those with none are a row under it", async () => {
+  const p = await openFront({ ...FRONT, waits: 24 });
+  seen(p);
+  const wide = (id) => style(find(p.draw(), id), "w");
+  assert.equal(wide("front-picture-0"), 508, "half the page");
+  const [first, second] = [0, 1].map((i) => find(p.draw(), `front-story-${i}`));
+  assert.ok(first && second);
 });
 
 test("a picture is read only as it comes near the view, and a story whose picture is gone is set in type", async () => {
