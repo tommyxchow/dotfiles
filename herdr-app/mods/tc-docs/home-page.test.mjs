@@ -1616,6 +1616,41 @@ test("Finished today keeps each ended session once, newest first, and folds unde
   assert.match(text(busy.at("section-finished")), /Invoice export/);
 });
 
+test("Finished today checks live terminals before the sidebar answers", async () => {
+  const terminals = [
+      { address: "t1", state: "live", name: "Export" },
+      { address: "t2", state: "live", labels: { "tc.agent": "tax" } },
+      { address: "t3", state: "exited", name: "receipt" },
+    ],
+    page = await mod({ page: "agents", terminals });
+  page.it.log.closes = ["export", "tax", "receipt"].map((by) => ({ id: by, by, at: Date.now() }));
+  assert.match(text(page.at("section-finished")), /^Finished today1Receipt/);
+  const { handlers } = page.at("page-rows");
+  handlers.on_mouse_move({}, page.cx);
+  host.state.terminals = [];
+  assert.match(text(page.at("section-finished")), /^Finished today1Receipt/);
+  handlers.on_hover(false, page.cx);
+  assert.match(text(page.at("section-finished")), /^Finished today3/);
+});
+
+test("Finished today checks the whole team even when their current project is hidden", async () => {
+  const page = await mod({
+    page: "agents",
+    ...shared(
+      { ...CLEAR, alone: [{ name: "returns", project: "billing" }] },
+      { ...work([agent("export", "working")]), cloud: [{ name: "audit", repo: { repo: "billing" } }] },
+      projects(["shop", "billing"], "shop"),
+    ),
+  });
+  page.it.log.closes = ["export", "returns", "audit", "receipt"].map((by) => ({
+    id: by,
+    by,
+    repo: "shop",
+    at: Date.now(),
+  }));
+  assert.match(text(page.at("section-finished")), /^Finished today1Receipt/);
+});
+
 test("while the sidebar is hidden Activity still waits for the pointer to leave Agents", async () => {
   const page = await mod({ page: "agents", layout: { id: "root", children: [] } });
   page.draw();

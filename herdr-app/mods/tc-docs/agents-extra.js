@@ -7,11 +7,13 @@ import { clock } from "./shared/format.js";
 import { harnessOf } from "./shared/harness.js";
 import { called } from "./shared/hq.js";
 import { foldArrow } from "./shared/motion.js";
+import { terminals } from "./shared/one-read.js";
 import { here, projectIn } from "./shared/projects.js";
 import { named, programAt } from "./shared/session-line.js";
 import { keptForDay, shippedOn } from "./shared/shipped.js";
 import { TEXT } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
+import { nameOf } from "./shared/titles.js";
 import { cloudAgents, homeOf, opensIt } from "./home-cloud.js";
 import { LINE, LINE_PAD, goTo, heading, line, pressable, rows, section } from "./home-parts.js";
 
@@ -97,12 +99,20 @@ export function ended(log, now) {
 }
 
 const FOLD = "agents-finished";
-export function finished({ ended, crew, running, inCloud, fold }) {
-  const live = [...crew.all, ...(running?.alone ?? []), ...inCloud],
-    names = new Set(live.map(({ name }) => name.toLowerCase())),
-    done = ended.filter(({ last }) => !names.has(last.by.toLowerCase()));
+export const liveNames = () =>
+  terminals()
+    .filter((k) => k.state === "live")
+    .map(nameOf)
+    .filter(Boolean);
+
+export function finished({ ended, team, jobs, cloud, terminalNames, crew, running, inCloud, fold }) {
+  if (!ended.length) return null;
+  // A close can predate a move to another project, or arrive before the sidebar's first answer.
+  const names = new Set(terminalNames.map((name) => name.toLowerCase()));
+  for (const { name } of [...team, ...jobs, ...cloud]) names.add(name.toLowerCase());
+  const done = ended.filter(({ last }) => !names.has(last.by.toLowerCase()));
   if (!done.length) return null;
-  const busy = live.length > 0;
+  const busy = Boolean(crew.all.length || running?.alone.length || inCloud.length);
   if (fold.busy !== busy) Object.assign(fold, { busy, open: !busy });
   return (t) => {
     const toggle = (cx) => {

@@ -32,7 +32,7 @@ import { REQUESTS } from "./asked-board.js";
 import { HeldList, Resting } from "./shared/held-list.js";
 import { agents, busy, cards, crewOf } from "./home-cards.js";
 import { homeOf } from "./home-cloud.js";
-import { background, cloudRows, ended, finished, hqRow } from "./agents-extra.js";
+import { background, cloudRows, ended, finished, hqRow, liveNames } from "./agents-extra.js";
 import { stepOf } from "./home-hq.js";
 import { landedOf } from "./asked-landed.js";
 import { today } from "./home-numbers.js";
@@ -486,7 +486,7 @@ export class HomePage {
           alone: needs?.alone ?? [],
           hq: terminals().find(isHq),
           // Activity is independent of the sidebar. Keep the facts, so a different project can filter them again.
-          activity: id === AGENTS ? { ready, closes, entries, now } : null,
+          activity: id === AGENTS ? { ready, closes, entries, now, terminalNames: liveNames() } : null,
         },
         now,
       );
@@ -512,6 +512,7 @@ export class HomePage {
         (this.log.ready !== activity.ready ||
           this.log.closes !== activity.closes ||
           this.log.entries !== activity.entries ||
+          JSON.stringify(activity.terminalNames) !== JSON.stringify(liveNames()) ||
           dayOf(Date.now()) !== dayOf(activity.now))) ||
       JSON.stringify([
         held.reviews,
@@ -1134,7 +1135,9 @@ export class HomePage {
       reviews = here(kept?.reviews ?? work?.reviews ?? [], workIn),
       unowned = unlisted(kept?.loose ?? work?.loose ?? []),
       log = logHere(this.log),
-      needs = this.fresh(NEEDS, now);
+      needs = this.fresh(NEEDS, now),
+      jobs = kept?.alone ?? needs?.alone ?? [],
+      cloud = (kept ?? work)?.cloud ?? [];
     lap("who works and what needs you");
     const uncard = withoutCards(log.asks, withCloud(needs, work)),
       told = {
@@ -1160,7 +1163,7 @@ export class HomePage {
       running: work && {
         ...work,
         agents: ours(crew.all),
-        alone: here(kept?.alone ?? needs?.alone ?? [], ({ project }) => project),
+        alone: here(jobs, ({ project }) => project),
       },
       reviews: unlisted(reviews),
       toReview: reviews.length,
@@ -1174,7 +1177,10 @@ export class HomePage {
         lineWas: ours(crew.lineWas),
         asked: crew.asked,
       },
-      inCloud: ours(((kept ?? work)?.cloud ?? []).map((row) => ({ row }))).map(({ row }) => row),
+      inCloud: ours(cloud.map((row) => ({ row }))).map(({ row }) => row),
+      cloud,
+      jobs,
+      terminalNames: id === AGENTS ? (held?.activity?.terminalNames ?? liveNames()) : null,
       team: crew.all,
       stands: this.stands,
       isHeld: Boolean(kept),
