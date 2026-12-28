@@ -133,11 +133,7 @@ export class Picks {
     this.list = picks;
     this.shown = asGrouped(
       picks.map((pick) =>
-        shownPick(
-          pick,
-          pick.by && called(pick.by, runOf({ by: pick.by })?.address),
-          Boolean(this.hears(pick.one, runOf)),
-        ),
+        shownPick(pick, pick.by && called(pick.by, runOf({ by: pick.by })?.address), Boolean(this.hq())),
       ),
       this.shown,
       at.pointed,
@@ -147,12 +143,8 @@ export class Picks {
     this.keep();
     return true;
   }
-  // `hq` is told by the Inbox, which knows the one on this computer.
+  // `hq` is told by the Inbox, which knows the one on this computer. It hears of every change (`reopen` in answering.js).
   hq = () => null;
-  // Who hears of a change: the session that does the work, or HQ once that has ended.
-  hears({ by }, runOf) {
-    return runOf({ by })?.address ?? this.hq()?.address ?? null;
-  }
   of = (row) => this.list.find(({ one }) => one.row === row)?.one ?? null;
   // What to know before changing this one, or "" where that's plain.
   warns(isIt) {

@@ -1,5 +1,6 @@
 // A chart leaves its table intact. Search, old words, comments and copying all refer to the same cells.
 import { plain, tableCells } from "./shared/markdown.js";
+import { markedBar } from "./shared/chart-math.js";
 
 export function chartNote(line) {
   const match = /^ {0,3}<!--\s*chart:\s*(line|bar|stacked)\s*([^<>]*)-->\s*$/.exec(line);
@@ -9,8 +10,9 @@ export function chartNote(line) {
   const [extra, ...fields] = options.split(",");
   if (extra.trim()) return null;
   for (const field of fields) {
-    const option = /^(unit|event|limit):\s*(.+)$/.exec(field.trim());
-    if (!option || note[option[1]] || (kind !== "line" && option[1] !== "unit")) return null;
+    const option = /^(unit|event|limit|mark):\s*(.+)$/.exec(field.trim());
+    if (!option || note[option[1]]) return null;
+    if (option[1] !== "unit" && kind !== (option[1] === "mark" ? "bar" : "line")) return null;
     note[option[1]] = option[2];
   }
   return note;
@@ -62,6 +64,10 @@ export function chartOf(block, note) {
   }
   if (rows < 2) return null;
   const chart = { kind: note.kind, unit: note.unit, axis, names, parts };
+  if (note.mark) {
+    const marked = { ...chart, mark: note.mark };
+    return markedBar(marked) < 0 ? null : marked;
+  }
   if (note.event) {
     // An event belongs to a row, even if nothing was measured there.
     const [row, ...rest] = note.event.split("=");

@@ -168,7 +168,6 @@ import {
   keepTab,
   pinnedFirst,
   keptTabs,
-  pinToday,
   sayClosed,
   sayOpened,
   sayTogether,
@@ -185,6 +184,8 @@ import { SendBar, typeInto } from "./typing.js";
 import { DOC_LIST, PLANS, TODAY, asksNow, isEarlierDay, isToday } from "./shared/docs-page.js";
 import { TodayFront, WIDE as FRONT } from "./today-front.js";
 import { TodayPage } from "./today-page.js";
+import { AWAY, partOfDay } from "./shared/today-front.js";
+import { unreadDot } from "./shared/changed.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
 import { ASKING, HOME_ANSWERS, NEEDS, TO_SEND, heardOf, homeData } from "./shared/home-data.js";
 import { SETTLED } from "./shared/asked-settled.js";
@@ -464,7 +465,6 @@ import {
   shorten,
   sideFrame,
   switchUnder,
-  todayFrame,
 } from "./docs-skeleton.js";
 import { HEAD as HEAD_TALL, MELTS, PageEdge } from "./shared/page-edge.js";
 import { LIGHT } from "./shared/window-light.js";
@@ -2284,7 +2284,7 @@ export default class Docs extends View {
   // What every press that closes a doc comes to. A pinned one stays until you unpin it, so no slip closes it, but for one whose file is gone.
   // Says so when what you wrote in it hasn't gone, since a tab that closes over it looks as if it took it along.
   closeByHand(key, cx) {
-    if (isKeptTab(key) && (this.doc(key) || !this.docs)) return;
+    if ((key === TODAY || isKeptTab(key)) && (this.doc(key) || !this.docs)) return;
     this.close(key, cx);
     const doc = this.doc(key),
       says = doc && this.keptIn(doc);
@@ -2370,6 +2370,7 @@ export default class Docs extends View {
 
   // Puts a doc's tab before that of `next`, or last with none.
   placeTab(key, next) {
+    if (key === TODAY) return;
     this.sync();
     const others = this.open.filter((one) => one !== key),
       at = others.indexOf(next);
@@ -2408,6 +2409,8 @@ export default class Docs extends View {
     if (this.owes && !this.turning) this.comeBack(!isPage(key));
     const doc = this.doc(key),
       to = doc || isPage(key) ? key : null;
+    // Pressing Today can accept a new section before the reader's idle timeout.
+    if (doc && isToday(doc) && this.todayPage.news(doc).news) this.todayFront.leave();
     if (!moving && this.here() !== to) {
       this.past.push(this.here());
       this.future = [];
@@ -2634,6 +2637,7 @@ export default class Docs extends View {
   tabbed() {
     const kept = this.docs ? [] : (toldKept(DOC_LIST) ?? []);
     return asStored(this.open)
+      .filter((key) => key !== TODAY)
       .map((key) => this.doc(key) ?? kept.find((one) => keyOf(one.path) === key))
       .filter(Boolean)
       .map((doc) => (doc.key ? doc : { key: keyOf(doc.path), title: doc.title }));
@@ -2830,7 +2834,7 @@ export default class Docs extends View {
       { needs, updated } = groupDocs(this.docs, kept),
       mine = (docs) => (all ? docs : here(docs, of)),
       asking = mine(needs),
-      listed = mine(this.docs),
+      listed = mine(this.docs).filter((doc) => !isToday(doc)),
       isRecent = (doc) => asksNow(askedAt(doc)),
       pinned = mine(
         keptTabs()
@@ -2838,7 +2842,6 @@ export default class Docs extends View {
           .filter((doc) => doc && !doc.visits),
       );
     return listParts({
-      today: pinned.filter(isToday),
       needs: asking.filter(isRecent),
       pinned,
       older: asking.filter((doc) => !isRecent(doc)),
@@ -3034,7 +3037,7 @@ export default class Docs extends View {
   // haven't sent is kept, and `closeByHand` says so. `quiet` is for a doc that never asked, which has it all along, so the bar stays as it is.
   // A pinned doc stays open, so there it only goes back, and only once you've answered: Back is in the row over the page as you read.
   wayOut(t, doc, quiet = false) {
-    const stays = isKeptTab(doc.key);
+    const stays = isToday(doc) || isKeptTab(doc.key);
     if (needsYou(doc, this.kept()) || (stays && quiet)) return null;
     // It can come up right where Send was, so the second press of a double click there isn't one on it.
     const press = this.answers.turns((cx) => this.closeToBack(doc, cx)),
@@ -3332,7 +3335,7 @@ export default class Docs extends View {
   sendAlone(cx) {
     const { item, answer } = this.askedAlone();
     if (!(answer?.picked || answer?.note) || answer.busy || answer.sending) return;
-    this.writing.sendShown(item, answer, cx);
+    if (!this.writing.sendShown(item, answer, cx)) return;
     const ask = this.walkAsks().find(({ id }) => id === item.id);
     this.wentAlone.set(item.id, { ...ask, number: item.number, taken: null });
     this.goTour(cx);
@@ -3343,8 +3346,8 @@ export default class Docs extends View {
       turns = (press) => this.answers.turns((cx) => press(cx)),
       send = turns((cx) => this.sendAlone(cx));
     this.writing.look(item ? [item] : [], item?.key ?? null, cx, () => item.heard);
-    const box = item && this.writing.boxFor(item.key);
-    if (answer) this.writing.drew(item, answer, Boolean(box));
+    const box = item && this.writing.boxFor(item.key),
+      drawn = answer && this.writing.drew(item, answer, Boolean(box));
     const open = item?.there
       ? { label: "Open its session", go: () => toSession(item.address) }
       : item?.path
@@ -3368,9 +3371,7 @@ export default class Docs extends View {
       {
         pick: (letter, _send, cx) => this.writing.press(item, letter, false, cx),
         send: (cx) => {
-          // A late press on the field can't confirm a pick or the next question.
-          if (!item || item.id !== this.asking || this.writing.shown.get(item.key)?.picked !== (answer?.picked ?? null))
-            return false;
+          if (!drawn || item.id !== this.asking || this.writing.shown.get(item.key) !== drawn) return false;
           return send(cx);
         },
         skip: turns((cx) => this.goTour(cx, { skip: true })),
@@ -4639,7 +4640,7 @@ export default class Docs extends View {
     markRead(doc);
   }
   toggleRead(doc) {
-    if (doc.visits) return;
+    if (doc.visits || isToday(doc)) return;
     if (looksOf(doc, state()) !== "read") {
       this.markRead(doc);
       return;
@@ -5578,7 +5579,7 @@ export default class Docs extends View {
   // A doc that needs you is a card, so it reads as something to press and not as more of the title above.
   // It leads with what it asks, over the doc's title. Its session is on the title's tooltip.
   // One that was just dealt with is `done`: its dot turns into a check, and then it folds away.
-  needsCard(t, doc, done = false) {
+  needsCard(t, doc, done = false, recap = null) {
     const tight = this.tight(),
       { pad, gap, text } = this.rowEdge(),
       { name } = this.whose(doc),
@@ -5586,12 +5587,14 @@ export default class Docs extends View {
       place = placeSaid(this.projectOf(doc));
     const open = (cx) => {
         this.turn(1, doc.key, cx);
+        if (recap) this.toTop(doc, cx, true);
         cx.notify();
       },
       red = (part) => mix(t.background, t.needs, part),
       { box } = lookOf(t);
-    const action = this.actionOf(doc),
-      go = this.mainButton(t, doc, action, done);
+    /** @type {ReturnType<Docs["actionOf"]>} */
+    const action = recap ? { kind: "open", ask: AWAY, press: open } : this.actionOf(doc);
+    const go = this.mainButton(t, doc, action, done);
     // Marked done, it has nothing left to press while it folds away.
     const acts = (row) =>
       row
@@ -5602,14 +5605,14 @@ export default class Docs extends View {
     const wide = labelWidth({ label: action.label }),
       under = tight || column - wide - gap < ASK;
     const room = column - gap - (under ? 2 : wide),
-      { lines, tip } = askIn(t, plain(askOf(doc)) || "Open it to see what it asks.", room);
+      { lines, tip } = askIn(t, recap ? AWAY : plain(askOf(doc)) || "Open it to see what it asks.", room);
     return lifted(
       t,
       `card-${doc.key}`,
       lit(t, `doc-${doc.key}`, h_flex().bg(t.background), {
         radius: box - 1,
-        color: done ? NO_FILL : red(0.06),
-        press: red(0.1),
+        color: done ? NO_FILL : recap ? t.hover : red(0.06),
+        press: recap ? t.selected : red(0.1),
         layer: `card-${doc.key}`,
       })
         .py(this.short() ? 6 : 10)
@@ -5623,14 +5626,20 @@ export default class Docs extends View {
         .on_click((_e, cx) => open(cx))
         .map(tipOn(t, `doc-${doc.key}`, tip))
         .when(!done, (e) => e.on_mouse_down("right", (e, cx) => this.askRow(doc, e, cx)))
-        .children(glow(t, `card-${doc.key}`, box, done))
+        .children(glow(t, `card-${doc.key}`, box, done || Boolean(recap)))
         .child(
           h_flex()
             .h(22)
             .flex_none()
             .items_center()
             .child(
-              checkOver(t, `mark-${doc.key}`, div().size(8).rounded(4).bg(t.needs), done, `${ICON}/check.svg`)
+              checkOver(
+                t,
+                `mark-${doc.key}`,
+                recap ? unreadDot(t) : div().size(8).rounded(4).bg(t.needs),
+                done,
+                `${ICON}/check.svg`,
+              )
                 .mx(-3)
                 .id(`mark-${doc.key}`),
             ),
@@ -5641,48 +5650,55 @@ export default class Docs extends View {
             .min_w(0)
             .children(lines)
             .child(
-              h_flex()
-                .h(20)
-                .gap(10)
-                .items_center()
-                .child(
-                  div()
-                    .id(`title-${doc.key}`)
-                    .map((e) => (action.does ? e.flex_none().max_w(Math.round(room * TITLE)) : e.min_w(0)))
-                    .truncate()
-                    .text_size(typeSize.ui)
-                    .text_color(t.muted)
-                    .when(Boolean(name), (e) => e.map(tipOn(t, `title-${doc.key}`, `From ${name}`)))
-                    .child(doc.title),
-                )
-                // Its row in Pinned is gone while it asks, so this says that it still is.
-                .when(this.pins.has(doc.key), (e) =>
-                  e.child(
-                    svg(`${ICON}/pin-fill.svg`).id(`pinned-${doc.key}`).size(12).flex_none().ml(-4).text_color(t.dim),
-                  ),
-                )
-                .when(Boolean(place) && !(under && action.does), (e) =>
-                  e.child(div().flex_none().text_size(typeSize.ui).text_color(t.dim).child(place)),
-                )
-                .when(!(action.does && (under || place)), (e) =>
-                  e.child(
-                    this.timed(t, div(), `when-${doc.key}`, doc.at)
-                      .flex_none()
-                      .text_size(typeSize.ui)
-                      .text_color(t.dim)
-                      .child(this.dated(doc.at)),
-                  ),
-                )
-                // What the button acts on, since its own words never say. In a narrow pane it has the time's room.
-                .when(Boolean(action.does), (e) =>
-                  e.child(
-                    h_flex()
-                      .min_w(0)
-                      .text_size(typeSize.ui)
-                      .text_color(t.muted)
-                      .children(naming(t, action.does, action.who ?? [])),
-                  ),
-                ),
+              recap
+                ? div().h(20).line_height("20px").text_size(typeSize.ui).text_color(t.muted).truncate().child(recap)
+                : h_flex()
+                    .h(20)
+                    .gap(10)
+                    .items_center()
+                    .child(
+                      div()
+                        .id(`title-${doc.key}`)
+                        .map((e) => (action.does ? e.flex_none().max_w(Math.round(room * TITLE)) : e.min_w(0)))
+                        .truncate()
+                        .text_size(typeSize.ui)
+                        .text_color(t.muted)
+                        .when(Boolean(name), (e) => e.map(tipOn(t, `title-${doc.key}`, `From ${name}`)))
+                        .child(doc.title),
+                    )
+                    // Its row in Pinned is gone while it asks, so this says that it still is.
+                    .when(this.pins.has(doc.key), (e) =>
+                      e.child(
+                        svg(`${ICON}/pin-fill.svg`)
+                          .id(`pinned-${doc.key}`)
+                          .size(12)
+                          .flex_none()
+                          .ml(-4)
+                          .text_color(t.dim),
+                      ),
+                    )
+                    .when(Boolean(place) && !(under && action.does), (e) =>
+                      e.child(div().flex_none().text_size(typeSize.ui).text_color(t.dim).child(place)),
+                    )
+                    .when(!(action.does && (under || place)), (e) =>
+                      e.child(
+                        this.timed(t, div(), `when-${doc.key}`, doc.at)
+                          .flex_none()
+                          .text_size(typeSize.ui)
+                          .text_color(t.dim)
+                          .child(this.dated(doc.at)),
+                      ),
+                    )
+                    // What the button acts on, since its own words never say. In a narrow pane it has the time's room.
+                    .when(Boolean(action.does), (e) =>
+                      e.child(
+                        h_flex()
+                          .min_w(0)
+                          .text_size(typeSize.ui)
+                          .text_color(t.muted)
+                          .children(naming(t, action.does, action.who ?? [])),
+                      ),
+                    ),
             )
             .when(under, (e) => e.child(acts(h_flex()).pt(8).child(go))),
         )
@@ -5924,24 +5940,31 @@ export default class Docs extends View {
     return this.onScreen() && window()?.active !== false;
   }
 
+  // Replies light the tab until they're in view, without bringing back a catch-up card.
+  todayDot(page) {
+    return this.todayPage.news(page).news || Boolean(newReplies()[TODAY]);
+  }
   // A list left open overnight still has yesterday's docs under Today, and its tabs grow old.
   newDay(cx) {
     const today = new Date().toDateString(),
       turned = this.today && this.today !== today;
     this.today = today;
+    const page = this.doc(TODAY);
+    if (page?.hash && this.pageId() === "docs") {
+      const phase = partOfDay(Date.now()),
+        news = this.todayDot(page);
+      if (this.phase !== phase || this.hadNews !== news) {
+        this.phase = phase;
+        this.hadNews = news;
+        this.sayBarSoon(cx);
+        if (!this.doc()) cx.notify();
+      }
+    }
     if (turned && !this.doc()) cx.notify();
     // Once, for what was open before the row tidied itself, and in sight, so you see what the line about it says.
     if (!this.tidiedFirst && this.docs && this.onScreen() && this.pageId() === "docs") {
       this.tidiedFirst = true;
       if (isFirstTidy()) this.tidy(cx);
-      cx.notify();
-    }
-    if (this.docs?.some(isToday) && pinToday()) {
-      this.sync();
-      if (!this.open.includes(TODAY)) this.open.unshift(TODAY);
-      if (!this.scrolls.has(TODAY)) this.scrolls.set(TODAY, ScrollHandle.new());
-      this.save();
-      this.sayBarSoon(cx);
       cx.notify();
     }
     if (this.docs && Date.now() - this.tidied > HOUR) {
@@ -6201,7 +6224,6 @@ export default class Docs extends View {
       title: drawnPx(it.title, 100) / 100,
       says: it.says ? drawnPx(it.says, typeSize.body) : 0,
       counts: it.counts,
-      today: it.today ? [it.today] : [],
       cards: it.cards,
       under: it.under.map((says) => drawnPx(says, TEXT_PX)),
       parts: parts.map(
@@ -6222,15 +6244,18 @@ export default class Docs extends View {
     });
     const kept = JSON.stringify({
       ...shape,
-      today: shape.today.map((doc) =>
-        this.rowShape({ docs: [doc], asks: false, works: false, day: null, chip: false }),
-      ),
-      cards: shape.cards.map((doc) => this.cardShape(doc)),
+      cards: shape.cards.map((doc) => this.cardShape(doc, isToday(doc) && it.recap)),
       parts: shape.parts.map((part) => ({ ...part, rows: part.rows.map((row) => this.rowShape(row)) })),
     });
     if (kept !== this.shaped) localStorage.setItem(SHAPE, (this.shaped = kept));
   }
-  cardShape(doc) {
+  cardShape(doc, recap) {
+    if (recap)
+      return {
+        ask: drawnPx(AWAY, typeSize.body),
+        line: drawnPx(recap, typeSize.ui),
+        button: { wide: labelWidth({}), least: ASK },
+      };
     const { does, who, label } = this.actionOf(doc),
       place = inProject(this.projectOf(doc));
     const line = [doc.title, place, !(does && place) && this.dated(doc.at)]
@@ -6270,22 +6295,11 @@ export default class Docs extends View {
     };
   }
 
-  // Today while it's pinned, for a row of its own over all the others. One HQ wrote by hand can ask for you, and has a card then.
-  todayUp(kept) {
-    const doc = this.pins.has(TODAY) ? this.doc(TODAY) : null;
-    return doc && !needsYou(doc, kept) ? doc : null;
-  }
   // The rows of Pinned, as `leaving` in motion.js has them: the docs you pinned, in the order you did, less those whose card is up. Under a
   // pointer it's as it was, since each one that comes or goes moves all the rows under it. One of no known project shows with any picked.
   pinned(of, carded, cx) {
     const all = new Map(this.pins.size ? (this.docs ?? []).map((doc) => [doc.key, doc]) : []),
-      now = here(
-        [...this.pins]
-          .filter((key) => key !== TODAY)
-          .map((key) => all.get(key))
-          .filter(Boolean),
-        of,
-      ).filter((d) => !carded.has(d.key)),
+      now = here([...this.pins].map((key) => all.get(key)).filter(Boolean), of).filter((d) => !carded.has(d.key)),
       drawn = this.pinsDrawn,
       project = onlyProject(),
       changed = drawn && (drawn.size !== now.length || now.some((d, i) => d.key !== this.pinsLast[i].key)),
@@ -6504,7 +6518,7 @@ export default class Docs extends View {
   // a hover card can report a leave by itself, and a second press in the same spot must still hit the same pin.
   pinHere({ key }, box) {
     this.pin(key, !this.pins.has(key));
-    if (!box || key === TODAY || this.query.trim()) return;
+    if (!box || this.query.trim()) return;
     const labels = this.pinWait?.labels ?? new Map();
     if (this.pins.has(key) || this.pinsUp.has(key)) labels.set(key, "");
     else labels.delete(key);
@@ -6546,7 +6560,7 @@ export default class Docs extends View {
             .absolute()
             .top(1)
             .right(-4)
-            .child(this.pinButton(t, doc, row, main))
+            .when(!isToday(doc), (e) => e.child(this.pinButton(t, doc, row, main)))
             .when(over, (e) => e.child(this.copyDoc(t, doc, "row", { tip, id: row, below: true }))),
         ),
       );
@@ -6600,7 +6614,7 @@ export default class Docs extends View {
                 this.resting.here.add("lists");
               },
             },
-        {
+        !isToday(doc) && {
           id: "row-pin",
           label: this.pins.has(doc.key) ? "Unpin" : "Pin",
           action: () => {
@@ -7089,7 +7103,7 @@ export default class Docs extends View {
       asking = ours(now.needs),
       away = searching ? null : saysElsewhere(now.needs, of);
     const { needs, updated } = searching ? { needs: [], updated: [] } : { needs: asking, updated: ours(now.updated) },
-      listed = searching ? [] : this.docsHere();
+      listed = searching ? [] : this.docsHere().filter((doc) => !isToday(doc));
     // One dealt with shows its check, then folds away once the pointer is off the list, or a click on a row under it could open the next one.
     // One that only moved on, like an ask that grew old or gave its place to a new one, goes at once.
     const settled = {
@@ -7113,6 +7127,12 @@ export default class Docs extends View {
         this.allNeeds,
       ),
       cards = searching ? [] : this.motion.leaving("needs", first, cx, settled),
+      page = !searching && this.doc(TODAY),
+      recap =
+        page &&
+        !needsYou(page, kept) &&
+        !cards.some(({ item }) => isToday(item)) &&
+        this.resting.keep("today-away", this.todayPage.news(page).preview),
       all = {
         ...now,
         updated: ours(now.updated), // Of the picked project, as the list has them.
@@ -7140,7 +7160,7 @@ export default class Docs extends View {
         ? ""
         : !this.docs.length
           ? "Plans and reports your agents write show up here."
-          : all.needs.length || olds || hidden || cards.length
+          : all.needs.length || olds || hidden || cards.length || recap
             ? ""
             : this.cheer() || (all.updated.length ? "" : "You're all caught up.")); // The bar or Unread's heading has the count.
     // Green once nothing needs you. While something does, its card has the red, and that's enough.
@@ -7170,10 +7190,9 @@ export default class Docs extends View {
       ),
       still = (d) => !folding.has(d.key);
     // One with a card has that for now, being higher up still.
-    const today = searching ? null : this.todayUp(kept);
     const pins = searching ? [] : this.pinned(of, new Set(cards.map(({ item }) => item.key)), cx),
       pinned = pins.filter(({ going }) => !going).map(({ item }) => item);
-    this.pinsUp = new Set(pinned.concat(today ?? []).map((d) => d.key));
+    this.pinsUp = new Set(pinned.map((d) => d.key));
     for (const { item, going } of pins) if (going) folding.add(item.key);
     const older = needs.filter((d) => !asksNow(askedAt(d)) && still(d) && !this.pinsUp.has(d.key));
     // A row under Still waiting leaves the same way, and keeps its Undo until then. The last takes the heading with it.
@@ -7190,7 +7209,7 @@ export default class Docs extends View {
     const closing = cards.concat(rows, pins).some(({ open }) => !open) || this.motion.folds.has("waiting");
     for (const { item, going } of rows) if (going) folding.add(item.key);
     // One read or deleted elsewhere keeps its place under a pointer too. One that needs you now has gone to the cards.
-    const elsewhere = new Set(needs.concat(pinned, today ?? []).map((d) => d.key)),
+    const elsewhere = new Set(needs.concat(pinned).map((d) => d.key)),
       stays = (name, docs) =>
         searching
           ? []
@@ -7210,7 +7229,7 @@ export default class Docs extends View {
       this.hushed = true;
       this.cards.reset();
     }
-    const holds = new Set([...(today ? [today] : []), ...needs, ...pinned, ...working, ...updated]),
+    const holds = new Set([...needs, ...pinned, ...working, ...updated]),
       rest = stays(
         "rest",
         listed.filter((d) => !holds.has(d) && !elsewhere.has(d.key) && still(d)),
@@ -7522,8 +7541,11 @@ export default class Docs extends View {
         title,
         says: saying && says,
         counts: Boolean(counts),
-        today,
-        cards: cards.filter(({ open }) => open).map(({ item }) => item),
+        recap,
+        cards: cards
+          .filter(({ open }) => open)
+          .map(({ item }) => item)
+          .concat(recap ? [page] : []),
         under: folds !== null || away ? [folds || "", away || ""].filter((says, i) => says || !i) : [],
         pinned: pinned.map((doc) => ({ doc, ...howOf(doc) })),
         waiting,
@@ -7609,9 +7631,8 @@ export default class Docs extends View {
                       .child(this.button(t, "retry", "Try again", (cx) => cx.spawn((cx) => this.load(cx)))),
                   ),
                 )
-                .when(Boolean(today), (e) => e.child(todayFrame().child(this.line(t, today, { chip: false }))))
                 .when(!searching, (e) => e.child(this.motion.room("needs", 12)))
-                .when(cards.length > 0, (e) =>
+                .when(cards.length > 0 || Boolean(recap), (e) =>
                   e.child(
                     v_flex()
                       .map(cardsFrame({ left, edge, pad, tight: this.tight() }).cards)
@@ -7619,7 +7640,8 @@ export default class Docs extends View {
                         cards.flatMap(({ item, open, done }) =>
                           this.motion.folded(`needs-${item.key}`, open, () => [this.needsCard(t, item, done)], 8),
                         ),
-                      ),
+                      )
+                      .when(Boolean(recap), (row) => row.child(this.needsCard(t, page, false, recap).mt(8))),
                   ),
                 )
                 .when(!searching && (folds !== null || Boolean(away)), (e) =>
@@ -7746,6 +7768,7 @@ export default class Docs extends View {
   // What the row over the page holds, which the pane's header draws (shared/page-bar.js).
   bar() {
     const doc = this.doc(),
+      today = this.doc(TODAY),
       open = this.tabbed(),
       s = this.kept(),
       keeps = keptTabs(),
@@ -7756,7 +7779,7 @@ export default class Docs extends View {
     this.upNext = { doc, to: goesTo(next) };
     if (all.some((one) => one.doc === doc)) this.cameIn = true; // It can ask while it's open, and a reload opens it with no `show`.
     // A report's tab leaves out the word its title starts with, which would be all a short tab shows. Not when another has that name.
-    const short = ({ key, title }) => (key === TODAY ? "Today" : title.replace(/^report:\s*(?=\S)/i, "")),
+    const short = ({ title }) => title.replace(/^report:\s*(?=\S)/i, ""),
       nameOf = (doc) => (open.some((other) => other !== doc && short(other) === short(doc)) ? doc.title : short(doc));
     return {
       page: this.pageId(),
@@ -7767,6 +7790,11 @@ export default class Docs extends View {
       forward: this.ahead("forward") >= 0,
       closed: this.closed(),
       together: wentTogether().length,
+      today: today && {
+        on: this.active === TODAY,
+        phase: this.todayFront.at ?? partOfDay(Date.now()),
+        news: Boolean(today.hash && this.todayDot(today)),
+      },
       docs: open.map((one) => ({
         key: one.key,
         title: one.title,
@@ -7784,7 +7812,7 @@ export default class Docs extends View {
             beside: sections && this.outlineShows(doc),
             wide: widens ? this.isWide(doc) : null,
             font: pageFont(),
-            read: doc.visits ? null : looksOf(doc, s) === "read", // Null for one from outside the docs folders.
+            read: doc.visits || isToday(doc) ? null : looksOf(doc, s) === "read",
             done: doc.verdict?.kind === "needs" ? !needsYou(doc, s) : null, // Null for one that asked nothing.
           },
       pile: !pile.length
@@ -7873,7 +7901,14 @@ export default class Docs extends View {
         on: one.key === this.active,
       })),
       up = this.active && !isPage(this.active) && had.tools;
-    sayBar(this.me, { ...bar, ...(up && had), page: bar.page, reading: bar.reading, docs });
+    sayBar(this.me, {
+      ...bar,
+      ...(up && had),
+      page: bar.page,
+      reading: bar.reading,
+      today: had.today ?? bar.today,
+      docs,
+    });
   }
 
   header(t, doc, width) {
@@ -9533,6 +9568,7 @@ export default class Docs extends View {
     ];
   }
   page(t, doc, cx) {
+    if (isToday(doc) && this.onScreen()) this.todayPage.seen(doc);
     const lap = laps("tc-docs"); // Each piece of a doc's draw has a name in the log.
     this.dead.look(doc, cx);
     // Aa here or on another page changes it, and the text above would push what's being read away.
@@ -9724,6 +9760,7 @@ export default class Docs extends View {
       zoom = settings().zoom ?? 1,
       scroll = this.scrolls.get(doc.key),
       held = this.todayFront.of(doc, isEarlierDay(doc));
+    if (isToday(doc) && this.onScreen() && held.hash === doc.hash) this.todayPage.seen(doc);
     this.font = pageFont();
     this.drawn = true;
     this.listAway = null;
@@ -10252,6 +10289,7 @@ export default class Docs extends View {
     this.motion.tips?.away();
     this.home.views.putOut(true);
     this.home.cards.reset();
+    this.cards.reset();
     this.zoomed = new ImageView(
       {
         ...found,

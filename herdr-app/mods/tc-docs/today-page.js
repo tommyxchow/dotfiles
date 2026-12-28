@@ -9,11 +9,14 @@ import { openDoc } from "./shared/docs-open.js";
 import { DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
 import { slash } from "./shared/doc-paths.js";
 import { dayOf } from "./shared/activity.js";
+import { hash } from "./shared/markdown.js";
+import { AWAY, STARTS, linesUnder } from "./shared/today-front.js";
 
 const LIMIT_MS = 20_000,
   FIRST = 7, // A week of days, and the rest behind one more press.
   IN = 14; // How far in the days are, under the first word and not its arrow.
-const DAY_STARTS = 5 * 3_600_000; // As today.mjs has it.
+const DAY_STARTS = STARTS * 3_600_000;
+const SEEN = "today.seen";
 export const EARLIER = "today:earlier"; // What they fold under.
 
 async function activity(...args) {
@@ -41,6 +44,32 @@ export class TodayPage {
     this.days = []; // Each earlier one, { day, title }, the newest first.
     this.all = false;
     this.opening = null; // The day that's on its way.
+  }
+  // The dated heading turns with the page, not the clock. Only HQ's catch-up counts as a
+  // new edition that day. The log and counts change all day. Replies are tracked separately.
+  edition(doc) {
+    if (!this.last || this.last.hash !== doc.hash) {
+      const lines = linesUnder(doc.body, AWAY);
+      this.last = {
+        hash: doc.hash,
+        day: hash(doc.title),
+        away: lines.length ? hash(JSON.stringify(lines)) : "",
+        preview: lines[0]?.says,
+      };
+    }
+    return this.last;
+  }
+  news(doc) {
+    const { day, away, preview } = this.edition(doc),
+      [read, part] = (localStorage.getItem(SEEN) ?? "").split("/"),
+      news = read !== day || Boolean(away && away !== part);
+    return { news, preview: news ? preview : null };
+  }
+  // Only what was actually drawn. The front page can be holding back newer words.
+  seen(doc) {
+    const { day, away } = this.edition(doc),
+      now = `${day}/${away}`;
+    if (localStorage.getItem(SEEN) !== now) localStorage.setItem(SEEN, now);
   }
   keep(cx) {
     const now = madeOf();

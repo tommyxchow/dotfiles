@@ -128,6 +128,8 @@ export async function isStillIn({ address, chat }) {
 }
 // `isElse` tells it from what would hold back the next one too.
 const hasLeft = () => Object.assign(new Error("the chat it was for isn't in that terminal any more"), { isElse: true });
+const nothingLeft = () =>
+  Object.assign(new Error("it changed while it waited, so it stays yours to send"), { isNothing: true });
 // Nothing that sends waits for anything between this and `hc`.
 async function mustBe(address, was) {
   mustRun(address);
@@ -135,6 +137,16 @@ async function mustBe(address, was) {
   if (!was || !now) throw new Error(CANT_TELL);
   if (!isSame(was, now)) throw hasLeft();
   mustRun(address); // It can have quit during the look.
+}
+// The words to send, once who's there and what they say both hold: either can change during the look at the other. `fresh` answers at once where
+// nothing has changed, so nothing comes between.
+async function readyFor(address, chat, words, fresh) {
+  for (;;) {
+    if (fresh) words = await fresh();
+    if (words === null) throw nothingLeft();
+    await mustBe(address, chat);
+    if (!fresh || (await fresh()) === words) return words;
+  }
 }
 // An empty box that's still taken for a full one gets Ctrl+U, which clears nothing there and tells herdr-core so. It's pressed
 // once, right after the look: `hc keys` would keep it until a pause, and it could then take words typed meanwhile.
@@ -181,7 +193,7 @@ const BLOCKED = "it's waiting on a prompt. Answer it there first",
   SLEPT = "it took too long. Press it again",
   LINE_LEFT = "Your draft has a blank line at its end now";
 
-// What waits here for a draft to go, in the order it was sent: each { address, chat, words, more, seen, by, back }. The Inbox, Docs and Changes
+// What waits here for a draft to go, in the order it was sent: each { address, chat, words, fresh, more, seen, by, back }. The Inbox, Docs and Changes
 // each have a copy of this file, so they share it. `more` gives what's behind it in line, as { words, back }, and `by` is the press that
 // has it, as { at, went }. `seen` is when its own wait last ran. One whose panel reloaded can still be taken along for a while, since the
 // panel's next copy first looks up whether it arrived, but what's behind it in line is that copy's. `why` ends the wait of one meant for another chat.
@@ -192,7 +204,9 @@ const ASLEEP_MS = 3000,
   GONE_MS = 5000; // Its panel's next copy stops looking for it well after this and a send.
 const waitingAt = (address) => {
   for (const one of waits) if (Date.now() - one.seen > GONE_MS) waits.delete(one);
-  return [...waits].filter((one) => one.address === address && !one.by && !one.isElse && one.isOurs?.() !== false);
+  return [...waits].filter(
+    (one) => one.address === address && !one.by && !one.isElse && !one.isNothing && one.isOurs?.() !== false,
+  );
 };
 
 // The last press for each session, by its address: when, until when it's under way, and why it didn't work if it didn't. It's where all of
@@ -217,6 +231,25 @@ export async function sendBoth(address, since, cx) {
     goesOn = () => {
       if (Date.now() - at >= OVER_MS || its.some((one) => one.by !== by)) throw new Error(SLEPT);
     };
+  // What of them is still as it was sent, until none has changed since it was asked: another's close-ups can take long. One with nothing left goes no
+  // further, here or by itself.
+  const settle = async () => {
+    for (let isSame = false; !isSame;) {
+      isSame = true;
+      for (const one of its) {
+        const now = one.fresh ? await one.fresh() : one.words;
+        if (now === one.words) continue;
+        isSame = false;
+        if (now !== null) one.words = now;
+        else {
+          one.back?.();
+          Object.assign(one, { by: null, back: null, isNothing: true });
+        }
+      }
+      its = its.filter((one) => !one.isNothing);
+      goesOn();
+    }
+  };
   let its = [],
     says,
     typed = null; // How the keys went in, and when.
@@ -231,25 +264,28 @@ export async function sendBoth(address, since, cx) {
     if (all.length && !now) throw new Error(CANT_TELL);
     its = all.filter(({ chat }) => isSame(chat, now));
     for (const one of all) its.includes(one) ? (one.by = by) : (one.isElse = true);
-    if (!its.length && all.length) throw hasLeft();
+    await settle();
+    if (!its.length && all.length) throw all.some((one) => one.isNothing) ? nothingLeft() : hasLeft();
     if (!its.length && !isHolding(address)) throw new Error(LOOKED_UP); // A draft ended for nothing would only have a blank line under it.
-    const words = [];
+    const behind = new Map();
     for (const one of its) {
-      words.push(one.words);
       const more = Date.now() - one.seen < ASLEEP_MS && (await one.more?.());
       if (!more) continue;
       one.back = more.back;
-      words.push(more.words);
+      behind.set(one, more.words);
     }
     typed = { way: await endDraft(address), at: Date.now() };
-    if (its.length) await mustBe(address, now);
+    const wordsNow = async () => {
+      await settle();
+      return its.length ? its.flatMap((one) => [one.words, behind.get(one) ?? []].flat()).join("\n\n") : null;
+    };
     // What waits gives up on this press by its own clock, which starts as the words go, or it could send them again while they're on their way.
     const types = () => {
       goesOn();
       if (its.some((one) => one.isOurs?.() === false)) throw new Error(LOOKED_UP);
       by.at = Date.now();
     };
-    if (its.length) await sendNow({ address, chat: now }, words.join("\n\n"), cx, types);
+    if (its.length) await sendNow({ address, chat: now }, wordsNow, cx, types);
     note(address, { at, until: its.length ? 0 : at + JOINS_MS });
     says("yes");
   } catch (e) {
@@ -279,7 +315,9 @@ async function tookAlong(one, cx) {
     one.seen = Date.now();
     one.isOurs?.(); // It's at it still.
   }
-  said ??= await cameSince(one.address, by.at, one.words, cx);
+  if (one.isNothing) throw nothingLeft(); // What that press took along was the others'.
+  // With no words it hadn't even asked what this one says.
+  said ??= one.words ? await cameSince(one.address, by.at, one.words, cx) : "no";
   if (said === "maybe") throw mayHave();
   if (said === "yes") return true;
   letBack(one, by);
@@ -340,15 +378,16 @@ async function byHerdr(address, args, words, cx) {
     throw came === "maybe" ? mayHave() : e;
   }
 }
-// `types` is called right before each try, and stops it by throwing.
-async function sendNow({ address, chat }, words, cx, types) {
+// `types` is called right before each try, and stops it by throwing. `fresh` is as for `deliver`.
+async function sendNow({ address, chat }, fresh, cx, types) {
+  let words = await readyFor(address, chat, null, fresh),
+    result;
   mayType(address); // Its agent can have quit, or asked something, while the keys went in.
-  const args = ["send", address, keyless(words)],
-    began = Date.now();
-  let result;
   types();
+  const args = () => ["send", address, keyless(words)],
+    began = Date.now();
   try {
-    result = await exec("hc", args, { timeout: BEHIND_MS });
+    result = await exec("hc", args(), { timeout: BEHIND_MS });
   } catch {
     // herdr-core held it for words typed since, and it's ended before that would paste it behind them. On a busy computer it can also have
     // gone without `hc` saying so yet, and then it isn't sent again.
@@ -357,9 +396,9 @@ async function sendNow({ address, chat }, words, cx, types) {
       if (came === "yes") return;
       throw came === "maybe" ? mayHave() : Object.assign(new Error(TYPED), { isHeld: true });
     }
-    await mustBe(address, chat);
+    words = await readyFor(address, chat, words, fresh);
     types();
-    result = await byHerdr(address, args, words, cx);
+    result = await byHerdr(address, args(), words, cx);
   }
   if (result.code !== 0) throw new Error(sendFailure(result));
 }
@@ -443,10 +482,13 @@ export async function hasArrived(address, { text, since, last, until = 0 }, cx) 
 // stopped sooner is over, for `hasArrived`. `more` gives what's behind this one in line, which goes along with it in Send both now.
 // `isOurs` says whether it's still for this panel to send, asked right before it goes, where another can take it over.
 // `to` is { address, chat }: the chat that was there when Send was pressed (`chatAt`).
-export async function deliver({ address, chat: asked }, words, cx, holds = null, more = null, isOurs = null) {
+// `words` can be a function, asked again right before each try, for what can change while a draft is in the way: null says nothing is left to send.
+export async function deliver({ address, chat: asked }, says, cx, holds = null, more = null, isOurs = null) {
   const began = Date.now(),
     chat = await asked,
+    fresh = typeof says === "function" ? says : null,
     seen = { draft: false }; // Kept for the whole of it: only a box seen empty, or room made under the draft, says it's no longer in the way.
+  let words = fresh ? "" : says;
   try {
     if (!chat) throw new Error(CANT_TELL); // Said at once, however long a draft is in the way.
     for (;;) {
@@ -461,13 +503,13 @@ export async function deliver({ address, chat: asked }, words, cx, holds = null,
       const isReadable = seen.draft || box === "empty";
       if (seen.draft) {
         noteDraft(address, Date.now());
-        if (await draftEnds(address, began, { chat, words, more, isOurs }, cx)) return;
+        if (await draftEnds(address, began, { chat, words, fresh, more, isOurs }, cx)) return;
         seen.draft = false;
       }
-      await mustBe(address, chat);
+      words = await readyFor(address, chat, words, fresh);
       if (isOurs?.() === false) throw new Error(TAKEN);
       if (!isReadable) holds?.(Date.now() + LONGEST_MS);
-      if (await send(address, chat, words, isReadable, seen, isOurs, cx)) return;
+      if (await send(address, chat, words, fresh, isReadable, seen, isOurs, cx)) return;
       if (Date.now() - began >= LONGEST_MS) throw new Error(HELD_TOO_LONG);
     }
   } finally {
@@ -476,14 +518,27 @@ export async function deliver({ address, chat: asked }, words, cx, holds = null,
 }
 // Until the draft there was sent or cleared, or Send both now has sent this with it, which gives true. Only a box seen empty says it's gone:
 // after a look that failed `hc` could paste right behind it. A session that has closed is left to `hc`, which says so.
-async function draftEnds(address, began, { chat, words, more, isOurs }, cx) {
-  const one = { address, chat, words, more, isOurs, seen: Date.now(), by: null, back: null, tried: false, over: false };
+async function draftEnds(address, began, { chat, words, fresh, more, isOurs }, cx) {
+  const one = {
+    address,
+    chat,
+    words,
+    fresh,
+    more,
+    isOurs,
+    seen: Date.now(),
+    by: null,
+    back: null,
+    tried: false,
+    over: false,
+  };
   // A look at the box takes seconds on a busy computer, and a press during one doesn't wait for it.
   const next = async () => {
     await cx.sleep(STEP_MS);
     one.seen = Date.now();
     if (!one.over) waits.add(one); // Taken off by a computer that stood still for longer than that. This can still run once it has gone.
     if (one.isElse) throw hasLeft();
+    if (one.isNothing) throw nothingLeft();
     if (one.by) return tookAlong(one, cx);
     if (isOurs?.() === false) throw new Error(TAKEN);
     return false;
@@ -522,8 +577,8 @@ async function draftEnds(address, began, { chat, words, more, isOurs }, cx) {
 const TAKEN = "another window sends it now";
 const HELD_TOO_LONG = "words of yours were waiting there for ten minutes. Send or clear those, then send again";
 // Whether it went. Where the box can be read it's stopped before herdr-core would paste it behind a draft begun since.
-async function send(address, chat, words, isReadable, seen, isOurs, cx) {
-  const args = ["send", address, keyless(words)],
+async function send(address, chat, words, fresh, isReadable, seen, isOurs, cx) {
+  const args = () => ["send", address, keyless(words)],
     began = Date.now(),
     timeout = isReadable ? BEHIND_MS : LONGEST_MS;
   mustRun(address);
@@ -533,7 +588,7 @@ async function send(address, chat, words, isReadable, seen, isOurs, cx) {
   holds.add(hold);
   if (isReadable) outlives(cx, (cx) => freeBox(address, () => going, seen, cx));
   try {
-    result = await exec("hc", args, { timeout });
+    result = await exec("hc", args(), { timeout });
   } catch {
     if (Date.now() - began >= timeout) {
       if (!isReadable) throw new Error(HELD_TOO_LONG);
@@ -543,9 +598,9 @@ async function send(address, chat, words, isReadable, seen, isOurs, cx) {
       return came === "yes";
     }
     // It rejects this soon only when it couldn't start, like where the shell's path lacks hc, so nothing went.
-    await mustBe(address, chat);
+    words = await readyFor(address, chat, words, fresh);
     if (isOurs?.() === false) throw new Error(TAKEN);
-    result = await byHerdr(address, args, words, cx);
+    result = await byHerdr(address, args(), words, cx);
   } finally {
     going = false;
     holds.delete(hold);

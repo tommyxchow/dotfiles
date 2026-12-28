@@ -1,7 +1,7 @@
-// The doc called Today in Docs: its pin, its place, and what its page does. Run: node --test herdr-app/mods/tc-docs/today-page.test.mjs
+// The doc called Today in Docs: its tab, its place, and what its page does. Run: node --test herdr-app/mods/tc-docs/today-page.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, nested, find, findAll, style, text } from "../../test/fake-host.mjs";
+import { host, loadMod, nested, find, findAll, style, text, theme } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { openDocs } from "../../test/open-docs.mjs";
 import { withFront } from "../../shared/today-front.js";
@@ -82,39 +82,89 @@ async function open({ files = FILES, terminals = [], days = DAYS } = {}) {
   };
 }
 
-test("Today pins itself once: the first tab, and the first row, over what needs you", async () => {
-  const p = await open();
-  assert.deepEqual(p.tabs(), ["Today pinned"]);
-  assert.equal(p.rows()[0], `doc-${TODAY}`);
-  assert.equal(p.rows().filter((id) => id.includes(TODAY)).length, 1, "and nowhere else in the list");
-  const row = text(find(p.draw(), `doc-${TODAY}`));
-  assert.match(row, /^Today/);
-  assert.match(row, /Every invoice exports now/);
-  assert.doesNotMatch(row, /December|Note|Plan/);
-  p.docs.putInOrder();
-  assert.deepEqual(p.docs.order.parts[0], ["Today", [TODAY]], "the arrows go through it first as well");
-  // Another doc pinned later never comes before it, and it's never tidied away.
-  p.docs.pin("~/docs/tax/plan.md", true);
-  p.docs.show("~/docs/tax/plan.md", p.cx);
-  p.docs.tidy(p.cx);
-  p.docs.closeStale(p.cx);
-  assert.deepEqual(p.tabs(), ["Today pinned", "Tax pinned"]);
+async function bar({ docs, cx }) {
+  const { PageBar } = await loadMod("../shared/page-bar.js"),
+    row = new PageBar(cx);
+  row.width = docs.width;
+  row.press = (command) => docs.runCommand(`press=${command}`, cx);
+  return () => row.draw(row.motion.on(theme(), cx), { pane: "p2", tab: docs.at }, docs.bar(), cx);
+}
+
+test("Today opens from its own button with or without an old pin, outside the list and draggable tabs", async () => {
+  for (const pins of [[], [TODAY]]) {
+    const p = await open(),
+      draw = await bar(p),
+      tax = "~/docs/tax/plan.md";
+    localStorage.setItem("today.pinned", "1");
+    localStorage.setItem("tabs.kept", JSON.stringify(pins));
+    localStorage.setItem("tabs.closed", JSON.stringify([TODAY]));
+    assert.ok(find(draw(), "today-tab"));
+    assert.equal(p.rows()[0], "doc-~/docs/nav/plan.md");
+    assert.ok(!p.rows().includes(`doc-${TODAY}`));
+    assert.deepEqual(p.docs.closed(), []);
+    p.docs.putInOrder();
+    assert.ok(!p.docs.order.has(TODAY));
+    p.docs.pin(tax, true);
+    p.docs.show(tax, p.cx);
+    const buttons = () =>
+      findAll(draw(), (el) => ["today-tab", `tab-${tax}`].includes(el.elementId)).map((el) => el.elementId);
+    assert.deepEqual(buttons(), ["today-tab", `tab-${tax}`]);
+    find(draw(), "today-tab").handlers.on_click({}, p.cx);
+    assert.equal(p.docs.active, TODAY);
+    p.docs.runCommand(`pin=${TODAY}`, p.cx);
+    p.docs.runCommand("close", p.cx);
+    assert.equal(p.docs.active, TODAY);
+    assert.deepEqual(p.tabs(), ["Tax pinned"]);
+    assert.deepEqual(JSON.parse(localStorage.getItem("tabs.kept")), [tax]);
+    assert.deepEqual(buttons(), ["today-tab", `tab-${tax}`]);
+  }
 });
 
-test("once unpinned it stays unpinned, and is a doc like the others", async () => {
-  const p = await open();
-  p.docs.pin(TODAY, false);
-  p.docs.newDay(p.cx);
-  assert.deepEqual(p.tabs(), ["Today"]);
-  assert.equal(p.rows()[0], "doc-~/docs/nav/plan.md");
-  assert.ok(p.rows().includes(`doc-${TODAY}`));
-  p.docs.pin("~/docs/tax/plan.md", true);
-  p.docs.pin(TODAY, true);
-  assert.deepEqual(
-    JSON.parse(localStorage.getItem("tabs.kept")),
-    [TODAY, "~/docs/tax/plan.md"],
-    "pinned again it's first",
-  );
+test("without a Today file there is no broken link", async () => {
+  const p = await open({ files: { "tax/plan.md": FILES["tax/plan.md"] } });
+  assert.equal(find((await bar(p))(), "today-tab"), null);
+});
+
+test("the dot follows the day's page and the away part, never a routine rewrite", async () => {
+  const p = await open(),
+    draw = await bar(p),
+    dot = () => Boolean(find(draw(), "today-news")),
+    { parseDoc } = await loadMod("tc-docs/docs.js"),
+    rewrite = (body) => {
+      const parsed = parseDoc("plan.md", withFront(body, FRONT));
+      p.docs.docs = p.docs.docs.map((doc) => (doc.key === TODAY ? { ...doc, ...parsed } : doc));
+    };
+  assert.ok(dot(), "a new day");
+  p.docs.show(TODAY, p.cx);
+  p.draw();
+  p.rows();
+  assert.ok(!dot());
+  rewrite(`${paper}\n## Went live\n\n- Another shipment.`);
+  assert.ok(!dot());
+  const news = `${paper}\n## While you were away\n\n- The refunds are ready.`;
+  rewrite(news);
+  assert.ok(dot());
+  assert.equal(p.rows().filter((id) => id.includes(TODAY)).length, 1);
+  assert.match(text(find(p.draw(), `doc-${TODAY}`)), /While you were away.*refunds/);
+  await p.click(`doc-${TODAY}`);
+  assert.match(text(p.draw()), /While you were away.*refunds/);
+  assert.ok(!p.rows().includes(`doc-${TODAY}`));
+  rewrite(`${news}\n## Went live\n\n- More shipments.`);
+  assert.ok(!dot());
+  rewrite(news.replace("refunds", "receipts"));
+  assert.ok(dot());
+  rewrite(paper);
+  assert.ok(!dot(), "clearing the part is not news");
+  rewrite(paper.replace("Friday, December 25", "Saturday, December 26"));
+  assert.ok(dot(), "the next day's page");
+});
+
+test("when Today asks, it has just its usual question card, even with an away part", async () => {
+  const p = await open({
+    files: { "today/plan.md": `${today("needs you: Which invoice?")}\n## While you were away\n\n- Tax is ready.` },
+  });
+  assert.deepEqual(p.rows(), [`doc-${TODAY}`]);
+  assert.match(text(find(p.draw(), `doc-${TODAY}`)), /Which invoice/);
 });
 
 test("it's never unread, however often it's written, and with HQ running it's HQ's", async () => {
@@ -124,6 +174,7 @@ test("it's never unread, however often it's written, and with HQ running it's HQ
     { sessionFinder } = await loadMod("../shared/doc-session.js"),
     doc = p.docs.doc(TODAY);
   assert.deepEqual([statusOf(doc, state()), isUnopened(doc, state())], ["read", false]);
+  assert.equal(statusOf(doc, { ...state(), seen: { [TODAY]: null }, sent: { [TODAY]: true } }), "read");
   assert.equal(sessionFinder().of(doc, "today"), null, "with none it's nobody's");
   host.state.terminals = [
     { address: "k9", name: "hq", state: "live", program: { agent: true }, labels: { "tc.agent": "hq" } },
@@ -293,6 +344,28 @@ test("news is there when you come back to it, however short you were away", asyn
   assert.ok(p.front.isOld(p.docs.doc(TODAY), false));
 });
 
+test("a background page can't clear the dot, and pressing Today reveals news held back while reading", async () => {
+  const p = await openFront(),
+    draw = await bar(p);
+  p.front.at = null;
+  p.docs.onScreen = () => false;
+  p.draw();
+  assert.ok(find(draw(), "today-news"));
+  p.docs.onScreen = () => true;
+  p.draw();
+  assert.ok(!find(draw(), "today-news"));
+  p.docs.docs = p.docs.docs.map((doc) =>
+    doc.key === TODAY
+      ? { ...doc, body: doc.body + "\n## While you were away\n\n- Shipping is ready.", hash: "new" }
+      : doc,
+  );
+  assert.doesNotMatch(p.words(), /Shipping is ready/);
+  assert.ok(find(draw(), "today-news"));
+  find(draw(), "today-tab").handlers.on_click({}, p.cx);
+  assert.match(p.words(), /Shipping is ready/);
+  assert.ok(!find(draw(), "today-news"));
+});
+
 test("it says how many were decided today, each one made for you with its Change, and where the rest is", async () => {
   const p = await openFront();
   p.front.at = "day";
@@ -337,21 +410,46 @@ test("a comment that was sent leaves the front page as it is, and the way to the
   keepComments(p.docs.doc(TODAY), { list: [], drafts: [] });
 });
 
-test("an answer under a comment on Today is told in the bar, and a press brings it", async () => {
+test("a reply on Today lights its tab until the reply is in view, without adding to Unread", async () => {
   const { keepComments, newReplies } = await loadMod("../shared/doc-comments.js"),
     { addReply } = await loadMod("../shared/doc-threads.js"),
+    { groupDocs } = await loadMod("tc-docs/docs.js"),
     { anchorOf } = await loadMod("tc-docs/comment-store.js"),
     p = await openFront(),
+    draw = await bar(p),
+    dot = () => Boolean(find(draw(), "today-news")),
     doc = () => p.docs.doc(TODAY),
     on = anchorOf(doc(), doc().blocks.length - 1);
+  p.draw();
+  p.docs.show(null, p.cx);
+  assert.ok(!dot());
   keepComments(doc(), { list: [{ id: "s1", text: "Try it", on, sent: Date.now() - 1000 }], drafts: [] });
   addReply("s1", { by: { address: "t3", name: "nav", app: null }, text: "It works there too." });
+  assert.ok(dot(), "an unseen reply lights Today");
+  assert.deepEqual(groupDocs([doc()], p.docs.kept()).updated, []);
+  assert.ok(!find(p.draw(), `doc-${TODAY}`), "no extra card");
+  find(draw(), "today-tab").handlers.on_click({}, p.cx);
   assert.ok(find(p.draw(), "front-row-head"), "what you're reading stays");
   const way = find(p.draw(), "new-replies");
   assert.match(text(way), /1 new reply/);
+  assert.ok(dot(), "the front page has not shown the reply");
   await p.click("new-replies");
   assert.ok(!find(p.draw(), "front-row-head"));
   assert.match(p.words(), /It works there too\./);
+  for (let i = 0; i <= doc().blocks.length; i++) p.docs.heights.set(`${TODAY}|${i}`, 40);
+  p.docs.scrolls.get(TODAY).viewport_size = () => ({ width: 1400, height: 2000 });
+  const look = () => {
+    p.docs.seeReplies(doc(), p.cx);
+    p.docs.seeReplies(doc(), p.cx);
+  };
+  p.docs.onScreen = () => false;
+  look();
+  assert.ok(dot(), "drawing in a background tab doesn't count");
+  p.docs.onScreen = () => true;
+  look();
+  assert.ok(!dot(), "the reply was in view");
+  addReply("s1", { by: { address: "t3", name: "nav", app: null }, text: "The check passes too." });
+  assert.ok(dot(), "another reply lights Today again");
   p.docs.show(p.docs.docs.find((d) => d.key !== TODAY).key, p.cx);
   p.docs.show(TODAY, p.cx);
   assert.ok(find(p.draw(), "front-row-head"), "and it's the front page again the next time");
@@ -408,6 +506,9 @@ test("a picture is read only as it comes near the view, and a story whose pictur
   p.docs.imageOf = () => ({ path: null, loading: false, reading: false });
   assert.equal(find(p.draw(), "front-picture-lead"), null);
   assert.match(p.words(), /An order says when it left/);
+  p.docs.imageOf = () => ({ path: null, reading: true });
+  assert.ok(!find(p.draw(), "front-picture-lead"), "rechecking a missing picture keeps the story in type");
+  assert.ok(!find(p.draw(), "front-picture-0"), "the smaller stories stay put too");
 });
 
 test("a story whose title is the headline says it once, also when its picture is gone", async () => {

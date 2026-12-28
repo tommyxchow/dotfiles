@@ -1819,6 +1819,8 @@ test("typing over a note that another box changed since loses none of it and say
     ["A", "", "A\nB", "A\nB"],
     ["A", "", "A, and B", "A, and B"],
     ["A", "", "", "A"],
+    ["A, B\nx", "A\nx", "A\nxy", "A, B\nxy"], // Each changed a line of its own.
+    ["A\nx, B", "A\nx", "A\nxy", "A\nx, B\nA\nxy"], // Both the same one, so nothing is dropped.
     ["Both, please, by noon", "Both, please", "Both, please and the footer", "Both, please, by noon\nand the footer"],
   ])
     assert.equal(typedOver(now, had, words), keeps, JSON.stringify([now, had, words]));

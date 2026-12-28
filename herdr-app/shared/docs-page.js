@@ -19,8 +19,7 @@ export function taskOf(path, home) {
   return null;
 }
 
-// The one doc that's always there, called Today, by its key (keyOf): it's rewritten each day, and bin/today.mjs has what's in it. It's first
-// wherever docs are listed for as long as it's pinned, and it's never news, since a program writes in it all day.
+// The doc behind the fixed Today button. bin/today.mjs rewrites it throughout the day.
 export const TODAY = "~/docs/today/plan.md";
 export const isToday = ({ key }) => key === TODAY;
 // A day before it, as `activity today --day` writes it to be opened.

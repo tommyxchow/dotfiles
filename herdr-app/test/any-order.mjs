@@ -213,9 +213,8 @@ export class Window {
   }
 
   // `make(cx, load)` gives the panel's view, and is asked again after an update: `load(path)` is `import` of this copy's code, from herdr-app.
-  // `closes(view, cx)` is what Herdr tells the copy before as it goes, which can still be read then.
-  async add(make, { render = (view, cx) => view.render(cx), more = {}, closes = null } = {}) {
-    const panel = { make, render, more, closes, view: null, cx: null };
+  async add(make, { render = (view, cx) => view.render(cx), more = {} } = {}) {
+    const panel = { make, render, more, view: null, cx: null };
     this.panels.push(panel);
     await this.start(panel);
     return panel;
@@ -248,22 +247,8 @@ export class Window {
       this.ends(old);
     }
     host.copy = ++this.copy; // Which copy asks for a command (`commandAll` in fake-modules/herdr.mjs).
-    const before = this.panels.map(
-      ({ closes, view, cx }) =>
-        () =>
-          closes?.(view, cx),
-    );
     for (const panel of this.panels) await this.start(panel);
-    if (!restart) {
-      for (const closes of before) {
-        try {
-          closes();
-        } catch (e) {
-          this.failed(e);
-        }
-      }
-      this.ends(old);
-    }
+    if (!restart) this.ends(old);
     this.isDirty = true;
     await settle();
   }
@@ -438,6 +423,10 @@ function seen(node, cx) {
     on: { ...raw.handlers },
     box,
     tip: raw.tip,
+    // One that's switched off is still there, with a press that does nothing.
+    isLive:
+      (raw.calls ?? []).some(([name]) => name === "cursor_pointer") &&
+      !raw.calls.some(([name, [much]]) => name === "opacity" && much < 1),
     text: raw.kind === "text_view" ? raw.arg.text : "",
     parts: [...(raw.children ?? [])].map((one) => seen(one, cx)),
     cx,
@@ -599,6 +588,7 @@ export async function anyOrder(seed, steps, begins) {
         said = await does[name]();
       if (said === false) continue; // There was nothing to do it to.
       done.push(said ? `${name}: ${said}` : name);
+      if (process.env.SAYS === "2") console.log(done.at(-1)); // Right as it's done, among what a harness says itself.
       if (process.env.WORD) console.log([done.at(-1), ...heldIn(kept(), process.env.WORD)].join("\n      "));
       fails([...it.errors, ...(await wrong())]);
     }

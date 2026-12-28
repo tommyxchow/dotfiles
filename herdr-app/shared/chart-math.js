@@ -2,8 +2,153 @@
 // Node can test it. charts.js draws them. What goes through a whole list runs once for each reading of it and not in each draw.
 
 import { middle } from "./ship-times.js";
+import { thousands } from "./format.js";
+import { textPx } from "./lines.js";
+import { chartSize, contrast, inkOn, mix, typeSize } from "./look.js";
 
 const sum = (list) => list.reduce((all, n) => all + n, 0);
+
+// Keep the precision of the table. Only the integer part takes thousands separators.
+export function chartNumber(cell) {
+  const [whole, fraction] = String(cell).split(".");
+  return thousands(whole.replaceAll(",", "")).replace("-", "−") + (fraction === undefined ? "" : `.${fraction}`);
+}
+
+// Usage has steps of its own: at full strength its columns outshone every word on the page.
+const HUES = { usage: "foreground", shipped: "finished", you: "decided", work: "muted" };
+const STEPS = [0.92, 0.6, 0.38, 0.22, 0.13],
+  OWN_STEPS = { usage: [0.61, 0.42, 0.31, 0.23, 0.17] };
+export const hue = (t, name, step = 0) =>
+  mix(t.background, t[HUES[name]], (OWN_STEPS[name] ?? STEPS)[Math.min(step, STEPS.length - 1)]);
+
+// Grouped and stacked bars use Analytics shades. A lone series stays teal unless a mark quiets the other rows.
+export function seriesColor(t, chart, i) {
+  if (chart.kind !== "line" && (chart.parts.length > 1 || i)) return hue(t, "usage", i);
+  const inks = [t.decided, t.changed, t.waiting, t.finished, t.link, t.foreground];
+  const color = i < inks.length ? inks[i] : mix(t.background, inks[i % inks.length], 0.7);
+  return contrast(color, t.background) >= 3 ? color : inkOn(t, color, t.background);
+}
+
+export function markedBar({ kind, names, parts, mark }) {
+  const at = names.indexOf(mark);
+  return kind === "bar" &&
+    parts.length === 1 &&
+    at >= 0 &&
+    names.lastIndexOf(mark) === at &&
+    parts[0].values[at] !== null
+    ? at
+    : -1;
+}
+
+// One set of rectangles for Herdr paths and for a picture's SVG. Stacks can grow either way from zero.
+export function columnsOf(slots, parts, high, most, floor, down = false, grouped = false) {
+  const bars = parts.map(() => []);
+  const heights = slots.map(({ x, w }, i) => {
+    const values = parts.map((part) => Math.max(0, (down ? -1 : 1) * (part.values[i] ?? 0))),
+      sizes = grouped ? values.map((n) => stackOf([n], high, most)[0]) : stackOf(values, high, most),
+      width = grouped ? w / parts.length : w;
+    let drawn = 0;
+    for (const [k, h] of sizes.entries()) {
+      if (!h) continue;
+      const gap = drawn && h > 2 ? 1 : 0;
+      bars[k].push({
+        i,
+        x: x + (grouped ? k * width : 0),
+        w: width - (grouped && width > 2 ? 1 : 0),
+        y: down ? floor + drawn + gap : floor - drawn - h,
+        h: h - gap,
+        r: chartSize.corner,
+      });
+      if (!grouped) drawn += h;
+    }
+    return drawn;
+  });
+  return { heights, bars };
+}
+
+// Keep the same scale and label space when a legend button hides a series. When even one value
+// won't fit, use the scale for the whole chart. This also bounds the work on a table of thousands.
+export function seriesLayout(chart, room, tall, hidden = new Set()) {
+  const { names, kind, parts, scale = scaleFor(chart) } = chart,
+    line = kind === "line",
+    small = typeSize.small,
+    valueAt = (part, i) => chartNumber(part.cells?.[i] ?? part.values[i]),
+    share = !line && names.length * small <= room ? seriesSlots(names.length, room, false)[0].w / parts.length : 0,
+    direct =
+      (kind === "bar" || (kind === "stacked" && parts.length === 1)) &&
+      share >= small + 4 &&
+      parts.every((part) =>
+        part.values.every((value, i) => value === null || textPx(valueAt(part, i), small) + 8 <= share),
+      ),
+    levels = scaleTicks(scale),
+    ticks = direct ? [] : levels.map(({ at, value }) => ({ at, value, says: chartNumber(value) })),
+    width = direct ? room : Math.max(24, room - 12 - Math.max(...ticks.map(({ says }) => textPx(says, small)))),
+    slots = seriesSlots(names.length, width, line),
+    high = levels.at(-1).value,
+    low = levels[0].value,
+    // A dense chart can share its scale with a labeled one. Reserve the same room on both.
+    labelHeight = small + 8,
+    margin = (gap) =>
+      line ? 0 : Math.max(0, labelHeight - Math.floor((gap * (tall - 2 * labelHeight)) / (high - low))),
+    above = margin(high - scale.high),
+    height = tall - above - (low < 0 ? margin(scale.low - low) : 0),
+    y = (n) => above + ((high - n) / (high - low)) * height,
+    floor = Math.round(y(0)),
+    visible = parts.filter((_, k) => !hidden.has(k)),
+    bars = visible.map(() => []),
+    values = [];
+  for (const tick of ticks) tick.at = 1 - y(tick.value) / tall;
+  if (!line && visible.length) {
+    for (const down of [false, true]) {
+      const most = down ? -low : high;
+      if (!most) continue;
+      const extent = down ? height + above - floor : floor - above;
+      columnsOf(slots, visible, extent, most, floor, down, kind === "bar" && visible.length > 1).bars.forEach(
+        (all, k) => {
+          bars[k] = bars[k].concat(all);
+        },
+      );
+    }
+    if (direct)
+      for (const [i, slot] of slots.entries()) {
+        const w = slot.w / visible.length;
+        visible.forEach((part, k) => {
+          const n = part.values[i];
+          if (n !== null)
+            values.push({
+              i,
+              x: slot.x + k * w,
+              w,
+              top: Math.round(y(n)) + (n < 0 ? 3 : -labelHeight),
+              says: valueAt(part, i),
+            });
+        });
+      }
+  }
+  if (chart.mark && visible.length) {
+    const at = markedBar(chart),
+      [all] = bars;
+    bars[0] = all.filter(({ i }) => i === at);
+    bars.push(all.filter(({ i }) => i !== at));
+  }
+  const labels = [],
+    last = names.length - 1;
+  // Lay out the two ends first, then fill the room between them.
+  const span = Math.min(width / 2, 110),
+    label = (i) => {
+      const w = Math.min(span, textPx(names[i], small) + 4);
+      return { i, w, x: Math.max(0, Math.min(width - w, slots[i].x + (slots[i].w - w) / 2)) };
+    };
+  const end = label(last);
+  for (let i = 0; i < last; i++) {
+    const previous = labels.at(-1);
+    if (previous && slots[i].x + slots[i].w / 2 < previous.x + previous.w + 16) continue;
+    const next = label(i);
+    if (next.x + next.w <= end.x - 12 && (!previous || next.x >= previous.x + previous.w + 16)) labels.push(next);
+  }
+  labels.push(end);
+  return { slots, width, ticks, bars, labels, values, visible, y };
+}
 
 // Adjacent tables with the same unit read as one comparison. Keep that scale when a series is hidden.
 export function scaleFor({ kind, parts }, scale = { low: 0, high: 0 }) {

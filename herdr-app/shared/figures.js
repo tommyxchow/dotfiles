@@ -7,8 +7,9 @@ import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { fonts } from "herdr";
 import { textEm } from "./lines.js";
+import { UI_FONT } from "./look.js";
 
-export const TABULAR = "Allo TT Tabular";
+export const TABULAR = `${UI_FONT} Tabular`;
 
 // A digit's width in it at SemiBold, the widest weight it has, rounded up. At Regular it runs 0.607em.
 const FIGURE_EM = 0.63;

@@ -25,8 +25,8 @@ export function drawnBy(draw, covered = null) {
   }
 }
 
-// Herdr delivers moves even under another layer. Like presses in use-count.js,
-// catch the registrations where all elements take them. Only the reader and
+// Herdr 0.1.21 documents no way to stop pointer moves under a layer.
+// As for presses in use-count.js, catch registrations on the shared element. Only the reader and
 // its rows opt in. A kept row can outlive many pictures, so check at delivery.
 function guardPointer(all, covered) {
   const proto = Object.getPrototypeOf(div());

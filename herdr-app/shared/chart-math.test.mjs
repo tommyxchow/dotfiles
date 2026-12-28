@@ -7,6 +7,7 @@ import {
   nearestSlot,
   onLog,
   scaleTicks,
+  seriesLayout,
   seriesSlots,
   slotsIn,
   stackOf,
@@ -14,6 +15,20 @@ import {
   strengthOf,
   weeksUsual,
 } from "./chart-math.js";
+
+test("the same bar in adjacent charts stays the same height when only one has room for numbers", () => {
+  const chart = { kind: "bar", scale: { low: 0, high: 1080 }, names: ["Mon", "Tue"], parts: [{ values: [540, 1080] }] };
+  const direct = seriesLayout(chart, 640, 160);
+  const dense = seriesLayout(
+    { ...chart, names: Array(80).fill("Tue"), parts: [{ values: Array(80).fill(1080) }] },
+    640,
+    160,
+  );
+  assert.equal(direct.ticks.length, 0);
+  assert.equal(dense.values.length, 0);
+  assert.equal(direct.bars[0][1].h, dense.bars[0][0].h);
+  assert.equal(direct.y(0), dense.y(0));
+});
 
 test("zero, fractions and either sign have a readable axis through zero", () => {
   for (const [low, high] of [

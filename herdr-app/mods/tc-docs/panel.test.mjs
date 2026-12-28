@@ -4257,6 +4257,14 @@ async function gallery(name = "a.md") {
   };
 }
 
+test("opening a picture dismisses a hover card already up on the page", async () => {
+  const { docs, draw, cx } = await open(DOCS, here);
+  const id = `doc-${key("report.md")}`;
+  assert.ok(restOn(docs.cards, id, draw, cx));
+  docs.openImage({ path: "docs-images/a.png", size: { width: 800, height: 400 } });
+  assert.equal(find(draw(), `${id}-inside`), null);
+});
+
 test("the paragraph, title, time and tooltip under a picture never ask for a draw", async () => {
   const { docs, draw, cx, k } = await gallery();
   const index = docs.doc().blocks.findIndex((block) => block.text === "Text.");
@@ -6050,7 +6058,7 @@ test("a doc you keep outlives a day alone and a reload", async () => {
   assert.equal(again.docs.bar().docs.find((one) => one.key === key("d1.md")).kept, true);
 });
 
-test("nothing you press closes a pinned doc, Today too, and once it's unpinned each way closes it", async () => {
+test("nothing you press closes a pinned doc until it's unpinned, and Today stays either way", async () => {
   const { isKeptTab } = await loadMod("tc-docs/tidy-tabs.js"),
     today = "~/docs/today/plan.md";
   for (const [way, of] of [
@@ -6070,7 +6078,7 @@ test("nothing you press closes a pinned doc, Today too, and once it's unpinned e
       p.docs.runCommand(`pin=${one}`, p.cx);
       p.docs.show(one, p.cx);
       of(p, one);
-      assert.ok(!p.docs.open.includes(one), `${way}, on ${one} unpinned`);
+      assert.equal(p.docs.open.includes(one), one === today, `${way}, on ${one} unpinned`);
     }
 });
 

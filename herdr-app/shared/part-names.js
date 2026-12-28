@@ -193,6 +193,7 @@ export const PARTS = {
     "leftover-*": "Usage: end a leftover program",
   },
   "tc-docs": {
+    "today-tab": "Docs: Today",
     back: "Back",
     "home-search": "Home: search",
     "pick-*-doc": "Home: open the doc of what you picked",
@@ -590,6 +591,7 @@ export const PARTS = {
     "notice-*": "A notice",
   },
   "tc-pane": {
+    "today-tab": "Docs: Today",
     back: "Back",
     forward: "Forward",
     "home-search": "Home: search",

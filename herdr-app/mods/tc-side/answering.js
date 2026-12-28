@@ -51,6 +51,7 @@ import {
   openOn,
   textOf,
   unsentOn,
+  stillSays,
   wayOf,
 } from "./shared/doc-comments.js";
 import { asksStill, DOC_QUESTIONS } from "./shared/docs-page.js";
@@ -58,7 +59,7 @@ import { keyOf, slash } from "./shared/doc-paths.js";
 import { logDecision } from "./shared/decided.js";
 import { called } from "./shared/hq.js";
 import { closeBoxes, nameOfAsked, namesOfAsked } from "./shared/one-box.js";
-import { capital, shownLetter } from "./shared/decision.js";
+import { capital, isHq, shownLetter } from "./shared/decision.js";
 import {
   askedAgain,
   cameBack,
@@ -115,11 +116,22 @@ const SENT_SHOWN_MS = 60000;
 // A line has `turned`, whether it, or another with its number and doc, had other words before, and `first`, its doc's question as it was then (`isUnseen`).
 // `again` has the questions opened again to change what you picked, once nothing asks them any more: [{ ask, by, at }] (`reopen`). Each is known
 // by its answer's own place in the log, since a key in there can be another question's too, like "Ship it?" under the same number in two docs.
+// `talks` has the Sends of a doc's comments on their own that wait for something else of that doc: { [send]: { key, list, to, chat, at, seen, by } }.
 // `shelved` is what you typed to change one and then kept as it was, by the question (`shelvesOf`).
 // An answer has `maybe` while an earlier change to it may have arrived, until the next one goes. What went before that is then no way back:
 // going back to it is a change to send like any other.
 const SHELVED = 20;
-const own = () => ({ again: [], said: {}, links: {}, sending: {}, out: {}, lost: [], wrote: [], ...shared(OWN) });
+const own = () => ({
+  again: [],
+  said: {},
+  links: {},
+  sending: {},
+  out: {},
+  lost: [],
+  wrote: [],
+  talks: {},
+  ...shared(OWN),
+});
 // Without those opened again, which no line of the board's is told by.
 const onBoard = (said) => own().again.reduce((all, { ask }) => without(all, ask.key), said);
 const keepOwn = (change) => setShared(OWN, { ...own(), ...change });
@@ -134,6 +146,10 @@ const LOST_MS = 12_000,
 // It says so here, by the send's name, which a sidebar that reloads finds in the same script engine. Shared state has it only every
 // `RENEW_MS`: each write there draws every panel, and an answer can wait minutes for its session (2026-12-24, every five seconds then).
 const beats = (globalThis.tcBeats ??= new Map());
+// The Sends that look sent and haven't begun, which they do a frame later (`letGo` in inbox.js). A reload in between ends them, and Herdr tells a
+// sidebar nothing as it goes, so the next one finds them here, and says so. A restart of Herdr in that moment, or an update that starts its script engine
+// over, forgets them, and then they only show as not sent.
+const drawnOnly = (globalThis.tcDrawnOnly ??= new Set());
 // How long since a send was heard of, for certain. A word in shared state that's newer than ours is from another engine, which says so
 // only that often, so it can be at it still.
 const quietFor = (id, last) =>
@@ -202,6 +218,7 @@ function movedTo(q, answer) {
   const moved = { ...answer, pick, words: null, sent: null, was: null };
   return isUnsent(moved) ? { ...moved, asked: { ...answer.asked, ...knownBy(asLine(q)) } } : null;
 }
+// Which chat is there now (deliver.js), or null where it isn't the one this is for: a session that was just cleared says so a moment later.
 // What each session is on another round of, by its address or its name.
 export const beingRedone = () => reworking(own().said);
 // Where a question is answered: open in the list, or in the card over its row.
@@ -220,8 +237,13 @@ const pickOf = (answer) => answer.pick ?? null;
 const isKeptIn = ({ to }, answer) => pickOf(answer) === pickOf(to) && Boolean(answer.sent) === Boolean(to.sent);
 
 const leftId = ({ ask, note }) => `left|${JSON.stringify([ask.boardKey ?? ask.key, note])}`;
+// Where a message says it's from. HQ gets every change to an earlier pick, and passes it on (`reopen`).
+const fromHere = ({ again, who }) => {
+  const whose = again && (again.whose ?? who); // None in one opened before 12/28.
+  return `in the sidebar${whose && !isHq(whose) ? `, to pass on to ${whose}` : ""}`;
+};
 export const leftText = ({ ask, note }) =>
-  `${ask.id ? `On question ${ask.id}, ` : "On "}"${ask.title}", which isn't asked any more: ${note.trim()}\n\nAnswered in the sidebar.`;
+  `${ask.id ? `On question ${ask.id}, ` : "On "}"${ask.title}", which isn't asked any more: ${note.trim()}\n\nAnswered ${fromHere(ask)}.`;
 
 export class Answering {
   // `now` gives the groups as they are at that moment, for one that waited its turn.
@@ -331,21 +353,20 @@ export class Answering {
         title: doc.title,
         asks: doc.questions.map((q) => ({ ...q, who: doc.to.name, doc, path: doc.path })),
       })),
-      ...own().again.map(({ ask, by }) => ({
+      ...own().again.map(({ ask }) => ({
         id: againId(ask),
-        to: this.reaches(by) ?? hq,
+        to: hq,
         title: null,
         again: true,
         asks: [ask],
       })),
     ].filter((group) => !group.again || group.to);
   }
-  // { address, name } of a session by its name while it runs, or null, which inbox.js says.
-  reaches = (_name) => null;
   // Opens what you picked as `one` in the log has it, to change it as any answer is changed: its choices with the one that went, and the box for
-  // your own words. What you send goes to the session that asked, or to HQ once that has ended.
+  // your own words. What you send goes to HQ, which passes it on: nothing here can prove who asked. Another session can have the name, the terminal or
+  // the chat's label by now, and the log took its word from that label (2026-12-28).
   reopen(one) {
-    const { id, key, title, pick, says: said, over = [], note, at, by, doc, gone, row } = one,
+    const { id, key, title, pick, says: said, over = [], note, at, by, who = by, doc, gone, row } = one,
       options = [
         ...(pick ? [{ letter: pick, label: said ?? "" }] : []),
         ...over.map(({ letter, says }) => ({ letter, label: says ?? "" })),
@@ -364,7 +385,7 @@ export class Answering {
         apart: true,
         alone: false,
         // What the log knows it by, so the change takes the place of what was picked, also where its doc is gone.
-        again: { row, pick, says: said ?? "", key, path: doc || gone ? slash(doc || gone) : null },
+        again: { row, pick, says: said ?? "", key, path: doc || gone ? slash(doc || gone) : null, whose: who },
       };
     const { again, said: all } = own(),
       had = again.find((other) => againId(other.ask) === againId(ask)),
@@ -987,8 +1008,7 @@ export class Answering {
   }
   // Who can still take those words: HQ for its own questions, and the session a doc's are for. Null with that one closed, or its agent.
   takes({ ask }) {
-    if (ask.boardKey) return this.hq();
-    if (ask.again) return this.reaches(ask.who) ?? this.hq();
+    if (ask.boardKey || ask.again) return this.hq();
     const to =
       (toldKept(DOC_QUESTIONS) ?? []).find(({ key }) => key === ask.doc?.key)?.to ?? answersTo(ask.doc ?? {}).from;
     return to?.address && !to.guessed && terminals().some((k) => k.address === to.address && isAgent(k)) ? to : null;
@@ -1075,18 +1095,18 @@ export class Answering {
   // Words handed over by another box than the Inbox's, or typed as it was started over: over what that box `had`, and with what its question
   // got meanwhile. With HQ closed or the question gone it's `ask` as it was, or something older would come back in their place.
   // `tried` are those that box had here before, which can be kept by now (`writeDown`), and then what it had is those.
-  take(ask, words, before, read, first = (_as) => {}, tried = []) {
+  take(ask, words, before, read, { over = typedOver, first = (_as) => {}, tried = [] } = {}) {
     const { note, sent } = this.kept(ask),
       wrote = note == null && !sent && own().wrote.find((one) => isSameAsk(one.ask, ask));
     if (wrote) this.keep(ask, { ...this.kept(ask), pick: wrote.pick, note: wrote.note, read: wrote.read }, wrote.note); // `forget` had it go, and its pick with it.
     const had = tried.findLast(({ as }) => !sent && as === note)?.had ?? before,
-      as = typedOver(sent ? null : note, had, words);
+      as = over(sent ? null : note, had, words);
     first(as);
     this.note(ask, as, had, read);
   }
   // What was written down (shared/written-down.js): all of it is kept, and only then it's taken off there.
   takeDown(ask, one) {
-    this.take(ask, one.words, one.had, one.read, (as) => becomes(one, as), one.tried);
+    this.take(ask, one.words, one.had, one.read, { first: (as) => becomes(one, as), tried: one.tried });
     this.offList(({ box, at }) => box === one.box && at === one.at);
   }
   // Heard first: stopped in between, its page still shows what's on the list, where the other way round it would show those words for good.
@@ -1769,6 +1789,7 @@ export class Answering {
   // Takes over a send whose sidebar reloaded before it heard how it went. It has to be quiet twice, since a computer that wakes can
   // run this before the window that's still sending says so. It's marked as sending again at once, so no other window takes it too.
   resume(cx) {
+    this.saysCut(cx);
     for (const [id, was] of Object.entries(own().out)) {
       const last = own().sending[id] ?? 0;
       if (this.outgoing.has(id) || quietFor(was.id, last) < LOST_MS) {
@@ -1791,6 +1812,12 @@ export class Answering {
       this.outgoing.set(id, going);
       this.markSending(going, Date.now());
       cx.spawn((cx) => this.takeUp(was, going, last, cx));
+    }
+    // And a doc's comments that still waited for their turn.
+    for (const [name, was] of Object.entries(own().talks)) {
+      if (quietFor(name, was.seen) < LOST_MS) this.quiet.delete(name);
+      else if (!this.quiet.delete(name)) this.quiet.add(name);
+      else cx.spawn((cx) => this.sendComments({ ...was, chat: was.chat ?? null, name }, cx));
     }
   }
   // Finishes it: what has arrived counts as sent, and what hasn't is sent, with what waited behind it. Where nothing can tell, or
@@ -1820,17 +1847,34 @@ export class Answering {
     // One you pressed again since goes by that press, which can be for another chat.
     was = { ...was, next: was.next.filter((one) => !pressed.some(({ ask }) => isOne(one, ask))) };
     const left = own().wrote.find((one) => leftId(one) === id);
-    if (left && !maybe) return this.sendLeft(left, to, cx, isHere);
+    if (left && !maybe) {
+      // The version before 12/28 sent these to whichever session had the name.
+      if (!isHere && left.ask.again && was.at !== this.hq()?.address) {
+        this.leaving.set(id, { why: "HQ passes these on now, so send them once more", to });
+        return cx.notify();
+      }
+      return this.sendLeft(left, to, cx, isHere);
+    }
     if (!was.asks.length && !maybe) {
       const [doc] = going.comments;
-      return isHere ? this.commentsGone(going) : this.sendComments(doc, cx, doc.list.map(wayOf), to);
+      return isHere ? this.commentsGone(going) : this.sendComments({ ...doc, to, chat }, cx);
     }
-    const group = this.now().find((one) => one.id === id && one.to?.address === was.at),
+    const choices = (options) =>
+        options?.map(({ letter, label, why, more, recommended }) => [letter, label, why, more, recommended]),
+      question = ({ id, key, boardKey, path, title, inDoc, options, board }) =>
+        JSON.stringify([id, key, boardKey, path, title, inDoc, choices(options), choices(board)]),
+      matches = (one, ask) => !this.isBehind(ask) && question(one) === question(ask),
+      group = this.now().find((one) => one.id === id && one.to?.address === was.at),
       still = (ones) =>
         (group?.asks ?? []).filter((ask) => {
           const { pick, note, sent } = this.answer(ask),
             one = !sent && ones.find((one) => isOne(one, ask));
-          return one && (pick ?? null) === (one.picked ?? null) && (note ?? "").trim() === (one.note ?? "").trim();
+          return (
+            one &&
+            matches(one, ask) &&
+            (pick ?? null) === (one.picked ?? null) &&
+            (note ?? "").trim() === (one.note ?? "").trim()
+          );
         }),
       // As they were pressed before the reload, which is what tells whether one that may have arrived goes again.
       ids = (asks) =>
@@ -1842,28 +1886,54 @@ export class Answering {
       asks = still(was.asks),
       next = maybe ? [] : still(was.next),
       isBack = maybe || (!isHere && asks.length < was.asks.length);
-    this.loses(
-      isBack
-        ? was
-        : { ...was, asks: [], comments: [], next: was.next.filter((one) => !next.some((ask) => isOne(one, ask))) },
-      maybe,
-      cx,
-    );
+    const dropped = isBack ? was.next : was.next.filter((one) => !next.some((ask) => isOne(one, ask)));
+    this.loses(isBack ? was : { ...was, asks: [], comments: [], next: dropped }, maybe, cx);
     // HQ takes a question off its board as it gets the answer, so what has arrived goes by what was kept of it.
     if (isHere) this.send(group ?? going.group, cx, [], { came: was });
-    else if (!isBack)
-      this.send(group, cx, ids(asks), { ways: going.comments.flatMap(({ list }) => list.map(wayOf)), chat });
-    // Pressed again right behind it, so what waited goes after that one as it did.
-    if (!isBack) {
-      const whose = (ask) => was.next.find((one) => isOne(one, ask)).chat ?? null;
-      for (const [its, asks] of Map.groupBy(next, whose)) this.send(group, cx, ids(asks), { chat: its });
-    }
-    if (pressed.length) await this.sendStill(group ?? going.group, pressed, cx);
+    const ways = waysOf(going.comments),
+      nextOf = (ask) => was.next.find((one) => isOne(one, ask)),
+      // With when it was pressed, which tells what may have arrived since.
+      pressedOf = (ask, ones) => {
+        const { pressed, at } = ones.find((one) => isOne(one, ask));
+        return { ...ask, pressed: pressed ?? at };
+      },
+      sends = [
+        ...(isHere || isBack
+          ? []
+          : [[chat, asks.map((ask) => ({ ask: pressedOf(ask, was.asks), id: idOf(group, ask), ways }))]]),
+        // Pressed again right behind it, so what waited goes after that one as it did.
+        ...(isBack
+          ? []
+          : [...Map.groupBy(next, (ask) => nextOf(ask).chat ?? null)].map(([its, asks]) => [
+              its,
+              asks.map((ask) => ({
+                ask: pressedOf(ask, was.next),
+                id: idOf(group, ask),
+                ways: nextOf(ask).ways ?? [], // None from before 12/27, which didn't write them down.
+                matches: (_group, now) => matches(ask, now),
+              })),
+            ])),
+      ],
+      turned = sends.flatMap(([its, all]) => {
+        if (!all.length) return [];
+        return this.sendThose(group, cx, ids(all.map(({ ask }) => ask)), its, all).left;
+      }),
+      goes = pressed.length ? this.sendStill(group ?? going.group, pressed, cx) : null,
+      others = waysIn([
+        ...(isHere || isBack ? [{ ways }] : []),
+        ...sends.flatMap(([, all]) => all).filter(({ ask }) => !turned.some((one) => one.ask === ask)),
+        ...pressed,
+      ]);
+    // After the answers, which would be turned away while a doc's comments are on their way.
+    for (const { ways, chat: its = null, pressed: since, at, ...ask } of dropped)
+      turned.push({ ask, ways, to: was.at, chat: its, at: since ?? at, why: isBack ? RELOADED : null });
+    for (const one of turned) this.sendsAlone(group ?? going.group, one, others, cx);
+    await goes;
   }
   // Says of what couldn't be finished that it's back, `maybe` for one that may have arrived, with `slow` where no reload was in the way.
   loses(was, maybe, cx, slow = "") {
     const { to, at, asks, next } = was,
-      why = "the sidebar reloaded before its turn came";
+      why = RELOADED;
     if (asks.length || next.length) {
       this.unfail([...asks, ...next]);
       keepOwn({
@@ -1895,8 +1965,8 @@ export class Answering {
     const goes = parts
       .map(([group, asks]) => [group, asks.filter((ask) => shown.get(ask) === this.meant(ask))])
       .filter(([, asks]) => asks.length);
-    for (const { key } of goes.flatMap(([, asks]) => this.commentsWith(asks))) this.along.add(key);
     const held = goes.map(([group, asks]) => [group, asks.map((ask) => this.asPressed(group, ask, chat))]);
+    for (const { key } of goes.flatMap(([, asks]) => this.commentsWith(asks))) this.along.add(key);
     for (const [group, asks] of goes)
       for (const ask of asks) {
         const id = idOf(group, ask),
@@ -1905,6 +1975,45 @@ export class Answering {
         this.pressedAt.set(id, now);
       }
     return held;
+  }
+  // Notes a press for as long as it's only drawn as sent.
+  presses(held, docs) {
+    const press = {
+      by: this,
+      seenBy: new Set(), // Every window looks.
+      asks: held.map(([group, next]) => [
+        { id: group.id, to: group.to },
+        next.map(({ ask }) => ask),
+        new Set(next.flatMap(({ ways }) => ways)).size,
+      ]),
+      docs,
+    };
+    drawnOnly.add(press);
+    return press;
+  }
+  begins(press) {
+    return drawnOnly.delete(press);
+  }
+  // Says of those a reload ended that they didn't go. Which chat was there at the press isn't known by then, so only another press sends them.
+  saysCut(cx) {
+    for (const press of drawnOnly) {
+      if (press.by === this) continue;
+      // Another window's can still begin until the next look, also after a freeze.
+      if (!press.seenBy.has(this)) {
+        press.seenBy.add(this);
+        continue;
+      }
+      this.begins(press);
+      for (const [group, asks, comments] of press.asks) this.fail(group, asks, CUT, comments);
+      for (const doc of press.docs) this.saysUnsent(doc.key, doc.to, doc.list, CUT);
+      cx.notify();
+    }
+  }
+  saysUnsent(key, to, list, why) {
+    this.unsaid.set(key, {
+      why: `Couldn't send to ${called(to.name, to.address)}: ${why}. ${list.length > 1 ? "They're" : "It's"} still here.`,
+      ways: list.map(wayOf),
+    });
   }
   // Lets them go: each is sent, or says why it wasn't. Where one was answered closes with it, and what's opened there next stays.
   release(held, cx) {
@@ -1929,12 +2038,14 @@ export class Answering {
   isShut(id) {
     return this.pressing.has(id);
   }
-  // An answer as it was when its Send was pressed.
-  asPressed(group, ask, chat = chatAt(group.to.address)) {
+  // An answer as it was when its Send was pressed. `ways` are the comments that go along, as they said it then: one that's new or says
+  // something else by the time it goes was never confirmed, so it stays yours and the rest goes without it (481a, 12/27).
+  asPressed(group, ask, chat = chatAt(group.to.address), ways = waysOf(this.commentsWith([ask]))) {
     const { pick, note } = this.answer(ask);
     return {
       ask: { ...ask, picked: pick, note, at: Date.now(), pressed: this.pressed(group, ask) },
       meant: this.meant(ask),
+      ways,
       to: group.to.address,
       chat, // Which one is there now (deliver.js).
     };
@@ -1942,19 +2053,24 @@ export class Answering {
 
   // Sends the answers named in `ids` (`idOf`), or all that wait. One sent while another to the same session is on its way
   // goes right after it, since they're kept in the same places, and only if it's still asked by the same session and answered as it was then.
-  // `came` is one a reload cut off that has arrived, as it was kept, which only has to be said (`takeUp`), and `ways` are the only comments to take along.
-  // `chat` is the one it was pressed for.
+  // `came` is one a reload cut off that has arrived, as it was kept, which only has to be said (`takeUp`).
+  // `chat` is the one it was pressed for, and `confirmed` has what each was pressed with, as { id, ways, matches }: no other comments go along.
   async send(
     group,
     cx,
     ids = this.waiting(group).map((ask) => idOf(group, ask)),
-    { came = null, ways = null, chat = chatAt(group.to.address) } = {},
+    { came = null, chat = chatAt(group.to.address), confirmed = [] } = {},
   ) {
     this.typing?.keep();
+    const pressOf = (ask) => confirmed.find(({ id }) => id === idOf(group, ask));
     if (this.outgoing.has(group.id)) {
       const more = group.asks
         .filter((ask) => ids.includes(idOf(group, ask)) && !this.holds(group, ask))
-        .map((ask) => ({ ...this.asPressed(group, ask, chat), isKept: this.isOurs(this.outgoing.get(group.id)) }));
+        .map((ask) => ({
+          ...this.asPressed(group, ask, chat, pressOf(ask)?.ways),
+          matches: pressOf(ask)?.matches,
+          isKept: this.isOurs(this.outgoing.get(group.id)),
+        }));
       this.unfail(more.map(({ ask }) => ask));
       if (more.length) {
         this.queued.set(group.id, [...(this.queued.get(group.id) ?? []), ...more]);
@@ -1998,17 +2114,13 @@ export class Answering {
       // A doc's comments go by the last press on an answer to that doc, which is what they went along with.
       pressedFor = ({ path }) =>
         Math.max(...list.filter((ask) => ask.path && slash(ask.path) === slash(path)).map(pressedAt)),
+      ways = confirmed.length ? list.flatMap((ask) => pressOf(ask)?.ways ?? []) : null,
       comments =
         came?.comments ??
-        this.commentsWith(list)
-          .map((doc) => ({
-            ...doc,
-            list: doc.list.filter(
-              (c) => (!ways || ways.includes(wayOf(c))) && !mayHaveSince(doc, wayOf(c), pressedFor(doc)),
-            ),
-            at: began,
-          }))
-          .filter((doc) => doc.list.length),
+        withOnly(
+          (ways ? this.confirmed(ways) : this.commentsWith(list)).map((doc) => ({ ...doc, at: began })),
+          (doc, way) => !mayHaveSince(doc, way, pressedFor(doc)),
+        ),
       going = { group, id: `side-${Date.now()}-${Math.random()}`, asks: list, comments };
     for (const { key } of comments) this.unsaid.delete(key);
     this.unfail(list);
@@ -2019,7 +2131,7 @@ export class Answering {
         group.title ?? (group.again ? list[0].title : null), // It has left the board, so its number alone may say nothing.
         list.map((ask) => this.spelled(ask, went[ask.key])),
         went,
-        "in the sidebar",
+        fromHere(list[0]),
       ),
       isWhole = !comments.length;
     this.link([group]); // The session may take a question out of its doc as soon as it has the answer.
@@ -2045,17 +2157,12 @@ export class Answering {
       if (!came) {
         const its = await chat;
         this.keepGoing(going, { chat: its });
-        const text = [
-          words,
-          ...(await wordsOf(comments, group.to.address, group.title && docsOf(group).length === 1 ? true : "named")),
-        ].join("\n\n");
-        if (!isWhole) this.keepGoing(going, { words: text });
         await deliver(
           { address: group.to.address, chat: its },
-          text,
+          isWhole ? words : this.saysNow(going, words, group.title && docsOf(group).length === 1 ? true : "named"),
           cx,
           (until) => this.isBusyTill(going, until),
-          () => this.takeAlong(group, going, text),
+          () => this.takeAlong(group, going),
           () => this.goesOn(going),
         );
       }
@@ -2091,6 +2198,7 @@ export class Answering {
           this.keep(there, found ? inDoc(stands, ask.board, there.options) : stands);
           if (found && there.path) tellDocs(`answered=${there.path}`);
         }
+      this.dropsOlder(list, went, asked);
       // Its question can be gone by now, with nothing left to mark, and its words went all the same.
       this.setWrote(
         own().wrote.filter(
@@ -2144,7 +2252,7 @@ export class Answering {
           group,
           list.map((ask) => ({ ...ask, picked: went[ask.key].pick, note: went[ask.key].note, at: began })),
           why,
-          countOf(comments),
+          countOf(going.comments),
         );
     }
     const { along } = going,
@@ -2160,28 +2268,76 @@ export class Answering {
     // With this one not sent the next would fail too, so each says the same and waits to be pressed again. Not where it was for another
     // chat: the next can be for the one that's there.
     if (why !== null && isOurs && !isElse) {
-      for (const { ask } of next) this.fail(group, [ask], isUnknown ? "the one before it may not have arrived" : why);
+      const says = isUnknown ? "the one before it may not have arrived" : why;
+      for (const one of next) {
+        this.fail(group, [one.ask], says);
+        this.sendsAlone(group, { ...one, why: says }, waysOf(going.comments), cx);
+      }
+      cx.notify();
       return;
     }
     await this.sendStill(group, next, cx);
   }
+  // What went can also be kept in words HQ's line had before, from a box that still showed those. Back in them, it'd be one to send again.
+  dropsOlder(list, went, asked) {
+    const { said } = own(),
+      older = list.flatMap((ask) =>
+        ask.boardKey
+          ? this.keysOf(ask.boardKey).filter(
+              (key) =>
+                key !== ask.boardKey &&
+                !asked.some((one) => one.boardKey === key) &&
+                isUnsent(said[key]) &&
+                (said[key].pick ?? null) === (went[ask.key].pick ?? null) &&
+                (said[key].note ?? "").trim() === (went[ask.key].note ?? "").trim(),
+            )
+          : [],
+      );
+    if (older.length) keepOwn({ said: without(said, ...older) });
+  }
+  // What `going` says with its comments, for `deliver`, which asks right before it types it: a draft can be in the way for minutes. A comment
+  // that says something else by then, is taken away or is open in its box stays yours, and none is ever added. Null once nothing is left.
+  saysNow(going, words, beside) {
+    const { address } = going.group.to;
+    let said = null;
+    return async () => {
+      for (;;) {
+        if (!this.isOurs(going)) return said ?? ""; // Another window sends it by now, which is seen before it goes.
+        const comments = withOnly(going.comments, stillSays),
+          isLess = countOf(comments) < countOf(going.comments);
+        if (said !== null && !isLess) return said;
+        if (!words && !comments.length) return null;
+        if (isLess) {
+          this.markSending(going, null); // Or the ones that stay would be marked as on their way.
+          going.comments = comments;
+          this.markSending(going, Date.now());
+        }
+        said = [words, ...(await wordsOf(comments, address, beside))].filter(Boolean).join("\n\n");
+        going.says = said;
+        // With what goes along, since after a reload it's looked up as the one message it is. Close-ups take a second, so it looks once more.
+        this.keepGoing(going, { comments, words: [said, going.alongSays].filter(Boolean).join("\n\n") });
+      }
+    };
+  }
   // What waits behind `going`, for Send both now to put in the same message, as { words, back }, or null: those still asked as you answered
   // them, in the same chat. One whose doc has comments goes after, with those. `back` has them wait as they did, for a message that didn't go.
-  async takeAlong(group, going, first) {
+  async takeAlong(group, going) {
     const chats = new Map(
         await Promise.all((this.queued.get(group.id) ?? []).map(async (one) => [one, await one.chat])),
       ),
       queued = this.queued.get(group.id) ?? [],
       later = this.now().find((one) => one.id === group.id),
+      here = waysOf(going.comments),
       its = queued.flatMap((one) => {
-        const { ask: was, meant, to, aside } = one,
+        const { ask: was, meant, to, aside, ways } = one,
           ask = later?.asks.find((its) => isOne(was, its));
         return ask &&
           chats.get(one) &&
           chats.get(one) === going.kept.chat &&
           later.to.address === to &&
           meant === this.meant(ask, aside) &&
-          !this.commentsWith([ask]).length
+          (!one.matches || one.matches(later, ask)) &&
+          !ways.some((way) => !here.includes(way) && this.isToSend(way))
           ? [{ was, ask: { ...ask, picked: was.picked, note: was.note, at: was.at, pressed: was.pressed } }]
           : [];
       });
@@ -2199,20 +2355,26 @@ export class Answering {
       before = going.kept,
       left = queued.filter(({ ask }) => !its.some(({ was }) => was === ask));
     going.along = asks;
+    going.alongSays = words;
     this.queued.set(group.id, left);
     // After a reload they're looked up as the one message they are.
     this.keepGoing(going, {
       asks: [...before.asks, ...asks],
-      next: left.map(({ ask }) => ask),
-      words: `${first}\n\n${words}`,
+      next: left.map(asKept),
+      words: `${before.words}\n\n${words}`,
     });
     return {
       words,
       back: () => {
-        going.along = null;
+        going.along = going.alongSays = null;
         const since = (this.queued.get(group.id) ?? []).filter((one) => !left.includes(one));
         this.queued.set(group.id, [...queued, ...since]);
-        this.keepGoing(going, { ...before, next: [...queued, ...since].map(({ ask }) => ask) });
+        // Its comments can be fewer by now, so those stay as they are.
+        this.keepGoing(going, {
+          asks: before.asks,
+          words: going.says ?? before.words,
+          next: [...queued, ...since].map(asKept),
+        });
       },
     };
   }
@@ -2225,20 +2387,17 @@ export class Answering {
   // The docs with comments you made in Docs and haven't sent, as { key, path, title, to, list, writing }: `list` has those that can go, and
   // `writing` says how many are still open in their box, which stay. `to` is who gets them, null where only the doc can send them.
   commented() {
-    // Those that go with an answer waiting its turn go then.
-    const queued = new Set([...this.queued.values()].flat().map(({ ask }) => ask.path && slash(ask.path)));
+    // Those that go with an answer waiting its turn go then. One written since doesn't, so it's here to send.
+    const queued = new Set([...this.queued.values()].flat().flatMap(({ ways }) => ways));
     return (shared(COMMENTED) ?? [])
       .map((doc) => ({
         ...doc,
         to: doc.to.address && !doc.to.guessed ? doc.to : null,
         // A send that doesn't say what of the doc it has holds all of it.
         list:
-          this.talksOf(doc).length ||
-          this.along.has(doc.key) ||
-          queued.has(slash(doc.path)) ||
-          (sendUnderWay(doc) && !answersTo(doc).goes)
+          this.talksOf(doc).length || this.along.has(doc.key) || (sendUnderWay(doc) && !answersTo(doc).goes)
             ? []
-            : unsentOn(doc),
+            : unsentOn(doc).filter((c) => !queued.has(wayOf(c))),
         writing: openOn(doc).length,
       }))
       .filter(({ list, writing }) => list.length || writing);
@@ -2250,22 +2409,34 @@ export class Answering {
       .filter(({ path, list }) => list.length && paths.has(slash(path)))
       .map(({ key, path, title, list }) => ({ key, path, title, list }));
   }
+  // Those a Send was pressed with, `ways`, that are still to send just as they were. Another Send of their doc's comments waiting its turn
+  // leaves all of the doc out of `commented`, and has no say in these.
+  confirmed(ways) {
+    return (shared(COMMENTED) ?? [])
+      .map((doc) => ({ ...doc, list: unsentOn(doc).filter((c) => ways.includes(wayOf(c))) }))
+      .filter(({ list }) => list.length)
+      .map(({ key, path, title, list }) => ({ key, path, title, list }));
+  }
+  // Whether that very comment, as it was, is still one to send.
+  isToSend(way) {
+    return (shared(COMMENTED) ?? []).some((doc) => stillSays(doc, way));
+  }
   // One edited since goes again, and one removed meanwhile says it went, in Docs. The doc can have been moved, and they went with it.
   commentsGone({ group, id, comments }) {
     const at = Date.now();
     for (const { key, list } of comments)
       for (const place of sentAs({ key }, idIn(id, { key }))) commentsWent(place, list, { at, to: group.to.address });
   }
-  // Sends a doc's comments on their own, once nothing else of it is on its way. Of two that wait, the first takes all there is.
-  // `ways` are the only ones to send, where a reload cut those off. One that something else has on its way, at the press or while this
+  // Sends a doc's comments on their own, once nothing else of it is on its way: those in `list`, as they were when Send was pressed, to who
+  // they were for then, `was`, and the `chat` that was there. One that something else has on its way, at the press or while this
   // waits, isn't taken along if it comes back, since it can have arrived: that's said, and it goes with a press of its own.
-  // `to` is who they were pressed for, with its `chat`, and `pressed` when, where a reload cut them off.
-  async sendComments({ key, at: pressed = null }, cx, ways = null, was = null) {
+  // `pressed` says when that was, where a reload cut them off.
+  async sendComments({ key, list: confirmed, to: was, chat = undefined, at: pressed = null, name = null }, cx) {
     const mine = (one) => keyNow(one.key) === key; // Docs says a moment later that a doc has moved.
     const talks = this.talksOf({ key });
     key = keyNow(key);
-    was ??= (shared(COMMENTED) ?? []).find(mine)?.to;
-    const pressedFor = was?.chat === undefined && was?.address ? chatAt(was.address) : was?.chat;
+    const ways = confirmed.map(wayOf),
+      pressedFor = chat === undefined ? chatAt(was.address) : chat;
     const at = pressed ?? this.talking.get(talks[0]) ?? Date.now(),
       theirs = {},
       sees = () => {
@@ -2275,23 +2446,52 @@ export class Answering {
     sees();
     for (const one of talks) this.talking.delete(one);
     this.talking.set(key, at);
-    const since = Date.now();
+    const since = Date.now(),
+      // It can wait for minutes, so what was pressed is kept where a reload can't lose it (`resume`), as what an answer waits with is. `by` is
+      // whose it is: another window takes over one that's quiet for too long, and then this one lets go.
+      by = `${since}-${Math.random()}`,
+      isOurs = () => own().talks[name]?.by === by,
+      keeps = (change) => keepOwn({ talks: { ...own().talks, [name]: { ...own().talks[name], ...change, by } } });
+    if (name) keeps({ seen: since });
     while (unsettled({ key }) || waitsForLook({ key }, since)) {
+      if (!name) {
+        name = `talk-${by}`;
+        keeps({ key, list: confirmed, to: { address: was.address, name: was.name }, at, seen: since });
+        void Promise.resolve(pressedFor).then(
+          (chat) => isOurs() && keeps({ chat }),
+          () => {},
+        );
+      }
+      const now = Date.now();
+      beats.set(name, now);
+      if (now - own().talks[name].seen >= RENEW_MS) keeps({ seen: now });
       await cx.sleep(NEXT);
+      if (!isOurs()) break;
       key = keyNow(key);
       sees();
     }
     for (const one of this.talksOf({ key })) this.talking.delete(one);
-    const doc = this.commented().find(mine);
-    if (doc?.to) endsCut({ key }, doc.to);
-    const list = (doc?.list ?? []).filter(
-      (c) => (ways ? ways.includes(wayOf(c)) : !theirs[wayOf(c)]) && !mayHaveSince({ key }, wayOf(c), at),
-    );
-    if (!list.length || !doc.to) {
+    if (name) {
+      beats.delete(name);
+      if (!isOurs()) {
+        cx.notify();
+        return;
+      }
+    }
+    const over = () => name && keepOwn({ talks: without(own().talks, name) });
+    const now = (shared(COMMENTED) ?? []).find(mine)?.to,
+      to = now?.address ? now : was; // With nobody to send them to any more, it says so of who they were for.
+    endsCut({ key }, to);
+    const doc = this.confirmed(ways).find(mine),
+      list = (doc?.list ?? []).filter(
+        (c) => (pressed !== null || !theirs[wayOf(c)]) && !mayHaveSince({ key }, wayOf(c), at),
+      );
+    if (!list.length) {
+      over();
       cx.notify();
       return;
     }
-    const { path, title, to } = doc,
+    const { path, title } = doc,
       id = `comments ${key}`,
       going = {
         group: { id, to, asks: [] },
@@ -2310,16 +2510,16 @@ export class Answering {
       next: [],
       words: null, // Until they're about to go.
     });
+    over(); // Only now that it's kept as on its way.
     this.markSending(going, Date.now());
     cx.notify();
     try {
-      if (was?.address !== to.address) throw new Error(MOVED);
-      const words = (await wordsOf(going.comments, to.address)).join("\n\n"),
-        chat = await pressedFor;
-      this.keepGoing(going, { words, chat });
+      if (was.address !== to.address) throw new Error(MOVED);
+      const chat = await pressedFor;
+      this.keepGoing(going, { chat });
       await deliver(
         { address: to.address, chat },
-        words,
+        this.saysNow(going, "", false),
         cx,
         (until) => this.isBusyTill(going, until),
         null,
@@ -2328,11 +2528,7 @@ export class Answering {
       this.commentsGone(going);
     } catch (e) {
       if (e?.maybe) this.loses(going.kept, true, cx, TOO_SLOW);
-      else if (this.isOurs(going))
-        this.unsaid.set(key, {
-          why: `Couldn't send to ${called(to.name, to.address)}: ${e?.message ?? e}. ${list.length > 1 ? "They're" : "It's"} still here.`,
-          ways: list.map(wayOf),
-        });
+      else if (this.isOurs(going) && !e?.isNothing) this.saysUnsent(key, to, going.comments[0].list, e?.message ?? e);
     }
     if (this.outgoing.get(id) === going) this.outgoing.delete(id);
     this.endGoing(going);
@@ -2351,13 +2547,14 @@ export class Answering {
   async sendStill(group, next, cx) {
     const groups = this.now(),
       later = groups.find((one) => one.id === group.id),
-      still = [];
+      still = [],
+      left = []; // Those whose answer doesn't go, though the comments you confirmed with it do.
     for (const one of next) {
       const { ask: was, meant, to } = one,
         now = groups.find((one) => one.asks.some((ask) => isOne(was, ask))),
         ask = now?.asks.find((ask) => isOne(was, ask)),
         answer = ask && this.answer(ask),
-        isSame = ask && meant === this.meant(ask);
+        isSame = ask && meant === this.meant(ask) && (!one.matches || one.matches(now, ask));
       // Behind another one from here it only waits its turn (`send`), which leaves out one its doc is holding.
       if (
         isSame &&
@@ -2369,6 +2566,7 @@ export class Answering {
         still.push({ ...one, id: idOf(later, ask) });
         continue;
       }
+      left.push(one);
       if (ask && (answer.sent || this.isTakenBack(was, ask))) continue;
       const other = now ?? later,
         isGone = !later && (!now || group.id === "hq");
@@ -2389,21 +2587,56 @@ export class Answering {
       );
     }
     // Those of another chat wait behind the first ones, as they'd do had they been pressed now.
-    await Promise.all(
-      [...Map.groupBy(still, (one) => one.known ?? one.chat)].map(([, ones]) =>
-        this.send(
+    const sent = [...Map.groupBy(still, (one) => one.known ?? one.chat)].map(([, ones]) =>
+        this.sendThose(
           later,
           cx,
           ones.map(({ id }) => id),
-          { chat: ones[0].chat },
+          ones[0].chat,
+          ones,
         ),
       ),
-    );
+      turned = sent.flatMap((one) => one.left),
+      others = waysIn(still.filter(({ ask }) => !turned.some((one) => one.ask === ask)));
+    // After the answers, which would be turned away while a doc's comments are on their way.
+    for (const one of [...left.map((one) => ({ ...one, at: one.ask.pressed })), ...turned])
+      this.sendsAlone(group, one, others, cx);
+    await Promise.all(sent.map(({ over }) => over));
+  }
+  // Sends `confirmed`, each with its `ask`. Gives { over, left }: `left` are those turned away right then, like one that may have arrived meanwhile,
+  // as `sendsAlone` takes them.
+  sendThose(group, cx, ids, chat, confirmed) {
+    const over = this.send(group, cx, ids, { chat, confirmed }),
+      going = [
+        ...(this.outgoing.get(group.id)?.asks ?? []),
+        ...(this.queued.get(group.id) ?? []).map(({ ask }) => ask),
+      ],
+      left = confirmed.filter(({ ask }) => !going.some((one) => isOne(one, ask)));
+    return {
+      over,
+      left: left.map(({ ask, ways }) => ({ ask, ways, to: group.to.address, chat, at: ask.pressed ?? ask.at })),
+    };
+  }
+  // The comments of an answer that doesn't go itself, but for `others`, which go with another one. On their own they only go to who their doc is
+  // for, and not where there's a `why`. Every answer that waited and doesn't go comes through here, or its comments would stay without a word.
+  sendsAlone(group, { ask: was, ways, to, chat, at, why = null }, others, cx) {
+    for (const { key, list } of this.confirmed((ways ?? []).filter((way) => !others.includes(way)))) {
+      const its = (shared(COMMENTED) ?? []).find((one) => one.key === key)?.to;
+      if (!why && its?.address === to) cx.spawn((cx) => this.sendComments({ key, list, to: its, chat, at }, cx));
+      else this.saysUnsent(key, group.to, list, why ?? this.whyAlone(was));
+    }
+  }
+  whyAlone(was) {
+    const ask = this.now()
+        .flatMap(({ asks }) => asks)
+        .find((ask) => isOne(was, ask)),
+      isBack = ask && this.isTakenBack(was, ask);
+    return `the answer it was with ${ask && this.answer(ask).sent ? "had gone already" : isBack ? "was taken back" : "changed while it waited"}`;
   }
   // Keeps what waits behind what's on its way there, for after a reload.
   keepNext(id) {
     const going = this.outgoing.get(id);
-    this.keepGoing(going, { next: [...(going.next ?? []), ...(this.queued.get(id) ?? []).map(({ ask }) => ask)] });
+    this.keepGoing(going, { next: [...(going.next ?? []), ...(this.queued.get(id) ?? []).map(asKept)] });
   }
   // And whose each is, once that's known. Until then nothing can tell, so after a reload it's back with you.
   async tellsWhose(id, more) {
@@ -2412,7 +2645,9 @@ export class Answering {
   }
 }
 
-const MOVED = "it started again while this one waited";
+const MOVED = "it started again while this one waited",
+  CUT = "the sidebar was updated right then",
+  RELOADED = "the sidebar reloaded before its turn came";
 // A question by the group it's in, since two docs can ask the same one.
 export const idOf = (group, ask) => `${group.id}|${ask.boardKey ?? ask.key}`;
 // The same from the question alone: the board's are in one group, and each doc's in the doc's own.
@@ -2671,6 +2906,14 @@ const wordsOf = async (docs, to, /** @type {boolean | "named"} */ beside = false
   );
   return [...parts, parts.length && howToReply(to)].filter(Boolean);
 };
+// Which comments those are, each as it said it, of docs that have a `list`.
+const waysOf = (docs) => docs.flatMap(({ list }) => list.map(wayOf));
+const withOnly = (docs, isIt) =>
+  docs.map((doc) => ({ ...doc, list: doc.list.filter((c) => isIt(doc, wayOf(c))) })).filter(({ list }) => list.length);
+// One that waits its turn, for after a reload.
+const asKept = ({ ask, ways }) => ({ ...ask, ways });
+// The comments that go with these answers.
+const waysIn = (ones) => ones.flatMap(({ ways }) => ways ?? []);
 // The docs a group's questions are in, by the doc Docs read or else the path the board names.
 const docsOf = (group) => [
   ...new Map(

@@ -25,7 +25,7 @@ import { pathToFileURL } from "node:url";
 import { hash, pageOf, plain, wordCount } from "../herdr-app/shared/markdown.js";
 import { missedSome, questionsIn } from "../herdr-app/shared/questions.js";
 import { choiceLines, NOTE, OWN, RECOMMENDED } from "../herdr-app/shared/choice-row.js";
-import { fontCss } from "../plugins/tc/skills/uat/picture.mjs";
+import { fontCss, pageCss, pageTheme } from "../herdr-app/pick-theme.mjs";
 import { isMain, launchChrome } from "../plugins/tc/skills/uat/walk.mjs";
 import { inline, picture, prose, table } from "./phone-doc.mjs";
 
@@ -207,11 +207,7 @@ export function htmlFor({ questions, settled }) {
     NOTE,
   }).replace(/</g, "\\u003c");
   // The two weights the page uses, since each is over 200 KB to download on a phone.
-  const fonts = fontCss()
-    .split("\n")
-    .filter((line) => /font-weight:(?:400|600);/.test(line))
-    .join("\n");
-  const fill = { TITLE, FONTS: fonts, DATA: data };
+  const fill = { TITLE, FONTS: fontCss(undefined, [400, 600]) + pageCss(), DATA: data };
   return fs.readFileSync(TEMPLATE, "utf8").replace(/__(TITLE|FONTS|DATA)__/g, (_all, name) => fill[name]);
 }
 
@@ -426,7 +422,7 @@ async function smaller(browser, data) {
     return await cdp.evaluate(
       `(async () => { const img = new Image(); img.src = ${JSON.stringify(data)}; await img.decode();
       const by = Math.min(1, ${COPY} / img.naturalWidth), c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * by); c.height = Math.round(img.naturalHeight * by);
-      const draw = c.getContext("2d"); draw.fillStyle = "#100f0f"; draw.fillRect(0, 0, c.width, c.height); draw.drawImage(img, 0, 0, c.width, c.height); const src = c.toDataURL("image/jpeg", 0.85); return src.length < img.src.length ? { src, wide: img.naturalWidth } : null; })()`,
+      const draw = c.getContext("2d"); draw.fillStyle = "${pageTheme("dark").background}"; draw.fillRect(0, 0, c.width, c.height); draw.drawImage(img, 0, 0, c.width, c.height); const src = c.toDataURL("image/jpeg", 0.85); return src.length < img.src.length ? { src, wide: img.naturalWidth } : null; })()`,
       60000,
     );
   } finally {

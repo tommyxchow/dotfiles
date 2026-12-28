@@ -17,7 +17,7 @@ import { boxEdge, cornersOver, pictureBlock } from "./shared/page.js";
 import { pretty } from "./shared/pretty.js";
 import { curly } from "./shared/quotes.js";
 import { programMark } from "./shared/program-mark.js";
-import { ORDER, STARTS, TOLD, busiest, hoursOf, linesUnder, partOfDay } from "./shared/today-front.js";
+import { AWAY, ORDER, STARTS, TOLD, busiest, hoursOf, linesUnder, partOfDay } from "./shared/today-front.js";
 
 export const WIDE = 1040; // As wide as it gets, so a line of the headline is still one glance.
 const STACKS = 560, // Narrower than this, what stands side by side goes one under another.
@@ -211,7 +211,8 @@ export class TodayFront {
       lines = (name) => linesUnder(held.body, name),
       [lead, ...small] = storiesOn(front, phase),
       isPast = phase === "past";
-    const tries = isPast ? [] : lines("Worth trying now"),
+    const away = lines(AWAY),
+      tries = isPast ? [] : lines("Worth trying now"),
       reads = isPast ? [] : lines("When you have a few minutes"),
       plans = isPast ? [] : lines("What I'd do tomorrow");
     const parts = {
@@ -276,6 +277,7 @@ export class TodayFront {
     };
     this.order = [
       { id: "head", guess: 220, pictures: [], el: () => this.head(its, held.title) },
+      ...(away.length ? [{ id: "away", guess: 150, pictures: [], el: () => this.lines(its, AWAY, "away", away) }] : []),
       ...rows,
       ...(before ? [before] : []),
     ];
@@ -384,7 +386,8 @@ export class TodayFront {
     const src = this.src(t, its),
       found = this.asked.has(src) ? picture(src, doc, cx) : null,
       size = found?.size ?? (its.size && { width: its.size[0], height: its.size[1] });
-    if (found && !found.path && !found.loading && !found.reading) return null; // It went since, so the story is told without.
+    // Only the first read has `loading`. Keep the text in place while a missing picture is checked again.
+    if (found && !found.path && !found.loading) return null;
     const fills = !size || size.width >= wide * 0.85,
       scale = !size
         ? 1

@@ -34,6 +34,8 @@ export const withFront = (text, front) =>
 
 // ---- HQ's own parts
 
+export const AWAY = "While you were away";
+
 const ITEM = /^\s{0,3}(?:[-*+]|\d+[.)])\s+/,
   LINK = /(?<!!)\[((?:[^[\]\\]|\\.)*)\]\((?:<([^<>]*)>|((?:[^()\s<>]|\([^()\s<>]*\))+))[^)]*\)/;
 // The lines under one of a page's headings, as { says, link }: the first link in one is where it goes, or null.

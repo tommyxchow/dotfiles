@@ -33,7 +33,7 @@ The doc reader: its list, comments, pictures, videos, marks, and the doc called 
 
 ## The doc called Today
 
-- **The doc called Today pins itself once** (12/25): `~/docs/today/plan.md` is the first tab and the first row of the Docs page until it's unpinned, which sticks, and Home's headline has its word while it's pinned. `bin/today.mjs` has what it holds and `tc-docs/today-page.js` has it written again and lists the earlier days. `isToday` in `shared/docs-page.js` is how any page knows it, and it's never unread, since it's written all day.
+- **Today stays before pinned tabs** (12/28, 1068). Home links to `~/docs/today/plan.md` too. Its icon follows `partOfDay` and waits for the pointer to leave. Press it to resume reading. A new day, “While you were away” or an unseen reply lights the blue dot without adding to Unread. Only that section or a question gets a card. `tc-docs/today-page.js` remembers what you saw, asks `bin/today.mjs` for updates and lists earlier days.
 - **Today says what was decided** (12/26, 943), as "3 decided for you today": each one made for you has a line with Change, which opens
   it in the Inbox, and the rest is a link to Activity, so nothing is told twice. When a question went live is written nowhere, so the sidebar notes when it first
   saw each (`shared/made-for-you.js`), and Activity's week and its list of what was decided count by the same.

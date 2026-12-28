@@ -1,7 +1,7 @@
 // The one doc called Today, ~/docs/today/plan.md, which the person catches up from. `activity today` runs this (activity.mjs), and so does
 // each line that goes into the activity log.
 //
-// It's one file, rewritten for the day it's about, so a pin, a link and a comment never point at an old one. Two write in it:
+// It's one file, rewritten for the day it's about, so a tab, a link and a comment never point at an old one. Two write in it:
 // - This fills in what a program knows: the title, the verdict and three of the lists. It does that anew each time, so they're never behind.
 // - HQ writes the rest, and hands it over with the same command, so neither writes over the other.
 // Under all of that, in a comment, is what the front page Docs draws of it is told (today-front.mjs), which no other reader shows.
@@ -14,7 +14,7 @@ import path from "node:path";
 import { dayOf } from "../herdr-app/shared/activity.js";
 import { literal, plain } from "../herdr-app/shared/markdown.js";
 import { headlineOf } from "../herdr-app/shared/stories.js";
-import { STARTS, TOLD, frontIn, withFront, withoutFront } from "../herdr-app/shared/today-front.js";
+import { AWAY, STARTS, TOLD, frontIn, withFront, withoutFront } from "../herdr-app/shared/today-front.js";
 import { cut } from "../herdr-app/mods/tc-side/summary.mjs";
 
 export const PAGE = "today/plan.md"; // In ~/docs.
@@ -27,6 +27,7 @@ export const dayFrom = (now) => new Date(now - STARTS * HOUR).setHours(STARTS, 0
 // The parts in their order, what to try before what was done. HQ writes those with no `of`, and the others are filled in: at most `most`
 // lines, and then `where` the rest are.
 const PARTS = [
+  { name: AWAY },
   { name: "Worth trying now" },
   { name: "Waits for you", of: "waits", most: 3, where: "wait in the Inbox" },
   { name: "Being worked on", of: "working", most: 4, where: "are on Home" },

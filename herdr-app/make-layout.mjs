@@ -11,9 +11,9 @@
 // layouts/.state and the choice in settings.json keep applying, as long as the same size in here stays the same. This replaces
 // `layout.clone`, which refuses a name that already has saved choices.
 //
-// The root also sets `ui_font` to Allo, whose files the installer copies into the
+// The root also sets `ui_font` to the UI family, whose files the installer copies into the
 // home's fonts/ folder, and `theme` to our two themes, unless the theme menu picked others. A layout's own look wins over settings.json, so the mods, Settings and
-// Herdr's own menus draw in Allo. It sets no `font`, so the one picked under Settings > Look shows in the terminals and in code.
+// Herdr's own menus share one font. It sets no `font`, so the one picked under Settings > Look shows in the terminals and in code.
 
 import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -21,17 +21,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { CUSTOM } from "./shared/custom.js";
 import { DEFAULT_SIDEBAR_WIDTH, FRAME, PAGES_OPEN, PANE_STRIP, ROUND, panelId, railFor } from "./shared/folded.js";
+import { THEME, UI_FOLDER, UI_FONT } from "./shared/look.js";
 import { SERIFS } from "./shared/serifs.js";
 
-// The family name of the Allo files in fonts/allo-tt.
-export const UI_FONT = "Allo TT";
-
-// Our two themes, in themes/.
-export const THEME = { light: "tidy-light", dark: "tidy-dark" };
+export { THEME, UI_FONT };
 
 // The font files the installer puts in the home's fonts/ folder. Herdr skips a key it doesn't know, but an open window
 // loads new fonts only when its layout changes, so naming them here is what gets it a new one without a restart.
-const FONT_FILES = ["allo-tt", ...SERIFS.map((serif) => serif.folder)].flatMap((family) =>
+const FONT_FILES = [UI_FOLDER, ...SERIFS.map((serif) => serif.folder)].flatMap((family) =>
   readdirSync(new URL(`../fonts/${family}/`, import.meta.url))
     .filter((name) => name.endsWith(".ttf"))
     .sort(),
