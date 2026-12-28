@@ -134,8 +134,8 @@ if [ "$1" = node ]; then
   if [ "$RUNNER_OS" = Windows ]; then parallel=(--test-concurrency=5); fi
   nodes "$out/tap" "${parallel[@]}" --test-reporter=spec --test-reporter-destination=stdout $mine
   code=$?
-  # Named as errors, since those are what push-watch can read while the other jobs still run.
-  [ "$code" = 0 ] || sed -n 's/^ *not ok [0-9]* - /::error::a Node test failed: /p' "$out/tap" | head -n 8
+  # push-watch reads these errors. Node also says "not ok" for TODOs, which don't fail the run.
+  [ "$code" = 0 ] || sed -En '/ # TODO([[:space:]]|$)/d; s/^ *not ok [0-9]+ - /::error::a Node test failed: /p' "$out/tap" | head -n 8
   exit "$code"
 fi
 # The seconds a suite may take. The slowest, hq-wait-notices.test.sh and restart.test.sh, took 173 on GitHub on 2026-12-26. The job has 14 minutes for all of them.

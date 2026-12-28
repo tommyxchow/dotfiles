@@ -149,9 +149,17 @@ set -m; SUITE_LIMIT=60 bash "$run" shell >/dev/null 2>&1 & closed=$!; set +m
 until [ -e alive ]; do sleep 0.2; done; kill -HUP -- "-$closed"; wait "$closed" 2>/dev/null
 ends || fail "a closed terminal ends the suites too"
 printf 'echo "FAIL  it broke"\necho after\nexit 1\n' >six.test.sh
-printf 'import test from "node:test";\ntest("adds up", () => {});\ntest("holds", () => { throw new Error("no"); });\n' >a/sum.test.mjs; git add a
+cat >a/sum.test.mjs <<'EOF'
+import test from "node:test";
+const broken = () => { throw new Error("no"); };
+test("adds up", () => {});
+test("unfinished", { todo: true }, broken);
+test("known", { todo: "two windows" }, broken);
+test("holds", broken);
+EOF
+git add a
 out=$(bash "$run" node 1/1) && fail "a red Node test fails the run"
-[ "$(grep '^::error::' <<<"$out")" = "::error::a Node test failed: holds" ] || fail "and is named, with no other"
+[ "$(grep '^::error::' <<<"$out")" = "::error::a Node test failed: holds" ] || fail "only the real failure is named, even beside failing TODO tests"
 for name in two three four; do printf 'import test from "node:test";\ntest("in %s", () => {});\n' $name >a/$name.test.mjs; done; git add a
 out=$(for part in 1/3 2/3 3/3; do bash "$run" node "$part"; done)
 [ "$(grep -oE '(in (two|three|four)|adds up) \(' <<<"$out" | sort | tr '\n' ' ')" = "adds up ( in four ( in three ( in two ( " ] || fail "every Node test runs in exactly one part"
