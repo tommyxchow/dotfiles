@@ -29,7 +29,7 @@ import { Looks } from "./home-looks.js";
 import { Pictures } from "./home-pictures.js";
 import { QuestionPictures } from "./question-pictures.js";
 import { HIGH, Parade, parade } from "./parade.js";
-import { LEAVING, SETTLES, agentsLine, needs, headlineOf } from "./home-needs.js";
+import { SETTLES, agentsLine, forgetNeeds, needs, headlineOf } from "./home-needs.js";
 import { HIDDEN, awayButton, onHeadline } from "./home-parts.js";
 import { daysOf, repos } from "./home-repos.js";
 import { reviews } from "./home-reviews.js";
@@ -314,7 +314,7 @@ export class HomePage {
     this.stands = { drawn: null, isLate: false }; // Which projects had a line in Where things stand as last drawn (home-repos.js).
     this.rest = new Resting();
     this.rest.cards.add(this.cards);
-    this.cardsOf = null; // The lane or project the cards at the top were last drawn for.
+    this.cardsOf = null; // The lane or project the cards and picks at the top were last drawn for.
     this.asks = {
       were: new Map(),
       open: null,
@@ -794,7 +794,7 @@ export class HomePage {
     if (motion === view.motion) return part(t, view, cx);
     if (part === needs) {
       this.needsMotion = motion;
-      view.motion.forget(LEAVING); // From before it had a view.
+      forgetNeeds(view.motion); // From before it had a view.
     }
     this.looks.cx = this.cx;
     const its = this.within(t, view);
@@ -833,8 +833,8 @@ export class HomePage {
     };
   }
   forgetLeaving(motion) {
-    motion.forget(LEAVING);
-    this.needsMotion?.forget(LEAVING);
+    forgetNeeds(motion);
+    if (this.needsMotion) forgetNeeds(this.needsMotion);
   }
 
   // What stands over the board says how tall it is, which is where the board starts.
@@ -1158,8 +1158,8 @@ export class HomePage {
     };
     lap("what its sections go by");
     const said = headlineOf(view.needs);
-    // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
-    // Another lane or project has only its own at once: the rest weren't dealt with, and the pointer would hold them there.
+    // Folding cards and picks only makes sense where they were seen.
+    // Another lane or project has only its own at once: the pointer would hold the last one's rows there.
     if (id !== HOME || !view.needs || view.needs.stale || this.cardsOf !== view.scope) this.forgetLeaving(motion);
     this.cardsOf = view.scope;
     // In the room over the headline, which a short page doesn't have. A view of its own, since what turns there would redraw the page.

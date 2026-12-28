@@ -1250,9 +1250,10 @@ export class Inbox {
       ];
     const threads = this.threadsOf(waiting);
     // One that's open here to be changed has that row alone.
-    const picks = this.picks.shown.filter(
-      ({ row }) => !shown.some((group) => group.asks.some((ask) => ask.again?.row === row)),
-    );
+    // Home can switch projects before the next snapshot. Give it every pick with the project that asked.
+    const picks = this.picks.shown
+      .filter(({ row }) => !shown.some((group) => group.asks.some((ask) => ask.again?.row === row)))
+      .map((pick) => ({ ...pick, project: this.owner(pick.path, this.picks.of(pick.row)?.by).project }));
     const items = [
       ...local.map(({ address, name, says, app }) => ({
         id: `agent ${address}`,

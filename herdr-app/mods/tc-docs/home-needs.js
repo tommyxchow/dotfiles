@@ -39,8 +39,12 @@ import { capital, flat, named, shownLetter } from "./shared/decision.js";
 import { answersTo } from "./shared/doc-answers.js";
 import { elsewhere, here as kept, inOnly, noneHere, placeOf } from "./shared/projects.js";
 
-// The list of cards that fold away, by a name of its own, since the Docs list has one too.
-export const LEAVING = "home-needs";
+const LEAVING = "home-needs",
+  PICKS = "home-picks";
+export function forgetNeeds(motion) {
+  motion.forget(LEAVING);
+  motion.forget(PICKS);
+}
 const KINDS = {
   doc: ["doc needs you", "docs need you"],
   question: ["question needs you", "questions need you"],
@@ -674,10 +678,11 @@ function keyed(items, was = new Map()) {
 }
 
 // What you picked, while its work runs, under what still needs you, as the Inbox has it. A card that still shows its check comes first.
-const PICKS = "home-picks";
 function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
   const shown = new Set(cards.map(({ item }) => `${item.path ?? ""} ${item.number ?? item.title}`)),
-    picks = (needs?.picks ?? []).filter(({ path, id, title }) => !shown.has(`${path ?? ""} ${id ?? title}`)),
+    picks = kept(needs?.picks ?? [], ({ project }) => project).filter(
+      ({ path, id, title }) => !shown.has(`${path ?? ""} ${id ?? title}`),
+    ),
     at = { lead: 14, gap: 10, px: REACH, high: 20, room: room - 24 - 20, over: rings?.on.map(({ key }) => key) }, // In the columns of what's under "Your requests".
     grouped = (own.picks = asGrouped(picks, own.picks ?? [], rest.resting)),
     isHeld = asGrouped(picks, [], false).some(({ on }, i) => on !== grouped[i].on),
