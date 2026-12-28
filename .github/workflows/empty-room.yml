@@ -1,0 +1,58 @@
+name: empty room
+
+# Whether the room around every line, in every box and beside every label is even (herdr-app/parts/room.mjs), measured in photos of the real Herdr
+# window with made-up data, on a computer with no screen (herdr-app/cloud.sh). For each change to what a screen is drawn with.
+on:
+  push:
+    branches: [main, tommyxchow/empty-room-try]
+    paths:
+      - 'herdr-app/mods/**'
+      - 'herdr-app/shared/**'
+      - 'herdr-app/parts/**'
+      - 'herdr-app/kitchen-sink.mjs'
+      - 'herdr-app/cloud.sh'
+      - 'herdr-app/try.sh'
+      - '.github/workflows/empty-room.yml'
+      - '!**/*.test.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Only the newest waits, as in mac.yml.
+concurrency:
+  group: empty-room-${{ github.ref }}
+
+jobs:
+  room:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: sidebar and home, sections: sidebar home-page }
+          - { part: docs, sections: docs-page }
+          - { part: activity and files, sections: activity-page files-page search-tabs over-page }
+          - { part: changes, sections: changes-page }
+          - { part: analytics, sections: analytics-page }
+          - { part: parts, sections: buttons fields rows agents questions home reading small }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # Several sections are several words.
+      - run: herdr-app/cloud.sh node herdr-app/kitchen-sink.mjs $SECTIONS --check
+        env:
+          SECTIONS: ${{ matrix.sections }}
+          SINK_TIMES: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: sheets ${{ matrix.part }}
+          path: ~/.local/state/herdr-photos/*/kitchen-sink
+          retention-days: 3

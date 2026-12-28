@@ -1,7 +1,7 @@
 // The Kitchen sink: every part of our Herdr UI in every state, drawn and photographed, dark and light. Look at the
 // sections a change touches after it, instead of opening each screen. It also says what it can find without eyes, and how long each part takes.
 //
-//   node herdr-app/kitchen-sink.mjs [section... | all] [--keep] [--theme "Monokai Black"]
+//   node herdr-app/kitchen-sink.mjs [section... | all] [--keep] [--check] [--theme "Monokai Black"]
 //
 // Sections are the ones in parts/tc-parts/sections.js, like buttons or home, and in pages.js there, whole pages of ours read from made-up
 // facts, like sidebar or changes-page. With none it draws the ones this branch's changes touch, and with `all` every one, for a change to
@@ -9,7 +9,8 @@
 // run's, each small enough to be seen at full size, and it prints which parts changed since the last run. It opens a private window out of
 // sight (try.sh) and closes it. On a Mac that shows meanwhile. With --keep the window stays for the next run, which then takes half as
 // long. The first run without it closes it. --theme draws one of ours in place of the Tidy that's as dark or light, with its sheets
-// in a folder of their own, like kitchen-sink-oled. It fails for a part that doesn't draw. What else it finds is printed, for you to judge.
+// in a folder of their own, like kitchen-sink-oled. It fails for a part that doesn't draw, and with --check for room that's
+// uneven (parts/room.mjs), as GitHub runs it (.github/workflows/empty-room.yml). What else it finds is printed, for you to judge.
 //
 //   node herdr-app/kitchen-sink.mjs --page [--now]
 //
@@ -51,7 +52,7 @@ import {
   uneven,
   unseen,
 } from "./parts/ink.mjs";
-import { emptyRoom } from "./parts/room.mjs";
+import { emptyRoom, isLeft } from "./parts/room.mjs";
 import { boxesIn, cornerSays, misfits, notches, zigzags } from "./parts/corners.mjs";
 import { TIMES } from "./parts/tc-parts/zoom.js";
 import { pickTheme, slugOf, themeNamed } from "./pick-theme.mjs";
@@ -239,7 +240,7 @@ function enlarge(it, from, to) {
 const workOf = () =>
     slash(join(realpathSync(process.platform === "win32" ? tmpdir() : "/tmp"), `herdr-sink-${checkout}`)),
   lockOf = () => `${workOf()}.pid`;
-async function main(asked, { keep = false, forPage = false, named = null } = {}) {
+async function main(asked, { keep = false, check = false, forPage = false, named = null } = {}) {
   const known = ["sections.js", "pages.js"].flatMap((name) =>
       [...readFileSync(join(here, "parts/tc-parts", name), "utf8").matchAll(/^  id: "(.+)",$/gm)].map(([, id]) => id),
     ),
@@ -495,21 +496,8 @@ async function main(asked, { keep = false, forPage = false, named = null } = {})
     for (const finds of [offLine, twoLooks]) found.push(...finds(all.flatMap(({ leaves }) => leaves)));
     for (const { i, turn, shapes, file } of corners) {
       const drawn = boxesIn(seen(file), shapes);
-      if (process.env.SINK_RAW) {
-        cpSync(photos[`light-${i}`], `${process.env.SINK_RAW}/light-${i}.png`);
-        writeFileSync(
-          `${process.env.SINK_RAW}/raw-${i}.json`,
-          JSON.stringify({
-            leaves: all[i].leaves.map(({ ink, lines, ...leaf }) => ({
-              ...leaf,
-              ink: ink && { left: ink.left, right: ink.right, top: ink.top, bottom: ink.bottom },
-              lines: lines?.map(({ ends, ...line }) => line),
-            })),
-            shapes: drawn,
-          }),
-        );
-      }
-      for (const { part, says, at } of emptyRoom(all[i].leaves, drawn)) found.push({ part, says, at: [...at, file] });
+      for (const one of emptyRoom(all[i].leaves, drawn))
+        found.push({ part: one.part, says: one.says, at: [...one.at, file], isNew: !isLeft(one) });
       const boxes = drawn.filter(({ line }) => !line);
       for (const { box, says } of [
         ...misfits(boxes).map((one) => ({ box: one.inner.box, says: cornerSays(one) })),
@@ -561,7 +549,14 @@ async function main(asked, { keep = false, forPage = false, named = null } = {})
     list("Slowest, of the 50 ms a draw has", speed.slice(0, 5).map(timeSays));
     await gone;
     isFine = true;
-    return errors.length ? 1 : 0;
+    const uneven = check ? new Set(found.filter(({ isNew }) => isNew).map(({ says }) => says)).size : 0;
+    if (check)
+      console.log(
+        uneven
+          ? `\nThe room is uneven in ${uneven} new places, which are among those to look at. Even it out, or say in parts/room.mjs why it's meant.`
+          : "\nThe room is even, but for what's listed in parts/room.mjs.",
+      );
+    return errors.length || uneven ? 1 : 0;
   } finally {
     reader?.end();
     await shut(keep && isFine);
@@ -815,6 +810,7 @@ if (process.argv[1] && basename(process.argv[1]) === "kitchen-sink.mjs") {
   const args = process.argv.slice(2),
     flag = (name) => args.includes(name) && Boolean(args.splice(args.indexOf(name), 1)),
     keep = flag("--keep"),
+    check = flag("--check"),
     forDocs = flag("--page"),
     now = flag("--now"),
     at = args.indexOf("--theme"),
@@ -826,20 +822,20 @@ if (process.argv[1] && basename(process.argv[1]) === "kitchen-sink.mjs") {
   }
   if (args.some((arg) => arg.startsWith("-")) || (forDocs && (args.length || named))) {
     console.error(
-      "usage: node herdr-app/kitchen-sink.mjs [section... | all] [--keep] [--theme <name>], or --page [--now]",
+      "usage: node herdr-app/kitchen-sink.mjs [section... | all] [--keep] [--check] [--theme <name>], or --page [--now]",
     );
     process.exit(2);
   }
   const run = () => {
-    if (args.includes("all")) return main([], { keep, named });
-    if (args.length) return main(args, { keep, named });
+    if (args.includes("all")) return main([], { keep, check, named });
+    if (args.length) return main(args, { keep, check, named });
     const ours = touched();
     if (!ours) console.log("Git can't say what this checkout changed, so this draws everything.");
     else if (!ours.length) {
       console.log("Nothing on it is drawn with what this checkout changed. `all` draws it anyway.");
       return Promise.resolve(0);
     } else console.log(`Drawing what this checkout's changes touch: ${ours.join(", ")}`);
-    return main(ours ?? [], { keep, named });
+    return main(ours ?? [], { keep, check, named });
   };
   (forDocs ? page({ now }) : run()).then(
     (code) => process.exit(code),
