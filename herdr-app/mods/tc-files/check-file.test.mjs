@@ -162,7 +162,7 @@ test("TypeScript's sentences are said plainly, and a name keeps its letters", ()
 });
 
 test("a project nobody trusted has nothing of its own run, and a file nothing checks says so", () => {
-  const dir = mkdtempSync(join(tmpdir(), "check-file-")),
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "check-file-"))), // As Git says it, since GitHub's temp folder has a short name.
     here = dirname(fileURLToPath(import.meta.url));
   try {
     const project = join(dir, "project");
@@ -188,7 +188,7 @@ test("a project nobody trusted has nothing of its own run, and a file nothing ch
     );
     assert.match(check("a.txt").why, /Nothing here checks/);
     mkdirSync(join(dir, ".claude2"));
-    const trust = JSON.stringify({ projects: { [realpathSync.native(project)]: { hasTrustDialogAccepted: true } } });
+    const trust = JSON.stringify({ projects: { [project]: { hasTrustDialogAccepted: true } } });
     writeFileSync(join(dir, ".claude2/.claude.json"), trust);
     assert.match(check("a.js", "claude").why, /trusted in Claude Code/);
     assert.equal(check("a.js", "claude2").why, null);
