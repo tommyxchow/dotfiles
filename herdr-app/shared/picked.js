@@ -92,7 +92,9 @@ export function standsAt(
   const ask = askFor(one, asks, isOn),
     isBusy = ask ? ask.stands === "working" && Boolean(isOn?.(ask)) : Boolean(run?.atWork) && !isHq(one.by);
   // It went out, also where nobody marked its request. A session that's still on it wins, since some go out in steps.
-  if (!isBusy && one.pick && named.get(`${one.id}${one.pick}`.toLowerCase()) > one.at)
+  // Marking the request next after a push says there's still work left.
+  const since = ask?.stands === "next" ? Math.max(one.at, ask.at) : one.at;
+  if (!isBusy && one.pick && named.get(`${one.id}${one.pick}`.toLowerCase()) > since)
     return { state: "done", says: "", by: ask?.by ?? one.by };
   if (ask) {
     const said = ask.at >= one.at ? (sentences(ask.more ?? "")[0] ?? "") : "";

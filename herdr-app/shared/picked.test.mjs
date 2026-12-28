@@ -310,6 +310,17 @@ const afterPushes = (id, ...pushes) => {
   }).state;
 };
 
+test("a request marked next after a push keeps the pick open until a later push", () => {
+  const one = pick("456", { pick: "a", by: "hq" }),
+    asks = [ask("next", { questions: ["456"], at: AT + 2 * MIN })],
+    state = (...lines) => standsAt(one, { asks, named: namedIn(lines), now: AT + HOUR }).state;
+  for (const more of ["the rest of 456a comes next", "First part of 456a"]) {
+    const partial = pushed(AT + MIN, more);
+    assert.equal(state(partial), "sent");
+    assert.equal(state(partial, pushed(AT + 3 * MIN, "Finished 456a")), "done");
+  }
+});
+
 test("a GitHub pass alone doesn't finish a pick whose deployment failed", () => {
   const run = "https://github.com/me/app/actions/runs/7",
     deploy = "https://deploy.test/build/1",
