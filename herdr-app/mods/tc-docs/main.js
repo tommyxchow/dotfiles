@@ -1165,6 +1165,8 @@ export default class Docs extends View {
     if (this.onlyPicture?.pair && this.onlyPicture.doc) {
       const doc = pairSource();
       if (doc) {
+        // The window goes away with the picture. Undo belongs to the page that opened it.
+        this.comments.removed = pairPage()?.removed ?? this.comments.removed;
         if (!this.doc(doc.key)) this.visitors.set(doc.key, doc);
         const { pictures, share } = this.onlyPicture.pair;
         this.pairs.split(groupAt(doc, this.onlyPicture.index), share);
@@ -10138,6 +10140,7 @@ export default class Docs extends View {
     else {
       // The other window has no walk. Even off the walk, only questions here now may go.
       const just = this.mayGoAlong(doc) ?? questionsIn(doc).map(({ key }) => key);
+      this.pairPage.removed = this.comments.removed;
       showPair({ ...pair, just }, doc, index, pin, this.pairPage);
     }
   }

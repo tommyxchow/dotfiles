@@ -2821,6 +2821,46 @@ test("a comparison in the viewer is one stop, at the page's split, with both ori
   assert.equal(large.docs.zoomed.among.of, 3);
 });
 
+test("a removed pin on a comparison can be undone here or back on the page with its last edit", async () => {
+  const page = await pair(),
+    { cx } = page;
+  page.docs.enlarge(page.docs.doc());
+  const { docs, at } = await overlay(page),
+    click = (id) => at(id).handlers.on_click({}, cx),
+    type = (words) => {
+      docs.comments.input.set_value(words);
+      docs.comments.input.listeners.change({}, cx);
+    };
+  click("zoomed-comment");
+  const stage = at("zoomed"),
+    e = { click_count: 1, local_position: { x: 150, y: 400 } };
+  stage.handlers["on_mouse_down left"](e, cx);
+  stage.handlers["on_mouse_up left"](e, cx);
+  type("Here");
+  click("comment-add");
+  const [{ id, on }] = kept().list;
+  for (const back of [false, true]) {
+    click(`pin-${id}`);
+    const words = back ? "Here\nand just below" : "Here too";
+    type(words);
+    click("comment-remove");
+    assert.deepEqual(kept().list, []);
+    assert.ok(at(`undo-${id}`), "Undo over the comparison");
+    if (back) {
+      docs.closeImage(cx);
+      host.state.props = {};
+      page.docs.tick(cx);
+      assert.ok(page.at(`undo-${id}`), "Undo back on the page");
+      await page.click(`undo-${id}`);
+    } else click(`undo-${id}`);
+    assert.deepEqual(
+      kept().list.map((c) => [c.id, c.on, c.text]),
+      [[id, on, words]],
+    );
+    assert.equal(page.at(`undo-${id}`), null);
+  }
+});
+
 test("moving the line in a 4K window never asks for either file again", async () => {
   const page = await pair();
   page.docs.enlarge(page.docs.doc());
