@@ -4,6 +4,7 @@ import { loadMod } from "../../test/fake-host.mjs";
 
 const { parseDoc } = await loadMod("tc-docs/docs.js");
 const { askOf, questionsIn, missedSome, answerText, splitAsk } = await loadMod("tc-docs/questions.js");
+const { named } = await loadMod("../shared/decision.js");
 
 const doc = (text) => parseDoc("x.md", `# Picks\n\nVerdict: needs you: pick.\n\n${text}`, 2026);
 const asked = (text) =>
@@ -520,4 +521,20 @@ test("a picture under each choice is that choice's, and one that isn't under eve
   assert.deepEqual(of(`**5. Which one?**\n\n${left}\n![l](l.png)\n\n${right}\n![r](r.png)\n`), [["al.png", "br.png"]]);
   assert.deepEqual(of(`**5. Which one?**\n\n![all](all.png)\n\n${left}${right}`), [[]]);
   assert.deepEqual(of(`**5. Which one?**\n\n${left}${right}\n![next](next.png)\n`), [[]], "what's after the last");
+});
+
+test("a choice with only its letter in bold is named by its first sentence, without its reason", () => {
+  const names = (...choices) =>
+    questionsIn(doc(`## 20. Which?\n\n${choices.map((says) => `- ${says}`).join("\n")}\n`))[0].options.map(named);
+  assert.deepEqual(
+    names(
+      "**a.** Use it from now on. *Recommended: every new doc comes out this way.*",
+      "**b.** Keep the old one, e.g. in work repos",
+    ),
+    ["Use it from now on", "Keep the old one, e.g. in work repos"],
+  );
+  assert.deepEqual(names("**a. Yes. For now.** Recommended: it's quicker.", "**b.** No. Leave it."), [
+    "Yes. For now",
+    "No",
+  ]);
 });

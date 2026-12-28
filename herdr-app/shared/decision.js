@@ -25,9 +25,16 @@ export const shownTitle = ({ kind, title }) =>
 export const REASON_LINES = 3;
 // A choice's name on its own, without the comma, colon or full stop that joined it to its reason.
 export const asName = (says) => says.replace(/(?<!\.)[.,;:]$/, "");
+// One with only its letter in bold, "**a.** Use it from now on. *Recommended: it's quicker.*", is named by its first sentence, or its reason
+// would stand in its name.
+const firstOf = (says) => /^.{2,}?[.!?](?= [A-Z"“])/.exec(says)?.[0] ?? says;
 // A doc's choice has its words as { text } and a sidebar's as a string. One that is only a picture has what the picture shows.
 export const named = (option) =>
-  asName(flat(option?.label?.text ?? option?.label) || flat(option?.body?.text ?? option?.why) || flat(option?.shows));
+  asName(
+    flat(option?.label?.text ?? option?.label) ||
+      firstOf(flat(option?.body?.text ?? option?.why)) ||
+      flat(option?.shows),
+  );
 
 // An answer with a note and no pick, to a question that had choices, asks for another round of it. The
 // question waits on its agent then, and nothing was decided.
