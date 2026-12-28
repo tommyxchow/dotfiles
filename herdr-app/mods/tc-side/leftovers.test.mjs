@@ -356,12 +356,21 @@ test("macOS' list takes marks from the environment alone, never from an argument
   );
 });
 
+// Cold PowerShell on a busy Windows runner can take the app's whole 15 seconds.
+async function list() {
+  if (process.platform !== "win32") return programsNow();
+  const script = fileURLToPath(new URL("leftovers.ps1", import.meta.url));
+  const args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script];
+  return readWindows(await run("powershell.exe", args, { timeout: 60_000 }));
+}
+
 test("on this computer it finds this very program", async () => {
-  const all = await programsNow();
+  const all = await list();
   if (!["win32", "darwin"].includes(process.platform)) return;
   const me = all.find(({ pid }) => pid === process.pid);
   assert.equal(me.from, process.ppid);
   assert.ok(Math.abs(Date.now() - process.uptime() * 1000 - me.at) < 2500, "started when it says");
+  // Once warm, exercise the app's own call too.
   assert.ok((await programsNow()).find(({ pid }) => pid === process.pid).work > me.work, "asking was work");
 });
 
@@ -758,7 +767,7 @@ test("on this computer a program whose session is over ends, and one beside it w
   };
   t.after(() => [left, theirs].filter(isUp).forEach((pid) => process.kill(pid)));
   const look = async () =>
-    leftovers(await programsNow(), [["t9", homeless]], { old: 0, claudes: [], config: "", home: "/nowhere" }).filter(
+    leftovers(await list(), [["t9", homeless]], { old: 0, claudes: [], config: "", home: "/nowhere" }).filter(
       ({ pid }) => pid === left || pid === theirs,
     );
   const homeless = join(folder, "..", "elsewhere"),
