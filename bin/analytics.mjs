@@ -4,7 +4,8 @@
 // It leaves two files in ~/.local/state/analytics, week.json and month.json, so the page only ever opens one that's done, and the second time
 // it's there at once. They're out of what's on this computer already, with no model and nothing asked of the network:
 //
-//   usage       Claude Code's own files, a piece of `ms` at a time (usage-days.mjs)
+//   usage       Claude Code's files, a piece of `ms` at a time, and local OpenCode counts (usage-days.mjs)
+//   --page      also prints model and HQ job aggregates for those same dates, without changing the saved spans
 //   the log     what shipped, went wrong and was asked of you (~/.local/state/activity), read again only once it has more
 //   the notes   how full the computer was, the plan's limits, and when sessions stood waiting (herdr-app/shared/day-notes.js)
 //
@@ -33,7 +34,7 @@ import { standsTo, weeksUsual } from "../herdr-app/shared/chart-math.js";
 import { FULL, KINDS, NOTES, notesIn } from "../herdr-app/shared/day-notes.js";
 import { lengthOf, middle } from "../herdr-app/shared/ship-times.js";
 import { shippedIn } from "../herdr-app/shared/shipped.js";
-import { NEARLY, SAME_MS } from "../herdr-app/shared/usage.js";
+import { NEARLY, SAME_MS, isModelName } from "../herdr-app/shared/usage.js";
 import { needingDocs } from "./activity.mjs";
 import { locked } from "./live-spend.mjs";
 import { UNITS_PER_DOLLAR, sessionLabel } from "./token-spend.mjs";
@@ -379,7 +380,14 @@ export function spanOf(days, { now, usage = null, log = null, notes = {} }) {
       usage.state.whole !== null &&
       usage.state.whole <= from &&
       sum(usage.unread.filter(({ at }) => at >= from).map(({ left }) => left)) < LAG,
-    usedDays = usage ? Object.keys(usage.state.days).sort() : [];
+    usedDays = usage
+      ? Object.keys(usage.state.days)
+          .filter((date) => {
+            const day = usage.state.days[date];
+            return day.unpriced || Object.keys(day.by).length;
+          })
+          .sort()
+      : [];
   // What each project used, all of them, with what it did in as many days before, up to the same time of the last of them: { projects: [{ name,
   // dollars, before, shipped }], hq: { dollars, before } }, for the page to sum by lane. HQ runs all of them from one folder, so what it used is no
   // project's. `before` is null while Claude Code's files aren't read back that far.
@@ -607,32 +615,114 @@ export function spanOf(days, { now, usage = null, log = null, notes = {} }) {
   };
 }
 
+// Send only aggregates to the page. Older writers can still add dollars to
+// `by` without a model, so only their difference is unattributed.
+function modelTotals(state, dates) {
+  const rows = new Map();
+  function add({ id, model, effort, units, tokens, calls }) {
+    const project = state.sessions[id]?.project || "",
+      key = JSON.stringify([project, model, effort, units === null, calls === null]);
+    if (!rows.has(key)) rows.set(key, { project, model, effort, units, tokens, calls, unpriced: units === null });
+    else {
+      const row = rows.get(key);
+      if (units !== null) row.units += units;
+      if (calls !== null) {
+        row.tokens += tokens;
+        row.calls += calls;
+      }
+    }
+  }
+  for (const date of dates) {
+    const day = state.days[date];
+    if (!day) continue;
+    const left = new Map(Object.entries(day.by).map(([id, pair]) => [id, sum(pair)]));
+    for (const row of Object.values(day.models ?? {})) {
+      add(row);
+      if (row.units !== null) left.set(row.id, left.get(row.id) - row.units);
+    }
+    for (const [id, units] of left)
+      if (units > 0) add({ id, units, model: null, effort: null, calls: null, tokens: null });
+  }
+  return [...rows.values()];
+}
+
+function readJobs(home) {
+  try {
+    return fs
+      .readFileSync(path.join(home, ".local/state/hq/model-jobs.jsonl"), "utf8")
+      .split("\n")
+      .flatMap((line) => {
+        try {
+          const { date, built, effort, project, sentBack } = JSON.parse(line);
+          if (!isModelName(built)) return [];
+          return [{ date, built, effort, project, sentBack }];
+        } catch {
+          return [];
+        }
+      });
+  } catch {
+    return [];
+  }
+}
+
+function jobTotals(jobs, dates) {
+  const rows = new Map();
+  for (const job of jobs) {
+    if (!dates.has(job.date)) continue;
+    const model = job.built === "astra" ? "gpt-6.3-astra" : job.built,
+      project = typeof job.project === "string" && !/[\x00-\x1f\\/]/.test(job.project) ? job.project : "",
+      effort = typeof job.effort === "string" && /^[\w-]+$/.test(job.effort) ? job.effort : null,
+      key = JSON.stringify([project, model, effort]);
+    if (!rows.has(key)) rows.set(key, { model, project, effort, jobs: 0, known: 0, sentBack: 0 });
+    const row = rows.get(key);
+    row.jobs++;
+    // Missing review results count as jobs, never as passes.
+    if (Number.isSafeInteger(job.sentBack) && job.sentBack >= 0) {
+      row.known++;
+      if (job.sentBack) row.sentBack++;
+    }
+  }
+  return [...rows.values()];
+}
+
 export const SPANS = { week: WEEK, month: 4 * WEEK };
 // Gives { left, all }, or null while another window has it at work.
-export function analyze({ home = os.homedir(), now = Date.now(), ms = Infinity, clock, needing } = {}) {
+export function analyze({ home = os.homedir(), now = Date.now(), ms = Infinity, clock, needing, page = false } = {}) {
   const dir = path.join(home, NOTES);
   let said = null;
   locked(path.join(dir, "page"), now, () => {
-    const read = readUsage(dir, { projectsDir: path.join(home, ".claude", "projects"), now, ms, clock }),
-      log = readLog(home, dir, needing),
+    const data = (home === os.homedir() && process.env.XDG_DATA_HOME) || path.join(home, ".local/share"),
+      read = readUsage(dir, {
+        projectsDir: path.join(home, ".claude", "projects"),
+        openCodeDb: path.join(data, "opencode/opencode.db"),
+        now,
+        ms,
+        clock,
+      });
+    if (!read) return;
+    const log = readLog(home, dir, needing),
       notes = readNotes(home),
+      jobs = page ? readJobs(home) : [],
       usage = { ...read, workers: workersWithCloses(closeDirsIn(home)) };
+    said = { left: read.left, all: read.all };
+    if (page) Object.assign(said, { at: now, models: {}, jobs: {} });
     for (const [name, days] of Object.entries(SPANS)) {
       saveWhole(path.join(dir, `${name}-things.json`), JSON.stringify(thingsOf(days, { now, log })));
-      saveWhole(
-        path.join(dir, `${name}.json`),
-        JSON.stringify(spanOf(days, { now, usage: read.any ? usage : null, log, notes })),
-      );
+      const span = spanOf(days, { now, usage: read.any ? usage : null, log, notes });
+      if (saveWhole(path.join(dir, `${name}.json`), JSON.stringify(span)) && page) {
+        const dates = new Set(span.days.map(dayOf));
+        if (!span.usage?.waits) said.models[name] = modelTotals(read.state, dates);
+        said.jobs[name] = jobTotals(jobs, dates);
+      }
     }
-    said = { left: read.left, all: read.all };
   });
   return said;
 }
-export function main([ms]) {
+export function main([ms, mode]) {
   try {
     os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL);
   } catch {
     /* It only takes longer to get out of the way. */
   }
-  console.log(JSON.stringify(analyze({ ms: Number(ms) || Infinity, needing: needingDocs() })));
+  console.log(JSON.stringify(analyze({ ms: Number(ms) || Infinity, needing: needingDocs(), page: mode === "--page" })));
 }

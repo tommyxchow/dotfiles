@@ -61,7 +61,18 @@ import { today } from "./docs/home-numbers.js";
 import { shadesOf } from "./docs/home-grid.js";
 import { standingRows } from "./docs/home-repos.js";
 import { ASK as ASK_PX, HEADLINE, LEAD, SMALL } from "./docs/home-style.js";
-import { DOT_PX, GROUP_H, dayHeading, headRoom, heading, railCell } from "./side/parts.js";
+import {
+  DOT_PX,
+  GROUP_H,
+  HEADING_BOTTOM,
+  HEAD_LEAD,
+  LINE_PX,
+  dayHeading,
+  headRoom,
+  heading,
+  railCell,
+} from "./side/parts.js";
+import { SECTION_ICONS } from "./side/section-icons.js";
 import { meter } from "./side/meters.js";
 import { SHIPPED_WIDTH, shippedCard } from "./side/shipped-card.js";
 import { ACTIONS, ACTION_WIDTH, actionButton } from "./shared/actions.js";
@@ -130,6 +141,7 @@ import {
 } from "./shared/charts.js";
 import { taught } from "./shared/lessons.js";
 import { pageOf as docOf } from "./shared/markdown.js";
+import { runsOn } from "./shared/model-name.js";
 import { Menu } from "./shared/menu.js";
 import { checkOver, foldArrow, folderIcon, gapArrow, lifted, lit, swap } from "./shared/motion.js";
 import { outArrow } from "./shared/outward.js";
@@ -1371,6 +1383,30 @@ const ROWS = {
           ["Nobody to hear a change", pick("p5", { state: "none", change: null })],
           ["Long", pick("p4", { title: SENTENCE, words: SENTENCE, state: "working", turns: true, says: SENTENCE })],
           ["With nobody on it", pick("p6", { state: "working", turns: false, says: "Not finished yet" })],
+          [
+            "On Home, beside each other",
+            v_flex()
+              .w(860)
+              .children(
+                [
+                  [
+                    "w1",
+                    "Should a change to a queued comment cancel the one before?",
+                    "Only the one you confirmed",
+                    "sent",
+                  ],
+                  ["w2", "Which color?", "Blue", "working"],
+                  ["w3", SENTENCE, SENTENCE, "working"],
+                ].map(([row, title, words, state]) =>
+                  pickRow(
+                    t,
+                    { row, title, did: "picked", words, state, turns: state === "working", says: "", path: "/d.md" },
+                    { ...at, room: 820, beside: true },
+                    { doc: none, change: none },
+                  ),
+                ),
+              ),
+          ],
           ["Several", manyRow(t, { key: MANY, count: 3, state: "working", turns: true }, false, at, none)],
           ["Several waiting", manyRow(t, { key: WAITING, count: 3, state: "working" }, false, at, none)],
           ["Several settled", manyRow(t, { key: SETTLED, count: 7, state: "done" }, false, at, none)],
@@ -1555,6 +1591,118 @@ const WORKERS = {
         ["At work", cloudMark(t, row)],
         ["Another system's", cloudMark(t, { ...row, other: true })],
         ["Its card", surface(t, cloudCard(t, row, now))],
+      ];
+    }),
+    // The same parts in the same order, each without what its program can't give.
+    part("The card of each kind", (t) => {
+      const now = Date.now(),
+        branch = {
+          icon: "mods/tc-docs/git-branch.svg",
+          color: t.muted,
+          says: "ada/receipt-reminders",
+          code: "ada/receipt-reminders",
+        },
+        lines = {
+          icon: "mods/tc-docs/square-pen.svg",
+          color: t.muted,
+          says: "not committed",
+          counts: { added: "+390", removed: "−133" },
+        },
+        card = (id, state, wears, model, more) =>
+          surface(
+            t,
+            agentCard(t, {
+              id: `kind-${id}`,
+              name: id,
+              icon: agentIcon(t, { ...CLAUDE, wears }, { state, since: now }, () => null),
+              state,
+              ...stands(state, { since: now - 2_400_000 }),
+              now: stepState(state),
+              model: runsOn(model),
+              ...more,
+            }),
+          );
+      return [
+        [
+          "Claude Code",
+          card(
+            "receipt-reminders",
+            "working",
+            "panda",
+            { model: "Opus 5.6", effort: "medium", program: "Claude Code" },
+            {
+              task: "Customers get one reminder for a receipt they never opened",
+              steps: STEPS[1][1],
+              time: "Build since 9:50am, at work for 2m, usually 5 to 10m",
+              doing: "Running the tests",
+              work: [branch, lines],
+              context: { percent: 62, says: "Context 62% full" },
+            },
+          ),
+        ],
+        [
+          "OpenCode",
+          card(
+            "receipt-emails",
+            "working",
+            "wolf",
+            { model: "gpt-6.3-astra", effort: "high", program: "OpenCode" },
+            {
+              task: "Customers get one reminder for a receipt they never opened",
+              steps: STEPS[1][1],
+              time: "Build since 9:50am, at work for 2m, usually 5 to 10m",
+              work: [branch, lines],
+              context: { percent: 42, says: "Context 42% full" },
+            },
+          ),
+        ],
+        [
+          "HQ",
+          card(
+            "hq",
+            "done",
+            "dragon",
+            { model: "Opus 5.6", effort: "high", program: "Claude Code" },
+            { said: "Nothing needs you; nine agents are at work.", context: { percent: 68, says: "Context 68% full" } },
+          ),
+        ],
+        [
+          "In the cloud",
+          surface(
+            t,
+            cloudCard(
+              t,
+              {
+                id: "kind-cloud",
+                name: "receipt-reminders",
+                state: "working",
+                seen: now - 60_000,
+                started: now - 2_400_000,
+                branch: "ada/receipt-reminders",
+                goal: "Customers get one reminder for a receipt they never opened",
+                note: { step: "build", says: "Running the tests", at: now - 60_000, since: now - 600_000 },
+                repo: { repo: "shop" },
+              },
+              now,
+            ),
+          ),
+        ],
+        [
+          "Nothing new",
+          card(
+            "tab-resize",
+            "idle",
+            "tiger",
+            { model: "gpt-6.2-sol", effort: "high", program: "OpenCode" },
+            {
+              task: "Tabs keep their width while the sidebar folds",
+              steps: STEPS[1][1],
+              time: "Build since 4:56pm",
+              work: [branch],
+              context: { percent: 37, says: "Context 37% full" },
+            },
+          ),
+        ],
       ];
     }),
     part("In a table", (t) => [
@@ -2152,6 +2300,22 @@ const WORKERS = {
 const OWNER = { name: "nav-flicker", address: "k2", app: CLAUDE },
   FAR = { name: LONG, address: "k1", app: CLAUDE },
   GONE = { name: "nav-flicker", address: null, app: CLAUDE };
+// What the Inbox answers with when nobody asks anything.
+const CALM = {
+  ...{
+    groups: [],
+    requests: [],
+    missed: [],
+    stopped: [],
+    shown: [],
+    docs: [],
+    settled: [],
+    checked: [],
+    away: [],
+    comments: [],
+  },
+  ...{ cloud: [], late: [], open: 0, older: 0, aside: new Set(), live: new Set() },
+};
 const QUESTIONS = {
   id: "questions",
   name: "Questions, answers and entries",
@@ -2171,6 +2335,72 @@ const QUESTIONS = {
         ];
       },
       { make: inboxOf },
+    ),
+    part(
+      "The Inbox with nothing for you",
+      (t, v) => {
+        const at = { lead: HEAD_LEAD, high: LINE_PX },
+          pick = (width, id, title, words, state, more = {}) =>
+            pickRow(
+              t,
+              { row: id, title, did: "picked", words, state, turns: state === "working", says: "", ...more },
+              { ...at, room: width - 54 },
+              none,
+            ),
+          many = (key, count, state, open = false) =>
+            manyRow(t, { key, count, state, turns: state === "working" }, open, { ...at, heading: true }, none),
+          one = (width) =>
+            pick(
+              width,
+              "p1",
+              "History routing: what should worker cards do with replies?",
+              "Keep unclear replies in A",
+              "working",
+            ),
+          lists = (width, picks) =>
+            wide(
+              width,
+              v_flex()
+                .child(v.made.heading(t, width))
+                .child(v_flex().px(8).children(picks))
+                .child(
+                  dayHeading(t, "decided", "Decided", { count: 20, width, closed: true, icon: SECTION_ICONS.decided })
+                    .mx(8)
+                    .mb(HEADING_BOTTOM),
+                )
+                .child(
+                  dayHeading(t, "reads", "Reads", { count: 2, width, closed: true, icon: SECTION_ICONS.reads }).mx(8),
+                ),
+            );
+        return [268, 414].flatMap((width) => [
+          [`No picks, ${width} wide`, lists(width, [])],
+          [`One, ${width} wide`, lists(width, [one(width)])],
+          [
+            `One that's over, ${width} wide`,
+            lists(width, [
+              pick(width, "p2", "Which date goes on an invoice?", "The day it was sent", "done", {
+                came: "Built and tested",
+              }),
+            ]),
+          ],
+          [
+            `Several, ${width} wide`,
+            lists(width, [
+              many(MANY, 2, "working", true),
+              one(width),
+              pick(width, "p3", "Which color?", "Blue", "working"),
+              many(SETTLED, 7, "done"),
+            ]),
+          ],
+        ]);
+      },
+      {
+        make: (cx) =>
+          Object.assign(new Inbox(cx, false), {
+            answers: () => CALM,
+            quiet: () => ({ kind: "clear", says: "Nothing needs you" }),
+          }),
+      },
     ),
     part("Card of a question", (t) =>
       [

@@ -139,7 +139,15 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Why:** "that dot still feels a bit off weird and it does feel a tad bit cluttered". I had to ask what the dot meant.
 - **Since then** (435a, 12/26): the steps stand at the end of the name's line with the state as the mark of the one it's at, and the words under them have the full width. It began as "I'm just seeing double spinners now, right?" Quiet words beside the steps lost, since the dotted ring already says it waits, and so did steps as arcs around the picture: "it is low-key unreadable", and "hard to compare when I'm scanning down".
 - **And** (HQ's pick, 12/26): agents that only wait have a group of their own, Waiting, between Working and Finished, in violet, and each goes there as it falls asleep, after five minutes. "Why would something sleeping show up under working? Isn't that weird?" Its dots show from the first moment, since a status that comes late is worse than one that moves no row. Going down after 30 seconds, nine agents would have moved about 23 times in 20 minutes, where now it's about 4.
-- **Source:** 12/20, `home-page`, and 12/26, question 435. Live.
+- **And** (HQ's picks, 12/27): an agent's row has its name and what it's doing, and neither its animal's name nor its branch, which are on its card: "are the animal names needed here". Lowercase names lost, and so did a bolder row that leads with what it's doing, since then you look for an agent by a line that changes. Two counts never stand side by side, as in "Working 8 · 1 waiting": the second is at the row's other end.
+- **Source:** 12/20, `home-page`, 12/26, question 435, and 12/27, `agent-rows`. Live.
+
+### The Inbox is a heading, and lines of one kind under it
+
+- **Won** (HQ's picks, 12/27): the icon and name every list has, with a check at the right end when nothing is for me, and under it lines that are each a name and a count. A question I answered is the question and one quiet line, my pick or what came of it.
+- **Lost:** a check in the icon's place with "Nothing needs you" beside the name, "You picked", the pick, a dot and the news on one line, and a doc's title beside Reads.
+- **Why:** "why it feels like it's hanging", "maybe it's because it's the only one without like the heading section", and on the second line "a lot going on, a lot of color changes, different characters".
+- **Source:** 12/27, `agent-rows`. Live.
 
 ### A timeline entry keeps its icon
 

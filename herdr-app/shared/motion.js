@@ -123,6 +123,8 @@ const RISE = 6,
 export const NEXT = 32;
 // Looks at a list once a turn of the wheel has moved it, since the handler runs before it moves.
 export const afterScroll = (cx, check) => cx.timer.after(NEXT, check);
+// How long past its end a fold is before its timer counts as lost.
+const LOST_MS = 1000;
 // The most of a section that folds: what's past it is off the screen, where a long list would only
 // make the end of its slide too fast to follow.
 export const windowTall = () => (globalThis.window?.viewport_size?.().height ?? 900) / (settings()?.zoom ?? 1);
@@ -856,6 +858,14 @@ export class Motion {
       later(ms, () => this.folds.delete(id));
       return;
     }
+    // A second press while the slow opening is still making room has nothing to fade out.
+    // Waiting for SHUT's delay would let the list keep growing after that press.
+    if (itself && held?.itself && this.lasts(id) > OPEN_UP_FILL.duration + 3 * NEXT) {
+      const ms = OPEN_UP.duration + 2 * NEXT;
+      this.folds.set(id, { turn, open, tall: 0, up: false, gone: true, moves: OPEN_UP, until: Date.now() + ms });
+      later(ms, () => this.folds.delete(id));
+      return;
+    }
     // From its own height, which it has to be given before it can change.
     const ms = (swaps ? SWAP_MS : SHUTS_MS) + 2 * NEXT,
       until = Date.now() + ms;
@@ -1077,6 +1087,13 @@ export class Motion {
         );
   }
 
+  // Whether anything in it folds. Each fold is ended by a timer, which Herdr drops when it cuts off what runs, as a busy computer has it do to any of
+  // them. One that should have ended a while ago is over all the same, or the rings on Home stood still until the page was loaded again (12/27).
+  get isFolding() {
+    const now = Date.now();
+    for (const [id, { ready, until }] of this.folds) if (!ready && now > until + LOST_MS) this.folds.delete(id);
+    return [...this.folds.values()].some((fold) => !fold.ready);
+  }
   // How long until a fold of `id` is over, or 0.
   lasts(id) {
     return Math.max(0, (this.folds.get(id)?.until ?? 0) - Date.now());

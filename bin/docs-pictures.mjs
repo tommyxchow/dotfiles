@@ -1,4 +1,4 @@
-// docs-pictures: packs the PNGs in ~/docs tighter, in place, with every pixel, name and link as it was. A screenshot is saved in a
+// docs-pictures: packs the PNGs in ~/docs and published Herdr screenshots tighter, in place. A screenshot is saved in a
 // hurry, at up to five times the size it needs.
 //
 // It's once a day, while nobody is at the computer (when-away.mjs), and stops between two pictures when they're back, since it and the
@@ -98,10 +98,14 @@ const isUnsafe = (kind) => !KEPT.has(kind) && /[A-Z]$/.test(kind);
 // The same picture in fewer bytes, or null for one that's fine as it is or isn't read here. Whatever else is in the file stays in its place.
 export async function packPng(bytes) {
   try {
+    if (!bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) return null;
+    const all = chunksOf(bytes);
+    if (!all || all.some(([, whole]) => crc32(whole.subarray(4, -4)) !== whole.readUInt32BE(whole.length - 4)))
+      return null;
     // Where the second half of the pixels starts, in a Mac's screenshots. It wouldn't be there any more, and Apple's own apps believe it.
-    const chunks = chunksOf(bytes)?.filter(([kind]) => kind !== "iDOT"),
-      kinds = new Set(chunks?.map(([kind]) => kind));
-    if (!chunks || [...kinds].some(isUnsafe)) return null; // One that moves has such chunks too.
+    const chunks = all.filter(([kind]) => kind !== "iDOT"),
+      kinds = new Set(chunks.map(([kind]) => kind));
+    if ([...kinds].some(isUnsafe)) return null; // One that moves has such chunks too.
     let picture = opened(bytes);
     // These say something for each channel there is.
     if (picture.color === 6 && !["sBIT", "bKGD"].some((kind) => kinds.has(kind)) && isSolid(picture))
@@ -157,19 +161,27 @@ const save = (file, value) => {
   putWhole(`${file}.new`, JSON.stringify(value));
   fs.renameSync(`${file}.new`, file);
 };
-function pngsIn(docs) {
+// photos.sh and kitchen-sink.mjs publish whole sets beside their staging folders.
+const published = /^(before|after|parts|few|heavy|mac|kitchen-sink(-[a-z0-9-]+)?)$/;
+function pngsIn(docs, photos) {
   const found = [];
-  const walk = (folder) => {
+  const walk = (folder, depth = 0) => {
     let inside;
     try {
-      inside = fs.readdirSync(path.join(docs, folder), { withFileTypes: true });
+      const dir = path.join(docs, folder);
+      if (photos && !fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return;
+      inside = fs.readdirSync(dir, { withFileTypes: true });
     } catch (err) {
       if (!folder) throw err;
       return; // It went meanwhile, or can't be read.
     }
     for (const one of inside) {
       const file = folder ? `${folder}/${one.name}` : one.name;
-      if (one.isDirectory() && one.name !== "node_modules" && one.name !== ".git") walk(file);
+      if (photos && depth < 2) {
+        if (one.isDirectory() && (!depth || published.test(one.name))) walk(file, depth + 1);
+        continue;
+      }
+      if (!photos && one.isDirectory() && one.name !== "node_modules" && one.name !== ".git") walk(file);
       else if (one.isFile() && /\.png$/i.test(one.name)) found.push(file);
     }
   };
@@ -218,6 +230,7 @@ async function alone(lock, work) {
 export async function shrinkPictures({
   docs = path.join(os.homedir(), "docs"),
   state = STATE,
+  photos = false,
   before = () => {},
   put = putWhole,
   atOnce = 2, // Each can take 100 MB.
@@ -232,7 +245,7 @@ export async function shrinkPictures({
         fs.rmSync(path.join(state, name), { recursive: true, force: true });
       const parts = fs.mkdtempSync(path.join(state, "run-")); // Its own, so no other run's pictures can be taken for its.
       try {
-        return await packAll({ docs, state, parts, before, put, isMine, atOnce, stop });
+        return await packAll({ docs, state, photos, parts, before, put, isMine, atOnce, stop });
       } finally {
         fs.rmSync(parts, { recursive: true, force: true });
       }
@@ -244,36 +257,56 @@ export async function shrinkPictures({
     throw err;
   }
 }
-const marked = (docs) =>
-  pngsIn(docs).flatMap((file) => {
+const marked = (docs, photos) =>
+  pngsIn(docs, photos).flatMap((file) => {
     try {
-      const stat = fs.statSync(path.join(docs, file));
+      const stat = fs.lstatSync(path.join(docs, file));
+      if (!stat.isFile() || (photos && stat.nlink !== 1)) return [];
       return [{ file, stat, mark: `${stat.size} ${stat.mtimeMs}` }];
     } catch {
       return [];
     }
   });
 const isReady = ({ stat }) => stat.size >= LEAST && Date.now() - stat.mtimeMs > SETTLED_MS;
-async function packAll({ docs, state, parts, before, put, isMine, atOnce, stop }) {
+// A set may have been replaced since the walk. Recheck its parents too, so a junction can't redirect the swap.
+function sameShot(full, stat) {
+  let dir = full;
+  for (let i = 0; i < 3; i++) {
+    dir = path.dirname(dir);
+    if (!fs.lstatSync(dir).isDirectory()) return false;
+  }
+  const now = fs.lstatSync(full);
+  return (
+    now.isFile() &&
+    now.nlink === 1 &&
+    now.dev === stat.dev &&
+    now.ino === stat.ino &&
+    now.ctimeMs === stat.ctimeMs &&
+    now.size === stat.size &&
+    now.mtimeMs === stat.mtimeMs
+  );
+}
+async function packAll({ docs, state, photos, parts, before, put, isMine, atOnce, stop }) {
   const seenAt = path.join(state, "seen.json"),
     wasAt = path.join(state, "was.json"),
     had = seenIn(state),
-    was = read(wasAt),
+    was = photos ? null : read(wasAt),
     seen = {},
     fresh = [],
     end = Date.now() + MOST_MS,
     done = { looked: 0, count: 0, saved: 0, left: 0 };
-  for (const one of marked(docs)) {
+  for (const one of marked(docs, photos)) {
     if (had[one.file] === one.mark) seen[one.file] = one.mark;
     else if (isReady(one)) fresh.push(one);
   }
-  while (fresh.length && Date.now() < end && !stop()) {
-    const some = fresh.splice(0, TOGETHER),
+  while (fresh.length && Date.now() < end && !(await stop())) {
+    const some = fresh.splice(0, photos ? atOnce : TOGETHER),
       ready = [];
     // One that can't be read or written now is left for the next run, and none of this ends before the others are through.
     const pack = async ({ file, stat, mark }) => {
-      const full = path.join(docs, file),
-        part = path.join(parts, `${done.looked++}.part`),
+      const full = path.join(docs, file);
+      if (photos && !sameShot(full, stat)) return;
+      const part = path.join(parts, `${done.looked++}.part`),
         bytes = fs.readFileSync(full),
         packed = await packPng(bytes);
       if (!packed) {
@@ -281,32 +314,36 @@ async function packAll({ docs, state, parts, before, put, isMine, atOnce, stop }
         return;
       }
       put(part, packed);
-      fs.utimesSync(part, stat.atime, stat.mtime);
+      fs.utimesSync(part, stat.atimeMs / 1000, stat.mtimeMs / 1000);
       const id = blobId(packed);
-      was[id] = [...new Set([...(was[id] ?? []), blobId(bytes)])];
-      ready.push({ file, full, part, stat, id, saved: bytes.length - packed.length });
+      if (was) was[id] = [...new Set([...(was[id] ?? []), blobId(bytes)])];
+      ready.push({ file, full, part, stat, id, original: photos ? bytes : null, saved: bytes.length - packed.length });
     };
     await Promise.all(
       Array.from({ length: atOnce }, async () => {
-        while (some.length && !stop()) await pack(some.shift()).catch(() => {});
+        while (some.length && (photos || !stop())) await pack(some.shift()).catch(() => {});
       }),
     );
     // After the PC slept through a run, another can have taken over, and has written more in there since.
     if (!isMine()) throw new Error("another run took over");
-    if (ready.length) save(wasAt, was);
+    if (was && ready.length) save(wasAt, was);
     before();
-    for (const { file, full, part, stat, id, saved } of ready)
+    for (const { file, full, part, stat, id, original, saved } of ready)
       try {
         if (blobId(fs.readFileSync(part)) !== id) continue;
-        const now = fs.statSync(full); // Last, so nothing saved meanwhile is written over.
-        if (now.size !== stat.size || now.mtimeMs !== stat.mtimeMs) continue;
+        if (photos) {
+          if (!sameShot(full, stat) || !fs.readFileSync(full).equals(original) || !sameShot(full, stat)) continue;
+        } else {
+          const now = fs.statSync(full); // Last, so nothing saved meanwhile is written over.
+          if (now.size !== stat.size || now.mtimeMs !== stat.mtimeMs) continue;
+        }
         fs.renameSync(part, full);
         const { size, mtimeMs } = fs.statSync(full);
         seen[file] = `${size} ${mtimeMs}`;
         done.count++;
         done.saved += saved;
       } catch {} // Another program has it open. The next run finds it again.
-    save(seenAt, { ...had, ...seen });
+    if (!photos || done.looked % TOGETHER === 0) save(seenAt, { ...had, ...seen });
     done.left = some.length;
   }
   done.left += fresh.length;
@@ -315,19 +352,31 @@ async function packAll({ docs, state, parts, before, put, isMine, atOnce, stop }
 }
 
 // The daily job, for when-away.mjs. `around` runs each packing. The first comes a day after a history began.
-export function packJob({ docs = path.join(os.homedir(), "docs"), state = STATE, around = (work) => work() } = {}) {
+export function packJob({
+  docs = path.join(os.homedir(), "docs"),
+  state = STATE,
+  photos = false,
+  around = (work) => work(),
+} = {}) {
   const file = path.join(state, "due"),
     failed = path.join(state, path.basename(FAILED)),
     again = (after = DAY_MS) => fs.writeFileSync(file, String(Date.now() + after));
   return {
-    stops: true,
+    stops: !photos,
+    idleOnly: photos,
     due() {
+      if (photos) {
+        const dir = fs.lstatSync(state, { throwIfNoEntry: false });
+        if (dir && !dir.isDirectory()) return Infinity;
+        if (!fs.lstatSync(docs, { throwIfNoEntry: false })?.isDirectory()) return Infinity;
+      }
       if (fs.existsSync(file)) return Number(fs.readFileSync(file, "utf8")) || 0;
       fs.mkdirSync(state, { recursive: true });
       again();
       return Infinity;
     },
     skip() {
+      if (photos) return false; // Even the walk waits for idle time.
       const had = seenIn(state),
         isDone = !marked(docs).some((one) => isReady(one) && had[one.file] !== one.mark);
       if (isDone) {
@@ -338,9 +387,10 @@ export function packJob({ docs = path.join(os.homedir(), "docs"), state = STATE,
     },
     async run({ isLate, stop }) {
       const due = this.due();
+      if (photos && due === Infinity) return; // Either folder could have changed during the idle check.
       again(AGAIN_MS); // First, or one that fails would be tried at every turn's end.
       try {
-        const { left } = await around(() => shrinkPictures({ docs, state, atOnce: isLate ? 1 : 2, stop }));
+        const { left } = await around(() => shrinkPictures({ docs, state, photos, atOnce: isLate ? 1 : 2, stop }));
         if (isLate || !left) again();
         else fs.writeFileSync(file, String(due));
       } catch (err) {

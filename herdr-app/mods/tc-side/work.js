@@ -483,7 +483,7 @@ export class Work {
       [, percent] = /^(\d+)% \S+\/\S+$/.exec(label.ctxhigh || label.ctx || "") ?? [];
     return {
       finished: this.finishedBy(k),
-      work: [...plainLines(row, steps), branchLine(this.pipeline.folders?.[k.cwd]?.branch)].filter(Boolean),
+      work: [branchLine(this.pipeline.folders?.[k.cwd]?.branch), ...plainLines(row, steps)].filter(Boolean),
       context: percent ? { percent: Number(percent), high, says: `Context ${percent}% full` } : null,
       did: did
         .slice(0, LATELY)

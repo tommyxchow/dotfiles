@@ -22,7 +22,7 @@ Its steps, state, names, icon, animal, doc and what it used, wherever it's drawn
   (`circle-dots`), since dashes ran together at that size and passed for the ring that turns.
 - **One that only waits has one story everywhere** (Tommy, 12/26: "why would something sleeping show up under working?"). It waits when it's out of its turn with its own tests, CI
   or a command still running, or its work waits on CI, a review, a merge or a push, or it's at its usage limit. It has the six dots from the first moment, awake, and stays where it is, under
-  "Working 2 · 1 waiting". After five minutes it falls asleep in its row, card, the hills and Home, and in the same moment moves to Waiting, a group of its own between Working and Finished.
+  "Working 2", with "1 waiting" at the heading's right end. Two counts never stand side by side, or they're read as one (Tommy, 12/27), and folded only the heading's card says who waits. After five minutes it falls asleep in its row, card, the hills and Home, and in the same moment moves to Waiting, a group of its own between Working and Finished.
   `tc-side/nods.js` keeps the clock and has the numbers the five minutes came from, `shownStatus` in `shared/waiting.js` says who waits, and `headed` in
   `shared/work-states.js` counts for a heading. HQ always waits on something, so it never sleeps.
 - **How long an agent has been on its step is worked out in one place**, `tc-side/step-times.js`, and reaches every card as `time`.
@@ -80,6 +80,9 @@ Its steps, state, names, icon, animal, doc and what it used, wherever it's drawn
 
 - **What an agent is for comes from its `tc.goal` label**, one plain line HQ sets when it starts a worker, then its plan's title, then
   its pull request's. With none of them a card leads with the session's name, and nothing is guessed.
+- **A card about an agent has the same parts in the same order, whatever program it runs**: who it is and what it's for, its doc, what it's doing now, its steps,
+  its branch and changes, its last words, what it used and how full it is, and last what runs it, like "GPT-6.3 Astra · high · OpenCode" (`shared/model-name.js`). What a program
+  can't say is left out. Between two parts is 8, and 4 or less inside one. The Kitchen sink has one of each kind side by side, under "The card of each kind".
 - **An agent has one doc, everywhere** (12/24): `publishPlans` in `tc-docs/answers.js` picks it, the one its session named with `tc.plan` or else its newest plan, and says where the work stands there (`stands` in `about.js`: the first sentence under "Where it stands"). The card about an agent has it on top (`docPart` in `shared/agent-card.js`), a right click on an agent opens it (`agentRows` in `tc-menu`, `menuOf` in `home-opened.js`), and the Docs list has those of running agents first, under In progress (`inProgress` in `tc-docs/main.js`). A doc nobody has opened never looks read (`isUnopened`), whatever its verdict.
 - **A session with no tab opens in `openSession` of `shared/session-window.js`**, never `terminal.peek`: the same window of Herdr's, with `tc-session` as its row, a copy of `peek`. While it's open the sidebar works out that one agent's facts for it (`SESSION_FACTS`), as it does for a tab's card. A terminal's address pressed in a session still opens Herdr's own.
 - **What an agent used, and when, is at the foot of its card**, `shared/spent.js`, the same on every card about one: a column for each stretch of the session's own life, from its first

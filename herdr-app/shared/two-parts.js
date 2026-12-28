@@ -3,8 +3,7 @@
 // came back is news. Your words are the quiet part and what came back the bright one, and the room between the two is clearly more than any
 // inside either, so they read as two things at a glance with no box or line.
 //
-// Your requests draw them unfolded, in the list and on the board (tc-docs/asked-one.js), and a question you picked for has your half of them
-// on its line (pick-rows.js).
+// Your requests draw them unfolded, in the list and on the board (tc-docs/asked-one.js).
 //
 // To change it: `APART` is the room between the two, `askedLine` what's over yours, and `cameLine` what's over the other, by where it stands.
 
@@ -143,15 +142,3 @@ export function speaker(t, id, line, { room, out = 0 }) {
     )
     .children(under ? [div().child(pretty(under))] : []);
 }
-
-// Your half of a question you answered, where there's one line for it: "You picked" before what you did, as quiet as a line over a part.
-export const PICKED = "picked",
-  SAID = "said";
-export const yoursPx = (did, size) => textPx("You", size) * MEDIUM + textPx(`\u00a0${did}\u00a0\u00a0`, size);
-export const yours = (t, did) =>
-  h_flex()
-    .flex_none()
-    .whitespace_nowrap()
-    .text_color(t.dim)
-    .child(div().map(textStyle.label).text_color(t.muted).child("You"))
-    .child(`\u00a0${did}\u00a0\u00a0`);

@@ -21,7 +21,7 @@ import { dirname, join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { filled, headOf, theDay, withWords } from "../bin/today.mjs";
 import { withFront } from "./shared/today-front.js";
-import { empty, heavy, numbers, things } from "./parts/tc-parts/made-up-numbers.js";
+import { empty, heavy, modelReply, numbers, things } from "./parts/tc-parts/made-up-numbers.js";
 
 const plan = `# Stop the nav flicker on sign-in
 
@@ -406,7 +406,7 @@ function analytics(home, make) {
     [".local/state/analytics/month.json", JSON.stringify(make(now, 28))],
     [".local/state/analytics/week-things.json", JSON.stringify(things(make(now, 7)))],
     [".local/state/analytics/month-things.json", JSON.stringify(things(make(now, 28)))],
-    [".local/bin/token-spend", `console.log('{"left":0,"all":0}');\n`],
+    [".local/bin/token-spend", `console.log(${JSON.stringify(JSON.stringify(modelReply(now, make)))});\n`],
   ]) {
     mkdirSync(dirname(join(home, file)), { recursive: true });
     writeFileSync(join(home, file), text);
@@ -812,7 +812,9 @@ function addFew(home) {
     if (kept.join("")) writeFileSync(join(log, name), kept.join("\n"));
     else rmSync(join(log, name));
   }
-  execFileSync("git", ["-C", join(home, "Developer/shop"), "checkout", "--", "."], { stdio: "ignore" });
+  // Git for Windows' cache of a folder doesn't have a file it wrote a moment ago, and calls that an error (12/27).
+  const back = ["-C", join(home, "Developer/shop"), "-c", "core.fscache=false", "checkout", "--", "."];
+  execFileSync("git", back, { stdio: "ignore" });
   rmSync(join(home, "Developer/shop/src/skeleton.js"));
 }
 

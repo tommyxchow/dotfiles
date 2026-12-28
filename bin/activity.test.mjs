@@ -33,6 +33,7 @@ import {
   entriesIn,
   firstDay,
   linesIn,
+  nowLive,
   pushesIn,
   summariesOf,
 } from "../herdr-app/shared/activity.js";
@@ -154,6 +155,36 @@ test("a field that isn't what it should be is left out, and never takes away a g
   );
   assert.deepEqual([entry.more, entry.links, entry.by, entry.report], ["Kept", ["https://a.test"], "", ""]);
   assert.deepEqual(only(line({ links: ["", 3, "https://a.test"] }))[0].links, ["https://a.test"]);
+});
+
+test("a report title drops leading emoji and checks when written and when an old day is read", () => {
+  for (const prefix of ["❌ ", "✓", "✔️ ", "✅ ✓ ", "👩🏽‍💻 ", "🇨🇦 ", "1️⃣ ", "✗ ", "⚠️ "]) {
+    const words = "Four issues reproduced in the fake host";
+    assert.equal(storyIn(`**${prefix}${words}.** Next sentence.`).title, words, prefix);
+    assert.equal(only(line({ title: `  ${prefix}${words}` }))[0].title, words, prefix);
+  }
+  for (const words of [
+    "#954 keeps the ✓ and ❌",
+    "4 rows 👩‍💻 remain",
+    "Both remaining #954 cases are fixed",
+    "© 2026 stays",
+    "ℹ stays",
+  ]) {
+    assert.equal(storyIn(words).title, words);
+    assert.equal(only(line({ title: words }))[0].title, words);
+  }
+  assert.equal(only(line({ title: "✅" }))[0].title, "✅", "a title with nothing else in it is still one");
+  assert.equal(only(line({ title: "Before" }), line({ title: "✓ After" }))[0].title, "After");
+});
+
+test("a message that opens with an emoji on a line of its own is kept, under what it says next", () => {
+  const home = temp(),
+    { log } = ended(home, "✅\n\nThe search page works again. It reads the new index.\n\nChecks: ran.");
+  assert.deepEqual(
+    written(log).map(({ title, more }) => [title, more]),
+    [["The search page works again", "It reads the new index."]],
+  );
+  assert.equal(storyIn("✅").title, "✅");
 });
 
 test("control characters never reach a screen, and emoji and other scripts do", () => {
@@ -3794,6 +3825,85 @@ test("a push keeps the commits it took to main, by what each says first, and one
   assert.ok(existsSync(folder));
 });
 
+test("sharing a checkout with the author gives neither a review nor a follow-up a rocket", () => {
+  const message = (id, minute, title) =>
+      closed(id, 8, minute, {
+        session: id,
+        by: id,
+        sha: "tip",
+        branch: "pick-scope",
+        ahead: 1,
+        title,
+        report: `2026-12-19-${id}.md`,
+      }),
+    reports = [
+      message("author", 0, "Fixed locally"),
+      message("review", 20, "❌ Four issues reproduced in the fake host"),
+      message("again", 40, "Both introduced #954 issues are fixed"),
+      message("again", 45, "Both remaining #954 cases are fixed"),
+    ];
+  assert.deepEqual(only(...reports), [], "a local commit alone isn't live");
+  const own = push("tip", "passed", 9, 10, {
+    sha: "tip",
+    session: "author",
+    commits: [commit("tip", "fix: filter picks by project")],
+  });
+  assert.deepEqual(
+    told(...reports, own),
+    [
+      "shipped: Fixed locally",
+      "read: Both remaining #954 cases are fixed",
+      "read: Four issues reproduced in the fake host",
+    ],
+    "untagged commits belong to the session that pushed them",
+  );
+  const unknown = push("unknown", "passed", 9, 10, { sha: "other", carries: ["tip"] });
+  const kinds = (...lines) => only(...lines).map(({ id, kind }) => [id, kind]);
+  assert.deepEqual(
+    kinds(...reports, unknown),
+    [
+      ["author", "shipped"],
+      ["again", "read"],
+      ["review", "read"],
+    ],
+    "where nobody is credited, it's who closed there first",
+  );
+  // A later message on a commit that hasn't landed doesn't take away what was there to read.
+  const landed = push("tip", "passed", 9, 10, {
+      sha: "tip",
+      session: "author",
+      commits: [commit("tip", "fix: filter picks by project")],
+    }),
+    later = closed("again", 9, 20, {
+      session: "again",
+      by: "again",
+      sha: "newer",
+      ahead: 1,
+      report: "2026-12-19-again.md",
+    });
+  assert.deepEqual(new Map(kinds(...reports, landed, later)).get("again"), "read");
+  for (const sha of ["rebased", "tip"]) {
+    const landed = push(sha, "passed", 9, 10, {
+      sha,
+      carries: ["tip"],
+      commits: [{ ...commit(sha, "fix: filter picks by project"), session: "author" }],
+    });
+    const rows = only(...reports, landed);
+    assert.deepEqual(
+      rows.map(({ id, kind, live, title }) => [id, kind, live, title]),
+      [
+        ["author", "shipped", "passed", "Filter picks by project"],
+        ["again", "read", undefined, "Both remaining #954 cases are fixed"],
+        ["review", "read", undefined, "Four issues reproduced in the fake host"],
+      ],
+    );
+    for (const row of rows.slice(1)) {
+      assert.equal(row.report, `2026-12-19-${row.id}.md`);
+      assert.equal(row.took, undefined);
+    }
+  }
+});
+
 test("work another session landed is told by its own commits, and the one that landed it only by its own", () => {
   const waits = closed("b", 8, 40, { ahead: 2, sha: "two", session: "s2" }),
     theirs = [
@@ -3907,6 +4017,65 @@ test("a push that landed a rebased branch says which commits were its session's"
       ["fix: the landing's own", undefined],
     ],
   );
+});
+
+test("a push of more than thirty commits still tells the oldest session's work by its own commit", () => {
+  const { git, commit, close, said, first, folder, env, home } = project(),
+    server = join(temp(), "app.git"),
+    as = ["-c", "user.name=t", "-c", "user.email=t@t.test"];
+  assert.equal(spawnSync("git", ["init", "-q", "--bare", "-b", "main", server]).status, 0);
+  git("remote", "add", "origin", server);
+  git("push", "-q", "origin", "main");
+  const land = (minutes) =>
+    cli(["pushed", "passed", "--branch", "main", "--since", String(Math.floor(Date.now() / 1000) - minutes * 60)], {
+      env: { ...env, CLAUDE_CODE_SESSION_ID: "land" },
+      home,
+      cwd: folder,
+    });
+  land(30);
+  git("checkout", "-q", "-b", "tabs", first);
+  commit("feat: tabs");
+  close("The tabs are fixed in separate local commit abc1234.\n\nChecks: ran.");
+  git("checkout", "-q", "main");
+  git(...as, "merge", "-q", "--ff-only", "tabs");
+  for (let i = 0; i < 31; i++) git(...as, "commit", "-q", "--allow-empty", "-m", `fix: the landing's ${i}`);
+  git("push", "-q", "origin", "main");
+  land(10);
+  const shown = JSON.parse(cli(["--json"], { home }).stdout.split("\n")[0]);
+  assert.deepEqual([shown.kind, shown.title], ["shipped", "Tabs"]);
+  assert.equal(said().at(-1).commits.length, 32);
+});
+
+test("work that's live no longer says it's in a local commit", () => {
+  for (const [title, says] of [
+    [
+      "Both type errors are fixed in separate local commit a42c740b1, directly on top of 8e6295238",
+      "Both type errors are fixed",
+    ],
+    ["Completed the private trial for #994–996 in local commit 5b50e00ed", "Completed the private trial for #994–996"],
+    [
+      "Fixed the Day fixture in separate local commit bf7494ec1, directly on top of the unchanged sky commit ef2b3d77e",
+      "Fixed the Day fixture",
+    ],
+    ["All six Opus findings are fixed in separate local commits", "All six Opus findings are fixed"],
+    ["Implemented #967 locally and committed it as ef3f20b48", "Implemented #967"],
+    [
+      "Fixed all three display issues in local commit 763bb4d9e and sent the results to HQ",
+      "Fixed all three display issues and sent the results to HQ",
+    ],
+    ["The list says which are in local commits", "The list says which are in local commits"],
+    ["The fix is in local commit abc1234", "The fix is live"],
+    ["Both fixes are in separate local commits", "Both fixes are live"],
+    [
+      "Home now counts work in local commits, grouped by repo",
+      "Home now counts work in local commits, grouped by repo",
+    ],
+    [
+      "Fixed the picker in local commit abc1234, preserving the drafts, and the log keeps every word",
+      "Fixed the picker, preserving the drafts, and the log keeps every word",
+    ],
+  ])
+    assert.equal(nowLive(title), says);
 });
 
 test("text written over a session's entry shows in place of its report, and a new title alone keeps it", () => {
