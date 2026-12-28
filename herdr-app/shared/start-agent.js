@@ -1,6 +1,7 @@
 // Starting an agent from one of our panels, behind the tab you're in.
 
-import { hc, knownAgents, run, spaces } from "herdr";
+import { hc, home, knownAgents, run, spaces, window } from "herdr";
+import { linux } from "./where.js";
 import { panes, terminals } from "./one-read.js";
 import { hqAccount } from "./account.js";
 
@@ -10,7 +11,13 @@ export const STARTS = ["claude", "opencode"];
 
 export function agentCommand(agent, space) {
   if (agent.key !== "claude" || spaces().find((s) => (space ? s.id === space : s.active))?.machine) return agent.run;
-  return hqAccount(terminals()) === "claude2" ? ["claude2", ...agent.run.slice(1)] : agent.run;
+  if (hqAccount(terminals()) !== "claude2") return agent.run;
+  // hc starts an executable directly. A .cmd wrapper would cut a multiline prompt.
+  const command =
+    window()?.platform === "windows" && !linux()
+      ? ["pwsh", "-NoProfile", "-File", `${home()}/.local/bin/claude2.ps1`]
+      : ["claude2"];
+  return [...command, ...agent.run.slice(1)];
 }
 
 // How long one gets to show up, and between one look and the next.

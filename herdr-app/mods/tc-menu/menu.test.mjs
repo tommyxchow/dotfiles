@@ -223,7 +223,12 @@ test("the + menu follows HQ after a resume on the other account with shared hist
   const files = new Map(
     [".claude", ".claude2"].map((dir) => [`/fake/home/${dir}/sessions/50.json`, '{"sessionId":"hq-chat"}']),
   );
-  for (const account of ["claude", "claude2", null]) {
+  for (const [platform, account, command] of [
+    ["windows", "claude", ["claude"]],
+    ["windows", "claude2", ["pwsh", "-NoProfile", "-File", "C:/Fake Home/.local/bin/claude2.ps1"]],
+    ["macos", "claude2", ["claude2"]],
+    ["windows", null, ["claude"]],
+  ]) {
     const menu = await open(
       { tab: "new" },
       {
@@ -237,12 +242,14 @@ test("the + menu follows HQ after a resume on the other account with shared hist
               },
             ]
           : [],
-        knownAgents: [agent("claude")],
+        window: { platform },
+        home: platform === "windows" ? "C:/Fake Home" : "/fake/home",
+        knownAgents: [{ ...agent("claude"), run: ["claude", "--model", "opus"] }],
         readTextFile: async (path) => files.get(path) ?? null,
       },
     );
     menu.click("menu-agent-claude");
-    assert.deepEqual(menu.ran(), [["tab.new", { space: "s1", argv: [account ?? "claude"] }]]);
+    assert.deepEqual(menu.ran(), [["tab.new", { space: "s1", argv: [...command, "--model", "opus"] }]]);
   }
 });
 test("the + menu offers only Claude Code and OpenCode, by click or by number, whatever else is installed", async () => {
