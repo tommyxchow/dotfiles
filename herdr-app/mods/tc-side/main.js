@@ -1231,7 +1231,10 @@ export default class SheetSide extends View {
   }
   // `lap` names each piece of it in the log (`laps` in stalls.js).
   agentList(t, width, cx, lap) {
-    if (this.wasRail) this.sections.cameAt = Date.now();
+    if (this.wasRail) {
+      this.sections.cameAt = Date.now();
+      for (const { cards } of [this.agents, this.sections]) cards.sweeps();
+    }
     this.wasRail = false;
     this.agents.width = width;
     this.agents.scrolled = this.top.turned;

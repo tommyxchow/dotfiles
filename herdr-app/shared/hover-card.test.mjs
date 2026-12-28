@@ -244,6 +244,21 @@ test("a card goes once the pointer is off it and its row, though Herdr never sai
   assert.equal(r.up(), "", "and when it does say so");
 });
 
+test("a row that passes under a resting pointer as its list unfolds opens nothing, and the first move over one does", (tt) => {
+  const r = silent(tt);
+  r.cards.sweeps();
+  r.to("a"); // No move with it: the row came by under the pointer.
+  r.pass(1000);
+  assert.equal(r.up(), "");
+  r.to("b");
+  r.at(20, 30);
+  r.pass(600);
+  assert.equal(r.up(), "about b");
+  r.to("a");
+  r.pass(600);
+  assert.equal(r.up(), "about a", "and from then on as ever");
+});
+
 for (const ends of ["hide", "finish"]) {
 }
 

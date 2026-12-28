@@ -179,6 +179,7 @@ export class HoverCards {
     this.near = null;
     this.lost = new Set();
     this.unsure = false;
+    this.swept = false; // Whether the list has just moved under a pointer that hasn't (`sweeps`).
     this.pressed = false;
     this.place = new Placing();
     this.hand = new HandOver();
@@ -573,6 +574,7 @@ export class HoverCards {
         .flex_none()
         .on_hover(hover)
         .on_mouse_move(({ position, bounds, pressed_button }, cx) => {
+          this.swept = false;
           if (this.part?.outer === id) {
             // The row hears each move over its part too. A part that went from under the pointer never said so, and hears none.
             const outside = position && this.near?.id === this.part.id && !within(position, this.near.box);
@@ -705,7 +707,18 @@ export class HoverCards {
     this.holder?.hide(cx);
   }
 
+  // For a list that's about to move under the pointer, as when the sidebar unfolds. Herdr says the pointer is on each row that passes, and never
+  // that it left, so one's card came up and stayed for good (2026-12-28). Until the pointer moves over a row, none is pointed at.
+  sweeps() {
+    this.reset();
+    this.swept = true;
+  }
+
   enter(id, part, cx, takes = false) {
+    if (this.swept && part === "row") {
+      this.lost.add(id); // If the pointer is on it after all, its next move says so.
+      return;
+    }
     if (dragsTab()) {
       if (part === "row") this.lost.add(id); // Its next move says it's there, once the tab is let go.
       return;
