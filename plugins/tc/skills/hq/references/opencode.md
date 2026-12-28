@@ -36,14 +36,14 @@ In an OpenCode worker's brief, in place of the background CI watch in step 5 of 
 
 ## Giving Astra a job
 
-Astra stops at part of a request more often than Claude does, so its brief, besides what step 5 of `dispatch.md` asks:
+Adapt step 5 of `dispatch.md` for Astra, which can stop after just part of a job:
 
-- **numbers every part of the job**, and has the close say of each number whether it's done, with the check that shows it;
-- **says when it's finished**: "Keep going until every number is done or blocked, and don't stop to report in between";
-- **ends at a commit**, several small fixes included, and leaves out step 5's final review: "Once your checks pass, commit and stop, without a review or a push. HQ starts the review and sends you what it finds."
-- **keeps the push authority for that kind of repo**, "Report first" included, and opens it with "Once HQ says Opus has read it and its findings are fixed,".
+- **Number each part.** "Keep going until each number is done or blocked. Report once, with the result and check for each."
+- **Test what would cost something to break**, as `testing.md` says. Add a case to an existing test before writing a new one. A look or a motion gets a picture instead.
+- **Replace the final review step**, even for several fixes. "Once checks pass, commit and stop without a review or push. HQ starts the review and sends you the findings."
+- **Keep the repo's push authority**, including "Report first", prefaced with "Once HQ says Opus has read it and its findings are fixed,".
 
-When the close leaves a number out, send it back at once, naming the number. End the worker as soon as its push is in, since an idle one holds memory the next one needs.
+Send back any missing number at once. In the review brief, ask Opus to name tests that break the testing rule. End the worker after its push to free memory.
 
 ## Reaching an OpenCode worker
 
