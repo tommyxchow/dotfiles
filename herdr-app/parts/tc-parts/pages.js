@@ -118,6 +118,18 @@ const folded = (px) => ({
     })),
   },
 });
+// Each fold as it was left: every one open, or every one shut.
+const opened = (px, isShut = false) => ({
+  ...nothingWaits(),
+  ...folded(px),
+  localStorage: {
+    "inbox.decided": String(!isShut),
+    "reads.open": String(!isShut),
+    ...Object.fromEntries(
+      ["cloud", "reviews", "prs", "pushes", "folder", "activity"].map((id) => [`${id}.folded`, String(isShut)]),
+    ),
+  },
+});
 const SIDEBAR = {
   id: "sidebar",
   name: "Sidebar",
@@ -142,6 +154,8 @@ const SIDEBAR = {
       lists("Picks, Decided and Reads, all closed", [430, 1000], {
         world: () => ({ ...nothingWaits(), ...folded(430) }),
       }),
+      lists("Decided and Reads open", [430, 1000], { world: () => opened(430) }),
+      lists("Every section folded", [430, 700], { world: () => opened(430, true) }),
     ]),
     part("Lists, with many pull requests", [
       lists("24 of them, over Activity", [430, 1000], {

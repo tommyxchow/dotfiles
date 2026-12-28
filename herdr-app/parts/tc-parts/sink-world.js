@@ -148,6 +148,21 @@ Object.defineProperty(globalThis, "localStorage", {
   set() {},
 });
 
+// Which of our views is behind what Herdr gave for it, since that's another object, which goes among a page's elements.
+export const viewOf = new WeakMap();
+const making = [];
+export const made = (view) => {
+  const its = making.at(-1);
+  if (its) its.view ??= view; // The first one, since a view makes its own ones after itself.
+};
+// One made in another's `init` starts only after that, so it's known by what it was given.
+const givenTo = new WeakMap(),
+  partsOf = (given) => Object.values(given ?? {}).filter((one) => one && typeof one === "object");
+export const starts = (view, given) => {
+  const its = partsOf(given).find((one) => givenTo.has(one));
+  if (its) viewOf.set(givenTo.get(its), view);
+};
+
 // A page here has no clock that ticks, so what it shows is what its scene gave it, and what a tick or two made of that (main.js). Its short waits still end, in its world.
 export function quiet(cx, one = world.now) {
   if (!cx || cx.isQuiet) return cx;
@@ -157,9 +172,17 @@ export function quiet(cx, one = world.now) {
   for (const name of ["notify", "focus_handle", "theme", "stop_propagation"])
     if (typeof cx[name] === "function") its[name] = (...given) => cx[name](...given);
   its.new = (...given) => {
-    const view = cx.new(...given);
-    one.views.push(view);
-    return view;
+    const fresh = { view: null };
+    making.push(fresh);
+    try {
+      const view = cx.new(...given);
+      one.views.push(view);
+      if (fresh.view) viewOf.set(view, fresh.view);
+      else for (const one of partsOf(given[1])) givenTo.set(one, view);
+      return view;
+    } finally {
+      making.splice(making.indexOf(fresh), 1);
+    }
   };
   const wait = { cancel() {} };
   // Only while its scene is loaded, one page after another (main.js), since what comes after a wait has no world of its own.

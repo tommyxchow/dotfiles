@@ -1,0 +1,489 @@
+// Finds uneven empty room in the kitchen sink without eyes, from the same photos as ink.mjs (where each word and icon is) and corners.mjs (where
+// each box and line is): the room over and under a line, over the first and under the last thing in a box, between things of one kind, and left
+// and right of a label in its button, and a column kept for something with nothing in it. "Space goes between things, and a box's edges match" is the
+// rule (.claude/references/ui.md). It's measured from the letters: from the foot of a line to the top of a capital.
+
+const OFF = 2, // A pixel each way is how letters and boxes fall on whole ones,
+  SHARE = 0.08, // and of a large room this much can't be seen either.
+  LEFT_OVER = 48, // More than this past a label is no gap but the room that was left.
+  CAPITAL = 0.7, // Of the text's size, how tall one is.
+  LINE = 2, // How thick a line is at most,
+  LONG = 40, // and how long at least, or it's a mark.
+  ACROSS = 0.6, // How much of what it's in one goes across,
+  BAR = 56, // How tall a bar is at most.
+  THUMB = 8, // How wide a scroll bar is, which stands over what it scrolls.
+  GLYPH = 14, // An icon.
+  BESIDE = 14, // Between an icon and its words.
+  FLAT = 48; // A box this tall at most holds one line, like a button or a field.
+
+// What's uneven on purpose, by what it's called, and why. A new one is a line here only when the room says something, never since it's a bother to fix.
+// `by` is how much, where only that much of it is meant.
+export const MEANT = [
+  {
+    kind: "between",
+    id: /^view-work-pr/,
+    by: 8,
+    sample: "view-work-pr",
+    why: "pull requests of one kind stand together, with more room before those of the next",
+  },
+  {
+    kind: "between",
+    id: /^row-rail/,
+    sample: "row-rail-reviews",
+    why: "the folded sidebar's cells stand in groups, with more room between two groups than between two cells",
+  },
+  {
+    kind: "box",
+    id: /^activity-in-\d{4}-\d\d-\d\d$/,
+    why: "a day of the month has its number at the top, and every day is as tall as the others",
+  },
+  {
+    kind: "column",
+    id: /^row-commit/,
+    why: "a commit with nothing to open under it has no arrow, and its words stay in line with the others'",
+  },
+  {
+    kind: "column",
+    id: /^small-month/,
+    why: "the days before the first of a month are left blank, as in any calendar",
+  },
+];
+export const unmeant = (found) =>
+  found.filter(
+    (one) =>
+      !MEANT.some(
+        ({ kind, id, by }) =>
+          kind === one.kind && id.test(one.id ?? "") && (by === undefined || Math.abs(one.by - by) <= 1),
+      ),
+  );
+
+const isOdd = (a, b) => Math.abs(a - b) > Math.max(OFF, Math.max(a, b) * SHARE);
+const px = (n) => String(Math.round(n * 10) / 10);
+const short = (says) => {
+  const words = says.trim().replace(/\s+/g, " ");
+  return words.length > 32 ? `${words.slice(0, 31)}…` : words;
+};
+const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left);
+const beside = (a, b) => Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+const holds = (outer, inner) =>
+  outer.left <= inner.left && outer.right >= inner.right && outer.top <= inner.top && outer.bottom >= inner.bottom;
+
+const isDot = ({ left, right, top, bottom }) => right - left <= 10 && Math.abs(bottom - top - (right - left)) <= 1;
+// A line of code has its own place, and its colors are layers that can't be read (ink.mjs).
+const isCode = ({ leaf }) => Boolean(leaf?.code);
+const isThumb = ({ left, right, top, bottom }) => right - left <= THUMB && bottom - top > 2 * (right - left);
+
+// An icon stands in a box of its own, which its shape needn't fill.
+const boxOf = ({ left, right, top, bottom }) => {
+  const [x, y] = [Math.max(0, GLYPH - (right - left)) / 2, Math.max(0, GLYPH - (bottom - top)) / 2];
+  return { left: left - x, right: right + x, top: top - y, bottom: bottom + y };
+};
+
+// All that's to be seen, each as { kind, left, right, top, bottom, says, scrolls }: a line of words by its letters, an icon, a box, or a line that
+// parts two things. `ends` tells whether what scrolls it has more past its edge.
+function thingsIn(leaves, shapes) {
+  const lines = leaves
+      .filter(({ kind, lines }) => kind === "words" && lines?.length)
+      .flatMap((leaf) =>
+        leaf.lines.map((line) => ({
+          kind: "words",
+          leaf,
+          part: leaf.part,
+          left: line.left,
+          right: line.right + 1,
+          top: Math.max(line.top, line.foot + 1 - Math.round(leaf.size * CAPITAL)),
+          bottom: line.foot + 1,
+          says: leaf.says,
+          scrolls: leaf.scrolls,
+          isOver: leaf.isOver,
+        })),
+      ),
+    icons = leaves
+      .filter(({ kind, ink }) => kind !== "words" && ink)
+      .map((leaf) => ({
+        ...boxOf(leaf.ink),
+        kind: "icon",
+        leaf,
+        part: leaf.part,
+        says: leaf.says.split("/").pop(),
+        scrolls: leaf.scrolls,
+        isOver: leaf.isOver,
+      })),
+    boxes = shapes.map(({ box, line, ...shape }) => ({
+      ...box,
+      kind:
+        line || (box.bottom - box.top <= LINE && box.right - box.left >= LONG)
+          ? box.bottom - box.top <= LINE && box.right - box.left >= LONG
+            ? "rule"
+            : "edge"
+          : "box",
+      line,
+      part: shape.part,
+      id: shape.id,
+      says: shape.says,
+      scrolls: shape.scrolls,
+      isField: shape.isField,
+      isOver: shape.floats,
+      isCut: shape.cut?.some(Boolean) || shape.stretches || shape.scrolls[0]?.id === shape.says,
+    }));
+  return [...lines, ...icons, ...boxes.filter((box) => box.kind !== "edge" && !isThumb(box))];
+}
+
+// A line that stands between two things in one row.
+const isUpright = ({ box: { left, right, top, bottom }, line }) =>
+  !line && right - left <= LINE && bottom - top >= GLYPH && bottom - top <= FLAT;
+
+// What's in a box, or nothing for one whose edge can't be seen: it's cut by its page's, or something floats over it or lies on its edge.
+function heldBy(box, things) {
+  const page = things.filter((one) => one.part === box.part),
+    [top, bottom] = [Math.min(...page.map(({ top }) => top)), Math.max(...page.map(({ bottom }) => bottom))],
+    isLid = (one) =>
+      one.kind === "box" &&
+      one !== box &&
+      overlap(one, box) > 0 &&
+      beside(one, box) > 0 &&
+      (box.isOver
+        ? one.isOver && !holds(one, box) && !holds(box, one)
+        : one.isOver || (!holds(one, box) && !holds(box, one)));
+  if (box.top <= top || box.bottom >= bottom || page.some(isLid)) return [];
+  return page.filter((one) => one !== box && one.isOver === box.isOver && holds(box, one));
+}
+
+// Of what's on one line, the words say where it is: an icon or a button beside them is as tall as it is.
+const isLed = (one, all) =>
+  one.kind !== "words" &&
+  all.some(
+    (word) =>
+      word.kind === "words" &&
+      beside(word, one) >= (word.bottom - word.top) / 2 &&
+      one.bottom - one.top <= FLAT &&
+      !(one.kind === "box" && holds(one, word)),
+  );
+
+// The edge or the shine of a box, and not something between two things.
+const isEdgeOf = (rule, box) =>
+  box.kind === "box" &&
+  overlap(box, rule) >= (rule.right - rule.left) * 0.9 &&
+  rule.right - rule.left >= (box.right - box.left) * 0.6 &&
+  (Math.abs(rule.top - box.top) <= LINE || Math.abs(rule.bottom - box.bottom) <= LINE);
+// A track between two steps, or the like, is a part of what it's in: a line that parts two things goes most of the way across.
+const isAcross = (rule, things) => {
+  const around = things.filter((one) => one.part === rule.part && one !== rule),
+    box = around
+      .filter((one) => one.kind === "box" && holds(one, rule))
+      .sort((a, b) => a.right - a.left - (b.right - b.left))[0],
+    [left, right] = box
+      ? [box.left, box.right]
+      : [Math.min(...around.map(({ left }) => left)), Math.max(...around.map(({ right }) => right))];
+  return rule.right - rule.left >= (right - left) * ACROSS;
+};
+
+// The edge of the bar at a page's top or foot, whose words stand in the middle of the bar.
+const isBar = (rule, things) => {
+  const page = things.filter(({ part }) => part === rule.part);
+  return (
+    rule.top - Math.min(...page.map(({ top }) => top)) <= BAR ||
+    Math.max(...page.map(({ bottom }) => bottom)) - rule.bottom <= BAR
+  );
+};
+
+// Whether the room at that end of what scrolls is only what's left over, or what's cut: it's as tall as the room it has, or there's more in it than
+// can be seen.
+function isLoose(one, other, side, leaves) {
+  return one.scrolls.some(({ id, stretches }) => {
+    if (other.scrolls.some((its) => its.id === id)) return false;
+    if (stretches) return true;
+    const inIt = leaves.filter(
+      (leaf) => leaf.part === one.part && leaf.kind === "words" && leaf.scrolls.some((its) => its.id === id),
+    );
+    return !(side === "over" ? inIt.at(-1) : inIt[0])?.ink;
+  });
+}
+
+// The hills and what lives on them, which stand on the edge of what they're in.
+const isScene = (leaf) =>
+  leaf?.kind !== "words" && /\/(animal|steps|land|light)-[\w-]+\.(svg|png)$/.test(leaf?.says ?? "");
+
+// The letters at one end of something. A row that's lit has an edge of its own and the next one has none, so where either is a box its letters count
+// as well as its edge, and room is uneven only when it is by both.
+const lettersOf = (one, side, all) => {
+  if (one.kind !== "box") return one[side];
+  const words = all.filter((word) => word.kind === "words" && holds(one, word)).map((word) => word[side]);
+  return words.length ? (side === "top" ? Math.min(...words) : Math.max(...words)) : one[side];
+};
+
+// ---- over and under a line
+
+export function besideRules(leaves, shapes) {
+  const things = thingsIn(leaves, shapes);
+  return things
+    .filter(
+      (rule) =>
+        rule.kind === "rule" &&
+        isAcross(rule, things) &&
+        !isBar(rule, things) &&
+        !things.some((box) => box.part === rule.part && isEdgeOf(rule, box)),
+    )
+    .flatMap((rule) => {
+      const near = things.filter(
+          (one) =>
+            one !== rule &&
+            one.part === rule.part &&
+            one.isOver === rule.isOver &&
+            overlap(one, rule) > 0 &&
+            !holds(one, rule),
+        ),
+        solid = near.filter((one) => one.kind === "rule" || !isLed(one, near)),
+        over = solid.filter(({ bottom }) => bottom <= rule.top).sort((a, b) => b.bottom - a.bottom)[0],
+        under = solid.filter(({ top }) => top >= rule.bottom).sort((a, b) => a.top - b.top)[0];
+      if (!over || !under || isCode(over) || isCode(under) || over.kind === "rule" || under.kind === "rule") return [];
+      if (isLoose(over, rule, "over", leaves) || isLoose(under, rule, "under", leaves)) return [];
+      const [up, down] = [rule.top - over.bottom, under.top - rule.bottom],
+        letters = [rule.top - lettersOf(over, "bottom", near), lettersOf(under, "top", near) - rule.bottom];
+      return isOdd(up, down) && isOdd(...letters)
+        ? [
+            {
+              kind: "line",
+              id: rule.id,
+              part: rule.part,
+              by: Math.abs(up - down),
+              at: [rule.left, rule.top],
+              says: `the line between “${short(over.says)}” and “${short(under.says)}” has ${px(up)}px over it and ${px(down)}px under it`,
+            },
+          ]
+        : [];
+    });
+}
+
+// ---- beside a line that stands between two things in a bar
+
+export function besideUprights(leaves, shapes) {
+  const things = thingsIn(leaves, shapes).filter(({ kind }) => kind !== "rule");
+  return shapes.filter(isUpright).flatMap(({ part, id, box, floats }) => {
+    const near = things.filter(
+        (one) =>
+          one.part === part &&
+          one.isOver === floats &&
+          beside(one, box) >= Math.min(one.bottom - one.top, box.bottom - box.top) / 2 &&
+          !holds(one, box),
+      ),
+      left = near.filter(({ right }) => right <= box.left).sort((a, b) => b.right - a.right)[0],
+      right = near.filter((one) => one.left >= box.right).sort((a, b) => a.left - b.left)[0];
+    if (!left || !right) return [];
+    const [before, after] = [box.left - left.right, right.left - box.right];
+    return isOdd(before, after) && Math.abs(before - after) <= LEFT_OVER
+      ? [
+          {
+            kind: "upright",
+            id,
+            part,
+            by: Math.abs(before - after),
+            at: [box.left, box.top],
+            says: `the line between “${short(left.says)}” and “${short(right.says)}” has ${px(before)}px left of it and ${px(after)}px right of it`,
+          },
+        ]
+      : [];
+  });
+}
+
+// ---- in a box
+
+export function insideBoxes(leaves, shapes) {
+  const things = thingsIn(leaves, shapes);
+  return things
+    .filter(({ kind, isCut, isField }) => kind === "box" && !isCut && !isField)
+    .flatMap((box) => {
+      const inIt = heldBy(box, things),
+        seen = inIt.filter((one) => !isLed(one, inIt));
+      if (!seen.some(({ kind }) => kind === "words") || seen.some(isCode)) return [];
+      const first = seen.reduce((a, b) => (b.top < a.top ? b : a)),
+        last = seen.reduce((a, b) => (b.bottom > a.bottom ? b : a));
+      if ([first, last].some(({ leaf }) => isScene(leaf))) return [];
+      if (isLoose(first, box, "under", leaves) || isLoose(last, box, "over", leaves)) return [];
+      const [up, down] = [first.top - box.top, box.bottom - last.bottom],
+        letters = [lettersOf(first, "top", inIt) - box.top, box.bottom - lettersOf(last, "bottom", inIt)],
+        // With buttons beside the words, which can be what fills it.
+        all = [
+          Math.min(...inIt.map(({ top }) => top)) - box.top,
+          box.bottom - Math.max(...inIt.map(({ bottom }) => bottom)),
+        ];
+      return [[up, down], letters, all].every((room) => isOdd(...room))
+        ? [
+            {
+              kind: "box",
+              id: box.id,
+              part: box.part,
+              by: Math.abs(up - down),
+              at: [box.left, box.top],
+              says: `the box “${short(box.says)}” has ${px(up)}px over “${short(first.says)}” and ${px(down)}px under “${short(last.says)}”`,
+            },
+          ]
+        : [];
+    });
+}
+
+// ---- a label in its button
+
+export function insideButtons(leaves, shapes) {
+  const things = thingsIn(leaves, shapes);
+  return things
+    .filter(({ kind, top, bottom, isField }) => kind === "box" && !isField && bottom - top <= FLAT)
+    .flatMap((box) => {
+      const inIt = heldBy(box, things),
+        lines = inIt.filter(({ kind }) => kind === "words");
+      if (
+        !lines.length ||
+        lines.some(isCode) ||
+        inIt.some((one) => one.kind === "rule" || (one.kind === "box" && !isDot(one)))
+      )
+        return [];
+      const inRow = inIt.toSorted((a, b) => a.left - b.left);
+      // Something pushed to its other end leaves what room there is in between.
+      if (inRow.some((one, i) => i && one.left - inRow[i - 1].right > 24)) return [];
+      const [left, right] = [inRow[0].left - box.left, box.right - Math.max(...inRow.map(({ right }) => right))],
+        outer = things
+          .filter((one) => one.kind === "box" && one !== box && one.part === box.part && holds(one, box))
+          .sort((a, b) => a.right - a.left - (b.right - b.left))[0];
+      // A row as wide as what it's in.
+      if (
+        outer &&
+        left < right &&
+        Math.abs(box.left - outer.left - (outer.right - box.right)) <= OFF &&
+        box.left - outer.left <= FLAT
+      )
+        return [];
+      return isOdd(left, right) && right - left <= LEFT_OVER
+        ? [
+            {
+              kind: "button",
+              id: box.id,
+              part: box.part,
+              by: Math.abs(left - right),
+              at: [box.left, box.top],
+              says: `the button “${short(lines[0].says)}” has ${px(left)}px left of its label and ${px(right)}px right of it`,
+            },
+          ]
+        : [];
+    });
+}
+
+// ---- between things of one kind
+
+// What an id says of the kind of thing it is: its words up to the first that tells one from the next, like "row-question" of "row-question-41".
+const kindOf = (id) => /^[a-z]+(-[a-z]+)*(?![^-:~|])/.exec(id)?.[0] ?? id;
+const firstOf = (kind) => kind.split("-")[0]; // One may be called by a name, like "space-shop".
+
+export function betweenAlike(leaves, shapes) {
+  const between = thingsIn(leaves, shapes),
+    boxes = between.filter(({ kind }) => kind === "box"),
+    byThing = new Map();
+  for (const leaf of leaves) {
+    if (leaf.kind !== "words" || leaf.prose || leaf.code || !leaf.lines?.length) continue;
+    for (const [i, [key, id]] of leaf.chain.entries()) {
+      if (!id || !i) continue;
+      const over = leaf.chain.slice(i + 1).find(([, id]) => id)?.[0] ?? null;
+      if (!byThing.has(key)) byThing.set(key, { key, id, over, part: leaf.part, leaves: [], scrolls: leaf.scrolls });
+      byThing.get(key).leaves.push(leaf);
+    }
+  }
+  const things = [...byThing.values()].map((one) => {
+      const seen = thingsIn(one.leaves, []),
+        all = {
+          left: Math.min(...seen.map(({ left }) => left)),
+          right: Math.max(...seen.map(({ right }) => right)),
+          top: Math.min(...seen.map(({ top }) => top)),
+          bottom: Math.max(...seen.map(({ bottom }) => bottom)),
+        },
+        own = boxes.find((box) => box.part === one.part && box.id === one.id && holds(box, all));
+      return { ...one, ...(own ?? all), says: one.leaves[0].says, kind: kindOf(one.id) };
+    }),
+    inLists = (by) =>
+      Object.values(
+        Object.groupBy(things, (one) => `${one.part} ${one.over} ${by(one.kind)} ${one.leaves[0].size}`),
+      ).filter(({ length }) => length > 2),
+    lists = [
+      ...inLists((kind) => kind),
+      ...inLists(firstOf).filter((list) => list[0].over && new Set(list.map(({ kind }) => kind)).size === list.length),
+    ];
+  return lists.flatMap((list) => {
+    const down = list.toSorted((a, b) => a.top - b.top),
+      gaps = down
+        .slice(1)
+        .map((one, i) => ({ one, over: down[i], by: one.top - down[i].bottom }))
+        // Nothing of another kind stands between them.
+        .filter(
+          ({ one, over, by }) =>
+            by >= 0 &&
+            !between.some(
+              (other) =>
+                other.part === one.part &&
+                overlap(other, one) > 0 &&
+                other.top < one.top &&
+                other.bottom > over.bottom &&
+                !holds(other, one) &&
+                !holds(other, over) &&
+                !holds(over, other) &&
+                !holds(one, other),
+            ),
+        )
+        .sort((a, b) => a.by - b.by),
+      [least, most] = [gaps[0], gaps.at(-1)];
+    if (!most || !isOdd(most.by, least.by)) return [];
+    const usual = gaps[Math.floor((gaps.length - 1) / 2)],
+      odd = most.by - usual.by >= usual.by - least.by ? most : least,
+      other = odd === most ? least : most;
+    return [
+      {
+        kind: "between",
+        id: odd.one.kind,
+        part: odd.one.part,
+        by: most.by - least.by,
+        at: [odd.one.left, odd.one.top],
+        says: `“${short(odd.one.says)}” is ${px(odd.by)}px under “${short(odd.over.says)}”, and “${short(other.one.says)}” ${px(other.by)}px under “${short(other.over.says)}”`,
+      },
+    ];
+  });
+}
+
+// ---- a column with nothing in it
+
+export function emptyColumns(leaves) {
+  const inked = new Set(leaves.filter(({ ink }) => ink).map(({ chain }) => chain[0][0]));
+  return leaves
+    .filter(
+      ({ kind, part, code, lines, column }) =>
+        kind === "words" &&
+        !code &&
+        lines?.length &&
+        column &&
+        !column.leaves.some((key) => inked.has(key)) &&
+        // One laid over the row, as the icon of a heading that folds is.
+        !leaves.some(
+          (one) =>
+            one.ink &&
+            one.part === part &&
+            one.ink.right <= lines[0].left + 1 &&
+            one.ink.right > lines[0].left - column.wide - BESIDE &&
+            beside(one.ink, lines[0]) > 0,
+        ),
+    )
+    .map(({ part, says, column, chain, lines: [{ left, top }] }) => ({
+      kind: "column",
+      id: chain.find(([, id]) => id)?.[1] ?? "",
+      part,
+      by: column.wide,
+      at: [left, top],
+      says: `“${short(says)}” has a column of ${px(column.wide)}px before it with nothing in it`,
+    }));
+}
+
+export function emptyRoom(leaves, shapes) {
+  // A page that was cut off has boxes with nothing in them.
+  const known = new Set(leaves.map(({ part }) => part)),
+    its = shapes.filter(({ part }) => known.has(part));
+  return unmeant(
+    [besideRules, besideUprights, insideBoxes, insideButtons, betweenAlike, emptyColumns].flatMap((finds) =>
+      finds(leaves, its),
+    ),
+  );
+}

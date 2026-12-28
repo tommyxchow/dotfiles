@@ -6,7 +6,7 @@
 import { div, image, svg } from "gpui-kit";
 import { Scrollbar, TextView } from "gpui-base";
 import { HoverCards } from "./shared/hover-card.js";
-import { quiet, within, world } from "./sink-world.js";
+import { quiet, viewOf, within, world } from "./sink-world.js";
 import { STAMP } from "./stamp.js";
 
 export const PHOTOS = 5,
@@ -51,6 +51,44 @@ export const cutOff = () => [
 
 // Herdr keeps a fade by the name of what fades, so two examples of one part each have names of their own.
 const own = (name) => `${ink.at ?? ""}${name} ${STAMP}`;
+
+// What it's in, also past the edge of a view, whose own first element is in nothing.
+const standsIn = new WeakMap(); // Of each view.
+export const upOf = (one) => one.within ?? standsIn.get(one.view);
+
+// Whether it's over the page and not in it, as a menu is.
+export function isFloating(el) {
+  for (let one = el; one; one = upOf(one)) if (one.raised || (one.loose && one.filled)) return true;
+  return false;
+}
+// Each thing it's in that scrolls, from the inside out. `stretches` is one as tall as the room it has, whatever is in it.
+export function scrollsOf(el) {
+  const all = [];
+  for (let one = el; one; one = upOf(one))
+    if (one.scrolls) all.push({ id: String(one.named ?? ""), stretches: Boolean(one.stretches) });
+  return all;
+}
+
+// A column right before words that has a width of its own, as the one for a row's icon does, and what's drawn in it. Null when it's filled, so there's
+// something to see, or when there is none.
+const COLUMN = { from: 8, to: 48 };
+export function columnBefore(el) {
+  for (let one = el; one?.within; one = one.within) {
+    const kids = one.within.kids?.filter((kid) => !kid.loose) ?? [],
+      before = kids[kids.indexOf(one) - 1];
+    if (!before) continue;
+    const { wide } = before;
+    if (!(wide >= COLUMN.from && wide <= COLUMN.to)) return null;
+    const leaves = [];
+    // Whether there's something to see in it besides words and icons. A view of its own has its own draw, so what's in one isn't known here.
+    const hasMore = (it) => {
+      if (it.leaf) leaves.push(it);
+      return Boolean(it.filled || it.lined || it.render) || (it.kids ?? []).some(hasMore);
+    };
+    return hasMore(before) ? null : { wide, leaves };
+  }
+  return null;
+}
 
 const words = (it) => typeof it === "string" || typeof it === "number";
 // Leaves are kept in the order they're drawn, which is the same in every photo.
@@ -121,6 +159,7 @@ export function unlights(element) {
   // as the whole box it's in, since a pale one would light too little.
   const { bg, w } = element;
   element.w = function (px) {
+    this.wide = px;
     if (this.leaf?.kind === "icon" && px >= PICTURE && !this.loose) {
       this.leaf.kind = "picture";
       if (this.lit) bg.call(this, this.lit);
@@ -146,6 +185,7 @@ export function unlights(element) {
     return opacity.call(this, ink.photo === null || !ink.leaves || much === 0 ? much : 1);
   };
   const adopt = (parent, it) => {
+    if (ink.photo === 0 && ink.leaves && it && typeof it === "object") (parent.kids ??= []).push(it);
     if (words(it) && String(it).trim()) {
       parent.said = `${parent.said ?? ""}${it}`;
       if (parent.isLeaf) return;
@@ -153,6 +193,8 @@ export function unlights(element) {
       leaf(parent, "words", it);
     } else if (it && typeof it === "object") {
       it.within = parent;
+      const view = viewOf.get(it);
+      if (view) standsIn.set(view, parent);
       if (/-tip$/.test(it.named)) parent.opens = true; // The layer of a tooltip (tip.js), which has all of what's cut.
     }
   };
@@ -189,6 +231,27 @@ export function unlights(element) {
       return own.apply(this, given);
     };
   }
+  // What says how tall it is by something else than what's in it, what scrolls, and what you type in (../room.mjs).
+  for (const [name, says] of Object.entries({
+    flex_1: "stretches",
+    h_full: "stretches",
+    size_full: "stretches",
+    overflow_y_scroll: "scrolls",
+    overflow_scroll: "scrolls",
+    cursor_text: "types",
+  })) {
+    const own = element[name];
+    if (own)
+      element[name] = function (...given) {
+        this[says] = true;
+        return own.apply(this, given);
+      };
+  }
+  const { size } = element;
+  element.size = function (px) {
+    this.wide = px;
+    return size.call(this, px);
+  };
   // A bar finds what it scrolls by its id.
   for (const way of ["vertical", "horizontal"]) {
     const bar = Scrollbar[way];

@@ -9,7 +9,7 @@ import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { appHome, checking, readTextFile, theme, writeTextFile } from "herdr";
 import { base, between, drawnWhole, enter, isCut, openWorld, wake, within, worldOf } from "./sink-world.js";
-import { SPARE, cutOff, ink } from "./ink.js";
+import { SPARE, columnBefore, cutOff, ink, isFloating, scrollsOf, upOf } from "./ink.js";
 import { shapes, toldShapes } from "./shapes.js";
 // Over what ink.js does, since it goes by what an id is called, and a name of our own would hide its end: nothing would look pointed at.
 import "./shared/probe.js";
@@ -101,6 +101,7 @@ export class Part extends View {
     return this.motion.drawing(cx, () => {
       const t = dress(this.motion.on(theme(), cx));
       followCodeFont(cx);
+      shapes.part = own.id;
       ink.first = own.first ?? 0;
       ink.leaves = [];
       ink.boxes = own.boxes;
@@ -248,7 +249,7 @@ export default class Board extends View {
       await this.inked(cx);
       await cx.sleep(90);
       await drawnWhole(cx, this.shown());
-      return { shapes: toldShapes() };
+      return { shapes: toldShapes((world) => this.pageOf(world), lookOf(dress(theme())).field) };
     }
     shapes.on = false;
     if (does === "sheets") {
@@ -518,6 +519,13 @@ export default class Board extends View {
     );
   }
 
+  // Which page a made-up world is of, as told() names it, or null for the one that every part shares.
+  pageOf(world) {
+    for (const { id, pages = [] } of this.shown())
+      for (const { made, says } of pages) if (made === world) return `${id}, ${says}`;
+    return null;
+  }
+
   // The parts whose photos don't go together, as told() names them.
   cut() {
     const pages = cutOff();
@@ -536,11 +544,17 @@ export default class Board extends View {
 
   // What each piece of text and each icon is, for ../ink.mjs. `within` is everything it's in, from the inside out.
   told() {
+    const columnOf = (el) => {
+      const column = columnBefore(el);
+      return column && { wide: column.wide, leaves: column.leaves.map((one) => (one.key ??= ++keys)) };
+    };
     const facts = ({ el, kind, says, prose = false }) => {
       const up = [];
       for (let one = el; one; one = one.within) up.push(one);
       const from = (name) => up.find((one) => one[name] !== undefined)?.[name],
-        within = up.map((one) => (one.key ??= ++keys));
+        within = up.map((one) => (one.key ??= ++keys)),
+        chain = [];
+      for (let one = el; one; one = upOf(one)) chain.push([(one.key ??= ++keys), one.named ?? null]);
       return {
         kind,
         prose,
@@ -552,6 +566,10 @@ export default class Board extends View {
         cuts: up.slice(0, 2).some((one) => one.set_truncate),
         row: within.slice(1, 4),
         within,
+        chain, // The same past the edge of a view, each with its id.
+        scrolls: scrollsOf(el),
+        isOver: isFloating(el),
+        column: kind === "words" ? columnOf(el) : null,
       };
     };
     return [

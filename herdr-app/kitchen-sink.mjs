@@ -51,6 +51,7 @@ import {
   uneven,
   unseen,
 } from "./parts/ink.mjs";
+import { emptyRoom } from "./parts/room.mjs";
 import { boxesIn, cornerSays, misfits, notches, zigzags } from "./parts/corners.mjs";
 import { TIMES } from "./parts/tc-parts/zoom.js";
 import { pickTheme, slugOf, themeNamed } from "./pick-theme.mjs";
@@ -493,7 +494,23 @@ async function main(asked, { keep = false, forPage = false, named = null } = {})
     );
     for (const finds of [offLine, twoLooks]) found.push(...finds(all.flatMap(({ leaves }) => leaves)));
     for (const { i, turn, shapes, file } of corners) {
-      const boxes = boxesIn(seen(file), shapes);
+      const drawn = boxesIn(seen(file), shapes);
+      if (process.env.SINK_RAW) {
+        cpSync(photos[`light-${i}`], `${process.env.SINK_RAW}/light-${i}.png`);
+        writeFileSync(
+          `${process.env.SINK_RAW}/raw-${i}.json`,
+          JSON.stringify({
+            leaves: all[i].leaves.map(({ ink, lines, ...leaf }) => ({
+              ...leaf,
+              ink: ink && { left: ink.left, right: ink.right, top: ink.top, bottom: ink.bottom },
+              lines: lines?.map(({ ends, ...line }) => line),
+            })),
+            shapes: drawn,
+          }),
+        );
+      }
+      for (const { part, says, at } of emptyRoom(all[i].leaves, drawn)) found.push({ part, says, at: [...at, file] });
+      const boxes = drawn.filter(({ line }) => !line);
       for (const { box, says } of [
         ...misfits(boxes).map((one) => ({ box: one.inner.box, says: cornerSays(one) })),
         ...zigzags(boxes, all[i].leaves),
