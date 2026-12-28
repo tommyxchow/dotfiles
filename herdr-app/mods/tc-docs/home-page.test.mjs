@@ -5037,7 +5037,7 @@ test("shop, billing and All keep their own requests and counts in both views", a
   const page = await mod({
     ...shared(
       { ...CLEAR, atWork: ["nav", "export"] },
-      work([agent("nav", "working"), agent("export", "waiting")]),
+      work([agent("nav", "working"), agent("export", "waiting", { sleeps: true })]),
       projects(["shop", "billing"]),
     ),
     asked: [

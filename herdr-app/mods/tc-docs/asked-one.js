@@ -8,6 +8,7 @@ import { requestOwners } from "./shared/asked-now.js";
 import { fileOf, linkName } from "./shared/activity-view.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { workingInCloud } from "./shared/cloud-row.js";
+import { DOZES } from "./shared/figure.js";
 import { daysAgo } from "./shared/format.js";
 import { called, isHq } from "./shared/hq.js";
 import { STALE_MS } from "./shared/home-data.js";
@@ -73,6 +74,7 @@ const UNDER = {
   later: "next",
   today: "finished",
   earlier: "finished",
+  pausing: "working",
   unknown: "waiting",
   blocked: "waiting",
   check: "waiting",
@@ -157,10 +159,11 @@ export const knownIn = (docs) => (link) => {
 // The sidebar keeps a session between turns in atWork, even while it's waiting. Keep both facts still under the pointer.
 export function atWorkIn({ needs, work = null, crew = null, inCloud = [], rest, scope = "" }) {
   const stopped = [];
-  function note(address, state) {
+  function note(address, state, recent = false) {
     if (state === "error" || state === "blocked") stopped.push([address, "blocked"]);
-    else if (state === "waiting") stopped.push([address, state]);
-    else if (["idle", "done", "shipped", "wrong"].includes(state)) stopped.push([address, "waits"]);
+    else if (state === "waiting") stopped.push([address, recent ? "pausing" : "waiting"]);
+    else if (state === "idle" || state === "done") stopped.push([address, recent ? "resting" : "waits"]);
+    else if (state === "shipped" || state === "wrong") stopped.push([address, "waits"]);
   }
   const now = Date.now(),
     fresh = needs && !needs.stale && (needs.at == null || now - needs.at < STALE_MS),
@@ -169,10 +172,20 @@ export function atWorkIn({ needs, work = null, crew = null, inCloud = [], rest, 
     sessions = requestOwners(agents, cloud, fresh ? needs.alone : []);
   for (const { agent, its, row, address } of sessions.choices) {
     // Even after a namesake closes, its name stays in atWork between turns.
-    if (row) note(`cloud:${row.id}`, row.stands ?? (workingInCloud(row, now) ? "working" : "idle"));
-    // A stop can reach the terminal before the sidebar updates its working row.
-    else if (agent?.state && agent.state !== "working") note(address, agent.state);
-    else if (its) note(address, shownStatus(its));
+    if (row) {
+      note(
+        `cloud:${row.id}`,
+        row.stands ?? (workingInCloud(row, now) ? "working" : "idle"),
+        row.stands === "waiting" && now - row.note?.at < DOZES,
+      );
+      continue;
+    }
+    // Nods knows when a wait ends its grace period. A terminal can get ahead of its row.
+    const fromRow = Boolean(agent?.state && agent.state !== "working"),
+      state = fromRow ? agent.state : shownStatus(its),
+      since = fromRow ? agent.since : its?.status_ms,
+      recent = state === "waiting" && fromRow && agent.sleeps != null ? !agent.sleeps : !since || now - since < DOZES;
+    note(address, state, recent);
   }
   const facts = [fresh ? needs.atWork : null, stopped, fresh ? needs.checks : null],
     [working, waiting, checks] = rest ? JSON.parse(rest.keep("asked-at-work", JSON.stringify(facts), scope)) : facts;
@@ -195,7 +208,10 @@ export function placeIn(ask, work, now) {
     // Only attribute an unnamed request to HQ within the same window as isWorkedOn.
     session = !owner.by && active ? sessions?.hq : sessions?.of(owner),
     state = stuck?.get(session?.row ? `cloud:${session.row.id}` : session?.address);
-  if (state) return checking && state === "waits" ? "check" : state;
+  if (state === "pausing") return active ? "pausing" : "waiting";
+  if (state === "resting" && active && owner.by) return "working";
+  if (state === "resting" || state === "waits") return checking ? "check" : "waits";
+  if (state) return state;
   if (active && session !== null) return "working";
   if (checking) return "check";
   return atWork ? "waits" : "unknown";
@@ -211,11 +227,12 @@ export const waitingFor = (place) => {
   if (place === "unknown") return "Status unavailable";
   if (place === "check") return "Waiting for a check";
   if (place === "blocked") return "Waiting for your answer";
-  if (place === "waiting") return "Waiting for a job to finish";
+  if (place === "waiting" || place === "pausing") return "Waiting for a job to finish";
   if (place === "waits") return "Waiting its turn";
   return null;
 };
 
+const STUCK = { waits: "turn", pausing: "waiting", waiting: "waiting", blocked: "blocked" };
 // What came of one as the line over it says it (shared/two-parts.js), and `quiet`, what stands there while there's nothing to read yet. `facts`
 // are from `standsNow`.
 export function replyOf(ask, view, { its, project, check, waits, place, has }, now = Date.now()) {
@@ -243,7 +260,7 @@ export function replyOf(ask, view, { its, project, check, waits, place, has }, n
               within: placeOf(project),
               went,
               at,
-              stuck: place === "waits" ? "turn" : place === "blocked" || place === "waiting" ? place : null,
+              stuck: STUCK[place] ?? null,
               check: check && has,
               isOwn: Boolean(ask.before),
               first,

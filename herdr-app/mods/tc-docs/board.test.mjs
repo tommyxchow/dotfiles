@@ -413,15 +413,42 @@ test("a shut card says that there's a note you haven't sent", async () => {
   });
   assert.match(text(page.at("asked-1")), /Unsent note: Ask them first/);
 });
-test("a session waiting for an answer or a job stays out of Working, even between turns", async () => {
+test("a pause stays in Working until the sidebar puts the session to sleep", async () => {
+  const { Picks } = await loadMod("tc-side/picks.js"),
+    { Nods } = await loadMod("tc-side/nods.js"),
+    { atWorkIn, groupOf, placeIn } = await loadMod("tc-docs/asked-one.js"),
+    ask = want(1, "working", HOUR, { by: "Nav" }),
+    at = Date.now(),
+    terminal = { name: "Nav", address: "a", state: "live", status: "working", labels: {}, program: { agent: true } };
+  await mod([ask], { terminals: [terminal] });
+  const picks = new Picks(),
+    nods = new Nods();
+  picks.sees(at - 1);
+  assert.ok(picks.atWork.includes("nav"));
+  terminal.status = "idle";
+  for (const elapsed of [0, 299_999, 300_000]) {
+    const now = at + elapsed;
+    picks.sees(now);
+    nods.look("a", true, at, now);
+    const group = (state) => {
+      const agent = { name: "Nav", address: "a", state, sleeps: nods.sleeps("a") };
+      return groupOf(placeIn(ask, atWorkIn({ needs: { atWork: picks.atWork }, work: { agents: [agent] } }), now));
+    };
+    assert.equal(group("idle"), elapsed < 300_000 ? "working" : "next", `idle at ${elapsed}`);
+    assert.equal(group("waiting"), elapsed < 300_000 ? "working" : "waiting", `waiting at ${elapsed}`);
+    assert.equal(picks.works.names.has("nav"), elapsed < 180_000, "picks keep their own three minutes");
+  }
+});
+
+test("the board keeps a brief pause in Working and still shows what a session waits for", async () => {
   const agent = { name: "nav", address: "nav", state: "blocked", steps: [] },
     page = await mod([want(1, "working", HOUR, { by: "nav" }), want(2, "working", HOUR, { by: "pay" })]),
     { requestsAs } = await loadMod("tc-docs/asked-board.js"),
-    says = (state) => {
+    says = (state, sleeps = false) => {
       const view = {
         ...page.it,
         needs: { atWork: ["nav", "pay"] },
-        crew: { all: [{ ...agent, state }] },
+        crew: { all: [{ ...agent, state, sleeps }] },
         requests: page.held.list,
         held: { asks: null },
       };
@@ -430,9 +457,10 @@ test("a session waiting for an answer or a job stays out of Working, even betwee
     };
   const active = ["working", null, false];
   assert.deepEqual(says("blocked"), [["waiting", "blocked", true], active]);
-  assert.deepEqual(says("waiting"), [["waiting", "waiting", true], active]);
-  assert.deepEqual(says("idle"), [["next", "waiting", true], active]);
-  assert.deepEqual(says("done"), [["next", "waiting", true], active]);
+  assert.deepEqual(says("idle"), [active, active]);
+  assert.deepEqual(says("waiting"), [["working", "waiting", true], active]);
+  assert.deepEqual(says("waiting", true), [["waiting", "waiting", true], active]);
+  assert.deepEqual(says("done"), [active, active]);
   assert.deepEqual(says("working"), [active, active]);
 });
 
@@ -626,7 +654,12 @@ test("a closed namesake's grace period can't restart stale cloud work or a block
       ["waiting", /Waiting for a job/],
       ["idle", /Waiting its turn/],
       ["done", /Waiting its turn/],
-    ].map(([status, why]) => [[{ ...blocked, status }], [], why, [{ address: "b", name: "NAV", state: "working" }]]),
+    ].map(([status, why]) => [
+      [{ ...blocked, status, status_ms: at - HOUR }],
+      [],
+      why,
+      [{ address: "b", name: "NAV", state: "working" }],
+    ]),
   ]) {
     const page = await mod([want(1, "working", HOUR, { by: "nav", project: "billing" })], {
       terminals,

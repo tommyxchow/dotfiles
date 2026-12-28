@@ -140,7 +140,7 @@ export function requestsAs(view, name, cx) {
       from: place === "later" ? fromDay(ask, now) : null,
       note: missedSays(ask) || (ask.stands === "answered" ? "Answered" : null),
       isNews: news(ask),
-      waits: place === "waits" || state === "waiting",
+      waits: place === "waits" || place === "pausing" || state === "waiting",
       // In a column of two kinds, those that move or can be begun are over the rest, and those with a date go by it.
       after: place === "waits" ? 1 : place === "later" ? (waitsFor(ask, now) ?? 1) : 0,
       hasStep: state === "needs-you" && hasStep(ask, sessions),
@@ -219,7 +219,9 @@ export function requestsAs(view, name, cx) {
         state: card.waits ? (place === "blocked" ? "blocked" : "waiting") : null,
         from: waitingFor(place) ?? card.from,
         step:
-          isOne && (place === "working" || place === "blocked" || place === "waiting") ? stepOf(agent, row, now) : null,
+          isOne && (card.state === "working" || place === "blocked" || place === "waiting")
+            ? stepOf(agent, row, now)
+            : null,
       };
     },
     does(card, { t, words }) {
