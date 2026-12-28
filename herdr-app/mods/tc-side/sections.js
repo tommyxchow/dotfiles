@@ -42,7 +42,8 @@ import { asksFor } from "./shared/stalls.js";
 import { shippedAs } from "./shared/stories.js";
 import { CUSTOM } from "./shared/custom.js";
 import { toldIn } from "./shared/decision.js";
-import { day } from "./shared/format.js";
+import { agoShort, day } from "./shared/format.js";
+import { shortDay } from "./shared/usage.js";
 import { sectionLine } from "./shared/gaps.js";
 import {
   ActivityLog,
@@ -85,7 +86,7 @@ import { drawnPx, textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
 import { ROWS } from "./shared/skeleton.js";
 import { Waits, rowBars } from "./shared/waits.js";
-import { NEXT, lights, putOut } from "./shared/motion.js";
+import { NEXT, drawRow, lights, putOut } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { called } from "./shared/hq.js";
 import { changeIn } from "./shared/titles.js";
@@ -141,8 +142,11 @@ const OPENS_MS = 2000; // By then every row has said how tall it is, also on a b
 // How many from before today a day with nothing yet shows, and how many of a session's earlier ones its card lists.
 const BEFORE = 3,
   EARLIER = 6;
-// From this much room on, each entry says when.
-const TIMES_FROM = 200;
+// Leave a title the same room from "now" to "23h", even when the number gains a digit.
+const AGE_PX = Math.max(figuresPx("59m", TEXT), figuresPx("now", TEXT));
+const activityTime = (at, now) => (now - at < 86_400_000 ? agoShort(at, now) : shortDay(at));
+// Fifty recent rows took 37ms together in Herdr. Give about half a frame to a group on the sidebar's existing tick.
+const TIMES_TOGETHER = 8;
 // A section's rows say how they stand while the longest of that leaves a name this much, about a dozen letters.
 const NAME_LEAST = 90;
 // Room for the report, a commit and a doc on one line beside the copy button.
@@ -251,6 +255,8 @@ export class Sections {
       "the sidebar",
     );
     this.activityWaits = new Waits();
+    this.times = new WeakMap(); // A row's view -> the time it actually drew.
+    this.dueTimes = [];
     this.copy = new ChatCopy();
     this.thumbs = new Thumbs();
     this.gists = new Gists({
@@ -967,34 +973,34 @@ export class Sections {
       room = width - SIDES_PX - INDENT_PX,
       rows = this.dayRows(now);
     const live = running();
-    // A row says its time unless the one over it has the same, as many do that went live with one push, and a narrow sidebar has no room for any.
-    const timeOf = (row) => row && day(row.at, { now });
-    // What's new stands over a line, which takes one row's place. With all of it new, the line is under the last one in sight.
-    const line = rows.length && divided(rows, since()?.line, undefined, isNews).fresh.length,
-      { shown, more: rest } = this.cut("activity", rows, line ? 1 : 0),
-      under = Math.min(line, shown.length) - 1;
+    // The first older entry and the line above it have to fit together.
+    const fresh = rows.length && divided(rows, since()?.line, undefined, isNews).fresh.length,
+      split = fresh > 0 && fresh < rows.length,
+      plain = this.cut("activity", rows),
+      { shown, more: rest } = split && fresh < plain.shown.length ? this.cut("activity", rows, 1) : plain,
+      under = split && fresh < shown.length ? fresh - 1 : -1;
     this.gists.want(shown.map(({ entry }) => entry));
     const tall = shown.length + (under >= 0) + (rest !== null);
+    const today = dayOf(now);
     const usual = usualIn(
       this,
       "activity",
       rows.map(({ entry }) => projectIn(entry)),
     );
+    const beside = ({ entry, more }) => ({ room, place: inRepo(entry, true, usual), count: allSays([entry, ...more]) });
     const lines = () => [
       ...shown.flatMap((row, i) => {
         const { entry } = row,
           id = `activity-${row.key}`,
-          time = room >= TIMES_FROM && timeOf(shown[i]) !== timeOf(shown[i - 1]) ? timeOf(shown[i]) : null,
           has = {
-            says: this.entrySays(row, { room, time, usual }),
-            time,
+            ...beside(row),
             address: live.get(entry.by)?.address,
             app: appOf(this.log.apps, entry, live),
             last: i === shown.length - 1 || i === under,
           };
         return [
-          this.own(t, id, (t) => this.entry(t, row, { now, ...has }), {
-            look: this.lookOfRow(id, [row.kind, keyOf(entry), has]),
+          this.own(t, id, (t) => this.entry(t, row, has), {
+            look: this.lookOfRow(id, [today, row.kind, row.at, row.title, keyOf(entry), has]),
           }),
           ...(i === under ? [sinceLine(t, since().line, { now }).h(ROW).px(8)] : []),
         ];
@@ -1002,14 +1008,14 @@ export class Sections {
       ...(rest ? [this.moreRow(t, "activity", rest)] : []),
     ];
     const bars = () =>
-      shown.map((row, i) => {
-        const time = room >= TIMES_FROM && timeOf(shown[i]) !== timeOf(shown[i - 1]) ? timeOf(shown[i]) : null;
+      shown.map((row) => {
+        const time = activityTime(row.at, now);
         return {
-          name: drawnPx(this.entrySays(row, { room, time, usual }).title, TEXT),
-          end: time ? drawnPx(time, TEXT) : 0,
+          name: drawnPx(this.entrySays(row, beside(row), time).title, TEXT),
+          end: drawnPx(time, TEXT),
         };
       });
-    return { shown, tall, whole: rows.length + (line > 0), lines, bars };
+    return { shown, tall, whole: rows.length + Number(split), lines, bars };
   }
   activityBars(t, rows, real) {
     return this.activityWaits.bars("activity-wait", (come) =>
@@ -1027,9 +1033,25 @@ export class Sections {
     return rows;
   }
 
+  // The visible window already checks for a visit every quarter second. Once a minute, wake just the rows whose time changed.
+  refreshTimes(cx, now) {
+    const minute = Math.floor(now / 60_000);
+    if (this.minute !== minute && this.views) {
+      this.minute = minute;
+      this.dueTimes = [];
+      for (const own of this.views.views.values()) {
+        const was = this.times.get(own);
+        if (was && was.time !== activityTime(was.at, now)) this.dueTimes.push(own);
+      }
+    }
+    if (!this.dueTimes.length) return;
+    for (const own of this.dueTimes.splice(0, TIMES_TOGETHER)) drawRow(cx, own);
+  }
+
   // Notes that you're looking at Activity, here or on its page, and draws both once the line in it moves. `open` is whether
   // the sidebar is.
   lookAgain(cx, open, now = Date.now()) {
+    this.refreshTimes(cx, now);
     const { looked } = this;
     // Something new is looked at right away, or its button would say so for a moment under your eyes.
     const newest = newestOf(this.log.entries);
@@ -1508,12 +1530,19 @@ export class Sections {
   }
 
   // The words of one of Activity's rows with this much room, which its look goes by too.
-  entrySays({ entry, title, more }, { room, time, usual }) {
-    const place = inRepo(entry, true, usual);
-    // What its title has beside the rest of the line.
-    const count = allSays([entry, ...more]),
-      left = [place, count].filter(Boolean).reduce((left, says) => left - COUNT_GAP - textPx(says, TEXT), room),
-      wide = time ? left - GAP * (count ? 2 : 1) - textPx(time, TEXT) : left;
+  entrySays({ entry, title }, { room, place, count }, time) {
+    // A project and a count are in the card too. Keep them here while there's enough title to tell the rows apart.
+    let wide = room - GAP - Math.max(AGE_PX, figuresPx(time, TEXT));
+    if (count) {
+      const px = COUNT_GAP + figuresPx(count, TEXT) + GAP;
+      if (wide - px >= NAME_LEAST) wide -= px;
+      else count = "";
+    }
+    if (place) {
+      const px = COUNT_GAP + textPx(place, TEXT);
+      if (wide - px >= NAME_LEAST) wide -= px;
+      else place = "";
+    }
     return { place, count, title: title ? titleIn(entry, title, wide) : shortTitleOf(entry, wide) };
   }
   entryLine(t, id, { entry, kind }, { says: { place, count, title: short }, time, last }) {
@@ -1562,13 +1591,11 @@ export class Sections {
               el.child(line(figures(count, TEXT)).id(`${id}-more`).flex_none().text_color(lookOf(t).faint)),
             ),
         )
-        .when(Boolean(time), (el) =>
-          el.child(
-            line(figures(time, TEXT))
-              .when(Boolean(count), (one) => one.ml(GAP))
-              .flex_none()
-              .text_color(lookOf(t).faint),
-          ),
+        .child(
+          line(figures(time, TEXT))
+            .when(Boolean(count), (one) => one.ml(GAP))
+            .flex_none()
+            .text_color(lookOf(t).faint),
         )
     );
   }
@@ -1578,7 +1605,11 @@ export class Sections {
   entry(t, row, has) {
     const { entry, more } = row,
       id = `activity-${row.key}`,
-      { now, address, app } = has;
+      { address, app } = has,
+      now = Date.now(),
+      time = activityTime(row.at, now),
+      says = this.entrySays(row, has, time);
+    if (t.motion.own) this.times.set(t.motion.own, { at: row.at, time });
     // What's read while its card is up waits for the next one, since a card that grew would move what's under the pointer.
     const gist = this.cards.asOpened(id, "gist", this.gists.of(entry)),
       title = this.cards.asOpened(id, "title", row.title || this.gists.title(entry));
@@ -1590,7 +1621,7 @@ export class Sections {
         this.cards.card(
           id,
           t,
-          this.entryLine(t, id, row, has),
+          this.entryLine(t, id, row, { ...has, says, time }),
           ({ scrolls }) =>
             this.entryCard(t, entry, more, {
               now,
