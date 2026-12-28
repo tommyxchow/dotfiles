@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# push-watch [<branch> [deadline-seconds=1500]]
+# push-watch [--expect <full-commit-hash>] [<branch> [deadline-seconds=1500]]
 # Pushes HEAD to that branch on origin (the current branch by default), waits
 # for the GitHub Actions runs of that exact commit and then for the checks other
 # apps post on it, like a deploy, and prints each result. The last line is always
@@ -11,16 +11,33 @@
 #   NO CI       exit 0   pushed, and the commit has no workflow or check to wait for
 #   RED         exit 1   a run or check failed, was cancelled, or timed out. It's said as soon as one job has failed,
 #                        while the rest still run, so run this again for their results.
-#   NOT PUSHED  exit 2   origin doesn't have the commit
+#   NOT PUSHED  exit 2   this attempt didn't push. With --expect, a different
+#                        HEAD stops here without asking what origin already has.
 #   NO RESULT   exit 3   a run or check wasn't found, finished, or readable in time,
 #                        origin couldn't be asked whether it has the commit, or
 #                        no job ran, since GitHub had no machine free for any.
 # A job GitHub had no machine for, when others ran, is only named in the line.
 # 64 is a usage error and 69 means gh is missing, both before any push. A
 # commit origin already has is only watched, so running it again picks the
-# watch back up. It never forces: force a rebased branch by hand, then run this.
+# watch back up while HEAD still matches. It never forces: force a rebased
+# branch by hand, then run this.
 # The deadline starts once the push is done, since a pre-push hook can be slow.
-usage="usage: push-watch [<branch> [deadline-seconds=1500]]"
+
+# Read the whole block before starting even the first child. A short read at a
+# command boundary could otherwise leave a successful push with no CI verdict.
+{
+kept= verdict=
+trap '
+  status=$?
+  [ -z "$kept" ] || rm -rf "${kept:?}"
+  if [ "$status" = 0 ] && [ -z "$verdict" ]; then
+    echo "NO RESULT: push-watch stopped before it could report a verdict." >&2
+    exit 3
+  fi
+' EXIT
+finish() { echo "$2" || exit 3; verdict=1; exit "$1"; }
+
+usage="usage: push-watch [--expect <full-commit-hash>] [<branch> [deadline-seconds=1500]]"
 began=$(date +%s)
 poll=10     # seconds between looks
 appear=120  # how long GitHub gets to create a run
@@ -33,12 +50,21 @@ told=20     # how long the activity log gets
 [ -t 0 ] || export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
 export GIT_HTTP_LOW_SPEED_LIMIT=1 GIT_HTTP_LOW_SPEED_TIME=60
 
-# The first argument is always the branch, since 123 is a valid branch name and
+# A failed checkout leaves HEAD pointing at the wrong work. Only a literal
+# commit ID recorded beforehand can catch that, never a moving name like HEAD.
+expected=
+if [ "$1" = --expect ]; then
+  [[ $2 =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || { echo "$usage" >&2; exit 64; }
+  expected=$2
+  shift 2
+fi
+
+# The first positional argument is the branch, since 123 is a valid branch name and
 # read as a deadline it would push the current branch instead.
 branch= deadline=
 for arg in "$@"; do
   case "$arg" in
-    -h | --help) echo "$usage"; exit 0 ;;
+    -h | --help) finish 0 "$usage" ;;
     '' | -* | refs/* | *:*) echo "$usage" >&2; exit 64 ;;
   esac
   if [ -z "$branch" ]; then
@@ -53,13 +79,15 @@ done
 deadline=$((10#${deadline:-1500}))
 
 sha=$(git rev-parse --verify -q 'HEAD^{commit}') || { echo "push-watch: no commit to push here" >&2; exit 64; }
+if [ -n "$expected" ] && [ "$sha" != "$expected" ]; then
+  echo "NOT PUSHED: expected $expected but HEAD is $sha. Nothing was pushed this time, and origin wasn't asked." >&2
+  exit 2
+fi
 short=${sha:0:7}
 current=$(git symbolic-ref -q HEAD)
 current=${current#refs/heads/}  # --short says heads/v2 when a tag is named v2 too
 branch=${branch:-$current}
 [ -n "$branch" ] || { echo "push-watch: HEAD is detached, so name the branch. $usage" >&2; exit 64; }
-
-finish() { echo "$2"; exit "$1"; }
 
 # note <passed|failed>: tells the activity log, when this machine has it. The
 # log keeps only pushes to a main branch, and never changes the verdict.
@@ -374,8 +402,8 @@ errors_of() {
 
 # `finished` means the last look that worked saw every run done, and `looked`
 # that one did work. At the deadline its answer stands, even if a later look failed.
-SECONDS=0 errors=0 runs= before= finished= looked= stuck= unmet= kept=
-[ -z "$has_ci" ] || { kept=$(mktemp -d) && trap 'rm -rf "${kept:?}"' EXIT; } || finish 3 "NO RESULT: $short is on origin/$branch, but there's no room for a temp folder to watch its CI from."
+SECONDS=0 errors=0 runs= before= finished= looked= stuck= unmet=
+[ -z "$has_ci" ] || kept=$(mktemp -d) || finish 3 "NO RESULT: $short is on origin/$branch, but there's no room for a temp folder to watch its CI from."
 while [ -n "$has_ci" ]; do
   if list_runs; then
     errors=0 runs=$answer finished= looked=1 unmet=
@@ -557,3 +585,4 @@ after=
 # A line when this repo's CI got slower than usual, which it says only with no HQ running to hear it.
 ! command -v slow-steps >/dev/null || limited "$told" slow-steps ci "$repo" 2>/dev/null
 finish 0 "GREEN: $ci${good:+, and ${good#, } passed}$(aside)$urls${after:+ - not waited for: $after}"
+}

@@ -3,6 +3,34 @@
 # push-watch.fixture.sh has the rest of its parts and what they share.
 . "$(dirname "$0")/push-watch.fixture.sh" || exit 1
 
+# A checkout failed and left five unfinished commits on top of the intended
+# one. With no origin, even looking for the remote before checking HEAD fails.
+git init -q --template= intended
+cd intended || exit 1
+git commit -q --allow-empty -m ready
+ready=$(git rev-parse HEAD)
+for i in 1 2 3 4 5; do git commit -q --allow-empty -m "unfinished $i"; done
+actual=$(git rev-parse HEAD)
+expect 2 "NOT PUSHED: expected $ready but HEAD is $actual. Nothing was pushed this time, and origin wasn't asked." "a failed checkout can't send unfinished work" --expect "$ready" main 480
+expect 2 "NOT PUSHED: this repo has no origin remote." "a matching commit reaches the remote check" --expect "$actual" main 480
+for invalid in "" HEAD "${actual:0:7}"; do
+  expect 64 'usage: *' "the intended commit must be a full hash" --expect "$invalid"
+done
+expect 64 'usage: *' "a missing commit never means HEAD" --expect
+
+# A short read at a command boundary used to run the prefix and exit 0.
+sed '/^short=/,$d' "$cmd" >"$tmp/cut"
+chmod +x "$tmp/cut"
+if "$tmp/cut" --help >"$tmp/said" 2>/dev/null || [ -s "$tmp/said" ]; then
+  echo "FAIL  a cut watcher ran its prefix or reported success"
+  failed=1
+fi
+# Even with a complete file, a clean exit halfway through isn't a verdict.
+sed 's/^short=.*/exit 0/' "$cmd" >"$tmp/stopped"
+chmod +x "$tmp/stopped"
+cmd="$tmp/stopped" expect 3 'NO RESULT: *' "a silent stop cannot mean success"
+cd "$tmp" || exit 1
+
 # Pushes that don't land, or can't be confirmed.
 fresh
 printf '#!/bin/sh\necho "leak found" >&2\nexit 1\n' >.git/hooks/pre-push; chmod +x .git/hooks/pre-push

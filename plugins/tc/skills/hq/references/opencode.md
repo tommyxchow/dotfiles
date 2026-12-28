@@ -32,7 +32,7 @@ OpenCode runs none of Claude Code's hooks, and its reminders are set another way
 
 Run `start-worker.sh --reserve-opencode` just before sending the first message. Exit 3 means wait and retry. A pass reserves 20 seconds since Claude Code never lists this worker. Post with `opencode api session.prompt --param sessionID=<id> -d "$(jq -n --arg t "$msg" '{text: $t}')"`, since `--prompt` only fills the input box, then open it with `hc run --bg --outlive-parent --no-notify --name <name> --cwd <worktree> --label "tc.goal=<goal>" --label "tc.plan=~/docs/<name>/plan.md" opencode -s <session id>`. Check that turn is running with `hc wait <t> --timeout 20` and `hc read <t> --lines 20`.
 
-In an OpenCode worker's brief, in place of the background CI watch in step 5 of `dispatch.md`, say to watch the run in the foreground, inside the same turn as the push, with `push-watch <branch> 480` and the shell tool's timeout at 600000, and to run it again each time it says CI hadn't finished. OpenCode moves a foreground command to the background after ten minutes at most, so one longer watch could let the turn end first. OpenCode reads idle as soon as a turn ends, so `finished-workers.sh` would end a worker whose run is still going in the background.
+In an OpenCode worker's brief, replace the background CI watch in step 5 of `dispatch.md` with `push-watch --expect <full-commit-hash> <branch> 480` in the foreground, using the checked commit and a shell timeout of 600000. Repeat with the same hash each time it says CI hadn't finished. OpenCode backgrounds commands after ten minutes at most. If the turn ends first, `finished-workers.sh` sees an idle worker and ends it while the watch is still running.
 
 ## Giving Astra a job
 
