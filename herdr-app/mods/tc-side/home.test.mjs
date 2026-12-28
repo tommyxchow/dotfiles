@@ -928,6 +928,10 @@ test("Not now puts it under what you set aside, where it doesn't count, and it c
   says(1);
   assert.equal(side.inbox.forHome().requests.length, 0);
   assert.match(text(at("set-aside")), /Set aside1/);
+  host.state.sidebarWidth = 48;
+  click("answer-clear");
+  assert.ok(at("set-aside"), "the folded Inbox still opens what you set aside");
+  host.state.sidebarWidth = 480;
   click("set-aside");
   assert.match(fresh(1), /Bring back/);
   click("request-1-back");
@@ -3783,6 +3787,16 @@ test("a pick being worked on has one ring, and it holds still in its row while t
     assert.deepEqual(inbox.spins, []);
     inbox.scroll.y = 0;
   }
+});
+
+test("folding with just one pick left keeps it reachable with exactly one ring", async () => {
+  const { at, click, look } = await sidebarOf([decided()], { workers: [NAV()] });
+  assert.deepEqual(look(), ["pick #41"]);
+  host.state.sidebarWidth = 48;
+  click("answer-clear");
+  const pick = at("pick-#41");
+  assert.ok(pick, "the check opens the pick even with no questions, Decided or Reads");
+  assert.equal(findAll(pick, (el) => el.arg === "mods/tc-side/ring.svg").length, 1);
 });
 
 test("the line of several has no ring, and each pick under it has its own", async () => {

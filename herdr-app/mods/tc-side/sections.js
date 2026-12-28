@@ -441,7 +441,7 @@ export class Sections {
     this.motion = t.motion;
     this.width = width;
     const top = (count) => this.heading(t, id, count, null, null).mb(HEADING_BOTTOM);
-    if (id === "activity") return { top: top(0), rows: this.dayLines(t, width).lines() };
+    if (id === "activity") return { top: top(0), rows: this.inActivity(t, width, true) };
     const rows = this.saying(id).rows ?? [],
       { shown, more } = this.cut(id, rows),
       fits = roomFor(rows, width),
@@ -935,12 +935,19 @@ export class Sections {
 
   // Today, a row for each piece of work, as the Activity page has it, so one that did ten things is one row that says so. The newest few show,
   // and the rest are a press away. Before today has anything, the last few from before it.
-  inActivity(t, width) {
+  inActivity(t, width, inCard = false) {
+    // The card has its own fixed heading and scroll. Only the open list measures the section.
+    const section = (rows, count, draw) =>
+      inCard
+        ? draw()
+        : this.section(t, "activity", count === null || this.hasActivity(), count, () => {
+            this.listDay(rows);
+            return draw();
+          });
     if (this.activityWaits.look(this.isReading(), t.motion.cx).waiting) {
       const rows = this.keptRows();
       if (!rows) return [];
-      return this.section(t, "activity", true, null, () => {
-        this.listDay(rows);
+      return section(rows, null, () => {
         return [
           this.activityWaits
             .box(
@@ -957,9 +964,8 @@ export class Sections {
       });
     }
     const { shown, tall, whole, lines, bars } = this.dayLines(t, width);
-    if (tall !== this.activityTall) localStorage.setItem(ROWS_KEPT, String((this.activityTall = tall)));
-    return this.section(t, "activity", this.hasActivity(), 0, () => {
-      this.listDay(whole);
+    if (!inCard && tall !== this.activityTall) localStorage.setItem(ROWS_KEPT, String((this.activityTall = tall)));
+    return section(whole, 0, () => {
       return !this.activityWaits.wait
         ? lines()
         : [

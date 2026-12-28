@@ -1838,6 +1838,7 @@ export class Inbox {
     if (this.narrow === !narrow) {
       this.on.clear();
       this.split.still.here.clear();
+      if (narrow) this.spins = []; // The view over the open list can't draw a ring over the card.
     } // Herdr never says the pointer left what a fold took away.
     this.narrow = narrow;
     this.motion = motionOf(t);
@@ -2164,18 +2165,38 @@ export class Inbox {
     ];
   }
 
+  // With a project selected, quiet rows outside it have no "elsewhere" line. Leave the check free to unfold.
+  listedHere(answers) {
+    if (!listed(answers)) return false;
+    const project = projectShown();
+    if (!project || answers.older || answers.comments.length) return true;
+    const belongs = (item) => isHere(this.projectOf(item), project);
+    return (
+      [...answers.live, ...answers.aside].some((ask) => belongs({ ask })) ||
+      answers.shown.some(({ asks }) => asks.some((ask) => belongs({ ask }))) ||
+      [...answers.away, ...answers.settled, ...answers.checked].some((request) => belongs({ request }))
+    );
+  }
+
   // The folded sidebar's: how many wait on you, as its heading and Home count them, or the heading's dot when only an answer that
   // was never sent is left. Pointing at it opens them beside it, and a press does with the keyboard in there, to stay. Once nothing waits
-  // it's a check, which opens what you decided lately and what's worth a read, or with none of that unfolds the sidebar.
+  // the same heading tells whether it's clear. Even with no count the list can have rows.
   rail(t, cx) {
+    this.sessions = this.agents(); // The first draw can need a row's project before the list has ever opened.
     const answers = this.answers(),
       names = this.waitingIn(answers, (name) => `${name} needs you`),
       many = answers.open + answers.requests.length;
     this.reads.look(t, answers);
     const { card, peeks } = this,
-      clear = this.quiet(answers)?.kind === "clear",
-      isMade = here([...answers.live], (ask) => this.projectOf({ ask })).length > 0,
-      lately = isMade || this.decided(answers).length > 0 || this.reads.docs.length > 0,
+      quiet = this.quiet(answers),
+      clear = quiet?.kind === "clear",
+      // The count leaves out quiet rows like Set aside, picks and older docs. They still open the same list.
+      hasRows =
+        names.length > 0 ||
+        this.listedHere(answers) ||
+        this.reads.docs.length > 0 ||
+        (this.picks.shown.length > 0 && this.pickRows(answers.shown).length > 0) ||
+        this.decided(answers).length > 0,
       count = many
         ? div()
             .text_size(typeSize.body)
@@ -2202,7 +2223,7 @@ export class Inbox {
       card.open &&
       !names.length &&
       !answers.settled.length && // With its Undo.
-      !((card.look || card.folds) && lately) &&
+      !((card.look || card.folds) && rows.length) &&
       !this.leaves.length &&
       !this.split.still.of("inbox")?.length
     )
@@ -2213,32 +2234,31 @@ export class Inbox {
       motionOf(t)?.forget(CARD_LIST);
       this.split.still.drew("inbox", null);
     }
-    const cell = names.length
-      ? railCell(t, "answer-count", "", count, card.open && grown(t))
-          .accessibility_label(`${TITLE}: ${firstFew(names)}`)
-          .when(!card.open, (el) => el.bg(`${t.needs}2e`))
-      : answers.late.length && !card.open
-        ? railCell(
-            t,
-            "answer-late",
-            answers.late.map((one) => this.lateSays(called(one.group.to.name, one.group.to.address), one)).join(" "),
-            svg(CLOCK).size(GLYPH).text_color(t.muted),
-          ).when(!lately, (el) => el.on_click(() => goTo(answers.late[0].group.to.address)))
-        : clear || card.open
-          ? railCell(
-              t,
-              "answer-clear",
-              card.open || lately ? "" : "Inbox: nothing needs you",
-              svg(CHECK)
-                .size(GLYPH)
-                .text_color(clear ? t.finished : t.muted),
-              card.open && grown(t),
-            )
-              .when(card.open || lately, (el) => el.accessibility_label("Inbox: nothing needs you"))
-              .when(!card.open && !lately, (el) => el.on_click(() => unfold()))
-          : null;
-    // Null with nothing to say, like while it's all still being read, and then its group isn't there.
-    if (!cell || !(names.length || lately || card.open)) return cell;
+    let cell;
+    if (names.length) {
+      cell = railCell(t, "answer-count", "", count, card.open && grown(t))
+        .accessibility_label(`${TITLE}: ${firstFew(names)}`)
+        .when(!card.open, (el) => el.bg(`${t.needs}2e`));
+    } else if (answers.late.length && !card.open) {
+      const says = answers.late
+        .map((one) => this.lateSays(called(one.group.to.name, one.group.to.address), one))
+        .join(" ");
+      cell = railCell(t, "answer-late", says, svg(CLOCK).size(GLYPH).text_color(t.muted));
+      if (!hasRows) return cell.on_click(() => goTo(answers.late[0].group.to.address));
+    } else {
+      if (!quiet && !hasRows && !card.open) return null; // Still being read.
+      const label = clear ? "Inbox: nothing needs you" : (quiet?.says ?? TITLE),
+        mark = clear ? CHECK : quiet ? "mods/tc-side/triangle-alert.svg" : SECTION_ICONS.inbox,
+        color = clear ? t.finished : quiet ? t.wrong : t.muted;
+      cell = railCell(
+        t,
+        clear ? "answer-clear" : "rail-inbox",
+        card.open || hasRows ? "" : label,
+        svg(mark).size(GLYPH).text_color(color),
+        card.open && grown(t),
+      ).accessibility_label(label);
+      if (!card.open && !hasRows) return cell.on_click(() => unfold());
+    }
     if (!card.open || card.peek)
       return peeks.list(
         PEEK,
@@ -2989,7 +3009,6 @@ export class Inbox {
       ...answers.requests.map((request) => ({ key: requestKey(request), request })),
       ...answers.docs.map((doc) => ({ key: `doc ${doc.path}`, path: doc.path, doc })),
     ];
-    if (this.narrow) this.sessions = this.agents(); // Folded, the list that keeps them isn't drawn, and nor is what's in it.
     this.confetti.look({
       items,
       isDealtWith: (item) => this.isSettled(item),

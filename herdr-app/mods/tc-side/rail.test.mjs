@@ -1,7 +1,19 @@
 // The folded sidebar's cells for the sections under its agents (rail.js, `cells` in sections.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, findAll, focus_handle, host, kids, loadMod, nested, style, text, theme } from "../../test/fake-host.mjs";
+import {
+  find,
+  findAll,
+  focus_handle,
+  host,
+  kids,
+  loadMod,
+  nested,
+  saidNow,
+  style,
+  text,
+  theme,
+} from "../../test/fake-host.mjs";
 import { div } from "../../test/fake-modules/gpui-kit.mjs";
 import "../../test/named-parts.mjs";
 
@@ -51,6 +63,65 @@ const icon = (node) => findAll(node, (n) => n.kind === "svg")[0],
   prs = { id: "prs", name: "PRs", says: "Not merged yet", rows: [work("a", "running"), work("b", "rereview")] },
   pushes = { id: "pushes", name: "Failed", rows: [work("c", "failed"), work("d", "failed")] },
   folder = { id: "folder", name: "Unpushed", rows: [work("e", "push")] };
+
+test("every sidebar section and work state has a folded form or a reason to leave it out", async () => {
+  const { GROUPS, WORK_STATES } = await loadMod("../shared/work-states.js");
+  const cells = ["cloud", "reviews", "prs", "pushes", "folder", "activity"],
+    counts = ["wrong", "working", "waiting", "done", "idle", "shipped"];
+  // Decided and Reads open in the Inbox. Spaces use letters, Agents use counts. Hills need the full width.
+  const sections = [...cells, "inbox", "decided", "reads", "spaces", "agents", "hills"];
+  assert.deepEqual(sections.sort(), Object.keys(SECTION_ICONS).sort());
+  // The Inbox counts blocked agents once. Up next has no session to count.
+  const states = new Set([...GROUPS, ...WORK_STATES.map(({ id }) => id)]);
+  assert.deepEqual(new Set([...counts, "blocked", "next"]), states);
+  const { side, at } = await strip([
+    { id: "cloud", name: "Cloud", rows: [] },
+    { id: "reviews", name: "Reviews", rows: [] },
+    prs,
+    pushes,
+    folder,
+  ]);
+  side.sections.log.entries = [{ id: "a", kind: "shipped", title: "Work", at: Date.now() }];
+  for (const id of cells) assert.equal(icon(at(`rail-${id}`)).arg, SECTION_ICONS[id], id);
+  for (const id of states) {
+    const rail = side.rail.render(theme(), { counts: { [id]: 2 } });
+    if (counts.includes(id)) assert.equal(text(find(rail, `count-${id}`)), "2", id);
+    else assert.equal(rail, null, id);
+  }
+});
+
+test("the dots on what changed still open their own reports with the sidebar folded", async () => {
+  const { at, cx, point } = await strip([prs]);
+  const parts = ["inbox", "spaces", "agents"];
+  host.state.shared["tc.changed"] = Object.fromEntries(
+    parts.map((part) => [part, { key: part, title: `New in ${part}`, entry: `report-${part}` }]),
+  );
+  point("prs");
+  at("changed-inbox").handlers.on_mouse_move({}, cx);
+  assert.equal(Boolean(at("rail-prs-beside")), false, "no list stays over the report");
+  for (const part of parts) {
+    const dot = at(`changed-${part}`);
+    assert.equal(dot?.tip, `New in ${part}`);
+    assert.equal(icon(dot).arg, SECTION_ICONS[part]);
+    dot.handlers.on_click({}, cx);
+    assert.equal(saidNow["tc.docs.open"].activity.id, `report-${part}`);
+    assert.equal(host.state.shared["tc.changed.seen"].at(-1), part);
+    assert.equal(at(`changed-${part}`), null);
+  }
+});
+
+test("the folded Activity list keeps its loading rows until the log arrives", async () => {
+  const { point } = await strip([], { storage: { "activity.rows": "3" } });
+  assert.ok(find(point("activity"), "activity-room"));
+});
+
+test("even with every PR hidden the empty space still opens the restore menu", async () => {
+  const { at, cx } = await strip([]);
+  host.state.shared["tc.repos.hidden"] = ["shop"];
+  const area = at("sheet-agents-part");
+  area.handlers["on_mouse_down right"]({ position: { x: 20, y: 300 } }, cx);
+  assert.equal(host.ran.at(-1)?.[1]?.props?.tab, "hidden");
+});
 
 test("each section has a cell with its heading's own icon, and a number only where it's worth a glance", async () => {
   const { at } = await strip([prs, pushes, folder]),

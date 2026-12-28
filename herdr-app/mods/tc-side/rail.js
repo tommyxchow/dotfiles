@@ -8,6 +8,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { besideCard, CardRows, CARD_PAD, HEADING_BOTTOM, cardAs } from "./parts.js";
 import { SECTION_ICONS } from "./section-icons.js";
 import { listRoom } from "./sidebar.js";
+import { changedDot } from "./shared/changed.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { BETWEEN, CELL, GLYPH, GROUP, stacked } from "./shared/folded.js";
@@ -42,10 +43,15 @@ export class Rail {
     const idle = counts.idle ?? 0,
       rows = COUNTED.map((state) => [state, counts[state]]).filter(([, count]) => count);
     const agents = Boolean(rows.length || idle || face);
+    // A dot needs a target of its own: its heading might be only a number, or absent altogether.
+    const changes = ["inbox", "spaces", "agents"].flatMap((part) => {
+      const dot = changedDot(theme, part);
+      return dot ? [{ part, dot }] : [];
+    });
     const crew = Math.max(rows.length, agents ? 1 : 0) + (holding ? 1 : 0),
-      many = crew + cells.length;
+      many = crew + cells.length + changes.length;
     // The agents' counts are one thing to the pointer, and each section one of its own, so they're two groups.
-    const apart = crew && cells.length ? GROUP : 0;
+    const apart = crew && (cells.length || changes.length) ? GROUP : 0;
     this.tall = many && stacked(many) + apart;
     const room = roomFor(this.tall, Math.min(this.tall, many * (CLOSE + BETWEEN) + apart));
     if (!many) return null;
@@ -154,6 +160,20 @@ export class Rail {
               id,
             );
           }),
+          ...changes.map(({ part, dot }) =>
+            dot
+              .mx(0)
+              .w(RAIL_W)
+              .h(cell)
+              .flex_row_reverse()
+              .gap(5)
+              .rounded(lookOf(t).corner)
+              .map(lights(t, `changed-${part}`))
+              .on_mouse_move((_e, cx) => {
+                for (const list of this.split.strip) list.hide(cx);
+              })
+              .child(svg(SECTION_ICONS[part]).size(ICON).text_color(t.muted)),
+          ),
         ])
     );
   }
