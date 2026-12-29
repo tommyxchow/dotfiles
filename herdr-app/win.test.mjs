@@ -315,6 +315,10 @@ test("a window on made-up data that has to move from the Linux to Windows stays 
   const there = { linux: true, demo: true },
     here = { demo: true },
     real = { demo: false };
+  const crowded = { demo: "heavy" };
+  assert.deepEqual(goesOn(here, "heavy", true), { kept: null, demo: "heavy" });
+  assert.deepEqual(goesOn(crowded, false, true), { kept: crowded, demo: "heavy" });
+  assert.deepEqual(goesOn(crowded, true, true), { kept: null, demo: true });
   assert.deepEqual(goesOn(there, false, true), { kept: there, demo: true });
   assert.deepEqual(
     goesOn(there, false, false),

@@ -65,6 +65,7 @@ import { changedFiles, changedPages, changedPanels } from "./changed-panels.mjs"
 import { pointerFor } from "./pointer.mjs";
 import { DEFAULT_SIDEBAR_WIDTH } from "./shared/folded.js";
 import { KINDS, coreOf, start, written } from "./stand-ins.mjs";
+import { addStatements } from "./photos-day.mjs";
 import { lending, take, tellCrash } from "./windows.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -189,7 +190,7 @@ function picture(width, height, at) {
 
 // The docs named here are the ones the steps open. Real docs are about 5 KB in the middle, 20 at the ninetieth percent, and 250 at most.
 const HEAVY = { "heavy-a": 24, "heavy-b": 24, "huge-a": 90 };
-export function build(home, times, { asks: some = true } = {}) {
+export function build(home, times, { asks: some = true, heavy = false } = {}) {
   const pictures = Array.from({ length: 6 }, (_, i) => picture(1600, 900, i)),
     now = Date.now();
   const put = (name, text, at) => {
@@ -235,6 +236,7 @@ export function build(home, times, { asks: some = true } = {}) {
     });
   mkdirSync(hq, { recursive: true });
   writeFileSync(join(hq, "board.md"), `## Needs you\n${asks.join("\n")}\n\n## Workers\n`);
+  if (heavy) addStatements(home, picture);
   // The activity log: an ask every ten minutes back from now, said again three times as it goes on, two pushes for each with all their
   // commits, what its session said last, and what you decided. Each file has the oldest first, as a real one does.
   const log = join(home, ACTIVITY_DIR),
@@ -613,6 +615,7 @@ export async function measure({
   code = here,
   keep = false,
   busy = false,
+  extra = [],
   updates = 0,
   first = {},
   before = () => null,
@@ -796,7 +799,7 @@ export async function measure({
     await tryIt("up", dir);
     await tryIt("wait", dir, "90"); // A full PC took over the usual 30 seconds.
     // Straight to the window's own core, since try.sh looks at which core answers around each, and that takes seconds.
-    await start(coreOf(dir), home, crowd(REAL.spaces * times * REAL.agents, busy), {
+    await start(coreOf(dir), home, [...crowd(REAL.spaces * times * REAL.agents, busy), ...extra], {
       place: (i) => ({
         "herdr.space": `stress-${i % (REAL.spaces * times)}`,
         "herdr.tab": `stress-${i % (REAL.spaces * times)}-${i}`,

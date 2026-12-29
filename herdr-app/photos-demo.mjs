@@ -6,7 +6,7 @@
 // for tc-side's reviews.mjs, cloud.mjs, badge.mjs or failure.mjs, whose answer is made up, so your own pull requests are never asked for or in a photo. The sessions in it
 // are stand-ins.mjs.
 
-import { DAY_SCENES, shopDay } from "./photos-day.mjs";
+import { DAY_SCENES, addStatements, shopDay } from "./photos-day.mjs";
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
@@ -753,11 +753,7 @@ function addHeavy(home) {
           : [],
     })),
   );
-  for (let i = 1; i <= 90; i++)
-    put(
-      `Developer/shop/src/${i % 3 ? "components/invoices/customer-email-address-verification" : "lib"}/step-${i}.js`,
-      `export const link${i} = "${i % 7 ? i : link + link}";\n`.repeat(i % 9 ? 3 : 400),
-    );
+  addStatements(home, swatch);
 }
 
 // Your requests as they are after a few busy days, about 90 in every place one can stand, with 40 not started.

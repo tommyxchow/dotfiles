@@ -1,9 +1,50 @@
 // A made-up day of the made-up shop, as the activity log and GitHub have one, for the photos and tests of Today. It goes through what the page's own program
 // does with a real one (shared/day-told.js), so a photo shows what a day would really look like. Nothing in it is anyone's.
 
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { BRANCH, FILE, LINK, NAMES, REPO, boardQuestion, pictures, statements } from "./parts/tc-parts/worst-day.js";
 import { asksOf, entriesOf, linesIn } from "./shared/activity.js";
 import { builtIn, dayTold } from "./shared/day-told.js";
 import { storiesWith } from "./shared/stories.js";
+
+// Both the photographer and presses have a shop and an HQ board. Use their own PNG makers.
+export function addStatements(home, picture) {
+  const folder = join(home, "docs/statements"),
+    shop = join(home, "Developer/shop"),
+    repo = join(home, "Developer", REPO),
+    board = join(home, ".local/state/hq/board.md");
+  mkdirSync(folder, { recursive: true });
+  mkdirSync(repo, { recursive: true });
+  writeFileSync(join(folder, "plan.md"), statements());
+  const images = new Map();
+  for (const { file, size } of pictures) {
+    if (!size) continue;
+    const key = size.join("x");
+    if (!images.has(key)) images.set(key, picture(...size, images.size));
+    writeFileSync(join(folder, file), images.get(key));
+  }
+  writeFileSync(board, readFileSync(board, "utf8").replace("## Needs you", `## Needs you\n\n${boardQuestion}`));
+  for (const ext of ["js", "test.js"]) writeFileSync(join(shop, `${FILE}.${ext}`), `// ${FILE}\n`);
+  // Ten times the 34 changed files in stress.mjs's day.
+  const tree = ["lib", "components/invoices/customer-email-address-verification"].map((path) =>
+    join(shop, "src", path),
+  );
+  for (const path of tree) mkdirSync(path, { recursive: true });
+  for (let i = 1; i <= 340; i++)
+    writeFileSync(
+      join(tree[i % 3 ? 1 : 0], `step-${i}.js`),
+      `export const link${i} = "${i % 7 ? i : LINK + LINK}";\n`.repeat(i % 9 ? 3 : 400),
+    );
+  execFileSync("git", ["init", "-q", "-b", BRANCH], { cwd: repo });
+  for (const [i, days] of [365, -1].entries()) {
+    const at = new Date(Date.now() - days * 86_400_000);
+    const file = join(folder, `balance-${i}.md`);
+    writeFileSync(file, `# ${NAMES[i]}\n\nOpening balance.\n`);
+    utimesSync(file, at, at);
+  }
+}
 
 const PICTURED = ["parcel", "help", "invoices", "menu"];
 // [part of the shop, what came of it, its picture or a kind of its own]. The first of a part are its biggest.

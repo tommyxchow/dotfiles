@@ -42,7 +42,8 @@
 //                          seen: "hold 3" "do tc-docs.page=home" "shot loading.png after 1" "still" "shot loaded.png". `hold 0` ends it
 //   close                  gives it back
 //
-// `--demo` before the steps has it on the made-up docs, repos and sessions photos.sh uses, until it's given back. On a Windows PC that window
+// `--demo` before the steps has it on the made-up docs, repos and sessions photos.sh uses, until it's given back.
+// `--heavy` instead opens photos.sh's crowded day, including ~/docs/statements/plan.md. On a Windows PC that window
 // can be one in its Linux (in-linux.mjs), where it looks the same and more fit at once. TRY_LINUX=0 before the command keeps it on Windows.
 // It takes TRY_FOLDER, TRY_SIZE and TRY_GITHUB as try.sh does. TRY_SHOW=1 makes its window visible.
 // On a Linux computer with no screen, like a cloud session's, put `herdr-app/cloud.sh` before it.
@@ -341,7 +342,7 @@ export function putIn(mods, home, root = here) {
 // Whether a call goes on in the session's window `mine`, and whether it's on made-up data. One in the Linux always is, so a call that has to
 // move from there to Windows is too.
 export function goesOn(mine, asksDemo, fitsThere) {
-  const demo = asksDemo || Boolean(mine?.demo);
+  const demo = asksDemo || mine?.demo || false;
   return { kept: mine && mine.demo === demo && (!mine.linux || fitsThere) ? mine : null, demo };
 }
 
@@ -352,8 +353,8 @@ async function main(args) {
     console.error('usage: node herdr-app/win.mjs --real "shot file.png tc-side"');
     return 2;
   }
-  const demoFlag = args.includes("--demo"),
-    texts = args.filter((arg) => arg !== "--demo"),
+  const demoFlag = args.includes("--heavy") ? "heavy" : args.includes("--demo"),
+    texts = args.filter((arg) => arg !== "--demo" && arg !== "--heavy"),
     steps = texts.map((text) => stepOf(text)),
     wrong = steps.flatMap(({ error, name, after }, i) =>
       name === "shot" && after !== undefined && !steps.slice(0, i).some((one) => PRESSES.has(one.name))
@@ -363,7 +364,7 @@ async function main(args) {
   if (!demoFlag && steps.some(({ name }) => name === "first")) wrong.push("first needs --demo");
   if (!steps.length || wrong.length) {
     console.error(
-      `win.mjs: ${wrong.join("\n") || "it needs at least one step"}\nusage: node herdr-app/win.mjs [--demo] <step>..., where the steps are at the top of that file`,
+      `win.mjs: ${wrong.join("\n") || "it needs at least one step"}\nusage: node herdr-app/win.mjs [--demo|--heavy] <step>..., where the steps are at the top of that file`,
     );
     return 2;
   }
@@ -398,7 +399,7 @@ async function main(args) {
       mkdirSync(at, { recursive: true });
       if (!kept)
         console.log("This window is in the Linux on this PC. TRY_LINUX=0 before the command opens one on Windows.");
-      return await driveInLinux({ turn: got.turn, texts, steps, fresh: !kept });
+      return await driveInLinux({ turn: got.turn, texts, steps, fresh: !kept, demo });
     } catch (error) {
       if (!(error instanceof NotThere)) throw error;
       off = error.fallback;
@@ -409,7 +410,7 @@ async function main(args) {
     }
     console.error(`win.mjs: ${off}`);
     process.env.TRY_LINUX = "0";
-    return main(["--demo", ...texts]);
+    return main([demo === "heavy" ? "--heavy" : "--demo", ...texts]);
   }
   try {
     // One nobody looked after, as when the PC slept, can still be there.
@@ -429,6 +430,7 @@ async function main(args) {
 
 async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
   const app = process.env.HERDR_APP || "herdr-app",
+    set = demo === "heavy" ? "heavy" : "after",
     env = {
       ...process.env,
       TRY_SHOW: process.env.TRY_SHOW || "away",
@@ -627,7 +629,10 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
       open = up(),
       stale = saved > loaded.at || mods.length > loaded.mods.length || loaded.failed.length > 0;
     if (open && !stale) return;
-    if (demo && !existsSync(made)) node(join(here, "photos-demo.mjs"), made);
+    if (demo && !existsSync(made)) {
+      node(join(here, "photos-demo.mjs"), made);
+      if (demo === "heavy") node(join(here, "photos-demo.mjs"), "heavy", made);
+    }
     const before = open && (last ?? shoot());
     mkdirSync(at, { recursive: true });
     // Panels that are in the window from here already need only what was saved since, and try.sh looks at a hundred files for it, which
@@ -644,6 +649,7 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
       if (first) {
         const hold = first.reader === "none" ? "0" : first.reader === "all" ? "3" : `3:${first.reader}`;
         env.TRY_FIRST = JSON.stringify({ theme: first.theme, folded: first.folded, hold, yesterday: !env.TRY_FRESH });
+        env.TRY_FIRST_SET = set;
         env.TRY_LATE_SESSIONS = first.reader === "sessions" ? "1" : "";
         mkdirSync(first.folder, { recursive: true });
       }
@@ -675,7 +681,7 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
         }
         // The session list itself is synchronous. Let a window without sessions meet them after the hold.
         if (env.TRY_LATE_SESSIONS) {
-          node(join(here, "stand-ins.mjs"), "start", at, made, "after");
+          node(join(here, "stand-ins.mjs"), "start", at, made, set);
           writeFileSync(join(first.folder, "sessions.png"), drawn(null).png);
         }
         const delayed = `${home}/try-safe/delayed`;
@@ -687,7 +693,7 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
       }
       await tryIt("wait", at, "60");
     }
-    if (demo && !open && !first) node(join(here, "stand-ins.mjs"), "start", at, made, "after");
+    if (demo && !open && !first) node(join(here, "stand-ins.mjs"), "start", at, made, set);
     writeFileSync(loadedFile, JSON.stringify({ at: saved, mods, failed: looked }));
     drawn(open ? before : null, { quietMs: QUIET_NEW });
     console.log(`${open ? "loaded" : "opened with"} ${mods.join(", ") || "the installed panels"}`);

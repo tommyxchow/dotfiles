@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ON, failedIn, howItWent, pressesFrom, saysOf, thrownIn } from "./presses.mjs";
+import { statements } from "./parts/tc-parts/worst-day.js";
+import { loadMod } from "./test/fake-host.mjs";
 
 test("a seed is the same presses each time, and another seed is others", () => {
   assert.deepEqual(pressesFrom(7, 200), pressesFrom(7, 200));
@@ -42,6 +44,18 @@ test("on long docs each of them is opened, with the list between two", () => {
     .map(saysOf);
   for (const name of ["huge-a", "heavy-a", "pair", "links"]) assert.ok(does.some((says) => says.includes(`/${name}/`)));
   assert.equal(does.filter((says) => says.endsWith("press=home")).length, 4);
+});
+
+test("the crowded day reaches the statements doc with a six-way choice", async () => {
+  const { parseDoc } = await loadMod("tc-docs/docs.js");
+  const { questionsIn } = await loadMod("tc-docs/questions.js");
+  const route = pressesFrom(1, 96, undefined, ON.heavy.pages).find((step) => step.do?.[0].includes("/statements/"));
+  assert.ok(route, "presses reach the statements doc");
+  const doc = parseDoc("statements/plan.md", statements(), 2026);
+  assert.deepEqual(
+    questionsIn(doc).map((q) => q.options.length),
+    [6],
+  );
 });
 
 test("a panel's error counts, and a slow draw on a busy computer doesn't", () => {

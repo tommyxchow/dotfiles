@@ -426,9 +426,9 @@ open_window() {
     printf 'export const core = "%s";\n' "$HC_SESSION" > "$home/mods/try-safe/core.js" || return 1
     # Film an existing set of sessions from the first frame, before the window has read any of them.
     if [ -n "${TRY_FIRST:-}" ]; then
-      node "$here/photos-demo.mjs" reviews after > "$home/mods/tc-side/reviews.mjs" || { end_core "$dir"; return 1; }
+      node "$here/photos-demo.mjs" reviews "${TRY_FIRST_SET:-after}" > "$home/mods/tc-side/reviews.mjs" || { end_core "$dir"; return 1; }
       if [ -z "${TRY_LATE_SESSIONS:-}" ]; then
-        node "$here/stand-ins.mjs" start "$dir" "$dir/demo" after || { end_core "$dir"; return 1; }
+        node "$here/stand-ins.mjs" start "$dir" "$dir/demo" "${TRY_FIRST_SET:-after}" || { end_core "$dir"; return 1; }
       fi
     fi
     if [ -z "${TRY_GITHUB:-}" ]; then

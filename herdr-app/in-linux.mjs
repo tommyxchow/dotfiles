@@ -169,7 +169,7 @@ export function closeThere(turn) {
 }
 
 // The steps of a win.mjs call, `texts` as they were written and `steps` as it read them.
-export async function drive({ turn, texts, steps, fresh }) {
+export async function drive({ turn, texts, steps, fresh, demo }) {
   const shots = new Map(),
     there = texts.map((text, i) => {
       if (steps[i].name !== "shot") return text;
@@ -183,7 +183,7 @@ export async function drive({ turn, texts, steps, fresh }) {
   const code = await runThere({
     turn,
     fresh,
-    command: ["node", "herdr-app/win.mjs", "--demo", ...there],
+    command: ["node", "herdr-app/win.mjs", demo === "heavy" ? "--heavy" : "--demo", ...there],
     tell: (line) => {
       const [inside, shot] = [...shots].find(([one]) => line.startsWith(`${one} (`)) ?? [];
       if (!shot) return console.log(line);

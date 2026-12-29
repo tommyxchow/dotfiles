@@ -14,6 +14,7 @@ import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } 
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ACTIVITY_DIR, dayFile, dayOf } from "./shared/activity.js";
+import { statementSessions } from "./parts/tc-parts/worst-day.js";
 
 const here = fileURLToPath(import.meta.url),
   resetsIn = (hours) => Math.round(Date.now() / 1000 + hours * 3600),
@@ -156,6 +157,7 @@ const PARTS = [
 ];
 // And a crowd. Herdr takes a name of 32 letters at most.
 const HEAVY = [
+  ...statementSessions,
   {
     name: "move-saved-cards-to-new-checkout",
     says: ["working", "blocked"],

@@ -4,6 +4,7 @@
 //   node herdr-app/presses.mjs                 a minute of it, by hand or for the retro
 //   node herdr-app/presses.mjs --push          the short one, which linux-tests.sh runs beside the tests before a push that changes a panel
 //   node herdr-app/presses.mjs --seed 1234     the same presses as a run that printed that seed
+//   node herdr-app/presses.mjs --on heavy      the mixed day from win.mjs --heavy
 //   node herdr-app/presses.mjs --on docs       the longest docs in place of a small one, `agents` three times as many of everything, or
 //                                              `empty` a computer with no doc, no request and nothing logged yet
 //   node herdr-app/presses.mjs --code <herdr-app folder>
@@ -20,6 +21,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { changedFiles, changedPanels } from "./changed-panels.mjs";
 import { NotThere, closeThere, isReady, runThere } from "./in-linux.mjs";
+import { statementSessions } from "./parts/tc-parts/worst-day.js";
 import { pointerFor } from "./pointer.mjs";
 import { random } from "./random.mjs";
 import { ACTIVITY_DIR } from "./shared/activity.js";
@@ -67,6 +69,7 @@ const PAGES = [
 // What else it can be on: other pages, more of everything, or what goes from the made-up home before the window opens.
 export const ON = {
   usual: {},
+  heavy: { pages: [["tc-docs.press=open=~/docs/statements/plan.md"], ...PAGES], extra: statementSessions },
   docs: {
     pages: ["huge-a", "heavy-a", "pair", "links"].flatMap((name) => [
       [`tc-docs.press=open=~/docs/${name}/plan.md`],
@@ -253,9 +256,10 @@ export async function run({ seed, on = "usual", limits: { presses, installs, lin
   return measure({
     times,
     name: "-presses",
+    extra: ON[on].extra,
     code,
     build: (home, times) => {
-      const had = build(home, times);
+      const had = build(home, times, { heavy: on === "heavy" });
       for (const name of without) rmSync(join(home, name), { recursive: true, force: true });
       return had;
     },
@@ -334,7 +338,7 @@ if (process.argv[1] && basename(process.argv[1]) === "presses.mjs") {
     began = Date.now();
   if (args.length > (short ? 1 : 0) || !Number.isInteger(seed) || !Object.hasOwn(ON, on)) {
     console.error(
-      "usage: node herdr-app/presses.mjs [--push] [--seed <number>] [--on docs|agents|empty] [--code <herdr-app folder>]",
+      "usage: node herdr-app/presses.mjs [--push] [--seed <number>] [--on heavy|docs|agents|empty] [--code <herdr-app folder>]",
     );
     process.exit(2);
   }
