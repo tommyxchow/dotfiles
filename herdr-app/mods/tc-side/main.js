@@ -454,7 +454,7 @@ export default class SheetSide extends View {
           );
           this.sight = sight;
           if (this.agents) {
-            if ((!this.wasRail || this.agentsUp) && leaveChanged(this.agents)) cx.notify();
+            if ((this.wasRail ? this.agentsUp : !this.folded()) && leaveChanged(this.agents)) cx.notify();
             this.sayCounts();
             fitRail();
             this.sections.work.ahead(cx);

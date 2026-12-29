@@ -79,6 +79,7 @@ const goOn = (ms) => {
 async function part(name, { files = {}, pushes = [], prs = [], workers = [], ...state } = {}) {
   goOn(-ahead);
   const every = [],
+    quarters = [],
     tasks = [],
     all = [hq, ...workers];
   const found = {
@@ -127,7 +128,13 @@ async function part(name, { files = {}, pushes = [], prs = [], workers = [], ...
   const cx = {
     new: (View, props) => nested(View, props, cx),
     focus_handle,
-    timer: { every: (_ms, fn) => every.push(fn), after() {} },
+    timer: {
+      every: (ms, fn) => {
+        if (ms === 250) quarters.push(fn);
+        return every.push(fn);
+      },
+      after() {},
+    },
     notify() {},
     stop_propagation() {},
     // The short ones only let the window draw between two steps. The rest it wakes from by itself, long after.
@@ -152,7 +159,7 @@ async function part(name, { files = {}, pushes = [], prs = [], workers = [], ...
   };
   await settle();
   await settle();
-  return { side, cx, tick };
+  return { side, cx, tick, quarter: () => quarters.forEach((fn) => fn(cx)) };
 }
 
 // A part's first reads of the activity log each draw it too, and they're of real files, so on a busy computer they come late.
@@ -2398,6 +2405,40 @@ test("whether you can go is told without a write, which draws every panel, and w
   );
 });
 
+for (const state of ["folded", "open", "stale"]) {
+  test(`at rest the ${state} Agents list doesn't keep asking to draw HQ's advice`, async (t) => {
+    const { LEAVE } = await loadMod("../shared/leave.js");
+    const { cx, side, quarter } = await part("agents", {
+      terminals: [{ ...hq, status: "done", turn: 4 }],
+    });
+    await until(() => side.sections.log.ready);
+    let now = Date.now(),
+      draws = 0;
+    t.mock.method(Date, "now", () => now);
+    const at = now / 1000 - (state === "stale" ? 400 : 0);
+    tellKept(LEAVE, { clear: true, fact: { hq: "hq", busy: {}, after: null, at } }, true);
+    side.render(cx);
+    assert.ok(side.agents.leaveDrawn);
+    quarter();
+    side.render(cx);
+    quarter();
+    if (state === "folded") {
+      side.fold(cx);
+      side.render(cx);
+      assert.ok(side.folded());
+      tellKept(LEAVE, { clear: false, stops: [{ name: "nav" }] }, true);
+    }
+    cx.notify = () => draws++;
+    for (let i = 0; i < 240; i++) {
+      now += 250;
+      const before = draws;
+      quarter();
+      if (draws !== before) side.render(cx);
+    }
+    assert.equal(draws, 0);
+  });
+}
+
 test("only HQ's autopilot file turns the advice on and off, and a new block replaces it", async () => {
   const { LEAVE, leaveOf, leaveWords } = await loadMod("../shared/leave.js");
   const now = Date.now(),
@@ -2410,6 +2451,7 @@ test("only HQ's autopilot file turns the advice on and off, and a new block repl
         sleeps: true,
         next: {
           at: now / 1000 - 60,
+          until: now / 1000 + 1740,
           address: "nav",
           what: "quick reactions in Docs",
           when: "in half an hour or so",

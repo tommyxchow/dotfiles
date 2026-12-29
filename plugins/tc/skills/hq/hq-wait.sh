@@ -370,6 +370,7 @@ say_can_go() {
   [ -d "${can_go%/*}" ] && listed=$(hc ls --json 2>/dev/null) && [ -n "$listed" ] || return 0
   # A partial write, or a note left by a different HQ, changes none of the wait facts.
   if [ -f "${can_go%/*}/next" ]; then IFS= read -r next 2>/dev/null <"${can_go%/*}/next" || next=""; fi
+  [ "${#next}" -le 512 ] || next=""
   printf '%s\n' "$listed" | jq -c --arg me "$HC_TERMINAL_ID" --arg next "$next" --arg ended "$1" --argjson at "$(date +%s)" --argjson sleeps "$(sleeps)" '
     .terminals as $all | ($next | rtrimstr("\r") | split("\t")) as $n |
     ($n[0] | tonumber? // 0) as $written |
@@ -379,9 +380,10 @@ say_can_go() {
         | select(.status == "working" or (.status == null and (.agent // "" | test("^(claude|opencode|codex)")) and (.turn // 0) == 0))
         | {(.address): (.turn // 0)}] | add // {}),
       sleeps: $sleeps} +
-    (if ($n | length) == 6 and $n[1] == $me and $written <= $at and $written >= $at - 3600 and
+    (if (($n | length) == 6 or ($n | length) == 7) and ($n[3:6] | join("") | length) <= 240 and
+        $n[1] == $me and $written <= $at and $written >= $at - 3600 and
         any($all[]; .address == $n[2] and .parent == $me and (.state // "live") == "live")
-      then {next: {at: $written, address: $n[2], what: $n[3], when: $n[4], why: $n[5]}}
+      then {next: {at: $written, address: $n[2], what: $n[3], when: $n[4], why: $n[5], until: ($n[6] | tonumber? // null)}}
       else {} end)' 2>/dev/null >"$can_go.$$"
   if [ -s "$can_go.$$" ]; then mv -f "$can_go.$$" "$can_go"; else rm -f "$can_go.$$"; fi
 }

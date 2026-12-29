@@ -11,7 +11,7 @@ import { div } from "gpui-kit";
 import { Popover, v_flex } from "gpui-base";
 import { window } from "herdr";
 import { solidButton } from "./buttons.js";
-import { chatAt, deliver, outlives } from "./deliver.js";
+import { chatAt, deliver, hasArrived, outlives } from "./deliver.js";
 import { duration, momentTip } from "./format.js";
 import { homeData, WORK } from "./home-data.js";
 import { lightsWords } from "./motion.js";
@@ -80,7 +80,7 @@ export function readFact(text) {
 // The note is optional. Even a fresh wait can carry an old note, and a worker can ship before it stops.
 function nextOf({ next, hq }, byAddress, marks, now) {
   if (!next) return null;
-  const { address, at, what, when, why } = next,
+  const { address, at, what, when, why, until } = next,
     written = at * 1000;
   if (
     byAddress.get(address)?.parent !== hq ||
@@ -88,7 +88,10 @@ function nextOf({ next, hq }, byAddress, marks, now) {
     !Number.isFinite(at) ||
     written > now ||
     now - written > NOTE_MS ||
-    ![what, when, why].every((word) => typeof word === "string" && word.trim() && !/[\r\n\t]|\d:\d\d/.test(word))
+    ![what, when, why].every(
+      (word) => typeof word === "string" && word.trim() && !/[\r\n\t]|\d:\d\d|\d\s*[ap]\.?m\b/i.test(word),
+    ) ||
+    what.length + when.length + why.length > 240
   )
     return null;
   const worker = homeData(WORK)?.agents?.find((one) => one.address === address);
@@ -98,7 +101,12 @@ function nextOf({ next, hq }, byAddress, marks, now) {
     worker?.steps?.some((step) => step.id === "shipped" && step.at === "done")
   )
     return null;
-  return { what, when, why, said: momentTip(written, { now, did: "HQ said this" }).title };
+  return {
+    what,
+    when: Number.isFinite(until) && now < until * 1000 ? when : null,
+    why,
+    said: momentTip(written, { now, did: "HQ said this" }).title,
+  };
 }
 
 // No part of HQ's note can make a leave check pass.
@@ -149,7 +157,7 @@ export function leaveOf(said, all = terminals(), marks = toldKept(MARKS) ?? {}, 
   };
   const quiet = (k) => (!k.status && k.turn > 0) || (RESTS.has(k.status) && (k.parent === hq.address || !unseen(k)));
   if (!others.every((k) => (under(k) && atWork(k)) || quiet(k))) return null;
-  const next = nextOf(fact, byAddress, marks, now);
+  const next = (busy.length || fact.after === null) && nextOf(fact, byAddress, marks, now);
   return {
     go: true,
     names: busy.map((address) => called(nameOf(byAddress.get(address)), address) || "An agent"),
@@ -173,12 +181,22 @@ export const leavePx = ({ lead, rest }, size) =>
 // `tip` what was left out, for a tooltip.
 export function leaveWords(leave, room = Infinity, size = typeSize.ui, reviews = 0) {
   if (leave.request) {
-    const { error, sent } = leave.request;
-    const lead = error ? "Not sent." : sent ? "Waiting." : "Sending…";
-    const detail = error ? "Try again with HQ." : sent ? "Waiting for HQ to confirm." : "Sending to HQ…";
-    const rest = error ? detail : sent ? "HQ hasn't confirmed yet." : "Autopilot request.";
+    const request = leave.request;
+    const [lead, rest] =
+      expired(request) || request.check
+        ? ["Unconfirmed.", request.busy && !expired(request) ? "Checking with HQ…" : "Try again with HQ."]
+        : request.error
+          ? ["Not sent.", "Try again with HQ."]
+          : request.sent
+            ? ["Waiting.", "HQ hasn't confirmed yet."]
+            : ["Sending…", "Autopilot request."];
     const fits = leavePx({ lead, rest }, size) <= room;
-    return { lead, rest: fits ? rest : "", why: fits, tip: error || detail };
+    return {
+      lead,
+      rest: fits ? rest : "",
+      why: fits,
+      tip: requestDetail(request) || (request.sent ? "Waiting for HQ to confirm." : "Sending to HQ…"),
+    };
   }
   const { go, names, next, away } = leave,
     n = names.length,
@@ -221,33 +239,28 @@ export function leaveWords(leave, room = Infinity, size = typeSize.ui, reviews =
           ? `, and ${it} stays on`
           : "",
     more = reviews ? ` ${reviews} to review.` : "";
+  const reasons = [...(then ? own.map((who) => `${who}${then}.${more}`) : []), ...own.map((who) => `${who}.${more}`)];
   if (next || away || done) {
-    const what = next ? `${done ? "Look first" : "Next to see"}: ${next.what}` : null,
-      full = what
-        ? `${what}${done ? "" : `, ${next.when}`}.`
-        : done
-          ? "See Activity for what changed."
+    const what = next && !done ? `Next to see: ${next.what}` : null,
+      full = done
+        ? "See Activity for what changed."
+        : what
+          ? `${what}${next.when ? `, ${next.when}` : ""}.`
           : "Questions wait for you here.",
-      options = [full, ...(what && !done ? [`${what}.`] : [])],
-      said = fits(
-        options.map((words) => words + more),
-        more.trim(),
-      ),
+      options = [full + more, ...(what && next.when ? [`${what}.${more}`] : []), ...(what ? reasons : [])],
+      said = fits(options, more.trim()),
       tip = [
         lead !== fullLead && fullLead,
         said.rest !== full + more && full,
-        next?.why,
-        next?.said,
-        then && `${own[0]}${then}.`,
+        what && next.why,
+        what && next.said,
+        then && !said.rest.includes(then) && `${own[0]}${then}.`,
       ]
         .filter(Boolean)
         .join("\n");
     return { ...said, tip: tip || null };
   }
-  const said = fits(
-    [...(then ? own.map((who) => `${who}${then}.${more}`) : []), ...own.map((who) => `${who}.${more}`)],
-    more.trim(),
-  );
+  const said = fits(reasons, more.trim());
   const left = [n > 1 && listed(names), then && !said.rest.includes(then) && `${own[0]}${then}.`]
     .filter(Boolean)
     .join("\n");
@@ -256,21 +269,35 @@ export function leaveWords(leave, room = Infinity, size = typeSize.ui, reviews =
 
 // One request across Home and the sidebar. Delivery means HQ got the words, only the Inbox's
 // read of the autopilot file means it acted on them. Nothing here writes that file.
-const REQUEST = "tc.leave.request";
+const REQUEST = "tc.leave.request",
+  RETRY_MS = 3 * 60_000;
+const expired = (request) => request?.busy && Date.now() >= request.at + RETRY_MS;
+function requestDetail(request) {
+  if (request?.check && request.busy && !expired(request)) return "Checking whether HQ got the request…";
+  if (!expired(request)) return request?.error;
+  return request.sent
+    ? "HQ hasn't confirmed. You can ask again."
+    : "Try again to check whether HQ got the request before sending.";
+}
 // A row woken by another panel can miss a draw. Check what it actually drew
 // on its own panel's tick, even when the rest of Home and the list didn't change.
 export function leaveFor(owner, showAdvice = true) {
   const said = toldKept(LEAVE);
   const request = pending(localHq());
   const leave = showAdvice && !request ? leaveOf(said) : null;
+  const next = leave && "next" in leave ? leave.next : null;
+  const showsAge = next || (leave && "held" in leave);
   owner.leaveDrawn = {
     said,
     request: told(REQUEST),
     marks: toldKept(MARKS),
-    minute: Math.floor(Date.now() / 60_000),
+    mode: awayState(),
     expires: Math.min(
-      leave?.go ? validUntil(said.fact) : Infinity,
-      leave && "next" in leave ? said.fact.next.at * 1000 + NOTE_MS : Infinity,
+      leave?.go ? validUntil(said.fact) + 1 : Infinity,
+      next ? said.fact.next.at * 1000 + NOTE_MS + 1 : Infinity,
+      next?.when ? said.fact.next.until * 1000 : Infinity,
+      showsAge ? (Math.floor(Date.now() / 60_000) + 1) * 60_000 : Infinity,
+      request?.busy && !expired(request) ? request.at + RETRY_MS : Infinity,
     ),
   };
   return request ? { request } : leave;
@@ -282,8 +309,8 @@ export function leaveChanged(owner) {
     !same(was.said, toldKept(LEAVE)) ||
     was.request !== told(REQUEST) ||
     !same(was.marks, toldKept(MARKS)) ||
-    Date.now() > was.expires ||
-    (Boolean(was.said?.fact || was.said?.stops?.length) && was.minute !== Math.floor(Date.now() / 60_000))
+    was.mode !== awayState() ||
+    Date.now() >= was.expires
   );
 }
 function localHq() {
@@ -296,23 +323,61 @@ function pending(address) {
 }
 function askHq(address, mode, go, cx) {
   const still = () => address === localHq() && mode === awayState() && leaveOf(toldKept(LEAVE))?.go === go;
-  if (address !== localHq() || mode !== awayState() || pending(address)?.busy) return;
+  const prior = pending(address);
+  if (address !== localHq() || mode !== awayState() || (prior?.busy && !expired(prior))) return;
+  const check = prior?.check ?? (prior?.busy && !prior.sent ? prior : null);
   if (go === undefined || !still()) {
-    tell(REQUEST, { address, mode, error: "Couldn't send to HQ: the advice changed. Try again when HQ is ready." });
+    tell(REQUEST, {
+      address,
+      mode,
+      check,
+      error: "Couldn't send to HQ: the advice changed. Try again when HQ is ready.",
+    });
     return cx.notify();
   }
   const chat = chatAt(address),
     words = isAway() ? "I'm back." : "Work without me until I'm back.";
-  const request = { address, mode, busy: true };
+  let request = { address, mode, busy: true, at: Date.now(), check };
   tell(REQUEST, request);
   cx.notify();
   outlives(cx, async (cx) => {
     const current = () => pending(localHq()) === request;
     try {
-      await deliver({ address, chat }, () => (current() && still() ? words : null), cx);
-      if (current()) tell(REQUEST, { ...request, sent: true });
+      // A panel can disappear while hc still has the message. Only a definite no permits a second send.
+      const arrived =
+        check && (await hasArrived(address, { text: words, since: check.at, last: check.at, until: check.until }, cx));
+      if (!current()) return;
+      if (!arrived) {
+        request = { ...request, check: null, at: Date.now() };
+        tell(REQUEST, request);
+        await deliver(
+          { address, chat },
+          () => (current() && still() ? words : null),
+          cx,
+          (until) => {
+            if (current()) {
+              request = { ...request, until };
+              tell(REQUEST, request);
+            }
+          },
+          null,
+          current,
+        );
+      }
+      if (current()) tell(REQUEST, { ...request, at: Date.now(), check: null, sent: true });
     } catch (error) {
-      if (current()) tell(REQUEST, { address, mode, error: `Couldn't send to HQ: ${error.message}.` });
+      if (current())
+        tell(
+          REQUEST,
+          error.maybe
+            ? {
+                address,
+                mode,
+                check: request.check ?? request,
+                error: "Couldn't check whether HQ got the request. Try again to check.",
+              }
+            : { address, mode, error: `Couldn't send to HQ: ${error.message}.` },
+        );
     }
     cx.notify();
   });
@@ -358,8 +423,9 @@ export function leaveControl(t, id, can, trigger, owner) {
 
 export function leaveCard(t, id, away, request, send) {
   const { box, rim, drop } = lookOf(t);
+  const busy = request?.busy && !expired(request);
   const detail =
-    request?.error ||
+    requestDetail(request) ||
     (request?.sent
       ? "Waiting for HQ to confirm."
       : request?.busy
@@ -388,18 +454,16 @@ export function leaveCard(t, id, away, request, send) {
         .child(pretty(detail)),
     )
     .child(
-      solidButton(`${id}-send`, away ? "I'm back" : "Work without me", t, send, Boolean(request?.busy)).when(
-        !request?.busy,
-        (el) =>
-          el
-            .role("button")
-            .tab_index(0)
-            .focus((s) => s.border_1().border_color(t.foreground))
-            .on_key_down((e, cx) => {
-              if (e.is_held || (e.key !== "enter" && e.key !== "space")) return;
-              cx.stop_propagation();
-              send(cx);
-            }),
+      solidButton(`${id}-send`, away ? "I'm back" : "Work without me", t, send, Boolean(busy)).when(!busy, (el) =>
+        el
+          .role("button")
+          .tab_index(0)
+          .focus((s) => s.border_1().border_color(t.foreground))
+          .on_key_down((e, cx) => {
+            if (e.is_held || (e.key !== "enter" && e.key !== "space")) return;
+            cx.stop_propagation();
+            send(cx);
+          }),
       ),
     );
 }

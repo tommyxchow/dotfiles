@@ -50,8 +50,8 @@ The two pages about today: what each section is and which file draws it. A page 
 
 - **"You can go"** on Home and in HQ's row is one rule, `shared/leave.js`. HQ's `hq-wait.sh` writes which sessions it listens
   for to `~/.local/state/hq/can-go.json`, and each draw holds that against the live ones, so whatever the file didn't expect takes the
-  words away. With no HQ nothing is said. The optional `next` in that file adds what to see, roughly when and why, only for an hour and only until that work ships or closes.
-  Pressing the advice opens the same autopilot card here and in either sidebar. It sends HQ a message through `shared/deliver.js`. Only the Inbox's read of HQ's `autopilot` file changes the mode.
+  words away. With no HQ nothing is said. The optional `next` in that file adds what to see and why for up to an hour, until that work ships or closes. The estimate needs a future cutoff in `until`, in Unix seconds. A finished wait with nobody at work points to Activity.
+  Pressing the advice opens the same autopilot card here and in either sidebar. It sends HQ a message through `shared/deliver.js`. Only the Inbox's read of HQ's `autopilot` file changes the mode. The request stays visible if the advice disappears. After three minutes you can press again. If the panel lost track of delivery it checks for the message before sending again.
   To see it in a private window, write those files there with the sessions' addresses.
 - **What shipped** is one list, `shared/shipped.js`, for the count in HQ's row and its card (`tc-side/shipped-card.js`)
   and the parade, so no two can disagree. It counts a change once however many sessions closed on it, and Activity's filter for what shipped lists the same.

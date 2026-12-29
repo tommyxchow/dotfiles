@@ -26,12 +26,42 @@ const can = (all = team(), said = {}, marks = {}) =>
 
 const note = {
   at: S - 300,
+  until: S + 1500,
   address: "nav",
   what: "quick reactions in Docs",
   when: "in half an hour or so",
   why: "Review is next.",
 };
 const noted = (more = {}) => readFact(JSON.stringify(fact({ next: { ...note, ...more } })));
+test("the time alone goes away at HQ's cutoff, or without one", async (t) => {
+  for (const until of [undefined, null, S - 1, S]) {
+    const words = leaveWords(can(team(), { fact: noted({ until, when: "in ten minutes" }) }));
+    assert.equal(words.rest, "Next to see: quick reactions in Docs.");
+    assert.doesNotMatch(words.tip, /ten minutes/);
+  }
+  const { LEAVE, leaveFor, leaveChanged } = await loadMod("../shared/leave.js");
+  const owner = {};
+  let now = NOW;
+  t.mock.method(Date, "now", () => now);
+  host.reset({ terminals: team(), shared: { [LEAVE]: { fact: noted({ until: S + 1 }), clear: true } } });
+  assert.match(leaveWords(leaveFor(owner)).rest, /half an hour/);
+  now += 1000;
+  assert.ok(leaveChanged(owner));
+  assert.doesNotMatch(leaveWords(leaveFor(owner)).rest, /half an hour/);
+  assert.equal(leaveChanged(owner), false);
+});
+
+test("a precise clock time or an oversized note never reaches the tooltip", () => {
+  for (const more of [{ why: "a".repeat(500) }, { when: "at 3pm" }, { when: "at 3 PM" }])
+    assert.deepEqual(can(team(), { fact: noted(more) }), can());
+});
+
+test("a narrow row keeps the original reason when HQ's note doesn't fit", () => {
+  const room = leavePx({ lead: "You can go.", rest: "2 agents finish alone." }, 13);
+  const short = leaveWords(can(team(), { fact: noted() }), room, 13);
+  assert.equal(short.rest, "2 agents finish alone.");
+  assert.match(short.tip, /quick reactions/);
+});
 test("the displayed advice expires with the wait even with no new note or minute change", async (t) => {
   const { LEAVE, leaveFor, leaveChanged } = await loadMod("../shared/leave.js");
   const owner = {};
@@ -96,7 +126,8 @@ test("only confirmed autopilot changes the words, and a completed wait says what
   sayAway(false);
   const done = can([hq(), agent("nav", { status: "done" })], { fact: fact({ after: 8, busy: {}, next: note }) });
   assert.equal(leaveWords(done).lead, "All done.");
-  assert.equal(leaveWords(done).rest, "Look first: quick reactions in Docs.");
+  assert.equal(leaveWords(done).rest, "See Activity for what changed.");
+  assert.doesNotMatch(leaveWords(done).tip ?? "", /quick reactions|Review is next/);
   const listening = can([hq()], { fact: fact({ busy: {} }) });
   assert.notEqual(leaveWords(listening).lead, "All done.", "HQ is still listening");
 });
@@ -138,6 +169,50 @@ test("HQ turns busy during delivery: both views keep the request and can retry",
   assert.match(text(draw(owner)), /Waiting for HQ/);
   (await loadMod("../shared/tell.js")).tell("tc.leave.request", null);
 });
+
+for (const result of ["sent", "yes", "no", "unknown"]) {
+  test(`an unconfirmed request can be retried safely after three minutes: ${result}`, async (t) => {
+    const { leaveControl, leaveFor, leaveChanged, LEAVE } = await loadMod("../shared/leave.js");
+    const { tell } = await loadMod("../shared/tell.js");
+    const { div } = await import("gpui-kit");
+    let now = NOW,
+      calls = 0,
+      checks = 0;
+    t.mock.method(Date, "now", () => now);
+    t.after(() => tell("tc.leave.request", null));
+    host.reset({
+      terminals: team(),
+      shared: { [LEAVE]: { fact: fact(), clear: true } },
+      arrived(address, since, words) {
+        checks++;
+        assert.deepEqual([address, Number(since), words], ["hq", NOW, "Work without me until I'm back."]);
+        return result;
+      },
+      hc: async () => {
+        calls++;
+        return { code: 0, stdout: "" };
+      },
+    });
+    const jobs = [],
+      cx = { notify() {}, stop_propagation() {}, sleep: async () => {}, spawn: (fn) => jobs.push(fn) };
+    const draw = (owner) => leaveControl(theme(), "retry", leaveWords(leaveFor(owner)), div().id("retry"), owner);
+    const press = (owner) => find(draw(owner), "retry-send").handlers.on_click({}, cx);
+    press({ leaveOpen: "hq" });
+    const first = jobs.shift();
+    if (result === "sent") await first(cx);
+    // Otherwise the panel vanished before it could report back.
+    const owner = { leaveOpen: "hq" };
+    assert.match(text(draw(owner)), /Sending|Waiting/);
+    now += 181000;
+    assert.ok(leaveChanged(owner));
+    assert.match(text(draw(owner)), /again|check/i);
+    press(owner);
+    await jobs.shift()(cx);
+    assert.equal(checks, result === "sent" ? 0 : 1);
+    assert.equal(calls, result === "sent" ? 2 : result === "no" ? 1 : 0);
+    assert.match(text(draw(owner)), result === "unknown" ? /couldn't tell|couldn't check/i : /Waiting for HQ/);
+  });
+}
 
 test("the card sends once to local HQ, waits for its file, and reports a failed send", async () => {
   const { leaveControl } = await loadMod("../shared/leave.js");
