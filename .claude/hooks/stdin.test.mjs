@@ -477,6 +477,24 @@ test("settings: a script argument can spell a delete only after unquoting", () =
   assert.match(result.stderr, /which folder `\*`/);
 });
 
+test("settings: a bad NODE_OPTIONS leaves both deletion decisions unchanged", () => {
+  for (const [command, status] of [
+    ["rm -f $D/a/b", 0],
+    ["rm -f $D/*", 2],
+  ]) {
+    const expected = feed("settings", command, { SHELL: "/bin/bash" });
+    assert.equal(expected.status, status, told(expected));
+    for (const NODE_OPTIONS of ["--no-such", "--require=./missing-module.cjs"]) {
+      const result = feed("settings", command, { SHELL: "/bin/bash", NODE_OPTIONS });
+      assert.deepEqual(
+        [result.status, result.stdout, result.stderr],
+        [status, expected.stdout, expected.stderr],
+        told(result),
+      );
+    }
+  }
+});
+
 test("settings: a slow deletion check blocks even if it printed an answer", () => {
   const slow = path.join(bin, "slow-home");
   const hooks = path.join(slow, ".claude", "hooks");
@@ -489,6 +507,7 @@ test("settings: a slow deletion check blocks even if it printed an answer", () =
   const ms = performance.now() - before;
   assert.equal(result.status, 2, told(result));
   assert.match(result.stderr, /deletion check took too long/);
+  assert.match(result.stderr, /short.*busy.*run it again/);
   assert.ok(ms < 15000, `slow check took ${ms} ms`);
   if (process.platform === "win32") {
     // Only the jq reading the copy under this test's unique folder.
