@@ -1905,7 +1905,9 @@ test("the doc's menu sets the font docs are read in, and it's kept with everythi
       return docs.bar().tools.font;
     },
     pick = (font) => {
-      click(find(openedIn(row.look, draw), `font-${font}`), cx);
+      const option = find(openedIn(row.look, draw), `font-${font}`);
+      assert.ok(option, `the menu offers ${font}`);
+      click(option, cx);
       return [host.state.shared[FONT], face()];
     };
   const sans = face();
@@ -1915,6 +1917,18 @@ test("the doc's menu sets the font docs are read in, and it's kept with everythi
   }
   assert.deepEqual(pick("literata"), [{ font: "libron", serif: "literata" }, "Literata"]);
   assert.deepEqual(pick("allo"), [{ font: "allo", serif: "literata" }, sans], "Sans keeps which serif was picked");
+  for (const [serif, family, heading] of [
+    ["merriweather", "TC Text MW", "TC Heading MW"],
+    ["bitter", "Bitter Pro", "TC Heading BT"],
+    ["besley", "Besley", "TC Heading BS"],
+  ]) {
+    assert.deepEqual(pick(serif), [{ font: "libron", serif }, family]);
+    const page = draw();
+    assert.ok(
+      findAll(page, (el) => style(el, "font_family") === heading).length,
+      `${family} uses its own bold for headings`,
+    );
+  }
   host.state.shared[FONT] = { font: "figtree" };
   assert.equal(face(), sans, "a choice saved before there were two");
 });

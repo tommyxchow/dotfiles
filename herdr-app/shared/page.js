@@ -48,14 +48,19 @@ export const TEXT_WIDTH = 640;
 export { titleSize };
 
 // The font a page's running text is set in: its title, headings, paragraphs and lists. The rest of it, like tables,
-// captions and buttons, is in UI_FONT, which reads better small. Aa on the page picks it (reading-font.js). Sans is also what
+// captions and buttons, is in UI_FONT, which reads better small. The page menu picks it (reading-font.js). Sans is also what
 // nothing picked gets, and "figtree", a third choice until December 2026.
-export const serif = () => readingFont().font === "libron";
-const faceFor = (part) =>
-  serif()
-    ? facesOf(SERIFS.find((s) => s.value === readingFont().serif) ?? SERIFS[0], app()?.platform === "windows")[part]
-    : UI_FONT;
+const picked = () => {
+  const { font, serif } = readingFont();
+  return font === "libron" ? (SERIFS.find((s) => s.value === serif) ?? SERIFS[0]) : null;
+};
+export const serif = () => Boolean(picked());
+const faceFor = (part) => {
+  const face = picked();
+  return face ? facesOf(face, app()?.platform === "windows")[part] : UI_FONT;
+};
 export const pageFont = () => faceFor("text");
+export const readingSize = () => picked()?.size ?? typeSize.body;
 export const reading = (el) => el.font_family(pageFont());
 readIn(reading);
 export const headed = (el) => el.font_family(faceFor("headings"));
@@ -1273,17 +1278,11 @@ export function drawPiece(
   }
   const said = drawnAs(block.text);
   const wide = block.kind !== "text",
+    size = wide ? typeSize.lead : readingSize(),
     both = [...marks, ...found];
   const soft = wide
     ? { behind: [], over: [], square: both.filter(([from, to]) => from < to), beside: null }
-    : softMarks(
-        t,
-        id,
-        said,
-        both,
-        { room: box.wide, size: typeSize.body, line: readingLine, font: reading },
-        was?.over,
-      );
+    : softMarks(t, id, said, both, { room: box.wide, size, line: readingLine, font: reading }, was?.over);
   const select = hears && exactly(hears, block.text, said),
     old = soft.square.filter(([, , , look]) => look?.isGone);
   const text =
@@ -1335,7 +1334,7 @@ export function drawPiece(
     .pt(top)
     .pb(bottom)
     .map(behind(top, bottom, box))
-    .text_size(wide ? typeSize.lead : typeSize.body)
+    .text_size(size)
     .line_height(readingLine)
     .text_color(t.foreground)
     .when(!wide, reading)
@@ -1349,8 +1348,8 @@ export function drawPiece(
               .children(soft.behind)
               .child(text)
               .children(soft.over)
-              .children(was?.(soft.beside, typeSize.body * readingLine) ?? [])
-              .map(deadLines(t, id, said, dead, { size: typeSize.body, line: readingLine, font: reading }))
+              .children(was?.(soft.beside, size * readingLine) ?? [])
+              .map(deadLines(t, id, said, dead, { size, line: readingLine, font: reading }))
               .map(linkTips(t, id, said, linkSays)),
     );
 }

@@ -84,8 +84,9 @@ export const PUBLIC_HOSTS = [
   "creativecommons.org",
   "doi.org",
   "fightforthehuman.com",
-  // The licence link in the fonts' OFL.txt files and Allo's author in its copyright line.
+  // The licence links in the fonts' OFL.txt files and Allo's author in its copyright line.
   "scripts.sil.org",
+  "openfontlicense.org",
   "joshpuckett.me",
   // Python's public package index and its file host, in scan-skill.py.lock.
   "pypi.org",
