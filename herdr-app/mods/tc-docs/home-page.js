@@ -50,7 +50,7 @@ import { reviews } from "./home-reviews.js";
 import { HomeSkeleton, isLate } from "./home-skeleton.js";
 import { loose, steps } from "./home-steps.js";
 import { table } from "./home-table.js";
-import { commits, hasCommits } from "./home-side.js";
+import { activity, commits, hasCommits } from "./home-side.js";
 import { wrong } from "./home-wrong.js";
 import { HomeRings } from "./home-rings.js";
 import { LEAD, SECTION, SECTION_SHORT, alone, layoutOf } from "./home-style.js";
@@ -121,15 +121,7 @@ export const SECTIONS = {
     reviews,
     loose,
   ]),
-  side: kept([
-    // Activity has the day by the hour.
-    // The Inbox and the Docs page have what there is to read.
-    // The Inbox and Activity have what you decided.
-    // No other place has these.
-    today,
-    repos,
-    commits,
-  ]),
+  side: kept([today, activity, repos, commits]),
 };
 // Those with rings that turn, and all that stands over one of them, whose height says where it is.
 const RINGED = new Set([needs, asked]),
@@ -271,8 +263,7 @@ const SAID_MS = 70_000;
 // The longest the reviews stay as they were under a pointer that keeps moving. The sidebar's rows have the same limit.
 const HOLD_MOST = 30_000;
 
-// Whether the sidebar shows its lists beside the page, so Home doesn't say the same rows again. It's looked up at each draw, since the
-// sidebar shares nothing the moment it's folded.
+// How long to wait for the sidebar's first word depends on whether it's open.
 const sidebarOpen = () => {
   const it = findNode(layout(), SIDEBAR.id);
   return Boolean(it) && !it.hidden && expanded(it.size?.px);
@@ -544,7 +535,6 @@ export class HomePage {
             [...(work?.agents ?? []), ...cloudAgents(work?.cloud)].filter(hasWords).map(({ address }) => address),
           ),
           loose: work?.loose,
-          listed: work?.listed,
           needs: needs?.items,
           alone: needs?.alone ?? [],
           hq: terminals().find(isHq),
@@ -593,7 +583,6 @@ export class HomePage {
         held.alone,
         held.hq?.address,
         held.loose,
-        held.listed,
         turns(held.needs),
       ]) !==
         JSON.stringify([
@@ -605,7 +594,6 @@ export class HomePage {
           this.fresh(NEEDS)?.alone ?? [],
           terminals().find(isHq)?.address,
           work?.loose,
-          work?.listed,
           turns(this.fresh(NEEDS)?.items),
         ])
     )
@@ -1041,7 +1029,7 @@ export class HomePage {
       only(),
     ].join(" ");
     if (this.parts.get(id)?.look !== look) this.parts.set(id, { look, any: own.any(view) });
-    return this.parts.get(id).any ? this.views.row(t, id, (t) => part(t, view, cx), { look }) : null;
+    return this.parts.get(id).any ? this.views.row(t, id, (t) => part(t, this.within(t, view), cx), { look }) : null;
   }
 
   listed(t, view, part, id) {
@@ -1448,12 +1436,10 @@ export class HomePage {
     const work = this.fresh(WORK, now),
       held = this.heldRows.asks,
       kept = work && !work.stale && held?.agents ? held : null,
-      beside = new Set(sidebarOpen() ? (kept ?? work)?.listed : []),
-      unlisted = (rows) => rows.filter(({ id }) => !beside.has(id)),
       crew = crewOf(work, kept, kept ? kept.needs : this.fresh(NEEDS, now)?.items),
       ours = (agents) => here(agents, homeOf),
       reviews = here(kept?.reviews ?? work?.reviews ?? [], workIn),
-      unowned = unlisted(kept?.loose ?? work?.loose ?? []),
+      unowned = kept?.loose ?? work?.loose ?? [],
       log = logHere(this.log),
       needs = this.fresh(NEEDS, now),
       jobs = kept?.alone ?? needs?.alone ?? [],
@@ -1513,8 +1499,8 @@ export class HomePage {
         agents: ours(crew.all),
         alone: here(jobs, ({ project }) => project),
       },
-      reviews: unlisted(reviews),
-      githubNotice: !beside.has("github-notice") && (kept ?? work)?.githubNotice,
+      reviews,
+      githubNotice: (kept ?? work)?.githubNotice,
       signOut: (kept ?? work)?.signOut,
       toReview: reviews.length,
       reviewsIn: (kept?.reviews ?? work?.reviews ?? []).map(workIn), // Of all of them, for what's said of the lanes that aren't shown.
@@ -1581,6 +1567,7 @@ export class HomePage {
       askedAs: {
         shown,
         other,
+        retry: (cx) => this.other.runDue(cx, Date.now(), true),
         choices: choicesWith(other),
         pick: (id, cx) => {
           // Keep the space in sight, including under a shorter view.

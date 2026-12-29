@@ -15,6 +15,7 @@ export const PARTS = {
   activity: "Activity",
   "home-asked": "Your requests, on Home",
   "home-agents": "Agents on Home",
+  "home-activity": "Activity on Home",
   "home-wrong": "Went wrong, on Home",
   "home-repos": "Where things stand, on Home",
   "home-commits": "Commits, on Home",

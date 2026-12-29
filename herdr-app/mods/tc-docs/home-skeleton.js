@@ -161,6 +161,7 @@ const LATE = {
   board: ["Your requests", boardBars],
   wrong: ["Went wrong", listOf(LINE_PAD)],
   today: ["Today", theDay],
+  activity: ["Activity", listOf(LINE_PAD)],
 };
 // Like the first Docs list, only sections that are always there. Never predict a failure or a question.
 const FIRST = {

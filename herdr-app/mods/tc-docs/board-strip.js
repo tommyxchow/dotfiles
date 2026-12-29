@@ -61,10 +61,19 @@ export class BoardStrip extends TabStrip {
   // Said in each draw of the board: the columns of the board called `of`, `whole` of them showing in `room`. At its end the last one stops at the
   // room's right edge, and what's over shows of the one left of them. When some come or go, the one with what you have open,
   // `anchor`, stays where it is. `shows` is one that has to be in sight now. Neither is kept as where you left the board.
-  stands(of, ids, { whole, pitch, room = whole * pitch - GAP, anchor = null, shows = null }) {
+  stands(
+    of,
+    ids,
+    { whole, pitch, room = whole * pitch - GAP, widths = ids.map(() => pitch - GAP), anchor = null, shows = null },
+  ) {
     const { ids: was } = this,
-      isIn = was.includes(anchor) && was.indexOf(anchor) > this.at - 1 && was.indexOf(anchor) < this.at + this.whole,
-      stood = isIn ? this.starts[was.indexOf(anchor)] - this.px : 0; // How far from the left edge what you have open is.
+      index = was.indexOf(anchor),
+      isIn =
+        of === this.of &&
+        index >= 0 &&
+        this.positions[index] < this.px + this.seen &&
+        this.positions[index + 1] > this.px,
+      stood = isIn ? this.positions[index] - this.px : 0;
     if (of !== this.of) {
       this.cancelPull();
       this.of = of;
@@ -74,23 +83,29 @@ export class BoardStrip extends TabStrip {
     if (pitch !== this.pitch) this.policy = AT_ONCE;
     this.ids = ids;
     this.pitch = pitch;
-    const over = Math.max(0, room + GAP - whole * pitch),
-      last = ids.length - whole;
+    const positions = [0];
+    for (const width of widths) positions.push(positions.at(-1) + width + GAP);
+    const changed = positions.some((x, i) => x !== this.positions?.[i]);
+    this.positions = positions;
+    // Snap the last stop to the right edge without changing where any column is drawn.
+    const stops = [...positions],
+      end = stops.at(-1) - room - GAP;
+    if (end > 0) stops[stops.findIndex((x) => x >= end)] = end;
     if (anchor === null) this.stays = 0;
     this.lay(
-      ids.map((_, i) => pitch + (last <= 0 ? 0 : i === last - 1 ? -over : i === last ? over : 0)),
+      ids.map((_, i) => stops[i + 1] - stops[i]),
       room + GAP,
     );
     if (!this.isStill) return;
     const at = ids.indexOf(this.first),
-      stays = was.length !== ids.length && isIn && ids.includes(anchor),
+      stays = (changed || was.length !== ids.length) && isIn && ids.includes(anchor),
       // It can stand between two stops then, and does till you shut the card.
       isHeld = anchor !== null && !stays && ids[Math.round(this.at)] === this.first;
     // Past the end too, where that's what keeps it still.
-    if (stays) this.stays = this.placeAt(Math.max(0, this.starts[ids.indexOf(anchor)] - stood));
+    if (stays) this.stays = this.placeAt(Math.max(0, positions[ids.indexOf(anchor)] - stood));
     let to = stays ? this.within(this.stays) : at < 0 || isHeld ? this.at : this.within(at);
     const i = ids.indexOf(shows);
-    if (i >= 0) to = this.within(Math.max(Math.min(to, i), i - whole + 1));
+    if (i >= 0) to = this.reveals(i, to);
     if (stays || i >= 0) this.first = ids[Math.round(to)] ?? null;
     if (to === this.at) return;
     this.policy = AT_ONCE; // One came or went left of it, so what's in sight stays where it is.
@@ -124,10 +139,19 @@ export class BoardStrip extends TabStrip {
     this.said(cx);
   }
   // Goes as little as brings the column called `id` in sight.
+  reveals(i, from) {
+    const left = this.positions[i],
+      right = this.positions[i + 1] - this.seen;
+    if (this.pxAt(from) > left) return this.within(i);
+    if (this.pxAt(from) < right) return this.within(this.starts.findIndex((x) => x >= right));
+    return from;
+  }
   bringsIn(id, cx) {
     const at = this.ids.indexOf(id);
-    if (at < 0 || (at >= this.at && at < this.at + this.whole)) return;
-    this.go(at < this.at ? at : at - this.whole + 1, cx);
+    if (at < 0) return;
+    const to = this.reveals(at, this.at);
+    if (to === this.at) return;
+    this.go(to, cx);
     this.said(cx);
   }
   // Draws only the columns' own view, and the arrows' as one of them starts or stops having somewhere to go.

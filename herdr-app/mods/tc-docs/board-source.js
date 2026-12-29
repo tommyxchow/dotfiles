@@ -202,7 +202,7 @@ export class OtherBoard {
     this.runs = 0; // Since when the command runs.
     this.failed = false;
     this.here = 0; // When Home was last seen on screen.
-    this.warned = new Set();
+    this.reason = null; // Command errors stay in this view, out of the log and storage.
     this.due = false;
     this.had = undefined; // The last answer, or null, once it was asked for.
     this.seen = null; // What NEXT had when that was read.
@@ -234,6 +234,7 @@ export class OtherBoard {
       if (JSON.stringify(named) !== JSON.stringify(this.named)) {
         this.named = named;
         this.failed = false;
+        this.reason = this.seen = null;
         this.said = this.kept();
         if (named) localStorage.setItem(NAMED, JSON.stringify(named));
         else for (const key of [NAMED, KEPT, NEXT]) localStorage.removeItem(key);
@@ -260,31 +261,35 @@ export class OtherBoard {
   // When this command is next, as whoever ran it last left it, or 0. Homes in other spaces share the answer and its turn, so none runs it again
   // beside another.
   next(now) {
-    const [at, ...of] = (localStorage.getItem(NEXT) ?? "").split(" "),
+    const saved = localStorage.getItem(NEXT) ?? "",
+      [at, ...of] = saved.replace(/^retry /, "").split(" "),
       next = Number(at) || 0;
-    return of.join(" ") === this.of && next > now && next - now <= EVERY_MS ? next : 0;
+    return of.join(" ") === this.of && next > now && next - now <= EVERY_MS
+      ? { at: next, retry: saved.startsWith("retry ") }
+      : null;
   }
-  setNext(at) {
-    localStorage.setItem(NEXT, `${at} ${this.of}`);
+  setNext(at, retry = false) {
+    localStorage.setItem(NEXT, `${retry ? "retry " : ""}${at} ${this.of}`);
   }
-  runDue(cx, now = Date.now()) {
+  runDue(cx, now = Date.now(), again = false) {
     if (now - this.runs < LOST_MS || !this.isRead || !this.named?.command) return;
     const next = this.next(now),
-      ran = next - EVERY_MS; // When it last came to its end, unless one is at it now.
-    if (next) this.catchUp(next, ran, cx);
-    const isOld = this.due && next - now > OVER_MS && now - ran > BACK_MS;
+      ran = next && next.at - EVERY_MS;
+    if (next && (next.retry || next.at - now > OVER_MS)) this.catchUp(next, ran, cx);
+    const isOld = this.due && next && !next.retry && next.at - now > OVER_MS && now - ran > BACK_MS;
     this.due = false;
-    if (next && !isOld) return;
+    if (next && !isOld && !(again && next.retry)) return;
     this.runs = now;
     this.setNext(now + OVER_MS);
     cx.spawn((cx) => this.run(cx));
   }
   // Another Home had its turn: what it got, or that it got nothing.
-  catchUp(next, ran, cx) {
-    if (next === this.seen || next - Date.now() <= OVER_MS) return;
-    this.seen = next;
+  catchUp({ at, retry }, ran, cx) {
+    if (at === this.seen) return;
+    this.seen = at;
+    this.reason = null;
     if (this.said?.at !== ran) this.said = this.kept() ?? this.said;
-    this.failed = this.said?.at !== ran;
+    this.failed = retry || this.said?.at !== ran;
     cx.notify();
   }
   async run(cx) {
@@ -297,7 +302,7 @@ export class OtherBoard {
       });
       if (code === 0 && stdout.length > MOST.letters) why = "it printed more than a board takes";
       else if (code === 0) said = await cardsSoon(stdout, cx);
-      else why = String(stderr).trim().split("\n")[0] || `it ended with ${code}`;
+      else why = stderr?.trim() || `it ended with ${code}`;
     } catch (err) {
       why = String(err?.message ?? err);
     }
@@ -308,13 +313,11 @@ export class OtherBoard {
     if (said) {
       this.said = { v: VERSION, of, at: now, ...said };
       localStorage.setItem(KEPT, JSON.stringify(this.said));
-    } else if (!this.warned.has(why)) {
-      console.log(`tc-docs: ${FILE}: ${why.slice(0, 300)}`);
-      this.warned.add(why);
     }
+    this.reason = said ? null : words(why.trim().split(/[\r\n]/, 1)[0], 300);
     this.failed = !said;
-    this.seen = now + EVERY_MS;
-    this.setNext(this.seen); // After the answer, since another Home reads that once this has changed.
+    this.seen = now + (said ? EVERY_MS : BACK_MS);
+    this.setNext(this.seen, !said); // After the answer, since another Home reads that once this has changed.
     cx.notify();
   }
 
@@ -327,12 +330,14 @@ export class OtherBoard {
       name: named.name,
       columns: said?.columns ?? [],
       cards: said?.cards ?? [],
+      error: !said && failed ? (this.reason ?? "") : null,
+      running: Boolean(this.runs),
       line:
         named.wrong ??
         (failed
           ? said
             ? `Couldn't get these again. They're from ${at(said.at, now)}`
-            : "Couldn't get these. Trying again soon"
+            : null
           : said
             ? `Checked ${at(said.at, now)}${said.all > said.cards.length ? `, ${said.cards.length} of ${said.all}` : ""}`
             : "Getting these"),

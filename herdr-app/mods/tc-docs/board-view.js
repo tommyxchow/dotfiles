@@ -26,7 +26,7 @@ import { PICTURE } from "./shared/request-pictures.js";
 import { linkTip } from "./shared/link-says.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf, nested, onLane, textStyle } from "./shared/look.js";
-import { afterScroll, isStill, lit, more, putOut } from "./shared/motion.js";
+import { FOLD_MS, afterScroll, isStill, lit, more, putOut } from "./shared/motion.js";
 import { isWeb, openOut, outArrow } from "./shared/outward.js";
 import { Glide, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
 import { cut } from "./shared/page-edge.js";
@@ -38,7 +38,7 @@ import { RING, flushMark, headColor, stateMark } from "./shared/work-states.js";
 import { HeldList } from "./shared/held-list.js";
 import { PEEK, peek, pictureOf } from "./asked-pictures.js";
 import { across, at, box, down as fadeDown, solid } from "./shared/shapes.js";
-import { BoardStrip, GAP, PAD, columnsIn } from "./board-strip.js";
+import { BoardStrip, GAP, LEAST, PAD, columnsIn } from "./board-strip.js";
 import { Turns } from "./board-wheel.js";
 import { NUMBER, hasPriority, isWay, numberLine, priorityMark, prioritySaid } from "./ticket-marks.js";
 import { NEW, unreadDot } from "./home-parts.js";
@@ -93,7 +93,6 @@ export class Board {
     /** @type {Map<string, any> | null} */
     this.views = null; // The columns', by which one is drawn again alone.
     this.columns = new Map(); // By column: { now, had, said, from, to, grew }, `now` as the board last had it, `said` what each card said last and `grew` how much taller than shut each one is.
-    this.stood = { of: null, ids: new Set() }; // The columns that had something since you came, which stay as they empty.
     this.left = new Map(); // Your requests that were just settled, as they stood (asked-board.js).
     this.lines = new Map();
     this.sizes = new Map(); // How tall each open card is, as Herdr said it.
@@ -189,10 +188,9 @@ export class Board {
       ),
     );
   }
-  // As you leave the page or show the list: what moved meanwhile isn't shown moving, and the columns that emptied go.
+  // As you leave the page or show the list: what moved meanwhile isn't shown moving.
   leave() {
     for (const one of this.columns.values()) one.had = null;
-    this.stood = { of: null, ids: new Set() };
     this.left.clear();
     this.held.drop();
     this.opens = true;
@@ -519,28 +517,53 @@ function drawCard(t, card, its, { mark, each, board, view }) {
 
 // ---- the columns
 
-// Which columns the board has, each with its cards: those with something, and those that had since you came, so none goes from under your eyes. The
-// others take no room and are only named, `empty`.
+// Keep the source's order even when no card names a column.
 function filled(board, { id, of = id, columns, cards }) {
-  const { stood } = board;
-  if (stood.of !== of) {
-    Object.assign(stood, { of, ids: new Set() });
+  if (board.kept?.of !== of) {
     for (const its of board.columns.values()) its.had = null; // Another list's cards don't go one by one.
   }
   const by = new Map(columns.map((column) => [column.id, { ...column, cards: [] }]));
   for (const card of cards) by.get(card.state)?.cards.push(card);
-  const all = [...by.values()];
-  for (const { id, cards } of all) if (cards.length) stood.ids.add(id);
-  return { shown: all.filter(({ id }) => stood.ids.has(id)), empty: all.filter(({ id }) => !stood.ids.has(id)) };
+  return [...by.values()];
 }
 
 // How many columns stand in the board's room, and how wide each is. One more than there were makes none narrower while you have a card open, which you
 // can be writing on: the last one goes past the edge till you shut it.
-function laidOut(board, of, { room, beyond, across }, many, hasOpen) {
-  const { kept } = board;
-  if (hasOpen && kept?.of === of && kept.room === room && many > kept.many)
-    return { each: kept.each, whole: Math.max(1, Math.min(many, Math.floor((room + GAP) / (kept.each + GAP)))) };
-  return (board.kept = { of, room, many, ...columnsIn(room, beyond, many, across) });
+function laidOut(board, of, { room, beyond, across }, shown, hasOpen, states, cx) {
+  const { kept } = board,
+    many = shown.length,
+    same = kept?.of === of && kept.room === room,
+    full = shown.filter(({ cards }) => cards.length).length,
+    // Room for a mark, a state like "Not started", its count and both insets.
+    narrow = 156,
+    free = room - (many - full) * (narrow + GAP),
+    fits = full && free + GAP >= full * (LEAST + GAP),
+    layout = fits ? columnsIn(free, 0, full) : columnsIn(room, beyond, many, across),
+    each = hasOpen && same ? kept.each : layout.each,
+    widths = shown.map(({ cards }) => (cards.length ? each : Math.min(each, narrow)));
+  // The card folds shut in one column and opens in the other. Give both their old room until that finishes.
+  if (
+    same &&
+    cx &&
+    !isStill() &&
+    kept.many === many &&
+    widths.some((width, i) => width !== kept.widths[i]) &&
+    shown.every(({ id }, i) => id === board.strip.ids[i])
+  ) {
+    for (const [id, state] of states) {
+      if (!kept.states.has(id) || kept.states.get(id) === state) continue;
+      const until = (kept.until = Date.now() + FOLD_MS);
+      cx.timer.after(FOLD_MS, (cx) => {
+        if (board.kept !== kept || kept.until !== until) return;
+        kept.until = 0;
+        cx.notify();
+      });
+      break;
+    }
+    kept.states = states;
+    if (kept.until > Date.now()) return kept;
+  }
+  return (board.kept = { of, room, many, each, widths, states, until: 0 });
 }
 // Which column the board goes by: the one with the card you opened last, wherever that goes, and as you come here the one with what needs you.
 function standsBy(board, view, shown, card) {
@@ -566,61 +589,45 @@ export function drawBoard(t, view, source, at) {
   const { board } = view,
     rows = view.onPage ? rowsIn(t.motion) : null, // Not before the part has a view of its own.
     { strip } = board,
-    { shown, empty } = filled(board, source),
-    // One that's open and not on the board any more has nothing to shut.
-    onIt = new Set(shown.flatMap(({ cards }) => cards.map(({ id }) => id))),
-    open = (
+    shown = filled(board, source),
+    onIt = new Map();
+  for (const column of shown) for (const card of column.cards) onIt.set(card.id, column.id);
+  // One that's open and not on the board any more has nothing to shut.
+  const open = (
       source.opened ?? source.cards.filter((card) => board.open.has(keyOf(source.id, card))).map(({ id }) => id)
     ).filter((id) => onIt.has(id)),
-    { whole, each } = laidOut(board, source.of ?? source.id, at, shown.length, open.length > 0),
+    { widths, each } = laidOut(board, source.of ?? source.id, at, shown, open.length > 0, onIt, t.motion?.cx),
     pitch = each + GAP;
   strip.stands(
     source.id,
     shown.map(({ id }) => id),
-    { whole, pitch, room: at.room, ...standsBy(board, view, shown, open.at(-1)) },
+    { widths, pitch, room: at.room, ...standsBy(board, view, shown, open.at(-1)) },
   );
   strip.views = rows?.views ?? null;
   const rest = REST[at.short ? 0 : at.tall ? 2 : 1],
-    all = shown.map((column) => columnOf(board, view, source, column, { each, rest })),
+    all = shown.map((column, i) => columnOf(board, view, source, column, { each: widths[i], rest })),
     tall = Math.max(0, ...all.map(({ asks }) => asks));
   // What one column has no room for can fit once another makes the board taller.
-  for (const one of all) Object.assign(one, { tall, isLong: overflows(one, tall) });
-  const draw = (t) => drawStrip(t, view, all, { ...at, each, pitch, inOwn: Boolean(rows) });
+  for (const [i, one] of all.entries())
+    Object.assign(one, { x: strip.positions[i], tall, isLong: overflows(one, tall) });
+  const draw = (t) => drawStrip(t, view, all, { ...at, each, inOwn: Boolean(rows) });
   const drawing = () =>
-    v_flex()
-      .child(
-        rows
-          ? rows.part(
-              t,
-              "board-strip",
-              draw,
-              div()
-                .ml(-at.left)
-                .w(at.left + at.room + at.beyond),
-            )
-          : div()
+    v_flex().child(
+      rows
+        ? rows.part(
+            t,
+            "board-strip",
+            draw,
+            div()
               .ml(-at.left)
-              .w(at.left + at.room + at.beyond)
-              .child(draw(t)),
-      )
-      .children(
-        emptyLine(
-          t,
-          empty.filter(({ id }) => !source.ends?.includes(id)),
-          at.room,
-        ),
-      );
+              .w(at.left + at.room + at.beyond),
+          )
+        : div()
+            .ml(-at.left)
+            .w(at.left + at.room + at.beyond)
+            .child(draw(t)),
+    );
   return { all, draw: drawing, rows };
-}
-
-const MOST_NAMED = 6;
-// Nothing in “Working” or “Not started”, each in quotes, since a name can read as part of the sentence.
-function emptyLine(t, empty, room) {
-  if (!empty.length) return [];
-  const names = empty.slice(0, MOST_NAMED).map(({ name }) => `“${name}”`),
-    last = names.pop(),
-    says = `Nothing in ${names.length ? `${names.join(", ")} or ` : ""}${last}`;
-  return [div().id("board-empty").pt(8).max_w(room).truncate().text_color(t.dim).child(says)];
 }
 
 // A column as this draw has it: `asks`, how tall it would have the board, `first`, how many of its cards are whole in that, and what draws from it.
@@ -714,39 +721,38 @@ const pxOf = (title) => title.length * LEAD * 0.52;
 
 const SIDE_FADE = 28,
   TALLEST = 20_000; // Of a fade, which its own box cuts.
-// How much of the board fades at its left and at its right: only where a column goes on past an edge that isn't the page's.
-function sideFades({ all, left, room, beyond, each }, strip) {
-  const starts = all.map((_, i) => i * strip.pitch - strip.px),
-    first = starts.find((x) => x < -1 && x + each > 1),
-    last = starts.find((x) => x < room - 1 && x + each > room + 1);
-  return [
-    left || first === undefined ? 0 : Math.min(SIDE_FADE, first + each),
-    beyond || last === undefined ? 0 : Math.min(SIDE_FADE, room - last),
-  ];
+// Fade only the part of a column clipped at the actual edge, including the page margins.
+function sideFades({ all, left, room, beyond }, strip) {
+  const start = strip.px - left,
+    end = strip.px + room + beyond,
+    crosses = (edge) => all.find(({ x, each }) => x < edge - 1 && x + each > edge + 1),
+    first = crosses(start),
+    last = crosses(end);
+  return [first ? Math.min(SIDE_FADE, first.x + first.each - start) : 0, last ? Math.min(SIDE_FADE, end - last.x) : 0];
 }
 const standsTall = (one) => NAMES + (one.cards.length ? one.tall : EMPTY + PAD) + (one.isLong ? LOW : 0);
-function drawStrip(t, view, all, { left, room, beyond, each, pitch, scroll, inOwn }) {
+function drawStrip(t, view, all, { left, room, beyond, each, scroll, inOwn }) {
   const { board } = view,
     { strip } = board,
     zoom = settings().zoom ?? 1,
     rows = inOwn ? rowsIn(t.motion) : null,
     // At rest only the columns in sight are drawn, those at the page's edges too.
-    inSight = (i) => {
-      const x = strip.starts[i] - strip.px;
-      return !strip.isStill || (x + each > -left && x < room + beyond);
+    inSight = (one) => {
+      const x = one.x - strip.px;
+      return !strip.isStill || (x + one.each > -left && x < room + beyond);
     };
   board.views = rows?.views ?? null;
   board.lies = { all, left, room, beyond, each };
   board.rings = view.rings;
-  const column = (one, i) => {
+  const column = (one) => {
     const key = `board-column-${one.id}`,
-      box = v_flex().id(`${key}-box`).w(each).flex_none().rounded(cornersOf(t).column).bg(lookOf(t).lane.fill),
+      box = v_flex().id(`${key}-box`).w(one.each).flex_none().rounded(cornersOf(t).column).bg(lookOf(t).lane.fill),
       // It draws by itself too, and a board that changed out of its sight has only told it so.
       draw = (t) => drawColumn(t, board, board.column(one.id).now);
-    if (!inSight(i) && !one.held.size) return box.h(standsTall(one));
+    if (!inSight(one) && !one.held.size) return box.h(standsTall(one));
     return rows ? rows.part(t, key, draw, box, { look: columnLook(rows, key, board, one) }) : box.child(draw(t));
   };
-  // Where the board ends short of the page's edge, a column that goes on past it fades out there, so it reads as more to see and not as cut off.
+  // A column that goes on past the edge fades out there.
   // It's as wide as what shows of that column at most, so it's never over the next one, and as tall as the board, an open card and all.
   const fade = (side, x, wide, from, to) =>
       div()
@@ -785,19 +791,19 @@ function drawStrip(t, view, all, { left, room, beyond, each, pitch, scroll, inOw
             strip.place(
               h_flex()
                 .id("board-columns")
-                .w(all.length * pitch)
+                .w(strip.positions.at(-1))
                 .gap(GAP)
                 .items_stretch() // All as tall as the longest, so they're one board, and an empty one is as much of a place as a full one.
                 .on_size_change((size) => {
                   board.tall = size.height / zoom;
                 })
                 .children(all.map(column))
-                .child(names(t, all, { board, pitch, each, scroll })),
+                .child(names(t, all, { board, scroll })),
             ),
           ),
       )
       .children(before ? [fade("left", 0, before, t.background, clear)] : [])
-      .children(after ? [fade("right", left + room - after, after, clear, t.background)] : [])
+      .children(after ? [fade("right", left + room + beyond - after, after, clear, t.background)] : [])
       .children(strip.bar(t, "board", room, left));
   return rows ? rows.drawing(t.motion.cx, el) : el();
 }
@@ -806,20 +812,20 @@ function drawStrip(t, view, all, { left, room, beyond, each, pitch, scroll, inOw
 // step (home-rings.js). `down` is how far the page is past the board's top. One whose name goes down with the page, or that's cut at the board's edge,
 // has a ring that holds still, and so has each while the columns are moved.
 export function ringSpots(board, down) {
-  const { all, left, room, each } = board.lies ?? {},
+  const { all, left, room, beyond } = board.lies ?? {},
     { strip } = board,
     top = board.head + OVER;
   if (!strip.isStill) return null; // Till they rest.
   if (!all || down > top) return [];
   // It's drawn over the board, so one under a fade would stay clear of it: the name draws its own there.
   const [before, after] = sideFades(board.lies, strip);
-  return all.flatMap(({ id, mark, cards }, i) => {
-    const starts = i * strip.pitch - strip.px, // Where it stands: what the strip calls `starts` is where it stops.
+  return all.flatMap(({ id, mark, cards, x: from, each }) => {
+    const starts = from - strip.px,
       x = starts + PAD + EDGE;
     return MARKS[mark]?.mark === "working" &&
       cards.some(({ waits }) => !waits) && // With all in it waiting their turn, nothing moves.
-      x >= (before || -left) &&
-      x + RING <= Math.min(room - after, starts + each)
+      x >= before - left &&
+      x + RING <= Math.min(room + beyond - after, starts + each)
       ? [{ key: turnsAt(id), x: x + RING / 2, y: top + NAMES / 2 }]
       : [];
   });
@@ -828,11 +834,11 @@ const turnsAt = (id) => `board-name-${id}`;
 
 // The columns' names, which go down with the page for as long as their columns do. One row in a list of its own: Herdr asks for it on each frame,
 // so they're never a step behind and nothing of ours is drawn for it (shared/scroll-bar.js has its bar the same way).
-function names(theme, all, { board, pitch, each, scroll }) {
+function names(theme, all, { board, scroll }) {
   const t = onLane(theme),
     { fill } = lookOf(t).lane;
-  const name = (one, i, down) => {
-    const { id, name, mark, aside, cards } = one,
+  const name = (one, down) => {
+    const { id, name, mark, aside, cards, each, x } = one,
       many = figures(cards.filter(({ isOver }) => !isOver).length, TEXT),
       taken = ICON + textPx(name, TEXT) * MEDIUM + textPx(String(cards.length), TEXT) + 4 * 8;
     const edge = (el) => {
@@ -862,7 +868,7 @@ function names(theme, all, { board, pitch, each, scroll }) {
     return h_flex()
       .id(`board-name-${id}`)
       .absolute()
-      .left(i * pitch + PAD / 2) // A little past its cards at either side, which go by under it.
+      .left(x + PAD / 2) // A little past its cards at either side, which go by under it.
       .w(each - PAD)
       .h(NAMES)
       .px(EDGE + PAD / 2)
@@ -912,9 +918,9 @@ function names(theme, all, { board, pitch, each, scroll }) {
                   .absolute()
                   .top(down)
                   .left(0)
-                  .w(all.length * pitch)
+                  .w(board.strip.positions.at(-1))
                   .h(NAMES)
-                  .children(all.map((one, i) => name(one, i, down))),
+                  .children(all.map((one) => name(one, down))),
               ),
           ];
         },

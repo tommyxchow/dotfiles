@@ -255,6 +255,9 @@ test("Today stands over the side column as the day by its hours with a few numbe
       return JSON.stringify(request());
     };
   assert.equal(text(page.at("section-today")), `TodayOpen12am6am6pmNow3live42mto ship${count}decided1new doc`);
+  assert.notEqual(style(page.at("today-more"), "opacity"), 0);
+  page.click("today-more");
+  assert.equal(request().path, TODAY_PATH);
   assert.match(text(page.at("home-side-0")), /^Today/, "over the rest of that column");
   assert.equal(page.at("section-day"), null, "there once");
   assert.match(opened("today-decided"), /decided/);
@@ -675,7 +678,7 @@ test("whether you can go takes the counts' place only while Home agrees and it's
       },
     ),
     /1 to review/,
-    "one only the sidebar lists still counts",
+    "a review also on the sidebar still counts",
   );
 });
 
@@ -2334,16 +2337,18 @@ test("what's kept of a late part for the next start has none of its words, and n
   const at = Date.now(),
     entry = { id: "a", at, kind: "wrong", title: "Invoice export", more: "", by: "", repo: "site", links: [] },
     ask = { number: 1, at, title: "Move the invoices", more: "Tomorrow", stands: "working", by: "", links: [] },
-    page = await mod({ ...shared(CLEAR, work()), entries: [entry], asked: [ask] });
+    page = await mod({ ...shared(CLEAR, work()), now: at, entries: [entry], asked: [ask] });
   page.it.log.ready = true;
+  page.it.log.made = await page.docs.activity.tell(page.it.log, { sleep: async () => {} });
   page.draw();
   // What comes out of the log.
-  for (const name of ["asked", "wrong"])
+  for (const name of ["asked", "wrong", "activity"])
     page.at(`late-${name}-words`).handlers.on_size_change({ height: 100 }, page.cx);
   page.docs.home.skeleton.tick();
   const kept = localStorage.getItem("home.shapes"),
     shapes = JSON.parse(kept);
   assert.ok(shapes[0][1].asked.rows.length && shapes[0][1].wrong.rows.length, "both are in it");
+  assert.equal(shapes[0][1].activity.rows.length, 1);
   assert.doesNotMatch(kept, /invoice|tomorrow|site/i);
 
   shapes[0][1].asked.rows = [null];
@@ -2354,6 +2359,8 @@ test("what's kept of a late part for the next start has none of its words, and n
   next.docs.home.skeleton = new HomeSkeleton();
   next.docs.home.skeleton.wait.bars = 1;
   assert.ok(next.at("late-asked"), "what another version kept");
+  assert.equal(text(next.at("late-activity")), "Activity");
+  assert.ok(findAll(next.at("late-activity"), (row) => style(row, "min_h") === 100).length);
   next.it.log.failed = true;
   assert.match(text(next.at("late-asked")), /Couldn't read these\. Trying again soon\./);
 });
@@ -2861,13 +2868,13 @@ test("dismissing a sign-out on Home takes effect even while the pointer holds th
   assert.equal(text(page.at("section-reviews")), "");
 });
 
-test("Home shows the sidebar's GitHub notice even without rows, once while both are in sight", async () => {
+test("Home shows the GitHub notice even without rows and with the sidebar open", async () => {
   const githubNotice = "Sign in with gh for reviews and PRs";
   const page = await mod({
     layout: { id: "root", children: [{ id: "sidebar", size: { px: 268 } }] },
     ...shared(CLEAR, { ...work(), githubNotice, listed: ["github-notice"] }),
   });
-  assert.equal(page.at("section-reviews"), null);
+  assert.equal(text(page.at("section-reviews")), `To review${githubNotice}`);
   host.state.layout.children[0].size.px = 48;
   assert.equal(text(page.at("section-reviews")), `To review${githubNotice}`);
 });
@@ -3038,7 +3045,7 @@ test("in the Steps view an agent that needs you, or went wrong, has a red name, 
   assert.notEqual(color("asks"), color("works"));
 });
 
-test("what the open sidebar lists isn't said again on Home or Agents, and is there once it's folded, hidden or closed", async () => {
+test("Home keeps reviews and both pages keep PRs with the sidebar open, folded or hidden", async () => {
   const pr = (n) => ({ ...PR, id: `pr${n}`, name: `Part ${n}`, number: n }),
     asked = {
       id: "review-1",
@@ -3054,22 +3061,15 @@ test("what the open sidebar lists isn't said again on Home or Agents, and is the
     ...shared(CLEAR, { ...work([], [pr(1), pr(2)]), reviews: [asked], listed: ["review-1", "pr1"] }),
   });
   const has = () => [/Tax on orders/, /Part 1/, /Part 2/].map((says) => says.test(text(page.at("page-rows")))).join();
-  assert.equal(has(), "false,false,true", "one only Home has stays");
   assert.match(text(page.at("section-needs")), /1 to review/, "still counted beside the headline");
-  page.show("agents");
-  assert.equal(has(), "false,false,true");
-  page.show("home");
-  for (const more of [{ size: { px: 48 } }, { hidden: true }]) {
-    host.state.layout = side(more);
-    assert.equal(has(), "true,true,true", JSON.stringify(more));
+  for (const id of ["home", "agents"]) {
+    page.show(id);
+    for (const more of [{}, { size: { px: 48 } }, { hidden: true }]) {
+      host.state.layout = side(more);
+      // To review belongs to Home. Agents has your own PRs under the sessions.
+      assert.equal(has(), `${id === "home"},true,true`, `${id} ${JSON.stringify(more)}`);
+    }
   }
-  host.state.layout = side();
-  page.it.awake = 0;
-  page.at("page-rows").handlers.on_mouse_move({}, page.cx);
-  host.state.shared[WORK] = { ...host.state.shared[WORK], listed: [] };
-  assert.equal(has(), "false,false,true", "not under a moving pointer");
-  page.at("page-rows").handlers.on_hover(false, page.cx);
-  assert.equal(has(), "true,true,true", "its section was closed");
 });
 
 test("a pointer that stops on Home draws the page again only for rows that changed meanwhile", async () => {
@@ -3166,6 +3166,41 @@ test("the plan's use isn't on Home, which still counts what a budget is at, for 
 });
 
 const DAY = 86_400_000;
+test("Home opens Activity at one of today's five newest stories, or earlier work for a quiet project", async () => {
+  const { request } = await import("../../shared/pages.js"),
+    now = new Date(2026, 11, 23, 15).getTime(),
+    entries = Array.from({ length: 8 }, (_, i) => ({
+      ...tookIn(i, now - (i === 7 ? DAY : i * 60_000)),
+      by: `desk-${i || 1}`,
+      repo: i === 7 ? "billing" : "shop",
+    })),
+    page = await mod({ now, entries, ...shared(CLEAR, work(), projects(["billing", "shop"])) });
+  page.it.log.made = await page.docs.activity.tell(page.it.log, { sleep: async () => {} });
+  const shown = () =>
+    findAll(page.at("section-activity"), (n) => /^activity-went-\d+$/.test(n.elementId ?? "")).map((n) => n.elementId);
+  assert.deepEqual(
+    shown(),
+    [0, 2, 3, 4, 5].map((i) => `activity-went-${i}`),
+  );
+  for (const id of ["agents-more", "activity-more"]) {
+    assert.ok(page.at(id), id);
+    assert.notEqual(style(page.at(id), "opacity"), 0, id);
+  }
+  page.click("activity-went-2");
+  assert.equal(request().activity.id, "went-2");
+  page.click("activity-more");
+  assert.equal(page.docs.active, "activity");
+  page.show("home");
+  host.state.shared["tc.projects.only"] = "billing";
+  assert.deepEqual(shown(), ["activity-went-7"]);
+});
+
+test("an empty Agents section still opens Agents", async () => {
+  const page = await mod(shared(CLEAR, work()));
+  page.click("agents-more");
+  assert.equal(page.docs.active, "agents");
+});
+
 // Home with these commits already kept, as it opens, on a `width` wide page.
 async function withCommits(days, { now = Date.now(), ...more } = {}) {
   const page = await mod({ ...shared(CLEAR, work()), ...more });
@@ -3184,6 +3219,15 @@ test("the grid has a square a day up to today, and the last seven days' total be
     const section = page.at("section-commits"),
       squares = findAll(section, (n) => /^day-\d{4}-\d\d-\d\d$/.test(n.elementId ?? ""));
     assert.match(text(section), /^Commits1,211 in 7 days/);
+    assert.equal(text(page.at("commits-more")), "Analytics");
+    let onPage = 0;
+    page.it.onPage = (press) => {
+      onPage++;
+      press(page.cx);
+    };
+    page.click("commits-more");
+    assert.equal(onPage, 1, "the link in the grid's own view tells the page to draw");
+    assert.equal(page.docs.active, "analytics");
     assert.equal(squares.length, 16 * 7);
     assert.notEqual(style(find(section, "square-2026-12-21"), "bg"), style(find(section, "square-2026-12-20"), "bg"));
     assert.equal(style(find(section, "square-2026-12-24"), "bg"), undefined, "a day still to come isn't filled");
@@ -6597,7 +6641,17 @@ test("shop, billing and All keep their own requests and counts in both views", a
     ]) {
       host.state.shared["tc.projects.only"] = only;
       const prefix = view === "list" ? "asked-group-" : "board-name-requests-";
-      assert.deepEqual(titles(page).sort(), ids, `${view} ${only}`);
+      const seen = new Set(titles(page));
+      if (view === "board") {
+        // With all states present, some cards are only drawn after scrolling sideways.
+        const { strip } = page.it.board;
+        for (let at = 0; at <= strip.end; at++) {
+          strip.go(at, page.cx);
+          strip.moving = null;
+          for (const id of titles(page)) seen.add(id);
+        }
+      }
+      assert.deepEqual([...seen].sort(), ids, `${view} ${only}`);
       assert.equal(text(page.at("asked-heading")), `Your requests${counts[0] + counts[1] + counts[2]} open`);
       assert.deepEqual(
         ["working", "waiting", "next", "finished"].map((key) => {

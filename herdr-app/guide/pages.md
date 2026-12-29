@@ -4,6 +4,7 @@ How Home, Agents, Docs, Activity and Analytics open and move, and loading, scrol
 
 ## The five pages
 
+- **A page never hides a row because the sidebar shows it.** Folding, opening or scrolling the sidebar leaves the page's lists alone.
 - **`tc-docs` is ours from scratch, so nothing in Herdr replaces it.** It is Home,
   Agents, Docs, Activity and Analytics, each up at most once in a tab, on any side of a session or of each other, and one alone changes in place.
   `shared/pages.js` lists the five and knows which one each pane shows, `page-buttons.js` draws the five buttons that open them (`nav-button.js` is the button, for Files and Changes too), in the sidebar's top row

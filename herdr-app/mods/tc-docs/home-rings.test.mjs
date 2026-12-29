@@ -249,8 +249,8 @@ test("on a board the working column's name has its ring where the columns stand,
       strip: { isStill: true, pitch: 260, starts: [0, 209, 520], px: 0 },
       lies: {
         all: [
-          { id: "next", mark: "next", cards: [] },
-          { id: "working", mark: "working", cards: [{ waits: true }, { waits: false }] },
+          { id: "next", mark: "next", x: 0, each: 252, cards: [] },
+          { id: "working", mark: "working", x: 260, each: 252, cards: [{ waits: true }, { waits: false }] },
         ],
         left: 40,
         room: 700,

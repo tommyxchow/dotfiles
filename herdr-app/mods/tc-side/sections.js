@@ -47,23 +47,21 @@ import { AGENT_ROW, stepsPx } from "./agents.js";
 import { isOnlyHere, onHome, saysOf, whyOf } from "./only-here.js";
 import { Work, hueName, hueOf, isYours, kindOf, linesOf, markOf, ofToday } from "./work.js";
 import { dayOf } from "./shared/activity.js";
-import { allSays, dayRows, moreSays, tellDay, titleIn } from "./day-rows.js";
+import { allSays, dayRows, moreSays, tellDay } from "./shared/day-rows.js";
+import { NAME_LEAST, activityTime, entryLine, entrySays } from "./shared/day-line.js";
 import { pretty } from "./shared/pretty.js";
 import { asksFor } from "./shared/stalls.js";
 import { shippedAs } from "./shared/stories.js";
 import { CUSTOM } from "./shared/custom.js";
 import { toldIn } from "./shared/decision.js";
-import { agoShort, count as howMany, day, pullAge, pullDates } from "./shared/format.js";
-import { shortDay } from "./shared/usage.js";
+import { count as howMany, day, pullAge, pullDates } from "./shared/format.js";
 import { sectionLine } from "./shared/gaps.js";
 import {
   ActivityLog,
   ChatCopy,
-  entryMenu,
   LINK_PAD,
   appOf,
   credit,
-  joint,
   kindIcon,
   linkRow,
   linkTo,
@@ -73,7 +71,7 @@ import {
   story,
 } from "./shared/activity-view.js";
 import { running } from "./shared/asked-now.js";
-import { keyOf, shortTitleOf } from "./shared/gist.js";
+import { keyOf } from "./shared/gist.js";
 import { Gists } from "./shared/gist-view.js";
 import { SINCE, divided, isNews, isThere, keepSince, look, newestOf, since } from "./shared/new-since.js";
 import { shownPages } from "./shared/pages.js";
@@ -87,7 +85,6 @@ import { NAME_WIDER, nameWeight, rowWeight, whoWords } from "./shared/names.js";
 import { isNameFirst, namesOf, whoIs } from "./shared/who.js";
 import { STEPS_H } from "./shared/steps-view.js";
 import { tookLine } from "./shared/took-view.js";
-import { figures, figuresPx } from "./shared/figures.js";
 import { LINKS, linkKey } from "./shared/links.js";
 import { OUT_ARROW, OUT_PX } from "./shared/outward.js";
 import { tell, wake } from "./shared/tell.js";
@@ -96,7 +93,7 @@ import { drawnPx, textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, cardWidth, lookOf } from "./shared/look.js";
 import { ROWS } from "./shared/skeleton.js";
 import { Waits, rowBars } from "./shared/waits.js";
-import { HELD, NEXT, PICK, drawRow, isStill, lights, putOut } from "./shared/motion.js";
+import { HELD, NEXT, PICK, drawRow, isStill, lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { called } from "./shared/hq.js";
 import { changeIn } from "./shared/titles.js";
@@ -130,8 +127,6 @@ import {
 import { askIn, inRepo, projectIn, usualIn } from "./shared/projects.js";
 import { takeOver } from "./shared/carry-on.js";
 
-// From an Activity row's title to how much more its session did: about a space, so it reads as the title's.
-const COUNT_GAP = 5;
 // The mark a row has. Where that's the one its heading has right over it, it's the commits the work is, so no row says its heading's again.
 const HEADINGS = new Set([SECTION_ICONS.folder, SECTION_ICONS.pushes]);
 const rowMark = (row) => (HEADINGS.has(markOf(row)) ? "mods/tc-side/git-commit.svg" : markOf(row));
@@ -155,13 +150,8 @@ const OPENS_MS = 2000; // By then every row has said how tall it is, also on a b
 // How many from before today a day with nothing yet shows, and how many of a session's earlier ones its card lists.
 const BEFORE = 3,
   EARLIER = 6;
-// Leave a title the same room from "now" to "23h", even when the number gains a digit.
-const agePx = () => Math.max(figuresPx("59m", TEXT), figuresPx("now", TEXT));
-const activityTime = (at, now) => (now - at < 86_400_000 ? agoShort(at, now) : shortDay(at));
 // Fifty recent rows took 37ms together in Herdr. Give about half a frame to a group on the sidebar's existing tick.
 const TIMES_TOGETHER = 8;
-// A section's rows say how they stand while the longest of that leaves a name this much, about a dozen letters.
-const NAME_LEAST = 90;
 // Its card is a wide one: its sentences are what it's opened for, and a picture beside the title leaves that its room.
 const CARD = cardWidth.wide;
 // How many rows of a section show in a short window before the rest are a press away: enough to see what kind of work it is, with the ones
@@ -172,8 +162,6 @@ const MOST = { [CLOUD.id]: 5, [REVIEWS.id]: 5, prs: 5, pushes: 5, folder: 5, act
 const CARD_MOST = 12;
 // The ones that say how many they are on the folded sidebar's strip.
 const COUNTED = new Set([CLOUD.id, REVIEWS.id]);
-// How many rows of a longer one in sight are enough for Home to leave it to this list.
-const FEW = 3;
 // What `<section>.all` holds while a section shows all of its rows. Activity's is the day, so each one starts short.
 const allOf = (id) => (id === "activity" ? String(dayOf(Date.now())) : "true");
 // A push or run that failed has a second line, and room under it.
@@ -1100,7 +1088,7 @@ export class Sections {
       shown.map((row) => {
         const time = activityTime(row.at, now);
         return {
-          name: drawnPx(this.entrySays(row, beside(row), time).title, TEXT),
+          name: drawnPx(entrySays(row, beside(row), time).title, TEXT),
           end: drawnPx(time, TEXT),
         };
       });
@@ -1371,21 +1359,6 @@ export class Sections {
     ];
   }
 
-  // The ids of the rows a section has in sight, which Home leaves out while this is open beside it. As the list is at its
-  // top, or each turn of the wheel here would move what's on Home. A section with its first few in sight counts whole,
-  // since its count is over them and the rest are right under, and Home would say those few again. One that folds is told once it's done.
-  inSight() {
-    const { above, room } = this.look ?? {};
-    if (above === undefined || !room) return [];
-    if (this.motion?.folds.size) return this.sighted ?? [];
-    const placed = this.placed(above),
-      end = room + 1 - keptTall(this.below({ offset: () => ({ y: 0 }) }, above, room).length);
-    const shows = (row) => Boolean(row) && row.end - Math.max(0, (this.heights.get(row.id) ?? ROW) - FEW * ROW) <= end;
-    return (this.sighted = this.groups()
-      .filter(({ id }) => shows(placed.find((row) => row.id === `rows ${id}`)))
-      .flatMap(({ id, rows }) => [...(this.noticeFor(id) ? ["github-notice"] : []), ...rows.map(({ id }) => id)]));
-  }
-
   limit(room) {
     return this.holding && keptTall(this.holding) + ROW < room ? this.holding : keptLimit(room);
   }
@@ -1636,76 +1609,6 @@ export class Sections {
     cx.timer.after(50, follow);
   }
 
-  // The words of one of Activity's rows with this much room, which its look goes by too.
-  entrySays({ entry, title }, { room, place, count }, time) {
-    // A project and a count are in the card too. Keep them here while there's enough title to tell the rows apart.
-    let wide = room - GAP - Math.max(agePx(), figuresPx(time, TEXT));
-    if (count) {
-      const px = COUNT_GAP + figuresPx(count, TEXT) + GAP;
-      if (wide - px >= NAME_LEAST) wide -= px;
-      else count = "";
-    }
-    if (place) {
-      const px = COUNT_GAP + textPx(place, TEXT);
-      if (wide - px >= NAME_LEAST) wide -= px;
-      else place = "";
-    }
-    return { place, count, title: title ? titleIn(entry, title, wide) : shortTitleOf(entry, wide) };
-  }
-  entryLine(t, id, { entry, kind }, { says: { place, count, title: short }, time, last }) {
-    return (
-      h_flex()
-        .id(id)
-        .h(ROW)
-        .px(8)
-        .gap(GAP)
-        .items_center()
-        .rounded(lookOf(t).corner)
-        .cursor_pointer()
-        .map(lights(t, id))
-        .on_click((_e, cx) => {
-          this.cards.goes(cx);
-          run(`tc-docs.activity=${entry.id}`);
-        })
-        .map(
-          entryMenu(entry, (cx) => {
-            this.cards.goes(cx);
-            putOut(t, cx);
-          }),
-        )
-        .child(
-          iconFirst(
-            h_flex()
-              .relative()
-              .h_full()
-              .w(ICON)
-              .items_center()
-              .children(joint(t, { last, top: (ROW - ICON) / 2 }))
-              .child(kindIcon(t, kind)),
-          ).h_full(),
-        )
-        // The count goes with the title, whose it is, and stands off from the time: a title that's cut fills its place, so only
-        // the two gaps say which of them it belongs to. The time is only as wide as it is, so a cut title ends right before it.
-        .child(
-          h_flex()
-            .flex_1()
-            .min_w(0)
-            .gap(COUNT_GAP)
-            .items_center()
-            .child(line(short).min_w(0))
-            .when(Boolean(place), (el) => el.child(line(place).flex_none().text_color(lookOf(t).faint)))
-            .when(Boolean(count), (el) =>
-              el.child(line(figures(count, TEXT)).id(`${id}-more`).flex_none().text_color(lookOf(t).faint)),
-            ),
-        )
-        .child(
-          line(figures(time, TEXT))
-            .when(Boolean(count), (one) => one.ml(GAP))
-            .flex_none()
-            .text_color(lookOf(t).faint),
-        )
-    );
-  }
   // One line: what kind, what came of a piece of work in as many words as fit whole (short-title.js), how much it all comes to, and when. It starts at the heading's edge and
   // has its time at the end, as every other list here does. The icons sit on a line that joins the day, so it
   // reads down as one. Whose it was is in the card. A click opens it on the Docs page.
@@ -1715,7 +1618,7 @@ export class Sections {
       { address, app } = has,
       now = Date.now(),
       time = activityTime(row.at, now),
-      says = this.entrySays(row, has, time);
+      says = entrySays(row, has, time);
     if (t.motion.own) this.times.set(t.motion.own, { at: row.at, time });
     // What's read while its card is up waits for the next one, since a card that grew would move what's under the pointer.
     const gist = this.cards.asOpened(id, "gist", this.gists.of(entry)),
@@ -1728,7 +1631,13 @@ export class Sections {
         this.cards.card(
           id,
           t,
-          this.entryLine(t, id, row, { ...has, says, time }),
+          entryLine(t, id, row, {
+            ...has,
+            says,
+            time,
+            leave: (cx) => this.cards.goes(cx),
+            open: (key) => run(`tc-docs.activity=${key}`),
+          }),
           ({ scrolls }) =>
             this.entryCard(t, entry, more, {
               now,

@@ -1,11 +1,10 @@
-// Which rows Activity has in the sidebar, and what each says: the day's stories as the Activity page tells them (shared/stories.js), one
-// for each piece of work. What you decided isn't among them, since the Inbox has it. sections.js draws them. It calls nothing of Herdr's, so Node can test it.
+// Which rows Activity has on Home and in the sidebar: one for each piece of work. The Inbox has what you decided.
 
-import { dayOf } from "./shared/activity.js";
-import { count } from "./shared/format.js";
-import { isNews } from "./shared/new-since.js";
-import { restSays, storiesSoon, troubleIn } from "./shared/stories.js";
-import { fitting, lengthsOf } from "./shared/short-title.js";
+import { dayOf } from "./activity.js";
+import { count } from "./format.js";
+import { isNews } from "./new-since.js";
+import { restSays, storiesSoon, troubleIn } from "./stories.js";
+import { fitting, lengthsOf } from "./short-title.js";
 
 // The stories of the newest day that has any and of the one before it, worked out as the log is read. The rest is the page's.
 // `places` are what says a project, { projectOf, askIn }, of an entry and of a request.
@@ -33,11 +32,19 @@ export async function tellDay({ entries, asks }, places, cx, first) {
 
 // Each row as { key, at, kind, title, entry, more }, `title` only where that isn't the entry's own: `entry` is the one its card and a press on it open, `more` the others of the same
 // work. With nothing yet today there are the `before` last ones from before it.
-export function dayRows(stories, { now = Date.now(), before = 0 } = {}) {
+export function dayRows(stories, { now = Date.now(), before = 0, most = Infinity } = {}) {
   const day = dayOf(now),
-    done = stories.filter((one) => one.entries.length),
-    today = done.filter((one) => one.day === day);
-  return (today.length ? today : done.slice(0, before)).map(rowOf).sort((a, b) => b.at - a.at);
+    today = [],
+    earlier = [];
+  // storiesBy gives newest first. Home only needs the first few, even on a day with hundreds of stories.
+  for (const story of stories) {
+    if (!story.entries.length || story.day > day) continue;
+    if (story.day === day) today.push(story);
+    else if (today.length || earlier.length >= before) break;
+    else earlier.push(story);
+    if (today.length + earlier.length >= most) break;
+  }
+  return (today.length ? today : earlier).map(rowOf);
 }
 function rowOf(story) {
   const { at, kind, title, entries, asks } = story,

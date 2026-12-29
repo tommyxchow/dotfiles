@@ -6,7 +6,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { settings } from "herdr";
-import { iconButton, switchPx, switcher } from "./shared/buttons.js";
+import { iconButton, switchPx, switcher, textButton } from "./shared/buttons.js";
 import { textPx } from "./shared/lines.js";
 import { ROW, TEXT, lookOf } from "./shared/look.js";
 import { bar, block, fainter } from "./shared/skeleton.js";
@@ -83,12 +83,13 @@ export function askedHeading(t, view, { name = NAME, many = null, says = SAYS, l
 export const choicesWith = (other) =>
   other
     ? [
-        ...AS,
+        ...AS.slice(0, -1),
         {
           id: OTHER,
           label: other.name.length > LABEL_MOST ? `${other.name.slice(0, LABEL_MOST - 1).trimEnd()}…` : other.name,
           tip: other.name.length > LABEL_MOST ? other.name : null,
         },
+        AS.at(-1),
       ]
     : AS;
 
@@ -101,8 +102,33 @@ export function board(t, view, cx) {
     isOther = askedAs.shown === OTHER,
     held = isOther ? board.held : view.held,
     live = isOther ? askedAs.other : (view.held.asks ?? view.requests);
-  if (isOther && held.asks && held.asks.id !== live.id) held.drop();
+  if (isOther && held.asks && (held.asks.id !== live.id || !held.asks.cards.length)) held.drop();
   if (isOther) view.notes.look([], cx); // None of your requests is in sight.
+  if (isOther && live.error != null) {
+    held.drop();
+    board.lies = null;
+    return section(
+      "asked",
+      askedHeading(t, view, { name: live.name, says: null }),
+      h_flex()
+        .items_center()
+        .gap(8)
+        .child(
+          v_flex()
+            .flex_1()
+            .min_w(0)
+            .child("Couldn't read this list.")
+            .when(Boolean(live.error), (el) => el.child(div().text_color(t.dim).child(live.error))),
+        )
+        .child(
+          live.running
+            ? div().text_color(t.dim).child("Trying again")
+            : textButton("board-again", "Try again", t, (cx) =>
+                view.onPage ? view.onPage(askedAs.retry) : askedAs.retry(cx),
+              ),
+        ),
+    );
+  }
   const now = isOther ? (held.asks ?? live) : live,
     source = isOther ? now : requestsAs(view, NAME, cx);
   if (!isOther && !source.cards.length && view.hasHistory) {

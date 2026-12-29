@@ -122,6 +122,8 @@ const RISE = 6,
   LIFT = 2;
 // Herdr animates a change and not a start, so what arrives is drawn a step away first. Two frames.
 export const NEXT = 32;
+// When a regular fold has finished opening, including its first draw and time to measure.
+export const FOLD_MS = OPENS_MS + 3 * NEXT;
 // Looks at a list once a turn of the wheel has moved it, since the handler runs before it moves.
 export const afterScroll = (cx, check) => cx.timer.after(NEXT, check);
 // How long past its end a fold is before its timer counts as lost.
@@ -863,7 +865,7 @@ export class Motion {
     }
     if (!held) this.redraws = Date.now() + NEXT;
     if (open) {
-      const ms = (itself ? OPEN_UP_MS : swaps ? SWAP_MS : OPENS_MS) + 3 * NEXT;
+      const ms = itself ? OPEN_UP_MS + 3 * NEXT : swaps ? SWAP_MS + 3 * NEXT : FOLD_MS;
       // Turned around on its way shut, it's drawn already, so nothing measures it again.
       this.folds.set(id, {
         turn,

@@ -392,7 +392,6 @@ export default class SheetSide extends View {
               githubNotice: this.sections.reviews.notice,
               signOut: this.sections.reviews.signOut,
               cloud: this.sections.cloud.rows.map((row) => ({ ...row, stands: standsNow(row) })),
-              listed: this.sections.inSight(),
             };
           },
           {
@@ -453,16 +452,13 @@ export default class SheetSide extends View {
           if (hushed()) return;
           this.split.still.tick(cx);
           this.sections?.lookAgain(cx, !this.split.narrow);
-          // Home leaves out what's in sight here, so it hears of that at once: a second on, its rows would go long after the sidebar opened.
-          const sight = this.sections?.inSight().join();
           // Together, since most of them start from the same list of agents.
           job("the sidebar's tick", () =>
             inDraw(() => {
-              home?.tick(Date.now(), sight !== this.sight);
+              home?.tick();
               for (const one of marks) one.tick();
             }),
           );
-          this.sight = sight;
           if (this.agents) {
             if ((this.wasRail ? this.agentsUp : !this.folded()) && leaveChanged(this.agents)) cx.notify();
             this.sayCounts();

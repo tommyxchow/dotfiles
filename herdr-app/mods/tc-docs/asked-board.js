@@ -33,14 +33,14 @@ import {
   waitingFor,
 } from "./asked-one.js";
 
-// A column for each place one can stand: the list's groups by the same names (GROUPS in asked-one.js), with what each is marked as (MARKS in board-view.js). They stand in
-// the order work goes, from left to right, where the list has what needs you on top.
+// The columns use the list's group names (GROUPS in asked-one.js) and the marks in board-view.js.
+// Needs you is second on the board and first in the list.
 // What finished while you were away is on top of its column, with the dot of what's new.
 const AS = {
   next: { mark: "next" },
+  "needs-you": { mark: "needs" },
   working: { mark: "working" },
   waiting: { mark: "waiting" },
-  "needs-you": { mark: "needs" },
   // With what went live that nobody asked for. Forty cards tell nobody what a day came to, so the board is no taller for them than for the newest few.
   finished: { mark: "done", most: 7 },
 };
@@ -193,13 +193,13 @@ export function requestsAs(view, name, cx) {
     id: REQUESTS,
     of: `${REQUESTS} ${view.scope}`, // Another project's columns aren't this one's.
     name,
-    columns: COLUMNS.map((one) => ({
+    // Waiting is only for work that has gone to sleep. The four regular states always have a place.
+    columns: COLUMNS.filter(({ id }) => id !== "waiting" || under.get(id).length).map((one) => ({
       ...one,
       name: one.id === "needs-you" ? needsName(view.needs) : one.name,
       aside: asideOf(one, cards),
     })),
     cards,
-    ends: view.needs?.carded?.length ? ["waiting", "needs-you"] : ["waiting"],
     isOpen: (card) => itsOf(card).open,
     opened: [...list.open].map(String),
     has: ({ id }) => by.has(id) || board.left.has(id),

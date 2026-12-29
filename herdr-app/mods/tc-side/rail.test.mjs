@@ -270,7 +270,7 @@ test("an entry from the folded sidebar opens its row and dismisses the list", as
   side.sections.log.entries = [
     { id: "a", kind: "shipped", title: "Work", more: "", links: [], report: "2026-12-19-a.md", at: Date.now() },
   ];
-  const { tellDay } = await loadMod("tc-side/day-rows.js");
+  const { tellDay } = await loadMod("../shared/day-rows.js");
   side.sections.log.made = await tellDay({ entries: side.sections.log.entries, asks: [] }, {}, cx, true);
   find(point("activity"), "row-activity-a").handlers.on_hover(true, cx);
   side.sections.cards.warm = true;

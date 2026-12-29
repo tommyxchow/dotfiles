@@ -4,7 +4,7 @@ The board on Home, and a second list of work beside it. A page of [Herdr's guide
 
 ## The board on Home
 
-Your requests show as a list, a board or a timeline, by the switch at their heading. `herdr-app do tc-docs.requests=board` (or `list`, `timeline` or `other`) picks one from outside, and `tc-docs.request=7` opens number 7 in whichever is up. All three views use the same column. Board shows up to three lanes and the edge of the next. Scroll sideways, drag between cards or use the left and right arrows on the board or keyboard to see the rest.
+The switch goes List, Board, the second list if there is one, then Timeline. `herdr-app do tc-docs.requests=board` (or `list`, `timeline` or `other`) picks one from outside, and `tc-docs.request=7` opens number 7 in whichever view of your requests is up. A column cut by either edge fades there. Drag the bar below the board, scroll sideways, drag between cards or use the left and right arrows on the board or keyboard to see the rest.
 
 A request's label comes from its part of Herdr (`activity ask --on`, named in `LABELS` in `asked-board.js`), then its project, with Everyday for one in none. Working shows the step in words when a session here or in the cloud reports one. The time beside it is how long the sidebar says it worked on that step, or in the cloud how long since the step began. Open the card for who has it.
 
@@ -16,7 +16,7 @@ The files are in `mods/tc-docs`:
 - `board-wheel.js` says whose a turn of the wheel is. A column with more than fits scrolls by itself, and a turn stays with what it began on until the wheel rests: a column at its last card keeps it, and a page that's moving isn't stopped by a column under the pointer. The page's columns let go of the wheel while it moves, since nothing else can take one from a list in Herdr.
 - `board-strip.js` has how wide a column is, the room it keeps around its cards, and how the board goes sideways.
 - `lane` in `shared/look.js` has the colors of a column and of the cards on it, each a step lighter than what it lies on. All columns are as tall as the tallest, so an empty one keeps its place.
-- `asked-board.js` makes your requests into a source, with a column for each place one can stand, which are the list's groups (`GROUPS` in `asked-one.js`) by the same name. `AS` there has them in the order work goes: Not started, Working, Needs you, Finished. As Home opens the board goes sideways only as far as has Needs you in sight. When that column comes while you have a card open, the card keeps its place and width, and the last column goes past the edge till you shut it. A card at work says the step its session is at. A column's heading is the column's and not in line with a card's words: its mark stands `EDGE` inside the cards' edge by what's drawn of it (`flushMark` in `shared/work-states.js`). One that emptied has `emptyPlace`, as large as a short card.
+- `asked-board.js` puts your requests under Not started, Needs you, Working and Finished. Waiting appears after Working when a session is waiting. Empty columns narrow. When a card changes columns, both keep their width until the card finishes opening in its new place. With reduced motion they resize at once. A second list keeps the order its command prints, including empty columns. Home scrolls just far enough to show what needs you. When a column fills while you have a card open, the card keeps its place and width. A card at work says the step its session is at. A column's mark stands `EDGE` inside the cards' edge by what's drawn of it (`flushMark` in `shared/work-states.js`).
 - `asked-landed.js` says what went live today that nobody asked for, which Finished has too, in the list and on the board. One that came from a request is only there as that request.
 - `ticket-marks.js` draws what only a ticket has: its number, and how much it matters.
 - `board-source.js` makes one out of what a command prints.
@@ -63,9 +63,10 @@ The switch then has Tickets too. The command prints JSON, with its columns in th
 - `priority` is one small mark at the card's foot, with its word on hover: a block for the likes of Urgent, Critical and P0, three bars for High, two for Medium, one for Low, and
   a flag for a word it doesn't know. The first two are bright. `LEVELS` in `ticket-marks.js` has the words.
 - `mark` is `needs`, `working`, `waiting`, `next` or `done`, and goes without saying for a column that's none of them. Cards under `needs` are the brightest, and those under `done` the quietest and not counted.
-- It runs as Home comes up and every 10 minutes while you're there, never while the page is drawn, and gets 28 seconds. `run-list.mjs` starts it, and at the limit ends it with everything it started. Its last answer is kept and shown with its age. When it fails, one quiet line says so, and Herdr's log has why.
+- At login Herdr can get `PATH` without the rest of your shell profile. Have the command load the settings it needs itself. Keep secrets out of its arguments and error messages.
+- It runs as Home comes up and every 10 minutes while you're there. `run-list.mjs` stops it and everything it started after 28 seconds. On failure Home tries again in a minute. If there's a previous answer its cards stay up with their age. Otherwise the board shows the first line of the error and a Try again button. The error stays in the window that ran the command.
 - What it prints is data. It's only shown, a link opens only when it's `http` or `https`, and none of it goes to an agent or through a shell. Resting on a link asks for its title (`link-title.mjs`), with the address as one argument. The command runs as it's written, with no shell, so put a token where that program looks for one and never in this file.
-- A board has room for 500 cards in 12 columns. Past 500 the line beside the name says how many of them it shows. An answer of over 2 million letters isn't read, and Herdr's log says so.
-- With no file nothing runs, and the switch is List and Board.
+- A board has room for 500 cards in 12 columns. Past 500 the line beside the name says how many of them it shows. An answer of over 2 million letters counts as a failed read.
+- With no file nothing runs, and the switch is List, Board, Timeline.
 
 No tracker is named in this repo, and no adapter for one belongs in it.

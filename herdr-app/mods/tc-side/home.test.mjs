@@ -233,45 +233,41 @@ test("a pull request that waits says so on Home with a session on it and without
   }
 });
 
-test("Home is told which rows the sidebar has in sight: whole sections, wherever it's scrolled, and none folded, too far down, or on the rail", async () => {
+test("Home gets both pushes at every sidebar size and scroll position", async () => {
   const { side, cx, tick } = await part("agents", {
     workers: [worker("nav")],
     pushes: ["gone", "lost"].map((branch) => push(branch, "failed", { branch })),
   });
-  const listed = () => {
+  const check = () => {
     side.render(cx);
     tick();
-    const { listed, loose } = homeData(WORK);
-    assert.equal(loose.length, 2, "it has them either way");
-    return listed.length;
+    assert.equal(homeData(WORK).loose.length, 2);
   };
   side.render(cx);
   side.agentsHeight = 100;
   side.listHeight = 600;
-  assert.equal(listed(), 2);
+  check();
   side.scroll.offset = () => ({ x: 0, y: 90 });
-  assert.equal(listed(), 2, "scrolled past them");
+  check();
   side.listHeight = 150;
-  assert.equal(listed(), 0, "only its heading shows, at the bottom edge");
+  check();
   side.sections.heights.set("rows pushes", 900);
   side.listHeight = 300;
-  assert.equal(listed(), 2, "a long one with its first few in sight");
+  check();
   side.sections.heights.delete("rows pushes");
   side.listHeight = 600;
   localStorage.setItem("pushes.folded", "true");
-  assert.equal(listed(), 0, "folded");
+  check();
   localStorage.setItem("pushes.folded", "false");
-  assert.equal(listed(), 2);
+  check();
   host.state.sidebarWidth = 48;
   side.width = 48;
-  assert.equal(listed(), 0, "on the rail");
+  check();
   host.state.sidebarWidth = 362;
   side.width = 362;
   side.agentsHeight = 100;
   side.listHeight = 600;
-  side.render(cx);
-  tick(250);
-  assert.equal(homeData(WORK).listed.length, 2, "told at the next look once it's opened, not up to a second on");
+  check();
 });
 
 test("a finished turn is only shipped once its work is pushed", async () => {

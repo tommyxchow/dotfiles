@@ -1,7 +1,14 @@
-// The last weeks' commits, in the page's side column.
+// Recent Activity and the last weeks' commits, in the page's side column.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { activityTime, entryLine, entrySays } from "./shared/day-line.js";
+import { allSays, dayRows } from "./shared/day-rows.js";
+import { openActivity } from "./shared/docs-open.js";
+import { drawnPx } from "./shared/lines.js";
+import { here, inRepo, projectIn, usualIn } from "./shared/projects.js";
+import { GAP, INDENT_PX } from "./shared/row.js";
+import { tipOn } from "./shared/tip.js";
 import { thousands } from "./shared/format.js";
 import { figures } from "./shared/figures.js";
 import { CardParts } from "./shared/hover-card.js";
@@ -10,9 +17,56 @@ import { NO_FILL } from "./shared/motion.js";
 import { pretty } from "./shared/pretty.js";
 import { WEEKS, cardOf, countOf, shadesOf, weeksOf } from "./home-grid.js";
 import { daysOf, weekIn } from "./home-repos.js";
-import { heading, section } from "./home-parts.js";
+import { LINE_PAD, heading, rows, section } from "./home-parts.js";
 import { MONTH, SMALL, ahead, dayFill, gridOf } from "./home-style.js";
 import { dayIndex } from "./shared/usage.js";
+
+// As many as To review shows at first. Activity already grouped the log as it was read.
+const RECENT = 5;
+export function activity(view) {
+  const now = Date.now(),
+    stories = here(view.log.made?.stories ?? [], projectIn),
+    latest = dayRows(stories, { now, before: RECENT, most: RECENT }),
+    shown = view.rest.keepAll(`activity ${view.scope}`, latest, (row) => row.key);
+  if (!shown.length) return null;
+  const usual = usualIn(
+      view.rest,
+      "activity",
+      shown.map(({ entry }) => projectIn(entry)),
+    ),
+    lines = shown.map((row) => {
+      const time = activityTime(row.at, now),
+        place = inRepo(row.entry, true, usual),
+        count = allSays([row.entry, ...row.more]),
+        says = entrySays(row, { room: view.at.side, place, count }, time);
+      return { row, time, says };
+    });
+  view.lists("activity", () =>
+    lines.map(({ time, says }) => ({
+      mark: true,
+      inset: -INDENT_PX,
+      gap: GAP,
+      up: LINE_PAD,
+      lines: [drawnPx(says.title, TEXT)],
+      end: drawnPx(time, TEXT),
+    })),
+  );
+  return (t, { show }) =>
+    section(
+      "activity",
+      heading(t, "activity", "Activity", null, { says: "See all", go: (cx) => show("activity", cx) }),
+      rows(
+        LINE_PAD,
+        ...lines.map(({ row, time, says }, i) => {
+          const id = `activity-${row.key}`;
+          return entryLine(t, id, row, { says, time, last: i === lines.length - 1, open: openActivity })
+            .ml(-INDENT_PX - 8)
+            .mr(-8)
+            .map(tipOn(t, id, row.title || row.entry.title, { cut: TEXT }));
+        }),
+      ),
+    );
+}
 
 const CARD_GAP = 4;
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -100,6 +154,7 @@ export function commits(t, view) {
       "commits",
       "Commits",
       !view.commits.current ? null : sum ? `${thousands(sum)} in 7 days` : "none in 7 days",
+      { says: "Analytics", go: (cx) => view.show("analytics", cx) },
     ),
     div()
       .w(at.wide)

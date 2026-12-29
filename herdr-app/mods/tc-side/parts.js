@@ -2,6 +2,8 @@
 // with, so their headings and rows line up.
 
 import { fewOf } from "./shared/format.js";
+import { GAP, INDENT_PX, LINE_PX, iconFirst, line } from "./shared/row.js";
+export { GAP, INDENT_PX, LINE_PX, iconFirst, line };
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { home, machines, settings } from "herdr";
@@ -36,13 +38,7 @@ export const RETRY_MS = 60_000;
 // Often enough that an ended session shows within about 15 seconds; a look only compares lists.
 export const TICK_MS = 5000;
 // A row's text starts after its icon and its gap; its padding and the list's take 16 a side.
-export const GAP = 8,
-  INDENT_PX = ICON + GAP,
-  SIDES_PX = 32;
-// A row's icon with the gap after it as one box. Each by itself is half a pixel over at 125%, and the name would start a pixel off its heading.
-export const iconFirst = (icon) => div().flex_none().w(INDENT_PX).mr(-GAP).child(icon);
-// A line of a row's words, as tall as an agent's status line.
-export const LINE_PX = 18;
+export const SIDES_PX = 32;
 // What's between two things in the sidebar is set here alone, and goes by what's next (Tommy, 12/28: "you're supposed to only have spacing between and
 // not the same one on the outside edges"):
 // - A heading is ROW tall with HEADING_BOTTOM under it, open or folded, so folded ones stand 30 apart, and pressing one never moves it.
@@ -99,8 +95,6 @@ export const sized = (id, tell) => (el) =>
           .on_size_change((size, cx) => tell(size.height / (settings().zoom ?? 1), cx)),
       ),
   );
-
-export const line = (text) => div().h(LINE_PX).line_height(`${LINE_PX}px`).truncate().child(text);
 
 // A name in the sidebar (shared/names.js). Its color says whose turn it is: one that needs you or went wrong is red, and
 // every other has one brightness (Tommy, 12/25: "maybe they should change color when they need my attention", in place of bold). As it turns, one

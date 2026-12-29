@@ -4,7 +4,15 @@
 // `hovers` off is for a list where pointing at a row picks it, so there's only ever one lit.
 
 import { h_flex } from "gpui-base";
-import { ROW, lookOf } from "./look.js";
+import { div } from "gpui-kit";
+import { ICON, ROW, lookOf } from "./look.js";
+
+// A sidebar row, also used for Activity on Home. Keep the icon and gap in one box to avoid rounding twice at 125%.
+export const GAP = 8,
+  INDENT_PX = ICON + GAP,
+  LINE_PX = 18;
+export const iconFirst = (icon) => div().flex_none().w(INDENT_PX).mr(-GAP).child(icon);
+export const line = (text) => div().h(LINE_PX).line_height(`${LINE_PX}px`).truncate().child(text);
 
 export function row(t, on = false, { hovers = true } = {}) {
   const { corner, apart, onOver, press } = lookOf(t);

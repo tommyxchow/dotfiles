@@ -2888,7 +2888,7 @@ const home = (t, v, cx, sections, given) => {
     went: [],
     ...given?.needs,
   });
-  tell(WORK, { at, agents: AGENTS, loose: [], reviews: [], listed: [], ...given?.work });
+  tell(WORK, { at, agents: AGENTS, loose: [], reviews: [], ...given?.work });
   try {
     return it.draw(
       t,

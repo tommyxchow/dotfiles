@@ -537,22 +537,17 @@ export function agents(t, view) {
   );
   return section(
     "agents",
-    empty
-      ? h_flex()
-          .items_center()
-          .child(heading(t, "agents", "Agents", says).min_w(0))
-          .child(div().flex_1())
-          .child(startButton(t))
-      : h_flex()
-          .items_center()
-          .gap(12)
-          .child(
-            heading(t, "agents", "Agents", says, { says: "See all", go: (cx) => view.show("agents", cx) })
-              .flex_1()
-              .min_w(0),
-          )
-          // Its words end where the column does, and only its fill reaches past it.
-          .when(crew.line.length > 0, (el) => el.child(projectButton(t, view).mr(-PROJECT_PAD))),
+    h_flex()
+      .items_center()
+      .gap(12)
+      .child(
+        heading(t, "agents", "Agents", says, { says: empty ? "Open" : "See all", go: (cx) => view.show("agents", cx) })
+          .flex_1()
+          .min_w(0),
+      )
+      .when(empty, (el) => el.child(startButton(t)))
+      // Its words end where the column does, and only its fill reaches past it.
+      .when(crew.line.length > 0, (el) => el.child(projectButton(t, view).mr(-PROJECT_PAD))),
     hqCard(t, view, at.main, (agent) => doingOf(t, view, agent)),
   );
 }

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 
-const { allSays, dayRows, moreSays, tellDay } = await loadMod("tc-side/day-rows.js"),
+const { allSays, dayRows, moreSays, tellDay } = await loadMod("../shared/day-rows.js"),
   { asksOf, entriesOf, linesIn } = await loadMod("../shared/activity.js"),
   { decisionsOf } = await loadMod("../shared/stories.js");
 
@@ -46,6 +46,11 @@ test("a session's row has neither the icon nor the time of what you decided in i
       ["shipped", 50],
       ["wrong", 60],
     ],
+  );
+  assert.deepEqual(
+    dayRows(stories, { now: NOW, most: 1 }).map(({ entry }) => entry.id),
+    ["s"],
+    "a short list takes the newest work",
   );
 });
 

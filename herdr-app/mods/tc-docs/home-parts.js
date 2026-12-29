@@ -7,7 +7,7 @@ import { NEW, changedDot, unreadDot as dot } from "./shared/changed.js";
 import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { LEAD_TALL, ICON, ROW, TEXT, lookOf, textStyle } from "./shared/look.js";
-import { lights, lit, shy } from "./shared/motion.js";
+import { lights, lit } from "./shared/motion.js";
 import { openMenu } from "./shared/open-menu.js";
 import { inRepo, projectOf, showOnly } from "./shared/projects.js";
 import { EVERYDAY } from "./shared/lanes.js";
@@ -80,7 +80,7 @@ const under = (size, tall) => tall / 2 - 0.36 * size;
 export const onHeadline = (el, headline, size = LEAD, tall = parseFloat(LEAD_TALL)) =>
   el.relative().bottom(under(headline, headline * 1.2) - under(size, tall));
 
-// A section's name, how many it has, and a way to all of them at the end, there while the pointer is on the heading.
+// A section's name, how many it has, and a way to all of them at the end.
 export function heading(t, id, name, many = null, more = null, says = null) {
   const change = changedDot(t, `home-${id}`);
   const words = [
@@ -127,7 +127,7 @@ export function heading(t, id, name, many = null, more = null, says = null) {
     .items_center()
     .text_size(LEAD)
     .line_height(LEAD_TALL)
-    .when(Boolean(more), (e) => e.mx(-REACH).px(REACH).on_hover(t.motion.hovering(by)))
+    .when(Boolean(more), (e) => e.mx(-REACH).px(REACH))
     .child(
       lead
         .gap(8)
@@ -137,25 +137,21 @@ export function heading(t, id, name, many = null, more = null, says = null) {
     )
     .when(Boolean(more), (e) =>
       e.child(div().flex_1()).child(
-        shy(
-          t,
-          by,
-          lit(t, `${id}-more`, h_flex(), {})
-            .h(ROW)
-            .px(REACH)
-            .mr(-REACH)
-            .flex_none()
-            .items_center()
-            .cursor_pointer()
-            .text_size(TEXT)
-            .text_color(t.muted)
-            .hover((s) => s.text_color(t.foreground))
-            .on_click((_e, cx) => {
-              more.go(cx);
-              cx.notify();
-            })
-            .child(more.says),
-        ),
+        lit(t, `${id}-more`, h_flex(), {})
+          .h(ROW)
+          .px(REACH)
+          .mr(-REACH)
+          .flex_none()
+          .items_center()
+          .cursor_pointer()
+          .text_size(TEXT)
+          .text_color(t.muted)
+          .hover((s) => s.text_color(t.foreground))
+          .on_click((_e, cx) => {
+            more.go(cx);
+            cx.notify();
+          })
+          .child(more.says),
       ),
     );
 }
