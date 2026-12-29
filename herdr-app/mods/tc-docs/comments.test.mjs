@@ -3034,6 +3034,12 @@ test("an indented closing fence inside a draft leaves the verdict and comment in
     await page.click(`copy-${KEY}|1`);
     assert.equal(page.copied[0], source);
     assert.equal(page.docs.doc().blocks.at(-1).text, "After.");
+    const listed = await open({
+      body: `# Plan\n\n1.  Send this:\n\n    ${mark}md\n    - item\n\n        ${mark}sh\n        ls\n        ${mark}\n    Then:\n    <!-- keep me -->\n    Last\n    ${mark}\n\nAfter <!-- hidden --> x\n`,
+    });
+    await listed.click(`copy-${KEY}|2`);
+    assert.equal(listed.copied[0], `- item\n\n    ${mark}sh\n    ls\n    ${mark}\nThen:\n<!-- keep me -->\nLast`);
+    assert.equal(listed.docs.doc().blocks.at(-1).text, "After  x");
   }
 });
 

@@ -1805,6 +1805,20 @@ test("Your requests says how many are open in all, once more than one group has 
   assert.equal(await heading(...some.slice(1)), "Your requests", "the group's own count is right under it");
 });
 
+test("opening a request with a draft also protects the words around it from loading pictures", async () => {
+  const more =
+      'Here it is: <img src="https://example.test/a.png"> ok ![b][c]\n\n[c]: https://example.test/c.png\n\n```md\n## Invoice\n```',
+    asked = [want(2, "working", HOUR, { more })],
+    page = await mod({ ...shared(CLEAR, work()), asked, height: 1080 });
+  page.click("asked-2");
+  const pieces = findAll(page.draw(), (n) => n.kind === "text_view")
+    .map((n) => n.arg.text)
+    .join("\n");
+  assert.match(pieces, /\[Image\]\(https:\/\/example\.test\/a\.png\)/);
+  assert.match(pieces, /\[b\]\(https:\/\/example\.test\/c\.png\)/);
+  assert.doesNotMatch(pieces, /<img|!\[/i);
+});
+
 test("a request's reply can show a Markdown draft and switch back to its code", async () => {
   const asked = [want(2, "working", HOUR, { more: "```md\n## Invoice\n\n**Paid**\n```" })],
     page = await mod({ ...shared(CLEAR, work()), asked, height: 1080 });

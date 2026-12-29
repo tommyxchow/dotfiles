@@ -94,7 +94,7 @@ const pastItem = (line, edge, blank) => blank && Boolean(line.trim()) && setIn(l
 // bullet, or set in by 4 after a blank line. With `lists`, that's by 4 from the item it's in, so an item's second paragraph isn't.
 function codeReader(lists = false) {
   let fence = null,
-    standalone = false,
+    inset = null,
     quoted = false,
     quotes = 0,
     edge = -1,
@@ -114,12 +114,15 @@ function codeReader(lists = false) {
   return (line) => {
     if (fence && !(quoted && !/^\s*>/.test(line)) && !pastItem(line, edge, blank)) {
       blank = !line.trim();
-      if (ends(standalone ? closing(line) : fenceEnd(line, quotes), fence)) fence = null;
+      const mark = inset === null ? fenceEnd(line, quotes) : closing(line.slice(Math.min(inset, lead(line))));
+      if (ends(mark, fence)) fence = null;
       return true;
     }
     const open = /^(?:[\s>]|[-*+]\s|\d{1,9}[.)]\s)*(?:\[[ xX]\]\s+)?(`{3,}(?=[^`]*$)|~{3,})/.exec(line);
     fence = open?.[1] ?? null;
-    standalone = Boolean(fence && FENCE.test(line));
+    // splitBlocks takes a list fence's inset off before checking the
+    // remaining three spaces. A deeper example belongs to the draft.
+    if (fence) inset = FENCE.test(line) ? 0 : (DEEP.exec(line)?.[1].length ?? null);
     edge = ITEM_FENCE.test(line) ? setIn(line) : -1;
     quoted = Boolean(open) && /^\s*>/.test(line);
     quotes = open ? depth(open[0]) : 0;

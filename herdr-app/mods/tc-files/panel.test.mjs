@@ -809,6 +809,13 @@ test("a draft in Files gives Herdr links for web pictures, including names defin
     "[![Build](https://example.com/f.png)](https://example.com/build)",
     "![Short][] and ![Small]",
     "![Named][b]",
+    '1.  Run it:\n\n    <img src="https://example.com/step.png">',
+    "![the new\nshop](https://example.com/shop.png)",
+    "![Shop [beta]](https://example.com/beta.png)",
+    '<img alt="a > b" src="https://example.com/greater.png">',
+    "| a | b |\n|---|---|\n| x | ![a](https://example.com/table.png 't') |",
+    "![Badge][next]\n\n[next]:\n  https://example.com/next.png",
+    '<table><tr><td><img src="//example.com/share.png"></td></tr></table>',
     "[b]: https://example.com/c.png\n[g]: https://example.com/guide\n[Short]: https://example.com/s.png\n[Small]: https://example.com/t.png",
   ].join("\n\n");
   const { panel, run, draw } = await docPanel({ "C:/repos/api/README.md": `# Api\n\n\`\`\`md\n${source}\n\`\`\`` });
@@ -825,7 +832,23 @@ test("a draft in Files gives Herdr links for web pictures, including names defin
   const more = findAll(draw(), (n) => /^draft-more/.test(n.elementId))[0];
   await run((cx) => more.handlers.on_click({}, cx));
   const words = check();
-  for (const address of ["a.png", "b.png", "c.png", "d.png", "e.png", "build", "s.png", "t.png"])
+  for (const address of [
+    "a.png",
+    "b.png",
+    "c.png",
+    "d.png",
+    "e.png",
+    "build",
+    "s.png",
+    "t.png",
+    "shop.png",
+    "beta.png",
+    "greater.png",
+    "table.png",
+    "next.png",
+    "share.png",
+    "step.png",
+  ])
     assert.ok(words.includes(`example.com/${address}`), words);
 });
 

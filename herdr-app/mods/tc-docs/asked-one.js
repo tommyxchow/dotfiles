@@ -14,7 +14,7 @@ import { STALE_MS } from "./shared/home-data.js";
 import { LETTER } from "./shared/choice-letter.js";
 import { isHqsNow, isWorkedOn } from "./shared/at-work.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { isDraft, splitBlocks } from "./shared/markdown.js";
+import { draftBlocks, isDraft } from "./shared/markdown.js";
 import { drawPiece } from "./shared/page.js";
 import { chooses } from "./shared/pretty.js";
 import { capital } from "./shared/decision.js";
@@ -111,7 +111,7 @@ const replies = new WeakMap();
 function withDraft(ask, words) {
   if (!/`{3}|~{3}/.test(words)) return null;
   if (replies.get(ask)?.words !== words) {
-    const blocks = splitBlocks(words);
+    const blocks = draftBlocks(words);
     replies.set(ask, { words, blocks: blocks.some(isDraft) ? blocks : null });
   }
   return replies.get(ask).blocks;

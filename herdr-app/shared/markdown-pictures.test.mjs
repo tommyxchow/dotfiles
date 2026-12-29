@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { codeOf, pageOf, splitBlocks } from "./markdown.js";
+import { codeOf, draftBlocks, pageOf, splitBlocks } from "./markdown.js";
 import { dollars, forHerdr } from "./dollars.js";
 import { loadMod } from "../test/fake-host.mjs";
 
@@ -327,10 +327,14 @@ function check(read) {
 }
 
 test("opening a README never gives the Markdown parser a picture", () => check((source) => pageOf(source).blocks));
+test("a folded or expanded draft never gives the Markdown parser a picture", () => {
+  check((source) => draftBlocks(source, 5));
+  check(draftBlocks);
+});
 test("a picture in a code span that started on the preceding line stays an example", () => {
   for (const example of [`<img src="${url}">`, "![cat](cat.png)"]) {
     const source = `Example \`one\n${example}\` then <img src="${url}">`;
-    for (const blocks of [pageOf(source).blocks, splitBlocks(source)]) {
+    for (const blocks of [pageOf(source).blocks, draftBlocks(source), splitBlocks(source)]) {
       assert.equal(blocks.length, 1);
       assert.equal(blocks[0].text.split("`")[1], `one\n${example}`);
       assert.equal(pictures([markdown("example", blocks[0].text).arg.text]).count, 0);
