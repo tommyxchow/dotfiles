@@ -273,12 +273,17 @@ export function verdict(change, kept, day) {
   return { now, says: helped ? "helped" : "DIDN'T HELP, so take it back" };
 }
 
+// The shorter chat trial ended on December 27 (docs/decisions.md). Its start stays in the append-only history.
+const changesOnTrial = (kept, day) =>
+  kept.filter((one) => one.change && one.day <= day && !one.commit?.startsWith("e3efaaf"));
+
 // The number to work on: the furthest past its line, or past its usual, whichever is more, of those that have no change still too early to tell.
 export function worst(day, numbers, kept) {
+  const changes = changesOnTrial(kept, day);
   return NUMBERS.filter(
     ({ id }) =>
       enough(id, numbers[id]) &&
-      !kept.some((one) => one.change === id && one.day <= day && verdict(one, kept, day).says.startsWith("too early")),
+      !changes.some((one) => one.change === id && verdict(one, kept, day).says.startsWith("too early")),
   )
     .map(({ id, over, step }) => {
       const { value } = numbers[id],
@@ -363,7 +368,7 @@ export function report(day, numbers, kept) {
         `  ${numbers.cost.shared} of these shared a session, so theirs is an even share and not what each used.`,
       );
   }
-  const changes = kept.filter((one) => one.change && one.day <= day);
+  const changes = changesOnTrial(kept, day);
   if (changes.length) out.push("", "Changes on trial");
   for (const one of changes) {
     const { now, says } = verdict(one, kept, day);

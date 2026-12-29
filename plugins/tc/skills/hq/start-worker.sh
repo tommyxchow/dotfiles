@@ -401,12 +401,6 @@ if [ "$address" = none ]; then
   stop "hc didn't start it: $started"
 fi
 
-# Who had it, where the retro's digest reads it (kept.mjs, whose lines start and end this way too).
-if [ -n "$shorten" ]; then
-  trial="$HOME/.local/state/retro"
-  mkdir -p "$trial" && printf '\n{"at":%s000,"shortens":%s,"name":"%s"}\n' "$(date +%s)" "$shortens" "$name" >>"$trial/better.jsonl" ||
-    echo "start-worker: $address runs, but the retro has no note that its chat is shortened" >&2
-fi
 # So a build or a test it runs gives way to the window Tommy is using.
 if [ -n "$windows" ]; then
   pid=$(hc get "$address" --json 2>/dev/null </dev/null | jq -r '.pid // empty' | tr -d '\r')
