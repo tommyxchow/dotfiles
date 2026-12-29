@@ -11,6 +11,12 @@ const MOST = 50,
   SHOWN = 8,
   DAYS = 14,
   DAY_MS = 24 * 60 * 60_000;
+const STARTS = 5; // The hour a day starts at, as the retro's do.
+export function dayOf(at) {
+  const day = new Date(at);
+  day.setHours(day.getHours() - STARTS);
+  return [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+}
 export const CUT = "stopped at Herdr's 50ms limit for one draw";
 // `by` is what the file doesn't have yet, and `saving` what a write that began at `since` is adding to it.
 const all = (globalThis.tcErrors ??= { by: new Map(), saving: null, since: 0 });
@@ -54,20 +60,38 @@ export function failed({ panel, drawing, says, stack = "", shows = null }, now =
     key = [one.panel, one.says, one.trace[0]].filter(Boolean).join(" | "),
     at = new Date(now).toISOString();
   if (shows) one.trace = [`${shows} (${at})`];
-  add(all.by, { key, first: at, last: at, count: 1, ...one });
+  add(all.by, { key, ...once(now), ...one });
 }
 // Something else that's wrong with a panel, which goes in the same file (stalls.js). `says` is the same each time.
 export function noted({ panel, says, trace }, now = Date.now()) {
-  const at = new Date(now).toISOString();
-  add(all.by, { key: `${panel} | ${says}`, first: at, last: at, count: 1, panel, drawing: "", says, trace });
+  add(all.by, { key: `${panel} | ${says}`, ...once(now), panel, drawing: "", says, trace });
 }
+// `days` has how many came on each day since `counted`, for the retro.
+const once = (now) => {
+  const at = new Date(now).toISOString();
+  return { first: at, last: at, count: 1, counted: at, days: { [dayOf(now)]: 1 } };
+};
+export function sumsOf(one, more) {
+  const sums = { ...one };
+  for (const [name, n] of Object.entries(more ?? {})) sums[name] = (sums[name] ?? 0) + n;
+  return sums;
+}
+const oldest = (now) => dayOf(now - DAYS * DAY_MS);
+export const isKept = (day, now) => day > oldest(now);
 const add = (to, one) => {
   const was = to.get(one.key);
   if (!was) return to.set(one.key, one);
   const [old, late] = was.last > one.last ? [one, was] : [was, one];
   // Only what's open says something else each time.
   const trace = late.says === CUT ? [...late.trace, ...old.trace].slice(0, SHOWN) : late.trace;
-  to.set(one.key, { ...late, trace, first: old.first, count: was.count + one.count });
+  to.set(one.key, {
+    ...late,
+    trace,
+    first: old.first,
+    count: was.count + one.count,
+    counted: was.counted ?? one.counted,
+    days: sumsOf(was.days, one.days),
+  });
 };
 
 const linesOf = (text) =>
@@ -98,7 +122,11 @@ export async function saveErrors(now = Date.now()) {
     const lines = [...kept.values()]
       .filter(({ last }) => now - Date.parse(last) < DAYS * DAY_MS)
       .sort((a, b) => b.last.localeCompare(a.last))
-      .slice(0, MOST);
+      .slice(0, MOST)
+      .map((one) => ({
+        ...one,
+        days: Object.fromEntries(Object.entries(one.days ?? {}).filter(([day]) => isKept(day, now))),
+      }));
     await writeTextFile(path, `${lines.map((one) => JSON.stringify(one)).join("\n")}\n`, was);
     if (all.saving === mine) all.saving = null;
   } catch (e) {

@@ -5,9 +5,9 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
+import { dayOf } from "../../../../herdr-app/shared/activity.js";
 
 const RUNS = 1000,
-  FROZE = 250, // A stop you notice as a hitch, in milliseconds.
   LONG_STRETCH = 15 * 60_000; // A shorter one is mostly the user answering from their phone.
 
 export function clock(ts) {
@@ -51,6 +51,14 @@ const askGitHub = async (repo, from, to) => {
   return JSON.parse(stdout);
 };
 
+// How many of a kind of error came that day, or null when Herdr didn't count by day yet. `from` is when it began to, on the day it did.
+function shareOf({ first, last, count, counted, days }, day, window) {
+  if (!counted) return { share: first >= window.since && last < window.until ? count : null };
+  const from = Date.parse(counted);
+  if (from >= window.until) return { share: null };
+  return { share: days[day] ?? 0, from: from > Math.max(first, window.since) ? from : 0 };
+}
+
 export const SOURCES = [
   {
     name: "GitHub runs",
@@ -77,19 +85,20 @@ export const SOURCES = [
     name: "Herdr's drawing errors",
     where: "~/.local/state/herdr-errors.jsonl",
     count({ window, home }) {
-      // Herdr keeps one count for each kind over all its days, so an older kind's is not this day's.
-      const kinds = jsonLines(path.join(home, ".local/state/herdr-errors.jsonl"))
+      const day = dayOf(window.since),
+        date = (ts) => `${new Date(ts).getMonth() + 1}/${new Date(ts).getDate()}`,
+        kinds = jsonLines(path.join(home, ".local/state/herdr-errors.jsonl"))
           .map((one) => ({ ...one, first: Date.parse(one.first), last: Date.parse(one.last) }))
           .filter(({ first, last }) => last >= window.since && first < window.until)
-          .map((one) => ({ ...one, isNew: one.first >= window.since }))
-          .sort((a, b) => b.isNew - a.isNew || b.count - a.count),
-        fresh = kinds.filter(({ isNew }) => isNew),
-        date = (ts) => `${new Date(ts).getMonth() + 1}/${new Date(ts).getDate()}`;
+          .map((one) => ({ ...one, isNew: one.first >= window.since, ...shareOf(one, day, window) }))
+          .filter(({ share }) => share !== 0)
+          .sort((a, b) => (b.share ?? 0) - (a.share ?? 0) || b.count - a.count),
+        fresh = kinds.filter(({ isNew }) => isNew);
       if (!kinds.length) return "none";
       return `${many(kinds.length, "kind")}, ${fresh.length ? `${fresh.length} new that day, first ${clock(Math.min(...fresh.map(({ first }) => first)))}` : "none new that day"}: ${few(
         kinds.map(
-          ({ panel, says, count, first, isNew }) =>
-            `${panel}, ${String(says).slice(0, 50)} (${count}${isNew ? "" : ` since ${date(first)}, this day's share unknown`})`,
+          ({ panel, says, count, first, share, from }) =>
+            `${panel}, ${String(says).slice(0, 50)} (${share === null ? `${count} since ${date(first)}, this day's share unknown` : `${share}${from ? ` since ${clock(from)}` : ""}`})`,
         ),
         3,
       )}`;
@@ -97,22 +106,20 @@ export const SOURCES = [
   },
   {
     name: "Window freezes",
-    where: "~/.local/state/herdr-draws.jsonl",
+    where: "~/.local/state/herdr-freezes.jsonl",
     count({ window, home }) {
-      const kept = jsonLines(path.join(home, ".local/state/herdr-draws.jsonl")).map((one) => ({
-          ...one,
-          at: Date.parse(one.at),
-        })),
-        stops = kept
-          .filter(({ at }) => at >= window.since && at < window.until)
-          .flatMap(({ stood }) => (stood ?? []).map(([, ms]) => ms))
-          .filter((ms) => ms >= FROZE);
-      // Herdr keeps only the newest hours.
-      const late = kept.length && kept[0].at > window.since + 3600_000,
-        since = late ? `; its record only goes back to ${clock(kept[0].at)}` : "";
-      if (kept.length && kept[0].at >= window.until) return "couldn't read: its record starts after this day";
-      if (!stops.length) return `none${since}`;
-      return `${stops.length} of ${FROZE}ms or more, ${stops.filter((ms) => ms >= 1000).length} over a second, longest ${(Math.max(...stops) / 1000).toFixed(1)}s${since}`;
+      const days = jsonLines(path.join(home, ".local/state/herdr-freezes.jsonl")),
+        one = days.find(({ day }) => day === dayOf(window.since));
+      if (!one) {
+        if (days.some(({ day }) => day < dayOf(window.since))) return "none";
+        throw new Error("nothing was counted yet that day");
+      }
+      const [hour, most] = Object.entries(one.hours).sort((a, b) => b[1] - a[1])[0],
+        at = (h) => `${h % 12 || 12}${h % 24 < 12 ? "am" : "pm"}`,
+        began = Date.parse(one.since),
+        // The first day ever counted may have begun long before that.
+        late = days[0] === one && began > window.since + 3600_000 ? `; counted from ${clock(began)}` : "";
+      return `${one.count} over 100ms, ${one.seconds} over a second, longest ${(one.longest / 1000).toFixed(1)}s, most of them ${at(+hour)} to ${at(+hour + 1)} (${most})${late}`;
     },
   },
   {

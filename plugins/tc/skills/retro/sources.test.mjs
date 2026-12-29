@@ -74,19 +74,20 @@ test("Herdr's own records are read for that day only, and one that began late sa
       ".local/state/herdr-errors.jsonl": lines(
         { panel: "tc-docs", says: "out of memory", first: iso(-9), last: iso(-8), count: 9 },
         { panel: "tc-tabs", says: "no room", first: iso(-9), last: iso(6), count: 900 },
+        {
+          ...{ panel: "tc-files", says: "null", first: iso(-9), last: iso(6), count: 70 },
+          ...{ counted: iso(-9), days: { "2026-12-05": 65, "2026-12-06": 5 } },
+        },
+        {
+          ...{ panel: "tc-home", says: "null", first: iso(-9), last: iso(6), count: 80 },
+          ...{ counted: iso(5), days: { "2026-12-06": 6 } },
+        },
         { panel: "tc-side", says: "draw cut off", first: iso(2), last: iso(6), count: 4 },
       ),
-      ".local/state/herdr-draws.jsonl": lines(
-        {
-          at: iso(7),
-          stood: [
-            ["12:00:01.000", 40],
-            ["12:00:02.000", 300],
-          ],
-        },
-        { at: iso(8), stood: [["13:00:01.000", 2400]] },
-        { at: iso(9) },
-      ),
+      ".local/state/herdr-freezes.jsonl": lines({
+        ...{ day: "2026-12-06", since: iso(7), count: 12, seconds: 1, longest: 2400 },
+        hours: { 12: 3, 20: 9 },
+      }),
       ".local/state/herdr-leftovers.jsonl": lines(
         { at: at(3), what: "stuck hc label", programs: 2 },
         { at: at(-3), what: "old", programs: 1 },
@@ -95,11 +96,11 @@ test("Herdr's own records are read for that day only, and one that began late sa
   });
   assert.equal(
     says["Herdr's drawing errors"],
-    "2 kinds, 1 new that day, first 7:00am: tc-side, draw cut off (4), tc-tabs, no room (900 since 12/5, this day's share unknown)",
+    "4 kinds, 1 new that day, first 7:00am: tc-home, null (6 since 10:00am), tc-files, null (5), tc-side, draw cut off (4), and 1 more",
   );
   assert.equal(
     says["Window freezes"],
-    "2 of 250ms or more, 1 over a second, longest 2.4s; its record only goes back to 12:00pm",
+    "12 over 100ms, 1 over a second, longest 2.4s, most of them 8pm to 9pm (9); counted from 12:00pm",
   );
   assert.equal(says["Programs left running"], "1 ended: stuck hc label");
 });

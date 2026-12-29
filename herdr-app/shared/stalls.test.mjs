@@ -183,6 +183,56 @@ test("a job says how long it took, and one that was cut off had half a second", 
   assert.equal(tcStood.job, null);
 });
 
+test("each day has a line with how often the window froze, the longest and in which hours, written once a minute", async () => {
+  const files = {};
+  let writes = 0,
+    fails = false;
+  const w = await watched({
+      readTextFile: async (path) => files[path] ?? null,
+      writeTextFile: async (path, text) => {
+        if (fails) throw new Error("busy");
+        if (path === freezesFile()) writes++;
+        files[path] = text;
+      },
+    }),
+    { freezesFile, saveDraws } = await loadMod("../shared/stalls.js"),
+    days = () =>
+      (files[freezesFile()] ?? "")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line)),
+    from = globalThis.tcStood.at,
+    { dayOf } = await loadMod("../shared/error-log.js");
+  Object.assign(globalThis.tcStood, { tally: new Map(), froze: new Map(), talliedAt: from, startedAt: START });
+  w.stands(60); // Too short to feel.
+  w.stands(300);
+  w.stands(1500);
+  await saveDraws(from + 30_000);
+  assert.equal(writes, 0, "not yet");
+  fails = true;
+  await saveDraws(from + 60_000);
+  fails = false;
+  await saveDraws(from + 120_000);
+  await saveDraws(from + 180_000);
+  assert.equal(writes, 1, "nothing froze since");
+  const [day] = days();
+  assert.deepEqual(
+    [day.day, day.count, day.seconds, day.longest, day.hours],
+    [dayOf(from), 2, 1, 1500, { [new Date(from).getHours()]: 2 }],
+  );
+  w.stands(200);
+  await saveDraws(from + 240_000);
+  assert.deepEqual([days().length, days()[0].count, days()[0].longest, days()[0].since], [1, 3, 1500, day.since]);
+  files[freezesFile()] = `{"day":"1969-12-01","count":1}\n${files[freezesFile()]}`;
+  w.stands(200);
+  await saveDraws(from + 300_000);
+  assert.deepEqual(
+    days().map(({ count }) => count),
+    [4],
+    "an old day is gone",
+  );
+});
+
 test("each minute says which panels and rows drew, how often and how long, by kind, and an hour or two of them is kept", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: START }); // On a busy computer a job that does nothing can take a millisecond.
   let file = null;

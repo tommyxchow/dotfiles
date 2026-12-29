@@ -55,6 +55,29 @@ test("one line for each error with how often it came, and the count goes on afte
   assert.deepEqual([again.all()[0].count, again.all()[0].first], [3, one.first]);
 });
 
+test("each error's line has how many came on each day, which begins at 5am, for two weeks", async () => {
+  const at = disk(),
+    on = (day, hour) => new Date(2026, 11, day, hour).getTime(),
+    boom = (when) => failed({ panel: "tc-docs", says: "boom" }, when);
+  for (const when of [on(6, 23), on(7, 4), on(7, 5)]) boom(when);
+  await saveErrors(on(7, 5));
+  assert.deepEqual(at.all()[0].days, { "2026-12-06": 2, "2026-12-07": 1 });
+  boom(on(7, 6));
+  await saveErrors(on(7, 6));
+  const [{ days, counted, first }] = at.all();
+  assert.deepEqual([days, counted], [{ "2026-12-06": 2, "2026-12-07": 2 }, first]);
+  boom(on(24, 6));
+  await saveErrors(on(24, 6));
+  assert.deepEqual([at.all()[0].days, at.all()[0].count], [{ "2026-12-24": 1 }, 5]);
+  // A line from before days were counted says since when they are.
+  const { days: _, counted: __, ...old } = at.all()[0];
+  const later = disk(JSON.stringify(old));
+  boom(on(24, 9));
+  await saveErrors(on(24, 9));
+  const [one] = later.all();
+  assert.deepEqual([one.count, one.days, one.counted], [6, { "2026-12-24": 1 }, new Date(on(24, 9)).toISOString()]);
+});
+
 test("a panel's cut-off draws are one line, wherever each of them was", async () => {
   const at = disk();
   for (const drawing of ["older-docs", "needs-open", null]) failed({ panel: "tc-side", drawing, says: CUT });

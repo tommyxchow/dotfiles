@@ -8,10 +8,11 @@
 // name (`herdr-draws.jsonl`, beside that log), and with it what was written to Herdr's shared state, since each write has every panel draw,
 // and what the sidebar's lists drew for. What Herdr itself lays out, like each step of a fade, isn't in it. `stood` in that line has each
 // time the window stood still for about 50ms or more, too short for the other log: when, how long, what of ours ran in it, what was written
-// right before, and what had panels draw.
+// right before, and what had panels draw. That's kept for two hours, so each day's count of those over 100ms has a line of its own for the
+// retro (`herdr-freezes.jsonl`): how many, how many over a second, the longest, and how many in each hour.
 
 import { readTextFile, window, writeTextFile } from "herdr";
-import { errorFile, kindOf, noted } from "./error-log.js";
+import { dayOf, errorFile, isKept, kindOf, noted, sumsOf } from "./error-log.js";
 
 export const BEAT_MS = 25; // A stall starts somewhere in a beat, so it's measured short by this at most.
 const STOOD_MS = 100 - BEAT_MS, // A shorter one is hardly felt.
@@ -31,6 +32,7 @@ const all = (globalThis.tcStood ??= { at: 0, draws: null, job: null, drew: new M
 // By panel, and the kind of row where it's a row: how often, and for how many ms. One that was cut off, or threw, says so.
 all.tally ??= new Map();
 all.shorts ??= [];
+all.froze ??= new Map(); // By day, what the file doesn't have yet.
 all.talliedAt ??= Date.now();
 all.startedAt = Date.now(); // Each panel loads this file again as it starts.
 
@@ -76,6 +78,7 @@ export async function saveDraws(now = Date.now()) {
   if (now - all.talliedAt < TALLY_MS) return;
   const { tally, shorts } = all;
   Object.assign(all, { tally: new Map(), shorts: [], talliedAt: now });
+  await saveFreezes(now);
   if (!tally.size) return;
   try {
     const path = drawsFile(),
@@ -88,6 +91,40 @@ export async function saveDraws(now = Date.now()) {
     await writeTextFile(path, `${kept.join("\n")}\n`, was);
   } catch (e) {
     console.log(`What drew couldn't be saved: ${e?.message ?? e}`); // The next minute has its own.
+  }
+}
+export const freezesFile = () => errorFile().replace("herdr-errors", "herdr-freezes");
+function froze(ms, now) {
+  const day = dayOf(now);
+  addDay(all.froze, {
+    ...{ day, since: new Date(now).toISOString(), count: 1, seconds: ms >= 1000 ? 1 : 0, longest: ms },
+    hours: { [new Date(now).getHours()]: 1 },
+  });
+}
+function addDay(to, one) {
+  const was = to.get(one.day);
+  if (!was) return to.set(one.day, one);
+  to.set(one.day, {
+    ...{ day: one.day, since: was.since < one.since ? was.since : one.since, count: was.count + one.count },
+    ...{ seconds: was.seconds + one.seconds, longest: Math.max(was.longest, one.longest) },
+    hours: sumsOf(was.hours, one.hours),
+  });
+}
+async function saveFreezes(now) {
+  if (!all.froze.size) return;
+  const mine = all.froze;
+  all.froze = new Map();
+  try {
+    const path = freezesFile(),
+      was = await readTextFile(path),
+      lines = (was ?? "").split("\n").filter(Boolean),
+      days = new Map(lines.map((line) => JSON.parse(line)).map((one) => [one.day, one]));
+    for (const one of mine.values()) addDay(days, one);
+    const kept = [...days.values()].filter(({ day }) => isKept(day, now));
+    await writeTextFile(path, `${kept.map((one) => JSON.stringify(one)).join("\n")}\n`, was);
+  } catch (e) {
+    for (const one of mine.values()) addDay(all.froze, one); // For the next minute.
+    console.log(`The window's freezes couldn't be saved: ${e?.message ?? e}`);
   }
 }
 // Runs a part of a draw and gives what it gives, for the minute's line alone: the draw it's in counts for a stall already. The name says which draw,
@@ -157,6 +194,7 @@ export function beat(now = Date.now()) {
   if (!first && late >= SHORT_MS && late <= ASLEEP_MS && all.shorts.length < SHORTS)
     all.shorts.push([new Date(now).toISOString().slice(11, 23), late, Object.fromEntries(drawn), ...wrote, ...why]);
   if (first || late < STOOD_MS || late > ASLEEP_MS || now - all.startedAt < STARTS_MS || !window()?.visible) return;
+  froze(late, now);
   all.stalls = all.stalls.filter(({ at }) => now - at < WITHIN_MS);
   all.stalls.push({ at: now, ms: late, drawn, wrote });
   if (all.stalls.length < MANY) return;
