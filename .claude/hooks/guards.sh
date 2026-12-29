@@ -61,12 +61,19 @@ deletes='(^|\\n|\\t|[^A-Za-z0-9_.-])rm(dir)? [^|;&]*([$*]|[.][.])'
 unreadable='[$][$][{(]'
 # And a delete between two shell -c scripts, or in a function or a case that starts
 # a shell and has a -c flag, which can hold neither.
+# Git Bash can spend 45 seconds matching .* across a long heredoc. Older
+# Bash retries combinations of * on long lists, so keep its original regex.
 between='sh .*c .*rm(dir)? .*sh .*c '
+between_rm='*sh *c *rm *sh *c *'
+between_rmdir='*sh *c *rmdir *sh *c *'
 shell='sh([^A-Za-z0-9_.-]|$)'
 flag='[^A-Za-z0-9_-]-[A-Za-z]*c'
 body='[(][)] *[{(]|function |case .* in|(for|while|until) .*[(]'
 # The words each needs come first, since a pattern takes longer to try.
-[[ ($input == *rm* && ($input =~ $deletes || $input =~ $between ||
+[[ ($input == *rm* && (
+  (${BASH_VERSINFO[0]} -ge 5 && ($input == $between_rm || $input == $between_rmdir)) ||
+  (${BASH_VERSINFO[0]} -lt 5 && $input =~ $between) ||
+  $input =~ $deletes ||
   ($input =~ $shell && $input =~ $flag && $input =~ $body))) ||
   ($input == *'$$'* && $input =~ $unreadable) ]] && guard rm-guard
 case "$input" in *npm* | *npx* | *pnx* | *yarn*) guard package-guard ;; esac

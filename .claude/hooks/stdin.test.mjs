@@ -340,6 +340,49 @@ test("settings: a delete Claude Code would ask about is blocked, at the start of
   assert.match(result.stderr, /permission prompt/);
 });
 
+// A long heredoc with a few multibyte characters and the same fragments as
+// two shell scripts around a delete used up the hook's whole 45 seconds.
+for (const [kb, width] of [
+  [25, 80],
+  [33, 256],
+]) {
+  test(`settings: a ${kb} KB heredoc mentioning rm finishes in half the hook timeout`, () => {
+    const line = "A sample line for the catalog.".padEnd(width - 1) + "\n";
+    const chunk = line.repeat(Math.floor((kb * 1024) / (6 * width)));
+    const start = `cat <<'NOTE'\n${chunk}brush colors\n${chunk}music room\n${chunk}café\n${chunk}form letter\n${chunk}fresh fruit\n`;
+    const end = "\npublic library\nNOTE";
+    const command = start + "x".repeat(kb * 1024 - Buffer.byteLength(start + end)) + end;
+    const before = performance.now();
+    const result = feed("settings", command, { SHELL: "/bin/bash" });
+    const ms = performance.now() - before;
+    assert.deepEqual([result.status, result.stdout, result.stderr], [0, "", ""], told(result));
+    assert.ok(ms < settings.hooks.PreToolUse[0].hooks[0].timeout * 500, `${kb} KB took ${ms} ms`);
+  });
+}
+
+test("settings: a 33 KB list of 40-character shell lines finishes before glob retries pile up", () => {
+  const start = "cat <<'NOTE'\nalarm: ready\n";
+  const line = "bash -c run".padEnd(39) + "\n";
+  const end = "\nNOTE";
+  const room = 33 * 1024 - start.length - end.length;
+  const command = start + line.repeat(Math.floor(room / line.length)).padEnd(room) + end;
+  const before = performance.now();
+  const result = feed("settings", command, { SHELL: "/bin/bash" });
+  const ms = performance.now() - before;
+  assert.deepEqual([result.status, result.stdout, result.stderr], [0, "", ""], told(result));
+  // The simulated Bash 3.2 matcher took 9.5 to 14.5 seconds on this shape.
+  assert.ok(ms < 5000, `33 KB list took ${ms} ms`);
+});
+
+for (const remove of ["rm", "rmdir"]) {
+  test(`settings: ${remove} between two shell scripts still stops after a long heredoc`, () => {
+    const command = `cat <<'NOTE'\n${"page\n".repeat(6800)}NOTE\nbash -c "echo hi"; ${remove} /tmp/example; bash -c "\\$REPO/try.sh down"`;
+    const result = feed("settings", command, { SHELL: "/bin/bash" });
+    assert.equal(result.status, 2, told(result));
+    assert.match(result.stderr, /command of its own/);
+  });
+}
+
 test("settings: text Claude Code can't read is blocked with no delete in it", () => {
   for (const text of ["$${HOME}", "$$(printf 1)"]) {
     const result = feed("settings", `echo "a ${text}"`);
