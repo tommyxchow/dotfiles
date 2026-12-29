@@ -223,15 +223,15 @@ async function until(so) {
 }
 const lines = (node) => findAll(node, (n) => /^line-.*(?<!-lit)$/.test(n.elementId ?? "")).map(text);
 
-test("removed paragraphs and whole sections keep Bitter's larger reading size", async () => {
+test("removed paragraphs and whole sections use the default serif after a saved family retires", async () => {
   const { panel, cx } = await open({ shared: { "tc.docs.font": { font: "libron", serif: "bitter" } } });
   for (const kind of ["old", "gone"]) {
     const item = { kind, key: kind, count: 1, text: "An earlier paragraph." };
     const row = panel.reader.draw(item, theme(), { column: 640 }, cx);
-    const words = findAll(row, (el) => style(el, "font_family") === "Bitter Pro");
+    const words = findAll(row, (el) => style(el, "font_family") === "Literata");
     assert.deepEqual(
       words.map((el) => style(el, "text_size")),
-      [17],
+      [16],
       kind,
     );
   }

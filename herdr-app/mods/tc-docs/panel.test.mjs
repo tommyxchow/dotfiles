@@ -1925,7 +1925,7 @@ test("the doc's menu sets the font docs are read in, and it's kept with everythi
       return [saidOf(FONT), face()];
     };
   const sans = face();
-  for (const serif of ["plex", "source"]) {
+  for (const serif of ["plex", "source", "bitter", "besley"]) {
     host.state.shared[FONT] = { font: "libron", serif };
     assert.equal(face(), "Literata", `an open doc saved with ${serif} falls back to Literata`);
   }
@@ -1938,8 +1938,7 @@ test("the doc's menu sets the font docs are read in, and it's kept with everythi
   assert.deepEqual(pick("allo"), [{ font: "allo", serif: "literata" }, sans], "Sans keeps which serif was picked");
   for (const [serif, family, heading] of [
     ["merriweather", "TC Text MW", "TC Heading MW"],
-    ["bitter", "Bitter Pro", "TC Heading BT"],
-    ["besley", "Besley", "TC Heading BS"],
+    ["roboto", "Roboto Serif 14pt", "Roboto Serif 20pt"],
   ]) {
     assert.deepEqual(pick(serif), [{ font: "libron", serif }, family]);
     const page = draw();
@@ -1949,7 +1948,7 @@ test("the doc's menu sets the font docs are read in, and it's kept with everythi
     );
   }
   docs.close(cx);
-  assert.deepEqual(host.state.shared[FONT], { font: "libron", serif: "besley" }, "closing saves the latest pick");
+  assert.deepEqual(host.state.shared[FONT], { font: "libron", serif: "roboto" }, "closing saves the latest pick");
   host.state.shared[FONT] = { font: "figtree" };
   assert.equal(face(), sans, "a choice saved before there were two");
 });

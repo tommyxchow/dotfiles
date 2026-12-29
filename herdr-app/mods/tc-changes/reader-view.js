@@ -36,17 +36,7 @@ import { askPull, commitsAfter, commitsSince } from "./shared/pull-commits.js";
 import { listIn } from "./shared/focus-list.js";
 import { pullOf, reviewedAt, splitPath } from "./shared/pull-address.js";
 import { isCss } from "./shared/color-spots.js";
-import {
-  Counted,
-  drawPiece,
-  markdown,
-  pageFont,
-  reading,
-  readingSize,
-  titled,
-  titleSize,
-  topsOf,
-} from "./shared/page.js";
+import { Counted, drawPiece, markdown, pageFont, reading, titled, titleSize, topsOf } from "./shared/page.js";
 import { readThrough } from "./shared/soft-marks.js";
 import { COVERED, PlainPairs } from "./shared/pairs.js";
 import { hash, literal, resolvePath, sectionOf } from "./shared/markdown.js";
@@ -1419,7 +1409,7 @@ export class Reader {
         .map((e) =>
           ["code", "table", "front"].includes(item.like)
             ? e.text_size(typeSize.lead)
-            : e.text_size(readingSize()).map(reading),
+            : e.text_size(typeSize.body).map(reading),
         )
         .line_height(readingLine)
         .text_color(t.dim)
@@ -1913,7 +1903,7 @@ export class Reader {
     const words = div()
       .map(reading)
       .pt(6)
-      .text_size(readingSize())
+      .text_size(typeSize.body)
       .line_height(readingLine)
       .text_color(t.dim)
       .child(this.oldWords(item, t));

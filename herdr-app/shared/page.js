@@ -56,7 +56,6 @@ const faceFor = (part) => {
   return face ? facesOf(face, app()?.platform === "windows")[part] : uiFont();
 };
 export const pageFont = () => faceFor("text");
-export const readingSize = () => picked()?.size ?? typeSize.body;
 export const reading = (el) => el.font_family(pageFont());
 readIn(reading);
 export const headed = (el) => el.font_family(faceFor("headings"));
@@ -1287,7 +1286,7 @@ export function drawPiece(
   }
   const said = drawnAs(block.text);
   const wide = block.kind !== "text",
-    size = wide ? typeSize.lead : readingSize(),
+    size = wide ? typeSize.lead : typeSize.body,
     both = [...marks, ...found];
   const soft = wide
     ? { behind: [], over: [], square: both.filter(([from, to]) => from < to), beside: null }
