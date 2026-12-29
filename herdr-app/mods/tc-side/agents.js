@@ -1596,14 +1596,15 @@ export class AgentList {
     return this.nods.round(() => this.lookOver(all), loading());
   }
   lookOver(all) {
+    const part = (name, work) => partOf("who there is, in tc-side lists", name, work);
     this.redone = beingRedone();
     this.looked = byAddress(all);
-    this.yours = askedNow(this.looked);
-    const found = listedAgents(all);
+    this.yours = part("what each asks", () => askedNow(this.looked));
+    const found = part("who is listed", () => listedAgents(all));
     if (this.leaveDrawn && !found.some((a) => this.isHq(a))) this.leaveDrawn = null;
     if (this.leaveOpen && !found.some((a) => a.address === this.leaveOpen && this.isHq(a))) this.leaveOpen = null;
-    this.work?.look(everyAddress(found, all));
-    const list = found.map((agent) => {
+    part("whose work is whose", () => this.work?.look(everyAddress(found, all)));
+    const stand = (agent) => {
       // Herdr counts a background command as work; a session out of its turn only waits.
       if (agent.status === "working" && waitingOnly(this.byAddr.get(agent.address)))
         agent = { ...agent, status: "waiting" };
@@ -1615,8 +1616,9 @@ export class AgentList {
         return agent;
       }
       return { ...agent, pinned: request.pinned };
-    });
-    return { list, helpers: this.trees(list, all) };
+    };
+    const list = part("how each stands", () => found.map(stand));
+    return { list, helpers: part("their helpers", () => this.trees(list, all)) };
   }
 
   trees(list, all) {
