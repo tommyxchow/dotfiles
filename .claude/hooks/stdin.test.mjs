@@ -379,14 +379,14 @@ test("settings: a command is stopped when a program fails", { concurrency: 4 }, 
   await Promise.all(each);
 });
 
-test("settings: a silent exit blocks the merge and the test reports the last guard line without its command", () => {
+test("settings: a silent exit blocks the merge and names the stopped guard without its command", () => {
   const broken = path.join(bin, "silent-home");
   const hooks = path.join(broken, ".claude", "hooks");
   fs.cpSync(here, hooks, { recursive: true });
   fs.writeFileSync(path.join(hooks, "merge-guard.sh"), "#!/bin/bash\nprivate=FAKE-PRIVATE\nexit 0\n");
   const result = feed("settings", "gh pr merge 7", { HOME: broken.replaceAll("\\", "/") });
   assert.equal(result.status, 2, told(result));
-  assert.match(told(result), /merge-guard\.sh:3/);
+  assert.match(result.stderr, /merge-guard\.sh stopped partway with exit 0\b/);
   assert.doesNotMatch(told(result), /FAKE-PRIVATE/);
 });
 
