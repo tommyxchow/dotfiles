@@ -321,15 +321,6 @@ from `claude-plugins-official`, which needs no declaration.
 The plugin name is owner initials (`tc`) because the name prefixes every
 skill at the call site.
 
-If this catalog ever lists a plugin from another repo, give it a `url` source
-with an `https://` URL, not a `github` source. `/plugin install` builds an SSH
-clone URL (`git@github.com:owner/repo.git`) for `source: github` and has no
-HTTPS fallback, so it dies with `Permission denied (publickey)` on any machine
-without a GitHub SSH key
-([#47088](https://github.com/anthropics/claude-code/issues/47088), among several
-dupes). `/plugin marketplace add` *does* have the HTTPS fallback, which is why
-`extraKnownMarketplaces` entries use `source: github` fine.
-
 ### `emilkowalski` ([emilkowalski/skills](https://github.com/emilkowalski/skills))
 
 | Plugin | Skills |

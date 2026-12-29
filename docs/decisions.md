@@ -528,11 +528,6 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   `/reload-plugins`. Local edits to any skill under
   `plugins/tc/skills` are live through `~/.claude/skills` with no push.
 
-- **Catalog entries for plugins in other repos need `source: url` with an
-  `https://` URL, never `source: github`.** `extraKnownMarketplaces` is the
-  exception, where `source: github` is correct and must stay. The Plugins
-  section of `README.md` says why.
-
 - **Emil Kowalski's skills come from his own marketplace as `emil@emilkowalski`.**
   Never vendor, copy, or edit them here, and don't wrap them in the `chow`
   catalog again. They stay on even though this machine rarely does UI work,
