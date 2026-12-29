@@ -437,6 +437,34 @@ test("an agent whose failed push someone else has, or a newer push may have mend
   assert.match(card, /A newer push is being tested/);
 });
 
+// Each failed run nobody was known for had the whole week's log gone through again at every draw, a millisecond or two apiece (12/28).
+test("whose failed runs are is looked up in the log once, until it grows", async () => {
+  let reads = 0;
+  const entry = (by, links) => ({
+      by,
+      kind: "pushed",
+      at: 1,
+      get links() {
+        reads++;
+        return links;
+      },
+    }),
+    log = { entries: [entry("newest", ["https://ci/a"]), entry("older", ["https://ci/a", "https://ci/b"])] },
+    work = new Work({ rows: () => [], folders: {} }, log, false),
+    by = (run) => {
+      const row = { id: run, url: run, whose: [], failure: { url: run } };
+      work.signed(row, new Map());
+      return row.failure.by;
+    };
+  assert.deepEqual(by("https://ci/a"), ["newest"]);
+  assert.deepEqual(by("https://ci/b"), ["older"]);
+  const was = reads;
+  for (let i = 0; i < 9; i++) assert.deepEqual(by("https://ci/none"), []);
+  assert.equal(reads, was);
+  log.entries = [entry("late", ["https://ci/none"]), ...log.entries];
+  assert.deepEqual(by("https://ci/none"), ["late"]);
+});
+
 test("the sidebar knows of today's failures in the log too, and not of older ones", async () => {
   const { side } = await sidebar({ workers: [worker("nav")] }),
     entry = (at, id) => ({

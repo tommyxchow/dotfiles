@@ -125,6 +125,19 @@ export function ofToday(entries, now = Date.now()) {
   return list;
 }
 
+// Who each run in the log is by, from the newest entry with a link to it, listed once for each such list of entries: going through all of
+// it for every failed run nobody was known for took 4 of the 24ms of a draw.
+const authors = new WeakMap();
+function byRun(entries) {
+  let runs = authors.get(entries);
+  if (!runs) {
+    runs = new Map();
+    for (const { by, links } of entries) for (const url of links ?? []) if (!runs.has(url)) runs.set(url, by);
+    authors.set(entries, runs);
+  }
+  return runs;
+}
+
 export class Work {
   constructor(pipeline, log, persist) {
     this.pipeline = pipeline;
@@ -154,9 +167,7 @@ export class Work {
     if (!row.url) return;
     const all = (row.whose ?? []).filter((at) => running.has(at)),
       others = all.filter((at) => !isHq(running.get(at))),
-      known =
-        this.pushed.get(row.id) ??
-        (row.failure && this.log.entries.find((entry) => entry.links?.includes(row.failure.url))?.by),
+      known = this.pushed.get(row.id) ?? (row.failure && byRun(this.log.entries).get(row.failure.url)),
       isHqs = !known || all.some((at) => nameOf(running.get(at)) === known),
       from = others.length ? others : isHqs ? all : [], // HQ's only when it's nobody else's, since it sits in the same folder as some.
       own = from.filter((at) => !from.includes(running.get(at).parent)),
