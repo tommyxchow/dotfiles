@@ -8,6 +8,7 @@ import { tempFolder } from "../../test/temp-folder.mjs";
 import { openDocs } from "../../test/open-docs.mjs";
 import { frontIn, withFront } from "../../shared/today-front.js";
 import { SCENES } from "../../parts/same.mjs";
+import { curly } from "../../shared/quotes.js";
 import { filled, keepNight, pageDay, theDay } from "../../../bin/today.mjs";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -924,9 +925,160 @@ test("the invented days show the plan change, the first hour filling up and an e
     const words = p.words();
     if (scene === "past") assert.ok(pageDay(body, Date.now()) < theDay(Date.now()));
     if (scene === "tuesday") assert.ok(find(p.draw(), "front-picture-plan-0"));
-    assert.match(words, expects, scene);
-    assert.equal(words.includes("So far today"), !["past", "full"].includes(scene), scene);
+    assert.match(words, expects, `${scene}: ${words.slice(0, 600)}`);
+    assert.equal(/So far today|Up to date at/.test(words), scene !== "past", scene);
   }
+});
+
+// A made-up day, through the code that tells a real one.
+const DEMO = fileURLToPath(new URL("../../photos-demo.mjs", import.meta.url));
+async function openDay(scene) {
+  const body = execFileSync(process.execPath, [DEMO, `today-${scene}`], { encoding: "utf8" }),
+    p = await openFront(frontIn(body), body);
+  return { ...p, body, day: frontIn(body).day };
+}
+
+test("the whole day is on the page, each thing once, and a full day's fold says how many more and what they are", async () => {
+  for (const scene of ["workday", "sixty", "slow", "midday"]) {
+    const p = await openDay(scene),
+      folds = () => [
+        ...new Set(findAll(p.draw(), (el) => /^day-.*-more$/.test(el.elementId ?? "")).map((el) => el.elementId)),
+      ];
+    assert.equal(folds().length > 0, scene === "sixty", scene);
+    for (const id of folds()) {
+      assert.match(text(find(p.draw(), id)), /^\d+ more: \d+ [a-z]/);
+      await p.click(id);
+      assert.equal(text(find(p.draw(), id)), "Show fewer");
+    }
+    // A headline is set in lines of its own, with nothing between them.
+    const bare = (words) => curly(words).replace(/\s/g, ""),
+      words = bare(p.words());
+    for (const { title } of p.day.groups.flatMap(({ lines }) => lines))
+      assert.equal(words.split(bare(title)).length, 2, `${scene}: ${title}`);
+    for (const id of folds()) await p.click(id);
+    assert.ok(folds().every((id) => /more: /.test(text(find(p.draw(), id)))));
+  }
+});
+
+test("Today says when it was last brought up to date, what it couldn't read, and gives a way to try again", async () => {
+  const p = await openDay("workday"),
+    page = p.docs.todayPage;
+  assert.match(p.words(), /1 still wrong9 changes live, 3 waiting to merge/);
+  assert.match(p.words(), /Up to date at \d+:\d\d[ap]m/);
+  page.told(null);
+  assert.match(p.words(), /Couldn’t bring this up to date\. It’s from \d+:\d\d[ap]m\./);
+  await p.click("front-again");
+  assert.deepEqual(p.asked.at(-1), ["--pulls"]);
+  assert.match(p.words(), /Up to date at/);
+  p.docs.doc(TODAY).front.day.late = ["git.shop.example"];
+  assert.match(p.words(), /Couldn’t read git\.shop\.example, so pull requests there may be behind\./);
+});
+
+test("GitHub is asked again every five minutes while Today is on screen, a minute after a failure, and never otherwise", async () => {
+  const p = await openDay("workday"),
+    page = p.docs.todayPage,
+    pulls = () => p.asked.filter(([word]) => word === "--pulls").length,
+    keep = async (isUp, ago, isLate = false) => {
+      page.asked = Date.now() - ago * 60_000;
+      page.keep(p.cx, isUp, isLate);
+      for (let i = 0; i < 5; i++) await settle();
+    };
+  const was = pulls();
+  await keep(false, 60);
+  await keep(true, 4);
+  assert.equal(pulls(), was);
+  await keep(true, 5);
+  assert.equal(pulls(), was + 1);
+  page.told(null);
+  await keep(true, 1);
+  assert.equal(pulls(), was + 2);
+  await keep(true, 1);
+  assert.equal(pulls(), was + 2);
+  await keep(true, 1, true);
+  assert.equal(pulls(), was + 3, "and so it is while one server gives no answer");
+});
+
+test("what comes in while you read Today waits behind a count, and a press shows it", async () => {
+  const p = await openDay("midday");
+  p.front.at = null;
+  p.docs.keepFront(p.cx);
+  p.draw();
+  p.front.touch();
+  const doc = p.docs.doc(TODAY),
+    [first, ...rest] = doc.front.day.groups,
+    line = { id: "new-one", at: Date.now(), kind: "live", title: "Pots come in four colors", says: "", main: false };
+  doc.front = {
+    ...doc.front,
+    day: { ...doc.front.day, groups: [{ ...first, lines: [...first.lines, line] }, ...rest] },
+  };
+  doc.hash = "newer";
+  assert.doesNotMatch(p.words(), /four colors/);
+  assert.equal(text(find(p.draw(), "front-new")), "Show 1 new");
+  await p.click("front-new");
+  assert.match(p.words(), /Pots come in four colors/);
+  assert.equal(find(p.draw(), "front-new"), null);
+});
+
+test("once the day has news a wide page has the plan beside its headline, and a narrow one or the morning over it", async () => {
+  const p = await openDay("midday"),
+    isOver = () => p.words().indexOf("Make every order") < p.words().indexOf("Nobody has to ask"),
+    seen = [];
+  for (const [phase, width] of [
+    ["day", 1500],
+    ["day", 1000],
+    ["morning", 1500],
+  ]) {
+    p.front.at = phase;
+    p.docs.width = width;
+    seen.push(isOver());
+  }
+  assert.deepEqual(seen, [false, true, true]);
+});
+
+test("a story is told once, also where the log and the request it answers say it in other words", async () => {
+  const line = {
+      id: "ask-1",
+      at: 5,
+      kind: "live",
+      main: true,
+      title: "The cart opens twice as fast",
+      of: ["2026-12-22/b@shop"],
+    },
+    other = { id: "ask-2", at: 4, kind: "live", title: "Pots come in four colors", of: ["2026-12-22/c@shop"] },
+    { frontOf } = await import("../../../bin/today-front.mjs");
+  const story = {
+      id: "2026-12-22/b@shop",
+      at: Date.now(),
+      kind: "shipped",
+      title: "Skip a redraw",
+      says: "",
+      asks: [],
+      entries: [],
+      decisions: [],
+    },
+    front = frontOf({
+      stories: [story],
+      day: { groups: [{ name: "Cart", lines: [line, other] }], counts: { live: 2 } },
+      shipped: [{ at: story.at, title: story.title }],
+      working: [],
+      waits: 0,
+      began: 0,
+      docs: tempFolder("docs-none-"),
+    });
+  const p = await openFront(front),
+    words = p.words().replace(/\s/g, "");
+  assert.doesNotMatch(words, /Skiparedraw/);
+  assert.equal(words.split("Thecartopenstwiceasfast").length, 2);
+});
+
+test("Today's headlines are in the serif picked for docs", async () => {
+  const p = await openDay("workday"),
+    { titled } = await loadMod("../shared/page.js"),
+    { typeSize } = await loadMod("../shared/look.js"),
+    nameOf = (size) => titled(size)({ font_family: (name) => name }),
+    drawn = new Set(findAll(p.draw(), (el) => el.calls).map((el) => style(el, "font_family")));
+  assert.ok(drawn.has(nameOf(typeSize.title)), "the large ones");
+  assert.ok(drawn.has(nameOf(typeSize.heading)), "and the small ones");
 });
 
 test("a new computer and its first hour each give a way on, never a loading promise", async () => {
@@ -974,7 +1126,13 @@ test("Today uses fresh goals, branches and unanswered questions, and leaves stal
     };
   host.state.shared["tc.home.work"] = work;
   host.state.shared["tc.home.needs"] = needs;
-  for (const words of ["Round the totals", "checkout to push", "fix-nav to push", "Ship on Friday?", "Which side?"])
+  for (const words of [
+    "Round the totals",
+    "Checkout is ready to push",
+    "Fix nav is ready to push",
+    "Ship on Friday?",
+    "Which side?",
+  ])
     assert.equal(p.words().split(words).length, 2, words);
   assert.doesNotMatch(p.words(), /Nothing yet today|Example/);
   const { openedOn } = await loadMod("../shared/panel-tab.js");
@@ -996,8 +1154,10 @@ test("Today uses fresh goals, branches and unanswered questions, and leaves stal
       ["doc 3", true],
     ],
   );
+  work.agents[0].name = "checkout"; // It's at work on that branch, and has its line.
+  assert.doesNotMatch(p.words(), /Checkout is ready to push/);
   work.at = needs.at = 0;
-  assert.doesNotMatch(p.words(), /Round the totals|checkout to push|Ship on Friday|Which side/);
+  assert.doesNotMatch(p.words(), /Round the totals|ready to push|Ship on Friday|Which side/);
 });
 
 test("an open Today refreshes only for visible changes to work, branches or questions", async () => {

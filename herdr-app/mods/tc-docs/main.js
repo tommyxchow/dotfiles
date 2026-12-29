@@ -183,7 +183,7 @@ import { inboxAsks, knowsAsks, openInInbox, outsideDocs } from "./onward.js";
 import { InOrder, listParts } from "./in-order.js";
 import { SendBar, typeInto } from "./typing.js";
 import { DOC_LIST, PLANS, TODAY, asksNow, isEarlierDay, isToday } from "./shared/docs-page.js";
-import { TodayFront, WIDE as FRONT, lineOf, liveOn } from "./today-front.js";
+import { TodayFront, lineOf, liveOn, widthOf } from "./today-front.js";
 import { TodayPage } from "./today-page.js";
 import { TodayDays } from "./today-dates.js";
 import { Dates } from "./activity-dates.js";
@@ -1275,7 +1275,10 @@ export default class Docs extends View {
         this.keepHome();
         this.keepShape();
         this.placeDocs(cx);
-        if (this.docs?.length && this.looking()) this.todayPage.keep(cx);
+        if (this.docs?.length && this.looking()) {
+          const { held } = this.todayFront;
+          this.todayPage.keep(cx, Boolean(held), Boolean(held?.front.day?.late));
+        }
         this.keepFront(cx);
         freshSink(this, this.looking() ? this.active : null);
       });
@@ -10142,7 +10145,7 @@ export default class Docs extends View {
     this.asks = this.answers.shown(doc);
     this.standings = this.answers.standings(doc, false);
     const pad = this.width < 700 ? 24 : 40,
-      room = Math.min(FRONT, this.width - 2 * pad),
+      room = Math.min(widthOf(held.front), this.width - 2 * pad),
       left = Math.round((this.width - room) / 2),
       [anchor] = this.anchors(doc);
     const live = this.liveToday(held);
@@ -10156,6 +10159,8 @@ export default class Docs extends View {
       height: this.height,
       top: this.top(),
       y: scroll.offset().y,
+      checked: isToday(doc) ? this.todayPage.checked : null,
+      again: (cx) => this.todayPage.again(cx),
       filled: (span, row) => this.fills.set("lead", { ...span, left, row }),
       dates: this.dayControl(t, doc, room, cx),
       picture: (src, doc, cx) => this.imageOf({ src }, doc, cx),
@@ -10194,13 +10199,16 @@ export default class Docs extends View {
           reach: 0,
           past: 0,
           least: 0,
-          filled: (span) => this.fills.set("lead", { ...span, left: left + span.left, row }),
+          // Only the first story's is a row of its own, which the bar goes over.
+          filled: (span) => row && this.fills.set("lead", { ...span, left: left + span.left, row }),
         };
         return this.seated(t, its, seatOf(its, index), box, cx);
       },
       follow: (link, doc) => this.openLink(link, doc),
       story: (id, cx) => {
-        const its = this.activity.told().stories.find((one) => one.id === id);
+        const its = this.activity
+          .told()
+          .stories.find((one) => one.id === id || [...one.entries, ...one.asks].some((its) => its.id === id));
         this.show(ACTIVITY, cx);
         if (its) this.activity.toStory(its, cx);
         cx.notify();

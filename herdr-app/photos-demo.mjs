@@ -6,6 +6,7 @@
 // for tc-side's reviews.mjs, cloud.mjs, badge.mjs or failure.mjs, whose answer is made up, so your own pull requests are never asked for or in a photo. The sessions in it
 // are stand-ins.mjs.
 
+import { DAY_SCENES, shopDay } from "./photos-day.mjs";
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
@@ -19,7 +20,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
-import { filled, headOf, theDay, withWords } from "../bin/today.mjs";
+import { dayFrom, filled, headOf, theDay, withWords } from "../bin/today.mjs";
 import { withFront } from "./shared/today-front.js";
 import { empty, heavy, modelReply, numbers, things } from "./parts/tc-parts/made-up-numbers.js";
 
@@ -173,7 +174,7 @@ function today(home, put, scene) {
         { title: "The menu stops jumping when you sign in", link: page("nav-flicker/plan.md"), by: "nav-flicker" },
         { title: "Mail goes out from the shop's own address", by: "invoice-export" },
       ],
-      live: stories,
+      day: shopDay("midday", { began: dayFrom(Date.now()), picture, page }).day,
     },
     before = {
       day: theDay(Date.now() - 86_400_000),
@@ -186,6 +187,7 @@ function today(home, put, scene) {
     },
     front = {
       stories,
+      day: facts.day,
       went: WENT.map((minutes, i) => [minutes, stories[i % stories.length].title]),
       night: { from: 0, to: 0, shipped: 4, stories: stories.slice(1) },
       working: facts.working,
@@ -201,6 +203,54 @@ function today(home, put, scene) {
     };
   let pageText = withFront(written, { ...front, says: headOf(written), before, away }),
     updated = Date.now();
+  // The day's three steps, with this many of them done.
+  const planWith = (finished) => ({
+    goal: "Make every order easy to follow.",
+    items: [
+      "Show when each parcel left.",
+      "Put Help beside the cart after review.",
+      "Check the invoice date with the shop.",
+    ].map((says, i) =>
+      i < finished
+        ? {
+            says: i ? "Help opens beside the cart." : "Parcel dates are live on orders.",
+            picture: stories[i].picture,
+            stands: "live",
+          }
+        : { says, stands: i === finished ? "working" : "next" },
+    ),
+  });
+  if (DAY_SCENES.includes(scene)) {
+    // Whole days, each at the hour it's called after.
+    const [hour, minute] = {
+      workday: [17, 40],
+      sixty: [20, 10],
+      slow: [16, 5],
+      begun: [9, 20],
+      midday: [12, 15],
+      evening: [22, 15],
+    }[scene];
+    updated = new Date(2026, 11, 22, hour, minute).getTime();
+    const its = shopDay(scene, { began: new Date(2026, 11, 22, 5).getTime(), picture, page }),
+      isHeaded = ["sixty", "midday", "evening"].includes(scene),
+      working = scene === "slow" ? [] : facts.working.slice(0, scene === "begun" ? 1 : 2),
+      text = filled("", { waits: scene === "workday" ? facts.waits : [], working, day: its.day }, updated),
+      // Nobody was away in the middle of one.
+      paper = isHeaded ? withWords(text, TODAY_WORDS.replace(/\n## While you were away\n[^]*?(?=\n## |$)/, "")) : text;
+    return {
+      pageText: withFront(paper, {
+        ...its,
+        ...(isHeaded && { says: headOf(paper) }),
+        working,
+        under_way: working.length,
+        waits: scene === "workday" ? 2 : 0,
+        here: true,
+        ...(["midday", "evening"].includes(scene) && { plan: planWith(scene === "midday" ? 1 : 2) }),
+        ...(scene === "begun" && { before: { ...before, day: "2026-12-21" } }),
+      }),
+      updated: new Date(updated),
+    };
+  }
   if (scene && scene !== "full") {
     const overnight = scene === "tuesday",
       finished = scene === "evening" ? 2 : overnight || scene === "midday" ? 1 : 0,
@@ -210,20 +260,6 @@ function today(home, put, scene) {
       working = facts.working
         .slice(0, scene === "working" ? 2 : scene === "first-hour" ? 1 : 0)
         .map((one, i) => ({ ...one, app: { wears: i ? "panda" : "tiger" } })),
-      goal = "Make every order easy to follow.",
-      items = [
-        "Show when each parcel left.",
-        "Put Help beside the cart after review.",
-        "Check the invoice date with the shop.",
-      ].map((says, i) =>
-        i < finished
-          ? {
-              says: i ? "Help opens beside the cart." : "Parcel dates are live on orders.",
-              picture: stories[i].picture,
-              stands: "live",
-            }
-          : { says, stands: i === finished ? "working" : "next" },
-      ),
       day = !planned ? before.day : scene === "monday" || scene === "return" ? "2026-12-18" : "2026-12-21",
       now = !planned
         ? scene === "past"
@@ -233,7 +269,12 @@ function today(home, put, scene) {
             `${scene === "monday" ? "2026-12-21" : scene === "return" ? "2026-12-28" : "2026-12-22"}T${scene === "evening" ? "22:15" : scene === "midday" ? "12:15" : "08:00"}`,
           ).getTime();
     updated = now;
-    pageText = withFront(filled("", { waits: [], working, live }, now), {
+    const told = {
+      groups: live.length ? [{ name: "", lines: live.map((one) => ({ ...one, kind: "live", main: true })) }] : [],
+      counts: live.length ? { live: live.length } : {},
+    };
+    pageText = withFront(filled("", { waits: [], working, day: told }, now), {
+      day: told,
       stories: live,
       went: live.map(({ title }, i) => [overnight ? 75 : i ? 16 * 60 : 5 * 60 + 15, title]),
       ...(overnight && { night: { from: now - 9 * HOUR, to: now - 0.1 * HOUR, shipped: 1, stories: live } }),
@@ -241,7 +282,7 @@ function today(home, put, scene) {
       under_way: working.length,
       waits: 0,
       ...(scene !== "new" && scene !== "working" && { before: { ...before, day, next: undefined } }),
-      ...(planned && { plan: { goal, items } }),
+      ...(planned && { plan: planWith(finished) }),
     });
   }
   if (scene) return { pageText, updated: new Date(updated) };

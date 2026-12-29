@@ -14,7 +14,8 @@
 #                                  under a minute.
 #   photos.sh heavy [scene]...     our screens with far too much in them, and
 #   photos.sh few today-new today-first-hour today-one today-working today-full today-past
-#   photos.sh few today-tuesday today-monday today-return today-midday today-evening
+#   photos.sh few today-tuesday today-monday today-return
+#   photos.sh few today-workday today-sixty today-slow today-begun today-midday today-evening
 #   photos.sh few [scene]...       with next to nothing, for what grows without
 #                                  end or looks lost.
 #   photos.sh mac <screen>...      the last commit here on GitHub's Mac, at a

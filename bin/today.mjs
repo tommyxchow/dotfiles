@@ -13,6 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { dayOf } from "../herdr-app/shared/activity.js";
 import { imagesIn, literal, plain, withoutComments } from "../herdr-app/shared/markdown.js";
+import { dayText } from "../herdr-app/shared/day-told.js";
 import { headlineOf } from "../herdr-app/shared/stories.js";
 import {
   AWAY,
@@ -41,21 +42,22 @@ export const dayFrom = (now) => new Date(now - STARTS * HOUR).setHours(STARTS, 0
 // The parts in their order, what to try before what was done. HQ writes those with no `of`, and the others are filled in: at most `most`
 // lines, and then `where` the rest are.
 const PARTS = [
-  { name: AWAY, lines: 7 }, // What to try now, what waits and what nobody checked, each with its picture where it looks different.
+  { name: AWAY }, // What to try now, what waits and what nobody checked, each with its picture where it looks different.
   { name: "Worth trying now" },
-  { name: "Waits for you", of: "waits", most: 3, where: "wait in the Inbox" },
-  { name: "Being worked on", of: "working", most: 4, where: "are on Home" },
+  { name: "Waits for you", of: "waits" },
+  { name: "Being worked on", of: "working" },
   { name: "When you have a few minutes" },
   { name: TOMORROW },
-  { name: "Went live", of: "live", most: TOLD - 1, where: "are in Activity" },
+  { name: "The whole day", of: "day" }, // Everything the log and GitHub know of it, by what it was about (day-told.js).
+  { name: "Went live", of: "gone" }, // Its name until 12/29, so a page from before then loses it.
   { name: "Yesterday", of: "before" }, // Its recap (activity.js), once it has one.
   { name: TIP }, // At most one thing a day, which its retro writes.
 ];
-const LISTED = PARTS.findIndex(({ of }) => of === "live");
-const HERS = 3, // How many lines a part of HQ's has at most, so all of it fits on one screen,
-  SUMS_UP = 4, // and the TL;DR,
-  LONG = 200; // and how long one is.
-export const UNWRITTEN = "Nobody has written the rest of today yet. What's here fills itself in.";
+const LISTED = PARTS.findIndex(({ of }) => of === "day");
+const SUMS_UP = 4, // How many lines the TL;DR has at most, since that's the day in short,
+  LONG = 200; // and how long a line of any part is.
+export const UNWRITTEN = "Everything that happened today is here, and it fills itself in.";
+const UNTIL_NOW = "Nobody has written the rest of today"; // What it said until 12/29, which read as if the day was missed.
 export const TLDR = "TL;DR";
 
 const sameName = (a, b) => a.replaceAll("’", "'").toLowerCase() === b.toLowerCase();
@@ -159,39 +161,13 @@ export const address = (link) =>
   (/^https?:/i.test(link) ? link.replace(/\s/g, "%20") : encodeURI(link).replace(/#/g, "%23").replace(/\?/g, "%3F"))
     .replace(/\(/g, "%28")
     .replace(/\)/g, "%29");
-// Saying where the last one is takes the line it would.
-const shownOf = (all, most) => (all.length > most + 1 ? all.slice(0, most) : all);
-function listOf(all, { most, where }) {
-  const shown = shownOf(all, most);
-  return [
-    ...shown.map(({ title, link, says }) => {
+const listOf = (all) =>
+  all
+    .map(({ title, link }) => {
       const words = literal(cut(plain(title), LONG)); // Whatever wrote it may have used marks of its own.
-      return `- ${link ? `[${words}](${address(link)})` : words}${says ? `${/[.!?]$/.test(title) ? "" : "."} ${literal(says)}` : ""}`;
-    }),
-    ...(shown.length < all.length ? [`- The rest ${where}`] : []),
-  ].join("\n");
-}
-
-// The pictures of what went live: the biggest one's over the list, with the Before it's held against on
-// the same line, which is how Docs knows to lay one over the other, and the others' in one row under it.
-const pictured = ({ title, picture }) => {
-  if (!picture) return "";
-  const words = plain(title).replace(/[[\]\\]/g, ""); // Docs draws it as it stands, so nothing in it is marked as meant.
-  return picture.was ? `![Before](${picture.was}) ![After](${picture.src})` : `![${words}](${picture.src})`;
-};
-function liveOf(all, part) {
-  const [first, ...rest] = shownOf(all, part.most); // One the list leaves out has no picture there either.
-  return [
-    first && pictured(first),
-    listOf(all, part),
-    rest
-      .map(({ picture, ...one }) => pictured({ ...one, picture: picture && { src: picture.src } }))
-      .filter(Boolean)
-      .join("\n"),
-  ]
-    .filter(Boolean)
-    .join("\n\n");
-}
+      return `- ${link ? `[${words}](${address(link)})` : words}`;
+    })
+    .join("\n");
 
 // What a day was, as its recap in the log has it.
 const told = ({ theme, happened }) =>
@@ -205,16 +181,18 @@ export function filled(text, facts, now, saved = now) {
   return joined({
     title: `Today, ${named(day)}`,
     verdict: verdictOf(facts.waits.length),
-    lead: was.lead || UNWRITTEN,
+    lead: !was.lead || was.lead.startsWith(UNTIL_NOW) ? UNWRITTEN : was.lead,
     parts: [
       ...was.parts.filter(({ name }) => !partOf(name)?.of),
       ...PARTS.filter(({ of }) => of).map((part) => ({
         name: part.name,
         body:
-          part.of === "live"
-            ? liveOf(facts.live, part)
-            : part.most
-              ? listOf(facts[part.of], part)
+          part.of === "day"
+            ? facts.day
+              ? dayText(facts.day, { literal, address })
+              : ""
+            : Array.isArray(facts[part.of])
+              ? listOf(facts[part.of])
               : facts[part.of]
                 ? told(facts[part.of])
                 : "",
@@ -243,9 +221,8 @@ function linesOf(body) {
     .map((line) => plain(imagesIn(line).reduce((left, [image]) => left.replace(image, ""), line.replace(ITEM, ""))))
     .filter(Boolean);
 }
-function checked(name, lines, most) {
-  if (lines.length > most)
-    throw new TooMuch(`${name} has ${lines.length} lines and ${most} is the most, since the page is one screen`);
+function checked(name, lines, most = Infinity) {
+  if (lines.length > most) throw new TooMuch(`${name} has ${lines.length} lines and ${most} is the most`);
   const long = lines.find((line) => line.length > LONG);
   if (long) throw new TooMuch(`a line under ${name} has ${long.length} characters and ${LONG} is the most: ${long}`);
 }
@@ -269,7 +246,7 @@ export function withWords(text, gave) {
           .join(", ")} and "${TLDR}", and "${name}" isn't one of them`,
       );
     const lines = linesOf(body);
-    checked(part.name, lines, part.name === TOMORROW && goalOf(lines[0]) ? HERS + 1 : (part.lines ?? HERS));
+    checked(part.name, lines, part.lines);
   }
   return withParts(text, parts, lead && `**${TLDR}**\n\n${lead.replace(LABEL, "").trim()}`);
 }
@@ -391,7 +368,7 @@ export function headOf(text) {
 }
 export const isWritten = (text) => {
   const { lead } = split(text);
-  return Boolean(lead) && lead !== UNWRITTEN;
+  return Boolean(lead) && lead !== UNWRITTEN && !lead.startsWith(UNTIL_NOW);
 };
 
 // ---- the file

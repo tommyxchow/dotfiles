@@ -96,7 +96,7 @@ export function planStep(line) {
 export function tomorrowIn(text) {
   const lines = linesUnder(text, TOMORROW),
     goal = goalOf(lines[0]?.says),
-    steps = lines.slice(goal ? 1 : 0, goal ? 4 : 3).map(planStep);
+    steps = lines.slice(goal ? 1 : 0).map(planStep);
   return { goal, steps };
 }
 
@@ -197,10 +197,10 @@ export function earlyOn(front, phase, agents, changed) {
 }
 // The same parts in the order they're read then: what happened, then what's next. Home has the day so far as a chart, so here only a day that's over has one. A part with nothing in it isn't drawn, and two in one row share it.
 export const ORDER = {
-  morning: ["lead", "stories", ["first", "way"], "away", "decided", ["try", "read"]],
-  day: ["lead", "stories", "away", "decided", ["try", "way"], "read"],
-  night: ["lead", "stories", "away", ["way", "tomorrow"], "decided", ["try", "read"]],
-  past: ["lead", "stories", "hours"],
+  morning: ["lead", "stories", ["first", "way"], "day", "away", "decided", ["try", "read"]],
+  day: ["lead", "stories", "day", "away", "decided", ["try", "way"], "read"],
+  night: ["lead", "stories", "day", "away", ["way", "tomorrow"], "decided", ["try", "read"]],
+  past: ["lead", "stories", "day", "hours"],
 };
 
 // How many went live in each hour of a day, from the hour it begins, with their titles: 24 of { hour, titles }. `went` is [minutes in, title].

@@ -10,6 +10,7 @@ import {
   keepNight,
   daysKept,
   filled,
+  isWritten,
   pageDay,
   theDay,
   withWords,
@@ -21,8 +22,9 @@ import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
 const at = (day, hour, minute = 0, month = 11) => new Date(2026, month, day, hour, minute).getTime();
 const NOON = at(25, 12);
-const NOTHING = { waits: [], working: [], live: [] };
+const NOTHING = { waits: [], working: [] };
 const things = (n, name = "Thing") => Array.from({ length: n }, (_, i) => ({ title: `${name} ${i + 1}` }));
+const dayOfThings = (n, name) => ({ groups: [{ name: "Shop", lines: things(n, name) }] });
 const headings = (text) => [...text.matchAll(/^## (.+)$/gm)].map(([, name]) => name);
 const WORDS = `**TL;DR**
 
@@ -171,26 +173,23 @@ test("a comment that was cut off is no part of the tip above it, and is gone at 
   assert.match(filled(page, NOTHING, NOON), /right\?/);
 });
 
-test("the tip is last, a picture is no line, and each part has its own most", () => {
-  const page = filled("", { ...NOTHING, live: things(2), before: { theme: "A calm day" } }, NOON),
+test("the tip is last, a picture is no line, and a part can have as many lines as the day needs", () => {
+  const page = filled("", { ...NOTHING, day: dayOfThings(2), before: { theme: "A calm day" } }, NOON),
     lines = (n, name) =>
       `## ${name}\n\n${Array.from({ length: n }, (_, i) => `- Line ${i}.\n\n  ![It](../a/${i}.png)`).join("\n")}`;
   assert.equal(headings(withWords(page, lines(3, "For you"))).at(-1), "For you");
-  assert.throws(() => withWords(page, lines(4, "For you")), /4 lines and 3/);
   const tomorrow = "What I'd do tomorrow";
   assert.ok(withWords(page, lines(3, tomorrow).replace(`## ${tomorrow}`, `## ${tomorrow}\n\nGoal: Ship orders.`)));
-  assert.throws(() => withWords(page, lines(4, tomorrow)), /4 lines and 3/);
-  assert.ok(withWords(page, lines(7, "While you were away")));
-  assert.throws(() => withWords(page, lines(8, "While you were away")), /8 lines and 7/);
+  assert.ok(withWords(page, lines(9, "Worth trying now")));
 });
 
-test("a day nobody wrote about has what a program knows, and says that the rest is missing", () => {
+test("a day nobody wrote about is whole from what a program knows", () => {
   const text = filled(
     "",
     {
       waits: [{ title: "41. Which date goes on a resent invoice?", link: "../invoice-export/plan.md" }],
       working: [{ title: "Round the totals" }],
-      live: [{ title: "Receipts go out again" }],
+      day: { groups: [{ name: "Shop", lines: [{ title: "Receipts go out again" }] }] },
     },
     NOON,
   );
@@ -210,36 +209,37 @@ ${UNWRITTEN}
 
 - Round the totals
 
-## Went live
+## The whole day
+
+### Shop
 
 - Receipts go out again
 `,
   );
 });
 
-test("each list stops where the page would run past a screen, and says where the rest are", () => {
-  const text = filled("", { waits: things(9, "Ask"), working: things(9, "Work"), live: things(9, "Ship") }, NOON);
-  assert.deepEqual(text.match(/^- (?:Ask|Work|Ship)/gm).length, 10);
-  assert.match(text, /- The rest wait in the Inbox\n/);
-  assert.match(text, /- The rest are on Home\n/);
-  assert.match(text, /- The rest are in Activity\n/);
+test("nothing is left out by a number", () => {
+  const text = filled("", { waits: things(9, "Ask"), working: things(9, "Work"), day: dayOfThings(60, "Ship") }, NOON);
+  assert.deepEqual(text.match(/^- (?:Ask|Work|Ship)/gm).length, 78);
 });
-test("one more than fits is listed, since saying so takes the same line", () => {
-  const text = filled("", { ...NOTHING, waits: things(4, "Ask") }, NOON);
-  assert.equal(text.match(/^- Ask/gm).length, 4);
-  assert.doesNotMatch(text, /The rest/);
+test("a page from before it told the whole day loses its old list and its old words", () => {
+  const old = `# Today, Friday, December 25\n\nVerdict: no question or request waits for you.\n\nNobody has written the rest of today yet. What's here fills itself in.\n\n## Went live\n\n- One\n- The rest are in Activity\n`,
+    text = filled(old, { ...NOTHING, day: dayOfThings(1) }, NOON);
+  assert.deepEqual(headings(text), ["The whole day"]);
+  assert.ok(text.includes(UNWRITTEN));
+  assert.doesNotMatch(text, /Nobody|The rest/);
 });
 
 test("HQ's words stand between them, what to try before what was done", () => {
-  const text = withWords(filled("", { waits: things(1), working: things(1), live: things(1) }, NOON), WORDS);
+  const text = withWords(filled("", { waits: things(1), working: things(1), day: dayOfThings(1) }, NOON), WORDS);
   assert.deepEqual(headings(text), [
     "Worth trying now",
     "Waits for you",
     "Being worked on",
     "What I'd do tomorrow",
-    "Went live",
+    "The whole day",
   ]);
-  assert.doesNotMatch(text, /Nobody has written/);
+  assert.ok(!text.includes(UNWRITTEN));
   assert.match(text, /\*\*TL;DR\*\*\n\n- The shop exports every invoice now\./);
 });
 
@@ -295,14 +295,13 @@ test("which day a page is about is read from any way of writing it", () => {
   assert.equal(pageDay("# Today, December 31\n", at(1, 12, 0, 0)), "2025-12-31", "the nearest one");
 });
 
-test("words that would run past a screen are refused, naming the part", () => {
+test("the day in short stays short and no line runs on, and what's refused is named", () => {
   const page = filled("", NOTHING, NOON),
     list = (n) =>
       things(n)
         .map(({ title }) => `- ${title}`)
         .join("\n");
   assert.throws(() => withWords(page, `**TL;DR**\n\n${list(5)}`), /TL;DR has 5 lines and 4 is the most/);
-  assert.throws(() => withWords(page, `## Worth trying now\n\n${list(4)}`), /Worth trying now has 4 lines and 3/);
   assert.throws(
     () => withWords(page, `## Worth trying now\n\n- ${"word ".repeat(60)}`),
     /300 characters|2\d\d characters/,
@@ -455,4 +454,9 @@ test("a lock belongs to whoever took it, so one taken over isn't removed by the 
   const lock = join(tempFolder("today-lock-"), "lock");
   alone(lock, () => writeFileSync(lock, "another's"));
   assert.equal(readFileSync(lock, "utf8"), "another's");
+});
+
+test("what the page said on a day nobody wrote, before it filled itself in, never counts as written", () => {
+  assert.equal(isWritten("# Today\n\nNobody has written the rest of today yet. What's here fills itself in.\n"), false);
+  assert.equal(isWritten("# Today\n\n**TL;DR**\n\n- Every invoice exports now.\n"), true);
 });

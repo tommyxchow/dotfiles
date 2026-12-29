@@ -75,7 +75,7 @@ Look at the gap under each card, which used to jump:
 
 - **Research and reviews** open with a TL;DR of at most five lines in place of Where it stands, the answer first, and Why you have this right under it. Then a section for each question it answers, with its sources in it. When you learn more, change the answer itself.
 - **Picks**: a section for each choice with its picture, what it adds and what it costs, then what wasn't checked.
-- **Today** is the one place I catch up, so no other doc lists the day. `activity today` writes it, and `activity today --help` says what HQ adds.
+- **Today** is the one place I catch up, so no other doc lists the day. It holds everything that happened, down to the nits, and writes itself from the log, by what each thing was about. So a close opens with what I can now do or no longer run into, since that sentence is its line there. `activity today --help` says what HQ adds.
 - **A retro and a check by hand** are laid out in the `retro` and `uat` skills.
 - **Text that has to be a file of its own**, like a post I'm approving, goes in the task's folder with a link from the doc.
 

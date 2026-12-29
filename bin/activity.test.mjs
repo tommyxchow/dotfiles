@@ -4402,7 +4402,7 @@ test("each new line of the log goes into Today, and HQ's words in it stay", () =
   const text = todayIn(home);
   assert.match(text, /- The totals are nearly right\./);
   assert.match(text, /## Waits for you\n\n- \[2 cents or 3\\\?\]\(https:\/\/a\.test\/x\)/);
-  assert.match(text, /## Went live\n\n- /);
+  assert.match(text, /## The whole day\n\n- Totals add up\n/);
   assert.doesNotMatch(text, /Being worked on/);
 });
 
@@ -4488,11 +4488,11 @@ test("the front page has the biggest story first, with the picture that's its ow
   assert.deepEqual([went.length, night], [3, undefined]);
   assert.match(
     todayIn(home),
-    /## Went live\n\n!\[Before\]\(\.\.\/dates\/shots\/before\.png\) !\[After\]\(\.\.\/dates\/shots\/after\.png\)\n\n- An order[^]*- [^]*!\[Totals add up\]/,
+    /## The whole day\n\n- \[An order[^]*!\[Before\]\(\.\.\/dates\/shots\/before\.png\) !\[After\]\(\.\.\/dates\/shots\/after\.png\)\n\n!\[Totals add up\]/,
   );
 });
 
-test("a picture's name is the same on the front page as in the text, and only what the list shows has one there", () => {
+test("a picture's name is the same on the front page as in the text, and an example in a doc's code is none", () => {
   const home = docsHome({
       "docs/menu/af ter 100%.png": png(1600, 900),
       "docs/code/plan.md": "# Code\n\n```md\n![An example](../menu/x.png)\n```\n",
@@ -4507,7 +4507,7 @@ test("a picture's name is the same on the front page as in the text, and only wh
     page = todayIn(home).replace(/<!-- today.*/, "");
   assert.equal(stories[0].picture.src, "../menu/af%20ter%20100%25.png");
   assert.ok(page.includes("![The menu's row is well-made, now](../menu/af%20ter%20100%25.png)"), page);
-  assert.equal(page.match(/!\[/g).length, page.match(/^- (?!The rest)/gm).length - 0, page);
+  assert.equal(page.match(/!\[/g).length, 2, page);
   assert.ok(!JSON.stringify(stories).includes("An example"));
 });
 
@@ -4796,14 +4796,40 @@ test("a log line is written whatever becomes of Today, and with no docs folder t
   writeFileSync(join(home, "docs"), ""); // Not a folder.
   const r = cli(["ask", "Another change", "working"], { home });
   assert.equal(r.status, 0);
-  assert.equal(r.stderr, "");
+  assert.match(r.stderr, /^Today wasn't brought up to date: /);
 });
 
-test("a line that says nothing of the day's work, like one of what went wrong, leaves Today alone", () => {
+test("what went wrong and what there is to read are on Today at once, as all of the day is", () => {
   const home = docsHome();
   assert.equal(cli(["add", "wrong", "The copy of the docs didn't go"], { home }).status, 0);
-  assert.equal(cli(["add", "read", "A doc"], { home }).status, 0);
-  assert.ok(!existsSync(join(home, "docs/today")));
+  assert.match(todayIn(home), /## The whole day\n\n- The copy of the docs didn\\'t go\n/);
+  assert.equal(cli(["add", "read", "How three shops say when a parcel left"], { home }).status, 0);
+  assert.match(todayIn(home), /- How three shops say when a parcel left\n/);
+});
+
+test("finished work on a branch, and the day's pull requests, are on Today before anything is live", () => {
+  const home = docsHome(),
+    day = "2026-12-19",
+    pull = {
+      url: "https://git.example.com/acme/shop/pull/4",
+      number: 4,
+      title: "feat(cart): keep a coupon",
+      repo: "shop",
+      by: "Sam",
+      state: "open",
+      at: Date.now(),
+      reviewed: { at: Date.now(), state: "APPROVED" },
+    };
+  mkdirSync(join(home, ".local/state/today"), { recursive: true });
+  writeFileSync(
+    join(home, ".local/state/today/pulls.json"),
+    JSON.stringify({ day, at: Date.now(), hosts: { "git.example.com": [pull] } }),
+  );
+  cli(["today"], { home });
+  assert.match(
+    todayIn(home),
+    /- \[Keep a coupon\]\(https:\/\/git\.example\.com\/acme\/shop\/pull\/4\)\. Approved for Sam\./,
+  );
 });
 
 test("a private window leaves Today alone", () => {

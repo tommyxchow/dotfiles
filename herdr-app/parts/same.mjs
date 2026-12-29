@@ -69,6 +69,10 @@ export const SCENES = {
       return: "morning",
       midday: "day",
       evening: "night",
+      workday: "day",
+      sixty: "day",
+      slow: "day",
+      begun: "morning",
     }).map(([scene, phase]) => [
       `today-${scene}`,
       ["page", `tc-docs.open=~/docs/today/plan.md tc-docs.today=${phase}`],

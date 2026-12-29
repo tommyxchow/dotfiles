@@ -267,7 +267,9 @@ export function resultOf(words) {
 // { id, day, at, place, title, says, came, by, repo, entries, asks, decisions }, `came` the whole of what came of what you asked. A session's work on one day is one story, with what you asked of it and
 // what you decided on the way. What HQ did itself is a story for each thing, since it has a hand in all of them, and a session that worked in two
 // repos has one in each, so a page with one project shows what it did there. `since` leaves out days older than the entries go, which would be half told.
-export const storiesOf = (given) => done(storiesBy(given)).stories;
+export const storiesOf = (given) => storiesWith(given).stories;
+// The same with `main`, the project most of them were in.
+export const storiesWith = (given) => done(storiesBy(given));
 // The same a few milliseconds at a time, with each decision by itself too, as { stories, decided }: Herdr stops what takes its engine long.
 // Each pause is 50ms and more on a busy PC, so with `first`, for a page with nothing on it yet, there are fewer of them.
 export const storiesSoon = (given, cx, first = false) => inSlices(storiesBy(given), cx, first);

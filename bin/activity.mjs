@@ -62,13 +62,16 @@
 //
 //   activity today                fills in what's known of the day in the doc called Today, ~/docs/today/plan.md, and says where it is. Each new
 //                                 line of the log does that too.
-//   activity today -              puts words of yours in it, from stdin, as the doc has them: a TL;DR of at most four lines, and up to
-//                                 three lines under each of "## Worth trying now", "## When you have a few minutes",
-//                                 "## For you", and a goal and three steps under "## What I'd do tomorrow". "## While you were
-//                                 away" has up to seven, which lead the page until they're read: each with a picture of its own or
+//   activity today --pulls        the same, once GitHub said how the day's pull requests and reviews stand, where that's five minutes ago
+//   activity today -              puts words of yours in it, from stdin, as the doc has them: a TL;DR of at most four lines, and what's
+//                                 worth saying under "## Worth trying now", "## When you have a few minutes", "## For you",
+//                                 "## What I'd do tomorrow", with its goal, and "## While you were away", which
+//                                 leads the page until it's read: each line with a picture of its own or
 //                                 the first in the doc it links. Both of the last two are still there the next morning when
 //                                 they're written at night. A part you leave out stays, and one with nothing under it goes.
 //                                 The first line of each also is the day's summary above, so that one needs no telling.
+//   activity today --behind       what happened since HQ last summed the day up, once that's enough to say it anew, and which lines still have
+//                                 only a commit's words. It exits 1 with nothing to say
 //   activity today --days         the earlier days there are, newest first, as JSON
 //   activity today --day 2026-12-19
 //                                 that day as it was last, in a file it says the path of
@@ -167,7 +170,8 @@ import { PARTS } from "../herdr-app/shared/changed-parts.js";
 import { bare, ownTitle } from "../herdr-app/shared/titles.js";
 import { sentences } from "../herdr-app/shared/gist.js";
 import { shippedIn } from "../herdr-app/shared/shipped.js";
-import { headlineDue, headlineOf, holds, storiesOf, wordsOn } from "../herdr-app/shared/stories.js";
+import { behindSays, builtIn, dayTold, staysHere, tableIn } from "../herdr-app/shared/day-told.js";
+import { headlineDue, headlineOf, holds, storiesOf, storiesWith, wordsOn } from "../herdr-app/shared/stories.js";
 import { AWAY, OPENED_AWAY, awayIn, frontIn, sleptIn, withFront } from "../herdr-app/shared/today-front.js";
 import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-side/summary.mjs";
 import { FIND_KINDS, asFound, find, inDocs, inLog, isKind, lineOf } from "./activity-find.mjs";
@@ -191,7 +195,8 @@ import {
   writeDay,
   wroteIn,
 } from "./today.mjs";
-import { awayOf, beforeFrom, bySize, frontOf } from "./today-front.mjs";
+import { FRESH_MS, pullsToday } from "./pulls-today.mjs";
+import { awayOf, beforeFrom, frontOf, linkOf, pictureOf } from "./today-front.mjs";
 import { UNITS_PER_DOLLAR, report as spent } from "./token-spend.mjs";
 import { firstTyped, landingIn, sameWords, titleIn, transcriptTail, typedByPerson } from "./transcript.mjs";
 
@@ -207,7 +212,6 @@ const TITLE_MAX = 140;
 const MOST = 12;
 
 let isNew = false; // Whether this command added to the log what Today is made from.
-const NOT_WORK = ["wrong", "read"]; // Today has nothing of these.
 export const logDir = () => path.join(os.homedir(), ACTIVITY_DIR);
 
 // Adds one line. The system puts a whole append at the file's end, so writers never mix: twelve at
@@ -242,7 +246,7 @@ export function append(line, now = Date.now(), dir = logDir(), { day = dayOf(now
     file,
     `\n${[...before, { ...line, at: new Date(now).toISOString() }].map((one) => JSON.stringify(one)).join("\n")}\n`,
   );
-  if (!line.idea && !NOT_WORK.includes(line.kind)) isNew = true;
+  if (!line.idea && !staysHere(line)) isNew = true;
 }
 
 function prune(dir, now) {
@@ -328,7 +332,7 @@ const USES = {
   lane: `activity lane [<project> <${LANES.map(({ name }) => name.toLowerCase()).join("|")}>]`,
   summary: `activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]
        activity summary --theme "<what the day was about>" [--happened "<two or three sentences>"] [--highlight "<a few words> => <link>"]... [--day YYYY-MM-DD]`,
-  today: `activity today [- | --days | --day YYYY-MM-DD]`,
+  today: `activity today [- | --pulls | --behind | --days | --day YYYY-MM-DD]`,
 };
 const USAGE = `usage: ${Object.values(USES).join("\n       ")}`;
 // Those that programs run, which only their own --help names.
@@ -350,10 +354,12 @@ Any order, another form of a word or a slip in it is fine. The best match is fir
 --full has all of each, --most says how many (${MOST} without it), and --kind decided has their answers too.
 --open shows the best one in Herdr, which moves what they look at, so only when they ask to see it.
 It exits 1 with nothing found and 2 when it couldn't look.`,
-  today: `Writes the doc called Today again: what waits, what runs and what went live, with the pictures of that.
+  today: `Writes the doc called Today again, with all the log knows of the day: what waits, what runs, and by what it was about
+everything that went live, was built, decided, answered, looked into or went wrong, with pictures. --pulls asks GitHub for the
+day's pull requests and reviews first. --behind says what's new since your own words, and exits 1 while they still hold.
 With - it takes HQ's words first: a **TL;DR** list, "## Worth trying now", "## When you have a few minutes",
 "## What I'd do tomorrow" (Goal: then up to three steps like "1. Request 7: Check totals after review."),
-"## While you were away" (up to seven lines) and "## For you" (one tip, up to three lines).
+"## While you were away" and "## For you" (one tip). No part has a most, only the list, which has four lines.
 The list's first sentence is the page's headline, or while it's unread the first line of what happened while you were
 away. A headline is a statement of 84 letters at most. The first thing worth trying gets an Open button where it has a
 link, and a line of "While you were away" shows its own picture, or the first in the doc it links to. What's written
@@ -1922,19 +1928,35 @@ function factsNow(now) {
     ],
     working = newest(asks.filter(({ stands }) => stands === "working")),
     entries = entriesOf(lines),
-    stories = storiesOf({ entries, asks: kept }),
+    { stories, main } = storiesWith({ entries, asks: kept }),
     summaries = summariesOf(lines, now),
     few = summaries.get(theDay(now));
-  const acts = actsIn(lines, asks);
+  const acts = actsIn(lines, asks),
+    pulls = pullsKept(theDay(now));
+  const failed = pulls?.failed ?? [];
+  const day = dayTold({
+    stories: stories.filter(({ at }) => at <= now),
+    main,
+    built: builtIn(
+      lines.filter(({ closed, at }) => closed && at <= now),
+      entries,
+      began,
+    ),
+    pulls: Object.values(pulls?.hosts ?? {})
+      .flat()
+      .filter(({ repo }) => !leaves("", "", repo)),
+    working: working.map(({ by }) => by),
+    began,
+    reportOf,
+    pictureOf: (story) => pictureOf(story, docsDir()),
+    linkOf: (story) => linkOf(story, docsDir()),
+    proofOf: ({ entries }) => tableIn(entries.map(reportOf).join("\n\n")),
+  });
   return {
     acts,
+    day: { ...day, ...(failed.length && { late: failed }) },
     waits,
     working: working.map(asRow),
-    // What they asked for first, since that's what they look for.
-    live: bySize(
-      stories.filter(({ kind, at }) => kind === "shipped" && at >= began),
-      docsDir(),
-    ).map(({ story, picture }) => ({ title: story.title, picture })),
     before: summaries.get(theDay(now - 24 * 60 * 60_000))?.recap,
     front: (before, here) =>
       frontOf({
@@ -1950,6 +1972,7 @@ function factsNow(now) {
           acts.some((at) => at >= began && at <= now) ||
           (!acts.length && !before?.next && stories.some(({ at }) => at >= began && at <= now)),
         stories,
+        day: { ...day, ...(failed.length && { late: failed }) },
         shipped: shippedIn(entries.filter(({ at }) => at <= now)).map(({ entry }) => ({
           at: entry.at,
           title: entry.title,
@@ -1972,6 +1995,26 @@ function factsNow(now) {
   };
 }
 const slashed = (file) => file.replaceAll("\\", "/");
+// The whole of what an entry's session said, or "" for one with none.
+const reportOf = ({ report }) =>
+  report ? ifThere(() => fs.readFileSync(path.join(logDir(), REPORTS, path.basename(report)), "utf8"), "") : "";
+// What GitHub said last of the day's pull requests (pulls-today.mjs), or null.
+const PULLS = () => stateDir("today", "pulls.json");
+function pullsKept(day) {
+  const kept = ifThere(() => JSON.parse(fs.readFileSync(PULLS(), "utf8")), null);
+  return kept?.day === day ? kept : null;
+}
+// Asks again where that's a while ago. Two at once would only ask twice.
+async function readPulls(now) {
+  const day = theDay(now),
+    had = pullsKept(day);
+  // One that failed is asked again right away, as "Try again" on the page says.
+  if (had && !had.failed && now - had.at < FRESH_MS) return;
+  const found = await pullsToday({ day, began: dayFrom(now), now, had });
+  fs.mkdirSync(path.dirname(PULLS()), { recursive: true });
+  fs.writeFileSync(`${PULLS()}.${process.pid}`, JSON.stringify(found));
+  replaceFile(`${PULLS()}.${process.pid}`, PULLS());
+}
 // When the person did something, as far as the log knows: they answered, asked, or pressed something on a request.
 const actsIn = (lines, asks) =>
   [
@@ -2035,14 +2078,15 @@ function saveDocs() {
     });
   } catch {} // What it didn't keep gets a copy.
 }
+const NOTHING = Symbol("nothing to say"); // Which the command answers with a 1, as grep does.
 function today(args, now = Date.now()) {
   const { values, positionals } = parseArgs({
       args,
       allowPositionals: true,
-      options: { days: { type: "boolean" }, day: { type: "string" } },
+      options: { days: { type: "boolean" }, day: { type: "string" }, behind: { type: "boolean" } },
     }),
     [words, ...rest] = positionals;
-  if (rest.length || (words !== undefined && words !== "-") || (words && (values.days || values.day)))
+  if (rest.length || (words !== undefined && words !== "-") || (words && (values.days || values.day || values.behind)))
     throw new Misuse("today takes your words from stdin, with a - after it");
   if (values.days)
     return console.log(JSON.stringify(daysKept(HISTORY(), now, COPIES()).map(({ day, title }) => ({ day, title }))));
@@ -2052,6 +2096,11 @@ function today(args, now = Date.now()) {
     if (!its) throw new Error(`there is no Today from ${day}`);
     const { recap } = summariesOf(linesIn(dayTexts(logDir())), now).get(day) ?? {};
     return console.log(slashed(writeDay(HISTORY(), its, stateDir("today"), path.dirname(todayFile()), recap)));
+  }
+  if (values.behind) {
+    const says = behindSays(factsNow(now).day, toldAt(theDay(now)), clock);
+    if (!says.length) return NOTHING;
+    return console.log(says.join("\n"));
   }
   if (isTrial()) return;
   if (!words) {
@@ -2065,6 +2114,7 @@ function today(args, now = Date.now()) {
   } catch (err) {
     throw err instanceof TooMuch ? new Misuse(err.message) : err;
   }
+  if (sumOf(gave)) keepTold(now);
   // Activity's top line has the same words, so nobody writes them twice. Said again, they hold for what went live since.
   const says = sumOf(text),
     day = theDay(now),
@@ -2074,12 +2124,25 @@ function today(args, now = Date.now()) {
   isNew = false; // It's written already.
   console.log(slashed(todayFile()));
 }
+// What was on Today as HQ last summed it up, so it's asked for new words by what happened since.
+const TOLD_AT = () => stateDir("today", "told.json");
+function toldAt(day) {
+  const told = ifThere(() => JSON.parse(fs.readFileSync(TOLD_AT(), "utf8")), null);
+  return told?.day === day ? told : null;
+}
+function keepTold(now) {
+  const known = factsNow(now).day.groups.flatMap(({ lines }) => lines.map(({ id }) => id));
+  fs.mkdirSync(path.dirname(TOLD_AT()), { recursive: true });
+  fs.writeFileSync(TOLD_AT(), JSON.stringify({ day: theDay(now), at: now, known }));
+}
 // After a new line in the log. What the command was for is done by then, so whatever stops this is no failure of it, and the next one tries again.
 function followToday() {
   if (!isNew || !fs.existsSync(path.join(os.homedir(), "docs"))) return;
   try {
     writeToday(Date.now());
-  } catch {}
+  } catch (err) {
+    console.error(`Today wasn't brought up to date: ${err.message}`);
+  }
 }
 
 function dayAsked(positionals) {
@@ -2232,8 +2295,17 @@ function run(argv) {
       else withRequests(() => idea(argv.slice(1)));
     } else if (argv[0] === "lane") lane(argv.slice(1));
     else if (argv[0] === "summary") summary(argv.slice(1));
-    else if (argv[0] === "today") today(argv.slice(1));
-    else if (argv[0] === "ended") ended(argv.slice(1));
+    else if (argv[0] === "today" && argv[1] === "--pulls") {
+      if (argv.length > 2) throw new Misuse("--pulls goes alone");
+      // The page is written either way, since the log has news that GitHub doesn't.
+      return isTrial()
+        ? 0
+        : readPulls(Date.now())
+            .catch((err) => console.error(`activity: GitHub wasn't read: ${err.message}`))
+            .then(() => run(["today"]));
+    } else if (argv[0] === "today") {
+      if (today(argv.slice(1)) === NOTHING) return 1;
+    } else if (argv[0] === "ended") ended(argv.slice(1));
     else if (argv[0] === "said") said(fs.readFileSync(0, "utf8"));
     else if (argv[0] === "close") close(fs.readFileSync(0, "utf8"));
     else if (argv[0] === "pushed") pushed(argv.slice(1));
@@ -2248,5 +2320,5 @@ function run(argv) {
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = await main(process.argv.slice(2));
 }

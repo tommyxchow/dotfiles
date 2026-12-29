@@ -37,6 +37,7 @@ const DRAWS = /\.(?:png|jpe?g|gif|webp)$/i,
   MOST_DOC = 1_000_000, // Bytes of a doc that are looked through.
   SAYS = 150, // As long as the line under a story gets.
   LOOKED = 12, // How many of the biggest are looked at for a picture, since this runs with each line of the log.
+  WORKS = 24, // Of what's being worked on: far more than there ever is, so none is left out.
   WENT = 160,
   TITLE = 90;
 
@@ -135,7 +136,7 @@ export function bySize(stories, docs) {
     .map((story) => ({ story, picture: seen.get(story) ?? null }));
 }
 // Where a story leads: the doc it links to, or null, and then its press opens it in Activity.
-const linkOf = (story, docs) =>
+export const linkOf = (story, docs) =>
   [...story.asks, ...story.entries]
     .flatMap(({ links = [] }) => links)
     .map((link) => fileOf(link) && /\.md$/i.test(fileOf(link)) && onPage(docs, fileOf(link)))
@@ -154,9 +155,21 @@ const asTold = ({ story, picture }, docs) => {
   };
 };
 
+// A story in the words of its first line in the day, so the page never tells one thing in two ways. `line` is which that is.
+function inDay(story, day) {
+  const its = day?.groups
+    .flatMap(({ lines }) => lines)
+    .filter(({ of }) => of?.includes(story.id))
+    .toSorted(
+      (a, b) => Number(b.kind === "live") - Number(a.kind === "live") || Number(b.main ?? 0) - Number(a.main ?? 0),
+    )[0];
+  if (!its) return story;
+  const { says: _says, asked: _asked, ...rest } = story;
+  return { ...rest, title: its.title, ...(its.says && { says: its.says }), line: its.id };
+}
 // `stories` are the log's (stories.js), `shipped` all that shipped as { at, title }, which is what's counted (shipped.js), `working` the asks under way as { title, by, link }, `waits` how many wait, and `slept` from when to when
 // (sleptIn). `before` is what `beforeFrom` kept of the last page.
-export function frontOf({ stories, shipped, working, waits, slept, began, before, docs, asks = [], here, older }) {
+export function frontOf({ stories, day, shipped, working, waits, slept, began, before, docs, asks = [], here, older }) {
   const inNight = ({ at }) => at > slept.from && at <= (slept.to ?? Infinity),
     told = (isIn) =>
       bySize(
@@ -164,19 +177,20 @@ export function frontOf({ stories, shipped, working, waits, slept, began, before
         docs,
       )
         .slice(0, TOLD)
-        .map((one) => asTold(one, docs)),
+        .map((one) => inDay(asTold(one, docs), day)),
     isToday = ({ at }) => at >= began,
     old = before && daysAgo(new Date(`${before.day}T12:00`), began) >= 14,
     plan = planFor(before, asks, docs, old, older);
   return {
     stories: told(isToday),
+    ...(day && { day }),
     went: shipped
       .filter(isToday)
       .toSorted((a, b) => a.at - b.at)
       .slice(-WENT)
       .map(({ at, title }) => [minutesIn(at, began), cutTo(title, TITLE)]),
     ...(slept && { night: { ...slept, shipped: shipped.filter(inNight).length, stories: told(inNight) } }),
-    working: working.slice(0, TOLD).map(({ title, by, link, number }) => ({
+    working: working.slice(0, WORKS).map(({ title, by, link, number }) => ({
       title,
       number,
       ...(by && { by }),

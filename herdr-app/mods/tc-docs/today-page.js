@@ -10,14 +10,19 @@ import { dayOf } from "./shared/activity.js";
 import { hash } from "./shared/markdown.js";
 import { AWAY, OPENED_AWAY, STARTS, awayEdition, linesUnder } from "./shared/today-front.js";
 
-const LIMIT_MS = 20_000;
+const LIMIT_MS = 20_000,
+  EVERY_MS = 5 * 60_000, // How often it's brought up to date while it's on screen,
+  AGAIN_MS = 60_000, // and how soon after a try that failed.
+  // Longer than gh is ever left alone for (ASK_MS in bin/pulls-today.mjs), since one that's killed can sign you out.
+  PULLS_MS = 5 * 60_000;
 const DAY_STARTS = STARTS * 3_600_000;
 const SEEN = "today.seen";
 const OPENED = "today.away", // The away part you opened, and when.
   LEADS_MS = 30 * 60_000; // It leads for this long from then, so a look at something it links to doesn't lose it.
 
 async function activity(...args) {
-  const r = await exec("node", [`${slash(home())}/.local/bin/activity`, "today", ...args], { timeout: LIMIT_MS }).catch(
+  const timeout = args[0] === "--pulls" ? PULLS_MS : LIMIT_MS;
+  const r = await exec("node", [`${slash(home())}/.local/bin/activity`, "today", ...args], { timeout }).catch(
     (err) => ({ code: 1, stdout: "", stderr: String(err) }),
   );
   if (r.code === 0) return r.stdout.trim();
@@ -38,6 +43,9 @@ export class TodayPage {
   constructor() {
     this.made = null;
     this.busy = false;
+    this.checked = { at: 0, failed: false }; // When it was last brought up to date, and whether the last try failed.
+    this.asked = 0; // When that was last begun with GitHub's part.
+    this.reading = false;
     this.days = []; // Each earlier one, { day, title }, the newest first.
     this.opening = null; // The day that's on its way.
     this.moved = 0; // When someone last moved the pointer, scrolled or pressed a key over a page of Docs.
@@ -101,19 +109,36 @@ export class TodayPage {
     if (opened === null || Date.now() - opened < LEADS_MS) return "leads";
     return opened - DAY_STARTS >= new Date(Date.now() - DAY_STARTS).setHours(0, 0, 0, 0) ? "part" : "gone";
   }
-  keep(cx) {
+  // `isUp` is whether it's on screen, and then GitHub is asked now and then too, which no line of the log says anything of.
+  // One that couldn't be read, `isLate`, is asked again sooner.
+  keep(cx, isUp = false, isLate = false) {
+    if (isUp && !this.reading && Date.now() - this.asked >= (this.checked.failed || isLate ? AGAIN_MS : EVERY_MS))
+      this.again(cx);
     const now = madeOf();
     if (this.busy || now === this.made) return;
     this.busy = true;
     this.made = now;
     cx.spawn(async (cx) => {
-      await activity();
+      this.told(await activity());
       try {
         this.days = JSON.parse((await activity("--days")) ?? "[]");
       } catch {
         // Printed by another version, so it goes without.
       }
       this.busy = false;
+      cx.notify();
+    });
+  }
+  told(path) {
+    this.checked = path === null ? { ...this.checked, failed: true } : { at: Date.now(), failed: false };
+  }
+  again(cx) {
+    if (this.reading) return;
+    this.reading = true;
+    this.asked = Date.now();
+    cx.spawn(async (cx) => {
+      this.told(await activity("--pulls"));
+      this.reading = false;
       cx.notify();
     });
   }
