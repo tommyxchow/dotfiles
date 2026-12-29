@@ -12,7 +12,7 @@ const RAW = Symbol.for("fake-host.raw");
 // These measure their own words and have a tooltip only where they're cut, and a page's button has its name for a moment
 // more as it fades to an icon.
 const MEASURED =
-  /^(name|now|under|where|says|doc|read|wrong|session|decided|line|file|finished|tab|page|band|doing)(-|$)|^needs-.*-card$/;
+  /^(name|now|under|where|says|doc|read|wrong|session|decided|line|file|finished|tab|page|band|doing)(-|$)|^needs-.*-(ask|told)$/;
 
 const said = (node) =>
   typeof node === "string" || typeof node === "number"
@@ -25,11 +25,36 @@ export const repeats = (node) =>
   !MEASURED.test(node.elementId ?? "") &&
   bare(said(node)).includes(bare(node.tip));
 
-const found = new Map();
+// The fake host doesn't lay out flex rows. Check an explicit width or a whole row
+// with just one icon. A picture has its own placement test against the drawn sign.
+const width = (node) => node.calls?.find(([key]) => key === "size" || key === "w")?.[1][0];
+export function tooWide(node) {
+  const wide = width(node) ?? (node.calls.some(([key]) => key === "w_full") ? Infinity : 0);
+  // Allow three square buttons' worth of room for a centered glyph. The row
+  // of five steps and the thumbnails with comment badges name the entire group.
+  const height = node.calls.find(([key]) => key === "h")?.[1][0] ?? 28;
+  if (!node.tip || wide <= 3 * Math.max(28, height) || bare(said(node))) return false;
+  let icon = null;
+  const visit = (part) => {
+    const it = part?.[RAW] ?? part;
+    if (it?.kind === "image" || it?.elementId === `${node.elementId}-mark`) return false;
+    if (it?.kind === "svg") {
+      if (icon) return false;
+      icon = it;
+    }
+    return (it?.children ?? []).every(visit);
+  };
+  return visit(node) && Boolean(icon) && wide > 3 * (width(icon) ?? 16);
+}
+
+const found = new Map(),
+  distant = new Set();
 // A control gets its tooltip before its words, so it's read once the draw is over.
 export const tipped = onceDrawn((one) => {
   if (repeats(one)) found.set(one.elementId, one.tip);
+  if (tooWide(one)) distant.add(one.elementId);
 });
+after(() => assert.deepEqual([...distant], [], "put the tooltip on the icon button instead of its wide container"));
 
 // The other way round: a button that shows only an icon says nowhere what a press does, so it needs a tooltip. One that
 // holds a button of its own, like the frame around a picture, is that button's to name, and a box to type in has its hint.
@@ -40,6 +65,12 @@ const drawsIcon = (node, top = true) => {
 };
 // Its words are elsewhere: the sidebar's usage, and the folded one's sections and Inbox, open their card as the pointer rests on them.
 const NAMED_ELSEWHERE = /^(ring-|rail-|answer-clear$)/;
+export const unnamed = (one) =>
+  !one.tip &&
+  !bare(said(one)) &&
+  !NAMED_ELSEWHERE.test(one.elementId ?? "") &&
+  !one.calls.some(([call]) => call === "cursor_text") &&
+  drawsIcon(one);
 const nameless = new Set(),
   named = new Set();
 export const presses = onceDrawn((one) => {
@@ -52,8 +83,7 @@ export const presses = onceDrawn((one) => {
   ) {
     // Hover opens a card instead of a tooltip. Its button still needs a name.
     if (!one.calls.some(([call, [label]]) => call === "accessibility_label" && label?.trim())) nameless.add(id);
-  } else if (!bare(said(one)) && !NAMED_ELSEWHERE.test(id ?? "") && !one.calls.some(([call]) => call === "cursor_text"))
-    if (drawsIcon(one)) nameless.add(id);
+  } else if (unnamed(one)) nameless.add(id);
 });
 // One without it for a moment, like a tab's × while the tab is dragged, has it in another draw.
 after(() =>

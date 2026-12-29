@@ -385,7 +385,7 @@ function card(
   const first = h_flex()
     .h(ASK_LINE)
     .items_center()
-    .when(!open && closedTip, (e) => e.map(tipOn(t, `${name}-ask`, closedTip)))
+    .when(!open && closedTip, (e) => e.id(`${name}-ask`).map(tipOn(t, `${name}-ask`, closedTip)))
     .child(
       h_flex()
         .w(open ? words : words - endPx - ARROW)

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { find, findAll, host, loadMod, screen, text } from "../test/fake-host.mjs";
+import * as labels from "../test/needless-tips.mjs";
 
 const { Tips, tipOn } = await loadMod("../shared/tip.js");
 const { Motion } = await import("./motion.js");
@@ -17,6 +18,19 @@ const BOX = {
 
 const popups = (root) =>
   findAll(root, (n) => Boolean(n.tipLayer)).flatMap((n) => findAll(n.tipLayer, (at) => at.kind === "popup"));
+
+test("the panel checks catch a distant icon label, a repeated label and a missing one", () => {
+  const icon = { kind: "svg", calls: [["size", [14]]] },
+    button = { elementId: "example", handlers: { on_click() {} }, calls: [["size", [28]]], children: [icon] },
+    named = { ...button, tip: "Close" };
+  assert.ok(labels.repeats({ ...named, children: ["Close"] }));
+  assert.ok(labels.unnamed(button));
+  assert.ok(!labels.unnamed(named));
+  assert.ok(!labels.tooWide(named));
+  assert.ok(labels.tooWide({ ...named, calls: [["w", [340]]] }));
+  assert.ok(labels.tooWide({ ...named, calls: [["w_full", []]], children: [button] }));
+  assert.ok(!labels.tooWide({ ...named, calls: [["w_full", []]], children: ["A long title", icon] }));
+});
 
 test("pointing anywhere on a picture labels the sign at its right edge, clear of the sign and the caption", async (test) => {
   const { enlarges } = await import("./saved-picture.js");
