@@ -13,8 +13,7 @@
 //   picture        { wide, tall, draw(t, up) }, over the words, for what moving explains better than they do
 //   lesson         { name, under, picture }, what it teaches, which shows until two reads or presses (lessons.js)
 //
-// It ends where a hover card begins (hover-card.js). A tooltip is about one control, has nothing to press in it and goes with the
-// pointer. What has more than about four facts, or a link, is a card. Both have the same type, edge and
+// `rich` turns structured previews into hover cards. Short hints and previews share the same type, edge and
 // room around the words, and a tooltip keeps the smaller corner and shadow, being the smaller thing. It opens over a card too, so in dark
 // its fill is a step lighter (`tipFill`).
 
@@ -23,6 +22,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { CODE_TEXT, codeWords, codeWordsPx } from "./code-font.js";
 import { figures, figuresPx } from "./figures.js";
 import { taught } from "./lessons.js";
+import { selectable, copyMark } from "./select.js";
 import { evenLines, textPx } from "./lines.js";
 import { ICON, ROW, TEXT, cardWidth, inkOn, lookOf, nested, raised, tipFill, typeSize, textStyle } from "./look.js";
 import { uiFont } from "./interface-font.js";
@@ -72,6 +72,20 @@ function parted(tip) {
 // Words as an object, whatever they came as. A list's empty lines are left out, so a caller can put a condition in one.
 const given = (tip) => (typeof tip === "object" && tip ? tip : { title: tip });
 const listOf = (some) => [some].flat().filter(Boolean);
+// Only the caller knows whether words are a path or command.
+export function rich(tip) {
+  const { title, under, rows, ends, picture, code } = given(tip);
+  const lines = [title, ...listOf(under)].filter(Boolean);
+  return Boolean(
+    tip?.copy ||
+    rows?.length ||
+    ends?.length ||
+    picture ||
+    listOf(code).length ||
+    lines.length > 2 ||
+    lines.some((line) => String(line).includes("\n")),
+  );
+}
 // All of it as text, for a screen reader and a test. A lesson stays in it: heard, it covers nothing.
 export function saysOf(tip) {
   if (typeof tip === "string") return tip;
@@ -112,8 +126,8 @@ const cap = (t, key, radius) =>
 export function faceOf(
   t,
   tip,
-  /** @type {{ draws?: (words: string) => Iterable<import("gpui-kit").NativeElement>, adds?: number | ((words: string) => number), least?: number, aside?: boolean }} */
-  { draws = null, adds = 0, least = 0, aside = false } = {},
+  /** @type {{ draws?: (words: string, read?: Function) => Iterable<import("gpui-kit").NativeElement>, adds?: number | ((words: string) => number), least?: number, aside?: boolean, preview?: string }} */
+  { draws = null, adds = 0, least = 0, aside = false, preview = null } = {},
 ) {
   const {
     title,
@@ -131,18 +145,22 @@ export function faceOf(
     tail = (keys.length ? keysPx(keys) : 0) + ends.reduce((sum, { text }) => sum + MARK_GAP + textPx(text, TEXT), 0);
   const short = shortener(aside || whole ? MOST_ASIDE : MOST),
     more = (words) => (typeof adds === "function" ? adds(words) : adds),
-    broken = (words, room) =>
-      short(words)
-        .split("\n")
-        .flatMap((line) => evenLines(line, TEXT, room - more(line)));
+    broken = (words, room) => words.split("\n").flatMap((line) => evenLines(line, TEXT, room - more(line)));
   const most = Math.max(LINE, picture?.wide ?? 0),
-    heads = title ? broken(title, most - lead - tail) : [],
+    heading = title ? short(title) : "",
+    heads = title ? broken(heading, most - lead - tail) : [],
     marked = rows.some((row) => row.icon) ? ICON + MARK_GAP : 0, // So the values line up where only some have one.
     values = rows.map(({ value }) => short(value ?? "")),
-    codes = listOf(code).flatMap((words) => evenLines(short(words), CODE_TEXT, most - lead, codeWordsPx)),
-    unders = listOf(under).flatMap((words) => broken(words, most - lead));
+    commands = listOf(code).map(short),
+    codes = commands.flatMap((words) => evenLines(words, CODE_TEXT, most - lead, codeWordsPx)),
+    reasons = listOf(under).map(short),
+    unders = reasons.flatMap((words) => broken(words, most - lead));
   const name = Math.max(0, ...rows.map(({ label, mark }) => (mark ? ICON + MARK_GAP : 0) + textPx(label, TEXT))),
-    facts = rows.map((row, i) => ({ ...row, lines: evenLines(values[i], TEXT, most - lead - name - COLUMN - marked) }));
+    facts = rows.map((row, i) => ({
+      ...row,
+      value: values[i],
+      lines: evenLines(values[i], TEXT, most - lead - name - COLUMN - marked),
+    }));
   // Numbers are compared by their ends, so they share the right edge, in digits of one width. Facts in words, or with a sign before
   // them, are read from their start and share that.
   const counted =
@@ -174,8 +192,21 @@ export function faceOf(
   const strong = !pill && unders.length + codes.length + rows.length > 0;
   const fill = tipFill(t),
     ink = (color) => inkOn(t, color, fill);
-  const line = (words) => (draws ? h_flex().children(draws(words)) : div().child(words));
-  const words = (lines, look) => v_flex().children(lines.map((one) => look(line(one))));
+  let part = 0;
+  const read = (words, color) => (preview ? selectable(`${preview}-text-${part++}`, String(words), color) : words);
+  // Measure the wraps above, but give selection the original line, including its spaces.
+  const words = (lines, color, strong = false) => {
+    const piece = (one) => read(one, color);
+    return v_flex()
+      .min_w(0)
+      .children(
+        lines.map((one) =>
+          (draws ? h_flex().children(draws(one, preview ? piece : null)) : div().child(piece(one)))
+            .text_color(color)
+            .when(strong, textStyle.label),
+        ),
+      );
+  };
   const head = () =>
     h_flex()
       .items_start()
@@ -193,14 +224,14 @@ export function faceOf(
             ),
         ),
       )
-      .child(words(heads, (el) => el.text_color(t.foreground).when(strong, textStyle.label)))
+      .child(words(preview ? [heading] : heads, t.foreground, strong))
       .children(
         ends.map(({ text, color: its }) =>
           div()
             .ml(MARK_GAP)
             .flex_none()
             .text_color(ink(its ?? t.muted))
-            .child(text),
+            .child(read(text, ink(its ?? t.muted))),
         ),
       )
       .when(keys.length > 0, (el) =>
@@ -212,7 +243,7 @@ export function faceOf(
             .children(keys.map((key) => cap(t, key, nested(lookOf(t).corner, CAP_IN + 1)))),
         ),
       );
-  const fact = ({ label, mark, icon: sign, color: its, lines }) =>
+  const fact = ({ label, mark, icon: sign, color: its, lines, value }) =>
     h_flex()
       .items_start()
       .child(
@@ -222,7 +253,7 @@ export function faceOf(
           .items_center()
           .text_color(ink(t.muted))
           .when(Boolean(mark), (el) => el.child(div().mr(MARK_GAP).flex_none().child(mark)))
-          .child(label),
+          .child(read(label, ink(t.muted))),
       )
       .when(marked > 0, (el) =>
         el.child(
@@ -246,10 +277,13 @@ export function faceOf(
         v_flex()
           .when(counted, (el) => el.flex_1())
           .children(
-            lines.map((one) =>
-              (counted ? h_flex().justify_end().child(figures(one, TEXT)) : div().child(one)).text_color(
-                ink(its ?? t.foreground),
-              ),
+            (preview ? [value] : lines).map((one) =>
+              (counted
+                ? h_flex()
+                    .justify_end()
+                    .child(preview ? read(one, ink(its ?? t.foreground)) : figures(one, TEXT))
+                : div().child(read(one, ink(its ?? t.foreground)))
+              ).text_color(ink(its ?? t.foreground)),
             ),
           ),
       );
@@ -274,10 +308,14 @@ export function faceOf(
                 v_flex()
                   .text_color(ink(heads.length ? t.muted : t.foreground))
                   .map(codeWords())
-                  .children(codes.map((one) => div().child(one))),
+                  .children(
+                    (preview ? commands : codes).map((one) =>
+                      div().child(read(one, ink(heads.length ? t.muted : t.foreground))),
+                    ),
+                  ),
               ),
             )
-            .child(words(unders, (one) => one.text_color(ink(t.muted)))),
+            .child(words(preview ? reasons : unders, ink(t.muted))),
         ),
       )
       .children(
@@ -287,12 +325,26 @@ export function faceOf(
             .pl(lead)
             .child(fact(row)),
         ),
+      )
+      .when(Boolean(preview), (el) =>
+        el.child(
+          h_flex()
+            .justify_end()
+            .children(
+              copyMark(
+                t,
+                `${preview}-copy`,
+                () => tip.copy ?? (listOf(code).length ? listOf(code).join("\n") : saysOf(tip)),
+                true,
+              ),
+            ),
+        ),
       );
   const { corner, rim } = lookOf(t);
   const boxed = (up) => (el) =>
     el
       .min_h(ROW)
-      .when(least > 0, (e) => e.w(wide + start + end + 2))
+      .when(least > 0 || Boolean(preview), (e) => e.w(wide + start + end + 2))
       .pl(start)
       .pr(end)
       .py(down)
@@ -309,7 +361,7 @@ export function faceOf(
       .whitespace_normal()
       .text_decoration_0()
       .child(inside(up));
-  return { wide: wide + start + end + 2, tall: Math.max(ROW, tall + 2 * down + 2), boxed };
+  return { wide: wide + start + end + 2, tall: Math.max(ROW, tall + 2 * down + 2 + (preview ? LINE_TALL : 0)), boxed };
 }
 
 // ---- the kinds that several panels have
@@ -319,5 +371,5 @@ export function pathTip(path, was = null, under = null) {
   const cut = path.lastIndexOf("/") + 1,
     name = path.slice(cut) || path,
     folder = cut > 0 && cut < path.length ? path.slice(0, cut - 1) : null;
-  return folder || was || under ? { title: name, code: [folder, was && `was ${was}`], under } : name;
+  return folder || was || under ? { title: name, code: [folder, was && `was ${was}`], under, copy: path } : name;
 }

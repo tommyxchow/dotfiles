@@ -351,7 +351,7 @@ import { field } from "./shared/field.js";
 import { findSteps } from "./shared/float-bar.js";
 import { KeepTyping, OVERDUE_MS } from "./shared/keep-typing.js";
 import { isWide, setWide, widens, widthRow } from "./shared/width-switch.js";
-import { Motion, foldArrow, gapArrow, lights, swap } from "./shared/motion.js";
+import { panelKeys, Motion, foldArrow, gapArrow, lights, swap } from "./shared/motion.js";
 import { forChat } from "./shared/for-chat.js";
 import { offersCopy } from "./shared/open-menu.js";
 import { carryMarks, isOld, keptText, lineMover, linesNow, moverIn, readsLike, textOf } from "./line-now.js";
@@ -409,7 +409,7 @@ import { pastes } from "./shared/paste.js";
 import { findKey, findKeys } from "./shared/shortcut.js";
 import { copyButton } from "./shared/page.js";
 import { pathTip } from "./shared/tip-face.js";
-import { tipOn, tipRoom } from "./shared/tip.js";
+import { Tips, tipOn, tipRoom } from "./shared/tip.js";
 import { HeldList } from "./shared/held-list.js";
 import { watchedPath } from "./shared/watched-path.js";
 import { Widths } from "./shared/widths.js";
@@ -5344,13 +5344,73 @@ export default class Changes extends View {
       .join("\n");
   }
 
+  // Virtual rows can't take handlers. Listen on the list and hang the preview
+  // behind it so the row still gets its click.
+  filePreviews(t, shown, slots) {
+    const tips = (t.motion.tips ??= new Tips());
+    this.still.tips = tips;
+    const leave = (cx) => {
+      if (this.previewFile && tips.over.has(this.previewFile.id)) tips.leave(this.previewFile.id, cx);
+    };
+    const move = ({ position, bounds, local_position, pressed_button }, cx) => {
+      if (!local_position || !bounds || pressed_button) return;
+      const zoom = settings().zoom ?? 1,
+        offset = this.fileScroll.offset().y,
+        index = Math.floor((local_position.y / zoom + offset - 6) / ROW),
+        file = shown[index];
+      if (
+        file &&
+        file.path === this.previewFile?.file.path &&
+        offset === this.previewFile.offset &&
+        tips.over.has(this.previewFile.id)
+      )
+        return;
+      leave(cx);
+      const words = file && this.rowTip(file, this.pathRoom(slots, file));
+      if (!words) return;
+      const id = `preview-${file.path}`,
+        top = 6 + index * ROW - offset;
+      this.previewFile = { file, index, offset, id, words };
+      tips.drawn.add(id);
+      tips.move(id, { position, bounds: { ...bounds, y: bounds.y + top * zoom, height: ROW * zoom } }, cx, {
+        copy: file.path,
+      });
+    };
+    const p = this.previewFile;
+    let index = -1;
+    if (p && (tips.over.has(p.id) || tips.on === p.id)) {
+      index = shown[p.index]?.path === p.file.path ? p.index : shown.findIndex((f) => f.path === p.file.path);
+      if (index >= 0) p.index = index;
+    }
+    return (el) =>
+      el
+        .on_mouse_down("left", (_e, cx) => tips.hide(cx))
+        .on_mouse_down("right", (_e, cx) => tips.hide(cx))
+        .on_mouse_move(move)
+        .on_hover((on, cx) => {
+          if (!on) leave(cx);
+        })
+        .on_scroll_wheel((_e, cx) => leave(cx))
+        .when(index >= 0 && p.offset === this.fileScroll.offset().y, (e) =>
+          e.child(
+            div()
+              .id("file-preview")
+              .absolute()
+              .left(0)
+              .right(0)
+              .top(6 + index * ROW - p.offset)
+              .h(ROW)
+              .map(tipOn(t, p.id, { title: p.words, copy: p.file.path }, { aside: true })),
+          ),
+        );
+  }
+
   // One already viewed steps back, with a check in place of its letter.
   fileRow(f, t, slots) {
     const open = this.open === f.path,
       viewed = Boolean(f.viewed),
       dim = open ? lookOf(t).faint : t.dim,
-      room = this.pathRoom(slots, f),
-      tip = this.rowTip(f, room);
+      room = this.pathRoom(slots, f);
     const cell = (text, width, color) =>
       h_flex()
         .flex_none()
@@ -5364,7 +5424,6 @@ export default class Changes extends View {
         .id(`file-${f.path}`)
         .gap(8)
         .text_size(TEXT)
-        .when(Boolean(tip), (e) => e.tooltip(tip))
         // The open row's stronger fill leaves the plain amber too faint in light, so its M takes the deeper one.
         .child(
           h_flex()
@@ -5971,59 +6030,61 @@ export default class Changes extends View {
           },
         );
       })
-      .on_key_down((e, cx) => {
-        if (pastes(e, cx)) return;
-        if (
-          (e.keystroke === "ctrl-c" || e.keystroke === "cmd-c") &&
-          !this.commenting &&
-          !this.filtering &&
-          !this.finding &&
-          selRows.length
-        ) {
-          this.copySelection(cx);
-          cx.stop_propagation();
-          return;
-        }
-        if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.open) {
-          this.openFind(undefined, cx);
-          cx.stop_propagation();
-          cx.notify();
-          return;
-        }
-        if (e.key !== "escape") return;
-        if (this.finding) {
-          this.closeFind(cx);
-          cx.stop_propagation();
-          return;
-        }
-        if (this.commenting || this.sel || this.editing) {
-          this.cancelBox(cx);
-          this.handle.focus();
-          cx.stop_propagation();
-        } else if (this.filtering) {
-          this.clearFilter(cx);
-          this.filterInput.blur();
-          this.handle.focus();
-          cx.stop_propagation();
-        } else if (this.isLooking) {
-          this.clearLooking(cx);
-          this.focusInput.blur();
-          this.handle.focus();
-          cx.stop_propagation();
-        } else if (reading && this.reader.inReport) {
-          this.reader.openReport(false, cx);
-          cx.stop_propagation();
-        } else if (reading && this.reader.deeper.isUp) {
-          this.reader.deeper.close(cx);
-          cx.stop_propagation();
-        } else if (this.lentWhole) {
-          this.toReader(cx);
-          cx.stop_propagation();
-        } else if (visit) {
-          closeChange();
-          cx.stop_propagation();
-        }
-      })
+      .map(
+        panelKeys(t, (e, cx) => {
+          if (pastes(e, cx)) return;
+          if (
+            (e.keystroke === "ctrl-c" || e.keystroke === "cmd-c") &&
+            !this.commenting &&
+            !this.filtering &&
+            !this.finding &&
+            selRows.length
+          ) {
+            this.copySelection(cx);
+            cx.stop_propagation();
+            return;
+          }
+          if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.open) {
+            this.openFind(undefined, cx);
+            cx.stop_propagation();
+            cx.notify();
+            return;
+          }
+          if (e.key !== "escape") return;
+          if (this.finding) {
+            this.closeFind(cx);
+            cx.stop_propagation();
+            return;
+          }
+          if (this.commenting || this.sel || this.editing) {
+            this.cancelBox(cx);
+            this.handle.focus();
+            cx.stop_propagation();
+          } else if (this.filtering) {
+            this.clearFilter(cx);
+            this.filterInput.blur();
+            this.handle.focus();
+            cx.stop_propagation();
+          } else if (this.isLooking) {
+            this.clearLooking(cx);
+            this.focusInput.blur();
+            this.handle.focus();
+            cx.stop_propagation();
+          } else if (reading && this.reader.inReport) {
+            this.reader.openReport(false, cx);
+            cx.stop_propagation();
+          } else if (reading && this.reader.deeper.isUp) {
+            this.reader.deeper.close(cx);
+            cx.stop_propagation();
+          } else if (this.lentWhole) {
+            this.toReader(cx);
+            cx.stop_propagation();
+          } else if (visit) {
+            closeChange();
+            cx.stop_propagation();
+          }
+        }),
+      )
       // The one row over the change, padded 6px like the rows under it so its buttons line up with theirs.
       .child(
         h_flex()
@@ -6453,6 +6514,7 @@ export default class Changes extends View {
         )
         .when(shown.length > 0, (e) =>
           e
+            .map(this.filePreviews(t, shown, slots))
             // The padding sits on the list, inside its scroll, so rows run to the border at both ends.
             .child(
               div()

@@ -19,7 +19,7 @@ import { GAP_PX, apart } from "./gaps.js";
 import { textPx } from "./lines.js";
 import { landing } from "./landing.js";
 import { ROW, TEXT, lookOf, raised, tipFill } from "./look.js";
-import { GLIDE, HELD, NEXT, isStill, windowTall } from "./motion.js";
+import { panelKeys, GLIDE, HELD, NEXT, isStill, windowTall } from "./motion.js";
 import { navCorner } from "./nav-button.js";
 import { panes, setShared, spaces } from "./one-read.js";
 import { menuTall } from "./open-menu.js";
@@ -393,7 +393,7 @@ export class OffRow {
     });
   }
   // What the pointer and the keyboard do while it's dragged.
-  held(el, up, over) {
+  held(t, el, up, over) {
     return el
       .cursor_grabbing()
       .on_window_mouse_move((e, cx) => {
@@ -407,10 +407,12 @@ export class OffRow {
         up.at = e.position;
         this.drop(cx);
       })
-      .on_key_down((e, cx) => {
-        cx.stop_propagation();
-        if (pastes(e, cx) || up.moving || over || e.key === "escape") this.close(); // A paste goes to the chat whatever else.
-      });
+      .map(
+        panelKeys(t, (e, cx) => {
+          cx.stop_propagation();
+          if (pastes(e, cx) || up.moving || over || e.key === "escape") this.close(); // A paste goes to the chat whatever else.
+        }),
+      );
   }
   render(t) {
     const { up } = this,
@@ -483,6 +485,6 @@ export class OffRow {
             ),
         ),
       );
-    return (this.settles ? whole : this.held(whole, up, over)).child(drawn);
+    return (this.settles ? whole : this.held(t, whole, up, over)).child(drawn);
   }
 }

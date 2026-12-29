@@ -211,7 +211,7 @@ import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { KeepTyping } from "./shared/keep-typing.js";
 import { HeldList } from "./shared/held-list.js";
-import { Motion, NEXT, foldArrow, folderIcon, lights } from "./shared/motion.js";
+import { panelKeys, Motion, NEXT, foldArrow, folderIcon, lights } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
 import { goesTo, isFolder, isOtherAddress, mayBeFolder, openFile, partsOf } from "./shared/open-file.js";
 import { openOut, outArrow } from "./shared/outward.js";
@@ -2276,7 +2276,7 @@ export default class Files extends View {
           const folder = folderOf(path).replace(/\/$/, "");
           return listRow(t)
             .id(`unsaved-${abs}`)
-            .map(tipOn(t, `unsaved-${abs}`, path, { cut: TEXT }))
+            .map(tipOn(t, `unsaved-${abs}`, { title: path, copy: path }, { cut: TEXT }))
             .on_click((_e, cx) => {
               this.show(inside ? { path, abs } : { path, abs, here: true }, cx);
               cx.notify();
@@ -3269,84 +3269,86 @@ export default class Files extends View {
         .on_mouse_down("left", () => this.handle.focus())
         .on_modifiers_changed((e, cx) => this.names.modifiers(e, cx))
         .on_scroll_wheel(() => {}) // Heard as a sign that you're reading (shared/use-count.js).
-        .on_key_down((e, cx) => {
-          if (pastes(e, cx)) return;
-          const inList = this.quickFocused || this.searchFocused || this.find.focused,
-            mod = /^(?:ctrl|cmd)-(\w)$/.exec(e.keystroke)?.[1];
-          if (mod === "f" && this.fileShown() && this.find.view) {
-            this.find.start(cx);
-            cx.stop_propagation();
-            return;
-          }
-          if (mod === "l" && this.fileShown() && this.code && !inList) {
-            this.pointAt(cx);
-            cx.stop_propagation();
-            return;
-          }
-          if (e.key === "escape" && this.find.open && this.find.view) {
-            this.find.close(cx);
-            cx.stop_propagation();
-            return;
-          }
-          if (this.edit.early(e) || (!this.place && !inList && this.fileShown() && this.code?.key(e, cx))) {
-            cx.stop_propagation();
-            return;
-          }
-          if (this.edit.now && (e.keystroke === "ctrl-s" || e.keystroke === "cmd-s")) {
-            cx.spawn((cx) => this.edit.save(cx));
-            cx.stop_propagation();
-            return;
-          }
-          if (
-            e.key === "escape" &&
-            ([this.who, this.names, this.problems].some(({ card }) => card.isUp) || this.side.now) &&
-            !this.edit.now
-          ) {
-            if (this.problems.card.isUp) this.problems.close(cx);
-            else if (this.names.card.isUp) this.names.close(cx);
-            else if (this.who.card.isUp) this.who.close(cx);
-            else this.side.close();
+        .map(
+          panelKeys(t, (e, cx) => {
+            if (pastes(e, cx)) return;
+            const inList = this.quickFocused || this.searchFocused || this.find.focused,
+              mod = /^(?:ctrl|cmd)-(\w)$/.exec(e.keystroke)?.[1];
+            if (mod === "f" && this.fileShown() && this.find.view) {
+              this.find.start(cx);
+              cx.stop_propagation();
+              return;
+            }
+            if (mod === "l" && this.fileShown() && this.code && !inList) {
+              this.pointAt(cx);
+              cx.stop_propagation();
+              return;
+            }
+            if (e.key === "escape" && this.find.open && this.find.view) {
+              this.find.close(cx);
+              cx.stop_propagation();
+              return;
+            }
+            if (this.edit.early(e) || (!this.place && !inList && this.fileShown() && this.code?.key(e, cx))) {
+              cx.stop_propagation();
+              return;
+            }
+            if (this.edit.now && (e.keystroke === "ctrl-s" || e.keystroke === "cmd-s")) {
+              cx.spawn((cx) => this.edit.save(cx));
+              cx.stop_propagation();
+              return;
+            }
+            if (
+              e.key === "escape" &&
+              ([this.who, this.names, this.problems].some(({ card }) => card.isUp) || this.side.now) &&
+              !this.edit.now
+            ) {
+              if (this.problems.card.isUp) this.problems.close(cx);
+              else if (this.names.card.isUp) this.names.close(cx);
+              else if (this.who.card.isUp) this.who.close(cx);
+              else this.side.close();
+              this.handle.focus();
+              cx.stop_propagation();
+              cx.notify();
+              return;
+            }
+            if (e.key === "escape" && this.edit.now && (this.edit.focused || this.edit.now.both)) {
+              this.edit.escape(cx);
+              cx.stop_propagation();
+              return;
+            }
+            if (e.keystroke === "ctrl-p" || e.keystroke === "cmd-p") {
+              this.openQuick(undefined, cx);
+              cx.stop_propagation();
+              cx.notify();
+              return;
+            }
+            if (this.quickFocused && (e.key === "down" || e.key === "up")) {
+              const count = this.matches().length;
+              if (count) {
+                this.quickAt = (this.quickAt + (e.key === "down" ? 1 : -1) + count) % count;
+                this.matchScroll.scroll_to_item(this.quickAt);
+              }
+              cx.stop_propagation();
+              cx.notify();
+              return;
+            }
+            if (e.key !== "escape") return;
+            if (this.quickFocused && this.recalls) {
+              this.recalls = null;
+              this.quickInput.blur();
+            } else if (this.quickFocused && this.quick) this.clearQuick(cx);
+            else if (this.searchFocused && this.searchInput.value()) this.clearSearch(cx);
+            else if (this.columned() ? this.file?.prev || this.file?.back : this.fileShown()) this.goBack(cx);
+            else {
+              this.quickInput.blur();
+              this.searchInput.blur();
+            }
             this.handle.focus();
             cx.stop_propagation();
             cx.notify();
-            return;
-          }
-          if (e.key === "escape" && this.edit.now && (this.edit.focused || this.edit.now.both)) {
-            this.edit.escape(cx);
-            cx.stop_propagation();
-            return;
-          }
-          if (e.keystroke === "ctrl-p" || e.keystroke === "cmd-p") {
-            this.openQuick(undefined, cx);
-            cx.stop_propagation();
-            cx.notify();
-            return;
-          }
-          if (this.quickFocused && (e.key === "down" || e.key === "up")) {
-            const count = this.matches().length;
-            if (count) {
-              this.quickAt = (this.quickAt + (e.key === "down" ? 1 : -1) + count) % count;
-              this.matchScroll.scroll_to_item(this.quickAt);
-            }
-            cx.stop_propagation();
-            cx.notify();
-            return;
-          }
-          if (e.key !== "escape") return;
-          if (this.quickFocused && this.recalls) {
-            this.recalls = null;
-            this.quickInput.blur();
-          } else if (this.quickFocused && this.quick) this.clearQuick(cx);
-          else if (this.searchFocused && this.searchInput.value()) this.clearSearch(cx);
-          else if (this.columned() ? this.file?.prev || this.file?.back : this.fileShown()) this.goBack(cx);
-          else {
-            this.quickInput.blur();
-            this.searchInput.blur();
-          }
-          this.handle.focus();
-          cx.stop_propagation();
-          cx.notify();
-        })
+          }),
+        )
         .child(this.header(t))
         .when(!this.columned(), (e) =>
           e.child(

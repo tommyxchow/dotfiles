@@ -12,6 +12,7 @@
 // it's kept for as long as the list it's of (`once`), so hold on to that from one draw to the next, and make a new one when the numbers change.
 // Give each chart a view of its own (row-views.js), and have `Pointed` draw those that follow it.
 
+import { panelKeys } from "./motion.js";
 import { div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { settings } from "herdr";
@@ -318,12 +319,14 @@ export function seriesPlot(t, id, { chart, room, tall, pointed, colors, hidden, 
     })
     .tab_index(0)
     .focus((s) => s.border_1().border_color(t.focus))
-    .on_key_down((e, cx) => {
-      if (e.key !== "left" && e.key !== "right") return;
-      const last = names.length - 1;
-      pointed.to(Math.min(last, Math.max(0, (pointed.at ?? current) + (e.key === "left" ? -1 : 1))), cx, id);
-      cx.stop_propagation();
-    });
+    .map(
+      panelKeys(t, (e, cx) => {
+        if (e.key !== "left" && e.key !== "right") return;
+        const last = names.length - 1;
+        pointed.to(Math.min(last, Math.max(0, (pointed.at ?? current) + (e.key === "left" ? -1 : 1))), cx, id);
+        cx.stop_propagation();
+      }),
+    );
   return v_flex()
     .w(room)
     .flex_none()

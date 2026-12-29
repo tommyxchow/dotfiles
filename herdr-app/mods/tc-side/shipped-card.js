@@ -21,7 +21,7 @@ import { CARD_SIDE, CardParts, ROWS_OVER, ROWS_UNDER } from "./shared/hover-card
 import { landedOn } from "./shared/landed.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { ICON, TEXT, cardWidth, isDark, lookOf, mix, textStyle, typeSize } from "./shared/look.js";
-import { isStill, lights } from "./shared/motion.js";
+import { panelKeys, isStill, lights } from "./shared/motion.js";
 import { isWhole } from "./shared/open-file.js";
 import { inRepo, leftOut, projectIn, usualIn } from "./shared/projects.js";
 import { PlainPairs, fitsOver } from "./shared/pairs.js";
@@ -383,11 +383,13 @@ export function shippedCard(
       .accessibility_label(label)
       .tab_index(0)
       .focus((s) => s.bg(t.selected))
-      .on_key_down((e, cx) => {
-        if (e.is_held) return;
-        if (e.key === "escape") go(cx, null);
-        else if (e.key === "enter" || e.key === "space") press(cx);
-      })
+      .map(
+        panelKeys(t, (e, cx) => {
+          if (e.is_held) return;
+          if (e.key === "escape") go(cx, null);
+          else if (e.key === "enter" || e.key === "space") press(cx);
+        }),
+      )
       .on_click((_e, cx) => press(cx));
   };
   const row = (one, i) => {

@@ -195,7 +195,7 @@ export class StripNotice {
       stays(one) ? { left: 14 } : { top: -6 },
       stays(one) ? FAILED : undefined,
     )
-      .map(tipOn(t, "notice", cut && !shut && !narrowing && { title, under: command || body }))
+      .map(tipOn(t, "notice", cut && !shut && !narrowing && { title, under: command || body, copy: command }))
       .child(one.icon ? programMark(one, ICON, color(t)) : svg(mark).size(ICON).flex_none().text_color(color(t)))
       .when(!small, (el) =>
         el

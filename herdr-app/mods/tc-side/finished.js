@@ -2,6 +2,7 @@
 // lists them and closes them all on a second press. finish.mjs beside this one does the judging, since a panel can't read
 // files or Git, and judges each again right before it's closed. Whatever it can't be sure of stays open, and the card says why.
 
+import { panelKeys } from "./shared/motion.js";
 import { div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { closeOverlay, props, settings } from "herdr";
@@ -295,15 +296,17 @@ export class FinishedCard {
         .text_size(TEXT)
         .line_height(`${LINE}px`)
         .text_color(t.foreground)
-        .on_key_down((e, cx) => {
-          if (pastes(e, cx)) return this.put(); // A dictation is for the chat.
-          if (e.key === "escape") this.put();
-          else if (e.key === "enter") {
-            if (over || !n) this.put();
-            else this.close(cx);
-          } else return;
-          cx.stop_propagation();
-        })
+        .map(
+          panelKeys(t, (e, cx) => {
+            if (pastes(e, cx)) return this.put(); // A dictation is for the chat.
+            if (e.key === "escape") this.put();
+            else if (e.key === "enter") {
+              if (over || !n) this.put();
+              else this.close(cx);
+            } else return;
+            cx.stop_propagation();
+          }),
+        )
         // Cut, the list hides that some stay, so it's said up here.
         .child(
           h_flex()

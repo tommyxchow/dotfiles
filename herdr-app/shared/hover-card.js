@@ -6,7 +6,7 @@ import { v_flex, Popup, ScrollHandle } from "gpui-base";
 import { settings } from "herdr";
 import { Aim } from "./aim.js";
 import { rested } from "./counted.js";
-import { onCard } from "./edges.js";
+import { onCard } from "./card-press.js";
 import { HandOver, LATE, dragsTab } from "./hand-over.js";
 import { textPx } from "./lines.js";
 import { FLOAT_PAD, LINE_TALL, TEXT, cardWidth, lookOf, raised } from "./look.js";
@@ -154,7 +154,7 @@ const QUIET = 2;
 const WAITS = "waits";
 export class HoverCards {
   // `close` is how long a card outlasts the pointer, and `open` how long it rests first.
-  constructor(close = CLOSE, open = OPEN) {
+  constructor(close = CLOSE, open = OPEN, scroll = ScrollHandle.new()) {
     this.close = close;
     this.open = open;
     this.on = null;
@@ -169,7 +169,7 @@ export class HoverCards {
     this.box = null;
     this.next = null;
     this.held = 0;
-    this.scroll = ScrollHandle.new();
+    this.scroll = scroll;
     this.told = null;
     this.scrolled = new Map(); // By id, the opening in which it did.
     this.before = 0; // How many parts scroll before the body's: its top, when that doesn't stay.
@@ -230,6 +230,31 @@ export class HoverCards {
   }
   get onCard() {
     return this.over.has("card") || this.over.has("inner");
+  }
+  get holdsPointer() {
+    return this.occupied || this.going();
+  }
+  get reading() {
+    return this.warm || Boolean(this.tips?.activePreview);
+  }
+  get occupied() {
+    return this.pressed || this.onCard || [...this.inner].some((card) => card.occupied);
+  }
+  takePress(preview) {
+    if (!this.took && !preview?.took) return false;
+    this.took = false;
+    if (preview) preview.took = false;
+    return true;
+  }
+  presses = 0;
+  // The popover hears an outside press before the preview hears it. Escape
+  // sends the same close request without a press in that event.
+  closeRequested(cx, tips) {
+    const before = this.presses,
+      id = this.on;
+    cx.timer.after(0, (cx) => {
+      if (before === this.presses && this.on === id && tips.activePreview === this) tips.group.shows.hide(cx);
+    });
   }
 
   // Which opening of `id`'s card this is, for what is worth fetching again each time, or null until it's about to open.
@@ -337,16 +362,11 @@ export class HoverCards {
             hovers?.(on, cx);
             over(on, cx);
           })
-          .on_mouse_down("left", (_e, cx) => {
-            this.pressed = this.took = true;
-            this.staysOver(cx);
-            onCard();
-          })
+          .map(this.selects())
           .when(Boolean(keys), (el) => keys(el))
-          .map(copiesPlainly)
           .when(Boolean(outside), (el) =>
             el.on_mouse_down_out((_e, cx) => {
-              if (this.on === id && this.keeps()) outside(cx);
+              if (this.on === id && this.keeps() && ![...this.inner].some((card) => card.occupied)) outside(cx);
             }),
           )
           .w(width)
@@ -555,9 +575,12 @@ export class HoverCards {
     );
   }
   // Anchor beside the cell so the popup's transparent margin can't intercept presses on it.
-  list(id, trigger, anchor, draw, { beside = 0 } = {}) {
+  list(id, trigger, anchor, draw, { beside = 0, motion = null } = {}) {
     const mine = this.on === id && this.live(id),
       last = this.hand.last?.id === id && !mine ? this.hand.last : null;
+    // A folded list owns previews inside it, but unlike a row card it
+    // doesn't yield to the hints on its own controls.
+    if (mine && motion instanceof Motion) (motion.tips ??= new Tips()).group.list = this;
     if (mine && this.warm) this.place.now ??= { id, sure: true };
     const next = mine && this.hand.last !== null;
     return this.float(
@@ -639,6 +662,46 @@ export class HoverCards {
             .content(draw(this.overs(id)("card")).on_window_mouse_move((e, cx) => this.moved(id, e, cx))),
         ];
   }
+  // Measured previews don't scroll. Herdr forbids creating a native handle during a draw.
+  static forPreview() {
+    return new HoverCards(CLOSE, OPEN, null);
+  }
+
+  selects() {
+    return (el) =>
+      el.map(copiesPlainly).on_mouse_down("left", (_e, cx) => {
+        this.presses++;
+        this.pressed = true;
+        for (let card = this; card; card = card.holder) card.took = true;
+        this.staysOver(cx);
+        onCard();
+      });
+  }
+
+  // A measured preview has already waited for its trigger and chosen its anchor.
+  preview(id, box, el, tips) {
+    if (this.on !== id) {
+      this.reset();
+      forgetCards();
+      this.took = false;
+      this.on = id;
+      this.near = { id, box };
+      this.warm = this.up = true;
+      this.over.add("row");
+      this.aim.clear();
+      const at = globalThis.window?.mouse_position?.();
+      if (at) this.aim.to(at, Date.now());
+    }
+    return el
+      .on_hover(this.overs(id)("card"))
+      .map(this.selects())
+      .on_mouse_up("left", (_e, cx) => this.letGo(cx))
+      .on_mouse_down_out((_e, cx) => tips.hide(cx))
+      .on_key_down((e, cx) => tips.escape(e, cx))
+      .on_scroll_wheel((_e, cx) => cx.stop_propagation())
+      .on_window_mouse_move((e, cx) => this.moved(id, e, cx));
+  }
+
   // What follows the pointer on and off `id`'s row and its card.
   overs(id) {
     return (part) => (on, cx) => (on ? this.enter(id, part, cx) : this.leave(id, part, cx));
@@ -747,7 +810,7 @@ export class HoverCards {
     if (part === "row") this.lost.delete(id);
     this.unsure = false;
     // On its way to the card that's up, this row only waits: it's the next one if the pointer turns or stops here.
-    if (this.on !== id && (this.pressed || this.going())) {
+    if (this.on !== id && (this.pressed || this.going() || (this.warm && this.previewHeld(id)))) {
       this.next = { id, part };
       return;
     }
@@ -772,7 +835,7 @@ export class HoverCards {
       const draws = this.warm || !this.quiet; // With no card up nothing shows any different.
       this.on = id;
       this.empties();
-      forgetCards();
+      if (!this.previewHeld(id)) forgetCards();
       if (this.warm) cameUp(id);
       if (draws && on !== null && this.homeOf(on) !== this.homeOf(id)) this.tell(cx, on); // Its row isn't lit any more.
       this.tips = this.rows.get(id)?.tips ?? this.tips;
@@ -893,6 +956,10 @@ export class HoverCards {
   yields() {
     return Boolean(this.tips?.over.size) && !this.onCard && !this.keeps();
   }
+  previewHeld(id) {
+    const preview = (this.rows.get(id)?.tips ?? this.tips)?.activePreview;
+    return preview && preview !== this && preview !== this.holder && preview.holdsPointer;
+  }
   // It came onto such a control, or off the last one.
   turned(cx) {
     if (this.on !== null && this.over.size) this.rest(cx);
@@ -941,7 +1008,7 @@ export class HoverCards {
       }
       return;
     } // Caught on its way out.
-    if (wasUp(id)) {
+    if (wasUp(id) && !this.previewHeld(id)) {
       this.opens(id);
       this.comes(id, cx);
       return;
@@ -955,6 +1022,10 @@ export class HoverCards {
         was = place();
       });
     const opens = (cx) => {
+      if (this.previewHeld(id)) {
+        later(cx, AGAIN, opens);
+        return WAITS;
+      }
       if (this.unsure && this.offRow()) {
         this.leave(id, "row", cx);
         this.lost.add(id);

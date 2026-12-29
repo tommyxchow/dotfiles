@@ -322,6 +322,13 @@ export function drawRow(cx, own) {
   }
 }
 
+// Keys travel up from the focused control, even when a preview opened elsewhere
+// on the page. Look it up at key time: the control may predate that preview.
+export const panelKeys = (t, handle) => (el) =>
+  el.on_key_down((e, cx) => {
+    if (!t.motion?.tips?.escape(e, cx)) return handle(e, cx);
+  });
+
 // What one view has moving: what the pointer is on, what is folding, what just arrived. A view makes
 // one in init() and draws with `const t = this.motion.on(theme(), cx)`, which carries it to every
 // shared piece, so a button needs no state of its own.

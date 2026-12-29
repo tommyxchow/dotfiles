@@ -7,7 +7,7 @@ import { closeOverlay, panes, props, run, spaces } from "herdr";
 import { TEXT, ROW, ICON, FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, lookOf, nested } from "./shared/look.js";
 import { menuKeys } from "./shared/menu.js";
 import { shaded } from "./shared/open-menu.js";
-import { lights, picked } from "./shared/motion.js";
+import { panelKeys, lights, picked } from "./shared/motion.js";
 import { closeTab } from "./shared/close-tab.js";
 import { cutName, liveTerminals, picture, tabFace, tabMark } from "./shared/tab.js";
 import { pastes } from "./shared/paste.js";
@@ -85,7 +85,7 @@ export class HiddenTabs {
         .bg(t.popover)
         .text_size(TEXT)
         .when(long, (el) => el.h(hiddenHeight(tabs.length)))
-        .on_key_down(menuKeys(this, tabs, long ? (i) => this.scroll.scroll_to_item(i) : null))
+        .map(panelKeys(t, menuKeys(this, tabs, long ? (i) => this.scroll.scroll_to_item(i) : null)))
         .child(
           div()
             .relative()

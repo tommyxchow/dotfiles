@@ -377,6 +377,35 @@ test("the preview wraps long lines by default, and the View menu turns it off fo
   assert.equal(panel.code.wraps, false, "the open preview stops wrapping on the draw a shared change brings");
 });
 
+test("Escape over a clipped path closes its preview before leaving Files", async () => {
+  const panel = await previewPanel(),
+    waits = [];
+  panel.handle.focus = () => {};
+  panel.width = 200;
+  const context = {
+    ...cx,
+    timer: {
+      ...cx.timer,
+      after(ms, fn) {
+        waits.push(fn);
+      },
+    },
+  };
+  const draw = () => panel.render(context),
+    path = () => find(draw(), "file-path")?.tipLayer;
+  path().handlers.on_mouse_move(
+    { position: { x: 20, y: 12 }, bounds: { x: 0, y: 0, width: 100, height: 24 } },
+    context,
+  );
+  for (let i = 0; i < 3; i++) {
+    for (const fn of waits.splice(0)) fn(context);
+    draw();
+  }
+  assert.ok(find(path(), "file-path-tip-over"));
+  find(draw(), "files").handlers.on_key_down({ key: "escape", keystroke: "escape" }, context);
+  assert.ok(path(), "the file stays open");
+  assert.ok(!find(path(), "file-path-tip-over"));
+});
 test("the path over a file has a tooltip only where it's cut", async () => {
   const panel = await previewPanel();
 

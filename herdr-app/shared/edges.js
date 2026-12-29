@@ -7,6 +7,8 @@
 // split is follows from those. `pane.resize` then moves each border by what it's off, as a drag would.
 
 import { layout, panes, run, settings } from "herdr";
+import { heard } from "./card-press.js";
+export { onCard } from "./card-press.js";
 import { FRAME } from "./folded.js";
 import { GAP_PX, apart } from "./gaps.js";
 import { NEXT, windowTall } from "./motion.js";
@@ -173,7 +175,6 @@ export function evenOut(spot, strips, { gap, bottom, reach = HERDRS_REACH }) {
 // ---- hearing the double click
 
 // Shared by the panels, which each have a copy of this file but run in one engine.
-const heard = (globalThis.tcEdges ??= { at: null, strips: [], card: false });
 heard.presses ??= new Presses();
 
 // A press anywhere outside the row of tabs. A third in a row leaves the second's work alone.
@@ -186,12 +187,6 @@ export function edgePressed(e) {
   heard.first = heard.presses.first;
   heard.strips = [];
 }
-// The same press, once what's under the pointer has it: a card of ours that lies over an edge. The first of two
-// can close it, and the second then lands on what was behind.
-export const onCard = () => {
-  heard.card = true;
-  heard.at = null;
-};
 // A strip over a pane, at the release.
 export function stripSays(id, { bounds }) {
   if (heard.twice && heard.at && bounds) heard.strips.push({ id, box: bounds });

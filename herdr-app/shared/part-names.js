@@ -35,6 +35,7 @@ export const PARTS = {
     "changed-activity-*": "A change: see it in Activity",
     "changed-picture-*": "A change: enlarge its picture",
     "card-*-copy": "A card's copy button",
+    "*-tip-copy": "Copy a preview",
     "card-*-session": "A card's button to its session",
     "card-*-report": "A card's report",
     "card-*-reply": "A card's Reply",

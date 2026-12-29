@@ -20,7 +20,7 @@ import {
   textStyle,
 } from "./look.js";
 import { textEm } from "./lines.js";
-import { NO_FILL, lit, pop, NEXT } from "./motion.js";
+import { panelKeys, NO_FILL, lit, pop, NEXT } from "./motion.js";
 import { pastes } from "./paste.js";
 import { Placing, anchorOf, slideFrom, unzoomed } from "./place.js";
 import { barRoom, scrollBar } from "./scroll-bar.js";
@@ -240,7 +240,12 @@ export class Menu {
       .text_size(TEXT)
       .line_height(LINE_TALL)
       .text_color(t.foreground)
-      .on_key_down(menuKeys(this, rows, (i) => this.scroll.scroll_to_item(i)))
+      .map(
+        panelKeys(
+          t,
+          menuKeys(this, rows, (i) => this.scroll.scroll_to_item(i)),
+        ),
+      )
       .on_scroll_wheel((_e, cx) => cx.stop_propagation())
       .child(
         div()

@@ -195,7 +195,18 @@ import { ownerOf } from "./shared/owner.js";
 import { pastes } from "./shared/paste.js";
 import { goalOf } from "./work.js";
 import { TEXT, ROW, ICON, lookOf, nested, shortCorner, typeSize, textStyle } from "./shared/look.js";
-import { Motion, NEXT, PICK, SEEN_IN_A_ROW, checkOver, foldArrow, lights, pop, putOut } from "./shared/motion.js";
+import {
+  panelKeys,
+  Motion,
+  NEXT,
+  PICK,
+  SEEN_IN_A_ROW,
+  checkOver,
+  foldArrow,
+  lights,
+  pop,
+  putOut,
+} from "./shared/motion.js";
 import { staysShut } from "./shared/stays-shut.js";
 import { tipOn } from "./shared/tip.js";
 import { decidedOn } from "./shared/today.js";
@@ -949,9 +960,13 @@ export class Inbox {
         // Only an unlisted launch can still have its first prompt for a title.
         const early = !needing.has(k.address),
           own = early ? k.name || k.labels?.["tc.agent"] || k.address : nameOf(k);
+        // Decode the blocked tool report before the display label loses spaces.
+        const report = typeof k.report === "string" ? k.report : k.report?.msg;
+        const command = !early && kidStatus(k) === "blocked" && /^approve Bash: (.+)$/s.exec(report)?.[1];
         return {
           address: k.address,
           app: dressedAs(k.program, k.address),
+          ...(command && { command }),
           own: own || "An agent",
           name: called(own, k.address) || "An agent",
           says: early
@@ -1267,10 +1282,11 @@ export class Inbox {
       .filter(({ row }) => !shown.some((group) => group.asks.some((ask) => ask.again?.row === row)))
       .map((pick) => ({ ...pick, project: this.owner(pick.path, this.picks.of(pick.row)?.by).project }));
     const items = [
-      ...local.map(({ address, name, says, app }) => ({
+      ...local.map(({ address, name, says, app, command }) => ({
         id: `agent ${address}`,
         kind: "agent",
         title: says || `${name} needs you`,
+        ...(command && { command }),
         from: name,
         address,
         project: projectOf({ address }),
@@ -2401,6 +2417,7 @@ export class Inbox {
           cell.on_click((_e, cx) => this.showCard(true, cx)),
           "top_left",
           (over, up) => (rows ? this.answerCard(t, rows, cx, { over, up }) : div()),
+          { motion: t.motion },
         )
         .map(railChange(t, "inbox", peeks));
     return Popover.new("answer-card")
@@ -2409,7 +2426,14 @@ export class Inbox {
       .track_focus(card.handle)
       .on_open_change((open, cx) => {
         // A press on what's beside it, the picture or the card of one of its rows, isn't one that leaves it.
-        if (!open && !this.beside && !this.cards.onCard) this.showCard(false, cx);
+        if (open || this.beside) return;
+        const tips = this.motion?.tips,
+          preview = tips?.activePreview;
+        if (preview) {
+          preview.closeRequested(cx, tips);
+          return;
+        }
+        if (!this.cards.occupied) this.showCard(false, cx);
       })
       .trigger(cell.map(railChange(t, "inbox", peeks)))
       .content(this.answerCard(t, rows, cx));
@@ -2482,8 +2506,7 @@ export class Inbox {
     if (card.peek && this.peeks.unused) this.peeks.hide(cx);
     if (!card.open || card.peek || this.beside) return;
     // Nor is one in the card of a row, which takes the keyboard from it. It's back once for each press, or nothing else could have it.
-    if (this.cards.took) {
-      this.cards.took = false;
+    if (this.cards.takePress(this.motion?.tips?.activePreview)) {
       if (!this.own.focused) card.handle.focus();
       return;
     }
@@ -2527,9 +2550,11 @@ export class Inbox {
           this.split.still.rests("folded", true, cx);
         })
         // A dictation is for the chat, unless a box in here took it.
-        .on_key_down((e, cx) => {
-          if (pastes(e, cx)) this.showCard(false, cx);
-        }),
+        .map(
+          panelKeys(t, (e, cx) => {
+            if (pastes(e, cx)) this.showCard(false, cx);
+          }),
+        ),
     )
       .child(this.heading(t, cardAs(), true))
       .child(card.rows.draw(t, "answer-card-list", most, rows));
@@ -3536,6 +3561,7 @@ export class Inbox {
     }).map(
       tipOn(t, "recommend-all", {
         title: `Pick ${picks}`,
+        copy: picks,
         under: [own.length && ownAnswers(named(own)), bare.length && wordless(named(bare))].filter(Boolean).join(". "),
         lesson: PICKS_WAIT,
       }),
@@ -4487,7 +4513,18 @@ export class Inbox {
         .px(BOX_X + 1)
         .py(BOX_Y + 1)
         .gap(GAP)
-        .when(Boolean(cut), (el) => el.map(tipOn(t, `${id}-picked`, cut, { aside: true, below: true })))
+        .when(Boolean(cut), (el) =>
+          el.map(
+            tipOn(
+              t,
+              `${id}-picked`,
+              typeof cut === "string"
+                ? { title: cut, copy: cut }
+                : { ...cut, copy: cut.under.filter(Boolean).join(" ") },
+              { aside: true, below: true },
+            ),
+          ),
+        )
         .when(!locked, (el) =>
           el.on_click((e, cx) => {
             if (isTwice(e)) return; // The first click can have opened the question, with this under the pointer.

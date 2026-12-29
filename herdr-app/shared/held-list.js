@@ -11,6 +11,7 @@ const HOLD_MS = 5000,
   BEHIND_MS = 1000,
   LOOK_MS = 100;
 export class HeldList {
+  tips = null;
   asks = null;
   at = 0;
   dueAt = null;
@@ -31,6 +32,7 @@ export class HeldList {
   // For a list read from disk again and again: whether that waits, now that it's `due` or not. It does while the list is held, and for
   // HOLD_MS at most, however long the pointer goes on moving.
   waits(due, now = Date.now()) {
+    if (this.tips?.activePreview) this.hold(true, now);
     this.tick(now);
     this.dueAt = due && this.asks ? (this.dueAt ?? now) : null;
     if (this.dueAt === null || now - this.dueAt >= HOLD_MS) {
@@ -46,7 +48,7 @@ export class HeldList {
     const from = Date.now();
     while (!this.spent && wanted()) {
       this.tick();
-      if (!this.asks || Date.now() - from >= HOLD_MS) return;
+      if ((!this.asks && !this.tips?.activePreview) || Date.now() - from >= HOLD_MS) return;
       await cx.sleep(LOOK_MS);
     }
   }
@@ -78,7 +80,7 @@ export class Resting {
     // Herdr doesn't tell the list that the pointer went from it into a card, so where it is says.
     const at = globalThis.window?.mouse_position?.();
     if (at && this.box && !within(at, this.box)) this.here.delete("lists");
-    return this.here.size > 0 || [...this.cards].some((cards) => cards.warm);
+    return this.here.size > 0 || [...this.cards].some((cards) => cards.reading);
   }
   // `box` is where the list is, from a move over it.
   rests(name, on, cx, box) {

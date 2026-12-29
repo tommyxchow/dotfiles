@@ -5,7 +5,7 @@
 
 import { div, svg } from "gpui-kit";
 import { ICON, lookOf, nested } from "./look.js";
-import { NO_FILL, lights, shy } from "./motion.js";
+import { panelKeys, NO_FILL, lights, shy } from "./motion.js";
 import { tipOn } from "./tip.js";
 
 // What such a button and its row in the menu both say, and the last doc waved off from its menu, { path, at }, so the sidebar offers Undo there.
@@ -111,10 +111,12 @@ export const keyStop = (t, { id, icon, tip, does, line, px = ICON, bare = false 
             .border_color(t.focus)
             .when(!bare, (s) => s.bg(t.raised)),
         )
-        .on_key_down((e, cx) => {
-          if (e.is_held || (e.key !== "enter" && e.key !== "space")) return;
-          pressed(cx, does);
-        })
+        .map(
+          panelKeys(t, (e, cx) => {
+            if (e.is_held || (e.key !== "enter" && e.key !== "space")) return;
+            pressed(cx, does);
+          }),
+        )
         .children(bare ? [] : [svg(icon).size(px).flex_none().text_color(t.foreground)]),
     );
 };

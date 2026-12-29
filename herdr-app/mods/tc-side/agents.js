@@ -104,7 +104,7 @@ import { menuTall, openMenu } from "./shared/open-menu.js";
 import { PIN, UNPIN, trade } from "./shared/row-end.js";
 import { openSession } from "./shared/session-window.js";
 import { Slides } from "./shared/slides.js";
-import { NO_FILL, foldArrow, isStill, lights, lightsWords, picked, windowTall } from "./shared/motion.js";
+import { panelKeys, NO_FILL, foldArrow, isStill, lights, lightsWords, picked, windowTall } from "./shared/motion.js";
 import {
   agentsNow,
   cutOff,
@@ -1127,14 +1127,16 @@ export class AgentList {
       .role("button")
       .tab_index(0)
       .focus((s) => s.bg(t.selected))
-      .on_key_down((e, cx) => {
-        if (e.is_held) return;
-        if (e.key === "enter" || e.key === "space") return this.openShipped(cx);
-        if (e.key === "down") this.cards.now(SHIPPED, cx);
-        else if (e.key === "escape" && this.cards.on === SHIPPED) this.cards.hide(cx);
-        else return;
-        cx.stop_propagation();
-      })
+      .map(
+        panelKeys(t, (e, cx) => {
+          if (e.is_held) return;
+          if (e.key === "enter" || e.key === "space") return this.openShipped(cx);
+          if (e.key === "down") this.cards.now(SHIPPED, cx);
+          else if (e.key === "escape" && this.cards.on === SHIPPED) this.cards.hide(cx);
+          else return;
+          cx.stop_propagation();
+        }),
+      )
       .accessibility_label(`${shipped} shipped today`)
       .child(figures(shipped, TEXT))
       .child(stateMark(t, "shipped"));

@@ -1,10 +1,15 @@
 import test from "node:test";
+import { globSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { find, findAll, host, loadMod, screen, text } from "../test/fake-host.mjs";
 import * as labels from "../test/needless-tips.mjs";
 
 const { Tips, tipOn } = await loadMod("../shared/tip.js");
 const { Motion } = await import("./motion.js");
+const { HoverCards } = await import("./hover-card.js");
+const { Resting } = await import("./held-list.js");
+const { pathTip, faceOf, rich } = await import("./tip-face.js");
+const { tipNaming } = await import("./session-line.js");
 const { AGAIN, LESSONS } = await import("./lessons.js");
 const { tellKept, toldKept } = await import("./tell.js");
 const { div } = await import("gpui-kit");
@@ -142,6 +147,7 @@ function view({ boxes = BOX, ...more } = {}) {
     now = until;
   };
   r.popup = () => popups(draw())[0];
+  r.leaveCard = () => find(r.popup(), "pin-tip-over").handlers.on_hover(false, cx);
   r.frame = screen(draw, cx);
   // Once the next one has taken the last one's place.
   r.says = () => {
@@ -158,6 +164,238 @@ function view({ boxes = BOX, ...more } = {}) {
   r.anchor = () => r.popup().calls.find(([call]) => call === "anchor")[1][0];
   return r;
 }
+
+test("words alone never make a hint a command or a path", () => {
+  for (const hint of [
+    "Not in git yet",
+    "3/5 steps done",
+    "Opened 12/26",
+    "and/or",
+    "Approve Bash: echo hello",
+    "Quote this in Nav's input for you to finish and send",
+  ])
+    assert.equal(rich(hint), false, hint);
+});
+const selections = (el) => findAll(el, (n) => n.calls?.some(([key]) => key === "selectable"));
+test("a wrapped command and a wrapped path each have one selection", () => {
+  const path = "src/reports/this-is-a-long-name-for-the-report-number-2.js";
+  for (const tip of [{ title: path, copy: path }, { code: `node ${path}` }]) {
+    const face = faceOf(theme(), tip, { preview: "wrap" });
+    assert.equal(selections(face.boxed(true)(div())).length, 1);
+  }
+});
+for (const part of ["color", "icon"])
+  test(`preview keeps its ${part}`, () => {
+    const t = Object.assign(Object.create(theme()), {
+        foreground: "#111111",
+        muted: "#555555",
+        background: "#ffffff",
+        popover: "#ffffff",
+      }),
+      face = faceOf(
+        t,
+        { title: "Send to Nav", under: "The second line", rows: [{ label: "Failed", value: "3", color: "#990000" }] },
+        { ...tipNaming(t, [{ name: "Nav", app: { icon: "icons/claude.svg" } }]), preview: "send" },
+      );
+    const root = face.boxed(true)(div());
+    if (part === "icon")
+      assert.ok(
+        findAll(root, (n) => n.kind === "svg").length >
+          findAll(find(root, "send-copy"), (n) => n.kind === "svg").length,
+      );
+    const colors = selections(root).map((n) => n.calls.find(([key]) => key === "text_color")?.[1][0]);
+    assert.ok(colors.every(Boolean));
+    assert.ok(new Set(colors).size >= 3);
+  });
+test("a rich preview waits, stays for selection, copies intact and goes when left", () => {
+  for (const words of [
+    { title: "Build", rows: [{ label: "Tests", value: "17 passed" }] },
+    { title: "Run", code: "bun test" },
+    pathTip("notes/first.md", "notes/old.md"),
+    { title: "Approve Bash: echo hello", under: "Example session", copy: "echo hello" },
+    pathTip("notes/first.md"),
+    "First\nSecond\nThird",
+    { title: "Look", picture: { wide: 80, tall: 40, draw: () => div() } },
+  ]) {
+    const r = view();
+    r.words.pin = words;
+    r.at(210, 410);
+    r.pass(599);
+    assert.equal(r.says(), "");
+    r.pass(51);
+    const face = find(r.popup(), "pin-tip-over");
+    assert.ok(face.handlers.on_hover, JSON.stringify(words));
+    assert.ok(findAll(face, (n) => n.calls?.some(([key, [yes]]) => key === "selectable" && yes)).length);
+    let copied;
+    const cx = {
+      notify() {},
+      stop_propagation() {},
+      write_to_clipboard(value) {
+        copied = value;
+      },
+      timer: { after() {} },
+    };
+    face.handlers.on_hover(true, cx);
+    r.at(0, 0);
+    r.pass(1200);
+    assert.ok(r.popup());
+    find(r.popup(), "pin-tip-copy").handlers.on_click({}, cx);
+    assert.equal(copied, words.copy ?? words.code ?? r.heard("pin"));
+    r.leaveCard();
+    r.pass(500);
+    assert.equal(r.says(), "");
+  }
+});
+
+function opened() {
+  const r = view({ boxes: { pin: BOX.pin } });
+  r.words.pin = { title: "Run", code: "bun test" };
+  r.at(210, 410);
+  r.pass(700);
+  const face = find(r.popup(), "pin-tip-over");
+  const cx = {
+    notify() {},
+    timer: { after() {} },
+    stop_propagation() {
+      this.stopped = true;
+    },
+  };
+  return { r, face, cx, tips: r.motion.tips };
+}
+for (const action of ["on_mouse_down_out", "on_key_down", "on_scroll_wheel"])
+  test(`a preview handles ${action}`, () => {
+    const { r, face, cx } = opened();
+    face.handlers[action]({ key: "escape" }, cx);
+    if (action !== "on_scroll_wheel") assert.equal(r.says(), "");
+    if (action !== "on_mouse_down_out") assert.ok(cx.stopped);
+  });
+test("dragging from a preview onto another row preserves selection and keeps its card closed", async () => {
+  const { r, face, cx } = opened(),
+    cards = new HoverCards(),
+    waits = [];
+  const { chosenWords } = await import("./pretty.js");
+  const row = cards.card("other", Object.assign(Object.create(theme()), { motion: r.motion }), div(), () =>
+    div().child("Other"),
+  );
+  face.handlers.on_hover(true, cx);
+  face.handlers["on_mouse_down left"]({}, cx);
+  selections(face)[1].handlers.on_selection_change({ text: "bun test" }, cx);
+  r.at(0, 0);
+  const context = {
+    ...cx,
+    timer: {
+      after(ms, fn) {
+        waits.push(fn);
+      },
+    },
+  };
+  row.handlers.on_hover(true, context);
+  assert.ok(r.motion.tips.activePreview?.pressed);
+  for (let n = 0; n < 8 && waits.length; n++) waits.shift()(context);
+  assert.deepEqual([cards.warm, chosenWords()], [false, "bun test"]);
+});
+test("a send button's preview copies a sentence containing a session name intact", async () => {
+  const { actionButton } = await import("./actions.js");
+  const { chosenWords, forgetChosen } = await import("./pretty.js");
+  forgetChosen();
+  const motion = new Motion(),
+    waits = [],
+    title = "Send to Nav, then open it";
+  const cx = {
+    notify() {},
+    timer: {
+      after(ms, fn) {
+        waits.push(fn);
+      },
+    },
+  };
+  const draw = () =>
+    actionButton(motion.on(theme(), null), "send", "send", () => {}, {
+      quiet: true,
+      does: { title, code: "example" },
+      who: [{ name: "Nav", app: { icon: "icons/claude.svg" } }],
+    }).tipLayer;
+  draw().handlers.on_mouse_move({ position: { x: 12, y: 12 }, bounds: { x: 0, y: 0, width: 120, height: 24 } }, cx);
+  for (let n = 0; n < 3; n++) for (const fn of waits.splice(0)) fn(cx);
+  const parts = selections(find(draw(), "send-tip-over"));
+  for (const part of parts.slice(0, -1)) part.handlers.on_selection_change({ text: text(part) }, cx);
+  assert.equal(chosenWords(), title);
+});
+test("panels route key presses through the same Escape rule", () => {
+  const root = new URL("../", import.meta.url);
+  const bypass = globSync("{mods/*,shared}/*.js", { cwd: root }).filter((file) => {
+    const path = file.replaceAll("\\", "/");
+    return (
+      path !== "shared/motion.js" &&
+      path !== "shared/hover-card.js" &&
+      /\.on_key_down\(/.test(readFileSync(new URL(path, root), "utf8"))
+    );
+  });
+  assert.deepEqual(bypass, [], "use panelKeys so Escape dismisses the preview first");
+});
+test("a different row cannot replace the preview during selection", () => {
+  const { r, tips, face, cx } = opened();
+  face.handlers["on_mouse_down left"]({}, cx);
+  r.at(0, 0);
+  const b = view({ boxes: { copy: BOX.copy } });
+  b.motion.tips = Object.assign(new Tips(), { group: tips.group });
+  b.words.copy = { code: "bun run" };
+  b.at(250, 410);
+  b.pass(800);
+  assert.equal(b.says(), "");
+  assert.ok(r.popup());
+});
+test("a list rests while a row's preview is being read", () => {
+  const { tips } = opened();
+  const list = new Resting(),
+    cards = new HoverCards();
+  cards.tips = tips;
+  list.cards.add(cards);
+  assert.ok(list.resting);
+});
+for (const action of ["outside", "focus"])
+  test(`a card owns its preview press: ${action}`, () => {
+    const { tips, face, cx, r } = opened();
+    const holder = new HoverCards();
+    holder.on = "question";
+    holder.warm = holder.up = true;
+    holder.keeps = () => true;
+    let left = false;
+    const root = holder.card("question", r.motion.on(theme(), null), div(), () => div(), {
+      outside: () => {
+        left = true;
+      },
+    });
+    tips.preview.holder = holder;
+    holder.inner.add(tips.preview);
+    face.handlers.on_hover(true, cx);
+    face.handlers["on_mouse_down left"]({}, cx);
+    if (action === "focus") assert.ok(holder.took);
+    find(root, "question-inside").handlers.on_mouse_down_out({}, cx);
+    assert.equal(left, false);
+  });
+test("crossing a list of rich previews never opens the ones passed over", () => {
+  const r = view({ boxes: { pin: BOX.pin, copy: BOX.copy } });
+  r.words.pin = { title: "Pin", under: "Keep it open" };
+  r.words.copy = { title: "Run", code: "bun test" };
+  r.at(210, 410);
+  r.pass(700);
+  assert.ok(!find(r.popup(), "pin-tip-over").handlers.on_hover);
+  r.at(250, 410);
+  r.pass(300);
+  assert.equal(r.says(), "");
+  r.at(0, 0);
+  r.pass(900);
+  assert.equal(r.says(), "");
+  r.at(250, 410);
+  r.pass(700);
+  assert.ok(r.says().includes("bun test"));
+  r.at(210, 410);
+  r.pass(400);
+  assert.equal(r.says(), "");
+  r.pass(300);
+  assert.ok(r.says().includes("Pin"));
+});
 
 test("the first one waits for the pointer to rest, and the next along a row is there at once", () => {
   const r = view();

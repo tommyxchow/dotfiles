@@ -39,7 +39,7 @@ import {
   lookOf,
   raised,
 } from "./shared/look.js";
-import { Motion, NEXT, afterScroll } from "./shared/motion.js";
+import { panelKeys, Motion, NEXT, afterScroll } from "./shared/motion.js";
 import { taskWords } from "./shared/names.js";
 import { notice, quoted } from "./shared/notice.js";
 import { row } from "./shared/row.js";
@@ -586,7 +586,7 @@ export default class Search extends View {
       .text_size(TEXT)
       .line_height(LINE_TALL)
       .text_color(t.foreground)
-      .on_key_down((e, cx) => this.key(e, cx))
+      .map(panelKeys(t, (e, cx) => this.key(e, cx)))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_mouse_down("right", (_e, cx) => cx.stop_propagation())
       .children(

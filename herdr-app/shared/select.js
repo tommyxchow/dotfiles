@@ -1,5 +1,5 @@
 // Words in a hover card that can be selected and copied, and the button that copies the ones worth it at a press. A card stays while
-// the pointer is on it, so there's time for that. A tooltip goes as the pointer leaves for it, so what it says is copied from the right-click menu of what it's on (`offersCopy` in open-menu.js).
+// the pointer is on it. tipOn uses these same cards for structured previews. Plain hints have no copy button.
 
 import { div } from "gpui-kit";
 import { TextView } from "gpui-base";
@@ -23,16 +23,16 @@ export const selectable = (id, words, color = null, stays = false) =>
 const SHOWS_MS = 1500,
   SIDE = 22;
 export const COPY_PX = SIDE; // How wide Copy is.
-const mark = (t, id, label, done = false) =>
+const mark = (t, id, label, done, insidePreview) =>
   shortButton(t, id, SIDE, done ? { color: t.finished, over: t.finished } : { color: t.dim })
     .accessibility_label(label)
-    .map(tipOn(t, id, label));
-export function copyMark(t, id, words) {
+    .map(insidePreview ? (el) => el.tooltip(label) : tipOn(t, id, label));
+export function copyMark(t, id, words, insidePreview = false) {
   const { motion } = t;
   if (!(motion instanceof Motion)) return [];
   const done = motion.copied === id;
   return [
-    mark(t, id, done ? "Copied" : "Copy", done)
+    mark(t, id, done ? "Copied" : "Copy", done, insidePreview)
       .on_click((_e, cx) => {
         cx.stop_propagation();
         cx.write_to_clipboard(typeof words === "function" ? words() : words);

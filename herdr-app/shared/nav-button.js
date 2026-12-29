@@ -7,7 +7,7 @@ import { figures } from "./figures.js";
 import { CAP } from "./folded.js";
 import { apart } from "./gaps.js";
 import { ICON, ROW, TEXT, WORDS_TALL, lookOf, raised, standsOff, textStyle, typeSize } from "./look.js";
-import { LIT, NO_FILL, isStill, lit, more } from "./motion.js";
+import { panelKeys, LIT, NO_FILL, isStill, lit, more } from "./motion.js";
 
 // How tall one is, a step over every other button in the row, since these are pressed all day, and the row has the room. With gaps each set
 // lies in a box that floats, where one is as tall as a tab is in the tabs', so all that's filled along the window's top is one line of one height.
@@ -195,9 +195,11 @@ export const navStop = (t, id, el, { label, press, round = navCorner(t) }) =>
     .accessibility_label(label)
     .tab_index(0)
     .focus((s) => s.border_color(t.focus))
-    .on_key_down((e, cx) => {
-      if (e.is_held || (e.key !== "enter" && e.key !== "space")) return;
-      cx.stop_propagation();
-      press(cx);
-      cx.notify();
-    });
+    .map(
+      panelKeys(t, (e, cx) => {
+        if (e.is_held || (e.key !== "enter" && e.key !== "space")) return;
+        cx.stop_propagation();
+        press(cx);
+        cx.notify();
+      }),
+    );

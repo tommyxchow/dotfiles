@@ -14,7 +14,8 @@ import { GONE_MS, Motion, NEXT, drawRow, pop } from "./motion.js";
 import { OPENS_AT } from "./sidebar.js";
 import { EDGE, along, gapTo, placed, sideOf, slideFrom, unzoomed, windowRoom } from "./place.js";
 import { asksFor } from "./stalls.js";
-import { LINE, faceOf, saysOf } from "./tip-face.js";
+import { LINE, faceOf, rich, saysOf } from "./tip-face.js";
+import { HoverCards } from "./hover-card.js";
 
 // How long the pointer rests before the first one, and how long the last one outlasts it: past the time a pointer
 // takes over the gap between two buttons, so a row of them reads as one.
@@ -53,6 +54,8 @@ export class Tips {
     this.at = this.spot = null;
     this.told = false;
     this.over = new Map();
+    this.rich = new Set();
+    this.preview = null;
     this.quiet = new Set();
     this.drawn = new Set();
     this.needs = new Map();
@@ -103,6 +106,7 @@ export class Tips {
   }
   reset() {
     this.picturePress = null;
+    this.preview?.reset();
     this.want = this.on = this.spot = null;
     this.warm = this.up = this.stays = false;
     this.hand.clear();
@@ -112,6 +116,7 @@ export class Tips {
   // For when another page shows, and Herdr never says that the pointer left.
   away() {
     this.over.clear();
+    this.rich.clear();
     this.quiet.clear();
     this.reset();
   }
@@ -127,6 +132,17 @@ export class Tips {
     if (this.on?.startsWith(start) || this.want?.startsWith(start)) this.reset();
   }
 
+  get activePreview() {
+    const card = this.group.shows?.preview;
+    return card?.warm ? card : null;
+  }
+  escape(e, cx) {
+    const active = this.group.shows;
+    if (e.key !== "escape" || !this.activePreview) return false;
+    active.hide(cx);
+    cx.stop_propagation();
+    return true;
+  }
   hide(cx) {
     for (const id of this.over.keys()) this.quiet.add(id);
     const shown = this.on !== null;
@@ -147,8 +163,24 @@ export class Tips {
     this.redraws(cx);
   }
 
+  // A preview can grow from a short hint as its words arrive.
+  prepare() {
+    if (this.preview) return;
+    const cards = (this.preview = HoverCards.forPreview());
+    cards.redraw = (cx) => {
+      if (this.on !== cards.on) return;
+      this.up = cards.up;
+      if (!cards.warm) {
+        this.on = null;
+        this.warm = false;
+      }
+      this.redraws(cx);
+    };
+  }
+
   // Every move says where the control is, so one that moved or scrolled away is noticed too.
-  move(id, { position, bounds }, cx) {
+  move(id, { position, bounds, pressed_button = undefined }, cx, words = null) {
+    if (pressed_button) return;
     this.at = position;
     // Words that are all there have nothing to add, so it's as if it had no tooltip.
     if (bounds && this.needs.has(id) && unzoomed(bounds).width >= this.needs.get(id)) {
@@ -157,6 +189,7 @@ export class Tips {
     }
     const known = this.over.get(id);
     if (known && bounds && known.x === bounds.x && known.y === bounds.y && known.width === bounds.width) return;
+    if (words && rich(words)) this.rich.add(id);
     for (const [other, box] of this.over)
       if (other !== id && box && position && !holds(box, position)) this.gone(other);
     this.over.set(id, bounds ?? { x: 0, y: 0, width: 0, height: 0 });
@@ -164,6 +197,7 @@ export class Tips {
     this.settle(cx);
   }
   gone(id) {
+    this.rich.delete(id);
     this.over.delete(id);
     this.quiet.delete(id);
   }
@@ -189,6 +223,21 @@ export class Tips {
         least = box.width * box.height;
       }
     if (next === this.want) return;
+    const preview = this.preview;
+    if (preview?.warm) {
+      if (next === preview.on) {
+        preview.enter(next, "row", cx);
+        this.want = next;
+        this.turn++;
+        return;
+      }
+      preview.leave(preview.on, "row", cx);
+      if (next === null) {
+        this.want = null;
+        this.turn++;
+        return;
+      }
+    }
     this.want = next;
     const turn = ++this.turn,
       after = (cx, ms, then) =>
@@ -201,10 +250,11 @@ export class Tips {
           this.redraws(cx);
         });
     if (next !== this.on) this.steady.delete(next);
-    const other = next !== null && !this.warm ? this.beside() : null,
+    const wait = this.rich.has(next) || preview?.warm || this.group.shows?.preview?.warm;
+    const other = next !== null && !this.warm && !wait ? this.beside() : null,
       { shows } = this.group;
     // One that takes another's place is there at once, but the pointer may only be passing over it.
-    if ((this.warm || other) && this.looks.has(next)) after(cx, OPEN, (cx) => this.asks(next, cx));
+    if (!wait && (this.warm || other) && this.looks.has(next)) after(cx, OPEN, (cx) => this.asks(next, cx));
     // The pointer is back before another row's took over from this one's, so that one doesn't.
     if (next !== null && shows !== this && shows?.hand.last?.by === this) {
       shows.reset();
@@ -225,7 +275,7 @@ export class Tips {
       this.warm = this.up = true;
       this.rests(cx, next, after);
       this.redraws(cx);
-    } else if (next !== null && this.warm) {
+    } else if (next !== null && this.warm && !wait) {
       const { last } = this.hand;
       if (last?.id === next) {
         this.hand.clear();
@@ -238,10 +288,11 @@ export class Tips {
       this.redraws(cx);
     } else if (next !== null) {
       const show = (cx) => {
-        if ([...this.cards].some((cards) => cards.going() && !cards.onCard)) {
+        if (this.activePreview?.holdsPointer || [...this.cards].some((cards) => cards.going() && !cards.onCard)) {
           later(cx, CLOSE, show);
           return;
         } // The pointer only crosses it, on its way to a card.
+        preview?.reset();
         this.on = next;
         this.warm = true;
         this.group.shows = this;
@@ -255,7 +306,12 @@ export class Tips {
           }
         });
       };
-      later(cx, [...this.cards].map((cards) => cards.clears()).find((ms) => ms !== null) ?? OPEN, show);
+      if (this.warm && !preview?.warm) {
+        this.on = null;
+        this.up = this.warm = false;
+        this.redraws(cx);
+      }
+      later(cx, wait ? OPEN : ([...this.cards].map((cards) => cards.clears()).find((ms) => ms !== null) ?? OPEN), show);
     } else if (this.warm) this.ends(cx, later);
   }
 
@@ -311,7 +367,7 @@ export class Tips {
   // The part that follows the pointer, laid over what the control draws, taking no room and none of its clicks.
   layer(t, id, words, side) {
     this.drawn.add(id);
-    if (side.cut) this.needs.set(id, side.px ?? textEm(words) * side.cut * DRAWN);
+    if (side.cut) this.needs.set(id, side.px ?? textEm(words.title ?? words) * side.cut * DRAWN);
     else this.needs.delete(id);
     if (words.looks) this.looks.set(id, words.looks);
     else this.looks.delete(id);
@@ -336,7 +392,7 @@ export class Tips {
       .on_hover((over, cx) => {
         if (!over) this.leave(id, cx);
       })
-      .on_mouse_move((e, cx) => this.move(id, e, cx))
+      .on_mouse_move((e, cx) => this.move(id, e, cx, says))
       .on_mouse_down("left", (e, cx) => {
         if (lesson && !(e?.click_count > 1)) used(lesson); // A double click is one use.
         hide(e, cx);
@@ -380,7 +436,14 @@ export class Tips {
     { below = false, cut = null, draws = null, adds = 0, aside = false, topRight = null, clear = 0 },
   ) {
     if (words.looks) this.steady.add(id);
-    const face = faceOf(t, words, { draws, adds, aside, least: this.steady.has(id) ? LINE : 0 }),
+    const interactive = this.on === id && (rich(words) || this.preview?.shows(id));
+    const face = faceOf(t, words, {
+        draws,
+        adds,
+        aside,
+        preview: interactive ? `${id}-tip` : null,
+        least: this.steady.has(id) ? LINE : 0,
+      }),
       { wide, tall } = face,
       last = this.on !== id ? this.hand.last : null,
       spot = last?.spot ?? this.spot,
@@ -401,7 +464,10 @@ export class Tips {
       view = windowRoom(),
       // In a window with room on neither side of the list it's over it after all, or Herdr would push it onto what it's about.
       hasRoom = !its || Math.max(view.right - its.x - its.width, its.x - view.left) >= wide + GAP,
-      beside = !topRight && ((aside && hasRoom) || (within < OPENS_AT && !(its && its.x + its.width > within)));
+      beside =
+        !topRight &&
+        (((aside || (interactive && its?.width > WORDS)) && hasRoom) ||
+          (within < OPENS_AT && !(its && its.x + its.width > within)));
     const want = beside ? "right" : below ? "below" : "above";
     // Beside one it's level with its middle.
     const side = !box
@@ -433,6 +499,11 @@ export class Tips {
               .map((el) => (topRight ? el.top(topRight.inset).h(topRight.size) : el.top(-clear).bottom(0)))
               .left(Math.round(x - hit.x))
               .w(0);
+    if (interactive) this.prepare();
+    if (interactive && !this.preview.on) {
+      const list = this.group.list;
+      this.preview.standIn([...this.cards].find((cards) => cards.over.has("card")) ?? (list?.onCard ? list : null));
+    }
     return (
       at
         .anchor(
@@ -458,9 +529,13 @@ export class Tips {
                   topRight.open(e, cx);
                 });
             })
-            .on_mouse_move(({ position }, cx) => {
-              if (this.on === id && (!box || !position || !holds(box, position))) this.hide(cx);
-            })
+            .map((el) =>
+              interactive
+                ? this.preview.preview(id, box, el, this)
+                : el.on_mouse_move(({ position }, cx) => {
+                    if (this.on === id && (!box || !position || !holds(box, position))) this.hide(cx);
+                  }),
+            )
             .map(gapTo(side, GAP))
             .when(!last, this.hand.laid(id))
             .child(

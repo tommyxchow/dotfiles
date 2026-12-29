@@ -63,6 +63,129 @@ async function panelShowing(path, width) {
   return panel;
 }
 
+const pathAt = (i) => `src/reports/this-is-a-long-name-for-the-report-number-${i}.js`;
+const moveOver = (y) => ({
+  local_position: { x: 25, y },
+  position: { x: 25, y },
+  bounds: { x: 0, y: 0, width: 280, height: 900 },
+});
+for (const gesture of ["click", "drag"])
+  test(`a ${gesture} on a clipped file does not open its preview`, async () => {
+    const panel = await panelShowing(pathAt(2), 280),
+      waits = [];
+    panel.open = "src/file-0.js";
+    const context = {
+      ...cx,
+      timer: {
+        ...cx.timer,
+        after(ms, fn) {
+          waits.push(fn);
+        },
+      },
+    };
+    const room = () => find(panel.render(context), "changes-room"),
+      tree = room(),
+      event = moveOver(6 + ROW * 2 + 5);
+    if (gesture === "drag") tree.handlers.on_mouse_move({ ...event, pressed_button: "left" }, context);
+    else {
+      tree.handlers.on_mouse_move(event, context);
+      tree.handlers["on_mouse_down left"]?.(event, context);
+      findAll(tree, (n) => n.handlers?.on_item_click)[0].handlers.on_item_click(pathAt(2), context);
+      assert.equal(panel.open, pathAt(2));
+    }
+    for (let i = 0; i < 4; i++) {
+      for (const fn of waits.splice(0)) fn(context);
+      room();
+    }
+    assert.ok(!find(find(room(), "file-preview")?.tipLayer, `preview-${pathAt(2)}-tip-over`));
+  });
+for (const check of ["single move", "refresh", "list hold", "reorder"])
+  test(`file preview: ${check}`, async () => {
+    const panel = await panelShowing(pathAt(2), 280),
+      waits = [];
+    const context = {
+      ...cx,
+      timer: {
+        ...cx.timer,
+        after(ms, fn) {
+          waits.push(fn);
+        },
+      },
+    };
+    const room = () => find(panel.render(context), "changes-room");
+    const move = () => room().handlers.on_mouse_move(moveOver(6 + ROW * 2 + 5), context);
+    move();
+    room();
+    if (check !== "single move") move();
+    for (let k = 0; k < 3; k++) {
+      for (const run of waits.splice(0)) run(context);
+      room();
+    }
+    const preview = () => find(find(room(), "file-preview")?.tipLayer, `preview-${pathAt(2)}-tip-over`);
+    const card = preview();
+    assert.ok(card, "stopping on a file opens its path");
+    card.handlers.on_hover(true, context);
+    room().handlers.on_hover(false, context);
+    card.handlers["on_mouse_down left"]({}, context);
+    if (check === "list hold") {
+      find(room(), "changes-rows").handlers.on_hover(false, context);
+      assert.ok(panel.still.waits(true));
+    }
+    panel.files = panel.files.map((f) => ({ ...f }));
+    assert.ok(preview(), "reading the same files again keeps the selection");
+    if (check === "reorder") {
+      const now = Date.now();
+      panel.still.waits(true, now);
+      assert.equal(panel.still.waits(true, now + 5100), false);
+      panel.files.unshift({ path: "src/a-new.js", status: "A", add: 1, del: 0 });
+      assert.ok(preview(), "an insertion above keeps the selected path");
+      assert.equal(style(find(room(), "file-preview"), "top"), 6 + 3 * ROW);
+      panel.files.splice(0, 2);
+      assert.ok(preview(), "removing earlier rows keeps the selected path");
+      panel.files = panel.files.filter((f) => f.path !== pathAt(2));
+      assert.ok(!preview());
+    }
+  });
+test("dragging back across a previously drawn path cannot reopen its preview", async () => {
+  const panel = await panelShowing(pathAt(2), 280),
+    waits = [];
+  const context = {
+    ...cx,
+    timer: {
+      ...cx.timer,
+      after(ms, fn) {
+        waits.push(fn);
+      },
+    },
+  };
+  const room = () => find(panel.render(context), "changes-room"),
+    event = moveOver(6 + ROW * 2 + 5);
+  room().handlers.on_mouse_move(event, context);
+  const drawn = room(),
+    layer = find(drawn, "file-preview").tipLayer;
+  drawn.handlers["on_mouse_down left"](event, context);
+  drawn.handlers.on_hover(false, context);
+  layer.handlers.on_mouse_move({ ...event, pressed_button: "left" }, context);
+  for (let k = 0; k < 3; k++) for (const fn of waits.splice(0)) fn(context);
+  assert.ok(!find(find(room(), "file-preview")?.tipLayer, `preview-${pathAt(2)}-tip-over`));
+});
+test("crossing twenty clipped file names asks for no draws", async () => {
+  const panel = await panelShowing(pathAt(2), 280);
+  panel.files = Array.from({ length: 20 }, (_, i) => ({ path: pathAt(i), status: "M", add: 1, del: 0 }));
+  let draws = 0;
+  const context = {
+    ...cx,
+    notify() {
+      draws++;
+    },
+  };
+  panel.render(context);
+  draws = 0;
+  for (let y = 7; y < 7 + ROW * 20; y += 4)
+    find(panel.render(context), "changes-room").handlers.on_mouse_move?.(moveOver(y), context);
+  assert.equal(draws, 0);
+});
+
 test("the header's menu opens the file in Files and finds in its diff, as the buttons it stands in for do", async () => {
   const panel = await panelShowing("src/a.js", 280);
 

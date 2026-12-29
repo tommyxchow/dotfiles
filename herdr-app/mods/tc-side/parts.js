@@ -24,7 +24,7 @@ import {
 import { windowRoom } from "./shared/place.js";
 import { textPx } from "./shared/lines.js";
 import { nameRed, nameWeight, rowWeight } from "./shared/names.js";
-import { LIT, NO_FILL, foldArrow, lights, shy } from "./shared/motion.js";
+import { panelKeys, LIT, NO_FILL, foldArrow, lights, shy } from "./shared/motion.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { spoken } from "./shared/titles.js";
 import { SHELLS_ONLY } from "./shared/waiting.js";
@@ -193,11 +193,13 @@ export function headMark(t, id, open, { icon, color = null, words = t.muted, fol
           .border_color(t.focus)
           .bg(t.raised),
       )
-      .on_key_down((e, cx) => {
-        if (e.is_held || (e.key !== "enter" && e.key !== "space")) return;
-        cx.stop_propagation();
-        press(cx);
-      })
+      .map(
+        panelKeys(t, (e, cx) => {
+          if (e.is_held || (e.key !== "enter" && e.key !== "space")) return;
+          cx.stop_propagation();
+          press(cx);
+        }),
+      )
       .child(glyph(open ? CHEVRONS.open : CHEVRONS.closed).text_color(t.foreground));
   return [
     layer("icon", !arrowUp, color ?? words)

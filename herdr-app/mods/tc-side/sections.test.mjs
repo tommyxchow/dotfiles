@@ -7679,6 +7679,10 @@ test("with nothing to answer and an agent stopped on you, Inbox says which, besi
     "InboxNav menu: Push it to main?",
     "and what it wants, once it has said",
   );
+  assert.equal(asks.sections.inbox.forHome().items[0].command, undefined);
+  const command = 'node reports.mjs "a  b"';
+  const approval = await at({ ...agent("t9", "nav-menu"), report: { msg: `approve Bash: ${command}` } });
+  assert.equal(approval.sections.inbox.forHome().items[0].command, command);
 
   // More than one have a row each, as everything else in Inbox does.
   const two = await at(
@@ -8024,6 +8028,87 @@ async function boxed(pressed, state = {}) {
   return { ...page, inbox, at, had };
 }
 
+for (const pressed of [false, true])
+  test(`folded Inbox keeps its preview while ${pressed ? "Escape is pressed on its trigger" : "moving onto it from a hover"}`, async () => {
+    const { at, cx, draw, had, inbox, tick } = await boxed(pressed);
+    had.focused = true;
+    const waits = [];
+    let now = 0;
+    const context = {
+      ...cx,
+      timer: {
+        ...cx.timer,
+        after(ms, fn) {
+          waits.push({ at: now + ms, fn });
+          return { cancel() {} };
+        },
+      },
+    };
+    const pass = (ms) => {
+      const until = now + ms;
+      while (waits.length) {
+        waits.sort((a, b) => a.at - b.at);
+        if (waits[0].at > until) break;
+        const event = waits.shift();
+        now = event.at;
+        event.fn(context);
+        draw();
+      }
+      now = until;
+    };
+    at("answer-card-inside").handlers.on_hover(true, context);
+    if (!pressed) at("row-answer-peek").handlers.on_hover(false, context);
+    const button = () => at("recommend-all")?.tipLayer;
+    button().handlers.on_mouse_move(
+      { position: { x: 10, y: 10 }, bounds: { x: 0, y: 0, width: 80, height: 20 } },
+      context,
+    );
+    pass(700);
+    const preview = () => find(button(), "recommend-all-tip-over");
+    assert.ok(preview());
+    if (pressed) {
+      at("answer-card").handlers.on_open_change(false, context);
+      pass(50);
+      assert.ok(inbox.card.open);
+      assert.ok(!preview());
+    } else {
+      preview().handlers.on_hover(true, context);
+      button().handlers.on_hover(false, context);
+      at("answer-card-inside").handlers.on_hover(false, context);
+      preview().handlers["on_mouse_down left"]({}, context);
+      pass(1000);
+      tick();
+      assert.ok(at("answer-card-inside"));
+      assert.ok(preview());
+    }
+  });
+test("pressing a preview directly over folded Inbox keeps it open and returns focus", async () => {
+  const { cx, tick, inbox, at, had, side } = await boxed(true);
+  had.focused = true;
+  tick();
+  const tips = side.motion.tips;
+  const { div } = await import("gpui-kit");
+  tips.prepare();
+  tips.group.shows = tips;
+  const face = tips.preview.preview("recommend-all", null, div(), tips);
+  face.handlers.on_hover(true, cx);
+  const waits = [],
+    context = { ...cx, timer: { after: (_ms, fn) => waits.push(fn) } };
+  at("answer-card").handlers.on_open_change(false, context);
+  face.handlers["on_mouse_down left"]({}, cx);
+  waits.shift()(cx);
+  face.handlers["on_mouse_up left"]({}, cx);
+  assert.ok(tips.activePreview);
+  assert.ok(inbox.card.open);
+  had.focused = false;
+  had.times = 0;
+  tick();
+  assert.equal(had.times, 1);
+  at("answer-card").handlers.on_open_change(false, context);
+  waits.shift()(cx);
+  assert.equal(tips.activePreview, null, "Escape after the press dismisses only the preview");
+  assert.ok(inbox.card.open);
+});
 test("the open Inbox gets the keyboard back once after a press in a row's card, and closes once something else has it", async () => {
   const { cx, tick, inbox, at, had } = await boxed(true),
     id = `needs-${needs[1].path}`;

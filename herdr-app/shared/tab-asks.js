@@ -8,7 +8,7 @@ import { CARD_SIDE, CardParts, HoverCards, tooLong } from "./hover-card.js";
 import { askLine, asksColumn } from "./inbox-cards.js";
 import { TEXT, cardWidth, lookOf, textStyle } from "./look.js";
 import { menuKeys } from "./menu.js";
-import { NEXT, NO_FILL, lit } from "./motion.js";
+import { panelKeys, NEXT, NO_FILL, lit } from "./motion.js";
 import { pastes } from "./paste.js";
 import { pretty } from "./pretty.js";
 
@@ -43,7 +43,7 @@ export class TabAsks {
     const card = this.cards.card(id, t, trigger, list && (() => this.drawn(t, list, all, wide)), {
       width: wide,
       below: true,
-      keys: key && ((el) => el.track_focus(this.handle).on_key_down(key)),
+      keys: key && ((el) => el.track_focus(this.handle).map(panelKeys(t, key))),
       // A press on the tab itself is its own to answer.
       outside: (cx) => {
         if (!this.cards.onRow(id)) this.close(cx);

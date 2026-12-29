@@ -14,7 +14,7 @@ import { solidButton } from "./buttons.js";
 import { chatAt, deliver, hasArrived, outlives } from "./deliver.js";
 import { duration, momentTip } from "./format.js";
 import { homeData, WORK } from "./home-data.js";
-import { lightsWords } from "./motion.js";
+import { panelKeys, lightsWords } from "./motion.js";
 import { pretty } from "./pretty.js";
 import { tipOn } from "./tip.js";
 import { awayState, isAway } from "./tell-outside.js";
@@ -402,11 +402,13 @@ export function leaveControl(t, id, can, trigger, owner) {
     .role("button")
     .tab_index(0)
     .focus((s) => s.bg(t.selected))
-    .on_key_down((e, cx) => {
-      if (e.is_held || !(e.key === "enter" || e.key === "space" || (open && e.key === "escape"))) return;
-      cx.stop_propagation();
-      change(!open, cx);
-    })
+    .map(
+      panelKeys(t, (e, cx) => {
+        if (e.is_held || !(e.key === "enter" || e.key === "space" || (open && e.key === "escape"))) return;
+        cx.stop_propagation();
+        change(!open, cx);
+      }),
+    )
     .accessibility_label(`${can.lead} ${can.rest} ${action}`);
   const menu = Popover.new(`${id}-menu`).open(open).on_open_change(change).trigger(press);
   if (open) {
@@ -459,11 +461,13 @@ export function leaveCard(t, id, away, request, send) {
           .role("button")
           .tab_index(0)
           .focus((s) => s.border_1().border_color(t.foreground))
-          .on_key_down((e, cx) => {
-            if (e.is_held || (e.key !== "enter" && e.key !== "space")) return;
-            cx.stop_propagation();
-            send(cx);
-          }),
+          .map(
+            panelKeys(t, (e, cx) => {
+              if (e.is_held || (e.key !== "enter" && e.key !== "space")) return;
+              cx.stop_propagation();
+              send(cx);
+            }),
+          ),
       ),
     );
 }

@@ -438,6 +438,7 @@ import { tipOn, tipRoom } from "./shared/tip.js";
 import { CardParts, HoverCards, tooLong, within } from "./shared/hover-card.js";
 import { Resting } from "./shared/held-list.js";
 import {
+  panelKeys,
   ARRIVES,
   GOES_MS,
   NO_FILL,
@@ -10545,7 +10546,7 @@ export default class Docs extends View {
         .h(0)
         .track_focus(this.handle)
         .on_mouse_down_out((_e, cx) => this.finishEscape(cx, () => shutPicture(false)))
-        .on_key_down((e, cx) => this.pictureKey(e, cx))
+        .map(panelKeys(t, (e, cx) => this.pictureKey(e, cx)))
         .on_key_up((e, cx) => this.keyUp(e, cx));
     const view = this.zoomed,
       room = { width: this.width, height: this.height },
@@ -10581,7 +10582,7 @@ export default class Docs extends View {
           .on_action(UNINK, (_e, cx) => this.unInk(cx))
           .on_action(STEPS.left, (_e, cx) => this.arrowOver("left", cx))
           .on_action(STEPS.right, (_e, cx) => this.arrowOver("right", cx))
-          .on_key_down((e, cx) => this.pictureKey(e, cx))
+          .map(panelKeys(t, (e, cx) => this.pictureKey(e, cx)))
           .on_key_up((e, cx) => this.keyUp(e, cx))
           // A press that got as far as Herdr would drag all of it.
           .on_mouse_down("left", (e, cx) => {
@@ -11629,10 +11630,12 @@ export default class Docs extends View {
         .bg(t.background)
         .track_focus(this.handle)
         .map(copiesExactly(() => (this.picked ? this.copied() : chosenWords()))) // On a page that is no doc, like Activity.
-        .on_key_down((e, cx) => {
-          this.todayPage.someone();
-          this.key(e, cx);
-        })
+        .map(
+          panelKeys(t, (e, cx) => {
+            this.todayPage.someone();
+            this.key(e, cx);
+          }),
+        )
         .on_key_up((e, cx) => this.keyUp(e, cx))
         .on_action(SENDS, (_e, cx) => this.sendByKey(cx))
         .on_action(UNINK, (_e, cx) => this.unInk(cx))

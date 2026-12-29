@@ -379,9 +379,18 @@ function card(
     // Only for what the line cuts, since the rest is there to read.
     isCut =
       tip || !ends || (end && label + textPx(end, TEXT) + (who && hasIcon ? iconPx(item.app) : 0) > endPx - ENDS_GAP),
-    closedTip = isCut && { title: asks, under: failed || (best && `${tag} ${best}`) || who || null };
+    closedTip = isCut && {
+      title: asks,
+      copy: item.command,
+      under: failed || (best && `${tag} ${best}`) || who || null,
+    };
   // Only the question, clear of the picture and the actions in the open card.
-  const question = open && tip ? lines.map((line, i) => line.map(tipOn(t, `${name}-ask-${i}`, tip))) : lines;
+  const question =
+    open && tip
+      ? lines.map((line, i) =>
+          line.map(tipOn(t, `${name}-ask-${i}`, item.command ? { title: asks, copy: item.command } : tip)),
+        )
+      : lines;
   const first = h_flex()
     .h(ASK_LINE)
     .items_center()

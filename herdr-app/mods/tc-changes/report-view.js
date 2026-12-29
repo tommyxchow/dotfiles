@@ -859,7 +859,7 @@ export class Report {
       .text_size(TEXT)
       .line_height(WORDS_TALL)
       .map(lights(t, id))
-      .map(tipOn(t, id, file.path, { cut: TEXT }))
+      .map(tipOn(t, id, { title: file.path, copy: file.path }, { cut: TEXT }))
       .on_click((_e, cx) => this.reader.openFromReport(file.path, cx))
       .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().child(file.path))
       .child(this.reader.counts(file, t));

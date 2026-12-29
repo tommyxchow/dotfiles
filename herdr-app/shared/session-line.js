@@ -171,7 +171,13 @@ export function whoAre(names = []) {
 }
 // What `tipOn` takes for a tooltip that names a session.
 export const tipNaming = (t, who) => ({
-  draws: (line) => named(t, line, who),
+  draws: (line, read = null) =>
+    read
+      ? [
+          ...pieces(line, who).flatMap(({ app }) => (hasMark(app) ? [icon(t, app)] : [])),
+          div().min_w(0).child(read(line)),
+        ]
+      : named(t, line, who),
   adds: (words) => iconsPx(words, who),
 });
 const iconsPx = (words, who) => pieces(words, who).reduce((sum, { app }) => sum + (app ? iconPx(app) : 0), 0);

@@ -13,6 +13,7 @@
 // `answering` keeps the answers: the sidebar's own (tc-side/answering.js), or Docs' go-between, which hands them to that
 // (tc-docs/home-words.js). What's typed along with a request's buttons is kept by shared/request-words.js.
 
+import { panelKeys } from "./motion.js";
 import { div, svg } from "gpui-kit";
 import { Textarea, TextareaState, h_flex } from "gpui-base";
 import { caretInSight, setWords } from "./caret-in-sight.js";
@@ -514,14 +515,16 @@ export function wordsBox(
           cx?.stop_propagation?.(); // On a card, a press on the rest of it goes somewhere.
           own.input.focus();
         })
-        .on_key_down((e, cx) => {
-          if (e.key !== "escape") return;
-          cx.stop_propagation();
-          if (escapes) return escapes(cx);
-          own.leave();
-          own.keep();
-          redraw(cx);
-        }),
+        .map(
+          panelKeys(t, (e, cx) => {
+            if (e.key !== "escape") return;
+            cx.stop_propagation();
+            if (escapes) return escapes(cx);
+            own.leave();
+            own.keep();
+            redraw(cx);
+          }),
+        ),
     )
     .when(on, (el) => el.child(focusRing(t, corner, 1)))
     .child(pencil(t, mark, line, on))

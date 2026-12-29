@@ -7,7 +7,7 @@ import { AXIS, Pointed, seriesPlot } from "./shared/charts.js";
 import { figures, figureWidth } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { ROW, TEXT, chartSize, mix, textStyle } from "./shared/look.js";
-import { NO_FILL } from "./shared/motion.js";
+import { panelKeys, NO_FILL } from "./shared/motion.js";
 import { thousands } from "./shared/format.js";
 import { tipOn } from "./shared/tip.js";
 
@@ -109,7 +109,12 @@ export function docChart(t, id, chart, room, table = false, pick = (_next, _cx) 
         .mr(-2)
         .rounded(5)
         .focus((s) => s.border_color(t.focus))
-        .on_key_down(keyPress((cx) => change(!table, cx)))
+        .map(
+          panelKeys(
+            t,
+            keyPress((cx) => change(!table, cx)),
+          ),
+        )
         .child(
           switcher(`chart-as-${id}`, choices, table ? "table" : "chart", t, (mode, cx) => change(mode === "table", cx)),
         ),
@@ -146,7 +151,7 @@ export function docChart(t, id, chart, room, table = false, pick = (_next, _cx) 
             cx.notify();
           })
           .on_click((_e, cx) => toggle(cx))
-          .on_key_down(keyPress(toggle))
+          .map(panelKeys(t, keyPress(toggle)))
           .child(
             div()
               .size(9)
@@ -274,7 +279,7 @@ function pageButtons(t, id, chart, range, resize) {
           .border_1()
           .border_color(NO_FILL)
           .focus((s) => s.border_color(t.focus))
-          .on_key_down(keyPress(turn)),
+          .map(panelKeys(t, keyPress(turn))),
     );
   };
   return h_flex()

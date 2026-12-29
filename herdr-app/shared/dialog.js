@@ -6,7 +6,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, props } from "herdr";
 import { LINE_TALL, TEXT, lookOf, typeSize, textStyle } from "./look.js";
-import { pop } from "./motion.js";
+import { panelKeys, pop } from "./motion.js";
 import { pastes } from "./paste.js";
 import { SHADE, shaded } from "./open-menu.js";
 import { windowRoom } from "./place.js";
@@ -90,14 +90,16 @@ export function dialog(t, { title, shown, handle, keys, pressed = null, body = [
           .when(Boolean(pressed), (el) =>
             el.on_mouse_up("left", (_e, cx) => pressed(cx)).on_mouse_up("right", (_e, cx) => pressed(cx)),
           )
-          .on_key_down((e, cx) => {
-            // A dictation is for the chat, and answers nothing here. In a box to type in, that one takes it first.
-            if (pastes(e, cx)) return shut();
-            if (e.key === "escape") shut();
-            else if (!keys(e, cx)) return;
-            cx.stop_propagation();
-            cx.notify();
-          })
+          .map(
+            panelKeys(t, (e, cx) => {
+              // A dictation is for the chat, and answers nothing here. In a box to type in, that one takes it first.
+              if (pastes(e, cx)) return shut();
+              if (e.key === "escape") shut();
+              else if (!keys(e, cx)) return;
+              cx.stop_propagation();
+              cx.notify();
+            }),
+          )
           .child(div().text_size(typeSize.summary).line_height("21px").map(textStyle.title).child(pretty(title)))
           .children(body)
           .child(h_flex().mt(PAD).gap(12).justify_end().children(buttons)),

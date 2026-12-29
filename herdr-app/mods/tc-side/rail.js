@@ -197,6 +197,6 @@ export class Rail {
           )
       );
     };
-    return cards.list(id, cell, "top_left", card, { beside: RAIL_W });
+    return cards.list(id, cell, "top_left", card, { beside: RAIL_W, motion: t.motion });
   }
 }
