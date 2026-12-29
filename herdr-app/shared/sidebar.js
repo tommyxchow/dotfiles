@@ -44,7 +44,13 @@ export function lightsRoom(root = layout()) {
 }
 // With gaps the open sidebar is a panel in the window's frame (frame.js), and this is how wide what's in it is.
 export const floats = (narrow) => apart() && !narrow;
-export const insideOf = (width, narrow = !expanded(width)) => width - (floats(narrow) ? 2 * FRAME : 0);
+// It ends on a whole pixel of the zoomed window. Herdr rounds a filled box out to one and cuts a drawn picture at the fraction, so ending on a
+// fraction, the hills were a pixel narrower than the ground under the rings (Tommy, 12/28).
+export function insideOf(width, narrow = !expanded(width)) {
+  if (!floats(narrow)) return width;
+  const zoom = settings().zoom ?? 1;
+  return Math.floor((width - FRAME) * zoom + 0.001) / zoom - FRAME;
+}
 // Where its top row starts in it, so that Home's button is on the line the rows' under it start at, or after macOS's own buttons. With gaps
 // it's a box over the panel (tc-side/top.js), which starts where that does, or as far after those buttons as two boxes are apart.
 export const rowStart = () => {

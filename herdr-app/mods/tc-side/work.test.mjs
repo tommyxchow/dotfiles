@@ -2396,6 +2396,31 @@ test("the small town stands at the sidebar's bottom however long the list is, wi
   assert.equal(style(find(side.render(cx), "town-strip-all"), "h"), 168);
 });
 
+// Herdr rounds a filled box out to whole pixels and cuts a drawn picture at the fraction, so where the panel ended on one the land was a pixel
+// narrower than the ground under the rings (Tommy, 12/28).
+test("the hills, the ground under the rings and their panel end on one whole pixel, at any zoom and width", async (t) => {
+  atOne(t);
+  const { groundUnder } = await loadMod("tc-side/town-strip.js"),
+    { FRAME, insideOf, sidePanel } = await loadMod("../shared/frame.js"),
+    { div } = await import("gpui-kit");
+  for (const pane_gaps of [true, false])
+    for (const zoom of [1, 1.1, 1.25, 1.5, 2])
+      for (const width of [355, 445.2, 462, 463]) {
+        const one = await sidebar({ ...town(), width, settings: { zoom }, layoutOptions: { pane_gaps } }),
+          land = find(one.side.render(one.cx), "town-strip-all"),
+          wide = insideOf(width),
+          says = `${width} wide, zoom ${zoom}, gaps ${pane_gaps}`;
+        assert.equal(style(land, "w"), wide, says);
+        assert.equal(style(groundUnder("#000", "#000", { wide, high: 42, free: pane_gaps })[0], "w"), wide);
+        if (!pane_gaps) continue;
+        const end = (FRAME + wide) * zoom;
+        assert.ok(Math.abs(end - Math.round(end)) < 1e-6, `${says}: ends at ${end}`);
+        assert.ok(wide <= width - 2 * FRAME && wide > width - 2 * FRAME - 1 / zoom, says);
+        const panel = sidePanel(theme(), { y: 0, width, narrow: false }, div());
+        assert.equal(style(findAll(panel, (el) => style(el, "left") === FRAME)[0], "w"), wide, `${says}: the panel`);
+      }
+});
+
 test("a session Herdr says has an error, or is in no state we know, stands in the small town like any other", async (t) => {
   atOne(t);
   for (const status of ["error", "unknown"]) {

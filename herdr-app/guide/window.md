@@ -20,7 +20,7 @@ The light behind the window, the raised sidebar, Pane gaps, panes as cards and t
 ## The frame
 
 - **With Pane gaps on, the sidebar is one raised panel in the window's frame** (`shared/frame.js`). It's four blocks of two mods, so each wraps what it draws in `sidePanel`, which draws its slice of
-  the light, the panel over it and the line around that. `insideOf` in `shared/sidebar.js` says how wide what's in it is. It starts level with the panes. Over it the page buttons and the two tools float in boxes of
+  the light, the panel over it and the line around that. `insideOf` in `shared/sidebar.js` says how wide what's in it is: up to a whole pixel at any zoom, since a drawn picture is cut at a fraction that a filled box is rounded out over. It starts level with the panes. Over it the page buttons and the two tools float in boxes of
   their own (`floating` in `tc-side/top.js`), in one row with the tabs', and `shared/nav-button.js` has the box, how far in from it a button lies and its corner. The panel is `t.chrome` and the frame `t.canvas`; the panel lets some of the light
   through at its top and none from 330px down. Nothing in the sidebar may paint the plain background over that, or it has a dark band (Tommy, 12/24): a list says with `lit` how far down the light
   is behind it, and its end fades only past that (`shared/scroll-bar.js`). Small gray words up there take `onLight`.

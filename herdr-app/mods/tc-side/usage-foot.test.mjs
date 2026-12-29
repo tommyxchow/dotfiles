@@ -215,6 +215,43 @@ test("folded in a short window there's one, for what's furthest over where somet
     await inWindow(658, async () => assert.equal((await folded({ busy: 23, memory: 71 })).length, 3));
   }));
 
+test("the one ring a short window has room for opens both parts, whichever it is", () =>
+  inWindow(657, async () => {
+    for (const machine of [
+      { busy: 23, memory: 71 },
+      { busy: 83, memory: 97 },
+    ]) {
+      const { card } = await foot({ width: 48, machine }),
+        says = text(await card());
+      for (const part of ["Claude limits", "This computer", "CPU", "RAM"]) assert.ok(says.includes(part), part);
+    }
+    // With no limits known there's the computer alone.
+    const { card } = await foot({ width: 48, sessions: [session("t1", {})] }),
+      says = text(await card());
+    assert.ok(says.includes("This computer") && !/limits|budget/.test(says));
+    await inWindow(658, async () => {
+      const { card } = await foot({ width: 48 });
+      assert.ok(!text(await card()).includes("Claude limits"), "with room for all, each has its own");
+      assert.ok(!text(await card("limit")).includes("This computer"));
+    });
+  }));
+
+test("the rings alone are taken to be as wide as they're drawn, so a computer's name isn't cut for them", async () => {
+  const { RING } = await loadMod("tc-side/meters.js"),
+    { side, at } = await foot({ width: 240 }),
+    px = (el, name) => style(el, name) ?? 0,
+    drawn = [at("ring-limit"), at("ring-computer")].reduce(
+      (sum, control) => {
+        const rings = findAll(control, (el) => /^meter-/.test(el.elementId ?? ""));
+        return (
+          sum + px(control, "pl") + px(control, "pr") + px(control, "gap") * (rings.length - 1) + rings.length * RING
+        );
+      },
+      px(at("usage"), "gap"),
+    );
+  assert.equal(side.usage.fit({ names: 0, numbers: 0 }), drawn);
+});
+
 // Another computer beside this one, so its button has a name to tell them apart by.
 const TWO = {
   machines: [

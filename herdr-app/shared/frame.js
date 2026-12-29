@@ -32,7 +32,7 @@ export function sidePanel(t, { y, width, narrow }, el) {
     edge = free ? FRAME : 0,
     over = free ? panesAt() : 0, // Level with the panes beside it. Over it are the page buttons, in the frame as the tabs are (tc-side/top.js).
     high = windowTall() - over - edge,
-    wide = width - 2 * edge,
+    wide = insideOf(width, narrow),
     whole = free ? box(0, 0, wide, high, ROUND) : box(0, 0, wide, high, 0),
     // In dark it ends inside its line, which is see-through, so that's as red as the light is right there. In light the line needs the panel under it:
     // over the frame a dark one is darker than both sides, and a white one is lost at rest.

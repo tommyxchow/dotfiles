@@ -402,7 +402,7 @@ export class Usage {
   }
 
   // `narrow` is the folded sidebar, where they're one under the other, each with its number. In a
-  // short window there's a cell for one: the one furthest over where it runs high, else the first.
+  // short window there's a cell for one: the one furthest over where it runs high, else the first. Its card then has both parts.
   draw(t, { narrow }) {
     const now = Date.now(),
       plain = plainOf(t), // For the cards, where these stand right on the hills' ground.
@@ -467,11 +467,20 @@ export class Usage {
           : { amid: { left: BESIDE_EDGE, right: sidebarWidth() - BESIDE_EDGE }, past: ABOVE }),
       });
     };
-    const seen = narrow && !fits ? [most ?? all[0]] : all,
-      controls = [
-        [PLAN, seen.filter(({ id }) => id === LIMIT.id), () => this.plan(plain, limits, now)],
-        [COMPUTER, seen.filter(({ id }) => id !== LIMIT.id), () => this.card(plain, now)],
-      ].filter(([, ones]) => ones.length);
+    const plan = () => this.plan(plain, limits, now),
+      computer = () => this.card(plain, now),
+      both = () =>
+        v_flex()
+          .gap(20)
+          .children([limits.length && plan(), computer()].filter(Boolean)),
+      controls = (
+        narrow && !fits
+          ? [[COMPUTER, [most ?? all[0]], both]]
+          : [
+              [PLAN, all.filter(({ id }) => id === LIMIT.id), plan],
+              [COMPUTER, all.filter(({ id }) => id !== LIMIT.id), computer],
+            ]
+      ).filter(([, ones]) => ones.length);
     return (
       narrow
         ? v_flex().w(RAIL_W).gap(BETWEEN)
@@ -936,7 +945,7 @@ const wide = (all, shows) =>
   all.length * RING +
   (shows
     ? all.reduce((sum, one) => sum + besideWide(one, shows), 0) + (all.length - 1) * APART_BY + PAD + END
-    : (all.length - 1) * GAP + 2 * PAD);
+    : 2 * PAD * all.length); // Two of them are 2 * PAD apart, in one highlight or in two.
 
 const APART = 20,
   HALF = (CARD_ROOM - APART) / 2;

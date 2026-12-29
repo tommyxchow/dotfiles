@@ -3138,7 +3138,7 @@ const LIGHT = {
             .relative()
             .w(360)
             .h(220)
-            .rounded(8)
+            .rounded(ROUND)
             .bg(t.background)
             .child(
               landing(t, {

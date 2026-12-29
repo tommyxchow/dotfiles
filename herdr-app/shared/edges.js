@@ -242,10 +242,11 @@ const STILL = 386;
 // narrower than STILL. A side panel counts for what it starts with, or
 // one dragged wide would have the same double click give another width.
 export function sidebarStart(wide, panel) {
-  const { font_size = 14, terminal_cell_width = 1 } = settings(),
+  const { font_size = 14, terminal_cell_width = 1, zoom = 1 } = settings(),
+    whole = zoom % 1 ? 1 / zoom : 0, // The most its panel gives up to end on a whole pixel (`insideOf`).
     beside =
       wide - Math.min(panel, DEFAULT_PANEL_WIDTH) - COLUMNS * COLUMN_EM * font_size * terminal_cell_width - AROUND,
-    names = Math.ceil(namesRoom() + rowStart() + (apart() ? 2 * FRAME : 0)); // macOS's buttons don't grow with the zoom, so theirs is a fraction.
+    names = Math.ceil(namesRoom() + rowStart() + (apart() ? 2 * FRAME + whole : 0)); // macOS's buttons don't grow with the zoom, so theirs is a fraction.
   return Math.floor(Math.max(OPENS_AT, Math.min(DEFAULT_SIDEBAR_WIDTH, Math.max(beside, Math.min(names, wide / 2)))));
 }
 
