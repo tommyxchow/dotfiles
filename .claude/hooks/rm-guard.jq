@@ -105,10 +105,10 @@ def one_chain:
   all(.[]; .cmd and (.end | IN("&&", "")))
   and (.[0].cmd | length == 2 and .[0] == "cd" and (.[1] | test("^[\"']?([A-Za-z]:/|/(?![A-Za-z]/))[^$`]*$")));
 
-# Match the program word, including a quoted Windows path. Help and version
-# requests do not delete anything. After -- they are filenames.
+# Git Bash resolves RM to rm. Match only the program word, including quoted
+# paths. Help and version requests do nothing. After -- they are filenames.
 def deletion_exe:
-  (.[0] // "" | test("^(?<q>['\"]?)(.*[/\\\\])?rm(dir)?\\.exe\\k<q>\\z"; "i"))
+  (.[0] // "" | test("^(?<q>['\"]?)(.*[/\\\\])?rm(dir)?(\\.exe)?\\k<q>\\z"; "i"))
   and ((first(.[1:][] | unquote | select(IN("--", "--help", "--version"))) // "--") == "--");
 
 # The targets it asks about in a script, and in a shell's -c script. $outer names the
@@ -118,7 +118,7 @@ def asked($outer; $executables):
   # A -c argument, even on a non-shell, can gain one through unquote.
   # Heredoc markers are excluded below. Check each script after joining
   # lines and stripping heredocs, and only after unreadable and between.
-  ($executables and test("rm(dir)?\\.exe"; "i")) as $has_exe
+  ($executables and test("rm"; "i")) as $has_exe
   | select($has_exe or contains("rm") or test("-[A-Za-z]*c"))
   | . as $text
   | items(true) as $all
@@ -193,7 +193,11 @@ def unreadable:
 
 def between:
   "(^|[\\s/;&|(])(ba|z|da|k)?sh(\\.exe)?\\s+(-\\S+\\s+)*-[A-Za-z]*c\\s+" as $script
-  | test($script + "[\"'][\\s\\S]*[;&|(\n]\\s*rm(dir)?\\s[\\s\\S]*" + $script + "\"(([^\"\\\\]|\\\\.)*[;&|(\n])?\\s*(\\\\\")?\\\\\\$");
+  | ($script + "[\"'][\\s\\S]*[;&|(\n]\\s*") as $before
+  | ("\\s[\\s\\S]*" + $script + "\"(([^\"\\\\]|\\\\.)*[;&|(\n])?\\s*(\\\\\")?\\\\\\$") as $after
+  # Keep the old text check. For new spellings, rule out an example in a message.
+  | test($before + "(?i:rm(dir)?(\\.exe)?)" + $after)
+    and (test($before + "rm(dir)?" + $after) or any(items[].cmd // empty | unwrap(infinite).w; deletion_exe));
 
 # The script takes an answer without the line `end` as cut off.
 (select(.tool_name == "Bash")

@@ -23,7 +23,10 @@ if [ -z "${GUARD_CHECKED:-}" ]; then
   input=$(cat) && [[ $input == *'}' ]] || exit 1
   case "$input" in
     *rm*[\$\*]* | *rm*..* | *rm*sh* | *sh*rm* | *'$${'* | *'$$('*) ;;
-    *[rR][mM]*.[eE][xX][eE]*) mode=exe ;;
+    *[rR][mM]*)
+      exe='(^|\\n|\\t|[^A-Za-z0-9_.-])[rR][mM]([dD][iI][rR])?([.][eE][xX][eE])?([^A-Za-z0-9_.|;&-]|$)'
+      [[ $input =~ $exe ]] || checked
+      mode=exe ;;
     *) checked ;;
   esac
   exec <<<"$input" || exit 1

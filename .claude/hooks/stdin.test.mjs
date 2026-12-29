@@ -341,6 +341,14 @@ test("settings: a delete Claude Code would ask about is blocked, at the start of
 });
 
 for (const [command, plain] of [
+  ["RM *", "rm *"],
+  ['Rm -f "$D"/*', 'rm -f "$D"/*'],
+  ["rM C:/work/../file", "rm C:/work/../file"],
+  ["RMDIR $D/", "rmdir $D/"],
+  ["command /bin/rmDir *", "rmdir *"],
+  ["bash -c '\"Rm\" *'", "rm *"],
+  ["f(){ bash x; grep -c y; Rm file; }", "f(){ bash x; grep -c y; rm file; }"],
+  ['bash -c "ls"; RM file; bash -c "\\$BIN/run"', 'bash -c "ls"; rm file; bash -c "\\$BIN/run"'],
   ["rm.exe *", "rm *"],
   ["RM.EXE\t*", "rm *"],
   ["C:/tools/rm.exe *", "rm *"],
@@ -362,6 +370,27 @@ for (const [command, plain] of [
     }
   });
 }
+
+test("both hooks: uppercase names in arguments, messages and variables are text", () => {
+  for (const command of [
+    "grep -c 'RM *' file",
+    "echo 'Rm \"$D\"/*'",
+    `echo 'bash -c "ls"; RM file; bash -c "\\$BIN/run"'`,
+    'git commit -m "describe RMDIR *"',
+    'RM="example"; echo "$RM" *',
+    "RMDIR_TARGET=old; echo $RMDIR_TARGET/*",
+    "git RM *",
+    "TERM *",
+    "RM --version",
+    "Rm --help *",
+    "RMDIR /tmp/example",
+  ]) {
+    for (const hook of ["settings", "rm-guard.sh"]) {
+      const result = feed(hook, command, { SHELL: "/bin/bash" });
+      assert.deepEqual([result.status, result.stdout, result.stderr], [0, "", ""], `${command}: ${told(result)}`);
+    }
+  }
+});
 
 test("settings: the executable check leaves harmless words and literal stars alone", () => {
   for (const command of [

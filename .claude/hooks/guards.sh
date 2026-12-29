@@ -57,7 +57,7 @@ case "${CLAUDE_CODE_SHELL:-$SHELL}" in *zsh*) bash "$here/shell-parse-guard.sh" 
 # `rm` is in many words, so its gate is a pattern, in a variable since bash 3.2
 # reads a quoted one as plain text. A new line is \n in the input.
 deletes='(^|\\n|\\t|[^A-Za-z0-9_.-])rm(dir)? [^|;&]*([$*]|[.][.])'
-exe='(^|\\n|\\t|[^A-Za-z0-9_.-])[rR][mM]([dD][iI][rR])?[.][eE][xX][eE]'
+exe='(^|\\n|\\t|[^A-Za-z0-9_.-])[rR][mM]([dD][iI][rR])?([.][eE][xX][eE])?([^A-Za-z0-9_.|;&-]|$)'
 exe_target=$exe'[^|;&]*([$*]|[.][.])'
 # Text Claude Code can't read goes to the same guard.
 unreadable='[$][$][{(]'
@@ -79,9 +79,9 @@ if [[ ($input == *rm* && (
   ($input =~ $shell && $input =~ $flag && $input =~ $body))) ||
   ($input == *'$$'* && $input =~ $unreadable) ]]; then
   guard rm-guard
-elif [[ $input == *.[eE][xX][eE]* && (
+elif [[ $input == *[rR][mM]* && (
   $input =~ $exe_target ||
-  ($input =~ $exe && $input =~ $shell && $input =~ $flag && $input =~ $body)) ]]; then
+  ($input =~ $exe && $input =~ $shell && $input =~ $flag)) ]]; then
   # Only check executable calls on this extra path. The original check
   # also reads a grep -c pattern as a script, even when it is just text.
   guard rm-guard exe
