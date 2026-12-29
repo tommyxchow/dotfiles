@@ -32,4 +32,4 @@ Read this before building what loads, saves, sends, fails, is empty or still fil
 
 ## Speed
 
-- Time performance inside the running app at my real screen size and with worst-case data, and change only what measures slow, with before and after numbers: the median of at least five runs per side, alternating old and new, with the range beside it. My desktop hides cost, so smooth here proves nothing for a laptop or a phone: go by the numbers or a slowed-down CPU. The budgets are one frame (16ms at 60Hz) per render while scrolling or typing, and about 50ms for a one-off step like opening a long list.
+- Time performance inside the running app at my real screen size and with worst-case data, and change only what measures slow, with before and after numbers: the median of at least five runs per side, alternating old and new, with the range beside it. My desktop hides cost, so smooth here proves nothing for a laptop or a phone: go by the numbers or a slowed-down CPU. The budgets are one frame (16ms at 60Hz) per render while scrolling, typing, dragging, or resizing, and about 50ms for a one-off step like opening a long list.
