@@ -517,12 +517,23 @@ using System.IO;
 class FakeJq {
   static void Main(string[] args) {
     var self = Process.GetCurrentProcess();
+    var scenario = Environment.GetEnvironmentVariable("TEST_CLEANUP");
     if (args[0] == "-NoProfile") {
-      File.WriteAllText(Environment.GetEnvironmentVariable("CLEANUP_MARKER"), "started");
-      if (Environment.GetEnvironmentVariable("TEST_CLEANUP") == "hang") System.Threading.Thread.Sleep(22000);
+      File.WriteAllText(Environment.GetEnvironmentVariable("CLEANUP_MARKER"), self.Id.ToString());
+      if (scenario == "hang" || scenario == "slow") System.Threading.Thread.Sleep(22000);
       Environment.Exit(1);
     }
-    if (args[0] != "child" && Environment.GetEnvironmentVariable("TEST_CLEANUP") == null) {
+    if (scenario == "fast" || scenario == "slow" || scenario == "error") {
+      Console.Write("e");
+      if (scenario == "slow") System.Threading.Thread.Sleep(3000);
+      Console.WriteLine("nd");
+      if (scenario == "error") Environment.Exit(1);
+      return;
+    }
+    if (scenario == "overflow") {
+      while (true) Console.Write(new string('x', 8192));
+    }
+    if (args[0] != "child" && scenario == null) {
       var info = new ProcessStartInfo(self.MainModule.FileName, "child " + String.Join(" ", args));
       info.UseShellExecute = false;
       Process.Start(info).WaitForExit();
@@ -559,8 +570,32 @@ class FakeJq {
     const guard = path.join(hooks, "rm-guard.sh");
     fs.writeFileSync(guard, fs.readFileSync(guard, "utf8").replace("process.env.SystemRoot", "process.env.TEST_ROOT"));
     const shell = path.join(folder, "System32/WindowsPowerShell/v1.0/powershell.exe");
+    await t.test("a missing cleanup program still blocks within the limit", () => {
+      check({ HOME: up(folder), TEST_ROOT: folder, TEST_CLEANUP: "missing" });
+    });
     fs.mkdirSync(path.dirname(shell), { recursive: true });
     fs.copyFileSync(path.join(folder, "jq.exe"), shell);
+    for (const scenario of ["fast", "slow", "error", "overflow"]) {
+      await t.test(`parser output: ${scenario}`, () => {
+        const started = path.join(folder, scenario);
+        const result = feed("settings", "echo 'rm *'", {
+          SHELL: "/bin/bash",
+          PATH: [folder, process.env.PATH].join(path.delimiter),
+          HOME: up(folder),
+          TEST_ROOT: folder,
+          TEST_CLEANUP: scenario,
+          CLEANUP_MARKER: started,
+        });
+        assert.equal(result.status, ["fast", "slow"].includes(scenario) ? 0 : 2, told(result));
+        if (scenario === "fast" || scenario === "error")
+          assert.ok(!fs.existsSync(started), "fast check started cleanup");
+        if (scenario === "slow") {
+          const helper = Number(fs.readFileSync(started, "utf8"));
+          assert.throws(() => process.kill(helper, 0), { code: "ESRCH" }, `helper ${helper} still running`);
+        }
+        if (scenario === "overflow") assert.doesNotMatch(result.stderr, /took too long/);
+      });
+    }
     for (const fault of ["fail", "hang"]) {
       await t.test(`cleanup fault: ${fault} still blocks within the limit`, () => {
         const started = path.join(folder, fault);
