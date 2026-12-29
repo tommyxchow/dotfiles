@@ -2,6 +2,10 @@
 // which is every color and corner that isn't simply the theme's own. Code is drawn at Herdr's own font
 // size, and Docs keeps its larger sizes for headings.
 
+// How wide what floats is, by what it's for, so a line in any of them has 45 to 58 letters: a tooltip's words at the most, a card, which says how one
+// thing stands, and a wide one, whose sentences or picture are what you came for. The Cards part of herdr-app/guide/cards.md has the rule.
+export const cardWidth = { tip: 300, card: 340, wide: 400 };
+
 // Names, labels, buttons, counts and details. They differ by color and weight, never by size:
 // the panels used to mix 10.5, 11, 12, 12.5 and 13, which read as noise rather than as order.
 export const TEXT = 13;

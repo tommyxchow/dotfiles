@@ -24,14 +24,27 @@ import { CODE_TEXT, codeWords, codeWordsPx } from "./code-font.js";
 import { figures, figuresPx } from "./figures.js";
 import { taught } from "./lessons.js";
 import { evenLines, textPx } from "./lines.js";
-import { ICON, ROW, TEXT, UI_FONT, inkOn, lookOf, nested, raised, tipFill, typeSize, textStyle } from "./look.js";
+import {
+  ICON,
+  ROW,
+  TEXT,
+  UI_FONT,
+  cardWidth,
+  inkOn,
+  lookOf,
+  nested,
+  raised,
+  tipFill,
+  typeSize,
+  textStyle,
+} from "./look.js";
 
 // The room beside and over the words: tight round a few of them, and nearly a card's round more.
 const PILL_X = 9,
   FACE_X = 12,
   FACE_Y = 8;
 // The widest line of words. About 45 letters is as long as one is still taken in at a glance.
-export const LINE = 300;
+export const LINE = cardWidth.tip;
 const LINE_TALL = 18;
 // Between the title and what's under it, and between two facts.
 const NEXT_LINE = 4,

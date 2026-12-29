@@ -12,7 +12,7 @@ import { shortButton, solidButton, textButton } from "./shared/buttons.js";
 import { count } from "./shared/format.js";
 import { called } from "./shared/hq.js";
 import { textPx } from "./shared/lines.js";
-import { ICON, ROW, TEXT, lookOf, textStyle } from "./shared/look.js";
+import { ICON, ROW, TEXT, cardWidth, lookOf, textStyle } from "./shared/look.js";
 import { openMenu, shaded } from "./shared/open-menu.js";
 import { pastes } from "./shared/paste.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -117,7 +117,7 @@ export class Finished {
 
 // ---- the card
 
-const WIDE = 380,
+const WIDE = cardWidth.wide,
   PAD = 14,
   LINE = 19,
   EDGE = 8;

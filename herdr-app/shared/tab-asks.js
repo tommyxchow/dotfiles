@@ -6,7 +6,7 @@ import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { CARD_SIDE, CardParts, HoverCards, tooLong } from "./hover-card.js";
 import { askLine, asksColumn } from "./inbox-cards.js";
-import { TEXT, lookOf, textStyle } from "./look.js";
+import { TEXT, cardWidth, lookOf, textStyle } from "./look.js";
 import { menuKeys } from "./menu.js";
 import { NEXT, NO_FILL, lit } from "./motion.js";
 import { pastes } from "./paste.js";
@@ -17,7 +17,7 @@ const REST = 450,
   OUTLASTS = 300;
 // How far a row's fill reaches past its words, which leaves the same room to the card's edge all around.
 const REACH = 8;
-const LIST_PX = 360;
+const LIST_PX = cardWidth.card;
 
 export class TabAsks {
   constructor(cx) {

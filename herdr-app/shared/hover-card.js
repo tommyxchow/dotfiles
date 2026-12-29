@@ -9,7 +9,7 @@ import { rested } from "./counted.js";
 import { onCard } from "./edges.js";
 import { HandOver, LATE, dragsTab } from "./hand-over.js";
 import { textPx } from "./lines.js";
-import { FLOAT_PAD, LINE_TALL, TEXT, lookOf, raised } from "./look.js";
+import { FLOAT_PAD, LINE_TALL, TEXT, cardWidth, lookOf, raised } from "./look.js";
 import { pop, GONE_MS, Motion, NEXT, drawRow } from "./motion.js";
 import { Plays } from "./plays.js";
 import { Placing, anchorOf, gapTo, overMiddle, slideFrom, unzoomed } from "./place.js";
@@ -17,9 +17,9 @@ import { copiesPlainly, forgetCards } from "./pretty.js";
 import { moreAt, scrollBar } from "./scroll-bar.js";
 import { Tips, tipRoom } from "./tip.js";
 
-// Wide enough for a sentence to run about eight words a line, narrower than a half-window pane, and what makes the five
-// steps in an agent's card come out one width, to the pixel.
-export const WIDTH = 340;
+// What a card is unless it says, wide enough for a sentence to run about eight words a line, and what makes the five steps in an agent's card come out
+// one width, to the pixel.
+export const WIDTH = cardWidth.card;
 // Past the 8px a sidebar keeps beside its rows, and 4 more, as the card above a row keeps. Then how far it slides in.
 const BESIDE = 12,
   OVER = 4,

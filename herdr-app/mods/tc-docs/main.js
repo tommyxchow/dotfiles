@@ -520,6 +520,7 @@ import {
   ICON as ICON_PX,
   UI_FONT,
   WORDS_TALL,
+  cardWidth,
   dress,
   noLouder,
   lookOf,
@@ -755,7 +756,7 @@ const ROW_LOW = 40,
   ROW_TALL = 60,
   ROWS_MS = 8; // How far into a draw of the list it still draws rows that have no view yet.
 const SEARCH = 210; // The search box beside the list's title.
-const CARD = 400,
+const CARD = cardWidth.wide,
   POINTS = 3; // A row's card: wide enough for a point to take two lines or so, and what a glance takes in.
 
 // The buttons by selected words, each its icon and words in a text button.

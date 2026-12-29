@@ -20,7 +20,7 @@ import { shippedWords } from "./shared/gist.js";
 import { CARD_SIDE, CardParts, ROWS_OVER, ROWS_UNDER } from "./shared/hover-card.js";
 import { landedOn } from "./shared/landed.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { ICON, TEXT, isDark, lookOf, mix, textStyle, typeSize } from "./shared/look.js";
+import { ICON, TEXT, cardWidth, isDark, lookOf, mix, textStyle, typeSize } from "./shared/look.js";
 import { isStill, lights } from "./shared/motion.js";
 import { isWhole } from "./shared/open-file.js";
 import { inRepo, leftOut, projectIn, usualIn } from "./shared/projects.js";
@@ -38,8 +38,7 @@ import { ROCKET, drawnRows } from "./town-crew.js";
 import { CELL } from "./town-scene.js";
 import { saysOf } from "./town.js";
 
-// Three short place counts and the link to the whole list fit side by side.
-export const SHIPPED_WIDTH = 440;
+export const SHIPPED_WIDTH = cardWidth.wide;
 const ROOM = SHIPPED_WIDTH - 2 * CARD_SIDE;
 // The lead and the three smaller lines under it.
 const MOST = 4;

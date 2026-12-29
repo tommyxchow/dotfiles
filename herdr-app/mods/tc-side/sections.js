@@ -93,7 +93,7 @@ import { OUT_ARROW, OUT_PX, isOut, outArrow } from "./shared/outward.js";
 import { tell, wake } from "./shared/tell.js";
 import { NOTICE_ICON, REVIEWS, dismissSignOut, reviewCard, waitSays } from "./shared/review-card.js";
 import { drawnPx, textPx } from "./shared/lines.js";
-import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
+import { TEXT, ROW, ICON, cardWidth, lookOf } from "./shared/look.js";
 import { ROWS } from "./shared/skeleton.js";
 import { Waits, rowBars } from "./shared/waits.js";
 import { HELD, NEXT, PICK, drawRow, isStill, lights, putOut } from "./shared/motion.js";
@@ -161,10 +161,8 @@ const activityTime = (at, now) => (now - at < 86_400_000 ? agoShort(at, now) : s
 const TIMES_TOGETHER = 8;
 // A section's rows say how they stand while the longest of that leaves a name this much, about a dozen letters.
 const NAME_LEAST = 90;
-// Room for the report, a commit and a doc on one line beside the copy button.
-const CARD = 360;
-// With a picture it's a little wider, so the picture doesn't take all of its room from the title.
-const PICTURED = 400;
+// Its card is a wide one: its sentences are what it's opened for, and a picture beside the title leaves that its room.
+const CARD = cardWidth.wide;
 // How many rows of a section show in a short window before the rest are a press away: enough to see what kind of work it is, with the ones
 // under it still in sight, and what Activity had since you last looked. What's left of a taller one they share (room.js), and what needs
 // you is in sight whatever these say.
@@ -1696,7 +1694,7 @@ export class Sections {
               saved,
               scrolls,
             }),
-          { beside: true, width: saved ? PICTURED : CARD },
+          { beside: true, width: CARD },
         ),
       );
   }
@@ -1734,7 +1732,7 @@ export class Sections {
           width: beside,
           size: TEXT,
         }),
-      room = (saved ? PICTURED : CARD) - 2 * CARD_SIDE - COLUMN;
+      room = CARD - 2 * CARD_SIDE - COLUMN;
     // Its picture is beside its title and never over it, since the words say what it's of.
     const picture = thumbnail(t, `opened-activity-${entry.id}`, saved, (cx) => this.cards.goes(cx)),
       beside = room - (picture ? THUMB.wide + THUMB_GAP : 0);

@@ -109,7 +109,19 @@ import { FRAME, ROUND } from "./shared/frame.js";
 import { pageEdge } from "./shared/page-edge.js";
 import { at } from "./shared/shapes.js";
 import { windowLight } from "./shared/window-light.js";
-import { ICON, LINE_TALL, ROW, TEXT, WORDS_TALL, isDark, lookOf, nested, raised, shortCorner } from "./shared/look.js";
+import {
+  ICON,
+  LINE_TALL,
+  ROW,
+  TEXT,
+  WORDS_TALL,
+  cardWidth,
+  isDark,
+  lookOf,
+  nested,
+  raised,
+  shortCorner,
+} from "./shared/look.js";
 import { cloudCard, cloudMark } from "./shared/cloud-row.js";
 import { CODE_LINE, codeMark, lineShape } from "./shared/soft-marks.js";
 import { codeFont } from "./shared/code-font.js";
@@ -238,7 +250,7 @@ const words = (says) => div().child(pretty(says)),
 // A tooltip as it is over a control and without one, since only one shows at a time.
 const LESSON = { title: "Read later", lesson: { name: "parts-lesson", under: "It waits at the end of the list" } };
 const face = (t, words, opts) => div().map(faceOf(t, words, opts).boxed(true));
-const surface = (t, el, w = 340) =>
+const surface = (t, el, w = cardWidth.card) =>
   v_flex()
     .w(w)
     .px(CARD_SIDE - 1)
@@ -1252,7 +1264,7 @@ const ROWS = {
         const row = ({ options, ...ask }) => ({ id: `ask-${ask.id}`, ask: { ...ask, options }, action: none }),
           all = [ASK, { ...SHORT, id: "8" }].map(row);
         v.made.at = 1;
-        return [["Two, the keys on the second", surface(t, v.made.drawn(t, { rows: all }, all), 360)]];
+        return [["Two, the keys on the second", surface(t, v.made.drawn(t, { rows: all }, all))]];
       },
       { make: (cx) => new TabAsks(cx), not: { over: "a row the keys are on looks the same" } },
     ),

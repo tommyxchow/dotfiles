@@ -1583,7 +1583,7 @@ test("the card on what shipped opens with what came of your requests, newest fir
   assert.deepEqual(lines(card), [
     ["ask-1", "The menu stays open"],
     ["ask-2", "Your answers go at once"],
-    ["more", "5 more in Sidebar, 3 in Docs, 1 in Look and feelAll shipped"],
+    ["more", "5 more in Sidebar, 3 in Docs, 1 elsewhereAll shipped"],
   ]);
   row("shipped-card-ask-1").handlers.on_click({}, cx);
   restOn("hq-shipped");
