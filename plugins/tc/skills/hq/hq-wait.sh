@@ -16,7 +16,9 @@
 # with a session I started myself that needs me, finished or failed
 # (own-sessions.mjs), "reason: loose"
 # with each thing nobody has in hand, looked for once an hour
-# (inbox-check.sh loose), "reason: landed" with the code that went live on this
+# (inbox-check.sh loose), "reason: today" once so much happened since HQ
+# summed the day up that its words no longer hold, at most once an hour and
+# never within ten minutes of something I typed to HQ, "reason: landed" with the code that went live on this
 # repo's main and that no review has read for three hours, "reason: idle"
 # when no child is working, blocked, or starting, no cloud session or one of
 # my own may still have news, and none has a question open in Docs, or the wait's own `"reason":"timeout"` after two hours. As it starts it
@@ -99,6 +101,25 @@ look_loose() {
   [ -d "${loose%/*}" ] && [ -z "$(find "$loose-looked" -mmin -60 2>/dev/null)" ] || return 0
   : >"$loose-looked"
   bash "$(dirname "$0")/inbox-check.sh" loose "$loose" >/dev/null 2>&1 </dev/null &
+}
+# And what's new on Today since HQ wrote its words there (`activity today --behind`). It's told an hour after the last time at the soonest.
+today="$HOME/.local/state/hq/today"
+look_today() {
+  [ -d "${today%/*}" ] && [ -z "$(find "$today-looked" -mmin -10 2>/dev/null)" ] && [ -z "$(find "$today-told" -mmin -60 2>/dev/null)" ] &&
+    command -v activity >/dev/null || return 0
+  : >"$today-looked"
+  # One that fails or has nothing to say leaves nothing, also of what an earlier look found.
+  { activity today --behind >"$today-new" </dev/null || : >"$today-new"; mv -f "$today-new" "$today"; } >/dev/null 2>&1 &
+}
+# new_today: whether there's something to say of it, and I'm not talking with HQ, since it can wait and an answer can't.
+new_today() {
+  local typed
+  [ -s "$today" ] || return 1
+  # HQ wrote its words after that look, so there's nothing to ask for.
+  [ ! "$HOME/.local/state/today/told.json" -nt "$today" ] || return 1
+  typed=$(since_typed)
+  case "$typed" in "" | *[!0-9]*) return 0 ;; esac
+  [ "$typed" -ge 600 ]
 }
 # may_run <file> <command...>: whether something HQ has no news of from hc may still run, asked at most once a minute. The command
 # exits 0 with something to say, which goes to <file>, 3 while one may still run, and 1 with none. The checker and the loop both ask.
@@ -544,6 +565,7 @@ trap 'kill "$!" "$watch_pid" 2>/dev/null; rm -f "$can_go" "$can_go.$$"; hand_off
 
 # Here too, since a wait with nothing at work ends before its first check.
 look_loose
+look_today
 
 # Beside the wait, so it starts no later for it.
 bash "$(dirname "$0")/inbox-check.sh" &
@@ -653,6 +675,7 @@ fi
       { slow-steps look >"$slow-new"; [ ! -s "$slow-new" ] || cat "$slow-new" >>"$slow"; rm -f "$slow-new"; } &
     fi
     look_loose
+    look_today
     # Its time is taken before the read, so one logged meanwhile is read at the next look.
     if [ "$errors_looked" -nt "$errors" ]; then found=
     else touch "$errors_looked"; found=$(new_errors)
@@ -660,7 +683,7 @@ fi
     gone_quiet "$moved.now" >"$silent"
     in_cloud
     his_own
-    if [ -s "$slow" ] || [ -s "$cloud" ] || [ -s "$own" ] || [ -s "$loose" ] || [ -n "$found" ] || [ -n "$(new_landed)" ] || [ -s "$silent" ]; then
+    if [ -s "$slow" ] || [ -s "$cloud" ] || [ -s "$own" ] || [ -s "$loose" ] || new_today || [ -n "$found" ] || [ -n "$(new_landed)" ] || [ -s "$silent" ]; then
       end_loop
       exit 0
     fi
@@ -797,6 +820,13 @@ if [ -s "$loose" ] && mv "$loose" "$loose-now"; then
   echo "reason: loose"
   cat "$loose-now"
   rm -f "$loose-now"
+  code=0
+fi
+if new_today && mv "$today" "$today-now"; then
+  : >"$today-told"
+  echo "reason: today"
+  cat "$today-now"
+  rm -f "$today-now"
   code=0
 fi
 landed=$(new_landed)

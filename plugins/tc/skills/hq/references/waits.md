@@ -34,6 +34,8 @@ When the median time to my first reply passes a minute, check what held up your 
 
 `reason: loose` names each thing nobody has in hand, once until it changes. Settle every line that same hour, unasked: fix the red check, read the close, and start or land the work, or write down what it waits for, in the request's note or on a board line with its number or branch. A branch that stays as it is goes in `~/.local/state/hq/kept-branches`, one a line, and is never deleted. `inbox-check.sh loose` lists all that's still open.
 
+`reason: today` says that so much happened since you last summed the day up that your words no longer hold. Write the `**TL;DR**` again with `activity today -`, at most four lines, the biggest change first. Under it are lines that still read like a commit: run the command after each with what someone would notice, from its close or the request it answers. The page has everything else by itself, so list nothing. With nothing better to say, leave it.
+
 `reason: landed` gives the range of code that went live on dotfiles' `main` since a review last read it. Unless that review still runs, fill the range into a copy of `landed-review.txt` from this skill's folder and start a cloud session with it, named `landed-review`, as `dispatch.md` says. Once it reports, give each finding it confirmed to a session here, to fix with a failing test first, and run `echo <the commit it read up to> >~/.local/state/hq/landed-reviewed`. With no report, leave that file alone.
 
 `reason: quiet` names a worker whose background job may hang. Message it to look at that job.

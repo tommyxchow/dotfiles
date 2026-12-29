@@ -216,6 +216,28 @@ out=$(bash "$hq/hq-wait.sh"); code=$?
 check "a look for loose ends that hangs doesn't hold up the news" 0 '"terminal":"t3"' "$code" "$out"
 [ $(($(date +%s) - start)) -lt 50 ] || { echo "FAIL  the wait ended only with the look"; failed=1; }
 rm -f "$stub/loose-hangs"
+
+# Today's words that are behind end the wait, not while I'm talking with HQ, and an hour later at the soonest.
+reset
+rm -f "$HOME/.local/state/hq/today"*
+echo "8 new on Today since your words of 9:10am" >"$stub/today"
+typed 60
+quiet_for "Today ended the wait while I talked with HQ"
+typed 1300
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "words of HQ's that are behind the day end the wait" 0 "^8 new on Today since your words of 9:10am$" "$code" "$out"
+grep -qx "reason: today" <<<"$out" || { echo "FAIL  and says that's why, got: $out"; failed=1; }
+rm -f "$HOME/.local/state/hq/today-looked"
+[ "$(head -n 1 <<<"$out")" = "reason: today" ] || { echo "FAIL  with nothing before it, got: $(head -n 1 <<<"$out")"; failed=1; }
+quiet_for "Today was told twice in an hour"
+rm -f "$HOME/.local/state/hq/today-told"
+echo "8 new on Today since your words of 9:10am" >"$HOME/.local/state/hq/today"
+touch -t 202001010000 "$HOME/.local/state/hq/today"
+: >"$HOME/.local/state/hq/today-looked"
+mkdir -p "$HOME/.local/state/today" && : >"$HOME/.local/state/today/told.json"
+quiet_for "Today was told by a look from before HQ wrote its words"
+rm -rf "$HOME/.local/state/today"
+rm -f "$stub/today"
 fi
 
 if [ "$1" = landed ]; then

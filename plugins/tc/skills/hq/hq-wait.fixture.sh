@@ -129,6 +129,9 @@ if [ -s "$STUB/cloud" ]; then cat "$STUB/cloud"; rm -f "$STUB/cloud"; exit 0; fi
 exit 1
 EOF
 chmod +x "$stub/bin/cloud-sessions"
+# What's new on Today since HQ's words is what $STUB/today says.
+printf '#!/bin/bash\n[ "$*" = "today --behind" ] && [ -s "$STUB/today" ] && cat "$STUB/today"\n' >"$stub/bin/activity"
+chmod +x "$stub/bin/activity"
 # When the computer sleeps by itself: after $STUB/sleep, 0 for never. It has a
 # battery while $STUB/battery is there.
 cat >"$stub/bin/powercfg.exe" <<'EOF'
