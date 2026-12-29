@@ -79,7 +79,8 @@ install_fonts() {
   fi
   if [ "$platform" = windows ]; then
     on_windows="$(cygpath -w "$dest")"
-    known="$(MSYS_NO_PATHCONV=1 reg query "$FONT_REG_KEY" 2>/dev/null | tr -d '\r')"$'\n' || known=""
+    known="$(MSYS_NO_PATHCONV=1 reg query "$FONT_REG_KEY" 2>/dev/null)" || known=""
+    known="${known//$'\r'/}"$'\n'
   fi
   for src in "${srcs[@]}"; do
     target="${targets[0]}"

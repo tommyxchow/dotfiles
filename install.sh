@@ -40,6 +40,10 @@ if [ "${DOTFILES_INSTALL_TURN:-}" != taken ]; then
 fi
 unset DOTFILES_INSTALL_TURN
 
+HERDR_APP_DIR="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
+. "$DOTFILES/herdr-app/install-mods.sh"
+begin_panel_checks
+
 WINDOWS=0
 PLATFORM=other
 # Where chrome-devtools looks for its settings; Windows has its own place below.
@@ -339,8 +343,6 @@ fi
 # The Herdr desktop app's sidebar mods. Copied, not linked, because the app
 # reloads a mod only when a file in its own folder changes; badge.mjs is
 # linked, since node reads it fresh each run.
-HERDR_APP_DIR="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
-. "$DOTFILES/herdr-app/install-mods.sh"
 snapshot="$(mktemp -d)"
 aside= # Set by copy_herdr_app_mods. One from the shell this runs in would name a folder of yours to delete.
 trap 'rm -rf "$snapshot" ${aside:+"$aside"}' EXIT
@@ -574,4 +576,5 @@ check_tool_search
 
 printf "\n"
 node "$DOTFILES/bin/slow-steps.mjs" note install "$SECONDS" 2>/dev/null || true
+finish_panel_checks
 printf "Done.\n"

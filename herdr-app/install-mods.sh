@@ -181,12 +181,12 @@ drop_herdr_pieces() {
   local folder="$HERDR_APP_DIR/mods/$1/.pieces" kept="" piece
   [ -d "$folder" ] || return 0
   if [ -f "$aside/$1.pieces" ]; then read_into kept "$aside/$1.pieces"; fi
-  kept=" ${kept//$'\n'/ } "
+  kept="${kept//$'\n'/ }"
   for piece in "$folder"/*.js; do
     [ -f "$piece" ] || continue
-    case "$kept" in *" ${piece##*/} "*) ;; *) rm -f "$piece" 2>/dev/null || true ;; esac
+    case " $kept " in *" ${piece##*/} "*) ;; *) rm -f "$piece" 2>/dev/null || true ;; esac
   done
-  rmdir "$folder" 2>/dev/null || true
+  [ -n "$kept" ] || rmdir "$folder" 2>/dev/null || true
 }
 # The files named after folder $1, one per line, each after those of them it imports, since
 # Herdr can reload between two copies and would miss a file or an export not there yet. In a
@@ -243,28 +243,80 @@ herdr_mod_files() {
   [ -f "${1%/}/main.js" ] && echo main.js
   return 0
 }
-# Removes the installed files of mod $1 that the repo once had there and dropped or renamed, given every path Git
+# Removes the installed files of the mods in $1 that the repo once had there and dropped or renamed, given every path Git
 # ever saw deleted in $2. Going by that history leaves alone what the repo never had: a file someone added there, or
 # one Herdr made. Its typings and tc-side's linked badge are kept by name too, in case the repo ever tracked them.
 prune_herdr_mod_files() {
-  local file target
-  printf '%s\n' "$2" | while IFS= read -r file; do
-    case "$file" in "herdr-app/mods/$1/"*) file="${file#"herdr-app/mods/$1/"}" ;; *) continue ;; esac
-    target="$HERDR_APP_DIR/mods/$1/$file"
+  local file target name
+  # One walk of the history. A pipeline for each panel started two more processes on Git Bash each time.
+  while IFS= read -r file; do
+    case "$file" in herdr-app/mods/*/*) file="${file#herdr-app/mods/}" ;; *) continue ;; esac
+    name="${file%%/*}" file="${file#*/}"
+    case "$name" in "" | *" "*) continue ;; esac
+    case " $1 " in *" $name "*) ;; *) continue ;; esac
     case "$file" in "" | */* | gpui-kit.d.ts | jsconfig.json | badge.mjs) continue ;; esac
-    if [ -f "$target" ] && [ ! -e "$MODS_FROM/herdr-app/mods/$1/$file" ]; then
+    target="$HERDR_APP_DIR/mods/$name/$file"
+    if [ -f "$target" ] && [ ! -e "$MODS_FROM/herdr-app/mods/$name/$file" ]; then
       rm -f "$target" 2>/dev/null || true
       printf "  PRUNE %s (no longer in the repo)\n" "$target"
     fi
-  done
+  done <<< "$2"
+}
+# Take the previous results out of use under the install lock. Only the very end of install.sh puts them back:
+# even an interruption after all the panels went in makes the next install check them all.
+begin_panel_checks() {
+  local file="$HERDR_APP_DIR/.panel-checks"
+  previous_checks="" passed_checks=""
+  if [ -f "$file" ]; then
+    read_into previous_checks "$file"
+    rm -f "$file"
+  fi
+}
+finish_panel_checks() {
+  local tmp
+  [ -n "$passed_checks" ] || return 0
+  tmp="$(mktemp "$HERDR_APP_DIR/.checks.XXXXXX")"
+  printf '%s' "$passed_checks" > "$tmp"
+  mv -f "$tmp" "$HERDR_APP_DIR/.panel-checks"
+}
+# One pass over what Herdr loads, after moves and pruning, including shared code and bundled pieces. A new
+# Herdr can reject the same code. Without Node, a readable executable or all the inputs, check everything.
+panel_inputs() {
+  local exe
+  exe="$(command -v herdr-app)" || return 1
+  if [ -f "$exe.exe" ]; then exe="$exe.exe"; fi
+  node -e '
+    const fs = require("node:fs"), { join } = require("node:path"), { createHash } = require("node:crypto");
+    const [exe, version, root, ...names] = process.argv.slice(1);
+    const app = fs.statSync(exe, { bigint: true });
+    for (const name of names) {
+      const hash = createHash("sha256").update(`${exe}:${version}:${app.mtimeNs}:${app.size}`);
+      const dir = join(root, name);
+      for (const sub of ["", "shared", ".pieces"]) {
+        const at = join(dir, sub);
+        if (sub && !fs.existsSync(at)) continue;
+        for (const file of fs.readdirSync(at).sort()) {
+          if (file !== "mod.json" && !/\.(m?js|jscript|ps1|svg|png)$/.test(file)) continue;
+          const data = fs.readFileSync(join(at, file));
+          hash.update(`\0${sub}/${file}:${data.length}:`).update(data);
+        }
+      }
+      console.log(`${name} ${hash.digest("hex")}`);
+    }
+  ' "$exe" "$app_version" "$HERDR_APP_DIR/mods" "$@"
 }
 # Herdr's own check on the installed mod $1: a load or render error, or any
 # warning it prints, like a timer it reports as stranded, is a WARN here.
 check_herdr_mod() {
   local out line
-  if ! out="$(herdr-app check "$HERDR_APP_DIR/mods/$1" 2>&1)"; then
+  if ! out="$(herdr-app check "$HERDR_APP_DIR/mods/$1" 2>&1)" &&
+    { [ "$mac" != yes ] || ! out="$(herdr-app check "$HERDR_APP_DIR/mods/$1" 2>&1)"; }; then
     printf "  WARN  herdr-app check failed on %s:\n" "$1"
     printf '%s\n' "$out" | tr -d '\r' | grep -v '^$' | sed 's/^/          /'
+    return
+  fi
+  if [[ $out != *WARN* ]]; then
+    : > "$aside/$1.passed"
     return
   fi
   printf '%s\n' "$out" | tr -d '\r' | grep 'WARN' | while IFS= read -r line; do
@@ -330,6 +382,9 @@ hide_herdr_atom_theme() {
   printf "  HIDE  %s (Herdr's own, which our panels don't support)\n" "$target"
 }
 copy_herdr_app_mods() {
+  local mac=no inputs="" key
+  # The Mac window workflow also calls this without install.sh.
+  if [ "${PLATFORM:-}" = macos ] || [ "$(uname -s)" = Darwin ]; then mac=yes; fi
   local dir name file files from to src target shared same app_version mod_version dropped held="" ready="" first=""
   local inside=0 folder folders json version='"version": *"([^"]*)"'
   if ! command -v herdr-app >/dev/null 2>&1; then
@@ -350,6 +405,9 @@ copy_herdr_app_mods() {
   # Next to the mods, since a move is at once only within one disk. Not local, so install.sh removes it if this stops halfway.
   mkdir -p "$HERDR_APP_DIR"
   aside="$(mktemp -d "$HERDR_APP_DIR/.install.XXXXXX")"
+  if [ "$mac" = yes ]; then
+    printf "  NOTE  Wait until the install ends to reopen Herdr. macOS can mistake a panel check for the app.\n"
+  fi
   use_herdr_custom "$aside"
   bundle_herdr_mods "$aside/.one"
   # What each mod is made of, all worked out at once and read below, and at the end every mod's check: one after the
@@ -467,13 +525,39 @@ copy_herdr_app_mods() {
         inside=$((inside + 1))
       done
     fi
-    prune_herdr_mod_files "$name" "$dropped"
     link_herdr_badge "$name"
-    check_herdr_mod "$name" > "$aside/$name.check" &
+  done
+  prune_herdr_mod_files "$ready" "$dropped"
+  if [ -n "$app_version" ] && [ -n "$ready" ] && command -v node >/dev/null 2>&1; then
+    inputs="$(panel_inputs $ready 2>/dev/null)" || inputs=""
+  fi
+  while read -r name key; do
+    [ -n "$key" ] || continue
+    printf '%s' "$name $key" > "$aside/$name.key"
+  done <<< "${inputs//$'\r'/}"
+  for name in $ready; do
+    to="$HERDR_APP_DIR/mods/$name"
+    if read_into key "$aside/$name.key" && [ -f "$to/gpui-kit.d.ts" ] && [ -f "$to/jsconfig.json" ] &&
+      [[ $'\n'${previous_checks:-}$'\n' == *$'\n'"$key"$'\n'* ]]; then
+      passed_checks+="$key"$'\n'
+      continue
+    fi
+    if [ "$mac" = yes ]; then
+      printf '  CHECK %s\n' "$name"
+      check_herdr_mod "$name" > "$aside/$name.check"
+    else
+      check_herdr_mod "$name" > "$aside/$name.check" &
+    fi
   done
   wait
   for name in $ready; do
-    if [ -s "$aside/$name.check" ]; then cat "$aside/$name.check"; fi
+    if [ -s "$aside/$name.check" ]; then
+      cat "$aside/$name.check"
+    elif [ -f "$aside/$name.passed" ]; then
+      if read_into key "$aside/$name.key"; then passed_checks+="$key"$'\n'; fi
+    elif [ -f "$aside/$name.check" ]; then
+      printf '  WARN  herdr-app check stopped on %s\n' "$name"
+    fi
   done
   [ "$inside" = 0 ] || printf "  PRUNE %s files of the panels, whose code is in each one's main.js now\n" "$inside"
   # Themes are copied like the mods; a linked theme reloading is untested.

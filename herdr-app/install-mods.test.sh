@@ -42,6 +42,14 @@ cat > "$tmp/bin/herdr-app" <<'EOF'
 case "$1" in
   --version) echo "herdr-app 0.1.21" ;;
   check)
+    if [ -n "${CHECK_LOG:-}" ]; then
+      echo "${2##*/}" >> "$CHECK_LOG"
+      case "${CHECK_FAIL:-}" in
+        once) [ -e "$CHECK_LOG.once" ] || { touch "$CHECK_LOG.once"; exit 1; } ;;
+        always) echo "couldn't load"; exit 1 ;;
+        warns) echo "WARN  timer" ;;
+      esac
+    fi
     # The real one can't read a pattern like this.
     if grep -qs '(?i:' "$2/shared/custom.js"; then exit 1; fi
     printf '// gpui-shell 0.7.1\n' > "$2/gpui-kit.d.ts"
@@ -52,6 +60,43 @@ EOF
 chmod +x "$tmp/bin/herdr-app"
 
 run() { (PATH="$tmp/bin:$PATH" copy_herdr_app_mods 2>&1); }
+
+# A Mac runs one check at a time. Even its retry finishes before the next one starts.
+(
+  export CHECK_LOG="$tmp/checks" PLATFORM=macos HERDR_APP_DIR="$tmp/mac"
+  mkdir -p "$DOTFILES/herdr-app/mods/second"
+  cp "$mod/"{main.js,mod.json} "$DOTFILES/herdr-app/mods/second/"
+  trap 'rm -r "$DOTFILES/herdr-app/mods/second"' EXIT
+  out="$(CHECK_FAIL=once run)"
+  [ "$(cat "$CHECK_LOG")" = $'demo\ndemo\nsecond' ] && [[ $out == *"CHECK demo"*"CHECK second"* && $out != *"WARN  herdr-app check"* ]] || exit 1
+  : > "$CHECK_LOG"
+  out="$(CHECK_FAIL=always run)"
+  [ "$(cat "$CHECK_LOG")" = $'demo\ndemo\nsecond\nsecond' ] && [[ $out == *"WARN  herdr-app check failed on demo:"*"couldn't load"* ]] || exit 1
+) || { echo "FAIL  a Mac names each panel and retries once before warning"; failed=1; }
+
+(
+  export CHECK_LOG="$tmp/checked" HERDR_APP_DIR="$tmp/repeat" PATH="$tmp/bin:$PATH"
+  mkdir -p "$DOTFILES/herdr-app/mods/second"
+  cp "$mod/"{main.js,mod.json} "$DOTFILES/herdr-app/mods/second/"
+  trap 'rm -r "$DOTFILES/herdr-app/mods/second"' EXIT
+  check() {
+    : > "$CHECK_LOG"
+    begin_panel_checks && copy_herdr_app_mods >/dev/null 2>&1 && finish_panel_checks || exit 1
+    got="$(sort "$CHECK_LOG" | tr '\n' ' ')"
+    [ "$got" = "$1" ] || { echo "FAIL  expected checks '$1', got '$got'"; exit 1; }
+  }
+  check "demo second "
+  check ""
+  printf '// edited\n' >> "$DOTFILES/herdr-app/mods/second/main.js"
+  CHECK_FAIL=warns check "second "
+  check "second "
+  printf '<svg/>\n' > "$DOTFILES/herdr-app/mods/second/icon.svg"
+  check "second "
+  touch -t 202001010000 "$tmp/bin/herdr-app"
+  check "demo second "
+  begin_panel_checks && copy_herdr_app_mods >/dev/null 2>&1 || exit 1 # interrupted before the installer finished
+  check "demo second "
+) || { echo "FAIL  reuse only clean checks with the same panel and Herdr after a finished install"; failed=1; }
 
 # What a mod is made of is worked out in the background, and one that failed would leave the last mod's list in its place.
 list="another mod's"
@@ -162,6 +207,20 @@ if printf '%s\n' "$dropped" | grep -E 'PRUNE .*(gpui-kit\.d\.ts|jsconfig\.json)'
   echo "FAIL  Herdr's own typings are left alone"
   failed=1
 fi
+# A panel held back for a newer app still uses its old files. Its name can even look like two ready names.
+(
+  HERDR_APP_DIR="$tmp/partly-ready"
+  for name in left right later 'left right'; do
+    mkdir -p "$HERDR_APP_DIR/mods/$name"
+    echo old > "$HERDR_APP_DIR/mods/$name/old.js"
+  done
+  prune_herdr_mod_files " left right" "herdr-app/mods/left/old.js
+herdr-app/mods/right/old.js
+herdr-app/mods/later/old.js
+herdr-app/mods/left right/old.js" >/dev/null
+  [ ! -e "$HERDR_APP_DIR/mods/left/old.js" ] && [ ! -e "$HERDR_APP_DIR/mods/right/old.js" ] &&
+    [ -f "$HERDR_APP_DIR/mods/later/old.js" ] && [ -f "$HERDR_APP_DIR/mods/left right/old.js" ]
+) || { echo "FAIL  only panels that went in lose obsolete files"; failed=1; }
 
 # A Node helper can be the only user of a shared parser when installing without a bundle.
 printf 'export const parse = () => true;\n' > "$DOTFILES/herdr-app/shared/parse.js"

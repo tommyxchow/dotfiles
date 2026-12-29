@@ -55,7 +55,8 @@ export async function sameCode(docs, find) {
 // `find` gives where a shared file is by its name, since a panel finds them in a folder of its own that only an install makes. Those in
 // `apart` are only named in what comes out, without their code.
 export const bundled = async (...asked) => (await bundle(...asked)).text;
-// { text, inputs }, where `inputs` has what each file that went into it imports.
+// Only the panels that go through cut need their imports and mutable exports. The bundles for sameCode and
+// link.js only use the text, so don't open and scan all their source files a second time.
 async function bundle(entry, find, define = {}, apart = []) {
   const { logs, metafile, outputs, success } = await build({
     entrypoints: [entry],
@@ -93,20 +94,22 @@ async function bundle(entry, find, define = {}, apart = []) {
   // Each file is named over its part, by where it is. My own custom.js is in a folder with another name at each install.
   const named = (file) => file.replace(/^.*\/custom\.js$/, "herdr-app/custom.js"),
     text = (await outputs[0].text()).replace(/^\/\/ (.*\/custom\.js)$/gm, (_, file) => `// ${named(file)}`),
-    inputs = Object.fromEntries(
-      Object.entries(metafile.inputs).map(([file, { imports }]) => [
-        named(file),
-        { imports: imports.map(({ path }) => ({ path: named(path) })), turns: turning(readFileSync(file, "utf8")) },
-      ]),
-    );
+    inputs = () =>
+      Object.fromEntries(
+        Object.entries(metafile.inputs).map(([file, { imports }]) => [
+          named(file),
+          { imports: imports.map(({ path }) => ({ path: named(path) })), turns: turning(readFileSync(file, "utf8")) },
+        ]),
+      );
   return { text, inputs };
 }
 // What a panel goes in as, by each file's name: main.js, and its pieces where it's long enough to have more than one. One that can't be cut
 // is one file, and `says` has why.
 export async function panelFiles(mod, entry, find, define) {
-  const { text, inputs } = await bundle(entry, find, define);
+  const { text, inputs } = await bundle(entry, find, define),
+    sources = inputs();
   try {
-    const { main, pieces } = cut(mod, text, inputs),
+    const { main, pieces } = cut(mod, text, sources),
       names = Object.keys(pieces);
     if (names.length < 2) return { files: { "main.js": text } };
     return {
