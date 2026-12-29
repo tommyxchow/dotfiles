@@ -91,6 +91,18 @@ mkdir -p "$HOME/.claude/hooks" && printf 'x\n' > "$HOME/.claude/hooks/old-guard.
 warned="$(check_hook_files "$tmp/settings.json")"
 [ -z "$warned" ] || { echo "FAIL  no warning when every hook script is there, got: $warned"; failed=1; }
 
+# A hook can change to its skill's folder before running the script.
+cat > "$tmp/settings.json" <<'JSON'
+{"command":"cd \"$HOME/.claude/skills/hq\" && bash \"$HOME/.claude/skills/hq/save-close.sh\""}
+JSON
+warned="$(check_hook_files "$tmp/settings.json")"
+[ -z "$warned" ] || { echo "FAIL  the hook's working folder exists, got: $warned"; failed=1; }
+cat > "$tmp/settings.json" <<'JSON'
+{"command":"cd \"$HOME/.claude/skills/gone\" && bash \"$HOME/.claude/skills/hq/save-close.sh\""}
+JSON
+warned="$(check_hook_files "$tmp/settings.json")"
+case "$warned" in *"WARN  "*"~/.claude/skills/gone, which is missing"*) ;; *) echo "FAIL  a missing working folder still warns: $warned"; failed=1 ;; esac
+
 # skill <name> <frontmatter line>...: a SKILL.md with those lines between ---.
 skill() {
   local name="$1"; shift

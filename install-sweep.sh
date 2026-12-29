@@ -70,15 +70,14 @@ check_skill_frontmatter() {
   done
 }
 
-# Every hook command skips its script when the file is missing, so a hook that
-# settings still name after its script was removed or never linked does
-# nothing and says nothing. This names each such script once.
+# Hook commands name their working folders as well as scripts. Report each
+# missing path once, including links whose targets have gone away.
 check_hook_files() {
   local settings="$1" rel
   [ -f "$settings" ] || return 0
   grep -o '\$HOME/[^\\"]*' "$settings" | sort -u | while IFS= read -r rel; do
     rel="${rel#\$HOME/}"
-    [ -f "$HOME/$rel" ] ||
+    [ -e "$HOME/$rel" ] ||
       printf "  WARN  settings run ~/%s, which is missing, so it does nothing; link it again or drop it from .claude/settings.json\n" "$rel"
   done
 }
