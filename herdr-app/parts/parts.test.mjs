@@ -39,6 +39,20 @@ const shared = readdirSync(at("../shared/")).filter((name) => name.endsWith(".js
     .filter((name) => name.endsWith(".js"))
     .map((name) => ({ name, text: read(`./tc-parts/${name}`) }));
 
+test("empty room covers every panel and part once, with separate windows for the sidebar and Home", async () => {
+  const { SECTIONS } = await loadMod("../parts/tc-parts/sections.js"),
+    workflow = read("../../.github/workflows/empty-room.yml"),
+    windows = [...workflow.matchAll(/sections:\s*([\w -]+)/g)].map(([, list]) => list.trim().split(/\s+/));
+  // The two reference sheets of swatches and icons aren't panels or controls.
+  const expected = SECTIONS.map(({ id }) => id).filter((id) => id !== "colors" && id !== "icons");
+  assert.deepEqual(windows.flat().sort(), expected.sort());
+  for (const id of ["sidebar", "home-page"])
+    assert.deepEqual(
+      windows.find((ids) => ids.includes(id)),
+      [id],
+    );
+});
+
 test("what the kitchen sink takes from a shared part is still there, since it opens blank without it", () => {
   const gone = sink.flatMap(({ name: from, text }) =>
     [...text.matchAll(/^import \{([^}]+)\} from "\.\/([a-z]+)\/(.+)";$/gm)].flatMap(([, names, kind, file]) => {
