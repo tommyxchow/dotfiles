@@ -1,7 +1,8 @@
 // The meters at the sidebar's foot: a ring each for the Claude limit that's nearest its end, how busy this computer is, and how
 // full its memory is. They're quiet until one runs high, and then it's amber. Where the row has room each has its number, and with
-// more room its name too (`fit`). The card has each limit and when it resets, what else this computer is doing (vitals.mjs), the
-// sessions that hold the most memory (heavy-sessions.js), and the programs that ended ones left running (leftover-rows.js).
+// more room its name too (`fit`). There are two cards. The limit's has only the plan: each limit, when it resets and where it ends. CPU's and RAM's
+// is the computer's: what it's doing (vitals.mjs), the sessions that hold the most memory (heavy-sessions.js), and the programs that ended ones left
+// running (leftover-rows.js), with the ring it was opened from first.
 //
 // What goes up and down by the second, CPU and the network, is a graph of the last minute on the card, and what fills up is a bar. Each
 // number that changes has a place of its own, up against an edge or as wide as it gets, so only digits change (usage-past.js).
@@ -11,7 +12,7 @@
 //
 // The limits are read off the sessions' own labels, so they cost nothing. The rings' other two are machine.mjs's, every EVERY_MS
 // while the window can be seen and not at all while it can't. Every window shares one reading. All the rest is read only while the
-// card is up: the vitals again and again, and the two lists as it opens.
+// computer's card is up: the vitals again and again, and the two lists as it opens.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -33,7 +34,7 @@ import { drawnPx, textPx } from "./shared/lines.js";
 import { DRIFT, isStill, lights } from "./shared/motion.js";
 import { at as faint, boxes } from "./shared/shapes.js";
 import { SLOW, Wait, bar as wordBar } from "./shared/skeleton.js";
-import { foldedTall } from "./shared/sidebar.js";
+import { foldedTall, sidebarWidth } from "./shared/sidebar.js";
 import { limitBars } from "./shared/limit-bars.js";
 import { BUDGET, NEARLY, SPENT, budgetLimit, budgetOf, limitsIn, spentOf } from "./shared/usage.js";
 import { hqAccount } from "./shared/account.js";
@@ -55,13 +56,12 @@ const FULL_AT = 95,
 const HIGH = { ...NEARLY_FULL, limit: NEARLY };
 export const FILE = () => `${home().replace(/\\/g, "/")}/.local/state/herdr-machine.json`;
 const KEPT = "limits",
-  NOTED = "limits-noted", // What Analytics was told of them last, by any window.
-  ID = "usage";
+  NOTED = "limits-noted"; // What Analytics was told of them last, by any window.
 // Each part of the computer has a color, the same in its ring, its icon, its bar and its graph, near the ones Windows' Task Manager has for
 // them. They're the terminal's, or two of those mixed, as a doc's kinds are: none is the amber of what's nearly full, the red of what needs
 // you, or the blue of a link and of what's new.
 // In the order they stand in. The limit's is there only for a plan that has one, and is no part of the computer.
-const METERS = [
+export const METERS = [
   { id: "limit", icon: "mods/tc-docs/claude-12.svg", name: "Claude", high: HIGH.limit },
   { id: "cpu", icon: "mods/tc-side/chip.svg", name: "CPU", high: HIGH.cpu, color: ["ansi4", "ansi6", 0.4] },
   { id: "memory", icon: "mods/tc-side/memory.svg", name: "RAM", high: HIGH.memory, color: ["ansi4", "ansi5", 0.5] },
@@ -103,9 +103,11 @@ const PARTS = "parts",
 // As tall as the card gets: all of it, with three limits and a few leftover programs.
 const TALL = 1000;
 const [LIMIT, CPU, MEMORY] = METERS;
-// Between two of them, and around them all, as far from the highlight's ends as from its top.
-const GAP = 6,
-  PAD = (ROW - RING) / 2;
+// Each is a control of its own, called this.
+const ringOf = ({ id }) => `ring-${id}`;
+const COMPUTER = [CPU, MEMORY].map(ringOf);
+// Around a ring, as far from its highlight's ends as from its top.
+const PAD = (ROW - RING) / 2;
 // With numbers: from a ring to what's beside it, from a name to its number, from one meter to the next, and from the last number to
 // the highlight's end. A number has the room two digits take and starts right after its name, so a third, at 100%, runs into the
 // space after it and nothing moves. One digit stands where the second of two does, so the % holds still.
@@ -113,13 +115,15 @@ const BESIDE = 5,
   SPACE = 4,
   APART_BY = 16,
   END = 10,
+  GAP = APART_BY - PAD - END, // Between two highlights, so the rings stand that far apart.
   NUMBER = figuresPx("88%", TEXT);
 const RINGS = 0,
   NUMBERS = 1,
   NAMES = 2;
 const UNDER_LINE = 13;
 // From the row's line to the meters, so their card stands clear of the line.
-const ABOVE = 8;
+const ABOVE = 8,
+  BESIDE_EDGE = 8; // And from the sidebar's own, inside which it stands.
 
 // ---- what it knows
 
@@ -130,8 +134,9 @@ export class Usage {
     this.read = 0;
     this.asked = 0;
     this.easing = new Easing();
-    this.heavy = new HeavySessions(this.cards, ID, (...args) => this.run(...args));
-    this.leftovers = new LeftoverRows(this.cards, ID, (what, args, timeout) =>
+    this.of = COMPUTER[0]; // Which of its two rings the computer's card was opened from last.
+    this.heavy = new HeavySessions(this.cards, this.of, (...args) => this.run(...args));
+    this.leftovers = new LeftoverRows(this.cards, this.of, (what, args, timeout) =>
       this.run(what, args, timeout, "leftovers"),
     );
     this.vitals = null;
@@ -172,12 +177,33 @@ export class Usage {
 
   tick(cx, now = Date.now()) {
     if (!window()?.visible) return;
-    if (this.opened != null && this.cards.live(ID)) this.watch(cx); // It stops while the window can't be seen.
+    if (this.opened != null && this.isUp()) this.watch(cx); // It stops while the window can't be seen.
     this.tell(cx, now);
     this.leftovers.tick(cx, now);
     if (now - this.asked < EVERY_MS && now >= this.asked) return;
     this.asked = now;
     cx.spawn((cx) => this.look(cx));
+  }
+
+  // Whether the computer's card is up or about to be, from either ring.
+  isUp() {
+    return COMPUTER.some((id) => this.cards.live(id));
+  }
+  // As that card opens, once. From CPU to RAM it's the same one with the other first, so it reads on and keeps what it has.
+  opens(cx, now) {
+    const { cards } = this,
+      of = COMPUTER.find((id) => cards.opening.id === id),
+      opening = of ? cards.openingOf(of) : null;
+    if (opening === null || opening === this.opened) return;
+    const isSame = COMPUTER.includes(cards.hand.last?.id);
+    this.opened = opening;
+    this.of = this.heavy.id = this.leftovers.id = of;
+    if (isSame) return;
+    this.waits(cx, now);
+    this.watch(cx);
+    cx?.spawn((cx) => this.name(cx, now));
+    this.heavy.opened(cx, now);
+    this.leftovers.opened(cx, now);
   }
 
   // Draws the rings anew only when they'd say something else than they do.
@@ -267,7 +293,7 @@ export class Usage {
       });
     cx.spawn(async (cx) => {
       try {
-        for (let nth = 1; this.cards.live(ID) && window()?.visible; nth++) {
+        for (let nth = 1; this.isUp() && window()?.visible; nth++) {
           const it = await this.run("now", [], VITALS_MS, "vitals");
           // The first in a while can't say how fast anything goes, so the next one comes right after it. One that still can't isn't going to.
           put(it, cx, Boolean(it) && !it.programs && nth > 1);
@@ -387,27 +413,7 @@ export class Usage {
       all = this.meters(limits),
       [most] = all.filter(({ used, high }) => used >= high).sort((a, b) => b.used - b.high - (a.used - a.high));
     this.said = this.says(limits, now);
-    if (this.cards.openingOf(ID) !== this.opened) {
-      this.opened = this.cards.openingOf(ID);
-      if (this.opened !== null) {
-        this.waits(t.motion?.cx, now);
-        this.watch(t.motion?.cx);
-        t.motion?.cx?.spawn((cx) => this.name(cx, now));
-        this.heavy.opened(t.motion?.cx, now);
-        this.leftovers.opened(t.motion?.cx, now);
-      }
-    }
-    const el = h_flex()
-      .id(ID)
-      .flex_none()
-      .items_center()
-      .rounded(lookOf(t).corner)
-      .cursor_pointer()
-      .accessibility_label(
-        all.map(({ name, used }) => (used === null ? `${name} not known` : `${name} ${used}%`)).join(", "),
-      )
-      .map(lights(t, ID, { on: this.cards.lit(ID) }))
-      .on_click((_e, cx) => this.cards.now(ID, cx));
+    this.opens(t.motion?.cx, now);
     const shows = narrow ? RINGS : this.shows;
     const ring = (one) =>
       // With the card up a ring is simply at its reading, as the bars are: each frame of a glide would draw the whole card anew.
@@ -415,13 +421,12 @@ export class Usage {
         t,
         { ...one, color: colorOf(t, one) },
         one.used,
-        this.cards.live(ID) ? one.used : this.easing.at(one.id, one.used, t.motion?.cx),
+        this.cards.live(this.cards.on) ? one.used : this.easing.at(one.id, one.used, t.motion?.cx),
       );
     const fits = ringsFit(foldedTall());
     // No tooltip: the card is there first, and it names each.
     const cell = (one) =>
       v_flex()
-        .id(`ring-${one.id}`)
         .w(RAIL_W)
         .h(fits ? RING_CELL : CELL)
         .items_center()
@@ -429,30 +434,51 @@ export class Usage {
         .gap(1)
         .child(ring(one))
         .children(fits ? [this.number(t, one, typeSize.meter).h(UNDER_LINE).line_height(`${UNDER_LINE}px`)] : []);
-    const drawn = (
+    const control = (one) => {
+      const id = ringOf(one),
+        el = (
+          narrow ? cell(one) : shows ? this.beside(t, one, ring(one), shows) : h_flex().h(ROW).px(PAD).child(ring(one))
+        )
+          .id(id)
+          .flex_none()
+          .items_center()
+          .rounded(lookOf(t).corner)
+          .cursor_pointer()
+          .accessibility_label(one.used === null ? `${one.name} not known` : `${one.name} ${one.used}%`)
+          .map(lights(t, id, { on: this.cards.lit(id) }))
+          .on_click((_e, cx) => this.cards.now(id, cx));
+      return this.cards.card(
+        id,
+        t,
+        el,
+        () => (one.id === "limit" ? this.plan(t, limits, now) : this.card(t, one, now)),
+        {
+          ...(one.id !== "limit" && { tall: TALL }),
+          ...(narrow
+            ? { beside: true }
+            : { amid: { left: BESIDE_EDGE, right: sidebarWidth() - BESIDE_EDGE }, past: ABOVE }),
+        },
+      );
+    };
+    return (
       narrow
-        ? el.relative().w(RAIL_W).flex_col().gap(BETWEEN)
-        : shows
-          ? el.h(ROW).pl(PAD).pr(END).gap(APART_BY)
-          : el.h(ROW).px(PAD).gap(GAP)
-    ).children(
-      (narrow && !fits ? [most ?? all[0]] : all).map((one) =>
-        narrow ? cell(one) : shows ? this.beside(t, one, ring(one), shows) : ring(one),
-      ),
-    );
-    return this.cards.card(ID, t, drawn, () => this.card(t, limits, now), {
-      tall: TALL,
-      ...(narrow ? { beside: true } : { end: true, past: ABOVE }),
-    });
+        ? v_flex().w(RAIL_W).gap(BETWEEN)
+        : h_flex()
+            .h(ROW)
+            .gap(shows ? GAP : 0)
+    )
+      .id("usage")
+      .flex_none()
+      .children((narrow && !fits ? [most ?? all[0]] : all).map(control));
   }
 
   // A ring with its number, and its name where that shows. The number is there at once: only the ring glides to it.
   beside(t, one, ring, shows) {
-    const { id, name } = one;
+    const { name } = one;
     return h_flex()
-      .id(`says-${id}`)
-      .flex_none()
-      .items_center()
+      .h(ROW)
+      .pl(PAD)
+      .pr(END)
       .gap(BESIDE)
       .text_size(TEXT)
       .child(ring)
@@ -481,22 +507,25 @@ export class Usage {
     );
   }
 
-  card(t, limits, now) {
-    const shown = this.shown(now);
-    this.drew = JSON.stringify(shown);
+  // The plan's: each limit, or the budget, and nothing of the computer.
+  plan(t, limits, now) {
     const windows = limits.filter(({ says }) => !says), // What has words of its own is the budget.
       budget = budgetOf(shared(BUDGET)),
       bars = limitBars(t, CARD_ROOM, { windows, budget, spent: budget && spentOf(budget, shared(SPENT), now) }, now);
     return v_flex()
+      .gap(12)
+      .child(title(t, windows.length ? "Claude limits" : "Claude budget"))
+      .children(bars);
+  }
+  // The computer's, with what it was opened from first: CPU with who uses it, or RAM with the sessions that hold it.
+  card(t, lead, now) {
+    const shown = this.shown(now);
+    this.drew = JSON.stringify(shown);
+    const [first, ...rest] = this.computer(t, shown, lead),
+      heavy = this.heavy.draw(t, now),
+      isMemory = lead.id === MEMORY.id;
+    return v_flex()
       .gap(20)
-      .when(bars.length > 0, (el) =>
-        el.child(
-          v_flex()
-            .gap(12)
-            .child(title(t, windows.length ? "Claude limits" : "Claude budget"))
-            .children(bars),
-        ),
-      )
       .child(
         v_flex()
           .gap(12)
@@ -513,9 +542,10 @@ export class Usage {
                     : [],
               ),
           )
-          .children(this.computer(t, shown)),
+          .children(isMemory ? [first] : [first, ...rest]),
       )
-      .child(this.heavy.draw(t, now))
+      .child(heavy)
+      .children(isMemory ? [v_flex().gap(12).children(rest)] : [])
       .child(this.leftovers.draw(t, now));
   }
 
@@ -535,7 +565,7 @@ export class Usage {
         it = now_ || (old && of(old));
       if (could || it) this.once.add(name);
       // The rings always have RAM, whatever the last reading lacked.
-      if (name !== "ram" && !this.cards.asOpened(ID, `line-${name}`, !this.last || could)) return null;
+      if (name !== "ram" && !this.cards.asOpened(this.of, `line-${name}`, !this.last || could)) return null;
       if (it) return { used: used(it), says: words(it), old: !now_, failed: Boolean(fresh && !now_) };
       if (fresh) return { used: null, says: NONE, failed: this.once.has(name) }; // Never could: then only this once.
       return this.failed || this.mute ? { used: null, says: NONE, failed: true } : { used: null, says: null, on };
@@ -646,8 +676,8 @@ export class Usage {
       rest: Math.max(0, (it.cpu ?? shown) - shown),
     };
   }
-  // CPU with its graph and who uses it, then the network's two, then what fills up, two by two.
-  computer(t, { cpu, programs, network, ram, most, swap, gpu, heat, disk, graphs, names, waits }) {
+  // CPU with its graph and who uses it, then the network's two, then what fills up, two by two. Where RAM leads it has a row of its own over CPU.
+  computer(t, { cpu, programs, network, ram, most, swap, gpu, heat, disk, graphs, names, waits }, lead = CPU) {
     const cx = t.motion?.cx,
       on = { first: this.first, rates: this.rates, sessions: this.heavy.wait };
     if (cx) for (const name of ["first", "rates"]) on[name].look(!waits[name], cx);
@@ -697,7 +727,48 @@ export class Usage {
       [GPU, gpu, "Memory", heat ? [this.heat(heat, over)] : []],
       [DISK, disk, "Free", []],
     ].filter(([, part]) => part);
+    const fill = ([one, part, label, more], whole) => {
+      // One with a row to itself says it beside its name.
+      const id = `${one.id}-says`,
+        // Before the first look the graphics card's line is kept free, so its name pushes nothing down.
+        name = names[one.id === "memory" ? "ram" : one.id] ?? (one === GPU && !names.at ? BLANK : null),
+        // A long one has a line of its own under the bar, since what tells two of them apart is at its end.
+        fits = !name || (name !== BLANK && textPx(name, TEXT) <= besideRoom(one, HALF));
+      return bar(t, one, part.used, {
+        old: part.old,
+        missing: part.says === NONE,
+        width: whole ? CARD_ROOM : HALF,
+        number: number(one.id, part),
+        ...(whole
+          ? {
+              beside: h_flex()
+                .gap(APART_BY / 2)
+                .children(
+                  name ? [cutLine(t, `usage-name-${one.id}`, `${name},`, besideRoom(one, CARD_ROOM) - FREE)] : [],
+                )
+                .child(words(id, part, 92, false, (says) => `${says} ${label.toLowerCase()}`)),
+              lines: more,
+            }
+          : {
+              beside: fits ? name : null,
+              lines: [
+                ...(fits ? [] : [cutLine(t, `usage-name-${one.id}`, name, HALF)]),
+                ...(part.says === "" ? [] : [pair(label, words(id, part, 76, true))]),
+                ...more,
+              ],
+            }),
+      });
+    };
+    const pairs = (fills) =>
+        h_flex()
+          .flex_wrap()
+          .items_start()
+          .gap_x(APART)
+          .gap_y(12)
+          .children(fills.map((one, i) => fill(one, i === fills.length - 1 && i % 2 === 0))),
+      isMemory = lead.id === MEMORY.id;
     return [
+      ...(isMemory ? [pairs(fills.slice(0, 1))] : []),
       v_flex()
         .gap(5)
         .child(
@@ -715,46 +786,7 @@ export class Usage {
               .children([DOWN, UP].map((one) => this.speed(t, one, network, graphs, over))),
           ]
         : []),
-      h_flex()
-        .flex_wrap()
-        .items_start()
-        .gap_x(APART)
-        .gap_y(12)
-        .children(
-          fills.map(([one, part, label, more], i) => {
-            // One with a row to itself says it beside its name.
-            const whole = i === fills.length - 1 && i % 2 === 0,
-              id = `${one.id}-says`,
-              // Before the first look the graphics card's line is kept free, so its name pushes nothing down.
-              name = names[one.id === "memory" ? "ram" : one.id] ?? (one === GPU && !names.at ? BLANK : null),
-              // A long one has a line of its own under the bar, since what tells two of them apart is at its end.
-              fits = !name || (name !== BLANK && textPx(name, TEXT) <= besideRoom(one, HALF));
-            return bar(t, one, part.used, {
-              old: part.old,
-              missing: part.says === NONE,
-              width: whole ? CARD_ROOM : HALF,
-              number: number(one.id, part),
-              ...(whole
-                ? {
-                    beside: h_flex()
-                      .gap(APART_BY / 2)
-                      .children(
-                        name ? [cutLine(t, `usage-name-${one.id}`, `${name},`, besideRoom(one, CARD_ROOM) - FREE)] : [],
-                      )
-                      .child(words(id, part, 92, false, (says) => `${says} ${label.toLowerCase()}`)),
-                    lines: more,
-                  }
-                : {
-                    beside: fits ? name : null,
-                    lines: [
-                      ...(fits ? [] : [cutLine(t, `usage-name-${one.id}`, name, HALF)]),
-                      ...(part.says === "" ? [] : [pair(label, words(id, part, 76, true))]),
-                      ...more,
-                    ],
-                  }),
-            });
-          }),
-        ),
+      pairs(isMemory ? fills.slice(1) : fills),
     ];
   }
   // What's at work: your sessions with all they run, and then the other programs, each with a place it keeps. Quiet beside a name is its

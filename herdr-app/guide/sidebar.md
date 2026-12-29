@@ -52,7 +52,10 @@ Its sections, their room and order, the rings and the card at its foot, and how 
   Beside each is its number, and its name too, where that fits past the computer's button (`fit`), so narrower the names go first and then the numbers. With one computer that button is only an icon,
   and the names show at the widths the sidebar is kept at. With another added it has a name and an arrow again, and then, with all three
   rings, the numbers show from 421px and the names not at all, since they would need 536 and the sidebar stops at 480. Without a Claude limit there are two rings, and the names show from 415px.
-  The card has every number, and it alone has the rest: GPU, disk, network and what's at work. Those come from `vitals.mjs`, asked again about every three seconds and only while
+  **Each ring is a control of its own, and there are two cards**, each over the middle of its ring and inside the sidebar (`amid` in `hover-card.js`). Claude's has only the plan: each limit, when it
+  resets, where it ends and the budget, and nothing is read for it. CPU's and RAM's is the computer's, with the ring it was opened from first: CPU with who uses it, or RAM with the
+  sessions that hold it. That order holds for as long as it's up. From one of the two to the other it's the same card, so it reads on and asks nothing again (`opens`).
+  The computer's card alone has the rest: GPU, disk, network and what's at work. Those come from `vitals.mjs`, asked again about every three seconds and only while
   the card is up in a window that can be seen, and a reading that changes nothing draws nothing. As it opens, `vitals.mjs quick` asks beside the first one for what needs no
   second look: RAM, disk and GPU. The card has its full height at once, with the last numbers if they're under five minutes old, dimmed until the new ones are in, or else bars.
   **Each reading draws it once, and only digits change** (`usage-past.js`): a number that changes is up against an edge, its unit or its own word, a speed keeps its unit until it's under a tenth of it,
@@ -67,7 +70,7 @@ Its sections, their room and order, the rings and the card at its foot, and how 
   Neither list in it grows while it's up: it has the room it opened with. What a computer can't say has no line. On a Mac the GPU's heat and watts need `macmon`
   (`brew install macmon`), and Windows gives CPU heat only through a driver, so it isn't there.
   The list of machines and Settings beside them are Herdr's, copied in `footer` (`main.js`), so take its changes there.
-- **The sessions in that card are `heavy-sessions.js`**, read only as it opens. "Finished" there is `finish.mjs`'s word, as on "Close finished", and its short reasons are beside the long ones in
+- **The sessions in the computer's card are `heavy-sessions.js`**, read only as it opens. "Finished" there is `finish.mjs`'s word, as on "Close finished", and its short reasons are beside the long ones in
   `WHY` (`shared/session-stands.js`). Its × is the one on a tab, below. A closed one keeps its row
   while the card is up, so the next press can't hit another.
 - **Leftover programs in that card are `leftover-rows.js`, and `leftovers.mjs` says which there are and ends them.** It goes by the names an agent leaves in the environment of what it starts,

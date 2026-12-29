@@ -12,7 +12,7 @@ import { textPx } from "./lines.js";
 import { FLOAT_PAD, LINE_TALL, TEXT, lookOf, raised } from "./look.js";
 import { pop, GONE_MS, Motion, NEXT, drawRow } from "./motion.js";
 import { Plays } from "./plays.js";
-import { Placing, anchorOf, gapTo, slideFrom, unzoomed } from "./place.js";
+import { Placing, anchorOf, gapTo, overMiddle, slideFrom, unzoomed } from "./place.js";
 import { copiesPlainly, forgetCards } from "./pretty.js";
 import { moreAt, scrollBar } from "./scroll-bar.js";
 import { Tips, tipRoom } from "./tip.js";
@@ -261,7 +261,8 @@ export class HoverCards {
   // `outside` a press anywhere else while the card is kept (`keeps`). `keys` puts what hears the keyboard on the card. Content that's
   // a list is one child of what scrolls for each part, so `scroll.scroll_to_item` finds one.
   // `tall` is for one that says more than a card should, and is asked for by a press.
-  // `end` lines its right edge up with the trigger's, for one at the right of a part it should stay over.
+  // `end` lines its right edge up with the trigger's, for one at the right of a part it should stay over. `amid` is the box a small trigger is in, as
+  // { left, right } in the window: the card stands over the middle of what it's for, slid in only as far as that box has it, as a tooltip does.
   // `inside` is the id of the row this trigger is a part of, for one with a card of its own: over it, this one is up in place of
   // the row's, and back on the row it's the row's again. `past` is how much further that row reaches, so both cards stand as far off.
   card(
@@ -277,6 +278,7 @@ export class HoverCards {
       beside = false,
       below = false,
       end = false,
+      amid = null,
       head = null,
       hovers = null,
       outside = null,
@@ -307,18 +309,23 @@ export class HoverCards {
     const want = beside ? "right" : below ? "below" : "above",
       gap = (beside ? BESIDE : OVER) + past;
     const headed = head?.high ?? 0;
-    const settle = (box) =>
-      this.place.at(
-        id,
-        box,
-        width,
-        Math.min(tallest(headed, tall) + headed, beside ? Infinity : beyond(box, gap, headed)),
-        want,
-        {
-          end,
-          gap,
-        },
-      );
+    const settle = (box) => {
+      const isAmid = amid && Number.isFinite(box?.x) && box.width > 0,
+        x = isAmid && overMiddle(box, width, amid),
+        at = this.place.at(
+          id,
+          isAmid ? { ...box, x, width } : box,
+          width,
+          Math.min(tallest(headed, tall) + headed, beside ? Infinity : beyond(box, gap, headed)),
+          want,
+          {
+            end,
+            gap,
+          },
+        );
+      if (isAmid) at.from ??= x - box.x; // Where its left edge is from the trigger's, for as long as it's up.
+      return at;
+    };
     const at = last ? last.at : inside && this.warm ? settle(this.rowBox(id)) : { side: want, end, sure: true };
     const drawn =
       inside &&
@@ -392,7 +399,14 @@ export class HoverCards {
               ),
           outer,
         )
-      : this.float(id, trigger, anchorOf(at), draw, outer);
+      : this.float(
+          id,
+          trigger,
+          anchorOf(at.from === undefined ? at : { ...at, end: false }),
+          draw,
+          outer,
+          at.from === undefined ? undefined : (el) => el.top(0).bottom(0).left(at.from).w(0),
+        );
   }
   // Where the row is, from the pointer's last move over it. One that scrolled in under a pointer holding still hasn't said, so
   // it's taken to be about where the pointer is.

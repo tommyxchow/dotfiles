@@ -54,7 +54,7 @@ import { Pairs, PlainPairs, divider, pairName, pairRoom } from "./shared/pairs.j
 import { Pictures } from "./docs/pictures.js";
 import { HomePage, SECTIONS as ON_HOME } from "./docs/home-page.js";
 import { Inbox } from "./side/inbox.js";
-import { Usage } from "./side/usage-foot.js";
+import { METERS, Usage } from "./side/usage-foot.js";
 import { agents } from "./docs/home-cards.js";
 import { needs } from "./docs/home-needs.js";
 import { today } from "./docs/home-numbers.js";
@@ -2015,9 +2015,10 @@ const WORKERS = {
             around: (id, ...more) => Object.getPrototypeOf(wait).around.call(wait, `first-${id}`, ...more),
           });
         return [
-          ["Both limits", surface(t, full.card(t, limits, now))],
-          ["Nearly full, with programs left", surface(t, high.card(t, [], now))],
-          ["Nothing measured yet", surface(t, first.card(t, limits, now))],
+          ["The plan, from Claude's ring", surface(t, full.plan(t, limits, now))],
+          ["From CPU", surface(t, full.card(t, METERS[1], now))],
+          ["From RAM, nearly full, with programs left", surface(t, high.card(t, METERS[2], now))],
+          ["Nothing measured yet", surface(t, first.card(t, METERS[1], now))],
         ];
       },
       { make: (cx) => ({ full: new Usage(cx, false), high: new Usage(cx, false), first: new Usage(cx, false) }) },

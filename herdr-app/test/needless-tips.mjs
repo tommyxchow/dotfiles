@@ -39,7 +39,7 @@ const drawsIcon = (node, top = true) => {
   return it?.kind === "svg" || ((top || !own(it)) && (it?.children ?? []).some((one) => drawsIcon(one, false)));
 };
 // Its words are elsewhere: the sidebar's usage, and the folded one's sections and Inbox, open their card as the pointer rests on them.
-const NAMED_ELSEWHERE = /^(usage$|rail-|answer-clear$)/;
+const NAMED_ELSEWHERE = /^(ring-|rail-|answer-clear$)/;
 const nameless = new Set(),
   named = new Set();
 export const presses = onceDrawn((one) => {

@@ -729,6 +729,31 @@ test("a card is as tall as half a tall window up to a limit, and never covers th
   );
 });
 
+test("over a small thing in a wider part, a card stands over its middle, slid in only as far as that part's edges", (tt) => {
+  const was = globalThis.window;
+  tt.after(() => {
+    globalThis.window = was;
+  });
+  globalThis.window = { ...was, viewport_size: () => ({ width: 1000, height: 1000 }) };
+  const amid = { left: 8, right: 412 },
+    leftOf = (x, width = 340) => {
+      const cards = new HoverCards(),
+        cx = { notify() {}, timer: { after() {} } },
+        draw = () => cards.card("a", t, "row", () => "about", { amid, width });
+      globalThis.window.mouse_position = () => ({ x: x + 5, y: 960 });
+      draw().handlers.on_mouse_move(
+        { position: { x: x + 5, y: 960 }, bounds: { x, y: 950, width: 80, height: 36 } },
+        cx,
+      );
+      cards.now("a", cx);
+      cards.warm = true;
+      const from = findAll(draw(), (n) => style(n, "w") === 0 && style(n, "left") !== undefined)[0];
+      return x + style(from, "left");
+    };
+  assert.deepEqual([leftOf(170), leftOf(100), leftOf(330)], [40, 8, 72]);
+  assert.equal(leftOf(330, 500), 8, "one wider than the part starts where the part does");
+});
+
 test("a card that fits again once it moved something to its foot stays as it is until it's opened again", () => {
   // Its whole height is `past` over its limit, and 4 less with what it moved at its foot. Herdr lays it out a frame after a draw.
   for (const past of [-2, 0, 2, 4, 6, 40]) {

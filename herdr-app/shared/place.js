@@ -68,6 +68,12 @@ export function along(box, width, rooms, start = false) {
   return at;
 }
 
+// The same for a card over a small thing in a wider part, like a ring at the sidebar's foot: how far its left edge is from the window's.
+export function overMiddle(box, width, room) {
+  const { hold, x } = along(box, width, [room]);
+  return Math.max(room.left, x - { left: 0, center: width / 2, right: width }[hold]);
+}
+
 // The corner of what opens that's held to what it belongs to, by Herdr's name for it.
 export const anchorOf = ({ side, end }) =>
   ({

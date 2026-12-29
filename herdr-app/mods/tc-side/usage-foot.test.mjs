@@ -19,6 +19,11 @@ const settle = async () => {
   for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
 };
 const label = (el) => style(el, "accessibility_label");
+const labels = (all) =>
+  ["limit", "cpu", "memory"]
+    .map((id) => label(find(all, `ring-${id}`)))
+    .filter(Boolean)
+    .join(", ");
 const hours = (n) => Math.round((Date.now() + n * 3_600_000) / 1000);
 
 const GB = 2 ** 30;
@@ -150,11 +155,11 @@ async function foot({
       }
     };
   // Pressed, it's measured and then drawn with that.
-  const card = async () => {
-    at("usage").handlers.on_click({}, cx);
+  const card = async (ring = "cpu") => {
+    at(`ring-${ring}`).handlers.on_click({}, cx);
     draw();
     await settle();
-    return at("usage-inside");
+    return at(`ring-${ring}-inside`);
   };
   // Closed, and opened once more.
   const again = async () => {
@@ -285,7 +290,7 @@ test("a number that gets longer or shorter moves nothing, and the one that runs 
   const of = async (machine) => {
     const { at } = await foot({ width: 560, machine });
     return ["cpu", "memory"].map((id) => {
-      const number = kids(kids(at(`says-${id}`)).at(-1)).at(-1);
+      const number = kids(kids(at(`ring-${id}`))[1]).at(-1);
       return [text(number), style(number, "w"), style(number, "text_color")];
     });
   };
@@ -325,7 +330,7 @@ test("the row has the same space on every side, folded too", async () => {
   );
 });
 
-test("the card has each limit with its reset, the memory moved to disk, and the sessions that hold the most", async () => {
+test("Claude's ring opens only the plan's limits, and the computer's rings only the computer, whose memory moved to disk and biggest sessions are there", async () => {
   const sessions = [
     session("t1", { labels: { limits: `5h:41:${hours(2)} 7d:62:${hours(80)}` } }),
     session("t2", { status: "working" }),
@@ -335,13 +340,16 @@ test("the card has each limit with its reset, the memory moved to disk, and the 
     session("t6"),
     session("studio/t9"),
   ];
-  const { card, ran } = await foot({ sessions, held: { 1: 5e8, 2: 3e9, 3: 2e7, 4: 4e8, 5: 1.5e10, 6: 6e8 } }),
-    it = await card(),
-    words = text(it);
+  const { card, ran, looks } = await foot({ sessions, held: { 1: 5e8, 2: 3e9, 3: 2e7, 4: 4e8, 5: 1.5e10, 6: 6e8 } }),
+    plan = text(await card("limit"));
   assert.match(
-    words,
-    /Claude limits.*5 hours41%used, resets in 2h.*of the 5 hours gone.*7 days62%used, resets in 3d.*of the week gone.*This computer.*CPU.*23%.*RAM71%.*Swap2\.9 of 22 GB/,
+    plan,
+    /^Claude limits.*5 hours41%used, resets in 2h.*of the 5 hours gone.*7 days62%used, resets in 3d.*of the week gone, on pace to run out [^C-L]*$/,
   );
+  assert.deepEqual(looks, [], "and nothing is read for it");
+  const it = await card();
+  assert.match(text(it), /^This computer.*CPU.*23%.*RAM71%.*Swap2\.9 of 22 GB/);
+  assert.doesNotMatch(text(it), /Claude limits|5 hours/);
   assert.deepEqual(rowsOf(it), [
     "t5Finished 3h ago14 GB",
     "t2Working2.8 GB",
@@ -361,7 +369,7 @@ test("the card has the week in seven, a mark at now and where it ends", async (t
     at = (h) => Math.round((noon + h * 3_600_000) / 1000);
   test.mock.method(Date, "now", () => noon);
   const live = (labels, more) => [session("t1", { labels, ...more })],
-    bars = async (sessions) => (await foot({ sessions })).card(),
+    bars = async (sessions) => (await foot({ sessions })).card("limit"),
     it = await bars(live({ limits: `5h:41:${at(2.5)} 7d:36:${at(84)}` })),
     fills = (id) => [1, 2, 3, 4, 5, 6, 7].map((n) => style(find(it, `limit-${id}-bar-${n}`), "w"));
   assert.match(
@@ -378,18 +386,15 @@ test("the card has the week in seven, a mark at now and where it ends", async (t
   assert.equal(find(it, "limit-7d-pace").tip, "The line on the bar is the time gone");
 
   assert.match(text(await bars(live({ usage: "7d 60%" }))), /7 days60%/, "the older label, with no reset");
-  assert.doesNotMatch(
-    text(await bars(live({ usage: "5h 82%" }, { program: {} }))),
-    /5 hours/,
-    "a shell whose session quit",
-  );
+  const { at: gone } = await foot({ sessions: live({ usage: "5h 82%" }, { program: {} }) });
+  assert.equal(gone("ring-limit"), null, "a shell whose session quit");
 });
 
 test("a limit on its way to run out says when, and one that's used up closes the ring", async (test) => {
   const noon = new Date().setHours(12, 0, 0, 0); // Near midnight the line names the day too.
   test.mock.method(Date, "now", () => noon);
   const { card } = await foot({ sessions: [session("t1", { labels: { limits: `5h:70:${hours(3)}` } })] });
-  assert.match(text(await card()), /5 hours70%used, resets in 3h.*run out/);
+  assert.match(text(await card("limit")), /5 hours70%used, resets in 3h.*run out/);
   const { partOf } = await loadMod("tc-side/meters.js");
   assert.deepEqual([0, 1, 50, 99, 100, 130].map(partOf), [0, 0.04, 0.5, 0.96, 1, 1]);
 });
@@ -402,30 +407,23 @@ test("with no limits it's a budget's ring, and with neither CPU and RAM alone", 
     "tc.home.spent": { every: "week", from: monday, dollars: 20 },
   };
   assert.match(
-    text(await (await foot({ sessions: bare, shared: own })).card()),
+    text(await (await foot({ sessions: bare, shared: own })).card("limit")),
     /Claude budget.*This week25%about \$20 of \$80/,
   );
-  assert.doesNotMatch(
-    text(
-      await (
-        await foot({
-          sessions: bare,
-          shared: { ...own, "tc.home.spent": { ...own["tc.home.spent"], from: monday - 7 * 86_400_000 } },
-        })
-      ).card(),
-    ),
-    /\$20/,
-    "last week's says nothing of this one",
-  );
+  const { at } = await foot({
+    sessions: bare,
+    shared: { ...own, "tc.home.spent": { ...own["tc.home.spent"], from: monday - 7 * 86_400_000 } },
+  });
+  assert.equal(at("ring-limit"), null, "last week's says nothing of this one");
   const old = { ...own, "tc.home.spent": { ...own["tc.home.spent"], at: Date.now() - 86_400_000 } };
-  assert.match(text(await (await foot({ sessions: bare, shared: old })).card()), /This week25%.*Last counted/);
+  assert.match(text(await (await foot({ sessions: bare, shared: old })).card("limit")), /This week25%.*Last counted/);
   assert.deepEqual(await metersOf({ sessions: bare }), ["cpu", "memory"]);
 });
 
 test("a window reads what another one has read, reads nothing while it can't be seen, and asks at once when it can again", async () => {
   const shares = await foot({ kept: { at: Date.now() - 2000, busy: 55, memory: 60 } });
   assert.deepEqual(shares.ran, []);
-  assert.equal(label(shares.at("usage")), "Claude 62%, CPU 55%, RAM 60%");
+  assert.equal(labels(shares.at("usage")), "Claude 62%, CPU 55%, RAM 60%");
   const { ran, later } = await foot();
   assert.equal(ran.length, 1);
   await later(5000);
@@ -444,35 +442,35 @@ test("a window reads what another one has read, reads nothing while it can't be 
 
 test("without Node, or with nothing measured, the ring still stands, and the card says so", async () => {
   const { at, card } = await foot({ machine: null });
-  assert.equal(label(at("usage")), "Claude 62%, CPU not known, RAM not known");
+  assert.equal(labels(at("usage")), "Claude 62%, CPU not known, RAM not known");
   assert.match(
     text(await card()),
-    /5 hours41%used.*This computerCouldn't measure all of itCPU––\u00a0+.*Down–Peak in 1m.*RAM–In use––Swap–.*Couldn't measure the sessions.*Leftover programsNone$/,
+    /^This computerCouldn't measure all of itCPU––\u00a0+.*Down–Peak in 1m.*RAM–In use––Swap–.*Couldn't measure the sessions.*Leftover programsNone$/,
   );
 });
 
 test("the card says it's measuring until it has, and measures again when the last time was over a minute ago", async () => {
   const held = { 1: 5e8 },
     { at, card, side, cx, draw } = await foot({ held });
-  at("usage").handlers.on_click({}, cx);
-  assert.match(text(at("usage-inside")), /Swap\u00a0.*Sessions using the most RAMLeftover programs$/);
+  at("ring-cpu").handlers.on_click({}, cx);
+  assert.match(text(at("ring-cpu-inside")), /Swap\u00a0.*Sessions using the most RAMLeftover programs$/);
   await settle();
-  assert.match(text(at("usage-inside")), /Swap2\.9 of 22 GB.*477 MBLeftover programsNone$/);
+  assert.match(text(at("ring-cpu-inside")), /Swap2\.9 of 22 GB.*477 MBLeftover programsNone$/);
   const again = async () => {
     side.usage.cards.hide(cx);
     draw();
     held[1] = 3e9;
-    at("usage").handlers.on_click({}, cx);
-    return text(at("usage-inside"));
+    at("ring-cpu").handlers.on_click({}, cx);
+    return text(at("ring-cpu-inside"));
   };
   assert.match(await again(), /477 MBLeftover/, "a moment later it opens with what it had");
   await settle();
   side.usage.heavy.held.at -= 61_000;
   assert.match(await again(), /2\.8 GBLeftover/, "and later with that dimmed, until it has measured again");
-  assert.equal(style(find(at("usage-inside"), "usage-t1-held"), "text_color"), theme().dim);
+  assert.equal(style(find(at("ring-cpu-inside"), "usage-t1-held"), "text_color"), theme().dim);
   await settle();
-  assert.match(text(at("usage-inside")), /2\.8 GBLeftover/);
-  assert.notEqual(style(find(at("usage-inside"), "usage-t1-held"), "text_color"), theme().dim);
+  assert.match(text(at("ring-cpu-inside")), /2\.8 GBLeftover/);
+  assert.notEqual(style(find(at("ring-cpu-inside"), "usage-t1-held"), "text_color"), theme().dim);
 });
 
 test("the first try that fails draws the row anew, since its dashes come only then", async () => {
@@ -491,18 +489,18 @@ test("a reading that fails keeps the last one for a minute, so nothing in an ope
   await later(11_000, () => {
     host.state.exec = broken;
   });
-  assert.match(label(at("usage")), /CPU 23%/);
+  assert.match(labels(at("usage")), /CPU 23%/);
   await later(90_000);
-  assert.match(label(at("usage")), /CPU not known/);
+  assert.match(labels(at("usage")), /CPU not known/);
 });
 
 test("the line about swap is there whatever comes of it, and with no sessions here the card says that", async () => {
   const { at, cx } = await foot({ held: { 1: 5e8 }, swap: null }),
-    lines = () => text(at("usage-inside")).match(/Swap/g).length;
-  at("usage").handlers.on_click({}, cx);
+    lines = () => text(at("ring-cpu-inside")).match(/Swap/g).length;
+  at("ring-cpu").handlers.on_click({}, cx);
   const before = lines();
   await settle();
-  assert.match(text(at("usage-inside")), /SwapNone in use/);
+  assert.match(text(at("ring-cpu-inside")), /SwapNone in use/);
   assert.equal(lines(), before);
   const { card, ran } = await foot({ sessions: [] });
   assert.match(text(await card()), /Swap2\.9 of 22 GB.*No sessions on this computerLeftover/);
@@ -603,7 +601,7 @@ test("a session Herdr never answers for doesn't hold up the rest", async () => {
   assert.match(text(await card()), /most RAMLeftover/);
   for (const fn of late) fn(cx);
   await settle();
-  assert.deepEqual(rowsOf(at("usage-inside")), ["t2Finished 3h ago381 MB"]);
+  assert.deepEqual(rowsOf(at("ring-cpu-inside")), ["t2Finished 3h ago381 MB"]);
 });
 
 test("an idle shell is done with too, and isn't counted among what Close finished would close", async () => {
@@ -690,7 +688,7 @@ test("the × ends a session at rest only on a second press, and asks where that 
   // Its row stays while the card is up, so the next press hits what it was aimed at.
   host.state.terminals = host.state.terminals.filter((k) => k.address !== "t2");
   assert.deepEqual(
-    rowsOf(at("usage-inside")).map((row) => row.slice(0, 8)),
+    rowsOf(at("ring-cpu-inside")).map((row) => row.slice(0, 8)),
     ["t1Workin", "t2Closed", "t3Finish"],
   );
   assert.equal(at("usage-t2-close"), null);
@@ -745,7 +743,7 @@ test("the card says what the whole computer is doing, two bars a row, and leaves
     words,
     /This computerCPU34%Your sessionsgit, bash9%Windows antivirusMsMpEng12%Google Chrome4%Spotify3%Everything else6%Down1\.2MB\/sPeak in 1m1\.2MB\/sUp40KB\/sPeak in 1m40KB\/sRAM63%In use20 of 32 GBGoogle Chrome3\.2 GBSwap2\.9 of 22 GBGPU9%Memory6\.4 of 32 GBHeat39°C56 WDisk521 GB free72%/,
   );
-  const wide = (it, id) => style(find(it.at("usage-inside"), `usage-bar-${id}`), "w");
+  const wide = (it, id) => style(find(it.at("ring-cpu-inside"), `usage-bar-${id}`), "w");
   assert.equal(wide(all, "memory"), wide(all, "gpu"));
 
   const mac = await foot({
@@ -762,6 +760,30 @@ test("the card says what the whole computer is doing, two bars a row, and leaves
 
   const long = await foot({ vitals: { programs: [{ name: "Microsoft Defender Antivirus Service", cpu: 62 }] } });
   assert.match(text(await long.card()), /Microsoft Defender Antivirus Service62%/);
+});
+
+test("CPU leads the card opened from CPU and RAM the one from RAM, and from one to the other it's the same card, that reads on", async () => {
+  const { side, draw, at, card, looks, ran, cx } = await foot({ vitals: {} }),
+    first = (id) =>
+      findAll(at(`${id}-inside`), (el) => /^usage-(bar|graph)-(cpu|memory)$/.test(el.elementId ?? ""))[0].elementId;
+  await card("cpu");
+  assert.equal(first("ring-cpu"), "usage-graph-cpu");
+  const [read, listed] = [looks.length, ran.length];
+  at("row-ring-cpu").handlers.on_hover(true, cx);
+  at("row-ring-memory").handlers.on_hover(true, cx);
+  draw();
+  await settle();
+  assert.ok(find(draw(), "ring-memory-inside"), "at once, with nothing between");
+  assert.equal(first("ring-memory"), "usage-bar-memory");
+  assert.match(
+    text(at("ring-memory-inside")),
+    /^This computer.*RAM.*Sessions using the most RAM.*CPU.*Leftover programs/,
+  );
+  assert.deepEqual([looks.length, ran.length], [read, listed], "nothing is asked again");
+  assert.ok(side.usage.isUp());
+  at("row-ring-limit").handlers.on_hover(true, cx);
+  draw();
+  assert.ok(at("ring-limit-inside") && !side.usage.isUp(), "and the plan's needs no readings");
 });
 
 test("the readings go on only while the card is up, and the first is followed at once, since it can't say how fast", async () => {
@@ -813,9 +835,9 @@ test("a ring glides to a new reading, but not while the card is up, which every 
 
 test("before the first reading everything has its room, a graphics card too", async () => {
   const { at, cx } = await foot({ vitals: {} });
-  at("usage").handlers.on_click({}, cx);
+  at("ring-cpu").handlers.on_click({}, cx);
   assert.match(
-    text(at("usage-inside")),
+    text(at("ring-cpu-inside")),
     /CPU23%\u00a0+Down\u00a0Peak in 1m\u00a0Up\u00a0Peak in 1m\u00a0RAM71%In use\u00a0\u00a0Swap\u00a0GPU\u00a0\u00a0Memory\u00a0\u00a0Disk\u00a0\u00a0/,
   );
 });
@@ -826,28 +848,28 @@ test("opened again soon, the card has its last numbers at once, dimmed, and an h
     last = (ago) => ({ "vitals-2": JSON.stringify({ at: Date.now() - ago, ...VITALS }) });
   const opened = async (ago) => {
     const it = await foot({ vitals: {}, localStorage: last(ago) });
-    it.at("usage").handlers.on_click({}, it.cx);
+    it.at("ring-cpu").handlers.on_click({}, it.cx);
     return it;
   };
   const soon = await opened(120_000),
-    number = () => find(soon.at("usage-inside"), "usage-bar-gpu-number");
-  assert.match(text(soon.at("usage-inside")), /CPU.*MsMpEng12%.*Down1\.2MB.*GPU9%\u00a0Memory6\.4 of 32 GB/);
+    number = () => find(soon.at("ring-cpu-inside"), "usage-bar-gpu-number");
+  assert.match(text(soon.at("ring-cpu-inside")), /CPU.*MsMpEng12%.*Down1\.2MB.*GPU9%\u00a0Memory6\.4 of 32 GB/);
   assert.equal(style(number(), "text_color"), dim);
   for (const fn of soon.tasks.splice(0)) fn(soon.cx);
-  assert.match(text(soon.at("usage-inside")), /This computer2m ago/);
+  assert.match(text(soon.at("ring-cpu-inside")), /This computer2m ago/);
   await settle();
   assert.notEqual(style(number(), "text_color"), dim);
-  assert.doesNotMatch(text(soon.at("usage-inside")), /ago(CPU)/);
+  assert.doesNotMatch(text(soon.at("ring-cpu-inside")), /ago(CPU)/);
 
   const later = await opened(3_600_000);
   assert.match(
-    text(later.at("usage-inside")),
+    text(later.at("ring-cpu-inside")),
     /GPU\u00a0\u00a0Memory\u00a0\u00a0Disk521 GB free72%/,
     "but a disk's room holds for a day",
   );
   for (const fn of later.tasks.splice(0)) fn(later.cx);
   assert.equal(
-    findAll(later.at("usage-inside"), (el) => /^usage-wait-.*-bars$/.test(el.elementId ?? "")).length > 0,
+    findAll(later.at("ring-cpu-inside"), (el) => /^usage-wait-.*-bars$/.test(el.elementId ?? "")).length > 0,
     true,
   );
 });
@@ -861,7 +883,7 @@ test("more leftover programs than the last time move nothing: the last row says 
       bytes: 1e6,
     })),
     { at, card, cx } = await foot({ left, localStorage: { leftovers: "2" } });
-  const rows = () => findAll(at("usage-inside"), (el) => /^leftover-\d+-\d+$/.test(el.elementId ?? "")).length;
+  const rows = () => findAll(at("ring-cpu-inside"), (el) => /^leftover-\d+-\d+$/.test(el.elementId ?? "")).length;
   await card();
   assert.deepEqual([rows(), text(at("leftovers-more"))], [1, "Show 2 more"]);
   at("leftovers-more").handlers.on_click({}, cx);
@@ -874,7 +896,7 @@ test("a leftover program says what it is, for how long and how much, and ends on
       { pid: 8, at: Date.now() - 20 * 60_000, what: "jq", folder: "herdr-app", bytes: 400_000 },
     ],
     { at, card, side, ran, cx, draw } = await foot({ left, ends: (which) => which.filter(({ pid }) => pid === 7) });
-  const rows = () => findAll(at("usage-inside"), (el) => /^leftover-\d+-\d+$/.test(el.elementId ?? "")).map(text),
+  const rows = () => findAll(at("ring-cpu-inside"), (el) => /^leftover-\d+-\d+$/.test(el.elementId ?? "")).map(text),
     press = (id) => at(id).handlers.on_click({}, cx);
   await card();
   assert.deepEqual(rows(), ["next devmy-app3h1.2 GB", "jqherdr-app20m0.4 MB"]);
@@ -901,7 +923,7 @@ test("a leftover program says what it is, for how long and how much, and ends on
   assert.equal(at(one), null);
   side.usage.cards.hide(cx);
   draw();
-  at("usage").handlers.on_click({}, cx);
+  at("ring-cpu").handlers.on_click({}, cx);
   assert.deepEqual(rows(), ["jqherdr-app20m0.4 MB"], "gone the next time it opens");
 });
 
@@ -911,7 +933,7 @@ test("one that wouldn't end, or that turned out to be somebody's, says it still 
   await card();
   side.usage.leftovers.end(left, cx);
   await settle();
-  assert.match(text(at("usage-inside")), /bashxStill running/);
+  assert.match(text(at("ring-cpu-inside")), /bashxStill running/);
 });
 
 test("one that's still there says why: when it ends, that somebody uses it, or that it may be at work", async () => {
@@ -922,7 +944,7 @@ test("one that's still there says why: when it ends, that somebody uses it, or t
       ends: (which) => which,
     });
   await card();
-  assert.deepEqual(findAll(at("usage-inside"), (el) => /^leftover-\d+-\d+$/.test(el.elementId ?? "")).map(text), [
+  assert.deepEqual(findAll(at("ring-cpu-inside"), (el) => /^leftover-\d+-\d+$/.test(el.elementId ?? "")).map(text), [
     "viteshopends in 12m1.0 GB",
     "viteshopin use1.0 GB",
     "viteshopends in 1m1.0 GB",
@@ -990,7 +1012,7 @@ test("it looks a moment after a session ended, and never while the card is up", 
 });
 
 const inCard = (at, pattern) =>
-  findAll(at("usage-inside"), (el) => pattern.test(el.elementId ?? "")).map((el) => el.elementId);
+  findAll(at("ring-cpu-inside"), (el) => pattern.test(el.elementId ?? "")).map((el) => el.elementId);
 
 test("sessions measured anew keep their places in an open card, so no press lands on another one", async () => {
   const held = { 1: 5e9, 2: 1e9 },
@@ -1002,7 +1024,7 @@ test("sessions measured anew keep their places in an open card, so no press land
   draw();
   side.usage.heavy.held.at -= 120_000;
   held[2] = 9e9;
-  at("usage").handlers.on_click({}, cx);
+  at("ring-cpu").handlers.on_click({}, cx);
   assert.deepEqual(rows(), ["usage-t1", "usage-t2"]);
   await settle();
   assert.deepEqual(rows(), ["usage-t1", "usage-t2"]);
@@ -1023,10 +1045,10 @@ test("a part that can't be read once keeps its line and its last number, and the
   await card();
   gpu = null;
   await next();
-  assert.match(text(at("usage-inside")), /This computerCouldn't measure all of it.*GPU9%.*39°C/);
+  assert.match(text(at("ring-cpu-inside")), /This computerCouldn't measure all of it.*GPU9%.*39°C/);
   await next();
-  assert.match(text(at("usage-inside")), /GPU–Memory–Heat–/);
-  assert.match(text(at("usage-inside")), /Couldn't measure all of it/, "for as long as it can't be read");
+  assert.match(text(at("ring-cpu-inside")), /GPU–Memory–Heat–/);
+  assert.match(text(at("ring-cpu-inside")), /Couldn't measure all of it/, "for as long as it can't be read");
   assert.equal(side.usage.last.gpu, null, "twice in a row, and it's gone from the next opening");
   assert.doesNotMatch(text(await again()), /GPU/);
 });
@@ -1042,7 +1064,7 @@ test("readings that stop coming are said once the last one is old, with its numb
   for (const fn of tasks.splice(0)) fn(cx);
   await settle();
   assert.ok(drawn, "and the card draws for it by itself");
-  assert.match(text(at("usage-inside")), /This computerCouldn't measure all of it.*521 GB free/);
+  assert.match(text(at("ring-cpu-inside")), /This computerCouldn't measure all of it.*521 GB free/);
 });
 
 test("reading after reading, a speed keeps its unit and a program its place, and the next opening starts anew", async () => {
@@ -1061,7 +1083,7 @@ test("reading after reading, a speed keeps its unit and a program its place, and
       more = its;
       for (const fn of tasks.splice(0)) fn(cx);
       await settle();
-      return text(at("usage-inside"));
+      return text(at("ring-cpu-inside"));
     };
   await card();
   const programs = [
@@ -1084,7 +1106,7 @@ test("the last minute's CPU is there as the card opens, from what the rings read
     side.usage.past.map(({ cpu }) => cpu),
     [23],
   );
-  at("usage").handlers.on_click({}, cx);
+  at("ring-cpu").handlers.on_click({}, cx);
   assert.deepEqual([drawn("cpu") > 0, drawn("down")], [true, 0]);
   side.usage.cards.hide(cx);
   await card();
@@ -1134,10 +1156,10 @@ test("a part has one color in its ring, icon and bar or graph, no two the same, 
 test("a last reading without its RAM or its list of programs leaves neither out nor says undefined", async () => {
   const last = JSON.stringify({ at: Date.now() - 120_000, ...VITALS, ram: null, most: null }),
     { at, cx, card } = await foot({ vitals: {}, localStorage: { "vitals-2": last } });
-  at("usage").handlers.on_click({}, cx);
-  assert.doesNotMatch(text(at("usage-inside")), /undefined/);
+  at("ring-cpu").handlers.on_click({}, cx);
+  assert.doesNotMatch(text(at("ring-cpu-inside")), /undefined/);
   await card();
-  assert.match(text(at("usage-inside")), /In use20 of 32 GB/);
+  assert.match(text(at("ring-cpu-inside")), /In use20 of 32 GB/);
 });
 
 test("the most in the last minute is said in the speed's own unit, and the rings' reading moves no network graph", async () => {
@@ -1173,7 +1195,7 @@ test("with only the list of programs failing, the card says so once the last one
   side.usage.vitals.at -= 60_000;
   for (const fn of tasks.splice(0)) fn(cx);
   await settle();
-  assert.match(text(at("usage-inside")), /This computerCouldn't measure all of it.*MsMpEng12%/);
+  assert.match(text(at("ring-cpu-inside")), /This computerCouldn't measure all of it.*MsMpEng12%/);
 });
 
 test("an open card lists a session that started since under the ones it had, and keeps those dimmed when it can't measure", async () => {
@@ -1215,7 +1237,7 @@ test("each part's name is beside it, read once a day as the card opens, and one 
     { named, card, again, at } = await foot({ vitals: {}, parts });
   assert.equal(named.length, 0, "nothing before it's opened");
   await card();
-  const says = text(at("usage-inside"));
+  const says = text(at("ring-cpu-inside"));
   assert.match(says, /CPURyzen 7 7800X3D34%/);
   assert.match(says, /RAM32 GB63%In use20 GBGoogle/, "how much there is isn't said twice");
   assert.match(says, /GPU9%RTX 5090Memory6\.4 of 32 GB.*Disk990 PRO 2TB,521 GB free72%/);
