@@ -64,16 +64,15 @@ const shell = process.platform === "win32" ? bash : "sh";
 
 // A guard once vanished with exit 0 and no stderr on Windows. Keep the last
 // line outside its process, since even an EXIT trap may never run. No commands.
+// Skip the -c wrapper. Bash 3.2 only sets $0 to the script name after BASH_ENV.
 const trace = path.join(bin, "trace");
 fs.writeFileSync(
   trace,
-  `case "$0" in
-  *-guard.sh)
-    unset BASH_ENV
-    exec 9>>"$GUARD_LINES"
-    set -T
-    trap 'if [ "$BASH_SUBSHELL" = 0 ]; then echo "\${0##*/}:$LINENO" >&9; fi' DEBUG ;;
-esac
+  `case "$-" in *c*) return ;; esac
+unset BASH_ENV
+exec 9>>"$GUARD_LINES"
+set -T
+trap 'if [ "$BASH_SUBSHELL" = 0 ]; then echo "\${0##*/}:$LINENO" >&9; fi' DEBUG
 `,
 );
 
@@ -303,6 +302,7 @@ test("settings: indirect merge checks leave messages and read-only GraphQL alone
 for (const tool of ["Bash", "PowerShell"]) {
   test(`settings: a merge asks through ${tool}`, () => {
     const result = feed("settings", "gh pr merge 7 --squash", {}, [], tool);
+    assert.match(result.last ?? "", /^merge-guard\.sh:\d+$/, `missing merge guard trace: ${told(result)}`);
     assert.equal(decision(result).permissionDecision, "ask", told(result));
   });
 
