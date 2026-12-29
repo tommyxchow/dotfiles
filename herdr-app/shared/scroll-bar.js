@@ -41,7 +41,7 @@ export const BAR_ROOM = REST.wide + 2 * REST.right;
 
 // A page can have any number of wide blocks, and Herdr only makes handles outside a draw.
 // Its own bar takes the first frame, before the block has a measured size.
-export function withBar(t, id, area, box, { sideways = false, scroll = null } = {}) {
+export function withBar(t, id, area, box, { sideways = false, scroll = null, table = null } = {}) {
   const own = t.motion;
   if (!scroll && own instanceof Motion && own.cx?.timer) {
     own.drawn.add(id);
@@ -60,7 +60,7 @@ export function withBar(t, id, area, box, { sideways = false, scroll = null } = 
     return box
       .child(area)
       .child((sideways ? Scrollbar.horizontal(id) : Scrollbar.vertical(id)).mode("always").absolute().inset_0());
-  return box.child(area.track_scroll(scroll)).children(scrollBar(t, id, scroll, { sideways }));
+  return box.child(area.track_scroll(scroll)).children(scrollBar(t, id, scroll, { sideways, table }));
 }
 export function sideThumb(t, id, left, width, held, press) {
   const line = ({ wide, right }, color) =>
@@ -202,10 +202,15 @@ export function scrollBar(
     filled = null,
     stays = false,
     sideways = false,
+    table = null,
     lit = /** @returns {number} */ () => 0,
     goesOn = null,
   } = {},
 ) {
+  // Keep the drag on a fixed track. Clip its thumb to the visible table, never into the blank
+  // margin. If the margin would swallow a short thumb, keep the track inside both margins.
+  const edge = table?.edge ?? 0;
+  if (table && table.room ** 2 / (table.width + 2 * edge) < edge + LEAST) ends = edge;
   const [first, last] = both(ends),
     over = () =>
       sideways
@@ -220,6 +225,13 @@ export function scrollBar(
       () => "thumb",
       () => {
         const at = thumbAt(scroll, ends, sideways);
+        if (at && table) {
+          const left = edge - scroll.offset().x,
+            start = first + at.top,
+            clipped = Math.max(0, left + IN - start);
+          at.top = start + clipped;
+          at.height = Math.min(at.height - clipped, left + table.width - IN - at.top);
+        }
         return [
           div()
             .relative()
@@ -289,13 +301,14 @@ export function scrollBar(
           .absolute()
           .top(sideways ? -STRIP : 0)
           .bottom(sideways ? -NUDGE : 0)
-          .left(0)
-          .right(sideways ? 0 : -NUDGE)
+          .left(sideways ? first : 0)
+          .right(sideways ? last : -NUDGE)
           .child(
             (sideways ? Scrollbar.horizontal(id) : Scrollbar.vertical(id))
               .mode("always")
               .viewport_from_layout()
-              .when(first + last !== 0 && thumbAt(scroll) !== null, (el) =>
+              .when(table && first > 0, (el) => el.scroll_size(table.width, scroll.content_size().height))
+              .when(!sideways && first + last !== 0 && thumbAt(scroll) !== null, (el) =>
                 el.scroll_size(scroll.content_size().width, scroll.content_size().height - first - last),
               )
               .absolute()

@@ -28,6 +28,38 @@ test("a sideways thumb follows the native area all the way across and goes away 
   assert.ok(!bar());
 });
 
+test("a wide table's bar follows its visible edges as its two margins scroll out and in", () => {
+  for (const [room, edge, table] of [
+    [600, 24, 1440],
+    [1128, 224, 1440],
+    [1440, 56, 2160],
+    [1128, 224, 24_000],
+  ]) {
+    let x = 0;
+    const all = table + edge * 2,
+      most = all - room,
+      scroll = {
+        viewport_size: () => ({ width: room, height: 100 }),
+        content_size: () => ({ width: all, height: 100 }),
+        offset: () => ({ x, y: 0 }),
+      };
+    for (x of [0, edge / 2, edge, most / 2, most - edge, most - edge / 2, most]) {
+      const bars = scrollBar(theme(), "orders", scroll, { sideways: true, table: { edge, room, width: table } }),
+        thumb = bars.map((el) => find(el, "orders-thumb-at")).find(Boolean),
+        start = style(thumb, "left"),
+        end = start + style(thumb, "w");
+      assert.ok(start >= Math.max(0, edge - x) + 4);
+      assert.ok(end <= room - Math.max(0, edge - (most - x)) - 4 + 0.01);
+      assert.ok(style(thumb, "w") >= 40, "even a very long table leaves enough to grab");
+      if (x === 0) assert.equal(start, edge + 4);
+      if (x === most) assert.ok(Math.abs(end - (room - edge - 4)) < 0.01);
+      if (x === most / 2 && table === 1440) {
+        assert.equal(style(thumb, "w"), thumbAt(scroll, 0, true).height, "the full pane in the middle");
+      }
+    }
+  }
+});
+
 test("a card list cuts only the end crossing a card, leaving its gaps soft and its resting ends clear", () => {
   const t = theme();
   const at = (y, end) => {

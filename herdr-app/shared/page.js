@@ -1354,7 +1354,7 @@ export function drawPiece(
                 .child(table(t, id, block, text, page)),
             ),
           boxEl,
-          { sideways: true },
+          { sideways: true, table: { edge, room: left + width + bleed, width: box.full } },
         ),
       );
   const [top, bottom] = spaceAround(blocks, index);
