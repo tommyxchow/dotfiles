@@ -391,6 +391,35 @@ test("settings: text Claude Code can't read is blocked with no delete in it", ()
   }
 });
 
+test("settings: a long list after a literal dollar pair needs no shell parsing", () => {
+  const command = "echo '$${n}' " + "x ".repeat(30 * 1024);
+  const before = performance.now();
+  const result = feed("settings", command, { SHELL: "/bin/bash" });
+  const ms = performance.now() - before;
+  assert.deepEqual([result.status, result.stdout, result.stderr], [0, "", ""], told(result));
+  assert.ok(ms < 5000, `60 KB list took ${ms} ms`);
+});
+
+test("settings: a script argument can spell a delete only after unquoting", () => {
+  const command = `echo '$\${n}' ${"x".repeat(11000)}; echo -c r""m\\ *`;
+  const result = feed("settings", command, { SHELL: "/bin/bash" });
+  assert.equal(result.status, 2, told(result));
+  assert.match(result.stderr, /which folder `\*`/);
+});
+
+test("settings: a slow deletion check blocks even if it printed an answer", () => {
+  const slow = path.join(bin, "slow-home");
+  const hooks = path.join(slow, ".claude", "hooks");
+  fs.cpSync(here, hooks, { recursive: true });
+  fs.writeFileSync(path.join(hooks, "rm-guard.jq"), '"end", (now as $start | until(now > $start + 12; .) | empty)\n');
+  const before = performance.now();
+  const result = feed("settings", "rm *", { SHELL: "/bin/bash", HOME: up(slow) });
+  const ms = performance.now() - before;
+  assert.equal(result.status, 2, told(result));
+  assert.match(result.stderr, /deletion check took too long/);
+  assert.ok(ms < 15000, `slow check took ${ms} ms`);
+});
+
 test("settings: a Bash command that doesn't parse is blocked", () => {
   const result = feed("settings", "echo BROKEN");
   assert.equal(result.status, 2, told(result));

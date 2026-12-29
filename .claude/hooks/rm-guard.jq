@@ -108,8 +108,18 @@ def one_chain:
 # The targets it asks about in a script, and in a shell's -c script. $outer names the
 # variables set around it. It doesn't look into a heredoc a shell reads.
 def asked($outer):
-  . as $text
-  | [items(true)[]] as $all
+  # command_name only drops a path and .exe, so it needs a literal rm.
+  # A -c argument, even on a non-shell, can gain one through unquote.
+  # Heredoc markers are excluded below. Check each script after joining
+  # lines and stripping heredocs, and only after unreadable and between.
+  select(contains("rm") or test("-[A-Za-z]*c"))
+  | . as $text
+  | items(true) as $all
+  | [range($all | length) as $i
+     | ($all[$i].cmd // empty | unwrap(infinite).w) as $w
+     | if $w | command_name | IN("rm", "rmdir") then {i: $i, w: $w}
+       else $w | select(any(.[]; startswith("__HD__")) | not) | shell_script | select(. != null) | {script: .} end] as $found
+  | select($found | length > 0)
   | ($all | followed) as $known
   | ($all | places) as $places
   | ($all | losses) as $losses
@@ -121,10 +131,6 @@ def asked($outer):
   | ($all | one_chain) as $chain
   # A file named by a bare variable, as in `ls > $DIR/list`.
   | ($text | gsub("\\\\.|'[^']*'|\"([^\"\\\\]|\\\\.)*\"|(?<a>^|\\s)#[^\n]*"; " "; "s") | test(">\\s*\\$[A-Za-z_{]")) as $writes
-  | [range($all | length) as $i
-     | ($all[$i].cmd // empty | unwrap(infinite).w) as $w
-     | if $w | command_name | IN("rm", "rmdir") then {i: $i, w: $w}
-       else $w | select(any(.[]; startswith("__HD__")) | not) | shell_script | select(. != null) | {script: .} end] as $found
   # One answer for each body is enough.
   | (if $both then first($found[] | select(.w) | .i as $i | select($places[$i].in | in_fn or unseen) | select($all | shell_and_c($places; $i)) | "body") else empty end),
     ($found[]
