@@ -106,6 +106,11 @@ trap 'rm -f "$tmp.body" "$tmp.err"' EXIT
 reasons=()
 refusals=()
 
+view() {
+  cd "$dir" &&
+    env ${env_words[@]+"${env_words[@]}"} gh "${args[@]}" >"$tmp.body" 2>"$tmp.err"
+}
+
 for merge in "${merges[@]}"; do
   IFS=$'\037' read -r cd_dir pr repo env_line <<<"$merge" || exit 1
   env_words=() given=()
@@ -141,12 +146,28 @@ for merge in "${merges[@]}"; do
   # the sign-in, and one stopped halfway signs you out. It has none of the
   # hook's own streams, so it can't hold the hook open.
   status=
-  IFS= read -r -t "$limit" status < <(
-    exec 2>/dev/null </dev/null
-    cd "$dir" &&
-      env ${env_words[@]+"${env_words[@]}"} gh "${args[@]}" >"$tmp.body" 2>"$tmp.err"
-    echo $?
-  )
+  if [[ $OSTYPE == msys* ]] && ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 501)); then
+    # Git Bash has exited silently at the timed pipe read below. Wait for
+    # the process itself instead. Only the timer may ever be stopped.
+    : >"$tmp.body" || exit 1
+    sleep "$limit" </dev/null >/dev/null 2>&1 &
+    timer=$!
+    view </dev/null >/dev/null 2>&1 &
+    reader=$!
+    wait -n -p finished "$reader" "$timer"
+    result=$?
+    if [ "$finished" = "$reader" ]; then
+      status=$result
+      kill "$timer" 2>/dev/null
+      wait "$timer" 2>/dev/null
+    fi
+  else
+    IFS= read -r -t "$limit" status < <(
+      exec 2>/dev/null </dev/null
+      view
+      echo $?
+    ) || status=
+  fi
   if [ -z "$status" ]; then
     # GitHub isn't answering, and waiting on each merge would outlast the hook.
     refusals+=("gh took more than $limit seconds to read $name, so it couldn't check the body for a migration or release step, there or in any merge after it. Try again once \`gh pr view\` answers, and tell the user if it doesn't")
