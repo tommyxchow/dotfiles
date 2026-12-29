@@ -1,8 +1,37 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadMod, theme } from "../test/fake-host.mjs";
+import { find, findAll, loadMod, style, text, theme } from "../test/fake-host.mjs";
 
 const { topsOf, blockBox, Glide, Pieces } = await loadMod("../shared/page.js");
+
+test("the answer and copy button follow the last line together, even if they wrap", async () => {
+  const { drawPiece } = await loadMod("../shared/page.js");
+  const { answerMark } = await loadMod("../shared/decided-view.js");
+  const { dress } = await loadMod("../shared/look.js");
+  const t = dress(theme());
+  for (const kind of ["h2", "h3"]) {
+    const draw = () =>
+      drawPiece(
+        t,
+        kind,
+        [{ kind, text: "Which view?" }],
+        0,
+        { column: 200 },
+        {
+          copy: { on: true },
+          says: { el: answerMark(t, "A"), picked: true },
+        },
+      );
+    for (const n of findAll(draw(), (el) => el.elementId?.includes("|Which view?|") && el.handlers.on_size_change)) {
+      n.handlers.on_size_change({ height: text(n).includes("view?") ? 54 : 27 }, { notify() {} });
+    }
+    const tail = find(draw(), `after-${kind}`);
+    assert.ok(tail);
+    assert.equal(text(tail), "view?You picked A");
+    assert.ok(find(tail, `link-${kind}`));
+    assert.ok(style(tail, "flex_wrap"));
+  }
+});
 
 // A scroll area that moves a frame after it's asked to, as Herdr's does, and a clock that a sleep moves.
 function gliding(t, { from = 0, content = 9000, every = 1 } = {}) {

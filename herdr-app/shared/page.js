@@ -446,7 +446,7 @@ export function withButton(
   id,
   says,
   found,
-  { width, size, onSelect = null, fixed = false, on = true, box = BUTTON, soft = null },
+  { width, size, onSelect = null, fixed = false, on = true, box = BUTTON, soft = null, answerLine = 0 },
   button,
 ) {
   const room = width - box - AFTER_WORDS,
@@ -458,9 +458,10 @@ export function withButton(
       .w(room)
       .children(behind)
       .child(fixed ? div().child(text) : markedWords(id, says, square, onSelect, text));
-  if (!on && !ends.has(`${id}|${text}`)) return words;
+  const end = `${id}|${faceFor("headings")}|${size}|${text}`;
+  if (!on && !ends.has(end)) return words;
   const heights = (key) => keep(laid, key, laid.get(key) ?? []),
-    whole = `${id}|${size}|${room}|${text}`,
+    whole = `${end}|${room}`,
     pieces = partsOf(text),
     all = (parts, tall) => parts.every((_part, i) => tall[i] > 0);
   const letters = all(pieces, heights(whole)) ? lettersOf(pieces, heights(whole), size) : null;
@@ -468,7 +469,9 @@ export function withButton(
     key = letters ? `${whole}|letters` : whole,
     tall = heights(key),
     known = all(parts, tall),
-    last = known ? keep(ends, `${id}|${text}`, lastLineOf(parts, tall)) : ends.get(`${id}|${text}`);
+    last = known ? keep(ends, end, lastLineOf(parts, tall)) : ends.get(end);
+  // An answer is wider than the copy button. Let the layout wrap them together after the last
+  // line, without narrowing every line of the heading, and count the extra row in the page.
   return words
     .when(on, (e) =>
       e.children(
@@ -491,7 +494,20 @@ export function withButton(
         ),
       ),
     )
-    .when(last !== undefined, (e) =>
+    .when(last !== undefined && Boolean(answerLine), (e) =>
+      e.child(
+        h_flex()
+          .id(`after-${id}`)
+          .w(width)
+          .mt(-answerLine)
+          .flex_wrap()
+          .gap_x(8)
+          .items_center()
+          .child(div().flex_none().max_w(room).h(answerLine).whitespace_nowrap().opacity(0).child(last))
+          .child(button.flex_none()),
+      ),
+    )
+    .when(last !== undefined && !answerLine, (e) =>
       e.child(
         div()
           .absolute()
@@ -960,7 +976,7 @@ const newDot = (t, id, says, top, big) =>
 // - `group`, for a picture that shares its room with others (tc-docs/groups.js): { id, wide, out, high } of that room, `stage(picture, ground)`, which puts it there, on the page's color, and
 //   `foot(caption)` for what's under it, and `over` for the pointer on either
 // - `fresh` puts the blue of what's new behind the whole piece, as freshFill has it. `freshNames` are the names in a header block whose values are new. `marks` and `found` are [from, to, color] in the piece's text
-// - `copy`, { on, done, over, click } draws a heading's copy button, and `says`, as { el, wide }, goes right after its words.
+// - `copy`, { on, done, over, click } draws a heading's copy button, and `says`, as { el, picked }, goes right after its words.
 //   `newSince` is what resting on the blue dot before it says, which is there where all of its section is new
 // - `linkSays(url)` is what a link's tooltip says, and `dead` the links that are known to lead nowhere (dead-links.js)
 // - `was(boxes, tall)` gives what stands beside its words, once it's known where the marks are, and its `over` is as softMarks has it
@@ -1086,22 +1102,18 @@ export function drawPiece(
               size,
               onSelect: heard,
               on: Boolean(says) || copy.on || copy.done,
-              box: (says ? says.wide + 6 : 0) + BUTTON,
+              answerLine: says?.picked ? size * line : 0,
+              box: says && !says.picked ? BUTTON + 16 : BUTTON,
             },
             h_flex()
               .items_center()
-              .when(Boolean(says), (e) =>
-                e.child(
-                  div()
-                    .relative()
-                    .top(big ? 2 : 1)
-                    .w(says.wide)
-                    .ml(6)
-                    .font_family(UI_FONT)
-                    .child(says.el),
+              .when(says?.picked, (e) => e.relative().top((picked()?.answerTop ?? [0, -1])[big ? 0 : 1]))
+              .when(Boolean(says), (e) => e.gap(6).child(says.el))
+              .child(
+                copyButton(t, `link-${id}`, copy, "Copy a link to this section").when(says?.picked, (e) =>
+                  e.relative().top(1),
                 ),
-              )
-              .child(copyButton(t, `link-${id}`, copy, "Copy a link to this section")),
+              ),
           ),
         ),
     );

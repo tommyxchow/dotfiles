@@ -1,15 +1,30 @@
 // How a question you answered is drawn, in the Inbox's list, its card, and Activity: the question, then its choices
-// behind their letters, the one you picked bright with a green check and the rest quiet. The marks say which won, so no
-// row has to spell it out. Each has a line of its own, in the order asked. decision.js reads the answers out of the log.
+// in the order asked. The same mark says what you picked at the heading in Docs.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { capital, listOf, shownLetter, toldIn } from "./decision.js";
-import { ICON, LINE_HIGH, TEXT, lookOf, textStyle } from "./look.js";
+import { ICON, LINE_HIGH, TEXT, UI_FONT, lookOf, textStyle } from "./look.js";
 import { pretty } from "./pretty.js";
 
 // The one that also says a sent answer went, here and in Docs.
 const CHECK = "mods/tc-docs/check.svg";
+export const answerMark = (t, letter) =>
+  h_flex()
+    .flex_none()
+    .items_center()
+    .gap(4)
+    .font_family(UI_FONT)
+    .text_size(TEXT)
+    .line_height("18px")
+    .map(textStyle.row)
+    .text_color(t.muted)
+    .child(svg(CHECK).size(12).flex_none().relative().top(1).text_color(t.finished))
+    .child(
+      div()
+        .whitespace_nowrap()
+        .child(letter ? `You picked ${letter}` : "You added a note"),
+    );
 // How wide a question's number is drawn: an icon's place, or the room its digits need if each were the widest, a semibold
 // 4, so in a list that takes the widest of its numbers every title starts on one column.
 const DIGIT_EM = 0.652;
@@ -20,7 +35,7 @@ export const idBesideIcons = (n) => Math.max(ICON + 2, idPx(n) - 1);
 
 // Its choices in the order they were asked, as { letter, words, won }. An answer in your own words is the one that won,
 // in quotes, and one sent back for another round has none, since nothing did. A choice whose words the log never got is
-// said in full, "Picked A", and the ones like it that lost are one line at the end, since a letter alone says nothing.
+// shown by its mark alone. The ones like it that lost are one line at the end.
 export function choicesOf({ pick, says, over = [], note, back }) {
   if (!pick) return back || !note ? [] : [{ letter: "", words: `\u201c${note.replace(/\s+/g, " ")}\u201d`, won: true }];
   const all = [{ letter: pick, says, won: true }, ...over.map((one) => ({ ...one, won: false }))].sort((a, b) =>
@@ -30,14 +45,11 @@ export function choicesOf({ pick, says, over = [], note, back }) {
   return [
     ...all
       .filter((one) => one.says || one.won)
-      .map(({ letter, says, won }) =>
-        says ? { letter, words: capital(says), won } : { letter: "", words: `Picked ${shownLetter(letter)}`, won },
-      ),
+      .map(({ letter, says, won }) => ({ letter, words: capital(says ?? ""), won })),
     ...(bare.length ? [{ letter: "", words: `Over ${listOf(bare.map(shownLetter))}`, won: false }] : []),
   ];
 }
-// What stands before a choice's words: a check at the end of the number's column for the one that won, then its letter, which is
-// what an answer is called in chat. A letter keeps its line's height, so it shares a baseline with the words.
+// An alternative's letter shares a baseline with its words.
 const LETTER_EM = 0.74;
 export const letterPx = (size = TEXT) => Math.ceil(size * LETTER_EM);
 const letterOf = (t, letter, size, high) =>
@@ -62,29 +74,33 @@ export const choiceRow = (t, { letter, words, won }, { wide, high, gap, size = T
   h_flex()
     .gap(gap)
     .items_start()
-    .child(checkMark(t, won, wide, high))
-    .when(Boolean(letter), (el) => el.child(letterOf(t, letter, size, high)))
-    .child(
-      draw(words)
-        .flex_1()
-        .min_w(0)
-        .text_color(won ? t.foreground : lookOf(t).faint)
-        .when(won, textStyle.label),
+    .pl(wide + gap)
+    .when(won || Boolean(letter), (el) =>
+      el.child(won ? answerMark(t, shownLetter(letter)).h(high) : letterOf(t, letter, size, high)),
+    )
+    .when(Boolean(words), (el) =>
+      el.child(
+        draw(words)
+          .flex_1()
+          .min_w(0)
+          .text_color(won ? t.foreground : lookOf(t).faint)
+          .when(won, textStyle.label),
+      ),
     );
 
 // All of one answer's choices, a line each in the order asked, and its note under the choice it came with. A list hands over how it
 // draws the words, to keep each on its line.
 export function choiceRows(t, one, at, words = (text) => div().line_height(`${at.high}px`).child(pretty(text))) {
-  const { wide, gap, size = TEXT } = at;
-  const note = (letter = "") =>
+  const { wide, gap } = at;
+  const note = () =>
     words(`Your note: ${one.note}`)
       .mb(4)
-      .pl(wide + gap + (letter ? letterPx(size) + gap : 0))
+      .pl(wide + gap)
       .text_color(t.muted);
   return [
     ...choicesOf(one).flatMap((choice) => [
       choiceRow(t, choice, at, words),
-      ...(choice.won && one.pick && one.note ? [note(choice.letter)] : []),
+      ...(choice.won && one.pick && one.note ? [note()] : []),
     ]),
     ...(one.back && one.note ? [note()] : []),
   ];

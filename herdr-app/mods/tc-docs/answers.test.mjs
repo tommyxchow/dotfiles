@@ -338,7 +338,9 @@ test("a question says where it stands at its heading and in On this page", async
     ["", ""],
   ]);
   await page.click(page.choice(1, "b"));
-  assert.deepEqual(marks()[1], ["check B", "check B"]);
+  assert.deepEqual(marks()[1], ["check You picked B", "check You picked B"]);
+  page.type(0, "Something else");
+  assert.deepEqual(marks()[0], ["check You added a note", "check You added a note"]);
   await page.click(page.choice(0, "a"));
   await page.click("answers-send");
   assert.deepEqual(marks(), [
@@ -370,8 +372,9 @@ test("a heading over two questions says the one furthest from done, as On this p
   );
   await page.click(page.choice(0, "a"));
   assert.deepEqual(says(), [false, false], "the second is still open");
-  await page.click(page.choice(1, "a"));
+  await page.click(page.choice(1, "b"));
   assert.deepEqual(says(), [true, true]);
+  assert.equal(text(page.at(`stands-${docs.asks[0].at}`)), "You picked A and B");
 });
 
 // Counted, not timed, so a busy computer can't fail it: 3,325 when each mark went through every question again, and 2,600 since.

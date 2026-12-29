@@ -10426,11 +10426,15 @@ test("Decided opens what you last answered, with every choice on its own line an
   assert.notEqual(style(find(row("section-decided"), "arrow-decided-arrow").hoverStyle, "text_color"), NO_FILL);
   assert.deepEqual(rows(), [`${doc}#10`, `${doc}#11`, "#7"]);
   const ten = row(`decided-${doc}#10`);
-  assert.match(text(ten), /^10Question 10\d+:\d\d[ap]mAThreeBOne listCNone$/, "in the order they were asked");
+  assert.match(
+    text(ten),
+    /^10Question 10\d+:\d\d[ap]mAThreeYou picked BOne listCNone$/,
+    "in the order they were asked",
+  );
   assert.equal(findAll(ten, (el) => el.kind === "svg" && el.arg === "mods/tc-docs/check.svg").length, 1);
   assert.equal(
     text(row(`decided-${doc}#11`)),
-    "11Question 11ABlueBRed",
+    "11Question 11You picked ABlueBRed",
     "sent along with the one above, which has the time for both",
   );
   assert.match(text(row("decided-#7")), /^7Question 7\d+:\d\d[ap]m/);
@@ -10812,7 +10816,7 @@ test("a question with no number, or choices with no words, opens and shows whole
   });
   const { doc, row, rest, cx } = await inbox({ ...OPENED, entries: (doc) => [one(doc)] }),
     id = `decided-${doc}#k1`;
-  assert.match(text(rest(id)), /^\?Which\?.*Picked AOver B and C$/);
+  assert.match(text(rest(id)), /^\?Which\?.*You picked AOver B and C$/);
   click(row(id), cx);
   await until(() => host.ran.length);
   assert.deepEqual(host.ran, [[`tc-docs.read=${doc}#k1`, undefined]]);

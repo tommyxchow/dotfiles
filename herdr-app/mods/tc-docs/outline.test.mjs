@@ -20,7 +20,7 @@ test("a heading says where its questions stand, by the one furthest from done, b
   assert.deepEqual(rows(0, { questions }), ["0 open", "2 sub", "4 sub open", "6 picked B", "10"]);
   const picked = questions.map((q) => (q.at === 4 ? { ...q, state: "picked", letter: "A" } : q));
   assert.deepEqual(rows(0, { questions: picked, changed: (i) => i === 7 }), [
-    "0 picked",
+    "0 picked A",
     "2 sub",
     "4 sub picked A",
     "6 changed picked B",

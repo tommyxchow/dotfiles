@@ -263,6 +263,7 @@ import {
   settleNamed,
 } from "./answers.js";
 import { asName, capital, named, shownLetter } from "./shared/decision.js";
+import { answerMark } from "./shared/decided-view.js";
 import { answersTo, askedAt, goingSince, isChanged, keyNow } from "./shared/doc-answers.js";
 import { isUnsent } from "./shared/sent-back.js";
 import { Widths } from "./shared/widths.js";
@@ -766,27 +767,17 @@ const SIGN_PX = ICON_PX + 6;
 const COPY_WIDE = ICON_PX + 20;
 const COMMENT_WIDE = Math.ceil(textPx("Comment", TEXT_PX)) + ICON_PX + 26;
 
-// Where a question stands, in "On this page" and at its heading: red needs you, as everywhere, a green check has the letter you picked until
-// that goes, and a gray one is done.
+// In "On this page" and at the heading. The answer stays until sent, when only the outline keeps a check.
 const STANDS = 26;
 const standingMark = (t, id, state, letter) =>
-  h_flex()
-    .id(id)
-    .flex_none()
-    .gap(3)
-    .items_center()
-    .when(state === "open", (e) => e.child(div().size(8).mr(2).flex_none().rounded_full().bg(t.needs)))
-    .when(state === "picked" || state === "sent", (e) =>
-      e.child(
-        svg(`${ICON}/check.svg`)
-          .size(12)
-          .flex_none()
-          .text_color(state === "sent" ? t.dim : t.finished),
-      ),
-    )
-    .when(Boolean(letter), (e) =>
-      e.child(div().text_size(typeSize.ui).line_height("18px").map(textStyle.label).child(letter)),
-    );
+  state === "picked"
+    ? answerMark(t, letter).id(id)
+    : h_flex()
+        .id(id)
+        .flex_none()
+        .items_center()
+        .when(state === "open", (e) => e.child(div().size(8).mr(2).flex_none().rounded_full().bg(t.needs)))
+        .when(state === "sent", (e) => e.child(svg(`${ICON}/check.svg`).size(12).flex_none().text_color(t.dim)));
 const tone = (t, kind) => (kind === "needs" ? t.needs : kind === "good" ? t.finished : t.muted);
 const updatedAt = (doc) => `Updated ${whenIn(doc.at)}`;
 const TO_READ = "Mark as read",
@@ -3878,7 +3869,8 @@ export default class Docs extends View {
     const high = ({ at, sub, asks }) => {
       const room = OUTLINE - (sub ? 28 : 16) - (asks ? 10 + STANDS : 10),
         px = textPx(curlyHeading(doc.blocks[at]), typeSize.ui);
-      return 18 * (px > room ? Math.ceil(px / (room - 24)) : 1) + (sub ? 8 : 12);
+      // Leave room for an answer below the words so a pick never pushes the last row out of reach.
+      return 18 * (px > room ? Math.ceil(px / (room - 24)) : 1) + (asks ? 18 : 0) + (sub ? 8 : 12);
     };
     const sum = (some) => {
         let all = 0;
@@ -8858,11 +8850,7 @@ export default class Docs extends View {
     const { state, letter } = standsFor(this.standings.filter(({ at }) => at === index));
     if (!state || state === "sent") return null;
     const el = standingMark(t, `asks-${index}`, state, letter);
-    // Its red dot is level with the blue one before the heading.
-    return {
-      el: state === "open" ? el.relative().top(doc.blocks[index].kind === "h2" ? -2 : -1) : el,
-      wide: STANDS + 4,
-    };
+    return { el, picked: state === "picked" };
   }
   // Whether what changed in a piece is still to be read: it hasn't been on screen for a moment.
   isWet(i) {
@@ -9444,9 +9432,16 @@ export default class Docs extends View {
                 ),
             ),
           )
-          .child(div().flex_1().min_w(0).child(curlyHeading(doc.blocks[at])))
-          // It has its room from the start, or answering would wrap the heading again.
-          .when(asks, (e) => e.child(standingMark(t, `stands-${at}`, state, letter).w(STANDS).h(18).justify_end()))
+          .child(
+            v_flex()
+              .flex_1()
+              .min_w(0)
+              .child(div().child(curlyHeading(doc.blocks[at])))
+              .when(state === "picked", (el) => el.child(standingMark(t, `stands-${at}`, state, letter))),
+          )
+          .when(asks && state !== "picked", (e) =>
+            e.child(standingMark(t, `stands-${at}`, state, letter).w(STANDS).h(18).justify_end()),
+          )
       );
     };
     const under = Map.groupBy(

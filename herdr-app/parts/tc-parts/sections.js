@@ -93,7 +93,7 @@ import {
 import { CHANGED, changeCard, changedDot, railChange, switchMark, unreadDot } from "./shared/changed.js";
 import { LETTER, SMALL_LETTER, letterBox } from "./shared/choice-letter.js";
 import { BUBBLE, WORDS, commentBox, commentRow, removedWords } from "./shared/comments.js";
-import { answersStory, choiceRow } from "./shared/decided-view.js";
+import { answerMark, answersStory, choiceRow } from "./shared/decided-view.js";
 import { bothButton, heldTip } from "./shared/deliver.js";
 import { dialog, ringed } from "./shared/dialog.js";
 import { field, fieldDoor } from "./shared/field.js";
@@ -2507,6 +2507,9 @@ const QUESTIONS = {
       ],
     ]),
     part("Answered", (t) => [
+      ["At a heading", answerMark(t, "A")],
+      ["Two picks", answerMark(t, "A and B")],
+      ["A note", answerMark(t, null)],
       ["From the log", surface(t, answeredCard(t, DECIDED.answers[0], { owner: OWNER, when: clock(NOW) }))],
       ["In Activity", surface(t, answersStory(t, DECIDED))],
       [
