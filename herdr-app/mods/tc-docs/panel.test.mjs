@@ -22,6 +22,7 @@ import {
   saidOf,
   windowOf,
   saidNow,
+  seen as visibleWords,
 } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { InputState, ScrollHandle } from "../../test/fake-modules/gpui-base.mjs";
@@ -840,6 +841,82 @@ test("a removed list item separates the blue behind a replaced picture and a new
     [picture, paragraph] = filled(page).map((piece) => findAll(piece, isFill)[0]);
   assert.match(text(page), /Taken out/);
   assert.ok(style(picture, "rounded_b") > 0 && style(paragraph, "rounded_t") > 0, "blue joins across the removed row");
+});
+
+// Measure the lift from where the old words end. A margin around both versions moves them together.
+function checkReadingRoom(piece, where) {
+  function walk(node, shift, inherited, room) {
+    if (style(node, "opacity") === 0) return;
+    const top = shift === null ? null : shift + (style(node, "mt") ?? 0);
+    // A code block also uses this color for a translucent layer inside its own frame.
+    if (top !== null && isFill(node) && style(node, "rounded_t") !== undefined)
+      assert.ok(top + style(node, "top") >= 0, `${where}: highlight covers old words`);
+    const size = style(node, "text_size") ?? inherited,
+      line = style(node, "line_height"),
+      height = style(node, "h");
+    if (style(node, "overflow_hidden") && height !== undefined) room = Math.min(room, height);
+    if (size && line !== undefined) assert.ok(line >= 1, `${where}: lines overlap`);
+    if (size && (node?.kind === "text_view" || typeof node === "string"))
+      assert.ok(room >= size, `${where}: line is cut off`);
+    let from = top;
+    for (const child of kids(node)) {
+      walk(child, from, size, room);
+      if (child?.elementId?.endsWith("-gone")) from = 0;
+    }
+  }
+  walk(piece, null, 0, Infinity);
+}
+
+test("changed blocks leave each line readable once, including the first and last headings", async () => {
+  const { SERIFS } = await loadMod("../shared/serifs.js");
+  const blocks = (long) => {
+    const extra = long ? " past the lighthouse and along the edge of the bay".repeat(3) : "";
+    return [
+      `# ${long ? "Crossings" : "Sailings"}${extra}`,
+      `## ${long ? "Boarding" : "Departures"}${extra}`,
+      "Meet at the ticket office.",
+      `The ${long ? "skipper" : "captain"} waits${extra}.`,
+      `- Bring a ${long ? "lantern" : "torch"}${extra}.`,
+      `> Watch for ${long ? "gulls" : "terns"}${extra}.`,
+      `![The ${long ? "quay" : "pier"}](${long ? "east" : "west"}.png)`,
+      `| Port | Time |\n| --- | --- |\n| ${long ? "Oakport" : "Bayport"} | Noon |`,
+      `\`\`\`txt\n${long ? "Starboard" : "Portside"}${extra}\n\`\`\``,
+      "Keep your ticket for the journey home.",
+      ...(long ? ["Check the forecast.", "Pack a raincoat."] : []),
+      `### ${long ? "Weather" : "Tides"}${extra}`,
+    ].join("\n\n");
+  };
+  for (const long of [true, false]) {
+    const { docs, draw } = await reread("passage.md", blocks(!long), blocks(long)),
+      doc = docs.doc(),
+      src = long ? "east.png" : "west.png";
+    docs.images.set(`${doc.key}|${src}`, {
+      hash: doc.hash,
+      path: src,
+      size: { width: long ? 1800 : 400, height: 600 },
+    });
+    for (const serif of [null, ...SERIFS]) {
+      saidNow[FONT] = serif ? { font: "libron", serif: serif.value } : { font: "allo" };
+      for (const changes of [true, false]) {
+        docs.setHighlighted(doc, changes);
+        const page = draw(),
+          where = `${serif?.label ?? "Sans"}, ${long ? "longer" : "shorter"}, changes ${changes}`,
+          pieces = Array.from({ length: doc.blocks.length + 1 }, (_, i) => find(page, docs.boxOf(doc, i)));
+        if (serif) assert.equal(docs.bar().tools.font, serif.family, where);
+        // The reader measures some lines with a second, invisible copy.
+        const words = pieces.map(visibleWords).join("\n");
+        assert.equal(findAll(page, (node) => node.kind === "image" && node.arg === src).length, 1, where);
+        for (const word of (long
+          ? "Crossings Boarding skipper lantern gulls Oakport Starboard Weather"
+          : "Sailings Departures captain torch terns Bayport Portside Tides"
+        ).split(" "))
+          assert.equal(words.split(word).length - 1, 1, `${where}: ${word}`);
+        for (const word of long ? ["Departures", "Tides"] : ["Boarding", "Weather"])
+          assert.equal(words.split(word).length - 1, Number(changes), `${where}: ${word}`);
+        for (const [i, piece] of pieces.entries()) checkReadingRoom(piece, `${where}, piece ${i}`);
+      }
+    }
+  }
 });
 
 const LONG = ["# Long", "Top.", "## One", "a", "b", "## Two", "c", "d", "## Three", "e", "f"].join("\n\n");

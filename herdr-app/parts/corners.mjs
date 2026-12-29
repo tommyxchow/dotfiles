@@ -36,7 +36,21 @@ export function boxesIn({ width, height, data }, shapes) {
         [right - 1, bottom - 1],
         [left, bottom - 1],
       ].map(([x, y], i) => shape.corners[i] > 3 && isAt(shape, x, y));
-      return { ...shape, half, cut, corners: shape.corners.map((corner) => Math.min(corner, half)) };
+      // A floating bar's arrows and words are visible here even if the separate text photos missed them.
+      // Keep the runs across its middle, clear of its top and bottom borders.
+      const marks = [];
+      if (shape.floats && !shape.line && right - left > bottom - top) {
+        const inset = Math.floor((bottom - top) / 4);
+        for (let x = left; x < right; x++) {
+          for (let y = top + inset; y < bottom - inset; y++) {
+            if (isAt(shape, x, y)) continue;
+            if (marks.at(-1)?.right === x) marks.at(-1).right++;
+            else marks.push({ left: x, right: x + 1 });
+            break;
+          }
+        }
+      }
+      return { ...shape, half, cut, marks, corners: shape.corners.map((corner) => Math.min(corner, half)) };
     });
 }
 

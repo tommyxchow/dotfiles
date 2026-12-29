@@ -395,15 +395,33 @@ const selects = (words) => (it) => {
       size: { width: 1600, height: 900 },
       alt: "The light while something needs you",
     });
-// Opened after it was read as `text`.
-const TRIP = "~/docs/trip/plan.md",
-  readAs = (text) => () => {
-    const doc = { key: TRIP, path: TRIP, ...parseDoc("plan.md", text) };
-    markOpened(doc);
-    markRead(doc);
+// The reader remembers previous versions by path, even across pages drawn on the same sheet.
+function changedDoc(folder, before, now, ready) {
+  const file = `${folder}/plan.md`,
+    key = `~/docs/${file}`;
+  return {
+    world: { pages: { [file]: [now, 5] } },
+    then: (it) => {
+      const doc = { key, path: key, ...parseDoc("plan.md", before) };
+      markOpened(doc);
+      markRead(doc);
+      ready?.(it);
+    },
+    does: [`open=${key}`],
+    rests: 250,
   };
+}
 const trip = (bullets) =>
   `# What to pack\n\nVerdict: good, nothing for you\n\nIt rains there in May.\n\n${bullets.map((one) => `- ${one}\n`).join("")}\nThe rest is in the car.\n`;
+const ferry = (later) =>
+  [
+    "# Crossing the bay",
+    later ? "### Getting to the pier" : "### Directions",
+    "Take the road past the station.",
+    ...(later ? ["Check the weather.", "Pack a raincoat."] : []),
+    later ? "## Evening crossings" : "## High tide",
+    "The ferry leaves at six. Bring a ticket and a map for the return trip.",
+  ].join("\n\n");
 const ASTRAY = `# Where the packing list went
 
 Verdict: good, nothing for you
@@ -443,28 +461,35 @@ const DOCS = {
     ]),
     part("A doc, short or with less in it", [
       docs("A short one", [640, 460], { does: ["open=~/docs/x/plan.md"], foot: "message-square.svg" }),
-      docs("Two bullets taken out", [640, 560], {
-        world: { pages: { "trip/plan.md": [trip(["Boots", "A map"]), 5] } },
-        then: readAs(trip(["Boots", "**Rain jackets** for all", "Two stoves, from the shed", "A map"])),
-        does: [`open=${TRIP}`],
-        rests: 250,
-      }),
-      docs("28 changes, some of them seen", [640, 560], {
-        world: { pages: { "trip/plan.md": [trip(packed("new")), 5] } },
-        // Those in sight have been seen, which takes someone at the computer. So the bar says how many are left, in fewer words.
-        then: (it) => {
-          readAs(trip(packed("old")))();
+      docs(
+        "Two bullets taken out",
+        [640, 560],
+        changedDoc(
+          "trip",
+          trip(["Boots", "**Rain jackets** for all", "Two stoves, from the shed", "A map"]),
+          trip(["Boots", "A map"]),
+        ),
+      ),
+      docs(
+        "28 changes, some of them seen",
+        [640, 560],
+        changedDoc("trip-list", trip(packed("old")), trip(packed("new")), (it) => {
+          // Those in sight have been seen, which takes someone at the computer.
           const all = it.seen.all.bind(it.seen);
           it.seen.all = (pieces, stop) => stop.at < 12 || all(pieces, stop);
-        },
-        does: [`open=${TRIP}`],
-        rests: 250,
+        }),
+      ),
+    ]),
+    part("Headings before and after a change", [
+      docs("New paragraphs above a renamed heading", [390, 820], {
+        ...changedDoc("ferry", ferry(false), ferry(true)),
+        shows: "~~High tide~~", // The visible old heading is Markdown with a strike through it.
       }),
     ]),
     part("A doc with links that lead nowhere", [
       docs("In its words, a list and its TL;DR", [640, 560], {
-        world: { pages: { "trip/plan.md": [ASTRAY, 5] } },
-        does: [`open=${TRIP}`],
+        world: { pages: { "lost/plan.md": [ASTRAY, 5] } },
+        does: ["open=~/docs/lost/plan.md"],
         rests: 1200,
       }),
     ]),

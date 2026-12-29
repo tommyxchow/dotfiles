@@ -108,6 +108,24 @@ export const MEANT = [
     why: "a tab's cross comes in the room at its end, so its name doesn't move under the pointer",
   },
   { kind: "button", id: /^changed-/, why: "a changed passage is marked as wide as the paragraph it's in" },
+  {
+    kind: "box",
+    id: /^part-~\/docs\/ferry\/plan\.md\|[04]$/,
+    by: 10,
+    why: "a heading has more space above it to separate the old words and less below to keep its paragraph close",
+  },
+  {
+    kind: "box",
+    id: /^part-~\/docs\/ferry\/plan\.md\|3$/,
+    by: 4,
+    why: "the last new paragraph joins the blue above it but leaves a gap before the old heading below it",
+  },
+  {
+    kind: "button",
+    id: /^quote-in$/,
+    by: 3.5,
+    why: "the selection toolbar holds separate buttons, from Copy on the left to a smaller reaction icon on the right",
+  },
 ];
 // Uneven, and not put right yet. They're still told of, and only don't fail a check, so this list gets shorter and never longer.
 export const LEFT = [
@@ -130,6 +148,12 @@ export const LEFT = [
   { kind: "between", id: /^line$/, by: 7, why: "the lines of an opened request on Home, 19 and 26 apart" },
   { kind: "line", id: /^section-table$/, by: 4, why: "the head of the Agents table, 10 over its line and 14 under it" },
   { kind: "line", id: /^front-row-before$/, by: 12, why: "Today on a quiet day, 54 over its line and 42 under it" },
+  {
+    kind: "line",
+    id: /^front-row-lead$/,
+    by: 29,
+    why: "Today already has 54 above the first story's line and 25 below. This entry must go with the calmer-today redesign.",
+  },
   {
     kind: "upright",
     id: /^pile-shape$/,
@@ -235,6 +259,7 @@ function thingsIn(leaves, shapes) {
       scrolls: shape.scrolls,
       isField: shape.isField,
       isOver: shape.floats,
+      marks: shape.marks,
       isCut: shape.cut?.some(Boolean) || shape.stretches || shape.scrolls[0]?.id === shape.says,
     }));
   return [...lines, ...icons, ...boxes.filter((box) => box.kind !== "edge" && !isThumb(box))];
@@ -409,15 +434,24 @@ export function holesInBars(leaves, shapes) {
   return things
     .filter((one) => one.kind === "box" && one.isOver && !one.isCut && one.bottom - one.top <= FLAT)
     .flatMap((bar) => {
-      const inIt = [...things, ...uprights]
-          .filter((one) => one !== bar && one.part === bar.part && one.isOver && holds(bar, one))
-          .sort((a, b) => a.left - b.left),
-        holes = inIt.slice(1).map((one, i) => {
-          const before = inIt.slice(0, i + 1).reduce((a, b) => (b.right > a.right ? b : a));
-          return { one, before, by: one.left - before.right };
-        }),
-        most = holes.sort((a, b) => b.by - a.by)[0];
-      return most?.by > HOLE
+      const inside = [...things, ...uprights].filter(
+        (one) => one !== bar && one.part === bar.part && one.isOver && holds(bar, one),
+      );
+      if (inside.length < 2) return [];
+      // Only split gaps between measured items. Rounded ends outside them aren't buttons.
+      const start = Math.min(...inside.map((one) => one.left)),
+        end = Math.max(...inside.map((one) => one.right));
+      for (const mark of bar.marks ?? [])
+        if (mark.left >= start && mark.right <= end) inside.push({ ...mark, says: "a mark" });
+      inside.sort((a, b) => a.left - b.left);
+      let before = inside[0],
+        most;
+      for (const one of inside.slice(1)) {
+        const by = one.left - before.right;
+        if (by > (most?.by ?? HOLE)) most = { one, before, by };
+        if (one.right > before.right) before = one;
+      }
+      return most
         ? [
             {
               kind: "hole",

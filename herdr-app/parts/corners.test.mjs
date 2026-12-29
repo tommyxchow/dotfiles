@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { boxesIn, cornerSays, misfits, notches, unlike, zigzags } from "./corners.mjs";
+import { holesInBars } from "./room.mjs";
 
 const colorOf = (n) => ((n + 1) * 0x9e3779b1) >>> 8;
 // Draws each as { left, top, wide, tall, round } over the ones before it, and says what they were given.
@@ -20,6 +21,33 @@ function photo(all, width = 200, height = 100) {
 }
 const found = (...all) => misfits(boxesIn(...photo(all))).map(cornerSays);
 const capsule = { left: 10, top: 10, wide: 150, tall: 38, round: 19 };
+
+test("a floating bar's own photo still shows the arrows and count when the text photos miss them", () => {
+  const [seen, shapes] = photo(
+    [
+      { ...capsule, wide: 240 },
+      { left: 30, top: 21, wide: 1, tall: 16, round: 0 },
+      { left: 225, top: 21, wide: 1, tall: 16, round: 0 },
+    ],
+    260,
+  );
+  const gaps = () =>
+    holesInBars(
+      [],
+      boxesIn(
+        seen,
+        shapes.map((shape) => ({ ...shape, floats: true, scrolls: [] })),
+      ),
+    ).map(({ by }) => by);
+  assert.deepEqual(gaps(), [194]);
+  // These are visible pixels, with no filled button box or measured leaf of their own.
+  const mark = (x, width) => seen.data.fill(0, (29 * seen.width + x) * 4, (29 * seen.width + x + width) * 4);
+  mark(48, 8);
+  mark(78, 8);
+  assert.deepEqual(gaps(), [139], "the rest really is empty");
+  mark(107, 98);
+  assert.deepEqual(gaps(), []);
+});
 
 test("a button with a corner of 9 in a box with round ends is found, and a pill is right", () => {
   const button = { left: 15, top: 15, wide: 60, tall: 28 };

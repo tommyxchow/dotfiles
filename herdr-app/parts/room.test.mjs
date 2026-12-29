@@ -120,6 +120,17 @@ test("what's let be is only as uneven as it was, and only where it was", () => {
   assert.equal(unmeant([line("changes-page: Commenting on lines, One"), line("changes-page: Files")]).length, 1);
 });
 
+test("the old heading stands apart, but the new heading stays close to its paragraph", () => {
+  const gap = (piece, by) => ({
+    kind: "box",
+    part: "docs-page: Headings before and after a change, New paragraphs above a renamed heading",
+    id: `part-~/docs/ferry/plan.md|${piece}`,
+    by,
+  });
+  const odd = [gap(1, 11), gap(0, 20), gap(3, 11), gap(4, 25)];
+  assert.deepEqual(unmeant([gap(0, 11), gap(3, 4), gap(4, 9), ...odd]), odd);
+});
+
 test("a letter by itself stands on its lowest pixel, and not on the bar of an A", () => {
   const letter = words("A", 14, 24, { wide: 9 });
   letter.lines[0].bottom = 27;
