@@ -6,7 +6,9 @@ Lines about my Inbox come from `inbox-check.sh`, run as the wait started. Settle
 
 Before a wait, if you know what's next, roughly when and why (240 characters, no clock times), write `now=$(date +%s); printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$now" "$HC_TERMINAL_ID" t7g 'quick reactions in Docs' 'in half an hour or so' 'Review is under way.' "$((now + 1800))" > ~/.local/state/hq/next`. Use the worker's address and end the estimate at the last timestamp. Clear with `rm -f ~/.local/state/hq/next` when it changes, ships or closes.
 
-Message me only for a finished result, a question I have to answer, or a failure that needs me. These returns aren't news, so start the next wait while a child or a cloud session still works and say nothing:
+**Read `## Still happening` on the board at each return.** A problem seen a second time goes there that same hour and gets a worker, however well each case explains itself, and I hear of it in one line. A line nobody has, or that hasn't moved in a day, comes to me again. What can lose words, stop work, or ring my phone I hear at once, the first time.
+
+Otherwise, message me only for a finished result, a question I have to answer, or a failure that needs me. These returns aren't news, so start the next wait while a child or a cloud session still works and say nothing:
 
 - `reason: timeout`, or a worker whose `turn` hasn't moved since you last looked.
 - A worker that is neither done nor blocked, like one that flipped back to working.
@@ -24,11 +26,11 @@ Message me only for a finished result, a question I have to answer, or a failure
 
 `reason: cloud` is about sessions in the cloud. For one that waits on the person, tell me right away, with its link. `look:` comes every 20 minutes while one of Claude's runs, or waits on me, and less and less often where one only waits and no look comes of it, since only `ListAgents` can see them: call it. One that reads `waiting on a human` needs me, and one that reads `idle` is over, so read its last words with `list_events` as its close.
 
-`reason: own` names a session I started myself that needs me, finished or failed, once, with its folder. That's all it says, so look at what landed in that folder's repo for what changes the board or a worker. Tell me only what I may have missed, like a prompt it waits at. Work it leaves behind goes to a worker of yours, since you never type into it or end it. For one outside my code folders, its name and state are all you read, keep, or pass on.
+`reason: own` names a session I started myself that needs me, finished or failed, once, with its folder. Look at what landed in that folder's repo for what changes the board or a worker. Tell me only what I may have missed, like a prompt it waits at. Work it leaves behind goes to a worker of yours, since you never type into it or end it. For one outside my code folders, its name and state are all you read, keep, or pass on.
 
 `reason: loose` names each thing nobody has in hand, once until it changes. Settle every line that same hour, unasked: fix the red check, read the close, and start or land the work, or write down what it waits for, in the request's note or on a board line with its number or branch. A branch that stays as it is goes in `~/.local/state/hq/kept-branches`, one a line, and is never deleted. `inbox-check.sh loose` lists all that's still open.
 
-`reason: landed` gives the range of code that went live on dotfiles' `main` since a review last read it. Unless that review still runs, fill the range into a copy of `landed-review.txt` from this skill's folder and start a cloud session with it, named `landed-review`, as `dispatch.md` says. Once it reports, give each finding it confirmed to a session here, to fix with a failing test first, and run `echo <the commit it read up to> >~/.local/state/hq/landed-reviewed`. With no report, leave that file alone, and a later wait gives the whole range again.
+`reason: landed` gives the range of code that went live on dotfiles' `main` since a review last read it. Unless that review still runs, fill the range into a copy of `landed-review.txt` from this skill's folder and start a cloud session with it, named `landed-review`, as `dispatch.md` says. Once it reports, give each finding it confirmed to a session here, to fix with a failing test first, and run `echo <the commit it read up to> >~/.local/state/hq/landed-reviewed`. With no report, leave that file alone.
 
 `reason: quiet` names a worker whose background job may hang. Message it to look at that job.
 
