@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { find, findAll, host, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 
-const { TownStrip, brief, placeOf, placesOf, sayingOf } = await loadMod("tc-side/town-strip.js");
+const { TownStrip, about, brief, placeOf, placesOf, sayingOf } = await loadMod("tc-side/town-strip.js");
 const { tell } = await import("../../shared/tell.js"),
   { FULL } = await loadMod("tc-side/usage-foot.js");
 const { figure, headOf } = await loadMod("tc-side/town-crew.js"),
@@ -835,13 +835,24 @@ test("while one speaks only who's under its bubble has less to press, and everyo
   }
 });
 
-test("a heart goes up over the red mark, not across it", () => {
+test("a heart goes up beside the head, clear of the red mark and of the tooltip over both", () => {
   const its = pet("a", "blocked", { wears: "wolf" }),
-    [mark, heart] = [
-      figure(theme(), its, "faces", "near", { pat: 1 }),
-      figure(theme(), its, "faces", "near", { pat: 1, says: true }),
-    ].map((el) => findAll(el, (n) => n !== el && style(n, "bottom") !== undefined).map((n) => style(n, "bottom")));
-  assert.ok(Math.max(...mark) >= Math.max(...heart) + 8, `${mark} and ${heart}`);
+    parts = (el) => findAll(el, (n) => n !== el && style(n, "bottom") !== undefined),
+    [mark] = parts(figure(theme(), its, "faces", "near")),
+    markTop = style(mark, "bottom") + 10;
+  for (const pat of [1, 3]) {
+    const heart = parts(figure(theme(), its, "faces", "near", { pat })).at(-1);
+    assert.ok(style(heart, "left") >= style(mark, "left") + 10, `beside the mark at ${pat}`);
+    assert.ok(style(heart, "bottom") + 10 <= markTop, `no higher than the mark at ${pat}`);
+  }
+});
+
+test("an animal's tooltip says what it needs from you, an approval too, and what it waits for once", () => {
+  const says = (more) => about({ name: "Receipts", address: "a", state: "blocked", ...more }).under.filter(Boolean);
+  assert.equal(says({ asks: "Approve Bash: node scripts/send.mjs" }).at(-1), "Approve Bash: node scripts/send.mjs");
+  assert.equal(says({ asks: `Approve Bash: ${"node ".repeat(40)}` }).at(-1).length <= 72, true);
+  assert.deepEqual(says({ state: "waiting", line: "Waiting for CI" }), ["Waiting for CI"]);
+  assert.deepEqual(says({ state: "waiting", line: "Ready to push" }), ["Waiting"]);
 });
 
 test("the red mark has a dark edge, as red on dark grass is the same shade", () => {

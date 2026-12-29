@@ -1245,6 +1245,7 @@ export class AgentList {
           ...this.looksOf(k, status),
           yours: this.waitsOnYou(k, status),
           line: this.rowSays(k, status) ?? null,
+          asks: status === "blocked" ? this.says(k, status) : null,
           making: k && this.work ? leadOf({ task: this.work.task(this.work.of(k)), name }) : null,
         };
       };

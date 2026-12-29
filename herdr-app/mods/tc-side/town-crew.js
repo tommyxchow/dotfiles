@@ -18,6 +18,8 @@ const ICON = 16, // One past the last animal is its program's icon.
   EDGE = "#241c1a", // As dark as the outline of an animal.
   DOT = 8, // The red mark of the rows, as large as a head is here.
   PLAIN = { icon: "icons/agent.svg" }; // And one with no icon.
+// What that mark takes over a head, with its dark edge.
+export const MARK = CELL + 1 + DOT + 2;
 export const bodyIn = ({ wears }, size) => (isPet(wears) ? measured(wears, size) : { wide: ICON, tall: ICON });
 // How far one comes up over its feet, with a hat on.
 export const headOf = (pet, size) => bodyIn(pet, size).tall + (holiday() && isPet(pet.wears) ? HAT : 0);
@@ -107,8 +109,8 @@ export function figure(t, pet, as, size, { says = false, pat = null } = {}) {
   if (pat !== null)
     on.push(
       dots(HEART, "#e8646e", CELL)
-        .left(CELL * Math.round((head.x - 5) / CELL))
-        .bottom(over + CELL * pat + (isMarked ? CELL + DOT + 2 : 0)),
+        .left(CELL * Math.round((head.x + 8) / CELL))
+        .bottom(over + CELL * (pat - 6)), // Beside its head, since its tooltip is over that.
     );
   return div()
     .relative()

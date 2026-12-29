@@ -27,7 +27,7 @@ import { tipOn } from "./shared/tip.js";
 import { FULL } from "./usage-foot.js";
 import { stateSaid, urgency } from "./shared/work-states.js";
 import { called } from "./shared/hq.js";
-import { beatOf, bodyIn, drawnAs, figure, headOf } from "./town-crew.js";
+import { MARK, beatOf, bodyIn, drawnAs, figure, headOf } from "./town-crew.js";
 import { STEP, TownMoves, paceAt } from "./town-moves.js";
 import { HQ_WEARS, isAnimal, isFlying } from "./shared/worn.js";
 import { asksFor } from "./shared/stalls.js";
@@ -281,10 +281,23 @@ const DOWN = { duration: 750, easing: "linear" },
 
 // What the tooltip over one of them says: who it is, what it's making, how it stands and since when, and what it waits on you for. The card on its row
 // has the rest, and down here a card that tall would cover the hills it's about.
-export const about = ({ name, address, making = null, state, since, yours = null }) => ({
+export const about = ({ name, address, making = null, state, since, line = null, asks = null }) => ({
   title: called(name, address),
-  under: [making, stateSaid(state, { since }), yours?.says && brief(yours.says)],
+  // "Waiting for CI" says all that "Waiting" does.
+  under: [
+    making,
+    state === "waiting" && line?.startsWith("Waiting") ? line : stateSaid(state, { since }),
+    asks && short(asks),
+  ],
 });
+// As `brief`, but one that asks to run something says what, on two lines at most.
+const COMMAND = 72;
+const short = (asks) =>
+  !/^Approve \w+: /.test(asks)
+    ? brief(asks)
+    : asks.length > COMMAND
+      ? `${asks.slice(0, COMMAND - 1).trimEnd()}…`
+      : asks;
 
 const STANDS_FOR = 10_000, // How long after they're first there one that comes in walks. Till then they're only being read.
   STUCK_MS = 1500; // With no step for this long somebody on the way has lost the timer.
@@ -640,7 +653,8 @@ export class TownStrip {
   }
 
   // Before it's drawn, as this `form`, with `shipped` things of today and `pets` as { address, name, app, state, steps, yours, since,
-  // finished, wears, line, hq }, with `line` its words in the list, as Home has them (shared/home-data.js), where `yours` is what it asks (YOURS in work-states.js).
+  // finished, wears, line, asks, hq }, with `line` its words in the list, as Home has them (shared/home-data.js), where `yours` is what it asks (YOURS in
+  // work-states.js) and `asks` what it needs from you in words, an approval too.
   // `shipped` is null until the log has been read, so what it has isn't taken for news.
   set(t, { form, wide, pets, shipped = null, day = null, cx }) {
     if (!form) {
@@ -1158,7 +1172,7 @@ export class TownStrip {
           open(address, cx);
         })
         .on_mouse_down("right", (e, cx) => menu(pet, e, cx))
-        .child(face.map(tipOn(t, id, about(pet))))
+        .child(face.map(tipOn(t, id, about(pet), { clear: pet.state === "blocked" ? MARK : 0 }))) // Its red mark isn't in its box.
     );
   }
   // How high over the bottom one says something: over its head.

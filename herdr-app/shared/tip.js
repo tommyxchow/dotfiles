@@ -373,7 +373,12 @@ export class Tips {
   // One the pointer has left fades out where it was, by the box it had. A view says how wide its part of the window is in
   // `motion.tipsWithin`, which keeps its tooltips inside. One narrower than an open sidebar has them beside it, since its buttons
   // stand one under another and one over a button would cover the next. A card it opens over the page isn't in that strip.
-  shown(t, id, words, { below = false, cut = null, draws = null, adds = 0, aside = false, topRight = null }) {
+  shown(
+    t,
+    id,
+    words,
+    { below = false, cut = null, draws = null, adds = 0, aside = false, topRight = null, clear = 0 },
+  ) {
     if (words.looks) this.steady.add(id);
     const face = faceOf(t, words, { draws, adds, aside, least: this.steady.has(id) ? LINE : 0 }),
       { wide, tall } = face,
@@ -423,9 +428,9 @@ export class Tips {
     const held = Popup.new(`${id}-tip-at`, div().size_full()).absolute(),
       at =
         hold === "center"
-          ? held.inset_0()
+          ? held.inset_0().top(-clear)
           : held
-              .map((el) => (topRight ? el.top(topRight.inset).h(topRight.size) : el.top(0).bottom(0)))
+              .map((el) => (topRight ? el.top(topRight.inset).h(topRight.size) : el.top(-clear).bottom(0)))
               .left(Math.round(x - hit.x))
               .w(0);
     return (
@@ -476,8 +481,10 @@ const holds = (box, { x, y }) => x >= box.x && x <= box.x + box.width && y >= bo
 // in, one drawn with `lit`: the part that follows the pointer is there only while the pointer is on that row. Herdr lays every one out
 // on each frame, and three or four to a row were most of what a long list cost it. Every view makes a Motion; only a
 // test's bare theme has none.
+// `clear` is how far over the control something of it is drawn that isn't in its box, which one that opens above it goes over too.
 /**
  * @typedef {object} TipHow
+ * @property {number} [clear]
  * @property {boolean} [below]
  * @property {{inset: number, size: number, open: Function}} [topRight]
  * @property {boolean} [aside]
