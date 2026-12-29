@@ -749,8 +749,7 @@ export function needs(t, view, cx) {
     { headline, main: room, short } = at,
     said = headlineOf(needs),
     showLeave = needs && !needs.stale && (said.clear || said.needs),
-    leave = showLeave ? leaveFor(view.asks) : null;
-  if (!showLeave) view.asks.leaveDrawn = null;
+    leave = leaveFor(view.asks, Boolean(showLeave));
   const { clear } = lookOf(dress(t)),
     { tick, hangs } = checkIn(t, at);
   // Whether you can go says more than how many are at work, so it takes the counts' place while that's known (shared/leave.js). Of its words the
@@ -758,7 +757,7 @@ export function needs(t, view, cx) {
   const words = [said.lead, said.says].filter(Boolean).join(" "),
     left = room - textPx(words, headline) - HEAD_GAP - (said.clear && !hangs ? headline : 0),
     can =
-      leave && leave.go === Boolean(said.clear)
+      leave && ("request" in leave || leave.go === Boolean(said.clear))
         ? [left, room].map((px) => leaveWords(leave, px, LEAD, view.toReview)).find((said, i) => said.why || i)
         : null;
   const stands = needs?.stale

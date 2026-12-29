@@ -172,6 +172,14 @@ export const leavePx = ({ lead, rest }, size) =>
 // pull requests wait for your review, which stop nobody's work but do wait for you, so they stay longest. `why` is whether it still says why, and
 // `tip` what was left out, for a tooltip.
 export function leaveWords(leave, room = Infinity, size = typeSize.ui, reviews = 0) {
+  if (leave.request) {
+    const { error, sent } = leave.request;
+    const lead = error ? "Not sent." : sent ? "Waiting." : "Sending…";
+    const detail = error ? "Try again with HQ." : sent ? "Waiting for HQ to confirm." : "Sending to HQ…";
+    const rest = error ? detail : sent ? "HQ hasn't confirmed yet." : "Autopilot request.";
+    const fits = leavePx({ lead, rest }, size) <= room;
+    return { lead, rest: fits ? rest : "", why: fits, tip: error || detail };
+  }
   const { go, names, next, away } = leave,
     n = names.length,
     done = !n && !leave.listening,
@@ -251,9 +259,10 @@ export function leaveWords(leave, room = Infinity, size = typeSize.ui, reviews =
 const REQUEST = "tc.leave.request";
 // A row woken by another panel can miss a draw. Check what it actually drew
 // on its own panel's tick, even when the rest of Home and the list didn't change.
-export function leaveFor(owner) {
+export function leaveFor(owner, showAdvice = true) {
   const said = toldKept(LEAVE);
-  const leave = leaveOf(said);
+  const request = pending(localHq());
+  const leave = showAdvice && !request ? leaveOf(said) : null;
   owner.leaveDrawn = {
     said,
     request: told(REQUEST),
@@ -264,7 +273,7 @@ export function leaveFor(owner) {
       leave && "next" in leave ? said.fact.next.at * 1000 + NOTE_MS : Infinity,
     ),
   };
-  return leave;
+  return request ? { request } : leave;
 }
 export function leaveChanged(owner) {
   const was = owner.leaveDrawn;
@@ -287,7 +296,11 @@ function pending(address) {
 }
 function askHq(address, mode, go, cx) {
   const still = () => address === localHq() && mode === awayState() && leaveOf(toldKept(LEAVE))?.go === go;
-  if (go === undefined || !still() || pending(address)?.busy) return;
+  if (address !== localHq() || mode !== awayState() || pending(address)?.busy) return;
+  if (go === undefined || !still()) {
+    tell(REQUEST, { address, mode, error: "Couldn't send to HQ: the advice changed. Try again when HQ is ready." });
+    return cx.notify();
+  }
   const chat = chatAt(address),
     words = isAway() ? "I'm back." : "Work without me until I'm back.";
   const request = { address, mode, busy: true };

@@ -101,6 +101,44 @@ test("only confirmed autopilot changes the words, and a completed wait says what
   assert.notEqual(leaveWords(listening).lead, "All done.", "HQ is still listening");
 });
 
+test("HQ turns busy during delivery: both views keep the request and can retry", async () => {
+  const { leaveControl, leaveFor, LEAVE } = await loadMod("../shared/leave.js");
+  const { div } = await import("gpui-kit");
+  const calls = [],
+    jobs = [],
+    owner = {},
+    home = {};
+  const cx = { notify() {}, stop_propagation() {}, sleep: async () => {}, spawn: (fn) => jobs.push(fn(cx)) };
+  host.reset({
+    terminals: team(),
+    shared: { [LEAVE]: { fact: fact({ at: Date.now() / 1000 }), clear: true } },
+    hc: async (args) => {
+      calls.push(args);
+      return { code: 0, stdout: "" };
+    },
+  });
+  const draw = (view) => {
+    const leave = leaveFor(view);
+    if (!leave) return div();
+    const can = leaveWords(leave);
+    return leaveControl(theme(), "pilot", can, div().id("pilot").child(can.lead).child(can.rest), view);
+  };
+  find(draw(owner), "pilot-menu").handlers.on_open_change(true, cx);
+  find(draw(owner), "pilot-send").handlers.on_click({}, cx);
+  host.state.terminals[0].status = "working";
+  for (const view of [owner, home]) assert.match(text(draw(view)), /Sending/);
+  await Promise.all(jobs);
+  for (const view of [owner, home]) assert.match(text(draw(view)), /Not sent/);
+  assert.equal(calls.length, 0);
+  host.state.terminals[0].status = "done";
+  find(draw(home), "pilot-menu").handlers.on_open_change(true, cx);
+  find(draw(home), "pilot-send").handlers.on_click({}, cx);
+  await Promise.all(jobs);
+  assert.equal(calls.length, 1);
+  assert.match(text(draw(owner)), /Waiting for HQ/);
+  (await loadMod("../shared/tell.js")).tell("tc.leave.request", null);
+});
+
 test("the card sends once to local HQ, waits for its file, and reports a failed send", async () => {
   const { leaveControl } = await loadMod("../shared/leave.js");
   const calls = [],
@@ -136,6 +174,7 @@ test("the card sends once to local HQ, waits for its file, and reports a failed 
   old.handlers.on_click({}, cx);
   await Promise.all(jobs);
   assert.deepEqual(calls, [], "a question arrived before the press");
+  assert.match(text(draw()), /Couldn't send to HQ/, "the advice lapsed under the press");
   host.state.shared["tc.side.leave"].clear = true;
   const press = async () => {
     const button = find(draw(), "test-send");
