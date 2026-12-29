@@ -4,6 +4,7 @@ Herdr's limits on a draw, a press and a timer, and who is drawn when something c
 
 ## The limits
 
+- **A computer at 100% is a normal day here**, with agents running, and the window stays smooth then too. So a busy PC is never the reason to leave a slow draw, and "Timing it" below says how to time one.
 - **Herdr stops a draw that runs too long.** The page then shows "This view could not be
   re-rendered", while `herdr-app status` still lists no errors, so read the photo. Herdr's
   script engine is far slower than Node, so time heavy work in the window, and do work over
