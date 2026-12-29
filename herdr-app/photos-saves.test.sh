@@ -50,5 +50,9 @@ fi
 
 node "$here/photos-demo.mjs" "$tmp/demo" && [ "$(command git -C "$tmp/demo/Developer/shop" status --porcelain | wc -l | tr -d ' ')" = 5 ] &&
   pass "the demo repo has five changes in it" || fail "the demo home: $(ls -R "$tmp/demo" | head)"
+if command -v cygpath >/dev/null 2>&1; then
+  local_data="$(cd "$tmp" && USERPROFILE="$(cygpath -w "$tmp/demo")" powershell.exe -NoProfile -NonInteractive -Command '[Environment]::GetFolderPath("LocalApplicationData")' | tr -d '\r')"
+  check "$local_data" "$(cygpath -w "$tmp/demo/AppData/Local")" "PowerShell can keep its cache in the demo home"
+fi
 
 exit "$failed"

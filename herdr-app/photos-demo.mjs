@@ -526,6 +526,8 @@ function analytics(home, make) {
 }
 
 function build(home) {
+  // PowerShell looks under USERPROFILE and otherwise writes its module cache in the checkout.
+  if (process.platform === "win32") mkdirSync(join(home, "AppData/Local"), { recursive: true });
   analytics(home, numbers);
   const put = (file, text) => {
     mkdirSync(dirname(file), { recursive: true });
