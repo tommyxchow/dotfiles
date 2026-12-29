@@ -142,6 +142,7 @@ import { PageBar } from "./shared/page-bar.js";
 import { wordsBox } from "./shared/own-words.js";
 import { CAP, CAP_IN, GAP, capsule, navCorner } from "./shared/nav-button.js";
 import { pageColumn, pageLine, pageRow } from "./shared/page-buttons.js";
+import { leaveCard, leaveControl, leaveWords } from "./shared/leave.js";
 import { PAGES } from "./shared/pages.js";
 import { MANY, SETTLED, WAITING, manyRow, pickRow } from "./shared/pick-rows.js";
 import { APART, askedLine, cameLine, speaker } from "./shared/two-parts.js";
@@ -387,6 +388,22 @@ const BUTTONS = {
   id: "buttons",
   name: "Buttons and links",
   parts: [
+    part("HQ's advice", (t) => {
+      const line = (id, leave) => {
+        const can = leaveWords(leave);
+        return leaveControl(t, id, can, div().id(id).truncate().child(`${can.lead} ${can.rest}`), {});
+      };
+      return [
+        ["Working", line("leave-working", { go: true, names: ["Nav"], away: true })],
+        ["Blocked", line("leave-blocked", { go: false, names: ["Menu"] })],
+        ["All done", line("leave-done", { go: true, names: [] })],
+        ["Off", leaveCard(t, "pilot-off", false, null, none)],
+        ["On", leaveCard(t, "pilot-on", true, null, none)],
+        ["Sending", leaveCard(t, "pilot-sending", false, { busy: true }, none)],
+        ["Waiting", leaveCard(t, "pilot-waiting", false, { busy: true, sent: true }, none)],
+        ["Failed", leaveCard(t, "pilot-failed", true, { error: "Couldn't send to HQ: the session closed." }, none)],
+      ];
+    }),
     part("Icon button", (t, v) => [
       ...v.held((end) => iconButton(`icon${end}`, own("copy"), true, t, none, "Copy")),
       ["Off", iconButton("icon-off", own("copy"), false, t, none, "Copy")],

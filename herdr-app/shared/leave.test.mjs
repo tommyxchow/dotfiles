@@ -1,7 +1,7 @@
 // When Herdr may say you can go: each case that would make it wrong takes it away.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod } from "../test/fake-host.mjs";
+import { find, host, loadMod, text, theme } from "../test/fake-host.mjs";
 
 const { leaveOf, leavePx, leaveWords, readFact } = await loadMod("../shared/leave.js");
 const NOW = 1_800_000_000_000,
@@ -23,6 +23,159 @@ const fact = (more = {}) => ({ at: S - 30, hq: "hq", after: null, busy: { nav: 0
 const team = () => [hq(), agent("nav"), agent("menu", { turn: 2 })];
 const can = (all = team(), said = {}, marks = {}) =>
   leaveOf({ fact: fact(), clear: true, stops: [], ...said }, all, marks, NOW);
+
+const note = {
+  at: S - 300,
+  address: "nav",
+  what: "quick reactions in Docs",
+  when: "in half an hour or so",
+  why: "Review is next.",
+};
+const noted = (more = {}) => readFact(JSON.stringify(fact({ next: { ...note, ...more } })));
+test("the displayed advice expires with the wait even with no new note or minute change", async (t) => {
+  const { LEAVE, leaveFor, leaveChanged } = await loadMod("../shared/leave.js");
+  const owner = {};
+  t.mock.method(Date, "now", () => NOW);
+  host.reset({ terminals: team(), shared: { [LEAVE]: { fact: fact({ at: S - 300 }), clear: true } } });
+  assert.ok(leaveFor(owner)?.go);
+  assert.equal(leaveChanged(owner), false);
+  Date.now.mock.mockImplementation(() => NOW + 1000);
+  assert.ok(leaveChanged(owner));
+  assert.equal(leaveFor(owner), null);
+  assert.equal(leaveChanged(owner), false);
+});
+
+test("HQ's forecast adds detail only while both the session and the leave advice still hold", () => {
+  const said = { fact: noted() },
+    leave = can(team(), said);
+  const words = leaveWords(leave);
+  assert.equal(words.rest, "Next to see: quick reactions in Docs, in half an hour or so.");
+  assert.match(words.tip, /Review is next\./);
+  assert.match(words.tip, /HQ.*5 minutes ago/);
+  assert.equal(
+    leaveWords(leave, leavePx({ lead: words.lead, rest: "Next to see: quick reactions in Docs." }, 13), 13).rest,
+    "Next to see: quick reactions in Docs.",
+  );
+  assert.equal(leaveWords(leave, 0).rest, "");
+  for (const next of [{ at: S - 3601 }, { at: S + 10 }, { address: "gone" }, { when: "at 11:32am" }, { why: null }])
+    assert.deepEqual(can(team(), { fact: noted(next) }), can());
+  assert.deepEqual(can(team(), said, { nav: "shipped" }), can());
+  host.reset({
+    shared: {
+      "tc.home.work": { agents: [{ address: "nav", state: "working", steps: [{ id: "shipped", at: "done" }] }] },
+    },
+  });
+  assert.deepEqual(can(team(), said), can(), "a worker is still running after the change went live");
+  host.reset();
+  assert.equal(can(team().slice(1), said), null);
+  assert.equal(can([hq({ status: "working" }), ...team().slice(1)], said), null);
+  assert.equal(can(team(), { ...said, clear: false }), null);
+  const stop = can(team(), { ...said, stops: [{ name: "nav", since: NOW - 420000 }] });
+  assert.equal(leaveWords(stop).lead, "Stay a minute.");
+  assert.match(leaveWords(stop).rest, /7 minutes/);
+});
+
+test("only confirmed autopilot changes the words, and a completed wait says what to see first", async () => {
+  const { sayAway } = await loadMod("../shared/tell-outside.js");
+  assert.equal(
+    leaveWords(can(team(), { away: true })).lead,
+    "You can go.",
+    "a saved copy of yesterday's mode cannot confirm it",
+  );
+  sayAway(true);
+  const away = can();
+  assert.equal(leaveWords(away).lead, "Working without you.");
+  assert.equal(leaveWords(away).rest, "Questions wait for you here.");
+  const short = leaveWords(away, 90, 13);
+  assert.ok(leavePx(short, 13) <= 90);
+  assert.match(short.tip, /Working without you\./);
+  assert.equal(
+    leaveWords(can(team(), { fact: noted({ what: "San Francisco on Home", when: "around noon" }) })).rest,
+    "Next to see: San Francisco on Home, around noon.",
+  );
+  sayAway(false);
+  const done = can([hq(), agent("nav", { status: "done" })], { fact: fact({ after: 8, busy: {}, next: note }) });
+  assert.equal(leaveWords(done).lead, "All done.");
+  assert.equal(leaveWords(done).rest, "Look first: quick reactions in Docs.");
+  const listening = can([hq()], { fact: fact({ busy: {} }) });
+  assert.notEqual(leaveWords(listening).lead, "All done.", "HQ is still listening");
+});
+
+test("the card sends once to local HQ, waits for its file, and reports a failed send", async () => {
+  const { leaveControl } = await loadMod("../shared/leave.js");
+  const calls = [],
+    jobs = [],
+    cx = {
+      notify() {},
+      stop_propagation() {},
+      sleep: async () => {},
+      spawn(fn) {
+        jobs.push(fn(cx));
+      },
+    };
+  host.reset({
+    terminals: team(),
+    shared: { "tc.side.leave": { fact: fact({ at: Date.now() / 1000 }), clear: true, stops: [] } },
+    hc: async (args) => {
+      calls.push(args);
+      return { code: calls.length === 1 ? 1 : 0, stdout: "", stderr: '{"error":{"kind":"blocked"}}' };
+    },
+  });
+  const { div } = await import("gpui-kit");
+  const t = theme(),
+    owner = {},
+    draw = () => leaveControl(t, "test", leaveWords(can()), div().id("test").child("You can go."), owner);
+  find(draw(), "test").handlers.on_key_down({ key: "enter" }, cx);
+  assert.ok(find(draw(), "test-send"));
+  find(draw(), "test").handlers.on_key_down({ key: "escape" }, cx);
+  assert.equal(owner.leaveOpen, null);
+  find(draw(), "test-menu").handlers.on_open_change(true, cx);
+  assert.deepEqual(calls, []);
+  const old = find(draw(), "test-send");
+  host.state.shared["tc.side.leave"].clear = false;
+  old.handlers.on_click({}, cx);
+  await Promise.all(jobs);
+  assert.deepEqual(calls, [], "a question arrived before the press");
+  host.state.shared["tc.side.leave"].clear = true;
+  const press = async () => {
+    const button = find(draw(), "test-send");
+    button.handlers.on_click({}, cx);
+    button.handlers.on_click({}, cx);
+    await Promise.all(jobs);
+  };
+  find(draw(), "test-send").handlers.on_key_down({ key: "space" }, cx);
+  await Promise.all(jobs);
+  assert.match(text(draw()), /Couldn't send to HQ/);
+  await press();
+  assert.match(text(draw()), /Waiting for HQ/);
+  assert.doesNotMatch(text(draw()), /I'm back/);
+  const { sayAway } = await loadMod("../shared/tell-outside.js");
+  sayAway(true);
+  assert.match(text(draw()), /I'm back/);
+  sayAway(false);
+  assert.doesNotMatch(text(draw()), /Waiting for HQ/, "a return from chat clears the last request too");
+  sayAway(true);
+  await press();
+  sayAway(false);
+  assert.match(text(draw()), /Work without me/);
+  assert.deepEqual(
+    calls,
+    ["Work without me until I'm back.", "Work without me until I'm back.", "I'm back."].map((words) => [
+      "send",
+      "hq",
+      words,
+    ]),
+  );
+  await press();
+  sayAway(true);
+  assert.doesNotMatch(text(draw()), /Waiting for HQ/, "the last time away cannot keep this one waiting");
+  const button = find(draw(), "test-send");
+  host.state.terminals = [hq({ address: "other" })];
+  button.handlers.on_click({}, cx);
+  await Promise.all(jobs);
+  assert.equal(calls.length, 4, "a different HQ doesn't get the press");
+  sayAway(false);
+});
 
 test("you can go while HQ listens for exactly the sessions at work", () => {
   assert.deepEqual(can(), { go: true, names: ["Nav", "Menu"], sleeps: true });
@@ -176,7 +329,7 @@ test("it says the most that fits whole, and the rest is on hover", () => {
     };
   assert.equal(says(go(["nav", "menu"])), "You can go. 2 agents finish alone, then this PC sleeps.");
   assert.equal(says(go(["nav"], false)), "You can go. nav finishes alone, and this PC stays on.");
-  assert.equal(says(go([])), "You can go. No agent is working, and this PC sleeps by itself.");
+  assert.equal(says(go([])), "All done. See Activity for what changed.");
   assert.equal(says(go(["nav", "menu"], null), Infinity, 3), "You can go. 2 agents finish alone. 3 to review.");
   assert.equal(says({ go: false, names: ["nav"], number: "7" }), "Stay a minute. nav is stuck until you answer 7.");
   assert.equal(

@@ -573,6 +573,20 @@ test("whether you can go takes the counts' place only while Home agrees and it's
     return says;
   };
   assert.match(await line(CLEAR), /You can go\.Nav finishes alone, then this PC sleeps\./);
+  const page = await mod({ ...shared(CLEAR, its, { [LEAVE]: leave }), terminals });
+  page.draw();
+  const headline = page.it.views.views.get("needs").entity;
+  let updates = 0;
+  page.cx.notify = (row) => {
+    if (row === headline) updates++;
+  };
+  host.state.shared[LEAVE] = { ...leave, clear: false };
+  page.tick();
+  assert.ok(updates, "if the first redraw is missed, Home catches up without a press or a change to its counts");
+  assert.doesNotMatch(text(headline), /You can go/);
+  updates = 0;
+  page.tick();
+  assert.equal(updates, 0, "once caught up, the headline rests");
   assert.doesNotMatch(await line(CLEAR, { fact: null }), /working/, "each stands right under it");
   assert.doesNotMatch(await line(asks([doc(1)])), /You can go/, "Home knows of something the Inbox hasn't told of yet");
   assert.match(

@@ -660,6 +660,30 @@ test("an agent at rest whose fixes are in waits on the re-review, and one with c
   );
 });
 
+test("a push drops HQ's note even with Home closed and no tab for the worker", async () => {
+  const { LEAVE, leaveOf } = await loadMod("../shared/leave.js");
+  const at = Date.now() / 1000;
+  const fact = {
+    at,
+    hq: "hq",
+    busy: { nav: 0 },
+    after: null,
+    next: { at: at - 30, address: "nav", what: "the menu", when: "soon", why: "Review is next." },
+  };
+  const said = { fact, clear: true, stops: [] };
+  for (const shipped of [false, true]) {
+    const { side, row } = await sidebar({
+      workers: [worker("nav", { status: "working" })],
+      shared: { [LEAVE]: said },
+      pushes: shipped ? [push("nav", "running")] : [],
+    });
+    row("nav");
+    const leave = leaveOf(said, host.state.terminals, side.agents.tabMarks());
+    assert.ok(leave?.go);
+    assert.equal(leave.next?.what, shipped ? undefined : "the menu");
+  }
+});
+
 test("the tab bar is given the marks only the sidebar knows, and none for an agent whose turn says enough", async () => {
   const marks = async (state) => {
     const { side, row } = await sidebar(state);

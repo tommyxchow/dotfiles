@@ -186,7 +186,7 @@ import { sidebarWidth } from "./shared/page-buttons.js";
 import { keptPage, pagesIn } from "./shared/pages.js";
 import { appsIn } from "./shared/harness.js";
 import { called, toldAs } from "./shared/hq.js";
-import { FACT, readFact } from "./shared/leave.js";
+import { FACT, LEAVE, readFact } from "./shared/leave.js";
 import { closeBoxes, nameOfAsked, namesOfAsked } from "./shared/one-box.js";
 import { PICKS_WAIT } from "./shared/lessons.js";
 import { textPx, twoLines } from "./shared/lines.js";
@@ -682,9 +682,9 @@ export class Inbox {
     // Before the board, so a question that came with it is quiet too. One that can't be read changes nothing.
     const autopilot = await readTextFile(`${hqDir()}/autopilot`).catch(() => undefined);
     if (stale()) return;
-    const byItself = /^by itself$/m.test(autopilot ?? ""); // hq-wait.sh writes that.
-    if (autopilot !== undefined && ((autopilot !== null) !== isAway() || byItself !== isByItself()))
-      sayAway(autopilot !== null, Date.now(), byItself);
+    const byItself = /^by itself$/m.test(autopilot ?? ""), // hq-wait.sh writes that.
+      modeChanged = autopilot !== undefined && ((autopilot !== null) !== isAway() || byItself !== isByItself());
+    if (modeChanged) sayAway(autopilot !== null, Date.now(), byItself);
     // Null is no board at all, which is fine without HQ. One that can't be read says nothing new, so
     // the questions stay as they were until it can.
     const read = () => readTextFile(`${hqDir()}/board.md`).catch(() => undefined);
@@ -702,23 +702,29 @@ export class Inbox {
     if (board === undefined || autopilot === undefined)
       cx.timer.after(TICK_MS, (cx) => cx.spawn((cx) => this.load(cx)));
     if (board === undefined) {
+      this.fact = null;
       this.board = null;
+      this.turned();
       return cx.notify();
     }
     const questions = questionsOn(board, userHome());
     const holding = heldFor(await readTextFile(`${hqDir()}/holding`).catch(() => null)),
       fact = readFact(await readTextFile(`${hqDir()}/${FACT}`).catch(() => null));
     if (stale()) return;
-    this.fact = fact;
     if (holding !== (shared(HOLDING) ?? null)) setShared(HOLDING, holding); // HQ's row says it (agents.js).
     // A question opens its doc only when the Docs page has it.
     for (const q of questions) if (q.doc && !(await this.onDocsPage(q.doc))) q.doc = null;
     if (stale()) return;
+    const before = this.fact;
+    this.fact = autopilot === undefined ? null : fact;
     this.held = heldOn(board); // With its questions, since `forYou` goes by both.
     const says = { found: board != null, unreadable: unreadable(board) };
     const isLent = reads(this, "questions", "board");
-    if (!isLent && !this.isHalf && JSON.stringify([questions, says]) === JSON.stringify([this.questions, this.board]))
+    if (!isLent && !this.isHalf && JSON.stringify([questions, says]) === JSON.stringify([this.questions, this.board])) {
+      // The wait and autopilot change independently of the board. Publish them together on this read.
+      if (modeChanged || JSON.stringify(before) !== JSON.stringify(this.fact)) this.turned();
       return;
+    }
     this.isHalf = true; // Until all of it is done, or the next read would find nothing new and leave the rest undone.
     this.questions = questions;
     this.board = says;
@@ -730,6 +736,8 @@ export class Inbox {
       this.hear();
     });
     this.isHalf = false;
+    // Only rush the first count if there's leave advice to show or withdraw.
+    if (this.fact || toldKept(LEAVE)?.fact) this.turned();
     cx.notify();
   }
 
@@ -1550,7 +1558,12 @@ export class Inbox {
       clear = this.quiet({ ...answers, comments: [] })?.kind === "clear"; // They're kept, and stop no session.
     this.sessions = this.agents();
     const stops = [
-      ...local.map(({ own }) => ({ name: own, number: null })),
+      ...local.map(({ own, address }) => {
+        const k = terminals().find((one) => one.address === address);
+        const since =
+          (k?.status === "blocked" && k.status_ms) || told(STOPPED)?.find((one) => one.address === address)?.since;
+        return { name: own, number: null, since };
+      }),
       ...waiting.flatMap((ask) => {
         const owner = this.owner(ask.path, ask.who),
           k = owner?.address && terminals().find((one) => one.address === owner.address);
@@ -1567,11 +1580,17 @@ export class Inbox {
     stops.push(...also.map((k) => ({ name: nameOf(k), number: null })));
     // One that asks more than one thing goes on after the last answer, so no number is the one.
     const names = [...new Set(stops.map(({ name }) => name))],
-      numberOf = (all) => (all.length === 1 ? all[0].number : null);
+      stopOf = (name) => {
+        const all = stops.filter((one) => one.name === name);
+        if (all.length !== 1) return { name, number: null };
+        const [{ number, since }] = all;
+        return { name, number, ...(since && { since }) };
+      };
     return {
       fact: this.fact ?? null,
       clear,
-      stops: names.map((name) => ({ name, number: numberOf(stops.filter((one) => one.name === name)) })),
+      ...(isAway() && { away: true }),
+      stops: names.map(stopOf),
     };
   }
 

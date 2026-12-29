@@ -4,6 +4,8 @@ Don't stop a wait without need, since a stopped one takes the next worker's news
 
 Lines about my Inbox come from `inbox-check.sh`, run as the wait started. Settle each that still holds.
 
+Before a wait, when you know what's worth seeing next, its rough time (never to the minute) and why, write `printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$HC_TERMINAL_ID" t7g 'quick reactions in Docs' 'in half an hour or so' 'The review is under way.' > ~/.local/state/hq/next` with the worker's address and your words. Clear it with `rm -f ~/.local/state/hq/next` when that changes, ships or closes.
+
 Message me only for a finished result, a question I have to answer, or a failure that needs me. These returns aren't news, so start the next wait while a child or a cloud session still works and say nothing:
 
 - `reason: timeout`, or a worker whose `turn` hasn't moved since you last looked.

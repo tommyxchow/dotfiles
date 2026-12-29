@@ -16,8 +16,22 @@ bash "$hq/hq-wait.sh" >"$stub/quiet.out" &
 wrapper=$!
 wants '{"hq":"t4r","after":null,"busy":{"t7g":0},"sleeps":true}' "only a child at work is listened for"
 [ $(($(date +%s) - $(jq .at "$can_go" | tr -d '\r'))) -lt 30 ] || { echo "FAIL  the time in can-go.json isn't now"; failed=1; }
+written=$(($(date +%s) - 300))
+printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$written" t4r t7g 'nav links' 'around noon' 'Review is next.' >"${can_go%/*}/next"
 touch "$HOME/.local/state/hq/stay-awake"
-wants '{"hq":"t4r","after":null,"busy":{"t7g":0},"sleeps":false}' "HQ keeping the computer awake is told at the next look"
+wants '{"hq":"t4r","after":null,"busy":{"t7g":0},"sleeps":false,"next":{"at":'"$written"',"address":"t7g","what":"nav links","when":"around noon","why":"Review is next."}}' "a note keeps the time HQ wrote it"
+printf '%s\tt4r\tt7g\tnav links\taround noon\tReview is next.\n' "$(($(date +%s) - 3601))" >"${can_go%/*}/next"
+rm -f "$HOME/.local/state/hq/stay-awake"
+wants '{"hq":"t4r","after":null,"busy":{"t7g":0},"sleeps":true}' "another wait cannot refresh a stale note"
+printf '%s\tt4r\tt7g\tunfinished' "$written" >"${can_go%/*}/next"
+touch "$HOME/.local/state/hq/stay-awake"
+wants '{"hq":"t4r","after":null,"busy":{"t7g":0},"sleeps":false}' "a partial note leaves the facts alone"
+printf '%s\tt4r\tgone\told work\tsoon\tReview is next.\n' "$written" >"${can_go%/*}/next"
+rm -f "$HOME/.local/state/hq/stay-awake"
+wants '{"hq":"t4r","after":null,"busy":{"t7g":0},"sleeps":true}' "a closed worker has no note"
+rm -f "${can_go%/*}/next"
+touch "$HOME/.local/state/hq/stay-awake"
+wants '{"hq":"t4r","after":null,"busy":{"t7g":0},"sleeps":false}' "clearing the note keeps the other facts"
 rm -f "$HOME/.local/state/hq/stay-awake"
 touch "$stub/battery"
 wants '{"hq":"t4r","after":null,"busy":{"t7g":0},"sleeps":"early"}' "a battery that sleeps before HQ sees I left is told"

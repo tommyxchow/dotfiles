@@ -125,7 +125,7 @@ import { openHidden } from "./shared/work-rows.js";
 import { SETTLED } from "./shared/asked-settled.js";
 import { CLOSED } from "./shared/one-box.js";
 import { STARTED, TURNS } from "./shared/request-do.js";
-import { LEAVE } from "./shared/leave.js";
+import { LEAVE, leaveChanged } from "./shared/leave.js";
 import { LINE_TALL, TEXT, ROW, ICON, RAIL_W, WORDS_TALL, dress, lookOf, textStyle } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
 import { FRAME, floats, insideOf, onFrame, sidePanel } from "./shared/frame.js";
@@ -358,7 +358,7 @@ export default class SheetSide extends View {
       this.rail = new Rail(this.split);
       this.rail.cards.redraw = redraw;
       this.sortMenu = new Menu("sheet-agent-sort-menu", cx);
-      this.rail.cards.keeps = () => this.sortMenu.open;
+      this.rail.cards.keeps = () => this.sortMenu.open || Boolean(this.agents?.leaveOpen);
     }
     if (this.part === "spaces" || this.part === "agents") {
       this.scroll = ScrollHandle.new();
@@ -454,6 +454,7 @@ export default class SheetSide extends View {
           );
           this.sight = sight;
           if (this.agents) {
+            if ((!this.wasRail || this.agentsUp) && leaveChanged(this.agents)) cx.notify();
             this.sayCounts();
             fitRail();
             this.sections.work.ahead(cx);
@@ -1267,6 +1268,7 @@ export default class SheetSide extends View {
     if (this.rail.cards.on) {
       this.rail.cards.reset();
       this.agents.hovered = null;
+      this.agents.leaveOpen = null;
     } // Unfolded with its card open.
     // The agents' rows show the git the pipeline looked up, so one lookup serves both.
     this.sections.pipeline.due(cx);

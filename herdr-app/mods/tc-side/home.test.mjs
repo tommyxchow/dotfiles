@@ -2398,6 +2398,54 @@ test("whether you can go is told without a write, which draws every panel, and w
   );
 });
 
+test("only HQ's autopilot file turns the advice on and off, and a new block replaces it", async () => {
+  const { LEAVE, leaveOf, leaveWords } = await loadMod("../shared/leave.js");
+  const now = Date.now(),
+    files = {
+      "board.md": "## Needs you\n\n## Workers\n",
+      "can-go.json": JSON.stringify({
+        hq: "hq",
+        at: now / 1000,
+        busy: { nav: 0 },
+        sleeps: true,
+        next: {
+          at: now / 1000 - 60,
+          address: "nav",
+          what: "quick reactions in Docs",
+          when: "in half an hour or so",
+          why: "Review is next.",
+        },
+      }),
+    };
+  const nav = worker("nav", { turn: 0, status: "working" });
+  const { side, cx, tick } = await part("inbox", { files, terminals: [{ ...hq, status: "done", turn: 1 }, nav] });
+  const read = async () => {
+    await side.inbox.load(cx);
+    tick();
+    const words = leaveWords(leaveOf(saidOf(LEAVE)));
+    return `${words.lead} ${words.rest}`;
+  };
+  assert.equal(await read(), "You can go. Next to see: quick reactions in Docs, in half an hour or so.");
+  files.autopilot = "started";
+  await side.inbox.load(cx);
+  assert.equal(saidOf(LEAVE).away, true, "a change to the mode alone wakes both views");
+  const plain = JSON.parse(files["can-go.json"]);
+  delete plain.next;
+  files["can-go.json"] = JSON.stringify(plain);
+  await side.inbox.load(cx);
+  assert.equal(saidOf(LEAVE).fact.next, undefined, "clearing a note does not wait for a board change");
+  assert.match(await read(), /^Working without you\./);
+  delete files.autopilot;
+  assert.match(await read(), /^You can go\./);
+  const clear = files["board.md"];
+  files["board.md"] = "## Needs you\n- 10. nav: which menu? (a, pick: sections / b: list).\n";
+  await side.inbox.load(cx);
+  assert.equal(leaveOf(saidOf(LEAVE)), null, "a new question withdraws the advice on this read");
+  files["board.md"] = clear;
+  Object.assign(nav, { status: "blocked", status_ms: now - 7 * 60000 });
+  assert.match(await read(), /^Stay a minute\..*7 minutes/);
+});
+
 test("HQ's row and Home say you can go from HQ's file, and stay while a session waits on an answer", async () => {
   const { LEAVE, leaveOf } = await loadMod("../shared/leave.js"),
     at = Date.now(),

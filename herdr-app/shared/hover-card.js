@@ -185,6 +185,7 @@ export class HoverCards {
     this.hand = new HandOver();
     /** @type {() => boolean | "keys" | null} */
     this.keeps = () => false;
+    this.covered = () => false; // A menu over the rows takes the pointer.
     this.still = false;
     this.quiet = false; // Whether a row the pointer only crosses isn't drawn for it: for a list whose rows don't show which one it's on.
     this.ending = false;
@@ -729,6 +730,7 @@ export class HoverCards {
   }
 
   enter(id, part, cx, takes = false) {
+    if (part === "row" && this.covered()) return;
     if (this.swept && part === "row") {
       this.lost.add(id); // If the pointer is on it after all, its next move says so.
       return;

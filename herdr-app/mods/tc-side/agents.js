@@ -92,7 +92,7 @@ import {
 import { foldedSays } from "./shared/folded-says.js";
 import { fallbackName, ownTitle } from "./shared/titles.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { LEAVE, LEAVE_GAP, leaveOf, leaveWords } from "./shared/leave.js";
+import { LEAVE, LEAVE_GAP, leaveControl, leaveFor, leaveWords } from "./shared/leave.js";
 import { textPx } from "./shared/lines.js";
 import { runsOn } from "./shared/model-name.js";
 import { Finishes, bead } from "./shared/finish.js";
@@ -519,6 +519,7 @@ export class AgentList {
     this.wakesAt = null; // When the list is drawn next for a row that moves or falls asleep then.
     this.lined = new Set(); // Rows that have had a line under their name.
     this.cards = new HoverCards();
+    this.cards.covered = () => Boolean(this.leaveOpen);
     this.finished = new Finished();
     this.strip = new TownStrip(); // The Bay's hills at the list's bottom.
     this.day = null; // What today's count is beside the days' before, as { key, is } (countDay).
@@ -910,12 +911,18 @@ export class AgentList {
           .children(
             can
               ? [
-                  h_flex()
-                    .id("hq-leave")
-                    .min_w(0)
-                    .gap(LEAVE_GAP)
-                    .child(div().flex_none().map(textStyle.label).text_color(t.foreground).child(can.lead))
-                    .child(div().min_w(0).truncate().child(can.rest)),
+                  leaveControl(
+                    t,
+                    "hq-leave",
+                    can,
+                    h_flex()
+                      .id("hq-leave")
+                      .min_w(0)
+                      .gap(LEAVE_GAP)
+                      .child(div().flex_none().map(textStyle.label).text_color(t.foreground).child(can.lead))
+                      .child(div().min_w(0).truncate().child(can.rest)),
+                    this,
+                  ),
                 ]
               : [
                   quiet && div().flex_none().text_color(t.foreground).child(quiet),
@@ -1396,13 +1403,15 @@ export class AgentList {
     });
     const helperStatus = members.reduce((top, kid) => (urgency(kid.status) > urgency(top) ? kid.status : top), null);
     const showPin = a.pinned || t.motion.has?.(`agent-${a.address}`);
+    const leave = lead ? leaveFor(this) : null;
+    if (lead && !leave) this.leaveOpen = null;
     const status = this.status(t, k, a.status, {
       room,
       machine: far ? null : machine,
       where,
       task: isTurned ? quiet : null,
       end: lead ? this.shippedToday(t, room, a.address) : null,
-      leave: lead ? leaveOf(toldKept(LEAVE)) : null,
+      leave,
     });
     // By space rows are as tall as what they say.
     const lined = byPriority && !["idle", "blocked"].includes(a.status) && this.lined.has(a.address);
@@ -1600,6 +1609,8 @@ export class AgentList {
     this.looked = byAddress(all);
     this.yours = askedNow(this.looked);
     const found = listedAgents(all);
+    if (this.leaveDrawn && !found.some((a) => this.isHq(a))) this.leaveDrawn = null;
+    if (this.leaveOpen && !found.some((a) => a.address === this.leaveOpen && this.isHq(a))) this.leaveOpen = null;
     this.work?.look(everyAddress(found, all));
     const list = found.map((agent) => {
       // Herdr counts a background command as work; a session out of its turn only waits.
@@ -1727,7 +1738,7 @@ export class AgentList {
   }
 
   // For the tab bar (home.js): the marks it can't work out from what Herdr knows. One with no tab, as HQ's workers have
-  // none, is there only once it went wrong, which the all clear's friendly line keeps quiet for (shared/cheer.js).
+  // none, is there when it went wrong or when HQ's note needs to know it shipped, even with Home closed.
   tabMarks() {
     const now = this.current(terminals()),
       marked = (address, status) => [address, this.marked(this.byAddr.get(address), status)];
@@ -1746,7 +1757,14 @@ export class AgentList {
     ]
       .map((a) => marked(a.address, a.status))
       .filter(([, state]) => state === "wrong");
-    return Object.fromEntries([...others, ...tabbed]);
+    const marks = Object.fromEntries([...others, ...tabbed]);
+    const next = toldKept(LEAVE)?.fact?.next,
+      k = this.byAddr.get(next?.address);
+    if (k && marks[k.address] !== "wrong" && this.work) {
+      const { steps } = this.work.of(k);
+      if ((steps && isShipped(steps)) || this.work.shippedAt(k) >= next.at * 1000) marks[k.address] = "shipped";
+    }
+    return marks;
   }
 
   // How each agent stands, and what one that stopped asks, as one string, which is another as soon as one comes, goes or changes.

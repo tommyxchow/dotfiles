@@ -60,6 +60,7 @@ import { dayStart } from "./shared/today.js";
 import { HOME_ANSWERS, NEEDS, STALE_MS, WORK, homeData, sayingNow, saysNow } from "./shared/home-data.js";
 import { isInBox } from "./shared/keep-typing.js";
 import { quiets, tell, told, wake } from "./shared/tell.js";
+import { leaveChanged } from "./shared/leave.js";
 import { Pressed } from "./answer-rows.js";
 import { HomeWords } from "./home-words.js";
 import { RequestWords } from "./shared/request-words.js";
@@ -464,6 +465,8 @@ export class HomePage {
     this.looks.tick(cx);
     this.pictures.tick(cx);
     if (id === HOME) {
+      const headline = this.views.views.get(needs.name);
+      if (headline && leaveChanged(this.asks)) cx.notify(headline.entity);
       this.rings.look(cx); // The page's bar moves it too, and says nothing.
       this.followFold(cx);
     }

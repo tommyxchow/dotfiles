@@ -10,6 +10,14 @@ const { CARD_ENDS, CardParts, HoverCards } = await loadMod("../shared/hover-card
   { moreAt } = await loadMod("../shared/scroll-bar.js");
 const t = { border: "#333333", popover: "#111111", foreground: "#ffffff", muted: "#888888", dim: "#777777" };
 
+test("a button on an open menu cannot open the row's card underneath it", () => {
+  const r = rows();
+  r.cards.covered = () => true;
+  r.to("a");
+  r.pass(1200);
+  assert.equal(r.cards.on, null);
+});
+
 // Three rows, with a pointer that moves between them and a clock.
 function rows() {
   const cards = new HoverCards(),

@@ -366,15 +366,23 @@ sleeps() {
 # over, since what the wait ended with is HQ's to look at first. The turn it's
 # in the middle of doesn't count as that one.
 say_can_go() {
-  local listed
+  local listed next=""
   [ -d "${can_go%/*}" ] && listed=$(hc ls --json 2>/dev/null) && [ -n "$listed" ] || return 0
-  printf '%s\n' "$listed" | jq -c --arg me "$HC_TERMINAL_ID" --arg ended "$1" --argjson at "$(date +%s)" --argjson sleeps "$(sleeps)" '
-    .terminals as $all | {at: $at, hq: $me,
+  # A partial write, or a note left by a different HQ, changes none of the wait facts.
+  if [ -f "${can_go%/*}/next" ]; then IFS= read -r next 2>/dev/null <"${can_go%/*}/next" || next=""; fi
+  printf '%s\n' "$listed" | jq -c --arg me "$HC_TERMINAL_ID" --arg next "$next" --arg ended "$1" --argjson at "$(date +%s)" --argjson sleeps "$(sleeps)" '
+    .terminals as $all | ($next | rtrimstr("\r") | split("\t")) as $n |
+    ($n[0] | tonumber? // 0) as $written |
+    {at: $at, hq: $me,
       after: (if $ended == "" then null else ([$all[] | select(.address == $me) | (.turn // 0) + (if .status == "working" then 1 else 0 end)] | first) end),
       busy: ([$all[] | select(.parent == $me and (.state // "live") == "live")
         | select(.status == "working" or (.status == null and (.agent // "" | test("^(claude|opencode|codex)")) and (.turn // 0) == 0))
         | {(.address): (.turn // 0)}] | add // {}),
-      sleeps: $sleeps}' 2>/dev/null >"$can_go.$$"
+      sleeps: $sleeps} +
+    (if ($n | length) == 6 and $n[1] == $me and $written <= $at and $written >= $at - 3600 and
+        any($all[]; .address == $n[2] and .parent == $me and (.state // "live") == "live")
+      then {next: {at: $written, address: $n[2], what: $n[3], when: $n[4], why: $n[5]}}
+      else {} end)' 2>/dev/null >"$can_go.$$"
   if [ -s "$can_go.$$" ]; then mv -f "$can_go.$$" "$can_go"; else rm -f "$can_go.$$"; fi
 }
 

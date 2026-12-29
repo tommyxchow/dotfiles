@@ -19,7 +19,7 @@ import { inPlace } from "./shared/cloud-row.js";
 import { outArrow } from "./shared/outward.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { LEAD_TALL, ICON, TEXT, dress, lookOf, mix, textStyle } from "./shared/look.js";
-import { LEAVE, LEAVE_GAP, leaveOf, leavePx, leaveWords } from "./shared/leave.js";
+import { LEAVE_GAP, leaveControl, leaveFor, leavePx, leaveWords } from "./shared/leave.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { DRIFT, NO_FILL, PICK, checkOver, lifted, lightsWords, lit } from "./shared/motion.js";
 import { hasMark } from "./shared/program-mark.js";
@@ -28,7 +28,7 @@ import { askIn, cardsUnder } from "./shared/red-card.js";
 import { tipOn } from "./shared/tip.js";
 import { count, day } from "./shared/format.js";
 import { HOME_ANSWERS, heardOf } from "./shared/home-data.js";
-import { tell, told, toldKept } from "./shared/tell.js";
+import { tell, told } from "./shared/tell.js";
 import { CHECK, HIDDEN, LINE, LINE_PAD, WORDS, awayButton, goTo, onHeadline } from "./home-parts.js";
 import { ASK, ASK_MARK, ASK_WORDS, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, REACH, SMALL } from "./home-style.js";
 import { opensIt } from "./home-cloud.js";
@@ -748,7 +748,9 @@ export function needs(t, view, cx) {
   const { needs, work, motion, at, rest } = view,
     { headline, main: room, short } = at,
     said = headlineOf(needs),
-    leave = needs && !needs.stale && (said.clear || said.needs) ? leaveOf(toldKept(LEAVE)) : null;
+    showLeave = needs && !needs.stale && (said.clear || said.needs),
+    leave = showLeave ? leaveFor(view.asks) : null;
+  if (!showLeave) view.asks.leaveDrawn = null;
   const { clear } = lookOf(dress(t)),
     { tick, hangs } = checkIn(t, at);
   // Whether you can go says more than how many are at work, so it takes the counts' place while that's known (shared/leave.js). Of its words the
@@ -886,20 +888,26 @@ export function needs(t, view, cx) {
     lined = rest.keep("stands", Boolean(stands), room);
   const under = rest.keep("under", cards.length ? null : said.clear ? "cheer" : said.older ? "older" : null);
   const cheer = under === "cheer" && said.clear ? view.cheer() : null;
+  if (!can) view.asks.leaveOpen = null;
   const line =
     (beside ? stands : lined) &&
     (can
-      ? h_flex()
-          .id("can-go")
-          .min_w(0)
-          .items_baseline()
-          .gap(LEAVE_GAP)
-          .text_size(LEAD)
-          .line_height(LEAD_TALL)
-          .text_color(t.muted)
-          .map(tipOn(t, "can-go", can.tip))
-          .child(div().flex_none().map(textStyle.emphasis).text_color(t.foreground).child(can.lead))
-          .child(div().min_w(0).truncate().child(can.rest))
+      ? leaveControl(
+          t,
+          "can-go",
+          can,
+          h_flex()
+            .id("can-go")
+            .min_w(0)
+            .items_baseline()
+            .gap(LEAVE_GAP)
+            .text_size(LEAD)
+            .line_height(LEAD_TALL)
+            .text_color(t.muted)
+            .child(div().flex_none().map(textStyle.emphasis).text_color(t.foreground).child(can.lead))
+            .child(div().min_w(0).truncate().child(can.rest)),
+          view.asks,
+        )
       : div()
           .map((e) => (beside ? e.min_w(0).truncate() : e.flex_none()))
           .text_size(LEAD)

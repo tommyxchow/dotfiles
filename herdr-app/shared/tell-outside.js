@@ -14,7 +14,8 @@ import { onPc } from "./where.js";
 const AWAY = "tc.autopilot";
 export const sayAway = (on, now = Date.now(), byItself = false) =>
   tell(AWAY, { on, byItself: on ? byItself : told(AWAY)?.byItself === true, ended: on ? null : now }); // Once off, how it was.
-export const isAway = () => told(AWAY)?.on === true;
+export const awayState = () => told(AWAY);
+export const isAway = () => awayState()?.on === true;
 export const isByItself = () => isAway() && told(AWAY).byItself === true;
 // Or was until just now: the board and the docs are each read a moment after they change, so what came in while it was on can be new after.
 const LATE_MS = 15_000;
