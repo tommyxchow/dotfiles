@@ -48,6 +48,9 @@ timed() {
         const [, seconds, program, ...args] = process.argv;
         const { spawnSync } = require("node:child_process");
         const tag = require("node:crypto").randomUUID();
+        const log = process.env.JQ_TEST_TIMING;
+        const write = (text) => { if (log) require("node:fs").appendFileSync(log, text + "\n"); };
+        const begin = Date.now();
         // A launcher can leave jq holding the hook open. Give it pipes
         // owned by this timer, so a timeout closes them with the launcher.
         const result = spawnSync(program, ["--arg", "guardRun", tag, ...args], {
@@ -59,20 +62,45 @@ timed() {
           // Node stopped the launcher. Pin the child before rechecking its
           // identity: a recycled process number alone must never select it.
           const shell = require("node:path").join(process.env.SystemRoot, "System32/WindowsPowerShell/v1.0/powershell.exe");
-          spawnSync(shell, ["-NoProfile", "-NonInteractive", "-Command", `
+          write(`parser=${program} time=${Date.now()-begin}ms pid=${result.pid} error=${result.error.code} tag=${tag}`);
+          const start = Date.now();
+          const cleanup = spawnSync(shell, ["-NoProfile", "-NonInteractive", "-Command", `
+            $entered = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
             $ErrorActionPreference = "Stop"
+            function stamp($text) {
+              if ($env:JQ_TEST_TIMING) {
+                $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - ${start}
+                [IO.File]::AppendAllText($env:JQ_TEST_TIMING, "$now ms $text" + [Environment]::NewLine)
+              }
+            }
+            function detail($row) {
+              $cmd = if ($env:JQ_TEST_FOLDER -and $row.CommandLine -like "*$env:JQ_TEST_FOLDER*") { $row.CommandLine } else { "<outside fixture>" }
+              return "name=$($row.Name) pid=$($row.ProcessId) parent=$($row.ParentProcessId) cmd=$cmd"
+            }
+            trap { stamp "error=$($_.FullyQualifiedErrorId)"; break }
+            stamp "entered after $($entered - ${start}) ms"
             $parent = "ParentProcessId = ${result.pid}"
+            stamp "query1 begin $parent"
+            $q1 = [Diagnostics.Stopwatch]::StartNew()
             Get-CimInstance Win32_Process -Filter $parent | ForEach-Object {
+              stamp "query1 returned in $($q1.ElapsedMilliseconds) ms $(detail $_)"
               if ($_.Name -ne "jq.exe" -or !$_.CommandLine.Contains("${tag}")) { return }
               $p = [Diagnostics.Process]::GetProcessById($_.ProcessId)
               $null = $p.Handle
+              stamp "handle pinned, query2 begin"
+              $q2 = [Diagnostics.Stopwatch]::StartNew()
               $live = Get-CimInstance Win32_Process -Filter "$parent AND ProcessId = $($p.Id)"
+              stamp "query2 returned in $($q2.ElapsedMilliseconds) ms $(detail $live)"
               if ($live.Name -eq "jq.exe" -and $live.CommandLine.Contains("${tag}")) {
+                stamp "kill begin"
                 $p.Kill()
                 $p.WaitForExit()
+                stamp "wait complete"
               }
             }
+            stamp "cleanup complete"
           `], { stdio: "ignore", timeout: 3000 });
+          write(`cleanup=${Date.now()-start}ms status=${cleanup.status} cap=${cleanup.error?.code === "ETIMEDOUT"} error=${cleanup.error?.code ?? "none"}`);
         } else {
           process.exitCode = result.status ?? 1;
           process.stderr.write(result.stderr);

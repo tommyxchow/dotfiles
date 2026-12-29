@@ -495,6 +495,22 @@ test("settings: a bad NODE_OPTIONS leaves both deletion decisions unchanged", ()
   }
 });
 
+function timedFixture(label, env) {
+  const file = path.join(bin, `timing-${label}.log`);
+  const trace = !env.TEST_CLEANUP;
+  const start = performance.now();
+  const result = feed("settings", "rm *", {
+    ...env,
+    ...(trace && { JQ_TEST_TIMING: file, JQ_TEST_FOLDER: path.basename(bin) }),
+  });
+  const ms = performance.now() - start;
+  if (!trace) return { result, ms };
+  const rows = fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split(/\r?\n/) : ["no child log"];
+  for (const row of rows) console.log(`JQTRACE ${label} ${row}`);
+  console.log(`JQTRACE ${label} hook=${ms.toFixed(1)}ms status=${result.status}`);
+  return { result, ms };
+}
+
 if (process.platform === "win32") {
   test("settings: timing out a jq launcher stops the parser holding its output open", async (t) => {
     const folder = fs.mkdtempSync(path.join(bin, "launcher-"));
@@ -537,14 +553,12 @@ class FakeJq {
     );
     function check(env = {}) {
       const marker = path.join(folder, `child-${env.TEST_CLEANUP ?? "launcher"}`);
-      const before = performance.now();
-      const result = feed("settings", "rm *", {
+      const { result, ms } = timedFixture(env.TEST_CLEANUP ?? "launcher", {
         SHELL: "/bin/bash",
         PATH: [folder, process.env.PATH].join(path.delimiter),
         CHILD_MARKER: marker,
         ...env,
       });
-      const ms = performance.now() - before;
       assert.equal(result.status, 2, told(result));
       assert.match(result.stderr, /deletion check took too long/);
       const child = Number(fs.readFileSync(marker, "utf8"));
@@ -578,9 +592,7 @@ test("settings: a slow deletion check blocks even if it printed an answer", () =
   // Outlive the assertion below: Git Bash's timeout used to report a timeout
   // only after the native jq had finished on its own.
   fs.writeFileSync(path.join(hooks, "rm-guard.jq"), '"end", (now as $start | until(now > $start + 22; .) | empty)\n');
-  const before = performance.now();
-  const result = feed("settings", "rm *", { SHELL: "/bin/bash", HOME: up(slow) });
-  const ms = performance.now() - before;
+  const { result, ms } = timedFixture("slow", { SHELL: "/bin/bash", HOME: up(slow) });
   assert.equal(result.status, 2, told(result));
   assert.match(result.stderr, /deletion check took too long/);
   assert.match(result.stderr, /short.*busy.*run it again/);
@@ -594,7 +606,10 @@ test("settings: a slow deletion check blocks even if it printed an answer", () =
         "-NonInteractive",
         "-Command",
         `Get-CimInstance Win32_Process -Filter "Name='jq.exe'" -ErrorAction Stop |
-          Where-Object { $_.CommandLine -like "*$env:GUARD_TEST_FOLDER*" } | Select-Object -ExpandProperty ProcessId`,
+          Where-Object { $_.CommandLine -like "*$env:GUARD_TEST_FOLDER*" } | ForEach-Object {
+            [Console]::Error.WriteLine("JQTRACE survivor name=$($_.Name) pid=$($_.ProcessId) parent=$($_.ParentProcessId) cmd=$($_.CommandLine)")
+            $_.ProcessId
+          }`,
       ],
       { encoding: "utf8", timeout: 10000, env: { ...process.env, GUARD_TEST_FOLDER: path.basename(bin) } },
     );
