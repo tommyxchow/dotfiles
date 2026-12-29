@@ -17,9 +17,15 @@ checked() { exit "${GUARD_CHECKED:-0}"; }
 
 # guards.sh has already read and filtered this input. Let jq read its
 # copy directly. Only a standalone run needs its own filter.
+mode=${1:-}
 if [ -z "${GUARD_CHECKED:-}" ]; then
+  mode=
   input=$(cat) && [[ $input == *'}' ]] || exit 1
-  case "$input" in *rm*[\$\*]* | *rm*..* | *rm*sh* | *sh*rm* | *'$${'* | *'$$('*) ;; *) checked ;; esac
+  case "$input" in
+    *rm*[\$\*]* | *rm*..* | *rm*sh* | *sh*rm* | *'$${'* | *'$$('*) ;;
+    *[rR][mM]*.[eE][xX][eE]*) mode=exe ;;
+    *) checked ;;
+  esac
   exec <<<"$input" || exit 1
 fi
 
@@ -33,7 +39,7 @@ if [[ $OSTYPE == darwin* ]]; then
 else
   timer=(/usr/bin/timeout --foreground -s KILL "$limit")
 fi
-found=$("${timer[@]}" jq -r -L "$here" -f "$here/rm-guard.jq")
+found=$("${timer[@]}" jq -r -L "$here" --arg mode "$mode" -f "$here/rm-guard.jq")
 case $? in
   0) ;;
   124|137|142)

@@ -340,6 +340,47 @@ test("settings: a delete Claude Code would ask about is blocked, at the start of
   assert.match(result.stderr, /permission prompt/);
 });
 
+for (const [command, plain] of [
+  ["rm.exe *", "rm *"],
+  ["RM.EXE\t*", "rm *"],
+  ["C:/tools/rm.exe *", "rm *"],
+  [String.raw`"C:\Program Files\bin\Rm.Exe" *`, "rm *"],
+  ["'rm.exe' *", "rm *"],
+  ['"rm.exe" "$D"/*', 'rm "$D"/*'],
+  ["env /bin/rmdir.exe C:/work/../file", "rmdir C:/work/../file"],
+  ["bash -c 'RMDIR.EXE $D/'", "rmdir $D/"],
+  ["rm.exe -- --help *", "rm *"],
+  ['rm.exe "--" --help *', "rm *"],
+  ["f(){ bash x; grep -c y; RM.EXE file; }", "f(){ bash x; grep -c y; rm file; }"],
+]) {
+  test(`settings: the executable gets the same refusal as the plain command: ${command}`, () => {
+    const expected = feed("rm-guard.sh", plain);
+    assert.equal(expected.status, 2, told(expected));
+    for (const hook of ["settings", "rm-guard.sh"]) {
+      const result = feed(hook, command, { SHELL: "/bin/bash" });
+      assert.deepEqual([result.status, result.stderr], [2, expected.stderr], told(result));
+    }
+  });
+}
+
+test("settings: the executable check leaves harmless words and literal stars alone", () => {
+  for (const command of [
+    "grep -c 'rm.exe *' file",
+    'rg -c "RM.EXE *" file',
+    `echo '"C:/tools/rm.exe" *'`,
+    "cat <<'NOTE'\nrm.exe *\nNOTE",
+    "firm.exe *",
+    "rm.exe --help *",
+    'rm.exe "--help" *',
+    "RM.EXE * --version",
+    'rm.exe "*"',
+    'rm.exe "${DIR:?}"/*',
+  ]) {
+    const result = feed("settings", command, { SHELL: "/bin/bash" });
+    assert.deepEqual([result.status, result.stdout, result.stderr], [0, "", ""], `${command}: ${told(result)}`);
+  }
+});
+
 // A long heredoc with a few multibyte characters and the same fragments as
 // two shell scripts around a delete used up the hook's whole 45 seconds.
 for (const [kb, width] of [

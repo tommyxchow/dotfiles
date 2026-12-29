@@ -36,7 +36,7 @@ if [[ $input != *'}' && $input != *$'}\n' ]]; then
 fi
 
 guard() {
-  GUARD_CHECKED=77 bash "$here/$1.sh" <<<"$input"
+  GUARD_CHECKED=77 bash "$here/$1.sh" "${@:2}" <<<"$input"
   local status=$?
   case "$status" in
     77) ;;
@@ -57,6 +57,8 @@ case "${CLAUDE_CODE_SHELL:-$SHELL}" in *zsh*) bash "$here/shell-parse-guard.sh" 
 # `rm` is in many words, so its gate is a pattern, in a variable since bash 3.2
 # reads a quoted one as plain text. A new line is \n in the input.
 deletes='(^|\\n|\\t|[^A-Za-z0-9_.-])rm(dir)? [^|;&]*([$*]|[.][.])'
+exe='(^|\\n|\\t|[^A-Za-z0-9_.-])[rR][mM]([dD][iI][rR])?[.][eE][xX][eE]'
+exe_target=$exe'[^|;&]*([$*]|[.][.])'
 # Text Claude Code can't read goes to the same guard.
 unreadable='[$][$][{(]'
 # And a delete between two shell -c scripts, or in a function or a case that starts
@@ -70,12 +72,20 @@ shell='sh([^A-Za-z0-9_.-]|$)'
 flag='[^A-Za-z0-9_-]-[A-Za-z]*c'
 body='[(][)] *[{(]|function |case .* in|(for|while|until) .*[(]'
 # The words each needs come first, since a pattern takes longer to try.
-[[ ($input == *rm* && (
+if [[ ($input == *rm* && (
   (${BASH_VERSINFO[0]} -ge 5 && ($input == $between_rm || $input == $between_rmdir)) ||
   (${BASH_VERSINFO[0]} -lt 5 && $input =~ $between) ||
   $input =~ $deletes ||
   ($input =~ $shell && $input =~ $flag && $input =~ $body))) ||
-  ($input == *'$$'* && $input =~ $unreadable) ]] && guard rm-guard
+  ($input == *'$$'* && $input =~ $unreadable) ]]; then
+  guard rm-guard
+elif [[ $input == *.[eE][xX][eE]* && (
+  $input =~ $exe_target ||
+  ($input =~ $exe && $input =~ $shell && $input =~ $flag && $input =~ $body)) ]]; then
+  # Only check executable calls on this extra path. The original check
+  # also reads a grep -c pattern as a script, even when it is just text.
+  guard rm-guard exe
+fi
 case "$input" in *npm* | *npx* | *pnx* | *yarn*) guard package-guard ;; esac
 # A check's name, then a pipe, then something that acts on an exit code.
 checks='(--test|[.]test[.]sh|vitest|jest|pytest|mocha|playwright|tsc|lint|biome|prettier|check|(npm|pnpm|yarn|bun|cargo|go|flutter|dart) [^|]*(test|vet|analyze|clippy))[^|]*[|].*(&&|[|][|]|[$][{]?[?])'

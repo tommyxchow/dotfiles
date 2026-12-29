@@ -105,20 +105,34 @@ def one_chain:
   all(.[]; .cmd and (.end | IN("&&", "")))
   and (.[0].cmd | length == 2 and .[0] == "cd" and (.[1] | test("^[\"']?([A-Za-z]:/|/(?![A-Za-z]/))[^$`]*$")));
 
+# Match the program word, including a quoted Windows path. Help and version
+# requests do not delete anything. After -- they are filenames.
+def deletion_exe:
+  (.[0] // "" | test("^(?<q>['\"]?)(.*[/\\\\])?rm(dir)?\\.exe\\k<q>\\z"; "i"))
+  and ((first(.[1:][] | unquote | select(IN("--", "--help", "--version"))) // "--") == "--");
+
 # The targets it asks about in a script, and in a shell's -c script. $outer names the
 # variables set around it. It doesn't look into a heredoc a shell reads.
-def asked($outer):
-  # command_name only drops a path and .exe, so it needs a literal rm.
+def asked($outer; $executables):
+  # command_name only drops a path and .exe. Also look for mixed-case executables.
   # A -c argument, even on a non-shell, can gain one through unquote.
   # Heredoc markers are excluded below. Check each script after joining
   # lines and stripping heredocs, and only after unreadable and between.
-  select(contains("rm") or test("-[A-Za-z]*c"))
+  ($executables and test("rm(dir)?\\.exe"; "i")) as $has_exe
+  | select($has_exe or contains("rm") or test("-[A-Za-z]*c"))
   | . as $text
   | items(true) as $all
   | [range($all | length) as $i
      | ($all[$i].cmd // empty | unwrap(infinite).w) as $w
-     | if $w | command_name | IN("rm", "rmdir") then {i: $i, w: $w}
-       else $w | select(any(.[]; startswith("__HD__")) | not) | shell_script | select(. != null) | {script: .} end] as $found
+     | if $ARGS.named.mode != "exe" and ($w | command_name | IN("rm", "rmdir")) then {i: $i, w: $w}
+       else
+         (select($has_exe and ($w | deletion_exe)) | {i: $i, w: $w, exe: true}),
+         # Keep the old -c checks. Only extend them to new spellings in a
+         # real shell script, never a pattern such as grep -c 'rm.exe *'.
+         ($w | select(any(.[]; startswith("__HD__")) | not) | shell_script | select(. != null)
+          | {script: ., exe: ($executables and ($w[0] // "" | unquote | ascii_downcase | shell_name))}
+          | select($ARGS.named.mode != "exe" or .exe))
+       end] as $found
   | select($found | length > 0)
   | ($all | followed) as $known
   | ($all | places) as $places
@@ -134,7 +148,8 @@ def asked($outer):
   # One answer for each body is enough.
   | (if $both then first($found[] | select(.w) | .i as $i | select($places[$i].in | in_fn or unseen) | select($all | shell_and_c($places; $i)) | "body") else empty end),
     ($found[]
-      | if .script then .script | join_lines | strip_heredocs | asked($outer + $set)
+      | .exe as $exe
+      | if .script then .script | join_lines | strip_heredocs | asked($outer + $set; $exe)
         else
           .i as $i
           | $places[$i] as $at
@@ -142,6 +157,7 @@ def asked($outer):
           | ($at.in | in_fn) as $fn
           | ($writes or $losses.first < $i or $losses.last > $i) as $lost
           | .w[1:][] | select(startswith("-") or startswith("'") | not)
+          | select($exe and test("^\"[^\"$]*\\*[^\"$]*\"$") | not)
           | . as $target | gsub("\""; "")
           | ([capture("^\\$\\{?(?<n>[A-Za-z_][A-Za-z0-9_]*)\\}?/+(?<next>$|[*?\\[{]|\\$)(\\{?(?<then>[A-Za-z_][A-Za-z0-9_]*))?")] | first) as $var
           | select(
@@ -185,5 +201,5 @@ def between:
 | if unreadable then "$$" else
   join_lines | strip_heredocs
 | if between then "between" else
-  asked([])
+  asked([]; true)
   end end), "end"
