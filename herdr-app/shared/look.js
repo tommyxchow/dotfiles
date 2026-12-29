@@ -561,7 +561,7 @@ export function ringColor(t, color) {
   return ringed.all.get(color);
 }
 const ringed = { on: "", all: new Map() }; // The rings are drawn at each reading.
-// The nearest to `color` in its own hue that `reads`, going lighter or darker.
+// The nearest to `color` in its own hue that `reads`, going lighter or darker. A light one is strong enough with less, or it's neon at night.
 function inItsHue(color, isLighter, reads) {
   const [r, g, b] = parts(color).map((part) => part / 255),
     [most, least] = [Math.max(r, g, b), Math.min(r, g, b)],
@@ -571,7 +571,9 @@ function inItsHue(color, isLighter, reads) {
     from = (most + least) / 2,
     own = grays ? 0 : by / (1 - Math.abs(2 * from - 1)),
     at = (light) => {
-      const much = grays ? 0 : Math.max(own, own + (VIVID - own) * Math.min(1, Math.abs(light - from) / 0.15)),
+      const much = grays
+          ? 0
+          : Math.max(own, own + (VIVID - own) * Math.min(1, Math.abs(light - from) / (isLighter ? 0.4 : 0.15))),
         strong = much * Math.min(light, 1 - light),
         part = (n) => {
           const k = (n + hue / 30) % 12;

@@ -1432,6 +1432,9 @@ test("every word at the sidebar's foot reads right on the ground of any season a
             const [was, is] = [hueOf(colorOf(t, { color })), hueOf(ring)],
               turned = Math.abs(((is.hue - was.hue + 540) % 360) - 180);
             assert.ok(turned < 24 && is.much > 0.3, `${at}, the ring of ${id} has its color: ${ring}`);
+            // At night in a dark sidebar it hardly has to change, and a neon one would be the first thing you see there.
+            if (hour < 4 && isDark(t))
+              assert.ok(is.much < was.much + 0.25, `${at}, the ring of ${id} is calm: ${ring}`);
           }
         assert.ok(contrast(on.nearly_full, foot) >= 3, `${at}, a ring that's nearly full`);
         // What the pointer lights up, and presses.
