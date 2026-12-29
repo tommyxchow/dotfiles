@@ -11,8 +11,9 @@ import { ASKS, begins } from "./your-words.mjs";
 const TAKEN = /^(send-|keep-|needs-question .*-send$|(request|asked)-\d-(did|later|dropped|drop|done)$|enter$)/,
   PUTS_BACK = /^words-back-/;
 
-// A window with "w1" in the box of `place`, long enough ago to be kept. `before` that "w9" was "dropped" there, or both questions were "picked".
-async function writing(place, panel, before = null, more = {}) {
+// A window with "w1" in the box of `place`. Before that "w9" was dropped there, or both questions were picked.
+async function writing(place, panel, before = null, more = {}, putBack = false) {
+  let back;
   const it = new Window(random(7)),
     { by, kept } = await begins(it, { calm: true, home: panel === "docs", ...more }),
     its = by[panel],
@@ -33,17 +34,22 @@ async function writing(place, panel, before = null, more = {}) {
       if (part && by.ROWS.test(part.id) && (await it.press(part))) await until(own, deadline);
       await it.pass(400);
     },
-    types = async (word) => {
+    types = async (word, afterDrop = false) => {
       const deadline = performance.now() + 5000;
       await opens(deadline);
       const box = await until(async () => {
         const target = own();
         if (!target || !(await it.press(target))) return null;
         await it.pass(40);
+        if (afterDrop) {
+          back = by.about(place, its).find(({ id, on }) => on.on_click && PUTS_BACK.test(id))?.id;
+          if (!back) return null;
+        }
         return it.type(word); // Null, with nothing typed, until the keyboard is in it.
       }, deadline);
       assert.ok(box, `${place} has a box to type in`);
-      await it.pass(700);
+      // Put my note back disappears on a draw with fresh words. Type both keys while it's still on screen.
+      if (!afterDrop || !putBack) await it.pass(700);
     };
   if (before === "picked")
     for (const id of ["question-row-11", "choice-11-b", "question-row-10", "choice-10-b"]) {
@@ -55,7 +61,7 @@ async function writing(place, panel, before = null, more = {}) {
     await it.key("escape");
     await it.pass(700);
   }
-  await types("w1");
+  await types("w1", before === "dropped");
   const typed = () =>
     Words.in(
       by
@@ -64,21 +70,35 @@ async function writing(place, panel, before = null, more = {}) {
         .join(" "),
     );
   assert.ok(typed().includes("w1"));
-  return { it, by, kept, its, opens, types, typed };
+  return { it, by, kept, its, opens, typed, back, until };
 }
 // What's there to press, by its id. The box itself is where the keys go.
-const controls = ({ by, its, it }, place) => [
+const controls = ({ by, its, it, back }, place) => [
   "enter",
   "escape",
   ...new Set(
     [...by.about(place, its), ...it.all(({ id }) => id === "send-all", its)]
       .filter(({ id, on }) => on.on_click && !id.startsWith("own-"))
-      .map(({ id }) => id),
+      .map(({ id }) => id)
+      .concat(back ? [back] : []),
   ),
 ];
 
 // Tests for every place in `panel`, "side" for the Inbox or "docs" for Home, or for your requests there `asBoard`.
 export function everyPress(panel, { asBoard = false } = {}) {
+  if (panel === "side")
+    test("Escape and reopening let you put back both the earlier note and the words typed since", async (t) => {
+      const { it, opens, typed, back, until } = await writing("again 41", panel, "dropped");
+      t.after(() => it.close());
+      for (const word of ["w2", "w3", "w4"]) await it.type(word);
+      await it.key("escape");
+      await it.pass(700);
+      const deadline = performance.now() + 5000;
+      await opens(deadline);
+      assert.ok(await until(() => it.press(back), deadline), back);
+      await it.pass(700);
+      assert.deepEqual([...new Set(typed())].sort(), ["w1", "w2", "w3", "w4", "w9"]);
+    });
   for (const place of Object.keys(ASKS).filter((place) => !asBoard || place.startsWith("request")))
     if (panel === "side" || place !== "again 41")
       for (const before of [
@@ -91,12 +111,12 @@ export function everyPress(panel, { asBoard = false } = {}) {
             took = [];
           first.it.close();
           for (const id of all) {
-            const { it, by, kept, its, opens, typed } = await writing(place, panel, before, { asBoard }),
+            const { it, by, kept, opens, typed } = await writing(place, panel, before, { asBoard }, PUTS_BACK.test(id)),
               says = `${place}, ${id}`;
-            await it.type("w2"); // Not drawn yet as the press comes.
+            assert.ok(await it.type("w2"), `${says} took the key before the press`); // Not drawn yet as the press comes.
             if (id === "enter") await it.enter();
             else if (id === "escape") await it.key("escape");
-            else await it.press(id);
+            else assert.ok(await it.press(id), `${says} was there to press`);
             await it.type("w3"); // Nor is what the press did.
             await it.pass(20);
             const isIn = await it.type("w4");
