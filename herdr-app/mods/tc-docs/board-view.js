@@ -294,7 +294,7 @@ const edgeOf = ({ when, from }) => from ?? (when ? day(when) : null);
 // When takes only the room of its words, so a dot or a link has the same gap to it on every card, and it ends at the card's edge.
 const whenPx = ({ when, from }) => (when ? textPx(edgeOf({ when, from }), TEXT) : 0);
 const cornerPx = ({ link, picture = null, isNew = false, when, from }) =>
-  (link || picture ? SPOTS.foot + 6 : 0) + (isNew ? NEW + 6 : 0) + whenPx({ when, from });
+  (link || picture ? SPOTS.foot + 6 : 0) + (when || isNew ? NEW + 6 : 0) + whenPx({ when, from });
 // What you do about one is under it, with the corner beside it where nobody is on it.
 const BUTTON = 8 + ROW + 4;
 // With nobody on it and nothing said of it, that corner would be a line of its own under the title. It shares the title's last one where that leaves
@@ -388,6 +388,19 @@ function drawCard(t, card, its, { mark, each, board, view }) {
       .whitespace_nowrap()
       .text_color(t.dim)
       .child(figures(step ?? edgeOf({ when: card.when, from: its.from }), TEXT));
+  const timeAtEdge = () => {
+    if (!its.move && !step && (!card.when || (toldWhen && shows))) return [];
+    const piece = its.move ? its.move(time()) : time();
+    // Keep the dot's space outside the Do next button.
+    return [
+      !isNew && card.when
+        ? h_flex()
+            .flex_none()
+            .pl(NEW + 6)
+            .child(piece)
+        : piece,
+    ];
+  };
   const corner = () => [
     ...(link && !gone
       ? [
@@ -406,7 +419,7 @@ function drawCard(t, card, its, { mark, each, board, view }) {
         ]
       : []),
     ...(isNew ? [unreadDot(t, id)] : []),
-    ...(its.move ? [its.move(time())] : step || (card.when && !(toldWhen && shows)) ? [time()] : []),
+    ...timeAtEdge(),
   ];
   const el = v_flex()
     .w(each - 2 * PAD)

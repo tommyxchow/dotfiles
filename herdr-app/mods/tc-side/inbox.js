@@ -122,7 +122,7 @@ import {
   wordless,
 } from "./shared/answer-text.js";
 import { selectable } from "./shared/select.js";
-import { changedDot, railChange } from "./shared/changed.js";
+import { onHeading, railChange } from "./shared/changed.js";
 import { count, day, duration } from "./shared/format.js";
 import { apart, sectionLine } from "./shared/gaps.js";
 import {
@@ -2390,18 +2390,19 @@ export class Inbox {
       motionOf(t)?.forget(CARD_LIST);
       this.split.still.drew("inbox", null);
     }
+    const countFill = `${t.needs}2e`,
+      change = railChange(t, "inbox", peeks, card.open ? t.popover : names.length ? countFill : t.chrome);
     let cell;
     if (names.length) {
       cell = railCell(t, "answer-count", "", count, card.open && grown(t))
         .accessibility_label(`${TITLE}: ${firstFew(names)}`)
-        .when(!card.open, (el) => el.bg(`${t.needs}2e`));
+        .when(!card.open, (el) => el.bg(countFill));
     } else if (answers.late.length && !card.open) {
       const says = answers.late
         .map((one) => this.lateSays(called(one.group.to.name, one.group.to.address), one))
         .join(" ");
       cell = railCell(t, "answer-late", says, svg(CLOCK).size(GLYPH).text_color(t.muted));
-      if (!hasRows)
-        return cell.on_click(() => goTo(answers.late[0].group.to.address)).map(railChange(t, "inbox", peeks));
+      if (!hasRows) return cell.on_click(() => goTo(answers.late[0].group.to.address)).map(change);
     } else {
       if (!quiet && !hasRows && !card.open) return null; // Still being read.
       const label = clear ? "Inbox: nothing needs you" : (quiet?.says ?? TITLE),
@@ -2414,7 +2415,7 @@ export class Inbox {
         svg(mark).size(GLYPH).text_color(color),
         card.open && grown(t),
       ).accessibility_label(label);
-      if (!card.open && !hasRows) return cell.on_click(() => unfold()).map(railChange(t, "inbox", peeks));
+      if (!card.open && !hasRows) return cell.on_click(() => unfold()).map(change);
     }
     if (!card.open || card.peek)
       return peeks
@@ -2425,7 +2426,7 @@ export class Inbox {
           (over, up) => (rows ? this.answerCard(t, rows, cx, { over, up }) : div()),
           { motion: t.motion },
         )
-        .map(railChange(t, "inbox", peeks));
+        .map(change);
     return Popover.new("answer-card")
       .anchor("top_left")
       .open(true)
@@ -2441,7 +2442,7 @@ export class Inbox {
         }
         if (!this.cards.occupied) this.showCard(false, cx);
       })
-      .trigger(cell.map(railChange(t, "inbox", peeks)))
+      .trigger(cell.map(change))
       .content(this.answerCard(t, rows, cx));
   }
 
@@ -3257,8 +3258,7 @@ export class Inbox {
       closed = !inCard && this.folded(),
       clear = !inCard && quiet?.kind === "clear";
     const dot = quiet ? quiet.kind === "agent" : open + requests.length > 0 || answers.missed.length > 0,
-      mark = inCard ? null : changedDot(t, "inbox"),
-      room = width - SIDES_PX - (dot ? DOT_PX : 0) - (mark ? DOT_PX + 1 : 0);
+      room = width - SIDES_PX - (dot ? DOT_PX : 0);
     const fold = listed(answers)
       ? (cx, e) => {
           // Pressed twice, "Use all recommended" has gone by the second one, which lands here.
@@ -3279,7 +3279,6 @@ export class Inbox {
       count: quiet ? 0 : open + requests.length,
       color: t.foreground,
       dot,
-      mark: mark && div().flex_none().ml(1).child(mark),
       closed: fold && !inCard ? closed : null,
       icon: SECTION_ICONS.inbox,
       onClick: inCard ? null : (fold ?? (quiet?.go ? () => goTo(quiet.go) : null)),
@@ -3299,7 +3298,7 @@ export class Inbox {
           ? foldedSays(t, "answer", () => this.waitingIn(answers).map((says) => ({ says, needs: true })), {
               open: !closed,
               fold: ALL,
-              room: headRoom(width, TITLE, open + requests.length, (dot ? DOT_PX : 0) + (mark ? DOT_PX + 1 : 0)),
+              room: headRoom(width, TITLE, open + requests.length, dot ? DOT_PX : 0),
               dot: false, // It's by the count.
               gives: true, // Its buttons are there.
             })
@@ -3307,6 +3306,7 @@ export class Inbox {
     });
     if (inCard) return el;
     return el
+      .children([onHeading(t, "inbox")].filter(Boolean))
       .mx(8)
       .mt(FIRST_TOP)
       .mb(HEADING_BOTTOM)

@@ -11,10 +11,10 @@ import { wide } from "./shared/lines.js";
 import { ICON, TEXT, textStyle } from "./shared/look.js";
 import { uiFont } from "./shared/interface-font.js";
 import { markdown } from "./shared/page.js";
+import { NEW, unreadDot } from "./shared/news-dot.js";
 import { chooses } from "./shared/pretty.js";
 import { exactly, neat } from "./shared/quotes.js";
 
-const DOT = 8; // The one an unread doc has.
 export const replyId = (id, i) => `${id}-${i}`;
 
 // `all` is whether all of a long one shows, and `turns` changes that.
@@ -49,9 +49,24 @@ export function reply(t, { id, i, by, at, text, isNew, isAnswered }, width, line
             .items_center()
             .text_size(TEXT)
             .child(div().min_w(0).truncate().map(textStyle.name).text_color(t.foreground).child(signedBy(by)))
-            .child(div().flex_none().text_color(t.muted).child(whenIn(at)))
-            .when(isNew && !isAnswered, (e) =>
-              e.child(div().id(`new-reply-${name}`).size(DOT).flex_none().rounded_full().bg(t.unread)),
+            .child(
+              h_flex()
+                .flex_none()
+                .relative()
+                .items_center()
+                .h(LINE)
+                .text_color(t.muted)
+                .pr(NEW + 6)
+                .child(whenIn(at))
+                .when(isNew && !isAnswered, (e) =>
+                  e.child(
+                    unreadDot(t)
+                      .id(`new-reply-${name}`)
+                      .absolute()
+                      .right(0)
+                      .top((LINE - NEW) / 2),
+                  ),
+                ),
             ),
         )
         .child(

@@ -188,7 +188,7 @@ import { TodayPage } from "./today-page.js";
 import { TodayDays } from "./today-dates.js";
 import { Dates } from "./activity-dates.js";
 import { AWAY, partOfDay } from "./shared/today-front.js";
-import { unreadDot } from "./shared/changed.js";
+import { quietDot, unreadDot } from "./shared/news-dot.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
 import { ASKING, HOME_ANSWERS, NEEDS, TO_SEND, WORK, STALE_MS, heardOf, homeData } from "./shared/home-data.js";
 import { SETTLED } from "./shared/asked-settled.js";
@@ -5669,7 +5669,6 @@ export default class Docs extends View {
   // `asks` is for a row under Still waiting, whose dot turns into a check once it's marked done there.
   mark(t, doc, status, id = doc.key, asks = this.answers.asking(doc)) {
     // The colors mean the same down the list: red needs you, blue is unread, gray is read.
-    const dot = (color) => div().size(8).rounded(4).flex_none().bg(color);
     // It's never news, so it has no mark, and its words keep the same edge.
     if (isToday(doc) && !asks) return div().size(24).m(-8).flex_none();
     // Larger than the dot, so it's easy to hit, without moving the row.
@@ -5686,7 +5685,9 @@ export default class Docs extends View {
       .justify_center();
     // One that needs you stays red until then, so its mark isn't a button, and a click on it opens the doc.
     if (asks)
-      return spot.child(checkOver(t, `mark-${id}`, dot(t.needs), !this.answers.asking(doc), `${ICON}/check.svg`));
+      return spot.child(
+        checkOver(t, `mark-${id}`, unreadDot(t, t.needs), !this.answers.asking(doc), `${ICON}/check.svg`),
+      );
     const read = status === "read";
     return spot
       .cursor_pointer()
@@ -5697,7 +5698,7 @@ export default class Docs extends View {
           this.toggleRead(doc);
         });
       })
-      .child(dot(read ? `${t.dim}80` : t.unread));
+      .child(unreadDot(t, read ? `${t.dim}80` : t.unread));
   }
   hovering(key) {
     return (over, cx) => {
@@ -9440,12 +9441,7 @@ export default class Docs extends View {
                 .justify_center()
                 .map(tipOn(t, `fresh-${at}`, wet.has(at) ? "Changed since you read it" : "Changed, and you've seen it"))
                 // Only its ring is left once all of it has been on screen.
-                .child(
-                  div()
-                    .size(6)
-                    .rounded(3)
-                    .map((dot) => (wet.has(at) ? dot.bg(t.unread) : dot.border_1().border_color(t.dim))),
-                ),
+                .child(wet.has(at) ? unreadDot(t) : quietDot(t)),
             ),
           )
           .child(
@@ -10344,11 +10340,17 @@ export default class Docs extends View {
     const news = (this.toldNew = this.newAway(doc)), // With the way to it.
       newWords = count(news, "new reply", "new replies"),
       newWide = news ? textPx(newWords, TEXT_PX) + 8 + 28 + 2 : 0,
-      dot = () => div().size(8).flex_none().rounded_full().bg(t.unread), // As beside each of them.
       toNew = () =>
-        textButton("new-replies", newWords, t, (cx) => this.toReply(doc, cx), dot(), true, false, corner).text_color(
-          t.unread,
-        );
+        textButton(
+          "new-replies",
+          newWords,
+          t,
+          (cx) => this.toReply(doc, cx),
+          unreadDot(t),
+          true,
+          false,
+          corner,
+        ).text_color(t.unread);
     const tools = (el, ownRow = false) =>
         h_flex()
           .gap(2)

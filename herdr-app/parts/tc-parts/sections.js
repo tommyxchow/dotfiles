@@ -90,7 +90,8 @@ import {
   tickBox,
   toggleButton,
 } from "./shared/buttons.js";
-import { CHANGED, changeCard, changedDot, railChange, switchMark, unreadDot } from "./shared/changed.js";
+import { CHANGED, changeCard, changedDot, onHeading, railChange, switchMark } from "./shared/changed.js";
+import { cornerDot, quietDot, unreadDot } from "./shared/news-dot.js";
 import { LETTER, SMALL_LETTER, letterBox } from "./shared/choice-letter.js";
 import { BUBBLE, WORDS, commentBox, commentRow, removedWords } from "./shared/comments.js";
 import { answerMark, answersStory, choiceRow } from "./shared/decided-view.js";
@@ -1354,15 +1355,49 @@ const ROWS = {
       const parts = [
         { number: "1@over", key: "parts", title: "Rows stay put", more: "Press a heading and it stays in place." },
       ];
-      setShared(CHANGED, { parts });
+      setShared(CHANGED, { parts, label: parts });
       return [
-        ["After a heading", h_flex().h(28).gap(6).items_center().child(words("Docs")).child(changedDot(t, "parts"))],
+        [
+          "On a heading",
+          h_flex()
+            .h(28)
+            .px(8)
+            .gap(7)
+            .items_center()
+            .child(svg("mods/tc-docs/file-text.svg").size(14))
+            .child(words("Docs"))
+            .relative()
+            .child(onHeading(t, "parts")),
+        ],
         [
           "On the folded sidebar",
-          h_flex().size(32).items_center().justify_center().child(words("2")).map(railChange(t, "parts")),
+          h_flex().w(40).h(32).items_center().justify_center().child(words("2")).map(railChange(t, "parts")),
+        ],
+        [
+          "Without an icon",
+          h_flex()
+            .h(28)
+            .items_center()
+            .child(
+              div()
+                .relative()
+                .child(words("Agents"))
+                .child(div().absolute().top(-5).right(-19).child(changedDot(t, "label"))),
+            ),
+        ],
+        [
+          "On Today",
+          h_flex()
+            .relative()
+            .size(28)
+            .items_center()
+            .justify_center()
+            .child(svg("mods/tc-docs/today-day.svg").size(14))
+            .child(cornerDot(t, 14, 14)),
         ],
         ["Open, Activity pointed at", changeCard(t, parts, new Map(), none)],
-        ["On a row", h_flex().h(28).gap(6).items_center().child(words("Remember the filter")).child(unreadDot(t))],
+        ["On a row", h_flex().h(28).gap(6).items_center().child(unreadDot(t)).child(words("3:40pm"))],
+        ["Seen", h_flex().h(28).gap(6).items_center().child(quietDot(t)).child(words("3:40pm"))],
       ];
     }),
     part("Meters", (t) =>

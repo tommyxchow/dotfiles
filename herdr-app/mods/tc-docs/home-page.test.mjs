@@ -5441,7 +5441,7 @@ test("an unfolded request has your own words and when you said them, before what
   assert.match(row(6), /- thing 7- thing 8…Show all/, "a line that's cut is never joined to the next");
 });
 
-test("the unread dot sits inside the time cell and releases its space on read in List and Timeline", async () => {
+test("reading a request keeps the time cell the same width in List and Timeline", async () => {
   for (const mode of ["list", "timeline"]) {
     const page = await mod({
       ...shared(CLEAR, work()),
@@ -5451,9 +5451,10 @@ test("the unread dot sits inside the time cell and releases its space on read in
     const when = () => page.at("asked-1-when");
     assert.ok(find(when(), "new-asked-1"), mode);
     assert.equal(style(when(), "gap"), 6);
+    const width = style(when(), "w");
     page.click("asked-1");
     assert.equal(page.at("new-asked-1"), null);
-    assert.equal(style(when(), "w"), textPx(text(when()), 13));
+    assert.equal(style(when(), "w"), width, mode);
     assert.equal(kids(when()).length, 1);
   }
 });
@@ -5636,6 +5637,34 @@ for (const mode of ["list", "board"])
     click(3, 1);
     assert.deepEqual(pressed(), []);
   });
+
+test("new, read and Starts next cards keep the dot's room outside the button", async () => {
+  const page = await mod({
+    ...shared(CLEAR, work()),
+    asked: [want(1, "live", 1000), want(2, "live"), want(3, "next"), want(4, "next")],
+    height: 2100,
+    localStorage: { ...LOOKED, "home.asked": "board" },
+  });
+  const finish = waited(page);
+  page.click("asked-4-next");
+  finish();
+  assert.equal(text(page.at("asked-4-next")), "Starts next");
+  const width = style(page.at("asked-1"), "w"),
+    space = style(page.at("new-asked-1"), "size") + 6;
+  assert.equal(space, 14);
+  for (const n of [2, 3, 4]) {
+    const card = page.at(`asked-${n}`);
+    assert.equal(style(card, "w"), width);
+    assert.equal(find(card, `new-asked-${n}`), null);
+    const [room] = findAll(card, (el) => style(el, "pl") === space);
+    assert.ok(room, `card ${n} keeps the dot's room`);
+    if (n !== 2)
+      assert.ok(
+        kids(room).some((el) => find(el, `asked-${n}-next`)),
+        "padding is outside Do next",
+      );
+  }
+});
 
 test("Do next moves a row and card together, can be undone, and rolls back a failed save", async () => {
   const { calls, exec } = saving(() => 1),

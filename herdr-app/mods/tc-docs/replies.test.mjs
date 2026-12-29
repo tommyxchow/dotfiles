@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findAll, host, loadMod, style, text } from "../../test/fake-host.mjs";
+import { findAll, host, kids, loadMod, style, text } from "../../test/fake-host.mjs";
 import { ASKS, HQ, KEY, NAV, PLAN, kept, open, settle } from "../../test/doc-page.mjs";
 
 const { setStill } = await import("../../shared/motion.js"); // The one the page has.
@@ -30,6 +30,17 @@ async function answered(reply = "It's the main one.", from = {}) {
   if (reply) await says(reply);
   return { ...page, id, card, answer: says };
 }
+
+test("the time stays beside the reply's name and the dot has room after it", async () => {
+  const page = await answered();
+  const dot = page.at(`new-reply-${page.id}-0`);
+  const time = findAll(page.at(`reply-${page.id}-0`), (el) =>
+    kids(el).some((kid) => kid?.elementId === dot.elementId),
+  )[0];
+  assert.equal(style(dot, "right"), 0);
+  assert.equal(style(time, "pl") ?? 0, 0);
+  assert.equal(style(time, "pr"), style(dot, "size") + 6);
+});
 
 test("the message says how to reply, and what's said lands under that comment and no other", async () => {
   const page = await open();

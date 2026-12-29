@@ -187,6 +187,7 @@ function pageButton(
     fades = null,
     inRow = false,
     cell = 0, // How tall one in the column is.
+    fill = null,
     makesRoom = false,
     moves = (el) => el,
     ...look
@@ -202,6 +203,7 @@ function pageButton(
     width,
     tall,
     on: here,
+    fill,
     up,
     moves,
     down: (button, e) => button === "right" && openPlaces(page, e.position),
@@ -226,6 +228,8 @@ function pageButton(
         leading: compact && many > 0 && many <= 99,
         color,
         dot,
+        on: here,
+        fill,
         makesRoom,
         moves,
       }),

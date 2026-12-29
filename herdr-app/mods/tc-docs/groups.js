@@ -11,6 +11,7 @@ import * as fs from "fs/promises";
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { iconButton } from "./shared/buttons.js";
+import { unreadDot } from "./shared/news-dot.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, lookOf, seenOver, textStyle } from "./shared/look.js";
@@ -450,7 +451,7 @@ export class Groups {
       mark = others.some(({ comment }) => comment)
         ? svg("mods/tc-docs/message-square-fill.svg").size(12).text_color(t.foreground)
         : others.some(({ fresh }) => fresh)
-          ? div().size(8).rounded(4).bg(t.unread)
+          ? unreadDot(t)
           : null;
     const wide = Math.min(column, room.wide - most - (strip ? strip + INSET : MARK) - 2 * INSET),
       lines = Math.max(1, ...said.map((one) => (one ? Math.ceil((textPx(one, TEXT) * 1.05) / wide) : 1))),

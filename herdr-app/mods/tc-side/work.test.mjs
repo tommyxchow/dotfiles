@@ -1636,6 +1636,8 @@ test("the card on what shipped opens with what came of your requests, newest fir
   );
   const card = restOn("hq-shipped");
   assert.match(text(card), /^11 shipped today2 requests went live/);
+  const read = row("shipped-card-ask-1");
+  assert.equal(style(read, "pr") ?? style(read, "px"), style(read, "px"), "read rows keep the full width");
   assert.deepEqual(lines(card), [
     ["ask-1", "The menu stays open"],
     ["ask-2", "Your answers go at once"],

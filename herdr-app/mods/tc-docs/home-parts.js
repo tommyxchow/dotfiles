@@ -82,12 +82,15 @@ export const onHeadline = (el, headline, size = LEAD, tall = parseFloat(LEAD_TAL
 
 // A section's name, how many it has, and a way to all of them at the end, there while the pointer is on the heading.
 export function heading(t, id, name, many = null, more = null, says = null) {
+  const change = changedDot(t, `home-${id}`);
   const words = [
     div()
       .flex_none()
       .map(textStyle.section)
       .text_color(t.foreground)
       .child(name)
+      // No icon here. Sit over the gap before the count, even if the count is absent.
+      .when(Boolean(change), (e) => e.relative().child(div().absolute().top(-5).right(-19).child(change)))
       .when(Boolean(says), (el) => el.id(`${id}-label`).map(tipOn(t, `${id}-label`, says))),
     many !== null &&
       div()
@@ -131,14 +134,6 @@ export function heading(t, id, name, many = null, more = null, says = null) {
         .map((e) => (typeof many === "string" ? e.min_w(0) : e.flex_none()))
         .items_center()
         .children(words),
-    )
-    .children(
-      [changedDot(t, `home-${id}`)].filter(Boolean).map((dot) =>
-        div()
-          .flex_none()
-          .ml(more ? -2 : 6)
-          .child(dot),
-      ),
     )
     .when(Boolean(more), (e) =>
       e.child(div().flex_1()).child(

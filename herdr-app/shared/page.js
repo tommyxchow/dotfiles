@@ -9,6 +9,7 @@ import { checking, settings, theme, window as app } from "herdr";
 import { listOf, columnsOf, headless, literal, cells, codeOf, plain, wordsOf, FILLER } from "./markdown.js";
 import { shortButton, textButton, toggleButton } from "./buttons.js";
 import { forTheme } from "./doc-images.js";
+import { unreadDot } from "./news-dot.js";
 import { CodeColors, drawColors, wrapped } from "./code-colors.js";
 import { codeBeside, codeFont, codeWords, codeWordsPx } from "./code-font.js";
 import { drawnPx, folderIn, forFont, textPx } from "./lines.js";
@@ -411,7 +412,6 @@ export const markedWords = (id, text, found, onSelect = null, drawn = undefined)
 // over the middle of its letters, so it goes down to between that of the capitals and that of the rest.
 export const BUTTON = 24;
 const AFTER_WORDS = 4,
-  DOT = 8,
   DOT_HIT = 24;
 export const BESIDE_WORDS = BUTTON + AFTER_WORDS; // What the button takes of its title's width.
 // Where Herdr breaks a line, by the Unicode rules it follows: after a space, after these marks inside a word, and
@@ -967,7 +967,7 @@ const newDot = (t, id, says, top, big) =>
     .justify_center()
     .accessibility_label(says)
     .map(tipOn(t, `new-in-${id}`, says))
-    .child(div().size(DOT).flex_none().rounded_full().bg(t.unread));
+    .child(unreadDot(t));
 
 // One piece of a page. `across` is the text's `column`, how far a wide picture or table may
 // go past it, `reach` to the left and `past` to the right, and the pane's `height`, which a picture has to

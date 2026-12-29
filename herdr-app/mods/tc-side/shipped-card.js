@@ -207,7 +207,7 @@ export class WhatShipped {
       if (shown.has(one.row)) continue;
       const small = Boolean(yours.length),
         thumb = small && resultPicture(one, true),
-        available = room - NEW - GAP - (thumb ? THUMB + GAP : 0),
+        available = room - (thumb ? THUMB + GAP : 0),
         fits = (words) =>
           words &&
           !wordLines(words, small ? TEXT : typeSize.summary, available, small ? 2 : 3)
@@ -225,12 +225,7 @@ export class WhatShipped {
     // With no usable request or report, name today's changes in the same order as Activity.
     if (!yours.length) {
       for (const row of day.rows.slice(0, MOST)) {
-        const words = wordLines(
-          row.words,
-          yours.length ? TEXT : typeSize.summary,
-          room - NEW - GAP,
-          yours.length ? 2 : 3,
-        );
+        const words = wordLines(row.words, yours.length ? TEXT : typeSize.summary, room, yours.length ? 2 : 3);
         yours.push({ ...lineOf(row), words: words.join(" ") });
         shown.add(row);
       }
@@ -363,8 +358,7 @@ export function shippedCard(
       yours.map(({ entry }) => projectIn(entry)),
     ),
     { corner } = lookOf(t),
-    isNew = ({ at }) => since !== null && at > since,
-    dotPx = yours.some(isNew) ? NEW + GAP : 0;
+    isNew = ({ at }) => since !== null && at > since;
   const pressed = (id, does, label) => {
     const press = (cx) => {
       cx.stop_propagation();
@@ -396,7 +390,7 @@ export function shippedCard(
     const id = `shipped-card-${one.id}`,
       size = i ? TEXT : typeSize.summary,
       small = one.thumb && thumb?.(one.thumb),
-      available = room - dotPx - (small ? THUMB + GAP : 0),
+      available = room - (small ? THUMB + GAP : 0),
       repo = inRepo(one.entry, true, usual),
       place =
         repo &&
@@ -408,42 +402,48 @@ export function shippedCard(
           : "",
       hidden = (place ? "" : repo) || leftOut(projectIn(one.entry), true, usual),
       lines = wordLines(one.words, size, Math.max(1, available - placePx(place)), Infinity);
-    return pressed(id, () => goesTo(one), one.words)
-      .items_start()
-      .map(tipOn(t, id, hidden))
-      .child(
-        v_flex()
-          .flex_1()
-          .min_w(0)
-          .when(!i, (el) => el.text_size(size).map(textStyle.emphasis))
-          // wordLines already chose the breaks to fit the card beside the thumbnail.
-          .children(lines.map((line) => words(line).whitespace_nowrap())),
-      )
-      .when(Boolean(place), (el) => el.child(div().flex_none().line_height(`${LINE}px`).text_color(t.dim).child(place)))
-      .when(Boolean(small), (el) => {
-        const scale = Math.min(THUMB / small.size.width, THUMB_HIGH / small.size.height);
-        return el.child(
-          h_flex()
-            .w(THUMB)
-            .flex_none()
-            .justify_end()
-            .child(
-              image(small.path)
-                .w(Math.max(1, Math.round(small.size.width * scale)))
-                .h(Math.max(1, Math.round(small.size.height * scale)))
-                .rounded(corner),
-            ),
-        );
-      })
-      .when(isNew(one), (el) =>
-        el.child(
-          h_flex()
-            .h(LINE)
-            .flex_none()
-            .items_center()
-            .child(unreadDot(t).id(`new-${id}`)),
-        ),
-      );
+    return (
+      pressed(id, () => goesTo(one), one.words)
+        .items_start()
+        .map(tipOn(t, id, hidden))
+        .child(
+          v_flex()
+            .flex_1()
+            .min_w(0)
+            .when(!i, (el) => el.text_size(size).map(textStyle.emphasis))
+            // wordLines already chose the breaks to fit the card beside the thumbnail.
+            .children(lines.map((line) => words(line).whitespace_nowrap())),
+        )
+        .when(Boolean(place), (el) =>
+          el.child(div().flex_none().line_height(`${LINE}px`).text_color(t.dim).child(place)),
+        )
+        .when(Boolean(small), (el) => {
+          const scale = Math.min(THUMB / small.size.width, THUMB_HIGH / small.size.height);
+          return el.child(
+            h_flex()
+              .w(THUMB)
+              .flex_none()
+              .justify_end()
+              .child(
+                image(small.path)
+                  .w(Math.max(1, Math.round(small.size.width * scale)))
+                  .h(Math.max(1, Math.round(small.size.height * scale)))
+                  .rounded(corner),
+              ),
+          );
+        })
+        // Center the mark in the card's existing margin, clear of both words and pictures.
+        .relative()
+        .when(isNew(one), (el) =>
+          el.child(
+            unreadDot(t)
+              .id(`new-${id}`)
+              .absolute()
+              .right(REACH - Math.floor((CARD_SIDE + NEW) / 2))
+              .top(PAD + (LINE - NEW) / 2),
+          ),
+        )
+    );
   };
   const more = (id, does, text, label = "") =>
     pressed(id, () => does, label || text)

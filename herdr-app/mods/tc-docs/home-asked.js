@@ -50,6 +50,7 @@ import {
   timesOf,
 } from "./asked-one.js";
 import { NEW, pressable, reaching, section, unreadDot } from "./home-parts.js";
+import { cornerDot } from "./shared/news-dot.js";
 import { landedOf } from "./asked-landed.js";
 import { TIMELINE, askedHeading, earlierRequests } from "./home-board.js";
 import { datesPx } from "./activity-dates.js";
@@ -543,7 +544,8 @@ function drawn(whole, view, cx, rows = null) {
       fits = has && !isOpen && words >= WHOM_AT,
       hasPx = fits ? Math.min(WHOM_MOST, namedPx(has, who)) : 0,
       when = isTimed ? clock(ask.asked) : edgeOf(ask, place, isNews),
-      last = textPx(ask.startsNext ? "Starts next" : when, TEXT) + (now.isNew ? NEW + 6 : 0),
+      // The dot lives in the space before the time. Reading it mustn't rewrap the title.
+      last = textPx(ask.startsNext ? "Starts next" : when, TEXT) + NEW + 6,
       atEdge = last + 10 + (hasPx ? hasPx + 8 : 0),
       // A small one that's shut says what came of it after its title, where that has a line to itself.
       came =
@@ -951,7 +953,11 @@ function drawn(whole, view, cx, rows = null) {
                 h_flex()
                   .w(WORDS)
                   .flex_none()
-                  .child(standIn(t, state, Boolean(view.rings?.has(by))).when(Boolean(seen), (e) => e.opacity(0.4))),
+                  .child(standIn(t, state, Boolean(view.rings?.has(by))).when(Boolean(seen), (e) => e.opacity(0.4)))
+                  // Open, its rows say it. The new requests group already has a blue dot.
+                  .when(news && !isOpen && id !== NEWS, (e) =>
+                    e.relative().child(cornerDot(t, MARK / 2, LINE / 2).id(`new-${by}`)),
+                  ),
               )
               .child(
                 h_flex()
@@ -979,7 +985,6 @@ function drawn(whole, view, cx, rows = null) {
                   .gap(8)
                   .items_center()
                   .text_color(t.dim)
-                  .children(news && !isOpen && id !== NEWS ? [unreadDot(t, by)] : []) // Open, its rows say it, and one is the new ones' own mark.
                   .children(side ? [besides(side)] : [])
                   .children(id === NEWS ? atEnd(seen, markAll, back) : []),
               ),

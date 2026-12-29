@@ -7852,6 +7852,12 @@ async function inboxChange(width) {
   };
   return { ...page, at: (id) => find(page.draw(), id) };
 }
+test("the folded Inbox change sits in the cell's corner with the count's fill", async () => {
+  const { at } = await inboxChange(48);
+  const ring = kids(at("changed-inbox-rail"))[0];
+  assert.equal(style(ring, "bg"), style(at("answer-count"), "bg"));
+  assert.ok(style(at("changed-inbox-rail"), "w") <= 12, "the count keeps the middle of the cell");
+});
 for (const pinned of [false, true])
   test(`the Inbox rail dot stays usable after resting on the ${pinned ? "pinned" : "pointed-at"} list`, async () => {
     const { side, cx, at } = await inboxChange(48);
@@ -7875,7 +7881,7 @@ for (const pinned of [false, true])
   });
 
 test("the Spaces rail dot keeps its card across draws and dismisses it", async () => {
-  const { cx, draw } = await sidebar(
+  const { side, cx, draw } = await sidebar(
     48,
     {
       spaces: [
@@ -7888,6 +7894,17 @@ test("the Spaces rail dot keeps its card across draws and dismisses it", async (
   host.state.shared["tc.changed"] = { spaces: [{ key: "s", number: 2, title: "Space names" }] };
   const at = (id) => find(draw(), id);
   assert.ok(at("changed-spaces-rail"));
+  for (const inbox of [0, 33]) {
+    side.split.inbox = inbox;
+    const sheet = at("sheet-spaces-part"),
+      corner = kids(sheet).find((el) => find(el, "changed-spaces-rail")),
+      hit = find(corner, "changed-spaces-rail");
+    assert.ok(
+      style(corner, inbox ? "top" : "bottom") + (style(hit, "h") ?? style(hit, "size")) <=
+        style(sheet, inbox ? "pt" : "pb"),
+      "the whole target stays in the gap, whichever tile is scrolled there",
+    );
+  }
   at("changed-spaces-rail-popover").handlers.on_open_change(true, cx);
   assert.match(text(at("changed-card")), /Space names/);
   assert.ok(at("changed-card"));

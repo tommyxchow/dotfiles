@@ -8,7 +8,8 @@ import { h_flex } from "gpui-base";
 import { checking, run, settings, theme, window as app } from "herdr";
 import { panes, spaces } from "./one-read.js";
 import { iconButton, shortButton, toggleButton } from "./buttons.js";
-import { changeKey, changedDot, NEW, unreadDot } from "./changed.js";
+import { changeKey, onHeading } from "./changed.js";
+import { cornerDot } from "./news-dot.js";
 import { PLACES, amongMany, closeHalf, onHalf, placeOf, usual, whyNot } from "./docs-open.js";
 import { TODAY } from "./docs-page.js";
 import { fieldDoor } from "./field.js";
@@ -72,7 +73,6 @@ const PLAIN = 10 + 10,
 const ARROWED = 480,
   PILE = 372,
   PAST = 12,
-  DOT_GAP = 4, // Before the blue dot, on top of the row's own: 6px from the page button's fill, as from a heading's words, and twice that after it, so it's that button's.
   DOT = 14;
 const countPx = (many) => 20 + DOT + figuresPx(many, TEXT);
 const nextPx = (width) => (width < ARROWED ? ROW : 20 + 6 + ICON + textPx("Next", TEXT));
@@ -247,10 +247,6 @@ export class PageBar {
       !tabs || width < TIGHT || open.length < 2
         ? 0
         : 3 * TOOL - 2 + (pile ? pilePx(pile.rows.length, nextStays(bar), width, half) : 0);
-    // Keep the tabs under a resting pointer only until it leaves this row or the page changes.
-    const dot = changedDot(t, PAGE_PARTS[page.id] ?? page.id, { copy: this.copyChange });
-    if (dot) this.marked = page.id;
-    else if (!this.overBar || this.marked !== page.id) this.marked = null;
     const start = [
         tool("back", glyph("arrow-left"), toList ? "Back to all docs" : "Back", "back", { off: !back }),
         // There with nowhere to go too, dimmed as Back is, so the row never shifts under the pointer.
@@ -263,13 +259,6 @@ export class PageBar {
             ? width < HOMES + Math.min(PROJECT, textPx(only() ?? ALL, TEXT))
             : (Boolean(doc) || hasTabs) && width < ROOMY,
           bar,
-        ),
-        ...[this.marked && (dot ?? div().w(NEW))].filter(Boolean).map((dot) =>
-          div()
-            .flex_none()
-            .ml(DOT_GAP)
-            .mr(DOT_GAP + 6)
-            .child(dot),
         ),
         ...(today ? [this.todayTab(t, today)] : []),
         ...(hasProjects && !hasTabs ? [this.project(t)] : []),
@@ -314,10 +303,6 @@ export class PageBar {
     return (
       h_flex()
         .id("page-bar")
-        .on_hover((over, cx) => {
-          this.overBar = over;
-          if (!over && this.marked && !dot) cx.notify();
-        })
         .relative()
         .map(tipRoom(t, "page-bar", END, END))
         .size_full()
@@ -579,10 +564,13 @@ export class PageBar {
       });
     }
     // The same button on every page, a doc's too, so it never moves, and the pages are the first rows on each. What differs is what's under them.
-    return this.pages.render(t, face(h_flex()).id("page-name").text_color(t.foreground), [...rows, ...back], {
+    const menu = this.pages.render(t, face(h_flex()).id("page-name").text_color(t.foreground), [...rows, ...back], {
       width: closed.length ? Math.min(CLOSED_WIDE, this.width - 16) : PAGES_WIDE,
       tip: closed.length ? "Other pages, and docs you closed" : "Go to another page",
     });
+    // Only a marked page needs sibling triggers. Pressing the corner can't also open the menu.
+    const dot = onHeading(t, PAGE_PARTS[page.id] ?? page.id, this.copyChange);
+    return dot ? div().relative().flex_none().child(menu).child(dot) : menu;
   }
 
   // Outside the strip, so even scrolling and dragging a pinned tab leave it first. Alternate the two sides
@@ -599,7 +587,7 @@ export class PageBar {
       was = this.lastPhase ? `${OWN}/today-${this.lastPhase}.svg` : now,
       icon = swap(t, "today-icon", this.otherSide, this.otherSide ? was : now, this.otherSide ? now : was);
     return toggleButton(id, icon, on, "Today", t, () => this.press(`open=${TODAY}`)).when(news, (e) =>
-      e.child(unreadDot(t).id("today-news").absolute().top(1).right(1)),
+      e.child(cornerDot(t, ROW / 2, ROW / 2, { ground: on ? t.selected : t.background }).id("today-news")),
     );
   }
 

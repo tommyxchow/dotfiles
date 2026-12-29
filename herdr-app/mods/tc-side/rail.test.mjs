@@ -52,6 +52,20 @@ const icon = (node) => findAll(node, (n) => n.kind === "svg")[0],
   pushes = { id: "pushes", name: "Failed", rows: [work("c", "failed"), work("d", "failed")] },
   folder = { id: "folder", name: "Unpushed", rows: [work("e", "push")] };
 
+test("the folded Agents change clears both digits of the working count", async () => {
+  const { side } = await strip([]);
+  host.state.shared["tc.changed"] = { agents: [{ key: "a", title: "Groups" }] };
+  const rail = side.rail.render(theme(), { counts: { working: 28 } });
+  const dot = find(rail, "changed-agents-rail");
+  const corner = findAll(rail, (e) => kids(e).some((kid) => kid?.elementId === "changed-agents-rail-popover"))[0];
+  const ring = kids(dot)[0];
+  assert.ok(
+    style(corner, "top") + style(ring, "top") + style(ring, "size") <=
+      (style(find(rail, "count-working"), "h") - 14) / 2,
+    "the ring ends above the digits",
+  );
+});
+
 test("every sidebar section and work state has a folded form or a reason to leave it out", async () => {
   const { GROUPS, WORK_STATES } = await loadMod("../shared/work-states.js");
   const cells = ["cloud", "reviews", "prs", "pushes", "folder", "activity"],

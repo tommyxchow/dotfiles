@@ -9,22 +9,21 @@ import { changesIn, timeUsed, opened } from "./changed-parts.js";
 import { counting } from "./counted.js";
 import { keepLater, toldKept } from "./tell.js";
 import { openActivity } from "./docs-open.js";
-import { CardParts, CARD_ENDS, CARD_SIDE, CARD_ROOM, WIDTH, STEP } from "./hover-card.js";
+import { CardParts, HoverCards, CARD_ENDS, CARD_SIDE, CARD_ROOM, WIDTH, STEP } from "./hover-card.js";
 import { fileOf, linkTo, LINK_PAD } from "./activity-view.js";
 import { imageCopier } from "./doc-images.js";
 import { savedIn, drawnFrom } from "./spot.js";
 import { fitted, drawn, opens } from "./saved-picture.js";
-import { LINE_TALL, TEXT, RAIL_W, lookOf, raised, textStyle } from "./look.js";
+import { ICON, LINE_TALL, RAIL_W, ROW, TEXT, lookOf, raised, textStyle } from "./look.js";
+import { cornerDot, ringedDot } from "./news-dot.js";
+import { BETWEEN, GROUP } from "./folded.js";
 import { railWidth } from "./sidebar.js";
-import { tipOn } from "./tip.js";
 
 export const CHANGED = "tc.changed",
   SEEN = "tc.changed.seen";
-const HIT = 24,
-  RAIL_HIT = 12;
-// The dot on what's new, wherever one is.
-export const NEW = 8;
-export const unreadDot = (t) => div().size(NEW).flex_none().rounded_full().bg(t.unread);
+export { NEW, unreadDot } from "./news-dot.js";
+const HIT = 20,
+  PAST_CENTER = 1;
 
 const seen = () => shared(SEEN) ?? [];
 // The sidebar checks once a second. Only the front window charges time, and a missed stretch
@@ -70,7 +69,9 @@ export const changeKey = (part) => {
   const one = changeOn(part);
   return one ? `${one.quiet}:${one.rows.map((row) => row.key).join()}` : "";
 };
+const inSidebar = (part) => ["inbox", "spaces", "agents"].includes(part);
 const cards = new WeakMap(),
+  previews = new WeakMap(),
   hovered = new WeakMap(),
   closing = new WeakMap(),
   // Each mod clears its own folder on first use. The pane header supplies its own copier too.
@@ -78,6 +79,8 @@ const cards = new WeakMap(),
   docsImages = imageCopier("docs-changed-images");
 
 export function forgetChange(motion) {
+  previews.get(motion)?.reset();
+  if (hovered.get(motion)?.left) hovered.delete(motion);
   const card = cards.get(motion);
   if (card) {
     card.scroll.release();
@@ -94,8 +97,13 @@ function shownChange(owner, id, part) {
   const card = cards.get(owner);
   const over = hovered.get(owner);
   // Herdr omits the leave event when a keyboard command replaces the page.
-  if (over && over.drawn < owner.draws - 1) hovered.delete(owner);
-  else if (over?.id === id) over.drawn = owner.draws;
+  if (over && over.drawn < owner.draws - 1) {
+    hovered.delete(owner);
+    previews.get(owner)?.reset();
+  } else if (over?.id === id) {
+    if (over.left && !previews.get(owner)?.shows(id)) hovered.delete(owner);
+    else over.drawn = owner.draws;
+  }
   if (card?.id === id) return card;
   if (hovered.get(owner)?.id === id) return over;
   const live = changeOn(part),
@@ -198,17 +206,44 @@ export function changeCard(t, rows, pictures, close, scroll = null) {
     .map((el) => withBar(t, "changed-card", el, div().relative().w(WIDTH), { scroll }));
 }
 
+// Both the page menu and the sidebar headings start their icon eight pixels in.
+// Only the corner fits between the icon's centre and the chevron on a narrow page.
+export function onHeading(t, part, copy = undefined) {
+  const dot = changedDot(t, part, { copy, heading: true });
+  if (!dot) return null;
+  return div()
+    .absolute()
+    .top(0)
+    .left(8 + ICON / 2 + PAST_CENTER)
+    .child(dot);
+}
+
+const COUNT_HIT = 12;
 export const railChange =
-  (t, part, list = null) =>
+  (t, part, list = null, ground = t.chrome, above = true) =>
   (cell) => {
-    const dot = changedDot(t, part, { rail: true, list });
-    return dot ? cell.relative().child(div().absolute().top(0).right(0).child(dot)) : cell;
+    const dot = changedDot(t, part, { rail: true, list, ground });
+    if (!dot) return cell;
+    // Spaces belongs to the whole list. When there's no Inbox there is only a gap below it.
+    const corner = div().absolute();
+    if (part === "spaces") {
+      corner.left_1_2().ml(-HIT / 2);
+      if (above) corner.top(0);
+      else corner.bottom(0);
+    } else corner.right(0).top(part === "agents" ? -2 : 0);
+    return cell.relative().child(corner.child(dot));
   };
 
 export function changedDot(
   t,
   part,
-  { rail = false, list = null, copy = ["inbox", "spaces", "agents"].includes(part) ? sideImages : docsImages } = {},
+  {
+    rail = false,
+    heading = false,
+    list = null,
+    ground = inSidebar(part) ? t.chrome : t.background,
+    copy = inSidebar(part) ? sideImages : docsImages,
+  } = {},
 ) {
   const id = `changed-${part}${rail ? "-rail" : ""}`,
     owner = t.motion ?? t,
@@ -217,13 +252,16 @@ export function changedDot(
     one = shownChange(owner, id, part);
   if (!one) return null;
   const { rows, quiet } = one,
-    title = rows[0].title,
-    under = rows.length === 1 ? "Press to see it" : `and ${rows.length - 1} more, press to see them`;
-  const look = quiet
-    ? div().size(NEW).flex_none().rounded_full().border_1().border_color(t.dim).opacity(0.75)
-    : unreadDot(t);
+    title = rows[0].title;
+  const spaces = rail && part === "spaces",
+    width = heading ? ICON / 2 + 4 - PAST_CENTER : rail && !spaces ? COUNT_HIT : HIT,
+    height = spaces ? GROUP - BETWEEN : rail ? COUNT_HIT : HIT;
+  const look = rail
+    ? ringedDot(t, width / 2, height / 2, { quiet, ground })
+    : cornerDot(t, heading ? -PAST_CENTER : -2, ROW / 2, { quiet, ground });
   const toggle = (open, cx) => {
     if (open) {
+      previews.get(owner)?.hide(cx);
       if (rail) {
         list?.reset();
         t.motion?.away?.();
@@ -243,24 +281,73 @@ export function changedDot(
     }
     cx.notify();
   };
-  const trigger = h_flex()
+  // A rest shows the notes without taking focus or marking anything read. A press pins
+  // the same card, loads its pictures and gives Escape and outside clicks to the popover.
+  const fromCenter = spaces ? width / 2 : width - RAIL_W / 2;
+  const beside = rail ? railWidth() / 2 + fromCenter + (part === "inbox" ? 0 : STEP) : 0;
+  const peek = previews.get(owner);
+  const trigger = div()
     .id(id)
-    .size(rail ? RAIL_HIT : HIT)
-    .when(!rail, (e) => e.mx((NEW - HIT) / 2))
+    .relative()
+    .w(width)
+    .h(height)
     .flex_none()
-    .items_center()
-    .justify_center()
     .cursor_pointer()
     .accessibility_label(`Changed: ${title}`)
+    .on_mouse_move(({ bounds }, cx) => {
+      // The button under the corner has its own tooltip.
+      cx.stop_propagation();
+      const preview = previews.get(owner);
+      if (preview && bounds) preview.near = { id, box: bounds };
+    })
     .on_hover((over, cx) => {
-      if (over) hovered.set(owner, { id, rows, quiet, drawn: owner.draws });
-      else if (hovered.get(owner)?.id === id) {
-        hovered.delete(owner);
+      if (over) {
+        hovered.set(owner, { id, rows, quiet, drawn: owner.draws });
+        // HoverCards owns a scroll handle, which Herdr can only create in an event or init.
+        if (!cards.has(owner) && cx.timer) {
+          if (!previews.has(owner)) {
+            const preview = new HoverCards();
+            preview.quiet = true;
+            preview.redraw = (cx) => {
+              if (preview.warm) t.motion?.tips?.away();
+              cx.notify();
+            };
+            previews.set(owner, preview);
+          }
+          const preview = previews.get(owner);
+          if (list) preview.nextTo(list.beside);
+          preview.enter(id, "row", cx);
+        }
+      } else if (hovered.get(owner)?.id === id) {
+        const peek = previews.get(owner);
+        peek?.leave(id, "row", cx);
+        // Crossing onto the preview leaves the trigger. Keep the snapshot until the card closes.
+        if (peek?.shows(id)) hovered.get(owner).left = true;
+        else hovered.delete(owner);
         cx.notify();
       }
     })
-    .when(!up, tipOn(t, id, { title, under }))
-    .child(look);
+    .child(look)
+    .when(!current && peek?.shows(id), (el) =>
+      el.children(
+        peek
+          .surface(id, div().size_full(), "top_left", (over) =>
+            changeCard(
+              t,
+              rows,
+              new Map(),
+              (cx) => {
+                // The preview has no pictures, so only Open in Activity calls this.
+                markRead(rows);
+                hovered.delete(owner);
+                peek.hide(cx);
+              },
+              peek.scroll,
+            ).on_hover(over),
+          )
+          .map((one) => (rail ? one.absolute().top(height).left(beside).size(0) : one.absolute().inset_0())),
+      ),
+    );
   return Popover.new(`${id}-popover`)
     .open(up)
     .on_open_change(toggle)
@@ -276,11 +363,7 @@ export function changedDot(
             toggle(false, cx);
           },
           current.scroll,
-        ).when(rail, (card) => {
-          // Inbox joins its cell. The other lists start a gap beyond the rail.
-          const inset = part === "agents" ? (railWidth() - RAIL_W) / 2 : 0;
-          return card.ml(RAIL_HIT + inset + (part === "inbox" ? 0 : STEP));
-        }),
+        ).when(rail, (card) => card.ml(beside)),
       ),
     );
 }

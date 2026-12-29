@@ -3,10 +3,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { tempFolder } from "../test/temp-folder.mjs";
-import { find, host, loadMod, theme, text, saidNow, style, kids } from "../test/fake-host.mjs";
+import { find, findAll, host, loadMod, theme, text, saidNow, style, kids } from "../test/fake-host.mjs";
 import { PARTS, changesIn, timeUsed } from "./changed-parts.js";
 
 const { CHANGED, SEEN, changedDot, changesNow } = await loadMod("../shared/changed.js");
+const hollow = (dot, t) => findAll(dot, (el) => style(el, "border_color") === t.dim).length === 1;
 const NOW = 1_800_000_000_000,
   HOUR = 3_600_000;
 const ask = (number, on, more = {}) => ({
@@ -107,6 +108,92 @@ test("with no picture it opens what its session shipped nearest to then, and Act
   );
 });
 
+function previewOfDocs(asks = [ask(1, "docs")]) {
+  host.reset({ shared: { [CHANGED]: changesIn(asks, [], [], NOW) } });
+  const t = Object.assign(Object.create(theme()), { motion: { draws: 0 } }),
+    draw = () => changedDot(t, "docs"),
+    timers = [];
+  let draws = 0;
+  const cx = {
+    notify() {
+      draws++;
+    },
+    stop_propagation() {},
+    timer: { after: (ms, fn) => timers.push({ ms, fn }) },
+  };
+  const hover = (over) => find(draw(), "changed-docs").handlers.on_hover(over, cx);
+  const run = (until = Infinity) => {
+    for (const timer of timers.splice(0).sort((a, b) => a.ms - b.ms)) {
+      if (timer.ms <= until) timer.fn(cx);
+      else timers.push(timer);
+    }
+  };
+  return { t, draw, cx, hover, run, draws: () => draws };
+}
+
+test("crossing a dot in 50ms only redraws once", () => {
+  const { hover, run, draws } = previewOfDocs();
+  hover(true);
+  run(50);
+  hover(false);
+  run();
+  assert.equal(draws(), 1);
+});
+
+test("Open in Activity from the resting card marks the change read only on press", () => {
+  const { draw, cx, hover, run } = previewOfDocs();
+  hover(true);
+  run();
+  const link = find(draw(), "changed-activity-1");
+  assert.equal(host.state.shared[SEEN], undefined);
+  hover(false);
+  link.handlers.on_click({}, cx);
+  assert.equal(host.state.shared[SEEN]?.length, 1);
+  assert.ok(hollow(draw(), theme()));
+  assert.ok(!find(draw(), "changed-card"));
+});
+
+test("the resting card keeps its own rows on expiry and cannot reopen on a later change", () => {
+  const { t, draw, cx, hover, run } = previewOfDocs();
+  hover(true);
+  run();
+  const card = findAll(draw(), (e) => e.handlers?.on_hover && find(e, "changed-card")).at(-1);
+  hover(false);
+  card.handlers.on_hover(true, cx);
+  host.state.shared[CHANGED] = {};
+  assert.match(text(find(draw(), "changed-card")), /Ask 1/);
+  host.state.shared[CHANGED] = changesIn([ask(2, "docs")], [], [], NOW);
+  assert.match(text(find(draw(), "changed-card")), /Ask 1/);
+  t.motion.draws += 2; // A keyboard switch removed the entire row, without a leave event.
+  assert.ok(!find(draw(), "changed-card"));
+  assert.equal(style(find(draw(), "changed-docs"), "accessibility_label"), "Changed: Ask 2");
+});
+
+test("resting on the corner shows the note without marking it read, then a press keeps only one card", () => {
+  const asks = [ask(1, "docs", { more: "Your filter stays selected." }), ask(2, "docs")];
+  const { draw, cx, hover, run: rest } = previewOfDocs(asks);
+  assert.equal(style(find(draw(), "changed-docs"), "h"), 20);
+  hover(true);
+  hover(false);
+  rest();
+  assert.equal(find(draw(), "changed-card"), null);
+  hover(true);
+  rest();
+  assert.match(text(find(draw(), "changed-card")), /Your filter stays selected.*Ask 2/);
+  const scroll = style(find(draw(), "changed-card"), "track_scroll");
+  assert.ok(scroll);
+  assert.equal(style(find(draw(), "changed-card"), "track_scroll"), scroll);
+  assert.equal(host.state.shared[SEEN], undefined);
+  draw().handlers.on_open_change(true, cx);
+  rest();
+  assert.equal(findAll(draw(), (el) => el.elementId === "changed-card").length, 1);
+  assert.notEqual(style(find(draw(), "changed-card"), "track_scroll"), scroll);
+  assert.equal(host.state.shared[SEEN].length, 2);
+  draw().handlers.on_open_change(false, cx);
+  assert.equal(find(draw(), "changed-card"), null);
+  hover(false);
+});
+
 test("press, close and reopen the dot without leaving the heading", (test) => {
   const five = +new Date(2026, 11, 28, 5);
   test.mock.timers.enable({ apis: ["Date"], now: five - 1 });
@@ -116,14 +203,14 @@ test("press, close and reopen the dot without leaving the heading", (test) => {
     cx = { notify() {}, stop_propagation() {} };
   const draw = () => changedDot(t, "inbox");
   assert.equal(changedDot(t, "docs"), null);
-  assert.equal(find(draw(), "changed-inbox").tip, "Send\nPress to see it");
+  assert.equal(style(find(draw(), "changed-inbox"), "accessibility_label"), "Changed: Send");
   assert.equal(host.state.shared[SEEN], undefined);
   const toggle = (open) => draw().handlers.on_open_change(open, cx);
   toggle(true);
   assert.match(text(draw()), /Undo stays/);
   toggle(false);
   assert.doesNotMatch(text(draw()), /Undo stays/);
-  assert.equal(style(kids(find(draw(), "changed-inbox"))[0], "border_color"), t.dim, "a dim hollow dot remains");
+  assert.ok(hollow(find(draw(), "changed-inbox"), t), "a dim hollow dot remains");
   assert.equal(host.state.shared[SEEN][0].until, five - 1 + 120_000);
   host.state.shared[CHANGED] = changesIn(
     asks,
@@ -175,8 +262,8 @@ test("a card stays open, then both windows and a restart get two minutes from cl
   const t = theme(),
     draw = () => changedDot(t, "inbox"),
     cx = { notify() {} };
-  assert.equal(find(draw(), "changed-inbox").tip, "Ask 1\nand 2 more, press to see them");
   draw().handlers.on_open_change(true, cx);
+  assert.match(text(find(draw(), "changed-card")), /Ask 1.*Ask 2.*Ask 3/);
   const other = await import("./changed.js?second");
   assert.ok(other.changeOn("inbox").quiet);
   log.asks.push(ask(4, "inbox", { went: NOW }));
@@ -364,7 +451,7 @@ test("closing under the pointer keeps the hollow dot until the pointer leaves", 
   test.mock.timers.tick(120_000);
   refresh();
   assert.ok(dot());
-  assert.equal(style(kids(dot())[0], "border_color"), t.dim);
+  assert.ok(hollow(dot(), t));
   hover(false);
 });
 
@@ -376,7 +463,7 @@ test("a long read leaves a hollow dot immediately on close, before the next refr
   refresh();
   toggle(false);
   assert.ok(dot());
-  assert.equal(style(kids(dot())[0], "border_color"), t.dim);
+  assert.ok(hollow(dot(), t));
   refresh();
   assert.ok(dot());
 });

@@ -5194,24 +5194,61 @@ test("a doc left with words in it that haven't gone keeps its tab", async () => 
   assert.deepEqual(p.names(), ["one.md", "three.md", "two.md"]);
 });
 
-test("the page bar gives back the dot's margins after the pointer leaves or the page changes", async () => {
+test("the switcher, Today and the doc strip keep their x positions as either dot comes and goes", async () => {
   const { PageBar } = await loadMod("../shared/page-bar.js");
   host.reset();
   const cx = context(),
     row = new PageBar(cx);
-  row.width = 1200;
-  const draw = (page = "docs") => row.draw(row.motion.on(theme(), cx), { pane: "p1", tab: "t1" }, { page }, cx);
-  const count = () => kids(kids(find(draw(), "page-bar"))[0]).length;
-  const plain = count();
-  for (const leave of [false, true]) {
-    host.state.shared["tc.changed"] = { docs: [{ key: "d", title: "Read" }] };
-    assert.equal(count(), plain + 1);
-    find(draw(), "page-bar").handlers.on_hover?.(true, cx);
-    host.state.shared["tc.changed"] = {};
-    assert.equal(count(), plain + 1, "the row stays put under the pointer");
-    if (leave) find(draw(), "page-bar").handlers.on_hover?.(false, cx);
-    else draw("home");
-    assert.equal(count(), plain);
+  // Compare the horizontal advances up to the strip. The fake host doesn't shape text;
+  // each run of unchanged text contributes the same width on both draws.
+  const flow = (el) => kids(el).filter((kid) => !style(kid, "absolute"));
+  function advance(el) {
+    if (typeof el === "string") return el.length;
+    const children = flow(el);
+    const inside =
+      style(el, "w") ??
+      style(el, "size") ??
+      2 * (style(el, "px") ?? 0) +
+        children.reduce((sum, kid) => sum + advance(kid), 0) +
+        Math.max(0, children.length - 1) * (style(el, "gap") ?? 0);
+    return inside + (style(el, "ml") ?? 0) + (style(el, "mr") ?? 0) + 2 * (style(el, "mx") ?? 0);
+  }
+  function positions(changed, news) {
+    host.state.shared["tc.changed"] = changed ? { docs: [{ key: "d", title: "Remember the filter" }] } : {};
+    const bar = row.draw(
+      row.motion.on(theme(), cx),
+      { pane: "p1", tab: "t1" },
+      { page: "docs", today: { phase: "day", news }, docs: [{ key: "one", name: "Orders", on: true }] },
+      cx,
+    );
+    assert.equal(Boolean(find(bar, "changed-docs")), changed);
+    if (changed) {
+      const trigger = find(bar, "changed-docs");
+      const corner = findAll(bar, (el) => kids(el).some((kid) => kid?.elementId === "changed-docs-popover"))[0];
+      const left = style(corner, "left");
+      assert.ok(left > 15, "the center still opens the menu");
+      assert.ok(
+        left + (style(trigger, "w") ?? style(trigger, "size")) <= 26,
+        "the chevron and the first letter still open the menu",
+      );
+    }
+    assert.equal(Boolean(find(bar, "today-news")), news);
+    const line = kids(find(bar, "page-bar"))[0],
+      xs = [];
+    let x = 0;
+    for (const child of flow(line)) {
+      if (find(child, "page-name") || find(child, "today-tab")) xs.push(x);
+      x += advance(child) + style(line, "gap");
+      if (find(child, "today-tab")) return [...xs, x];
+    }
+    assert.fail("Today is missing");
+  }
+  for (row.width of [460, 1200]) {
+    const plain = positions(false, false);
+    for (const news of [false, true]) {
+      assert.deepEqual(positions(true, news), plain);
+      assert.deepEqual(positions(false, news), plain);
+    }
   }
 });
 

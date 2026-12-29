@@ -60,7 +60,8 @@ import {
 import { FinishedCard } from "./finished.js";
 import { HomeShare, MarkShare, docsShown } from "./home.js";
 import { Presses, SHAKES } from "./shared/edges.js";
-import { CHANGED, railHasChange, changedDot, changesNow, railChange, forgetChange } from "./shared/changed.js";
+import { CHANGED, railHasChange, onHeading, changesNow, railChange, forgetChange } from "./shared/changed.js";
+import { cornerDot } from "./shared/news-dot.js";
 import { projectsIn } from "./projects.js";
 import { SHOWN as DOC_SHOWN } from "./shared/doc-tab.js";
 import { SHOWS, shownPages } from "./shared/pages.js";
@@ -615,7 +616,7 @@ export default class SheetSide extends View {
           }),
         )
         .child(title)
-        .children(press ? [changedDot(t, this.part)].filter(Boolean) : [])
+        .children(press ? [onHeading(t, this.part)].filter(Boolean) : [])
         .child(div().flex_1())
         // Its glyph ends where the rows under it do, and the room round it goes past.
         .when(Boolean(button), (el) =>
@@ -667,15 +668,7 @@ export default class SheetSide extends View {
       )
       .relative()
       .when(Boolean(app.ready || (app.available && !(mode === "auto" && app.downloading))), (el) =>
-        el.child(
-          div()
-            .absolute()
-            .top(narrow ? (CELL - GLYPH) / 2 - 2 : 3)
-            .right(narrow ? (RAIL_W - GLYPH) / 2 - 2 : 3)
-            .size(5)
-            .rounded_full()
-            .bg(t.unread),
-        ),
+        el.child(cornerDot(t, (narrow ? RAIL_W : ROW) / 2, (narrow ? CELL : ROW) / 2, { ground: t.chrome })),
       );
     if (narrow)
       return v_flex()
@@ -1037,7 +1030,7 @@ export default class SheetSide extends View {
             ),
         )
         .when(!folded && !narrow && !this.split.own, (el) => el.child(this.grip(t)))
-        .when(narrow, railChange(t, "spaces"))
+        .when(narrow, railChange(t, "spaces", null, t.chrome, Boolean(this.overSpaces())))
     );
   }
 

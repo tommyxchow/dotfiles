@@ -2,6 +2,7 @@
 // left (page-buttons.js), and Files and Changes at its right (tc-tabs). One size, one look and one way to light up for all six.
 
 import { div, svg } from "gpui-kit";
+import { cornerDot } from "./news-dot.js";
 import { h_flex } from "gpui-base";
 import { figures } from "./figures.js";
 import { CAP } from "./folded.js";
@@ -129,6 +130,8 @@ export const navFace = (
     leading = false,
     color = null,
     dot = null,
+    on = false,
+    fill = null,
     makesRoom = false,
     moves = (el, _side) => el,
   },
@@ -170,14 +173,8 @@ export const navFace = (
     )
     .when(Boolean(dot), (e) =>
       e.child(
-        div()
+        cornerDot(t, glyph / 2, tall / 2, { ground: on ? (fill ?? onFill(t)) : t.chrome, color: dot })
           .id(`${id}-dot`)
-          .absolute()
-          .top((tall - glyph) / 2 - 2)
-          .left(glyph / 2 + (named ? 3 : 5)) // Clear of the name.
-          .size(6)
-          .rounded(3)
-          .bg(dot)
           .opacity(named && count > 0 ? 0 : 1)
           .transition("opacity", LIT),
       ),
