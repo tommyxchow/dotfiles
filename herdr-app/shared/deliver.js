@@ -4,7 +4,8 @@
 // there. Then it pastes them behind the draft and sends both. It also goes by the keys alone, so a box emptied with Esc or Ctrl+W
 // waits like a full one. So this looks in the box first: what a draft holds up waits here, and only an empty box gets it.
 
-import { exec, hc, run } from "herdr";
+import { appHome, checking, exec, hc, run, writeTextFile } from "herdr";
+import { readdir, unlink } from "fs/promises";
 import { claudeSession } from "./claude-session.js";
 import { setShared, shared, terminals } from "./one-read.js";
 import { textButton } from "./buttons.js";
@@ -12,9 +13,66 @@ import { textPx } from "./lines.js";
 import { TEXT } from "./look.js";
 import { keyless, sendFailure } from "./send.js";
 import { tipOn } from "./tip.js";
-import { helper, machineOf, onIts } from "./where.js";
+import { helper, linux, machineOf, onIts } from "./where.js";
 
 const LONGEST_MS = 600_000;
+const sendFolder = () => appHome().replace(/\\/g, "/");
+// A reload can end the panel before its finally, even before the helper reads the file.
+// Allow a full timeout for preparation and another for the helper in any other window.
+export async function clearOldSends(cx = null) {
+  if (checking()) return;
+  // On the reload that interrupted a write its file is still new. Look once more after it ages out.
+  cx?.timer.after(2 * LONGEST_MS, () => clearOldSends());
+  const folder = sendFolder(),
+    before = Date.now() - 2 * LONGEST_MS;
+  try {
+    for (const name of await readdir(folder)) {
+      const match = /^send-(\d+)-[a-z0-9]+\.txt$/.exec(name);
+      if (match && Number(match[1]) <= before) await unlink(`${folder}/${name}`).catch(() => {});
+    }
+  } catch {} // A private window can write here but can't always list the folder.
+}
+
+// Windows limits the whole command to 32K UTF-16 units, including escaping quotes and backslashes.
+const needsFile = (text) => text.length > 30000 || (text.length > 15000 && JSON.stringify(text).length > 30000);
+const notPrepared = () => Object.assign(new Error("couldn't prepare the long message"), { long: true });
+
+// Herdr's exec has no stdin. Give the helper one private file, then use hc connect's terminal.send.
+// The helper also removes it, since a reload can interrupt this panel before it hears back.
+async function withWords(text, run) {
+  const file = `${sendFolder()}/send-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`;
+  try {
+    await writeTextFile(file, keyless(text), null);
+  } catch {
+    throw notPrepared();
+  }
+  try {
+    let path = file;
+    if (linux()) {
+      const result = await exec("wslpath", ["-u", file], { timeout: LOOK_MS }).catch(() => null);
+      if (result?.code !== 0 || !result.stdout.trim()) throw notPrepared();
+      path = result.stdout.trim();
+    }
+    return await run(path);
+  } finally {
+    await unlink(file).catch(() => {});
+  }
+}
+
+async function sendFile(address, words, timeout, check) {
+  return withWords(words, async (file) => {
+    if (!(await check())) return false;
+    mustRun(address);
+    const result = await helper("tc-side/finish.mjs", ["send-file", address, file, String(timeout)], { timeout }).catch(
+      () => null,
+    );
+    if (result?.code === 0 && result.stdout.trim() === "sent") return true;
+    if (result?.stdout.trim() === "not prepared") throw notPrepared();
+    if (result?.stdout.trim() === "refused") throw new Error(sendFailure(result));
+    // Losing the reply is not a refusal. In particular, don't try the short comments again.
+    throw mayHave();
+  });
+}
 
 // What you send looks sent from the press. One that has been on its way for LATE_MS says that, in one quiet line. Time alone
 // doesn't say why, since a busy computer is as slow as a draft, so only `isHeld` says it waits for one.
@@ -382,6 +440,17 @@ async function byHerdr(address, args, words, cx) {
 async function sendNow({ address, chat }, fresh, cx, types) {
   let words = await readyFor(address, chat, null, fresh),
     result;
+  while (needsFile(words)) {
+    const sent = await sendFile(address, words, BEHIND_MS, async () => {
+      const current = await readyFor(address, chat, words, fresh);
+      mayType(address);
+      types();
+      if (current === words) return true;
+      words = current;
+      return false;
+    });
+    if (sent) return;
+  }
   mayType(address); // Its agent can have quit, or asked something, while the keys went in.
   types();
   const args = () => ["send", address, keyless(words)],
@@ -397,6 +466,7 @@ async function sendNow({ address, chat }, fresh, cx, types) {
       throw came === "maybe" ? mayHave() : Object.assign(new Error(TYPED), { isHeld: true });
     }
     words = await readyFor(address, chat, words, fresh);
+    if (needsFile(words)) return sendNow({ address, chat }, fresh, cx, types);
     types();
     result = await byHerdr(address, args(), words, cx);
   }
@@ -447,6 +517,15 @@ export function saysOfLost(ones, why = null) {
 // One look for whether a message arrived: "yes", "no", "unknown" where nothing can tell, or null where the look failed.
 const hasCome = async (address, since, text) => {
   try {
+    if (needsFile(text)) {
+      if (machineOf(address)) return "unknown";
+      return await withWords(text, async (file) => {
+        const result = await helper("tc-side/finish.mjs", ["arrived-file", address, String(since), file], {
+          timeout: LOOK_MS,
+        });
+        return result.code === 0 ? result.stdout.trim() : null;
+      });
+    }
     const { code, stdout } = await helper(
       "tc-side/finish.mjs",
       ["arrived", onIts(address), String(since), keyless(text)],
@@ -483,7 +562,14 @@ export async function hasArrived(address, { text, since, last, until = 0 }, cx) 
 // `isOurs` says whether it's still for this panel to send, asked right before it goes, where another can take it over.
 // `to` is { address, chat }: the chat that was there when Send was pressed (`chatAt`).
 // `words` can be a function, asked again right before each try, for what can change while a draft is in the way: null says nothing is left to send.
-export async function deliver({ address, chat: asked }, says, cx, holds = null, more = null, isOurs = null) {
+export async function deliver(
+  { address, chat: asked, shorter = null },
+  says,
+  cx,
+  holds = null,
+  more = null,
+  isOurs = null,
+) {
   const began = Date.now(),
     chat = await asked,
     fresh = typeof says === "function" ? says : null,
@@ -509,7 +595,14 @@ export async function deliver({ address, chat: asked }, says, cx, holds = null, 
       words = await readyFor(address, chat, words, fresh);
       if (isOurs?.() === false) throw new Error(TAKEN);
       if (!isReadable) holds?.(Date.now() + LONGEST_MS);
-      if (await send(address, chat, words, fresh, isReadable, seen, isOurs, cx)) return;
+      try {
+        if (await send(address, chat, words, fresh, isReadable, seen, isOurs, cx)) return;
+      } catch (e) {
+        // Only before hc has seen any words. The caller leaves the largest comment
+        // pending and rebuilds the message and its receipts on the next look.
+        if (!e?.long || !fresh) throw e;
+        if ((await fresh()) === words && !shorter?.()) throw e;
+      }
       if (Date.now() - began >= LONGEST_MS) throw new Error(HELD_TOO_LONG);
     }
   } finally {
@@ -588,8 +681,15 @@ async function send(address, chat, words, fresh, isReadable, seen, isOurs, cx) {
   holds.add(hold);
   if (isReadable) outlives(cx, (cx) => freeBox(address, () => going, seen, cx));
   try {
+    if (needsFile(words))
+      return await sendFile(address, words, timeout, async () => {
+        const current = await readyFor(address, chat, words, fresh);
+        if (isOurs?.() === false) throw new Error(TAKEN);
+        return current === words;
+      });
     result = await exec("hc", args(), { timeout });
-  } catch {
+  } catch (error) {
+    if (needsFile(words)) throw error;
     if (Date.now() - began >= timeout) {
       if (!isReadable) throw new Error(HELD_TOO_LONG);
       // It can have gone all the same, also in the middle of a turn, and then it isn't sent again.
@@ -599,6 +699,7 @@ async function send(address, chat, words, fresh, isReadable, seen, isOurs, cx) {
     }
     // It rejects this soon only when it couldn't start, like where the shell's path lacks hc, so nothing went.
     words = await readyFor(address, chat, words, fresh);
+    if (needsFile(words)) return false;
     if (isOurs?.() === false) throw new Error(TAKEN);
     result = await byHerdr(address, args(), words, cx);
   } finally {

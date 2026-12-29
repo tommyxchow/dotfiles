@@ -380,6 +380,7 @@ import {
   bothButton,
   bothFailed,
   chatAt,
+  clearOldSends,
   deliver,
   heldTip,
   isHeld,
@@ -932,6 +933,7 @@ const GOES_ON_MS = 10_000; // How long the copies before an update are held for 
 
 export default class Changes extends View {
   init(_props, cx) {
+    void clearOldSends(cx);
     this.motion = new Motion();
     this.waits = { page: new Waits(), list: new Waits(), diff: new Waits() };
     this.reads = null; // The file whose changes are being read since it was picked, as { path, context }.

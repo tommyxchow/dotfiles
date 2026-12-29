@@ -23,6 +23,8 @@ import {
   unsentOn,
   stillSays,
   wayOf,
+  leaveLongest,
+  longFailure,
 } from "./shared/doc-comments.js";
 import { lookClose } from "./pins.js";
 import { copyImage, state, setDone, askAgain, followSends, stillAsRead } from "./store.js";
@@ -1858,7 +1860,8 @@ export class Answers {
       ]
         .filter(Boolean)
         .join("\n\n");
-    const pinned = comments.some(({ on }) => on.spot);
+    const pinned = comments.some(({ on }) => on.spot),
+      left = new Set();
     marks(
       doc,
       {
@@ -1888,7 +1891,7 @@ export class Answers {
       // A draft there can be in the way for minutes. A comment that says something else by then, or is gone, stays yours, as in the sidebar.
       const textNow = async () => {
         for (;;) {
-          const gone = comments.filter((c) => !stillSays(doc, wayOf(c)));
+          const gone = comments.filter((c) => left.has(wayOf(c)) || !stillSays(doc, wayOf(c)));
           if (!gone.length) return text;
           comments = comments.filter((c) => !gone.includes(c));
           for (const c of gone) delete goesAs[wayOf(c)];
@@ -1903,7 +1906,8 @@ export class Answers {
         const { address, name } = to,
           chat = await pressedFor;
         keep({ goesTo: { address, name, chat } });
-        await deliver({ address, chat }, textNow, cx, (until) => keep({ until }));
+        const shorter = () => leaveLongest([{ list: comments }], list.length, left);
+        await deliver({ address, chat, shorter }, textNow, cx, (until) => keep({ until }));
       } else cx.write_to_clipboard(text);
     } catch (e) {
       back = true;
@@ -1972,7 +1976,18 @@ export class Answers {
       // One that was held can't tell whose turn began meanwhile: that can be about what they typed there.
       Object.assign(told, { at, going: false, turn: isLate(began) ? null : turn });
       if (list.length && known?.key === doc.key) settle(known);
-      if (to.address && list.length && !needsYou(known ?? doc, state())) {
+      if (left.size) {
+        const toName = called(to.name, to.address),
+          why = longFailure(left.size);
+        this.failures.set(whereNow(doc).key, {
+          key: doc.key,
+          keys: [...left],
+          to: toName,
+          why,
+          text: `Sent the rest to ${toName}, but ${why}. ${left.size === 1 ? "It's" : "They're"} still here.`,
+        });
+        if (this.told === told) this.told = null;
+      } else if (to.address && list.length && !needsYou(known ?? doc, state())) {
         told.text = `All sent to ${called(to.name, to.address)}`;
         if (list.length > 1 && this.told === told) this.shine.starts(); // The bar may be about a later send by now.
       }

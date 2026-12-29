@@ -70,11 +70,11 @@ export function connect() {
     waiting = new Map();
   let left = "",
     id = 0;
-  const end = (why) => {
-    for (const { fail } of waiting.values()) fail(new Error(why));
+  const end = (why, failedStart = false) => {
+    for (const { fail } of waiting.values()) fail(Object.assign(new Error(why), { failedStart }));
     waiting.clear();
   };
-  hc.on("error", (err) => end(err.message)).on("close", () => end("hc ended"));
+  hc.on("error", (err) => end(err.message, hc.pid === undefined)).on("close", () => end("hc ended"));
   hc.stdin.on("error", () => {}); // It ended, which `close` says.
   hc.stdout.setEncoding("utf8").on("data", (text) => {
     const lines = (left + text).split("\n");

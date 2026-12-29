@@ -259,6 +259,40 @@ test("a comment you change while a draft holds its Send stays yours, and the oth
   }
 });
 
+test("when a long comment can't be prepared, the others go and a retry sends only that comment", async () => {
+  const page = await open(),
+    { docs, cx } = page,
+    long = "abc".repeat(12000);
+  await page.write("First", long);
+  await page.write("Second", "Short one");
+  const send = () => docs.answers.send(docs.doc(), cx);
+  host.state.writeTextFile = async () => {
+    throw new Error("full");
+  };
+  const hc = host.state.hc;
+  host.state.hc = async (args) => {
+    if (args[2].length > 32000) throw new Error("too long for Windows");
+    return hc(args);
+  };
+  await send();
+  assert.equal(page.sent.length, 1);
+  assert.match(page.sent[0][2], /Short one/);
+  assert.deepEqual(
+    kept().list.map((c) => Boolean(c.sent)),
+    [false, true],
+  );
+  assert.match(docs.answers.failedOn(docs.doc()), /long comment/i);
+  let message;
+  host.state.writeTextFile = async (_file, words) => {
+    message = words;
+  };
+  host.state.exec = async () => ({ code: 0, stdout: "sent", stderr: "" });
+  await send();
+  assert.ok(message.includes(long) && !message.includes("Short one"));
+  assert.ok(kept().list.every((c) => c.sent));
+  assert.equal(docs.answers.failedOn(docs.doc()), null);
+});
+
 test("a failed send keeps every comment and says so", async () => {
   const page = await open({ hc: async () => ({ code: 1, stdout: "", stderr: "it is busy" }) });
   await page.write("First", "Why?");

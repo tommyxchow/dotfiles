@@ -151,13 +151,24 @@ export function unsentOn(doc) {
 }
 export const countOf = (docs) => docs.reduce((sum, { list }) => sum + list.length, 0);
 
+// If the message couldn't be prepared, leave the largest comment for another press.
+// A second failure can leave another, but each try must have something left to send.
+export function leaveLongest(docs, answers, left) {
+  const all = docs.flatMap(({ list }) => list);
+  if (all.length + answers < 2 || !all.length) return false;
+  const longest = all.reduce((a, b) => (a.text.length >= b.text.length ? a : b));
+  left.add(wayOf(longest));
+  return true;
+}
+export const longFailure = (count) => `couldn't prepare ${count === 1 ? "the long comment" : `${count} long comments`}`;
+
 // Whether one is still just what a Send was pressed with: there, not sent, with the same words, and in no box that has others by now.
 export function stillSays({ key }, way) {
   const { id } = fromWay(way),
     is = (c) => c.id === id,
-    // A doc that moved to another folder can have it in both for a while. Where it is now counts, also as one that's still being written.
-    doc = [{ key: keyNow(key) }, { key }].find((one) => [...commentsOn(one).list, ...commentsOn(one).drafts].some(is)),
-    now = doc && listOn(doc).find(is);
+    // The old path still holds a copy after a move, even after the words were cleared at the new one.
+    doc = { key: keyNow(key) },
+    now = listOn(doc).find(is);
   return Boolean(now && !now.sent && wayOf(now) === way && !openOn(doc).some(is));
 }
 

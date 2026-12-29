@@ -2,8 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod } from "../test/fake-host.mjs";
 import { keyless } from "./send.js";
+import { execFile } from "node:child_process";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { nodeAs } from "../test/node-as.mjs";
+import { tempFolder } from "../test/temp-folder.mjs";
 
-const { bothFailed, chatAt, chatOnceUp, deliver, isHeld, sendBoth } = await loadMod("../shared/deliver.js");
+const { bothFailed, chatAt, chatOnceUp, deliver, hasArrived, isHeld, sendBoth, clearOldSends } =
+  await loadMod("../shared/deliver.js");
 test("a reused process number belongs to the later chat in either account", async () => {
   const files = new Map();
   host.reset({ readTextFile: async (path) => files.get(path) ?? null });
@@ -56,6 +63,159 @@ const after = async (said, ms) => {
 };
 const ok = { code: 0, stdout: "", stderr: "" },
   args = ["send", "t1", "10b"];
+
+function longSend({ missing = false, reply = "result: {turn:1,started:true}" } = {}) {
+  const root = tempFolder("long-send-"),
+    bin = join(root, "bin"),
+    results = [],
+    fallback = [];
+  mkdirSync(bin);
+  if (!missing) nodeAs(join(bin, "hc"));
+  const env = { ...process.env, PATH: bin, HC_SESSION: "test-long-send" };
+  delete env.Path;
+  writeFileSync(
+    join(root, "connect"),
+    `
+    require("readline").createInterface({input:process.stdin}).on("line", line => {
+      const {id,method,params} = JSON.parse(line);
+      require("fs").appendFileSync("received", JSON.stringify([method,params])+"\\n");
+      console.log(JSON.stringify({id, ${reply}}));
+    });`,
+  );
+  host.reset({
+    appHome: root,
+    writeTextFile: async (path, text) => writeFileSync(path, text, { flag: "wx" }),
+    hc: async (args) => (fallback.push(args), ok),
+    exec: async (command, [file, ...args]) => {
+      assert.equal(command, "node");
+      assert.ok(args.join(" ").length < 500);
+      const script = fileURLToPath(new URL(`../mods/${file.split("/mods/").at(-1)}`, import.meta.url));
+      return new Promise((resolve) =>
+        execFile(process.execPath, [script, ...args], { cwd: root, env, timeout: 10000 }, (error, stdout, stderr) => {
+          results.push({ stdout, stderr, files: readdirSync(root).filter((name) => name.startsWith("send-")) });
+          resolve({ code: error?.code ?? 0, stdout, stderr });
+        }),
+      );
+    },
+  });
+  return { root, results, fallback };
+}
+test("a long Send reaches the same terminal once through stdin, including quotes, line breaks and emoji", async () => {
+  const { root, results, fallback } = longSend();
+  const messages = ['a"\\🌳\r\n'.repeat(5000) + "\r\nEnd\u001b[201~", '"'.repeat(18000), "b".repeat(70000)];
+  for (const words of messages) await deliver({ address: "t1", chat: "90001 a" }, words, { spawn() {} });
+  assert.deepEqual(fallback, []);
+  for (const { files } of results)
+    assert.deepEqual(files, [], "the helper removed its file before the panel heard back");
+  assert.deepEqual(
+    readFileSync(join(root, "received"), "utf8")
+      .trim()
+      .split("\n")
+      .map((s) => JSON.parse(s)),
+    messages.map((words) => ["terminal.send", { terminal: "t1", text: keyless(words) }]),
+  );
+  assert.deepEqual(readdirSync(root).sort(), ["bin", "connect", "received"]);
+});
+
+test("when hc can't start the long message stays and never goes on a command line", async () => {
+  const words = "x".repeat(36000),
+    to = { address: "t1", chat: "90001 a" };
+  const { results, fallback } = longSend({ missing: true });
+  await assert.rejects(deliver(to, words, { spawn() {} }), { long: true });
+  assert.equal(results[0].stdout, "not prepared");
+  assert.deepEqual(fallback, []);
+});
+
+test("hc refusing a long message says why all the way back to the panel without retrying", async () => {
+  const { results, fallback } = longSend({ reply: 'error:{data:{kind:"blocked"},message:"busy"}' });
+  await assert.rejects(
+    deliver({ address: "t1", chat: "90001 a" }, "x".repeat(36000), { spawn() {} }),
+    /waiting on a prompt/,
+  );
+  assert.equal(results[0].stdout, "refused");
+  assert.deepEqual(JSON.parse(results[0].stderr), { error: { kind: "blocked", message: "busy" } });
+  assert.deepEqual(fallback, []);
+});
+
+test("on startup only old send files in the panel's own folder go away", async () => {
+  const root = tempFolder("old-sends-"),
+    old = `send-${Date.now() - 3600000}-ax3.txt`,
+    recent = `send-${Date.now()}-ab1.txt`,
+    keep = ["nested", recent, old + ".bak", "x" + old, "send-123-a-b.txt", "send-hello-x.txt"];
+  mkdirSync(join(root, "nested"));
+  for (const name of [...keep.slice(1), old, "nested/" + old]) writeFileSync(join(root, name), "private");
+  host.reset({ appHome: root });
+  const later = [];
+  await clearOldSends({ timer: { after: (ms, fn) => later.push({ ms, fn }) } });
+  assert.deepEqual(readdirSync(root).sort(), keep.sort());
+  assert.deepEqual(readdirSync(join(root, "nested")), [old]);
+  assert.equal(later.length, 1);
+  const [{ ms, fn }] = later;
+  assert.equal(ms, 20 * 60_000);
+  const now = Date.now;
+  try {
+    Date.now = () => now() + ms;
+    const active = `send-${Date.now()}-stillgoing.txt`;
+    writeFileSync(join(root, active), "active");
+    await fn();
+    assert.ok(!readdirSync(root).includes(recent));
+    assert.ok(readdirSync(root).includes(active));
+    assert.equal(later.length, 1);
+  } finally {
+    Date.now = now;
+  }
+});
+
+test("a long Send checks the chat and the words again after writing, and removes the file even if they changed", async () => {
+  for (const differentChat of [true, false]) {
+    const root = tempFolder("long-change-"),
+      sent = [];
+    let words = "w".repeat(38000),
+      chat = "a";
+    host.reset({
+      appHome: root,
+      chats: () => ({ pid: 90001, id: chat }),
+      writeTextFile: async (path, text) => {
+        writeFileSync(path, text, { flag: "wx" });
+        if (differentChat) chat = "b";
+        else words = "what's left";
+      },
+      hc: async (args) => (sent.push(args[2]), ok),
+    });
+    const result = deliver({ address: "t1", chat: "90001 a" }, () => words, { spawn() {} });
+    if (differentChat) await assert.rejects(result, { isElse: true });
+    else await result;
+    assert.deepEqual(sent, differentChat ? [] : ["what's left"]);
+    assert.deepEqual(readdirSync(root), []);
+  }
+});
+
+test("a missing long Send receipt never sends the short parts again, and a reload checks the full message", async () => {
+  const text = "q".repeat(33000),
+    calls = [];
+  let shorter = 0,
+    saved;
+  host.reset({
+    writeTextFile: async (_file, words) => {
+      saved = words;
+    },
+    exec: async (_command, [_script, verb, ...args]) => {
+      calls.push(verb);
+      assert.ok(args.join(" ").length < 500);
+      assert.equal(saved, text);
+      saved = null;
+      if (verb === "send-file") throw new Error("lost reply");
+      return { ...ok, stdout: "yes" };
+    },
+  });
+  await assert.rejects(
+    deliver({ address: "t1", chat: "90001 a", shorter: () => ++shorter }, () => text, { spawn() {} }),
+    { maybe: true },
+  );
+  assert.equal(shorter, 0);
+  assert.equal(await hasArrived("t1", { text, since: 1, last: 1 }, {}), true);
+  assert.deepEqual(calls, ["send-file", "arrived-file"]);
+});
 
 test("words held for longer than Herdr's own 30 seconds still go, once", async () => {
   assert.deepEqual(await after(ok, 61_000), { calls: [[args, 600_000]] });
@@ -807,6 +967,34 @@ const changing = async (does) => {
     host.state.looks = null;
   }
 };
+test("Send both now switches to a file if the comment grows while the first hc can't start", async () => {
+  const long = "x".repeat(36000),
+    files = [],
+    tries = [];
+  const { all } = await changing(async ({ cx, turns, goes }) => {
+    let words = "short";
+    host.state.hc = async (args) => {
+      if (args[0] !== "send") return ok;
+      tries.push(args[2]);
+      if (tries.length > 1) return ok;
+      words = long;
+      throw new Error("no hc");
+    };
+    host.state.writeTextFile = async (_file, text) => {
+      files.push(text);
+    };
+    host.state.exec = async (_cmd, [, verb]) => ({ ...ok, stdout: verb === "send-file" ? "sent" : "unknown" });
+    const went = goes(() => words);
+    await turns();
+    await sendBoth("t1", 1, cx);
+    assert.equal(bothFailed("t1", 1), null);
+    return went;
+  });
+  assert.equal(all, "sent");
+  assert.equal(tries.length, 1, "the longer message must not go on the command line");
+  assert.equal(tries[0], "short");
+  assert.deepEqual(files, [long]);
+});
 // `edit` is done during the look at who's there after `skips` others.
 const asItLooks = (edit, skips = 0) => {
   host.state.looks = async () => {

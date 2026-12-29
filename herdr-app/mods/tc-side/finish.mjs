@@ -26,6 +26,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { joinedInto } from "./joined.mjs";
 import { letFinish } from "./let-finish.mjs";
+import { connect } from "../tc-docs/no-handle.mjs";
 
 // Git and GitHub answer in under a second here; past this they aren't going to.
 const ASK_MS = 10_000;
@@ -748,6 +749,37 @@ async function main(what, sessions) {
   console.log(JSON.stringify(out));
 }
 
+// The panel also cleans up, but can be reloaded while hc is still waiting.
+function takeWords(path) {
+  const text = readFileSync(path, "utf8");
+  if (/[/\\]send-\d+-[a-z0-9]+\.txt$/.test(path)) rmSync(path);
+  return text;
+}
+
+async function sendFile(terminal, path, timeout) {
+  let text;
+  try {
+    text = takeWords(path);
+  } catch {
+    return "not prepared";
+  }
+  const { call, stop } = connect();
+  // End hc itself before Herdr ends this helper, even if a new draft holds it.
+  const timer = setTimeout(stop, timeout - 2000);
+  try {
+    const result = await call("terminal.send", { terminal, text });
+    return Number.isInteger(result?.turn) ? "sent" : "unknown";
+  } catch (error) {
+    if (error.failedStart) return "not prepared";
+    if (!error.kind) return "unknown";
+    console.error(JSON.stringify({ error: { kind: error.kind, message: error.message } }));
+    return "refused";
+  } finally {
+    clearTimeout(timer);
+    stop();
+  }
+}
+
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   // HQ's quit.sh hands over a picture it took itself, and gets the words, or a failure when no box is on it.
   if (process.argv[2] === "typed") {
@@ -758,5 +790,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     process.stdout.write(boxOf(await paintOf(process.argv[3], (paint) => ["empty", "draft"].includes(boxOf(paint)))));
   else if (process.argv[2] === "arrived")
     process.stdout.write(await arrived(process.argv[3], Number(process.argv[4]), process.argv[5]));
+  else if (process.argv[2] === "arrived-file")
+    process.stdout.write(await arrived(process.argv[3], Number(process.argv[4]), takeWords(process.argv[5])));
+  else if (process.argv[2] === "send-file")
+    process.stdout.write(await sendFile(process.argv[3], process.argv[4], Number(process.argv[5])));
   else await main(process.argv[2], JSON.parse(process.argv[3]));
 }

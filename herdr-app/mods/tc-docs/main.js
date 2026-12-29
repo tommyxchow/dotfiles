@@ -105,6 +105,7 @@ import { forLooking } from "./looking.js";
 import { asTable, chartPiece, tablePage } from "./doc-chart.js";
 import { readAt } from "./store.js";
 import { dayOf } from "./shared/activity.js";
+import { clearOldSends } from "./shared/deliver.js";
 import { searchDocs, standingFor } from "./search-docs.js";
 import { linesFor } from "./shared/found-line.js";
 import { withMarks } from "./shared/found-marks.js";
@@ -832,6 +833,7 @@ export default class Docs extends View {
     this.onlyPicture = props()?.part === "picture" ? props() : null;
     if (!checking()) {
       if (!this.row) {
+        void clearOldSends(cx);
         bindCopy(cx);
         cx.bind_keys(
           ["ctrl-enter", "cmd-enter"].flatMap((keystroke) =>

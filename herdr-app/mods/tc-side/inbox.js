@@ -155,6 +155,7 @@ import {
   isHeld,
   isLate,
   chatAt,
+  clearOldSends,
   knownSoon,
   onItsWay,
   waitsIn,
@@ -463,6 +464,7 @@ export class Inbox {
     this.sharesAhead = () => {}; // Tells Docs every question before it's there, so the walk's first is up at once. main.js sets it too.
     this.on = new Set(); // What of this the pointer is on: its list, or the card you answer in over it.
     this.cardAt = 0; // When it came onto that card.
+    void clearOldSends(cx);
     this.answering = new Answering(() => this.answers().groups);
     this.picks = new Picks(persist);
     this.checks = new Checks(persist);

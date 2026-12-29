@@ -11138,6 +11138,35 @@ async function commented(t, { picks, report, ...more } = {}) {
   return { ...page, sent, whole, go, kept: (path) => host.state.shared["tc.docs.comments"][keyOf(path)] };
 }
 
+test("Inbox Send keeps a long comment that couldn't be prepared and sends the other comments and answers", async (t) => {
+  const both = { list: [commentOn("c1", "X".repeat(35000)), commentOn("c2", "Still going.")] };
+  const { press, go, sent, kept, side } = await commented(t, {
+    picks: both,
+    report: { list: [commentOn("c3", "Y".repeat(36000)), commentOn("c4", "Other doc.")] },
+  });
+  host.state.writeTextFile = async () => {
+    throw new Error("full");
+  };
+  const hc = host.state.hc;
+  host.state.hc = async (args) => {
+    if (args[2]?.length > 32000) throw new Error("too long for Windows");
+    return hc(args);
+  };
+  press("question-row-10", "choice-10-b", "question-row-10");
+  await go("send-all");
+  assert.equal(sent.length, 2);
+  assert.match(sent.find(([, to]) => to === "t1")[2], /^10b[^]*Still going/);
+  assert.match(sent.find(([, to]) => to === "t2")[2], /Other doc/);
+  for (const path of [PICKS, REPORT]) {
+    const { list } = kept(path);
+    assert.deepEqual(
+      list.map((c) => Boolean(c.sent)),
+      [false, true],
+    );
+    assert.match(side.inbox.answering.commentsFailed({ key: path.replace(HOME, "~"), list }), /long comment/i);
+  }
+});
+
 test("Send for all takes the comments on those docs in the same message, and on one with no question too", async (t) => {
   const { row, press, go, sent, whole, kept } = await commented(t, {
     picks: { list: [commentOn("c1", "More room, please."), commentOn("c0", "Old news.", { sent: 5 })] },

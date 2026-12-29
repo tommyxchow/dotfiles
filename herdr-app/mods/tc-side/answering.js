@@ -46,6 +46,8 @@ import {
   COMMENTED,
   commentsWent,
   countOf,
+  leaveLongest,
+  longFailure,
   howToReply,
   isStillYours,
   openOn,
@@ -2158,7 +2160,7 @@ export class Answering {
         const its = await chat;
         this.keepGoing(going, { chat: its });
         await deliver(
-          { address: group.to.address, chat: its },
+          { address: group.to.address, chat: its, shorter: () => this.shorten(going) },
           isWhole ? words : this.saysNow(going, words, group.title && docsOf(group).length === 1 ? true : "named"),
           cx,
           (until) => this.isBusyTill(going, until),
@@ -2295,6 +2297,14 @@ export class Answering {
       );
     if (older.length) keepOwn({ said: without(said, ...older) });
   }
+  shorten(going) {
+    if (!this.isOurs(going)) return false;
+    const { all, left } = (going.shortened ??= { all: going.comments, left: new Set() });
+    if (!leaveLongest(going.comments, going.asks.length, left)) return false;
+    for (const { key, list } of withOnly(all, (_doc, way) => left.has(way)))
+      this.saysUnsent(key, going.group.to, list, longFailure(list.length));
+    return true;
+  }
   // What `going` says with its comments, for `deliver`, which asks right before it types it: a draft can be in the way for minutes. A comment
   // that says something else by then, is taken away or is open in its box stays yours, and none is ever added. Null once nothing is left.
   saysNow(going, words, beside) {
@@ -2303,7 +2313,7 @@ export class Answering {
     return async () => {
       for (;;) {
         if (!this.isOurs(going)) return said ?? ""; // Another window sends it by now, which is seen before it goes.
-        const comments = withOnly(going.comments, stillSays),
+        const comments = withOnly(going.comments, (doc, way) => !going.shortened?.left.has(way) && stillSays(doc, way)),
           isLess = countOf(comments) < countOf(going.comments);
         if (said !== null && !isLess) return said;
         if (!words && !comments.length) return null;
@@ -2518,7 +2528,7 @@ export class Answering {
       const chat = await pressedFor;
       this.keepGoing(going, { chat });
       await deliver(
-        { address: to.address, chat },
+        { address: to.address, chat, shorter: () => this.shorten(going) },
         this.saysNow(going, "", false),
         cx,
         (until) => this.isBusyTill(going, until),
