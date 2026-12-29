@@ -44,7 +44,7 @@ timed() {
     program=$(type -P "$1") || return 1
     if [[ -f $program.exe || $program == *.exe ]]; then
       shift
-      node -e '
+      NODE_OPTIONS= node -e '
         const [, seconds, program, ...args] = process.argv;
         const result = require("node:child_process").spawnSync(program, args, {
           stdio: "inherit", timeout: Number(seconds) * 1000,
@@ -66,7 +66,7 @@ found=$(timed 5 jq -r -L "$here" --arg mode "$mode" -f "$here/rm-guard.jq")
 case $? in
   0) ;;
   124|137|142)
-    echo "Blocked, and nothing ran: the deletion check took too long. Split the command into smaller parts and try again." >&2
+    echo "Blocked, and nothing ran: the deletion check took too long. Split a long command into smaller parts. If it's short, the computer may be busy, so run it again." >&2
     exit 2 ;;
   *) exit 1 ;;
 esac
