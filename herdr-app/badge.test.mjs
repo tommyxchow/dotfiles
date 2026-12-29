@@ -6,6 +6,7 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -432,7 +433,8 @@ function withGh(name, answers, waits = false) {
   writeFileSync(told, "");
   writeFileSync(
     fake,
-    `if (/(^|[\\\\/])gh(\\.exe)?$/.test(process.argv0)) {
+    `if (process.env.TEST_NOW) Date.now = () => Number(process.env.TEST_NOW);
+    if (/(^|[\\\\/])gh(\\.exe)?$/.test(process.argv0)) {
     const args = process.execArgv.concat(process.argv.slice(1)).map((a, i) => (i ? a : require("path").basename(a)));
     require("fs").appendFileSync(${JSON.stringify(log)}, args.join(" ") + "\\n");
     require("fs").appendFileSync(${JSON.stringify(told)}, (process.env.GH_REPO ?? "") + "\\n");
@@ -443,6 +445,15 @@ function withGh(name, answers, waits = false) {
       require("fs").appendFileSync(${JSON.stringify(log)}, "finished\\n");
     }
     const answers = ${JSON.stringify(answers)};
+    if (process.env.TEST_NOW >= answers.starts) answers["run list"] = JSON.stringify(answers.later);
+    if (answers.takeOver && args.includes("--event") && args.includes("push")) {
+      const fs = require("fs"), path = require("path");
+      const dir = path.join(require("os").homedir(), ".cache", "tc", "pipeline");
+      const lock = path.join(dir, fs.readdirSync(dir).find(file => file.endsWith(".lock")));
+      fs.renameSync(lock, lock + ".old");
+      fs.mkdirSync(lock);
+      fs.mkdirSync(path.join(lock, "new-owner"));
+    }
     if (args.includes("schedule")) process.stdout.write(JSON.stringify(JSON.parse(answers.nights ?? "[]").slice(0, Number(args[args.indexOf("--limit") + 1]))));
     else process.stdout.write(answers[args.slice(0, 2).join(" ")] ?? "");
     process.exit(0);
@@ -450,6 +461,8 @@ function withGh(name, answers, waits = false) {
   );
   const env = {
     ...process.env,
+    HOME: bin,
+    USERPROFILE: bin,
     PATH: `${bin}${delimiter}${process.env.PATH}`,
     NODE_OPTIONS: `--require=${JSON.stringify(fake.replaceAll("\\", "/"))}`,
   };
@@ -458,6 +471,8 @@ function withGh(name, answers, waits = false) {
   delete env.GH_HOST;
   return {
     look: (...folders) => printed(["--pipeline", ...folders], env),
+    cache: join(bin, ".cache", "tc", "pipeline"),
+    at: (now, ...args) => printed(["--pipeline", ...args], { ...env, TEST_NOW: String(now) }),
     says: (folder) => printed([folder], env),
     badge: async (folder) => (await printed([folder], env)).pr,
     letGo: () => writeFileSync(go, ""),
@@ -466,6 +481,77 @@ function withGh(name, answers, waits = false) {
     toldRepos: () => [...new Set(readFileSync(told, "utf8").split("\n").slice(0, -1))],
   };
 }
+
+test("two windows share ten minutes of GitHub answers, but a turn or push brings a fresh one", async () => {
+  const { mine } = repos("windows"),
+    gh = withGh("windows", { "config get": "sam", "run list": "[]", "pr list": "[]" }),
+    calls = () => gh.asked().filter((line) => !line.startsWith("config ")).length,
+    start = Date.now();
+  for (let minute = 0; minute < 10; minute++) {
+    const look = () => gh.at(start + minute * 60_000, mine);
+    const [a, b] = await Promise.all([look(), look()]);
+    assert.deepEqual(Object.values(a.repos), [{ pushes: [], prs: [], merged: [] }]);
+    assert.deepEqual(a, b);
+  }
+  assert.equal(calls(), 8);
+  const end = start + 590_000,
+    after = `--after=${JSON.stringify({ [mine]: end })}`;
+  await Promise.all([gh.at(end, after, mine), gh.at(end, after, mine)]);
+  assert.equal(calls(), 12);
+  const sha = commit(mine, "next");
+  git(mine, "update-ref", "refs/remotes/origin/main", sha);
+  assert.equal((await gh.at(end + 1, mine)).folders[mine].ahead, 0);
+  assert.equal(calls(), 16);
+});
+
+test("a push not listed yet is checked a minute later, and again while CI is running", async () => {
+  const { mine } = repos("late-ci"),
+    now = Date.now(),
+    sha = commit(mine, "later"),
+    gh = withGh("late-ci", {
+      "config get": "sam",
+      "pr list": "[]",
+      "run list": "[]",
+      starts: now + 61_000,
+      later: [run(sha, "in_progress", null)],
+    }),
+    pushes = async (ms) => Object.values((await gh.at(now + ms, mine)).repos)[0].pushes,
+    reads = () => gh.asked().filter((line) => line.includes("--event push")).length;
+  await pushes(0);
+  git(mine, "update-ref", "refs/remotes/origin/main", sha);
+  assert.deepEqual(await pushes(1000), []);
+  await pushes(60_999);
+  assert.equal(reads(), 2);
+  assert.equal((await pushes(61_000))[0]?.sha, sha);
+  await pushes(121_000);
+  assert.equal(reads(), 4);
+});
+
+test("a running PR check is shared for only a minute even without a push run", async () => {
+  const { mine } = repos("pr-ci"),
+    now = Date.now(),
+    gh = withGh("pr-ci", {
+      "config get": "sam",
+      "run list": "[]",
+      "pr list": JSON.stringify([{ number: 1, statusCheckRollup: [{ status: "IN_PROGRESS" }] }]),
+    });
+  for (const ms of [0, 59_999, 60_000]) await gh.at(now + ms, mine);
+  assert.equal(gh.asked().filter((line) => line.includes("--state open")).length, 2);
+});
+
+test("a helper waking after lock takeover returns its answer without touching the new owner's cache or lock", async () => {
+  const { mine } = repos("takeover"),
+    gh = withGh("takeover", { "config get": "sam", "run list": "[]", "pr list": "[]", takeOver: true }),
+    [repo] = Object.values((await gh.look(mine)).repos);
+  assert.deepEqual(repo, { pushes: [], prs: [], merged: [] });
+  const files = readdirSync(gh.cache);
+  const lock = files.find((name) => name.endsWith(".lock"));
+  assert.deepEqual(readdirSync(join(gh.cache, lock)), ["new-owner"]);
+  assert.equal(
+    files.some((name) => name.endsWith(".json")),
+    false,
+  );
+});
 
 test("GitHub is asked for my pushes and my open and merged pull requests only, once for a repo in two folders", async () => {
   const { mine, theirs } = repos("asks"),

@@ -92,10 +92,10 @@ const PASSED_MS = 60 * 60_000;
 const FAILED_MS = 7 * 86400_000;
 // A quarter leaves room for a long break. Only drafts found outside the checkout lists age out.
 const DRAFT_MS = 90 * 86400_000;
-// A run here takes three minutes or more, so a minute late still catches it running.
+// Local counts and push detection still run each minute. badge.mjs shares five minutes of GitHub answers.
 const EVERY_MS = 60_000;
 // The last answer said nothing of when what's new in it happened, once the one before it is this old.
-const LAPSED_MS = 3 * EVERY_MS;
+const LAPSED_MS = 3 * 5 * 60_000;
 // ---------------------------------------------------------------------------------------------
 
 // Past the script's own limits on each call to GitHub, five in a row at most.
@@ -584,7 +584,7 @@ const stateIn = (folders, repo) => Object.values(folders).find((at) => at?.repo 
 // How long a repo stays on the list after someone was last at work on it, and how often GitHub is asked about one that no session here is in:
 // each look is some five calls for each repo, and GitHub gives so many an hour.
 const WORKED_MS = 7 * 24 * 60 * 60_000,
-  QUIET_MS = 5 * EVERY_MS;
+  QUIET_MS = 5 * 60_000;
 // How long the rows are kept with nothing new. What goes by age here counts in hours.
 const KEPT_MS = 10_000;
 // { [repo]: { folder, at } }, the folder to ask from and when it was last worked on, to the hour, so it isn't written at every look.
@@ -629,6 +629,7 @@ export class Pipeline {
     this.inCloud = inCloud;
     this.ownPrs = ownPrs;
     this.askedAt = new Map(); // When GitHub was last asked about each repo.
+    this.after = new Map(); // Turn ends that a look already in progress could miss.
     this.heard = undefined; // When each repo last answered, from the first look on (`lapsedIn`).
     this.tried = new Set(); // The folders last asked about, so one that gives no answer isn't asked on every draw.
     // What was last answered, so a new copy of the sidebar draws it on its first frame.
@@ -713,11 +714,15 @@ export class Pipeline {
     const was = this.was ?? new Map(),
       agents = terminals().filter((k) => k.state === "live" && k.program?.agent && !k.address.includes("/"));
     this.was = new Map(agents.map((k) => [k.address, busy(k)]));
-    const settled = agents.some((k) => was.get(k.address) && was.get(k.address) !== busy(k) && busy(k) !== "working");
+    const settled = agents.filter((k) => was.get(k.address) && was.get(k.address) !== busy(k) && busy(k) !== "working");
+    for (const k of settled) {
+      if (!k.cwd) continue;
+      this.after.set(k.cwd, Math.max(this.after.get(k.cwd) ?? 0, k.status_ms || Date.now()));
+    }
     const isNew = (folder) => !(folder in this.folders) && !this.tried.has(folder);
     if (
       !this.looked ||
-      settled ||
+      settled.length ||
       agents.some((k) => k.cwd && isNew(k.cwd)) ||
       this.quiet(asked(this.nameOf)).some(({ folder }) => isNew(folder)) // One you brought back.
     )
@@ -841,13 +846,21 @@ export class Pipeline {
   }
 
   async look(folders) {
-    const r = await helper(BADGE, ["--pipeline", ...folders], { timeout: LOOK_MS }).catch((err) =>
+    const turns = new Map(this.after);
+    const after = turns.size ? [`--after=${JSON.stringify(Object.fromEntries(turns))}`] : [];
+    const r = await helper(BADGE, ["--pipeline", ...after, ...folders], { timeout: LOOK_MS }).catch((err) =>
       warn("node badge.mjs --pipeline", err),
     );
     if (!r) return null;
     if (r.code !== 0) return warn("badge.mjs --pipeline", r.stderr.trim());
     try {
-      return JSON.parse(r.stdout);
+      const found = JSON.parse(r.stdout);
+      // A failed read still owes this turn a fresh answer. A newer turn can arrive while this one waits.
+      for (const [folder, at] of turns) {
+        const repo = found.folders[folder]?.repo;
+        if (found.repos[repo]?.prs && this.after.get(folder) === at) this.after.delete(folder);
+      }
+      return found;
     } catch (err) {
       return warn("badge.mjs --pipeline output", err);
     }

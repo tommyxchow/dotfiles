@@ -9,7 +9,21 @@
 // `folders`, each one's branch, uncommitted lines, commits to push and their lines, the branch that took them, if one did, and the commits made in it,
 // and `repos`, my recent pushes with their CI and my open pull requests, asked once per repo.
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmdirSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { setTimeout as wait } from "node:timers/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -463,9 +477,8 @@ async function me(checkout) {
 
 // A run for a pull request isn't a push's. The last scheduled one of each workflow, like a nightly run, counts against the push it tested, and only when it
 // failed and the same workflow hasn't passed on a push since.
-async function pushes(checkout) {
-  const fields = "headSha,headBranch,status,conclusion,displayTitle,createdAt,updatedAt,url,workflowName",
-    who = await me(checkout);
+async function pushes(checkout, who) {
+  const fields = "headSha,headBranch,status,conclusion,displayTitle,createdAt,updatedAt,url,workflowName";
   const list = async (event, limit) =>
     JSON.parse(
       await ask(["run", "list", "--user", who, "--event", event, "--limit", String(limit), "--json", fields], checkout),
@@ -496,7 +509,7 @@ async function pushes(checkout) {
 // too, unless the whole run was called off. bin/push-watch goes by the same rule.
 // `where` is the systems its bad jobs were on, without the ones cancelled when another failed.
 // Asked only when a run failed or was cancelled, all of them at once, and with no answer they stay as they were.
-// GitHub charges by how many jobs a query could return, and the sidebar asks every minute. A run
+// GitHub charges by how many jobs a query could return. A run
 // with more bad ones than this stays failed.
 const JOBS = 20;
 async function excused(checkout, runs) {
@@ -770,9 +783,99 @@ export function standingChecks(checks) {
   );
 }
 
+// Keep only GitHub's answer. Each window still needs its own branches, counts and fork filtering.
+// A turn ending or a changed remote ref (including a push between turns) beats the five-minute wait.
+async function sharedAnswer(repo, checkout, since) {
+  const who = await me(checkout),
+    askAll = () => Promise.all([pushes(checkout, who), openPrs(checkout), mergedPrs(checkout)]),
+    dir = join(homedir(), ".cache", "tc", "pipeline"),
+    key = createHash("sha256")
+      .update(JSON.stringify([repo, who, process.env.GH_HOST, process.env.GH_REPO, [...remotesOf(checkout).urls]]))
+      .digest("hex"),
+    file = join(dir, `${key}.json`),
+    lock = `${file}.lock`,
+    owner = join(lock, randomUUID()),
+    refs = createHash("sha256")
+      .update(run("git", ["-C", checkout, "for-each-ref", "refs/remotes", "--format=%(refname) %(objectname)"]))
+      .digest("hex");
+  let changed = false;
+  const fresh = () => {
+    try {
+      const { at, remote, answer, soon } = JSON.parse(readFileSync(file, "utf8"));
+      changed = remote !== refs;
+      if (
+        at >= since &&
+        at <= Date.now() &&
+        Date.now() - at < (soon ? 1 : 5) * 60_000 &&
+        !changed &&
+        Array.isArray(answer) &&
+        answer.length === 3 &&
+        answer.every(Array.isArray)
+      )
+        return answer;
+    } catch {} // Missing or interrupted: ask again.
+  };
+  const cached = fresh();
+  if (cached) return cached;
+  // The sidebar gives the whole look a minute. A helper killed then can leave its lock behind.
+  const deadline = performance.now() + 55_000;
+  try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    for (;;) {
+      try {
+        mkdirSync(lock);
+        writeFileSync(owner, "", { flag: "wx", mode: 0o600 });
+        break;
+      } catch (error) {
+        if (error.code !== "EEXIST") throw error;
+        try {
+          const [previous] = readdirSync(lock);
+          if (performance.timeOrigin + performance.now() - lstatSync(lock).mtimeMs > 60_000) {
+            if (previous) unlinkSync(join(lock, previous));
+            rmdirSync(lock);
+          }
+        } catch (e) {
+          if (!["ENOENT", "ENOTEMPTY"].includes(e.code)) throw e;
+        }
+        if (performance.now() > deadline) throw error;
+        await wait(100);
+      }
+    }
+  } catch (error) {
+    if (error.code === "EEXIST") throw new Error("Another window is still asking GitHub");
+    return askAll(); // A read-only cache shouldn't stop a look.
+  }
+  let published = false;
+  try {
+    const shared = fresh();
+    if (shared) return shared;
+    const at = Date.now(),
+      answer = await askAll();
+    try {
+      // GitHub may list no run yet on the first look after a push.
+      const [pushes, prs] = answer,
+        soon =
+          changed ||
+          pushes.some((push) => push.workflows.some((run) => run.state === "running")) ||
+          prs.some((pr) => pr.ci === "running");
+      // The owner file doubles as the temporary answer. Never recreate it after another helper took over.
+      writeFileSync(owner, JSON.stringify({ at, remote: refs, answer, soon }), { flag: "r+" });
+      renameSync(owner, file);
+      published = true;
+    } catch {} // Still give this window the answer.
+    return answer;
+  } finally {
+    try {
+      if (!published) unlinkSync(owner);
+      rmdirSync(lock);
+    } catch {} // A helper waking from sleep can have lost the lock.
+  }
+}
+
 // A repo GitHub can't be asked about, like one kept elsewhere or while offline, has its reason
 // in `error`, so the caller keeps what it knew.
 async function printPipeline(folders) {
+  const after = folders[0]?.startsWith("--after=") ? JSON.parse(folders.shift().slice(8)) : {};
   process.env.GIT_OPTIONAL_LOCKS = "0";
   const out = { folders: {}, repos: {} },
     byCheckout = new Map(),
@@ -793,7 +896,13 @@ async function printPipeline(folders) {
         return;
       }
       try {
-        const [listed, prs, merged] = await Promise.all([pushes(checkout), openPrs(checkout), mergedPrs(checkout)]);
+        const since = Math.max(
+          0,
+          ...Object.keys(after)
+            .filter((folder) => out.folders[folder]?.repo === repo)
+            .map((folder) => after[folder]),
+        );
+        const [listed, prs, merged] = await sharedAnswer(repo, checkout, since);
         // In a fork's checkout GitHub can list the pushes of the repo it was forked from. With that one asked about
         // too, they are its own.
         const asked = new Set([...byCheckout.keys()].map(ownerAndName));

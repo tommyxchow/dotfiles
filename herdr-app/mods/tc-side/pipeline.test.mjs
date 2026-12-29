@@ -447,6 +447,42 @@ async function sidebar(exec, { width = 362, ...state } = {}) {
   };
 }
 
+test("a finished turn asks for a new answer in its own folder even during another look", async () => {
+  const agent = { ...nav, status: "working" };
+  const { draw, asked, minute, settle } = await sidebar(() => answer([]), { terminals: [agent] });
+  draw();
+  await settle();
+  minute();
+  agent.status = "idle";
+  agent.status_ms = Date.now();
+  draw();
+  await settle();
+  assert.ok(asked.at(-1).includes(`--after=${JSON.stringify({ [agent.cwd]: agent.status_ms })}`));
+});
+
+test("a finished turn retries after an offline answer until its repo answers", async () => {
+  const agent = { ...nav },
+    mark = Date.now();
+  let next = answer([]);
+  const { draw, asked, minute, settle } = await sidebar(() => next, { terminals: [agent] });
+  draw();
+  await settle();
+  next = answer(null);
+  agent.status = "idle";
+  agent.status_ms = mark;
+  draw();
+  await settle();
+  const marked = () => asked.at(-1).includes(`--after=${JSON.stringify({ [agent.cwd]: mark })}`);
+  assert.ok(marked());
+  next = answer([]);
+  minute();
+  await settle();
+  assert.ok(marked(), "offline didn't clear the turn");
+  minute();
+  await settle();
+  assert.ok(!marked(), "success cleared it");
+});
+
 test("a title or a name that starts with a dash reaches the log as words", () => {
   const news = newsOf(
     {
