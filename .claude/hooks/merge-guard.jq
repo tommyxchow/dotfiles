@@ -163,7 +163,11 @@ else
       (($line | capture("^\\s{0,3}(?<f>```|~~~)")? | .f) // null) as $f
       | if .fence != null then (if $f == .fence then .fence = null else . end)
         elif $f != null then .fence = $f
-        elif any(marks; . as $mark | $line | test($mark; "i")) then .hits += [$line | sub("^\\s+"; "") | .[0:80]]
+        elif any(marks; . as $mark | $line | test($mark; "i")) then
+          .release = ($mode == "report" and ($line | test("^\\s*(#{1,6}|\\*\\*)?\\s*release";"i")))
+          | .hits += [$line | sub("^\\s+"; "") | .[0:80]]
+        elif .release and ($line | test("^\\s*(#{1,6}\\s|\\*\\*)")) then .release = false
+        elif .release and ($line | test("\\S")) then .hits += [$line | sub("^\\s+"; "")]
         else . end)
-  | .hits[0:3][], "end")
+  | (if $mode == "report" then .hits else .hits[0:3] end)[], "end")
 end
