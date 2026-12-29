@@ -33,8 +33,11 @@ export const PAGES_TOP = 3,
   PAGES_OPEN = 1;
 // How tall a bar that floats is: the ones along the window's top, and the one the foot's rings stand in.
 export const CAP = 38;
-// The foot: its bar, as far from the sidebar's bottom as from its sides, and folded what a cell has at its sides under the last one.
-export const FOOT_OPEN = 1 + CAP + 8;
+// The foot: its bar, as far from the sidebar's bottom as from its sides, and folded what a cell has at its sides under the last one. In a frame the
+// panel's bottom corners go round the bar's ends as far from them too, so they're rounder than any other.
+export const BAR_EDGE = 8;
+export const FOOT_ROUND = CAP / 2 + BAR_EDGE;
+export const FOOT_OPEN = 1 + CAP + BAR_EDGE;
 export const FOOT_UNDER = 4;
 // The five pages, with search over them. In a window with no room for all of it at that height their cells are the first to get shorter, so with
 // the fifth page the rings are still there in each window they were in with four.

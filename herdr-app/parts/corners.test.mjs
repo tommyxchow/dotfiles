@@ -38,6 +38,16 @@ test("one that's cut off where it's seen isn't judged by a corner that isn't the
   assert.deepEqual(found({ ...capsule, square: true }, { left: 15, top: 15, wide: 60, tall: 28, round: 9 }), []);
 });
 
+test("one that's cut and was made higher than what's seen of it can be rounder than half of that", () => {
+  const [seen, given] = photo([
+      { left: 10, top: 10, wide: 150, tall: 47, round: 23.5 },
+      { left: 18, top: 11, wide: 134, tall: 38, round: 19 },
+    ]),
+    says = (tall) => misfits(boxesIn(seen, [{ ...given[0], corners: [0, 0, 27, 27], tall }, given[1]])).map(cornerSays);
+  assert.deepEqual(says(94), []);
+  assert.equal(says(47).length, 1);
+});
+
 test("a corner painted over in another color than the ground is found, and one in the ground's color isn't", () => {
   const box = { left: 20, top: 20, wide: 80, tall: 40, round: 12 },
     [shapesPhoto, given] = photo([box]),

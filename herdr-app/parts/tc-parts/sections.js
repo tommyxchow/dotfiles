@@ -54,6 +54,7 @@ import { Pairs, PlainPairs, divider, pairName, pairRoom } from "./shared/pairs.j
 import { Pictures } from "./docs/pictures.js";
 import { HomePage, SECTIONS as ON_HOME } from "./docs/home-page.js";
 import { Inbox } from "./side/inbox.js";
+import { footBar, groundUnder } from "./side/town-strip.js";
 import { METERS, Usage } from "./side/usage-foot.js";
 import { agents } from "./docs/home-cards.js";
 import { needs } from "./docs/home-needs.js";
@@ -106,6 +107,7 @@ import { NEEDS, WORK, homeData } from "./shared/home-data.js";
 import { CARD_ENDS, CARD_ROOM, CARD_SIDE, CardParts, HoverCards } from "./shared/hover-card.js";
 import { limitBars } from "./shared/limit-bars.js";
 import { answeredCard, cardIcon, cardTop, docCard, questionCard } from "./shared/inbox-cards.js";
+import { FOOT_OPEN, FOOT_ROUND } from "./shared/folded.js";
 import { FRAME, ROUND } from "./shared/frame.js";
 import { pageEdge } from "./shared/page-edge.js";
 import { at } from "./shared/shapes.js";
@@ -2057,6 +2059,29 @@ const WORKERS = {
         ];
       },
       { make: (cx) => ({ full: new Usage(cx, false), high: new Usage(cx, false), first: new Usage(cx, false) }) },
+    ),
+    // Its ground by day, at dusk and at night, as wide as the sidebar can be and as narrow as it's open.
+    part("The bar the rings stand in, at the sidebar's bottom", (t) =>
+      [
+        ["On the hills by day", 464, "#5d7a45"],
+        ["At night", 464, "#424647"],
+        ["Narrow, with the hills folded", 290, null],
+      ].map(([name, wide, ground]) => [
+        name,
+        div()
+          .relative()
+          .w(wide)
+          .pt(FOOT_OPEN)
+          .rounded_b(FOOT_ROUND)
+          .bg(t.chrome)
+          .child(
+            div()
+              .relative()
+              .h(FOOT_OPEN)
+              .children(groundUnder(ground, ground, { wide, high: FOOT_OPEN, round: FOOT_ROUND }))
+              .children(footBar(t, wide)),
+          ),
+      ]),
     ),
     part("Charts in a doc", (t) =>
       ["line", "bar", "stacked"].flatMap((kind) => {

@@ -46,7 +46,7 @@ import {
 } from "herdr";
 import { topRow } from "./top.js";
 import { hushed } from "./shared/quiet.js";
-import { GROUND, HORIZON, groundUnder, placeOf } from "./town-strip.js";
+import { GROUND, HORIZON, footBar, groundUnder, placeOf } from "./town-strip.js";
 import { airIn, leastAir, skyTall } from "./town-sky.js";
 import {
   AgentList,
@@ -115,7 +115,7 @@ import {
 } from "./sidebar.js";
 import { listsAt, SIDEBAR_ROOM } from "./shared/sidebar.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { BETWEEN, CAP, CELL, FOOT_OPEN, FOOT_UNDER, GLYPH, GROUP, ROUND } from "./shared/folded.js";
+import { BAR_EDGE, BETWEEN, CELL, FOOT_OPEN, FOOT_ROUND, FOOT_UNDER, GLYPH, GROUP } from "./shared/folded.js";
 import { count } from "./shared/format.js";
 import { lineInset, sectionLine } from "./shared/gaps.js";
 import { standsNow, waitsOnYou } from "./shared/cloud-row.js";
@@ -142,8 +142,7 @@ import { SESSION_FACTS, SESSION_SHOWN, SHOWN_LASTS } from "./shared/session-wind
 import { hear, tell, tellKept, told, wake } from "./shared/tell.js";
 import { PAGE_COUNTS, sayNews, sayStuck } from "./shared/page-buttons.js";
 import { takeOver } from "./shared/carry-on.js";
-import { CAP_IN, capsule } from "./shared/nav-button.js";
-import { at } from "./shared/shapes.js";
+import { CAP_IN } from "./shared/nav-button.js";
 import { pretty } from "./shared/pretty.js";
 
 // Room under each list, the same as the Agents heading's top margin. The last row holds it, so it
@@ -166,12 +165,10 @@ const NAME_PAD = 8,
   NAME_GAP = 8;
 // From there to the meters, over what's between two of them, or its arrow looks like a part of the first.
 const METERS_APART = 12;
-// The bar the foot's rings and buttons stand in, the one along the window's top (`capsule`): how far it is from the sidebar's edges, how far what's in it is,
-// the corner of what lights up there, and how much of the sidebar's own color is under its glass.
-const BAR_EDGE = 8,
-  BAR_IN = BAR_EDGE + CAP_IN,
+// The bar the foot's rings and buttons stand in, the one along the window's top (`capsule`): how far it is from the sidebar's edges, how far what's in it is, and
+// the corner of what lights up there.
+const BAR_IN = BAR_EDGE + CAP_IN,
   IN_BAR = ROW / 2;
-export const BAR_SOLID = 0.75;
 // How high the hills are at the sidebar's bottom as each of their forms: with the sky they always have, by how high the window is (`leastAir`).
 const hillsHigh = (form) => placeOf(form) + (form === "town" ? leastAir(windowTall()) : 0);
 // How far over and under the line under Spaces a press takes hold of it, which is the space its last row has under it, and less than the next
@@ -697,43 +694,30 @@ export default class SheetSide extends View {
         room - (alone ? ROW : 2 * NAME_PAD + ICON + name + 2 * NAME_GAP + ICON) - (alone ? 2 : METERS_APART),
       name = textPx(label, TEXT),
       meters = this.usage.fit({ names: past(name), numbers: past(Math.min(name, textPx("This computer", TEXT))) });
-    return (
-      h_flex()
-        .relative()
-        .id("sidebar-foot")
-        .size_full()
-        .px(BAR_IN)
-        .items_center()
-        .pt(1)
-        .pb(BAR_EDGE + (floats(narrow) ? FRAME : 0)) // Its panel ends that far over the window's bottom.
-        .children(
-          groundUnder(told(GROUND), (this.grass = told(GROUND) ?? this.grass), {
-            wide: width,
-            high: FOOT_OPEN,
-            round: floats(narrow) ? ROUND : 0,
-          }),
-        )
-        // The sidebar's own color under the glass, or the quiet words on it would be hard to read over the ground of a night in a light theme.
-        .child(
-          div()
-            .absolute()
-            .top(1)
-            .left(BAR_EDGE)
-            .w(width - 2 * BAR_EDGE)
-            .h(CAP)
-            .rounded(CAP / 2)
-            .bg(at(t.chrome, BAR_SOLID)),
-        )
-        .child(capsule(t, BAR_EDGE, width - 2 * BAR_EDGE).top(1))
-        .child(
-          alone
-            ? this.button(t, "sheet-machines", "monitor", opens, openMachines, ICON, [], IN_BAR)
-            : this.machineButton(t, machine, label, room - meters, openMachines),
-        )
-        .child(div().flex_1())
-        .child(this.usage.draw(t, { narrow }))
-        .child(settings)
-    );
+    return h_flex()
+      .relative()
+      .id("sidebar-foot")
+      .size_full()
+      .px(BAR_IN)
+      .items_center()
+      .pt(1)
+      .pb(BAR_EDGE + (floats(narrow) ? FRAME : 0)) // Its panel ends that far over the window's bottom.
+      .children(
+        groundUnder(told(GROUND), (this.grass = told(GROUND) ?? this.grass), {
+          wide: width,
+          high: FOOT_OPEN,
+          round: floats(narrow) ? FOOT_ROUND : 0,
+        }),
+      )
+      .children(footBar(t, width))
+      .child(
+        alone
+          ? this.button(t, "sheet-machines", "monitor", opens, openMachines, ICON, [], IN_BAR)
+          : this.machineButton(t, machine, label, room - meters, openMachines),
+      )
+      .child(div().flex_1())
+      .child(this.usage.draw(t, { narrow }))
+      .child(settings);
   }
   // Which computer this is, in `room` px. The arrow goes first where that's short, then the end of a long name, and then the
   // name, which its tooltip says.

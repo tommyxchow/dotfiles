@@ -1348,7 +1348,7 @@ test("each limit is noted for Analytics as it changes, and by one window only", 
 test("every word in the foot's bar reads over the ground of any season and hour, in light and in dark", async () => {
   const { readFileSync } = await import("node:fs"),
     { dress, contrast, isDark, lookOf, mix } = await loadMod("../shared/look.js"),
-    { BAR_SOLID } = await loadMod("tc-side/main.js"),
+    { BAR_SOLID } = await loadMod("tc-side/town-strip.js"),
     { sceneOf } = await loadMod("tc-side/town-scene.js");
   for (const name of ["tidy-dark", "tidy-light"]) {
     const { background, ansi, colors } = JSON.parse(

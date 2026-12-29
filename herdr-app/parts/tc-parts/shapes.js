@@ -85,6 +85,13 @@ for (const [name, which] of Object.entries({
   };
 }
 
+// How high it was made, which is more than the photo shows of one that's cut.
+const high = element.h;
+element.h = function (...given) {
+  if (typeof given[0] === "number") this.tall = given[0];
+  return high.apply(this, given);
+};
+
 const called = (el) => {
   for (let one = el; one; one = one.within) if (one.said || one.named) return String(one.said ?? one.named);
   return "";
@@ -99,6 +106,7 @@ export const toldShapes = (partOf, field) =>
   shapes.all.map(({ el, line, part, world }, n) => ({
     n,
     corners: line ? [0, 0, 0, 0] : (el.corners ?? [0, 0, 0, 0]),
+    tall: (!line && el.tall) || 0,
     id: idOf(el),
     says: called(el).slice(0, 60),
     part: partOf(world) ?? part,

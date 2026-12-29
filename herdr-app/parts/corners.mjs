@@ -28,7 +28,7 @@ export function boxesIn({ width, height, data }, shapes) {
     .filter(({ box }) => box)
     .map((shape) => {
       const { left, top, right, bottom } = shape.box,
-        half = Math.min(right - left, bottom - top) / 2;
+        half = Math.min(right - left, Math.max(bottom - top, shape.tall ?? 0)) / 2;
       // One that ends square though it's round is cut there, by what it scrolls in or by the photo.
       const cut = [
         [left, top],

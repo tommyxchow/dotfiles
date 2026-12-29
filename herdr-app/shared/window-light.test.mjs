@@ -282,6 +282,34 @@ test("the sidebar's panel, the panes beside it and a picture over one start and 
   host.reset();
 });
 
+// Tommy, 12/28: "the bottom left and right corner of the left side panel is a bit like weird". The bar's round ends stood in a corner far less round, so
+// the rim between them was 8px along the sides and 14 at the corner, and specks of the ground's texture were drawn past the curve.
+test("the bar with the rings stands in the panel's bottom corners with one even rim, with nothing drawn on it", async () => {
+  const { BAR_EDGE, FOOT_ROUND, FOOT_OPEN } = await import("./folded.js"),
+    { CAP } = await import("./nav-button.js"),
+    { groundUnder } = await import("../mods/tc-side/town-strip.js"),
+    { paint_path } = globalThis.window,
+    bottoms = new Set();
+  assert.equal(FOOT_ROUND, CAP / 2 + BAR_EDGE);
+  assert.equal(FOOT_OPEN - CAP - 1, BAR_EDGE);
+  host.reset({ layoutOptions: { pane_gaps: true } });
+  globalThis.window.paint_path = (path, fill) => {
+    const straight = path.calls.filter(([name]) => name === "line_to").map(([, [x, y]]) => [x, y]),
+      low = Math.max(...path.calls.flatMap(([, at]) => (at?.length === 2 ? [at[1]] : [])));
+    bottoms.add(Math.min(...straight.filter(([, y]) => y === low).map(([x]) => x)));
+    return paint_path(path, fill);
+  };
+  sidePanel(ours("light"), { y: 0, width: 480 }, div());
+  globalThis.window.paint_path = paint_path;
+  assert.deepEqual(bottoms, new Set([FOOT_ROUND]));
+  const [ground] = groundUnder("#445544", "#445544", { wide: 464, high: FOOT_OPEN, round: FOOT_ROUND });
+  assert.equal(findAll(ground, (n) => n.kind === "paint_path").length, 0);
+  // Herdr rounds a box by half its shorter side at most.
+  const [grass] = findAll(ground, (n) => style(n, "rounded_b") === FOOT_ROUND);
+  assert.ok(style(grass, "h") >= 2 * FOOT_ROUND);
+  host.reset();
+});
+
 // Tommy, 12/25: "I just see a black border now surrounding it". Herdr fills what a pane's round corner leaves with the frame's plain color.
 test("the light runs up to the first pane, and what its corner leaves is as light as the gap beside it", () => {
   for (const name of THEMES) {

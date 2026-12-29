@@ -10,12 +10,14 @@
 import { div, image } from "gpui-kit";
 import { window } from "herdr";
 import { dayOf } from "./shared/activity.js";
+import { BAR_EDGE, CAP } from "./shared/folded.js";
 import { isInBox, isTyping } from "./shared/keep-typing.js";
 import { hushed } from "./shared/quiet.js";
-import { box, boxes } from "./shared/shapes.js";
 import { within } from "./shared/hover-card.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, ROW, isDark, typeSize } from "./shared/look.js";
+import { capsule } from "./shared/nav-button.js";
+import { at } from "./shared/shapes.js";
 import { trade } from "./shared/row-end.js";
 import { LIST_END } from "./parts.js";
 import { asleep, poseOf, reporterOf } from "./shared/figure.js";
@@ -72,45 +74,49 @@ const SKY_ROOM = 9000, // Wider than the sky ever is, so its height alone says h
   STAR_UP = 10; // From one to the next.
 // The color the ground goes on with under it, told to the sidebar's foot, or null with no ground there.
 export const GROUND = "tc.town.ground";
-// That ground in the foot, on down to the sidebar's bottom and round its corners, with a few darker and lighter cells as the land over it has. The rings
-// stand on it in a bar (`footer` in main.js). It fades in once the hills are there and out as they fold, for which it's `last` what it was.
-const tufts = new Map();
-const tuftsIn = (wide, high) => {
-  const key = `${wide} ${high}`;
-  if (!tufts.has(key)) {
-    tufts.clear();
-    const shade = [],
-      light = [];
-    for (let x = 0; x < wide / CELL; x++)
-      for (let y = 0; y < high / CELL; y++) {
-        const luck = chance(x, y);
-        if (luck > 0.975) light.push(box(x * CELL, y * CELL, CELL, CELL * (chance(y, x) > 0.5 ? 2 : 1), 0));
-        else if (luck < 0.02) shade.push(box(x * CELL, y * CELL, 2 * CELL, CELL, 0));
-      }
-    tufts.set(key, { shade, light });
-  }
-  return tufts.get(key);
-};
-export const groundUnder = (color, last, { wide, high, round }) => {
-  if (!last) return [];
-  const { shade, light } = tuftsIn(wide, high);
-  return [
-    div()
-      .id("town-grass")
-      .absolute()
-      .top(0)
-      .left(0)
-      .w(wide)
-      .h(high)
-      .overflow_hidden()
-      .rounded_b(round)
-      .bg(last)
-      .child(boxes(shade, mix(last, "#000000", 0.14)))
-      .child(boxes(light, mix(last, "#ffffff", 0.1)))
-      .opacity(color ? 1 : 0)
-      .transition("opacity", { duration: 160, easing: "ease-out" }),
-  ];
-};
+// That ground in the foot, on down to the sidebar's bottom and round its corners. It fades in once the hills are there and out as they fold, for which
+// it's `last` what it was. The bar the rings stand in (`footBar`) leaves a rim of 8px of it, so it has none of the cells the land over it has: there they
+// looked like chips in the edge, and what's painted isn't cut to a round corner. It's in a box that cuts it, as the hills are, or at 120% it ended a
+// pixel past them.
+export const groundUnder = (color, last, { wide, high, round }) =>
+  last
+    ? [
+        div()
+          .id("town-grass")
+          .absolute()
+          .top(0)
+          .left(0)
+          .w(wide)
+          .h(high)
+          .overflow_hidden()
+          .child(
+            div()
+              .absolute()
+              .top(-high) // Herdr rounds a box by half its height at most, which in the foot is less than this corner.
+              .left(0)
+              .w(wide)
+              .h(2 * high)
+              .rounded_b(round)
+              .bg(last)
+              .opacity(color ? 1 : 0)
+              .transition("opacity", { duration: 160, easing: "ease-out" }),
+          ),
+      ]
+    : [];
+// How much of the sidebar's own color is under the bar's glass, or the quiet words on it would be hard to read over the ground of a night in a light theme.
+export const BAR_SOLID = 0.75;
+// The bar the rings and buttons stand in, as the one along the window's top is, on that ground.
+export const footBar = (t, wide) => [
+  div()
+    .absolute()
+    .top(1)
+    .left(BAR_EDGE)
+    .w(wide - 2 * BAR_EDGE)
+    .h(CAP)
+    .rounded(CAP / 2)
+    .bg(at(t.chrome, BAR_SOLID)),
+  capsule(t, BAR_EDGE, wide - 2 * BAR_EDGE).top(1),
+];
 
 // Which place each has, as a Map from address to place. Whoever had one keeps it, or a session that ends would move all the others. New ones
 // start in the middle, and HQ is right there, where it has come down to, but for a place too narrow for more than two. With more of them than places, each
@@ -279,6 +285,14 @@ const DOWN = { duration: 750, easing: "linear" },
   /** @type {Transition} */
   BURNS = { duration: 330, delay: 400, easing: "ease-out" };
 
+// As `brief`, but one that asks to run something says what, on two lines at most.
+const COMMAND = 72;
+const short = (asks) =>
+  !/^Approve \w+: /.test(asks)
+    ? brief(asks)
+    : asks.length > COMMAND
+      ? `${asks.slice(0, COMMAND - 1).trimEnd()}…`
+      : asks;
 // What the tooltip over one of them says: who it is, what it's making, how it stands and since when, and what it waits on you for. The card on its row
 // has the rest, and down here a card that tall would cover the hills it's about.
 export const about = ({ name, address, making = null, state, since, line = null, asks = null }) => ({
@@ -290,14 +304,6 @@ export const about = ({ name, address, making = null, state, since, line = null,
     asks && short(asks),
   ],
 });
-// As `brief`, but one that asks to run something says what, on two lines at most.
-const COMMAND = 72;
-const short = (asks) =>
-  !/^Approve \w+: /.test(asks)
-    ? brief(asks)
-    : asks.length > COMMAND
-      ? `${asks.slice(0, COMMAND - 1).trimEnd()}…`
-      : asks;
 
 const STANDS_FOR = 10_000, // How long after they're first there one that comes in walks. Till then they're only being read.
   STUCK_MS = 1500; // With no step for this long somebody on the way has lost the timer.

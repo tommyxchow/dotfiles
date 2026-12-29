@@ -15,32 +15,36 @@ const kept = (key, make) => {
   return it;
 };
 
-// One box as part of a path, from `x0` to `x1` of it. A side that was cut is straight.
-function boxed(path, { x, y, w, h, r }, x0 = x, x1 = x + w) {
-  const left = x0 <= x ? r : 0,
-    right = x1 >= x + w ? r : 0,
+// One box as part of a path, from `x0` to `x1` of it. A side that was cut is straight. `low` is the corner at its bottom, where that's another.
+function boxed(path, { x, y, w, h, r, low = r }, x0 = x, x1 = x + w) {
+  const [left, lowLeft] = x0 <= x ? [r, low] : [0, 0],
+    [right, lowRight] = x1 >= x + w ? [r, low] : [0, 0],
     k = 1 - ROUND,
     b = y + h;
   path.move_to(x0 + left, y).line_to(x1 - right, y);
   if (right) path.cubic_bezier_to(x1, y + r, x1 - r * k, y, x1, y + r * k);
-  path.line_to(x1, b - right);
-  if (right) path.cubic_bezier_to(x1 - r, b, x1, b - r * k, x1 - r * k, b);
-  path.line_to(x0 + left, b);
-  if (left) path.cubic_bezier_to(x0, b - r, x0 + r * k, b, x0, b - r * k);
+  path.line_to(x1, b - lowRight);
+  if (lowRight) path.cubic_bezier_to(x1 - low, b, x1, b - low * k, x1 - low * k, b);
+  path.line_to(x0 + lowLeft, b);
+  if (lowLeft) path.cubic_bezier_to(x0, b - low, x0 + low * k, b, x0, b - low * k);
   path.line_to(x0, y + left);
   if (left) path.cubic_bezier_to(x0 + r, y, x0, y + r * k, x0 + r * k, y);
   return path.close();
 }
-const inner = ({ x, y, w, h, r }, by) => ({
+const inner = ({ x, y, w, h, r, low = r }, by) => ({
   x: x + by,
   y: y + by,
   w: w - 2 * by,
   h: h - 2 * by,
   r: Math.max(0, r - by),
+  low: Math.max(0, low - by),
 });
 export const paint = (path, fill) => globalThis.window.paint_path(path, fill).absolute().inset_0().size_full();
 
-export const box = (x, y, w, h, r) => ({ x, y, w, h, r: Math.min(r, w / 2, h / 2) });
+export const box = (x, y, w, h, r, low = r) => {
+  const most = Math.min(w / 2, h / 2);
+  return { x, y, w, h, r: Math.min(r, most), low: Math.min(low, most) };
+};
 // From one color at the top to another at the bottom, or from left to right.
 export const down = (from, to, start = 0, end = 1) =>
   Background.linear_gradient(180, Background.stop(from, start), Background.stop(to, end));
