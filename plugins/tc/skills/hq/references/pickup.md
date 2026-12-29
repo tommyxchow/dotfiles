@@ -29,7 +29,7 @@ A short name is the newest of its family. Only an older one needs its full name,
 
 **When I write before it closes**, answer, put my message and what you did about it in the handoff note, and run the same command again before you end that turn; the newer run takes over. Failures go to you or to Activity and `~/.local/state/hq/restart.log`, which also says what a restart waits on. If Claude Code can't restart, fix it and retry or ask me to type `/exit`, `claude --name hq --effort high` (`claude2` on the second account), then `/hq`.
 
-Offer the other account when a usage window is nearly spent and work is left. Workers you start are on your account, and one stopped by the other account's limit is replaced as `waits.md` says. `CLAUDE_CONFIG_DIR` ends in `.claude2` on the second account (`docs/accounts.md` in dotfiles).
+Where `~/.claude2` exists, offer the other account when a usage window is nearly spent and work is left. Workers you start are on your account, and one stopped by the other account's limit is replaced as `waits.md` says. `CLAUDE_CONFIG_DIR` ends in `.claude2` on the second account (`docs/accounts.md` in dotfiles).
 
 At a natural stop, once `claude --version` is newer than the version in your `$AI_AGENT`, tell me an update is in and offer to restart this way.
 

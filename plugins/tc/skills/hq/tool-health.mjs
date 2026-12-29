@@ -183,10 +183,15 @@ export async function check(state, ask = run, now = Date.now(), start = false) {
     const terminals = await ask("hc", "ls", "--json")
       .then(JSON.parse)
       .catch(() => null);
+    // Only a computer whose own builders.md gives work to the provider `openai` needs that sign-in.
+    const builders = join(state, "builders.md");
     const astra =
-      terminals?.terminals?.some(
+      existsSync(builders) &&
+      /\bopenai\b/.test(readFileSync(builders, "utf8")) &&
+      (terminals?.terminals?.some(
         (t) => t.parent === process.env.HC_TERMINAL_ID && t.agent === "opencode" && (t.state ?? "live") === "live",
-      ) ?? previous.astra;
+      ) ??
+        previous.astra);
     const { failures, names = previous.names } = await inspect(ask, astra);
     // A new explanation needs confirmation too. Keep the old notice until then.
     const prior = age >= 5 * minute && age < 24 * hour ? previous.problems : [];

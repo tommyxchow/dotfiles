@@ -291,6 +291,9 @@ ever pushed to this repo.
 3. Take the shared files as they are here, adapted wording included, since
    shared files stay identical. Bring over the rest of what this repo tracks
    the way the fork already does, and leave the fork's work-only files alone.
+   A computer's plan, accounts and who builds there stay in its own state
+   folder, like `~/.local/state/hq/builders.md`. A line about them that an
+   earlier sync brought goes, even where the fork edited it.
 4. Settle the queue, meaning the fork's own edits to shared files. An idea
    the bodies account for is cleared, so this repo's text replaces the fork's
    edit. An idea this repo skipped stays only as a work-only rule in a file

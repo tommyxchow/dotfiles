@@ -26,24 +26,13 @@ OpenCode runs none of Claude Code's hooks, and its reminders are set another way
 
 1. Check for room with `start-worker.sh --load` and in `hc ls` that no worker has the name, and make the worktree as `~/.claude/references/herdr.md` describes.
 2. Move any close under the worker's name in `closes/` and `closes/seen/` to `closes-archive/` (`mkdir -p` it), as `<name>-<when>.md` and `<name>-<when>_seen.md`, since both can exist.
-3. Create its session, which prints the id: `opencode api session.create -d '{"model":{"providerID":"openai","id":"gpt-6.3-astra","variant":"medium"},"location":{"directory":"<worktree>"}}' | jq -r .data.id`. The variant is the effort. Write the path like `C:/Users/me/repo`, since backslashes from Git Bash end in HTTP 400. `opencode models` lists other names.
+3. Create its session, which prints the id: `opencode api session.create -d '{"model":{"providerID":"<provider>","id":"<model>","variant":"<effort>"},"location":{"directory":"<worktree>"}}' | jq -r .data.id`. Write the path like `C:/Users/me/repo`, since backslashes from Git Bash end in HTTP 400. `opencode models` lists both names.
 4. When its plan will wait for my approval, add `"agent":"plan"` to that body, which blocks its edit tools. Its shell still runs, so the brief says to change no files before approval and to ask with its question tool, offering Approve and Change.
 5. Make its doc, `~/docs/<name>/plan.md`, with the goal as its title and the shape `~/.claude/references/docs.md` shows, unless its subject has one. The brief names it as the worker's one doc and says to read `docs.md` and keep the first sentence under "Where it stands" at what it's doing now.
 
 Run `start-worker.sh --reserve-opencode <name>` before the first message. Exit 3 means wait and retry. It reserves 20 seconds since Claude Code never lists this worker. Post with `opencode api session.prompt --param sessionID=<id> -d "$(jq -n --arg t "$msg" '{text: $t}')"`, since `--prompt` only fills the input box, then open it with `hc run --bg --outlive-parent --no-notify --name <name> --cwd <worktree> --label "tc.goal=<goal>" --label "tc.plan=~/docs/<name>/plan.md" opencode -s <session id>`. Check the turn with `hc wait <t> --timeout 20` and `hc read <t> --lines 20`.
 
 In an OpenCode worker's brief, replace the background CI watch in step 5 of `dispatch.md` with `push-watch --expect <full-commit-hash> <branch> 480` in the foreground, using the checked commit and a shell timeout of 600000. Repeat with the same hash each time it says CI hadn't finished. OpenCode backgrounds commands after ten minutes at most. If the turn ends first, `finished-workers.sh` sees an idle worker and ends it while the watch is still running.
-
-## Giving Astra a job
-
-Adapt step 5 of `dispatch.md` for Astra, which can stop after just part of a job:
-
-- **Number each part.** "Keep going until each number is done or blocked. Report once, with the result and check for each."
-- **Test what would cost something to break** (`testing.md`). Extend an existing test first. Leave design and frontend to Claude.
-- **Replace the final review step**, even for several fixes. "Once checks pass, commit and stop without a review or push. HQ starts the review and sends you the findings."
-- **Keep the repo's push authority**, including "Report first", prefaced with "Once HQ says Opus has read it and its findings are fixed,".
-
-Send back any missing number at once. In the review brief, ask Opus to name tests that break the testing rule. End the worker after its push to free memory.
 
 ## Reaching an OpenCode worker
 

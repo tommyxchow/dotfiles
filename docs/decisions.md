@@ -152,13 +152,19 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   Read 2026-12-26, score and cost per task: Opus 5.6 has 58.7 at $1.44 on
   `low`, 58.9 at $1.62 on `medium` and 61.2 at $2.20 on `high`, and Sonnet 5.6
   has 49.1 at $0.74 on `medium` and 54.2 at $1.42 on `high`.
-  **On trial since 2026-12-26: Sonnet at `medium` for small jobs a test can
+  **Who builds is a setting of each computer (2026-12-29).** After a sync,
+  HQ on another computer took my own PC's plan as its rule and asked for an
+  OpenAI sign-in. So the shared files say Claude builds everything, and a
+  computer with another plan or a trial says so in
+  `~/.local/state/hq/builders.md`, which no sync carries. The next two
+  paragraphs are my own PC's.
+  **On trial there since 2026-12-26: Sonnet at `medium` for small jobs a test can
   prove.** Six of them are held against Opus workers on the same kind of work.
   Sonnet stays if its jobs cost less, the review by Opus included, with no more
   rework, which is another round of a request or a fix of its change within 48
-  hours. Else its line in `dispatch.md` comes out.
-  **Astra builds, and Claude runs HQ and reads its work (2026-12-27), until the
-  OpenAI plan ends on January 27, 2027.** I ran HQ on GPT-6.3 Astra and GPT-6.2
+  hours. Else its part of that `builders.md` comes out.
+  **Astra builds there, and Claude runs HQ and reads its work (2026-12-27), until
+  that PC's OpenAI plan ends on January 27, 2027.** I ran HQ on GPT-6.3 Astra and GPT-6.2
   Sol in OpenCode for a day. They answered as fast as Opus, but I had to ask
   again on 19 of 160 messages, against 3 of 170 with Opus, and finished workers
   sat open. Why that was mostly the models' managing, and not my typing, is in
@@ -167,8 +173,7 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   its best value on code, and `low` drops it from 45 to 23 on FrontierCode, where
   Opus has about 54, which is why Opus reads last. The trial of Sonnet above
   waits meanwhile, since Astra takes the same jobs. When the plan ends, this
-  paragraph goes with the block in `dispatch.md` and "Giving Astra a job" in
-  `opencode.md`.
+  paragraph goes with Astra's parts of that `builders.md`.
   The pairings also follow
   Anthropic's effort docs (2026-11-15): Haiku runs at
   `high`, not the `xhigh` those numbers favored, because Anthropic's notes

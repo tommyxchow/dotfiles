@@ -152,6 +152,7 @@ test("two bad looks put one line per outage in the Inbox and a good one clears i
   };
   const alerts = () => JSON.parse(readFileSync(join(state, "tool-health.json"), "utf8")).alerts;
   const now = Date.now();
+  writeFileSync(join(state, "builders.md"), "Astra, from `openai`");
   await check(state, run, now);
   assert.equal(looks, 1);
   assert.deepEqual(alerts(), []);
@@ -175,6 +176,37 @@ test("two bad looks put one line per outage in the Inbox and a good one clears i
   healthy = false;
   await check(state, run, Date.now() + 7400000);
   assert.doesNotMatch(alerts().join(" "), /Astra/);
+});
+
+test("an OpenCode worker calls for no OpenAI sign-in unless builders.md names it, also after an older warning", async (t) => {
+  const state = mkdtempSync(join(tmpdir(), "health-"));
+  t.after(() => rmSync(state, { recursive: true, force: true }));
+  const { check } = await import("./tool-health.mjs");
+  let listed = true;
+  const run = async (name) => {
+    if (name === "hc" && !listed) throw Error("timeout");
+    if (name === "hc")
+      return JSON.stringify({ terminals: [{ parent: process.env.HC_TERMINAL_ID, agent: "opencode" }] });
+    if (name === "claude") return "atlas: example - ✓ Connected";
+    return name === "opencode" ? "[]" : "";
+  };
+  const alerts = () => JSON.parse(readFileSync(join(state, "tool-health.json"), "utf8")).alerts;
+  const now = Date.now();
+  const look = async (minutes) => {
+    await check(state, run, now + minutes * 60000);
+    return alerts();
+  };
+  const own = join(state, "builders.md");
+  writeFileSync(own, "Astra, from `openai`");
+  await look(0);
+  assert.match((await look(5)).join(" "), /OpenAI/);
+  listed = false;
+  rmSync(own);
+  assert.deepEqual(await look(10), []);
+  listed = true;
+  writeFileSync(own, "The OpenAI plan is over. Sonnet is on trial.");
+  await look(80);
+  assert.deepEqual(await look(85), []);
 });
 
 test("a failed MCP list cannot clear a confirmed connection warning", async (t) => {

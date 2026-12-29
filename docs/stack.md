@@ -63,7 +63,7 @@ In this order. From step 3 on, a session can help with the rest.
 5. **Claude Code's dictation.** Type `/voice hold` once in Herdr and allow the microphone. [If nothing asks](https://code.claude.com/docs/en/voice-dictation#terminal-not-listed-in-macos-microphone-settings), its docs have the fix.
 6. **Chrome:** add the [Claude in Chrome extension](https://chromewebstore.google.com/detail/claude/fcoeoabgfenejglbffodgkkbkcdhcgfn), sign in, and turn it on by default in `/chrome`. For `chrome-devtools`, turn on the switch at `chrome://inspect/#remote-debugging`, and press Allow when Chrome asks.
 7. **Search:** `claude mcp add --transport http --scope user parallel https://mcp.parallel.ai/mcp`
-8. **Sign-ins that are left:** `opencode auth login` for each model provider, and the Claude app on my phone.
+8. **Sign-ins that are left:** `opencode auth login` only for a provider this computer has a plan for, and the Claude app on my phone.
 9. **Windows Terminal,** only if I use OpenCode in it: [five shortcuts](../README.md#what-gets-linked) to paste into its settings.
 10. **claude.ai and grok.com:** paste in [the short rules](../.claude/CLAUDE.web.md).
 11. **When I need them:** [VS Code](https://code.visualstudio.com/download), [Flutter](https://docs.flutter.dev/install), [Ghostty](https://ghostty.org/download), [Blender](https://www.blender.org/download/), [Mobbin](https://mobbin.com/mcp), and `docs-backup on <owner/repo>` for a daily copy of my docs, memory notes, activity log and HQ's notes, never on a work computer.
