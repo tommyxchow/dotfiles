@@ -28,7 +28,7 @@ import { FULL as NEARLY_FULL } from "./shared/day-notes.js";
 import { figureWidth, figures, figuresPx } from "./shared/figures.js";
 import { BETWEEN, CELL, RING_CELL, ringsFit } from "./shared/folded.js";
 import { CARD_ROOM, HoverCards } from "./shared/hover-card.js";
-import { RAIL_W, ROW, TEXT, lookOf, mix, textStyle, typeSize } from "./shared/look.js";
+import { RAIL_W, ROW, TEXT, lookOf, mix, plainOf, textStyle, typeSize } from "./shared/look.js";
 import { duration } from "./shared/format.js";
 import { drawnPx, textPx } from "./shared/lines.js";
 import { DRIFT, isStill, lights } from "./shared/motion.js";
@@ -77,7 +77,7 @@ const GPU = { id: "gpu", icon: "mods/tc-side/gpu.svg", name: "GPU", high: Infini
     color: ["ansi5"],
   },
   UP = { ...DOWN, id: "up", icon: "mods/tc-side/arrow-up.svg", name: "Up" };
-const colorOf = (t, { color }) =>
+export const colorOf = (t, { color }) =>
   !color ? t.muted : color.length > 1 ? mix(t[color[0]], t[color[1]], color[2]) : t[color[0]];
 // How many programs CPU has under it. How tall a graph is across the card and across half of it, and the least its top
 // stands for on the network, in bytes a second: what's always going on there stays at its foot.
@@ -405,13 +405,14 @@ export class Usage {
   // short window there's a cell for one: the one furthest over where it runs high, else the first.
   draw(t, { narrow }) {
     const now = Date.now(),
+      plain = plainOf(t), // For the cards, where these stand right on the hills' ground.
       limits = this.limits(now),
       all = this.meters(limits),
       [most] = all.filter(({ used, high }) => used >= high).sort((a, b) => b.used - b.high - (a.used - a.high));
     this.said = this.says(limits, now);
     this.opens(t.motion?.cx, now);
     const shows = narrow ? RINGS : this.shows,
-      round = narrow ? lookOf(t).corner : ROW / 2; // In the foot's bar they're pills, as what's in the one along the top.
+      round = lookOf(t).corner;
     const ring = (one) =>
       // With the card up a ring is simply at its reading, as the bars are: each frame of a glide would draw the whole card anew.
       meter(
@@ -459,7 +460,7 @@ export class Usage {
           .map(lights(t, id, { on: this.cards.lit(id), radius: round }))
           .on_click((_e, cx) => this.cards.now(id, cx))
           .children(rings);
-      return this.cards.card(id, t, el, inside, {
+      return this.cards.card(id, plain, el, inside, {
         ...(id === COMPUTER && { tall: TALL }),
         ...(narrow
           ? { beside: true }
@@ -468,8 +469,8 @@ export class Usage {
     };
     const seen = narrow && !fits ? [most ?? all[0]] : all,
       controls = [
-        [PLAN, seen.filter(({ id }) => id === LIMIT.id), () => this.plan(t, limits, now)],
-        [COMPUTER, seen.filter(({ id }) => id !== LIMIT.id), () => this.card(t, now)],
+        [PLAN, seen.filter(({ id }) => id === LIMIT.id), () => this.plan(plain, limits, now)],
+        [COMPUTER, seen.filter(({ id }) => id !== LIMIT.id), () => this.card(plain, now)],
       ].filter(([, ones]) => ones.length);
     return (
       narrow

@@ -4,6 +4,7 @@
 // What it teaches goes in its `lesson`, which stops once you know it (lessons.js).
 // Herdr's own can't be given our look, so it's left for the rows of a virtual list, which take no handlers.
 
+import { plainOf } from "./look.js";
 import { div } from "gpui-kit";
 import { Popup } from "gpui-base";
 import { rested } from "./counted.js";
@@ -575,7 +576,7 @@ export const tipOn =
     !words || (within && t.motion instanceof Motion && !t.motion.has(within) && !t.motion.tips?.lives(id, within))
       ? el
       : t.motion instanceof Motion
-        ? el.child((t.motion.tips ??= new Tips()).layer(t, id, words, { ...side, cut }))
+        ? el.child((t.motion.tips ??= new Tips()).layer(plainOf(t), id, words, { ...side, cut }))
         : cut
           ? el
           : el.tooltip(saysOf(words));

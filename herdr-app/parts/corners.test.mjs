@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boxesIn, cornerSays, misfits, notches, zigzags } from "./corners.mjs";
+import { boxesIn, cornerSays, misfits, notches, unlike, zigzags } from "./corners.mjs";
 
 const colorOf = (n) => ((n + 1) * 0x9e3779b1) >>> 8;
 // Draws each as { left, top, wide, tall, round } over the ones before it, and says what they were given.
@@ -46,6 +46,38 @@ test("one that's cut and was made higher than what's seen of it can be rounder t
     says = (tall) => misfits(boxesIn(seen, [{ ...given[0], corners: [0, 0, 27, 27], tall }, given[1]])).map(cornerSays);
   assert.deepEqual(says(94), []);
   assert.equal(says(47).length, 1);
+});
+
+test("a panel with another corner than the one beside it, or with two of its own, is found", () => {
+  const sidebar = { left: 0, top: 0, wide: 120, tall: 180, round: 13 },
+    page = { left: 128, top: 0, wide: 200, tall: 180, round: 13 },
+    says = (all, corners = []) => {
+      const [seen, given] = photo(all, 340, 200);
+      return unlike(
+        boxesIn(
+          seen,
+          given.map((one, i) => ({ ...one, corners: corners[i] ?? one.corners })),
+        ),
+      ).map(({ says }) => says);
+    };
+  assert.deepEqual(says([sidebar, page]), []);
+  // What Tommy saw on December 28.
+  assert.deepEqual(says([{ ...sidebar, round: 27 }, page], [[13, 13, 27, 27]]), [
+    "“box 0” has corners of 13 and 27px, and a panel has one all round",
+    "“box 0” has a corner of 27px, and “box 1” beside it one of 13px",
+  ]);
+  assert.deepEqual(says([{ ...sidebar, round: 14 }, page]), [], "nobody sees one pixel");
+  // The ground under the hills alone, which only ends where the page does.
+  assert.equal(says([{ ...sidebar, top: 130, tall: 50, round: 25 }, page], [[0, 0, 25, 25]]).length, 1);
+  assert.deepEqual(says([{ ...sidebar, top: 60, tall: 90, round: 27 }, page]), [], "no edge of theirs is level");
+  assert.deepEqual(
+    says([
+      { ...sidebar, tall: 28, round: 14 },
+      { ...page, tall: 28, round: 9 },
+    ]),
+    [],
+    "a button goes by its height",
+  );
 });
 
 test("a corner painted over in another color than the ground is found, and one in the ground's color isn't", () => {

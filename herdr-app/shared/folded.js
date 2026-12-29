@@ -15,7 +15,8 @@ export const CELL = 32,
   GROUP = 18;
 // What's left around the panels, with Pane gaps on.
 export const FRAME = 8;
-// The corner of what stands in the frame: the sidebar's panel, each pane and what's laid over one. It's the roundest Herdr makes a pane, so all are one kind.
+// The corner of what stands in the frame, on all four sides: the sidebar's panel, each pane and what's laid over one. It's the roundest Herdr makes a pane, so all
+// are one kind, and what's inside one of them gives way to it.
 export const ROUND = 13;
 // How tall the strip over each pane of a split is there. Its words are on one line with the sidebar's first heading (parts.js, `FIRST_TOP`).
 export const PANE_STRIP = 40;
@@ -31,13 +32,13 @@ const panels = (tall) => Object.fromEntries(CUSTOM.panels.map((panel) => [panelI
 // tabs, so the Inbox starts level with the top edge of the pane beside it (make-layout.mjs).
 export const PAGES_TOP = 3,
   PAGES_OPEN = 1;
-// How tall a bar that floats is: the ones along the window's top, and the one the foot's rings stand in.
+// How tall the bars that float along the window's top are.
 export const CAP = 38;
-// The foot: its bar, as far from the sidebar's bottom as from its sides, and folded what a cell has at its sides under the last one. In a frame the
-// panel's bottom corners go round the bar's ends as far from them too, so they're rounder than any other.
-export const BAR_EDGE = 8;
-export const FOOT_ROUND = CAP / 2 + BAR_EDGE;
-export const FOOT_OPEN = 1 + CAP + BAR_EDGE;
+// The foot: one row, as far from the panel's bottom as from its sides, where the computer's icon is under the lists' own, and folded what a cell has at
+// its sides under the last one.
+export const FOOT_IN = 10,
+  FOOT_TOP = 4,
+  FOOT_OPEN = FOOT_TOP + 28 + FOOT_IN; // `ROW` in look.js, which a layout can't read.
 export const FOOT_UNDER = 4;
 // The five pages, with search over them. In a window with no room for all of it at that height their cells are the first to get shorter, so with
 // the fifth page the rings are still there in each window they were in with four.

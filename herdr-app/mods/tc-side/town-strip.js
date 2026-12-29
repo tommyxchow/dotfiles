@@ -10,14 +10,12 @@
 import { div, image } from "gpui-kit";
 import { window } from "herdr";
 import { dayOf } from "./shared/activity.js";
-import { BAR_EDGE, CAP } from "./shared/folded.js";
+import { ROUND } from "./shared/folded.js";
 import { isInBox, isTyping } from "./shared/keep-typing.js";
 import { hushed } from "./shared/quiet.js";
 import { within } from "./shared/hover-card.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, ROW, isDark, typeSize } from "./shared/look.js";
-import { capsule } from "./shared/nav-button.js";
-import { at } from "./shared/shapes.js";
 import { trade } from "./shared/row-end.js";
 import { LIST_END } from "./parts.js";
 import { asleep, poseOf, reporterOf } from "./shared/figure.js";
@@ -88,10 +86,9 @@ const SKY_ROOM = 9000, // Wider than the sky ever is, so its height alone says h
 // The color the ground goes on with under it, told to the sidebar's foot, or null with no ground there.
 export const GROUND = "tc.town.ground";
 // That ground in the foot, on down to the sidebar's bottom and round its corners. It fades in once the hills are there and out as they fold, for which
-// it's `last` what it was. The bar the rings stand in (`footBar`) leaves a rim of 8px of it, so it has none of the cells the land over it has: there they
-// looked like chips in the edge, and what's painted isn't cut to a round corner. It's in a box that cuts it, as the hills are, or at 120% it ended a
-// pixel past them.
-export const groundUnder = (color, last, { wide, high, round }) =>
+// it's `last` what it was. It has none of the cells the land over it has: under words they're noise, in the edge they looked like chips, and what's
+// painted isn't cut to a round corner. It's in a box that cuts it, as the hills are, or at 120% it ended a pixel past them.
+export const groundUnder = (color, last, { wide, high, free }) =>
   last
     ? [
         div()
@@ -109,28 +106,13 @@ export const groundUnder = (color, last, { wide, high, round }) =>
               .left(0)
               .w(wide)
               .h(2 * high)
-              .rounded_b(round)
+              .rounded_b(free ? ROUND : 0)
               .bg(last)
               .opacity(color ? 1 : 0)
               .transition("opacity", { duration: 160, easing: "ease-out" }),
           ),
       ]
     : [];
-// How much of the sidebar's own color is under the bar's glass, or the quiet words on it would be hard to read over the ground of a night in a light theme.
-export const BAR_SOLID = 0.75;
-// The bar the rings and buttons stand in, as the one along the window's top is, on that ground.
-export const footBar = (t, wide) => [
-  div()
-    .absolute()
-    .top(1)
-    .left(BAR_EDGE)
-    .w(wide - 2 * BAR_EDGE)
-    .h(CAP)
-    .rounded(CAP / 2)
-    .bg(at(t.chrome, BAR_SOLID)),
-  capsule(t, BAR_EDGE, wide - 2 * BAR_EDGE).top(1),
-];
-
 // Which place each has, as a Map from address to place. Whoever had one keeps it, or a session that ends would move all the others. New ones
 // start in the middle, and HQ is right there, where it has come down to, but for a place too narrow for more than two. With more of them than places, each
 // that needs you has one before anybody else. Then there's one in each pose, or several at work would leave nobody asleep, and then the most urgent.

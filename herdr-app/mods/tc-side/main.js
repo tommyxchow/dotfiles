@@ -46,7 +46,7 @@ import {
 } from "herdr";
 import { topRow } from "./top.js";
 import { hushed } from "./shared/quiet.js";
-import { GROUND, HORIZON, footBar, groundUnder, placeOf } from "./town-strip.js";
+import { GROUND, HORIZON, groundUnder, placeOf } from "./town-strip.js";
 import { airIn, leastAir, skyTall } from "./town-sky.js";
 import {
   AgentList,
@@ -117,7 +117,7 @@ import {
 } from "./sidebar.js";
 import { listsAt, SIDEBAR_ROOM } from "./shared/sidebar.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { BAR_EDGE, BETWEEN, CELL, FOOT_OPEN, FOOT_ROUND, FOOT_UNDER, GLYPH, GROUP } from "./shared/folded.js";
+import { BETWEEN, CELL, FOOT_IN, FOOT_OPEN, FOOT_TOP, FOOT_UNDER, GLYPH, GROUP } from "./shared/folded.js";
 import { count } from "./shared/format.js";
 import { lineInset, sectionLine } from "./shared/gaps.js";
 import { standsNow, waitsOnYou } from "./shared/cloud-row.js";
@@ -128,7 +128,7 @@ import { SETTLED } from "./shared/asked-settled.js";
 import { CLOSED } from "./shared/one-box.js";
 import { STARTED, TURNS } from "./shared/request-do.js";
 import { LEAVE, leaveChanged } from "./shared/leave.js";
-import { LINE_TALL, TEXT, ROW, ICON, RAIL_W, WORDS_TALL, dress, lookOf, textStyle } from "./shared/look.js";
+import { LINE_TALL, TEXT, ROW, ICON, RAIL_W, WORDS_TALL, dress, lookOf, textStyle, onGround } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
 import { FRAME, floats, insideOf, onFrame, sidePanel } from "./shared/frame.js";
 import { LIGHT } from "./shared/window-light.js";
@@ -144,7 +144,6 @@ import { SESSION_FACTS, SESSION_SHOWN, SHOWN_LASTS } from "./shared/session-wind
 import { hear, tell, tellKept, told, wake } from "./shared/tell.js";
 import { PAGE_COUNTS, sayNews, sayStuck } from "./shared/page-buttons.js";
 import { takeOver } from "./shared/carry-on.js";
-import { CAP_IN } from "./shared/nav-button.js";
 import { pretty } from "./shared/pretty.js";
 
 // Room under each list, the same as the Agents heading's top margin. The last row holds it, so it
@@ -167,10 +166,6 @@ const NAME_PAD = 8,
   NAME_GAP = 8;
 // From there to the meters, over what's between two of them, or its arrow looks like a part of the first.
 const METERS_APART = 12;
-// The bar the foot's rings and buttons stand in, the one along the window's top (`capsule`): how far it is from the sidebar's edges, how far what's in it is, and
-// the corner of what lights up there.
-const BAR_IN = BAR_EDGE + CAP_IN,
-  IN_BAR = ROW / 2;
 // How high the hills are at the sidebar's bottom as each of their forms: with the sky they always have, by how high the window is (`leastAir`).
 const hillsHigh = (form) => placeOf(form) + (form === "town" ? leastAir(windowTall()) : 0);
 // How far over and under the line under Spaces a press takes hold of it, which is the space its last row has under it, and less than the next
@@ -500,16 +495,16 @@ export default class SheetSide extends View {
   }
 
   // `glyph` is the name of an icon in tc-docs, or the path of one of this mod's own svgs.
-  button(t, id, glyph, label, action, size = ICON, keys = [], round = lookOf(t).corner) {
+  button(t, id, glyph, label, action, size = ICON, keys = []) {
     return h_flex()
       .id(id)
       .size(ROW)
       .flex_none()
       .items_center()
       .justify_center()
-      .rounded(round)
+      .rounded(lookOf(t).corner)
       .text_color(t.muted)
-      .map(lights(t, id, { radius: round }))
+      .map(lights(t, id))
       .hover((s) => s.text_color(t.foreground))
       .cursor_pointer()
       .map(tipOn(t, id, { title: label, keys }))
@@ -645,7 +640,9 @@ export default class SheetSide extends View {
     );
   }
 
-  footer(t, narrow, width) {
+  footer(plain, narrow, width) {
+    // It stands right on the ground of the hills, in ink for that color.
+    const t = !narrow && told(GROUND) ? onGround(plain, told(GROUND)) : plain;
     const machine = spaces().find((s) => s.active)?.machine ?? null;
     const label = machine ?? "This computer";
     // With one computer its name tells nothing apart, so it's only an icon, and the meters have room for their names.
@@ -655,17 +652,7 @@ export default class SheetSide extends View {
       openOverlay({ mod: "sheet-side", kind: "popup", width: 220, height: 320, props: { menu: "machines" } });
     const { app, mode } = updates();
     const settings = (narrow ? this.cell : this.button)
-      .call(
-        this,
-        t,
-        "sheet-settings",
-        "settings",
-        "Settings",
-        () => run("app.settings"),
-        ICON,
-        keysFor("app.settings"),
-        IN_BAR,
-      )
+      .call(this, t, "sheet-settings", "settings", "Settings", () => run("app.settings"), ICON, keysFor("app.settings"))
       .relative()
       .when(Boolean(app.ready || (app.available && !(mode === "auto" && app.downloading))), (el) =>
         el.child(cornerDot(t, (narrow ? RAIL_W : ROW) / 2, (narrow ? CELL : ROW) / 2, { ground: t.chrome })),
@@ -683,7 +670,7 @@ export default class SheetSide extends View {
 
     // The meters say what fits past the computer's name and its arrow, so narrower their names go, then their numbers, and only
     // then anything of it. One longer than "This computer" is cut before the numbers go, and never for the meters' names.
-    const room = width - 2 * BAR_IN - ROW,
+    const room = width - 2 * FOOT_IN - ROW,
       past = (name) =>
         room - (alone ? ROW : 2 * NAME_PAD + ICON + name + 2 * NAME_GAP + ICON) - (alone ? 2 : METERS_APART),
       name = textPx(label, TEXT),
@@ -692,21 +679,20 @@ export default class SheetSide extends View {
       .relative()
       .id("sidebar-foot")
       .size_full()
-      .px(BAR_IN)
+      .px(FOOT_IN)
       .items_center()
-      .pt(1)
-      .pb(BAR_EDGE + (floats(narrow) ? FRAME : 0)) // Its panel ends that far over the window's bottom.
+      .pt(FOOT_TOP)
+      .pb(FOOT_IN + (floats(narrow) ? FRAME : 0)) // Its panel ends that far over the window's bottom.
       .children(
         groundUnder(told(GROUND), (this.grass = told(GROUND) ?? this.grass), {
           wide: width,
           high: FOOT_OPEN,
-          round: floats(narrow) ? FOOT_ROUND : 0,
+          free: floats(narrow),
         }),
       )
-      .children(footBar(t, width))
       .child(
         alone
-          ? this.button(t, "sheet-machines", "monitor", opens, openMachines, ICON, [], IN_BAR)
+          ? this.button(t, "sheet-machines", "monitor", opens, openMachines, ICON)
           : this.machineButton(t, machine, label, room - meters, openMachines),
       )
       .child(div().flex_1())
@@ -730,10 +716,10 @@ export default class SheetSide extends View {
       .px(pad)
       .gap(gap)
       .items_center()
-      .rounded(IN_BAR)
+      .rounded(lookOf(t).corner)
       .text_size(TEXT)
       .text_color(t.muted)
-      .map(lights(t, id, { radius: IN_BAR }))
+      .map(lights(t, id))
       .hover((s) => s.text_color(t.foreground))
       .cursor_pointer()
       .map(tipOn(t, id, label, named ? { cut: TEXT, adds: room - left } : {}))

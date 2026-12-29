@@ -64,8 +64,9 @@ Its sections, their room and order, the rings and the card at its foot, and how 
   Beside each is its number, and its name too, where that fits past the computer's button (`fit`), so narrower the names go first and then the numbers. With one computer that button is only an icon,
   and the names show at the widths the sidebar is kept at. With another added it has a name and an arrow again, and then, with all three
   rings, the numbers show from 421px and the names not at all, since they would need 536 and the sidebar stops at 480. Without a Claude limit there are two rings, and the names show from 415px.
-  They stand in the bar that floats along the window's top (`capsule` in `shared/nav-button.js`), with pills in it, and it's there with the hills folded away too, so nothing moves as they go. Under its
-  glass is the sidebar's own color (`BAR_SOLID` in `town-strip.js`), and a test holds every word on it at 4.5:1 over the ground of each season and hour.
+  They stand right on the ground of the hills, or with those folded away on the sidebar's own color, with no bar of their own, so no corner has to fit in the panel's. `FOOT_IN` is how far in,
+  which has the computer's icon under the lists' ones. Their ink is white or black by the ground of the hour, and each color goes as far toward that as it takes (`onGround`), lit too: a test
+  holds every word at 4.5:1 and every ring at 3:1 over the ground of each season and hour. What opens over them has the theme's own colors.
   **There are two things to point at, Claude's ring and the computer's two**, each with one card over its middle and inside the sidebar (`amid` in `hover-card.js`). CPU and RAM are one control,
   with the room between them, folded too: they light up as one shape, and from one to the other nothing closes, opens or moves. Tommy, 12/28: "It should be one unit ... they're basically
   the same tooltip". Claude's card has only the plan: each limit, when it resets, where it ends and the budget, and nothing is read for it.

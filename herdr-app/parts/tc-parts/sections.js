@@ -54,7 +54,7 @@ import { Pairs, PlainPairs, divider, pairName, pairRoom } from "./shared/pairs.j
 import { Pictures } from "./docs/pictures.js";
 import { HomePage, SECTIONS as ON_HOME } from "./docs/home-page.js";
 import { Inbox } from "./side/inbox.js";
-import { footBar, groundUnder } from "./side/town-strip.js";
+import { groundUnder } from "./side/town-strip.js";
 import { Usage } from "./side/usage-foot.js";
 import { agents } from "./docs/home-cards.js";
 import { needs } from "./docs/home-needs.js";
@@ -108,7 +108,7 @@ import { NEEDS, WORK, homeData } from "./shared/home-data.js";
 import { CARD_ENDS, CARD_ROOM, CARD_SIDE, CardParts, HoverCards } from "./shared/hover-card.js";
 import { limitBars } from "./shared/limit-bars.js";
 import { answeredCard, cardIcon, cardTop, docCard, questionCard } from "./shared/inbox-cards.js";
-import { FOOT_OPEN, FOOT_ROUND } from "./shared/folded.js";
+import { FOOT_IN, FOOT_OPEN } from "./shared/folded.js";
 import { FRAME, ROUND } from "./shared/frame.js";
 import { pageEdge } from "./shared/page-edge.js";
 import { at } from "./shared/shapes.js";
@@ -125,6 +125,7 @@ import {
   nested,
   raised,
   shortCorner,
+  onGround,
 } from "./shared/look.js";
 import { cloudCard, cloudMark } from "./shared/cloud-row.js";
 import { CODE_LINE, codeMark, lineShape } from "./shared/soft-marks.js";
@@ -2166,28 +2167,49 @@ const WORKERS = {
       },
       { make: (cx) => ({ full: new Usage(cx, false), high: new Usage(cx, false), first: new Usage(cx, false) }) },
     ),
-    // Its ground by day, at dusk and at night, as wide as the sidebar can be and as narrow as it's open.
-    part("The bar the rings stand in, at the sidebar's bottom", (t) =>
+    // Beside a page, so the check sees that the two have one corner (../corners.mjs).
+    part("The sidebar's bottom, beside a page", (t) =>
       [
-        ["On the hills by day", 464, "#5d7a45"],
-        ["At night", 464, "#424647"],
-        ["Narrow, with the hills folded", 290, null],
-      ].map(([name, wide, ground]) => [
-        name,
-        div()
-          .relative()
-          .w(wide)
-          .pt(FOOT_OPEN)
-          .rounded_b(FOOT_ROUND)
-          .bg(t.chrome)
-          .child(
-            div()
-              .relative()
-              .h(FOOT_OPEN)
-              .children(groundUnder(ground, ground, { wide, high: FOOT_OPEN, round: FOOT_ROUND }))
-              .children(footBar(t, wide)),
-          ),
-      ]),
+        ["On the hills by day", 300, "#5d7a45"],
+        ["At night", 300, "#424647"],
+        ["With the hills folded", 300, null],
+      ].map(([name, wide, ground]) => {
+        const on = ground ? onGround(t, ground) : t;
+        return [
+          name,
+          h_flex()
+            .gap(FRAME)
+            .child(
+              v_flex()
+                .id("sidebar-panel")
+                .w(wide)
+                .h(120)
+                .justify_end()
+                .rounded(ROUND)
+                .bg(t.chrome)
+                .child(
+                  div()
+                    .relative()
+                    .h(FOOT_OPEN)
+                    .children(groundUnder(ground, ground, { wide, high: FOOT_OPEN, free: true }))
+                    .child(
+                      h_flex()
+                        .absolute()
+                        .inset_0()
+                        .px(FOOT_IN)
+                        .pb(FOOT_IN)
+                        .items_end()
+                        .gap(12)
+                        .text_size(TEXT)
+                        .child(div().text_color(on.dim).child("Claude"))
+                        .child(div().text_color(on.muted).child("41%"))
+                        .child(div().text_color(on.nearly_full_words).child("97%")),
+                    ),
+                ),
+            )
+            .child(div().id("page-beside").w(120).h(120).rounded(ROUND).bg(t.background)),
+        ];
+      }),
     ),
     part("Charts in a doc", (t) =>
       ["line", "bar", "stacked"].flatMap((kind) => {

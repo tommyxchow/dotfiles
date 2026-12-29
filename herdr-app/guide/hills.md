@@ -45,8 +45,8 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
   scroll over it, so nothing is ever cut across the water. `leastAir` in `town-sky.js` is how much sky it has at the least by how high the window is: 82px in one 1080 high, and 154px
   from 2160 on. `gives()` in `sections.js` gives out the room, and only where the lists would have fewer than `LEAST_ROWS` left is nothing of it there. To take it out, have `gives()` say `form: null`.
 - **Its ground goes on to the sidebar's bottom** (`groundUnder` in `town-strip.js`), round its corners, in the color the land ends in (`foot`), with no fade, since a fade from the grass
-  to a gray went through a muddy green. The rings stand on it in their bar, as `sidebar.md` says. The
-  panel's bottom corners go round that bar's ends (`FOOT_ROUND` in `folded.js`), and nothing is drawn on the rim between them, where it looks like a chip.
+  to a gray went through a muddy green. Claude, the computer and Settings stand right on it, in ink
+  that's picked for that color (`onGround` in `shared/look.js`), as `sidebar.md` says. Its corners are the panel's (`ROUND` in `folded.js`), and nothing is drawn over their curve, where it looks like a chip.
 - **Something small always goes on in them** (`town-alive.js`): stars, the far city's windows, the lights on its mast and the light on the water at night, and by
   day thin clouds, a pair of far birds, grass and leaves in the wind and light on the water. The fog has a brighter wisp in it from a sidebar of about 360px on, and some of the fir's lights
   go on and off. Each is a slot over a wheel that `spin` turns, so Herdr moves it by itself, and none of it runs a script or draws the sidebar. It goes on when the

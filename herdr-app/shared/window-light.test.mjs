@@ -282,31 +282,29 @@ test("the sidebar's panel, the panes beside it and a picture over one start and 
   host.reset();
 });
 
-// Tommy, 12/28: "the bottom left and right corner of the left side panel is a bit like weird". The bar's round ends stood in a corner far less round, so
-// the rim between them was 8px along the sides and 14 at the corner, and specks of the ground's texture were drawn past the curve.
-test("the bar with the rings stands in the panel's bottom corners with one even rim, with nothing drawn on it", async () => {
-  const { BAR_EDGE, FOOT_ROUND, FOOT_OPEN } = await import("./folded.js"),
-    { CAP } = await import("./nav-button.js"),
+// Tommy, 12/28: "the corner is not consistent now anymore ... you really have to be aware of the surrounding area too". Its bottom corners were rounder than
+// its top ones and the page's beside them, to fit a bar in them.
+test("the sidebar's panel has one corner all round, the one a page beside it has, and so has the ground at its foot", async () => {
+  const { FOOT_OPEN } = await import("./folded.js"),
     { groundUnder } = await import("../mods/tc-side/town-strip.js"),
     { paint_path } = globalThis.window,
-    bottoms = new Set();
-  assert.equal(FOOT_ROUND, CAP / 2 + BAR_EDGE);
-  assert.equal(FOOT_OPEN - CAP - 1, BAR_EDGE);
+    corners = new Set();
   host.reset({ layoutOptions: { pane_gaps: true } });
   globalThis.window.paint_path = (path, fill) => {
-    const straight = path.calls.filter(([name]) => name === "line_to").map(([, [x, y]]) => [x, y]),
-      low = Math.max(...path.calls.flatMap(([, at]) => (at?.length === 2 ? [at[1]] : [])));
-    bottoms.add(Math.min(...straight.filter(([, y]) => y === low).map(([x]) => x)));
+    const straight = path.calls.filter(([name]) => /^(line|move)_to$/.test(name)).map(([, [x, y]]) => [x, y]),
+      ys = path.calls.flatMap(([, at]) => (at?.length === 2 ? [at[1]] : []));
+    for (const edge of [Math.min(...ys), Math.max(...ys)])
+      corners.add(Math.min(...straight.filter(([, y]) => y === edge).map(([x]) => x)));
     return paint_path(path, fill);
   };
   sidePanel(ours("light"), { y: 0, width: 480 }, div());
   globalThis.window.paint_path = paint_path;
-  assert.deepEqual(bottoms, new Set([FOOT_ROUND]));
-  const [ground] = groundUnder("#445544", "#445544", { wide: 464, high: FOOT_OPEN, round: FOOT_ROUND });
+  assert.deepEqual(corners, new Set([ROUND]));
+  const [ground] = groundUnder("#445544", "#445544", { wide: 464, high: FOOT_OPEN, free: true });
   assert.equal(findAll(ground, (n) => n.kind === "paint_path").length, 0);
   // Herdr rounds a box by half its shorter side at most.
-  const [grass] = findAll(ground, (n) => style(n, "rounded_b") === FOOT_ROUND);
-  assert.ok(style(grass, "h") >= 2 * FOOT_ROUND);
+  const [grass] = findAll(ground, (n) => style(n, "rounded_b") === ROUND);
+  assert.ok(style(grass, "h") >= 2 * ROUND);
   host.reset();
 });
 

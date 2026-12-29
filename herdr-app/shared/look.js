@@ -506,6 +506,36 @@ export function noLouder(t, color) {
   return one;
 }
 const READS = 4.5;
+// The theme for what stands right on `ground`, which can be any color at any hour: its plain ink is white or black, whichever reads better there, and each
+// other color goes only as far toward that as reading takes, or for a ring as seeing it does, lit by the pointer too. What opens over it, like a
+// tooltip, has the theme's own colors (`plainOf`).
+const LIT = 0.14,
+  WORDS_THERE = ["muted", "dim", "nearly_full_words"],
+  RINGS_THERE = ["ansi4", "ansi5", "ansi6", "nearly_full", "unread"];
+const plains = new WeakMap(),
+  inked = { key: "", colors: {} }; // The foot asks for them at each draw.
+export const plainOf = (t) => plains.get(t) ?? t;
+export function onGround(t, ground) {
+  const key = [ground, ...WORDS_THERE, ...RINGS_THERE].map((name) => t[name] ?? name).join();
+  if (key !== inked.key) {
+    const [white, black] = ["#ffffff", "#000000"],
+      ink = contrast(white, ground) >= contrast(black, ground) ? white : black,
+      lit = mix(ground, ink, LIT),
+      part = (much) =>
+        Math.round(much * 255)
+          .toString(16)
+          .padStart(2, "0"),
+      colors = { background: ground, chrome: ground, foreground: ink },
+      clear = (role, least) =>
+        untilRead(colors, t[role], (one) => contrast(one, lit) >= least && contrast(one, ground) >= least);
+    for (const role of WORDS_THERE) colors[role] = clear(role, READS);
+    for (const role of RINGS_THERE) colors[role] = clear(role, 3);
+    Object.assign(inked, { key, colors: { ...colors, hover: ink + part(LIT), pressed: ink + part(LIT + 0.08) } });
+  }
+  const on = Object.assign(Object.create(t), inked.colors);
+  plains.set(on, t);
+  return on;
+}
 export function inkOn(t, color, fill, under = fill) {
   const ground = fill.length > 7 ? mix(under, fill, parseInt(fill.slice(7, 9), 16) / 255) : fill;
   return untilRead(t, color, (one) => contrast(one, ground) >= READS);

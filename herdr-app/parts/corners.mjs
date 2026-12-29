@@ -86,6 +86,56 @@ const px = (n) => String(Math.round(n * 10) / 10);
 export const cornerSays = ({ inner, outer, gap, has, fits }) =>
   `“${inner.says}” has a corner of ${px(has)}px, ${px(gap)}px inside one of ${px(Math.max(...outer.corners))}px (${outer.says ? `“${outer.says}”` : "the box around it"}), so ${px(fits)}px would fit`;
 
+// What's as large as a panel has one corner all round, and what stands beside it with an edge at the same height has that corner too, or one of
+// them is the odd one out (Tommy, 12/28: "you really have to be aware of the surrounding area too", when the sidebar's bottom corners were 27
+// beside a page's 13). A button or a bar goes by its height, so none is looked at.
+const LARGE = { wide: 100, tall: 40 },
+  BESIDE = 16; // How far apart two of them stand at most.
+export function unlike(shapes) {
+  const large = shapes.filter(
+      ({ box, tall, cut }) =>
+        box.right - box.left >= LARGE.wide &&
+        Math.max(box.bottom - box.top, tall ?? 0) >= LARGE.tall &&
+        !cut.some(Boolean),
+    ),
+    differ = (a, b) => a && b && Math.abs(a - b) > OFF;
+  const own = large
+    .filter(({ corners }) => corners.every(Boolean) && differ(Math.min(...corners), Math.max(...corners)))
+    .map(({ box, says, corners }) => ({
+      box,
+      says: `“${says}” has corners of ${px(Math.min(...corners))} and ${px(Math.max(...corners))}px, and a panel has one all round`,
+    }));
+  // Each edge two can share, with the corner each has at the end where they meet: from the top left round, the first's and then the other's.
+  const EDGES = [
+    ["top", "right", "left", 1, 0],
+    ["bottom", "right", "left", 2, 3],
+    ["left", "bottom", "top", 3, 0],
+    ["right", "bottom", "top", 2, 1],
+  ];
+  const pairs = large.flatMap((a) =>
+    large.flatMap((b) => {
+      const met = EDGES.find(([edge, end, start, mine, theirs]) => {
+        const gap = b.box[start] - a.box[end];
+        return (
+          Math.abs(a.box[edge] - b.box[edge]) <= 1 &&
+          gap >= 0 &&
+          gap <= BESIDE &&
+          differ(a.corners[mine], b.corners[theirs])
+        );
+      });
+      return met
+        ? [
+            {
+              box: a.box,
+              says: `“${a.says}” has a corner of ${px(a.corners[met[3]])}px, and “${b.says}” beside it one of ${px(b.corners[met[4]])}px`,
+            },
+          ]
+        : [];
+    }),
+  );
+  return [...own, ...pairs];
+}
+
 // A round box whose corner is filled with a color that's neither its own nor what it stands on. Herdr cuts only along straight lines, so what's
 // square in a round box has its corners painted over in the ground's color, and that shows once it's the wrong one (Tommy, 12/28: "that same
 // border issue on light mode"). `photo` is of the same view in its real colors.

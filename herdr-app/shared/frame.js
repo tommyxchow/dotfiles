@@ -7,7 +7,7 @@
 
 import { div } from "gpui-kit";
 import { isDark, lookOf } from "./look.js";
-import { FOOT_ROUND, FRAME, ROUND } from "./folded.js";
+import { FRAME, ROUND } from "./folded.js";
 import { COVERS } from "./light-colors.js";
 import { floats, insideOf, panesAt, withinWindow } from "./sidebar.js";
 import { sidebarGrip } from "./sidebar-grip.js";
@@ -33,10 +33,10 @@ export function sidePanel(t, { y, width, narrow }, el) {
     over = free ? panesAt() : 0, // Level with the panes beside it. Over it are the page buttons, in the frame as the tabs are (tc-side/top.js).
     high = windowTall() - over - edge,
     wide = width - 2 * edge,
-    whole = free ? box(0, 0, wide, high, ROUND, FOOT_ROUND) : box(0, 0, wide, high, 0),
+    whole = free ? box(0, 0, wide, high, ROUND) : box(0, 0, wide, high, 0),
     // In dark it ends inside its line, which is see-through, so that's as red as the light is right there. In light the line needs the panel under it:
     // over the frame a dark one is darker than both sides, and a white one is lost at rest.
-    inside = free && isDark(t) ? box(1, 1, wide - 2, high - 2, ROUND - 1, FOOT_ROUND - 1) : whole,
+    inside = free && isDark(t) ? box(1, 1, wide - 2, high - 2, ROUND - 1) : whole,
     slice = (from, to, it, fill, ring = 0) =>
       div()
         .absolute()

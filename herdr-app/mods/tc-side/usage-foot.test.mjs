@@ -313,15 +313,14 @@ test("a number that gets longer or shorter moves nothing, and the one that runs 
 test("the row has the same space on every side, folded too", async () => {
   const { blocksTall } = await import("../../shared/folded.js"),
     { draw, at } = await foot(),
-    row = draw(),
-    line = 1;
-  // They stand in the bar the window's top has, which is as far from the sidebar's bottom as from its sides.
-  const { CAP, CAP_IN } = await loadMod("../shared/nav-button.js"),
-    edge = blocksTall(false)["sidebar-footer"] - line - CAP;
-  assert.equal(edge, 8);
+    row = draw();
+  // As far from the panel's bottom as from its sides.
+  const { FOOT_IN, FOOT_TOP } = await loadMod("../shared/folded.js"),
+    { ROW } = await loadMod("../shared/look.js");
+  assert.equal(blocksTall(false)["sidebar-footer"], FOOT_TOP + ROW + FOOT_IN);
   assert.deepEqual(
     [style(at("usage"), "h"), style(find(row, "sidebar-foot"), "px"), style(at("sheet-settings"), "size")],
-    [CAP - 2 * CAP_IN, edge + CAP_IN, 28],
+    [ROW, FOOT_IN, ROW],
   );
   const folded = (await foot({ width: 48 })).draw(),
     cells = findAll(folded, (el) =>
@@ -1359,18 +1358,16 @@ test("each limit is noted for Analytics as it changes, and by one window only", 
   );
 });
 
-test("every word in the foot's bar reads over the ground of any season and hour, in light and in dark", async () => {
+test("every word at the sidebar's foot reads right on the ground of any season and hour, and each ring shows, in light and in dark", async () => {
   const { readFileSync } = await import("node:fs"),
-    { dress, contrast, isDark, lookOf, mix } = await loadMod("../shared/look.js"),
-    { BAR_SOLID } = await loadMod("tc-side/town-strip.js"),
-    { sceneOf } = await loadMod("tc-side/town-scene.js");
+    { dress, contrast, isDark, onGround, plainOf } = await loadMod("../shared/look.js"),
+    { sceneOf } = await loadMod("tc-side/town-scene.js"),
+    { METERS, colorOf } = await loadMod("tc-side/usage-foot.js");
   for (const name of ["tidy-dark", "tidy-light"]) {
     const { background, ansi, colors } = JSON.parse(
         readFileSync(new URL(`../../themes/${name}.json`, import.meta.url), "utf8"),
       ),
-      t = dress({ background, ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])), ...colors }),
-      { cap } = lookOf(t),
-      glass = cap.length > 7 ? parseInt(cap.slice(7), 16) / 255 : 1;
+      t = dress({ background, ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])), ...colors });
     for (const month of [0, 3, 6, 9])
       for (let hour = 0; hour < 24; hour += 1.5) {
         const { foot } = sceneOf({
@@ -1379,12 +1376,17 @@ test("every word in the foot's bar reads over the ground of any season and hour,
             dark: isDark(t),
             shipped: 0,
           }),
-          on = mix(mix(foot, t.chrome, BAR_SOLID), cap.slice(0, 7), glass);
-        for (const word of ["dim", "muted", "foreground"])
-          assert.ok(
-            contrast(t[word], on) >= 4.5,
-            `${name}, month ${month}, ${hour}:00, ${word}: ${contrast(t[word], on)}`,
-          );
+          on = onGround(t, foot),
+          at = `${name}, month ${month}, ${hour}:00`;
+        for (const word of ["dim", "muted", "foreground", "nearly_full_words"])
+          assert.ok(contrast(on[word], foot) >= 4.5, `${at}, ${word}: ${contrast(on[word], foot)}`);
+        for (const { id, color } of METERS)
+          if (color) {
+            const ring = colorOf(on, { color });
+            assert.ok(contrast(ring, foot) >= 3, `${at}, the ring of ${id}: ${contrast(ring, foot)}`);
+          }
+        assert.ok(contrast(on.nearly_full, foot) >= 3, `${at}, a ring that's nearly full`);
+        assert.equal(plainOf(on), t, "what opens over it has the theme's own colors");
       }
   }
 });

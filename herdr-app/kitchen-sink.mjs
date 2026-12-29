@@ -53,7 +53,7 @@ import {
   unseen,
 } from "./parts/ink.mjs";
 import { emptyRoom, isLeft, unmeasured } from "./parts/room.mjs";
-import { boxesIn, cornerSays, misfits, notches, zigzags } from "./parts/corners.mjs";
+import { boxesIn, cornerSays, misfits, notches, unlike, zigzags } from "./parts/corners.mjs";
 import { TIMES } from "./parts/tc-parts/zoom.js";
 import { pickTheme, slugOf, themeNamed } from "./pick-theme.mjs";
 import { decodePng, encodePng, plainSize } from "./settle.mjs";
@@ -512,8 +512,9 @@ async function main(asked, { keep = false, check = false, forPage = false, named
           isNew: !isLeft(one) && `${one.kind} ${one.id}`,
         });
       const boxes = drawn.filter(({ line }) => !line);
-      for (const { box, says } of [
+      for (const { box, says, isNew } of [
         ...misfits(boxes).map((one) => ({ box: one.inner.box, says: cornerSays(one) })),
+        ...unlike(boxes).map((one) => ({ ...one, isNew: "corners" })), // These fail the check.
         ...zigzags(boxes, all[i].leaves),
         // Only light has that photo, and a box lies in the same place in both.
         ...THEMES.flatMap((theme) => notches(boxes, seen(photos[`${theme}-${i}`]))),
@@ -521,7 +522,7 @@ async function main(asked, { keep = false, check = false, forPage = false, named
         const { left, top } = box,
           sheet = sheets[turn[Math.floor(left / wide)]],
           part = sheet?.parts.findLast(({ y }) => y <= top);
-        if (part) found.push({ part: part.id, says, at: [left, top, file] });
+        if (part) found.push({ part: part.id, says, at: [left, top, file], isNew: isNew && `${isNew} ${part.id}` });
       }
     }
     say("read");
@@ -570,7 +571,7 @@ async function main(asked, { keep = false, check = false, forPage = false, named
     if (check)
       console.log(
         many
-          ? `\nThe room is uneven in ${many} new places, which are among those to look at. Even it out, or say in parts/room.mjs why it's meant.`
+          ? `\nThe room is uneven or two corners differ in ${many} new places, which are among those to look at. Even it out, or for the room say in parts/room.mjs why it's meant.`
           : "\nThe room is even, but for what's listed in parts/room.mjs.",
       );
     return errors.length || many ? 1 : 0;
