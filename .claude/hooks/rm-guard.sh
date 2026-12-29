@@ -46,70 +46,10 @@ timed() {
       shift
       NODE_OPTIONS= node -e '
         const [, seconds, program, ...args] = process.argv;
-        const { spawn } = require("node:child_process");
-        const tag = require("node:crypto").randomUUID();
-        // A launcher can leave jq holding the hook open. Give it pipes
-        // owned by this timer, so a timeout closes them with the launcher.
-        const parser = spawn(program, ["--arg", "guardRun", tag, ...args], {
-          stdio: ["inherit", "pipe", "pipe"],
+        const result = require("node:child_process").spawnSync(program, args, {
+          stdio: "inherit", timeout: Number(seconds) * 1000,
         });
-        // PowerShell startup alone took 4.6s under load. Only warm it for
-        // slow checks. It may pin a handle early but needs our word to stop it.
-        let helper;
-        function prepare() {
-          const shell = require("node:path").join(process.env.SystemRoot, "System32/WindowsPowerShell/v1.0/powershell.exe");
-          helper = spawn(shell, ["-NoProfile", "-NonInteractive", "-Command", `
-            $ErrorActionPreference = "Stop"
-            function findParser {
-              $parent = "ParentProcessId = ${parser.pid}"
-              foreach ($row in Get-CimInstance Win32_Process -Filter $parent) {
-                if ($row.Name -ne "jq.exe" -or !$row.CommandLine.Contains("${tag}")) { continue }
-                $p = [Diagnostics.Process]::GetProcessById($row.ProcessId)
-                $null = $p.Handle
-                $live = Get-CimInstance Win32_Process -Filter "$parent AND ProcessId = $($p.Id)"
-                if ($live.Name -eq "jq.exe" -and $live.CommandLine.Contains("${tag}")) { return $p }
-              }
-            }
-            $child = findParser
-            if ([Console]::ReadLine() -cne "stop") { exit }
-            if (!$child) { $child = findParser }
-            if ($child) { $child.Kill(); $child.WaitForExit() }
-          `], { stdio: ["pipe", "ignore", "ignore"] });
-          // Missing or failed cleanup cannot change the verdict.
-          helper.on("error", () => {});
-          helper.stdin.on("error", () => {});
-        }
-        const limit = Number(seconds) * 1000;
-        const end = performance.now() + limit;
-        const warm = setTimeout(prepare, 2000);
-        const deadline = setTimeout(() => finish(124), limit);
-        const output = [];
-        let remaining = 1024 * 1024; // Same combined output limit as spawnSync.
-        for (const stream of [parser.stdout, parser.stderr]) {
-          stream.on("error", () => finish(1));
-          stream.on("data", chunk => {
-            remaining -= chunk.length;
-            if (remaining < 0) return finish(1);
-            if (stream === parser.stdout) output.push(chunk);
-            else process.stderr.write(chunk);
-          });
-        }
-        parser.on("error", () => finish(1));
-        parser.on("close", code => finish(performance.now() >= end ? 124 : code ?? 1, true));
-        function finish(code, closed = false) {
-          if (process.exitCode !== undefined) return;
-          process.exitCode = code;
-          clearTimeout(warm);
-          clearTimeout(deadline);
-          if (!code) process.stdout.write(Buffer.concat(output));
-          if (closed || !parser.pid) return helper?.kill();
-          parser.kill();
-          parser.stdout.destroy();
-          parser.stderr.destroy();
-          if (!helper) prepare();
-          helper.stdin.end("stop\n");
-          setTimeout(() => helper.kill(), 6000).unref();
-        }
+        process.exitCode = result.error ? (result.error.code === "ETIMEDOUT" ? 124 : 1) : result.status ?? 1;
       ' "$seconds" "$program" "$@"
       return $?
     fi
