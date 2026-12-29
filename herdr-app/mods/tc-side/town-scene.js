@@ -374,6 +374,18 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
       its.put(x - 1, foot, 3, high - 1).put(x, foot, 1, high + 1);
     }
   });
+  yield;
+  // A nearer row of them down its slope, with less haze on it, so it's a wood and no wall.
+  one(back, seen("#2f4b39", 0.24, false), (its) => {
+    for (let x = from; x < FIRS_TO - aside - 6; x += 4 + Math.floor(chance(x, 21) * 4)) {
+      const foot = Math.round(ridge(x)) - 6 - Math.round(chance(x, 22) * 5),
+        high = 3 + Math.floor(chance(x, 23) * 2);
+      its
+        .put(x - 1, foot, 3, 1)
+        .put(x - 1, foot + 1, 2, high - 2)
+        .put(x, foot, 1, high);
+    }
+  });
 
   // A bare hill, brighter at its crest and with a fine lit edge, and in the shade where it turns away from the light.
   const falls = dark ? 0.55 : 0.15 + 0.3 * lamps; // How much the ground darkens toward its foot: by day in a light sidebar that would be a dark band at the edge.
@@ -418,7 +430,22 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
       });
     yield;
     // Behind whoever stands there it's fainter, and gone in the dark, or it'd be a wire.
-    edge(front, top, away > 0.1 ? 1 : away ? 1 - 0.45 * lamps : 0.7 * (1 - lamps));
+    edge(front, top, away > 0.1 ? 1 : away ? 0.6 - 0.2 * lamps : 0.4 * (1 - lamps));
+  };
+  // Grass in the hills' own cells: short strokes of a lighter and a darker green, thick below the crest and none further down, so a slope isn't one smooth color.
+  const turf = (top, away, seed, deep, ends = (_x) => 0) => {
+    for (const [part, color, salt] of /** @type {[number, string, number][]} */ ([
+      [0.5, mix(season.dry, "#fff4d8", 0.12), 0],
+      [0.38, mix(season.grass, season.oak, 0.5), 40],
+    ]))
+      one(front, clear(seen(color, away), part * (1 - 0.45 * lamps)), (its) => {
+        for (let x = from; x < to; x += 2)
+          for (let down = 2; down < deep; down += 2) {
+            const y = Math.round(top(x)) - down;
+            if (y < ends(x) || chance(x + seed, y + salt) > 0.17 * (1 - down / deep) + 0.02) continue;
+            its.put(x + (y & 1), y, 2 + Math.round(3 * chance(y + seed, x)));
+          }
+      });
   };
   // What stands on `top` has a shadow, long with the sun low: `all` as [x, y, how high].
   const shadows = (all, top, away) => {
@@ -461,8 +488,25 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     ["domes", domes, 0.17],
     ["front", hills, 0.05],
   ];
+  // Where a land runs into the water: a strip of sand, and surf in front of it, with a gap now and then. Further up it's a hill with the water behind it.
+  const edgeOf = (x) => Math.round(Math.max(domes(x), hills(x), ground(x))),
+    wet = (x) => edgeOf(x) < 27 && x > SEA_FROM - aside;
+  const shore = (top) => {
+    const ends = (x) => wet(x) && Math.round(top(x)) === edgeOf(x);
+    one(front, seen("#e6d3a3", 0.08), (its) => {
+      for (let x = from; x < to; x++) if (ends(x)) its.put(x, edgeOf(x) - 1, 1, edgeOf(x) < edgeOf(x - 2) ? 2 : 1);
+    });
+    one(front, clear(calm(mix(light.fog, "#ffffff", 0.5 * (1 - lamps))), 0.8), (its) => {
+      for (let x = from; x < to; x++)
+        if (ends(x) && chance(x >> 3, 26) > 0.15) its.put(x + 1, edgeOf(x), 1 + Number(chance(x, 27) > 0.7));
+    });
+  };
   for (const [name, top, away] of lands) {
     yield* hill(top, away, away * 100, name === "domes" && ((x) => ROAD.at(x + aside) + 6));
+    yield;
+    turf(top, away, name === "front" ? 7 : 3, name === "front" ? 20 : 12, name === "front" ? ground : () => 0);
+    yield;
+    shore(top); // Before its oaks, which stand on it.
     yield;
     const [body, bright, trunk] = [cells(), cells(), cells()],
       theirs = grown
@@ -589,6 +633,15 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
   }
 
   yield* hill(ground, 0, 4);
+  yield;
+  turf(ground, 0, 11, 13);
+  yield;
+  // Tufts along its edge, or it'd be one straight line from side to side.
+  one(front, seen(mix(season.grass, season.dry, 0.35), 0), (its) => {
+    for (let x = from; x < to; x += 2)
+      if (chance(x, 24) > 0.5 && !wet(x)) its.put(x, Math.round(ground(x)), 1, 1 + Number(chance(x, 25) > 0.6));
+  });
+  shore(ground);
   yield;
   one(front, seen(mix(season.grass, season.oak, 0.45), 0), (its) => {
     for (let x = from; x < to; x += 3)

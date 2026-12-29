@@ -211,8 +211,8 @@ function cloudsIn({ hour, from, to, isDark }) {
   const long = Math.min(MOST_LONG, to - BESIDE - from);
   if (long < SHORT) return [];
   return [
-    { y: 70, at: 0.12, part: isDark ? 0.36 : 0.8 },
-    { y: 77, at: 1, part: isDark ? 0.27 : 0.62 },
+    { y: 70, at: 0.12, part: isDark ? 0.18 : 0.8 },
+    { y: 77, at: 1, part: isDark ? 0.13 : 0.62 },
   ].flatMap(({ y, at, part }, i) =>
     // Once whole and once more down its middle, or it'd be a bar.
     [0.45, 0.6].map((share, inside) => ({
