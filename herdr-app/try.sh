@@ -9,7 +9,8 @@
 #                                     isn't open. Run it again after an edit:
 #                                     the copy is the reload, and it fails
 #                                     when Herdr's check on the mod does.
-#                                     On Windows it starts minimized, so it
+#                                     On a Mac it starts hidden and on Windows
+#                                     minimized, so it
 #                                     never covers the screen or takes the
 #                                     keyboard. A mod that reads
 #                                     window().visible sees false there, so
@@ -17,7 +18,7 @@
 #                                     Spaces list can stay on "Loading...":
 #                                     `down`, then TRY_SHOW=1 `up`, opens the
 #                                     window normally to check those, and
-#                                     TRY_SHOW=away opens it past the edge of
+#                                     on Windows TRY_SHOW=away opens it past the edge of
 #                                     the screens, so they run while it still
 #                                     covers nothing.
 #                                     It opens on one private space, whose
@@ -429,7 +430,26 @@ open_window() {
       export GH_CONFIG_DIR="$dir/no-github"
     fi
   fi
-  if [ "${TRY_SHOW:-}" != 1 ] && exe="$(windows_exe)"; then
+  if [ "${TRY_SHOW:-}" != 1 ] && [ "$(uname -s)" = Darwin ]; then
+    start_hidden "$home" "$dir" || {
+      printf 'try.sh: could not open and hide the private Herdr window (see %s/app.log)\n' "$dir" >&2
+      if [ -f "$dir/app.pid" ]; then
+        stop_app "$dir"
+      else
+        # Launch Services can start the app even when we never get exactly one pid.
+        # Recheck the private log before stopping each writer, including a late arrival.
+        local pid started
+        while read -r pid; do
+          [[ $pid =~ ^[1-9][0-9]*$ ]] || continue
+          started="$(started_at "$pid")"
+          [ -n "$started" ] && hidden_writers "$dir/app.log" | grep -qx "$pid" || continue
+          printf '%s %s\n' "$pid" "$started" > "$dir/app.pid" && stop_app "$dir"
+        done < <(hidden_writers "$dir/app.log")
+      fi
+      end_core "$dir"
+      return 1
+    }
+  elif [ "${TRY_SHOW:-}" != 1 ] && exe="$(windows_exe)"; then
     start_minimized "$exe" "$home" "$dir" || { end_core "$dir"; return 1; }
   else
     # Detached with every stream redirected, so the calling tool doesn't wait on it.
@@ -582,6 +602,53 @@ cmd_down() {
   end_core "$1" || failed=1
   [ "$failed" = 1 ] || node "$here/windows.mjs" give "$1"
   return "$failed"
+}
+
+# Launch Services starts a new instance, so $! would be open itself. Only the private instance writes to this
+# home's log. Look up that file descriptor, never a process list with everyone's environment in it.
+hidden_writers() {
+  lsof -nP -t -a -c Herdr -d 1 "$1" 2>/dev/null
+}
+
+start_hidden() {
+  local home="$1" dir="$2" log="$2/app.log" exe bundle name pid started end
+  exe="$(perl -MCwd=realpath -e 'print realpath($ARGV[0])' "$(command -v "$app")")" || return 1
+  case "$exe" in *.app/Contents/MacOS/Herdr) bundle="${exe%/Contents/MacOS/Herdr}" ;; *) return 1 ;; esac
+  command -v lsof >/dev/null && command -v osascript >/dev/null || return 1
+  set -- -n -g -j --stdout "$log" --stderr "$log" --env "HERDR_APP_HOME=$home"
+  for name in PATH HOME USERPROFILE XDG_STATE_HOME HC_SESSION GH_CONFIG_DIR HERDR_APP_NO_SOUND HERDR_APP_NO_UPDATE DO_NOT_TRACK \
+    TRY_HOLDER CLAUDE_CODE_SESSION_ID TRY_SESSIONS CLAUDE_CONFIG_DIR; do
+    [ -z "${!name:-}" ] || set -- "$@" --env "$name=${!name}"
+  done
+  : > "$log" || return 1
+  env -i PATH="$PATH" open "$@" "$bundle" || return 1
+  end=$((SECONDS + 30))
+  until pid="$(hidden_writers "$log")" && [[ $pid =~ ^[1-9][0-9]*$ ]]; do
+    [ "$SECONDS" -lt "$end" ] || return 1
+    sleep "$poll"
+  done
+  started="$(started_at "$pid")"
+  [ -n "$started" ] || return 1
+  printf '%s %s\n' "$pid" "$started" > "$dir/app.pid" || return 1
+  # Direct Objective-C calls through the JavaScript bridge. No Application(), System Events or accessibility.
+  # -j alone can be undone when the window first draws. Keep it hidden until the private guard has loaded.
+  osascript -l JavaScript - "$pid" "$home" <<'JS'
+ObjC.import("AppKit");
+function run([pid, home]) {
+  const until = Date.now() + 30000;
+  while (Date.now() < until) {
+    const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(pid));
+    if (!app.isNil()) {
+      if (app.isTerminated) break;
+      if (!app.isHidden) app.hide;
+      else if (app.isFinishedLaunching && !app.isActive &&
+          $.NSFileManager.defaultManager.fileExistsAtPath(home + "/try-safe/ready")) return;
+    }
+    $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.02));
+  }
+  throw Error("Herdr did not finish opening hidden");
+}
+JS
 }
 
 # The app's .exe as a Windows path, or a failure anywhere but Windows (and for

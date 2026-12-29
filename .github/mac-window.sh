@@ -45,7 +45,9 @@ kill "$first" 2>/dev/null; wait "$first" 2>/dev/null
 # Our panels, layout, themes, keys and fonts, as install.sh puts them there.
 export DOTFILES="$repo" HERDR_APP_DIR="$home"
 link() { ln -sf "$DOTFILES/$1" "$2"; }
+started=$SECONDS
 (. "$repo/herdr-app/install-mods.sh" && copy_herdr_app_mods && . "$repo/install-fonts.sh" && install_fonts macos) | grep -v '^  \(OK\|COPY\|PRUNE\) '
+echo "Panels and fonts took $((SECONDS - started))s"
 node -e '
   const fs = require("fs"), at = process.argv[1];
   const put = (file, more) => {
@@ -57,5 +59,10 @@ node -e '
   put("settings.json", { updates: "off", telemetry: false });
 ' "$home"
 
-# As large as a window gets between the menu bar and the Dock, on the screen above.
-PHOTOS_SIZES="$size" PHOTOS_SCREEN=1 PHOTOS_ALSO="$out" "$repo/herdr-app/photos.sh" after "$@"
+# First exercise the default launch, including a shot while hidden. The desktop photos below need a visible
+# window on the runner, or the pictures of the Mac's own window buttons would be of an empty desktop.
+try="$repo/herdr-app/try.sh"
+hidden="$(mktemp -d /tmp/hidden.XXXXXX)" || die "no folder for the hidden window"
+TRY_SIZE="$size" "$try" up "$hidden" && "$try" wait "$hidden" &&
+  "$try" shot "$hidden" "$out/hidden.png" && "$try" down "$hidden" || die "the hidden window check failed"
+TRY_SHOW=1 PHOTOS_SIZES="$size" PHOTOS_SCREEN=1 PHOTOS_ALSO="$out" "$repo/herdr-app/photos.sh" after "$@"

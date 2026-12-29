@@ -258,7 +258,7 @@ async function main(asked, { keep = false, check = false, forPage = false, named
     TRY_SESSIONS: sessionsIn(process.env),
     HOME: home,
     USERPROFILE: home,
-    TRY_SHOW: "away",
+    TRY_SHOW: process.env.TRY_SHOW || "away",
     TRY_SIZE: "3840x2160",
     TRY_HOLDER: process.pid,
     HERDR_APP_NO_SOUND: "1",
@@ -337,6 +337,8 @@ async function main(asked, { keep = false, check = false, forPage = false, named
         try {
           said = JSON.parse(readFileSync(`${app}/sink-out-${n}.json`, "utf8"));
         } catch {
+          // A hidden Mac window only draws when asked for a frame.
+          if (process.platform === "darwin" && env.TRY_SHOW !== "1") shot("waiting");
           continue; // None yet, or half written.
         }
         if (said.failed) throw new Error(`the window couldn't do "${what.does}": ${said.failed}`);

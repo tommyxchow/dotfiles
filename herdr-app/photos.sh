@@ -25,8 +25,7 @@
 # Screens: sidebar home docs changes files search, or all. Photos go to
 # ~/.local/state/herdr-photos/<checkout>/<before or after>/, named
 # <scene>-<size>-<theme>.png. A new run replaces that checkout's last set, and
-# clears the sets of worktrees that are gone. On a Mac the window shows over the
-# screen while it runs, since only Windows can open it out of sight (TRY_SHOW).
+# clears the sets of worktrees that are gone. TRY_SHOW=1 keeps the window visible.
 set -u
 
 # The first two sizes "The whole screen" in ui-done.md asks for: a quarter of
@@ -119,6 +118,13 @@ app() {
 }
 
 listed() { HERDR_APP_HOME="$work/home/try/home" herdr-app ls | tr -d '\r' | jq -r "$1"; }
+
+# A hidden Mac window draws on demand, including while we wait for its sidebar to fill in.
+draw_if_hidden() {
+  if [[ $OSTYPE == darwin* && ${TRY_SHOW:-} != 1 ]]; then
+    HERDR_APP_HOME="$work/home/try/home" herdr-app shot "$work/waiting.png" >/dev/null || die "no frame while waiting for the sidebar"
+  fi
+}
 
 # Two runs share the folder, and each would close the other's window. A run writes down
 # that it's here before it looks for others, so of two that start together at least one
@@ -239,7 +245,7 @@ open_window() {
   node "$here/windows.mjs" take "$work/home/try" || die "no window came free"
   # The mods are only copied for the first size; the second opens on the same copy.
   # Bash 3.2 calls an empty list unset.
-  TRY_SIZE="$1" TRY_SHOW=away try up "$work/home/try" ${mods[@]+"${mods[@]}"} >"$work/up.log" 2>&1 && try wait "$work/home/try" >>"$work/up.log" 2>&1 ||
+  TRY_SIZE="$1" TRY_SHOW="${TRY_SHOW:-away}" try up "$work/home/try" ${mods[@]+"${mods[@]}"} >"$work/up.log" 2>&1 && try wait "$work/home/try" >>"$work/up.log" 2>&1 ||
     die "the window didn't open: $(tail -n 5 "$work/up.log")"
   mods=()
   put_looks
@@ -250,6 +256,7 @@ open_window() {
   until [ "$(listed '[.spaces[].tabs[].terminals[].status | select(. != null)] | length')" = "$sessions" ]; do
     tries=$((tries + 1))
     [ "$tries" -lt 50 ] || die "the stand-in sessions never showed in the window"
+    draw_if_hidden
     pause 0.2
   done
   # The rows say which project each is in once the sidebar has worked that out, which a busy computer takes seconds over.
@@ -258,6 +265,7 @@ open_window() {
     until jq -e --arg at "$builder" '."tc.projects".of[$at]' "$work/home/try/home/shared.json" >/dev/null 2>&1; do
       tries=$((tries + 1))
       [ "$tries" -lt 100 ] || die "the sidebar never said which project each session is in"
+      draw_if_hidden
       pause 0.5
     done
   fi

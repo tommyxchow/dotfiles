@@ -129,7 +129,8 @@ export TRY_LINE="$tmp/line"
 # up is done before the window it started is there, and what's looked at right after it is written by then.
 try() {
   local code end
-  HERDR_APP="$stub" TRY_HC="$hc_stub" TRY_SOURCE_HOME="$src" TRY_POLL=0 bash "$here/try.sh" "$@"
+  # The shell stand-in runs directly unless the case supplies a bundle and its launcher.
+  TRY_SHOW="${TRY_SHOW:-1}" HERDR_APP="$stub" TRY_HC="$hc_stub" TRY_SOURCE_HOME="$src" TRY_POLL=0 bash "$here/try.sh" "$@"
   code=$?
   if [ "$1 $code" = "up 0" ]; then
     end=$((SECONDS + 60))

@@ -4,6 +4,89 @@
 # to one still runs a suite: badge.mjs, look.mjs.
 . "$(dirname "$0")/try.fixture.sh" || exit 1
 
+# A stand-in bundle and Launch Services: the only way to find this process is by the private log it holds.
+(
+  bin="$tmp/commands"
+  mac="$tmp/Herdr.app/Contents/MacOS/Herdr"
+  mkdir -p "$bin" "${mac%/*}"
+  cp "$stub" "$mac"
+  printf '#!/bin/bash\necho Darwin\n' > "$bin/uname"
+  cat > "$bin/open" <<'EOF'
+#!/bin/bash
+set -eu
+[[ $* == *"-n -g -j"* && $* != *TOKEN* && -z ${SECRET_TOKEN:-} ]] || exit 1
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --env) export "$2"; shift ;;
+    --stdout) log="$2"; shift ;;
+    *.app) bundle="$1" ;;
+  esac
+  shift
+done
+printf '%s\n' "${TRY_HOLDER:-}" "${CLAUDE_CODE_SESSION_ID:-}" "${TRY_SESSIONS:-}" "${CLAUDE_CONFIG_DIR:-}" > "$log.auto-close"
+"$bundle/Contents/MacOS/Herdr" </dev/null >"$log" 2>&1 &
+echo $! > "$log.pid"
+if [ -e "$log.twice" ]; then
+  "$bundle/Contents/MacOS/Herdr" </dev/null >>"$log" 2>&1 &
+  echo $! >> "$log.pid"
+fi
+EOF
+  printf '#!/bin/bash\ncat "${!#}.pid"\n' > "$bin/lsof"
+  cat > "$bin/osascript" <<'EOF'
+#!/bin/bash
+[[ $1 == -l && $2 == JavaScript && $4 == "$(cat "${5%/home}/app.log.pid")" ]] || exit 1
+node - "$4" "$5" <<JS
+const [pid, home] = process.argv.slice(2);
+const ObjC = { import() {} };
+let hidden = 0;
+const \$ = {
+  NSRunningApplication: { runningApplicationWithProcessIdentifier(id) {
+    if (id !== Number(pid)) throw Error("wrong app");
+    return { isNil: () => false, get hide() { hidden++; return true; }, isHidden: hidden >= 2, isFinishedLaunching: hidden > 0 };
+  } },
+  NSFileManager: { defaultManager: { fileExistsAtPath: path => path === home + "/try-safe/ready" && hidden >= 2 } },
+  NSRunLoop: { currentRunLoop: { runUntilDate() { if (hidden > 2) throw Error("still hiding"); } } },
+  NSDate: { dateWithTimeIntervalSinceNow() {} },
+};
+$(cat)
+run([pid, home]);
+if (hidden === 2) require("node:fs").writeFileSync(home + "/hidden", "");
+JS
+EOF
+  chmod +x "$bin/"* "$mac"
+  export PATH="$bin:$PATH" SECRET_TOKEN=FAKE-TEST-TOKEN
+  stub="$mac"
+  touch "$tmp/linger"
+  place="$tmp/mac try"
+  TRY_SHOW=away TRY_HOLDER=1234 CLAUDE_CODE_SESSION_ID=demo-id TRY_SESSIONS="two folders" CLAUDE_CONFIG_DIR="config here" try up "$place" >/dev/null || exit 1
+  result=0
+  [ "$(cat "$tmp/app-core")" = "$(cat "$place/core")|" ] && [ "$(cat "$tmp/app-github")" = "no-github|" ] &&
+    [ "$(cat "$tmp/opened")" = "$place/home" ] && [ -e "$place/home/hidden" ] || result=1
+  try down "$place" >/dev/null || result=1
+  [ "$(cat "$place/app.log.auto-close")" = $'1234\ndemo-id\ntwo folders\nconfig here' ] || fail "the hidden window receives its four auto-close settings" >&2
+  # Two private instances keep the log open until stopped. Advance the launch deadline at its first poll.
+  touch "$place/app.log.twice"
+  sleep() { if [ "$1" = 0 ]; then SECONDS=$((SECONDS + 31)); else command sleep "$@"; fi; }
+  export -f sleep
+  if TRY_SHOW=away try up "$place" >"$tmp/twice" 2>&1 || ! grep -q 'could not open and hide' "$tmp/twice"; then
+    fail "an ambiguous hidden launch fails" >&2
+  fi
+  [ "$(wc -l < "$place/app.log.pid")" -eq 2 ] || exit 1
+  while read -r pid; do
+    if kill -0 "$pid" 2>/dev/null; then
+      fail "the failed launch left a private app running" >&2
+      kill "$pid" 2>/dev/null
+    fi
+  done < "$place/app.log.pid"
+  rm -f "$tmp/open"
+  [ "$failed" = 0 ] || exit 1
+  exit "$result"
+) && pass "a Mac opens only the private bundle in the background and hides that process" ||
+  fail "a Mac launch needs a private log, home and core, without Apple events or tokens"
+rm -f "$tmp/linger"
+: > "$tmp/opened"
+: > "$tmp/hc.log"
+
 out="$(try up "$dir" "$repo/mods/tc-changes" 2>&1)" || fail "up exits 0: $out"
 try wait "$dir" 30 >/dev/null 2>&1 || fail "wait finds the window up opened"
 
