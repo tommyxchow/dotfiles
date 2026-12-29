@@ -118,6 +118,16 @@
             "onFailure": "block"
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "s=\"$HOME/.claude/skills/hq/screen-read.mjs\"; if [ -f \"$s\" ]; then exec node \"$s\"; fi",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "Stop": [

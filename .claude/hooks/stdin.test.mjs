@@ -171,9 +171,11 @@ test("the push guard blocks a worker's push of main piped from node", () => {
 // From here on, through the line settings.json runs, which starts a guard only
 // when the command holds its words.
 test("one hook stands before both shells", () => {
-  assert.equal(settings.hooks.PreToolUse.length, 1);
-  assert.match("PowerShell", new RegExp(`^(${settings.hooks.PreToolUse[0].matcher})$`));
-  assert.match("Bash", new RegExp(`^(${settings.hooks.PreToolUse[0].matcher})$`));
+  for (const tool of ["PowerShell", "Bash", "Edit", "Write"]) {
+    const matches = settings.hooks.PreToolUse.filter(({ matcher }) => new RegExp(`^(${matcher})$`).test(tool));
+    assert.equal(matches.length, 1, tool);
+    assert.equal(matches[0], settings.hooks.PreToolUse[["Bash", "PowerShell"].includes(tool) ? 0 : 1]);
+  }
 });
 
 for (const tool of ["Bash", "PowerShell"]) {
