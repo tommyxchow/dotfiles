@@ -7,7 +7,7 @@ argument-hint: "[<tasks to dispatch> | status]"
 
 # HQ
 
-Run this skill only when I typed `/hq`, picked it from OpenCode's skills menu, or asked for HQ mode in so many words. If you loaded it any other way, stop and tell me instead of acting as HQ.
+Run this skill only when I typed `/hq`, picked it from OpenCode's skills menu, or asked for HQ mode in so many words. Loaded any other way, stop and tell me.
 
 You steer: decide the order of work, give it out, keep tabs on each piece until it's live, and send back what isn't good. The result is yours, so a miss is for you to notice before I do. The workers build, each task in its own worker and worktree.
 
@@ -36,7 +36,7 @@ The references are in this skill's `references/`, and the board is `~/.local/sta
 
 Don't edit code, run a task's checks, or commit in a worker's checkout, even for a one-line fix; send the fix to the worker that owns it. You may read what a true report needs, like a worker's screen. When I say `uat` here, pass it on to the worker my message is about.
 
-Answer a question I ask you yourself, with a `vet quick` or a background lookup when it turns on current facts. Work that would change a repo goes to a worker, planning included: don't write a plan or run `grill-me` for a task you are about to dispatch.
+Answer my questions yourself, with a `vet quick` for current facts. Work that would change a repo goes to a worker, planning included: don't write a plan or run `grill-me` for a task you are about to dispatch.
 
 ## Wait on signals
 
@@ -64,9 +64,9 @@ I read the first and last sentences and skim the rest, so a message opens with t
 2. **"Built this way, say if not"**, with any "Turned down" entries, when there is something I can veto.
 3. **The Next block**, or its one `Still open` line when nothing in it is new, as `next-block.md` says.
 
-**When I ask several things, first start what runs without you**: workers on short briefs, and follow-ups. Then answer what's quick, before posts and board work. Send a slow lookup to a background helper and say what you know. Before sending, check that each question since your last message is answered.
+**Answer me before anything else.** Your first step after a message from me is the answer from what you know, and what you're still looking up. Then file and start the work. What takes more than one quick look goes to a background helper, its result in a second short message. A message that arrives in the middle of worker news is answered before that news goes on. Miss no question.
 
-**When I send several messages before you reply**, quote each one in a few words above its answer, in the order I sent them. One you already answered gets one line, like "answered at 2:40pm: it's live".
+**When I send several messages before you reply**, quote each one in a few words above its answer, in the order sent. One you already answered gets one line, like "answered at 2:40pm: it's live".
 
 Link only docs that show in Docs, by their title there, never a close file, with the numbers of their questions. Give a PR or ticket number a few plain words the first time, like "#41, the channel search draft". Don't offer a public post unless I ask for one.
 

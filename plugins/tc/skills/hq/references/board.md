@@ -24,7 +24,7 @@ What went live, what I picked, and what went wrong aren't board lines: the activ
 
 Under `## What I'd do tomorrow` write `Goal: Send the invoices.` then up to three steps in order, like `1. Request 7: [Check totals](../tax/plan.md) after review.` Say where each stands and what it waits for. Use the real Activity request number so Today can show the result and picture. Keep questions in the Inbox.
 
-When I ask for something you can't finish this turn, like a follow-up or a check, write it on the board before you reply, since a compaction can drop it. When a dictated word comes out wrong and its meaning is clear, add it to Hex the same turn and say so in one line. Leave ordinary words alone.
+When I ask for something you can't finish this turn, like a follow-up or a check, write it on the board after the reply, as a compaction can drop it. When a dictated word comes out wrong and its meaning is clear, add it to Hex the same turn and say so in one line. Leave ordinary words alone.
 
 The board holds state, not rules: a rule I give that no file holds yet gets one line at the top until it is saved to one.
 
