@@ -130,10 +130,13 @@ close dotfiles-edits "Committed the one-line rule edit on main."
 worktree queued;    worker t39 queued    "$tmp/wt/queued"    opencode idle
 close queued "First pass done."
 
-worktree tile-colors; worker t942 tile-colors "$tmp/wt/tile-colors" opencode idle
-close tile-colors "Ready for review."
-git -C "$tmp/wt/tile-colors" commit -q --allow-empty -m "tune colors"
-kept="$kept t942"
+for item in t942:tile-colors t943:tile-labels t944:tile-icons; do
+  tile=${item#*:}
+  worktree "$tile"; worker "${item%:*}" "$tile" "$tmp/wt/$tile" opencode idle
+  close "$tile" "Ready for review."
+  git -C "$tmp/wt/$tile" commit -q --allow-empty -m "tune tiles"
+  kept="$kept ${item%:*}"
+done
 
 worktree queued-jobs; worker t40 queued-jobs "$tmp/wt/queued-jobs" opencode idle
 close queued-jobs "Done."
@@ -211,6 +214,14 @@ cat >"$state/board.md" <<'EOF'
 - tile-colors: app, review queued for tomorrow.
 - queued-jobs: app, old review queued for yesterday.
 - mentioned-extra: app, follow-up queued.
+
+## Waits on Tommy or a date
+
+- tile-labels: app, review queued for tomorrow.
+
+## Next up
+
+- tile-icons: app, review queued for tomorrow.
 EOF
 listing
 apply
@@ -244,6 +255,8 @@ expect keep  dev-words  "one that says a dev server was left running does"
 expect keep  tick-words "so does one that names what runs in backticks"
 expect keep  queued     "an OpenCode worker with a queued message stays"
 expect keep  tile-colors "a review queued under Next keeps a worker with unpushed changes"
+expect keep  tile-labels "a review queued under Waits on Tommy or a date keeps its worker"
+expect keep  tile-icons  "a review queued under Next up keeps its worker"
 expect end   queued-jobs "a worker whose name holds queued still ends"
 expect check oc-failed  "an OpenCode worker whose last turn failed isn't judged by an older close"
 expect check oc-stopped "nor by the notice it left"
