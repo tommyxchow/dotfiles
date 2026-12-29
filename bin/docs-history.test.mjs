@@ -1,6 +1,7 @@
 // Tests for docs-history, each in a throwaway home folder. Run: node --test bin/docs-history.test.mjs
 import { test } from "node:test";
 import { photo, shades } from "./docs-pictures.fixture.mjs";
+import { dailyFinished } from "./when-away.fixture.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -892,7 +893,9 @@ test("a save never stops to tidy git's files, and the daily trim does it", (t) =
   assert.equal(h.git("fsck", "--full", "--no-dangling").trim(), "");
 });
 
-test("a turn's end trims in the background once a day", async (t) => {
+// The daily worker runs below normal priority. On a busy PC Git was still packing at 60s. Use the trim's
+// own Git timeout as a backstop for a worker that never finishes.
+test("a turn's end trims in the background once a day", { timeout: 15 * 60_000 }, async (t) => {
   const h = longAgo(t),
     stamp = path.join(h.history, "docs-history.trimmed");
   h.turn("nav");
@@ -905,14 +908,9 @@ test("a turn's end trims in the background once a day", async (t) => {
   fs.mkdirSync(path.join(h.dir, ".local", "state", "hq"), { recursive: true });
   fs.writeFileSync(path.join(h.dir, ".local", "state", "hq", "autopilot"), "1");
   h.turn("nav");
-  // Its last step packs the history, and the folder can't go until that is over.
-  const isOver = () =>
-    fs.statSync(stamp).mtimeMs > yesterday.getTime() &&
-    !fs.existsSync(path.join(h.history, "docs-history.waiting")) &&
-    fs.readdirSync(path.join(h.history, "objects", "pack")).some((file) => file.endsWith(".pack")) &&
-    !fs.existsSync(path.join(h.history, "gc.pid")) &&
-    pictures(h).size === 5;
-  for (const deadline = Date.now() + 60_000; !isOver() && Date.now() < deadline;)
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  assert.ok(isOver());
+  await dailyFinished(t, h.history);
+  assert.ok(fs.statSync(stamp).mtimeMs > yesterday.getTime(), "the daily job started the trim");
+  assert.ok(fs.readdirSync(path.join(h.history, "objects", "pack")).some((file) => file.endsWith(".pack")));
+  assert.ok(!fs.existsSync(path.join(h.history, "gc.pid")));
+  assert.deepEqual([...pictures(h)].sort(), ["picture 3", "picture 4", "picture 5", "picture 7", "picture 8"]);
 });

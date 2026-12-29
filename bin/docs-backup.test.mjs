@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { KEY, PROJECT, computer, sent, startedOver, stillThere, until } from "./docs-backup.fixture.mjs";
+import { KEY, PROJECT, computer, sent, startedOver, stillThere } from "./docs-backup.fixture.mjs";
+import { dailyFinished } from "./when-away.fixture.mjs";
 
 test("a computer it wasn't switched on for sends nothing, by a turn's end or by hand", (t) => {
   const c = computer(t, { on: false });
@@ -441,32 +442,38 @@ test("a ~/docs that is gone is a failure, and empties nothing on GitHub", (t) =>
   assert.deepEqual(c.files("docs"), ["nav/plan.md"]);
 });
 
-test("a turn's end sends in the background once a day, and again two hours after a failure", async (t) => {
-  const c = computer(t),
-    isOver = () => !fs.existsSync(c.state("lock")) && !fs.existsSync(c.state("../docs-history/docs-history.waiting"));
-  c.put("hq/autopilot", "1"); // As if nobody was at the computer.
-  c.turn();
-  await until(() => fs.existsSync(c.state("last.json")) && isOver(), "the first turn sends");
-  assert.deepEqual(c.heads(), ["docs", "memory"]);
-  const last = fs.readFileSync(c.state("last.json"), "utf8"),
-    ago = (hours) => {
-      const then = new Date(Date.now() - hours * 3_600_000);
-      fs.utimesSync(c.state("tried"), then, then);
-      return fs.statSync(c.state("tried")).mtimeMs;
-    };
-  const tried = ago(23);
-  c.turn();
-  assert.equal(fs.statSync(c.state("tried")).mtimeMs, tried, "not within a day");
-  fs.writeFileSync(
-    c.state("trouble.json"),
-    JSON.stringify({ since: new Date().toISOString(), why: "offline", id: "x" }),
-  );
-  c.turn();
-  await until(
-    () => fs.readFileSync(c.state("last.json"), "utf8") !== last && !fs.existsSync(c.state("trouble.json")) && isOver(),
-    "it tries again after a failure",
-  );
-});
+test(
+  "a turn's end sends in the background once a day, and again two hours after a failure",
+  { timeout: 15 * 60_000 },
+  async (t) => {
+    const c = computer(t),
+      history = c.state("../docs-history");
+    c.put("hq/autopilot", "1"); // As if nobody was at the computer.
+    c.turn();
+    await dailyFinished(t, history);
+    assert.ok(!fs.existsSync(c.state("lock")));
+    assert.ok(fs.existsSync(c.state("last.json")), "the first turn sends");
+    assert.deepEqual(c.heads(), ["docs", "memory"]);
+    const last = fs.readFileSync(c.state("last.json"), "utf8"),
+      ago = (hours) => {
+        const then = new Date(Date.now() - hours * 3_600_000);
+        fs.utimesSync(c.state("tried"), then, then);
+        return fs.statSync(c.state("tried")).mtimeMs;
+      };
+    const tried = ago(23);
+    c.turn();
+    assert.equal(fs.statSync(c.state("tried")).mtimeMs, tried, "not within a day");
+    fs.writeFileSync(
+      c.state("trouble.json"),
+      JSON.stringify({ since: new Date().toISOString(), why: "offline", id: "x" }),
+    );
+    c.turn();
+    await dailyFinished(t, history);
+    assert.ok(!fs.existsSync(c.state("lock")));
+    assert.ok(!fs.existsSync(c.state("trouble.json")));
+    assert.notEqual(fs.readFileSync(c.state("last.json"), "utf8"), last, "it tries again after a failure");
+  },
+);
 
 test("switched off it sends nothing more, and what was sent stays", (t) => {
   const c = computer(t);

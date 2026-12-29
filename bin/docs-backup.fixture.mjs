@@ -148,10 +148,6 @@ export function computer(
   put(path.join(dir, "home", ".claude", "projects", PROJECT, "session.jsonl"), "a transcript\n");
   return c;
 }
-export const until = async (seen, what) => {
-  for (const end = Date.now() + 60_000; !seen(); await new Promise((done) => setTimeout(done, 100)))
-    assert.ok(Date.now() < end, what);
-};
 export const sent = (c) => {
   const r = c.run("send");
   assert.equal(r.code, 0, `${r.code}: ${r.out}`);
