@@ -27,9 +27,19 @@ if [ -f "$FAKE_GH/bodies/$pr.fail" ]; then
   echo "GraphQL: Could not resolve to a PullRequest with the number of $pr." >&2
   exit 1
 fi
-cat "$FAKE_GH/bodies/$pr"
-# As gh does when asked for its own last line, which .cut stands in for a body without.
-[ -f "$FAKE_GH/bodies/$pr.cut" ] || echo 'merge-guard: end of body'
+if [ -f "$FAKE_GH/bodies/$pr.cut" ]; then
+  printf '{"body":"cut off'
+elif [[ "$*" = *changedFiles* ]]; then
+  case "$pr" in
+    81|82|83|84|86|87) jq -nc --arg path "$(cat "$FAKE_GH/bodies/$pr.path")" '{body:"", files:[{$path}], changedFiles:1}' ;;
+    85) echo '{"body":"","files":[],"changedFiles":5}' ;;
+    88) jq -nc '{body:"## Migration",files:[range(100)|{path:"src/\(.)"}],changedFiles:150}' ;;
+    89) echo '{"body":"## Migration","files":[],"changedFiles":"unknown"}' ;;
+    *) jq -Rn --rawfile body "$FAKE_GH/bodies/$pr" '{ $body, files:[], changedFiles:0 }' ;;
+  esac
+else
+  exit 1
+fi
 EOF
 chmod +x "$tmp/bin/gh"
 export FAKE_GH="$tmp" PATH="$tmp/bin:$PATH"
@@ -156,6 +166,22 @@ GUARD_TEST_PR=1 expect_ask 'gh pr merge "$GUARD_TEST_PR"'    '## Migration'     
 TOOL=PowerShell expect_ask 'gh pr merge 1 --squash'           '## Migration'             "PowerShell: a Migration heading asks"
 TOOL=PowerShell expect_quiet 'gh pr merge 7 --squash'         "PowerShell: a clean body runs"
 expect_quiet 'gh pr merge 2 --squash'                        "headings in fences and words in prose don't count"
+body 81.path docs/decisions/log.md
+body 82.path standards/review.md
+body 83.path docs/decisions/README.md
+body 84.path dev/README.md
+expect_ask 'gh pr merge 81' 'final text' "agree to a decision record"
+expect_ask 'gh pr merge 82' 'final text' "agree to a standard"
+expect_quiet 'gh pr merge 83' "a decisions index"
+expect_quiet 'gh pr merge 84' "a developer README"
+expect_ask 'gh pr merge 85' '0 of 5 files' "no silent pass on a shortened list"
+body 86.path docs/decisions.md
+body 87.path standards.md
+expect_ask 'gh pr merge 86' 'final text' "a single decisions file"
+expect_ask 'gh pr merge 87' 'final text' "a single standards file"
+expect_ask 'gh pr merge 88' '100 of 150 files' "a large PR asks about the rest"
+expect_ask 'gh pr merge 88' '## Migration' "a short list still checks the body"
+expect_refusal 'gh pr merge 89' 'to the end' "a bad count is unreadable"
 expect_quiet 'gh pr merge 7 --squash'                        "a clean body runs"
 expect_quiet 'gh pr merge 10 --squash'                       "an empty body runs"
 expect_refusal 'gh pr merge 11 --squash' 'to the end'        "a body that was cut off is refused"

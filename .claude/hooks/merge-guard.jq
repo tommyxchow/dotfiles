@@ -6,8 +6,9 @@
 # --repo, and the env words gh gets, split by \u001e. The PR is empty for the
 # current branch's PR, and ? when it is a variable.
 #
-# scan: a PR body. Prints up to three lines that mark a step someone has to do
-# around the merge, once gh's own last line shows the body is all there: a heading that starts with Migration, Release, Data load,
+# scan: the JSON from gh pr view. Prints the counts when the list is short,
+# "record" for a standard or decision,
+# then up to three steps around the merge: a heading that starts with Migration, Release, Data load,
 # or Risk and rollback (the section `pr` writes only for a risky change), at
 # any level and in any case, a line that is only such a label in bold, or a
 # line starting with "Release steps". Code fences are skipped.
@@ -150,13 +151,19 @@ if $mode == "parse" then
      | "\($merge.cd)\u001f\(.pr)\u001f\(.repo)\u001f\($merge.env | join("\u001e"))"),
     "end"
 else
-  sub("\r?\n$"; "") | split("\n")
-  | if (.[-1] // "") == "merge-guard: end of body" then .[:-1] else error("the body was cut off") end
+  fromjson
+  | if (.files | type) != "array" or (.changedFiles | type) != "number" or
+       .changedFiles != (.changedFiles | floor) or (.files | length) > .changedFiles or
+       any(.files[]; (.path | type) != "string" or .path == "") then error("invalid files") else . end
+  | (if (.files | length) < .changedFiles then "short \(.files | length) of \(.changedFiles) files" else empty end),
+  (if any(.files[].path; test("(^|/)(decisions|standards)(/|\\.md$)"; "i") and
+      (test("(^|/)README(\\.md)?$"; "i") | not)) then "record" else empty end),
+  (.body | split("\n")
   | reduce (.[] | sub("\r$"; "")) as $line ({fence: null, hits: []};
       (($line | capture("^\\s{0,3}(?<f>```|~~~)")? | .f) // null) as $f
       | if .fence != null then (if $f == .fence then .fence = null else . end)
         elif $f != null then .fence = $f
         elif any(marks; . as $mark | $line | test($mark; "i")) then .hits += [$line | sub("^\\s+"; "") | .[0:80]]
         else . end)
-  | .hits[0:3][], "end"
+  | .hits[0:3][], "end")
 end

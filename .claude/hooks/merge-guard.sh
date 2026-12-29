@@ -130,8 +130,8 @@ for merge in "${merges[@]}"; do
   args=(pr view)
   [ -n "$pr" ] && args+=("$pr")
   [ -n "$repo" ] && args+=(--repo "$repo")
-  # The last line shows gh got to its end, since a body may be empty.
-  args+=(--json body --jq '.body, "merge-guard: end of body"')
+  # A shortened file list can't settle whether the final text needs agreement.
+  args+=(--json body,files,changedFiles)
 
   # Past the limit gh is left to finish, since any gh command can first renew
   # the sign-in, and one stopped halfway signs you out. It has none of the
@@ -159,10 +159,20 @@ for merge in "${merges[@]}"; do
   found=$(jq -r -R -s -L "$here" --arg mode scan -f "$here/merge-guard.jq" <"$tmp.body" 2>/dev/null) || found=
   found=$'\n'"${found//$'\r'/}"
   if [[ $found != *$'\n'end ]]; then
-    refusals+=("couldn't read $name's body to the end, so it couldn't check it for a migration or release step. Run the merge again")
+    refusals+=("couldn't read $name's body and files to the end. Check the response from gh pr view before trying again")
     continue
   fi
   found="${found%$'\n'end}"
+  if [[ $found == $'\nshort '* ]]; then
+    found="${found#$'\nshort '}"
+    count="${found%%$'\n'*}"
+    reasons+=("GitHub showed only $count for $name. Check the rest for standards and decisions and confirm the final text before merging")
+    found="${found#"$count"}"
+  fi
+  if [[ $found == $'\n'record* ]]; then
+    reasons+=("$name changes a standard or decision record. Confirm you agree to the final text before merging")
+    found="${found#$'\n'record}"
+  fi
   if [ -n "$found" ]; then
     found="${found#$'\n'}"
     list=

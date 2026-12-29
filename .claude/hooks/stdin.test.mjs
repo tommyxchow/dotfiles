@@ -33,7 +33,7 @@ const bash = gitBash();
 const bin = tempFolder("stdin-test-bin-");
 fs.writeFileSync(
   path.join(bin, "gh"),
-  '#!/bin/bash\n[ -z "$GH_ASKED" ] || : >"$GH_ASKED"\nprintf \'## Migration\\nRun it after deploy.\\nmerge-guard: end of body\\n\'\n',
+  '#!/bin/bash\n[ -z "$GH_ASKED" ] || : >"$GH_ASKED"\necho \'{"body":"## Migration","changedFiles":0,"files":[]}\'\n',
   { mode: 0o755 },
 );
 fs.writeFileSync(
