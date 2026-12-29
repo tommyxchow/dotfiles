@@ -549,6 +549,11 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   `~/.claude/plugins/marketplaces/interfaces/skills` beside Emil's folder,
   added by hand like his.
 
+- **Claude Code's own plan plugin is off, by `cc-plugin-plan@builtin` in the
+  settings (2026-12-23, 151a, my pick).** Plans open in Herdr's Docs, and its
+  sidebar showed the same plan a second time. To bring it back, take the line
+  out, or run `/plugin` and turn it on in the Built-in tab.
+
 - **Cloud sessions get Emil's and frontend-design's skills from the
   environment's setup script, not as plugins (2026-12-11).** Cloud sessions
   don't load user-scope `enabledPlugins`, by design, and the documented
