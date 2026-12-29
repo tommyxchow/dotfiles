@@ -23,6 +23,8 @@ Opus before the push. The `Checked:` line says which it was.
 
 ## CI
 
+A new check starts on manual runs, and joins pushes or a schedule after three green runs in a row on `main`.
+
 `.github/workflows/check.yml` queues every push to `main` for Windows. The
 running suite finishes and only the newest push waits. It runs every test
 in parts side by side, the suites that cover the
