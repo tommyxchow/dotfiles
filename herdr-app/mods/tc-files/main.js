@@ -177,6 +177,7 @@ import {
   titled,
   titleSize,
   drawPiece,
+  showsImage,
   markedWords,
   topsOf,
   scrollToTop,
@@ -1905,7 +1906,7 @@ export default class Files extends View {
       if (((!there || was.size) && sameSize(was.size, more.size)) || this.page !== page) return;
       // Drawn again, and not forgotten: Herdr says how tall a piece is only when that changes.
       page.blocks.forEach((b, i) => {
-        if (b.src !== block.src) return;
+        if (!showsImage(b, block.src)) return;
         this.drawnAt?.pieces.delete(i + 1);
         if (b.side) this.drawnAt?.pieces.delete(i + 1 - b.nth); // Where both are drawn (pairs.js).
       });

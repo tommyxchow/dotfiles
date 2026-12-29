@@ -436,6 +436,17 @@ test("a doc's change shows as its page, old words above new, and code under the 
   assert.match(text(draw()), /Line 44save/);
 });
 
+test("an added Markdown draft in Changes shows the page and can show its code", async (t) => {
+  write("draft.md", "# Shipping\n\n```markdown\n## Shop\n\n**Ready**\n```");
+  t.after(() => unlinkSync(join(root, "draft.md")));
+  const { draw, cx } = await open();
+  const button = findAll(draw(), (n) => /^draft-.*-code$/.test(n.elementId))[0];
+  assert.ok(button);
+  assert.doesNotMatch(text(draw()), /## Shop/);
+  button.handlers.on_click({}, cx);
+  assert.match(text(draw()), /## Shop/);
+});
+
 test("the old words above a change become readable in place and stay selectable", async () => {
   const { panel, items, draw, cx, over } = await open(),
     item = items().find((item) => item.kind === "old"),

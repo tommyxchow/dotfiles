@@ -92,6 +92,16 @@ test("a part reworded after several saves is still found by what was around it l
   assert.equal(on.text, "Mine.");
 });
 
+test("a comment on a draft follows the source lines as the doc grows above it", () => {
+  const draft = "```md\n## Invoice\n```",
+    first = doc(draft),
+    next = doc(`A note.\n\n${draft}`);
+  host.reset({});
+  keepComments(first, { list: [{ id: "a", on: anchorOf(first, 0), text: "Which invoice?" }] });
+  followParts(next);
+  assert.match(commentsText(next, commentsOn(next).list), /Markdown draft, block 2, line 6/);
+});
+
 test("the message names the doc, quotes each part and keeps comments apart from answers", () => {
   const d = doc("## Plan\n\nIt ships on *Friday*.\n\n- One item.\n\n```sh\nls\n```\n\n![Shot](a.png)"),
     on = (words) => anchorOf(d, at(d, words));

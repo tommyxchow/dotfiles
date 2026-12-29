@@ -395,6 +395,7 @@ import {
   freshFill,
   HANG,
   drawPiece,
+  showsImage,
   spaceAround,
   copyable,
   markdown,
@@ -5366,7 +5367,7 @@ export default class Docs extends View {
       // Whether the page can wait with it, since nothing on it changes.
       const forget = () => {
         const now = this.doc()?.key === doc.key ? this.doc() : doc,
-          its = now.blocks.flatMap((b, i) => (b.src === block.src ? [seatOf(now, i) + 1] : []));
+          its = now.blocks.flatMap((b, i) => (showsImage(b, block.src) ? [seatOf(now, i) + 1] : []));
         for (const i of its) this.sizes.get(doc.key)?.pieces.delete(i);
         return now === this.doc() && !this.covered() && !this.leaving && this.pieces.later(its);
       };
@@ -5950,6 +5951,21 @@ export default class Docs extends View {
       file = !hands?.sure && !to && /[\\/]|^[.~]|\.\w+$/.test(hands?.session ?? "");
     return {
       ...this.code.at(doc.key, doc.blocks[index]),
+      // Keep the switch under the pointer. Holding a fraction of the piece instead
+      // moves its top when a short preview gives way to a long source.
+      hold: () => {
+        const piece = index + 1,
+          down = this.topsSeen(doc)[piece] - this.scrolls.get(doc.key).offset().y;
+        this.held = {
+          hash: doc.hash,
+          piece,
+          share: 0,
+          down: Math.max(0, down),
+          moved: false,
+          anchor: null,
+          until: Date.now() + HOLD,
+        };
+      },
       step: Boolean(hands || own),
       command: own?.kind === "run" || file,
       side: this.sideAt?.id === `${doc.key}|${index + 1}` ? this.sideAt : null,

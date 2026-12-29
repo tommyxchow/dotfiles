@@ -536,6 +536,7 @@ const UNFILMED = {
   "the made-up sessions and docs have none of it": [
     "mods/tc-docs/main.js fold name(old",
     "mods/tc-docs/main.js fold name(next",
+    "shared/page.js eases nameOfBody",
     'mods/tc-docs/changes.js transition "width"',
     "mods/tc-docs/agents-extra.js fold FOLD",
     "mods/tc-docs/home-needs.js fold underOf(many.key",
@@ -597,6 +598,7 @@ export const CONTROLS = {
   "mods/tc-docs/was-view.js foldArrow `${id}-arrow`": "the made-up docs have nothing taken out: motion.js folds it",
   "mods/tc-files/main.js foldArrow `folder-arrow-${row.path}`": "files-folder",
   'mods/tc-files/main.js switcher "as"': "files-as",
+  "shared/page.js switcher `draft-${id}`": ALIKE,
   'mods/tc-files/main.js switcher "view"': "files-as",
   'mods/tc-menu/main.js foldArrow "colors-arrow"': "the settings are a window of their own: motion.js folds it",
   "mods/tc-side/agents.js foldArrow `helper-arrow-${a.address}`":

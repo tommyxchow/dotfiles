@@ -2948,6 +2948,83 @@ function selecting({ docs, cx, draw }) {
   };
 }
 
+const draftText = (page, id) => findAll(page.draw(), (node) => node.arg?.id === id)[0] ?? null;
+test("folding just before nested code leaves no empty code box", async () => {
+  const source = "## Heading\n\nHello\n\n```js\nlet x;\n```",
+    page = await open({ body: `# Drafts\n\n\`\`\`\`md\n${source}\n\`\`\`\`` }),
+    id = `${KEY}|1`;
+  assert.equal(page.at(`name-${id}-draft-2`), null);
+  await page.click(`draft-more-${id}`);
+  assert.equal(text(page.at(`name-${id}-draft-2`)), "js");
+});
+
+test("empty drafts can switch and a different language stays code", async () => {
+  const page = await open({ body: "# Plans\n\n```md\n```\n\n```js\n## Shop\n```\n\n```markdown" });
+  assert.equal(page.at(`draft-${KEY}|2-code`), null);
+  for (const n of [1, 3]) {
+    await page.click(`draft-${KEY}|${n}-code`);
+    await page.click(`copy-${KEY}|${n}`);
+  }
+  assert.deepEqual(page.copied, ["", ""]);
+});
+
+test("Copy keeps the unfinished last line of a draft, even the start of another fence", async () => {
+  const source = "First\n\n```js  ",
+    page = await open({ body: `# A draft\n\n\`\`\`md\n${source}` });
+  await page.click(`copy-${KEY}|1`);
+  assert.equal(page.copied[0], source);
+});
+
+test("each draft switches on its own, and Copy always takes its untouched source", async () => {
+  const source = "# Notes\n\n**Ready**  \n\n- [ ] Finish",
+    block = `~~~markdown\n${source}\n~~~`,
+    page = await open({ body: `# Plans\n\n${block}\n\n${block}\n\n\`\`\`\n${source}\n\`\`\`` });
+  const first = `${KEY}|1`,
+    second = `${KEY}|2`;
+  assert.ok(draftText(page, `${first}-draft-1`));
+  assert.equal(page.at(`draft-${KEY}|3-page`), null, "a pasteable prompt is still code");
+  await page.click(`copy-${first}`);
+  await page.click(`draft-${first}-code`);
+  assert.ok(draftText(page, first));
+  assert.ok(draftText(page, `${second}-draft-1`));
+  await page.click(`copy-${first}`);
+  await page.click(`draft-${first}-page`);
+  assert.ok(draftText(page, `${first}-draft-1`));
+  assert.deepEqual(page.copied, [source, source]);
+});
+
+test("words selected across a draft copy together and their comment names the block and source lines", async () => {
+  const page = await open({ body: "# Plan\n\n## Notes\n\n```md\nFirst line\n\nSecond line\n```\n" });
+  selecting(page);
+  for (const [i, words] of ["First line", "Second line"].entries())
+    draftText(page, `${KEY}|2-draft-${i}`).handlers.on_selection_change(
+      { text: words, position: { x: 200, y: 300 } },
+      page.cx,
+    );
+  assert.equal(page.docs.copied(), "First line\nSecond line");
+  await page.click("comment-quote");
+  page.type('"First line Second line": swap these');
+  await page.click("comment-add");
+  await page.click("answers-send");
+  assert.match(page.sent[0][2], /Markdown draft, block 2, lines 6–8/);
+});
+
+test("a long draft folds, copies in full, and can show both the last line and its source", async () => {
+  const source = "One\n\nTwo\n\nThree\n\nFour\n\nFive",
+    page = await open({ body: `# Drafts\n\n\`\`\`md\n${source}\n\`\`\`` }),
+    id = `${KEY}|1`;
+  assert.equal(draftText(page, `${id}-draft-4`), null);
+  await page.click(`copy-${id}`);
+  assert.deepEqual(page.copied, [source]);
+  await page.click(`draft-more-${id}`);
+  assert.equal(text(draftText(page, `${id}-draft-4`)), "Five");
+  await page.click(`draft-${id}-code`);
+  assert.match(text(draftText(page, id)), /Five/);
+  await page.click(`draft-${id}-page`);
+  await page.click(`draft-more-${id}`);
+  assert.equal(draftText(page, `${id}-draft-4`), null);
+});
+
 test("Comment by selected words opens their part's box with the words in it, and what's typed goes with them", async () => {
   const page = await open(),
     select = selecting(page),

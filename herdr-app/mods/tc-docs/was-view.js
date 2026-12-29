@@ -8,7 +8,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { textPx } from "./shared/lines.js";
 import { ICON, lookOf, typeSize, textStyle } from "./shared/look.js";
-import { codeOf, literal, overSpans, plain } from "./shared/markdown.js";
+import { codeOf, FEW_LINES, literal, overSpans, plain } from "./shared/markdown.js";
 import { foldArrow } from "./shared/motion.js";
 import { HANG, drawPiece, spaceAround } from "./shared/page.js";
 import { oldLabel } from "./shared/soft-marks.js";
@@ -270,8 +270,7 @@ const linesIn = ({ kind, text }, width) => {
     0,
   );
 };
-const FEW = 4, // As many pieces as are read at a glance, and as many lines.
-  FEW_LINES = 7;
+const FEW = 4; // As many pieces as are read at a glance.
 export const isLong = (gone, width) =>
   gone.length > FEW || gone.reduce((sum, piece) => sum + linesIn(piece, width), 0) > FEW_LINES;
 

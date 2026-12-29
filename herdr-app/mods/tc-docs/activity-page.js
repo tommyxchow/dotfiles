@@ -2088,7 +2088,7 @@ export class ActivityPage {
       .w(width)
       .relative()
       .flex_none()
-      .children(this.blocks(t, doc, short ? preview : blocks, width, height, docs));
+      .children(this.blocks(t, doc, short ? preview : blocks, width, height, docs, id));
     if (short) {
       const color = seenOver(t.background, t.hover),
         fade = Math.ceil(REPORT_LINE * 1.5);
@@ -2189,7 +2189,7 @@ export class ActivityPage {
     if (!link.startsWith("#")) follow(link, cx, () => docs.openFile(link.replace(/^~(?=[\\/])/, home()), cx));
   }
 
-  blocks(t, doc, blocks, width, height, docs) {
+  blocks(t, doc, blocks, width, height, docs, entry = null) {
     return blocks.map((_block, i) =>
       drawPiece(
         t,
@@ -2199,6 +2199,12 @@ export class ActivityPage {
         { column: width, left: 0, height },
         {
           onLink: (url, cx) => this.follow(url, docs, cx),
+          code: {
+            hold: () => {
+              this.aim = this.anchor = null;
+              this.pinned = entry;
+            },
+          },
           picks: chooses(`${doc.key}|${i}`, true),
           linkSays: saysIn(t, { path: null }), // Where a session worked isn't known.
           picture: (b) => docs.picture(b, doc),

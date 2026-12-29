@@ -619,10 +619,9 @@ export function splitBlocks(body, onTable = null) {
     tableAt = -1,
     pictured = -1; // The last line that was only a picture.
   const push = () => {
-    const text = buf
-      .join("\n")
-      .replace(/^(?:[ \t]*\n)+/, "")
-      .trimEnd();
+    const raw = buf.join("\n").replace(/^(?:[ \t]*\n)+/, "");
+    // Until the closing fence is written even the last spaces are part of what Copy takes.
+    const text = fence ? raw : raw.trimEnd();
     if (text && kind === "text") for (const part of paragraphs(text)) blocks.push({ kind, text: part });
     else if (text) {
       const block = { kind, text };
@@ -756,6 +755,9 @@ const TITLE = /(?:^|\s)(?:title|filename)=(?:"([^"]+)"|'([^']+)'|([^\s"']+))/,
   FILE = /^\S+\s+([^\s={}]*(?:\.[a-z]\w*|\/[^\s={}/]+))(?=\s|$)/i;
 export const cells = (line) => [...line].reduce((n, c) => n + (c === "\t" ? 4 : c >= "\u2e80" ? 2 : 1), 0);
 const read = new WeakMap();
+// The first glance at a block of code in Docs, counting both fences.
+export const FEW_LINES = 7;
+export const isDraft = (block) => block.kind === "code" && /^(?:md|markdown)$/i.test(codeOf(block).language);
 export function codeOf(block) {
   if (!read.has(block)) read.set(block, readCode(block));
   return read.get(block);
@@ -764,7 +766,7 @@ function readCode({ text }) {
   const lines = text.split("\n"),
     [, inset, fence, info] = /^( {0,3})(`{3,}|~{3,})([^\n]*)$/.exec(lines[0]),
     last = FENCE.exec(lines.at(-1))?.[1];
-  const closed = lines.length > 1 && last && last[0] === fence[0] && last.length >= fence.length,
+  const closed = lines.length > 1 && ends(last, fence) && !lines.at(-1).trim().slice(last.length),
     within = new RegExp(`^ {0,${inset.length}}`);
   const first = /^[^\s{]*/.exec(info.trim())[0],
     language = first.includes("=") ? "" : first;

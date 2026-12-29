@@ -307,6 +307,13 @@ Body text with **bold words**, \`code\` in a line and [a link](https://example.c
 | Read | 0 | 80 ms |
 | Check | 1,204 | 1.4 s |
 
+\`\`\`md
+## Receipt
+
+- [x] Payment received
+- [ ] Send the **invoice**
+\`\`\`
+
 \`\`\`js
 const to = invoice.customer.email.trim();
 \`\`\`

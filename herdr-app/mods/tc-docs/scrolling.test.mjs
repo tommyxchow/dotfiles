@@ -655,6 +655,47 @@ test("how tall the list of sections is comes from as many headings as fill the p
   assert.ok(more > 0 && more <= 60, `it measured ${more} of 460`);
 });
 
+test("switching a draft keeps its top in place even when its height doubles", async () => {
+  let height = 300;
+  const page = await openWide(`${long(65)}\n\`\`\`md\n## Draft\n\`\`\`\n\n${long(40)}`, {
+    high: (_i, words) => (words.includes("## Draft") ? height : 80),
+  });
+  await page.measured();
+  await page.run(20);
+  const piece = page.piece("## Draft");
+  page.scroll().y = page.top(piece) - 100;
+  page.wheel();
+  await page.run(25);
+  const before = page.bottom(piece) - height;
+  page.at(`draft-${KEY}|${piece}-code`)[RAW].handlers.on_click({}, page.cx);
+  height *= 2;
+  await page.run(8);
+  assert.equal(page.bottom(piece) - height, before);
+});
+
+test("a draft is measured out of sight as one piece without opening the picture inside", async () => {
+  const page = await openWide(`${long(200)}\n\`\`\`md\n## Draft\n\n${PICTURE(8)}\n\`\`\`\n`, {
+    size: { width: 1920, height: 1080 },
+  });
+  let saw = false;
+  await page.until(
+    () => page.docs.doc() && !page.left(),
+    () => {
+      const unseen = page.at("unseen");
+      if (unseen && findAll(unseen, (n) => n.arg?.text === "Draft").length) {
+        saw = true;
+        assert.equal(page.pictures(), 0);
+      }
+    },
+  );
+  assert.ok(saw);
+  const piece = page.piece("## Draft");
+  page.scroll().y = page.top(piece) - 100;
+  page.wheel();
+  await page.run(5);
+  assert.ok(page.at(`frame-${KEY}|${piece}-draft-1`));
+});
+
 // Its small ones were most of what a group took, so on a busy computer the draw that measured one of 18 was cut off, and the next tried it
 // again (2026-12-27).
 test("a group of pictures is measured without its small ones, which are there as soon as it's near the screen", async () => {

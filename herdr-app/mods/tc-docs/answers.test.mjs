@@ -1047,6 +1047,28 @@ test("sending from a second doc keeps the first one's send locked", async (t) =>
   assert.deepEqual([send.sent, page.copied.length], [["20b"], 1]);
 });
 
+test("a question previewed inside a Markdown draft never reaches the Inbox", async () => {
+  const draft = "````md\n```js\nlet n = 1;\n```\n## 72. Draft only?\n\n- **a. Yes.** Soon.\n- **b. No.** Later.\n````";
+  const page = await open({ body: PICKS.replace("## 20.", `${draft}\n\n## 20.`) }),
+    { publishQuestions } = await loadMod("tc-docs/answers.js"),
+    { Answering } = await loadMod("tc-side/answering.js");
+  assert.ok(page.at(`draft-${KEY}|1-code`), "the draft is open as a page");
+  await page.click(`draft-more-${KEY}|1`);
+  assert.match(text(page.draw()), /Draft only/);
+  publishQuestions([page.docs.doc()]);
+  assert.deepEqual(
+    new Answering().groups([], null)[0].asks.map(({ id }) => String(id)),
+    ["20", "21"],
+  );
+  assert.deepEqual(
+    page.docs
+      .doc()
+      .blocks.filter((b) => b.kind === "h2")
+      .map((b) => b.text),
+    ["20. Which direction?", "21. Answer here?"],
+  );
+});
+
 test("which choice is live already goes along to the Inbox, where most answers are given", async () => {
   const page = await open({ body: PICKS.replace(/^(## \d+\. .*)$/m, "$1\n\nBoth show it, and b is live now.") }),
     { publishQuestions } = await loadMod("tc-docs/answers.js"),

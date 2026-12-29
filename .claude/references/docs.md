@@ -61,6 +61,7 @@ Look at the gap under each card, which used to jump:
 - `**What changed:**` as a paragraph of its own above the first section, and `**Why you have this:**` there or under `## Where it stands`.
 - `**Worth a read:** <why, in one line>` above the first section, optional, for a doc I'd enjoy with nothing to do. It shows only in the Inbox's "Reads".
 - `**TL;DR**` on a line of its own, right over its list.
+- Mark a Markdown draft's code block `md` or `markdown` to preview it. Leave a prompt to paste unmarked.
 - A line that ends in a colon and says where, like "Paste this into the `nav` session:", over a code block with what I type or run. Docs puts a button there. A word or two can stay in a sentence, as "Type `yes` in the `nav` session."
 
 **A question** is a heading like `## 20. Which font?`, a one-line description, and its options as `- **a. Name.** Recommended: why.`, with the recommended one first.

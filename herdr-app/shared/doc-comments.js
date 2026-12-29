@@ -228,7 +228,8 @@ const NAMES = {
   front: "details",
   verdict: "verdict",
 };
-const nameOf = ({ kind, item }) => NAMES[kind] ?? (item ? "list item" : "paragraph");
+const nameOf = ({ kind, item, draft, index }) =>
+  draft ? `Markdown draft, block ${index + 1}, ${draft}` : (NAMES[kind] ?? (item ? "list item" : "paragraph"));
 // Where a pin is, for the session that gets it (pins.js): the picture, the spot, what's marked there, and a close-up of it.
 // `seen` is what was found of it, { file, panel, mark, changed, closeUp }.
 const markOf = ({ n, says }) => (n ? `mark ${n}${says ? `, "${says}"` : ""}` : `the mark${says ? ` "${says}"` : ""}`);

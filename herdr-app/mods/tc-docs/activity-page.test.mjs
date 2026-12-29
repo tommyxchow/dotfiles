@@ -393,6 +393,22 @@ test("a short report is already under its heading, selectable and without a repe
   assert.equal(box(), "Work c12:02pmin app");
 });
 
+test("a draft in an Activity report switches by itself and leaves the report open", async () => {
+  const page = await open(SOME, { width: 700 });
+  writeFileSync(
+    join(page.home, ".local/state/activity/reports/2026-12-19-c.md"),
+    "```md\n## Shipment\n\n**Ready**\n```",
+  );
+  page.docs.showPage("activity", page.cx);
+  await page.click("entry-c");
+  const button = findAll(page.at("entry-c-box"), (n) => /^draft-.*-code$/.test(n.elementId))[0];
+  assert.deepEqual(report(page), ["**Ready**"]);
+  page.docs.activity.pinned = null; // As after scrolling in the report.
+  await page.click(button.elementId);
+  assert.match(report(page).join(), /## Shipment/);
+  assert.equal(page.docs.activity.pinned, "entry-c");
+});
+
 test("the corners of code and a table in an open report are the color it stands on, and not the page's", async () => {
   const page = await open(SOME, { width: 700 });
   writeFileSync(

@@ -1,7 +1,7 @@
 // The comments on the parts of a doc: which part each is on after the doc was saved again. Where they're kept and the message they go
 // in are shared with the sidebar (doc-comments.js), and comments.js draws them. No drawing here, so Node tests it directly.
 
-import { hash, plain } from "./shared/markdown.js";
+import { codeOf, hash, isDraft, pieceLines, plain } from "./shared/markdown.js";
 import {
   commentsOn as keptOn,
   isBare,
@@ -100,8 +100,17 @@ function around(doc, index) {
     top = topAt(doc, index);
   const nth = (some) => `${some.indexOf(index)}/${some.length}`,
     alone = same.every((i) => i === index || keyAt(doc, i - 1) !== above || keyAt(doc, i + 1) !== below);
+  const block = partAt(doc, index);
+  let draft;
+  if (isDraft(block)) {
+    const lines = (partsIn(doc).lines ??= pieceLines({ above: 0, ...doc })),
+      start = lines[index] + 1,
+      end = start + codeOf(block).code.split("\n").length - 1;
+    draft = start === end ? `line ${start}` : `lines ${start}–${end}`;
+  }
   return {
     index,
+    ...(draft && { draft }),
     section: sectionAt(doc, index),
     top,
     above,

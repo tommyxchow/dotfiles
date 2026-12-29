@@ -799,6 +799,18 @@ test("a Markdown file opens as a page, and Code shows its source until you pick 
   assert.ok(panel.page);
 });
 
+test("a draft in Files switches to code while the file stays a page", async () => {
+  const { panel, run, draw } = await docPanel({
+    "C:/repos/api/README.md": "# Api\n\n```md\n## Shop\n\n**Ready**\n```",
+  });
+  await run((cx) => panel.show({ path: "README.md" }, cx));
+  assert.deepEqual(pieces(draw()), ["**Ready**"]);
+  const button = findAll(draw(), (n) => /^draft-.*-code$/.test(n.elementId))[0];
+  await run((cx) => button.handlers.on_click({}, cx));
+  assert.ok(panel.page);
+  assert.match(pieces(draw()).join(), /## Shop/);
+});
+
 test("a page's block of code copies without its fences", async () => {
   const { panel, run, draw } = await docPanel({
     "C:/repos/api/README.md": "# Api\n\nRun:\n\n```bash\npnpm dev\n```\n",

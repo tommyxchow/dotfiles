@@ -25,6 +25,9 @@ export const PARTS = {
     "session-follow": "Follow the session you're in",
     "session-t*": "Pick which session to follow",
     "wrap-lines": "Wrap long lines",
+    "draft-*-page": "A Markdown draft: show the page",
+    "draft-*-code": "A Markdown draft: show the code",
+    "draft-more-*": "A Markdown draft: show all or less",
     "place-*": "Move a page to another side",
     "full-width": "A doc: full width",
     "read-mark": "A doc: mark as read",
@@ -469,6 +472,7 @@ export const PARTS = {
     "zoomed-*": "A large picture: zoom or step",
   },
   "tc-changes": {
+    "copy-*": "Copy a Markdown draft",
     "pair-*": "A before and an after over each other",
     "enlarge-pair-*": "Open the comparison",
     "view-list": "The List view",

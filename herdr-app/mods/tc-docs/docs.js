@@ -219,6 +219,7 @@ export function* readingDoc(file, text, year) {
     verdict,
     step: verdict?.kind === "needs" ? stepOf(blocks) : null,
     body,
+    ...(front && { above: front.split("\n").length - 1 }),
     hash: hash(source),
     ...(kept && { front: kept }), // What Today's front page is drawn from (today-front.js).
     words,

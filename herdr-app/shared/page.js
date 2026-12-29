@@ -6,8 +6,22 @@ import { div, image, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, TextView } from "gpui-base";
 import { BAR_ROOM, withBar } from "./scroll-bar.js";
 import { checking, settings, theme, window as app } from "herdr";
-import { listOf, columnsOf, headless, literal, cells, codeOf, plain, wordsOf, FILLER } from "./markdown.js";
-import { shortButton, textButton, toggleButton } from "./buttons.js";
+import {
+  listOf,
+  columnsOf,
+  headless,
+  literal,
+  cells,
+  codeOf,
+  plain,
+  wordsOf,
+  FILLER,
+  isDraft,
+  splitBlocks,
+  withoutComments,
+  FEW_LINES,
+} from "./markdown.js";
+import { shortButton, textButton, toggleButton, switcher, switchPx } from "./buttons.js";
 import { forTheme } from "./doc-images.js";
 import { unreadDot } from "./news-dot.js";
 import { CodeColors, drawColors, wrapped } from "./code-colors.js";
@@ -563,19 +577,10 @@ const CODE_PAD = 13,
   NAME_LEAST = 56; // Enough of a name to know it by, before a long button takes the rest.
 const AROUND_MATCH = 40; // About five letters on each side, so a match isn't against the edge.
 const codeWidth = (block, char) => Math.ceil(codeOf(block).longest * char) + 2 * CODE_PAD;
-function codeBox(t, id, block, width, page, its, marks, onLink, onSelect) {
-  const {
-    copy = null,
-    wrap = { on: true, click: null },
-    act = null,
-    side = null,
-    char = CHAR,
-    colors = null,
-    heard = null,
-    gone = null,
-  } = its;
+function codeBody(t, id, block, width, page, its, marks, onLink, onSelect) {
+  const { wrap = { on: true, click: null }, side = null, char = CHAR, colors = null, heard = null, gone = null } = its;
   // A block still being written can be its first line only.
-  const { language, file, named } = codeOf(block),
+  const { named } = codeOf(block),
     fence = (block.text.includes("\n") ? block.text.indexOf("\n") : block.text.length) - named,
     starts = fence + named;
   const longest = codeWidth(block, char),
@@ -604,7 +609,7 @@ function codeBox(t, id, block, width, page, its, marks, onLink, onSelect) {
     );
   // Where nobody can say how a line wraps, one that's gone would look like one that's there, so it's drawn without them.
   if (gone && !struck && gone.without)
-    return codeBox(
+    return codeBody(
       t,
       id,
       gone.without.block,
@@ -689,7 +694,7 @@ function codeBox(t, id, block, width, page, its, marks, onLink, onSelect) {
         .w(Math.min(longest - 1, CODE_PAD + before + wide + AROUND_MATCH) - left),
     );
   };
-  const code = !sideways
+  return !sideways
     ? body
     : div()
         .relative()
@@ -711,11 +716,61 @@ function codeBox(t, id, block, width, page, its, marks, onLink, onSelect) {
             { sideways: true, scroll: side?.handle },
           ),
         );
+}
+
+// A draft stays one piece of the outer page, including in the view that measures it.
+// Two identical fences have different block objects. Neither outlives its page here.
+const drafts = new WeakMap();
+// A picture read while measuring changes the height of its enclosing piece, too.
+export const showsImage = (block, src) => {
+  if (block.kind !== "code") return block.src === src;
+  const draft = drafts.get(block);
+  return Boolean(
+    draft && !draft.source && (draft.folded && !draft.all ? draft.first : draft.blocks)?.some((b) => b.src === src),
+  );
+};
+const views = [
+  { id: "page", label: "Page" },
+  { id: "code", label: "Code" },
+];
+const viewWidth = switchPx(views.map(({ label }) => label));
+function codeBox(t, id, block, width, page, its, marks, onLink, onSelect, inside) {
+  const original = its.gone?.without?.block ?? block;
+  if (inside && isDraft(original) && !drafts.has(original))
+    drafts.set(original, {
+      source: false,
+      copies: new SectionLinks((words) => words),
+      selected: new Map(),
+      folded: original.text.split("\n", FEW_LINES + 1).length > FEW_LINES,
+    });
+  const draft = inside && drafts.get(original),
+    { file, language, code: source } = codeOf(original),
+    { wrap, act, char = CHAR } = its,
+    copy = draft ? draft.copies.at(id, source) : its.copy,
+    preview = draft && !draft.source,
+    long = !preview && wrap && codeWidth(block, char) > width,
+    fill = theme().hover;
   const name = file || language || "Text",
     acts = act ? textPx(act.label, TEXT) + 22 + 4 : 0,
-    room = width - 2 - CODE_PAD - 4 - (copy ? ROW + 4 : 0) - (copy && long ? ROW + 4 : 0) - acts,
+    room =
+      width -
+      2 -
+      CODE_PAD -
+      4 -
+      (copy ? ROW + 4 : 0) -
+      (copy && long ? ROW + 4 : 0) -
+      acts -
+      (draft ? viewWidth + 4 : 0),
     fits = Math.max(NAME_LEAST, room),
     namePx = file ? codeWordsPx : textPx;
+  const nameOfBody = `draft-body-${id}`;
+  const change = (cx) => {
+    its.hold?.();
+    draft.selected.clear();
+    onSelect?.(null, cx);
+    t.motion?.eases(nameOfBody, cx);
+    cx.notify();
+  };
   const strip = h_flex()
     .map(tipRoom(t, `strip-${id}`, STRIP_IN))
     .h(STRIP)
@@ -730,7 +785,7 @@ function codeBox(t, id, block, width, page, its, marks, onLink, onSelect) {
       div()
         .id(`name-${id}`)
         .flex_1()
-        .min_w(Math.min(NAME_LEAST, namePx(name, TEXT)))
+        .min_w(draft ? 0 : Math.min(NAME_LEAST, namePx(name, TEXT)))
         .truncate()
         .text_ellipsis_middle()
         .when(Boolean(file), (e) => e.map(codeBeside()))
@@ -763,8 +818,88 @@ function codeBox(t, id, block, width, page, its, marks, onLink, onSelect) {
         ).when(!wrap.on, (b) => b.text_color(t.dim)),
       ),
     )
+    .when(Boolean(draft), (e) =>
+      e.child(
+        switcher(`draft-${id}`, views, preview ? "page" : "code", t, (view, cx) => {
+          cx.stop_propagation();
+          if (draft.source === (view === "code")) return;
+          draft.source = view === "code";
+          change(cx);
+        }),
+      ),
+    )
     .when(Boolean(copy), (e) => e.child(copyButton(t, `copy-${id}`, { ...copy, on: true, box: ROW }, "Copy")));
-  return rounded(t, v_flex().p(1).child(strip).child(code), 1, page);
+  const code = preview
+    ? draftPage(t, id, draft, source, width, inside, change)
+    : codeBody(t, id, block, width, page, its, marks, onLink, onSelect);
+  const body = draft && t.motion && !inside.measuring ? t.motion.eased(nameOfBody, code) : code;
+  return rounded(t, v_flex().p(1).child(strip).child(body), 1, page);
+}
+
+function draftPage(t, id, draft, source, width, inside, change) {
+  const short = draft.folded && !draft.all;
+  // Don't lay out the rest off screen. Copy and Code still have the whole source.
+  const key = short ? "first" : "blocks";
+  if (!draft[key]) {
+    const lines = source.split("\n", short ? FEW_LINES - 2 : undefined);
+    const blocks = splitBlocks(withoutComments(lines).join("\n"));
+    const last = blocks.at(-1);
+    if (short && last?.kind === "code" && !codeOf(last).code) blocks.pop();
+    draft[key] = blocks;
+  }
+  const blocks = draft[key];
+  const across = { column: Math.max(1, width - 2 * CODE_PAD), height: inside.height };
+  // Each child has its own selection. The containing page knows just one piece.
+  const select = inside.onSelect ?? inside.picks;
+  const hears = (i) =>
+    select &&
+    ((found, cx) => {
+      const { selected } = draft;
+      if (found) selected.set(i, found);
+      else selected.delete(i);
+      const parts = [...selected.keys()].sort((a, b) => a - b).map((key) => selected.get(key));
+      select(
+        parts.length
+          ? {
+              ...(found ?? parts.at(-1)),
+              text: parts.map((p) => p.text).join("\n"),
+              drawn: parts.map((p) => p.drawn ?? p.text).join("\n"),
+            }
+          : null,
+        cx,
+      );
+    });
+  return v_flex()
+    .px(CODE_PAD)
+    .pb(STRIP_IN)
+    .bg(inside.ground)
+    .children(
+      blocks.map((_, i) =>
+        drawPiece(t, `${id}-draft-${i}`, blocks, i, across, {
+          ...inside,
+          inDraft: true,
+          ...(inside.onSelect ? { onSelect: hears(i) } : { picks: hears(i) }),
+        }),
+      ),
+    )
+    .when(draft.folded, (e) =>
+      e.child(
+        h_flex().child(
+          textButton(
+            `draft-more-${id}`,
+            short ? "Show all" : "Show less",
+            t,
+            (cx) => {
+              cx.stop_propagation();
+              draft.all = short;
+              change(cx);
+            },
+            null,
+            true,
+          ),
+        ),
+      ),
+    );
 }
 // Where marks are in a block's code, in rows and letters as it's drawn, or null where only Herdr can say how a line wraps. One `whole` runs as
 // wide as the block, for a line that's new as it is.
@@ -1026,6 +1161,7 @@ export function drawPiece(
     was = null,
     crossed = 0,
     ground = t.background,
+    inDraft = false,
   },
 ) {
   const block = blocks[index],
@@ -1250,7 +1386,11 @@ export function drawPiece(
         )
     );
   }
-  const step = block.kind === "code" && code?.step && stepRow(t, id, block, width, code, [...marks, ...found], hears);
+  const step =
+    block.kind === "code" &&
+    code?.step &&
+    !isDraft(block) &&
+    stepRow(t, id, block, width, code, [...marks, ...found], hears);
   if (step)
     return div()
       .w(width)
@@ -1282,6 +1422,19 @@ export function drawPiece(
       [...marks, ...found],
       onLink,
       hears,
+      inDraft || crossed
+        ? null
+        : {
+            onLink,
+            linkSays,
+            dead,
+            picture,
+            measuring,
+            onSelect: code?.gone?.without?.onSelect ?? onSelect,
+            picks,
+            ground,
+            height: across.height,
+          },
     );
     return div()
       .w(width)

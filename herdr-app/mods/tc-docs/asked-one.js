@@ -14,6 +14,9 @@ import { STALE_MS } from "./shared/home-data.js";
 import { LETTER } from "./shared/choice-letter.js";
 import { isHqsNow, isWorkedOn } from "./shared/at-work.js";
 import { textPx, wordLines } from "./shared/lines.js";
+import { isDraft, splitBlocks } from "./shared/markdown.js";
+import { drawPiece } from "./shared/page.js";
+import { chooses } from "./shared/pretty.js";
 import { capital } from "./shared/decision.js";
 import { linkTip } from "./shared/link-says.js";
 import { linkLabels } from "./shared/request-links.js";
@@ -21,7 +24,7 @@ import { beforeAfter, resultIn } from "./shared/request-pictures.js";
 import { shownStatus } from "./shared/waiting.js";
 import { isOut, outArrow, outAtEnd } from "./shared/outward.js";
 import { sentences } from "./shared/gist.js";
-import { ROW, TEXT } from "./shared/look.js";
+import { ROW, TEXT, lookOf, seenOver } from "./shared/look.js";
 import { askIn, here, placeOf } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
 import {
@@ -102,6 +105,17 @@ const COPIED_MS = 2000,
   SAID_MOST = 8, // Of your own words. A dictated ask is three to six.
   NARROW_LETTER = 4, // Narrower than a letter is on average in any text.
   LINES_MOST = 4; // What came of one shows whole up to here, which the longest so far (12/24) needs beside a picture in a narrow pane.
+
+// A request normally has plain sentences. Keep its breaks only where it actually includes a draft.
+const replies = new WeakMap();
+function withDraft(ask, words) {
+  if (!/`{3}|~{3}/.test(words)) return null;
+  if (replies.get(ask)?.words !== words) {
+    const blocks = splitBlocks(words);
+    replies.set(ask, { words, blocks: blocks.some(isDraft) ? blocks : null });
+  }
+  return replies.get(ask).blocks;
+}
 
 // Since when a row stands where it does, or for one that isn't started when you asked, which is what its edge says.
 export const sinceOf = ({ stands, asked, went }) => (stands === "next" ? asked : went);
@@ -723,6 +737,29 @@ export function oneOf(
     h_flex().child(hung(textButton(`${id}-${name}`, "Show all", t, () => list.all(key), null, true)));
   // The lines of it past the first `from`, which a row that needs you shows closed too.
   const came = (room, from = 0) => {
+    const blocks = withDraft(ask, more);
+    if (blocks)
+      return blocks.map((_, i) => {
+        const key = `${id}-more-${i}`;
+        return drawPiece(
+          t,
+          key,
+          blocks,
+          i,
+          { column: room, height: room },
+          {
+            onLink: (url, cx) => view.follow(url, cx),
+            picks: chooses(key, true),
+            ground: card
+              ? lookOf(t).lane.card
+              : seenOver(t.background, list.marked(ask.number, t) ? lookOf(t).fresh : t.hover),
+            picture: (b) => {
+              const image = pictureOf(b.src, t.motion.cx);
+              return image === undefined ? { loading: true } : (image ?? {});
+            },
+          },
+        );
+      });
     const it = cameOf(more, room, list.whole.has(ask.number));
     return [...cameLines(it, true).slice(from), ...(it.all ? [] : [showAll("all", ask.number)])];
   };
@@ -827,6 +864,9 @@ export function oneOf(
     todos,
     inside,
     // The lines of what you have to do, which show with it shut too, and all of them once it's open.
-    todoLines: () => cameLines(open && todos.length ? cameOf(more, wide, true) : todo, open).slice(0, todos.length),
+    todoLines: () =>
+      open && withDraft(ask, more)
+        ? []
+        : cameLines(open && todos.length ? cameOf(more, wide, true) : todo, open).slice(0, todos.length),
   };
 }

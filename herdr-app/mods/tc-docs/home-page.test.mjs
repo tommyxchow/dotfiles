@@ -1805,6 +1805,15 @@ test("Your requests says how many are open in all, once more than one group has 
   assert.equal(await heading(...some.slice(1)), "Your requests", "the group's own count is right under it");
 });
 
+test("a request's reply can show a Markdown draft and switch back to its code", async () => {
+  const asked = [want(2, "working", HOUR, { more: "```md\n## Invoice\n\n**Paid**\n```" })],
+    page = await mod({ ...shared(CLEAR, work()), asked, height: 1080 });
+  page.click("asked-2");
+  assert.ok(page.at("draft-asked-2-more-0-code"));
+  page.click("draft-asked-2-more-0-code");
+  assert.match(text(page.draw()), /## Invoice/);
+});
+
 test("an opened request's title has the room its row's end held, and its card is as far from the row over it as from the one under it", async () => {
   const title =
       "Can the menu stop jumping when I sign in? It's the first thing people see, and it happens on every page of the shop",
