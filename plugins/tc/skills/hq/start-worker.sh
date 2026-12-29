@@ -141,6 +141,18 @@ has_room() {
   [ -n "$busy" ] && [ "$busy" -lt "$max_busy" ] && [ "${free:-100}" -ge "$min_free" ]
 }
 
+cloud_hint() {
+  local provider
+  provider=$(cloud-sessions which </dev/null 2>/dev/null) || return
+  # Match start-cloud.sh: only the main account has Claude's cloud set up.
+  case "${provider%%$'\n'*}" in
+    claude|claude$'\r') [ -z "$CLAUDE_CONFIG_DIR" ] || return ;;
+    another|another$'\r') ;;
+    *) return ;;
+  esac
+  printf ', or start-cloud.sh, for work that needs nothing from this computer'
+}
+
 reserve() {
   mkdir -p "$state" || stop "can't record starts; try again in $gap seconds" 3
   clear_stale
@@ -156,7 +168,7 @@ reserve() {
   if reason=$(pause_reason); then stop "$reason" 3; fi
   if ! has_room; then
     [ -n "$busy" ] || stop "couldn't read how busy the computer is; try again in $gap seconds or use --anyway" 3
-    stop "the computer is full: $load, and a worker needs under $max_busy% and at least $min_free%. Please try again in $gap seconds or use --anyway" 3
+    stop "the computer is full: $load, and a worker needs under $max_busy% and at least $min_free%. Please try again in $gap seconds or use --anyway$(cloud_hint)" 3
   fi
 }
 record_start() {
@@ -176,7 +188,7 @@ while :; do
       list_sessions
       if reason=$(pause_reason); then echo "$reason"; exit 0; fi
       if has_room; then echo "there is room for a worker: $load"
-      elif [ -n "$busy" ]; then echo "the computer is full: $load"
+      elif [ -n "$busy" ]; then echo "the computer is full: $load$(cloud_hint)"
       else echo "couldn't read how busy the computer is: $load"; fi
       exit 0 ;;
     --from) from=$2; shift 2 ;;

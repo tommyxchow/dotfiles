@@ -111,6 +111,26 @@ start() {
 word_after() { printf '%s\n' "$ran" | awk -v flag="$1" 'on { print; exit } $0 == flag { on = 1 }'; }
 worktrees="$HOME/.herdr/worktrees/app"
 
+fake cloud-sessions <<'EOF'
+#!/bin/bash
+[ "$1" = which ] && cat "$FAKE/cloud"
+EOF
+echo "99 1" >"$tmp/load"
+echo claude >"$tmp/cloud"
+start --load
+[[ "$said" = *start-cloud.sh* ]] || fail "a full computer mentions the available cloud: $said"
+start --in "$tmp/app" busy "$tmp/brief.md" high g
+[[ $code = 3 && "$said" = *start-cloud.sh* ]] || fail "a refused start offers the same choice: $said"
+CLAUDE_CONFIG_DIR="$HOME/.claude2" start --load
+[[ "$said" != *start-cloud.sh* ]] || fail "Claude's cloud isn't on the second account"
+echo another >"$tmp/cloud"
+CLAUDE_CONFIG_DIR="$HOME/.claude2" start --load
+[[ "$said" = *start-cloud.sh* ]] || fail "another cloud works on either account"
+echo off >"$tmp/cloud"
+start --load
+[[ "$said" != *start-cloud.sh* ]] || fail "no suggestion where the cloud is off"
+echo "20 60" >"$tmp/load"
+
 # A worker for another repo, started from this one. Its default branch has another name.
 git init -q --bare -b main "$tmp/blog.git"
 git clone -q "$tmp/blog.git" "$tmp/blog" 2>/dev/null
