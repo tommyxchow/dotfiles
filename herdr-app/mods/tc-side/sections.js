@@ -89,7 +89,7 @@ import { STEPS_H } from "./shared/steps-view.js";
 import { tookLine } from "./shared/took-view.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { LINKS, linkKey } from "./shared/links.js";
-import { OUT_ARROW, OUT_PX, outArrow } from "./shared/outward.js";
+import { OUT_ARROW, OUT_PX } from "./shared/outward.js";
 import { tell, wake } from "./shared/tell.js";
 import { NOTICE_ICON, REVIEWS, dismissSignOut, reviewCard, waitSays } from "./shared/review-card.js";
 import { drawnPx, textPx } from "./shared/lines.js";
@@ -116,7 +116,7 @@ import { keyStop, trade } from "./shared/row-end.js";
 import { whoAre } from "./shared/session-line.js";
 import { TOP } from "./top-heading.js";
 import { leastTall, shares } from "./room.js";
-import { failureIn, whoHas } from "./shared/failures.js";
+import { beingHandled, failureIn, whoHas } from "./shared/failures.js";
 import { hiddenRepos } from "./shared/hidden-repos.js";
 import {
   dismissMark,
@@ -211,7 +211,7 @@ const SEEN = 2;
 const DAYS = 7;
 
 // Where work with no agent stands, as one of the states an agent has.
-const isOn = ({ failure }) => Boolean(failure) && whoHas(failure).on;
+const isOn = ({ failure }) => Boolean(failure) && beingHandled(failure);
 const standing = ({ state }, on) => {
   if (on) return "waiting";
   return stateOf(state).loud ? "wrong" : isPending(state) ? "waiting" : "idle";
@@ -250,6 +250,7 @@ const beside = (row, width) =>
 const roomFor = (rows, width) => rows.every((row) => beside(row, width) - textPx(standsOf(row), TEXT) >= NAME_LEAST);
 // What a row says at its end, or null. `fits` is whether the longest of its list has room there.
 function endsWith(row, fits, width, parts) {
+  if (isReview(row) && !fits) return pullAge(row.asked);
   if (isDraft(row)) return parts && partOf(row, width);
   if (row.parked) {
     const reason = `parked: ${row.parked}`;
@@ -607,9 +608,10 @@ export class Sections {
   // A pull request with a checkout shows its code beside you. Its arrow goes to GitHub.
   // A run or a pull request without a checkout goes to the browser from anywhere on the row.
   loosely(t, row, fits, width, inList = true, parts = false) {
-    const time = aged(row) && pullAge(row.at);
-    if (time && t.motion.own) this.times.set(t.motion.own, { at: row.at, time, pull: true });
-    const age = time ? [line(time).flex_none().text_color(lookOf(t).faint)] : [];
+    const at = row.asked || aged(row),
+      time = at && pullAge(at);
+    if (time && t.motion.own) this.times.set(t.motion.own, { at, time, pull: true });
+    const age = time && !isReview(row) ? [line(time).flex_none().text_color(lookOf(t).faint)] : [];
     if (row.failure) return this.failed(t, row, age);
     if (isCloud(row)) return this.cloudRow(t, row, width, inList);
     const loud = !isReview(row) && stateOf(row.state).loud,
@@ -871,7 +873,13 @@ export class Sections {
       has = whoHas(failure),
       leaving = (cx) => this.cards.hide(cx),
       goes = has.on && has.to?.address;
-    const does = [this.within && dismissMark(t, id, failure), rowButton(t, id, failure, leaving)].filter(Boolean);
+    const does = [this.within && dismissMark(t, id, failure), rowButton(t, id, failure, leaving)].filter(Boolean),
+      arrowBelow = does.length && !goes,
+      arrow = h_flex()
+        .w(ICON)
+        .flex_none()
+        .justify_center()
+        .child(goes ? svg("mods/tc-docs/arrow-right.svg").size(OUT_PX).text_color(t.dim) : pageArrow(t, row));
     const el = v_flex()
       .id(id)
       .px(8)
@@ -900,17 +908,8 @@ export class Sections {
           )
           .child(nameWords(t, row.name, !has.on, id).flex_1())
           .children(does)
-          .children(
-            does.length && !goes
-              ? []
-              : [
-                  h_flex()
-                    .w(ICON)
-                    .flex_none()
-                    .justify_center()
-                    .child(goes ? svg("mods/tc-docs/arrow-right.svg").size(OUT_PX).text_color(t.dim) : outArrow(t)),
-                ],
-          ),
+          .children(arrowBelow ? [] : age)
+          .children(arrowBelow ? [] : [arrow]),
       )
       .child(
         h_flex()
@@ -927,8 +926,7 @@ export class Sections {
               .children(this.clicks.says(row.id) ? [line(this.clicks.says(row.id))] : failureLine(t, failure, has)),
           )
           // The button has the end of the line above, so the arrow is under it, in the column the other rows have theirs.
-          .children(age)
-          .children(does.length && !goes ? [h_flex().w(ICON).flex_none().justify_center().child(outArrow(t))] : []),
+          .children(arrowBelow ? [...age, arrow] : []),
       );
     return div()
       .id(`work-row-${row.id}`)

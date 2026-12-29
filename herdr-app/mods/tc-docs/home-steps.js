@@ -258,7 +258,8 @@ function failed(t, row, clicks, cards) {
     leaving = (cx) => cards.hide(cx),
     clicked = clicks.says(row.id),
     goes = has.on && has.to?.address,
-    button = rowButton(t, id, failure, leaving);
+    button = rowButton(t, id, failure, leaving),
+    age = ageOf(t, row);
   const el = pressable(t, id, h_flex(), (cx) => {
     leaving(cx);
     clicks.press(row, cx, goTo);
@@ -291,12 +292,17 @@ function failed(t, row, clicks, cards) {
             // Words come first, though none show, or the line would stand on the bottom of the icon a session has.
             .children(has.to?.address ? [div().w(0).overflow_hidden().child("\u200b")] : [])
             .children(clicked ? [div().child(clicked)] : failureLine(t, failure, has))
-            // Where the button has the end of the row, the arrow ends the words that name what opens.
-            .children(button && !goes ? [h_flex().h(LEAD).flex_none().ml(OUT_GAP).child(outArrow(t))] : []),
+            // A failed push has no age, so the button still has the end of its row.
+            .children(
+              button && !age.length && !goes ? [h_flex().h(LEAD).flex_none().ml(OUT_GAP).child(outArrow(t))] : [],
+            ),
         ),
     )
-    .children(ageOf(t, row))
-    .child(button ?? (goes ? icon("mods/tc-docs/arrow-right.svg", t.dim, 12) : outArrow(t)));
+    .children(button ? [button] : [])
+    .children(age)
+    .children(
+      button && !age.length ? [] : [goes ? icon("mods/tc-docs/arrow-right.svg", t.dim, 12) : pageArrow(t, row)],
+    );
   return cards.card(id, t, el, () =>
     failureCard(t, { id: row.id, icon: row.icon, kind: row.kind, title: row.name, failure }, leaving),
   );

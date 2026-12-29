@@ -107,6 +107,13 @@ export function takerOf(failure, { afresh = false, gone = null } = {}) {
   return to ? { name: nameAt(to), address: to.address, chat: null } : { name: NEW, address: null, chat: null };
 }
 
+// A heading or Home's tick only needs the color. With no session or handoff there is no reason to read the failure log.
+export function beingHandled(failure) {
+  if (failure.testing) return true;
+  if (!failure.from.length && !doneTo(failure)) return false;
+  return whoHas(failure).on;
+}
+
 // Who has it, as { says, to, on, can, undo, going }: the words, the session they name as { name, address } or null, whether
 // it's being seen to, and whether Fix it or Undo is there to press. `failed` is a press of Fix it that came to nothing.
 export function whoHas(failure, now = Date.now()) {

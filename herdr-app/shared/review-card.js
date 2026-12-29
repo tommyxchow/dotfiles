@@ -6,7 +6,7 @@
 
 import { svg } from "gpui-kit";
 import { agentCard, hueIn } from "./agent-card.js";
-import { count, duration, thousands } from "./format.js";
+import { count, duration, pullAge, thousands } from "./format.js";
 import { ICON } from "./look.js";
 import { changeIn, pullMark } from "./titles.js";
 import { iconButton } from "./buttons.js";
@@ -33,10 +33,9 @@ export const dismissSignOut = (t, notice, signOut) =>
       ]
     : [];
 
-// "3 hours", or "your team, 3 hours" for one that anyone in a team of yours can take: all a row says beside the name, since
-// those two are what tell you which to take first.
+// The same short age as Your PRs. The card spells out who was asked and how long ago.
 const waited = ({ asked }, now = Date.now()) => duration(now - asked, { words: true });
-export const waitSays = (review, now) => `${review.mine ? "" : "your team, "}${waited(review, now)}`;
+export const waitSays = ({ mine, asked }, now) => `${mine ? "" : "your team, "}${pullAge(asked, now)}`;
 const askedOf = ({ mine, team }) => (mine ? "you" : (team ?? "your team"));
 
 // "+310 −41 in 12 files". One that only moves files or adds pictures has no lines.

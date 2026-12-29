@@ -2710,6 +2710,22 @@ test("work a helper has, or agents that share a folder, says whose it could be, 
   assert.equal(windowOf(said().at(-1)), "nav");
 });
 
+test("Home lines up review waits and PR ages in the same units, even beside Fix it", async () => {
+  const hours = (n) => Date.now() - n * 3600_000,
+    reviews = [review(1, { asked: hours(3) }), review(2, { asked: hours(27), mine: false })],
+    rows = [
+      { ...PR, at: hours(27) },
+      { ...FAILED, number: 4, at: hours(3) },
+    ],
+    page = await mod(shared(CLEAR, { ...work([], rows), reviews }));
+  assert.equal(text(page.at("review-1")), `Part 1${text(page.at("loose-age-push-1"))}`);
+  assert.equal(text(page.at("review-2")), `Part 2your team, ${text(page.at("loose-age-pr"))}`);
+  assert.equal(text(page.at("loose-age-pr")), "1d");
+  assert.match(text(page.at("loose-push-1")), /Fix it3h$/);
+  for (const id of ["review-1", "review-2", "loose-pr", "loose-push-1"])
+    assert.equal(icons(page.at(id)).at(-1), "arrow-up-right.svg");
+});
+
 test("Home shows the updated age even on a failed pull, with both times on hover", async () => {
   const dates = { at: Date.now() - 4 * 86400_000, opened: Date.now() - 10 * 86400_000 };
   for (const row of [PR, { ...FAILED, number: 3 }]) {
@@ -2753,13 +2769,17 @@ test("Home shows the sidebar's GitHub notice even without rows, once while both 
 
 test("on Home a review and your own PR open Changes, with GitHub one press away", async () => {
   const url = "https://github.com/ada/shop/pull/",
-    page = await mod(shared(CLEAR, { ...work([], [{ ...PR, url: url + 3 }]), reviews: [review(1, { url: url + 1 })] })),
+    failed = { ...FAILED, number: 4, at: Date.now(), url: url + 4 },
+    page = await mod(
+      shared(CLEAR, { ...work([], [{ ...PR, url: url + 3 }, failed]), reviews: [review(1, { url: url + 1 })] }),
+    ),
     { tellKept } = await loadMod("../shared/tell.js");
   tellKept("tc.checkouts", { "github.com/ada/shop": { folder: "/code/shop", on: null } });
   host.state.layout = { id: "root", children: [{ id: "panel", hidden: true }] };
   for (const [id, row, n] of [
     ["review-1", "review-1", 1],
     ["pr", "loose-pr", 3],
+    [failed.id, `loose-${failed.id}`, 4],
   ]) {
     const was = changeShown();
     page.click(`github-${id}`);
@@ -2768,7 +2788,7 @@ test("on Home a review and your own PR open Changes, with GitHub one press away"
     page.click(row);
     assert.equal(changeShown().pull, url + n);
   }
-  assert.equal(page.opened.length, 2);
+  assert.equal(page.opened.length, 3);
 });
 
 test("pull requests that wait for your review come over your own on Home, say what the sidebar's do, and aren't there with none", async () => {
@@ -2781,7 +2801,7 @@ test("pull requests that wait for your review come over your own on Home, say wh
   }
   const page = await on([review(1)]),
     whole = text(page.at("page-home"));
-  assert.equal(text(page.at("section-reviews")), "To review1Part 12 days");
+  assert.equal(text(page.at("section-reviews")), "To review1Part 12d");
   assert.equal(page.at("reviews-heading").tip, undefined);
   assert.equal(page.at("reviews-label").tip, "Pull requests waiting for your review");
   assert.ok(whole.indexOf("To review") < whole.indexOf("Your PRs"));

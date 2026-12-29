@@ -3262,6 +3262,32 @@ test("Your PRs keeps rows together across kinds and states, open and folded", as
   assert.equal(card.rows.length, 6);
 });
 
+test("the sidebar clock updates the review wait without redrawing the neighboring draft", async (t) => {
+  atOne(t);
+  const now = Date.now(),
+    review = { ...PR("team", "open"), mine: false, asked: now - 59 * 60_000, repo: "shop" },
+    page = await sidebar({
+      prs: [{ ...PR("other", "draft"), number: 42, url: "https://pr/42", at: now - 2 * 86400_000 }],
+      localStorageMore: {
+        reviews: JSON.stringify({ asked: now, hosts: { "github.com": { at: now, total: 1, reviews: [review] } } }),
+      },
+    });
+  pullRows(page);
+  page.fire();
+  const rows = pullRows(page);
+  assert.match(rows[1][1], /2d$/);
+  const sections = page.side.sections,
+    row = sections.views.views.get(`work-review-${review.url}`).entity,
+    told = [];
+  assert.match(text(row), /your team, 59m$/);
+  page.cx.notify = (entity) => told.push(entity);
+  t.mock.timers.tick(60_000);
+  sections.refreshTimes(page.cx, Date.now());
+  assert.equal(told.length, 1);
+  assert.equal(told[0], row);
+  assert.match(text(row), /your team, 1h$/);
+});
+
 test("a dozen drafts of one scope show ages alone and only a changed age wakes its row", async (t) => {
   atOne(t);
   const prs = pulls(...Array.from({ length: 12 }, (_, i) => [`fix(cart): total ${i}`])).map((one, i) => ({
@@ -3458,6 +3484,21 @@ test("what failed or waits for you is in sight however many there are, and the r
     long = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")], prs: wants });
   assert.equal(placeIn(long, 1700, 520).rows, 7);
   assert.equal(pullRows(long).length, 30);
+});
+
+test("telling Home an unclaimed PR is red doesn't read the failure logs on each sidebar tick", async () => {
+  const { side, cx } = await sidebar({ prs: pulls(["fix: totals", "open", "failed"]) });
+  side.render(cx);
+  let reads = 0;
+  Object.defineProperty(host.state.shared, "tc.failures.why", {
+    configurable: true,
+    get() {
+      reads++;
+      return {};
+    },
+  });
+  assert.equal(side.sections.forHome([])[0].state, "wrong");
+  assert.equal(reads, 0);
 });
 
 test("an unattended old run or disconnected runner stays red in the row and heading without Fix it", async () => {

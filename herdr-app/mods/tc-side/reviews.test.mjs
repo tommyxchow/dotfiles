@@ -600,7 +600,7 @@ test("a row says what it is and how long it has waited, over your own pull reque
   assert.ok(whole.indexOf("To review") > 0 && whole.indexOf("To review") < whole.indexOf("Your PRs"));
   assert.equal(text(row("section-reviews")), "To review1");
   assert.equal(row("section-reviews").tip, "Pull requests waiting for your review");
-  assert.equal(text(row(`work-${id}`)), "Add part 73 hours");
+  assert.equal(text(row(`work-${id}`)), "Add part 73h");
   row(`work-${id}`).handlers.on_click({}, cx);
   assert.deepEqual(opened, ["https://x/pull/7"]);
   assert.match(text(row(`work-${id}`)), /Opening…/);

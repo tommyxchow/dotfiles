@@ -49,24 +49,27 @@ export const changeOf = (row) => ({
 export const isShown = (row) =>
   showsCode(row) ? isChangeShown(changeOf(row)) : Boolean(row.url) && isPullShown(row.url);
 
-// Where the row opens Changes, its arrow has a press of its own.
+// Keep the same space beside each PR age, even when only some arrows have a press of their own.
 export function pageArrow(t, row) {
-  const id = `github-${row.id}`;
-  return staysHere(row.url)
-    ? div()
+  const id = `github-${row.id}`,
+    local = staysHere(row.url);
+  if (!local && !row.number) return outArrow(t);
+  return div()
+    .size(18)
+    .flex()
+    .items_center()
+    .justify_center()
+    .when(local, (e) =>
+      e
         .id(id)
-        .size(18)
-        .flex()
-        .items_center()
-        .justify_center()
         .cursor_pointer()
         .map(tipOn(t, id, "Open on GitHub"))
         .on_click((_e, cx) => {
           cx.stop_propagation();
           openPage(row.url, cx);
-        })
-        .child(outArrow(t))
-    : outArrow(t);
+        }),
+    )
+    .child(outArrow(t));
 }
 
 // Its way to the session, at the row's end (row-end.js) and in its right-click menu.
