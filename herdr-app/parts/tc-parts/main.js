@@ -8,7 +8,18 @@
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { appHome, checking, readTextFile, theme, writeTextFile } from "herdr";
-import { base, between, drawnWhole, enter, isCut, openWorld, wake, within, worldOf } from "./sink-world.js";
+import {
+  base,
+  between,
+  drawnWhole,
+  enter,
+  isCut,
+  openWorld,
+  READ_ROUNDS,
+  wake,
+  within,
+  worldOf,
+} from "./sink-world.js";
 import { SPARE, columnBefore, cutOff, ink, isFloating, scrollsOf, upOf } from "./ink.js";
 import { shapes, toldShapes } from "./shapes.js";
 // Over what ink.js does, since it goes by what an id is called, and a name of our own would hide its end: nothing would look pointed at.
@@ -424,7 +435,7 @@ export default class Board extends View {
             await cx.sleep(30);
             // A few times, since the sidebar says some things only once a page that shows them has said it's there, and then until
             // a round asks for as much as the one before.
-            for (let rounds = 0, same = 0, had = -1; rounds < 12 && same < 2; rounds++) {
+            for (let rounds = 0, same = 0, had = -1; rounds < READ_ROUNDS && same < 2; rounds++) {
               const before = world.work;
               let from = realNow();
               world.rounds++;

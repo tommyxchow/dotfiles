@@ -9,20 +9,22 @@
 import * as herdr from "herdr";
 export * from "herdr";
 
+export const READ_ROUNDS = 12;
 // The clock starts at the same moment each run, or every picture with a time in it would count as changed. A Wednesday in September,
 // since that's as long as a date gets, late in the evening, with the widest hour, and no holiday. After a while it goes slower, so a run on a
 // busy computer is still in the same minute.
 const START = new Date(2026, 8, 23, 23, 10).getTime(),
   Real = (globalThis.sinkClock ??= Date),
   from = Real.now(),
-  FULL = 20_000;
+  FULL = 20_000,
+  ROUND_MS = 2000;
 let later = false;
 const now = () => {
   if (later) return START + 1e9;
   const { isPage, rounds, steps } = world.now;
   // A page's goes on two seconds with each round of reading (main.js), since the sidebar tells the pages what it knows once a second, and a
   // millisecond with each thing it does, or what it says would depend on how busy the computer was.
-  if (isPage) return START + rounds * 2000 + Math.min(steps, 900);
+  if (isPage) return START + rounds * ROUND_MS + Math.min(steps, 900);
   const gone = Real.now() - from;
   return Math.round(START + Math.min(gone, FULL) + Math.max(0, gone - FULL) / 8);
 };
@@ -221,9 +223,19 @@ export function quiet(cx, one = world.now) {
     if (!one.loads) await never();
   };
   its.timer = {
-    every: (_ms, does) => {
-      if (one.loads) one.ticks.push((cx) => within(one, () => does(quiet(cx, one))));
-      return wait;
+    every: (ms, does) => {
+      // Keeping a folder check past the page's lifetime crashed Herdr as it collected the page.
+      if (!one.loads || ms > (READ_ROUNDS - one.rounds) * ROUND_MS) return wait;
+      // One turn of a short timer per round. A longer one, like a folder check, waits for its time.
+      let due = one.rounds * ROUND_MS + ms;
+      const tick = (cx) => {
+        const at = one.rounds * ROUND_MS;
+        if (at < due) return;
+        due = Math.max(due + ms, at + 1);
+        within(one, () => does(quiet(cx, one)));
+      };
+      one.ticks.push(tick);
+      return { cancel: () => void (one.ticks = one.ticks.filter((other) => other !== tick)) };
     },
     after: (ms, does) => {
       if (ms > 1000) return wait;

@@ -342,6 +342,7 @@ test("each page in the kitchen sink draws from its made-up facts", async () => {
           try {
             const { view } = page.open(quiet());
             await settle();
+            world.rounds++;
             for (const tick of world.ticks) tick(cx);
             await settle();
             page.later?.(cx);
@@ -417,6 +418,26 @@ test("what a made-up page reads is its own, and no real panel gets it", async ()
   }
   assert.deepEqual(seen, ["a", "b"]);
   assert.equal(globalThis.tcWrote.copies.has(key), false);
+});
+
+test("a made-up page keeps only timers it can reach and runs them when due", async () => {
+  const made = await import("./tc-parts/sink-world.js"),
+    page = made.worldOf(),
+    close = made.openWorld(page),
+    cx = made.quiet({}, page);
+  try {
+    const reads = [];
+    cx.timer.every(30_000, () => reads.push("folder"));
+    assert.equal(page.ticks.length, 0, "the page closes before its first folder check");
+    const timer = cx.timer.every(4000, () => reads.push(page.rounds));
+    for (page.rounds = 1; page.rounds <= 6; page.rounds++) {
+      if (page.rounds === 5) timer.cancel();
+      for (const tick of page.ticks) tick(cx);
+    }
+    assert.deepEqual(reads, [2, 4]);
+  } finally {
+    close();
+  }
 });
 
 // Or the same code gives another picture on a busy computer, and the page says that something changed.
