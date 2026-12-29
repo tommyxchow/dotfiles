@@ -150,6 +150,47 @@ export function manyPrs() {
   }));
   return { folders, repos: { "github.com/example/shop": { ...repos["github.com/example/shop"], pushes: [], prs } } };
 }
+// Rows for each section under the agents, with the ones that could have only their heading's icon: a session of another system's, a pull request
+// that doesn't say its kind, commits to push, and a push that failed. `set` has a second session in one folder, so its commits are nobody's.
+export function everySection() {
+  const { folders, repos } = pipeline(),
+    [one] = sessions().filter(({ name }) => name === "invoice-export"),
+    cloud = (name, more) => ({
+      ...{ id: `session_${name}`, name, title: name, goal: "Each country's tax rule is in one table", branch: null },
+      ...{
+        started: now() - 50 * MIN,
+        repo: { host: "github.com", owner: "example", repo: "shop" },
+        push: null,
+        pr: null,
+      },
+      ...{ url: "https://example.com/code", state: "running", since: now() - 50 * MIN, seen: now() - 6 * MIN, ...more },
+    });
+  return {
+    set: [one, { ...one, name: "receipt-total", address: "t88" }],
+    work: {
+      folders: {
+        [`${AT}/invoice-export`]: {
+          ...folders[`${AT}/invoice-export`],
+          ...{ added: "", removed: "", lines: [0, 0], ahead: 3 },
+        },
+      },
+      repos,
+    },
+    waits: {
+      asked: now(),
+      hosts: {
+        "github.com": {
+          total: 2,
+          reviews: [
+            review(228, "feat(orders): show tax on the order page", "Ada Lovelace", 50),
+            review(229, "Rename the billing address fields", "Lin Chen", 27),
+          ],
+        },
+      },
+    },
+    clouds: [cloud("country-taxes"), cloud("photo-upload", { id: "box-7", other: true, state: "idle" })],
+  };
+}
 const review = (number, title, by, hours, more = {}) => ({
   number,
   title,

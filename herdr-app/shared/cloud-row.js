@@ -1,11 +1,10 @@
 // What's known of a session that runs in the cloud, in words, and the card that opens on it, the same in the sidebar's list (tc-side/cloud.js) and on Home's
 // steps (tc-docs/home-cloud.js). bin/cloud-sessions.mjs has what a row is and where it's known from.
 
-import { svg } from "gpui-kit";
 import { agentCard, goalOf } from "./agent-card.js";
 import { clock, day, dayAt, duration } from "./format.js";
 import { HARNESSES } from "./harness.js";
-import { ICON } from "./look.js";
+import { pageOf } from "./pages.js";
 import { agentIcon } from "./plays.js";
 import { sinceSaid, stepsOf } from "./steps.js";
 import { bare } from "./titles.js";
@@ -77,12 +76,13 @@ const sharesOf = (row) =>
       ? `This is all ${row.place ? `the list from ${row.place}` : "the cloud's list"} says of it.`
       : `This is all Claude shares from ${inPlace(row)}.`;
 
-// The animal it is, as an agent of this computer has, or for another system's, whose program nobody knows, the group's icon.
-// `moving` is where in its move it is (plays.js).
-export const cloudMark = (t, row, moving = (_move) => null) => {
-  if (row.other) return svg(CLOUD_ICON).size(ICON).flex_none().text_color(t.muted);
-  return agentIcon(t, dressedAs(HARNESSES.claude, row.id), restOf(row), moving);
-};
+// Its program. Nobody knows another system's, so till it's an animal, a moment after it's first seen, it has the sign every agent page has: the
+// cloud's own is its heading's, which no row says again.
+const UNKNOWN = { icon: pageOf("agents").icon, tint: true };
+export const programOf = (row) => (row.other ? UNKNOWN : HARNESSES.claude);
+// The animal it is, as an agent of this computer has. `moving` is where in its move it is (plays.js).
+export const cloudMark = (t, row, moving = (_move) => null) =>
+  agentIcon(t, dressedAs(programOf(row), row.id), restOf(row), moving);
 // `since` is of what was last seen, so it's only how long it rests where that's still so: one nobody knows of isn't asleep.
 const restOf = (row) => {
   const state = standsNow(row) ?? "idle";

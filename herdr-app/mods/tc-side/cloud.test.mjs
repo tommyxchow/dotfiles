@@ -148,13 +148,13 @@ test("the card says a title once when the pull request has the commit's, and tha
   assert.match(card("cloud-a1"), /Not started from here/);
 });
 
-test("another system's has the cloud's icon and never Claude's name", async () => {
+test("another system's never has its heading's icon again, nor Claude's, also before it's an animal", async () => {
   const mine = session("lists", 42),
     theirs = session("box", 12, { other: true, started: null, repo: null, state: "needs" }),
     { card, row } = await sidebar({ kept: [mine, theirs] }),
     mark = (id) => findAll(row(id), (n) => n.kind === "svg")[0].arg;
   assert.equal(mark("work-cloud-session_lists"), "mods/tc-docs/claude-14.svg");
-  assert.equal(mark("work-cloud-session_box"), "mods/tc-side/cloud.svg");
+  assert.equal(mark("work-cloud-session_box"), "mods/tc-docs/bot.svg");
   assert.match(card("cloud-session_box"), /This is all the cloud's list says of it\./);
   assert.doesNotMatch(card("cloud-session_box"), /Claude|Not started from here/);
 });
@@ -181,14 +181,16 @@ test("each is an animal of its own among the agents, which it keeps through a re
   const first = await sidebar({ kept, agents });
   first.side.agents.nameAll(first.cx);
   const was = { ...worn() },
-    here = kept.slice(0, 5).map(({ id }) => `cloud-${id}`);
-  assert.equal(new Set(Object.values(was)).size, 11, "six agents here and five there, and no two alike");
-  assert.ok(!("cloud-session_box" in was), "one of another system's keeps its list's own mark");
+    here = kept.map(({ id }) => `cloud-${id}`);
+  assert.equal(
+    new Set(Object.values(was)).size,
+    12,
+    "six agents here and six there, one of another system's too, and no two alike",
+  );
   assert.deepEqual(
     here.map((id) => mark(first.row, id.slice("cloud-session_".length))[0]),
     here.map((id) => coatOf(was[id], id)),
   );
-  assert.deepEqual(mark(first.row, "box"), []);
   assert.ok(Object.values(was).every((thing) => THINGS.includes(thing)));
   const storage = { "cloud.animals": localStorage.getItem("cloud.animals") };
   // Herdr starts again with nothing written down, and an agent that began before them all.
@@ -202,8 +204,8 @@ test("each is an animal of its own among the agents, which it keeps through a re
   );
 });
 
-test("one of Claude's has its animal in its card as in its row and does its move when you rest on it, and another system's has neither", async () => {
-  const kept = [session("lists", 5), session("box", 5, { other: true })],
+test("each has its animal in its card as in its row, and does its move when you rest on it, another system's too", async () => {
+  const kept = [session("lists", 5, { other: true })],
     { side, cx, row, card, waits } = await sidebar({ kept });
   side.agents.nameAll(cx);
   const { cards } = side.sections,
@@ -217,15 +219,6 @@ test("one of Claude's has its animal in its card as in its row and does its move
   assert.ok(cards.plays.on.has("work-cloud-session_lists"), "and it plays");
   for (let i = 0; i < 9 && !moves("work-cloud-session_lists").length; i++) waits();
   assert.ok(moves("work-cloud-session_lists").length, "on its row as well");
-  const other = await sidebar({ kept });
-  other.side.agents.nameAll(other.cx);
-  other.card("cloud-session_box");
-  for (let i = 0; i < 9; i++) other.waits();
-  assert.equal(other.side.sections.cards.plays.on.size, 0);
-  assert.deepEqual(
-    findAll(other.row("work-cloud-session_box-inside"), (n) => /animal-/.test(String(n.arg))),
-    [],
-  );
 });
 
 test("only one that's idle sleeps: nobody knows how one stands that was last seen a while ago", async () => {

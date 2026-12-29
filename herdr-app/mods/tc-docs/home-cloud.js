@@ -2,8 +2,7 @@
 // sidebar has for them after its name. All of it is what the sidebar told already (WORK in shared/home-data.js), so Home asks nobody.
 // One that never said its step isn't put on one: it's counted beside the heading, or, when it needs you, stands with the others that have none.
 
-import { CLOUD_ICON, cloudCard, endOf, inPlace, underSays } from "./shared/cloud-row.js";
-import { HARNESSES } from "./shared/harness.js";
+import { cloudCard, endOf, inPlace, programOf, underSays } from "./shared/cloud-row.js";
 import { WORK } from "./shared/home-data.js";
 import { projectIn } from "./shared/projects.js";
 import { told } from "./shared/tell.js";
@@ -14,11 +13,11 @@ import { agentProject, goTo } from "./home-parts.js";
 const asAgent = (row) => ({
   address: row.id,
   name: row.name,
-  app: row.other ? { icon: CLOUD_ICON, tint: true } : HARNESSES.claude,
+  app: programOf(row),
   state: row.stands ?? "idle",
   since: row.stands === "idle" ? (row.since ?? null) : null, // One nobody knows of isn't asleep.
   finished: null,
-  wears: row.other ? null : wearsAt(row.id),
+  wears: wearsAt(row.id),
   steps: endOf(row).steps,
   row,
 });

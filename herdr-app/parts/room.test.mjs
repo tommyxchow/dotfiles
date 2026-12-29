@@ -186,6 +186,24 @@ test("a column kept for an icon with nothing in it is found, as in the row under
   assert.deepEqual(says([row([]), mark]), [], "one that's laid over the row");
 });
 
+test("a row with its heading's own icon is found, as each cloud agent was on 12/28", () => {
+  const heading = (id, top, says) => ({
+      ...icon(says, 16, top),
+      chain: [
+        [`k${key++}`, null],
+        [id, `section-${id}`],
+      ],
+    }),
+    list = [heading("cloud", 20, "cloud"), icon("fox", 16, 50), heading("reviews", 90, "pull"), icon("star", 16, 120)];
+  assert.deepEqual(says(list), []);
+  assert.deepEqual(says([heading("prs", 20, "chevron-down"), icon("chevron-down", 16, 50)]), [], "an arrow folds each");
+  assert.deepEqual(says([...list, icon("pull", 380, 120)]), [], "at a row's other end it's another thing");
+  assert.deepEqual(says([...list, icon("cloud", 16, 150)]), [], "nor is it one further up, under another heading");
+  assert.deepEqual(says([...list, icon("pull", 16, 150)]), [
+    "a row under reviews has its heading's own icon, pull.svg",
+  ]);
+});
+
 test("what's meant is let be by what it's called, and each line in that list says why", () => {
   for (const { kind, id, why } of [...MEANT, ...LEFT]) {
     assert.ok(["line", "upright", "box", "button", "between", "column", "hole"].includes(kind) && id instanceof RegExp);

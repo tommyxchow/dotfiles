@@ -27,7 +27,16 @@ import {
   sized,
   headRoom,
 } from "./parts.js";
-import { cloudCard, cloudMark, isCloud, pushedSays, standsNow, underSays, waitsOnYou } from "./shared/cloud-row.js";
+import {
+  cloudCard,
+  cloudMark,
+  isCloud,
+  programOf,
+  pushedSays,
+  standsNow,
+  underSays,
+  waitsOnYou,
+} from "./shared/cloud-row.js";
 import { foldedSays } from "./shared/folded-says.js";
 import { COLUMN, answeredCard, cardIcon, cardTop } from "./shared/inbox-cards.js";
 import { Pipeline, countsOf, isPending, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
@@ -83,7 +92,6 @@ import { LINKS, linkKey } from "./shared/links.js";
 import { OUT_ARROW, OUT_PX, isOut, outArrow } from "./shared/outward.js";
 import { tell, wake } from "./shared/tell.js";
 import { NOTICE_ICON, REVIEWS, dismissSignOut, reviewCard, waitSays } from "./shared/review-card.js";
-import { HARNESSES } from "./shared/harness.js";
 import { drawnPx, textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
 import { ROWS } from "./shared/skeleton.js";
@@ -123,7 +131,7 @@ import { takeOver } from "./shared/carry-on.js";
 
 // From an Activity row's title to how much more its session did: about a space, so it reads as the title's.
 const COUNT_GAP = 5;
-// The mark a row has. Its state's can be the one its heading has right over it, and then a push is the commits it is.
+// The mark a row has. Where that's the one its heading has right over it, it's the commits the work is, so no row says its heading's again.
 const HEADINGS = new Set([SECTION_ICONS.folder, SECTION_ICONS.pushes]);
 const rowMark = (row) => (HEADINGS.has(markOf(row)) ? "mods/tc-side/git-commit.svg" : markOf(row));
 const ACTIVITY = "Activity";
@@ -1193,7 +1201,7 @@ export class Sections {
       return (rows.some(waitsOnYou) ? rows.filter(waitsOnYou) : rows).map((row) => ({
         says: waitsOnYou(row) ? called(row.name) : row.push && pushedSays(row.push),
         needs: waitsOnYou(row),
-        who: row.other ? null : { program: HARNESSES.claude, address: row.id },
+        who: { program: programOf(row), address: row.id },
         at: row.push?.at,
       }));
     return rows.map((row) => ({

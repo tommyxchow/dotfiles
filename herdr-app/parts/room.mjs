@@ -1,6 +1,6 @@
 // Finds uneven empty room in the kitchen sink without eyes, from the same photos as ink.mjs (where each word and icon is) and corners.mjs (where
 // each box and line is): the room over and under a line, over the first and under the last thing in a box, between things of one kind, and left
-// and right of a label in its button, and a column kept for something with nothing in it. "Space goes between things, and a box's edges match" is the
+// and right of a label in its button, and a column kept for something with nothing in it, or with the icon its heading has already. "Space goes between things, and a box's edges match" is the
 // rule (.claude/references/ui.md). It's measured from the letters: from the foot of a line to the top of a capital.
 
 const OFF = 2, // A pixel each way is how letters and boxes fall on whole ones,
@@ -639,14 +639,49 @@ export function emptyColumns(leaves) {
     }));
 }
 
+// ---- a heading's icon, said again
+
+// A row's icon says what sets it apart from the next, so one that has its heading's says nothing (Tommy, 12/28: "it seems redundant there").
+const headingOf = ({ chain }) => chain.find(([, id]) => /^section-/.test(id ?? ""))?.[1] ?? null;
+export function headingsAgain(leaves) {
+  const icons = leaves
+    .filter(({ kind, ink, says }) => kind !== "words" && ink && !/chevron/.test(says)) // An arrow says it folds, on each thing that does.
+    .map((leaf) => ({ leaf, ...boxOf(leaf.ink), heading: headingOf(leaf) }));
+  return icons.flatMap(({ leaf, left, top, heading }) => {
+    if (heading) return [];
+    const over = icons
+      .filter((one) => one.heading && one.leaf.part === leaf.part && Math.abs(one.left - left) <= OFF && one.top < top)
+      .sort((a, b) => b.top - a.top)[0];
+    return over?.leaf.says === leaf.says
+      ? [
+          {
+            kind: "again",
+            id: over.heading,
+            part: leaf.part,
+            by: 0,
+            at: [left, top],
+            says: `a row under ${over.heading.replace("section-", "")} has its heading's own icon, ${leaf.says.split("/").pop()}`,
+          },
+        ]
+      : [];
+  });
+}
+
 export function emptyRoom(leaves, shapes) {
   // A page that was cut off has boxes with nothing in them.
   const known = new Set(leaves.map(({ part }) => part)),
     its = shapes.filter(({ part }) => known.has(part));
   return unmeant(
-    [besideRules, besideUprights, holesInBars, insideBoxes, insideButtons, betweenAlike, emptyColumns].flatMap(
-      (finds) => finds(leaves, its),
-    ),
+    [
+      besideRules,
+      besideUprights,
+      holesInBars,
+      insideBoxes,
+      insideButtons,
+      betweenAlike,
+      emptyColumns,
+      headingsAgain,
+    ].flatMap((finds) => finds(leaves, its)),
   );
 }
 

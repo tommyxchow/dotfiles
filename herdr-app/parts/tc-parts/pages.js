@@ -23,6 +23,7 @@ import {
   gitOf,
   lines,
   manyDocs,
+  everySection,
   manyPrs,
   newAsks,
   nothingWaits,
@@ -160,6 +161,19 @@ const SIDEBAR = {
       }),
       lists("Decided and Reads open", [430, 1000], { world: () => opened(430) }),
       lists("Every section folded", [430, 700], { world: () => opened(430, true) }),
+    ]),
+    part("Lists, with a row in each section", [
+      lists("Under the agents", [430, 960], {
+        world: () => {
+          const { clouds, ...more } = everySection(),
+            { localStorage: kept, ...all } = opened(430);
+          return {
+            ...{ ...all, ...more },
+            localStorage: { ...kept, "inbox.decided": "false", "reads.open": "false", cloud: JSON.stringify(clouds) },
+          };
+        },
+        shows: "commits in", // Under Unpushed, over Activity.
+      }),
     ]),
     part("Lists, with many pull requests", [
       lists("24 of them, over Activity", [430, 1000], {

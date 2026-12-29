@@ -123,12 +123,15 @@ export class Cloud {
     const { rows } = this;
     return rows.length ? groupOf(rows, this.checked ? `Checked ${ago(this.checked, now)}` : null) : null;
   }
-  // Each of Claude's as one to be an animal (worn.js), with the one it was, and `keeps` writes down who each is now.
+  // Each as one to be an animal (worn.js), with the one it was, and `keeps` writes down who each is now.
   crew() {
     this.animals ??= keptAnimals();
-    return this.rows
-      .filter((row) => !row.other)
-      .map(({ id, name, started }) => ({ address: id, name, born: started ?? 0, label: this.animals[id] }));
+    return this.rows.map(({ id, name, started }) => ({
+      address: id,
+      name,
+      born: started ?? 0,
+      label: this.animals[id],
+    }));
   }
   keeps(worn) {
     const came = this.crew().filter(({ address, label }) => worn[address] && worn[address] !== label);
