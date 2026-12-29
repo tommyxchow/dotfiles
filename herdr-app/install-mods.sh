@@ -381,12 +381,53 @@ hide_herdr_atom_theme() {
   mv -f "$aside/$name.json" "$target"
   printf "  HIDE  %s (Herdr's own, which our panels don't support)\n" "$target"
 }
+copy_herdr_fonts() {
+  local folders folder src name target same layout="$HERDR_APP_DIR/layouts/tc.json" pending="$HERDR_APP_DIR/.font-refresh"
+  local sources=()
+  mkdir -p "$HERDR_APP_DIR/fonts"
+  # These copies work before Node is installed. Follow UI_FOLDER's naming rule in look.js.
+  folders=$(awk -F'"' '
+    /^export const UI_FONT = "/ { font = tolower($2); gsub(/ /, "-", font); print font }
+    /folder: "/ { sub(/^.*folder: "/, ""); print $1 }
+    END { if (!font) exit 1 }
+  ' "$MODS_FROM/herdr-app/shared/look.js" "$MODS_FROM/herdr-app/shared/serifs.js") ||
+    echo "  WARN  could not read Herdr font folders"
+  for folder in $folders; do
+    for src in "$MODS_FROM/fonts/$folder"/*.ttf; do
+      if [ -f "$src" ]; then sources+=("$src"); fi
+    done
+  done
+  same="$({
+    for src in "${sources[@]}"; do printf '%s|%s\n' "$src" "$HERDR_APP_DIR/fonts/${src##*/}"; done
+  } | same_files)"
+  for src in "${sources[@]}"; do
+    name="${src##*/}"
+    target="$HERDR_APP_DIR/fonts/$name"
+    if case "$same" in *"|$target|"*) ;; *) false ;; esac; then
+      printf "  OK    %s\n" "$target"
+    else
+      # A stop after the copy leaves matching files on the next run, so remember the refresh first.
+      if [ -f "$layout" ] && [ ! -L "$layout" ] && [ ! -d "$pending" ]; then
+        mkdir "$pending" || return 1
+      fi
+      cp "$src" "$target" || return 1
+      printf "  COPY  %s -> %s\n" "$target" "${src#"$MODS_FROM"/}"
+    fi
+  done
+  # Herdr rescans fonts on a change to the layout's contents. Saving identical bytes does nothing.
+  # A trailing newline keeps the current layout and its panels intact. The normal layout write below
+  # removes it once the panels it names are all in place.
+  if [ -d "$pending" ] && [ -f "$layout" ] && [ ! -L "$layout" ]; then
+    printf '\n' >> "$layout" && rmdir "$pending"
+  fi
+}
+
 copy_herdr_app_mods() {
   local mac=no inputs="" key
   # The Mac window workflow also calls this without install.sh.
   if [ "${PLATFORM:-}" = macos ] || [ "$(uname -s)" = Darwin ]; then mac=yes; fi
   local dir name file files from to src target shared same app_version mod_version dropped held="" ready="" first=""
-  local inside=0 folder folders json version='"version": *"([^"]*)"'
+  local inside=0 json version='"version": *"([^"]*)"'
   if ! command -v herdr-app >/dev/null 2>&1; then
     printf "  SKIP  herdr-app mods (herdr-app not on PATH)\n"
     # Still repoint the badge link in tc-side's folder if an earlier run made it, so
@@ -405,6 +446,8 @@ copy_herdr_app_mods() {
   # Next to the mods, since a move is at once only within one disk. Not local, so install.sh removes it if this stops halfway.
   mkdir -p "$HERDR_APP_DIR"
   aside="$(mktemp -d "$HERDR_APP_DIR/.install.XXXXXX")"
+  # The first draw of a changed panel can already ask for a new family.
+  copy_herdr_fonts || return 1
   if [ "$mac" = yes ]; then
     printf "  NOTE  Wait until the install ends to reopen Herdr. macOS can mistake a panel check for the app.\n"
   fi
@@ -561,20 +604,9 @@ copy_herdr_app_mods() {
   done
   [ "$inside" = 0 ] || printf "  PRUNE %s files of the panels, whose code is in each one's main.js now\n" "$inside"
   # Themes are copied like the mods; a linked theme reloading is untested.
-  mkdir -p "$HERDR_APP_DIR/themes" "$HERDR_APP_DIR/fonts"
-  # These copies work before Node is installed. Follow UI_FOLDER's naming rule in look.js.
-  folders=$(awk -F'"' '
-    /^export const UI_FONT = "/ { font = tolower($2); gsub(/ /, "-", font); print font }
-    /folder: "/ { sub(/^.*folder: "/, ""); print $1 }
-    END { if (!font) exit 1 }
-  ' "$MODS_FROM/herdr-app/shared/look.js" "$MODS_FROM/herdr-app/shared/serifs.js") ||
-    echo "  WARN  could not read Herdr font folders"
-  # The fonts below are compared here too, all at once, as each mod's files are.
+  mkdir -p "$HERDR_APP_DIR/themes"
   same="$({
     for src in "$MODS_FROM"/herdr-app/themes/*.json; do printf '%s|%s\n' "$src" "$HERDR_APP_DIR/themes/${src##*/}"; done
-    for folder in $folders; do
-      for src in "$MODS_FROM/fonts/$folder"/*.ttf; do printf '%s|%s\n' "$src" "$HERDR_APP_DIR/fonts/${src##*/}"; done
-    done
   } | same_files)"
   for src in "$MODS_FROM"/herdr-app/themes/*.json; do
     name="${src##*/}"
@@ -585,23 +617,6 @@ copy_herdr_app_mods() {
       cp "$src" "$target"
       printf "  COPY  %s -> herdr-app/themes/%s\n" "$target" "$name"
     fi
-  done
-  # The tc layout's UI font and the serifs a doc can be read in
-  # (all OFL, listed in shared/serifs.js), copied into the home's fonts/ folder,
-  # which Herdr loads at start and on the next look change, so they draw even
-  # where the per-user install in install-fonts.sh failed.
-  for folder in $folders; do
-    for src in "$MODS_FROM/fonts/$folder"/*.ttf; do
-      [ -f "$src" ] || continue
-      name="${src##*/}"
-      target="$HERDR_APP_DIR/fonts/$name"
-      if case "$same" in *"|$target|"*) ;; *) false ;; esac; then
-        printf "  OK    %s\n" "$target"
-      else
-        cp "$src" "$target"
-        printf "  COPY  %s -> %s\n" "$target" "${src#"$MODS_FROM"/}"
-      fi
-    done
   done
   # The fonts and themes taken out leave too, but only the very files put there from here: one you added yourself can have the same name.
   printf '%s\n' "$DROPPED_FILES" | while read -r name sums; do

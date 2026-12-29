@@ -25,8 +25,8 @@ import { SERIFS } from "./shared/serifs.js";
 
 export { THEME, UI_FONT };
 
-// The font files the installer puts in the home's fonts/ folder. Herdr skips a key it doesn't know, but an open window
-// loads new fonts only when its layout changes, so naming them here is what gets it a new one without a restart.
+// Herdr ignores tc_fonts itself. A change to this list of reading and interface fonts changes the layout file,
+// which reloads fonts. install-mods.sh also refreshes the old layout before new panels can ask for those fonts.
 const fontFiles = () =>
   [UI_FOLDER, ...SERIFS.map((serif) => serif.folder)].flatMap((family) =>
     readdirSync(new URL(`../fonts/${family}/`, import.meta.url))

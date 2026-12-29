@@ -441,6 +441,48 @@ rm -f "$custom"
 # The font: ours on a new computer, and after that whatever was picked in Herdr, its "Default" too, which leaves no font there.
 settings="$HERDR_APP_DIR/settings.json" tc="$HERDR_APP_DIR/layouts/tc.json"
 (cd "$here" && node --input-type=module -e 'import { main } from "./test/herdr-layout.mjs"; console.log(JSON.stringify(main()))') > "$HERDR_APP_DIR/layouts/main.json"
+# A running panel draws as soon as main.js changes. Its new fonts must already be in the window.
+(
+  set -e
+  export HERDR_APP_DIR="$tmp/open"
+  mkdir -p "$HERDR_APP_DIR/layouts"
+  cp "$tmp/app/layouts/main.json" "$HERDR_APP_DIR/layouts/"
+  run > "$tmp/open.log"
+  cp "$HERDR_APP_DIR/layouts/tc.json" "$tmp/before-font" || exit 1
+  printf 'a new section face\n' > "$DOTFILES/fonts/roboto-serif/TCSectionRS-Regular.ttf"
+  printf 'export default { heading: "TC Section RS" };\n' > "$mod/main.js"
+  mv() {
+    if [[ "$*" == *"/demo/main.js "* && "${!#}" == "$HERDR_APP_DIR/mods/demo/" ]]; then
+      if [ -f "$HERDR_APP_DIR/fonts/TCSectionRS-Regular.ttf" ] &&
+        ! cmp -s "$tmp/before-font" "$HERDR_APP_DIR/layouts/tc.json"; then
+        echo ready > "$tmp/font-at-reload"
+      fi
+    fi
+    command mv "$@"
+  }
+  run >> "$tmp/open.log"
+  test -s "$tmp/font-at-reload" || exit 1
+  # With no changed fonts the same layout needn't reload.
+  run > "$tmp/repeat.log"
+  ! grep -q 'WRITE .*layouts/tc.json' "$tmp/repeat.log"
+) || { echo "FAIL  a changed panel can ask for its new heading before the font arrives"; failed=1; }
+
+# Stop after the only changed file reaches disk. The next install has nothing to copy.
+(
+  HERDR_APP_DIR="$tmp/open"
+  layout="$HERDR_APP_DIR/layouts/tc.json"
+  cp "$layout" "$tmp/original-layout" || exit 1
+  printf 'another cut\n' > "$DOTFILES/fonts/literata/New.ttf"
+  (
+    cp() { command cp "$@" || exit 1; exit 42; }
+    copy_herdr_fonts
+  ) > "$tmp/interrupted.log"
+  [ "$?" = 42 ] && cmp -s "$layout" "$tmp/original-layout" || exit 1
+  copy_herdr_fonts > "$tmp/retry.log" || exit 1
+  if grep -q 'COPY' "$tmp/retry.log" || cmp -s "$layout" "$tmp/original-layout"; then exit 1; fi
+  cp "$layout" "$tmp/refreshed" || exit 1
+  copy_herdr_fonts > "$tmp/settled.log" && cmp -s "$layout" "$tmp/refreshed"
+) || { echo "FAIL  the first install after an interrupted font copy must refresh the layout exactly once"; failed=1; }
 # $1 is what's in settings.json and $2 what's in tc.json, with - for no such file; $3 is what settings.json holds after an install.
 font_after() {
   rm -f "$settings" "$tc"
