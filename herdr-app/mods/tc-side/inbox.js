@@ -440,6 +440,7 @@ export class Inbox {
     this.knows = false; // Whether this copy read those itself.
     this.lately = []; // The last few answered (shared/decision.js).
     this.asks = []; // Your requests that need you, which Home lists (`activity ask`).
+    this.tools = [];
     this.requested = new Heard();
     this.settled = new Settled(); // Those you settled just now, here or on Home.
     this.dealt = new Set(); // The numbers of all that are finished.
@@ -727,6 +728,15 @@ export class Inbox {
       return cx.notify();
     }
     const questions = questionsOn(board, userHome());
+    const tools = await readTextFile(`${hqDir()}/tool-health.json`)
+      .then((s) => {
+        const health = s && JSON.parse(s);
+        // Keep confirmed warnings through a quiet HQ, for at most a day without a check.
+        return health && Date.now() - health.checkedAt < 24 * 3600000
+          ? health.alerts.filter((line) => typeof line === "string")
+          : [];
+      })
+      .catch(() => []);
     const holding = heldFor(await readTextFile(`${hqDir()}/holding`).catch(() => null)),
       fact = readFact(await readTextFile(`${hqDir()}/${FACT}`).catch(() => null));
     if (stale()) return;
@@ -735,6 +745,11 @@ export class Inbox {
     for (const q of questions) if (q.doc && !(await this.onDocsPage(q.doc))) q.doc = null;
     if (stale()) return;
     const before = this.fact;
+    if (JSON.stringify(tools) !== JSON.stringify(this.tools)) {
+      this.tools = tools;
+      this.asOf = null;
+      cx.notify();
+    }
     this.fact = autopilot === undefined ? null : fact;
     this.held = heldOn(board); // With its questions, since `forYou` goes by both.
     const says = { found: board != null, unreadable: unreadable(board) };
@@ -990,7 +1005,7 @@ export class Inbox {
     // Cloud sessions have their own links, never a terminal or an answer here. Home gets them separately with the agents.
     const cloud = this.split.cloud().map((row) => ({ address: row.id, name: namesOf(row.name, row.id).lead, row })),
       open = stopped.length + cloud.length + waiting.length + docs.length,
-      missed = [...this.answering.missed(groups).map(({ says }) => says), ...unsent.map(leftOver)],
+      missed = [...this.tools, ...this.answering.missed(groups).map(({ says }) => says), ...unsent.map(leftOver)],
       // What needs you in Your requests that nothing here is about. Home counts it too, so both say one number.
       asks = this.settled
         .over(this.asks, this.asks, () => false)
@@ -4860,6 +4875,17 @@ export class Inbox {
   // One whose question is gone or changed has no row to say it on, so it's over them all until it's dismissed.
   missed(t) {
     return [
+      ...this.tools.map((line, i) =>
+        this.lay(
+          `tool-${i}`,
+          div()
+            .px(8)
+            .py(6)
+            .text_color(t.foreground)
+            .line_height(`${LINE_PX}px`)
+            .child(withSign(t, line, LINE_PX)),
+        ),
+      ),
       ...this.missedOnes(t),
       ...this.unsentBy(t, null, "all").map((el) => this.lay("unheeded-all", el.px(8).py(6))),
     ];

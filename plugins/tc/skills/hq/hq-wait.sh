@@ -96,8 +96,12 @@ cloud="$HOME/.local/state/hq/cloud"
 own="$HOME/.local/state/hq/own"
 # And for what nobody has in hand.
 loose="$HOME/.local/state/hq/loose"
-# look_loose: looks for it beside the wait, once an hour. As a program of its own, or hq-waits.sh would take what is left of it for a wait.
+# Tool checks run hourly, or every five minutes while confirming or clearing trouble.
+# Each is a program of its own, or hq-waits.sh would take what is left of it for a wait.
 look_loose() {
+  if [ -d "${loose%/*}" ] && [ -z "$(find "${loose%/*}/tool-health.json" -mmin -5 2>/dev/null)" ]; then
+    node "$(dirname "$0")/tool-health.mjs" wait "${loose%/*}" </dev/null >/dev/null 2>&1 &
+  fi
   [ -d "${loose%/*}" ] && [ -z "$(find "$loose-looked" -mmin -60 2>/dev/null)" ] || return 0
   : >"$loose-looked"
   bash "$(dirname "$0")/inbox-check.sh" loose "$loose" >/dev/null 2>&1 </dev/null &

@@ -8,6 +8,9 @@
 set -o pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 state="$HOME/.local/state/hq"
+if [ -d "$state" ]; then
+  node "$here/tool-health.mjs" start "$state" </dev/null >/dev/null 2>&1 &
+fi
 board="$state/board.md"
 
 terminals=$(hc ls --json | tr -d '\r') || { echo "pickup: hc ls failed" >&2; exit 1; }

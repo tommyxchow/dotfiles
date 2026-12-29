@@ -5,6 +5,7 @@
 
 # A worker hq started gives its choice with no number and no Next header,
 # since hq numbers it.
+echo '{"names":["Atlas"]}' >"$state/tool-health.json"
 worktree choice;    worker t13 choice    "$tmp/wt/choice"    claude-code done
 close choice "Pushed, and the CI run is green.
 
@@ -12,7 +13,7 @@ How often a failed save retries.
   - **a.** Three times. *Recommended: the plan says so, unchecked.*
   - **b.** Once, then an error.
 
-Checks: the local check ran."
+Checks: the local check ran. Atlas needs a sign-in."
 
 # One that says "my pick" for recommended, and one whose question sits above a
 # note that came after it, as save-close.sh saves them.
@@ -202,6 +203,7 @@ cat >"$state/board.md" <<'EOF'
 EOF
 listing
 apply
+[[ "$out" == *"Atlas: 1 close"* ]] || { echo "FAIL  a tool skipped in Checks reaches HQ"; failed=1; }
 
 expect keep  choice     "options with one marked recommended ask, with no number or Next header"
 expect keep  my-pick    "so do options with one marked as my pick"

@@ -77,6 +77,7 @@ case "$self" in */*) here=$(cd "${self%/*}" && pwd) ;; *) here=$PWD ;; esac
 export HQ_OS="${HQ_OS:-$(uname -s)}"
 state="$HOME/.local/state/hq"
 closes="$state/closes"
+[ ! -d "$closes" ] || node "$here/tool-health.mjs" closes "$state"
 board="$state/board.md"
 kept="$state/kept"
 . "$here/board.sh"

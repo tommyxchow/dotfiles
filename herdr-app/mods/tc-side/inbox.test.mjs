@@ -22,6 +22,39 @@ async function open(state) {
   return { inbox, cx, ticks };
 }
 
+test("one tool notice above the questions clears without a board edit", async () => {
+  const message = "Atlas needs you to sign in. Search is offline. Type /mcp and pick Atlas.";
+  let alerts = [message];
+  const { inbox, cx } = await open({
+    readTextFile: async (path) =>
+      path.endsWith("/tool-health.json") ? JSON.stringify({ alerts, checkedAt: Date.now() }) : null,
+  });
+  const lines = () => text(find(inbox.render(theme(), false, 400, cx), "inbox-list"));
+  assert.deepEqual(inbox.answers().missed, [message]);
+  assert.match(lines(), /Atlas needs/);
+  alerts = [];
+  await inbox.load(cx);
+  assert.deepEqual(inbox.answers().missed, []);
+  assert.doesNotMatch(lines(), /Atlas needs/);
+});
+
+test("without a new HQ file confirmed tool warnings last a day", async () => {
+  let checkedAt = Date.now();
+  const { inbox, cx, ticks } = await open({
+    readTextFile: async (path) =>
+      path.endsWith("/tool-health.json") ? JSON.stringify({ checkedAt, alerts: ["Atlas is disconnected."] }) : null,
+  });
+  await new Promise(setImmediate);
+  assert.equal(inbox.answers().missed.length, 1);
+  checkedAt -= 23 * 3600000;
+  await inbox.load(cx);
+  assert.equal(inbox.answers().missed.length, 1);
+  checkedAt -= 3600000;
+  for (const tick of ticks) if (tick.ms === 30000) await tick(cx);
+  await new Promise(setImmediate);
+  assert.deepEqual(inbox.answers().missed, []);
+});
+
 test("the Inbox keeps one retry across failed reads and cancels it on recovery", async () => {
   const { inbox, cx } = await open(),
     pending = new Set();
