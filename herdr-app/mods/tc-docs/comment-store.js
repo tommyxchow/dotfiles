@@ -2,15 +2,10 @@
 // in are shared with the sidebar (doc-comments.js), and comments.js draws them. No drawing here, so Node tests it directly.
 
 import { codeOf, hash, isDraft, pieceLines, plain } from "./shared/markdown.js";
-import {
-  commentsOn as keptOn,
-  isBare,
-  isWhole,
-  keepComments as keepOn,
-  saysOf,
-  textOf,
-} from "./shared/doc-comments.js";
+import { bothSaid, commentsOn as keptOn, isWhole, keepComments as keepOn, textOf } from "./shared/doc-comments.js";
 import { keyNow } from "./shared/doc-answers.js";
+import { startedAt } from "./shared/one-read.js";
+import { writeEdit } from "./comment-edit.js";
 
 const GONE_MS = 86_400_000; // How long one that went after it was removed is remembered, for an Undo.
 
@@ -233,63 +228,25 @@ export function followed(doc, comment) {
 // saved where it was is found by nobody.
 const nowAt = (doc) => ({ key: keyNow(doc.key) });
 export const commentsOn = (doc) => keptOn(nowAt(doc));
-export const keepComments = (doc, change) => keepOn(nowAt(doc), change);
-export const without = (list, id) => list.filter((c) => c.id !== id);
-// What a comment says that was typed in at two places since it said `was`: `now`, with what the other one put in after that.
-export function bothSaid(was, now, other) {
-  if (now.trim() === was.trim() || now === other) return other;
-  let from = 0,
-    to = 0;
-  while (from < other.length && was[from] === other[from]) from++;
-  while (to < Math.min(was.length, other.length) - from && was.at(-1 - to) === other.at(-1 - to)) to++;
-  const more = other.slice(from, other.length - to).trimStart(); // A space at the end stays, for the word that comes after it.
-  return more ? `${now.trimEnd()} ${more}` : now;
-}
-// What's kept of a comment, in its draft or else among the comments, or null.
-export function keptText({ id, key }) {
-  const { list, drafts } = commentsOn({ key });
-  return [...drafts, ...list].find((c) => c.id === id)?.text ?? null;
-}
-// What a comment says by now, `words` being what's in a box for it, and `had` what that had as it was last kept or taken from there. Another page can
-// have put more in it since. One that was emptied has no draft, so what it `saw` among the comments then doesn't count. A box nobody typed in since
-// has nothing to say over what's kept. Herdr can stop a save once it's written, so `keeping` is noted before one: { as, words }, what's about to be
-// kept, and what of it is this box's.
-export function saysNow(box, words, had, isTyped = true) {
-  const now = keptText(box);
-  if (box.keeping?.as === now) had = box.keeping.words;
-  if (now === null || (now === box.saw && !box.kept)) return isTyped ? words : (now ?? words);
-  return isTyped ? bothSaid(had, now, words) : now;
-}
-// What's typed of `comment` where its box isn't there yet, as a draft, which is what a box is too. `had` is what was kept of it before.
-// It comes letter by letter, so where another page's words are in it too, all of it since then goes beside those as one (`beside`).
+export const keepComments = (doc, change, options = {}) => keepOn(nowAt(doc), change, options);
+// The keyboard can still belong to the previous copy of the page. Keep
+// its input against the same baseline until the new page takes it over.
 export function keepTyped(comment, words, had) {
   if (comment.isDropped) return;
-  const doc = { key: comment.key },
-    { drafts } = commentsOn(doc),
-    own = drafts.find((c) => c.id === comment.id),
-    kept = own?.text ?? null,
-    from = comment.beside?.as === kept ? comment.beside : { had, now: kept },
-    isBeside = Boolean(own) && kept !== had && comment.keeping?.as !== kept,
-    draft = {
-      ...(own ?? { id: comment.id, on: comment.on }),
-      text: isBeside ? bothSaid(from.had, from.now, words) : saysNow(comment, words, had),
-    },
-    { quote = own?.quote } = comment;
-  if (quote) draft.quote = quote;
-  comment.keeping = { as: draft.text, words };
-  comment.beside = isBeside ? { ...from, as: draft.text } : null;
-  keepComments(doc, {
-    drafts: [...without(drafts, comment.id), ...(saysOf(draft) || isBare(draft) ? [draft] : [])],
-  });
-  Object.assign(comment, {
-    kept: commentsOn(doc).drafts.some((d) => d.id === comment.id),
-    saw: keptText(comment),
-    keeping: null,
-  });
+  const state = commentsOn(comment),
+    current = [...state.drafts, ...state.list].find((c) => c.id === comment.id),
+    text = current?.text ?? had,
+    base = comment.merge?.result === text ? comment.merge : { shown: had, current: text },
+    result = bothSaid(base.shown, base.current, words);
+  comment.merge = { ...base, result };
+  keepComments(comment, writeEdit(state, { ...comment, on: current?.on ?? comment.on }, result, Date.now()));
 }
 export function followParts(doc) {
   const { list, drafts, gone } = commentsOn(doc),
-    recent = gone.filter((one) => Date.now() - one.sent < GONE_MS),
+    // Another window can still offer Undo for the lifetime of this engine.
+    // An open edit can outlast even that.
+    cutoff = Math.min(startedAt(), Date.now() - GONE_MS),
+    recent = gone.filter((one) => one.sent >= cutoff || drafts.some((d) => d.id === one.id)),
     move = (comment) => followed(doc, comment);
   const next = list.map(move),
     open = drafts.map(move);

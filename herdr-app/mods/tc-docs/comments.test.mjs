@@ -361,6 +361,52 @@ test("a comment removed while it's being sent, then brought back, isn't sent aga
   assert.doesNotMatch(text(page.at("answer-bar") ?? { children: [] }), /unsent/);
 });
 
+test("Remove and Undo put the saved comment and unfinished rewrite back exactly, even after a reload", async () => {
+  const page = await open();
+  await page.write("First", "The saved words");
+  const [id] = ids();
+  await page.click(`edit-${id}`);
+  const rewrite = "The saved words and a long unfinished rewrite";
+  page.type(rewrite);
+  page.docs.comments.open(page.docs.doc(), page.part("Second"));
+  page.type("Also unfinished");
+  page.docs.comments.keep();
+  const before = structuredClone(kept());
+  const first = () => under(page, page.part("First"));
+  const shown = first();
+  assert.ok(shown.includes(rewrite));
+  await page.click(`remove-${id}`);
+  assert.ok(page.at(`undo-${id}`));
+  await page.click(`undo-${id}`);
+  assert.deepEqual(kept(), before);
+  assert.equal(first(), shown);
+  page.docs.comments.keep();
+  delete globalThis.tcComments;
+  const next = await page.page();
+  assert.deepEqual(kept(), before);
+  await next.click(`edit-${id}`);
+  assert.equal(next.docs.comments.input.value(), rewrite);
+  await next.click("comment-cancel");
+  assert.equal(kept().list[0].text, "The saved words");
+});
+
+test("after reloading an empty edit the pencil opens the saved words", async () => {
+  const page = await open();
+  await page.write("First", "Saved before reload");
+  const [id] = ids();
+  await page.click(`edit-${id}`);
+  page.type("");
+  page.docs.comments.keep();
+  delete globalThis.tcComments;
+  const next = await page.page();
+  await next.click(`edit-${id}`);
+  next.docs.comments.tick(next.docs.doc());
+  assert.equal(next.docs.comments.input.value(), "Saved before reload");
+  next.type("Saved before reload and more");
+  await next.click("comment-add");
+  assert.equal(kept().list[0].text, "Saved before reload and more");
+});
+
 test("a removed comment can be brought back to its place until the doc is left", async () => {
   const page = await open();
   await page.write("First", "One.");
@@ -489,6 +535,371 @@ test("a comment open but untouched in another page follows what was saved, and i
   assert.deepEqual(kept().list, [], "nor does it bring back one removed there");
 });
 
+test("an empty edit keeps the saved comment in place for Inbox Send", async () => {
+  const { unsentOn, stillSays, wayOf } = await loadMod("../shared/doc-comments.js");
+  for (const empty of ["", "   \n"]) {
+    const page = await open(),
+      doc = page.docs.doc();
+    await page.write("First", "Old words");
+    await page.write("Second", "Still send me");
+    const [old] = unsentOn(doc),
+      before = ids();
+    await page.click(`edit-${old.id}`);
+    page.type(empty);
+    assert.deepEqual(
+      unsentOn(doc).map((c) => c.text),
+      ["Old words", "Still send me"],
+    );
+    assert.equal(stillSays(doc, wayOf(old)), true, "even for a Send waiting behind a draft");
+    assert.ok(page.at("comment-cancel"), "the box stays open to type a replacement");
+    page.docs.comments.shut(true);
+    assert.equal(page.at(`undo-${old.id}`), null);
+    assert.deepEqual(ids(), before);
+    assert.deepEqual(
+      unsentOn(doc).map((c) => c.text),
+      ["Old words", "Still send me"],
+    );
+  }
+});
+
+test("Send and Close discard only the empty draft and keep the saved version intact", async () => {
+  const { writeEdit, accept, sendEdits } = await loadMod("tc-docs/comment-edit.js");
+  const saved = { id: "one", on: { kind: "doc" }, text: "Original words", at: 1 },
+    start = { list: [saved], drafts: [], gone: [] },
+    longer = "Original words, much longer now",
+    typed = writeEdit(start, saved, longer, 2),
+    empty = writeEdit(typed, saved, "", 3),
+    again = writeEdit(structuredClone(empty), saved, "Hm", 4);
+  assert.deepEqual(empty.list, [saved]);
+  assert.deepEqual(sendEdits(empty), start);
+  assert.equal(again.drafts.length, 1);
+  const [edit] = again.drafts;
+  assert.deepEqual([again.list[0].at, empty.drafts[0].at, edit.at], [1, 3, 4]);
+  assert.equal(sendEdits(again).list[0].text, "Hm");
+  assert.deepEqual(sendEdits(again).drafts, []);
+  assert.deepEqual(accept(empty, empty.drafts[0]), start);
+  assert.equal(typed.drafts[0].text, longer);
+});
+
+test("closing a cleared longer edit works like Cancel", async () => {
+  for (const action of ["close", "cancel"]) {
+    const page = await open(),
+      { comments } = page.docs,
+      doc = page.docs.doc();
+    await page.write("First", "Original words");
+    const [id] = ids();
+    comments.edit(doc, id);
+    page.type("Original words, much longer now");
+    comments.open(doc, page.part("Second"));
+    comments.edit(doc, id);
+    page.type("");
+    if (action === "close") comments.shut(true);
+    else comments.cancel(doc);
+    assert.equal(page.at(`undo-${id}`), null);
+    assert.equal(kept().list[0]?.text, "Original words");
+  }
+});
+
+test("the editor owns no words and another window can cancel a replacement before typing rests", async () => {
+  const page = await open(),
+    other = await page.page(),
+    doc = page.docs.doc();
+  await page.write("First", "Saved");
+  const [id] = ids();
+  page.docs.comments.edit(doc, id);
+  page.type("");
+  page.type("Replacement");
+  assert.equal(kept().drafts[0].text, "Replacement");
+  const box = page.docs.comments.box;
+  assert.ok(
+    !Object.values(Object.getOwnPropertyDescriptors(box)).some((d) => ["Saved", "Replacement"].includes(d.value)),
+  );
+  other.docs.comments.edit(other.docs.doc(), id);
+  assert.equal(other.docs.comments.input.value(), "Replacement");
+  assert.match(text(other.at("comment-add")), /Save/);
+  other.docs.comments.cancel(other.docs.doc());
+  page.docs.comments.tick(doc);
+  page.docs.comments.take(doc);
+  assert.deepEqual(
+    kept().list.map((c) => c.text),
+    ["Saved"],
+  );
+});
+
+test("a late receipt survives as long as the open edit, even on returning days later", async () => {
+  const { commentsWent, unsentOn } = await loadMod("../shared/doc-comments.js");
+  const page = await open(),
+    doc = page.docs.doc();
+  await page.write("First", "Saved");
+  const [original] = unsentOn(doc);
+  page.docs.comments.edit(doc, original.id);
+  page.type("");
+  page.type("Replacement");
+  page.docs.comments.keep();
+  commentsWent(doc, [original], { at: Date.now() - 3 * 86_400_000, to: "t14" });
+  page.docs.close();
+  const other = await page.page();
+  other.docs.comments.cancel(other.docs.doc());
+  assert.deepEqual(unsentOn(doc), []);
+  assert.ok(kept().list[0].sent);
+});
+
+test("after leaving an empty edit and reloading, Send includes the original and no replacement", async () => {
+  const page = await open(),
+    doc = page.docs.doc();
+  await page.write("First", "Saved");
+  await page.write("Second", "Other");
+  const [id] = ids();
+  page.docs.comments.edit(doc, id);
+  page.type("Saved and extended");
+  page.type("");
+  page.docs.show(null, page.cx);
+  const other = await page.page();
+  await other.docs.answers.send(other.docs.doc(), other.cx);
+  assert.match(page.sent[0][2], /Saved/);
+  assert.doesNotMatch(page.sent[0][2], /extended/);
+  assert.equal(other.at(`undo-${id}`), null);
+  assert.equal(kept().list[0].text, "Saved");
+});
+
+test("a stale window can't close or send another window's cleared edit", async () => {
+  for (const action of ["close", "send"]) {
+    const first = await open(),
+      other = await first.page(),
+      doc = first.docs.doc();
+    await first.write("First", "Saved");
+    await first.write("Second", "Other");
+    const [id] = ids();
+    first.docs.comments.edit(doc, id);
+    first.type("Longer draft");
+    first.docs.comments.keep();
+    other.docs.comments.edit(other.docs.doc(), id);
+    first.type("");
+    assert.deepEqual(
+      other.docs.comments.waiting(other.docs.doc()).map((c) => c.text),
+      ["Saved", "Other"],
+    );
+    if (action === "close") other.docs.comments.shut(true);
+    else await other.docs.answers.send(other.docs.doc(), other.cx);
+    first.type("Hm");
+    first.docs.comments.keep();
+    first.docs.comments.cancel(doc);
+    assert.equal(kept().list[0].text, "Saved", action);
+  }
+});
+
+test("clearing a reopened draft leaves the words that were ready for Inbox Send", async () => {
+  const { unsentOn } = await loadMod("../shared/doc-comments.js");
+  const page = await open(),
+    { comments } = page.docs,
+    doc = page.docs.doc();
+  comments.open(doc, page.part("First"));
+  page.type("Closed earlier");
+  comments.shut(true);
+  const [before] = unsentOn(doc);
+  comments.edit(doc, before.id);
+  page.type("");
+  comments.shut(true);
+  assert.equal(page.at(`undo-${before.id}`), null);
+  assert.deepEqual(unsentOn(doc), [before]);
+});
+
+test("clearing the words on a drawing keeps the saved ink and its receipt", async () => {
+  const { commentsWent, unsentOn } = await loadMod("../shared/doc-comments.js");
+  const page = await marking(),
+    { comments } = page.docs,
+    doc = page.docs.doc();
+  await page.stroke(...loop(600, 500, 200));
+  page.type("Here");
+  comments.add(doc);
+  const [pin] = unsentOn(doc);
+  page.docs.openPin(pin.id);
+  page.type("");
+  comments.shut(true);
+  assert.deepEqual(unsentOn(doc), [pin]);
+  commentsWent(doc, [pin], { at: 5, to: "t14" });
+  assert.equal(page.at(`undo-${pin.id}`), null);
+  assert.deepEqual(
+    kept().list.map((c) => [c.text, c.sent]),
+    [["Here", 5]],
+  );
+  assert.deepEqual(kept().drafts, []);
+  assert.deepEqual(unsentOn(doc), []);
+});
+
+test("an extra stroke on a cleared edit stays with the saved words after a late receipt", async () => {
+  const { commentsWent, unsentOn } = await loadMod("../shared/doc-comments.js");
+  const page = await marking(),
+    { comments } = page.docs,
+    doc = page.docs.doc();
+  await page.stroke(...loop(600, 500, 200));
+  page.type("Here");
+  comments.add(doc);
+  const [pin] = unsentOn(doc);
+  page.docs.openPin(pin.id);
+  page.type("");
+  await page.stroke([600, 500], [700, 600]);
+  const ink = comments.box.on.spot.ink;
+  assert.equal(ink.length, 2);
+  comments.shut(true);
+  commentsWent(doc, [pin], { at: 5, to: "t14" });
+  assert.deepEqual(kept().drafts, []);
+  assert.deepEqual(
+    unsentOn(doc).map((c) => [c.text, c.was, c.on.spot.ink]),
+    [["Here", 5, ink]],
+  );
+});
+
+test("Undo restores a sent drawing and the unfinished words and ink above it", async () => {
+  const { commentsWent, unsentOn } = await loadMod("../shared/doc-comments.js");
+  const page = await marking(),
+    { comments } = page.docs,
+    doc = page.docs.doc();
+  await page.stroke(...loop(600, 500, 200));
+  page.type("Saved drawing");
+  comments.add(doc);
+  const [pin] = unsentOn(doc);
+  commentsWent(doc, [pin], { at: 5, to: "t14" });
+  page.docs.openPin(pin.id);
+  page.type("Still drawing");
+  await page.stroke([600, 500], [700, 600]);
+  comments.keep();
+  const before = structuredClone(kept());
+  assert.equal(before.drafts[0].on.spot.ink.length, 2);
+  comments.remove(doc, pin.id);
+  assert.deepEqual(comments.all(doc), []);
+  comments.undo(doc, pin.id);
+  assert.deepEqual(kept(), before);
+  assert.equal(comments.waiting(doc)[0].text, "Still drawing");
+  comments.edit(doc, pin.id);
+  comments.cancel(doc);
+  assert.deepEqual(unsentOn(doc), []);
+  assert.deepEqual(kept().list, before.list);
+});
+
+test("a newer version survives a stale clear and a reload after an empty edit", async () => {
+  const first = await open(),
+    second = await first.page();
+  await first.write("First", "Keep this");
+  const [id] = ids();
+  await first.click(`edit-${id}`);
+  await second.click(`edit-${id}`);
+  second.type("Newer words");
+  await second.click("comment-add");
+  first.type("");
+  first.docs.comments.shut();
+  assert.deepEqual(
+    kept().list.map((c) => c.text),
+    ["Newer words"],
+  );
+  await second.click(`edit-${id}`);
+  second.type("");
+  second.docs.close();
+  const again = await first.page();
+  assert.deepEqual(
+    again.docs.comments.waiting(again.docs.doc()).map((c) => c.text),
+    ["Newer words"],
+  );
+});
+
+test("Cancel restores the saved comment in place after clearing, with or without a replacement", async () => {
+  for (const replacement of ["", "Hm"]) {
+    const page = await open(),
+      { comments } = page.docs;
+    await page.write("First", "Original");
+    await page.write("Second", "Still here");
+    const before = kept().list,
+      [{ id }] = before;
+    await page.click(`edit-${id}`);
+    page.type("");
+    if (replacement) page.type(replacement);
+    comments.keep();
+    await page.click("comment-cancel");
+    assert.deepEqual(kept().list, before);
+    assert.deepEqual(kept().drafts, []);
+    assert.equal(page.at(`undo-${id}`), null);
+  }
+});
+
+test("Add on an emptied edit keeps the saved words without Undo", async () => {
+  const page = await open(),
+    { comments } = page.docs,
+    doc = page.docs.doc();
+  await page.write("First", "Original");
+  const [saved] = kept().list;
+  comments.edit(doc, saved.id);
+  page.type("");
+  assert.deepEqual(kept().list, [saved]);
+  assert.deepEqual(
+    kept().drafts.map((d) => [d.id, d.text]),
+    [[saved.id, ""]],
+  );
+  comments.add(doc);
+  assert.equal(page.at(`undo-${saved.id}`), null);
+  assert.deepEqual(kept().list, [saved]);
+});
+
+test("a replacement after clearing still says when the original went, even if its receipt came after clearing", async () => {
+  const { commentsWent, unsentOn } = await loadMod("../shared/doc-comments.js");
+  for (const late of [false, true])
+    for (const close of ["add", "shut", "reload"]) {
+      const page = await open(),
+        { comments } = page.docs,
+        doc = page.docs.doc();
+      await page.write("First", "Original");
+      const [original] = kept().list,
+        { id } = original,
+        receipt = { at: Date.now(), to: "t14" };
+      if (!late) {
+        commentsWent(doc, [original], receipt);
+        comments.edit(doc, id);
+        page.type("First edit");
+        comments.add(doc);
+      }
+      comments.edit(doc, id);
+      page.type("");
+      if (late) commentsWent(doc, [original], receipt);
+      page.type("Hm");
+      if (close === "add") comments.add(doc);
+      if (close === "shut") comments.shut(true);
+      if (close === "reload") {
+        comments.keep();
+        page.docs.close();
+        const next = await page.page();
+        next.docs.comments.edit(next.docs.doc(), id);
+        next.docs.comments.add(next.docs.doc());
+      }
+      assert.deepEqual(
+        unsentOn(doc).map((c) => [c.text, c.was]),
+        [["Hm", receipt.at]],
+        `${close}, late: ${late}`,
+      );
+    }
+});
+
+test("a later Send supersedes the late receipt for words that had been cleared", async () => {
+  const { commentsWent, unsentOn } = await loadMod("../shared/doc-comments.js"),
+    page = await open(),
+    { comments } = page.docs,
+    doc = page.docs.doc();
+  await page.write("First", "Original");
+  const [first] = kept().list,
+    { id } = first;
+  comments.edit(doc, id);
+  page.type("");
+  commentsWent(doc, [first], { at: 5, to: "t14" });
+  page.type("Next");
+  comments.add(doc);
+  commentsWent(doc, unsentOn(doc), { at: 10, to: "t14" });
+  comments.edit(doc, id);
+  page.type("Changed");
+  comments.add(doc);
+  comments.edit(doc, id);
+  page.type("");
+  comments.cancel(doc);
+  assert.equal(kept().list[0].was, 10);
+});
+
 test("a saved comment's box that's been emptied stays empty for what's typed next", async () => {
   const page = await open();
   await page.write("First", "Original");
@@ -501,6 +912,7 @@ test("a saved comment's box that's been emptied stays empty for what's typed nex
   assert.equal(comments.input.value(), "");
   page.type("New");
   await page.click("comment-add");
+  assert.equal(page.at(`undo-${id}`), null, "no second copy after a replacement");
   assert.deepEqual(
     kept().list.map((c) => c.text),
     ["New"],
@@ -587,8 +999,11 @@ test("a comment changed while it's on its way still has to go", async () => {
 });
 
 test("a comment goes along with a doc that moves to another folder", async () => {
+  const { stillSays, wayOf } = await loadMod("../shared/doc-comments.js");
   const page = await open();
   await page.write("First", "Mine.");
+  const [saved] = kept().list,
+    way = wayOf(saved);
   const body = page.files["plan.md"],
     moved = "~/docs/new/plan.md";
   host.state.exec = async () => ({
@@ -598,6 +1013,12 @@ test("a comment goes along with a doc that moves to another folder", async () =>
   });
   await page.docs.load(page.cx);
   assert.equal(host.state.shared["tc.docs.comments"][moved].list[0].text, "Mine.");
+  assert.equal(stillSays({ key: KEY }, way), true);
+  page.docs.comments.edit({ key: moved }, saved.id);
+  page.type("");
+  assert.equal(stillSays({ key: KEY }, way), true, "an empty edit leaves the saved words alone");
+  page.docs.comments.remove({ key: moved }, saved.id);
+  assert.equal(stillSays({ key: KEY }, way), false, "a waiting Send can't take the old copy after a move");
 });
 
 test("two pages writing on two parts at the same time lose nothing", async () => {
@@ -640,7 +1061,7 @@ test("words typed after another page took the first ones are still there, whatev
     await two.click(act === "add" ? "comment-add" : "answers-send");
     one.docs.comments.tick(one.docs.doc());
     one.docs.comments.keep();
-    await one.click("comment-add");
+    assert.equal(one.docs.comments.box, null, "the other page finished the edit");
     assert.deepEqual(
       kept().list.map((c) => c.text),
       ["Words and the rest"],
@@ -1305,10 +1726,196 @@ test("a mark added while the recipient's draft holds Send stays out of the messa
   );
 });
 
+test("a cleared edit follows its id through windows, other comments, doc changes, reloads and late receipts", async () => {
+  const { commentsWent, unsentOn } = await loadMod("../shared/doc-comments.js");
+  const from = Number(process.env.SEED ?? 1);
+  for (let seed = from; seed < from + Number(process.env.RUNS ?? 6); seed++) {
+    const roll = random(seed),
+      first = await open(),
+      saved = new Map();
+    first.files["other.md"] = "# Another page\n\nOther words.\n";
+    await first.docs.load(first.cx);
+    let page = first,
+      other = await first.page();
+    const doc = () => page.docs.doc(),
+      editor = () => page.docs.comments;
+    for (let step = 0; step < 8; step++) {
+      const trace = `seed ${seed}, step ${step}`;
+      editor().open(doc(), page.part("First"));
+      const id = editor().box.id,
+        original = `original-${seed}-${step}.`;
+      saved.set(id, original);
+      page.type(original);
+      editor().add(doc());
+      const sent = unsentOn(doc()).find((c) => c.id === id);
+      editor().edit(doc(), id);
+      page.type("");
+      assert.equal(unsentOn(doc()).find((c) => c.id === id)?.text, original, trace);
+      const draft = `replacement-${seed}-${step}.`;
+      page.type(draft);
+      editor().keep();
+      const route = Math.floor(roll() * 4);
+      if (route === 0) {
+        editor().open(doc(), page.part("Second"));
+        page.type(`other ${step}`);
+        editor().add(doc());
+      } else if (route === 1) {
+        page.docs.show("~/.claude/plans/other.md", page.cx);
+        assert.deepEqual(unsentOn(doc()), []);
+        page.docs.show(KEY, page.cx);
+      } else if (route === 2) {
+        page.docs.close();
+        page = await first.page();
+      } else [page, other] = [other, page];
+      editor().tick(doc());
+      if (editor().box?.id !== id) editor().edit(doc(), id);
+      assert.equal(editor().input.value(), draft, trace);
+      const cancel = step === 0 || roll() < 0.5,
+        late = step > 0 && roll() < 0.4;
+      if (!cancel) {
+        page.type("");
+        editor().shut(true);
+      }
+      if (late) commentsWent(doc(), [sent], { at: 10, to: "t14" });
+      if (cancel) editor().cancel(doc());
+      else assert.equal(page.at(`undo-${id}`), null, trace);
+      const back = kept().list.find((c) => c.id === id);
+      assert.equal(back?.text, saved.get(id), `${trace}, route ${route}: lost the original`);
+      if (late) assert.equal(back.sent, 10, trace);
+      saved.delete(id);
+      if (roll() < 0.4) await page.docs.answers.send(doc(), page.cx);
+    }
+  }
+});
+
+test("empty edits, Undo, long and short sends, retries and reloads in any order", async () => {
+  const { unsentOn } = await loadMod("../shared/doc-comments.js");
+  const from = Number(process.env.SEED ?? 1);
+  for (let seed = from; seed < from + Number(process.env.RUNS ?? 5); seed++) {
+    const roll = random(seed),
+      first = await open(),
+      pending = new Map(),
+      delivered = [],
+      expected = [];
+    first.files["other.md"] = "# Another page\n\nOther words.\n";
+    await first.docs.load(first.cx);
+    let page = first,
+      other = await first.page(),
+      lose = false,
+      full = false,
+      message;
+    const run = host.state.exec;
+    host.state.writeTextFile = async (_file, words) => {
+      if (full) throw new Error("no room");
+      message = words;
+    };
+    host.state.exec = async (cmd, args, ...more) => {
+      if (args[1] !== "send-file") return run(cmd, args, ...more);
+      delivered.push(message);
+      if (lose) throw new Error("lost reply");
+      return { code: 0, stdout: "sent", stderr: "" };
+    };
+    host.state.hc = async ([, , words]) => {
+      assert.ok(words.length < 32000);
+      delivered.push(words);
+      return { code: 0, stdout: "", stderr: "" };
+    };
+    for (let step = 0; step < 32; step++) {
+      const doc = page.docs.doc(),
+        { comments, answers } = page.docs,
+        action = Math.floor(roll() * 15),
+        label = `word-${seed}-${step}:`,
+        where = `seed ${seed}, step ${step}, action ${action}`;
+      const add = (words) => {
+        comments.open(doc, page.part("First"));
+        page.type(words);
+        comments.add(doc);
+        pending.set(ids().at(-1), words);
+      };
+      if (!pending.size || action < 3) {
+        const words = label + (action === 0 ? "x".repeat(35000) : "short");
+        add(words);
+      } else if (action < 10) {
+        const [id, old] = [...pending][Math.floor(roll() * pending.size)];
+        const order = ids();
+        comments.edit(doc, id);
+        page.type(roll() < 0.5 ? "" : "   ");
+        assert.equal(unsentOn(other.docs.doc()).find((c) => c.id === id)?.text, old, where);
+        if (action === 3 || action === 4) {
+          if (action === 3) {
+            page.type(label);
+            if (roll() < 0.5) comments.keep();
+          }
+          comments.cancel(doc);
+          assert.equal(kept().list.find((c) => c.id === id)?.text === old, true, `${where}: Cancel lost the original`);
+          assert.deepEqual(ids(), order, where);
+          pending.set(id, old);
+        } else if (action === 5) {
+          page.docs.close();
+          page = await first.page();
+        } else if (action === 6) {
+          page.docs.show("~/.claude/plans/other.md", page.cx);
+          assert.equal(page.docs.doc().key, "~/.claude/plans/other.md");
+          assert.deepEqual(unsentOn(page.docs.doc()), []);
+          page.docs.show(KEY, page.cx);
+        } else if (action === 7) {
+          page.type(label);
+          comments.add(doc);
+          pending.set(id, label);
+        } else {
+          if (action === 8) comments.add(doc);
+          else comments.shut(true);
+          assert.equal(page.at(`undo-${id}`), null, where);
+          comments.remove(doc, id);
+          pending.delete(id);
+          if (roll() < 0.5) {
+            comments.undo(doc, id);
+            pending.set(id, old);
+          }
+        }
+      } else if (action === 10) {
+        [page, other] = [other, page];
+        page.docs.comments.tick(page.docs.doc());
+      } else {
+        full = action === 11;
+        lose = action === 12;
+        if (lose) add(label + "y".repeat(35000));
+        let clear;
+        if (action === 13) {
+          const id = [...pending.keys()][Math.floor(roll() * pending.size)];
+          clear = () => {
+            other.docs.comments.edit(other.docs.doc(), id);
+            other.type("");
+            other.docs.comments.shut(true);
+            clear = null;
+          };
+        }
+        host.state.boxes = () => {
+          clear?.();
+          return "none";
+        };
+        const goes = [...pending].filter(([, words]) => !full || words.length < 32000);
+        if (goes.length) expected.push(goes.map(([, words]) => words).sort());
+        await answers.send(doc, page.cx);
+        assert.ok(!clear, where);
+        if (lose) assert.match(answers.failedOn(doc), /may have/, where);
+        else for (const [id] of goes) pending.delete(id);
+        assert.deepEqual(
+          delivered.map((s) => s.match(/word-\d+-\d+:\w*/g)?.sort()),
+          expected,
+          where,
+        );
+      }
+      assert.deepEqual(new Map(unsentOn(page.docs.doc()).map((c) => [c.id, c.text])), pending, where);
+    }
+  }
+});
+
 test("marks, typing, taking back, Send, reloads and closing Docs in any order", async () => {
   const marks = { love: "Love it", not: "Not this", why: "Don't get it" },
     { openOn, unsentOn } = await loadMod("../shared/doc-comments.js");
-  for (let seed = 1; seed <= Number(process.env.RUNS ?? 5); seed++) {
+  const from = Number(process.env.SEED ?? 1);
+  for (let seed = from; seed < from + Number(process.env.RUNS ?? 5); seed++) {
     const roll = random(seed),
       first = await open(),
       expected = [],
@@ -1470,7 +2077,7 @@ test("a comment on the whole doc keeps its words however its box is left, and an
   assert.match(page.sent[0][2], /on the whole doc\n   All good\.$/);
 });
 
-test("a saved comment on the whole doc, removed right after typing more, comes back with all of it", async () => {
+test("Undo after removing a whole-doc comment restores its saved words", async () => {
   const page = await open(),
     { comments } = page.docs;
   await page.click("comment-whole");
@@ -1482,7 +2089,7 @@ test("a saved comment on the whole doc, removed right after typing more, comes b
   await page.click("comment-remove");
   assert.equal(comments.box, null);
   await page.click(`undo-${id}`);
-  assert.equal(kept().list[0].text, "First words. And more.");
+  assert.equal(kept().list[0].text, "First words.");
 });
 
 // ---- on an enlarged picture
@@ -1691,7 +2298,7 @@ test("Escape ends commenting with the box it opened and keeps its words, then cl
   await page.say("Half a thou");
   page.keys("escape");
   assert.deepEqual(
-    [page.at("comment-box"), Boolean(docs.zoomed), kept().drafts.map((d) => d.text), page.icon()],
+    [page.at("comment-box"), Boolean(docs.zoomed), kept().list.map((d) => d.text), page.icon()],
     [null, true, ["Half a thou"], "message-area-fill.svg"],
   );
   assert.equal(page.tool(), null);
@@ -1904,7 +2511,7 @@ test("an edit whose box is opened again as it's sent isn't sent twice, and Cance
   }
 });
 
-test("each picture keeps its own words as they step through, and an empty box leaves nothing", async () => {
+test("each picture keeps its saved words through stepping and leaving an empty edit", async () => {
   const page = await enlarged(),
     { docs } = page;
   await page.say("On one");
@@ -1924,8 +2531,8 @@ test("each picture keeps its own words as they step through, and an empty box le
   page.type("");
   page.keys("escape");
   assert.deepEqual(
-    kept().drafts.map((d) => d.text),
-    ["On one"],
+    kept().list.map((d) => d.text),
+    ["On one", "On two"],
   );
 });
 
@@ -1943,7 +2550,7 @@ test("a press beside the picture closes the box before the picture, and closing 
   await page.whole();
   page.type("Mine too");
   await page.click("zoomed-x");
-  assert.deepEqual([docs.zoomed, docs.comments.box, kept().drafts.map((d) => d.text)], [null, null, ["Mine too"]]);
+  assert.deepEqual([docs.zoomed, docs.comments.box, kept().list.map((d) => d.text)], [null, null, ["Mine too"]]);
 });
 
 test("the page still draws when the doc goes away under a comment on its enlarged picture, whose words are kept", async () => {
@@ -3272,7 +3879,7 @@ test("one press on Comment has the words' box open and ready, another ends it, a
   page.type("Half a thou");
   await page.click("zoomed-draw");
   assert.deepEqual(
-    [page.tool(), box(), kept().drafts.map((d) => d.text)],
+    [page.tool(), box(), kept().list.map((d) => d.text)],
     ["zoomed-draw", false, ["Half a thou"]],
     "never two at once",
   );
@@ -3321,7 +3928,12 @@ test("words left half typed still go to a spot once their box is open again, aft
     assert.equal(page.docs.comments.input.value(), "Half a th");
     await page.press(700, 400);
     assert.deepEqual([page.docs.comments.input.value(), page.area()?.x], ["Half a th", 700]);
-    assert.deepEqual(kept().list, [], "and none of them are added for you");
+    assert.equal(page.docs.comments.isAdded(page.docs.doc(), page.docs.comments.box), false);
+    page.keys("escape");
+    assert.deepEqual(
+      kept().list.map((c) => [c.text, c.on.spot.x]),
+      [["Half a th", 700]],
+    );
   }
 });
 
@@ -3330,7 +3942,7 @@ test("words that are on their way stay about the whole image, and a spot picked 
     { comments } = page.docs;
   page.type("Half");
   page.keys("escape");
-  const [{ id }] = kept().drafts;
+  const [{ id }] = kept().list;
   comments.since = (_doc, c) => (c.id === id ? 5 : null); // Sent from the Inbox, and not there yet.
   await page.click("zoomed-comment");
   await page.press(700, 400);
@@ -3760,7 +4372,7 @@ test("a comparison in the viewer is one stop, at the page's split, with both ori
   assert.equal(large.docs.zoomed.among.of, 3);
 });
 
-test("a removed pin on a comparison can be undone here or back on the page with its last edit", async () => {
+test("Undo on the comparison or the page restores a removed pin with its saved words", async () => {
   const page = await pair(),
     { cx } = page;
   page.docs.enlarge(page.docs.doc());
@@ -3782,6 +4394,8 @@ test("a removed pin on a comparison can be undone here or back on the page with 
     click(`pin-${id}`);
     const words = back ? "Here\nand just below" : "Here too";
     type(words);
+    docs.comments.keep();
+    const before = structuredClone(kept());
     click("comment-remove");
     assert.deepEqual(kept().list, []);
     assert.ok(at(`undo-${id}`), "Undo over the comparison");
@@ -3792,9 +4406,11 @@ test("a removed pin on a comparison can be undone here or back on the page with 
       assert.ok(page.at(`undo-${id}`), "Undo back on the page");
       await page.click(`undo-${id}`);
     } else click(`undo-${id}`);
+    assert.deepEqual(kept(), before);
+    assert.equal(kept().drafts[0].text, words);
     assert.deepEqual(
       kept().list.map((c) => [c.id, c.on, c.text]),
-      [[id, on, words]],
+      [[id, on, "Here"]],
     );
     assert.equal(page.at(`undo-${id}`), null);
   }
@@ -4082,7 +4698,7 @@ test("a save above an enlarged pair keeps each pin on the picture pressed while 
   docs.draw(cx);
   assert.deepEqual(
     kept()
-      .drafts.map(({ text, on }) => [text, on.spot.src])
+      .list.map(({ text, on }) => [text, on.spot.src])
       .sort(),
     [
       ["On new.png", "new.png"],
@@ -4113,7 +4729,7 @@ test("Find closes an enlarged pair, keeps the draft and focuses the page's searc
   assert.deepEqual(focused, ["page"]);
   assert.ok(page.docs.search.open);
   assert.deepEqual(
-    kept().drafts.map((d) => d.text),
+    kept().list.map((d) => d.text),
     ["half a thought"],
   );
 });

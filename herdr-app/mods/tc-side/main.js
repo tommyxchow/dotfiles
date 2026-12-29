@@ -24,6 +24,7 @@
 // agents.js.
 
 import { COLUMN } from "./shared/agent-card.js";
+import { saveComments } from "./shared/doc-comments.js";
 import { SPENT } from "./shared/spent.js";
 import { Spent } from "./spent.js";
 import { View, div, svg } from "gpui-kit";
@@ -299,6 +300,7 @@ export default class SheetSide extends View {
       }
       if (persist)
         cx.timer.every(250, (cx) => {
+          saveComments();
           if (window()?.visible) this.motion.seen(); // An Inbox at rest draws nothing, and would pass for one you were away from.
           if (hushed()) return;
           if (window()?.visible) {

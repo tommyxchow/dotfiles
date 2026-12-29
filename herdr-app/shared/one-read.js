@@ -85,6 +85,12 @@ export function write(key, value) {
   setShared(key, value);
 }
 
+// Another engine can write during an install without changing our stamp.
+export function forgetCopy(key) {
+  held?.delete(key);
+  copies.delete(key);
+}
+
 // How long a timer's step may go on from its start, as Herdr cuts that off at 500ms.
 export const TIMER = 400;
 // Runs `work` with each key read at most once, and again after a `write`. It can't wait on anything,

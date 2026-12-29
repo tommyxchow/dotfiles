@@ -61,7 +61,6 @@ export function quickMarks(
         const now = commentsOn(doc);
         if (waiting(now)?.id !== found?.id) return;
         if (found) {
-          if (comments.box?.id === found.id) comments.shut();
           comments.remove(doc, found.id);
         } else {
           const id = prefix + commentId(),
@@ -70,6 +69,7 @@ export function quickMarks(
           // took the mark while you typed, and Cancel took it for an edit.
           if (name === "love") keepComments(doc, { list: into(now.list, { id, on, text }) });
           else {
+            comments.ownMark = id;
             keepComments(doc, { drafts: [...now.drafts, { id, on, text }] });
             edit(id);
           }

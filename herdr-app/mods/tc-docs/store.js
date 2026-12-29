@@ -33,7 +33,7 @@ import { isAllOnWay, isAtRest } from "./answers.js";
 import { restsNow } from "./shared/at-rest.js";
 import { ANSWERS, MOVED, answersTo, askedAt, keepAnswers, keyNow } from "./shared/doc-answers.js";
 import { isFromBefore } from "./shared/sent-back.js";
-import { COMMENTS, commentsOn, newReplies } from "./shared/doc-comments.js";
+import { allComments, commitComments, commentsOn, newReplies } from "./shared/doc-comments.js";
 import { atMost } from "./shared/at-most.js";
 import { together } from "./shared/carry-on.js";
 import { DOC_LIST, DOC_WORDS, NEEDS_DOCS, READS, taskOf } from "./shared/docs-page.js";
@@ -493,7 +493,7 @@ export function firstRun() {
 // new, since asking twice is better than hiding a question.
 const LISTED = "tc.docs.listed";
 const MOST_MOVED = 50; // How many of those that moved are remembered (`MOVED`).
-function followMoves(docs) {
+export function followMoves(docs) {
   const last = toldKept(LISTED);
   // Nearly always they're all where they were, with other words in one of them at most, and the rest of this took half the time of a list.
   // One where another moved away from has a "-" there, and is a new doc.
@@ -553,7 +553,10 @@ function followMoves(docs) {
       sent: carry(s.sent),
       waved: carry(s.waved),
     });
-    for (const key of [ANSWERS, COMMENTS]) if (readShared(key)) write(key, carry(readShared(key)));
+    if (readShared(ANSWERS)) write(ANSWERS, carry(readShared(ANSWERS)));
+    // An empty set can be the pending removal of the last comment. It
+    // must replace the copy left by a stopped move before we publish.
+    commitComments(carry(allComments()));
     // Another doc can have been at the new path, and its words aren't this one's.
     for (const [to, from] of moved)
       if (linesOf(from)) {
@@ -1118,7 +1121,7 @@ export function lookedAt(key) {
 
 // What a comment was pinned on stays until that's sent, for its close-up, and to tell whether the picture is another by then (pins.js).
 const pinnedOn = () =>
-  Object.keys(readShared(COMMENTS) ?? {})
+  Object.keys(allComments())
     .map((key) => commentsOn({ key }))
     .flatMap(({ list, drafts }) => [...list, ...drafts])
     .flatMap(({ on, sent }) => (on?.spot?.file && !sent ? [on.spot.file] : []));

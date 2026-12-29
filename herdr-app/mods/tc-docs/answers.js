@@ -12,13 +12,13 @@ import { caretInSight, setWords } from "./shared/caret-in-sight.js";
 import { readForAll, readInDoc } from "./shared/read-words.js";
 import {
   COMMENTED,
-  COMMENTS,
+  allComments,
   commentsOn,
   commentsWent,
   howToReply,
   fromWay,
   isStillYours,
-  isBare,
+  saysOf as commentWords,
   listOn,
   unsentOn,
   stillSays,
@@ -206,11 +206,11 @@ export function sendsTo(doc, sessions = null, all = terminals()) {
 // `goes` says what of it is on its way, for a tab you go on from yourself: that comes back without its tab.
 export function holdsWords(doc, goes = null) {
   if (!goes && sendUnderWay(doc)) return true;
-  const { list, drafts } = commentsOn(doc),
+  const { drafts } = commentsOn(doc),
     asks = needsYou(doc, state());
   return (
-    drafts.some((d) => !isBare(d)) || // A drawing with no words stays with its picture.
-    list.some((comment) => !comment.sent && !goes?.(wayOf(comment))) ||
+    drafts.some(commentWords) || // A cleared edit or drawing with no words has nothing to send.
+    listOn(doc).some((comment) => !comment.sent && !goes?.(wayOf(comment))) ||
     Object.entries(answersTo(doc).said).some(
       ([key, answer]) => isUnsent(answer) && !goes?.(key) && (asks || answer.note?.trim()),
     )
@@ -584,11 +584,9 @@ export function publishPlans(docs, sessions = sessionFinder()) {
 // The docs with a comment that hasn't gone, for the Inbox, which sends them too and has a row for each.
 export function publishComments(docs, sessions = sessionFinder()) {
   const all = terminals(),
-    kept = read(COMMENTS) ?? {};
+    kept = allComments();
   const waiting = docs
-    .filter(
-      ({ key }) => kept[key] && (kept[key].drafts?.some((d) => !isBare(d)) || kept[key].list?.some((c) => !c.sent)),
-    )
+    .filter(({ key }) => kept[key] && (kept[key].drafts?.some(commentWords) || listOn({ key }).some((c) => !c.sent)))
     .map((doc) => {
       const { address, name, guessed } = sendsTo(doc, sessions, all);
       return { key: doc.key, path: doc.path, title: doc.title, to: { address, name, ...(guessed && { guessed }) } };
@@ -2528,7 +2526,14 @@ export class Answers {
   // The arrow is the bar's Send only when the field is all it would send. Recheck at the press:
   // a pick, a comment or a new recipient can have arrived since this row was drawn.
   fieldTarget(doc, q) {
-    if (this.blocked(doc) || !this.asking(doc) || this.comments.waiting(doc).length) return null;
+    if (this.blocked(doc) || !this.asking(doc)) return null;
+    // An edit in a different window can still be hidden behind the sent
+    // version here. The field arrow takes just its answer in that case.
+    const { box } = this.comments;
+    for (const comment of this.comments.waiting(doc)) {
+      if (box?.id !== comment.id || !commentsOn(doc).list.some((c) => c.id === box.id && c.sent && c.text === box.text))
+        return null;
+    }
     const waiting = this.waiting(doc);
     if (waiting.length !== 1 || waiting[0].key !== q.key || this.seen(doc)[q.key]?.pick) return null;
     const to = sendsTo(doc);

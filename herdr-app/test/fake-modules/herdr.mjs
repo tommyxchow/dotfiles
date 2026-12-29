@@ -54,6 +54,7 @@ export const host = {
   ran: [],
   order: null,
   reset(state = {}) {
+    delete globalThis.tcComments;
     this.state = { ...defaults(), ...state };
     this.ran = [];
     this.order = null;

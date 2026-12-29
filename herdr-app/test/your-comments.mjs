@@ -3,7 +3,7 @@
 import { STOPPED, Words, heldIn, random } from "./any-order.mjs";
 import { div } from "./fake-modules/gpui-kit.mjs";
 import { InputState } from "./fake-modules/gpui-base.mjs";
-import { host } from "./fake-host.mjs";
+import { host, loadMod } from "./fake-host.mjs";
 import { tempFolder } from "./temp-folder.mjs";
 
 const MIN = 60_000,
@@ -19,6 +19,7 @@ const claude = { name: "Claude Code", key: "claude", agent: true, icon: "claude.
 export const sendsOnly = (it) => begins(it, { isSends: true });
 // `stops` is how often Herdr stops a panel right before or after it saves something, and `calm` is what it is there (your-words.mjs).
 export async function begins(it, { isSends = false, calm = false, stops = Number(process.env.STOPS ?? 0) } = {}) {
+  const { allComments, listOn } = await loadMod("../shared/doc-comments.js");
   const files = new Map([
       [`${DIR}/plan.md`, { text: BODY, at: it.now - MIN }],
       [`${DIR}/other.md`, { text: BODY.replace("# Plan", "# Other"), at: it.now - MIN }],
@@ -92,14 +93,15 @@ export async function begins(it, { isSends = false, calm = false, stops = Number
     const before = new Set(got.flatMap((one) => commentsIn(one.text)));
     for (const one of commentsIn(text)) {
       if (before.has(one) && !mayHaveGone(one)) wrong.push(`the comment "${one}" went twice`);
-      for (const word of one.split(" "))
-        if (dropped.get(word) === "erased") wrong.push(`${word} went after you erased it`);
     }
     got.push({ text, at: it.now });
   };
   // A message arrives, is refused, or waits for as long as anyone lets it. A page that goes meanwhile doesn't stop it.
   const sends = (text, { timeout = 40_000 } = {}) => {
     for (const one of commentsIn(text)) {
+      // A send already handed to hc can arrive after the edit. No new one can take those words.
+      for (const word of one.split(" "))
+        if (dropped.get(word) === "erased") wrong.push(`${word} went after you erased it`);
       if (refused.has(one)) wrong.push(`"${one}" went again with no press`);
       if (mayHaveGone(one) && !knew.has(one))
         wrong.push(`"${one}" may have arrived, and went again with no press since`);
@@ -254,7 +256,7 @@ export async function begins(it, { isSends = false, calm = false, stops = Number
     return key;
   };
   const record = () => {
-    const all = host.state.shared["tc.docs.comments"] ?? {};
+    const all = allComments();
     return [PLAN, OTHER].map(now).map((key) => all[key] ?? {});
   };
   const comments = ({ view }) => view.comments,
@@ -262,7 +264,8 @@ export async function begins(it, { isSends = false, calm = false, stops = Number
   // Every place a word can still come from.
   const kept = () => ({
     list: record().flatMap(({ list = [] }) => list),
-    drafts: record().flatMap(({ drafts = [] }) => drafts),
+    // A copy in the edit history isn't proof the words came back.
+    drafts: record().flatMap(({ drafts = [] }) => drafts.map(({ id, text }) => ({ id, text }))),
     boxes: pages.map((page) => comments(page).box?.text),
     removed: pages.flatMap((page) => comments(page).removed),
     standIn: standIn(),
@@ -271,10 +274,15 @@ export async function begins(it, { isSends = false, calm = false, stops = Number
   const drops = (text, how) => {
     for (const word of Words.in(text)) if (!dropped.has(word)) dropped.set(word, how);
   };
+  const restored = (text) => {
+    for (const word of Words.in(text)) dropped.delete(word);
+  };
   // An Undo is there until its page goes on or is loaded again.
   const undoEnds = (page) => {
-    for (const { comment, added, draft } of comments(page).removed)
-      for (const one of [comment, added, draft]) drops(one?.text, "removed");
+    for (const { comment, record } of comments(page).removed) {
+      drops(comment.text, "removed");
+      if (record) for (const { item } of [...record.list, ...record.drafts]) drops(item.text, "removed");
+    }
   };
   // Each reply is kept once under its comment, and a page that shows the comment shows it, once it had a moment to.
   const lostReplies = () => {
@@ -287,7 +295,7 @@ export async function begins(it, { isSends = false, calm = false, stops = Number
       if (times > 1 || (!times && all.some((c) => c.id === id))) out.push(`the reply ${words} is kept ${times} times`);
       for (const page of pages) {
         const doc = page.view.doc(),
-          { list = [] } = (doc && host.state.shared["tc.docs.comments"]?.[doc.key]) ?? {};
+          list = doc ? listOn(doc) : [];
         if (!times || !list.some((c) => c.id === id)) continue;
         const { now: drawn } = page.view.comments,
           shows = [...drawn.values()].flat().some(({ more }) => more.some((one) => one.text === `${words} is done.`));
@@ -329,7 +337,16 @@ export async function begins(it, { isSends = false, calm = false, stops = Number
     front(part.panel);
     pressing();
     before(part.panel);
+    const beforePress = ["comment-add", "answers-send"].includes(part.id) ? kept() : null;
     if (!(await it.press(part))) return false;
+    // Only a replacement accepted by this press retires the original.
+    for (const { id, text } of beforePress?.drafts ?? []) {
+      const original = beforePress.list.find((c) => c.id === id);
+      if (original && text.trim() && kept().list.some((c) => c.id === id && c.text === text.trim())) {
+        drops(original.text, "replaced");
+        restored(text);
+      }
+    }
     closed = true;
     let said = `${part.panel.pane} ${part.id}`;
     if (!isSends && it.chance(0.4)) {
@@ -429,22 +446,79 @@ export async function begins(it, { isSends = false, calm = false, stops = Number
       const page = pages.find((page) => it.keyboard?.box === comments(page).input && comments(page).box),
         { box } = page ? comments(page) : {};
       if (!box?.text.trim()) return false;
-      // Emptied, one you had added says what it said, so only a new one's words are gone for good.
-      drops(box.text, kept().list.some(({ id }) => id === box.id) ? "erased in an edit" : "erased");
+      const original = kept().list.find((c) => c.id === box.id),
+        had = box.text,
+        newer = kept().drafts.find((c) => c.id === box.id && c.text !== had);
+      if (newer) return false; // A stale box can't erase what another page typed since.
+      drops(box.text, "erased");
+      if (original) restored(original.text);
       const input = comments(page).input;
       input.set_value("");
       it.tells(input, "change", page);
+      if (original && !kept().list.some((c) => c.id === box.id && c.text === original.text))
+        wrong.push(`emptying the box lost ${original.text}`);
       await it.pass(it.some([0, 30, 700]));
     },
+    // Reopening and clearing a saved comment is rare if the presses have to come together by chance.
+    clears: async () => {
+      const edits = pressable(/^edit-/).filter((part) =>
+        kept().list.some((c) => !c.sent && part.id === `edit-${c.id}`),
+      );
+      const part = it.some(edits);
+      if (!part || !(await presses(part))) return false;
+      const { box } = comments(part.panel);
+      if (!box || part.id !== `edit-${box.id}`) return false;
+      await does.erases();
+      if (it.chance(0.5)) await types();
+      if (it.chance(0.5)) await does.cancels();
+      return `${part.panel.pane} ${part.id}`;
+    },
     adds: () => presses(it.some(pressable(/^comment-add$/))),
-    cancels: () =>
-      presses(it.some(pressable(/^comment-cancel$/)), (page) => {
-        const { box } = comments(page);
-        if (box && kept().list.some(({ id }) => id === box.id)) drops(box.text, "cancelled");
-      }),
+    cancels: async () => {
+      const part = it.some(pressable(/^comment-cancel$/)),
+        { id, text } = (part && comments(part.panel).box) ?? {},
+        original = id && kept().list.find((c) => c.id === id),
+        newer = kept().drafts.find((c) => c.id === id && c.text !== text),
+        said = await presses(part);
+      if (said && original) {
+        drops(text, "cancelled");
+        const saved = kept().list.find((c) => c.id === id),
+          undo = kept().removed.some(({ comment }) => comment.id === id && comment.text === original.text),
+          stillEditing = newer && kept().drafts.some((c) => c.id === id && c.text === newer.text);
+        if (saved?.text !== original.text && !undo && !stillEditing) wrong.push(`Cancel lost ${original.text}`);
+        if (saved) restored(saved.text);
+      }
+      return said;
+    },
     edits: () => presses(it.some(pressable(/^edit-/))),
-    removes: () => presses(it.some(pressable(/^remove-/))),
-    undoes: () => presses(it.some(pressable(/^undo-/))),
+    removes: async () => {
+      const part = it.some(pressable(/^remove-/));
+      if (!part) return false;
+      const id = part.id.slice("remove-".length),
+        original = kept().list.find((c) => c.id === id),
+        draft = kept().drafts.find((c) => c.id === id),
+        said = await presses(part);
+      if (said && (original || draft)) {
+        const back = comments(part.panel).removed.findLast((r) => r.comment.id === id);
+        for (const version of [original, draft])
+          if (version?.text.trim()) {
+            if (!Words.in(version.text).every((word) => heldIn(back, word).length))
+              wrong.push(`Remove lost ${version.text}`);
+            restored(version.text);
+          }
+      }
+      return said;
+    },
+    undoes: async () => {
+      const part = it.some(pressable(/^undo-/)),
+        said = await presses(part);
+      if (said) {
+        const id = part.id.slice("undo-".length);
+        restored(kept().list.find((c) => c.id === id)?.text);
+        restored(kept().drafts.find((c) => c.id === id)?.text);
+      }
+      return said;
+    },
     // On a thread, with a word at once, as you'd type it.
     replies: async () => {
       const said = await presses(it.some(pressable(/^answer-back-/)));
@@ -647,6 +721,7 @@ export async function begins(it, { isSends = false, calm = false, stops = Number
       types: 5,
       adds: 4,
       edits: 4,
+      clears: 3,
       removes: 2,
       undoes: 4,
       replies: 5,
@@ -680,7 +755,7 @@ export async function begins(it, { isSends = false, calm = false, stops = Number
       const come = new Set(got.flatMap(({ text }) => commentsIn(text)));
       for (const page of pages) {
         const doc = page.view.doc(),
-          { list = [] } = (doc && host.state.shared["tc.docs.comments"]?.[doc.key]) ?? {},
+          list = doc ? listOn(doc) : [],
           { goes, next, lost } = (doc && host.state.shared["tc.docs.answers"]?.[doc.key]) ?? {},
           still = list.filter(({ sent, text }) => !sent && come.has(Words.in(text).join(" "))),
           isUp = still.length && !goes && !Object.keys(next ?? {}).length && !page.view.answers.sending(doc),

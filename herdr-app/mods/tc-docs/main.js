@@ -1194,7 +1194,7 @@ export default class Docs extends View {
       const doc = pairSource();
       if (doc) {
         // The window goes away with the picture. Undo belongs to the page that opened it.
-        this.comments.removed = pairPage()?.removed ?? this.comments.removed;
+        this.comments.undoKey = pairPage()?.undoKey ?? this.comments.undoKey;
         if (!this.doc(doc.key)) this.visitors.set(doc.key, doc);
         const { pictures, share } = this.onlyPicture.pair;
         const positions = pairPage()?.positions;
@@ -10343,9 +10343,7 @@ export default class Docs extends View {
             .w(wide)
             .child(
               this.comments.writer(t, doc, {}, wide, false, true, () => {
-                this.comments.remove(doc, id); // First, so Undo has what was just typed too.
-                this.comments.box = null;
-                this.comments.blur();
+                this.comments.remove(doc, id);
               }),
             ),
         ],
@@ -10521,7 +10519,7 @@ export default class Docs extends View {
     else {
       // The other window has no walk. Even off the walk, only questions here now may go.
       const just = this.mayGoAlong(doc) ?? questionsIn(doc).map(({ key }) => key);
-      this.pairPage.removed = this.comments.removed;
+      this.pairPage.undoKey = this.comments.undoKey;
       showPair({ ...pair, just }, doc, index, pin, this.pairPage);
     }
   }
@@ -10976,7 +10974,8 @@ export default class Docs extends View {
   pinsOver(t, view, { doc, index }) {
     const { comments } = this,
       open = this.writesOn(view) ? comments.box.id : null,
-      gone = comments.removed.find((r) => r.comment.id === view.undoes)?.comment,
+      gone =
+        view.undoes && !comments.all(doc).some((c) => c.id === view.undoes) && comments.undoRow(view.undoes)?.comment,
       failed = this.answers.failedOn(doc),
       pins = view.size
         ? (view.pair?.shown ?? [{ index }]).flatMap(({ index }, side) =>
@@ -11244,8 +11243,6 @@ export default class Docs extends View {
           on.spot &&
             (() => {
               comments.remove(doc, id);
-              comments.box = null;
-              comments.blur();
             }),
         ),
     };
@@ -11317,7 +11314,7 @@ export default class Docs extends View {
     else if (last && (act === "edit" || act === "remove")) comments[act](doc, last.id);
     if (words && comments.box) {
       comments.input.set_value(words);
-      Object.assign(comments.box, { text: words, typed: Date.now() });
+      comments.typed(words);
     }
   }
   // The next picture is just there, with no motion, since the arrow keys are pressed over and over.

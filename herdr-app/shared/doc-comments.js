@@ -2,29 +2,267 @@
 // (tc-docs/comments.js), and they go with any Send of that doc's answers, from its own bar, the Inbox or Home, or with one of their own.
 
 import { commentItem } from "./comments.js";
-import { ANSWERS, goingAnywhere, keyNow, waitsOf } from "./doc-answers.js";
+import { ANSWERS, MOVED, goingAnywhere, keyNow, waitsOf } from "./doc-answers.js";
 import { THREADS, answersOn, forgetGone, rootOf } from "./doc-threads.js";
 import { day } from "./format.js";
 import { hash, inShort as cutShort, plain } from "./markdown.js";
 import { isHq } from "./hq.js";
-import { read, terminals, write } from "./one-read.js";
+import { forgetCopy, read, shared, terminals, write } from "./one-read.js";
 
 // By doc, in Herdr's shared state, so every page showing the doc has the same ones and they outlast a restart:
-// { [doc's key]: { list: [{ id, on, text, sent, to, copied, was }], drafts: [{ id, on, text, quote }], gone: [{ id, text, sent, to, copied }] } }.
-// `on` is the part (`anchorOf`), `sent` when it went, `was` when one edited since had gone, and `drafts` is what's in
-// each page's open box, with the id of the comment it edits or its own, so two pages never write over each other,
-// and with the words it was opened with (`quote`). `shut` is on one whose box you closed: it goes with a Send from anywhere.
+// { [doc's key]: { list: [{ id, on, text, at, sent, to, copied, was, loose }], drafts: [{ id, on, text, at, quote, was }], gone: [{ id, text, sent, to, copied }] } }.
+// `on` is the part (`anchorOf`), `sent` when it went, `was` when one edited since had gone. A draft is one edit
+// per comment id across pages (comment-edit.js), with the time of the last change (`at`),
+// and with the words it was opened with (`quote`).
 // A mark on a few words of its part (quick-marks.js) has those in `on` as `words`.
 // A comment on one spot of a picture or one area of it has that in `on` too, as `spot` (pins.js).
 // `re` in `on` is the first comment of the thread this one goes on with (doc-threads.js), and then it says nothing of a spot.
 // `gone` are those that went after another page had removed them, whose Undo there has to say so.
 export const COMMENTS = "tc.docs.comments";
+const MAX_WAIT = 2000; // From the first unsaved key, even when typing never pauses.
 const NONE = { list: [], drafts: [], gone: [] };
-export const commentsOn = (doc) => ({ ...NONE, ...read(COMMENTS)?.[doc.key] });
-export function keepComments(doc, change) {
-  const { [doc.key]: _was, ...others } = read(COMMENTS) ?? {},
-    now = { ...commentsOn(doc), ...change };
-  write(COMMENTS, now.list.length || now.drafts.length || now.gone.length ? { ...others, [doc.key]: now } : others);
+// All panels (including the Inbox) run in the same engine. A panel reload
+// replaces its views, but doesn't lose a press whose write was interrupted.
+const memory = () => (globalThis.tcComments ??= { now: { undo: new Map() } });
+// Apply only the letters that changed in the second input since it showed
+// `was`. The rest belongs to the first writer.
+export function bothSaid(was, now, other) {
+  if (now === was || now === other) return other;
+  let from = 0,
+    to = 0;
+  while (from < other.length && was[from] === other[from]) from++;
+  while (to < Math.min(was.length, other.length) - from && was.at(-1 - to) === other.at(-1 - to)) to++;
+  const more = other.slice(from, other.length - to).trimStart();
+  return more ? `${now.trimEnd()} ${more}`.trimStart() : now;
+}
+// An older panel or outgoing engine can still save an input during an
+// install. Compare with what was on disk before our first pending action.
+// A stopped write of our own is never another writer.
+const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+function alongside(now, disk) {
+  if (same(disk, now.base) || same(disk, now.attempt) || same(disk, now.all)) return now.all;
+  const all = { ...now.all };
+  for (const key of new Set([...Object.keys(now.base), ...Object.keys(disk)])) {
+    const before = now.base[key],
+      incoming = disk[key];
+    if (same(incoming, before) || (now.attempt && same(incoming, now.attempt[key]))) continue;
+    if (same(before, all[key])) {
+      if (incoming) all[key] = incoming;
+      else delete all[key];
+      continue;
+    }
+    // The outgoing writer can remove a comment or cancel a draft. Drop
+    // only copies we haven't changed ourselves since the shared read.
+    const retained = (field) => (c) =>
+      incoming?.[field]?.some((d) => d.id === c.id) ||
+      !same(
+        c,
+        before?.[field]?.find((d) => d.id === c.id),
+      );
+    const current = { ...NONE, ...all[key] },
+      drafts = current.drafts.filter(retained("drafts")),
+      list = current.list.filter(retained("list")),
+      edits = [...(incoming?.drafts ?? [])];
+    // Add can move the outgoing editor's words from drafts into the list.
+    // Keep that version for Cancel, and merge its new letters into our edit.
+    for (const saved of incoming?.list ?? []) {
+      const original = before?.list?.find((c) => c.id === saved.id),
+        index = list.findIndex((c) => c.id === saved.id);
+      if (same(saved, original) || !same(list[index], original)) continue;
+      if (index < 0) list.push(saved);
+      else list[index] = saved;
+      if (
+        drafts.some((d) => d.id === saved.id) &&
+        !edits.some((d) => d.id === saved.id) &&
+        saved.text !== original?.text
+      )
+        edits.push(saved);
+    }
+    for (const d of edits) {
+      const old = before?.drafts?.find((c) => c.id === d.id);
+      if (same(old, d) || !saysOf(d)) continue;
+      const index = drafts.findIndex((c) => c.id === d.id);
+      if (index < 0) drafts.push(d);
+      else {
+        // A write can stop just after it reached disk. If the older panel
+        // read and extended that attempt, only its suffix is new.
+        const attempted = now.attempt?.[key]?.drafts?.find((c) => c.id === d.id)?.text,
+          base =
+            attempted && d.text.startsWith(attempted)
+              ? attempted
+              : (old?.text ?? before?.list?.find((c) => c.id === d.id)?.text ?? "");
+        drafts[index] = { ...drafts[index], text: bothSaid(base, drafts[index].text, d.text) };
+      }
+    }
+    all[key] = { ...current, list, drafts };
+  }
+  return all;
+}
+const empty = {};
+// A missing id in an outgoing engine's snapshot can mean Remove, or that
+// the snapshot predates our Add. For comments first saved here, keep the
+// last successful version until this engine removes it. Inherited comments
+// still follow the other writer's removals.
+function withAdditions(disk) {
+  const m = memory();
+  if (!m.added?.size) return disk;
+  if (m.seen === disk) return m.combined;
+  let all = disk;
+  for (const [id, { key, comment }] of m.added) {
+    const at = keyNow(key);
+    const state = all[at] ?? NONE;
+    if (state.list.some((c) => c.id === id)) continue;
+    if (all === disk) all = { ...disk };
+    all[at] = { ...state, list: [...state.list, comment] };
+  }
+  m.seen = disk;
+  m.combined = all;
+  return all;
+}
+function writeAll(all) {
+  write(COMMENTS, all);
+  const m = memory();
+  m.seen = m.combined = all;
+  if (!m.added) return;
+  for (const [id, entry] of m.added) {
+    const key = keyNow(entry.key);
+    const comment = all[key]?.list.find((c) => c.id === id);
+    if (comment) m.added.set(id, { key, comment });
+    else m.added.delete(id);
+  }
+}
+// Read the outgoing engine's last input and the path it was saved under
+// together before deciding what to keep or discard.
+export function refreshComments() {
+  forgetCopy(MOVED);
+  forgetCopy(COMMENTS);
+}
+// A sidebar can move the last disk copy while our next write is pending.
+// Carry the pending version and its comparison copies together, so the
+// sidebar's older draft isn't mistaken for fresh typing at the new path.
+function pending() {
+  const m = memory(),
+    { now } = m;
+  if (!now.owed) return now;
+  const moves = read(MOVED) ?? empty;
+  if (moves === now.moves) return now;
+  const changed = Object.entries(moves).filter(([from]) => !now.moves?.[from]);
+  const carry = (records) => {
+    if (!records || !changed.length) return records;
+    const next = { ...records };
+    // The move log is in order. A second move can start at the first one's destination.
+    for (const [from, to] of changed) {
+      if (from in next) next[to] = next[from];
+      else delete next[to];
+    }
+    return next;
+  };
+  m.now = { ...now, moves, all: carry(now.all), base: carry(now.base), attempt: carry(now.attempt) };
+  return m.now;
+}
+export function allComments() {
+  const m = memory(),
+    now = pending(),
+    disk = withAdditions(read(COMMENTS) ?? empty);
+  if (!now.owed) return disk;
+  if (disk !== now.base && disk !== now.attempt) {
+    m.now = { ...now, all: alongside(now, disk), base: disk };
+  }
+  return m.now.all;
+}
+export const undoRows = (owner) => memory().now.undo.get(owner) ?? [];
+export function forgetUndo(owner) {
+  const m = memory(),
+    undo = new Map(m.now.undo);
+  undo.delete(owner);
+  m.now = { ...m.now, undo };
+}
+export function saveComments(force = false) {
+  const m = memory();
+  if (!m.now.owed || (!force && m.now.due > Date.now())) return;
+  forgetCopy(MOVED);
+  const now = pending(),
+    disk = withAdditions(shared(COMMENTS) ?? empty),
+    all = alongside(now, disk);
+  m.now = { ...now, base: disk, all, attempt: all, due: 0 };
+  writeAll(all);
+  m.now = { undo: now.undo };
+}
+// Save, Add and Send have to finish before they end the edit. If Herdr
+// stops either side of that write, the editor and the old Undo still agree.
+// Other presses count immediately, even if the writer never returns.
+export function commitComments(all, options = {}) {
+  const m = memory(),
+    { now } = m;
+  let undo = now.undo;
+  if (options.owner) {
+    undo = new Map(undo);
+    if (options.rows.length) undo.set(options.owner, options.rows);
+    else undo.delete(options.owner);
+  }
+  if (options.saveFirst) {
+    const disk = withAdditions(shared(COMMENTS) ?? empty),
+      base = now.owed ? now.base : withAdditions(read(COMMENTS) ?? empty);
+    const current = now.owed ? alongside(now, disk) : disk,
+      next = alongside({ ...now, base, all }, disk);
+    m.now = {
+      undo: now.undo,
+      all: current,
+      owed: true,
+      due: 0,
+      base: disk,
+      attempt: next,
+      moves: read(MOVED) ?? empty,
+    };
+    writeAll(next);
+    options.close?.();
+    m.now = { undo };
+  } else {
+    const deadline = now.deadline ?? Date.now() + MAX_WAIT;
+    m.now = {
+      all,
+      undo,
+      owed: true,
+      deadline,
+      due: options.due && !(now.owed && !now.due) ? Math.min(options.due, deadline) : 0,
+      base: now.owed ? now.base : withAdditions(read(COMMENTS) ?? empty),
+      attempt: now.attempt,
+      moves: read(MOVED) ?? empty,
+    };
+    options.close?.();
+    if (!options.due) saveComments();
+  }
+}
+export function commentsOn(doc) {
+  const state = { ...NONE, ...allComments()[doc.key] };
+  if (!state.drafts.some((d) => d.shut)) return state;
+  // A closed draft from before Close and Add became the same save.
+  const drafts = [];
+  for (const d of state.drafts) {
+    if (!d.shut) drafts.push(d);
+    else if (isBare(d)) {
+      const { shut: _old, ...drawing } = d;
+      drafts.push(drawing);
+    } else {
+      const loose = d.on.kind === "image" && !d.on.spot && !state.list.some((c) => c.id === d.id);
+      state.list = into(state.list, d);
+      if (loose) state.list = state.list.map((c) => (c.id === d.id ? { ...c, loose: true } : c));
+    }
+  }
+  return { ...state, drafts };
+}
+export function keepComments(doc, change, options = {}) {
+  const { [doc.key]: _was, ...others } = allComments(),
+    before = commentsOn(doc),
+    now = { ...before, ...change };
+  commitComments(
+    now.list.length || now.drafts.length || now.gone.length ? { ...others, [doc.key]: now } : others,
+    options,
+  );
+  if (now.list !== before.list)
+    for (const comment of now.list)
+      if (!before.list.some((c) => c.id === comment.id))
+        (memory().added ??= new Map()).set(comment.id, { key: doc.key, comment });
 }
 // What a box says, which is nothing while it only has the words it was opened with (`quote`).
 export const saysOf = ({ text, quote }) => (text.trim() === quote?.trim() ? "" : text.trim());
@@ -32,15 +270,16 @@ export const saysOf = ({ text, quote }) => (text.trim() === quote?.trim() ? "" :
 export const spotOf = ({ on }) => JSON.stringify(on.spot ?? null);
 // `list` with what a box says in it. An empty one changes nothing, and one that went and says something else now, or is drawn another way,
 // has to go again.
-export function into(list, { id, on, text, quote = null }) {
+export function into(list, { id, on, text, quote = null, was: previous = null, at = null }) {
   const said = saysOf({ text, quote }),
     was = list.find((c) => c.id === id);
   if (!said || (was?.text === said && (!on.spot || spotOf(was) === spotOf({ on })))) return list;
+  const next = { id, on, text: said, ...(at && { at }) };
   return was
     ? list.map((c) =>
-        c === was ? { id, on: on.spot ? { ...c.on, spot: on.spot } : c.on, text: said, was: c.sent ?? c.was } : c,
+        c === was ? { ...next, on: on.spot ? { ...c.on, spot: on.spot } : c.on, was: c.sent ?? c.was } : c,
       )
-    : [...list, { id, on, text: said }];
+    : [...list, { ...next, ...(previous && { was: previous }) }];
 }
 // Something drawn on a picture with nothing said of it yet. It's kept, and it can't be sent.
 export const isBare = (box) => Boolean(box.on.spot?.ink?.length) && !saysOf(box);
@@ -51,30 +290,31 @@ export const MARKS = { love: "Love it", not: "Not this", why: "Don't get it" };
 export const markId = (name) => `mark-${name}-`;
 export const isMarkAlone = ({ id, text }) =>
   Object.entries(MARKS).some(([name, says]) => id.startsWith(markId(name)) && text.trim() === says);
-// Whether a draft goes with a Send from anywhere: one whose box you closed, and a new mark with nothing added to it, which is all there is to say
-// whatever became of its box. Docs can have closed or stopped with that open, and nobody would send it then.
-const isDone = (list, d) => Boolean(d.shut) || (isMarkAlone(d) && !list.some((c) => c.id === d.id));
+// A quick mark with no reason can go from anywhere, even with its box open.
+const isDone = (list, d) => isMarkAlone(d) && !list.some((c) => c.id === d.id);
 // The drafts whose box is still open somewhere, or was as its page went, with something in them that isn't saved.
 export function openOn(doc) {
-  const { list, drafts } = commentsOn(doc);
-  return drafts.filter((d) => !isDone(list, d) && !isBare(d) && !isSaved(list, d));
+  const { list, drafts } = commentsOn({ key: keyNow(doc.key) });
+  return drafts.filter(
+    (d) => !isDone(list, d) && saysOf(d) && (!isSaved(list, d) || list.some((c) => c.id === d.id && c.loose)),
+  );
 }
 // The comments, with the drafts that are done among them.
 export const listOn = (doc) => {
-  const { list, drafts } = commentsOn(doc);
-  return drafts.filter((d) => isDone(list, d)).reduce(into, list);
+  const state = commentsOn(doc);
+  return state.drafts.filter((d) => isDone(state.list, d)).reduce(into, state.list);
 };
 export const isWhole = (on) => on.kind === "doc";
 
 // ---- threads
 
-const everyList = () => Object.entries(read(COMMENTS) ?? {}).map(([key, { list = [] }]) => [key, list]);
+const everyList = () => Object.keys(allComments()).map((key) => [key, listOn({ key })]);
 // The docs with a reply you haven't had in view, { [doc's key]: [each reply] }. Asked for each row of a list, and nearly always there's none.
 const NO_NEWS = {}; // The same each time, since what goes by it is worked out again for another.
 let told = { threads: undefined, comments: undefined, by: NO_NEWS };
 export function newReplies() {
   const threads = read(THREADS),
-    comments = read(COMMENTS);
+    comments = allComments();
   if (told.threads !== threads || told.comments !== comments) {
     const news = Object.entries(threads ?? {}).filter(([, { replies, seen }]) => replies.length > seen),
       by = news.length ? {} : NO_NEWS;
@@ -86,7 +326,10 @@ export function newReplies() {
   }
   return told.by;
 }
-export const isOnSome = (id) => everyList().some(([, list]) => list.some((c) => c.id === id));
+export const isOnSome = (id) =>
+  Object.values(allComments()).some(
+    ({ list = [], drafts = [] }) => list.some((c) => c.id === id) || drafts.some((d) => d.id === id),
+  );
 export const forgetReplies = () => forgetGone(isOnSome);
 
 // [{ key, path, title, to }] of the docs with a comment that hasn't gone or that's still being written, told by Docs. `to` is who gets
@@ -119,7 +362,7 @@ export function fromBefore() {
       }),
     ),
     names = new Map(
-      Object.keys(read(COMMENTS) ?? {})
+      Object.keys(allComments())
         .flatMap((key) => listOn({ key }))
         .filter(({ on }) => on?.spot)
         .map((c) => [`${c.id} ${c.text}`, wayOf(c)]),
@@ -141,13 +384,14 @@ export function fromBefore() {
 }
 // Whether what went is still what a comment is. One kept without how it was drawn goes by its words.
 const drawnOf = (c) => c.drawn ?? (c.on?.spot ? hash(spotOf(c)) : undefined),
-  isAsWent = (went, now) => went.text === now.text && (went.drawn === undefined || went.drawn === drawnOf(now));
+  isAsWent = (went, now) => went.text === now.text && (drawnOf(went) === undefined || drawnOf(went) === drawnOf(now));
 // Whether a comment is on its way from any place: a doc that moved to another folder has it in two for a while.
 export const isGoing = (c) => Boolean(goingAnywhere(wayOf(c)));
 // Those to send from outside their doc. One whose box is open is still being written, so it stays, and so does one that's on its way.
 export function unsentOn(doc) {
   const open = openOn(doc);
-  return listOn(doc).filter((c) => !c.sent && !open.some(({ id }) => id === c.id) && !isGoing(c));
+  // The Inbox's row can still name the old copy after Docs has edited the new one.
+  return listOn({ key: keyNow(doc.key) }).filter((c) => !c.sent && !open.some(({ id }) => id === c.id) && !isGoing(c));
 }
 export const countOf = (docs) => docs.reduce((sum, { list }) => sum + list.length, 0);
 
@@ -166,7 +410,7 @@ export const longFailure = (count) => `couldn't prepare ${count === 1 ? "the lon
 export function stillSays({ key }, way) {
   const { id } = fromWay(way),
     is = (c) => c.id === id,
-    // The old path still holds a copy after a move, even after the words were cleared at the new one.
+    // The old path still holds a copy after a move, even after Remove at the new one.
     doc = { key: keyNow(key) },
     now = listOn(doc).find(is);
   return Boolean(now && !now.sent && wayOf(now) === way && !openOn(doc).some(is));
@@ -174,35 +418,46 @@ export function stillSays({ key }, way) {
 
 // A comment as it is once those in `receipts` went: as sent, or to send again where it says something else by now.
 export function received(comment, receipts) {
-  const receipt = receipts.find(({ id }) => id === comment.id);
+  // Two versions can be on their way together. Arrival order doesn't tell us
+  // which one Cancel or Undo is putting back.
+  const same = ({ id }) => id === comment.id;
+  const receipt = receipts.find((r) => same(r) && isAsWent(r, comment)) ?? receipts.find(same);
   if (!receipt) return comment;
   const { drawn: _drawn, ...went } = receipt;
-  return isAsWent(receipt, comment) ? { on: comment.on, ...went } : { ...comment, was: receipt.sent };
+  return isAsWent(receipt, comment)
+    ? { on: comment.on, ...(comment.at && { at: comment.at }), ...went }
+    : { ...comment, was: receipt.sent };
 }
 // Marks `sent` as gone, wherever they're kept. A doc that moved to another folder has its comments in both for a while, and a send can know
 // of only one, so they go by their own names. One edited while it was on its way went as it was, so it has to go again.
 export function commentsWent(doc, sent, how) {
   if (!sent.length) return;
-  wentFrom(doc, sent, how);
-  for (const [key, { list = [], drafts = [] }] of Object.entries(read(COMMENTS) ?? {})) {
-    if (key === doc.key) continue;
+  // The last copy may already have been removed, leaving only its Undo.
+  // Record the receipt at both paths in one write, even in that case.
+  const current = keyNow(doc.key),
+    all = { ...allComments() };
+  for (const key of new Set([doc.key, current])) all[key] = wentFrom({ key }, sent, how);
+  for (const [key, { list = [], drafts = [] }] of Object.entries(all)) {
+    if (key === doc.key || key === current) continue;
     const here = sent.filter(({ id }) => [...list, ...drafts].some((c) => c.id === id));
-    if (here.length) wentFrom({ key }, here, how);
+    if (here.length) all[key] = wentFrom({ key }, here, how);
   }
+  commitComments(all);
 }
 function wentFrom(doc, sent, how) {
   const kept = commentsOn(doc),
     { gone } = kept,
     isIn = ({ id }) => sent.some((c) => c.id === id),
-    // One that went from a box you'd closed is among the comments from here on, and what its box says stands if you opened that again since.
-    drafts = kept.drafts.filter((d) => !(isDone(kept.list, d) && isIn(d))),
-    // `sent` has only ids and words after a reload, so where one stands comes from its draft.
-    list = kept.drafts.filter(isIn).reduce((all, d) => {
-      if (isDone(kept.list, d)) return into(all, d);
-      return all.some((c) => c.id === d.id)
-        ? all
-        : into(all, { id: d.id, on: d.on, text: sent.find(({ id }) => id === d.id).text });
-    }, kept.list),
+    // The Inbox can take a bare mark while its editor stays open. A reason
+    // added since is still an edit, even if the receipt arrives late.
+    drafts = kept.drafts.filter((d) => !isDone(kept.list, d) || !sent.some((c) => c.id === d.id && isAsWent(c, d))),
+    list = kept.drafts
+      .filter((d) => isIn(d) && saysOf(d))
+      .reduce((all, d) => {
+        if (all.some((c) => c.id === d.id)) return all;
+        const taken = sent.find(({ id }) => id === d.id);
+        return isMarkAlone(taken) ? into(all, { id: d.id, on: d.on, text: taken.text }) : all;
+      }, kept.list),
     receipts = sent.map((c) => ({
       id: c.id,
       text: c.text,
@@ -213,7 +468,14 @@ function wentFrom(doc, sent, how) {
     }));
   // One removed meanwhile, here or in another page, went too, so Undo brings it back as sent.
   const missing = receipts.filter(({ id }) => !list.some((c) => c.id === id));
-  keepComments(doc, { list: list.map((c) => received(c, receipts)), drafts, gone: [...gone, ...missing] });
+  return {
+    ...kept,
+    list: list.map((c) =>
+      c.sent && !receipts.some((r) => r.id === c.id && isAsWent(r, c)) ? c : received(c, receipts),
+    ),
+    drafts,
+    gone: [...missing, ...gone.filter((c) => !isIn(c) || missing.some((r) => r.id === c.id && !isAsWent(r, c)))],
+  };
 }
 
 // ---- the message

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { STOPPED, Window, Words, heldIn, random } from "./any-order.mjs";
-import { host } from "./fake-host.mjs";
+import { host, loadMod } from "./fake-host.mjs";
 import { begins } from "./your-comments.mjs";
 
 const inWindow = async (does, more = {}) => {
@@ -69,6 +69,61 @@ test("each word typed while Docs loads again is kept as it's typed, and is there
     assert.ok(isKept("w2"));
     await it.starts({ restart: true });
     assert.ok(isKept("w1") && isKept("w2"));
+  }));
+for (const when of ["during", "after"])
+  test(`a sent comment rewritten ${when} reload keeps just the replacement`, () =>
+    inWindow(async (it, { by }) => {
+      await it.pass(5000);
+      await adds(it, by, 0, "w1");
+      const [page] = by.pages,
+        doc = page.view.doc(),
+        { commentsWent, unsentOn, commentsOn } = await loadMod("../shared/doc-comments.js"),
+        [saved] = unsentOn(doc);
+      commentsWent(doc, [saved], { at: it.now, to: "t14" });
+      await it.pass(1000);
+      await it.press(it.at(`edit-${saved.id}`, page));
+      await it.pass(50);
+      await it.press(it.at("comment-box", page));
+      await it.pass(20);
+      const { input } = page.view.comments;
+      input.set_value("");
+      it.tells(input, "change", page);
+      await it.pass(700);
+      await it.starts();
+      await it.pass(when === "during" ? 20 : 5000);
+      await it.type("w2");
+      await it.pass(5000);
+      assert.equal(commentsOn(doc).drafts.find((d) => d.id === saved.id)?.text, "w2");
+    }));
+test("clearing a saved comment during reload keeps the box empty and the saved words ready for Send", () =>
+  inWindow(async (it, { by }) => {
+    await it.pass(5000);
+    await adds(it, by, 0, "w1");
+    const [page] = by.pages,
+      [saved] = Object.values(host.state.shared["tc.docs.comments"])[0].list;
+    await it.press(it.at(`edit-${saved.id}`, page));
+    await it.pass(50);
+    await it.press(it.at("comment-box", page));
+    await it.pass(20);
+    await it.starts();
+    await it.pass(20);
+    const back = page.view.wasTyping;
+    assert.equal(back.input.value(), "w1");
+    back.input.set_value("");
+    it.tells(back.input, "change", page);
+    assert.deepEqual([listNow(), draftsNow()], [["w1"], [""]]);
+    const [edit] = Object.values(host.state.shared["tc.docs.comments"])[0].drafts;
+    assert.equal(edit.id, saved.id);
+    const { unsentOn } = await loadMod("../shared/doc-comments.js");
+    assert.deepEqual(unsentOn(page.view.doc() ?? { key: Object.keys(host.state.shared["tc.docs.comments"])[0] }), [
+      saved,
+    ]);
+    await it.pass(5000);
+    assert.equal(page.view.comments.box?.text, "");
+    await it.type("w2");
+    await it.pass(500);
+    await it.press(it.at("comment-cancel", page));
+    assert.deepEqual([listNow(), draftsNow()], [["w1"], []]);
   }));
 test("words typed while Docs loads again are still there when their doc moves to another folder meanwhile", () =>
   inWindow(async (it, { by, does }) => {
@@ -148,6 +203,19 @@ test("words typed in the same comment in both panes are both kept, and both are 
     two.view.comments.add(two.view.doc());
     assert.deepEqual([listNow(), draftsNow()], [["w1 w2 w3 w4"], []]);
   }));
+test("the box closed by its own Send stops taking keys even while the old page is still drawn", () =>
+  inWindow(async (it, { by }) => {
+    await it.pass(5000);
+    await opens(it, inPane(by, 0));
+    await it.type("w1");
+    await it.pass(1500);
+    const [one] = by.pages;
+    one.view.comments.take(one.view.doc());
+    it.draw();
+    assert.equal(Boolean(await it.type("w2")), false);
+    assert.deepEqual(listNow(), ["w1"]);
+  }));
+
 test("a key that comes as the other pane sends the comment you're in is kept, as an edit of it", () =>
   inWindow(async (it, { by }) => {
     await it.pass(5000);
@@ -164,6 +232,21 @@ test("a key that comes as the other pane sends the comment you're in is kept, as
     await it.pass(1500);
     assert.deepEqual([listNow(), draftsNow()], [["w1"], ["w1 w2"]]);
   }));
+test("a new comment's first word reaches the other pane before its idle save", () =>
+  inWindow(async (it, { by }) => {
+    await it.pass(5000);
+    await opens(it, inPane(by, 0));
+    await it.type("w1");
+    const { view } = inPane(by, 1);
+    assert.deepEqual(
+      view.comments.waiting(view.doc()).map((c) => c.text),
+      ["w1"],
+    );
+    assert.deepEqual(draftsNow(), [], "the first key wrote immediately, leaving no save for the timer");
+    await it.pass(5000);
+    assert.deepEqual(draftsNow(), ["w1"]);
+  }));
+
 for (const [does, then, left] of [
   ["erase", "", []],
   ["add to", "w1 w2", ["w1 w2"]],
@@ -179,7 +262,9 @@ for (const [does, then, left] of [
         isCut = true;
         throw new Error(STOPPED);
       };
-      while (!isCut) await it.pass(10);
+      // Stop at the write itself so the next key lands before a retry.
+      for (let ms = 0; !isCut && ms < 5000; ms += 10) await it.pass(10);
+      assert.ok(isCut, "no comment timer write to interrupt in five simulated seconds");
       const { box, panel } = it.keyboard;
       box.set_value(then);
       it.tells(box, "change", panel);

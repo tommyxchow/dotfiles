@@ -706,9 +706,8 @@ test("a removed comment and the reply left under it are each in their own place"
     first = kept().list.find((c) => c.id === page.id);
   page.has("comment-box");
   assert.equal(comments.placeFor(doc, mine), comments.placeFor(doc, first), "in one thread");
-  comments.removed.push({ comment: first, before: [first.id] });
-  host.state.shared["tc.docs.comments"][KEY].list = [mine];
-  page.has("comment-box");
+  comments.remove(doc, first.id);
+  assert.ok(page.has(`undo-${first.id}`), "the removed comment offers Undo");
   assert.notEqual(comments.placeFor(doc, mine), comments.placeFor(doc, first));
 });
 
