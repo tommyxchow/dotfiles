@@ -20,12 +20,14 @@ function edit(file, change) {
       process.exit(1);
     }
   const now = change(was);
-  if (JSON.stringify(now) === JSON.stringify(was)) return;
+  if (JSON.stringify(now) === JSON.stringify(was)) return was;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, `${JSON.stringify(now, null, 2)}\n`);
+  return now;
 }
 
 const SAFE = "try-safe";
+const first = process.env.TRY_FIRST && JSON.parse(process.env.TRY_FIRST);
 const layouts = path.join(home, "layouts");
 // Every layout, since a check can switch to another, and photos.sh builds one from main.json.
 for (const name of fs.existsSync(layouts) ? fs.readdirSync(layouts) : [])
@@ -34,9 +36,14 @@ for (const name of fs.existsSync(layouts) ? fs.readdirSync(layouts) : [])
       const children = layout.children ?? [];
       return {
         ...layout,
-        children: children.some((child) => child?.id === SAFE)
-          ? children
-          : [...children, { id: SAFE, type: "block", size: { px: 0 }, content: { mod: SAFE } }],
+        children: first
+          ? [
+              { id: SAFE, type: "block", size: { px: 0 }, content: { mod: SAFE, props: { hold: first.hold } } },
+              ...children.filter((child) => child?.id !== SAFE),
+            ]
+          : children.some((child) => child?.id === SAFE)
+            ? children
+            : [...children, { id: SAFE, type: "block", size: { px: 0 }, content: { mod: SAFE } }],
         link_handlers: [...(layout.link_handlers ?? []).filter((one) => one !== SAFE), SAFE],
       };
     });
@@ -47,7 +54,35 @@ edit(path.join(home, "installed.json"), (was) =>
   Object.fromEntries(Object.entries(was).filter(([name]) => !name.startsWith("layout:"))),
 );
 
-edit(path.join(home, "settings.json"), (settings) => ({ ...settings, copy_on_select: false, clipboard_write: false }));
+const settings = edit(path.join(home, "settings.json"), (settings) => ({
+  ...settings,
+  copy_on_select: false,
+  clipboard_write: false,
+  ...(first && { appearance: first.theme }),
+}));
+if (first) {
+  // As with the sidebar button, fit the page buttons and the foot in the same frame as the width.
+  const { blocksTall, railFor, DEFAULT_SIDEBAR_WIDTH } = await import("./shared/folded.js");
+  const height = Number(process.env.TRY_SIZE?.split("x")[1]) || Infinity;
+  const sizes = {
+    sidebar: first.folded ? railFor(process.platform === "darwin") : DEFAULT_SIDEBAR_WIDTH,
+    ...blocksTall(first.folded, height / (settings.zoom ?? 1), Boolean(settings.layouts?.tc?.pane_gaps)),
+  };
+  edit(path.join(layouts, ".state/tc.json"), (state) => {
+    const nodes = { ...state.nodes };
+    for (const [id, px] of Object.entries(sizes)) nodes[id] = { ...nodes[id], size: { px } };
+    return { ...state, nodes };
+  });
+  // Reopen with yesterday's demo summaries. Layout measurements have no expiry.
+  if (first.yesterday)
+    edit(path.join(home, "shared.json"), (state) => {
+      const next = { ...state };
+      const aged = ["tc.home.needs", "tc.home.work"].filter((name) => state[name]?.at);
+      for (const name of aged) next[name] = { ...state[name], at: Date.now() - 86_400_000 };
+      console.log(`Aged demo summaries: ${aged.join(", ") || "none"}`);
+      return next;
+    });
+}
 
 const copies = (key) => (isObject(key) ? key.command : key) === "terminal.copy";
 edit(path.join(home, "keys.json"), (keys) =>

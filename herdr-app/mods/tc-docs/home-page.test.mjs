@@ -144,6 +144,49 @@ const tookIn = (minutes, at) => ({
   links: [],
   took: { asked: { at: at - minutes * 60_000, by: "ask" }, live: { at, by: "push" } },
 });
+function workTimers(page) {
+  const due = [];
+  page.cx.timer.after = (ms, fn) => due.push([ms, fn]);
+  return (only) => {
+    for (const [ms, fn] of due.splice(0)) if (only === undefined || ms === only) fn(page.cx);
+  };
+}
+test("Home leaves a row of hills above requests until the agent list arrives", async () => {
+  const page = await mod({ shared: {}, justBegan: true, width: 1500 });
+  const advance = workTimers(page);
+  page.it.workWait.wait = null;
+  assert.ok(style(page.at("land-loading"), "h") > 0);
+  assert.doesNotMatch(text(page.draw()), /No agents running/);
+  advance(400);
+  advance();
+  assert.ok(page.at("land-loading-bars"));
+  host.state.shared[WORK] = { ...work(), at: Date.now() };
+  assert.ok(page.at("land-loading-bars"));
+  advance();
+  advance();
+  assert.equal(page.at("land-loading"), null);
+  assert.ok(page.at("agent-line"));
+});
+
+test("Agents reserves the first session rows before the sidebar knows who is working", async () => {
+  const page = await mod({ ...shared(CLEAR, null), justBegan: true });
+  const advance = workTimers(page);
+  delete host.state.shared[WORK];
+  page.it.workWait.wait = null;
+  page.show("agents");
+  const first = page.at("work-loading");
+  assert.ok(style(first, "h") > 0);
+  assert.doesNotMatch(text(page.draw()), /No agents are running/);
+  advance(400);
+  advance();
+  assert.ok(page.at("work-loading-bars"));
+  host.state.shared[WORK] = { ...work(), at: Date.now() };
+  assert.ok(page.at("work-loading-bars"));
+  advance();
+  advance();
+  assert.equal(page.at("work-loading"), null);
+});
+
 test("an empty Home keeps the hills, requests and Today, with one way to start and no empty news", async () => {
   for (const width of [390, 1490]) {
     const page = await mod({ ...shared(CLEAR, work()), width });
@@ -2314,6 +2357,45 @@ test("what's kept of a late part for the next start has none of its words, and n
   next.it.log.failed = true;
   assert.match(text(next.at("late-asked")), /Couldn't read these\. Trying again soon\./);
 });
+
+for (const [name, title] of [
+  ["today", "Today"],
+  ["asked", "Your requests"],
+  ["board", "Your requests"],
+])
+  test(`Home with no saved sizes reserves ${name} before the log answers, then retires its bars`, async () => {
+    const page = await mod({ ...shared(CLEAR, work()), width: 1500, height: 1000 });
+    if (name === "board") page.click("asked-as-board");
+    page.it.log.ready = false;
+    const { wait } = page.it.skeleton,
+      pending = [];
+    const after = (ms, fn) => pending.push({ ms, fn });
+    wait.start({ timer: { after } }, () => !page.it.log.ready);
+    const advance = () => {
+      const { ms, fn } = pending.shift();
+      fn({ timer: { after }, notify() {} });
+      return ms;
+    };
+    const first = page.at(`late-${name}`);
+    assert.ok(first, `no room for ${name}`);
+    assert.match(text(first), new RegExp(title));
+    const height = style(first, "h");
+    assert.ok(height > 0);
+    assert.equal(page.at(`${name}-loading-pulse`), null);
+    assert.equal(advance(), 400);
+    advance();
+    assert.ok(page.at(`${name}-loading-pulse`));
+    assert.equal(style(page.at(`late-${name}`), "h") - page.it.skeleton.gap, height);
+    page.it.log.ready = true;
+    const timer = page.cx.timer;
+    page.cx.timer = { ...timer, after };
+    assert.equal(style(page.at(`late-${name}`), "h"), height + page.it.skeleton.gap);
+    page.cx.timer = timer;
+    assert.ok(wait.ends);
+    for (let i = 0; i < 20 && wait.bars !== null && pending.length; i++) advance();
+    assert.equal(page.at(`${name}-loading-pulse`), null);
+    assert.match(text(page.draw()), new RegExp(title));
+  });
 
 test("a page with no side column holds no room for Today while the log is read, and one with it does", async () => {
   const kept = { today: { px: 120, rows: [{ lines: [90], end: 20, up: 4 }] } },
@@ -8057,7 +8139,7 @@ test("after a restart with an unsaved refresh, only the questions the sidebar st
   }
 });
 
-test("as Herdr starts, what needs you waits in its room with no bars, and a hidden sidebar's last word is drawn once it had its moment", async () => {
+test("while the sidebar checks yesterday's needs, bars replace the gap but no old question is shown", async () => {
   const its = () => ({ ...shared({ ...asks([askOf("1")]), at: Date.now() - 20_000 }, work()), justBegan: true }),
     page = await mod(its());
   page.draw();
@@ -8065,11 +8147,11 @@ test("as Herdr starts, what needs you waits in its room with no bars, and a hidd
   page.it.skeleton.start(
     { notify() {}, timer: { after: (ms, fn) => ms <= 400 && waits.push(fn) } },
     () => true,
-    () => true,
     () => Boolean(host.state.shared[NEEDS]),
   );
   waits.forEach((fn) => fn(page.cx));
-  assert.equal(page.at("needs-loading"), null);
+  assert.ok(page.at("needs-loading"));
+  assert.equal(cardsOf(page), "");
   const hidden = await mod({
     ...its(),
     layout: { id: "root", children: [{ id: "sidebar", hidden: true, size: { px: 430 } }] },

@@ -83,7 +83,7 @@ function logWith(t, requests, junk = []) {
   return { home: root, readTextFile: async (path) => readFileSync(path, "utf8") };
 }
 
-async function open(state = {}) {
+async function open(state = {}, during) {
   host.reset({ ...STATE, ...state });
   const { default: Search } = await loadMod("tc-search/main.js"),
     search = new Search(),
@@ -97,6 +97,7 @@ async function open(state = {}) {
     timer: { after() {}, every() {} },
   };
   search.init(null, cx);
+  during?.(search, cx);
   await Promise.all(work);
   const draw = () => search.render(cx);
   const isRow = (n) =>
@@ -132,6 +133,24 @@ async function open(state = {}) {
     click: (at) => rows()[at].handlers.on_click({}, cx),
   };
 }
+
+test("Search holds the result rows while history is outstanding and only then reports no matches", async (t) => {
+  const log = logWith(t, [{ number: 8, ago: HOUR, title: "Marzipan orders" }]);
+  const due = [];
+  const search = await open({ ...log, shared: { "tc.docs.list": [] } }, (search, cx) => {
+    cx.timer.after = (ms, fn) => due.push([ms, () => fn(cx)]);
+    search.asks("marzipan", cx);
+    assert.doesNotMatch(text(search.render(cx)), /Nothing matches/);
+    for (const [ms, fn] of due.splice(0)) if (ms === 400) fn();
+    assert.ok(find(search.render(cx), "search-loading-bars"));
+  });
+  assert.match(text(search.draw()), /Marzipan orders/);
+  assert.ok(find(search.draw(), "search-loading-bars"));
+  for (let i = 0; i < 3; i++) for (const [, fn] of due.splice(0)) fn();
+  assert.equal(find(search.draw(), "search-loading-bars"), null);
+  search.type("xylophone");
+  assert.match(text(search.draw()), /Nothing matches/);
+});
 
 test("before doc text arrives, even a search with no matches says it only checked titles", async () => {
   const search = await open();

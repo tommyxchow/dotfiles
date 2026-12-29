@@ -35,7 +35,10 @@
 //                          time and place (Windows only, and it takes ffmpeg)
 //   agent <name> <states>  starts a made-up session that says it's in each of them, 1.2 seconds apart, like `agent new-one working,done`,
 //                          to see what one that comes, changes and moves does to the lists (with --demo)
-//   hold <seconds>         every file and program a panel reads takes that much longer from here on, so what shows while it loads can be
+//   first <folder> dark|light open|folded <reader>   with --demo, open Home and save timed PNGs and, on Windows, a film. Repeat to reopen with state.
+//                          TRY_SIZE=1920x2160 node herdr-app/win.mjs --demo "first cold dark open log" "first warm dark open log" close
+//                          The reader waits three seconds: machine, log, docs, git, reviews, sessions, all or none.
+//   hold <seconds> [reader] every file and program a panel reads takes that much longer from here on, so what shows while it loads can be
 //                          seen: "hold 3" "do tc-docs.page=home" "shot loading.png after 1" "still" "shot loaded.png". `hold 0` ends it
 //   close                  gives it back
 //
@@ -85,6 +88,7 @@ const PRESSES = new Set(
   "do click ctrl-move ctrl-click right double drag move down up wheel type key size theme gaps zoom agent".split(" "),
 );
 const STATES = new Set("working blocked done idle error".split(" "));
+const READERS = new Set("machine log docs git reviews sessions".split(" "));
 // What each step is, or why it isn't one. Every step is read before the first is done, so a typo costs nothing.
 export function stepOf(text, platform = process.platform) {
   const [name, ...words] = text.trim().split(/\s+/),
@@ -180,9 +184,18 @@ export function stepOf(text, platform = process.platform) {
       ...(film[2] && { part: film.slice(2, 6).map(Number) }),
     };
   }
+  if (name === "first") {
+    const [, folder, theme, side, reader] = /^(.+) (dark|light) (open|folded) (\w+)$/.exec(rest) ?? [];
+    return READERS.has(reader) || ["all", "none"].includes(reader)
+      ? { name, folder, theme, folded: side === "folded", reader }
+      : bad("first needs a folder, dark or light, open or folded and a reader");
+  }
   if (name === "hold") {
-    const seconds = Number(rest || NaN);
-    return seconds >= 0 && seconds <= 30 ? { name, seconds } : bad("hold takes up to 30 seconds, and 0 ends it");
+    const seconds = Number(words[0]),
+      reader = words[1];
+    return seconds >= 0 && seconds <= 30 && words.length <= 2 && (!reader || READERS.has(reader))
+      ? { name, seconds, ...(reader && { reader }) }
+      : bad("hold takes up to 30 seconds and an optional reader, and 0 ends it");
   }
   if (name === "close") return rest ? bad("close takes nothing") : { name };
   return bad("no such step");
@@ -347,6 +360,7 @@ async function main(args) {
         ? [`"${texts[i]}" has no press before it to count from`]
         : (error ?? []),
     );
+  if (!demoFlag && steps.some(({ name }) => name === "first")) wrong.push("first needs --demo");
   if (!steps.length || wrong.length) {
     console.error(
       `win.mjs: ${wrong.join("\n") || "it needs at least one step"}\nusage: node herdr-app/win.mjs [--demo] <step>..., where the steps are at the top of that file`,
@@ -493,6 +507,11 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
   };
 
   let mover = null;
+  const releasePointer = () => {
+    mover?.stdin.end();
+    mover?.kill();
+    mover = null;
+  };
   const point = async (line) => {
     if (!mover) {
       const program = pointerFor(readFileSync(`${at}/app.pid`, "utf8").match(/\d+/)[0]);
@@ -596,7 +615,7 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
     );
 
   // Opens it, or loads what was saved since, and says which.
-  const fresh = async (named = []) => {
+  const fresh = async (named = [], first) => {
     let loaded = { at: 0, mods: [], failed: [] };
     try {
       loaded = JSON.parse(readFileSync(loadedFile, "utf8"));
@@ -622,10 +641,53 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
     } else {
       // Noted first: one that fails its check is in the window all the same, and needs its fix there too.
       writeFileSync(loadedFile, JSON.stringify({ at: loaded.at, mods, failed: mods }));
-      await tryIt("up", at, ...mods.map((mod) => `${slash(here)}/mods/${mod}`));
+      if (first) {
+        const hold = first.reader === "none" ? "0" : first.reader === "all" ? "3" : `3:${first.reader}`;
+        env.TRY_FIRST = JSON.stringify({ theme: first.theme, folded: first.folded, hold, yesterday: !env.TRY_FRESH });
+        env.TRY_LATE_SESSIONS = first.reader === "sessions" ? "1" : "";
+        mkdirSync(first.folder, { recursive: true });
+      }
+      const opened = await tryIt("up", at, ...mods.map((mod) => `${slash(here)}/mods/${mod}`));
+      if (first) {
+        const aged = opened.match(/^Aged demo summaries: .+$/m);
+        if (aged) console.log(`  ${aged[0]}`);
+        // try.sh returns after the window appears. Start taking frames as soon as its guard answers.
+        const until = Date.now() + 60000;
+        while (!existsSync(`${home}/try-safe/ready`) && Date.now() < until)
+          await new Promise((done) => setTimeout(done, 50));
+        if (!existsSync(`${home}/try-safe/ready`)) throw new Error("the private window's guard did not start");
+        writeFileSync(join(first.folder, "00000.png"), shoot());
+        const movie =
+          process.platform === "win32" &&
+          (await record({
+            handle: String(await point("handle")).trim(),
+            file: join(first.folder, "home.mp4"),
+          }));
+        const began = Date.now();
+        try {
+          herdr("do", "tc-docs.page=home");
+          while (Date.now() - began < 4000) {
+            const png = shoot();
+            writeFileSync(join(first.folder, `${String(Date.now() - began).padStart(5, "0")}.png`), png);
+          }
+        } finally {
+          if (movie) await movie.stop();
+        }
+        // The session list itself is synchronous. Let a window without sessions meet them after the hold.
+        if (env.TRY_LATE_SESSIONS) {
+          node(join(here, "stand-ins.mjs"), "start", at, made, "after");
+          writeFileSync(join(first.folder, "sessions.png"), drawn(null).png);
+        }
+        const delayed = `${home}/try-safe/delayed`;
+        if (
+          first.reader !== "none" &&
+          (!existsSync(delayed) || !readFileSync(delayed, "utf8").split("\n").includes(first.reader))
+        )
+          console.log(`  no ${first.reader} read was held in four seconds`);
+      }
       await tryIt("wait", at, "60");
     }
-    if (demo && !open) node(join(here, "stand-ins.mjs"), "start", at, made, "after");
+    if (demo && !open && !first) node(join(here, "stand-ins.mjs"), "start", at, made, "after");
     writeFileSync(loadedFile, JSON.stringify({ at: saved, mods, failed: looked }));
     drawn(open ? before : null, { quietMs: QUIET_NEW });
     console.log(`${open ? "loaded" : "opened with"} ${mods.join(", ") || "the installed panels"}`);
@@ -636,10 +698,27 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
       const began = Date.now();
       timed = steps[i + 1]?.after !== undefined;
       if (step.name === "close") {
+        releasePointer();
         await tryIt("down", at);
+        env.TRY_FRESH = "1";
+        delete env.TRY_FIRST;
+        delete env.TRY_LATE_SESSIONS;
         last = null;
       } else {
-        if (i === 0 || step.name === "open") await fresh(step.mods);
+        if (step.name === "first") {
+          if (up()) {
+            releasePointer();
+            herdr("do", "window.close");
+            const until = Date.now() + 10000;
+            while (up()) {
+              if (Date.now() >= until) throw new Error("window did not close");
+              await new Promise((done) => setTimeout(done, 50));
+            }
+            delete env.TRY_FRESH;
+            last = null;
+          }
+          await fresh(["tc-docs", "tc-side", "tc-search"], step);
+        } else if (i === 0 || step.name === "open") await fresh(step.mods);
         writeFileSync(`${at}/used`, ""); // So it doesn't close itself as unused (try-safe/idle.mjs).
         const { name } = step;
         if (PRESSES.has(name)) {
@@ -657,7 +736,7 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
         else if (name === "film") await film(step);
         else if (name === "still")
           drawn(null, { quietMs: step.seconds * 1000, timeoutMs: step.seconds * 1000 + 10_000 });
-        else if (name === "hold") herdr("do", `try-safe.hold=${step.seconds}`);
+        else if (name === "hold") herdr("do", `try-safe.hold=${step.seconds}${step.reader ? `:${step.reader}` : ""}`);
         else if (name === "shot") {
           if (step.after !== undefined) {
             await new Promise((done) => setTimeout(done, pressed + step.after * 1000 - Date.now()));
@@ -696,8 +775,7 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
   } catch (error) {
     console.error(`win.mjs: ${error.message.trim()}`);
   } finally {
-    mover?.stdin.end();
-    mover?.kill();
+    releasePointer();
     rmSync(temp, { recursive: true, force: true });
   }
   return 1;

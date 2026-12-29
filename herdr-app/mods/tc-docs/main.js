@@ -354,6 +354,7 @@ import {
   request,
   keptPage,
   madeFor,
+  pageIn,
   pageAt,
   pagesIn,
   noteOn,
@@ -464,6 +465,7 @@ import { apart } from "./shared/gaps.js";
 import { ROUND } from "./shared/folded.js";
 import { drawnPx, textPx, twoLines, wide, wordLines } from "./shared/lines.js";
 import { Wait } from "./shared/skeleton.js";
+import { Waits, pageBars } from "./shared/waits.js";
 import { freshSink } from "./kitchen-sink.js";
 import {
   cardsFrame,
@@ -851,6 +853,7 @@ export default class Docs extends View {
     this.motion.shows = () => this.showsNow();
     this.unheard = null; // A command that waits for the first list of docs.
     this.wait = new Wait(); // For the first read of the docs.
+    this.earlyWait = new Waits(); // A restored doc can arrive before the list.
     this.widening = new Widths(); // Its width, while an edge beside it is dragged.
     this.pieces = new Pieces();
     // Not one that has a place to get to, which it finds only once all of it is measured.
@@ -896,7 +899,8 @@ export default class Docs extends View {
       // What the tab in sight has. The one kept last can be another tab's, whose doc would be drawn here until the page knows its pane.
       this.copy = THIS_COPY;
       const [here, other] = this.onlyPicture ? [] : pagesIn(focused()?.tab),
-        first = (here && !other ? this.showed(here) : null) ?? active;
+        // A new pane hasn't said anything yet. Its opening note already names the page.
+        first = (here && !other ? (this.showed(here) ?? (keptPage(here) ? null : noteOn(here)?.page)) : null) ?? active;
       this.active = isPage(first) || this.open.includes(first) ? first : null;
       this.picks = new Pressed(); // On a question's own page.
       this.writing = new HomeWords({
@@ -1253,7 +1257,6 @@ export default class Docs extends View {
     this.home.skeleton.start(
       cx,
       () => this.activity.log.ready || this.activity.log.failed,
-      () => Boolean(toldKept(NEEDS)),
       () => [HOME, AGENTS].includes(this.here()),
     );
     cx.spawn((cx) => this.activity.gists.watch(cx));
@@ -4308,6 +4311,12 @@ export default class Docs extends View {
     this.sawAsked = asked;
     const moved = tab !== this.askedIn;
     this.askedIn = tab;
+    // A new tab can become visible between init and the first sized draw. Its strip may answer later still.
+    if (!this.told && !this.past.length && !this.seems) {
+      const alone = aloneShown();
+      const page = pane && pane !== alone ? (keptPage(pane) ?? noteOn(pane)?.page) : alone && pageIn(alone);
+      if (isPage(page)) this.active = page;
+    }
     if (pane) {
       this.seems = pane;
       const was = this.showed(pane),
@@ -11590,6 +11599,19 @@ export default class Docs extends View {
     ].join(", ");
   }
   reader(t, doc, cx) {
+    const pending = Boolean(!doc && !this.docs && !this.error && this.active && !isPage(this.active) && !this.asking);
+    if (pending || this.earlyWait.wait) this.earlyWait.look(pending, cx);
+    if (pending || (doc && this.earlyWait.wait)) {
+      const column = Math.max(0, Math.min(TEXT, this.width - 2 * (this.tight() ? 24 : EDGE)));
+      const words = pending ? div().flex_1() : this.readPage(t, doc, cx);
+      return this.earlyWait
+        .over("doc-wait", words, () => pageBars(t, { column, left: Math.round((this.width - column) / 2) }))
+        .id("doc-wait")
+        .w_full();
+    }
+    return this.readPage(t, doc, cx);
+  }
+  readPage(t, doc, cx) {
     if (doc) {
       this.fills = new Map();
       return this.pairs.views.drawing(cx, () =>

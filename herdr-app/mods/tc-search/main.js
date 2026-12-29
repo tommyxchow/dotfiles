@@ -49,6 +49,7 @@ import { told } from "./shared/tell.js";
 import { stateMark, stateName } from "./shared/work-states.js";
 import { MOST_OF_THEM, isInText, newSpots, spotsIn, Words } from "./shared/words.js";
 import { barRoom, scrollBar } from "./shared/scroll-bar.js";
+import { Waits, rowBars } from "./shared/waits.js";
 
 // Room for a doc's title, its folder and its date on one line, and still short enough that the eye keeps the row.
 const WIDTH = 640;
@@ -128,6 +129,7 @@ export default class Search extends View {
     // Reading these again on each letter would be most of a draw.
     this.listDocs();
     this.requests = new Requests();
+    this.results = new Waits();
     this.said = null; // What the last search found, to mark its words by.
     this.isWhole = true; // Whether something had every word of it.
     // As the last search found them, since any panel of ours can add some and reading them takes a moment.
@@ -568,6 +570,19 @@ export default class Search extends View {
             .child(near(this.tops.at(-1)) ? this.line(t, item, item === now) : div().h(tallOf(item))),
         );
       });
+    const pending = Boolean(typed && !drawn.length && this.requests.reading);
+    this.results.look(pending, cx);
+    const results = (el) => {
+      const { wait } = this.results;
+      if (!wait) return el;
+      return wait
+        .around("search-loading", el, () =>
+          v_flex()
+            .pt(FIRST_HEAD)
+            .child(rowBars(t, { pad: 0, rows: 1, end: ENDS.request })),
+        )
+        .min_h(0);
+    };
     const card = v_flex()
       .id("search")
       .track_focus(this.handle)
@@ -623,35 +638,41 @@ export default class Search extends View {
         this.isWhole || !drawn.length ? [] : [div().px(8).pt(10).pb(4).text_color(t.muted).child(pretty(MOST_OF_THEM))],
       )
       .child(
-        drawn.length
-          ? v_flex()
-              .relative()
-              .min_h(0)
-              .mt(4)
-              .child(
-                v_flex()
-                  .id("search-rows")
-                  .min_h(0)
-                  .max_h(most)
-                  .pr(barRoom(t, this.scroll))
-                  .overflow_y_scroll()
-                  .track_scroll(this.scroll)
-                  .on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => this.scrolled(cx)))
-                  .children(drawn)
-                  // The list is cut at the box's edge. Its own end keeps the room the box has at its sides.
-                  .child(div().h(FLOAT_ENDS).flex_none()),
-              )
-              // In the box's own padding, clear of what a row says at its end.
-              .children(scrollBar(t, "search-rows", this.scroll, { right: -FLOAT_PAD, fades: t.popover }))
-          : div()
-              .mx(-NOTICE_IN)
-              .child(
-                notice(
-                  `Nothing matches ${quoted(typed)}`,
-                  t.muted,
-                  textButton("search-clear", "Clear", t, (cx) => this.clear(cx)),
-                ),
-              ),
+        results(
+          drawn.length
+            ? v_flex()
+                .relative()
+                .min_h(0)
+                .mt(4)
+                .child(
+                  v_flex()
+                    .id("search-rows")
+                    .min_h(0)
+                    .max_h(most)
+                    .pr(barRoom(t, this.scroll))
+                    .overflow_y_scroll()
+                    .track_scroll(this.scroll)
+                    .on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => this.scrolled(cx)))
+                    .children(drawn)
+                    // The list is cut at the box's edge. Its own end keeps the room the box has at its sides.
+                    .child(div().h(FLOAT_ENDS).flex_none()),
+                )
+                // In the box's own padding, clear of what a row says at its end.
+                .children(scrollBar(t, "search-rows", this.scroll, { right: -FLOAT_PAD, fades: t.popover }))
+            : pending
+              ? div()
+                  .h(FIRST_HEAD + ROW)
+                  .flex_none()
+              : div()
+                  .mx(-NOTICE_IN)
+                  .child(
+                    notice(
+                      `Nothing matches ${quoted(typed)}`,
+                      t.muted,
+                      textButton("search-clear", "Clear", t, (cx) => this.clear(cx)),
+                    ),
+                  ),
+        ),
       )
       // The box's line, over the list, whose bottom corners meet it.
       .child(div().absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(box).border_1().border_color(rim));

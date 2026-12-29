@@ -376,6 +376,31 @@ test("what a panel reads can be held back, and only that: not a write, a key, or
   assert.equal(waits.length, 2);
 });
 
+test("a slow reader leaves the other five alone, even on reopening", () => {
+  const { world } = start(),
+    waits = [];
+  mount(world);
+  const calls = {
+    machine: ["exec", "node", ["tc-side/machine.mjs", "now"]],
+    log: ["readTextFile", "a/.local/state/activity/day.jsonl"],
+    docs: ["readTextFile", "a/docs/order/plan.md"],
+    git: ["exec", "git", ["status"]],
+    reviews: ["exec", "node", ["tc-side/reviews.mjs"]],
+    sessions: ["hc", ["ls"]],
+  };
+  for (const reader of Object.keys(calls)) {
+    hold(`3:${reader}`);
+    holds((ms) => new Promise(() => waits.push(ms)));
+    for (const [name, call] of Object.entries(calls)) {
+      world.__host_async_call("herdr", ...call);
+      assert.deepEqual(waits.splice(0), name === reader ? [3000] : [], name);
+    }
+    world.__host_async_call("herdr", "readTextFile", "a/.local/state/hq/board.md");
+    assert.deepEqual(waits.splice(0), [], "the board isn't the Docs reader");
+  }
+  hold("0");
+});
+
 test("what Herdr gives back for a watched folder can still be cancelled", () => {
   const { world } = start(),
     watch = Object.assign(Promise.resolve([]), { cancel() {} });

@@ -519,17 +519,24 @@ export class Usage {
           ),
       );
   }
-  number(t, { used, high }, px) {
-    return (
-      div()
-        .flex_none()
-        .text_size(px)
-        .whitespace_nowrap()
-        .when(used >= high, textStyle.label)
-        .text_color(used === null ? t.dim : used >= high ? t.nearly_full_words : t.muted)
-        // Until the first try is back there's nothing to say yet.
-        .child(figures(used !== null ? `${used}%` : this.tried ? "–" : "", px))
-    );
+  number(t, { id, used, high }, px) {
+    // The foot is always on screen. A still bar needs no timer or redraw while the computer is busy.
+    if (used === null && !this.tried)
+      return wordBar(
+        plainOf(t) === t ? t : { selected: t.dim },
+        figuresPx("88%", px),
+        px,
+        px === TEXT ? WORDS : UNDER_LINE,
+      )
+        .id(`usage-${id}-bar`)
+        .flex_none();
+    return div()
+      .flex_none()
+      .text_size(px)
+      .whitespace_nowrap()
+      .when(used >= high, textStyle.label)
+      .text_color(used === null ? t.dim : used >= high ? t.nearly_full_words : t.muted)
+      .child(figures(used !== null ? `${used}%` : "–", px));
   }
 
   // The plan's: each limit, or the budget, and nothing of the computer.

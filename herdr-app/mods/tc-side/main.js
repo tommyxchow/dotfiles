@@ -26,7 +26,7 @@
 import { COLUMN } from "./shared/agent-card.js";
 import { SPENT } from "./shared/spent.js";
 import { Spent } from "./spent.js";
-import { View, div } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import {
   checking,
@@ -69,9 +69,10 @@ import { SHOWS, shownPages } from "./shared/pages.js";
 import { PROJECTS } from "./shared/projects.js";
 import { TESTING, wantWhy } from "./shared/failures.js";
 import { testedAgain } from "./pipeline.js";
-import { Inbox } from "./inbox.js";
+import { Inbox, TWO_LINES } from "./inbox.js";
 import { SORT_GLYPHS, icon } from "./menus.js";
 import {
+  GAP,
   HEADING_BOTTOM,
   HEADING_TOP,
   rowsEnd,
@@ -93,6 +94,8 @@ import {
 import { foldedSays } from "./shared/folded-says.js";
 import { AGENTS, Rail } from "./rail.js";
 import { EVERY_MS } from "./step-times.js";
+import { Waits, rowBars } from "./shared/waits.js";
+import { ROWS } from "./shared/skeleton.js";
 import { SECTION_ICONS } from "./section-icons.js";
 import { Sections } from "./sections.js";
 import { textPx } from "./shared/lines.js";
@@ -340,6 +343,7 @@ export default class SheetSide extends View {
       if (persist) takeOver("spaces' rows", this, ["rowKeys"], ["rowHeights"]);
     } else if (this.part === "agents") {
       this.agents = new AgentList(cx, persist);
+      this.agentWait = new Waits();
       this.sections = new Sections(cx, persist);
       if (persist) takeOver("the list's room", this, [], ["listHeight", "agentsHeight"]);
       this.agents.work = this.sections.work;
@@ -776,6 +780,75 @@ export default class SheetSide extends View {
       )
       .child(div().w_full().flex_none().child(spaces))
       .child(v_flex().w_full().flex_1().min_h(0).child(agents));
+  }
+
+  // One small draw while opening. Herdr would otherwise show the children's last drawings, two centered counts.
+  opening(t, width, cx) {
+    const first = (name, rows, height = 0, tall = ROW) =>
+      v_flex()
+        .id(`${name.toLowerCase()}-opening`)
+        .px(8)
+        .when(height >= HEADING, (el) => el.h(height).overflow_hidden())
+        .child(
+          h_flex()
+            .h(HEADING)
+            .flex_none()
+            .pt(TOP_UNDER)
+            .pl(8)
+            .gap(GAP)
+            .items_center()
+            .text_size(TEXT)
+            .map(textStyle.section)
+            .text_color(t.foreground)
+            .child(svg(SECTION_ICONS[name.toLowerCase()]).size(ICON).flex_none())
+            .child(name),
+        )
+        .child(rowBars(t, { pad: 0, gap: GAP, rows, tall }));
+    const { split, drew } = this;
+    // RowViews normally creates the rows after a complete draw. Prepare any it reached before a cut, too.
+    const reached = this.motion.finished ? [] : [...(this.views.now?.keys() ?? [])];
+    cx.timer.after(0, (cx) => {
+      if (this.wasNarrow || this.drew > drew + 1) return;
+      // Remember what the children are about to see, so the first agent draw doesn't wake them again.
+      this.toldOf = this.listFacts(sidebarWidth());
+      this.toldInTab = JSON.stringify(this.inside[0]?.inbox?.inTab());
+      this.lastCloud = this.sections.cloud.found;
+      this.asked = false;
+      this.toldAt = Date.now();
+      this.inside[0]?.inbox?.openingRows(cx);
+      for (const view of this.over) cx.notify(view);
+      for (const id of [...reached, ...agents().map((a) => `agent-${a.address}`), ...this.sections.openingRows()]) {
+        if (!this.views.views.has(id)) this.views.make(cx, id, {});
+      }
+      cx.notify();
+    });
+    const inbox = split.inbox >= HEADING ? split.inbox : (this.inside[0]?.inbox?.openingHeight() ?? 0);
+    const over = this.wasRail
+      ? [
+          first("Inbox", Math.min(ROWS, Math.floor(inbox / TWO_LINES)), Math.min(inbox, split.below() / 2), TWO_LINES),
+          this.inside[1]?.spaces?.alone ? div() : first("Spaces", 1, Math.min(split.spaces, split.spacesMost())),
+        ]
+      : this.over;
+    return this.column(first("Agents", 3), over, { t, narrow: false, width });
+  }
+
+  listFacts(width) {
+    return partOf("tc-side lists", "what's new", () =>
+      Object.entries({
+        [WRITE]: writes(),
+        "its width": width,
+        "its height": this.split.total,
+        "the focus": focused(),
+        "the window": window(),
+        settings: settings(),
+        theme: theme(),
+        "the agents": agents().map(({ focused: _in, ...one }) => one), // The one you're in is the focus.
+        panes: panes(),
+        spaces: spaces(),
+        computers: machines(),
+        "the layout": layout(),
+      }).map(([name, one]) => [name, JSON.stringify(one)]),
+    );
   }
 
   // Each takes its room by how tall the other is that way, which is known only once both have been drawn that way before. The
@@ -1323,6 +1396,8 @@ export default class SheetSide extends View {
     const sky = town ? this.sections.sky : null;
     const empty = !at.ordered.length, // One that closed under the pointer still has its row.
       says = this.agentsSays(folded);
+    const waiting = this.agentWait;
+    if (empty || waiting.wait) waiting.look(!folded && empty && loading(), cx);
     // Its look alone has the sort button's glyph where the button has it.
     this.sections.faces.set("agents", {
       press: (cx) => this.fold(cx),
@@ -1443,9 +1518,18 @@ export default class SheetSide extends View {
                             // In the slot of the status header it stands in for: 5px above and below an 18px line make
                             // its 28px, so the first line centers where that header's text would, wrapped or not.
                             .children(
-                              this.motion.folded("agents", !folded, () =>
-                                empty && !loading() ? [noAgents(t), rowsEnd("agents", "line")] : rows,
-                              ),
+                              this.motion.folded("agents", !folded, () => {
+                                const shown = empty && !loading() ? [noAgents(t), rowsEnd("agents", "line")] : rows;
+                                if (!waiting.wait) return shown;
+                                return [
+                                  waiting.wait
+                                    .around("agents-loading", v_flex().children(shown), () =>
+                                      rowBars(t, { pad: 0, gap: GAP, rows: 3 }),
+                                    )
+                                    .flex_none()
+                                    .when(!waiting.wait.over, (el) => el.h(3 * ROW)),
+                                ];
+                              }),
                             )
                             .map(
                               sized("agents-rows", (tall, cx) => {
@@ -1535,6 +1619,13 @@ export default class SheetSide extends View {
         if (!this.agents) return div().size_full();
         const flips = this.over && flipped && !checking();
         if (flips) this.split.folds(narrow);
+        // Opening used to draw the agent list, Inbox and Spaces (sometimes twice) in one 50 ms turn.
+        // Let the two views lay themselves out. If the last draw was interrupted, Herdr still has its
+        // previous picture even though `wasNarrow` and the split have already changed.
+        const unmeasured = !this.drew && !this.split.total && !this.listHeight;
+        const retry = !this.motion.finished && (!this.loadedWide || this.motion.missed > 1);
+        if (this.over && !narrow && (flips || retry || unmeasured) && !checking())
+          return panel(listsAt(node), this.opening(t, inside, cx));
         const draw = () =>
           this.views.drawing(cx, () => (narrow ? this.agentRail(t, cx) : this.agentList(t, inside, cx, lap)));
         const lap = laps("tc-side lists");
@@ -1546,13 +1637,12 @@ export default class SheetSide extends View {
           this.lastCloud = this.sections.cloud.found;
           this.asked = true;
         }
-        // In the draw that folds or opens it Herdr has the old ones of the two views over it at hand, and tells them only after, so
-        // for that one frame they're drawn right here. How close the folded counts stand goes by their heights.
+        // Only the folded counts need both heights in this frame.
         let over = this.over;
-        if (flips) {
+        if (flips && narrow) {
           const now = this.flipped(cx);
           over = now.over;
-          if (narrow && now.resized) list = draw();
+          if (now.resized) list = draw();
         }
         // Herdr draws only the views it placed when a doc, a session or anything shared changes, so the ones in here are told.
         // Not in the middle of a slide, which another draw of the window would take a frame from. A fold can't wait for that: the
@@ -1560,22 +1650,7 @@ export default class SheetSide extends View {
         // News of the terminals and a write wake them by themselves, where they show any of it (shared/lists.js), and what the pointer does to a group's
         // heading is nothing to them, so with nothing else new they're left alone. Ten seconds is for what this can't see.
         const { byLists } = this.motion,
-          rest = partOf("tc-side lists", "what's new", () =>
-            Object.entries({
-              [WRITE]: writes(),
-              "its width": width,
-              "its height": this.split.total,
-              "the focus": focused(),
-              "the window": window(),
-              settings: settings(),
-              theme: theme(),
-              "the agents": agents().map(({ focused: _in, ...one }) => one), // The one you're in is the focus.
-              panes: panes(),
-              spaces: spaces(),
-              computers: machines(),
-              "the layout": layout(),
-            }).map(([name, one]) => [name, JSON.stringify(one)]),
-          ),
+          rest = this.listFacts(width),
           changed = rest.flatMap(([name, one], i) => (one === this.toldOf?.[i][1] ? [] : [name])),
           news = changed.filter((name) => name !== WRITE),
           onlyLists = !this.asked && !news.length && Date.now() - this.toldAt < 10_000,
@@ -1605,7 +1680,9 @@ export default class SheetSide extends View {
           if (flips) cx.timer.after(0, tells);
           else if (!onlyLists) this.telling ??= cx.timer.after(hushed(), tells);
         }
-        return panel(listsAt(node), this.column(list, over, { t, narrow, width: inside }));
+        const column = panel(listsAt(node), this.column(list, over, { t, narrow, width: inside }));
+        this.loadedWide = !narrow;
+        return column;
       }
       default:
         return this.spaces ? this.spaceList(t, narrow, inside, cx) : div().size_full();

@@ -134,6 +134,7 @@ const opened = (px, isShut = false) => ({
 });
 // Every other one is another by now, so none of its changes run together.
 const packed = (what) => Array.from({ length: 56 }, (_, i) => (i % 2 ? `Thing ${i}` : `A ${what} thing, ${i}`));
+const WAITS = { files: null, exec: () => undefined };
 const SIDEBAR = {
   id: "sidebar",
   name: "Sidebar",
@@ -196,6 +197,11 @@ const SIDEBAR = {
         world: side(430),
       }),
       page("Narrow", SheetSide, [268, 44], { bg: "sidebar", options: { part: "foot" }, world: side(268) }),
+      page("Still reading CPU and RAM", SheetSide, [480, 44], {
+        bg: "sidebar",
+        options: { part: "foot" },
+        world: { ...side(480), ...WAITS },
+      }),
     ]),
   ],
 };
@@ -241,7 +247,6 @@ const docs = (
     ...more,
   });
 const page_ = (says, size, more) => page(says, Docs, size, more);
-const WAITS = { files: null, exec: () => undefined };
 const HOME_WEEK = docs("A normal week", [900, 900], { page: "home", side: true }),
   LIST = docs("By day", [640, 900], {}),
   NONE = { set: [], pages: {}, ...NOTHING },
@@ -251,6 +256,10 @@ const HOMES = {
   name: "Home and Agents",
   parts: [
     part("Home", [HOME_WEEK, docs("Still reading", [900, 900], { page: "home", world: WAITS, like: () => HOME_WEEK })]),
+    part("Home and Agents on first open", [
+      docs("First read, no saved sizes", [1040, 900], { page: "home", world: WAITS }),
+      docs("Agents, waiting for the sidebar", [900, 520], { page: "agents", world: WAITS }),
+    ]),
     // With few cards over it, so Today is on it too, and not only the first screen of it.
     part("Home, down to its foot", [
       docs("A busy day, two requests open", [900, 1140], {
@@ -1089,7 +1098,8 @@ const search = (says, words, more = {}) =>
   page(says, Search, [517, 480], {
     bg: "popover",
     ...more,
-    later: words && ((it, cx) => (it.input.set_value(words), it.asks(words, cx))),
+    // Start a held search before the photo clock advances past the delay for bars.
+    [more.world === WAITS ? "then" : "later"]: words && ((it, cx) => (it.input.set_value(words), it.asks(words, cx))),
   });
 const tabs = (says, w, world, then) => page(says, Tabs, [w, CAP + 2 * FRAME], { bg: "sidebar", world, then });
 const wide = (px) => ({ window: { width: px } });
@@ -1111,13 +1121,13 @@ const FAILED = {
 const TOP = {
   id: "search-tabs",
   name: "Search, tabs and notices",
-  not: { loading: "they show what Herdr holds already" },
   parts: [
     part("Search", [
       search("As it opens"),
       search("A few letters", "in"),
       search("Some have only a part of it", "invoice zebra"),
       search("No match", "zebra"),
+      search("Still reading request history", "zebra", { world: WAITS }),
       search("None open yet", null, { world: NONE }),
     ]),
     part("Tabs", [

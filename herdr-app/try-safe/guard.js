@@ -22,21 +22,36 @@ const TOOL = /(?:^|[\\/])(?:powershell|pwsh|osascript|pbcopy|clip)(?:\.exe)?$/i,
 const HELD = "hold",
   ASKS = /^(?:get|read|ls|machine)$/; // Of `hc`.
 const directory = () => `${appHome()}/try-safe/`;
+const readers = {
+  machine: /herdr-machine\.json|(?:machine|vitals|parts)\.mjs/,
+  log: /\/state\/activity\b/,
+  docs: /\/docs(?:\/|$)|\/\.claude\/plans(?:\/|$)|\/state\/today\//i,
+  git: /(?:^|\/)git(?:\.exe)?$|commits\.mjs/,
+  reviews: /reviews\.mjs|(?:^|\/)gh(?:\.exe)?$/,
+};
 function heldRead(name, args) {
+  if (reader) {
+    if (reader === "sessions") return name === "hc" && ASKS.test(args[0]?.[0]);
+    if (!["exec", "readTextFile", "readFile", "readdir"].includes(name)) return false;
+    return args.flat().some((arg) => readers[reader]?.test(String(arg).replace(/\\/g, "/")));
+  }
   // Reading the previous text is part of a guard write, independent of the panel's timer.
   if (name === "readTextFile") return !String(args[0]).startsWith(directory());
   return name === "exec" || (name === "hc" && ASKS.test(args[0]?.[0]));
 }
 
 let held = 0,
+  reader,
   later = null; // Only a view can wait in Herdr, so main.js hands this over.
 export function holds(wait) {
   later = wait;
   hold(localStorage.getItem(HELD));
 }
-export function hold(seconds) {
+export function hold(value) {
+  const [seconds, which] = String(value ?? "").split(":");
+  reader = which;
   held = 1000 * (Number(seconds) || 0);
-  localStorage.setItem(HELD, String(held / 1000));
+  localStorage.setItem(HELD, String(value ?? 0));
 }
 
 // Herdr creates a missing file with null, and replaces one only given the text that's there.
@@ -120,10 +135,15 @@ export function guard(world = globalThis) {
   world.__clipboard_read_text = () => copied;
   const real = world.__host_async_call,
     // What Herdr gives back goes on as it is, since a folder's watch has a `cancel` of its own.
-    call = (from, name, ...args) =>
-      held && later && heldRead(name, args)
-        ? later(held).then(() => real(from, name, ...args))
-        : real(from, name, ...args);
+    delayed = new Set(),
+    call = (from, name, ...args) => {
+      if (!held || !later || !heldRead(name, args)) return real(from, name, ...args);
+      if (!delayed.has(reader)) {
+        delayed.add(reader);
+        write("delayed", `${reader || "all"}\n`);
+      }
+      return later(held).then(() => real(from, name, ...args));
+    };
   // What a program that would reach the person's screen or clipboard gives here, or null for any other.
   const keeps = (program, args = []) => {
     const has = (what) => TOOL.test(program) && args.some((arg) => what.test(arg));

@@ -423,6 +423,29 @@ test("a page asked for a doc uses its cx before it takes it, which is where a co
   assert.deepEqual(order.slice(0, order.indexOf("takes it") + 1).slice(-2), ["cx", "takes it"]);
 });
 
+test("an unread open doc holds the reading column instead of flashing the list", async () => {
+  const { docs, cx } = await open();
+  const all = docs.docs;
+  docs.show(key("report.md"), cx);
+  Object.assign(docs, { docs: null, early: null, width: 1400, height: 900 });
+  const due = [];
+  cx.timer.after = (ms, fn) => due.push([ms, fn]);
+  const first = docs.render(cx);
+  assert.equal(find(first, "docs-list"), null);
+  assert.ok(find(first, "doc-wait"));
+  assert.equal(find(first, "doc-wait-bars"), null);
+  for (const [ms, fn] of due.splice(0)) if (ms === 400) fn(cx);
+  assert.ok(find(docs.render(cx), "doc-wait-bars"));
+  docs.early = all;
+  assert.match(text(docs.render(cx)), /The report/);
+  assert.ok(find(docs.render(cx), "doc-wait-bars"));
+  for (let i = 0; i < 3; i++) for (const [, fn] of due.splice(0)) fn(cx);
+  assert.equal(find(docs.render(cx), "doc-wait"), null);
+  docs.early = null;
+  docs.docs = [];
+  assert.ok(find(docs.render(cx), "docs-list"), "the file disappeared");
+});
+
 test("a doc pressed while the first list loads opens however long that takes, and an old request doesn't", async (t) => {
   const { docs, cx } = await open(),
     all = docs.docs,
@@ -3919,6 +3942,43 @@ test("after an update the bar over a doc's foot is there from the first draw", a
   next.render(cx);
   assert.deepEqual([next.floated.key, next.floated.tall, next.floated.wide], [key("report.md"), 38, 410]);
 });
+
+test("a new tab draws the requested page before its strip answers, even with the docs already in memory", async () => {
+  const { cx } = await open(DOCS, {
+    ...here,
+    focused: { tab: "tab1", pane: "p2" },
+    panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }],
+  });
+  const { default: Docs } = await docsMod();
+  for (const page of ["home", "activity", "analytics", "agents"]) {
+    host.state.shared["tc.docs.keys"] = { fresh: { tab: null, page, at: Date.now(), not: [] } };
+    const next = new Docs();
+    next.init(null, cx);
+    next.width = 1400;
+    next.height = 900;
+    assert.doesNotMatch(text(next.render(cx)), /Pick a font|The report/);
+    assert.equal(next.pageId(), page);
+  }
+});
+
+for (const source of ["opening note", "tab name", "saved page"])
+  test(`Home's tab can appear after init and before the first sized frame (${source})`, async () => {
+    const { cx } = await open(DOCS, { ...here, focused: { tab: "tab1", pane: "p1" }, panes: [] });
+    const { default: Docs } = await docsMod();
+    const next = new Docs();
+    next.init(null, cx);
+    next.render(cx);
+    host.state.panes = [{ pane: "p2", mod: "tc-docs", tab: "tab2" }];
+    host.state.focused = { tab: "tab2", pane: "p2" };
+    if (source === "opening note")
+      host.state.shared["tc.docs.keys"] = { fresh: { tab: null, page: "home", at: Date.now(), not: [] } };
+    else if (source === "tab name")
+      host.state.spaces = [{ id: "s1", active: true, tabs: [{ id: "tab2", name: "Home" }] }];
+    else host.state.shared["tc.docs.shows"] = { p2: "home" };
+    Object.assign(next, { width: 1400, height: 900 });
+    assert.ok(!find(next.render(cx), "docs-list"));
+    assert.equal(next.pageId(), "home");
+  });
 
 test("after an update a tab on Home starts on Home, though another tab was on a doc last", async () => {
   const { cx } = await open(

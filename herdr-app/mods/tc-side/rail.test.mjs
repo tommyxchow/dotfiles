@@ -18,9 +18,9 @@ const work = (key, state, id = `pr-${key}`) => ({
 });
 
 // The part with these sections in it, each { id, name, rows }, as `groups` has them.
-async function strip(groups, { storage = {} } = {}) {
+async function strip(groups, { storage = {}, part = "agents" } = {}) {
   host.reset({
-    props: { part: "agents" },
+    props: { part },
     sidebarWidth: 48,
     agents: [],
     terminals: [],
@@ -96,6 +96,29 @@ test("every sidebar section and work state has a folded form or a reason to leav
 test("the folded Activity list keeps its loading rows until the log arrives", async () => {
   const { point } = await strip([], { storage: { "activity.rows": "3" } });
   assert.ok(find(point("activity"), "activity-room"));
+});
+
+test("the open Activity list reserves a first row without squeezing folded counts for an unknown log", async () => {
+  const { side, at } = await strip([]);
+  assert.equal(at("row-rail-activity"), null);
+  host.state.sidebarWidth = 430;
+  assert.ok(style(at("activity-room"), "h") > 0);
+  side.sections.log.ready = true;
+  assert.equal(at("activity-room"), null);
+});
+
+test("sections below Agents have their rows on the first wide draw even when it runs short of time", async (t) => {
+  const { side, cx } = await strip([prs], { part: "lists" });
+  side.split.total = 1800;
+  side.render(cx);
+  host.state.sidebarWidth = 480;
+  const due = [];
+  cx.timer.after = (ms, fn) => due.push([ms, fn]);
+  assert.ok(find(side.render(cx), "agents-opening"));
+  for (const [ms, fn] of due.splice(0)) if (!ms) fn(cx);
+  t.mock.getter(side.motion, "spent", () => 40);
+  const wide = side.render(cx);
+  for (const row of prs.rows) assert.ok(text(wide).includes(row.name), row.name);
 });
 
 test("even with every PR hidden the empty space still opens the restore menu", async () => {

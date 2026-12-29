@@ -162,6 +162,21 @@ const LATE = {
   wrong: ["Went wrong", listOf(LINE_PAD)],
   today: ["Today", theDay],
 };
+// Like the first Docs list, only sections that are always there. Never predict a failure or a question.
+const FIRST = {
+  today: {
+    px: HEAD + DAY.tall + DAY.axis - DAY.closer + DAY.numbers,
+    rows: [52, 38, 46].map((wide) => ({ day: true, lines: [wide, 72] })),
+  },
+  asked: {
+    px: HEAD + 4 + ROWS * (WORDS + 16) - 16,
+    rows: [245, 310, 174, 266, 216, 286, 196].map((wide) => ({ mark: true, lines: [wide], end: 48, up: 8 })),
+  },
+  board: {
+    px: HEAD + 240,
+    rows: [[84, 68], [68], [84, 84]].map((cards) => ({ each: 248, cards })),
+  },
+};
 // `was` with the lengths of what came, in the same bars: one goes to another length, never to another place. What only one of them has stays.
 const goesTo = (was, came = []) =>
   was.map((row, i) => {
@@ -215,13 +230,13 @@ export class HomeSkeleton {
       };
     this.kept = (all.find(([at]) => at === pane) ?? all.toSorted((a, b) => far(a) - far(b))[0])?.[1] ?? {};
   }
-  // `ready` says whether the log has been read. `unsure` says that something is kept of what needs you, which
-  // the sidebar only has to look at again: its room waits empty for that moment, with no bars to come and go. `shown` says whether Home is up:
+  // The saved questions give us their sizes, but only the sidebar can say which still need an answer.
+  // `ready` says whether the log has been read. `shown` says whether Home is up:
   // a doc that was open instead was drawn whole three times for bars nobody saw (2026-12-28).
-  start(cx, ready, unsure = () => false, shown = () => true) {
+  start(cx, ready, shown = () => true) {
     this.wait.shown = this.needsWait.shown = shown;
     this.wait.start(cx, () => !ready());
-    this.needsWait.start(cx, () => !this.hasNeeds && !unsure());
+    this.needsWait.start(cx, () => !this.hasNeeds);
     cx.timer.after(GIVES_UP, (cx) => {
       this.over = this.wait.calm = true;
       if (shown() && (!ready() || !this.hasNeeds)) cx.notify();
@@ -236,6 +251,7 @@ export class HomeSkeleton {
   }
   // And after them. On a busy PC some have their turn a few draws later (Round), and bars that went before it would leave them empty.
   drawn(cx) {
+    if (this.needsWait.bars === null && this.wait.bars === null) return;
     const { due, failed } = this,
       haveHad = (wait) => {
         if (wait.isLate || ![...due].some((name) => this.waitOf(name) === wait)) return true;
@@ -284,7 +300,7 @@ export class HomeSkeleton {
     this.changed = false;
   }
   tall(name) {
-    const { px } = this.kept[name] ?? {};
+    const px = this.kept[name]?.px ?? FIRST[name]?.px;
     if (name === "needs" && !(px > 0)) return Math.round((this.headline ?? 0) * 1.2);
     return px > 0 ? px : 0;
   }
@@ -295,8 +311,10 @@ export class HomeSkeleton {
       wait = this.waitOf(name),
       ready = read || Boolean(el) || (!holds && name === "needs" && Boolean(this.over)),
       fails = !ready && !this.knows(name, log) && name !== "needs" && this.failed,
-      hasBars = wait.bars !== null,
-      { px } = this.room(name, wait);
+      hasBars = wait.bars !== null;
+    // On a loaded page there are no bars to size. Don't build copies of the saved rows on each draw.
+    if (!hasBars) this.held.delete(name);
+    const px = hasBars ? this.room(name, wait).px : ready ? 0 : this.tall(name);
     if (!ready) this.due.add(name);
     if (read && !el && this.tall(name)) this.note(name, 0);
     if (hasBars ? !px && !el : ready ? !el : !px) return null;
@@ -340,7 +358,7 @@ export class HomeSkeleton {
   }
   // What it had as the bars came up, for as long as they're there. A size that comes meanwhile is for the next start.
   room(name, { bars }) {
-    const now = () => ({ px: this.tall(name), kept: name === "needs" ? this.top() : this.kept[name] });
+    const now = () => ({ px: this.tall(name), kept: name === "needs" ? this.top() : (this.kept[name] ?? FIRST[name]) });
     if (bars === null) this.held.delete(name);
     else if (!this.held.has(name)) this.held.set(name, now());
     return this.held.get(name) ?? now();

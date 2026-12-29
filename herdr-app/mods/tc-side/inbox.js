@@ -7,6 +7,7 @@
 // older docs are left to the Docs page.
 
 import { div, svg } from "gpui-kit";
+import { Waits, rowBars } from "./shared/waits.js";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
 import { focused, layout, machines, readTextFile, run, settings, window } from "herdr";
 import { agents, terminals } from "./shared/one-read.js";
@@ -293,7 +294,7 @@ const SEND_OUT = SEND_GAP - BOX_X - 1; // From the end of the words out to there
 const UNDER = 4,
   ROW_SEND_PX = 20,
   ROW_SEND_UNDER = SEND_GAP + (ROW_SEND_PX - LINE_PX) / 2;
-const TWO_LINES = 2 * LINE_PX + UNDER + 2 * 6; // How tall most rows are, for the place of one that was never laid out.
+export const TWO_LINES = 2 * LINE_PX + UNDER + 2 * 6; // How tall most rows are, for the place of one that was never laid out.
 const sendRoom = () => Math.ceil(textPx(SEND, TEXT)) + 2 * SEND_X + GAP;
 const SAID_LEAST = 72; // A word or two.
 const LETTER_PX = ICON;
@@ -416,6 +417,7 @@ const LIT = 120; // How far down the Inbox the light can be seen (window-light.j
 
 export class Inbox {
   constructor(cx, persist, split = new Split(), told = (_cx) => {}) {
+    this.inboxWait = new Waits();
     this.persist = persist;
     this.confetti = new Confetti();
     this.wasRed = false; // For the green as the last of it is settled, and since when that's on.
@@ -1674,6 +1676,37 @@ export class Inbox {
   pastOpen() {
     return this.looking() || Boolean(this.motion?.folds.has(PAST));
   }
+  // The folded count already knows these rows. Give each a view before the first wide draw runs out of time.
+  openingRows(cx) {
+    const answers = this.rowsOf?.answers;
+    if (!answers || this.folded(answers)) return;
+    const ids = [
+      ...answers.stopped.map(({ address }) => `stopped-${address}`),
+      ...answers.shown.flatMap((group) => group.asks.map((ask) => `question-${nameOfAsk(group, ask)}`)),
+      ...answers.requests.map(({ number }) => `request-${number}`),
+      ...answers.comments.map(({ path }) => `comments-${path}`),
+      ...answers.docs.map(({ path }) => `needs-${path}`),
+    ];
+    for (const id of ids) if (!this.parts.views.has(id)) this.parts.make(cx, id, {});
+  }
+  // The rail's last count is the best estimate until the open list has been measured once.
+  openingHeight() {
+    const answers = this.rowsOf?.answers;
+    if (!answers) return LEAST_PX;
+    // A single stopped agent is named in the heading itself.
+    const rows = answers.only || this.folded(answers) ? 0 : answers.open + answers.requests.length;
+    const decided = this.lately.length || answers.live.size || answers.going.length;
+    const after = decided || this.reads.docs.length;
+    return (
+      HEAD_PX +
+      rows * TWO_LINES +
+      (rows ? underRows(after ? "heading" : "line") : 0) +
+      (answers.docs.length && rows > answers.docs.length ? APART : 0) +
+      (after ? 1 : END_PX) +
+      (decided ? PAST_PX : 0) +
+      this.reads.tall()
+    );
+  }
   // How tall it ends up, which Spaces makes way for.
   need() {
     return this.narrow
@@ -1820,6 +1853,7 @@ export class Inbox {
   }
 
   tall(laid = this.laid) {
+    if (laid === this.laid && this.inboxWait.wait && !this.inboxWait.wait.over) return TWO_LINES;
     return laid.reduce((sum, row) => sum + row.margin + (this.heights.get(row.id) ?? ROW), 0);
   }
 
@@ -2032,6 +2066,9 @@ export class Inbox {
     Object.assign(this, { sessions: this.agents(), heights: this.sizes });
     this.reads.look(t, this.answers());
     const rows = this.rows(t, width, false, cx);
+    const waiting = this.inboxWait;
+    if (!rows.length || waiting.wait)
+      waiting.look(!rows.length && !this.top.length && (loading() || this.board === undefined) && !this.folded(), cx);
     const past = this.pastRows(t, width),
       reads = this.reads.docs.length > 0;
     if (this.reveal) this.scrollTo(cx);
@@ -2075,20 +2112,36 @@ export class Inbox {
               .w_full()
               .min_h(0)
               .child(
-                v_flex()
-                  .id("inbox-list")
-                  .w_full()
-                  .min_h(0)
-                  .px(8)
-                  .pb(past || reads ? 0 : END_PX - 1)
-                  .overflow_y_scroll()
-                  .track_scroll(this.scroll)
-                  .on_scroll_wheel((_e, cx) => this.spinsSoon(cx, NEXT))
-                  .children([
-                    ...down(this.scroll),
-                    ...this.top,
-                    ...(motionOf(t)?.spread(ALL, !this.folded(), () => rows) ?? rows),
-                  ]),
+                waiting.fade(
+                  v_flex()
+                    .id("inbox-list")
+                    .w_full()
+                    .min_h(0)
+                    .px(8)
+                    .pb(past || reads ? 0 : END_PX - 1)
+                    .overflow_y_scroll()
+                    .track_scroll(this.scroll)
+                    .on_scroll_wheel((_e, cx) => this.spinsSoon(cx, NEXT))
+                    .children([
+                      ...down(this.scroll),
+                      ...this.top,
+                      ...(motionOf(t)?.spread(ALL, !this.folded(), () => rows) ?? rows),
+                    ]),
+                ),
+              )
+              .when(Boolean(waiting.wait), (el) =>
+                el
+                  .when(!waiting.wait.over, (el) =>
+                    el
+                      .id("inbox-loading")
+                      .h(TWO_LINES)
+                      .mb(past || reads ? 0 : SECTION_END),
+                  )
+                  .children(
+                    waiting.bars("inbox-loading", () =>
+                      rowBars(t, { pad: 0, left: 16, gap: GAP, rows: 2, tall: LINE_PX + UNDER }),
+                    ),
+                  ),
               )
               .children(
                 scrollBar(t, "inbox-list", this.scroll, {
@@ -2582,8 +2635,8 @@ export class Inbox {
       .child(card.rows.draw(t, "answer-card-list", most, rows));
   }
 
-  folded() {
-    return listed(this.answers()) && localStorage.getItem(FOLDED) === "true";
+  folded(answers = this.answers()) {
+    return listed(answers) && localStorage.getItem(FOLDED) === "true";
   }
 
   // Folded, it opens again for what wasn't in it by then (stays-shut.js), though not under the pointer. While HQ is closed nothing says whether a

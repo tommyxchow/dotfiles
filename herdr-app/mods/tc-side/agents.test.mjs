@@ -1390,6 +1390,22 @@ test("the sort menu says how the agents are sorted, and a pick in it sorts them"
   assert.deepEqual([Boolean(sort()), groups()], [true, ["api"]]);
 });
 
+test("unread agents keep room above the sections until the machine answers", async () => {
+  const machine = { name: null, layout: "loading" };
+  const { draw, cx } = await agentsPart([], { machines: [machine] });
+  const timers = [];
+  cx.timer.after = (ms, fn) => timers.push({ ms, fn });
+  const first = find(draw(), "agents-loading");
+  assert.ok(style(first, "h") > 0);
+  for (const { ms, fn } of timers.splice(0)) if (ms === 400) fn(cx);
+  assert.ok(find(draw(), "agents-loading-bars"));
+  machine.layout = "ready";
+  assert.match(text(draw()), /No agents to show/);
+  assert.ok(find(draw(), "agents-loading-bars"), "keep the rows through the fade");
+  for (let i = 0; i < 3; i++) for (const { fn } of timers.splice(0)) fn(cx);
+  assert.equal(find(draw(), "agents-loading"), null);
+});
+
 test("an empty list under the pointer shows the first background worker Home counts", async () => {
   const { cx, side, draw } = await agentsPart([]);
   assert.match(text(draw()), /No agents to show/);
@@ -1685,6 +1701,118 @@ test("folded, the counts stand closer where the window is short, and the card st
   assert.deepEqual(tall(), [many, 24]);
   over(true);
   starts(at("row-agents-counts"));
+});
+
+test("the first wide sidebar frame leaves composing the agent rows for the next frame", async (t) => {
+  const { side, cx, draw } = await agentsPart([agent("t1", "working")], {
+    props: { part: "lists" },
+    sidebarWidth: 430,
+  });
+  const rows = t.mock.method(side, "agentList"),
+    timers = [];
+  cx.timer.after = (ms, fn) => timers.push([ms, fn]);
+  const first = draw();
+  assert.equal(rows.mock.callCount(), 0);
+  assert.ok(find(first, "agents-opening"));
+  let notified = false;
+  cx.notify = (view) => {
+    if (!view) notified = true;
+  };
+  for (const [, fn] of timers.splice(0)) fn(cx);
+  assert.ok(notified);
+  assert.ok(side.views.views.has("agent-t1"), "the next draw cannot afford every row inline");
+  assert.ok(find(draw(), "agent-t1"));
+});
+
+test("after an interrupted expansion the wide sidebar replaces the rail and wakes both lists again", async (t) => {
+  const { side, cx, draw } = await agentsPart([agent("t1", "working")], {
+    props: { part: "lists" },
+    sidebarWidth: 48,
+    spaces: [...space(["tab-t1"]), { id: "s2", name: "web", tabs: [] }],
+  });
+  assert.ok(find(draw(), "count-working"));
+  side.split.total = 1950;
+  host.state.sidebarWidth = 430;
+  const folds = t.mock.method(side.split, "folds");
+  const column = t.mock.method(side, "column", () => {
+    throw new Error("interrupted");
+  });
+  assert.throws(draw, /interrupted/);
+  column.mock.restore();
+  const timers = [],
+    notified = new Set();
+  cx.timer.after = (ms, fn) => timers.push([ms, fn]);
+  cx.notify = (view) => notified.add(view);
+  const next = draw();
+  assert.equal(find(next, "count-working"), null);
+  assert.ok(find(next, "inbox-opening"), "don't embed the rail's cached Inbox count in a wide column");
+  assert.ok(find(next, "spaces-opening"));
+  assert.ok(find(next, "agents-opening"));
+  for (const [, fn] of timers.splice(0)) fn(cx);
+  for (const view of side.over) assert.ok(notified.has(view));
+  assert.ok(find(draw(), "agent-t1"));
+  assert.equal(folds.mock.callCount(), 1, "don't swap the two saved heights twice");
+});
+
+test("the first expansion fits an Inbox heading and never invents a Spaces list for a single space", async () => {
+  const { side, draw, cx } = await agentsPart([agent("t1", "working")], {
+    props: { part: "lists" },
+    sidebarWidth: 48,
+    spaces: space(["tab-t1"]),
+  });
+  draw();
+  side.inside[1].render(cx);
+  side.split.total = 1600;
+  side.split.inbox = 32;
+  host.state.sidebarWidth = 480;
+  const expanded = draw();
+  const inbox = find(expanded, "inbox-opening");
+  assert.ok(inbox);
+  const { GAP } = await loadMod("tc-side/parts.js");
+  const { SECTION_ICONS } = await loadMod("tc-side/section-icons.js");
+  for (const name of ["inbox", "agents"]) {
+    const head = kids(find(expanded, `${name}-opening`))[0];
+    assert.equal(style(head, "gap"), GAP, "the words stay put when the rows arrive");
+    assert.deepEqual(icons(head), [SECTION_ICONS[name].split("/").at(-1)]);
+  }
+  assert.ok(!style(inbox, "h") || style(inbox, "h") > side.split.other.inbox, "the folded cell clips the heading");
+  assert.equal(find(expanded, "spaces-opening"), null);
+});
+
+test("an interruption on a loaded wide sidebar doesn't bring the opening bars back", async (t) => {
+  const { side, draw } = await agentsPart([agent("t1", "working")], {
+    props: { part: "lists" },
+    sidebarWidth: 480,
+  });
+  side.split.total = 1900;
+  assert.ok(find(draw(), "agent-t1"));
+  const column = t.mock.method(side, "column", () => {
+    throw new Error("interrupted");
+  });
+  assert.throws(draw, /interrupted/);
+  column.mock.restore();
+  const next = draw();
+  assert.equal(find(next, "agents-opening"), null);
+  assert.ok(find(next, "agent-t1"));
+});
+
+test("a cut in the middle of making rows leaves those rows ready for the retry", async (t) => {
+  const { side, cx, draw } = await agentsPart([agent("t1", "working")], {
+    props: { part: "lists" },
+    sidebarWidth: 430,
+  });
+  side.split.total = 1950;
+  const sections = t.mock.method(side.sections, "rows", () => {
+    throw new Error("interrupted");
+  });
+  assert.throws(draw, /interrupted/);
+  sections.mock.restore();
+  const timers = [];
+  cx.timer.after = (ms, fn) => timers.push([ms, fn]);
+  assert.ok(find(draw(), "agents-opening"));
+  for (const [ms, fn] of timers.splice(0)) if (!ms) fn(cx);
+  assert.ok(side.views.views.has("agent-t1"));
+  assert.ok(find(draw(), "agent-t1"));
 });
 
 test("the draw that folds has the counts as far apart as they stay, however long the Inbox was open", async (t) => {

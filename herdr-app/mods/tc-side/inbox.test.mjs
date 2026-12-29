@@ -55,6 +55,30 @@ test("without a new HQ file confirmed tool warnings last a day", async () => {
   assert.deepEqual(inbox.answers().missed, []);
 });
 
+test("an empty Inbox holds a question row until the board answers", async () => {
+  const { inbox, cx } = await open();
+  inbox.board = undefined;
+  const timers = [];
+  cx.timer.after = (ms, fn) => timers.push({ ms, fn });
+  const draw = () => inbox.render(theme(), false, 400, cx);
+  const placeholder = find(draw(), "inbox-loading"),
+    held = style(placeholder, "h");
+  const { SECTION_END } = await loadMod("tc-side/parts.js");
+  assert.equal(style(placeholder, "mb"), SECTION_END, "the divider keeps the same gap as under a real row");
+  assert.ok(held > 0);
+  const aboveSpaces = inbox.need();
+  assert.equal(inbox.tall(), held);
+  assert.equal(find(draw(), "inbox-loading-bars"), null);
+  timers.find(({ ms }) => ms === 400).fn(cx);
+  assert.ok(find(draw(), "inbox-loading-bars"));
+  inbox.board = null;
+  assert.ok(find(draw(), "inbox-loading-bars"), "keep the row through the fade");
+  assert.equal(inbox.need(), aboveSpaces);
+  for (let i = 0; i < 3; i++) for (const { fn } of timers.splice(0)) fn(cx);
+  assert.equal(find(draw(), "inbox-loading"), null);
+  assert.equal(inbox.need(), aboveSpaces - held);
+});
+
 test("the Inbox keeps one retry across failed reads and cancels it on recovery", async () => {
   const { inbox, cx } = await open(),
     pending = new Set();
@@ -127,6 +151,20 @@ test("a report waiting before its first turn wakes the folded Inbox without expo
   reports.pull = { at, to: "t9" };
   Object.assign(writer, { status: "working", turn: 1 });
   assert.equal(count(), null);
+});
+
+test("expanding with one blocked agent keeps its name in the heading without reserving a second row", async () => {
+  const one = { address: "t1", state: "live", program: claude, status: "blocked" };
+  const { inbox, cx } = await open({
+    terminals: [{ ...one, name: "report", turn: 1, created_ms: 1 }],
+    agents: [{ ...one, tab: "tab", space: "s1", focused: false, title: "Report" }],
+  });
+  inbox.render(theme(), true, 48, cx);
+  assert.equal(inbox.answers().only.address, one.address);
+  const held = inbox.openingHeight();
+  inbox.render(theme(), false, 480, cx);
+  assert.equal(inbox.laid.length, 0);
+  assert.equal(held, inbox.need());
 });
 
 test("the Inbox says how many of those it counts are under its end, and none once they're in sight", async () => {

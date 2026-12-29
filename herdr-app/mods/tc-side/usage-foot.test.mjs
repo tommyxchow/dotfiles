@@ -481,6 +481,36 @@ test("a window reads what another one has read, reads nothing while it can't be 
   assert.equal(ran.length, 3);
 });
 
+for (const width of [480, 48])
+  test(`the first CPU and RAM readings replace bars in the same slots at ${width}px`, async () => {
+    let answer;
+    const { at } = await foot({
+      width,
+      readTextFile: (path) =>
+        path.endsWith("herdr-machine.json")
+          ? new Promise((done) => {
+              answer = done;
+            })
+          : Promise.resolve(null),
+    });
+    const slots = () =>
+      ["cpu", "memory"].map((id) => {
+        const ring = at(`ring-${id}`);
+        const value = width === 48 ? kids(ring).at(-1) : kids(kids(ring).at(-1)).at(-1);
+        const size = width === 48 ? style(value, "h") : style(value, "w");
+        assert.ok(size > 0);
+        return [style(ring, "h"), style(ring, "w"), size];
+      });
+    const before = slots();
+    assert.match(text(at("usage")), width === 480 ? /^Claude62%CPURAM$/ : /^62%$/);
+    for (const id of ["cpu", "memory"]) assert.ok(at(`usage-${id}-bar`), id);
+    answer(JSON.stringify({ at: Date.now(), busy: 0, memory: 100 }));
+    await settle();
+    assert.deepEqual(slots(), before);
+    assert.match(text(at("usage")), width === 480 ? /CPU0%RAM100%/ : /0%100%/);
+    for (const id of ["cpu", "memory"]) assert.equal(at(`usage-${id}-bar`), null);
+  });
+
 test("without Node, or with nothing measured, the ring still stands, and the card says so", async () => {
   const { at, card } = await foot({ machine: null });
   assert.equal(labels(at("usage")), "Claude 62%, CPU not known, RAM not known");
@@ -1399,7 +1429,7 @@ test("every word at the sidebar's foot reads right on the ground of any season a
   const { readFileSync } = await import("node:fs"),
     { dress, contrast, isDark, mix, onGround, plainOf } = await import("../../shared/look.js"), // The one the panel has.
     { sceneOf } = await loadMod("tc-side/town-scene.js"),
-    { METERS, colorOf } = await loadMod("tc-side/usage-foot.js");
+    { METERS, Usage, colorOf } = await loadMod("tc-side/usage-foot.js");
   // A color's hue, and how much of it there is.
   const hueOf = (color) => {
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255),
@@ -1425,6 +1455,8 @@ test("every word at the sidebar's foot reads right on the ground of any season a
           at = `${name}, month ${month}, ${hour}:00`;
         for (const word of ["dim", "muted", "foreground", "nearly_full_words"])
           assert.ok(contrast(on[word], foot) >= 4.5, `${at}, ${word}: ${contrast(on[word], foot)}`);
+        const bar = Usage.prototype.number.call({ tried: false }, on, { id: "cpu", used: null }, 14);
+        assert.ok(contrast(style(kids(bar)[0], "bg"), foot) >= 3, `${at}, CPU placeholder`);
         for (const { id, color } of METERS)
           if (color) {
             const ring = colorOf(on, { color });

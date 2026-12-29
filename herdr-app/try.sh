@@ -414,7 +414,7 @@ open_window() {
   rm -f "$home/herdr-app.sock"
   set_size "$home" || return 1
   # What the last window opened and copied goes too, or a check could read it as this one's.
-  rm -f "$home/try-safe/ready" "$home/try-safe/opened.log" "$home/try-safe/copied.txt" "$home/try-safe/told.txt"
+  rm -f "$home/try-safe/ready" "$home/try-safe/opened.log" "$home/try-safe/copied.txt" "$home/try-safe/told.txt" "$home/try-safe/delayed"
   make_safe "$home" || { printf 'try.sh: the private window could not be kept from your browser and clipboard, so it was not opened\n' >&2; return 1; }
   if [ -z "${TRY_REAL_SPACES:-}" ]; then
     start_core "$dir" || return 1
@@ -424,6 +424,13 @@ open_window() {
     HC_SESSION="$(core_of "$dir")" || return 1
     export HC_SESSION
     printf 'export const core = "%s";\n' "$HC_SESSION" > "$home/mods/try-safe/core.js" || return 1
+    # Film an existing set of sessions from the first frame, before the window has read any of them.
+    if [ -n "${TRY_FIRST:-}" ]; then
+      node "$here/photos-demo.mjs" reviews after > "$home/mods/tc-side/reviews.mjs" || { end_core "$dir"; return 1; }
+      if [ -z "${TRY_LATE_SESSIONS:-}" ]; then
+        node "$here/stand-ins.mjs" start "$dir" "$dir/demo" after || { end_core "$dir"; return 1; }
+      fi
+    fi
     if [ -z "${TRY_GITHUB:-}" ]; then
       # A folder that isn't there, so gh is signed out and stops before it asks.
       unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST

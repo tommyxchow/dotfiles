@@ -75,6 +75,8 @@ export function lineOf(on) {
   const top = OVER + overhead(TALL, on);
   return { top, tall: top + TALL - FEET + GRASS + UNDER_LAND + LINES * NAME + UNDER };
 }
+const above = (short) => AGENT_Y + (short ? 0 : AIR);
+export const firstLand = (short) => above(short) + lineOf().tall + EDGE;
 
 // Where each one's work is: the step it's at, the last once that's live, and none while nothing is known of its work. Those stand
 // after the line, so they don't push it along.
@@ -501,7 +503,7 @@ export function hqCard(t, view, room, doing) {
     // While your pointer is on the page a row stays as tall as it was, whatever they say meanwhile.
     speaks = (agent) => view.crew.spoke?.has(agent.address) ?? hasWords(agent),
     line = laidIn(places, inside, row, hq ? HEAD + HEAD_GAP : 0, speaks),
-    over = AGENT_Y + (view.at.short ? 0 : AIR),
+    over = above(view.at.short),
     tall = over + line.tall + EDGE,
     past = Math.min(PAST, view.at.two ? view.at.gap / 2 : view.at.edge);
   for (const { agent, y } of line.places) {

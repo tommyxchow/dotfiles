@@ -758,6 +758,24 @@ test("a quick press on what came in the place of the one just pressed counts, un
   }
 });
 
+test("the first expansion leaves room above Agents for the requests already counted on the rail", async (t) => {
+  const asks = Array.from({ length: 7 }, (_, i) => ({ by: "hq", more: `Check order ${i}` }));
+  const { side, cx, inbox, later } = await requested(asks, { name: "lists", sidebarWidth: 48 });
+  side.split.total = 1800;
+  side.render(cx);
+  side.inside[0].render(cx);
+  assert.equal(inbox.answers().requests.length, asks.length);
+  side.split.inbox = inbox.need();
+  host.state.sidebarWidth = 480;
+  const first = find(side.render(cx), "inbox-opening");
+  assert.ok(style(first, "h") >= asks.length * 52, "each request takes two lines");
+  later();
+  t.mock.getter(side.inside[0].motion, "spent", () => 40);
+  assert.equal(find(side.render(cx), "inbox-opening"), null);
+  const shown = side.inside[0].render(cx);
+  for (const [i, ask] of asks.entries()) assert.ok(text(find(shown, `request-${i + 1}`)).includes(ask.more));
+});
+
 test("the folded sidebar's card stays for the Undo of the last thing you settled in it", async () => {
   const { side, cx, at, click, settle } = await requested([{ more: "Do it" }], { sidebarWidth: 48 });
   side.render(cx);
@@ -3546,7 +3564,7 @@ async function startedOver(t, how, asks = PICKED, { pressed, ...more } = {}) {
     remembers = () => globalThis.tcKept.facts.get("tc.side.picks") ?? host.state.shared["tc.side.picks"],
     kept = structuredClone(remembers()),
     worn = structuredClone(host.state.shared["tc.side.worn"]),
-    stored = ["inbox.picks", "inbox.last", "pipeline"].map((key) => [key, localStorage.getItem(key)]);
+    stored = ["inbox.picks", "inbox.last", "pipeline", "activity.rows"].map((key) => [key, localStorage.getItem(key)]);
   if (how === "engine") {
     delete globalThis.tcCarriesOn;
     globalThis.tcKept.facts.clear();

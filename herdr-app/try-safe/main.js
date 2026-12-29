@@ -1,10 +1,10 @@
 // Draws nothing. The layout of a private window holds it so the swap is made as the window opens, and the window closes by itself
 // once nobody has used it for a while (idle.mjs).
 import { View, div } from "gpui-kit";
-import { appHome, checking, window } from "herdr";
+import { appHome, checking, props, window } from "herdr";
 import { writeFile } from "fs/promises";
 import { core } from "./core.js";
-import { guard } from "./guard.js";
+import { guard, hold } from "./guard.js";
 import { helperOnPc, linux } from "./shared/where.js";
 
 const LOOK_MS = 30_000,
@@ -16,6 +16,8 @@ export default class TrySafe extends View {
     const kept = guard();
     if (core) kept.env = { HC_SESSION: core };
     kept.holds((ms) => new Promise((done) => cx.timer.after(ms, done)));
+    const delay = props()?.hold;
+    if (delay) hold(delay);
     // Takes both the recorder's wake-ups and win.mjs's `try-safe.hold=3`.
     cx.spawn(kept.listen);
     let seen = 0; // When somebody last had it in front, which nothing else says of one who only reads.

@@ -35,6 +35,16 @@ test("a step is read whole, and one with something missing or misspelled is refu
   assert.match(stepOf("ctrl-click 10,20", "linux").error, /doesn't see Ctrl/, "there it would be a plain click");
   assert.deepEqual(stepOf("hold 3"), { name: "hold", seconds: 3 });
   assert.deepEqual(stepOf("hold 0"), { name: "hold", seconds: 0 });
+  assert.deepEqual(stepOf("hold 3 log"), { name: "hold", seconds: 3, reader: "log" });
+  assert.ok(stepOf("hold 3 logs").error);
+  assert.deepEqual(stepOf("first a folder light folded machine"), {
+    name: "first",
+    folder: "a folder",
+    theme: "light",
+    folded: true,
+    reader: "machine",
+  });
+  assert.ok(stepOf("first captures dark open unknown").error);
   assert.deepEqual(stepOf("type Not yet, ask Sam"), { name: "type", words: "Not yet, ask Sam" });
   assert.deepEqual(stepOf("key enter"), { name: "key", key: "enter" });
   assert.deepEqual(stepOf("key ctrl-shift-z"), { name: "key", key: "ctrl-shift-z" });
@@ -131,9 +141,58 @@ test("what was saved since goes into the window, shared files before what draws 
   assert.equal(has("a/shared/one.js"), "1", "and then nothing goes in halfway");
 });
 
+test("a repeat launch ages only the demo summaries and hands the delay to the first panel", () => {
+  const home = tempFolder("win");
+  mkdirSync(join(home, "layouts"));
+  writeFileSync(join(home, "layouts/tc.json"), JSON.stringify({ children: [{ id: "sidebar" }] }));
+  const saved = { "tc.home.needs": { at: 123, open: 2 }, "tc.home.work": { at: 234 }, other: { at: 345 } };
+  writeFileSync(join(home, "shared.json"), JSON.stringify(saved));
+  const read = (file) => JSON.parse(readFileSync(join(home, file), "utf8"));
+  for (const yesterday of [false, true]) {
+    const first = {
+      theme: yesterday ? "dark" : "light",
+      folded: yesterday,
+      hold: yesterday ? "3:log" : "0",
+      yesterday,
+    };
+    const ran = spawnSync(process.execPath, [join(here, "try-home.mjs"), home], {
+      env: { ...process.env, TRY_FIRST: JSON.stringify(first) },
+      encoding: "utf8",
+    });
+    assert.equal(ran.status, 0, ran.stderr);
+    if (yesterday) assert.match(ran.stdout, /Aged demo summaries: tc.home.needs, tc.home.work/);
+    const { children } = read("layouts/tc.json");
+    assert.deepEqual(
+      children.map(({ id }) => id),
+      ["try-safe", "sidebar"],
+    );
+    assert.equal(children[0].content.props.hold, first.hold);
+    assert.equal(read("settings.json").appearance, first.theme);
+    const { nodes } = read("layouts/.state/tc.json");
+    assert.equal(nodes.sidebar.size.px, yesterday ? (process.platform === "darwin" ? 84 : 48) : 480);
+    assert.equal(nodes.pages.size.px > 1, yesterday, "only a folded sidebar has the page buttons in their own block");
+    assert.equal(nodes["sidebar-footer"].size.px > 100, yesterday, "the first frame has room for the stacked rings");
+    const state = read("shared.json");
+    if (!yesterday) assert.deepEqual(state, saved);
+    else {
+      assert.deepEqual(state.other, saved.other);
+      assert.equal(state["tc.home.needs"].open, 2);
+      for (const name of ["tc.home.work", "tc.home.needs"]) {
+        assert.ok(state[name].at > 234 && state[name].at <= Date.now() - 86_400_000);
+      }
+    }
+  }
+});
+
 test("a refused call takes no window and starts no program", () => {
   const state = tempFolder("win");
-  for (const steps of [[], ["clik 3,4"], ["do"], ["hold 3", "shot a.png after 1", "click 3,4"]]) {
+  for (const steps of [
+    [],
+    ["clik 3,4"],
+    ["do"],
+    ["first pictures dark open log"],
+    ["hold 3", "shot a.png after 1", "click 3,4"],
+  ]) {
     const { status, stderr } = spawnSync(process.execPath, [join(here, "win.mjs"), ...steps], {
       encoding: "utf8",
       env: { ...process.env, XDG_STATE_HOME: state, HERDR_APP: "no-such-program" },

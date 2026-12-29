@@ -535,7 +535,7 @@ export class Sections {
         count: wrong || needs || (COUNTED.has(id) ? rows.length : 0),
       };
     });
-    return this.hasActivity() || this.keptRows()
+    return this.hasActivity() || this.keptRows(0)
       ? [...cells, { id: "activity", name: ACTIVITY, icon: SECTION_ICONS.activity, tone: null, count: 0 }]
       : cells;
   }
@@ -543,12 +543,12 @@ export class Sections {
   hasActivity() {
     return this.log.entries.some(isNews) && !hides("activity");
   }
-  // Whether the log is still being read for the first time. Until then it has as many rows as the last start ended with, or nothing says there are any.
+  // Leave one row on the first start. A measured zero is a real empty list.
   isReading() {
     return !this.log.ready && !this.log.failed && !this.log.entries.length;
   }
-  keptRows() {
-    return this.isReading() && !hides("activity") ? Number(localStorage.getItem(ROWS_KEPT) ?? 0) : 0;
+  keptRows(first = 1) {
+    return this.isReading() && !hides("activity") ? Number(localStorage.getItem(ROWS_KEPT) ?? first) : 0;
   }
   // Unfolds the sidebar at one of them, open.
   opensAt(id) {
@@ -984,6 +984,16 @@ export class Sections {
           ),
       }),
     });
+  }
+
+  openingRows() {
+    const ids = [];
+    for (const { id, rows } of this.groups()) {
+      if (!isFolded(id)) for (const row of this.cut(id, rows).shown) ids.push(`work-${row.id}`);
+    }
+    if (this.hasActivity() && !isFolded("activity"))
+      for (const row of this.cut("activity", this.dayRows()).shown) ids.push(`activity-${row.key}`);
+    return ids;
   }
 
   rows(t, width) {

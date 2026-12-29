@@ -371,6 +371,11 @@ test("each page in the kitchen sink draws from its made-up facts", async () => {
           made.enter(world);
           try {
             const { view } = page.open(quiet());
+            if (page.says === "Still reading request history") {
+              // In Node the empty temp folder answers on the next turn. The photo's file system holds it.
+              view.render(quiet());
+              assert.ok(view.results.waiting, "start the query before the photo clock advances");
+            }
             await settle();
             world.rounds++;
             for (const tick of world.ticks) tick(cx);
