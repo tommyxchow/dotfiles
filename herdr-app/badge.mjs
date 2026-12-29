@@ -487,31 +487,59 @@ async function me(checkout) {
   );
 }
 
-// A run for a pull request isn't a push's. The last scheduled one of each workflow, like a nightly run, counts against the push it tested, and only when it
-// failed and the same workflow hasn't passed on a push since.
+// A scheduled failure belongs to the push it tested until the same workflow passes.
+// A run that never got a machine leaves the preceding result in place.
 async function pushes(checkout, who) {
-  const fields = "headSha,headBranch,status,conclusion,displayTitle,createdAt,updatedAt,url,workflowName";
+  const fields =
+    "headSha,headBranch,status,conclusion,displayTitle,createdAt,updatedAt,url,workflowName,workflowDatabaseId,databaseId";
   const list = async (event, limit) =>
     JSON.parse(
-      await ask(["run", "list", "--user", who, "--event", event, "--limit", String(limit), "--json", fields], checkout),
+      await ask(
+        [
+          "run",
+          "list",
+          ...(event === "workflow_dispatch" ? ["--branch", "main"] : ["--user", who]),
+          "--event",
+          event,
+          "--limit",
+          String(limit),
+          "--json",
+          fields,
+        ],
+        checkout,
+      ),
     );
   const [runs, nights] = await Promise.all([list("push", RUNS), list("schedule", 8).catch(() => [])]),
     titled = (night) => runs.find((one) => one.headSha === night.headSha)?.displayTitle ?? night.displayTitle;
+  const manual = nights.length ? await list("workflow_dispatch", RUNS).catch(() => []) : [];
+  const scheduled = [
+    ...nights,
+    ...manual.filter((one) => one.headBranch === "main" && nights.some((n) => n.workflowName === one.workflowName)),
+  ]
+    .filter((one) => one.status === "completed")
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((one) => ({ ...one, displayTitle: titled(one), nightly: true }));
+  const judged = await excused(checkout, [...runs, ...scheduled]);
   const since = (night) =>
-    runs.some(
+    judged.some(
       (one) =>
         one.workflowName === night.workflowName &&
         one.headBranch === night.headBranch &&
         one.conclusion === "success" &&
         one.createdAt > night.createdAt,
     );
-  const failed = nights
-    .filter((one, i) => nights.findIndex((other) => other.workflowName === one.workflowName) === i)
-    .filter((one) => one.conclusion === "failure" && !since(one))
-    .map((one) => ({ ...one, displayTitle: titled(one), nightly: true }));
+  const seen = new Set();
   return stillThere(
     checkout,
-    pushesFrom((await excused(checkout, [...runs, ...failed])).filter((one) => !(one.nightly && one.lost))),
+    pushesFrom(
+      judged.filter((one) => {
+        if (!one.nightly) return true;
+        const key = `${one.headBranch}:${one.workflowName}`;
+        if (one.lost || seen.has(key) || one.conclusion === "cancelled" || one.conclusion === "skipped") return false;
+        seen.add(key);
+        return FAILED_CHECKS.has(one.conclusion.toUpperCase()) && !since(one);
+      }),
+    ),
   );
 }
 
@@ -550,8 +578,20 @@ async function excused(checkout, runs) {
         { totalCount, nodes: jobs = [] } = suite?.checkRuns ?? {},
         off = (suite?.conclusion ?? one.conclusion).toLowerCase() === "cancelled",
         unmet = (job) => job.steps.totalCount === 0;
-      // A newer push can replace the whole Mac run before GitHub creates any jobs.
+      const replaced =
+        off &&
+        suite?.all?.totalCount === 0 &&
+        runs.some(
+          (next) =>
+            !next.nightly &&
+            next.headBranch === one.headBranch &&
+            one.workflowDatabaseId &&
+            next.workflowDatabaseId === one.workflowDatabaseId &&
+            next.createdAt <= one.updatedAt &&
+            (next.createdAt > one.createdAt || (next.createdAt === one.createdAt && next.databaseId > one.databaseId)),
+        );
       const lost =
+        replaced ||
         (off && one.workflowName === "mac" && suite?.all?.totalCount === 0) ||
         (totalCount === jobs.length &&
           jobs.some(unmet) &&
@@ -560,6 +600,10 @@ async function excused(checkout, runs) {
         one,
         {
           ...one,
+          ...(jobs.some(
+            (job) =>
+              FAILED_CHECKS.has(job.conclusion) || (one.nightly && job.conclusion === "CANCELLED" && !unmet(job)),
+          ) && { conclusion: "failure" }),
           where: systemsOf(jobs.filter((job) => (lost ? unmet(job) : job.conclusion !== "CANCELLED"))),
           ...(lost && { conclusion: "cancelled", lost }),
         },

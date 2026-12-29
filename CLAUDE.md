@@ -23,8 +23,9 @@ Opus before the push. The `Checked:` line says which it was.
 
 ## CI
 
-`.github/workflows/check.yml` runs every test on Windows on each push to
-`main`, in parts side by side, the suites that cover the
+`.github/workflows/check.yml` queues every push to `main` for Windows. The
+running suite finishes and only the newest push waits. It runs every test
+in parts side by side, the suites that cover the
 push in the first. Neither workflow runs the installer. CI runs only on `main`, so a push to any other
 branch here ends in `NO RESULT`.
 

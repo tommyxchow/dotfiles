@@ -463,6 +463,7 @@ function withGh(name, answers, waits = false) {
       fs.mkdirSync(path.join(lock, "new-owner"));
     }
     if (args.includes("schedule")) process.stdout.write(JSON.stringify(JSON.parse(answers.nights ?? "[]").slice(0, Number(args[args.indexOf("--limit") + 1]))));
+    else if(args.includes("workflow_dispatch")) process.stdout.write(answers.manual ?? "[]");
     else process.stdout.write(answers[args.slice(0, 2).join(" ")] ?? "");
     process.exit(0);
   }`,
@@ -832,6 +833,28 @@ test("a push whose only trouble is a job GitHub found no machine for isn't faile
     sayThat(states("quoted", [one], answer([{ ...lost, conclusion: "FAILURE" }])), ["failed Mac"]),
     sayThat(states("no-jobs", [one], answer([])), ["failed"], "a workflow that couldn't start has no job to excuse it"),
     sayThat(
+      states(
+        "layout-replaced",
+        [
+          run("b", "completed", "success", 1, { workflowDatabaseId: 9 }),
+          { ...one, workflowDatabaseId: 9, conclusion: "cancelled" },
+        ],
+        answer([]),
+      ),
+      ["passed", "unrun"],
+    ),
+    sayThat(
+      states(
+        "layout-failed",
+        [
+          run("b", "completed", "success", 1, { workflowDatabaseId: 9 }),
+          { ...one, workflowDatabaseId: 9, conclusion: "cancelled" },
+        ],
+        answer([plain("FAILURE")]),
+      ),
+      ["passed", "failed"],
+    ),
+    sayThat(
       both("replaced", [{ ...one, workflowName: "mac", conclusion: "cancelled" }], answer([])),
       [["unrun"], "CI –"],
       "a newer push replaced the waiting Mac run before it had jobs",
@@ -906,6 +929,39 @@ test("a nightly run that failed counts against the push it tested, and one that 
   ]);
 });
 
+test("a manual pass clears a scheduled failure, a capacity cancellation doesn't, and a stopped test fails", async () => {
+  const { mine } = repos("dispatch"),
+    sha = git(mine, "rev-parse", "HEAD");
+  const night = (conclusion, minute) =>
+    run(sha, "completed", conclusion, minute, {
+      workflowName: "mac",
+      url: `https://example.com/me/app/actions/runs/${minute}`,
+    });
+  const job = (conclusion, count) => ({ name: "test (macos)", conclusion, steps: { totalCount: count } });
+  const state = async (name, nights, manual, jobs = []) => {
+    const gh = withGh(name, {
+      "config get": "someone",
+      "run list": JSON.stringify([run(sha, "completed", "success", 0, { workflowName: "check" })]),
+      "pr list": "[]",
+      nights: JSON.stringify(nights),
+      manual: JSON.stringify(manual),
+      "api graphql": JSON.stringify({
+        data: { r0: { checkSuite: { conclusion: "CANCELLED", checkRuns: { totalCount: jobs.length, nodes: jobs } } } },
+      }),
+    });
+    return Object.values((await gh.look(mine)).repos)[0].pushes[0].state;
+  };
+  const failed = night("failure", 1),
+    cancelled = night("cancelled", 2),
+    lost = job("CANCELLED", 0);
+  await Promise.all([
+    sayThat(state("dispatch-green", [failed], [night("success", 3)]), "passed"),
+    sayThat(state("dispatch-lost", [cancelled, failed], [], [lost]), "failed"),
+    sayThat(state("dispatch-mixed", [cancelled], [], [lost, job("FAILURE", 2)]), "failed"),
+    sayThat(state("dispatch-timeout", [cancelled], [], [job("CANCELLED", 4)]), "failed"),
+    sayThat(state("dispatch-start", [night("startup_failure", 2)], []), "failed"),
+  ]);
+});
 test("each nightly workflow counts by its own last run, and a push of another one doesn't clear it", async () => {
   const { mine } = repos("two-nights"),
     sha = git(mine, "rev-parse", "HEAD"),

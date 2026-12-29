@@ -24,6 +24,21 @@ for bad in cancelled action_required; do
   expect 1 "RED: *check $bad*" "a run that ended $bad is red"
 done
 
+for workflow in "empty room" check "another suite"; do
+  fresh
+  look 1 "[{\"databaseId\": 1, \"workflowName\": \"$workflow\", \"status\":\"completed\", \"conclusion\":\"cancelled\"}]"
+  jobs 1 ''
+  echo '[{"databaseId":1,"workflowDatabaseId":9,"createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:01:01Z"},{"databaseId":2,"workflowDatabaseId":9,"createdAt":"2026-01-01T00:01:00Z","url":"https://github.com/o/r/runs/2"}]' >"$FAKE/group"
+  expect 3 "NO RESULT: *replaced by *runs/2*" "a newer $workflow run replaced the waiting one"
+  look 1 "[{\"databaseId\":1,\"workflowName\":\"$workflow\",\"status\":\"completed\",\"conclusion\":\"cancelled\"},{\"databaseId\":3,\"workflowName\":\"lint\",\"status\":\"completed\",\"conclusion\":\"success\"}]"
+  jobs 3 "$win"
+  expect 3 "NO RESULT: *replaced by *runs/2*" "passing lint cannot stand in for replaced tests"
+  noted ''
+  jobs 1 "${win/success/failure}"
+  expect 1 "RED: *$workflow cancelled*" "a failed job in $workflow still counts"
+  rm -f "$FAKE/group"
+done
+
 # A job GitHub found no machine for: cancelled with no step run, in a run that says failure, or that
 # called itself off first and says cancelled.
 lost='{"name": "test (macos)", "conclusion": "cancelled", "steps": []}'

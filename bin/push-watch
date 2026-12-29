@@ -469,7 +469,15 @@ started=$(cut -f5 <<<"$runs" | grep '^[0-9]' | sort -n | head -n 1)
 [ -z "$started" ] || ((since && since < started - 5)) || since=$((started - 5))
 [ -z "$stuck" ] || runs=
 
-red= green= notes= urls= lost=
+# Only a run with no jobs can have been displaced in the workflow's pending slot.
+replacement() {
+  [[ "$id" =~ ^[0-9]+$ ]] || return 1
+  limited 30 gh run list -R "$repo" --branch "$branch" --event push --limit 100 \
+    --json databaseId,workflowDatabaseId,createdAt,updatedAt,url --jq '(.[] | select(.databaseId == '"$id"')) as $old |
+      map(select(.workflowDatabaseId == $old.workflowDatabaseId and .databaseId > $old.databaseId and
+        .createdAt <= $old.updatedAt)) | min_by(.databaseId).url // empty'
+}
+red= green= notes= urls= lost= replaced=
 while IFS=$'\t' read -r id _ conclusion run_url _ workflow; do
   [ -n "$id" ] || continue
   urls="$urls $run_url"
@@ -477,7 +485,11 @@ while IFS=$'\t' read -r id _ conclusion run_url _ workflow; do
   # was, and a workflow can call that off itself. One cancelled later was stopped, by its time limit too, which
   # is no excuse unless the whole run was called off. badge.mjs, which the sidebar runs, goes by the same rule.
   if jobs=$(twice gh run view "$id" -R "$repo" --json jobs --jq '.jobs[] | [(if .conclusion == "cancelled" and .steps == [] then "never started" elif .conclusion == "" then "none" else .conclusion end), .name] | @tsv'); then
-    # A newer push can replace the whole Mac run before GitHub creates any jobs.
+    if [ "$conclusion" = cancelled ] && [ -z "$jobs" ] && newer=$(replacement) && [ -n "$newer" ]; then
+      if [ "$workflow" = mac ]; then lost="$lost, mac"; else replaced="$replaced $workflow replaced by $newer"; fi
+      notes="$notes, $workflow replaced by $newer"
+      continue
+    fi
     [ "$workflow:$conclusion:$jobs" != mac:cancelled: ] || jobs=$'never started\tmac'
   else
     echo "$workflow: $conclusion (its jobs couldn't be read)"
@@ -519,6 +531,7 @@ aside() { [ -z "$notes" ] || echo " (${notes#, })"; }
 # from CI, and the activity log hears nothing.
 [ -z "$lost" ] || [ -n "$green" ] ||
   stuck="GitHub never started ${lost#, } on $short ($branch), since it had no machine free, and no other job ran.$urls"
+[ -z "$replaced" ] || stuck="CI on $short ($branch):$replaced"
 
 # Now the other apps' checks, until all are in or one has failed. With no result
 # from CI one look is enough, since only a failed check changes that verdict.

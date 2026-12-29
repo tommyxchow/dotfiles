@@ -24,7 +24,7 @@ cmd="$tmp/push-watch"
 sed -e 's/^least=12 /least=${LEAST:-12} /' -e 's/^told=20 /told=${TOLD:-20} /' \
   -e 's/limited 30 gh run list/limited "${AFTER:-30}" gh run list/' -e 's/sleep "\$poll"/SECONDS=$((SECONDS + poll))/' "$real" >"$cmd"
 chmod +x "$cmd"
-[ "$(grep -cE '^(least|told)=\$\{|limited "\$\{AFTER|SECONDS=\$\(\(SECONDS \+ poll' "$cmd")" = 6 ] && ! grep -q '^[^#]*sleep' "$cmd" ||
+[ "$(grep -cE '^(least|told)=\$\{|limited "\$\{AFTER|SECONDS=\$\(\(SECONDS \+ poll' "$cmd")" = 7 ] && ! grep -q '^[^#]*sleep' "$cmd" ||
   { echo "FAIL  push-watch's limits or pauses have moved, so its waits can't be shortened" >&2; exit 1; }
 
 cat >"$tmp/bin/ssh" <<'STUB'
@@ -81,6 +81,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ "$repo" = github.com/o/r ] || { echo "gh: wrong repo $repo" >&2; exit 1; }
+case "$args" in *" --event push "*) [ -f "$FAKE/group" ] || exit 1; jq -r "$filter" "$FAKE/group" | tr -d '\r'; exit ;; esac
 case "$verb" in */jobs)
   id=${verb%/jobs} id=${id##*/}
   ! grep -q '^hang' "$FAKE/jobs-$id.json" || { echo $$ >>"$FAKE/hung"; exec sleep 300; }

@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+# Finish the running suite. GitHub replaces only the pending run in this group.
+concurrency: check-${{ github.ref }}
+
 jobs:
   code:
     name: format, lint and types
