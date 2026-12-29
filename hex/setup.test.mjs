@@ -114,6 +114,7 @@ test("a fresh Hex gets every setting and word, and a second run changes nothing"
   assert.equal(first.status, 0, first.stdout + first.stderr);
   assert.match(first.stdout, /changed {2}dictation_hotkey: (left-)?option -> right-option/);
   assert.match(first.stdout, /Launch at login is on/);
+  assert.match(first.stdout, /changed {2}labs\.keep_on_clipboard: false -> true/);
   assert.deepEqual(now().settings, wanted);
   assert.deepEqual(now().words, words);
   assert.equal(now().login, true);
