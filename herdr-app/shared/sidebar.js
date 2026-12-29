@@ -12,7 +12,8 @@ export const SIDEBAR = { id: "sidebar" };
 export const SIDEBAR_ROOM = "tc.sidebar.room";
 export { DEFAULT_SIDEBAR_WIDTH };
 // The least it takes to show the pages' names, all but Analytics', past where their row starts. With gaps their two boxes take some more
-// (page-buttons.js). page-buttons.test.mjs has both follow them.
+// (page-buttons.js). The tight row gives its words 6px a side, with counts in place of icons.
+// page-buttons.test.mjs has both follow them.
 export const namesRoom = () => (apart() ? 395 : 377);
 // Narrower than this it's a strip of icons.
 export const OPENS_AT = 160;

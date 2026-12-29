@@ -1,14 +1,13 @@
-// How a row of tabs shares its room, in the window's row and in Docs: a tab is as wide as what it says. With too little room the widest give
-// way first, all down to one width, and then the row goes sideways, resting on whole tabs at both ends.
+// The window's tabs and Docs: keep the open name whole first, then share the rest, widest giving way first.
 
 import { View } from "gpui-kit";
 import { settings } from "herdr";
 import { HELD, isStill } from "./motion.js";
+import { TabCross } from "./tab-cross.js";
+import { TabNames } from "./tab-name.js";
 
-// The most a tab takes, and how narrow one with more to say gets before the row goes sideways (2026-12-24). At the most all of the 597 names
-// my sessions had read whole, and two thirds of my 286 doc titles, which are whole sentences. At the least 2 of those titles look alike, and
-// 21 of the names. Among 137 names of one week's tasks none did.
-export const TAB_MOST = 240,
+// Enough for a sentence as a title. Below 130 too many names read alike, so the row goes sideways.
+export const TAB_MOST = 400,
   NARROW = 130;
 
 // Herdr rounds each box to whole pixels of the screen, and over twenty tabs what that takes or adds moved the row off its whole tabs. So a tab's
@@ -60,6 +59,8 @@ class Moving extends View {
 export class TabStrip {
   constructor(cx = null) {
     this.page = cx;
+    this.cross = new TabCross();
+    this.labels = new TabNames();
     this.view = null;
     this.free = false;
     this.build = null;
@@ -119,28 +120,34 @@ export class TabStrip {
         (this.over || !Number.isInteger(this.at)) &&
         (sum(had) <= all || (last.sideways && !isNew.includes(true) && Math.max(...had) <= some)),
       closed = holds && (last.closed || tabs.length < last.takes.size); // Kept for the pointer, after a tab closed under it.
+    for (const id of this.cross.seen.keys()) if (!this.names.has(id)) this.cross.seen.delete(id);
     const least = holds ? had : wants.map((one) => Math.min(one, narrow)),
       gone = closed && this.over ? this.goneBefore(tabs) : 0;
     if (gone) this.at = Math.max(0, this.at - gone);
     // Nor does the row slide back to fill its end as the last ones close.
     this.stays = closed && this.over ? Math.min(this.at, tabs.length - 1) : 0;
     const sideways = tabs.length > 1 && (this.stays > 0 || sum(least) > all),
-      upTo = (px) => wants.map((one) => Math.min(one, down(px)));
-    let takes = holds ? had : sideways ? wants : upTo(level(wants, all));
+      active = tabs.findIndex(({ id }) => id === open);
+    const share = (from, count, room) => {
+      const visible = wants.slice(from, from + count);
+      const here = active - from;
+      let first = 0;
+      if (here >= 0 && here < visible.length) {
+        visible[here] = 0;
+        first = Math.min(wants[active], down(room - sum(visible.map((one) => Math.min(one, narrow)))));
+      }
+      const limit = down(Math.min(room, level(visible, room - first)));
+      return wants.map((one, i) => (first && i === active ? first : Math.min(one, limit)));
+    };
+    let takes = holds ? had : sideways ? wants : share(0, tabs.length, all);
     // What comes into view is found with each at its least, and then those in view share all of it, or there'd be a hole after them. One alone
     // there is as wide as what it says.
     this.lay(sideways ? least : takes, sideways ? some : all);
-    if (open !== null)
-      this.keep(
-        open,
-        tabs.findIndex(({ id }) => id === open),
-        `${wants}|${this.seen}`,
-        cx,
-      );
+    if (open !== null) this.keep(open, active, `${wants}|${this.seen}`, cx);
     if (sideways && !holds) {
       const { whole } = this,
         at = Math.round(this.at);
-      takes = upTo(Math.min(some, level(wants.slice(at, at + whole), some)));
+      takes = share(at, whole, some);
       let left = some - sum(takes.slice(at, at + whole));
       for (let i = 0; whole > 1 && left >= step && i < (whole * TAB_MOST) / STEP; i++) {
         const one = at + (i % whole);
@@ -150,7 +157,7 @@ export class TabStrip {
       }
       this.starts = startsOf(takes);
     }
-    const is = `${[of, room, ...wants, this.at]}`,
+    const is = `${[of, room, ...wants, this.at, open]}`,
       same = `${[of, room, ...tabs.map(({ id }) => id)]}`;
     if (!holds) this.fresh = is;
     this.waits = this.over && is !== this.fresh;
@@ -178,7 +185,9 @@ export class TabStrip {
       ids = [...takes.keys()],
       had = new Map(takes);
     for (const [i, id] of ids.entries()) {
-      const next = i >= Math.floor(this.at) && !now.has(id) && ids.slice(i + 1).find((one) => now.has(one));
+      if (now.has(id)) continue;
+      const next = i >= Math.floor(this.at) && ids.slice(i + 1).find((one) => now.has(one));
+      this.cross.replaced(id, next);
       if (next && had.get(next) === takes.get(next)) had.set(next, takes.get(id));
     }
     return had;
@@ -196,6 +205,7 @@ export class TabStrip {
         return [id, { ...was, name: says.name, at, waits: true }];
       }),
     );
+    for (const id of this.labels.sizes.keys()) if (!this.names.has(id)) this.labels.sizes.delete(id);
     return [...this.names.values()];
   }
   // How wide the tab `id` is, and how much of the row the tabs take.
@@ -211,6 +221,7 @@ export class TabStrip {
   }
   // The row is gone, and Herdr doesn't say the pointer left what goes away under it.
   gone() {
+    if (this.last) this.cross = new TabCross();
     this.still?.cancel?.();
     this.over = this.inside = this.waits = false;
     this.last = null;
@@ -219,6 +230,19 @@ export class TabStrip {
   sized(el, wide) {
     return el.w(wide).transition("width", isStill() ? HELD : this.widens);
   }
+  // A menu or rename box takes the pointer without a leave event. Don't keep the old
+  // width, fade or permission to close when it goes away.
+  covered(motion, cx) {
+    motion.away();
+    this.cross = new TabCross();
+    this.hover(false, cx);
+    cx.notify();
+  }
+  // A move on the tab itself after Escape is enough, even without a fresh enter.
+  onTab(id, motion, cx) {
+    if (!this.inside) this.hover(true, cx);
+    if (!motion.has(id)) motion.hovering(id)(true, cx);
+  }
   // Said as the pointer comes to the row and leaves it, and as it moves.
   hover(inside, cx) {
     this.inside = inside;
@@ -226,6 +250,7 @@ export class TabStrip {
     else this.letGo(cx);
   }
   moved(cx) {
+    this.cross.moved(cx);
     this.movedAt = Date.now();
     if (!this.inside || this.over) return;
     this.over = true;
@@ -241,6 +266,7 @@ export class TabStrip {
     });
   }
   letGo(cx) {
+    this.cross.moved(cx);
     if (this.busy()) {
       this.still?.cancel?.();
       this.still = cx.timer.after(100, (cx) => (this.inside ? this.waitStill(cx, STILL) : this.letGo(cx)));

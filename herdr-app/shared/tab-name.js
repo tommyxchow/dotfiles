@@ -1,15 +1,17 @@
-// A tab's name in a row of tabs, the window's and the one in Docs. One too long for its room goes out in a short fade in place of dots,
-// which nine in a row are full of. The letters themselves get fainter, so it's right over any color, like the light behind Docs' row.
+// A tab's name in the window and in Docs. Only a × taking room from the name fades the letters before it.
 // Where another tab in the row would read the same, it skips from its start to the word where the two part, with dots between:
 // "Changes…four diff" beside "Changes…diff logic", and "check…review". A fade there would join the two into a word that isn't one.
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
+import { settings } from "herdr";
+import { TEXT } from "./look.js";
 import { textEm } from "./lines.js";
 
 // With its accents, and an emoji of several parts whole, like a flag.
 const LETTER = /\p{Regional_Indicator}{2}|.(?:\u200d.|[\p{M}\u{1f3fb}-\u{1f3ff}])*/gsu;
 const lettersOf = (name) => name.match(LETTER) ?? [];
+export const firstLetters = (name, many) => lettersOf(name).slice(0, many).join("");
 // What `textEm` is over by, as in lines.js, and less for a name of one word, whose dashes are wider than it takes them for.
 const drawn = (name) => (/\s/.test(name) ? 0.957 : 0.985);
 const OUT = [0.72, 0.46, 0.22],
@@ -44,6 +46,7 @@ function fitting(letters, room) {
   return letters.slice(0, at);
 }
 function fading(letters) {
+  while (letters.at(-1) === " ") letters.pop();
   const from = Math.max(0, letters.length - OUT.length);
   return { head: letters.slice(0, from).join(""), fades: letters.slice(from) };
 }
@@ -67,6 +70,54 @@ function cut(name, room, parts, least) {
 }
 // The least room a name is whole in.
 export const namePx = (name, size) => Math.floor(textEm(name) * size * drawn(name)) + 1;
+
+// Herdr only reports sizes after layout. Measure the uncut line in its own font, outside the
+// tab's clip, then scale the per-letter measurements used for cutting to match that line.
+export class TabNames {
+  sizes = new Map();
+
+  inFont(t) {
+    const font = t.typography?.sans;
+    if (this.font !== font) {
+      this.font = font;
+      this.sizes.clear();
+    }
+  }
+
+  size(id, name) {
+    const measured = this.sizes.get(id);
+    // The app font's letter widths can arrive a draw after the line was measured.
+    return measured?.name === name ? (measured.width + 0.01) / (textEm(name) * drawn(name)) : TEXT;
+  }
+
+  measure(slot, id, name, style) {
+    if (!name || this.sizes.get(id)?.name === name) return slot;
+    return slot.child(
+      div()
+        .absolute()
+        .size(0)
+        .overflow_hidden()
+        .child(
+          div()
+            .id(`measure-${id}`)
+            .absolute()
+            .left(0)
+            .top(0)
+            .whitespace_nowrap()
+            .text_size(TEXT)
+            .map(style)
+            .on_size_change(({ width }, cx) => {
+              if (!width) return;
+              const zoom = settings().zoom ?? 1;
+              const old = this.size(id, name);
+              this.sizes.set(id, { name, width: width / zoom });
+              if (namePx(name, old) !== namePx(name, this.size(id, name))) cx.notify();
+            })
+            .child(name),
+        ),
+    );
+  }
+}
 // Whether a name is cut there, for the tooltip that says it whole.
 export const isCut = (name, room, size) => cutAt(name, room, size).head !== name;
 
@@ -130,14 +181,16 @@ const part = (all, from, to, opacity) =>
         ),
     );
 
-// `el` with the name in it, in `room` px, beside the others in `names`. No letter moves when its × comes and takes room: `most` is its
-// room without the × and `least` with it, at rest and under the pointer alike. One that fits in `most` only fades there, and one that
-// skips its middle does it as in `least`.
+// Pick the same start in both states, even for names that skip a word. At rest, save room for the ellipsis itself.
 export function tabName(el, name, room, size, { names = [], least = room, most = room } = {}) {
   const parts = isCut(name, most, size) ? parting(name, names, least, size) : null,
     { all, head, fades } = cutAt(name, room, size, parts, least),
     box = el.overflow_hidden().whitespace_nowrap();
   if (!fades.length) return box.child(head);
+  if (room >= most) {
+    const left = wholePx(room) / (size * drawn(name)) - textEm(DOTS);
+    return box.child(left < 0 ? "" : fitting(lettersOf(all), left).join("").trimEnd() + DOTS);
+  }
   const ends = fades.map((_, i) => head + fades.slice(0, i + 1).join(""));
   return box.child(
     div()

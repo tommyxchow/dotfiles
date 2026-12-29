@@ -154,6 +154,7 @@ export function tabFace(tab, panes, live) {
     task: names.isTurned ? names.quiet : names.lead,
     isTask: Boolean(program?.agent && !title && !given),
     given: Boolean(given),
+    agent: Boolean(program?.agent),
     state,
     asks,
     others,
@@ -195,14 +196,14 @@ export function tabFace(tab, panes, live) {
 const COUNT = typeSize.small,
   BESIDE = 5;
 const both = ({ asks, state }) => state === "blocked" && asks > 1;
-export const tabMark = (t, face, still = false) => {
+export const tabMark = (t, face, still = false, ring = false) => {
   const { asks, state } = face,
     many = (color) => div().text_color(color).child(figures(asks, COUNT));
   return both(face)
     ? h_flex().gap(BESIDE).items_center().child(rowMark(t, state)).child(many(t.foreground))
     : asks && state !== "blocked"
       ? many(t.needs_words)
-      : rowMark(t, state, still);
+      : (rowMark(t, state, still) ?? (ring ? div().size(8).rounded(4).border_1().border_color(t.dim) : null));
 };
 // The room it takes, in a slot that otherwise is as wide for every tab.
 export const markPx = (face) => (both(face) ? ICON - 4 + BESIDE + figuresPx(face.asks, COUNT) : ICON);

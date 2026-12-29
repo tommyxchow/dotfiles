@@ -84,7 +84,8 @@ test("the × over a terminal asks first while its session works, and closes it o
   }
 });
 
-test("over a page it's the page's own row, and a press gives the page the keyboard, but for Find, whose box takes it", async () => {
+test("over a page it's the page's own row, and a press gives the page the keyboard, but for Find, whose box takes it", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 10000 });
   const doc = { key: "~/docs/plan.md", title: "The plan", name: "The plan", on: true, asks: false },
     bar = {
       page: "docs",
@@ -124,6 +125,10 @@ test("over a page it's the page's own row, and a press gives the page the keyboa
   pane.bar.look.open = true;
   row = pane.render(at);
   assert.deepEqual(await press("find-open"), [["tc-docs.to=p press=find", undefined]]);
+  pane.bar.motion.hovering(`tab-${doc.key}`)(true, at);
+  row = pane.render(at);
+  t.mock.timers.tick(200);
+  find(row, `close-${doc.key}`).handlers["on_mouse_down left"]({ click_count: 1 }, at);
   assert.deepEqual((await press(`close-${doc.key}`)).at(-1), [`tc-docs.to=p press=close=${doc.key}`, undefined]);
   host.state.shared = {};
   assert.match(text(pane.render(at)), /^Docs$/, "until the page says more, its name");

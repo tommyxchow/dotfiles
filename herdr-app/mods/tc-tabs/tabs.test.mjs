@@ -100,20 +100,35 @@ test("after an update the row has its width from its first draw, so a notice isn
   assert.equal(next.rowWidth, 640);
 });
 
-test("a closed tab's name has the whole tab until its × is there, and the open one keeps its × in sight", async () => {
+test("open and closed names have the whole tab until the × comes", async () => {
   const long = "Verify customer emails before the first checkout of the day",
     other = "Tell the customer how long an order has been waiting to ship",
     r = await open({ names: [long, other, "three"], active: long }),
     said = (id) => nameSeen(r.tab(id)).length,
     ending = (id) => style(find(r.draw(), `ending-${id}`), "opacity"),
     [one, two] = [long, other];
-  assert.ok(said(two) > said(one));
-  assert.deepEqual([ending(one), ending(two)], [1, 0]);
+  assert.deepEqual([ending(one), ending(two)], [0, 0]);
+  assert.match(nameSeen(r.tab(one)), /…$/);
   const before = said(two);
   r.row.motion.hovering(`tab-${two}`)(true, r.cx);
   assert.deepEqual([said(two) < before, ending(two)], [true, 1]);
   r.row.motion.hovering(`tab-${two}`)(false, r.cx);
   assert.deepEqual([said(two), ending(two)], [before, 0]);
+});
+
+test("a short name stays whole, and only a resting agent wears a hollow ring", async () => {
+  const names = ["HQ", "WWWWWWWWWW", "iii", "Orders ready for collection"];
+  const r = await open({ names, active: "HQ" });
+  host.state.panes[1].program = { icon: "shell.svg", shell: true };
+  for (const id of names) {
+    const tab = r.tab(id);
+    assert.equal(Boolean(find(tab, `mark-${id}`)), id === "HQ" || id === "iii", id);
+    if (id === names[1]) assert.equal(style(tab, "pl"), style(tab, "pr"));
+    r.row.motion.hovering(`tab-${id}`)(true, r.cx);
+    assert.equal(style(r.tab(id), "w"), style(tab, "w"));
+    if (id !== names[3]) assert.equal(nameSeen(r.tab(id)), id);
+    r.row.motion.hovering(`tab-${id}`)(false, r.cx);
+  }
 });
 
 test("a name that's whole at rest only fades under the pointer, also beside one that starts the same", async () => {
@@ -212,6 +227,30 @@ test("two quick presses on one tab rename it, and the second of two on a × does
   down("two", 2);
   down("three", 2);
   assert.equal(asked().length, 1);
+});
+
+test("opening the rename box or the tab menu lets go of the × even with no pointer-leave event", async () => {
+  for (const menu of [false, true]) {
+    const r = await open();
+    r.bar().on_hover(true, r.cx);
+    r.row.motion.hovering("tab-one")(true, r.cx);
+    const tab = r.tab("one");
+    assert.equal(style(find(tab, "ending-one"), "opacity"), 1);
+    if (menu) tab.handlers["on_mouse_down right"](r.at(50), r.cx);
+    else {
+      r.press("one", 50);
+      r.drop();
+      r.settle();
+      tab.handlers["on_mouse_down left"](r.at(50, 28, { click_count: 2 }), r.cx);
+    }
+    assert.equal(style(find(r.tab("one"), "ending-one"), "opacity"), 0);
+    assert.equal(r.row.strip.over, false);
+    // A move on the same tab after Escape, without another enter from Herdr.
+    r.tab("one").handlers.on_mouse_move?.(r.at(52), r.cx);
+    r.move(52);
+    assert.equal(style(find(r.tab("one"), "ending-one"), "opacity"), 1);
+    assert.equal(r.row.strip.over, true);
+  }
 });
 
 test("a click opens a tab when it's let go on it, and a drag opens none", async () => {
@@ -336,7 +375,7 @@ test("with one space, whose list isn't in the sidebar, the open tab still says w
 });
 // Closing one after another with the pointer where the × was needs the next one to come under it.
 test("a tab is as wide as its name, its mark and its ×, and none changes while the pointer is on the row", async () => {
-  const long = "a name that is far too long for any tab in the row",
+  const long = "a name that is far too long for any tab in the row even on the widest window",
     names = [
       "FAQ",
       long,
@@ -363,7 +402,7 @@ test("a tab is as wide as its name, its mark and its ×, and none changes while 
   host.state.spaces = spacesOf(names, "Delivery dates");
   assert.deepEqual(widths(), own, "another is open");
   left(7);
-  r.row.rowWidth = 1420;
+  r.row.rowWidth = 1480;
   const tight = widths();
   assert.deepEqual([tight[0], tight[2], tight[1] < TAB_MOST], [own[0], own[2], true], "the widest gives way first");
   assert.equal(r.row.strip.fits, true);
@@ -437,7 +476,7 @@ test("the open tab keeps its × and its place in the tab as its name gets longer
 
 test("the open tab is as big with gaps and without, with an outline only without, where the line under the row runs on beneath it", async () => {
   const tall = (r, id) => style(r.tab(id), "h"),
-    edges = (r) => findAll(r.tab("one"), (n) => style(n, "border_1")).length,
+    edges = (r) => findAll(r.tab("one"), (n) => style(n, "border_1") && style(n, "inset_0")).length,
     wide = (r) => style(r.tab("one"), "w");
   const r = await open(),
     was = wide(r); // Its picture stands right over the one in a pane's heading, which is a pixel nearer with gaps.
@@ -548,7 +587,8 @@ test("the middle button closes the tab it was pressed and let go on", async () =
   assert.deepEqual(r.ran("tab.close"), [{ id: "two" }]);
 });
 
-test("the ×, the middle button and the list of hidden tabs ask before they end an agent at work", async () => {
+test("the ×, the middle button and the list of hidden tabs ask before they end an agent at work", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 10000 });
   const r = await open(),
     working = (id) => {
       host.state.panes = [
@@ -562,7 +602,11 @@ test("the ×, the middle button and the list of hidden tabs ask before they end 
   r.tab("two").handlers["on_mouse_up middle"](r.at(150), r.cx);
   working("one");
   r.settle();
-  find(r.draw(), "close-one").handlers.on_click({}, r.cx);
+  r.row.motion.hovering("tab-one")(true, r.cx);
+  const close = find(r.draw(), "close-one").handlers;
+  t.mock.timers.tick(200);
+  close["on_mouse_down left"](r.at(150), r.cx);
+  close.on_click({}, r.cx);
   assert.deepEqual(
     [asked(), r.ran("tab.close")],
     [
@@ -575,7 +619,8 @@ test("the ×, the middle button and the list of hidden tabs ask before they end 
   );
 });
 
-test("two quick presses on a mark open its tab and don't close it, even when the first took the mark away", async () => {
+test("two quick presses on a mark open its tab and don't close it, even when the first took the mark away", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 10000 });
   for (const after of ["blocked", null]) {
     const r = await open(),
       shut = (id, click_count) => {
@@ -584,7 +629,9 @@ test("two quick presses on a mark open its tab and don't close it, even when the
         el.on_click({}, r.cx);
       };
     host.state.panes[1].status = after ?? "done";
+    r.row.motion.hovering("tab-two")(true, r.cx);
     r.press("two", 150);
+    t.mock.timers.tick(200);
     host.state.spaces = spacesOf(NAMES, "two");
     host.state.panes[1].status = after;
     shut("two", 2);
@@ -600,12 +647,24 @@ test("two quick presses on a mark open its tab and don't close it, even when the
   }
 });
 
-test("quick presses on the × close one tab of pages after another", async () => {
-  const r = await open();
+test("a press before 200ms goes to the tab, then each replacement shows its own × under a still pointer", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 10000 });
+  const r = await open({ names: [...NAMES, "last"] });
   for (const pane of host.state.panes) Object.assign(pane, { terminal: undefined, program: undefined, mod: "tc-docs" });
+  r.bar().on_hover(true, r.cx);
+  r.row.motion.hovering("tab-one")(true, r.cx);
   NAMES.forEach((id, i) => {
-    host.state.spaces = spacesOf(NAMES, id);
+    host.state.spaces = spacesOf([...NAMES.slice(i), "last"], id);
     const el = find(r.tab(id), `close-${id}`).handlers;
+    assert.equal(style(find(r.tab(id), `ending-${id}`), "opacity"), 1);
+    t.mock.timers.tick(199);
+    if (!i) {
+      let stopped = false;
+      el["on_mouse_down left"](r.at(150), { ...r.cx, stop_propagation: () => (stopped = true) });
+      t.mock.timers.tick(1);
+      el.on_click({}, r.cx);
+      assert.deepEqual([stopped, r.ran("tab.close")], [false, []]);
+    } else t.mock.timers.tick(1);
     el["on_mouse_down left"](r.at(150, 28, { click_count: i + 1 }), r.cx);
     el.on_click({}, r.cx);
   });
@@ -613,6 +672,95 @@ test("quick presses on the × close one tab of pages after another", async () =>
     r.ran("tab.close"),
     NAMES.map((id) => ({ id })),
   );
+});
+
+test("the tab follows the name's measured width when the app font draws wider", async () => {
+  const r = await open();
+  const before = style(r.tab("one"), "w");
+  const probe = find(r.draw(), "measure-one");
+  assert.ok(probe);
+  probe.handlers.on_size_change({ width: 92 }, r.cx);
+  assert.ok(style(r.tab("one"), "w") >= before + 60);
+  assert.equal(nameSeen(r.tab("one")), "one");
+  assert.equal(Boolean(find(r.draw(), "measure-one")), false, "don't lay out a second copy on every draw");
+  host.state.theme = new Proxy(theme(), {
+    get: (base, key) => (key === "typography" ? { sans: "Wide Sans" } : base[key]),
+  });
+  assert.ok(find(r.draw(), "measure-one"), "a new app font gets a new measurement");
+});
+
+test("a wider font gives both the session name and the quiet name more room", async () => {
+  const r = await open({ shared: { "tc.side.worn": { "k-one": "wolf" } } }),
+    width = () => style(r.tab("one"), "w");
+  const before = width();
+  assert.match(text(r.tab("one")), /Wolf/);
+  find(r.draw(), "measure-one").handlers.on_size_change({ width: 46 }, r.cx);
+  assert.ok(width() > before + 40, "both names are about twice as wide");
+  assert.match(text(r.tab("one")), /Wolf/);
+});
+
+test("a closed tab taking a tiny tab's place keeps its picture and skips the ×", async () => {
+  const long = "WW shipment history",
+    names = ["one", "i", long],
+    r = await open({ names });
+  host.state.panes[1].program = { icon: "shell.svg", shell: true };
+  const before = style(r.tab("i"), "w");
+  r.bar().on_hover(true, r.cx);
+  r.row.motion.hovering("tab-i")(true, r.cx);
+  assert.equal(style(find(r.tab("i"), "ending-i"), "opacity"), 1);
+  host.state.spaces = spacesOf(["one", long], "one");
+  const next = r.tab(long);
+  assert.equal(style(next, "w"), before);
+  assert.equal(find(next, `close-${long}`), null);
+  assert.equal(findAll(next, (n) => n.arg === claude.icon).length, 1);
+});
+
+test("even on an open tab the × can't reach over the picture", async () => {
+  const r = await open();
+  r.row.motion.hovering("tab-one")(true, r.cx);
+  const room = r.row.roomFor(
+    { id: "one" },
+    { icon: "shell.svg", name: "A long tab title" },
+    { open: true, squeeze: true, wide: 36 },
+  );
+  assert.equal(room.canClose, false);
+});
+
+test("leaving a tab resets the 200ms even when the pointer returns to the very same ×", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 10000 });
+  const r = await open();
+  const hover = (over) => {
+    r.row.motion.hovering("tab-two")(over, r.cx);
+    return find(r.tab("two"), "close-two").handlers;
+  };
+  hover(true);
+  t.mock.timers.tick(1000);
+  hover(false);
+  const cross = hover(true);
+  cross["on_mouse_down left"](r.at(150), r.cx);
+  cross.on_click({}, r.cx);
+  assert.equal(r.row.closer.on("two"), false);
+});
+
+test("a session waiting for a second press still gives its name back when the pointer leaves", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 10000 });
+  const name = "Check stock before checkout",
+    r = await open({ names: [name, "two"], active: name });
+  const hover = r.row.motion.hovering(`tab-${name}`);
+  hover(true, r.cx);
+  const press = find(r.tab(name), `close-${name}`).handlers;
+  t.mock.timers.tick(200);
+  press["on_mouse_down left"](r.at(150), r.cx);
+  press.on_click({}, r.cx);
+  assert.equal(r.row.closer.on(name), true);
+  hover(false, r.cx);
+  assert.equal(nameSeen(r.tab(name)), name);
+  t.mock.timers.tick(500);
+  hover(true, r.cx);
+  const again = find(r.tab(name), `close-${name}`).handlers;
+  again["on_mouse_down left"](r.at(150), r.cx);
+  again.on_click({}, r.cx);
+  assert.deepEqual(r.ran("tab.close"), []);
 });
 
 test("the × of a tab with a session closes it on the second press, and nothing in the row moves for the first", async (t) => {
@@ -633,7 +781,9 @@ test("the × of a tab with a session closes it on the second press, and nothing 
         .map(text)
         .join();
   for (const pane of host.state.panes) pane.status = "done";
+  r.row.motion.hovering("tab-one")(true, r.cx);
   const plain = color();
+  now += 200;
   assert.equal(tip(), "");
   const [at, said] = [slots(), names()];
   assert.equal(label(), "Close tab");

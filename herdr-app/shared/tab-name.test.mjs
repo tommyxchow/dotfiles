@@ -1,7 +1,8 @@
 import { test } from "node:test";
+import { registerHooks } from "node:module";
 import assert from "node:assert/strict";
 import { div } from "../test/fake-modules/gpui-kit.mjs";
-import { loadMod } from "../test/fake-host.mjs";
+import { find, host, loadMod } from "../test/fake-host.mjs";
 import { linesOf, nameSeen } from "../test/name-seen.mjs";
 
 const { textPx } = await loadMod("../shared/lines.js"),
@@ -9,14 +10,46 @@ const { textPx } = await loadMod("../shared/lines.js"),
 
 const whole = ({ head, fades }) => head + fades.join("");
 
-test("a name that fits is drawn as it is, and a longer one goes out over its last letters with no dots", () => {
+test("a measured tab keeps its width when the app font's letter widths arrive a draw later", async (t) => {
+  host.reset({ settings: { zoom: 1 } });
+  const table =
+    "data:text/javascript," +
+    encodeURIComponent(`
+    let em = 0.6;
+    export const change = width => em = width;
+    export const textEm = word => word.length * em;
+  `);
+  const hook = registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier === "./lines.js" && context.parentURL?.endsWith("tab-name.js?late"))
+        return { url: table, shortCircuit: true };
+      return next(specifier, context);
+    },
+  });
+  t.after(() => hook.deregister());
+  const { change } = await import(table),
+    { TabNames, namePx } = await import("./tab-name.js?late"),
+    labels = new TabNames(),
+    name = "Checkout",
+    probe = labels.measure(div(), "tab", name, (el) => el);
+  find(probe, "measure-tab").handlers.on_size_change({ width: 74 }, { notify() {} });
+  for (const em of [0.6, 0.48, 0.72]) {
+    change(em);
+    assert.equal(namePx(name, labels.size("tab", name)), 75);
+  }
+});
+
+test("a long name ends in dots at rest and fades only beside the ×", () => {
   const short = "Getting around Herdr";
   assert.deepEqual(cutAt(short, 220, 13), { all: short, head: short, fades: [] });
   const title = "Changes panel: the four diff bugs a user would hit",
     parts = cutAt(title, 120, 13);
   assert.ok(title.startsWith(whole(parts)));
   assert.equal(parts.fades.length, 3);
-  const el = tabName(div(), title, 120, 13),
+  const rest = tabName(div(), title, 138, 13, { least: 120 });
+  assert.match(nameSeen(rest), /^Changes.*…$/);
+  assert.deepEqual(linesOf(rest), [{ line: nameSeen(rest), opacity: 1 }]);
+  const el = tabName(div(), title, 120, 13, { most: 138 }),
     strong = linesOf(el).map(({ opacity }) => opacity);
   assert.equal(strong[0], 1);
   assert.ok(
@@ -31,7 +64,7 @@ test("beside one that starts the same, a name says where they part, and beside o
     [one, two] = ["checkout-redirect-loop-review", "checkout-redirect-loop-deploy"];
   assert.match(said(one, [one, two]), /^chec.*….*review$/);
   assert.match(said(two, [one, two]), /^chec.*….*deploy$/);
-  for (const names of [[one], [one, "nav-flicker"], undefined]) assert.ok(!said(one, names).includes("…"));
+  for (const names of [[one], [one, "nav-flicker"], undefined]) assert.match(said(one, names), /^checkout-[^…]*…$/);
   const [four, logic] = [
     "Changes panel: the four diff bugs a user would hit",
     "Changes panel: the diff logic's unstated rules",
@@ -95,13 +128,16 @@ test("no letter moves as the × comes: each is drawn in the same line, at rest a
   ])
     for (let most = 40; most < 240; most += 3) {
       const [rest, over] = both(name, [name, ...others], most),
-        lines = [rest, over].flatMap((el) => linesOf(el).map(({ line }) => line));
+        lines = [rest, over].flatMap((el) => linesOf(el).map(({ line }) => line.replace(/…$/, "")));
       const whole = lines.reduce((one, line) => (line.length > one.length ? line : one));
       assert.ok(
         lines.every((line) => whole.startsWith(line)),
         `${name} in ${most}: ${lines.join(" | ")}`,
       );
-      assert.ok(nameSeen(rest).startsWith(nameSeen(over)), "and the pointer only takes from its end");
+      assert.ok(
+        nameSeen(rest).startsWith(nameSeen(over)),
+        `${name} at ${most}: ${nameSeen(rest)} to ${nameSeen(over)}`,
+      );
     }
 });
 

@@ -89,6 +89,7 @@ const NOT_ALONE = {
   "zs, dressed": "on the figures of Home's page and the hills",
   "programMark, smallAnimal, centered, faced, metal": "in the buttons and the icons",
   tabName: "in the row over a page",
+  TabNames: "measures the same name offscreen in the window and Docs rows",
   sendIcon: "in the arrow that sends what's in a field",
   boxEdge: "over a picture on Today's front page, and as one grows",
   cornersOver: "in a picture's round corners, and on Today's front page",

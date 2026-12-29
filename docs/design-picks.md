@@ -270,6 +270,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Lost:** b, search as a field on its own row, like Attio and Vercel: 38 pixels less for the lists, for what a shortcut opens. c, the pages as a list, like Linear, ChatGPT, Cursor and Devin: 122 pixels less. d, the bold one, where the lists' own headings open the pages: they move as the lists grow.
 - **Why:** a gap inside a filled button reads as its padding, and the same gap between bare icons reads as a hole.
 - **Later that day:** the padding is what's equal, not the widths. "Activity has two little horizontal padding, docs, the number to the right of it, has too much padding" was the answer to equal widths with room kept for two digits. The eye measures from the edge to the word, so a short name in a box as wide as a long one's looks loose.
+- **12/28:** Keep 7px either side. Where a trailing count would squeeze the names, including beside the Mac's window buttons, use 6px and put the count in the icon's place. Past 99, keep the icon and dot there. With less room the row goes back to icons.
 - **Source:** 12/22, `top-row` and `top-row-pad`. The fills went later that day, below.
 
 ### Only the page you're on is filled
@@ -282,6 +283,12 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Lost:** A, four filled buttons. B, one track with a lit segment: a box in a box. D, an underline: it competes with the Inbox's own edge 8 pixels under it. E, icons over small names. F, the bold one, a glow from the window's top edge like the Inbox's: the brightest thing up there.
 - **Why:** a fill says "you're here" only while nothing else has one, and the calmer the row, the louder the red Inbox under it.
 - **Source:** 12/22, `top-row-pad`.
+
+### The × borrows the end of a tab (12/28)
+
+- **Won:** The name gets the whole tab at rest, up to 400px. A doc alone has the row for its title. “I shouldn't be able to see that fade.” A cut name ends in dots. Pointing at the tab trades its status mark for the ×, or fades the last three letters of a long name beside it. Short names stay whole. Unsent comments keep their mark beside the × so you can still see how many before closing.
+- **Lost:** Keeping space for the × on every tab, a fade at rest, and a 240px limit. Putting the × over the picture closed tabs by accident. Putting it over a short name hid the name.
+- **Why:** The picture and name stay where they were. The mark goes away for a moment. Pressing in the first 200ms after the × appears still opens the tab. A session keeps its usual second press or question before closing.
 
 ### A doc's questions are under its tab
 

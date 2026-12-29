@@ -5170,7 +5170,8 @@ const tabEnds = (el, key) =>
     .filter(([id]) => find(el, id))
     .map(([, name]) => name);
 
-test("a pin lets go of its tab where it was pressed, on the open tab and on another, and never turns into a ×", async () => {
+test("a pin lets go of its tab where it was pressed, on the open tab and on another, and never turns into a ×", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 10000 });
   const { PageBar } = await loadMod("../shared/page-bar.js");
   host.reset({});
   const cx = context(),
@@ -5257,6 +5258,9 @@ test("a pin lets go of its tab where it was pressed, on the open tab and on anot
 
   // The second press of two on the × of a tab that went lands on the next one, and does nothing there if that's pinned.
   pressed.length = 0;
+  row.motion.hovering("tab-four")(true, cx);
+  draw();
+  t.mock.timers.tick(200);
   press("close-four", "four");
   press("pintab-three", "three", 2);
   press("pintab-three", "three", 3);
@@ -5344,14 +5348,55 @@ const bar = async (docs, room = 1500) => {
 };
 
 test("a doc's tab is as wide as its name and what's at its end, so a short one's pin is right after its word", async () => {
-  const long = "Verify customer emails before the first checkout of the day",
+  const long = "Verify customer emails before the first checkout of the day and after returns",
     r = await bar([{ key: "Today", kept: true, on: true }, { key: "FAQ" }, { key: "Checkout totals" }, { key: long }]),
     [today, faq, totals, most] = (r.draw(), r.wide());
   assert.ok(today < 90, `${today}`);
   assert.ok(faq < totals && totals < most, `${faq}, ${totals}`);
-  assert.equal(most, 240);
+  assert.equal(most, 400);
   assert.equal(style(r.tab("Today"), "justify_between"), undefined, "its pin isn't pushed to the far end");
   assert.equal(nameSeen(find(r.draw(), "tab-name-Today")), "Today");
+});
+
+test("one doc has the whole row for its title, even past the limit for tabs", async () => {
+  const title = "How the refund flow should treat orders that ship in two boxes and come back in one",
+    single = await bar([{ key: title, on: true }], 1500);
+  assert.equal(nameSeen(find(single.tab(title), `tab-name-${title}`)), title);
+  assert.ok(style(single.tab(title), "w") > 400);
+  single.row.room = 320;
+  assert.match(nameSeen(find(single.tab(title), `tab-name-${title}`)), /…$/);
+});
+
+test("unsent comments stay beside the × and keep their tooltip while pointing at the tab", async () => {
+  for (const asks of [false, true]) {
+    const r = await bar([{ key: "Today", unsent: 2, on: true, asks }, { key: "FAQ" }]);
+    assert.ok(find(r.tab("Today"), "unsent-Today"));
+    const before = r.wide();
+    r.row.motion.hovering("tab-Today")(true, r.cx);
+    const tab = r.tab("Today");
+    assert.ok(find(tab, "close-Today"));
+    const mark = find(tab, "unsent-Today");
+    assert.ok(mark);
+    mark.tipLayer.handlers.on_mouse_move(
+      { position: { x: 66, y: 15 }, bounds: { x: 60, y: 7, width: 16, height: 16 } },
+      r.cx,
+    );
+    r.settle();
+    assert.match(text(find(r.tab("Today"), "unsent-Today").tipLayer), /2 comments not sent/);
+    assert.deepEqual(r.wide(), before);
+    assert.equal(nameSeen(find(tab, "tab-name-Today")), "Today");
+  }
+});
+
+test("moving on a doc after its menu closes brings back the × without a new enter", async () => {
+  const r = await bar([{ key: "Today", on: true }, { key: "FAQ" }]);
+  const move = { position: { x: 45, y: 14 } };
+  r.row.motion.hovering("tab-Today")(true, r.cx);
+  r.tab("Today").handlers["on_mouse_down right"](move, r.cx);
+  assert.equal(style(find(r.tab("Today"), "close-Today"), "opacity"), 0);
+  r.tab("Today").handlers.on_mouse_move(move, r.cx);
+  assert.equal(r.row.strip.over, true);
+  assert.notEqual(style(find(r.tab("Today"), "close-Today"), "opacity"), 0);
 });
 
 test("only a pinned tab has a pin, or any room for one, open or not", async () => {
@@ -5366,9 +5411,11 @@ test("only a pinned tab has a pin, or any room for one, open or not", async () =
   assert.deepEqual(await ends("FAQ"), ["×", "pin", "×"], "the open one too");
   const { namePx } = await loadMod("../shared/tab-name.js"),
     r = await bar(names.map((key) => ({ key, on: key === "FAQ" })));
+  r.draw();
+  assert.equal(r.wide().length, names.length);
   r.wide().forEach((wide, i) => {
-    const spare = wide - namePx(names[i], 14);
-    assert.ok(spare >= 40 && spare < 44, `${names[i]} has its ×, its ends, and ${spare - 40} for whole pixels`);
+    const spare = wide - namePx(names[i], 13);
+    assert.ok(spare >= 31 && spare < 35, `${names[i]} has even ends and up to 11 extra for its ×, got ${spare}`);
   });
 });
 
@@ -5388,7 +5435,7 @@ test("letting go of the pin of a doc that asks moves neither the pin nor its nam
   }
 });
 
-test("no doc's tab changes width as you open another, point at one, or pin the open one", async () => {
+test("a doc's tab holds its width as you open another, point at one, or pin it under the pointer", async () => {
   const docs = [{ key: "Today", kept: true }, { key: "FAQ", on: true }, { key: "Delivery dates" }],
     r = await bar(docs),
     was = (r.draw(), r.wide());
@@ -5405,11 +5452,46 @@ test("no doc's tab changes width as you open another, point at one, or pin the o
   r.row.press("pin=FAQ");
   assert.deepEqual(r.wide(), was, "under the pointer");
   r.row.strip.hover(false, r.cx);
-  assert.deepEqual(r.wide(), was, "nor after, since the pin is where the × was");
+  assert.ok(r.wide()[1] > was[1], "the pin gets its own room after the pointer leaves");
+});
+
+test("a doc's dot gives way to the ×, but a quick press still opens the doc", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 10000 });
+  const r = await bar([
+    { key: "Today", on: true },
+    { key: "Notes", asks: true },
+  ]);
+  r.draw();
+  r.row.motion.hovering("tab-Notes")(true, r.cx);
+  const tab = r.tab("Notes"),
+    cross = find(tab, "close-Notes");
+  assert.ok(cross);
+  assert.equal(nameSeen(find(tab, "tab-name-Notes")), "Notes");
+  t.mock.timers.tick(199);
+  cross.handlers["on_mouse_down left"]({ click_count: 1 }, r.cx);
+  t.mock.timers.tick(1);
+  let stopped = false;
+  cross.handlers.on_click({}, { ...r.cx, stop_propagation: () => (stopped = true) });
+  if (!stopped) click(tab, r.cx);
+  assert.deepEqual(r.pressed, ["open=Notes"]);
+  cross.handlers["on_mouse_down left"]({ click_count: 1 }, r.cx);
+  click(cross, r.cx);
+  assert.deepEqual(r.pressed, ["open=Notes", "close=Notes"]);
+});
+
+test("a doc's menu takes the pointer away from the ×", async () => {
+  const r = await bar([{ key: "Today", on: true }]);
+  r.draw();
+  r.row.strip.hover(true, r.cx);
+  r.row.motion.hovering("tab-Today")(true, r.cx);
+  const tab = r.tab("Today");
+  tab.handlers["on_mouse_down right"]({ position: { x: 8, y: 8 } }, r.cx);
+  assert.equal(style(find(r.tab("Today"), "close-Today"), "opacity"), 0);
+  assert.equal(r.row.strip.over, false);
 });
 
 test("a doc's tooltip and the fade of its name go by how wide its own tab is", async () => {
-  const long = "Verify customer emails before the first checkout of the day",
+  const long = "Verify customer emails before the first checkout of the day and after returns",
     r = await bar([{ key: "Today", on: true }, { key: "Checkout totals" }, { key: long }]),
     seen = (key) => [
       nameSeen(find(r.draw(), `tab-name-${key}`)) === key,
@@ -5421,7 +5503,8 @@ test("a doc's tooltip and the fade of its name go by how wide its own tab is", a
   assert.deepEqual([seen("Today")[0], seen("Checkout totals")[0]], [true, true], "the longest gives way first");
 });
 
-test("a doc's tab dragged along the row lands there and stays, and a press that hardly moves still opens it", async () => {
+test("a doc's tab dragged along the row lands there and stays, and a press that hardly moves still opens it", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 10000 });
   const r = await dragged([{ key: "one", on: true }, { key: "two" }, { key: "three" }]),
     tab = (key) => find(r.draw(), `tab-${key}`);
   assert.equal(r.draw().handlers.on_window_mouse_move, undefined, "at rest nothing hears the window's moves");
@@ -5469,7 +5552,10 @@ test("a doc's tab dragged along the row lands there and stays, and a press that 
   // Its pin and its × don't pick it up.
   r.settle();
   r.settle();
-  find(r.draw(), "close-one").handlers["on_mouse_down left"]({ click_count: 1 }, r.cx);
+  r.row.motion.hovering("tab-one")(true, r.cx);
+  const cross = find(r.draw(), "close-one");
+  t.mock.timers.tick(200);
+  cross.handlers["on_mouse_down left"]({ click_count: 1 }, r.cx);
   r.down("one", 50);
   assert.equal(r.row.drag.press, null);
 });
@@ -5516,13 +5602,17 @@ test("pinned tabs stay together at the start, and none goes there while the poin
   );
   r.row.pressedPin = null;
   assert.deepEqual(r.names(), ["a", "b", "c", "d"], "nor beside its pin, on the row");
+  const before = r.takes("a");
   r.row.strip.hover(false, r.cx);
   assert.deepEqual(r.names(), ["b", "a", "c", "d"]);
+  const freed = before - r.takes("a");
   assert.deepEqual(
     [...r.row.drag.slides.by],
     [
-      ["b", r.takes("a")],
+      ["b", before],
       ["a", -r.takes("b")],
+      ["c", freed],
+      ["d", freed],
     ],
     "it slides there",
   );

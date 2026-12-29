@@ -50,6 +50,17 @@ test("with too little room the widest give way first, all down to one width, and
   assert.equal(r.strip.fits, true);
 });
 
+test("the open name gets up to 400 first, without moving a neighbor under the pointer", () => {
+  const r = row([420, 310, 280], 740);
+  const wide = r.draw();
+  assert.equal(wide[0], 400);
+  assert.ok(wide.slice(1).every((px) => px >= NARROW));
+  r.over(true);
+  r.open = "t1";
+  assert.deepEqual(r.draw(), wide);
+  assert.ok(near(r.over(false)[1], 310));
+});
+
 test("past the least the row goes sideways, and wherever it rests whole tabs fill it from end to end", () => {
   const wants = [62, 230, 170, 400, 90, 300, 300, 75, 220, 180, 64, 240];
   for (const room of [500, 640, 800, 1000])

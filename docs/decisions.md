@@ -644,10 +644,10 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   it's closed, the rest goes after 5 to 8 seconds. In a full row it's short, and
   its tooltip has the rest.
 
-- **A tab is as wide closed as it is open (2026-12-21).** The open one was 38px
-  wider, so every click moved the tabs after it. Each tab now ends in one slot
-  that holds its mark or a ×. A closed tab with a mark has no ×, so a press meant
-  to open what needs me never closes it. It takes about 5px more a tab.
+- **Pointing at a tab never moves another (updated 2026-12-28).** The open
+  one used to be 38px wider, so every click moved the tabs after it. Now a
+  marked tab can show its × in the mark's place too. A press before the ×
+  has shown for 200ms belongs to the tab.
 
 - **A session with no tab opens under a row of ours (2026-12-24).** It says what
   the agents list says: the name, what it's for, the step it's at and since
@@ -664,10 +664,9 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
 
 - **One look for a tab, in the window and in Docs (2026-12-24).** I asked why
   the names end in dots all the time, and said the tabs look like floating text.
-  So each has a quiet fill at rest, its × shows on the open one and under the
-  pointer, and only then takes room from the name. A tab is 240px at most.
-  A name still too long fades out over its last three letters, as
-  Chrome's do, and where another tab in the row would read the same, it skips to
+  So each has a quiet fill at rest. As of 12/28 even the open tab shows its ×
+  only under the pointer, and only then can the last three letters fade.
+  A name too long ends in dots at rest. Where another would read the same it skips to
   where the two part, with dots between, since sessions on one task differ at the
   end. The fade is in the letters, not a cover over them, which would show on any
   color behind the row. No letter moves as the × comes: the name is one line at
@@ -679,10 +678,10 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
 - **A tab is as wide as its name (2026-12-26).** I saw a doc called "Today" in
   a tab 240 wide with its pin far off, and asked for tabs as small as possible.
   They were all one width for two days, since one long name pushed the others
-  along. That stays fixed another way: 240 is still the most, the widest give
-  way first when room runs out, down to 130, and then the row goes sideways with
-  whole tabs from end to end. A tab keeps the room of its ×, and a pinned one has
-  its pin there, so opening one, pointing at it, or pinning it changes no width.
+  along. As of 12/28 the most is 400 instead of 240, the open name gets room
+  first, then the widest give way down to 130, and the row goes sideways with
+  whole tabs from end to end. A lone doc's title can use the whole row.
+  Short names and docs with unsent comments keep extra room for the ×.
   Pinning is in the right-click menu alone. I picked that over a pin on the open
   tab, which cost every tab 28px of empty room or moved the row at each press.
   While the pointer is on the row a tab keeps its width, unless a new one finds no

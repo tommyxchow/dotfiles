@@ -56,13 +56,18 @@ test("a number on a page's button says what waits there, in its color, and no bu
     dots = (row) => PAGES.map(({ id }) => id).filter((id) => style(find(row, `page-${id}-dot`), "opacity")),
     says = (row) => PAGES.map(({ id }) => text(button(row, id)));
   const names = PAGES.map(({ name }) => name),
-    quiet = pageRow(t, 480);
+    quiet = pageRow(t, 520),
+    compact = pageRow(t, 480);
   assert.deepEqual(says(quiet), names);
   assert.deepEqual(dots(quiet), []);
   sayUnread(12);
   sayStuck(1);
   sayNews(true);
-  const busy = pageRow(t, 480);
+  const busy = pageRow(t, 520),
+    tight = pageRow(t, 480);
+  assert.deepEqual(says(tight), ["Home", "1Agents", "12Docs", "Activity", "Analytics"]);
+  assert.deepEqual(widths(tight), widths(compact));
+  assert.deepEqual(dots(tight), ["activity"]);
   assert.deepEqual(
     says(busy),
     ["Home", "Agents1", "Docs12", "Activity", "Analytics"],

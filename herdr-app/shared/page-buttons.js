@@ -4,7 +4,7 @@
 // wide icon buttons where they don't. Only the page you're on is filled, and with none open, like on an agent's tab, none is. With
 // more than one up, that's the one you used last, and the others have a line around them. A right click puts one on any side.
 // Folded they're a column under it, with search over them, and beside macOS's own buttons in a very narrow sidebar a line under it
-// (tc-docs/pages-row.js). What's new or waits on one is a number after its name, or a dot on its icon (`waitsOn`).
+// (tc-docs/pages-row.js). A count follows the name, takes the icon's place in a tight row, or becomes a dot (`waitsOn`).
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -111,37 +111,51 @@ const blankPx = (page) => (DRAWN[page.id].blank / 24) * ICON;
 const digits = (many) => (many > 0 ? String(many).length : 0);
 const heldPx = (page, many) =>
   ICON - blankPx(page) + BESIDE + DRAWN[page.id].em * TEXT - AFTER + (many ? BESIDE + many * DIGIT_EM * TEXT : 0);
-// The digits each keeps room for, so no button gets wider or narrower as a number comes or goes. A longer one makes its own.
-const ROOM_FOR = { docs: 2, agents: 1 };
-// Which of them have their name, the most first, and the least beside one. Analytics is the one you go to least often, and with its name too they
-// need a sidebar wider than Herdr lets it be with Pane gaps on. So there it's an icon, and the four beside it keep their words in every sidebar
-// that had them before there was a fifth, which takes the smaller room. With less, five roomy icons look better than tight names. It's asked for with two digits on Docs and none on
-// Agents however many there are, so no number ever turns names into icons.
-const NAMED = [
-    { names: PAGES.map(() => true), pad: 7 },
-    { names: PAGES.map(({ id }) => id !== "analytics"), pad: 4 },
-  ],
+// Keep room for two digits on either page, even when there is nothing to count.
+// Before giving up a name, use the icon's place for the count. Analytics loses its name first.
+const NAMED = [PAGES.map(() => true), PAGES.map(({ id }) => id !== "analytics")],
   NONE = PAGES.map(() => false);
 
 // Each page's button in a row of `room`: how wide it is, where its icon starts and whether it has its name. With names each has what it holds in
 // its middle, and they all have the same room left and right of the most they keep room for. Without they're all as wide.
 function spots(room, mayName = true) {
   const free = room - (PAGES.length - 1) * GAP,
-    all = (names, many) => PAGES.map((page, i) => (names[i] ? heldPx(page, many(page)) : ICON));
-  const kept = (page) => ROOM_FOR[page.id] ?? 0,
-    has = (page) => digits(manyOn(page)),
-    fit = ({ names, pad }) =>
-      all(names, (page) => (page.id === "docs" ? kept(page) : 0)).reduce((sum, px) => sum + px + 2 * pad, 0) <= free,
-    names = (mayName && NAMED.find(fit)?.names) || NONE,
-    held = all(names, has),
-    most = all(names, (page) => Math.max(kept(page), has(page)));
+    counts = PAGES.map(manyOn);
+  let names = NONE,
+    compact = false,
+    most = PAGES.map(() => ICON);
+  if (mayName) {
+    choose: for (const choice of NAMED)
+      for (const tight of [false, true]) {
+        const pad = tight ? 6 : 7;
+        const widths = PAGES.map((page, i) => {
+          // An icon alone needs a 24px target. In the tight row a number fills the icon's box up to its edges.
+          if (!choice[i]) return 24 - 2 * pad;
+          if (page.id !== "docs" && page.id !== "agents") return heldPx(page, 0);
+          return tight ? heldPx(page, 0) + blankPx(page) : heldPx(page, Math.max(2, digits(counts[i])));
+        });
+        if (widths.reduce((sum, px) => sum + px + 2 * pad, 0) > free) continue;
+        names = choice;
+        compact = tight;
+        most = widths;
+        break choose;
+      }
+  }
   return {
     named: names !== NONE,
-    all: shares(most, free).map((width, i) => ({
-      width,
-      named: names[i],
-      icon: names[i] ? Math.round((width - held[i]) / 2 - blankPx(PAGES[i])) : Math.floor((width - ICON) / 2),
-    })),
+    all: shares(most, free).map((width, i) => {
+      const page = PAGES[i],
+        leading = compact && counts[i] > 0 && counts[i] <= 99,
+        held = heldPx(page, compact ? 0 : digits(counts[i])) + (leading ? blankPx(page) : 0);
+      return {
+        width,
+        named: names[i],
+        compact,
+        icon: names[i]
+          ? Math.round((width - held) / 2 - (leading ? 0 : blankPx(page)))
+          : Math.floor((width - ICON) / 2),
+      };
+    }),
   };
 }
 
@@ -169,6 +183,7 @@ function pageButton(
     glyph = ICON,
     icon = (width - glyph) / 2,
     named = false,
+    compact = false,
     fades = null,
     inRow = false,
     cell = 0, // How tall one in the column is.
@@ -207,7 +222,8 @@ function pageButton(
         tall,
         named,
         fades,
-        count: many,
+        count: compact && many > 99 ? 0 : many,
+        leading: compact && many > 0 && many <= 99,
         color,
         dot,
         makesRoom,

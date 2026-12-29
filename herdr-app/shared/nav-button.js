@@ -6,7 +6,7 @@ import { h_flex } from "gpui-base";
 import { figures } from "./figures.js";
 import { CAP } from "./folded.js";
 import { apart } from "./gaps.js";
-import { ICON, ROW, TEXT, WORDS_TALL, lookOf, raised, standsOff, textStyle } from "./look.js";
+import { ICON, ROW, TEXT, WORDS_TALL, lookOf, raised, standsOff, textStyle, typeSize } from "./look.js";
 import { LIT, NO_FILL, isStill, lit, more } from "./motion.js";
 
 // How tall one is, a step over every other button in the row, since these are pressed all day, and the row has the room. With gaps each set
@@ -113,7 +113,7 @@ export const navButton = (
     );
 
 // What's in it: an icon that starts at `left`, and with `fades`, which says how it's drawn while it comes and goes, its name. `count` is a number in
-// `color` after the name, and `dot` the color of a dot on the icon, where there's no name or no number. `makesRoom` says the row makes room for that number.
+// `color` after the name, or in place of the icon when `leading`. `dot` is the color on the icon where there's no name or number.
 export const navFace = (
   t,
   id,
@@ -126,6 +126,7 @@ export const navFace = (
     named = true,
     fades = (el) => el,
     count = 0,
+    leading = false,
     color = null,
     dot = null,
     makesRoom = false,
@@ -135,7 +136,17 @@ export const navFace = (
   moves(div().id(`${id}-face`).absolute().top(0).left(left).h(tall), "left")
     .flex()
     .items_center()
-    .child(svg(icon).size(glyph).flex_none())
+    .child(
+      leading
+        ? h_flex()
+            .id(`${id}-count`)
+            .w(glyph)
+            .flex_none()
+            .justify_center()
+            .text_color(color)
+            .child(figures(count, count > 9 ? typeSize.small : TEXT))
+        : svg(icon).size(glyph).flex_none(),
+    )
     .when(Boolean(fades), (e) =>
       e.child(
         fades(h_flex().id(`${id}-name`))
@@ -147,7 +158,7 @@ export const navFace = (
           .items_center()
           .whitespace_nowrap()
           .child(name)
-          .when(count > 0, (e) =>
+          .when(count > 0 && !leading, (e) =>
             e.child(
               comes(t, div().id(`${id}-count`), makesRoom)
                 .flex_none()
