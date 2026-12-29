@@ -131,6 +131,29 @@ test("a draw asks Herdr for a list once, and a press, a timer or the next draw h
   assert.equal(went, 2);
 });
 
+// At 40ms each name in the sidebar began to copy the whole list for itself, so a draw that got there took ten times as long and was cut off (83 times in
+// five days of December 2026).
+test("a slow draw has its lists, and what's worked out from them, once until Herdr would cut it off", async (t) => {
+  let asked = 0,
+    made = 0;
+  host.reset();
+  Object.defineProperty(host.state, "terminals", { get: () => (asked++, [{ address: "t1" }]) });
+  const { inDraw, onceADraw, terminals } = await loadMod("../shared/one-read.js"),
+    key = {},
+    ask = () => (terminals(), onceADraw(key, () => ++made));
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  inDraw(() => {
+    for (let ms = 0; ms < 50; ms++) {
+      ask();
+      t.mock.timers.tick(1);
+    }
+    assert.deepEqual([asked, made], [1, 1]);
+    t.mock.timers.tick(10); // By now it was cut off, and this is a click.
+    ask();
+    assert.deepEqual([asked, made], [2, 2]);
+  });
+});
+
 test("what several parts of a draw each work out is worked out once for it, and afresh anywhere else", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1000 }); // A draw that takes too long counts as cut off.
   host.reset();

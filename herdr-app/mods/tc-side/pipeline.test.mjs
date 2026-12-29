@@ -956,6 +956,53 @@ test("news of a repo nobody could ask for a while says so, also beside one that 
   assert.equal(look({ a: ok, b: ok }, 3 * 3_600_000 + 90_000), false);
 });
 
+// Every draw of the sidebar asks for the work, and working it out each time was much of what a draw took (December 2026).
+test("the work is worked out again only once something it's made from has changed", async () => {
+  host.reset();
+  const { Pipeline } = await loadMod("tc-side/pipeline.js"),
+    { dismiss } = await loadMod("../shared/failures.js"),
+    cx = { timer: { after() {} } },
+    at = (name) => ({
+      address: `t-${name}`,
+      name,
+      cwd: `/code/${name}`,
+      state: "live",
+      program: { agent: true },
+      created_ms: 0,
+    }),
+    own = [],
+    pipeline = new Pipeline(
+      cx,
+      false,
+      (k) => k.name,
+      undefined,
+      () => [...own],
+    );
+  let now = NOW;
+  const said = () => pipeline.rows(now).map(wordsOf),
+    changes = (what, says) => {
+      const was = pipeline.rows(now);
+      assert.equal(pipeline.rows(now + 1), was, `kept before ${what}`);
+      what();
+      assert.notEqual(pipeline.rows(now), was, String(what));
+      assert.deepEqual(said(), says, String(what));
+    };
+  host.state.terminals = [at("a")];
+  pipeline.found = {
+    folders: { "/code/a": folder("/code/a", { branch: "pr-1" }) },
+    repos: { [REPO]: { pushes: [], merged: [], prs: [pr(1, "open", { ci: "failed", run: "https://ci/1" })] } },
+  };
+  changes(
+    () => own.push({ ...pr(7, "open"), repo: "me/shop", url: "https://github.com/me/shop/pull/7" }),
+    ["#1 CI failed", "#7 in review"],
+  );
+  changes(() => dismiss(pipeline.rows(now)[0].failure, cx), ["#1 in review", "#7 in review"]);
+  changes(() => (host.state.terminals = [at("a"), { ...at("b"), cwd: "/code/a" }]), ["#1 in review", "#7 in review"]);
+  assert.deepEqual(pipeline.rows(now)[0].whose.toSorted(), ["t-a", "t-b"]);
+  changes(() => (now += MIN), ["#1 in review", "#7 in review"]);
+  changes(() => (pipeline.found = { folders: {}, repos: {} }), ["#7 in review"]);
+});
+
 // A sidebar whose pull requests are `prs`, in repos named like GitHub's, over looks a minute apart. `at` is the time it is.
 const SHOP = "example.com/me/shop",
   HIDDEN_FILE = "/herdr-hidden-repos.json";

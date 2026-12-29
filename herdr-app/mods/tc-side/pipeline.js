@@ -15,7 +15,7 @@ import { count, thousands } from "./shared/format.js";
 import { bare } from "./shared/titles.js";
 import { labelled, laterOf, stepsOf } from "./shared/steps.js";
 import { waitingOnly } from "./shared/waiting.js";
-import { isDismissed } from "./shared/failures.js";
+import { dismissals, isDismissed } from "./shared/failures.js";
 import { isIn, samePull } from "./shared/pull-address.js";
 import { isHidden, isUnsaved, readHidden, saveHidden } from "./shared/hidden-repos.js";
 import { helper } from "./shared/where.js";
@@ -585,6 +585,8 @@ const stateIn = (folders, repo) => Object.values(folders).find((at) => at?.repo 
 // each look is some five calls for each repo, and GitHub gives so many an hour.
 const WORKED_MS = 7 * 24 * 60 * 60_000,
   QUIET_MS = 5 * EVERY_MS;
+// How long the rows are kept with nothing new. What goes by age here counts in hours.
+const KEPT_MS = 10_000;
 // { [repo]: { folder, at } }, the folder to ask from and when it was last worked on, to the hour, so it isn't written at every look.
 const WORKED = "pipeline.worked",
   WORKED_MOST = 50,
@@ -650,9 +652,18 @@ export class Pipeline {
   get folders() {
     return this.found.folders ?? {};
   }
+  // Every draw of the sidebar asks, so they're worked out again only once something they're made from has changed, or `KEPT_MS` on, since a row also
+  // goes by how old it is. They're everyone's, so nobody may change one.
   rows(now = Date.now()) {
-    const sessions = asked(this.nameOf);
-    return pipelineRows(this.found, sessions, now, this.quiet(sessions, now), this.ownPrs());
+    const sessions = asked(this.nameOf),
+      quiet = this.quiet(sessions, now),
+      own = this.ownPrs(),
+      from = [this.found, dismissals(), Math.floor(now / KEPT_MS), JSON.stringify([sessions, quiet]), ...own];
+    if (from.length !== this.madeFrom?.length || from.some((one, i) => one !== this.madeFrom[i])) {
+      this.made = pipelineRows(this.found, sessions, now, quiet, own);
+      this.madeFrom = from;
+    }
+    return this.made;
   }
 
   // Each repo worked on lately that none of `sessions` is in, as { repo, folder }, without those you hid.

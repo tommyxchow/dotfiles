@@ -131,20 +131,23 @@ export function inDraw(draw, used = null) {
 }
 // Has the draw under way woken by the next news of `key` (`tellReaders` in tell.js).
 export const usesNote = (key) => void using?.add(key);
+// Until just past where Herdr cuts a draw off, and not `LONGEST`: a list changes in no draw, and one that was slow already copied them for each name in
+// it from there on, which took ten times as long. Nobody presses within the 10ms after.
+const LISTS = 60;
+export const isDrawing = () => Boolean(held?.drawn && Date.now() - since < LISTS);
 const once = (now) => () => {
-  if (!under() || !held.drawn) return now();
+  if (!isDrawing()) return now();
   if (!held.has(now)) held.set(now, now());
   return held.get(now);
 };
-export const isDrawing = () => Boolean(under() && held.drawn);
 // And for what's worked out from them, under `key`, which several of the things done in one draw each want.
 export function onceADraw(key, make) {
-  if (!under() || !held.drawn) return make();
+  if (!isDrawing()) return make();
   if (!held.has(key)) held.set(key, make());
   return held.get(key);
 }
 export function terminals() {
-  if (!under() || !held.drawn) return using ? terminalsFor(using) : terminalsNow();
+  if (!isDrawing()) return using ? terminalsFor(using) : terminalsNow();
   if (!held.has(terminals)) held.set(terminals, terminalsFor(using));
   return held.get(terminals);
 }

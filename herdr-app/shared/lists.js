@@ -55,6 +55,8 @@ const OFTEN = [
   ["status_ms"],
   ["records"], // Its background jobs.
 ];
+// What of a session holds one of these. Worked out here, since each draw does this for every session.
+const HOLDERS = [...new Set(OFTEN.filter((path) => path[1]).map(([first]) => first))];
 // Of those jobs a panel shows only which are at work and the title of each (waiting.js), and not how far it says it is.
 const atWork = (records) =>
   JSON.stringify(
@@ -91,8 +93,7 @@ function noting(one, used) {
   const { address } = one;
   // Unseen by whoever compares or copies it, so a copy has what it's worked out from noted in its place.
   Object.defineProperty(one, HEARD, { value: (fact) => void (isUnheard || used.add(nameOf([fact], address))) });
-  for (const part of new Set(OFTEN.filter((path) => path[1]).map(([first]) => first)))
-    if (isPlain(one[part])) one[part] = { ...one[part] };
+  for (const part of HOLDERS) if (isPlain(one[part])) one[part] = { ...one[part] };
   for (const path of OFTEN) {
     const last = path.at(-1),
       at = path[1] ? one[path[0]] : one;

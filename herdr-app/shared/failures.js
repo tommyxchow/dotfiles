@@ -55,6 +55,8 @@ function note({ runs }, what) {
   });
 }
 
+// What you did about each, the same one until any of it changes, for whoever keeps what they made from it.
+export const dismissals = () => read(DONE);
 // Whether you dismissed the one with this run, for good: for as long as Undo is there it still shows.
 export function isDismissed(url, now = Date.now()) {
   const done = (read(DONE) ?? {})[url];
