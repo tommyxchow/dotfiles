@@ -473,7 +473,7 @@ function ask(args, now = Date.now()) {
   if (pressed) return console.log(askNumber(pressed.id));
   const [what, stands, more, ...rest] = positionals,
     asks = asksNow();
-  if (what === undefined) {
+  if (what === undefined || (what === "list" && !stands)) {
     if (Object.keys(values).length) throw new Misuse("which ask? its number, or what they asked for in quotes");
     if (!asks.length) console.log("Nothing asked is kept.");
     // As Home has it: one they've answered is with its session again, though nobody has marked it.
@@ -533,6 +533,7 @@ function ask(args, now = Date.now()) {
   if (gone) leaveIt(gone);
   if (old && old === was) throw new Misuse(`ask ${old.number} can't replace itself`);
   const again = values.again === undefined || values.again === "none" ? values.again : byNumber(values.again).number;
+  if (!was && !/\s/.test(title)) throw new Misuse("describe what they asked for in at least two words");
   if (was && again >= was.number) throw new Misuse(`ask ${was.number} comes after the one it brings back`);
   if (was && stands === undefined && !Object.keys(values).length)
     throw new Misuse(`that is ask ${was.number} already: say where it stands`);

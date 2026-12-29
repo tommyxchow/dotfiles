@@ -419,6 +419,14 @@ test("what the command can't use is refused, with nothing written", () => {
   assert.equal(program(["add"]).status, 64);
 });
 
+test("ask list only lists and a new ask takes more than one word", () => {
+  const { home } = cli(["ask", "Sort by date"]);
+  const before = cli(["ask"], { home }).stdout;
+  assert.equal(cli(["ask", "list"], { home }).stdout, before);
+  assert.equal(cli(["ask", "  totals  "], { home }).status, 64);
+  assert.equal(cli(["ask"], { home }).stdout, before);
+});
+
 test("what the retro corrects the morning after stays on the day it was", () => {
   const { home, log } = cli(["add", "shipped", "Totals add up", "--by", "nav"]),
     id = cli(["--json"], { home }).stdout.match(/"id":"([^"]+)"/)[1],
@@ -3168,7 +3176,7 @@ test("a request the session may not have been about keeps where it stands as tha
   const day = new Date(Date.now() + 7 * 86_400_000),
     soon = `${day.getMonth() + 1}/${day.getDate()}`;
   assert.match(
-    left([["Count", "next", `After a week of counting, on ${soon}`]]),
+    left([["Count clicks", "next", `After a week of counting, on ${soon}`]]),
     /still says next, since it waits for a day/,
   );
   const year = day.getFullYear(),
@@ -4540,7 +4548,7 @@ test("a log line is written whatever becomes of Today, and with no docs folder t
   assert.equal(cli(["ask", "Round the totals", "working"], { home }).status, 0);
   assert.ok(!existsSync(join(home, "docs")));
   writeFileSync(join(home, "docs"), ""); // Not a folder.
-  const r = cli(["ask", "Another", "working"], { home });
+  const r = cli(["ask", "Another change", "working"], { home });
   assert.equal(r.status, 0);
   assert.equal(r.stderr, "");
 });
