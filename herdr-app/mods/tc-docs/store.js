@@ -409,12 +409,14 @@ async function readDocs(wait, busy) {
   // Two saves close together list twice, and the older list can land last.
   if (turn > held.landed) {
     held.landed = turn;
-    held.latest = docs.filter(Boolean);
-    unsaved = true;
+    const latest = docs.filter(Boolean);
     job("the list of docs", () => {
       // Each of these on its own is in the minute's line as well.
-      job("which docs repeat another", () => findRepeats(held.latest));
-      job("docs that moved", () => followMoves(held.latest));
+      job("which docs repeat another", () => findRepeats(latest));
+      job("docs that moved", () => followMoves(latest));
+      // A second page mustn't open the new path before its words arrive.
+      held.latest = latest;
+      unsaved = true;
       job("when each doc asked", () => noteAsks(held.latest));
       job("which docs need you", publishNeeds);
       job("their names for the search", publishList);
@@ -529,7 +531,10 @@ function followMoves(docs) {
         .slice(-MOST_MOVED),
       ...[...moved].filter(([, from]) => from).map(([to, from]) => [from, to]),
     ];
-  if (JSON.stringify(Object.fromEntries(going)) !== JSON.stringify(went)) write(MOVED, Object.fromEntries(going));
+  // Publish the new path only once all the words are there. Until then
+  // writers still use the old one. After publication, a retry must leave
+  // any edits or removals at the destination alone.
+  for (const [to, from] of moved) if (from && went[from] === to) moved.delete(to);
   if (moved.size) {
     const s = state(),
       carry = (all) => {
@@ -557,6 +562,8 @@ function followMoves(docs) {
         if (textsOf(from).length) keepLines(from, { ...linesOf(from), text: undefined, beforeText: undefined });
       } else if (textsOf(to).length) keepLines(to, { ...linesOf(to), text: undefined, beforeText: undefined });
   }
+  const paths = Object.fromEntries(going);
+  if (JSON.stringify(paths) !== JSON.stringify(went)) write(MOVED, paths);
   // Each save changes a hash here, which no panel shows. Which docs there are and which left goes in at once: with an older record, the
   // next start would carry the answers of one that moved over again, onto what was said since.
   tellOrWrite(LISTED, now, (all) => Object.entries(all).map(([key, hash]) => [key, hash.startsWith("-")]));
