@@ -2,7 +2,7 @@
 // full its memory is. They're quiet until one runs high, and then it's amber. Where the row has room each has its number, and with
 // more room its name too (`fit`). There are two cards. The limit's has only the plan: each limit, when it resets and where it ends. CPU's and RAM's
 // is the computer's: what it's doing (vitals.mjs), the sessions that hold the most memory (heavy-sessions.js), and the programs that ended ones left
-// running (leftover-rows.js), with the ring it was opened from first.
+// running (leftover-rows.js), and CPU and RAM are one thing to point at.
 //
 // What goes up and down by the second, CPU and the network, is a graph of the last minute on the card, and what fills up is a bar. Each
 // number that changes has a place of its own, up against an edge or as wide as it gets, so only digits change (usage-past.js).
@@ -103,9 +103,10 @@ const PARTS = "parts",
 // As tall as the card gets: all of it, with three limits and a few leftover programs.
 const TALL = 1000;
 const [LIMIT, CPU, MEMORY] = METERS;
-// Each is a control of its own, called this.
 const ringOf = ({ id }) => `ring-${id}`;
-const COMPUTER = [CPU, MEMORY].map(ringOf);
+// What you point at: the plan's ring, and CPU's and RAM's as one, with the room between them, since they open one card.
+const PLAN = ringOf(LIMIT),
+  COMPUTER = "ring-computer";
 // Around a ring, as far from its highlight's ends as from its top.
 const PAD = (ROW - RING) / 2;
 // With numbers: from a ring to what's beside it, from a name to its number, from one meter to the next, and from the last number to
@@ -134,9 +135,8 @@ export class Usage {
     this.read = 0;
     this.asked = 0;
     this.easing = new Easing();
-    this.of = COMPUTER[0]; // Which of its two rings the computer's card was opened from last.
-    this.heavy = new HeavySessions(this.cards, this.of, (...args) => this.run(...args));
-    this.leftovers = new LeftoverRows(this.cards, this.of, (what, args, timeout) =>
+    this.heavy = new HeavySessions(this.cards, COMPUTER, (...args) => this.run(...args));
+    this.leftovers = new LeftoverRows(this.cards, COMPUTER, (what, args, timeout) =>
       this.run(what, args, timeout, "leftovers"),
     );
     this.vitals = null;
@@ -185,20 +185,16 @@ export class Usage {
     cx.spawn((cx) => this.look(cx));
   }
 
-  // Whether the computer's card is up or about to be, from either ring.
+  // Whether the computer's card is up or about to be.
   isUp() {
-    return COMPUTER.some((id) => this.cards.live(id));
+    return this.cards.live(COMPUTER);
   }
-  // As that card opens, once. From CPU to RAM it's the same one with the other first, so it reads on and keeps what it has.
+  // As that card opens, once.
   opens(cx, now) {
     const { cards } = this,
-      of = COMPUTER.find((id) => cards.opening.id === id),
-      opening = of ? cards.openingOf(of) : null;
+      opening = cards.opening.id === COMPUTER ? cards.openingOf(COMPUTER) : null;
     if (opening === null || opening === this.opened) return;
-    const isSame = COMPUTER.includes(cards.hand.last?.id);
     this.opened = opening;
-    this.of = this.heavy.id = this.leftovers.id = of;
-    if (isSame) return;
     this.waits(cx, now);
     this.watch(cx);
     cx?.spawn((cx) => this.name(cx, now));
@@ -435,32 +431,46 @@ export class Usage {
         .gap(1)
         .child(ring(one))
         .children(fits ? [this.number(t, one, typeSize.meter).h(UNDER_LINE).line_height(`${UNDER_LINE}px`)] : []);
-    const control = (one) => {
-      const id = ringOf(one),
+    // What's pointed at and pressed as one, with the rings in it: `id`, and what its card has.
+    const control = ([id, ones, inside]) => {
+      const rings = ones.map((one) => {
+          const el = narrow ? cell(one) : shows ? this.beside(t, one, ring(one), shows) : h_flex().child(ring(one));
+          return id === COMPUTER ? el.id(ringOf(one)) : el;
+        }),
         el = (
-          narrow ? cell(one) : shows ? this.beside(t, one, ring(one), shows) : h_flex().h(ROW).px(PAD).child(ring(one))
+          narrow
+            ? v_flex()
+                .h(ones.length * ((fits ? RING_CELL : CELL) + BETWEEN) - BETWEEN)
+                .gap(BETWEEN)
+            : h_flex()
+                .h(ROW)
+                .pl(PAD)
+                .pr(shows ? END : PAD)
+                .gap(shows ? APART_BY : 2 * PAD)
         )
           .id(id)
           .flex_none()
           .items_center()
           .rounded(round)
           .cursor_pointer()
-          .accessibility_label(one.used === null ? `${one.name} not known` : `${one.name} ${one.used}%`)
+          .accessibility_label(
+            ones.map(({ name, used }) => (used === null ? `${name} not known` : `${name} ${used}%`)).join(", "),
+          )
           .map(lights(t, id, { on: this.cards.lit(id), radius: round }))
-          .on_click((_e, cx) => this.cards.now(id, cx));
-      return this.cards.card(
-        id,
-        t,
-        el,
-        () => (one.id === "limit" ? this.plan(t, limits, now) : this.card(t, one, now)),
-        {
-          ...(one.id !== "limit" && { tall: TALL }),
-          ...(narrow
-            ? { beside: true }
-            : { amid: { left: BESIDE_EDGE, right: sidebarWidth() - BESIDE_EDGE }, past: ABOVE }),
-        },
-      );
+          .on_click((_e, cx) => this.cards.now(id, cx))
+          .children(rings);
+      return this.cards.card(id, t, el, inside, {
+        ...(id === COMPUTER && { tall: TALL }),
+        ...(narrow
+          ? { beside: true }
+          : { amid: { left: BESIDE_EDGE, right: sidebarWidth() - BESIDE_EDGE }, past: ABOVE }),
+      });
     };
+    const seen = narrow && !fits ? [most ?? all[0]] : all,
+      controls = [
+        [PLAN, seen.filter(({ id }) => id === LIMIT.id), () => this.plan(t, limits, now)],
+        [COMPUTER, seen.filter(({ id }) => id !== LIMIT.id), () => this.card(t, now)],
+      ].filter(([, ones]) => ones.length);
     return (
       narrow
         ? v_flex().w(RAIL_W).gap(BETWEEN)
@@ -470,7 +480,7 @@ export class Usage {
     )
       .id("usage")
       .flex_none()
-      .children((narrow && !fits ? [most ?? all[0]] : all).map(control));
+      .children(controls.map(control));
   }
 
   // A ring with its number, and its name where that shows. The number is there at once: only the ring glides to it.
@@ -478,8 +488,7 @@ export class Usage {
     const { name } = one;
     return h_flex()
       .h(ROW)
-      .pl(PAD)
-      .pr(END)
+      .items_center()
       .gap(BESIDE)
       .text_size(TEXT)
       .child(ring)
@@ -518,13 +527,10 @@ export class Usage {
       .child(title(t, windows.length ? "Claude limits" : "Claude budget"))
       .children(bars);
   }
-  // The computer's, with what it was opened from first: CPU with who uses it, or RAM with the sessions that hold it.
-  card(t, lead, now) {
+  // The computer's.
+  card(t, now) {
     const shown = this.shown(now);
     this.drew = JSON.stringify(shown);
-    const [first, ...rest] = this.computer(t, shown, lead),
-      heavy = this.heavy.draw(t, now),
-      isMemory = lead.id === MEMORY.id;
     return v_flex()
       .gap(20)
       .child(
@@ -543,10 +549,9 @@ export class Usage {
                     : [],
               ),
           )
-          .children(isMemory ? [first] : [first, ...rest]),
+          .children(this.computer(t, shown)),
       )
-      .child(heavy)
-      .children(isMemory ? [v_flex().gap(12).children(rest)] : [])
+      .child(this.heavy.draw(t, now))
       .child(this.leftovers.draw(t, now));
   }
 
@@ -566,7 +571,7 @@ export class Usage {
         it = now_ || (old && of(old));
       if (could || it) this.once.add(name);
       // The rings always have RAM, whatever the last reading lacked.
-      if (name !== "ram" && !this.cards.asOpened(this.of, `line-${name}`, !this.last || could)) return null;
+      if (name !== "ram" && !this.cards.asOpened(COMPUTER, `line-${name}`, !this.last || could)) return null;
       if (it) return { used: used(it), says: words(it), old: !now_, failed: Boolean(fresh && !now_) };
       if (fresh) return { used: null, says: NONE, failed: this.once.has(name) }; // Never could: then only this once.
       return this.failed || this.mute ? { used: null, says: NONE, failed: true } : { used: null, says: null, on };
@@ -677,8 +682,8 @@ export class Usage {
       rest: Math.max(0, (it.cpu ?? shown) - shown),
     };
   }
-  // CPU with its graph and who uses it, then the network's two, then what fills up, two by two. Where RAM leads it has a row of its own over CPU.
-  computer(t, { cpu, programs, network, ram, most, swap, gpu, heat, disk, graphs, names, waits }, lead = CPU) {
+  // CPU with its graph and who uses it, then the network's two, then what fills up, two by two.
+  computer(t, { cpu, programs, network, ram, most, swap, gpu, heat, disk, graphs, names, waits }) {
     const cx = t.motion?.cx,
       on = { first: this.first, rates: this.rates, sessions: this.heavy.wait };
     if (cx) for (const name of ["first", "rates"]) on[name].look(!waits[name], cx);
@@ -761,15 +766,13 @@ export class Usage {
       });
     };
     const pairs = (fills) =>
-        h_flex()
-          .flex_wrap()
-          .items_start()
-          .gap_x(APART)
-          .gap_y(12)
-          .children(fills.map((one, i) => fill(one, i === fills.length - 1 && i % 2 === 0))),
-      isMemory = lead.id === MEMORY.id;
+      h_flex()
+        .flex_wrap()
+        .items_start()
+        .gap_x(APART)
+        .gap_y(12)
+        .children(fills.map((one, i) => fill(one, i === fills.length - 1 && i % 2 === 0)));
     return [
-      ...(isMemory ? [pairs(fills.slice(0, 1))] : []),
       v_flex()
         .gap(5)
         .child(
@@ -787,7 +790,7 @@ export class Usage {
               .children([DOWN, UP].map((one) => this.speed(t, one, network, graphs, over))),
           ]
         : []),
-      pairs(isMemory ? fills.slice(1) : fills),
+      pairs(fills),
     ];
   }
   // What's at work: your sessions with all they run, and then the other programs, each with a place it keeps. Quiet beside a name is its

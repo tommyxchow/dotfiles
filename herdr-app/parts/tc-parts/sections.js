@@ -55,7 +55,7 @@ import { Pictures } from "./docs/pictures.js";
 import { HomePage, SECTIONS as ON_HOME } from "./docs/home-page.js";
 import { Inbox } from "./side/inbox.js";
 import { footBar, groundUnder } from "./side/town-strip.js";
-import { METERS, Usage } from "./side/usage-foot.js";
+import { Usage } from "./side/usage-foot.js";
 import { agents } from "./docs/home-cards.js";
 import { needs } from "./docs/home-needs.js";
 import { today } from "./docs/home-numbers.js";
@@ -2159,9 +2159,9 @@ const WORKERS = {
           });
         return [
           ["The plan, from Claude's ring", surface(t, full.plan(t, limits, now))],
-          ["From CPU", surface(t, full.card(t, METERS[1], now))],
-          ["From RAM, nearly full, with programs left", surface(t, high.card(t, METERS[2], now))],
-          ["Nothing measured yet", surface(t, first.card(t, METERS[1], now))],
+          ["The computer's, from CPU and RAM", surface(t, full.card(t, now))],
+          ["RAM nearly full, with programs left", surface(t, high.card(t, now))],
+          ["Nothing measured yet", surface(t, first.card(t, now))],
         ];
       },
       { make: (cx) => ({ full: new Usage(cx, false), high: new Usage(cx, false), first: new Usage(cx, false) }) },

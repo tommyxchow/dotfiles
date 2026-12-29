@@ -65,10 +65,10 @@ Its sections, their room and order, the rings and the card at its foot, and how 
   and the names show at the widths the sidebar is kept at. With another added it has a name and an arrow again, and then, with all three
   rings, the numbers show from 421px and the names not at all, since they would need 536 and the sidebar stops at 480. Without a Claude limit there are two rings, and the names show from 415px.
   They stand in the bar that floats along the window's top (`capsule` in `shared/nav-button.js`), with pills in it, and it's there with the hills folded away too, so nothing moves as they go. Under its
-  glass is the sidebar's own color (`BAR_SOLID` in `main.js`), and a test holds every word on it at 4.5:1 over the ground of each season and hour.
-  **Each ring is a control of its own, and there are two cards**, each over the middle of its ring and inside the sidebar (`amid` in `hover-card.js`). Claude's has only the plan: each limit, when it
-  resets, where it ends and the budget, and nothing is read for it. CPU's and RAM's is the computer's, with the ring it was opened from first: CPU with who uses it, or RAM with the
-  sessions that hold it. That order holds for as long as it's up. From one of the two to the other it's the same card, so it reads on and asks nothing again (`opens`).
+  glass is the sidebar's own color (`BAR_SOLID` in `town-strip.js`), and a test holds every word on it at 4.5:1 over the ground of each season and hour.
+  **There are two things to point at, Claude's ring and the computer's two**, each with one card over its middle and inside the sidebar (`amid` in `hover-card.js`). CPU and RAM are one control,
+  with the room between them, folded too: they light up as one shape, and from one to the other nothing closes, opens or moves. Tommy, 12/28: "It should be one unit ... they're basically
+  the same tooltip". Claude's card has only the plan: each limit, when it resets, where it ends and the budget, and nothing is read for it.
   The computer's card alone has the rest: GPU, disk, network and what's at work. Those come from `vitals.mjs`, asked again about every three seconds and only while
   the card is up in a window that can be seen, and a reading that changes nothing draws nothing. As it opens, `vitals.mjs quick` asks beside the first one for what needs no
   second look: RAM, disk and GPU. The card has its full height at once, with the last numbers if they're under five minutes old, dimmed until the new ones are in, or else bars.
