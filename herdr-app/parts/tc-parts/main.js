@@ -22,6 +22,7 @@ import {
 } from "./sink-world.js";
 import { SPARE, columnBefore, cutOff, ink, isFloating, scrollsOf, upOf } from "./ink.js";
 import { shapes, toldShapes } from "./shapes.js";
+import { writeReply } from "./reply.js";
 // Over what ink.js does, since it goes by what an id is called, and a name of our own would hide its end: nothing would look pointed at.
 import "./shared/probe.js";
 import { SECTIONS } from "./sections.js";
@@ -232,7 +233,7 @@ export default class Board extends View {
         const said = await this.answer(next, cx).catch((error) => ({
           failed: `${error?.message ?? "it ran out of memory"} ${error?.stack ?? ""}`, // Then the engine has no room for an error either.
         }));
-        await writeTextFile(`${appHome()}/sink-out-${next.n}.json`, JSON.stringify({ n: next.n, ...said }));
+        await writeReply(`${appHome()}/sink-out-${next.n}.json`, { n: next.n, ...said }, writeTextFile);
       }
     } catch (error) {
       if (this.asked.n) console.log(`BOARD ${error?.message ?? error} ${JSON.stringify(error?.stack ?? "")}`); // No file yet, or half written.

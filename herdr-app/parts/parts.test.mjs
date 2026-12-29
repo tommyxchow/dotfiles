@@ -26,6 +26,7 @@ import {
 } from "./ink.mjs";
 import { looseIn } from "../test/loose-ends.mjs";
 import { JOBS } from "./tc-parts/colors.js";
+import { readReply, writeReply } from "./tc-parts/reply.js";
 import { PAGE_STATES, STATES } from "./tc-parts/states.js";
 import { SAME, SCENES, boxesIn, colorOf } from "./same.mjs";
 
@@ -971,6 +972,33 @@ test("where a capital runs on into a letter with a tail, there's no middle to go
       );
   assert.deepEqual(found(offLine, [icon, words(1)]), []);
   assert.deepEqual(found(offLine, [icon, words(0)]), []);
+});
+
+test("the first photo keeps every measurement even when the reply exceeds Herdr's 1 MiB file limit", async () => {
+  const file = "sink-out-7.json",
+    files = new Map(),
+    read = (name) => files.get(name),
+    write = async (name, text) => {
+      assert.ok(!files.has(file), "the reader sees the reply only after all of it is there");
+      assert.ok(Buffer.byteLength(text) <= 2 ** 20, "Text file exceeds 1 MiB");
+      files.set(name, Buffer.from(text).toString());
+    };
+  for (const reply of [
+    { n: 7, dark: true },
+    {
+      n: 7,
+      leaves: Array.from({ length: 6000 }, (_, n) => ({
+        n,
+        says: "mods/tc-side/turns-cars-3-head.svg",
+        chain: Array(20).fill([n, null]),
+      })),
+    },
+    { n: 7, says: "山".repeat(350_000) + "🌉".repeat(200_000) },
+  ]) {
+    files.clear();
+    await writeReply(file, reply, write);
+    assert.deepEqual(readReply(file, read), reply);
+  }
 });
 
 test("what a page's own views draw has numbers of its own, kept over all five photos", async () => {
