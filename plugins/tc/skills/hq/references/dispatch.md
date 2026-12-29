@@ -31,11 +31,11 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
 3. **Pick the model and effort**, unless I named them.
 
    **Astra builds until my OpenAI plan ends January 27, 2027.** Its usage is paid for, so spend it. Then delete this block down to Claude's list and "Giving Astra a job" in `opencode.md`.
-   - **Astra** (`gpt-6.3-astra`, in OpenCode) takes coding whose brief can say what to build and how to tell it works: `medium` for one clear fix, a small feature, or a mechanical edit, `high` for several files, a screen whose look is settled, or the house's 3D. Never `low`, where it codes far worse, or Fast, which uses up the plan twice as quickly. Its jobs run here, ahead of step 2's cloud order, which is for Claude's.
-   - **Opus keeps** HQ, plans, research, how a screen should look, a bug nobody can explain, and whatever could lose words or data or touches a sign-in, a permission, privacy, deleting, or a migration.
+   - **Astra** (`gpt-6.3-astra` in OpenCode) takes coding with a clear brief and check: `medium` for one clear fix, a small feature or a mechanical edit, `high` for several files or the house's 3D. Never `low`, which codes far worse, or Fast, which doubles usage. Astra runs here. Step 2's cloud order is for Claude.
+   - **Opus keeps** HQ, plans, research, unexplained bugs, risks to words or data, sign-ins, permissions, privacy, deletions, migrations, and **anything I look at, designed and built by Claude, since I prefer Claude by far for design and frontend**: Astra gets only the logic behind a screen, its tests, and a bug fix that changes no look.
    - **Opus reads Astra's work before it goes live.** After Astra stops at a commit (`opencode.md`), start a `reviewer` with only the diff and checklist at the global review depth, one for several small branches together. Read together, they still land one by one: each clean one goes out at once, and only the one with findings goes back to its worker to fix and push. Join branches first only when they change the same lines.
    - **When Claude's usage leads elapsed time by 10 percentage points or more, Astra takes small research and docs jobs too.** Claude starts only the rest of what Opus keeps. `5h 47% 3h 53m` means 47% used with 22% of the five hours gone. The week counts the same way. The `limits` label beside `usage` gives its reset as `7d:<used>:<epoch seconds>`. Say so when you tell me what you started.
-   - On my $100 Claude plan, at most two Claude workers run at once, with HQ and Opus's reviews on top, and Astra takes the rest.
+   - My $100 Claude plan runs two workers at most, plus HQ and Opus's reviews. Astra takes only eligible work.
    - With no OpenAI sign-in, at OpenAI's limit or when billed in dollars, Claude takes Astra's share. Count only the usage you see.
 
    My standing calls for Claude's workers, by role, with today's model beside each:

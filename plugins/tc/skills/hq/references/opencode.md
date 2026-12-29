@@ -39,7 +39,7 @@ In an OpenCode worker's brief, replace the background CI watch in step 5 of `dis
 Adapt step 5 of `dispatch.md` for Astra, which can stop after just part of a job:
 
 - **Number each part.** "Keep going until each number is done or blocked. Report once, with the result and check for each."
-- **Test what would cost something to break**, as `testing.md` says. Add a case to an existing test before writing a new one. A look or a motion gets a picture instead.
+- **Test what would cost something to break** (`testing.md`). Extend an existing test first. Leave design and frontend to Claude.
 - **Replace the final review step**, even for several fixes. "Once checks pass, commit and stop without a review or push. HQ starts the review and sends you the findings."
 - **Keep the repo's push authority**, including "Report first", prefaced with "Once HQ says Opus has read it and its findings are fixed,".
 
