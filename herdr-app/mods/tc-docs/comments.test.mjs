@@ -1980,12 +1980,9 @@ test("a save while a comment is written on an enlarged picture keeps the box, an
 
 // ---- pins, each on one spot of a picture
 
-// The same page, with what a click at a pixel of the first picture does, and what close-up.mjs was asked and says.
-async function pinning(found = {}, now = "one.png") {
-  const page = await enlarged();
-  await page.click("zoomed-comment"); // On, and it stays on.
-  const { docs, cx } = page,
-    asked = [],
+// Keep a made-up picture off the real disk: a simulated clock can run out before even a missing file answers.
+function closeUpsFor(docs, now, found = {}) {
+  const asked = [],
     list = host.state.exec;
   host.state.exec = async (program, args, ...more) => {
     if (!String(args[0]).endsWith("close-up.mjs")) return list(program, args, ...more);
@@ -1996,7 +1993,16 @@ async function pinning(found = {}, now = "one.png") {
       stderr: "",
     };
   };
-  docs.answers.copyOf = async () => ({ path: `docs-images/${now}` }); // The files aren't there.
+  docs.answers.copyOf = async () => ({ path: `docs-images/${now}` });
+  return asked;
+}
+
+// The same page, with what a click at a pixel of the first picture does, and what close-up.mjs was asked and says.
+async function pinning(found = {}, now = "one.png") {
+  const page = await enlarged();
+  await page.click("zoomed-comment"); // On, and it stays on.
+  const { docs, cx } = page,
+    asked = closeUpsFor(docs, now, found);
   const over = (px, py) => {
     const { x, y, scale } = docs.zoomed.shown();
     return { x: x + (px + 0.5) * scale, y: y + (py + 0.5) * scale };
@@ -3984,12 +3990,7 @@ for (const kind of ["a single picture", "a pair", "an added pin on a pair"])
       const e = { click_count: 1, local_position: { x: left + wide * 0.75, y: docs.zoomed.middle().y } };
       stage.handlers["on_mouse_down left"](e, cx);
       stage.handlers["on_mouse_up left"](e, cx);
-      docs.answers.copyOf = async () => ({ path: "docs-images/new.png" });
-      const list = host.state.exec;
-      host.state.exec = (program, args, ...more) =>
-        String(args[0]).endsWith("close-up.mjs")
-          ? Promise.resolve({ code: 0, stdout: "{}", stderr: "" })
-          : list(program, args, ...more);
+      closeUpsFor(docs, "new.png");
     }
     if (edit) {
       type("Dark");
@@ -4741,7 +4742,7 @@ const moves = (page) => {
   return page.docs.load(page.cx);
 };
 // The page after a reload, once it has had `n` seconds to finish what the one before was sending.
-async function reloads(t, key, n) {
+async function reloads(t, key, n, picture) {
   const { default: Docs } = await loadMod("tc-docs/main.js"),
     docs = new Docs(),
     cx = context([]),
@@ -4751,6 +4752,7 @@ async function reloads(t, key, n) {
   await settle();
   Object.assign(docs, { me: "p9", width: 1400 });
   docs.answers.tellLost = (_doc, says) => told.push(says);
+  if (picture) closeUpsFor(docs, picture);
   docs.show(key, cx);
   docs.answers.made = Date.now();
   docs.answers.resume(docs.docs, cx);
@@ -5167,8 +5169,9 @@ test("a comment on a picture that the version before this one was sending is fin
     if (args[0] === "send") went.push(saysIn(args));
     return { code: 0, stdout: "", stderr: "" };
   };
-  await reloads(t, KEY, 700);
+  await reloads(t, KEY, 700, spot.file);
   assert.deepEqual(went, ["One."]);
+  assert.ok(kept().list.find((c) => c.id === one.id)?.sent);
 });
 
 // What HQ does with each message, by turns, and what came: `how` is "takes", "is busy", "hangs" or "times out".
