@@ -481,13 +481,30 @@ test("settings: a slow deletion check blocks even if it printed an answer", () =
   const slow = path.join(bin, "slow-home");
   const hooks = path.join(slow, ".claude", "hooks");
   fs.cpSync(here, hooks, { recursive: true });
-  fs.writeFileSync(path.join(hooks, "rm-guard.jq"), '"end", (now as $start | until(now > $start + 12; .) | empty)\n');
+  // Outlive the assertion below: Git Bash's timeout used to report a timeout
+  // only after the native jq had finished on its own.
+  fs.writeFileSync(path.join(hooks, "rm-guard.jq"), '"end", (now as $start | until(now > $start + 22; .) | empty)\n');
   const before = performance.now();
   const result = feed("settings", "rm *", { SHELL: "/bin/bash", HOME: up(slow) });
   const ms = performance.now() - before;
   assert.equal(result.status, 2, told(result));
   assert.match(result.stderr, /deletion check took too long/);
   assert.ok(ms < 15000, `slow check took ${ms} ms`);
+  if (process.platform === "win32") {
+    // Only the jq reading the copy under this test's unique folder.
+    const remaining = execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `Get-CimInstance Win32_Process -Filter "Name='jq.exe'" -ErrorAction Stop |
+          Where-Object { $_.CommandLine -like "*$env:GUARD_TEST_FOLDER*" } | Select-Object -ExpandProperty ProcessId`,
+      ],
+      { encoding: "utf8", timeout: 10000, env: { ...process.env, GUARD_TEST_FOLDER: path.basename(bin) } },
+    );
+    assert.equal(remaining.trim(), "", `jq still running: ${remaining}`);
+  }
 });
 
 test("settings: a Bash command that doesn't parse is blocked", () => {
@@ -568,7 +585,7 @@ const failures = {
   "says half and that it went well": 'out=$("$REAL" "$@"); printf %s "${out:0:$((${#out} / 2))}"; exit 0',
 };
 const programs = Object.fromEntries(
-  ["bash", "cat", "jq", "git"].map((name) => [
+  ["bash", "cat", "jq", "git", "node"].map((name) => [
     name,
     execFileSync(bash, ["-c", `command -v ${name}`], { encoding: "utf8" }).trim(),
   ]),
@@ -603,6 +620,12 @@ ${failures[how]}
   return fs.existsSync(count) && Number(fs.readFileSync(count, "utf8")) >= nth ? result : null;
 }
 
+test("settings: ordinary commands never start the deletion timer", async () => {
+  for (const command of ["git status --short", 'rg "form" scripts', "rm -f /tmp/example/file.txt"]) {
+    assert.equal(await feedFailing("node", "doesn't start", 1, command), null, command);
+  }
+});
+
 // onFailure blocks on every exit but 0, like the 127 of an sh that can't start bash.
 function stopped(result, what) {
   if (result.status > 0) return;
@@ -625,7 +648,7 @@ const guarded = [
   ["a merge", "gh pr merge 7 --squash", ["bash", "cat", "jq", "gh"]],
   ["a long merge", `echo "${"x".repeat(5000)}"; gh pr merge 7`, ["cat"]],
   ["npm in a Bun project", "npm install", ["bash", "cat", "jq"], {}, ["bun.lock"]],
-  ["a delete", 'rm -rf "$S"/*', ["jq"]],
+  ["a delete", 'rm -rf "$S"/*', process.platform === "win32" ? ["jq", "node"] : ["jq"]],
   ["a piped check", "node --test a.test.mjs | tail -5 && git commit -m x", ["jq"]],
   ["a worker's push of main", "git push origin main", ["jq", "hc"], worker],
   ["a worker's push of trunk", `cd '${trunk}' && git push origin trunk`, ["git"], worker],
