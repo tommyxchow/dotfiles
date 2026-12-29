@@ -203,12 +203,10 @@ link "bin/phone-picks.mjs"           "$HOME/.local/bin/phone-picks"
 link "bin/slow-steps.mjs"            "$HOME/.local/bin/slow-steps"
 link "bin/release-check.mjs"         "$HOME/.local/bin/release-check"
 link "bin/cloud-sessions.mjs"        "$HOME/.local/bin/cloud-sessions"
-link "bin/claude2"                   "$HOME/.local/bin/claude2"
 # PowerShell can't run a script with no extension, so each command also has a file it can.
 if [ "$WINDOWS" = 1 ]; then
   link "bin/push-watch.cmd"          "$HOME/.local/bin/push-watch.cmd"
   link "bin/wait-for.ps1"            "$HOME/.local/bin/wait-for.ps1"
-  link "bin/claude2.ps1"             "$HOME/.local/bin/claude2.ps1"
   for name in token-spend leak-check docs-history docs-backup activity phone-doc phone-picks slow-steps release-check cloud-sessions; do
     link "bin/node-command.ps1"      "$HOME/.local/bin/$name.ps1"
   done
@@ -487,7 +485,7 @@ check_hq_core_size
 check_reference_paths() {
   local missing=0
   local ref
-  for ref in $(grep -rhoE '~/\.claude/references/[A-Za-z0-9._-]+' "$DOTFILES/.claude/CLAUDE.md" "$DOTFILES/plugins/tc/skills" | sort -u); do
+  for ref in $(grep -rhoE '~/\.claude/references/[A-Za-z0-9._-]*[A-Za-z0-9_-]' "$DOTFILES/.claude/CLAUDE.md" "$DOTFILES/plugins/tc/skills" | sort -u); do
     if [ ! -f "$DOTFILES/.claude/references/${ref##*/}" ]; then
       printf "  WARN  %s is named in the global file or a skill but is not in .claude/references\n" "$ref"
       missing=1

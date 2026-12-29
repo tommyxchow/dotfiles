@@ -2,7 +2,7 @@
 
 I have a second Claude account for the days the first one's usage runs out. **`claude` is the main account and `claude2` the second.** Either can carry on what the other began, HQ included.
 
-This is only for my personal computers, never for work. Where `~/.claude2` doesn't exist, the installer links nothing and everything runs on the one account.
+This is only for my personal computers, never for work. Where `~/.claude2` doesn't exist, the installer links nothing, the `claude2` command included, and everything runs on the one account.
 
 Claude Code keeps an account's sign-in in its own folder, `~/.claude` or, for `claude2`, `~/.claude2` ([its docs](https://code.claude.com/docs/en/authentication#log-in-with-multiple-accounts)). `install-accounts.sh` links the rest of the second folder to the main one, so there is one of everything else:
 

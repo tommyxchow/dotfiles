@@ -71,6 +71,8 @@ link_second_account() {
     printf "  SKIP  a second Claude account (only for a personal computer with two: docs/accounts.md)\n"
     return 0
   fi
+  link "bin/claude2" "$HOME/.local/bin/claude2"
+  [ "${WINDOWS:-}" != 1 ] || link "bin/claude2.ps1" "$HOME/.local/bin/claude2.ps1"
   # Straight to the repo, as the main folder's are, since a program that saves over a link follows only one.
   for name in settings.json CLAUDE.md statusline-command.sh references; do
     link ".claude/$name" "$HOME/.claude2/$name"

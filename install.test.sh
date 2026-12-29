@@ -50,6 +50,20 @@ out="$(pins '"CLAUDE_CODE_USE_BEDROCK":
   "1", "ANTHROPIC_DEFAULT_HAIKU_MODEL":"chosen"')"
 case "$out" in *"OK "*"CLAUDE_CODE_USE_BEDROCK"*) ;; *) fail "a line break in settings keeps the provider active" "$out" ;; esac
 
+# A reference named at the end of a sentence is found, and one that's missing still warns.
+eval "$(sed -n '/^check_reference_paths() {/,/^}/p' "$here/install.sh")"
+named() (
+  DOTFILES="$tmp/named"
+  mkdir -p "$DOTFILES/.claude/references" "$DOTFILES/plugins/tc/skills"
+  : > "$DOTFILES/.claude/references/there.md"
+  printf '%s\n' "$1" > "$DOTFILES/.claude/CLAUDE.md"
+  check_reference_paths
+)
+out="$(named 'Before a test, read ~/.claude/references/there.md. Then write it.')"
+case "$out" in *WARN*) fail "a reference at the end of a sentence is found" "$out" ;; esac
+out="$(named 'Before a test, read ~/.claude/references/gone.md.')"
+case "$out" in *"WARN  ~/.claude/references/gone.md is"*) ;; *) fail "a missing reference is warned about by its name" "$out" ;; esac
+
 # A machine whose Git takes its hooks from one shared folder, set for every repo.
 printf '[core]\n\thooksPath = %s\n' "$tmp/shared-hooks" > "$tmp/shared.gitconfig"
 out="$(install "$tmp/shared.gitconfig")" || fail "a shared hooks folder doesn't fail the install" "$out"
@@ -96,6 +110,22 @@ out="$(install "$tmp/plain.gitconfig")" || fail "an install through a linked fol
 [ ! -L "$repo/opencode/cli.json" ] && [ "$(cat "$repo/opencode/cli.json")" = "from the repo" ] && [ ! -e "$repo/opencode/cli.json.bak" ] ||
   fail "the repo's own file is left as it is" "$(ls -la "$repo/opencode")"
 rm -f "$config" && install "$tmp/plain.gitconfig" >/dev/null
+
+# The second account's command is only on a computer that has one. What's there and isn't this repo's stays.
+cp "$here/bin/claude2" "$here/bin/claude2.ps1" "$repo/bin/"
+one_home="$home"
+home="$tmp/accounts"
+mkdir -p "$home/AppData/Roaming" "$home/AppData/Local" "$home/.claude2"
+second="$home/.local/bin/claude2"
+out="$(install "$tmp/plain.gitconfig")" || fail "an install with a second account succeeds" "$out"
+[ "$second" -ef "$repo/bin/claude2" ] || fail "claude2 is linked where the second account is" "$out"
+! command -v cygpath > /dev/null || [ "$second.ps1" -ef "$repo/bin/claude2.ps1" ] || fail "claude2 is linked for PowerShell too" "$out"
+rm -r "$home/.claude2"
+out="$(install "$tmp/plain.gitconfig")" || fail "an install with one account succeeds" "$out"
+[ ! -L "$second" ] && [ ! -L "$second.ps1" ] || fail "without the second account, its command goes" "$out"
+echo mine > "$second"
+out="$(install "$tmp/plain.gitconfig")" && [ "$(cat "$second")" = mine ] || fail "a claude2 that isn't this repo's stays" "$out"
+home="$one_home"
 
 # npm's own settings file can hold a sign-in, so the wait is added to it, once, and only by an npm that knows it.
 mkdir "$tmp/npm"
