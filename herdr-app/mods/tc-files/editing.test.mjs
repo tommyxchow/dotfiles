@@ -197,6 +197,7 @@ test("what you typed is there after you go elsewhere, and after a restart", asyn
   first.panel.show(null, first.cx);
   await first.settled();
   assert.ok(find(first.draw(), `unsaved-${ROOT}/a.js`), "it stands over the tree");
+  assert.ok(find(first.draw(), "unsaved-files-bar"));
   await first.press(`unsaved-${ROOT}/a.js`);
   assert.equal(first.panel.code.value(), "one\ntwo\n");
 
@@ -227,6 +228,7 @@ test("a file somebody changed while you typed is never written over, and both ve
     await save(); // With no look yet, the write itself is turned down.
     assert.equal(disk[path], "1\n2\n3\n4\ntheirs\n");
     const both = text(find(draw(), "edit-both-list"));
+    assert.ok(find(draw(), "edit-both-list-bar"));
     for (const word of ["mine", "theirs"]) assert.ok(both.includes(word), both);
 
     await press("edit-keep-both");

@@ -1022,6 +1022,27 @@ test("code follows its file as it changes, at the line you're on, and says so on
   assert.equal(panel.code.value(), old);
 });
 
+test("a card above a code line stays four pixels clear with or without a sideways bar", async () => {
+  host.reset({});
+  const { CodeCard } = await loadMod("tc-files/code-card.js"),
+    card = new CodeCard(),
+    view = {
+      layout: {},
+      width: 500,
+      height: 400,
+      codeLeft: 50,
+      letter: 8,
+      boxOf: () => ({ top: 360, foot: 380 }),
+      underOf: () => 0,
+    };
+  card.open({ line: 17, draw: () => "Who wrote it" }, cx);
+  card.sized(card.now, 100, cx);
+  for (const extra of [0, 8]) {
+    const [box] = card.draw(theme(), { ...view, furthest: () => (extra ? 120 : 0) });
+    assert.equal(view.height + extra - style(box, "bottom"), 356);
+  }
+});
+
 test("a press on a line says who wrote it and leads to its commit, and dragging, a second press or Esc never leaves the card up", async () => {
   const sha = "a".repeat(40),
     asked = [];
@@ -1059,6 +1080,7 @@ test("a press on a line says who wrote it and leads to its commit, and dragging,
     "2,2",
   );
   assert.ok(card().handlers.on_key_up, "what's copied from it has its own spaces (shared/pretty.js)");
+  assert.ok(find(draw(), `${card().elementId}-bar`));
   const words = text(card());
   for (const said of [/It holds still/, /Nav, /, /Stop the nav jumping/]) assert.match(words, said);
   assert.doesNotMatch(words, /It jumped/, "what was asked says why already");

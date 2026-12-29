@@ -5,7 +5,8 @@
 // (code-place.js).
 
 import { div } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
+import { h_flex, v_flex, ScrollHandle } from "gpui-base";
+import { scrollBar } from "./shared/scroll-bar.js";
 import { exec, props, readTextFile, settings, window, writeTextFile } from "herdr";
 import { solidButton, textButton } from "./shared/buttons.js";
 import { colorOf } from "./shared/code-colors.js";
@@ -65,6 +66,7 @@ export const unsavedDot = (t, color = t.foreground) => div().size(7).flex_none()
 export class Editing {
   constructor(panel, keeps) {
     this.panel = panel;
+    this.bothScroll = ScrollHandle.new();
     this.keeps = keeps;
     this.now = null; // The edit under way: { file, code, base, theirs, lost, dirty, both, saving, thrown, wroteAt }.
     this.held = null; // The keys typed while a page is read again as code, as { file, keys }. They go into its box once.
@@ -741,8 +743,10 @@ export class Editing {
                 )
             : div().text_color(t.muted).child("Nothing here"),
         );
+    const id = page ? `edit-both-list-${page}` : "edit-both-list";
     return v_flex()
-      .id(page ? `edit-both-list-${page}` : "edit-both-list") // Each page starts at its top.
+      .id(id)
+      .track_scroll(this.bothScroll)
       .flex_1()
       .min_h(0)
       .overflow_y_scroll()
@@ -767,6 +771,7 @@ export class Editing {
             t,
             (cx) => {
               both.page = to;
+              this.bothScroll.scroll_to_item(0);
               cx.notify();
             },
             null,
@@ -787,7 +792,15 @@ export class Editing {
               ...(page + 1 < pages.length ? [turn("edit-page-on", "Next", page + 1)] : []),
             ]),
         );
-      });
+      })
+      .map((el) =>
+        v_flex()
+          .relative()
+          .flex_1()
+          .min_h(0)
+          .child(el)
+          .children(scrollBar(t, id, this.bothScroll)),
+      );
   }
 
   // Files with words that aren't saved, at the tree's foot, since one you closed would be out of mind there. Not the one that's open.

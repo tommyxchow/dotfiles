@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { host, loadMod, find, findAll, icons, text, focus_handle, nested } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, icons, text, focus_handle, nested, changeShown } from "../../test/fake-host.mjs";
 import { nodeAs } from "../../test/node-as.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { hostsIn, reviewOf } from "./reviews.mjs";
@@ -562,6 +562,21 @@ test("a review with no change kind keeps its pull request mark distinct from its
   const mark = icons(row("work-review-https://x/pull/7"))[0];
   assert.equal(mark, "git-pull-request.svg");
   assert.ok(!icons(row("section-reviews")).includes(mark));
+});
+
+test("a sidebar review with a checkout opens Changes and its arrow opens only GitHub", async () => {
+  const url = "https://github.com/ada/shop/pull/7",
+    { row, opened, cx } = await sidebar({ kept: answer([review(7, 3, { url })]) }),
+    { tellKept } = await loadMod("../shared/tell.js");
+  tellKept("tc.checkouts", { "github.com/ada/shop": { folder: "/code/shop", on: null } });
+  host.state.layout = { id: "root", children: [{ id: "panel", hidden: true }] };
+  const reviewRow = row(`work-review-${url}`);
+  find(reviewRow, `github-review-${url}`).handlers.on_click({}, cx);
+  assert.deepEqual(opened, [url]);
+  assert.equal(changeShown(), null);
+  reviewRow.handlers.on_click({}, cx);
+  assert.equal(changeShown().pull, url);
+  assert.deepEqual(opened, [url]);
 });
 
 test("a row says what it is and how long it has waited, over your own pull requests, and a press opens GitHub", async () => {

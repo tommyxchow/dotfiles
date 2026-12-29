@@ -80,7 +80,6 @@ async function part(name, { files = {}, pushes = [], prs = [], workers = [], ...
   goOn(-ahead);
   const every = [],
     quarters = [],
-    tasks = [],
     all = [hq, ...workers];
   const found = {
     folders: Object.fromEntries(
@@ -140,7 +139,7 @@ async function part(name, { files = {}, pushes = [], prs = [], workers = [], ...
     // The short ones only let the window draw between two steps. The rest it wakes from by itself, long after.
     sleep: (ms) =>
       new Promise((done) => (state.quick ? setTimeout(done, ms / state.quick) : ms > 100 || setImmediate(done))),
-    spawn: (fn) => tasks.push(fn(cx)),
+    spawn: (fn) => fn(cx),
   };
   const { default: SheetSide } = await loadMod("tc-side/main.js"),
     side = new SheetSide();
@@ -152,7 +151,7 @@ async function part(name, { files = {}, pushes = [], prs = [], workers = [], ...
     now = Math.max(now, realNow()) + ms;
     Date.now = () => now;
     try {
-      for (const fn of every) fn(cx);
+      return Promise.all(every.map((fn) => fn(cx)));
     } finally {
       Date.now = realNow;
     }
@@ -599,7 +598,8 @@ async function requested(
   cx.write_to_clipboard = (words) => copied.push(words);
   cx.open_url = (url) => opened.push(url);
   await until(() => inbox.heard && (inbox.every.length || inbox.today?.length || !asks.length));
-  tick();
+  // Finish the opening folder checks before a press changes the log they read.
+  await tick();
   const at_ = (id) => find(side.render(cx), id);
   const says = (n) => text(at_(`request-${n}`))?.replaceAll("\u00a0", " "),
     later = () => after.splice(0).forEach(([, fn]) => fn(cx)); // What was to happen after a while does.
@@ -2514,7 +2514,7 @@ test("HQ's row and Home say you can go from HQ's file, and stay while a session 
     const report = more.says && { app: "claude-code", state: status, msg: more.says },
       terminals = [lead, worker("nav", { status, turn: status === "working" ? 0 : 1, ...(report && { report }) })],
       inbox = await part("inbox", { files, terminals, ...more });
-    inbox.tick();
+    await inbox.tick();
     const leave = saidOf(LEAVE),
       { side, cx } = await part("agents", {
         terminals,

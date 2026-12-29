@@ -3,7 +3,8 @@
 // Herdr's markdown text can't draw images or jump to a heading.
 
 import { div, image, PathBuilder } from "gpui-kit";
-import { h_flex, v_flex, TextView, Scrollbar } from "gpui-base";
+import { h_flex, v_flex, TextView } from "gpui-base";
+import { BAR_ROOM, withBar } from "./scroll-bar.js";
 import { checking, settings, theme, window as app } from "herdr";
 import { listOf, columnsOf, headless, literal, cells, codeOf, plain, wordsOf, FILLER } from "./markdown.js";
 import { shortButton, textButton, toggleButton } from "./buttons.js";
@@ -19,6 +20,7 @@ import { curly, curlyHeading, exactly, heldWords, neat } from "./quotes.js";
 import { facesOf } from "./serifs.js";
 import { deadLines } from "./dead-links.js";
 import { linkTips } from "./link-spots.js";
+import { pullLinks } from "./open-pull.js";
 import { asSquares, codeMarks, codeStrikes, readIn, readThrough, softMarks, withoutStrikes } from "./soft-marks.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
 import {
@@ -554,7 +556,6 @@ const CODE_PAD = 13,
   STRIP = ROW + 2 * STRIP_IN,
   NAME_LEAST = 56; // Enough of a name to know it by, before a long button takes the rest.
 const AROUND_MATCH = 40; // About five letters on each side, so a match isn't against the edge.
-const SCROLLS = 6; // Under the last line of one that scrolls, so its bar isn't on the words.
 const codeWidth = (block, char) => Math.ceil(codeOf(block).longest * char) + 2 * CODE_PAD;
 function codeBox(t, id, block, width, page, its, marks, onLink, onSelect) {
   const {
@@ -673,7 +674,7 @@ function codeBox(t, id, block, width, page, its, marks, onLink, onSelect) {
       wide = cells(block.text.slice(side.from, side.to).split("\n")[0]) * char,
       left = Math.max(0, CODE_PAD + before - AROUND_MATCH);
     // Never past the code's own end, since that would make the block wider than its code.
-    return el.track_scroll(side.handle).child(
+    return el.child(
       div()
         .absolute()
         .top(0)
@@ -689,16 +690,21 @@ function codeBox(t, id, block, width, page, its, marks, onLink, onSelect) {
         .px(1)
         .child(under().left(0))
         .child(under().right(0))
-        .child(
-          div()
-            .id(`code-${id}`)
-            .relative()
-            .w_full()
-            .overflow_scroll()
-            .child(div().ml(-1).w(longest).child(body).child(div().h(SCROLLS).bg(fill)))
-            .when(Boolean(side), spot),
-        )
-        .child(Scrollbar.horizontal(`code-${id}`).mode("always").absolute().inset_0());
+        .map((box) =>
+          withBar(
+            t,
+            `code-${id}`,
+            div()
+              .id(`code-${id}`)
+              .relative()
+              .w_full()
+              .overflow_scroll()
+              .child(div().ml(-1).w(longest).child(body).child(div().h(BAR_ROOM).bg(fill)))
+              .when(Boolean(side), spot),
+            box,
+            { sideways: true, scroll: side?.handle },
+          ),
+        );
   const name = file || language || "Text",
     acts = act ? textPx(act.label, TEXT) + 22 + 4 : 0,
     room = width - 2 - CODE_PAD - 4 - (copy ? ROW + 4 : 0) - (copy && long ? ROW + 4 : 0) - acts,
@@ -1285,14 +1291,18 @@ export function drawPiece(
           .children(was?.(placed, STRIP) ?? []),
       );
   }
-  const said = drawnAs(block.text);
+  const source = drawnAs(block.text),
+    links = pullLinks(source),
+    said = links?.text ?? source;
   const wide = block.kind !== "text",
     size = wide ? typeSize.lead : typeSize.body,
-    both = [...marks, ...found];
+    ranges = [...marks, ...found],
+    both = links ? ranges.map(([a, b, ...rest]) => [links.to(a), links.to(b), ...rest]) : ranges;
   const soft = wide
     ? { behind: [], over: [], square: both.filter(([from, to]) => from < to), beside: null }
     : softMarks(t, id, said, both, { room: box.wide, size, line: readingLine, font: reading }, was?.over);
-  const select = hears && exactly(hears, block.text, said),
+  const heard = hears && exactly(hears, block.text, source),
+    select = links && heard ? (found, cx) => heard(links.selection(found), cx) : heard,
     old = soft.square.filter(([, , , look]) => look?.isGone);
   const text =
     old.length && (block.kind === "table" || (old.length === 1 && (wide || soft.beside)))
@@ -1317,25 +1327,30 @@ export function drawPiece(
       .relative()
       .ml(-left)
       .w(left + width + bleed)
-      .child(
-        div()
-          .id(`table-${id}`)
-          .w_full()
-          .overflow_scroll()
-          .child(
-            div()
-              .pt(12)
-              .pb(14)
-              .w(box.full + 2 * edge)
-              .px(edge)
-              .when(Boolean(fresh), (e) => freshFill(t, {}, 12, 14, { column: box.full, x: edge })(e))
-              .text_size(typeSize.lead)
-              .line_height(readingLine)
-              .text_color(t.foreground)
-              .child(table(t, id, block, text, page)),
-          ),
-      )
-      .child(Scrollbar.horizontal(`table-${id}`).mode("always").absolute().inset_0());
+      .map((boxEl) =>
+        withBar(
+          t,
+          `table-${id}`,
+          div()
+            .id(`table-${id}`)
+            .w_full()
+            .overflow_scroll()
+            .child(
+              div()
+                .pt(12)
+                .pb(14)
+                .w(box.full + 2 * edge)
+                .px(edge)
+                .when(Boolean(fresh), (e) => freshFill(t, {}, 12, 14, { column: box.full, x: edge })(e))
+                .text_size(typeSize.lead)
+                .line_height(readingLine)
+                .text_color(t.foreground)
+                .child(table(t, id, block, text, page)),
+            ),
+          boxEl,
+          { sideways: true },
+        ),
+      );
   const [top, bottom] = spaceAround(blocks, index);
   return div()
     .ml(-box.out)

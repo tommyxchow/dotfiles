@@ -1412,6 +1412,24 @@ test("a page that's moving goes on as a column comes under the pointer, till the
   await rested(async () => assert.deepEqual(turnOver(page, "next", -120), { column: 120, page: 0 }));
 });
 
+test("a board has a draggable bar right through to its last column only when it overflows", async () => {
+  const { page } = await longOne([...forty(), want(50, "working"), want(51, "needs-you"), want(52, "answered")]),
+    { strip } = page.it.board,
+    cx = { notify() {}, stop_propagation() {}, timer: { after() {} } };
+  assert.ok(page.at("board-thumb"));
+  page.at("board-thumb").handlers.on_mouse_down({ position: { x: 0 } }, cx);
+  page.draw();
+  page.at("board-thumb").handlers.on_window_mouse_move({ position: { x: 2000 }, pressed_button: "left" }, cx);
+  page.at("board-thumb").handlers.on_window_mouse_up({}, cx);
+  assert.equal(strip.atEnd, true);
+  assert.equal(strip.drag, null);
+  page.at("board-thumb").handlers.on_mouse_down({ position: { x: 0 } }, cx);
+  strip.leave();
+  assert.ok(strip.isStill);
+  const { page: one } = await longOne();
+  assert.ok(!one.at("board-thumb"));
+});
+
 test("a swipe sideways over a long column moves the board, and the column not a pixel", async () => {
   const { page } = await longOne([...forty(), want(50, "working"), want(51, "needs-you"), want(52, "answered")]),
     { strip } = page.it.board;

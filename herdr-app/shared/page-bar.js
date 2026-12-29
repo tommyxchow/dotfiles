@@ -33,6 +33,7 @@ import { TabDrag } from "./tab-drag.js";
 import { isCut, namePx, tabName } from "./tab-name.js";
 import { besideCross, spareForCross } from "./tab-cross.js";
 import { NARROW, TabStrip } from "./tab-strip.js";
+import { BAR_ROOM } from "./scroll-bar.js";
 import { tipOn, tipRoom } from "./tip.js";
 import { hear, tell, tellKept, toldKept } from "./tell.js";
 import { rowMark } from "./work-states.js";
@@ -294,7 +295,8 @@ export class PageBar {
     const row = h_flex()
       .flex_1()
       .min_w(0)
-      // It's as tall as a tab, so it would cut the shadow of a lifted one.
+      // Keep the strip below the tabs inside the clip. A lifted tab needs room for its shadow too.
+      .h_full()
       .when(!this.drag.isUp, (e) => e.overflow_hidden())
       .gap(2)
       .items_center();
@@ -676,7 +678,8 @@ export class PageBar {
           ? h_flex().id(id).relative().rounded(corner)
           : lit(t, id, h_flex(), { color: boxed ? NO_FILL : title ? t.hover : lookOf(t).tab.over })
       )
-        .h(ROW)
+        // The short pane header has 32px for the tab and its bar together.
+        .h(fits || solo ? ROW : 32 - BAR_ROOM)
         .map((e) => (title ? e.min_w(0).w(wide(doc)) : strip.sized(e, wide(doc))))
         .flex_none()
         .pl(pad)
@@ -824,6 +827,7 @@ export class PageBar {
         .id("tab-room")
         .flex_1()
         .min_w(0)
+        .items_center()
         .gap(GAP)
         .on_size_change((size, cx) => {
           this.room = size.width / (settings().zoom ?? 1);
@@ -871,7 +875,15 @@ export class PageBar {
                           .map(raised.tip)
                           .child(tabOf(doc, open.indexOf(doc), true)),
                       ),
-                  ]),
+                  ])
+                  .when(!fits && !solo, (row) =>
+                    h_flex()
+                      .relative()
+                      .w(strip.shown - GAP)
+                      .pb(BAR_ROOM)
+                      .child(row)
+                      .children(strip.bar(t, "open", strip.shown - GAP)),
+                  ),
               ),
             ),
         )

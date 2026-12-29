@@ -32,13 +32,38 @@ test("a link's words can hold brackets, escaped or in pairs", () => {
   assert.equal(drawn("[a\\]b](C:/a.md)"), "[a\\]b](file:///C:/a.md)");
 });
 
-test("a pull request's link stays as it's written and can be pressed too, and one comment of it is only a web page", () => {
+test("a pull request in Herdr has a way to GitHub and one to Changes, leaving comments and code alone", () => {
   const pull = "https://github.com/ada/shop/pull/12";
-  assert.deepEqual(withAddresses(`See [#12](${pull}) and [web](https://example.com/a).`, HOME), {
-    drawn: `See [#12](${pull}) and [web](https://example.com/a).`,
-    links: [pull],
+  assert.deepEqual(withAddresses(`See [#12](${pull}) and [web](https://example.com/a).`, HOME, false, true), {
+    drawn: `See [#12 ↗](${pull}) [Changes](${pull}#herdr=changes) and [web](https://example.com/a).`,
+    links: [pull, `${pull}#herdr=changes`],
   });
   assert.deepEqual(withAddresses(`[a comment](${pull}/#pullrequestreview-1) and \`[x](${pull})\``, HOME).links, []);
+  const bare = `See ${pull}. Leave ${pull}/checks and \`${pull}\` alone.`;
+  assert.equal(
+    withAddresses(bare, HOME, false, true).drawn,
+    `See [${pull} ↗](${pull}) [Changes](${pull}#herdr=changes). Leave ${pull}/checks and \`${pull}\` alone.`,
+  );
+  assert.equal(drawn(bare), bare);
+});
+
+test("chat offers Changes for wrapped PR links without rewriting another link or a reference", () => {
+  const pull = "https://github.com/ada/shop/pull/12",
+    show = (text) => withAddresses(text, HOME, false, true).drawn,
+    both = (label) => `[${label} ↗](${pull}) [Changes](${pull}#herdr=changes)`;
+  for (const [left, right] of [
+    ["(", ")"],
+    ["**", "**"],
+    ["_", "_"],
+    ['"', '"'],
+    ["'", "'"],
+  ])
+    assert.equal(show(`${left}${pull}${right}.`), `${left}${both(pull)}${right}.`);
+  assert.equal(show(`<${pull}>`), both(pull));
+  for (const dest of [pull, `<${pull}>`, `${pull} 'title'`])
+    assert.equal(show(`[Fix [WIP] nav](${dest})`), both("Fix [WIP] nav"));
+  for (const raw of [`[see ${pull} here](https://example.com)`, `[a]: ${pull}`, `![img](${pull})`])
+    assert.equal(show(`See ${pull}\n${raw}`), `See ${both(pull)}\n${raw}`);
 });
 
 test("everything else in a reply stays as it's written", () => {

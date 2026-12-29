@@ -23,7 +23,9 @@ import { openDoc } from "./docs-open.js";
 import { day } from "./format.js";
 import { lights, lightsWords } from "./motion.js";
 import { openChange } from "./open-changes.js";
-import { isOut, openOut, outArrow } from "./outward.js";
+import { openPage } from "./outward.js";
+import { openPull } from "./open-pull.js";
+import { pageArrow } from "./work-rows.js";
 import { projectOf } from "./projects.js";
 import { copyMark, selectable } from "./select.js";
 import { spentLine } from "./spent.js";
@@ -393,7 +395,10 @@ export function agentCard(theme, facts) {
                 .items_start() // By the first line of one that takes two.
                 .when(Boolean(one.url || one.change), (el) =>
                   el.map(lightsWords(t, `fact-${id}-${one.id ?? i}`, { x: DOC_X })).on_click((_e, cx) => {
-                    if (one.url) return openOut(one.url, cx);
+                    if (one.url) {
+                      if (!openPull(one.url, { target: id })) return openPage(one.url, cx);
+                      return leaving(cx);
+                    }
                     leaving(cx);
                     openChange(one.change);
                   }),
@@ -407,7 +412,7 @@ export function agentCard(theme, facts) {
                     .when(Boolean(one.counts), (el) => el.text_color(t.muted))
                     .child(withCode(one)),
                 )
-                .children(isOut(one.url) ? [onLine(outArrow(t))] : []),
+                .children(one.url ? [onLine(pageArrow(t, { id: `fact-${id}-${one.id ?? i}`, url: one.url }))] : []),
             ),
           ),
       saying &&

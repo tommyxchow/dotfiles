@@ -17,7 +17,7 @@ import {
 } from "./shared/review-card.js";
 import { pullMark } from "./shared/titles.js";
 import { heading, icon, pressable, rows, section } from "./home-parts.js";
-import { isOut, outArrow } from "./shared/outward.js";
+import { pageArrow } from "./shared/work-rows.js";
 import { ASK_MARK, ASK_WORDS, LEAD } from "./home-style.js";
 
 // Whether they all show, kept on this computer.
@@ -67,7 +67,7 @@ function drawn(t, { list, githubNotice, signOut, at, cards, clicks }) {
                 .child(clicks.says(review.id) ?? waitSays(review)),
             ),
         )
-        .child(isOut(review.url) ? outArrow(t) : icon("mods/tc-docs/arrow-right.svg", t.dim, 12)),
+        .child(pageArrow(t, review)),
       () => reviewCard(t, review),
     );
   return section(

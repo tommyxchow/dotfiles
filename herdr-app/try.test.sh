@@ -7,6 +7,12 @@
 out="$(try up "$dir" "$repo/mods/tc-changes" 2>&1)" || fail "up exits 0: $out"
 try wait "$dir" 30 >/dev/null 2>&1 || fail "wait finds the window up opened"
 
+if [ -f "$home/mods/try-safe/shared/where.js" ] && [ -f "$home/mods/try-safe/shared/unless-cut.js" ]; then
+  pass "the private window's link guard has the folder reader and its timeout"
+else
+  fail "the private window's link guard lacks a file: $(ls "$home/mods/try-safe/shared")"
+fi
+
 if grep -q new "$home/mods/tc-changes/main.js" && [ -f "$home/mods/tc-changes/shared/fade.js" ] &&
   [ ! -e "$home/mods/tc-changes/shared/unused.js" ] && [ ! -e "$home/mods/tc-changes/panel.test.mjs" ] &&
   [ -f "$home/mods/agents/mod.json" ] && [ -f "$home/mods/agents/wait.mjs" ] &&

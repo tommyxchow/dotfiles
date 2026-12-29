@@ -7,8 +7,10 @@
 import { breaksIn } from "./code-colors.js";
 import { textEm } from "./lines.js";
 
+export const LINK =
+  /\[((?:[^[\]\\]|\\.|\[(?:[^[\]\n]|\[[^[\]\n]*\])*\])*)\]\(\s*(<[^<>\n]*>|(?:[^()\s]|\([^()\s]*\))+)((?:\s+(?:"[^"]*"|'[^']*'))?\s*)\)/y;
 const CODE = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/y,
-  LINK = /\[((?:[^[\]\\]|\\.|\[[^[\]]*\])*)\]\((<[^<>\n]*>|(?:[^()\s]|\([^()\s]*\))+)(\s+"[^"]*")?\)/y,
+  AUTO = /<(https?:\/\/[^\s<>]+)>/y,
   BARE = /https?:\/\/[^\s<>]*[^\s<>.,:;!?'")\]*_]/y,
   STRONG = /(\*\*|__|\*|_|~~)(?=\S)([\s\S]*?\S)\1(?![*_])/y;
 const ITEM = /^ {0,3}(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/;
@@ -66,6 +68,7 @@ const read = (runs, words, open, close, url, over) => {
         found[2].replace(/^<|>$/g, ""),
         over + at + 1,
       );
+    else if (!url && (found = is(AUTO))) add(runs, found[1], open + "<", ">" + close, found[1], over + at + 1);
     else if (!url && (found = is(BARE))) add(runs, found[0], open, close, found[0], over + at);
     else if (!(/[_\w]/.test(words[at - 1] ?? "") && words[at] === "_") && (found = is(STRONG)))
       read(runs, found[2], open + found[1], found[1] + close, url, over + at + found[1].length);

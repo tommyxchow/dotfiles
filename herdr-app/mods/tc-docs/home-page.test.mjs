@@ -257,11 +257,30 @@ test("the summary scrolls beside requests and rejoins them when the two columns 
         assert.equal(find(main, "home-side-0"), null);
         assert.ok(find(side, "section-today") && find(side, "section-repos"));
         assert.ok(style(side, "overflow_y_scroll"));
+        assert.ok(page.at("home-summary-bar"));
         assert.equal(style(main, "w"), style(side, "left"), "the wheel over the summary cannot also reach requests");
         assert.notEqual(style(side, "track_scroll"), style(main, "track_scroll"));
       }
     }
   }
+});
+
+test("Home keeps its scroll bars when the rows change and moves them when the columns change", async () => {
+  const asked = [want(1, "working")],
+    page = await mod({ ...shared(CLEAR, work()), asked, width: 1300 });
+  page.draw();
+  const bar = page.it.views.views.get("bar-home").entity;
+  let updates = 0;
+  page.cx.notify = (view) => {
+    if (view === bar) updates++;
+  };
+  asked.push(want(2, "working"));
+  page.draw();
+  assert.equal(updates, 0);
+  page.docs.width = 700;
+  page.draw();
+  assert.ok(updates > 0);
+  assert.equal(page.at("home-summary-bar"), null);
 });
 
 test("Home says what Today is headed with, beside the chart or in a line of its own, and a press opens it", async () => {
@@ -2730,6 +2749,26 @@ test("Home shows the sidebar's GitHub notice even without rows, once while both 
   assert.equal(page.at("section-reviews"), null);
   host.state.layout.children[0].size.px = 48;
   assert.equal(text(page.at("section-reviews")), `To review${githubNotice}`);
+});
+
+test("on Home a review and your own PR open Changes, with GitHub one press away", async () => {
+  const url = "https://github.com/ada/shop/pull/",
+    page = await mod(shared(CLEAR, { ...work([], [{ ...PR, url: url + 3 }]), reviews: [review(1, { url: url + 1 })] })),
+    { tellKept } = await loadMod("../shared/tell.js");
+  tellKept("tc.checkouts", { "github.com/ada/shop": { folder: "/code/shop", on: null } });
+  host.state.layout = { id: "root", children: [{ id: "panel", hidden: true }] };
+  for (const [id, row, n] of [
+    ["review-1", "review-1", 1],
+    ["pr", "loose-pr", 3],
+  ]) {
+    const was = changeShown();
+    page.click(`github-${id}`);
+    assert.equal(page.opened.at(-1), url + n);
+    assert.deepEqual(changeShown(), was);
+    page.click(row);
+    assert.equal(changeShown().pull, url + n);
+  }
+  assert.equal(page.opened.length, 2);
 });
 
 test("pull requests that wait for your review come over your own on Home, say what the sidebar's do, and aren't there with none", async () => {

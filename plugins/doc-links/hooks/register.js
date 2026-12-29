@@ -1,4 +1,4 @@
-// A Claude Code mod: a link to a file or a pull request in a reply opens in Herdr on a click (tc-docs' `link=` command).
+// A Claude Code mod: a reply's files open here and its pull requests offer GitHub and Changes (tc-docs' `link=` command).
 //
 // Claude Code takes clicks itself in full screen. It reads `C:/a.md` as an address of a kind called `c:` and drops the click without a
 // word (2.1.358), so each such link is drawn as `file:///C:/a.md`. The reply itself isn't changed. Two kinds of click get there:
@@ -35,9 +35,9 @@ export function register(on) {
     if (e.surface !== "terminal") return next(e);
     const home = (await $.env.get("HOME")) ?? (await $.env.get("USERPROFILE")) ?? "~",
       { value: focus } = await $.state.get({ plugin: "engine", key: "focus" }),
-      { drawn, links } = withAddresses(e.props.text, home, focus === "focused");
+      inHerdr = await $.env.get("HC_TERMINAL_ID"),
+      { drawn, links } = withAddresses(e.props.text, home, focus === "focused", Boolean(inHerdr));
     if (!links.length) return next(e);
-    const inHerdr = await $.env.get("HC_TERMINAL_ID");
     if (!inHerdr || !e.viewport?.isFullscreen || e.props.isSummary || links.length > MOST)
       return next({ ...e, props: { ...e.props, text: drawn } });
     const { Box, Markdown, Text } = $.ui.resolve(e);

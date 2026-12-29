@@ -1,7 +1,8 @@
 // A press opens this part's changes in place. The sidebar shares the list, and each panel knows which card is open in it.
 
 import { div } from "gpui-kit";
-import { h_flex, v_flex, Popover } from "gpui-base";
+import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
+import { withBar } from "./scroll-bar.js";
 import { window as frame } from "herdr";
 import { setShared, shared } from "./one-read.js";
 import { changesIn, timeUsed, opened } from "./changed-parts.js";
@@ -79,6 +80,7 @@ const cards = new WeakMap(),
 export function forgetChange(motion) {
   const card = cards.get(motion);
   if (card) {
+    card.scroll.release();
     const until = markRead(card.rows);
     if (!changeOn(card.part)) closing.set(motion, { id: card.id, rows: card.rows, quiet: true, until });
     const over = hovered.get(motion);
@@ -126,7 +128,7 @@ async function preview(link, cx, copy) {
   return drawnFrom(it, copy, (ms) => cx.sleep(ms));
 }
 
-export function changeCard(t, rows, pictures, close) {
+export function changeCard(t, rows, pictures, close, scroll = null) {
   const { box, rim, corner } = lookOf(t);
   return v_flex()
     .id("changed-card")
@@ -192,7 +194,8 @@ export function changeCard(t, rows, pictures, close) {
           .whole()
           .flex_none();
       }),
-    );
+    )
+    .map((el) => withBar(t, "changed-card", el, div().relative().w(WIDTH), { scroll }));
 }
 
 export const railChange =
@@ -227,7 +230,7 @@ export function changedDot(
       }
       const pictures = new Map();
       if (cards.has(owner)) forgetChange(owner);
-      cards.set(owner, { pictures, id, part, rows, quiet: true });
+      cards.set(owner, { pictures, id, part, rows, quiet: true, scroll: ScrollHandle.new() });
       for (const { number, picture, before } of rows)
         if (picture)
           cx.spawn(async (cx) => {
@@ -264,10 +267,16 @@ export function changedDot(
     .trigger(trigger)
     .when(up, (el) =>
       el.content(
-        changeCard(t, rows, current.pictures, (cx) => {
-          list?.reset();
-          toggle(false, cx);
-        }).when(rail, (card) => {
+        changeCard(
+          t,
+          rows,
+          current.pictures,
+          (cx) => {
+            list?.reset();
+            toggle(false, cx);
+          },
+          current.scroll,
+        ).when(rail, (card) => {
           // Inbox joins its cell. The other lists start a gap beyond the rail.
           const inset = part === "agents" ? (railWidth() - RAIL_W) / 2 : 0;
           return card.ml(RAIL_HIT + inset + (part === "inbox" ? 0 : STEP));

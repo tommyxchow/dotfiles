@@ -32,7 +32,7 @@ import { Glide, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
 import { cut } from "./shared/page-edge.js";
 import { down } from "./shared/stays-down.js";
 import { rowsIn } from "./shared/row-views.js";
-import { FADE as SCROLL_FADE, levelWith, moreAt, scrollBar } from "./shared/scroll-bar.js";
+import { BAR_ROOM, FADE as SCROLL_FADE, levelWith, moreAt, scrollBar } from "./shared/scroll-bar.js";
 import { named } from "./shared/session-line.js";
 import { RING, flushMark, headColor, stateMark } from "./shared/work-states.js";
 import { HeldList } from "./shared/held-list.js";
@@ -744,6 +744,7 @@ function drawStrip(t, view, all, { left, room, beyond, each, pitch, scroll, inOw
     div()
       .id("board")
       .relative()
+      .when(!strip.fits, (el) => el.pb(BAR_ROOM))
       .w_full()
       .overflow_hidden()
       .on_scroll_wheel((e, cx) => {
@@ -776,7 +777,8 @@ function drawStrip(t, view, all, { left, room, beyond, each, pitch, scroll, inOw
           ),
       )
       .children(before ? [fade("left", 0, before, t.background, clear)] : [])
-      .children(after ? [fade("right", left + room - after, after, clear, t.background)] : []);
+      .children(after ? [fade("right", left + room - after, after, clear, t.background)] : [])
+      .children(strip.bar(t, "board", room, left));
   return rows ? rows.drawing(t.motion.cx, el) : el();
 }
 

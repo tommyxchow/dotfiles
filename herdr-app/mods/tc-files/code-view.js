@@ -10,7 +10,7 @@ import { codeFont } from "./shared/code-font.js";
 import { SQUARE, SQUARE_IN, colorSquare } from "./shared/color-square.js";
 import { codeColors, lookOf } from "./shared/look.js";
 import { NEXT } from "./shared/motion.js";
-import { scrollBar } from "./shared/scroll-bar.js";
+import { BAR_ROOM, scrollBar, sideThumb } from "./shared/scroll-bar.js";
 import { CODE_LINE, codeMark, freeCorners, lineShape, wavy } from "./shared/soft-marks.js";
 import { indentOf } from "./edit.js";
 import { CodeLines, Layout, inOrder } from "./code-lines.js";
@@ -335,6 +335,7 @@ export class CodeView {
         if (e.delta.y) scrolled(cx);
       })
       .child(this.ruler(font, size))
+      .when(this.furthest() > 0, (el) => el.pb(BAR_ROOM))
       .child(
         v_virtual_list(
           "code-lines",
@@ -351,7 +352,13 @@ export class CodeView {
           .track_scroll(this.scroll)
           .overflow_y_scroll(),
       )
-      .children(scrollBar(t, "code-lines", this.scroll))
+      .child(
+        div()
+          .absolute()
+          .inset_0()
+          .bottom(this.furthest() > 0 ? BAR_ROOM : 0)
+          .children(scrollBar(t, "code-lines", this.scroll)),
+      )
       .children(this.sideBar(t))
       .children(over(this));
   }
@@ -670,22 +677,20 @@ export class CodeView {
   sideBar(/** @type {Drawn} */ t) {
     const most = this.furthest();
     if (!most) return [];
-    const run = this.width - this.codeLeft - 12,
-      long = Math.max(48, (run * run) / (run + most));
+    const run = Math.max(2, this.width - this.codeLeft - 12),
+      long = Math.min(run - 1, Math.max(48, (run * run) / (run + most)));
     return [
-      div()
-        .id("code-sideways")
-        .absolute()
-        .bottom(1)
-        .left(this.codeLeft + ((run - long) * Math.min(most, this.left)) / most)
-        .w(long)
-        .h(12)
-        .cursor_pointer()
-        .on_mouse_down("left", (e, cx) => {
+      sideThumb(
+        t,
+        "code-sideways",
+        this.codeLeft + ((run - long) * Math.min(most, this.left)) / most,
+        long,
+        Boolean(this.pulls),
+        (e, cx) => {
           this.pulls = { x: e.position.x, from: this.left, by: most / Math.max(1, run - long) };
-          cx.stop_propagation();
-        })
-        .child(div().absolute().bottom(1).left(0).right(0).h(4).rounded(2).bg(`${t.dim}99`)),
+          cx.notify();
+        },
+      ),
     ];
   }
 
@@ -719,7 +724,7 @@ export class CodeView {
   drag(e, cx) {
     if (this.pulls) {
       const { x, from, by } = this.pulls;
-      if (e.pressed_button !== "left") this.pulls = null;
+      if (e.pressed_button !== "left") this.drop(cx);
       else this.sideways(this.left - from - ((e.position.x - x) / zoom()) * by, cx);
       return;
     }
@@ -735,7 +740,10 @@ export class CodeView {
     if (past && !this.drags.pulling) this.pull(cx);
   }
   drop(cx) {
-    this.pulls = null;
+    if (this.pulls) {
+      this.pulls = null;
+      cx.notify();
+    }
     if (!this.drags) return;
     this.drags = null;
     cx.notify();

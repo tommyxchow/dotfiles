@@ -5,6 +5,7 @@ import { settings } from "herdr";
 import { HELD, isStill } from "./motion.js";
 import { TabCross } from "./tab-cross.js";
 import { TabNames } from "./tab-name.js";
+import { sideThumb } from "./scroll-bar.js";
 
 // Enough for a sentence as a title. Below 130 too many names read alike, so the row goes sideways.
 export const TAB_MOST = 400,
@@ -222,6 +223,7 @@ export class TabStrip {
   // The row is gone, and Herdr doesn't say the pointer left what goes away under it.
   gone() {
     if (this.last) this.cross = new TabCross();
+    this.cancelPull();
     this.still?.cancel?.();
     this.over = this.inside = this.waits = false;
     this.last = null;
@@ -278,6 +280,7 @@ export class TabStrip {
 
   // The row as it's about to be drawn: how much each tab takes, with the gap after it, and how much of them shows.
   lay(takes, seen) {
+    if (seen !== this.seen || takes.length !== this.all) this.cancelPull();
     this.starts = startsOf(takes);
     this.seen = seen;
     this.at = this.within(this.at);
@@ -323,6 +326,47 @@ export class TabStrip {
   }
   get px() {
     return this.pxAt(this.at);
+  }
+  cancelPull() {
+    if (!this.pulling) return;
+    this.at = Math.round(this.at);
+    this.pulling = this.moving = null;
+  }
+  // Follow the pointer between whole tabs or columns. Releasing uses the same stops as a swipe.
+  bar(t, id, width, left = 0) {
+    if (this.fits || width <= 1) {
+      this.cancelPull();
+      return [];
+    }
+    const most = this.pxAt(this.end),
+      long = Math.min(width - 1, Math.max(40, (width * this.seen) / (this.seen + most))),
+      run = width - long;
+    const done = (cx) => {
+      if (!this.pulling) return;
+      this.pulling = null;
+      this.moving = null;
+      this.go(Math.round(this.at), cx);
+      this.said(cx);
+    };
+    return [
+      sideThumb(t, `${id}-thumb`, left + (run * this.px) / most, long, Boolean(this.pulling), (e, cx) => {
+        this.moving?.cancel?.();
+        this.free = false;
+        this.policy = { ...HELD, easing: "ease-out" };
+        this.moving = this.pulling = { x: e.position.x, start: this.px, by: most / run / (settings().zoom ?? 1) };
+        this.said(cx);
+      }).when(Boolean(this.pulling), (el) =>
+        el
+          .on_window_mouse_move((e, cx) => {
+            if (!this.pulling) return;
+            if (e.pressed_button !== "left") return done(cx);
+            const { start, x, by } = this.pulling;
+            this.at = this.within(this.placeAt(start + (e.position.x - x) * by));
+            this.said(cx);
+          })
+          .on_window_mouse_up("left", (_e, cx) => done(cx)),
+      ),
+    ];
   }
   // Whether any of the tab in place `i` shows. At rest only whole ones do.
   shows(i) {
@@ -386,6 +430,7 @@ export class TabStrip {
   // Takes a turn of the wheel or a swipe when it's a sideways one, and says whether it was. A mouse's thumb wheel and a
   // trackpad say x, and so does Shift with the wheel, but for a few that keep it in y.
   wheel(e, cx, zoom = 1) {
+    if (this.pulling) return true;
     const { x, y } = e.delta,
       now = Date.now(),
       lines = Boolean(e.delta_lines),

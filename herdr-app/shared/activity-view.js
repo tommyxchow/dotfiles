@@ -36,7 +36,7 @@ import { earlier, lendTo, reads, together, trying } from "./carry-on.js";
 import { typeInto } from "./type-into.js";
 import { job } from "./stalls.js";
 import { unlessCut } from "./unless-cut.js";
-import { readdir, watchFolder } from "./where.js";
+import { checkFolder, readdir, watchFolder } from "./where.js";
 
 const dir = () => `${home().replace(/\\/g, "/")}/${ACTIVITY_DIR}`;
 export const reportPath = (entry) => `${dir()}/${REPORTS}/${entry.report}`;
@@ -123,7 +123,7 @@ export class LogReader {
 
   // The lines of each day, which are the very same list as long as nothing was added to that day, and the oldest day's file, which
   // `days` leaves out, or null. A page can ask for more days while it reads, so how many is settled first.
-  async byDay(cx, asked = this.days) {
+  async byDay(cx, asked = this.days, checking = false) {
     this.isShort = false;
     const { read, readers } = this.held;
     for (const one of readers) if (!one.deref()) readers.delete(one);
@@ -149,8 +149,12 @@ export class LogReader {
     }
     const kept = new Set(files.slice(-most - 1).map((name) => `${dir()}/${name}`));
     for (const path of read.keys()) if (!kept.has(path)) read.delete(path);
-    this.before = before;
-    return { asked, days, before };
+    const result = { asked, days, before };
+    if (!checking) {
+      this.before = before;
+      this.lastDays = result;
+    }
+    return result;
   }
 
   // When the days asked for start, since `lines` has the one before too. Null when that's all there is.
@@ -263,6 +267,21 @@ export class LogReader {
     const mine = {};
     const watching = (this.watching = (this.watching ?? 0) + 1), // Started again, the one before stops at its next step.
       old = () => this.watching !== watching;
+    this.check?.cancel?.();
+    this.check = checkFolder(cx, async (cx) => {
+      const last = this.lastDays;
+      if (old() || !last) return;
+      // Activity checks the lane file too, and already compares everything it would publish.
+      if (this instanceof ActivityLog) {
+        if (!this.began) await this.loads(cx, load);
+        return;
+      }
+      const { days, before } = await this.byDay(cx, this.days, true);
+      if (old() || this.lastDays !== last) return;
+      const same =
+        before === last.before && days.length === last.days.length && days.every((day, i) => day === last.days[i]);
+      if (!same) await this.loads(cx, load);
+    });
     this.agains = 0; // Never on and on: an old day's file can be broken for good.
     while (!old()) {
       try {

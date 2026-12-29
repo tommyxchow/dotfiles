@@ -145,6 +145,19 @@ const lines = read(Array.from({ length: 200 }, (_, i) => `line ${i}`).join("\n")
   size = { height: 600, pitch: 20 },
   gone = (ops, y = 1005, more = {}) => follow({ y, ...more }, ops, lines, size);
 
+test("the scroll bar below unwrapped code reaches the last character and disappears on wrap", async () => {
+  const view = new CodeView("word ".repeat(200), "sample.txt", { width: 420, wraps: false }),
+    cx = { notify() {}, stop_propagation() {}, sleep: async () => {} };
+  await view.ready(cx);
+  const [bar] = view.sideBar({ dim: "#666666" });
+  assert.ok(find(bar, (n) => n.elementId === "code-sideways-over"));
+  bar.handlers.on_mouse_down({ position: { x: 12 } }, cx);
+  view.drag({ position: { x: 1000 }, pressed_button: "left" }, cx);
+  assert.equal(view.left, view.furthest());
+  view.set_soft_wrap(true);
+  assert.deepEqual(view.sideBar({}), []);
+});
+
 test("your place is followed through the wheel and stops at both ends", () => {
   assert.equal(gone([{ at: at(60) }]), 1005, "nothing moved");
   const turns = (...by) => by.map((by) => ({ at: at(60), by }));

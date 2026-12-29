@@ -9,9 +9,13 @@ const FENCED = String.raw`(?:^|\n)[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)*(?<fence>\x
   WHOLE = String.raw`(?:file:\/\/\/|[A-Za-z]:[\\/]|~[\\/]|\/(?!\/))`,
   TO = String.raw`(?:<(?<spaced>${WHOLE}[^<>\n]*)>|(?<plain>${WHOLE}(?:[^\s()<>]|\([^\s()<>]*\))*))`,
   // A pull request's own page, as Herdr's shared/pull-address.js has it.
-  PULL = String.raw`https?:\/\/[\w.:-]+\/[\w-]+\/[\w.-]+\/pull\/\d+`,
+  PULL = String.raw`https?:\/\/[\w.:-]+\/[\w-]+\/[\w.-]+\/pull\/[1-9]\d{0,9}(?:\/(?:files|changes))?\/?`,
+  // Consume other links and reference definitions whole so an address inside one never becomes another link.
+  REF = String.raw`(?:^|\n)[ \t>]*\[[^\]\n]+\]:[^\n]*`,
+  OTHER = String.raw`(?:<[^<>\n]*>|(?:[^\s()<>]|\([^\s()<>]*\))*)`,
+  BARE = String.raw`<(?<auto>${PULL})>|(?<![^\s(*_"'])(?<bare>${PULL})(?=[)*_"']*[.,:;!?]?(?:\s|$))`,
   LINK = new RegExp(
-    String.raw`${FENCED}|${TICKED}|${WORDS}\(\s*(?:${TO}|(?<pull>${PULL}))(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)`,
+    String.raw`${FENCED}|${TICKED}|${REF}|${WORDS}\(\s*(?:${TO}|(?<pull>${PULL}|<${PULL}>)|${OTHER})(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)|${BARE}`,
     "g",
   );
 
@@ -31,12 +35,20 @@ export function addressOf(path, home, isAgain = false) {
 
 // The reply with each link to a file by its whole address, and those addresses with the pull requests it links to. A title on a link goes, since Claude Code writes it and
 // the path out after the words.
-export function withAddresses(text, home, isAgain) {
+export function withAddresses(text, home, isAgain, inHerdr = false) {
   const links = new Set();
   const drawn = text.replace(LINK, (all, ...rest) => {
-    const { words, spaced, plain, pull } = rest.at(-1),
-      path = spaced ?? plain;
-    if (pull && !all.startsWith("!")) links.add(pull);
+    const { words, spaced, plain, pull, bare, auto } = rest.at(-1),
+      path = spaced ?? plain,
+      url = pull?.replace(/^<|>$/g, "") ?? (inHerdr && (bare ?? auto));
+    if (url && !all.startsWith("!")) {
+      links.add(url);
+      if (inHerdr) {
+        const changes = `${url}#herdr=changes`;
+        links.add(changes);
+        return `[${words ?? url} ↗](${url}) [Changes](${changes})`;
+      }
+    }
     if (!path || all.startsWith("!")) return all;
     const link = addressOf(path, home, isAgain);
     links.add(link);

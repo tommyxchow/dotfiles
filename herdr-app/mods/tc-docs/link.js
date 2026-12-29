@@ -4,12 +4,12 @@
 
 import { notify, run } from "herdr";
 import { partsOf, passOn, pathIn } from "./shared/open-file.js";
-import { pullOf } from "./shared/pull-address.js";
+import { changesPull, pullOf } from "./shared/pull-address.js";
 
 export async function handleLink({ link, source }) {
   if (link.kind === "url") {
     const url = link.url ?? link.raw;
-    if (!pullOf(url)) return "pass"; // One comment of it, say.
+    if (!pullOf(url) && !changesPull(url)) return "pass"; // One comment of it, say.
     run(`tc-docs.link=${url}`); // As it's written, since the browser can have it yet, at its files.
     return "handled";
   }

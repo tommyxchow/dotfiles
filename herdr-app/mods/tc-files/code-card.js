@@ -2,7 +2,8 @@
 // row (shared/hover-card.js), and starts where the code does, so the line numbers stay in sight. It goes as soon as the code moves.
 
 import { div } from "gpui-kit";
-import { v_flex } from "gpui-base";
+import { v_flex, ScrollHandle } from "gpui-base";
+import { BAR_ROOM, scrollBar } from "./shared/scroll-bar.js";
 import { settings } from "herdr";
 import { LINE_TALL, TEXT, lookOf, raised } from "./shared/look.js";
 import { GONE_MS, NEXT, pop } from "./shared/motion.js";
@@ -27,9 +28,11 @@ export const wordsIn = (view, wanted) => widthIn(view, wanted) - EDGES;
 export class CodeCard {
   now = null;
   nth = 0;
+  scroll = ScrollHandle.new();
 
   // `line` is where it belongs, from 0, `at` the letter in it when it's about one row of that, `across` how many letters in it starts, `draw(t)` what it says and `lit` whether its line is.
   open({ line, at = null, across = 0, width = WIDTH, lit = false, draw }, cx) {
+    this.scroll.scroll_to_item(0);
     this.now = { nth: ++this.nth, line, at, across, width, lit, draw, tall: null, side: null, up: false };
     cx.notify();
   }
@@ -77,10 +80,13 @@ export class CodeCard {
         .absolute()
         .left(left)
         .w(width)
-        .map((el) => (isOver ? el.bottom(view.height - top + OFF) : el.top(foot + OFF)))
+        .map((el) =>
+          isOver ? el.bottom(view.height - top + OFF + (view.furthest() > 0 ? BAR_ROOM : 0)) : el.top(foot + OFF),
+        )
         .child(
           pop(v_flex(), now.up, slideFrom(isOver ? "above" : "below", RISE))
             .id(`code-card-${now.nth}`) // Each its own, or Herdr has no size to tell of one as tall as the last.
+            .track_scroll(this.scroll)
             .max_h(Math.max(80, isOver ? over : under))
             .overflow_y_scroll()
             .cursor_default()
@@ -99,7 +105,8 @@ export class CodeCard {
             .text_color(t.foreground)
             .on_size_change((size, cx) => this.sized(now, size.height, cx))
             .child(now.draw(t)),
-        ),
+        )
+        .children(scrollBar(t, `code-card-${now.nth}`, this.scroll, { stays: true })),
     ];
   }
   // Its side is known only now, and Herdr fades what was there the draw before.

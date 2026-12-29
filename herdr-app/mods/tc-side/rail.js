@@ -4,7 +4,8 @@
 // the whole section, with its number in red while any of those sessions needs you.
 
 import { div, svg } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
+import { h_flex, v_flex, ScrollHandle } from "gpui-base";
+import { scrollBar } from "./shared/scroll-bar.js";
 import { besideCard, CardRows, CARD_PAD, HEADING_BOTTOM, cardAs } from "./parts.js";
 import { SECTION_ICONS } from "./section-icons.js";
 import { listRoom } from "./sidebar.js";
@@ -29,6 +30,7 @@ export const AGENTS = "agents-counts";
 export class Rail {
   constructor(split) {
     this.split = split;
+    this.scroll = ScrollHandle.new();
     this.cards = new HoverCards(undefined, PEEK_MS);
     this.cards.nextTo(split.strip);
     // Each list stays where it was scrolled to. They're all made here, since Herdr makes nothing that scrolls in the middle of a draw.
@@ -130,7 +132,7 @@ export class Rail {
         .flex_none()
         .gap(BETWEEN)
         // In the shortest windows a day with every section can be too much even with no room between them.
-        .when(room !== null && tall > room, (el) => el.max_h(room).overflow_y_scroll())
+        .when(room !== null && tall > room, (el) => el.max_h(room).overflow_y_scroll().track_scroll(this.scroll))
         .children([
           ...(crewCell ? [hangs(AGENTS, crewCell, AGENTS).map(railChange(t, "agents", this.cards))] : []),
           // It's the first to go where there's no room for it.
@@ -156,6 +158,13 @@ export class Rail {
             );
           }),
         ])
+        .when(room !== null && tall > room, (el) =>
+          div()
+            .relative()
+            .flex_none()
+            .child(el)
+            .children(scrollBar(t, "rail-cells", this.scroll)),
+        )
     );
   }
 

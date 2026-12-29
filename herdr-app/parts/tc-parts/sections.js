@@ -150,6 +150,8 @@ import { runsOn } from "./shared/model-name.js";
 import { Menu } from "./shared/menu.js";
 import { checkOver, foldArrow, folderIcon, gapArrow, lifted, lit, swap } from "./shared/motion.js";
 import { outArrow } from "./shared/outward.js";
+import { CHECKOUTS } from "./shared/open-pull.js";
+import { Clicks, pageArrow } from "./shared/work-rows.js";
 import { failed, notice, quoted, trouble, withSign } from "./shared/notice.js";
 import { CodeButtons, SectionLinks, copyButton, drawPiece, pictureBlock } from "./shared/page.js";
 import { codeBars, pageBars, rowBars } from "./shared/waits.js";
@@ -168,7 +170,7 @@ import { dismissMark, failureCard, failureFoot, failureLine, failureStory, rowBu
 import { tell, tellKept } from "./shared/tell.js";
 import { reviewCard } from "./shared/review-card.js";
 import { row } from "./shared/row.js";
-import { scrollBar } from "./shared/scroll-bar.js";
+import { BAR_ROOM, scrollBar, sideThumb, withBar } from "./shared/scroll-bar.js";
 import { SHADE } from "./shared/open-menu.js";
 import { foldedSays } from "./shared/folded-says.js";
 import { PIN, trade } from "./shared/row-end.js";
@@ -948,10 +950,42 @@ const FLOATS = {
           ["More below", list("scrolls", 4 * ROW, { stays: true })],
           ["In what floats, where it fades", list("fades", 4 * ROW, { stays: true, fades: t.background })],
           ["Nothing more", list("fits", 6 * ROW, { stays: true })],
+          [
+            "More to the right",
+            withBar(
+              t,
+              "across",
+              h_flex()
+                .id("across")
+                .w_full()
+                .overflow_scroll()
+                .pb(BAR_ROOM)
+                .children(
+                  ["Home", "Agents", "Docs", "Activity", "Files", "Changes"].map((name) =>
+                    div().w(80).flex_none().child(name),
+                  ),
+                ),
+              div().relative().w(230),
+              { sideways: true, scroll: v.made.across },
+            ),
+          ],
+          ...[false, true].map((held) => [
+            held ? "Dragging under the tabs" : "Under the tabs",
+            div()
+              .relative()
+              .w(230)
+              .h(BAR_ROOM)
+              .child(sideThumb(t, `tabs-${held}`, held ? 100 : 0, 130, held, none)),
+          ]),
         ];
       },
       {
-        make: () => ({ scrolls: ScrollHandle.new(), fades: ScrollHandle.new(), fits: ScrollHandle.new() }),
+        make: () => ({
+          scrolls: ScrollHandle.new(),
+          fades: ScrollHandle.new(),
+          fits: ScrollHandle.new(),
+          across: ScrollHandle.new(),
+        }),
         not: {
           over: "Herdr widens it under a real pointer",
           down: "it's as wide while it's dragged as pointed at",
@@ -1091,6 +1125,32 @@ const ROWS = {
   id: "rows",
   name: "Rows, marks and numbers",
   parts: [
+    part("Pull request", (t) => {
+      tellKept(CHECKOUTS, { "github.com/ada/shop": { folder: "/code/shop", on: null } });
+      return ["shop", "another", "failed"].map((repo) => {
+        const clicks = new Clicks();
+        const pull = { ...REVIEW, id: `review-${repo}`, url: `https://github.com/ada/${repo}/pull/${REVIEW.number}` };
+        if (repo === "failed") clicks.last = { id: pull.id, words: "Couldn't open it" };
+        return [
+          repo === "shop"
+            ? "Open in Changes, with an arrow to GitHub"
+            : repo === "failed"
+              ? "Couldn't open GitHub"
+              : "GitHub without a checkout",
+          row(t, repo === "shop")
+            .id(pull.id)
+            .w(260)
+            .on_click((_e, cx) => clicks.press(pull, cx, none))
+            .child(
+              div()
+                .flex_1()
+                .truncate()
+                .child(clicks.says(pull.id) ?? pull.name),
+            )
+            .child(pageArrow(t, pull)),
+        ];
+      });
+    }),
     part("Row of a list", (t, v) => {
       const one = (end, on, says = "nav-flicker") =>
         row(t, on)

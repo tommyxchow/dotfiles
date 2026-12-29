@@ -216,6 +216,7 @@ import {
   InputState,
   TextareaState,
   Textarea,
+  ScrollHandle,
   v_virtual_list,
   VirtualListScrollHandle,
 } from "gpui-base";
@@ -413,7 +414,7 @@ import { Tips, tipOn, tipRoom } from "./shared/tip.js";
 import { HeldList } from "./shared/held-list.js";
 import { watchedPath } from "./shared/watched-path.js";
 import { Widths } from "./shared/widths.js";
-import { scrollBar } from "./shared/scroll-bar.js";
+import { BAR_ROOM, scrollBar, sideThumb } from "./shared/scroll-bar.js";
 import { ROWS, bar } from "./shared/skeleton.js";
 import { Waits, codeBars, rowBars } from "./shared/waits.js";
 import { watchFolder } from "./shared/where.js";
@@ -982,6 +983,8 @@ export default class Changes extends View {
     this.commentLines = new Map();
     this.gaps = closedGaps();
     this.diffScroll = VirtualListScrollHandle.new();
+    this.acrossDiff = ScrollHandle.new();
+    this.commentsScroll = ScrollHandle.new();
     this.fileScroll = VirtualListScrollHandle.new();
     const visit = this.visit();
     this.visitAt = visit?.at ?? null;
@@ -1954,42 +1957,24 @@ export default class Changes extends View {
 
   // Shown whenever a line runs past its half, since the cut alone can read as the line's end.
   // It sits under the last row of a diff shorter than the panel, near the lines it scrolls, and
-  // at the panel's foot otherwise. The bar is 6px, inside a 14px strip a pointer can catch.
+  // at the panel's foot otherwise.
   sideScrollbar(t) {
     const { thumb, left } = this.thumbBox();
     const below = this.inline.spans.total,
-      short = below + 14 <= this.diffScroll.viewport_size().height;
+      short = below <= this.diffScroll.viewport_size().height;
     return div()
       .id("changes-diff-track")
       .absolute()
       .left(6)
       .right(6)
-      .h(14)
+      .h(BAR_ROOM)
       .when(short, (e) => e.top(below))
       .when(!short, (e) => e.bottom(0))
       .child(
-        div()
-          .id("changes-diff-thumb")
-          .absolute()
-          .top(0)
-          .left(left)
-          .w(thumb)
-          .h(14)
-          .flex()
-          .items_center()
-          .cursor_pointer()
-          .on_mouse_down("left", (event, cx) => {
-            this.thumbDrag = { x: event.position.x, from: this.diffX };
-            cx.stop_propagation();
-            cx.notify();
-          })
-          .child(
-            div()
-              .w_full()
-              .h(6)
-              .rounded(3)
-              .bg(this.thumbDrag ? t.muted : t.dim),
-          ),
+        sideThumb(t, "changes-diff-thumb", left, thumb, Boolean(this.thumbDrag), (event, cx) => {
+          this.thumbDrag = { x: event.position.x, from: this.diffX };
+          cx.notify();
+        }),
       );
   }
 
@@ -3223,9 +3208,17 @@ export default class Changes extends View {
         if (this.plan === state) {
           state.loading = false;
           state.loadedAt = Date.now();
+          // The next read compares against this count, so show it before handing over.
+          if (
+            !same ||
+            state.path !== same.path ||
+            state.guessed !== same.guessed ||
+            state.error !== same.error ||
+            JSON.stringify(state.progress) !== JSON.stringify(same.progress)
+          )
+            cx.notify();
           if (state.again) this.loadPlan(cx, true);
         }
-        cx.notify();
       }
     });
   }
@@ -3235,7 +3228,7 @@ export default class Changes extends View {
     const id = `${dir}|${file ?? ""}`;
     if (this.planWatch?.id === id) return;
     this.stopPlanWatch();
-    const watch = { id };
+    const watch = { id, file };
     this.planWatch = watch;
     const same = (a, b) => watchedPath(a).toLowerCase() === watchedPath(b).toLowerCase();
     cx.spawn(async (cx) => {
@@ -3260,15 +3253,15 @@ export default class Changes extends View {
     this.planWatch = null;
   }
 
-  // Another machine's plan can't be watched, nor one whose folder isn't there yet. Looking again takes
-  // a few round trips, and a count of what's done is no use by the second, so once a minute does.
+  // A watch can miss a save too. A count of what's done is no use by the second, so once a minute does.
   // A task's own folder that isn't there yet can't be either, and looking there is one quick read.
   pollPlan(cx) {
     const plan = this.plan;
-    if (!plan || plan.loading || window()?.active === false) return;
+    if (!plan || plan.loading || window()?.visible === false) return;
     const now = Date.now(),
       loaded = now - (plan.loadedAt ?? 0);
-    if ((plan.on || !this.planWatch) && loaded >= 60000) {
+    if (loaded >= 60000) {
+      if (this.planWatch && !this.planWatch.file) this.planNames = null;
       this.loadPlan(cx, true);
       return;
     }
@@ -6305,67 +6298,77 @@ export default class Changes extends View {
           .when(listed.length > 0, (e) =>
             e.child(
               drawer.box(div().id("comments-drawer").flex_none()).child(
-                drawer.inside(drawer.fades(v_flex().id("comments-drawn"))).child(
-                  v_flex()
-                    .id("comments-list")
-                    .max_h(140)
-                    .overflow_y_scroll()
-                    .pb(6)
-                    .gap(2)
-                    .children(
-                      listed.map(({ c, removed }) =>
-                        removed
-                          ? this.removedRow(c, t)
-                          : h_flex()
-                              .id(`comment-${c.id}`)
-                              .h(2 * ROW - 8)
-                              .flex_none()
-                              .pl(8)
-                              .pr((ROW - 8) / 2)
-                              .gap(8)
-                              .items_center()
-                              .rounded(lookOf(t).corner)
-                              .cursor_pointer()
-                              .map(lights(t, `comment-${c.id}`))
-                              .text_size(TEXT)
-                              .on_click((_e, cx) => this.openComment(c, cx))
-                              // The words go under the lines they're about, as one row would cut both.
-                              .child(
-                                v_flex()
-                                  .flex_1()
-                                  .min_w(0)
-                                  .child(
-                                    div().truncate().text_ellipsis_middle().text_color(t.muted).child(commentPlace(c)),
-                                  )
-                                  .child(
-                                    div()
-                                      .truncate()
-                                      .child(c.text.replace(/\s*\n\s*/g, " ")),
-                                  ),
-                              )
-                              .child(
-                                div()
-                                  .id(`comment-remove-${c.id}`)
-                                  .size(ROW)
-                                  .flex_none()
-                                  .flex()
-                                  .items_center()
-                                  .justify_center()
-                                  .rounded(lookOf(t).corner)
-                                  .cursor_pointer()
-                                  .text_color(t.dim)
-                                  .map(tipOn(t, `comment-remove-${c.id}`, "Remove this comment"))
-                                  .map(lights(t, `comment-remove-${c.id}`, { color: t.selected }))
-                                  .hover((s) => s.text_color(t.foreground))
-                                  .on_click((_e, cx) => {
-                                    cx.stop_propagation();
-                                    this.removeComment(c.id, "list", cx);
-                                  })
-                                  .child(svg("mods/tc-docs/x.svg").size(ICON)),
-                              ),
+                drawer
+                  .inside(drawer.fades(v_flex().id("comments-drawn")))
+                  .relative()
+                  .children(scrollBar(t, "comments-list", this.commentsScroll))
+                  .child(
+                    v_flex()
+                      .id("comments-list")
+                      .track_scroll(this.commentsScroll)
+                      .pr(8)
+                      .max_h(140)
+                      .overflow_y_scroll()
+                      .pb(6)
+                      .gap(2)
+                      .children(
+                        listed.map(({ c, removed }) =>
+                          removed
+                            ? this.removedRow(c, t)
+                            : h_flex()
+                                .id(`comment-${c.id}`)
+                                .h(2 * ROW - 8)
+                                .flex_none()
+                                .pl(8)
+                                .pr((ROW - 8) / 2)
+                                .gap(8)
+                                .items_center()
+                                .rounded(lookOf(t).corner)
+                                .cursor_pointer()
+                                .map(lights(t, `comment-${c.id}`))
+                                .text_size(TEXT)
+                                .on_click((_e, cx) => this.openComment(c, cx))
+                                // The words go under the lines they're about, as one row would cut both.
+                                .child(
+                                  v_flex()
+                                    .flex_1()
+                                    .min_w(0)
+                                    .child(
+                                      div()
+                                        .truncate()
+                                        .text_ellipsis_middle()
+                                        .text_color(t.muted)
+                                        .child(commentPlace(c)),
+                                    )
+                                    .child(
+                                      div()
+                                        .truncate()
+                                        .child(c.text.replace(/\s*\n\s*/g, " ")),
+                                    ),
+                                )
+                                .child(
+                                  div()
+                                    .id(`comment-remove-${c.id}`)
+                                    .size(ROW)
+                                    .flex_none()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded(lookOf(t).corner)
+                                    .cursor_pointer()
+                                    .text_color(t.dim)
+                                    .map(tipOn(t, `comment-remove-${c.id}`, "Remove this comment"))
+                                    .map(lights(t, `comment-remove-${c.id}`, { color: t.selected }))
+                                    .hover((s) => s.text_color(t.foreground))
+                                    .on_click((_e, cx) => {
+                                      cx.stop_propagation();
+                                      this.removeComment(c.id, "list", cx);
+                                    })
+                                    .child(svg("mods/tc-docs/x.svg").size(ICON)),
+                                ),
+                        ),
                       ),
-                    ),
-                ),
+                  ),
               ),
             ),
           )
@@ -6579,6 +6582,11 @@ export default class Changes extends View {
           .when(columned, (e) => e.border_t(1).border_color(t.border))
           .child(pretty(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`)),
     ].filter(Boolean);
+    const lineWidth =
+        this.split || this.wrapping()
+          ? 0
+          : this.longest * charWidth(size) + this.codeInset(this.numberColumns.length, size) + 20,
+      across = this.split ? this.maxDiffX() > 0 : lineWidth > this.diffWidth();
     const diffSide = [
       this.open && this.fileHeader(shown, t),
       settling &&
@@ -6616,12 +6624,14 @@ export default class Changes extends View {
           .min_h(0)
           .relative()
           .overflow_hidden()
+          .when(across, (el) => el.pb(BAR_ROOM))
           .child(
             div()
               .id("changes-diff-x")
               .map((el) => this.waits.diff.fade(el))
               .size_full()
-              .overflow_x_scrollbar()
+              .overflow_x_scroll()
+              .track_scroll(this.acrossDiff)
               .text_size(size)
               .line_height(`${rowHeight(size)}px`)
               .child(
@@ -6629,17 +6639,14 @@ export default class Changes extends View {
                   .id("changes-diff-frame")
                   .relative()
                   .w_full()
-                  .min_w(
-                    this.split || this.wrapping()
-                      ? 0
-                      : Math.max(
-                          this.diffWidth(),
-                          this.longest * charWidth(size) + this.codeInset(this.numberColumns.length, size) + 20,
-                        ),
-                  )
+                  .min_w(lineWidth)
                   .h_full()
-                  .on_size_change((size) => {
+                  .on_size_change((size, cx) => {
+                    if (this.frameWidth === size.width) return;
+                    const was = this.maxDiffX() > 0;
                     this.frameWidth = size.width;
+                    // Even when both layouts overflow, the split thumb needs the new frame's width.
+                    if (this.split && (was || this.maxDiffX() > 0)) cx.notify();
                   })
                   .on_scroll_wheel((e, cx) => {
                     this.wheelSideways(e, cx);
@@ -6680,8 +6687,17 @@ export default class Changes extends View {
                   .when(this.inline.box !== null, (e) => e.child(this.commentBox(t, size, selRows, canAdd))),
               ),
           )
-          .children(scrollBar(t, "changes-diff", this.diffScroll))
-          .when(this.split && this.maxDiffX() > 0, (e) => e.child(this.sideScrollbar(t)))
+          .child(
+            div()
+              .absolute()
+              .inset_0()
+              .bottom(across ? BAR_ROOM : 0)
+              .children(scrollBar(t, "changes-diff", this.diffScroll)),
+          )
+          .when(!this.split && across, (el) =>
+            el.children(scrollBar(t, "changes-diff-x", this.acrossDiff, { sideways: true })),
+          )
+          .when(this.split && across, (e) => e.child(this.sideScrollbar(t)))
           .when(!this.open && this.files.length > 0, (e) =>
             e.child(div().absolute().top(0).left(0).right(0).child(notice("Select a file to view its changes", t.dim))),
           )

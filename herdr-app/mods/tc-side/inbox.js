@@ -222,7 +222,7 @@ import { job } from "./shared/stalls.js";
 import { keepLast, lastKnown, reads, takeOver } from "./shared/carry-on.js";
 import { copiesPlainly, pretty } from "./shared/pretty.js";
 import { unlessCut } from "./shared/unless-cut.js";
-import { watchFolder } from "./shared/where.js";
+import { checkFolder, watchFolder } from "./shared/where.js";
 import { dressedAs, namesOf, wornIn } from "./shared/who.js";
 
 const TITLE = "Inbox",
@@ -597,6 +597,7 @@ export class Inbox {
       }),
     );
     cx.spawn((cx) => this.watch(cx));
+    checkFolder(cx, (cx) => this.load(cx));
     // Today's answers and, after midnight, yesterday's last ones.
     this.typed = new LogReader(1);
     cx.spawn((cx) =>
@@ -712,8 +713,13 @@ export class Inbox {
       board = again;
     }
     if (stale()) return;
+    this.retryLoad?.cancel?.();
+    this.retryLoad = null;
     if (board === undefined || autopilot === undefined)
-      cx.timer.after(TICK_MS, (cx) => cx.spawn((cx) => this.load(cx)));
+      this.retryLoad = cx.timer.after(TICK_MS, (cx) => {
+        this.retryLoad = null;
+        cx.spawn((cx) => this.load(cx));
+      });
     if (board === undefined) {
       this.fact = null;
       this.board = null;

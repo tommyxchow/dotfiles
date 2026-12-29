@@ -12,10 +12,11 @@
 //
 // `helper` with `on` runs on another of Herdr's machines, which is how sessions in a Linux beside Windows are asked about.
 
-import { appHome, exec, settings, watchFolder as watchHere } from "herdr";
+import { appHome, exec, settings, watchFolder as watchHere, window } from "herdr";
 import { Buffer } from "buffer";
 import * as disk from "fs/promises";
 import * as system from "process";
+import { unlessCut } from "./unless-cut.js";
 
 const slash = (path) => path.replace(/\\/g, "/");
 // The name of the Linux that is "This computer", or null.
@@ -100,6 +101,24 @@ export const onIts = (address) => address.slice(address.indexOf("/") + 1);
 const WATCH_MS = 3 * 60_000, // Longer than the program itself goes on for.
   CLOCKS_MS = 1000; // A Linux's clock can be this much off Windows'.
 let watches = 0;
+// A watch can stay pending through a save. Keep it in place and check separately while the window shows.
+export function checkFolder(cx, check) {
+  let reading = false;
+  return cx.timer?.every?.(30_000, (cx) => {
+    if (reading || window()?.visible === false) return;
+    return cx.spawn(async (cx) => {
+      reading = true;
+      try {
+        // A week's log can take a minute. A read Herdr cut off mustn't block every later tick.
+        await unlessCut(cx, check(cx), 60_000);
+      } catch {
+        // A file mid-save gets another look on the next event or tick.
+      } finally {
+        reading = false;
+      }
+    });
+  });
+}
 // As Herdr's: the paths that change next in a folder, with a `cancel`. `mine` is an object of the caller's own, the same one at each
 // call of one loop, which remembers when it last looked, so what changes between two calls isn't missed.
 export function watchFolder(path, mine = {}) {

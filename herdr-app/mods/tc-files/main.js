@@ -546,6 +546,7 @@ export default class Files extends View {
     this.widening = new Widths();
     this.wasColumned = this.columned();
     this.treeScroll = VirtualListScrollHandle.new();
+    this.unsavedScroll = ScrollHandle.new();
     this.searchScroll = VirtualListScrollHandle.new();
     this.quick = "";
     this.quickAt = 0;
@@ -2265,6 +2266,7 @@ export default class Files extends View {
     if (!rows.length) return null;
     return v_flex()
       .id("unsaved-files")
+      .track_scroll(this.unsavedScroll)
       .flex_none()
       .max_h(UNSAVED_MAX * ROW + 2 * TREE_PAD)
       .overflow_y_scroll()
@@ -2286,6 +2288,13 @@ export default class Files extends View {
             .child(div().flex_1().min_w(0).truncate().text_ellipsis_start().text_color(t.dim).child(folder))
             .child(unsavedDot(t));
         }),
+      )
+      .map((el) =>
+        div()
+          .relative()
+          .flex_none()
+          .child(el)
+          .children(scrollBar(t, "unsaved-files", this.unsavedScroll)),
       );
   }
 

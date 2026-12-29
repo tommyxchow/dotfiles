@@ -10,7 +10,7 @@ async function open(state) {
     cx = {
       new: (View, props) => nested(View, props, cx),
       focus_handle,
-      timer: { every: (_ms, fn) => ticks.push(fn), after() {} },
+      timer: { every: (ms, fn) => ticks.push(Object.assign(fn, { ms })), after() {} },
       redraws: 0,
       notify: () => cx.redraws++,
       stop_propagation() {},
@@ -21,6 +21,49 @@ async function open(state) {
   await inbox.load(cx);
   return { inbox, cx, ticks };
 }
+
+test("the Inbox keeps one retry across failed reads and cancels it on recovery", async () => {
+  const { inbox, cx } = await open(),
+    pending = new Set();
+  cx.timer.after = (ms, retry) => {
+    if (ms === 5000) pending.add(retry);
+    return { cancel: () => pending.delete(retry) };
+  };
+  for (const file of ["board.md", "autopilot"]) {
+    host.state.readTextFile = async (path) => {
+      if (path.endsWith(`/${file}`)) throw new Error("busy");
+      return null;
+    };
+    await inbox.load(cx);
+    await inbox.load(cx);
+    assert.equal(pending.size, 1, file);
+    host.state.readTextFile = async () => null;
+    await inbox.load(cx);
+    assert.equal(pending.size, 0, file);
+  }
+});
+
+test("the visible Inbox catches a missing board event and an unchanged board stays quiet", async () => {
+  let board = null;
+  const { inbox, cx, ticks } = await open({
+    readTextFile: async (path) => (path.endsWith("/board.md") ? board : null),
+  });
+  await new Promise(setImmediate);
+  const check = async () => {
+    for (const tick of ticks) if (tick.ms === 30000) await tick(cx);
+    await new Promise(setImmediate);
+  };
+  const draws = cx.redraws;
+  await check();
+  assert.equal(cx.redraws, draws);
+  board = "# Board\n";
+  host.state.window.visible = false;
+  await check();
+  assert.equal(inbox.board.found, false);
+  host.state.window.visible = true;
+  await check();
+  assert.equal(inbox.board.found, true);
+});
 
 test("a report waiting before its first turn wakes the folded Inbox without exposing the launch prompt", async (t) => {
   const at = Date.now();

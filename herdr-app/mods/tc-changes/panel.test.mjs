@@ -795,6 +795,28 @@ const wheel = (panel, delta, modifiers = {}) => {
 const changedCell = (panel) =>
   panel.cells.findIndex((cell) => cell.left != null && cell.right != null && panel.rows[cell.right].kind === "+");
 
+test("dragging the bar reaches the end of a split diff and one column keeps a native drag target", async () => {
+  const panel = await splitPanel();
+  const thumb = find(panel.render(cx), "changes-diff-thumb");
+  thumb.handlers.on_mouse_down({ position: { x: 50 } }, cx);
+  panel.dragRow({ pressed_button: "left", position: { x: 2500 } }, cx);
+  panel.releaseRow(cx);
+  assert.equal(panel.diffX, panel.maxDiffX());
+  panel.width = 600;
+  assert.ok(find(panel.render(cx), "changes-diff-x-bar"));
+  panel.toggleSplit();
+  let drawn = panel.render(cx);
+  find(drawn, "changes-diff-frame").handlers.on_size_change(
+    { width: 600 },
+    { ...cx, notify: () => (drawn = panel.render(cx)) },
+  );
+  assert.equal(
+    style(find(drawn, "changes-diff-thumb"), "w"),
+    panel.thumbBox().thumb,
+    "even while both layouts overflow, the bar follows the narrower frame before the first drag",
+  );
+});
+
 test("shift with a plain wheel scrolls the halves sideways, and a plain wheel still scrolls the diff down", async () => {
   const panel = await splitPanel();
 
@@ -1468,6 +1490,7 @@ test("a comment removed in the list at the foot leaves Undo in its row, even whe
   click(panel.render(cx), `comment-remove-${first.id}`);
   let root = panel.render(cx);
   assert.equal(text(find(root, "comments-list")), "a.js · line 1Removed “first”Undoa.js · line 3second");
+  assert.ok(find(root, "comments-list-bar"));
   assert.equal(panel.inline.cards.has(1), false, "and only there, not on the line too");
 
   click(root, `comment-remove-${second.id}`);
@@ -3016,6 +3039,43 @@ const OWN = "/fake/home/docs/doc-folders/plan.md",
 test("the Plan button finds a session's plan in the docs folder named for its branch, else in the old plans folder", async () => {
   assert.deepEqual(await (await planOf({ [OWN]: "# New place", [OLD]: OLD_TEXT })).settle(), [OWN, true]);
   assert.deepEqual(await (await planOf({ [OLD]: OLD_TEXT })).settle(), [OLD, true]);
+});
+
+test("two folder events for the same save show the new Plan count once", async () => {
+  const plans = { [OWN]: "# Plan\n\n- [ ] Build\n- [ ] Check" },
+    { panel, live, settle } = await planOf(plans);
+  await settle();
+  const shown = [];
+  live.notify = () => shown.push(panel.plan.progress);
+  plans[OWN] = plans[OWN].replace("[ ]", "[x]");
+  panel.loadPlan(live, true);
+  panel.loadPlan(live, true);
+  await settle();
+  assert.deepEqual(shown, [{ done: 1, dropped: 0, total: 2 }]);
+});
+
+test("a watched plan catches a missed save after a minute, silently until its count changes", async () => {
+  const plans = { [OWN]: "# Plan\n\n- [ ] Check" },
+    { panel, live, settle } = await planOf(plans);
+  await settle();
+  let draws = 0;
+  live.notify = () => draws++;
+  const check = async () => {
+    panel.plan.loadedAt -= 60001;
+    panel.pollPlan(live);
+    await settle();
+  };
+  const before = panel.plan.progress;
+  await check();
+  assert.equal(draws, 0);
+  plans[OWN] = "# Plan\n\n- [x] Check";
+  host.state.window.visible = false;
+  await check();
+  assert.equal(draws, 0);
+  host.state.window.visible = true;
+  await check();
+  assert.notDeepEqual(panel.plan.progress, before);
+  assert.equal(draws, 1);
 });
 
 test("a task's plan written while the old guess shows takes its place", async () => {

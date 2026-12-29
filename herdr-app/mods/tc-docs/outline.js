@@ -58,7 +58,7 @@ export function standsFor(asked) {
   const letters = state === "picked" ? asked.flatMap((q) => (q.letter ? [shownLetter(q.letter)] : [])) : [];
   return { state, letter: listOf(letters) ?? null };
 }
-// Each row is { at, sub, under, fresh, asks, state, letter }, `at` its heading's piece and `under` a sub-heading's main one.
+// Each row has its heading's piece `at`, the main heading `under` it belongs to and `branches` if it has sub-headings.
 // `opens` says which main headings list theirs, `changed` whether a piece did, and `questions` are { at, state, letter },
 // as `Answers.standings` has them.
 export function outlineOf(blocks, opens, { changed = /** @returns {boolean} */ (_i) => false, questions = [] } = {}) {
@@ -68,7 +68,7 @@ export function outlineOf(blocks, opens, { changed = /** @returns {boolean} */ (
     for (let i = at; i < end; i++) if (changed(i)) return true;
     return false;
   };
-  return headsOf(blocks).flatMap(({ at, level, end }) => {
+  return headsOf(blocks).flatMap(({ at, level, end }, i, heads) => {
     if (level === 2) {
       under = at;
       open = opens(at);
@@ -78,6 +78,7 @@ export function outlineOf(blocks, opens, { changed = /** @returns {boolean} */ (
       {
         at,
         sub: level === 3,
+        branches: level === 2 && heads[i + 1]?.level === 3,
         under,
         fresh: anyChanged(at, end),
         asks: asked.length > 0,

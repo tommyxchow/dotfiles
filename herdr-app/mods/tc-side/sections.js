@@ -89,7 +89,7 @@ import { STEPS_H } from "./shared/steps-view.js";
 import { tookLine } from "./shared/took-view.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { LINKS, linkKey } from "./shared/links.js";
-import { OUT_ARROW, OUT_PX, isOut, outArrow } from "./shared/outward.js";
+import { OUT_ARROW, OUT_PX, outArrow } from "./shared/outward.js";
 import { tell, wake } from "./shared/tell.js";
 import { NOTICE_ICON, REVIEWS, dismissSignOut, reviewCard, waitSays } from "./shared/review-card.js";
 import { drawnPx, textPx } from "./shared/lines.js";
@@ -109,6 +109,7 @@ import {
   isShown,
   openHidden,
   pullMenu,
+  pageArrow,
   showsCode,
 } from "./shared/work-rows.js";
 import { keyStop, trade } from "./shared/row-end.js";
@@ -603,9 +604,8 @@ export class Sections {
     return this.cards.holds(id) ? null : JSON.stringify(from);
   }
 
-  // One line, as Activity's rows are and an agent's isn't: its mark, what it is, and how it stands. A click goes out to the browser
-  // for a run or a pull request, which its arrow says, and shows the code beside you while it's only here, with the way to the
-  // session at the row's end. The rest is in its card.
+  // A pull request with a checkout shows its code beside you. Its arrow goes to GitHub.
+  // A run or a pull request without a checkout goes to the browser from anywhere on the row.
   loosely(t, row, fits, width, inList = true, parts = false) {
     const time = aged(row) && pullAge(row.at);
     if (time && t.motion.own) this.times.set(t.motion.own, { at: row.at, time, pull: true });
@@ -660,7 +660,7 @@ export class Sections {
           .justify_center()
           .children(
             !code
-              ? [isOut(row.url) ? outArrow(t) : svg("mods/tc-docs/arrow-right.svg").size(OUT_PX).text_color(t.dim)]
+              ? [row.url ? pageArrow(t, row) : svg("mods/tc-docs/arrow-right.svg").size(OUT_PX).text_color(t.dim)]
               : row.address
                 ? [
                     trade(t, `work-${row.id}`, null, {

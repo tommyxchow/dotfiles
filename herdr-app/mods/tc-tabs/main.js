@@ -106,6 +106,7 @@ import { isCut, namePx, tabName } from "./shared/tab-name.js";
 import { besideCross, shortName, spareForCross } from "./shared/tab-cross.js";
 import { TabDrag } from "./shared/tab-drag.js";
 import { NARROW, TAB_MOST, TabStrip } from "./shared/tab-strip.js";
+import { BAR_ROOM } from "./shared/scroll-bar.js";
 import { SIDEBAR, findNode, lightsRoom, rememberWidth, toggleSidebar } from "./shared/sidebar.js";
 import { needsTint, rowMark } from "./shared/work-states.js";
 import { FRAME } from "./shared/frame.js";
@@ -1115,6 +1116,7 @@ export default class Tabs extends View {
             .ml(lead - ends) // What cuts the tabs begins as far before them as it always did, or a dragged one's shadow is cut there.
             .overflow_hidden()
             .when(!fits, (el) => el.w(tabsPx + 2 * ends).flex_none())
+            .when(!fits && !apart(), (el) => el.pb(BAR_ROOM))
             .child(
               this.strip
                 .place(h_flex().id("tab-strip"))
@@ -1128,6 +1130,7 @@ export default class Tabs extends View {
                 .children([...shown.map(item), ...shown.filter((tab) => tab.id === up?.id).map(lifted)]),
             ),
         )
+        .children(this.strip.bar(t, "tabs", tabsPx, left + restore + lead))
         .when(!fits && listed, (el) => el.child(list()))
         .child(
           div()

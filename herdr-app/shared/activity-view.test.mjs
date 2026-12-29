@@ -41,6 +41,70 @@ function held(cx, at = 1) {
   return { cx: { ...cx, sleep }, paused: paused.promise, go };
 }
 
+test("Activity catches a missed entry without waking the reader for the same days", async () => {
+  const { LogReader, add } = await logs(["a"]),
+    log = new LogReader(1),
+    loads = [],
+    timers = [],
+    cx = {
+      timer: { every: (ms, fn) => timers.push([ms, fn]), after() {} },
+      spawn: (fn) => fn(cx),
+      sleep: async () => {},
+    };
+  const loaded = Promise.withResolvers();
+  log.watch(cx, async () => {
+    loads.push((await log.lines(cx)).length);
+    loaded.resolve();
+  });
+  await loaded.promise;
+  await soon();
+  const tick = async () => {
+    for (const [ms, fn] of timers) if (ms === 30000) await fn(cx);
+  };
+  await tick();
+  add("b");
+  host.state.window.visible = false;
+  await tick();
+  assert.deepEqual(loads, [1]);
+  host.state.window.visible = true;
+  await tick();
+  await tick();
+  assert.deepEqual(loads, [1, 2]);
+});
+
+test("a quiet Activity page keeps its rows across ticks and draws only the new entry", async () => {
+  const { ActivityLog, add } = await logs(["a"]),
+    log = new ActivityLog(7),
+    timers = [],
+    ready = Promise.withResolvers();
+  let draws = 0;
+  const cx = {
+    timer: { every: (ms, fn) => timers.push([ms, fn]), after() {} },
+    spawn: (fn) => fn(cx),
+    sleep: async () => {},
+    notify() {
+      draws++;
+      ready.resolve();
+    },
+  };
+  log.watch(cx);
+  await ready.promise;
+  await soon();
+  const tick = timers.find(([ms]) => ms === 30000)[1],
+    first = log.entries;
+  draws = 0;
+  await tick(cx);
+  assert.equal(draws, 0);
+  assert.equal(log.entries, first);
+  add("b");
+  await tick(cx);
+  assert.equal(log.entries.length, 2);
+  assert.ok(draws > 0);
+  draws = 0;
+  await tick(cx);
+  assert.equal(draws, 0);
+});
+
 test("lines that come close together are read once, and those that keep coming after three seconds", async (t) => {
   const { LogReader, changed } = await logs(["a"]);
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });

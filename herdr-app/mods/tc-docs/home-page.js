@@ -1709,11 +1709,25 @@ export class HomePage {
         this.views.part(
           t,
           `bar-${id}`,
-          (t) =>
-            div()
+          (t) => {
+            const main = scrollBar(t, `page-${id}`, scroll);
+            if (!split) return div().size_full().children(main);
+            return div()
               .size_full()
-              .children(scrollBar(t, `page-${id}`, scroll)),
+              .child(div().absolute().top(0).bottom(0).left(0).w(split).children(main))
+              .child(
+                div()
+                  .absolute()
+                  .top(0)
+                  .bottom(0)
+                  .left(split)
+                  .right(0)
+                  .children(scrollBar(t, "home-summary", this.summaryScroll)),
+              );
+          },
           div().absolute().inset_0(),
+          // Each thumb follows its handle every frame. Only moving the columns changes the view around it.
+          { look: String(split) },
         ),
       );
     lap("its sections");

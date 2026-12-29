@@ -10,6 +10,24 @@ const listOf = (room, all, y) => ({
   offset: () => ({ y }),
 });
 
+test("a sideways thumb follows the native area all the way across and goes away when the table fits", () => {
+  const scroll = {
+      viewport_size: () => ({ width: 300, height: 90 }),
+      content_size: () => ({ width: 900, height: 90 }),
+      offset: () => ({ x: 0, y: 0 }),
+    },
+    bar = () =>
+      scrollBar(theme(), "table", scroll, { sideways: true })
+        .map((el) => find(el, "table-thumb-at"))
+        .find(Boolean);
+  assert.ok(bar());
+  const start = style(bar(), "left");
+  scroll.offset = () => ({ x: 600, y: 0 });
+  assert.equal(style(bar(), "left") + style(bar(), "w"), 300 - start);
+  scroll.content_size = scroll.viewport_size;
+  assert.ok(!bar());
+});
+
 test("a card list cuts only the end crossing a card, leaving its gaps soft and its resting ends clear", () => {
   const t = theme();
   const at = (y, end) => {

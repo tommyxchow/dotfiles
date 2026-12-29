@@ -273,7 +273,7 @@ import { isMissing, partsOf, openFile, isPassed, openLink, openPassed, openOutsi
 import { isWeb, openOut } from "./shared/outward.js";
 import { isInFront, isPullShown, openPull } from "./shared/open-pull.js";
 import { isInBox } from "./shared/keep-typing.js";
-import { pullOf } from "./shared/pull-address.js";
+import { changesPull, pullOf } from "./shared/pull-address.js";
 import { saysIn } from "./shared/link-says.js";
 import { DeadLinks, deadLines } from "./shared/dead-links.js";
 import { linkTips } from "./shared/link-spots.js";
@@ -1035,6 +1035,7 @@ export default class Docs extends View {
       this.pressed = null;
       this.contents = false;
       this.contentsScroll = ScrollHandle.new();
+      this.outlineScroll = ScrollHandle.new();
       this.listAway = null;
       this.laidOut = null;
       this.glide = new Glide();
@@ -1503,7 +1504,7 @@ export default class Docs extends View {
     }
     if (command.startsWith("link=")) {
       const link = command.slice(5);
-      return pullOf(link) ? openOut(link, cx) : openLink(link);
+      return pullOf(link) || changesPull(link) ? openOut(link, cx) : openLink(link);
     }
     if (isPassed(command)) return openPassed(command);
     const [, pull, asker] = /^pull=(\S+)(?: from (\S+))?$/.exec(command) ?? [];
@@ -3870,8 +3871,8 @@ export default class Docs extends View {
     if (known?.most === most) return known.tall;
     // As sectionLinks draws them: a heading takes as many lines as it wraps to, and a little more is counted for the words
     // that don't fill theirs.
-    const high = ({ at, sub, asks }) => {
-      const room = OUTLINE - (sub ? 28 : 16) - (asks ? 10 + STANDS : 10),
+    const high = ({ at, sub, asks, branches }) => {
+      const room = OUTLINE - (sub ? 28 : 16) - (asks ? 10 + STANDS : 10) - (branches ? 26 : 0) - 8,
         px = textPx(curlyHeading(doc.blocks[at]), typeSize.ui);
       // Leave room for an answer below the words so a pick never pushes the last row out of reach.
       return 18 * (px > room ? Math.ceil(px / (room - 24)) : 1) + (asks ? 18 : 0) + (sub ? 8 : 12);
@@ -9362,11 +9363,20 @@ export default class Docs extends View {
   sectionLinks(t, doc, onPick, { section, sub: reading } = this.drawnSection) {
     // The sub-headings of the section being read open under it as the ones before fold away.
     const was = this.unrolled,
-      name = (at) => `under-${doc.key}|${at}`;
-    if (was?.key === doc.key && was.hash === doc.hash && was.section !== section)
-      for (const at of [was.section, section]) this.motion.fold(name(at), at === section, t.motion.cx);
-    this.unrolled = { key: doc.key, hash: doc.hash, section }; // A save gives the pieces new numbers.
-    const rows = outlineOf(doc.blocks, (at) => at === section || this.motion.folds.has(name(at)), {
+      name = (at) => `under-${doc.key}|${at}`,
+      same = was?.key === doc.key && was.hash === doc.hash,
+      open = same && was.section === section ? was.open : section,
+      show = (next, cx) => {
+        const old = this.unrolled.open;
+        if (old !== next) {
+          if (old >= 0) this.motion.fold(name(old), false, cx);
+          if (next >= 0) this.motion.fold(name(next), true, cx);
+        }
+        this.unrolled = { key: doc.key, hash: doc.hash, section, open: next };
+      };
+    if (!same) this.unrolled = { key: doc.key, hash: doc.hash, section, open };
+    else show(open, t.motion.cx);
+    const rows = outlineOf(doc.blocks, (at) => at === open || this.motion.folds.has(name(at)), {
       changed: (i) => Boolean(this.tinted[i]),
       questions: this.answers.standings(doc),
     });
@@ -9376,7 +9386,7 @@ export default class Docs extends View {
       ),
     );
     // A dot for a change hangs before the name, so the changed ones can be counted down the left edge.
-    const row = ({ at, sub, fresh, asks, state, letter }) => {
+    const row = ({ at, sub, under, branches, fresh, asks, state, letter }) => {
       const here = !sub && at === section,
         now = here || at === reading;
       return (
@@ -9387,6 +9397,7 @@ export default class Docs extends View {
                 .hover((s) => s.text_color(t.foreground))
                 .on_click((_e, cx) => {
                   cx.stop_propagation();
+                  show(under, cx);
                   onPick(at, cx);
                   cx.notify();
                 })
@@ -9447,6 +9458,28 @@ export default class Docs extends View {
           .when(asks && state !== "picked", (e) =>
             e.child(standingMark(t, `stands-${at}`, state, letter).w(STANDS).h(18).justify_end()),
           )
+          .when(branches, (e) => {
+            const id = `expand-${at}`,
+              expanded = open === at;
+            return e.child(
+              lit(t, id, h_flex())
+                .size(18)
+                .flex_none()
+                .justify_center()
+                .text_color(t.dim)
+                .child(foldArrow(t, id, expanded, { size: 14 }))
+                .when(Boolean(onPick), (el) =>
+                  el
+                    .cursor_pointer()
+                    .map(tipOn(t, id, expanded ? "Hide subsections" : "Show subsections"))
+                    .on_click((_event, cx) => {
+                      cx.stop_propagation();
+                      show(expanded ? -1 : at, cx);
+                      cx.notify();
+                    }),
+                ),
+            );
+          })
       );
     };
     const under = Map.groupBy(
@@ -9461,7 +9494,7 @@ export default class Docs extends View {
           .flatMap((head, i) => [
             row(head).when(i > 0, (e) => e.mt(2)),
             ...(under.has(head.at)
-              ? this.motion.folded(name(head.at), head.at === section, () => under.get(head.at).map(row), 2)
+              ? this.motion.folded(name(head.at), head.at === open, () => under.get(head.at).map(row), 2)
               : []),
           ]),
       ),
@@ -9471,29 +9504,34 @@ export default class Docs extends View {
   // It fades as something wide needs its room or the pane gets too narrow for it. It's behind the page, so what is wide
   // passes over it while it goes. `shows` is whether it can be pressed.
   outline(t, doc, left, shows) {
-    return (
-      v_flex()
-        .id("outline")
-        .absolute()
-        .top(0)
-        .bottom(0)
-        .left(left)
-        .w(OUTLINE)
-        .overflow_y_scroll()
-        // Its own in each doc, or one as tall as the last doc's would never say how tall it is.
-        .child(
-          v_flex()
-            .id(`outline-in-${doc.key}`)
-            .flex_none()
-            .pt(this.top() + 4)
-            .pb(24)
-            .gap(2)
-            .child(
-              div().pb(6).px(16).text_size(typeSize.ui).map(textStyle.group).text_color(t.dim).child("On this page"),
-            )
-            .children(this.sectionLinks(t, doc, shows ? (i, cx) => this.jump(doc, i, cx) : null, this.listAs)),
-        )
-    );
+    return v_flex()
+      .absolute()
+      .top(0)
+      .bottom(0)
+      .left(left)
+      .w(OUTLINE)
+      .child(
+        v_flex()
+          .id("outline")
+          .min_h(0)
+          .pr(8)
+          .track_scroll(this.outlineScroll)
+          .overflow_y_scroll()
+          // Its own in each doc, or one as tall as the last doc's would never say how tall it is.
+          .child(
+            v_flex()
+              .id(`outline-in-${doc.key}`)
+              .flex_none()
+              .pt(this.top() + 4)
+              .pb(24)
+              .gap(2)
+              .child(
+                div().pb(6).px(16).text_size(typeSize.ui).map(textStyle.group).text_color(t.dim).child("On this page"),
+              )
+              .children(this.sectionLinks(t, doc, shows ? (i, cx) => this.jump(doc, i, cx) : null, this.listAs)),
+          ),
+      )
+      .children(scrollBar(t, "outline", this.outlineScroll));
   }
 
   // A layer over the page. Herdr gives a click or a scroll to everything under the pointer,
@@ -9550,6 +9588,7 @@ export default class Docs extends View {
                   .id("contents-rows")
                   .min_h(0)
                   .p(FLOAT_PAD)
+                  .pr(FLOAT_PAD + 8)
                   .gap(2)
                   .overflow_y_scroll()
                   .track_scroll(this.contentsScroll)
@@ -9857,7 +9896,7 @@ export default class Docs extends View {
       this.listAs = this.drawnSection;
       this.listAt = across.list;
     } // It keeps its rows and its place on its way out.
-    if (!put) this.unrolled = null; // Back, it's as it should be from the start.
+    if (!put && !this.contents) this.unrolled = null;
     this.newIn = newSections(doc.blocks, (i) => this.isNew(i)); // Once a draw, not for every piece.
     this.marginLeft = left;
     // As the list comes or goes the text has another place, and what floats at its foot goes along. The list fades from there first.

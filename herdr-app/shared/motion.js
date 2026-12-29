@@ -340,6 +340,7 @@ export class Motion {
     this.moved = new Set(); // What the pointer has moved on since it came there.
     this.carded = new Map(); // By a row's highlight: whether its last draw had it lit for its card.
     this.drawn = new Set();
+    this.scrolls = null; // Only a view with wide blocks needs handles of its own.
     this.folds = new Map();
     this.shows = null; // Says what the view has open, for the record of a draw that was cut off (error-log.js).
     this.sizes = new Map();
@@ -476,6 +477,12 @@ export class Motion {
     // One that was cut off drew only some of it, so that says nothing.
     if (this.finished) {
       for (const id of this.over) if (!this.drawn.has(id)) this.over.delete(id);
+      if (this.scrolls?.size)
+        for (const [id, scroll] of this.scrolls)
+          if (!this.drawn.has(id)) {
+            this.scrolls.delete(id);
+            if (scroll) cx?.timer.after(0, () => scroll.release());
+          }
       for (const id of this.carded.keys()) if (!this.drawn.has(id)) this.carded.delete(id);
       for (const id of this.settled) if (!this.shown.has(id)) this.settled.delete(id);
       for (const id of this.icons.keys()) if (!this.iconsDrawn.has(id)) this.icons.delete(id);
@@ -534,6 +541,10 @@ export class Motion {
     return this.keys.get(id);
   }
   letGo() {
+    if (this.scrolls) {
+      for (const scroll of this.scrolls.values()) scroll?.release();
+      this.scrolls.clear();
+    }
     for (const key of this.keys.values()) letGo(key);
     this.keys.clear();
   }

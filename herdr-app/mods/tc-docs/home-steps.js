@@ -28,12 +28,13 @@ import {
   pullMenu,
   shareline,
   showsCode,
+  pageArrow,
 } from "./shared/work-rows.js";
 import { named as naming, namedPx, tipNaming, whoAre } from "./shared/session-line.js";
 import { whoHas } from "./shared/failures.js";
 import { failureCard, failureLine, failureMenu, rowButton } from "./shared/failure-view.js";
 import { agentProject, goTo, groupHeading, heading, icon, inGroups, pressable, rows, section } from "./home-parts.js";
-import { OUT_GAP, isOut, outArrow } from "./shared/outward.js";
+import { OUT_GAP, outArrow } from "./shared/outward.js";
 import { ASK_WORDS, LEAD, SECTION, SECTION_SHORT, SMALL, TABLE_AT, TABLE_ROW, columnsOf } from "./home-style.js";
 
 // How it stands now, in words, and the color they take.
@@ -383,7 +384,7 @@ function looseIn(t, { all, groups, at, clicks, cards, out }) {
       .children(ageOf(t, row))
       .children(
         !code
-          ? [isOut(row.url) ? outArrow(t) : icon("mods/tc-docs/arrow-right.svg", t.dim, 12)]
+          ? [row.url ? pageArrow(t, row) : icon("mods/tc-docs/arrow-right.svg", t.dim, 12)]
           : row.address
             ? [
                 trade(t, `loose-${row.id}`, null, {

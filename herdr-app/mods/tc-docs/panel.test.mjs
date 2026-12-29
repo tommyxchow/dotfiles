@@ -1068,6 +1068,20 @@ test("what a mark says never lies on a picture or a table, however far one reach
   assert.deepEqual([...said].sort(), ["Moved down", "New caption", "New picture"]);
 });
 
+test("only wide tables and unwrapped code get sideways bars in the reader", async () => {
+  const table = (n) => `| ${"Long column name | ".repeat(n)}\n| ${"--- | ".repeat(n)}\n| ${"Text | ".repeat(n)}`;
+  const { docs, draw, cx } = await open(
+    { "one.md": `# One\n\n${table(2)}\n\n${table(14)}\n\n\`\`\`js\nconst long = "${"x".repeat(600)}";\n\`\`\`` },
+    { width: 720 },
+  );
+  docs.show(key("one.md"), cx);
+  const bars = () =>
+    findAll(draw(), (n) => /^(table|code)-.*-bar$/.test(n.elementId ?? "")).map((n) => n.elementId.split("-")[0]);
+  draw();
+  cx.soon(cx);
+  assert.deepEqual(bars(), ["table", "code"]);
+});
+
 test("a doc with a wide table opens as the first one a page shows, and goes by its own changes after another", async () => {
   const wide = `| ${"A long name of a column | ".repeat(9)}\n| ${"--- | ".repeat(9)}\n| ${"Some words in it | ".repeat(9)}`,
     doc = (title) =>
@@ -1317,6 +1331,63 @@ const runs = (waits, draw, cx) => {
     draw();
   }
 };
+test("only sections with children have a chevron, and opening one leaves the reader and narrow menu alone", async () => {
+  for (const width of [1700, 580]) {
+    const { docs, draw, cx } = await open(
+      {
+        "one.md":
+          "# One\n\n## Start\n\nHello\n\n## A heading long enough to wrap onto several lines\n\n### Detail\n\nMore\n\n## Last\n\nEnd",
+      },
+      { width },
+    );
+    click(find(draw(), `doc-${key("one.md")}`), cx);
+    const waits = keeps(cx);
+    docs.contents = width < 600;
+    const at = (text) => docs.doc().blocks.findIndex((b) => b.text.startsWith(text)),
+      head = at("A heading"),
+      child = at("Detail"),
+      arrow = () => find(draw(), `expand-${head}`);
+    assert.ok(find(draw(), `to-${head}`));
+    assert.ok(!find(draw(), `expand-${at("Start")}`));
+    assert.ok(arrow(), "the closed section shows a chevron");
+    const before = docs.jumpedTo;
+    click(arrow(), cx);
+    assert.ok(find(draw(), `to-${child}`));
+    assert.equal(docs.jumpedTo, before);
+    assert.equal(docs.contents, width < 600);
+    click(arrow(), cx);
+    runs(waits, draw, cx);
+    assert.ok(!find(draw(), `to-${child}`));
+    click(find(draw(), `to-${head}`), cx);
+    assert.equal(docs.jumpedTo, head);
+    assert.ok(!docs.contents);
+    if (width > 600) assert.ok(find(draw(), `to-${child}`));
+  }
+});
+
+test("a doc offers GitHub and Changes beside a pull request, leaving inline code and copied words alone", async () => {
+  const pull = "https://github.com/ada/shop/pull/12",
+    { docs, draw, cx } = await open({ "one.md": `# One\n\nSee [these edits](${pull}) or \`[example](${pull})\`.` });
+  const { tellKept } = await loadMod("../shared/tell.js");
+  tellKept("tc.checkouts", { "github.com/ada/shop": { folder: "/code/shop", on: null } });
+  click(find(draw(), `doc-${key("one.md")}`), cx);
+  const links = findAll(draw(), (n) => n.kind === "text_view" && /these edits/.test(n.arg.text))[0];
+  assert.equal(
+    links.arg.text,
+    `See [these edits ↗](${pull}) [Changes](${pull}#herdr=changes) or \`[example](${pull})\`.`,
+  );
+  links.handlers.on_link_click(pull, cx);
+  assert.deepEqual(host.ran.at(-1), ["open_url", pull]);
+  const select = (text, start, end) => {
+    links.handlers.on_selection_change({ text, range: { start, end }, position: { x: 120, y: 80 } }, cx);
+    return docs.copied();
+  };
+  const shown = links.arg.text;
+  assert.equal(select("edits ↗ Changes or", shown.indexOf("edits"), shown.indexOf("or `") + 2), "edits or");
+  assert.equal(select("Changes", shown.indexOf("Changes"), shown.indexOf("Changes") + 7), null);
+  assert.equal(select("or", shown.indexOf("or `"), shown.indexOf("or `") + 2), "or");
+});
+
 test("a link to another doc opens it here, and a website goes to the browser", async () => {
   const { docs, draw, cx } = await open();
   click(find(draw(), `doc-${key("asks.md")}`), cx);
@@ -4927,6 +4998,12 @@ test("a session's finished pull request opens in Changes only while that session
     panes: [{ pane: "p1", tab: "tb1", terminal: "t1" }],
   });
   await say(`pull=${pull} from t2`);
+  assert.equal(shown(), null);
+  await say(`link=${pull}`);
+  assert.deepEqual(host.ran.at(-1), ["open_url", pull]);
+  await say(`link=${pull}#herdr=changes`);
+  assert.equal(shown(), pull);
+  await say(`link=${pull}#herdr=changes`);
   assert.equal(shown(), null);
   // A box in Changes that has the keyboard gets no more letters once another change is up.
   for (const kept of Object.values(globalThis[Symbol.for("tc.typing")] ?? {})) kept.box = null; // An earlier test's.

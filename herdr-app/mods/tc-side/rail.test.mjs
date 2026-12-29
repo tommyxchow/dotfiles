@@ -161,6 +161,7 @@ test("in a window too short for every cell they stand right under each other, an
   assert.equal(room(500), undefined);
   assert.equal(room(3 * 16 - 1), undefined, "they close up first");
   assert.equal(room(30), 30);
+  assert.ok(at("rail-cells-bar"));
 });
 
 test("the agents' counts and the sections have room between them, the first thing to go in a short window", async () => {

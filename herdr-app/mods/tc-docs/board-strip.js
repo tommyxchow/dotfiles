@@ -66,6 +66,7 @@ export class BoardStrip extends TabStrip {
       isIn = was.includes(anchor) && was.indexOf(anchor) > this.at - 1 && was.indexOf(anchor) < this.at + this.whole,
       stood = isIn ? this.starts[was.indexOf(anchor)] - this.px : 0; // How far from the left edge what you have open is.
     if (of !== this.of) {
+      this.cancelPull();
       this.of = of;
       this.at = 0;
       this.first = places()[of] ?? null;
@@ -97,6 +98,7 @@ export class BoardStrip extends TabStrip {
   }
   // As you come back it stands where you left it yourself, and not where it went for what needed you.
   leave() {
+    this.cancelPull();
     this.of = null;
     this.drag = null;
     this.onCard = false;

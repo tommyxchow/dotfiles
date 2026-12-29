@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod } from "../test/fake-host.mjs";
+import { host, loadMod, theme } from "../test/fake-host.mjs";
 const { NARROW, TAB_MOST, TabStrip } = await loadMod("../shared/tab-strip.js");
 
 const GAP = 4,
@@ -34,6 +34,45 @@ function row(wants, room, open = 0, zoom = 1, { gap = GAP, button = 80 } = {}) {
   return r;
 }
 const took = (all) => all.reduce((sum, one) => sum + one + GAP, -GAP);
+
+test("the left button reaches both ends of a zoomed row and leaves whole tabs in sight", () => {
+  const r = row([140, 155, 170, 230, 240, 150, 230], 500, 0, 1.5);
+  r.draw();
+  const bar = () => r.strip.bar(theme(), "tabs", r.strip.shown)[0],
+    cx = { ...r.cx, stop_propagation() {} },
+    drag = (x) => {
+      bar().handlers.on_mouse_down({ position: { x: 0 } }, cx);
+      bar().handlers.on_window_mouse_move({ position: { x }, pressed_button: "left" }, cx);
+      bar().handlers.on_window_mouse_up({}, cx);
+    };
+  drag(2000);
+  assert.equal(r.sight().seen.at(-1), 6);
+  drag(-2000);
+  assert.equal(r.sight().seen[0], 0);
+  r.room = 2400;
+  r.draw();
+  assert.equal(bar(), undefined);
+});
+
+test("a bar that disappears during a drag leaves no press for the next row", () => {
+  for (const gone of [true, false]) {
+    const r = row([180, 180, 180, 180, 180], 400);
+    r.draw();
+    const press = () => r.strip.bar(theme(), "tabs", r.strip.shown)[0];
+    press().handlers.on_mouse_down({ position: { x: 0 } }, { ...r.cx, stop_propagation() {} });
+    assert.ok(press().handlers.on_window_mouse_move);
+    if (gone) r.strip.gone();
+    else {
+      r.room = 1400;
+      r.draw();
+      assert.equal(press(), undefined);
+      r.room = 400;
+    }
+    r.draw();
+    assert.equal(press().handlers.on_window_mouse_move, undefined);
+    assert.equal(r.strip.moving, null);
+  }
+});
 
 test("a tab is as wide as what it says, up to the most", () => {
   const [short, middling, long] = row([62, 180, 400], 1000).draw();

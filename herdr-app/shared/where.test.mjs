@@ -30,6 +30,30 @@ function start(wsl, there, pc = () => assert.fail("nothing here runs in Windows"
   return { appHome, ran };
 }
 
+test("a folder check that never finishes gives the next minute a fresh chance", async () => {
+  host.reset({});
+  const { checkFolder } = await load(),
+    waits = [],
+    cx = {
+      timer: { every: (_ms, fn) => fn, after: (ms, fn) => waits.push({ ms, fn }) },
+      spawn: (fn) => fn(cx),
+    };
+  let reads = 0;
+  const tick = checkFolder(cx, () => {
+    if (++reads === 1) return new Promise(() => {});
+  });
+  tick(cx);
+  tick(cx);
+  assert.equal(reads, 1, "no overlap while a week's log can still be loading");
+  for (const { ms, fn } of waits) {
+    assert.ok(ms >= 60_000);
+    fn(cx);
+  }
+  await new Promise(setImmediate);
+  await tick(cx);
+  assert.equal(reads, 2);
+});
+
 test("with no Linux as this computer, everything runs as it did", async () => {
   const { appHome, ran } = start(undefined, () => ok("said"));
   const { helper, helperOnPc, onPc, seenOnPc, readdir, readFile } = await load();

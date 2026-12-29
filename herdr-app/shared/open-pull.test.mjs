@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod } from "../test/fake-host.mjs";
+import { host, loadMod, find, theme } from "../test/fake-host.mjs";
 
 const { checkoutsIn, placesOf } = await loadMod("../shared/pull-address.js");
 const { CHECKOUTS, isInFront, isPullShown, openPull, staysHere } = await loadMod("../shared/open-pull.js"),
@@ -27,20 +27,68 @@ function at(checkouts = { "github.com/ada/shop": { folder: "/code/shop", on: nul
   return { opened, cx: { open_url: (url) => opened.push(url), notify() {}, timer: { after() {} } } };
 }
 
-test("a pull request of a repo with a folder here opens in Changes, and any other in the browser", () => {
+test("a pull request in text leaves for GitHub even with a checkout, and its Changes link opens here", () => {
   const { opened, cx } = at();
   openOut(PULL, cx);
+  assert.deepEqual(opened, [PULL]);
+  assert.ok(isOut(PULL));
+  openOut(`${PULL}#herdr=changes`, cx);
   assert.deepEqual([shownChange().pull, shownChange().compare, shownChange().folder], [PULL, "pull", "/code/shop"]);
   assert.ok(isPullShown(`${PULL}/files`));
-  assert.deepEqual([isOut(PULL), staysHere(PULL)], [false, true], "so no arrow says it leaves");
-  openOut(PULL, cx);
+  openOut(`${PULL}#herdr=changes`, cx);
   assert.equal(shownChange(), null, "the same press again closes it");
   for (const link of [FAR, `${PULL}/#pullrequestreview-5`, "https://github.com/ada/shop/issues/12"]) {
     assert.ok(isOut(link), link);
     openOut(link, cx);
   }
-  assert.equal(opened.length, 3);
+  assert.equal(opened.length, 4);
   assert.equal(shownChange(), null);
+});
+
+test("a pasted pull address has both destinations and copies as written, without changing checks or code", async () => {
+  const { pullLinks } = await loadMod("../shared/open-pull.js");
+  at();
+  const source = `See ${PULL}. Leave ${PULL}/checks and \`${PULL}\` alone.`,
+    links = pullLinks(source);
+  assert.equal(
+    links.text,
+    `See [${PULL} ↗](${PULL}) [Changes](${PULL}#herdr=changes). Leave ${PULL}/checks and \`${PULL}\` alone.`,
+  );
+  assert.equal(
+    links.selection({
+      text: `${PULL} ↗ Changes`,
+      range: { start: links.text.indexOf(PULL), end: links.text.indexOf(". Leave") },
+    }).text,
+    PULL,
+  );
+});
+
+test("Docs keeps PR destinations in emphasis, quotes, autolinks and titled Markdown links", async () => {
+  const { pullLinks } = await loadMod("../shared/open-pull.js");
+  at();
+  const changes = ` [Changes](${PULL}#herdr=changes)`,
+    both = `[${PULL} ↗](${PULL})${changes}`;
+  for (const [left, right] of [
+    ["(", ")"],
+    ["**", "**"],
+    ["_", "_"],
+    ['"', '"'],
+    ["'", "'"],
+  ])
+    assert.equal(pullLinks(`${left}${PULL}${right}.`)?.text, `${left}${both}${right}.`);
+  const angle = pullLinks(`See <${PULL}> now`);
+  assert.equal(angle?.text, `See ${both} now`);
+  assert.equal(angle.to(6 + PULL.length), angle.text.indexOf(" now"));
+  for (const dest of [PULL, `<${PULL}>`, `${PULL} 'title'`]) {
+    const link = pullLinks(`[Fix [WIP] nav](${dest})`);
+    assert.equal(link?.text, `[Fix [WIP] nav ↗](${dest})${changes}`);
+    assert.equal(
+      link.selection({ text: "Fix [WIP] nav ↗ Changes", range: { start: 0, end: link.text.length } }).text,
+      "Fix [WIP] nav",
+    );
+  }
+  for (const raw of [`[see ${PULL} here](https://example.com)`, `[a]: ${PULL}`, `![img](${PULL})`])
+    assert.equal(pullLinks(raw), null);
 });
 
 test("a server that no repo here is on is never taken for one behind an SSH alias", () => {
@@ -62,6 +110,41 @@ test("a row of one stays pressed while it's open, says no word, and its comments
   assert.deepEqual([opened, clicks.says("far")], [[FAR], "Opening…"]);
 });
 
+test("the PR in an agent card opens Changes and its own arrow opens GitHub without pressing the row", async () => {
+  const { agentCard } = await loadMod("../shared/agent-card.js"),
+    { opened, cx } = at(),
+    card = agentCard(theme(), {
+      id: "t2",
+      name: "Shop",
+      work: [{ id: "pr", url: PULL, says: "Review #12", icon: "pr.svg", color: "#666666" }],
+    }).whole(),
+    row = find(card, "fact-t2-pr");
+  let stopped = false;
+  find(row, "github-fact-t2-pr").handlers.on_click(
+    {},
+    {
+      ...cx,
+      stop_propagation() {
+        stopped = true;
+      },
+    },
+  );
+  assert.ok(stopped);
+  assert.deepEqual(opened, [PULL]);
+  assert.equal(shownChange(), null);
+  row.handlers.on_click({}, cx);
+  assert.equal(shownChange().pull, PULL);
+  assert.equal(shownChange().target, "t2");
+});
+
+test("the second link says where it opens, and without a checkout shows the files on GitHub", async () => {
+  const { linkSays } = await loadMod("../shared/link-says.js"),
+    { opened, cx } = at();
+  assert.equal(linkSays(`${PULL}#herdr=changes`).under, "Open in Changes");
+  openOut(`${FAR}#herdr=changes`, cx);
+  assert.deepEqual(opened, [`${FAR}/files`]);
+});
+
 test("which session is in front goes by the tab you're in", () => {
   at();
   assert.deepEqual([isInFront("t1"), isInFront("t2"), isInFront("t9")], [true, false, false]);
@@ -72,6 +155,8 @@ test("one pressed in a terminal goes the same way, and every other page is left 
   assert.equal(await handleLink({ link: { kind: "url", raw: PULL, url: `${PULL}/files` } }), "handled");
   assert.equal(host.ran[0][0], `tc-docs.link=${PULL}/files`);
   assert.equal(await handleLink({ link: { kind: "url", raw: PULL, url: `${PULL}/changes` } }), "handled");
+  assert.equal(await handleLink({ link: { kind: "url", raw: `${PULL}#herdr=changes` } }), "handled");
+  assert.equal(host.ran.at(-1)[0], `tc-docs.link=${PULL}#herdr=changes`);
   assert.equal(await handleLink({ link: { kind: "url", raw: "x", url: `${PULL}/checks` } }), "pass");
 });
 

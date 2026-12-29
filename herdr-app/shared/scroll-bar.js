@@ -1,7 +1,7 @@
 // The scroll bar of every list of ours. Herdr's own has square ends and no setting for them, and a mod can't scroll to an
 // exact place, which a drag needs. So Herdr's stays, unseen, and takes the drags and presses, with ours drawn over it.
 import { Background, div } from "gpui-kit";
-import { Scrollbar, v_virtual_list } from "gpui-base";
+import { Scrollbar, ScrollHandle, v_virtual_list } from "gpui-base";
 import { checking } from "herdr";
 import { LIT, Motion, NEXT, UNLIT } from "./motion.js";
 import { at as part, box, solid } from "./shapes.js";
@@ -24,15 +24,77 @@ export const levelWith = (over = 0, under = 0) => [over - IN, under - IN];
 const both = (ends) => (Array.isArray(ends) ? ends : [ends, ends]);
 
 // Where the bar is, from the top of what it runs in, which is `ends` shorter than the list at both, or at each of two. Null for a list that fits.
-export function thumbAt(scroll, ends = /** @type {number | number[]} */ (0)) {
-  const room = scroll.viewport_size().height,
-    all = scroll.content_size().height,
+export function thumbAt(scroll, ends = /** @type {number | number[]} */ (0), sideways = false) {
+  const length = sideways ? "width" : "height",
+    room = scroll.viewport_size()[length],
+    all = scroll.content_size()[length],
     most = all - room;
   if (most < 1) return null;
   const [over, under] = both(ends),
     run = room - over - under,
     long = Math.min(run, Math.max(LEAST, (run * run) / (all - over - under)));
-  return { top: (run - long) * Math.min(1, scroll.offset().y / most) + IN, height: long - 2 * IN };
+  return { top: (run - long) * Math.min(1, scroll.offset()[sideways ? "x" : "y"] / most) + IN, height: long - 2 * IN };
+}
+
+// A strip the view moves itself, like tabs or lines of code. The full eight pixels take a press.
+export const BAR_ROOM = REST.wide + 2 * REST.right;
+
+// A page can have any number of wide blocks, and Herdr only makes handles outside a draw.
+// Its own bar takes the first frame, before the block has a measured size.
+export function withBar(t, id, area, box, { sideways = false, scroll = null } = {}) {
+  const own = t.motion;
+  if (!scroll && own instanceof Motion && own.cx?.timer) {
+    own.drawn.add(id);
+    own.scrolls ??= new Map();
+    if (!own.scrolls.has(id)) {
+      own.scrolls.set(id, null);
+      own.cx.timer.after(0, (cx) => {
+        if (own.scrolls.get(id) !== null) return;
+        own.scrolls.set(id, ScrollHandle.new());
+        cx.notify();
+      });
+    }
+    scroll = own.scrolls.get(id);
+  }
+  if (!scroll)
+    return box
+      .child(area)
+      .child((sideways ? Scrollbar.horizontal(id) : Scrollbar.vertical(id)).mode("always").absolute().inset_0());
+  return box.child(area.track_scroll(scroll)).children(scrollBar(t, id, scroll, { sideways }));
+}
+export function sideThumb(t, id, left, width, held, press) {
+  const line = ({ wide, right }, color) =>
+    div()
+      .absolute()
+      .left(0)
+      .right(0)
+      .bottom(right)
+      .h(wide)
+      .rounded(wide / 2)
+      .bg(color);
+  return div()
+    .id(id)
+    .absolute()
+    .bottom(0)
+    .left(left)
+    .w(width)
+    .h(BAR_ROOM)
+    .cursor_pointer()
+    .on_mouse_down("left", (e, cx) => {
+      cx.stop_propagation();
+      press(e, cx);
+    })
+    .child(line(REST, `${t.dim}99`))
+    .child(
+      div()
+        .id(`${id}-over`)
+        .absolute()
+        .inset_0()
+        .opacity(held ? 1 : 0)
+        .hover((s) => s.opacity(1))
+        .active((s) => s.opacity(1))
+        .child(line(HELD, t.muted)),
+    );
 }
 
 // What the rows of a menu or a card keep free at their right while they scroll, for the bar: with the box's own 4px it's the
@@ -139,12 +201,16 @@ export function scrollBar(
     fades = null,
     filled = null,
     stays = false,
+    sideways = false,
     lit = /** @returns {number} */ () => 0,
     goesOn = null,
   } = {},
 ) {
   const [first, last] = both(ends),
-    over = () => div().absolute().top(first).bottom(last).left(0).right(right);
+    over = () =>
+      sideways
+        ? div().absolute().bottom(0).left(0).right(0).h(BAR_ROOM)
+        : div().absolute().top(first).bottom(last).left(0).right(right);
   // One row in a list of its own: Herdr asks for it on each frame, once the list has its place, so it's never a step behind.
   const thumb = (color, { wide, right }, name, drawn = (el) => el) =>
     v_virtual_list(
@@ -153,7 +219,7 @@ export function scrollBar(
       1,
       () => "thumb",
       () => {
-        const at = thumbAt(scroll, ends);
+        const at = thumbAt(scroll, ends, sideways);
         return [
           div()
             .relative()
@@ -163,10 +229,15 @@ export function scrollBar(
                 ? [
                     drawn(div().id(`${id}-${name}-at`))
                       .absolute()
-                      .top(at.top)
-                      .right(right)
-                      .w(wide)
-                      .h(at.height)
+                      .map((el) =>
+                        sideways
+                          ? el
+                              .left(at.top)
+                              .top(BAR_ROOM - wide - right)
+                              .w(at.height)
+                              .h(wide)
+                          : el.top(at.top).right(right).w(wide).h(at.height),
+                      )
                       .rounded(wide / 2)
                       .bg(color),
                   ]
@@ -175,7 +246,7 @@ export function scrollBar(
         ];
       },
     ).size_full();
-  const strip = () => div().absolute().top(0).bottom(0).right(0).w(STRIP);
+  const strip = () => (sideways ? div().absolute().inset_0() : div().absolute().top(0).bottom(0).right(0).w(STRIP));
   const seen = (el, rest = 1) =>
     el
       .opacity(0)
@@ -216,12 +287,12 @@ export function scrollBar(
       .child(
         div()
           .absolute()
-          .top(0)
-          .bottom(0)
+          .top(sideways ? -STRIP : 0)
+          .bottom(sideways ? -NUDGE : 0)
           .left(0)
-          .right(-NUDGE)
+          .right(sideways ? 0 : -NUDGE)
           .child(
-            Scrollbar.vertical(id)
+            (sideways ? Scrollbar.horizontal(id) : Scrollbar.vertical(id))
               .mode("always")
               .viewport_from_layout()
               .when(first + last !== 0 && thumbAt(scroll) !== null, (el) =>
@@ -231,7 +302,7 @@ export function scrollBar(
               .inset_0(),
           ),
       ),
-    (stays ? over().id(`${id}-bar`) : seen(over().id(`${id}-bar`)))
+    (stays || sideways ? over().id(`${id}-bar`) : seen(over().id(`${id}-bar`)))
       .child(strip().child(thumb(`${t.dim}99`, REST, "thumb")))
       .child(
         strip()

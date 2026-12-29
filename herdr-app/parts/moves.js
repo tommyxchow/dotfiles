@@ -527,7 +527,6 @@ const UNFILMED = {
     'shared/skeleton.js transition "height"',
     "shared/slides.js sprung div(",
     "mods/tc-docs/home-page.js aside `home-${one}`",
-    "mods/tc-docs/main.js fold name(at",
     'mods/tc-docs/main.js aside "outline"',
     'mods/tc-docs/main.js reshaped "text"',
     'mods/tc-docs/main.js transition "left"',
@@ -535,6 +534,8 @@ const UNFILMED = {
     'mods/tc-tabs/main.js aside "panel-room"',
   ],
   "the made-up sessions and docs have none of it": [
+    "mods/tc-docs/main.js fold name(old",
+    "mods/tc-docs/main.js fold name(next",
     'mods/tc-docs/changes.js transition "width"',
     "mods/tc-docs/agents-extra.js fold FOLD",
     "mods/tc-docs/home-needs.js fold underOf(many.key",

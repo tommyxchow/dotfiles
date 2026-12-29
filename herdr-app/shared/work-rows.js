@@ -2,14 +2,16 @@
 // (tc-docs). What they're headed, whose they are and what a click on one does is here, so both say and do the same.
 
 import { focused } from "herdr";
+import { div } from "gpui-kit";
 import { whoHas } from "./failures.js";
 import { called } from "./hq.js";
 import { computer } from "./leave.js";
 import { hiddenRepos, repoName } from "./hidden-repos.js";
 import { isChangeShown, openChange } from "./open-changes.js";
-import { isPullShown, staysHere } from "./open-pull.js";
+import { isPullShown, openPull, staysHere } from "./open-pull.js";
 import { menuTall, openMenu } from "./open-menu.js";
-import { openOut } from "./outward.js";
+import { openOut, openPage, outArrow } from "./outward.js";
+import { tipOn } from "./tip.js";
 import { textPx } from "./lines.js";
 import { TEXT } from "./look.js";
 
@@ -46,6 +48,26 @@ export const changeOf = (row) => ({
 });
 export const isShown = (row) =>
   showsCode(row) ? isChangeShown(changeOf(row)) : Boolean(row.url) && isPullShown(row.url);
+
+// Where the row opens Changes, its arrow has a press of its own.
+export function pageArrow(t, row) {
+  const id = `github-${row.id}`;
+  return staysHere(row.url)
+    ? div()
+        .id(id)
+        .size(18)
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .map(tipOn(t, id, "Open on GitHub"))
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          openPage(row.url, cx);
+        })
+        .child(outArrow(t))
+    : outArrow(t);
+}
 
 // Its way to the session, at the row's end (row-end.js) and in its right-click menu.
 export const TO_SESSION = { icon: "mods/tc-docs/terminal.svg", label: "Go to session" };
@@ -145,9 +167,9 @@ export class Clicks {
   // Herdr turns down an address that isn't a web page's. What opens beside the row needs no word.
   open(url, cx, from) {
     try {
-      const isHere = staysHere(url);
-      openOut(url, cx, from);
-      return isHere ? null : "Opening…";
+      if (openPull(url, from)) return null;
+      openOut(url, cx);
+      return "Opening…";
     } catch {
       return "Couldn't open it";
     }

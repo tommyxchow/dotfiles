@@ -447,6 +447,7 @@ test("only a saved close look opens, with the live note as its caption", async (
   const picture = find(draw(), "changed-picture-1");
   assert.ok(picture, "the card shows the saved crop");
   const card = find(draw(), "changed-card");
+  assert.ok(find(draw(), "changed-card-bar"));
   assert.ok(style(card, "gap") > style(kids(card)[0], "gap"));
   const image = kids(picture)[0];
   assert.equal(style(image, "w"), style(card, "w") - 2 * (style(card, "px") + 1));
