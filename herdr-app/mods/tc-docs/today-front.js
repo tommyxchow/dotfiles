@@ -6,7 +6,14 @@
 
 import { h_flex, v_flex } from "gpui-base";
 import { div, image } from "gpui-kit";
-import { count, longDay } from "./shared/format.js";
+import { count } from "./shared/format.js";
+import { animal } from "./shared/animals.js";
+import { isAbout } from "./shared/activity.js";
+import { isDrawn } from "./shared/worn.js";
+import { changeOf } from "./shared/work-rows.js";
+import { openChange } from "./shared/open-changes.js";
+import { called } from "./shared/hq.js";
+import { startButton } from "./home-parts.js";
 import { Pointed, dayColumns, hue } from "./shared/charts.js";
 import { isVideo, splitBlocks } from "./shared/markdown.js";
 import { hung, solidButton, textButton } from "./shared/buttons.js";
@@ -22,13 +29,15 @@ import {
   AWAY,
   ORDER,
   SMALL,
-  STARTS,
   TIP,
+  tomorrowIn,
   awaySays,
   busiest,
+  earlyOn,
   ended,
   headlineIn,
   hoursOf,
+  leftOff,
   linesUnder,
   partOfDay,
   seenOf,
@@ -86,6 +95,62 @@ const underOf = ([first, ...more]) =>
 const named = (t, words) => div().text_size(TEXT).line_height("20px").text_color(t.muted).child(words);
 const hourOf = (hour) => `${hour % 12 || 12}${hour < 12 ? "am" : "pm"}`;
 const list = (items) => (items.length ? items : null);
+
+// A branch can be on an agent's card or on its own in the sidebar. Several agents can share it.
+function unpushed(work) {
+  const branches = new Map();
+  for (const row of work?.loose ?? [])
+    if (row.code === "push") branches.set(row.folder, { title: `${row.name} to push`, change: changeOf(row) });
+  for (const { name, work: lines } of work?.agents ?? []) {
+    const change = lines?.find((line) => line.change?.compare === "unpushed")?.change;
+    if (change) {
+      const branch = lines.find((line) => line.id === "branch")?.says;
+      branches.set(change.folder, { title: `${branch || called(name)} to push`, change });
+    }
+  }
+  return [...branches.values()];
+}
+
+// Compare just the words, pictures and destinations on screen. Sidebar clocks, drafts and reports can change every second.
+export function liveOn({ front, phase, at }, work, items, waiting) {
+  const agents = work?.agents?.filter(({ state }) => state === "working") ?? [],
+    early = earlyOn(front, phase, agents.length, at),
+    plan = front.plan?.items ?? [],
+    active = early ? agents : [],
+    working = [
+      ...active
+        .filter(({ name }) => !plan.some((item) => item.by === name && item.stands === "working"))
+        .map(({ name, app, wears, task, says }) => ({
+          by: name,
+          app: { icon: app?.icon, wears },
+          title: task || says || called(name),
+        })),
+      ...(front.working ?? []).filter(
+        ({ by, number }) =>
+          !(by && active.some((agent) => agent.name === by)) &&
+          !(number && plan.some((item) => item.number === number)),
+      ),
+      ...(early ? unpushed(work) : []),
+    ],
+    questions = (items ?? []).filter((one) => one.kind === "question"),
+    shown = ({ id, title }) => ({ id, title }),
+    linked = {};
+  for (const step of plan) {
+    if (step.stands !== "needs-you" || !step.number || !step.links) continue;
+    const i = questions.findIndex(({ number, path, from, onBoard }) =>
+      isAbout(step, { id: number, doc: path, by: from, onBoard }),
+    );
+    if (i >= 0) linked[step.number] = shown(questions.splice(i, 1)[0]);
+  }
+  return {
+    early,
+    waiting,
+    linked,
+    questions: questions.slice(0, SMALL).map(shown),
+    working: working.slice(0, 4),
+    extra: Math.max(0, working.length - 4),
+  };
+}
 
 // What a page says over everything, as { title, under, of }: HQ's own line, or else its first story, and `of` is that story's id. Each only where it's a
 // headline (`headlineIn`), and else it's the day's count, which is `counts`, since the page says that once. In the
@@ -168,7 +233,7 @@ export class TodayFront {
     this.order = []; // The parts as they're drawn, each with its pictures.
     this.pointed = new Pointed((cx) => cx.notify());
     this.touched = 0;
-    this.waiting = null; // How many Home has waiting, as it was drawn.
+    this.live = null;
     this.at = null; // A part of the day it's shown at whatever the hour.
     this.linked = null; // The page a link went to a part of, by its key and its title, which has the day.
   }
@@ -212,6 +277,7 @@ export class TodayFront {
     this.held = doc.front && {
       key: doc.key,
       hash: doc.hash,
+      at: doc.at,
       phase,
       away, // Where what happened while you were away goes (`away` in today-page.js).
       front: doc.front,
@@ -278,12 +344,43 @@ export class TodayFront {
       isBack = away.length > 0 && held.away === "leads", // You're just back, so that's what the page is about, and the day comes after it.
       { lead, small } = storiesOn(front, phase, isBack ? away.map(({ link }) => link).filter(Boolean) : []),
       head = isBack ? headOfAway(away[0]) : headOf(front, phase),
-      its = { ...on, t, doc, front, phase, room, stacks: room < STACKS, head, lead, isBack },
+      plan = isPast ? null : front.plan,
+      { early, working = [] } = on,
+      hasNews = isBack || head.of || head.isOwn || front.went.length || (front.night?.shipped && phase === "morning"),
+      welcome =
+        early &&
+        !hasNews &&
+        !plan &&
+        !front.before &&
+        !front.under_way &&
+        !working.length &&
+        !front.waits &&
+        !on.waiting &&
+        !on.questions.length &&
+        !front.here &&
+        !away.length,
+      its = {
+        ...on,
+        t,
+        doc,
+        front,
+        phase,
+        room,
+        stacks: room < STACKS,
+        head,
+        lead,
+        isBack,
+        early,
+        welcome,
+        plan,
+        working,
+        hasNews,
+      },
       stories = isBack ? [lead, ...small].filter(Boolean).slice(0, SMALL) : small,
       isMore = !isPast && front.went.length > stories.length + (lead && !isBack ? 1 : 0);
     const tries = lines("Worth trying now"),
       reads = lines("When you have a few minutes"),
-      plans = lines("What I'd do tomorrow"),
+      tomorrow = phase === "night" ? tomorrowIn(held.body) : null,
       tips = lines(TIP);
     const parts = {
       lead: !isBack &&
@@ -306,16 +403,22 @@ export class TodayFront {
       hours: isPast && front.went.length > 0 && { guess: 130, el: () => this.hours(its) },
       try: list(tries) && { guess: 160, el: () => this.tries(its, tries) },
       read: list(reads) && { guess: 90, el: () => this.lines(its, "When you have a few minutes", "read", reads) },
-      tomorrow: list(plans) && { guess: 90, el: () => this.lines(its, "Tomorrow", "tomorrow", plans) },
-      first: front.before?.next && {
-        guess: 90,
-        // On a day with nothing to try it's the one thing to do, so it has the button.
+      tomorrow: (tomorrow?.goal || tomorrow?.steps.length) && {
+        guess: 130,
         el: () =>
-          tries.some(({ link }) => link)
-            ? this.lines(its, "First today", "first", [front.before.next])
-            : this.tries(its, [front.before.next], "First today", "front-first"),
+          this.lines(its, tomorrow.goal ? `Tomorrow: ${tomorrow.goal}` : "Tomorrow", "tomorrow", tomorrow.steps),
       },
-      way: !isPast && list(front.working) && { guess: 160, el: (isAlone) => this.way(its, isAlone) },
+      first: front.here === undefined &&
+        !front.plan &&
+        front.before?.next && {
+          guess: 90,
+          // On a day with nothing to try it's the one thing to do, so it has the button.
+          el: () =>
+            tries.some(({ link }) => link)
+              ? this.lines(its, "First today", "first", [front.before.next])
+              : this.tries(its, [front.before.next], "First today", "front-first"),
+        },
+      way: !isPast && working.length && { guess: 160, el: (isAlone) => this.way(its, isAlone) },
     };
     const rows = ORDER[phase]
       .map((names) => [names].flat().filter((name) => parts[name]))
@@ -344,14 +447,21 @@ export class TodayFront {
       }));
     // The date leads to the day before too, so its own part is for the morning, when that's news, and for a day with nothing in it yet.
     const before = front.before?.title &&
-      (phase === "morning" || !front.went.length) && {
+      !isPast &&
+      (phase === "morning" || front.went.length <= 1) && {
         id: "before",
         guess: 150,
         pictures: this.smallSrcs(t, [front.before]),
         el: () => this.before(its, front.before),
       };
     this.order = [
-      { id: "head", guess: 220, pictures: [], el: () => this.head(its, isBack ? this.awayName(front) : null) },
+      {
+        id: "head",
+        guess: plan ? 480 : 220,
+        pictures: this.smallSrcs(t, plan?.items ?? []),
+        el: () => this.head(its, isBack ? this.awayName(front) : null),
+      },
+      ...(welcome ? [{ id: "example", guess: 150, pictures: [], el: () => this.example(its) }] : []),
       ...(isBack ? this.back(its, away) : []),
       ...rows,
       ...(before ? [before] : []),
@@ -395,7 +505,7 @@ export class TodayFront {
 
   // `name` is what it's about where that isn't the day.
   head(on, name) {
-    const { t, front, phase, room, home, head, lead, waiting, dates } = on,
+    const { t, front, phase, room, home, head, lead, waiting, dates, plan, welcome, early, hasNews } = on,
       { title: words, under } = head,
       goes = head.of ? lead : head.link ? { link: head.link } : null,
       most = room >= 900 ? typeSize.front : room >= 640 ? typeSize.frontNarrow : typeSize.title,
@@ -410,12 +520,14 @@ export class TodayFront {
             : waiting === null && front.waits
               ? "Something waits for you on Home"
               : "";
-    return v_flex()
+    const questions = on.questions ?? [],
+      listed = questions.length + Object.keys(on.linked ?? {}).length;
+    const column = v_flex()
       .child(
         (room < datesPx(room) + 190 ? v_flex().gap(12) : h_flex().items_center().justify_between().gap(16))
           .child(h_flex().flex_none().child(dates))
           .children(
-            waits
+            waits && (!listed || listed < waiting)
               ? [
                   h_flex()
                     .id("front-waits")
@@ -432,6 +544,60 @@ export class TodayFront {
               : [],
           ),
       )
+      .children(early ? [said(t, early, TEXT).pt(12)] : []);
+    if (welcome)
+      return column
+        .child(evenly(div().pt(24), "Your day starts here", most, room).text_color(t.foreground))
+        .child(
+          said(
+            t,
+            "Start an agent to see what’s under way. When a change goes live, you’ll see what changed and where to try it.",
+            small,
+          )
+            .pt(12)
+            .max_w(640),
+        )
+        .child(
+          h_flex()
+            .pt(20)
+            .gap(16)
+            .items_center()
+            .child(hung(startButton(t)))
+            .child(hung(textButton("front-activity", "Open Activity", t, on.activity, null, true))),
+        );
+    if (plan) column.child(this.planOn(on));
+    if (questions.length) {
+      column.child(
+        v_flex()
+          .pt(20)
+          .gap(6)
+          .child(named(t, "In your Inbox"))
+          .children(
+            questions.map((one, i) => {
+              const key = `front-question-${i}`;
+              return div()
+                .id(key)
+                .py(4)
+                .text_size(typeSize.summary)
+                .text_color(t.foreground)
+                .map(lightsWords(t, key))
+                .on_click(() => on.inbox(one))
+                .child(set(one.title));
+            }),
+          ),
+      );
+    }
+    if (!hasNews && (plan || questions.length)) return column;
+    if (early && !hasNews && on.working.length)
+      return column.child(
+        evenly(
+          div().pt(24),
+          on.working.every(({ change }) => change) ? "Ready to push" : "Under way",
+          most,
+          room,
+        ).text_color(t.foreground),
+      );
+    return column
       .children(name && name !== words ? [named(t, name).pt(28)] : [])
       .child(
         div()
@@ -446,6 +612,91 @@ export class TodayFront {
           ),
       )
       .when(under.length > 0, (el) => el.child(said(t, underOf(under), small).pt(8).max_w(640)));
+  }
+
+  example({ t, stacks }) {
+    return (stacks ? v_flex() : h_flex().items_center())
+      .gap(20)
+      .child(
+        // The fox is wider than its square. Keep the tail inside the column and clip the image's last pixel under its feet.
+        div()
+          .relative()
+          .w(108)
+          .h(90)
+          .flex_none()
+          .overflow_hidden()
+          .child(
+            div()
+              .absolute()
+              .left(12)
+              .top(16)
+              .size(90)
+              .child(animal("fox", "stands", 90)),
+          ),
+      )
+      .child(
+        v_flex()
+          .gap(6)
+          .child(named(t, "Example"))
+          .child(titled(div(), typeSize.heading).text_color(t.foreground).child("Orders now show when a parcel left"))
+          .child(said(t, "Open an order to see the date under its tracking number.")),
+      );
+  }
+
+  planOn(on) {
+    const { t, plan, phase, stacks, room } = on,
+      labels = {
+        live: "Live",
+        done: "Done",
+        answered: "Answered",
+        working: "In progress",
+        next: "Up next",
+        "needs-you": "Needs you",
+        unknown: "Last planned",
+        planned: "Planned",
+      },
+      rows = plan.items.map((item, i) => {
+        const question = on.linked[item.number],
+          picture = seenOf(item.picture, true),
+          shot = picture && !isVideo(picture.src) && this.picture(on, `plan-${i}`, picture, item.says, 112, 63),
+          done = ["live", "done", "answered"].includes(item.stands),
+          state = phase === "night" && ["working", "next"].includes(item.stands) ? "Still open" : labels[item.stands];
+        return h_flex()
+          .gap(14)
+          .items_start()
+          .child(
+            div()
+              .w(22)
+              .text_size(typeSize.summary)
+              .text_color(done ? t.finished : t.muted)
+              .child(done ? "✓" : `${i + 1}.`),
+          )
+          .child(
+            v_flex()
+              .min_w(0)
+              .flex_1()
+              .gap(4)
+              .child(named(t, state))
+              .child(
+                this.line(
+                  on,
+                  `front-line-plan-${i}`,
+                  question ? { says: question.title, question } : item,
+                  div().text_size(typeSize.summary).text_color(t.foreground).line_height(1.45),
+                ),
+              ),
+          )
+          .children(shot ? [shot] : []);
+      });
+    return v_flex()
+      .pt(24)
+      .gap(16)
+      .child(
+        evenly(div(), plan.goal || "Today’s plan", stacks ? typeSize.title : typeSize.frontNarrow, room).text_color(
+          t.foreground,
+        ),
+      )
+      .children(rows);
   }
 
   src(t, picture) {
@@ -963,13 +1214,13 @@ export class TodayFront {
         ),
       );
   }
-  line({ t, doc, follow }, key, { says, link }, el) {
+  line({ t, doc, follow, inbox }, key, { says, link, question }, el) {
     return (
-      link
+      link || question
         ? el
             .id(key)
             .map(lightsWords(t, key, { x: 8, y: 3 }))
-            .on_click((_e, cx) => follow(link, doc)(cx))
+            .on_click((_e, cx) => (question ? inbox(question) : follow(link, doc)(cx)))
         : el
     ).child(set(says));
   }
@@ -999,10 +1250,12 @@ export class TodayFront {
     const { t, front, doc, follow, face, home, room, stacks } = on,
       wide = isAlone && !stacks ? Math.floor((room - COLUMN_GAP) / 2) : null,
       column = (wide ?? (stacks ? room : room < THIRDS ? (room - PART) / 2 : third(room))) - 26,
-      more = front.under_way - front.working.length;
-    const all = front.working.map(({ title, by, link }, i) => {
+      work = on.working,
+      more = Math.max(0, front.under_way - (front.working?.length ?? 0)) + on.extra;
+    const all = work.map(({ title, by, link, change, app: live }, i) => {
         const id = `front-way-${i}`,
-          app = by ? face(by) : null;
+          app = live ?? (by ? face(by) : null),
+          size = app && on.early ? 30 : 14;
         return h_flex()
           .id(id)
           .items_start()
@@ -1014,25 +1267,35 @@ export class TodayFront {
           .rounded(lookOf(t).corner)
           .cursor_pointer()
           .map(lights(t, id))
-          .on_click((_e, cx) => (link ? follow(link, doc)(cx) : home(cx)))
+          .on_click((_e, cx) => (change ? openChange(change) : link ? follow(link, doc)(cx) : home(cx)))
           .child(
             div()
-              .size(14)
+              .size(size)
               .mt(3)
               .flex_none()
               .flex()
               .items_center()
               .justify_center()
-              .child(app ? programMark(app, 14, t.muted) : div().size(5).rounded_full().bg(t.dim)),
+              .child(
+                size === 30 && isDrawn(app.wears)
+                  ? animal(app.wears, "works", size)
+                  : app?.icon || isDrawn(app?.wears)
+                    ? programMark(app, size, t.muted)
+                    : div().size(5).rounded_full().bg(t.dim),
+              ),
           )
           .child(
-            div()
+            v_flex()
               .flex_1()
               .min_w(0)
-              .text_size(typeSize.summary)
-              .line_height(1.5)
-              .text_color(t.foreground)
-              .child(set(within(title, typeSize.summary, column, 2))),
+              .children(by && on.early && title !== called(by) ? [named(t, called(by))] : [])
+              .child(
+                div()
+                  .text_size(typeSize.summary)
+                  .line_height(1.5)
+                  .text_color(t.foreground)
+                  .child(set(within(title, typeSize.summary, column, 2))),
+              ),
           );
       }),
       rows =
@@ -1050,7 +1313,7 @@ export class TodayFront {
             );
     return v_flex()
       .gap(8)
-      .child(named(t, "On its way"))
+      .when(Boolean(on.plan || on.hasNews || on.questions.length), (el) => el.child(named(t, "On its way")))
       .child(v_flex().children(rows))
       .children(
         more > 0 ? [hung(textButton("front-way-more", `${more} more on Home`, t, home, null, true)).self_start()] : [],
@@ -1058,17 +1321,13 @@ export class TodayFront {
   }
   // The day before, as the start of its own page.
   before(on, { day, title, picture: whole }) {
-    const { t, openDay, stacks, phase } = on,
+    const { t, openDay, stacks } = on,
       picture = seenOf(whole, true),
       wide = stacks ? 132 : 208,
       its =
         picture && !isVideo(picture.src)
           ? this.picture(on, "before", picture, title, wide, Math.round(wide * SHAPE))
-          : null,
-      [year, month, date] = day.split("-").map(Number),
-      then = new Date(year, month - 1, date, 12),
-      is = new Date(Date.now() - STARTS * 3_600_000),
-      isLast = phase !== "past" && Math.round((is.setHours(12, 0, 0, 0) - then.getTime()) / 86_400_000) === 1;
+          : null;
     return v_flex()
       .gap(28)
       .child(div().w_full().h(1).bg(lookOf(t).rule))
@@ -1090,7 +1349,7 @@ export class TodayFront {
               .cursor_pointer()
               .map(lights(t, "front-before"))
               .on_click((_e, cx) => openDay(day, cx))
-              .child(named(t, isLast ? "Yesterday" : longDay(then.getTime())))
+              .child(named(t, leftOff(day, this.at ? on.doc.at : undefined)))
               .child(titled(div(), typeSize.heading).text_color(t.foreground).child(set(title))),
           ),
       );

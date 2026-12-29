@@ -86,11 +86,15 @@ export function normalSays(span) {
       ? `That takes four weeks before this ${periodOf(span)} to hold it against. There will be on ${longDay(from)}.`
       : "Too little happened in the weeks before to say.";
   }
-  if (!off.length) return "Yes, like most weeks.";
+  const partial =
+    held.length < span.normal.length
+      ? `There’s enough history to compare ${held.length} of ${span.normal.length} measures. `
+      : "";
+  if (!off.length) return partial ? `${partial}All are in the usual range.` : "Yes, like most weeks.";
   const said = off.slice(0, SAID).map(({ id, stands }) => NORMAL[id][stands]),
     more = off.length - said.length,
     rest = held.length > off.length ? " The rest is as usual." : "";
-  return `${off.length * 2 > held.length ? "No" : "Not all of it"}: ${listed(more ? [...said, `${more} more`] : said)}.${rest}`;
+  return `${partial}${off.length * 2 > held.length ? "No" : "Not all of it"}: ${listed(more ? [...said, `${more} more`] : said)}.${rest}`;
 }
 // What stands at the end of a row: what most weeks had, or when there will be something to go by.
 export function mostWeeks({ id, usual, waits }) {

@@ -338,7 +338,9 @@ export default class Search extends View {
     this.docs = docItems();
     this.docsBy = new Map(this.docs.map((item) => [item.path, item]));
     // A draw can see newer words before the timer has picked up their docs.
-    this.wordsAt = told(DOC_WORDS)?.version;
+    const words = told(DOC_WORDS);
+    this.wordsAt = words?.version;
+    this.unread = this.docs.filter(({ path }) => words?.things.get(path)?.item == null).length;
   }
   docWords() {
     const all = told(DOC_WORDS);
@@ -601,6 +603,21 @@ export default class Search extends View {
           note: this.query ? "" : "Esc",
           clear: this.query ? (cx) => this.clear(cx) : null,
         }),
+      )
+      .children(
+        !typed
+          ? []
+          : [
+              this.unread &&
+                (this.unread === this.docs.length
+                  ? "Searching doc titles only. Full text appears when Docs has read it."
+                  : `Searching titles only for ${this.unread} of ${this.docs.length} docs.`),
+              this.requests.reading
+                ? "Checking request history."
+                : this.requests.short && "Some request history couldn't be read. Reopen Search to try again.",
+            ]
+              .filter(Boolean)
+              .map((note) => div().px(8).pt(10).text_color(t.muted).child(note)),
       )
       .children(
         this.isWhole || !drawn.length ? [] : [div().px(8).pt(10).pb(4).text_color(t.muted).child(pretty(MOST_OF_THEM))],

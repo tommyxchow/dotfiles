@@ -419,6 +419,7 @@ test("with nothing kept yet it waits a moment, then says what it does, and fills
   assert.equal(it.says(), "AnalyticsOverviewModelsWeekMonth");
   it.after();
   assert.ok(it.says().includes("Working these out for the first time"));
+  assert.match(it.says(), /Reading activity and usage/);
   it.put(numbers);
   done({ left: 0, all: 0 });
   await turn();

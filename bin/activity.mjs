@@ -62,7 +62,7 @@
 //                                 line of the log does that too.
 //   activity today -              puts words of yours in it, from stdin, as the doc has them: a TL;DR of at most four lines, and up to
 //                                 three lines under each of "## Worth trying now", "## When you have a few minutes",
-//                                 "## What I'd do tomorrow" and "## For you", the one tip of the day's retro. "## While you were
+//                                 "## For you", and a goal and three steps under "## What I'd do tomorrow". "## While you were
 //                                 away" has up to seven, which lead the page until they're read: each with a picture of its own or
 //                                 the first in the doc it links. Both of the last two are still there the next morning when
 //                                 they're written at night. A part you leave out stays, and one with nothing under it goes.
@@ -331,7 +331,8 @@ Any order, another form of a word or a slip in it is fine. The best match is fir
 It exits 1 with nothing found and 2 when it couldn't look.`,
   today: `Writes the doc called Today again: what waits, what runs and what went live, with the pictures of that.
 With - it takes HQ's words first: a **TL;DR** list, "## Worth trying now", "## When you have a few minutes",
-"## What I'd do tomorrow", "## While you were away" (up to seven lines) and "## For you" (one tip, up to three lines).
+"## What I'd do tomorrow" (Goal: then up to three steps like "1. Request 7: Check totals after review."),
+"## While you were away" (up to seven lines) and "## For you" (one tip, up to three lines).
 The list's first sentence is the page's headline, or while it's unread the first line of what happened while you were
 away. A headline is a statement of 84 letters at most. The first thing worth trying gets an Open button where it has a
 link, and a line of "While you were away" shows its own picture, or the first in the doc it links to. What's written
@@ -1755,10 +1756,13 @@ function linkOn(link) {
 }
 // What the log, the requests and the open questions say of the day, as today.mjs takes it.
 function factsNow(now) {
-  const lines = linesIn(dayTexts(logDir()).slice(-RECENT)),
+  const history = dayTexts(logDir()),
+    lines = linesIn(history.slice(-RECENT)),
     answers = answersOf(lines),
     needing = needingDocs(),
-    asks = heardIn(asksOf(lines), answers, needing);
+    all = asksOf(lines, true),
+    kept = all.filter(({ stands }) => stands !== "dropped"),
+    asks = heardIn(kept, answers, needing);
   const isAnswered = (ask) =>
     ask.kept?.sent ||
     (!ask.kept?.returned &&
@@ -1788,7 +1792,7 @@ function factsNow(now) {
     ],
     working = newest(asks.filter(({ stands }) => stands === "working")),
     entries = entriesOf(lines),
-    stories = storiesOf({ entries, asks: asksOf(lines) }),
+    stories = storiesOf({ entries, asks: kept }),
     summaries = summariesOf(lines, now),
     few = summaries.get(theDay(now));
   const acts = actsIn(lines, asks);
@@ -1802,14 +1806,25 @@ function factsNow(now) {
       docsDir(),
     ).map(({ story, picture }) => ({ title: story.title, picture })),
     before: summaries.get(theDay(now - 24 * 60 * 60_000))?.recap,
-    front: (before) =>
+    front: (before, here) =>
       frontOf({
+        asks: [...asks, ...all.filter(({ stands }) => stands === "dropped")],
+        // Open asks carry forward. Finished steps can be older than the days that supply the news.
+        older: () => {
+          const all = linesIn(history);
+          return heardIn(asksOf(all, true), answersOf(all), needing);
+        },
+        // Plain sessions may only log what they shipped. Keep a written plan across unattended days.
+        here:
+          here ||
+          acts.some((at) => at >= began && at <= now) ||
+          (!acts.length && !before?.next && stories.some(({ at }) => at >= began && at <= now)),
         stories,
         shipped: shippedIn(entries.filter(({ at }) => at <= now)).map(({ entry }) => ({
           at: entry.at,
           title: entry.title,
         })),
-        working: working.map((ask) => ({ ...asRow(ask), by: ask.by })),
+        working: working.map((ask) => ({ ...asRow(ask), by: ask.by, number: ask.number })),
         waits: waits.length,
         slept: sleptIn(acts, began, now),
         began,
@@ -1856,13 +1871,12 @@ function writeToday(now, words = null) {
       written = catchUp ? keepNight(next, was, { now, saved, words, opened }) : next,
       wrote = wroteIn(written, was, now, saved, opened),
       // The day before leaves its headline and its picture as its page gives way to this one, and they stay for as long as this one does.
-      before = isBefore
-        ? beforeFrom(was, frontIn(was), day, headOf(was)?.title)
-        : frontIn(isPast(its) ? back : was)?.before,
+      previous = frontIn(isPast(its) && !isBefore ? back : was),
+      before = isBefore ? beforeFrom(was, previous, day, headOf(was)?.title) : previous?.before,
       head = facts.says || words !== null ? headOf(written) : null,
       away = wrote[AWAY] && awayOf(written, awayIn(facts.acts, wrote[AWAY], now), docsDir()),
       text = withFront(written, {
-        ...facts.front(before),
+        ...facts.front(before, !starts && previous?.here),
         ...(head && { says: head }),
         ...(away && { away }),
         ...(Object.keys(wrote).length > 0 && { wrote }),

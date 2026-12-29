@@ -4353,7 +4353,7 @@ test("HQ's first line heads the front page while it holds, and yesterday leaves 
   });
   const front = frontIn(pageIn(home));
   assert.deepEqual(front.says, { title: "The shop answers first", rest: "Nobody has to write in." });
-  assert.deepEqual(front.working, [{ title: "Round the totals", by: "invoices" }]);
+  assert.deepEqual(front.working, [{ title: "Round the totals", by: "invoices", number: 1 }]);
   ahead += day;
   try {
     cli(["today"], { home });
@@ -4370,6 +4370,125 @@ test("HQ's first line heads the front page while it holds, and yesterday leaves 
     assert.equal(old.says.title, "Nobody writes in any more");
   } finally {
     ahead -= day;
+  }
+});
+
+test("without HQ, Today starts with open requests, and removes a dropped one", () => {
+  const home = docsHome();
+  cli(["ask", "Fix receipts", "working", "--by", "billing"], { home });
+  cli(["ask", "Check delivery", "next"], { home });
+  const items = () => frontIn(pageIn(home)).plan?.items.map((step) => step.says);
+  assert.deepEqual(items(), ["Fix receipts", "Check delivery"]);
+  const { working, plan } = frontIn(pageIn(home));
+  assert.deepEqual([working[0].number, plan.items[0].number], [1, 1]);
+  cli(["ask", "2", "dropped"], { home });
+  assert.deepEqual(items(), ["Fix receipts"]);
+});
+
+test("Tuesday starts with Monday's plan, including what went live overnight and at midday", () => {
+  const home = docsHome({ "docs/shop/after.png": png(800, 500) }),
+    then = ahead;
+  try {
+    ahead = at(21, 20) - realNow();
+    for (const title of ["Round totals", "Round totals again", "Send invoices"])
+      cli(["ask", title, "working", "--by", "invoices"], { home });
+    cli(["today", "-"], {
+      home,
+      input: `- Invoices export.\n\n## What I'd do tomorrow
+
+Goal: Get the invoices out.
+
+1. Request 1: Round totals.
+2. Request 2: Round totals again after review.
+3. Request 3: Send invoices after rounding.`,
+    });
+    ahead = at(22, 2) - realNow();
+    cli(["ask", "1", "live", "Tax rounds once", "--link", join(home, "docs/shop/after.png")], { home });
+    ahead = at(22, 8) - realNow();
+    cli(["today"], { home });
+    const plan = () => frontIn(pageIn(home)).plan;
+    assert.equal(plan()?.goal, "Get the invoices out.");
+    assert.deepEqual(
+      plan().items.map(({ number }) => number),
+      [1, 2, 3],
+    );
+    assert.deepEqual(
+      plan().items.map((one) => one.stands),
+      ["live", "working", "working"],
+    );
+    assert.equal(plan().items[0].picture.src, "../shop/after.png");
+    assert.match(plan().items[0].says, /Tax rounds once/);
+    ahead = at(22, 12) - realNow();
+    cli(["ask", "2", "live", "The second check passed"], { home });
+    assert.deepEqual(
+      plan().items.map((one) => one.stands),
+      ["live", "live", "working"],
+    );
+    ahead = at(22, 22) - realNow();
+    cli(["today"], { home });
+    assert.equal(plan().items[2].says, "Send invoices after rounding.");
+  } finally {
+    ahead = then;
+  }
+});
+
+test("Monday and a return after ten days remember Friday across empty pages, then keep only open work", () => {
+  const home = docsHome(),
+    then = ahead;
+  try {
+    ahead = at(18, 18) - realNow();
+    cli(["ask", "Check receipts", "next"], { home });
+    cli(["today", "-"], {
+      home,
+      input: "- Tax is ready.\n\n## What I'd do tomorrow\n\n- Request 1: Check receipts.\n- Try an order.\n",
+    });
+    for (const day of [19, 20, 21, 28, 39]) {
+      ahead = at(day, 8) - realNow();
+      cli(["today"], { home });
+      const { before, plan } = frontIn(pageIn(home));
+      assert.equal(before?.day, "2026-12-18");
+      if (day === 39) assert.equal(before.title, undefined);
+      assert.equal(plan.items[0].stands, "next");
+      assert.equal(plan.items.length, day === 39 ? 1 : 2);
+    }
+  } finally {
+    ahead = then;
+  }
+});
+
+test("a request finished on Friday keeps its outcome through a busy weekend and ten days away", () => {
+  const home = docsHome(),
+    then = ahead;
+  try {
+    ahead = at(18, 18) - realNow();
+    cli(["ask", "Check shipping", "working"], { home });
+    cli(["today", "-"], { home, input: "## What I'd do tomorrow\n\n- Request 1: Check shipping." });
+    cli(["ask", "1", "live", "Orders have a tracking link"], { home });
+    for (const day of [19, 20, 21, 28]) {
+      ahead = at(day, 9) - realNow();
+      cli(["add", "shipped", `Background work ${day}`, "--by", "helper"], { home });
+      cli(["today"], { home });
+      const step = frontIn(pageIn(home)).plan?.items[0];
+      assert.equal(step?.stands, "live", `day ${day}`);
+      assert.equal(step.says, "Orders have a tracking link");
+    }
+  } finally {
+    ahead = then;
+  }
+});
+
+test("without requests or answers, the last day with work moves forward", () => {
+  const home = docsHome(),
+    then = ahead;
+  try {
+    for (const day of [18, 19, 21]) {
+      ahead = at(day, 9) - realNow();
+      cli(["add", "shipped", `Checkout improved on day ${day}`], { home });
+      cli(["today"], { home });
+    }
+    assert.equal(frontIn(pageIn(home)).before?.day, "2026-12-19");
+  } finally {
+    ahead = then;
   }
 });
 

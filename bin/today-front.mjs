@@ -17,8 +17,19 @@ import {
   withoutComments,
 } from "../herdr-app/shared/markdown.js";
 import { headlineOf } from "../herdr-app/shared/stories.js";
+import { ASK_OPEN } from "../herdr-app/shared/activity.js";
+import { daysAgo } from "../herdr-app/shared/format.js";
 import { address } from "./today.mjs";
-import { AWAY, TOLD, linesUnder, minutesIn, seenOf, sentencesIn } from "../herdr-app/shared/today-front.js";
+import {
+  AWAY,
+  TOLD,
+  linesUnder,
+  minutesIn,
+  planStep,
+  seenOf,
+  sentencesIn,
+  tomorrowIn,
+} from "../herdr-app/shared/today-front.js";
 
 const DRAWS = /\.(?:png|jpe?g|gif|webp)$/i,
   CARD_BEFORE = 24 * 3_600_000,
@@ -145,7 +156,7 @@ const asTold = ({ story, picture }, docs) => {
 
 // `stories` are the log's (stories.js), `shipped` all that shipped as { at, title }, which is what's counted (shipped.js), `working` the asks under way as { title, by, link }, `waits` how many wait, and `slept` from when to when
 // (sleptIn). `before` is what `beforeFrom` kept of the last page.
-export function frontOf({ stories, shipped, working, waits, slept, began, before, docs }) {
+export function frontOf({ stories, shipped, working, waits, slept, began, before, docs, asks = [], here, older }) {
   const inNight = ({ at }) => at > slept.from && at <= (slept.to ?? Infinity),
     told = (isIn) =>
       bySize(
@@ -154,7 +165,9 @@ export function frontOf({ stories, shipped, working, waits, slept, began, before
       )
         .slice(0, TOLD)
         .map((one) => asTold(one, docs)),
-    isToday = ({ at }) => at >= began;
+    isToday = ({ at }) => at >= began,
+    old = before && daysAgo(new Date(`${before.day}T12:00`), began) >= 14,
+    plan = planFor(before, asks, docs, old, older);
   return {
     stories: told(isToday),
     went: shipped
@@ -163,12 +176,19 @@ export function frontOf({ stories, shipped, working, waits, slept, began, before
       .slice(-WENT)
       .map(({ at, title }) => [minutesIn(at, began), cutTo(title, TITLE)]),
     ...(slept && { night: { ...slept, shipped: shipped.filter(inNight).length, stories: told(inNight) } }),
-    working: working
-      .slice(0, TOLD)
-      .map(({ title, by, link }) => ({ title, ...(by && { by }), ...(link && { link: address(link) }) })),
+    working: working.slice(0, TOLD).map(({ title, by, link, number }) => ({
+      title,
+      number,
+      ...(by && { by }),
+      ...(link && { link: address(link) }),
+    })),
     under_way: working.length,
     waits,
-    ...(before && { before }),
+    here,
+    ...(plan && { plan }),
+    ...(before && {
+      before: old ? { day: before.day, steps: before.steps ?? (before.next ? [before.next] : []) } : before,
+    }),
   };
 }
 
@@ -190,16 +210,69 @@ export function awayOf(text, away, docs) {
   return lines.length ? { ...away, pictures } : null;
 }
 
+// A request number is the only safe match. Two steps can be for the same doc, agent or change.
+function planFor(before, asks, docs, weeksAgo, older) {
+  const written = (before?.steps ?? (before?.next ? [before.next] : [])).map(planStep),
+    byNumber = new Map(asks.map((ask) => [ask.number, ask]));
+  if (written.some(({ number }) => number && !byNumber.has(number))) {
+    for (const ask of older()) if (!byNumber.has(ask.number)) byNumber.set(ask.number, ask);
+  }
+  const items = written.flatMap(({ says, link, number }) => {
+    const ask = byNumber.get(number);
+    if (weeksAgo && !ASK_OPEN.includes(ask?.stands)) return [];
+    if (["dropped", "not-doing"].includes(ask?.stands)) return [];
+    if (!ask) return [{ says, link, number, stands: number ? "unknown" : "planned" }];
+    const done = !ASK_OPEN.includes(ask.stands),
+      story = { asks: [ask], entries: [], by: ask.by },
+      picture = done && pictureOf(story, docs);
+    return [
+      {
+        number,
+        says: done ? ask.more || ask.title : says,
+        stands: ask.stands,
+        by: !done ? ask.by : undefined,
+        ...(ask.stands === "needs-you" && {
+          questions: ask.questions,
+          links: ask.links.filter((link) => /\.md(?:#|$)/i.test(link)),
+        }),
+        link: link || linkOf(story, docs),
+        ...(picture && { picture }),
+      },
+    ];
+  });
+  if (items.length) return { goal: weeksAgo ? undefined : before.goal, items };
+  // A question already has a place in the Inbox. Don't put it in the next steps too.
+  const open = asks
+    .filter(({ stands }) => stands === "working" || stands === "next")
+    .sort((a, b) => ASK_OPEN.indexOf(a.stands) - ASK_OPEN.indexOf(b.stands) || b.went - a.went);
+  if (!open.length) return null;
+  return {
+    goal: "Open requests",
+    items: open.slice(0, 3).map((ask) => ({
+      number: ask.number,
+      says: ask.title,
+      by: ask.by,
+      stands: ask.stands,
+      link: linkOf({ asks: [ask], entries: [] }, docs),
+    })),
+  };
+}
+
 // What a page that's over leaves for the next day's: which day it was, its headline, its first picture, and what HQ would do the day after.
 export function beforeFrom(text, front, day, headline) {
-  const [next] = linesUnder(text, "What I'd do tomorrow"),
+  // Opening the app and an agent working through a weekend both write pages. Neither means you were there.
+  const { goal, steps } = tomorrowIn(text),
+    [next] = steps,
     lead = front?.stories.find(({ picture }) => seenOf(picture, true)),
-    title = headline ?? front?.stories[0]?.title;
-  if (!title && !next) return null;
+    title = headline ?? front?.stories[0]?.title ?? front?.working?.[0]?.title;
+  if (!next && front?.here === false && front.before) return front.before;
+  if (!title && !next) return front?.before ?? null;
   return {
     day,
     ...(title && { title }),
     ...(lead && { picture: seenOf(lead.picture, true) }),
     ...(next && { next }),
+    ...(goal && { goal }),
+    ...(steps.length > 1 && { steps }),
   };
 }

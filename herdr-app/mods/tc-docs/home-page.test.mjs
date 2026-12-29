@@ -508,12 +508,20 @@ test("Today is as tall with nothing yet as on a full day, so nothing under it mo
     tall = async (entries) => {
       const page = await mod({ ...shared(CLEAR, work()), now: noon, entries, width: 1500 }),
         [, chart, numbers] = kids(page.at("section-today"));
-      return { says: text(numbers), tall: [chart, numbers].map((el) => style(el, "h")) };
+      return {
+        section: text(page.at("section-today")),
+        says: text(numbers),
+        tall: [chart, numbers].map((el) => style(el, "h")),
+      };
     },
     none = await tall(before),
     full = await tall([...Array.from({ length: 40 }, (_, i) => tookIn(10 + i, noon - i * 60_000)), ...before]);
   assert.equal(none.says, "Nothing yet today.");
   assert.match(full.says, /^40liveusual 1/);
+  assert.match(full.section, /from 3 days/i);
+  const week = await tall([0, 1, 2, 3, 4, 5, 6].map((ago) => tookIn(10, noon - ago * 24 * HOUR)));
+  assert.match(week.says, /usual 1/);
+  assert.doesNotMatch(week.section, /Usual from/);
   assert.deepEqual(none.tall, full.tall);
 });
 

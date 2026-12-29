@@ -31,7 +31,7 @@ To end one by hand, or when I say to close a session, which covers nothing more,
 
 ## The day's retro
 
-A busy day ends with a retro, which also writes the day's recap and the one tip in Today. What happens overnight goes in Today as after any absence (`autopilot.md`). Once I've said goodnight and the last worker is done, this prints the day that needs one. In the morning the note at your turn's end says it, and `tonight` goes:
+The retro writes the recap and tip. At night plan what's open, deferred or promised (`board.md`). On return check each request, put overnight results and pictures in Activity and catch me up (`autopilot.md`). After goodnight and the last worker, check what's due. In the morning omit `tonight`:
 
 ```sh
 node ~/.claude/skills/retro/day.mjs due tonight

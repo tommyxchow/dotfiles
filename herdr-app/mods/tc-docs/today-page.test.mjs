@@ -1,11 +1,14 @@
 // The doc called Today in Docs: its tab, its place, and what its page does. Run: node --test herdr-app/mods/tc-docs/today-page.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { host, loadMod, nested, find, findAll, style, text, theme } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { openDocs } from "../../test/open-docs.mjs";
-import { withFront } from "../../shared/today-front.js";
-import { filled, keepNight } from "../../../bin/today.mjs";
+import { frontIn, withFront } from "../../shared/today-front.js";
+import { SCENES } from "../../parts/same.mjs";
+import { filled, keepNight, pageDay, theDay } from "../../../bin/today.mjs";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const HOME = "/fake/home",
@@ -899,10 +902,250 @@ test("a link to a part of it opens its text there, which gives way to the front 
   assert.ok(isFront(), "its own button brings it back too");
 });
 
+test("the invented days show the plan change, the first hour filling up and an earlier day at rest", async () => {
+  const demo = fileURLToPath(new URL("../../photos-demo.mjs", import.meta.url));
+  for (const [scene, expects] of Object.entries({
+    new: /Example/,
+    "first-hour": /1 request under way/,
+    one: /1 change live/,
+    working: /2 requests under way/,
+    full: /Every invoice exports/,
+    past: /The footer says this year/,
+    tuesday: /Make every order easy to follow.*Live.*In progress.*Up next.*While you slept, one thing went live/,
+    monday: /Show when each parcel left/,
+    return: /Check the invoice date/,
+    midday: /Live.*In progress.*Up next/,
+    evening: /Live.*Live.*Still open/,
+  })) {
+    const name = `today-${scene}`,
+      body = execFileSync(process.execPath, [demo, name], { encoding: "utf8" }),
+      p = await openFront(frontIn(body), body);
+    p.front.at = SCENES[name][1].split("today=")[1];
+    const words = p.words();
+    if (scene === "past") assert.ok(pageDay(body, Date.now()) < theDay(Date.now()));
+    if (scene === "tuesday") assert.ok(find(p.draw(), "front-picture-plan-0"));
+    assert.match(words, expects, scene);
+    assert.equal(words.includes("So far today"), !["past", "full"].includes(scene), scene);
+  }
+});
+
+test("a new computer and its first hour each give a way on, never a loading promise", async () => {
+  const blank = { stories: [], went: [], working: [], under_way: 0, waits: 0 };
+  const p = await openFront(blank, "# Today\n");
+  assert.match(p.words(), /Example/);
+  assert.ok(find(p.draw(), "agents-start"));
+  await p.click("agents-start");
+  assert.equal(host.ran.findLast(([name]) => name === "openOverlay")[1].props.tab, "new");
+  await p.click("front-activity");
+  assert.equal(p.docs.active, "activity");
+  const q = await openFront({ ...blank, working: FRONT.working, under_way: 1 }, "# Today\n");
+  assert.match(q.words(), /Totals are rounded once/);
+  assert.match(q.words(), /Updated/);
+  assert.doesNotMatch(q.words(), /Example/);
+  q.front.at = "past";
+  assert.doesNotMatch(q.words(), /So far today|Totals are rounded once/);
+});
+
+test("Today uses fresh goals, branches and unanswered questions, and leaves stale ones out", async () => {
+  const p = await openFront({ stories: [], went: [], working: [], under_way: 0, waits: 0 }, today()),
+    work = {
+      at: Date.now(),
+      agents: [
+        { name: "tax", state: "working", task: "Round the totals", wears: "fox" },
+        {
+          name: "menu",
+          state: "idle",
+          work: [
+            { id: "branch", says: "fix-nav" },
+            { change: { id: "to-push-/shop", folder: "/shop", compare: "unpushed" } },
+          ],
+        },
+      ],
+      loose: [{ id: "to-push-/checkout", name: "checkout", state: "waiting", code: "push", folder: "/checkout" }],
+    },
+    needs = {
+      at: Date.now(),
+      open: 2,
+      older: 0,
+      items: [
+        { kind: "question", id: "question 72 shop", title: "Ship on Friday?", onBoard: true },
+        { kind: "question", id: "doc 3", title: "Which side?", path: "~/docs/nav/plan.md", question: "3" },
+      ],
+    };
+  host.state.shared["tc.home.work"] = work;
+  host.state.shared["tc.home.needs"] = needs;
+  for (const words of ["Round the totals", "checkout to push", "fix-nav to push", "Ship on Friday?", "Which side?"])
+    assert.equal(p.words().split(words).length, 2, words);
+  assert.doesNotMatch(p.words(), /Nothing yet today|Example/);
+  const { openedOn } = await loadMod("../shared/panel-tab.js");
+  for (const [id, folder] of [
+    ["front-way-1", "/checkout"],
+    ["front-way-2", "/shop"],
+  ]) {
+    await p.click(id);
+    const opened = openedOn("tc-changes");
+    assert.deepEqual([opened.cwd, opened.compare], [folder, "unpushed"]);
+  }
+  await p.click("front-question-0");
+  const { told } = await loadMod("../shared/tell.js");
+  await p.click("front-question-1");
+  assert.deepEqual(
+    told("tc.home.answers").map(({ id, show }) => [id, show]),
+    [
+      ["question 72 shop", true],
+      ["doc 3", true],
+    ],
+  );
+  work.at = needs.at = 0;
+  assert.doesNotMatch(p.words(), /Round the totals|checkout to push|Ship on Friday|Which side/);
+});
+
+test("an open Today refreshes only for visible changes to work, branches or questions", async () => {
+  const p = await openFront({ stories: [], went: [], working: [], under_way: 0, waits: 0 }, "# Today\n"),
+    work = (host.state.shared["tc.home.work"] = { at: Date.now(), agents: [], loose: [] }),
+    needs = (host.state.shared["tc.home.needs"] = {
+      at: Date.now(),
+      open: 1,
+      older: 0,
+      items: [{ id: "q", kind: "question", title: "Send?" }],
+    });
+  p.draw();
+  let draws = 0;
+  p.cx.notify = () => draws++;
+  function change(expected) {
+    draws = 0;
+    p.docs.keepFront(p.cx);
+    assert.equal(draws, Number(expected));
+    if (draws) p.draw();
+  }
+  change(false);
+  work.agents.push({ name: "nav", task: "Find orders", state: "working" });
+  change(true);
+  work.at++;
+  work.agents[0].time = 200;
+  change(false);
+  work.agents[0].task = "Find invoices";
+  change(true);
+  work.agents[0].state = "idle";
+  change(true);
+  work.loose.push({ id: "push", name: "shop", folder: "/shop", code: "push" });
+  change(true);
+  needs.items[0].title = "Ship?";
+  change(true);
+  work.at = needs.at = 0;
+  change(true);
+  change(false);
+});
+
+test("ten minutes of Today at rest ask for no draws and send no redraws to other panels", async () => {
+  const p = await openFront({ stories: [], went: [], working: [], under_way: 0, waits: 0 }, "# Today\n"),
+    { news, told } = await loadMod("../shared/tell.js"),
+    real = Date.now,
+    start = real();
+  p.docs.me = "today-test";
+  p.draw();
+  let draws = 0;
+  p.cx.notify = () => draws++;
+  const before = news();
+  try {
+    for (let second = 1; second <= 600; second++) {
+      Date.now = () => start + second * 1000;
+      p.docs.sayAsking();
+      p.docs.keepFront(p.cx);
+    }
+    assert.ok(told("tc.docs.asking")[p.docs.me] > start + 8 * 60_000);
+    assert.deepEqual([draws, news() - before], [0, 0]);
+  } finally {
+    Date.now = real;
+  }
+});
+
+test("a numbered request and its agent or Inbox question have one place on Today", async () => {
+  const p = await openFront(
+    {
+      stories: [],
+      went: [],
+      under_way: 2,
+      waits: 1,
+      working: [
+        { number: 7, by: "shop", title: "Duplicate totals" },
+        { number: 17, by: "other", title: "Check totals after review." },
+      ],
+      plan: {
+        goal: "Make checkout work.",
+        items: [
+          { number: 7, by: "shop", says: "Check totals after review.", stands: "working" },
+          { number: 9, says: "Choose a date.", stands: "needs-you", questions: ["72"], links: [] },
+        ],
+      },
+    },
+    "# Today\n",
+  );
+  host.state.shared["tc.home.work"] = {
+    at: Date.now(),
+    agents: [{ name: "shop", state: "working", task: "Duplicate agent" }],
+  };
+  host.state.shared["tc.home.needs"] = {
+    at: Date.now(),
+    open: 1,
+    older: 0,
+    items: [{ id: "question 72", number: "72", kind: "question", title: "Ship on Friday?", onBoard: true }],
+  };
+  const words = p.words();
+  assert.doesNotMatch(words, /Duplicate|Choose a date/);
+  assert.equal(words.split("Check totals after review.").length, 3);
+  assert.equal(words.split("Ship on Friday?").length, 2);
+  await p.click("front-line-plan-1");
+  const { told } = await loadMod("../shared/tell.js");
+  assert.equal(told("tc.home.answers").at(-1).id, "question 72");
+  host.state.shared["tc.home.work"].agents = [];
+  assert.doesNotMatch(p.words(), /Duplicate totals/);
+});
+
+test("Tomorrow shows the goal and all three steps without the writer's labels", async () => {
+  const p = await openFront(
+    FRONT,
+    `${today()}\n## What I'd do tomorrow\n\nGoal: Send every order.\n\n1. Request 7: Check totals.\n2. Request 8: Pack orders.\n3. Request 9: [Send them](../nav/plan.md).`,
+  );
+  p.front.at = "night";
+  assert.match(p.words(), /Tomorrow.*Send every order.*Check totals.*Pack orders.*Send them/);
+  assert.doesNotMatch(p.words(), /Goal:|Request [789]:/);
+});
+
+test("an unnumbered plan is still just planned at night", async () => {
+  const p = await openFront({ ...FRONT, plan: { items: [{ says: "Try the shop.", stands: "planned" }] } });
+  p.front.at = "night";
+  assert.match(p.words(), /Planned.*Try the shop/);
+  assert.doesNotMatch(p.words(), /Still open/);
+});
+
+test("a morning plan leads the news, a completed step shows its result, and only open work carries over", async () => {
+  const plan = {
+    goal: "Get invoices out.",
+    items: [
+      { says: "Rounding is live.", stands: "live", picture: shot("tax") },
+      { says: "Send after review.", stands: "working", link: "../nav/plan.md" },
+    ],
+  };
+  const p = await openFront({ ...FRONT, plan });
+  p.front.at = "morning";
+  assert.ok(
+    p.words().indexOf(plan.goal) >= 0 && p.words().indexOf(plan.goal) < p.words().indexOf("Every invoice exports"),
+  );
+  assert.ok(find(p.draw(), "front-picture-plan-0"));
+  p.front.at = "night";
+  assert.match(p.words(), /Still open.*Send after review/);
+  await p.click("front-line-plan-1");
+  assert.equal(p.docs.active, "~/docs/nav/plan.md");
+});
+
 test("a quiet day is a line and the day before, with no empty part, and a page with nothing kept is a doc", async () => {
   const quiet = { stories: [], went: [], working: [], under_way: 0, waits: 0, before: FRONT.before },
     p = await openFront(quiet, today());
   assert.deepEqual(p.rows(), ["head", "before"]);
+  const { request } = await loadMod("../shared/pages.js");
+  await p.click("front-before");
+  assert.equal(request().path, `${HOME}/.local/state/today/${FRONT.before.day}.md`);
   assert.match(p.words(), /Nothing yet today/);
   p.front.at = "morning";
   assert.deepEqual(p.rows(), ["head", "first", "before"]);

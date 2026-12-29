@@ -432,7 +432,9 @@ export class AnalyticsPage {
     const slots = slotsIn(7, room, 14);
     return v_flex()
       .gap(28)
-      .child(this.words(t, "Working these out for the first time", "The week is here in a few seconds."))
+      .child(
+        this.words(t, "Working these out for the first time", `Reading activity and usage for this ${this.period}.`),
+      )
       .children([150, 170].map((tall) => waitingColumns(t, { room, tall, slots })));
   }
 

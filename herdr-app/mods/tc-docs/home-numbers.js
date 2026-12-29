@@ -393,7 +393,7 @@ export function today(view, now = Date.now()) {
         t,
         "today",
         "Today",
-        head ? besideToday(view, head, now) : null,
+        head?.name ?? (day.partial ? `Usual from ${day.before.length} days` : null),
         open,
         isDrawn && path && !head ? IN_IT : null,
       ),

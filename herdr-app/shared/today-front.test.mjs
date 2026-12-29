@@ -5,9 +5,11 @@ import {
   awayIn,
   awaySays,
   busiest,
+  earlyOn,
   frontIn,
   headlineIn,
   hoursOf,
+  leftOff,
   linesUnder,
   ORDER,
   partOfDay,
@@ -30,8 +32,19 @@ test("what a page keeps comes back whole, whatever a title says, and the words a
 });
 
 test("a page with none, half of one, or one of something else is any other doc", () => {
+  assert.equal(frontIn(withFront("# Today", { ...front, plan: { items: [null] } })), null);
   for (const text of ["# Today\n", '# Today\n\n<!-- today {"stories":[ -->\n', "# Today\n\n<!-- today {} -->\n"])
     assert.equal(frontIn(text), null);
+});
+
+test("a short page has its own words until full, and past days never promise more", () => {
+  const early = earlyOn(front, "day", 0, at(22, 9, 12));
+  assert.match(early, /1 change live.*go live.*Updated 9:12am/);
+  assert.equal(earlyOn(front, "past", 1, at(22, 11)), "");
+  assert.equal(earlyOn({ ...front, stories: Array(4).fill(front.stories[0]) }, "day", 0, at(22, 11)), "");
+  assert.equal(leftOff("2026-12-21", at(22, 8)), "Yesterday");
+  assert.equal(leftOff("2026-12-18", at(21, 8)), "You left off on Friday");
+  assert.equal(leftOff("2026-12-18", at(28, 8)), "You left off on Friday, December 18");
 });
 
 test("a line of HQ's leads where its first link does", () => {

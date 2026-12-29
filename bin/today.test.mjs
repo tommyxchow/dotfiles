@@ -177,6 +177,9 @@ test("the tip is last, a picture is no line, and each part has its own most", ()
       `## ${name}\n\n${Array.from({ length: n }, (_, i) => `- Line ${i}.\n\n  ![It](../a/${i}.png)`).join("\n")}`;
   assert.equal(headings(withWords(page, lines(3, "For you"))).at(-1), "For you");
   assert.throws(() => withWords(page, lines(4, "For you")), /4 lines and 3/);
+  const tomorrow = "What I'd do tomorrow";
+  assert.ok(withWords(page, lines(3, tomorrow).replace(`## ${tomorrow}`, `## ${tomorrow}\n\nGoal: Ship orders.`)));
+  assert.throws(() => withWords(page, lines(4, tomorrow)), /4 lines and 3/);
   assert.ok(withWords(page, lines(7, "While you were away")));
   assert.throws(() => withWords(page, lines(8, "While you were away")), /8 lines and 7/);
 });

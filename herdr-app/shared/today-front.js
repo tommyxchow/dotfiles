@@ -4,7 +4,7 @@
 // The file says the same in plain Markdown, so a phone, a session and a day before it need none of this. A file without it is drawn as any
 // other doc.
 
-import { DAYS, clock } from "./format.js";
+import { DAYS, clock, count, daysAgo, longDay } from "./format.js";
 import { hash, imagesIn, plain } from "./markdown.js";
 
 export const STARTS = 5; // The hour a day begins at, as bin/today.mjs and the retro have it.
@@ -21,6 +21,13 @@ export function frontIn(text) {
   if (!kept) return null;
   try {
     const front = JSON.parse(kept);
+    if (
+      front.plan &&
+      (!Array.isArray(front.plan.items) ||
+        front.plan.items.some((step) => typeof step?.says !== "string") ||
+        (front.plan.goal != null && typeof front.plan.goal !== "string"))
+    )
+      return null;
     return Array.isArray(front.stories) && Array.isArray(front.went) ? front : null;
   } catch {
     return null;
@@ -77,6 +84,20 @@ export function linesUnder(text, name) {
     else if (told.length) told.at(-1).picture = picture;
   }
   return told;
+}
+
+export const TOMORROW = "What I'd do tomorrow";
+export const goalOf = (says) => /^Goal:\s*(.+)$/i.exec(says)?.[1];
+// Older pages kept the literal line in `next`. A request number belongs to the writer, not the headline.
+export function planStep(line) {
+  const match = /^Request (\d+):\s*(.+)$/i.exec(line.says);
+  return match ? { ...line, number: Number(match[1]), says: match[2] } : line;
+}
+export function tomorrowIn(text) {
+  const lines = linesUnder(text, TOMORROW),
+    goal = goalOf(lines[0]?.says),
+    steps = lines.slice(goal ? 1 : 0, goal ? 4 : 3).map(planStep);
+  return { goal, steps };
 }
 
 // ---- what leads
@@ -152,6 +173,27 @@ const NOON = 11,
 export function partOfDay(at) {
   const hour = new Date(at).getHours();
   return hour >= STARTS && hour < NOON ? "morning" : hour >= NOON && hour < LATE ? "day" : "night";
+}
+
+export function leftOff(day, now = Date.now()) {
+  const then = new Date(`${day}T12:00`),
+    ago = daysAgo(then, now - STARTS * HOUR);
+  return ago === 1 ? "Yesterday" : `You left off on ${ago < 7 ? DAYS[then.getDay()] : longDay(then)}`;
+}
+
+// Enough to fill the front page is one lead and its three smaller stories.
+export function earlyOn(front, phase, agents, changed) {
+  if (phase === "past" || front.stories.length >= TOLD) return "";
+  const live = front.went.length,
+    soFar = live
+      ? `${count(live, "change")} live`
+      : agents
+        ? `${count(agents, "agent")} at work`
+        : front.under_way
+          ? `${count(front.under_way, "request")} under way`
+          : "nothing live yet",
+    next = live ? "New changes appear here as they go live." : "Changes appear here as they go live.";
+  return `So far today: ${soFar}. ${next}${changed ? ` Updated ${clock(changed)}.` : ""}`;
 }
 // The same parts in the order they're read then: what happened, then what's next. Home has the day so far as a chart, so here only a day that's over has one. A part with nothing in it isn't drawn, and two in one row share it.
 export const ORDER = {

@@ -18,11 +18,14 @@ import {
   AWAY,
   STARTS,
   TIP,
+  TOMORROW,
   TOLD,
   awayEdition,
   blankFront,
   frontIn,
+  goalOf,
   linesUnder,
+  tomorrowIn,
   withFront,
   withoutFront,
 } from "../herdr-app/shared/today-front.js";
@@ -43,7 +46,7 @@ const PARTS = [
   { name: "Waits for you", of: "waits", most: 3, where: "wait in the Inbox" },
   { name: "Being worked on", of: "working", most: 4, where: "are on Home" },
   { name: "When you have a few minutes" },
-  { name: "What I'd do tomorrow" },
+  { name: TOMORROW },
   { name: "Went live", of: "live", most: TOLD - 1, where: "are in Activity" },
   { name: "Yesterday", of: "before" }, // Its recap (activity.js), once it has one.
   { name: TIP }, // At most one thing a day, which its retro writes.
@@ -265,7 +268,8 @@ export function withWords(text, gave) {
           .map((one) => `"${one.name}"`)
           .join(", ")} and "${TLDR}", and "${name}" isn't one of them`,
       );
-    checked(part.name, linesOf(body), part.lines ?? HERS);
+    const lines = linesOf(body);
+    checked(part.name, lines, part.name === TOMORROW && goalOf(lines[0]) ? HERS + 1 : (part.lines ?? HERS));
   }
   return withParts(text, parts, lead && `**${TLDR}**\n\n${lead.replace(LABEL, "").trim()}`);
 }
@@ -371,9 +375,10 @@ export function keepNight(page, was, { now, saved, opened = null, words = null }
 }
 // What of them is the day in a few words, for the top of Activity: { now, next }, each one line, or null while nobody has written it.
 export function sumOf(text) {
-  const { lead, parts } = split(text),
+  const { lead } = split(text),
     [now] = isWritten(text) ? sumsUp(lead) : [],
-    [next] = linesOf(parts.find(({ name }) => partOf(name)?.name === "What I'd do tomorrow")?.body ?? "");
+    { goal, steps } = tomorrowIn(text),
+    next = goal ?? steps[0]?.says;
   return now ? { now, ...(next && { next }) } : null;
 }
 // The same as a headline for the front page, with what stands under it: the rest of that line, or else the next one. Null while nobody has written it.

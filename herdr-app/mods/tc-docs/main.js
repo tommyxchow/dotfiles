@@ -182,14 +182,14 @@ import { inboxAsks, knowsAsks, openInInbox, outsideDocs } from "./onward.js";
 import { InOrder, listParts } from "./in-order.js";
 import { SendBar, typeInto } from "./typing.js";
 import { DOC_LIST, PLANS, TODAY, asksNow, isEarlierDay, isToday } from "./shared/docs-page.js";
-import { TodayFront, WIDE as FRONT, lineOf } from "./today-front.js";
+import { TodayFront, WIDE as FRONT, lineOf, liveOn } from "./today-front.js";
 import { TodayPage } from "./today-page.js";
 import { TodayDays } from "./today-dates.js";
 import { Dates } from "./activity-dates.js";
 import { AWAY, partOfDay } from "./shared/today-front.js";
 import { unreadDot } from "./shared/changed.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
-import { ASKING, HOME_ANSWERS, NEEDS, TO_SEND, heardOf, homeData } from "./shared/home-data.js";
+import { ASKING, HOME_ANSWERS, NEEDS, TO_SEND, WORK, STALE_MS, heardOf, homeData } from "./shared/home-data.js";
 import { SETTLED } from "./shared/asked-settled.js";
 import { CLOSED, ownClosed } from "./shared/one-box.js";
 import { STARTED, TURNS } from "./shared/request-do.js";
@@ -1994,7 +1994,7 @@ export default class Docs extends View {
       this.onComment(this.doc(), act, Number(part) - 1, words, cx);
     }
     // Today as it is at another part of the day, for a photo of it, until `today=now`.
-    else if (/^today=(now|morning|day|night)$/.test(command))
+    else if (/^today=(now|morning|day|night|past)$/.test(command))
       this.todayFront.at = command === "today=now" ? null : command.slice(6);
     else if (command.startsWith("jump=")) this.jump(this.doc(), Number(command.slice(5)), cx);
     else if (command.startsWith("open=")) {
@@ -3268,12 +3268,13 @@ export default class Docs extends View {
     this.cameAt = Date.now();
     this.askScroll = ScrollHandle.new();
   }
-  // Which one is up on its own page, for the sidebar, which goes on sharing what that shows (tc-side/home.js).
+  // Today and a question on its own page both need the sidebar's current list (tc-side/home.js).
   sayAsking() {
     if (!this.me) return;
-    const { [this.me]: said, ...others } = told(ASKING) ?? {};
-    if (this.asking ? Date.now() - (said ?? 0) < 60_000 : !said) return;
-    tell(ASKING, { ...others, ...(this.asking && { [this.me]: Date.now() }) });
+    const { [this.me]: said, ...others } = told(ASKING) ?? {},
+      wants = this.asking || this.active === TODAY;
+    if (wants ? Date.now() - (said ?? 0) < 60_000 : !said) return;
+    tell(ASKING, { ...others, ...(wants && { [this.me]: Date.now() }) }, { quiet: true });
   }
   // Every question there is, for the walk. While the sidebar can't tell, they're the last it told. One that goes by another id now is
   // followed in the walk, and a press just then is no answer to it.
@@ -10040,13 +10041,28 @@ export default class Docs extends View {
     // You can come back to a page that was drawn while you were away.
     if (up && this.seesToday(up)) asksFor("Today's dot, now that you saw it", cx);
     if (!up || !this.onScreen() || !this.frontOn(up)) return this.todayFront.leave();
-    if (this.todayFront.isOld(up, isEarlierDay(up), this.awayOn(up)) || this.todayFront.waiting !== this.waitsOnHome())
+    if (
+      this.todayFront.isOld(up, isEarlierDay(up), this.awayOn(up)) ||
+      this.todayFront.live !== JSON.stringify(this.liveToday(this.todayFront.held))
+    )
       asksFor("Today at another hour, or with news", cx);
   }
-  // How many Home has waiting, the number in its own headline, or null until that's known.
-  waitsOnHome() {
-    const needs = homeData(NEEDS);
-    return needs?.items && !needs.stale ? Number(headlineOf(needs).lead ?? 0) : null;
+  waitsOnHome(needs = homeData(NEEDS)) {
+    return needs?.items && !needs.stale && Date.now() - needs.at < STALE_MS
+      ? Number(headlineOf(needs).lead ?? 0)
+      : null;
+  }
+  liveToday(held) {
+    if (held.phase === "past") return {};
+    const work = homeData(WORK),
+      needs = homeData(NEEDS),
+      waiting = this.waitsOnHome(needs);
+    return liveOn(
+      held,
+      work && !work.stale && Date.now() - work.at < STALE_MS ? work : null,
+      waiting === null ? [] : needs.items,
+      waiting,
+    );
   }
   frontPage(t, doc, cx) {
     const across = this.across(doc),
@@ -10072,7 +10088,11 @@ export default class Docs extends View {
       room = Math.min(FRONT, this.width - 2 * pad),
       left = Math.round((this.width - room) / 2),
       [anchor] = this.anchors(doc);
+    const live = this.liveToday(held);
+    this.todayFront.live = JSON.stringify(live);
     const front = this.todayFront.draw(t, doc, held, {
+      ...live,
+      inbox: openInInbox,
       cx,
       zoom,
       width: this.width,
@@ -10121,7 +10141,6 @@ export default class Docs extends View {
         };
         return this.seated(t, its, seatOf(its, index), box, cx);
       },
-      waiting: (this.todayFront.waiting = this.waitsOnHome()),
       follow: (link, doc) => this.openLink(link, doc),
       story: (id, cx) => {
         const its = this.activity.told().stories.find((one) => one.id === id);

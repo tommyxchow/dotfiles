@@ -13,6 +13,8 @@
 #                                  themselves are in `node kitchen-sink.mjs`, which takes
 #                                  under a minute.
 #   photos.sh heavy [scene]...     our screens with far too much in them, and
+#   photos.sh few today-new today-first-hour today-one today-working today-full today-past
+#   photos.sh few today-tuesday today-monday today-return today-midday today-evening
 #   photos.sh few [scene]...       with next to nothing, for what grows without
 #                                  end or looks lost.
 #   photos.sh mac <screen>...      the last commit here on GitHub's Mac, at a
@@ -397,6 +399,7 @@ photograph_parts() {
   [ -z "$parts_wanted" ] || [ ! -d "$out" ] || cp "$out"/*.png "$work/photos/" || die "couldn't copy the photos there are"
   same scenes "$set_name" $parts_wanted > "$work/scenes"
   while read -r scene setup command; do
+    case "$scene" in today-*) node "$here/photos-demo.mjs" "$scene" "$work/home" || die "couldn't draw $scene" ;; esac
     arrange "$setup" "$1"
     for look in $command; do app "$look"; done
     # A pane without the keyboard is drawn a little faded, and Home is in one.

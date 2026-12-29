@@ -31,6 +31,8 @@ export class Requests {
     this.held = together("asked", globalThis.TC_LOG_CODE, made);
     this.words = askedWords; // Every word of them, by `id`.
     this.byId = new Map();
+    this.reading = true;
+    this.short = false;
     this.heard = new Heard();
   }
   // The newest you asked first.
@@ -57,7 +59,12 @@ export class Requests {
   async read(cx, came) {
     const dir = `${home().replace(/\\/g, "/")}/${ACTIVITY_DIR}`,
       { held } = this;
-    const files = (await readdir(dir).catch(() => []))
+    const files = (
+      await readdir(dir).catch((err) => {
+        this.short = err?.code !== "ENOENT" && !String(err).includes("ENOENT");
+        return [];
+      })
+    )
       .map((file) => (typeof file === "string" ? file : file.name))
       .filter((name) => name.endsWith(".jsonl") && dayIn(name))
       .sort();
@@ -67,6 +74,7 @@ export class Requests {
     for (const [i, name] of newest.entries()) {
       const text = await texts[i],
         was = held.days.get(name);
+      if (text === null) this.short = true;
       // A day's file only ever grows. One that can't be read just now is as it was.
       if (text != null && was?.long !== text.length) {
         held.days.set(name, { long: text.length, lines: aboutIn(text) });
@@ -89,7 +97,11 @@ export class Requests {
     whole();
     await this.ready(cx, came);
     const before = newest[0] ?? null;
-    if (held.older.before === before) return;
+    if (held.older.before === before) {
+      this.reading = false;
+      came();
+      return;
+    }
     const old = [];
     let isShort = false;
     for (const name of files.slice(0, -NEWEST)) {
@@ -102,6 +114,9 @@ export class Requests {
     held.older = { before: isShort ? null : before, asks: await inPieces(asksInSteps(old), cx) };
     whole();
     await this.ready(cx, came);
+    this.short ||= isShort;
+    this.reading = false;
+    came();
   }
   // What typing looks in is there before the first letter, but for what's new since the last time.
   async ready(cx, came) {

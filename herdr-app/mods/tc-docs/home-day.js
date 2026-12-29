@@ -80,6 +80,7 @@ function read({ entries, decisions = [], all = entries }, now) {
     today,
     before,
     isKnown,
+    partial: isKnown && before.length < BEFORE,
     live: hours("live"),
     decided: hours("decided"),
     took: middleOf(tooks(today.live)),

@@ -53,6 +53,7 @@ test("whether a week is normal is said of what's furthest from most weeks, and n
     "one that has nothing of what most weeks have is off by the most there is",
   );
   const later = { usual: null, stands: null };
+  assert.match(says(row("usage", 12, "usual"), { ...later, waits: "reading" }), /1 of 2/);
   assert.equal(
     says({ id: "shipped", value: 3, ...later, waits: new Date(2027, 0, 19).getTime() }),
     "That takes four weeks before this week to hold it against. There will be on Tuesday, January 19.",

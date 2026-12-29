@@ -56,6 +56,24 @@ export const SCENES = {
   activity: ["page", "tc-docs.page=activity"],
   analytics: ["page", "tc-docs.page=analytics"],
   docs: ["docs"],
+  ...Object.fromEntries(
+    Object.entries({
+      new: "morning",
+      "first-hour": "morning",
+      one: "day",
+      working: "day",
+      full: "day",
+      past: "past",
+      tuesday: "morning",
+      monday: "morning",
+      return: "morning",
+      midday: "day",
+      evening: "night",
+    }).map(([scene, phase]) => [
+      `today-${scene}`,
+      ["page", `tc-docs.open=~/docs/today/plan.md tc-docs.today=${phase}`],
+    ]),
+  ),
   "docs-none": ["docs", "tc-docs.search=zebra"],
   "menu-place": ["docs", "", opened("place")],
   doc: ["doc"],
@@ -369,7 +387,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     const [set, ...names] = rest,
       all =
         set === "parts"
-          ? Object.keys(SCENES).filter((name) => name !== "none")
+          ? Object.keys(SCENES).filter((name) => name !== "none" && !name.startsWith("today-"))
           : [...CROWDED, ...(set === "few" ? ["none"] : [])],
       unknown = names.filter((name) => !SCENES[name]);
     if (unknown.length) {

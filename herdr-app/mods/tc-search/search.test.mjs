@@ -133,6 +133,14 @@ async function open(state = {}) {
   };
 }
 
+test("before doc text arrives, even a search with no matches says it only checked titles", async () => {
+  const search = await open();
+  for (const query of ["nav", "marzipan"]) {
+    search.type(query);
+    assert.match(text(search.draw()), /doc titles only/i);
+  }
+});
+
 test("it opens over the box you pressed on Home, inside the window, and in the middle from a key", async (t) => {
   const { tell } = await loadMod("../shared/tell.js"),
     { PRESSED_AT } = await loadMod("../shared/search.js"),
@@ -747,8 +755,10 @@ test("an old day that couldn't be read is read again at the next search", async 
     first = await open(its);
   first.type("wanted");
   assert.equal(first.rows().at(-1), "Show 3 more");
+  assert.match(text(first.draw()), /Some request history couldn't be read/);
   isShut = false;
   const next = await open(its);
   next.type("wanted");
   assert.equal(next.rows().at(-1), "Show 4 more");
+  assert.doesNotMatch(text(next.draw()), /Some request history/);
 });

@@ -137,7 +137,7 @@ const TODAY_WORDS = `**TL;DR**
 const SHOP = join(import.meta.dirname, "test/shop"); // Made-up pages of the made-up shop, drawn for this.
 // What went live on Today's front page, by the minute of the day it did. The log's own day begins at midnight and is told on other pages.
 const WENT = [40, 95, 200, 212, 260, 330, 345, 390, 475, 500, 505, 520, 535, 548, 560, 571, 640, 700];
-function today(home, put) {
+function today(home, put, scene) {
   const page = (name) => `../${name}`,
     size = [1280, 720],
     picture = (name) => ({ src: page(`shop/${name}.webp`), size }),
@@ -192,12 +192,6 @@ function today(home, put) {
       under_way: 5,
       waits: 2,
     };
-  mkdirSync(join(home, "docs/shop"), { recursive: true });
-  for (const name of readdirSync(SHOP)) copyFileSync(join(SHOP, name), join(home, "docs/shop", name));
-  put(
-    join(home, "docs/parcel-dates/plan.md"),
-    "# An order says when its parcel left\n\nVerdict: good, nothing for you\n\n![An order with the day and the hour](../shop/parcel.webp)\n",
-  );
   const written = withWords(filled("", facts, Date.now()), TODAY_WORDS);
   const hours = (n) => Date.now() - n * 3_600_000,
     away = {
@@ -205,7 +199,59 @@ function today(home, put) {
       to: hours(0.1),
       pictures: { 0: picture("invoices"), 1: picture("help"), 2: picture("menu-after") },
     };
-  put(join(home, "docs/today/plan.md"), withFront(written, { ...front, says: headOf(written), before, away }));
+  let pageText = withFront(written, { ...front, says: headOf(written), before, away }),
+    updated = Date.now();
+  if (scene && scene !== "full") {
+    const overnight = scene === "tuesday",
+      finished = scene === "evening" ? 2 : overnight || scene === "midday" ? 1 : 0,
+      planned = ["tuesday", "monday", "return", "midday", "evening"].includes(scene),
+      single = scene === "one" || scene === "past",
+      live = single ? [stories[3]] : stories.slice(0, finished),
+      working = facts.working
+        .slice(0, scene === "working" ? 2 : scene === "first-hour" ? 1 : 0)
+        .map((one, i) => ({ ...one, app: { wears: i ? "panda" : "tiger" } })),
+      goal = "Make every order easy to follow.",
+      items = [
+        "Show when each parcel left.",
+        "Put Help beside the cart after review.",
+        "Check the invoice date with the shop.",
+      ].map((says, i) =>
+        i < finished
+          ? {
+              says: i ? "Help opens beside the cart." : "Parcel dates are live on orders.",
+              picture: stories[i].picture,
+              stands: "live",
+            }
+          : { says, stands: i === finished ? "working" : "next" },
+      ),
+      day = !planned ? before.day : scene === "monday" || scene === "return" ? "2026-12-18" : "2026-12-21",
+      now = !planned
+        ? scene === "past"
+          ? new Date(`${before.day}T12:00`).getTime()
+          : Date.now()
+        : new Date(
+            `${scene === "monday" ? "2026-12-21" : scene === "return" ? "2026-12-28" : "2026-12-22"}T${scene === "evening" ? "22:15" : scene === "midday" ? "12:15" : "08:00"}`,
+          ).getTime();
+    updated = now;
+    pageText = withFront(filled("", { waits: [], working, live }, now), {
+      stories: live,
+      went: live.map(({ title }, i) => [overnight ? 75 : i ? 16 * 60 : 5 * 60 + 15, title]),
+      ...(overnight && { night: { from: now - 9 * HOUR, to: now - 0.1 * HOUR, shipped: 1, stories: live } }),
+      working,
+      under_way: working.length,
+      waits: 0,
+      ...(scene !== "new" && scene !== "working" && { before: { ...before, day, next: undefined } }),
+      ...(planned && { plan: { goal, items } }),
+    });
+  }
+  if (scene) return { pageText, updated: new Date(updated) };
+  mkdirSync(join(home, "docs/shop"), { recursive: true });
+  for (const name of readdirSync(SHOP)) copyFileSync(join(SHOP, name), join(home, "docs/shop", name));
+  put(
+    join(home, "docs/parcel-dates/plan.md"),
+    "# An order says when its parcel left\n\nVerdict: good, nothing for you\n\n![An order with the day and the hour](../shop/parcel.webp)\n",
+  );
+  put(join(home, "docs/today/plan.md"), pageText);
   const days = Array.from({ length: 12 }, (_, i) => {
     const at = Date.now() - (i + 1) * 86_400_000;
     return {
@@ -1045,7 +1091,14 @@ else if (first === "parts") addParts(state);
 else if (first === "heavy") addHeavy(state);
 else if (first === "few") addFew(state);
 else if (first === "board") addBoard(state);
-else {
+else if (first.startsWith("today-")) {
+  const { pageText, updated } = today(null, null, first.slice(6));
+  if (state) {
+    const file = join(state, "docs/today/plan.md");
+    writeFileSync(file, pageText);
+    utimesSync(file, updated, updated);
+  } else process.stdout.write(pageText);
+} else {
   build(first);
   // The same for a window of win.mjs, which runs the panel's own cloud.mjs in this home.
   mkdirSync(join(first, ".local/bin"), { recursive: true });
