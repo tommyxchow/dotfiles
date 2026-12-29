@@ -25,13 +25,16 @@ test("a retired pick falls back to the first remaining serif, or to Sans without
 });
 
 test("changing the reading default reaches an open page, a Docs pick wins until the next change", async () => {
-  const { pageFont } = await loadMod("../shared/page.js"),
+  const { pageFont, titled } = await loadMod("../shared/page.js"),
     { setReadingFont } = await loadMod("../shared/reading-font.js");
   host.reset({ window: { platform: "windows" }, layoutOptions: { reading_font: "literata" } });
   try {
     assert.equal(pageFont(), "Literata");
     host.state.layoutOptions.reading_font = "roboto";
     assert.equal(pageFont(), "Roboto Serif 14pt 14pt");
+    const family = { font_family: (name) => name };
+    assert.equal(titled(30)(family), "TC Title RS");
+    assert.equal(titled(24)(family), "Roboto Serif 20pt 20pt");
     setReadingFont({ font: "allo" });
     assert.equal(pageFont(), "Allo TT");
     host.state.layoutOptions.reading_font = "literata";

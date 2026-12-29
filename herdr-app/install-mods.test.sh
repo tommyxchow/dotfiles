@@ -25,6 +25,7 @@ serifs="$(node --input-type=module -e 'import { pathToFileURL } from "node:url";
 for folder in $serifs; do
   mkdir -p "$DOTFILES/fonts/$folder"
   printf 'font\n' > "$DOTFILES/fonts/$folder/$folder-Regular.ttf"
+  printf 'title\n' > "$DOTFILES/fonts/$folder/$folder-Light.ttf"
 done
 mkdir -p "$DOTFILES/fonts/allo-tt"
 printf 'font\n' > "$DOTFILES/fonts/allo-tt/Demo-Regular.ttf"
@@ -81,6 +82,10 @@ if [ ! -f "$bare/themes/demo.json" ] || [ ! -f "$bare/fonts/Demo-Regular.ttf" ] 
 fi
 for folder in $serifs; do
   if [ ! -f "$bare/fonts/$folder-Regular.ttf" ]; then echo "FAIL  missing $folder without Node"; failed=1; fi
+  if ! cmp -s "$DOTFILES/fonts/$folder/$folder-Light.ttf" "$bare/fonts/$folder-Light.ttf"; then
+    echo "FAIL  missing title for $folder without Node"
+    failed=1
+  fi
 done
 # An empty trial list stops installing the files even while their folders remain.
 printf 'export const SERIFS = [];\n' > "$DOTFILES/herdr-app/shared/serifs.js"

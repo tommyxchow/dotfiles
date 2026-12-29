@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { find, findAll, loadMod, style, text, theme } from "../../test/fake-host.mjs";
+import { find, findAll, host, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 
 const {
     Seen,
@@ -267,6 +267,18 @@ test("a choice has its old words in each of its parts", () => {
   assert.equal(says("It costs a month.", "", "less"), "~~less~~ It costs a month.");
   const plain = [[0, 2, "", {}]];
   assert.deepEqual(wovenWords("As it was.", plain), { text: "As it was.", marks: plain });
+});
+
+test("Taken out and Before center on the first line of the selected reading font", (ctx) => {
+  ctx.after(() => host.reset({}));
+  for (const label of ["Taken out", "Before"]) {
+    const tops = ["allo", "roboto", "literata", "merriweather"].map((font) => {
+      host.reset({ layoutOptions: { reading_font: font } });
+      const part = gonePart(t, "g", [p("One earlier line.")], { column: 640 }, { margin: 130, label });
+      return style(kids(part)[0], "top");
+    });
+    assert.deepEqual(tops, [13, 13, 14, 14], label);
+  }
 });
 
 test("a few pieces that went are there as they were, and more fold to a line that says how much", () => {

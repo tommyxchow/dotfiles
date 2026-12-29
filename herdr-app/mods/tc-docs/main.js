@@ -383,7 +383,7 @@ import {
   sectionOf,
   isVideo,
 } from "./shared/markdown.js";
-import { setReadingFont, takeOverFont, textLayout } from "./shared/reading-font.js";
+import { readingBody, setReadingFont, takeOverFont, textLayout } from "./shared/reading-font.js";
 import { uiFont } from "./shared/interface-font.js";
 import {
   TEXT_WIDTH,
@@ -396,6 +396,7 @@ import {
   HANG,
   drawPiece,
   showsImage,
+  listInset,
   spaceAround,
   copyable,
   markdown,
@@ -536,7 +537,6 @@ import {
   titleLine,
   headingLine,
   subheadingLine,
-  readingLine,
 } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { down, goesFree, isOnItsWay, standsAt, staysAt } from "./shared/stays-down.js";
@@ -662,12 +662,13 @@ const FIND_TOP = 8;
 const LINES = {
   h2: typeSize.heading * headingLine,
   h3: typeSize.subheading * subheadingLine,
-  text: typeSize.body * readingLine,
+  get text() {
+    const { size, line } = readingBody();
+    return size * line;
+  },
   image: 48,
 };
-// Where a list item's words start, for a comment on it to start there too: Herdr sets them in this much for each level, in ems.
-const ITEM = 1.375,
-  itemAt = ({ kind, text }, size) => (kind === "text" && listOf(text) ? Math.round(ITEM * size) : 0);
+const itemAt = ({ kind, text }, size) => (kind === "text" && listOf(text) ? listInset(size) : 0);
 const CARD_SIDE = 18; // The top card's, left and right.
 // Above and below the verdict's words, and then above the first line of the TL;DR. A verdict that asks for something is a
 // block of its own, so it has more room. Any other's color is so faint that the same room under it would look like a gap.
@@ -8739,7 +8740,7 @@ export default class Docs extends View {
       line: LINES[block.kind],
       beside: this.besideParts(across, wide - out),
       width: column,
-      indent: itemAt(block, typeSize.body),
+      indent: itemAt(block, readingBody().size),
       button,
       group: group && { ...group, label: (entry) => this.groups.label(t, doc, group, entry) },
       tint: block.kind === "text" || /^h\d$/.test(block.kind),

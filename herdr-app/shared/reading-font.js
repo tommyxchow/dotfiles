@@ -8,6 +8,7 @@ import { keepLater, toldKept } from "./tell.js";
 import { uiFont } from "./interface-font.js";
 import { layoutOptions, settings } from "herdr";
 import { SERIFS } from "./serifs.js";
+import { typeSize, readingLine } from "./look.js";
 import { onceADraw } from "./one-read.js";
 
 const KEY = "tc.docs.font";
@@ -33,10 +34,17 @@ export function readingFont() {
 export function readingSerif({ font, serif } = readingFont()) {
   return font === "libron" ? (SERIFS.find((s) => s.value === serif) ?? SERIFS[0]) : undefined;
 }
+export function readingBody() {
+  const face = readingSerif();
+  return { size: face?.size ?? typeSize.body, line: face?.line ?? readingLine };
+}
 // Even a paragraph in Serif can contain inline code and interface labels.
 export function textLayout() {
   const { font_family, font_weight } = onceADraw(settings, settings);
-  return JSON.stringify([readingFont(), uiFont(), font_family, font_weight]);
+  // An update can change how the same pick wraps. Docs carries measured heights across that update.
+  const pick = readingFont(),
+    face = readingSerif(pick);
+  return JSON.stringify([pick, uiFont(), font_family, font_weight, face?.size, face?.line, face?.title]);
 }
 export function setReadingFont(change) {
   const current = readingFont();

@@ -7,7 +7,8 @@ import { fewOf } from "./shared/format.js";
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { textPx } from "./shared/lines.js";
-import { ICON, lookOf, typeSize, textStyle } from "./shared/look.js";
+import { ICON, lookOf, readingLine, typeSize, textStyle } from "./shared/look.js";
+import { readingBody } from "./shared/reading-font.js";
 import { codeOf, FEW_LINES, literal, overSpans, plain } from "./shared/markdown.js";
 import { foldArrow } from "./shared/motion.js";
 import { HANG, drawPiece, spaceAround } from "./shared/page.js";
@@ -312,8 +313,7 @@ export function gistOfGone(gone, width = 600) {
   };
 }
 
-const TEXT_LINE = 25.6,
-  ROW_LINE = 26;
+const ROW_LINE = 26;
 // The pieces taken out at one place, each as it was, a step quieter and crossed out, where it stood. A long one is folded to a line that says
 // how much went, which opens on a press. `label` stands in the margin once, or with no `margin` nowhere, since the line through the words says
 // it. `around` are the pieces over and under it now, so a list keeps its spacing. `fold` is { open, press }, and `draws(piece, id, i)` draws one
@@ -335,7 +335,8 @@ export function gonePart(t, id, gone, across, more = {}) {
     list = [around[0] ?? { kind: "none", text: "" }, ...pieces, around[1] ?? { kind: "none", text: "" }],
     isImage = !draws && gone[0].kind === "image",
     first = draws ? 3 : isImage ? 0 : spaceAround(list, 1)[0],
-    tall = draws ? 21 : isImage ? IMAGE_ROW : isHead(gone[0]) ? (gone[0].kind === "h2" ? 27.5 : 23) : TEXT_LINE;
+    { size, line } = gone[0].kind === "text" ? readingBody() : { size: typeSize.body, line: readingLine },
+    tall = draws ? 21 : isImage ? IMAGE_ROW : isHead(gone[0]) ? (gone[0].kind === "h2" ? 27.5 : 23) : size * line;
   const one = (piece, i) => {
     if (draws) return draws(piece, `${id}-${i}`, i);
     if (piece.kind === "image") return goneImage(t, `${id}-${i}`, piece, column);

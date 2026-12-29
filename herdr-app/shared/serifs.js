@@ -4,13 +4,14 @@
 // fonts/, and an entry here. Remove just the entry to stop offering and installing it. Already installed copies stay.
 // A saved pick falls back to the first family, or Sans if none are left.
 // - `value` is what a pick is saved as.
-// - `family` is the text's, the name inside the font's files. Most of these are drawn anew for each size, sturdier and more open
-//   for small text and finer for big, as a family each, so the headings, 18 and 22, and the title, 30, name their own: `headings`, and `title`
-//   where that's another one again. One without them is one drawing at every size.
+// - `family` is the text family inside the files. `headings` gives 18, 22 and 24px their own Bold.
+//   `title` is a separate family with just Light so Herdr can't pick Bold for the 30px title.
 // - Herdr asks for 700 for bold in text and nothing can change that, but takes the nearest there is. So the text's family has
 //   its regular, a SemiBold and both italics, and no Bold, which made a page look spotted. The headings' have only a Bold, since
 //   nothing in one is slanted.
-// - `twice` is for one whose files say their size in a way that Windows puts in the family's name once more.
+// - `twice` is for text and heading files whose optical size Windows repeats in the family name.
+//   The separate Light title families have no size in their names.
+// - `size` and `line` override the paragraph size and line height in look.js.
 // - `answerTop` moves the answer and copy button to the middle of the heading's ink at 22 and 18px.
 //   Measured at 1x on Windows.
 // The first is what Serif means until another is picked.
@@ -22,6 +23,7 @@ export const SERIFS = [
     family: "Literata",
     headings: "Literata 36pt",
     title: "TC Title LT",
+    size: 17, // An x is then 8.62px tall, with about 80 characters across the 640px column.
     folder: "literata",
     answerTop: [1, 0],
   },
@@ -32,6 +34,8 @@ export const SERIFS = [
     label: "Merriweather",
     family: "TC Text MW",
     headings: "TC Heading MW",
+    title: "TC Title MW",
+    line: 1.7, // Its taller lowercase gets one more pixel between lines at 100% on Windows.
     answerTop: [-3, -3],
     folder: "merriweather",
   },
@@ -40,6 +44,7 @@ export const SERIFS = [
     label: "Roboto Serif",
     family: "Roboto Serif 14pt",
     headings: "Roboto Serif 20pt",
+    title: "TC Title RS",
     twice: true,
     answerTop: [-1, -1],
     folder: "roboto-serif",
@@ -47,7 +52,7 @@ export const SERIFS = [
 ];
 
 // The family for each part of a page, by the name this system knows it by.
-export function facesOf({ family, headings = family, title = headings, twice = false }, windows) {
+export function facesOf({ family, headings = family, title, twice = false }, windows) {
   const named = (name) => (twice && windows ? `${name} ${name.split(" ").at(-1)}` : name);
-  return { text: named(family), headings: named(headings), title: named(title) };
+  return { text: named(family), headings: named(headings), title: title ?? named(headings) };
 }

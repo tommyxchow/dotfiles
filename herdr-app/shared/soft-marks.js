@@ -8,11 +8,11 @@ import { div } from "gpui-kit";
 import { TextView } from "gpui-base";
 import { settings } from "herdr";
 import { forHerdr } from "./dollars.js";
-import { lookOf, typeSize, textStyle, readingLine } from "./look.js";
+import { lookOf, textStyle } from "./look.js";
 import { LIT, Motion, NEXT, UNLIT, drawRow } from "./motion.js";
 import { Row } from "./row-views.js";
 import { boxesOf, placeIn } from "./word-boxes.js";
-import { textLayout } from "./reading-font.js";
+import { readingBody, textLayout } from "./reading-font.js";
 
 const FAR = 10_000, // Where they're laid out unseen, out of the pointer's way: a press on these words would hand their link to the system.
   PASS = 40, // How many are laid out in one draw, and how many letters.
@@ -178,7 +178,7 @@ class Marks {
     return unseen()
       .w(FAR)
       .flex()
-      .map(styled({ size: typeSize.body, line: readingLine, font: pageStyle }))
+      .map(styled({ ...readingBody(), font: pageStyle }))
       .child(
         div()
           .id("soft-sample")

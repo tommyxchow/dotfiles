@@ -22,7 +22,7 @@ async function stem(data) {
   return Math.round(ink / 255);
 }
 
-test("each serif has visibly heavier emphasis and heavier headings again", async (t) => {
+test("each serif has lighter titles, heavier emphasis and heavier headings again", async (t) => {
   const browser = await launchChrome({ width: 400, height: 400 });
   t.after(() => browser.close());
   const { cdp } = await browser.newPage();
@@ -31,8 +31,8 @@ test("each serif has visibly heavier emphasis and heavier headings again", async
       const dir = new URL(`../../fonts/${folder}/`, import.meta.url);
       const files = await readdir(dir);
       const widths = [];
-      const styles = ["Regular", "SemiBold", "Bold", "Italic", "SemiBoldItalic"];
-      if (title) styles.push("Light");
+      const styles = ["Regular", "SemiBold", "Bold", "Italic", "SemiBoldItalic", "Light"];
+      assert.ok(title, `${label} needs a separate Light family`);
       for (const style of styles) {
         const file = files.find((name) => name.endsWith(`-${style}.ttf`));
         assert.ok(file, `missing ${style}`);
@@ -40,7 +40,7 @@ test("each serif has visibly heavier emphasis and heavier headings again", async
         widths.push(await cdp.evaluate(`(${stem})("${data}")`, 30000));
       }
       const [regular, emphasis, heading, italic, italicEmphasis, light] = widths;
-      if (title) assert.ok(light > 0 && light < regular, `Light title to Regular text: ${light} to ${regular}`);
+      assert.ok(light > 0 && light < regular, `Light title to Regular text: ${light} to ${regular}`);
       assert.ok(regular > 0 && emphasis >= regular * 1.25, `Regular to SemiBold: ${regular} to ${emphasis}`);
       assert.ok(heading >= emphasis * 1.1, `SemiBold to Bold: ${emphasis} to ${heading}`);
       assert.ok(

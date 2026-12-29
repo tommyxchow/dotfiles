@@ -26,7 +26,7 @@ import { unreadDot } from "./news-dot.js";
 import { CodeColors, drawColors, wrapped } from "./code-colors.js";
 import { codeBeside, codeFont, codeWords, codeWordsPx } from "./code-font.js";
 import { drawnPx, folderIn, forFont, textPx } from "./lines.js";
-import { readingSerif as picked } from "./reading-font.js";
+import { readingBody, readingSerif as picked } from "./reading-font.js";
 import { uiFont } from "./interface-font.js";
 import { forHerdr } from "./dollars.js";
 import { END_MOST, hearsPlainly, pretty } from "./pretty.js";
@@ -58,7 +58,7 @@ import { hushed, scrolling, scrolls } from "./quiet.js";
 
 // Where a full line of docs holds about 81 characters in Allo and 80 in Literata. 45 to 75 is the usual
 // advice for reading at length (Bringhurst), and 80 the most (WCAG 1.4.8), but docs are mostly short
-// bullets to skim, and 560, at 71, felt narrow (question 264, December 2026). Text is 16 to
+// bullets to skim, and 560, at 71, felt narrow (question 264, December 2026). Text is 16 or 17 to
 // read, 14 in tables, 18 and 22 in headings, and 30 in a title, 24 in a narrow pane.
 export const TEXT_WIDTH = 640;
 export { titleSize };
@@ -1119,6 +1119,9 @@ export const freshFill =
       .when(!run || wide > column, (e) => e.child(block(x, wide, false, false)));
   };
 
+// Herdr indents list text by 1.375em. Comments and previous wording start under those words.
+export const listInset = (size) => Math.round(1.375 * size);
+
 // The space over and under what a piece draws, which is part of it.
 // Items of one list sit closer together than paragraphs do.
 export function spaceAround(blocks, index, afterOld = false) {
@@ -1497,12 +1500,12 @@ export function drawPiece(
     links = pullLinks(source),
     said = links?.text ?? source;
   const wide = block.kind !== "text",
-    size = wide ? typeSize.lead : typeSize.body,
+    { size, line } = wide ? { size: typeSize.lead, line: readingLine } : readingBody(),
     ranges = [...marks, ...found],
     both = links ? ranges.map(([a, b, ...rest]) => [links.to(a), links.to(b), ...rest]) : ranges;
   const soft = wide
     ? { behind: [], over: [], square: both.filter(([from, to]) => from < to), beside: null }
-    : softMarks(t, id, said, both, { room: box.wide, size, line: readingLine, font: reading }, was?.over);
+    : softMarks(t, id, said, both, { room: box.wide, size, line, font: reading }, was?.over);
   const heard = hears && exactly(hears, block.text, source),
     select = links && heard ? (found, cx) => heard(links.selection(found), cx) : heard,
     old = soft.square.filter(([, , , look]) => look?.isGone);
@@ -1561,7 +1564,7 @@ export function drawPiece(
     .pb(bottom)
     .map(behind(top, bottom, box))
     .text_size(size)
-    .line_height(readingLine)
+    .line_height(line)
     .text_color(t.foreground)
     .when(!wide, reading)
     .child(
@@ -1574,8 +1577,8 @@ export function drawPiece(
               .children(soft.behind)
               .child(text)
               .children(soft.over)
-              .children(was?.(soft.beside, size * readingLine) ?? [])
-              .map(deadLines(t, id, said, dead, { size, line: readingLine, font: reading }))
+              .children(was?.(soft.beside, size * line) ?? [])
+              .map(deadLines(t, id, said, dead, { size, line, font: reading }))
               .map(linkTips(t, id, said, linkSays)),
     );
 }

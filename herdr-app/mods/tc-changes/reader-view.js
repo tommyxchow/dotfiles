@@ -36,7 +36,17 @@ import { askPull, commitsAfter, commitsSince } from "./shared/pull-commits.js";
 import { listIn } from "./shared/focus-list.js";
 import { pullOf, reviewedAt, splitPath } from "./shared/pull-address.js";
 import { isCss } from "./shared/color-spots.js";
-import { Counted, drawPiece, markdown, pageFont, reading, titled, titleSize, topsOf } from "./shared/page.js";
+import {
+  Counted,
+  drawPiece,
+  listInset,
+  markdown,
+  pageFont,
+  reading,
+  titled,
+  titleSize,
+  topsOf,
+} from "./shared/page.js";
 import { readThrough } from "./shared/soft-marks.js";
 import { COVERED, PlainPairs } from "./shared/pairs.js";
 import { hash, literal, resolvePath, sectionOf } from "./shared/markdown.js";
@@ -53,7 +63,7 @@ import { codeWords, codeWordsPx } from "./shared/code-font.js";
 import { floatBar, floatCorner, floatSteps, heldBar } from "./shared/float-bar.js";
 import { TEXT, ROW, ICON, lookOf, shortCorner, typeSize, textStyle, titleLine, readingLine } from "./shared/look.js";
 import { uiFont } from "./shared/interface-font.js";
-import { textLayout } from "./shared/reading-font.js";
+import { readingBody, textLayout } from "./shared/reading-font.js";
 import { bar, block, fainter } from "./shared/skeleton.js";
 import { foldArrow, gapArrow, lights, putOut } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
@@ -90,8 +100,6 @@ const RESTS = 150; // How long after the last turn of the wheel the page holds s
 const isShort = ({ count, text }) => count <= 2 && text.length < 240; // Taken-out text that shows as it was, with nothing to open.
 const BATCH = 10; // Milliseconds of a draw spent on items out of sight, to learn their heights. Herdr stops a draw near 100.
 const SUMMARY_PIECES = 8; // A commit's or a pull request's text shown before the rest folds, about a screen.
-
-const LIST_INSET = 22; // Where the kit starts a list item's words, so what one used to say lines up with them.
 
 const BAND_PAD = 4,
   BAND = ROW + 2 * BAND_PAD; // A file's bar, with its buttons as far from its top as from its end.
@@ -1406,21 +1414,21 @@ export class Reader {
         picks: chooses(`${this.page.id}|${item.key}`, true),
       });
     }
-    if (kind === "old")
+    if (kind === "old") {
+      const wide = ["code", "table", "front"].includes(item.like);
+      const { size, line } = wide ? { size: typeSize.lead, line: readingLine } : readingBody();
       return box()
         .pt(9)
-        .map((e) =>
-          ["code", "table", "front"].includes(item.like)
-            ? e.text_size(typeSize.lead)
-            : e.text_size(typeSize.body).map(reading),
-        )
-        .line_height(readingLine)
+        .text_size(size)
+        .line_height(line)
+        .when(!wide, reading)
         .text_color(t.dim)
         .child(
           div()
-            .pl(item.inset ? LIST_INSET : 0)
+            .pl(item.inset ? listInset(size) : 0)
             .child(this.oldWords(item, t)),
         );
+    }
     if (kind === "fold")
       return box()
         .py(10)
@@ -1902,11 +1910,12 @@ export class Reader {
 
   // Text taken out with nothing in its place: a line or two as it was, more as one line to open.
   gone(item, /** @type {Drawn} */ t, column) {
+    const { size, line } = readingBody();
     const words = div()
       .map(reading)
       .pt(6)
-      .text_size(typeSize.body)
-      .line_height(readingLine)
+      .text_size(size)
+      .line_height(line)
       .text_color(t.dim)
       .child(this.oldWords(item, t));
     if (isShort(item)) return div().w(column).pt(3).pb(9).child(words);

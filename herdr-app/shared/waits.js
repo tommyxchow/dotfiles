@@ -3,7 +3,8 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { ICON, ROW, TEXT, typeSize, titleSize, titleLine, readingLine } from "./look.js";
+import { ICON, ROW, TEXT, titleSize, titleLine } from "./look.js";
+import { readingBody } from "./reading-font.js";
 import { ROWS, Wait, bar, block, fainter, space } from "./skeleton.js";
 
 const UNSEEN = 1000; // A busy computer draws them well within this.
@@ -148,16 +149,16 @@ export const codeBars = (t, { left, numbers = 0, line, size, top = 0, real = nul
 
 // A page of words in its `column`, `left` in: its title, `title` px wide, and a paragraph or two.
 const PARTS = [0.96, 1, 0.62, 0, 0.98, 0.93, 1, 0.4];
-export const pageBars = (t, { column, left, title = column * 0.6 }) =>
-  v_flex()
+export function pageBars(t, { column, left, title = column * 0.6 }) {
+  const { size, line } = readingBody();
+  return v_flex()
     .pl(left)
     .pt(32)
     .child(bar(t, title, titleSize(column), Math.round(titleSize(column) * titleLine)))
     .child(div().h(14))
     .children(
       PARTS.map((part, i) =>
-        part
-          ? fainter(div(), i * 0.8).child(bar(t, column * part, typeSize.body, Math.round(typeSize.body * readingLine)))
-          : div().h(16),
+        part ? fainter(div(), i * 0.8).child(bar(t, column * part, size, Math.round(size * line))) : div().h(16),
       ),
     );
+}

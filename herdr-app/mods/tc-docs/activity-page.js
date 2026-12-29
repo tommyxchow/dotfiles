@@ -53,19 +53,9 @@ import { drawn, finder, fitted, opens } from "./shared/saved-picture.js";
 import { pageOf, plain } from "./shared/markdown.js";
 import { TOOK_ROOM, tookLine } from "./shared/took-view.js";
 import { BESIDE_WORDS, Counted, Glide, Pieces, drawPiece, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
+import { readingBody } from "./shared/reading-font.js";
 import { hung, textButton } from "./shared/buttons.js";
-import {
-  TEXT,
-  ROW,
-  ICON,
-  WORDS_TALL,
-  lookOf,
-  typeSize,
-  textStyle,
-  titleLine,
-  readingLine,
-  seenOver,
-} from "./shared/look.js";
+import { TEXT, ROW, ICON, WORDS_TALL, lookOf, typeSize, textStyle, titleLine, seenOver } from "./shared/look.js";
 import { at as alpha, box as rect, down as gradient, solid } from "./shared/shapes.js";
 import { ROWS, bar, block, fainter } from "./shared/skeleton.js";
 import { Waits } from "./shared/waits.js";
@@ -247,9 +237,9 @@ const smallsIn = (stories) => smallSays(stories); // One for each row it opens t
 
 // Half of 200 recent reports fit in twelve wrapped lines. For the rest leave enough of the list to pick the next row.
 const BRIEF = 12,
-  PREVIEW = 5,
-  REPORT_LINE = typeSize.body * readingLine;
+  PREVIEW = 5;
 function reportPreview(blocks, width) {
+  const { size } = readingBody();
   let lines = 0,
     end = 0;
   for (const block of blocks) {
@@ -257,7 +247,7 @@ function reportPreview(blocks, width) {
     if (block.kind === "image") lines += BRIEF;
     else
       for (const line of block.text.split("\n")) {
-        lines += Math.max(1, wordLines(plain(line), typeSize.body, width, BRIEF + 1).length);
+        lines += Math.max(1, wordLines(plain(line), size, width, BRIEF + 1).length);
         if (lines > BRIEF) break;
       }
     if (lines > BRIEF) return blocks.slice(0, end);
@@ -2090,10 +2080,11 @@ export class ActivityPage {
       .flex_none()
       .children(this.blocks(t, doc, short ? preview : blocks, width, height, docs, id));
     if (short) {
-      const color = seenOver(t.background, t.hover),
-        fade = Math.ceil(REPORT_LINE * 1.5);
+      const { size, line } = readingBody(),
+        color = seenOver(t.background, t.hover),
+        fade = Math.ceil(size * line * 1.5);
       body
-        .h(Math.round(PREVIEW * REPORT_LINE))
+        .h(Math.round(PREVIEW * size * line))
         .overflow_hidden()
         .child(
           div()

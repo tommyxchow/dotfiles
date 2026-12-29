@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { kids, loadMod, style, theme } from "./fake-host.mjs";
+import { host, kids, loadMod, style, theme } from "./fake-host.mjs";
 
 test("a heading sits closer to the paragraph it introduces, with a step down for a subheading", async () => {
   const { drawPiece, spaceAround } = await loadMod("../shared/page.js");
@@ -17,6 +17,30 @@ test("a heading sits closer to the paragraph it introduces, with a step down for
     return style(head, "text_size");
   });
   assert.ok(sizes[0] > sizes[1]);
+});
+
+test("the reader and its loading lines follow each font's paragraph size and spacing", async () => {
+  const { drawPiece } = await loadMod("../shared/page.js");
+  const { pageBars } = await loadMod("../shared/waits.js");
+  const blocks = [{ kind: "text", text: "The bookshop ships on Friday." }];
+  const room = { column: 640, left: 0 };
+  try {
+    for (const [font, size, line] of [
+      ["literata", 17, 1.6],
+      ["merriweather", 16, 1.7],
+      ["roboto", 16, 1.6],
+      ["allo", 16, 1.6],
+    ]) {
+      host.reset({ layoutOptions: { reading_font: font } });
+      const words = drawPiece(theme(), font, blocks, 0, room, {});
+      assert.equal(style(words, "text_size"), size, font);
+      assert.equal(style(words, "line_height"), line, font);
+      const first = kids(pageBars(theme(), room))[2];
+      assert.equal(style(kids(first)[0], "h"), Math.round(size * line), font);
+    }
+  } finally {
+    host.reset({});
+  }
 });
 
 test("the loading title reserves the reader's first line on either side of the narrow layout", async () => {

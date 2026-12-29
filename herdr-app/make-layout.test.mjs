@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -144,6 +144,11 @@ test("Settings keeps Pane gaps and lists the same reading fonts as Docs", async 
     ...SERIFS.map(({ value, label }) => ({ value, label })),
   ]);
   assert.equal(tc.options.reading_font.default, "literata");
+  for (const { folder } of SERIFS) {
+    for (const file of readdirSync(new URL(`../fonts/${folder}/`, import.meta.url))) {
+      if (file.endsWith(".ttf")) assert.ok(tc.tc_fonts.includes(file), file);
+    }
+  }
   assert.equal(tc.options.pane_gaps.default, false);
   assert.deepEqual({ ...at(tc, 1, 1).content, pane: null }, { kind: "workspace", pane: null });
   assert.deepEqual(tc.cloned_from, { name: "main", version: "0.1.20" });

@@ -15,7 +15,7 @@ import {
   realpathSync,
 } from "node:fs";
 import { join } from "node:path";
-import { host, loadMod, find, findAll, style, text, theme, saidNow } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, kids, style, text, theme, saidNow } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 let root, home;
@@ -231,9 +231,27 @@ test("removed paragraphs and whole sections use the default serif after a saved 
     const words = findAll(row, (el) => style(el, "font_family") === "Literata");
     assert.deepEqual(
       words.map((el) => style(el, "text_size")),
-      [16],
+      [17],
       kind,
     );
+  }
+});
+
+test("old wording starts under a list item's words and stays flush left for a paragraph", async () => {
+  const { panel, cx } = await open({ layoutOptions: {} });
+  for (const [font, expected] of [
+    ["allo", 22],
+    ["roboto", 22],
+    ["merriweather", 22],
+    ["literata", 23],
+  ]) {
+    host.state.layoutOptions.reading_font = font;
+    const left = (inset) => {
+      const item = { kind: "old", key: "old", like: "text", text: "Earlier wording.", inset };
+      const row = panel.reader.draw(item, theme(), { column: 640 }, cx);
+      return style(kids(row)[0], "pl");
+    };
+    assert.deepEqual([left(false), left(true)], [0, expected], font);
   }
 });
 
