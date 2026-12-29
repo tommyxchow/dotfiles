@@ -205,13 +205,13 @@ board_part() {
   local l on=""
   under=()
   for l in "${lines[@]}"; do
-    case "$l" in "## Next,"*) l="## Next" ;; esac
     case "$l" in "## $1") on=1 ;; "## "*) on="" ;; esac
     [ -z "$on" ] || under[${#under[@]}]=$l
   done
 }
 slurp "$board"
 split "$text"
+all_board_lines=("${lines[@]}")
 board_part "Needs you"
 needs_you=""
 for l in "${under[@]}"; do
@@ -221,8 +221,6 @@ for l in "${under[@]}"; do
 done
 board_part Workers
 board_lines=("${under[@]}")
-board_part Next
-next_lines=("${under[@]}")
 
 # Whether a close asks me something: a Next block anywhere, an option a marked
 # recommended, which is how a worker gives a choice without a number or a Next
@@ -332,10 +330,10 @@ fits() {
   return "$said"
 }
 board_says_waiting() {
-  # A review can wait under Next instead of Workers. Only borrow its
+  # A review can wait anywhere on the board. Only borrow its
   # queue status, never a PR, a standing role or who it waits on.
   local line=$line
-  [ -n "$line" ] || own_line "$name" "${next_lines[@]}"
+  [ -n "$line" ] || own_line "$name" "${all_board_lines[@]}"
   fits "${line#*:}" "$queued_word"
 }
 
