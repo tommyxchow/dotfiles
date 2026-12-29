@@ -326,7 +326,7 @@ async function main(asked, { keep = false, check = false, forPage = false, named
     say("open");
     let n = stamp;
     const ask = async (what) => {
-      writeFileSync(`${app}/sink.json`, JSON.stringify({ n: ++n, stamp, ...what }));
+      say("TRACE ask " + JSON.stringify(what)); writeFileSync(`${app}/sink.json`, JSON.stringify({ n: ++n, stamp, ...what }));
       // Opening every page takes a while on a busy computer.
       for (
         const until = Date.now() + (what.does === "sheets" ? 150_000 : 20_000);
@@ -342,10 +342,10 @@ async function main(asked, { keep = false, check = false, forPage = false, named
           continue; // None yet, or half written.
         }
         if (said.failed) throw new Error(`the window couldn't do "${what.does}": ${said.failed}`);
-        if (said.n === n) return said;
+        say("TRACE answered "+what.does); if (said.n === n) return said;
       }
       throw new Error(
-        `the window never answered. ${execFileSync("herdr-app", ["status"], { env: { ...env, HERDR_APP_HOME: app }, encoding: "utf8", windowsHide: true }).slice(0, 2000)}`,
+        `${readFileSync(`${dir}/app.log`,"utf8").split("\n").filter(l=>/TRACE|BOARD|cut off|interrupt|time limit|out of memory/i.test(l)).slice(-12).join("\n")} the window never answered. ${execFileSync("herdr-app", ["status"], { env: { ...env, HERDR_APP_HOME: app }, encoding: "utf8", windowsHide: true }).slice(0, 2000)}`,
       );
     };
     const shot = (name) => {
@@ -865,3 +865,4 @@ if (process.argv[1] && basename(process.argv[1]) === "kitchen-sink.mjs") {
     },
   );
 }
+

@@ -228,11 +228,11 @@ export default class Board extends View {
     try {
       const next = JSON.parse(await readTextFile(`${appHome()}/sink.json`));
       if (next.stamp === STAMP && next.n !== this.asked.n) {
-        this.asked = next;
+        console.log("TRACE got "+JSON.stringify(next)); this.asked = next;
         const said = await this.answer(next, cx).catch((error) => ({
           failed: `${error?.message ?? "it ran out of memory"} ${error?.stack ?? ""}`, // Then the engine has no room for an error either.
         }));
-        await writeTextFile(`${appHome()}/sink-out-${next.n}.json`, JSON.stringify({ n: next.n, ...said }));
+        console.log("TRACE answer "+next.does); await writeTextFile(`${appHome()}/sink-out-${next.n}.json`, JSON.stringify({ n: next.n, ...said }));
       }
     } catch (error) {
       if (this.asked.n) console.log(`BOARD ${error?.message ?? error} ${JSON.stringify(error?.stack ?? "")}`); // No file yet, or half written.
@@ -349,10 +349,10 @@ export default class Board extends View {
       if (photo === 0) Object.assign(ink, { views: new Map(), next: first });
       this.again(cx);
       await this.inked(cx);
-      await cx.sleep(photo === null || photo === undefined ? 260 : 90);
+      console.log("TRACE inked"); await cx.sleep(photo === null || photo === undefined ? 260 : 90);
       if (photo === null || photo === undefined) this.again(cx); // What a first draw measured is in the second.
       await cx.sleep(60);
-      await drawnWhole(cx, this.shown());
+      console.log("TRACE cuts "+JSON.stringify(this.shown().map(p=>[p.id,p.pages?.map(x=>[x.made?.cuts.size,x.made?.draws])]))); await drawnWhole(cx, this.shown()); console.log("TRACE whole");
       return {
         dark: isDark(dress(theme())),
         leaves: photo === 0 ? this.told() : undefined,
@@ -556,7 +556,7 @@ export default class Board extends View {
 
   // What each piece of text and each icon is, for ../ink.mjs. `within` is everything it's in, from the inside out.
   told() {
-    const columnOf = (el) => {
+    console.log("TRACE told"); const columnOf = (el) => {
       const column = columnBefore(el);
       return column && { wide: column.wide, leaves: column.leaves.map((one) => (one.key ??= ++keys)) };
     };
@@ -677,3 +677,4 @@ export default class Board extends View {
       .children(dark ? [] : this.lengths());
   }
 }
+

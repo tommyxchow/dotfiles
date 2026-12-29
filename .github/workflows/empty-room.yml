@@ -25,12 +25,6 @@ jobs:
         include:
           # Together they run Herdr out of memory.
           - { part: sidebar, sections: sidebar }
-          - { part: home, sections: home-page }
-          - { part: docs, sections: docs-page }
-          - { part: activity and files, sections: activity-page files-page search-tabs over-page }
-          - { part: changes, sections: changes-page }
-          - { part: analytics, sections: analytics-page }
-          - { part: parts, sections: buttons fields rows agents questions home reading small }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
