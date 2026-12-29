@@ -471,3 +471,18 @@ test("it says the most that fits whole, and the rest is on hover", () => {
     assert.ok(leaveWords(leave, 0, 13).tip.includes(leave.names.at(-1)), "names it had no room for are on hover");
   }
 });
+
+test("the card's button stays where it was pressed, however little the card has to say", async () => {
+  const { leaveCard } = await loadMod("../shared/leave.js"),
+    tall = (away, request) => {
+      const says = find(
+        leaveCard(theme(), "pilot", away, request, () => {}),
+        "pilot-says",
+      );
+      return says.calls.find(([name]) => name === "min_h")?.[1][0];
+    };
+  assert.ok(tall(false, null) > 0);
+  assert.equal(tall(false, { busy: true }), tall(false, null));
+  assert.equal(tall(true, null), tall(false, null));
+  assert.match(text(leaveCard(theme(), "pilot", true, null, () => {})), /HQ keeps working/, "on, it says that it is");
+});

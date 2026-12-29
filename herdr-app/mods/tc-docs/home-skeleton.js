@@ -3,10 +3,12 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { settings } from "herdr";
+import { checking, settings } from "herdr";
 import { ROW, TEXT, lookOf, typeSize } from "./shared/look.js";
-import { ROWS, Wait, bar, block, fainter } from "./shared/skeleton.js";
+import { NEXT, isStill } from "./shared/motion.js";
+import { OVER, ROWS, Wait, bar, block, fainter } from "./shared/skeleton.js";
 import { boardBars } from "./home-board.js";
+import { clock } from "./home-numbers.js";
 import { LINE_PAD, WORDS, heading, rows, section } from "./home-parts.js";
 import { ASK, DAY, HEAD_LINE, LEAD, SECTION, SECTION_SHORT } from "./home-style.js";
 
@@ -17,6 +19,7 @@ const MARK = 14,
   CARD_GAP = 8,
   CARDS_GAP = 10,
   HEAD = ROW + 8, // A heading, and the space under it.
+  LATE_BY = 100, // Herdr can start a fade late on a busy computer.
   TURNS_MOST = 2000, // How long bars wait for every part to have its turn once what they stand for was read.
   GIVES_UP = 8000; // What needs you then says it can't tell. The log is read again, so its bars stay, and only stop pulsing.
 
@@ -124,21 +127,21 @@ const headed = (t, { px, rows: [top] }) => {
     );
 };
 
+// How far up the day's headline starts, and the space under it.
+const DAY_HEADED = { up: 6, low: 22 };
 // The day (home-numbers.js): two for its headline, the line its squares stand on, and a bar for each part of its numbers, or one for what it says with none of them.
 const theDay = (t, { rows: its = [] }) => {
   const [first] = its;
   if (!first?.day && !first?.head) return listOf(LINE_PAD)(t, { rows: its });
   const headline = () =>
       v_flex()
-        .mt(-6)
-        .mb(22)
+        .mt(-DAY_HEADED.up)
+        .mb(DAY_HEADED.low)
         .children([200, 130].map((wide) => bar(t, wide, typeSize.intro, HEAD_LINE))),
     chart = () =>
       div()
-        .relative()
         .h(DAY.tall + DAY.axis)
-        .mt(-DAY.closer)
-        .child(div().absolute().left(0).right(0).top(DAY.line).h(1).bg(lookOf(t).rule)),
+        .mt(-DAY.closer), // Its hours are there already (`bars`).
     numbers = () =>
       h_flex()
         .pt(DAY.over)
@@ -201,6 +204,68 @@ function keptPanes() {
   }
 }
 
+// The agents' land as Home first opens. The hills stand from the first draw and show as soon as Herdr has read their pictures. Nothing says when
+// that is, so the names of the steps wait a moment, or they'd be words over a blank, and so does everyone who stands there. Both then fade in.
+const READS = 120;
+export class FirstLand {
+  // How much shows of the steps' names, and of everyone on the land, as { shows, delay }.
+  steps = { shows: 0 };
+  crew = { shows: 0 };
+  done = false;
+  // Since when there's a land, and since when everyone on it is known, as { at, due }.
+  began = null;
+  came = null;
+  look(here, cx) {
+    if (this.done || checking()) return;
+    // Herdr fades only what was there the draw before. Its timers run late while it starts, so any draw from then on does as well.
+    const fades = (since) => {
+        const gone = Date.now() - since.at;
+        return since.due || gone >= NEXT ? { shows: 1, delay: Math.max(0, READS - gone) } : { shows: 0 };
+      },
+      from = () => {
+        const since = { at: Date.now(), due: false };
+        cx.timer.after(NEXT, (cx) => {
+          since.due = true;
+          if (!this.done) cx.notify();
+        });
+        return since;
+      };
+    this.began ??= from();
+    if (!this.steps.shows) this.steps = fades(this.began);
+    if (!here) return;
+    if (!this.came) this.was = this.tall; // How tall it was with nobody known.
+    this.came ??= from();
+    if (this.crew.shows) return;
+    this.crew = fades(this.came);
+    if (this.crew.shows)
+      cx.timer.after(this.crew.delay + OVER.duration + LATE_BY, (cx) => {
+        this.done = true;
+        cx.notify();
+      });
+  }
+  // `all` is the land with everyone on it, or null until they're known, and `bare` draws it without them, as { tall, el }. Where it has another
+  // height with them it goes to that as they show.
+  draw(bare, all) {
+    const its = all ? null : bare();
+    if (its) this.tall = its.tall;
+    const tall = its ? its.tall : this.was && (this.crew.shows ? this.high : this.was);
+    return div()
+      .id("land-first")
+      .w_full()
+      .flex_none()
+      .when(Boolean(tall), (e) => e.h(tall))
+      .when(!isStill(), (e) => e.transition("height", OVER))
+      .child(
+        div()
+          .id("land-words")
+          .on_size_change((size) => {
+            if (all) this.high = size.height / (settings()?.zoom ?? 1);
+          })
+          .child(all ?? its.el),
+      );
+  }
+}
+
 export class HomeSkeleton {
   constructor() {
     this.wait = new Wait(); // For the log.
@@ -218,6 +283,7 @@ export class HomeSkeleton {
   // Each draw says first how the page lies, from `layoutOf`. `kept` is what it was in a pane like that, or else in the one nearest to it: { [name]: ... }.
   lies({ main, side, short, tall, headline, board = null }) {
     this.headline = headline;
+    this.side = side;
     const pane = [main, side, short, tall, ...(board ? ["board"] : [])].join();
     if (pane === this.pane) return;
     this.tick();
@@ -278,6 +344,12 @@ export class HomeSkeleton {
     const px = Math.round(tall / (settings().zoom ?? 1));
     if (this.kept[name]?.px === px) return;
     this.kept = { ...this.kept, [name]: { ...this.kept[name], px } };
+    this.changed = true;
+  }
+  // How the agents' land lies (home-hq.js), and how it did.
+  keepLand(land) {
+    if (JSON.stringify(this.kept.land) === JSON.stringify(land)) return;
+    this.kept = { ...this.kept, land };
     this.changed = true;
   }
   // What a part's rows measure (`rowOf`), asked after the draw, and only while someone can see it.
@@ -391,6 +463,19 @@ export class HomeSkeleton {
               .left(0)
               .right(0)
               .child(heading(t, id, head)),
+            // So are the hours of a day, whatever was in it. They go as the day comes, which can have a headline over its own.
+            ...(name === "today" && kept.rows?.[0]?.day
+              ? [
+                  div()
+                    .id(`${id}-clock`)
+                    .opacity(wait.over ? 0 : 1)
+                    .transition("opacity", OVER)
+                    .absolute()
+                    .left(0)
+                    .top(HEAD - DAY.closer + (kept.rows[0].head ? 2 * HEAD_LINE - DAY_HEADED.up + DAY_HEADED.low : 0))
+                    .child(clock(t, this.side)),
+                ]
+              : []),
           ]),
     ];
   }

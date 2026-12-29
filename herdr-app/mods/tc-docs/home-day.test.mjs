@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
-const { bricksIn, dayIn, hourAt, hoursIn, numbersOf, mostOf, stackIn } = await loadMod("tc-docs/home-day.js");
+const { bricksIn, dayIn, barOf, hourAt, hoursIn, numbersOf, mostOf, stackIn } = await loadMod("tc-docs/home-day.js");
 
 const MINUTE = 60_000,
   at = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
@@ -51,6 +51,20 @@ test("usual is the middle of the days before, up to this time of day, and needs 
     "and no usual day is drawn for the hours to come",
   );
   assert.equal(dayIn(log, now).live[20].usual, 20);
+});
+
+test("an hour still to come is one bar, as tall as its bricks would be together", () => {
+  const at = { x: 10, w: 12, line: 54 };
+  for (const up of [true, false])
+    for (const n of [1, 5, 40]) {
+      const all = stackIn(n, { ...at, up, ...bricksIn(n, 54) }),
+        [bar, ...more] = barOf(all);
+      assert.equal(more.length, 0);
+      assert.deepEqual([bar.x, bar.w], [10, 12]);
+      assert.equal(bar.y, Math.min(...all.map(({ y }) => y)));
+      assert.equal(bar.y + bar.h, Math.max(...all.map(({ y, h }) => y + h)));
+    }
+  assert.deepEqual(barOf([]), []);
 });
 
 test("a day with nothing in the log at all isn't one of the usual ones", () => {

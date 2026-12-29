@@ -1,6 +1,6 @@
 // Today, first in Home's side column and level with the headline. Its heading opens the doc called Today. Under it is the day as a picture: a line from
 // midnight to midnight, with a brick over it for each thing that went live and one under it for each thing you decided, at the hour it was, so a busy hour
-// stands tall. The hours still to come have a usual day's as empty bricks, as the days still to come have among the commits. Then a few numbers of
+// stands tall. The hours still to come have a usual day's as a quiet bar, in the color an empty day has among the commits. Then a few numbers of
 // the day, large, each with what's usual under it, and a press on one opens the page it's from. It's as tall on every day, so nothing under it moves as
 // the day fills up. Over all of that is what the page called Today is headed with. On a page with no side column that's a line of its own under what
 // needs you, and nothing else of it.
@@ -23,9 +23,9 @@ import { partOfDay } from "./shared/today-front.js";
 import { only } from "./shared/projects.js";
 import { paint, pathOf } from "./shared/shapes.js";
 import { tipOn } from "./shared/tip.js";
-import { bricksIn, dayIn, hourAt, hoursIn, mostOf, numbersOf, stackIn } from "./home-day.js";
+import { barOf, bricksIn, dayIn, hourAt, hoursIn, mostOf, numbersOf, stackIn } from "./home-day.js";
 import { LINE_PAD, WORDS, heading, line, pressable, rows, section } from "./home-parts.js";
-import { DAY, HEAD_LINE, HEAD_MOST, REACH, SMALL, ahead } from "./home-style.js";
+import { DAY, HEAD_LINE, HEAD_MOST, REACH, SMALL, dayFill } from "./home-style.js";
 
 const MINUTE = 60_000,
   LONG = 10 * 60, // From this many minutes on, only the hours, or it would run into the next number.
@@ -118,10 +118,7 @@ function bricksOf(day, hour, room) {
   const halves = HALVES.map((half) => ({
     ...half,
     path: pathOf(day[half.id].flatMap(({ had }, i) => stack(had.length, i, half.up))),
-    still: pathOf(
-      day[half.id].flatMap(({ usual }, i) => (i > hour ? stack(usual, i, half.up) : [])),
-      1,
-    ),
+    still: pathOf(day[half.id].flatMap(({ usual }, i) => (i > hour ? barOf(stack(usual, i, half.up)) : []))),
   }));
   const it = { hour, room, at, halves };
   drawn.set(day, it);
@@ -197,8 +194,7 @@ function hourCard(t, day, hour, now) {
 function picture(t, view, day, now, open) {
   const hour = new Date(now).getHours(),
     { at, halves } = bricksOf(day, hour, view.at.side),
-    { line, tall, axis } = DAY,
-    here = at.x[hour] + at.w + 1; // Between what was and what's still to come.
+    { line, tall, axis } = DAY;
   const isPointed = () => String(view.day()).startsWith("hour-"),
     pointed = () => (isPointed() ? Number(view.day().slice(5)) : null),
     on = pointed();
@@ -246,14 +242,10 @@ function picture(t, view, day, now, open) {
           .bg(lookOf(t).over),
       ),
     )
-    .child(div().absolute().left(0).right(0).top(line).h(1).bg(lookOf(t).rule))
-    .children(halves.map(({ still }) => paint(still, ahead(t))))
+    .child(ruled(t))
+    .children(halves.map(({ still }) => paint(still, dayFill(t, 0))))
     .children(halves.map(({ path, hue: name }) => paint(path, hue(t, name))))
-    .child(div().absolute().left(here).top(0).w(1).h(tall).bg(t.dim));
-  const names = [0, 6, 12, 18].map((i) => ({ i, says: hourName(i), x: at.x[i] })),
-    nowPx = textPx("Now", SMALL),
-    nowAt = Math.max(0, Math.min(at.wide - nowPx, here - nowPx / 2)),
-    under = names.filter(({ says, x }) => x + textPx(says, SMALL) + 10 < nowAt || x > nowAt + nowPx + 10);
+    .child(nowLine(t, at, hour));
   return div()
     .relative()
     .w(at.wide)
@@ -278,16 +270,39 @@ function picture(t, view, day, now, open) {
           ),
         ),
     )
-    .child(
-      div()
-        .absolute()
-        .left(0)
-        .top(tall + 3)
-        .w(at.wide)
-        .h(16)
-        .children(under.map(({ says, x }) => small(t.dim, says).left(x)))
-        .child(small(t.foreground, "Now").left(nowAt)),
-    );
+    .child(hourNames(t, at, hour));
+}
+// Between what was and what's still to come.
+const nowIn = (at, hour) => at.x[hour] + at.w + 1;
+function hourNames(t, at, hour) {
+  const names = [0, 6, 12, 18].map((i) => ({ says: hourName(i), x: at.x[i] })),
+    nowPx = textPx("Now", SMALL),
+    nowAt = Math.max(0, Math.min(at.wide - nowPx, nowIn(at, hour) - nowPx / 2)),
+    under = names.filter(({ says, x }) => x + textPx(says, SMALL) + 10 < nowAt || x > nowAt + nowPx + 10);
+  return div()
+    .absolute()
+    .left(0)
+    .top(DAY.tall + 3)
+    .w(at.wide)
+    .h(16)
+    .children(under.map(({ says, x }) => small(t.dim, says).left(x)))
+    .child(small(t.foreground, "Now").left(nowAt));
+}
+const ruled = (t) => div().absolute().left(0).right(0).top(DAY.line).h(1).bg(lookOf(t).rule),
+  nowLine = (t, at, hour) => div().absolute().left(nowIn(at, hour)).top(0).w(1).h(DAY.tall).bg(t.dim);
+// What's true of any day, before the log says what was in this one (home-skeleton.js).
+export function clock(t, room, now = Date.now()) {
+  const at = hoursIn(room),
+    hour = new Date(now).getHours();
+  return div()
+    .id("today-clock")
+    .relative()
+    .w(at.wide)
+    .h(DAY.tall + DAY.axis)
+    .text_size(SMALL)
+    .child(ruled(t))
+    .child(nowLine(t, at, hour))
+    .child(hourNames(t, at, hour));
 }
 
 // ---- its numbers

@@ -1040,8 +1040,9 @@ export function needs(t, view, cx) {
                 ),
             ),
           )
-          .when(Boolean(further), (row) => row.child(further.px(REACH)))
+          // The sidebar has said what's in the cloud before the log with your requests is read, so they don't push it along.
           .when(Boolean(clouded), (row) => row.child(clouded.px(REACH)))
+          .when(Boolean(further), (row) => row.child(further.px(REACH)))
           .when(Boolean(away), (row) => row.child(awayButton(t, "needs-elsewhere", away).px(REACH))),
       ),
     )

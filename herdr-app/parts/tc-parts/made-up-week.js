@@ -8,6 +8,7 @@ import { withFront } from "./shared/today-front.js";
 
 export const HOME = "C:/home",
   BOARD_FILE = `${HOME}/.local/state/hq/board.md`,
+  CAN_GO = `${HOME}/.local/state/hq/can-go.json`,
   AT = `${HOME}/Developer`;
 const MIN = 60_000,
   HOUR = 60 * MIN,
@@ -481,6 +482,40 @@ export const busy = () => {
     ),
     ask(7, "done", "Make the help pages open in the shop", "They open in the same tab.", 120),
   ];
+};
+// Nothing needs you: HQ says you can go while one session finishes, with three ideas and what starts next.
+export const calmDay = () => {
+  const at = (minutes) => new Date(now() - minutes * MIN).toISOString(),
+    ask = (n, title) => ({ id: `ask-${n}`, kind: "ask", ask: "next", title, more: "", by: "", links: [] }),
+    idea = (n, title, more, changed) => ({ id: `idea-${n}`, idea: "open", title, more, changed, at: at(n) }),
+    set = sessions()
+      .filter(({ name, labels }) => labels["tc.agent"] === "hq" || name === "invoice-export")
+      .map((k) =>
+        k.labels["tc.agent"] === "hq" ? { ...k, status: "done", turn: 4 } : { ...k, status: "working", turn: 1 },
+      ),
+    [hq, busy] = [set.find(({ name }) => name !== "invoice-export"), set.find(({ name }) => name === "invoice-export")];
+  return {
+    ...{ ...NOTHING, set, pages: {}, board: "# Board\n" },
+    log: [
+      ...worked(6, 7).filter(({ kind }) => kind !== "wrong"),
+      { ...ask(1, "Let people check out without an account"), asked: at(400), at: at(400) },
+      { ...ask(2, "Remember the last address someone typed"), asked: at(300), at: at(300) },
+      { id: "ask-2", forAsk: Date.parse(at(300)), position: -1, press: "p1", at: at(5) },
+      idea(1, "Show stock beside the size picker", "Six people asked if a size was left"),
+      idea(
+        2,
+        "Send the export at night",
+        "It takes four minutes, and the shop is slow for everyone while it runs",
+        "It ran nine times this week, and seven of those were in the afternoon",
+      ),
+      idea(3, "Remember the filters on the orders page", "You set the same three every morning"),
+    ],
+    files: {
+      [CAN_GO]: JSON.stringify({
+        ...{ at: now() / 1000, hq: hq.address, after: null, busy: { [busy.address]: 1 }, sleeps: true },
+      }),
+    },
+  };
 };
 // What you asked for days ago and got since, at times as wide as they come.
 export const newAsks = () => {

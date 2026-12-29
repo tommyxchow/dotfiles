@@ -21,6 +21,7 @@ import { textPx, wordLines } from "./shared/lines.js";
 import { isDark, lookOf, textStyle } from "./shared/look.js";
 import { at, box, down, solid } from "./shared/shapes.js";
 import { HELD, PICK, isStill, lit } from "./shared/motion.js";
+import { OVER as FADE } from "./shared/skeleton.js";
 import { STEPS, nameOf } from "./shared/steps.js";
 import { whereIn } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
@@ -76,7 +77,6 @@ export function lineOf(on) {
   return { top, tall: top + TALL - FEET + GRASS + UNDER_LAND + LINES * NAME + UNDER };
 }
 const above = (short) => AGENT_Y + (short ? 0 : AIR);
-export const firstLand = (short) => above(short) + lineOf().tall + EDGE;
 
 // Where each one's work is: the step it's at, the last once that's live, and none while nothing is known of its work. Those stand
 // after the line, so they don't push it along.
@@ -489,6 +489,69 @@ function title(t, { id, name, x, y, w, all, project }, inside, first, past) {
     .child(name);
 }
 
+// How the land lies, for the next start (`bareLand`): where each step is and how many stood there, and nothing of who.
+const layOf = (line, about) => ({
+  ...about,
+  tall: line.tall,
+  rows: line.rows,
+  titles: line.titles.map(({ id, name, x, y, w, all, project }) => ({ id, name, x, y, w, project, n: all.length })),
+});
+// The land with its steps and nobody on it, while nobody can say who's there. It lies as it did the last time in a pane as wide, so nothing
+// moves as they come. As { tall, el }.
+export function bareLand(t, view, room, was) {
+  const inside = room - 2 * AGENT_X,
+    { short } = view.at,
+    isSame = was?.room === room && was.short === short && was.grouped === Boolean(view.byProject),
+    line = isSame
+      ? { ...was, places: [], titles: was.titles.map(({ n, ...one }) => ({ ...one, all: { length: n } })) }
+      : laidIn(standsAt([]), inside, lineOf()),
+    over = above(short),
+    tall = over + line.tall + EDGE,
+    past = pastIt(view);
+  return {
+    tall,
+    el: div()
+      .id("bare-land")
+      .relative()
+      .w(room)
+      .h(tall)
+      .children(groundOf(t, view, room, line, { over, tall, past }))
+      .child(
+        div()
+          .absolute()
+          .left(AGENT_X)
+          .top(over)
+          .w(inside)
+          .h(line.tall)
+          .child(stepsOn(t, view, line, inside, past)),
+      ),
+  };
+}
+// As Home first opens, before its pictures are read (home-skeleton.js).
+const fadesIn = (el, its) =>
+  its ? el.opacity(its.shows).transition("opacity", { ...FADE, delay: its.delay ?? 0 }) : el;
+const stepsOn = (t, view, line, inside, past) =>
+  fadesIn(div().id("land-steps").absolute().inset_0(), view.firstLand?.steps).children(
+    line.titles.map((step) => title(t, step, inside, line.titles[0].y, past)),
+  );
+const pastIt = ({ at }) => Math.min(PAST, at.two ? at.gap / 2 : at.edge);
+// `shades` are of whoever stands on it.
+const groundOf = (t, view, room, line, { over, tall, past, shades = [] }) => {
+  const row = lineOf();
+  return land(
+    t,
+    line.rows.map((y) => ({ foot: over + y + row.top + TALL - FEET + GRASS })),
+    line.titles.map(({ id, x, y, w }) => ({
+      id,
+      x: AGENT_X + x,
+      w: x + w < room - 2 * AGENT_X ? w : w + AGENT_X + 8, // The water at the end goes on past the column's edge.
+      row: line.rows.indexOf(y + TITLE),
+    })),
+    // With a column beside it the page ends halfway to that.
+    { room, tall, past, sides: view.at.two || view.at.edge > PAST, shades },
+  );
+};
+
 // `doing` says what one of them is on, as `one` takes it.
 export function hqCard(t, view, room, doing) {
   view.cards.plays.listed.clear();
@@ -505,7 +568,8 @@ export function hqCard(t, view, room, doing) {
     line = laidIn(places, inside, row, hq ? HEAD + HEAD_GAP : 0, speaks),
     over = above(view.at.short),
     tall = over + line.tall + EDGE,
-    past = Math.min(PAST, view.at.two ? view.at.gap / 2 : view.at.edge);
+    past = pastIt(view);
+  view.keepsLand?.(layOf(line, { room, short: view.at.short, grouped: Boolean(view.byProject) }));
   for (const { agent, y } of line.places) {
     const id = `crew-${agent.address}`,
       top = line.tall + EDGE - y - row.top;
@@ -513,6 +577,7 @@ export function hqCard(t, view, room, doing) {
     view.cards.plays.listed.add(id);
     view.cards.plays.offer(id, agent.wears, poseOf(agent));
   }
+  const onLand = (id) => fadesIn(div().id(`land-${id}`).absolute().inset_0(), view.firstLand?.crew);
   // Everyone moves up as one walks on, so they all go by who stands where, and not by their own place: a pane made wider moves nobody at a walk.
   const stands = line.places.map(({ agent, step }) => `${step}:${agent.address}`).join(" "),
     pace = t.motion?.walks?.(grouped ? "crew-projects" : "crew", stands, WALK) ?? HELD;
@@ -523,7 +588,7 @@ export function hqCard(t, view, room, doing) {
     .top(over)
     .w(inside)
     .h(line.tall)
-    .children(line.titles.map((step) => title(t, step, inside, line.titles[0].y, past)))
+    .child(stepsOn(t, view, line, inside, past))
     .when(Boolean(grouped), (el) =>
       el.children(
         line.titles
@@ -546,7 +611,7 @@ export function hqCard(t, view, room, doing) {
           }),
       ),
     )
-    .children(line.places.map((place, i) => one(t, view, place, i, pace, row.top, doing)));
+    .child(onLand("crew").children(line.places.map((place, i) => one(t, view, place, i, pace, row.top, doing))));
   // The others are all to its right, and so whoever reported last is.
   const looks = reporterOf(line.places.map(({ agent }) => agent)) ? "right" : "stands",
     itself = hq && { app: hq.program, name: "hq", state: "working", hq: true, looks, wears: wearsAt(hq.address) };
@@ -612,6 +677,7 @@ export function hqCard(t, view, room, doing) {
               ),
           ),
       ];
+  const isBare = Boolean(view.firstLand) && !view.firstLand.crew.shows; // No shadow, and no light on water, before who it belongs to.
   // A different layout gets its own land and places. Walking between them crosses names over one another.
   // Each pond is where its animal goes, and doesn't walk along.
   const wet = line.places.flatMap(({ agent, x, y, w }) => {
@@ -628,7 +694,7 @@ export function hqCard(t, view, room, doing) {
   // The light on them moves only while someone works, as on the hills.
   view.rings?.glint(
     "agents",
-    !every.some(({ state }) => state === "working")
+    isBare || !every.some(({ state }) => state === "working")
       ? []
       : wet.map(({ key, wears, x, feet }) => {
           const { x: on, down } = GLINTS[waterOf(wears)];
@@ -643,35 +709,25 @@ export function hqCard(t, view, room, doing) {
     .w(room)
     .h(tall)
     .children(
-      land(
-        t,
-        line.rows.map((y) => ({ foot: over + y + row.top + TALL - FEET + GRASS })),
-        line.titles.map(({ id, x, y, w }) => ({
-          id,
-          x: AGENT_X + x,
-          w: x + w < inside ? w : w + AGENT_X + 8, // The water at the end goes on past the column's edge.
-          row: line.rows.indexOf(y + TITLE),
-        })),
-        // With a column beside it the page ends halfway to that.
-        {
-          room,
-          tall,
-          past,
-          sides: view.at.two || view.at.edge > PAST,
-          // Whoever swims has a pond there instead.
-          shades: [
-            ...(hq ? [{ x: AGENT_X + HEAD / 2, feet: over + TITLE + row.top + TALL - FEET }] : []),
-            ...line.places
-              .filter(({ agent }) => waterOf(bodyOf(agent)?.animal) !== "swims")
-              .map(({ x, y, w }) => ({ x: AGENT_X + x + w / 2, feet: over + y + row.top + TALL - FEET })),
-          ],
-        },
-      ),
+      groundOf(t, view, room, line, {
+        over,
+        tall,
+        past,
+        // Whoever swims has a pond there instead.
+        shades: isBare
+          ? []
+          : [
+              ...(hq ? [{ x: AGENT_X + HEAD / 2, feet: over + TITLE + row.top + TALL - FEET }] : []),
+              ...line.places
+                .filter(({ agent }) => waterOf(bodyOf(agent)?.animal) !== "swims")
+                .map(({ x, y, w }) => ({ x: AGENT_X + x + w / 2, feet: over + y + row.top + TALL - FEET })),
+            ],
+      }),
     )
-    .children(water.under)
-    .children(who)
+    .child(onLand("ponds").children(water.under))
+    .child(onLand("hq").children(who))
     .child(others)
-    .children(water.over);
+    .child(onLand("over").children(water.over));
   // The land is HQ's to press, under everyone who stands on it.
   return div()
     .id(hq ? "agent-hq-card" : "agent-line")

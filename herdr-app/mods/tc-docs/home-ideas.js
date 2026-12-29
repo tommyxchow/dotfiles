@@ -1,12 +1,14 @@
 // Offers sit outside the requests, so neither counts nor empty lanes have to subtract them.
 import { div } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
+import { h_flex } from "gpui-base";
 import { isTwice, textButton } from "./shared/buttons.js";
 import { freshIdea } from "./shared/ideas.js";
-import { TEXT, textStyle } from "./shared/look.js";
+import { TEXT } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
-import { section } from "./home-parts.js";
+import { LINE, LINE_PAD, WORDS, heading, rows as listed, section } from "./home-parts.js";
+import { LEAD } from "./home-style.js";
 
+const PAD = 6; // Around the words of a button in a row.
 export function ideas(view) {
   const {
     log,
@@ -28,7 +30,16 @@ export function ideas(view) {
       const { id, title, more, changed } = idea,
         pending = settled.it.get(id),
         ask = { ...idea, number: id, pressId: pending?.press.id },
-        offer = [title, more, changed].filter(Boolean).join(" · "),
+        why = [more, changed].filter(Boolean).join(" · "),
+        words = (part, says, color) =>
+          div()
+            .id(`${id}-${part}`)
+            .flex_none()
+            .max_w_full()
+            .truncate()
+            .text_color(color)
+            .map(tipOn(t, `${id}-${part}`, says, { cut: LEAD }))
+            .child(says),
         press = (as, label) =>
           textButton(
             `${id}-${as}`,
@@ -44,38 +55,47 @@ export function ideas(view) {
             },
             null,
             true,
-          ).px(6);
-      return h_flex()
-        .items_center()
-        .gap(4)
-        .text_size(TEXT)
-        .text_color(t.muted)
-        .child(
-          div()
-            .id(id)
-            .min_w(0)
-            .flex_1()
-            .truncate()
-            .map(tipOn(t, id, offer, { cut: TEXT }))
-            .child(offer),
-        )
-        .children(
-          pending
-            ? [
-                div()
-                  .flex_none()
-                  .child(pending.press.as === "start" ? "Starting" : "Skipping"),
-                ...(pending.leaves
-                  ? []
-                  : [press("undo", "Undo").on_hover((over) => settled.rests(ask, over, view.undoOwner))]),
-              ]
-            : [press("start", "Start"), press("skip", "Skip")],
-        );
+          ).px(PAD);
+      return (
+        h_flex()
+          .items_start()
+          .gap(4)
+          .text_size(TEXT)
+          .text_color(t.muted)
+          // Its last word ends where the column does, and only its highlight reaches past that.
+          .mr(-PAD)
+          .child(
+            h_flex()
+              .id(id)
+              .min_w(0)
+              .flex_1()
+              .flex_wrap()
+              .gap_x(10)
+              .py((LINE - WORDS) / 2)
+              .mr(8)
+              .text_size(LEAD)
+              .line_height(`${WORDS}px`)
+              // Why it's worth it goes under the idea where there's no room for all of it beside it, and only then is any of it cut.
+              .child(words("title", title, t.foreground))
+              .when(Boolean(why), (e) => e.child(words("why", why, t.dim))),
+          )
+          .children(
+            pending
+              ? [
+                  h_flex()
+                    .id(`${id}-pressed`)
+                    .flex_none()
+                    .h(LINE)
+                    .items_center()
+                    .child(pending.press.as === "start" ? "Starting" : "Skipping"),
+                  ...(pending.leaves
+                    ? []
+                    : [press("undo", "Undo").on_hover((over) => settled.rests(ask, over, view.undoOwner))]),
+                ]
+              : [press("start", "Start"), press("skip", "Skip").text_color(t.dim)],
+          )
+      );
     };
-    return section(
-      "ideas",
-      div().text_size(TEXT).map(textStyle.group).text_color(t.muted).child("Ideas"),
-      v_flex().children(rows.map(row)),
-    );
+    return section("ideas", heading(t, "ideas", "Ideas"), listed(LINE_PAD, ...rows.map(row)));
   };
 }

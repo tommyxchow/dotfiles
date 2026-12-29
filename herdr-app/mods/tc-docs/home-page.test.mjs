@@ -151,21 +151,76 @@ function workTimers(page) {
     for (const [ms, fn] of due.splice(0)) if (only === undefined || ms === only) fn(page.cx);
   };
 }
-test("Home leaves a row of hills above requests until the agent list arrives", async () => {
+// As it is before its first draw, since a page here has been drawn before a test has it.
+const landAnew = (page) => (page.it.firstLand = new page.it.firstLand.constructor());
+const fadeOf = (page, id) => style(page.at(id), "opacity");
+test("the hills are there from the first draw, and no name comes before them", async () => {
   const page = await mod({ shared: {}, justBegan: true, width: 1500 });
   const advance = workTimers(page);
-  page.it.workWait.wait = null;
-  assert.ok(style(page.at("land-loading"), "h") > 0);
+  landAnew(page);
+  assert.match(text(page.at("section-land")), /^AgentsPlanBuildReviewUATShipped$/);
+  assert.equal(fadeOf(page, "bare-land"), undefined, "the land itself waits for nothing");
+  assert.equal(fadeOf(page, "land-steps"), 0, "its pictures are still being read");
+  assert.equal(page.at("agent-line"), null);
   assert.doesNotMatch(text(page.draw()), /No agents running/);
-  advance(400);
   advance();
-  assert.ok(page.at("land-loading-bars"));
-  host.state.shared[WORK] = { ...work(), at: Date.now() };
-  assert.ok(page.at("land-loading-bars"));
+  assert.equal(fadeOf(page, "land-steps"), 1);
+  const { [WORK]: known } = shared(CLEAR, work([agent("Nav", "working")])).shared;
+  host.state.shared[WORK] = known;
+  assert.deepEqual([fadeOf(page, "land-steps"), fadeOf(page, "land-crew")], [1, 0], "so are theirs");
   advance();
+  assert.equal(fadeOf(page, "land-crew"), 1);
   advance();
-  assert.equal(page.at("land-loading"), null);
-  assert.ok(page.at("agent-line"));
+  assert.equal(page.at("land-first"), null);
+  assert.match(text(page.at("agent-line")), /Nav/);
+  assert.equal(fadeOf(page, "land-crew"), undefined);
+});
+test("hills with everyone known from the start have them all come at once, and keep their own height", async () => {
+  const page = await mod({ ...shared(CLEAR, work([agent("Nav", "working")])), width: 1500 });
+  const advance = workTimers(page);
+  landAnew(page);
+  assert.equal(page.at("bare-land"), null);
+  assert.deepEqual([fadeOf(page, "land-steps"), fadeOf(page, "land-crew")], [0, 0]);
+  assert.equal(style(page.at("land-first"), "h"), undefined);
+  advance();
+  assert.deepEqual([fadeOf(page, "land-steps"), fadeOf(page, "land-crew")], [1, 1]);
+});
+
+test("after a restart the hills are laid out as they were, so nothing moves as everyone comes", async () => {
+  const crew = Array.from({ length: 14 }, (_, i) =>
+    agent(`Session number ${i}`, "working", { steps: stepsOf({ now: ["plan", "build", "review"][i % 3], done: [] }) }),
+  );
+  const laid = (page, id) => [
+    style(page.at(id), "h"),
+    ...["plan", "build", "review", "uat", "shipped"].map((step) => {
+      const el = page.at(`crew-step-${step}`);
+      return [style(el, "left"), style(el, "top")];
+    }),
+  ];
+  const page = await mod({ ...shared(CLEAR, work(crew)), width: 1500, height: 2100 });
+  page.draw();
+  page.it.skeleton.tick();
+  const was = laid(page, "agents-land"),
+    kept = localStorage.getItem("home.shapes");
+  assert.doesNotMatch(kept, /Session number/, "how the land lies, and not who was there");
+  const next = await mod({
+    shared: {},
+    justBegan: true,
+    width: 1500,
+    height: 2100,
+    localStorage: { "home.shapes": kept },
+  });
+  assert.deepEqual(laid(next, "bare-land"), was);
+  assert.doesNotMatch(text(next.at("land-bare")), /Session number/);
+});
+
+test("Today has its hours from the first draw, and nothing it would have to make up", async () => {
+  const page = await mod({ shared: {}, justBegan: true, width: 1500 });
+  page.it.log.ready = false;
+  const el = page.at("today-clock");
+  assert.match(text(el), /Now/);
+  assert.match(text(el), /6am|12pm|6pm/);
+  assert.doesNotMatch(text(el), /live|decided|usual/);
 });
 
 test("Agents reserves the first session rows before the sidebar knows who is working", async () => {
@@ -2110,6 +2165,20 @@ test("those that work with no terminal are counted too, and none is said to run 
   assert.equal(says([agent("a", "working")]), "1 agent working, 1 in the background");
 });
 
+test("what's in the cloud is known before your requests are, so it stands first and they don't push it along", async () => {
+  const cloud = {
+      id: "cloud-refund",
+      cloud: true,
+      name: "refund",
+      url: "https://example.com/refund",
+      stands: "blocked",
+    },
+    page = await mod({
+      ...shared(asks([question("1")], { requests: [{ project: null }] }), { ...work(), cloud: [cloud] }),
+      asked: [want(2, "needs-you", HOUR)],
+    });
+  assert.match(text(page.at("needs-under")), /in the cloud.*in your requests/);
+});
 test("under fewer cards than the headline counts, a line says how many are in your requests and goes to the first of them", async () => {
   const asked = [want(1, "needs-you", HOUR), want(2, "needs-you", HOUR), want(3, "working", HOUR)],
     look = (items, more) => mod({ ...shared(asks(items, { carded: [1], ...more }), work()), asked }),
@@ -3392,6 +3461,21 @@ test("no ideas leaves no section; ten show only the newest three until a week go
   assert.deepEqual(text(page.at("section-ideas")).match(/Offer \d/g), ["Offer 9", "Offer 8", "Offer 7"]);
   later(7 * 24 * HOUR, () => assert.equal(page.at("section-ideas"), null));
 });
+test("an idea leads its row in the page's own ink, with why it's worth it quieter after it", async () => {
+  const page = await withIdeas(1),
+    [title, why] = ["idea-0-title", "idea-0-why"].map((id) => page.at(id));
+  assert.deepEqual([text(title), text(why)], ["Offer 0", "One trip"]);
+  assert.notEqual(style(title, "text_color"), style(why, "text_color"));
+  assert.match(text(page.at("ideas-heading")), /^Ideas$/, "headed as every other section is");
+  const offer = page.at("idea-0");
+  assert.ok(
+    offer.calls.some(([name]) => name === "flex_wrap"),
+    "a reason with no room beside the idea goes under it",
+  );
+  const [start, skip] = ["start", "skip"].map((as) => style(page.at(`idea-0-${as}`), "text_color"));
+  assert.equal(skip, style(why, "text_color"), "Skip is as quiet as the reason");
+  assert.notEqual(start, skip, "and Start is what's offered");
+});
 test("an idea never counts in Home's headline", async () => {
   const page = await withIdeas(1);
   assert.ok(page.at("idea-0-start"));
@@ -3415,6 +3499,7 @@ test("Skip has Undo and Start waits for it before sending anything", async () =>
   page.click("idea-3-skip");
   page.at("idea-3-undo").handlers.on_click({ click_count: 2 }, page.cx);
   assert.ok(page.at("idea-3-undo"), "a double click on Skip leaves Undo available");
+  assert.equal(style(page.at("idea-3-pressed"), "h"), 28, "what it says stands level with the idea and Undo");
   page.click("idea-3-undo");
   page.at("idea-3-start").handlers.on_click({ click_count: 2 }, page.cx);
   assert.deepEqual(pressed(), [], "a double click on Undo doesn't start the idea");
@@ -3435,7 +3520,7 @@ test("a failed Skip brings the same offer back with both controls", async () => 
   assert.ok(page.at("idea-0-undo"));
   await undoOver(page, finish);
   await looked(page, () => !pressed().length);
-  assert.equal(text(page.at("section-ideas")), "IdeasOffer 0 · One tripStartSkip");
+  assert.equal(text(page.at("section-ideas")), "IdeasOffer 0One tripStartSkip");
 });
 
 test("an opened request names Ideas and shows the original reason once", async () => {

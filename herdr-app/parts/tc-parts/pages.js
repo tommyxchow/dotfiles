@@ -18,6 +18,7 @@ import {
   manyAsked,
   NOTHING,
   busy,
+  calmDay,
   checkedOut,
   dayPage,
   gitOf,
@@ -280,6 +281,14 @@ const HOMES = {
           ...{ ...NONE, log: newAsks() },
           localStorage: { "home.looked": JSON.stringify({ since: Date.now() - 8 * 86_400_000, at: Date.now() }) },
         }),
+      }),
+    ]),
+    part("Home, with nothing waiting", [
+      docs("You can go, three ideas, and what starts next", [900, 900], {
+        page: "home",
+        side: true,
+        world: calmDay,
+        then: ({ home: { list } }) => list.hand.open("next", { all: true }),
       }),
     ]),
     part("Home, narrow and empty", [

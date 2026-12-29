@@ -160,6 +160,13 @@ export function stackIn(n, { x, w, line, up, step, size }) {
   }
   return Array.from({ length: n }, (_, i) => ({ x, y: up ? line - (i + 1) * step : line + 2 + i * step, w, h: size }));
 }
+// The bricks of one hour as one shape, for what's only usual: an outline around each makes sixty small boxes for hours that haven't happened.
+export function barOf(bricks) {
+  if (!bricks.length) return [];
+  const y = Math.min(...bricks.map((one) => one.y)),
+    [{ x, w }] = bricks;
+  return [{ x, y, w, h: Math.max(...bricks.map((one) => one.y + one.h)) - y }];
+}
 // Which hour a pointer at `at` px is on, the nearest one where it's between two.
 export const hourAt = ({ x, w }, at) => {
   const next = x.findIndex((from) => at < from);

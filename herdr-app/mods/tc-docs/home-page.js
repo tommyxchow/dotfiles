@@ -22,7 +22,7 @@ import { HeldList, Resting } from "./shared/held-list.js";
 import { agents, busy, cards, crewOf } from "./home-cards.js";
 import { cloudAgents, homeOf } from "./home-cloud.js";
 import { background, cloudRows, ended, finished, hqRow, liveNames } from "./agents-extra.js";
-import { firstLand, hasWords, stepOf } from "./home-hq.js";
+import { bareLand, hasWords, stepOf } from "./home-hq.js";
 import { landedOf } from "./asked-landed.js";
 import { ideas } from "./home-ideas.js";
 import { dayLine, today } from "./home-numbers.js";
@@ -47,7 +47,7 @@ import {
 } from "./home-parts.js";
 import { daysOf, repos } from "./home-repos.js";
 import { reviews } from "./home-reviews.js";
-import { HomeSkeleton, isLate } from "./home-skeleton.js";
+import { FirstLand, HomeSkeleton, isLate } from "./home-skeleton.js";
 import { loose, steps } from "./home-steps.js";
 import { table } from "./home-table.js";
 import { activity, commits, hasCommits } from "./home-side.js";
@@ -72,7 +72,6 @@ import { textPx } from "./shared/lines.js";
 import { isPutAway } from "./shared/request-do.js";
 import { LINE_HIGH, LINE_TALL, ROW, TEXT, textStyle } from "./shared/look.js";
 import { Waits, rowBars } from "./shared/waits.js";
-import { bar, block, fainter } from "./shared/skeleton.js";
 import { NEXT, isStill } from "./shared/motion.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { isHq } from "./shared/hq.js";
@@ -180,7 +179,7 @@ function newsOf(part, view, minute) {
   if (part !== agents && !PRESSES.has(part)) return null;
   const own =
     part === agents
-      ? [view.hq?.address, view.isHeld, view.byProject, view.byProject && projectsKey()]
+      ? [view.hq?.address, view.isHeld, view.byProject, view.byProject && projectsKey(), JSON.stringify(view.firstLand)]
       : pressedOn(view);
   if (!own) return null;
   const said = [WORK, NEEDS].map((key) => homeData(key)?.at);
@@ -422,7 +421,8 @@ export class HomePage {
     this.made = this.awake = this.ticked = Date.now();
     this.parade = new Parade();
     this.skeleton = new HomeSkeleton();
-    this.workWait = new Waits();
+    this.workWait = new Waits(); // For the page called Agents. Home has its land instead.
+    this.firstLand = new FirstLand();
   }
 
   // Enter in the box: the open card's answer goes as its Send has it, and with nothing picked or written there's none.
@@ -926,38 +926,13 @@ export class HomePage {
   }
   // `id` is its view's name. One out of the activity log has a skeleton over it until that's read.
   part(t, view, part, cx, id = part.name) {
-    if (part === agents && this.workWait.wait) {
-      const tall = firstLand(view.at.short),
-        { wait, waiting } = this.workWait;
-      const land = waiting ? null : this.drawn(t, view, part, cx, id);
-      return div()
-        .id("land-loading")
-        .relative()
-        .w_full()
-        .flex_none()
-        .when(!wait.over, (el) => el.h(ROW + 8 + tall).child(heading(t, "land", "Agents").absolute().top(0).left(0)))
-        .when(Boolean(land), (el) => el.child(wait.real(div().id("land-words")).child(land)))
-        .children(
-          wait.layer("land-loading-bars", () =>
-            section(
-              "land-bars",
-              div().h(ROW),
-              h_flex()
-                .h(tall)
-                .items_center()
-                .justify_around()
-                .children(
-                  [70, 84, 60, 76].slice(0, Math.max(1, Math.floor(view.at.main / 100))).map((width, i) =>
-                    fainter(v_flex(), i)
-                      .items_center()
-                      .gap(8)
-                      .child(block(t, 36, 36, 18))
-                      .child(bar(t, width, TEXT, LINE_HIGH)),
-                  ),
-                ),
-            ),
-          ),
-        );
+    if (part === agents && !this.firstLand.done) {
+      const all = view.workKnown ? this.drawn(t, view, part, cx, id) : null;
+      this.had.set(id, { any: Boolean(all), knew: Boolean(all) });
+      return this.firstLand.draw(() => {
+        const { tall, el } = bareLand(t, view, view.at.main, this.skeleton.kept.land);
+        return { tall: ROW + 8 + tall, el: section("land", heading(t, "land", "Agents"), el) };
+      }, all);
     }
     if (part === today && !view.at.two && !view.log.ready) return null;
     if (part === dayLine && view.at.two) return null; // Or a draw that ran out of time leaves a box for it.
@@ -1444,6 +1419,7 @@ export class HomePage {
       needs = this.fresh(NEEDS, now),
       jobs = kept?.alone ?? needs?.alone ?? [],
       cloud = (kept ?? work)?.cloud ?? [];
+    if (id === HOME) this.firstLand.look(Boolean(work), cx);
     lap("who works and what needs you");
     const uncard = withoutCards(log.asks, withCloud(needs, work), this.list.jumped),
       today = dayStart(now),
@@ -1553,6 +1529,9 @@ export class HomePage {
       dayLine,
       looked: this.looked,
       lists: (...its) => this.skeleton.lists(...its),
+      keepsLand: (land) => this.skeleton.keepLand(land),
+      workKnown: Boolean(work),
+      firstLand: this.firstLand.done ? null : { steps: this.firstLand.steps, crew: this.firstLand.crew },
       dates: this.dates,
       held: heldRequests,
       undoOwner: idOf(heldRequests), // The hover can outlive the view. Keep only its number, not its rows.
@@ -1622,7 +1601,7 @@ export class HomePage {
       },
     };
     lap("what its sections go by");
-    if (!work || this.workWait.wait) this.workWait.look(!work, cx);
+    if (id !== HOME && (!work || this.workWait.wait)) this.workWait.look(!work, cx);
     const said = headlineOf(view.needs);
     // Folding cards and picks only makes sense where they were seen.
     // Another lane or project has only its own at once: the pointer would hold the last one's rows there.

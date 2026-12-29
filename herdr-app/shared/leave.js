@@ -6,7 +6,7 @@
 // about, like a session that blocked, ended its turn or was started since, takes the words away at once. Without HQ nobody
 // picks up what a session ends with, so nothing is said and the usual counts stay.
 
-import { LINE_TALL, TEXT, lookOf, raised, textStyle, typeSize } from "./look.js";
+import { LINE_HIGH, LINE_TALL, TEXT, lookOf, raised, textStyle, typeSize } from "./look.js";
 import { div } from "gpui-kit";
 import { Popover, v_flex } from "gpui-base";
 import { window } from "herdr";
@@ -433,13 +433,14 @@ export function leaveCard(t, id, away, request, send) {
       : request?.busy
         ? "Sending to HQ…"
         : away
-          ? "Tell HQ you're back."
+          ? "HQ keeps working, and questions wait for you here."
           : "HQ keeps working until you come back. Questions wait for you here.");
   return v_flex()
     .id(`${id}-card`)
     .w(254)
     .mt(drop)
     .p(12)
+    .pt(5) // A line has 7px over its letters, so they start as far down as the button is from the foot.
     .gap(8)
     .rounded(box)
     .border_1()
@@ -452,6 +453,8 @@ export function leaveCard(t, id, away, request, send) {
     .child(div().map(textStyle.label).child("Autopilot"))
     .child(
       div()
+        .id(`${id}-says`)
+        .min_h(2 * LINE_HIGH) // The button stays under the pointer, however little it says.
         .text_color(request?.error ? t.wrong : t.muted)
         .child(pretty(detail)),
     )

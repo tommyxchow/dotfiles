@@ -119,6 +119,8 @@ export async function homePage({
       cx.timer = timer;
       return el;
     };
+  // Its land has come up long ago, too, unless Herdr has only begun.
+  if (docs.home) docs.home.firstLand.done = !justBegan;
   await settle();
   // It has read the log, which there's nothing in. That's from the disk, so on a busy computer it could come later and empty a page
   // that a test had just filled.
