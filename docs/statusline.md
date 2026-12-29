@@ -1,8 +1,8 @@
 # Statusline
 
 `.claude/statusline-command.sh` is my Claude Code statusline: location as
-`repo:worktree branch`, model with its effort, context in
-tokens over the auto-compact limit, the 5h and 7d rate-limit windows, and
+`repo:worktree branch`, model with its effort, how full
+the context is with its tokens, the 5h and 7d rate-limit windows, and
 session cost when it is real money. The
 installer links it and `settings.json` already runs it (see `README.md`), so a
 new machine needs nothing else. This file is the design notes behind the
@@ -11,9 +11,9 @@ script.
 ## Output format
 
 ```
-healthy   frosty main | Opus 5.6 medium | 30% 120K/400K | 5h 24% 3h 10m · 7d 42%
-worktree  frosty:my-feature feat/add-auth | Opus 5.6 medium | 30% 120K/400K | 5h 24% 3h 10m · 7d 42%
-stressed  frosty main | Opus 5.6 medium fast | 93% 372K/400K cold | 5h out 1h 48m · 7d 88% 4d 6h | $1.42
+healthy   frosty main | Opus 5.6 medium | 30% 120K | 5h 24% 3h 10m · 7d 42%
+worktree  frosty:my-feature feat/add-auth | Opus 5.6 medium | 30% 120K | 5h 24% 3h 10m · 7d 42%
+stressed  frosty main | Opus 5.6 medium fast | 93% 372K cold | 5h out 1h 48m · 7d 88% 4d 6h | $1.42
 ```
 
 **Every number is "used", so bigger is always worse.** An earlier version
@@ -53,46 +53,23 @@ something wants attention, so it's findable without reading the line.
 - **`Opus 5.6 medium`**: model name, then effort in gray, from the live `/effort`
   (`low` / `medium` / `high` / `xhigh` / `max`; Ultracode reports as `xhigh`).
   The full window is left out, and the display name's `(… context)` suffix
-  with it: auto-compact comes long before it, so the size that matters is the
-  limit after the bar (12/24). Effort is session config, so it sits apart from
+  with it: auto-compact comes long before it, so the size that matters is
+  the limit the percentage is of (12/24). Effort is session config, so it sits apart from
   the numbers that move. A `fast` follows it in fast mode, which bills at a
   higher rate.
-- **`30% 120K/400K`**: context used, first as a percentage for the quick read,
-  in the same shape as the rate-limit windows, then in gray as tokens from
-  `total_input_tokens` over the auto-compact limit, the point where the
-  conversation actually gets summarized. It needs no label, since the token
-  count is what tells it apart from the labeled `5h` and `7d` windows. Both
-  come from the same token count, and only the percentage takes a color: orange
-  at 80% of a limit below the window, or 50% of an uncapped window of 1M or
-  more, the soft ceiling hq and the Herdr sidebar also use, and red under 50K
-  tokens of room, which is 75% on a 200K window and 88% on a 400K limit (see
-  Color thresholds).
-- **Where the limit comes from.** Claude Code reports only the model's window
-  and passes nothing about the limit, so the script works it out in Claude
-  Code's own order: the `CLAUDE_CODE_AUTO_COMPACT_WINDOW` variable (tokens, or
-  `500k` or `0.5M`); then a saved `autoCompactWindow` in user, project, then
-  local settings, where a later file wins and a model's `modelSettings` entry
-  beats the top-level key; then the `auto` value. A set value below 100K counts
-  as 100K, as it does in Claude Code. Since 2.1.334, `auto` is about 400K on
-  current 1M models. Claude Code gets it from a server flag
-  (`tengu_glimmering_blanket`) and caches it per model under
-  `cachedGrowthBookFeatures` in `~/.claude.json`, so a change Anthropic makes
-  shows up with no edit here; like Claude Code, the script ignores a flag
-  value outside 300K to 1M. Without the flag, as on Vertex or with telemetry
-  off, Claude Code falls back to a built-in 400K for its own models (checked in
-  the 2.1.334 binary) unless the model is listed in
-  `lowerAutoWindowKeptProfiles`, from picking "Keep 1M", and so does the
-  script. The flag is undocumented and may move; then the limit reads 400K on
-  Claude models until this is updated. A first-party account outside the
-  rollout also reads 400K, though it really compacts at the full window.
-  Claude Code keeps a session at the full window when it was already past
-  `auto` as the value arrived, like a long conversation resumed after the
-  update, so context 50K or more past an `auto` value reads against the full
-  window; the margin keeps one large final turn, which can carry a session a
-  little past its limit just before compaction, reading red. The
-  one source a script can't see is a per-launch `--autocompact` flag, so a
-  session started with one still reads against `auto`; hq starts its workers
-  without it.
+- **`30% 120K`**: context used, first as a percentage for the quick read, in the
+  same shape as the rate-limit windows, then in gray as tokens from
+  `total_input_tokens`. It needs no label, since the token count is what tells
+  it apart from the labeled `5h` and `7d` windows. Only the percentage takes a
+  color (see Color thresholds).
+- **The percentage is Claude Code's own `used_percentage`**, which since 2.1.336
+  is of the point where the conversation gets summarized, or of the whole window
+  with auto-compact off
+  ([statusline](https://code.claude.com/docs/en/statusline)). The line showed
+  the limit too, like `120K/400K`, until 12/29. Claude Code doesn't send it, so
+  the script worked it out from settings and an undocumented flag, and I dropped
+  it for the number from the program that knows. On an older Claude Code the
+  percentage is of the whole window, so it reads low.
 - **`cold`**: the prompt cache has expired (`prompt_cache.warm` is false), so
   the next message re-caches the whole conversation. It shows only from 50K
   tokens, where that re-cache costs enough to matter, and it's the moment a
@@ -130,7 +107,7 @@ something wants attention, so it's findable without reading the line.
 
 In the Herdr desktop app the script also writes five labels on its terminal
 with `hc label`: `model`, the live model's name, so it follows `/model`;
-`effort`; and the context as `30% 120K/400K`, the same text as the statusline,
+`effort`; and the context as `30% 120K`, the same text as the statusline,
 under `ctx` or `ctxhigh`, clearing the one that doesn't apply. The fourth,
 `usage`, carries the rate-limit segment without its colors, like
 `5h 82% 1h 48m · 7d 40%`, so hq can hold new work back on a nearly
@@ -145,11 +122,12 @@ agents list shows the context next to each agent, and the model and effort on
 a row with nothing else to say. Labels have no TTL and end
 with the terminal. For OpenCode 2, which has no statusline hook, the
 `opencode/tc-context` plugin writes the same labels after each turn, except
-`usage` and `limits`, since OpenCode has no rate-limit data to publish.
+`usage` and `limits`, since OpenCode has no rate-limit data to publish. Its context keeps the
+model's window, like `30% 120K/400K`.
 
-Context goes out under one of two names. It is `ctxhigh` once a session passes
+Context goes out under one of two names. It is `ctxhigh` once a session reaches
 80% of an auto-compact limit below its window, which with `auto` at 400K is
-most sessions, or a soft ceiling of 50% on an uncapped window of 1M tokens or
+most sessions, about 320K tokens, or a soft ceiling of 50% on an uncapped window of 1M tokens or
 more, and `ctx` otherwise; the agents list colors `ctxhigh`. Anthropic documents that quality drops as
 context fills but publishes no threshold, so 50% is a judgment call: 500K
 tokens is already two and a half full 200K windows of history, every turn re-
@@ -160,7 +138,8 @@ compact on their own on `auto`, near 400K, or 250K for those on trial
 capped session reports `ctxhigh` from 80% of its cap, which leaves time to
 compact on purpose first. A smaller window has no soft ceiling and never
 reports `ctxhigh`, because auto-compact handles it well enough. The flag marks where a `/compact` at the next break
-starts paying off, not where the window runs out.
+starts paying off, not where the window runs out. The script tells a limit below
+the window by the percentage being above the tokens' share of the window.
 
 The label write runs in the background, so the statusline never waits on
 `hc`. It runs only when a label changed since this session last wrote them, or
@@ -168,8 +147,7 @@ two minutes have passed, since another program in the terminal can clear them.
 
 ## Few programs, on purpose
 
-One `jq` reads the input, the three settings files and `~/.claude.json`, and
-the script starts nothing else but `git`, `hc`, and once a `mkdir` for the
+One `jq` reads the input, and the script starts nothing else but `git`, `hc`, and once a `mkdir` for the
 folder that remembers the last labels. Claude Code cancels a line it
 is still drawing when a newer update arrives, and a cancel that lands while Git
 Bash is starting a program leaves that program frozen for good. A line that
@@ -210,10 +188,10 @@ idle, showing whatever was true at the last message. 60s keeps them honest.
 ## Color thresholds
 
 Context gives each color one meaning. Orange is the soft ceiling, a
-percentage that only windows of 1M or more and capped sessions have, because it tracks how full the conversation is and matches the
+percentage that only windows of 1M or more and sessions with a limit below their window have, because it tracks how full the conversation is and matches the
 `ctxhigh` label above. Red is auto-compact's deadline, which Claude Code derives
-from the window minus reserved output rather than a fixed percentage, so red
-trips on the tokens left: 50K of room is the same amount of work on any
+from the window minus reserved output rather than a fixed percentage, so from 75%
+red trips on the tokens left, worked out from the percentage and the tokens used: 50K of room is the same amount of work on any
 window, while 75% used is 50K on a 200K window and 250K on a 1M one.
 
 |        | Context                                     | Rate-limit window   |

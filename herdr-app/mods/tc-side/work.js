@@ -507,7 +507,7 @@ export class Work {
   more(k, { row, did, steps } = this.of(k), now = Date.now()) {
     const label = k.labels ?? {},
       high = Boolean(label.ctxhigh),
-      [, percent] = /^(\d+)% \S+\/\S+$/.exec(label.ctxhigh || label.ctx || "") ?? [];
+      [, percent] = /^(\d+)% \S+$/.exec(label.ctxhigh || label.ctx || "") ?? [];
     return {
       finished: this.finishedBy(k),
       work: [branchLine(this.pipeline.folders?.[k.cwd]?.branch), ...plainLines(row, steps)].filter(Boolean),

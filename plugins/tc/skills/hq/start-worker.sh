@@ -363,7 +363,7 @@ if [ -n "$workflow" ]; then
 elif [ -z "$continue" ]; then
   chosen='"autoContinueAtUsageLimit":false'
 fi
-# The variable beats a window saved in any settings, and unlike --autocompact it's there for the status line to read.
+# The variable beats a window saved in any settings.
 [ -z "$shorten" ] || chosen="$chosen${chosen:+,}\"env\":{\"CLAUDE_CODE_AUTO_COMPACT_WINDOW\":\"$shortens\"}"
 settings="{\"remoteControlAtStartup\":false,\"permissions\":{\"denyInsteadOfPrompting\":true}${chosen:+,$chosen}}"
 # Git Bash otherwise rewrites what looks like a Unix path, in the brief too.

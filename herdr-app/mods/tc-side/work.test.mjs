@@ -1041,7 +1041,7 @@ test("resting on an agent shows its task, steps, last words, what it did today a
       worker("nav", {
         status: "working",
         report: { msg: "Writing the nav's test" },
-        labels: { ctx: "39% 156K/400K", model: "Opus 5.5", effort: "high" },
+        labels: { ctx: "39% 156K", model: "Opus 5.5", effort: "high" },
       }),
     ],
     log,

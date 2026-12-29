@@ -81,14 +81,31 @@ check "a half-spent 5 hours says when it resets" "$(label "$(limits 50 176600204
 check "a nearly spent week does too" "$(label "$(limits 0 1766011400 75)" usage)" "5h 0% 3h 10m · 7d 75% 4d 8h"
 check "a reset already past is left out" "$(label "$(limits 50 1765999999 40)" usage)" "5h 50% · 7d 40%"
 
-# The limit is rounded the way the tokens are, not down.
-window=',"context_window":{"context_window_size":1000000,"total_input_tokens":399600}'
-check "a limit reads as its tokens do" "$(CLAUDE_CODE_AUTO_COMPACT_WINDOW=399600 label "$window" ctxhigh)" "100% 400K/400K"
-check "one just under the window" "$(CLAUDE_CODE_AUTO_COMPACT_WINDOW=999600 label "$window" ctx)" "39% 400K/1M"
-line() { printf '%s' "$1" | env -u HC_TERMINAL_ID CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000 HOME="$S" bash "$here/statusline-command.sh" | sed $'s/\\x1b\\[[0-9;]*m//g'; }
+# Context is Claude Code's own percentage, with the tokens after it.
+line() { printf '%s' "$1" | env -u HC_TERMINAL_ID HOME="$S" bash "$here/statusline-command.sh" | sed $'s/\\x1b\\[[0-9;]*m//g'; }
 of() { line '{"model":{"id":"claude-opus-5-6[1m]","display_name":"Opus 5.6 (1M context)"},"effort":{"level":"xhigh"},"context_window":{"context_window_size":1000000'"$1"'}}'; }
-check "the model goes without its window's size" "$(of ',"total_input_tokens":188000')" "Opus 5.6 xhigh | 47% 188K/400K"
-check "before the first answer too" "$(of '')" "Opus 5.6 xhigh"
+check "context is the percentage and the tokens" "$(of ',"total_input_tokens":188000,"used_percentage":47')" "Opus 5.6 xhigh | 47% 188K"
+check "none before the first answer" "$(of ',"total_input_tokens":0,"used_percentage":null')" "Opus 5.6 xhigh"
+
+# HQ goes by when it turns into ctxhigh, and the color goes red under 50K tokens left.
+while read -r window tokens percent name tint what; do
+  used=",\"context_window\":{\"context_window_size\":$window,\"total_input_tokens\":$tokens,\"used_percentage\":$percent}"
+  check "$what: the label" "$(label "$used" "$name")" "$percent% $((tokens / 1000))K"
+  drawn=$(printf '{"model":{"display_name":"Opus"}%s}' "$used" | HC_TERMINAL_ID='' HOME="$S" bash "$here/statusline-command.sh")
+  case "$drawn" in *$'\033[38;5;208m'"$percent%"*) got=orange ;; *$'\033[38;2;187;106;122m'"$percent%"*) got=red ;; *) got=plain ;; esac
+  check "$what: the color" "$got" "$tint"
+done <<'ROWS'
+1000000 316000 79 ctx plain under 80% of a 400K limit
+1000000 320000 80 ctxhigh orange at 80% of it
+1000000 348000 87 ctxhigh orange with 52K left of it
+1000000 352000 88 ctxhigh red with 48K left of it
+1000000 200000 80 ctxhigh red at 80% of a 250K limit
+1000000 490000 49 ctx plain under half of a whole 1M window
+1000000 500000 50 ctxhigh orange at half of it
+200000 148000 74 ctx plain under 75% of a whole 200K window
+200000 164000 82 ctx red past 80% of it
+200000 250000 100 ctx red a window smaller than what's in it
+ROWS
 
 # Outside Herdr the line starts with where it is, and a long branch keeps its end.
 mkdir "$S/repo"

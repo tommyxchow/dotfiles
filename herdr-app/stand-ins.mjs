@@ -18,7 +18,7 @@ import { ACTIVITY_DIR, dayFile, dayOf } from "./shared/activity.js";
 const here = fileURLToPath(import.meta.url),
   resetsIn = (hours) => Math.round(Date.now() / 1000 + hours * 3600),
   LIMITS = { limits: `7d:41:${resetsIn(70)}` },
-  OPUS = { model: "Opus 5.6", effort: "high", ctx: "31% 124K/400K", ...LIMITS };
+  OPUS = { model: "Opus 5.6", effort: "high", ctx: "31% 124K", ...LIMITS };
 
 // `says` is every state it reports, in order: its turn ends where "working" does. `under` is who started it: that one has no tab, as
 // HQ's workers don't. `title` is for one nobody named, `runs` what it left running, `ships` what it put in the activity log, and
@@ -31,7 +31,7 @@ export const KINDS = [
     line: "Two sessions building, one waiting on you",
     where: "",
     runs: "Wait for news from any HQ worker",
-    labels: { "tc.agent": "hq", ...OPUS, ctx: "58% 232K/400K" },
+    labels: { "tc.agent": "hq", ...OPUS, ctx: "58% 232K" },
   },
   // A planned task, with a tab and a worktree of its own and a commit to push.
   {
@@ -74,7 +74,7 @@ export const KINDS = [
     says: ["working", "done"],
     line: "An annotated tag keeps who made it and when; a light one is only a name",
     where: "shop",
-    labels: { ...OPUS, effort: "medium", ctx: "6% 24K/400K" },
+    labels: { ...OPUS, effort: "medium", ctx: "6% 24K" },
   },
   // A small fix with no plan, no name and no step, committed and not pushed.
   {
@@ -82,7 +82,7 @@ export const KINDS = [
     says: ["working", "done"],
     line: "The footer shows this year",
     where: "footer-year",
-    labels: { ...OPUS, effort: "medium", ctx: "9% 36K/400K" },
+    labels: { ...OPUS, effort: "medium", ctx: "9% 36K" },
   },
   // Yours, and its turn ended on a question in the chat.
   {
@@ -140,7 +140,7 @@ const PARTS = [
     where: "billing",
     labels: {
       "tc.step": "plan,build,review",
-      ctx: "62% 124K/200K",
+      ctx: "62% 124K",
       model: "Opus 5.6",
       effort: "high",
       limits: `5h:82:${resetsIn(2)} 7d:40:${resetsIn(70)}`,
@@ -151,7 +151,7 @@ const PARTS = [
     says: ["working", "done"],
     line: "Waiting for a word on the button",
     where: "shop",
-    labels: { "tc.step": "plan", ctxhigh: "91% 182K/200K", model: "Sonnet 5.6" },
+    labels: { "tc.step": "plan", ctxhigh: "91% 182K", model: "Sonnet 5.6" },
   },
 ];
 // And a crowd. Herdr takes a name of 32 letters at most.

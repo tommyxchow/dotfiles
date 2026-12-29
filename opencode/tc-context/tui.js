@@ -1,6 +1,7 @@
 // In the Herdr desktop app, publish this OpenCode session's model, effort, and
 // context use as labels on its terminal, the same `model`, `effort`, `ctx`, and
-// `ctxhigh` values .claude/statusline-command.sh writes for Claude Code. The
+// `ctxhigh` .claude/statusline-command.sh writes for Claude Code, with the model's
+// window after the tokens, which Claude Code's go without. The
 // tc-side sidebar mod's agents list draws a row's model and effort and its context bar from
 // them, and an OpenCode hq reads its own `ctx` with `hc get`. It also saves each
 // finished turn's reply for hq, as save-close.sh does for a Claude worker. In or
