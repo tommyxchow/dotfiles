@@ -11,8 +11,8 @@ export function pullOf(link) {
     at = host.toLowerCase();
   return { host: at, repo, number: Number(number), url: `${scheme.toLowerCase()}://${at}/${repo}/pull/${number}` };
 }
-// The second link in Docs and plugins/doc-links. A terminal doesn't know which repos are here.
-export const CHANGES_LINK = "#herdr=changes";
+// The second link in a chat (plugins/doc-links). A terminal doesn't know which repos are here.
+const CHANGES_LINK = "#herdr=changes";
 export const changesPull = (link) =>
   link?.endsWith(CHANGES_LINK) ? pullOf(link.slice(0, -CHANGES_LINK.length)) : null;
 // One address for every way of writing the same pull request, since GitHub takes a repo's name in any capitals.

@@ -161,7 +161,7 @@ async function rested({ sizes = () => true, words = "See [the plan](a.md) now.",
       }
     };
   draw();
-  return { rest, asked, own: () => t.motion.links.views.get("p") };
+  return { rest, asked, own: () => t.motion.links.views.get("p"), el: draw, cx };
 }
 
 test("the words laid out unseen are nowhere near the pointer, since a press on them would go to the system", async () => {
@@ -217,6 +217,30 @@ test("a paragraph whose sizes never came is tried again when the pointer moves o
   come = true;
   await rest();
   assert.equal(own().spots?.length, 1);
+});
+
+test("a press puts away a tooltip that's still on its way", async () => {
+  let spot = null; // On the link, once it has a place.
+  globalThis.window = {
+    mouse_position: () => {
+      const { x, y, width, height } = spot?.()?.spots?.[0] ?? { x: 0, y: 0, width: 90, height: 20 };
+      return { x: x + width / 2, y: y + height / 2 };
+    },
+  };
+  try {
+    for (const presses of [false, true]) {
+      const { rest, own, el, cx } = await rested(),
+        came = [];
+      spot = own;
+      const done = rest();
+      own().motion = { letGo() {}, tips: { move: (id) => came.push(id) } };
+      if (presses) el().handlers.on_mouse_down({}, cx);
+      await done;
+      assert.equal(came.length > 0, !presses);
+    }
+  } finally {
+    delete globalThis.window;
+  }
 });
 
 test("a page that closes while its links are being found ends that without an error", async (t) => {

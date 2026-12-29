@@ -457,6 +457,22 @@ test("what comes on a sidebar row under the pointer is in its menu too, for a to
   assert.ok(host.ran.some(([name]) => name === "tc-docs.wave-off=/docs/nav/plan.md"));
 });
 
+test("a pull request's link opens on GitHub or in Changes, by keys too, and Escape does neither", async () => {
+  const url = "https://github.com/me/shop/pull/1",
+    pressed = async (link, ...keys) => {
+      const menu = await open({ tab: "pull-link", target: { url: link } });
+      assert.deepEqual(menu.names(), ["Open on GitHub", "Open in Changes"]);
+      menu.keys(...keys);
+      return menu.ran().filter(([name]) => name !== "closeOverlay");
+    };
+  assert.deepEqual(await pressed(url, "down", "enter"), [["browser", url]]);
+  assert.deepEqual(
+    (await pressed(`${url}?a from t2`, "down", "down", "enter")).map(([name]) => name),
+    [`tc-docs.pull=${url}`],
+  );
+  assert.deepEqual(await pressed(url, "down", "escape"), []);
+});
+
 test("Open on GitHub goes to the browser, also where a press on the row opens the pull request here", async () => {
   const repo = "github.com/me/shop",
     url = `https://${repo}/pull/1`,

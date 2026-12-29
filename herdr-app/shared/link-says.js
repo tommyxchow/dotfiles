@@ -12,7 +12,6 @@ import { inTheme } from "./link-spots.js";
 import { LINKS, linkKey } from "./links.js";
 import { ICON, TEXT } from "./look.js";
 import { isWeb } from "./outward.js";
-import { changesPull } from "./pull-address.js";
 import { goesTo, isOtherAddress, mayBeFolder, partsOf } from "./open-file.js";
 import { plain, resolvePath, sectionOf } from "./markdown.js";
 import { told, toldKept } from "./tell.js";
@@ -186,8 +185,6 @@ function onThisPage(link, { title = null, blocks = null, tldr = null }) {
 export function linkSays(link, from = null, { page = {}, inFiles = false, away = false, dead = null } = {}) {
   if (!link) return null;
   if (link.startsWith("#")) return onThisPage(link, page);
-  const changes = changesPull(link);
-  if (changes) return { title: `Pull request #${changes.number}`, icon: PULL, under: "Open in Changes" };
   const key = linkKey(link),
     fact = key && told(LINKS)?.get(key);
   if (fact) {

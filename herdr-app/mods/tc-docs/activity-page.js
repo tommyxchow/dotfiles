@@ -7,6 +7,7 @@ import { div, svg } from "gpui-kit";
 import { InputState, h_flex, v_flex } from "gpui-base";
 import { loggedBy } from "./logged-in.js";
 import { checking, home, readTextFile, settings, window } from "herdr";
+import { pressPull } from "./shared/open-pull.js";
 import { KEEP_DAYS, KINDS, dayOf, kindOf } from "./shared/activity.js";
 import { doneColor } from "./shared/work-states.js";
 import { textPx, wordLines } from "./shared/lines.js";
@@ -2192,7 +2193,7 @@ export class ActivityPage {
           owner: this,
           key: doc.key,
           originals: doc.blocks,
-          onLink: (url, cx) => this.follow(url, docs, cx),
+          onLink: (url, cx) => pressPull(url) || this.follow(url, docs, cx),
           code: {
             hold: () => {
               this.aim = this.anchor = null;

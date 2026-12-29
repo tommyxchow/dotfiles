@@ -87,6 +87,10 @@ class LinkSpots {
       this.find(this.of(id, words), on, says, cx);
     });
   }
+  // A press puts its tooltip away, also one that's still on its way.
+  pressed(id) {
+    if (this.on?.id === id) this.on.pressed = true;
+  }
   make(cx) {
     const had = this.views;
     this.views = new Map(
@@ -160,7 +164,8 @@ class LinkSpots {
     return asks.map(({ size }) => size);
   }
   // Herdr says the pointer is on something only as it moves, and it can have stopped on a link by the time that's known.
-  rests(own, { box }, cx) {
+  rests(own, { box, pressed }, cx) {
+    if (pressed) return;
     const at = globalThis.window?.mouse_position?.(),
       zoom = settings().zoom ?? 1;
     if (!at || own.gone || !own.spots) return;
@@ -246,5 +251,6 @@ export const linkTips = (t, id, words, says) => (el) => {
     .on_mouse_move(({ bounds }, cx) => {
       if (bounds) links.enter(id, words, says, bounds, cx);
     })
+    .on_mouse_down("left", () => links.pressed(id))
     .children(own ? [own] : []);
 };

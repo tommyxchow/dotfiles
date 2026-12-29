@@ -16,6 +16,7 @@ import { called } from "./shared/hq.js";
 import { PAGES, pageAt, pageOf } from "./shared/pages.js";
 import { openPage, outArrow } from "./shared/outward.js";
 import { PANELS, openPanelTab } from "./shared/panel-tab.js";
+import { pullOf } from "./shared/pull-address.js";
 import { TO_SESSION, menuSays, showSays } from "./shared/work-rows.js";
 import { programMark } from "./shared/program-mark.js";
 import { rename } from "./shared/rename.js";
@@ -143,6 +144,17 @@ export const pullRows = (t, { url, repo }) => [
   { id: "pull-open", label: "Open on GitHub", icon: outArrow(t, t.muted).size(ICON), go: (cx) => openPage(url, cx) },
   hides(repo),
   ...hiddenRows(),
+];
+// A link to one in a text (shared/open-pull.js, pressPull). The other panels can't hear this one, so it's told to open as a command,
+// by the address without what a stranger can write after it.
+export const pullLinkRows = (t, { url }) => [
+  { id: "pull-open", label: "Open on GitHub", icon: outArrow(t, t.muted).size(ICON), go: (cx) => openPage(url, cx) },
+  {
+    id: "pull-changes",
+    label: "Open in Changes",
+    icon: "git-branch",
+    go: () => run(`tc-docs.pull=${pullOf(url).url}`),
+  },
 ];
 export const hiddenRows = () =>
   hiddenRepos().map((name) => ({

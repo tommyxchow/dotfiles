@@ -34,7 +34,6 @@ import { curly, curlyHeading, exactly, heldWords, neat } from "./quotes.js";
 import { facesOf } from "./serifs.js";
 import { deadLines } from "./dead-links.js";
 import { linkTips } from "./link-spots.js";
-import { pullLinks } from "./open-pull.js";
 import { asSquares, codeMarks, codeStrikes, readIn, readThrough, softMarks, withoutStrikes } from "./soft-marks.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
 import {
@@ -1501,18 +1500,14 @@ export function drawPiece(
           .children(was?.(placed, STRIP) ?? []),
       );
   }
-  const source = drawnAs(block.text),
-    links = pullLinks(source),
-    said = links?.text ?? source;
+  const said = drawnAs(block.text);
   const wide = block.kind !== "text",
     { size, line } = wide ? { size: typeSize.lead, line: readingLine } : readingBody(),
-    ranges = [...marks, ...found],
-    both = links ? ranges.map(([a, b, ...rest]) => [links.to(a), links.to(b), ...rest]) : ranges;
+    both = [...marks, ...found];
   const soft = wide
     ? { behind: [], over: [], square: both.filter(([from, to]) => from < to), beside: null }
     : softMarks(t, id, said, both, { room: box.wide, size, line, font: reading }, was?.over);
-  const heard = hears && exactly(hears, block.text, source),
-    select = links && heard ? (found, cx) => heard(links.selection(found), cx) : heard,
+  const select = hears && exactly(hears, block.text, said),
     old = soft.square.filter(([, , , look]) => look?.isGone);
   const text =
     old.length && (block.kind === "table" || (old.length === 1 && (wide || soft.beside)))

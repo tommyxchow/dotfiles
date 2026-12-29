@@ -271,7 +271,7 @@ import { oneRead, read, setShared, terminals, TIMER, writes } from "./shared/one
 import { hasRoom, lend, steady } from "./shared/lists.js";
 import { isMissing, partsOf, openFile, isPassed, openLink, openPassed, openOutside } from "./shared/open-file.js";
 import { isWeb, openOut } from "./shared/outward.js";
-import { isInFront, isPullShown, openPull } from "./shared/open-pull.js";
+import { isInFront, isPullShown, openPull, pressPull } from "./shared/open-pull.js";
 import { isInBox } from "./shared/keep-typing.js";
 import { changesPull, pullOf } from "./shared/pull-address.js";
 import { saysIn } from "./shared/link-says.js";
@@ -5271,6 +5271,10 @@ export default class Docs extends View {
     if (!this.toSection(doc, link, cx)) this.said.say("Couldn't find that section", this.pointer(), false, cx);
   }
 
+  // One inside a text. A row that is a link goes where it always did.
+  pressLink(link, doc, cx) {
+    if (!pressPull(link)) this.openLink(link, doc)(cx);
+  }
   openLink(link, doc) {
     if (!link) return () => {}; // One by a name Herdr knows and the page doesn't.
     const url = link.replace(/^~(?=[\\/])/, home());
@@ -8127,7 +8131,7 @@ export default class Docs extends View {
         exactly(this.selects(doc, HEAD.verdict), read.text, neat(read.text)),
       )
         .selectable(true)
-        .on_link_click((url, cx) => this.openLink(url, doc)(cx));
+        .on_link_click((url, cx) => this.pressLink(url, doc, cx));
     const text = () =>
       div()
         .min_w(0)
@@ -8387,7 +8391,7 @@ export default class Docs extends View {
               exactly(this.selects(doc, of === "why" ? HEAD.why : HEAD.says), line, neat(line)),
             )
               .selectable(true)
-              .on_link_click((url, cx) => this.openLink(url, doc)(cx)),
+              .on_link_click((url, cx) => this.pressLink(url, doc, cx)),
           )
           .map(deadLines(t, `says-${doc.key}`, neat(line), dead, { size: typeSize.lead, line: 1.5, font: reading }))
           .map(linkTips(t, `says-${doc.key}`, neat(line), saysIn(t, doc, { dead }))),
@@ -8453,7 +8457,7 @@ export default class Docs extends View {
                 clear,
               )
                 .selectable(true)
-                .on_link_click((url, cx) => this.openLink(url, doc)(cx)),
+                .on_link_click((url, cx) => this.pressLink(url, doc, cx)),
             this.noteOn(t, doc, i, `tldr-${id}`, CARD_SIDE, lookOf(t).card),
           )
             .map(deadLines(t, `tldr-${id}`, neat(text), dead, { size: typeSize.lead, line: 1.5, font: reading }))
@@ -8999,7 +9003,7 @@ export default class Docs extends View {
       range = view?.range,
       hits = this.found(t, doc, index + 1, "block", range, woven),
       found = woven ? hits.map(([from, to, ...how]) => [woven.to(from), woven.toEnd(to), ...how]) : hits,
-      onLink = (url, cx) => this.openLink(url, doc)(cx);
+      onLink = (url, cx) => this.pressLink(url, doc, cx);
     const asked = this.answers.at(doc, index, this.asks),
       within = asked ? null : this.asks.find((q) => index > q.options[0].at && index < q.options.at(-1).at);
     const question = asked?.question ?? within,

@@ -68,6 +68,7 @@ import { bar, block, fainter } from "./shared/skeleton.js";
 import { foldArrow, gapArrow, lights, putOut } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
 import { goesTo, isFolder, isOtherAddress, mayBeFolder, openOrSay, partsOf } from "./shared/open-file.js";
+import { pressPull } from "./shared/open-pull.js";
 import { OUT_GAP, openOut, openPage, outArrow } from "./shared/outward.js";
 import { saysIn } from "./shared/link-says.js";
 import { pathTip } from "./shared/tip-face.js";
@@ -1171,7 +1172,7 @@ export class Reader {
       return;
     }
     if (/^https?:/i.test(url)) {
-      openOut(url, cx);
+      if (!pressPull(url)) openOut(url, cx);
       return;
     }
     if (!path || isOtherAddress(url)) return;

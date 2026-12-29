@@ -1542,27 +1542,29 @@ test("only sections with children have a chevron, and opening one leaves the rea
   }
 });
 
-test("a doc offers GitHub and Changes beside a pull request, leaving inline code and copied words alone", async () => {
+test("a pull request's link is drawn as it's written and asks where, in a line, a table and a quote, and a row goes to GitHub", async () => {
   const pull = "https://github.com/ada/shop/pull/12",
-    { docs, draw, cx } = await open({ "one.md": `# One\n\nSee [these edits](${pull}) or \`[example](${pull})\`.` });
-  const { tellKept } = await loadMod("../shared/tell.js");
-  tellKept("tc.checkouts", { "github.com/ada/shop": { folder: "/code/shop", on: null } });
+    { docs, draw, cx } = await open({
+      "one.md": `# One\n\nSee [these edits](${pull}) or this.\n\n> Said in [a quote](${pull}).\n\n| Fix |\n| --- |\n| [in a table](${pull}) |\n\nThe end.`,
+    });
+  const { tellKept } = await loadMod("../shared/tell.js"),
+    opened = () => host.ran.filter(([name]) => name === "openOverlay").map(([, spec]) => spec.props.target?.url);
   click(find(draw(), `doc-${key("one.md")}`), cx);
-  const links = findAll(draw(), (n) => n.kind === "text_view" && /these edits/.test(n.arg.text))[0];
-  assert.equal(
-    links.arg.text,
-    `See [these edits](${pull}) [Changes](${pull}#herdr=changes) or \`[example](${pull})\`.`,
-  );
-  links.handlers.on_link_click(pull, cx);
-  assert.deepEqual(host.ran.at(-1), ["open_url", pull]);
-  const select = (text, start, end) => {
-    links.handlers.on_selection_change({ text, range: { start, end }, position: { x: 120, y: 80 } }, cx);
-    return docs.copied();
-  };
-  const shown = links.arg.text;
-  assert.equal(select("edits Changes or", shown.indexOf("edits"), shown.indexOf("or `") + 2), "edits or");
-  assert.equal(select("Changes", shown.indexOf("Changes"), shown.indexOf("Changes") + 7), null);
-  assert.equal(select("or", shown.indexOf("or `"), shown.indexOf("or `") + 2), "or");
+  for (const words of [/these edits/, /table\]/, /quote\]/]) {
+    const text = findAll(draw(), (n) => n.kind === "text_view" && words.test(n.arg.text))[0];
+    assert.doesNotMatch(text.arg.text, /Changes/);
+    tellKept("tc.checkouts", { "github.com/ada/shop": { folder: "/code/shop", on: null } });
+    host.ran.length = 0;
+    text.handlers.on_link_click(pull, cx);
+    assert.deepEqual(opened(), [pull]);
+    tellKept("tc.checkouts", {});
+    text.handlers.on_link_click(pull, cx);
+    assert.deepEqual([opened(), host.ran.at(-1)], [[pull], ["open_url", pull]]);
+  }
+  tellKept("tc.checkouts", { "github.com/ada/shop": { folder: "/code/shop", on: null } });
+  host.ran.length = 0;
+  docs.openLink(pull, { path: "" })(cx); // As a request's button on Home does.
+  assert.deepEqual(host.ran, [["open_url", pull]]);
 });
 
 test("a link to another doc opens it here, and a website goes to the browser", async () => {
@@ -5233,8 +5235,17 @@ test("a session's finished pull request opens in Changes only while that session
   });
   await say(`pull=${pull} from t2`);
   assert.equal(shown(), null);
+  // From a chat.
   await say(`link=${pull}`);
   assert.deepEqual(host.ran.at(-1), ["open_url", pull]);
+  await say("link=https://github.com/ada/other/pull/3");
+  assert.deepEqual(host.ran.at(-1), ["open_url", "https://github.com/ada/other/pull/3"]);
+  await say(`pull=${pull}`); // What a doc's menu says.
+  assert.equal(shown(), pull);
+  await say(`pull=${pull}`);
+  assert.equal(shown(), pull, "it stays open");
+  await say(`link=${pull}#herdr=changes`);
+  assert.equal(shown(), null);
   await say(`link=${pull}#herdr=changes`);
   assert.equal(shown(), pull);
   await say(`link=${pull}#herdr=changes`);

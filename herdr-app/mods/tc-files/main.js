@@ -215,6 +215,7 @@ import { HeldList } from "./shared/held-list.js";
 import { panelKeys, Motion, NEXT, foldArrow, folderIcon, lights } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
 import { goesTo, isFolder, isOtherAddress, mayBeFolder, openFile, partsOf } from "./shared/open-file.js";
+import { pressPull } from "./shared/open-pull.js";
 import { openOut, outArrow } from "./shared/outward.js";
 import { changeFrom, openChange } from "./shared/open-changes.js";
 import { pathTip } from "./shared/tip-face.js";
@@ -1843,7 +1844,7 @@ export default class Files extends View {
       return;
     }
     if (/^https?:/i.test(url)) {
-      openOut(url, cx);
+      if (!pressPull(url)) openOut(url, cx);
       return;
     }
     if (isOtherAddress(url)) {

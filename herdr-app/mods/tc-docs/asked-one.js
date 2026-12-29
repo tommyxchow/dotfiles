@@ -22,6 +22,7 @@ import { linkTip } from "./shared/link-says.js";
 import { linkLabels } from "./shared/request-links.js";
 import { beforeAfter, resultIn } from "./shared/request-pictures.js";
 import { shownStatus } from "./shared/waiting.js";
+import { pressPull } from "./shared/open-pull.js";
 import { isOut, outArrow, outAtEnd } from "./shared/outward.js";
 import { sentences } from "./shared/gist.js";
 import { ROW, TEXT, lookOf, seenOver } from "./shared/look.js";
@@ -750,7 +751,7 @@ export function oneOf(
           {
             owner: list,
             key: id,
-            onLink: (url, cx) => view.follow(url, cx),
+            onLink: (url, cx) => pressPull(url) || view.follow(url, cx),
             picks: chooses(key, true),
             ground: card
               ? lookOf(t).lane.card
