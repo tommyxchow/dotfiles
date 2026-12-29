@@ -200,35 +200,44 @@ expect_quiet 'gh pr merge 1 --disable-auto'                  "turning auto-merge
 expect_quiet 'git commit -m "fix: run gh pr merge after checks"' "gh pr merge in a quoted message is not a command"
 expect_quiet 'gh pr view 1'                                  "other gh pr commands run"
 
+# Only the guard needs these overrides. Bash 3.2 still has the shell's
+# name in $0 while it reads BASH_ENV, so don't match the script name here.
 # Reproduce the last line reached in the Windows failure: the shell exits
 # silently at the timed pipe read, even though the PR has a migration.
 cat >"$tmp/pipe-fault" <<'EOF'
-case "$0" in
-  */merge-guard.sh)
-    unset BASH_ENV
-    OSTYPE=msys
-    read() {
-      for arg in "$@"; do [ "$arg" != -t ] || exit 0; done
-      builtin read "$@"
-    } ;;
-esac
+unset BASH_ENV
+OSTYPE=msys
+read() {
+  : >"$FAKE_GH/read-used"
+  for arg in "$@"; do [ "$arg" != -t ] || exit 0; done
+  builtin read "$@"
+}
 EOF
 if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 501)); then
   BASH_ENV="$tmp/pipe-fault" expect_ask 'gh pr merge 1' '## Migration' "a silent timed read cannot lose the Windows prompt"
+  [ -f "$tmp/read-used" ] || { echo "FAIL  the Windows pipe test never intercepted read"; failed=1; }
 fi
 
 # A zero without its newline is a failed read, even when the body looks clean.
 cat >"$tmp/cut-status" <<'EOF'
-case "$0" in
-  */merge-guard.sh)
-    unset BASH_ENV
-    OSTYPE=darwin
-    echo() {
-      if [ "$*" = 0 ]; then printf 0; else builtin echo "$@"; fi
-    } ;;
-esac
+unset BASH_ENV
+OSTYPE=darwin
+startup_name=${0##*/}
+echo() {
+  if [ "$*" = 0 ]; then
+    printf 0 && printf 'Bash %s read BASH_ENV with $0=%s\n' "$BASH_VERSION" "$startup_name" >"$FAKE_GH/status-cut"
+  else
+    builtin echo "$@"
+  fi
+}
 EOF
 BASH_ENV="$tmp/cut-status" expect_refusal 'gh pr merge 7' 'PR 7' "a cut exit status cannot clear a clean PR"
+if [ -s "$tmp/status-cut" ]; then
+  cat "$tmp/status-cut"
+else
+  echo "FAIL  the merge test never wrote a zero without its newline"
+  failed=1
+fi
 
 # A gh that stalls is left to finish, since it may be renewing the sign-in, and neither it nor a second one is waited for.
 LIMIT=1 expect_refusal 'gh pr merge 9 --squash; gh pr merge 9'           'more than 1 seconds'      "a gh that stalls past the limit asks"
