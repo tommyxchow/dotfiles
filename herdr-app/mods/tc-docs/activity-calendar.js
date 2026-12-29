@@ -53,8 +53,8 @@ const VIEWS = [
 ];
 export const isView = (id) => VIEWS.some((view) => view.id === id);
 // Whether the title, the search's icon and the switch have room side by side on a page this narrow.
-export const titleFits = (column) => textPx("Activity", typeSize.shortTitle) + 12 + 28 + 8 + VIEWS_PX <= column;
-export const VIEWS_PX = switchPx(VIEWS.map(({ label }) => label));
+export const titleFits = (column) => textPx("Activity", typeSize.shortTitle) + 12 + 28 + 8 + viewsPx() <= column;
+export const viewsPx = () => switchPx(VIEWS.map(({ label }) => label));
 
 const SMALL = typeSize.small,
   MINUTE = 60_000,

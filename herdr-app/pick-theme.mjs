@@ -8,6 +8,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { BEARDED, OUR_THEMES } from "./shared/bearded.js";
 import {
@@ -78,7 +79,19 @@ function palette(t) {
   };
 }
 
-export function pageCss() {
+// Reports are also opened away from this computer. Keep the embedded family
+// after the local choice. A family name goes into an inline HTML style element.
+function family(name, fallback) {
+  const use = typeof name === "string" && name !== fallback && /^[\p{L}\p{N} ._()-]+$/u.test(name) && name.trim();
+  return use ? `"${name}","${fallback}"` : `"${fallback}"`;
+}
+export function pageCss(home = process.env.HERDR_APP_HOME ?? join(homedir(), ".config/herdr-app")) {
+  let picked;
+  try {
+    picked = JSON.parse(readFileSync(join(home, "settings.json"), "utf8").replace(/^\uFEFF/, ""));
+  } catch {
+    // No Herdr here, or the settings are being saved.
+  }
   const dark = pageTheme("dark"),
     light = pageTheme("light"),
     { corner, box } = lookOf(dark),
@@ -91,7 +104,7 @@ export function pageCss() {
     phone = ["lead", "summary", "body", "storyNarrow", "heading"].map(
       (key) => `--phone-${key}:${typeSize[key] / typeSize.intro}rem`,
     );
-  return `:root{color-scheme:dark;--font:"${UI_FONT}",system-ui,sans-serif;--mono:"Nordwand Mono","JetBrains Mono",Menlo,Consolas,monospace;
+  return `:root{color-scheme:dark;--font:${family(picked?.ui_font, UI_FONT)},system-ui,sans-serif;--mono:${family(picked?.font, "JetBrains Mono")},Menlo,Consolas,monospace;
     --corner:${corner}px;--box:${box}px;--inset:${nested(box, 8)}px;--chip:${nested(corner, 4)}px;
     --mark:${annotation};--markInk:${dark.background};
     ${sizes.join(";")};${phone.join(";")};${colors.join(";")}}

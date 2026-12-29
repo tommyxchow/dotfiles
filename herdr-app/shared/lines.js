@@ -1,6 +1,6 @@
 // How wide text draws in the UI font, letter by letter, so a row can decide what fits before it
-// is drawn: Herdr only says a size after the fact. A change of UI font changes this table and
-// the tabular family and FIGURE_EM in figures.js, and nothing else that measures.
+// is drawn: Herdr only says a size after the fact. Allo has a table; the others are
+// measured once in the window (interface-font.js).
 // It also breaks a sentence into the two lines a row has room for. Herdr cuts text with "…" on one
 // line only (its kit has no line clamp), so the break is made here and the second line is
 // drawn as a one-line text that Herdr cuts.
@@ -32,11 +32,35 @@ const WIDTHS = [
 /** @type {Map<string, number>} */
 const EM = new Map();
 for (const [em, letters] of WIDTHS) for (const c of letters) EM.set(c, em);
+let current = EM;
+// Measurements kept by other modules last only as long as this width table.
+export function forFont(make) {
+  let used, value;
+  return () => {
+    if (used !== current) {
+      value = make();
+      used = current;
+    }
+    return value;
+  };
+}
+export const widths = { digitEm: 0.63, monoEm: undefined, proportionalDigits: false };
+export function useWidths(sans, mono) {
+  if (current === (sans ?? EM) && widths.monoEm === mono) return;
+  current = sans ?? EM;
+  const digits = sans ? Array.from("0123456789", (c) => sans.get(c)) : [0.63];
+  widths.digitEm = Math.max(...digits);
+  widths.proportionalDigits = widths.digitEm - Math.min(...digits) > 0.01;
+  widths.monoEm = mono;
+  for (const cache of [ems, known, inLinesOf, clamps, evens]) cache.clear();
+}
 // Latin letters with accents and dashes run like the rest; anything past them is drawn wide.
 // The rest go by kind: emoji, which Windows draws widest, then Chinese, Japanese and Korean, then
 // the capitals and the small letters of other alphabets.
 const letter = (c) =>
-  EM.get(c) ?? (/\p{Emoji_Presentation}/u.test(c) ? 1.4 : c >= "\u2e80" ? 1.1 : /\p{Lu}/u.test(c) ? 0.85 : 0.65);
+  current.get(c) ??
+  EM.get(c) ??
+  (/\p{Emoji_Presentation}/u.test(c) ? 1.4 : c >= "\u2e80" ? 1.1 : /\p{Lu}/u.test(c) ? 0.85 : 0.65);
 // Adding the letters up takes Herdr's engine about 0.02ms a name, 2 to 3ms a frame of a long file
 // list, and each draw asks about the same names again, so the answers are kept: far more than the
 // rows of every list on screen.

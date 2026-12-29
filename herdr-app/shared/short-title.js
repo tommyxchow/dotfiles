@@ -8,7 +8,7 @@ import { TEXT } from "./look.js";
 
 // Without how many more changes came along, which its card and its story list.
 export const shippedAs = ({ title }) => title.replace(/, and \d+ more changes?$/, "");
-const MARK = textPx("…", TEXT);
+const ellipsisPx = () => textPx("…", TEXT);
 
 // A piece shorter than this says too little to stand for all of it, in letters and as a share of the room.
 const LEAST = 18,
@@ -108,7 +108,7 @@ export function fitting({ whole, stops, words }, room) {
   const fits = stops.filter(({ px, least, isWhole }) => px <= room && px >= room * (isWhole ? least : NEAR)),
     found = fits.find(({ isWhole }) => isWhole) ?? fits[0];
   if (found) return found.words;
-  const last = words.findLastIndex(({ px, ends }) => ends && px + MARK <= room);
+  const last = words.findLastIndex(({ px, ends }) => ends && px + ellipsisPx() <= room);
   return `${bare(
     words
       .slice(0, Math.max(1, last + 1))

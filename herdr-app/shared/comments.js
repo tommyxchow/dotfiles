@@ -4,7 +4,8 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { focusRing } from "./field.js";
-import { ICON, UI_FONT, lookOf, nested, typeSize } from "./look.js";
+import { ICON, lookOf, nested, typeSize } from "./look.js";
+import { uiFont } from "./interface-font.js";
 import { NO_FILL } from "./motion.js";
 
 const QUOTE_LINES = 12;
@@ -43,7 +44,7 @@ export function commentRow(el, icon, color, line = 0) {
     .py(PAD - line)
     .gap(BETWEEN)
     .items_start()
-    .font_family(UI_FONT)
+    .font_family(uiFont())
     .text_size(WORDS)
     .line_height(`${LINE}px`)
     .child(h_flex().h(LINE).flex_none().items_center().child(svg(icon).size(ICON).text_color(color)));

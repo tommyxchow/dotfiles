@@ -1,8 +1,8 @@
 // The serifs a doc can be read in, the one place they're listed: the menu on the page offers these (page-bar.js),
 // Serif draws the picked one (page.js), and the installer gives Herdr each one's files (install-mods.sh, which reads
 // each `folder` from here). To add one, put its files with their license, as OFL.txt, in a folder under
-// fonts/, and an entry here; taking one out is deleting both and naming its files in the two installers (install-mods.sh,
-// install-fonts.sh), and a pick of it goes back to the first.
+// fonts/, and an entry here. Remove just the entry to stop offering and installing it. Already installed copies stay.
+// A saved pick falls back to the first family, or Sans if none are left.
 // - `value` is what a pick is saved as.
 // - `family` is the text's, the name inside the font's files. Most of these are drawn anew for each size, sturdier and more open
 //   for small text and finer for big, as a family each, so the headings, 18 and 22, and the title, 30, name their own: `headings`, and `title`

@@ -8,7 +8,8 @@ import { appIcon } from "./shared/app-icon.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { drawnBy, signedBy } from "./shared/doc-threads.js";
 import { wide } from "./shared/lines.js";
-import { ICON, TEXT, UI_FONT, textStyle } from "./shared/look.js";
+import { ICON, TEXT, textStyle } from "./shared/look.js";
+import { uiFont } from "./shared/interface-font.js";
 import { markdown } from "./shared/page.js";
 import { chooses } from "./shared/pretty.js";
 import { exactly, neat } from "./shared/quotes.js";
@@ -29,7 +30,7 @@ export function reply(t, { id, i, by, at, text, isNew, isAnswered }, width, line
     .py(PAD)
     .gap(BETWEEN)
     .items_start()
-    .font_family(UI_FONT)
+    .font_family(uiFont())
     .child(
       h_flex()
         .h(LINE)

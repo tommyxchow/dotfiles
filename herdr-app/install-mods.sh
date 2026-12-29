@@ -557,47 +557,56 @@ write_herdr_app_keys() {
     printf "  OK    %s\n" "$target"
   fi
 }
-# The mono VS Code and Ghostty use too, from the user's fonts (install-fonts.sh). Herdr has no setting for a stylistic set (0.1.21),
-# so l, m, r and f have the font's own shapes there, not ss01's.
-HERDR_FONT="Nordwand Mono"
-# Herdr starts in that font on a new computer. From then on the font is the one picked under Settings > Look, and "Default" there takes
-# `font` out of settings.json. So this writes it only while there's none, and only before the layout $1 is first there or while it's
-# one from when the layout itself named the font.
-start_herdr_app_font() {
+# Seed only a fresh install or a font the old layout used to own. Settings > Look
+# removes a key on reset. Leave that choice alone on every later install.
+# Carry over Pane gaps in the same write. It was off, 4, 8 or 12 until
+# 2026-12-24 and is a switch now. Retry if Herdr saved during the edit.
+carry_herdr_app_settings() {
   local settings="$HERDR_APP_DIR/settings.json"
-  if [ -f "$1" ] && ! grep -q '^  "font":' "$1"; then return 0; fi
   rm -f "$settings.new" # From an install that stopped halfway.
-  if ! node -e '
-    const { existsSync, readFileSync, writeFileSync } = require("node:fs"), [file, font] = process.argv.slice(1);
-    const settings = existsSync(file) ? JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")) : {};
-    if (!settings.font) writeFileSync(file + ".new", JSON.stringify({ ...settings, font }, null, 2) + "\n");
-  ' "$settings" "$HERDR_FONT" 2>/dev/null; then
-    rm -f "$settings.new"
-    printf "  WARN  herdr-app font not set: %s can't be read; pick %s in Herdr under Settings > Look\n" "$settings" "$HERDR_FONT"
-  elif [ -f "$settings.new" ]; then
-    mv "$settings.new" "$settings"
-    printf "  WRITE %s (%s, until you pick another font)\n" "$settings" "$HERDR_FONT"
-  fi
-}
-# Pane gaps was off, 4, 8 or 12 until 2026-12-24 and is a switch now, which takes a size for no answer. So one saved before is made a yes, and
-# "off" a no. The file is only written then.
-switch_herdr_app_gaps() {
-  local settings="$HERDR_APP_DIR/settings.json"
-  [ -f "$settings" ] || return 0
-  rm -f "$settings.new"
-  if ! node -e '
-    const { readFileSync, writeFileSync } = require("node:fs"), [file] = process.argv.slice(1);
-    const settings = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")), tc = settings.layouts?.tc;
-    if (typeof tc?.pane_gaps !== "string") process.exit(0);
-    tc.pane_gaps = Number(tc.pane_gaps) > 0;
-    writeFileSync(file + ".new", JSON.stringify(settings, null, 2) + "\n");
-  ' "$settings" 2>/dev/null; then
-    rm -f "$settings.new"
-    printf "  WARN  herdr-app Pane gaps not carried over: %s can't be read; pick it in Herdr under Settings > Look\n" "$settings"
-  elif [ -f "$settings.new" ]; then
-    mv "$settings.new" "$settings"
-    printf "  WRITE %s (Pane gaps is on or off now)\n" "$settings"
-  fi
+  node -e '
+    const fs = require("node:fs"), [file, layout] = process.argv.slice(1);
+    const read = path => {
+      try { return fs.readFileSync(path, "utf8"); }
+      catch (err) { if (err.code !== "ENOENT") throw err; }
+    };
+    const parse = raw => JSON.parse(raw.replace(/^\uFEFF/, ""));
+    const temp = file + "." + process.pid + ".new";
+    function carry(before) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const raw = read(file), settings = parse(raw ?? "{}"), tc = settings.layouts?.tc;
+        let changed = false;
+        for (const key of ["font", "ui_font"]) {
+          if (key in settings || typeof before[key] !== "string" || !before[key]) continue;
+          settings[key] = before[key];
+          changed = true;
+        }
+        if (typeof tc?.pane_gaps === "string") {
+          tc.pane_gaps = Number(tc.pane_gaps) > 0;
+          changed = true;
+        }
+        if (!changed) return;
+        fs.writeFileSync(temp, JSON.stringify(settings, null, 2) + "\n");
+        if (read(file) !== raw) continue;
+        fs.renameSync(temp, file);
+        console.log(`  WRITE ${file} (carried over Settings > Look)`);
+        return;
+      }
+      throw Error("Settings kept changing");
+    }
+    let keepLayout = true;
+    try {
+      const old = read(layout);
+      const before = old === undefined ? { font: "JetBrains Mono", ui_font: "Allo TT" } : parse(old);
+      keepLayout = old !== undefined && Boolean(before.font || before.ui_font);
+      carry(before);
+    } catch {
+      console.log(`  WARN  herdr-app fonts not set: check ${file} and ${layout}, then retry`);
+      if (keepLayout) process.exitCode = 1;
+    } finally {
+      fs.rmSync(temp, { force: true });
+    }
+  ' "$settings" "$1"
 }
 # The tc layout is the app's own main layout with our mods in its places, built
 # fresh each run so Herdr's layout changes arrive with its updates. It names
@@ -624,8 +633,11 @@ write_herdr_app_layout() {
     printf "  WARN  herdr-app tc layout not written: make-layout.mjs failed on %s\n" "$main"
     return
   fi
-  start_herdr_app_font "$target"
-  switch_herdr_app_gaps
+  if ! carry_herdr_app_settings "$target"; then
+    rm -f "$target.new"
+    printf "  WARN  herdr-app tc layout kept for the next install\n"
+    return
+  fi
   if cmp -s "$target.new" "$target"; then
     rm -f "$target.new"
     printf "  OK    %s\n" "$target"

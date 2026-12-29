@@ -54,6 +54,24 @@ check() {
   fi
 }
 
+(
+  tmp="$tmp/serif-test"
+  mkdir -p "$tmp/bin"
+  printf '#!/bin/sh\nexit 0\n' > "$tmp/bin/fc-cache"
+  chmod +x "$tmp/bin/fc-cache"
+  DOTFILES="$tmp/serif-repo"
+  mkdir -p "$DOTFILES/herdr-app/shared" "$DOTFILES/fonts/old" "$DOTFILES/fonts/next" "$DOTFILES/fonts/allo-tt"
+  printf 'gone\n' > "$DOTFILES/fonts/old/Old.ttf"
+  printf 'kept\n' > "$DOTFILES/fonts/next/Next.ttf"
+  printf 'ui\n' > "$DOTFILES/fonts/allo-tt/Ui.ttf"
+  printf 'export const SERIFS = [{ folder: "next" }];\n' > "$DOTFILES/herdr-app/shared/serifs.js"
+  copied="$(run other)"
+  case "$copied" in *Old.ttf*) exit 1 ;; esac
+  printf '%s' "$copied" | grep -q 'Next.ttf' || exit 1
+  printf 'export const SERIFS = [];\n' > "$DOTFILES/herdr-app/shared/serifs.js"
+  case "$(run other)" in *Next.ttf*|*Old.ttf*) exit 1 ;; *Ui.ttf*) exit 0 ;; *) exit 1 ;; esac
+)
+check $? "the same list controls new serif installs, down to none" ""
 linux_dir="$tmp/home/.local/share/fonts/dotfiles"
 first="$(run other)"
 printf '%s\n' "$first" | grep -qF "COPY  $linux_dir/Demo-Regular.otf -> fonts/sans/Demo-Regular.otf"

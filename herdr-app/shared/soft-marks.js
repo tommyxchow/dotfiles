@@ -12,7 +12,7 @@ import { lookOf, typeSize, textStyle, readingLine } from "./look.js";
 import { LIT, Motion, NEXT, UNLIT, drawRow } from "./motion.js";
 import { Row } from "./row-views.js";
 import { boxesOf, placeIn } from "./word-boxes.js";
-import { shared } from "./one-read.js";
+import { textLayout } from "./reading-font.js";
 
 const FAR = 10_000, // Where they're laid out unseen, out of the pointer's way: a press on these words would hand their link to the system.
   PASS = 40, // How many are laid out in one draw, and how many letters.
@@ -320,7 +320,7 @@ export function softMarks(t, id, source, marks, style, over = (_look, _i) => nul
       style.size,
       style.weight ?? "",
       settings().zoom ?? 1,
-      JSON.stringify(shared("tc.docs.font") ?? null),
+      textLayout(),
       measured.map(([from, to]) => `${from}-${to}`).join(),
       words,
     ].join("|");

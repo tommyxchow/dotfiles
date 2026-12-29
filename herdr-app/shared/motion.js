@@ -7,6 +7,7 @@ import { checking, exec, props, settings, window } from "herdr";
 import { giveBack, justGave } from "./carry-on.js";
 import { ICON, lookOf, raised } from "./look.js";
 import { inDraw } from "./one-read.js";
+import { useFonts } from "./interface-font.js";
 import { follow } from "./lists.js";
 import { asksFor, draws, drew } from "./stalls.js";
 import { followCodeFont } from "./code-font.js";
@@ -413,7 +414,15 @@ export class Motion {
     draws((this.panel ??= this.own?.list?.motion?.panel ?? panel()), this.own?.id);
     let el;
     try {
-      const drawn = () => drawnBy(() => inDraw(draw, this.used), this.coveredByPicture);
+      const drawn = () =>
+        drawnBy(
+          () =>
+            inDraw(() => {
+              useFonts();
+              return draw();
+            }, this.used),
+          this.coveredByPicture,
+        );
       try {
         el = drawn();
       } catch (e) {

@@ -383,7 +383,8 @@ import {
   sectionOf,
   isVideo,
 } from "./shared/markdown.js";
-import { setReadingFont, takeOverFont } from "./shared/reading-font.js";
+import { setReadingFont, takeOverFont, textLayout } from "./shared/reading-font.js";
+import { uiFont } from "./shared/interface-font.js";
 import {
   TEXT_WIDTH,
   pageFont,
@@ -412,7 +413,7 @@ import {
   SectionLinks,
   CodeButtons,
 } from "./shared/page.js";
-import { ACTION_WIDTH, actionButton, labelWidth } from "./shared/actions.js";
+import { actionButton, labelWidth } from "./shared/actions.js";
 import {
   hung,
   iconButton,
@@ -424,7 +425,6 @@ import {
   switcher,
   switchPx,
 } from "./shared/buttons.js";
-import { codeFont } from "./shared/code-font.js";
 import { TESTING, WHY } from "./shared/failures.js";
 import { field } from "./shared/field.js";
 import { FoldField } from "./shared/fold-field.js";
@@ -520,7 +520,6 @@ import {
   ROW,
   FLOAT_PAD,
   ICON as ICON_PX,
-  UI_FONT,
   WORDS_TALL,
   cardWidth,
   dress,
@@ -765,7 +764,7 @@ const CARD = cardWidth.wide,
 // The icon before a line that says how something came out, with its gap.
 const SIGN_PX = ICON_PX + 6;
 const COPY_WIDE = ICON_PX + 20;
-const COMMENT_WIDE = Math.ceil(textPx("Comment", TEXT_PX)) + ICON_PX + 26;
+const commentWide = () => Math.ceil(textPx("Comment", TEXT_PX)) + ICON_PX + 26;
 
 // In "On this page" and at the heading. The answer stays until sent, when only the outline keeps a check.
 const STANDS = 26;
@@ -1843,6 +1842,11 @@ export default class Docs extends View {
   obey(command, cx) {
     const mine = this.heard(command);
     if (!mine) return;
+    const font = /^(?:press=)?font=(.*)$/.exec(mine);
+    if (font) {
+      if (this.pickFont(font[1])) cx.notify();
+      return; // A window-wide preference doesn't change the last pane used in this tab.
+    }
     cx.notify(); // First, since it ends a copy that was replaced, which would do it too.
     if (mine !== command) sayUsed(this.me); // Pressed on its own row. Others can be from no press at all.
     this.runCommand(mine, cx);
@@ -1894,7 +1898,6 @@ export default class Docs extends View {
     else if (command === "done" && this.doc()) setDone(this.doc(), needsYou(this.doc(), state()));
     else if (command === "unread" && this.doc()) this.toggleRead(this.doc());
     else if (command === "highlights" && this.doc()) this.showChanges(this.doc(), !this.highlighted(this.doc()), cx);
-    else if (command.startsWith("font=")) this.pickFont(command.slice(5));
     else if (command.startsWith("project=")) showOnly(command === "project=all" ? null : command.slice(8));
     else if (command.startsWith("move=") && command.slice(5) in PLACES) {
       if (clicked) this.moveTo(command.slice(5));
@@ -4571,8 +4574,9 @@ export default class Docs extends View {
   }
   // Sans, or one of the serifs, which is also what Serif means from then on.
   pickFont(value) {
-    if (value === "allo") setReadingFont({ font: "allo" });
-    else if (SERIFS.some((one) => one.value === value)) setReadingFont({ font: "libron", serif: value });
+    if (value === "allo") return setReadingFont({ font: "allo" });
+    if (SERIFS.some((one) => one.value === value)) return setReadingFont({ font: "libron", serif: value });
+    return false;
   }
 
   // A saved doc may have other pieces, so the place is for one version of it.
@@ -9227,7 +9231,7 @@ export default class Docs extends View {
     if (picked.gone && !(picked.copied ? done : picked.over)) return null;
     const on = doc.visits ? null : this.takesComment(doc, parts),
       marks = on !== null && ![...parts.keys()].some((piece) => asksHere(doc, seatedWith(doc, piece))),
-      wide = COPY_WIDE + (on === null ? 0 : 2 + COMMENT_WIDE) + (marks ? MARKS_WIDE : 0) + 2 * FLOAT_PAD + 2,
+      wide = COPY_WIDE + (on === null ? 0 : 2 + commentWide()) + (marks ? MARKS_WIDE : 0) + 2 * FLOAT_PAD + 2,
       left = (at.x - this.pane.x) / zoom + 6,
       top = (at.y - this.pane.y) / zoom + 14 - (this.scrolls.get(doc.key).offset().y - y);
     return top < 0 || top > this.height - FLOAT_TALL
@@ -9579,7 +9583,7 @@ export default class Docs extends View {
       past,
       this.isWide(doc),
       pageFont(),
-      codeFont(),
+      textLayout(),
       this.code.char.toFixed(2),
       blankHeadPx().toFixed(1),
       this.tight(),
@@ -9945,7 +9949,7 @@ export default class Docs extends View {
               .size_full()
               .overflow_y_scroll()
               .track_scroll(this.scrolls.get(doc.key))
-              .font_family(UI_FONT)
+              .font_family(uiFont())
               .on_scroll_wheel((_e, cx) => {
                 this.comments.room = null;
                 this.letGo();
@@ -10191,7 +10195,7 @@ export default class Docs extends View {
               .size_full()
               .overflow_y_scroll()
               .track_scroll(scroll)
-              .font_family(UI_FONT)
+              .font_family(uiFont())
               .on_scroll_wheel((_e, cx) => {
                 this.glide.stop();
                 this.followScroll(cx);
@@ -10369,7 +10373,7 @@ export default class Docs extends View {
       endsPx = out ? FLOAT_GAP + out.wide : 0;
     // Reserve the same label space as before the first mark replaced Close with Send.
     const closePx = keepRow ? this.wayOut(t, doc, true)?.wide : 0;
-    const compact = both.wide - rule + (closePx ? closePx + FLOAT_GAP : endsPx) + COMMENT_WIDE - ROW > room;
+    const compact = both.wide - rule + (closePx ? closePx + FLOAT_GAP : endsPx) + commentWide() - ROW > room;
     const closing = () => {
       if (!out) return alone(compact);
       if (both.wide - rule + endsPx > room) return v_flex().child(out.el.ml_auto()).child(alone(true));

@@ -3,7 +3,8 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { TEXT, ROW, ICON, UI_FONT, lookOf, raised } from "./shared/look.js";
+import { TEXT, ROW, ICON, lookOf, raised } from "./shared/look.js";
+import { uiFont } from "./shared/interface-font.js";
 import { textPx } from "./shared/lines.js";
 import { NEXT, GONE_MS, pop } from "./shared/motion.js";
 
@@ -77,7 +78,7 @@ export class Said {
           .border_color(rim)
           .bg(t.popover)
           .map(raised.tip)
-          .font_family(UI_FONT)
+          .font_family(uiFont())
           .text_size(TEXT)
           .line_height("18px")
           .text_color(t.foreground)

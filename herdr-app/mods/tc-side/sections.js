@@ -155,7 +155,7 @@ const OPENS_MS = 2000; // By then every row has said how tall it is, also on a b
 const BEFORE = 3,
   EARLIER = 6;
 // Leave a title the same room from "now" to "23h", even when the number gains a digit.
-const AGE_PX = Math.max(figuresPx("59m", TEXT), figuresPx("now", TEXT));
+const agePx = () => Math.max(figuresPx("59m", TEXT), figuresPx("now", TEXT));
 const activityTime = (at, now) => (now - at < 86_400_000 ? agoShort(at, now) : shortDay(at));
 // Fifty recent rows took 37ms together in Herdr. Give about half a frame to a group on the sidebar's existing tick.
 const TIMES_TOGETHER = 8;
@@ -1593,7 +1593,7 @@ export class Sections {
   // The words of one of Activity's rows with this much room, which its look goes by too.
   entrySays({ entry, title }, { room, place, count }, time) {
     // A project and a count are in the card too. Keep them here while there's enough title to tell the rows apart.
-    let wide = room - GAP - Math.max(AGE_PX, figuresPx(time, TEXT));
+    let wide = room - GAP - Math.max(agePx(), figuresPx(time, TEXT));
     if (count) {
       const px = COUNT_GAP + figuresPx(count, TEXT) + GAP;
       if (wide - px >= NAME_LEAST) wide -= px;

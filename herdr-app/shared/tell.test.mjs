@@ -11,6 +11,47 @@ const { hear, holdStill, saveKept, tellKept, tellOrWrite, tellSame, toldKept, wi
   await loadMod("../shared/tell.js");
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
+test("picking the font already on the page does nothing, even for a fallback", async () => {
+  const { setReadingFont } = await loadMod("../shared/reading-font.js");
+  host.reset({ shared: {} });
+  assert.equal(setReadingFont({ font: "allo" }), false);
+  host.state.shared["tc.docs.font"] = { font: "libron", serif: "plex" };
+  assert.equal(setReadingFont({ font: "libron", serif: "literata" }), false);
+  saveKept(true);
+  assert.deepEqual(host.state.shared["tc.docs.font"], { font: "libron", serif: "plex" });
+});
+
+test("a first pick made while the old Settings are being read never causes an immediate save", async () => {
+  const { takeOverFont, readingFont, setReadingFont } = await loadMod("../shared/reading-font.js");
+  const { promise, resolve } = Promise.withResolvers();
+  host.reset({ shared: { layout: "tc" }, readTextFile: () => promise });
+  const migrate = takeOverFont();
+  setReadingFont({ font: "libron", serif: "roboto" });
+  resolve(JSON.stringify({ layouts: { tc: { docs_font: "allo" } } }));
+  await migrate;
+  assert.equal(readingFont().serif, "roboto");
+  assert.equal(host.state.shared["tc.docs.font"], undefined);
+});
+
+test("a reading font reaches only its readers now, and the last pick is saved within a minute", async (t) => {
+  const { pageFont } = await loadMod("../shared/page.js"),
+    { setReadingFont } = await loadMod("../shared/reading-font.js"),
+    { inDraw } = await import("./one-read.js");
+  host.reset({ window: { active: true, visible: true }, shared: {} });
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  const used = new Set();
+  setReadingFont({ font: "libron", serif: "roboto" });
+  assert.equal(inDraw(pageFont, used), "Roboto Serif 14pt");
+  assert.ok(used.has("tc.docs.font"));
+  assert.equal(host.state.shared["tc.docs.font"], undefined, "even a first pick waits");
+  t.mock.timers.tick(50_000);
+  setReadingFont({ font: "allo" });
+  assert.equal(pageFont(), "Allo TT");
+  t.mock.timers.tick(10_000);
+  saveKept();
+  assert.deepEqual(host.state.shared["tc.docs.font"], { font: "allo", serif: "roboto" });
+});
+
 test("a kept fact is there at once, reaches the panels that draw it alone, and shared state only later", async (t) => {
   host.reset({ window: { active: true, visible: true }, shared: { bar: 1 } });
   t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
@@ -239,6 +280,24 @@ test("a note that many panels read draws the ones whose last draw read it, and H
   host.state.window.active = false;
   saveKept();
   assert.deepEqual(host.state.shared.marks, { a: "idle" }, "and as you leave");
+
+  const { setReadingFont } = await import("./reading-font.js"),
+    { pageFont } = await import("./page.js"),
+    { uiFont } = await import("./interface-font.js");
+  await settle();
+  drawn.length = 0;
+  panel("sidebar", () => {
+    uiFont();
+    toldKept("projects");
+  });
+  panel("Docs", pageFont);
+  panel("Today", pageFont);
+  setReadingFont({ font: "libron", serif: "literata" });
+  await settle();
+  assert.deepEqual(drawn.splice(0).sort(), ["Docs", "Today"]);
+  setReadingFont({ font: "libron", serif: "literata" });
+  await settle();
+  assert.deepEqual(drawn, []);
 });
 
 test("while Herdr starts what's kept is saved within seconds, since scripts wait for it", (t) => {

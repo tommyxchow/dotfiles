@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, kids, loadMod, style, text, theme } from "../test/fake-host.mjs";
+import { find, host, kids, loadMod, style, text, theme } from "../test/fake-host.mjs";
 
 const { runsOf } = await loadMod("../shared/word-boxes.js"),
   { codeMarks, codeStrikes, softMark, softMarks, softly, wetOver } = await loadMod("../shared/soft-marks.js"),
@@ -28,6 +28,20 @@ test("until it's known where the words are, and with no page to find it on, Herd
       null,
     ],
   );
+});
+
+test("a mark follows its words before the new font is saved", async () => {
+  const { setReadingFont } = await loadMod("../shared/reading-font.js");
+  host.reset({});
+  const own = { ...t, motion: new Motion() },
+    draw = () => softMarks(own, "a", "The last day.", [[4, 8, fresh.fill, fresh]], style16);
+  draw();
+  const [[key]] = own.motion.marks.wants;
+  own.motion.marks.keep(key, [{ ref: { i: 0 }, x: 40, y: 0, width: 60, height: 26, first: true, last: true }]);
+  assert.equal(draw().boxes.length, 1);
+  setReadingFont({ font: "libron", serif: "roboto" });
+  assert.equal(draw().boxes, null);
+  host.reset({});
 });
 
 // What a page that found the places gives, for one mark.

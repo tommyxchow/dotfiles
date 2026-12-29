@@ -61,7 +61,7 @@ test("the standalone tc plugin checks local images and draws a diagram without H
   assert.equal(result.stdout.trim(), "2: missing.png (missing)");
 });
 
-test("a change of theme and UI font reaches the layout, drawings and phone pages", async () => {
+test("a change of theme and UI font reaches the layout, drawings and phone pages", async (t) => {
   const copy = path.join(dir, "another look"),
     at = (name) => path.join(copy, name),
     load = (name) => import(pathToFileURL(at(name)).href);
@@ -81,6 +81,12 @@ test("a change of theme and UI font reaches the layout, drawings and phone pages
   ])
     await cp(new URL(`../../../../${name}`, import.meta.url), at(name), { recursive: true });
   const look = at("herdr-app/shared/look.js");
+  const home = process.env.HERDR_APP_HOME;
+  process.env.HERDR_APP_HOME = copy;
+  t.after(() => {
+    if (home === undefined) delete process.env.HERDR_APP_HOME;
+    else process.env.HERDR_APP_HOME = home;
+  });
   await writeFile(look, (await readFile(look, "utf8")).replace('UI_FONT = "Allo TT"', 'UI_FONT = "Figtree"'));
   for (const side of ["dark", "light"]) {
     const file = at(`herdr-app/themes/tidy-${side}.json`),
@@ -149,7 +155,7 @@ test("a change of theme and UI font reaches the layout, drawings and phone pages
     cdp.close();
     await opened.closePage(id);
   }
-  assert.equal(layout.ui_font, "Figtree");
+  assert.equal(layout.ui_font, undefined, "the layout lets Settings choose the family");
   assert.ok(layout.tc_fonts.includes("Figtree-Regular.ttf"));
   const { serveOutput } = await load("plugins/tc/skills/uat/walk.mjs");
   const server = await serveOutput(copy);

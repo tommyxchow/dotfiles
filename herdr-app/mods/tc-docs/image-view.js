@@ -71,7 +71,7 @@ const ZOOM = 2 * ROW + 4 + 16; // The two buttons and the padding around the per
 const APART = 2, // Between two things in the bar, and more between two kinds of them, like the zoom and Copy, or Draw and Send.
   KINDS = 8,
   RULE = 9 + 2 * APART; // What the line takes, with APART on both sides of it.
-const FIT = Math.ceil(textPx("Fit", TEXT)) + 16;
+const fitPx = () => Math.ceil(textPx("Fit", TEXT)) + 16;
 const LEAST = 240; // A pane that would leave the picture less than this has them over it.
 const SPARE = 200; // What a comment's box at its tallest covers of the picture above the bar.
 const WRITES = 480; // The least a comment's box over the bar is wide. It's as wide as the bar where that's more, so their edges line up.
@@ -1081,7 +1081,7 @@ export class ImageView {
           has.steps ? 2 * ROW + APART + (has.count ? count + APART : 0) : 0,
           has.zoom ? ZOOM + zoom : 0,
           has.pixels ? Math.ceil(textPx(pixels, TEXT)) : 0,
-          has.fit ? FIT : 0,
+          has.fit ? fitPx() : 0,
           copy && has.copy ? ROW : 0,
         ],
         says = [row(tools.map(wideOf), APART), send ? sendWide : 0];

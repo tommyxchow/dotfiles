@@ -17,7 +17,8 @@ import { earlier, sizeAs } from "./carry-on.js";
 import { agoShort, count } from "./format.js";
 import { textPx } from "./lines.js";
 import { landingSlot } from "./landing.js";
-import { ICON, ROW, TEXT, UI_FONT, dress, liftedTab, lookOf, nested, raised, typeSize, textStyle } from "./look.js";
+import { ICON, ROW, TEXT, dress, liftedTab, lookOf, nested, raised, typeSize, textStyle } from "./look.js";
+import { uiFont } from "./interface-font.js";
 import { Menu } from "./menu.js";
 import { Motion, NO_FILL, isStill, lit, swap } from "./motion.js";
 import { BAR, PAGES, aloneShown, pageIn, pageOf, stillThere } from "./pages.js";
@@ -85,7 +86,7 @@ export const isZoomed = (tab) =>
       .find((one) => one.id === tab)?.zoomed,
   );
 // The fonts a doc can be read in, as its menu lists them.
-const FONTS = [{ value: "allo", label: "Sans", family: UI_FONT }, ...SERIFS];
+const FONTS = [{ value: "allo", label: "Sans" }, ...SERIFS];
 // How far up each name goes to share its row's line with the check mark, since every font sits at its own height (measured on Windows at 1x).
 const UP = { literata: 2 };
 // Which presses hand the page the keyboard: not Find, whose box takes it, nor what a doc's menu keeps open for the next try.
@@ -1067,7 +1068,7 @@ export class PageBar {
       action: () => this.press("find"),
     };
     const windows = app()?.platform === "windows",
-      faces = FONTS.map((font) => facesOf(font, windows).text);
+      faces = [uiFont(), ...SERIFS.map((font) => facesOf(font, windows).text)];
     const fonts = FONTS.map((font, i) => ({
       id: `font-${font.value}`,
       stays: true,

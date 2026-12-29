@@ -116,7 +116,7 @@ const BESIDE = 5,
   APART_BY = 16,
   END = 10,
   GAP = APART_BY - PAD - END, // Between two highlights, so the rings stand that far apart.
-  NUMBER = figuresPx("88%", TEXT);
+  percentPx = () => figuresPx("88%", TEXT);
 const RINGS = 0,
   NUMBERS = 1,
   NAMES = 2;
@@ -490,7 +490,7 @@ export class Usage {
           .children(shows === NAMES ? [div().flex_none().text_color(t.dim).child(name)] : [])
           .child(
             this.number(t, one, TEXT)
-              .w(NUMBER)
+              .w(percentPx())
               .when(one.used !== null && one.used < 10, (el) => el.pl(Math.round(figureWidth(TEXT)))),
           ),
       );
@@ -745,7 +745,7 @@ export class Usage {
               beside: h_flex()
                 .gap(APART_BY / 2)
                 .children(
-                  name ? [cutLine(t, `usage-name-${one.id}`, `${name},`, besideRoom(one, CARD_ROOM) - FREE)] : [],
+                  name ? [cutLine(t, `usage-name-${one.id}`, `${name},`, besideRoom(one, CARD_ROOM) - freePx())] : [],
                 )
                 .child(words(id, part, 92, false, (says) => `${says} ${label.toLowerCase()}`)),
               lines: more,
@@ -927,7 +927,7 @@ export class Usage {
   }
 }
 
-const besideWide = ({ name }, shows) => BESIDE + (shows === NAMES ? textPx(name, TEXT) + SPACE : 0) + NUMBER;
+const besideWide = ({ name }, shows) => BESIDE + (shows === NAMES ? textPx(name, TEXT) + SPACE : 0) + percentPx();
 const wide = (all, shows) =>
   all.length * RING +
   (shows
@@ -1005,7 +1005,7 @@ function graph(t, one, all, { width, tall, top }) {
 }
 
 // What's left for which part it is, between its word and a full number, and what a disk's free room takes of that.
-const FREE = APART_BY / 2 + figuresPx("8888 GB", TEXT) + textPx(" free", TEXT);
+const freePx = () => APART_BY / 2 + figuresPx("8888 GB", TEXT) + textPx(" free", TEXT);
 const besideRoom = ({ name }, width) => width - 12 - 6 - textPx(name, TEXT) - 8 - 6 - figuresPx("100%", TEXT);
 const cutLine = (t, id, words, room) =>
   div()

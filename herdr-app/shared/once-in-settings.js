@@ -4,13 +4,14 @@
 
 import { appHome, readTextFile } from "herdr";
 import { setShared, shared } from "./one-read.js";
+import { toldKept } from "./tell.js";
 
 // `from` makes what's kept under `key` of the choices settings.json has for the shown layout.
 export async function takeOver(key, from) {
-  if (shared(key)) return;
+  if (toldKept(key, shared)) return;
   try {
     const all = JSON.parse((await readTextFile(`${appHome()}/settings.json`)) ?? "{}");
-    if (!shared(key)) setShared(key, from(all.layouts?.[shared("layout")] ?? {}));
+    if (!toldKept(key, shared)) setShared(key, from(all.layouts?.[shared("layout")] ?? {}));
   } catch (e) {
     console.log(
       `tc-docs: what was picked in Settings for ${key} couldn't be read, so it's tried again next time: ${e?.message ?? e}`,

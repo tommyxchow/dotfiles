@@ -1,8 +1,98 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, findAll, loadMod, style, text, theme } from "../test/fake-host.mjs";
+import { find, findAll, host, loadMod, style, text, theme } from "../test/fake-host.mjs";
 
 const { topsOf, blockBox, Glide, Pieces } = await loadMod("../shared/page.js");
+
+test("a retired pick falls back to the first remaining serif, or to Sans without any", async () => {
+  const { SERIFS } = await import("./serifs.js"),
+    { pageFont } = await loadMod("../shared/page.js"),
+    all = [...SERIFS];
+  host.reset({ window: { platform: "macos" } });
+  try {
+    for (const one of all) {
+      host.state.shared["tc.docs.font"] = { font: "libron", serif: one.value };
+      SERIFS.splice(0, SERIFS.length, ...all.filter((face) => face !== one));
+      assert.equal(pageFont(), SERIFS[0]?.family ?? "Allo TT");
+      assert.equal(host.state.shared["tc.docs.font"].serif, one.value);
+    }
+    SERIFS.length = 0;
+    assert.equal(pageFont(), "Allo TT");
+  } finally {
+    SERIFS.splice(0, SERIFS.length, ...all);
+    host.reset({});
+  }
+});
+
+test("changing the reading default reaches an open page, a Docs pick wins until the next change", async () => {
+  const { pageFont } = await loadMod("../shared/page.js"),
+    { setReadingFont } = await loadMod("../shared/reading-font.js");
+  host.reset({ window: { platform: "windows" }, layoutOptions: { reading_font: "literata" } });
+  try {
+    assert.equal(pageFont(), "Literata");
+    host.state.layoutOptions.reading_font = "roboto";
+    assert.equal(pageFont(), "Roboto Serif 14pt 14pt");
+    setReadingFont({ font: "allo" });
+    assert.equal(pageFont(), "Allo TT");
+    host.state.layoutOptions.reading_font = "literata";
+    assert.equal(pageFont(), "Literata");
+    host.state.layoutOptions.reading_font = "roboto";
+    assert.equal(pageFont(), "Roboto Serif 14pt 14pt", "returning to a default doesn't bring back the old override");
+  } finally {
+    host.reset({});
+  }
+});
+
+test("a Docs pick survives a retired Settings default and a new first serif", async () => {
+  const { SERIFS } = await import("./serifs.js"),
+    { pageFont } = await loadMod("../shared/page.js"),
+    { setReadingFont } = await loadMod("../shared/reading-font.js"),
+    { saveKept } = await loadMod("../shared/tell.js");
+  const all = [...SERIFS];
+  try {
+    for (const from of ["besley", "literata"]) {
+      const layoutOptions = { reading_font: from };
+      host.reset({ window: { platform: "windows" }, layoutOptions, shared: {} });
+      if (from === "besley") SERIFS.push({ value: from, family: "Besley" });
+      setReadingFont({ font: "libron", serif: "roboto" });
+      saveKept(true);
+      if (from === "besley") SERIFS.pop();
+      else SERIFS.unshift(SERIFS.splice(1, 1)[0]);
+      host.state.layoutOptions.reading_font = SERIFS[0].value;
+      assert.equal(pageFont(), "Roboto Serif 14pt 14pt", from);
+      saveKept(true);
+      assert.equal(host.state.shared["tc.docs.font"].serif, "roboto");
+      host.state.layoutOptions.reading_font = "allo";
+      assert.equal(pageFont(), "Allo TT", "the next deliberate Settings change still wins");
+      saveKept(true);
+    }
+  } finally {
+    SERIFS.splice(0, SERIFS.length, ...all);
+    host.reset({});
+  }
+});
+
+test("a live interface font follows Settings through Sans, labels, and digits without changing Serif", async () => {
+  const { pageFont } = await loadMod("../shared/page.js"),
+    { answerMark } = await loadMod("../shared/decided-view.js"),
+    { figures } = await loadMod("../shared/figures.js");
+  host.reset({ settings: {}, fonts: ["Allo TT", "Allo TT Tabular", "Segoe UI", "Geist"] });
+  try {
+    for (const name of ["Segoe UI", "Geist", "Gone", "Allo TT"]) {
+      host.state.settings.ui_font_family = name;
+      const expected = name === "Gone" ? "Allo TT" : name;
+      assert.equal(pageFont(), expected);
+      assert.equal(style(answerMark(theme(), "A"), "font_family"), expected);
+      assert.equal(style(figures(12, 13), "font_family"), expected === "Allo TT" ? "Allo TT Tabular" : expected);
+    }
+    host.state.settings.ui_font_family = "Geist";
+    host.state.shared["tc.docs.font"] = { font: "libron", serif: "literata" };
+    assert.equal(pageFont(), "Literata");
+    assert.equal(style(answerMark(theme(), "B"), "font_family"), "Geist");
+  } finally {
+    host.reset({});
+  }
+});
 
 test("the answer and copy button follow the last line together, even if they wrap", async () => {
   const { drawPiece } = await loadMod("../shared/page.js");

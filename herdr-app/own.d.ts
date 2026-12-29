@@ -38,6 +38,7 @@ declare module "herdr" {
   export function settings(): {
     dark?: boolean;
     font_family?: string;
+    ui_font_family?: string;
     font_size: number;
     font_weight?: number;
     terminal_cell_width?: number;
@@ -88,7 +89,7 @@ declare module "herdr" {
     "tc.reads.waved": { path: string; at: number };
     "tc.docs.away": { is: string; at: number };
     "tc.docs.here": { path: string; title: string; section: string | null; at: string };
-    "tc.docs.font": { font?: string; serif?: string };
+    "tc.docs.font": { font?: string; serif?: string; from?: string };
     "tc.docs.list": DocSaid[];
     "tc.docs.needs": DocSaid[];
     "tc.docs.open": { at: number };

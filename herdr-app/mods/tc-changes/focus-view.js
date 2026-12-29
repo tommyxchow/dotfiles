@@ -21,7 +21,7 @@ const MODES = [
   { id: "focus", label: "Focus" },
   { id: "all", label: "All files" },
 ];
-export const modePx = switchPx(MODES.map(({ label }) => label));
+export const modePx = () => switchPx(MODES.map(({ label }) => label));
 // Focus or every file. In both it's at the end of the section's head, so it stays under the pointer.
 export const modeSwitch = (reader, t) =>
   switcher("focus", MODES, reader.view.all ? "all" : "focus", t, (id, cx) => reader.showAll(id === "all", cx));
@@ -70,7 +70,7 @@ function head(reader, item, t, column) {
       .join(". "),
     // The row of what's left says what it is, so here a narrow panel has only how many.
     brief = `${thousands(unlisted)} not in the list, ${thousands(sumOfRest(left))} more${SOURCES[focus.from] ? `. ${SOURCES[focus.from]}` : ""}`,
-    roomy = textPx(label, HEAD) * 1.06 + totalsPx(sum) + modePx + 24 <= column,
+    roomy = textPx(label, HEAD) * 1.06 + totalsPx(sum) + modePx() + 24 <= column,
     isTight = Boolean(unlisted && left) && textPx(under, TEXT) + (roomy ? 0 : totalsPx(sum) + 8) > column;
   const viewed = focus.read.filter(({ file }) => file.viewed).length,
     choices = [{ id: "", label: "All parts" }, ...parts.map((each) => ({ id: each.part, label: each.part }))],

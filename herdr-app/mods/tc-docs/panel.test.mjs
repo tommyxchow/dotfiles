@@ -151,7 +151,7 @@ function withRow(docs, row, cx) {
   if (docs.row || docs.sender) return page; // Neither has one.
   docs.home.views.settle(cx); // Which Herdr does a moment after the draw.
   row.width = docs.width;
-  row.press = (command) => docs.runCommand(`press=${command}`, cx);
+  row.press = (command) => docs.obey(`press=${command}`, cx);
   const drawn = row.draw(row.motion.on(theme(), cx), { pane: docs.me ?? "p2", tab: docs.at }, docs.bar(), cx);
   return { [RAW]: { children: [drawn, page] } };
 }
@@ -1897,6 +1897,20 @@ test("the half the page is already in does nothing, unless it was dragged to loo
   assert.equal(split(), true);
 });
 
+test("a page in Serif measures its pieces again when labels or code change", async () => {
+  const { docs, cx, draw } = await open(DOCS, { ...here, shared: { [FONT]: { font: "libron", serif: "literata" } } });
+  docs.show(key("asks.md"), cx);
+  draw();
+  const layout = () => docs.lies(docs.doc(key("asks.md")));
+  const first = layout();
+  host.state.fonts = ["Segoe UI", "Wide Mono"];
+  host.state.settings.ui_font_family = "Segoe UI";
+  const labels = layout();
+  assert.notEqual(first, labels);
+  host.state.settings.font_family = "Wide Mono";
+  assert.notEqual(labels, layout());
+});
+
 test("the doc's menu sets the font docs are read in, and it's kept with everything else that is", async () => {
   const { docs, row, draw, cx } = await open(DOCS, { ...here, shared: { layout: "tc" } });
   docs.show(key("asks.md"), cx);
@@ -1908,14 +1922,19 @@ test("the doc's menu sets the font docs are read in, and it's kept with everythi
       const option = find(openedIn(row.look, draw), `font-${font}`);
       assert.ok(option, `the menu offers ${font}`);
       click(option, cx);
-      return [host.state.shared[FONT], face()];
+      return [saidOf(FONT), face()];
     };
   const sans = face();
   for (const serif of ["plex", "source"]) {
     host.state.shared[FONT] = { font: "libron", serif };
     assert.equal(face(), "Literata", `an open doc saved with ${serif} falls back to Literata`);
   }
+  host.state.shared[FONT] = { font: "allo" };
   assert.deepEqual(pick("literata"), [{ font: "libron", serif: "literata" }, "Literata"]);
+  assert.deepEqual(host.state.shared[FONT], { font: "allo" }, "the press doesn't write and redraw the sidebar");
+  let draws = 0;
+  docs.obey("font=literata", { ...cx, notify: () => draws++ });
+  assert.equal(draws, 0, "picking the same font does nothing");
   assert.deepEqual(pick("allo"), [{ font: "allo", serif: "literata" }, sans], "Sans keeps which serif was picked");
   for (const [serif, family, heading] of [
     ["merriweather", "TC Text MW", "TC Heading MW"],
@@ -1929,6 +1948,8 @@ test("the doc's menu sets the font docs are read in, and it's kept with everythi
       `${family} uses its own bold for headings`,
     );
   }
+  docs.close(cx);
+  assert.deepEqual(host.state.shared[FONT], { font: "libron", serif: "besley" }, "closing saves the latest pick");
   host.state.shared[FONT] = { font: "figtree" };
   assert.equal(face(), sans, "a choice saved before there were two");
 });

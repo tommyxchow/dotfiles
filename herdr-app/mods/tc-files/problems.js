@@ -9,7 +9,8 @@ import { checking, window } from "herdr";
 import { hung, textButton } from "./shared/buttons.js";
 import { clock } from "./shared/format.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { TEXT, UI_FONT, typeSize } from "./shared/look.js";
+import { TEXT, typeSize } from "./shared/look.js";
+import { uiFont } from "./shared/interface-font.js";
 import { selectable } from "./shared/select.js";
 import { helper } from "./shared/where.js";
 import { terminals } from "./shared/one-read.js";
@@ -247,7 +248,7 @@ const drawNotes = ({ t, pitch }, view, notes, left) =>
     .left(view.codeLeft)
     .right(0)
     .overflow_hidden()
-    .font_family(UI_FONT)
+    .font_family(uiFont())
     .text_size(SIZE)
     .child(
       v_flex()

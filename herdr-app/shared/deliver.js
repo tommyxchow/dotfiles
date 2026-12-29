@@ -479,14 +479,14 @@ export const bothFailed = (address, since, name = null) => {
 };
 const BOTH = "Send both now",
   SENDING_BOTH = "Sending both…";
-export const BOTH_PX = Math.ceil(textPx(SENDING_BOTH, TEXT)) + 24;
+export const bothPx = () => Math.ceil(textPx(SENDING_BOTH, TEXT)) + 24;
 // The button for it, at the end of the line that says what waits. It keeps its width as its words change.
 export const bothButton = (t, id, address, since) =>
   textButton(id, isJoining(address, since) ? SENDING_BOTH : BOTH, t, (cx) => {
     outlives(cx, (cx) => sendBoth(address, since, cx)); // What it notes has the button drawn again as it's over.
     cx.notify();
   })
-    .w(BOTH_PX)
+    .w(bothPx())
     .justify_center()
     .map(
       tipOn(t, id, {

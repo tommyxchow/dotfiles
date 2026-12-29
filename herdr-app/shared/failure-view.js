@@ -30,7 +30,7 @@ import { pullSize } from "./work-rows.js";
 const FIX = "Fix it";
 // Shorter than a row, so its fill has the row's highlight around it.
 export const FIX_TALL = LOW;
-export const FIX_PX = Math.ceil(textPx(FIX, TEXT)) + 22;
+export const fixPx = () => Math.ceil(textPx(FIX, TEXT)) + 22;
 
 const whoIn = (id, { to }, linked) =>
   !to?.address ? [] : [linked ? goingTo(id, to.name, to.address) : { name: to.name, app: programAt(to.address) }];

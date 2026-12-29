@@ -184,6 +184,7 @@ import {
   SectionLinks,
   CodeButtons,
 } from "./shared/page.js";
+import { textLayout } from "./shared/reading-font.js";
 import { COVERED, PlainPairs } from "./shared/pairs.js";
 import { atMost } from "./shared/at-most.js";
 import { codeBeside, codeFont, codeWords, codeWordsPx } from "./shared/code-font.js";
@@ -199,13 +200,13 @@ import {
   listColumn,
   layoutAt,
   ICON,
-  UI_FONT,
   dress,
   lookOf,
   mix,
   textStyle,
   titleLine,
 } from "./shared/look.js";
+import { uiFont } from "./shared/interface-font.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { KeepTyping } from "./shared/keep-typing.js";
@@ -363,7 +364,7 @@ const FOLDER_GAP = 8;
 const TREE_PAD = 6; // Around the rows, inside their scroll.
 const UNSAVED_MAX = 4; // Rows for files with unsaved words before those scroll.
 // The VS Code button: 8px padding each side, its words, a gap and the arrow.
-const SWITCH_WIDTH = switchPx(["Page", "Code"]);
+const switchWidth = () => switchPx(["Page", "Code"]);
 // What a text box's line, padding, icon, x and gaps take of the panel, and the least it leaves for the words.
 const BOX_TAKES = 79,
   QUERY_MIN = 100;
@@ -2028,7 +2029,7 @@ export default class Files extends View {
           .id(`page-${file.abs}`)
           .map(copiesPlainly)
           .size_full()
-          .font_family(UI_FONT)
+          .font_family(uiFont())
           .overflow_y_scroll()
           .track_scroll(file.scroll)
           // What was drawn since a press can be selected, and a selection goes with the text it's in, so that stays until the next press.
@@ -2055,9 +2056,15 @@ export default class Files extends View {
   nearPieces(cx, { left, column, height }, make) {
     const { file, page } = this,
       all = page.blocks.length + 1,
-      as = [left, column, height, pageFont(), codeFont(), this.codeButtons.char.toFixed(2), settings().zoom ?? 1].join(
-        "|",
-      );
+      as = [
+        left,
+        column,
+        height,
+        pageFont(),
+        textLayout(),
+        this.codeButtons.char.toFixed(2),
+        settings().zoom ?? 1,
+      ].join("|");
     if (this.drawnAt?.as !== as) this.drawnAt = { as, pieces: new Set(), drawn: [] };
     const { pieces, drawn } = this.drawnAt,
       { swept } = this,
@@ -2474,7 +2481,7 @@ export default class Files extends View {
         )
         .children(
           row.hit.isMade
-            ? [div().flex_none().ml(8).font_family(UI_FONT).text_size(TEXT).text_color(t.dim).child("Defined")]
+            ? [div().flex_none().ml(8).font_family(uiFont()).text_size(TEXT).text_color(t.dim).child("Defined")]
             : [],
         )
     );
@@ -2541,7 +2548,7 @@ export default class Files extends View {
       12 -
       2 * (goesBack ? 6 : 8) -
       (goesBack ? ROW + 2 : 0) -
-      (pages ? SWITCH_WIDTH + 2 + 2 : 0) -
+      (pages ? switchWidth() + 2 + 2 : 0) -
       (changes ? ROW + 2 : 0) -
       (problems ? problems.wide + 2 : 0) -
       2 * (ROW + 2);

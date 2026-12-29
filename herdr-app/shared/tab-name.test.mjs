@@ -1,5 +1,4 @@
 import { test } from "node:test";
-import { registerHooks } from "node:module";
 import assert from "node:assert/strict";
 import { div } from "../test/fake-modules/gpui-kit.mjs";
 import { find, host, loadMod } from "../test/fake-host.mjs";
@@ -12,29 +11,15 @@ const whole = ({ head, fades }) => head + fades.join("");
 
 test("a measured tab keeps its width when the app font's letter widths arrive a draw later", async (t) => {
   host.reset({ settings: { zoom: 1 } });
-  const table =
-    "data:text/javascript," +
-    encodeURIComponent(`
-    let em = 0.6;
-    export const change = width => em = width;
-    export const textEm = word => word.length * em;
-  `);
-  const hook = registerHooks({
-    resolve(specifier, context, next) {
-      if (specifier === "./lines.js" && context.parentURL?.endsWith("tab-name.js?late"))
-        return { url: table, shortCircuit: true };
-      return next(specifier, context);
-    },
-  });
-  t.after(() => hook.deregister());
-  const { change } = await import(table),
-    { TabNames, namePx } = await import("./tab-name.js?late"),
+  const { useWidths } = await import("./lines.js"),
+    { TabNames, namePx } = await import("./tab-name.js"),
     labels = new TabNames(),
     name = "Checkout",
     probe = labels.measure(div(), "tab", name, (el) => el);
+  t.after(() => useWidths());
   find(probe, "measure-tab").handlers.on_size_change({ width: 74 }, { notify() {} });
   for (const em of [0.6, 0.48, 0.72]) {
-    change(em);
+    useWidths(new Map(Array.from(name + "0123456789", (letter) => [letter, em])));
     assert.equal(namePx(name, labels.size("tab", name)), 75);
   }
 });

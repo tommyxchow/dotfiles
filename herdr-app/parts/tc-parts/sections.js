@@ -66,7 +66,7 @@ import { DOT_PX, HEADING_BOTTOM, HEAD_LEAD, LINE_PX, dayHeading, headRoom, headi
 import { SECTION_ICONS } from "./side/section-icons.js";
 import { meter } from "./side/meters.js";
 import { SHIPPED_WIDTH, shippedCard } from "./side/shipped-card.js";
-import { ACTIONS, ACTION_WIDTH, actionButton } from "./shared/actions.js";
+import { ACTIONS, actionWidth, actionButton } from "./shared/actions.js";
 import { landing, landingSlot } from "./shared/landing.js";
 import { textPx } from "./shared/lines.js";
 import { linkTip } from "./shared/link-says.js";
@@ -493,7 +493,7 @@ const BUTTONS = {
       ["Under way", solidButton("ends-off", "Closing…", t, none, true)],
     ]),
     part("Main button of a card", (t, v) => [
-      ...v.held((end) => actionButton(t, `act${end}`, "answer", none), { key: "act", w: ACTION_WIDTH }),
+      ...v.held((end) => actionButton(t, `act${end}`, "answer", none), { key: "act", w: actionWidth() }),
       ...Object.keys(ACTIONS).map((kind) => [FOR[kind], actionButton(t, `act-${kind}`, kind, none)]),
       ["To a session", actionButton(t, "act-to", "session", none, { to: { name: "nav-flicker", app: CLAUDE } })],
       [

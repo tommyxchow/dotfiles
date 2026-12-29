@@ -10,12 +10,13 @@ import { shortButton, textButton, toggleButton } from "./buttons.js";
 import { forTheme } from "./doc-images.js";
 import { CodeColors, drawColors, wrapped } from "./code-colors.js";
 import { codeBeside, codeFont, codeWords, codeWordsPx } from "./code-font.js";
-import { drawnPx, folderIn, textPx } from "./lines.js";
-import { readingFont } from "./reading-font.js";
+import { drawnPx, folderIn, forFont, textPx } from "./lines.js";
+import { readingSerif as picked } from "./reading-font.js";
+import { uiFont } from "./interface-font.js";
 import { dollars } from "./dollars.js";
 import { END_MOST, hearsPlainly, pretty } from "./pretty.js";
 import { curly, curlyHeading, exactly, heldWords, neat } from "./quotes.js";
-import { SERIFS, facesOf } from "./serifs.js";
+import { facesOf } from "./serifs.js";
 import { deadLines } from "./dead-links.js";
 import { linkTips } from "./link-spots.js";
 import { asSquares, codeMarks, codeStrikes, readIn, readThrough, softMarks, withoutStrikes } from "./soft-marks.js";
@@ -25,7 +26,6 @@ import {
   ROW,
   ICON,
   FLOAT_PAD,
-  UI_FONT,
   lookOf,
   seenOver,
   typeSize,
@@ -48,16 +48,12 @@ export const TEXT_WIDTH = 640;
 export { titleSize };
 
 // The font a page's running text is set in: its title, headings, paragraphs and lists. The rest of it, like tables,
-// captions and buttons, is in UI_FONT, which reads better small. The page menu picks it (reading-font.js). Sans is also what
-// nothing picked gets, and "figtree", a third choice until December 2026.
-const picked = () => {
-  const { font, serif } = readingFont();
-  return font === "libron" ? (SERIFS.find((s) => s.value === serif) ?? SERIFS[0]) : null;
-};
+// captions and buttons, is in the interface font. A new reader starts in the Settings default (Literata).
+// The old "figtree" pick and an empty serif list use Sans.
 export const serif = () => Boolean(picked());
 const faceFor = (part) => {
   const face = picked();
-  return face ? facesOf(face, app()?.platform === "windows")[part] : UI_FONT;
+  return face ? facesOf(face, app()?.platform === "windows")[part] : uiFont();
 };
 export const pageFont = () => faceFor("text");
 export const readingSize = () => picked()?.size ?? typeSize.body;
@@ -216,7 +212,7 @@ const centered = (wide, { column, reach = 0, past = 0 }) => ({
 // sideways, from edge to edge of the pane.
 export const STEADY = 880;
 const WRAPS = 1.7;
-const wanted = new WeakMap(); // Only the longest cell of each column is measured, since a letter at a time is slow in Herdr.
+const tableWidths = forFont(() => new WeakMap()); // Measure only the longest cell of each column.
 const longestOf = (column) => {
   let [most] = column,
     long = cells(most);
@@ -227,6 +223,7 @@ const longestOf = (column) => {
   return most;
 };
 const tableWants = (block) => {
+  const wanted = tableWidths();
   if (!wanted.has(block))
     wanted.set(
       block,
@@ -812,7 +809,7 @@ function stepRow(t, id, block, width, { copy, act, command: isCommand }, marks, 
   const command = isCommand || Boolean(language) || /^[/!$]/.test(words),
     size = command ? typeSize.lead : typeSize.body,
     wide = (command ? 1.25 : 1) * textPx(words, size);
-  const buttons = (act ? textPx(act.label, TEXT) + 22 + 4 + BUTTON : COPY + 2) + FLOAT_PAD,
+  const buttons = (act ? textPx(act.label, TEXT) + 22 + 4 + BUTTON : copyPx() + 2) + FLOAT_PAD,
     beside = width - 2 - CODE_PAD - 12 - buttons,
     under = beside < Math.min(STEP_LEAST, wide) || wide > STEP_LINES * beside,
     room = under ? width - 2 - 2 * CODE_PAD : beside;
@@ -866,7 +863,7 @@ function stepRow(t, id, block, width, { copy, act, command: isCommand }, marks, 
     ? box.pb(FLOAT_PAD).child(text.flex_none().w(room)).child(h_flex().justify_end().child(acts))
     : box.child(text).child(acts);
 }
-const COPY = textPx("Copy", TEXT) + ICON + 6 + 20; // With its icon and its sides.
+const copyPx = () => textPx("Copy", TEXT) + ICON + 6 + 20; // With its icon and its sides.
 
 // The header block of a file, as its names and what each says.
 const front = (t, rows, width, freshNames) =>

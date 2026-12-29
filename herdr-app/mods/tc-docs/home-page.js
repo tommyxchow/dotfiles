@@ -32,7 +32,7 @@ import { QuestionPictures } from "./question-pictures.js";
 import { HIGH, Parade, parade } from "./parade.js";
 import { SETTLES, agentsLine, forgetNeeds, needs, headlineOf } from "./home-needs.js";
 import {
-  BY_PROJECT_PX,
+  byProjectPx,
   HIDDEN,
   START,
   agentProject,
@@ -1216,7 +1216,7 @@ export class HomePage {
         24 +
         textPx(START, TEXT) +
         20 +
-        (any ? 24 + BY_PROJECT_PX + switchPx(VIEWS.map((one) => one.label)) : 0),
+        (any ? 24 + byProjectPx() + switchPx(VIEWS.map((one) => one.label)) : 0),
       fits = both + 18 + textPx(stands, LEAD) <= room,
       beside = this.rest.keep("agents-beside", fits, room),
       line =

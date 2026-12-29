@@ -45,7 +45,7 @@ export const sized = (bytes) => {
   const mb = bytes / 2 ** 20;
   return mb >= 999.5 ? `${gigabytes(Math.max(bytes, GB))} GB` : `${mb < 1 ? mb.toFixed(1) : Math.round(mb)} MB`;
 };
-export const SIZE_PX = figuresPx("000 MB", TEXT); // So the words before it end on one line, whatever it holds.
+export const sizePx = () => figuresPx("000 MB", TEXT); // So the words before it end on one line, whatever it holds.
 
 // The one a session is in, if any, and what it's called there. A plain shell has no name of its own.
 const paneOf = (address) => panes().find((one) => one.terminal === address);
@@ -76,7 +76,7 @@ export const barRows = (t, n, icon = true, real = []) =>
         .child(bar(t, real[i]?.says ? drawnPx(real[i].says, TEXT) : icon ? STANDS : 40, TEXT, LINE_PX).flex_none())
         .child(
           h_flex()
-            .w(SIZE_PX)
+            .w(sizePx())
             .flex_none()
             .justify_end()
             .child(bar(t, 44, TEXT, LINE_PX)),
@@ -406,7 +406,7 @@ export class HeavySessions {
                 h_flex()
                   .id(`${id}-held`)
                   .flex_none()
-                  .min_w(SIZE_PX)
+                  .min_w(sizePx())
                   .justify_end()
                   .h(LINE_PX)
                   .line_height(`${LINE_PX}px`)

@@ -114,7 +114,7 @@ import {
   storyUnder,
 } from "./story-rows.js";
 import { keeps } from "./keeps.js";
-import { Calendar, VIEWS_PX, titleFits, isView } from "./activity-calendar.js";
+import { Calendar, viewsPx, titleFits, isView } from "./activity-calendar.js";
 import { dateWords } from "./activity-dates.js";
 import { later, midnight } from "./activity-week.js";
 import { chooses, pretty } from "./shared/pretty.js";
@@ -155,7 +155,7 @@ const PAD = 12,
   ROW_PAD = 6,
   GAP = 12,
   NAME_MAX = 220; // About 34 letters, since no column is as wide as the longest.
-const TIME = figuresPx("12:59pm", TEXT);
+const timePx = () => figuresPx("12:59pm", TEXT);
 
 // A row is an entry of the log or a story of a few, and only a story has decisions.
 const isStory = (row) => Boolean(row?.decisions);
@@ -1170,7 +1170,7 @@ export class ActivityPage {
               .flex_none()
               .child(
                 this.finder.draw(t, "activity-find", {
-                  wide: tight ? column - (under ? 0 : VIEWS_PX + gap) : 210,
+                  wide: tight ? column - (under ? 0 : viewsPx() + gap) : 210,
                   focused: this.finding,
                   words: this.query,
                   tip: { title: "Search activity", keys: findKeys() },
@@ -1376,7 +1376,7 @@ export class ActivityPage {
                           ? dayRecap(
                               t,
                               part.summary.recap,
-                              { column, time: tight ? 0 : TIME, day: part.summary.day },
+                              { column, time: tight ? 0 : timePx(), day: part.summary.day },
                               (one, cx) => this.toHighlight(one, docs, cx),
                             )
                           : dayHeadline(t, part.summary, column)
@@ -1838,7 +1838,7 @@ export class ActivityPage {
       icon = harnessIcon(t, id, app, this.live.has(entry.by), id);
     // A tight page has the time after the name, on the same line, which it never pushes off.
     const room = column - text,
-      nameMax = tight ? Math.min(NAME_MAX, room - TIME - GAP - iconPx(icon.length ? app : null)) : NAME_MAX;
+      nameMax = tight ? Math.min(NAME_MAX, room - timePx() - GAP - iconPx(icon.length ? app : null)) : NAME_MAX;
     const by = () =>
       h_flex()
         .flex_none()
@@ -1875,7 +1875,7 @@ export class ActivityPage {
       marks = searched ? markFound(t, searched.spotsOf) : undefined;
     // What the title has, past the time. The button's room is kept while it's closed, and it never turns
     // bold, so its lines break at the same words as it opens.
-    const titlePx = column - text - (tight ? 0 : TIME + GAP);
+    const titlePx = column - text - (tight ? 0 : timePx() + GAP);
     // Herdr lays out every box of every row on each frame, so a row has no box that only holds another.
     const title = () =>
       div()
@@ -1945,7 +1945,7 @@ export class ActivityPage {
           ),
       )
       .child(title().flex_1().min_w(0))
-      .when(!tight, (el) => el.child(time().w(TIME).justify_end())); // At the end, so every row starts at the page's edge.
+      .when(!tight, (el) => el.child(time().w(timePx()).justify_end())); // At the end, so every row starts at the page's edge.
     // An open one's own lines come after these.
     const who = name
         ? { el: by(), px: iconPx(icon.length ? app : null) + Math.min(textPx(name, TEXT), nameMax) }

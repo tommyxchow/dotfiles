@@ -6,7 +6,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { terminals } from "./shared/one-read.js";
-import { ENDS, SIZE_PX, barRows, sized } from "./heavy-sessions.js";
+import { ENDS, sizePx, barRows, sized } from "./heavy-sessions.js";
 import { LINE_PX, line } from "./parts.js";
 import { hung, iconButton, shortButton, textButton } from "./shared/buttons.js";
 import { Twice } from "./shared/close-twice.js";
@@ -280,7 +280,7 @@ export class LeftoverRows {
       .children([
         h_flex()
           .flex_none()
-          .min_w(SIZE_PX)
+          .min_w(sizePx())
           .justify_end()
           .h(LINE_PX)
           .line_height(`${LINE_PX}px`)

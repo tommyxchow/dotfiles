@@ -132,12 +132,18 @@ test("a doc's path clicked in a terminal goes to tc-docs first, then to whatever
   assert.deepEqual(tcLayout({ ...main(), link_handlers: ["viewer"] }, "0.1.20").link_handlers, ["tc-docs", "viewer"]);
 });
 
-test("everything else is main's own, so saved sizes keep applying, but of its Look choices only Pane gaps is left", () => {
+test("Settings keeps Pane gaps and lists the same reading fonts as Docs", async () => {
+  const { SERIFS } = await import("./shared/serifs.js");
   const tc = tcLayout(main(), "0.1.20");
 
   assert.equal(tc.id, "root");
   assert.deepEqual(at(tc, 0).size, { px: 480 }, "wide, unlike main's");
-  assert.deepEqual(Object.keys(tc.options), ["pane_gaps"]);
+  assert.deepEqual(Object.keys(tc.options), ["pane_gaps", "reading_font"]);
+  assert.deepEqual(tc.options.reading_font.choices, [
+    { value: "allo", label: "Sans" },
+    ...SERIFS.map(({ value, label }) => ({ value, label })),
+  ]);
+  assert.equal(tc.options.reading_font.default, "literata");
   assert.equal(tc.options.pane_gaps.default, false);
   assert.deepEqual({ ...at(tc, 1, 1).content, pane: null }, { kind: "workspace", pane: null });
   assert.deepEqual(tc.cloned_from, { name: "main", version: "0.1.20" });
@@ -164,10 +170,23 @@ test("a computer that has our layout keeps the sidebar's width in it, since a ne
   }
 });
 
-test("what you pick under Settings > Look shows, since the layout sets none of it but the interface font and the themes", () => {
-  const tc = tcLayout(main(), "0.1.20"),
+test("an empty serif list leaves Sans and no redundant reading choice in Settings", async () => {
+  const { SERIFS } = await import("./shared/serifs.js"),
+    all = SERIFS.splice(0);
+  try {
+    const layout = tcLayout(main(), "0.1.20");
+    assert.equal(layout.options.reading_font, undefined);
+    assert.ok(layout.tc_fonts.length);
+    assert.ok(layout.tc_fonts.every((name) => name.includes("AlloTT")));
+  } finally {
+    SERIFS.push(...all);
+  }
+});
+
+test("Settings > Look controls both interface and terminal fonts, even if the source layout named them", () => {
+  const tc = tcLayout({ ...main(), ui_font: "Old Sans", font: "Old Mono" }, "0.1.20"),
     look =
-      "font font_size font_weight font_weight_bold font_ligatures terminal_line_height terminal_cell_width terminal_scroll_speed minimum_contrast appearance colors";
+      "ui_font font font_size font_weight font_weight_bold font_ligatures terminal_line_height terminal_cell_width terminal_scroll_speed minimum_contrast appearance colors";
   assert.deepEqual(
     look.split(" ").filter((key) => key in tc),
     [],
@@ -194,5 +213,5 @@ test("a part another Herdr doesn't have is in no gap's changes, which it would r
     assert.deepEqual(Object.keys(nodes).sort(), ["all", "main"]);
   assert.deepEqual(tcLayout(from, "0.1.20").divider, { width: 1, color: "border" });
   delete from.options.pane_gaps.set;
-  assert.deepEqual(tcLayout(from, "0.1.20").options, {}, "with nothing to pick, all is joined");
+  assert.equal(tcLayout(from, "0.1.20").options.pane_gaps, undefined, "with nothing to pick, all is joined");
 });

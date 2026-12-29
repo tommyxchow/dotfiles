@@ -1,7 +1,97 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host } from "../test/fake-host.mjs";
+import { host, loadMod, text } from "../test/fake-host.mjs";
 import { evenLines, textPx, twoLines, wide, wordLines } from "./lines.js";
+
+test("missing families give one notice per change and code keeps the selected weight", async () => {
+  const { measureFonts } = await loadMod("../shared/interface-font.js"),
+    { codeFont } = await import("./code-font.js"),
+    { div } = await import("gpui-kit"),
+    { style } = await import("../test/fake-host.mjs"),
+    notes = [];
+  host.reset({
+    fonts: ["Allo TT", "JetBrains Mono", "Another Mono"],
+    settings: { ui_font_family: "Gone Sans", font_family: "Gone Mono", font_weight: 550 },
+    notify: (note) => notes.push(note.title),
+  });
+  try {
+    measureFonts();
+    measureFonts();
+    assert.equal(notes.length, 1);
+    assert.match(notes[0], /Gone Sans.*Allo.*Gone Mono.*JetBrains Mono/);
+    assert.equal(style(codeFont()(div()), "font_family"), "JetBrains Mono");
+    host.state.settings = { font_family: "Another Mono", font_weight: 550 };
+    assert.equal(style(codeFont()(div()), "font_family"), "Another Mono");
+    assert.equal(style(codeFont()(div()), "font_weight"), 550);
+  } finally {
+    host.reset({});
+  }
+});
+
+test("a font with proportional digits gets equal cells only for the digits", async () => {
+  const { measureFonts, useFonts } = await loadMod("../shared/interface-font.js"),
+    { figures } = await import("./figures.js"),
+    { findAll, style } = await import("../test/fake-host.mjs");
+  host.reset({ fonts: ["Proportional"], settings: { ui_font_family: "Proportional" } });
+  try {
+    for (const el of measureFonts()) el.handlers.on_size_change({ width: text(el) === "1" ? 35 : 60 }, { notify() {} });
+    useFonts();
+    const number = figures("1:00", 12);
+    assert.equal(text(number), "1:00");
+    const cells = findAll(number, (el) => Boolean(style(el, "w")));
+    assert.deepEqual(cells.map(text), ["1", "0", "0"]);
+    assert.equal(new Set(cells.map((el) => style(el, "w"))).size, 1);
+  } finally {
+    host.reset({});
+    useFonts();
+  }
+});
+
+test("measuring a new family replaces cached breaks and widths, and returning to it reuses the measurements", async () => {
+  const { measureFonts, useFonts } = await loadMod("../shared/interface-font.js"),
+    { codeWordsPx } = await import("./code-font.js"),
+    { figureWidth } = await import("./figures.js"),
+    { actionWidth } = await import("./actions.js"),
+    { isCut } = await import("./tab-name.js"),
+    { datesPx } = await loadMod("tc-docs/activity-dates.js");
+  const widths = () => [
+    textPx("iiii", 10),
+    wordLines("iiii iiii", 10, 40, 2),
+    codeWordsPx("test"),
+    figureWidth(10),
+    actionWidth(),
+    datesPx(900),
+    isCut("iiii", 24, 10),
+  ];
+  host.reset({ settings: {}, fonts: ["Wide Sans", "Wide Mono"] });
+  const before = widths();
+  try {
+    host.state.settings = { ui_font_family: "Wide Sans", font_family: "Wide Mono", zoom: 1.5 };
+    const measure = measureFonts();
+    for (const el of measure) {
+      el.handlers.on_size_change({ width: text(el).length * 0.8 * 100 * 1.5 }, { notify() {} });
+    }
+    useFonts();
+    const after = widths();
+    assert.ok(after[0] > before[0]);
+    assert.deepEqual(after[1], ["iiii", "iiii"]);
+    assert.ok(after[2] > before[2] && after[3] > before[3]);
+    assert.ok(after[4] > before[4], "action labels get room in the wider font");
+    assert.ok(after[5] > before[5], "the date and Today button get room too");
+    assert.deepEqual([before[6], after[6]], [false, true], "a tab that no longer fits gets a tooltip");
+    const wide = host.state.settings;
+    host.state.settings = {};
+    useFonts();
+    assert.deepEqual(widths(), before);
+    host.state.settings = wide;
+    useFonts();
+    assert.deepEqual(widths(), after);
+    assert.deepEqual(measureFonts(), []);
+  } finally {
+    host.reset({});
+    useFonts();
+  }
+});
 
 test("longer text breaks between words, and keeps every word", () => {
   const { first, rest, cut } = twoLines(

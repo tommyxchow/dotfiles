@@ -4,7 +4,7 @@ Sizes, colors, corners, depth, words, icons and themes, and the shared parts tha
 
 ## One set of parts
 
-- **A change of look starts in `shared/look.js` and `themes/`.** `UI_FONT` names the family in the layout. For example, `Figtree` reads `fonts/figtree/Figtree-Regular.ttf` and the Medium, SemiBold and Bold files beside it. `figures.js` uses the family's Tabular variant when available. The width estimates in `lines.js` and `figures.js` are measured for Allo, so check wrapping and columns when switching families. Code and a reader's chosen serif keep their own fonts.
+- **A change of look starts in `shared/look.js` and `themes/`.** Leave the interface and terminal families to Settings. `UI_FONT` names the bundled fallback. `interface-font.js` measures other families in the window, and `figures.js` keeps changing digits the same width. The reading choices in Settings and Docs come from `shared/serifs.js`.
 - **Pages outside Herdr use `pick-theme.mjs`.** `pageTheme` dresses the two theme files as a panel would. `fontCss` embeds the fonts and `pageCss` exposes the same colors, corners and `typeSize` names to the phone PDF, phone choices, picture captions, diagrams, mock-ups and the parts comparison. The walk's captions and contact sheet use the dark theme over footage. The PR report is a Herdr page. For a mock-up use `var(--font)`, `var(--ui)`, `var(--ink)`, `var(--card)` and `var(--box)` in the spec. A picture of a chart uses the same `seriesLayout` in `shared/chart-math.js` as Docs.
 - **Our mods look like one set, and Docs is the look I like.** Take text sizes, rows,
   corners and icon size from `herdr-app/shared/look.js`, buttons from `buttons.js` beside it, the readable or

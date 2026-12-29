@@ -30,7 +30,7 @@ const AS = [
 export const NAME = "Your requests",
   SAYS = "What you asked for in chat, where it stands, and what came of it";
 const LABEL_MOST = 18,
-  WORDS_LEAST = Math.ceil(textPx(NAME, LEAD) * 1.06 + 8 + textPx("888 open", LEAD)), // So the switch is in one place whichever list is up.
+  wordsLeast = () => Math.ceil(textPx(NAME, LEAD) * 1.06 + 8 + textPx("888 open", LEAD)), // So the switch is in one place whichever list is up.
   APART = 16;
 
 // Which of them shows, kept on this computer. One that isn't there any more is the board, since that's the nearest to it.
@@ -47,8 +47,8 @@ export function askedHeading(t, view, { name = NAME, many = null, says = SAYS, l
   const { shown, choices, pick } = view.askedAs,
     room = view.at.main,
     switched = switchPx(choices.map(({ label }) => label)),
-    isBeside = WORDS_LEAST + APART + switched <= room,
-    left = room - WORDS_LEAST - switched - 2 * APART,
+    isBeside = wordsLeast() + APART + switched <= room,
+    left = room - wordsLeast() - switched - 2 * APART,
     fits = Boolean(tools) && isBeside && tools.px(left) <= left,
     isUnder = Boolean(tools?.under) && !fits;
   const words = div()

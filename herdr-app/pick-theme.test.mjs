@@ -4,10 +4,23 @@ import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { pickTheme, slugOf, themeNamed } from "./pick-theme.mjs";
+import { pageCss, pickTheme, slugOf, themeNamed } from "./pick-theme.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+test("new diagrams and reports use the current families, with safe fallbacks for unavailable or invalid names", () => {
+  const home = tempFolder("page-fonts-"),
+    set = (ui_font, font) => writeFileSync(join(home, "settings.json"), JSON.stringify({ ui_font, font }));
+  set("Segoe UI", "Mono Two");
+  assert.match(pageCss(home), /--font:"Segoe UI","Allo TT",system-ui,sans-serif;--mono:"Mono Two","JetBrains Mono"/);
+  set("Geist", "JetBrains Mono");
+  assert.match(pageCss(home), /--font:"Geist","Allo TT"/);
+  set("</style><script>alert(1)</script>", 42);
+  assert.doesNotMatch(pageCss(home), /script|--mono:"42"/);
+  writeFileSync(join(home, "settings.json"), "{");
+  assert.match(pageCss(home), /--font:"Allo TT",system-ui,sans-serif;--mono:"JetBrains Mono"/);
+});
 
 test("a theme goes by its name in any capitals, with spaces or dashes, and one that isn't ours has none", () => {
   assert.deepEqual(["OLED", "oled", "monokai-black", "black & ruby", "tidy-light", "dracula"].map(themeNamed), [

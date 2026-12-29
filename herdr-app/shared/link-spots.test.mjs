@@ -185,12 +185,20 @@ test("a new font or zoom has its links found again", async () => {
   await rest();
   await rest();
   assert.equal(asked.length, 1, "the same words are laid out once");
-  host.state.shared["tc.docs.font"] = "plex";
+  host.state.fonts = ["Segoe UI"];
+  host.state.settings = { ui_font_family: "Segoe UI" };
   await rest();
-  assert.equal(asked.length, 2);
-  host.state.settings = { zoom: 1.25 };
+  assert.equal(asked.length, 2, "a new interface font changes Sans");
+  const { setReadingFont } = await loadMod("../shared/reading-font.js");
+  setReadingFont({ font: "libron", serif: "literata" });
   await rest();
   assert.equal(asked.length, 3);
+  setReadingFont({ font: "libron", serif: "roboto" });
+  await rest();
+  assert.equal(asked.length, 4, "another pick before either was saved");
+  host.state.settings = { zoom: 1.25 };
+  await rest();
+  assert.equal(asked.length, 5);
 });
 
 test("a tooltip's icon has the color of the theme it's drawn in, not of the one it was found in", async () => {

@@ -61,18 +61,9 @@ import { statusColor } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
 import { codeWords, codeWordsPx } from "./shared/code-font.js";
 import { floatBar, floatCorner, floatSteps, heldBar } from "./shared/float-bar.js";
-import {
-  TEXT,
-  ROW,
-  ICON,
-  UI_FONT,
-  lookOf,
-  shortCorner,
-  typeSize,
-  textStyle,
-  titleLine,
-  readingLine,
-} from "./shared/look.js";
+import { TEXT, ROW, ICON, lookOf, shortCorner, typeSize, textStyle, titleLine, readingLine } from "./shared/look.js";
+import { uiFont } from "./shared/interface-font.js";
+import { textLayout } from "./shared/reading-font.js";
 import { bar, block, fainter } from "./shared/skeleton.js";
 import { foldArrow, gapArrow, lights, putOut } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
@@ -1239,7 +1230,7 @@ export class Reader {
       tops = this.tops(),
       tall = this.height || 1000,
       ahead = this.ahead(),
-      size = `${column}|${pageFont()}|${settings().font_size}|${settings().terminal_line_height}`;
+      size = `${column}|${pageFont()}|${textLayout()}|${settings().font_size}|${settings().terminal_line_height}`;
     if (page.size !== size) {
       if (page.size) this.holdPlace();
       page.size = size;
@@ -1350,7 +1341,7 @@ export class Reader {
         v_flex()
           .id(`reader-${page.id}`)
           .size_full()
-          .font_family(UI_FONT)
+          .font_family(uiFont())
           .map(copiesPlainly)
           .overflow_y_scroll()
           .track_scroll(page.scroll)
@@ -1699,7 +1690,7 @@ export class Reader {
           .child(div().text_size(typeSize.subheading).map(textStyle.section).child(label))
           .children(notes.map((note) => div().flex_none().text_size(TEXT).text_color(t.dim).child(note)))
           .when(
-            switches && textPx(label, typeSize.subheading) * 1.06 + slots.add + slots.del + modePx + 40 <= column,
+            switches && textPx(label, typeSize.subheading) * 1.06 + slots.add + slots.del + modePx() + 40 <= column,
             (e) => e.child(this.counts(total, t)),
           )
           .child(div().flex_1())

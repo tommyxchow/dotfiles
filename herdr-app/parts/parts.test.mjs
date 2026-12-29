@@ -77,6 +77,7 @@ test("what the kitchen sink takes from a shared part is still there, since it op
 
 // What draws but isn't a part to look at by itself, and why.
 const NOT_ALONE = {
+  measureFonts: "invisible samples laid out off screen to measure the current font",
   // Only ever inside a part that's in the kitchen sink.
   "cardHead, cardWords, cardTop, cardIcon, askLine": "in the cards",
   "optionRow, choiceRows, choiceWords, pickWords, checkMark, letterAt, pencil, fieldSend": "in a question's card",

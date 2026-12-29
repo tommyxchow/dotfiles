@@ -8,7 +8,7 @@ import { day, daysAgo } from "./shared/format.js";
 import { drawnPx, linesOf, wide } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { failureIn, isDismissed, whoHas } from "./shared/failures.js";
-import { FIX_PX, FIX_TALL, failureLine, failureMenu, rowButton } from "./shared/failure-view.js";
+import { fixPx, FIX_TALL, failureLine, failureMenu, rowButton } from "./shared/failure-view.js";
 import { tipOn } from "./shared/tip.js";
 import { LINE_PAD, WORDS, heading, line, placeIn, placePx, pressable, rows, section, spreadOut } from "./home-parts.js";
 import { ASK_MARK as MARK, ASK_WORDS as WORDS_AT } from "./home-style.js";
@@ -53,7 +53,7 @@ export function wrong(view) {
       up: LINE_PAD,
       under: has && {
         wide: drawnPx(`${has.says} · ${failure.title}`, TEXT),
-        button: has.can ? [FIX_PX, FIX_TALL] : null,
+        button: has.can ? [fixPx(), FIX_TALL] : null,
       },
     });
     return { entry, at, failure, lines, cut };

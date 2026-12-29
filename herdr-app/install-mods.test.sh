@@ -82,6 +82,15 @@ fi
 for folder in $serifs; do
   if [ ! -f "$bare/fonts/$folder-Regular.ttf" ]; then echo "FAIL  missing $folder without Node"; failed=1; fi
 done
+# An empty trial list stops installing the files even while their folders remain.
+printf 'export const SERIFS = [];\n' > "$DOTFILES/herdr-app/shared/serifs.js"
+mkdir -p "$tmp/sans/layouts"
+HERDR_APP_DIR="$tmp/sans" run > "$tmp/sans.log"
+if [ ! -f "$tmp/sans/fonts/Demo-Regular.ttf" ] || [ "$(find "$tmp/sans/fonts" -name '*.ttf' | wc -l)" -ne 1 ]; then
+  echo "FAIL  only the interface font is installed with the last serif removed"
+  failed=1
+fi
+cp "$here/shared/serifs.js" "$DOTFILES/herdr-app/shared/serifs.js"
 # Herdr docks a mod folder it finds without its mod.json, so a new one mustn't be there while its files are put aside.
 bare_mods() { for folder in "$HERDR_APP_DIR"/mods/*/; do [ ! -d "$folder" ] || [ -f "$folder/mod.json" ] || echo "$folder"; done; }
 first="$(cp() { bare_mods >> "$tmp/bare"; command cp "$@"; }; run)"
@@ -267,7 +276,6 @@ if ! printf '%s\n' "$first" | grep -qF "COPY  $HERDR_APP_DIR/fonts/Demo-Regular.
   echo "FAIL  the first run copies the UI font into the app's fonts/ folder"
   failed=1
 fi
-[ -n "$serifs" ] || { echo "FAIL  no serif is listed"; failed=1; }
 for folder in $serifs; do
   printf '%s\n' "$first" | grep -qF "COPY  $HERDR_APP_DIR/fonts/$folder-Regular.ttf" && continue
   echo "FAIL  the first run copies the serif $folder into the app's fonts/ folder"
@@ -375,16 +383,47 @@ old='{
   "font": "Nordwand Mono",
   "id": "root"
 }'
-font_after '{ "zoom": 1 }' - '{"zoom":1,"font":"NordwandMono"}' "a new computer starts in our font and keeps its other settings"
-font_after - - '{"font":"NordwandMono"}' "so does one with no settings yet"
+font_after '{ "zoom": 1 }' - '{"zoom":1,"font":"JetBrainsMono","ui_font":"AlloTT"}' "a new computer starts in our fonts and keeps its other settings"
+font_after - - '{"font":"JetBrainsMono","ui_font":"AlloTT"}' "so does one with no settings yet"
+font_after '{ "ui_font": "Segoe UI", "font": "Mono Two" }' - '{"ui_font":"SegoeUI","font":"MonoTwo"}' "both personal choices stay"
+font_after '{ "font": "Mono Two" }' '{"ui_font":"Allo TT"}' '{"font":"MonoTwo","ui_font":"AlloTT"}' "the old layout gives up only its interface font"
+font_after '{ "ui_font": "Geist" }' '{"ui_font":"Allo TT"}' '{"ui_font":"Geist"}' "an old override cannot undo a personal choice or reset"
 font_after '{ "zoom": 1 }' "$old" '{"zoom":1,"font":"NordwandMono"}' "one whose layout named the font keeps it"
-font_after '{ "font": "OpenMono" }' - '{"font":"OpenMono"}' "a font that's there stays on a new computer"
+font_after '{ "font": "OpenMono" }' - '{"font":"OpenMono","ui_font":"AlloTT"}' "a font that's there stays on a new computer"
 font_after '{ "font": "OpenMono" }' "$old" '{"font":"OpenMono"}' "and where the layout named another"
 font_after '{ "zoom": 1 }' '{ "id": "root" }' '{"zoom":1}' "Herdr's own default, once picked, stays"
 printf '{ "font": "Nordwand Mono" }\n' > "$settings.new"
 font_after '{ "font": "OpenMono" }' "$old" '{"font":"OpenMono"}' "what an install that stopped halfway left never replaces the settings"
 font_after 'not json' - 'notjson' "settings that can't be read are left as they were"
-case "$said" in *"  WARN  herdr-app font not set"*) ;; *) echo "FAIL  and it warns; got: $said"; failed=1 ;; esac
+case "$said" in *"  WARN  herdr-app fonts not set"*) ;; *) echo "FAIL  and it warns; got: $said"; failed=1 ;; esac
+
+# Make a real Settings edit between the installer preparing a replacement and putting it in place.
+cat > "$tmp/edit.cjs" <<'JS'
+const fs = require("node:fs"), write = fs.writeFileSync;
+fs.writeFileSync = (path, ...args) => {
+  write(path, ...args);
+  if (!/settings\.json(?:\.\d+)?\.new$/.test(path)) return;
+  const file = path.replace(/(?:\.\d+)?\.new$/, "");
+  const settings = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (settings.font !== "Geist Mono") write(file, JSON.stringify({ ...settings, font: "Geist Mono" }));
+};
+JS
+node() { command node -r "$tmp/edit.cjs" "$@"; }
+font_after '{"font":"Cascadia Code"}' '{"ui_font":"Allo TT"}' '{"font":"GeistMono","ui_font":"AlloTT"}' "a concurrent edit wins while seeding a font"
+font_after '{"font":"Cascadia Code","layouts":{"tc":{"pane_gaps":"4"}}}' '{}' '{"font":"GeistMono","layouts":{"tc":{"pane_gaps":true}}}' "a concurrent edit wins while switching Pane gaps"
+unset -f node
+
+printf '{"ui_font":"Allo TT","font":"Mono Two"}\n' > "$tc"
+printf '{"zoom":' > "$settings"
+said="$(MODS_FROM="$here/.."; write_herdr_app_layout 0.1.21 "" 2>&1)"
+if ! grep -q '"ui_font":"Allo TT"' "$tc" || [ -e "$tc.new" ]; then
+  echo "FAIL  the previous layout keeps both fonts while Settings is unreadable"; failed=1
+fi
+printf '{"zoom":1}\n' > "$settings"
+said="$(MODS_FROM="$here/.."; write_herdr_app_layout 0.1.21 "" 2>&1)"
+if [ "$(tr -d ' \r\n' < "$settings")" != '{"zoom":1,"font":"MonoTwo","ui_font":"AlloTT"}' ]; then
+  echo "FAIL  the next install retries both fonts"; failed=1
+fi
 
 # Pane gaps, which was a size and is a yes or no.
 gaps='{ "id": "root" }'

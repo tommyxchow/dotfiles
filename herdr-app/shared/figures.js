@@ -6,15 +6,13 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { fonts } from "herdr";
-import { textEm } from "./lines.js";
+import { textEm, widths } from "./lines.js";
 import { UI_FONT } from "./look.js";
+import { uiFont } from "./interface-font.js";
 
 export const TABULAR = `${UI_FONT} Tabular`;
 
-// A digit's width in it at SemiBold, the widest weight it has, rounded up. At Regular it runs 0.607em.
-const FIGURE_EM = 0.63;
-
-export const figureWidth = (size) => size * FIGURE_EM;
+export const figureWidth = (size) => size * widths.digitEm;
 
 // How wide `text` draws through figures(), a little over: its digits by their width, the rest as any text.
 export function figuresPx(text, size) {
@@ -36,12 +34,23 @@ function installed() {
 }
 
 // `text` in tabular digits, at `size`. Its weight and color are the ones around it.
-export const figures = (text, size) =>
-  h_flex()
+export function figures(text, size) {
+  const family = uiFont();
+  const row = h_flex()
     .flex_none()
     .text_size(size)
-    .when(installed(), (e) => e.font_family(TABULAR))
-    .child(String(text));
+    .font_family(family === UI_FONT && installed() ? TABULAR : family);
+  if (!widths.proportionalDigits || family === UI_FONT) return row.child(String(text));
+  // Herdr has no switch for tabular numbers. Keep punctuation at its own width.
+  return row.children(
+    String(text)
+      .split(/(\d)/)
+      .filter(Boolean)
+      .map((part) =>
+        /\d/.test(part) ? div().flex_none().w(figureWidth(size)).text_center().child(part) : div().child(part),
+      ),
+  );
+}
 
 // Changed lines as every row and card has them, "+16" in green and "−4" in red: a count and its color are read faster
 // than a sentence. Either can be missing.

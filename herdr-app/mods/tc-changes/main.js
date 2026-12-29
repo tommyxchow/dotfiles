@@ -309,7 +309,7 @@ import { called } from "./shared/hq.js";
 import { closeTab } from "./shared/close-tab.js";
 import { compact, count, thousands } from "./shared/format.js";
 import { codeBeside, codeFont, codeWords, codeWordsPx } from "./shared/code-font.js";
-import { drawnPx, folderIn, textEm, textPx } from "./shared/lines.js";
+import { drawnPx, folderIn, forFont, textEm, textPx } from "./shared/lines.js";
 import { failed, notice, quoted, trouble, withSign } from "./shared/notice.js";
 import { pretty } from "./shared/pretty.js";
 import { goingTo, iconPx, namedLines, programAt, tipNaming } from "./shared/session-line.js";
@@ -432,7 +432,7 @@ const debugDelay = () => Number(localStorage.getItem("tc.debug.delay")) || 0;
 const PLAN_MISSING = "Couldn't read the plan";
 const PLAN_CHECK = 12;
 // The file header's Viewed checkbox: 7px padding each side, the 14px box, a 5px gap, the word.
-const VIEWED_WIDTH = 14 + 14 + 5 + textPx("Viewed", TEXT);
+const viewedWidth = () => 14 + 14 + 5 + textPx("Viewed", TEXT);
 // The room the file header's name keeps, about "main.test.js", before its buttons take any: they go
 // in FILE_GIVE_WAY's order.
 const NAME_KEEPS = 80;
@@ -447,8 +447,9 @@ const FOLDER_MIN = 40;
 // The gap between a name and its folder.
 const FOLDER_GAP = 8;
 // How wide a file's count draws, kept, since each draw measures every file's and most are the same few.
-const countWidths = new Map();
+const fileCounts = forFont(() => new Map());
 function countPx(sign, n) {
+  const countWidths = fileCounts();
   const said = sign + n;
   let px = countWidths.get(said);
   if (px === undefined) {
@@ -635,11 +636,11 @@ const COPY = "Copy lines", // Its icon's tooltip.
   KEPT = "Your new comment is kept",
   px = (words) => Math.ceil(textPx(words, TEXT)),
   copiedWords = (n) => `Copied ${count(n, "line", "lines")}`;
-const BOX_BUTTONS = px("Cancel") + 20 + 2 + 72;
+const boxButtons = () => px("Cancel") + 20 + 2 + 72;
 // A removed comment's strip: which one it was, then a 24px Undo button 8px after it.
 const REMOVED_HEIGHT = 2 * PAD + LINE,
   UNDO_GAP = 8,
-  UNDO_PX = Math.ceil(textPx("Undo", TEXT)) + 20;
+  undoPx = () => Math.ceil(textPx("Undo", TEXT)) + 20;
 // How wide those words draw in a place `width` wide, cut to leave Undo its room and keep it left of
 // where the x was. Set rather than left to the layout, since a press finds Undo by where it sits.
 const removedPx = (c, width) =>
@@ -647,7 +648,7 @@ const removedPx = (c, width) =>
     0,
     Math.min(
       Math.ceil(textPx(removedWords(c.text), WORDS)) + 4,
-      width - WORDS_AT - UNDO_GAP - UNDO_PX - CARD_BUTTON - CARD_END,
+      width - WORDS_AT - UNDO_GAP - undoPx() - CARD_BUTTON - CARD_END,
     ),
   );
 // The line under a comment too long to show whole, as on a doc.
@@ -4751,7 +4752,7 @@ export default class Changes extends View {
       : Math.max(px(linesText(lineLabel(selRows, sideOf(this.sel)))), px(copiedWords(selRows.length))) +
         4 +
         CARD_BUTTON;
-    return left + 12 + BOX_BUTTONS > width - WORDS_AT - TUCK;
+    return left + 12 + boxButtons() > width - WORDS_AT - TUCK;
   }
   emptyBox(size, side, selRows, edited) {
     return BOX_HEIGHT + (this.boxNarrow(this.boxRect(size, side).width, selRows, edited) ? ROW : 0);
@@ -4797,7 +4798,7 @@ export default class Changes extends View {
           end = left + width - CARD_END;
         if (entry.removed) {
           const undo = left + WORDS_AT + removedPx(entry.c, width) + UNDO_GAP;
-          return x >= undo && x < undo + UNDO_PX ? { id: entry.c.id, action: "undo" } : null;
+          return x >= undo && x < undo + undoPx() ? { id: entry.c.id, action: "undo" } : null;
         }
         if (x >= end - CARD_BUTTON && x < end) return { id: entry.c.id, action: "remove" };
         if (x >= end - 2 * CARD_BUTTON && x < end - CARD_BUTTON) return { id: entry.c.id, action: "edit" };
@@ -4952,7 +4953,7 @@ export default class Changes extends View {
               .child(
                 div()
                   .id(`card-undo-${c.id}`)
-                  .w(UNDO_PX)
+                  .w(undoPx())
                   .h(CARD_BUTTON)
                   .flex_none()
                   .flex()
@@ -5521,7 +5522,7 @@ export default class Changes extends View {
     const px = {
       tools: ROW + 2,
       steps: this.columned() ? 0 : 2 * ROW + 2 + (counted ? figuresPx(counter, TEXT) + 2 : 0) + 2,
-      word: VIEWED_WIDTH - ROW,
+      word: viewedWidth() - ROW,
     };
     const parts = { tools: true, steps: px.steps > 0, word: true };
     // The row's padding, the name's, the two change arrows, the first of the tools, Viewed's box and the gaps between them.
@@ -6541,7 +6542,7 @@ export default class Changes extends View {
                     .min_w(0)
                     .child(bar(t, 180, TEXT, BAR)),
                 )
-                .child(bar(t, VIEWED_WIDTH - 20, TEXT, BAR).flex_none()),
+                .child(bar(t, viewedWidth() - 20, TEXT, BAR).flex_none()),
             ),
           ),
       this.open && this.findOpen && this.findBar(t),

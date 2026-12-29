@@ -54,7 +54,7 @@ import { landedOf } from "./asked-landed.js";
 import { TIMELINE, askedHeading, earlierRequests } from "./home-board.js";
 import { datesPx } from "./activity-dates.js";
 import { dayHead, dayInSight, timelineOf } from "./asked-timeline.js";
-import { ASK_MARK as MARK, ASK_WORDS as WORDS, LEAD, REACH, WHEN } from "./home-style.js";
+import { ASK_MARK as MARK, ASK_WORDS as WORDS, LEAD, REACH, whenPx } from "./home-style.js";
 
 // A look lasts while Home is on screen in the window you're using, and going to a session and back within this is still
 // the same one. So what's new stays marked until you've been away.
@@ -742,7 +742,7 @@ function drawn(whole, view, cx, rows = null) {
       [name, place] = words >= WHOM_AT ? [has ? called(has) : "", inRepo(ship)] : ["", ""],
       whom = [name, place].filter(Boolean).join(" "),
       // More where a short title leaves it.
-      most = Math.max(WHOM_MOST, words - drawnPx(title, LEAD) - Math.max(WHEN, drawnPx(when, TEXT)) - 2 * 8);
+      most = Math.max(WHOM_MOST, words - drawnPx(title, LEAD) - Math.max(whenPx(), drawnPx(when, TEXT)) - 2 * 8);
     if (t === whole)
       sizes.push({
         lines: [drawnPx(title, LEAD)],
@@ -787,7 +787,7 @@ function drawn(whole, view, cx, rows = null) {
               ]
             : [],
         )
-        .child(h_flex().min_w(WHEN).justify_end().flex_none().text_color(t.dim).child(when)),
+        .child(h_flex().min_w(whenPx()).justify_end().flex_none().text_color(t.dim).child(when)),
     ];
   };
   // A day's small things, which open to a row each where the line stands.

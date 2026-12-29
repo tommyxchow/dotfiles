@@ -14,7 +14,7 @@ import { NEXT, Motion, drawRow } from "./motion.js";
 import { Row } from "./row-views.js";
 import { tipOn } from "./tip.js";
 import { boxesOf, runsOf } from "./word-boxes.js";
-import { shared } from "./one-read.js";
+import { textLayout } from "./reading-font.js";
 
 export { runsOf };
 
@@ -65,9 +65,7 @@ class LinkSpots {
   }
   // The pointer is on paragraph `id`. `box` is where that is in the window.
   enter(id, words, says, box, cx) {
-    const laid = [Math.round(box.width), settings().zoom ?? 1, JSON.stringify(shared("tc.docs.font") ?? null)].join(
-      "|",
-    );
+    const laid = [Math.round(box.width), settings().zoom ?? 1, textLayout()].join("|");
     if (this.on?.id === id && this.on.words === words && this.on.laid === laid) {
       this.on.box = box;
       return;

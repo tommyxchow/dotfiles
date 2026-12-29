@@ -89,7 +89,7 @@ import {
   withBegun,
 } from "./shared/sent-back.js";
 import {
-  BOTH_PX,
+  bothPx,
   LATE_MS,
   bothButton,
   bothFailed,
@@ -136,7 +136,8 @@ import { NOTE, OWN, RECOMMENDED, choiceLines } from "./shared/choice-row.js";
 import { fieldSend, pencil } from "./shared/own-words.js";
 import { asName, isSentBack, listOf, shownLetter } from "./shared/decision.js";
 import { Shine } from "./shared/finish.js";
-import { ICON, ROW, TEXT, UI_FONT, WORDS_TALL, lookOf, nested, seenOver, typeSize, textStyle } from "./shared/look.js";
+import { ICON, ROW, TEXT, WORDS_TALL, lookOf, nested, seenOver, typeSize, textStyle } from "./shared/look.js";
+import { uiFont } from "./shared/interface-font.js";
 import { sendWords, solidButton, textButton } from "./shared/buttons.js";
 import { saysEarly, turnedDown } from "./shared/meant.js";
 import { goingTo, iconPx, named as naming, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
@@ -897,7 +898,7 @@ const waitsThere = (told) => isSlow(told) && isHeld(told.to.address, told.at);
 const turnOf = (address) => terminals().find((k) => address && k.address === address)?.turn ?? null;
 const begun = (told) => (told.begun ||= told.turn != null && turnOf(told.to.address) > told.turn);
 
-const inUi = (el) => el.font_family(UI_FONT);
+const inUi = (el) => el.font_family(uiFont());
 let made = 0;
 export class Answers {
   // `latest` reads the doc again and gives it back, or null once it's gone or when it can't be read.
@@ -2798,7 +2799,7 @@ export class Answers {
                 px(`${told.text} at ${clock(told.at)}`),
                 px(`${its[0].name} is on it, sent at ${clock(told.at)}`),
               ),
-        both = late ? BOTH_PX + FLOAT_GAP : 0,
+        both = late ? bothPx() + FLOAT_GAP : 0,
         led = Boolean(tools) && Math.max(px(says + when), least) + both + tools.wide <= room,
         free = room - both - (led ? tools.wide : 0),
         way = told.went ? next(Math.max(free - px(says + when) - FLOAT_GAP, NEXT_LEAST)) : {},

@@ -81,8 +81,9 @@ export const LINE_HIGH = 20,
   LEAD_TALL = "21px";
 // The same for a button, and a bar that has buttons beside words, which have no second line.
 export const WORDS_TALL = "18px";
-// One family for the layout and its exports. "Allo TT" reads fonts/allo-tt/AlloTT-Regular.ttf, etc.
+// The bundled fallback for Settings and exports. "Allo TT" reads fonts/allo-tt/AlloTT-Regular.ttf, etc.
 export const UI_FONT = "Allo TT";
+export const MEASURE_EM = 100; // Offscreen type, so each pixel measures one hundredth of an em.
 export const UI_FOLDER = UI_FONT.toLowerCase().replaceAll(" ", "-");
 export const THEME = { light: "tidy-light", dark: "tidy-dark" };
 // An annotation sits over either theme, deliberately distinct from anything in the panel.

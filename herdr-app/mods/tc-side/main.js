@@ -94,6 +94,7 @@ import { EVERY_MS } from "./step-times.js";
 import { SECTION_ICONS } from "./section-icons.js";
 import { Sections } from "./sections.js";
 import { textPx } from "./shared/lines.js";
+import { measureFonts } from "./shared/interface-font.js";
 import { Usage } from "./usage-foot.js";
 import { saveErrors } from "./shared/error-log.js";
 import { BEAT_MS, asksFor, beat, counts, job, laps, partOf, saveDraws } from "./shared/stalls.js";
@@ -1526,7 +1527,7 @@ export default class SheetSide extends View {
     if (this.part === "top") rememberWidth(root, node);
     switch (this.part) {
       case "top":
-        return panel(0, topRow(t, { narrow, width: inside }));
+        return panel(0, topRow(t, { narrow, width: inside })).children(measureFonts());
       case "foot":
         return panel(windowTall() - blockTall("sidebar-footer"), this.footer(t, narrow, inside));
       case "inbox":

@@ -1305,6 +1305,24 @@ test("Code, pressed while a Markdown file is still being read, is how it opens",
   assert.ok(panel.page);
 });
 
+test("Files lays out a serif page again when the interface or terminal font changes", async () => {
+  const { panel, run, draw } = await docPanel({ "C:/repos/api/README.md": README });
+  host.state.shared["tc.docs.font"] = { font: "libron", serif: "literata" };
+  host.state.fonts = ["Wide Sans", "Wide Mono"];
+  await run((cx) => panel.show({ path: "README.md" }, cx));
+  const layout = () => {
+    draw();
+    return panel.drawnAt.pieces;
+  };
+  const first = layout();
+  assert.equal(layout(), first);
+  host.state.settings.ui_font_family = "Wide Sans";
+  const labels = layout();
+  assert.notEqual(labels, first);
+  host.state.settings.font_family = "Wide Mono";
+  assert.notEqual(layout(), labels);
+});
+
 test("a picture's piece is drawn again when its size turns out to be another, and its height is never forgotten", async () => {
   // Herdr says a piece's height only when it changes, so one forgotten here may never be known again, and the page would draw for good.
   const dir = tempFolder("tc-files-picture-").replaceAll("\\", "/"),

@@ -6,7 +6,7 @@ import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { settings } from "herdr";
 import { TEXT } from "./look.js";
-import { textEm } from "./lines.js";
+import { forFont, textEm } from "./lines.js";
 
 // With its accents, and an emoji of several parts whole, like a flag.
 const LETTER = /\p{Regional_Indicator}{2}|.(?:\u200d.|[\p{M}\u{1f3fb}-\u{1f3ff}])*/gsu;
@@ -21,8 +21,8 @@ const OUT = [0.72, 0.46, 0.22],
 
 // Each draw asks for the same names in the same room, and a letter at a time is slow to add up.
 const KEPT = 500,
-  known = new Map(),
-  parted = new Map();
+  cuts = forFont(() => new Map()),
+  splits = forFont(() => new Map());
 const afterDots = (room) => (room - textEm(DOTS)) * AFTER;
 // A tab's room is a sum of parts, which comes out up to 0.01 short of whole, and with a pixel less "Agents" lost its last letter.
 const wholePx = (px) => Math.floor(px + 0.02);
@@ -30,6 +30,7 @@ const wholePx = (px) => Math.floor(px + 0.02);
 // `parts` is the letter where it parts from another tab's name, when they'd read the same. It skips there as it would in `least`, its
 // room under the pointer, so more room only shows more of its end.
 export function cutAt(name, room, size, parts = null, least = room) {
+  const known = cuts();
   const ems = (px) => wholePx(px) / (size * drawn(name)),
     key = `${size}|${wholePx(room)}|${wholePx(least)}|${parts}|${name}`;
   let is = known.get(key);
@@ -129,6 +130,7 @@ function parting(name, names, room, size) {
   const seen = head + fades.slice(0, -1).join(""),
     others = names.filter((other) => other !== name && other.startsWith(seen));
   if (!others.length) return null;
+  const parted = splits();
   const key = [size, wholePx(room), name, ...others].join("\n");
   let at = parted.get(key);
   if (at === undefined) {

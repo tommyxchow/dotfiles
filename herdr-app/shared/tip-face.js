@@ -24,20 +24,8 @@ import { CODE_TEXT, codeWords, codeWordsPx } from "./code-font.js";
 import { figures, figuresPx } from "./figures.js";
 import { taught } from "./lessons.js";
 import { evenLines, textPx } from "./lines.js";
-import {
-  ICON,
-  ROW,
-  TEXT,
-  UI_FONT,
-  cardWidth,
-  inkOn,
-  lookOf,
-  nested,
-  raised,
-  tipFill,
-  typeSize,
-  textStyle,
-} from "./look.js";
+import { ICON, ROW, TEXT, cardWidth, inkOn, lookOf, nested, raised, tipFill, typeSize, textStyle } from "./look.js";
+import { uiFont } from "./interface-font.js";
 
 // The room beside and over the words: tight round a few of them, and nearly a card's round more.
 const PILL_X = 9,
@@ -313,7 +301,7 @@ export function faceOf(
       .border_color(rim)
       .bg(fill)
       .map(raised.tip)
-      .font_family(UI_FONT)
+      .font_family(uiFont())
       .text_size(TEXT)
       .line_height(`${LINE_TALL}px`)
       .text_color(t.foreground)

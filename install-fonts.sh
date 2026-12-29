@@ -42,7 +42,21 @@ install_fonts() {
   mkdir -p "$dest"
   # Every font's checksum from one program, and what Windows has registered from another: starting four for each font
   # was a quarter of an install on a busy PC.
+  # Keep the general-purpose fonts. A trial serif left in the checkout is
+  # installed only while it is also offered by the Docs menu.
+  local list="$DOTFILES/herdr-app/shared/serifs.js" folders folder
+  if [ -f "$list" ]; then
+    folders="$(awk -F'"' '/folder: "/ { sub(/^.*folder: "/, ""); printf "|%s|", $1 }' "$list")"
+  fi
   for src in "$DOTFILES"/fonts/*/*.otf "$DOTFILES"/fonts/*/*.ttf; do
+    if [ -f "$list" ]; then
+      folder="${src%/*}"
+      folder="${folder##*/}"
+      case "$folder" in
+        allo-tt|figtree|nordwand-mono|symbols-nerd-font) ;;
+        *) case "$folders" in *"|$folder|"*) ;; *) continue ;; esac ;;
+      esac
+    fi
     if [ -f "$src" ]; then srcs+=("$src"); fi
   done
   [ "${#srcs[@]}" -gt 0 ] || return 0

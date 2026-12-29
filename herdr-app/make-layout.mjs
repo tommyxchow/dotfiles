@@ -11,9 +11,8 @@
 // layouts/.state and the choice in settings.json keep applying, as long as the same size in here stays the same. This replaces
 // `layout.clone`, which refuses a name that already has saved choices.
 //
-// The root also sets `ui_font` to the UI family, whose files the installer copies into the
-// home's fonts/ folder, and `theme` to our two themes, unless the theme menu picked others. A layout's own look wins over settings.json, so the mods, Settings and
-// Herdr's own menus share one font. It sets no `font`, so the one picked under Settings > Look shows in the terminals and in code.
+// A layout's own look wins over Settings > Look. Keep the themes here, but leave
+// both fonts to Settings, including when main has its own.
 
 import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -28,11 +27,12 @@ export { THEME, UI_FONT };
 
 // The font files the installer puts in the home's fonts/ folder. Herdr skips a key it doesn't know, but an open window
 // loads new fonts only when its layout changes, so naming them here is what gets it a new one without a restart.
-const FONT_FILES = [UI_FOLDER, ...SERIFS.map((serif) => serif.folder)].flatMap((family) =>
-  readdirSync(new URL(`../fonts/${family}/`, import.meta.url))
-    .filter((name) => name.endsWith(".ttf"))
-    .sort(),
-);
+const fontFiles = () =>
+  [UI_FOLDER, ...SERIFS.map((serif) => serif.folder)].flatMap((family) =>
+    readdirSync(new URL(`../fonts/${family}/`, import.meta.url))
+      .filter((name) => name.endsWith(".ttf"))
+      .sort(),
+  );
 
 const OURS = {
   files: () => "tc-files",
@@ -197,20 +197,34 @@ export function tcLayout(main, version, { panels } = CUSTOM, before = null) {
   const tc = {
     ...swap(main),
     ...(main.traffic_lights ? { traffic_lights: LIGHTS } : {}),
-    ui_font: UI_FONT,
     theme: THEME,
     terminal_menu: "tc-menu",
     toast: "tc-notice",
-    tc_fonts: FONT_FILES,
-    options: Object.fromEntries(
-      Object.entries(main.options ?? {})
-        // With no gap of that size there's nothing to pick, and all is joined.
-        .filter(([name, { set }]) => OPTIONS.includes(name) && set?.[ON])
-        .map(([name, option]) => [name, gapsSwitch(option, main, tall)]),
-    ),
+    tc_fonts: fontFiles(),
+    options: {
+      ...Object.fromEntries(
+        Object.entries(main.options ?? {})
+          // With no gap of that size there's nothing to pick, and all is joined.
+          .filter(([name, { set }]) => OPTIONS.includes(name) && set?.[ON])
+          .map(([name, option]) => [name, gapsSwitch(option, main, tall)]),
+      ),
+      ...(SERIFS.length
+        ? {
+            reading_font: {
+              kind: "choice",
+              label: "Reading default",
+              description: "Sets the font for all documents. A pick in Docs lasts until you change this default.",
+              default: SERIFS[0].value,
+              choices: [{ value: "allo", label: "Sans" }, ...SERIFS.map(({ value, label }) => ({ value, label }))],
+            },
+          }
+        : {}),
+    },
     link_handlers: ["tc-docs", ...(main.link_handlers ?? [])],
     cloned_from: { name: "main", version },
   };
+  delete tc.ui_font;
+  delete tc.font;
   const missing = missingFrom(tc);
   if (missing.length)
     throw new Error(

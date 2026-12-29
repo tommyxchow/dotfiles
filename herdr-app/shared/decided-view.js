@@ -4,7 +4,8 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { capital, listOf, shownLetter, toldIn } from "./decision.js";
-import { ICON, LINE_HIGH, TEXT, UI_FONT, lookOf, textStyle } from "./look.js";
+import { ICON, LINE_HIGH, TEXT, lookOf, textStyle } from "./look.js";
+import { uiFont } from "./interface-font.js";
 import { pretty } from "./pretty.js";
 
 // The one that also says a sent answer went, here and in Docs.
@@ -14,7 +15,7 @@ export const answerMark = (t, letter) =>
     .flex_none()
     .items_center()
     .gap(4)
-    .font_family(UI_FONT)
+    .font_family(uiFont())
     .text_size(TEXT)
     .line_height("18px")
     .map(textStyle.row)

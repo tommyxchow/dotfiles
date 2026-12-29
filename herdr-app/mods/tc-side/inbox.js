@@ -147,7 +147,7 @@ import { REASON_LINES, asName, capital, listOf, named, pickSays, shownLetter } f
 import { SMALL_LETTER, letterAt, letterBox, optionRow } from "./shared/choice-letter.js";
 import { choiceRows, idBesideIcons } from "./shared/decided-view.js";
 import {
-  BOTH_PX,
+  bothPx,
   LATE_MS,
   bothButton,
   bothFailed,
@@ -257,7 +257,7 @@ const CHECK = "mods/tc-side/check-bold.svg",
 // What a question's row and the parts of it are named after.
 const nameOfAsk = (group, ask) => (ask.boardKey ? ask.id : `${group.id}-${ask.key}`);
 // A Send in the box of what it sends: how tall it is, and how far from the box's edge, the same over it, under it and at its end.
-// The choices and the box under them are as tall as that makes them (BOX_Y), with a Send or without. SEND_ROOM is what it takes of its line with the gap before it.
+// The choices and the box under them are as tall as that makes them (BOX_Y), with a Send or without. sendRoom() is what it takes of its line with the gap before it.
 // Beside a Send whose press sent nothing: one that landed on it by a double click, and one whose answer or question changed under it.
 const EARLY = "That counted as a double click. Press Send again.",
   CHANGED = "This changed just now, so nothing was sent. Look again, then press Send.",
@@ -283,7 +283,7 @@ const UNDER = 4,
   ROW_SEND_PX = 20,
   ROW_SEND_UNDER = SEND_GAP + (ROW_SEND_PX - LINE_PX) / 2;
 const TWO_LINES = 2 * LINE_PX + UNDER + 2 * 6; // How tall most rows are, for the place of one that was never laid out.
-const SEND_ROOM = Math.ceil(textPx(SEND, TEXT)) + 2 * SEND_X + GAP;
+const sendRoom = () => Math.ceil(textPx(SEND, TEXT)) + 2 * SEND_X + GAP;
 const SAID_LEAST = 72; // A word or two.
 const LETTER_PX = ICON;
 // How far a choice's fill reaches past the words of the card it's on.
@@ -4481,7 +4481,7 @@ export class Inbox {
       changes = !gone && !answer.kept && this.answering.opened === its && this.answering.stands(group, ask, answer),
       id = `choice-${name}-${option.letter}`,
       most = inCard ? Infinity : REASON_LINES, // Its card has all of it.
-      cut = cutReason(option, { room, ends: SEND_ROOM, most });
+      cut = cutReason(option, { room, ends: sendRoom(), most });
     return (
       optionRow(t, id, { on: picked, open: !locked, bare: true })
         .px(BOX_X + 1)
@@ -4530,7 +4530,7 @@ export class Inbox {
             room,
             high: LINE_PX,
             // It stays, dimmed, while the choices close up behind what it sent.
-            ends: SEND_ROOM,
+            ends: sendRoom(),
             end:
               picked && !sent && !gone && !inCard?.footed
                 ? this.sendButton(t, `send-${name}${inCard ? "-card" : ""}`, its, {
@@ -5210,7 +5210,7 @@ export class Inbox {
       it = asks.length + (comments ?? 0) === 1,
       who = [{ name, app: programAt(to.address) }],
       says = bothFailed(to.address, since, name) ?? this.lateSays(name, one);
-    const beside = !first || namedPx(says, who) + GAP + BOTH_PX <= room,
+    const beside = !first || namedPx(says, who) + GAP + bothPx() <= room,
       both = bothButton(t, `${id}-both`, to.address, since);
     return h_flex()
       .id(id)

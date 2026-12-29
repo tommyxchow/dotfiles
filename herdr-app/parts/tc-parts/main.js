@@ -17,7 +17,8 @@ import { SECTIONS } from "./sections.js";
 import { STAMP } from "./stamp.js";
 import { ROOM, placed } from "./zoom.js";
 import { followCodeFont } from "./shared/code-font.js";
-import { TEXT, UI_FONT, dress, isDark, lookOf } from "./shared/look.js";
+import { TEXT, dress, isDark, lookOf } from "./shared/look.js";
+import { uiFont } from "./shared/interface-font.js";
 import { Motion, setStill } from "./shared/motion.js";
 import { marksLayer } from "./shared/soft-marks.js";
 import { oneRead } from "./shared/one-read.js";
@@ -126,7 +127,7 @@ export class Part extends View {
         .w(WIDE - 2 * PAD)
         .items_start()
         .gap(16)
-        .font_family(UI_FONT)
+        .font_family(uiFont())
         .text_size(TEXT)
         .text_color(t.foreground)
         .child(div().w(NAME).flex_none().pt(20).font_medium().text_color(t.muted).child(own.name))
@@ -561,7 +562,7 @@ export default class Board extends View {
         floats: up.find((one) => one.raised || (one.loose && one.filled))?.key ?? null,
         says: says.slice(0, 200),
         size: from("set_text_size") ?? TEXT,
-        code: ![undefined, UI_FONT].includes(from("set_font_family")),
+        code: ![undefined, uiFont()].includes(from("set_font_family")),
         read: up.some((one) => one.opens),
         cuts: up.slice(0, 2).some((one) => one.set_truncate),
         row: within.slice(1, 4),
@@ -613,7 +614,7 @@ export default class Board extends View {
       .size_full()
       .overflow_hidden()
       .bg(page)
-      .font_family(UI_FONT)
+      .font_family(uiFont())
       .text_size(TEXT);
     if (this.opening)
       return whole

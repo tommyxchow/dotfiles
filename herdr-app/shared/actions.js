@@ -2,7 +2,7 @@
 
 import { h_flex } from "gpui-base";
 import { solidButton, textButton } from "./buttons.js";
-import { textPx } from "./lines.js";
+import { forFont, textPx } from "./lines.js";
 import { TEXT } from "./look.js";
 import { iconPx, named, tipNaming } from "./session-line.js";
 import { tipOn } from "./tip.js";
@@ -20,12 +20,12 @@ export const ACTIONS = {
 };
 
 // As wide as the longest label, so the buttons down a list line up and none is ever cut.
-export const ACTION_WIDTH = Math.max(...Object.values(ACTIONS).map((label) => textPx(label, TEXT))) + 26;
+const labelRoom = forFont(() => Math.max(...Object.values(ACTIONS).map((label) => textPx(label, TEXT))) + 26);
 // One that says which session it goes to is as wide as that takes, up to the `room` there is.
 const goes = (to) => `Go to ${to.name}`,
   goesPx = (to) => textPx(goes(to), TEXT) + iconPx(to.app) + 26;
 export const actionWidth = (to, room = Infinity) =>
-  to ? Math.min(room, Math.max(ACTION_WIDTH, goesPx(to))) : ACTION_WIDTH;
+  to ? Math.min(room, Math.max(labelRoom(), goesPx(to))) : labelRoom();
 // `label` is one that says more than its kind, like how many answers it takes. It gives up some of its padding before it's wider than the
 // buttons over and under it.
 const LABEL_PAD = 8;

@@ -29,12 +29,12 @@ const SIDE = 9, // Around the date.
   LEAD = ICON + GAP,
   BESIDE = 8; // From the control to "Today".
 const wideFor = (words) => Math.ceil(textPx(words, TEXT)) + LEAD + 2 * SIDE;
-const LONGEST = wideFor("Wednesday, September 30"),
-  SHORTEST = wideFor("Wed, Sep 30");
-const TODAY_PX = Math.ceil(textPx("Today", TEXT)) + 20;
+const longestPx = () => wideFor("Wednesday, September 30"),
+  shortestPx = () => wideFor("Wed, Sep 30");
+const todayPx = () => Math.ceil(textPx("Today", TEXT)) + 20;
 // How wide the date is on a page this wide, and what all of it takes with "Today" beside it.
-const dateRoom = (column) => (2 * ROW + LONGEST + BESIDE + TODAY_PX <= column ? LONGEST : SHORTEST);
-export const datesPx = (column) => 2 * ROW + dateRoom(column) + BESIDE + TODAY_PX;
+const dateRoom = (column) => (2 * ROW + longestPx() + BESIDE + todayPx() <= column ? longestPx() : shortestPx());
+export const datesPx = (column) => 2 * ROW + dateRoom(column) + BESIDE + todayPx();
 
 // The small month: from the control's left edge to the end of the date, or as wide as seven days need, with room kept for the six weeks some months are in.
 const CELL = 30,
@@ -109,7 +109,7 @@ export class Dates extends Menu {
   words(column) {
     const { over } = this,
       at = over.shownAt(),
-      isShort = dateRoom(column) === SHORTEST;
+      isShort = dateRoom(column) === shortestPx();
     if (over.words) return over.words(at, isShort);
     if (over.view === "month") return monthWords(at);
     if (over.view === "week") return weekWords(at);
