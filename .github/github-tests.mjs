@@ -182,12 +182,20 @@ async function untracked(git) {
     await git("update-ref", "-d", ref).catch(() => {});
 }
 
-// Gives up when a run that wants the same 20 computers has waited as long as this one would. GitHub calls a run queued for a while after
-// its parts have started, and one whose name starts with "mac" waits for a Mac.
+// A workflow can spend minutes behind its concurrency group before it even has jobs.
+// Only a job still waiting for the same kind of Linux runner tells us about that queue.
 async function inLine(ask, limits) {
   const { workflow_runs: runs } = await ask("actions/runs?status=queued&per_page=30");
-  if (runs.some((run) => !/^mac\b/.test(run.name) && Date.now() - Date.parse(run.created_at) > limits.computer))
-    throw new RunHere("other runs are waiting for GitHub's computers already");
+  const waiting = (item) => Date.now() - Date.parse(item.created_at) > limits.computer;
+  for (const run of runs.filter(waiting)) {
+    const { jobs } = await ask(`actions/runs/${run.id}/jobs?per_page=100`);
+    if (
+      jobs.some(
+        (job) => job.status === "queued" && !job.runner_name && job.labels.includes("ubuntu-latest") && waiting(job),
+      )
+    )
+      throw new RunHere("other runs are waiting for GitHub's computers already");
+  }
 }
 
 // The branch can take GitHub a moment to know everywhere.

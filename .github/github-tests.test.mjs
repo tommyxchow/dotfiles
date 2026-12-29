@@ -108,6 +108,8 @@ async function setUp(
     if (at.startsWith("actions/runs?status=queued")) return reply(200, { workflow_runs: seen.queued });
     if (at.endsWith("/cancel")) return reply(202, { cancelled: ++seen.cancelled });
     if (at.includes("/jobs?")) {
+      const other = seen.queued.find((run) => at.startsWith(`actions/runs/${run.id}/`));
+      if (other) return reply(200, { jobs: other.jobs });
       const tag = `W/"${parts.map((part) => part.status)}"`;
       response.setHeader("etag", tag);
       if (request.headers["if-none-match"] === tag) return reply(304, void seen.free++);
@@ -271,14 +273,29 @@ for (const [what, options, says] of [
 
 test("with other runs in line for a computer nothing is sent, but one just made or a Mac's is no line", async (t) => {
   const { go, seen } = await setUp(t),
-    run = (name, seconds) => ({ name, created_at: new Date(Date.now() - seconds * 1000).toISOString() });
+    run = (name, seconds, jobs = []) => ({
+      id: 100 + seconds,
+      name,
+      jobs,
+      created_at: new Date(Date.now() - seconds * 1000).toISOString(),
+    });
   seen.queued = [run("check", -30), run("mac", 500), run("mac window", 500)]; // Still to come, so it's new however slow this is.
   assert.equal((await go()).code, 0);
-  seen.queued.push(run("check", 60));
+  const waiting = { status: "queued", labels: ["ubuntu-latest"], created_at: run("job", 60).created_at };
+  seen.queued.push(
+    run("empty room", 194),
+    run("check", 90, [
+      { ...waiting, labels: ["windows-latest"] },
+      { ...waiting, status: "completed" },
+      { ...waiting, created_at: run("job", -30).created_at },
+    ]),
+  );
+  assert.equal((await go()).code, 0);
+  seen.queued.push(run("check", 60, [waiting]));
   const { code, out } = await go();
   assert.equal(code, 75);
   assert.match(out, /other runs are waiting for GitHub's computers already/);
-  assert.equal(seen.runs.length, 1);
+  assert.equal(seen.runs.length, 2);
 });
 
 test("GitHub is asked again and again, but only a new answer counts toward the hour's limit", async (t) => {
