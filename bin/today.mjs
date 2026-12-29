@@ -375,11 +375,14 @@ export const isWritten = (text) => {
 
 const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const ageOf = (file) => Date.now() - (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
-// Whether whoever made this lock was killed: its program is gone, or it's as old as `stale`, since a new program can have the same number.
+// A process number can be reused. Allow a minute: requests can wait 10s (hc and git), Today 6s (git and rename), lanes 1s (rename).
+const REUSED_AFTER = 60_000;
 function isLeft(lock, stale) {
-  if (ageOf(lock) >= stale) return true;
-  const pid = Number(/^(\d+)\./.exec(textIn(lock) ?? "")?.[1]);
-  if (!pid) return false;
+  const owner = textIn(lock);
+  if (owner === null) return false;
+  const pid = Number(/^(\d+)\./.exec(owner)?.[1]);
+  if (!pid) return ageOf(lock) >= stale;
+  if (ageOf(lock) >= REUSED_AFTER) return true;
   try {
     process.kill(pid, 0);
     return false;
@@ -387,26 +390,42 @@ function isLeft(lock, stale) {
     return err.code === "ESRCH";
   }
 }
-// One at a time reads the page and writes it, or what one had just written would be lost. `work` has to be far shorter than `stale`. The log
+function take(lock, token) {
+  try {
+    fs.writeFileSync(lock, token, { flag: "wx" });
+    return true;
+  } catch (err) {
+    if (!["EEXIST", "EPERM", "EACCES"].includes(err.code)) throw err; // Windows says the other two of one that's just going.
+    return false;
+  }
+}
+// Only one writer may clear an abandoned lock. Otherwise the slower of two can move a new
+// owner's lock away, leaving room for a third writer. A killed cleaner can leave its own lock.
+function takeOrClear(lock, token, stale) {
+  if (take(lock, token)) return true;
+  if (!isLeft(lock, stale)) return false;
+  const clearing = `${lock}.clearing`;
+  if (!takeOrClear(clearing, token, stale)) return false;
+  try {
+    if (isLeft(lock, stale)) moveOff(lock, `${lock}.${token}`, stale);
+    // Clearing a dead writer's lock can itself use up the wait. Still try the exclusive create once.
+    return take(lock, token);
+  } finally {
+    if (textIn(clearing) === token) removeLeftover(clearing);
+  }
+}
+// One at a time reads the page and writes it, or what one had just written would be lost. The log
 // (activity.mjs) takes turns the same way, and `what` is what's being written.
 export function alone(lock, work, { waits = 3000, stale = 15_000, what = "Today" } = {}) {
   const token = `${process.pid}.${randomUUID()}`;
   fs.mkdirSync(path.dirname(lock), { recursive: true });
-  for (const end = Date.now() + waits; ; nap(20)) {
-    try {
-      fs.writeFileSync(lock, token, { flag: "wx" });
-      break;
-    } catch (err) {
-      if (!["EEXIST", "EPERM", "EACCES"].includes(err.code)) throw err; // Windows says the other two of one that's just going.
-      if (isLeft(lock, stale)) moveOff(lock, `${lock}.${token}`, stale);
-      if (Date.now() > end) throw new Error(`another program is still writing ${what}`);
-    }
+  for (const end = Date.now() + waits; !takeOrClear(lock, token, stale); nap(20)) {
+    if (Date.now() > end) throw new Error(`another program is still writing ${what}`);
   }
   try {
     return work();
   } finally {
-    // One that took far too long may have lost it to the next, whose lock this then is.
-    if (textIn(lock) === token) fs.rmSync(lock, { force: true });
+    if (textIn(lock) === token) removeLeftover(lock);
   }
 }
 function textIn(file) {
@@ -416,14 +435,21 @@ function textIn(file) {
     return null;
   }
 }
-// Two can find the same old lock, and the slower would remove the one the faster has just made. So it's moved, which only one can, and put
-// back when it turns out to be new.
+// Its owner may have finished writing the number since we checked.
 function moveOff(lock, aside, stale) {
   try {
     fs.renameSync(lock, aside);
     if (!isLeft(aside, stale)) fs.linkSync(aside, lock);
   } catch {} // Another was first.
-  fs.rmSync(aside, { force: true });
+  removeLeftover(aside);
+}
+function removeLeftover(file) {
+  try {
+    fs.rmSync(file, { force: true });
+  } catch (err) {
+    // A Windows reader can still have it open. A leftover mustn't strand the lock we just took.
+    if (!["EPERM", "EACCES", "EBUSY"].includes(err.code)) throw err;
+  }
 }
 
 // ---- the days before

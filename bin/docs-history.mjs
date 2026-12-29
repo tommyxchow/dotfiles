@@ -181,7 +181,10 @@ function alone(work) {
   const lock = path.join(HISTORY, "docs-history.lock"),
     token = randomUUID();
   for (const deadline = Date.now() + WAIT_MS; !take(lock, token); sleep(50)) {
-    if (age(lock) > STALE_MS) clearOld(lock, token);
+    if (age(lock) > STALE_MS) {
+      clearOld(lock, token);
+      if (take(lock, token)) break;
+    }
     if (Date.now() > deadline) return false;
   }
   try {

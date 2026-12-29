@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   UNWRITTEN,
@@ -358,6 +358,122 @@ test("two that write at once take turns, and one that was killed doesn't stop th
     /its own/,
   );
   assert.ok(!existsSync(lock));
+});
+
+for (const refused of [false, true])
+  test(`an old lock cleared past the deadline lets the next writer in${refused ? " after a refused rename" : ""}`, (t) => {
+    const lock = join(tempFolder("today-lock-"), "lock");
+    writeFileSync(lock, "");
+    const { renameSync } = fs;
+    let now = Date.now() + 1,
+      tries = 0;
+    t.mock.method(Date, "now", () => now++);
+    t.mock.method(fs, "renameSync", (from, to) => {
+      tries++;
+      if (refused && tries === 1) throw Object.assign(new Error("busy"), { code: "EPERM" });
+      renameSync(from, to);
+      now += 51;
+    });
+    assert.equal(
+      alone(lock, () => "written", { waits: 50, stale: 0 }),
+      "written",
+    );
+    assert.equal(tries, refused ? 2 : 1);
+    assert.ok(!existsSync(lock));
+  });
+
+test("a writer still running past the age limit keeps its turn", () => {
+  const lock = join(tempFolder("today-lock-"), "lock");
+  alone(lock, () => {
+    const owner = readFileSync(lock, "utf8");
+    const then = new Date(Date.now() - 20_000);
+    fs.utimesSync(lock, then, then);
+    assert.throws(() => alone(lock, () => assert.fail("two writers"), { waits: 50 }), /still writing/);
+    assert.equal(readFileSync(lock, "utf8"), owner);
+  });
+});
+
+test("a running process with a reused number doesn't keep an old lock forever", () => {
+  const lock = join(tempFolder("today-lock-"), "lock");
+  writeFileSync(lock, `${process.pid}.old`);
+  const then = new Date(Date.now() - 61_000);
+  fs.utimesSync(lock, then, then);
+  assert.equal(
+    alone(lock, () => "written", { waits: 50 }),
+    "written",
+  );
+});
+
+for (const which of ["clearing", "moved", "lock"])
+  test(`a refused removal of the ${which} file leaves the writer free to finish`, (t) => {
+    const lock = join(tempFolder("today-lock-"), "lock");
+    writeFileSync(lock, "");
+    fs.utimesSync(lock, 1, 1);
+    const { rmSync } = fs;
+    let refused;
+    t.mock.method(fs, "rmSync", (file, options) => {
+      const kind = file === lock ? "lock" : file === `${lock}.clearing` ? "clearing" : "moved";
+      if (kind === which) {
+        refused = file;
+        throw Object.assign(new Error("busy"), { code: "EPERM" });
+      }
+      rmSync(file, options);
+    });
+    assert.equal(
+      alone(lock, () => "written", { waits: 50 }),
+      "written",
+    );
+    assert.ok(existsSync(refused));
+    assert.equal(existsSync(lock), which === "lock");
+  });
+
+test("cleanup leaves a new cleaner's lock in place", (t) => {
+  const lock = join(tempFolder("today-lock-"), "lock");
+  writeFileSync(lock, "");
+  fs.utimesSync(lock, 1, 1);
+  const { renameSync } = fs;
+  t.mock.method(fs, "renameSync", (from, to) => {
+    renameSync(from, to);
+    writeFileSync(`${lock}.clearing`, "another's");
+  });
+  assert.equal(
+    alone(lock, () => "written", { waits: 50 }),
+    "written",
+  );
+  assert.equal(readFileSync(`${lock}.clearing`, "utf8"), "another's");
+});
+
+test("a killed writer clearing an abandoned lock doesn't stop the next writer", () => {
+  const lock = join(tempFolder("today-lock-"), "lock");
+  const { pid } = spawnSync(process.execPath, ["-e", ""]);
+  for (const file of [lock, `${lock}.clearing`]) writeFileSync(file, `${pid}.old`);
+  assert.equal(
+    alone(lock, () => "written", { waits: 50 }),
+    "written",
+  );
+  assert.deepEqual(fs.readdirSync(dirname(lock)), []);
+});
+
+test("two writers finding the same abandoned lock never move a new owner's lock out of the way", (t) => {
+  const lock = join(tempFolder("today-lock-"), "lock");
+  writeFileSync(lock, "");
+  fs.utimesSync(lock, 1, 1);
+  const { statSync, renameSync } = fs;
+  const owner = `${process.pid}.other`;
+  let moved;
+  t.mock.method(fs, "statSync", (file, options) => {
+    const result = statSync(file, options);
+    // The other writer gets the lock between our first look and our attempt to clear it.
+    if (file === lock) writeFileSync(lock, owner);
+    return result;
+  });
+  t.mock.method(fs, "renameSync", (from, to) => {
+    renameSync(from, to);
+    if (from === lock) moved = readFileSync(to, "utf8");
+  });
+  assert.throws(() => alone(lock, () => assert.fail("two writers"), { waits: 50 }), /still writing/);
+  assert.equal(moved, undefined);
+  assert.equal(readFileSync(lock, "utf8"), owner);
 });
 
 // A history as docs-history keeps it, with these versions of the page.

@@ -430,6 +430,27 @@ test("locks a killed save left behind are cleared once they are old", (t) => {
   );
 });
 
+test("a save still takes the lock when clearing the previous one ran past the deadline", (t) => {
+  const h = hurried(started(t));
+  const lock = path.join(h.history, "docs-history.lock");
+  fs.writeFileSync(lock, "");
+  old(lock);
+  h.write("nav/plan.md", "two\n");
+  fs.appendFileSync(
+    path.join(h.dir, "waits.mjs"),
+    `
+const { rmSync } = fs;
+fs.rmSync = (file, options) => {
+  rmSync(file, options);
+  if (file === ${JSON.stringify(lock)}) waited += 501;
+};
+`,
+  );
+  const result = h.run("save");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(h.git("show", "HEAD:nav/plan.md"), "two\n");
+});
+
 // Loaded ahead of the script: writes down when it sees an old lock, when it's refused the lock after that, and when its first git
 // command under the lock runs. At the moments in UNTIL it holds still until one of those there has happened, so two saves
 // meet at the worst moment.
