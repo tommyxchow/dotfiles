@@ -106,17 +106,24 @@ test("listing requests, ideas and their order leaves activity watchers quiet", a
     log = logIn(home),
     seen = [];
   mkdirSync(log, { recursive: true });
-  const { promise, resolve, reject } = Promise.withResolvers();
+  const start = Promise.withResolvers(),
+    end = Promise.withResolvers(),
+    timeout = Promise.withResolvers();
   const watch = fs.watch(log, (_event, name) => {
-    if (name === "end") resolve();
+    if (name === "start") start.resolve();
+    else if (name === "end") end.resolve();
     else seen.push(name);
   });
-  const timer = setTimeout(() => reject(new Error("the watcher missed the control write")), 5000);
+  const timer = setTimeout(() => timeout.reject(new Error("the watcher missed the control write")), 5000);
   try {
+    // A Mac can still report creation of the watched directory. Drain setup before measuring the reads.
+    writeFileSync(join(log, "start"), "");
+    await Promise.race([start.promise, timeout.promise]);
+    seen.length = 0;
     for (const args of [["ask"], ["ask", "list"], ["idea"], ["ask", "order"]])
       assert.equal(cli(args, { home }).status, 0);
     writeFileSync(join(log, "end"), "");
-    await promise;
+    await Promise.race([end.promise, timeout.promise]);
     assert.deepEqual(seen, []);
   } finally {
     clearTimeout(timer);
