@@ -2,6 +2,9 @@
 // Drives a private Herdr window (try.sh), so nobody needs a script or a sleep of their own for it:
 //
 //   node herdr-app/win.mjs "do tc-docs.page=home" "shot home.png" "theme light" "shot home-light.png"
+//   node herdr-app/win.mjs --real "shot side.png tc-side"
+// --real takes one shot of the window already open, with no other steps. The sidebar and tab row can be
+// named tc-side and tc-tabs (or sidebar and tabs) in either window.
 //
 // Each step is one argument, and the next one starts once the page has drawn what this one did (settle.mjs), so no step needs a
 // pause. The window is one of the few the PC has for every session (windows.mjs). The first call waits in line for one and opens it with
@@ -38,9 +41,10 @@
 //
 // `--demo` before the steps has it on the made-up docs, repos and sessions photos.sh uses, until it's given back. On a Windows PC that window
 // can be one in its Linux (in-linux.mjs), where it looks the same and more fit at once. TRY_LINUX=0 before the command keeps it on Windows.
-// It takes TRY_FOLDER, TRY_SIZE and TRY_GITHUB as try.sh does, and always opens out of sight on Windows. On a Mac the window shows.
+// It takes TRY_FOLDER, TRY_SIZE and TRY_GITHUB as try.sh does. TRY_SHOW=1 makes its window visible.
 // On a Linux computer with no screen, like a cloud session's, put `herdr-app/cloud.sh` before it.
 import { execFile, execFileSync, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
@@ -135,13 +139,17 @@ export function stepOf(text, platform = process.platform) {
     return seconds > 0 && seconds <= 30 ? { name, seconds } : bad("still takes up to 30 seconds");
   }
   if (name === "shot") {
-    const part = /^(.+?\.png)(?:\s+(\d+),(\d+),(\d+),(\d+))?(?:\s+after\s+(\d+(?:\.\d+)?))?$/i.exec(rest);
+    const part =
+      /^(.+?\.png)(?:\s+(?:(\d+),(\d+),(\d+),(\d+)|(tc-side|sidebar|tc-tabs|tabs)))?(?:\s+after\s+(\d+(?:\.\d+)?))?$/i.exec(
+        rest,
+      );
     if (!part) return bad("shot needs a .png file");
     return {
       name,
       file: part[1],
       ...(part[2] && { part: part.slice(2, 6).map(Number) }),
-      ...(part[6] && { after: Number(part[6]) }),
+      ...(part[6] && { part: part[6].toLowerCase() }),
+      ...(part[7] && { after: Number(part[7]) }),
     };
   }
   if (name === "agent") {
@@ -200,6 +208,81 @@ export function cut({ width, height, data }, [x, y, w, h]) {
   return { width: wide, height: tall, data: out };
 }
 
+// A restored size can be hundreds of pixels off. Ask the window itself, on both sides of a fresh shot.
+async function measure(home, ask) {
+  const { layout, overlays, floats } = JSON.parse(ask("status"));
+  if (layout !== "tc" || overlays?.length || Object.keys(floats ?? {}).length)
+    throw new Error("named shots need the tc layout with nothing over it");
+  const id = randomBytes(16).toString("hex"),
+    file = join(home, `measure-${id}.json`);
+  writeFileSync(file, "", { flag: "wx" });
+  try {
+    ask("do", `tc-tabs.measure=${id}`);
+    for (const end = Date.now() + 3000; Date.now() < end;) {
+      const reply = readFileSync(file, "utf8");
+      if (reply) return reply;
+      await new Promise((done) => setTimeout(done, 20));
+    }
+    throw new Error("the tab row didn't report the live window size");
+  } finally {
+    rmSync(file, { force: true });
+  }
+}
+
+async function saveShot({ file, part }, getFrame, home, ask) {
+  const named = typeof part === "string",
+    before = named && (await measure(home, ask));
+  let png = getFrame();
+  if (named) {
+    if (before !== (await measure(home, ask))) throw new Error("the window changed during the shot");
+    const { width, height, row, tabs, side } = JSON.parse(before),
+      frame = decodePng(png),
+      scale = frame.width / width;
+    if (
+      ![width, height, row, tabs, side].every((n) => Number.isFinite(n) && n > 0) ||
+      row >= width ||
+      tabs >= height ||
+      Math.abs(width - row - side) > 1 ||
+      Math.abs(height * scale - frame.height) > 1
+    )
+      throw new Error("the live panel sizes don't match the window");
+    // Round into the requested panel so even a fractional edge can't include the next pane.
+    const left = Math.ceil(Math.max(side, width - row) * scale);
+    part =
+      part === "tc-side" || part === "sidebar"
+        ? [0, 0, Math.floor(Math.min(side, width - row) * scale), frame.height]
+        : [left, 0, frame.width - left, Math.floor((tabs * frame.height) / height)];
+    png = encodePng(cut(frame, part));
+  } else if (part) png = encodePng(cut(decodePng(png), part));
+  mkdirSync(dirname(resolve(file)), { recursive: true });
+  writeFileSync(file, png);
+}
+
+async function realShot(step) {
+  const temp = mkdtempSync(join(tmpdir(), "herdr-real-")),
+    frame = join(temp, "frame.png"),
+    home = process.env.HERDR_APP_HOME || join(homedir(), ".config/herdr-app"),
+    ask = (...args) =>
+      execFileSync(process.env.HERDR_APP || "herdr-app", args, { encoding: "utf8", windowsHide: true });
+  try {
+    await saveShot(
+      step,
+      () => {
+        ask("shot", frame);
+        return readFileSync(frame);
+      },
+      home,
+      ask,
+    );
+    return 0;
+  } catch (error) {
+    console.error(`win.mjs: ${error.message.trim()}`);
+    return 1;
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
 // When anything a panel is made of was last saved.
 function savedAt() {
   let last = statSync(join(here, "badge.mjs")).mtimeMs;
@@ -250,6 +333,12 @@ export function goesOn(mine, asksDemo, fitsThere) {
 }
 
 async function main(args) {
+  if (args.includes("--real")) {
+    const step = args.length === 2 && args[0] === "--real" && stepOf(args[1]);
+    if (step.name === "shot" && step.after === undefined) return realShot(step);
+    console.error('usage: node herdr-app/win.mjs --real "shot file.png tc-side"');
+    return 2;
+  }
   const demoFlag = args.includes("--demo"),
     texts = args.filter((arg) => arg !== "--demo"),
     steps = texts.map((text) => stepOf(text)),
@@ -326,7 +415,13 @@ async function main(args) {
 
 async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
   const app = process.env.HERDR_APP || "herdr-app",
-    env = { ...process.env, TRY_SHOW: "away", HERDR_APP_NO_SOUND: "1", HERDR_APP_HOME: home, TRY_FRESH: "1" };
+    env = {
+      ...process.env,
+      TRY_SHOW: process.env.TRY_SHOW || "away",
+      HERDR_APP_NO_SOUND: "1",
+      HERDR_APP_HOME: home,
+      TRY_FRESH: "1",
+    };
   delete env.TRY_REAL_SPACES;
   if (demo) {
     Object.assign(env, {
@@ -568,12 +663,15 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
             await new Promise((done) => setTimeout(done, pressed + step.after * 1000 - Date.now()));
             last = null;
           }
-          const at = Date.now(),
-            png = step.after === undefined ? (last ?? drawn(null).png) : shoot();
+          const at = Date.now();
+          await saveShot(
+            step,
+            () => (typeof step.part === "string" || step.after !== undefined ? shoot() : (last ?? drawn(null).png)),
+            home,
+            herdr,
+          );
           if (at - pressed > step.after * 1000 + 100)
             console.log(`  taken ${((at - pressed) / 1000).toFixed(1)}s after`);
-          mkdirSync(dirname(resolve(step.file)), { recursive: true });
-          writeFileSync(step.file, step.part ? encodePng(cut(decodePng(png), step.part)) : png);
         }
       }
       console.log(`${texts[i]} (${((Date.now() - began) / 1000).toFixed(1)}s)`);

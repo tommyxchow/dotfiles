@@ -6,6 +6,8 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { pointerFor } from "./pointer.mjs";
+import { decodePng, encodePng } from "./settle.mjs";
+import { nodeAs } from "./test/node-as.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
 import { cut, goesOn, putIn, stepOf, withLook } from "./win.mjs";
 
@@ -151,6 +153,90 @@ test("a part of a photo is cut where it was asked for, and stops at the window's
     [6, 7, 10, 11],
   );
   assert.throws(() => cut({ width: 4, height: 3, data }, [4, 0, 1, 1]), /outside the window/);
+});
+
+test("a named shot uses the live tab row and viewport, even with stale restore bounds", () => {
+  const home = tempFolder("real-shot"),
+    app = join(home, "app"),
+    fake = join(home, "fake.cjs"),
+    file = join(home, "part here.png");
+  nodeAs(app);
+  mkdirSync(join(home, "layouts/.state"), { recursive: true });
+  writeFileSync(join(home, "window.json"), JSON.stringify({ bounds: [0, 0, 1280, 662] }));
+  const live = (width, height, side, tabs, zoom = 1) => {
+    writeFileSync(
+      join(home, "layouts/.state/tc.json"),
+      JSON.stringify({ nodes: { sidebar: { size: { px: side / zoom } } } }),
+    );
+    writeFileSync(join(home, "live.json"), JSON.stringify({ width, height, row: width - side, tabs, side }));
+  };
+  const paint = (width, height, side, tabs) => {
+    const data = Buffer.alloc(width * height * 4);
+    for (let y = tabs; y < height; y++) data.fill(255, (y * width + side) * 4, (y + 1) * width * 4);
+    writeFileSync(join(home, "frame.png"), encodePng({ width, height, data }));
+  };
+  writeFileSync(
+    fake,
+    `
+    if (require("node:path").basename(process.argv[1]) === "win.mjs") return;
+    if (require("node:path").basename(process.argv[1]) === "status") console.log('{"layout":"tc","overlays":[],"floats":{}}');
+    else if (require("node:path").basename(process.argv[1]) === "do") {
+      const id = /^tc-tabs\\.measure=([a-f0-9]{32})$/.exec(process.argv[2])[1];
+      require("node:fs").copyFileSync(__dirname + "/live.json", __dirname + "/measure-" + id + ".json");
+    }
+    else if (require("node:path").basename(process.argv[1]) === "shot") {
+      const fs = require("node:fs");
+      fs.copyFileSync(__dirname + "/frame.png", process.argv[2]);
+      if (fs.existsSync(__dirname + "/resize.json")) fs.renameSync(__dirname + "/resize.json", __dirname + "/live.json");
+    }
+    else process.exit(3);
+    process.exit();
+  `,
+  );
+  const run = (...steps) =>
+    spawnSync(process.execPath, [join(here, "win.mjs"), "--real", ...steps], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        HERDR_APP: app,
+        HERDR_APP_HOME: home,
+        XDG_STATE_HOME: home,
+        NODE_OPTIONS: `--require=${JSON.stringify(fake.replaceAll("\\", "/"))}`,
+      },
+    });
+  const check = (part, wide, tall) => {
+    const result = run(`shot ${file} ${part}`);
+    assert.equal(result.status, 0, result.stderr);
+    const { width, height, data } = decodePng(readFileSync(file));
+    assert.deepEqual([width, height], [wide, tall]);
+    assert.ok(!data.some((value, i) => i % 4 !== 3 && value), "the shot must not contain any terminal pixels");
+  };
+  live(1918, 2159, 480, 54);
+  paint(1918, 2159, 480, 54);
+  check("tc-side", 480, 2159);
+  check("tc-tabs", 1438, 54);
+  live(300, 150, 60, 50, 1.25);
+  paint(600, 300, 120, 100);
+  check("sidebar", 120, 300);
+  check("tabs", 480, 100);
+  const refuse = () => {
+    const refused = join(home, "refused.png");
+    assert.equal(run(`shot ${refused} sidebar`).status, 1);
+    assert.ok(!existsSync(refused));
+  };
+  writeFileSync(join(home, "resize.json"), JSON.stringify({ width: 300, height: 150, side: 80, row: 220, tabs: 50 }));
+  refuse();
+  for (const value of [
+    {},
+    { width: 300, height: 125, side: 60, row: 240, tabs: 50 },
+    { width: 300, height: 150, side: 60, row: 100, tabs: 50 },
+  ]) {
+    writeFileSync(join(home, "live.json"), JSON.stringify(value));
+    refuse();
+  }
+  assert.equal(run("do window.close").status, 2);
+  assert.equal(run(`shot ${file} tc-unknown`).status, 2);
+  assert.ok(!existsSync(join(home, "herdr-windows")));
 });
 
 test("each system moves the pointer with its own script, and a Mac with none", () => {

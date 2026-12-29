@@ -5,6 +5,7 @@ The windows a change is looked at in, the pictures, the timing and the tests. A 
 ## Where to look at a change
 
 - **A small look change, one spot's size, spacing, color, icon or words, is looked at in my own window, live.** Run the tests and `herdr-app check`, push, install, then `herdr-app status` for errors and one `herdr-app shot <file>` of my window as it stands. Never click, type, scroll or move the focus there: a spot that isn't on screen just then goes in the close as not seen.
+  For just the sidebar, use `node herdr-app/win.mjs --real "shot side.png tc-side"`. `tc-tabs` takes the tab row. Both names work in a private window too.
 - **Everything else is tried in a private window first**: whatever sends, saves, deletes or takes typing, and any new page or layout. `herdr-app/win.mjs` drives it, so write no helper of your own and no sleep:
   `node herdr-app/win.mjs "do tc-docs.page=home" "shot home.png" "theme light" "shot home-light.png" close`. Each step waits until the page has drawn what it did, and the steps are listed at the top of that file: window commands, clicks, the pointer, the wheel, any theme of ours by its name (`"theme Monokai Black"`), any size, a photo or a part of one. With `--demo` first it's on the made-up docs, repos and sessions of `photos.sh`.
   In a cloud session, `herdr-app/cloud.sh` goes before that line, and before any other here that opens a window ("In a cloud session", below).

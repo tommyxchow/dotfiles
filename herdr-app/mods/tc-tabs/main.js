@@ -39,7 +39,21 @@
 
 import { View, div, svg } from "gpui-kit";
 import { Button, h_flex } from "gpui-base";
-import { spaces, panes, checking, nextCommand, run, props, theme, window, shared, layout, settings } from "herdr";
+import {
+  appHome,
+  writeTextFile,
+  spaces,
+  panes,
+  checking,
+  nextCommand,
+  run,
+  props,
+  theme,
+  window,
+  shared,
+  layout,
+  settings,
+} from "herdr";
 import { Corner } from "./corner.js";
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { LOOKS_MS, NOTICE_PX, StripNotice } from "./strip-notice.js";
@@ -246,6 +260,26 @@ export default class Tabs extends View {
         for (;;) {
           const said = String(await nextCommand()).replace(`${LISTENS}.`, ""),
             command = OWN_KEYS[said];
+          // win.mjs needs the actual row after layout, including zoom and pane gaps. Answer only in an
+          // empty request file it created, and never let a missed shot interrupt the keyboard commands.
+          const measure = /^measure=([a-f0-9]{32})$/.exec(said);
+          if (measure) {
+            const viewport = globalThis.window?.viewport_size?.(),
+              sidebar = findNode(layout(), SIDEBAR.id),
+              side = sidebar?.hidden ? 0 : sidebar?.size?.px * (settings().zoom ?? 1);
+            writeTextFile(
+              `${appHome()}/measure-${measure[1]}.json`,
+              JSON.stringify({
+                width: viewport?.width,
+                height: viewport?.height,
+                row: this.rowWidth,
+                tabs: this.rowHeight,
+                side,
+              }),
+              "",
+            ).catch(() => {});
+            continue;
+          }
           // Not waited for, so a key pressed meanwhile is heard.
           if (said.startsWith(LOOK)) {
             look(said.slice(LOOK.length), cx.timer).catch((e) =>
@@ -1055,7 +1089,8 @@ export default class Tabs extends View {
           el.child(div().id("sheet-top-line").absolute().left(0).right(0).bottom(0).h(1).bg(t.border)),
         )
         .when(drag, (el) => el.cursor_grabbing())
-        .on_size_change(({ width }, cx) => {
+        .on_size_change(({ width, height }, cx) => {
+          this.rowHeight = height;
           if (width === this.rowWidth) return;
           this.rowWidth = width;
           cx.notify();
