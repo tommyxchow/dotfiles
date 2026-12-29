@@ -37,6 +37,7 @@ import { constants, cpus, homedir, setPriority, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
+import { readReply } from "./parts/tc-parts/reply.js";
 import { isSaid, pageIn, placesIn, redrawn, savePage, sectionHashes, staleIn } from "./kitchen-page.mjs";
 import {
   PHOTOS,
@@ -335,13 +336,14 @@ async function main(asked, { keep = false, check = false, forPage = false, named
       ) {
         let said;
         try {
-          said = JSON.parse(readFileSync(`${app}/sink-out-${n}.json`, "utf8"));
+          said = readReply(`${app}/sink-out-${n}.json`, readFileSync);
         } catch {
           // A hidden Mac window only draws when asked for a frame.
           if (process.platform === "darwin" && env.TRY_SHOW !== "1") shot("waiting");
           continue; // None yet, or half written.
         }
         if (said.failed) throw new Error(`the window couldn't do "${what.does}": ${said.failed}`);
+        if (said.leaves) say(`TRACE ${said.leaves.length} measurements, ${Buffer.byteLength(JSON.stringify(said))} bytes, ${said.leaves.filter(l=>l.says.includes("turns-cars")).length} traffic slots`);
         if (said.n === n) return said;
       }
       throw new Error(
