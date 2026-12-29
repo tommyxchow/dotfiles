@@ -539,7 +539,7 @@ function waitingForWork(lines, now) {
 
 const requestTitle = (one) => (one.offer ? `${one.title} (Started from Ideas)` : one.title);
 
-const withRequests = (act) => alone(stateDir("requests.lock"), act, { what: "requests" });
+const withRequests = (act) => alone(stateDir("requests.turn"), act, { what: "requests" });
 function askOrder(args, now = Date.now()) {
   const { positionals, values } = parseArgs({
     args: args.slice(1),
@@ -873,7 +873,7 @@ function lane(args) {
     fs.writeFileSync(`${file}.new`, `${JSON.stringify(movedTo(ownLanesWhole(), project, name), null, 2)}\n`);
     replaceFile(`${file}.new`, file);
   };
-  alone(`${file}.lock`, move, { what: LANES_FILE });
+  alone(stateDir("lanes.turn"), move, { what: LANES_FILE });
   console.log(`${project} is in ${name} now`);
 }
 function ended(args, now = Date.now()) {
@@ -2031,7 +2031,7 @@ function writeToday(now, words = null) {
   const before = pageAt(file, now);
   if (isPast(before)) saveDocs();
   const back = !before.was || isPast(before) ? keptOf(HISTORY(), theDay(now), COPIES()) : "";
-  return alone(stateDir("today", "lock"), () => {
+  return alone(stateDir("today", "turn"), () => {
     const its = pageAt(file, now),
       { was, day, saved } = its;
     // The day before is only there to be read again from here on, so nothing is written over it that isn't kept for sure.

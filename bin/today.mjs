@@ -8,7 +8,6 @@
 // An earlier day is a version of the file in the history bin/docs-history.mjs keeps, or a copy (`keepDay`) of one that history doesn't have.
 
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { dayOf } from "../herdr-app/shared/activity.js";
@@ -31,6 +30,7 @@ import {
   withoutFront,
 } from "../herdr-app/shared/today-front.js";
 import { cut } from "../herdr-app/mods/tc-side/summary.mjs";
+import { hold } from "./replace-file.mjs";
 
 export const PAGE = "today/plan.md"; // In ~/docs.
 const HOUR = 3_600_000;
@@ -374,86 +374,22 @@ export const isWritten = (text) => {
 // ---- the file
 
 const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-const ageOf = (file) => Date.now() - (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
-// A process number can be reused. Allow a minute: requests can wait 10s (hc and git), Today 6s (git and rename), lanes 1s (rename).
-const REUSED_AFTER = 60_000;
-function isLeft(lock, stale) {
-  const owner = textIn(lock);
-  if (owner === null) return false;
-  const pid = Number(/^(\d+)\./.exec(owner)?.[1]);
-  if (!pid) return ageOf(lock) >= stale;
-  if (ageOf(lock) >= REUSED_AFTER) return true;
-  try {
-    process.kill(pid, 0);
-    return false;
-  } catch (err) {
-    return err.code === "ESRCH";
-  }
-}
-function take(lock, token) {
-  try {
-    fs.writeFileSync(lock, token, { flag: "wx" });
-    return true;
-  } catch (err) {
-    if (!["EEXIST", "EPERM", "EACCES"].includes(err.code)) throw err; // Windows says the other two of one that's just going.
-    return false;
-  }
-}
-// Only one writer may clear an abandoned lock. Otherwise the slower of two can move a new
-// owner's lock away, leaving room for a third writer. A killed cleaner can leave its own lock.
-function takeOrClear(lock, token, stale) {
-  if (take(lock, token)) return true;
-  if (!isLeft(lock, stale)) return false;
-  const clearing = `${lock}.clearing`;
-  if (!takeOrClear(clearing, token, stale)) return false;
-  try {
-    if (isLeft(lock, stale)) moveOff(lock, `${lock}.${token}`, stale);
-    // Clearing a dead writer's lock can itself use up the wait. Still try the exclusive create once.
-    return take(lock, token);
-  } finally {
-    if (textIn(clearing) === token) removeLeftover(clearing);
-  }
-}
 // One at a time reads the page and writes it, or what one had just written would be lost. The log
 // (activity.mjs) takes turns the same way, and `what` is what's being written.
-export function alone(lock, work, { waits = 3000, stale = 15_000, what = "Today" } = {}) {
-  const token = `${process.pid}.${randomUUID()}`;
-  fs.mkdirSync(path.dirname(lock), { recursive: true });
-  for (const end = Date.now() + waits; !takeOrClear(lock, token, stale); nap(20)) {
-    if (Date.now() > end) throw new Error(`another program is still writing ${what}`);
-  }
+export function alone(lock, work, { waits = 3000, what = "Today" } = {}) {
+  let letGo;
+  for (const end = Date.now() + waits; !(letGo = hold(lock)); nap(20))
+    if (Date.now() > end) throw new Error(`another program is still writing ${what}, or ${lock} can't be written`);
   try {
     return work();
   } finally {
-    if (textIn(lock) === token) removeLeftover(lock);
-  }
-}
-function textIn(file) {
-  try {
-    return fs.readFileSync(file, "utf8");
-  } catch {
-    return null;
-  }
-}
-// Its owner may have finished writing the number since we checked.
-function moveOff(lock, aside, stale) {
-  try {
-    fs.renameSync(lock, aside);
-    if (!isLeft(aside, stale)) fs.linkSync(aside, lock);
-  } catch {} // Another was first.
-  removeLeftover(aside);
-}
-function removeLeftover(file) {
-  try {
-    fs.rmSync(file, { force: true });
-  } catch (err) {
-    // A Windows reader can still have it open. A leftover mustn't strand the lock we just took.
-    if (!["EPERM", "EACCES", "EBUSY"].includes(err.code)) throw err;
+    letGo();
   }
 }
 
 // ---- the days before
 
+const ageOf = (file) => Date.now() - (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
 const BACK_DAYS = 60,
   DATED = /^\d{4}-\d\d-\d\d(\.\d+)?\.md$/; // With a number it's one that another of the same day came after.
 // The user's own settings of git, like colors, are no part of what this reads.

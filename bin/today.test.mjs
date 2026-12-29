@@ -1,7 +1,8 @@
 // Tests for today.mjs. Run: node --test bin/today.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import fs, { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
@@ -324,156 +325,105 @@ test("a wrapped line is one line, and code can have a heading in it", () => {
   assert.match(fenced, /```\n## Went live\n```/);
 });
 
-test("two that write at once take turns, and one that was killed doesn't stop the next", (t) => {
-  const dir = tempFolder("today-");
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const lock = join(dir, "state/lock");
-  assert.equal(
-    alone(lock, () => 7),
-    7,
+// A program of its own that takes the lock and then stays, or works on a number in a file beside the others.
+function other(t, lock, work) {
+  const program = spawn(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `import fs from "node:fs"; const { alone } = await import(process.argv[1]); ${work}`,
+      new URL("./today.mjs", import.meta.url).href,
+      lock,
+    ],
+    { stdio: ["ignore", "pipe", "inherit"] },
   );
-  assert.ok(!existsSync(lock));
-  mkdirSync(dirname(lock), { recursive: true });
-  writeFileSync(lock, "");
-  assert.throws(() => alone(lock, () => 7, { waits: 50 }), /still writing/);
-  assert.equal(
-    alone(lock, () => 7, { waits: 50, stale: 0 }),
-    7,
+  t.after(() => program.kill("SIGKILL"));
+  return program;
+}
+
+test("one that's writing is waited for however long it takes, and one that was killed stops nobody", async (t) => {
+  const lock = join(tempFolder("today-lock-"), "state/turn");
+  const holder = other(
+    t,
+    lock,
+    `alone(process.argv[2], () => { fs.writeSync(1, "has it"); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0); });`,
   );
-  // One whose program is gone is told by its number, so nobody waits for it, and one that runs is waited for.
-  const { pid } = spawnSync(process.execPath, ["-e", ""]);
-  writeFileSync(lock, `${pid}.a`);
+  await once(holder.stdout, "data");
+  // How old its file looks says nothing of whether it's still at it.
+  fs.utimesSync(lock, 1, 1);
+  assert.throws(() => alone(lock, () => assert.fail("two writers"), { waits: 50 }), /still writing Today/);
+  assert.throws(() => alone(lock, () => assert.fail("two writers"), { waits: 50, what: "the list" }), /the list/);
+  holder.kill("SIGKILL");
+  await once(holder, "exit");
   assert.equal(
-    alone(lock, () => 7, { waits: 50 }),
-    7,
+    alone(lock, () => "written", { waits: 50 }),
+    "written",
   );
-  writeFileSync(lock, `${process.pid}.a`);
-  assert.throws(() => alone(lock, () => 7, { waits: 50, what: "the list" }), /still writing the list/);
-  rmSync(lock);
+});
+
+test("a turn ends with its work, also when that fails, and leaves nothing written", () => {
+  const lock = join(tempFolder("today-lock-"), "turn");
   assert.throws(
     () =>
       alone(lock, () => {
+        assert.throws(() => alone(lock, () => assert.fail("two writers"), { waits: 0 }), /still writing/);
         throw new Error("its own");
       }),
     /its own/,
   );
-  assert.ok(!existsSync(lock));
-});
-
-for (const refused of [false, true])
-  test(`an old lock cleared past the deadline lets the next writer in${refused ? " after a refused rename" : ""}`, (t) => {
-    const lock = join(tempFolder("today-lock-"), "lock");
-    writeFileSync(lock, "");
-    const { renameSync } = fs;
-    let now = Date.now() + 1,
-      tries = 0;
-    t.mock.method(Date, "now", () => now++);
-    t.mock.method(fs, "renameSync", (from, to) => {
-      tries++;
-      if (refused && tries === 1) throw Object.assign(new Error("busy"), { code: "EPERM" });
-      renameSync(from, to);
-      now += 51;
-    });
-    assert.equal(
-      alone(lock, () => "written", { waits: 50, stale: 0 }),
-      "written",
-    );
-    assert.equal(tries, refused ? 2 : 1);
-    assert.ok(!existsSync(lock));
-  });
-
-test("a writer still running past the age limit keeps its turn", () => {
-  const lock = join(tempFolder("today-lock-"), "lock");
-  alone(lock, () => {
-    const owner = readFileSync(lock, "utf8");
-    const then = new Date(Date.now() - 20_000);
-    fs.utimesSync(lock, then, then);
-    assert.throws(() => alone(lock, () => assert.fail("two writers"), { waits: 50 }), /still writing/);
-    assert.equal(readFileSync(lock, "utf8"), owner);
-  });
-});
-
-test("a running process with a reused number doesn't keep an old lock forever", () => {
-  const lock = join(tempFolder("today-lock-"), "lock");
-  writeFileSync(lock, `${process.pid}.old`);
-  const then = new Date(Date.now() - 61_000);
-  fs.utimesSync(lock, then, then);
   assert.equal(
-    alone(lock, () => "written", { waits: 50 }),
-    "written",
+    alone(lock, () => 7, { waits: 0 }),
+    7,
   );
+  assert.deepEqual(fs.readdirSync(dirname(lock)), ["turn"]);
+  assert.equal(fs.statSync(lock).size, 0);
 });
 
-for (const which of ["clearing", "moved", "lock"])
-  test(`a refused removal of the ${which} file leaves the writer free to finish`, (t) => {
-    const lock = join(tempFolder("today-lock-"), "lock");
-    writeFileSync(lock, "");
-    fs.utimesSync(lock, 1, 1);
-    const { rmSync } = fs;
-    let refused;
-    t.mock.method(fs, "rmSync", (file, options) => {
-      const kind = file === lock ? "lock" : file === `${lock}.clearing` ? "clearing" : "moved";
-      if (kind === which) {
-        refused = file;
-        throw Object.assign(new Error("busy"), { code: "EPERM" });
-      }
-      rmSync(file, options);
-    });
-    assert.equal(
-      alone(lock, () => "written", { waits: 50 }),
-      "written",
-    );
-    assert.ok(existsSync(refused));
-    assert.equal(existsSync(lock), which === "lock");
-  });
-
-test("cleanup leaves a new cleaner's lock in place", (t) => {
-  const lock = join(tempFolder("today-lock-"), "lock");
+// SQLite opens a file it can't write for reading only, and then its lock keeps nobody out. Root can write any file.
+test("nothing is written where the lock's file can't be", { skip: process.getuid?.() === 0 }, (t) => {
+  const lock = join(tempFolder("today-lock-"), "turn");
   writeFileSync(lock, "");
-  fs.utimesSync(lock, 1, 1);
-  const { renameSync } = fs;
-  t.mock.method(fs, "renameSync", (from, to) => {
-    renameSync(from, to);
-    writeFileSync(`${lock}.clearing`, "another's");
-  });
+  fs.chmodSync(lock, 0o444);
+  t.after(() => fs.chmodSync(lock, 0o666));
+  assert.throws(() => alone(lock, () => assert.fail("nobody was kept out"), { waits: 50 }), /can't be written/);
+  fs.chmodSync(lock, 0o666);
   assert.equal(
     alone(lock, () => "written", { waits: 50 }),
     "written",
   );
-  assert.equal(readFileSync(`${lock}.clearing`, "utf8"), "another's");
 });
 
-test("a killed writer clearing an abandoned lock doesn't stop the next writer", () => {
-  const lock = join(tempFolder("today-lock-"), "lock");
-  const { pid } = spawnSync(process.execPath, ["-e", ""]);
-  for (const file of [lock, `${lock}.clearing`]) writeFileSync(file, `${pid}.old`);
-  assert.equal(
-    alone(lock, () => "written", { waits: 50 }),
-    "written",
+test("many that write at once lose nothing, though some are killed", async (t) => {
+  const lock = join(tempFolder("today-lock-"), "turn"),
+    file = `${lock}.lines`;
+  writeFileSync(file, "");
+  // Each reads all there is, and puts back a whole file with a line of its own.
+  const work = `const [, , lock] = process.argv, file = lock + ".lines";
+    for (let i = 0; i < 20; i++) {
+      alone(lock, () => {
+        fs.writeFileSync(file + ".new", fs.readFileSync(file, "utf8") + process.pid + ";");
+        fs.renameSync(file + ".new", file);
+      }, { waits: 60000 });
+      fs.writeSync(1, "+");
+    }`;
+  const said = [];
+  await Promise.all(
+    Array.from({ length: 8 }, async (_, n) => {
+      const one = other(t, lock, work);
+      let its = "";
+      one.stdout.on("data", (text) => {
+        its += text;
+        if (n < 2 && its.length > 4) one.kill("SIGKILL");
+      });
+      const [code] = await once(one, "close");
+      if (n >= 2) assert.equal(code, 0);
+      said.push([one.pid, its.length]);
+    }),
   );
-  assert.deepEqual(fs.readdirSync(dirname(lock)), []);
-});
-
-test("two writers finding the same abandoned lock never move a new owner's lock out of the way", (t) => {
-  const lock = join(tempFolder("today-lock-"), "lock");
-  writeFileSync(lock, "");
-  fs.utimesSync(lock, 1, 1);
-  const { statSync, renameSync } = fs;
-  const owner = `${process.pid}.other`;
-  let moved;
-  t.mock.method(fs, "statSync", (file, options) => {
-    const result = statSync(file, options);
-    // The other writer gets the lock between our first look and our attempt to clear it.
-    if (file === lock) writeFileSync(lock, owner);
-    return result;
-  });
-  t.mock.method(fs, "renameSync", (from, to) => {
-    renameSync(from, to);
-    if (from === lock) moved = readFileSync(to, "utf8");
-  });
-  assert.throws(() => alone(lock, () => assert.fail("two writers"), { waits: 50 }), /still writing/);
-  assert.equal(moved, undefined);
-  assert.equal(readFileSync(lock, "utf8"), owner);
+  const lines = readFileSync(file, "utf8").split(";");
+  // One can be killed between a write and saying so, so the file may hold one more.
+  for (const [pid, count] of said) assert.ok(lines.filter((line) => line === String(pid)).length >= count, `${pid}`);
 });
 
 // A history as docs-history keeps it, with these versions of the page.
@@ -564,12 +514,6 @@ test("a long title is cut, and a link keeps its own signs", () => {
   assert.ok(/^- (.*)$/m.exec(text)[1].length <= 200);
   assert.equal(link("https://a.test/x%20y?q=a%2Fb&c=(d) e#f"), "https://a.test/x%20y?q=a%2Fb&c=%28d%29%20e#f");
   assert.equal(link("../a #1/50%.md"), "../a%20%231/50%25.md");
-});
-
-test("a lock belongs to whoever took it, so one taken over isn't removed by the one before", () => {
-  const lock = join(tempFolder("today-lock-"), "lock");
-  alone(lock, () => writeFileSync(lock, "another's"));
-  assert.equal(readFileSync(lock, "utf8"), "another's");
 });
 
 test("what the page said on a day nobody wrote, before it filled itself in, never counts as written", () => {

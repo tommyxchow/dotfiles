@@ -1,2 +1,28 @@
+import fs from "node:fs";
+import path from "node:path";
+
 // Private Herdr windows get a copy of tc-side without bin, so the shared implementation lives there.
 export { replaceFile } from "../herdr-app/mods/tc-side/replace-file.mjs";
+
+// Makes `file` this program's alone and gives back what lets go of it, or null when another has it or it can't be written just now. The
+// system keeps the lock and drops it however its program ends, so there's never an old one to tell from a live one or to clear away. It's
+// SQLite's, since Node has none of its own, and nothing stays written in the file, which is there empty.
+// Whoever waits asks again by itself: SQLite's own wait slows down, so those that come later get in first.
+export function hold(file) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+  let db;
+  try {
+    db = new DatabaseSync(file);
+    // The last one writes, and is never kept. Where it can't, the file was opened for reading only, and that lock keeps nobody out.
+    db.exec("PRAGMA journal_mode = MEMORY; BEGIN EXCLUSIVE; PRAGMA user_version = 0");
+    return () => db.close();
+  } catch (error) {
+    db?.close();
+    if ([BUSY, READONLY, CANTOPEN].includes(error.errcode & 255)) return null;
+    throw error;
+  }
+}
+const BUSY = 5,
+  READONLY = 8,
+  CANTOPEN = 14;

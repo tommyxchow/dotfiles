@@ -31,7 +31,7 @@ printf 'console.log("{}");\n' > "$repo/herdr-app/make-layout.mjs"
 cp "$here/photos-demo.mjs" "$repo/herdr-app/real-demo.mjs"
 cp "$here/photos-day.mjs" "$repo/herdr-app/"
 mkdir -p "$repo/herdr-app/test" && cp -r "$here/test/shop" "$repo/herdr-app/test/"
-mkdir -p "$repo/bin" && cp "$here/../bin/today.mjs" "$repo/bin/" && cp "$here/mods/tc-side/summary.mjs" "$repo/herdr-app/mods/tc-side/"
+mkdir -p "$repo/bin" && cp "$here/../bin/today.mjs" "$here/../bin/replace-file.mjs" "$repo/bin/" && cp "$here/mods/tc-side/summary.mjs" "$here/mods/tc-side/replace-file.mjs" "$repo/herdr-app/mods/tc-side/"
 cat > "$repo/herdr-app/photos-demo.mjs" <<'S'
 import { cpSync, existsSync } from "node:fs";
 const [to] = process.argv.slice(2),
