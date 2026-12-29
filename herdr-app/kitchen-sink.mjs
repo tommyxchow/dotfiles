@@ -339,6 +339,11 @@ async function main(asked, { keep = false, check = false, forPage = false, named
         } catch {
           continue; // None yet, or half written.
         }
+        if (what.photo===undefined || what.photo===4) {
+          const pid=readFileSync(dir+'/app.pid','utf8').split(' ')[0];
+          const stat=readFileSync('/proc/'+pid+'/status','utf8');
+          console.log("MEM",what.does,what.turn?.join(',')??'-',what.photo??'-',said.counts?.join(','),stat.match(/VmRSS:\s+(\d+)/)?.[1],stat.match(/VmHWM:\s+(\d+)/)?.[1],Math.round(process.memoryUsage().rss/1024));
+        }
         if (said.failed) throw new Error(`the window couldn't do "${what.does}": ${said.failed}`);
         if (said.n === n) return said;
       }
