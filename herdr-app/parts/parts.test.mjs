@@ -39,6 +39,34 @@ const shared = readdirSync(at("../shared/")).filter((name) => name.endsWith(".js
     .filter((name) => name.endsWith(".js"))
     .map((name) => ({ name, text: read(`./tc-parts/${name}`) }));
 
+test("work sync checks the same commit across all four workflows", () => {
+  const guide = read("../../docs/upstream.md");
+  for (const name of ["mac", "mac-window", "empty-room", "check"]) {
+    for (const text of [guide, read("../../CLAUDE.md"), read("../../plugins/tc/skills/hq/SKILL.md")])
+      assert.ok(text.includes(`\`${name}.yml\``), name);
+    assert.ok(
+      guide.includes(`runs ${name} "head_sha=$sha"`) ||
+        (name === "mac-window" && guide.includes('runs mac-window "page=$page"')),
+      name,
+    );
+  }
+});
+test("a hung layout step fails before the job is cut off", () => {
+  const text = read("../../.github/workflows/empty-room.yml");
+  assert.ok(
+    Number(text.match(/kitchen-sink\.mjs .*--check\s+timeout-minutes: (\d+)/)?.[1]) <
+      Number(text.match(/timeout-minutes: (\d+)/)[1]),
+  );
+});
+test("both full checks run several times daily and on demand", () => {
+  for (const name of ["empty-room", "mac"]) {
+    const triggers = read(`../../.github/workflows/${name}.yml`).split("permissions:")[0];
+    assert.match(triggers, /^  workflow_dispatch:/m);
+    assert.match(triggers, /cron: '\d+ \d+,\d+,\d+ \* \* \*'/);
+    assert.doesNotMatch(triggers, /^  push:/m);
+  }
+});
+
 test("empty room covers every panel and part once, with separate windows for the sidebar and Home", async () => {
   const { SECTIONS } = await loadMod("../parts/tc-parts/sections.js"),
     workflow = read("../../.github/workflows/empty-room.yml"),

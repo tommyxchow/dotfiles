@@ -1,22 +1,10 @@
 name: empty room
 
 # Whether the room around every line, in every box and beside every label is even (herdr-app/parts/room.mjs), measured in photos of the real Herdr
-# window with made-up data, on a computer with no screen (herdr-app/cloud.sh). For each change to what a screen is drawn with.
+# window with made-up data, on a computer with no screen (herdr-app/cloud.sh).
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'herdr-app/mods/**'
-      - 'herdr-app/shared/**'
-      - 'herdr-app/parts/**'
-      - 'herdr-app/themes/**'
-      - 'herdr-app/stand-ins.mjs'
-      - 'fonts/**'
-      - 'herdr-app/kitchen-sink.mjs'
-      - 'herdr-app/cloud.sh'
-      - 'herdr-app/try.sh'
-      - '.github/workflows/empty-room.yml'
-      - '!**/*.test.mjs'
+  schedule:
+    - cron: '47 3,11,19 * * *'
   workflow_dispatch:
 
 permissions:
@@ -52,6 +40,7 @@ jobs:
           node-version: 24
       # Several sections are several words.
       - run: herdr-app/cloud.sh node herdr-app/kitchen-sink.mjs $SECTIONS --check
+        timeout-minutes: 18 # A hung step should fail while the job can still upload its sheets.
         env:
           SECTIONS: ${{ matrix.sections }}
           SINK_TIMES: 1

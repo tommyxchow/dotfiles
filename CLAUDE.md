@@ -28,14 +28,16 @@ Opus before the push. The `Checked:` line says which it was.
 push in the first. Neither workflow runs the installer. CI runs only on `main`, so a push to any other
 branch here ends in `NO RESULT`.
 
-`mac.yml` runs the same tests on a Mac once a night, and on a push that
-changes a shell script, the installer, or a file of Herdr's whose test starts a
-program of the Mac's own, which its `paths` list. Pushes close together take
-turns, and only the newest waits. It's where a change first meets bash 3.2 and
-zsh, so it stands in for my work Mac. Anything else is taken to work there, so don't start
-this run for it. For a screen, `herdr-app/photos.sh mac <screen>` has the real
-window there photographed, as every screen is each night. Add one of Herdr's files to `paths` when its test starts such
-a program, not for how a panel looks there, which Windows tests too. When GitHub
+`mac.yml` and `empty-room.yml` run on the latest `main` a few times a day.
+Before I sync at work, HQ dispatches `mac.yml`, `empty-room.yml` and
+`mac-window.yml` on `main`, one Mac workflow at a time. Confirm all three
+and `check.yml` passed on the exact commit I'm taking. Dispatch `check.yml`
+too if it was replaced. If `main` moved, line up the runs again on the new
+tip. A cancelled run proves nothing. On the first failure,
+list the commits since that workflow last passed on `main` and send the failing
+step and run to the session responsible. If it has closed, HQ assigns the fix.
+For a screen, `herdr-app/photos.sh mac <screen>` has the real
+window there photographed, as every screen is each night. When GitHub
 has no Mac free, the run calls itself off and counts as nothing: never rerun it
 or wait for it.
 

@@ -201,8 +201,12 @@ ever pushed to this repo.
 1. Get this repo's current state the way step 1 does, and find the fork's
    last sync the same way.
 2. Use one local session. Finish any interrupted install per step 6 first.
-   `sync from personal` takes the newest commit on `main` where `check.yml`,
-   `mac.yml` and `mac-window.yml` all passed. `through <commit>` takes that
+   Before sync, HQ in the personal repo dispatches `mac.yml`, `empty-room.yml`
+   and `mac-window.yml` on `main`, one Mac workflow at a time. HQ confirms
+   all three and `check.yml` passed on the exact same commit, dispatching
+   `check.yml` too if it was replaced. If `main` moved, line up the runs again
+   on the new tip. `sync from personal` takes the newest commit on `main`
+   where all four passed. `through <commit>` takes that
    commit and `latest` takes the fetched tip, even without those passes.
    In every case, stop unless the target is on `main` after the last sync.
 
@@ -233,12 +237,14 @@ ever pushed to this repo.
        [ -n "$sha" ] && [[ $windows == *" $sha "* ]] || continue
        mac=$(runs mac "head_sha=$sha")
        [[ " $mac " == *" $sha "* ]] || continue
+       room=$(runs empty-room "head_sha=$sha")
+       [[ " $room " == *" $sha "* ]] || continue
        check=$(runs check "head_sha=$sha")
        [[ " $check " == *" $sha "* ]] || continue
        echo "$sha"
        exit 0
      done <<< "$commits"
-     echo "No newer commit passed all three workflows."
+     echo "No newer commit passed all four workflows."
    )
    ```
 
