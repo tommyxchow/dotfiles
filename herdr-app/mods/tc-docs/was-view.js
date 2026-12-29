@@ -8,7 +8,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { textPx } from "./shared/lines.js";
 import { ICON, lookOf, readingLine, typeSize, textStyle } from "./shared/look.js";
-import { readingBody } from "./shared/reading-font.js";
+import { readingBody, readingSection } from "./shared/reading-font.js";
 import { codeOf, FEW_LINES, literal, overSpans, plain } from "./shared/markdown.js";
 import { foldArrow } from "./shared/motion.js";
 import { HANG, drawPiece, spaceAround } from "./shared/page.js";
@@ -228,6 +228,7 @@ export const cameFrom = (was, i) => {
 
 const GONE = 0.62; // How much of the page's own strength it has: 4.5:1 for its words in both looks.
 const isHead = ({ kind }) => kind === "h2" || kind === "h3";
+const headTall = ({ kind }) => (kind === "h2" ? readingSection().size * readingSection().line : 23);
 const crossedAs = new WeakMap();
 // crossedLine removes an author's strikes outside code before wrapping each passage. Count only
 // those pairs, so a literal `~~` inside the passage never ends it.
@@ -336,7 +337,7 @@ export function gonePart(t, id, gone, across, more = {}) {
     isImage = !draws && gone[0].kind === "image",
     first = draws ? 3 : isImage ? 0 : spaceAround(list, 1)[0],
     { size, line } = gone[0].kind === "text" ? readingBody() : { size: typeSize.body, line: readingLine },
-    tall = draws ? 21 : isImage ? IMAGE_ROW : isHead(gone[0]) ? (gone[0].kind === "h2" ? 27.5 : 23) : size * line;
+    tall = draws ? 21 : isImage ? IMAGE_ROW : isHead(gone[0]) ? headTall(gone[0]) : size * line;
   const one = (piece, i) => {
     if (draws) return draws(piece, `${id}-${i}`, i);
     if (piece.kind === "image") return goneImage(t, `${id}-${i}`, piece, column);

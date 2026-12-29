@@ -3,7 +3,8 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { ICON, ROW, TEXT, titleSize, titleLine } from "./look.js";
+import { ICON, ROW, TEXT, titleLine } from "./look.js";
+import { titleSize } from "./reading-font.js";
 import { readingBody } from "./reading-font.js";
 import { ROWS, Wait, bar, block, fainter, space } from "./skeleton.js";
 

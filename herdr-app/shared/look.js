@@ -21,6 +21,9 @@ export const typeSize = {
   subheading: 18,
   heading: 22,
   shortTitle: 24,
+  // In a serif a section's heading is regular and larger, and the title on a small page has to be larger still.
+  serifHeading: 25,
+  serifShortTitle: 28,
   title: 30,
   // On a page of its own a question or story sits between the reader's two headings.
   feature: 20,
@@ -64,6 +67,7 @@ export const textStyle = {
   button: medium,
   group: medium,
   section: strong,
+  serifSection: (el) => el.font_normal(), // It leads by its size (serifs.js).
   title: strong,
   primary: strong,
   emphasis: strong,
@@ -72,7 +76,6 @@ export const textStyle = {
 };
 export const readingLine = 1.6;
 export const titleLine = 1.15;
-export const titleSize = (width) => (width < 560 ? typeSize.shortTitle : typeSize.title);
 export const headingLine = 1.25;
 export const subheadingLine = 1.3;
 // How tall a line of words is. Left out, Herdr takes 1.618 of their size, which ends in part of a pixel, so the words land up to a pixel high

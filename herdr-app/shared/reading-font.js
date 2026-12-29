@@ -8,7 +8,7 @@ import { keepLater, toldKept } from "./tell.js";
 import { uiFont } from "./interface-font.js";
 import { layoutOptions, settings } from "herdr";
 import { SERIFS } from "./serifs.js";
-import { typeSize, readingLine } from "./look.js";
+import { headingLine, typeSize, readingLine } from "./look.js";
 import { onceADraw } from "./one-read.js";
 
 const KEY = "tc.docs.font";
@@ -38,13 +38,19 @@ export function readingBody() {
   const face = readingSerif();
   return { size: face?.size ?? typeSize.body, line: face?.line ?? readingLine };
 }
+// How large a page's title is, in a column of `width` or on a short page.
+export const titleSize = (width, isShort = false) =>
+  !isShort && width >= 560 ? typeSize.title : readingSerif() ? typeSize.serifShortTitle : typeSize.shortTitle;
+// A section's heading: how large it is, how tall its line, and the space over and under it.
+const SANS_SECTION = { size: typeSize.heading, line: headingLine, over: 36, under: 5 };
+export const readingSection = () => readingSerif()?.section ?? SANS_SECTION;
 // Even a paragraph in Serif can contain inline code and interface labels.
 export function textLayout() {
   const { font_family, font_weight } = onceADraw(settings, settings);
   // An update can change how the same pick wraps. Docs carries measured heights across that update.
   const pick = readingFont(),
     face = readingSerif(pick);
-  return JSON.stringify([pick, uiFont(), font_family, font_weight, face?.size, face?.line, face?.title]);
+  return JSON.stringify([pick, uiFont(), font_family, font_weight, face?.size, face?.line, face?.title, face?.section]);
 }
 export function setReadingFont(change) {
   const current = readingFont();

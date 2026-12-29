@@ -2145,7 +2145,7 @@ test("the half the page is already in does nothing, unless it was dragged to loo
   assert.equal(split(), true);
 });
 
-test("an update to the same serif's size, spacing or title invalidates the old page heights", async () => {
+test("an update to the same serif's size, spacing, title or section headings invalidates the old page heights", async () => {
   const { SERIFS } = await import("../../shared/serifs.js");
   const [literata] = SERIFS;
   const { docs, cx, draw } = await open(DOCS, { ...here, shared: { [FONT]: { font: "libron", serif: "literata" } } });
@@ -2160,6 +2160,8 @@ test("an update to the same serif's size, spacing or title invalidates the old p
     assert.notEqual(layout(), current, "the lines are further apart");
     SERIFS[0] = { ...literata, title: literata.headings };
     assert.notEqual(layout(), current, "a long title may wrap differently");
+    SERIFS[0] = { ...literata, section: { ...literata.section, over: 36 } };
+    assert.notEqual(layout(), current, "every section would sit a little higher");
   } finally {
     SERIFS[0] = literata;
   }
@@ -2199,26 +2201,27 @@ test("the doc's menu sets the font docs are read in, and it's kept with everythi
     assert.equal(face(), "Literata", `an open doc saved with ${serif} falls back to Literata`);
   }
   host.state.shared[FONT] = { font: "allo" };
-  const checkSerif = (serif, family, heading, title) => {
+  const checkSerif = (serif, family, heading, title, section, px) => {
     assert.deepEqual(pick(serif), [{ font: "libron", serif }, family]);
     const fontAt = (page, size) => style(findAll(page, (el) => style(el, "text_size") === size)[0], "font_family");
     const page = draw();
     assert.equal(fontAt(page, 30), title);
-    assert.equal(fontAt(page, 22), heading);
+    assert.equal(fontAt(page, px), section, "a section's heading has its own, larger and not bold");
+    assert.ok(style(findAll(page, (el) => style(el, "text_size") === px)[0], "font_normal"));
     assert.equal(fontAt(page, 18), heading);
     const height = docs.height;
     docs.height = 300;
-    assert.equal(fontAt(draw(), 24), heading);
+    assert.equal(fontAt(draw(), 28), title, "and a narrow page's title still leads it");
     docs.height = height;
   };
-  checkSerif("literata", "Literata", "Literata 36pt", "TC Title LT");
+  checkSerif("literata", "Literata", "Literata 36pt", "TC Title LT", "TC Section LT", 25);
   assert.deepEqual(host.state.shared[FONT], { font: "allo" }, "the press doesn't write and redraw the sidebar");
   let draws = 0;
   docs.obey("font=literata", { ...cx, notify: () => draws++ });
   assert.equal(draws, 0, "picking the same font does nothing");
   assert.deepEqual(pick("allo"), [{ font: "allo", serif: "literata" }, sans], "Sans keeps which serif was picked");
-  checkSerif("merriweather", "TC Text MW", "TC Heading MW", "TC Title MW");
-  checkSerif("roboto", "Roboto Serif 14pt", "Roboto Serif 20pt", "TC Title RS");
+  checkSerif("merriweather", "TC Text MW", "TC Heading MW", "TC Title MW", "TC Text MW", 24);
+  checkSerif("roboto", "Roboto Serif 14pt", "Roboto Serif 20pt", "TC Title RS", "TC Section RS", 25);
   docs.close(cx);
   assert.deepEqual(host.state.shared[FONT], { font: "libron", serif: "roboto" }, "closing saves the latest pick");
   host.state.shared[FONT] = { font: "figtree" };

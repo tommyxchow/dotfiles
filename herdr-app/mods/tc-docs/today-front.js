@@ -20,7 +20,7 @@ import { hung, solidButton, textButton } from "./shared/buttons.js";
 import { TEXT, isDark, lookOf, mix, typeSize, textStyle } from "./shared/look.js";
 import { evenLines, textEm, wordLines } from "./shared/lines.js";
 import { lights, lightsWords, loadedIn } from "./shared/motion.js";
-import { boxEdge, cornersOver, headed, pictureBlock, titled as titleFace } from "./shared/page.js";
+import { boxEdge, cornersOver, sectioned, pictureBlock, titled as titleFace } from "./shared/page.js";
 import { pretty } from "./shared/pretty.js";
 import { curly } from "./shared/quotes.js";
 import { programMark } from "./shared/program-mark.js";
@@ -73,8 +73,8 @@ const set = (words) => pretty(curly(words));
 const ABOVE = 440; // What the headline over the large picture, its words under it and the bar take, so all of the first story is in the first view.
 
 const titled = (el, px) =>
-  // In the serif picked for docs, whose light title is drawn for a big line and whose headings are for a small one.
-  (px >= typeSize.title ? titleFace(typeSize.title) : headed)(el)
+  // In the serif picked for docs, whose light title is drawn for a big line and whose section headings are for a small one.
+  (px >= typeSize.title ? titleFace(typeSize.title) : sectioned)(el)
     .text_size(px)
     .line_height(px > typeSize.title ? 1.1 : 1.25);
 // A headline over lines about as long as each other, so its last is never a word or two. Its letters are a little

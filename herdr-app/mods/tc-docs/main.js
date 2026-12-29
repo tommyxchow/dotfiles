@@ -384,7 +384,7 @@ import {
   sectionOf,
   isVideo,
 } from "./shared/markdown.js";
-import { readingBody, setReadingFont, takeOverFont, textLayout } from "./shared/reading-font.js";
+import { readingBody, readingSection, setReadingFont, takeOverFont, textLayout } from "./shared/reading-font.js";
 import { uiFont } from "./shared/interface-font.js";
 import {
   TEXT_WIDTH,
@@ -537,7 +537,6 @@ import {
   typeSize,
   textStyle,
   titleLine,
-  headingLine,
   subheadingLine,
 } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -662,7 +661,10 @@ const OVER_BAR = 10; // Between the bar over the page and what's kept clear of i
 const FIND_TOP = 8;
 // Center a comment on the first line or, for a picture, on its buttons.
 const LINES = {
-  h2: typeSize.heading * headingLine,
+  get h2() {
+    const { size, line } = readingSection();
+    return size * line;
+  },
   h3: typeSize.subheading * subheadingLine,
   get text() {
     const { size, line } = readingBody();
@@ -4941,7 +4943,7 @@ export default class Docs extends View {
         height = LINES[block.kind];
         const rows = Math.round((heading - before - after) / height);
         if (rows > 0) {
-          const size = block.kind === "h2" ? typeSize.heading : typeSize.subheading,
+          const size = block.kind === "h2" ? readingSection().size : typeSize.subheading,
             through = wordLines(block.text.slice(0, hit.to), size, this.across(doc).column, rows);
           offset = before + (through.length - 0.5) * height - above;
         }
@@ -8098,7 +8100,7 @@ export default class Docs extends View {
     const { parts } = marks(doc),
       stops = this.changesIn(doc),
       line = this.saysOf(doc),
-      size = short ? typeSize.shortTitle : titleSize(width);
+      size = titleSize(width, short);
     const read = v && verdictIn(v),
       dead = this.dead.of(doc);
     // The theme's stronger green, since the plain one is hard to read on its own tint.

@@ -26,7 +26,7 @@ import { unreadDot } from "./news-dot.js";
 import { CodeColors, drawColors, wrapped } from "./code-colors.js";
 import { codeBeside, codeFont, codeWords, codeWordsPx } from "./code-font.js";
 import { drawnPx, folderIn, forFont, textPx } from "./lines.js";
-import { readingBody, readingSerif as picked } from "./reading-font.js";
+import { readingBody, readingSection, readingSerif as picked, titleSize } from "./reading-font.js";
 import { uiFont } from "./interface-font.js";
 import { forHerdr } from "./dollars.js";
 import { END_MOST, hearsPlainly, pretty } from "./pretty.js";
@@ -47,9 +47,7 @@ import {
   typeSize,
   textStyle,
   readingLine,
-  headingLine,
   subheadingLine,
-  titleSize,
 } from "./look.js";
 import { OVER, PULSE } from "./skeleton.js";
 import { partOf } from "./stalls.js";
@@ -75,8 +73,12 @@ export const pageFont = () => faceFor("text");
 export const reading = (el) => el.font_family(pageFont());
 readIn(reading);
 export const headed = (el) => el.font_family(faceFor("headings"));
-// Small titles keep the same weight as section headings.
-export const titled = (size) => (size === typeSize.title ? (el) => el.font_family(faceFor("title")) : headed);
+// A section's heading. In a serif it's larger than a small one and not bold, so the page has fewer dark spots.
+export const sectioned = (el) =>
+  picked() ? el.font_family(faceFor("section")).map(textStyle.serifSection) : headed(el).map(textStyle.section);
+const smallHeading = (el) => headed(el).map(textStyle.section);
+// Smaller than any page's own title, one keeps the weight of a small heading.
+export const titled = (size) => (size > typeSize.shortTitle ? (el) => el.font_family(faceFor("title")) : headed);
 // A table column on average narrower than LEAST breaks ten-letter words, so the table takes FAIR
 // for each, what six get beside a session on half of the 4K screen, and scrolls sideways.
 const COLUMN_LEAST = 90,
@@ -1128,7 +1130,11 @@ export function spaceAround(blocks, index, afterOld = false) {
   const { kind, text } = blocks[index],
     big = kind === "h2";
   // The previous heading already has the section gap. Give its replacement the short gap of a first heading.
-  if (big || kind === "h3") return [afterOld || (big && !index) ? 12 : big ? 36 : 20, big ? 5 : 1];
+  if (big) {
+    const { over, under } = readingSection();
+    return [afterOld || !index ? 12 : over, under];
+  }
+  if (kind === "h3") return [afterOld ? 12 : 20, 1];
   const inList = (other) =>
     kind === "text" && other?.kind === "text" && listOf(text) && listOf(text) === listOf(other.text);
   const space = (other) => (kind !== "text" ? 12 : inList(other) ? 5 : 9);
@@ -1226,8 +1232,8 @@ export function drawPiece(
   if (headless(block) && block.text.split("\n").length < 3) return div(); // A table with nothing in it at all.
   if (block.kind === "h2" || block.kind === "h3") {
     const big = block.kind === "h2",
-      size = big ? typeSize.heading : typeSize.subheading,
-      line = big ? headingLine : subheadingLine,
+      { size, line } = big ? readingSection() : { size: typeSize.subheading, line: subheadingLine },
+      face = big ? sectioned : smallHeading,
       words = onSelect ? curlyHeading(block) : block.text,
       heard = exactly(hears, block.text, words, literal(words)),
       [top, bottom] = spaceAround(blocks, index, across.afterOld);
@@ -1237,9 +1243,8 @@ export function drawPiece(
       .pb(bottom)
       .text_size(size)
       .line_height(line)
-      .map(textStyle.section)
       .text_color(t.foreground)
-      .map(headed)
+      .map(face)
       .map(behind(top, bottom))
       .when(Boolean(newSince), (e) => e.relative().child(newDot(t, id, newSince, top, big)));
     if (crossed) {
@@ -1259,7 +1264,7 @@ export function drawPiece(
           color,
           look,
         ]),
-        { room, size, line, font: headed, weight: "section" },
+        { room, size, line, font: face },
       );
       return {
         behind: [...its.behind, ...(was?.(its.beside, size * line) ?? [])],
