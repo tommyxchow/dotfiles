@@ -135,6 +135,11 @@
         "hooks": [
           {
             "type": "command",
+            "command": "s=\"$HOME/.claude/skills/hq/turn-check.mjs\"; if [ -f \"$s\" ]; then cd \"$HOME/.claude/skills/hq\" || exit 0; if command -v bun >/dev/null; then exec bun --no-env-file \"$s\"; fi; exec node \"$s\"; fi",
+            "timeout": 5
+          },
+          {
+            "type": "command",
             "command": "s=\"$HOME/.claude/skills/hq/save-close.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
             "timeout": 10
           },

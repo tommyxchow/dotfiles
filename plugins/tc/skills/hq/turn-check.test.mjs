@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { questions, assess } from "./turn-check.mjs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+
+test("HQ gets one reminder for a human turn, unless the save succeeded", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "turn-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const root = join(home, ".local/state/hq");
+  mkdirSync(root, { recursive: true });
+  writeFileSync(join(root, "session-id"), "hq-test");
+  const event = {
+    session_id: "hq-test",
+    transcript_path: join(home, "turn.jsonl"),
+    last_assistant_message: "I forgot.",
+  };
+  assert.deepEqual(assess(event, home), []);
+  const turn = [
+    { type: "user", origin: { kind: "human" }, message: { content: "Why did it stop?" } },
+    { type: "user", origin: { kind: "peer" }, message: { content: "How can I fix it?" } },
+    {
+      type: "assistant",
+      message: {
+        content: [
+          {
+            type: "tool_use",
+            id: "a",
+            name: "Bash",
+            input: { command: 'activity ask "Why the stop?" answered "Busy"' },
+          },
+        ],
+      },
+    },
+  ];
+  const save = (is_error) =>
+    writeFileSync(
+      event.transcript_path,
+      [...turn, { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "a", is_error }] } }]
+        .map((row) => JSON.stringify(row))
+        .join("\n"),
+    );
+  save(true);
+  const invoke = (input) =>
+    spawnSync(process.execPath, [join(import.meta.dirname, "turn-check.mjs")], {
+      input: JSON.stringify(input),
+      encoding: "utf8",
+      env: { ...process.env, HOME: home, USERPROFILE: home },
+    });
+  const first = invoke(event);
+  assert.equal(first.status, 0);
+  assert.match(first.stdout, /"decision":"block"/);
+  assert.match(first.stdout, /Why did it stop/);
+  assert.equal(invoke({ ...event, stop_hook_active: true }).stdout, "");
+  assert.equal(assess(event, home).length, 1);
+  assert.deepEqual(assess({ ...event, stop_hook_active: true }, home), []);
+  assert.deepEqual(assess({ ...event, session_id: "worker" }, home), []);
+  save(false);
+  assert.equal(assess(event, home).length, 0);
+
+});
+
+test("count each direct question once and only successful new asks", () => {
+  const two = "Why does it stall? Can I restart it?";
+  assert.deepEqual(questions([two], []), ["Why does it stall?", "Can I restart it?"]);
+  assert.equal(questions([two], ['activity ask "Why the stall?" answered "A slow disk"']).length, 1);
+  assert.deepEqual(questions([two], ['activity ask "Can I restart it?" answered "Yes"']), ["Why does it stall?"]);
+  assert.equal(questions([two], ["activity ask list", "activity ask 7 live"]).length, 2);
+  assert.deepEqual(
+    questions(
+      ["Can you make the menu wider?", "Is it done?", "What about this?", "Why did it stop?"],
+      ['printf %s "$words" | activity ask "Why did it stop?" answered "Busy" --said -'],
+    ),
+    [],
+  );
+  assert.deepEqual(
+    questions(
+      [
+        "Are we good?",
+        "7a 8b\nAnswered in Docs",
+        "<task-notification>Who?",
+        "```Why?```",
+        "> Why now?",
+        "Why? https://example.org?q=1",
+      ],
+      [],
+    ),
+    [],
+  );
+});
