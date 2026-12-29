@@ -133,8 +133,8 @@ export function* outsideCode(lines, gone = null, lists = false) {
   for (let i = 0; i < lines.length; i++) if (gone?.has(i) || !isCode(lines[i])) yield i;
 }
 
-// The code spans of a line, as where each starts and ends: a run of backticks to the next as long.
-function codeSpans(line) {
+// The code spans of a paragraph, as where each starts and ends: a run of backticks to the next as long.
+export function codeSpans(line) {
   if (!line.includes("`")) return [];
   const runs = [...line.matchAll(/\\?(`+)/g)].map((m) => ({
     at: m.index + m[0].length - m[1].length,
@@ -155,10 +155,10 @@ function codeSpans(line) {
   }
   return spans;
 }
-export const overSpans = (line, put) => {
+export const overSpans = (line, put, spans = codeSpans(line)) => {
   let out = "",
     at = 0;
-  for (const [from, to] of codeSpans(line)) {
+  for (const [from, to] of spans) {
     out += line.slice(at, from) + put(line.slice(from, to));
     at = to;
   }
@@ -171,7 +171,7 @@ export const withoutAddresses = (line) => {
     .replace(/\]\([^)]*\)/g, "]")
     .replace(/\0(\d+)\0/g, (_, n) => spans[n]);
 };
-const blanked = (line) => overSpans(line, (s) => " ".repeat(s.length));
+const blanked = (line, spans = undefined) => overSpans(line, (s) => " ".repeat(s.length), spans);
 
 // The lines with HTML comments blanked, since what they hide can be a heading or a picture. One in
 // code, or that never closes, is only text. `gone` gets the lines that held nothing else.
@@ -274,11 +274,12 @@ export const RAW_BLOCK =
   /^\s*<\/?(?:table|thead|tbody|tr|td|th|ul|ol|li|dl|dt|dd|details|summary|h[1-6]|section|article|header|footer|nav|main|aside|figure|figcaption|blockquote|pre|form|hr)(?=[\s/>])/i;
 const RAW_LINE = /^\s*<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>\s*$/i;
 export const isRaw = (line) => RAW_BLOCK.test(line) || RAW_LINE.test(line);
-function attribute(tag, name) {
+export function rawAttribute(tag, name) {
   for (const m of tag.matchAll(/\s([a-z][a-z0-9-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))/gi))
-    if (m[1].toLowerCase() === name) return (m[2] ?? m[3] ?? m[4]).replace(/&amp;/g, "&").trim();
+    if (m[1].toLowerCase() === name) return (m[2] ?? m[3] ?? m[4]).trim();
   return "";
 }
+const attribute = (tag, name) => rawAttribute(tag, name).replace(/&amp;/g, "&");
 function pictures(line) {
   // A heading around nothing but a picture only places it.
   const wordless = !line.replace(TAG, "").trim();
@@ -296,9 +297,9 @@ function pictures(line) {
 
 // A tag, or a link around a picture, that takes a few lines goes on its first, so it's seen whole.
 const WITHIN = 12;
-function joinTags(lines, code) {
+function joinTags(lines, code, spans) {
   for (let i = 0; i < lines.length; i++) {
-    if (code.has(i) || !lines[i].includes("<") || lines[i].length >= LONG) continue;
+    if (code.has(i) || !lines[i].includes("<") || lines[i].length >= LONG || spans.has(i)) continue;
     const join = (done) => {
       let whole = lines[i];
       for (let end = i + 1; end < Math.min(lines.length, i + WITHIN) && lines[end].trim() && !code.has(end); end++) {
@@ -333,7 +334,8 @@ function rewrite(lines, gone) {
   const code = new Set(lines.keys());
   for (const i of outsideCode(lines, gone)) code.delete(i);
   const names = namesIn(lines, code);
-  joinTags(lines, code);
+  const wrapped = wrappedSpans(lines, code);
+  joinTags(lines, code, wrapped);
   const raw = new Set(code);
   let html = null; // Whether tags that only place things were just opened, or others that Markdown isn't read in.
   for (const [i, line] of lines.entries()) {
@@ -350,7 +352,7 @@ function rewrite(lines, gone) {
       continue;
     }
     const spans = []; // Code is as it was written.
-    let out = overSpans(line, (s) => `\0${spans.push(s) - 1}\0`);
+    let out = overSpans(line, (s) => `\0${spans.push(s) - 1}\0`, wrapped.get(i));
     const found = [...out.matchAll(TAG)].map((m) => m[1]);
     if (found.length) {
       const drawn = pictures(out);
@@ -415,16 +417,46 @@ function resolved(text, names) {
 const STARTS = /^\s*(?:[-*+]\s|\d{1,9}[.)]\s|#{1,6}\s|[|>])/,
   QUOTE = /^\s*>[\s>]*/;
 const starts = (line, above) => STARTS.test(QUOTE.test(above) ? line.replace(QUOTE, "") : line);
-function resolveNames(lines, names, skip) {
-  const reads = (i) => i < lines.length && lines[i].trim() && !skip.has(i) && lines[i].length < LONG;
-  for (let i = 0, end; names.size && i < lines.length; i = end) {
+function* runsOf(lines, skip) {
+  const reads = (i) =>
+    i < lines.length && lines[i].trim() && !skip?.has(i) && !FENCE.test(lines[i]) && lines[i].length < LONG;
+  for (let i = 0, end; i < lines.length; i = end) {
     for (end = i + 1; reads(i) && reads(end) && !starts(lines[end], lines[end - 1]); end++);
-    if (reads(i))
-      resolved(lines.slice(i, end).join("\n"), names)
-        .split("\n")
-        .forEach((line, n) => {
-          lines[i + n] = line;
-        });
+    if (reads(i)) yield [i, end];
+  }
+}
+// A picture written inside inline code stays an example, even when the
+// opening backticks are a line above. Give both passes the same boundaries.
+function wrappedSpans(lines, skip = null) {
+  const wrapped = new Map();
+  if (!lines.some((line) => line.includes("`")) || !lines.some((line) => /<|!\[/.test(line))) return wrapped;
+  for (const [start, end] of runsOf(lines, skip)) {
+    if (end === start + 1) continue;
+    const spans = codeSpans(lines.slice(start, end).join("\n"));
+    for (let i = start, offset = 0, n = 0; i < end && n < spans.length; i++) {
+      const length = lines[i].length,
+        next = offset + length;
+      const local = [];
+      while (n < spans.length && spans[n][0] < next) {
+        const [from, to] = spans[n];
+        local.push([Math.max(0, from - offset), Math.min(length, to - offset)]);
+        if (to > next) break;
+        n++;
+      }
+      if (local.length) wrapped.set(i, local);
+      offset = next + 1;
+    }
+  }
+  return wrapped;
+}
+function resolveNames(lines, names, skip) {
+  if (!names.size) return;
+  for (const [i, end] of runsOf(lines, skip)) {
+    resolved(lines.slice(i, end).join("\n"), names)
+      .split("\n")
+      .forEach((line, n) => {
+        lines[i + n] = line;
+      });
   }
 }
 
@@ -499,7 +531,8 @@ export const quoteLink = (words, path, section = null) =>
 const IMAGE = /!\[([^[\]]*)\]\((?:<([^<>]*)>|((?:[^()<>]|\([^()<>]*\))+?))(?:\s+"[^"]*")?\)/g;
 
 // The pictures in a line, as their matches. Code spans are blanked at the same length, so one written as an example stays text.
-export const imagesIn = (line) => (line.includes("![") && line.length < LONG ? [...blanked(line).matchAll(IMAGE)] : []);
+export const imagesIn = (line, spans = undefined) =>
+  line.includes("![") && line.length < LONG ? [...blanked(line, spans).matchAll(IMAGE)] : [];
 
 // A run of text as its paragraphs and list items, each with what is indented under it, since the
 // page sets the space between pieces and Herdr's own gaps are too tight to read by. HTML and link
@@ -599,7 +632,11 @@ export function splitBlocks(body, onTable = null) {
     buf = [];
     kind = "text";
   };
-  for (const whole of body.split("\n")) {
+  // Herdr treats a bare carriage return as a line ending too. Don't let
+  // it see a fence close on a line the splitter never saw.
+  const source = body.split(/\r\n?|\n/),
+    wrapped = body.includes("![") ? wrappedSpans(source) : null;
+  for (const whole of source) {
     lines++;
     if (itemFence && pastItem(whole, edge, !buf.at(-1).trim())) itemFence = null;
     const inCode = fence || itemFence,
@@ -673,7 +710,12 @@ export function splitBlocks(body, onTable = null) {
       buf.push(line);
       continue;
     }
-    const images = imagesIn(line);
+    const spans = wrapped?.get(lines - 1),
+      removed = whole.length - line.length;
+    const images = imagesIn(
+      line,
+      removed && spans ? spans.map(([a, b]) => [Math.max(0, a - removed), b - removed]) : spans,
+    );
     if (!images.length) {
       buf.push(line);
       continue;
@@ -720,7 +762,7 @@ export function codeOf(block) {
 }
 function readCode({ text }) {
   const lines = text.split("\n"),
-    [, inset, fence, info] = /^( {0,3})(`{3,}|~{3,})(.*)$/.exec(lines[0]),
+    [, inset, fence, info] = /^( {0,3})(`{3,}|~{3,})([^\n]*)$/.exec(lines[0]),
     last = FENCE.exec(lines.at(-1))?.[1];
   const closed = lines.length > 1 && last && last[0] === fence[0] && last.length >= fence.length,
     within = new RegExp(`^ {0,${inset.length}}`);

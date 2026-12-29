@@ -7,7 +7,7 @@
 import { div } from "gpui-kit";
 import { TextView } from "gpui-base";
 import { settings } from "herdr";
-import { dollars } from "./dollars.js";
+import { forHerdr } from "./dollars.js";
 import { lookOf, typeSize, textStyle, readingLine } from "./look.js";
 import { LIT, Motion, NEXT, UNLIT, drawRow } from "./motion.js";
 import { Row } from "./row-views.js";
@@ -168,7 +168,7 @@ class Marks {
                 .on_size_change(({ width, height }) => {
                   ask.size = { width: width / zoom(), height: height / zoom() };
                 })
-                .child(TextView.markdown(`${ask.id}-words`, dollars(ask.words).text)),
+                .child(TextView.markdown(`${ask.id}-words`, forHerdr(ask.words).text)),
             ),
         ),
       );

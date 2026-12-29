@@ -15,7 +15,7 @@ import { codeBeside, codeFont, codeWords, codeWordsPx } from "./code-font.js";
 import { drawnPx, folderIn, forFont, textPx } from "./lines.js";
 import { readingSerif as picked } from "./reading-font.js";
 import { uiFont } from "./interface-font.js";
-import { dollars } from "./dollars.js";
+import { forHerdr } from "./dollars.js";
 import { END_MOST, hearsPlainly, pretty } from "./pretty.js";
 import { curly, curlyHeading, exactly, heldWords, neat } from "./quotes.js";
 import { facesOf } from "./serifs.js";
@@ -273,10 +273,10 @@ function captionIn(blocks, index) {
   return wordsOf(said).every((word) => known.has(word)) ? null : said;
 }
 
-// Markdown with its prices drawn as prices (dollars.js), so any that a doc or a person wrote goes through here. `marks` are [from, to, color]
+// Text and tables from every reader go through here, after any changes for display. `marks` are [from, to, color]
 // in `words`, and `onSelect` hears its range in them too.
 export function markdown(id, words, marks = [], onSelect = null, clear = null) {
-  const drawn = dollars(clear ? clear.text : words),
+  const drawn = forHerdr(clear ? clear.text : words),
     to = clear ? (at) => drawn.to(clear.to(at)) : drawn.to,
     from = clear ? (at) => clear.from(drawn.from(at)) : drawn.from;
   return marks
@@ -287,7 +287,13 @@ export function markdown(id, words, marks = [], onSelect = null, clear = null) {
     .when(Boolean(onSelect), (e) =>
       e.on_selection_change((found, cx) =>
         onSelect(
-          found?.range ? { ...found, range: { start: from(found.range.start), end: from(found.range.end) } } : found,
+          found?.range
+            ? {
+                ...found,
+                text: drawn.selected?.(found) ?? found.text,
+                range: { start: from(found.range.start), end: from(found.range.end) },
+              }
+            : found,
           cx,
         ),
       ),
