@@ -1,6 +1,5 @@
 189 herdr-app/mods/tc-changes/focus-view.test.mjs
 156 herdr-app/test/comments-any-order.test.mjs
-151 herdr-app/test/stopped-saves.test.mjs
 146 bin/docs-backup-later.test.mjs
 119 bin/docs-backup.test.mjs
 116 bin/activity.test.mjs
@@ -9,6 +8,7 @@
 108 plugins/tc/skills/hq/hq-wait-notices.test.sh
 98 .github/run-tests.test.sh
 87 plugins/tc/skills/hq/start-worker.test.sh
+86 herdr-app/test/stopped-saves-later.test.mjs
 85 plugins/tc/skills/hq/finished-workers-prs.test.sh
 83 herdr-app/cloud.test.sh
 77 bin/push-watch-others.test.sh
@@ -17,6 +17,7 @@
 71 plugins/tc/skills/hq/hooks.test.sh
 69 herdr-app/photos.test.sh
 66 herdr-app/test/last-comment.test.mjs
+65 herdr-app/test/stopped-saves.test.mjs
 63 plugins/tc/skills/hq/finished-workers.test.sh
 62 herdr-app/try.test.sh
 60 herdr-app/photos-saves.test.sh
