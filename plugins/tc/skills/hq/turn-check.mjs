@@ -63,9 +63,9 @@ export function assess(event, home = os.homedir()) {
     if (fs.readFileSync(path.join(root, "session-id"), "utf8").trim() !== event.session_id) return [];
     const rows = recent(event.transcript_path);
     if (!rows.length) return [];
-    const { prompts, commands } = turnOf(rows);
+    const { prompts, commands, reply } = turnOf(rows);
     const missing = questions(prompts, commands);
-    const reminders = [];
+    const reminders = claims(event.last_assistant_message ?? reply, commands);
     if (missing.length)
       reminders.push(
         `Check Activity and save missing questions with activity ask, including the answer if known: ${missing.join(" ")}`,
@@ -109,6 +109,42 @@ export function questions(prompts, commands) {
     else direct.splice(index, 1);
   }
   return direct.slice(unmatched);
+}
+
+export function claims(reply, commands) {
+  const missing = [];
+  const plain = reply.replace(/\[([^\]\n]+)\]\([^)]+\)/g, "$1").replace(/\*\*/g, "");
+  const parts = commands.flatMap((command) => command.split(/[\n;&|]/).map((part) => part.trim()));
+  for (const [claim, lookup, help] of [
+    [
+      /\b(?:PR|pull request|it)\s*#?(\d*)\s+(?:will|won['’]t|will not)\s+(?:auto[- ]?)?merge\b/gi,
+      /^gh (?:pr view .*autoMergeRequest|api .*autoMergeRequest|pr merge .*--auto)/i,
+      "Check the PR’s auto-merge setting with gh pr view --json autoMergeRequest.",
+    ],
+    [
+      /\b(?:I forgot|we forgot|was forgotten|never (?:got |been )?set (?:it |that )?up)\b/gi,
+      /^(?:git (?:-C \S+ )?(?:log|show)|gh (?:search prs|pr list .*--state (?:all|merged|closed))|activity find)\b/i,
+      "Search past commits or pull requests before saying it was forgotten or never set up.",
+    ],
+    [
+      /\b(?:the (?:doc|document|plan) is (?:now )?open|I(?:’ve|'ve)? opened the (?:doc|document|plan))\b/gi,
+      /^(?:herdr-app do .*tc-docs\.read=|jq .*tc\.docs\.here.*shared\.json|activity find .*--open)/i,
+      "Check which document is open before saying it’s open.",
+    ],
+  ]) {
+    for (const match of plain.matchAll(claim)) {
+      const checked = parts.some((part) => {
+        if (!lookup.test(part)) return false;
+        const number = /gh pr (?:view|merge) (?:https:\/\/[^ ]+\/pull\/)?(\d+)\b/.exec(part)?.[1];
+        return !match[1] || !number || number === match[1];
+      });
+      if (!checked) {
+        missing.push(help);
+        break;
+      }
+    }
+  }
+  return missing;
 }
 
 if (import.meta.main) {

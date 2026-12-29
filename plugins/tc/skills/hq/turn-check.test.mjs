@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { questions, assess } from "./turn-check.mjs";
+import { questions, claims, assess } from "./turn-check.mjs";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -54,11 +54,11 @@ test("HQ gets one reminder for a human turn, unless the save succeeded", (t) => 
   assert.match(first.stdout, /"decision":"block"/);
   assert.match(first.stdout, /Why did it stop/);
   assert.equal(invoke({ ...event, stop_hook_active: true }).stdout, "");
-  assert.equal(assess(event, home).length, 1);
+  assert.equal(assess(event, home).length, 2);
   assert.deepEqual(assess({ ...event, stop_hook_active: true }, home), []);
   assert.deepEqual(assess({ ...event, session_id: "worker" }, home), []);
   save(false);
-  assert.equal(assess(event, home).length, 0);
+  assert.equal(assess(event, home).length, 1);
 
 });
 
@@ -89,4 +89,21 @@ test("count each direct question once and only successful new asks", () => {
     ),
     [],
   );
+});
+
+test("claims need evidence for that kind of claim", () => {
+  const reply = "PR #17 won't merge. I forgot to set it up. The doc is open.";
+  assert.equal(claims(reply, ["gh pr view 17 --json title"]).length, 3);
+  assert.equal(claims("PR #17 will merge.", ["gh pr view 20 --json autoMergeRequest"]).length, 1);
+  assert.equal(claims("PR #17 will merge. PR #20 won't merge.", ["gh pr view 17 --json autoMergeRequest"]).length, 1);
+  assert.equal(claims("[PR #17](https://example.org/pull/17) will merge.", []).length, 1);
+  assert.equal(claims("The document is open.", ["echo tc-docs.here"]).length, 1);
+  assert.equal(
+    claims(reply, ["gh pr view 17 --json autoMergeRequest", "git log --grep=menu", "herdr-app do tc-docs.read=/menu"])
+      .length,
+    0,
+  );
+  assert.equal(claims("It was never set up.", ["gh pr list --state all"]).length, 0);
+  assert.equal(claims("Can PR #17 merge? The menu is open.", []).length, 0);
+  assert.equal(claims("It will auto-merge. I’ve opened the document.", ["gh pr view 17 --json title"]).length, 2);
 });
