@@ -15,7 +15,7 @@ test("HQ gets one reminder for a human turn, unless the save succeeded", (t) => 
   const event = {
     session_id: "hq-test",
     transcript_path: join(home, "turn.jsonl"),
-    last_assistant_message: "I forgot.",
+    last_assistant_message: "I forgot to set up the menu.",
   };
   assert.deepEqual(assess(event, home), []);
   const turn = [
@@ -106,6 +106,31 @@ test("passing questions stay quiet and seven words count", () => {
   const q = "Why did the first page jump again?";
   assert.deepEqual(questions([q], []), [q]);
   assert.deepEqual(questions([q], ['n=$(activity ask "Page jump" answered "Busy")']), []);
+});
+
+test("a promise about permission and a late update are not claims about a PR or missing work", () => {
+  for (const reply of [
+    "It won't merge anything without your yes.",
+    "It will merge the two lists.",
+    "I forgot to say: it's live",
+    "We forgot to mention the new menu.",
+    "I forgot where the file is.",
+    "I forgot.",
+  ])
+    assert.deepEqual(claims(reply, []), [], reply);
+});
+
+test("a named PR, an explicit auto-merge or an omitted action still needs evidence", () => {
+  for (const reply of [
+    "PR #17 won't merge.",
+    "The pull request will merge.",
+    "It will auto-merge.",
+    "I forgot to set it up.",
+    "We forgot to run the checks.",
+    "The migration was forgotten.",
+    "It was never set up.",
+  ])
+    assert.equal(claims(reply, []).length, 1, reply);
 });
 
 test("claims need evidence for that kind of claim", () => {

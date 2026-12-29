@@ -150,12 +150,12 @@ export function claims(reply, commands) {
   const parts = commands.flatMap((command) => command.split(/[\n;&|]/).map((part) => part.trim()));
   for (const [claim, lookup, help] of [
     [
-      /\b(?:PR|pull request|it)\s*#?(\d*)\s+(?:will|won['’]t|will not)\s+(?:auto[- ]?)?merge\b/gi,
+      /\b(?:(?:PR|pull request)\s*#?(\d*)\s+(?:will|won['’]t|will not)\s+(?:auto[- ]?)?|it\s+(?:will|won['’]t|will not)\s+auto[- ]?)merge\b/gi,
       /^gh (?:pr view .*autoMergeRequest|api .*autoMergeRequest|pr merge .*--auto)/i,
       "Check the PR’s auto-merge setting with gh pr view --json autoMergeRequest.",
     ],
     [
-      /\b(?:I forgot|we forgot|was forgotten|never (?:got |been )?set (?:it |that )?up)\b/gi,
+      /\b(?:(?:I|we) forgot to (?!(?:say|mention|tell|explain|note|clarify|point out)\b)[a-z]+|was forgotten|never (?:got |been )?set (?:it |that )?up)\b/gi,
       /^(?:git (?:-C \S+ )?(?:log|show)|gh (?:search prs|pr list .*--state (?:all|merged|closed))|activity find)\b/i,
       "Search past commits or pull requests before saying it was forgotten or never set up.",
     ],
