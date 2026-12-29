@@ -77,7 +77,30 @@ jobs:
         with:
           bun-version-file: .bun-version
 
-      - run: .github/run-tests.sh ${{ matrix.tests }}
+      # Killing Chocolatey's bin shim leaves its child holding the deletion check open.
+      - name: Use jq directly so the guard can stop it
+        shell: pwsh
+        timeout-minutes: 1
+        run: |
+          $tools = Join-Path $env:ChocolateyInstall 'lib\jq\tools'
+          $exe = (Get-Item "$tools\jq.exe").FullName
+          Write-Host "Checking $exe"
+          # Keep jq reading after its first answer so a launcher's child is still visible.
+          $info = [Diagnostics.ProcessStartInfo]::new($exe, '--unbuffered .')
+          $info.RedirectStandardInput = $info.RedirectStandardOutput = $true
+          $jq = [Diagnostics.Process]::Start($info)
+          try {
+            $jq.StandardInput.WriteLine('42')
+            if ($jq.StandardOutput.ReadLine() -ne '42') { throw "$exe did not answer" }
+            if (Get-CimInstance Win32_Process -Filter "ParentProcessId = $($jq.Id)") { throw "$exe is a launcher" }
+          } finally { $jq.StandardInput.Close() }
+          $tools >> $env:GITHUB_PATH
+
+      - run: |
+          jq=$(type -P jq)
+          echo "Git Bash found $jq"
+          [[ $jq -ef "$ChocolateyInstall/lib/jq/tools/jq.exe" ]] || { echo "::error::Expected the direct jq.exe"; exit 1; }
+          .github/run-tests.sh ${{ matrix.tests }}
         timeout-minutes: 14
         env:
           BEFORE: ${{ github.event.before }}
