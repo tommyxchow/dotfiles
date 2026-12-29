@@ -42,6 +42,7 @@ import {
 import { needingDocs } from "../../../../bin/activity.mjs";
 import { decisionsOf, storiesOf, troubleIn } from "../../../../herdr-app/shared/stories.js";
 import { add, countRules, readKept } from "./kept.mjs";
+import { clock, longStretches, raisedIn, sourceRows, spell, usualReply } from "./sources.mjs";
 import { emptyState, fileLines, listTranscripts, minutes, scan, sessionLabel, stripMessages } from "../hq/watch.mjs";
 
 // The top-model role in hq's dispatch.md model list.
@@ -94,6 +95,7 @@ const LATE_WAKE_MINUTES = 15;
 // on the review" or "once the reviewer finishes".
 const WAITING =
   /\b(?:still (?:running|waiting)|waiting (?:on|for)|until (?:it|they|the \w+) (?:finish|finishes|is done|are done)|once (?:it|they|the \w+|its \w+) (?:finish|finishes|is done|are done)|stays unpushed until)\b/i;
+const WORKER_BRIEF = /^You are \S+, a worker HQ started\b/;
 const MAX_ROWS = 15;
 const STORY_ROWS = 7;
 // When a day starts. By then the night's work has stopped and the next day's hasn't begun.
@@ -157,6 +159,34 @@ export function feedbackStretch(day, until, kept, finished) {
     until: (finished.includes(day) && stopped(day)) || until,
   };
 }
+// How long HQ's first words took after each message the user typed to it, the slowest first. `words` is each time HQ
+// wrote any. What it wrote before a message reached it, further up in its transcript, answers something else.
+export function repliesOf(told, words) {
+  return told
+    .map((one) => {
+      const back = words.find(({ ts, file, line }) => ts > one.ts && (file !== one.file || line > one.line));
+      return { ...one, took: back ? back.ts - one.ts : null };
+    })
+    .sort((a, b) => (b.took ?? Infinity) - (a.took ?? Infinity));
+}
+// Each stretch HQ ran on autopilot, up to the user's next message or an answer elsewhere, after which HQ ends it (`ended`), and only
+// the part inside the day, with the workers started in it and the longest time without a start.
+export function stretchesOf({ away, ended, started, since, until }) {
+  const found = [];
+  for (const { ts, where } of away) {
+    if (found.at(-1)?.to > ts) continue; // Written again while it was on.
+    const back = ended.find((one) => one > ts),
+      from = Math.max(ts, since),
+      to = back ?? until;
+    if (to <= since) continue;
+    const starts = started.filter((one) => one > from && one < to),
+      marks = [from, ...starts, to];
+    const gap = Math.max(...marks.slice(1).map((one, i) => one - marks[i]));
+    found.push({ from, to, where, started: starts.length, gap, on: back === undefined });
+  }
+  return found;
+}
+
 function finishedDays() {
   const dir = path.dirname(retroDoc(""));
   let names = [];
@@ -395,6 +425,53 @@ function readMain(file, label, window, out, { isHq = false, isYours = isHq } = {
   // wasn't a finish. A notice that came mid-turn is an attachment, not a
   // prompt, so it leaves the next real finish alone.
   let lastEnd = null;
+  const crons = [],
+    noticed = new Set();
+  // Another session's message says who it's from, also inside a paste.
+  const isTyped = (prompt) =>
+    prompt &&
+    !WORKER_BRIEF.test(prompt) &&
+    !/^(?:<pasted_content[^>]*>\s*)?<(?:hc|task-notification|command-)/.test(prompt);
+  // When HQ was left on autopilot and when that ended.
+  const noteAway = (entry, ts, where) => {
+    const queued = entry.type === "attachment" && entry.attachment?.type === "queued_command" ? entry.attachment : null,
+      content = queued ? queued.prompt : entry.message?.content;
+    if ((queued ?? entry).origin?.kind === "human" && isTyped(textOf(content).trim())) out.ended.push(ts);
+    for (const block of Array.isArray(content) ? content : []) {
+      const command = block.type === "tool_use" ? String(block.input?.command ?? "") : "";
+      if (/>\s*"?\S*\/hq\/autopilot\b/.test(command)) out.away.push({ ts, where });
+      if (/\brm\b[^;&|\n]*\/hq\/autopilot\b/.test(command)) out.ended.push(ts);
+      if (block.type === "tool_result" && /^reason: away\r?$/m.test(textOf(block.content)))
+        out.away.push({ ts, where });
+    }
+  };
+  const noteTyped = (prompt, where, ts, line) => {
+    if (WORKER_BRIEF.test(prompt)) out.started.push(ts);
+    if (!isTyped(prompt)) return;
+    // A paste is someone else's words, apart from the user's comments in Docs, whose quoted lines aren't theirs.
+    const comments = /My comments on "/.test(prompt),
+      own = comments
+        ? prompt.replace(/<\/?pasted_content[^>]*>|^(?:Comment \d+ \(.*|>.*)$/gm, "").trim()
+        : prompt.replace(/<pasted_content[^>]*>[\s\S]*?<\/pasted_content[^>]*>/g, " ").trim();
+    if (comments) out.comments += prompt.match(/^Comment \d+ \(/gm)?.length ?? 1;
+    // A longer one is a brief HQ started a session with.
+    const raised =
+      ((comments || own.length < 2500) && raisedIn(own)) || (own.length < 600 && CORRECTION.test(own) && own);
+    if (raised) out.raised.push({ ts, where, text: short(raised, 150) });
+    if (isHq)
+      out.told.push({ ts, file, line, where, text: short(prompt.replace(/<\/?pasted_content[^>]*>/g, "").trim(), 90) });
+  };
+  // How a background job ended. One notice can be kept twice, as what came in mid-turn and as a prompt.
+  const noteJob = (said) => {
+    const status = /<status>(\w+)<\/status>/.exec(said)?.[1],
+      id = /<task-id>([^<]+)/.exec(said)?.[1];
+    if (!said.startsWith("<task-notification>") || !status || noticed.has(id)) return;
+    noticed.add(id);
+    out.jobs.push(/low on memory/.test(said) ? "low memory" : status);
+  };
+  const noteRan = (said) => {
+    for (const one of crons) if (said.startsWith(one.prompt)) one.ran = true;
+  };
   const noteCorrection = (prompt, where) => {
     if (
       !prompt.startsWith("<") &&
@@ -419,8 +496,10 @@ function readMain(file, label, window, out, { isHq = false, isYours = isHq } = {
       return;
     }
     const ts = Date.parse(entry.timestamp ?? "");
-    if (!(ts >= window.since && ts < window.until)) return;
     const where = `${label}:${index + 1}`;
+    // Autopilot can have been on since the evening before.
+    if (isHq && ts >= window.since - 24 * HOUR && ts < window.until) noteAway(entry, ts, where);
+    if (!(ts >= window.since && ts < window.until)) return;
     if (entry.type === "system") {
       // A turn that ends while its reviewer or another background agent still
       // runs isn't a finish, so HQ owes it no call.
@@ -436,6 +515,7 @@ function readMain(file, label, window, out, { isHq = false, isYours = isHq } = {
       const model = entry.message?.model;
       if (model && model !== "<synthetic>") models.set(model, (models.get(model) ?? 0) + 1);
       for (const block of entry.message?.content ?? []) {
+        if (isHq && block.type === "text" && block.text.trim()) out.words.push({ ts, file, line: index });
         if (isYours && block.type === "text" && OWN_MISS.test(block.text)) {
           const said = block.text.split(/(?<=[.!?])\s+|\n+/),
             i = said.findIndex((one) => OWN_MISS.test(one));
@@ -444,6 +524,10 @@ function readMain(file, label, window, out, { isHq = false, isYours = isHq } = {
             where,
             text: short(said.slice(said[i]?.length < 60 ? Math.max(0, i - 1) : i, i + 1).join(" "), 200),
           });
+        }
+        if (block.type === "tool_use" && block.name === "CronCreate" && block.input?.prompt) {
+          crons.push({ prompt: block.input.prompt.trim().slice(0, 60), ran: false });
+          out.crons.push(crons.at(-1));
         }
         if (block.type !== "tool_use" || typeof block.input?.command !== "string") continue;
         const { command } = block.input;
@@ -468,14 +552,25 @@ function readMain(file, label, window, out, { isHq = false, isYours = isHq } = {
     // What I type while a session works is kept as an attachment, not a prompt.
     if (entry.type === "attachment") {
       const queued = entry.attachment;
-      if (queued?.type === "queued_command" && queued.origin?.kind === "human")
+      if (queued?.type === "queued_command") {
+        noteJob(textOf(queued.prompt).trim());
+        noteRan(textOf(queued.prompt).trim());
+      }
+      if (queued?.type === "queued_command" && queued.origin?.kind === "human") {
         noteCorrection(textOf(queued.prompt).trim(), where);
+        noteTyped(textOf(queued.prompt).trim(), where, ts, index);
+      }
       return;
     }
     if (entry.type !== "user") return;
     const content = entry.message?.content;
-    if (typeof content === "string" || (Array.isArray(content) && content.every((block) => block.type === "text"))) {
+    if (
+      typeof content === "string" ||
+      (Array.isArray(content) && content.every(({ type }) => type === "text" || type === "image"))
+    ) {
       const prompt = textOf(content).trim();
+      noteJob(prompt);
+      noteRan(prompt);
       if (prompt.startsWith("<task-notification>")) lastEnd = null;
       if (lastEnd) out.turnEnds.push(lastEnd);
       lastEnd = null;
@@ -486,13 +581,16 @@ function readMain(file, label, window, out, { isHq = false, isYours = isHq } = {
         });
       } else {
         noteCorrection(prompt, where);
+        if (entry.origin?.kind === "human") noteTyped(prompt, where, ts, index);
       }
       return;
     }
     for (const block of content ?? []) {
       if (block.type !== "tool_result") continue;
       const result = textOf(block.content);
+      if (/^start-worker: the computer is full/m.test(result)) out.refused++;
       const full = commands[block.tool_use_id] ?? "";
+      if (full.includes("start-cloud.sh") && /^https:\/\/claude\.ai\/code\/\w+\r?$/m.test(result)) out.clouds++;
       const command = full ? short(full, 70) : "";
       const fakeMachine = setsFakeMachine(full) || readsBackFakeRun(full, fakeOutputs);
       if (DENIED.test(result) && !PAUSED.test(result)) out.denials.push({ where, command, text: short(result, 140) });
@@ -694,104 +792,112 @@ const FIX_SUBJECT = /^(?:(?:fix|revert)(?:\([^)]*\))?!?:|Revert ")/i;
 const FIX_WINDOW_HOURS = 48;
 
 // The line ranges a commit removed or rewrote, by the path they had before it.
-function removedRanges(root, sha) {
-  // Explicit prefixes, since a machine's diff.noprefix would drop the a/.
-  const diff = spawnSync(
+// Every commit of those days with what it changed against each of its parents: file by file, each hunk's old and new lines. One log has it
+// all, where asking git blame about each file starts hundreds of programs.
+function changesOf(root, ref, since, until) {
+  const log = spawnSync(
     "git",
-    [
-      "-C",
-      root,
-      "-c",
-      "core.quotePath=false",
-      "diff",
-      "-U0",
-      "--no-color",
-      "--no-ext-diff",
-      "--src-prefix=a/",
-      "--dst-prefix=b/",
-      `${sha}^`,
-      sha,
-    ],
-    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+    // Explicit prefixes, since a machine's diff.noprefix would drop the a/.
+    ["-C", root, "-c", "core.quotePath=false", "log", ref, "--topo-order", "-p", "-U0", "-M", "--no-color"].concat(
+      ["--no-ext-diff", "--diff-merges=separate", "--src-prefix=a/", "--dst-prefix=b/"],
+      [`--since=@${since}`, `--until=@${until}`, "--format=%x01%H%x09%h%x09%ct%x09%P%x09%s"],
+    ),
+    { encoding: "utf8", maxBuffer: 1 << 29, windowsHide: true },
   );
-  const ranges = new Map();
-  if (diff.status !== 0) return ranges;
-  let file = null;
-  // A file's --- line sits between its diff --git line and its first hunk;
-  // a removed line reading "-- x" shows as "--- x" further down.
-  let inHeader = false;
-  for (const line of diff.stdout.split("\n")) {
-    if (line.startsWith("diff --git ")) {
+  const commits = new Map();
+  if (log.status !== 0) return commits;
+  let files, file, inHeader;
+  // Git ends a path holding a space with a tab.
+  const named = (line) => line.slice(6).replace(/\t$/, "");
+  for (const line of log.stdout.split("\n")) {
+    if (line[0] === "\x01") {
+      const [sha, short, time, parents, ...subject] = line.slice(1).split("\t");
+      if (!commits.has(sha))
+        commits.set(sha, {
+          ...{ sha: short, time: Number(time), subject: subject.join("\t") },
+          parents: parents.split(" ").filter(Boolean),
+          changes: [],
+        });
+      files = new Map();
+      commits.get(sha).changes.push(files); // A merge comes once for each parent, in their order.
+    } else if (line.startsWith("diff --git ")) {
       inHeader = true;
-      file = null;
-    } else if (inHeader && line.startsWith("--- ")) {
-      // Git ends a path holding a space with a tab.
-      const name = line.slice(4).replace(/\t$/, "");
-      file = name.startsWith("a/") ? name.slice(2) : null;
-    } else if (line.startsWith("@@")) inHeader = false;
-    const hunk = file && !inHeader && /^@@ -(\d+)(?:,(\d+))? /.exec(line);
-    if (!hunk) continue;
-    const count = hunk[2] === undefined ? 1 : Number(hunk[2]);
-    if (count) ranges.set(file, [...(ranges.get(file) ?? []), `${hunk[1]},+${count}`]);
+      file = { hunks: [] };
+    } else if (line.startsWith("@@")) {
+      inHeader = false;
+      const [, from, less = 1, to, more = 1] = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? /
+        .exec(line)
+        .map((one) => one && Number(one));
+      // With no lines on one side, git gives the line before.
+      file.hunks.push({ from: less ? from : from + 1, less, to: more ? to : to + 1, more });
+    }
+    // Below its header, a removed line reading "-- x" shows as "--- x".
+    else if (!inHeader) continue;
+    else if (line.startsWith("rename from ")) file.old = line.slice(12);
+    else if (line.startsWith("rename to ")) files.set(line.slice(10), file);
+    else if (line.startsWith("--- a/")) file.old = named(line);
+    else if (line.startsWith("+++ b/")) files.set(named(line), file);
+    else if (line === "+++ /dev/null") files.set(`${file.old} (deleted)`, file);
   }
-  return ranges;
+  return commits;
+}
+// Which of `commits` wrote these lines of a file, as it stood at the commit `sha`. An older line has none.
+function writersOf(commits, sha, file, lines) {
+  const wrote = new Set(),
+    left = [{ sha, file, lines }];
+  while (left.length) {
+    let { sha, file, lines } = left.pop();
+    const commit = commits.get(sha);
+    if (!commit) continue;
+    for (const [i, files] of commit.changes.entries()) {
+      const change = files.get(file),
+        its = [],
+        older = [];
+      for (const line of lines) {
+        let moved = 0,
+          isNew = false;
+        for (const { less, to, more } of change?.hunks ?? []) {
+          if (line < to) break;
+          if (line < to + more) isNew = true;
+          else moved += less - more;
+        }
+        if (isNew) its.push(line);
+        else older.push(line + moved);
+      }
+      if (older.length && commit.parents[i])
+        left.push({ sha: commit.parents[i], file: change?.old ?? file, lines: older });
+      lines = its; // What this parent doesn't have can still come from a merge's other one.
+    }
+    if (lines.length) wrote.add(sha);
+  }
+  return wrote;
 }
 
 // Fix and revert commits on the default branch inside the window that removed
-// or rewrote lines another commit wrote in the 48 hours before them, found by
-// blaming those lines in the fix's parent. A fix that only adds lines has
-// nothing to trace, so it counts toward the total and never as a row.
+// or rewrote lines another commit wrote in the 48 hours before them. A fix that
+// only adds lines has nothing to trace, so it counts toward the total and never
+// as a row.
 export function recentFixes(root, window) {
   const head = spawnSync("git", ["-C", root, "rev-parse", "--verify", "--quiet", "origin/HEAD"], { encoding: "utf8" });
-  const ref = head.status === 0 ? "origin/HEAD" : "HEAD";
-  const since = Math.floor(window.since / 1000);
-  const log = spawnSync(
-    "git",
-    [
-      "-C",
+  const since = Math.floor(window.since / 1000),
+    commits = changesOf(
       root,
-      "log",
-      ref,
-      "--no-merges",
-      `--since=@${since - FIX_WINDOW_HOURS * 3600}`,
-      `--until=@${Math.floor(window.until / 1000)}`,
-      "--format=%H%x09%h%x09%ct%x09%s",
-    ],
-    { encoding: "utf8" },
-  );
-  const commits = new Map();
-  for (const line of log.status === 0 ? log.stdout.trim().split("\n").filter(Boolean) : []) {
-    const [sha, short, time, subject] = line.split("\t");
-    commits.set(sha, { sha: short, time: Number(time), subject });
-  }
-  const fixes = [...commits].filter(([, c]) => c.time >= since && FIX_SUBJECT.test(c.subject));
+      head.status === 0 ? "origin/HEAD" : "HEAD",
+      since - FIX_WINDOW_HOURS * 3600,
+      Math.floor(window.until / 1000),
+    ),
+    isMerge = ({ parents }) => parents.length > 1;
+  const fixes = [...commits.values()].filter((c) => !isMerge(c) && c.time >= since && FIX_SUBJECT.test(c.subject));
   const rows = [];
-  for (const [sha, fix] of fixes.reverse()) {
-    const blamed = new Set();
-    for (const [file, lines] of removedRanges(root, sha)) {
-      // --since stops blame walking a file's whole history for old lines. It
-      // pins them on the first commit past the cutoff, which the time filter
-      // below drops.
-      const blame = spawnSync(
-        "git",
-        [
-          "-C",
-          root,
-          "blame",
-          "--porcelain",
-          `--since=@${fix.time - FIX_WINDOW_HOURS * 3600}`,
-          ...lines.flatMap((l) => ["-L", l]),
-          `${sha}^`,
-          "--",
-          file,
-        ],
-        { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-      );
-      for (const m of blame.stdout?.matchAll(/^([0-9a-f]{40}) \d+ \d+/gm) ?? []) blamed.add(m[1]);
+  for (const fix of fixes.sort((a, b) => a.time - b.time)) {
+    const wrote = new Set();
+    for (const { old, hunks } of fix.changes[0].values()) {
+      const lines = hunks.flatMap(({ from, less }) => Array.from({ length: less }, (_, i) => from + i));
+      if (lines.length) for (const sha of writersOf(commits, fix.parents[0], old, lines)) wrote.add(sha);
     }
-    const earlier = [...blamed]
-      .map((b) => commits.get(b))
-      .filter((c) => c && c.time < fix.time && c.time >= fix.time - FIX_WINDOW_HOURS * 3600)
+    const earlier = [...wrote]
+      .map((sha) => commits.get(sha))
+      .filter((c) => !isMerge(c) && c.time < fix.time && c.time >= fix.time - FIX_WINDOW_HOURS * 3600)
       .sort((a, b) => b.time - a.time)
       .map((c) => ({ sha: c.sha, subject: c.subject, minutes: Math.round((fix.time - c.time) / 60) }));
     if (earlier.length) rows.push({ sha: fix.sha, subject: fix.subject, earlier });
@@ -849,7 +955,7 @@ function readOpenCode(file, { since, until }, out) {
       errors.set(key, group);
     };
     for (const row of rows(`
-      SELECT s.id, s.parent_id IS NOT NULL AS helper, s.title = 'hq' AS hq,
+      SELECT s.id, s.parent_id IS NOT NULL AS helper, s.title = 'hq' AS hq, s.directory,
         m.time_created AS at, m.seq,
         CASE WHEN m.type = 'user' AND s.parent_id IS NULL AND json_type(m.data, '$.metadata.sessionOrigin') IS NULL
           THEN json_extract(m.data, '$.text') END AS prompt,
@@ -857,9 +963,9 @@ function readOpenCode(file, { since, until }, out) {
         CASE WHEN m.type = 'idle' THEN json_extract(m.data, '$.outcome') END AS outcome
       FROM session_message m JOIN session_v2 s ON s.id = m.session_id
       WHERE m.time_created >= ? AND m.time_created < ? ORDER BY m.time_created, m.seq`)) {
-      const { id, helper, hq, at, seq } = row;
+      const { id, helper, hq, directory, at, seq } = row;
       if (!/^ses_[a-z0-9]+$/i.test(id) || !Number.isSafeInteger(seq)) continue;
-      const session = sessions.get(id) ?? { id, helper, hq, calls: 0, tokens: 0 };
+      const session = sessions.get(id) ?? { id, helper, hq, directory, calls: 0, tokens: 0 };
       sessions.set(id, session);
       const where = `${hq ? "hq " : ""}${id}:${seq}`;
       if (row.usage) {
@@ -902,6 +1008,12 @@ function readOpenCode(file, { since, until }, out) {
           command: PUSH_WATCH.test(stripMessages(command)) ? "push-watch" : "git push",
         });
     }
+    // A worker HQ started here works in a worktree, and began with its first message.
+    const began = db.prepare("SELECT min(time_created) AS at FROM session_message WHERE session_id = ?"),
+      started = [...sessions.values()]
+        .filter(({ helper, directory }) => !helper && isWorktree(directory ?? ""))
+        .map(({ id }) => began.get(id).at)
+        .filter((at) => at >= since);
     out.pushes.push(...pushes);
     out.corrections.push(...corrections);
     out.interrupts.push(...interrupts);
@@ -909,6 +1021,7 @@ function readOpenCode(file, { since, until }, out) {
     return {
       sessions: [...sessions.values()].sort((a, b) => b.tokens - a.tokens),
       messages,
+      started,
     };
   } catch {
     return { missed: "database couldn't be read" };
@@ -917,7 +1030,7 @@ function readOpenCode(file, { since, until }, out) {
   }
 }
 
-export function collect({ projectsDir, closeDirs, window, commits = true, kept = [], openCodeDb }) {
+export function collect({ projectsDir, closeDirs, window, kept = [], openCodeDb }) {
   const state = emptyState();
   const flags = scan({
     projectsDir,
@@ -940,6 +1053,17 @@ export function collect({ projectsDir, closeDirs, window, commits = true, kept =
     topLookups: [],
     turnEnds: [],
     hqCalls: [],
+    told: [],
+    words: [],
+    away: [],
+    ended: [],
+    started: [],
+    raised: [],
+    jobs: [],
+    crons: [],
+    comments: 0,
+    clouds: 0,
+    refused: 0,
   };
   const sessions = [];
   // Those start-worker.sh started with --shorten. A name can come back for another task, so the time tells which session it was.
@@ -987,7 +1111,14 @@ export function collect({ projectsDir, closeDirs, window, commits = true, kept =
   }
   sessions.sort((a, b) => b.tokens - a.tokens);
   const openCode = openCodeDb && readOpenCode(openCodeDb, window, out);
-  const { turnEnds, hqCalls, ...rest } = out;
+  const { turnEnds, hqCalls, told, words, away, ended, started, ...rest } = out;
+  started.push(...(openCode?.started ?? []));
+  for (const list of [ended, started]) list.sort((a, b) => a - b);
+  for (const list of [told, words, away]) list.sort((a, b) => a.ts - b.ts);
+  const until = Math.min(window.until, Date.now()),
+    replies = repliesOf(told, words),
+    stretches = stretchesOf({ away, ended, started, since: window.since, until });
+  out.raised.sort((a, b) => a.ts - b.ts);
   hqCalls.sort((a, b) => a - b);
   // The worst late wake-up per session, with how many it had.
   // Only HQ's workers count; a session a worker started for itself owes HQ nothing.
@@ -1012,18 +1143,16 @@ export function collect({ projectsDir, closeDirs, window, commits = true, kept =
     flags,
     ...rest,
     lateWakes,
+    replies,
+    stretches,
     warns: [...out.warns.values()],
     allErrors: [...out.errors.values()],
     errors: [...out.errors.values()]
       .filter((g) => g.sessions.size >= 2 || g.count >= 3)
       .sort((a, b) => b.sessions.size - a.sessions.size || b.count - a.count),
     closes: readCloses(closeDirs, window),
-    ...(commits
-      ? gitHistory(
-          sessions.map((s) => s.cwd),
-          window,
-        )
-      : { commits: [], recentFixes: [] }),
+    commits: [],
+    recentFixes: [],
   };
 }
 
@@ -1034,6 +1163,17 @@ export function logLines(dir = path.join(os.homedir(), ACTIVITY_DIR)) {
     files = fs.readdirSync(dir).filter((name) => name.endsWith(".jsonl") && dayIn(name));
   } catch {}
   return linesIn(files.sort().map((name) => fs.readFileSync(path.join(dir, name), "utf8")));
+}
+// The GitHub repos the day's sessions worked in, like "someone/app", and how many folders led to none.
+function githubRepos(folders) {
+  const names = [...new Set(folders.filter(Boolean))].map((cwd) => {
+    const { stdout } = spawnSync("git", ["-C", cwd, "remote", "get-url", "origin"], {
+      encoding: "utf8",
+      windowsHide: true,
+    });
+    return /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\s*$/.exec(stdout ?? "")?.[1];
+  });
+  return { repos: [...new Set(names.filter(Boolean))], gone: names.filter((name) => !name).length };
 }
 const HOUR = 3600_000;
 // What the day's stories, as Activity has them, show that single lines don't. Where a request stands is as of now, since the retro
@@ -1132,11 +1272,6 @@ function millions(n) {
   return n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : `${Math.round(n / 1000)}K`;
 }
 
-export function clock(ts) {
-  const d = new Date(ts);
-  return `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}${d.getHours() < 12 ? "am" : "pm"}`;
-}
-
 export function render(data) {
   const { window, stories } = data;
   const lines = [
@@ -1173,6 +1308,14 @@ export function render(data) {
     for (const item of shown) lines.push(`  ${format(item)}`);
     if (items.length > shown.length) lines.push(`  ...and ${items.length - shown.length} more`);
   };
+  if (data.sources)
+    section(
+      "Everything that ran, one row per source",
+      data.sources,
+      (one) => `${one.name} · ${one.says} · ${one.where}`,
+      undefined,
+      Infinity,
+    );
   const oc = data.openCode;
   if (oc?.missed) lines.push("", `OpenCode: ${oc.missed}`);
   else if (oc) {
@@ -1256,12 +1399,40 @@ export function render(data) {
     (w) =>
       `${clock(w.ts)} ${w.where} · HQ's next call ${w.minutes} minutes later${w.count > 1 ? ` · ${w.count} late in this session` : ""}`,
   );
+  const replies = data.replies ?? [],
+    usual = usualReply(replies);
+  lines.push(
+    "",
+    `HQ's first words back to you (${replies.length}${usual === undefined ? "" : `, usually ${spell(usual)}`})`,
+  );
+  for (const one of replies.slice(0, 5))
+    lines.push(
+      `  ${one.took === null ? "none yet" : spell(one.took)} · ${one.where} at ${clock(one.ts)} · ${one.text}`,
+    );
+  const long = longStretches(data.stretches ?? []);
+  section(
+    `On autopilot, with ${(data.stretches ?? []).length - long.length} stretches under 15 minutes left out`,
+    long,
+    (one) =>
+      `${clock(one.from)} to ${one.on ? (one.to < window.until ? "now, still on" : "the day's end") : clock(one.to)} · ${one.where} · ${one.started} started, longest without a start ${spell(one.gap)}`,
+  );
   section("User interrupts", data.interrupts, (x) => `${x.where} · ${x.text}`);
-  section("User corrections", data.corrections, (x) => `${x.where} · ${x.text}`);
+  // One of OpenCode's has no words to read here.
+  const raised = [
+    ...(data.raised ?? []),
+    ...data.corrections.filter(({ where }) => !data.raised?.some((one) => one.where === where)),
+  ];
+  section(
+    "What you had to point out, some of it only a question",
+    raised,
+    (x) => `${x.ts ? `${clock(x.ts)} ` : ""}${x.where} · ${x.text}`,
+    undefined,
+    40,
+  );
   section("Misses HQ or a session of yours admitted", data.ownMisses, (x) => `${x.where} · ${x.text}`);
   lines.push(
     "",
-    `For the trend line: ${data.corrections.length} typed corrections, ${data.hookBlocks.length} hook blocks. Read both lists before you count, and add what reviews and checks caught, and the look flaws we and the user each found first.`,
+    `For the trend line: ${raised.length} things you pointed out, ${data.corrections.length} of them typed as a correction, ${data.hookBlocks.length} hook blocks. Read both lists before you count, and add what reviews and checks caught, and the look flaws we and the user each found first.`,
   );
   section(
     "Pushes",
@@ -1269,6 +1440,7 @@ export function render(data) {
     (p) =>
       `${p.where} · ${p.shared ? (p.bySha ? "shared checkout, by sha" : "SHARED CHECKOUT, NOT BY SHA") : "worktree"} · ${p.command}`,
     (p) => p.shared && !p.bySha,
+    STORY_ROWS,
   );
   section("Posts outside the session", data.posts, (p) => `${p.where} · ${p.command}`);
   section("Closes", data.closes, (c) => `${c.name} (${c.dir}) · ${closeCell(c)}`, closeMissesChecks);
@@ -1281,7 +1453,7 @@ export function render(data) {
     lines.push(
       `  ${repo.repo}: ${repo.rows.length} of ${repo.fixes} fix or revert commits changed lines another commit wrote in the ${FIX_WINDOW_HOURS} hours before; full review or one pass isn't told apart, since git log doesn't record it`,
     );
-    for (const row of repo.rows.slice(0, MAX_ROWS)) {
+    for (const row of repo.rows.slice(0, STORY_ROWS)) {
       const before = row.earlier
         .map(
           (e) =>
@@ -1290,14 +1462,14 @@ export function render(data) {
         .join("; ");
       lines.push(`    ${row.sha} ${short(row.subject, 70)} <- ${before}`);
     }
-    if (repo.rows.length > MAX_ROWS) lines.push(`    ...and ${repo.rows.length - MAX_ROWS} more`);
+    if (repo.rows.length > STORY_ROWS) lines.push(`    ...and ${repo.rows.length - STORY_ROWS} more`);
   }
   lines.push("", "Commits");
   if (!data.commits.length) lines.push("  none found");
   for (const repo of data.commits) {
     lines.push(`  ${repo.repo} (${repo.lines.length})`);
-    for (const line of repo.lines.slice(0, 30)) lines.push(`    ${short(line, 100)}`);
-    if (repo.lines.length > 30) lines.push(`    ...and ${repo.lines.length - 30} more`);
+    for (const line of repo.lines.slice(0, MAX_ROWS)) lines.push(`    ${short(line, 100)}`);
+    if (repo.lines.length > MAX_ROWS) lines.push(`    ...and ${repo.lines.length - MAX_ROWS} more`);
   }
   return lines;
 }
@@ -1364,6 +1536,13 @@ async function main(argv) {
     window,
     kept,
   });
+  Object.assign(
+    data,
+    gitHistory(
+      data.sessions.map(({ cwd }) => cwd),
+      window,
+    ),
+  );
   const day = dayName(window.since);
   const feedback = feedbackStretch(day, window.until, kept, finishedDays());
   add({ day, found: countRules(tracesOf(data), kept, day), until: feedback?.until });
@@ -1375,6 +1554,15 @@ async function main(argv) {
       stories: readStories(log, window, needingDocs()),
       doubts: doubtsOf(log, window, shas),
       feedback,
+      sources: await sourceRows({
+        window,
+        data,
+        home: os.homedir(),
+        ...githubRepos([
+          ...data.sessions.map(({ cwd }) => cwd),
+          ...(data.openCode?.sessions ?? []).map(({ directory }) => directory),
+        ]),
+      }),
     }).join("\n"),
   );
   return 0;

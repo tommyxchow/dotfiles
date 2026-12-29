@@ -12,6 +12,8 @@ import {
   doubtsOf,
   dueDay,
   feedbackStretch,
+  repliesOf,
+  stretchesOf,
   isFinished,
   localDay,
   pushesBySha,
@@ -249,7 +251,7 @@ function fixture() {
   mkdirSync(archive);
   writeFileSync(join(archive, "beta-2026-12-06-090000.md"), "First slice done, no checks line either.\n");
   utimesSync(join(archive, "beta-2026-12-06-090000.md"), new Date(DAY.since + 1800e3), new Date(DAY.since + 1800e3));
-  return collect({ projectsDir: join(dir, "projects"), closeDirs: [closes, archive], window: DAY, commits: false });
+  return collect({ projectsDir: join(dir, "projects"), closeDirs: [closes, archive], window: DAY });
 }
 
 test("a close saved with only its time is an earlier one of that worker, and any other number is part of a name", () => {
@@ -399,7 +401,7 @@ test("leaves out a push a hook blocked, and keeps the retry by sha", () => {
   const file = join(project, "mmmm.jsonl");
   writeFileSync(file, entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
   utimesSync(file, new Date(DAY.since + 12 * 3600e3), new Date(DAY.since + 12 * 3600e3));
-  const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false });
+  const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY });
   rmSync(dir, { recursive: true, force: true });
   assert.deepEqual(
     data.pushes.map((p) => ({ who: p.where.split(":")[0], shared: p.shared, bySha: p.bySha })),
@@ -411,7 +413,11 @@ test("leaves out a push a hook blocked, and keeps the retry by sha", () => {
   assert.match(data.hookBlocks[0].text, /^Blocked: this push publishes `main` by its name/);
   const lines = render(data);
   assert.ok(lines.includes("Hook blocks, each a miss caught or a false alarm (1)"));
-  assert.ok(lines.some((l) => l.startsWith("For the trend line: 0 typed corrections, 1 hook blocks.")));
+  assert.ok(
+    lines.some((l) =>
+      l.startsWith("For the trend line: 0 things you pointed out, 0 of them typed as a correction, 1 hook blocks."),
+    ),
+  );
 });
 
 // save-close.sh counts the same forms, so a close it took isn't flagged here.
@@ -427,9 +433,7 @@ test("counts a **Checks**: line written with the bold around the word", () => {
   writeFileSync(join(closes, "iota.md"), "Done.\n\n**Checks:**\n- local check ran, pass ran\n");
   for (const name of ["zeta.md", "eta.md", "theta.md", "iota.md"])
     utimesSync(join(closes, name), new Date(DAY.since + 3600e3), new Date(DAY.since + 3600e3));
-  const lines = render(
-    collect({ projectsDir: join(dir, "projects"), closeDirs: [closes], window: DAY, commits: false }),
-  );
+  const lines = render(collect({ projectsDir: join(dir, "projects"), closeDirs: [closes], window: DAY }));
   rmSync(dir, { recursive: true, force: true });
   assert.ok(
     lines.some((l) => l.includes("zeta (closes) · Checks: local check ran.")),
@@ -488,7 +492,7 @@ test("leaves out a push inside a throwaway repo in the scratchpad, and keeps a r
     ),
   ];
   writeFileSync(join(project, "drive.jsonl"), entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
-  const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false });
+  const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY });
   rmSync(dir, { recursive: true, force: true });
   assert.deepEqual(
     data.pushes.map((p) => ({ target: p.target, shared: p.shared })),
@@ -621,7 +625,7 @@ function testDay() {
   const closes = join(dir, "closes");
   mkdirSync(closes);
   writeFileSync(join(closes, "clean-exit.md"), "Done.\n\nChecks: local check ran.\n");
-  const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [closes], window: DAY, commits: false });
+  const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [closes], window: DAY });
   rmSync(dir, { recursive: true, force: true });
   return data;
 }
@@ -706,7 +710,7 @@ test("a flagged row past the row cap still prints, ahead of the rest", () => {
   });
   const start = lines.indexOf("Pushes (21)");
   assert.match(lines[start + 1], /late:1 · SHARED CHECKOUT, NOT BY SHA/);
-  assert.equal(lines[start + 16], "  ...and 6 more");
+  assert.equal(lines[start + 8], "  ...and 14 more");
 });
 
 test("localDay refuses a date that doesn't exist", () => {
@@ -903,7 +907,7 @@ function gitRepo() {
     return git(["rev-parse", "--short", "HEAD"], date);
   };
   git(["init", "-q", "-b", "main"], "2026-12-05T10:00:00-08:00");
-  return { dir, commit };
+  return { dir, commit, git };
 }
 
 function historyFixture() {
@@ -969,6 +973,25 @@ test("counts a fix or revert of lines another commit wrote in the 48 hours befor
   );
   assert.equal(found.rows[0].earlier[0].minutes, 20);
   assert.match(found.rows[0].subject, /^revert\(hooks\)/);
+});
+
+test("a fixed line is traced through a merge, a rename and lines added above it", () => {
+  const { dir, commit, git } = gitRepo(),
+    on = (hour) => `2026-12-08T${hour}:00:00-08:00`;
+  commit("2026-12-05T10:00:00-08:00", "feat: start", { "a.txt": "1\n2\n3\n4\n5\n6\n7\n8\n" });
+  git(["switch", "-qc", "side"], on(10));
+  const side = commit(on(10), "feat: a side line", { "a.txt": "1\n2\n3\n4\n5\n6\n7 side\n8\n" });
+  git(["switch", "-q", "main"], on(11));
+  commit(on(11), "feat: lines on top", { "a.txt": "x\ny\n1\n2\n3\n4\n5\n6\n7\n8\n" });
+  git(["merge", "-q", "--no-edit", "side"], on(12));
+  const merged = "x\ny\n1\n2\n3\n4\n5\n6\n7 side\n8\n";
+  commit(on(13), "refactor: rename", { "a.txt": null, "b.txt": merged });
+  const fix = commit(on(14), "fix: the side line", { "b.txt": merged.replace("7 side", "7") });
+  const { rows } = recentFixes(dir, DEC_8);
+  assert.deepEqual(
+    rows.map((row) => [row.sha, row.earlier.map(({ sha }) => sha)]),
+    [[fix, [side]]],
+  );
 });
 
 test("leaves out a fix whose earlier commit was a day before the window's 48 hours", () => {
@@ -1099,7 +1122,7 @@ test("an error seen once is left out of the digest, and still counted for the ru
   const entries = [bash("t1", "npm install", 1), fail("t1", "Exit code 1\nthis project uses another manager", 1)];
   writeFileSync(file, entries.map((one) => `${JSON.stringify(one)}\n`).join(""));
   utimesSync(file, date, date);
-  const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false });
+  const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY });
   assert.equal(data.errors.length, 0);
   assert.equal(tracesOf(data).filter((row) => /^Error .*npm install/.test(row)).length, 1);
 });
@@ -1108,7 +1131,7 @@ test("OpenCode includes HQ after midnight, separates helpers and worker mail, an
   const home = tempFolder("retro-open-"),
     openCodeDb = join(home, "opencode.db"),
     window = localDay("2026-12-26", Date.parse("2026-12-28")),
-    opts = { projectsDir: join(home, "projects"), closeDirs: [], window, commits: false, openCodeDb },
+    opts = { projectsDir: join(home, "projects"), closeDirs: [], window, openCodeDb },
     midnight = +new Date("2026-12-27T00:01:28"),
     secret = "FAKE-TEST-not-a-real-secret",
     db = new DatabaseSync(openCodeDb);
@@ -1123,6 +1146,15 @@ test("OpenCode includes HQ after midnight, separates helpers and worker mail, an
     say = (seq, text, time, metadata) => message.run("ses_main", seq, "user", time, JSON.stringify({ text, metadata }));
   session.run("ses_main", null, "hq", MAIN);
   session.run("ses_child", "ses_main", secret, TREE);
+  // HQ's worker in a worktree is a start, and one that began the day before isn't.
+  for (const [id, time] of [
+    ["ses_worker", midnight],
+    ["ses_older", window.since - 5],
+  ]) {
+    session.run(id, null, secret, TREE);
+    message.run(id, 1, "user", time, JSON.stringify({ text: "<hc>go</hc>" }));
+    message.run(id, 2, "idle", midnight, "{}");
+  }
   for (let i = 0; i < 16; i++) {
     session.run(`ses_other${i}`, null, secret, MAIN);
     message.run(`ses_other${i}`, 1, "user", window.since + i, JSON.stringify({ text: secret }));
@@ -1170,7 +1202,8 @@ test("OpenCode includes HQ after midnight, separates helpers and worker mail, an
   db.close();
   const data = collect(opts),
     text = render(data).join("\n");
-  assert.equal(data.openCode?.sessions.length, 18);
+  assert.deepEqual(data.openCode.started, [midnight]);
+  assert.equal(data.openCode?.sessions.length, 20);
   assert.equal(data.openCode.messages.length, 19);
   assert.equal(data.openCode.sessions.find((s) => s.id === "ses_main").tokens, 36);
   assert.equal(data.corrections.length, 1);
@@ -1180,7 +1213,7 @@ test("OpenCode includes HQ after midnight, separates helpers and worker mail, an
     5,
   );
   assert.equal(text.match(/OpenCode exit 1/g)?.length, 1, "one group for the three errors");
-  assert.match(text, /OpenCode.*18 sessions.*1 helper/);
+  assert.match(text, /OpenCode.*20 sessions.*1 helper/);
   assert.ok(text.includes("12:01am hq ses_main:4"), "HQ after 16 earlier sessions");
   assert.match(text, /OpenCode user messages.*2 in HQ.*16 other sessions/);
   assert.ok(text.indexOf("12:01am hq ses_main:4") < text.indexOf("ses_other0:1"));
@@ -1192,9 +1225,7 @@ test("an absent or unreadable OpenCode database leaves Claude available and neve
   const home = tempFolder("retro-empty-"),
     openCodeDb = join(home, "opencode.db");
   const digest = () =>
-    render(
-      collect({ projectsDir: join(home, "projects"), closeDirs: [], window: DAY, commits: false, openCodeDb }),
-    ).join("\n");
+    render(collect({ projectsDir: join(home, "projects"), closeDirs: [], window: DAY, openCodeDb })).join("\n");
   assert.match(digest(), /OpenCode.*not found/);
   writeFileSync(openCodeDb, "FAKE-TEST-not-a-real-secret", { flag: "wx" });
   assert.match(digest(), /OpenCode.*couldn't be read/);
@@ -1215,6 +1246,161 @@ test("run as a program, it prints the day and keeps what the rules found", () =>
   assert.deepEqual(rest, { day: "2026-12-01", found: {} });
   assert.equal(until, localDay("2026-12-01").until);
   assert.match(stdout, /Feedback to read: from /);
+});
+
+test("how long HQ's first words took is counted from each message, and one with none yet says so", () => {
+  const told = [
+    { ts: 1000, where: "hq:1", text: "is it live" },
+    { ts: 4000, where: "hq:3", text: "and the other" },
+    { ts: 90_000, where: "hq:9", text: "still there?" },
+  ].map((one) => ({ ...one, file: "a", line: Number(one.where.slice(3)) }));
+  // The one at 5000 was written before HQ had read the message typed at 4000, which it got two lines later.
+  const words = [
+    { ts: 500, file: "a", line: 0 },
+    { ts: 5000, file: "a", line: 2 },
+    { ts: 61_000, file: "a", line: 5 },
+  ];
+  assert.deepEqual(
+    repliesOf(told, words).map(({ where, took }) => [where, took]),
+    [
+      ["hq:9", null],
+      ["hq:3", 57_000],
+      ["hq:1", 4000],
+    ],
+  );
+});
+
+test("HQ's transcript gives its replies and its stretches on autopilot, and a worker's message is neither", () => {
+  const dir = tempFolder("retro-hq-"),
+    project = join(dir, "projects", "C--Users-Tommy-Developer"),
+    typed = (text, hour) => ({ ...prompt(text, hour), origin: { kind: "human" } });
+  mkdirSync(project, { recursive: true });
+  const entries = [
+    { type: "agent-name", agentName: "hq" },
+    typed("Back in the morning", -3),
+    bash("a0", "date +%s > ~/.local/state/hq/autopilot", -2),
+    typed("Is the search live?", 1),
+    bash("a1", "gh run list", 1.01),
+    says("It is, since noon.", 1.05),
+    typed('<hc from="t2 nav-flicker">Which color?</hc>', 1.1),
+    queued('\n\n<pasted_content id="1">\n<hc from="t2 nav-flicker">Done</hc>', 1.2),
+    bash("a2", "date +%s > ~/.local/state/hq/autopilot; hc ls", 2),
+    bash("a3", "bash x/start-worker.sh --load", 2.1),
+    ok("a3", "start-worker: the computer is full: the processor is 91% busy", 2.1),
+    queued("I'm back", 3),
+    says("Dark mode is built.", 3.01),
+    bash("a5", "cat wait.txt", 4),
+    ok("a5", "reason: away\n", 4),
+    bash("a6", "rm -f ~/.local/state/hq/autopilot; cat waits.md", 5),
+    ok("a6", "`reason: away` means I've left", 5),
+  ];
+  const save = (name, list) =>
+    writeFileSync(join(project, name), list.map((one) => JSON.stringify(one)).join("\n") + "\n");
+  save("hhhh.jsonl", entries);
+  const notice = (id, status, more = "") =>
+    `<task-notification>\n<task-id>${id}</task-id>\n<status>${status}</status>\n<summary>${more}</summary>`;
+  const cron = (id, input) => {
+    const one = bash(id, "", 2.5);
+    one.message.content = [{ type: "tool_use", id, name: "CronCreate", input }];
+    return one;
+  };
+  save("wwww.jsonl", [
+    { type: "agent-name", agentName: "dark-mode" },
+    typed("You are dark-mode, a worker HQ started. How come nothing is dark?", 2.2),
+    says("On it.", 2.21),
+    queued(notice("b1", "completed"), 2.3),
+    prompt(notice("b1", "completed"), 2.31),
+    prompt(notice("b2", "killed", "stopped because the system is running low on memory"), 2.4),
+    cron("c1", { cron: "1 9 * * *", prompt: "Look at the push again and say how it went" }),
+    cron("c2", { cron: "1 9 * * *", prompt: "Never comes back" }),
+    prompt("Look at the push again and say how it went", 2.6),
+    bash("c3", "bash x/start-cloud.sh far-away b.md goal", 2.7),
+    ok("c3", "session_0abc\nhttps://claude.ai/code/session_0abc\n", 2.7),
+    typed(
+      '<pasted_content id="2">\nMy comments on "Dark mode", from Docs (x/plan.md):\n\nComment 1 (a-b): on "How come"\n> How come it is dark?\nyes\n\nComment 2 (c-d): on "Colors"\nWhy is this not blue?\n</pasted_content>',
+      2.8,
+    ),
+    {
+      ...typed("", 2.9),
+      message: { content: [{ type: "text", text: "Nice. How come the footer is still blank?" }, { type: "image" }] },
+    },
+  ]);
+  const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY }),
+    hour = 3600e3;
+  assert.deepEqual(data.jobs, ["completed", "low memory"]);
+  assert.deepEqual(
+    data.crons.map(({ ran }) => ran),
+    [true, false],
+  );
+  assert.deepEqual([data.comments, data.clouds, data.refused], [2, 1, 1]);
+  assert.deepEqual(
+    data.raised.map(({ text }) => text),
+    ["Why is this not blue?", "How come the footer is still blank?"],
+  );
+  assert.deepEqual(
+    data.replies.map(({ text, took }) => [text, Math.round(took / 1000)]),
+    [
+      ["Is the search live?", 180],
+      ["I'm back", 36],
+    ],
+  );
+  assert.deepEqual(
+    data.stretches.map((one) => [(one.from - DAY.since) / hour, (one.to - DAY.since) / hour, one.started, one.on]),
+    [
+      [0, 1, 0, false],
+      [2, 3, 1, false],
+      [4, 5, 0, false],
+    ],
+  );
+  const open = {
+    ...data,
+    window: DAY,
+    commits: [],
+    stretches: [{ from: DAY.since, to: DAY.since + hour, on: true, gap: hour, started: 0 }],
+  };
+  assert.match(render(open).join("\n"), /to now, still on ·/);
+  const shown = render({ ...data, commits: [], repos: [] }).join("\n");
+  assert.match(shown, /HQ's first words back to you \(2, usually 3m\)\n {2}3m · hq:4 at/);
+  assert.match(
+    shown,
+    /On autopilot, with 0 stretches under 15 minutes left out \(3\)\n.+\n {2}.+ to .+ · hq:9 · 1 started, longest without a start 48m/,
+  );
+});
+
+test("a stretch on autopilot runs to the next message, with what started in it and its longest gap", () => {
+  const min = 60_000;
+  assert.deepEqual(
+    stretchesOf({
+      // Written again mid-stretch, it's still the same one.
+      away: [
+        { ts: 10 * min, where: "hq:5" },
+        { ts: 20 * min, where: "hq:8" },
+        { ts: 90 * min, where: "hq:40" },
+      ],
+      ended: [5 * min, 70 * min],
+      started: [15 * min, 25 * min, 80 * min],
+      since: 0,
+      until: 100 * min,
+    }),
+    [
+      { from: 10 * min, to: 70 * min, where: "hq:5", started: 2, gap: 45 * min, on: false },
+      { from: 90 * min, to: 100 * min, where: "hq:40", started: 0, gap: 10 * min, on: true },
+    ],
+  );
+  // One that was on as the day began counts from there, and one that was over by then doesn't.
+  assert.deepEqual(
+    stretchesOf({
+      away: [
+        { ts: -90 * min, where: "hq:1" },
+        { ts: -20 * min, where: "hq:3" },
+      ],
+      ended: [-60 * min, 30 * min],
+      started: [-10 * min, 10 * min],
+      since: 0,
+      until: 100 * min,
+    }),
+    [{ from: 0, to: 30 * min, where: "hq:3", started: 1, gap: 20 * min, on: false }],
+  );
 });
 
 test("a day read again after its retro still stops where that retro did", () => {
@@ -1251,8 +1437,7 @@ test("a session on trial with a shorter chat says so in its row", () => {
     writeFileSync(file, entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
     utimesSync(file, new Date(DAY.since + 12 * 3600e3), new Date(DAY.since + 12 * 3600e3));
   }
-  const digest = (kept) =>
-    render(collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false, kept }));
+  const digest = (kept) => render(collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, kept }));
   const note = (name, ago) => ({ at: begun + ago, shortens: 250_000, name });
   const lines = digest([
     { day: "2026-12-05", numbers: {} },
