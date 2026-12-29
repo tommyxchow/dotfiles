@@ -50,7 +50,7 @@ export function pullLinks(words) {
   if (!words.includes("/pull/")) return null;
   const edits = [];
   const insert = (at, value, replace = 0) => edits.push({ at, value, replace, added: value.length - replace });
-  for (const { 0: all, 1: label, 2: url, groups, index } of words.matchAll(ADDRESS)) {
+  for (const { 0: all, 2: url, groups, index } of words.matchAll(ADDRESS)) {
     if (all.startsWith("!") || all.startsWith("\\")) continue;
     const { bare, auto } = groups,
       pull = pullOf(url?.replace(/^<|>$/g, "") ?? bare ?? auto);
@@ -61,11 +61,8 @@ export function pullLinks(words) {
       // Replace the brackets of <url> or insert around a bare address. Keep the URL's letters in place.
       const bracket = auto ? 1 : 0;
       insert(index, "[", bracket);
-      insert(end - bracket, ` ↗](${auto ?? bare})${changes}`, bracket);
-    } else {
-      insert(index + 1 + label.length, " ↗");
-      if (changes) insert(end, changes);
-    }
+      insert(end - bracket, `](${auto ?? bare})${changes}`, bracket);
+    } else if (changes) insert(end, changes);
   }
   if (!edits.length) return null;
   let text = words;

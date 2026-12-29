@@ -1,7 +1,6 @@
 // What leaves the app for a browser or another program, and the arrow that says so: ↗ at the end of a row, a button or a menu's item.
-// Apart from pull requests, a link in the middle of a sentence has none, and neither does anything that opens in Herdr.
+// A link in the middle of a sentence has none, and neither does anything that opens in Herdr.
 // A row of the sidebar's Cloud has it only with the pointer or the keyboard on it (sections.js): its heading says where all of them are.
-// A pull request in prose gets a written arrow, and a separate Changes link.
 // Every address is opened from here, and a test fails on one that isn't (outward.test.mjs), so a new way out can't be without its arrow.
 
 import { svg } from "gpui-kit";

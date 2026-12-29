@@ -52,11 +52,11 @@ test("a pasted pull address has both destinations and copies as written, without
     links = pullLinks(source);
   assert.equal(
     links.text,
-    `See [${PULL} ↗](${PULL}) [Changes](${PULL}#herdr=changes). Leave ${PULL}/checks and \`${PULL}\` alone.`,
+    `See [${PULL}](${PULL}) [Changes](${PULL}#herdr=changes). Leave ${PULL}/checks and \`${PULL}\` alone.`,
   );
   assert.equal(
     links.selection({
-      text: `${PULL} ↗ Changes`,
+      text: `${PULL} Changes`,
       range: { start: links.text.indexOf(PULL), end: links.text.indexOf(". Leave") },
     }).text,
     PULL,
@@ -67,7 +67,7 @@ test("Docs keeps PR destinations in emphasis, quotes, autolinks and titled Markd
   const { pullLinks } = await loadMod("../shared/open-pull.js");
   at();
   const changes = ` [Changes](${PULL}#herdr=changes)`,
-    both = `[${PULL} ↗](${PULL})${changes}`;
+    both = `[${PULL}](${PULL})${changes}`;
   for (const [left, right] of [
     ["(", ")"],
     ["**", "**"],
@@ -81,9 +81,9 @@ test("Docs keeps PR destinations in emphasis, quotes, autolinks and titled Markd
   assert.equal(angle.to(6 + PULL.length), angle.text.indexOf(" now"));
   for (const dest of [PULL, `<${PULL}>`, `${PULL} 'title'`]) {
     const link = pullLinks(`[Fix [WIP] nav](${dest})`);
-    assert.equal(link?.text, `[Fix [WIP] nav ↗](${dest})${changes}`);
+    assert.equal(link?.text, `[Fix [WIP] nav](${dest})${changes}`);
     assert.equal(
-      link.selection({ text: "Fix [WIP] nav ↗ Changes", range: { start: 0, end: link.text.length } }).text,
+      link.selection({ text: "Fix [WIP] nav Changes", range: { start: 0, end: link.text.length } }).text,
       "Fix [WIP] nav",
     );
   }

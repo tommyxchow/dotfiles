@@ -1551,7 +1551,7 @@ test("a doc offers GitHub and Changes beside a pull request, leaving inline code
   const links = findAll(draw(), (n) => n.kind === "text_view" && /these edits/.test(n.arg.text))[0];
   assert.equal(
     links.arg.text,
-    `See [these edits ↗](${pull}) [Changes](${pull}#herdr=changes) or \`[example](${pull})\`.`,
+    `See [these edits](${pull}) [Changes](${pull}#herdr=changes) or \`[example](${pull})\`.`,
   );
   links.handlers.on_link_click(pull, cx);
   assert.deepEqual(host.ran.at(-1), ["open_url", pull]);
@@ -1560,7 +1560,7 @@ test("a doc offers GitHub and Changes beside a pull request, leaving inline code
     return docs.copied();
   };
   const shown = links.arg.text;
-  assert.equal(select("edits ↗ Changes or", shown.indexOf("edits"), shown.indexOf("or `") + 2), "edits or");
+  assert.equal(select("edits Changes or", shown.indexOf("edits"), shown.indexOf("or `") + 2), "edits or");
   assert.equal(select("Changes", shown.indexOf("Changes"), shown.indexOf("Changes") + 7), null);
   assert.equal(select("or", shown.indexOf("or `"), shown.indexOf("or `") + 2), "or");
 });

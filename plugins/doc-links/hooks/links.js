@@ -46,7 +46,7 @@ export function withAddresses(text, home, isAgain, inHerdr = false) {
       if (inHerdr) {
         const changes = `${url}#herdr=changes`;
         links.add(changes);
-        return `[${words ?? url} ↗](${url}) [Changes](${changes})`;
+        return `[${words ?? url}](${url}) [Changes](${changes})`;
       }
     }
     if (!path || all.startsWith("!")) return all;
