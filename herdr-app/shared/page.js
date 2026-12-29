@@ -1121,10 +1121,11 @@ export const freshFill =
 
 // The space over and under what a piece draws, which is part of it.
 // Items of one list sit closer together than paragraphs do.
-export function spaceAround(blocks, index) {
+export function spaceAround(blocks, index, afterOld = false) {
   const { kind, text } = blocks[index],
     big = kind === "h2";
-  if (big || kind === "h3") return [big ? (index ? 36 : 12) : 20, big ? 5 : 1];
+  // The previous heading already has the section gap. Give its replacement the short gap of a first heading.
+  if (big || kind === "h3") return [afterOld || (big && !index) ? 12 : big ? 36 : 20, big ? 5 : 1];
   const inList = (other) =>
     kind === "text" && other?.kind === "text" && listOf(text) && listOf(text) === listOf(other.text);
   const space = (other) => (kind !== "text" ? 12 : inList(other) ? 5 : 9);
@@ -1149,7 +1150,7 @@ const newDot = (t, id, says, top, big) =>
 // One piece of a page. `across` is the text's `column`, how far a wide picture or table may
 // go past it, `reach` to the left and `past` to the right, and the pane's `height`, which a picture has to
 // fit in. A table too wide for all that scrolls sideways, from `left` before the text, the pane's edge, to
-// `bleed` after it. The last argument is what the mod adds:
+// `bleed` after it. With `afterOld` a heading follows its previous version. The last argument is what the mod adds:
 // - `onLink(url, cx)`, and `picture(block)` with an image's { path, light, size, loading, slow } (pictureIn in doc-images.js), which a click opens with `openPicture`. It fades in as its `came` turns true
 //   (its `id` says which), after `pressPicture` hears where on screen it is. `away` hides one that is flying,
 //   and `framed(el, { id, path, src, wide, high, opens })` adds to the box it's in, like a button. `high` is null where the file's size can't be read
@@ -1226,7 +1227,7 @@ export function drawPiece(
       line = big ? headingLine : subheadingLine,
       words = onSelect ? curlyHeading(block) : block.text,
       heard = exactly(hears, block.text, words, literal(words)),
-      [top, bottom] = spaceAround(blocks, index);
+      [top, bottom] = spaceAround(blocks, index, across.afterOld);
     const el = div()
       .w(width)
       .pt(top)

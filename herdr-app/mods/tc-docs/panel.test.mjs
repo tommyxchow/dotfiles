@@ -781,6 +781,67 @@ async function reread(name, was, now) {
     wheel: () => find(draw(), `scroll-${key(name)}`).handlers.on_scroll_wheel({}, cx),
   };
 }
+for (const level of ["##", "###"]) {
+  test(`a replacement ${level} at the start keeps its background below the previous heading`, async () => {
+    const was = `# Sailing\n\n${level} Signal flags\n\nThe gate opens at dawn.\n\nBring the map.\n\nAdmission is free.`,
+      { draw } = await reread("sailing.md", was, was.replace("Signal flags", "Getting around")),
+      [piece] = filled(draw());
+    assert.match(text(piece), /Before/);
+    const [fill] = findAll(piece, isFill),
+      shift = findAll(piece, (el) => style(el, "mt") < 0 && findAll(el, isFill).includes(fill)).reduce(
+        (sum, el) => sum + style(el, "mt"),
+        0,
+      );
+    assert.ok(style(fill, "top") + shift >= 0, "blue reaches back into Before");
+  });
+}
+
+test("the blue behind consecutive additions stops and starts again around a previous heading", async () => {
+  const was = "# Harbor\n\nBoats come in at noon.\n\n## High tide\n\nThe ferry leaves at six.\n\nBring a coat.",
+    now = was.replace("## High tide", "Check the weather.\n\nTake the east path.\n\n## Evening crossings"),
+    { draw } = await reread("harbor.md", was, now),
+    page = draw(),
+    [first, next, heading] = filled(page).map((piece) => findAll(piece, isFill)[0]);
+  assert.match(text(page), /Before/);
+  assert.equal(style(first, "rounded_b"), 0);
+  assert.equal(style(next, "rounded_t"), 0);
+  assert.ok(style(heading, "top") > 0, "the new background covers the old heading");
+  assert.ok(style(next, "rounded_b") > 0 && style(heading, "rounded_t") > 0);
+});
+
+test("a previous picture separates changes only while it is drawn between the choices", async () => {
+  const was =
+      "# Pick\n\nVerdict: needs you: 1\n\n## 1. Which shore?\n\n- **1a. East.** By the pier.\n\n![Coast](bay.png)\n\n- **1b. West.** Take the long path along the river.\n\n## Travel\n\nThe ferry leaves on the hour. Keep your ticket with you.",
+    now = was
+      .replace("![Coast](bay", "- **1b. South.** Under the cliffs.\n\n![Sun](day")
+      .replace("1b. West", "1c. West"),
+    { docs, draw, cx } = await reread("shore.md", was, now),
+    doc = docs.doc(),
+    [q] = docs.asks,
+    at = doc.blocks.findIndex((block) => block.kind === "image");
+  assert.ok(docs.isBlue(at - 1) && docs.isBlue(at));
+  assert.match(text(draw()), /Before/);
+  assert.ok(docs.lineBetween(doc, at));
+  docs.runCommand("answer=1b", cx);
+  const said = docs.answers.asDrawn(doc)[q.key];
+  docs.answers.asDrawn = () => ({ [q.key]: { ...said, sent: Date.now() } });
+  const { choicesOf } = await loadMod("tc-docs/answers.js");
+  docs.motion.folds.set(choicesOf(doc, q), { open: false });
+  assert.ok(docs.shutIn(doc, at));
+  assert.equal(docs.lineBetween(doc, at), false, "nothing between the choices as they fold");
+});
+
+test("a removed list item separates the blue behind a replaced picture and a new paragraph", async () => {
+  const was =
+      "# Shipping\n\nOrders leave today.\n\n![Coast](bay.png)\n\n- The maple grows.\n\nPlease arrive early.\n\nThe desk closes at six.",
+    now = was.replace("![Coast](bay.png)\n\n- The maple grows.", "![Sun](day.png)\n\nA quiet night."),
+    { draw } = await reread("shipping.md", was, now),
+    page = draw(),
+    [picture, paragraph] = filled(page).map((piece) => findAll(piece, isFill)[0]);
+  assert.match(text(page), /Taken out/);
+  assert.ok(style(picture, "rounded_b") > 0 && style(paragraph, "rounded_t") > 0, "blue joins across the removed row");
+});
+
 const LONG = ["# Long", "Top.", "## One", "a", "b", "## Two", "c", "d", "## Three", "e", "f"].join("\n\n");
 const { placeOf } = await loadMod("tc-docs/comment-store.js");
 test("the bar is the same row from the top of a doc to its end, with Close at its right all along", async () => {

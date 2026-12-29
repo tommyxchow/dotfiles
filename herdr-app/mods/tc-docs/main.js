@@ -729,7 +729,6 @@ const GONE_AT = 0.6, // What was taken out comes between two pieces.
 const seatedWith = (doc, piece) =>
   isGonePiece(piece) ? Math.min(doc.blocks.length - 1, Math.floor(piece)) : piece < 1 ? -1 : piece - 1;
 // The words selected, from the top, without what isn't in the doc any more, unless that's all there is.
-const OLD_OVER = -24; // How much closer a heading stands to what it was called.
 const NO_BLOCK = { kind: "none", text: "" };
 const thereIn = ({ parts, olds }) => {
     const all = [...parts].sort(([a], [b]) => a - b),
@@ -5511,16 +5510,20 @@ export default class Docs extends View {
       open: (i) => this.openPair(doc, group, i),
     });
   }
+  // The top card draws its own old words. A choice drops them as soon as it starts folding away.
+  showsOld(doc, at) {
+    return this.tinted[at] && !(at >= doc.tldr?.at && at < doc.tldr.to) && !this.shutIn(doc, at);
+  }
   // A piece in its place, under what was taken out right over it and what it said itself, where that stands whole.
   seated(t, doc, at, across, cx) {
-    const el = this.inPlace(t, doc, at, across, cx),
-      over = this.goneAt(doc, at),
+    if (!this.showsOld(doc, at)) return this.inPlace(t, doc, at, across, cx);
+    const over = this.goneAt(doc, at),
       last = at === doc.blocks.length - 1,
       under = last ? this.goneAt(doc, at + 1) : null,
-      block = doc.blocks[at];
-    if (!this.tinted[at] || (at >= doc.tldr?.at && at < doc.tldr.to) || this.shutIn(doc, at)) return el;
-    const id = `${doc.key}|${at + 1}`,
+      block = doc.blocks[at],
+      id = `${doc.key}|${at + 1}`,
       { isOver } = this.shownAs(doc, at),
+      el = this.inPlace(t, doc, at, isOver ? { ...across, afterOld: true } : across, cx),
       moved = this.marginBy(doc, at, across).room ? null : movedLine(t, id, this.was, at, block, across.column);
     if (!over && !under && !isOver && !moved) return el;
     const part = (gone, name, around, label) =>
@@ -5539,15 +5542,12 @@ export default class Docs extends View {
         },
       );
     const was = isOver ? (this.was.whole[at] ?? this.was.before[at]) : null;
-    return (
-      v_flex()
-        .children(over ? [part(over, "over", [doc.blocks[at - 1], was?.[0] ?? block])] : [])
-        .children(was ? [part(was, "was", [over?.at(-1) ?? doc.blocks[at - 1], block], "Before")] : [])
-        .children(moved ? [moved] : [])
-        // A heading has the space of a new part over it, which the old one has already.
-        .child(was && /^h\d$/.test(block.kind) ? div().mt(OLD_OVER).child(el) : el)
-        .children(under ? [part(under, "under", [block, null])] : [])
-    );
+    return v_flex()
+      .children(over ? [part(over, "over", [doc.blocks[at - 1], was?.[0] ?? block])] : [])
+      .children(was ? [part(was, "was", [over?.at(-1) ?? doc.blocks[at - 1], block], "Before")] : [])
+      .children(moved ? [moved] : [])
+      .child(el)
+      .children(under ? [part(under, "under", [block, null])] : []);
   }
   // How a piece says what it said (was-view.js).
   shownAs(doc, i) {
@@ -8713,7 +8713,7 @@ export default class Docs extends View {
     if (index >= doc.tldr?.at && index < doc.tldr.to) return el; // In the card at the top, with its comments.
     const { column } = across,
       block = this.drawnBlock(doc, index),
-      [top, bottom] = spaceAround(doc.blocks, index),
+      [top, bottom] = spaceAround(doc.blocks, index, across.afterOld),
       button = !this.answers.at(doc, index, this.asks);
     const { wide, out, full } = block.kind === "image" ? this.pictureBox(doc, index, across) : blockBox(block, across);
     // A table that scrolls runs to the pane's edges and leaves no margin, so the button sits over it.
@@ -8857,9 +8857,10 @@ export default class Docs extends View {
   newInOld(doc, q) {
     return !marks(doc).rewritten && q.options.some(({ at }) => !this.isNew(at));
   }
-  // Whether an answered question's line, which isn't blue, is between a piece and the one before it: over the choices, or
-  // in place of them once they have shut. While they shut for the first time the blue closes up with them.
+  // A previous version or a deletion interrupts the blue between two changes. So does the answer over a question's
+  // choices or in place of them once they have shut. While they shut for the first time the blue closes up with them.
   lineBetween(doc, index) {
+    if (this.showsOld(doc, index) && (this.shownAs(doc, index).isOver || this.goneAt(doc, index))) return true;
     const q = this.asks.find(({ options }) => index >= options[0].at && index <= options.at(-1).at + 1);
     if (!q || !this.answers.asDrawn(doc)[q.key]?.sent) return false;
     const moving = this.motion.folds.has(choicesOf(doc, q));
