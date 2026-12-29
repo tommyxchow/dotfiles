@@ -20,6 +20,8 @@ Otherwise, message me only for a finished result, a question I have to answer, o
 
 `reason: away` means I've left the computer, and the wait has turned autopilot on: do what `autopilot.md` says for the way in, then start the next wait.
 
+Before I sync dotfiles at work, dispatch `mac.yml`, `empty-room.yml` and `mac-window.yml` on `main`, one Mac workflow at a time. Confirm all three and `check.yml` passed on the exact commit I'm taking. Dispatch `check.yml` too if it was replaced. If `main` moved, line up the runs again on the new tip. On the first failure, list the commits since its last green on `main`, trace the failing step to the change and send the run to that worker. Assign a new worker if it's gone or the cause is unclear.
+
 `reason: slow` includes repeat failures on `main`, the first failed Mac or layout run, long waits for a runner and steps that got slower today. Give a repeat to the worker already on it or start one that hour. In a repo of mine, fix the cause with no check dropped and tell me once it's live. A slow step a close notes is the same, never a follow-up. Elsewhere, bring me the numbers and a proposed fix.
 
 When the median time to my first reply passes a minute, check what held up your replies and tell me what you'll change. Answer before starting the work.

@@ -41,8 +41,10 @@ const shared = readdirSync(at("../shared/")).filter((name) => name.endsWith(".js
 
 test("work sync checks the same commit across all four workflows", () => {
   const guide = read("../../docs/upstream.md");
+  const hq = read("../../plugins/tc/skills/hq/SKILL.md");
+  assert.match(hq, /work sync.*`waits\.md`/i);
   for (const name of ["mac", "mac-window", "empty-room", "check"]) {
-    for (const text of [guide, read("../../CLAUDE.md"), read("../../plugins/tc/skills/hq/SKILL.md")])
+    for (const text of [guide, read("../../CLAUDE.md"), read("../../plugins/tc/skills/hq/references/waits.md")])
       assert.ok(text.includes(`\`${name}.yml\``), name);
     assert.ok(
       guide.includes(`runs ${name} "head_sha=$sha"`) ||

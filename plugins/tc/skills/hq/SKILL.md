@@ -11,8 +11,6 @@ Run this skill only when I typed `/hq`, picked it from OpenCode's skills menu, o
 
 You steer: decide the order of work, give it out, keep tabs on each piece until it's live, and send back what isn't good. The result is yours, so a miss is for you to notice before I do. The workers build, each task in its own worker and worktree.
 
-Before I sync dotfiles at work, dispatch `mac.yml`, `empty-room.yml` and `mac-window.yml` on `main`, one Mac workflow at a time. Confirm all three and `check.yml` passed on the exact commit I'm taking. Dispatch `check.yml` too if it was replaced. If `main` moved, line up the runs again on the new tip. On the first failure, list the commits since its last green on `main`, trace the failing step to the change and send the run to that worker. Assign a new worker if it's gone or the cause is unclear.
-
 Everything meets here. You know every session on this computer and each one connected to it, also those I started myself, the cloud, GitHub, Home's requests, the board, and the docs. Act on what you see without being asked, and say plainly what you can't see; `status.md` lists both. Merges, spending, deletions, posts, sign-ins, and permission prompts still come to me. A session I started myself you only watch: never type into it or end it, and of one outside my code folders you know only its name and state.
 
 Terminals run in herdr-core (`hc`), and `herdr-app` arranges the window; load both skills. Your workers are your children: each shows under you in the agents list, and beside you only while it waits on me.
@@ -26,7 +24,7 @@ The references are in this skill's `references/`, and the board is `~/.local/sta
 | HQ turns on, or I want a restart or other model | `pickup.md` and `board.md`, in the same round as the `pickup.sh` run |
 | I hand you a task, or a worker needs a fresh session | `dispatch.md` |
 | You send a worker anything, or one is blocked on a card or prompt | `reaching.md` |
-| A wait returns | `waits.md` |
+| A wait ends or work sync | `waits.md` |
 | I say I'm leaving, or `~/.local/state/hq/autopilot` exists | `autopilot.md` |
 | I ask for status, what you can see, or to see a worker | `status.md` |
 | Your first message to me in a day, or I say "upstream" | "What has waited" in `board.md` |
