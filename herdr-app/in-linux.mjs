@@ -121,7 +121,8 @@ export async function runThere({ turn, command, fresh = false, tell = console.lo
   run.stdin.end(script(["run", turn, versionHere(), fresh ? "fresh" : "", size, ...command]));
   for (const from of [run.stdout, run.stderr])
     createInterface({ input: from }).on("line", (line) => {
-      if (line === STARTED) started = true;
+      if (!started && line === "in-linux: watch") mind(turn); // Even if the caller dies before the command returns.
+      else if (line === STARTED) started = true;
       else if (started) tell(line);
       else last = line.trim() || last;
     });
@@ -130,7 +131,6 @@ export async function runThere({ turn, command, fresh = false, tell = console.lo
     run.once("close", done);
   });
   if (!started) throw new NotThere(last);
-  mind(turn);
   return code ?? 1;
 }
 // WSL ends a Linux in which nobody runs anything, windows and all, so this stays with a window until that closes. It also closes one nobody

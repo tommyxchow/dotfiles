@@ -3,15 +3,47 @@
 turn=${2:-} box="$HOME/${2:-none}"
 window="$box/line/bed-1"
 export XDG_STATE_HOME="$box/state" TRY_LINE="$box/line" PATH="$HOME/.local/bin:$PATH"
-is_open() { local how pid; { read -r pid how <"$window/app.pid"; } 2>/dev/null && kill -0 "$pid" 2>/dev/null; }
+is_open() {
+  local started
+  { read -r app_pid started <"$window/app.pid"; } 2>/dev/null &&
+    [[ "$app_pid" =~ ^[1-9][0-9]*$ && "$started" =~ ^[0-9]+$ ]] &&
+    kill -0 "$app_pid" 2>/dev/null &&
+    # Field 22, counted after the name like try.sh, since the name can contain spaces.
+    [ "$(awk '{sub(/^.*\) /,""); print $20}' "/proc/$app_pid/stat" 2>/dev/null)" = "$started" ]
+}
 # What a program that was stopped on Windows left running in here. It closes its own window as it goes.
 stop_it() {
   local pid
   { read -r pid <"$box/running"; } 2>/dev/null || return 0
-  kill "$pid" 2>/dev/null || true
+  if [[ "$pid" =~ ^[1-9][0-9]*$ ]] && [ "$(readlink "/proc/$pid/cwd")" = "$box/repo" ]; then
+    kill "$pid" 2>/dev/null || true
+  else
+    rm -f "$box/running"
+  fi
 }
-# Not with the locks, which a screen that starts here would keep for as long as it stays up.
-close_it() { [ ! -e "$window" ] || "$box/repo/herdr-app/cloud.sh" "$box/repo/herdr-app/try.sh" down "$window" >/dev/null 2>&1 </dev/null 4>&- 5>&-; rm -rf "$box/line"; }
+# Under this turn's lock. A display number and even a pid can be reused by another turn.
+stop_screen() {
+  local state="$XDG_STATE_HOME/herdr-cloud" display pid
+  { read -r display pid <"$state/display"; } 2>/dev/null || return 0
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] && [ "$(ps -p "$pid" -o comm=)" = Xvfb ] &&
+    [ "$(readlink "/proc/$pid/fd/1")" = "$state/xvfb.log" ] || return 0
+  kill "$pid" 2>/dev/null && rm -f "$state/display"
+}
+close_it() {
+  # Don't pass on the locks, which a screen that starts here would keep.
+  [ ! -e "$window" ] || "$box/repo/herdr-app/cloud.sh" "$box/repo/herdr-app/try.sh" down "$window" >/dev/null 2>&1 </dev/null 4>&- 5>&-
+  # A broken checkout can stop cloud.sh before it ever reaches try.sh down.
+  if is_open; then
+    kill "$app_pid" 2>/dev/null || return 1
+    local start=$SECONDS
+    while is_open; do
+      [ "$((SECONDS - start))" -lt 5 ] || return 1
+      sleep 0.1
+    done
+  fi
+  rm -rf "$box/line"
+  stop_screen
+}
 
 # The Bun that .bun-version names: the one the tests in here have, or else from its own release with its checksum. One call at a time gets it.
 get_bun() {
@@ -52,7 +84,7 @@ case "$1" in
     [ -z "$fresh" ] || stop_it
     exec 5>"$box/lock"
     flock 5
-    [ -z "$fresh" ] || close_it
+    [ -z "$fresh" ] || close_it || exit 1
     rm -f "$box"/out/*
     [ -d "$box/repo" ] || git init -q "$box/repo"
     cd "$box/repo" || exit 1
@@ -72,12 +104,14 @@ case "$1" in
     # All windows in here share four processors, the last ones, so the PC stays the person's. Each draws with two at most.
     all=$(nproc --all)
     export LP_NUM_THREADS=2 HC_TERMINAL_ID="$turn"
+    echo "in-linux: watch"
     taskset -c "$((all > 4 ? all - 4 : 0))-$((all - 1))" herdr-app/cloud.sh bash -c 'echo "in-linux: started"; exec "$@"' _ "$@" </dev/null 5>&- 8>&- &
     echo $! >"$box/running"
     wait $!
     code=$?
     rm -f "$box/running"
     touch "$box/used"
+    is_open || stop_screen
     exit "$code"
     ;;
   close)
@@ -89,9 +123,18 @@ case "$1" in
   mind)
     exec 4>"$box/minded"
     flock -n 4 || exit 0 # One does.
-    while is_open; do
+    exec 5>"$box/lock"
+    while flock 5; do
+      # The command has finished or died. Check again under the lock after every use.
+      if ! is_open; then
+        stop_it
+        stop_screen && break
+      elif [ -z "$(find "$box/used" -newermt '-2 minutes' 2>/dev/null)" ]; then
+        close_it && break
+      fi
+      flock -u 5
       sleep 5
-      [ -n "$(find "$box/used" -newermt '-2 minutes' 2>/dev/null)" ] || (flock -n 5 && close_it) 5>"$box/lock"
     done
+    exec 4>&- # Let the next watcher start before releasing the turn.
     ;;
 esac

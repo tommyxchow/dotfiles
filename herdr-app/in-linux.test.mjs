@@ -167,6 +167,98 @@ test("when that Linux doesn't get going it says why, so the call can go to Windo
   assert.equal(existsSync(join(it.at, "asked")), false);
 });
 
+function cleanup(action, setup) {
+  const at = tempFolder("in-linux");
+  mkdirSync(join(at, "L1/repo/herdr-app"), { recursive: true });
+  mkdirSync(join(at, "L1/state/herdr-cloud"), { recursive: true });
+  writeFileSync(join(at, "L1/state/herdr-cloud/display"), ":42 4242\n");
+  writeFileSync(join(at, "L1/repo/herdr-app/cloud.sh"), "#!/bin/bash\nexit 1\n", { mode: 0o755 });
+  const result = spawnSync(
+    process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash",
+    [
+      "-c",
+      `export HOME="$1"
+       cd "$HOME/L1" || exit 1
+       flock() { :; }
+       ps() { echo "\${program-Xvfb}"; }
+       readlink() {
+         case "$1" in
+           /proc/4242/fd/1) echo "$HOME/\${screen-L1}/state/herdr-cloud/xvfb.log" ;;
+           /proc/77/cwd) echo "$HOME/$owner/repo" ;;
+         esac
+       }
+       kill() { [ "$1" != -0 ] && echo "stop $*" || return 1; }
+       ${setup}
+       . "$2" "$3" L1`,
+      "_",
+      slash(at),
+      slash(join(here, "in-linux-inside.sh")),
+      action,
+    ],
+    { encoding: "utf8", timeout: 5000 },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  return { at, said: result.stdout.trim() };
+}
+
+test("a failed cloud close keeps the watcher until the verified app exits", () => {
+  const { at, said } = cleanup(
+    "mind",
+    `
+    mkdir -p line/bed-1
+    echo '88 123' >line/bed-1/app.pid
+    awk() { echo 123; }
+    alive=yes
+    kill() {
+      if [ "$1" = -0 ]; then [ "$alive" = yes ]; return; fi
+      echo "stop $*"
+      if [ "$1" = 88 ]; then
+        [ -f retried ] || return 1
+        alive=no
+      fi
+    }
+    sleep() { touch retried; }
+  `,
+  );
+  assert.equal(said, "stop 88\nstop 88\nstop 4242");
+  assert.equal(existsSync(join(at, "L1/line")), false);
+});
+
+test("close discards a running pid now in another checkout", () => {
+  const { at, said } = cleanup("close", "owner=L2; echo 77 >running");
+  assert.equal(said, "stop 4242");
+  assert.equal(existsSync(join(at, "L1/running")), false);
+});
+
+test("the watcher stops a stranded startup before releasing its screen", () => {
+  assert.equal(cleanup("mind", "owner=L1; echo 77 >running").said, "stop 77\nstop 4242");
+});
+
+test("a reused screen pid must still be Xvfb", () => {
+  assert.equal(cleanup("close", "program=node").said, "");
+});
+
+test("a failed close never signals an app pid with a different start time", () => {
+  const { said } = cleanup(
+    "close",
+    `
+    mkdir -p line/bed-1
+    echo '88 123' >line/bed-1/app.pid
+    awk() { echo 456; }
+    kill() { [ "$1" = -0 ] || echo "stop $*"; }
+  `,
+  );
+  assert.equal(said, "stop 4242");
+});
+
+test("a closed or killed window releases only the screen logging to its own folder", () => {
+  for (const action of ["close", "mind"]) {
+    for (const owner of ["L1", "L2"]) {
+      assert.equal(cleanup(action, `screen=${owner}`).said, owner === "L1" ? "stop 4242" : "", `${action} ${owner}`);
+    }
+  }
+});
+
 test("closing a window there keeps no lock for the screen that starts meanwhile and stays", () => {
   const at = tempFolder("in-linux"),
     home = slash(at),
