@@ -46,10 +46,38 @@ timed() {
       shift
       NODE_OPTIONS= node -e '
         const [, seconds, program, ...args] = process.argv;
-        const result = require("node:child_process").spawnSync(program, args, {
-          stdio: "inherit", timeout: Number(seconds) * 1000,
+        const { spawnSync } = require("node:child_process");
+        const tag = require("node:crypto").randomUUID();
+        // A launcher can leave jq holding the hook open. Give it pipes
+        // owned by this timer, so a timeout closes them with the launcher.
+        const result = spawnSync(program, ["--arg", "guardRun", tag, ...args], {
+          stdio: ["inherit", "pipe", "pipe"], timeout: Number(seconds) * 1000,
         });
-        process.exitCode = result.error ? (result.error.code === "ETIMEDOUT" ? 124 : 1) : result.status ?? 1;
+        if (result.error) {
+          process.exitCode = result.error.code === "ETIMEDOUT" ? 124 : 1;
+          if (!result.pid) process.exit(process.exitCode);
+          // Node stopped the launcher. Pin the child before rechecking its
+          // identity: a recycled process number alone must never select it.
+          const shell = require("node:path").join(process.env.SystemRoot, "System32/WindowsPowerShell/v1.0/powershell.exe");
+          spawnSync(shell, ["-NoProfile", "-NonInteractive", "-Command", `
+            $ErrorActionPreference = "Stop"
+            $parent = "ParentProcessId = ${result.pid}"
+            Get-CimInstance Win32_Process -Filter $parent | ForEach-Object {
+              if ($_.Name -ne "jq.exe" -or !$_.CommandLine.Contains("${tag}")) { return }
+              $p = [Diagnostics.Process]::GetProcessById($_.ProcessId)
+              $null = $p.Handle
+              $live = Get-CimInstance Win32_Process -Filter "$parent AND ProcessId = $($p.Id)"
+              if ($live.Name -eq "jq.exe" -and $live.CommandLine.Contains("${tag}")) {
+                $p.Kill()
+                $p.WaitForExit()
+              }
+            }
+          `], { stdio: "ignore", timeout: 3000 });
+        } else {
+          process.exitCode = result.status ?? 1;
+          process.stderr.write(result.stderr);
+          if (result.status === 0) process.stdout.write(result.stdout);
+        }
       ' "$seconds" "$program" "$@"
       return $?
     fi

@@ -495,6 +495,82 @@ test("settings: a bad NODE_OPTIONS leaves both deletion decisions unchanged", ()
   }
 });
 
+if (process.platform === "win32") {
+  test("settings: timing out a jq launcher stops the parser holding its output open", async (t) => {
+    const folder = fs.mkdtempSync(path.join(bin, "launcher-"));
+    // Like a package manager's jq.exe shim, start a second jq.exe with the
+    // same arguments and inherited streams. It can outlive the launcher.
+    execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Add-Type -OutputType ConsoleApplication -OutputAssembly $env:EXE -TypeDefinition ([Console]::In.ReadToEnd())",
+      ],
+      {
+        env: { ...process.env, EXE: path.join(folder, "jq.exe") },
+        timeout: 15000,
+        input: `using System;
+using System.Diagnostics;
+using System.IO;
+class FakeJq {
+  static void Main(string[] args) {
+    var self = Process.GetCurrentProcess();
+    if (args[0] == "-NoProfile") {
+      File.WriteAllText(Environment.GetEnvironmentVariable("CLEANUP_MARKER"), "started");
+      if (Environment.GetEnvironmentVariable("TEST_CLEANUP") == "hang") System.Threading.Thread.Sleep(22000);
+      Environment.Exit(1);
+    }
+    if (args[0] != "child" && Environment.GetEnvironmentVariable("TEST_CLEANUP") == null) {
+      var info = new ProcessStartInfo(self.MainModule.FileName, "child " + String.Join(" ", args));
+      info.UseShellExecute = false;
+      Process.Start(info).WaitForExit();
+      return;
+    }
+    File.WriteAllText(Environment.GetEnvironmentVariable("CHILD_MARKER"), self.Id.ToString());
+    Console.WriteLine("end");
+    System.Threading.Thread.Sleep(22000);
+  }
+}`,
+      },
+    );
+    function check(env = {}) {
+      const marker = path.join(folder, `child-${env.TEST_CLEANUP ?? "launcher"}`);
+      const before = performance.now();
+      const result = feed("settings", "rm *", {
+        SHELL: "/bin/bash",
+        PATH: [folder, process.env.PATH].join(path.delimiter),
+        CHILD_MARKER: marker,
+        ...env,
+      });
+      const ms = performance.now() - before;
+      assert.equal(result.status, 2, told(result));
+      assert.match(result.stderr, /deletion check took too long/);
+      const child = Number(fs.readFileSync(marker, "utf8"));
+      assert.ok(ms < 15000, `launcher check took ${ms} ms`);
+      assert.throws(() => process.kill(child, 0), { code: "ESRCH" }, `parser ${child} still running`);
+    }
+    check();
+    // Redirect only the cleanup program in a copy. Changing SystemRoot
+    // itself stops Node starting. Use the direct parser for these faults.
+    const hooks = path.join(folder, ".claude", "hooks");
+    fs.cpSync(here, hooks, { recursive: true });
+    const guard = path.join(hooks, "rm-guard.sh");
+    fs.writeFileSync(guard, fs.readFileSync(guard, "utf8").replace("process.env.SystemRoot", "process.env.TEST_ROOT"));
+    const shell = path.join(folder, "System32/WindowsPowerShell/v1.0/powershell.exe");
+    fs.mkdirSync(path.dirname(shell), { recursive: true });
+    fs.copyFileSync(path.join(folder, "jq.exe"), shell);
+    for (const fault of ["fail", "hang"]) {
+      await t.test(`cleanup fault: ${fault} still blocks within the limit`, () => {
+        const started = path.join(folder, fault);
+        check({ HOME: up(folder), TEST_ROOT: folder, TEST_CLEANUP: fault, CLEANUP_MARKER: started });
+        assert.ok(fs.existsSync(started), "the failing cleanup never started");
+      });
+    }
+  });
+}
+
 test("settings: a slow deletion check blocks even if it printed an answer", () => {
   const slow = path.join(bin, "slow-home");
   const hooks = path.join(slow, ".claude", "hooks");
