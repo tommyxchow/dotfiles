@@ -197,7 +197,7 @@ out=$(bash "$hq/hq-wait.sh"); code=$?
 check "a step that got slower ends the wait" 0 "^The installer: 2 min now$" "$code" "$out"
 grep -qx "reason: slow" <<<"$out" || { echo "FAIL  and says that's why, got: $out"; failed=1; }
 quiet_for "a slow step was told twice"
-[ "$(wc -l <"$stub/slow-looks" | tr -d ' ')" = 1 ] || { echo "FAIL  it should look once an hour"; failed=1; }
+[ "$(wc -l <"$stub/slow-looks" | tr -d ' ')" = 1 ] || { echo "FAIL  it should look once in ten minutes"; failed=1; }
 
 # What nobody has in hand ends the wait once, and it's looked for once an hour, beside it.
 reset

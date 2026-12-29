@@ -20,7 +20,7 @@ import { promisify } from "node:util";
 import { landingOf, partsOf } from "../herdr-app/shared/ship-times.js";
 import { allEntries } from "./activity.mjs";
 import { replaceFile } from "./replace-file.mjs";
-import { waitedDays } from "./waits.mjs";
+import { added, waitedDays } from "./waits.mjs";
 
 const MINUTE = 60_000,
   DAY = 86400_000;
@@ -213,42 +213,273 @@ const waits = () => {
   }
 };
 
+// One wait per run: the last machine to pick up its job. A cancelled job can have a start time but no runner.
+export function jobFacts(jobs) {
+  const failed = [],
+    waits = [];
+  const calledOff = jobs.some((job) => job.conclusion === "cancelled" && !job.steps?.length);
+  for (const job of jobs) {
+    if (job.name === "call it off when no Mac is free") continue;
+    if (job.runner_name && job.started_at && job.created_at)
+      waits.push((Date.parse(job.started_at) - Date.parse(job.created_at)) / 1000);
+    if (
+      ["failure", "timed_out", "startup_failure"].includes(job.conclusion) ||
+      (job.conclusion === "cancelled" && job.steps?.length && !calledOff)
+    ) {
+      const step = job.steps?.find((one) => ["failure", "timed_out", "cancelled"].includes(one.conclusion));
+      failed.push(step ? `${job.name}: ${step.name}` : job.name);
+    }
+  }
+  return { wait: waits.length ? Math.max(...waits) : null, failure: failed.sort().join(", ") || null };
+}
+
+const scheduledChecks = ["mac", "empty room"];
+export function ciNotices(history, told, now, repo, trackingSince) {
+  const lines = [],
+    today = dayStart(now);
+  const groups = Map.groupBy(
+    history.toSorted((a, b) => a.at - b.at),
+    (r) => r.workflow,
+  );
+  if (trackingSince && repo === "github.com/tommyxchow/dotfiles")
+    for (const name of scheduledChecks) if (!groups.has(name)) groups.set(name, []);
+  for (const [workflow, all] of groups) {
+    const runs = all.filter((r) => !r.waitOnly);
+    if (!Object.hasOwn(told, workflow)) told[workflow] = { causes: [] };
+    const state = told[workflow];
+    const green = runs.findLast((r) => !r.failure);
+    if (green && green.at > (state.green ?? 0)) {
+      state.green = green.at;
+      state.causes = [];
+      state.first = [];
+      state.overdue = false;
+    }
+    const lastPass = green?.finished ?? green?.at ?? trackingSince ?? runs[0]?.at;
+    if (
+      repo === "github.com/tommyxchow/dotfiles" &&
+      scheduledChecks.includes(workflow) &&
+      now - lastPass >= DAY &&
+      !state.overdue
+    ) {
+      lines.push(`${workflow} hasn't passed on main in 24 hours.`);
+      state.overdue = true;
+    }
+    const reds = runs.filter((r) => r.failure && r.at >= today);
+    const streak = runs.slice(runs.lastIndexOf(green) + 1);
+    for (const [i, run] of streak.entries()) {
+      if (run.at < today && !run.scheduled) continue;
+      if (run.scheduled && !(state.first ??= []).includes(run.failure)) {
+        const since = green?.sha
+          ? `https://${repo}/compare/${green.sha}...${run.sha}`
+          : "no previous pass in the saved runs";
+        lines.push(
+          `${workflow} failed on main: ${run.failure}. https://${repo}/actions/runs/${run.id} Changes since green: ${since}`,
+        );
+        state.first.push(run.failure);
+      }
+      const count = reds.indexOf(run) + 1;
+      if ((!i && count < 3) || state.causes.includes(run.failure)) continue;
+      const causes = [...new Set((i ? streak.slice(i - 1, i + 1) : reds.slice(0, count)).map((r) => r.failure))];
+      lines.push(
+        `${workflow} failed on main ${i ? "twice in a row" : `${count} times today`}, ${causes.length === 1 ? "same step" : "different steps"}: ${causes.join("; ")}.`,
+      );
+      state.causes.push(run.failure);
+    }
+    const past = all.filter((r) => r.at >= daysBefore(today, BACK) && r.at < today && r.wait != null);
+    if (past.length < FEWEST || state.waitDay === today) continue;
+    const usual = middle(past.map((r) => r.wait));
+    const current = middle(all.filter((r) => r.at >= today && r.wait != null).map((r) => r.wait));
+    if (current > 120 && current > SLOWER * usual) {
+      lines.push(
+        `${workflow} median wait for a runner today: ${length(current / 60)}, usually ${length(usual / 60)} over the last week.`,
+      );
+      state.waitDay = today;
+    }
+  }
+  return lines;
+}
+
+// Keep timestamps only. A message typed during a turn arrives as a queued command.
+export function replies(state, lines, now) {
+  const today = dayStart(now);
+  if (state.day !== today) Object.assign(state, { day: today, pending: [], times: [], told: false });
+  for (const line of lines) {
+    let item;
+    try {
+      item = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const at = Date.parse(item.timestamp),
+      queued = item.attachment?.type === "queued_command";
+    if (!(at >= today && at <= now) || item.isSidechain || item.isMeta || item.isCompactSummary) continue;
+    const content = queued ? item.attachment.prompt : item.message?.content;
+    const text =
+      typeof content === "string"
+        ? content.trim()
+        : Array.isArray(content) && content.some((p) => p?.type === "text" && p.text?.trim());
+    if (!text) continue;
+    if ((item.type === "user" || queued) && (queued ? item.attachment : item).origin?.kind === "human")
+      state.pending.push(at);
+    if (item.type === "assistant") {
+      for (const start of state.pending.splice(0)) if (at >= start) state.times.push(at - start);
+    }
+  }
+  const sorted = state.times.toSorted((a, b) => a - b),
+    n = sorted.length;
+  const median = (sorted[Math.floor((n - 1) / 2)] + sorted[Math.floor(n / 2)]) / 2;
+  if (!n || state.told || median <= MINUTE) return [];
+  state.told = true;
+  return [`HQ's median first reply today over ${n} message${n === 1 ? "" : "s"}: ${Math.round(median / 1000)}s.`];
+}
+
+function hqReplies(now) {
+  const home = os.homedir(),
+    root = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(home, ".claude"), "projects");
+  const file = path.join(DIR, "replies.json"),
+    state = read(file, {});
+  try {
+    const id =
+      process.env.CLAUDE_CODE_SESSION_ID ||
+      fs.readFileSync(path.join(home, ".local/state/hq/session-id"), "utf8").trim();
+    if (!/^[\w-]+$/.test(id)) return [];
+    const source = fs
+      .readdirSync(root)
+      .map((folder) => path.join(root, folder, `${id}.jsonl`))
+      .find((name) => fs.existsSync(name));
+    if (!source) return [];
+    const size = fs.statSync(source).size;
+    if (state.source !== source || size < state.read) Object.assign(state, { source, read: 0, pending: [] });
+    const lines = replies(state, added(source, state, size), now);
+    write(file, state);
+    return lines;
+  } catch {
+    return [];
+  }
+}
+
 // The repos pushed from here lately, each with its finished runs. GitHub is asked only for the runs since the last look.
 const REPOS = path.join(DIR, "ci.json"),
-  ASKED_AGAIN = 30 * MINUTE,
-  OVERLAP = 3 * 3600_000,
+  ASKED_AGAIN = 10 * MINUTE,
   KEPT = 15 * DAY;
+const fields = "databaseId,workflowName,event,attempt,status,conclusion,createdAt,updatedAt,headBranch,headSha";
+async function github(args) {
+  const { stdout } = await promisify(execFile)("gh", args, { timeout: 15_000, maxBuffer: 1 << 26, windowsHide: true });
+  return JSON.parse(stdout);
+}
+export async function refreshCi(name, repo, now, ask = github) {
+  if (now - (repo.asked ?? 0) < ASKED_AGAIN) return;
+  repo.asked = now;
+  const [host, owner, project] = name.split("/");
+  const since = new Date(Math.max(repo.tracking ? repo.looked : 0, now - KEPT)).toISOString().slice(0, 19) + "Z";
+  const recent = ["-R", name, "--json", fields];
+  try {
+    const runs = await ask(["run", "list", ...recent, "--limit", "1000", "--created", `>=${since}`]);
+    const pending = (repo.pending ??= {});
+    const checks = (repo.checks ??= {});
+    const times = (repo.runs ??= {});
+    for (const [id, run] of Object.entries(checks)) if (now - run.at > KEPT) delete checks[id];
+    for (const [id, [, at]] of Object.entries(times)) if (now - at > KEPT) delete times[id];
+    const changed = new Map(runs.map((run) => [String(run.databaseId), run]));
+    for (const [id, run] of Object.entries(pending)) {
+      if (changed.has(id)) continue;
+      if (now - Date.parse(run.createdAt) > KEPT) {
+        delete pending[id];
+        continue;
+      }
+      try {
+        changed.set(id, run.conclusion ? run : await ask(["run", "view", id, ...recent]));
+      } catch {
+        continue;
+      } // One deleted run shouldn't hold the rest up.
+    }
+    repo.looked = now;
+    // Keep only unfinished runs and jobs we couldn't read. No repeated scan of yesterday's finished jobs.
+    const previous = new Set();
+    for (const [id, run] of changed) {
+      if (!run.conclusion) {
+        pending[id] = run;
+        continue;
+      }
+      delete pending[id];
+      Object.assign(times, runsOf([run]));
+      const at = Date.parse(run.createdAt);
+      if (
+        !["success", "failure", "cancelled", "timed_out", "startup_failure"].includes(run.conclusion) ||
+        checks[id]?.attempt === run.attempt
+      )
+        continue;
+      // Start measuring pickups when HQ first looks. Backfilling every job in a fortnight costs thousands of requests.
+      if (at < dayStart(now) && !repo.tracking) {
+        if (run.headBranch !== "main") continue;
+        if (run.conclusion === "success")
+          checks[id] = {
+            workflow: run.workflowName,
+            sha: run.headSha,
+            at,
+            finished: Date.parse(run.updatedAt) || at,
+            attempt: run.attempt,
+          };
+        if (
+          scheduledChecks.includes(run.workflowName) &&
+          run.conclusion !== "success" &&
+          ["schedule", "workflow_dispatch"].includes(run.event)
+        ) {
+          pending[id] = run;
+          continue;
+        }
+        // GitHub lists newest first. Keep the preceding result across the 5am boundary.
+        if (previous.has(run.workflowName) || run.conclusion === "cancelled") continue;
+        previous.add(run.workflowName);
+        if (run.conclusion === "success") continue;
+      }
+      pending[id] = run;
+    }
+    repo.tracking = true;
+    repo.trackingSince ??= Math.min(
+      now,
+      repo.pushed ?? now,
+      ...Object.values(checks).map((r) => r.at),
+      ...runs.filter((r) => r.headBranch === "main").map((r) => Date.parse(r.createdAt)),
+    );
+    for (const [id, run] of Object.entries(pending)) {
+      if (!run.conclusion) continue;
+      const pages = await ask([
+        "api",
+        "--hostname",
+        host,
+        `repos/${owner}/${project}/actions/runs/${id}/jobs?per_page=100`,
+        "--paginate",
+        "--slurp",
+      ]).catch(() => null);
+      if (!pages) continue;
+      const jobs = pages.flatMap((page) => page.jobs);
+      const facts = jobFacts(jobs);
+      delete pending[id];
+      const noRunner =
+        jobs.some((job) => job.conclusion === "cancelled" && !job.steps?.length) &&
+        jobs.every((job) => job.conclusion === "success" || (job.conclusion === "cancelled" && !job.steps?.length));
+      if (!facts.failure && (run.conclusion === "cancelled" || noRunner)) continue;
+      checks[id] = {
+        id,
+        sha: run.headSha,
+        finished: Date.parse(run.updatedAt) || Date.parse(run.createdAt),
+        scheduled: ["schedule", "workflow_dispatch"].includes(run.event) && scheduledChecks.includes(run.workflowName),
+        workflow: run.workflowName,
+        at: Date.parse(run.createdAt),
+        attempt: run.attempt,
+        wait: facts.wait,
+        waitOnly: run.headBranch !== "main",
+        failure: run.conclusion === "success" ? null : (facts.failure ?? `${run.conclusion}: no failed step reported`),
+      };
+    }
+  } catch {} // Offline or signed out. Keep unfinished work for the next look.
+}
 async function freshen(repos, now) {
   await Promise.all(
     Object.entries(repos)
-      .filter(([, repo]) => now - (repo.looked ?? 0) >= ASKED_AGAIN && now - repo.pushed < BACK * DAY)
-      .map(async ([name, repo]) => {
-        const since =
-          new Date(Math.max(repo.looked ? repo.looked - OVERLAP : 0, now - KEPT)).toISOString().slice(0, 19) + "Z";
-        try {
-          const { stdout } = await promisify(execFile)(
-            "gh",
-            [
-              "run",
-              "list",
-              "-R",
-              name,
-              "--limit",
-              "1000",
-              "--created",
-              `>=${since}`,
-              "--json",
-              "databaseId,workflowName,event,attempt,status,conclusion,createdAt,updatedAt",
-            ],
-            { timeout: 15_000, maxBuffer: 1 << 26, windowsHide: true },
-          );
-          repo.runs = {
-            ...Object.fromEntries(Object.entries(repo.runs ?? {}).filter(([, [, at]]) => now - at < KEPT)),
-            ...runsOf(JSON.parse(stdout)),
-          };
-          repo.looked = now;
-        } catch {} // Offline or signed out: what is known already still counts.
-      }),
+      .filter(([, repo]) => now - repo.pushed < BACK * DAY)
+      .map(([name, repo]) => refreshCi(name, repo, now)),
   );
 }
 // Only a push or a pull request is waited for. One that failed can end early, and one started again has its first start.
@@ -277,8 +508,22 @@ function pushed(repo, now) {
 async function allTimes(now) {
   const repos = read(REPOS, {}),
     before = JSON.stringify(repos);
-  await freshen(repos, now);
-  if (JSON.stringify(repos) !== before) write(REPOS, repos);
+  // The wait and pickup can look together. Claim the ten-minute interval before any network call.
+  const stamp = path.join(DIR, "ci-look");
+  if (Object.values(repos).some((repo) => now - repo.pushed < BACK * DAY && now - (repo.asked ?? 0) >= ASKED_AGAIN)) {
+    try {
+      if (fs.existsSync(stamp) && now - fs.statSync(stamp).mtimeMs >= ASKED_AGAIN) fs.unlinkSync(stamp);
+      fs.closeSync(fs.openSync(stamp, "wx"));
+    } catch {
+      return [...ciTimes(repos), ...waits(), ...noted()];
+    }
+    await freshen(repos, now);
+    if (JSON.stringify(repos) !== before) {
+      // A worker may have pushed while GitHub was answering.
+      for (const [name, latest] of Object.entries(read(REPOS, {}))) (repos[name] ??= latest).pushed = latest.pushed;
+      write(REPOS, repos);
+    }
+  }
   return [...ciTimes(repos), ...waits(), ...noted()];
 }
 
@@ -380,6 +625,22 @@ async function main([what, ...args], now = Date.now()) {
     fresh = what ? tell(slow, now, times, waited) : [];
   for (const one of what && !args.includes("all") ? fresh : slow)
     console.log(!tool ? sayOf(one) : `Slower than usual: ${sayOf(one)} Tell the person, with a fix.`);
+  if (what === "look") {
+    const notices = path.join(DIR, "notices.json"),
+      told = read(notices, {});
+    for (const [name, repo] of Object.entries(read(REPOS, {}))) {
+      for (const line of ciNotices(
+        Object.values(repo.checks ?? {}),
+        (told[name] ??= {}),
+        now,
+        name,
+        repo.trackingSince,
+      ))
+        console.log(`${name}: ${line}`);
+    }
+    write(notices, told);
+    for (const line of hqReplies(now)) console.log(line);
+  }
   return 0;
 }
 

@@ -36,5 +36,5 @@ Each row was tried on 12/25/2026, another computer with a made-up one. "The wait
 | **Requests on Home**, and closes nobody read | The same | An hour, once they're an hour old | |
 | **My answers** in Docs, the sidebar, or a worker | The wait | Seconds | |
 | **The board against the docs** | `inbox-check.sh`, as a wait starts | About every two hours | |
-| **Herdr's panels, and slow steps** | The wait | 2 min, and an hour | |
+| **Herdr's panels, and slow steps** | The wait | 2 min, and 10 min | |
 | **Linux on this PC** | Nothing, until it's connected like another computer | | Every session in it |

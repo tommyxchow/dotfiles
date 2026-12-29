@@ -7,7 +7,7 @@
 # 52 minutes, "reason: answered" with my words when I answered a child's
 # question in Docs, in the sidebar, or in its own terminal, "reason: away" once
 # I have left the computer for 20 minutes, "reason: slow" with each step of the
-# work that got slower than usual today, looked at once an hour, "reason: error"
+# work that got slower, repeat failures and late replies every ten minutes, "reason: error"
 # with each way one of our Herdr panels failed to draw, once a day, "reason: quiet"
 # with a child that reads as working but has written nothing for 45 minutes,
 # once per silence, since its background job can hang, "reason: cloud" with a
@@ -648,7 +648,7 @@ fi
       exit 0
     fi
     # It can ask GitHub, so the checks don't wait for it.
-    if [ -d "${slow%/*}" ] && [ -z "$(find "$slow-looked" -mmin -60 2>/dev/null)" ] && command -v slow-steps; then
+    if [ -d "${slow%/*}" ] && [ -z "$(find "$slow-looked" -mmin -10 2>/dev/null)" ] && command -v slow-steps; then
       : >"$slow-looked"
       { slow-steps look >"$slow-new"; [ ! -s "$slow-new" ] || cat "$slow-new" >>"$slow"; rm -f "$slow-new"; } &
     fi

@@ -85,7 +85,7 @@ export function readInto(kept, lines, dayStart) {
 // What was added to a file since `kept.read`, in whole lines. A line over LONG holds a picture, never a command.
 const CHUNK = 8 << 20,
   LONG = 1 << 20;
-function* added(file, kept, size) {
+export function* added(file, kept, size) {
   const handle = fs.openSync(file, "r");
   try {
     let rest = Buffer.alloc(0);

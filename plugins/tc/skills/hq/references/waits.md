@@ -20,7 +20,9 @@ Otherwise, message me only for a finished result, a question I have to answer, o
 
 `reason: away` means I've left the computer, and the wait has turned autopilot on: do what `autopilot.md` says for the way in, then start the next wait.
 
-`reason: slow` names each step that got slower than usual today, with the minutes it lost. In a repo of mine, start a worker that day, unasked, to fix the cause with no check dropped, and tell me once it's live. A slow step a close notes is the same, never a follow-up. Elsewhere, bring me the numbers and a proposed fix.
+`reason: slow` includes repeat failures on `main`, the first failed Mac or layout run, long waits for a runner and steps that got slower today. Give a repeat to the worker already on it or start one that hour. In a repo of mine, fix the cause with no check dropped and tell me once it's live. A slow step a close notes is the same, never a follow-up. Elsewhere, bring me the numbers and a proposed fix.
+
+When the median time to my first reply passes a minute, check what held up your replies and tell me what you'll change. Answer before starting the work.
 
 `reason: error` names each way one of our Herdr panels failed to draw. `~/.local/state/herdr-errors.jsonl` has the counts and traces. Give it to the worker on that panel, or start one, unasked, and tell me once it's fixed.
 

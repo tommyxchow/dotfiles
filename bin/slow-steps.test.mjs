@@ -7,11 +7,226 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 import { linesOf, runsOf, sayOf, slowOn, stillTold, unheard, waitsOf, week } from "./slow-steps.mjs";
+import * as steps from "./slow-steps.mjs";
 
 const at = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
 const runs = (step, day, minutes, count = 10, hour = 9) =>
   Array.from({ length: count }, (_, i) => ({ step, at: at(day, hour, i * 5), minutes }));
 const slow = (now, ...times) => slowOn(now, times.flat()).map(({ step }) => step);
+
+const check = (minute, failure, day = 19) => ({
+  workflow: "empty room",
+  at: at(day, 8, minute),
+  failure,
+  wait: 10,
+});
+test("a look asks only about new and unfinished runs, at most once in ten minutes even offline", async () => {
+  const repo = {},
+    calls = [];
+  const run = (id, status = "success") => ({
+    databaseId: id,
+    headBranch: "main",
+    workflowName: "check",
+    attempt: 1,
+    createdAt: new Date(at(19, 8, id)).toISOString(),
+    event: "push",
+    conclusion: status,
+  });
+  const ask = async (args) => {
+    calls.push(args);
+    if (args[1] === "list")
+      return repo.looked ? [] : [run(1), run(2, ""), { ...run(3, "failure"), headBranch: "topic" }];
+    if (args[1] === "view") return run(2, "failure");
+    return [
+      { jobs: [{ name: "shell", conclusion: "failure", steps: [{ name: "run tests", conclusion: "failure" }] }] },
+    ];
+  };
+  const look = (minute) => steps.refreshCi("github.com/me/app", repo, at(19, 9, minute), ask);
+  await look(0);
+  const first = calls.length;
+  assert.ok(first > 0);
+  await look(9);
+  assert.equal(calls.length, first);
+  await look(10);
+  assert.equal(repo.checks[2].failure, "shell: run tests");
+  assert.equal(repo.checks[3].waitOnly, true);
+  assert.deepEqual(steps.ciNotices(Object.values(repo.checks), {}, at(19, 12)), []);
+  assert.equal(calls.filter((args) => args.join(" ").includes("/runs/1/jobs")).length, 1);
+  assert.match(
+    calls.filter((args) => args[1] === "list")[1].join(" "),
+    new RegExp(new Date(at(19, 9)).toISOString().slice(0, 19)),
+  );
+  await steps.refreshCi("github.com/me/app", repo, at(19, 9, 20), async () => {
+    throw Error("offline");
+  });
+  const before = calls.length;
+  await look(21);
+  assert.equal(calls.length, before);
+});
+test("HQ waking at 8am hears the overnight failure once", () => {
+  const told = {},
+    history = [at(18, 19, 47), at(19, 3, 47)].map((time, id) => ({
+      ...check(1, "home"),
+      at: time,
+      id,
+      scheduled: true,
+    }));
+  const look = () => steps.ciNotices(history, told, at(19, 8), "github.com/me/app");
+  assert.match(look().join(), /runs\/0.*twice in a row/);
+  assert.deepEqual(look(), []);
+});
+test("after 24 hours without a main pass, warn once until the next pass", () => {
+  for (const workflow of ["mac", "empty room"]) {
+    const history = [{ ...check(0, null, 18), workflow }],
+      told = {};
+    const look = (day, hour) => steps.ciNotices(history, told, at(day, hour), "github.com/tommyxchow/dotfiles");
+    assert.deepEqual(look(19, 7), []);
+    assert.match(look(19, 8).join(), /hasn't passed.*24 hours/);
+    assert.deepEqual(look(19, 9), []);
+    history.push({ ...check(1, null), workflow });
+    assert.deepEqual(look(19, 10), []);
+    assert.equal(look(20, 9).length, 1);
+  }
+});
+test("timeouts and startup errors survive the first morning refresh, unlike a capacity cancellation", async () => {
+  const repo = {};
+  await steps.refreshCi("github.com/me/app", repo, at(19, 8), async (args) => {
+    if (args[1] === "list")
+      return ["cancelled", "timed_out", "startup_failure", "cancelled"].map((conclusion, i) => ({
+        databaseId: i + 1,
+        workflowName: "mac",
+        headBranch: "main",
+        event: "schedule",
+        conclusion,
+        attempt: 1,
+        createdAt: new Date(at(19, 3, i)).toISOString(),
+      }));
+    const stopped = { name: "shell", conclusion: "cancelled", steps: [{ name: "test", conclusion: "cancelled" }] };
+    return [
+      {
+        jobs: args.join(" ").includes("/4/jobs")
+          ? [stopped, { ...stopped, steps: [] }]
+          : args.join(" ").includes("/1/jobs")
+            ? [stopped]
+            : [],
+      },
+    ];
+  });
+  assert.match(repo.checks[1].failure, /shell/);
+  assert.ok(repo.checks[2].failure && repo.checks[3].failure);
+  assert.ok(!repo.checks[4]?.failure);
+});
+test("the first scheduled red names its run and the changes since green, even between looks", () => {
+  const history = [
+    { ...check(1, null, 18), sha: "abc" },
+    { ...check(2, "home"), scheduled: true, sha: "def", id: 42 },
+    { ...check(3, "home"), scheduled: true, sha: "fff", id: 43 },
+  ];
+  const told = {};
+  const look = () => steps.ciNotices(history, told, at(19, 12), "github.com/me/app");
+  const first = look().join();
+  assert.match(first, /runs\/42.*compare\/abc\.\.\.def/);
+  assert.deepEqual(look(), []);
+});
+test("a cancelled run with a failed job counts, but a missing machine is no failure", async () => {
+  const repo = {};
+  await steps.refreshCi("github.com/me/app", repo, at(19, 12), async (args) => {
+    if (args[1] === "list")
+      return ["cancelled", "failure"].map((conclusion, i) => ({
+        databaseId: i + 1,
+        workflowName: "mac",
+        headBranch: "main",
+        conclusion,
+        attempt: 1,
+        createdAt: new Date(at(19, 8, i)).toISOString(),
+      }));
+    return [
+      {
+        jobs: [{ name: "shell", steps: [], conclusion: args.join(" ").includes("/1/jobs") ? "failure" : "cancelled" }],
+      },
+    ];
+  });
+  assert.equal(repo.checks[1].failure, "shell");
+  assert.ok(!repo.checks[2]);
+});
+test("two reds, or three today, name the failing step once per cause until green", () => {
+  const history = [check(1, "home")],
+    told = {};
+  const look = () => steps.ciNotices(history, told, at(19, 12));
+  assert.deepEqual(look(), []);
+  history.push(check(2, "home"));
+  assert.match(look().join(), /empty room.*twice.*same step.*home/);
+  history.push(check(3, "home"));
+  assert.deepEqual(look(), []);
+  history.push(check(4, "docs"));
+  assert.match(look().join(), /different steps.*home.*docs/);
+  history.push(check(5, "home"));
+  assert.deepEqual(look(), []);
+  history.push(check(6, null), check(7, "home"));
+  assert.match(look().join(), /today.*home/);
+  assert.match(
+    steps
+      .ciNotices([check(1, "a"), check(2, null), check(3, "b"), check(4, null), check(5, "c")], {}, at(19, 12))
+      .join(),
+    /3 times today.*different steps/,
+  );
+});
+
+test("the wait for a runner comes from actual pickup, compared to this workflow's last week", () => {
+  const job = {
+    created_at: "2026-12-19T10:00:00Z",
+    started_at: "2026-12-19T10:02:00Z",
+    runner_name: "runner",
+    steps: [],
+  };
+  assert.equal(steps.jobFacts([job]).wait, 120);
+  const past = Array.from({ length: 6 }, (_, i) => check(i, null, 15)),
+    today = { ...check(7, null), wait: 180 };
+  assert.match(steps.ciNotices([...past, today], {}, at(19, 12)).join(), /empty room.*runner.*3 min.*10s/);
+  assert.deepEqual(steps.ciNotices([...past, { ...today, wait: 120 }], {}, at(19, 12)), []);
+  assert.deepEqual(steps.ciNotices([...past, check(1, null), check(2, null), today], {}, at(19, 12)), []);
+  assert.deepEqual(
+    steps.ciNotices([...past.map((r) => ({ ...r, wait: 100 })), { ...today, wait: 140 }], {}, at(19, 12)),
+    [],
+  );
+  assert.deepEqual(steps.ciNotices([...past, { ...today, workflow: "mac" }], {}, at(19, 12)), []);
+  assert.deepEqual(steps.ciNotices([...past, { ...today, wait: 12 }], {}, at(19, 12)), []);
+});
+
+test("only typed messages to HQ wait for its first visible text, even across reads", () => {
+  const state = {},
+    line = (seconds, type, more) => JSON.stringify({ timestamp: new Date(at(19, 8) + seconds * 1000), type, ...more });
+  const human = { origin: { kind: "human" }, message: { content: "hi" } },
+    reply = { message: { content: [{ type: "text", text: "ok" }] } };
+  assert.deepEqual(
+    steps.replies(
+      state,
+      [
+        line(0, "user", human),
+        line(2, "user", { ...human, isMeta: true }),
+        line(3, "assistant", { message: { content: [{ type: "tool_use" }] } }),
+        line(4, "user", { ...human, origin: { kind: "peer" } }),
+        line(5, "assistant", { ...reply, isSidechain: true }),
+      ],
+      at(19, 12),
+    ),
+    [],
+  );
+  assert.match(
+    steps.replies(state, [line(61, "assistant", reply), line(90, "assistant", reply)], at(19, 12)).join(),
+    /HQ.*1 message.*61s/,
+  );
+  assert.deepEqual(steps.replies(state, [], at(19, 12)), []);
+  assert.deepEqual(steps.replies({}, [line(0, "user", human), line(60, "assistant", reply)], at(19, 12)), []);
+  assert.deepEqual(
+    steps.replies(
+      {},
+      [line(0, "user", human), line(10, "assistant", reply), line(20, "user", human), line(120, "assistant", reply)],
+      at(19, 12),
+    ),
+    [],
+  );
+});
 
 test("a step is slow once it takes clearly longer than its best day and that costs enough", () => {
   const usual = runs("CI check on me/app", 18, 3);
