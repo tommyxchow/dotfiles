@@ -5,6 +5,7 @@ import { pullOf } from "../../../../herdr-app/shared/pull-address.js";
 
 const query = `query($owner:String!, $repo:String!, $number:Int!, $endCursor:String) {
   repository(owner:$owner,name:$repo) {
+    url
     pullRequest(number:$number) {
       state headRefOid isDraft mergeable mergeStateStatus reviewDecision body
       latestOpinionatedReviews(first:100) { totalCount nodes { state commit { oid } } }
@@ -72,11 +73,17 @@ export function checkPull(input, runGh = spawnSync) {
   const [owner, repo] = pull ? pull.repo.split("/") : ["{owner}", "{repo}"];
   const field = pull ? "-f" : "-F";
   const env = { ...process.env };
-  // gh would send the same enterprise token to any server named in a URL.
-  // Keep host-specific sign-ins, and use an environment token only for its host.
-  if (pull && pull.host !== env.GH_HOST?.toLowerCase()) {
-    delete env.GH_ENTERPRISE_TOKEN;
-    delete env.GITHUB_ENTERPRISE_TOKEN;
+  if (pull && pull.host !== "github.com") {
+    // A pasted host must have its own sign-in. gh also uses the public
+    // token on some Enterprise hosts, so scope both sets before checking.
+    if (pull.host !== env.GH_HOST?.toLowerCase()) {
+      delete env.GH_TOKEN;
+      delete env.GITHUB_TOKEN;
+      delete env.GH_ENTERPRISE_TOKEN;
+      delete env.GITHUB_ENTERPRISE_TOKEN;
+    }
+    const auth = runGh("gh", ["auth", "status", "--hostname", pull.host], { env, stdio: "ignore" });
+    if (auth.status !== 0) throw Error(`Check your GitHub sign-in for ${pull.host}.`);
   }
   const run = runGh(
     "gh",
@@ -100,7 +107,8 @@ export function checkPull(input, runGh = spawnSync) {
   if (run.status !== 0) throw Error("GitHub could not read the PR. Check the number, repository and sign-in.");
   const pages = JSON.parse(run.stdout);
   if (pages.some((p) => p.errors)) throw Error("GitHub returned an incomplete result. Check again.");
-  return report(pages.map((p) => p.data.repository.pullRequest));
+  const host = pull?.host ?? new URL(pages[0].data.repository.url).host;
+  return `Host: ${host}\n${report(pages.map((p) => p.data.repository.pullRequest))}`;
 }
 
 if (import.meta.main) {

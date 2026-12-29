@@ -17,24 +17,50 @@ const ready = {
   reviewDecision: "APPROVED",
   reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } },
 };
+test("a link to an unsigned-in host never gets a PR lookup", () => {
+  for (const status of [1, null]) {
+    const calls = [];
+    const lookup = () =>
+      checkPull("https://unknown.example/garden/menu/pull/17", (_program, args) => {
+        calls.push(args);
+        return { status, stderr: "FAKE-PRIVATE" };
+      });
+    assert.throws(lookup, /Check your GitHub sign-in for unknown\.example\./);
+    assert.deepEqual(calls, [["auth", "status", "--hostname", "unknown.example"]]);
+  }
+});
+
 test("a PR URL selects its own GitHub host, while a number keeps the current repo", () => {
   const read = (input) => {
     let call;
+    const auth = [];
     const result = checkPull(input, (program, args) => {
+      if (args[0] === "auth") {
+        auth.push(args);
+        return { status: 0 };
+      }
       call = { program, args };
-      return { status: 0, stdout: JSON.stringify([{ data: { repository: { pullRequest: ready } } }]) };
+      return {
+        status: 0,
+        stdout: JSON.stringify([
+          { data: { repository: { url: "https://current.example/garden/menu", pullRequest: ready } } },
+        ]),
+      };
     });
     assert.match(result, /can merge$/);
     assert.equal(call.program, "gh");
     assert.deepEqual(call.args.slice(0, 2), ["api", "graphql"]);
-    return call;
+    return { ...call, auth, result };
   };
   for (const host of ["git.example", "github.com"]) {
-    const { args } = read(`https://${host}/garden/menu/pull/17/`);
+    const { args, auth, result } = read(`https://${host}/garden/menu/pull/17/`);
+    assert.deepEqual(auth, host === "github.com" ? [] : [["auth", "status", "--hostname", host]]);
+    assert.equal(result.split("\n")[0], `Host: ${host}`);
     assert.equal(args[args.indexOf("--hostname") + 1], host);
     assert.deepEqual(args.slice(-6), ["-f", "owner=garden", "-f", "repo=menu", "-F", "number=17"]);
   }
-  const { args } = read("17");
+  const { args, result } = read("17");
+  assert.equal(result.split("\n")[0], "Host: current.example");
   assert.ok(!args.includes("--hostname"));
   assert.deepEqual(args.slice(-6), ["-F", "owner={owner}", "-F", "repo={repo}", "-F", "number=17"]);
   for (const bad of ["https://user@git.example/garden/menu/pull/17", "https://git.example/garden/menu/issues/17", "0"])
@@ -49,11 +75,17 @@ test("a pasted URL cannot redirect an Enterprise environment token", (t) => {
   process.env = {
     ...previous,
     GH_HOST: "git.example",
+    GH_TOKEN: "FAKE-GITHUB",
+    GITHUB_TOKEN: "FAKE-GITHUB-TWO",
     GH_ENTERPRISE_TOKEN: "FAKE-ONE",
     GITHUB_ENTERPRISE_TOKEN: "FAKE-TWO",
   };
   for (const host of ["git.example", "other.example"]) {
     checkPull(`https://${host}/garden/menu/pull/17`, (_cmd, _args, { env }) => {
+      if (host === "other.example") {
+        assert.equal(env.GH_TOKEN, undefined);
+        assert.equal(env.GITHUB_TOKEN, undefined);
+      }
       assert.equal(env.GH_ENTERPRISE_TOKEN, host === "git.example" ? "FAKE-ONE" : undefined);
       assert.equal(env.GITHUB_ENTERPRISE_TOKEN, host === "git.example" ? "FAKE-TWO" : undefined);
       return { status: 0, stdout: JSON.stringify([{ data: { repository: { pullRequest: ready } } }]) };
