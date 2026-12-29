@@ -10,8 +10,21 @@ const { dayIn, happens, isTree, saysOf, seasonOf } = await loadMod("tc-side/town
 const { lightAt, skyAt } = await import("../../shared/sky.js");
 const { SEA, fogAt, groundAt } = await loadMod("tc-side/town-bay.js"),
   { BRIDGE, MAST, TOWERS, cityTop, lightsOn } = await loadMod("tc-side/town-city.js");
-const { HIGH, carsAt, carsOut, fogTimes, mix, oaksFor, outline, scene, sceneOf, trafficAt, windowsAt } =
-  await loadMod("tc-side/town-scene.js");
+const {
+  HIGH,
+  carsAt,
+  carsOf,
+  carsOut,
+  fogTimes,
+  keptCars,
+  mix,
+  oaksFor,
+  outline,
+  scene,
+  sceneOf,
+  trafficAt,
+  windowsAt,
+} = await loadMod("tc-side/town-scene.js");
 const { livelierAt } = await loadMod("tc-side/town-alive.js");
 const { paceAt } = await loadMod("tc-side/town-moves.js");
 const { ROCKET, beatOf, drawnAs, figure, shapesOf } = await loadMod("tc-side/town-crew.js");
@@ -784,4 +797,19 @@ test("HQ looks where it's told to and now and then round at the others", () => {
   assert.equal(new Set(beats.map(({ as }) => as)).size, 8, "with a wave along its body all the while");
   assert.ok(seen.filter((as) => as === "up").length > seen.length / 2, "but mostly there");
   for (const { as } of beats) assert.ok(as in posesOf(HQ_WEARS, "near"), as);
+});
+
+// Tommy, 12/28: on a full computer the hills had Herdr's error in place of the cars, from a draw that was cut off while their paths were made.
+test("a draw of the cars that's late already gives what was last drawn, for the same hills alone", (t) => {
+  const its = sceneOf({ wide: 240, now: at(11, 22), dark: true }),
+    kept = keptCars(),
+    first = carsOf(its, 0, { kept });
+  assert.ok(first.length > 1);
+  assert.notEqual(carsOf(its, 5000, { kept }), first, "in time they go on");
+  const last = kept.drawn;
+  let now = Date.now();
+  t.mock.method(Date, "now", () => (now += 9));
+  assert.equal(carsOf(its, 9000, { kept }), last);
+  const others = { ...its };
+  assert.notEqual(carsOf(others, 9000, { kept }), last, "other hills are drawn whole");
 });

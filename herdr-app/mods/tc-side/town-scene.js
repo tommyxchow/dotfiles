@@ -890,12 +890,29 @@ export function windowsAt({ windows, own }, lived) {
     if (chance(seed, 17 + Math.floor(lived / TURNS_MS + chance(seed, 18))) > 0.58) its.put(x, y);
   return its.runs.length ? [{ fill: clear(CITY_LIGHTS.warm, 0.9 * own), runs: its.runs }] : [];
 }
-// All that also moves with nobody pointing at it, and with `pace` of what the pointer adds.
-export const carsOf = (its, at, { out = null, lived = 0, pace = 0 } = {}) =>
-  pathsOf(
-    [...windowsAt(its, lived), ...livelierAt(its, lived, pace), ...boatsAt(its, at), ...carsAt(its, at, out)],
-    its,
-  );
+// All that also moves with nobody pointing at it, and with `pace` of what the pointer adds. `kept` is one `keptCars` for each place that shows it, which
+// has the lit windows for a few seconds and what was last drawn. A draw that's late already gives that again: on a full computer Herdr cut
+// one off in here, and the hills had its error in place of the cars (12/28).
+const LIT_MS = 5000,
+  LATE_MS = 15; // Of the 50 ms, since the next piece can be slow too.
+/** @returns {{ its: object | null, lit: { nth: number, paths: any[] } | null, drawn: any[] | null }} */
+export const keptCars = () => ({ its: null, lit: null, drawn: null });
+export function carsOf(its, at, { out = null, lived = 0, pace = 0, kept = keptCars() } = {}) {
+  if (kept.its !== its) Object.assign(kept, { its, lit: null, drawn: null });
+  const began = Date.now(),
+    isLate = () => kept.drawn && Date.now() - began > LATE_MS,
+    nth = Math.floor(lived / LIT_MS);
+  if (kept.lit?.nth !== nth) kept.lit = { nth, paths: pathsOf(windowsAt(its, lived), its) };
+  const all = [...kept.lit.paths];
+  for (const shapes of [() => livelierAt(its, lived, pace), () => boatsAt(its, at), () => carsAt(its, at, out)]) {
+    if (isLate()) return kept.drawn;
+    for (const shape of shapes()) {
+      if (isLate()) return kept.drawn;
+      all.push(...pathsOf([shape], its));
+    }
+  }
+  return (kept.drawn = all);
+}
 
 // A panel has 50 ms to draw itself, and all of this takes longer in Herdr's engine. So it's made ahead, a slice of a few ms at a time, once for an
 // hour's light, a season, a width and a count, and until then a place shows the one it had.

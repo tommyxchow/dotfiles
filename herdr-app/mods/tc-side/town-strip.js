@@ -38,7 +38,20 @@ import { clearOf, placed, slot, starSlots } from "./town-alive.js";
 import { waterOf } from "./shared/animals.js";
 import { sizeAt } from "./shared/town-pets.js";
 import { AT_SEA, Roam, asks, beatIn, landIn, spotsIn } from "./town-roam.js";
-import { CELL, HIGH, asideIn, carsOf, carsOut, cellsIn, fogOf, homeIn, layer, mix, scene } from "./town-scene.js";
+import {
+  CELL,
+  HIGH,
+  asideIn,
+  carsOf,
+  carsOut,
+  cellsIn,
+  fogOf,
+  homeIn,
+  keptCars,
+  layer,
+  mix,
+  scene,
+} from "./town-scene.js";
 import { PONDS, landsOf, skiesOf } from "./shared/sky.js";
 import { STAR } from "./town-sky.js";
 import { chance, isNear } from "./town.js";
@@ -310,6 +323,7 @@ const STANDS_FOR = 10_000, // How long after they're first there one that comes 
 const SAID = "town.said";
 export class TownStrip {
   constructor() {
+    this.carsKept = keptCars();
     this.moves = new TownMoves();
     this.roam = new Roam();
     this.strides = 0; // Which timer is theirs, when they last had a step, and since when they're there.
@@ -922,7 +936,8 @@ export class TownStrip {
   traffic(t, its, wide) {
     const at = this.moves.seenBy("cars", t, STEP, { by: "road", eases: true });
     this.out = carsOut(its, at, this.out, Date.now());
-    return layer(its, carsOf(its, at, { out: this.out, lived: this.moves.lived, pace: paceAt(this.moves.glow) }), wide);
+    const how = { out: this.out, lived: this.moves.lived, pace: paceAt(this.moves.glow), kept: this.carsKept };
+    return layer(its, carsOf(its, at, how), wide);
   }
   // Whoever stands there, as a picture alone, and on the ground the shadow of whoever flies over it.
   crew(t, wide) {
