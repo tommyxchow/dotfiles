@@ -7,3 +7,5 @@ skills:
   - review
 disallowedTools: Edit, Write, NotebookEdit
 ---
+
+Redirect long output to a file in your own scratchpad and read it there. Opening the harness's saved output with Bash stops at a permission prompt.
