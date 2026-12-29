@@ -411,13 +411,64 @@ out=$(bash "$hq/hq-wait.sh"); code=$?
 check "and one that ended right after it at the next run" 0 "^t7g stuck-watch: turn 2 to 3, done$" "$code" "$out"
 
 reset
-children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
+children t7g stuck-watch 1 working t7n dotfiles-edits 1 done t7b prompt 1 working t7e build 1 working \
+  t7c crash 1 working t7x gone 1 working t7d late 1 working >"$stub/ls"
 HQ_WAIT_INNER=1 HQ_WAIT_TOTAL=1 bash "$hq/hq-wait.sh" >/dev/null
-children t7g stuck-watch 2 done t7n dotfiles-edits 1 done >"$stub/ls"
-echo '{"children":[{"ended":true,"status":"done","terminal":"t7g","turn":2}],"ended":true,"reason":"children"}' >"$stub/news"
+children t7g stuck-watch 2 done t7n dotfiles-edits 2 done t7b prompt 2 done t7e build 2 done \
+  t7c crash 2 done t7d late 2 done >"$stub/ls"
+echo '{"children":[{"ended":true,"status":"done","terminal":"t7g","turn":2},
+  {"ended":true,"status":"done","terminal":"t7b","turn":2},
+  {"ended":true,"status":"done","terminal":"t7e","turn":2},
+  {"ended":true,"status":"done","terminal":"t7c","turn":2},
+  {"ended":true,"status":"done","terminal":"t7d","turn":2},
+  {"ended":true,"reason":"exit","terminal":"t7x","turn":1}],"ended":true,"reason":"children"}' >"$stub/news"
+# Three changes reach the checker. Another block and two crashes happen
+# after its comparison, just as the script lists the children for handoff.
+children t7g stuck-watch 2 done t7n dotfiles-edits 2 done t7b prompt 2 blocked t7e build 2 error t7d late 2 done >"$stub/next"
+children t7g stuck-watch 2 blocked t7b prompt 2 blocked t7e build 2 error >"$stub/after"
+cat >"$stub/on-ls" <<'EOF'
+if { read -r first && read -r second; } <"$STUB/checks"; then
+  if [ -f "$STUB/next" ]; then mv "$STUB/next" "$STUB/ls"
+  elif [ -f "$STUB/after" ]; then mv "$STUB/after" "$STUB/ls"; fi
+fi
+EOF
+# Let the checker get past its stop check before the loop finishes, as on a busy Mac.
+# The first hc get starts the script. The second starts the checker's comparison.
+: >"$stub/checks"
+export REAL_RM=$(command -v rm)
+cat >"$stub/bin/rm" <<'EOF'
+#!/bin/bash
+case "$3" in
+  *.main.diff)
+    while [ "$SECONDS" -lt 30 ]; do
+      { read -r first && read -r second; } <"$STUB/checks" && break
+      "$REAL_SLEEP" 0.1
+    done ;;
+esac
+exec "$REAL_RM" "$@"
+EOF
+chmod +x "$stub/bin/rm"
 out=$(bash "$hq/hq-wait.sh"); code=$?
+"$REAL_RM" "$stub/bin/rm"
+{ read -r first && read -r second; } <"$stub/checks" || { echo "FAIL  the checker never compared the turns"; failed=1; }
 check "news hc still holds for a move between runs comes back as the news" 0 '"terminal":"t7g"' "$code" "$out"
+check "a second move without news is still reported" 0 "^t7n dotfiles-edits: turn 1 to 2, done$" "$code" "$out"
 printf '%s\n' "$out" | grep -q "stuck-watch: turn" && { echo "FAIL  a move between runs with its news still held was also listed as moved: $out"; failed=1; }
+check "a block after the news reaches HQ" 0 "^t7b prompt: turn 1 to 2, blocked$" "$code" "$out"
+check "an error after the news reaches HQ" 0 "^t7e build: turn 1 to 2, error$" "$code" "$out"
+check "a crash after the news reaches HQ" 0 "^t7c crash: exited$" "$code" "$out"
+printf '%s\n' "$out" | grep -q "^t7x gone:" && { echo "FAIL  hc's own exit news was also listed as moved: $out"; failed=1; }
+rm -f "$stub/on-ls"
+# Unrelated news ends the wait even if it lost all three changes.
+touch "$stub/news-once"
+echo '{"children":[{"ended":true,"status":"done","terminal":"t7w","turn":1}],"ended":true,"reason":"children"}' >"$stub/news"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a block at handoff is told next time" 0 "^t7g stuck-watch: blocked$" "$code" "$out"
+check "a crash at handoff after news is told next time" 0 "^t7d late: exited$" "$code" "$out"
+check "a crash at handoff after a moved line is told next time" 0 "^t7n dotfiles-edits: exited$" "$code" "$out"
+printf '%s\n' "$out" | grep -Eq '^t7[becx] ' && { echo "FAIL  an outcome already reported came back: $out"; failed=1; }
+children t7g stuck-watch 2 working t7b prompt 2 working t7e build 2 working >"$stub/ls"
+quiet_for "a crash at handoff was told twice"
 
 reset
 children t7g stuck-watch 1 working >"$stub/ls"

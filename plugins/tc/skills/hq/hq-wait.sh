@@ -506,18 +506,11 @@ if children >"$moved.now"; then
       END { for (a in last) if (!(a in gone) && last[a] !~ / (-|ended)$/) print last[a] }' "$handoff" "$moved.now" >"$before"
     changed "$before" "$moved.now" >"$moved"
     # News hc still holds for a child that moved comes back from a short
-    # wait, which ends on its own and so leaves no ghost, and that child
-    # leaves the moved list, or HQ would wake for it twice. A ghost took the
-    # news of each child left on it.
+    # wait, which ends on its own and so leaves no ghost.
     if [ -s "$moved" ]; then
       hc wait --children any --timeout 2 >"$out" 2>&1
       code=$?
-      if [ "$(kind)" = news ]; then
-        news=1
-        tr -d '\r' <"$out" | jq -r '.children[]? | select(.ended != false) | .terminal' 2>/dev/null | tr -d '\r' >"$moved.told"
-        awk 'FILENAME == ARGV[1] { named[$1] = 1; next } !($1 in named)' "$moved.told" "$moved" >"$moved.now"
-        mv "$moved.now" "$moved"
-      fi
+      [ "$(kind)" != news ] || news=1
       touch "$halt"
     fi
   else
@@ -527,8 +520,8 @@ if children >"$moved.now"; then
 fi
 # hand_off [<what hc's news named, as "<address> <turn> <status>"> <what this run reported moved>]:
 # leaves the next run this run's first list, with each child it reported moved on.
-# Each goes to the turn that was told, not to where it is by now, since a turn
-# that ended in between is still news.
+# Keep the last turn and status actually reported, even if the child has
+# since disappeared. The next wait still needs to report that exit.
 hand_off() {
   [ -d "${handoff%/*}" ] && [ -e "$before.ok" ] || return 0
   children >"$moved.now" || : >"$moved.now"
@@ -537,11 +530,15 @@ hand_off() {
     awk 'FILENAME == ARGV[1] { told[$1] = $2; as[$1] = $3; next }
       FILENAME == ARGV[2] { turn[$1] = ($3 == "turn") ? $6 + 0 : ""; status[$1] = ($3 == "turn") ? $7 : $3; next }
       FILENAME == ARGV[3] { now[$1] = $0; next }
-      ($1 in told) {
-        if ($1 in now) { split(now[$1], at, " "); print (told[$1] == "-" || told[$1] == at[3] ? now[$1] : $1 " " $2 " " told[$1] " " as[$1]) }
+      ($1 in status) {
+        if (status[$1] != "exited") print $1, $2, (turn[$1] == "" ? $3 : turn[$1]), status[$1]
         next
       }
-      ($1 in status) { if ($1 in now) print $1, $2, (turn[$1] == "" ? $3 : turn[$1]), status[$1]; next }
+      ($1 in told) {
+        if (told[$1] != "-" && as[$1] != "-") print $1, $2, told[$1], as[$1]
+        else if ($1 in now) print now[$1]
+        next
+      }
       { print }' "${1:-/dev/null}" "${2:-/dev/null}" "$moved.now" "$before"
   } >"$handoff.$$" && mv "$handoff.$$" "$handoff"
 }
@@ -775,6 +772,15 @@ wait "$watch_pid"
 # nothing of its worker's turn, and has its own time in keep_since.
 : >"$moved.told"
 [ -n "$news" ] && tr -d '\r' <"$out" | jq -r 'select(.reason != "timeout") | .children[]? | select(.ended != false) | "\(.terminal) \(.turn // "-") \(.status // "-")"' 2>/dev/null | tr -d '\r' >"$moved.told"
+# Only now has the checker finished writing moves. It can see the same turn
+# as either wait, even when the short wait already had the news at startup.
+# A child can still block, fail or exit after that news. An exit hc already
+# reported has no status ("-").
+if [ -s "$moved.told" ] && [ -s "$moved" ]; then
+  awk 'FILENAME == ARGV[1] { told[$1] = $3; next }
+    !($1 in told) || ($NF ~ /^(blocked|error|ended|exited)$/ && told[$1] != "-" && told[$1] != $NF)' "$moved.told" "$moved" >"$moved.main" &&
+    mv "$moved.main" "$moved"
+fi
 hand_off "$moved.told" "$moved"
 shown=$(show_side "$moved.now" last 2>&1)
 say_can_go ended
