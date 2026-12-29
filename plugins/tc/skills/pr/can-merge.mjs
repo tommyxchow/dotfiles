@@ -1,13 +1,14 @@
-// node can-merge.mjs <PR number or github.com pull request URL>. Reads only.
+// node can-merge.mjs <PR number or GitHub pull request URL>. Reads only.
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
+import { pullOf } from "../../../../herdr-app/shared/pull-address.js";
 
 const query = `query($owner:String!, $repo:String!, $number:Int!, $endCursor:String) {
   repository(owner:$owner,name:$repo) {
     pullRequest(number:$number) {
       state headRefOid isDraft mergeable mergeStateStatus reviewDecision body
       latestOpinionatedReviews(first:100) { totalCount nodes { state commit { oid } } }
-      commits(last:1) { nodes { commit { oid statusCheckRollup { state } } } }
+      commits(last:1) { nodes { commit { oid statusCheckRollup { state contexts(first:1) { totalCount } } } } }
       reviewThreads(first:100,after:$endCursor) {
         nodes { isResolved }
         pageInfo { hasNextPage endCursor }
@@ -37,7 +38,8 @@ export function report(pages) {
   const optional = !pr.reviewDecision && reviews.nodes.length === 0 && reviews.totalCount === 0;
   const approved = reviews.nodes.some((r) => r.state === "APPROVED" && r.commit?.oid === pr.headRefOid);
   const commit = pr.commits.nodes[0]?.commit;
-  const ci = commit?.oid === pr.headRefOid ? commit.statusCheckRollup?.state : null;
+  const checks = commit?.oid === pr.headRefOid ? commit.statusCheckRollup : undefined;
+  const noChecks = checks === null || checks?.contexts?.totalCount === 0;
   const open = pages.flatMap((p) => p.reviewThreads.nodes).filter((thread) => !thread.isResolved).length;
   const release = releaseSteps(pr.body);
   const missing = [];
@@ -45,7 +47,8 @@ export function report(pages) {
   if (!optional && !approved) missing.push("approval on the newest commit");
   if (reviews.totalCount > reviews.nodes.length) missing.push("incomplete review list");
   if (pr.reviewDecision && pr.reviewDecision !== "APPROVED") missing.push(pr.reviewDecision);
-  if (ci !== "SUCCESS") missing.push("green CI");
+  if (noChecks) missing.push("decide whether to merge without CI");
+  else if (checks?.state !== "SUCCESS") missing.push("green CI");
   if (open) missing.push("resolve open threads");
   if (pr.mergeable !== "MERGEABLE") missing.push("clear conflicts or recheck");
   if (pr.isDraft !== false) missing.push("leave draft");
@@ -53,7 +56,7 @@ export function report(pages) {
   if (release.length) missing.push("confirm release steps");
   return [
     optional ? "Approval: none required" : `Approval: ${approved ? "yes" : "no"} on ${pr.headRefOid.slice(0, 10)}`,
-    `CI: ${ci ?? "no result"}`,
+    `CI: ${noChecks ? "this repo reports no checks for this commit" : (checks?.state ?? "no result")}`,
     `Open threads: ${open}`,
     `Conflicts: ${pr.mergeable === "MERGEABLE" ? "none" : pr.mergeable}`,
     `Draft: ${pr.isDraft ? "yes" : "no"}`,
@@ -62,34 +65,47 @@ export function report(pages) {
   ].join("\n");
 }
 
+export function checkPull(input, runGh = spawnSync) {
+  const pull = pullOf(input);
+  const number = pull?.number ?? /^([1-9]\d*)\/?$/.exec(input)?.[1];
+  if (!number) throw Error("Give a PR number or a GitHub pull request URL.");
+  const [owner, repo] = pull ? pull.repo.split("/") : ["{owner}", "{repo}"];
+  const field = pull ? "-f" : "-F";
+  const env = { ...process.env };
+  // gh would send the same enterprise token to any server named in a URL.
+  // Keep host-specific sign-ins, and use an environment token only for its host.
+  if (pull && pull.host !== env.GH_HOST?.toLowerCase()) {
+    delete env.GH_ENTERPRISE_TOKEN;
+    delete env.GITHUB_ENTERPRISE_TOKEN;
+  }
+  const run = runGh(
+    "gh",
+    [
+      "api",
+      "graphql",
+      ...(pull ? ["--hostname", pull.host] : []),
+      "--paginate",
+      "--slurp",
+      "-f",
+      `query=${query}`,
+      field,
+      `owner=${owner}`,
+      field,
+      `repo=${repo}`,
+      "-F",
+      `number=${number}`,
+    ],
+    { encoding: "utf8", env },
+  );
+  if (run.status !== 0) throw Error("GitHub could not read the PR. Check the number, repository and sign-in.");
+  const pages = JSON.parse(run.stdout);
+  if (pages.some((p) => p.errors)) throw Error("GitHub returned an incomplete result. Check again.");
+  return report(pages.map((p) => p.data.repository.pullRequest));
+}
+
 if (import.meta.main) {
   try {
-    const match = /^(?:https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/)?([1-9]\d*)\/?$/.exec(process.argv[2]);
-    if (!match) throw Error("Give a PR number or a GitHub pull request URL.");
-    const [, owner = "{owner}", repo = "{repo}", number] = match;
-    const field = match[1] ? "-f" : "-F";
-    const run = spawnSync(
-      "gh",
-      [
-        "api",
-        "graphql",
-        "--paginate",
-        "--slurp",
-        "-f",
-        `query=${query}`,
-        field,
-        `owner=${owner}`,
-        field,
-        `repo=${repo}`,
-        "-F",
-        `number=${number}`,
-      ],
-      { encoding: "utf8" },
-    );
-    if (run.status !== 0) throw Error("GitHub could not read the PR. Check the number, repository and sign-in.");
-    const pages = JSON.parse(run.stdout);
-    if (pages.some((p) => p.errors)) throw Error("GitHub returned an incomplete result. Check again.");
-    console.log(report(pages.map((p) => p.data.repository.pullRequest)));
+    console.log(checkPull(process.argv[2]));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
