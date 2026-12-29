@@ -282,7 +282,7 @@ The Herdr desktop app runs terminals in herdr-core (`hc`) and sets
 tells the agent to read `.claude/references/herdr.md` on its first turn. That
 file has the agents start dev servers in a tab behind mine with the
 port in the command, and make worktrees under `~/.herdr/worktrees/<repo>/`
-themselves, copying the gitignored env files over by hand. Dependencies get
+themselves, copying over by hand the env files the app needs for local dev. Dependencies get
 installed on first need.
 
 The status line publishes model, effort, and context as terminal labels, and for
