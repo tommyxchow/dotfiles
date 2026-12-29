@@ -385,8 +385,9 @@ test("Claude's ring opens only the plan's limits, and the computer's rings only 
     plan = text(await card("limit"));
   assert.match(
     plan,
-    /^Claude limits.*5 hours41%used, resets in 2h.*of the 5 hours gone.*7 days62%used, resets in 3d.*of the week gone, on pace to run out [^C-L]*$/,
+    /^Claude limits.*5 hours41%used, resets in 2h.*of the 5 hours gone.*7 days62%used, resets in 3d.*of the week gone, on pace to run out (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2}:\d{2}[ap]m$/,
   );
+  assert.doesNotMatch(plan, /This computer|CPU|RAM|Swap/);
   assert.deepEqual(looks, [], "and nothing is read for it");
   const it = await card();
   assert.match(text(it), /^This computer.*CPU.*23%.*RAM71%.*Swap2\.9 of 22 GB/);
