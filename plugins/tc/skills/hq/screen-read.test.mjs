@@ -6,6 +6,36 @@ import { tmpdir } from "node:os";
 import { needsRead } from "./screen-read.mjs";
 import { spawnSync } from "node:child_process";
 
+test("the Herdr guide covers only Herdr, and either account's UI guide covers all screens", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "guide-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const transcript_path = join(dir, "turn.jsonl");
+  const needs = (file_path) => needsRead({ transcript_path, tool_input: { file_path } });
+  const read = (name, input, is_error = false) =>
+    writeFileSync(
+      transcript_path,
+      [
+        { message: { content: "Start" } },
+        { message: { content: [{ type: "tool_use", id: "guide", name, input }] } },
+        { message: { content: [{ type: "tool_result", tool_use_id: "guide", is_error }] } },
+      ]
+        .map((row) => JSON.stringify(row))
+        .join("\n"),
+    );
+  read("Read", { file_path: "docs/herdr-ui.md" });
+  assert.equal(needs("herdr-app/mods/menu/view.js"), false);
+  assert.equal(needs("src/menu.tsx"), true);
+  assert.equal(needs("other-herdr-app/menu.tsx"), true);
+  read("PowerShell", { command: String.raw`Get-Content .\docs\herdr-ui.md` });
+  assert.equal(needs(String.raw`C:\example\herdr-app\shared\page.js`), false);
+  read("Bash", { command: "cat docs/herdr-ui.md" }, true);
+  assert.equal(needs("herdr-app/menu.css"), true);
+  read("Read", { file_path: "~/.claude2/references/ui.md" });
+  assert.equal(needs("src/menu.tsx"), false);
+  read("Bash", { command: "cat ~/.claude2/references/ui-done.md" });
+  assert.equal(needs("src/menu.tsx"), false);
+});
+
 test("each editor needs its own successful read, with either guide enough", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "guide-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

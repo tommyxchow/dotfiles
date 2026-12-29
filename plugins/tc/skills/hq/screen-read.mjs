@@ -12,20 +12,31 @@ export const screen = ({ file_path: file = "", new_string, content } = {}) =>
           new_string ?? content,
         ))));
 
-export function readGuide(block, pending) {
-  if (block.type === "tool_use") {
-    const file = block.input?.file_path ?? "";
-    const command = block.input?.command ?? "";
-    const guide = /(?:^|[/\\])\.claude[/\\]references[/\\]ui(?:-done)?\.md(?:$|["'\s;|])/i;
-    if (
-      (block.name === "Read" && guide.test(file)) ||
-      (/^(?:Bash|PowerShell)$/.test(block.name) &&
-        /(?:^|[;&|]\s*)\s*(cat|head|sed|Get-Content)\s/i.test(command) &&
-        guide.test(command))
-    )
-      pending.add(block.id);
+export function guideReads() {
+  const pending = new Map();
+  let general = false,
+    herdr = false;
+  function see(block) {
+    if (block.type === "tool_result") {
+      const guide = pending.get(block.tool_use_id);
+      pending.delete(block.tool_use_id);
+      if (block.is_error) return;
+      if (guide === "general") general = true;
+      if (guide === "herdr") herdr = true;
+      return;
+    }
+    if (block.type !== "tool_use" || !block.id || general) return;
+    let text = block.input?.file_path;
+    if (block.name !== "Read") {
+      if (block.name !== "Bash" && block.name !== "PowerShell") return;
+      text = block.input?.command;
+      if (!/(?:^|[;&|]\s*)\s*(cat|head|sed|Get-Content)\s/i.test(text)) return;
+    }
+    if (/(?:^|[/\\])\.claude2?[/\\]references[/\\]ui(?:-done)?\.md(?:$|["'\s;|])/i.test(text))
+      pending.set(block.id, "general");
+    else if (/(?:^|[/\\"'\s])docs[/\\]herdr-ui\.md(?:$|["'\s;|])/i.test(text)) pending.set(block.id, "herdr");
   }
-  return block.type === "tool_result" && pending.delete(block.tool_use_id) && !block.is_error;
+  return { see, pending, covers: (file) => general || (herdr && /(?:^|[/\\])herdr-app[/\\]/.test(file)) };
 }
 
 export function needsRead(event) {
@@ -35,16 +46,17 @@ export function needsRead(event) {
   const file = id
     ? join(event.transcript_path.replace(/\.jsonl$/, ""), "subagents", `agent-${id}.jsonl`)
     : event.transcript_path;
-  const pending = new Set();
+  const guides = guideReads();
   let present = false;
   try {
     for (const line of fileLines(file)) {
       if (!line.trim()) continue;
-      if (!present || line.includes("ui.md") || line.includes("ui-done.md") || pending.size) {
+      if (!present || /ui(?:-done)?\.md/i.test(line) || guides.pending.size) {
         const row = JSON.parse(line);
         present = true;
         const blocks = row.message?.content;
-        if (Array.isArray(blocks) && blocks.some((block) => readGuide(block, pending))) return false;
+        if (Array.isArray(blocks)) blocks.forEach(guides.see);
+        if (guides.covers(event.tool_input.file_path)) return false;
       }
     }
     return present;

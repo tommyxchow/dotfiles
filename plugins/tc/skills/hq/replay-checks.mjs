@@ -6,7 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileLines, listTranscripts } from "./watch.mjs";
 import { questions, questionHash, claims, brokenLinks, turnOf } from "./turn-check.mjs";
-import { screen, readGuide } from "./screen-read.mjs";
+import { screen, guideReads } from "./screen-read.mjs";
 
 const home = os.homedir(),
   since = Date.now() - 7 * 86400000;
@@ -111,12 +111,11 @@ function report(rows, file, line, hq) {
 function replay({ file, main }) {
   counts.files++;
   let hq = false,
-    read = false,
     edited = false,
     n = 0,
     rows = [],
     start = 0;
-  const pending = new Set();
+  const guides = guideReads();
   for (const line of fileLines(file)) {
     n++;
     if (line.startsWith('{"type":"agent-name"') || line.startsWith('{"type":"custom-title"')) {
@@ -132,7 +131,7 @@ function replay({ file, main }) {
     )
       continue;
     const files = line.includes("changedFiles");
-    if (!hq && !files && line.includes('"type":"tool_result"') && !pending.size) continue;
+    if (!hq && !files && line.includes('"type":"tool_result"') && !guides.pending.size) continue;
     const row = JSON.parse(line);
     const recent = Date.parse(row.timestamp) >= since;
     if (row.subtype === "turn_duration") {
@@ -146,13 +145,13 @@ function replay({ file, main }) {
     }
     if (!Array.isArray(row.message?.content)) continue;
     for (const b of row.message.content) {
-      if (!read && readGuide(b, pending)) read = true;
+      guides.see(b);
       if (b.type !== "tool_use") continue;
       if (!edited && /^(Edit|Write)$/.test(b.name) && screen(b.input)) {
         edited = true;
         if (recent) {
           counts.screens++;
-          if (!read) hit(415, file, n);
+          if (!guides.covers(b.input.file_path)) hit(415, file, n);
         }
       }
       if (!recent || !/^(Bash|PowerShell)$/.test(b.name)) continue;
