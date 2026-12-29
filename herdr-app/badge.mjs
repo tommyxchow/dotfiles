@@ -60,16 +60,28 @@ function prState(pr) {
 // GitHub goes on saying changes are requested until that reviewer looks again, so what tells is whether each one who
 // wants changes has been asked to. A comment since doesn't take their review back, so only the ones that decide count.
 const DECIDES = new Set(["CHANGES_REQUESTED", "APPROVED", "DISMISSED"]);
-function askedAgain({ reviews = [], reviewRequests = [] }) {
+function askedAgain({ reviews = [], reviewRequests = [], commits = [], headRefOid, statusCheckRollup = [] }) {
   const last = new Map(
     reviews
       .filter((one) => DECIDES.has(one.state))
       .sort((a, b) => Date.parse(a.submittedAt) - Date.parse(b.submittedAt))
-      .map((one) => [one.author?.login, one.state]),
+      .map((one) => [one.author?.login, one]),
   );
-  const want = [...last].filter(([, state]) => state === "CHANGES_REQUESTED").map(([login]) => login),
+  const want = [...last].filter(([, review]) => review.state === "CHANGES_REQUESTED"),
     asked = new Set(reviewRequests.map((one) => one.login));
-  return want.length > 0 && want.every((login) => login && asked.has(login));
+  if (!want.length) return false;
+  if (want.every(([login]) => login && asked.has(login))) return true;
+  // A comment can move updatedAt. Only the actual head, committed after every outstanding
+  // review, proves the push was later. gh can stop at 100 commits, before the head.
+  const head = commits.at(-1);
+  return Boolean(
+    headRefOid &&
+    head?.oid === headRefOid &&
+    want.every(
+      ([, one]) => one.commit?.oid !== headRefOid && Date.parse(head.committedDate) > Date.parse(one.submittedAt),
+    ) &&
+    !["failed", "stopped"].includes(checksState(standingChecks(statusCheckRollup))),
+  );
 }
 
 // The worst state across a set of checks: ✗ when any failed, ◌ while any is
@@ -167,7 +179,7 @@ async function prBadge({ checkout, branch, sha }) {
   if (!branch || !sha) return null; // A detached HEAD, or no commits yet.
   if (branch === "main" || branch === "master" || branch === defaultBranch(checkout))
     return defaultBranchBadge(checkout, sha);
-  const fields = "number,state,isDraft,reviewDecision,reviews,reviewRequests,statusCheckRollup,url";
+  const fields = "number,state,isDraft,reviewDecision,reviews,reviewRequests,statusCheckRollup,url,headRefOid,commits";
   // gh reads the repository from its working directory, so run it in the checkout.
   const found = await ask(
     ["pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json", fields],
@@ -667,6 +679,7 @@ export function pushesFrom(runs) {
         // A push can still be running after the workflow that failed last time has passed.
         workflows: checks.map((check) => ({
           name: check.workflowName,
+          at: Date.parse(check.updatedAt),
           state: checksState([check]),
           url: check.url,
           ...(check.where?.length && { where: check.where }),
@@ -682,9 +695,39 @@ export function pushesFrom(runs) {
     .sort((a, b) => b.pushed - a.pushed);
 }
 
+// gh's commits field asks for 100 authors on each of 100 commits per PR. Only a
+// request for changes needs a date, and those heads fit in one small query.
+async function readHeads(checkout, prs) {
+  const need = prs.filter((pr) => prState(pr) === "changes" && pr.headRefOid && pr.url);
+  if (!need.length) return;
+  const vars = need.map((_, i) => `$u${i}: URI!`).join(", "),
+    heads = need.map(
+      (_, i) =>
+        `p${i}: resource(url: $u${i}) { ... on PullRequest { commits(last: 1) { nodes { commit { oid committedDate } } } } }`,
+    );
+  const { data } = JSON.parse(
+    await ask(
+      [
+        "api",
+        "graphql",
+        "--hostname",
+        placeOf(need[0].url).split("/")[0],
+        "-f",
+        `query=query(${vars}) { ${heads.join(" ")} }`,
+        ...need.flatMap((pr, i) => ["-f", `u${i}=${pr.url}`]),
+      ],
+      checkout,
+    ),
+  );
+  for (const [i, pr] of need.entries()) {
+    const head = data[`p${i}`]?.commits?.nodes?.[0]?.commit;
+    if (head) pr.commits = [head];
+  }
+}
+
 async function openPrs(checkout) {
   const fields =
-    "number,title,state,isDraft,reviewDecision,reviews,reviewRequests,statusCheckRollup,headRefName,headRefOid,url,updatedAt";
+    "number,title,state,isDraft,reviewDecision,reviews,reviewRequests,statusCheckRollup,headRefName,headRefOid,url,updatedAt,createdAt";
   const found = await lostChecks(
     checkout,
     JSON.parse(
@@ -694,6 +737,7 @@ async function openPrs(checkout) {
       ),
     ),
   );
+  await readHeads(checkout, found);
   return found.map((pr) => {
     const checks = standingChecks(pr.statusCheckRollup ?? []),
       ci = checksState(checks),
@@ -710,6 +754,7 @@ async function openPrs(checkout) {
       ...(where.length && { where }),
       ...failedRun(checks, ci),
       url: pr.url,
+      ...(pr.createdAt && { opened: Date.parse(pr.createdAt) }),
       at: Date.parse(pr.updatedAt),
     };
   });
@@ -723,7 +768,11 @@ function failedRun(checks, ci) {
     ),
     pages = bad.map((check) => check.detailsUrl ?? check.targetUrl).filter(Boolean),
     run = pages.find((page) => /\/actions\/runs\/\d+/.test(page)) ?? pages[0];
-  return run ? { run: run.replace(/(\/actions\/runs\/\d+).*/, "$1") } : {};
+  const check = bad.find((one) => (one.detailsUrl ?? one.targetUrl) === run);
+  return {
+    ...(run && { run: run.replace(/(\/actions\/runs\/\d+).*/, "$1") }),
+    ...(check?.completedAt && { failedAt: Date.parse(check.completedAt) }),
+  };
 }
 
 // The branches that have a folder here, a worktree each. One without was only pushed to, as for trying something in CI, or its

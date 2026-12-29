@@ -1670,7 +1670,10 @@ test("a push that failed says who has it, and Fix it gives it to HQ from here", 
   const [send] = sent.filter(([what]) => what === "send");
   assert.equal(send[1], "h1");
   assert.match(send[2], /^CI failed for a push to main in app\. Please fix it\./);
-  assert.equal(text(page.at("loose-push-1")).replace("\u200b", ""), "Drop the navHQ is on it · CI failed on main");
+  assert.equal(
+    text(page.at("loose-push-1")).replace("\u200b", ""),
+    "Drop the navGiven to\u00a0HQ, still failing · CI failed on main",
+  );
 });
 test("one the log has too is said once, and one you dismissed not at all", async () => {
   const run = "https://github.com/me/app/actions/runs/1",
@@ -1692,6 +1695,12 @@ test("one the log has too is said once, and one you dismissed not at all", async
   assert.equal(await rows([{ ...FAILED, failure: { ...FAILED.failure, runs: [run] } }]), false);
   const off = { "tc.failures": { [run]: { at: Date.now(), dismissed: true } } };
   assert.equal(await rows([], off), false);
+  const given = { "tc.failures": { [run]: { at: Date.now(), state: "gone", to: { name: "HQ", address: "closed" } } } };
+  const page = await mod({ entries: [entry], ...shared(CLEAR, work([], []), given) });
+  const handed = page.at("wrong-failed-main");
+  assert.equal(style(findAll(handed, (node) => node.kind === "svg")[0], "text_color"), theme().muted);
+  assert.match(text(page.at("section-wrong")), /Given to HQ, which has closed/);
+  assert.doesNotMatch(text(page.at("section-wrong")), /Fix it/);
   entry.newest = { title: "Again", links: ["https://github.com/me/app/actions/runs/2"] };
   assert.equal(await rows([], off), true, "a newer run that failed is news");
 });
@@ -2680,6 +2689,15 @@ test("work a helper has, or agents that share a folder, says whose it could be, 
   assert.equal(text(page.at("section-folder")), "Unpushed1app+3−1not committed, shared by Nav, Menu and 2 more");
   page.click("loose-app");
   assert.equal(windowOf(said().at(-1)), "nav");
+});
+
+test("Home shows the updated age even on a failed pull, with both times on hover", async () => {
+  const dates = { at: Date.now() - 4 * 86400_000, opened: Date.now() - 10 * 86400_000 };
+  for (const row of [PR, { ...FAILED, number: 3 }]) {
+    const page = await mod(shared(CLEAR, work([], [{ ...row, ...dates }])));
+    assert.match(text(page.at(`loose-${row.id}`)), /4d/);
+    assert.equal(page.at(`loose-age-${row.id}`).tip, "Updated 4 days ago, opened 10 days ago");
+  }
 });
 
 test("work no agent has is a line under the agents, on Home and on Agents, and opens where it is", async () => {

@@ -16,7 +16,7 @@ import { bare } from "./shared/titles.js";
 import { labelled, laterOf, stepsOf } from "./shared/steps.js";
 import { waitingOnly } from "./shared/waiting.js";
 import { dismissals, isDismissed } from "./shared/failures.js";
-import { isIn, samePull } from "./shared/pull-address.js";
+import { isIn, pullOf, samePull } from "./shared/pull-address.js";
 import { isHidden, isUnsaved, readHidden, saveHidden } from "./shared/hidden-repos.js";
 import { helper } from "./shared/where.js";
 import { asksFor } from "./shared/stalls.js";
@@ -85,6 +85,7 @@ export const STATES = [
   // Someone's next push took its place, and CI there says how both are.
   { id: "replaced", says: "CI went to a newer push", step: "shipped", icon: "mods/tc-docs/minus.svg", color: "muted" },
   { id: "passed", says: "CI passed", step: "shipped", icon: `${DOCS_ICONS}/circle-check.svg`, color: "finished" },
+  { id: "parked", says: "parked", step: "review", icon: `${OWN}/git-pull-request.svg`, color: "muted" },
 ];
 // Long enough to be seen between two looks at the sidebar; after that Activity tells it.
 const PASSED_MS = 60 * 60_000;
@@ -174,7 +175,7 @@ export const folderName = ({ checkout, branch, main }) => {
 // address, whose, also, failure }, where `name` is what the work is, its title or the folder it's in, and `whose` are the addresses it could belong to, the newest first. `sessions` are the agents as { address, name, folder, since }. The work in one
 // checkout is one row, its worst state, with the rest of it in `also`. `failure` is what shared/failures.js takes, on a row CI failed.
 // `quiet` are the repos worked on lately that none of them is in, whose pull requests and pushes show all the same.
-export function pipelineRows({ folders = {}, repos = {} }, sessions, now, quiet = [], ownPrs = []) {
+export function pipelineRows({ folders = {}, repos = {}, parked = [] }, sessions, now, quiet = [], ownPrs = []) {
   const byFolder = new Map();
   for (const s of [...sessions].sort((a, b) => b.since - a.since)) {
     const at = folders[s.folder];
@@ -194,12 +195,24 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now, quiet 
   const rows = [],
     live = new Set(checkouts.map(({ at }) => at.repo)),
     lately = new Map();
+  // Park the pull alone. Any local changes in the same checkout still belong on its agent.
+  const putAside = (pr, repo) => {
+    const match = parked.find((one) => one.sha === pr.sha && samePull(one.pr) === samePull(pr.url));
+    if (!match) return false;
+    const { number, title, url, at, opened } = pr;
+    rows.push({ id: `pr-${repo}-${number}`, number, repo, title, url, at, opened, state: "parked", parked: match.why });
+    return true;
+  };
   for (const { repo } of quiet) {
     const at = stateIn(folders, repo);
     if (at) lately.set(repo, at);
   }
   // `where` it is here: the folder its own branch is in, else the repo's main one.
-  const failureOf = (repo, { branch, title, state, where, run, url, main = false, number = null, testing }, own) => {
+  const failureOf = (
+    repo,
+    { branch, title, state, where, run, url, main = false, number = null, testing, failedAt },
+    own,
+  ) => {
     const at = (own ?? checkouts.find((one) => one.at.repo === repo))?.at ?? lately.get(repo);
     return {
       runs: [run ?? url],
@@ -213,11 +226,13 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now, quiet 
       number,
       where,
       testing: Boolean(testing),
+      failedAt,
     };
   };
   for (const [repo, { pushes = [], prs = [], merged = [] }] of Object.entries(repos)) {
     if (!live.has(repo) && !lately.has(repo)) continue;
     for (const pr of prs) {
+      if (putAside(pr, repo)) continue;
       const checkout = checkouts.find(({ at }) => at.repo === repo && at.branch === pr.branch);
       const state = prStateOf(pr, now);
       rows.push({
@@ -234,6 +249,7 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now, quiet 
         where: pr.where,
         url: pr.url,
         at: pr.at,
+        opened: pr.opened,
       });
     }
     // On main already: pushed there, merged since, or a tag on a commit that's there.
@@ -311,7 +327,11 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now, quiet 
       });
       const row = rows.at(-1);
       if (FAILURES.has(row.state))
-        row.failure = failureOf(repo, { ...row, branch: push.branch, testing: failure.testing }, own?.checkout);
+        row.failure = failureOf(
+          repo,
+          { ...row, branch: push.branch, testing: failure.testing, failedAt: failure.at ?? push.at },
+          own?.checkout,
+        );
     }
   }
   // The checkout knows the session, the individual checks and where to fix a failure. Keep its copy,
@@ -323,6 +343,7 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now, quiet 
       const key = samePull(pr.url);
       if (seen.has(key)) continue;
       seen.add(key);
+      if (putAside(pr, pr.repo)) continue;
       rows.push({ ...pr, id: `pr-${pr.repo}-${pr.number}`, state: prStateOf(pr, now) });
     }
   }
@@ -370,6 +391,7 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now, quiet 
 
 // A row's state in words, like "#37 changes requested", "CI failed" or "2 to push".
 export function wordsOf(row) {
+  if (row.parked) return `#${row.number} parked: ${row.parked}`;
   if (row.state === "lines") return [row.added, row.removed].filter(Boolean).join(" ") || stateOf("lines").says; // A changed picture has no lines.
   if (row.state === "push") return `${thousands(row.count)} ${stateOf("push").says}`;
   return row.number ? `#${row.number} ${named(row.state, row.where)}` : named(row.state, row.where);
@@ -438,13 +460,14 @@ const RUNS = {
   replaced: "unrun",
   passed: "passed",
 };
-function ciOf(row, holds = false) {
+function ciOf(row, holds = false, seenTo = false) {
   const its = row?.number ? row.ci : row?.state,
     state = RUNS[its];
   if (!state) return null;
   return {
     state,
     says: holds && state === "running" ? "Waiting on GitHub for CI" : named(its, row.where),
+    ...(seenTo && { quiet: true }),
     url: row.url,
   };
 }
@@ -458,8 +481,9 @@ function ciOf(row, holds = false) {
 // `anew` is a session that went back to the start since it pushed the row, so that's behind it, and only a failure there still counts.
 export function stepsFor(
   given,
-  { plan = false, settled = false, label = null, shipped = null, ready = false, anew = false } = {},
+  { plan = false, settled = false, label = null, shipped = null, ready = false, anew = false, seenTo = false } = {},
 ) {
+  if (given?.parked) return null;
   const row = anew && given?.main ? (given.also?.find((one) => !one.url) ?? null) : given,
     kept = anew && given?.main && !stateOf(given.state).loud ? null : given;
   const said = labelled(label),
@@ -473,7 +497,7 @@ export function stepsFor(
           ci: shipped.live === "passed" ? { state: "passed", says: stateOf("passed").says } : null,
         })
       : said || (plan && !settled)
-        ? stepsOf({ now: said?.now ?? "plan", done, ci: ciOf(kept) })
+        ? stepsOf({ now: said?.now ?? "plan", done, ci: ciOf(kept, false, seenTo) })
         : null;
   const { state, number, main } = row,
     its = stateOf(state),
@@ -499,7 +523,7 @@ export function stepsFor(
     now: at,
     done,
     expected: number ? ["review"] : [],
-    ci: ciOf(kept, Boolean(number) || at === "shipped"),
+    ci: ciOf(kept, Boolean(number) || at === "shipped", seenTo),
   });
 }
 
@@ -619,6 +643,28 @@ export function untold(news, told) {
       : last === key || (run ? last.startsWith(`${key} ${run} `) : failed ? at <= failed : known.has(key));
     return heard ? [] : [{ ...one, mark: run ? `${key} ${run} ${at}` : key }];
   });
+}
+
+async function parkedPulls(last) {
+  try {
+    const text = await readTextFile(`${userHome()}/.config/tc/parked.json`);
+    if (text == null) return [];
+    const list = JSON.parse(text.replace(/^\uFEFF/, ""));
+    if (
+      Array.isArray(list) &&
+      list.every(
+        (one) =>
+          pullOf(one?.pr) &&
+          typeof one.sha === "string" &&
+          /^[a-f0-9]{40}$/i.test(one.sha) &&
+          typeof one.why === "string" &&
+          one.why.trim(),
+      )
+    )
+      return list.map(({ pr, sha, why }) => ({ pr, sha: sha.toLowerCase(), why }));
+  } catch {}
+  warn("pipeline", "Couldn't read parked.json");
+  return last ?? [];
 }
 
 export class Pipeline {
@@ -765,7 +811,10 @@ export class Pipeline {
     cx.spawn(async (cx) => {
       try {
         // Awaited with no folders too: a draw can start this, and Herdr refuses a redraw asked for during one.
-        const found = await (all.length ? this.look(all) : { folders: {}, repos: {} });
+        const [found, parked] = await Promise.all([
+          all.length ? this.look(all) : { folders: {}, repos: {} },
+          parkedPulls(this.found.parked),
+        ]);
         if (!found) return;
         for (const repo of [...Object.keys(found.repos), ...due.map(({ repo }) => repo)]) this.askedAt.set(repo, at);
         // Only what the sessions here are in says anything of their work.
@@ -803,7 +852,11 @@ export class Pipeline {
             const was = stateIn(this.folders, repo);
             if (was) now[folder] = was;
           }
-        const next = { folders: now, repos: { ...kept(now, this.found.repos), ...repos } };
+        const next = {
+          folders: now,
+          repos: { ...kept(now, this.found.repos), ...repos },
+          ...(parked.length && { parked }),
+        };
         cx.spawn(() => this.tell(found));
         if (JSON.stringify(next) === JSON.stringify(this.found)) return;
         this.found = next;

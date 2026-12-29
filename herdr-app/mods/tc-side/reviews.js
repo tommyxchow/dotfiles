@@ -71,12 +71,12 @@ export class Reviews {
     return this.found.notice ?? null;
   }
 
-  // Those that ask for you by name first, since a team's can be anyone's, and in each the one that has waited longest.
+  // New requests come first, including a fresh request on an older pull.
   get rows() {
     if (this.drawnFrom === this.found) return this.drawn;
     const all = Object.values(this.found.hosts ?? {})
       .flatMap(({ reviews }) => reviews)
-      .sort((a, b) => Number(b.mine) - Number(a.mine) || a.asked - b.asked);
+      .sort((a, b) => b.asked - a.asked);
     this.drawnFrom = this.found;
     return (this.drawn = all.map((one) => ({
       ...one,
@@ -117,7 +117,8 @@ export class Reviews {
       try {
         const said = await this.look(),
           was = this.found.hosts ?? {};
-        for (const { error } of Object.values(said ?? {})) if (error) warn("reviews", error);
+        for (const { error, warning } of Object.values(said ?? {}))
+          if (error || warning) warn("reviews", error || warning);
         // A server you signed out of isn't in the answer, and goes. One that couldn't be asked keeps what it said last.
         const hosts = {},
           gone = { ...this.found.gone };

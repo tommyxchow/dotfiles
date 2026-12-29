@@ -465,6 +465,34 @@ test("whose failed runs are is looked up in the log once, until it grows", async
   assert.deepEqual(by("https://ci/none"), ["late"]);
 });
 
+test("a handed-off run explains the wait on the agent and Home without a red mark or another Fix it", async () => {
+  const failed = push("nav", "failed");
+  const { side, row, rest, markOf } = await sidebar({
+    workers: [worker("nav")],
+    pushes: [failed],
+    shared: { "tc.failures": { [failed.url]: { state: "gone", at: Date.now(), to: { address: "hq", name: "HQ" } } } },
+  });
+  assert.equal(text(row("status-nav")), "Given to HQ, still failing");
+  const agent = side.agents.forHome().find(({ address }) => address === "nav");
+  assert.equal(agent.says, "Given to HQ, still failing");
+  assert.equal(agent.wrong, false);
+  assert.notEqual(markOf("nav")[1], stateColor(theme(), "wrong"));
+  assert.doesNotMatch(text(rest("nav")), /Fix it/);
+});
+
+test("a handed-off PR keeps the failed check on the last step in grey", async () => {
+  const run = "https://github.com/example/shop/actions/runs/321";
+  const { slots, row, side } = await sidebar({
+    workers: [worker("nav")],
+    prs: [{ ...PR("nav", "open"), ci: "failed", run }],
+    shared: { "tc.failures": { [run]: { state: "gone", at: Date.now(), to: { address: "closed", name: "HQ" } } } },
+  });
+  assert.equal(text(row("status-nav")), "Given to HQ, which has closed");
+  assert.equal(slots("nav")[4], theme().muted);
+  const agent = side.agents.forHome().find(({ address }) => address === "nav");
+  assert.equal(agent.work.find(({ says }) => says === "CI failed").hue, "muted");
+});
+
 test("the sidebar knows of today's failures in the log too, and not of older ones", async () => {
   const { side } = await sidebar({ workers: [worker("nav")] }),
     entry = (at, id) => ({
@@ -3193,13 +3221,13 @@ test("the mark in front of a pull request says what kind of change it is, what n
   assert.deepEqual(
     rows.slice(1).map(([, says]) => says),
     [
-      "Round itapproved",
-      "Add a pagein review",
-      "A part whose name is far too long for this row(x): or not",
-      "Keep tryingchat",
-      "An empty order",
-      "Say how",
-      "Bring back the old page",
+      "Round itapprovednow",
+      "Add a pagein reviewnow",
+      "A part whose name is far too long for this row(x): or notnow",
+      "Keep tryingchatnow",
+      "An empty ordernow",
+      "Say hownow",
+      "Bring back the old pagenow",
     ],
   );
   assert.equal(text(row("section-prs")), "Your PRs8");
@@ -3232,9 +3260,37 @@ test("Your PRs keeps rows together across kinds and states, open and folded", as
   assert.equal(card.rows.length, 6);
 });
 
+test("a dozen drafts of one scope show ages alone and only a changed age wakes its row", async (t) => {
+  atOne(t);
+  const prs = pulls(...Array.from({ length: 12 }, (_, i) => [`fix(cart): total ${i}`])).map((one, i) => ({
+    ...one,
+    at: Date.now() - (i ? i * 86400_000 : 59 * 60_000),
+    opened: Date.now() - 16 * 86400_000,
+  }));
+  const page = await sidebar({ prs, localStorageMore: { "prs.all": "true" } });
+  assert.deepEqual(
+    pullRows(page).map(([, s]) => s),
+    prs.map((_, i) => `Total ${i}${i ? `${i}d` : "59m"}`),
+  );
+  page.fire();
+  page.side.render(page.cx);
+  const sections = page.side.sections,
+    first = sections.views.views.get(`work-pr-${REPO}-100`);
+  assert.match(text(first.entity), /59m$/);
+  const told = [];
+  page.cx.notify = (entity) => told.push(entity);
+  t.mock.timers.tick(60_000);
+  sections.refreshTimes(page.cx, Date.now());
+  assert.equal(told.length, 1);
+  assert.equal(told[0], first.entity);
+  assert.match(text(first.entity), /1h$/);
+  assert.match(text(page.restOn(`work-pr-${REPO}-104`)), /Updated 4 days ago, opened 16 days ago/);
+  assert.equal(sections.forHome([])[0].at, prs[0].at);
+});
+
 test("the part a draft is of gives way before its name does, and a longer sidebar has room for it", async () => {
-  const prs = pulls(["fix(checkout): keep the menu open while the pointer is on its way there"]),
-    says = async (width) => pullRows(await sidebar({ prs, width }))[0][1].endsWith("checkout");
+  const prs = pulls(["fix(checkout): keep the menu open while the pointer is on its way there"], ["fix(cart): totals"]),
+    says = async (width) => pullRows(await sidebar({ prs, width }))[0][1].endsWith("checkoutnow");
   assert.deepEqual([await says(240), await says(362)], [false, true]);
 });
 
@@ -3391,7 +3447,7 @@ test("what failed or waits for you is in sight however many there are, and the r
     ],
     one = await sidebar({ prs: many });
   assert.deepEqual(
-    pullRows(one).map(([, says]) => /(?:approved|changes requested)$/.test(says)),
+    pullRows(one).map(([, says]) => /(?:approved|changes requested)now$/.test(says)),
     Array(6).fill(true),
   );
   assert.equal(text(one.row("prs-more")), "Show 9 more");
@@ -3400,6 +3456,24 @@ test("what failed or waits for you is in sight however many there are, and the r
     long = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")], prs: wants });
   assert.equal(placeIn(long, 1700, 520).rows, 7);
   assert.equal(pullRows(long).length, 30);
+});
+
+test("an unattended old run or disconnected runner stays red in the row and heading without Fix it", async () => {
+  for (const old of [true, false]) {
+    const [pr] = pulls(["fix: totals", "open", "failed"]);
+    pr.failedAt = Date.now() - (old ? 49 : 1) * 3600_000;
+    const { side, cx } = await sidebar({
+      prs: [pr],
+      shared: old ? {} : { "tc.failures.why": { [pr.run]: { lines: ["The runner disconnected unexpectedly"] } } },
+    });
+    const [row] = findAll(side.render(cx), (n) => /^work-row-/.test(n.elementId ?? ""));
+    assert.match(text(row), old ? /Failed 2 days ago/ : /runner disconnected/);
+    assert.doesNotMatch(text(row), /Fix it/);
+    const t = Object.assign(theme(), { motion: side.motion });
+    for (const el of [row, side.sections.heading(t, "prs", 1, true, null, "-kept")])
+      assert.ok(findAll(el, (n) => n.kind === "svg" && style(n, "text_color") === t.wrong).length, text(el));
+    assert.equal(side.sections.cells().find((cell) => cell.id === "prs").tone, "wrong");
+  }
 });
 
 test("one that failed keeps its place once somebody is on it, so a press on Fix it doesn't send the row away", async () => {

@@ -87,6 +87,16 @@ export function agoShort(at, now = Date.now()) {
   if (minutes < 1) return "now";
   return minutes < 60 ? `${minutes}m` : minutes < 24 * 60 ? `${Math.floor(minutes / 60)}h` : day(at, { now });
 }
+// Pull requests stay comparable even when they were updated weeks apart.
+export function pullAge(at, now = Date.now()) {
+  if (!at) return "";
+  const days = Math.floor((now - at) / 86400_000);
+  return days > 0 ? `${days}d` : agoShort(at, now);
+}
+export function pullDates({ at, opened }, now = Date.now()) {
+  const ago = (when) => `${duration(now - when, { words: true })} ago`;
+  return at ? `Updated ${ago(at)}${opened ? `, opened ${ago(opened)}` : ""}` : "";
+}
 // The last lines of a card on something saved, and read or not. The day is said once when both were today: "Updated today at
 // 5:57pm", "Read at 5:58pm".
 export const datesOf = (at, read, now = Date.now()) => [

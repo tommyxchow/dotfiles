@@ -272,6 +272,14 @@ test("a pull request waits on a re-review once each reviewer who wants changes i
   const wants = review("ann", "CHANGES_REQUESTED", 1);
   assert.equal(says([wants], asked("ann")), "rereview");
   assert.equal(says([wants], []), "changes", "nobody asked yet");
+  const pushed = { headRefOid: "new", commits: [{ oid: "new", committedDate: "2026-12-19T10:02:00Z" }] };
+  assert.equal(says([wants], [], pushed), "rereview");
+  assert.equal(says([review("ann", "CHANGES_REQUESTED", 3)], [], pushed), "changes");
+  assert.equal(says([wants], [], { ...pushed, headRefOid: "another" }), "changes");
+  assert.equal(
+    says([wants], [], { ...pushed, statusCheckRollup: [{ conclusion: "FAILURE", status: "COMPLETED" }] }),
+    "changes",
+  );
   assert.equal(says([wants], asked("bob")), "changes", "only someone else is asked");
   assert.equal(
     says([wants, review("ann", "COMMENTED", 2)], asked("bob")),
@@ -551,6 +559,37 @@ test("a helper waking after lock takeover returns its answer without touching th
     files.some((name) => name.endsWith(".json")),
     false,
   );
+});
+
+test("only heads awaiting changes cost a lookup, batched without commit histories or authors", async () => {
+  const { mine } = repos("heads"),
+    prs = ["APPROVED", "CHANGES_REQUESTED", "CHANGES_REQUESTED"].map((reviewDecision, i) => ({
+      number: i + 1,
+      url: `https://github.com/example/cart/pull/${i + 1}`,
+      headRefOid: "new",
+      reviewDecision,
+      reviews: [{ state: reviewDecision, author: { login: "sam" }, submittedAt: "2026-12-19T10:00:00Z" }],
+    })),
+    head = (oid) => ({ commits: { nodes: [{ commit: { oid, committedDate: "2026-12-19T11:00:00Z" } }] } }),
+    gh = withGh("heads", {
+      "config get": "alex",
+      "run list": "[]",
+      "pr list": JSON.stringify(prs),
+      "api graphql": JSON.stringify({ data: { p0: head("new"), p1: head("other") } }),
+    }),
+    [repo] = Object.values((await gh.look(mine)).repos);
+  assert.deepEqual(
+    repo.prs.map((pr) => pr.review),
+    ["approved", "rereview", "changes"],
+  );
+  const calls = gh.asked().filter((line) => line.startsWith("api graphql"));
+  assert.equal(calls.length, 1);
+  assert.doesNotMatch(
+    gh.asked().find((line) => line.startsWith("pr list") && line.includes("--state open")),
+    /\bcommits\b/,
+  );
+  assert.doesNotMatch(calls[0], /authors|pull\/1/);
+  assert.match(calls[0], /commits\(last: 1\).*pull\/2.*pull\/3/);
 });
 
 test("GitHub is asked for my pushes and my open and merged pull requests only, once for a repo in two folders", async () => {

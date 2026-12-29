@@ -43,7 +43,8 @@ export const kindOf = (row) => (row.number ? (changeIn(row.title)?.says ?? null)
 export const isYours = (row) => row.state === "approved" || Boolean(stateOf(row.state).loud);
 // Those come first, and the other pull requests go by their kind, so what's alike stands together. `rowOf` gives the row of one of `list`,
 // and what isn't one of these stays where it is.
-const placeOf = (row) => (isYours(row) ? -1 : row.number ? (changeIn(row.title)?.order ?? NO_CHANGE) : 0);
+const placeOf = (row) =>
+  row.parked ? Infinity : isYours(row) ? -1 : row.number ? (changeIn(row.title)?.order ?? NO_CHANGE) : 0;
 function inOrder(list, rowOf) {
   for (const isPull of [true, false]) {
     const at = list.flatMap((one, i) => (rowOf(one).url && Boolean(rowOf(one).number) === isPull ? [i] : [])),
@@ -72,7 +73,14 @@ function plainLines(row, steps) {
     .map((one) => (ci && one === row && one.number && one.review ? { ...one, state: one.review } : one));
   return [
     ...(ci
-      ? [{ ...line({ state: row?.url && !row.number ? row.state : ci.state, also: [] }), says: ci.says, url: ci.url }]
+      ? [
+          {
+            ...line({ state: row?.url && !row.number ? row.state : ci.state, also: [] }),
+            ...(ci.quiet && { hue: "muted" }),
+            says: ci.says,
+            url: ci.url,
+          },
+        ]
       : []),
     ...rest.map(line),
   ];
@@ -352,7 +360,8 @@ export class Work {
     const found =
       ["idle", "done"].includes(k.status ?? "idle") && k.turn === 0 && ["lines", "push"].includes(row?.state);
     // A failure someone else is on, or that a newer push may have mended.
-    const seenTo = Boolean(row?.failure) && whoHas(row.failure).on,
+    const has = row?.failure && whoHas(row.failure),
+      seenTo = Boolean(has?.on),
       wrong = Boolean(row && stateOf(row.state).loud) && !seenTo,
       steps = stepsFor(found ? null : row, {
         plan: Boolean(plan),
@@ -360,6 +369,7 @@ export class Work {
         label,
         ready,
         anew,
+        seenTo,
         shipped: last?.kind === "shipped" && !anew ? last : null,
       });
     return {
@@ -370,6 +380,7 @@ export class Work {
       goal: goalOf(k),
       wrong,
       seenTo,
+      waitingFor: seenTo && has.says,
       steps: again && !wrong && !seenTo && steps && isShipped(steps) ? null : steps,
     };
   }

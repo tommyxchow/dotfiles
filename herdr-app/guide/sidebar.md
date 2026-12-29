@@ -20,12 +20,24 @@ Its sections, their room and order, the rings and the card at its foot, and how 
   every GitHub `gh` is signed in to. `reviews.mjs` in `tc-side` asks for both lists together every two minutes.
   `reviews.js` keeps each list's last answer. It says once under To review when a list has been missing for 15 minutes.
   A sign-out shows at once and stays until the server answers again or you dismiss it.
+  The newest request comes first. GitHub can sort the search by when a pull opened, so each list starts with the newest 20 and the sidebar orders those by when you or your team were asked. With `byHand`, it reads the remaining pages of requests for you by name too, since automatic requests can fill the first page.
+  `~/.config/tc/reviews.json` is optional. For example, `{"repos":["example/shop"],"byHand":true,"added":"chat.json"}` keeps only requests for you by name in that repo, leaving out automatic code owner requests. Omit `repos` for all repos.
+  `added` can name a JSON file beside it, or hold that list itself. For a request in chat a session can write
+  `[{"pr":"https://github.com/example/shop/pull/7","at":"2026-12-03T12:00:00Z","why":"Check the totals"}]`.
+  The card gives the reason. The request leaves the list once you review the latest commit or the pull closes or merges.
+  Only signed-in servers are asked. A missing chat file starts empty. A broken file keeps the last good To review list while Your PRs still updates. A chat request GitHub can't find is logged and skipped.
   `shared/review-card.js` has the row's words and the card for both places. A GitHub Enterprise
   Server can be behind github.com, so check a new field against the schema `reviews.mjs` names. To try it, put a stand-in for that
   script in the private window's copy: `node herdr-app/photos-demo.mjs reviews heavy > <dir>/home/mods/tc-side/reviews.mjs`.
 - **"Your PRs" lists your open pull requests even in repos you haven't opened here.** Each server gives the 100 most recently updated.
   `Pipeline` in `tc-side/pipeline.js` keeps the checkout's richer details where it has them, including which session has the work.
-  It checks repos with a session every minute and for a week after the last session here or in the cloud every five minutes.
+  It checks local work every minute. All windows share GitHub's answer for five minutes in `~/.cache/tc/pipeline`.
+  A finished turn or a change to a remote branch here asks again early. A turn stays due until its repo answers. After a remote branch changes, and while CI runs, the answer lasts one minute. For a week after the last session here or in the cloud, the repo is checked every five minutes.
+  Each row ends in the time since its last update. A draft's scope shows when scopes differ and there's room.
+  Hover over the row, or the age on Home, for how long it's been open too. If the head commit is newer than the requests for changes and CI hasn't failed, the PR waits for another review.
+  To put a PR aside, a session can write `~/.config/tc/parked.json`, a list like
+  `[{"pr":"https://github.com/example/shop/pull/7","sha":"1234567890abcdef1234567890abcdef12345678","why":"Wait for translations"}]`.
+  It stays grey at the end, out of the count, until the head changes or the entry goes. A broken list keeps the previous one. Removing the file clears it.
   Outside those lists it leaves out drafts untouched for over 90 days. Ready pull requests have no age limit.
   "Hide shop's pull requests" on a row's right click puts a repo away. Right-click a PR, "Your PRs"
   or an empty spot under the Inbox for "Show shop's pull requests", since the section goes with its last repo. The hidden ones are a plain list of names in `~/.local/state/herdr-hidden-repos.json`, like `["billing", "me/old-shop"]`, which a session
@@ -41,7 +53,7 @@ Its sections, their room and order, the rings and the card at its foot, and how 
   What a row says and its card are in `shared/cloud-row.js`, which Home's steps use too.
   The heading's tooltip says when it was last checked, which is when GitHub last answered, so there is no button to ask again.
   Try it with `node herdr-app/photos-demo.mjs cloud heavy > <dir>/home/mods/tc-side/cloud.mjs`.
-- **A push or a pull request CI failed is said and acted on from one place**, `shared/failures.js`, and drawn by `shared/failure-view.js`: who has it, Fix it, Dismiss with its Undo, and why it failed. A new place that shows one takes those. Fix it gives it to whoever had it last, else the session that pushed it, else HQ, else a new session in the repo. What was done about one is kept by its run, so a newer run starts afresh. A failure on a branch with no folder here never shows, unless the session that pushed it is open. `photos-demo.mjs` has a made-up push and pull request that failed.
+- **A push or a pull request CI failed is said and acted on from one place**, `shared/failures.js`, and drawn by `shared/failure-view.js`: who has it, Fix it, Dismiss with its Undo, and why it failed. A new place that shows one takes those. Fix it gives it to the session that pushed it, else HQ, else a new session in the repo. A failed send can be tried again. A successful handoff stays with that run for a year, even after the session closes. A new run starts afresh. A failure at least two days old or one whose log says the runner disconnected explains that in place of Fix it. A failure on a branch with no folder here never shows, unless the session that pushed it is open. `photos-demo.mjs` has a made-up push and pull request that failed.
 
 ## The rings and the card at its foot
 

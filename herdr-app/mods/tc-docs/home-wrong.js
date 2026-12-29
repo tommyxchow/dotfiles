@@ -78,7 +78,15 @@ export function wrong(view) {
             () => openActivity(`wrong/${entry.id}`),
           )
             .map(tipOn(t, id, cut ? entry.title : null))
-            .child(h_flex().h(WORDS).flex_none().items_center().child(kindIcon(t, "wrong")))
+            .child(
+              h_flex()
+                .h(WORDS)
+                .flex_none()
+                .items_center()
+                .child(
+                  kindIcon(t, "wrong").when(Boolean(failure && whoHas(failure).on), (el) => el.text_color(t.muted)),
+                ),
+            )
             .child(spreadOut(lines).flex_1().text_color(t.foreground))
             .children(placeIn(t, entry).map((el) => el.line_height(`${WORDS}px`)))
             .child(div().flex_none().line_height(`${WORDS}px`).text_color(t.dim).child(at));

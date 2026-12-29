@@ -1044,19 +1044,25 @@ const SHOP = "example.com/me/shop",
   HIDDEN_FILE = "/herdr-hidden-repos.json";
 async function working(
   t,
-  { cloud = [], hidden = null, prs = { [SHOP]: [pr(1, "draft")] }, terminals = [nav], own = [] } = {},
+  { cloud = [], hidden = null, parked = null, prs = { [SHOP]: [pr(1, "draft")] }, terminals = [nav], own = [] } = {},
 ) {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const files = new Map(hidden ? [["hidden", hidden]] : []),
     isList = (path) => path.replace(/\\/g, "/").endsWith(HIDDEN_FILE),
     said = { offline: false, unread: false },
     looks = [];
+  if (parked) files.set("parked", JSON.stringify(parked));
   const known = {},
     roots = { "/code/nav": SHOP, "/code/shop": SHOP, "/code/billing": "example.com/me/billing" };
   const rootsOf = (one) => (one in known ? known[one] : roots[one]);
   const page = await sidebar(null, {
     terminals,
-    readTextFile: async (path) => (isList(path) ? (files.get("hidden") ?? null) : null),
+    readTextFile: async (path) =>
+      path.endsWith("/.config/tc/parked.json")
+        ? (files.get("parked") ?? null)
+        : isList(path)
+          ? (files.get("hidden") ?? null)
+          : null,
     writeTextFile: async (path, text, was) => {
       assert.ok(isList(path), path);
       assert.equal(was, files.get("hidden") ?? null);
@@ -1119,6 +1125,46 @@ async function working(
   };
 }
 const leaves = () => void (host.state.terminals = []);
+
+test("parked pulls from both lists stay below the count until the next push, even across a bad file", async (t) => {
+  const sha = "a".repeat(40),
+    why = "Wait for translations";
+  const make = (n) =>
+    pr(n, "changes", { repo: SHOP, url: `https://${SHOP}/pull/${n}`, sha, ci: "failed", run: `https://ci/${n}` });
+  const here = make(1),
+    away = make(2);
+  const { side, row, later, files } = await working(t, {
+    prs: { [SHOP]: [here, pr(3, "draft")] },
+    own: [away],
+    parked: [here, away].map(({ url }) => ({ pr: url, sha, why })),
+  });
+  const home = () => {
+    row("section-prs");
+    return side.sections.forHome([]);
+  };
+  assert.equal(text(row("section-prs")), "Your PRs1");
+  assert.deepEqual(
+    home().map((one) => one.number),
+    [3, 1, 2],
+  );
+  assert.match(text(row(`work-pr-${SHOP}-1`)), /parked: Wait for translations/);
+  for (const one of home().slice(1)) {
+    assert.match(one.says, /parked.*Wait for translations/);
+    assert.equal(one.hue, "muted");
+    assert.ok(!one.failure);
+  }
+  assert.equal(side.sections.work.failures().length, 0);
+  files.set("parked", "[{}]");
+  await later(MIN);
+  assert.equal(text(row("section-prs")), "Your PRs1");
+  here.sha = "b".repeat(40);
+  await later(MIN);
+  assert.equal(text(row("section-prs")), "Your PRs2");
+  assert.equal(home()[0].failure.url, here.run);
+  files.delete("parked");
+  await later(MIN);
+  assert.equal(text(row("section-prs")), "Your PRs3");
+});
 
 test("your open pull request stays after a week away, when the checkout is no longer polled", async (t) => {
   const one = pr(1, "open", { repo: SHOP, url: `https://${SHOP}/pull/1` });

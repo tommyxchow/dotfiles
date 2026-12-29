@@ -269,7 +269,7 @@ export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, poli
         .flex()
         .items_center()
         .justify_center()
-        .map((el) => ciMark(t, el, checks, { size, ink, green: behind, plain, icon }));
+        .map((el) => ciMark(t, el, checks, { size, ink, green: behind, plain, icon, quiet: steps.at(-1).ci?.quiet }));
     return kind === "next"
       ? mark.bg(next)
       : kind === "skipped"
@@ -388,13 +388,12 @@ export const markFrom = (steps, now, room = ROW_PX) =>
 
 // What CI came to, in the last one's place. Only a failure has a color that's loud. All are full discs but the ring, since nothing
 // is known yet while it runs.
-function ciMark(t, el, state, { size, ink, green, plain, icon }) {
+function ciMark(t, el, state, { size, ink, green, plain, icon, quiet }) {
   if (state === "running")
     return el.child(svg("mods/tc-side/circle-dots.svg").size(size.ci).flex_none().text_color(green));
-  const [sign, color] = { failed: ["x-bold", stateColor(t, "wrong")], unrun: ["minus-bold", plain] }[state] ?? [
-    "check-bold",
-    green,
-  ];
+  const [sign, color] = { failed: ["x-bold", quiet ? t.muted : stateColor(t, "wrong")], unrun: ["minus-bold", plain] }[
+    state
+  ] ?? ["check-bold", green];
   return el.bg(color).child(icon(`mods/tc-side/${sign}.svg`, ink));
 }
 

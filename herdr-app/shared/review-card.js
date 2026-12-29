@@ -34,7 +34,7 @@ export const dismissSignOut = (t, notice, signOut) =>
     : [];
 
 // "3 hours", or "your team, 3 hours" for one that anyone in a team of yours can take: all a row says beside the name, since
-// those two are what tell you which to take first, and they're the order the list is in.
+// those two are what tell you which to take first.
 const waited = ({ asked }, now = Date.now()) => duration(now - asked, { words: true });
 export const waitSays = (review, now) => `${review.mine ? "" : "your team, "}${waited(review, now)}`;
 const askedOf = ({ mine, team }) => (mine ? "you" : (team ?? "your team"));
@@ -60,6 +60,7 @@ export function reviewCard(t, review) {
       { icon: "mods/tc-docs/diff.svg", color: t.muted, ...size(review) },
       ci && { icon: ci.icon, color: hueIn(t, ci.hue), says: ci.says },
       { icon: "mods/tc-docs/history.svg", color: t.muted, says: `Asked ${askedOf(review)} ${waited(review)} ago` },
+      review.why && { icon: NOTICE_ICON, color: t.muted, says: review.why },
     ].filter(Boolean),
   });
 }

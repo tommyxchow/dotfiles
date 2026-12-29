@@ -732,13 +732,13 @@ export class AgentList {
     const yours = this.waitsOnYou(k, status);
     if (yours) return yours.says;
     // At rest, where its work stands is newer than what it said last.
-    const { row = null, ready = false } =
-      (status === "wrong" || (status === "waiting" && !waitingOnly(k) && !isLimited(k))) && this.work
-        ? this.work.of(k)
-        : {};
-    // HQ can be holding it, and only then is there more to say than that it's ready.
-    if (ready) return shared(HELD)?.[nameOf(k)] || "Ready to push";
-    if (row) return row.state === "running" ? "Waiting for CI" : wordsOf(row);
+    if (this.work && (status === "wrong" || (status === "waiting" && !waitingOnly(k) && !isLimited(k)))) {
+      const { row, ready, waitingFor } = this.work.of(k);
+      // HQ can be holding it, and only then is there more to say than that it's ready.
+      if (ready) return shared(HELD)?.[nameOf(k)] || "Ready to push";
+      if (waitingFor) return waitingFor;
+      if (row) return row.state === "running" ? "Waiting for CI" : wordsOf(row);
+    }
     const says = spoken((status === "waiting" && waitingOn(k)) || activity(k)),
       ids =
         status !== "blocked" && (this.redone?.get(k?.address) ?? this.redone?.get(k?.name || k?.labels?.["tc.agent"]));

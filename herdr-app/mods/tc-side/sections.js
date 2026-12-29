@@ -53,7 +53,7 @@ import { asksFor } from "./shared/stalls.js";
 import { shippedAs } from "./shared/stories.js";
 import { CUSTOM } from "./shared/custom.js";
 import { toldIn } from "./shared/decision.js";
-import { agoShort, count as howMany, day } from "./shared/format.js";
+import { agoShort, count as howMany, day, pullAge, pullDates } from "./shared/format.js";
 import { shortDay } from "./shared/usage.js";
 import { sectionLine } from "./shared/gaps.js";
 import {
@@ -211,9 +211,8 @@ const DAYS = 7;
 
 // Where work with no agent stands, as one of the states an agent has.
 const isOn = ({ failure }) => Boolean(failure) && whoHas(failure).on;
-const standing = (row) => {
-  const { state } = row;
-  if (isOn(row)) return "waiting";
+const standing = ({ state }, on) => {
+  if (on) return "waiting";
   return stateOf(state).loud ? "wrong" : isPending(state) ? "waiting" : "idle";
 };
 
@@ -223,22 +222,42 @@ const nowOf = ({ state }) => stepState(isPending(state) ? "waiting" : null, stat
 // A pull request's number is in its card. One that waits for you says for how long.
 const isReview = (row) => Boolean(row.asked);
 const isDraft = (row) => Boolean(row.number) && row.state === "draft";
+const aged = (row) => row.number && !isReview(row) && row.at;
+function differentParts(rows) {
+  let first;
+  for (const row of rows) {
+    if (!isDraft(row)) continue;
+    const part = changeIn(row.title)?.part ?? "";
+    if (first !== undefined && part !== first) return true;
+    first = part;
+  }
+  return false;
+}
 // A draft has the part it's of at its end where that leaves its name whole or enough of it to be
 // told from the next: about 22 letters, and more than a state does, since the state is worth more than a part.
 const BESIDE_PART = 160;
 const partOf = (row, width) => {
   const part = changeIn(row.title)?.part,
     name = Math.min(BESIDE_PART, textPx(row.name, TEXT));
-  return part && width - SIDES_PX - INDENT_PX - 2 * GAP - ICON - textPx(part, TEXT) >= name ? part : null;
+  return part && beside(row, width) - textPx(part, TEXT) >= name ? part : null;
 };
 const needsYou = (row) => (isCloud(row) ? waitsOnYou(row) : !isReview(row) && isYours(row));
 const standsOf = (row) =>
   isCloud(row) ? "" : isReview(row) ? waitSays(row) : row.number ? stateOf(row.state).says : wordsOf(row);
-const roomFor = (rows, width) =>
-  width - SIDES_PX - INDENT_PX - 2 * GAP - ICON - Math.max(...rows.map((row) => textPx(standsOf(row), TEXT))) >=
-  NAME_LEAST;
+const beside = (row, width) =>
+  width - SIDES_PX - INDENT_PX - 2 * GAP - ICON - (aged(row) ? textPx(pullAge(row.at), TEXT) + GAP : 0);
+const roomFor = (rows, width) => rows.every((row) => beside(row, width) - textPx(standsOf(row), TEXT) >= NAME_LEAST);
 // What a row says at its end, or null. `fits` is whether the longest of its list has room there.
-const endsWith = (row, fits, width) => (isDraft(row) ? partOf(row, width) : fits ? standsOf(row) : null);
+function endsWith(row, fits, width, parts) {
+  if (isDraft(row)) return parts && partOf(row, width);
+  if (row.parked) {
+    const reason = `parked: ${row.parked}`;
+    return beside(row, width) - textPx(reason, TEXT) >= Math.min(NAME_LEAST, textPx(row.name, TEXT))
+      ? reason
+      : "parked";
+  }
+  return fits ? standsOf(row) : null;
+}
 // What one that's only on this computer says, in the most words that fit whole, or null for any other row.
 const plainly = (row, width) => {
   if (!isOnlyHere(row)) return null;
@@ -320,15 +339,18 @@ export class Sections {
   // a helper's, which has no card there. `agents` is what the agents' own forHome gave, which also says whose is whose.
   forHome(agents) {
     return this.work.besides(new Set(agents.map(({ address }) => address))).map(({ row, by }) => {
+      const on = isOn(row);
       return {
         id: row.id,
         name: row.name,
         number: row.number ?? null,
+        ...(aged(row) && { at: row.at, opened: row.opened }),
+        ...(row.parked && { parked: row.parked }),
         repo: (row.number && row.repo) || null,
         icon: markOf(row),
         kind: kindOf(row),
-        hue: isOn(row) ? "muted" : hueName(row),
-        state: standing(row),
+        hue: on ? "muted" : hueName(row),
+        state: standing(row, on),
         says: spelled(row),
         counts: row.state === "lines" ? countsOf(row) : null,
         url: row.url ?? null,
@@ -402,6 +424,7 @@ export class Sections {
         rows.length,
         () => {
           const fits = roomFor(rows, width),
+            parts = id === "prs" && differentParts(rows),
             { shown, more } = this.cut(id, rows),
             needs = rows.filter(needsYou),
             first = [...needs, ...rows.filter((row) => !needs.includes(row))];
@@ -416,14 +439,15 @@ export class Sections {
           return [
             ...this.githubNotice(t, id),
             ...shown.map((row) =>
-              this.own(t, `work-${row.id}`, (its) => this.loosely(its, row, fits, width, its === t), {
+              this.own(t, `work-${row.id}`, (its) => this.loosely(its, row, fits, width, its === t, parts), {
                 tall: tallOf(t, row),
                 // One that failed says who's on it, which changes with no word of it in the row.
                 look: row.failure
                   ? null
                   : this.lookOfRow(`work-${row.id}`, [
                       row,
-                      plainly(row, width) ?? endsWith(row, fits, width),
+                      plainly(row, width) ?? endsWith(row, fits, width, parts),
+                      aged(row) && pullAge(row.at),
                       this.clicks.says(row.id),
                       isShown(row),
                       isCloud(row) && [
@@ -481,12 +505,13 @@ export class Sections {
     if (id === "activity") return { top: top(0), rows: this.inActivity(t, width, true) };
     const rows = this.saying(id).rows ?? [],
       { shown, more } = this.cut(id, rows),
-      fits = roomFor(rows, width);
+      fits = roomFor(rows, width),
+      parts = id === "prs" && differentParts(rows);
     return {
       top: top(rows.length),
       rows: [
         ...this.githubNotice(t, id),
-        ...shown.map((row) => this.loosely(t, row, fits, width)),
+        ...shown.map((row) => this.loosely(t, row, fits, width, true, parts)),
         ...(more ? [this.moreRow(t, id, more)] : []),
       ],
     };
@@ -581,13 +606,16 @@ export class Sections {
   // One line, as Activity's rows are and an agent's isn't: its mark, what it is, and how it stands. A click goes out to the browser
   // for a run or a pull request, which its arrow says, and shows the code beside you while it's only here, with the way to the
   // session at the row's end. The rest is in its card.
-  loosely(t, row, fits, width, inList = true) {
-    if (row.failure) return this.failed(t, row);
+  loosely(t, row, fits, width, inList = true, parts = false) {
+    const time = aged(row) && pullAge(row.at);
+    if (time && t.motion.own) this.times.set(t.motion.own, { at: row.at, time, pull: true });
+    const age = time ? [line(time).flex_none().text_color(lookOf(t).faint)] : [];
+    if (row.failure) return this.failed(t, row, age);
     if (isCloud(row)) return this.cloudRow(t, row, width, inList);
     const loud = !isReview(row) && stateOf(row.state).loud,
       clicked = this.clicks.says(row.id),
       plain = plainly(row, width),
-      says = clicked ?? (plain ? null : endsWith(row, fits, width)),
+      says = clicked ?? (plain ? null : endsWith(row, fits, width, parts)),
       code = showsCode(row),
       leaving = (cx) => this.cards.goes(cx);
     const el = h_flex()
@@ -624,6 +652,7 @@ export class Sections {
             .text_color(loud && !clicked ? stateColor(t, "wrong") : lookOf(t).faint),
         ),
       )
+      .children(age)
       .child(
         h_flex()
           .w(ICON)
@@ -836,7 +865,7 @@ export class Sections {
   }
 
   // One that CI failed, over two lines: what it is with Fix it at its end, and under it who has it and what failed.
-  failed(t, row) {
+  failed(t, row, age) {
     const id = `work-${row.id}`,
       { failure } = row,
       has = whoHas(failure),
@@ -898,6 +927,7 @@ export class Sections {
               .children(this.clicks.says(row.id) ? [line(this.clicks.says(row.id))] : failureLine(t, failure, has)),
           )
           // The button has the end of the line above, so the arrow is under it, in the column the other rows have theirs.
+          .children(age)
           .children(does.length && !goes ? [h_flex().w(ICON).flex_none().justify_center().child(outArrow(t))] : []),
       );
     return div()
@@ -917,7 +947,7 @@ export class Sections {
                 kind: kindOf(row),
                 title: row.name,
                 failure,
-                rest: row.also.flatMap((one) => linesOf(t, { ...one, also: [] }, null)),
+                rest: [...row.also.flatMap((one) => linesOf(t, { ...one, also: [] }, null)), ...this.dates(t, row)],
               },
               (cx) => this.cards.goes(cx),
             ),
@@ -926,6 +956,9 @@ export class Sections {
       );
   }
 
+  dates(t, row) {
+    return aged(row) ? [{ icon: "mods/tc-docs/history.svg", color: t.muted, says: pullDates(row) }] : [];
+  }
   workCard(t, row, steps) {
     return agentCard(t, {
       id: row.id,
@@ -939,7 +972,7 @@ export class Sections {
           .join(", ") || null,
       steps,
       now: nowOf(row),
-      work: linesOf(t, row, steps),
+      work: [...linesOf(t, row, steps), ...this.dates(t, row)],
       ...(isOnlyHere(row) && {
         task: saysOf(row)[1],
         shows: div()
@@ -1089,7 +1122,7 @@ export class Sections {
       this.dueTimes = [];
       for (const own of this.views.views.values()) {
         const was = this.times.get(own);
-        if (was && was.time !== activityTime(was.at, now)) this.dueTimes.push(own);
+        if (was && was.time !== (was.pull ? pullAge : activityTime)(was.at, now)) this.dueTimes.push(own);
       }
     }
     if (!this.dueTimes.length) return;
@@ -1180,7 +1213,7 @@ export class Sections {
     ];
   }
 
-  /** @returns {{ name?: string, says?: string, tip?: string, rows?: { failure: object | null, name?: string, review?: string, push?: any, asked?: number, at?: number }[] }} */
+  /** @returns {{ name?: string, says?: string, tip?: string, rows?: { failure: object | null, name?: string, review?: string, push?: any, asked?: number, at?: number, parked?: string }[] }} */
   saying(id) {
     return this.groups().find((group) => group.id === id) ?? {};
   }
@@ -1203,13 +1236,16 @@ export class Sections {
         who: { program: programOf(row), address: row.id },
         at: row.push?.at,
       }));
-    return rows.map((row) => ({
-      says: isOnlyHere(row) ? [saysOf(row)[0], row.name] : row.name,
-      wrong: !isReview(row) && standing(row) === "wrong",
-      icon: isReview(row) ? null : row.state,
-      left: Boolean(row.failure) && !isOn(row),
-      at: isReview(row) ? 0 : row.at, // They're in the order to do them in, so it's the first.
-    }));
+    return rows.map((row) => {
+      const on = isOn(row);
+      return {
+        says: isOnlyHere(row) ? [saysOf(row)[0], row.name] : row.name,
+        wrong: !isReview(row) && standing(row, on) === "wrong",
+        icon: isReview(row) ? null : row.state,
+        left: Boolean(row.failure) && !on,
+        at: isReview(row) ? 0 : row.at, // They're in the order to do them in, so it's the first.
+      };
+    });
   }
   // `marked` is whether the heading has the mark of a failure nobody has, which is then the one to name, with no mark of its own.
   endOf(t, id, says, count, { open, copy, more = 0, marked = false, live = true, gives = false }) {
@@ -1254,7 +1290,9 @@ export class Sections {
           closed || copy ? (this.saying(id).rows ?? []).filter((row) => isCloud(row) && waitsOnYou(row)).length : 0,
         // A draft still counts when its row shows CI instead. The tooltip gives the breakdown.
         drafts = id === "prs" ? rows.filter((row) => row.review === "draft").length : 0,
-        counts = needs ? { count: needs, color: t.foreground, dot: true } : { count },
+        counts = needs
+          ? { count: needs, color: t.foreground, dot: true }
+          : { count: id === "prs" ? count - rows.filter((row) => row.parked).length : count },
         under = drafts ? howMany(drafts, "draft") : tip;
       return heading(t, id, name, {
         label: t.foreground,

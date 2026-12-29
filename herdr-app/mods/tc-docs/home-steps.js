@@ -5,7 +5,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { dayOf } from "./shared/activity.js";
 import { figuresPx, lineCounts } from "./shared/figures.js";
-import { clock } from "./shared/format.js";
+import { clock, pullAge, pullDates } from "./shared/format.js";
 import { goalOf, hueIn } from "./shared/agent-card.js";
 import { rowAnimal } from "./shared/plays.js";
 import { textPx } from "./shared/lines.js";
@@ -237,6 +237,18 @@ export function steps(t, { crew, at, clicks, byProject, usual }) {
   );
 }
 
+function ageOf(t, row) {
+  if (!row.number || !row.at) return [];
+  const id = `loose-age-${row.id}`;
+  return [
+    div()
+      .id(id)
+      .flex_none()
+      .text_color(t.dim)
+      .map(tipOn(t, id, pullDates(row)))
+      .child(pullAge(row.at)),
+  ];
+}
 // One that CI failed: what it is, who has it and what failed, and Fix it at its end. Resting on it opens the card the sidebar has.
 function failed(t, row, clicks, cards) {
   const id = `loose-${row.id}`,
@@ -282,6 +294,7 @@ function failed(t, row, clicks, cards) {
             .children(button && !goes ? [h_flex().h(LEAD).flex_none().ml(OUT_GAP).child(outArrow(t))] : []),
         ),
     )
+    .children(ageOf(t, row))
     .child(button ?? (goes ? icon("mods/tc-docs/arrow-right.svg", t.dim, 12) : outArrow(t)));
   return cards.card(id, t, el, () =>
     failureCard(t, { id: row.id, icon: row.icon, kind: row.kind, title: row.name, failure }, leaving),
@@ -359,7 +372,7 @@ function looseIn(t, { all, groups, at, clicks, cards, out }) {
           .child(
             (row.by?.length && !clicked ? h_flex() : div())
               .id(`loose-stands-${row.id}`)
-              .map((e) => (row.url && !row.by?.length ? e.flex_none() : e.min_w(0).truncate()))
+              .map((e) => (row.url && !row.by?.length && !row.parked ? e.flex_none() : e.min_w(0).truncate()))
               .map(every || tipOn(t, `loose-stands-${row.id}`, stands, { cut: TEXT }))
               .text_color(hue)
               .map((e) =>
@@ -367,6 +380,7 @@ function looseIn(t, { all, groups, at, clicks, cards, out }) {
               ),
           ),
       )
+      .children(ageOf(t, row))
       .children(
         !code
           ? [isOut(row.url) ? outArrow(t) : icon("mods/tc-docs/arrow-right.svg", t.dim, 12)]
@@ -406,7 +420,7 @@ function looseIn(t, { all, groups, at, clicks, cards, out }) {
       groups.map((group) =>
         section(
           group.id,
-          heading(t, group.id, group.name, group.rows.length, null, group.says),
+          heading(t, group.id, group.name, group.rows.filter((row) => !row.parked).length, null, group.says),
           rows(
             (ROW - 20) / 2,
             ...group.rows.map((row) =>

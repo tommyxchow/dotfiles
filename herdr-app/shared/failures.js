@@ -22,6 +22,7 @@ import { helper } from "./where.js";
 // { at, runs, to, state, why }, where `runs` are all it's kept under and `to` is { name, address, chat }, with no address until a new session is up, and `chat` which one it is there (deliver.js). Herdr keeps it past a restart.
 export const DONE = "tc.failures";
 const KEEP_MS = 14 * 86400_000; // Twice as long as the sidebar lists one.
+const GIVEN_MS = 365 * 86400_000; // A long-lived pull can keep the same failed run all year.
 // Longer than a send can take (deliver.js). One still going then went with the panel that sent it, so nobody has it.
 const GOING_MS = 11 * 60_000;
 // Each Fix it under way says that it's alive this often, by its run, in the script engine all our panels run in. A reload or a new engine
@@ -32,8 +33,6 @@ const fixing = (globalThis.tcFixing ??= new Map()),
 // Whether one is on its way, which a new engine would cut off. The installer reads the same (fresh-engine.mjs).
 export const anyFixing = (now = Date.now()) =>
   Object.values(read(DONE) ?? {}).some(({ at, state }) => state === "going" && now - at < SEND_LIMIT);
-// A session takes a moment to start on what it's sent, and is at rest until then.
-const STARTS_MS = 60_000;
 export const WHY = "tc.failures.why";
 // The runs with a newer push of their branch in CI, which only the sidebar knows (pipeline.js), for a failure read from the log.
 export const TESTING = "tc.failures.testing";
@@ -48,7 +47,9 @@ function note({ runs }, what) {
   const now = Date.now(),
     was = shared(DONE) ?? {},
     its = new Set(runs.flatMap((run) => [run, ...(was[run]?.runs ?? [])])),
-    all = Object.entries(was).filter(([url, { at }]) => now - at < KEEP_MS && !its.has(url));
+    all = Object.entries(was).filter(
+      ([url, { at, state, given }]) => now - at < (state === "gone" || given ? GIVEN_MS : KEEP_MS) && !its.has(url),
+    );
   setShared(DONE, {
     ...Object.fromEntries(all),
     ...(what && Object.fromEntries([...its].map((run) => [run, { ...what, runs: [...its] }]))),
@@ -69,19 +70,21 @@ export const restsOnUndo = ({ runs }, isOver) =>
 export function dismiss(failure, cx) {
   const at = Date.now();
   failure.runs.forEach((run) => rests.delete(run));
-  note(failure, { at, dismissed: true, fresh: true });
+  const last = doneTo(failure),
+    given = last?.state === "gone" ? last : null;
+  note(failure, { at, dismissed: true, fresh: true, given });
   // Written again, since that's what has every panel draw without it, also once the page it was pressed on has closed.
   const goes = (cx) => {
       const done = doneTo(failure, shared(DONE) ?? {});
       if (!done?.fresh || done.at !== at) return;
       const left = Math.max(...failure.runs.map((run) => undoEnds(done, rests.get(run)))) - Date.now();
       if (left > 0) looks(cx, Math.min(left, AFTER_MS)); // The pointer can leave it any time.
-      else note(failure, { at, dismissed: true });
+      else note(failure, { at, dismissed: true, given });
     },
     looks = (cx, ms) => cx.timer.after(ms, goes, { owner: null });
   looks(cx, UNDO_MS);
 }
-export const undismiss = (failure) => note(failure, null);
+export const undismiss = (failure) => note(failure, doneTo(failure)?.given ?? null);
 
 // Only while its agent runs: a terminal goes on as a shell after that, where the words would be run as commands.
 const sessionAt = (address) =>
@@ -90,9 +93,6 @@ const sessionAt = (address) =>
   nameAt = (k) => called(ownName(k), k.address),
   // One that only waits for a command it left running, like a dev server or HQ's own watch, isn't on it.
   isBusy = (k) => ["working", "blocked"].includes(k.status) && !waitingOnly(k);
-// One it was given to can wait for its own tests or for who HQ passed it on to, but not for as long as a server left running can.
-const WAITS_MS = 3_600_000,
-  isGoingOn = (k, given, now) => isBusy(k) || (waitingOnly(k) && now - given < WAITS_MS);
 export const NEW = "a new session";
 
 // Who Fix it gives it to: whoever had it last, else a session that pushed it, else HQ, else a new one, which has no address. `afresh` is
@@ -133,19 +133,28 @@ export function whoHas(failure, now = Date.now()) {
   }
   // A push after the one that failed says most, whoever made it.
   if (failure.testing) return has("A newer push is being tested", null, isOn);
-  const last = state === "gone" && sessionAt(to.address),
-    pushed = failure.from.map(sessionAt).filter(Boolean),
+  if (state === "gone") {
+    const last = sessionAt(to.address);
+    // A title and even an explicit name can change. Older handoffs have only the time they were sent.
+    const same =
+      last &&
+      (to.created != null
+        ? last.created_ms === to.created
+        : last.created_ms != null
+          ? last.created_ms <= at
+          : last.labels?.["tc.agent"] === to.label);
+    if (!same) return has(`Given to ${to.name}, which has closed`, null, isOn);
+    const name = nameAt(last);
+    return has(`Given to ${name}, still failing`, { ...to, name }, isOn);
+  }
+  const past = noFix(failure, now);
+  if (past) return has(past, null, { can: false });
+  const pushed = failure.from.map(sessionAt).filter(Boolean),
     busy = pushed.find(isBusy),
     who = (k) => ({ name: nameAt(k), address: k.address }),
     // At a prompt it's still that session's, but it gets no further without you.
     onIt = (k) =>
       has(k.status === "blocked" ? `${nameAt(k)} has it and needs you` : `${nameAt(k)} is on it`, who(k), isOn);
-  if (last) {
-    const one = who(last);
-    return isGoingOn(last, at, now) || now - at < STARTS_MS
-      ? onIt(last)
-      : has(`${one.name} stopped, and it still fails`, one);
-  }
   if (busy) return onIt(busy);
   if (state === "going" && now - at < COULDNT_MS)
     return has(
@@ -161,6 +170,21 @@ export function whoHas(failure, now = Date.now()) {
   return has("Nobody's on it");
 }
 
+function noFix(failure, now) {
+  // Yesterday's run can still be today's job. After two days, ask no session to work from an old result.
+  const days = Math.floor((now - failure.failedAt) / 86400_000);
+  if (failure.failedAt && days >= 2) return `Failed ${days} days ago`;
+  if (
+    whyOf(failure)?.lines?.some((line) =>
+      /\brunner(?:: \S+)? (?:lost communication with the server|has received a shutdown signal|disconnected unexpectedly)\b/i.test(
+        line,
+      ),
+    )
+  )
+    return "The runner disconnected";
+  return null;
+}
+
 // The same for an entry of the activity log, a stretch of pushes to a main branch that none has passed since, or null for any other.
 // `address` is its session's, while that runs.
 export function failureIn(entry, address = null) {
@@ -171,6 +195,7 @@ export function failureIn(entry, address = null) {
     url: runs.at(-1),
     state: "failed",
     title: entry.newest.title,
+    failedAt: entry.at,
     branch: entry.branch || "main",
     main: true,
     repo: projectIn(entry),
@@ -329,8 +354,12 @@ export async function fixIt(failure, cx) {
       to.chat = (await chat) ?? to.chat;
       ends({ state: "going" }); // So a press after a reload knows whose it was.
     }
-    const why = await Promise.race([askWhy(failure), cx.sleep(BRIEF_MS).then(() => null)]),
-      words = fixWords(failure, why);
+    const why = await Promise.race([askWhy(failure), cx.sleep(BRIEF_MS).then(() => null)]);
+    if (noFix(failure, Date.now())) {
+      ends({});
+      return;
+    }
+    const words = fixWords(failure, why);
     if (to.address) {
       if (!sessionAt(to.address)) throw new Error("it has closed");
       await deliver(to, words, cx);
@@ -344,6 +373,8 @@ export async function fixIt(failure, cx) {
     }
     // It has it from now, however long a draft of yours was in the way.
     given = Date.now();
+    const target = sessionAt(to.address);
+    to = { ...to, created: target?.created_ms, label: target?.labels?.["tc.agent"] };
     ends({ at: given, state: "gone" });
   } catch (e) {
     ends({ why: e?.message ?? String(e) });

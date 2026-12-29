@@ -241,6 +241,10 @@ test("each part in the kitchen sink draws, in each state its code has", async ()
           for (const [says, el] of cells) {
             const one = typeof el === "function" ? el() : el;
             assert.ok(one);
+            if (name === "A push that failed" && says === "Handed off, session closed") {
+              assert.match(text(one), /Given to HQ, which has closed/);
+              assert.doesNotMatch(text(one), /Fix it/);
+            }
             if (id === "home" && !text(one).trim()) blank.push(`${name}: ${says}`); // Home draws nothing until it's told what's there.
             loose.push(...looseIn(one).map((words) => `${id}: ${name}: ${words}`));
           }

@@ -2286,7 +2286,7 @@ const WORKERS = {
         gone = failureOf(3),
         could = failureOf(4);
       setShared(DONE, {
-        [on.url]: { at, to: { name: "round-totals", address: null }, state: "going" },
+        [on.url]: { at, to: { name: "HQ", address: "closed-hq" }, state: "gone" },
         [gone.url]: { at, dismissed: true, fresh: true },
         [could.url]: { at, to: { name: "round-totals", address: "t9" }, why: "it's at a permission prompt" },
       });
@@ -2309,7 +2309,7 @@ const WORKERS = {
         icon = "mods/tc-side/circle-x.svg";
       return [
         ["Its row", row(failureOf(1), "failure-1")],
-        ["Someone's on it", row(on, "failure-2")],
+        ["Handed off, session closed", row(on, "failure-2")],
         ["Dismissed", row(gone, "failure-3")],
         ["It didn't go", row(could, "failure-4")],
         [

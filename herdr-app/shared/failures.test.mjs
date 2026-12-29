@@ -115,14 +115,28 @@ test("Fix it sends what failed, where and why, then says who has it", async () =
   );
   assert.match(words, new RegExp(`The run: ${it.url}\nFailed at: test \\(windows\\), step Run pnpm test\n2 more jobs`));
   assert.match(words, /> Expected: 1\n> Received: 2/);
-  assert.deepEqual([whoHas(it).says, whoHas(it).can], ["Nav is on it", false]);
+  assert.deepEqual([whoHas(it).says, whoHas(it).can], ["Given to Nav, still failing", false]);
   await fixIt(it, cx);
   assert.equal(sends(sent).length, 1, "a second press while someone has it sends nothing");
-  assert.equal(whoHas(it, Date.now() + 5 * 60_000).says, "Nav stopped, and it still fails");
-  assert.equal(whoHas(it, Date.now() + 5 * 60_000).can, true);
+  assert.equal(whoHas(it, Date.now() + 5 * 60_000).says, "Given to Nav, still failing");
+  assert.equal(whoHas(it, Date.now() + 5 * 60_000).can, false);
 });
 
-test("one given to HQ is still on it while its own wait runs, and not a day later", async () => {
+test("a handoff follows a changing chat title and a rename, but not the next terminal at that address", async () => {
+  const terminal = live("t1", null, "done", { created_ms: 123, title: "Tidy the nav" }),
+    { cx } = start({ terminals: [terminal] }),
+    it = failure({ from: ["t1"] });
+  await fixIt(it, cx);
+  terminal.title = "Check the links";
+  assert.equal(whoHas(it).to?.address, "t1");
+  terminal.name = "menu";
+  assert.equal(whoHas(it).says, "Given to Menu, still failing");
+  terminal.created_ms++;
+  assert.equal(whoHas(it).to, null);
+});
+
+test("one given to HQ stays given through work, rest, closure and a restart, until a new run", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const { cx } = start({ terminals: [live("t9", "hq")] }),
     it = failure();
   await fixIt(it, cx);
@@ -133,8 +147,47 @@ test("one given to HQ is still on it while its own wait runs, and not a day late
     }),
   ];
   const later = (ms) => [whoHas(it, Date.now() + ms).says, whoHas(it, Date.now() + ms).can];
-  assert.deepEqual(later(5 * 60_000), ["HQ is on it", false]);
-  assert.deepEqual(later(86_400_000), ["HQ stopped, and it still fails", true], "a server can run for good");
+  assert.deepEqual(later(5 * 60_000), ["Given to HQ, still failing", false]);
+  host.state.terminals[0].status = "idle";
+  assert.deepEqual(later(86_400_000), ["Given to HQ, still failing", false]);
+  t.mock.timers.tick(300 * 86400_000);
+  const next = failure();
+  dismiss(failure(), cx);
+  start({ shared: structuredClone(host.state.shared), terminals: [] });
+  assert.deepEqual(later(0), ["Given to HQ, which has closed", false]);
+  assert.equal(whoHas(next).can, true);
+});
+
+test("runs days old and a runner that disconnected explain why Fix it is gone", async () => {
+  const it = failure();
+  const { cx, sent } = start({
+    terminals: [live("h", "hq")],
+    shared: { "tc.failures.why": { [it.url]: { lines: ["The hosted runner lost communication with the server."] } } },
+  });
+  const old = failure({ failedAt: Date.now() - 2 * 86400_000 });
+  for (const [one, reason] of [
+    [old, /2 days/],
+    [it, /runner/i],
+  ]) {
+    assert.match(whoHas(one).says, reason);
+    assert.equal(whoHas(one).can, false);
+    assert.equal(whoHas(one).on, false);
+    await fixIt(one, cx);
+  }
+  assert.equal(sends(sent).length, 0);
+  assert.equal(whoHas(failure({ failedAt: Date.now() - 86400_000 })).can, true);
+  assert.equal(whoHas(failure({ failedAt: null })).can, true);
+  const lost = failure();
+  start({
+    shared: {
+      "tc.failures.why": {
+        [lost.url]: {
+          lines: ["The runner: worker-3 lost communication with the server. Verify the machine is running."],
+        },
+      },
+    },
+  });
+  assert.equal(whoHas(lost).can, false);
 });
 
 test("one that couldn't be sent says why, and can be pressed again", async () => {
@@ -156,7 +209,7 @@ test("one that couldn't be sent says why, and can be pressed again", async () =>
   assert.equal(whoHas(it).can, true);
 });
 
-test("a second Fix it doesn't go to another agent in the terminal that had it, but on to HQ", async (t) => {
+test("a second Fix it goes neither to the same agent nor another in its terminal", async (t) => {
   // As it was seen: nav had it, was closed, and billing started in its terminal.
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   let pid = 10;
@@ -172,11 +225,12 @@ test("a second Fix it doesn't go to another agent in the terminal that had it, b
     };
   await fixes(one);
   await fixes({ ...one, from: [] });
-  assert.deepEqual(to(), ["t1", "t1"], "nav had it, and is there still");
+  assert.deepEqual(to(), ["t1"], "nav had it, and is there still");
   pid = 11;
   host.state.terminals = [live("t1", "billing"), live("t9", "hq")];
   await fixes(one);
-  assert.deepEqual(to(), ["t1", "t1", "t9"], "though what it pushed says that address too");
+  assert.deepEqual(to(), ["t1"], "a reused terminal doesn't reopen the run");
+  assert.equal(whoHas(one).says, "Given to Nav, which has closed");
 });
 test("a second Fix it goes nowhere else while the first one may be there still", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
@@ -197,7 +251,10 @@ test("a second Fix it goes nowhere else while the first one may be there still",
   host.state.hc = (...args) => (sent.push(args[0]), new Promise(() => {}));
   fixIt({ ...one, from: ["t1"] }, cx);
   for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
-  host.state.hc = hc;
+  host.state.hc = async (...args) => {
+    await hc(...args);
+    return { code: 1, stdout: "", stderr: "unavailable" };
+  };
   t.mock.timers.tick(3600_000);
   assert.deepEqual(to(), ["t1"]);
   await fixes(one);
@@ -208,6 +265,7 @@ test("a second Fix it goes nowhere else while the first one may be there still",
   assert.deepEqual(to(), ["t1", "t1"]);
   assert.match(JSON.stringify(whoHas(one)), /nothing here can tell which chat is in that terminal/);
   id = "nav";
+  host.state.hc = hc;
   await fixes(one);
   assert.deepEqual(to(), ["t1", "t1", "t1"]);
 });
@@ -236,7 +294,7 @@ test("with neither open it starts a session in the repo, with the words as its f
   ];
   host.state.terminals = [live("t6", "mine", "working"), live("t5", "fix-new-nav", "working")];
   await going;
-  assert.deepEqual([whoHas(it).says, whoHas(it).to.address], ["Fix new nav is on it", "t5"]);
+  assert.deepEqual([whoHas(it).says, whoHas(it).to.address], ["Given to Fix new nav, still failing", "t5"]);
   assert.equal(sends(sent).length, 0, "nothing is typed into it");
 });
 
@@ -266,9 +324,9 @@ test("a session it started is known by the chat it has once that's written down,
   await going;
   assert.equal(whoHas(it).to?.address ?? "t5", "t5");
   host.state.terminals = [live("t5", "fix-new-nav"), live("t9", "hq")]; // HQ opens meanwhile.
-  assert.deepEqual(await goes(), ["t5"]);
+  assert.deepEqual(await goes(), []);
   id = "cleared";
-  assert.deepEqual(await goes(), ["t9"]);
+  assert.deepEqual(await goes(), []);
 });
 test("one a reload cut off says so, and can be pressed again", async () => {
   const { cx } = start({ terminals: [live("t1", "nav")], hc: () => new Promise(() => {}) }),
@@ -349,7 +407,7 @@ test("a terminal whose agent has quit is only a shell, so nothing is typed into 
   const shell = { name: "bash", key: "shell", shell: true, agent: false };
   host.state.terminals = [live("t1", "nav", null, { program: shell })];
   assert.equal(takerOf(it).address, null);
-  assert.equal(whoHas(it).says, "Nobody's on it");
+  assert.equal(whoHas(it).says, "Given to Nav, which has closed");
   // It quits after the press, while why it failed is still being asked.
   const other = failure({ from: ["t2"] });
   host.state.terminals = [live("t2", "menu")];
@@ -505,7 +563,7 @@ test("what you do about one in the sidebar and in the log is the same, whichever
   assert.match(whoHas(inLog).says, /^Couldn't start/);
   host.state.terminals = [live("t9", "hq")];
   await fixIt(inSidebar, cx);
-  assert.deepEqual(says(), ["HQ is on it", "HQ is on it"]);
+  assert.deepEqual(says(), ["Given to HQ, still failing", "Given to HQ, still failing"]);
   assert.equal(whoHas({ ...inLog, runs: [`${RUN}3`] }).says, "Nobody's on it", "another push isn't touched");
 });
 

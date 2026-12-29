@@ -75,11 +75,16 @@ test("the servers are the ones gh is signed in to, and nothing else in its file 
 
 // Runs the script with a `gh` that is node under another name. `answers` is { stdout, stderr, code } for each server, with
 // `fewer` as what it says when it's asked again for a smaller number.
-function run(answers) {
+function run(answers, settings, added) {
   const root = tempFolder("reviews-"),
     log = join(root, "log"),
     fake = join(root, "fake.cjs");
   mkdirSync(join(root, "gh"));
+  if (settings !== undefined) {
+    mkdirSync(join(root, ".config/tc"), { recursive: true });
+    writeFileSync(join(root, ".config/tc/reviews.json"), JSON.stringify(settings));
+    if (added !== undefined) writeFileSync(join(root, ".config/tc/chat.json"), added);
+  }
   writeFileSync(
     join(root, "gh/hosts.yml"),
     Object.keys(answers)
@@ -92,7 +97,7 @@ function run(answers) {
   writeFileSync(
     fake,
     `if (/(^|[\\\\/])gh(\\.exe)?$/.test(process.argv0)) {
-    const args = process.execArgv.concat(process.argv.slice(1)), all = ${JSON.stringify(answers)}[args[args.indexOf("--hostname") + 1]], it = args.includes("most=10") ? all.fewer : all;
+    const args = process.execArgv.concat(process.argv.slice(1)), all = ${JSON.stringify(answers)}[args[args.indexOf("--hostname") + 1]], it = args.includes("after=second") ? all.second : args.includes("most=10") ? all.fewer : all;
     require("fs").appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n");
     process.stdout.write(it.stdout ?? ""); process.stderr.write(it.stderr ?? "");
     process.exit(it.code ?? 0);
@@ -100,6 +105,8 @@ function run(answers) {
   );
   const env = {
     ...process.env,
+    HOME: root,
+    USERPROFILE: root,
     PATH: `${join(root, "bin")}${delimiter}${process.env.PATH}`,
     GH_CONFIG_DIR: join(root, "gh"),
     NODE_OPTIONS: `--require=${JSON.stringify(fake.replaceAll("\\", "/"))}`,
@@ -128,10 +135,181 @@ const found = (nodes, named = [], own = []) =>
     },
   });
 
+test("To review puts the most recent request first, including team requests", async () => {
+  const { names } = await sidebar({ kept: answer([review(1, 4), review(2, 1, { mine: false }), review(3, 2)]) });
+  assert.deepEqual(names(), [2, 3, 1]);
+});
+
+test("both limited searches ask for the newest, and optional filters leave Your PRs alone", () => {
+  const older = pr({ reviewRequests: { nodes: [{ asCodeOwner: true, requestedReviewer: { id: ME } }] } }),
+    byHand = pr({ number: 8, url: older.url.replace("/7", "/8") }),
+    other = pr({ number: 9, url: older.url.replace("shop", "books") }),
+    team = pr({
+      number: 10,
+      url: older.url.replace("/7", "/10"),
+      reviewRequests: { nodes: [{ requestedReviewer: { id: "team", name: "Sales" } }] },
+    }),
+    server = {
+      "git.example.com": {
+        stdout: found([older, byHand, team, other], [], [{ ...other, repository: { nameWithOwner: "a/books" } }]),
+      },
+    };
+  const plain = run(server);
+  assert.equal(plain.hosts["git.example.com"].reviews.length, 4);
+  assert.equal(plain.asked[0].filter((arg) => arg.includes("sort:created-desc")).length, 2);
+  const { hosts, asked } = run(server, { repos: ["a/shop"], byHand: true });
+  assert.ok(asked[0].some((arg) => arg.includes("repo:a/shop")));
+  assert.deepEqual(
+    hosts["git.example.com"].reviews.map((one) => one.number),
+    [8],
+  );
+  assert.equal(hosts["git.example.com"].own.length, 1);
+  const broken = run(server, { repos: "shop" }).hosts["git.example.com"];
+  assert.match(broken.warning, /reviews.json/);
+  assert.equal(broken.reviews, undefined);
+  assert.equal(broken.own.length, 1);
+});
+
+const firstTwenty = () => {
+  const nodes = Array.from({ length: 20 }, (_, i) =>
+    pr({
+      number: i + 1,
+      url: `https://git.example.com/a/shop/pull/${i + 1}`,
+      reviewRequests: { nodes: [{ asCodeOwner: true, requestedReviewer: { id: ME } }] },
+    }),
+  );
+  const { data } = JSON.parse(found(nodes, nodes));
+  data.all.issueCount = 32;
+  data.named.pageInfo = { hasNextPage: true, endCursor: "second" };
+  return JSON.stringify({ data });
+};
+
+test("a repo filter still reports 32 requests when only 20 are shown", () => {
+  const { hosts, asked } = run({ "git.example.com": { stdout: firstTwenty() } }, { repos: ["a/shop"] });
+  assert.equal(hosts["git.example.com"].total, 32);
+  assert.equal(asked.length, 1);
+});
+
+test("by hand finds a personal request behind twenty automatic ones without fetching Your PRs twice", () => {
+  const second = {
+    stdout: JSON.stringify({
+      data: {
+        named: {
+          nodes: [pr({ number: 23, url: "https://git.example.com/a/shop/pull/23" })],
+          pageInfo: { hasNextPage: false },
+        },
+      },
+    }),
+  };
+  const ask = (second) =>
+    run({ "git.example.com": { stdout: firstTwenty(), second } }, { byHand: true, repos: ["a/shop"] });
+  const { hosts, asked } = ask(second);
+  assert.deepEqual(
+    hosts["git.example.com"].reviews.map((one) => one.number),
+    [23],
+  );
+  assert.equal(hosts["git.example.com"].total, 1);
+  assert.equal(asked.length, 2);
+  assert.match(asked[1].join(" "), /repo:a\/shop/);
+  assert.doesNotMatch(asked[1].join(" "), /pullRequests\(|all: search/);
+  const offline = ask({ code: 1 }).hosts["git.example.com"];
+  assert.equal(offline.reviews, undefined);
+  assert.deepEqual(offline.own, []);
+});
+
+test("a chat request goes once closed, merged or reviewed on this commit", () => {
+  const added = [{ pr: pr().url, at: "2026-12-03T12:00:00Z", why: "Check totals" }];
+  const rows = (state, oid) => {
+    const extra = pr({ state, headRefOid: "new", viewerLatestReview: { commit: { oid }, state: "COMMENTED" } });
+    const data = { ...JSON.parse(found([])).data, added0: { pullRequest: extra } };
+    return run({ "git.example.com": { stdout: JSON.stringify({ data }) } }, { added }).hosts["git.example.com"].reviews;
+  };
+  assert.deepEqual(
+    rows("OPEN", "old").map(({ why, asked }) => [why, asked]),
+    [["Check totals", Date.parse(added[0].at)]],
+  );
+  for (const state of ["CLOSED", "MERGED", "OPEN"]) assert.deepEqual(rows(state, state === "OPEN" ? "new" : "old"), []);
+});
+
+test("a missing chat file starts empty, a broken one keeps To review and still updates Your PRs", () => {
+  const own = pr({ repository: { nameWithOwner: "a/shop" } }),
+    data = { ...JSON.parse(found([pr()], [], [own])).data, added0: { pullRequest: pr({ state: "OPEN" }) } };
+  const ask = (text) => run({ "git.example.com": { stdout: JSON.stringify({ data }) } }, { added: "chat.json" }, text);
+  assert.equal(
+    ask(JSON.stringify([{ pr: pr().url, at: Date.now(), why: "Read the sums" }])).hosts["git.example.com"].reviews[0]
+      .why,
+    "Read the sums",
+  );
+  const empty = ask().hosts["git.example.com"];
+  assert.equal(empty.reviews.length, 1);
+  assert.equal(empty.partial, false);
+  const broken = ask("[").hosts["git.example.com"];
+  assert.match(broken.warning, /chat.json/);
+  assert.equal(broken.partial, true);
+  assert.equal(broken.reviews, undefined);
+  assert.equal(broken.own.length, 1);
+});
+
+test("only NOT_FOUND drops a missing chat request, keeping new reviews and other chat additions", () => {
+  const added = [8, 9].map((n) => ({ pr: pr().url.replace("/7", `/${n}`), at: Date.now(), why: "Read the sums" })),
+    data = {
+      ...JSON.parse(found([pr()])).data,
+      added0: null,
+      added1: { pullRequest: pr({ number: 9, url: added[1].pr, state: "OPEN" }) },
+    },
+    ask = (type) =>
+      run(
+        {
+          "git.example.com": {
+            code: 1,
+            stdout: JSON.stringify({ data, errors: [{ type, path: ["added0", "pullRequest"] }] }),
+          },
+        },
+        { added },
+      ).hosts["git.example.com"];
+  const ok = ask("NOT_FOUND");
+  assert.deepEqual(
+    ok.reviews?.map(({ number }) => number),
+    [7, 9],
+  );
+  assert.match(ok.warning, /added0/);
+  assert.equal(ok.partial, false);
+  assert.equal(ask("INTERNAL").reviews, undefined);
+});
+
+test("your pull outside a checkout waits for review only on a newer head without a failed check", () => {
+  const one = pr({
+    repository: { nameWithOwner: "a/shop" },
+    reviewDecision: "CHANGES_REQUESTED",
+    headRefOid: "new",
+    commits: { nodes: [{ commit: { oid: "new", committedDate: "2026-12-19T10:02:00Z" } }] },
+    reviews: { nodes: [{ submittedAt: "2026-12-19T10:01:00Z", commit: { oid: "old" } }] },
+  });
+  const { hosts, asked } = run({
+    "git.example.com": {
+      stdout: found(
+        [],
+        [],
+        [
+          one,
+          { ...one, statusCheckRollup: { state: "FAILURE" } },
+          { ...one, reviews: { nodes: [{ submittedAt: "2026-12-19T10:03:00Z" }] } },
+        ],
+      ),
+    },
+  });
+  assert.deepEqual(
+    hosts["git.example.com"].own.map((item) => item.review),
+    ["rereview", "changes", "changes"],
+  );
+  assert.match(asked[0].join(" "), /reviews\(last: 1, states: \[CHANGES_REQUESTED\]\)/);
+});
+
 test("a single Enterprise sign-in gets your open PRs and reviews together without a newer search type", () => {
   const one = pr({
     repository: { nameWithOwner: "A/Shop" },
     headRefName: "cart",
+    headRefOid: "new",
     reviewDecision: "CHANGES_REQUESTED",
     updatedAt: "2024-10-01T12:00:00Z",
   });
@@ -144,6 +322,8 @@ test("a single Enterprise sign-in gets your open PRs and reviews together withou
   assert.match(query, /viewer\s*\{[^}]*pullRequests\([^)]*states:\s*\[?OPEN/);
   assert.doesNotMatch(query, /ISSUE_ADVANCED/);
   assert.equal(hosts["git.example.com"].reviews.length, 1);
+  assert.equal(hosts["git.example.com"].own[0].sha, "new");
+  assert.equal(hosts["git.example.com"].own[0].opened, Date.parse(one.createdAt));
   assert.deepEqual(
     hosts["git.example.com"].own.map(({ repo, review, ci, at }) => [repo, review, ci, at]),
     [
