@@ -204,6 +204,21 @@ grep -q 'dies.test.mjs died with exit code 7, signal ~\. The last it wrote:$' <<
 git rm -qf a/dies.test.mjs
 git rm -qf a/two.test.mjs a/three.test.mjs a/four.test.mjs
 git commit -qam red && git update-ref refs/remotes/origin/main HEAD
+mkdir -p .claude/hooks
+echo 'console.log("good")' >.claude/hooks/input.test.mjs
+git add .claude/hooks/input.test.mjs
+out=$(bash "$run" hooks) && fail "the Windows hook check needs shell suites too"
+grep -q 'no shell hook tests' <<<"$out" || fail "names the missing shell suites"
+echo 'echo shell-hook' >.claude/hooks/guard.test.sh
+echo 'throw Error("bad hook")' >.claude/hooks/input.test.mjs
+git add .claude/hooks
+out=$(bash "$run" hooks) && fail "a red Node hook test fails the Windows check"
+grep -qx shell-hook <<<"$out" && grep -q 'bad hook' <<<"$out" || fail "the shell and Node hook tests both run"
+echo 'console.log("good")' >.claude/hooks/input.test.mjs
+out=$(bash "$run" hooks) || fail "failures outside the hooks don't count in the Windows hook check"
+echo 'exit 1' >.claude/hooks/guard.test.sh
+out=$(bash "$run" hooks) && fail "a red shell hook test fails the Windows check"
+git rm -qf .claude/hooks/*.test.*
 mkdir a/shared
 echo 'export const two = 2;' >a/shared/two.mjs; echo 'export * from "./shared/two.mjs";' >a/more.mjs
 printf 'import test from "node:test";\nimport "./more.mjs";\ntest("far", () => {});\n' >a/far.test.mjs; git add a; git commit -qm more; git update-ref refs/remotes/origin/main HEAD

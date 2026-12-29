@@ -14,6 +14,9 @@ on:
       base:
         description: The commit that what changed is counted from, the same for every part, since main can move on meanwhile
         type: string
+      hooks:
+        description: Also test the Claude hooks on Windows
+        type: boolean
 
 permissions:
   contents: read
@@ -26,16 +29,26 @@ jobs:
       # A public repo gets 20 computers at once and a push to main takes 9, so this takes few. github-tests.mjs reads how many
       # parts there are from these names.
       matrix:
-        part: [1/4, 2/4, 3/4, 4/4]
-    runs-on: ubuntu-latest
+        part: ${{ fromJSON(inputs.hooks && '["1/4","2/4","3/4","4/4","hooks"]' || '["1/4","2/4","3/4","4/4"]') }}
+    runs-on: ${{ matrix.part == 'hooks' && 'windows-latest' || 'ubuntu-latest' }}
     # github-tests.mjs waits four at the most.
     timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
     steps:
+      # Same Git Bash line endings and direct jq.exe as check.yml. Killing the shim leaves its child running.
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          git config --global core.autocrlf input
+          (Get-Item "$env:ChocolateyInstall\lib\jq\tools\jq.exe").DirectoryName >> $env:GITHUB_PATH
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # All of it, so the commit below is there however far back it is.
-          fetch-depth: 0
+          fetch-depth: ${{ matrix.part == 'hooks' && 1 || 0 }}
         env:
           # One download stood still for 110 seconds on 2026-12-24. Git gives up after 10 like that, and this step tries again.
           GIT_HTTP_LOW_SPEED_LIMIT: 1000
@@ -54,11 +67,11 @@ jobs:
       - id: tests
         run: .github/run-tests.sh "$WHAT" "$PART" && echo passed=1 >>"$GITHUB_OUTPUT" || true
         env:
-          WHAT: ${{ inputs.what }}
+          WHAT: ${{ matrix.part == 'hooks' && 'hooks' || inputs.what }}
           BEFORE: ${{ inputs.base }}
-          PART: ${{ matrix.part }}
+          PART: ${{ matrix.part == 'hooks' && '1/1' || matrix.part }}
           SUITE_LIMIT: 150 # So a suite that hangs is named within those four minutes. The slowest takes under 100 here.
-          AT_ONCE: 4
+          AT_ONCE: ${{ matrix.part == 'hooks' && 2 || 4 }}
 
       - name: every test passed
         if: steps.tests.outputs.passed

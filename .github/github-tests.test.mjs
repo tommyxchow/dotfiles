@@ -117,7 +117,7 @@ async function setUp(
       return reply(200, {
         jobs: parts.map((part, i) => ({
           id: i,
-          name: `part ${i + 1}/${part.of ?? parts.length}`,
+          name: part.name ?? `part ${i + 1}/${part.of ?? parts.length}`,
           status: part.status ?? "completed",
           conclusion: part.conclusion ?? "success",
           steps: [{ name: "every test passed", conclusion: part.red || part.conclusion ? "skipped" : "success" }],
@@ -204,7 +204,27 @@ test("every part counts from one commit, and no tag goes along", async (t) => {
   assert.equal((await go()).code, 0);
   assert.notEqual(seen.runs[0].sha, sha);
   assert.equal(seen.runs[0].base, base);
+  assert.equal(seen.runs[0].hooks, undefined);
   assert.equal(git(bare, "tag"), "");
+});
+
+test("a hook anywhere in the push needs the Windows result even after Linux passes", async (t) => {
+  const parts = [passed, passed];
+  const { mine, go, seen } = await setUp(t, { parts });
+  mkdirSync(join(mine, ".claude/hooks"), { recursive: true });
+  commit(mine, ".claude/hooks/guard.sh");
+  commit(mine, "notes");
+  const { code, out } = await go();
+  assert.equal(seen.runs[0].hooks, true);
+  assert.equal(code, 75, out);
+  assert.match(out, /here changed.*\.github\/run-tests\.sh hooks on Windows/);
+  parts.unshift({ ...red, name: "part hooks" });
+  parts[1] = parts[2] = { ...passed, of: 2 };
+  const failed = await go();
+  assert.equal(failed.code, 1, failed.out);
+  assert.match(failed.out, /FAIL  it broke/);
+  parts[0] = { ...passed, name: "part hooks" };
+  assert.equal((await go()).code, 0);
 });
 
 test("a failing test fails it, with what its part said and no other", async (t) => {

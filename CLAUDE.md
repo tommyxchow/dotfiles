@@ -44,13 +44,15 @@ or wait for it.
 
 Before a push, commit and then run `.github/linux-tests.sh changed`. It runs the
 Node tests and shell suites that cover the changed files on GitHub's free
-computers in about a minute, which leaves this PC free. It also fails when a JS
+computers. A change under `.claude/hooks` also runs all hook tests on one
+Windows runner there, even for a Windows-only fix. It also fails when a JS
 file isn't formatted, which `.github/bun.sh fmt` fixes, or when the linter, or
 the type check of Herdr's pages, finds a bug. The commit goes to a branch there that's deleted right after, once the
 leak check has read it. When it can't use GitHub, as with uncommitted
 edits or in a fork, it stops and says why. To run locally on purpose, use
-`.github/linux-tests.sh here changed`. For a change to what a script does only on
-Windows, run `.github/run-tests.sh changed` instead, which stays on Windows. A
+`.github/linux-tests.sh here changed`. If hooks changed, also run
+`.github/run-tests.sh hooks` on Windows. For a Windows-only change outside those
+hooks, run `.github/run-tests.sh changed` instead, which stays on Windows. A
 session landing several branches runs every Node test once, with
 `.github/linux-tests.sh node`. Hold the push while `main`'s last finished run is
 red, unless the push fixes it.

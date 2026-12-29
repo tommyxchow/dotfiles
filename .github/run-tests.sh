@@ -3,6 +3,7 @@
 # Windows and bash 3.2 on macOS.
 #   run-tests.sh node [i/n]    the Node tests, or one part of them
 #   run-tests.sh shell [i/n]   the shell suites, or one part of them
+#   run-tests.sh hooks         all Claude hook tests, both shell and Node
 #   run-tests.sh changed [i/n] only what covers the difference from origin/main, of both, or one part of it, and in the first
 #                              part whether every file is formatted and whether the linter or the type check finds a bug
 # The suites run four at a time, and two on CI, whose machines are small: there each then takes
@@ -14,8 +15,8 @@
 part=${2:-1/1}
 [[ $part =~ ^[1-9][0-9]*/[1-9][0-9]*$ ]] && [ "${part%/*}" -le "${part#*/}" ] || set -- usage
 case "$1" in
-  node | shell | changed) ;;
-  *) echo "usage: run-tests.sh node [i/n] | shell [i/n] | changed" >&2; exit 64 ;;
+  node | shell | changed | hooks) ;;
+  *) echo "usage: run-tests.sh node [i/n] | shell [i/n] | changed | hooks" >&2; exit 64 ;;
 esac
 # Git names files from the folder it's run in, so a run from further down would find that nothing changed.
 here=$(cd "$(dirname "$0")" && pwd) && cd "$(git rev-parse --show-toplevel)" || exit 1
@@ -156,7 +157,15 @@ one() {
 export -f one limited
 
 changed=
-if [ "$1" = changed ]; then
+shell_tests='*.test.sh'
+if [ "$1" = hooks ]; then
+  shell_tests='.claude/hooks/*.test.sh'
+  tests=$(git ls-files '.claude/hooks/*.test.mjs') || exit 1
+  [ -n "$tests" ] || { echo "::error::no Node hook tests"; exit 1; }
+  git ls-files --error-unmatch "$shell_tests" >/dev/null 2>&1 || { echo "::error::no shell hook tests"; exit 1; }
+  nodes "$out/node.tap" --test-reporter=spec --test-reporter-destination=stdout $tests >"$out/node.log" 2>&1 &
+  node_run=$!
+elif [ "$1" = changed ]; then
   base=$(git rev-parse -q --verify "${BEFORE:-$(git merge-base origin/main HEAD)}^{commit}") || { echo "::error::nothing to count what changed from"; exit 1; }
   # Every file, since that takes no longer than a few.
   code=
@@ -205,7 +214,7 @@ done <<<"$changed"
 named=
 [ "${#names[@]}" = 0 ] || named=$(git grep -lwF "${names[@]}" -- '*.test.sh')
 # As share reads them, in the order they run.
-ordered=$(git ls-files -co --exclude-standard '*.test.sh' | tr '\n' '\0' | xargs -0 wc -l |
+ordered=$(git ls-files -co --exclude-standard "$shell_tests" | tr '\n' '\0' | xargs -0 wc -l |
   CHANGED=$changed NAMED=$named SECONDS_IN=$seconds awk '
     BEGIN {
       while ((getline each < ENVIRON["SECONDS_IN"]) > 0) { split(each, its, " "); takes[its[2]] = its[1] }

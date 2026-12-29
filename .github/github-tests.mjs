@@ -116,19 +116,20 @@ export async function githubTests(
     await untracked(git); // On its own, since it can write the settings that every check above reads.
 
     branch = `${UNDER}${Math.floor(began / SECOND)}-${randomBytes(4).toString("hex")}-${short}`;
-    const pushed = await git("push", "-q", "--no-follow-tags", "origin", `${sha}:refs/heads/${branch}`).catch(
-      (error) => error,
-    );
+    const [pushed, hooks] = await Promise.all([
+      git("push", "-q", "--no-follow-tags", "origin", `${sha}:refs/heads/${branch}`).catch((error) => error),
+      what === "changed" && git("diff", "--name-only", "--no-renames", base.trim(), sha, "--", ".claude/hooks/"),
+    ]);
     // Git keeps track of a branch it pushed, whatever that setting says.
     await git("update-ref", "-d", `refs/remotes/origin/${branch}`).catch(() => {});
     if (pushed instanceof Error)
       throw new RunHere(`GitHub didn't get the commit (${lastLine(pushed.stderr) || pushed.message})`);
-    const started = await start(ask, branch, { what, base: base.trim() }, limits);
+    const started = await start(ask, branch, { what, base: base.trim(), hooks: hooks ? true : undefined }, limits);
     runId = started.workflow_run_id;
     say(`github-tests: ${short} is being tested at ${started.html_url}`);
     sweep(ask).catch(() => {});
 
-    const jobs = await finished(ask, runId, limits, began);
+    const jobs = await finished(ask, runId, limits, began, Boolean(hooks));
     over = true;
     const passed = (job) =>
         job.steps.some((step) => step.name === "every test passed" && step.conclusion === "success"),
@@ -159,7 +160,8 @@ export async function githubTests(
     return failed.length ? 1 : 0;
   } catch (error) {
     const why = error instanceof RunHere ? error.message : `it broke (${error.message})`;
-    say(`github-tests: ${why.replace(/[\r\n]+/g, " ")}. To run locally: .github/linux-tests.sh here ${what}`);
+    const extra = what === "changed" ? ". If hooks changed, also run .github/run-tests.sh hooks on Windows." : "";
+    say(`github-tests: ${why.replace(/[\r\n]+/g, " ")}. To run locally: .github/linux-tests.sh here ${what}${extra}`);
     return HERE;
   } finally {
     if (branch) await leave();
@@ -216,7 +218,7 @@ async function start(ask, ref, inputs, limits) {
 }
 
 // The run's jobs, once all of them are over.
-async function finished(ask, id, limits, began) {
+async function finished(ask, id, limits, began, hooks) {
   const sent = Date.now();
   let heard = sent;
   for (;;) {
@@ -231,8 +233,12 @@ async function finished(ask, id, limits, began) {
       if (now - heard > limits.answer) throw new RunHere("GitHub stopped answering");
       continue;
     }
-    // Each is named "part 1/4", so one that GitHub doesn't list yet is missed.
-    const all = jobs.length > 0 && jobs.length === Number(jobs[0].name.split("/")[1]);
+    // GitHub can list the Windows job first, or only after Linux has finished.
+    const linux = jobs.filter((job) => job.name !== "part hooks");
+    const all =
+      linux.length > 0 &&
+      linux.length === Number(linux[0].name.split("/")[1]) &&
+      jobs.length === linux.length + Number(hooks);
     if (all && jobs.every((job) => job.status === "completed")) return jobs;
     const started = jobs.filter((job) => /^(in_progress|completed)$/.test(job.status)).length,
       wait = limits.computer * (started ? 2 : 1); // With one part started, the others are next in line.
