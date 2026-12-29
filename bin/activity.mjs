@@ -34,8 +34,8 @@
 //                                 or try something new in Herdr once live. `--on none` clears it. `--project <repo>` says which project
 //                                 it's for, or `--project everyday` that it's for none: any lane's name will do. A session's own request has
 //                                 its repo by itself, and one with none said has its session's. A session's own ask is by that session, and
-//                                 HQ says whose with `--by`. `--at <when>` says when it came to stand there, for one marked
-//                                 late. With nothing after `ask` it lists them.
+//                                 HQ says whose with `--by`. `--at <when>` dates a new request or a change of status.
+//                                 `ask` and `ask list` list them in the order asked.
 //                                 One that needs them takes something to press on Home: a `--link`, a `--by` to go to, or
 //                                 `--copy "<words>"` for what they have to paste. `--question <number>` says which question it waits on, as
 //                                 many as you like, and their answers settle it. They can let one go there, which `back` takes back.
@@ -477,7 +477,8 @@ function ask(args, now = Date.now()) {
     if (Object.keys(values).length) throw new Misuse("which ask? its number, or what they asked for in quotes");
     if (!asks.length) console.log("Nothing asked is kept.");
     // As Home has it: one they've answered is with its session again, though nobody has marked it.
-    for (const one of heardIn(asks, answersOf(linesIn(dayTexts(logDir()))), needingDocs()))
+    const listed = heardIn(asks, answersOf(linesIn(dayTexts(logDir()))), needingDocs());
+    for (const one of listed.sort((a, b) => a.asked - b.asked))
       console.log(
         `${String(one.number).padStart(4)}  ${one.stands.padEnd(9)}  ${[`${one.title}${one.by ? ` (${one.by})` : ""}`, one.project && `in ${one.project}`, one.more, one.note && `they wrote: ${oneLine(one.note.words)}`, ...one.links].filter(Boolean).join(" | ")}`,
       );
@@ -537,7 +538,8 @@ function ask(args, now = Date.now()) {
   if (was && again >= was.number) throw new Misuse(`ask ${was.number} comes after the one it brings back`);
   if (was && stands === undefined && !Object.keys(values).length)
     throw new Misuse(`that is ask ${was.number} already: say where it stands`);
-  if (values.at !== undefined && !stands) throw new Misuse("--at says when it came to stand somewhere, so say where");
+  if (was && values.at !== undefined && !stands)
+    throw new Misuse("--at says when it came to stand somewhere, so say where");
   const at = stands ?? was?.stands ?? "next",
     went = values.at && timeFrom(values.at, now),
     says = oneLine(typed(more, "what came of it")),
@@ -635,7 +637,7 @@ function ask(args, now = Date.now()) {
     const known = lostWith(was, { links, on: values.on ?? was.on, by: whose, stands: at });
     if (known) said.project = known;
   }
-  const own = was?.number ?? newAsk({ ask: at, asked: new Date(now).toISOString(), title, ...said }, now);
+  const own = was?.number ?? newAsk({ ask: at, asked: said.went ?? new Date(now).toISOString(), title, ...said }, now);
   if (was) change(was, { ...(stands && { ask: stands }), ...(numbered && title && { title }), ...said });
   if (old) change(old, { ask: "dropped", more: `Replaced by ask ${own}` });
   console.log(own);

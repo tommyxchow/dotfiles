@@ -427,6 +427,23 @@ test("ask list only lists and a new ask takes more than one word", () => {
   assert.equal(cli(["ask"], { home }).stdout, before);
 });
 
+test("late questions list in asked order and keep that time when the answer changes", () => {
+  const { home, log } = cli(["ask", "Can it sort?", "--at", "2026-12-19 10:00am"]);
+  cli(["ask", "Can it print?", "answered", "Yes", "--at", "2026-12-19 9:15am"], { home });
+  const saved = () => asksOf(linesIn([readFileSync(join(log, "2026-12-19.jsonl"), "utf8")]));
+  assert.deepEqual(
+    saved().map(({ asked, went }) => [asked, went]),
+    [
+      [at(19, 10), at(19, 10)],
+      [at(19, 9, 15), at(19, 9, 15)],
+    ],
+  );
+  assert.match(cli(["ask"], { home }).stdout, /print.*sort/s);
+  cli(["ask", "1", "answered", "Yes", "--at", "2026-12-19 11:00am"], { home });
+  assert.equal(saved()[0].asked, at(19, 10));
+  assert.equal(saved()[0].went, at(19, 11));
+});
+
 test("what the retro corrects the morning after stays on the day it was", () => {
   const { home, log } = cli(["add", "shipped", "Totals add up", "--by", "nav"]),
     id = cli(["--json"], { home }).stdout.match(/"id":"([^"]+)"/)[1],
