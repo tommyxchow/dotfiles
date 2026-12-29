@@ -149,6 +149,12 @@ function hookRun(guard, command, env = {}, files = [], tool = "Bash", raw = unde
   return { program, args, options, cwd };
 }
 
+test("settings: an impatient GitHub watch shows the minute interval", () => {
+  const result = feed("settings", "gh pr checks 8 --watch --fail-fast");
+  assert.equal(result.status, 2, told(result));
+  assert.match(result.stderr, /--interval 60/);
+});
+
 for (const guard of guards) {
   test(`${guard} reads input piped from node`, () => {
     const result = feed(guard, "git push origin main; while true; do sleep 5; done");
