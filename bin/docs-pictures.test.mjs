@@ -265,33 +265,7 @@ test("one that can't be written waits for the next run, and no picture ends up i
     shows(),
     all.map((bytes) => pixelsOf(bytes).hash),
   );
-  assert.deepEqual(fs.readdirSync(f.state).sort(), ["seen.json", "was.json"]);
-});
-
-test("a lock that a killed run left doesn't stop the next", async (t) => {
-  const f = folder(t),
-    lock = path.join(f.state, "lock");
-  fs.mkdirSync(f.state, { recursive: true });
-  for (const [i, by] of ["", String(process.pid)].entries()) {
-    f.put(`nav/${i}.png`, photo(300, 200 + i, shades));
-    fs.writeFileSync(lock, by);
-    fs.utimesSync(lock, new Date(0), new Date(0));
-    assert.equal((await f.shrink()).count, 1);
-  }
-});
-
-test("a run whose place was taken writes nothing more", async (t) => {
-  const f = folder(t),
-    bytes = photo(300, 200, shades);
-  f.put("nav/a.png", bytes);
-  const put = (file, packed) => {
-    fs.writeFileSync(file, packed);
-    fs.writeFileSync(path.join(f.state, "lock"), "another");
-  };
-  await assert.rejects(f.shrink({ put }), /another run took over/);
-  assert.deepEqual(fs.readFileSync(f.at("nav/a.png")), bytes);
-  assert.equal(fs.existsSync(path.join(f.state, "was.json")), false);
-  assert.equal(fs.readFileSync(path.join(f.state, "lock"), "utf8"), "another");
+  assert.deepEqual(fs.readdirSync(f.state).sort(), ["seen.json", "turn", "was.json"]);
 });
 
 test("two at once take turns", async (t) => {

@@ -10,14 +10,14 @@
 // ~/.local/state/docs-pictures holds `seen.json`, the pictures it has been through, and `was.json`, by the id git has for each packed picture, the ids
 // of what it was. docs-backup needs that one: a picture that must stay on this computer is known by its id. Two files with the same pixels can
 // end up the same, so there can be several. `failed.json` says why the last run stopped, for `docs-backup status`.
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { crc32, deflate } from "node:zlib";
 import { chunksOf, isSolid, opened, pixelsOf, withoutAlpha } from "../herdr-app/mods/tc-docs/png.mjs";
-import { replaceFile } from "./replace-file.mjs";
+import { hold, replaceFile } from "./replace-file.mjs";
 import { DAY_MS } from "./when-away.mjs";
 
 const squeeze = promisify(deflate);
@@ -32,7 +32,7 @@ const AS_IT_IS_MS = 3 * DAY_MS;
 const TOGETHER = 100; // Docs reads the folder again when a file in it changes, so they're put in place in bursts.
 const MOST_MS = 20 * 60_000; // Then the other daily jobs have their turn.
 const AGAIN_MS = 2 * 60 * 60_000; // After one that failed.
-const STALE_MS = MOST_MS + 10 * 60_000; // No run takes as long, so its lock is a killed one's, whoever has its number now.
+const LONGEST_MS = MOST_MS + 10 * 60_000; // No run takes as long.
 
 // The id git gives these bytes.
 export const blobId = (bytes) => createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
@@ -189,41 +189,16 @@ function pngsIn(docs, photos) {
   walk("");
   return found;
 }
-const isRunning = (pid) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return err.code === "EPERM";
-  }
-};
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-const holderOf = (lock) => {
-  try {
-    return { by: fs.readFileSync(lock, "utf8"), age: Date.now() - fs.statSync(lock).mtimeMs };
-  } catch {
-    return null;
-  }
-};
 // Waits for the other one, so a send doesn't go ahead of the packing.
 async function alone(lock, work) {
-  const me = `${process.pid} ${randomUUID()}`;
-  for (const end = Date.now() + STALE_MS; ; await sleep(200)) {
-    try {
-      fs.writeFileSync(lock, me, { flag: "wx" });
-      break;
-    } catch (err) {
-      if (err.code !== "EEXIST" && err.code !== "EPERM") throw err;
-      const it = holderOf(lock),
-        pid = Number.parseInt(it?.by, 10);
-      if (it && (it.age > STALE_MS || (pid && !isRunning(pid)))) fs.rmSync(lock, { force: true });
-      else if (Date.now() > end) throw new Error("another one is still packing");
-    }
-  }
+  let letGo;
+  for (const end = Date.now() + LONGEST_MS; !(letGo = hold(lock)); await sleep(200))
+    if (Date.now() > end) throw new Error(`another one is still packing, or ${lock} can't be written`);
   try {
-    return await work(() => holderOf(lock)?.by === me);
+    return await work();
   } finally {
-    if (holderOf(lock)?.by === me) fs.rmSync(lock, { force: true });
+    letGo();
   }
 }
 
@@ -240,13 +215,13 @@ export async function shrinkPictures({
   fs.mkdirSync(state, { recursive: true });
   const failed = path.join(state, path.basename(FAILED));
   try {
-    const done = await alone(path.join(state, "lock"), async (isMine) => {
+    const done = await alone(path.join(state, "turn"), async () => {
       // From ones that were killed.
       for (const name of fs.readdirSync(state).filter((name) => name.startsWith("run-")))
         fs.rmSync(path.join(state, name), { recursive: true, force: true });
       const parts = fs.mkdtempSync(path.join(state, "run-")); // Its own, so no other run's pictures can be taken for its.
       try {
-        return await packAll({ docs, state, photos, parts, before, put, isMine, atOnce, stop });
+        return await packAll({ docs, state, photos, parts, before, put, atOnce, stop });
       } finally {
         fs.rmSync(parts, { recursive: true, force: true });
       }
@@ -287,7 +262,7 @@ function sameShot(full, stat) {
     now.mtimeMs === stat.mtimeMs
   );
 }
-async function packAll({ docs, state, photos, parts, before, put, isMine, atOnce, stop }) {
+async function packAll({ docs, state, photos, parts, before, put, atOnce, stop }) {
   const seenAt = path.join(state, "seen.json"),
     wasAt = path.join(state, "was.json"),
     had = seenIn(state),
@@ -325,8 +300,6 @@ async function packAll({ docs, state, photos, parts, before, put, isMine, atOnce
         while (some.length && (photos || !stop())) await pack(some.shift()).catch(() => {});
       }),
     );
-    // After the PC slept through a run, another can have taken over, and has written more in there since.
-    if (!isMine()) throw new Error("another run took over");
     if (was && ready.length) save(wasAt, was);
     before();
     for (const { file, full, part, stat, id, original, saved } of ready)
