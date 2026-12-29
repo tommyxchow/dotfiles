@@ -2354,7 +2354,7 @@ test("a session Herdr says has an error, or is in no state we know, stands in th
   }
 });
 
-test("a session in the small town has the card of its row on a rest, its doc in it, the row's menu on a right click, and a click goes to it", async (t) => {
+test("a session in the hills says in a tooltip what it makes and how it stands, has the row's menu on a right click, and a click goes to it", async (t) => {
   atOne(t);
   // One of the land, since those of the sea are out in the bay, at the edge.
   const one = await sidebar({
@@ -2369,17 +2369,9 @@ test("a session in the small town has the card of its row on a rest, its doc in 
     plan: { path: "C:/docs/nav/plan.md", title: "Fix the nav" },
   }))(side.agents.work.of);
   restOn("agent-nav");
-  const usual = text(row("agent-nav-inside"));
-  assert.match(usual, /Fix the nav/);
-  restOn("town-nav");
-  assert.equal(text(row("town-nav-inside")), usual);
-  assert.equal(row("agent-nav-inside"), null, "one card at a time");
-  // Beside the sidebar and not beside whoever it's about, which would cover the others.
-  const at = row("town-pet-nav"),
-    past = style(find(side.render(cx), "town-strip-all"), "w") - style(at, "left") - style(at, "w");
-  assert.ok(past > 20);
-  assert.ok(style(row("town-nav-inside"), "ml") >= past, `${style(row("town-nav-inside"), "ml")} past ${past}`);
-  assert.equal(side.agents.cards.rows.get("town-nav").lights, "town-pet-nav", "counted as the character's");
+  assert.match(text(row("agent-nav-inside")), /Fix the nav/, "the full card stays on its row");
+  // Over whoever it's about there's a tooltip, with no more than who it is, what it's making and how it stands.
+  assert.match(row("town-pet-nav-face").tip, /^Nav\nFix the nav\nNothing new$/);
   host.ran.length = 0;
   row("town-pet-nav").handlers.on_click({}, { ...cx, stop_propagation() {} });
   const went = JSON.stringify(host.ran);

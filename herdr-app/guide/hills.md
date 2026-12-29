@@ -22,7 +22,7 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
   day's hat and when it's asleep, and both take it from there, which `figure.test.mjs` holds them to for every state and
   holiday. Nobody holds a tool: the step is in words beside each. How each stands says how it is: at work it does what only its animal does, one that waits looks round, and sleeps after five minutes of it,
   one that's done lies down, one asleep has its Zs, one whose work went wrong sits, and one that needs you looks out at you under a red dot. That's `drawnAs` in `town-crew.js`.
-  Resting on one opens the card of its row, and a right click that row's menu.
+  Resting on one says over it who it is, what it is making, how it stands and what it waits on you for (`about` in `town-strip.js`), and the full card stays on its row. A right click opens that row's menu.
 - **The animals live on all of the hills, at sea and in the air**, by `tc-side/town-roam.js`: each has its own place in the row at the front, and `SPOTS` is where else one can be: on the near hill,
   out in the bay, and past the highway on the far hill, where only the small ones go (`SMALL`), or they'd be taller than the house. Every 75 to 105 seconds one of them goes to another spot or does its trick (`OWN` in
   `town-tricks.js`, or else its move at work). A walk goes in steps of 6px, three or four a second, between two drawings, straight there, or round behind the near hill where that would cross the highway (`wayTo`): a test has

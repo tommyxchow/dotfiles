@@ -116,7 +116,7 @@ import {
   waitsFor,
 } from "./shared/waiting.js";
 import { failureFoot } from "./shared/failure-view.js";
-import { COLUMN, agentCard } from "./shared/agent-card.js";
+import { COLUMN, agentCard, goalOf as leadOf } from "./shared/agent-card.js";
 import { called } from "./shared/hq.js";
 import { appIcon } from "./shared/app-icon.js";
 import { agentIcon, rowAnimal } from "./shared/plays.js";
@@ -1229,16 +1229,6 @@ export class AgentList {
           open: (address, cx) => this.go(cx, () => this.openAt(address)),
           answer: ({ address, yours }, cx) =>
             this.go(cx, () => (yours?.path || yours?.question ? this.answer(cx, yours) : this.openAt(address))),
-          who: (pet, el, { past }) => {
-            const k = this.byAddr.get(pet.address);
-            if (!k || !this.work || this.within) return null;
-            return this.carded(t, k, el, {
-              name: pet.name,
-              status: pet.status,
-              id: `town-${pet.address}`,
-              how: { past, lights: `town-pet-${pet.address}` },
-            });
-          },
           menu: ({ address }, e, cx) => this.menuOf(t, this.byAddr.get(address), e, cx),
         }),
     };
@@ -1255,6 +1245,7 @@ export class AgentList {
           ...this.looksOf(k, status),
           yours: this.waitsOnYou(k, status),
           line: this.rowSays(k, status) ?? null,
+          making: k && this.work ? leadOf({ task: this.work.task(this.work.of(k)), name }) : null,
         };
       };
     return [

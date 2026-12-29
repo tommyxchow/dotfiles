@@ -279,6 +279,13 @@ const DOWN = { duration: 750, easing: "linear" },
   /** @type {Transition} */
   BURNS = { duration: 330, delay: 400, easing: "ease-out" };
 
+// What the tooltip over one of them says: who it is, what it's making, how it stands and since when, and what it waits on you for. The card on its row
+// has the rest, and down here a card that tall would cover the hills it's about.
+export const about = ({ name, address, making = null, state, since, yours = null }) => ({
+  title: called(name, address),
+  under: [making, stateSaid(state, { since }), yours?.says && brief(yours.says)],
+});
+
 const STANDS_FOR = 10_000, // How long after they're first there one that comes in walks. Till then they're only being read.
   STUCK_MS = 1500; // With no step for this long somebody on the way has lost the timer.
 const SAID = "town.said";
@@ -1048,11 +1055,11 @@ export class TownStrip {
   }
   // Whether there's land to be out on.
   get isOpen() {
-    return this.form === "town" && this.roam.wide !== null;
+    return Boolean(this.form) && this.roam.wide !== null;
   }
   // What of them can be pointed at and pressed, and what one of them says. `open(address, cx)` goes to a session and `answer(pet, cx)` to what it
-  // asks. `who(pet, el, how)` puts the card of its row in the list on a session, or gives null, and `menu(pet, e, cx)` opens that row's menu.
-  people(t, { wide, open, answer, who = (_pet, _el, _how) => null, menu = (_pet, _e, _cx) => {} }) {
+  // asks. `menu(pet, e, cx)` opens the menu of its row in the list.
+  people(t, { wide, open, answer, menu = (_pet, _e, _cx) => {} }) {
     if (!this.form) return div();
     this.peopleView = t.motion?.own?.entity;
     return (
@@ -1062,7 +1069,7 @@ export class TownStrip {
         .children(
           this.inView()
             .filter((pet) => this.places.has(pet.address))
-            .map((pet) => this.pet(t, pet, wide, { open, who, menu }))
+            .map((pet) => this.pet(t, pet, wide, { open, menu }))
             .filter(Boolean),
         )
         // One that no longer stands there takes what it said along.
@@ -1106,8 +1113,8 @@ export class TownStrip {
       own = Math.max(LEAST, across);
     return { left: x - own / 2, bottom: up - 2, wide: own, tall: Math.max(LEAST, bodyIn(pet, size).tall + 2) };
   }
-  pet(t, pet, wide, { open, who, menu }) {
-    const { address, name, state, since } = pet,
+  pet(t, pet, wide, { open, menu }) {
+    const { address } = pet,
       hit = this.hitOf(pet, wide),
       { left, wide: across } = hit,
       isUp = this.isUp(pet),
@@ -1151,18 +1158,14 @@ export class TownStrip {
           open(address, cx);
         })
         .on_mouse_down("right", (e, cx) => menu(pet, e, cx))
-        // The card stands beside the sidebar, however far in who it's about stands.
-        .child(
-          who(pet, face, { past: Math.max(0, wide - left - across) }) ??
-            face.map(tipOn(t, id, { title: called(name, address), under: stateSaid(state, { since }) })),
-        )
+        .child(face.map(tipOn(t, id, about(pet))))
     );
   }
-  // How high over the bottom one says something: over its head, or as high as fits where there's only the ground.
+  // How high over the bottom one says something: over its head.
   sayAt(pet, wide) {
     const { up, size, isUp } = this.spot(pet, wide);
     if (isUp) return up - SAYS_HIGH - TAIL_HIGH - 2 * CELL; // Under one in the air, since the list is over it.
-    return Math.min(up + headOf(pet, size) + TAIL_HIGH + CELL, placeOf(this.form) - SAYS_HIGH - 2);
+    return Math.min(up + headOf(pet, size) + TAIL_HIGH + CELL, placeOf("town") - SAYS_HIGH - 2);
   }
   // Whether something is said, by one that still stands there.
   isSaid() {
@@ -1194,14 +1197,7 @@ export class TownStrip {
         .bottom(bottom)
         .w(px)
         // What the town itself says is about what shipped, which a press on it opens.
-        .when(Boolean(pet), (el) =>
-          el.map(
-            tipOn(t, "town-says", {
-              title: called(pet.name, pet.address),
-              under: stateSaid(pet.state, { since: pet.since }),
-            }),
-          ),
-        )
+        .when(Boolean(pet), (el) => el.map(tipOn(t, "town-says", about(pet))))
         .child(
           pop(div(), up)
             .id("town-says-in")
