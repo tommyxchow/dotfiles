@@ -1,8 +1,5 @@
-// What the docs-backup*.test.mjs files share: a throwaway home folder, with a folder standing in for GitHub. The tests are in three
-// files so that they run side by side, since each one starts Node and Git many times over.
-//   docs-backup.test.mjs         docs and memory notes, switching it on and off, and what a send says
-//   docs-backup-state.test.mjs   the activity log, HQ's notes and the retro's trend
-//   docs-backup-later.test.mjs   what changes after it was sent
+// What the docs-backup*.test.mjs files share: a throwaway home folder, with a folder standing in for GitHub.
+// Run them side by side with node --test bin/docs-backup*.test.mjs, since each starts Node and Git many times.
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";

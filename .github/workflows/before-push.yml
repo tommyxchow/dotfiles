@@ -1,4 +1,5 @@
 name: before push
+run-name: 'Before push on ${{ github.ref_name }}: green only means finished. Check the last step.'
 
 # The tests that cover a change, before its push. .github/github-tests.mjs sends one commit to a branch of its own, starts this
 # on it, and deletes the branch once it has read what each part says. Only someone who can push here can start it, so a pull

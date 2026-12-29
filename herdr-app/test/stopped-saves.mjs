@@ -163,9 +163,11 @@ const inProgram = async (part) => {
   if (!said) throw new Error(`${stdout}\n${stderr}`);
   return JSON.parse(said);
 };
-// The tests of what `which` picks, each in one of two files: in one they took over two minutes on GitHub, near all the time a run has.
+// The two files took up to 98 and 90 seconds on Windows. Give each scenario exactly one place in three.
+const group = (does) =>
+  /an answer/.test(does) ? "answer" : /short rests|taken back/.test(does) ? "typing" : "replace";
 export async function stopsSaves(which) {
-  const names = Object.keys(DOES).filter((does) => which(/an answer/.test(does) || /taken back/.test(does)));
+  const names = Object.keys(DOES).filter((does) => group(does) === which);
   if (STOPPED_PART) {
     const [does, when, row, from] = JSON.parse(STOPPED_PART),
       wrong = [];
