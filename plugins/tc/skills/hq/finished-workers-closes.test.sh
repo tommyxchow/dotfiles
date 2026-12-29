@@ -130,6 +130,11 @@ close dotfiles-edits "Committed the one-line rule edit on main."
 worktree queued;    worker t39 queued    "$tmp/wt/queued"    opencode idle
 close queued "First pass done."
 
+worktree tile-colors; worker t942 tile-colors "$tmp/wt/tile-colors" opencode idle
+close tile-colors "Ready for review."
+git -C "$tmp/wt/tile-colors" commit -q --allow-empty -m "tune colors"
+kept="$kept t942"
+
 worktree queued-jobs; worker t40 queued-jobs "$tmp/wt/queued-jobs" opencode idle
 close queued-jobs "Done."
 
@@ -200,6 +205,12 @@ cat >"$state/board.md" <<'EOF'
 - queued-jobs (t40): app, job list. Waiting on worker.
 - other-job (t60): app, picks up where mentioned left off, follow-up queued.
 - mentioned (t54): app, research. Waiting on worker.
+
+## Next, in order
+
+- tile-colors: app, review queued for tomorrow.
+- queued-jobs: app, old review queued for yesterday.
+- mentioned-extra: app, follow-up queued.
 EOF
 listing
 apply
@@ -232,6 +243,7 @@ expect end   review-words "nor one that says a review still runs"
 expect keep  dev-words  "one that says a dev server was left running does"
 expect keep  tick-words "so does one that names what runs in backticks"
 expect keep  queued     "an OpenCode worker with a queued message stays"
+expect keep  tile-colors "a review queued under Next keeps a worker with unpushed changes"
 expect end   queued-jobs "a worker whose name holds queued still ends"
 expect check oc-failed  "an OpenCode worker whose last turn failed isn't judged by an older close"
 expect check oc-stopped "nor by the notice it left"

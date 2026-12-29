@@ -185,13 +185,13 @@ if [ -z "$workers" ]; then
   exit 0
 fi
 
-# The Workers bullet that $1 opens, like "- nav-flicker: ..." or
+# The bullet in the given lines that $1 opens, like "- nav-flicker: ..." or
 # "- nav-flicker (t4): ...", into $line, so another worker's line that mentions
 # it doesn't count as its own.
 own_line() {
   local l after
   line=""
-  for l in "${board_lines[@]}"; do
+  for l in "${@:2}"; do
     case "$l" in "- $1"*) ;; *) continue ;; esac
     after=${l#"- $1"}
     case "$after" in [A-Za-z0-9_-]*) continue ;; esac
@@ -205,6 +205,7 @@ board_part() {
   local l on=""
   under=()
   for l in "${lines[@]}"; do
+    case "$l" in "## Next,"*) l="## Next" ;; esac
     case "$l" in "## $1") on=1 ;; "## "*) on="" ;; esac
     [ -z "$on" ] || under[${#under[@]}]=$l
   done
@@ -220,6 +221,8 @@ for l in "${under[@]}"; do
 done
 board_part Workers
 board_lines=("${under[@]}")
+board_part Next
+next_lines=("${under[@]}")
 
 # Whether a close asks me something: a Next block anywhere, an option a marked
 # recommended, which is how a worker gives a choice without a number or a Next
@@ -328,7 +331,13 @@ fits() {
   shopt -u nocasematch
   return "$said"
 }
-board_says_waiting() { fits "${line#*:}" "$queued_word"; }
+board_says_waiting() {
+  # A review can wait under Next instead of Workers. Only borrow its
+  # queue status, never a PR, a standing role or who it waits on.
+  local line=$line
+  [ -n "$line" ] || own_line "$name" "${next_lines[@]}"
+  fits "${line#*:}" "$queued_word"
+}
 
 # Whether the board line marks the worker as a repo's standing edit worker,
 # which stays up between one-line instruction edits even when finished.
@@ -972,7 +981,7 @@ while IFS=$tab read -r address name cwd agent status turn others child_servers o
   leaves=""
   lookup_failed=""
   own_merged=""
-  own_line "$name"
+  own_line "$name" "${board_lines[@]}"
   named_now=""
   names_it "$needs_you" "$name" && named_now=1
   was_named=""
