@@ -1588,6 +1588,44 @@ test("a card changing columns keeps both places still until it has landed, even 
   }
 });
 
+test("Waiting comes and goes only once the card that did it has landed, and at once for one you have open", async (t) => {
+  const { setStill } = await import("../../shared/motion.js");
+  t.after(() => setStill(false));
+  const asleep = (number) => want(number, "working", HOUR, { by: "nav", did: Date.now() });
+  for (const [move, still, open] of [
+    ["wakes", false],
+    ["sleeps", false],
+    ["wakes", true],
+    ["sleeps", true],
+    ["sleeps", false, true],
+  ]) {
+    const list = [want(1, "next"), want(2, "needs-you"), want(3, "working"), want(4, "answered")],
+      wakes = move === "wakes",
+      [was, then] = wakes ? [asleep(5), want(5, "working")] : [want(5, "working"), asleep(5)],
+      page = await mod([...list, was], { width: 1532, height: 2160 }),
+      { board } = page.it,
+      stands = () => {
+        page.draw();
+        return board.lies.all.map(({ id, x }) => [id, x - board.strip.px]);
+      };
+    setStill(still);
+    stands();
+    if (open) page.click("asked-5");
+    const before = stands(),
+      says = `${move}${still ? " with reduced motion" : ""}${open ? " while open" : ""}`;
+    assert.equal(board.strip.ids.includes("waiting"), wakes, says);
+    page.held.list = [...list, then];
+    for (const ms of [0, 16, 160, 320]) {
+      const during = later(ms, stands);
+      if (still || open) assert.equal(board.strip.ids.includes("waiting"), !wakes, says);
+      else assert.deepEqual(during, before, `${says}, ${ms}ms`);
+    }
+    later(600, stands);
+    assert.equal(board.strip.ids.includes("waiting"), !wakes, `${says}, landed`);
+    assert.ok(cards(page, wakes ? "working" : "waiting").includes("asked-5"), says);
+  }
+});
+
 test("what needs you is in sight as Home opens, however narrow it is, and where you left the board is kept", async () => {
   const all = [want(1, "next"), want(2, "working"), want(3, "needs-you"), want(4, "answered")],
     kept = JSON.stringify({ requests: "next" }),
@@ -2157,7 +2195,10 @@ test("the last answer is kept with its age, and a run that fails is one quiet li
     page.tick();
     await page.settle();
     assert.equal(page.runs.length, 2);
-    assert.match(text(page.at("section-asked")), /Couldn't get these again\. They're from /);
+    assert.match(
+      text(page.at("section-asked")),
+      /Couldn't get these again\. They're from [\d:]+[ap]m\. It said: no network/,
+    );
     assert.deepEqual(columns(page), ["In progress1", "Done1"]);
   });
   const kept = Object.fromEntries(

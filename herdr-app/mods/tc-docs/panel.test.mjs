@@ -441,6 +441,11 @@ test("an unread open doc holds the reading column instead of flashing the list",
   assert.ok(find(docs.render(cx), "doc-wait-bars"));
   for (let i = 0; i < 3; i++) for (const [, fn] of due.splice(0)) fn(cx);
   assert.equal(find(docs.render(cx), "doc-wait"), null);
+  // One that's there before any bars is the page itself, since Herdr tells one from another by its id.
+  Object.assign(docs, { docs: null, early: null });
+  docs.render(cx);
+  docs.early = all;
+  assert.equal(find(docs.render(cx), "doc-wait"), null);
   docs.early = null;
   docs.docs = [];
   assert.ok(find(docs.render(cx), "docs-list"), "the file disappeared");

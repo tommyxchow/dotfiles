@@ -527,9 +527,23 @@ function filled(board, { id, of = id, columns, cards }) {
   return [...by.values()];
 }
 
+// A column that `passes` stands only while it has a card. It comes and goes once that card has landed, so none beside it moves before then. One
+// that comes for a card you have open is there at once, since you can be writing on that.
+function standing(board, { id, of = id }, all, states, { room }, isOpen, cx) {
+  const wanted = all.filter(({ passes, cards }) => !passes || cards.length),
+    { kept } = board;
+  if (!cx || isStill() || kept?.of !== of || kept.room !== room) return wanted;
+  const { ids } = kept;
+  if (wanted.length === ids.length && wanted.every(({ id }) => ids.includes(id))) return wanted;
+  const moves =
+      kept.until > Date.now() || [...states].some(([id, at]) => kept.states.has(id) && kept.states.get(id) !== at),
+    opens = wanted.some(({ id, cards }) => !ids.includes(id) && cards.some(isOpen));
+  return moves && !opens ? all.filter(({ id }) => ids.includes(id)) : wanted;
+}
+
 // How many columns stand in the board's room, and how wide each is. One more than there were makes none narrower while you have a card open, which you
 // can be writing on: the last one goes past the edge till you shut it.
-function laidOut(board, of, { room, beyond, across }, shown, hasOpen, states, cx) {
+function laidOut(board, of, { room, beyond, across }, shown, hasOpen, states, waits, cx) {
   const { kept } = board,
     many = shown.length,
     same = kept?.of === of && kept.room === room,
@@ -547,7 +561,7 @@ function laidOut(board, of, { room, beyond, across }, shown, hasOpen, states, cx
     cx &&
     !isStill() &&
     kept.many === many &&
-    widths.some((width, i) => width !== kept.widths[i]) &&
+    (waits || widths.some((width, i) => width !== kept.widths[i])) &&
     shown.every(({ id }, i) => id === board.strip.ids[i])
   ) {
     for (const [id, state] of states) {
@@ -563,7 +577,7 @@ function laidOut(board, of, { room, beyond, across }, shown, hasOpen, states, cx
     kept.states = states;
     if (kept.until > Date.now()) return kept;
   }
-  return (board.kept = { of, room, many, each, widths, states, until: 0 });
+  return (board.kept = { of, room, many, ids: shown.map(({ id }) => id), each, widths, states, until: 0 });
 }
 // Which column the board goes by: the one with the card you opened last, wherever that goes, and as you come here the one with what needs you.
 function standsBy(board, view, shown, card) {
@@ -589,14 +603,19 @@ export function drawBoard(t, view, source, at) {
   const { board } = view,
     rows = view.onPage ? rowsIn(t.motion) : null, // Not before the part has a view of its own.
     { strip } = board,
-    shown = filled(board, source),
+    filling = filled(board, source),
     onIt = new Map();
-  for (const column of shown) for (const card of column.cards) onIt.set(card.id, column.id);
+  for (const column of filling) for (const card of column.cards) onIt.set(card.id, column.id);
   // One that's open and not on the board any more has nothing to shut.
   const open = (
       source.opened ?? source.cards.filter((card) => board.open.has(keyOf(source.id, card))).map(({ id }) => id)
     ).filter((id) => onIt.has(id)),
-    { widths, each } = laidOut(board, source.of ?? source.id, at, shown, open.length > 0, onIt, t.motion?.cx),
+    { cx } = t.motion ?? {},
+    shown = standing(board, source, filling, onIt, at, ({ id }) => open.includes(id), cx),
+    waits =
+      shown.some(({ passes, cards }) => passes && !cards.length) ||
+      filling.some((one) => one.passes && one.cards.length && !shown.includes(one)),
+    { widths, each } = laidOut(board, source.of ?? source.id, at, shown, open.length > 0, onIt, waits, cx),
     pitch = each + GAP;
   strip.stands(
     source.id,

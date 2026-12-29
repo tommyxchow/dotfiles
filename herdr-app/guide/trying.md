@@ -25,7 +25,7 @@ What `~/.claude/references/ui-done.md` asks of any screen, with these for Herdr'
   It saves a PNG when the private guard answers, then timed PNGs for four seconds from asking for Home, and on Windows a film starting just before that request.
   The repeat keeps measurements and dates the saved Home summaries yesterday. `close` between two starts gives the second one a clean slate.
   Pick `light` or `dark`, `open` or `folded`, and `machine`, `log`, `docs`, `git`, `reviews`, `sessions`, `all` or `none`.
-  The session list itself is synchronous, so `sessions` starts the made-up sessions after the film and saves `sessions.png` too.
+  The session list itself is synchronous, so `sessions` starts the made-up sessions after the film and saves a picture of them too.
 - **Any look at a hover, a click or a state** goes through `node herdr-app/win.mjs`, several scenes in one call, and the sections a change touched are looked at in the Kitchen sink before the close.
 - **A picture of a panel that's there is drawn by the panel itself** in a private window, and that photo goes in the sheet `picture.mjs` makes.
 - **The critic also gets the path of Herdr's own types**, `~/.config/herdr-app/gpui-kit.d.ts` with `herdr.d.ts` beside it, or in a cloud session the one `.github/type-check.sh types` writes. Without it, it searches the whole disk for them.

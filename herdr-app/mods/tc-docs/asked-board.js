@@ -194,8 +194,9 @@ export function requestsAs(view, name, cx) {
     of: `${REQUESTS} ${view.scope}`, // Another project's columns aren't this one's.
     name,
     // Waiting is only for work that has gone to sleep. The four regular states always have a place.
-    columns: COLUMNS.filter(({ id }) => id !== "waiting" || under.get(id).length).map((one) => ({
+    columns: COLUMNS.map((one) => ({
       ...one,
+      passes: one.id === "waiting",
       name: one.id === "needs-you" ? needsName(view.needs) : one.name,
       aside: asideOf(one, cards),
     })),

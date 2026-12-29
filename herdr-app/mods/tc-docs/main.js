@@ -11606,7 +11606,7 @@ export default class Docs extends View {
       const words = pending ? div().flex_1() : this.readPage(t, doc, cx);
       return this.earlyWait
         .over("doc-wait", words, () => pageBars(t, { column, left: Math.round((this.width - column) / 2) }))
-        .id("doc-wait")
+        .when(pending, (el) => el.id("doc-wait")) // One that's here before any bars is the page, with its own.
         .w_full();
     }
     return this.readPage(t, doc, cx);

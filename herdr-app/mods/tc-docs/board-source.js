@@ -336,7 +336,7 @@ export class OtherBoard {
         named.wrong ??
         (failed
           ? said
-            ? `Couldn't get these again. They're from ${at(said.at, now)}`
+            ? `Couldn't get these again. They're from ${at(said.at, now)}${this.reason ? `. It said: ${this.reason}` : ""}`
             : null
           : said
             ? `Checked ${at(said.at, now)}${said.all > said.cards.length ? `, ${said.cards.length} of ${said.all}` : ""}`

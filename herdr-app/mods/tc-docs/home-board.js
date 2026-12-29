@@ -70,7 +70,12 @@ export function askedHeading(t, view, { name = NAME, many = null, says = SAYS, l
           .min_w(0)
           .truncate()
           .text_color(t.dim)
-          .children(line ? [line] : []),
+          .when(Boolean(line), (el) =>
+            el
+              .id("asked-line")
+              .map(tipOn(t, "asked-line", line, { cut: LEAD }))
+              .child(line),
+          ),
       )
       .children(isBeside ? [change.flex_none()] : []);
   if (isBeside && !isUnder) return first;

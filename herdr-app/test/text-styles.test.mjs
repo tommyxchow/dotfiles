@@ -59,7 +59,7 @@ function handwritten(source) {
   const code = source.replace(/\/\/[^\n]*/g, "");
   const local = new Set([...code.matchAll(/\b(\w+)\s*=\s*\d+(?:\.\d+)?\s*[,;]/g)].map(([, name]) => name));
   const literal = (value) => /(?:^|[?:+\-*/])\s*\d/.test(value) || local.has(value.trim());
-  for (const [, name, yes, no] of code.matchAll(/\b(\w+)\s*=\s*[^;,\n?]+\?\s*(\w+)\s*:\s*(\w+)\s*[,;]/g)) {
+  for (const [, name, yes, no] of code.matchAll(/\b(\w+)\s*=(?!=)\s*[^;,\n?]+\?\s*(\w+)\s*:\s*(\w+)\s*[,;]/g)) {
     if (literal(yes) || literal(no)) local.add(name);
   }
   const explicit = [
@@ -91,6 +91,10 @@ test("panels take their text sizes and weights from shared/look.js", () => {
   ])
     assert.deepEqual(handwritten(`const LEAD = 14; div()${call}`), [call]);
   assert.deepEqual(handwritten("div().text_size(typeSize.body).map(textStyle.name).size(14)"), []);
+  assert.deepEqual(
+    handwritten("const LINE = 13; const say = (px) => bar(px === TEXT ? WORDS : LINE); div().text_size(px)"),
+    [],
+  );
   assert.deepEqual(handwritten('const TALL = 36; bar("now", ({ share }) => share, TALL, 1)'), []);
   for (const code of [
     "div().text_size(short() ? 14 : 16)",
