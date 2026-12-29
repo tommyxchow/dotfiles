@@ -58,7 +58,9 @@ echo "20 60" >"$tmp/load"
 echo 30000 >"$tmp/reservable"
 fake powershell.exe <<'EOF'
 #!/bin/bash
-case "$*" in *Get-Counter*) read -r load <"$FAKE/load"; echo "$load${load:+ 32000 $(cat "$FAKE/reservable")}" ;; *) echo "$*" >>"$FAKE/priority" ;; esac
+case "$*" in *Get-Counter*)
+  if [ -f "$FAKE/partial" ]; then cat "$FAKE/partial"; exit; fi
+  read -r load <"$FAKE/load"; echo "$load${load:+ 32000 $(cat "$FAKE/reservable")}" ;; *) echo "$*" >>"$FAKE/priority" ;; esac
 EOF
 fake top <<'EOF'
 #!/bin/bash
@@ -177,7 +179,11 @@ case "$(word_after --cwd)" in *"/.herdr/worktrees/app/me-nav") ;; *) fail "it ru
 [ "$(word_after --label)" = "tc.goal=The list keeps its place" ] || fail "the goal is its label"
 printf '%s\n' "$ran" | grep -qx "tc.step=plan" || fail "new work starts at Plan"
 [ "$(word_after --model) $(word_after --effort)" = "opus high" ] || fail "the model and effort"
-[ "$(word_after --settings)" = '{"autoContinueAtUsageLimit":false}' ] || fail "it waits for HQ after a usage limit"
+settings_are() {
+  jq -se --argjson expected "$1" '. == [$expected + {permissions:{denyInsteadOfPrompting:true}}]' <<<"$(word_after --settings)" >/dev/null
+}
+settings_are '{"autoContinueAtUsageLimit":false}' || fail "it denies prompts and waits for HQ after a usage limit"
+[[ "$ran" = *"closing message"*"denied"* ]] || fail "a worker knows how to ask HQ about denied calls"
 [ "$(word_after --disallowedTools)" = "Artifact,ReportFindings,ScheduleWakeup,Workflow,mcp__claude-in-chrome" ] || fail "the tools it goes without: $(word_after --disallowedTools)"
 for flag in --bg --outlive-parent --no-notify; do printf '%s\n' "$ran" | grep -qx -- "$flag" || fail "hc run gets $flag"; done
 case "$(printf '%s\n' "$ran" | tail -1)" in 'Goal: do "it" for $5.||/usr/bin stays as written.||Your one doc is ~/docs/nav/plan.md. It only says that you just started.'*) ;; *) false ;; esac || fail "the brief arrives word for word: $(printf '%s\n' "$ran" | tail -1)"
@@ -223,15 +229,15 @@ start --from other --branch ABC-12 --model haiku --chrome --continue search "$tm
 [ "$code" = 0 ] && [ "$(git -C "$worktrees/ABC-12" log -1 --format=%s 2>/dev/null)" = "only here" ] || fail "--from and --branch: $said"
 printf '%s\n' "$ran" | grep -qx 'tc.plan=~/docs/ABC-12/plan.md' && [ -f "$HOME/docs/ABC-12/plan.md" ] && [ ! -e "$HOME/docs/search" ] || fail "a ticket's doc is in the ticket's folder"
 [ "$(word_after --disallowedTools)" = "Artifact,ReportFindings,ScheduleWakeup,Workflow" ] || fail "--chrome leaves Chrome in"
-[ -z "$(word_after --settings)" ] && [ "$(word_after --model)" = haiku ] || fail "--continue and --model"
+settings_are '{}' && [ "$(word_after --model)" = haiku ] || fail "--continue and --model"
 # The trial of a chat that's shortened at 250,000 tokens: only with --shorten, beside what else is set, and noted where the retro reads it.
 trial="$HOME/.local/state/retro/better.jsonl"
 [ ! -e "$trial" ] || fail "a start without --shorten notes no trial: $(cat "$trial")"
 start --shorten long "$tmp/brief.md" medium "g"
-[ "$code" = 0 ] && [ "$(word_after --settings)" = '{"autoContinueAtUsageLimit":false,"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"250000"}}' ] || fail "--shorten: $(word_after --settings) $said"
+[ "$code" = 0 ] && settings_are '{"autoContinueAtUsageLimit":false,"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"250000"}}' || fail "--shorten: $(word_after --settings) $said"
 [ "$(jq -c . "$trial" | tr -d '\r')" = "{\"at\":${NOW}000,\"shortens\":250000,\"name\":\"long\"}" ] || fail "--shorten notes who had it: $(cat "$trial")"
 start --shorten --continue --in "$tmp/app" long-two "$tmp/brief.md" medium "g"
-[ "$(word_after --settings)" = '{"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"250000"}}' ] || fail "--shorten with --continue: $(word_after --settings)"
+settings_are '{"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"250000"}}' || fail "--shorten with --continue: $(word_after --settings)"
 touch "$tmp/run.fails"
 start --shorten --in "$tmp/app" long-three "$tmp/brief.md" medium "g"
 rm "$tmp/run.fails"
@@ -260,7 +266,7 @@ start --from pr-43 review-43b "$tmp/brief.md" high "g"
 git -C "$tmp/app" config --unset core.hooksPath
 
 start --workflow --in "$tmp/app" audit "$tmp/brief.md" high "g"
-[ "$code" = 0 ] && [ "$(word_after --settings)" = '{"ultracode":true}' ] && [ ! -e "$worktrees/me-audit" ] || fail "--workflow, and --in makes no worktree: $said"
+[ "$code" = 0 ] && settings_are '{"ultracode":true}' && [ ! -e "$worktrees/me-audit" ] || fail "--workflow, and --in makes no worktree: $said"
 case "$(word_after --disallowedTools)" in *Workflow*) fail "--workflow lets it run one" ;; esac
 printf '%s\n' "$ran" | grep -q "tc.step" && fail "a session in a folder already there says no step"
 
@@ -316,6 +322,13 @@ echo "20 24" >"$tmp/load"
 refused 3 "24% of the memory" "little memory" new "$tmp/brief.md" high g
 echo "" >"$tmp/load"
 refused 3 "couldn't read how busy" "a load it can't read" new "$tmp/brief.md" high g
+if [ -n "$WINDIR" ]; then
+  for partial in " 60" " 60 32000 30000"; do
+    echo "$partial" >"$tmp/partial"
+    refused 3 "couldn't read how busy" "a missing processor reading can't shift memory into its place" --in "$tmp/app" low "$tmp/brief.md" high g
+  done
+  rm "$tmp/partial"
+fi
 echo "99 1" >"$tmp/load"
 start --anyway pushy "$tmp/brief.md" high g
 [ "$code" = 0 ] && [ -n "$ran" ] || fail "--anyway starts on a full computer: $said"
@@ -453,6 +466,8 @@ refused 1 "hc didn't answer" "no hc" new "$tmp/brief.md" high g
 rm "$tmp/hc.down"
 # Claude Code's auto mode denied HQ's key press into a trust prompt twice on
 # 12/12, so a folder it doesn't trust is Tommy's to open first.
+printf '{"projects":' >"$HOME/.claude.json"
+refused 1 "couldn't read whether Claude Code trusts" "unreadable trust never launches a worker" --in "$tmp/app" trust-check "$tmp/brief.md" high g
 trust "$main" false
 refused 1 "doesn't trust" "a repo that isn't trusted" new "$tmp/brief.md" high g
 trust "$main-two" true

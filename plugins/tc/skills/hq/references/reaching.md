@@ -29,6 +29,8 @@ For anything else only I can clear, like a sign-in, run `node <this skill's fold
 
 ## Blocked workers
 
+When a Claude worker reports a denied step in its close, bring it to me as a question and, on my yes, run it in your own session or hand it to me, without asking the worker to go around the denial.
+
 A worker is blocked when it shows a question card, a plan waiting for approval, or a permission prompt. One that asked in text has simply finished its turn, and gets its answer as a message. Read the screen before doing anything.
 
 - **A question or plan card.** When the answer is one of its options, read which option is which and pick it with `hc keys`. When it is anything else, like changes to a plan, close the card with `hc keys <t> esc`, let it settle with `hc wait <t> --timeout 30`, then send the words as a message. When auto mode blocks a pick, don't try again, since repeated blocks pause auto mode for your whole session: tell me what to pick. An OpenCode worker's cards are answered on its server.

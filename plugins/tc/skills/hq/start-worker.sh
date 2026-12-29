@@ -89,10 +89,17 @@ case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) windows=1 ;; esac
 sample() {
   busy="" free="" total="" reservable="" short=""
   if [ -n "$windows" ]; then
-    read -r busy free total reservable <<<"$(powershell.exe -NoProfile -NonInteractive -Command '
+    local reading
+    reading=$(powershell.exe -NoProfile -NonInteractive -Command '
+      $ErrorActionPreference = "Stop"
       $busy = (Get-Counter "\Processor(_Total)\% Processor Time" -SampleInterval 5).CounterSamples[0].CookedValue
       $os = Get-CimInstance Win32_OperatingSystem
-      "{0:0} {1:0} {2:0} {3:0}" -f $busy, (100 * $os.FreePhysicalMemory / $os.TotalVisibleMemorySize), ($os.TotalVisibleMemorySize / 1024), ($os.FreeVirtualMemory / 1024)' </dev/null 2>/dev/null | tr -d '\r')"
+      "{0:0} {1:0} {2:0} {3:0}" -f $busy, (100 * $os.FreePhysicalMemory / $os.TotalVisibleMemorySize), ($os.TotalVisibleMemorySize / 1024), ($os.FreeVirtualMemory / 1024)' </dev/null 2>/dev/null) || reading=
+    # read collapses blanks. A missing counter would put free memory in busy.
+    reading=${reading%$'\r'}
+    if [[ $reading =~ ^[0-9]+\ [0-9]+\ [0-9]+\ [0-9]+$ ]]; then
+      read -r busy free total reservable <<<"$reading"
+    fi
   else
     # The first reading covers the time since the Mac started.
     busy=$(LC_ALL=C top -l 2 -s 5 -n 0 2>/dev/null | awk '/^CPU usage/ { idle = $(NF - 1) } END { if (idle != "") printf "%.0f", 100 - idle }')
@@ -264,8 +271,10 @@ sessions=$(printf '%s' "$listed" | jq -r --arg name "$name" '[.[] | select(.name
 # prompt is Tommy's to answer.
 trusted=$(jq --arg p "$main" '($p | ascii_downcase | gsub("\\\\"; "/") | rtrimstr("/")) as $want
   | any(.projects // {} | to_entries[]; (.key | ascii_downcase | gsub("\\\\"; "/") | rtrimstr("/")) == $want and .value.hasTrustDialogAccepted == true)' \
-  "${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json" 2>/dev/null | tr -d '\r')
+  "${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json" 2>/dev/null) || trusted=
+trusted=${trusted%$'\r'}
 [ "$trusted" != false ] || stop "Claude Code doesn't trust $main yet. Ask Tommy to open it there once and trust it"
+[ "$trusted" = true ] || stop "I couldn't read whether Claude Code trusts $main. Check this account's .claude.json before starting a worker"
 
 reserve
 
@@ -339,6 +348,9 @@ To avoid permission prompts on this account, redirect long output to a file in y
 Keep each command's output under 20,000 characters, and if a result says the full output was saved to a file, run the command again in parts and never open that file with a command, since that stops at a permission prompt.
 Put anything worth saving in your close instead of writing a memory note." ;;
 esac
+message="$message
+
+Ask HQ any questions in your closing message. Question and plan tools are unavailable. Calls that need permission are denied, and 20 consecutive denials end the turn. Name each denied step and what it was for in your close. Never retry it another way."
 
 # Tools a builder doesn't use, Tommy's Chrome among them, since it checks screens
 # in a browser of its own. That takes about 17K tokens off every call (2.1.352).
@@ -353,8 +365,7 @@ elif [ -z "$continue" ]; then
 fi
 # The variable beats a window saved in any settings, and unlike --autocompact it's there for the status line to read.
 [ -z "$shorten" ] || chosen="$chosen${chosen:+,}\"env\":{\"CLAUDE_CODE_AUTO_COMPACT_WINDOW\":\"$shortens\"}"
-settings=()
-[ -z "$chosen" ] || settings=(--settings "{$chosen}")
+settings="{\"permissions\":{\"denyInsteadOfPrompting\":true}${chosen:+,$chosen}}"
 # Git Bash otherwise rewrites what looks like a Unix path, in the brief too.
 [ -z "$windows" ] || folder=$(cygpath -m "$folder")
 # New work starts at its plan, so its row reads "Plan 1 of 5" until it says more.
@@ -368,7 +379,7 @@ errors=$(mktemp)
 refresh_start
 started=$(MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' hc_run --bg --json --outlive-parent --no-notify \
   --name "$name" --cwd "$folder" "${labels[@]}" \
-  claude --name "$name" --disallowedTools "$off" ${settings[@]+"${settings[@]}"} \
+  claude --name "$name" --disallowedTools "$off" --settings "$settings" \
   --model "$model" --effort "$effort" "$message" 2>"$errors" </dev/null)
 address=$(printf '%s' "$started" | jq -r '.address // empty' 2>/dev/null | tr -d '\r')
 started="$started $(cat "$errors")"
