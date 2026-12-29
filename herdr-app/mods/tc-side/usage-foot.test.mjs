@@ -1397,9 +1397,17 @@ test("each limit is noted for Analytics as it changes, and by one window only", 
 
 test("every word at the sidebar's foot reads right on the ground of any season and hour, and each ring shows, in light and in dark", async () => {
   const { readFileSync } = await import("node:fs"),
-    { dress, contrast, isDark, onGround, plainOf } = await loadMod("../shared/look.js"),
+    { dress, contrast, isDark, mix, onGround, plainOf } = await import("../../shared/look.js"), // The one the panel has.
     { sceneOf } = await loadMod("tc-side/town-scene.js"),
     { METERS, colorOf } = await loadMod("tc-side/usage-foot.js");
+  // A color's hue, and how much of it there is.
+  const hueOf = (color) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255),
+      [most, least] = [Math.max(r, g, b), Math.min(r, g, b)],
+      by = most - least || 1,
+      hue = most === r ? (g - b) / by : most === g ? 2 + (b - r) / by : 4 + (r - g) / by;
+    return { hue: (hue * 60 + 360) % 360, much: (most - least) / (1 - Math.abs(most + least - 1) || 1) };
+  };
   for (const name of ["tidy-dark", "tidy-light"]) {
     const { background, ansi, colors } = JSON.parse(
         readFileSync(new URL(`../../themes/${name}.json`, import.meta.url), "utf8"),
@@ -1421,9 +1429,44 @@ test("every word at the sidebar's foot reads right on the ground of any season a
           if (color) {
             const ring = colorOf(on, { color });
             assert.ok(contrast(ring, foot) >= 3, `${at}, the ring of ${id}: ${contrast(ring, foot)}`);
+            const [was, is] = [hueOf(colorOf(t, { color })), hueOf(ring)],
+              turned = Math.abs(((is.hue - was.hue + 540) % 360) - 180);
+            assert.ok(turned < 24 && is.much > 0.3, `${at}, the ring of ${id} has its color: ${ring}`);
           }
         assert.ok(contrast(on.nearly_full, foot) >= 3, `${at}, a ring that's nearly full`);
+        // What the pointer lights up, and presses.
+        for (const role of ["hover", "pressed"]) {
+          const lit = mix(foot, on[role].slice(0, 7), Number.parseInt(on[role].slice(7), 16) / 255);
+          assert.ok(contrast(on.foreground, lit) >= 4.5, `${at}, words on ${role}: ${contrast(on.foreground, lit)}`);
+          assert.ok(contrast(lit, foot) >= 1.1, `${at}, ${role} shows: ${contrast(lit, foot)}`);
+          if (role === "hover")
+            for (const { color } of METERS)
+              if (color) assert.ok(contrast(colorOf(on, { color }), lit) >= 2.95, `${at}, a ring the pointer is on`);
+        }
         assert.equal(plainOf(on), t, "what opens over it has the theme's own colors");
       }
   }
+});
+
+test("the meadow under the numbers is a picture that's kept: another number draws none of it, and it's one more thing to lay out", async (t) => {
+  const { tell } = await import("../../shared/tell.js"),
+    { side, draw, cx, tasks } = await foot({ width: 455 }),
+    shapes = () => findAll(draw(), (n) => n.calls?.length).length,
+    before = shapes();
+  t.after(() => tell("tc.town.ground", null));
+  tell("tc.town.ground", "#86a352");
+  // Only a handle, as Herdr gives one, so what's counted is the foot's own.
+  cx.new = (View, props) => {
+    const view = new View();
+    view.init(props, cx);
+    return { view };
+  };
+  draw();
+  while (tasks.length) tasks.shift()(cx);
+  const own = side.views.views.get("town-meadow");
+  assert.ok(own, "it's a view of its own");
+  const drawn = t.mock.method(own.entity.view, "render");
+  // The ground's own box and its color, which were there before, and the box the picture is in.
+  assert.ok(shapes() - before <= 3, `${before}, and ${shapes()} on the ground`);
+  assert.equal(drawn.mock.callCount(), 0);
 });

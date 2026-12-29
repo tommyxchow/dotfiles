@@ -75,7 +75,8 @@ export const GROUND = "tc.town.ground";
 // That ground in the foot, on down to the sidebar's bottom and round its corners. It fades in once the hills are there and out as they fold, for which
 // it's `last` what it was. It has none of the cells the land over it has: under words they're noise, in the edge they looked like chips, and what's
 // painted isn't cut to a round corner. It's in a box that cuts it, as the hills are, or at 120% it ended a pixel past them.
-export const groundUnder = (color, last, { wide, high, free }) =>
+// `meadow` puts what's painted on it in the box it's given.
+export const groundUnder = (color, last, { wide, high, free, meadow = null }) =>
   last
     ? [
         div()
@@ -97,7 +98,8 @@ export const groundUnder = (color, last, { wide, high, free }) =>
               .bg(last)
               .opacity(color ? 1 : 0)
               .transition("opacity", { duration: 160, easing: "ease-out" }),
-          ),
+          )
+          .children(meadow && color ? [meadow(div().absolute().inset_0())] : []),
       ]
     : [];
 // Which place each has, as a Map from address to place. Whoever had one keeps it, or a session that ends would move all the others. New ones

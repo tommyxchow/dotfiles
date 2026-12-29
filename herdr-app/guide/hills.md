@@ -47,6 +47,10 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
 - **Its ground goes on to the sidebar's bottom** (`groundUnder` in `town-strip.js`), round its corners, in the color the land ends in (`foot`), with no fade, since a fade from the grass
   to a gray went through a muddy green. Claude, the computer and Settings stand right on it, in ink
   that's picked for that color (`onGround` in `shared/look.js`), as `sidebar.md` says. Its corners are the panel's (`ROUND` in `folded.js`), and nothing is drawn over their curve, where it looks like a chip.
+- **What's painted on that ground is the near meadow, going on** (`town-ground.js`): a nearer rise of grass along the bottom, the last tufts at the top, and strokes in the gap left of
+  the meters. The rows a ring or a number is in (`NUMBERS`) have only the plain color, so what reads on `foot` reads there, and its test holds that at every width. Its colors all come from
+  `foot`, so it goes with the season and the hour by itself. It never moves, and it's a view of its own, so a number that changes draws none of it. CPU's blue and RAM's purple
+  go lighter or darker there in their own hue (`ringColor` in `look.js`), since toward black both looked the same.
 - **Something small always goes on in them** (`town-alive.js`): stars, the far city's windows, the lights on its mast and the light on the water at night, and by
   day thin clouds, a pair of far birds, grass and leaves in the wind and light on the water. The fog has a brighter wisp in it from a sidebar of about 360px on, and some of the fir's lights
   go on and off. Each is a slot over a wheel that `spin` turns, so Herdr moves it by itself, and none of it runs a script or draws the sidebar. It goes on when no

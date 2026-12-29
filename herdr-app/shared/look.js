@@ -507,11 +507,14 @@ export function noLouder(t, color) {
 }
 const READS = 4.5;
 // The theme for what stands right on `ground`, which can be any color at any hour: its plain ink is white or black, whichever reads better there, and each
-// other color goes only as far toward that as reading takes, or for a ring as seeing it does, lit by the pointer too. What opens over it, like a
+// other color goes only as far toward that as reading takes, or for a ring as seeing it does, lit by the pointer too. A ring keeps its hue on the way,
+// since black mixed into a blue one by day left it black, and CPU and RAM looked the same. What opens over it, like a
 // tooltip, has the theme's own colors (`plainOf`).
 const LIT = 0.14,
+  PRESSED = LIT + 0.08,
+  VIVID = 0.95, // How strong a ring's color gets the further it goes from how light it was, since a dull one looks gray there.
   WORDS_THERE = ["muted", "dim", "nearly_full_words"],
-  RINGS_THERE = ["ansi4", "ansi5", "ansi6", "nearly_full", "unread"];
+  RINGS_THERE = ["nearly_full", "unread"];
 const plains = new WeakMap(),
   inked = { key: "", colors: {} }; // The foot asks for them at each draw.
 export const plainOf = (t) => plains.get(t) ?? t;
@@ -520,7 +523,8 @@ export function onGround(t, ground) {
   if (key !== inked.key) {
     const [white, black] = ["#ffffff", "#000000"],
       ink = contrast(white, ground) >= contrast(black, ground) ? white : black,
-      lit = mix(ground, ink, LIT),
+      towards = litBy(ground, ink),
+      lit = mix(ground, towards, LIT),
       part = (much) =>
         Math.round(much * 255)
           .toString(16)
@@ -529,12 +533,58 @@ export function onGround(t, ground) {
       clear = (role, least) =>
         untilRead(colors, t[role], (one) => contrast(one, lit) >= least && contrast(one, ground) >= least);
     for (const role of WORDS_THERE) colors[role] = clear(role, READS);
-    for (const role of RINGS_THERE) colors[role] = clear(role, 3);
-    Object.assign(inked, { key, colors: { ...colors, hover: ink + part(LIT), pressed: ink + part(LIT + 0.08) } });
+    for (const role of RINGS_THERE) colors[role] = ringOn(colors, t[role]);
+    Object.assign(inked, {
+      key,
+      colors: { ...colors, hover: towards + part(LIT), pressed: towards + part(PRESSED) },
+    });
   }
   const on = Object.assign(Object.create(t), inked.colors);
   plains.set(on, t);
   return on;
+}
+// What lights a button up there: the other of white and black, so what's on it reads better yet. Only a ground nearly as dark takes the ink itself.
+const litBy = (ground, ink) => {
+  const other = ink === "#ffffff" ? "#000000" : "#ffffff";
+  return contrast(mix(ground, other, LIT), ground) >= 1.15 ? other : ink;
+};
+// A ring's `color` for what `onGround` gave: the nearest to it in its own hue that shows there, lit by the pointer too.
+function ringOn({ background, foreground }, color) {
+  const lit = mix(background, litBy(background, foreground), LIT);
+  return inItsHue(color, foreground === "#ffffff", (one) => contrast(one, background) >= 3 && contrast(one, lit) >= 3);
+}
+// What a ring of any other `color` is on what `onGround` gave.
+export function ringColor(t, color) {
+  if (plainOf(t) === t) return color;
+  if (ringed.on !== t.background) Object.assign(ringed, { on: t.background, all: new Map() });
+  if (!ringed.all.has(color)) ringed.all.set(color, ringOn(t, color));
+  return ringed.all.get(color);
+}
+const ringed = { on: "", all: new Map() }; // The rings are drawn at each reading.
+// The nearest to `color` in its own hue that `reads`, going lighter or darker.
+function inItsHue(color, isLighter, reads) {
+  const [r, g, b] = parts(color).map((part) => part / 255),
+    [most, least] = [Math.max(r, g, b), Math.min(r, g, b)],
+    by = most - least,
+    grays = by < 0.08,
+    hue = grays ? 0 : (60 * (most === r ? (g - b) / by : most === g ? 2 + (b - r) / by : 4 + (r - g) / by) + 360) % 360,
+    from = (most + least) / 2,
+    own = grays ? 0 : by / (1 - Math.abs(2 * from - 1)),
+    at = (light) => {
+      const much = grays ? 0 : Math.max(own, own + (VIVID - own) * Math.min(1, Math.abs(light - from) / 0.15)),
+        strong = much * Math.min(light, 1 - light),
+        part = (n) => {
+          const k = (n + hue / 30) % 12;
+          return Math.round(255 * (light - strong * Math.max(-1, Math.min(k - 3, 9 - k, 1))))
+            .toString(16)
+            .padStart(2, "0");
+        };
+      return `#${part(0)}${part(8)}${part(4)}`;
+    };
+  if (reads(color)) return color;
+  for (let light = from; light > 0 && light < 1; light += isLighter ? 0.02 : -0.02)
+    if (reads(at(light))) return at(light);
+  return isLighter ? "#ffffff" : "#000000";
 }
 export function inkOn(t, color, fill, under = fill) {
   const ground = fill.length > 7 ? mix(under, fill, parseInt(fill.slice(7, 9), 16) / 255) : fill;

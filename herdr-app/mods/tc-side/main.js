@@ -46,6 +46,7 @@ import {
 } from "herdr";
 import { topRow } from "./top.js";
 import { hushed } from "./shared/quiet.js";
+import { drawGround, groundLook } from "./town-ground.js";
 import { GROUND, HORIZON, groundUnder, placeOf } from "./town-strip.js";
 import { airIn, leastAir, skyTall } from "./town-sky.js";
 import {
@@ -318,6 +319,7 @@ export default class SheetSide extends View {
         });
     }
     if (this.part === "foot") {
+      this.views = new RowViews();
       this.usage = new Usage(cx, persist);
       this.spent = new Spent(cx, persist);
       if (persist) {
@@ -675,6 +677,15 @@ export default class SheetSide extends View {
         room - (alone ? ROW : 2 * NAME_PAD + ICON + name + 2 * NAME_GAP + ICON) - (alone ? 2 : METERS_APART),
       name = textPx(label, TEXT),
       meters = this.usage.fit({ names: past(name), numbers: past(Math.min(name, textPx("This computer", TEXT))) });
+    this.grass = told(GROUND) ?? this.grass;
+    // The meadow under them has something in their rows only where none of them stands.
+    const meadow = {
+      color: this.grass,
+      wide: width,
+      now: Date.now(),
+      free: floats(narrow),
+      gap: alone ? [FOOT_IN + ROW, width - FOOT_IN - ROW - meters] : null,
+    };
     return h_flex()
       .relative()
       .id("sidebar-foot")
@@ -684,10 +695,15 @@ export default class SheetSide extends View {
       .pt(FOOT_TOP)
       .pb(FOOT_IN + (floats(narrow) ? FRAME : 0)) // Its panel ends that far over the window's bottom.
       .children(
-        groundUnder(told(GROUND), (this.grass = told(GROUND) ?? this.grass), {
+        groundUnder(told(GROUND), this.grass, {
           wide: width,
           high: FOOT_OPEN,
           free: floats(narrow),
+          // A picture that's kept, so a number that changes draws none of it.
+          meadow: (box) =>
+            this.views.part(t, "town-meadow", () => div().relative().size_full().children(drawGround(meadow)), box, {
+              look: groundLook(meadow),
+            }),
         }),
       )
       .child(
@@ -1508,7 +1524,10 @@ export default class SheetSide extends View {
       case "top":
         return panel(0, topRow(t, { narrow, width: inside })).children(measureFonts());
       case "foot":
-        return panel(windowTall() - blockTall("sidebar-footer"), this.footer(t, narrow, inside));
+        return panel(
+          windowTall() - blockTall("sidebar-footer"),
+          this.views.drawing(cx, () => this.footer(t, narrow, inside)),
+        );
       case "inbox":
         this.leftOut = this.inbox.leavesOut();
         return this.inbox.render(t, narrow, inside, cx);

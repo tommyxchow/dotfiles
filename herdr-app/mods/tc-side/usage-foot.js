@@ -28,7 +28,7 @@ import { FULL as NEARLY_FULL } from "./shared/day-notes.js";
 import { figureWidth, figures, figuresPx } from "./shared/figures.js";
 import { BETWEEN, CELL, RING_CELL, ringsFit } from "./shared/folded.js";
 import { CARD_ROOM, HoverCards } from "./shared/hover-card.js";
-import { RAIL_W, ROW, TEXT, lookOf, mix, plainOf, textStyle, typeSize } from "./shared/look.js";
+import { RAIL_W, ROW, TEXT, lookOf, mix, plainOf, ringColor, textStyle, typeSize } from "./shared/look.js";
 import { duration } from "./shared/format.js";
 import { drawnPx, textPx } from "./shared/lines.js";
 import { DRIFT, isStill, lights } from "./shared/motion.js";
@@ -77,8 +77,13 @@ const GPU = { id: "gpu", icon: "mods/tc-side/gpu.svg", name: "GPU", high: Infini
     color: ["ansi5"],
   },
   UP = { ...DOWN, id: "up", icon: "mods/tc-side/arrow-up.svg", name: "Up" };
-export const colorOf = (t, { color }) =>
-  !color ? t.muted : color.length > 1 ? mix(t[color[0]], t[color[1]], color[2]) : t[color[0]];
+// On the hills' ground it's as strong as it can be there (`onGround`).
+export function colorOf(t, { color }) {
+  if (!color) return t.muted;
+  const [one, other, part] = color,
+    own = other ? mix(t[one], t[other], part) : t[one];
+  return ringColor(t, own);
+}
 // How many programs CPU has under it. How tall a graph is across the card and across half of it, and the least its top
 // stands for on the network, in bytes a second: what's always going on there stays at its foot.
 const PROGRAMS = 3, // Under the sessions' own line.
