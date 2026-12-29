@@ -19,4 +19,4 @@ Each rebase needs the old parent tip that bounds the child's own commits. Use a 
 
 GitHub usually retargets a child PR when its base branch is deleted. Confirm with `gh pr view --json baseRefName`, and run `gh pr edit --base <newbase>` only if it didn't.
 
-"Stack this PR" sets the PR's `--base` to the named parent. The global git rules cover reparenting the branch. If the parent is named after the PR exists, that reparenting is this file plus `gh pr edit --base`.
+"Stack this PR" sets the PR's `--base` to the named parent. `~/.claude/references/worktrees.md` covers reparenting the branch. If the parent is named after the PR exists, that reparenting is this file plus `gh pr edit --base`.

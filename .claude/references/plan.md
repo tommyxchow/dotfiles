@@ -1,9 +1,10 @@
 # Writing a plan
 
-Read this before writing a plan or starting `ship it`, as the global instructions say. The global file keeps when to plan, the ask list, the acceptance checklist with its ticket rule, when a plan waits for my approval, and the first step of preflight. This file holds the rest of what a plan carries and how it is kept.
+Read this before writing a plan, building from one, or starting `ship it`, as the global instructions say. The global file keeps when to plan, the ask list, the rule on tickets, and when a plan waits for my approval. This file holds the rest of what a plan carries and how it is kept.
 
 ## What a plan carries
 
+- **A numbered acceptance checklist, at its end.** It covers the requested outcome, the relevant edge cases, the invariants the change must keep, the check each one maps to, and what is out of scope.
 - **The code it builds on**, and where new code goes, so reuse and placement are settled before the first edit. It also names any new dependency the build is likely to need, so the build doesn't stop for one.
 - **The project's goals it serves**, from the goals section of its product doc or AGENTS.md, with the evidence that it helps. When a project has none, draft them for me to correct, as `instruction-files.md` says.
 - **The ticket's criteria, matched.** When a ticket names acceptance criteria, the plan marks each one matches or differs, with what it will build, and asks about every differs row at plan time with a pick, since a criterion someone else wrote is their decision, and a "to confirm" note inside a plan never reaches them.
@@ -21,10 +22,11 @@ The task's one doc is `plan.md` there, even when you skip plan mode or a ticket 
 
 ## While the work runs
 
+- **When a case the plan missed turns up**, treat it the way the approved plan would have. Build it when a criterion can't hold without it, or when it's cheap and clearly wanted. Otherwise add it to the checklist as a follow-up and keep going. Ask only when it is on the ask list, batched with the other open ones at the slice boundary. Either way, the case goes in the checklist and in the close or the PR body's decisions section, so I can veto it at PR review.
 - **Ask for approval with a summary, not the plan.** When the plan needs me, say in a few sentences the goal, each decision with your pick, anything hard to undo, and how many checklist items there are, with the plan file's path for the rest.
 - **Update the checklist when scope changes**, including after UAT feedback, and keep dropped items in it marked as dropped.
 - **`ship it` survives a fresh-session split.** The plan records that `ship it` is in progress, so the next session resumes the loop without asking again.
 
 ## Preflight
 
-After recording the starting commit and its CI result, as the global file says, read the default CI workflow once, so you know which of its jobs the local check leaves to CI. Then start what the checklist's checks need that stays process-local: the dev server on its own port, an MCP client for a server this task is building, `gh`.
+Before the first edit of `ship it` or any planned task, record the starting commit and its CI result (`gh run list --commit <sha>`). A check that was already red isn't this task's to fix, so report it. Read the default CI workflow once, so you know which of its jobs the local check leaves to CI. Then start what the checklist's checks need that stays process-local: the dev server on its own port, an MCP client for a server this task is building, `gh`.
