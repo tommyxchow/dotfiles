@@ -188,6 +188,7 @@ settings_are '{"autoContinueAtUsageLimit":false}' || fail "worker should stay of
 for flag in --bg --outlive-parent --no-notify; do printf '%s\n' "$ran" | grep -qx -- "$flag" || fail "hc run gets $flag"; done
 case "$(printf '%s\n' "$ran" | tail -1)" in 'Goal: do "it" for $5.||/usr/bin stays as written.||Your one doc is ~/docs/nav/plan.md. It only says that you just started.'*) ;; *) false ;; esac || fail "the brief arrives word for word: $(printf '%s\n' "$ran" | tail -1)"
 case "$ran" in *scratchpad*|*"memory note"*) fail "the main account got the second account's warnings" ;; esac
+[[ "$ran" == *"~/.claude/references/testing.md"* ]] || fail "the Claude brief points to the testing rules"
 # A flag that takes a list reads every word up to the next flag, so the brief
 # after one becomes more tool names. That lost HQ two starts.
 [ "$(printf '%s\n' "$ran" | grep '^--' | tail -1)" = --effort ] || fail "a flag with one value comes right before the brief"
@@ -522,6 +523,7 @@ case "$(jq -r '.params.argv[-1]' "$tmp/asked")" in
   *"long output"*"file"*"your own scratchpad"*"read"*"under 20,000 characters"*"run the command again in parts"*"never open that file with a command"*"close"*"memory note"*) ;;
   *) fail "the second account needs both the output and memory warnings" ;;
 esac
+[[ "$(jq -r '.params.argv[-1]' "$tmp/asked")" == *"~/.claude/references/testing.md"* ]] || fail "the second account gets the testing rules too"
 unset CLAUDE_CONFIG_DIR NODE_OPTIONS
 
 # dispatch.md gives HQ this script's own options, and leaves the trust prompt to Tommy.

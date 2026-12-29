@@ -350,6 +350,7 @@ Put anything worth saving in your close instead of writing a memory note." ;;
 esac
 message="$message
 
+Before you write or change a test, read ~/.claude/references/testing.md.
 Ask HQ any questions in your closing message. Question and plan tools are unavailable. Calls that need permission are denied, and 20 consecutive denials end the turn. Name each denied step and what it was for in your close. Never retry it another way."
 
 # Tools a builder doesn't use, Tommy's Chrome among them, since it checks screens
