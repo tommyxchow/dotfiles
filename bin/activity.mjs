@@ -602,10 +602,12 @@ function ask(args) {
     terminal = mine ? myTerminal() : null,
     folder =
       mine && values.project === undefined && terminal?.labels?.["tc.agent"] !== "hq" ? repoAt(process.cwd()) : "";
-  const act = () => recordAsk(positionals, values, terminal, folder, Date.now());
+  // The pipe can wait indefinitely. Let other sessions save until all the words are here.
+  const input = values.said === "-" ? fs.readFileSync(0, "utf8") : undefined;
+  const act = () => recordAsk(positionals, values, terminal, folder, Date.now(), input);
   return listing ? act() : withRequests(act);
 }
-function recordAsk(positionals, values, terminal, folder, now) {
+function recordAsk(positionals, values, terminal, folder, now, input) {
   // Herdr saves a press again when it never heard how that ended, and the first can have got here.
   const pressed = values.press && linesIn(dayTexts(logDir())).find(({ press }) => press === values.press);
   if (pressed) return console.log(askNumber(pressed.id));
@@ -703,7 +705,7 @@ function recordAsk(positionals, values, terminal, folder, now) {
     throw new Misuse(
       `--copy has ${values.copy.length} characters and ${COPY_MAX} is the most: put it in a doc and --link that`,
     );
-  const heard = (values.said === "-" ? fs.readFileSync(0, "utf8") : typed(values.said, "--said"))?.trim();
+  const heard = (input ?? typed(values.said, "--said"))?.trim();
   if (heard === "") throw new Misuse("--said is empty");
   if (heard?.length > SAID_MAX)
     throw new Misuse(

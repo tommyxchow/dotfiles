@@ -2,6 +2,7 @@
 import { after, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import fs, {
   cpSync,
   existsSync,
@@ -3782,6 +3783,40 @@ test("a finished ask brought up again weeks later is there for a reader of the l
   ask("Fix the menu", "working", "It broke again");
   assert.deepEqual(lately(), [["working", "Fix the menu", "It broke again", "nav", 1]]);
   assert.match(ask().stdout, /1 {2}working +Fix the menu \(nav\) \| It broke again/);
+});
+
+test("a request waiting for words on stdin leaves other requests free to save", async (t) => {
+  const home = temp(),
+    words = "Keep the menu open.\nEven after a resize.";
+  // Signal the exact point the command starts waiting for the pipe.
+  const signal = `
+    import fs from "node:fs";
+    const { readFileSync } = fs;
+    fs.readFileSync = (file, ...args) => {
+      if (file === 0) fs.writeSync(1, "reading");
+      return readFileSync(file, ...args);
+    };`;
+  const child = spawn(
+    process.execPath,
+    ["--import", `data:text/javascript,${encodeURIComponent(signal)}`, SCRIPT, "ask", "Fix the menu", "--said", "-"],
+    { env: { ...setting(home), ...clocked() }, cwd: home, timeout: 30_000 },
+  );
+  t.after(() => child.kill());
+  const closed = once(child, "close");
+  const [ready] = await Promise.race([once(child.stdout, "data"), closed]);
+  assert.equal(String(ready), "reading");
+  const other = program(["ask", "Fix the button"], { home, cwd: home });
+  child.stdin.end(words);
+  assert.equal((await closed)[0], 0);
+  assert.equal(other.status, 0, other.stderr);
+  const asks = asksOf(written(logIn(home)));
+  assert.deepEqual(
+    asks.map(({ title, said }) => [title, said]),
+    [
+      ["Fix the button", undefined],
+      ["Fix the menu", words],
+    ],
+  );
 });
 
 test("two changes to one ask at the same moment both count", async () => {
