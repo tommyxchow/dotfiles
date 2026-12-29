@@ -4,7 +4,8 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { home, readTextFile, run } from "herdr";
-import { ACTIVITY_DIR, Heard, REPORTS, dayIn, dayOf, kindOf, linesIn } from "./activity.js";
+import { ACTIVITY_DIR, Heard, REPORTS, dayFile, dayIn, dayOf, kindOf, linesIn } from "./activity.js";
+import { inSlices } from "./stories.js";
 import { forChat } from "./for-chat.js";
 import { clock, day, dayAt, daysAgo } from "./format.js";
 import { harnessIcon } from "./app-icon.js";
@@ -108,12 +109,23 @@ export class LogReader {
     return (await this.byDay(cx)).days.flat();
   }
 
+  // A press knows the date. Leave the shared range, its watcher and its last complete results alone.
+  async linesOn(at, cx) {
+    const name = dayFile(dayOf(at)),
+      text = await textOf(name);
+    cx.checkDay?.();
+    if (text == null) {
+      const files = await readdir(dir()).catch(noneYet);
+      if (!files.some((file) => (typeof file === "string" ? file : file.name) === name)) return [];
+    }
+    return this.linesOf(name, cx, text);
+  }
+
   // The lines of each day, which are the very same list as long as nothing was added to that day, and the oldest day's file, which
   // `days` leaves out, or null. A page can ask for more days while it reads, so how many is settled first.
-  async byDay(cx) {
+  async byDay(cx, asked = this.days) {
     this.isShort = false;
-    const asked = this.days,
-      { read, readers } = this.held;
+    const { read, readers } = this.held;
     for (const one of readers) if (!one.deref()) readers.delete(one);
     const most = Math.max(...[...readers].map((one) => one.deref()?.days ?? 0), asked);
     const files = (await readdir(dir()).catch(noneYet))
@@ -124,8 +136,10 @@ export class LogReader {
       before = files.length > asked ? names[0] : null,
       days = [];
     // Side by side, since on a full PC each read waits its turn. After one that never came, a disk that gives nothing holds up only one more.
+    cx?.checkDay?.();
     const texts = this.held.tries ? [] : names.map(textOf);
     await Promise.all(texts);
+    cx?.checkDay?.();
     let since = Date.now();
     for (const [i, name] of names.entries()) {
       days.push(await this.linesOf(name, cx, texts[i]));
@@ -152,12 +166,15 @@ export class LogReader {
       { read } = this.held,
       isNew = () => !read.get(path)?.whole;
     let text = await reading;
+    cx?.checkDay?.();
     for (const ms of GOES_MS) {
       if (text != null || !cx || !isNew()) break;
       await cx.sleep(ms);
       text = await textOf(name);
+      cx.checkDay?.();
     }
     if (text == null) {
+      if (cx?.requestedDay === dayIn(name)) throw new Error("Couldn't read the day");
       this.isShort = true;
       this.lost.add(dayIn(name));
       // The other days show without it, and it isn't waited for again.
@@ -190,8 +207,8 @@ export class LogReader {
   }
 
   // What the log says, worked out once for all who read as many days of it. In a `hurry` is one with nothing on screen yet.
-  async said(cx, hurry = false) {
-    const { asked, days, before } = await this.byDay(cx),
+  async said(cx, hurry = false, range = this.days) {
+    const { asked, days, before } = await this.byDay(cx, range),
       { worked, under } = this.held,
       isThese = (one) => one?.days.length === days.length && one.days.every((lines, i) => lines === days[i]),
       known = () => (isThese(worked.get(asked)) ? worked.get(asked).said : null);
@@ -203,22 +220,27 @@ export class LogReader {
       const goesOn = () => under.get(asked) === run && Date.now() >= run.at && Date.now() - run.at < GONE_MS;
       while (goesOn()) await cx.sleep(20);
       if (known()) return known();
-      if (under.get(asked) !== run) return this.said(cx, hurry); // The log has more by now, and another works that out.
+      if (under.get(asked) !== run) return this.said(cx, hurry, range); // The log has more by now, and another works that out.
     }
     const mine = { days, at: Date.now(), hurry },
       began = Date.now(),
       steps = workedOut(days, { since: this.from(before), more: Boolean(before) }, worked.get(asked)?.kept);
     under.set(asked, mine);
     let kept;
-    for (let isDone = false; !isDone;) {
-      const { busy, rest } = mine.hurry || Date.now() - began > CALM_MOST ? FAST : CALM;
-      job("what the log says", () => {
-        const from = Date.now();
-        do ({ done: isDone, value: kept } = steps.next());
-        while (!isDone && Date.now() - from < busy);
-      });
-      if (!isDone) await cx.sleep(rest);
-      mine.at = Date.now();
+    try {
+      for (let isDone = false; !isDone;) {
+        const { busy, rest } = mine.hurry || Date.now() - began > CALM_MOST ? FAST : CALM;
+        job("what the log says", () => {
+          const from = Date.now();
+          do ({ done: isDone, value: kept } = steps.next());
+          while (!isDone && Date.now() - from < busy);
+        });
+        if (!isDone) await cx.sleep(rest);
+        mine.at = Date.now();
+      }
+    } catch (error) {
+      if (under.get(asked) === mine) under.delete(asked);
+      throw error;
     }
     const { said } = kept;
     if (under.get(asked) !== mine) return said; // A newer look is what's kept.
@@ -313,25 +335,45 @@ export class ActivityLog extends LogReader {
     this.failed = false; // Whether the last look couldn't read it. The next one comes by itself.
   }
 
-  async load(cx) {
+  // The next morning can finish the day's work. Group it as the rest of the log was grouped.
+  async day(at, cx) {
+    const days = await Promise.all([this.linesOn(at, cx), this.linesOn(new Date(at).setHours(24), cx)]);
+    cx.checkDay?.();
+    const { said } = await inSlices(workedOut(days, { since: at, more: true }), cx),
+      made = await this.makes?.({ ...said, main: this.made?.main }, cx);
+    await ready(this.shows(said.entries).slice(0, 12), cx);
+    return { ...said, made };
+  }
+
+  async load(cx, range) {
     const turn = (this.turn = (this.turn ?? 0) + 1), // A later look can be done first.
-      asked = this.days,
-      said = await this.said(cx, !this.ready || asked !== this.shownDays), // Not all that's asked for is on screen.
+      asked = range ?? this.days,
+      said = await this.said(cx, !this.ready || asked !== this.shownDays, asked), // Not all that's asked for is on screen.
       { entries } = said;
     // One that can't be read, as while a hand edits it, leaves the last ones.
     const own = lanesFrom((await textOf(LANES_FILE)) ?? "{}") ?? this.own;
+    cx.checkDay?.();
     if (JSON.stringify(own) !== JSON.stringify(this.own)) {
       this.own = own;
       cx.notify();
     }
-    if (turn >= (this.shown ?? 0)) this.shownDays = asked;
-    if (this.shown && this.more === said.more && this.told === said.told && (await this.alike(entries, cx))) return;
-    // The headlines a screen can show are there before its rows are, and the rest follow (gist.js).
-    const made = await this.makes?.(said, cx),
-      its = this.held.worked.get(asked);
-    if (made && this.name && its?.said === said) its.made = { ...its.made, [this.name]: made };
-    await ready(this.shows(entries).slice(0, SCREENFUL), cx);
+    const same = this.shown && this.more === said.more && this.told === said.told && (await this.alike(entries, cx));
+    let made;
+    if (!same) {
+      // The headlines a screen can show are there before its rows are, and the rest follow (gist.js).
+      made = await this.makes?.(said, cx);
+      await ready(this.shows(entries).slice(0, SCREENFUL), cx);
+    }
+    cx.checkDay?.();
     if (turn < this.shown) return; // A later load was done first.
+    // A watcher can still be reading the old week. Only shrink when the page has given days back.
+    if (asked < this.shownDays && asked < this.days) return;
+    // A day press can go away mid-read. Only a completed range belongs to the watcher.
+    if (range != null) this.days = Math.max(this.days, asked);
+    this.shownDays = asked;
+    if (same) return;
+    const its = this.held.worked.get(asked);
+    if (made && this.name && its?.said === said) its.made = { ...its.made, [this.name]: made };
     this.shown = turn;
     this.picture = { days: asked, said, made };
     Object.assign(this, said, { ready: true, made, wanted: said.asks });
@@ -392,8 +434,8 @@ export class ActivityLog extends LogReader {
     this.asks = nowOf(this.heard, this.wanted, this.answers);
   }
   // The few words on a day, or none. What was next and what needed you go with the day itself, however long ago the log was read.
-  summaryOf(day, today = dayOf(Date.now())) {
-    const summary = this.summaries.get(day);
+  summaryOf(day, today = dayOf(Date.now()), summaries = this.summaries) {
+    const summary = summaries.get(day);
     if (!summary || day === today) return summary;
     const { next, you, ...stays } = summary;
     return stays;

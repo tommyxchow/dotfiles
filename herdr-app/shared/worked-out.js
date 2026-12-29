@@ -2,7 +2,7 @@
 // only what's new to do: each part goes on from the first day that has anything else (by-day.js), and one that has nothing new is the very
 // same as it was.
 
-import { answersOf, asksByDay, asksNow, entriesByDay, partsOf, summariesOf } from "./activity.js";
+import { answersOf, arrayKey, asksByDay, asksNow, entriesByDay, partsInSteps, summariesOf } from "./activity.js";
 import { byDay } from "./by-day.js";
 import { answerSaid, answeredNow } from "./decision.js";
 import { appSaid, noApps } from "./harness.js";
@@ -15,7 +15,7 @@ export function* workedOut(days, { since, more }, last = null) {
   const was = last && Number(last.said.since) === Number(since) ? last : null,
     parts = [];
   for (const [i, lines] of days.entries()) {
-    parts.push(was?.days[i] === lines ? was.parts[i] : partsOf(lines, was?.parts[i]));
+    parts.push(was?.days[i] === lines ? was.parts[i] : yield* partsInSteps(lines, was?.parts[i]));
     yield;
   }
   const all = (name) => parts.flatMap((one) => one[name]),
@@ -65,6 +65,6 @@ export function* workedOut(days, { since, more }, last = null) {
       more,
     };
   yield;
-  const told = JSON.stringify([...apps.now.names, ...pushes, ...asks, ...summaries, closes.length, closes.at(-1)?.at]);
+  const told = yield* arrayKey([...apps.now.names, ...pushes, ...asks, ...summaries, closes.length, closes.at(-1)?.at]);
   return { said: { ...said, told }, days, parts, log, apps, asked, decided, links, latest };
 }

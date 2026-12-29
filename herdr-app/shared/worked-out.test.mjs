@@ -176,6 +176,32 @@ test("what the log says is the same worked out from the look before as from all 
   }
 });
 
+test("working out older days gives the window a turn within a long run of requests", () => {
+  let visits = 0;
+  const days = Array.from({ length: 10 }, (_, day) =>
+      Array.from({ length: 1000 }, (_, i) => ({
+        get id() {
+          visits++;
+          return `ask-${day * 1000 + i + 1}`;
+        },
+        asked: START + day * DAY + i,
+        at: START + day * DAY + i,
+        title: "One request",
+        ask: "live",
+      })),
+    ),
+    work = workedOut(days, { since: null, more: false });
+  for (;;) {
+    visits = 0;
+    const step = work.next();
+    assert.ok(visits <= 300, `${visits} request lookups without yielding`);
+    if (step.done) {
+      assert.equal(step.value.said.asks.length, 10000);
+      break;
+    }
+  }
+});
+
 test("a line about one thing leaves all the others the very same", () => {
   const chance = random(7),
     make = maker(chance),

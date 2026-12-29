@@ -63,7 +63,7 @@ export class Month {
   daysFrom() {
     const { page } = this.calendar,
       { log } = page;
-    return [log.entries, log.summaries, page.told(), this.older, only()];
+    return [log.entries, log.summaries, page.told(log), this.older, only()];
   }
   isMade(from = this.daysFrom()) {
     return Boolean(this.came?.from.every((one, i) => one === from[i]));
@@ -81,7 +81,7 @@ export class Month {
         : all;
       if (said) days.set(day, said);
     }
-    const stories = Map.groupBy(page.ours(page.told().stories), ({ day }) => day);
+    const stories = Map.groupBy(page.ours(page.told(log).stories), ({ day }) => day);
     for (const [day, entries] of byDay(page.ours(log.entries)))
       days.set(day, digestOf(entries, stories.get(day), project ? null : page.saysOf(day)));
     // A quiet day can have a recap and nothing the log counts.
@@ -237,7 +237,7 @@ export class Month {
       on = (one) => dayOf(one.at) === day;
     return digestOf(
       page.ours(page.log.entries).filter(on),
-      page.ours(page.told().stories).filter((story) => story.day === day),
+      page.ours(page.told(page.log).stories).filter((story) => story.day === day),
       only() ? null : page.saysOf(day),
     );
   }

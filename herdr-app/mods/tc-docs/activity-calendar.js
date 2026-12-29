@@ -103,7 +103,7 @@ const seeThrough = (color, share) =>
 const hourWords = (hour) => clock(new Date(2026, 0, 1, hour).getTime()).replace(":00", "");
 // What the small month knows of Activity. With a project picked, what was kept of a day the log hasn't read says whether that's in it.
 const daysOf = (calendar) => ({
-  from: () => [calendar.page.told(), calendar.page.log.more, only()],
+  from: () => [calendar.page.told(calendar.page.log), calendar.page.log.more, only()],
   known() {
     const { page } = calendar,
       { log } = page;
@@ -152,6 +152,7 @@ export class Calendar {
     });
   }
   show(id) {
+    if (id !== this.view) this.page.stopDay();
     this.view = id;
     this.cards.reset();
     this.near.clear();
@@ -360,8 +361,8 @@ export class Calendar {
     const { log } = this.page;
     if (log.ready && (!log.more || log.since <= at)) return;
     // In one go, since each time it's read all of it is worked out anew. A day with nothing in it has no file, so this is enough.
-    log.days = Math.max(log.days, Math.round((midnight(Date.now()) - midnight(at)) / DAY) + 1);
-    await log.load(cx);
+    const days = Math.max(log.days, Math.round((midnight(Date.now()) - midnight(at)) / DAY) + 1);
+    await log.load(cx, days);
   }
   turn(by, cx) {
     if (this.view === "day") return this.page.goDay(later(this.page.shownDay(), by), cx);

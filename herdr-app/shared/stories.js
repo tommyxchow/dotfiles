@@ -309,6 +309,7 @@ export function* storiesBy({
   asks = [],
   decisions: known = null,
   since = null,
+  main: knownMain,
   projectOf = ({ repo }) => repo,
   askIn = ({ project }) => project,
 }) {
@@ -357,7 +358,7 @@ export function* storiesBy({
       yield;
     }
   }
-  const main = mostOf(all.map(projectOf)),
+  const main = knownMain === undefined ? mostOf(all.map(projectOf)) : knownMain,
     placed = [];
   // Work with no commit, like a setting, can still name the project it was for.
   const others = [...new Set(all.map(projectOf))].filter((name) => name && name !== main),
@@ -382,7 +383,7 @@ export function* storiesBy({
           ELSE);
     placed.push({ ...story, place });
   }
-  return { stories: placed.reverse().sort((a, b) => b.at - a.at), decided: decisions.map(byItself) };
+  return { main, stories: placed.reverse().sort((a, b) => b.at - a.at), decided: decisions.map(byItself) };
 }
 // Asked, and only looked into: nothing went live, and nothing was decided on the way.
 export const isAnswer = ({ kind, entries, decisions }) => kind === "done" && !entries.length && !decisions.length;

@@ -2334,15 +2334,360 @@ test("a kind stays picked from day to day, and its number is the day's", async (
   assert.equal(page.docs.activity.kind, "wrong");
 });
 
+test("opening the oldest day reads it and the next before drawing, then reconciles the ten days", async () => {
+  const page = await open(MANY.slice(0, 10), { today: true }),
+    { activity } = page.docs,
+    { log, tell } = activity,
+    { linesOf } = log,
+    read = [],
+    told = [];
+  page.docs.showPage("activity", page.cx);
+  log.linesOf = async function (...args) {
+    const lines = await linesOf.apply(this, args);
+    read.push(...lines.map((line) => line.id));
+    return lines;
+  };
+  activity.tell = function (said, ...args) {
+    told.push(said.entries.length);
+    return tell.call(this, said, ...args);
+  };
+  activity.goDay(noon(9).getTime(), page.cx);
+  await settle();
+  assert.deepEqual(lines(page), ["Work d912:00pm"]);
+  assert.deepEqual(read.toSorted(), ["d8", "d9"]);
+  assert.deepEqual(told, [2]);
+  page.ended();
+  await settle();
+  assert.equal(log.entries.length, 10);
+  assert.deepEqual(lines(page), ["Work d912:00pm"]);
+});
+
+test("a request shipped after midnight is in its shipment by the first draw", async () => {
+  const page = await open(
+    [
+      ...MANY.slice(0, 8),
+      { id: "shipped", days: 8, by: "nav", minutes: -10 },
+      { id: "ask-1", kind: undefined, days: 9, by: "nav", asked: noon(9).toISOString(), ask: "live" },
+    ],
+    { today: true },
+  );
+  const { activity } = page.docs;
+  page.docs.showPage("activity", page.cx);
+  activity.goDay(noon(9).getTime(), page.cx);
+  await settle();
+  page.draw();
+  assert.equal(activity.listed().many, 0);
+  page.ended();
+  await settle();
+  assert.equal(activity.listed().many, 0);
+  const story = activity.told().stories.find((row) => row.entries.some(({ id }) => id === "shipped"));
+  assert.deepEqual(
+    story.asks.map(({ number }) => number),
+    [1],
+  );
+});
+
+test("the first draw groups work by the main project of the whole log", async () => {
+  const page = await open(
+    MANY.map((row) => ({ ...row, repo: row.days === 12 || row.days === 11 ? "shop" : "blog" })),
+    { today: true },
+  );
+  const { activity } = page.docs;
+  page.docs.showPage("activity", page.cx);
+  activity.goDay(noon(12).getTime(), page.cx);
+  await settle();
+  const place = () => activity.told().stories.find((story) => story.day === dayName(12)).place;
+  page.draw();
+  assert.equal(place(), "shop");
+  page.ended();
+  await settle();
+  assert.equal(place(), "shop");
+});
+
+for (const keep of ["pointer", "open row"]) {
+  test(`a late correction waits for the ${keep} to leave the day`, async () => {
+    const page = await open([...MANY, { id: "d12", days: 9, title: "Corrected later" }], { today: true });
+    const { activity } = page.docs;
+    page.docs.showPage("activity", page.cx);
+    activity.goDay(noon(12).getTime(), page.cx);
+    await settle();
+    assert.equal(activity.listed().many, 1);
+    page.draw();
+    if (keep === "pointer") page.at("activity-list").handlers.on_hover(true, page.cx);
+    else activity.open("d12");
+    page.ended();
+    await settle();
+    page.draw();
+    assert.equal(activity.listed().many, 1);
+    page.at("activity-list").handlers.on_scroll_wheel({}, page.cx);
+    assert.equal(activity.listed().many, 1, "scrolling doesn't release the rows");
+    if (keep === "pointer") page.at("activity-list").handlers.on_hover(false, page.cx);
+    else activity.open(null);
+    page.draw();
+    assert.equal(activity.listed().many, 0);
+  });
+}
+
+test("a link to another day opens while an older row holds the first view", async () => {
+  const page = await open(MANY, { today: true }),
+    { activity } = page.docs;
+  page.docs.showPage("activity", page.cx);
+  activity.goDay(noon(12).getTime(), page.cx);
+  await settle();
+  page.draw();
+  activity.open("d12");
+  page.ended();
+  await settle();
+  assert.ok(page.at("entry-d12-box"));
+  activity.ask("d3", false, page.cx);
+  await settle();
+  assert.equal(shown(page), longName(3));
+  assert.ok(page.at("entry-d3-box"));
+});
+
+// Keep a file in flight until the next press.
+function pauseFile(days) {
+  const read = host.state.readTextFile,
+    started = Promise.withResolvers(),
+    resume = Promise.withResolvers();
+  host.state.readTextFile = async (path) => {
+    if (path.endsWith(`${dayName(days)}.jsonl`)) {
+      host.state.readTextFile = read;
+      started.resolve();
+      await resume.promise;
+    }
+    return read(path);
+  };
+  return { started: started.promise, resume: resume.resolve };
+}
+
+test("a late watcher read keeps the wider range until Home gives the extra days back", async () => {
+  const page = await open(MANY, { today: true }),
+    { activity } = page.docs,
+    { log } = activity;
+  page.docs.showPage("activity", page.cx);
+  activity.goDay(noon(12).getTime(), page.cx);
+  await settle();
+  const wider = pauseFile(14);
+  page.draw();
+  page.ended();
+  await wider.started;
+  write(page.home, [{ id: "update", days: 0 }]);
+  const watcher = pauseFile(4),
+    loading = log.load(page.cx);
+  await watcher.started;
+  wider.resume();
+  await settle();
+  assert.ok(activity.isIn(noon(19).getTime()));
+  watcher.resume();
+  await loading;
+  assert.ok(activity.isIn(noon(19).getTime()), "the watcher must not shrink the range");
+  assert.deepEqual(lines(page), ["Work d1212:00pm"]);
+  log.days = 7;
+  await log.load(page.cx);
+  assert.ok(!activity.isIn(noon(19).getTime()), "an intentional reduction still works");
+});
+
+test("the small month still knows last week during a wider read", async () => {
+  const page = await open(MANY, { today: true }),
+    { activity } = page.docs;
+  page.docs.showPage("activity", page.cx);
+  activity.goDay(noon(12).getTime(), page.cx);
+  await settle();
+  const file = pauseFile(5);
+  page.draw();
+  page.ended();
+  await file.started;
+  activity.calendar.dates.setOpen(true, page.cx);
+  assert.ok(activity.calendar.dates.known.has(dayName(3)));
+  file.resume();
+  await settle();
+});
+
+test("a search during a wider read finds words outside the day and the last week", async () => {
+  const page = await open([...MANY, { id: "far", days: 95 }, { id: "middle", days: 32, title: "Tangerines" }], {
+      today: true,
+    }),
+    { activity } = page.docs;
+  page.docs.showPage("activity", page.cx);
+  activity.goDay(noon(95).getTime(), page.cx);
+  await settle();
+  const file = pauseFile(5);
+  page.draw();
+  page.ended();
+  await file.started;
+  const pending = new Set(started);
+  activity.search("Tangerines", page.cx);
+  await Promise.all([...started].filter((job) => !pending.has(job)));
+  assert.ok(
+    activity.hits?.some((row) => row.title === "Tangerines"),
+    "the first result includes the older day",
+  );
+  file.resume();
+  await settle();
+  assert.ok(activity.hits.some((row) => row.title === "Tangerines"));
+});
+
+test("the wider read gives Earlier a day and covers another week of arrow presses", async () => {
+  const page = await open(MANY, { today: true }),
+    { activity } = page.docs;
+  page.docs.showPage("activity", page.cx);
+  activity.goDay(noon(12).getTime(), page.cx);
+  await settle();
+  page.draw();
+  page.ended();
+  await settle();
+  assert.equal(activity.listed().way?.at, noon(13).setHours(0, 0, 0, 0));
+  assert.ok(activity.isIn(noon(19).getTime()));
+  const entries = activity.log.entries;
+  await page.click("activity-before");
+  assert.equal(activity.log.entries, entries);
+  assert.deepEqual(lines(page), ["Work d1312:00pm"]);
+});
+
+test("two quick arrow presses stop the first day's work when its file comes back", async () => {
+  const page = await open(MANY, { today: true }),
+    { activity } = page.docs,
+    { tell } = activity,
+    told = [];
+  page.docs.showPage("activity", page.cx);
+  activity.dayAt = noon(6).setHours(0, 0, 0, 0);
+  activity.tell = function (said, cx) {
+    told.push(said.since);
+    return tell.call(this, said, cx);
+  };
+  const file = pauseFile(7);
+  page.at("activity-before").handlers.on_click({}, page.cx);
+  await file.started;
+  page.at("activity-before").handlers.on_click({}, page.cx);
+  file.resume();
+  await settle();
+  assert.deepEqual(told, [noon(8).setHours(0, 0, 0, 0)]);
+  assert.deepEqual(lines(page), ["Work d812:00pm"]);
+});
+
+for (const change of ["day", "filter", "page"]) {
+  test(`a change of ${change} stops the wider read before it builds the range`, async () => {
+    const page = await open(MANY, { today: true }),
+      { activity } = page.docs,
+      entries = activity.log.entries;
+    page.docs.showPage("activity", page.cx);
+    activity.goDay(noon(12).getTime(), page.cx);
+    await settle();
+    const file = pauseFile(5);
+    page.draw();
+    page.ended();
+    await file.started;
+    if (change === "day") activity.goDay(noon(1).getTime(), page.cx);
+    if (change === "filter") activity.pick("shipped");
+    if (change === "page") page.docs.showPage("home", page.cx);
+    file.resume();
+    await settle();
+    assert.equal(activity.log.entries.length, entries.length);
+    assert.equal(activity.log.days, 7);
+  });
+}
+
+test("leaving while stories are being made doesn't widen the next read", async () => {
+  const page = await open(MANY, { today: true }),
+    { activity } = page.docs,
+    { log } = activity,
+    { makes } = log,
+    building = Promise.withResolvers(),
+    resume = Promise.withResolvers();
+  page.docs.showPage("activity", page.cx);
+  activity.goDay(noon(12).getTime(), page.cx);
+  await settle();
+  log.makes = async (...args) => {
+    building.resolve();
+    await resume.promise;
+    return makes(...args);
+  };
+  page.draw();
+  page.ended();
+  await building.promise;
+  page.docs.showPage("home", page.cx);
+  resume.resolve();
+  await settle();
+  assert.equal(log.days, 7);
+  assert.equal(log.shownDays, 7);
+});
+
+for (const broken of [11, 10, 17]) {
+  test(`an unreadable file ${broken} days back leaves the selected day's rows alone`, async () => {
+    const page = await open(MANY, { today: true }),
+      { activity } = page.docs,
+      read = host.state.readTextFile;
+    page.docs.showPage("activity", page.cx);
+    page.cx.sleep = async () => {};
+    host.state.readTextFile = async (path) => (path.endsWith(`${dayName(broken)}.jsonl`) ? null : read(path));
+    activity.goDay(noon(12).getTime(), page.cx);
+    await settle();
+    assert.deepEqual(lines(page), ["Work d1212:00pm"]);
+    page.ended();
+    await settle();
+    assert.deepEqual(lines(page), ["Work d1212:00pm"]);
+    assert.ok(activity.isIn(noon(19).getTime()));
+    activity.goDay(noon(broken).getTime(), page.cx);
+    assert.match(lines(page).join(), /^Couldn't read that day\./);
+  });
+}
+
+for (const failure of ["unavailable log", "selected file"]) {
+  test(`a failed wider read (${failure}) says so and Try again brings in the week`, async () => {
+    const page = await open(MANY, { today: true }),
+      { activity } = page.docs,
+      { load } = activity.log;
+    page.docs.showPage("activity", page.cx);
+    activity.goDay(noon(12).getTime(), page.cx);
+    await settle();
+    assert.deepEqual(lines(page), ["Work d1212:00pm"]);
+    const read = host.state.readTextFile;
+    page.cx.sleep = async () => {};
+    if (failure === "unavailable log")
+      activity.log.load = async () => {
+        throw new Error("no disk");
+      };
+    else host.state.readTextFile = async (path) => (path.endsWith(`${dayName(12)}.jsonl`) ? null : read(path));
+    page.ended();
+    await settle();
+    assert.match(lines(page).join(), /^Couldn't read that day\./);
+    activity.log.load = load;
+    host.state.readTextFile = read;
+    await page.click("activity-again");
+    page.draw();
+    page.ended();
+    await settle();
+    assert.ok(activity.isIn(noon(19).getTime()));
+    assert.deepEqual(lines(page), ["Work d1212:00pm"]);
+  });
+}
+
+test("leaving a day before its first draw ends doesn't turn it into a failed read on return", async () => {
+  const page = await open(MANY, { today: true }),
+    { activity } = page.docs;
+  page.docs.showPage("activity", page.cx);
+  activity.goDay(noon(18).getTime(), page.cx);
+  await settle();
+  assert.deepEqual(lines(page), ["Work d1812:00pm"]);
+  activity.calendar.show("week");
+  page.draw();
+  page.ended();
+  activity.calendar.show("day");
+  page.draw();
+  await settle();
+  assert.deepEqual(lines(page), ["Work d1812:00pm"]);
+});
+
 test("a day that isn't read yet has bars under a page that stands still, then its rows", async () => {
   const page = await open(MANY, { today: true }),
     { activity } = page.docs,
-    { load } = activity.log;
+    { day } = activity.log;
   page.docs.showPage("activity", page.cx);
   let go;
-  activity.log.load = async function (cx) {
+  activity.log.day = async function (at, cx) {
     await new Promise((resolve) => (go = resolve));
-    return load.call(this, cx);
+    return day.call(this, at, cx);
   };
   const head = () => text(kids(page.at("activity-list"))[1]).replace(/\d/g, "");
   activity.goDay(noon(20).getTime(), page.cx);
@@ -2375,9 +2720,9 @@ test("the days before the oldest one read are read as you get to it, so the next
 test("a day that can't be read says so, and is tried again at a press", async () => {
   const page = await open(MANY, { today: true }),
     { activity } = page.docs,
-    { load } = activity.log;
+    { day } = activity.log;
   page.docs.showPage("activity", page.cx);
-  activity.log.load = async () => {
+  activity.log.day = async () => {
     throw new Error("no disk");
   };
   activity.goDay(noon(20).getTime(), page.cx);
@@ -2386,7 +2731,7 @@ test("a day that can't be read says so, and is tried again at a press", async ()
   page.draw();
   await settle();
   assert.match(lines(page).join(), /^Couldn't read that day\./, "a draw doesn't go on trying");
-  activity.log.load = load;
+  activity.log.day = day;
   const again = page.at("activity-again");
   again.handlers.on_click({}, page.cx);
   page.ended();
@@ -2618,6 +2963,9 @@ test("the small month keeps its days when more of the log is read while it's ope
   const can = () => Boolean(page.at("activity-pick-2026-12-12").handlers.on_click);
   assert.ok(can());
   activity.goDay(noon(18).getTime(), page.cx);
+  await settle();
+  assert.ok(can(), "while the single day is shown");
+  page.ended();
   await settle();
   assert.ok(activity.isIn(noon(16).getTime()));
   assert.ok(can(), "at once");

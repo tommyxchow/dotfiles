@@ -296,7 +296,7 @@ export class ActivityPage {
     this.words = new Words(); // Every row's, for the search (readWords).
     this.wasOpen = new Set(); // The stories that have been open, by their row.
     this.visit = null; // Where the line over what you've seen stands while the page is up (new-since.js).
-    this.pointed = false; // Whether the pointer came onto the list and hasn't scrolled it since.
+    this.pointed = false; // Whether the pointer is over the list, even while scrolling.
     this.wide = new Set(); // The places that show all their stories, each by its day.
     this.copy = new ChatCopy();
     this.kind = pickable(localStorage.getItem("activity.kind"));
@@ -311,7 +311,8 @@ export class ActivityPage {
     });
     this.wanted = null; // The entry to open once the log is read.
     this.dayAt = null; // Midnight the day shown starts at, or null for today, whichever day that is by now.
-    this.tried = null; // The last day the log was read back for, and when that began, while it's under way.
+    this.tried = null; // The day whose read failed, until a retry or a move elsewhere.
+    this.preview = null;
     this.bringing = null;
     this.lead = null; // What the day before the one shown was about, and what that's from.
     this.before = null; // Midnight after the newest day of a search's matches, or null for the latest.
@@ -357,9 +358,17 @@ export class ActivityPage {
   tell(log, cx) {
     return inSlices(this.tellSteps(log), cx, !this.log.ready);
   }
-  *tellSteps({ entries, asks, decisions, since }) {
+  *tellSteps({ entries, asks, decisions, since, main: knownMain }) {
     const names = isMany() && namesKey(),
-      { stories, decided } = yield* storiesBy({ entries, asks, decisions, since, projectOf: projectIn, askIn });
+      { main, stories, decided } = yield* storiesBy({
+        entries,
+        asks,
+        decisions,
+        since,
+        main: knownMain,
+        projectOf: projectIn,
+        askIn,
+      });
     const single = [
       ...entries.filter(({ kind }) => kind !== "decided"),
       ...decided,
@@ -367,14 +376,14 @@ export class ActivityPage {
     ].sort((a, b) => b.at - a.at);
     yield;
     const logged = yield* loggedBy(entries);
-    return { names, stories, single, logged };
+    return { main, names, stories, single, logged };
   }
   // The words that stand on a day, its recap or HQ's few, or null (wordsOn). A recap is of every project's work.
-  saysOf(day, today = dayOf(Date.now())) {
-    const { recap, ...few } = this.log.summaryOf(day, today) ?? {};
+  saysOf(day, today = dayOf(Date.now()), log = this.log) {
+    const { recap, ...few } = this.log.summaryOf(day, today, log.summaries) ?? {};
     return wordsOn(
       only() ? few : { ...few, recap },
-      this.told().stories.filter((one) => one.day === day),
+      this.told(log).stories.filter((one) => one.day === day),
       day === today,
     );
   }
@@ -394,18 +403,20 @@ export class ActivityPage {
     return { ...recap, highlights };
   }
   // The same as last worked out, and again soon when a session's project was learned since.
-  told() {
-    const made = this.log.made ?? NOTHING_TOLD;
+  told(log = this.visibleLog) {
+    const made = log.made ?? NOTHING_TOLD;
     // The app can end one partway, on a busy PC, and then it never says it's done.
     const under = this.telling && Date.now() - this.telling < TELLING_MOST;
-    if (this.log.made && made.names !== (isMany() && namesKey()) && !under) {
+    if (log.made && made.names !== (isMany() && namesKey()) && !under) {
       this.telling = Date.now();
       this.onPage((cx) =>
         cx.spawn(async (cx) => {
-          const now = await this.tell(this.log, cx).finally(() => {
-            this.telling = null;
-          });
-          if (this.log.made === made) this.log.made = now;
+          const now = await this.tell(log === this.log ? log : { ...log, main: this.log.made?.main }, cx).finally(
+            () => {
+              this.telling = null;
+            },
+          );
+          if (log.made === made) log.made = now;
           cx.notify();
         }),
       );
@@ -444,15 +455,21 @@ export class ActivityPage {
     const { id, report, kind = this.kind, day } = this.wanted;
     if (day != null && this.coming()) return; // It's looked for once that day is read.
     // What was open can be a story too, which goes by an id of its own once it has more than one entry.
-    const entry = this.log.entries.find((one) => one.id === id) ?? this.told().stories.find((one) => one.id === id);
+    const findIn = (log) =>
+      log.entries.find((one) => one.id === id) ?? this.told(log).stories.find((one) => one.id === id);
+    let entry = findIn(this.visibleLog);
+    if (!entry && this.visibleLog !== this.log) {
+      entry = findIn(this.log);
+      if (entry) this.stopDay();
+    }
     if (!entry && (this.reaching || (this.log.more && !(this.log.shownDays >= KEEP_DAYS)))) return this.reachBack(cx);
     this.wanted = null;
     if (!entry) return;
-    this.latest();
     if (!isHere(projectIn(entry))) showOnly(null); // The sidebar lists every project's.
     // Its kind's list has each thing once, so one another session's row stands for, or a question sent back, is only among all of them.
     const among = !isStory(entry) && kind === entry.kind && this.isListed(entry) ? kind : null;
     const story = !among && this.told().stories.find((one) => holds(one, id));
+    this.latest();
     if (story) {
       this.unfold(story);
     }
@@ -474,7 +491,7 @@ export class ActivityPage {
   }
   isListed({ id, kind, at }) {
     const on = kindsOn(
-      this.ours(this.log.entries),
+      this.ours(this.visibleLog.entries),
       this.ours(this.told().single).filter((row) => row.kind === "decided"),
       at,
     );
@@ -543,7 +560,7 @@ export class ActivityPage {
     this.opened = id;
     if (!id) return this.reading.clear();
     const story = this.told().stories.find((one) => holds(one, id));
-    const main = story && !this.kind ? mainOf(story, id) : this.log.entries.find((entry) => entry.id === id);
+    const main = story && !this.kind ? mainOf(story, id) : this.visibleLog.entries.find((entry) => entry.id === id);
     const chosen = main?.id ?? id;
     const selection = this.reading.get(chosen) ?? { id: chosen, all: false };
     if (all) selection.all = true;
@@ -566,13 +583,16 @@ export class ActivityPage {
     };
   }
   pick(kind) {
-    this.kind = pickable(kind);
+    const next = pickable(kind);
+    if (this.kind !== next) this.stopDay();
+    this.kind = next;
     this.aim = null;
     localStorage.setItem("activity.kind", this.kind ?? "");
   }
 
   // A search covers every day kept, which are read as the first one starts.
   search(query, cx) {
+    this.stopDay();
     this.query = query;
     this.before = null;
     const isAsked = typedIn(query).length > 0;
@@ -600,7 +620,7 @@ export class ActivityPage {
   // The words of every row, read a little at a time and never as the page draws, since the log can be thousands long and Herdr stops a slow
   // draw. Only what's new since the last time is read again. False once `isOver`.
   async readWords(cx, isOver) {
-    const { single, stories } = this.told(),
+    const { single, stories } = this.told(this.log),
       day = dayOf(Date.now()); // "today" is among a row's words.
     if (this.worded?.stories === stories && this.worded.day === day) return true;
     const keys = new Set(),
@@ -630,8 +650,8 @@ export class ActivityPage {
   async look(cx) {
     const turn = (this.turn += 1),
       { query } = this;
-    if (this.log.days < KEEP_DAYS) {
-      this.log.days = KEEP_DAYS;
+    if (this.log.days < KEEP_DAYS || (this.log.more && this.log.shownDays < KEEP_DAYS)) {
+      this.log.days = Math.max(this.log.days, KEEP_DAYS);
       await this.log.load(cx);
     }
     if (this.turn !== turn) return;
@@ -721,9 +741,19 @@ export class ActivityPage {
   asDay(at) {
     return daysAgo(at, Date.now()) <= 0 ? null : midnight(at);
   }
-  // Whether the log has been read as far back as the day that starts then.
+  // A correction can regroup the day. Keep the rows under the pointer and any open report until they're left.
+  get visibleLog() {
+    const { log, preview } = this;
+    return preview &&
+      preview.since === this.dayAt &&
+      ((this.tried !== this.dayAt && log.more && log.since > this.dayAt) || this.pointed || this.reading.size) &&
+      this.calendar.view === "day" &&
+      !this.hits
+      ? preview
+      : log;
+  }
   isIn(at) {
-    return !this.log.more || this.log.since <= at;
+    return !this.log.more || this.log.since <= at || (this.visibleLog !== this.log && this.dayAt === midnight(at));
   }
   // Whether the day shown is still to come, or couldn't be read.
   coming() {
@@ -731,16 +761,16 @@ export class ActivityPage {
   }
   isMissing() {
     const at = this.shownDay();
-    return !this.bringing && (this.isIn(at) ? this.log.lost.has(dayOf(at)) : this.tried === at);
+    return !this.bringing && this.visibleLog === this.log && (this.tried === at || this.log.lost.has(dayOf(at)));
   }
   // The days the log has read anything of, for what can be picked in the small month.
   daysKnown() {
-    const { single, stories } = this.told();
+    const { single, stories } = this.told(this.log);
     return new Set([...this.ours(single).map(({ at }) => dayOf(at)), ...this.ours(stories).map(({ day }) => day)]);
   }
   // When the last thing before `at` was, or the last of one kind, as far as the log has been read.
   newestBefore(at, kind = null) {
-    const { single, stories } = this.told(),
+    const { single, stories } = this.told(this.log),
       // The newest is first, so it stops at the one it's after instead of going through months of them.
       last = (rows) =>
         rows.find((row) => row.at < at && (!kind || (row.kind === kind && !row.back)) && this.ours([row]).length)?.at ??
@@ -754,41 +784,77 @@ export class ActivityPage {
   }
   // Goes to the day `at` is on, with what's picked still picked.
   goDay(at, cx) {
+    this.stopDay();
     this.wanted = null; // What was still looked for on another day.
     this.dayAt = this.asDay(at);
     this.open(null);
-    this.tried = null;
     this.toTop = true;
     this.bring(cx);
     cx.notify();
   }
-  // Reads the day shown where the log hasn't yet, and the ones before it once it's the oldest read, so the way on has a name. A draw asks,
-  // so one that Herdr ended partway is begun again.
+  stopDay() {
+    this.bringing = this.preview = this.tried = null;
+  }
+  // A draw asks again in case Herdr stopped the task partway.
   bring(cx) {
     const at = this.shownDay(),
       { log } = this;
-    if (!log.ready || !log.more || log.since < at) return;
-    if (this.tried === at && !(this.bringing && Date.now() - this.bringing >= ENDED_MS)) return;
-    const began = (this.bringing = Date.now());
-    this.tried = at;
-    cx.spawn(async (cx) => {
-      try {
-        await this.calendar.reach(later(at, -DAYS), cx);
-      } catch {
-        // The page says so where the day would be.
-      } finally {
-        if (this.bringing === began) this.bringing = null;
-        this.find(cx);
-        cx.notify();
-      }
-    });
+    if (this.preview && this.visibleLog !== this.preview) this.preview = null;
+    if (!log.ready || this.isIn(at)) return;
+    this.readDay(at, false, cx);
+  }
+  // Once the day has drawn, read far enough to name the previous day and cover the next few presses.
+  finishDay(cx) {
+    const at = this.shownDay();
+    if (!this.log.more || this.log.since < at || !this.isIn(at)) return;
+    this.readDay(at, true, cx);
+  }
+  readDay(at, wider, cx) {
+    if (this.calendar.view !== "day" || this.hits || typedIn(this.query).length) return;
+    if (this.tried === at || (this.bringing?.at === at && Date.now() - this.bringing.began < ENDED_MS)) return;
+    const request = (this.bringing = { at, began: Date.now() }),
+      current = () => this.bringing === request && this.shownDay() === at && this.calendar.view === "day",
+      checkDay = () => {
+        if (!current()) throw new Error("Left the day");
+      };
+    const start = (host) => {
+      if (!current()) return;
+      host.spawn(async (cx) => {
+        // A native file read can't be recalled. Stop as soon as it returns, or at the next break in the work.
+        const reading = {
+          requestedDay: dayOf(at),
+          checkDay,
+          sleep: async (ms) => {
+            await cx.sleep(ms);
+            checkDay();
+          },
+          notify: () => cx.notify(),
+          spawn: (task) => cx.spawn(task),
+        };
+        try {
+          if (wider) await this.calendar.reach(later(at, -DAYS), reading);
+          else {
+            const day = await this.log.day(at, reading);
+            if (current()) this.preview = day;
+          }
+        } catch {
+          if (current()) this.tried = at;
+        } finally {
+          if (current()) {
+            this.bringing = null;
+            this.find(cx);
+            cx.notify();
+          }
+        }
+      });
+    };
+    if (wider) cx.timer.after(0, start);
+    else start(cx);
   }
   // Tries a day that couldn't be read once more. Where only its own file wouldn't open, the log has been read past it already.
   again(cx) {
-    if (!this.isIn(this.shownDay())) {
-      this.tried = null;
-      return this.bring(cx);
-    }
+    this.tried = null;
+    if (!this.isIn(this.shownDay())) return this.bring(cx);
     cx.spawn(async (cx) => {
       await this.log.load(cx);
       cx.notify();
@@ -870,7 +936,7 @@ export class ActivityPage {
       row.asks.length > 0 &&
       !row.entries.length &&
       !row.decisions.length &&
-      row.asks.every((ask) => isSmall(ask, this.log.entries))
+      row.asks.every((ask) => isSmall(ask, this.visibleLog.entries))
     );
   }
   toStory(story, cx) {
@@ -899,9 +965,10 @@ export class ActivityPage {
   }
   points(on, cx) {
     this.pointed = on;
-    if (!on && this.visit && this.visit.visit !== since()?.visit) cx.notify();
+    if (!on && (this.preview || (this.visit && this.visit.visit !== since()?.visit))) cx.notify();
   }
   left(cx) {
+    this.stopDay();
     this.hovering = null;
     this.open(null);
     this.wasOpen.clear();
@@ -979,7 +1046,7 @@ export class ActivityPage {
         ...(byStory ? this.quieted(day, some) : some.map(rowPart)),
       ];
     });
-    const words = byStory ? this.saysOf(on, today) : null,
+    const words = byStory ? this.saysOf(on, today, this.visibleLog) : null,
       summary = words?.recap
         ? { recap: this.recapOf(words.recap, rows), day: on }
         : shown.length >= SUMS_UP
@@ -1019,7 +1086,7 @@ export class ActivityPage {
   // How much of one kind the day `at` is on has.
   kindSays(kind, at) {
     const [from, to] = this.span(midnight(at)),
-      [kinds] = this.kindsBy(this.ours(this.told().single.filter((row) => row.at >= from && row.at < to)));
+      [kinds] = this.kindsBy(this.ours(this.told(this.log).single.filter((row) => row.at >= from && row.at < to)));
     return SAYS[kind].some(kinds[kind].length);
   }
   // A day with nothing on it, or nothing of what's picked.
@@ -1181,6 +1248,7 @@ export class ActivityPage {
     this.calendar.size(layout);
     this.overnight(docs.shows, cx);
     this.bring(cx);
+    this.finishDay(cx);
     this.waits.look(this.waiting() || this.coming(), cx);
     if (this.calendar.view !== "day" && this.log.ready) {
       this.pointed = false; // Nothing says it's off a list that's gone.
@@ -1361,7 +1429,11 @@ export class ActivityPage {
           .track_scroll(scroll)
           .on_hover((on, cx) => this.points(on, cx))
           .on_scroll_wheel((_e, cx) => {
-            this.points(false, cx);
+            // Scrolling lets the "New since" line move, but the pointer hasn't left the rows.
+            if (this.visit && this.visit.visit !== since()?.visit) {
+              this.visit = since();
+              cx.notify();
+            }
             this.glide.stop();
             this.anchor = this.aim = this.pinned = null;
             this.pieces.wheeled();
@@ -1408,7 +1480,7 @@ export class ActivityPage {
         if (!row) return key;
         const open = this.selection(row),
           entry = isStory(row) ? mainOf(row, open?.id) : row,
-          whom = [whose(row, this.usual), Boolean(appOf(this.log.apps, row, this.live))], // Whether it has a line for them, and where that breaks.
+          whom = [whose(row, this.usual), Boolean(appOf(this.visibleLog.apps, row, this.live))], // Whether it has a line for them, and where that breaks.
           said = [
             this.hits && this.said.query,
             heading,
@@ -1527,8 +1599,8 @@ export class ActivityPage {
               row.at,
               isStory(row) ? storyKey(row) : titleOf(row),
               whose(row, this.usual),
-              appOf(this.log.apps, row, this.live)?.name,
-              appOf(this.log.apps, row, this.live)?.wears,
+              appOf(this.visibleLog.apps, row, this.live)?.name,
+              appOf(this.visibleLog.apps, row, this.live)?.wears,
               this.live.has(row.by),
               last,
               heading,
@@ -1762,7 +1834,7 @@ export class ActivityPage {
       id = `entry-${entry.id}`,
       text = ICON + GAP;
     const small = (el) => el.h(LINE).line_height(`${LINE}px`).flex_none().text_size(TEXT).text_color(t.dim),
-      app = appOf(this.log.apps, entry, this.live),
+      app = appOf(this.visibleLog.apps, entry, this.live),
       icon = harnessIcon(t, id, app, this.live.has(entry.by), id);
     // A tight page has the time after the name, on the same line, which it never pushes off.
     const room = column - text,
@@ -1838,7 +1910,7 @@ export class ActivityPage {
           this.hovering = hover;
           cx.timer.after(90, () => {
             if (this.hovering !== hover || this.pieces.moving() || this.glide.moving(this.scroll)) return;
-            if (!this.reading.has(main.id) && this.log.entries.includes(main)) this.gists.want([main]);
+            if (!this.reading.has(main.id) && this.visibleLog.entries.includes(main)) this.gists.want([main]);
           });
         }),
       )

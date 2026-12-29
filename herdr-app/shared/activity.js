@@ -329,12 +329,13 @@ const WORDING = new Set(["id", "at", "asked", "title", "said", "again", "project
 export const asksOf = (lines, all = false) => toEnd(asksInSteps(lines, all));
 // In steps, since a week of them takes 15 to 20ms.
 export function* asksInSteps(lines, all = false) {
-  const { now } = yield* asksByDay([partsOf(lines)]);
+  const { now } = yield* asksByDay([yield* partsInSteps(lines)]);
   return asksNow(now, all);
 }
 // Each day's lines by what looks at them, since most of a day are about asks and nothing else goes by those.
 // Of a day that only grew, a kind with nothing new keeps its list.
-export function partsOf(lines, was = null) {
+export const partsOf = (lines, was = null) => toEnd(partsInSteps(lines, was));
+export function* partsInSteps(lines, was = null) {
   const parts = {
     asks: [],
     pushed: [],
@@ -346,7 +347,8 @@ export function partsOf(lines, was = null) {
     sessions: [],
     sums: [],
   };
-  for (const line of lines) {
+  for (const [i, line] of lines.entries()) {
+    if (i % LINES_A_STEP === 0) yield;
     const isAsk = askNumber(line.id) > 0;
     if (isAsk) parts.asks.push(line);
     if (line.push) parts.pushed.push(line);
@@ -706,7 +708,17 @@ export function toEnd(steps) {
 const LINES_A_STEP = 100,
   PUSHES_A_STEP = 10;
 export function* entriesInSteps(given) {
-  return (yield* entriesByDay([partsOf(given)])).entries;
+  return (yield* entriesByDay([yield* partsInSteps(given)])).entries;
+}
+// The comparison keys can hold thousands of requests. Produce the same array JSON a piece at a time.
+export function* arrayKey(items) {
+  if (items.length <= LINES_A_STEP) return JSON.stringify(items);
+  const parts = [];
+  for (let i = 0; i < items.length; i += LINES_A_STEP) {
+    yield;
+    parts.push(JSON.stringify(items.slice(i, i + LINES_A_STEP)).slice(1, -1));
+  }
+  return `[${parts.join(",")}]`;
 }
 // From the parts of each day, and what this gave last time, which `entries` and `pushes` are the very same as where nothing of theirs
 // changed. How long work took and whether it's live can turn on lines days apart, a push and what its session said, so that's found for the
@@ -723,8 +735,8 @@ export function* entriesByDay(parts, was = null) {
     out = isOut ? was.out : yield* shipped(closes, push.lines);
   yield;
   // Only one that's live says anything of when something else was asked for.
-  const asked = askedOf(all("asks")).filter((ask) => ask.live),
-    askedAs = JSON.stringify(asked);
+  const asked = (yield* askedOf(all("asks"))).filter((ask) => ask.live),
+    askedAs = yield* arrayKey(asked);
   yield;
   const isTimed = isOut && same(merged, was.merged) && askedAs === was.askedAs,
     timed = isTimed ? was.timed : yield* alikeAs(yield* times(merged, out, closes, asked), was?.timed);
@@ -1213,9 +1225,10 @@ function* times(merged, { live: out, pushes: pushed }, closes, asked) {
 // 50 in five minutes, and the most really asked in five since is 5.
 const LISTED = 8,
   LISTED_MS = 5 * 60_000;
-function askedOf(lines) {
+function* askedOf(lines) {
   const asks = new Map();
-  for (const line of lines) {
+  for (const [i, line] of lines.entries()) {
+    if (i % LINES_A_STEP === 0) yield;
     if (!line.asked || line.kept) continue;
     const one = asks.get(line.id) ?? asks.set(line.id, { asked: line.asked, by: "", marks: [], live: 0 }).get(line.id);
     if (line.asked !== one.asked) continue;
@@ -1225,9 +1238,11 @@ function askedOf(lines) {
   }
   const all = [...asks.values()].sort((a, b) => a.asked - b.asked),
     listed = new Set();
-  for (const [i, one] of all.entries())
+  for (const [i, one] of all.entries()) {
+    if (i % LINES_A_STEP === 0) yield;
     if (all[i + LISTED - 1]?.asked - one.asked <= LISTED_MS)
       for (const near of all.slice(i, i + LISTED)) listed.add(near);
+  }
   return all
     .filter((one) => !listed.has(one))
     .map(({ marks, ...one }) => ({ ...one, working: marks.find((mark) => mark.by === one.by)?.at ?? 0 }));
