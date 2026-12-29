@@ -103,6 +103,11 @@
             "type": "command",
             "command": "s=\"$HOME/.claude/hooks/activity-said.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
             "async": true
+          },
+          {
+            "type": "command",
+            "command": "s=\"$HOME/.claude/hooks/lasting-wish.sh\"; if [ -f \"$s\" ]; then bash \"$s\" 2>/dev/null || true; fi",
+            "timeout": 5
           }
         ]
       }
