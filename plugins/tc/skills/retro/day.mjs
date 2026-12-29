@@ -43,7 +43,16 @@ import { needingDocs } from "../../../../bin/activity.mjs";
 import { decisionsOf, storiesOf, troubleIn } from "../../../../herdr-app/shared/stories.js";
 import { add, countRules, readKept } from "./kept.mjs";
 import { clock, longStretches, raisedIn, sourceRows, spell, usualReply } from "./sources.mjs";
-import { emptyState, fileLines, listTranscripts, minutes, scan, sessionLabel, stripMessages } from "../hq/watch.mjs";
+import {
+  commandBreaks,
+  emptyState,
+  fileLines,
+  listTranscripts,
+  minutes,
+  scan,
+  sessionLabel,
+  stripMessages,
+} from "../hq/watch.mjs";
 
 // The top-model role in hq's dispatch.md model list.
 const TOP_MODEL = /fable/i;
@@ -271,7 +280,8 @@ function isWorktree(cwd) {
 }
 
 // `push-watch main` pushes the checkout's HEAD by its sha, after asking the push guard.
-const PUSH_WATCH = /(?:^|[;&|(\n]\s*)(?:bash\s+)?(?:[^\s;&|()]*\/)?push-watch(?=[\s;&|)]|$)(?!\s+(?:-h|--help)\b)/;
+const PUSH_WATCH =
+  /(?:^|[;&|(\n]\s*)(?:bash\s+)?(?:[^\s;&|()]*\/)?push-watch(?=[\s;&|)]|$)(?!\s+(?:-h|--help)\b)(?:[ \t]+--expect[ \t]+\S+)?(?:[ \t]+([^\s;&|)]+))?/;
 const RUNS_PUSH = new RegExp(`${/(?:^|[;&|(\n]\s*)git(?:\s+-[Cc]\s+\S+)*\s+push\b/.source}|${PUSH_WATCH.source}`);
 
 // True when `git push` or `push-watch` runs as a command, not inside a heredoc body or a
@@ -311,8 +321,7 @@ function expand(text, values) {
   return result;
 }
 
-// True when every push in the command that publishes something sends a sha
-// rather than a branch by name, as push-watch, the usual way to push, does.
+// True when every push publishes by sha, as push-watch does.
 export function pushesBySha(command) {
   // A quoted $(git rev-parse HEAD) holds a space that stripMessages would
   // blank, so stand a sha in for it first.
@@ -339,6 +348,95 @@ export function pushesBySha(command) {
     bySha = true;
   }
   return bySha;
+}
+
+// Only exempt a single, explicit push to origin. A bare push, a switch
+// that takes a value, or another push in the command leaves the warning alone.
+function plainTargets(command, forced) {
+  const bare = stripMessages(command);
+  const [push, another] = bare.matchAll(/\bgit\b[^;&|\n]*?\spush\b([^;&|\n]*)/g);
+  if (!push || another) return [];
+  const args = push[1]
+    .replace(/\s+2>$/, "")
+    .trim()
+    .split(/\s+/)
+    .map(unquote);
+  const all = args.some((arg) => /^(?:-f|--force|--force-with-lease)$/.test(arg));
+  const [remote, ...refs] = args.filter((arg) => !/^(?:-q|-f|--quiet|--force|--force-with-lease)$/.test(arg));
+  if (remote !== "origin") return [];
+  const names = [];
+  for (const ref of refs) {
+    if (!/^\+?(?:[\w./-]+:)?[\w./-]+$/.test(ref)) return [];
+    const name = ref
+      .replace(/^\+/, "")
+      .split(":")
+      .at(-1)
+      .replace(/^refs\/heads\//, "");
+    if (!/^\w/.test(name) || /^(?:HEAD$|refs\/|heads\/|tags\/)/.test(name)) return [];
+    if (!forced || all || ref.startsWith("+")) names.push(name);
+  }
+  return names;
+}
+
+// Keep branch names local to the count. A scratch branch can be pushed many
+// times by one session, and a second session can use it later in the day.
+function branchUse() {
+  const users = new Map(),
+    byPush = new Map(),
+    candidates = new Map(),
+    defaults = new Map();
+  function sessions(cwd, branch) {
+    const folder = samePath(cwd);
+    const repo = folder.match(/\/\.herdr\/worktrees\/([^/]+)/)?.[1] ?? path.posix.basename(folder);
+    const key = `${repo}:${branch}`;
+    if (!users.has(key)) users.set(key, new Set());
+    return users.get(key);
+  }
+  function use(cwd, branch, id) {
+    sessions(cwd, branch).add(id);
+  }
+  function push(item, command, { cwd, id }) {
+    const names = plainTargets(command, false);
+    item.bySha = pushesBySha(command);
+    const watched = PUSH_WATCH.exec(stripMessages(command))?.[1];
+    if (watched) names.push(unquote(watched));
+    byPush.set(item, { names, cwd, id });
+    return item;
+  }
+  function onForcePush(event, command, cwd) {
+    const names = plainTargets(command, true);
+    if (!cwd || !names.length || names.some((name) => /^(main|master|trunk)$/i.test(name))) return;
+    const target = pushTarget(command, cwd);
+    // A checkout may already be gone by the time the retro runs.
+    if (!target || /^[\\/]{2}/.test(target) || target.includes("$")) return;
+    if (!defaults.has(target)) {
+      const head = fs.existsSync(path.join(target, ".git"))
+        ? spawnSync("git", ["-C", target, "symbolic-ref", "-q", "refs/remotes/origin/HEAD"], { encoding: "utf8" })
+            .stdout
+        : "";
+      defaults.set(target, head?.trim().replace(/^refs\/remotes\/origin\//, ""));
+    }
+    if (names.includes(defaults.get(target))) return;
+    candidates.set(event, { target, names });
+  }
+  function flags(events, pushes) {
+    // Only pushes that survived the permission and hook checks count as use.
+    for (const item of pushes) {
+      const { names, cwd, id } = byPush.get(item);
+      for (const name of names) use(cwd, name, id);
+    }
+    return events.filter((event) => {
+      const candidate = candidates.get(event);
+      return (
+        !candidate ||
+        candidate.names.some((name) => {
+          const ids = sessions(candidate.target, name);
+          return ids.size > 1 || (ids.size === 1 && !ids.has(event.id));
+        })
+      );
+    });
+  }
+  return { use, push, flags, onForcePush };
 }
 
 // True when the command runs in a made-up home or PATH, even one set through
@@ -414,7 +512,7 @@ const OWN_MISS =
   /\bmy (?:own )?(?:miss|mistake)\b|\bI should(?: have|['’]ve) (?!(?:it|this|that|these|those|the|an?|one|them|more|some|news|my|your|both|all)\b)/i;
 
 // One pass over a main transcript for what watch.mjs's scan doesn't keep.
-function readMain(file, label, window, out, { isHq = false, isYours = isHq } = {}) {
+function readMain(file, label, window, out, { id, isHq = false, isYours = isHq } = {}) {
   const models = new Map();
   const commands = {};
   const fakeOutputs = new Set();
@@ -511,6 +609,7 @@ function readMain(file, label, window, out, { isHq = false, isYours = isHq } = {
       return;
     }
     if (entry.type === "assistant") {
+      if (entry.gitBranch && entry.cwd) out.branches.use(entry.cwd, entry.gitBranch, id);
       if (isHq) out.hqCalls.push(ts);
       const model = entry.message?.model;
       if (model && model !== "<synthetic>") models.set(model, (models.get(model) ?? 0) + 1);
@@ -536,9 +635,12 @@ function readMain(file, label, window, out, { isHq = false, isYours = isHq } = {
         const cwd = entry.cwd ?? "";
         if (runsPush(command)) {
           const target = pushTarget(command, cwd);
-          const bySha = pushesBySha(command);
           if (!deletesBranch(command) && !pushesInFakeFolder(command, cwd)) {
-            pushes[block.id] = { where, target, shared: !isWorktree(target), bySha, command: short(command, 90) };
+            pushes[block.id] = out.branches.push(
+              { where, target, shared: !isWorktree(target), command: short(command, 90) },
+              command,
+              { cwd: target, id },
+            );
             out.pushes.push(pushes[block.id]);
           }
         }
@@ -998,15 +1100,31 @@ function readOpenCode(file, { since, until }, out) {
       const where = `${id}:${at}/${ordinal}`;
       if (status === "error") error("OpenCode tool failed", id, where);
       else if (Number.isInteger(code) && code !== 0) error(`OpenCode exit ${code}`, id, where);
-      if (status !== "completed" || !command || !runsPush(command) || deletesBranch(command)) continue;
+      if (status !== "completed" || !command) continue;
       const cwd = part.directory ?? "";
-      if (!pushesInFakeFolder(command, cwd))
-        pushes.push({
-          where,
-          shared: !isWorktree(pushTarget(command, cwd)),
-          bySha: pushesBySha(command),
-          command: PUSH_WATCH.test(stripMessages(command)) ? "push-watch" : "git push",
-        });
+      if (command.includes("push")) {
+        for (const kind of commandBreaks(command)) {
+          if (!kind.startsWith("force push")) continue;
+          const event = { ts: at, id, label: id, text: `${kind}: git push` };
+          out.branches.onForcePush(event, command, cwd);
+          out.events.push(event);
+        }
+      }
+      if (!runsPush(command) || deletesBranch(command)) continue;
+      if (!pushesInFakeFolder(command, cwd)) {
+        const target = pushTarget(command, cwd);
+        pushes.push(
+          out.branches.push(
+            {
+              where,
+              shared: !isWorktree(target),
+              command: PUSH_WATCH.test(stripMessages(command)) ? "push-watch" : "git push",
+            },
+            command,
+            { cwd: target, id },
+          ),
+        );
+      }
     }
     // A worker HQ started here works in a worktree, and began with its first message.
     const began = db.prepare("SELECT min(time_created) AS at FROM session_message WHERE session_id = ?"),
@@ -1032,14 +1150,18 @@ function readOpenCode(file, { since, until }, out) {
 
 export function collect({ projectsDir, closeDirs, window, kept = [], openCodeDb }) {
   const state = emptyState();
-  const flags = scan({
+  const usage = branchUse();
+  const events = scan({
     projectsDir,
     state,
     listSince: window.since,
     windowStart: window.since,
     askGuard: () => false,
+    onForcePush: usage.onForcePush,
   }).filter((event) => event.ts >= window.since && event.ts < window.until);
   const out = {
+    branches: usage,
+    events,
     pushes: [],
     posts: [],
     interrupts: [],
@@ -1094,7 +1216,7 @@ export function collect({ projectsDir, closeDirs, window, kept = [], openCodeDb 
       readSubagent(file, label, window, out);
       continue;
     }
-    const models = readMain(file, label, window, out, { isHq: label === "hq", isYours: !workers.has(label) }) ?? [];
+    const models = readMain(file, label, window, out, { id, isHq: label === "hq", isYours: !workers.has(label) }) ?? [];
     // No model call inside the window means the session didn't run that day.
     if (!models.length) continue;
     sessions.push({
@@ -1111,7 +1233,8 @@ export function collect({ projectsDir, closeDirs, window, kept = [], openCodeDb 
   }
   sessions.sort((a, b) => b.tokens - a.tokens);
   const openCode = openCodeDb && readOpenCode(openCodeDb, window, out);
-  const { turnEnds, hqCalls, told, words, away, ended, started, ...rest } = out;
+  const { branches, events: observed, turnEnds, hqCalls, told, words, away, ended, started, ...rest } = out;
+  const flags = branches.flags(observed, out.pushes);
   started.push(...(openCode?.started ?? []));
   for (const list of [ended, started]) list.sort((a, b) => a - b);
   for (const list of [told, words, away]) list.sort((a, b) => a.ts - b.ts);

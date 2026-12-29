@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { SOURCES, raisedIn, sourceRows } from "./sources.mjs";
+import { check } from "../hq/tool-health.mjs";
 
 const HOUR = 3600e3,
   since = new Date(2026, 11, 6, 5).getTime(),
@@ -66,6 +67,33 @@ test("a full page of runs says there may be more", async () => {
       Array.from({ length: 1000 }, () => ({ conclusion: "success", workflowName: "a", createdAt: iso(1) })),
   });
   assert.equal(says["GitHub runs"], "0 of 1000 failed, and there may be more");
+});
+
+test("tools that failed come from HQ's check and that day's closes, even after a recovery", async () => {
+  const folder = home(),
+    state = join(folder, ".local/state/hq"),
+    failed = async () => (await rows({ home: folder }))["Tools that failed"];
+  assert.equal(await failed(), "none");
+  mkdirSync(state, { recursive: true });
+  const ask = async (name) => (name === "claude" ? "atlas: private-address - ✗ Failed to connect" : "");
+  await check(state, ask, at(1));
+  await check(state, ask, at(1.1));
+  assert.equal(await failed(), "atlas (HQ check)");
+  for (const [dir, hour] of [
+    ["closes", 0],
+    ["closes/seen", 4],
+    ["closes-archive", 6],
+    ["closes", 24],
+    ["closes", -1],
+  ]) {
+    mkdirSync(join(state, dir), { recursive: true });
+    const file = join(state, dir, `${hour}.md`);
+    writeFileSync(file, "atlas was unavailable. atlas was offline. WebFetch was missing.");
+    utimesSync(file, new Date(at(hour)), new Date(at(hour)));
+  }
+  assert.equal(await failed(), "atlas (HQ check, 3 closes), WebFetch (3 closes)");
+  await check(state, ask, at(25));
+  assert.equal(await failed(), "atlas (3 closes), WebFetch (3 closes)");
 });
 
 test("Herdr's own records are read for that day only, and one that began late says since when", async () => {

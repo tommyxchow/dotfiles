@@ -40,10 +40,15 @@ function failures(text, report) {
 
 // A move from unread to seen to archived keeps the file time. Count a close once,
 // even when its summary and Checks both name the same outage.
-export function closeCounts(state, now = Date.now(), dirs = ["closes", "closes/seen", "closes-archive"]) {
+export function closeCounts(state, now = Date.now(), dirs) {
+  return toolReports(state, { since: now - 24 * hour + 1, until: now + 1 }, dirs).closes;
+}
+
+export function toolReports(state, { since, until }, dirs = ["closes", "closes/seen", "closes-archive"]) {
   const counts = new Map();
   const path = join(state, "tool-health.json");
-  const report = reports(existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")).names ?? []) : []);
+  const { names = [], problems = [], checkedAt } = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+  const report = reports(names);
   for (const dir of dirs) {
     const folder = join(state, dir);
     if (!existsSync(folder)) continue;
@@ -52,7 +57,7 @@ export function closeCounts(state, now = Date.now(), dirs = ["closes", "closes/s
       const path = join(folder, file.name);
       try {
         const at = Math.floor(statSync(path).mtimeMs);
-        if (at <= now - 24 * hour || at > now) continue;
+        if (at < since || at >= until) continue;
         for (const [key, name] of failures(readFileSync(path, "utf8"), report)) {
           const entry = counts.get(key) ?? { name, count: 0, current: false };
           entry.count++;
@@ -64,7 +69,10 @@ export function closeCounts(state, now = Date.now(), dirs = ["closes", "closes/s
       }
     }
   }
-  return [...counts.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return {
+    checked: checkedAt >= since && checkedAt < until ? problems.map(({ tool }) => tool.replace(/^mcp:/, "")) : [],
+    closes: [...counts.values()].sort((a, b) => a.name.localeCompare(b.name)),
+  };
 }
 
 async function run(program, ...args) {

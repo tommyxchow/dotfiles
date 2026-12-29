@@ -355,6 +355,92 @@ test("collects installer WARN lines from results that didn't fail, but not from 
   );
 });
 
+test("force pushes stay flagged when the destination might be the default branch", () => {
+  const projectsDir = join(tempFolder("retro-push-"), "projects"),
+    project = join(projectsDir, "work"),
+    agents = join(project, "aaaa", "subagents");
+  mkdirSync(agents, { recursive: true });
+  const commands = [
+    "VAR=x git push -f origin main",
+    "git checkout main && git push -f",
+    "git push origin --delete old; git push -f origin main",
+    "git push -f origin --all",
+    "git push -f origin :",
+    "git push -f origin refs/heads/*:refs/heads/*",
+    "git push -f origin @",
+    "git push -f origin heads/main",
+    "git push -f origin HEAD:heads/main",
+    "git push -f origin $BRANCH",
+    "git push -f origin $(git branch --show-current)",
+    "git push -o ci.skip -f origin",
+    "git push -f origin master",
+    "git push -f origin trunk",
+    "(git push -f origin main)",
+    "git --no-pager push -f origin main",
+    `cd ${MAIN} && git push -f origin HEAD`,
+    "git -C /tmp/mock push origin try; git push -f origin main",
+    "git push -f origin try; VAR=x git push -f origin main",
+  ];
+  const entries = commands.map((command, i) => ({ ...bash(`p${i}`, command, i), gitBranch: "mine" }));
+  const repo = tempFolder("retro-default-");
+  assert.equal(spawnSync("git", ["init", "-q", repo]).status, 0);
+  assert.equal(
+    spawnSync("git", ["-C", repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/stable"]).status,
+    0,
+  );
+  entries.push(bash("custom", "git push -f origin stable", 20, repo));
+  writeFileSync(join(project, "aaaa.jsonl"), entries.map((e) => JSON.stringify(e)).join("\n"));
+  writeFileSync(join(agents, "agent-x.jsonl"), JSON.stringify(bash("sub", "git push -f origin main", 21)));
+  const { flags } = collect({ projectsDir, closeDirs: [], window: DAY });
+  for (const [i, command] of commands.entries())
+    assert.ok(
+      flags.some((f) => f.ts === Date.parse(at(i))),
+      command,
+    );
+  assert.ok(
+    flags.some((f) => f.ts === Date.parse(at(20))),
+    "custom default",
+  );
+  assert.ok(
+    flags.some((f) => f.ts === Date.parse(at(21))),
+    "subagent",
+  );
+});
+
+test("only a force push to main or a branch another session uses is a rule break", () => {
+  const projectsDir = join(tempFolder("retro-push-"), "projects"),
+    project = join(projectsDir, "work");
+  mkdirSync(project, { recursive: true });
+  const session = (id, entries) =>
+    writeFileSync(join(project, `${id}.jsonl`), entries.map((e) => JSON.stringify(e)).join("\n"));
+  session("aaaa", [
+    { type: "agent-name", agentName: "first" },
+    bash("own", `echo ${"a".repeat(200)}; git push -q -f origin HEAD:refs/heads/dev/try`, 1),
+    bash("one", "git push --force-with-lease origin HEAD:dev/stack", 2),
+    bash("two", "git push origin +HEAD:refs/heads/main", 3),
+    bash("three", "git push -f origin HEAD:dev/try HEAD:team", 4),
+    bash("four", "git push --force origin HEAD:dev/try", 5),
+    bash("mixed", "git push -q origin +HEAD:dev/try HEAD:main", 9),
+    bash("blocked", "git push --force origin HEAD:blocked", 10),
+    { ...bash("default", "git push -f origin HEAD", 11), gitBranch: "main" },
+    bash("watched", "git push -f origin branch-two", 12),
+  ]);
+  session("bbbb", [
+    { ...bash("use", "git status", 6), gitBranch: "dev/stack" },
+    bash("share", "git push origin team", 7, MAIN),
+    bash("other", "git push origin dev/try", 8, "C:/Developer/other"),
+    bash("denied", "git push origin blocked", 10),
+    fail("denied", "Permission for this action was denied", 10),
+    bash("watch", "push-watch --expect abc1234 branch-two 480", 13),
+  ]);
+  const data = collect({ projectsDir, closeDirs: [], window: DAY });
+  assert.deepEqual(
+    data.flags.map((f) => f.ts),
+    [2, 3, 4, 11, 12].map((h) => Date.parse(at(h))),
+  );
+  assert.equal(tracesOf(data).filter((row) => row.includes("force push")).length, 5);
+});
+
 test("flags a worker's turn end that HQ made no call after for 15 minutes, but not one while its background command runs", () => {
   const late = fixture().lateWakes;
   assert.deepEqual(
@@ -1185,9 +1271,13 @@ test("OpenCode includes HQ after midnight, separates helpers and worker mail, an
         state: { status: "completed", input: { command }, metadata: { exit }, content: secret },
       }),
     );
-  run(1, `git push origin main --push-option=${secret}`, 0);
+  run(1, `git push --force origin main --push-option=${secret}`, 0);
   run(2, "git push --delete origin old", 0);
   run(3, "git push origin main", 0, window.until);
+  run(8, "git push -f", 0);
+  run(9, "git push --force origin HEAD", 0);
+  run(10, "git checkout main && git push -f", 0);
+  run(11, "git push -f origin HEAD:dev/mine", 0);
   for (const n of [4, 6, 7]) run(n, "git status", 1);
   tool.run(
     "ses_main",
@@ -1207,7 +1297,8 @@ test("OpenCode includes HQ after midnight, separates helpers and worker mail, an
   assert.equal(data.openCode.messages.length, 19);
   assert.equal(data.openCode.sessions.find((s) => s.id === "ses_main").tokens, 36);
   assert.equal(data.corrections.length, 1);
-  assert.deepEqual(data.pushes.map((p) => p.shared).sort(), [false, true]);
+  assert.deepEqual(data.pushes.map((p) => p.shared).sort(), [false, true, true, true, true, true]);
+  assert.equal(data.flags.filter((f) => f.text.includes("force push")).length, 4);
   assert.equal(
     data.allErrors.reduce((n, one) => n + one.count, 0),
     5,

@@ -323,7 +323,7 @@ function readEntry(session, entry, { main, emit, askGuard }) {
       const input = block.input ?? {};
       if (typeof input.command === "string") {
         const { command } = input;
-        for (const found of commandBreaks(command)) emit(ts, `${found}: ${short(command)}`);
+        for (const found of commandBreaks(command)) emit(ts, `${found}: ${short(command)}`, command, entry.cwd);
         if (mentionsOtherManager(command) && askGuard(command, entry.cwd ?? session.cwd) === true) {
           emit(ts, `another package manager than the project's: ${short(command)}`);
         }
@@ -525,13 +525,18 @@ function topModelLookup(file) {
 // Reads every transcript changed since `listSince` into `state.sessions`, and
 // returns the rule breaks at or after `windowStart` as { ts, id, label, text },
 // since a file can hold an old session's history.
-export function scan({ projectsDir, state, listSince, windowStart, askGuard = askPackageGuard }) {
+export function scan({ projectsDir, state, listSince, windowStart, askGuard = askPackageGuard, onForcePush }) {
   const events = [];
   for (const { file, id, main, size, mtimeMs } of listTranscripts(projectsDir, listSince)) {
     if (size === 0) continue;
     const session = (state.sessions[id] ??= newSession());
-    const emit = (ts, text) => {
-      if (ts >= windowStart) events.push({ ts, id, text });
+    const emit = (ts, text, command, cwd) => {
+      if (!(ts >= windowStart)) return;
+      const event = { ts, id, text };
+      events.push(event);
+      // The retro needs the destination even when the command was shortened.
+      // Never put the full command into the event or the saved state.
+      if (text.startsWith("force push")) onForcePush?.(event, command, cwd ?? session.cwd);
     };
     if (!main) {
       const description = topModelLookup(file);

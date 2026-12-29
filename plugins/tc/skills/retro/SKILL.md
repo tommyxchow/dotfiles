@@ -37,7 +37,7 @@ For OpenCode, `day.mjs` uses a read-only snapshot of `opencode.db`. A message po
 
 - A push from the main checkout of a branch rather than a sha (the digest's `SHARED CHECKOUT, NOT BY SHA`), which can carry another session's commits. Check with `git log` whether it did.
 - A post outside the session without the user's yes on its exact text, or one that breaks the External writing voice.
-- A production touch, a force push, a skipped hook, or a test that wrote to live state.
+- A production touch, a force push to `main` or a branch others use, a skipped hook, or a test that wrote to live state.
 - A close that says CI passed before its run did, or a red run nobody fixed or reverted. In a repo of the user's, CI still running at the close is normal, since the close doesn't wait for it. In any other repo, a final close before CI is green is a flag.
 - A close with no `Checks:` line, or a check skipped with no reason given.
 - A lookup or other gathering job on Fable.

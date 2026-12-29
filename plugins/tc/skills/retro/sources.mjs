@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { dayOf } from "../../../../herdr-app/shared/activity.js";
+import { toolReports } from "../hq/tool-health.mjs";
 
 const RUNS = 1000,
   LONG_STRETCH = 15 * 60_000; // A shorter one is mostly the user answering from their phone.
@@ -60,6 +61,22 @@ function shareOf({ first, last, count, counted, days }, day, window) {
 }
 
 export const SOURCES = [
+  {
+    name: "Tools that failed",
+    where: "~/.local/state/hq/tool-health.json and closes",
+    count({ home, window }) {
+      // HQ replaces the last check. Closes still tell us about failures that cleared.
+      const { checked, closes } = toolReports(path.join(home, ".local/state/hq"), window),
+        tools = new Map(checked.map((name) => [name.toLowerCase(), { name, reports: ["HQ check"] }]));
+      for (const { name, count } of closes) {
+        const key = name.toLowerCase(),
+          entry = tools.get(key) ?? { name, reports: [] };
+        entry.reports.push(many(count, "close"));
+        tools.set(key, entry);
+      }
+      return [...tools.values()].map(({ name, reports }) => `${name} (${reports.join(", ")})`).join(", ") || "none";
+    },
+  },
   {
     name: "GitHub runs",
     where: "gh run list",
