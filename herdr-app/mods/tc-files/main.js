@@ -1978,23 +1978,24 @@ export default class Files extends View {
         })
         .child(el);
     const { found } = lookOf(t).marks;
+    const size = titleSize(column);
     const title = () =>
       div()
         .w(column)
         .pt(page.title ? 32 : 16)
         .pb(page.title ? 10 : 0)
-        .text_size(titleSize(column))
+        .text_size(size)
         .line_height(titleLine)
         .map(textStyle.title)
         .text_color(t.foreground)
-        .map(titled)
+        .map(titled(size))
         .child(
           softly(
             t,
             `${file.abs}|title`,
             literal(page.title ?? ""),
             marked === -1 && page.title ? [[0, literal(page.title).length, found.fill, { ...found, found: true }]] : [],
-            { size: titleSize(column), line: titleLine, weight: "title", font: titled },
+            { size, line: titleLine, weight: "title", font: titled(size) },
             // It's all of the title or none of it.
             (left) =>
               markedWords(

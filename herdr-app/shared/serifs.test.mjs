@@ -26,18 +26,21 @@ test("each serif has visibly heavier emphasis and heavier headings again", async
   const browser = await launchChrome({ width: 400, height: 400 });
   t.after(() => browser.close());
   const { cdp } = await browser.newPage();
-  for (const { folder, label } of SERIFS) {
+  for (const { folder, label, title } of SERIFS) {
     await t.test(label, async () => {
       const dir = new URL(`../../fonts/${folder}/`, import.meta.url);
       const files = await readdir(dir);
       const widths = [];
-      for (const style of ["Regular", "SemiBold", "Bold", "Italic", "SemiBoldItalic"]) {
+      const styles = ["Regular", "SemiBold", "Bold", "Italic", "SemiBoldItalic"];
+      if (title) styles.push("Light");
+      for (const style of styles) {
         const file = files.find((name) => name.endsWith(`-${style}.ttf`));
         assert.ok(file, `missing ${style}`);
         const data = await readFile(new URL(file, dir), "base64");
         widths.push(await cdp.evaluate(`(${stem})("${data}")`, 30000));
       }
-      const [regular, emphasis, heading, italic, italicEmphasis] = widths;
+      const [regular, emphasis, heading, italic, italicEmphasis, light] = widths;
+      if (title) assert.ok(light > 0 && light < regular, `Light title to Regular text: ${light} to ${regular}`);
       assert.ok(regular > 0 && emphasis >= regular * 1.25, `Regular to SemiBold: ${regular} to ${emphasis}`);
       assert.ok(heading >= emphasis * 1.1, `SemiBold to Bold: ${emphasis} to ${heading}`);
       assert.ok(

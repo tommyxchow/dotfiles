@@ -16,7 +16,7 @@ import { ICON, ROW, TEXT, WORDS_TALL, lookOf, mix, typeSize, textStyle } from ".
 import { foldArrow, lights } from "./shared/motion.js";
 import { failSign } from "./shared/notice.js";
 import { OUT_GAP, openPage, outArrow } from "./shared/outward.js";
-import { reading, titled } from "./shared/page.js";
+import { headed, reading } from "./shared/page.js";
 import { pretty } from "./shared/pretty.js";
 import { curly } from "./shared/quotes.js";
 import { pullOf, samePull } from "./shared/pull-address.js";
@@ -508,7 +508,7 @@ export class Report {
       .w(column)
       .pt(10)
       .pb(10)
-      .child(div().text_size(typeSize.heading).line_height(1.2).map(textStyle.title).map(titled).child(pretty(title)))
+      .child(div().text_size(typeSize.heading).line_height(1.2).map(textStyle.title).map(headed).child(pretty(title)))
       .child(
         h_flex()
           .pt(5)

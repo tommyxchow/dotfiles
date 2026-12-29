@@ -1519,13 +1519,12 @@ export class Reader {
   }
   title(t, column) {
     const { title, url, at } = this.page.summary;
+    const size = titleSize(column);
     return div()
       .w(column)
       .pt(32)
       .pb(12)
-      .child(
-        div().text_size(titleSize(column)).line_height(titleLine).map(textStyle.title).map(titled).child(pretty(title)),
-      )
+      .child(div().text_size(size).line_height(titleLine).map(textStyle.title).map(titled(size)).child(pretty(title)))
       .child(
         h_flex()
           .pt(8)

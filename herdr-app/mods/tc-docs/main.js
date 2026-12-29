@@ -8230,7 +8230,7 @@ export default class Docs extends View {
               .line_height(titleLine)
               .map(textStyle.title)
               .text_color(t.foreground)
-              .map(titled)
+              .map(titled(size))
               .child(
                 withButton(
                   `title-${doc.key}`,

@@ -59,7 +59,8 @@ export const pageFont = () => faceFor("text");
 export const reading = (el) => el.font_family(pageFont());
 readIn(reading);
 export const headed = (el) => el.font_family(faceFor("headings"));
-export const titled = (el) => el.font_family(faceFor("title"));
+// Small titles keep the same weight as section headings.
+export const titled = (size) => (size === typeSize.title ? (el) => el.font_family(faceFor("title")) : headed);
 // A table column on average narrower than LEAST breaks ten-letter words, so the table takes FAIR
 // for each, what six get beside a session on half of the 4K screen, and scrolls sideways.
 const COLUMN_LEAST = 90,

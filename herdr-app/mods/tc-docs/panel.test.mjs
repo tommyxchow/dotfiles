@@ -1931,6 +1931,13 @@ test("the doc's menu sets the font docs are read in, and it's kept with everythi
   }
   host.state.shared[FONT] = { font: "allo" };
   assert.deepEqual(pick("literata"), [{ font: "libron", serif: "literata" }, "Literata"]);
+  const { SERIFS } = await import("../../shared/serifs.js");
+  const titleFace = (size) => style(findAll(draw(), (el) => style(el, "text_size") === size)[0], "font_family");
+  assert.equal(titleFace(30), SERIFS[0].title ?? SERIFS[0].headings);
+  const height = docs.height;
+  docs.height = 300;
+  assert.equal(titleFace(24), SERIFS[0].headings);
+  docs.height = height;
   assert.deepEqual(host.state.shared[FONT], { font: "allo" }, "the press doesn't write and redraw the sidebar");
   let draws = 0;
   docs.obey("font=literata", { ...cx, notify: () => draws++ });

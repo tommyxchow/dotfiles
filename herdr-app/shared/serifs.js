@@ -21,6 +21,7 @@ export const SERIFS = [
     label: "Literata",
     family: "Literata",
     headings: "Literata 36pt",
+    title: "TC Title LT",
     folder: "literata",
     answerTop: [1, 0],
   },
