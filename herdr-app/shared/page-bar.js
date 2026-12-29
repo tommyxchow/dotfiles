@@ -86,7 +86,7 @@ export const isZoomed = (tab) =>
 // The fonts a doc can be read in, as its menu lists them.
 const FONTS = [{ value: "allo", label: "Sans", family: UI_FONT }, ...SERIFS];
 // How far up each name goes to share its row's line with the check mark, since every font sits at its own height (measured on Windows at 1x).
-const UP = { literata: 2, plex: 1 };
+const UP = { literata: 2 };
 // Which presses hand the page the keyboard: not Find, whose box takes it, nor what a doc's menu keeps open for the next try.
 export const keepsKeys = (command) => command !== "find" && command !== "wide" && !command.startsWith("font=");
 // The page called Agents, since the sidebar has an Agents too.

@@ -286,6 +286,16 @@ fonts/Literata-BoldItalic.ttf 1952097599
 fonts/SourceSerif4-Regular.ttf 950780771
 fonts/SourceSerif4-Italic.ttf 368025399
 fonts/SourceSerif4-BoldItalic.ttf 2589954389
+fonts/IBMPlexSerif-Bold.ttf 3280605427
+fonts/IBMPlexSerif-BoldItalic.ttf 2397523788
+fonts/IBMPlexSerif-Italic.ttf 2500338572
+fonts/IBMPlexSerif-Regular.ttf 3543646369
+fonts/SourceSerif4-Bold.ttf 3239694439
+fonts/SourceSerif4SmText-Italic.ttf 654940969
+fonts/SourceSerif4SmText-Regular.ttf 1528205771
+fonts/SourceSerif4SmText-SemiBold.ttf 3091554820
+fonts/SourceSerif4SmText-SemiBoldItalic.ttf 1618621744
+fonts/SourceSerif4Subhead-Bold.ttf 1221631760
 themes/flexoki-dark.json 4081657417 1916941499 2289847291 377687208 1579376970 923435329 1149315919
 themes/flexoki-light.json 1569632043 3919537162 1107047421 2618492813 213507001 278398452 4227824129 3520637226"
 # The checksums of Atom One Dark as Herdr writes it, without Windows line endings: 0.1.21's.

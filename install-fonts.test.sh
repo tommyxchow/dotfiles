@@ -97,6 +97,16 @@ fonts="$tmp/home/Library/Fonts" aside="$tmp/home/.local/state/dotfiles/fonts"
 printf 'ours\n' > "$fonts/Left-Bold.ttf"
 printf 'your own\n' > "$fonts/Left-BoldItalic.ttf"
 ours="$(cksum < "$fonts/Left-Bold.ttf" | cut -d' ' -f1)"
+for name in IBMPlexSerif-Regular.ttf SourceSerif4-Bold.ttf; do
+  printf 'ours\n' > "$fonts/$name"
+done
+mac="$(
+  SET_ASIDE_FONTS="$(printf '%s\n' "$SET_ASIDE_FONTS" | sed "s/ [0-9]*$/ $ours/")"
+  WINDOWS_ONLY_FONTS="$(printf '%s\n' "$WINDOWS_ONLY_FONTS" | sed "s/ [0-9]*$/ $ours/")"
+  run macos
+)"
+[ -f "$fonts/IBMPlexSerif-Regular.ttf" ] && [ -f "$fonts/SourceSerif4-Bold.ttf" ]
+check $? "even matching Plex and Source files can be the user's own on a Mac" "$mac"
 mac="$(SET_ASIDE_FONTS="Left-Bold.ttf $ours"$'\n'"Left-BoldItalic.ttf $ours"$'\n'"Left-Gone.ttf $ours"; run macos)"
 [ ! -e "$fonts/Left-Bold.ttf" ] && [ "$(cat "$aside/Left-Bold.ttf")" = ours ] && [ -f "$fonts/Left-BoldItalic.ttf" ]
 check $? "a cut that left is set aside on a Mac when it's the very file from here, and one of your own stays" "$mac"
@@ -140,6 +150,12 @@ if [ "$platform" = windows ]; then
   sum="$(printf 'font\n' | cksum | cut -d' ' -f1)"
   printf 'font\n' | tee "$win_dir/Libron_H-Bold-$sum.ttf" "$win_dir/Platypi-BoldItalic-$sum.ttf" "$win_dir/Platypi-Bold.ttf" "$win_dir/Platypi-Medium-500.ttf" >/dev/null
   MSYS_NO_PATHCONV=1 reg add "$FONT_REG_KEY" /v "Platypi-BoldItalic (TrueType)" /t REG_SZ /d x /f >/dev/null
+  for stem in Left-Regular Left-Italic; do
+    printf 'font\n' > "$win_dir/$stem-$sum.ttf"
+    SET_ASIDE_FONTS="$SET_ASIDE_FONTS"$'\n'"$stem.ttf $sum"
+  done
+  MSYS_NO_PATHCONV=1 reg add "$FONT_REG_KEY" /v "Left-Regular (TrueType)" /t REG_SZ /d "$(cygpath -w "$win_dir/Left-Regular-$sum.ttf")" /f >/dev/null
+  MSYS_NO_PATHCONV=1 reg add "$FONT_REG_KEY" /v "Left-Italic (TrueType)" /t REG_SZ /d 'C:\other.ttf' /f >/dev/null
   printf 'mine\n' >"$win_dir/Demo-Regular-mine.otf"
   win2="$(run windows)"
   v2="$(versioned Demo-Regular sans)"
@@ -154,6 +170,10 @@ if [ "$platform" = windows ]; then
   check $? "a font of your own whose name starts the same stays" "$(ls "$win_dir")"
   [ ! -e "$win_dir/Libron_H-Bold-$sum.ttf" ] && [ ! -e "$win_dir/Platypi-BoldItalic-$sum.ttf" ] && [ -f "$win_dir/Platypi-Bold.ttf" ] && [ -f "$win_dir/Platypi-Medium-500.ttf" ] && ! registered Platypi-BoldItalic TrueType >/dev/null
   check $? "a dropped serif goes with its registration, and your own copies of it stay" "$(ls "$win_dir")"
+  [ ! -e "$win_dir/Left-Regular-$sum.ttf" ] && [ -f "$aside/Left-Regular-$sum.ttf" ] && ! registered Left-Regular TrueType >/dev/null
+  check $? "Windows sets aside a retired font and removes its own registration" "$win2"
+  registered Left-Italic TrueType | grep -qF 'C:\other.ttf'
+  check $? "a registration pointing at a different file survives" "$win2"
   t2="$(versioned DemoIcons-Regular icons ttf)"
   value="$(registered DemoIcons-Regular TrueType)"
   [ ! -e "$t1" ] && [ -f "$t2" ] && printf '%s\n' "$value" | grep -qF "$(cygpath -w "$t2")"
