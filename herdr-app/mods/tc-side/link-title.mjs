@@ -11,7 +11,7 @@
 // Whatever goes wrong is no answer, and it's quiet.
 import { execFile } from "node:child_process";
 import dns from "node:dns";
-import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import https from "node:https";
 import { BlockList, isIPv4, isIPv6 } from "node:net";
 import { homedir, networkInterfaces } from "node:os";
@@ -19,6 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { githubOf, mayAsk } from "./shared/link-asks.js";
 import { hosts } from "./reviews.mjs";
+import { replaceFile } from "./replace-file.mjs";
 
 const LIMIT_MS = 5000,
   MOST = 1024 * 1024, // YouTube's title is 830 KB in.
@@ -336,7 +337,7 @@ export async function remembered(link, ask = pageTitle, { file = KEPT, now = Dat
     );
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(half, JSON.stringify(all), { mode: 0o600 });
-    renameSync(half, file);
+    replaceFile(half, file);
   } catch {
     // Another one saving at the same moment, as can be on Windows. Then it's asked again another time.
     rmSync(half, { force: true });

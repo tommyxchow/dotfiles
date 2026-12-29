@@ -17,7 +17,6 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
-  renameSync,
   rmdirSync,
   unlinkSync,
   writeFileSync,
@@ -31,6 +30,7 @@ import { fileURLToPath } from "node:url";
 const { joinedInto } = await import("./mods/tc-side/joined.mjs").catch(() => import("./joined.mjs"));
 const { summaryIn } = await import("./mods/tc-side/summary.mjs").catch(() => import("./summary.mjs"));
 const { letFinish } = await import("./mods/tc-side/let-finish.mjs").catch(() => import("./let-finish.mjs"));
+const { replaceFile } = await import("./mods/tc-side/replace-file.mjs").catch(() => import("./replace-file.mjs"));
 
 const FAILED_CHECKS = new Set(["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"]);
 // Commit statuses have only a state; check runs have a status and a conclusion.
@@ -953,7 +953,7 @@ async function sharedAnswer(repo, checkout, since) {
           prs.some((pr) => pr.ci === "running");
       // The owner file doubles as the temporary answer. Never recreate it after another helper took over.
       writeFileSync(owner, JSON.stringify({ at, remote: refs, answer, soon }), { flag: "r+" });
-      renameSync(owner, file);
+      replaceFile(owner, file);
       published = true;
     } catch {} // Still give this window the answer.
     return answer;

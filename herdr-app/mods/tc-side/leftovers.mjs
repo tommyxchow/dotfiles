@@ -31,7 +31,6 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
-  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -40,6 +39,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { replaceFile } from "./replace-file.mjs";
 
 const OLD_MS = 10 * 60_000,
   LEFT_MS = 30 * 60_000;
@@ -591,7 +591,7 @@ export async function sweep(look, { now = Date.now, kill = stop, wait, seen = SE
     free = (one) => !one.near && !one.serving && (one.rests || (one.serves && one.listens)),
     keep = (since) => {
       writeFileSync(`${seen}.new`, JSON.stringify(since));
-      renameSync(`${seen}.new`, seen);
+      replaceFile(`${seen}.new`, seen);
     },
     lock = `${seen}.lock`;
   mkdirSync(dirname(seen), { recursive: true });

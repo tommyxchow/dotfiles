@@ -17,13 +17,14 @@
 // driver, and macmon (MIT, brew install macmon), the only way to a Mac's heat and watts with no password.
 
 import { execFile } from "node:child_process";
-import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import { cpus, homedir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { busyFrom, counted, memoryNow } from "./machine.mjs";
 import { isKnown, isTool, plainName } from "./program-names.mjs";
+import { replaceFile } from "./replace-file.mjs";
 
 const FILE = join(homedir(), ".local", "state", "herdr-vitals.json");
 // Two readings nearer than this say little, so another window's is used as it is. Two further apart say nothing of now.
@@ -305,7 +306,7 @@ function keep(file, it) {
   try {
     mkdirSync(join(file, ".."), { recursive: true });
     writeFileSync(next, JSON.stringify(it));
-    renameSync(next, file);
+    replaceFile(next, file);
   } catch {
     rmSync(next, { force: true });
   }

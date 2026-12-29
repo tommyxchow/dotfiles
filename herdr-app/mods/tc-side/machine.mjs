@@ -17,7 +17,6 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
-  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -25,6 +24,7 @@ import { cpus, freemem, homedir, totalmem } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { replaceFile } from "./replace-file.mjs";
 
 const FILE = join(homedir(), ".local", "state", "herdr-machine.json");
 // Two readings this close tell little, and two this far apart, like over a night's sleep, tell nothing of now. Then it waits
@@ -143,11 +143,10 @@ export async function now(
     };
   // Written whole and then put in place, so nobody reads half of it.
   const next = `${file}.${process.pid}`;
-  // Windows refuses while another window has it open, and then that one's reading does as well.
   try {
     mkdirSync(join(file, ".."), { recursive: true });
     writeFileSync(next, JSON.stringify(it));
-    renameSync(next, file);
+    replaceFile(next, file);
     if (!wasNoted) note(join(dirname(file), NOTES), it);
   } catch {
     rmSync(next, { force: true });

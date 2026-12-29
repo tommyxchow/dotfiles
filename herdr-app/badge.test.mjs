@@ -155,6 +155,7 @@ test("commits the session landing them has taken name its branch, until another 
     ["./badge.mjs", "badge.mjs"],
     ["./mods/tc-side/joined.mjs", "joined.mjs"],
     ["./mods/tc-side/let-finish.mjs", "let-finish.mjs"],
+    ["./mods/tc-side/replace-file.mjs", "replace-file.mjs"],
     ["./mods/tc-side/summary.mjs", "summary.mjs"],
   ])
     copyFileSync(here(file), join(copied, name));
@@ -442,6 +443,18 @@ function withGh(name, answers, waits = false) {
   writeFileSync(
     fake,
     `if (process.env.TEST_NOW) Date.now = () => Number(process.env.TEST_NOW);
+    // Windows can refuse to replace the last answer while another window is reading it.
+    if (${Boolean(answers.heldOnce)} && process.argv[1]?.endsWith("badge.mjs")) {
+      const fs = require("node:fs"), rename = fs.renameSync;
+      fs.renameSync = (from, to) => {
+        if (to.endsWith(".json") && fs.existsSync(to) && !fs.existsSync(to + ".held")) {
+          fs.writeFileSync(to + ".held", "");
+          throw Object.assign(Error("reader still open"), { code: "EPERM" });
+        }
+        return rename(from, to);
+      };
+      require("node:module").syncBuiltinESMExports();
+    }
     if (/(^|[\\\\/])gh(\\.exe)?$/.test(process.argv0)) {
     const args = process.execArgv.concat(process.argv.slice(1)).map((a, i) => (i ? a : require("path").basename(a)));
     require("fs").appendFileSync(${JSON.stringify(log)}, args.join(" ") + "\\n");
@@ -493,7 +506,7 @@ function withGh(name, answers, waits = false) {
 
 test("two windows share ten minutes of GitHub answers, but a turn or push brings a fresh one", async () => {
   const { mine } = repos("windows"),
-    gh = withGh("windows", { "config get": "sam", "run list": "[]", "pr list": "[]" }),
+    gh = withGh("windows", { "config get": "sam", "run list": "[]", "pr list": "[]", heldOnce: true }),
     calls = () => gh.asked().filter((line) => !line.startsWith("config ")).length,
     start = Date.now();
   for (let minute = 0; minute < 10; minute++) {
@@ -502,6 +515,7 @@ test("two windows share ten minutes of GitHub answers, but a turn or push brings
     assert.deepEqual(Object.values(a.repos), [{ pushes: [], prs: [], merged: [] }]);
     assert.deepEqual(a, b);
   }
+  assert.ok(readdirSync(gh.cache).some((name) => name.endsWith(".held")));
   assert.equal(calls(), 8);
   const end = start + 590_000,
     after = `--after=${JSON.stringify({ [mine]: end })}`;
