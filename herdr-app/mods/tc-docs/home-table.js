@@ -331,7 +331,9 @@ export function table(t, view) {
           ...(view.byProject ? [groupHeading(t, group).mt(12).mb(4)] : []),
           ...group.agents.map((agent) => {
             const row = { ...agent, id: agent.address },
-              says = clicks.says(row.id) ?? doing(row);
+              says = clicks.says(row.id) ?? doing(row),
+              // Centering two lines beside three would move the name down 9px until details arrive.
+              under = two ? says || (row.born ? `Opened ${day(row.born, { now, within: true })}` : "No details") : "";
             return div()
               .border_t(1)
               .border_color(rule)
@@ -342,9 +344,7 @@ export function table(t, view) {
                   .items_center()
                   .children(
                     columns.map((column) =>
-                      cell(column).child(
-                        CELLS[column.id](t, row, column, { now, says, compact, under: two ? says : "" }),
-                      ),
+                      cell(column).child(CELLS[column.id](t, row, column, { now, says, compact, under })),
                     ),
                   ),
               );

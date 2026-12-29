@@ -7150,18 +7150,41 @@ test("the table keeps Needs you first and adds the current step only where it fi
   }
 });
 
+test("at 390px an agent with no details keeps its name level with one that has an approval", async () => {
+  const page = await mod({
+    page: "agents",
+    width: 390,
+    ...shared(
+      CLEAR,
+      work([
+        agent("receipts", "blocked", {
+          name: "Send the receipts again",
+          says: "Approve Bash: node scripts/send-receipts.mjs --since yesterday",
+        }),
+        agent("rename", "working", { name: "Rename the total", born: new Date().setHours(15, 40, 0, 0) }),
+      ]),
+    ),
+  });
+  page.click("agents-view-table");
+  assert.match(text(page.at("work-rename")), /Opened 3:40pm/);
+  assert.match(text(page.at("work-receipts")), /Approve Bash/);
+  for (const id of ["receipts", "rename"]) assert.equal(style(page.at(`under-${id}`), "h"), 18);
+});
+
 test("new details in a compact table keep the same row height", async () => {
   const first = agent("nav", "working"),
     page = await mod({ page: "agents", width: 400, ...shared(CLEAR, work([first, agent("tax", "working")])) });
   page.click("agents-view-table");
   const height = () => style(page.at("work-nav"), "h"),
     before = height();
+  assert.equal(text(page.at("under-nav")), "No details");
   page.at("page-rows").handlers.on_mouse_move({}, page.cx);
   host.state.shared[WORK] = {
     at: Date.now() + 1000,
     ...work([{ ...first, says: "Checking it" }, agent("tax", "working")]),
   };
   assert.match(text(page.at("work-nav")), /Checking it/);
+  assert.equal(text(page.at("under-nav")), "Checking it");
   assert.equal(height(), before);
 });
 
