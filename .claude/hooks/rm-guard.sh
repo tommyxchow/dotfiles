@@ -15,10 +15,32 @@
 # bash 3.2 on macOS.
 checked() { exit "${GUARD_CHECKED:-0}"; }
 
-input=$(cat) && [[ $input == *'}' ]] || exit 1
-case "$input" in *rm*[\$\*]* | *rm*..* | *rm*sh* | *sh*rm* | *'$${'* | *'$$('*) ;; *) checked ;; esac
+# guards.sh has already read and filtered this input. Let jq read its
+# copy directly. Only a standalone run needs its own filter.
+if [ -z "${GUARD_CHECKED:-}" ]; then
+  input=$(cat) && [[ $input == *'}' ]] || exit 1
+  case "$input" in *rm*[\$\*]* | *rm*..* | *rm*sh* | *sh*rm* | *'$${'* | *'$$('*) ;; *) checked ;; esac
+  exec <<<"$input" || exit 1
+fi
+
+# Leave room in the hook's 45 seconds for other guards. Limit jq itself:
+# one regex can take the whole time between two jq instructions. On macOS
+# exec preserves the alarm across the change from the system Perl to jq.
 here="${BASH_SOURCE[0]%/*}"
-found=$(jq -r -L "$here" -f "$here/rm-guard.jq" <<<"$input") || exit 1
+limit=5
+if [[ $OSTYPE == darwin* ]]; then
+  timer=(/usr/bin/perl -e 'alarm shift; exec @ARGV or die $!' "$limit")
+else
+  timer=(/usr/bin/timeout --foreground -s KILL "$limit")
+fi
+found=$("${timer[@]}" jq -r -L "$here" -f "$here/rm-guard.jq")
+case $? in
+  0) ;;
+  124|137|142)
+    echo "Blocked, and nothing ran: the deletion check took too long. Split the command into smaller parts and try again." >&2
+    exit 2 ;;
+  *) exit 1 ;;
+esac
 found="${found//$'\r'/}"
 [ "$found" != end ] || checked
 [[ $found == *$'\n'end ]] || exit 1
