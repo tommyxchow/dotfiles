@@ -29,6 +29,8 @@ export const typeSize = {
   // Today's front page sets one headline like a newspaper, scaling it down again for long titles.
   front: 52,
   frontNarrow: 38,
+  // And one number of the day with room around it, larger than any words.
+  number: 88,
   // A story without a picture fills its space with a headline below the front page's own.
   story: 34,
   storyNarrow: 26,

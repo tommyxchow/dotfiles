@@ -1,19 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { asksOf, entriesOf, linesIn } from "./activity.js";
-import {
-  FULL,
-  askSays,
-  behindSays,
-  builtIn,
-  countsSay,
-  dayText,
-  dayTold,
-  entrySays,
-  foldOf,
-  linesIn as many,
-  tableIn,
-} from "./day-told.js";
+import { askSays, behindSays, builtIn, dayText, dayTold, entrySays, linesIn as many } from "./day-told.js";
 import { storiesWith } from "./stories.js";
 
 const began = new Date(2026, 11, 22, 5).getTime(),
@@ -71,10 +59,7 @@ test("each request a session finished has a line of its own, however many it had
   );
   assert.equal(all(told).find(({ title }) => title.startsWith("Every")).says, "The old button is gone.");
   assert.equal(all(told).find(({ kind }) => kind === "answered").asked, "Can the cart hold 100 plants?");
-  assert.deepEqual(
-    countsSay(told.counts).map(({ says }) => says),
-    ["2 changes live", "1 answer"],
-  );
+  assert.deepEqual(told.counts, { live: 2, answered: 1 });
 });
 
 test("words that only say how it got there give way to the request", () => {
@@ -226,22 +211,6 @@ test("another repo's rules aren't HQ's, and a lone small line says where it was"
   assert.ok(!told.groups.some(({ name }) => /HQ|Look and feel/.test(name)), told.groups.map(({ name }) => name).join());
 });
 
-test("a day that fits folds nothing, and a full one says how many of what it folds", () => {
-  const line = (n, main, kind = "live") => ({ id: `${n}`, title: `Line ${n}`, kind, ...(main && { main }) }),
-    group = {
-      lines: [line(1, true), line(2, true), line(3), line(4), line(5, false, "decided"), line(6, false, "fixed")],
-    };
-  assert.equal(foldOf(group, false).folded.length, 0);
-  const { shown, folded, says } = foldOf(group, true);
-  assert.equal(shown.length + folded.length, group.lines.length, "nothing is left out");
-  assert.equal(says, "4 more: 2 changes, 1 decision, 1 problem fixed");
-  const small = { lines: [line(1), line(2), line(3), line(4), line(5)] };
-  assert.equal(foldOf(small, true).shown.length, 3, "a heading never stands over nothing");
-  assert.equal(foldOf({ lines: small.lines.slice(1) }, true).folded.length, 0, "and hides no lone line");
-  assert.equal(foldOf({ lines: [line(1, true), line(2)] }, true).folded.length, 0, "one small line isn't worth a fold");
-  assert.ok(FULL > 20);
-});
-
 test("in Markdown every line is there, with its picture and nothing marked by accident", () => {
   const text = dayText(
     {
@@ -266,17 +235,6 @@ test("in Markdown every line is there, with its picture and nothing marked by ac
     text,
     "### Cart\n\n- [It \\[works\\]](../cart/plan.md). All of it.\n- Which button? Green\n\n![Before](../b.png) ![After](../a.png)",
   );
-});
-
-test("a report's small table of numbers can stand for a picture, and one of commits can't", () => {
-  assert.deepEqual(tableIn("Words\n\n| | Before | Now |\n|---|---:|---|\n| **Opens in** | 5.7 s | 1.8 s |\n"), {
-    rows: [
-      ["", "Before", "Now"],
-      ["Opens in", "5.7 s", "1.8 s"],
-    ],
-  });
-  assert.equal(tableIn("| Fix | Commit |\n|---|---|\n| Menu | `1039feb68` |\n"), null);
-  assert.equal(tableIn("| a | b |\n|---|---|\n| yes | no |\n"), null);
 });
 
 test("a usage limit is over once something went live after it", () => {

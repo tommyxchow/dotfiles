@@ -16,6 +16,7 @@ import {
   resolvePath,
   withoutComments,
 } from "../herdr-app/shared/markdown.js";
+import { viewIn } from "../herdr-app/shared/recap.js";
 import { headlineOf } from "../herdr-app/shared/stories.js";
 import { ASK_OPEN } from "../herdr-app/shared/activity.js";
 import { daysAgo } from "../herdr-app/shared/format.js";
@@ -60,13 +61,25 @@ function bytesOf(file, most) {
     return null; // It's gone, or was never there.
   }
 }
-// A picture that's there, as { src, size }, and `size` null for a video or where the file doesn't say.
+// What picture.mjs says of a sheet it drew, which is the first thing in the file after its header, or null for any other picture.
+const NOTE = "iTXtherdr\0\0\0\0\0",
+  NOTE_AT = 37;
+function noteOf(head) {
+  if (head.toString("latin1", NOTE_AT, NOTE_AT + NOTE.length) !== NOTE) return null;
+  try {
+    return JSON.parse(head.toString("utf8", NOTE_AT + NOTE.length, NOTE_AT + 4 + head.readUInt32BE(NOTE_AT - 4)));
+  } catch {
+    return null; // Longer than what was read of it.
+  }
+}
+// A picture that's there, as { src, size }, and `size` null for a video or where the file doesn't say. A sheet of several photos has the `view` that's
+// shown by itself (recap.js).
 function shown(docs, file) {
   const src = (DRAWS.test(file) || isVideo(file)) && onPage(docs, file),
     head = src && bytesOf(file, 65_536);
   if (!head?.length) return null;
   const size = isVideo(file) ? null : imageSize(head);
-  return { src, ...(size && { size: [size.width, size.height] }) };
+  return { src, ...(size && { size: [size.width, size.height], ...viewIn(noteOf(head)) }) };
 }
 // The first in a doc, and with an After the Before it's held against.
 function firstIn(docs, doc) {

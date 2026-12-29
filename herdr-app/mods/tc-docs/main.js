@@ -183,7 +183,7 @@ import { inboxAsks, knowsAsks, openInInbox, outsideDocs } from "./onward.js";
 import { InOrder, listParts } from "./in-order.js";
 import { SendBar, typeInto } from "./typing.js";
 import { DOC_LIST, PLANS, TODAY, asksNow, isEarlierDay, isToday } from "./shared/docs-page.js";
-import { TodayFront, lineOf, liveOn, widthOf } from "./today-front.js";
+import { WIDE as FRONT_WIDE, TodayFront, lineOf, liveOn } from "./today-front.js";
 import { TodayPage } from "./today-page.js";
 import { TodayDays } from "./today-dates.js";
 import { Dates } from "./activity-dates.js";
@@ -10146,7 +10146,7 @@ export default class Docs extends View {
     this.asks = this.answers.shown(doc);
     this.standings = this.answers.standings(doc, false);
     const pad = this.width < 700 ? 24 : 40,
-      room = Math.min(widthOf(held.front), this.width - 2 * pad),
+      room = Math.min(FRONT_WIDE, this.width - 2 * pad),
       left = Math.round((this.width - room) / 2),
       [anchor] = this.anchors(doc);
     const live = this.liveToday(held);

@@ -2,16 +2,15 @@
 // does with a real one (shared/day-told.js), so a photo shows what a day would really look like. Nothing in it is anyone's.
 
 import { asksOf, entriesOf, linesIn } from "./shared/activity.js";
-import { builtIn, dayTold, tableIn } from "./shared/day-told.js";
+import { builtIn, dayTold } from "./shared/day-told.js";
 import { storiesWith } from "./shared/stories.js";
 
 const PICTURED = ["parcel", "help", "invoices", "menu"];
-const SPEED = "| | Before | Now |\n|---|---|---|\n| Opens in | 5.7 s | 1.8 s |\n| With 100 plants | 14.2 s | 4.1 s |\n";
 // [part of the shop, what came of it, its picture or a kind of its own]. The first of a part are its biggest.
 const LIVE = [
   ["orders", "The order page says when a parcel left. The day and the time, under the parcel's number.", "parcel"],
   ["cart", "The menu stops jumping when you sign in. It waits until it knows who you are.", "menu"],
-  ["cart", "The cart opens three times as fast. Also with 100 plants in it.", "speed"],
+  ["cart", "The cart opens three times as fast. Also with 100 plants in it."],
   ["help", "The help pages open in the shop. They open beside the cart, which stays as it was.", "help"],
   ["invoices", "Every invoice exports, also one with no email. The six that failed went out again.", "invoices"],
   ["orders", "A late parcel says why. In the carrier's own words."],
@@ -266,7 +265,6 @@ export function shopDay(scene, { began, picture, page }) {
     pulls,
     began,
     pictureOf: shown,
-    proofOf: ({ entries }) => (entries.some(({ title }) => title.startsWith("The cart opens")) ? tableIn(SPEED) : null),
     linkOf: ({ asks, entries }) =>
       [...asks, ...entries].some(({ title }) => title.includes("parcel left")) ? page("parcel-dates/plan.md") : null,
   });

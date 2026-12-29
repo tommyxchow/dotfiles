@@ -48,6 +48,11 @@ export const SCENES = {
   analytics: page("page=analytics"),
   docs: page("home"),
   doc: page("open=nav-flicker/plan.md"),
+  // Today, down where the line over the rest of the day is.
+  today: {
+    ...page("page=docs", ["tc-docs.press=open=~/docs/today/plan.md"]),
+    ready: ({ wheel }) => wheel("840 600", -60),
+  },
   comments: {
     ...page("open=releases/guide.md"),
     // A comment on its first lines, with an answer, so what opens there has the rest of the doc under it.
@@ -351,6 +356,7 @@ export const MOVES = [
     atOnce: true,
     moves: [],
   },
+  { name: "today-more", scene: "today", open: [["day-more"]], moves: ["mods/tc-docs/today-day.js fold FOLD"] },
   {
     name: "page-turns",
     scene: "docs",
@@ -583,6 +589,7 @@ export const CONTROLS = {
   "mods/tc-docs/activity-page.js foldArrow id":
     "a day's rows are a list that draws only what's in sight, so they're there at once",
   'mods/tc-docs/analytics-page.js switcher "analytics-period"': "analytics-range",
+  "mods/tc-docs/today-day.js foldArrow FOLD": "today-more",
   "mods/tc-docs/agents-extra.js foldArrow FOLD": "the demo has no closed sessions in Finished today",
   'mods/tc-docs/analytics-page.js switcher "analytics-view"': "analytics-view",
   'mods/tc-docs/analytics-page.js switcher "analytics-split"': "analytics-split",

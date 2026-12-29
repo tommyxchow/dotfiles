@@ -111,9 +111,10 @@ const FITS = 90, // As long as a headline gets, which is three lines of a wide p
 const THIN = 100,
   STRIP = 5;
 export const seenOf = (picture, isSmall = false) =>
-  (isSmall ? [picture?.small, picture] : [picture, picture?.small]).find(
-    (one) => one && (!one.size || (one.size[1] >= THIN && one.size[0] / one.size[1] <= STRIP)),
-  ) ?? null;
+  (isSmall ? [picture?.small, picture] : [picture, picture?.small]).find((one) => {
+    const [wide, high] = one?.view?.slice(2) ?? one?.size ?? [];
+    return one && (!wide || (high >= THIN && wide / high <= STRIP));
+  }) ?? null;
 
 const upper = (words) => words.charAt(0).toUpperCase() + words.slice(1),
   /** @param {string} words */

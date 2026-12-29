@@ -311,6 +311,25 @@ export function dayPage(isQuiet = false) {
       story("c", LONG, SENTENCE),
       story("d", "The footer says this year", "It takes the year from the clock."),
     ];
+  // The whole day as the page's writer gathers it, by what each thing was about.
+  const line = (kind, title, at, more) => ({ kind, title, at: Date.parse(`2026-12-25T${at}:00`), ...more }),
+    lines = [
+      ...stories.map(({ id, title, says }, i) => line("live", title, `0${i + 6}:40`, { id, says, main: true })),
+      line("live", "The total stays right after a coupon", "10:10"),
+      line("live", "An order can be sent as a gift", "11:30"),
+      line("decided", "The green one", "12:20", { asked: "Which button leads to paying?" }),
+      line("read", "Why three parcels had no number", "13:05"),
+      line("live", "A refund says which day it lands", "14:15"),
+    ],
+    day = {
+      groups: [
+        { name: "Orders", lines: lines.slice(0, 5) },
+        { name: "Cart", lines: lines.slice(5) },
+      ],
+      counts: Object.fromEntries(
+        ["live", "decided", "read"].map((kind) => [kind, lines.filter((one) => one.kind === kind).length]),
+      ),
+    };
   const front = isQuiet
     ? { stories: [], went: [], working: [], under_way: 0, waits: 0, before }
     : {
@@ -323,6 +342,7 @@ export function dayPage(isQuiet = false) {
         night: { shipped: 3, stories: [stories[1]] },
         working: [{ title: "The menu stops jumping when you sign in", by: "nav-flicker", link: null }],
         under_way: 4,
+        day,
         waits: 2,
         before,
       };

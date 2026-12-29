@@ -94,29 +94,33 @@ export function enlarges(t, id, el, press, { small = false } = {}) {
     .child(enlargeSign(t, id, small));
 }
 // That sign alone, over what has it in a `relative` box that says it's pointed at by `id`. `press(cx)` is for one that does something by itself.
-export function enlargeSign(t, id, small = false, press = null) {
+export const enlargeSign = (t, id, small = false, press = null) => shy(t, id, enlargeMark(t, id, small, press));
+// The same where it's always there, on a page whose pictures don't look like something to press, with what a press does as the picture's tooltip.
+// The tooltip takes the presses on the sign it stands by, so it opens the picture too.
+export const signed = (t, id, open) => (el) =>
+  el
+    .accessibility_label("Enlarge")
+    .map(tipOn(t, id, "Enlarge", { topRight: { ...smallMark, open }, below: true }))
+    .child(enlargeMark(t, id, true));
+function enlargeMark(t, id, small = false, press = null) {
   const { corner, rim } = lookOf(t),
     { inset, size } = small ? smallMark : largeMark,
     sign = "mods/tc-docs/maximize-2.svg";
-  return shy(
-    t,
-    id,
-    h_flex()
-      .id(`${id}-mark`)
-      .absolute()
-      .top(inset)
-      .right(inset)
-      .size(size)
-      .justify_center()
-      .rounded(small ? nested(corner, inset) : corner)
-      .border_1()
-      .border_color(rim)
-      .bg(t.popover)
-      .map(raised.tip)
-      .child(
-        press
-          ? iconButton(`enlarge-${id}`, sign, true, t, press, "Enlarge", corner - 1)
-          : svg(sign).size(ICON).text_color(t.foreground),
-      ),
-  );
+  return h_flex()
+    .id(`${id}-mark`)
+    .absolute()
+    .top(inset)
+    .right(inset)
+    .size(size)
+    .justify_center()
+    .rounded(small ? nested(corner, inset) : corner)
+    .border_1()
+    .border_color(rim)
+    .bg(t.popover)
+    .map(raised.tip)
+    .child(
+      press
+        ? iconButton(`enlarge-${id}`, sign, true, t, press, "Enlarge", corner - 1)
+        : svg(sign).size(ICON).text_color(t.foreground),
+    );
 }

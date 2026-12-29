@@ -170,7 +170,7 @@ import { PARTS } from "../herdr-app/shared/changed-parts.js";
 import { bare, ownTitle } from "../herdr-app/shared/titles.js";
 import { sentences } from "../herdr-app/shared/gist.js";
 import { shippedIn } from "../herdr-app/shared/shipped.js";
-import { behindSays, builtIn, dayTold, staysHere, tableIn } from "../herdr-app/shared/day-told.js";
+import { behindSays, builtIn, dayTold, staysHere } from "../herdr-app/shared/day-told.js";
 import { headlineDue, headlineOf, holds, storiesOf, storiesWith, wordsOn } from "../herdr-app/shared/stories.js";
 import { AWAY, OPENED_AWAY, awayIn, frontIn, sleptIn, withFront } from "../herdr-app/shared/today-front.js";
 import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-side/summary.mjs";
@@ -1950,7 +1950,6 @@ function factsNow(now) {
     reportOf,
     pictureOf: (story) => pictureOf(story, docsDir()),
     linkOf: (story) => linkOf(story, docsDir()),
-    proofOf: ({ entries }) => tableIn(entries.map(reportOf).join("\n\n")),
   });
   return {
     acts,

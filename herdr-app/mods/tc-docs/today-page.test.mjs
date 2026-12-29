@@ -25,6 +25,7 @@ const FILES = {
 const DAYS = Array.from({ length: 10 }, (_, i) => ({ day: `2026-12-${24 - i}`, title: `December ${24 - i}` }));
 
 const { dress } = await loadMod("../shared/look.js");
+const { dayParts } = await loadMod("tc-docs/today-day.js");
 
 let opened = 0;
 async function open({ files = FILES, terminals = [], days = DAYS } = {}) {
@@ -353,6 +354,11 @@ const FRONT = {
 };
 const paper = `${today()}\n## Worth trying now\n\n- [Open an old order](../nav/plan.md) and look.\n- Press Help.\n`;
 const fronted = (front = FRONT, body = paper) => ({ ...FILES, "today/plan.md": withFront(body, front) });
+// The page as it's drawn with some of what it's told live put another way.
+function toldLive({ front }, more) {
+  const draw = front.draw.bind(front);
+  front.draw = (t, doc, held, on) => draw(t, doc, held, { ...on, ...more });
+}
 async function openFront(front, body) {
   const p = await open({ files: fronted(front, body) });
   assert.equal(p.docs.doc(TODAY)?.front?.waits, (front ?? FRONT).waits);
@@ -644,7 +650,7 @@ test("what happened while you were away leads the page until you've read it, the
   const head = () => text(find(p.draw(), "front-row-head"));
   assert.match(head(), /While you were away, since .*The refunds go out.*Each says when\./);
   const rows = p.rows();
-  assert.deepEqual(rows.slice(0, 3), ["head", "back-more", "back-end"]);
+  assert.deepEqual(rows.slice(0, 3), ["head", "back-more", "stories"]);
   assert.equal(rows.at(-1), "tip");
   assert.match(text(find(p.draw(), "front-row-back-more")), /The menu is new.*Nobody tried a Mac\./);
   assert.doesNotMatch(p.words(), /An order says when it left/, "a story it links to isn't told again");
@@ -657,7 +663,7 @@ test("what happened while you were away leads the page until you've read it, the
       p.docs.keepFront(p.cx);
       Date.now = () => realNow() + by + minutes * 60_000;
       p.docs.show(TODAY, p.cx);
-      assert.equal(p.rows().includes("back-end"), leads, `${minutes} minutes on`);
+      assert.equal(p.rows().includes("back-more"), leads, `${minutes} minutes on`);
       assert.match(p.words(), /The refunds go out/);
     }
   } finally {
@@ -681,7 +687,7 @@ test("nothing is seen, or read, in front of an empty chair", async () => {
     Date.now = at(9);
     p.docs.keepFront(p.cx);
     p.draw();
-    assert.ok(p.rows().includes("back-end"), "so in the morning it still leads");
+    assert.match(text(find(p.draw(), "front-row-head")), /The refunds go out/, "so in the morning it still leads");
     assert.ok(dot());
     const tomorrow = new Date(2026, 11, 27, 8).getTime(),
       saved = at(4)(),
@@ -908,7 +914,7 @@ test("the invented days show the plan change, the first hour filling up and an e
   for (const [scene, expects] of Object.entries({
     new: /Example/,
     "first-hour": /1 request under way/,
-    one: /1 change live/,
+    one: /The footer says this year.*It takes the year from the clock/,
     working: /2 requests under way/,
     full: /Every invoice exports/,
     past: /The footer says this year/,
@@ -916,7 +922,7 @@ test("the invented days show the plan change, the first hour filling up and an e
     monday: /Show when each parcel left/,
     return: /Check the invoice date/,
     midday: /Live.*In progress.*Up next/,
-    evening: /Live.*Live.*Still open/,
+    evening: /That’s Tuesday, from the first change at/,
   })) {
     const name = `today-${scene}`,
       body = execFileSync(process.execPath, [demo, name], { encoding: "utf8" }),
@@ -938,32 +944,153 @@ async function openDay(scene) {
   return { ...p, body, day: frontIn(body).day };
 }
 
-test("the whole day is on the page, each thing once, and a full day's fold says how many more and what they are", async () => {
+test("a few big things are told by themselves, and one line opens everything else in place, each thing once", async () => {
   for (const scene of ["workday", "sixty", "slow", "midday"]) {
+    localStorage.removeItem("today.day-open");
     const p = await openDay(scene),
-      folds = () => [
-        ...new Set(findAll(p.draw(), (el) => /^day-.*-more$/.test(el.elementId ?? "")).map((el) => el.elementId)),
-      ];
-    assert.equal(folds().length > 0, scene === "sixty", scene);
-    for (const id of folds()) {
-      assert.match(text(find(p.draw(), id)), /^\d+ more: \d+ [a-z]/);
-      await p.click(id);
-      assert.equal(text(find(p.draw(), id)), "Show fewer");
+      all = p.day.groups.flatMap(({ lines }) => lines),
+      bare = (words) => curly(words).replace(/\s/g, ""),
+      // A headline is set in lines of its own, with nothing between them, and a long title gives its first thought.
+      isIn = (words, { title }) => words.includes(bare(title).slice(0, 24)),
+      fold = () => find(p.draw(), "day-more"),
+      told = () => all.filter((one) => isIn(bare(p.words()), one));
+    const atRest = told();
+    assert.equal(Boolean(fold()), scene !== "slow", `${scene}: a quiet day hides nothing`);
+    if (scene === "slow") {
+      assert.equal(atRest.length, all.length);
+      continue;
     }
-    // A headline is set in lines of its own, with nothing between them.
-    const bare = (words) => curly(words).replace(/\s/g, ""),
-      words = bare(p.words());
-    for (const { title } of p.day.groups.flatMap(({ lines }) => lines))
-      assert.equal(words.split(bare(title)).length, 2, `${scene}: ${title}`);
-    for (const id of folds()) await p.click(id);
-    assert.ok(folds().every((id) => /more: /.test(text(find(p.draw(), id)))));
+    assert.ok(atRest.length <= 9, `${scene}: ${atRest.length} at rest`);
+    const [, more] = /^(\d+) more things today/.exec(text(fold()));
+    assert.ok(Number(more) >= all.length - 9 && Number(more) < all.length, `${scene}: ${more} of ${all.length}`);
+    await p.click("day-more");
+    assert.ok(told().length >= atRest.length, `${scene}: what's in sight is there as it opens`);
+    p.docs.motion.folds.clear(); // It's open.
+    assert.equal(
+      told().length,
+      all.length,
+      `${scene}: ${all.filter((one) => !told().includes(one)).map(({ title }) => title)}`,
+    );
+    const small = findAll(p.draw(), (el) => /^front-small-/.test(el.elementId ?? ""))
+      .map(text)
+      .filter(Boolean);
+    assert.equal(new Set(small).size, new Set(all.map(({ title }) => title)).size - (all.length - Number(more)), scene);
+    await p.click("day-more");
+    assert.ok(!localStorage.getItem("today.day-open"), "and it folds again");
   }
+});
+
+// What a day's parts are, from lines alone.
+const lineOf = (id, title, more = {}) => ({ id, title, kind: "live", main: true, ...more }),
+  partsOf = (lines, told = {}) =>
+    dayParts({ groups: [{ name: "", lines }], counts: {} }, { head: { title: "x" }, ...told }),
+  allIn = ({ own, wrong, big, rest }) => [
+    ...(own ? [own] : []),
+    ...wrong,
+    ...big,
+    ...rest.flatMap(({ lines }) => lines),
+  ];
+test("only the line that's told elsewhere leaves the day, never another with its words or its doc", () => {
+  const same = ["a", "b", "c"].map((id) => lineOf(id, "Bump the menu package"));
+  assert.deepEqual(
+    allIn(partsOf(same, { said: [{ line: "b", title: same[0].title }] })).map(({ id }) => id),
+    ["a", "c"],
+  );
+  assert.equal(allIn(partsOf(same, { lead: { line: "c", title: same[0].title } })).length, 2);
+  const link = "../nav/plan.md",
+    linked = [lineOf("a", "The refunds go out", { link }), lineOf("b", "The menu is wider now", { link })];
+  assert.deepEqual(
+    allIn(partsOf(linked, { said: [{ title: "The refunds go out", link }] })).map(({ id }) => id),
+    ["b"],
+  );
+  assert.equal(
+    allIn(partsOf(linked, { said: [{ title: "Something else", link }] })).length,
+    2,
+    "and none where it isn't sure which",
+  );
+});
+
+test("what the headline is about is told once, and shows only a clean picture", () => {
+  const picture = { src: "../menu/page.png", size: [1280, 720] },
+    title = "The cart opens faster on every phone",
+    about = lineOf("a", title, { picture }),
+    head = { title: "The cart opens faster on a phone now", isOwn: true };
+  const morning = partsOf([about], { head, first: [{ line: "a", title, picture }] });
+  assert.equal(morning.own.id, "a");
+  assert.equal(allIn(morning).length, 1);
+  const sheet = partsOf([{ ...about, picture: { ...picture, isSheet: true } }], { head });
+  assert.equal(sheet.own, null);
+  assert.equal(allIn(sheet).length, 1);
+});
+
+test("what's still wrong shows on a day with nothing live yet, with a plan, with agents at work and with neither", async () => {
+  const day = {
+      groups: [{ name: "", lines: [lineOf("w", "Two orders were charged twice", { kind: "wrong" })] }],
+      counts: { wrong: 1 },
+    },
+    bare = { v: 1, date: "2026-12-22", asks: 0, under_way: 0, stories: [], went: [], day };
+  const plan = { goal: "Make every order easy to follow", items: [{ says: "The order page", stands: "next" }] };
+  for (const [front, on] of [
+    [{ ...bare, plan }, {}],
+    [bare, {}],
+    [{ ...bare, under_way: 1 }, { working: [{ title: "Round the totals" }] }],
+  ]) {
+    const p = await openFront({ waits: 0, ...front }, "# Today, Tuesday, December 22\n");
+    toldLive(p, on);
+    assert.match(p.words(), /Still wrong: Two orders were charged twice/);
+    assert.doesNotMatch(p.words(), /Your day starts here/);
+  }
+});
+
+test("what happened while you were away shows no picture of the page itself", async () => {
+  const away = (src) => ({ id: "a", from: 1, to: 2, pictures: [{ src, size: [1280, 720] }] }),
+    drawn = async (src) => {
+      const p = await openFront(
+        {
+          v: 1,
+          date: "2026-12-22",
+          waits: 0,
+          asks: 0,
+          under_way: 0,
+          stories: [],
+          went: [],
+          day: { groups: [], counts: {} },
+          away: away(src),
+        },
+        "# Today, Tuesday, December 22\n\n## While you were away\n\n- The menu is wider now.\n",
+      );
+      return p.rows().includes("back");
+    };
+  assert.ok(await drawn("../menu/page.png"));
+  assert.ok(!(await drawn("../today-colors/page.png")));
+});
+
+test("the line over the rest counts what was decided for you, and only the work it lists", async () => {
+  const p = await openDay("workday"),
+    says = () => text(find(p.draw(), "day-more")),
+    all = Number(/^\d+/.exec(says())[0]),
+    one = p.day.groups.flatMap(({ lines }) => lines).find(({ kind }) => kind === "decided");
+  toldLive(p, { decided: { made: [{ title: one.asked ?? one.title, says: one.title }], yours: 0 } });
+  assert.equal(Number(/^\d+/.exec(says())[0]), all);
+  toldLive(p, { working: [] });
+  assert.doesNotMatch(says(), /under way/);
+});
+
+test("a day's number stands large only where it's one to be proud of, and what's still wrong is never behind the fold", async () => {
+  const full = await openDay("sixty"),
+    work = await openDay("workday"),
+    slow = await openDay("slow");
+  assert.match(
+    text(find(full.draw(), "day-numbers")),
+    new RegExp(`^${full.day.groups.flatMap(({ lines }) => lines).length}things today`),
+  );
+  assert.equal(find(slow.draw(), "day-numbers"), null);
+  assert.match(text(find(work.draw(), "front-row-head")), /Still wrong: Two orders were charged twice/);
 });
 
 test("Today says when it was last brought up to date, what it couldn't read, and gives a way to try again", async () => {
   const p = await openDay("workday"),
     page = p.docs.todayPage;
-  assert.match(p.words(), /1 still wrong9 changes live, 3 waiting to merge/);
   assert.match(p.words(), /Up to date at \d+:\d\d[ap]m/);
   page.told(null);
   assert.match(p.words(), /Couldn’t bring this up to date\. It’s from \d+:\d\d[ap]m\./);
@@ -1015,24 +1142,20 @@ test("what comes in while you read Today waits behind a count, and a press shows
   assert.doesNotMatch(p.words(), /four colors/);
   assert.equal(text(find(p.draw(), "front-new")), "Show 1 new");
   await p.click("front-new");
+  await p.click("day-more");
   assert.match(p.words(), /Pots come in four colors/);
   assert.equal(find(p.draw(), "front-new"), null);
 });
 
-test("once the day has news a wide page has the plan beside its headline, and a narrow one or the morning over it", async () => {
+test("the plan leads in the morning, and once the day has news it's under what happened", async () => {
   const p = await openDay("midday"),
     isOver = () => p.words().indexOf("Make every order") < p.words().indexOf("Nobody has to ask"),
     seen = [];
-  for (const [phase, width] of [
-    ["day", 1500],
-    ["day", 1000],
-    ["morning", 1500],
-  ]) {
+  for (const phase of ["day", "morning"]) {
     p.front.at = phase;
-    p.docs.width = width;
     seen.push(isOver());
   }
-  assert.deepEqual(seen, [false, true, true]);
+  assert.deepEqual(seen, [false, true]);
 });
 
 test("a story is told once, also where the log and the request it answers say it in other words", async () => {

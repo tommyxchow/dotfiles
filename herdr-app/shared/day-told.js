@@ -16,25 +16,23 @@ import { areaName } from "./shipped.js";
 import { bare, changeIn } from "./titles.js";
 import { sentencesIn } from "./today-front.js";
 
-// Every kind a line can be, in the order the day counts them: what one and several are called in the day's count, and in a fold.
+// Every kind a line can be, in the order the day counts them: what several of the day's are called.
 export const DAY_KINDS = [
-  { id: "live", one: "change live", many: "changes live", folds: ["change", "changes"] },
-  { id: "built", one: "waiting to merge", many: "waiting to merge" },
-  { id: "wrong", one: "still wrong", many: "still wrong" },
-  { id: "decided", one: "decision", many: "decisions" },
-  { id: "reviewed", one: "review", many: "reviews" },
-  { id: "answered", one: "answer", many: "answers" },
-  { id: "read", one: "thing looked into", many: "things looked into" },
-  { id: "fixed", one: "problem fixed", many: "problems fixed" },
+  { id: "live", many: "live" },
+  { id: "built", many: "waiting to merge" },
+  { id: "wrong", many: "still wrong" },
+  { id: "decided", many: "decisions" },
+  { id: "reviewed", many: "reviews" },
+  { id: "answered", many: "answers" },
+  { id: "read", many: "looked into" },
+  { id: "fixed", many: "problems fixed" },
 ];
 export const REVIEWS = "Reviews",
-  MAIN = 2, // From this score on a line is one of the day's own, and under it a small one.
-  FULL = 30, // A day with more lines than this folds, which is about what a screen half as wide as a 4K one has.
-  MANY = 7; // And then a group shows this many of its bigger ones.
+  MAIN = 2; // From this score on a line is one of the day's own, and under it a small one.
 const SAYS = 150, // As long as the line under a title gets.
   TITLE = 160,
   SEEN = 9, // What a picture counts for beside the 2 or 3 of a big line.
-  FEW = 3; // Fewer small ones than this stay in sight, since a fold would take as much room.
+  FEW = 3; // As many as this make a part of the project nobody named one of its own.
 
 const isName = (words) => /^\S+[./]\S/.test(words); // "tommychow.com" and "docs/plan.md" keep their first letter.
 const clean = (words) => {
@@ -42,8 +40,13 @@ const clean = (words) => {
   return isName(said) ? said : capital(said);
 };
 const cutTo = (words) => (words.length <= TITLE ? words : `${words.slice(0, TITLE).replace(/\s+\S*$/, "")}…`);
+// A list written on one line is told by its first.
 const line = (title, rest = "") => ({
-  title: cutTo(clean(title).replace(/\.$/, "")),
+  title: cutTo(
+    clean(title)
+      .replace(/[.:;]? - (?=[A-Z]).*$/, "")
+      .replace(/\.$/, ""),
+  ),
   says: rest ? sentencesIn(clean(rest), SAYS) : "",
 });
 // "The coupon test is fixed on main" is news without where it went.
@@ -119,7 +122,6 @@ function linesOf(story, { began, reportOf, lastLive }) {
       kind: ask.stands === "answered" ? "answered" : ask.stands === "done" && !entries.length ? "read" : "live",
       score: ask.stands === "answered" ? 1 : 3,
       from: { entries: [], asks: [ask], by: ask.by },
-      ...(finished.length === 1 && { whole: story }),
     });
   // What a request came out as is told by the request, and the rest of what its session shipped by itself.
   const ships = entries.filter(({ kind }) => kind === "shipped"),
@@ -145,7 +147,6 @@ function linesOf(story, { began, reportOf, lastLive }) {
         kind: entry.kind === "read" ? "read" : "live",
         score: entry.kind === "read" ? 1 : isFix(entry.change) ? 1 : 2,
         from: { entries: [entry], asks: [], by: entry.by },
-        whole: { entries: [entry] },
       });
   }
   for (const one of decisions.filter(({ at }) => at >= began)) {
@@ -299,8 +300,8 @@ const inOrder = (a, b) =>
   b.score - a.score || waits(a) - waits(b) || Number(Boolean(b.picture)) - Number(Boolean(a.picture)) || b.at - a.at;
 
 // `stories` are the log's (stories.js) and `main` the repo most were in, `built` what `builtIn` found, `pulls` the day's pull requests
-// (bin/pulls-today.mjs), and `working` who has a request that's still open. `pictureOf` and `proofOf` look for what a line can show and are asked only for
-// the bigger ones. Each group is { name, lines }, and a line { id, at, kind, title, says, note, asked, main, rough, picture, proof, link, web }.
+// (bin/pulls-today.mjs), and `working` who has a request that's still open. `pictureOf` looks for what a line can show and is asked only for
+// the bigger ones. Each group is { name, lines }, and a line { id, at, kind, title, says, note, asked, main, rough, picture, link, web }.
 export function dayTold({
   stories,
   main = null,
@@ -310,7 +311,6 @@ export function dayTold({
   began,
   reportOf = (_one) => "",
   pictureOf = (_story) => null,
-  proofOf = (_story) => null,
   linkOf = (_story) => null,
 }) {
   // A story is as old as what it shipped, and a request of it can have been finished since.
@@ -346,7 +346,6 @@ export function dayTold({
       score: one.ahead ? 2 : 1,
       ...entrySays({ ...one, change: "" }, reportOf(one)),
       ...(one.ahead && { note: "On its branch" }),
-      whole: { entries: [one] },
       from: { entries: [one], asks: [], by: one.by },
     }));
   // What a session decided is about what it worked on.
@@ -354,10 +353,9 @@ export function dayTold({
   const seen = new Set(),
     unseen = (its) => its && !seen.has(its.src) && seen.add(its.src) && its; // A session's picture is of its biggest line, not of all it did.
   const lines = once([...logged, ...failedIn(its, began), ...waiting, ...fromPulls]).map((one) => {
-    const { from, whole, score, place, by, area = areaBy.get(by), ...rest } = one,
+    const { from, score, place, by, area = areaBy.get(by), ...rest } = one,
       isMain = score >= MAIN,
       picture = isMain && from ? unseen(pictureOf(from)) : null,
-      proof = isMain && !picture && whole ? proofOf(whole) : null,
       link = from ? linkOf(from) : null;
     return {
       ...rest,
@@ -365,7 +363,6 @@ export function dayTold({
       place: placeFor({ ...one, area: area || areaBy.get(by) }, { isOurs, main }),
       ...(isMain && { main: true }),
       ...(picture && { picture }),
-      ...(proof && { proof }),
       ...(link && { link }),
     };
   });
@@ -390,7 +387,7 @@ function groupsOf(lines, main) {
       main && !placeNames.has(name) && name !== REVIEWS && some.every(({ repo }) => !repo || repo === main);
     if (
       groups.size > 1 &&
-      (isLoose ? some.length < FEW : some.length === 1 && !(main ? some[0].main : some[0].picture || some[0].proof))
+      (isLoose ? some.length < FEW : some.length === 1 && !(main ? some[0].main : some[0].picture))
     ) {
       groups.delete(name);
       rest.push(
@@ -421,36 +418,7 @@ const countsOf = (lines) => {
 
 // ---- how it's said
 
-const saysOf = ({ id, one, many }, n) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
-// The day in numbers, each { id, says }, only those there are.
-export const countsSay = (counts) =>
-  DAY_KINDS.filter(({ id }) => counts[id]).map((kind) => ({ id: kind.id, says: saysOf(kind, counts[kind.id]) }));
 export const linesIn = (day) => day.groups.reduce((sum, { lines }) => sum + lines.length, 0);
-
-// What a group shows and what it folds, as { shown, folded, says }: nothing on a day that fits. On a full one its small lines go, and the
-// bigger ones after the first few, and `says` how many and of what kinds.
-export function foldOf({ lines }, isFull) {
-  if (!isFull) return { shown: lines, folded: [], says: "" };
-  const mains = lines.filter(({ main }) => main),
-    small = lines.filter(({ main }) => !main),
-    most = mains.length > MANY + 1 ? MANY : mains.length,
-    folded = [...mains.slice(most), ...(small.length >= FEW || most < mains.length ? small : [])],
-    shown = lines.filter((one) => !folded.includes(one));
-  // A heading never stands over nothing, and a fold never hides a lone line, which would take the room its button does.
-  if (!shown.length) {
-    const most = lines.length > FEW + 1 ? FEW : lines.length;
-    return { shown: lines.slice(0, most), folded: lines.slice(most), says: foldSays(lines.slice(most)) };
-  }
-  return { shown, folded, says: foldSays(folded) };
-}
-function foldSays(folded) {
-  if (!folded.length) return "";
-  const parts = DAY_KINDS.flatMap(({ id, one, many, folds = [one, many] }) => {
-    const n = folded.filter(({ kind }) => kind === id).length;
-    return n ? [`${n} ${folds[n === 1 ? 0 : 1]}`] : [];
-  });
-  return `${folded.length} more: ${parts.join(", ")}`;
-}
 
 // The same in Markdown, for a phone, a session and whoever reads the doc as text. `address` makes a link of a path.
 const PICTURED = 3; // Of one group's, in a row under its list.
@@ -482,45 +450,6 @@ export function dayText({ groups }, { literal, address }) {
     .join("\n\n");
 }
 
-// ---- what can stand for a picture
-
-const ROWS = 7,
-  COLUMNS = 4,
-  CELL = 48;
-const cells = (row) =>
-  row
-    .trim()
-    .replace(/^\||\|$/g, "")
-    .split(/(?<!\\)\|/)
-    .map((cell) => plain(cell.replaceAll("\\|", "|")).trim());
-// The first small table of numbers in a report, as { rows } with its headings first, or null. One of commits, branches or checks says how the work went and not
-// what it came to.
-export function tableIn(markdown) {
-  const lines = markdown.split(/\r?\n/);
-  for (let i = 0; i + 2 < lines.length; i++) {
-    if (!/^\s*\|/.test(lines[i]) || !/^\s*\|?(?:\s*:?-+:?\s*\|)+\s*:?-*:?\s*$/.test(lines[i + 1])) continue;
-    const from = i;
-    while (/^\s*\|/.test(lines[i] ?? "")) i++;
-    const rows = [lines[from], ...lines.slice(from + 2, i)].map(cells),
-      [head, ...body] = rows,
-      fits =
-        body.length > 0 &&
-        rows.length <= ROWS &&
-        head.length > 1 &&
-        head.length <= COLUMNS &&
-        rows.every((row) => row.length === head.length && row.every((cell) => cell.length <= CELL)),
-      isNumbers = body.filter((row) => row.slice(1).some((cell) => /\d/.test(cell))).length * 2 > body.length;
-    if (
-      fits &&
-      isNumbers &&
-      !rows.flat().some((cell) => /\b(?=[a-f]*\d)[0-9a-f]{7,40}\b/.test(cell)) &&
-      !head.some((cell) => isHow(cell))
-    )
-      return { rows };
-  }
-  return null;
-}
-
 // ---- when its words are behind
 
 const NEW_MAIN = 5, // As many big things as this since HQ last wrote the day's own words, or as many of any size,
@@ -546,19 +475,6 @@ export function behindSays(day, told, clock) {
   ];
 }
 
-// ---- how it's laid out
-
-// Which column each of some blocks goes in, the first in the first and each other where there's the most room left, so a page reads from its top left and its
-// columns end at about one height. `tallOf` says how tall one is in a column. A fold that's opened later moves none to another column, since that's not in it.
-export function inColumns(blocks, many, tallOf) {
-  const columns = Array.from({ length: Math.min(many, blocks.length) }, () => ({ tall: 0, blocks: [] }));
-  for (const block of blocks) {
-    const i = columns.reduce((least, one, at) => (one.tall < columns[least].tall ? at : least), 0);
-    columns[i].blocks.push(block);
-    columns[i].tall += tallOf(block, i);
-  }
-  return columns.map(({ blocks }) => blocks);
-}
 // The lines of a day that aren't in another telling of it.
 export function newIn(day, was) {
   const known = new Set((was?.groups ?? []).flatMap(({ lines }) => lines.map(({ id, title }) => `${id}|${title}`)));
