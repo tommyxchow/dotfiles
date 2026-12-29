@@ -71,7 +71,8 @@ export function assess(event, home = os.homedir(), remindQuestions = false) {
     if (!rows.length) return [];
     const { prompts, commands, reply } = turnOf(rows);
     const missing = remindQuestions ? questions(prompts, commands) : [];
-    const reminders = claims(event.last_assistant_message ?? reply, commands);
+    const last = event.last_assistant_message ?? reply;
+    const reminders = claims(last, commands);
     if (missing.length) {
       const marker = path.join(root, "questions-reported");
       const digest = questionHash(event.session_id, missing);
@@ -83,8 +84,11 @@ export function assess(event, home = os.homedir(), remindQuestions = false) {
       }
     }
     const board = path.join(root, "board.md");
-    if (fs.existsSync(board)) {
-      const wrong = brokenLinks(fs.readFileSync(board, "utf8"), (doc) => {
+    const text = fs.existsSync(board) ? fs.readFileSync(board, "utf8") : null;
+    if (waitsForUser(last, text))
+      reminders.push("Number the question, put it under Needs you on the board and include its number in this reply.");
+    if (text !== null) {
+      const wrong = brokenLinks(text, (doc) => {
         const file = path.join(home, doc.slice(2));
         try {
           const stat = fs.statSync(file);
@@ -110,6 +114,50 @@ export function assess(event, home = os.homedir(), remindQuestions = false) {
   } catch {
     return [];
   }
+}
+
+// The replay uses an empty board to count every possible wait. Live, a
+// question has to appear both in the reply and in the Inbox.
+export function waitsForUser(reply, board = "") {
+  const plain = reply
+    .replace(/```[\s\S]*?(?:```|$)/g, "")
+    .replace(/^[ \t]*>.*$/gm, "")
+    .replace(/`[^`\n]+`|“[^”]*”|"[^"\n]*"|(?:^|\s)(?:‘[^’\n]*’|'[^'\n]*')(?=\s|[.,;:!?]|$)/g, " ")
+    .replace(/\[([^\]\n]+)\]\([^)]+\)/g, "$1")
+    .replace(/https?:\/\/\S+|\b(?:PR|pull request|issue|run|build)\s*#?\d+\b/gi, " ")
+    .replace(/\*\*|__/g, "");
+  const waiting = plain.split(/[.!?;:,\n]|\b(?:and|but|however)\b/i).some((part) => {
+    const wait = /\b(?:wait(?:s|ing)?\s+(?:for|on)|await(?:s|ing)?)\s+your\s+(?:yes|ok(?:ay)?|answer|approval)\b/i.exec(
+      part,
+    );
+    if (!wait) return false;
+    const before = part.slice(0, wait.index);
+    return !/\b(?:no|nothing|neither|never|not|nobody|none|without|if|unless|would|any|anything|once|when|whatever)\b|n['’]t\b|\b(?:was|were) (?:still )?$/i.test(
+      before,
+    );
+  });
+  if (!waiting) return false;
+  const open = new Set(
+    linesAsking(board)
+      .filter(({ ask }) => ask)
+      .map(({ number }) => number),
+  );
+  // Recognize a question, a numbered Next line or a pick such as 7a.
+  // An ordinary count ("7 checks passed") does not name question 7.
+  for (const match of plain.matchAll(/(?<![\w./])(#?)(\d+)([a-fh-z]?)\b(?![./]\d)/gi)) {
+    const [token, hash, number, pick] = match;
+    if (!open.has(number)) continue;
+    const before = plain.slice(0, match.index);
+    const after = plain.slice(match.index + token.length);
+    if (
+      hash ||
+      pick ||
+      /\b(?:question|see|on|ask)\s+$/i.test(before) ||
+      /^(?:[.):]|\s+(?:still\s+)?(?:wait|await)|[ \t]*(?:\n|$))/i.test(after)
+    )
+      return false;
+  }
+  return true;
 }
 
 export function questionHash(session, missing) {

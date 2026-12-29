@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileLines, listTranscripts } from "./watch.mjs";
-import { questions, questionHash, claims, brokenLinks, turnOf } from "./turn-check.mjs";
+import { questions, questionHash, claims, brokenLinks, turnOf, waitsForUser } from "./turn-check.mjs";
 import { screen, guideReads } from "./screen-read.mjs";
 
 const home = os.homedir(),
@@ -17,6 +17,7 @@ const counts = {
   files: 0,
   turns: 0,
   hq: 0,
+  waits: 0,
   human: 0,
   questions: 0,
   repeats: 0,
@@ -77,6 +78,8 @@ function report(rows, file, line, hq) {
   if (!hq) return;
   counts.hq++;
   const { prompts, commands, reply } = turnOf(rows);
+  // A ceiling: historical boards aren't saved at every turn.
+  if (waitsForUser(reply)) counts.waits++;
   if (prompts.length) counts.human++;
   if (questions(prompts, []).length) counts.questions++;
   const missing = questions(prompts, commands);

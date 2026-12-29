@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { questions, claims, brokenLinks, assess } from "./turn-check.mjs";
+import { questions, claims, brokenLinks, assess, waitsForUser } from "./turn-check.mjs";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -70,6 +70,100 @@ test("HQ gets one reminder for a human turn, unless the save succeeded", (t) => 
   assert.equal(invoke(quiet).stdout, "");
   writeFileSync(board, link.replace("**7.", "**8."));
   assert.match(invoke(quiet).stdout, /Needs you 8/);
+});
+
+test("a negative in a different clause does not cancel a wait", () => {
+  for (const text of [
+    "It's built but not pushed, and waits for your yes.",
+    "Nothing is running, and the menu fix waits for your yes.",
+    "It isn't merged yet and is waiting for your yes.",
+    "The merge guard fix, without the Mac check, waits for your OK.",
+  ])
+    assert.equal(waitsForUser(text), true, text);
+});
+
+test("a rule describing future waits is not itself a wait", () => {
+  for (const text of [
+    "Anything that waits for your yes now shows in the Inbox.",
+    "Once a worker waits for your answer, it goes in the Inbox.",
+    "Any patch waiting for your approval gets a number.",
+    "When a worker waits for your OK, I’ll tell you.",
+    "Whatever waits for your yes goes on the board.",
+  ])
+    assert.equal(waitsForUser(text), false, text);
+});
+
+test("an HQ wait needs a numbered question the Inbox can show", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "inbox-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const root = join(home, ".local/state/hq");
+  mkdirSync(root, { recursive: true });
+  writeFileSync(join(root, "session-id"), "hq-test");
+  const event = { session_id: "hq-test", transcript_path: join(home, "turn.jsonl") };
+  const board = join(root, "board.md");
+  const reply = "The menu still waits for your yes.";
+  writeFileSync(event.transcript_path, JSON.stringify({ type: "assistant", message: { content: reply } }));
+  const check = (last_assistant_message, extra) => assess({ ...event, last_assistant_message, ...extra }, home);
+  const reminder = ["Number the question, put it under Needs you on the board and include its number in this reply."];
+  assert.deepEqual(check(), reminder);
+  writeFileSync(board, "## Needs you\n- Nothing yet\n## Parked\n- 7. menu: Keep the menu?\n");
+  for (const text of [
+    reply,
+    "Waiting on **your OK**.",
+    "The menu awaits your answer.",
+    "It is waiting for your approval.",
+    `${reply} ${reply}`,
+    `You said “nothing waits”. ${reply}`,
+    "No one else is blocked, but the patch waits for your yes.",
+  ])
+    assert.deepEqual(check(text), reminder, text);
+  assert.deepEqual(check(reply, { stop_hook_active: true }), []);
+  assert.deepEqual(check(reply, { agent_id: "worker" }), []);
+  assert.deepEqual(check(reply, { session_id: "worker" }), []);
+  for (const text of [
+    "Nothing waits for you.",
+    "Nothing waits for your yes.",
+    "It isn't waiting for your approval.",
+    "No change is waiting on your answer.",
+    "The change no longer waits for your OK.",
+    "The old patch was waiting for your answer. It’s live now.",
+    "If a patch waits for your yes, I’ll number it.",
+    "Any future change that needs your approval goes in the Inbox.",
+    "I won’t wait for your approval.",
+    "You wrote: 'It still waits for your yes.'",
+    'You wrote: "It still waits for your yes."',
+    "You said “waiting for your approval” yesterday.",
+    "> The menu waits for your answer.\nThat was yesterday.",
+    "`still waits for your yes`",
+    "```\nThe menu waits for your OK.\n```",
+    "It waits for the tests.",
+    "It’s live.",
+  ])
+    assert.deepEqual(check(text), [], text);
+  writeFileSync(board, "## Needs you\n- 3 pull requests wait\n- 7. nothing here\n");
+  assert.deepEqual(check(reply), reminder);
+  writeFileSync(board, "## Needs you\n- **7.** menu: Keep the menu? (a, pick: yes / b: no)\n");
+  for (const text of [
+    reply,
+    `Question 8. ${reply}`,
+    `Question 17. ${reply}`,
+    `You wrote “question 7”. ${reply}`,
+    `PR #7 is ready. ${reply}`,
+    `See [the PR](https://git.example/menu/app/pull/7). ${reply}`,
+    `7 checks passed. ${reply}`,
+  ])
+    assert.deepEqual(check(text), reminder, text);
+  for (const text of [
+    `Question 7. ${reply}`,
+    `Question 7 is on the board. ${reply}`,
+    `${reply} #7 is the decision.`,
+    `#7 still waits for your yes.`,
+    `7 waits for your yes.`,
+    `${reply}\n\nNext\n- **7.** menu: Keep it?`,
+    `${reply} See 7.`,
+    `The menu waits for your yes on 7a.`,
+  ])
+    assert.deepEqual(check(text), [], text);
 });
 
 test("a new ask anywhere in the turn is enough, including inside a substitution", () => {
