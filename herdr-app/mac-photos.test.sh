@@ -19,7 +19,9 @@ case "$*" in
         if [ -s "$GH/refuses" ]; then head -n 1 "$GH/refuses" >&2; sed 1d "$GH/refuses" > "$GH/left"; mv "$GH/left" "$GH/refuses"; exit 1; fi
         echo "a new gh is out" >&2; echo 77 ;;
   *"--json url"*) echo https://github.com/x/y/actions/runs/77 ;;
-  *"--json jobs"*) now="$(head -n 1 "$GH/states")"; [ "$now" != completed ] || now="$now $(cat "$GH/ended")"; echo "$now"; [ "$(wc -l < "$GH/states")" -lt 2 ] || { sed 1d "$GH/states" > "$GH/left"; mv "$GH/left" "$GH/states"; } ;;
+  *"--json jobs"*) now="$(head -n 1 "$GH/states")"
+    jq -nr --arg state "$now" --arg ended "$(cat "$GH/ended")" '{jobs:[{name:"call it off when no Mac is free",status:"completed",conclusion:"success"},{name:"window (macos)",status:$state,conclusion:(if $state=="completed" then $ended else "" end)}]} | '"${!#}"
+    [ "$(wc -l < "$GH/states")" -lt 2 ] || { sed 1d "$GH/states" > "$GH/left"; mv "$GH/left" "$GH/states"; } ;;
   *--log-failed*) printf 'window\tstep\tthe Docs photo failed\n' ;;
   "run download"*) [ ! -f "$GH/none" ] || exit 1; [ ! -f "$GH/blip" ] || { rm "$GH/blip"; exit 1; }; for f in docs-dark docs-light docs-screen; do echo png > "${!#}/$f.png"; done ;;
 esac

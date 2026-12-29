@@ -17,6 +17,30 @@ permissions:
   contents: read
 
 jobs:
+  # GitHub otherwise reports a failure at 15 minutes even when no test started.
+  no-mac:
+    name: call it off when no Mac is free
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          end=$((SECONDS + 13 * 60))
+          while :; do
+            state=$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '
+              .jobs[] | select(.name == "window (macos)") | .status') || state=unknown
+            case "$state" in in_progress|completed) exit 0 ;; esac
+            [ "$SECONDS" -lt "$end" ] || break
+            sleep 20
+          done
+          [ "$state" = queued ] || { echo "::warning::Couldn't tell whether the Mac started."; exit 0; }
+          echo "::notice::The window still had no Mac after 13 minutes."
+          gh run cancel "$GITHUB_RUN_ID"
+
   window:
     name: window (macos)
     runs-on: macos-latest

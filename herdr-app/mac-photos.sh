@@ -54,7 +54,7 @@ until [ "$state" = completed ]; do
   sleep "$poll"
   # No answer is asked again, until time is up.
   # How the job ended comes with it, since the run itself ends a few seconds later.
-  now="$(gh run view "$run" --json jobs --jq '.jobs[0] | "\(.status) \(.conclusion)"' 2>/dev/null)" && state="${now%% *}" ended="${now#* }"
+  now="$(gh run view "$run" --json jobs --jq '.jobs[] | select(.name == "window (macos)") | "\(.status) \(.conclusion)"' 2>/dev/null)" && state="${now%% *}" ended="${now#* }"
   if [ -z "$started" ] && { [ "$state" = in_progress ] || [ "$state" = completed ]; }; then
     started=1 since=$SECONDS
     echo "A Mac has it. The pictures take about five minutes."
