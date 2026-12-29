@@ -420,7 +420,7 @@ test("a pointer that left without Herdr saying so, past the window's edge or ont
   assert.deepEqual([strip.moves.on, strip.over], [false, false]);
 });
 
-test("nothing moves with less motion asked for, behind another window, where only the ground shows, or beside something else that does, and none starts in a slide or a scroll", (t) => {
+test("nothing moves with less motion asked for, behind another window, where there is no room for them, or beside something else that does, and none starts in a slide or a scroll", (t) => {
   const { strip, front, draw } = town(t);
   assert.ok(strip.canMove() && strip.mayStart());
   for (const [why, can, set, back] of [
@@ -428,7 +428,7 @@ test("nothing moves with less motion asked for, behind another window, where onl
     ["behind", false, () => front(false), () => front(true)],
     ["a slide", true, () => hush(300), () => hush(0)],
     ["a scroll", true, () => (strip.scrolled = Date.now()), () => (strip.scrolled = 0)],
-    ["the ground alone", false, () => draw("pets"), () => draw()],
+    ["no room for them", false, () => draw(null), () => draw()],
     ["another", true, () => (strip.others = () => true), () => (strip.others = () => false)],
   ]) {
     set();
@@ -513,8 +513,12 @@ test("what Herdr moves by itself is there at rest by day and at night, clear of 
           `${JSON.stringify(it)} would show over ${JSON.stringify(box)}`,
         );
     strip.bubble = null;
-    draw("pets");
-    assert.deepEqual([strip.lives("land", 480), strip.lives("sky", 480, 700)], [[], []], "where only the ground shows");
+    draw(null);
+    assert.deepEqual(
+      [strip.lives("land", 480), strip.lives("sky", 480, 700)],
+      [[], []],
+      "where there's no room for them",
+    );
     draw();
     setStill(true);
     assert.deepEqual([strip.lives("land", 480), strip.lives("sky", 480, 700)], [[], []]);

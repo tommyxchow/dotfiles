@@ -36,6 +36,12 @@ export const skyTall = ({ town, horizon, free, whole, wide = 0 }) => {
   const least = Math.max(town - horizon, Math.ceil(wide / WIDER));
   return Math.round(Math.max(least, Math.min(whole * MOST - horizon, town - horizon + (free > 0 ? free + UNDER : 0))));
 };
+// How much more sky than the hills' own the lists always leave it, by how high the window is, so however long they get it's still a painting that
+// fades and never land cut off across the water. In one 1080 high the rows need that room more. To have more or less of it, change these two.
+const LEAST_FROM = 1080,
+  LEAST_MOST = 72;
+export const leastAir = (window) =>
+  Math.round(LEAST_MOST * Math.max(0, Math.min(1, (window - LEAST_FROM) / (2160 - LEAST_FROM))));
 // The room Activity leaves it by having fewer rows, in a sidebar so high.
 export const airIn = (whole) => Math.round(Math.max(0, Math.min(140, (whole - 560) * 0.12)));
 

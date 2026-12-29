@@ -2390,11 +2390,6 @@ test("a session in the small town has the card of its row on a rest, its doc in 
   row("town-pet-nav").handlers.on_mouse_down({ position: { x: 5, y: 5 } }, { ...cx, stop_propagation() {} });
   const [, menu] = host.ran.findLast(([name]) => name === "openOverlay");
   assert.deepEqual(menu.props.target, { address: "nav", doc: "C:/docs/nav/plan.md", pinned: false });
-  assert.equal(row("town-nav-inside"), null, "the menu takes the card's place");
-  // One nothing is known of yet still says who it is.
-  assert.equal(row("town-pet-nav-face").tip, undefined);
-  side.agents.carded = () => null;
-  assert.match(row("town-pet-nav-face").tip ?? "", /^Nav/);
 });
 
 // Lays the sidebar out in `total` px, under `agents` px of agents, until nothing moves any more: the town takes its place first, and the list
@@ -2420,7 +2415,7 @@ const placeIn = (one, total, agents) => {
 const { TOP } = await loadMod("tc-side/top-heading.js"),
   ROWS_END = (await loadMod("tc-side/parts.js")).underRows("line"),
   { HORIZON } = await loadMod("tc-side/town-strip.js"),
-  { airIn, skyTall } = await loadMod("tc-side/town-sky.js");
+  { airIn, leastAir, skyTall } = await loadMod("tc-side/town-sky.js");
 const busyDay = () => {
   const now = Date.now(),
     log = Array.from({ length: 90 }, (_, i) => shippedAt(`s${i}`, now - (i + 1) * 60_000, `feat: thing ${i}`));
@@ -2446,15 +2441,37 @@ test("the town keeps its place under a long Activity, which has fewer rows for i
   assert.equal(style(one.row("town-strip-all"), "h"), 168);
 });
 
-test("a short sidebar has the small town while Activity can't keep its rows, and none only once the agents don't fit over that", async (t) => {
+test("however long the lists are the whole town keeps its place with its sky, and the lists scroll over it", async (t) => {
   atOne(t);
-  const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] });
-  assert.equal(placeIn(one, 900 + ROWS_END, 440).town, 168);
-  const short = placeIn(one, 760, 440);
-  assert.ok(short.town > 50 && short.town < 80, `${short.town}`);
-  assert.equal(short.rows, 7, "Activity's rows don't go below what it always had");
-  assert.equal(placeIn(one, 555, 440).town, short.town, "with every agent in sight over what's kept of the rest");
-  assert.equal(placeIn(one, 500, 440).town, 0);
+  const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }),
+    sky = () => style(find(one.side.render(one.cx), "town-sky-room"), "h"),
+    was = globalThis.window.viewport_size;
+  t.after(() => (globalThis.window.viewport_size = was));
+  for (const [window, least] of [
+    [1080, 0],
+    [2160, 72],
+  ]) {
+    globalThis.window.viewport_size = () => ({ width: 1920, height: window });
+    assert.equal(leastAir(window), least);
+    for (const agents of [520, 1400, 6000]) {
+      const { rows } = placeIn(one, 900, agents);
+      assert.equal(style(one.row("town-strip-all"), "h"), 168, `${agents} of agents at ${window}`);
+      assert.equal(style(one.row("town-room"), "h"), 168 + least);
+      assert.equal(sky(), 168 + least - HORIZON, "all of it over the land, down to nothing where the list ends");
+      assert.equal(rows, 7, "Activity's rows don't go below what it always had");
+    }
+  }
+});
+
+test("there are no hills only where the lists would have fewer than six rows, and they come back with room to spare", async (t) => {
+  atOne(t);
+  const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }),
+    { LIST_END } = await loadMod("tc-side/parts.js"),
+    withRows = (count) => 168 + count * 28 + LIST_END;
+  assert.equal(placeIn(one, withRows(6), 440).town, 168);
+  assert.equal(placeIn(one, withRows(6) - 1, 440).town, 0);
+  assert.equal(placeIn(one, withRows(7), 440).town, 0, "a row more doesn't bring them back at once");
+  assert.equal(placeIn(one, withRows(10), 440).town, 168);
 });
 
 test("the sky goes straight to where it ends as the list grows or shrinks, and is gone from behind rows you point at", async (t) => {
@@ -2497,8 +2514,8 @@ test("the sky goes straight to where it ends as the list grows or shrinks, and i
 test("a sidebar that opens again has the whole town at once where it fits, and not after two minutes", async (t) => {
   atOne(t);
   const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] });
-  assert.ok(placeIn(one, 760, 440).town < 168);
-  let fits = 760;
+  assert.ok(placeIn(one, 320, 440).town < 168);
+  let fits = 320;
   while (placeIn(await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }), fits, 440).town < 168) fits += 10;
   assert.ok(placeIn(one, fits, 440).town < 168, "a little more room alone doesn't have it swing back and forth");
   // Folded for a while with nothing new, and open again.
@@ -2552,8 +2569,13 @@ test("the hills fold away to a heading, Activity gets their room, folded they co
     first = again.side.render(again.cx);
   assert.ok(!find(first, "town-strip-all") && find(first, "town-shut"));
   localStorage.setItem("hills.folded", "false");
+  // However many agents there are over them, the heading that brings them back is there.
+  localStorage.setItem("hills.folded", "true");
+  placeIn(one, 555, 6000);
+  assert.ok(has("town-shut"));
+  localStorage.setItem("hills.folded", "false");
   // In a sidebar too short for them there's no heading either.
-  assert.equal(placeIn(one, 520, 520).town, 0);
+  assert.equal(placeIn(one, 320, 520).town, 0);
   assert.ok(!has("town-shut"));
 });
 
@@ -2564,7 +2586,7 @@ test("hills that give way to the agents close from under the list instead of van
     { sections, motion } = side;
   placeIn(one, 555, 440);
   const { form } = sections;
-  assert.equal(form, "pets");
+  assert.equal(form, "town");
   Object.assign(motion, { seenAt: Date.now(), back: 0 });
   const takes = (form) => {
     sections.take({ form, fits: {} }, cx);
@@ -2609,7 +2631,7 @@ test("a short sidebar with no town has none in the first draw after an update ei
   globalThis.TC_CARRIES_ON = true;
   const how = () => ({ ...busyDay(), terminals: [hq, worker("nav")] }),
     was = await sidebar(how());
-  const { town: high, rows } = placeIn(was, 500, 440);
+  const { town: high, rows } = placeIn(was, 320, 440);
   assert.equal(high, 0);
   const { side, cx } = await sidebar(how());
   assert.equal(find(side.render(cx), "town-strip-all"), null);
@@ -2660,14 +2682,13 @@ test("a draw that comes late doesn't take the town out", async (t) => {
     { side, cx, fire } = one;
   placeIn(one, 1000, 440);
   const root = side.render(cx);
-  find(root, "sheet-agents-part-size").handlers.on_size_change({ height: 600 + TOP }, cx);
-  find(root, "sheet-agents-room-size").handlers.on_size_change({ height: 600 - 168 }, cx);
+  find(root, "sheet-agents-part-size").handlers.on_size_change({ height: 420 + TOP }, cx);
+  find(root, "sheet-agents-room-size").handlers.on_size_change({ height: 420 - 168 }, cx);
   for (let i = 0; i < 6; i++) {
     side.sections.moved(cx);
     fire();
   }
-  const { town } = placeIn(one, 600, 440);
-  assert.ok(town > 50 && town < 80, `${town}`);
+  assert.equal(placeIn(one, 420, 440).town, 168);
 });
 
 test("with several projects on the go each thing says its own, and a press on the count shows them all", async () => {

@@ -230,7 +230,7 @@ test("with two computers the name is cut before the meters are, then goes, and i
     return [text(el), arrows(el)];
   };
   assert.deepEqual(await button(430), ["This computer", 1]);
-  assert.deepEqual(await button(240), ["This computer", 0]);
+  assert.deepEqual(await button(250), ["This computer", 0]);
   assert.deepEqual(await button(160), ["", 0]);
 });
 
@@ -315,9 +315,14 @@ test("the row has the same space on every side, folded too", async () => {
     { draw, at } = await foot(),
     row = draw(),
     line = 1;
-  const tall = blocksTall(false)["sidebar-footer"] - line,
-    over = (tall - style(at("usage"), "h")) / 2;
-  assert.deepEqual([over, style(find(row, "sidebar-foot"), "px"), style(at("sheet-settings"), "size")], [8, 8, 28]);
+  // They stand in the bar the window's top has, which is as far from the sidebar's bottom as from its sides.
+  const { CAP, CAP_IN } = await loadMod("../shared/nav-button.js"),
+    edge = blocksTall(false)["sidebar-footer"] - line - CAP;
+  assert.equal(edge, 8);
+  assert.deepEqual(
+    [style(at("usage"), "h"), style(find(row, "sidebar-foot"), "px"), style(at("sheet-settings"), "size")],
+    [CAP - 2 * CAP_IN, edge + CAP_IN, 28],
+  );
   const folded = (await foot({ width: 48 })).draw(),
     cells = findAll(folded, (el) => /^(ring-\w+|sheet-machines|sheet-settings)$/.test(el.elementId ?? "")).map((el) =>
       style(el, "h"),
@@ -1338,4 +1343,34 @@ test("each limit is noted for Analytics as it changes, and by one window only", 
     written.slice(2).map(({ window, used }) => [window, used]),
     [["5h", 43]],
   );
+});
+
+test("every word in the foot's bar reads over the ground of any season and hour, in light and in dark", async () => {
+  const { readFileSync } = await import("node:fs"),
+    { dress, contrast, isDark, lookOf, mix } = await loadMod("../shared/look.js"),
+    { BAR_SOLID } = await loadMod("tc-side/main.js"),
+    { sceneOf } = await loadMod("tc-side/town-scene.js");
+  for (const name of ["tidy-dark", "tidy-light"]) {
+    const { background, ansi, colors } = JSON.parse(
+        readFileSync(new URL(`../../themes/${name}.json`, import.meta.url), "utf8"),
+      ),
+      t = dress({ background, ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])), ...colors }),
+      { cap } = lookOf(t),
+      glass = cap.length > 7 ? parseInt(cap.slice(7), 16) / 255 : 1;
+    for (const month of [0, 3, 6, 9])
+      for (let hour = 0; hour < 24; hour += 1.5) {
+        const { foot } = sceneOf({
+            wide: 116,
+            now: new Date(2027, month, 12, 0, hour * 60).getTime(),
+            dark: isDark(t),
+            shipped: 0,
+          }),
+          on = mix(mix(foot, t.chrome, BAR_SOLID), cap.slice(0, 7), glass);
+        for (const word of ["dim", "muted", "foreground"])
+          assert.ok(
+            contrast(t[word], on) >= 4.5,
+            `${name}, month ${month}, ${hour}:00, ${word}: ${contrast(t[word], on)}`,
+          );
+      }
+  }
 });

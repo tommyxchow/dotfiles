@@ -1,6 +1,6 @@
 // The Bay's hills at the sidebar's bottom (town-scene.js), in a place of their own that's always as high, and on them the sessions that run now
 // (town-crew.js), HQ first, as they are on Home: one at work does what only its animal does, one that needs you calls, the rest lie down. Each thing
-// that shipped today is an oak. The list over it gives way (`gives` in sections.js), and where that's too short only the ground with whoever is on it
+// that shipped today is an oak. The list over it gives way (`gives` in sections.js), and in a window too short for all of it nothing
 // is there. Something small always goes on in it: while an agent works Herdr itself moves the stars, the water, the clouds and the like (town-alive.js), the cars
 // and the fog's edge creep, and now and then at night a star falls. All of it is livelier while the pointer rests there, and for a few seconds on
 // news (town-moves.js). The animals live on all of the land, and now and then one walks or does its trick (town-roam.js).
@@ -12,7 +12,7 @@ import { window } from "herdr";
 import { dayOf } from "./shared/activity.js";
 import { isInBox, isTyping } from "./shared/keep-typing.js";
 import { hushed } from "./shared/quiet.js";
-import { box, down, solid } from "./shared/shapes.js";
+import { box, boxes } from "./shared/shapes.js";
 import { within } from "./shared/hover-card.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, ROW, isDark, typeSize } from "./shared/look.js";
@@ -58,16 +58,11 @@ const SAYS_TEXT = typeSize.small,
   SHADOW = 5, // How long one's shadow is with the sun as high as it is, in px.
   BESIDE = 5 * CELL, // How far to the right its pond is of one that only stands at it.
   FEET = 5 * CELL, // How far under the ground's edge they stand,
-  LOWEST = (Math.round(groundAt(0)) - 3) * CELL - FEET, // so about here at the least.
-  ROW_UP = 20, // Nobody in the row at the front stands higher than that.
-  ALONE = LOWEST + 8 + HEAD + SAYS_HIGH + 2; // All of them, and one that says something, over where they stand.
+  ROW_UP = 20; // Nobody in the row at the front stands higher than that.
 const inFront = () => globalThis.window?.is_window_active?.() !== false;
 
-// How high its place is as the "town", as only the "pets" on their ground, or as nothing. At New Year's HQ's hat can take a few px more than a bubble does.
-// HQ stands 4 over LOWEST at the most.
-export const placeOf = (form) =>
-  form === "town" ? HIGH * CELL : form === "pets" ? Math.max(ALONE, hqTop()) : form === "shut" ? ROW + LIST_END : 0;
-const hqTop = () => LOWEST + 4 + headOf({ wears: HQ_WEARS }, "near");
+// How high its place is as the "town", as its heading alone, or as nothing.
+export const placeOf = (form) => (form === "town" ? HIGH * CELL : form === "shut" ? ROW + LIST_END : 0);
 
 // Where the sky over it starts: a little under the water's far edge, which covers its last row (draw-sky.mjs).
 export const HORIZON = SEA * CELL - 24;
@@ -77,28 +72,45 @@ const SKY_ROOM = 9000, // Wider than the sky ever is, so its height alone says h
   STAR_UP = 10; // From one to the next.
 // The color the ground goes on with under it, told to the sidebar's foot, or null with no ground there.
 export const GROUND = "tc.town.ground";
-const GROUND_TALL = 24; // Down to the middle of the words there.
-const faded = (from, to, wide, tall) =>
-  div()
-    .absolute()
-    .top(0)
-    .left(0)
-    .w(wide)
-    .h(tall)
-    .child(solid(box(0, 0, wide, tall, 0), down(from, to)));
-// That ground in the foot: it goes into the sidebar's own color as the words there start. It fades in once the hills are there and out as they
-// fold, for which it's `last` what it was.
-export const groundUnder = (color, last, wide) =>
-  last
-    ? [
-        faded(last, `${last}00`, wide, GROUND_TALL)
-          .id("town-grass")
-          .opacity(color ? 1 : 0)
-          .transition("opacity", { duration: 160, easing: "ease-out" }),
-      ]
-    : [];
-// Where there's room for the ground alone, the hills behind it are cut off, so that color goes over the cut.
-export const cutLand = (color, wide) => faded(color, `${color}00`, wide, 30);
+// That ground in the foot, on down to the sidebar's bottom and round its corners, with a few darker and lighter cells as the land over it has. The rings
+// stand on it in a bar (`footer` in main.js). It fades in once the hills are there and out as they fold, for which it's `last` what it was.
+const tufts = new Map();
+const tuftsIn = (wide, high) => {
+  const key = `${wide} ${high}`;
+  if (!tufts.has(key)) {
+    tufts.clear();
+    const shade = [],
+      light = [];
+    for (let x = 0; x < wide / CELL; x++)
+      for (let y = 0; y < high / CELL; y++) {
+        const luck = chance(x, y);
+        if (luck > 0.975) light.push(box(x * CELL, y * CELL, CELL, CELL * (chance(y, x) > 0.5 ? 2 : 1), 0));
+        else if (luck < 0.02) shade.push(box(x * CELL, y * CELL, 2 * CELL, CELL, 0));
+      }
+    tufts.set(key, { shade, light });
+  }
+  return tufts.get(key);
+};
+export const groundUnder = (color, last, { wide, high, round }) => {
+  if (!last) return [];
+  const { shade, light } = tuftsIn(wide, high);
+  return [
+    div()
+      .id("town-grass")
+      .absolute()
+      .top(0)
+      .left(0)
+      .w(wide)
+      .h(high)
+      .overflow_hidden()
+      .rounded_b(round)
+      .bg(last)
+      .child(boxes(shade, mix(last, "#000000", 0.14)))
+      .child(boxes(light, mix(last, "#ffffff", 0.1)))
+      .opacity(color ? 1 : 0)
+      .transition("opacity", { duration: 160, easing: "ease-out" }),
+  ];
+};
 
 // Which place each has, as a Map from address to place. Whoever had one keeps it, or a session that ends would move all the others. New ones
 // start in the middle, and HQ is right there, where it has come down to, but for a place too narrow for more than two. With more of them than places, each
@@ -424,7 +436,7 @@ export class TownStrip {
   // while the pointer is there, and the sidebar once as a walk ends.
   strolls(cx, now) {
     const { roam } = this;
-    if (this.form !== "town" || hushed() || now - this.scrolled < SETTLES_MS) return;
+    if (!this.form || hushed() || now - this.scrolled < SETTLES_MS) return;
     // Every step would hold up your letters a little. Words can lie in a box all day and the processor can be full for long, and nobody hangs in
     // the middle of a leap until that's over.
     if (roam.goes && (isTyping() || told(FULL))) {
@@ -472,7 +484,7 @@ export class TownStrip {
   // Has one fall when it's time. One that was due while nobody could see it isn't made up for.
   stars(cx, now) {
     const isNight =
-      this.form === "town" &&
+      this.form &&
       this.shown?.its.light === "night" &&
       this.shown.its.own === 1 &&
       !isStill() &&
@@ -546,16 +558,12 @@ export class TownStrip {
 
   // Whether anything may move in it. Memory that's short or words in a box don't hold it still (12/24).
   canMove() {
-    return this.form === "town" && !isStill() && inFront();
+    return Boolean(this.form) && !isStill() && inFront();
   }
   // The cars go on by themselves wherever the hills can be seen, also behind the window you're in.
   mayIdle() {
     return (
-      this.form === "town" &&
-      !isStill() &&
-      window()?.visible !== false &&
-      !told(FULL) &&
-      Date.now() - this.scrolled > SETTLES_MS
+      this.form && !isStill() && window()?.visible !== false && !told(FULL) && Date.now() - this.scrolled > SETTLES_MS
     );
   }
   // Its first steps would be felt in a slide or a scroll.
@@ -635,7 +643,7 @@ export class TownStrip {
     const slept = new Set(this.pets.filter((pet) => !pet.hq && asleep(pet)).map(({ address }) => address));
     Object.assign(this, { form, pets: [...pets], day });
     const front = placesIn(wide),
-      isUp = (pet) => form === "town" && Boolean(pet.hq);
+      isUp = (pet) => Boolean(pet.hq);
     this.places = placesOf(
       this.places,
       pets.filter((pet) => !isUp(pet)),
@@ -645,12 +653,9 @@ export class TownStrip {
     const aside = asideIn(cellsIn(wide)),
       from = wide / 2 + CELL * homeIn(cellsIn(wide)),
       spots = spotsIn(wide, aside, EDGE, { x: from + CELL * (HOUSE - 1), wide: CELL * (TREE + 6 - HOUSE) }),
-      outside =
-        form === "town"
-          ? pets
-              .filter(({ address, wears, state }) => !this.places.has(address) && isAnimal(wears) && !asks({ state }))
-              .slice(0, MOST - 1 - this.places.size)
-          : [];
+      outside = pets
+        .filter(({ address, wears, state }) => !this.places.has(address) && isAnimal(wears) && !asks({ state }))
+        .slice(0, MOST - 1 - this.places.size);
     // HQ flies over all of them, with no place in the row.
     for (const pet of pets.filter(isUp)) this.places.set(pet.address, MOST);
     this.beaches(outside, spots.filter(({ isSea }) => isSea).length);
@@ -668,22 +673,20 @@ export class TownStrip {
     this.reported = Math.max(this.reported ?? 0, reported);
     this.cameAt ??= Date.now();
     const homes = new Map(this.standing().map((pet) => [pet.address, this.homeAt(pet, wide)]));
-    if (form !== "town") this.roam.stops();
-    else
-      this.roam.settle({
-        pets: this.standing(),
-        outside: outside.map(({ address }) => address),
-        all: pets.map(({ address }) => address),
-        home: (address) => homes.get(address),
-        spots,
-        land: landIn(wide, aside),
-        wide,
-        aside,
-        may: this.mayIdle() && !isTyping() && Date.now() - this.cameAt > STANDS_FOR,
-        still: isStill(),
-      });
+    this.roam.settle({
+      pets: this.standing(),
+      outside: outside.map(({ address }) => address),
+      all: pets.map(({ address }) => address),
+      home: (address) => homes.get(address),
+      spots,
+      land: landIn(wide, aside),
+      wide,
+      aside,
+      may: this.mayIdle() && !isTyping() && Date.now() - this.cameAt > STANDS_FOR,
+      still: isStill(),
+    });
     for (const { address } of outside) if (!this.roam.at.has(address)) this.places.delete(address);
-    if (isNews && form === "town" && this.places.has(last.address)) this.roam.calls = this.roam.placeOf(last.address).x;
+    if (isNews && this.places.has(last.address)) this.roam.calls = this.roam.placeOf(last.address).x;
     for (const [what, some] of /** @type {const} */ ([
       ["joy", ended],
       ["wakes", woke],
@@ -792,9 +795,9 @@ export class TownStrip {
       .map((one) => ({ ...one, part: 0.5 * (1 - one.up / tall) * (this.shown?.its.own ?? 1) }));
   }
   // What Herdr moves by itself (town-alive.js), which belongs in the sidebar's own view: the stars up in the "sky", and all the hills have. There's
-  // none with less motion asked for, where only the ground shows, or under what lies over it, and it's still while no agent works.
+  // none with less motion asked for, where they aren't there, or under what lies over it, and it's still while no agent works.
   lives(where, wide, tall = 0) {
-    if (this.form !== "town" || isStill()) return [];
+    if (!this.form || isStill()) return [];
     const over = where === "sky" ? [] : this.liesOver(wide),
       turns = this.pets.some(({ state }) => state === "working"),
       one = (its) => slot({ ...its, turns });
@@ -1073,7 +1076,7 @@ export class TownStrip {
       { up, x } = where,
       size = where.isUp ? "air" : pet.hq ? "near" : sizeAt(up, { isSea: AT_SEA.has(pet.wears) }),
       { wide: across } = bodyIn(pet, size),
-      drawn = drawnAs(pet, poseOf(pet.hq ? { ...pet, looks: this.gazeOf(pet, wide) } : pet)),
+      drawn = drawnAs(pet, poseOf(pet.hq ? { ...pet, looks: "stands" } : pet)),
       // The one you point at looks at you, and one that sleeps only opens its eyes.
       sees = pet.hq ? "stands" : drawn === "naps" || drawn === "lies" ? "lies" : "faces";
     return {
@@ -1088,15 +1091,9 @@ export class TownStrip {
       x,
     };
   }
-  // Where HQ looks with only the ground there, where it stands in the middle of the row: toward whoever reported last.
-  gazeOf(hq, wide) {
-    const last = this.form === "town" ? null : reporterOf(this.standing());
-    if (!last) return "stands";
-    return this.homeAt(last, wide).x < this.homeAt(hq, wide).x ? "left" : "right";
-  }
   // Its place in the row at the front, as { x, up }, with `x` its middle.
   homeAt(pet, wide) {
-    if (pet.hq && this.form === "town") return { x: CELL * Math.round(wide / 2 / CELL), up: 132, isUp: true };
+    if (pet.hq) return { x: CELL * Math.round(wide / 2 / CELL), up: 132, isUp: true };
     const place = Math.min(this.places.get(pet.address), placesIn(wide) - 1), // One with none there is never at it.
       step = (wide - 2 * EDGE) / placesIn(wide),
       x = CELL * Math.round((EDGE + step * (place + 0.5)) / CELL),
@@ -1177,12 +1174,8 @@ export class TownStrip {
       pet = who ? this.pets.find(({ address }) => address === who) : null,
       px = Math.min(wide - 2 * EDGE, CELL * Math.ceil((textPx(says, SAYS_TEXT) + 2 * SAYS_PAD + 2) / CELL)),
       spot = pet ? this.spot(pet, wide) : null,
-      hq = pet && !pet.hq && this.form !== "town" && this.standing().find((one) => one.hq),
-      // Past HQ, whose hat is higher than what one beside it says, as far as that still points at who says it.
-      least = hq ? Math.min(this.spot(hq, wide).left + bodyIn(hq, "near").wide + 4, spot.x - POINTS) : EDGE,
-      left = Math.max(EDGE, Math.min(wide - EDGE - px, Math.max(least, Math.round((spot?.x ?? wide / 2) - px / 2)))),
-      bottom =
-        pet || this.form === "pets" ? (pet ? this.sayAt(pet, wide) : LOWEST + HEAD) : placeOf("town") - SAYS_HIGH;
+      left = Math.max(EDGE, Math.min(wide - EDGE - px, Math.round((spot?.x ?? wide / 2) - px / 2))),
+      bottom = pet ? this.sayAt(pet, wide) : placeOf("town") - SAYS_HIGH;
     return { pet, px, spot, left, bottom };
   }
   // A small bubble in the hills' own blocks, with its corners cut off and a tail down to whoever says it.

@@ -52,6 +52,8 @@ Its sections, their room and order, the rings and the card at its foot, and how 
   Beside each is its number, and its name too, where that fits past the computer's button (`fit`), so narrower the names go first and then the numbers. With one computer that button is only an icon,
   and the names show at the widths the sidebar is kept at. With another added it has a name and an arrow again, and then, with all three
   rings, the numbers show from 421px and the names not at all, since they would need 536 and the sidebar stops at 480. Without a Claude limit there are two rings, and the names show from 415px.
+  They stand in the bar that floats along the window's top (`capsule` in `shared/nav-button.js`), with pills in it, and it's there with the hills folded away too, so nothing moves as they go. Under its
+  glass is the sidebar's own color (`BAR_SOLID` in `main.js`), and a test holds every word on it at 4.5:1 over the ground of each season and hour.
   **Each ring is a control of its own, and there are two cards**, each over the middle of its ring and inside the sidebar (`amid` in `hover-card.js`). Claude's has only the plan: each limit, when it
   resets, where it ends and the budget, and nothing is read for it. CPU's and RAM's is the computer's, with the ring it was opened from first: CPU with who uses it, or RAM with the
   sessions that hold it. That order holds for as long as it's up. From one of the two to the other it's the same card, so it reads on and asks nothing again (`opens`).

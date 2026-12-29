@@ -4,6 +4,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { figures } from "./figures.js";
+import { CAP } from "./folded.js";
 import { apart } from "./gaps.js";
 import { ICON, ROW, TEXT, WORDS_TALL, lookOf, raised, standsOff, textStyle } from "./look.js";
 import { LIT, NO_FILL, isStill, lit, more } from "./motion.js";
@@ -18,8 +19,8 @@ export const navCorner = (t) => (apart() ? ROW / 2 : lookOf(t).corner);
 const onFill = (t) => lookOf(t)[apart() ? "capOn" : "page"];
 // What floats in the window's frame along its top: a box with round ends, and what's in it lies as far in on every side. Its fill ends inside its
 // line, which is see-through, so the line is as red as the window's light is right there (window-light.js).
-export const CAP = 38,
-  CAP_IN = (CAP - ROW) / 2;
+export { CAP };
+export const CAP_IN = (CAP - ROW) / 2;
 export const capsule = (t, left, wide) =>
   div()
     .absolute()

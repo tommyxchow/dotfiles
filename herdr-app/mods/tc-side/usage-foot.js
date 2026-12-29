@@ -414,7 +414,8 @@ export class Usage {
       [most] = all.filter(({ used, high }) => used >= high).sort((a, b) => b.used - b.high - (a.used - a.high));
     this.said = this.says(limits, now);
     this.opens(t.motion?.cx, now);
-    const shows = narrow ? RINGS : this.shows;
+    const shows = narrow ? RINGS : this.shows,
+      round = narrow ? lookOf(t).corner : ROW / 2; // In the foot's bar they're pills, as what's in the one along the top.
     const ring = (one) =>
       // With the card up a ring is simply at its reading, as the bars are: each frame of a glide would draw the whole card anew.
       meter(
@@ -442,10 +443,10 @@ export class Usage {
           .id(id)
           .flex_none()
           .items_center()
-          .rounded(lookOf(t).corner)
+          .rounded(round)
           .cursor_pointer()
           .accessibility_label(one.used === null ? `${one.name} not known` : `${one.name} ${one.used}%`)
-          .map(lights(t, id, { on: this.cards.lit(id) }))
+          .map(lights(t, id, { on: this.cards.lit(id), radius: round }))
           .on_click((_e, cx) => this.cards.now(id, cx));
       return this.cards.card(
         id,

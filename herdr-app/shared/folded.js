@@ -31,8 +31,10 @@ const panels = (tall) => Object.fromEntries(CUSTOM.panels.map((panel) => [panelI
 // tabs, so the Inbox starts level with the top edge of the pane beside it (make-layout.mjs).
 export const PAGES_TOP = 3,
   PAGES_OPEN = 1;
-// The foot: a pixel, its row with the same space on every side, and folded what a cell has at its sides under the last one.
-const FOOT_OPEN = 1 + 8 + 28 + 8;
+// How tall a bar that floats is: the ones along the window's top, and the one the foot's rings stand in.
+export const CAP = 38;
+// The foot: its bar, as far from the sidebar's bottom as from its sides, and folded what a cell has at its sides under the last one.
+export const FOOT_OPEN = 1 + CAP + 8;
 export const FOOT_UNDER = 4;
 // The five pages, with search over them. In a window with no room for all of it at that height their cells are the first to get shorter, so with
 // the fifth page the rings are still there in each window they were in with four.

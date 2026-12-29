@@ -139,8 +139,9 @@ const isFolded = (id) => localStorage.getItem(`${id}.folded`) === "true";
 const hides = (id) => CUSTOM.hide.sidebar.includes(id);
 // How long the sidebar holds still before a section takes its room or gives it back.
 const SETTLE_MS = 150;
-// What the town under the list can be, the highest first.
-const FORMS = ["town", "pets", null],
+// What the town under the list can be, the highest first: all of it with its sky, or nothing where the list would have fewer rows left than LEAST_ROWS.
+const FORMS = ["town", null],
+  LEAST_ROWS = 6,
   SHUT = ["shut", null]; // And folded away, as its heading alone.
 const HILLS = "hills";
 // How many more rows there has to be room for before the sections have more again, or the town is higher again: more than a session takes with the
@@ -1422,10 +1423,10 @@ export class Sections {
   }
 
   // How the room is given out: what the town under the list is (`placeOf` in town-strip.js), and how many rows each section has of what that
-  // leaves (room.js). The town is whole while every section has its few at least, and small while every agent is in sight, over the headings
-  // kept for the rest. One that shows all of its rows counts as if it didn't, so a press for the rest moves nothing but what's under them.
-  // Null before anything was measured. Room that comes free is only taken at once when it's more than SPARE, and else when it has been free
-  // for a while.
+  // leaves (room.js). The town is whole however long the lists are, which scroll over it, and gone only where they'd have too few rows to be of use.
+  // Folded, its heading is there for as long, since a press on that is what brings them back. One that shows all of its rows counts as if it
+  // didn't, so a press for the rest moves nothing but what's under them. Null before anything was measured. Room that comes free is only taken
+  // at once when it's more than SPARE, and else when it has been free for a while.
   gives(now = Date.now()) {
     const { above } = this.look ?? {},
       { whole } = this;
@@ -1436,17 +1437,16 @@ export class Sections {
         (tall, { id, section }) => (id === `rows ${section}` ? tall - (this.heights.get(id) ?? ROW) : tall),
         lists.reduce((tall, { under = 0 }) => tall + under, placed.at(-1)?.end ?? above),
       ),
-      takes = {
-        town: lists.reduce((tall, list) => tall + leastTall(list), others),
-        pets: Math.min(others, above + keptTall(placed.filter((row) => row.heading).length)),
-      };
-    takes.shut = takes.pets;
+      least = Math.min(
+        LEAST_ROWS * ROW,
+        lists.reduce((tall, list) => tall + leastTall(list), others),
+      );
     const forms = isFolded(HILLS) ? SHUT : FORMS;
     const given = (spare) => {
       const form = forms.find((form) => {
           if (!form) return true;
           const more = forms.indexOf(form) < forms.indexOf(this.form) ? spare * ROW : 0;
-          return whole - this.townHigh(form) >= takes[form] + more;
+          return whole - this.townHigh(form) >= least + more;
         }),
         fits = shares(lists, whole - this.townHigh(form) - (form === "shut" ? 0 : this.airIn(whole)) - others),
         // One that had none yet takes its own at once.

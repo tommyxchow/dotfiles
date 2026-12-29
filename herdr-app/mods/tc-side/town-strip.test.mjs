@@ -30,10 +30,8 @@ const whole = (el) =>
     ? [el.kind, el.elementId, el.calls.filter(([name]) => !name.startsWith("on_")), kids(el).map(whole)]
     : el;
 
-test("its place is as high whatever shipped, and only the ground with who's on it takes about three rows", () => {
+test("its place is as high whatever shipped", () => {
   assert.equal(placeOf("town"), 168);
-  assert.ok(placeOf("pets") > 50 && placeOf("pets") < 90, `${placeOf("pets")}`);
-  assert.ok(Number.isInteger(placeOf("pets")));
   assert.equal(placeOf(null), 0);
 });
 
@@ -41,12 +39,10 @@ test("with no session and nothing shipped the hills are there all the same, from
   for (const wide of [200, 301, 480]) {
     const one = standing([], { shipped: 0 });
     one.settle("town", wide);
-    for (const form of ["town", "pets"]) {
-      const drawn = one.draw(form, wide);
-      assert.ok(find(drawn, "town-strip"));
-      assert.ok(one.strip.shown.its.to - one.strip.shown.its.from >= wide / 2);
-      assert.equal(style(drawn, "h"), placeOf(form));
-    }
+    const drawn = one.draw("town", wide);
+    assert.ok(find(drawn, "town-strip"));
+    assert.ok(one.strip.shown.its.to - one.strip.shown.its.from >= wide / 2);
+    assert.equal(style(drawn, "h"), placeOf("town"));
   }
 });
 
@@ -289,18 +285,6 @@ test("an eagle in the air can be pointed at wherever it is, also while HQ says s
   }
 });
 
-test("with only the ground HQ looks toward whoever reported last", () => {
-  const hq = pet("hq", "working", { hq: true, wears: HQ_WEARS }),
-    looks = (...pets) => {
-      const one = standing([hq, ...pets]);
-      one.draw("pets", 300);
-      return one.strip.spot(hq, 300).as;
-    };
-  assert.equal(looks(pet("a", "working", { since: 5 })), "stands", "nobody has reported");
-  assert.equal(looks(pet("a", "done", { wears: "wolf", since: 9 })), "right");
-  assert.equal(looks(pet("b", "working"), pet("a", "done", { wears: "wolf", since: 9 })), "left");
-});
-
 test("there's enough to hit of everyone, however small, and no two of those are over each other, at any width with any number", () => {
   const lap = (a, b) =>
     a.left < b.left + b.wide &&
@@ -424,8 +408,6 @@ test("past the places at the front the rest are out on the land, so all are ther
   one.draw("town", 410);
   assert.ok(one.strip.places.get(last) < 8, "it has a place at the front now");
   assert.ok(spots().find(({ address }) => address === last).up < 40);
-  one.draw("pets", 410);
-  assert.equal(one.strip.places.size, 8, "with only the ground there's no land to be out on");
 });
 
 test("one out on the land whose work goes wrong comes to the front to say so", () => {
@@ -453,7 +435,6 @@ test("a press on one goes to its session, and only hills with something shipped 
   assert.deepEqual(one.went, ["a", "shipped"]);
   const none = standing([pet("a")], { shipped: 0 });
   assert.equal(find(none.draw(), "town-strip").handlers.on_click, undefined);
-  assert.ok(find(one.draw("pets"), "town-pet-a"), "where it's too short they are there on their ground");
   assert.equal(find(one.draw(null), "town-pet-a"), null);
 });
 
@@ -704,7 +685,7 @@ test("what one says is over nobody's place to press, and says who it is on a res
     box = (drawn, id) => ["bottom", "h", "left", "w"].map((name) => style(find(drawn, id), name));
   assert.ok(box(one.draw(), "town-pet-b")[1] >= 24, "the whole of it, and nothing over it");
   assert.equal(one.says(3000), "I need you");
-  for (const form of ["town", "pets"])
+  for (const form of ["town"])
     for (const wide of [200, 300, 485]) {
       const drawn = one.draw(form, wide),
         [from, , start, across] = box(drawn, "town-says");
@@ -949,23 +930,6 @@ test("what HQ says up there is under it, in from the edges, and what one below s
   }
 });
 
-test("HQ and the hat of any day fit where there's only the ground", (t) => {
-  t.mock.timers.enable({ apis: ["Date"] });
-  const year = Array.from({ length: 366 }, (_, i) => new Date(2027, 0, 1 + i, 12));
-  for (const { name, on } of [{ name: "any day", on: (d) => d.getMonth() === 5 }, ...HOLIDAYS]) {
-    t.mock.timers.setTime(year.find(on).getTime());
-    for (let wide = 184; wide < 500; wide += 8) {
-      const hq = pet("hq", "working", { hq: true, wears: HQ_WEARS }),
-        one = standing([hq, pet("a")]);
-      one.draw("pets", wide);
-      const { up } = one.strip.spot(hq, wide),
-        top = up + headOf(hq, "near");
-      assert.ok(top <= placeOf("pets"), `${name} at ${wide}: ${top} of ${placeOf("pets")}`);
-    }
-  }
-  assert.ok(Number.isInteger(placeOf("pets")));
-});
-
 test("a walk draws whoever stands there and nothing else, holds still in a scroll or out of sight, and pointing finds one on its way", (t) => {
   let now = NOON;
   t.mock.method(Date, "now", () => now);
@@ -1086,10 +1050,10 @@ test("once words of yours lie in a box, one on its way is where it goes to with 
 
 test("in a window too short for the hills nobody is on the way, and nobody walks in or off as they're back", (t) => {
   const { one, strip, pets } = going(t, "walk");
-  one.draw("pets");
+  one.draw(null);
   assert.equal(strip.roam.goes, false);
   pets.splice(0, 1, pet("new", "working", { wears: "cat" }));
-  one.draw("pets");
+  one.draw(null);
   one.draw("town");
   assert.equal(strip.roam.goes, false);
 });

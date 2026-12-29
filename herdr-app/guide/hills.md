@@ -31,7 +31,7 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
   none in a scroll, with the processor full, while words of yours lie in a box, or out of sight. To have less of it, raise `OFTEN.walks`.
 - **HQ's dragon is always in the air**, over everybody else, and flies over to whoever has just reported. The eagle is up there as long as it works, and comes down once it's done or needs you. `SKY` in
   `town-roam.js` is where they can be, clear of the moon and the fold button. They're in a view of their own (`fliers` in `town-strip.js`), whose wave and wings go by the cars' clock, so at rest they cost no draw of their own, with a
-  shadow on the ground under each. What HQ says up there is under it. Where only the ground shows HQ stands in the middle of the row.
+  shadow on the ground under each. What HQ says up there is under it.
 - **The miniatures are drawn in the land's own cells of 2px**, in `herdr-app/pets.mjs`: rows of letters, `near` for the front, 7 to 11 cells tall, and `far` for up the hills, 4 to 8,
   so they get smaller with the land and none is taller than the house. The large drawings made smaller would be a smudge. `node herdr-app/draw-sky.mjs` makes a sheet of each,
   `tc-side/town-<animal>.svg`, and `town-sizes.js` with where each drawing is on it, and a test fails while they differ from the rows. A new animal needs its rows there too, and so does the hat of a new holiday (`HATS`).
@@ -41,9 +41,11 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
 - **Now and then one says what it's doing**, in a small bubble whose point is at who says it: the line its row already has, cut to its first sentence. With none it says nothing, or only that it finished or that something went wrong. There's one
   at a time, for six seconds, four minutes apart, and sooner only as one needs you, finishes or goes wrong. None comes while the pointer moves over the sidebar or you type,
   with a full-screen program in front, or with less motion asked for. All of it is the `SAYINGS` list in `town-strip.js`, and `RESTS_MS` there is how far apart. To stop it, empty the list.
-- **It has a place of its own under the list**, always as high. `gives()` in `sections.js` gives out the room: the lists over it have fewer rows for it, and where that
-  would leave one of them fewer than its few (`MOST`), only the ground is there with whoever is on it, and nothing once the agents don't fit over that. To take it out, have
-  `gives()` say `form: null`.
+- **It's always a whole painting, however long the lists are**: all of the land and water, with about as much sky over it, which has faded to nothing where the list ends. The lists give way and
+  scroll over it, so nothing is ever cut across the water. `leastAir` in `town-sky.js` is how much sky it has at the least by how high the window is: 82px in one 1080 high, and 154px
+  from 2160 on. `gives()` in `sections.js` gives out the room, and only where the lists would have fewer than `LEAST_ROWS` left is nothing of it there. To take it out, have `gives()` say `form: null`.
+- **Its ground goes on to the sidebar's bottom** (`groundUnder` in `town-strip.js`), round its corners, in the color the land ends in (`foot`), with no fade, since a fade from the grass
+  to a gray went through a muddy green. The rings stand on it in their bar, as `sidebar.md` says.
 - **Something small always goes on in them** (`town-alive.js`): stars, the far city's windows, the lights on its mast and the light on the water at night, and by
   day thin clouds, a pair of far birds, grass and leaves in the wind and light on the water. The fog has a brighter wisp in it from a sidebar of about 360px on, and some of the fir's lights
   go on and off. Each is a slot over a wheel that `spin` turns, so Herdr moves it by itself, and none of it runs a script or draws the sidebar. It goes on when the
