@@ -146,7 +146,7 @@ for merge in "${merges[@]}"; do
   # the sign-in, and one stopped halfway signs you out. It has none of the
   # hook's own streams, so it can't hold the hook open.
   status=
-  if [[ $OSTYPE == msys* ]] && ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 501)); then
+  if [[ $OSTYPE == msys* || $OSTYPE == cygwin* ]] && ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 501)); then
     # Git Bash has exited silently at the timed pipe read below. Wait for
     # the process itself instead. Only the timer may ever be stopped.
     : >"$tmp.body" || exit 1

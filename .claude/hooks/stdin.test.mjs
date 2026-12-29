@@ -645,6 +645,16 @@ test("settings: ordinary commands never start the deletion timer", async () => {
   }
 });
 
+if (process.platform === "win32") {
+  for (const OSTYPE of ["msys", "cygwin"]) {
+    test(`settings: Git Bash reporting ${OSTYPE} needs the Node deletion timer`, async () => {
+      const result = await feedFailing("node", "doesn't start", 1, "rm *", { OSTYPE });
+      assert.ok(result, "node never started");
+      assert.equal(result.status, 2, told(result));
+    });
+  }
+}
+
 // onFailure blocks on every exit but 0, like the 127 of an sh that can't start bash.
 function stopped(result, what) {
   if (result.status > 0) return;

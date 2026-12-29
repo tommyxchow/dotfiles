@@ -206,26 +206,30 @@ expect_quiet 'gh pr view 1'                                  "other gh pr comman
 # silently at the timed pipe read, even though the PR has a migration.
 cat >"$tmp/pipe-fault" <<'EOF'
 unset BASH_ENV
-OSTYPE=msys
+OSTYPE=$test_os
 read() {
-  : >"$FAKE_GH/read-used"
+  : >"$FAKE_GH/read-used-$OSTYPE"
   for arg in "$@"; do [ "$arg" != -t ] || exit 0; done
   builtin read "$@"
 }
 EOF
 if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 501)); then
-  BASH_ENV="$tmp/pipe-fault" expect_ask 'gh pr merge 1' '## Migration' "a silent timed read cannot lose the Windows prompt"
-  [ -f "$tmp/read-used" ] || { echo "FAIL  the Windows pipe test never intercepted read"; failed=1; }
+  for os in msys cygwin; do
+    test_os=$os BASH_ENV="$tmp/pipe-fault" expect_ask 'gh pr merge 1' '## Migration' "a silent timed read cannot lose the Windows prompt ($os)"
+    [ -f "$tmp/read-used-$os" ] || { echo "FAIL  the Windows pipe test never intercepted read ($os)"; failed=1; }
+    test_os=$os BASH_ENV="$tmp/pipe-fault" expect_refusal 'gh pr merge 8' 'Could not resolve' "a failed gh blocks the merge ($os)"
+  done
 fi
 
 # A zero without its newline is a failed read, even when the body looks clean.
 cat >"$tmp/cut-status" <<'EOF'
 unset BASH_ENV
+startup_os=$OSTYPE
 OSTYPE=darwin
 startup_name=${0##*/}
 echo() {
   if [ "$*" = 0 ]; then
-    printf 0 && printf 'Bash %s read BASH_ENV with $0=%s\n' "$BASH_VERSION" "$startup_name" >"$FAKE_GH/status-cut"
+    printf 0 && printf 'Bash %s read BASH_ENV with $0=%s OSTYPE=%s MSYSTEM=%s\n' "$BASH_VERSION" "$startup_name" "$startup_os" "$MSYSTEM" >"$FAKE_GH/status-cut"
   else
     builtin echo "$@"
   fi

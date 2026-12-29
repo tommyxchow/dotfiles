@@ -37,7 +37,7 @@ fi
 timed() {
   local seconds=$1 program
   shift
-  if [[ $OSTYPE == msys* ]]; then
+  if [[ $OSTYPE == msys* || $OSTYPE == cygwin* ]]; then
     # Git Bash's timeout can report 124 only after a native program finishes.
     # Have Node start that exact executable and wait for it to die on timeout.
     # A shell script on PATH still needs Git Bash to run it.
