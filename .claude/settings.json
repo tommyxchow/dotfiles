@@ -76,6 +76,10 @@
         "hooks": [
           {
             "type": "command",
+            "command": "case \"${CLAUDE_CODE_SHELL:-$SHELL}\" in */zsh|zsh) if [ -n \"$CLAUDE_ENV_FILE\" ] && [ \"$(uname -s)\" = Darwin ]; then case \"${CLAUDE_CODE_USE_POWERSHELL_TOOL:-0}\" in 0|false) echo 'if [ -n \"${ZSH_VERSION:-}\" ]; then setopt no_nomatch; fi' >> \"$CLAUDE_ENV_FILE\" ;; esac; fi ;; esac"
+          },
+          {
+            "type": "command",
             "command": "if [ -n \"$HC_TERMINAL_ID\" ]; then echo 'This session runs inside the Herdr desktop app (HC_TERMINAL_ID is set), so the global rule for the Herdr desktop app applies.'; fi",
             "timeout": 5
           },
