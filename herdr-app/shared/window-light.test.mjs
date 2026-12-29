@@ -176,9 +176,22 @@ test("in light as in dark, what's picked is lighter than the box it's in, and th
     assert.ok(light(seenOver(track, look.picked)) > light(track) * 1.03, `${name}: a switch's chosen side`);
     assert.ok(light(box) > light(t.canvas), `${name}: the box on the frame`);
   }
-  const t = ours("light");
-  assert.equal(LOOKS.approved(t).cap.length, 9, "it's see-through");
-  assert.ok(contrast(t.muted, seenOver(t.canvas, LOOKS.approved(t).cap)) >= 4.5, "and its names are easy to read");
+});
+
+// Tommy's pick, 494a: dark's bar is halfway to the bolder take, so some of the light shows through as it does in light.
+test("the light shows through the box in both themes, and its names are easy to read over any light", () => {
+  for (const name of THEMES) {
+    const t = ours(name),
+      { cap, capOn } = LOOKS.approved(t);
+    assert.equal(cap.length, 9, `${name}: it's see-through`);
+    for (const stands of STANDS)
+      for (const x of [0, 200, 500, 900, 1900]) {
+        const box = seenOver(behind(t, name, stands, x, 24), cap),
+          at = `${name}, ${stands} at ${x}`;
+        assert.ok(contrast(t.muted, box) >= 4.5, `${at}: ${contrast(t.muted, box).toFixed(2)}`);
+        assert.ok(contrast(t.foreground, seenOver(box, capOn)) >= 4.5, `${at}, on the open one`);
+      }
+  }
 });
 
 // Tommy, 12/26: "when the lighting shows up and does it on the edges, it feels too fake". So nothing is drawn for it: the light shows through the line.

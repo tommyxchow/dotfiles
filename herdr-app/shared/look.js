@@ -257,11 +257,11 @@ const approved = (t) => {
     // shadow. What lies flat never has it.
     line: `${tint}2e`,
     rim: `${tint}${dark ? "3a" : "2e"}`,
-    // The capsule the tabs lie in, which floats in the frame, and its edge. The window's light shows through that, under some of its own shadow.
-    // A dark line there would be darker than either side, so in light it's white. There the box is clear, or its rim and what's open in it, which
-    // is a step nearer to you in both themes, would be white on white.
-    cap: dark ? mix(t.chrome, tint, 0.045) : "#ffffffb8",
-    capLine: dark ? `${tint}21` : "#ffffffd9",
+    // The capsule the tabs lie in, which floats in the frame, and its edge. The window's light shows through both, under some of its own shadow. How
+    // much in dark is Tommy's pick (494a), halfway from nearly solid to a clearer one. A dark line there would be darker than either side, so in light
+    // it's white. There the box is clear, or its rim and what's open in it, which is a step nearer to you in both themes, would be white on white.
+    cap: dark ? `${mix(t.chrome, tint, 0.08)}99` : "#ffffffb8",
+    capLine: dark ? `${tint}37` : "#ffffffd9",
     capOn: dark ? `${tint}26` : "#ffffff",
     // Around the sidebar's panel, which is told from the frame by its shade first.
     panelLine: `${tint}${dark ? "17" : "14"}`,

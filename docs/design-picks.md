@@ -328,7 +328,8 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Won:** the bars along the top let the light through inside a white rim, and what's picked is a step nearer than its bar in both themes. A menu is white over the page. Font weights are the same in light and dark: medium for a name with a line under it, regular for a list of one-line rows, everywhere.
 - **Lost:** white bars with the open tab as a gray hole in one, which put light's layers the wrong way round. Glass on rows and buttons, which Apple keeps to controls and navigation. A lighter weight for light mode: the same words already have 11 to 26% less ink there, so they would come out thin.
 - **Why:** "It doesn't feel liquid glassy [...] it just feels less polished than the dark version. Like especially the top left controls". On the weights: "it looks like it has bolder font weights than the activity section", and "Not too bold, not too heavy at all".
-- **Source:** 12/28, `page-audit`. How much shows through is a session's pick that's open to a veto. Live.
+- **How much shows through in dark:** 494a, halfway between a nearly solid bar and a clearer one with a brighter edge. In light the clearer one turns a muddy gray, so light stays as it was picked (492a).
+- **Source:** 12/28, `page-audit`, questions 492 and 494. Live.
 
 ## Character and motion
 
