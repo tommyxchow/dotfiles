@@ -34,7 +34,10 @@ const sameAs = (block) =>
 // they all share, as in a list. It's kept beside the key, which still finds the part.
 const exactly = ({ kind, text }) => {
   if (kind !== "code") return undefined;
-  const lines = text.split("\n").map((line) => line.trimEnd()),
+  const lines = text
+      .trimEnd()
+      .split("\n")
+      .map((line) => line.trimEnd()),
     shared = Math.min(...lines.filter(Boolean).map((line) => /^\s*/.exec(line)[0].length));
   return hash(lines.map((line) => line.slice(shared)).join("\n"));
 };
@@ -100,17 +103,9 @@ function around(doc, index) {
     top = topAt(doc, index);
   const nth = (some) => `${some.indexOf(index)}/${some.length}`,
     alone = same.every((i) => i === index || keyAt(doc, i - 1) !== above || keyAt(doc, i + 1) !== below);
-  const block = partAt(doc, index);
-  let draft;
-  if (isDraft(block)) {
-    const lines = (partsIn(doc).lines ??= pieceLines({ above: 0, ...doc })),
-      start = lines[index] + 1,
-      end = start + codeOf(block).code.split("\n").length - 1;
-    draft = start === end ? `line ${start}` : `lines ${start}–${end}`;
-  }
   return {
     index,
-    ...(draft && { draft }),
+    ...(isDraft(partAt(doc, index)) && { draft: true }),
     section: sectionAt(doc, index),
     top,
     above,
@@ -303,7 +298,35 @@ export function followParts(doc) {
 }
 
 // The message they go in (doc-comments.js), with each where its part is now.
+// A saved comment can be restored by Undo after a save. Only the sender with the
+// current doc can say which lines to look at.
+function forMessage(doc, on) {
+  const place = placeOf(doc, on);
+  if (!on.draft) return place;
+  let { index } = place;
+  if (place.changed) {
+    // New paragraphs can separate a reworded draft from its old neighbours.
+    // Only number it when exactly one draft remains between them.
+    const above = on.above == null ? -1 : keysOf(doc).indexOf(on.above),
+      below = on.below == null ? doc.blocks.length : keysOf(doc).lastIndexOf(on.below);
+    if ((on.above != null && above < 0) || below <= above) return place;
+    const candidates = doc.blocks.slice(above + 1, below);
+    const at = candidates.findIndex(isDraft);
+    if (at < 0 || at !== candidates.findLastIndex(isDraft)) return place;
+    index = above + 1 + at;
+  }
+  const block = doc.blocks[index];
+  if (!block || !isDraft(block)) return place;
+  const lines = (partsIn(doc).lines ??= pieceLines({ above: 0, ...doc })),
+    start = lines[index] + 1,
+    end = start + codeOf(block).code.split("\n").length - 1;
+  return {
+    ...place,
+    index,
+    location: `block ${index + 1}, ${start === end ? `line ${start}` : `lines ${start}–${end}`}`,
+  };
+}
 export const commentsText = (doc, list, beside = false, seen = {}, to = null) =>
-  textOf(doc, list, { beside, seen, to, place: (on) => placeOf(doc, on) });
+  textOf(doc, list, { beside, seen, to, place: (on) => forMessage(doc, on) });
 // The words of a part on one line, for the card of a comment whose part has changed.
 export const saidOf = ({ text }) => plain(text.replace(FENCE_LINES, "").replace(ITEM, "")).replace(/\s+/g, " ").trim();

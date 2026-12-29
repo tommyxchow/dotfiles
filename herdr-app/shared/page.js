@@ -17,8 +17,7 @@ import {
   wordsOf,
   FILLER,
   isDraft,
-  splitBlocks,
-  withoutComments,
+  draftBlocks,
   FEW_LINES,
 } from "./markdown.js";
 import { shortButton, textButton, toggleButton, switcher, switchPx } from "./buttons.js";
@@ -718,15 +717,52 @@ function codeBody(t, id, block, width, page, its, marks, onLink, onSelect) {
         );
 }
 
-// A draft stays one piece of the outer page, including in the view that measures it.
-// Two identical fences have different block objects. Neither outlives its page here.
+// Two pages can read the same blocks. Only the switches and folds survive a
+// reread on one page; selections, parsed words and measurements belong to that version.
 const drafts = new WeakMap();
+// The reader can skip a whole piece but not its children. In the test window
+// 150 paragraphs (299 lines) took 4ms to draw; 1,500 took 58ms, under 1ms as code.
+const DRAFT_LINES = 300;
+function matchDrafts({ shown, choices }, key, blocks) {
+  const before = choices.get(key) ?? [],
+    current = blocks.filter(isDraft),
+    ids = current.map((block) => codeOf(block).id);
+  // One edit in place can turn one twin into two different drafts. Otherwise
+  // match by text and occurrence, even when a third draft moves past both.
+  const inPlace = before.length === ids.length && ids.filter((id, i) => id !== before[i].id).length <= 1;
+  const byText = new Map();
+  if (!inPlace)
+    for (let i = before.length - 1; i >= 0; i--) {
+      const { id, choice } = before[i];
+      if (!byText.has(id)) byText.set(id, []);
+      byText.get(id).push(choice);
+    }
+  const next = ids.map((id, i) => {
+    const choice = inPlace ? before[i].choice : (byText.get(id)?.pop() ?? {});
+    shown.set(current[i], { choice });
+    return { id, choice };
+  });
+  choices.set(key, next);
+}
+function draftAt(owner, key, blocks, original) {
+  if (!drafts.has(owner)) drafts.set(owner, { shown: new WeakMap(), choices: new Map() });
+  const reader = drafts.get(owner);
+  if (!reader.shown.has(original)) matchDrafts(reader, key, blocks);
+  const draft = reader.shown.get(original);
+  if (!draft.copies) {
+    draft.copies = new SectionLinks((words) => words);
+    draft.selected = new Map();
+    draft.tooLong = codeOf(original).code.split("\n", DRAFT_LINES + 1).length > DRAFT_LINES;
+    draft.folded = original.text.split("\n", FEW_LINES + 1).length > FEW_LINES;
+  }
+  return draft;
+}
 // A picture read while measuring changes the height of its enclosing piece, too.
-export const showsImage = (block, src) => {
+export const showsImage = (owner, block, src) => {
   if (block.kind !== "code") return block.src === src;
-  const draft = drafts.get(block);
+  const draft = drafts.get(owner)?.shown.get(block);
   return Boolean(
-    draft && !draft.source && (draft.folded && !draft.all ? draft.first : draft.blocks)?.some((b) => b.src === src),
+    draft?.preview && (draft.folded && !draft.choice.all ? draft.first : draft.blocks)?.some((b) => b.src === src),
   );
 };
 const views = [
@@ -736,18 +772,18 @@ const views = [
 const viewWidth = switchPx(views.map(({ label }) => label));
 function codeBox(t, id, block, width, page, its, marks, onLink, onSelect, inside) {
   const original = its.gone?.without?.block ?? block;
-  if (inside && isDraft(original) && !drafts.has(original))
-    drafts.set(original, {
-      source: false,
-      copies: new SectionLinks((words) => words),
-      selected: new Map(),
-      folded: original.text.split("\n", FEW_LINES + 1).length > FEW_LINES,
-    });
-  const draft = inside && drafts.get(original),
-    { file, language, code: source } = codeOf(original),
+  const draft = inside && isDraft(original) && draftAt(inside.owner, inside.key, inside.blocks, original);
+  if (draft) {
+    // The existing code view knows how to draw highlights and removed lines.
+    // Opening it for Find doesn't replace the reader's choice.
+    const marked = marks.length || its.gone || its.removed;
+    if (!marked) draft.chosePage = false;
+    draft.preview = !draft.tooLong && !draft.choice.source && (!marked || draft.chosePage);
+  }
+  const { file, language, code: source } = codeOf(original),
     { wrap, act, char = CHAR } = its,
     copy = draft ? draft.copies.at(id, source) : its.copy,
-    preview = draft && !draft.source,
+    preview = draft?.preview,
     long = !preview && wrap && codeWidth(block, char) > width,
     fill = theme().hover;
   const name = file || language || "Text",
@@ -760,7 +796,7 @@ function codeBox(t, id, block, width, page, its, marks, onLink, onSelect, inside
       (copy ? ROW + 4 : 0) -
       (copy && long ? ROW + 4 : 0) -
       acts -
-      (draft ? viewWidth + 4 : 0),
+      (draft && !draft.tooLong ? viewWidth + 4 : 0),
     fits = Math.max(NAME_LEAST, room),
     namePx = file ? codeWordsPx : textPx;
   const nameOfBody = `draft-body-${id}`;
@@ -818,12 +854,13 @@ function codeBox(t, id, block, width, page, its, marks, onLink, onSelect, inside
         ).when(!wrap.on, (b) => b.text_color(t.dim)),
       ),
     )
-    .when(Boolean(draft), (e) =>
+    .when(Boolean(draft && !draft.tooLong), (e) =>
       e.child(
         switcher(`draft-${id}`, views, preview ? "page" : "code", t, (view, cx) => {
           cx.stop_propagation();
-          if (draft.source === (view === "code")) return;
-          draft.source = view === "code";
+          draft.choice.source = view === "code";
+          draft.chosePage = !draft.choice.source;
+          if (preview === !draft.choice.source) return;
           change(cx);
         }),
       ),
@@ -837,12 +874,11 @@ function codeBox(t, id, block, width, page, its, marks, onLink, onSelect, inside
 }
 
 function draftPage(t, id, draft, source, width, inside, change) {
-  const short = draft.folded && !draft.all;
+  const short = draft.folded && !draft.choice.all;
   // Don't lay out the rest off screen. Copy and Code still have the whole source.
   const key = short ? "first" : "blocks";
   if (!draft[key]) {
-    const lines = source.split("\n", short ? FEW_LINES - 2 : undefined);
-    const blocks = splitBlocks(withoutComments(lines).join("\n"));
+    const blocks = draftBlocks(source, short ? FEW_LINES - 2 : undefined);
     const last = blocks.at(-1);
     if (short && last?.kind === "code" && !codeOf(last).code) blocks.pop();
     draft[key] = blocks;
@@ -891,7 +927,7 @@ function draftPage(t, id, draft, source, width, inside, change) {
             t,
             (cx) => {
               cx.stop_propagation();
-              draft.all = short;
+              draft.choice.all = short;
               change(cx);
             },
             null,
@@ -1162,6 +1198,9 @@ export function drawPiece(
     crossed = 0,
     ground = t.background,
     inDraft = false,
+    owner = blocks,
+    key = "",
+    originals = blocks,
   },
 ) {
   const block = blocks[index],
@@ -1425,6 +1464,9 @@ export function drawPiece(
       inDraft || crossed
         ? null
         : {
+            owner,
+            key,
+            blocks: originals,
             onLink,
             linkSays,
             dead,

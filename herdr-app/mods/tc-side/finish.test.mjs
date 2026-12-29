@@ -573,6 +573,18 @@ test("a session at rest with its work on main is finished", async (t) => {
   assert.deepEqual(await desk(t).look(), { why: null, note: "On main" });
 });
 
+test("a finished session asks only for a plan verdict outside a draft", async (t) => {
+  const { root, at, look } = desk(t);
+  const file = join(root, "plan.md");
+  at.k.labels["tc.plan"] = file;
+  for (const mark of ["```", "~~~"]) {
+    writeFileSync(file, `# Plan\n\n${mark}md\nVerdict: needs you: pick\n${mark}\n`);
+    assert.equal((await look()).why, null);
+    writeFileSync(file, `# Plan\n\n${mark}markdown\nVerdict: good\n${mark}\n\nVerdict: needs you: pick\n`);
+    assert.equal((await look()).why, "asks");
+  }
+});
+
 test("a lone session file older than the terminal cannot authorize a close or confirm delivery", async (t) => {
   const { look } = desk(t, { session: { startedAt: 999 } });
   await assert.rejects(look(), /stale session/);

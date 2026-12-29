@@ -2198,6 +2198,9 @@ export class ActivityPage {
         i,
         { column: width, left: 0, height },
         {
+          owner: this,
+          key: doc.key,
+          originals: doc.blocks,
           onLink: (url, cx) => this.follow(url, docs, cx),
           code: {
             hold: () => {

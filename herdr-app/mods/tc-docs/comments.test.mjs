@@ -2949,6 +2949,111 @@ function selecting({ docs, cx, draw }) {
 }
 
 const draftText = (page, id) => findAll(page.draw(), (node) => node.arg?.id === id)[0] ?? null;
+test("a draft past 300 source lines stays in Code and still copies the entire draft", async () => {
+  const paragraphs = Array.from(
+    { length: 1500 },
+    (_, i) => `Paragraph ${i} with **bold** words and \`code\` in "quotes".`,
+  );
+  const limit = paragraphs.slice(0, 150).join("\n\n") + "\nDone.",
+    source = paragraphs.join("\n\n"),
+    page = await open({
+      body: `# Plan\n\n~~~md\n${limit}\n~~~\n\n~~~md\n${limit}\nOne more.\n~~~\n\n~~~markdown\n${source}\n~~~`,
+    });
+  assert.ok(page.at(`draft-more-${KEY}|1`));
+  for (const n of [2, 3]) {
+    assert.equal(Boolean(page.at(`draft-${KEY}|${n}-page`)), false);
+    assert.ok(draftText(page, `${KEY}|${n}`));
+  }
+  await page.click(`copy-${KEY}|3`);
+  assert.equal(page.copied[0], source);
+});
+
+test("draft switches and folds survive a save and a clear edit, independently on two pages", async () => {
+  const draft = "```md\nOne.\n\nTwo.\n\nThree.\n\nFour.\n\nFive.\n```",
+    body = `# Plan\n\nIntro.\n\n${draft}\n\nBetween.\n\n${draft}`,
+    page = await open({ body }),
+    other = await page.page();
+  await page.click(`draft-more-${KEY}|2`);
+  await page.click(`draft-${KEY}|4-code`);
+  assert.doesNotMatch(text(other.draw()), /Five\./);
+  const moved = body.replace("Intro.", "Before.\n\nNote.");
+  await page.save(moved);
+  assert.ok(draftText(page, `${KEY}|3-draft-4`), "first twin remains expanded");
+  assert.ok(draftText(page, `${KEY}|5`), "second twin stays Code");
+  await page.save(moved.replace("Five.", "Six."));
+  page.docs.showChanges(page.docs.doc(), false, page.cx);
+  assert.equal(text(draftText(page, `${KEY}|3-draft-4`)), "Six.");
+  assert.ok(draftText(page, `${KEY}|5`));
+  await page.click(`copy-${KEY}|3`);
+  assert.match(page.copied[0], /Six\./);
+});
+
+test("when a different draft moves past two twins their switches follow occurrence order", async () => {
+  const twin = "```md\n## Terms\n```",
+    other = "```md\n## Prices\n```",
+    page = await open({ body: `# Plan\n\n${twin}\n\n${twin}\n\n${other}` });
+  await page.click(`draft-${KEY}|1-code`);
+  await page.save(`# Plan\n\n${other}\n\n${twin}\n\n${twin}`);
+  page.docs.showChanges(page.docs.doc(), false, page.cx);
+  assert.ok(draftText(page, `${KEY}|2`));
+  assert.equal(draftText(page, `${KEY}|3`), null);
+});
+
+test("Find unfolds a draft as Code until the hit goes away or the reader picks Page", async () => {
+  const page = await open({ body: "# Plan\n\n```md\nOne.\n\nTwo.\n\nThree.\n\nFour needle.\n\nFive.\n```" }),
+    id = `${KEY}|1`,
+    search = page.docs.search;
+  const findWords = async (words) => {
+    search.open = Boolean(words);
+    search.input.set_value(words);
+    search.input.listeners.change({}, page.cx);
+    await settle();
+  };
+  assert.ok(page.at(`draft-more-${id}`));
+  await findWords("needle");
+  const hit = draftText(page, id);
+  assert.ok(hit?.calls.some(([name]) => name === "highlight_range"));
+  assert.match(text(hit), /Four needle/);
+  await findWords("");
+  assert.ok(page.at(`draft-more-${id}`));
+  await findWords("needle");
+  await page.click(`draft-${id}-page`);
+  assert.ok(page.at(`draft-more-${id}`));
+  await findWords("");
+  await findWords("needle");
+  await page.click(`draft-${id}-code`);
+  await findWords("");
+  assert.ok(draftText(page, id));
+});
+
+test("an indented closing fence inside a draft leaves the verdict and comment in Copy", async () => {
+  for (const mark of ["```", "~~~"]) {
+    const source = `- Step\n\n    ${mark}sh\n    ls\n    ${mark}\n\nVerdict: needs you: pick\n\n<!-- note -->\nLast`,
+      page = await open({ body: `# Plan\n\n${mark}md\n${source}\n   ${mark}\n\nAfter.\n` });
+    assert.equal(page.docs.doc().verdict, null);
+    await page.click(`copy-${KEY}|1`);
+    assert.equal(page.copied[0], source);
+    assert.equal(page.docs.doc().blocks.at(-1).text, "After.");
+  }
+});
+
+test("a folded draft hides a comment whose end lies past the cut", async () => {
+  const source = "Before.\n\n<!-- private\nline\nstill\nend -->\n\nAfter.",
+    page = await open({ body: `# Plan\n\n\`\`\`md\n${source}\n\`\`\`` });
+  assert.doesNotMatch(text(page.draw()), /private|still|After\./);
+  await page.click(`draft-more-${KEY}|1`);
+  assert.match(text(page.draw()), /After\./);
+  await page.click(`copy-${KEY}|1`);
+  assert.equal(page.copied[0], source);
+});
+
+test("a skill draft draws its front matter as fields and keeps its own title", async () => {
+  const page = await open({ body: "# Plan\n\n```md\n---\nname: ship\ndescription: Ships it\n---\n# Ship\n```" });
+  const words = text(page.draw());
+  assert.doesNotMatch(words, /name: ship|description: Ships it/);
+  assert.match(words, /name.*ship.*description.*Ships it.*Ship/s);
+});
+
 test("folding just before nested code leaves no empty code box", async () => {
   const source = "## Heading\n\nHello\n\n```js\nlet x;\n```",
     page = await open({ body: `# Drafts\n\n\`\`\`\`md\n${source}\n\`\`\`\`` }),

@@ -158,6 +158,16 @@ if printf '%s\n' "$dropped" | grep -E 'PRUNE .*(gpui-kit\.d\.ts|jsconfig\.json)'
   failed=1
 fi
 
+# A Node helper can be the only user of a shared parser when installing without a bundle.
+printf 'export const parse = () => true;\n' > "$DOTFILES/herdr-app/shared/parse.js"
+printf 'import { parse } from "./shared/parse.js";\n' > "$side/check.mjs"
+run >/dev/null
+if [ ! -f "$installed/shared/parse.js" ]; then
+  echo "FAIL  a Node helper needs its shared parser too"
+  exit 1
+fi
+rm "$side/check.mjs"
+
 # A shared file goes only once the main.js that asked for it has been replaced, since Herdr reloads on either.
 printf 'export const one = 1;\n' > "$DOTFILES/herdr-app/shared/one.js"
 printf 'import { one } from "./shared/one.js";\nexport default class { a = one; }\n' > "$side/main.js"

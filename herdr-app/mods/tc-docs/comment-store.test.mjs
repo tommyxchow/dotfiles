@@ -5,7 +5,7 @@ import { host, loadMod } from "../../test/fake-host.mjs";
 host.reset({});
 const { parseDoc } = await loadMod("tc-docs/docs.js"),
   { VERDICT, anchorOf, placeOf, followParts, commentsText } = await loadMod("tc-docs/comment-store.js"),
-  { commentsOn, keepComments } = await loadMod("../shared/doc-comments.js");
+  { commentsOn, keepComments, textOf, unsentOn } = await loadMod("../shared/doc-comments.js");
 const doc = (body) => ({ ...parseDoc("x.md", `# T\n\n${body}\n`, 2026), key: "~/docs/x.md", path: "C:/docs/x.md" });
 const at = (d, words) => d.blocks.findIndex((b) => (b.text ?? "").includes(words));
 // Where a comment on the part with `words` is once the doc says `after`: the words there now, and whether it changed.
@@ -90,6 +90,39 @@ test("a part reworded after several saves is still found by what was around it l
   const [{ on }] = commentsOn(first).list;
   assert.deepEqual(placeOf(third, on), { index: 2, changed: true });
   assert.equal(on.text, "Mine.");
+});
+
+test("older comments on unfinished code ignore trailing empty lines but notice edits", () => {
+  for (const language of ["md", "js"]) {
+    const source = `\`\`\`${language}\nlet a = 1;`,
+      current = doc(`${source}\n  \n`),
+      before = { ...current, blocks: [{ kind: "code", text: source }] },
+      on = anchorOf(before, 0);
+    assert.deepEqual(placeOf(current, on), { index: 0, changed: false });
+    assert.equal(placeOf(doc(source.replace("1", "2")), on).changed, true);
+  }
+});
+
+test("sending a draft comment locates the edited block now, even after undo restores an older anchor", () => {
+  const draft = "```md\n## Shop\n\nNine.\n```",
+    first = doc(`Intro.\n\n${draft}\n\nEnd.`),
+    on = anchorOf(first, 1),
+    next = doc(`Intro.\n\nMore.\n\nAnd more.\n\n${draft.replace("Nine.", "Ten.")}\n\nEnd.`);
+  const message = commentsText(next, [{ on, text: "Say ten." }]);
+  assert.match(message, /Markdown draft, block 4, lines 10–12, which has changed/);
+  assert.match(message, /Nine\./);
+  assert.doesNotMatch(commentsText(doc("Intro.\n\nEnd."), [{ on, text: "Gone?" }]), /block \d/);
+});
+
+test("sending from the Inbox without the doc quotes the draft without stale numbers", () => {
+  const first = doc("Intro.\n\n```markdown\n## Shop\n\nNine.\n```");
+  host.reset({});
+  keepComments(first, { list: [{ id: "a", on: { ...anchorOf(first, 1), draft: "lines 6–8" }, text: "Say ten." }] });
+  const header = { key: first.key, path: first.path, title: first.title },
+    message = textOf(header, unsentOn(header));
+  assert.match(message, /Markdown draft\n/);
+  assert.match(message, /Nine\./);
+  assert.doesNotMatch(message, /block \d|lines? \d/);
 });
 
 test("a comment on a draft follows the source lines as the doc grows above it", () => {

@@ -204,7 +204,13 @@ herdr_imports_first() {
 # rather than one per file, since starting a process is slow on Windows: that took 3s a mod.
 herdr_shared_imports() {
   local dir="$MODS_FROM/herdr-app/shared" file found new wanted=""
-  new="$(grep -ohE '"\./shared/[^"/]+\.js"' "$1"/*.js)"
+  local mod="$1"
+  set -- "$mod"/*.js
+  for file in "$mod"/*.mjs; do
+    case "$file" in *.test.mjs) continue ;; esac
+    [ ! -f "$file" ] || set -- "$@" "$file"
+  done
+  new="$(grep -ohE '"\./shared/[^"/]+\.js"' "$@")"
   while [ -n "$new" ]; do
     found=""
     for file in $new; do

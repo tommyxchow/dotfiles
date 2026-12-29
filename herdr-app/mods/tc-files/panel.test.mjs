@@ -799,6 +799,36 @@ test("a Markdown file opens as a page, and Code shows its source until you pick 
   assert.ok(panel.page);
 });
 
+test("a draft in Files gives Herdr links for web pictures, including names defined beyond the fold", async () => {
+  const source = [
+    'Hi <img src="https://example.com/a.png"> there.',
+    '<div><img src="https://example.com/b.png"></div>',
+    "![Badge][b] and [Guide][g]",
+    "- ![List](https://example.com/d.png)",
+    "![Direct](<http://example.com/e.png>)",
+    "[![Build](https://example.com/f.png)](https://example.com/build)",
+    "![Short][] and ![Small]",
+    "![Named][b]",
+    "[b]: https://example.com/c.png\n[g]: https://example.com/guide\n[Short]: https://example.com/s.png\n[Small]: https://example.com/t.png",
+  ].join("\n\n");
+  const { panel, run, draw } = await docPanel({ "C:/repos/api/README.md": `# Api\n\n\`\`\`md\n${source}\n\`\`\`` });
+  await run((cx) => panel.show({ path: "README.md" }, cx));
+  const check = () => {
+    const root = draw(),
+      words = pieces(root).join("\n");
+    assert.doesNotMatch(words, /<img|!\[/i);
+    assert.match(words, /\[Guide\]\(https:\/\/example.com\/guide\)/);
+    assert.equal(findAll(root, (n) => n.kind === "image" && /example\.com/.test(String(n.arg))).length, 0);
+    return words;
+  };
+  check();
+  const more = findAll(draw(), (n) => /^draft-more/.test(n.elementId))[0];
+  await run((cx) => more.handlers.on_click({}, cx));
+  const words = check();
+  for (const address of ["a.png", "b.png", "c.png", "d.png", "e.png", "build", "s.png", "t.png"])
+    assert.ok(words.includes(`example.com/${address}`), words);
+});
+
 test("a draft in Files switches to code while the file stays a page", async () => {
   const { panel, run, draw } = await docPanel({
     "C:/repos/api/README.md": "# Api\n\n```md\n## Shop\n\n**Ready**\n```",

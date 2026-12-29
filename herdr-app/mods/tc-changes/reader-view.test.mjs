@@ -1569,3 +1569,31 @@ test("closing what a press opened in another folder puts back what the list was 
   await page.settle();
   assert.deepEqual([page.panel.filter, page.panel.filterInput.value()], ["save", "save"]);
 });
+
+test("Changes shows a changed line below the draft fold in Code, including a removal alone", async (t) => {
+  const oldRoot = root;
+  root = `${home}/compare`;
+  t.after(() => {
+    root = oldRoot;
+  });
+  mkdirSync(root, { recursive: true });
+  git("init", "-q", "-b", "main");
+  const source = "# Doc\n\nIntro.\n\n```md\nOne.\n\nTwo.\n\nThree.\n\nPay in 30 days.\n\nThanks.\n```\n";
+  for (const file of ["a.md", "b.md"]) write(file, source);
+  git("add", "a.md", "b.md");
+  git("commit", "-qm", "docs: add terms");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  git("switch", "-qc", "me/terms");
+  write("a.md", source.replace("30", "60"));
+  write("b.md", source.replace("Pay in 30 days.\n\n", ""));
+  git("commit", "-qam", "docs: change terms");
+  const { draw } = await open();
+  const shown = findAll(draw(), (n) => n.kind === "text_view" && n.arg.text.includes("Thanks."));
+  assert.equal(shown.length, 2);
+  const changed = shown.find((n) => n.arg.text.includes("60"));
+  assert.ok(
+    changed.calls.some(
+      ([method, [from, to]]) => method === "highlight_range" && changed.arg.text.slice(from, to).includes("60"),
+    ),
+  );
+});

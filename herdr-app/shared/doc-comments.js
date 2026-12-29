@@ -228,8 +228,8 @@ const NAMES = {
   front: "details",
   verdict: "verdict",
 };
-const nameOf = ({ kind, item, draft, index }) =>
-  draft ? `Markdown draft, block ${index + 1}, ${draft}` : (NAMES[kind] ?? (item ? "list item" : "paragraph"));
+const nameOf = ({ kind, item, draft }, location) =>
+  draft ? `Markdown draft${location ? `, ${location}` : ""}` : (NAMES[kind] ?? (item ? "list item" : "paragraph"));
 // Where a pin is, for the session that gets it (pins.js): the picture, the spot, what's marked there, and a close-up of it.
 // `seen` is what was found of it, { file, panel, mark, changed, closeUp }.
 const markOf = ({ n, says }) => (n ? `mark ${n}${says ? `, "${says}"` : ""}` : `the mark${says ? ` "${says}"` : ""}`);
@@ -321,16 +321,16 @@ const quoteOf = ({ words, text }) => (words ? [words] : text.length > PART_MOST 
 export function textOf(
   doc,
   list,
-  /** @type {{ beside?: boolean | "named", seen?: object, to?: string | null, place?: (on) => { index: number, changed: boolean } }} */
+  /** @type {{ beside?: boolean | "named", seen?: object, to?: string | null, place?: (on) => { index: number, changed: boolean, location?: string } }} */
   { beside = false, seen = {}, to = null, place = ({ index }) => ({ index, changed: false }) } = {},
 ) {
   const inOrder = list
     .map((comment) => ({ ...comment, ...place(comment.on) }))
     .sort((a, b) => Number(isWhole(a.on)) - Number(isWhole(b.on)) || a.index - b.index);
-  const items = inOrder.map(({ id, on, text, was, changed }, i) => {
+  const items = inOrder.map(({ id, on, text, was, changed, location }, i) => {
     const where = on.section ? `in "${on.section}"` : null;
     const head = [
-      `Comment ${i + 1}${canReply(to) ? ` (${id})` : ""}${was ? `, sent before (${day(was, { time: true, within: true })}) and edited since` : ""}: ${goesOn(doc, on)}on ${on.spot?.ink ? "what I marked by hand on the" : on.spot ? `one ${on.spot.area ? "area" : "spot"} of the` : "the"} ${nameOf(on)}`,
+      `Comment ${i + 1}${canReply(to) ? ` (${id})` : ""}${was ? `, sent before (${day(was, { time: true, within: true })}) and edited since` : ""}: ${goesOn(doc, on)}on ${on.spot?.ink ? "what I marked by hand on the" : on.spot ? `one ${on.spot.area ? "area" : "spot"} of the` : "the"} ${nameOf(on, location)}`,
       on.kind === "verdict" ? null : where,
     ]
       .filter(Boolean)

@@ -1906,7 +1906,7 @@ export default class Files extends View {
       if (((!there || was.size) && sameSize(was.size, more.size)) || this.page !== page) return;
       // Drawn again, and not forgotten: Herdr says how tall a piece is only when that changes.
       page.blocks.forEach((b, i) => {
-        if (!showsImage(b, block.src)) return;
+        if (!showsImage(this, b, block.src)) return;
         this.drawnAt?.pieces.delete(i + 1);
         if (b.side) this.drawnAt?.pieces.delete(i + 1 - b.nth); // Where both are drawn (pairs.js).
       });
@@ -2012,6 +2012,8 @@ export default class Files extends View {
       const pair = this.pairs.inPage(t, file.abs, page.blocks, i, across, (b) => this.picture(b, cx));
       if (pair === COVERED) return div();
       return drawPiece(t, `${file.abs}|${i}`, page.blocks, i, across, {
+        owner: this,
+        key: file.abs,
         group: pair,
         onLink: (url, cx) => this.followLink(url, cx),
         linkSays: this.linkSays(t),

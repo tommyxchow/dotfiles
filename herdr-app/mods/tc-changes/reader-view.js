@@ -1392,12 +1392,15 @@ export class Reader {
         );
       if (pair === COVERED) return div();
       return drawPiece(t, `${this.page.id}|${item.key}`, item.blocks, item.index, across, {
+        owner: this,
+        key: `${this.panel.root}|${item.path}`,
         group: pair,
         onLink: (url, cx) => this.openLink(url, item.path, cx),
         linkSays: this.linkSays(t, item.path),
         picture: (b) => this.picture(b, item.path, cx),
         fresh: pair ? item.pairFresh : item.fresh,
         marks: head || block.kind === "front" ? [] : marks,
+        code: { removed: item.removed },
         found: head ? marks : [],
         freshNames: item.names,
         picks: chooses(`${this.page.id}|${item.key}`, true),

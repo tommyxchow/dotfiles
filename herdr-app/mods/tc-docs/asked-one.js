@@ -748,6 +748,8 @@ export function oneOf(
           i,
           { column: room, height: room },
           {
+            owner: list,
+            key: id,
             onLink: (url, cx) => view.follow(url, cx),
             picks: chooses(key, true),
             ground: card

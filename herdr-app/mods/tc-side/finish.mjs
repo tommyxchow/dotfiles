@@ -11,6 +11,7 @@
 import { execFile, spawn } from "node:child_process";
 import {
   closeSync,
+  existsSync,
   fstatSync,
   openSync,
   readFileSync,
@@ -494,9 +495,21 @@ function hqHolds(k, above) {
     read = has("closes/seen");
   return above?.labels?.["tc.agent"] === "hq" || unread || read ? (unread ? "unread" : !read || kept()) : false;
 }
-const planAsks = (path) => {
+const planAsks = async (path) => {
+  // Installed helpers have their own shared folder. HQ can also run this file from the checkout.
+  const installed = existsSync(new URL("./shared/markdown.js", import.meta.url));
+  const { outsideCode, withoutComments, splitFront } = await (installed
+    ? import("./shared/markdown.js")
+    : import("../../shared/markdown.js"));
+  const { verdictAt } = await (installed ? import("./shared/verdict.js") : import("../../shared/verdict.js"));
   try {
-    return /^Verdict: needs you/im.test(readFileSync(path.replace(/^~/, home()), "utf8").slice(0, 2000));
+    const { source } = splitFront(readFileSync(path.replace(/^~/, home()), "utf8").slice(0, 2000)),
+      lines = withoutComments(source.split("\n"));
+    for (const i of outsideCode(lines)) {
+      const found = verdictAt(lines, i);
+      if (found) return found.verdict.kind === "needs";
+    }
+    return false;
   } catch {
     return false;
   }
@@ -648,7 +661,7 @@ export async function judge({ address, turn }, all, table) {
     last = lastTurn(transcript);
   if (last.fresh) return { why: "fresh" };
   if (last.cut) return { why: "cut" };
-  if (asks(last.said) || (k.labels?.["tc.plan"] && planAsks(k.labels["tc.plan"]))) return { why: "asks" };
+  if (asks(last.said) || (k.labels?.["tc.plan"] && (await planAsks(k.labels["tc.plan"])))) return { why: "asks" };
   if (scheduled(timersIn(file))) return { why: "timer" };
   const typed = typedIn(await io.paintOf(address));
   if (typed === null) return { why: "unsure" };

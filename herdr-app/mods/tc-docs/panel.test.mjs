@@ -902,6 +902,17 @@ test("a choice whose name and reason both changed says once what it was", async 
   assert.equal(said.join(" ").match(/Calm/g)?.length, 1, said.join("\n"));
 });
 
+test("a draft with lines removed since reading opens as Code until highlights are hidden", async () => {
+  const body = (extra) =>
+      `# Terms\n\nIntro.\n\n\`\`\`md\nOne.\n\nTwo.\n\nThree.\n\n${extra}Pay in 30 days.\n\nThanks.\n\`\`\`\n\nEnd.`,
+    { draw, press } = await reread("terms.md", body("Old offer.\n"), body("")),
+    source = () => findAll(draw(), (n) => n.kind === "text_view" && n.arg.text.includes("Pay in 30 days."));
+  assert.equal(source().length, 1);
+  press("highlights");
+  assert.equal(source().length, 0);
+  assert.ok(find(draw(), `draft-more-${key("terms.md")}|2`));
+});
+
 test("a copy from code that's drawn without its old lines has every line there is", async () => {
   const long = `const words = "三つのランタン ${"and a good many more words that run on ".repeat(6)}";`,
     doc = (line) => `# Code\n\nTop.\n\n\`\`\`js\nfirst()\n${line}\n${long}\nlast()\n\`\`\`\n\nThe end.`,

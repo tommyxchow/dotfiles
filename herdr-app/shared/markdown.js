@@ -76,7 +76,8 @@ export function frontBlock(front, skip = []) {
   return shown.length ? [{ kind: "front", rows: shown, text: "" }] : [];
 }
 
-// The marks a line ends a fence with, wherever that is set in. Quoted deeper than the fence is, it's part of the code.
+// A standalone fence ends at most three spaces in. Lists and quotes have their own inset.
+const closing = (line) => /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line)?.[1];
 const depth = (lead) => lead.split(">").length - 1;
 const fenceEnd = (line, quotes = 0) => {
   const [, lead, mark] = /^([\s>]*)(`{3,}|~{3,})\s*$/.exec(line) ?? [];
@@ -93,6 +94,7 @@ const pastItem = (line, edge, blank) => blank && Boolean(line.trim()) && setIn(l
 // bullet, or set in by 4 after a blank line. With `lists`, that's by 4 from the item it's in, so an item's second paragraph isn't.
 function codeReader(lists = false) {
   let fence = null,
+    standalone = false,
     quoted = false,
     quotes = 0,
     edge = -1,
@@ -112,11 +114,12 @@ function codeReader(lists = false) {
   return (line) => {
     if (fence && !(quoted && !/^\s*>/.test(line)) && !pastItem(line, edge, blank)) {
       blank = !line.trim();
-      if (ends(fenceEnd(line, quotes), fence)) fence = null;
+      if (ends(standalone ? closing(line) : fenceEnd(line, quotes), fence)) fence = null;
       return true;
     }
     const open = /^(?:[\s>]|[-*+]\s|\d{1,9}[.)]\s)*(?:\[[ xX]\]\s+)?(`{3,}(?=[^`]*$)|~{3,})/.exec(line);
     fence = open?.[1] ?? null;
+    standalone = Boolean(fence && FENCE.test(line));
     edge = ITEM_FENCE.test(line) ? setIn(line) : -1;
     quoted = Boolean(open) && /^\s*>/.test(line);
     quotes = open ? depth(open[0]) : 0;
@@ -460,9 +463,8 @@ function resolveNames(lines, names, skip) {
   }
 }
 
-// Any Markdown file as a page: its title when it opens with one, and its pieces. `titleLine` is
-// where the title is in the file, counted from 1.
-export function pageOf(text) {
+// Resolve names and strip comments before cutting a preview. Their ends can be below the fold.
+function pageLines(text) {
   const { front, source } = splitFront(text),
     gone = new Set(),
     lines = withoutComments(source.split("\n"), gone),
@@ -470,6 +472,20 @@ export function pageOf(text) {
   const above = front.split("\n").length - 1,
     opens = first >= 0 && /^# \S/.test(lines[first]);
   rewrite(lines, gone);
+  return { front, lines, first, opens, above };
+}
+
+// The title stays in the draft as a heading.
+export function draftBlocks(text, limit = Infinity) {
+  const { front, lines, above } = pageLines(text);
+  const body = lines.slice(0, Math.max(0, limit - above)).join("\n");
+  return [...frontBlock(front), ...splitBlocks(body)];
+}
+
+// Any Markdown file as a page: its title when it opens with one, and its pieces. `titleLine` is
+// where the title is in the file, counted from 1.
+export function pageOf(text) {
+  const { front, lines, first, opens, above } = pageLines(text);
   const title =
     opens && /^# /.test(lines[first]) ? plain(lines[first].slice(2).replace(/\s+#+\s*$/, "")) || null : null;
   if (title) lines[first] = "";
@@ -667,7 +683,7 @@ export function splitBlocks(body, onTable = null) {
     }
     if (fence) {
       buf.push(line);
-      if (ends(mark, fence) && !line.trim().slice(mark.length)) {
+      if (ends(closing(line), fence)) {
         fence = null;
         push();
         resumed = items.length > 0;
@@ -765,8 +781,8 @@ export function codeOf(block) {
 function readCode({ text }) {
   const lines = text.split("\n"),
     [, inset, fence, info] = /^( {0,3})(`{3,}|~{3,})([^\n]*)$/.exec(lines[0]),
-    last = FENCE.exec(lines.at(-1))?.[1];
-  const closed = lines.length > 1 && ends(last, fence) && !lines.at(-1).trim().slice(last.length),
+    last = closing(lines.at(-1));
+  const closed = lines.length > 1 && ends(last, fence),
     within = new RegExp(`^ {0,${inset.length}}`);
   const first = /^[^\s{]*/.exec(info.trim())[0],
     language = first.includes("=") ? "" : first;

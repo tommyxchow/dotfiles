@@ -5367,7 +5367,7 @@ export default class Docs extends View {
       // Whether the page can wait with it, since nothing on it changes.
       const forget = () => {
         const now = this.doc()?.key === doc.key ? this.doc() : doc,
-          its = now.blocks.flatMap((b, i) => (showsImage(b, block.src) ? [seatOf(now, i) + 1] : []));
+          its = now.blocks.flatMap((b, i) => (showsImage(this, b, block.src) ? [seatOf(now, i) + 1] : []));
         for (const i of its) this.sizes.get(doc.key)?.pieces.delete(i);
         return now === this.doc() && !this.covered() && !this.leaving && this.pieces.later(its);
       };
@@ -9023,6 +9023,9 @@ export default class Docs extends View {
         at,
         { ...across, height: this.height },
         {
+          owner: this,
+          key: doc.key,
+          originals: doc.blocks,
           onLink,
           linkSays: saysIn(t, doc, { dead }),
           dead,

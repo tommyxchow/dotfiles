@@ -595,6 +595,7 @@ export function pageItems({ pieces, rewritten, total, isNew }, { opened = new Se
       blocks: whole ? blocks : blocks.map((block, k) => (k === index ? { ...block, text: cut.text } : block)),
       index,
       marks: whole ? marks : cut.marks,
+      removed: Boolean(old && !same),
       names: tinted ? (entry.names ?? []) : [],
       isNew: tinted && entry.state === "new",
       change: starts && (!old || same) && !(isNew && changes > 1),
