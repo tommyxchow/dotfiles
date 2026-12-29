@@ -111,6 +111,9 @@ export const nested = (outer, gap) => Math.max(0, outer - gap);
 // The corner of what's shorter than a row, like a chip or a small button: as if it stood in the middle of one, so its curve runs level with
 // the row's whatever its height.
 export const shortCorner = (t, tall) => Math.round(nested(lookOf(t).corner, Math.max(0, ROW - tall) / 2));
+// How far things stand apart, everywhere: a distance typed in a panel is one of these, and a test fails on a new one that isn't. Up to 16 they're 2
+// apart, since a dense list needs a small step, and from there each is a step you can see. One with a name says what it's for, which is better still.
+export const SPACES = [0, 1, 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 64];
 // What floats pads its rows and buttons by FLOAT_PAD inside a 1px line.
 export const FLOAT_PAD = 4;
 // A list that scrolls in one runs on to this far from its top and bottom, where the square end of a cut row is still

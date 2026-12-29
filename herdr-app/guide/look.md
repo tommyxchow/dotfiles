@@ -37,6 +37,8 @@ Sizes, colors, corners, depth, words, icons and themes, and the shared parts tha
   what's being dragged, `menu` for a tab that's off its row, a menu, a hover card or a dialog. Put it on with `.map(raised.menu)`. What lies flat on the page has none, and a test
   fails on a shadow drawn by its size. All that floats is one material: `t.popover`, which is a clear step lighter than the page in a dark
   theme since a shadow hardly shows there, with the look's `rim` around it. A tooltip is a step lighter again (`tipFill`).
+- **Distances are the steps in `SPACES`** (`look.js`): by 2 up to 16, then by 4 to 32, 40, 48 and 64. A test fails on a new one that isn't. Take a shared part's own first, like `CARD_SIDE`, `FLOAT_PAD` or
+  `underRows`, since a step only says how far and those say what for.
 - **A round thing with a line around it in a color far from its own is `ringed` from `shared/ringed.js`**, never one element with a fill and a border, where the fill shows as a broken fringe outside the line.
 - **Herdr's border color is see-through.** A line drawn over another comes out stronger than
   a single one, so draw each edge the same number of times all the way around.

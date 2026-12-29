@@ -67,6 +67,7 @@ import { meter } from "./side/meters.js";
 import { SHIPPED_WIDTH, shippedCard } from "./side/shipped-card.js";
 import { ACTIONS, ACTION_WIDTH, actionButton } from "./shared/actions.js";
 import { landing, landingSlot } from "./shared/landing.js";
+import { textPx } from "./shared/lines.js";
 import { linkTip } from "./shared/link-says.js";
 import { credit, joint, kindIcon, linkRow, linkTo, sinceLine, story } from "./shared/activity-view.js";
 import { KINDS } from "./shared/activity.js";
@@ -969,7 +970,13 @@ const FLOATS = {
         [
           "Changes in a doc",
           bar("bar-changes", [
-            floatSteps(t, words("2 of 12 changes"), 100, step("b1", "chevron-up"), step("b2", "chevron-down")),
+            floatSteps(
+              t,
+              words("2 of 12 changes"),
+              Math.ceil(textPx("2 of 12 changes", TEXT)),
+              step("b1", "chevron-up"),
+              step("b2", "chevron-down"),
+            ),
           ]),
         ],
         [
@@ -977,7 +984,6 @@ const FLOATS = {
           bar("bar-answers", [
             floatRow()
               .child(div().px(8).font_medium().child("2 of 4 answered"))
-              .child(floatRule(t))
               .child(
                 solidButton("b4", sendWords(t, "nav-flicker", true, CLAUDE), t, none, false, false, floatCorner(t)),
               ),

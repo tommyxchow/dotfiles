@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { ROLES, codeColors, dress, inkOn, lookOf, onLane } from "./look.js";
+import { readFileSync, readdirSync } from "node:fs";
+import { ROLES, SPACES, codeColors, dress, inkOn, lookOf, onLane } from "./look.js";
 
 // Our themes as Herdr hands them over, and what a see-through color comes out as on a solid one.
 const themes = ["tidy-dark", "tidy-light"].map((name) => {
@@ -207,4 +207,28 @@ test("in Herdr 98's theme, whose page is as black as its words, links stay navy 
     const [r, g, b] = channels(t[role]);
     assert.ok(r - Math.max(g, b) >= 90 && contrast(t[role], t.popover) >= 4.5, `${role} is ${t[role]}`);
   }
+});
+
+// Those from before the scale, mostly a step less the line around a box. Lower it as they go, and never raise it.
+const OFF_SCALE = 117;
+test("a distance typed in a panel is one of the steps in SPACES", () => {
+  const at = (path) => new URL(path, import.meta.url),
+    files = readdirSync(at("../"), { recursive: true })
+      .map((file) => file.replaceAll("\\", "/"))
+      .filter((file) => /^(shared|mods\/[^/]+)\/[^/]+\.js$/.test(file)),
+    typed = /\.(?:p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|gap|gap_x|gap_y)\(-?(\d+)\)/g,
+    off = files.flatMap((file) =>
+      readFileSync(at(`../${file}`), "utf8")
+        .split("\n")
+        .flatMap((line, i) =>
+          [...line.matchAll(typed)]
+            .filter(([, px]) => !SPACES.includes(Number(px)))
+            .map(([says]) => `${file}:${i + 1} ${says}`),
+        ),
+    );
+  assert.ok(files.length > 200, "it reads them all");
+  assert.ok(
+    off.length <= OFF_SCALE,
+    `${off.length} distances are off the scale, and ${OFF_SCALE} were. A new one is among these: \n${off.join("\n")}`,
+  );
 });
