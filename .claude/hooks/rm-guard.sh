@@ -33,16 +33,36 @@ if [ -z "${GUARD_CHECKED:-}" ]; then
 fi
 
 # Leave room in the hook's 45 seconds for other guards. Limit jq itself:
-# one regex can take the whole time between two jq instructions. On macOS
-# exec preserves the alarm across the change from the system Perl to jq.
+# one regex can take the whole time between two jq instructions.
+timed() {
+  local seconds=$1 program
+  shift
+  if [[ $OSTYPE == msys* ]]; then
+    # Git Bash's timeout can report 124 only after a native program finishes.
+    # Have Node start that exact executable and wait for it to die on timeout.
+    # A shell script on PATH still needs Git Bash to run it.
+    program=$(type -P "$1") || return 1
+    if [[ -f $program.exe || $program == *.exe ]]; then
+      shift
+      node -e '
+        const [, seconds, program, ...args] = process.argv;
+        const result = require("node:child_process").spawnSync(program, args, {
+          stdio: "inherit", timeout: Number(seconds) * 1000,
+        });
+        process.exitCode = result.error ? (result.error.code === "ETIMEDOUT" ? 124 : 1) : result.status ?? 1;
+      ' "$seconds" "$program" "$@"
+      return $?
+    fi
+  fi
+  if [[ $OSTYPE == darwin* ]]; then
+    # exec preserves the alarm when the system Perl becomes jq.
+    /usr/bin/perl -e 'alarm shift; exec @ARGV or die $!' "$seconds" "$@"
+  else
+    /usr/bin/timeout --foreground -s KILL "$seconds" "$@"
+  fi
+}
 here="${BASH_SOURCE[0]%/*}"
-limit=5
-if [[ $OSTYPE == darwin* ]]; then
-  timer=(/usr/bin/perl -e 'alarm shift; exec @ARGV or die $!' "$limit")
-else
-  timer=(/usr/bin/timeout --foreground -s KILL "$limit")
-fi
-found=$("${timer[@]}" jq -r -L "$here" --arg mode "$mode" -f "$here/rm-guard.jq")
+found=$(timed 5 jq -r -L "$here" --arg mode "$mode" -f "$here/rm-guard.jq")
 case $? in
   0) ;;
   124|137|142)
