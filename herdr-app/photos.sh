@@ -260,6 +260,11 @@ open_window() {
   fi
   # HQ's tab, or the only session's where there's no HQ.
   hq="$(listed '[.spaces[].tabs[] | select(any(.terminals[]; .status != null))] | (map(select(any(.terminals[]; .name == "hq"))) + .)[0].id')"
+  # On GitHub's Mac, the tabs can be listed while the new panels are still drawing.
+  # Wait for the window to paint the stand-ins before sending the first action.
+  if [ -n "${PHOTOS_SCREEN:-}" ]; then
+    try shot "$work/home/try" "$work/ready.png" || die "the first frame never settled before tab selection"
+  fi
   app tab.select --id "$hq"
   app tab.close --id "$first" --confirmed true
   hq_tab="$hq"
