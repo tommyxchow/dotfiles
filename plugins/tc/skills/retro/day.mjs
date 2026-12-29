@@ -142,6 +142,32 @@ export function dueDay({ shipped, recapped, isDone, tonight = false, now = Date.
 }
 export const isFinished = (text) => LAST_PART.test(text.replace(/\r/g, ""));
 
+// The review comments and other feedback a day's retro reads: from where the last finished one stopped, so what came in on an evening or a
+// day off is read once. Read again after its own retro, as for a recap, a day keeps where that stopped. Null when a later day's retro came
+// first, since that one read this day's too. `finished` is the days that have a finished retro.
+export function feedbackStretch(day, until, kept, finished) {
+  if (finished.some((one) => one > day)) return null;
+  const stopped = (one) => kept.findLast((line) => line.day === one && line.until)?.until,
+    last = finished
+      .filter((one) => one < day)
+      .sort()
+      .at(-1);
+  return {
+    from: last ? (stopped(last) ?? localDay(last).until) : localDay(day).since,
+    until: (finished.includes(day) && stopped(day)) || until,
+  };
+}
+function finishedDays() {
+  const dir = path.dirname(retroDoc(""));
+  let names = [];
+  try {
+    names = fs.readdirSync(dir);
+  } catch {} // No retro yet.
+  return names
+    .map((name) => /^Retro (\d{4}-\d{2}-\d{2})\.md$/.exec(name)?.[1])
+    .filter((day) => day && isFinished(fs.readFileSync(retroDoc(day), "utf8")));
+}
+
 // Groups errors that differ only in numbers, paths, or ids. A traceback is
 // keyed by its last line, which names the error, not its opening line.
 export function errorKey(text) {
@@ -353,8 +379,12 @@ export function pushTarget(command, cwd = "") {
   return /^[.\w-]/.test(target) ? path.resolve(cwd, target) : target;
 }
 
+// A session owning up to a miss in its own words. "I should have it live by noon" is a plan.
+const OWN_MISS =
+  /\bmy (?:own )?(?:miss|mistake)\b|\bI should(?: have|['’]ve) (?!(?:it|this|that|these|those|the|an?|one|them|more|some|news|my|your|both|all)\b)/i;
+
 // One pass over a main transcript for what watch.mjs's scan doesn't keep.
-function readMain(file, label, window, out, { isHq = false } = {}) {
+function readMain(file, label, window, out, { isHq = false, isYours = isHq } = {}) {
   const models = new Map();
   const commands = {};
   const fakeOutputs = new Set();
@@ -406,6 +436,15 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
       const model = entry.message?.model;
       if (model && model !== "<synthetic>") models.set(model, (models.get(model) ?? 0) + 1);
       for (const block of entry.message?.content ?? []) {
+        if (isYours && block.type === "text" && OWN_MISS.test(block.text)) {
+          const said = block.text.split(/(?<=[.!?])\s+|\n+/),
+            i = said.findIndex((one) => OWN_MISS.test(one));
+          // "That's my miss." says nothing without the sentence before it.
+          out.ownMisses.push({
+            where,
+            text: short(said.slice(said[i]?.length < 60 ? Math.max(0, i - 1) : i, i + 1).join(" "), 200),
+          });
+        }
         if (block.type !== "tool_use" || typeof block.input?.command !== "string") continue;
         const { command } = block.input;
         commands[block.id] = command;
@@ -892,6 +931,7 @@ export function collect({ projectsDir, closeDirs, window, commits = true, kept =
     posts: [],
     interrupts: [],
     corrections: [],
+    ownMisses: [],
     denials: [],
     hookBlocks: [],
     errors: new Map(),
@@ -930,7 +970,7 @@ export function collect({ projectsDir, closeDirs, window, commits = true, kept =
       readSubagent(file, label, window, out);
       continue;
     }
-    const models = readMain(file, label, window, out, { isHq: label === "hq" }) ?? [];
+    const models = readMain(file, label, window, out, { isHq: label === "hq", isYours: !workers.has(label) }) ?? [];
     // No model call inside the window means the session didn't run that day.
     if (!models.length) continue;
     sessions.push({
@@ -1103,6 +1143,11 @@ export function render(data) {
     `Retro evidence for ${dayName(window.since)}, ${clock(window.since)} to ${clock(window.until)} local (UTC ${new Date(window.since).toISOString()} to ${new Date(window.until).toISOString()})`,
     "Claude Code tokens and minutes are whole-session totals; costs come from token-spend.",
     `Its log: { activity --json ${dayName(window.since)}; activity --json ${dayName(window.since + 86400_000)}; } | jq -c 'select(.at >= ${window.since} and .at < ${window.until})'`,
+    ...(data.feedback
+      ? [
+          `Feedback to read: from ${new Date(data.feedback.from).toISOString()} to ${new Date(data.feedback.until).toISOString()}`,
+        ]
+      : []),
     "",
     `Sessions (${data.sessions.length}, by tokens)`,
   ];
@@ -1213,6 +1258,7 @@ export function render(data) {
   );
   section("User interrupts", data.interrupts, (x) => `${x.where} · ${x.text}`);
   section("User corrections", data.corrections, (x) => `${x.where} · ${x.text}`);
+  section("Misses HQ or a session of yours admitted", data.ownMisses, (x) => `${x.where} · ${x.text}`);
   lines.push(
     "",
     `For the trend line: ${data.corrections.length} typed corrections, ${data.hookBlocks.length} hook blocks. Read both lists before you count, and add what reviews and checks caught, and the look flaws we and the user each found first.`,
@@ -1268,6 +1314,7 @@ export function tracesOf(data) {
     ...data.lateWakes.map((one) => row("Late wake", one.where, `${one.minutes} minutes`)),
     ...data.interrupts.map((one) => row("Interrupt", one.text)),
     ...data.corrections.map((one) => row("Correction", one.text)),
+    ...data.ownMisses.map((one) => row("Own miss", one.text)),
     ...data.pushes.filter((one) => one.shared && !one.bySha).map((one) => row("Shared push", one.command)),
     ...data.closes.filter(closeMissesChecks).map((one) => row("No checks", one.name)),
     ...(data.recentFixes ?? []).flatMap((repo) => (repo.rows ?? []).map((one) => row("Soon fixed", one.subject))),
@@ -1318,7 +1365,8 @@ async function main(argv) {
     kept,
   });
   const day = dayName(window.since);
-  add({ day, found: countRules(tracesOf(data), kept, day) });
+  const feedback = feedbackStretch(day, window.until, kept, finishedDays());
+  add({ day, found: countRules(tracesOf(data), kept, day), until: feedback?.until });
   const log = logLines(),
     shas = data.commits.flatMap(({ lines }) => lines.map((line) => line.slice(0, 7)));
   console.log(
@@ -1326,6 +1374,7 @@ async function main(argv) {
       ...data,
       stories: readStories(log, window, needingDocs()),
       doubts: doubtsOf(log, window, shas),
+      feedback,
     }).join("\n"),
   );
   return 0;

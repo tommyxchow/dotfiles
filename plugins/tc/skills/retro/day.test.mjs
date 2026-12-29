@@ -11,6 +11,7 @@ import {
   dayName,
   doubtsOf,
   dueDay,
+  feedbackStretch,
   isFinished,
   localDay,
   pushesBySha,
@@ -58,6 +59,11 @@ const queued = (text, hour, kind = "human") => ({
   type: "attachment",
   timestamp: at(hour),
   attachment: { type: "queued_command", prompt: text, origin: { kind } },
+});
+const says = (text, hour) => ({
+  type: "assistant",
+  timestamp: at(hour),
+  message: { id: `m${(calls += 1)}`, model: "claude-opus-5-5", content: [{ type: "text", text }] },
 });
 const ok = (id, text, hour) => ({
   type: "user",
@@ -143,6 +149,7 @@ function fixture() {
   write(join(project, "dddd.jsonl"), [{ type: "agent-name", agentName: "tomorrow" }, bash("d1", "ls", 30)]);
   write(join(project, "bbbb.jsonl"), [
     { type: "agent-name", agentName: "beta" },
+    says("My mistake, the test was wrong.", 4),
     bash("u1", "npm test", 4),
     fail(
       "u1",
@@ -215,6 +222,10 @@ function fixture() {
   ]);
   write(join(project, "cccc.jsonl"), [
     { type: "agent-name", agentName: "hq" },
+    says("Both are live. The second one waited an hour, which is my miss: I read the close and not the push.", 3.1),
+    says("Fixed. The list was in the wrong order. That one is my miss.", 3.12),
+    says("I should have it live by noon. The rest is with alpha.", 3.15),
+    says("It was sorted by name. I should have asked first.", 30),
     bash("h1", "hc ls", 3.2),
     bash("h2", "hc ls", 7),
   ]);
@@ -289,6 +300,40 @@ test("keeps typed corrections and interrupts, not messages from other sessions",
     ["no, that's not what I asked", "wait, not that one"],
   );
   assert.equal(data.interrupts.length, 1);
+});
+
+test("lists what HQ called its own miss that day, not a plan, another day's or a worker's", () => {
+  const data = fixture();
+  assert.deepEqual(
+    data.ownMisses.map((one) => one.text),
+    [
+      "The second one waited an hour, which is my miss: I read the close and not the push.",
+      "The list was in the wrong order. That one is my miss.",
+    ],
+  );
+  assert.match(
+    render(data).join("\n"),
+    /Misses HQ or a session of yours admitted \(2\)\n {2}hq:\d+ · The second one waited/,
+  );
+  assert.ok(tracesOf(data).some((row) => row.startsWith("Own miss · The second one")));
+});
+
+test("feedback is read from where the last finished retro stopped, so nothing is missed or read twice", () => {
+  const ends = (day) => localDay(day, Date.parse("2027-01-01")).until,
+    tonight = ends("2026-12-04") - 6 * 3600e3;
+  const kept = [
+    { day: "2026-12-04", found: {}, until: tonight },
+    { day: "2026-12-05", found: {}, until: 1 },
+  ];
+  // The 5th was quiet and had no retro, so what came in then is still to read, and so is what came after the 4th's ran at 11pm.
+  const done = ["2026-12-03", "2026-12-04"],
+    stretch = (day, finished = done) => feedbackStretch(day, ends(day), kept, finished);
+  assert.deepEqual(stretch("2026-12-06"), { from: tonight, until: ends("2026-12-06") });
+  // Read again, the 4th keeps where its retro stopped, since the 6th starts there.
+  assert.deepEqual(stretch("2026-12-04"), { from: ends("2026-12-03"), until: tonight });
+  assert.deepEqual(stretch("2026-12-03", []), { from: localDay("2026-12-03").since, until: ends("2026-12-03") });
+  // A later day's retro came first and read this day's too.
+  assert.equal(stretch("2026-12-05", [...done, "2026-12-06"]), null);
 });
 
 test("lists every permission or safety-check denial, but not a pause to read a file first", () => {
@@ -642,6 +687,7 @@ test("a flagged row past the row cap still prints, ahead of the rest", () => {
     lateWakes: [],
     interrupts: [],
     corrections: [],
+    ownMisses: [],
     posts: [],
     closes: [],
     commits: [],
@@ -1165,7 +1211,28 @@ test("run as a program, it prints the day and keeps what the rules found", () =>
   assert.equal(status, 0, stderr);
   assert.match(stdout, /2026-12-01/);
   const kept = readFileSync(join(home, ".local", "state", "retro", "better.jsonl"), "utf8");
-  assert.deepEqual(JSON.parse(kept), { day: "2026-12-01", found: {} });
+  const { until, ...rest } = JSON.parse(kept);
+  assert.deepEqual(rest, { day: "2026-12-01", found: {} });
+  assert.equal(until, localDay("2026-12-01").until);
+  assert.match(stdout, /Feedback to read: from /);
+});
+
+test("a day read again after its retro still stops where that retro did", () => {
+  const home = tempFolder("retro-home-"),
+    state = join(home, ".local", "state", "retro"),
+    stop = Date.parse("2026-12-02T02:00:00Z");
+  mkdirSync(state, { recursive: true });
+  mkdirSync(join(home, "docs", "retro"), { recursive: true });
+  writeFileSync(join(state, "better.jsonl"), `${JSON.stringify({ day: "2026-12-01", found: {}, until: stop })}\n`);
+  writeFileSync(join(home, "docs", "retro", "Retro 2026-12-01.md"), "### This retro\n\nNothing was missed.\n");
+  const { stdout, stderr } = spawnSync(
+    process.execPath,
+    [fileURLToPath(new URL("day.mjs", import.meta.url)), "2026-12-01"],
+    { encoding: "utf8", env: { ...process.env, HOME: home, USERPROFILE: home } },
+  );
+  assert.match(stdout, /Feedback to read: from \S+ to 2026-12-02T02:00:00\.000Z/, stderr);
+  const lines = readFileSync(join(state, "better.jsonl"), "utf8").trim().split("\n");
+  assert.equal(JSON.parse(lines.at(-1)).until, stop);
 });
 
 test("a session on trial with a shorter chat says so in its row", () => {
