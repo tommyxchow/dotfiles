@@ -113,7 +113,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "s=\"$HOME/.claude/hooks/guards.sh\"; [ -f \"$s\" ] || { s=\"$(readlink \"$HOME/.claude/settings.json\")\"; s=\"${s%/*}/hooks/guards.sh\"; }; if [ -f \"$s\" ]; then [ -z \"$BASH_VERSION\" ] || { . \"$s\"; exit 2; }; GUARD_CHECKED=77 bash -c \". \\\"\\$0\\\"; exit 2\" \"$s\"; [ $? = 77 ] || exit 2; exit 0; elif grep -qE \"\\b[nt]?gh\\b.*merge\"; [ $? != 1 ]; then echo guards.sh is missing so run install.sh >&2; exit 2; fi",
+            "command": "s=\"$HOME/.claude/hooks/guards.sh\"; [ -f \"$s\" ] || { s=\"$(readlink \"$HOME/.claude/settings.json\")\"; s=\"${s%/*}/hooks/guards.sh\"; }; if [ -f \"$s\" ]; then [ -z \"$BASH_VERSION\" ] || { . \"$s\"; exit 2; }; GUARD_CHECKED=77 bash -c \". \\\"\\$0\\\"; exit 2\" \"$s\"; [ $? = 77 ] || exit 2; exit 0; elif grep -qE \"\\b[nt]?(gh|pr)\\b.*merge|pulls/.*/merge|mergePullRequest|enablePullRequestAutoMerge\"; [ $? != 1 ]; then echo guards.sh is missing so run install.sh >&2; exit 2; fi",
             "timeout": 45,
             "onFailure": "block"
           }

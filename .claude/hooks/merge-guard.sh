@@ -27,11 +27,12 @@
 # like Claude Code pipes the input.
 checked() { exit "${GUARD_CHECKED:-0}"; }
 input=$(cat) || exit 1
-case "$input" in
-  *gh*merge*) ;;
-  *'}') checked ;;
-  *) exit 1 ;;
-esac
+tool_input="${input#*\"tool_input\"}"
+if ! [[ $input == *gh*merge* || $tool_input == *pr*merge* || $tool_input == *pulls/*merge* ||
+        $tool_input == *mergePullRequest* || $tool_input == *enablePullRequestAutoMerge* ]]; then
+  [[ $input == *'}' ]] && checked
+  exit 1
+fi
 
 ask() { decide ask "$1"; }
 refuse() { decide deny "$1"; }
@@ -52,6 +53,7 @@ plain="Write the merge as one plain command with the PR's number, like \`gh pr m
 gh_word='(^|\\[nt]|[^A-Za-z0-9_.-])gh([.]exe)?[^A-Za-z0-9_.-].*merge'
 unparsed() {
   case "$input" in *"pr merge"* | *pulls/*merge*) "$1" "$2" ;; esac
+  case "$tool_input" in *pr*merge*|*pulls/*merge*|*mergePullRequest*|*enablePullRequestAutoMerge*) "$1" "$2" ;; esac
   [[ ! $input =~ $gh_word ]] || "$1" "$2"
   [[ $input != *'}' ]] || checked
   exit 1
@@ -77,6 +79,8 @@ while IFS= read -r line; do
   elif [ "$first" = true ]; then
     cwd="${line//\\//}"
     first=false
+  elif [ "$line" = indirect ]; then
+    refuse "This merge uses an indirect command, so the PR can't be checked safely. $plain."
   else
     merges+=("$line")
   fi

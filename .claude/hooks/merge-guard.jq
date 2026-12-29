@@ -93,6 +93,31 @@ def known($given; $vars):
   def unknown: map({key: ., value: ("$" + .)}) | from_entries;
   $given | unknown + $vars + (group_by(ascii_downcase) | map(select(length > 1)[]) | unknown);
 
+# A wrapper can supply the PR, host or repo at run time. Do not run it, or
+# guess which PR to look up. A GraphQL node ID isn't a PR number either.
+def merge_mutation: test("mergePullRequest|enablePullRequestAutoMerge");
+
+def indirect($name; $words; $mutation):
+  if $name == "gh" then
+    # A mutation elsewhere in the pipeline matters only for an external body.
+    $mutation and any($words[]; . == "api") and any($words[]; . == "graphql")
+    and any($words[]; merge_mutation or test("^--input(=|$)|query=[@$]"))
+  elif $name | IN("echo", "printf", "grep", "rg") then false
+  elif $name == "xargs" and all($words[1:][];
+      ([.] | command_name | . == "gh" or shell_name or startswith("$")) | not) then false
+  elif $name | IN("eval", "alias", "cmd", "xargs") then
+    ($words | join(" ")) as $text
+    | ($text | merge_mutation or test("\\bpr\\s+(?:(?:-R|--repo)\\s+\\S+\\s+|-\\S+\\s+)*merge\\b")
+       or (test("/pulls/[^/ ]+/merge\\b") and test("(-X|--method)[= ]?PUT\\b"; "i")))
+  else any($words[1:] | pr_merge, api_merge; true) end;
+
+def calls:
+  commands({cd: "", lost: false, env: [], vars: {}})[],
+  # commands treats a bare $name as a PowerShell assignment. Also check
+  # it as a possible command, without expanding or running its value.
+  (select(contains("$")) | items[] | .cmd // empty | unwrap(infinite)
+   | select(.w[0] // "" | test("^\\$(env:)?[a-z_][a-z0-9_]*$"; "i")));
+
 # Each merge as {args, repo, cd, env}. The repo comes from a GH_REPO=
 # in front of it or exported earlier in the command, since gh reads that
 # variable too; a bare GH_REPO=x; isn't exported, so gh never sees it. env is
@@ -102,18 +127,23 @@ def known($given; $vars):
 # A merge is one with its variables read either way, since one that can change
 # may hold the word merge or the address. Read only from the last value given,
 # its PR is unknown.
-def merges:
+def merges($mutation):
   (if contains("$") then [given] else [] end) as $given
-  | commands({cd: "", lost: false, env: [], vars: {}})[]
-  | select((.w | command_name) == "gh")
+  | calls
+  | if (.w[:3] | map(unquote | ascii_downcase)) == ["cmd", "/c", "gh"] then .w = .w[2:] else . end
+  | (.w | map(unquote)) as $words
+  | ($words | command_name | ascii_downcase) as $name
+  | if indirect($name; $words; $mutation) then {indirect: true}
+    else select($name == "gh" or (.w | command_name) == "gh")
   | .vars as $set
   | (if any(.w[]; contains("$")) then known($given; $set) else $set end) as $vars
   | (.w[1:] | map(expand($vars))) as $w
   | (.w[1:] | map(expand($set))) as $last
   | ($w | map(unquote) | join(" ") | capture("(^| )--hostname[= ](?<host>\\S+)") // null) as $at
-  | {args: first(($w | pr_merge, api_merge), ($last | pr_merge, api_merge | ["$"] + map(select(IN("-h", "--help", "--disable-auto"))))), cd,
+  | {args: first(($w | pr_merge, api_merge), ($last | pr_merge, api_merge | ["$"] + map(select(IN("-h", "--help", "--disable-auto")))),
+                 ($w | map(unquote) | pr_merge, api_merge)), cd,
      repo: ([.env[] | select(startswith("GH_REPO=")) | .[8:]] | last // ""),
-     env: (.env | with_env([$at | values | "GH_HOST=" + .host]) | map(select((test("[$`]") or startswith("PATH=")) | not)))};
+     env: (.env | with_env([$at | values | "GH_HOST=" + .host]) | map(select((test("[$`]") or startswith("PATH=")) | not)))} end;
 
 # The PR a merge names and its repo, or null for --disable-auto, which turns
 # auto-merge off, and --help, which merge nothing. A spare word that is still a
@@ -146,9 +176,11 @@ if $mode == "parse" then
   | (.cwd // ""),
     (.tool_name as $tool | .tool_input.command // ""
      | if $tool == "PowerShell" then gsub("\\\\"; "/") else . end
-     | join_lines | strip_heredocs | merges
-     | . as $merge | target | select(. != null)
-     | "\($merge.cd)\u001f\(.pr)\u001f\(.repo)\u001f\($merge.env | join("\u001e"))"),
+     | merge_mutation as $mutation
+     | join_lines | strip_heredocs | merges($mutation)
+     | if .indirect then "indirect" else
+       . as $merge | target | select(. != null)
+     | "\($merge.cd)\u001f\(.pr)\u001f\(.repo)\u001f\($merge.env | join("\u001e"))" end),
     "end"
 else
   fromjson

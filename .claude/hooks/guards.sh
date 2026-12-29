@@ -77,7 +77,13 @@ case "$input" in *git*push*) guard push-guard ;; esac
 case "$input" in *gh*watch*|*gh*checks*"-w"*) guard watch-guard ;; esac
 # Only a session in the desktop app can be a worker.
 [ -z "$HC_TERMINAL_ID" ] || case "$input" in *herdr-app*' do '*) guard window-guard ;; esac
-[ "$code" = 2 ] || case "$input" in *gh*merge*) guard merge-guard ;; esac
+# Keep the original gh check even for malformed input. For the new patterns,
+# skip the transcript path: "projects" would match pr before any local merge.
+if [ "$code" != 2 ]; then
+  tool_input="${input#*\"tool_input\"}"
+  [[ $input == *gh*merge* || $tool_input == *pr*merge* || $tool_input == *pulls/*merge* ||
+     $tool_input == *mergePullRequest* || $tool_input == *enablePullRequestAutoMerge* ]] && guard merge-guard
+fi
 # For slow-steps, which says when hooks got slow.
 [ "$SECONDS" -lt 3 ] || [ "${HC_SESSION#try-}" != "${HC_SESSION-}" ] || [ ! -d "$HOME/.local/state/slow-steps" ] || date "+%s $SECONDS hooks" >>"$HOME/.local/state/slow-steps/$(date +%Y-%m)"
 # An sh that isn't bash starts this as a program, and takes only this exit as its end.
