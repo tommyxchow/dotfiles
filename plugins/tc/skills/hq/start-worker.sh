@@ -4,7 +4,8 @@
 #
 #   start-worker.sh [options] <name> <brief file> <effort> "<goal>"
 #   start-worker.sh --load
-#   start-worker.sh --reserve-opencode   check room and reserve 20 seconds for an external start
+#   start-worker.sh --reserve-opencode <name>   check the name and reserve 20 seconds for an external start
+#   --version-name     allow a version at the end of the name, like zod-4
 #
 #   --from <ref>       what the branch starts from, else origin's default branch
 #   --branch <branch>  else <GitHub user>/<name>
@@ -175,13 +176,14 @@ record_start() {
   echo "$(date +%s) $1" >"$state/last-start" || echo "start-worker: couldn't record the start time" >&2
 }
 
-from="" branch="" repo=. folder="" subject="" model=opus chrome="" workflow="" continue="" shorten="" anyway="" its_hooks="" opencode=""
+from="" branch="" repo=. folder="" subject="" model=opus chrome="" workflow="" continue="" shorten="" anyway="" its_hooks="" opencode="" version_name=""
 while :; do
   case "$1" in
     --from | --branch | --repo | --in | --doc | --model) [ $# -gt 1 ] && [ -n "$2" ] || usage ;;
   esac
   case "$1" in
     --reserve-opencode) opencode=1; shift ;;
+    --version-name) version_name=1; shift ;;
     --load)
       clear_stale
       if [ -d "$starting" ]; then wait_message "$gap"; exit 0; fi
@@ -207,19 +209,21 @@ while :; do
     *) break ;;
   esac
 done
+if [ -n "$opencode" ]; then [ $# = 1 ] || usage
+else [ $# = 4 ] || usage; fi
+name=$1
+[[ $name =~ ^[a-z0-9][a-z0-9-]{0,27}$ ]] || stop "\"$name\" has to be a lowercase slug of at most 28 characters"
+case "$name" in
+  test-*) stop "a name that starts with test- is for a throwaway session, whose close isn't saved; lead with what it changes" ;;
+  *-*-*-*-*) stop "name what changes in four words or fewer" ;;
+  *[0-9]) [ -n "$version_name" ] || stop "name what changes without a number at the end. For a version like zod-4, use --version-name" ;;
+esac
 if [ -n "$opencode" ]; then
-  [ $# = 0 ] || usage
   reserve
   record_start ""
   exit 0
 fi
-[ $# = 4 ] || usage
-name=$1 brief=$2 effort=$3 goal=$4
-
-# Leave room for a fourth word when it helps.
-printf '%s' "$name" | grep -qE '^[a-z0-9][a-z0-9-]{0,27}$' || stop "\"$name\" has to be a lowercase slug of at most 28 characters"
-# save-close.sh skips these, so the worker's close would be lost.
-case "$name" in test-*) stop "a name that starts with test- is for a throwaway session, whose close isn't saved; lead with what it changes" ;; esac
+brief=$2 effort=$3 goal=$4
 case "$effort" in low | medium | high | xhigh | max) ;; *) stop "there is no effort \"$effort\"" ;; esac
 [ -n "$goal" ] || stop "the goal is empty"
 # A ticket's doc is in the ticket's folder, whatever its worker is called.

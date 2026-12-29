@@ -131,6 +131,17 @@ start --load
 [[ "$said" != *start-cloud.sh* ]] || fail "no suggestion where the cloud is off"
 echo "20 60" >"$tmp/load"
 
+for bad in menu-fixes2 one-two-three-four-five; do
+  start --reserve-opencode "$bad"
+  [[ $code = 1 && "$said" = *"name what changes"* ]] || fail "OpenCode refused $bad: $said"
+  start --in "$tmp/app" "$bad" "$tmp/brief.md" high g
+  [[ $code = 1 && "$said" = *"name what changes"* && ! $ran ]] || fail "Claude refused $bad: $said"
+done
+start --reserve-opencode --version-name zod-4
+[ "$code" = 0 ] || fail "OpenCode accepts a real version: $said"
+start --in "$tmp/app" --version-name zod-4 "$tmp/brief.md" high g
+[ "$code" = 0 ] || fail "Claude accepts a real version: $said"
+
 # A worker for another repo, started from this one. Its default branch has another name.
 git init -q --bare -b main "$tmp/blog.git"
 git clone -q "$tmp/blog.git" "$tmp/blog" 2>/dev/null
@@ -232,16 +243,16 @@ branch_with() { # <branch> <file>
   git -C "$tmp/theirs" add -Af && git -C "$tmp/theirs" commit -qm "theirs" && git -C "$tmp/app" worktree remove --force "$tmp/theirs"
 }
 branch_with pr-41 .claude/settings.json
-start --from pr-41 review-41 "$tmp/brief.md" high "g"
-[ "$code" = 1 ] && [ ! -e "$worktrees/me-review-41" ] || fail "a branch that changes hooks isn't started from: $code $said"
+start --from pr-41 review-hooks "$tmp/brief.md" high "g"
+[ "$code" = 1 ] && [ ! -e "$worktrees/me-review-hooks" ] || fail "a branch that changes hooks isn't started from: $code $said"
 case "$said" in *"--hooks"*) ;; *) fail "and it says what to do: $said" ;; esac
-start --from pr-41 --hooks review-41 "$tmp/brief.md" high "g"
+start --from pr-41 --hooks review-hooks "$tmp/brief.md" high "g"
 [ "$code" = 0 ] || fail "--hooks starts it: $said"
 branch_with pr-42 .Claude/settings.json
-start --from pr-42 review-42 "$tmp/brief.md" high "g"
+start --from pr-42 review-settings "$tmp/brief.md" high "g"
 [ "$code" = 1 ] || fail "nor under another case, which is the same folder on Windows and a Mac"
 branch_with pr-43 .githooks/post-checkout
-start --from pr-43 review-43 "$tmp/brief.md" high "g"
+start --from pr-43 review-checkout "$tmp/brief.md" high "g"
 [ "$code" = 0 ] || fail "a folder that holds no hooks here is only files: $said"
 git -C "$tmp/app" config core.hooksPath .githooks
 start --from pr-43 review-43b "$tmp/brief.md" high "g"
@@ -404,11 +415,11 @@ start --anyway --in "$tmp/app" override "$tmp/brief.md" high g
 NOW=$((NOW + 19))
 refused 3 "try again in 1 second" "a forced start counts too" --in "$tmp/app" fourth "$tmp/brief.md" high g
 NOW=$((NOW + 1))
-start --reserve-opencode
+start --reserve-opencode menu-colors
 [ "$code" = 0 ] || fail "OpenCode can claim the next start: $said"
-start --reserve-opencode --anyway
+start --reserve-opencode --anyway menu-colors
 [ "$code" = 0 ] || fail "OpenCode accepts --anyway last: $said"
-start --anyway --reserve-opencode
+start --anyway --reserve-opencode menu-colors
 [ "$code" = 0 ] || fail "OpenCode accepts --anyway first: $said"
 NOW=$((NOW + 19))
 refused 3 "try again in 1 second" "OpenCode keeps all 20 seconds" --in "$tmp/app" fifth "$tmp/brief.md" high g
