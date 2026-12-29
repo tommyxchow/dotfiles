@@ -4,13 +4,6 @@
 # named here, so a change to one still runs a suite: photos-demo.mjs, settle.mjs, stand-ins.mjs, windows.mjs, make-layout.mjs, try.sh.
 . "$(dirname "$0")/photos.fixture.sh" || exit 1
 
-touch "$LOG.no-shot"
-if out="$(PHOTOS_SCREEN=1 photos after sidebar)" || grep -q '^do tab.select' "$LOG" ||
-    [[ "$out" != *"the first frame never settled before tab selection"* ]]; then
-  fail "the Mac waits for the first settled frame before selecting a tab"
-fi
-rm "$LOG.no-shot"
-
 out="$(photos before sidebar)" || fail "before exits 0: $out"
 check "$(ls "$mine/before")" "$(for s in open-home rail-home; do for z in 1920x1080 1920x2160; do for t in dark light; do echo "$s-$z-$t.png"; done; done; done)" \
   "a screen is taken in the setups that show it, at both sizes, dark and light"

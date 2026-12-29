@@ -220,6 +220,8 @@ export default class Board extends View {
         const said = await this.answer(next, cx).catch((error) => ({
           failed: `${error?.message ?? "it ran out of memory"} ${error?.stack ?? ""}`, // Then the engine has no room for an error either.
         }));
+        const pages = this.parts.flatMap(p=>p.pages??[]).filter(p=>p.made);
+        said.counts=[pages.length,pages.reduce((s,p)=>s+p.made.views.length,0),ink.views.size,[...ink.views.values()].reduce((s,v)=>s+v.leaves.length,0), shapes.all.length];
         await writeTextFile(`${appHome()}/sink-out-${next.n}.json`, JSON.stringify({ n: next.n, ...said }));
       }
     } catch (error) {
