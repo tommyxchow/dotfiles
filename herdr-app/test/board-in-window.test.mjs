@@ -20,6 +20,16 @@ async function up(extra = []) {
       assert.ok(await it.press(at(id)), `${id} is there to press`);
       await it.pass(ms);
     };
+  // The log arrives in real time, but Date.now follows the simulated window.
+  // Every board starts with these two cards. Others may need scrolling.
+  const deadline = performance.now() + 5000;
+  while (!at("asked-1") || !at("asked-2")) {
+    if (performance.now() >= deadline) {
+      it.close();
+      assert.fail("The board did not show request cards 1 and 2 within 5 seconds");
+    }
+    await it.pass(100);
+  }
   return {
     it,
     by,
