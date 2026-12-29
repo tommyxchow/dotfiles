@@ -12,7 +12,7 @@ Next (reply like `4a 2b`, or `g` for all recommended; every option is in "Picks 
 - **2.** ABC-123: which dates does the ticket promise? I'd say code Monday and prod the week after (`2a`), the plan's estimate, unchecked. Drops: a same-week release.
 ```
 
-Put the options in the task's doc, which `~/.claude/references/plan.md` describes. **A choice between looks goes in that doc as well as in chat**, picture and options, even when it's the only one open, so I can comment on it and find it later. Write and open it the way `~/.claude/references/herdr.md` says. Update the doc before you send the reply: add a new choice under the same number and open the doc again, and once a choice is answered or moot, replace its options with one line saying what was picked. A line for a choice that deletes something or can't be undone says so and names the exact target, since my answer has to cover it.
+Put the options in the task's doc, which `~/.claude/references/plan.md` describes. **A choice between looks always goes in that doc**, picture and options, so I can comment on it and find it later. A look HQ marked `(live now)` stays under "Decided for you" in the Inbox, outside this block. Write and open the doc the way `~/.claude/references/herdr.md` says. Update it before you send the reply: add a new choice under the same number and open the doc again, and once a choice is answered or moot, replace its options with one line saying what was picked. A line for a choice that deletes something or can't be undone says so and names the exact target, since my answer has to cover it.
 
 **Whole in chat, each choice is a short multiple-choice list, and a plain yes-or-no may stay on one line:**
 
