@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { questions, claims, assess } from "./turn-check.mjs";
+import { questions, claims, brokenLinks, assess } from "./turn-check.mjs";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,7 +19,7 @@ test("HQ gets one reminder for a human turn, unless the save succeeded", (t) => 
   };
   assert.deepEqual(assess(event, home), []);
   const turn = [
-    { type: "user", origin: { kind: "human" }, message: { content: "Why did it stop?" } },
+    { type: "user", origin: { kind: "human" }, message: { content: "Why did it stop after the first page?" } },
     { type: "user", origin: { kind: "peer" }, message: { content: "How can I fix it?" } },
     {
       type: "assistant",
@@ -52,25 +52,35 @@ test("HQ gets one reminder for a human turn, unless the save succeeded", (t) => 
   const first = invoke(event);
   assert.equal(first.status, 0);
   assert.match(first.stdout, /"decision":"block"/);
-  assert.match(first.stdout, /Why did it stop/);
+  assert.doesNotMatch(first.stdout, /Why did it stop/);
+  assert.equal(invoke({ ...event, last_assistant_message: "Done." }).stdout, "");
+  assert.match(assess(event, home, true).join("\n"), /Why did it stop/);
   assert.equal(invoke({ ...event, stop_hook_active: true }).stdout, "");
-  assert.equal(assess(event, home).length, 2);
+  assert.equal(assess(event, home, true).length, 1);
+  assert.equal(invoke({ ...event, last_assistant_message: "Done." }).stdout, "");
   assert.deepEqual(assess({ ...event, stop_hook_active: true }, home), []);
   assert.deepEqual(assess({ ...event, session_id: "worker" }, home), []);
   save(false);
   assert.equal(assess(event, home).length, 1);
-
+  const board = join(root, "board.md");
+  const link = "## Needs you\n- **7.** menu: Keep it? a keep / b drop. See ~/docs/test/plan.md\n";
+  writeFileSync(board, link);
+  const quiet = { ...event, last_assistant_message: "Done." };
+  assert.match(invoke(quiet).stdout, /Needs you 7/);
+  assert.equal(invoke(quiet).stdout, "");
+  writeFileSync(board, link.replace("**7.", "**8."));
+  assert.match(invoke(quiet).stdout, /Needs you 8/);
 });
 
-test("count each direct question once and only successful new asks", () => {
-  const two = "Why does it stall? Can I restart it?";
-  assert.deepEqual(questions([two], []), ["Why does it stall?", "Can I restart it?"]);
-  assert.equal(questions([two], ['activity ask "Why the stall?" answered "A slow disk"']).length, 1);
-  assert.deepEqual(questions([two], ['activity ask "Can I restart it?" answered "Yes"']), ["Why does it stall?"]);
+test("a new ask anywhere in the turn is enough, including inside a substitution", () => {
+  const two = "Why does it stall after one page? Can I restart it from the top?";
+  assert.deepEqual(questions([two], []), ["Why does it stall after one page?", "Can I restart it from the top?"]);
+  assert.deepEqual(questions([two], ['activity ask "Why the stall?" answered "A slow disk"']), []);
+  assert.deepEqual(questions([two], ['n=$(activity ask "Why the list jumped" answered "A slow disk" | tail -1)']), []);
   assert.equal(questions([two], ["activity ask list", "activity ask 7 live"]).length, 2);
   assert.deepEqual(
     questions(
-      ["Can you make the menu wider?", "Is it done?", "What about this?", "Why did it stop?"],
+      ["Can you make the menu wider?", "Is it done?", "What about this?", "Why did it stop after one page?"],
       ['printf %s "$words" | activity ask "Why did it stop?" answered "Busy" --said -'],
     ),
     [],
@@ -91,6 +101,13 @@ test("count each direct question once and only successful new asks", () => {
   );
 });
 
+test("passing questions stay quiet and seven words count", () => {
+  assert.deepEqual(questions(["Why did the first page jump?"], []), []);
+  const q = "Why did the first page jump again?";
+  assert.deepEqual(questions([q], []), [q]);
+  assert.deepEqual(questions([q], ['n=$(activity ask "Page jump" answered "Busy")']), []);
+});
+
 test("claims need evidence for that kind of claim", () => {
   const reply = "PR #17 won't merge. I forgot to set it up. The doc is open.";
   assert.equal(claims(reply, ["gh pr view 17 --json title"]).length, 3);
@@ -106,4 +123,22 @@ test("claims need evidence for that kind of claim", () => {
   assert.equal(claims("It was never set up.", ["gh pr list --state all"]).length, 0);
   assert.equal(claims("Can PR #17 merge? The menu is open.", []).length, 0);
   assert.equal(claims("It will auto-merge. I’ve opened the document.", ["gh pr view 17 --json title"]).length, 2);
+});
+
+test("a numbered board link needs its own question, choices and an open verdict", () => {
+  const board = "## Needs you\n- **7.** menu: Keep it? a keep / b drop. See ~/docs/test/plan.md\n";
+  const good = "# Menu\n\nVerdict: needs you: pick one\n\n## 7. Keep it?\n\n- **a. Keep.**\n- **b. Drop.**";
+  for (const text of [null, good.replace("7.", "8."), good.split("- **")[0], good.replace("needs you", "done")])
+    assert.deepEqual(
+      brokenLinks(board, () => text),
+      ["7"],
+    );
+  assert.deepEqual(
+    brokenLinks(board, () => good),
+    [],
+  );
+  assert.deepEqual(
+    brokenLinks(board.replace("menu:", "menu (live now):"), () => null),
+    [],
+  );
 });

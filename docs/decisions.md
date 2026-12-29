@@ -202,7 +202,11 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   a merge through unasked. Only a command whose words started a guard, or one that
   arrived cut off, can be stopped that way. `onFailure: "block"` covers a hook
   that can't start or runs out of time, which does stop any command.
-  Neither hq hook ever exits 2, which would keep the session going:
+  The December 28 pick adds one HQ Stop check for evidence and links.
+  It skips unreadable inputs and remembers reported board numbers and the
+  session ID. The missed-question reminder stays off: even after ignoring
+  short questions and turns with a new request, it flagged more than one
+  human turn in ten in a week’s replay. The other HQ hooks stay advisory:
   `wait-guard.sh` always exits 0, and `save-close.sh` exits 1 only when it
   can't save a close. `activity-close.sh` is `async`, so it can take its time:
   nothing waits for it, and its output is never shown. In `opencode/cli.json`, keep

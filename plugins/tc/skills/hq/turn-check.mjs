@@ -1,4 +1,9 @@
+import { linesAsking } from "../../../../herdr-app/mods/tc-side/asks.js";
+import { pageOf } from "../../../../herdr-app/shared/markdown.js";
+import { questionsIn } from "../../../../herdr-app/shared/questions.js";
+import { verdictAt } from "../../../../herdr-app/shared/verdict.js";
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 
@@ -56,7 +61,8 @@ function recent(file) {
   }
 }
 
-export function assess(event, home = os.homedir()) {
+// The seven-day replay still flagged over one in ten human turns. Keep this reminder off.
+export function assess(event, home = os.homedir(), remindQuestions = false) {
   if (event.stop_hook_active || !event.session_id || event.agent_id) return [];
   const root = path.join(home, ".local/state/hq");
   try {
@@ -64,21 +70,60 @@ export function assess(event, home = os.homedir()) {
     const rows = recent(event.transcript_path);
     if (!rows.length) return [];
     const { prompts, commands, reply } = turnOf(rows);
-    const missing = questions(prompts, commands);
+    const missing = remindQuestions ? questions(prompts, commands) : [];
     const reminders = claims(event.last_assistant_message ?? reply, commands);
-    if (missing.length)
-      reminders.push(
-        `Check Activity and save missing questions with activity ask, including the answer if known: ${missing.join(" ")}`,
-      );
+    if (missing.length) {
+      const marker = path.join(root, "questions-reported");
+      const digest = questionHash(event.session_id, missing);
+      if (!fs.existsSync(marker) || fs.readFileSync(marker, "utf8") !== digest) {
+        fs.writeFileSync(marker, digest, { mode: 0o600 });
+        reminders.push(
+          `Check Activity and save missing questions with activity ask, including the answer if known: ${missing.join(" ")}`,
+        );
+      }
+    }
+    const board = path.join(root, "board.md");
+    if (fs.existsSync(board)) {
+      const wrong = brokenLinks(fs.readFileSync(board, "utf8"), (doc) => {
+        const file = path.join(home, doc.slice(2));
+        try {
+          const stat = fs.statSync(file);
+          if (!stat.isFile() || stat.size > 512000) return undefined;
+          return fs.readFileSync(file, "utf8");
+        } catch (error) {
+          return error.code === "ENOENT" ? null : undefined;
+        }
+      });
+      // A stale board line can outlast the turn. Only remember its number.
+      const marker = path.join(root, "links-reported");
+      const previous = fs.existsSync(marker) ? fs.readFileSync(marker, "utf8") : "";
+      const seen = previous.split("\n");
+      const fresh = wrong.filter((n) => seen[0] !== event.session_id || !seen.includes(n));
+      const next = wrong.length ? [event.session_id, ...wrong].join("\n") : "";
+      if (next !== previous) fs.writeFileSync(marker, next, { mode: 0o600 });
+      if (fresh.length)
+        reminders.push(
+          `Fix Needs you ${fresh.join(", ")}: link a document with that question number, its choices and a “Verdict: needs you” line, or remove the line if answered.`,
+        );
+    }
     return reminders;
   } catch {
     return [];
   }
 }
 
-// Dictated questions without a clear boundary are too easy to mistake for instructions.
+export function questionHash(session, missing) {
+  return createHash("sha256")
+    .update(JSON.stringify([session, missing]))
+    .digest("hex");
+}
+
+// A single saved ask can cover several questions in the same turn.
 export function questions(prompts, commands) {
-  const direct = prompts.flatMap((prompt) => {
+  const save =
+    /(?:^|[;&|\n]|\$\()\s*(?:node\s+)?(?:\S*\/)?activity(?:\.mjs)?\s+ask\s+(?:"[^"\n]* [^"\n]+"|'[^'\n]* [^'\n]+')/;
+  if (commands.some((cmd) => save.test(cmd))) return [];
+  return prompts.flatMap((prompt) => {
     if (
       prompt.length > 750 ||
       /^(?:[<>{}#/]|[-*] |["“`])|```|https?:|Answered (?:in|from) (?:Docs|the sidebar)/im.test(prompt)
@@ -88,6 +133,7 @@ export function questions(prompts, commands) {
       .split(/(?<=[?!.])\s+|\n/)
       .filter(
         (part) =>
+          part.trim().split(/\s+/).length >= 7 &&
           /^(?:why|where|when|which|what|who|how|is|are|can|could|did|does|do|would|should|will|was|were|has|have)\b[^?]{6,220}\?$/i.test(
             part,
           ) &&
@@ -96,19 +142,6 @@ export function questions(prompts, commands) {
           ),
       );
   });
-  const saved = commands.flatMap(
-    (cmd) =>
-      cmd.match(
-        /(?:^|[;&|\n])\s*(?:node\s+)?(?:\S*\/)?activity(?:\.mjs)?\s+ask\s+(?:"[^"\n]* [^"\n]+"|'[^'\n]* [^'\n]+')/g,
-      ) ?? [],
-  );
-  let unmatched = 0;
-  for (const save of saved) {
-    const index = direct.findIndex((question) => save.includes(question));
-    if (index < 0) unmatched++;
-    else direct.splice(index, 1);
-  }
-  return direct.slice(unmatched);
 }
 
 export function claims(reply, commands) {
@@ -145,6 +178,29 @@ export function claims(reply, commands) {
     }
   }
   return missing;
+}
+
+export function brokenLinks(board, readDoc) {
+  return linesAsking(board).flatMap(({ line, number, docs }) => {
+    if (line.includes("(live now)")) return [];
+    for (const path of docs) {
+      if (!/^~\/docs\/[^/\\:]+\/[^/\\:]+\.md$/.test(path) || path.includes("/../")) continue;
+      const text = readDoc(path);
+      if (text === undefined) continue; // Unreadable, as opposed to known missing.
+      if (!text) return [number];
+      const lines = text.split(/\r?\n/);
+      const verdict = lines
+        .slice(0, 12)
+        .map((_, i) => verdictAt(lines, i))
+        .find(Boolean);
+      if (
+        verdict?.verdict.kind !== "needs" ||
+        !questionsIn(pageOf(text)).some((q) => String(q.id) === number && q.options.length >= 2)
+      )
+        return [number];
+    }
+    return [];
+  });
 }
 
 if (import.meta.main) {
