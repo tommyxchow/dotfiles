@@ -41,6 +41,7 @@ import {
   lightsOnWater,
 } from "./town-city.js";
 import { STARS, isLive, livelierAt, livesIn } from "./town-alive.js";
+import { drives, sails, trafficAt } from "./town-road.js";
 import { STEP } from "./town-moves.js";
 import { isCalmer, lightAt } from "./shared/sky.js";
 import { CALMER, INK, STAR } from "./town-sky.js";
@@ -504,9 +505,13 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     // The more the lamps show, the less of the road does, or it would outshine them. They have it glow a little, each lane in its own.
     const paved = mix(seen(ROAD.pale, 0.12), seen(ROAD.dark, 0.12, false), 0.7 * lamps);
     for (const { goes, at } of lanes)
-      one(front, lamps ? mix(paved, LAMPS[goes].color, LAMPS[goes].glows * lamps) : paved, (its) => {
-        for (const [x, y, high] of at) its.put(x, y, 1, high);
-      });
+      one(
+        front,
+        lamps ? mix(paved, ...(goes < 0 ? ["#fff0cc", 0.05 * lamps] : ["#ff4d3d", 0.03 * lamps])) : paved,
+        (its) => {
+          for (const [x, y, high] of at) its.put(x, y, 1, high);
+        },
+      );
     roadAt = front.length;
   }
 
@@ -638,13 +643,16 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
   // Whether a cell is in sight past the land. The headland's foot is at the water's far side, with more water before it.
   const isOut = (x, y) =>
     y >= Math.round(Math.max(ridge(x), domes(x), hills(x), ground(x))) && !(y >= FAR_FOOT && y < Math.round(far(x)));
-  // Each window over there that goes on and off by itself and that no hill hides. They're drawn with the cars.
+  // The windows over there that no hill hides. Nearly half go on and off by themselves (town-alive.js), and the rest are lit or dark all evening.
   const windows = [];
   if (hour === "night")
     for (const { x, up, seed, tone } of WINDOWS) {
       const [at, y] = [x - aside, SEA + up];
       if (at >= from && at < to && isOut(at, y)) windows.push({ x: at, y, seed, tone });
     }
+  one(back, clear(CITY_LIGHTS.warm, 0.9 * own), (its) => {
+    for (const { x, y, seed } of windows) if (!(isAlive && isLive({ seed })) && chance(seed, 17) > 0.42) its.put(x, y);
+  });
   yield;
   // What's alive has to be in sight: over all the land, and behind nothing that stands on it.
   const open = (spots) => {
@@ -713,14 +721,39 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
         },
       })
     : { slots: [], more: [] };
+  yield;
+  // What drives and sails (town-road.js). With less motion asked for the cars stand on the road, on wheels that don't turn.
+  const sees = (x, y) => isOut(x, y) && y >= near(x),
+    moving = round
+      ? []
+      : [
+          ...drives({ lanes: road, many: trafficAt(now), lamps, faint: clear }),
+          ...(isAlive
+            ? sails({
+                from,
+                to,
+                aside,
+                sees,
+                sea: SEA,
+                span: { from: BRIDGE.from - aside, to: BRIDGE.to - aside, y: SEA + BRIDGE.deck + 1 },
+                lamps,
+                own,
+                boat,
+                hull,
+                warm: CITY_LIGHTS.warm,
+                faint: clear,
+              })
+            : []),
+        ];
+  yield;
   return {
     from,
     to,
     aside,
-    road,
-    ferry: isAlive && { sees: (x, y) => x >= from && x < to && y >= near(x) && isOut(x, y), boat, hull },
-    windows: windows.filter((one) => !isAlive || !isLive(one)),
-    slots,
+    road, // This one and the next are for the tests.
+    windows,
+    many: trafficAt(now),
+    slots: [...moving, ...slots],
     more,
     sky: { was, next, part },
     own,
@@ -779,137 +812,19 @@ export const fogOf = ({ from, aside, ridge, fog }, at) =>
     { from },
   );
 
-// The cars, each a cell further at every step: how far it is until the same ones come again, and where each lane's start, the ones that also go late
-// at night first and the ones that only go in the evening last. They're unevenly apart and stay so, or one would run into another.
-const AGAIN = 156,
-  CARS = [
-    [12, 118, 58, 71, 34, 95, 141],
-    [31, 104, 76, 149, 11, 57, 128],
-  ],
-  PAINTS = ["#fbfaf5", "#2c3440", "#3f6a94", "#c0402f"],
-  // Once it's dark a car is only its lights, white from the front and red from behind, and what they shed: how much on each cell of the road
-  // toward here, which is `ahead` of the one that comes, and further along, where the one that leaves lights its own way. From the third
-  // cell on the grass by the road has some of it too. Two cells often share one, since each other strength is one more shape at every step.
-  AHEAD = [0.86, 0.66, 0.66, 0.42, 0.42, 0.24, 0.24, 0.1, 0.1],
-  LAMPS = {
-    1: { color: "#ff4d3d", glows: 0.03, sheds: [0.34, 0.13], ahead: AHEAD.slice(2) },
-    "-1": { color: "#fff0cc", glows: 0.05, sheds: AHEAD, ahead: [] },
-  },
-  BEAM = "#ffdf9e",
-  // As it gets dark each puts its lights on in its own time.
-  isOn = (lamps, i, n) => lamps > 0.12 + 0.55 * chance(10 * i + n, 77);
-// How many go in each lane at `now`: the evening's traffic, and hardly any late at night.
-export const trafficAt = (now) => {
-  const hour = new Date(now).getHours();
-  return hour >= 17 && hour < 22 ? 7 : hour >= 23 || hour < 5 ? 2 : 4;
-};
-// Which go, as a Set of "lane nth", from `was`: one only comes or goes where nobody sees it.
-export function carsOut({ road, aside }, at, was, now) {
-  const many = trafficAt(now);
-  return new Set(
-    road.flatMap(({ goes, at: seen }, i) =>
-      CARS[i].flatMap((start, n) => {
-        const id = `${i} ${n}`,
-          inSight = was && seen.has(whereAt(start, goes, at) - aside);
-        return (inSight ? was.has(id) : n < many) ? [id] : [];
-      }),
-    ),
-  );
-}
-const whereAt = (start, goes, at) => ROAD.from + ((((start + goes * Math.floor(at / STEP)) % AGAIN) + AGAIN) % AGAIN);
-// A ferry that goes over the water, and at night the lights of a car on the bridge now and then. Both go by the cars' clock, a cell every so many
-// of its steps, and are out of sight for much of their way.
-const FERRY = { from: 128, long: 190, steps: 3, down: 9, rows: ["..##..", ".####.", "######"] },
-  CROSSES = { long: 130, color: "#fff3d6" };
-export function boatsAt({ ferry, aside, lamps }, at) {
-  if (!ferry) return [];
-  const [boat, hull, light, car] = Array.from({ length: 4 }, () => new Cells()),
-    step = Math.floor(at / STEP),
-    left = FERRY.from - (Math.floor(step / FERRY.steps) % FERRY.long) - aside,
-    put = (its, x, y) => ferry.sees(x, y) && its.put(x, y);
-  for (const [i, row] of FERRY.rows.toReversed().entries())
-    for (const { index } of row.matchAll(/#/g)) {
-      const [x, y] = [left + index, SEA - FERRY.down + i];
-      put(i ? boat : hull, x, y);
-      if (i === 1) put(light, x, y);
-      else if (!i && index % 2) put(light, x, y - 1);
-    }
-  const on = BRIDGE.from + (step % CROSSES.long);
-  if (lamps > 0.5 && on <= BRIDGE.to) put(car, on - aside, SEA + BRIDGE.deck + 1);
-  return [
-    [hull, ferry.hull],
-    [boat, ferry.boat],
-    [light, clear(CITY_LIGHTS.warm, lamps)],
-    [car, CROSSES.color],
-  ].flatMap(([{ runs }, fill]) => (runs.length && !fill.endsWith("00") ? [{ fill, runs }] : []));
-}
-// Where they are as their clock has it. `out` are those that go, or all.
-export function carsAt({ road, aside, lamps: dark }, at, out = null) {
-  const lamps = new Map(),
-    shed = new Map(), // By cell, the most any of them sheds there.
-    sheet = new Map(),
-    put = (color, ...cell) => {
-      if (!sheet.has(color)) sheet.set(color, new Cells());
-      sheet.get(color).put(...cell);
-    };
-  for (const [i, { goes, at: seen }] of road.entries())
-    for (const [n, start] of CARS[i].entries()) {
-      if (out ? !out.has(`${i} ${n}`) : n > 3) continue;
-      const x = whereAt(start, goes, at) - aside;
-      if (!isOn(dark, i, n)) {
-        for (let on = x; on < x + Math.round(ROAD.lane(x + aside)) + 1; on++)
-          if (seen.has(on)) put(PAINTS[(n + i) % PAINTS.length], on, seen.get(on).y, 1, seen.get(on).high);
-        continue;
-      }
-      const { color, sheds, ahead } = LAMPS[goes];
-      if (seen.has(x)) lamps.set(`${i} ${n}`, { cell: `${x} ${seen.get(x).y}`, color, x, y: seen.get(x).y });
-      const falls = (x, part, color, k) => {
-        const on = seen.get(x);
-        if (!on) return;
-        const put = (y, part) => {
-          const cell = `${x} ${y}`;
-          if (!(shed.get(cell)?.part >= part)) shed.set(cell, { x, y, part, color });
-        };
-        for (let y = on.y; y < on.y + on.high; y++) put(y, part);
-        if (color === BEAM && k > 1)
-          for (const y of on.beside) put(y, AHEAD[Math.min(AHEAD.length - 1, AHEAD.indexOf(part) + 2)]);
-      };
-      for (const [k, part] of [sheds[0], ...sheds].entries()) falls(x - k, part, goes < 0 ? BEAM : color, k);
-      for (const [k, part] of ahead.entries()) falls(x + 1 + k, part, BEAM, k);
-    }
-  const under = new Set([...lamps.values()].map(({ cell }) => cell));
-  for (const [cell, { x, y, part, color }] of shed) if (!under.has(cell)) put(clear(color, part * dark), x, y);
-  for (const { color, x, y } of lamps.values()) put(color, x, y);
-  return [...sheet].map(([fill, { runs }]) => ({ fill, runs }));
-}
-// The windows that are lit after `lived` ms. Each may change every couple of minutes and at a time of its own, so there's one now and then.
-const TURNS_MS = 170_000;
-export function windowsAt({ windows, own }, lived) {
-  const its = new Cells();
-  for (const { x, y, seed } of windows)
-    if (chance(seed, 17 + Math.floor(lived / TURNS_MS + chance(seed, 18))) > 0.58) its.put(x, y);
-  return its.runs.length ? [{ fill: clear(CITY_LIGHTS.warm, 0.9 * own), runs: its.runs }] : [];
-}
-// All that also moves with nobody pointing at it, and with `pace` of what the pointer adds. `kept` is one `keptCars` for each place that shows it, which
-// has the lit windows for a few seconds and what was last drawn. A draw that's late already gives that again: on a full computer Herdr cut
-// one off in here, and the hills had its error in place of the cars (12/28).
-const LIT_MS = 5000,
-  LATE_MS = 15; // Of the 50 ms, since the next piece can be slow too.
-/** @returns {{ its: object | null, lit: { nth: number, paths: any[] } | null, drawn: any[] | null }} */
-export const keptCars = () => ({ its: null, lit: null, drawn: null });
-export function carsOf(its, at, { out = null, lived = 0, pace = 0, kept = keptCars() } = {}) {
-  if (kept.its !== its) Object.assign(kept, { its, lit: null, drawn: null });
+// What the pointer adds, `pace` of it after `lived` ms, as paths. `kept` is one `keptMore` for each place that shows it, which has what was last drawn.
+// A draw that's late already gives that again: on a full computer Herdr cut one off in here, and the hills had its error in its place (12/28).
+const LATE_MS = 15; // Of the 50 ms, since the next piece can be slow too.
+/** @returns {{ its: object | null, drawn: any[] | null }} */
+export const keptMore = () => ({ its: null, drawn: null });
+export function moreOf(its, { lived = 0, pace = 0, kept = keptMore() } = {}) {
+  if (kept.its !== its) Object.assign(kept, { its, drawn: null });
   const began = Date.now(),
     isLate = () => kept.drawn && Date.now() - began > LATE_MS,
-    nth = Math.floor(lived / LIT_MS);
-  if (kept.lit?.nth !== nth) kept.lit = { nth, paths: pathsOf(windowsAt(its, lived), its) };
-  const all = [...kept.lit.paths];
-  for (const shapes of [() => livelierAt(its, lived, pace), () => boatsAt(its, at), () => carsAt(its, at, out)]) {
+    all = [];
+  for (const shape of livelierAt(its, lived, pace)) {
     if (isLate()) return kept.drawn;
-    for (const shape of shapes()) {
-      if (isLate()) return kept.drawn;
-      all.push(...pathsOf([shape], its));
-    }
+    all.push(...pathsOf([shape], its));
   }
   return (kept.drawn = all);
 }
@@ -923,7 +838,7 @@ const SLICE_MS = 5,
 export function scene(kept, how, cx, ready) {
   const { wide, now, dark, shipped = 0, round = 0, still = false } = how,
     lies = JSON.stringify([wide, seasonOf(now), isTree(now), dark, Math.min(MOST_OAKS, shipped), round, still]),
-    key = `${lies} ${JSON.stringify(Object.values(lightAt(now)))}`,
+    key = `${lies} ${JSON.stringify(Object.values(lightAt(now)))} ${trafficAt(now)}`,
     has = kept.get(key);
   if (has?.its) return has.its;
   if (checking()) return null; // Herdr's check warns of any timer it leaves behind.

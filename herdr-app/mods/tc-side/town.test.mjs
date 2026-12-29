@@ -9,22 +9,9 @@ import { findAll, loadMod, theme } from "../../test/fake-host.mjs";
 const { dayIn, happens, isTree, saysOf, seasonOf } = await loadMod("tc-side/town.js");
 const { lightAt, skyAt } = await import("../../shared/sky.js");
 const { SEA, fogAt, groundAt } = await loadMod("tc-side/town-bay.js"),
-  { BRIDGE, MAST, TOWERS, cityTop, lightsOn } = await loadMod("tc-side/town-city.js");
-const {
-  HIGH,
-  carsAt,
-  carsOf,
-  carsOut,
-  fogTimes,
-  keptCars,
-  mix,
-  oaksFor,
-  outline,
-  scene,
-  sceneOf,
-  trafficAt,
-  windowsAt,
-} = await loadMod("tc-side/town-scene.js");
+  { BRIDGE, LIGHTS, MAST, TOWERS, cityTop, lightsOn } = await loadMod("tc-side/town-city.js");
+const { HIGH, fogTimes, keptMore, moreOf, mix, oaksFor, outline, scene, sceneOf } =
+  await loadMod("tc-side/town-scene.js");
 const { livelierAt } = await loadMod("tc-side/town-alive.js");
 const { paceAt } = await loadMod("tc-side/town-moves.js");
 const { ROCKET, beatOf, drawnAs, figure, shapesOf } = await loadMod("tc-side/town-crew.js");
@@ -167,8 +154,40 @@ test("at night it's dark in every season and either theme, the season is only a 
             fill.length === 7 && runs.some((run) => run.y === y && run.x <= x && x < run.x + run.wide),
         ).fill;
       assert.ok(bright(paved) < 60, `${why}: ${paved}`);
-      const lamps = carsAt(night, 0).filter(({ fill }) => fill.length === 7);
-      assert.ok(lamps.length === 2 && lamps.every(({ fill }) => far(fill, paved) > 150));
+      const lamps = night.slots.filter(({ wheel }) => /^cars-\d-(head|tail)$/.test(wheel)).map(({ color }) => color);
+      assert.equal(new Set(lamps.map((color) => color.slice(0, 7))).size, 2);
+      assert.ok(lamps.every((color) => far(color, paved) > 150));
+    }
+});
+
+test("a car stands out from the road at every step of the light, in both lanes", () => {
+  const SEEN = 90,
+    mixed = (over, under) => {
+      const part = over.length > 7 ? Number.parseInt(over.slice(7), 16) / 255 : 1,
+        [a, b] = [rgbOf(over), rgbOf(under)];
+      return `#${a
+        .map((n, i) =>
+          Math.round(b[i] + (n - b[i]) * part)
+            .toString(16)
+            .padStart(2, "0"),
+        )
+        .join("")}`;
+    };
+  for (const dark of [true, false])
+    for (let minutes = 5 * 60; minutes < 24 * 60; minutes += 12) {
+      const its = sceneOf({ wide: 240, now: at(11, 0) + minutes * 60_000, dark });
+      for (const lane of its.road) {
+        const [x, { y }] = [...lane.at][0],
+          paved = its.front.find(
+            ({ fill, runs = [] }) =>
+              fill.length === 7 && runs.some((run) => run.y === y && run.x <= x && x < run.x + run.wide),
+          ).fill,
+          slots = its.slots.filter(
+            ({ wheel, goes }) => goes === lane.goes && /^cars-[358]-(a|b|lamp|head|tail)$/.test(wheel),
+          ),
+          best = Math.max(...slots.map(({ color }) => far(mixed(color, paved), paved)));
+        assert.ok(best > SEEN, `${dark ? "dark" : "light"} at ${minutes / 60}, ${lane.goes}: ${best}`);
+      }
     }
 });
 
@@ -261,10 +280,11 @@ test("a car's lights reach the road and the grass by it, and nothing that stands
             runs.flatMap(({ x, y, wide }) => Array.from({ length: wide }, (_, i) => `${x + i} ${y}`)),
           ),
       ),
-      lit = new Set();
-    for (let clock = 0; clock < 156 * 140; clock += 140)
-      for (const { runs } of carsAt(its, clock))
-        for (const { x, y, wide } of runs) for (let i = x; i < x + wide; i++) lit.add(`${i} ${y}`);
+      lit = new Set(
+        its.slots
+          .filter(({ wheel }) => /^cars-\d-(head|tail|ahead)$/.test(wheel))
+          .flatMap(({ x, y, wide }) => Array.from({ length: wide }, (_, i) => `${x + i} ${y}`)),
+      );
     assert.ok(lit.size > roads.size, "the grass too");
     assert.deepEqual(
       [...lit].filter((cell) => stands.has(cell)),
@@ -327,98 +347,22 @@ test("the bridge, the pyramid, the rounded tower and the mast are in sight at ev
   assert.ok(lightsOn(1) === 1 && lightsOn(0.8) < 0.5 && lightsOn(0) === 0, "at dusk only its first lights are on");
 });
 
-test("the cars are on the highway at rest, and each goes on from there by a cell at most", () => {
-  const STEP = 140;
-  for (const wide of [134, 194, 240])
-    for (const hour of [12, 22])
-      for (const shipped of [0, 60]) {
-        const its = sceneOf({ wide, now: at(11, hour), dark: true, shipped }),
-          cells = (now) =>
-            // The lamps, and not what they shed.
-            carsAt(its, now).flatMap(({ fill, runs }) =>
-              (fill.length === 7 ? runs : []).flatMap(({ x, y, wide }) =>
-                Array.from({ length: wide }, (_, i) => ({ fill, x: x + i, y })),
-              ),
-            ),
-          edges = its.road.flatMap(({ at }) =>
-            [...at.keys()].filter((x) => !at.has(x - 1) || !at.has(x + 1) || !at.has(x + 2) || !at.has(x - 2)),
-          ),
-          lanes = new Set(
-            its.road.flatMap(({ at }) =>
-              [...at].flatMap(([x, { y, high }]) => Array.from({ length: high }, (_, i) => `${x} ${y + i}`)),
-            ),
-          );
-        // All that's painted over the road, of which each lane is the first shape that has every cell of it that's in sight.
-        const covers = its.front.map(
-            ({ runs = [] }) =>
-              new Set(runs.flatMap(({ x, y, wide }) => Array.from({ length: wide }, (_, i) => `${x + i} ${y}`))),
-          ),
-          over = covers.slice(
-            1 +
-              Math.max(
-                ...its.road.map(({ at }) =>
-                  covers.findIndex((all) => [...at].every(([x, { y, high }]) => all.has(`${x} ${y + high - 1}`))),
-                ),
-              ),
-          );
-        assert.ok(over.length > 3 && over.length < covers.length);
-        assert.ok(
-          [...lanes].every(
-            (cell) => !over.some((all, i) => all.has(cell) && its.front.at(i - over.length).fill.length === 7),
-          ),
-        );
-        assert.ok(cells(0).length >= 2, `${wide} at ${hour} with ${shipped}: ${cells(0).length}`);
-        for (let now = 0; now < 160 * STEP; now += STEP) {
-          const was = cells(now);
-          assert.ok(was.every(({ x, y }) => lanes.has(`${x} ${y}`)));
-          for (const { fill, x } of cells(now + STEP))
-            assert.ok(
-              edges.includes(x) || was.some((one) => one.fill === fill && Math.abs(one.x - x) <= 1),
-              `one came from nowhere at ${x}, ${now} in ${wide}`,
-            );
-        }
-      }
-});
-
-test("the evening has more cars than the day and late at night has hardly any, and one only comes or goes where nobody sees it", () => {
-  const count = (hour) => trafficAt(at(11, hour));
-  assert.ok(count(19) > count(12) && count(12) > count(2) && count(2) > 0);
-  const its = sceneOf({ wide: 240, now: at(11, 21), dark: true }),
-    seen = (clock, out) =>
-      carsAt(its, clock, out)
-        .filter(({ fill }) => fill.length === 7)
-        .flatMap(({ runs }) => runs).length;
-  let out = carsOut(its, 0, null, at(11, 21));
-  assert.equal(out.size, 2 * count(21));
-  const before = seen(0, out);
-  assert.equal(seen(0, carsOut(its, 0, out, at(11, 23))), before, "late now, and all of them still on their way");
-  for (let clock = 0; clock < 160 * 140; clock += 140) out = carsOut(its, clock, out, at(11, 23));
-  assert.equal(out.size, 2 * count(23));
-});
-
-test("only at night the city has windows, and now and then one goes on or off", () => {
+// Tommy, 12/28: "city lights dont do nothing".
+test("only at night the city has windows, and about every other second one goes on or off", () => {
   assert.equal(sceneOf({ wide: 240, now: at(11, 12), dark: true }).windows.length, 0);
   const its = sceneOf({ wide: 240, now: at(11, 22), dark: true }),
-    lit = (lived) =>
-      new Set(
-        windowsAt(its, lived).flatMap(({ runs }) =>
-          runs.flatMap(({ x, y, wide }) => Array.from({ length: wide }, (_, i) => `${x + i} ${y}`)),
-        ),
-      ),
-    changes = Array.from({ length: 600 }, (_, i) => {
-      const [was, is] = [lit(i * 1000), lit((i + 1) * 1000)];
-      return [...was.symmetricDifference(is)].length;
-    });
-  const all = changes.reduce((a, b) => a + b);
-  assert.ok(all > 30 && all < 150, `${all} in ten minutes`);
-  assert.ok(Math.max(...changes) <= 3, "never many at once");
-  assert.ok(lit(0).size > 8);
+    // Each goes on and off once a turn. The fir's lights are among them, further down.
+    alive = its.slots.filter(({ wheel, y }) => wheel === "lit" && y >= SEA),
+    changes = alive.reduce((sum, { ms }) => sum + 2000 / ms, 0);
+  assert.ok(alive.length > 8 && alive.length < its.windows.length, `${alive.length} of ${its.windows.length}`);
+  assert.ok(changes > 0.2 && changes < 1.5, `${changes} a second`);
 });
 
 const HOURS = { night: 23, dawn: 8, day: 12, dusk: 17 },
   // The last are the fir's lights by day. In a narrow sidebar land hides nearly all of the fog, and only its edge moves.
   ALWAYS = ["glint", "lit"];
-const kindsOf = (its) => [...new Set(its.slots.map(({ wheel }) => wheel))].sort();
+const drives = ({ wheel }) => wheel.startsWith("cars-"); // Those have tests of their own (town-road.test.mjs).
+const kindsOf = (its) => [...new Set(its.slots.filter((one) => !drives(one)).map(({ wheel }) => wheel))].sort();
 
 test("something goes on in the hills at every hour and width, all of it in sight and none of it much", () => {
   for (const [light, hour] of Object.entries(HOURS))
@@ -438,9 +382,9 @@ test("something goes on in the hills at every hour and width, all of it in sight
         why,
       );
       assert.equal(kinds.includes("birds"), light !== "night", `${why}: birds`);
-      assert.ok(its.slots.length <= 48, `${why}: ${its.slots.length}, and each costs something at every step`);
+      assert.ok(its.slots.length <= 110, `${why}: ${its.slots.length}, and each costs something at every step`);
       const solid = its.front.filter(({ fill }) => fill.length === 7).flatMap(({ runs = [] }) => runs);
-      for (const { wheel, x, y, wide, high = 1, ms, color } of its.slots) {
+      for (const { wheel, x, y, wide, high = 1, ms, color } of its.slots.filter((one) => !drives(one))) {
         assert.ok(x >= its.from && x + wide <= its.to && y >= 0 && y + high <= HIGH, `${why}: ${wheel} at ${x} ${y}`);
         assert.ok(Number.isInteger(x) && Number.isInteger(y) && ms > 5000, `${why}: ${wheel}`);
         // In one that's shorter, what drifts through would be cut at its ends.
@@ -480,14 +424,19 @@ test("no two stars, windows, glints, lights or drifts go at one pace", () => {
 test("a star or window that's alive isn't in the drawing too, and a card and whoever wants less motion have all of them in it", () => {
   const how = { wide: 240, now: at(11, 23), dark: true },
     [alive, still, card] = [sceneOf(how), sceneOf({ ...how, still: true }), sceneOf({ ...how, round: 6 })];
-  assert.deepEqual([still.slots, still.more, card.slots, card.more], [[], [], [], []]);
+  assert.deepEqual([still.more, card.slots, card.more], [[], [], []]);
+  assert.ok(still.slots.length > 5 && still.slots.every(drives), "the cars stand on the road");
   const drawn = (its) => cellsOf(its.back.filter(({ runs }) => runs)),
     of = (kind) => alive.slots.filter(({ wheel }) => wheel === kind);
   assert.ok(drawn(still) - drawn(alive) >= of("star").length + of("lamp").length);
   const lit = of("lit").filter(({ seed }) => seed !== undefined);
-  assert.equal(alive.windows.length + lit.length, still.windows.length);
-  assert.ok(lit.length > 1 && alive.windows.length > lit.length);
-  assert.ok(lit.every((one) => !alive.windows.some(({ x, y }) => x === one.x && y === one.y)));
+  const warm = new Set(
+    alive.back
+      .filter(({ fill }) => fill === `${LIGHTS.warm}e6`)
+      .flatMap(({ runs }) => runs.flatMap(({ x, y, wide }) => Array.from({ length: wide }, (_, i) => `${x + i} ${y}`))),
+  );
+  assert.ok(lit.length > 1 && warm.size > 1);
+  assert.ok(lit.every(({ x, y }) => !warm.has(`${x} ${y}`)));
 });
 
 test("what the pointer adds is nothing at rest, comes in a little at a time, and none of it jumps", () => {
@@ -800,16 +749,16 @@ test("HQ looks where it's told to and now and then round at the others", () => {
 });
 
 // Tommy, 12/28: on a full computer the hills had Herdr's error in place of the cars, from a draw that was cut off while their paths were made.
-test("a draw of the cars that's late already gives what was last drawn, for the same hills alone", (t) => {
+test("a draw of what the pointer adds that's late already gives what was last drawn, for the same hills alone", (t) => {
   const its = sceneOf({ wide: 240, now: at(11, 22), dark: true }),
-    kept = keptCars(),
-    first = carsOf(its, 0, { kept });
+    kept = keptMore(),
+    how = (lived) => ({ lived, pace: 1, kept }),
+    first = moreOf(its, how(0));
   assert.ok(first.length > 1);
-  assert.notEqual(carsOf(its, 5000, { kept }), first, "in time they go on");
+  assert.notEqual(moreOf(its, how(5000)), first, "in time they go on");
   const last = kept.drawn;
   let now = Date.now();
   t.mock.method(Date, "now", () => (now += 9));
-  assert.equal(carsOf(its, 9000, { kept }), last);
-  const others = { ...its };
-  assert.notEqual(carsOf(others, 9000, { kept }), last, "other hills are drawn whole");
+  assert.equal(moreOf(its, how(9000)), last);
+  assert.notEqual(moreOf({ ...its }, how(9000)), last, "other hills are drawn whole");
 });

@@ -1237,8 +1237,8 @@ export default class SheetSide extends View {
       .on_hover(town.points)
       .on_mouse_move(({ bounds }) => (this.agents.strip.box = bounds))
       .children(
-        // Each in a view of its own, so a step draws the cars, and neither the hills nor what can be pointed at.
-        ["back", "fog", "front", "cars", "crew", "fliers", "people"].flatMap((layer) => [
+        // Each in a view of its own, so a step draws the fog, and neither the hills nor what can be pointed at.
+        ["back", "fog", "front", "more", "crew", "fliers", "people"].flatMap((layer) => [
           // In this view and no other, or Herdr would lay out all of the sidebar at each step they turn.
           ...(layer === "crew" ? town.lives("land") : []),
           this.views.part(t, `town-${layer}`, town[layer], div().absolute().inset_0(), {

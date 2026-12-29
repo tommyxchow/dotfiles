@@ -1,6 +1,6 @@
-// The clock of the hills at the sidebar's bottom (town-strip.js, which has when it runs). The fog's edge, the cars and what those at work do have their
-// places from it, and what Herdr moves by itself doesn't (town-alive.js). With nobody pointing at it only the cars go on, a cell every two seconds, the
-// fog's edge with it, one of its layers at a time, and at night a window in the far city goes on or off now and then. Under the pointer or on news all of it goes, from where it is, and then it's back to that. So nothing appears as the pointer arrives.
+// The clock of the hills at the sidebar's bottom (town-strip.js, which has when it runs). The fog's edge, whoever flies, what those at work do and what
+// the pointer adds have their places from it. The cars, the ferry and the lights don't, since Herdr moves those by itself (town-alive.js). With nobody
+// pointing at it only the fog's edge and whoever flies go on, a step every two seconds. Under the pointer or on news all of it goes, from where it is, and then it's back to that. So nothing appears as the pointer arrives.
 //
 // Its pace goes up to 1 and back to 0, so whatever turns it around halfway is as smooth. Herdr's own motions can't be held: a mark that turns
 // follows a clock no panel can read (0.1.21), and what slides lays out the whole sidebar on every frame. A step here draws only the views that
@@ -20,8 +20,8 @@ export const paceAt = (along) => along * along * (3 - 2 * along);
 export class TownMoves {
   constructor() {
     this.at = 0; // The town's clock, in ms.
-    this.road = 0; // The cars' and the fog's own, which goes on slowly as that one stands,
-    this.lived = 0; // and the far windows', which goes on as evenly under the pointer, or they'd sparkle.
+    this.road = 0; // The fog's own and that of whoever flies, which goes on slowly as that one stands,
+    this.lived = 0; // and that of what the pointer adds, which goes on as evenly as it comes and goes.
     this.along = 0; // How far it's on its way from standing still to its full pace.
     this.glow = 0; // How far along what's only there under the pointer is, which goes there step by step also where that one is cut short.
     this.goes = false; // Where to: that pace, or a stop.

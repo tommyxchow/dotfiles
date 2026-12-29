@@ -30,7 +30,7 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
   A step draws the view with whoever stands there and nothing else, and there's
   none in a scroll, with the processor full, while words of yours lie in a box, or out of sight. To have less of it, raise `OFTEN.walks`.
 - **HQ's dragon is always in the air**, over everybody else, and flies over to whoever has just reported. The eagle is up there as long as it works, and comes down once it's done or needs you. `SKY` in
-  `town-roam.js` is where they can be, clear of the moon and the fold button. They're in a view of their own (`fliers` in `town-strip.js`), whose wave and wings go by the cars' clock, so at rest they cost no draw of their own, with a
+  `town-roam.js` is where they can be, clear of the moon and the fold button. They're in a view of their own (`fliers` in `town-strip.js`), whose wave and wings go by the fog's clock, so at rest they cost no draw of their own, with a
   shadow on the ground under each. What HQ says up there is under it.
 - **The miniatures are drawn in the land's own cells of 2px**, in `herdr-app/pets.mjs`: rows of letters, `near` for the front, 7 to 11 cells tall, and `far` for up the hills, 4 to 8,
   so they get smaller with the land and none is taller than the house. The large drawings made smaller would be a smudge. `node herdr-app/draw-sky.mjs` makes a sheet of each,
@@ -49,14 +49,18 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
   that's picked for that color (`onGround` in `shared/look.js`), as `sidebar.md` says. Its corners are the panel's (`ROUND` in `folded.js`), and nothing is drawn over their curve, where it looks like a chip.
 - **Something small always goes on in them** (`town-alive.js`): stars, the far city's windows, the lights on its mast and the light on the water at night, and by
   day thin clouds, a pair of far birds, grass and leaves in the wind and light on the water. The fog has a brighter wisp in it from a sidebar of about 360px on, and some of the fir's lights
-  go on and off. Each is a slot over a wheel that `spin` turns, so Herdr moves it by itself, and none of it runs a script or draws the sidebar. It goes on when the
-  processor is full too. They stand in the sidebar's own view, since a turn is cheap there alone, and Herdr paints whatever turns over all else in that
+  go on and off. Each is a slot over a wheel that `spin` turns, so Herdr moves it by itself, and none of it runs a script or draws the sidebar. It goes on when no
+  agent works and when the processor is full too. They stand in the sidebar's own view, since a turn is cheap there alone, and Herdr paints whatever turns over all else in that
   view, so `clearOf` leaves out each that a session, its words or the fold button lies over, and fades a cloud, a bird or a wisp there. `draw-sky.mjs` draws the wheels. To have fewer, lower the numbers
   in `livesIn`, and for none at all have `lives` in `town-strip.js` say `[]`.
-- **The cars, the fog's edge and some of the far windows go on by a clock**, a step every two seconds, and about every ten minutes of the night a star falls. All of that
-  stops above 95% of the processor and goes on under 88%. While the window is minimized or the hills are folded away nothing in them moves, and with less motion asked for they're a still picture.
+- **The cars, the ferry and the lights on the bridge** (`town-road.js`) are on the rims of wheels far larger than the road is long, and only what's under
+  the road's own cells shows of one. So they glide at rest at 12px a second, with their lights on the road and the grass by it, and no draw of ours. One lane is at the top of
+  its wheel and the other at the foot, so they go opposite ways. `TRAFFIC` is how many there are by the hour, `PACES` how fast, and `PARTS` what a car looks like by day and its lights
+  at night. Nearly half of downtown's windows go on and off too (`isLive`), one about every other second.
+- **The fog's edge and the dragon's wave go on by a clock**, a step every two seconds, since each step has Herdr lay the window out again. That goes on with the processor full too.
+  About every ten minutes of the night a star falls, but for a full processor, on which nobody walks either. While the window is minimized or the hills are folded away nothing in them moves, and with less motion asked for they're a still picture.
 - **All of it is livelier** for as long as the pointer rests on it, and for six seconds as something ships or a session finishes, every
-  two minutes at most: the fog drifts, the cars drive, more stars, light and grass join in and those at work work. It starts from where it is and slows down to that again, so
+  two minutes at most: the fog drifts faster, more stars, light and grass join in and those at work work. It starts from where it is and slows down to that again, so
   nothing ever jumps (`town-moves.js`). That needs a clock of its own, since a mark that turns follows one of Herdr's that no panel can read or hold.
   A step draws only the views that move, seven times a second. `canMove` says when it may: not with less motion asked for or behind another window, and
   none starts during a scroll or a slide. To stop it, have `canMove` say false.

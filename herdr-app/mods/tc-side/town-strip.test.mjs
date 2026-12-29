@@ -6,11 +6,12 @@ import { find, findAll, host, kids, loadMod, style, text, theme } from "../../te
 const { TownStrip, about, brief, placeOf, placesOf, sayingOf } = await loadMod("tc-side/town-strip.js");
 const { tell } = await import("../../shared/tell.js"),
   { FULL } = await loadMod("tc-side/usage-foot.js");
-const { figure, headOf } = await loadMod("tc-side/town-crew.js"),
+const { bodyIn, figure, headOf } = await loadMod("tc-side/town-crew.js"),
+  { clearOf, placed } = await loadMod("tc-side/town-alive.js"),
   { AT_SEA } = await loadMod("tc-side/town-roam.js");
 const { HOLIDAYS } = await import("../../shared/holidays.js");
 const EDGE = 8;
-const { HQ_WEARS, THINGS } = await import("../../shared/worn.js");
+const { HQ_WEARS, LOOKS, THINGS } = await import("../../shared/worn.js");
 const { Motion, setStill } = await import("../../shared/motion.js");
 const { div } = await import("gpui-kit");
 const NOON = new Date(2026, 11, 22, 12).getTime(),
@@ -66,7 +67,7 @@ test("one more that shipped comes in over what was there, and a new width shows 
   assert.equal(one.strip.shown.its, its, "an edge that's dragged a little shows more of the same");
 });
 
-test("with nobody at work the light still goes on: one draw of the sidebar for each step, none in between, and nothing fades", (t) => {
+test("with nobody at work the light still goes on: one draw of the sidebar for each step, none in between, and nothing fades but cars", (t) => {
   let now = new Date(2026, 11, 22, 12).getTime();
   t.mock.method(Date, "now", () => now);
   const one = standing([]);
@@ -89,12 +90,109 @@ test("with nobody at work the light still goes on: one draw of the sidebar for e
   now -= 4 * 60 * MINUTE;
   one.strip.lookedAt = 0;
   const turns = asks(4);
-  assert.ok(turns >= 60 && turns <= 66, `${turns} for the evening and the night`);
-  assert.equal(fades, 0);
+  assert.ok(turns >= 60 && turns <= 71, `${turns} for the evening and the night`);
+  assert.ok(fades <= 3, `${fades}: only the evening's cars come in`);
   assert.equal(one.strip.shown.its.light, "night");
   assert.equal(asks(3), 0);
+  assert.equal(asks(2), 6, "fewer cars from ten on, and again from eleven, each time with a fade");
   one.strip.leave();
   assert.equal(asks(12), 0, "none with the hills folded away");
+});
+
+test("no car shows on an animal that walks in front of the road, from its first step to its last", (t) => {
+  let now = new Date(2026, 11, 22, 12).getTime(),
+    [walks, near] = [0, 0];
+  t.mock.method(Date, "now", () => now);
+  const WIDE = 440,
+    pets = Array.from({ length: 12 }, (_, i) => ({
+      address: `a${i}`,
+      name: `a${i}`,
+      app: { icon: "icons/claude.svg", tint: false },
+      state: "working",
+      yours: null,
+      since: 0,
+      wears: LOOKS[i],
+    })),
+    one = standing(pets);
+  one.draw("town", WIDE);
+  for (let i = 0; i < 200 && !one.strip.shown; i++) one.fire();
+  const { strip } = one;
+  for (let i = 0; i < 400 && walks < 60; i++) {
+    now += 110_000;
+    one.draw("town", WIDE);
+    if (!strip.roam.lives(now, { asleep: () => false, stays: [], plain: false })) continue;
+    walks += strip.roam.walks.size;
+    const roads = (boxes) => clearOf(placed(strip.shown.its, WIDE), boxes).filter(({ off }) => off),
+      all = roads([]),
+      left = roads(strip.liesOver(WIDE)),
+      over = (slots) =>
+        strip.inView().some((pet) => {
+          const { left: x, up, across, size } = strip.spot(pet, WIDE),
+            { tall } = bodyIn(pet, size);
+          return slots.some(
+            (it) => it.left < x + across && x < it.left + it.wide && it.bottom < up + tall && up < it.bottom + it.tall,
+          );
+        });
+    while (strip.roam.goes) {
+      near += Number(over(all));
+      assert.ok(!over(left), `on walk ${walks}`);
+      strip.roam.step(strip.roam.ms);
+    }
+  }
+  assert.ok(walks > 20 && near > 5, `${walks} walks, and ${near} steps before the road`);
+});
+
+test("a walk has the sidebar drawn as it starts only where it crosses what turns there", (t) => {
+  let now = new Date(2026, 11, 22, 12).getTime();
+  t.mock.method(Date, "now", () => now);
+  const WIDE = 440,
+    pets = Array.from({ length: 12 }, (_, i) => ({
+      address: `a${i}`,
+      name: `a${i}`,
+      app: { icon: "icons/claude.svg", tint: false },
+      state: "working",
+      yours: null,
+      since: 0,
+      wears: LOOKS[i],
+    })),
+    one = standing(pets),
+    { strip } = one,
+    seen = { asked: 0, not: 0 };
+  one.draw("town", WIDE);
+  for (let i = 0; i < 200 && !strip.shown; i++) one.fire();
+  const lies = () => JSON.stringify(clearOf(placed(strip.shown.its, WIDE), strip.liesOver(WIDE)));
+  for (let i = 0; i < 300; i++) {
+    now += 110_000;
+    strip.lives("hills", WIDE);
+    const was = lies();
+    let asked = 0;
+    strip.strolls({ ...one.cx, notify: (view) => (asked += Number(!view)) }, now);
+    const walks = strip.roam.walks.size;
+    if (walks) assert.equal(asked, Number(lies() !== was));
+    if (walks) seen[asked ? "asked" : "not"]++;
+    while (strip.roam.goes) strip.roam.step(strip.roam.ms);
+  }
+  assert.ok(seen.asked && seen.not, JSON.stringify(seen));
+});
+
+test("as there are more cars or fewer from one hour to the next they fade", (t) => {
+  let now = new Date(2026, 11, 22, 21, 59).getTime();
+  t.mock.method(Date, "now", () => now);
+  const one = standing([]);
+  one.draw();
+  for (let i = 0; i < 300 && !(one.strip.shown && one.strip.isIn && !one.strip.under); i++) {
+    one.fire();
+    one.draw();
+  }
+  const was = one.strip.shown.its;
+  now += 2 * MINUTE;
+  for (let i = 0; i < 300 && one.strip.shown.its === was; i++) {
+    one.strip.tick(one.cx, { log: [], scrolled: 0 }, (now += 5000));
+    one.fire();
+    one.draw();
+  }
+  assert.ok(one.strip.shown.its.many < was.many);
+  assert.equal(one.strip.under?.its, was);
 });
 
 test("while one hour goes over into the next both skies show, and never less than a whole one", (t) => {

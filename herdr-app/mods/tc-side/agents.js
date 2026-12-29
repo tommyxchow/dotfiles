@@ -1222,7 +1222,7 @@ export class AgentList {
       back: (t) => strip.back(t, wide),
       fog: (t) => strip.fog(t, wide),
       front: (t) => strip.front(t, wide, (cx) => this.openShipped(cx)),
-      cars: (t) => strip.cars(t, wide),
+      more: (t) => strip.more(t, wide),
       crew: (t) => strip.crew(t, wide),
       fliers: (t) => strip.fliers(t, wide),
       people: (t) =>

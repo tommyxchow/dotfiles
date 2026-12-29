@@ -4,6 +4,8 @@
 // It's a picture for each hour (herdr-app/draw-sky.mjs), as large as the room there is, since Herdr draws a picture once and then for
 // next to nothing, and a color that fades by itself over this far shows stripes on a dark screen.
 
+import { RIM, carWheels } from "./town-road.js";
+
 // Each hour's color overhead, at the horizon under the sun, and at the horizon away from it.
 export const SKY = {
   night: ["#141c3a", "#33446f", "#33446f"],
@@ -47,6 +49,7 @@ export const airIn = (whole) => Math.round(Math.max(0, Math.min(140, (whole - 56
 
 // The wheels behind what's alive in the hills (town-alive.js): how large each is and how far over its middle its slot is, in px. The large ones have
 // something on their rim that passes through.
+/** @type {Record<string, { size: number, far: number }>} */
 export const WHEELS = {
   star: { size: 48, far: 16 },
   glint: { size: 48, far: 16 },
@@ -56,5 +59,6 @@ export const WHEELS = {
   wisp: { size: 200, far: 84 },
   cloud: { size: 640, far: 300 },
   birds: { size: 440, far: 204 },
+  ...Object.fromEntries(carWheels.map((name) => [name, { size: 660, far: RIM }])),
 };
 export const wheelFile = (name) => `turns-${name}.svg`;

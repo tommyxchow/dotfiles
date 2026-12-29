@@ -4,10 +4,7 @@
 // sidebar again. That's only so in the sidebar's own view, so these stand there (main.js), and Herdr puts what turns over all else that view has,
 // so each is only where nothing lies over it.
 //
-// A turn has Herdr draw the sidebar's picture 30 times a second, which at rest was 2 to 3% of a core more on a PC (12/25). An agent's own ring
-// does that anyway, so they turn only while one works, for nothing, and stand still while none does.
-//
-// So they go on when the processor is full too, and the cars and the fog's edge don't (town-moves.js). Each has a pace of its own, or they'd blink as one.
+// So they go on whether an agent works or not, and when the processor is full too. Each has a pace of its own, or they'd blink as one.
 // What the pointer adds comes with that clock (`livelierAt`), and goes with it.
 
 import { div, svg } from "gpui-kit";
@@ -26,14 +23,14 @@ const twoHex = (part) =>
     .padStart(2, "0");
 // How long the wheel of one takes, in ms: `from` and up to `more` later.
 const PACES = {
-  star: { from: 19_000, more: 17_000 },
-  lit: { from: 90_000, more: 170_000 },
-  glint: { from: 17_000, more: 16_000 },
-  lights: { from: 14_000, more: 15_000 },
-  leaf: { from: 13_000, more: 9000 },
+  star: { from: 11_000, more: 11_000 },
+  lit: { from: 30_000, more: 60_000 },
+  glint: { from: 9000, more: 9000 },
+  lights: { from: 7000, more: 8000 },
+  leaf: { from: 8000, more: 6000 },
 };
-const LAMP_MS = 8700,
-  GUST_MS = 21_000,
+const LAMP_MS = 6400,
+  GUST_MS = 12_000,
   DRIFTS_MS = 200_000,
   CLOUDS_MS = 860_000,
   BIRDS_MS = 128_000;
@@ -51,7 +48,7 @@ const some = (all, most, salt) =>
 
 // Which stars and windows of the hills' own drawing are left out of it, since they're here.
 export const STARS = new Set([1, 4, 6, 9, 13, 16, 20, 23]);
-export const isLive = ({ seed }) => chance(seed, 61) > 0.86;
+export const isLive = ({ seed }) => chance(seed, 61) > 0.45;
 
 // Those with nothing of the land right beside or `under` them.
 const roomy = (spots, open, under) => {
@@ -98,7 +95,7 @@ export function* livesIn({
     clear.filter(({ nth }) => STARS.has(nth)).forEach(put(slots, "star", "#f4f6ffc0", (seed) => paced("star", seed)));
     clear
       .filter(({ nth }) => !STARS.has(nth) && nth % 2)
-      .forEach(put(more, "star", "#f4f6ffc0", (seed) => paced("star", seed) / 6));
+      .forEach(put(more, "star", "#f4f6ffc0", (seed) => paced("star", seed) / 4));
     windows.filter(isLive).forEach(put(slots, "lit", colors.window, (seed) => paced("lit", seed)));
     // One a good while after the other, or they'd be an alarm.
     open(mast).forEach(put(slots, "lamp", colors.lamp, () => LAMP_MS));
@@ -121,7 +118,7 @@ export function* livesIn({
     shows.filter((one) => !first.includes(one)),
     10,
     84,
-  ).forEach(put(more, "glint", glint, (i) => paced("glint", i) / 7));
+  ).forEach(put(more, "glint", glint, (i) => paced("glint", i) / 4));
   yield;
   // The wind goes over the grass from the left, so a blade further on has it later: its slot is further around the same wheel.
   if (hour !== "night") {
@@ -134,11 +131,11 @@ export function* livesIn({
         wide: 1,
         high: 2,
         color: colors.blade,
-        ms: i < 9 ? GUST_MS : GUST_MS / 5,
+        ms: i < 9 ? GUST_MS : GUST_MS / 3,
         turned: (x - from) / 110,
       });
     some(leaves, 11, 86).forEach((spot, i) =>
-      put(i < 5 ? slots : more, "gust", colors.leaf, () => paced("leaf", i) / (i < 5 ? 1 : 3))(spot, i),
+      put(i < 5 ? slots : more, "gust", colors.leaf, () => paced("leaf", i) / (i < 5 ? 1 : 2))(spot, i),
     );
   }
   yield;
@@ -286,11 +283,14 @@ export function slot({
   ms,
   turned = 0,
   far = WHEELS[wheel].far,
+  off = null,
   isUnder = false,
   turns = true,
 }) {
   const { size } = WHEELS[wheel],
-    around = turned * 2 * Math.PI;
+    around = turned * 2 * Math.PI,
+    // One of the road's lies at the top of its wheel or at the foot, and `off` is how far its middle is from here.
+    [x, y] = off ? [off.x, off.up] : [-far * Math.sin(around), far * Math.cos(around)];
   return div()
     .absolute()
     .left(left)
@@ -307,8 +307,8 @@ export function slot({
     .child(
       svg(`mods/tc-side/${wheelFile(wheel)}`)
         .absolute()
-        .left((wide - size) / 2 - far * Math.sin(around))
-        .top((tall - size) / 2 + far * Math.cos(around))
+        .left((wide - size) / 2 + x)
+        .top((tall - size) / 2 + y)
         .size(size)
         .text_color(color)
         .when(turns, (el) => el.spin(ms)),
@@ -326,16 +326,24 @@ export function placed({ from, to, slots }, wide) {
       wide: wide * CELL,
       tall: high * CELL,
     }))
-    .map((one) => (["wisp", "cloud"].includes(one.wheel) ? cut(one, wide) : one))
-    .filter((one) => one.wide > 0 && one.left >= 0 && one.left + one.wide <= wide);
+    .map((one) => (["wisp", "cloud"].includes(one.wheel) || one.mid ? cut(one, wide) : one))
+    .filter((one) => one.wide > 0 && one.left >= 0 && one.left + one.wide <= wide)
+    .map((one) => (one.mid ? { ...one, off: offOf(one, left + one.mid.x * CELL, one.mid.y * CELL) } : one));
 }
+// How far from a slot's middle its wheel's is, whose top is at `x` and `up` for what goes to the right, and whose foot is for what goes to the left.
+const offOf = ({ wheel, goes, left, wide, bottom, tall }, x, up) => ({
+  x: x - left - wide / 2,
+  up: goes * WHEELS[wheel].far + bottom + tall / 2 - up,
+});
 const cut = (one, wide) => {
   const left = Math.max(0, one.left);
   return { ...one, left, wide: Math.min(wide, one.left + one.wide) - left };
 };
 // With what lies over them just now as `boxes` of { left, bottom, wide, tall }: a small one under those is left out, and one that drifts `isUnder`.
+// Of the road, the ferry's way and the bridge only what's under them is.
 export const clearOf = (slots, boxes) =>
   slots
+    .flatMap((one) => (one.off ? besides(one, boxes) : one))
     .map((one) => ({
       ...one,
       isUnder: boxes.some(
@@ -347,6 +355,29 @@ export const clearOf = (slots, boxes) =>
       ),
     }))
     .filter(({ wheel, isUnder }) => !isUnder || DRIFTS.has(wheel));
+function besides(one, boxes) {
+  let all = [one];
+  for (const box of boxes)
+    if (one.bottom < box.bottom + box.tall && box.bottom < one.bottom + one.tall)
+      all = all.flatMap((part) =>
+        [
+          [part.left, Math.min(part.left + part.wide, box.left)],
+          [Math.max(part.left, box.left + box.wide), part.left + part.wide],
+        ].flatMap(([a, b]) =>
+          b > a
+            ? [
+                {
+                  ...part,
+                  left: a,
+                  wide: b - a,
+                  off: { ...part.off, x: part.off.x + part.left + part.wide / 2 - (a + b) / 2 },
+                },
+              ]
+            : [],
+        ),
+      );
+  return all;
+}
 export const starSlots = (stars, turns = true) =>
   stars.map(({ i, left, up, part }) =>
     slot({

@@ -1,7 +1,7 @@
 // The Bay's hills at the sidebar's bottom (town-scene.js), in a place of their own that's always as high, and on them the sessions that run now
 // (town-crew.js), HQ first, as they are on Home: one at work does what only its animal does, one that needs you calls, the rest lie down. Each thing
 // that shipped today is an oak. The list over it gives way (`gives` in sections.js), and in a window too short for all of it nothing
-// is there. Something small always goes on in it: while an agent works Herdr itself moves the stars, the water, the clouds and the like (town-alive.js), the cars
+// is there. Something small always goes on in it: Herdr itself moves the cars, the ferry, the city's lights, the water, the clouds and the like (town-alive.js), whoever flies
 // and the fog's edge creep, and now and then at night a star falls. All of it is livelier while the pointer rests there, and for a few seconds on
 // news (town-moves.js). The animals live on all of the land, and now and then one walks or does its trick (town-roam.js).
 //
@@ -36,20 +36,7 @@ import { clearOf, placed, slot, starSlots } from "./town-alive.js";
 import { waterOf } from "./shared/animals.js";
 import { sizeAt } from "./shared/town-pets.js";
 import { AT_SEA, Roam, asks, beatIn, landIn, spotsIn } from "./town-roam.js";
-import {
-  CELL,
-  HIGH,
-  asideIn,
-  carsOf,
-  carsOut,
-  cellsIn,
-  fogOf,
-  homeIn,
-  keptCars,
-  layer,
-  mix,
-  scene,
-} from "./town-scene.js";
+import { CELL, HIGH, asideIn, cellsIn, fogOf, homeIn, keptMore, layer, mix, moreOf, scene } from "./town-scene.js";
 import { PONDS, landsOf, skiesOf } from "./shared/sky.js";
 import { STAR } from "./town-sky.js";
 import { chance, isNear } from "./town.js";
@@ -154,6 +141,13 @@ const onDark = (t) => ({
   wrong: mix(t.wrong, "#ffffff", 0.25),
 });
 
+// Where all that turns there is, as text to compare.
+const laidOut = (its, wide, over) =>
+  its
+    ? clearOf(placed(its, wide), over)
+        .map(({ left, bottom, wide }) => `${left},${bottom},${wide}`)
+        .join()
+    : "";
 const redraw = (cx) => asksFor("the hills' pictures", cx); // One for all, so whoever waits for the hills is told once.
 const AWAY_MS = 5 * 60_000, // Gone for less than this, you missed nothing, and this long after you're back it's no longer said.
   RESTS_MS = 4 * 60_000, // Between two that can wait,
@@ -305,7 +299,7 @@ const STANDS_FOR = 10_000, // How long after they're first there one that comes 
 const SAID = "town.said";
 export class TownStrip {
   constructor() {
-    this.carsKept = keptCars();
+    this.moreKept = keptMore();
     this.moves = new TownMoves();
     this.roam = new Roam();
     this.strides = 0; // Which timer is theirs, when they last had a step, and since when they're there.
@@ -318,7 +312,6 @@ export class TownStrip {
     this.peopleView = undefined;
     this.others = () => false; // Whether something else in the sidebar moves, set by the view.
     this.turned = (_cx) => {}; // As the pointer comes or goes, set by the view, for the fold button.
-    this.out = null; // The cars on the road.
     this.movedAt = -Infinity;
     this.scrolled = 0;
     this.states = new Map(); // How each session stood at the last draw.
@@ -356,7 +349,7 @@ export class TownStrip {
     this.roam.stops();
     this.rest = null; // Nothing says that the pointer left what's no longer there.
     this.moves.rest();
-    this.moves.forgets("fog", "cars", "crew", "fliers");
+    this.moves.forgets("fog", "more", "crew", "fliers");
     this.reported = undefined;
     this.states = new Map();
   }
@@ -467,11 +460,14 @@ export class TownStrip {
       asksFor("an animal that walked on the hills", cx);
       return;
     }
-    if (!this.mayIdle()) return;
+    if (!this.mayWalk()) return;
     if (!roam.goes) {
       if (this.others() || isTyping()) return;
       const stays = [this.pointed, this.bubble?.who];
       if (!roam.lives(now, { asleep: (pet) => asleep(pet, now), stays, plain: Boolean(holiday()?.is) })) return;
+      // Where its way crosses what lives there, that gives way (`liesOver`). Most ways don't, and a draw of the sidebar is a lot for nothing.
+      if (this.laid && this.laid.now !== laidOut(this.shown?.its, this.laid.wide, this.liesOver(this.laid.wide)))
+        asksFor("an animal that walks on the hills", cx);
     } else if (now - this.strodeAt < STUCK_MS) return;
     const chain = ++this.strides,
       next = (cx) => {
@@ -480,7 +476,7 @@ export class TownStrip {
         cx.timer.after(ms, (cx) => {
           if (chain !== this.strides || !roam.goes) return;
           // Held up, it goes on from there with the next tick that may.
-          if (!this.mayIdle() || hushed() || isTyping()) return;
+          if (!this.mayWalk() || hushed() || isTyping()) return;
           const isThere = roam.step(ms);
           this.drawCrew(cx);
           // What lives on its own there is to stay clear of where it stands now (`liesOver`), which only the sidebar's own draw does.
@@ -582,11 +578,13 @@ export class TownStrip {
   canMove() {
     return Boolean(this.form) && !isStill() && inFront();
   }
-  // The cars go on by themselves wherever the hills can be seen, also behind the window you're in.
+  // The fog's edge and whoever flies go on by themselves wherever the hills can be seen, also behind the window you're in and with the processor full.
   mayIdle() {
-    return (
-      this.form && !isStill() && window()?.visible !== false && !told(FULL) && Date.now() - this.scrolled > SETTLES_MS
-    );
+    return this.form && !isStill() && window()?.visible !== false && Date.now() - this.scrolled > SETTLES_MS;
+  }
+  // A walk is three or four draws a second, which a full processor has no room for.
+  mayWalk() {
+    return this.mayIdle() && !told(FULL);
   }
   // Its first steps would be felt in a slide or a scroll.
   mayStart(now = Date.now()) {
@@ -705,7 +703,7 @@ export class TownStrip {
       land: landIn(wide, aside),
       wide,
       aside,
-      may: this.mayIdle() && !isTyping() && Date.now() - this.cameAt > STANDS_FOR,
+      may: this.mayWalk() && !isTyping() && Date.now() - this.cameAt > STANDS_FOR,
       still: isStill(),
     });
     for (const { address } of outside) if (!this.roam.at.has(address)) this.places.delete(address);
@@ -726,7 +724,8 @@ export class TownStrip {
     if (!its || was?.its === its) return;
     // One step of the light is too little to see, so it's there at once, with one draw. One more oak comes in over what was there, and so does
     // the light after a while away.
-    if (was && this.isIn && was.its.lies === its.lies && isNear(was.its.sky, its.sky)) {
+    // And cars that come or go as the traffic changes fade, while the others drive on.
+    if (was && this.isIn && was.its.lies === its.lies && was.its.many === its.many && isNear(was.its.sky, its.sky)) {
       this.shown = { its, shipped };
       this.nth++;
       return;
@@ -818,12 +817,13 @@ export class TownStrip {
       .map((one) => ({ ...one, part: 0.5 * (1 - one.up / tall) * (this.shown?.its.own ?? 1) }));
   }
   // What Herdr moves by itself (town-alive.js), which belongs in the sidebar's own view: the stars up in the "sky", and all the hills have. There's
-  // none with less motion asked for, where they aren't there, or under what lies over it, and it's still while no agent works.
+  // none where they aren't there or under what lies over it. With less motion asked for there are only the cars, which stand.
   lives(where, wide, tall = 0) {
-    if (!this.form || isStill()) return [];
+    const turns = !isStill();
+    if (!this.form || (where === "sky" && !turns)) return [];
     const over = where === "sky" ? [] : this.liesOver(wide),
-      turns = this.pets.some(({ state }) => state === "working"),
       one = (its) => slot({ ...its, turns });
+    if (where !== "sky") this.laid = { wide, now: laidOut(this.shown?.its, wide, over) };
     return [this.under?.its, this.shown?.its].filter(Boolean).map((its) =>
       div()
         .id(`town-lives-${where}-${its.key}`)
@@ -843,11 +843,20 @@ export class TownStrip {
         ),
     );
   }
-  // Whoever stands there with what they work on, what one of them says, and the button that folds it all.
+  // Whoever stands or walks there with what they work on, what one of them says, and the button that folds it all.
   liesOver(wide) {
-    const who = this.standing().map((pet) => {
+    const who = this.inView().flatMap((pet) => {
       const { left, up, across, size } = this.spot(pet, wide);
-      return { left: left - 10, bottom: up - 2, wide: across + 20, tall: headOf(pet, size) + 8 };
+      // One on its way goes there without a draw of the sidebar, so what turns stays clear of all of it from the start.
+      return [
+        { left: left - 10, bottom: up - 2, wide: across + 20, tall: headOf(pet, size) + 8 },
+        ...(this.isOpen ? this.roam.wayOf(pet.address) : []).map((way) => ({
+          left: way.left - across / 2 - 2,
+          bottom: way.low - 2,
+          wide: way.right - way.left + across + 4,
+          tall: way.high - way.low + headOf(pet, "near") + 8,
+        })),
+      ];
     });
     const says = this.isSaid() ? this.saysAt(wide) : null;
     return [
@@ -901,25 +910,21 @@ export class TownStrip {
         .child(comes(this.shown.its, this.isIn))
     );
   }
-  // The cars on the highway, and the far city's windows.
-  cars(t, wide) {
+  // What only the pointer adds: more light on the water, more stars and more wind.
+  more(t, wide) {
     if (!this.shown) return div();
-    const { its } = this.shown;
+    const { its } = this.shown,
+      { moves } = this;
+    moves.seenBy("more", t, STEP, { eases: true });
     return div()
       .size_full()
       .overflow_hidden()
       .child(
-        this.traffic(t, its, wide)
-          .id("town-cars")
+        layer(its, moreOf(its, { lived: moves.lived, pace: paceAt(moves.glow), kept: this.moreKept }), wide)
+          .id("town-more")
           .opacity(this.isIn || this.under ? 1 : 0)
           .transition("opacity", COMES),
       );
-  }
-  traffic(t, its, wide) {
-    const at = this.moves.seenBy("cars", t, STEP, { by: "road", eases: true });
-    this.out = carsOut(its, at, this.out, Date.now());
-    const how = { out: this.out, lived: this.moves.lived, pace: paceAt(this.moves.glow), kept: this.carsKept };
-    return layer(its, carsOf(its, at, how), wide);
   }
   // Whoever stands there, as a picture alone, and on the ground the shadow of whoever flies over it.
   crew(t, wide) {
@@ -959,7 +964,7 @@ export class TownStrip {
         ])
     );
   }
-  // Those in the air. They go by the cars' clock, whose steps draw the window anyway, so a wave along the dragon costs next to nothing.
+  // Those in the air. They go by the fog's clock, whose steps draw the window anyway, so a wave along the dragon costs next to nothing.
   fliers(t, wide) {
     if (!this.shown) return div();
     const all = this.inView().filter((pet) => this.isUp(pet)),

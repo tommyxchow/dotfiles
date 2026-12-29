@@ -13,6 +13,7 @@ import { markFiles } from "./steps-land.mjs";
 import { coatFiles } from "./coats.mjs";
 import { landPictures } from "./land-pictures.mjs";
 import { isCalmer, isDeep, skyFile } from "./shared/sky.js";
+import { onWheel } from "./mods/tc-side/town-road.js";
 import { CALMER, DEEP, GLOWS, INK, SKY, WHEELS, WIDER, left, turned, wheelFile } from "./mods/tc-side/town-sky.js";
 
 export const TALL = 100,
@@ -199,10 +200,31 @@ const flying = ({ size, far }) =>
         `<path d="${wings}" transform="rotate(${at} ${size / 2} ${size / 2}) translate(${size / 2} ${n(size / 2 - far - out)}) scale(${times})"/>`,
     )
     .join("")}</g></svg>\n`;
+// The cars, each a stretch of the rim in the shape of the road under it, so high that all of the road is on it from one end to the other.
+export const DEEP_IN = 18,
+  FAR_OUT = 30;
+const driving = (name, { size, far }) => {
+  const spot = (at, out) => {
+    const turned = (at / 180) * Math.PI;
+    return `${n(size / 2 + out * Math.sin(turned))} ${n(size / 2 - out * Math.cos(turned))}`;
+  };
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}">${onWheel(name)
+    .map(
+      ({ at, long, part }) =>
+        `<path d="M${spot(at, far - DEEP_IN)}L${spot(at, far + FAR_OUT)}L${spot(at + long, far + FAR_OUT)}L${spot(at + long, far - DEEP_IN)}z"${part < 1 ? ` fill-opacity="${n(part)}"` : ""}/>`,
+    )
+    .join("")}</svg>\n`;
+};
 export const wheels = () =>
   Object.entries(WHEELS).map(([name, how]) => ({
     name: wheelFile(name),
-    its: PATCHES[name] ? drifting(PATCHES[name], how) : name === "birds" ? flying(how) : swelling(SWELLS[name], how),
+    its: name.startsWith("cars-")
+      ? driving(name, how)
+      : PATCHES[name]
+        ? drifting(PATCHES[name], how)
+        : name === "birds"
+          ? flying(how)
+          : swelling(SWELLS[name], how),
   }));
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

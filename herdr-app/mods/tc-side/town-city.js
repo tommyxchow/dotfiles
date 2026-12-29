@@ -153,7 +153,7 @@ export const BEACONS = [
   ...[0, 4].map((on) => ({ x: MAST.x + on, up: CELLS.mastTop, turned: 0 })),
   ...BRIDGE.towers.map((x) => ({ x: x + 1, up: BRIDGE.tall, turned: 0.5 })),
 ];
-// Which windows go on and off by themselves, with the cars' clock, and so aren't in the drawing: some of downtown's.
+// Which windows aren't in the city's drawing, since only those no hill hides are lit, and half of those go on and off (town-scene.js): some of downtown's.
 const turnsOn = ({ up, strong, seed }) => up > 1 && strong > 0.9 && chance(seed, 62) > 0.6;
 export const WINDOWS = CELLS.lights.filter(turnsOn);
 const STEADY = CELLS.lights.filter((one) => !turnsOn(one));

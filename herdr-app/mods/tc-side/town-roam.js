@@ -150,6 +150,7 @@ const BEATS = {
 export const beatIn = (wears, i) =>
   BEATS[wears][((i % BEATS[wears].length) + BEATS[wears].length) % BEATS[wears].length];
 
+const WAY = 8; // Steps in one of them. Smaller ones would be more to go through in a draw, and larger ones would hide more.
 export class Roam {
   constructor() {
     this.at = new Map(); // { address: a spot's id } of those that are out. Any other is in its place at the front.
@@ -372,6 +373,17 @@ export class Roam {
     return this.spots.find(({ id }) => id === spot) ?? this.home(address);
   }
   // Where one is, as { x, up }, and how it's drawn where that isn't as it stands: `as` one of its drawings.
+  // What's left of the way of one that walks, as a few boxes its feet stay in: { left, right, low, high }.
+  wayOf(address) {
+    const { points = [], i = 0 } = this.walks.get(address) ?? {},
+      boxes = [];
+    for (let on = i; on < points.length; on += WAY) {
+      const some = points.slice(on, on + WAY + 1),
+        [xs, ups] = [some.map(({ x }) => x), some.map(({ up }) => up)];
+      boxes.push({ left: Math.min(...xs), right: Math.max(...xs), low: Math.min(...ups), high: Math.max(...ups) });
+    }
+    return boxes;
+  }
   where(address) {
     const walk = this.walks.get(address);
     if (walk) {

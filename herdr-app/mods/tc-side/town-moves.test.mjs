@@ -78,19 +78,19 @@ test("it eases into its pace from where it stood and to a stop where it is, turn
   assert.ok(moves.at - stood < STEP / 4, "and on from there");
 });
 
-test("with nobody pointing at it only the cars go on, a step every two seconds, and that goes over into all of it and back with no jump", (t) => {
+test("with nobody pointing at it only the fog goes on, a step every two seconds, and that goes over into all of it and back with no jump", (t) => {
   const { cx, timers, pass } = clocked(t),
     moves = new TownMoves(),
-    drawn = { cars: 0, fog: 0 };
+    drawn = { fliers: 0, more: 0 };
   let may = true;
-  for (const [name, by] of Object.entries({ cars: "road", fog: "at" }))
+  for (const [name, by] of Object.entries({ fliers: "road", more: "at" }))
     moves.views[name] = { view: name, every: STEP, by, there: () => true };
   cx.notify = (view) => drawn[view]++;
   moves.idles(cx, () => may);
   moves.idles(cx, () => may);
   assert.equal(timers.length, 1);
   pass(10 * SLOW);
-  assert.deepEqual([drawn, moves.at, moves.road], [{ cars: 10, fog: 0 }, 0, 10 * STEP]);
+  assert.deepEqual([drawn, moves.at, moves.road], [{ fliers: 10, more: 0 }, 0, 10 * STEP]);
   // The pointer comes in the middle of a slow step.
   pass(SLOW / 2);
   moves.go(cx, () => true);
@@ -134,17 +134,17 @@ test("a view that has gone stops nothing else, and one that rests is drawn at re
     moves = new TownMoves(),
     drawn = [];
   const put = (name, more) => (moves.views[name] = { view: name, every: STEP, by: "at", there: () => true, ...more });
-  put("cars", { by: "road" });
+  put("fliers", { by: "road" });
   put("card", { by: "road" });
   put("crew", { rests: true });
   cx.notify = (view) => {
-    if (view === "cars") throw new Error("released");
+    if (view === "fliers") throw new Error("released");
     drawn.push(view);
   };
   moves.idles(cx, () => true);
   pass(3 * SLOW);
   assert.deepEqual(drawn, ["card", "card", "card"]);
-  assert.ok(!moves.views.cars);
+  assert.ok(!moves.views.fliers);
   moves.go(cx, () => true);
   pass(EASES);
   moves.rest();
@@ -438,7 +438,7 @@ test("nothing moves with less motion asked for, behind another window, where the
   }
 });
 
-test("what's alive in the hills only turns while an agent works, whose own ring has Herdr draw as often", (t) => {
+test("what's alive in the hills goes on with no agent at work too, and with less motion the cars stand there", (t) => {
   const pet = (state) => ({
       address: "a",
       name: "a",
@@ -447,16 +447,21 @@ test("what's alive in the hills only turns while an agent works, whose own ring 
       yours: null,
       since: 0,
     }),
-    spun = (state) => {
-      const { strip } = town(t, { pets: [pet(state)], hour: 23 }),
-        all = [...strip.lives("land", 480), ...strip.lives("sky", 480, 700)],
+    spun = (state, still = false) => {
+      const { strip, draw } = town(t, { pets: [pet(state)], hour: 23 });
+      setStill(still);
+      draw();
+      const all = [...strip.lives("land", 480), ...strip.lives("sky", 480, 700)],
         withSpin = all.flatMap((el) => findAll(el, (n) => n.calls?.some(([name]) => name === "spin")));
       return { slots: turns(all).length, spins: withSpin.length };
     };
   const works = spun("working"),
     rests = spun("done");
   assert.ok(works.spins > 15 && works.spins === works.slots, JSON.stringify(works));
-  assert.deepEqual(rests, { slots: works.slots, spins: 0 }, "all still there, and still");
+  assert.deepEqual(rests, works);
+  t.after(() => setStill(false));
+  const still = spun("done", true);
+  assert.ok(still.slots > 5 && !still.spins, JSON.stringify(still));
 });
 
 // Every slot Herdr turns, with where it is.
@@ -469,7 +474,7 @@ const turns = (all) =>
       wide: style(el, "w"),
       tall: style(el, "h"),
       isSeen: style(el, "opacity") !== 0,
-      ms: style(findAll(el, (n) => n.calls?.some(([name]) => name === "spin"))[0], "spin"),
+      ms: findAll(el, (n) => n.calls?.some(([name]) => name === "spin")).map((it) => style(it, "spin"))[0],
     }));
 
 test("what Herdr moves by itself is there at rest by day and at night, clear of all that lies over it, and never with less motion", (t) => {
@@ -521,28 +526,28 @@ test("what Herdr moves by itself is there at rest by day and at night, clear of 
     );
     draw();
     setStill(true);
-    assert.deepEqual([strip.lives("land", 480), strip.lives("sky", 480, 700)], [[], []]);
+    assert.ok(turns(strip.lives("land", 480)).every(({ ms }) => ms === undefined));
+    assert.deepEqual(strip.lives("sky", 480, 700), []);
     setStill(false);
   }
 });
 
-test("at rest the fog's edge goes on with the cars, in the same step", (t) => {
+// Tommy, 12/28: "cars are just like frozen in time". A full processor had stopped them, which it is most evenings.
+test("at rest the fog's edge goes on every two seconds, also with the processor full, and nothing else has a draw", (t) => {
   const { strip, cx, pass, draw } = town(t),
     drawn = [];
-  for (const layer of ["fog", "cars"]) {
+  for (const layer of ["fog", "more"]) {
     const th = new Motion().on(theme(), cx);
     th.motion.own = { entity: layer };
     strip[layer](th, 480);
   }
-  cx.notify = (view) => drawn.push([view, Date.now()]);
+  cx.notify = (view) => drawn.push(view);
+  tell("tc.cpu.full", true, { quiet: true });
+  t.after(() => tell("tc.cpu.full", false, { quiet: true }));
   strip.tick(cx, { log: [], scrolled: 0 });
   pass(6 * 60_000);
-  const of = (layer) => drawn.filter(([view]) => view === layer).map(([, at]) => at);
-  assert.ok(of("fog").length > 150, `${of("fog").length}`);
-  assert.ok(
-    of("fog").every((at) => of("cars").includes(at)),
-    "a step of its own would cost Herdr as much again",
-  );
+  assert.ok(drawn.length > 150, `${drawn.length}`);
+  assert.deepEqual([...new Set(drawn)], ["fog"]);
   draw();
 });
 
@@ -552,7 +557,7 @@ test("what the pointer adds is drawn a little stronger or fainter each time, whe
       moves = new TownMoves(),
       drawn = [];
     let may = true;
-    moves.views.cars = { view: "cars", every: STEP, by: "road", rests: true, eases: true, there: () => true };
+    moves.views.more = { view: "more", every: STEP, by: "road", rests: true, eases: true, there: () => true };
     cx.notify = () => drawn.push(moves.glow);
     moves.idles(cx, () => true);
     const smooth = (why, end) => {
