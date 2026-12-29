@@ -23,7 +23,9 @@ Never type `/effort`, `/model`, or `/autocompact`, which Claude Code saves as my
 
 ## When only I can clear it
 
-A worker that stops at a permission, trust, or plan prompt opens beside you by itself, one at a time, and goes once I've answered it, or when I close its pane, which puts it back under you: the wait and `start-worker.sh` run `side.mjs`, which never moves my cursor. Their output says `Open at the right of HQ:` or `under HQ:` with its name, and `Next in line:` for the others. So say in one line which worker it is and what to press, and list it under `## Needs you`.
+Only HQ and sessions I start by hand show up in Remote Control on my phone and the web. Tell me when a Claude worker needs permission, since I can answer its prompt only at the computer.
+
+Permission, trust and plan prompts open beside you one at a time without moving my cursor. Answering or closing the pane puts the worker back under you. Read `Open at the right of HQ:`, `under HQ:` and `Next in line:`. Name the worker and what to press under `## Needs you`.
 
 For anything else only I can clear, like a sign-in, run `node <this skill's folder>/side.mjs open <t>` and say what to type there. When I ask to see a worker, it's `show <t>`, which stays until `side.mjs away`. Never use `terminal.keep`, which moves my cursor into the pane, where what I'm typing to you could answer the prompt. A numbered question goes to my Inbox, not to a pane.
 

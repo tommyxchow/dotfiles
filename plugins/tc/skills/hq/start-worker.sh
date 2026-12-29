@@ -365,7 +365,7 @@ elif [ -z "$continue" ]; then
 fi
 # The variable beats a window saved in any settings, and unlike --autocompact it's there for the status line to read.
 [ -z "$shorten" ] || chosen="$chosen${chosen:+,}\"env\":{\"CLAUDE_CODE_AUTO_COMPACT_WINDOW\":\"$shortens\"}"
-settings="{\"permissions\":{\"denyInsteadOfPrompting\":true}${chosen:+,$chosen}}"
+settings="{\"remoteControlAtStartup\":false,\"permissions\":{\"denyInsteadOfPrompting\":true}${chosen:+,$chosen}}"
 # Git Bash otherwise rewrites what looks like a Unix path, in the brief too.
 [ -z "$windows" ] || folder=$(cygpath -m "$folder")
 # New work starts at its plan, so its row reads "Plan 1 of 5" until it says more.

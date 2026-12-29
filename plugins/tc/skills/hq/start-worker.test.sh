@@ -180,9 +180,9 @@ case "$(word_after --cwd)" in *"/.herdr/worktrees/app/me-nav") ;; *) fail "it ru
 printf '%s\n' "$ran" | grep -qx "tc.step=plan" || fail "new work starts at Plan"
 [ "$(word_after --model) $(word_after --effort)" = "opus high" ] || fail "the model and effort"
 settings_are() {
-  jq -se --argjson expected "$1" '. == [$expected + {permissions:{denyInsteadOfPrompting:true}}]' <<<"$(word_after --settings)" >/dev/null
+  jq -se --argjson expected "$1" '. == [$expected + {remoteControlAtStartup:false, permissions:{denyInsteadOfPrompting:true}}]' <<<"$(word_after --settings)" >/dev/null
 }
-settings_are '{"autoContinueAtUsageLimit":false}' || fail "it denies prompts and waits for HQ after a usage limit"
+settings_are '{"autoContinueAtUsageLimit":false}' || fail "worker should stay off Remote Control, deny prompts and wait at a usage limit: $(word_after --settings)"
 [[ "$ran" = *"closing message"*"denied"* ]] || fail "a worker knows how to ask HQ about denied calls"
 [ "$(word_after --disallowedTools)" = "Artifact,ReportFindings,ScheduleWakeup,Workflow,mcp__claude-in-chrome" ] || fail "the tools it goes without: $(word_after --disallowedTools)"
 for flag in --bg --outlive-parent --no-notify; do printf '%s\n' "$ran" | grep -qx -- "$flag" || fail "hc run gets $flag"; done
