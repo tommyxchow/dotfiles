@@ -413,10 +413,29 @@ check "and one that ended right after it at the next run" 0 "^t7g stuck-watch: t
 reset
 children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
 HQ_WAIT_INNER=1 HQ_WAIT_TOTAL=1 bash "$hq/hq-wait.sh" >/dev/null
-children t7g stuck-watch 2 done t7n dotfiles-edits 1 done >"$stub/ls"
+children t7g stuck-watch 2 done t7n dotfiles-edits 2 done >"$stub/ls"
 echo '{"children":[{"ended":true,"status":"done","terminal":"t7g","turn":2}],"ended":true,"reason":"children"}' >"$stub/news"
+# Let the checker get past its stop check before the loop finishes, as on a busy Mac.
+# The first hc get starts the script. The second starts the checker's comparison.
+: >"$stub/checks"
+export REAL_RM=$(command -v rm)
+cat >"$stub/bin/rm" <<'EOF'
+#!/bin/bash
+case "$3" in
+  *.main.diff)
+    while [ "$SECONDS" -lt 30 ]; do
+      { read -r first && read -r second; } <"$STUB/checks" && break
+      "$REAL_SLEEP" 0.1
+    done ;;
+esac
+exec "$REAL_RM" "$@"
+EOF
+chmod +x "$stub/bin/rm"
 out=$(bash "$hq/hq-wait.sh"); code=$?
+"$REAL_RM" "$stub/bin/rm"
+{ read -r first && read -r second; } <"$stub/checks" || { echo "FAIL  the checker never compared the turns"; failed=1; }
 check "news hc still holds for a move between runs comes back as the news" 0 '"terminal":"t7g"' "$code" "$out"
+check "a second move without news is still reported" 0 "^t7n dotfiles-edits: turn 1 to 2, done$" "$code" "$out"
 printf '%s\n' "$out" | grep -q "stuck-watch: turn" && { echo "FAIL  a move between runs with its news still held was also listed as moved: $out"; failed=1; }
 
 reset

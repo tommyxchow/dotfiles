@@ -506,18 +506,11 @@ if children >"$moved.now"; then
       END { for (a in last) if (!(a in gone) && last[a] !~ / (-|ended)$/) print last[a] }' "$handoff" "$moved.now" >"$before"
     changed "$before" "$moved.now" >"$moved"
     # News hc still holds for a child that moved comes back from a short
-    # wait, which ends on its own and so leaves no ghost, and that child
-    # leaves the moved list, or HQ would wake for it twice. A ghost took the
-    # news of each child left on it.
+    # wait, which ends on its own and so leaves no ghost.
     if [ -s "$moved" ]; then
       hc wait --children any --timeout 2 >"$out" 2>&1
       code=$?
-      if [ "$(kind)" = news ]; then
-        news=1
-        tr -d '\r' <"$out" | jq -r '.children[]? | select(.ended != false) | .terminal' 2>/dev/null | tr -d '\r' >"$moved.told"
-        awk 'FILENAME == ARGV[1] { named[$1] = 1; next } !($1 in named)' "$moved.told" "$moved" >"$moved.now"
-        mv "$moved.now" "$moved"
-      fi
+      [ "$(kind)" != news ] || news=1
       touch "$halt"
     fi
   else
@@ -775,6 +768,12 @@ wait "$watch_pid"
 # nothing of its worker's turn, and has its own time in keep_since.
 : >"$moved.told"
 [ -n "$news" ] && tr -d '\r' <"$out" | jq -r 'select(.reason != "timeout") | .children[]? | select(.ended != false) | "\(.terminal) \(.turn // "-") \(.status // "-")"' 2>/dev/null | tr -d '\r' >"$moved.told"
+# Only now has the checker finished writing moves. It can see the same turn
+# as either wait, even when the short wait already had the news at startup.
+if [ -s "$moved.told" ] && [ -s "$moved" ]; then
+  awk 'FILENAME == ARGV[1] { named[$1] = 1; next } !($1 in named)' "$moved.told" "$moved" >"$moved.main" &&
+    mv "$moved.main" "$moved"
+fi
 hand_off "$moved.told" "$moved"
 shown=$(show_side "$moved.now" last 2>&1)
 say_can_go ended
