@@ -11,6 +11,7 @@ import {
   builtInChecks,
   classifyFrames,
   composeTimeline,
+  launchChrome,
   loadPlaywright,
   parseDetect,
   pickScenes,
@@ -199,6 +200,11 @@ test("only the recorder's own page can read a frame or send it one", async () =>
   } finally {
     close();
   }
+});
+
+test("a browser that exits before opening its port reports the exit", async () => {
+  // Node rejects Chrome's switches right away.
+  await assert.rejects(launchChrome({ width: 400, height: 300, waits: 5000 }, process.execPath), /Chrome exited/);
 });
 
 test("a command that's killed takes its Chrome with it", async () => {

@@ -14,6 +14,7 @@ import http from "node:http";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { UI_FONT, annotation, fontCss, fontSource, lookOf, pageTheme, typeSize } from "./appearance.mjs";
 
@@ -430,26 +431,42 @@ export async function launchChrome({ width, height, waits = 60000 }, chrome = fi
     ],
     // Windows' names for Temp, where Chrome leaves a folder of its own each time, so that goes with the profile.
     {
-      stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], // The last two are that pipe.
+      stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"], // The last two are that pipe.
       env: { ...process.env, TEMP: profile, TMP: profile },
     },
   );
   const removeProfile = () =>
     rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {});
+  const messages = createInterface({ input: proc.stderr });
   let portFile;
   let failed = false;
   try {
     portFile = await Promise.race([
       waitForFile(path.join(profile, "DevToolsActivePort"), waits, () => failed),
-      new Promise((_, reject) =>
-        proc.once("error", (error) => reject(new Error(`couldn't start ${chrome}: ${error.message}`))),
-      ),
+      new Promise((_, reject) => {
+        proc.once("error", (error) => reject(new Error(`couldn't start ${chrome}: ${error.message}`)));
+        proc.once("exit", (code, signal) =>
+          reject(new Error(`Chrome exited before opening its debugging port (${signal ?? code})`)),
+        );
+        // Chrome can refuse debugging and stay open, even with our own --user-data-dir.
+        messages.on("line", (line) => {
+          if (line.includes("DevTools remote debugging requires a non-default data directory"))
+            reject(
+              new Error("Chrome refused remote debugging. On Windows, check that USERPROFILE contains AppData/Local."),
+            );
+        });
+      }),
     ]);
   } catch (error) {
     failed = true;
     proc.kill();
     await removeProfile();
     throw error;
+  } finally {
+    messages.close();
+    // Keep draining the pipe, but a surviving Chrome child can't hold this command open.
+    proc.stderr.resume();
+    proc.stderr.unref();
   }
   const port = Number(portFile.split("\n")[0]);
   return {
