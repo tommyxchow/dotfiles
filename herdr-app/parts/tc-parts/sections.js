@@ -91,7 +91,7 @@ import {
   toggleButton,
 } from "./shared/buttons.js";
 import { CHANGED, changeCard, changedDot, onHeading, railChange, switchMark } from "./shared/changed.js";
-import { cornerDot, quietDot, unreadDot } from "./shared/news-dot.js";
+import { cornerDot, quietDot, ringedDot, unreadDot } from "./shared/news-dot.js";
 import { LETTER, SMALL_LETTER, letterBox } from "./shared/choice-letter.js";
 import { BUBBLE, WORDS, commentBox, commentRow, removedWords } from "./shared/comments.js";
 import { answerMark, answersStory, choiceRow } from "./shared/decided-view.js";
@@ -1371,7 +1371,18 @@ const ROWS = {
         ],
         [
           "On the folded sidebar",
-          h_flex().w(40).h(32).items_center().justify_center().child(words("2")).map(railChange(t, "parts")),
+          h_flex().w(40).h(32).items_center().justify_center().child(words("27")).map(railChange(t, "parts")),
+        ],
+        [
+          "After reading",
+          h_flex()
+            .relative()
+            .w(40)
+            .h(32)
+            .items_center()
+            .justify_center()
+            .child(words("27"))
+            .child(ringedDot(t, 34, 6, { quiet: true })),
         ],
         [
           "Without an icon",
