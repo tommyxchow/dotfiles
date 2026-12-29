@@ -325,7 +325,7 @@ skill at the call site.
 
 | Plugin | Skills |
 |--------|--------|
-| `emil@emilkowalski` | Emil's design and animation skills, called as `/emil:animate` and so on. Packaged by Emil, nothing vendored here. Don't also install them through `skills.sh` / `npx skills`, which would load a second copy. |
+| `emil@emilkowalski` | Emil's design and animation skills, called as `/emil:emil-design-eng` and so on. Packaged by Emil, nothing vendored here. Don't also install them through `skills.sh` / `npx skills`, which would load a second copy. |
 
 ### `interfaces` ([jakubkrehel/skills](https://github.com/jakubkrehel/skills))
 

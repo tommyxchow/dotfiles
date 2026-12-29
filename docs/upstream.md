@@ -308,6 +308,10 @@ ever pushed to this repo.
    tool, quote the install line for approval instead. Keep `BAK` and `KEEP`
    backups until checked as in the Leftover sweep in `docs/resync.md`.
    If interrupted after committing, resume here even if the trailer is current.
+7. **Once, for Emil's plugin 2.0** (added 2026-12-28; delete this step after
+   the first sync that ran it). The screen rules now name its new skills,
+   which 1.0.0 doesn't have, so in the same sitting update it as
+   "Outside updates" in `docs/resync.md` says.
 
 End with a short digest, so I keep the picture without reading diffs. Build
 it from the commit bodies step 2 read, and write it as a few plain lines,

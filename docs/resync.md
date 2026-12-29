@@ -88,16 +88,23 @@ read what each update changes before keeping it. The skill sets turned down in `
   `gh api repos/mobbin/skills/compare/<commit>...HEAD --jq '.files[] | .filename, .patch'`.
   No output means nothing changed. To take an update, run
   `gh skill install mobbin/skills --all --agent claude-code --scope user --force --pin <new commit>`.
-- Emil's plugin: note `git -C ~/.claude/plugins/marketplaces/emilkowalski rev-parse HEAD`,
-  run `claude plugin marketplace update emilkowalski`, and read
-  `git -C ~/.claude/plugins/marketplaces/emilkowalski diff --text <old>..HEAD` before
-  `claude plugin update emil@emilkowalski`. Its `plugin.json` sets a `version`
-  (1.0.0 at 82d613b, 2026-12-17), so that update replaces the installed copy
-  only when the string changed; read the marketplace diff either way.
-- Jakub's plugin: the same steps with `~/.claude/plugins/marketplaces/interfaces`,
-  `claude plugin marketplace update interfaces`, and
-  `claude plugin update interfaces@interfaces`. Its `plugin.json` sets a
-  `version` too.
+- Emil's plugin: read it in a copy first, since OpenCode reads the marketplace
+  folder itself and has an update the moment that folder does. Clone
+  `https://github.com/emilkowalski/skills` into an empty temp folder and read
+  `git diff --text <old>..HEAD` there, where `<old>` is what
+  `git -C ~/.claude/plugins/marketplaces/emilkowalski rev-parse HEAD` prints. Scan
+  the clone as below, and only then run
+  `claude plugin marketplace update emilkowalski` and
+  `claude plugin update emil@emilkowalski --scope user`. Its `plugin.json` sets a `version`
+  (2.0.0 at 3ee2f06, 2026-12-28), so the last one replaces the installed copy
+  only when the string changed; read the diff either way.
+- When a diff drops or renames a skill, `git grep` our files for the old name and
+  change both together. Update once no OpenCode session is working, since
+  that skill's file goes from under it. Claude Code keeps the old version for
+  the sessions that have it open.
+- Jakub's plugin: the same steps with `https://github.com/jakubkrehel/skills`,
+  `~/.claude/plugins/marketplaces/interfaces`, and `interfaces@interfaces`. Its
+  `plugin.json` sets a `version` too.
 
 In the added lines, look for what a UI or docs skill has no reason to do: read
 or send credentials, keys, tokens, or env files; contact a host that isn't the
@@ -107,8 +114,8 @@ HTML comments or invisible characters. For the last, pipe the diff's added
 lines through `perl -MEncode -CO -ne '$_ = decode("UTF-8", $_); print "$.: $_" if /(?![\x{FE0E}\x{FE0F}])\p{Default_Ignorable_Code_Point}|[\x{202A}-\x{202E}\x{2066}-\x{2069}]/'`
 and read each match, since a zero-width space before a code fence or inside a
 test emoji is normal. `--text` is there because a repo can mark its own files so
-that Git shows no diff. On a real finding, leave the live skill as it is (for a plugin, skip
-the plugin update), and report the lines. Ordinary rule edits get one line in
+that Git shows no diff. On a real finding, leave the live skill as it is (for a plugin, run
+neither update), and report the lines. Ordinary rule edits get one line in
 the report.
 
 Scan each new copy as well as reading it, before you keep it. From this repo:
@@ -117,8 +124,8 @@ Scan each new copy as well as reading it, before you keep it. From this repo:
 uv run --locked --script scan-skill.py <folder>...
 ```
 
-- The folder is the updated copy for a `gh skill` one, or the updated
-  `~/.claude/plugins/marketplaces/<name>` for a plugin. Never give it `~/.claude` as a whole.
+- The folder is the updated copy for a `gh skill` one, or the clone
+  you read for a plugin. Never give it `~/.claude` as a whole.
 - Anthropic's own plugins update by themselves, so scan the newest
   `~/.claude/plugins/cache/claude-plugins-official/<plugin>/<version>` of each on every resync.
 - Go through every line it prints. `READ` names a file it can't judge, like a hook, so read
