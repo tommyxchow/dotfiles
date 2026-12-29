@@ -920,7 +920,7 @@ export class Inbox {
           request.stands === "needs-you" &&
           (request.steps || request.copy) &&
           !isPutAway(request) &&
-          !this.settled.it.has(request.number) &&
+          !this.settled.settling(request.number) &&
           isAbout(request, { doc: doc.path }) &&
           isSaidIn(doc.ask, [request.title, request.more, ...(request.steps ?? [])]) &&
           isWith({ request }),
@@ -1056,7 +1056,7 @@ export class Inbox {
       away: needed.filter(isPutAway),
       // You did your part of these, and whoever asked is checking it.
       checked: this.checks.list
-        .filter(({ ask }) => !this.settled.it.get(ask.number)?.press.as)
+        .filter(({ ask }) => !this.settled.settling(ask.number))
         .map((check) => ({ ...check.ask, check })),
       settled: gone,
       carded,
@@ -3013,7 +3013,7 @@ export class Inbox {
   isSettled({ agent, group, ask, request, talk, doc, rests }) {
     if (rests === "pick") return false; // It has its check already.
     if (request) {
-      const { press } = this.settled.it.get(request.number) ?? {};
+      const press = this.settled.settling(request.number);
       return press?.as ? press.as !== "dropped" : !press && this.dealt.has(request.number);
     }
     if (ask?.again && !this.answering.answer(ask).sent) return false; // Kept as it was, and its quiet row is back already.

@@ -13,7 +13,7 @@ import { STANDS, standsMark } from "./shared/asked-now.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { capital, isHq } from "./shared/decision.js";
 import { openActivity } from "./shared/docs-open.js";
-import { dayOf as dateOf, waitsFor } from "./shared/activity.js";
+import { dayOf as dateOf, waitsFor, inOrder, unanswered } from "./shared/activity.js";
 import { after } from "./shared/asked-settled.js";
 import { clock, day, daysAgo } from "./shared/format.js";
 import { called } from "./shared/hq.js";
@@ -291,9 +291,10 @@ export function askedIn(
         ...(group.id === ENDED ? endedIn(rest, isQuiet) : rest.sort(stood)),
         ...blocked.sort(stood), // One session that stops can bring many, which would push what waits for you by itself out of sight.
       ],
+      ordered = group.id === "next" ? leads.sort(inOrder) : leads,
       each = [...news, ...rest, ...blocked, ...waits, ...later],
       all = [
-        ...leads,
+        ...ordered,
         ...waits.sort((a, b) => isNews(b, looked) - isNews(a, looked) || stood(a, b)),
         ...later.sort((a, b) => (waitsFor(a, now) ?? 0) - (waitsFor(b, now) ?? 0)), // One you put away is back tomorrow.
       ],
@@ -483,7 +484,7 @@ function drawn(whole, view, cx, rows = null) {
         whole.motion.fold(`${part}-gone`, false, cx);
     },
     left = list.settled.over(kept, view.requests, (number) => t.motion.folds.has(`asked-${number}-gone`)),
-    asks = isTimed ? everyOne(kept, left, list.settled) : left;
+    asks = isTimed ? everyOne(kept, left, list.settled) : list.settled.ordered(left, view.requests, view.log.answers);
   list.settled.look(view.cx, folds);
   looked.look?.(view.cx, whole.motion);
   // With another list of work beside them the switch to that is here all the same.
@@ -542,7 +543,7 @@ function drawn(whole, view, cx, rows = null) {
       fits = has && !isOpen && words >= WHOM_AT,
       hasPx = fits ? Math.min(WHOM_MOST, namedPx(has, who)) : 0,
       when = isTimed ? clock(ask.asked) : edgeOf(ask, place, isNews),
-      last = textPx(when, TEXT) + (now.isNew ? NEW + 6 : 0),
+      last = textPx(ask.startsNext ? "Starts next" : when, TEXT) + (now.isNew ? NEW + 6 : 0),
       atEdge = last + 10 + (hasPx ? hasPx + 8 : 0),
       // A small one that's shut says what came of it after its title, where that has a line to itself.
       came =
@@ -556,6 +557,7 @@ function drawn(whole, view, cx, rows = null) {
       // What its heading doesn't say.
       tail = [isYours && !project && placeOf(null), !isOpen && stood, isAway && "Put away"].filter(Boolean),
       ends = tail.reduce((sum, one) => sum + textPx(one, TEXT) + 8, atEdge),
+      canMove = !isTimed && place === "next" && !ask.settled && !unanswered(ask, view.log.answers).length,
       own = words - ends,
       at = place === "blocked" || place === "working" ? place : "waiting";
     return {
@@ -572,6 +574,8 @@ function drawn(whole, view, cx, rows = null) {
             ? (STANDS.get(ask.stands)?.mark ?? "none")
             : null,
       tail,
+      canMove,
+      startsNext: ask.startsNext,
       hasPx,
       when,
       last,
@@ -581,20 +585,17 @@ function drawn(whole, view, cx, rows = null) {
   const row = (ask, t = whole) => {
     const facts = factsOf(ask),
       { isYours, isNew, stands, tail, who, has, hasPx, when, last, own, came } = facts,
-      { id, gone, open, press, settles, inMenu, does, main, behind, over, under, todos, todoLines, inside } = oneOf(
-        ask,
-        {
-          t,
-          whole,
-          view,
-          words,
-          facts,
-          sessions,
-          known,
-          folds,
-          out: WORDS,
-        },
-      );
+      { id, gone, open, press, inMenu, does, main, behind, over, under, todos, todoLines, inside, next } = oneOf(ask, {
+        t,
+        whole,
+        view,
+        words,
+        facts,
+        sessions,
+        known,
+        folds,
+        out: WORDS,
+      });
     const titled = wordLines(ask.title, LEAD, own, WHOLE),
       lines = [...titled.map((line) => drawnPx(line, LEAD)), ...todos.map((line) => drawnPx(line, LEAD))];
     if (t === whole)
@@ -631,7 +632,12 @@ function drawn(whole, view, cx, rows = null) {
       .children(isNew ? [unreadDot(t, id)] : [])
       .child(div().whitespace_nowrap().child(when));
     const el = (gone ? reaching(t, box.id(id)) : pressable(t, id, box, press))
-      .when(!gone && settles.length > 0, (e) => e.on_mouse_down("right", (e) => view.menu(inMenu, e)))
+      .when(!gone && inMenu.length > 0, (e) =>
+        e.on_mouse_down("right", (e, cx) => {
+          putOut(t, cx);
+          view.menu(inMenu, e);
+        }),
+      )
       .when(open, (e) => e.bg(list.marked(ask.number, t) ? lookOf(t).fresh : t.hover))
       .child(
         v_flex()
@@ -721,7 +727,14 @@ function drawn(whole, view, cx, rows = null) {
                             ]
                           : [],
                       )
-                      .child(time.relative().h_full()),
+                      .child(
+                        facts.canMove
+                          ? div()
+                              .relative()
+                              .top(1)
+                              .child(next(time.relative().h(LINE)))
+                          : time.relative().h_full(),
+                      ),
                   ),
               )
               .children(isYours ? t.motion.folded(`${id}-who`, open, over, 0, speaks) : [])

@@ -11,7 +11,7 @@
 import { exec, home, notify } from "herdr";
 import { bringBack, putAway } from "./request-do.js";
 import { LogReader } from "./activity-view.js";
-import { asksOf } from "./activity.js";
+import { asksOf, orderOf } from "./activity.js";
 import { closeBoxes, nameOfRequest } from "./one-box.js";
 import * as notes from "./request-notes.js";
 import { wake } from "./tell.js";
@@ -78,6 +78,17 @@ export const after = (cx, ms, go) =>
         go(cx);
       });
 
+function savingMove(number) {
+  const press = notes.openOn(number);
+  if (!press?.saving || (press.as !== "first" && press.as !== "reset")) return false;
+  notify({
+    title: "Still saving your last change",
+    body: `${press.title}: this press didn't go through. Try again after the save.`,
+    level: "warning",
+  });
+  return true;
+}
+
 export class Settled {
   constructor(shows = (_ask) => true) {
     this.shows = shows;
@@ -91,8 +102,9 @@ export class Settled {
     this.take();
     const was = this.it.get(ask.number),
       isSame = was?.press.ask.at === ask.at && was.press.ask.stands === ask.stands;
-    if (isSame && (was.saved || was.press.as === as)) return;
-    if (!box) closeBoxes([nameOfRequest(ask)]);
+    if (isSame && ((!notes.isPlan(was.press) && was.saved) || (was.press.as === as && as !== "first"))) return;
+    if (savingMove(ask.number)) return;
+    if (!box && !ask.idea) closeBoxes([nameOfRequest(ask)]);
     if (!notes.press(ask, as, box?.goWith(ask))) return;
     this.take();
     wake(SETTLED);
@@ -104,6 +116,7 @@ export class Settled {
     const press =
       this.it.get(ask.number)?.press ?? [...saved.values()].find((one) => one.press.number === ask.number)?.press;
     if (!press || (ask.pressId && ask.pressId !== press.id)) return false;
+    if (savingMove(ask.number)) return false;
     const isBack = notes.takeBack(press.id);
     if (isBack) this.take();
     else notify({ title: "Too late to undo", body: `${ask.title}: that was just saved.`, level: "warning" });
@@ -119,11 +132,10 @@ export class Settled {
   // As Send for all is pressed, which sends all that waits.
   sendAll(cx, foldsOf) {
     this.take();
-    if (![...this.it.values()].some(({ press }) => isWaiting(press))) return;
-    rests.clear();
+    for (const { press } of this.it.values()) if (!notes.isPlan(press)) rests.delete(press.id);
     notes.hurry();
     this.take();
-    for (const one of this.it.values()) if (!one.leaves) one.timed = false;
+    for (const one of this.it.values()) if (!one.leaves && !notes.isPlan(one.press)) one.timed = false;
     this.look(cx, foldsOf);
   }
   // What was pressed, taken back or saved since the last look, here or in the other place.
@@ -133,7 +145,11 @@ export class Settled {
     for (const [number, press] of open) {
       const one = this.it.get(number);
       if (one?.press.id === press.id) one.press = press;
-      else this.it.set(number, { press });
+      else {
+        // A fresh press on the same row belongs after every earlier move, even in the same millisecond.
+        this.it.delete(number);
+        this.it.set(number, { press });
+      }
     }
     for (const [id, { press, at }] of saved) {
       if (this.seen.has(id)) continue;
@@ -156,7 +172,7 @@ export class Settled {
         if (this.it.get(press.number) !== one || leaves) return;
         if (left > 0) return after(cx, Math.min(left, AFTER_MS), goes); // The pointer can leave it any time.
         one.leaves = true;
-        foldsOf(press.ask)(cx);
+        if (!notes.isPlan(press)) foldsOf(press.ask)(cx);
         cx.notify();
         after(cx, GONE_MS + 20, (cx) => this.save(cx));
       };
@@ -204,13 +220,14 @@ export class Settled {
     }
     const args = [
       `${home().replace(/\\/g, "/")}/.local/bin/activity`,
-      "ask",
-      String(number),
-      ...(as === "did" ? ["working", "--did"] : [as]),
-      "--own",
+      ...(ask.idea
+        ? ["idea", as, ask.id]
+        : notes.isPlan(press)
+          ? ["ask", "order", String(number), as]
+          : ["ask", String(number), ...(as === "did" ? ["working", "--did"] : [as]), "--own"]),
       ...(words ? [`--note=${words}`] : []),
       `--press=${id}`,
-      `--seen=${ask.at}`,
+      ...(ask.idea ? [] : [`--seen=${ask.at}`]),
     ];
     // It rejects where it never started or took too long, and then it can have been saved all the same, or be yet. So your words aren't given
     // back for that, or they'd be there to send again beside those that went. The log takes a press once, however often it's saved.
@@ -238,11 +255,49 @@ export class Settled {
     wake(SETTLED);
     const note = words ? ", with your note" : "";
     notify({
-      title: as === "did" ? "Couldn't save that you did it" : "Couldn't take that off your requests",
+      title: notes.isPlan({ as })
+        ? "Couldn't save that change"
+        : as === "did"
+          ? "Couldn't save that you did it"
+          : "Couldn't take that off your requests",
       body: isChanged
         ? `${ask.title} has changed since you pressed${words ? ". Your note is kept" : ""}.`
         : `${ask.title} is still there${note}. Try again.`,
       level: "warning",
+    });
+  }
+  // Moving a request never counts as settling it, even if a question about it comes in while Undo is available.
+  settling(number) {
+    const one = this.it.get(number);
+    return one && !notes.isPlan(one.press) ? one.press : null;
+  }
+  // Only the list and board show the order. Keep a move across the gap between a successful save and the log catching up.
+  ordered(asks, live, answers) {
+    if (!this.it.size && !live.some((one) => one.position) && (asks === live || !asks.some((one) => one.position)))
+      return asks;
+    const waiting = orderOf(live, answers),
+      by = new Map(waiting.map((one) => [one.number, one]));
+    let place = waiting[0]?.position ?? 0;
+    for (const { press, saved } of this.it.values()) {
+      if (press.as !== "first" && press.as !== "reset") continue;
+      const one = by.get(press.number);
+      if (!one || one.at !== press.ask.at) continue;
+      if (saved && one.moved === press.id) {
+        this.it.delete(one.number);
+        continue;
+      }
+      by.set(one.number, { ...one, position: press.as === "first" ? --place : null });
+    }
+    const first = [...by.values()].reduce(
+      (best, one) => (one.position && (!best || one.position < best.position) ? one : best),
+      null,
+    );
+    return asks.map((ask) => {
+      if (ask.settled || ask.stands !== "next") return ask;
+      const one = by.get(ask.number);
+      const position = one?.at === ask.at ? one?.position : null;
+      if (!position && !ask.position) return ask;
+      return { ...ask, position, startsNext: Boolean(one === first && position) };
     });
   }
   // `asks` with each of these as it stood, { settled, says, typed, leaves } on those that go, `typed` being your words with it. `now` is what the log has, which `asks` can be behind
@@ -252,6 +307,10 @@ export class Settled {
     if (!this.it.size) return asks;
     const all = new Map(asks.map((ask) => [ask.number, ask]));
     for (const [number, one] of this.it) {
+      if (notes.isPlan(one.press)) {
+        if (one.saved && now > one.saved + READ_MS) this.it.delete(number);
+        continue;
+      }
       // A different project's log says nothing about this press. Its timer still runs in look().
       if (!this.shows(one.press.ask)) continue;
       const { ask, as } = one.press,

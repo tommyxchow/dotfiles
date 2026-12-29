@@ -36,6 +36,8 @@ export function keepDraft(number, words, now = Date.now()) {
 }
 
 export const pressed = () => all().pressed;
+// Ideas and changes of order stay on Home, even while the Inbox sends everything else.
+export const isPlan = ({ as }) => ["start", "skip", "first", "reset"].includes(as);
 // The one on this request that isn't saved yet.
 export const openOn = (number) => pressed().find((one) => one.number === number && !one.out) ?? null;
 // `words` are the draft where it goes along, or none. Another press while the first can still be taken back goes in its place, as if you had
@@ -79,7 +81,7 @@ export function comesBack(id, now = Date.now()) {
 }
 // As those that wait are to go right away.
 export function hurry(now = Date.now()) {
-  const waits = (one) => !one.saving && !one.out && one.until > now;
+  const waits = (one) => !isPlan(one) && !one.saving && !one.out && one.until > now;
   if (pressed().some(waits)) keep({ pressed: pressed().map((one) => (waits(one) ? { ...one, until: now } : one)) });
 }
 // As a save of it begins, and what it is from then on.

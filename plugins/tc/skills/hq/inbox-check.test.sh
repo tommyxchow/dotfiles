@@ -308,19 +308,40 @@ node -e '
   ask(35, "next", 50, "Waits until there is a server"); ask(36, "next", 5, "First after tonight\u0027s sessions"); ask(37, "next", 50, "First after tonight\u0027s sessions");
   ask(38, "live", 5); ask(39, "working", 5, "Being built", "hq"); ask(40, "next", 200, "Waits until there is a server");
   ask(41, "working", 5, "They stop after you used one twice", "gone"); ask(42, "working", 5, "It runs now and doesn\u0027t wait for this PC"); ask(43, "working", 5, "Built, and it waits for the test build");
+  lines.at(-2).offer = "idea-42";
   ask(44, "working", 5, "Paused while the rest comes first");
+  ask(45, "next", 2);
+  lines.at(-1).offer = "idea-9";
+  const move = (n, ago, position) => lines.push({id:`ask-${n}`,at:new Date(Date.now()-ago*HOUR).toISOString(),forAsk:Date.parse("2026-01-01T00:00:00.000Z"),position});
+  ask(46, "next", 4, "", "nav");
+  ask(47, "next", 4); ask(48, "next", 4); lines.at(-1).offer = "idea-48"; ask(49, "next", 4);
+  ask(50, "next", 4); Object.assign(lines.at(-1), {offer:"idea-10", press:"start-50"});
+  move(47, 3, -1); lines.at(-1).press = "move-47";
+  require("fs").writeFileSync(process.argv[2], `t1 123 ${new Date().toISOString()}\nask-47\tmove-47\nask-50\tstart-50\nask-48\tearlier-48\n`);
+  move(48, 2, -2); move(49, 2, -3); move(46, 2, -4); move(11, 2, -5);
+  ask(51, "next", 4); move(51, 0, -6);
   require("fs").writeFileSync(file, lines.map((one) => JSON.stringify(one)).join("\n") + "\n");
-' "$(command -v cygpath >/dev/null 2>&1 && cygpath -m "$home" || echo "$home")/.local/state/activity/2026-01-01.jsonl"
+' "$(command -v cygpath >/dev/null 2>&1 && cygpath -m "$home" || echo "$home")/.local/state/activity/2026-01-01.jsonl" "$hq/answers-told"
 echo done >"$hq/closes/old.md" && echo done >"$hq/closes/nav.md" && echo done >"$hq/closes/new.md"
 touch -t 202001010000 "$hq/closes/old.md" "$hq/closes/nav.md"
 
 out=$(loose)
+has "Home: request 45 from Ideas" "Start with no HQ waits for pickup"
+lacks "Home: request 11 " "the board already names the request"
+lacks "Home: request 46 " "a live worker has the request"
+lacks "Home: request 47 " "the wait reported the move"
+lacks "Home: request 50 " "the wait already reported Start"
+lacks "Home: request 51 " "the wait has the first hour to report a press"
+has "Home: request 48 moved" "a different move on the same request has its own notice"
+has "Home: request 48 moved (Started from Ideas)" "a move keeps where it came from"
+has '"Wish 42" (Started from Ideas)' "a missing worker notice keeps where the request came from"
+has "Home: request 49 moved" "the next move has a different notice"
 has 'me/app: mac is red on main, for 5 hours and 2 finished runs: https://github.com/me/app/actions/runs/8' "a workflow whose newest finished run failed is named, with since when"
 [ "$(grep -c ' is red on ' <<<"$out")" = 1 ] || { echo "FAIL  no other workflow is red, got: $out"; failed=1; }
 has 'nobody is on the branch me/forgotten, pushed 3 hours ago, and 2 of its commits aren'"'"'t on main, the last "fix: its edge"' "a branch nobody is on is named"
 has 'nobody is on the branch me/all-done' "a board line that only says it's done has nobody on it either"
 [ "$(grep -c 'nobody is on the branch' <<<"$out")" = 2 ] || { echo "FAIL  each other branch landed, is new, old, kept, open, or has somebody, got: $out"; failed=1; }
-[ "$(sed -n 's/^Request \([0-9]*\) on Home.*/\1/p' <<<"$out" | sort | tr '\n' ' ')" = "30 31 37 39 40 41 42 " ] || { echo "FAIL  the requests with nothing behind them, got: $out"; failed=1; }
+[ "$(sed -n 's/^Request \([0-9]*\) on Home.*/\1/p' <<<"$out" | sort | tr '\n' ' ')" = "30 31 37 39 40 41 42 47 50 " ] || { echo "FAIL  requests still need a worker an hour after HQ heard the press, got: $out"; failed=1; }
 has 'Request 31 on Home is working with no session, queued job or board line behind it: "Wish 31". Its note: Partly done' "a request comes with its note"
 has "Nobody has read the close of old for over an hour" "an unread close is named"
 [ "$(grep -c 'read the close' <<<"$out")" = 1 ] || { echo "FAIL  neither a new one nor one whose worker works, got: $out"; failed=1; }
@@ -333,6 +354,7 @@ loose "$told"
 [ "$(sort "$told")" = "$(sort <<<"$out")" ] || { echo "FAIL  the first look for the wait tells all of it, got: $(cat "$told")"; failed=1; }
 : >"$told"
 : >"$stub/asked"
+echo '{"id":"ask-49","ask":"working","asked":"2026-01-01T00:00:00.000Z","at":"2026-01-02T00:00:00.000Z","by":"nav"}' >>"$home/.local/state/activity/2026-01-01.jsonl"
 loose "$told"
 [ ! -s "$told" ] || { echo "FAIL  nothing is told twice, got: $(cat "$told")"; failed=1; }
 ! grep -q 'b[0-9]*=me/\(landed\|forgotten\)' "$stub/asked" || { echo "FAIL  a branch that stands as it did is asked about once"; failed=1; }

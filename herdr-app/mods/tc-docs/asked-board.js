@@ -3,7 +3,7 @@
 //
 // To change it: GROUPS in asked-one.js is which columns there are, and AS their order here and how each is marked.
 
-import { waitsFor } from "./shared/activity.js";
+import { inOrder, unanswered, waitsFor } from "./shared/activity.js";
 import { endOf } from "./shared/cloud-row.js";
 import { duration } from "./shared/format.js";
 import { isHq } from "./shared/hq.js";
@@ -104,7 +104,11 @@ function stepOf(agent, row, now) {
 // `asks` are those the page shows, as they were when the pointer came onto the board.
 export function requestsAs(view, name, cx) {
   const { looked, list, notes, board } = view,
-    asks = list.settled.over(view.held.asks ?? view.requests, view.requests, () => false),
+    asks = list.settled.ordered(
+      list.settled.over(view.held.asks ?? view.requests, view.requests, () => false),
+      view.requests,
+      view.log.answers,
+    ),
     by = new Map(asks.map((ask) => [String(ask.number), ask])),
     now = Date.now(),
     atWork = atWorkIn(view),
@@ -136,6 +140,7 @@ export function requestsAs(view, name, cx) {
     under.get(state).push({
       ...plainOf(ask),
       state,
+      canMove: place === "next" && !ask.settled && !unanswered(ask, view.log.answers).length,
       mark: state === "working" ? "working" : null,
       from: place === "later" ? fromDay(ask, now) : null,
       note: missedSays(ask) || (ask.stands === "answered" ? "Answered" : null),
@@ -171,7 +176,9 @@ export function requestsAs(view, name, cx) {
     if (state === "finished") return [...some.sort(late), ...rest.sort(late)];
     // The one that has stood there longest is first, as on the list, and what isn't begun stays in the order it was asked in.
     if (state !== "next") rest.sort((a, b) => a.when - b.when);
-    return [...some.sort(late), ...rest].sort((a, b) => a.after - b.after);
+    return [...some.sort(late), ...rest].sort(
+      (a, b) => a.after - b.after || (state === "next" && !a.after ? inOrder(by.get(a.id), by.get(b.id)) : 0),
+    );
   });
   const known = knownIn(view.docs),
     hq = sessions.hq?.address ?? null,
@@ -206,6 +213,7 @@ export function requestsAs(view, name, cx) {
       return {
         open,
         toldWhen: true, // Open, the lines over its two parts say when.
+        startsNext: ask.startsNext,
         isNew,
         gone: ask.settled ? ask.says : null,
         draft: notes.wordsOf(ask), // Shut, it says that there's one.
@@ -240,7 +248,7 @@ export function requestsAs(view, name, cx) {
           whole: t,
           view,
           words,
-          facts: factsOf(ask),
+          facts: { ...factsOf(ask), canMove: card.canMove },
           sessions,
           known,
           folds: () => () => {},
@@ -252,6 +260,7 @@ export function requestsAs(view, name, cx) {
         id: one.id,
         menu: one.inMenu,
         press: one.press,
+        move: card.canMove ? one.next : null,
         inside: () => [...one.over(), ...one.todoLines(), ...one.inside()],
         main: () => (one.does.length ? one.main() : null),
         behind: one.behind,

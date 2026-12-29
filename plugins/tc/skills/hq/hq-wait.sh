@@ -263,14 +263,22 @@ answered() {
   # The two newest days, since midnight can fall between an answer and this.
   tr -d '\r' <"$day" | cat ${before:+"$before"} - |
     jq -cR --arg since "$since" --arg me "$HC_TERMINAL_ID" 'fromjson?
-      | select(type == "object" and (.answers | type) == "array" and .at > $since) | .at as $at
-      | .answers[] | select(type == "object" and (.to // "") != "" and .typed != $me) | . + {at: $at}' 2>/dev/null >"$answers.new"
+      | select(type == "object" and .at > $since) | .at as $at
+      | if .kept != true and ((.id // "") | tostring | test("^ask-[0-9]+$")) and
+          ((.offer and .ask == "next") or (.forAsk and .position)) then
+          (.id | ltrimstr("ask-")) as $n |
+          {at:$at, request:.id, press:(.press // $at), home: (if .forAsk then "request \($n) moved" + (if .offer then " (Started from Ideas)" else "" end)
+            else "started request \($n) from Ideas" end)}
+        else select((.answers | type) == "array") | .answers[]
+          | select(type == "object" and (.to // "") != "" and .typed != $me) | . + {at: $at}
+        end' 2>/dev/null >"$answers.new"
   [ -s "$answers.new" ] || return 1
   children >"$answers.to" || { touch -t 200001010000 "$looked"; return 1; }
   jq -rs --rawfile children "$answers.to" '
     ($children | split("\n") | map(split(" ") | select(length > 1) | {key: .[0], value: .[1]}) | from_entries) as $names
-    | map(select($names[.to] != null)) | select(. != [])
-    | (map(.at) | max), (group_by(.to)[] | "\(.[0].to) \($names[.[0].to])", (.[]
+    | map(select(.home or $names[.to] != null)) | select(. != [])
+    | (map(.at) | max), (.[] | select(.home) | "Home: \(.home). Read `activity ask order`."),
+      (map(select(.to)) | group_by(.to)[] | "\(.[0].to) \($names[.[0].to])", (.[]
       | "  \(.id // "")\(.pick // "")\(if .back then " sent back with a note, no pick" else "" end)\(if .marked then " (the worker marked this itself, so ask me before anything that cannot be undone rests on it)" else "" end): \(.title // "")",
         (select((.note // "") != "") | "    my note: \(.note | gsub("\n"; "\n      "))"),
         (select((.doc // "") != "") | "    in \(.doc)")))' "$answers.new" 2>/dev/null | tr -d '\r' >"$answers.said"
@@ -513,11 +521,18 @@ hand_off() {
   } >"$handoff.$$" && mv "$handoff.$$" "$handoff"
 }
 # keep_since: leaves the next run the time of the last answer HQ was told of,
-# or of this run's start when there was none.
+# or of this run's start when there was none. Only the Home presses in the
+# actual report count as heard. The hourly check looks for the last one per request.
 keep_since() {
   [ -d "${answers_told%/*}" ] || return 0
   [ -s "$answers.at" ] && since=$(cat "$answers.at")
-  printf '%s %s %s\n' "$HC_TERMINAL_ID" "$(date +%s)" "$since" >"$answers_told.$$" && mv "$answers_told.$$" "$answers_told"
+  {
+    printf '%s %s %s\n' "$HC_TERMINAL_ID" "$(date +%s)" "$since"
+    {
+      [ ! -s "$answers_told" ] || tail -n +2 "$answers_told"
+      [ ! -s "$answers.at" ] || jq -r 'select(.home) | [.request,.press] | @tsv' "$answers.new"
+    } | tr -d '\r' | awk -F '\t' 'NF == 2 { last[$1] = $0 } END { for (n in last) print last[n] }'
+  } >"$answers_told.$$" && mv "$answers_told.$$" "$answers_told"
 }
 
 # When HQ stops this task, stop the wait too, though hc 0.1.23 keeps it

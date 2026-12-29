@@ -8178,6 +8178,32 @@ const atNoon = async (check) => {
   }
 };
 
+test("an idea in the log never counts in the Inbox", () =>
+  atNoon(async () => {
+    const { side } = await sidebar(
+      420,
+      {
+        terminals: [],
+        agents: [],
+        shared: {},
+        ...logged([
+          { id: "idea-1", kind: undefined, idea: "open", title: "Sort the shelves", more: "One trip" },
+          {
+            id: "ask-1",
+            kind: undefined,
+            ask: "needs-you",
+            asked: new Date(NOW - 60000).toISOString(),
+            title: "Pick the paint",
+            more: "Blue or green?",
+          },
+        ]),
+      },
+      "inbox",
+    );
+    const { open, requests } = side.inbox.answers();
+    assert.deepEqual([open, requests.map(({ title }) => title)], [0, ["Pick the paint"]]);
+  }));
+
 // One session's work on its way out, and one thing that shipped: a row each.
 const UNDER = {
   ...logged([{ id: "a", title: "Done", by: "audit" }]),

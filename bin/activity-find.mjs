@@ -26,7 +26,7 @@ export function inLog(lines, needing) {
       number: one.number,
       title: one.title,
       at: one.at,
-      ended: [one.stands, one.more].filter(Boolean).join(": "),
+      ended: [one.stands, one.offer && "Started from Ideas", one.more].filter(Boolean).join(": "),
       by: one.by,
       link: one.links[0] ?? "",
       links: one.links,

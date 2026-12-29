@@ -155,13 +155,13 @@ look_branches() {
 look_requests() {
   [ -e "$at/who.ok" ] || return
   node --input-type=module -e '
-    import { readFileSync, readdirSync } from "node:fs";
+    import { existsSync, readFileSync, readdirSync } from "node:fs";
     import { pathToFileURL } from "node:url";
-    const [shared, log, board, who] = process.argv.slice(1);
-    const { asksOf, linesIn } = await import(pathToFileURL(`${shared}/activity.js`));
+    const [shared, log, board, who, receipts] = process.argv.slice(1);
+    const { answersOf, asksOf, linesIn, orderOf } = await import(pathToFileURL(`${shared}/activity.js`));
     const HOUR = 3600000,
       days = readdirSync(log).filter((name) => /^\d{4}-\d\d-\d\d\.jsonl$/.test(name)).sort();
-    const open = new Set(readFileSync(who, "utf8").split(/\r?\n/).filter(Boolean)),
+    const open = new Set(readFileSync(who, "utf8").toLowerCase().split(/\r?\n/).filter(Boolean)),
       named = new Set();
     // As HQ writes them: "ask 7", "asks 7, 9 and the old 12", "asks 573 to 578".
     for (const [, run] of readFileSync(board, "utf8").matchAll(/\basks?\s+((?:\d+|,|and|to|the|old|\s)+)/gi))
@@ -172,12 +172,37 @@ look_requests() {
     const paused = /\b(waits? (for|on|until)|waiting|paused|held|on hold|queued|in line|comes \d+)\b/i,
       waits = /\b(waits?|waiting|until|paused|held|queued|after|once|when|in line|(goes|comes) (with|next|on|\d+))\b|^with\b/i,
       passing = /\b(now|today|tonight|session|sessions|morning|evening)\b/i;
-    for (const { number, stands, title, more, by, at } of asksOf(linesIn(days.map((name) => readFileSync(`${log}/${name}`, "utf8"))))) {
+    const lines = linesIn(days.map((name) => readFileSync(`${log}/${name}`, "utf8"))),
+      asks = asksOf(lines), ready = new Set(orderOf(asks, answersOf(lines))),
+      told = new Set(existsSync(receipts) ? readFileSync(receipts, "utf8").split(/\r?\n/).slice(1) : []),
+      presses = new Map();
+    // The wait reports new presses. Pick up a missed one by its own time, never because another request left the queue.
+    for (const line of lines) {
+      if (line.kept) continue;
+      if (line.forAsk && line.position) presses.set(line.id, line);
+      else if (line.ask) {
+        if (line.offer && line.ask === "next") presses.set(line.id, line);
+        else presses.delete(line.id);
+      }
+    }
+    for (const ask of asks) {
+      const { number, stands, title, more, by, at } = ask;
+      if (named.has(number) || open.has(by?.toLowerCase())) continue;
+      const press = presses.get(ask.id), source = ask.offer ? " (Started from Ideas)" : "";
+      if (press && ready.has(ask) && (press.forAsk ?? press.asked) === ask.asked) {
+        if (Date.now() - press.at < HOUR) continue;
+        if (!told.has(`${ask.id}\t${press.press || new Date(press.at).toISOString()}`)) {
+          const what = press.forAsk ? `moved${source}` : "from Ideas awaits pickup";
+          console.log(`request ${number} ${press.at}\tHome: request ${number} ${what}. Read activity ask order.`);
+          continue;
+        }
+        // HQ heard the press, but an hour later nobody has the work. Give it the usual reminder below.
+      }
       const age = Date.now() - at;
-      if (!["next", "working"].includes(stands) || age < HOUR || named.has(number) || (by && open.has(by))) continue;
+      if (!["next", "working"].includes(stands) || age < HOUR) continue;
       if ((paused.test(more) || (stands === "next" && waits.test(more))) && !/(n.t|not|no longer) wait/i.test(more) && age < (passing.test(more) ? 24 : 7 * 24) * HOUR) continue;
-      console.log(`request ${number} ${at}\tRequest ${number} on Home is ${stands} with no session, queued job or board line behind it: "${title}"${more ? `. Its note: ${more}` : ""}`.replace(/\n/g, " "));
-    }' "$here/../../../../herdr-app/shared" "$HOME/.local/state/activity" "$at/board" "$at/who" 2>/dev/null
+      console.log(`request ${number} ${at}\tRequest ${number} on Home is ${stands} with no session, queued job or board line behind it: "${title}"${source}${more ? `. Its note: ${more}` : ""}`.replace(/\n/g, " "));
+    }' "$here/../../../../herdr-app/shared" "$HOME/.local/state/activity" "$at/board" "$at/who" "$hq/answers-told" 2>/dev/null
 }
 
 # Closes that sat unread for an hour, and sessions in the cloud whose last words nobody here read.

@@ -4,7 +4,8 @@
 // a list leaves out the one most of its rows share (`usualIn`), Docs always says it, and so does every hover card. A project is in a lane
 // (lanes.js), and what has none is Everyday, which a row says the same way. One switch over the pages (page-bar.js) shows all, a lane or one project.
 
-import { EVERYDAY, isLane, laneIn, lanesOf, linkedIn } from "./lanes.js";
+import { EVERYDAY, isLane, laneIn, lanesOf } from "./lanes.js";
+import { projectFor } from "./request-owners.js";
 import { oneRead, read, readSteady, write } from "./one-read.js";
 import { toldKept } from "./tell.js";
 
@@ -15,7 +16,7 @@ export const PROJECTS = "tc.projects";
 export const ONLY = "tc.projects.only";
 
 const NONE = { active: [], of: {}, names: {}, spaces: {} };
-const known = () => toldKept(PROJECTS, readSteady) ?? NONE;
+export const known = () => toldKept(PROJECTS, readSteady) ?? NONE;
 export const active = () => known().active;
 // Worked out once for each telling, since every row of a long list asks.
 const worked = new WeakMap();
@@ -23,11 +24,10 @@ function work() {
   const told = known(),
     had = worked.get(told);
   if (had) return had;
-  const { active, bare, own, heard = [] } = told,
+  const { active, bare, own } = told,
     made = {
       lanes: lanesOf(active, bare, own),
       of: new Map(),
-      heard: new Set([...active, ...heard].map((name) => name.toLowerCase())),
     };
   worked.set(told, made);
   return made;
@@ -78,11 +78,8 @@ export function projectOf({ address = null, name = null }) {
 // What was asked for is where it says it is, else where the session that has it is, or where its links go. That's only for a project that's
 // known here, since a link can go to anyone's repo.
 export function askIn(ask) {
-  if (ask.project) return projectIn({ repo: ask.project });
-  const its = projectOf({ name: ask.by });
-  if (its) return its;
-  const linked = linkedIn(ask);
-  return linked && work().heard.has(linked.toLowerCase()) ? projectIn({ repo: linked }) : null;
+  const repo = projectFor(ask, known());
+  return repo && projectIn({ repo });
 }
 // An entry of the log's, whose repo is only there on what was pushed or shipped. The rest have the session's name.
 // One that was put in Everyday by hand has none, whoever it's by.

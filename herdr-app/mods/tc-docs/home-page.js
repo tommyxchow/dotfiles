@@ -24,6 +24,7 @@ import { cloudAgents, homeOf } from "./home-cloud.js";
 import { background, cloudRows, ended, finished, hqRow, liveNames } from "./agents-extra.js";
 import { hasWords, stepOf } from "./home-hq.js";
 import { landedOf } from "./asked-landed.js";
+import { ideas } from "./home-ideas.js";
 import { dayLine, today } from "./home-numbers.js";
 import { HomeData } from "./home-facts.js";
 import { Looks } from "./home-looks.js";
@@ -113,6 +114,7 @@ export const SECTIONS = {
     // Then what's going on, and what's left over.
     agents, // About as tall every day, so it's over the requests, which grow.
     asked,
+    ideas,
     reviews,
     loose,
   ]),
@@ -143,7 +145,8 @@ function hasAsked(view) {
   // A press in the Inbox can be all that's left here. Without a section, over() won't see it.
   const { settled } = view.list;
   settled.take();
-  for (const { press, left } of settled.it.values()) if (!left && requestHere(press.ask)) return true;
+  for (const { press, left } of settled.it.values())
+    if (!left && settled.settling(press.number) && requestHere(press.ask)) return true;
   return landedOf(view).length > 0; // What went live unasked is under Finished, and nowhere else on Home.
 }
 const APART = new Map([
@@ -171,6 +174,7 @@ function pressedOn({ asks, list, looked, allNeeds, askedAs, requests, held, boar
   if (isInBox()) return null;
   return [
     ...[asks.open, allNeeds, askedAs.shown, list.copied, list.goes.size, list.settled.it.size, requests.length],
+    ...[...list.settled.it.values()].map(({ press }) => press.id),
     ...[asks.picksOpen, list.open, list.whole].map((all) => [...all].join()),
     ...[list.way.day, list.way.more, list.aim?.number, looked.it?.since, dates?.open],
     ...[askedAs.other, held.asks, board.held.asks, looked.marked].map(idOf),
@@ -1428,7 +1432,7 @@ export class HomePage {
         requests,
         hasHistory: requests.length < uncard.requests.length,
         further: uncard.requests.filter(
-          (ask) => asksYou(ask) && !isPutAway(ask) && !this.list.settled.it.has(ask.number),
+          (ask) => asksYou(ask) && !isPutAway(ask) && !this.list.settled.settling(ask.number),
         ),
       };
     this.requests = told.requests; // As they are now, whatever is held under the pointer.

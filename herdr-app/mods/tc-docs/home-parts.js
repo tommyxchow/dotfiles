@@ -277,8 +277,8 @@ export const pressable = (t, id, el, onClick) =>
   reaching(t, el.id(id))
     .cursor_pointer()
     .map(lights(t, id))
-    .on_click((_e, cx) => {
-      onClick(cx);
+    .on_click((e, cx) => {
+      onClick(cx, e);
       cx.notify();
     });
 // What needs you in the lanes that aren't shown, a press from being so. Its dot is the one of what needs you, or it'd read as a footnote.

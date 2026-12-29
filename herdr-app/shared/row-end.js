@@ -59,7 +59,7 @@ export function trade(
             .map(tipOn(t, id, tip))
             .map(lights(t, id, { radius, color: t.selected }))
             .hover((s) => s.text_color(t.foreground))
-            .on_click((_e, cx) => pressed(cx, does))
+            .on_click((e, cx) => pressed(cx, does, e))
             .child(glyph()),
         );
   return div()
@@ -71,9 +71,9 @@ export function trade(
     .children(stops ? [keyStop(t, { id, icon, tip, does, line, px })] : [])
     .child(keeps ? button : shy(t, by, div().id(`${id}-spot`).absolute().inset_0().child(button)));
 }
-const pressed = (cx, does) => {
+const pressed = (cx, does, e = null) => {
   cx.stop_propagation();
-  does(cx);
+  does(cx, e);
 };
 
 // Herdr doesn't say when the keyboard gets there, so this has a drawing of its own, over all of the fact. It has no size until

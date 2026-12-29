@@ -204,6 +204,12 @@ const FIELDS = {
   carries: (v) => (Array.isArray(v) ? v.map(oneLine).filter(Boolean) : null),
   kept: (v) => v === true,
   ask: (v) => (ASK_STANDS.includes(v) ? v : ""),
+  idea: (v) => (["open", "skipped"].includes(v) ? v : ""),
+  changed: oneLine,
+  offer: oneLine,
+  reason: text,
+  position: (v) => (Number.isSafeInteger(v) && v < 0 ? v : v === "reset" ? v : null),
+  forAsk: (v) => Number.isSafeInteger(v) && v,
   said: text,
   on: oneLine,
   project: oneLine,
@@ -338,6 +344,7 @@ export const partsOf = (lines, was = null) => toEnd(partsInSteps(lines, was));
 export function* partsInSteps(lines, was = null) {
   const parts = {
     asks: [],
+    ideas: [],
     pushed: [],
     closes: [],
     merged: [],
@@ -351,11 +358,12 @@ export function* partsInSteps(lines, was = null) {
     if (i % LINES_A_STEP === 0) yield;
     const isAsk = askNumber(line.id) > 0;
     if (isAsk) parts.asks.push(line);
+    if (line.idea || line.offer) parts.ideas.push(line);
     if (line.push) parts.pushed.push(line);
     if (line.closed) parts.closes.push(line);
     if (line.merged && line.session && line.sha) parts.merged.push(line);
     if (line.push || line.merged) parts.linked.push(line);
-    if (!line.push && !line.summary && !isAsk) parts.others.push(line);
+    if (!line.push && !line.summary && !isAsk && !line.idea) parts.others.push(line);
     if (line.answers?.length || line.kind === "decided") parts.answers.push(line);
     if (line.session) parts.sessions.push(line);
     if (line.summary || line.answers?.length) parts.sums.push(line);
@@ -375,6 +383,14 @@ export const asksNow = (asks, all = false) =>
 function askSaid(asks, line) {
   const number = askNumber(line.id),
     was = asks.get(number);
+  // A move has no `asked`: old readers ignore it, and it changes neither the age nor the state of a request.
+  if (line.forAsk) {
+    if (was?.stands === "next" && line.forAsk === was.asked && line.position) {
+      const { position: _, ...rest } = was;
+      asks.set(number, { ...rest, ...(line.position !== "reset" && { position: line.position }), moved: line.press });
+    }
+    return;
+  }
   // The whole of one, written into a new day (askLine), is for a reader that has nothing older.
   if (!line.asked || (was ? was.asked !== line.asked || line.kept : !line.ask || !line.title)) return;
   if (line.back) {
@@ -388,6 +404,8 @@ function askSaid(asks, line) {
     on = line.on ?? was?.on,
     project = line.project ?? was?.project,
     said = line.said ?? was?.said,
+    // Earlier Start lines kept the reason only in the original words and note.
+    reason = line.reason ?? was?.reason ?? (line.offer && line.said === `${line.title} · ${line.more}` && line.more),
     again = line.again ?? was?.again,
     at =
       was &&
@@ -408,7 +426,12 @@ function askSaid(asks, line) {
     came = [...new Set([...(line.came ?? was?.came ?? []), ...(was?.questions ?? [])])].filter(
       (id) => !questions?.includes(id),
     ),
-    own = line.own ? was : stays && was.before;
+    position = stands === "next" && (line.position ?? (stays && was.position));
+  let own = line.own ? was : stays && was.before;
+  if (own?.position && !stays) {
+    const { position: _, ...before } = own;
+    own = before;
+  }
   asks.set(number, {
     id: line.id,
     number,
@@ -420,6 +443,8 @@ function askSaid(asks, line) {
     asked: line.asked,
     at,
     went: line.went ?? (stays && line.ask !== "needs-you" ? was.went : line.at), // Put back to them, it asks anew.
+    ...((line.offer || was?.offer) && { offer: line.offer || was.offer }),
+    ...(reason && { reason }),
     ...(said && { said }),
     ...(on && { on }),
     ...(project && { project }),
@@ -432,6 +457,7 @@ function askSaid(asks, line) {
     ...(came.length && { came }),
     ...(note && { note }),
     ...(own && { before: own }),
+    ...(position && { position }),
   });
 }
 const slashed = (path) => path.replaceAll("\\", "/").replace(/#.*$/, ""),
@@ -608,7 +634,11 @@ function dayFrom({ groups: said }, at, canBePast) {
 // Every day an ask's words name, in turn, kept by its number till they change: a draw asks for them, and in Herdr's script engine running
 // this pattern over each ask took a draw of Home past the 50ms it has (2026-12-24, with 45 not started). One pattern for each of `named`.
 const named = new Map([FROM_A_DAY, NAMES_A_DAY].map((days) => [days, new Map()]));
-function daysIn({ number, title, more, at }, days) {
+// The reason to start an idea can name a deadline. A later note can still schedule the request.
+const ideaReason = (ask) => ask.offer && ask.more === ask.reason;
+function daysIn(ask, days) {
+  const { number, title, at } = ask,
+    more = ideaReason(ask) ? null : ask.more;
   const kept = named.get(days),
     had = kept.get(number);
   if (had && had.title === title && had.more === more && had.at === at) return had.found;
@@ -624,10 +654,17 @@ function daysIn({ number, title, more, at }, days) {
 const dayLeft = (ask, days, now) =>
   ask.stands === "next" ? (daysIn(ask, days).find((day) => day > now) ?? null) : null;
 export const waitsFor = (ask, now = Date.now()) => dayLeft(ask, FROM_A_DAY, now);
+export const inOrder = (a, b) => (a.position ?? 0) - (b.position ?? 0) || a.asked - b.asked || a.number - b.number;
+export const orderOf = (asks, answers = [], now = Date.now()) =>
+  asks
+    .filter((one) => one.stands === "next" && !one.settled && !waitsFor(one, now) && !unanswered(one, answers).length)
+    .sort(inOrder);
 // Whether it names any day still to come, or one that can't be placed, for where a wrong guess would call it done.
 const SOME_DAY = /\b(?:next (?:week|month|year)|(?:in|after) (?:a|an|one|two|three|\d+) (?:days?|weeks?|months?))\b/i;
 export const mayWaitFor = (ask, now = Date.now()) =>
-  Boolean(dayLeft(ask, NAMES_A_DAY, now)) || [ask.title, ask.more].some((words) => SOME_DAY.test(words ?? ""));
+  Boolean(dayLeft(ask, NAMES_A_DAY, now)) ||
+  SOME_DAY.test(ask.title) ||
+  (!ideaReason(ask) && SOME_DAY.test(ask.more ?? ""));
 // The last of those, kept until the log, what still asks or who runs is another, since a draw and each second ask for it.
 export class Heard {
   constructor() {
@@ -651,6 +688,9 @@ export class Heard {
 }
 export const askLine = ({
   id,
+  offer,
+  reason,
+  position,
   stands,
   title,
   said,
@@ -672,6 +712,9 @@ export const askLine = ({
 }) => ({
   id,
   kept: true,
+  ...(offer && { offer }),
+  ...(reason && { reason }),
+  ...(position && { position }),
   ask: stands,
   asked: new Date(asked).toISOString(),
   title,

@@ -32,8 +32,8 @@ const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
 const { stepsOf } = await loadMod("../shared/steps.js");
 const { textPx, wide } = await loadMod("../shared/lines.js");
 const { stateColor } = await loadMod("../shared/work-states.js");
-const { dayOf } = await loadMod("../shared/activity.js");
-const { keepDraft, notesOut, pressed } = await loadMod("../shared/request-notes.js");
+const { asksOf, dayOf } = await loadMod("../shared/activity.js");
+const { keepDraft, notesOut, pressed, saves } = await loadMod("../shared/request-notes.js");
 const { putAway, start } = await loadMod("../shared/request-do.js");
 const { decisionsOf } = await loadMod("../shared/stories.js");
 const claude = { icon: "claude.svg", tint: false };
@@ -3185,6 +3185,115 @@ const undoOver = async (page, finish, ms = 9000) => {
   page.draw();
 };
 
+async function withIdeas(count, state = {}) {
+  const home = tempFolder("ideas-"),
+    dir = `${home}/.local/state/activity`,
+    now = Date.now();
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    `${dir}/${dayOf(now)}.jsonl`,
+    Array.from({ length: count }, (_, i) =>
+      JSON.stringify({
+        id: `idea-${i}`,
+        idea: "open",
+        title: `Offer ${i}`,
+        more: "One trip",
+        at: new Date(now - 1000 + i).toISOString(),
+      }),
+    ).join("\n") + "\n",
+  );
+  return homePage({
+    home,
+    height: 2100,
+    now,
+    readTextFile: async (path) => {
+      try {
+        return readFileSync(path, "utf8");
+      } catch {
+        return null;
+      }
+    },
+    ...shared(CLEAR, work()),
+    ...state,
+  });
+}
+test("no ideas leaves no section; ten show only the newest three until a week goes by", async () => {
+  assert.equal((await withIdeas(0)).at("section-ideas"), null);
+  const page = await withIdeas(10);
+  assert.deepEqual(text(page.at("section-ideas")).match(/Offer \d/g), ["Offer 9", "Offer 8", "Offer 7"]);
+  later(7 * 24 * HOUR, () => assert.equal(page.at("section-ideas"), null));
+});
+test("an idea never counts in Home's headline", async () => {
+  const page = await withIdeas(1);
+  assert.ok(page.at("idea-0-start"));
+  assert.match(text(page.at("section-needs")), /Nothing needs you/);
+});
+test("an idea never enters Needs you or the request lanes", async () => {
+  const page = await withIdeas(1);
+  assert.ok(page.at("idea-0-skip"));
+  assert.equal(page.it.log.asks.length, 0);
+  assert.doesNotMatch(text(page.at("section-asked")), /Needs you|Offer 0/);
+});
+test("Skip has Undo and Start waits for it before sending anything", async () => {
+  const calls = [],
+    page = await withIdeas(4, {
+      exec: async (_node, [, cmd, action, id]) => {
+        if (cmd === "idea") calls.push([action, id]);
+        return { code: 0, stdout: "", stderr: "" };
+      },
+    }),
+    finish = waited(page);
+  page.click("idea-3-skip");
+  page.at("idea-3-undo").handlers.on_click({ click_count: 2 }, page.cx);
+  assert.ok(page.at("idea-3-undo"), "a double click on Skip leaves Undo available");
+  page.click("idea-3-undo");
+  page.at("idea-3-start").handlers.on_click({ click_count: 2 }, page.cx);
+  assert.deepEqual(pressed(), [], "a double click on Undo doesn't start the idea");
+  page.click("idea-3-start");
+  page.at("idea-3-undo").handlers.on_click({ click_count: 2 }, page.cx);
+  page.it.list.settled.sendAll(page.cx, () => () => {});
+  assert.ok(pressed()[0].until > Date.now(), "Send all in the Inbox cannot shorten Home's Undo");
+  assert.deepEqual(calls, []);
+  await undoOver(page, finish);
+  assert.deepEqual(calls, [["start", "idea-3"]]);
+  assert.ok(page.at("idea-0-skip"));
+});
+
+test("a failed Skip brings the same offer back with both controls", async () => {
+  const page = await withIdeas(1, { exec: async () => ({ code: 1, stdout: "", stderr: "disk full" }) });
+  const finish = waited(page);
+  page.click("idea-0-skip");
+  assert.ok(page.at("idea-0-undo"));
+  await undoOver(page, finish);
+  await looked(page, () => !pressed().length);
+  assert.equal(text(page.at("section-ideas")), "IdeasOffer 0 · One tripStartSkip");
+});
+
+test("an opened request names Ideas and shows the original reason once", async () => {
+  const at = Date.now() - HOUR;
+  const page = await mod({
+    ...shared(CLEAR, work()),
+    asked: asksOf([
+      {
+        id: "ask-1",
+        ask: "next",
+        at,
+        asked: at,
+        title: "Sort",
+        said: "Sort · One trip from tomorrow",
+        more: "One trip from tomorrow",
+        offer: "idea-1",
+      },
+    ]),
+    localStorage: opened("next"),
+  });
+  page.click("asked-1");
+  const words = text(page.at("asked-1"));
+  assert.match(words, /Started from Ideas/);
+  assert.equal(words.match(/One trip/g)?.length, 1);
+  assert.ok(page.at("asked-1-next"), "the original reason doesn't schedule the request");
+});
+
 test("your requests stand under where they stand, what's new first in each, and aren't there with none kept", async () => {
   assert.match(text((await mod(shared(CLEAR, work()))).at("section-asked")), /Nothing you asked for yet/);
   const list = [
@@ -5121,7 +5230,7 @@ test("every request has its fact at the right edge, the one that helps where it 
   assert.match(row(2), /^Ask 2Nav flicker1:00pm$/, "who has it, and since when");
   assert.match(row(3), /^Ask 310:00am$/, "when you asked, not when it was put in line");
   assert.match(row(4), /^Ask 4Yesterday$/);
-  assert.match(row(5), /^Ask 5After question 416:00am$/, "what it waits on first");
+  assert.match(row(5), /^Ask 5After question 416:00am$/, "a move cannot bypass a question");
   assert.match(row(6), /^Ask 612:00pm$/);
   for (const n of [1, 2, 3, 4, 5, 6]) page.click(`asked-${n}`);
   assert.match(
@@ -5449,6 +5558,162 @@ const saving = (answer = () => 0) => {
   };
 };
 
+test("Do next gives the time back when a request's menu takes the pointer", async () => {
+  const page = await mod({
+    ...shared(CLEAR, work()),
+    asked: [want(1, "next")],
+    height: 2100,
+    localStorage: opened("next"),
+  });
+  const finish = waited(page);
+  page.docs.rowMenu.ask = () => {};
+  for (const mode of ["list", "board"]) {
+    if (mode === "board") page.click("asked-as-board");
+    finish();
+    const visible = () => style(page.at("asked-1-next-spot"), "opacity");
+    assert.equal(visible(), 0, mode);
+    page.at("asked-1-lit").handlers.on_hover(true, page.cx);
+    finish();
+    assert.equal(visible(), 1, mode);
+    let redraw = false;
+    page.at("asked-1").handlers["on_mouse_down right"]({ position: { x: 1, y: 1 } }, { notify: () => (redraw = true) });
+    assert.ok(redraw, "the view that drew the arrow needs to hear that the menu took the pointer");
+    finish();
+    assert.equal(visible(), 0, mode);
+  }
+});
+
+test("Do next checks the worker's project here and in the cloud", async () => {
+  const cloud = [
+    { id: "a", name: "Sort", stands: "working", repo: { repo: "dotfiles" } },
+    { id: "b", name: "pack", stands: "working", repo: { repo: "shop" } },
+  ];
+  const page = await homePage({
+    ...shared(
+      CLEAR,
+      { ...work(), cloud },
+      projects(["shop", "dotfiles"], null, { of: { t2: "shop", t3: "dotfiles" } }),
+    ),
+    terminals: [
+      { address: "t2", name: "nav" },
+      { address: "t3", name: "labels" },
+    ].map((one) => ({ ...one, state: "live", program: { agent: true }, labels: {} })),
+    height: 2100,
+    localStorage: opened("next"),
+  });
+  page.it.log.wanted = ["nav", "labels", "sort", "pack"].map((by, i) =>
+    want(i + 1, "next", HOUR, { by, project: "dotfiles" }),
+  );
+  page.it.log.hear();
+  for (const mode of ["list", "board"]) {
+    if (mode === "board") page.click("asked-as-board");
+    assert.deepEqual(
+      [1, 2, 3, 4].filter((n) => page.at(`asked-${n}-next`)),
+      [1, 4],
+      mode,
+    );
+  }
+});
+
+for (const mode of ["list", "board"])
+  test(`a double click on Do next moves only the first target in the ${mode}`, async () => {
+    const page = await mod({
+      ...shared(CLEAR, work()),
+      asked: [want(1, "next"), want(2, "next"), want(3, "next")],
+      height: 2100,
+      localStorage: opened("next"),
+    });
+    if (mode === "board") page.click("asked-as-board");
+    waited(page)();
+    const click = (n, click_count) => page.at(`asked-${n}-next`).handlers.on_click({ click_count }, page.cx);
+    click(3, 1);
+    page.at("asked-2").handlers.on_click({ click_count: 2 }, page.cx);
+    assert.equal(page.it.list.open.has(2), false, "the second click leaves the request under it closed");
+    click(2, 2);
+    assert.equal(text(page.at("asked-3-next")), "Starts next");
+    click(3, 2);
+    assert.equal(text(page.at("asked-3-next")), "Starts next");
+    click(3, 1);
+    assert.deepEqual(pressed(), []);
+  });
+
+test("Do next moves a row and card together, can be undone, and rolls back a failed save", async () => {
+  const { calls, exec } = saving(() => 1),
+    page = await mod({
+      ...shared(CLEAR, work()),
+      exec,
+      asked: [want(1, "next"), want(2, "next"), want(3, "next"), want(4, "working")],
+      height: 2100,
+    }),
+    finish = waited(page),
+    order = () => text(page.at("section-asked")).match(/Ask [123]/g);
+  page.click("asked-group-next");
+  finish();
+  assert.equal(page.at("asked-4-next"), null);
+  assert.doesNotMatch(text(page.at("section-asked")), /Do next/);
+  page.at("asked-3-next-stop").handlers.on_key_down({ key: "enter" }, page.cx);
+  assert.deepEqual(order(), ["Ask 3", "Ask 1", "Ask 2"]);
+  page.click("asked-as-board");
+  finish();
+  assert.equal(text(page.at("asked-3-next")), "Starts next");
+  let menu;
+  page.docs.rowMenu.ask = (all) => (menu = all);
+  page.at("asked-2").handlers["on_mouse_down right"]({ position: { x: 1, y: 1 } }, page.cx);
+  menu.find((item) => item.label === "Do next").action(page.cx);
+  assert.deepEqual(order(), ["Ask 2", "Ask 3", "Ask 1"]);
+  page.click("asked-2-next");
+  assert.deepEqual(order(), ["Ask 3", "Ask 1", "Ask 2"]);
+  assert.deepEqual(calls, []);
+  await undoOver(page, finish);
+  assert.deepEqual(calls, ["order 3 first"]);
+  await looked(page, () => !pressed().length);
+  assert.deepEqual(order(), ["Ask 1", "Ask 2", "Ask 3"]);
+});
+
+test("Not needed and reversing a move explain when the first save is still running", async () => {
+  const notes = [],
+    page = await mod({
+      ...shared(CLEAR, work()),
+      asked: [want(1, "next"), want(2, "next")],
+      localStorage: opened("next"),
+      height: 2100,
+      notify: (note) => notes.push(note),
+    });
+  page.click("asked-2-next");
+  const saving = saves(pressed()[0].id);
+  page.click("asked-2");
+  for (const action of ["drop", "next"]) {
+    page.click(`asked-2-${action}`);
+    assert.match(notes.shift()?.body ?? "", /Ask 2.*[Tt]ry again/);
+    assert.deepEqual(pressed(), [saving]);
+  }
+  page.it.list.settled.isIn(saving);
+  page.click("asked-2-drop");
+  assert.equal(pressed()[0].as, "dropped");
+});
+
+test("a second move of the same waiting request puts it first again, and a saved move takes one press to reset", async () => {
+  const { calls, exec } = saving(),
+    page = await mod({
+      ...shared(CLEAR, work()),
+      exec,
+      asked: [want(1, "next"), want(2, "next"), want(3, "next", HOUR, { position: -1 })],
+      height: 2100,
+      localStorage: opened("next"),
+    }),
+    finish = waited(page);
+  assert.equal(text(page.at("asked-3-next")), "Starts next");
+  page.click("asked-3-next");
+  assert.ok(page.at("asked-3-next-stop"));
+  await undoOver(page, finish);
+  assert.deepEqual(calls, ["order 3 reset"]);
+  page.click("asked-1-next");
+  page.click("asked-2-next");
+  page.click("asked-1-next");
+  assert.equal(text(page.at("asked-1-next")), "Starts next");
+  assert.ok(page.at("asked-2-next-stop"));
+});
+
 test("a request that needs you always has something to press: its words to copy, its link, its session, or HQ", async () => {
   const hq = { address: "t9", name: "hq", state: "live", labels: { "tc.agent": "hq" }, program: { agent: true } },
     copied = [],
@@ -5768,6 +6033,7 @@ test("words kept for a request go with no button on Home but those beside its op
     }
   const all = (way, buttons, menu) => [
     ...(way === "started" ? ["started, closed: did"] : []),
+    ...(way === "not started" ? ["not started, closed: next"] : []),
     ...menu.map((label) => `${way}, closed: menu ${label}`),
     ...buttons.map((id) => `${way}, open: ${id}`),
     ...menu.map((label) => `${way}, open: menu ${label}`),
@@ -5776,7 +6042,7 @@ test("words kept for a request go with no button on Home but those beside its op
     ...["needs you", "started"].flatMap((way) =>
       all(way, ["did", "later", "drop"], ["I've done it", "Not now", "Not needed"]),
     ),
-    ...all("not started", ["drop"], ["Not needed", "Mark as done"]),
+    ...all("not started", ["next", "drop"], ["Do next", "Not needed", "Mark as done"]),
     ...all("put away", ["drop"], ["Not needed"]),
     ...all("nobody there to check it", ["done"], ["Mark as done"]),
   ]);

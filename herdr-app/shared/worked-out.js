@@ -8,6 +8,7 @@ import { answerSaid, answeredNow } from "./decision.js";
 import { appSaid, noApps } from "./harness.js";
 import { linksByDay } from "./links.js";
 import { decisionsAgain } from "./stories.js";
+import { ideasOf } from "./ideas.js";
 
 // `days` has the lines of each day, the very same list as last time where nothing was added to it. `since` is when the days asked for start,
 // or null, and `more` whether there are days before them. `last` is the `kept` of the look before, or null. Gives { said, ...kept }.
@@ -54,6 +55,7 @@ export function* workedOut(days, { since, more }, last = null) {
       entries,
       pushes,
       asks,
+      ideas: ideasOf(all("ideas"), asks).open,
       decisions: decided.decisions,
       answers: answersOf(all("sums")),
       latest: latest.now === was?.latest.now ? was.said.latest : answeredNow(latest.now),
@@ -65,6 +67,14 @@ export function* workedOut(days, { since, more }, last = null) {
       more,
     };
   yield;
-  const told = yield* arrayKey([...apps.now.names, ...pushes, ...asks, ...summaries, closes.length, closes.at(-1)?.at]);
+  const told = yield* arrayKey([
+    ...apps.now.names,
+    ...pushes,
+    ...asks,
+    ...said.ideas,
+    ...summaries,
+    closes.length,
+    closes.at(-1)?.at,
+  ]);
   return { said: { ...said, told }, days, parts, log, apps, asked, decided, links, latest };
 }

@@ -26,7 +26,7 @@ import { PICTURE } from "./shared/request-pictures.js";
 import { linkTip } from "./shared/link-says.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf, nested, onLane, textStyle } from "./shared/look.js";
-import { afterScroll, isStill, lit, more } from "./shared/motion.js";
+import { afterScroll, isStill, lit, more, putOut } from "./shared/motion.js";
 import { isWeb, openOut, outArrow } from "./shared/outward.js";
 import { Glide, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
 import { cut } from "./shared/page-edge.js";
@@ -300,6 +300,7 @@ const BUTTON = 8 + ROW + 4;
 // With nobody on it and nothing said of it, that corner would be a line of its own under the title. It shares the title's last one where that leaves
 // room, and it's in the same corner either way. `last` is how wide that line is.
 const isShared = (its, lines, last, words) =>
+  !its.canMove &&
   !its.showKind &&
   !its.person &&
   !its.note &&
@@ -350,6 +351,7 @@ function drawCard(t, card, its, { mark, each, board, view }) {
         {
           person,
           showKind: card.showKind,
+          canMove: card.canMove,
           note: its.note,
           priority: card.priority,
           link,
@@ -378,6 +380,14 @@ function drawCard(t, card, its, { mark, each, board, view }) {
       : titleLine(line);
   const short = () =>
     h_flex().h(SPOTS.note).gap(6).items_center().text_color(t.muted).child(div().min_w(0).truncate().child(note));
+  const time = () =>
+    h_flex()
+      .flex_none()
+      .items_center()
+      .h(foot)
+      .whitespace_nowrap()
+      .text_color(t.dim)
+      .child(figures(step ?? edgeOf({ when: card.when, from: its.from }), TEXT));
   const corner = () => [
     ...(link && !gone
       ? [
@@ -396,15 +406,7 @@ function drawCard(t, card, its, { mark, each, board, view }) {
         ]
       : []),
     ...(isNew ? [unreadDot(t, id)] : []),
-    ...(step || (card.when && !(toldWhen && shows))
-      ? [
-          h_flex()
-            .flex_none()
-            .whitespace_nowrap()
-            .text_color(t.dim)
-            .child(figures(step ?? edgeOf({ when: card.when, from: its.from }), TEXT)),
-        ]
-      : []),
+    ...(its.move ? [its.move(time())] : step || (card.when && !(toldWhen && shows)) ? [time()] : []),
   ];
   const el = v_flex()
     .w(each - 2 * PAD)
@@ -418,8 +420,8 @@ function drawCard(t, card, its, { mark, each, board, view }) {
       ? el.id(id).rounded(box)
       : lit(t, id, el, { radius: box, ...(loud ? more(t) : { color: over, press: pressed }) })
           .cursor_pointer()
-          .on_click((_e, cx) => {
-            press(cx);
+          .on_click((e, cx) => {
+            press(cx, e);
             cx.notify();
           })
   )
@@ -427,7 +429,12 @@ function drawCard(t, card, its, { mark, each, board, view }) {
       board.strip.onCard = true;
     })
     .map(wears)
-    .when(menu.length > 0 && !gone, (e) => e.on_mouse_down("right", (e, cx) => view.menu(menu, e, cx)))
+    .when(menu.length > 0 && !gone, (e) =>
+      e.on_mouse_down("right", (e, cx) => {
+        putOut(t, cx);
+        view.menu(menu, e, cx);
+      }),
+    )
     .children(card.number ? [numberLine(t, id, card)] : [])
     .children(
       first.map((line, i) =>

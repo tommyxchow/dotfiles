@@ -6,7 +6,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { ASK_LINKS_MOST, waitsFor } from "./shared/activity.js";
 import { requestOwners } from "./shared/asked-now.js";
 import { fileOf, linkName } from "./shared/activity-view.js";
-import { hung, textButton } from "./shared/buttons.js";
+import { hung, isTwice, textButton } from "./shared/buttons.js";
 import { workingInCloud } from "./shared/cloud-row.js";
 import { daysAgo } from "./shared/format.js";
 import { called, isHq } from "./shared/hq.js";
@@ -42,6 +42,7 @@ import { pasted, stepList } from "./shared/request-parts.js";
 import { draftOf, notesOut } from "./shared/request-notes.js";
 import { askGroup } from "./shared/today.js";
 import { APART, askedLine, cameLine, lineSays, saidAt, speaker } from "./shared/two-parts.js";
+import { trade, keyStop } from "./shared/row-end.js";
 import { shortDay } from "./shared/usage.js";
 import { stateName } from "./shared/work-states.js";
 import { dressedAs, wornIn } from "./shared/who.js";
@@ -269,9 +270,11 @@ export function replyOf(ask, view, { its, project, check, waits, place, has }, n
           : "Nothing was written down about it.",
   };
 }
+const origin = (ask) =>
+  ask.offer ? { isYou: true, name: "Started from Ideas", rest: saidAt(ask.asked) } : askedLine(ask.asked);
 // Both of its times, for resting on the one its row has: when you asked, and when it came to stand there.
 export const timesOf = (ask, view, facts) => ({
-  title: lineSays(askedLine(ask.asked)),
+  title: lineSays(origin(ask)),
   under: ask.stands === "next" ? null : lineSays(replyOf(ask, view, facts).line),
 });
 // Whether your words only say the title again, which is right over them.
@@ -350,7 +353,9 @@ export function oneOf(
     gone = ask.settled,
     draft = isYours && !gone ? view.notes.wordsOf(ask).replace(/\s+/g, " ") : "",
     links = ask.links.slice(0, ASK_LINKS_MOST);
-  const press = (cx) => {
+  const press = (cx, e) => {
+    // Moving a row or a card can put a different request under the second click.
+    if (isTwice(e)) return;
     if (!open) {
       looked.open(ask);
       links.forEach(forget);
@@ -405,7 +410,35 @@ export function oneOf(
         : ask.stands === "next"
           ? [drop, done]
           : [];
-  const inMenu = settles.map(({ action, inMenu = action, ...one }) => ({ ...one, action: inMenu }));
+  const inMenu = [];
+  let next;
+  if (facts.canMove && !gone) {
+    const key = `${id}-next`,
+      label = ask.startsNext ? "Undo Do next" : "Do next";
+    const change = onRequest((cx) => {
+      const was = list.settled.it.get(ask.number),
+        as = ask.startsNext ? "reset" : "first";
+      if (was && !was.saved && was.press.as === (ask.startsNext ? "first" : "reset"))
+        list.settled.undo({ ...ask, pressId: was.press.id }, cx);
+      else list.settled.settle(ask, as, view.cx, () => {});
+    });
+    const move = (cx, e) => {
+      if (!isTwice(e)) change(cx);
+    };
+    inMenu.push({ id: key, label, action: change });
+    const button = { id: key, icon: "mods/tc-docs/arrow-up-to-line.svg", tip: label, does: move, line: LINE };
+    next = (time) =>
+      ask.startsNext
+        ? textButton(key, "Starts next", t, move, null, true)
+            .px(4)
+            .mx(-4)
+            .h(LINE)
+            .relative()
+            .map(tipOn(t, key, label))
+            .child(keyStop(t, { ...button, bare: true }))
+        : trade(t, id, time, button);
+  }
+  inMenu.push(...settles.map(({ action, inMenu = action, ...one }) => ({ ...one, action: inMenu })));
   // `what` is its own words, or a link that isn't opened.
   const copiesOf = (what) =>
     onList((cx) => {
@@ -696,10 +729,11 @@ export function oneOf(
   // Your half, which is only its line where the title over it has your words already.
   const wide = Math.min(READS, words),
     yours = () => {
-      const it = isTitle(ask) ? null : saidOf(ask.said, wide, list.whole.has(SAID));
+      const shown = ask.offer && ask.said === `${ask.title} · ${more}`;
+      const it = shown || isTitle(ask) ? null : saidOf(ask.said, wide, list.whole.has(SAID));
       return v_flex()
         .id(`${id}-said`)
-        .child(speaker(t, `${id}-you`, askedLine(ask.asked), { room: words, out }))
+        .child(speaker(t, `${id}-you`, origin(ask), { room: words, out }))
         .children(it ? [linesIn(it)] : [])
         .children(it && !it.all ? [showAll("said-all", SAID)] : []);
     };
@@ -775,8 +809,8 @@ export function oneOf(
     open,
     links,
     press,
-    settles,
     inMenu,
+    next,
     does,
     main,
     // While it can still be taken back, in the place of `main`: what you did, and your words with it.

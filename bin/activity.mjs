@@ -16,6 +16,8 @@
 //
 //   activity times [day]          how long that day's shipped things took, where the time went, and what one cost
 //
+//   activity idea                 lists open and skipped offers. Give it a title and a reason to offer one on Home.
+//   activity ask order            shows what can start, in the order Home shows. A move changes only the order.
 //   activity answer <20c | 170>... [--note "<their words>"] [--doc <path>]
 //                                 marks a question answered that the person answered in chat in words no
 //                                 program can match to it. With a note and no letter it's sent back.
@@ -118,6 +120,8 @@ import {
   askLine,
   askNumber,
   asksOf,
+  begunIn,
+  orderOf,
   heardIn,
   uncarded,
   isForRun,
@@ -154,6 +158,8 @@ import {
 import { clock, count, duration } from "../herdr-app/shared/format.js";
 import { middle, usualOf } from "../herdr-app/shared/ship-times.js";
 import { alike, sameChoice, sameQuestion } from "../herdr-app/shared/answer-text.js";
+import { ideasOf } from "../herdr-app/shared/ideas.js";
+import { requestRuns } from "../herdr-app/shared/request-owners.js";
 import { answersTyped, isTyped } from "../herdr-app/shared/chat-answers.js";
 import { decision, named as optionWords, recorded } from "../herdr-app/shared/decision.js";
 import { questionsOn } from "../herdr-app/mods/tc-side/asks.js";
@@ -215,7 +221,20 @@ export function append(line, now = Date.now(), dir = logDir(), { day = dayOf(now
     // What they've answered goes along as that, since the answer is in a day that's read no more after a while.
     const lines = linesIn(dayTexts(dir)),
       open = heardIn(asksOf(lines), answersOf(lines), needingDocs()).filter(isOpen);
-    if (open.length) fs.appendFileSync(file, `\n${open.map((one) => JSON.stringify(askLine(one))).join("\n")}\n`);
+    const keep = open.map(askLine);
+    // Keep a skip when its day ages out. The new copy carries no press or notification.
+    for (const one of ideasOf(lines, []).skipped)
+      if (dayOf(one.at) < firstDay(now))
+        keep.push({
+          id: one.id,
+          at: new Date(now).toISOString(),
+          title: one.title,
+          more: one.more,
+          changed: one.changed,
+          idea: "skipped",
+          kept: true,
+        });
+    if (keep.length) fs.appendFileSync(file, `\n${keep.map((one) => JSON.stringify(one)).join("\n")}\n`);
     prune(dir, now);
   }
   // On a line of its own even after one that a full disk cut off.
@@ -223,7 +242,7 @@ export function append(line, now = Date.now(), dir = logDir(), { day = dayOf(now
     file,
     `\n${[...before, { ...line, at: new Date(now).toISOString() }].map((one) => JSON.stringify(one)).join("\n")}\n`,
   );
-  if (!NOT_WORK.includes(line.kind)) isNew = true;
+  if (!line.idea && !NOT_WORK.includes(line.kind)) isNew = true;
 }
 
 function prune(dir, now) {
@@ -302,8 +321,10 @@ const USES = {
   times: `activity times [YYYY-MM-DD]`,
   add: `activity add <${KINDS.map((kind) => kind.id).join("|")}> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>] [--at <"YYYY-MM-DD 11:40pm" | same>]`,
   answer: `activity answer <20c | 170>... [--note "<their words>"] [--doc <path>]`,
+  idea: `activity idea ["<offer>" "<why now>" [--changed "<what changed>"] | start <id> | skip <id>]`,
   ask: `activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file | none>]... [--by <name>] [--said <"their words" | ->] [--words "<better words>"] [--replaces <number>] [--again <number>] [--on <part>] [--project <repo or lane>] [--copy "<words to paste>"] [--step "<what to do>"]... [--question <its number>]...
-       activity ask <number> back`,
+       activity ask <number> back
+       activity ask order [<number> first|reset]`,
   lane: `activity lane [<project> <${LANES.map(({ name }) => name.toLowerCase()).join("|")}>]`,
   summary: `activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]
        activity summary --theme "<what the day was about>" [--happened "<two or three sentences>"] [--highlight "<a few words> => <link>"]... [--day YYYY-MM-DD]`,
@@ -444,7 +465,106 @@ const COPY_MAX = 4000,
   STEP_MAX = 160;
 const SAYS_WHY = ["needs-you", "answered", "not-doing"];
 const PICTURE = /\.(?:png|jpe?g|gif|webp|svg)$/i; // What a button calls one (request-pictures.js).
-function ask(args, now = Date.now()) {
+function idea(args, now = Date.now()) {
+  const { positionals, values } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { changed: { type: "string" }, press: { type: "string" } },
+  });
+  const lines = linesIn(dayTexts(logDir())),
+    asks = asksOf(lines),
+    { open, skipped } = ideasOf(lines, asks),
+    [title, more] = positionals.map(oneLine),
+    changed = oneLine(values.changed);
+  if (!args.length) {
+    for (const one of [...open, ...skipped])
+      console.log([`${one.idea} ${one.id}  ${one.title}`, one.more, one.changed].filter(Boolean).join(" | "));
+    return;
+  }
+  if (!title || !more || positionals.length !== 2) throw new Misuse(USES.idea);
+  if (title === "skip" || title === "start") {
+    const press = values.press,
+      saved = press && lines.find((one) => one.press === press);
+    if (saved) return console.log(askNumber(saved.id) || saved.id);
+    const offer = open.find((one) => one.id === more);
+    if (!offer) throw new Error("That idea is no longer open.");
+    if (title === "skip") {
+      append({ ...offer, idea: "skipped", press }, now);
+      return console.log(offer.id);
+    }
+    const why = [offer.more, offer.changed].filter(Boolean).join(" · ");
+    return console.log(
+      newAsk(
+        {
+          ask: "next",
+          asked: new Date(now).toISOString(),
+          title: offer.title,
+          said: `${offer.title} · ${why}`,
+          reason: why,
+          more: why,
+          offer: offer.id,
+          press,
+        },
+        now,
+      ),
+    );
+  }
+  if ([title, more, changed].some((s) => s.length > TITLE_MAX))
+    throw new Misuse(`Keep each part within ${TITLE_MAX} characters.`);
+  const same = (one) => alike(one.title) === alike(title);
+  if (asks.some((one) => isOpen(one) && same(one))) throw new Misuse("That's already an open request.");
+  if (open.some(same)) throw new Misuse("That idea is already on Home.");
+  if (skipped.some((one) => same(one) && (!changed || alike(changed) === alike(one.changed ?? ""))))
+    throw new Misuse("That idea was skipped. Say what's different with --changed.");
+  const id = `idea-${randomBytes(8).toString("hex")}`;
+  append({ id, idea: "open", title, more, changed: changed || undefined }, now);
+  console.log(id);
+}
+
+// As on Home, an open worker can have a request before its first progress note.
+function waitingForWork(lines, now) {
+  const asks = asksOf(lines),
+    answers = answersOf(lines),
+    runs = asks.some((one) => one.stands === "next" && one.by)
+      ? requestRuns(asks, hcSays("ls")?.terminals ?? [], sharedNote("tc.projects"), sharedNote("tc.home.work"), now)
+      : new Map();
+  return orderOf(begunIn(asks, runs, answers, now), answers, now);
+}
+
+const requestTitle = (one) => (one.offer ? `${one.title} (Started from Ideas)` : one.title);
+
+const withRequests = (act) => alone(stateDir("requests.lock"), act, { what: "requests" });
+function askOrder(args, now = Date.now()) {
+  const { positionals, values } = parseArgs({
+    args: args.slice(1),
+    allowPositionals: true,
+    options: { press: { type: "string" }, seen: { type: "string" } },
+  });
+  const lines = linesIn(dayTexts(logDir())),
+    order = waitingForWork(lines, now),
+    [number, move] = positionals,
+    { press, seen } = values;
+  if (args.length === 1) {
+    for (const one of order)
+      console.log(
+        [`${one.number}  ${one.title}${one.by ? ` (${one.by})` : ""}`, one.offer && "Started from Ideas", one.more]
+          .filter(Boolean)
+          .join(" | "),
+      );
+    return;
+  }
+  if (positionals.length !== 2 || !["first", "reset"].includes(move)) throw new Misuse(USES.ask);
+  if (press && lines.some((line) => line.press === press)) return;
+  const one = order.find((ask) => String(ask.number) === number);
+  if (!one || (seen && Number(seen) !== one.at)) throw new Error("That request is no longer waiting as it was.");
+  const position = move === "reset" ? "reset" : Math.min(-now, (order[0]?.position ?? 0) - 1);
+  appendAsk({ id: one.id, forAsk: one.asked, position, press, offer: one.offer }, now);
+}
+function ask(args) {
+  if (args[0] === "order") {
+    if (args.length === 1) return askOrder(args);
+    return withRequests(() => askOrder(args));
+  }
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
@@ -468,6 +588,18 @@ function ask(args, now = Date.now()) {
       seen: { type: "string" },
     },
   });
+  // Looking up the session and its Git folder can take longer than another writer can wait.
+  // Only the log needs to be read again under the lock, including a match by title.
+  const [title, state] = positionals,
+    listing = title === undefined || (title === "list" && !state),
+    mine = !listing && !/^\d+$/.test(title) && values.by === undefined,
+    terminal = mine ? myTerminal() : null,
+    folder =
+      mine && values.project === undefined && terminal?.labels?.["tc.agent"] !== "hq" ? repoAt(process.cwd()) : "";
+  const act = () => recordAsk(positionals, values, terminal, folder, Date.now());
+  return listing ? act() : withRequests(act);
+}
+function recordAsk(positionals, values, terminal, folder, now) {
   // Herdr saves a press again when it never heard how that ended, and the first can have got here.
   const pressed = values.press && linesIn(dayTexts(logDir())).find(({ press }) => press === values.press);
   if (pressed) return console.log(askNumber(pressed.id));
@@ -480,11 +612,11 @@ function ask(args, now = Date.now()) {
     const listed = heardIn(asks, answersOf(linesIn(dayTexts(logDir()))), needingDocs());
     for (const one of listed.sort((a, b) => a.asked - b.asked))
       console.log(
-        `${String(one.number).padStart(4)}  ${one.stands.padEnd(9)}  ${[`${one.title}${one.by ? ` (${one.by})` : ""}`, one.project && `in ${one.project}`, one.more, one.note && `they wrote: ${oneLine(one.note.words)}`, ...one.links].filter(Boolean).join(" | ")}`,
+        `${String(one.number).padStart(4)}  ${one.stands.padEnd(9)}  ${[`${one.title}${one.by ? ` (${one.by})` : ""}`, one.offer && "Started from Ideas", one.project && `in ${one.project}`, one.more, one.note && `they wrote: ${oneLine(one.note.words)}`, ...one.links].filter(Boolean).join(" | ")}`,
       );
     const gone = letGo().filter(({ at }) => dayOf(at) === dayOf(now));
     if (gone.length) console.log("They let these go on Home today, so leave them:");
-    for (const one of gone) console.log(`${String(one.number).padStart(4)}  ${one.title}`);
+    for (const one of gone) console.log(`${String(one.number).padStart(4)}  ${requestTitle(one)}`);
     return;
   }
   const leaveIt = ({ number }) => {
@@ -588,7 +720,7 @@ function ask(args, now = Date.now()) {
   if (values.seen !== undefined && was.at !== Number(values.seen))
     throw new Error(`ask ${was.number} has changed since they pressed, so it stays as it is`);
   // One a session writes down itself is that session's. HQ writes down everyone's, so its own name says nothing.
-  const me = was || values.by !== undefined ? null : myTerminal(),
+  const me = was ? null : terminal,
     by = values.by ?? (me && me.labels?.["tc.agent"] !== "hq" ? nameOf(me) : "");
   // Its row on Home has a button for each of these, and with none there is nothing they can do about it there.
   const whose = by || was?.by;
@@ -603,12 +735,7 @@ function ask(args, now = Date.now()) {
     throw new Misuse(
       'needs-you takes something they can press on Home: --link <the doc, picture or page>, --copy "<words to paste>", --step "<what to do>", --question <the number of the one that waits for them>, or --by <the session to go to>',
     );
-  const project =
-    values.project !== undefined
-      ? projectNamed(values.project)
-      : was || values.by !== undefined || me?.labels?.["tc.agent"] === "hq"
-        ? ""
-        : repoAt(process.cwd());
+  const project = values.project !== undefined ? projectNamed(values.project) : was ? "" : folder;
   const said = {
       ...(heard && { said: heard }),
       ...(says && { more: says }),
@@ -791,7 +918,7 @@ function ended(args, now = Date.now()) {
         (left && `${left}: say where it stands`) ||
         (isUnsure && `${by} made no commit: say where this stands`);
     if (stays) {
-      console.log(`ask ${one.number} still says ${one.stands}, since ${stays}: ${one.title}`);
+      console.log(`ask ${one.number} still says ${one.stands}, since ${stays}: ${requestTitle(one)}`);
       continue;
     }
     const project = !one.project && repoOf(by, lines);
@@ -806,7 +933,7 @@ function ended(args, now = Date.now()) {
       now,
       one,
     );
-    console.log(`ask ${one.number} is ${stands} now: ${one.title}`);
+    console.log(`ask ${one.number} is ${stands} now: ${requestTitle(one)}`);
   }
   if (stands !== "live") return;
   // The close is written down by now, whatever becomes of a reminder.
@@ -2090,15 +2217,20 @@ function run(argv) {
     }
     if (
       isTrial() &&
-      ["add", "answer", "ask", "lane", "summary", "ended", "said", "close", "pushed", "merged"].includes(argv[0])
+      ["add", "answer", "ask", "idea", "lane", "summary", "ended", "said", "close", "pushed", "merged"].includes(
+        argv[0],
+      )
     )
       return 0;
     if (argv[0] === "add") add(argv.slice(1));
     else if (part === "find") return search(argv.slice(1));
     else if (argv[0] === "times") times(argv.slice(1));
     else if (argv[0] === "answer") answer(argv.slice(1));
-    else if (argv[0] === "ask") ask(argv.slice(1));
-    else if (argv[0] === "lane") lane(argv.slice(1));
+    else if (part === "ask") ask(argv.slice(1));
+    else if (part === "idea") {
+      if (argv.length === 1) idea([]);
+      else withRequests(() => idea(argv.slice(1)));
+    } else if (argv[0] === "lane") lane(argv.slice(1));
     else if (argv[0] === "summary") summary(argv.slice(1));
     else if (argv[0] === "today") today(argv.slice(1));
     else if (argv[0] === "ended") ended(argv.slice(1));

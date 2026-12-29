@@ -11,6 +11,22 @@ answer() {
     'now as $now | "\($now | floor | todate | rtrimstr("Z")).\("00\([$now * 1000 % 1000 | floor, 1] | max)"[-3:])Z" as $at | {id: "x", kind: "decided", title: "Said", answers: [$more + {to: $to} + (if $typed == "" then {} else {typed: $typed} end)], at: $at}' >>"$log/$(date +%Y-%m-%d).jsonl"
 }
 
+# Start and Do next while HQ is away, then its first wait. That wait's start isn't a receipt for either press.
+reset
+children t7g stuck-watch 1 done >"$stub/ls"
+jq -nc '(now - 7200 | floor) as $when | ($when | todate) as $at |
+  {id:"ask-1",ask:"next",title:"Sort",offer:"idea-1",press:"start-1",asked:$at,at:$at},
+  {id:"ask-2",ask:"next",title:"Pack",asked:$at,at:$at},
+  {id:"ask-2",position:-2,forAsk:($when*1000),press:"move-2",at:$at}' >"$log/$(date +%Y-%m-%d).jsonl"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a fresh wait ends without hearing the old presses" 0 "^reason: idle$" "$code" "$out"
+printf '#!/bin/bash\nexit 1\n' >"$stub/bin/gh"
+chmod +x "$stub/bin/gh"
+echo '{"sessions":[]}' >"$stub/cloud"
+out=$(bash "$here/inbox-check.sh" loose); code=$?
+check "pickup recovers Start before the first wait" 0 "Home: request 1 from Ideas" "$code" "$out"
+check "pickup recovers Do next before the first wait" 0 "Home: request 2 moved" "$code" "$out"
+
 # My answer to a worker reaches HQ in my words, though the worker still works.
 reset
 children t7g stuck-watch 1 working >"$stub/ls"
@@ -22,9 +38,18 @@ check "with the number, the pick and the question" 0 "^  12b: Which one\?$" "$co
 check "with the note, line for line" 0 "^      second$" "$code" "$out"
 check "with its doc" 0 "^    in /d/a.md$" "$code" "$out"
 quiet_for "an answer HQ was told of came back again"
+jq -nc 'now as $now | "\($now | floor | todate | rtrimstr("Z")).\("00\([$now * 1000 % 1000 | floor, 1] | max)"[-3:])Z" as $at |
+  {at:$at,id:"idea-7",idea:"open",title:"An offer"},
+  {at:$at,id:"ask-7",ask:"next",offer:"idea-7",title:"Sort the shelves"},
+  {at:$at,id:"ask-7",offer:"idea-7",position:-2,forAsk:2},
+  {at:$at,id:"ask-8",position:-3,forAsk:3,press:"move-8"}' >>"$log/$(date +%Y-%m-%d).jsonl"
 answer t7g '{"id":"13","title":"And this?","note":"why","back":true}'
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "an answer given between two runs comes back at the next" 0 "^  13 sent back with a note, no pick: And this" "$code" "$out"
+check "Start reaches HQ after the save" 0 "Home: started request 7 from Ideas" "$code" "$out"
+check "a later move keeps the source" 0 "Home: request 7 moved .*Started from Ideas" "$code" "$out"
+check "a move reaches HQ with the shared order to read" 0 "Home: request 8 moved.*activity ask order" "$code" "$out"
+if grep -q 'An offer' <<<"$out"; then echo "FAIL  offering alone woke HQ"; failed=1; fi
 
 answer t7g '{"id":"14","pick":"a","title":"Merge it?","marked":true}' t7g
 out=$(bash "$hq/hq-wait.sh"); code=$?
@@ -32,6 +57,7 @@ check "an answer the worker marked itself says so" 0 "^  14a \(the worker marked
 answer t7g '{"id":"15","pick":"a","title":"Merge it?"}' t7g
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "one I typed to the worker doesn't" 0 "^  15a: Merge it" "$code" "$out"
+grep -q 'move-8' "$state/answers-told" || { echo "FAIL  the move HQ heard is forgotten after another answer"; failed=1; }
 
 reset
 children t7g stuck-watch 1 working >"$stub/ls"

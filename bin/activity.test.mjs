@@ -101,6 +101,226 @@ function cli(args, { home = temp(), input = "", env = {}, cwd } = {}) {
   }
 }
 
+test("listing requests, ideas and their order leaves activity watchers quiet", async () => {
+  const home = temp(),
+    log = logIn(home),
+    seen = [];
+  mkdirSync(log, { recursive: true });
+  const { promise, resolve, reject } = Promise.withResolvers();
+  const watch = fs.watch(log, (_event, name) => {
+    if (name === "end") resolve();
+    else seen.push(name);
+  });
+  const timer = setTimeout(() => reject(new Error("the watcher missed the control write")), 5000);
+  try {
+    for (const args of [["ask"], ["ask", "list"], ["idea"], ["ask", "order"]])
+      assert.equal(cli(args, { home }).status, 0);
+    writeFileSync(join(log, "end"), "");
+    await promise;
+    assert.deepEqual(seen, []);
+  } finally {
+    clearTimeout(timer);
+    watch.close();
+  }
+});
+
+test("skipped offers need a change, and an open request can't be offered again", () => {
+  const home = temp(),
+    run = (...args) => cli(["idea", ...args], { home }),
+    offer = () => run("Sort the shelves", "It takes two trips");
+  const id = offer().stdout.trim();
+  assert.match(run().stdout, /open.*Sort the shelves.*It takes two trips/);
+  assert.notEqual(offer().status, 0);
+  assert.equal(run("skip", id).status, 0);
+  assert.match(run().stdout, /skipped.*Sort the shelves/);
+  assert.match(offer().stderr, /--changed/);
+  const fresh = run("Sort the shelves", "One trip", "--changed", "The cart arrived");
+  assert.equal(fresh.status, 0);
+  assert.match(run().stdout, /open.*The cart arrived/);
+  assert.notEqual(run("start", id).status, 0);
+  run("skip", fresh.stdout.trim());
+  assert.notEqual(run("Sort the shelves", "One trip", "--changed", "The cart arrived").status, 0);
+  const again = run("Sort the shelves", "One trip", "--changed", "The aisle reopened");
+  assert.equal(again.status, 0);
+  cli(["ask", "Sort the shelves", "next"], { home });
+  assert.notEqual(run("start", again.stdout.trim()).status, 0);
+  assert.doesNotMatch(run().stdout, /open/);
+  assert.match(offer().stderr, /request/);
+});
+
+test("a week gone by expires an offer without skipping it; a skip outlasts the log", () => {
+  const home = temp(),
+    offer = (...args) => cli(["idea", ...args], { home }),
+    day = 86400_000;
+  const old = ahead;
+  try {
+    offer("skip", offer("Sweep", "Dust").stdout.trim());
+    offer("Sort", "One trip");
+    ahead += 7 * day;
+    assert.doesNotMatch(offer().stdout, /Sort/);
+    assert.equal(offer("Sort", "One trip").status, 0);
+    ahead += KEEP_DAYS * day;
+    assert.equal(cli(["ask", "Move the cart", "next"], { home }).status, 0);
+    assert.match(offer("Sweep", "Dust").stderr, /--changed/);
+  } finally {
+    ahead = old;
+  }
+});
+
+test("Start with no HQ makes one ordinary waiting request with the idea's words and source", () => {
+  const home = temp(),
+    run = (...args) => cli(["idea", ...args], { home }),
+    id = run("Sort the shelves", "It takes two trips").stdout.trim(),
+    start = () => run("start", id, "--press=one");
+  assert.equal(start().stdout.trim(), "1");
+  assert.equal(start().stdout.trim(), "1");
+  assert.equal(run().stdout, "");
+  const log = readFileSync(join(logIn(home), "2026-12-19.jsonl"), "utf8");
+  assert.deepEqual(
+    asksOf(linesIn([log])).map(({ stands, title, more, offer }) => [stands, title, more, offer]),
+    [["next", "Sort the shelves", "It takes two trips", id]],
+  );
+  assert.equal(cli(["ask", "order", "1", "first"], { home }).status, 0);
+  assert.equal(linesIn([readFileSync(join(logIn(home), "2026-12-19.jsonl"), "utf8")]).at(-1).offer, id);
+  cli(["ask", "1", "working", "Halfway"], { home });
+  const [working] = asksOf(linesIn([readFileSync(join(logIn(home), "2026-12-19.jsonl"), "utf8")]));
+  assert.deepEqual(
+    [working.offer, working.said, working.more],
+    [id, "Sort the shelves · It takes two trips", "Halfway"],
+  );
+  for (const flags of [[], ["--full"], ["--json"]])
+    assert.match(cli(["find", "shelves", ...flags], { home }).stdout, /Started from Ideas/);
+  assert.equal(cli(["ask", "1", "dropped", "--own"], { home }).status, 0);
+  assert.match(cli(["ask"], { home }).stdout, /Sort the shelves.*Started from Ideas/);
+});
+
+test("a deadline in an idea's reason doesn't delay Start, but a later schedule does", () => {
+  const home = temp(),
+    run = (...args) => cli(args, { home });
+  for (const [title, why] of [
+    ["Renew the npm token", "It expires on January 9, and publishing stops after 1/9"],
+    ["Check the route", "Starting January 20 the bridge closes"],
+  ]) {
+    const id = run("idea", title, why).stdout.trim(),
+      n = run("idea", "start", id).stdout.trim();
+    assert.ok(run("ask", "order").stdout.includes(why), title);
+    assert.equal(run("ask", "order", n, "first").status, 0);
+    assert.equal(run("ask", n, "next", "From tomorrow").status, 0);
+    assert.equal(run("ask", "order").stdout, "");
+  }
+});
+
+test("rewording a started idea keeps its deadline out of the schedule, even in the next day's copy", () => {
+  const home = temp(),
+    run = (...args) => cli(args, { home }),
+    why = "It expires on January 9, and publishing stops after 1/9",
+    old = ahead;
+  try {
+    for (const [flag, title] of [
+      ["--words", "Renew the npm token"],
+      ["--said", "Check the calendar"],
+    ]) {
+      const id = run("idea", title, why).stdout.trim(),
+        n = run("idea", "start", id).stdout.trim();
+      assert.equal(run("ask", n, flag, flag === "--words" ? "Renew npm's publish token" : "Check the dates").status, 0);
+      assert.match(run("ask", "order").stdout, new RegExp(`^${n}  `, "m"));
+      assert.equal(run("ask", "order", n, "first").status, 0);
+    }
+    ahead += 86_400_000;
+    run("idea", "New day", "Sort the shelves");
+    const copy = join(logIn(home), "2026-12-20.jsonl");
+    assert.deepEqual(
+      asksOf(linesIn([readFileSync(copy, "utf8")])).map((one) => one.reason),
+      [why, why],
+    );
+    rmSync(join(logIn(home), "2026-12-19.jsonl"));
+    assert.equal(run("ask", "order").stdout.trim().split("\n").length, 2);
+    assert.equal(run("ask", "1", "next", "From tomorrow").status, 0);
+    assert.doesNotMatch(run("ask", "order").stdout, /^1  /m);
+  } finally {
+    ahead = old;
+  }
+});
+
+test("ask order checks the worker's project here and in the cloud before allowing a move", () => {
+  const { home, env } = inHerdr({
+    terminals: [
+      { address: "t2", name: "nav", state: "live", agent: "claude" },
+      { address: "t3", name: "labels", state: "live", agent: "claude" },
+    ],
+  });
+  const folder = join(home, ".config/herdr-app");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(
+    join(folder, "shared.json"),
+    JSON.stringify({
+      "tc.projects": { active: ["dotfiles", "shop"], of: { t2: "shop", t3: "dotfiles" }, names: {} },
+      "tc.home.work": {
+        at: Date.now(),
+        cloud: [
+          { name: "Sort", stands: "working", repo: { repo: "dotfiles" } },
+          { name: "pack", stands: "working", repo: { repo: "shop" } },
+        ],
+      },
+    }),
+  );
+  const ask = (...args) => cli(["ask", ...args], { home, env, cwd: home });
+  for (const name of ["nav", "labels", "sort", "pack"])
+    assert.equal(ask(`Check ${name}`, "next", "--by", name, "--project", "dotfiles").status, 0);
+  assert.equal(ask("order").stdout, "1  Check nav (nav)\n4  Check pack (pack)\n");
+  for (const n of [1, 2, 3, 4]) assert.equal(ask("order", String(n), "first").status === 0, [1, 4].includes(n));
+});
+
+test("ask order leaves out a live worker's requests and names the rest", () => {
+  const { home, env } = inHerdr({
+    terminals: [
+      { name: "Logo-worker", state: "live", program: { agent: "claude" }, created_ms: Date.now() },
+      { labels: { "tc.agent": "nav" }, state: "live", program: { agent: "opencode" } },
+      { name: "old-worker", state: "exited" },
+      { name: "hq", state: "live", labels: { "tc.agent": "hq" } },
+    ],
+  });
+  const ask = (...args) => cli(["ask", ...args], { home, env, cwd: home });
+  for (const by of ["old-worker", "logo-worker", "nav", "hq"]) {
+    const made = ask(`Move ${by}`, "next", "--by", by);
+    assert.equal(made.status, 0, made.stderr);
+  }
+  assert.equal(ask("order").stdout, "1  Move old-worker (old-worker)\n4  Move hq (hq)\n");
+  assert.notEqual(ask("order", "2", "first").status, 0);
+  assert.equal(ask("order", "1", "first").status, 0);
+});
+
+test("ask order starts in the older log's order, the last of two moves leads, and a start or drop forgets its place", () => {
+  const home = temp(),
+    ask = (...args) => cli(["ask", ...args], { home }),
+    order = () =>
+      ask("order")
+        .stdout.trim()
+        .split("\n")
+        .map((row) => parseInt(row, 10));
+  for (const title of ["Clean the shelves", "Sort the boxes", "Label the bins"])
+    assert.equal(ask(title, "next").status, 0);
+  assert.equal(ask("Send the order", "next", "--question", "41").status, 0);
+  assert.equal(ask("Wrap the boxes", "next", "From tomorrow").status, 0);
+  assert.notEqual(ask("order", "4", "first").status, 0);
+  assert.notEqual(ask("order", "5", "first").status, 0);
+  assert.deepEqual(order(), [1, 2, 3]);
+  ask("order", "3", "first");
+  ask("order", "2", "first");
+  assert.deepEqual(order(), [2, 3, 1]);
+  ask("order", "2", "reset");
+  assert.deepEqual(order(), [3, 1, 2]);
+  ask("3", "working");
+  assert.notEqual(ask("order", "3", "first").status, 0);
+  assert.deepEqual(order(), [1, 2]);
+  ask("3", "next");
+  assert.deepEqual(order(), [1, 2, 3]);
+  ask("order", "3", "first");
+  ask("3", "dropped", "--own");
+  ask("3", "back");
+  assert.deepEqual(order(), [1, 2, 3]);
+});
+
 test("an entry's later lines change only what they name, and move it to the top", () => {
   const [first, second, ...rest] = only(
     line({ more: "The story", by: "nav", links: ["https://a.test"] }),
@@ -3589,13 +3809,15 @@ test("many asks written at once each get their own number", async () => {
             const child = spawn(process.execPath, [SCRIPT, "ask", `Ask ${"abcdefgh"[i]}`], {
               env: { ...setting(home), ...clocked() },
             });
-            let out = "";
+            let out = "",
+              error = "";
             child.stdout.on("data", (data) => (out += data));
-            child.on("close", () => done(out.trim()));
+            child.stderr.on("data", (data) => (error += data));
+            child.on("close", (code) => done(code === 0 ? out.trim() : error.trim()));
           }),
       ),
     );
-  assert.equal(new Set(all).size, 8, all.join(" "));
+  assert.deepEqual(all.sort(), ["1", "2", "3", "4", "5", "6", "7", "8"]);
   assert.equal(cli(["ask"], { home }).stdout.trim().split("\n").length, 8);
 });
 

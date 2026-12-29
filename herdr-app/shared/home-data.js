@@ -7,7 +7,7 @@ import { shared } from "./one-read.js";
 
 // Both have `at`, when the sidebar last said so. While a Home is on screen it says it again each minute, so one older than this is from a
 // sidebar that stopped, like one hidden since Herdr started.
-export const STALE_MS = 3 * 60_000;
+export { STALE_MS } from "./request-owners.js";
 // The last the sidebar said under `key` below: as it told it (tell.js), or from before Herdr last started, as shared state has it.
 export const homeData = (key) => told(key) ?? shared(key) ?? null;
 

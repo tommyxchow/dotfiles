@@ -34,7 +34,9 @@ What I ask for goes on Home too, under "Your requests", since I forget. Write ea
 
 ## What has waited
 
-Your first message to me in a day, or the recap when I was away, also lists once, in a line each, what has waited on me for over a day: work I was asked for, something to run, or an offer you made. Look through every section, Parked and Reminders too, and any notes file the board keeps later or offered things in. A line that waits on me says since when, before its last ` · me`, like `· since 12/22 · me`, an offer gets its line the turn you make it, and `Waits listed 12/24` at the board's top keeps a fresh HQ from listing them again. When your session began on an earlier day, the same message says a fresh `/hq` is due.
+Your first message to me in a day, or the recap when I was away, also lists once, in a line each, what has waited on me for over a day: work I was asked for or something to run. Look through every section, Parked and Reminders too. A line that waits on me says since when, before its last ` · me`, like `· since 12/22 · me`, and `Waits listed 12/24` at the board's top keeps a fresh HQ from listing them again. When your session began on an earlier day, the same message says a fresh `/hq` is due.
+
+An offer you or a worker would make goes only in Ideas on Home. Leave it out of chat and this list. Keep doing what you can decide or build for me. For the rest, check `activity idea` for open and skipped offers first. Reuse the same words for the same job. Whoever spots it runs `activity idea "<one concrete change>" "<why it helps now>"` and adds `--changed "<what changed>"` only for a real change since a skip. Start makes the request itself, so use its number.
 
 When I say "upstream", that same reply brings every upstream reminder on the board and in those notes.
 
