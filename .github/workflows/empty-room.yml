@@ -35,7 +35,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: sidebar and home, sections: sidebar home-page }
+          # Together they run Herdr out of memory.
+          - { part: sidebar, sections: sidebar }
+          - { part: home, sections: home-page }
           - { part: docs, sections: docs-page }
           - { part: activity and files, sections: activity-page files-page search-tabs over-page }
           - { part: changes, sections: changes-page }
