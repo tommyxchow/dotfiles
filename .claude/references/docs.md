@@ -1,6 +1,6 @@
 # Writing a doc
 
-Read this before writing or updating a doc in `~/docs`. `plan.md` says where docs live and what a plan carries, `next-block.md` and `herdr.md` how I answer a question, and [docs-pictures.md](docs-pictures.md) how to write a picture, a chart or a video, for when you add one.
+Read this before writing or updating a doc in `~/docs`. `plan.md` says where docs live and what a plan carries, `next-block.md` and `herdr-docs.md` how I answer a question, and [docs-pictures.md](docs-pictures.md) how to write a picture, a chart or a video, for when you add one.
 
 **I skim a doc first, for what I got, what to judge and what I owe. Later I come back to find one thing.** So the top answers in half a minute, and every heading under it is a name I'd look for.
 
@@ -52,7 +52,7 @@ Look at the gap under each card, which used to jump:
 
 - **Rewrite it, never add to it**, so it reads as if written once. Take out finished steps, answered questions and anything a newer line replaced. Every version is kept at the end of each turn: `git -C ~/docs log -- <task>/plan.md` lists them. Never commit there yourself or give it a remote.
 - **One question, one doc, and each fact has one home that others link to.** A doc that starts to answer a second question gives it a doc of its own. One that was replaced gets `Verdict: applied: replaced by [its title](../other/plan.md)`, and research I acted on `Verdict: applied: <what changed because of it>`.
-- **Tell me once when a doc I asked for is ready**: it goes to Unread as `herdr.md` says, and the chat message, HQ's for a worker, names it by its title. Routine edits stay quiet.
+- **Tell me once when a doc I asked for is ready**: it goes to Unread as `herdr-docs.md` says, and the chat message, HQ's for a worker, names it by its title. Routine edits stay quiet.
 - **Before you hand it over, read it through as me, then run `node ~/.claude/skills/uat/picture.mjs --check <doc.md>`** and fix what it lists. It's for you, so never tell me what it said.
 
 ## Exact words Docs reads

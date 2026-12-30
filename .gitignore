@@ -1,5 +1,6 @@
 *.bak
 __pycache__/
+/Microsoft/Windows/PowerShell/ModuleAnalysisCache
 .claude/worktrees/
 # `herdr-app check` writes editor type files into the mod folder it loads.
 /herdr-app/mods/*/gpui-kit.d.ts

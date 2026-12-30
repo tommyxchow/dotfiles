@@ -24,7 +24,7 @@ OpenCode runs none of Claude Code's hooks, and its reminders are set another way
 
 `start-worker.sh` starts only Claude workers, so do its steps yourself:
 
-1. Check for room with `start-worker.sh --load` and in `hc ls` that no worker has the name, and make the worktree as `~/.claude/references/herdr.md` describes.
+1. Check room with `start-worker.sh --load` and name availability with `hc ls`. Make the worktree as `~/.claude/references/herdr-terminals.md` describes.
 2. Move any close under the worker's name in `closes/` and `closes/seen/` to `closes-archive/` (`mkdir -p` it), as `<name>-<when>.md` and `<name>-<when>_seen.md`, since both can exist.
 3. Create its session, which prints the id: `opencode api session.create -d '{"model":{"providerID":"<provider>","id":"<model>","variant":"<effort>"},"location":{"directory":"<worktree>"}}' | jq -r .data.id`. Write the path like `C:/Users/me/repo`, since backslashes from Git Bash end in HTTP 400. `opencode models` lists both names.
 4. When its plan will wait for my approval, add `"agent":"plan"` to that body, which blocks its edit tools. Its shell still runs, so the brief says to change no files before approval and to ask with its question tool, offering Approve and Change.

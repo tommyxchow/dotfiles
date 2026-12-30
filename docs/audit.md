@@ -25,7 +25,7 @@ What changed in Claude Code, OpenCode 2, and the Herdr desktop app since the las
 - A capability worth adopting: a new frontmatter key the skills should carry, a question tool where a skill still asks in text, a subagent or worktree feature `pr` or `review` could use.
 - A key or setting in the configs that a harness renamed, deprecated, or now defaults to.
 - A capability `hq` depends on that differs by harness: waking a session when a background command ends, since only those harnesses can run as HQ. Claude Code and OpenCode 2 could as of 2026-09-27. Manual-only skills are settled: `hq` carries `disable-model-invocation`, which Claude Code and OpenCode 2 (from v2.2.5) both read.
-- An `hc` or `herdr-app` command that would simplify `hq`, like a way to send text into a Claude worker as the user. As of hc 0.1.21 `hc send` tags its text as another agent's, and `hc keys`, which `hq` uses for slash commands, can't type capitals or shifted punctuation.
+- An `hc` or `herdr-app` command that would simplify `hq`, like a way to send text into a Claude worker as the user. As of hc 0.1.23 `hc send` tags its text as another agent's. `hc keys`, which `hq` uses for slash commands, accepts `shift+a` for a capital but not literal shifted punctuation.
 - What Anthropic's docs for the newest Opus say now: its prompting guide, which the voice rule in `.claude/references/instruction-files.md` follows. Propose what changed, but leave any difference `docs/decisions.md` records as a choice.
 
 Say what you checked and the version or date it was current as of.

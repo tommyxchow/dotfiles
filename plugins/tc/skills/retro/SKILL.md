@@ -1,6 +1,6 @@
 ---
 name: retro
-description: 'Daily retro: reads one day of agent sessions on this machine (transcripts, closes and their Checks: lines, HQ''s board, token spend, commits) and writes one picks doc of what was overdone, red flags, repeated friction, spend, lasting preferences nobody has written down yet, and proposed fixes, each marked as a cut to make without asking, safe to dispatch, or a question for the user. It also puts that day right in Activity and writes the recap the day opens with there. Use when the user says retro, run the retro, or what went wrong today, or when HQ starts it at a busy day''s end. Takes an optional date, like retro 2026-12-06, `recap 2026-12-06` for that day''s recap alone, or `look back` for what the last seven or more retros add up to. Proposes and never edits instructions, code, or the board. Not the setup audit (docs/audit.md in dotfiles), a code review (review), or a session summary (tldr session).'
+description: 'Daily retro of agent sessions. Use for retro, what went wrong today, or when HQ starts it. Optional date, `recap YYYY-MM-DD` for the recap alone, `look back` for seven or more retros. Propose fixes and update Activity. Never edit code, rules or the board. For setup audits use docs/audit.md, code reviews use review, session summaries use tldr.'
 argument-hint: "[YYYY-MM-DD | recap YYYY-MM-DD | look back]"
 ---
 
