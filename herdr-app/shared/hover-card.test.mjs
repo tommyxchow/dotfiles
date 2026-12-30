@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadMod, findAll, screen, style, text } from "../test/fake-host.mjs";
@@ -10,12 +10,73 @@ const { CARD_ENDS, CardParts, HoverCards } = await loadMod("../shared/hover-card
   { moreAt } = await loadMod("../shared/scroll-bar.js");
 const t = { border: "#333333", popover: "#111111", foreground: "#ffffff", muted: "#888888", dim: "#777777" };
 
+// Each test has a window of its own, with the pointer on no card yet.
+beforeEach(() => Object.assign(globalThis.tcPointed, { row: null, card: null }));
+
 test("a button on an open menu cannot open the row's card underneath it", () => {
   const r = rows();
   r.cards.covered = () => true;
   r.to("a");
   r.pass(1200);
   assert.equal(r.cards.on, null);
+});
+
+test("a row under another list's card opens nothing while the pointer is on that card, and does once it's back on the row", () => {
+  const top = rows(),
+    r = rows(),
+    pass = (ms) => [top, r].forEach((one) => one.pass(ms));
+  top.to("a");
+  pass(700);
+  // Off the card's edge onto the row and back, and Herdr doesn't say it left the row.
+  r.to("b");
+  pass(100);
+  top.onto("a");
+  assert.equal(r.cards.lit("b"), false);
+  pass(2000);
+  assert.deepEqual([top.up(), r.up()], ["about a", ""]);
+  r.to("b");
+  pass(2000);
+  assert.equal(r.up(), "", "nor when it says so from under the card");
+  top.off("a");
+  top.cards.leave("a", "card", top.cx);
+  pass(1000);
+  r.move("b", { x: 1, y: 1 }, { x: 0, y: 0, width: 9, height: 9 });
+  pass(700);
+  assert.deepEqual([top.up(), r.up()], ["", "about b"]);
+});
+
+test("a press opens a row's card at once while the pointer is on another list's", () => {
+  const top = rows(),
+    r = rows();
+  top.to("a");
+  top.pass(700);
+  top.onto("a");
+  r.cards.now("b", r.cx);
+  r.pass(700);
+  assert.equal(r.up(), "about b");
+});
+
+test("a row that stays under the pointer as its list starts over opens its card at the next move", () => {
+  const r = rows();
+  r.to("a");
+  r.pass(700);
+  r.cards.startsOver();
+  assert.equal(r.up(), "");
+  r.move("a", { x: 1, y: 1 }, { x: 0, y: 0, width: 9, height: 9 });
+  r.pass(700);
+  assert.equal(r.up(), "about a");
+});
+
+test("rows still open their cards after a panel closed with its card up under the pointer", () => {
+  const gone = rows(),
+    r = rows();
+  gone.to("a");
+  gone.pass(700);
+  gone.onto("a");
+  r.to("b");
+  r.move("b", { x: 1, y: 1 }, { x: 0, y: 0, width: 9, height: 9 });
+  r.pass(700);
+  assert.equal(r.up(), "about b");
 });
 
 // Three rows, with a pointer that moves between them and a clock.

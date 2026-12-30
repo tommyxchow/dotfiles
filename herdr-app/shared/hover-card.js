@@ -152,6 +152,9 @@ const QUIET = 2;
 // another's place is simply there, in the draw that takes the other away (hand-over.js), since a card that moved on every
 // row would tire the eye.
 const WAITS = "waits";
+// The row and the card the pointer was last on, in any panel of the window.
+const pointed = (globalThis.tcPointed ??= { row: null, card: null });
+
 export class HoverCards {
   // `close` is how long a card outlasts the pointer, and `open` how long it rests first.
   constructor(close = CLOSE, open = OPEN, scroll = ScrollHandle.new()) {
@@ -323,7 +326,7 @@ export class HoverCards {
     if (t.motion instanceof Motion) {
       const tips = (t.motion.tips ??= new Tips());
       tips.cards.add(this);
-      this.rows.set(id, { tips, own: t.motion.own, lights });
+      this.rows.set(id, { tips, own: t.motion.own, lights, motion: t.motion });
       if (mine || !this.tips) this.tips = tips;
     }
     const inside =
@@ -613,6 +616,7 @@ export class HoverCards {
         .on_hover(hover)
         .on_mouse_move(({ position, bounds, pressed_button }, cx) => {
           this.swept = false;
+          this.uncovers();
           if (this.part?.outer === id) {
             // The row hears each move over its part too. A part that went from under the pointer never said so, and hears none.
             const outside = position && this.near?.id === this.part.id && !within(position, this.near.box);
@@ -739,6 +743,12 @@ export class HoverCards {
     this.turn++;
     this.empties();
   }
+  // For a reset where the row can also stay as it is: then its next move says the pointer is on it.
+  startsOver() {
+    const { on } = this;
+    this.reset();
+    if (on !== null) this.lost.add(on);
+  }
   // With the list goes what its row had open.
   empties() {
     for (const cards of this.inner) if (cards.on) cards.reset();
@@ -794,6 +804,10 @@ export class HoverCards {
 
   enter(id, part, cx, takes = false) {
     if (part === "row" && this.covered()) return;
+    if (part === "row" && this.isUnder(pointed.card)) {
+      this.lost.add(id); // Its next move once that card is off it says it's there.
+      return;
+    }
     if (this.swept && part === "row") {
       this.lost.add(id); // If the pointer is on it after all, its next move says so.
       return;
@@ -870,6 +884,10 @@ export class HoverCards {
     }
     if (part === "card") this.deaf = false;
     this.over.add(part);
+    if (part === "card") {
+      pointed.card = this;
+      if (pointed.row?.isUnder(this)) pointed.row.goesUnder(cx);
+    } else if (part === "row") pointed.row = this;
     this.rest(cx);
     this.staysOver(cx);
   }
@@ -1093,6 +1111,7 @@ export class HoverCards {
   }
   // Opens `id`'s card without the wait, for a press on its row. What's up already stays as it is.
   now(id, cx) {
+    this.uncovers();
     if (this.on !== id) {
       this.hand.now(cx);
       this.hide(cx);
@@ -1114,6 +1133,27 @@ export class HoverCards {
     else if (this.over.size) this.rest(cx);
     else this.closes(cx, this.close);
     this.staysOver(cx);
+  }
+
+  // Whether the pointer is on a card of `top` that only lies over these rows, and neither is in the other.
+  isUnder(top) {
+    if (!top || top === this || !top.warm || !top.over.has("card") || this.tips?.activePreview === top) return false;
+    const isIn = (one, other) => one && (one === other || isIn(one.holder, other));
+    return !isIn(top, this) && !isIn(this, top);
+  }
+  // A card over these rows would have had the move or press one of them just got, so its panel went away with it up.
+  uncovers() {
+    if (this.isUnder(pointed.card)) pointed.card = null;
+  }
+  // Herdr never says the pointer left a row for a card that lies over it, so the row stayed lit under the usage card and opened its own beside it.
+  goesUnder(cx) {
+    const { on } = this;
+    if (on === null || !this.over.has("row")) return;
+    const row = this.rows.get(on);
+    row?.motion.over.delete(row.lights ?? on);
+    this.leave(on, "row", cx);
+    this.lost.add(on);
+    this.tell(cx, on);
   }
 
   // The words stay, since the card is still up for a moment and the pointer may be on its way to it.

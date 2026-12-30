@@ -54,6 +54,8 @@ export const host = {
   ran: [],
   order: null,
   reset(state = {}) {
+    // The pointer is on no row and no card, as in a window that just opened (shared/hover-card.js).
+    if (globalThis.tcPointed) Object.assign(globalThis.tcPointed, { row: null, card: null });
     delete globalThis.tcComments;
     this.state = { ...defaults(), ...state };
     this.ran = [];

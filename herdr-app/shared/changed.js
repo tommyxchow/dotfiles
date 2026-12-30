@@ -298,7 +298,10 @@ export function changedDot(
       // The button under the corner has its own tooltip.
       cx.stop_propagation();
       const preview = previews.get(owner);
-      if (preview && bounds) preview.near = { id, box: bounds };
+      if (!preview) return;
+      if (bounds) preview.near = { id, box: bounds };
+      preview.uncovers();
+      if (preview.lost.has(id)) preview.enter(id, "row", cx);
     })
     .on_hover((over, cx) => {
       if (over) {

@@ -194,6 +194,17 @@ test("resting on the corner shows the note without marking it read, then a press
   hover(false);
 });
 
+test("a dot shows its note after a panel closed with its card up under the pointer", () => {
+  const { draw, cx, hover, run: rest } = previewOfDocs([ask(1, "docs")]);
+  // A card of a list that's gone, and Herdr never said the pointer left it.
+  globalThis.tcPointed.card = { warm: true, over: new Set(["card"]) };
+  hover(true);
+  find(draw(), "changed-docs").handlers.on_mouse_move({ bounds: { x: 0, y: 0, width: 9, height: 9 } }, cx);
+  rest();
+  assert.ok(find(draw(), "changed-card"));
+  hover(false);
+});
+
 test("press, close and reopen the dot without leaving the heading", (test) => {
   const five = +new Date(2026, 11, 28, 5);
   test.mock.timers.enable({ apis: ["Date"], now: five - 1 });
