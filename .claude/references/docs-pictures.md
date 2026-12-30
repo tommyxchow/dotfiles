@@ -4,7 +4,9 @@ Look here when you add one. Numbers are a live chart. Screens and diagrams are p
 
 ## Pictures
 
-- **One photo or render I look at for itself** stands alone at the column's full width, with its caption as text under it. Save it at least 1,900 pixels wide, and a render 2,560. One sheet of several is only for options compared at a glance, and `picture.mjs` makes it, never a layout you make up.
+- **One photo or render I look at for itself** stands alone at the column's full width, with its caption as text under it. Save it at least 1,900 pixels wide, and a render 2,560. Show Blender renders at native 4K (3,840 pixels wide). Keep smaller tests private. One sheet of several is only for options compared at a glance, and `picture.mjs` makes it, never a layout you make up.
+- **Show the latest version of each view first.** Link to earlier comparisons. Keep pinned originals together at the end and check that each comment still opens on the right picture.
+- **Before adding a batch of pictures or videos**, check how much space `~/docs` will use. At 3 GiB or more, flag the size and look for duplicates. Keep originals and ask before deleting anything.
 - **A before and after are a pair**, two files on one line, both the same size: `![Before: what was wrong](a.png) ![After: what it does now](b.png)`. Docs lays them over each other with a line I drag.
 - **A result with several views is a group, each view its own file**, under the words it belongs to, so seven topics are seven places and never one tall sheet. Put a group's lines right under each other, each with a caption, and Docs shows them in the room of one. It hides all but one, so a question's options keep an empty line between or go on one sheet.
 - **A video** is written as a picture is, `![what it shows](clip.mp4)`. It plays for up to 60 seconds without its sound, so keep it to about ten.
