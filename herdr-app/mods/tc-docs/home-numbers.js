@@ -214,7 +214,7 @@ function picture(t, view, day, now, open) {
     .id("today-hours")
     .relative()
     .w(at.wide)
-    .h(tall)
+    .h(tall + axis) // With the names of its hours, so a pointer that drifts down a little is still on one.
     .when(Boolean(open) || (on !== null && HALVES.some(({ id }) => day[id][on].had.length)), (e) => e.cursor_pointer())
     .on_mouse_move((e, cx) => {
       const its = spot(e),
@@ -247,7 +247,8 @@ function picture(t, view, day, now, open) {
     .child(ruled(t))
     .children(halves.map(({ still }) => paint(still, dayFill(t, 0))))
     .children(halves.map(({ path, hue: name }) => paint(path, hue(t, name))))
-    .child(nowLine(t, at, hour));
+    .child(nowLine(t, at, hour))
+    .child(hourNames(t, at, hour));
   return div()
     .relative()
     .w(at.wide)
@@ -268,11 +269,11 @@ function picture(t, view, day, now, open) {
               const i = pointed();
               return i === null ? null : hourCard(t, day, i, now);
             },
-            { width: at.wide },
+            // Under it wherever it fits there. Over it, a short one hid the headline, and grew down over the bricks at an hour with more in it.
+            { width: at.wide, below: true },
           ),
         ),
-    )
-    .child(hourNames(t, at, hour));
+    );
 }
 // Between what was and what's still to come.
 const nowIn = (at, hour) => at.x[hour] + at.w + 1;
