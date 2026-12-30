@@ -2105,6 +2105,9 @@ const WORKERS = {
       { not: { over: "a column pointed at only lights up faintly, and what it says is a tooltip" } },
     ),
     part("How full", (t) => [
+      ["At the start", fullBar(t, { percent: 0 })],
+      ["Full", fullBar(t, { percent: 100, high: true })],
+      ["No reading", wide(300, cardMeter(t, { id: "meter-unknown", context: null, model: AGENT.model }))],
       ["Some", fullBar(t, { percent: 12 })],
       ["Nearly", fullBar(t, { percent: 91, high: true })],
       ["With its model", wide(300, cardMeter(t, { id: "meter", context: AGENT.context, model: AGENT.model }))],

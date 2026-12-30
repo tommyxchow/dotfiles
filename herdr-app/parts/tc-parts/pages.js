@@ -8,6 +8,7 @@ import Docs from "./docs/main.js";
 import Files from "./files/main.js";
 import { keepDraft } from "./files/drafts.js";
 import { LONG } from "./made-up.js";
+import { BRANCH, FILE, LINK, NAMES, statements } from "./worst-day.js";
 import { empty, first, heavy, modelReply, numbers, things } from "./made-up-numbers.js";
 import {
   CHANGED,
@@ -293,6 +294,7 @@ const HOMES = {
     ]),
     part("Home, narrow and empty", [
       docs("Narrow", [400, 900], { page: "home", side: true }),
+      docs("A headline on two lines", [218, 354], { page: "home", side: true, world: () => ({ board: manyAsked() }) }),
       docs("Nothing yet", [620, 520], { page: "home", side: true, world: NONE }),
       docs("Only HQ", [620, 520], { page: "home", side: true, world: HQ_ONLY }),
     ]),
@@ -477,6 +479,18 @@ const DOCS = {
         does: [`open=${PLAN}`, "answer=20a", "comment=whole Does this also hold with no network?"],
       }),
     ]),
+    part("Statements, full width and beside the folded sidebar", [
+      docs("Six choices and forty pictures", [900, 1100], {
+        world: { pages: { "statements/plan.md": [statements(), 1] } },
+        does: ["open=~/docs/statements/plan.md"],
+        shows: "Send only the statements",
+      }),
+      docs("An answer and a comment beside the folded sidebar", [272, 434], {
+        world: { pages: { "statements/plan.md": [statements(), 1] } },
+        does: ["open=~/docs/statements/plan.md", "answer=47a", "comment=whole Does this work offline?", "comment=add"],
+        shows: "1 unsent comment",
+      }),
+    ]),
     part("A doc, short or with less in it", [
       docs("A short one", [640, 460], { does: ["open=~/docs/x/plan.md"], foot: "message-square.svg" }),
       docs(
@@ -518,6 +532,11 @@ const DOCS = {
       docs("One that's in no doc, picked", [900, 460], { tells: walks("a"), does: ["tour"] }),
       docs("One in its doc", [900, 700], { tells: walks(), does: ["tour", "tour=skip"], rests: 250 }),
       docs("Narrow, none picked", [390, 460], { tells: walks(), does: ["tour"] }),
+      docs("With the sidebar folded and the window at its smallest", [218, 354], {
+        tells: walks("a"),
+        does: ["tour"],
+        shows: "Send and next",
+      }),
     ]),
     part("A doc, finding your way", [
       docs("Find", [640, 700], { does: [`open=${PLAN}`, "find=session"], rests: 250 }),
@@ -759,7 +778,7 @@ const CHANGES = {
     part("Reader", [changes("A branch", [640, 1000], shop(CHANGED)), changes("Narrow", [390, 1000], shop(CHANGED))]),
     part("List", [
       changes("One column", [420, 700], shop(CHANGED), asList),
-      changes("Beside the diff, far more than fits", [1000, 700], shop(CHANGED_A_LOT), asList),
+      changes("Beside the diff, far more than fits", [1000, 700], shop(CHANGED_A_LOT, { branch: BRANCH }), asList),
     ]),
     part("Commenting on lines", [
       changes("Lines picked", [1000, 700], shop(CHANGED), {
@@ -984,7 +1003,11 @@ const FILES_PAGE = {
       ),
       files("Far more than fits", [336, 560], {
         ...shop(CHANGED),
-        files: checkedOut(Object.fromEntries(Array.from({ length: 90 }, (_, i) => [`part-${i + 1}.js`, ""]))),
+        files: checkedOut({
+          [`${FILE}.js`]: "",
+          [`${FILE}.test.js`]: "",
+          ...Object.fromEntries(lines(340, (i) => [`part-${i}.js`, ""])),
+        }),
       }),
       files("Beside a page", [900, 560], shop(CHANGED), opens("README.md")),
     ]),
@@ -1133,7 +1156,7 @@ const TOP = {
   parts: [
     part("Search", [
       search("As it opens"),
-      search("A few letters", "in"),
+      search("A few letters", "in", { world: { set: "heavy", pages: manyDocs() } }),
       search("Some have only a part of it", "invoice zebra"),
       search("No match", "zebra"),
       search("Still reading request history", "zebra", { world: WAITS }),
@@ -1154,7 +1177,14 @@ const TOP = {
     ]),
     part("A notice in full", [
       card("Something failed", FAILED, 140),
-      card("The longest", { ...FAILED, body: `${"The program said this, and then said it again. ".repeat(14)}` }, 340),
+      card(
+        "The longest",
+        {
+          ...FAILED,
+          body: `${NAMES.join(", ")}\n${LINK}\n${"The program said this, and then said it again. ".repeat(14)}`,
+        },
+        340,
+      ),
     ]),
     part("Over a pane", [
       page("A session", Pane, [640, 36], { world: { props: { pane: "p-k2" } } }),

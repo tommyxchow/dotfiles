@@ -5,6 +5,7 @@
 import { setOf } from "./sink-sessions.js";
 import { LONG, SENTENCE } from "./made-up.js";
 import { withFront } from "./shared/today-front.js";
+import { BRANCH, COUNTS, FILE, NAMES, REPO as SETTLEMENTS, boardQuestion, statements } from "./worst-day.js";
 
 export const HOME = "C:/home",
   BOARD_FILE = `${HOME}/.local/state/hq/board.md`,
@@ -25,7 +26,7 @@ const two = (n) => String(n).padStart(2, "0"),
 const CLAUDE = { key: "claude", name: "Claude Code", icon: "icons/claude.svg", tint: false, agent: true, shell: false },
   OPENCODE = { key: "opencode", name: "OpenCode", icon: "icons/opencode.svg", tint: true, agent: true, shell: false },
   SHELL = { key: "shell", name: "bash", icon: null, tint: true, agent: false, shell: true };
-const PLACES = { billing: "billing", notes: "notes", "": "shop" };
+const PLACES = { billing: "billing", notes: "notes", [SETTLEMENTS]: SETTLEMENTS, "": "shop" };
 const spaceFor = (where) => PLACES[where] ?? "shop";
 // How long ago each last changed, so there's one of each length a time can have.
 const AGO = [2, 12, 95, 34, 180, 7, 26, 1, 300, 41, 610, 55, 1500, 4000];
@@ -288,6 +289,9 @@ export const docs = () => ({
 // Far more of them than a page has room for, over weeks.
 export const manyDocs = () => ({
   ...docs(),
+  "statements/plan.md": [statements(), 1],
+  "statements/opening.md": ["Opening balance, carried forward from the previous statement.", 365 * 1440],
+  "statements/closing.md": [`# ${NAMES[1]}\n\nClosing balance.`, -1440],
   ...Object.fromEntries(
     Array.from({ length: 60 }, (_, i) => [
       `job-${i + 1}/plan.md`,
@@ -371,7 +375,7 @@ const BOARD = `# Board
 `;
 // Enough of them to be gone through one by one.
 export const manyAsked = () =>
-  BOARD.replace(
+  BOARD.replace("## Needs you", `## Needs you\n\n${boardQuestion}`).replace(
     "\n## Workers",
     ["does the footer say the year?", "do saved cards show their bank?", "does Help open beside the cart?"]
       .map((asks, i) => `- ${51 + i}. hq: ${asks} (a, pick: yes / b: no).\n`)
@@ -693,7 +697,7 @@ export function week({
       named: true,
       folder: `${AT}/${name}`,
       machine: null,
-      branch: "main",
+      branch: name === SETTLEMENTS ? BRANCH : "main",
       active: !index,
       status: null,
       tabs: tabs
@@ -858,6 +862,12 @@ export function gitOf(changed, { commits = 2, branch = "invoice-discount", faile
 // Far more of them than fits.
 export const CHANGED_A_LOT = {
   ...CHANGED,
+  ...Object.fromEntries(
+    COUNTS.map((n, i) => [
+      `${FILE}.${["js", "test.js", "css", "json"][i]}`,
+      { patch: null, text: lines(n, (line) => `// Statement ${line}`).join("\n") },
+    ]),
+  ),
   ...Object.fromEntries(
     lines(80, (i) => [
       `src/pages/${["orders", "invoices", "customers"][i % 3]}/part-${i}.js`,

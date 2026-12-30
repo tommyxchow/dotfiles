@@ -386,6 +386,7 @@ test("each page in the kitchen sink draws from its made-up facts", async () => {
             await settle();
             const one = view.render(quiet());
             assert.ok(one);
+            assert.doesNotMatch(text(one), /\b(?:undefined|NaN|Invalid Date)\b|�/u, `${id}: ${name}: ${page.says}`);
             loose.push(...looseIn(one).map((words) => `${id}: ${name}: ${words}`));
           } catch (error) {
             page.error = error;
