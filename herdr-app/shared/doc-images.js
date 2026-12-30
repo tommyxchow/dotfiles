@@ -6,6 +6,7 @@ import * as fs from "fs/promises";
 import { isDark } from "./look.js";
 import { hash, resolvePath, imageSize, isLightCopy, isVideo } from "./markdown.js";
 import { SLOW } from "./skeleton.js";
+import { unlessCut } from "./unless-cut.js";
 import { readFile } from "./where.js";
 
 // Pages share each job. One that closes stops its script midway and the job never ends, so another
@@ -39,14 +40,31 @@ export const sameSize = (a, b) => a?.width === b?.width && a?.height === b?.heig
 // A picture for a page that's up already. What it is meanwhile, `waits` from the start, goes to `tell` as more of it is known: its `size`, as
 // soon as its file is read and before its copy is made, and `slow` once it takes long enough to show. Comes back as the copy does, or null.
 export const waits = (src, from) => ({ loading: true, size: sizeOf(resolvePath(src, from)), slow: false });
-export async function pictureIn(copy, src, from, sleep, tell) {
-  let now = waits(src, from),
-    here = false;
-  const learn = (more) => here || tell((now = { ...now, ...more }));
-  const job = copy(src, from, sleep, (size) => !sameSize(size, now.size) && learn({ size })).catch(() => null);
+export async function pictureIn(copy, src, from, cx, tell) {
+  let now = waits(src, from);
+  const sleep = (ms) => cx.sleep(ms),
+    learn = (more) => tell((now = { ...now, ...more }));
+  // As for gallery copies, allow five seconds beyond the helper's limit. A video's first frame gets 40s.
+  const limit = isVideo(src) ? 45_000 : 25_000;
+  const read = async () => {
+    for (let turn = 0; turn < 2; turn++) {
+      let active = true;
+      try {
+        const job = copy(src, from, sleep, (size) => {
+          if (active && !sameSize(size, now.size)) learn({ size });
+        });
+        return await unlessCut(cx, job, limit);
+      } catch (e) {
+        if (!e?.isCut) return null;
+      } finally {
+        active = false;
+      }
+    }
+    return null;
+  };
+  const job = read();
   if (!(await Promise.race([job.then(() => true), sleep(SLOW)]))) learn({ slow: true });
   const found = await job;
-  here = true;
   return found && { ...found, slow: now.slow };
 }
 

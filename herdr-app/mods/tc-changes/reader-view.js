@@ -1119,17 +1119,11 @@ export class Reader {
       if (!from) await cx.sleep(0);
       const copy =
         from &&
-        (await pictureIn(
-          copyImage,
-          block.src,
-          from,
-          (ms) => cx.sleep(ms),
-          (more) => {
-            if (known?.path || page.images.get(id) !== now) return;
-            page.images.set(id, (now = { ...now, ...more }));
-            cx.notify();
-          },
-        ));
+        (await pictureIn(copyImage, block.src, from, cx, (more) => {
+          if (known?.path || page.images.get(id) !== now) return;
+          page.images.set(id, (now = { ...now, ...more }));
+          cx.notify();
+        }));
       if (page.images.get(id) === now) page.images.set(id, { ...copy, loading: false });
       cx.notify();
     });

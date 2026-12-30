@@ -1918,17 +1918,11 @@ export default class Files extends View {
       if (this.onOf(file)) await cx.sleep(0); // With nothing to wait for, this is still the draw that asked, when a redraw can't be.
       const copy = this.onOf(file)
         ? null
-        : await pictureIn(
-            copyImage,
-            block.src,
-            from,
-            (ms) => cx.sleep(ms),
-            (more) => {
-              if (known?.path || page.images.get(block.src) !== now) return;
-              put((now = { ...now, ...more }));
-              cx.notify();
-            },
-          );
+        : await pictureIn(copyImage, block.src, from, cx, (more) => {
+            if (known?.path || page.images.get(block.src) !== now) return;
+            put((now = { ...now, ...more }));
+            cx.notify();
+          });
       if (page.images.get(block.src) === now) put({ ...copy, loading: false }, true);
       cx.notify();
     });

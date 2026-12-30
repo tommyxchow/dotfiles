@@ -5427,24 +5427,18 @@ export default class Docs extends View {
         for (const i of its) this.sizes.get(doc.key)?.pieces.delete(i);
         return now === this.doc() && !this.covered() && !this.leaving && this.pieces.later(its);
       };
-      const copy = await pictureIn(
-        copyImage,
-        block.src,
-        doc.path,
-        (ms) => cx.sleep(ms),
-        (more) => {
-          if (known?.path || this.images.get(id)?.hash !== doc.hash) return;
-          const was = this.images.get(id),
-            held = this.holding();
-          this.images.set(id, { ...was, ...more });
-          if (!sameSize(was.size, more.size)) {
-            const waits = forget();
-            if (ahead() || waits) return;
-            if (held) held.until = Math.max(held.until, Date.now() + HOLD);
-          }
-          if (!ahead()) this.pictureNews(cx);
-        },
-      ); // Null is drawn as missing.
+      const copy = await pictureIn(copyImage, block.src, doc.path, cx, (more) => {
+        if (known?.path || this.images.get(id)?.hash !== doc.hash) return;
+        const was = this.images.get(id),
+          held = this.holding();
+        this.images.set(id, { ...was, ...more });
+        if (!sameSize(was.size, more.size)) {
+          const waits = forget();
+          if (ahead() || waits) return;
+          if (held) held.until = Math.max(held.until, Date.now() + HOLD);
+        }
+        if (!ahead()) this.pictureNews(cx);
+      }); // Null is drawn as missing.
       if (this.images.get(id)?.hash !== doc.hash) return; // Saved again since.
       const held = this.holding();
       this.images.set(id, { hash: doc.hash, ...copy });

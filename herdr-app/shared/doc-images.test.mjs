@@ -83,7 +83,7 @@ test("a picture says how big it is before its copy is made, and that it's slow o
     },
     "one.png",
     from,
-    sleep,
+    { sleep },
     (now) => told.push([now.size, now.slow]),
   );
   assert.deepEqual(told, [[size, false]]);
@@ -96,7 +96,7 @@ test("a picture says how big it is before its copy is made, and that it's slow o
     async () => ({ path: "copy.png", size }),
     "two.png",
     from,
-    sleep,
+    { sleep },
     () => told.push("no"),
   );
   assert.equal(quick.slow, false);
@@ -106,13 +106,41 @@ test("a picture says how big it is before its copy is made, and that it's slow o
       () => Promise.reject(new Error("gone")),
       "three.png",
       from,
-      sleep,
+      { sleep },
       () => {},
     ),
     null,
   );
   assert.deepEqual(waits("never.png", from), { loading: true, size: null, slow: false });
   assert.equal(sizeOf("/docs/never.png"), null);
+});
+
+test("an interrupted inline picture gets one more read and late sizes cannot replace it", async () => {
+  const { pictureIn } = await loadMod("../shared/doc-images.js");
+  for (const cuts of [1, 2]) {
+    const timers = [],
+      told = [],
+      never = () => new Promise(() => {}),
+      cx = { sleep: never, timer: { after: (_, fn) => timers.push(fn) } };
+    let reads = 0,
+      late,
+      result;
+    const copy = async (_src, _from, _sleep, sized) => {
+      if (++reads > cuts) return { path: "copy.png" };
+      late ??= sized;
+      return never();
+    };
+    pictureIn(copy, "cut.png", "/docs/a.md", cx, (now) => told.push(now)).then((one) => (result = one));
+    for (let i = 0; i < cuts; i++) {
+      timers.shift()?.();
+      await new Promise(setImmediate);
+    }
+    assert.equal(reads, 2);
+    assert.equal(cuts === 1 ? result?.path : result, cuts === 1 ? "copy.png" : null);
+    const before = told.length;
+    late({ width: 80, height: 40 });
+    assert.equal(told.length, before);
+  }
 });
 
 test("a picture taken again at the same width and another height has its new room before its copy is made", async () => {
@@ -127,7 +155,7 @@ test("a picture taken again at the same width and another height has its new roo
         },
         "again.png",
         from,
-        never,
+        { sleep: never },
         tell,
       );
   const told = [];
