@@ -6,6 +6,25 @@ import { find, kids, loadMod, style, text, theme } from "../../test/fake-host.mj
 const { ImageView } = await loadMod("tc-docs/image-view.js"),
   { dress } = await loadMod("../shared/look.js");
 
+test("a slow enlarged picture reserves its fitted size once known", () => {
+  const view = new ImageView({ path: null, size: null, alt: "" }, () => {}),
+    draw = () => view.draw(dress(theme()), { width: 1200, height: 900 }, "docs", () => {});
+  view.loading = true;
+  assert.ok(find(draw(), "waits-zoomed"));
+  for (const size of [
+    { width: 2240, height: 2920 },
+    { width: 320, height: 200 },
+  ]) {
+    view.waits = size;
+    const block = find(draw(), "waits-zoomed");
+    view.size = size;
+    view.path = "ready.png";
+    const picture = find(draw(), "zoomed-picture");
+    for (const side of ["w", "h"]) assert.equal(style(block, side), style(picture, side));
+    view.size = view.path = null;
+  }
+});
+
 test("the enlarged picture's bar fits its count and zoom at rest, and keeps the buttons still under the pointer", () => {
   const { width, height } = { width: 3840, height: 2160 };
   for (const across of [576, 1344]) {

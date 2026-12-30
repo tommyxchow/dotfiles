@@ -88,8 +88,11 @@ const PER_LINE = 0.07,
   PER_PIXEL = PER_LINE / 21,
   PER_PINCH = 0.005;
 
-const waitingIn = (t, place) =>
-  place ? pictureBlock(t, "zoomed", place.width, place.height, true) : div().id("waits-zoomed");
+function waitingIn(t, size, room) {
+  if (!size) return div().id("waits-zoomed");
+  const { scale } = fitted(size, room);
+  return pictureBlock(t, "zoomed", size.width * scale, size.height * scale, true);
+}
 
 /**
  * What a held button is doing: moving the picture, or with a `kind`, drawing an area on it or moving one of those.
@@ -856,7 +859,7 @@ export class ImageView {
                         .max_h(this.room.height - 48)
                         .rounded(corner - 1)
                     : this.loading
-                      ? waitingIn(t, this.waits && fitted(this.waits, this.room))
+                      ? waitingIn(t, this.waits, this.room)
                       : div()
                           .max_w(Math.min(CAPTION, room.width - 48))
                           .text_size(typeSize.body)
