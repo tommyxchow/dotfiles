@@ -2520,6 +2520,37 @@ test("a doc with the same text as one that's gone or missing for a moment takes 
 
 const { saveKept } = await loadMod("../shared/tell.js");
 const { docShown } = await loadMod("../shared/doc-tab.js");
+test("closed and background docs keep their reading places when moved, leaving the old paths at the top", async () => {
+  const { keepPlace, placeIn } = await loadMod("tc-docs/places.js"),
+    files = { "a.md": "# First\n\nOne\n\nTwo\n", "b.md": "# Second\n\nThree\n\nFour\n" },
+    { docs, cx } = await open(files, here);
+  const originals = docs.docs;
+  for (const name of ["a.md", "b.md"]) {
+    docs.show(key(name), cx);
+    const doc = docs.doc();
+    keepPlace(doc, { hash: doc.hash, piece: 2, share: 0.5 });
+    if (name === "a.md") {
+      docs.close(doc.key, cx);
+      saveKept(true); // The second place is still waiting for its first save.
+    } else docs.show(null, cx);
+    move(files, name, `saved/${name}`);
+  }
+  await docs.load(cx);
+  globalThis.tcKept.facts.clear(); // Herdr stops before the next save, after recording the new paths.
+  for (const doc of originals) assert.equal(placeIn(doc), null);
+  for (const name of ["a.md", "b.md"]) {
+    docs.show(key(`saved/${name}`), cx);
+    assert.equal(docs.held?.piece, 2, name);
+    assert.equal(docs.held.share, 0.5);
+    files[name] = `# Replacement\n\n${files[`saved/${name}`]}`; // Even with the same paragraph to resume at.
+  }
+  await docs.load(cx);
+  for (const name of ["a.md", "b.md"]) {
+    assert.equal(placeIn(docs.doc(key(name))), null);
+    assert.equal(placeIn(docs.doc(key(`saved/${name}`))).piece, 2);
+  }
+});
+
 test("an answer changed right after its doc moved is still there when Herdr stops before the minute's save", async () => {
   const files = { ...DOCS },
     { docs, cx } = await open(files, here),

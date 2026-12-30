@@ -27,6 +27,7 @@ import { listing, trustNoMore } from "./listing.js";
 import { readForCard } from "./next.js";
 import { idsOf, isDue, isKept, keepOld, loadOld, newId, oldPieces, tidyOld } from "./old-texts.js";
 import { askOf, questionsIn } from "./questions.js";
+import { PLACES } from "./places.js";
 import { recallQuestions } from "./shared/questions.js";
 import { copyLong, forgetSaved, savedDocs, saveOne, shareBody, stampOf } from "./saved-docs.js";
 import { isAllOnWay, isAtRest } from "./answers.js";
@@ -564,6 +565,20 @@ export function followMoves(docs) {
         // The words went along, or a name that only changed its capitals would keep them twice.
         if (textsOf(from).length) keepLines(from, { ...linesOf(from), text: undefined, beforeText: undefined });
       } else if (textsOf(to).length) keepLines(to, { ...linesOf(to), text: undefined, beforeText: undefined });
+    // Include places waiting for their next save. Rename in reading order and save with the move,
+    // or a restart can leave a new doc at the old path partway down the page.
+    const places = toldKept(PLACES);
+    if (places) {
+      const renamed = new Map(),
+        kept = { ...places };
+      for (const [to, from] of moved) {
+        if (from && !places[from]) continue; // On a retry the place may already be at its new path.
+        delete kept[to];
+        if (from) renamed.set(from, to);
+      }
+      const next = Object.entries(kept).map(([key, place]) => [renamed.get(key) ?? key, place]);
+      tellOrWrite(PLACES, Object.fromEntries(next), Object.keys);
+    }
   }
   const paths = Object.fromEntries(going);
   if (JSON.stringify(paths) !== JSON.stringify(went)) write(MOVED, paths);
