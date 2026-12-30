@@ -3361,6 +3361,9 @@ test("the title and the bar count only what was asked today or yesterday, and ol
   assert.ok(narrow > 300, "in a narrow pane the search opens over the whole title");
   docs.finding = false;
   assert.deepEqual([1400, 640, 500].map(at), [28, 28, 28], "and until then it's an icon");
+  const icon = find(draw(), "find-open");
+  assert.ok(style(icon, "right") !== undefined, "held to the side the box folds to, which is still wide as it starts");
+  assert.equal(style(icon, "left"), undefined);
   docs.width = 1400;
   for (const name of ["old.md", "older.md"]) docs.docs = docs.docs.filter((doc) => doc.key !== key(name));
   assert.ok(says(draw(), "Nothing needs you"));

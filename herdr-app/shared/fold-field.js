@@ -68,15 +68,18 @@ export class FoldField {
           .absolute()
           .top(0)
           .right(0)
+          .h(ROW)
           .w(open ? wide : ROW)
           .when(!isStill(), (e) => e.transition("width", open ? OPENS : { duration: 1 }))
           .child(
             open
               ? field(t, id, this.input, focused, { note, clear, folds: true })
               : iconButton(`${id}-open`, "mods/tc-docs/search.svg", true, t, (cx) => this.open(cx), tip)
-                  // Its glyph ends where the lines under it do.
-                  .relative()
-                  .left((ROW - ICON) / 2),
+                  // Its glyph ends where the lines under it do. It's held to that side, since the box is still wide for a moment as it folds,
+                  // and from the left the icon showed at the box's far end and jumped back.
+                  .absolute()
+                  .top(0)
+                  .right((ICON - ROW) / 2),
           ),
       );
   }
