@@ -947,6 +947,7 @@ export default class Docs extends View {
       this.topRow = cx.new(PageRow, { own: this }); // For when it's alone in its tab, with no header over it.
       // Herdr makes scroll handles only outside a render, so each is made as its doc opens.
       this.scrolls = new Map(["list", ACTIVITY, ANALYTICS, ...this.open].map((key) => [key, ScrollHandle.new()]));
+      this.spareScroll = ScrollHandle.new(); // A released handle can first be noticed in a draw.
       this.savedAt = new Map(); // Where docs saved while another was up go on from, by key.
       this.sideways = ScrollHandle.new();
       this.sideAt = null; // The block of code find last went to, which may scroll sideways.
@@ -2261,7 +2262,13 @@ export default class Docs extends View {
     this.order.set(this.order.parts);
     const now = (key) => key && keyNow(key);
     if (![this.active, ...this.open, ...this.past, ...this.future].some((key) => now(key) !== key)) return;
-    for (const key of this.open) if (this.scrolls.has(key)) this.scrolls.set(now(key), this.scrolls.get(key));
+    for (const key of this.open) {
+      const to = now(key);
+      if (to === key || !this.scrolls.has(key)) continue;
+      // Another file can take the old path. Closing its tab must never release this doc's scroll.
+      this.scrolls.set(to, this.scrolls.get(key));
+      this.scrolls.delete(key);
+    }
     this.active = now(this.active);
     // History entries have Home positions indexed by their stack and place in it.
     for (const stack of [this.open, this.past, this.future])
@@ -4271,10 +4278,32 @@ export default class Docs extends View {
       down: (place.down ?? tall / 3) - (tops[place.piece] + share - tops[seatOf(was, near) + 1]),
     };
   }
+  // Herdr may have let go of it while the page was away. Leave other drawing errors visible.
+  hasScroll(doc) {
+    const scroll = this.scrolls.get(doc.key);
+    if (!scroll) return false;
+    try {
+      scroll.offset();
+      return true;
+    } catch (error) {
+      if (!String(error).includes("scroll handle has been released")) throw error;
+      return false;
+    }
+  }
+  // Start at the top, including when a jump was in flight.
+  resetScroll(doc, fresh) {
+    this.put.delete(this.scrolls.get(doc.key));
+    this.scrolls.set(doc.key, fresh);
+    this.glide.stop();
+    this.jumpedTo = this.held = this.comesFrom = null;
+    this.savedAt.delete(doc.key);
+    this.noted.delete(doc.key);
+  }
   // Every page shares one place for each doc, so a page only takes it as it opens the doc: one it hasn't
   // drawn yet, or one it has at its top that was read further in another tab. `opening` is a click on it,
   // not a reload, which would move the page under someone reading. `again` is for one that was in another page's place.
   resume(doc, opening = false, again = false) {
+    if (!this.hasScroll(doc)) return this.resetScroll(doc, ScrollHandle.new());
     const scroll = this.scrolls.get(doc.key);
     this.goesOnAt(doc);
     const drawn = scroll.viewport_size().height > 0;
@@ -11552,6 +11581,16 @@ export default class Docs extends View {
   }
 
   render(cx) {
+    const doc = !this.row && !this.sender && !this.onlyPicture && this.doc();
+    if (doc && !this.hasScroll(doc)) {
+      if (!this.spareScroll) return div(); // The next frame already waits on the refill.
+      this.resetScroll(doc, this.spareScroll);
+      this.spareScroll = null;
+      cx.timer.after(0, (cx) => {
+        this.spareScroll = ScrollHandle.new();
+        cx.notify();
+      });
+    }
     // A draw that Herdr cuts off gets no further, and nothing it drew was measured, so what it noted counts from here.
     const motion = this.zoomed && this.pictureMotion ? this.pictureMotion : this.motion;
     motion.wasCut();

@@ -6551,6 +6551,59 @@ test("a doc that moves while its tab is open keeps the tab and its pin, and stay
   assert.equal(p.docs.doc().title, "Doc 1");
 });
 
+test("closing another doc at the old path leaves the moved doc's scroll alive", async () => {
+  const p = await day(),
+    from = key("d1.md"),
+    to = key("saved.md");
+  p.read(1);
+  const place = p.docs.scrolls.get(from);
+  move(p.files, "d1.md", "saved.md");
+  await p.docs.load(p.cx);
+  p.files["d1.md"] = "# Another doc\n\nNew words.\n";
+  await p.docs.load(p.cx);
+  p.read(1);
+  const other = p.docs.scrolls.get(from);
+  p.docs.close(from, p.cx);
+  assert.equal(p.docs.active, to);
+  assert.equal(p.docs.scrolls.get(to), place);
+  assert.ok(other.released && !place.released);
+  assert.ok(text(p.draw()).includes("Doc 1"));
+});
+
+test("a lost scroll starts at the top, both in a draw and coming back from another tab", async () => {
+  const p = await day(),
+    lose = () => {
+      const scroll = p.docs.scrolls.get(key("d1.md"));
+      scroll.y = 600;
+      scroll.release();
+      scroll.offset = scroll.viewport_size = () => {
+        throw new TypeError("this scroll handle has been released");
+      };
+    };
+  p.read(1);
+  p.draw();
+  for (const away of [false, true]) {
+    if (away) p.read(2);
+    lose();
+    if (away) p.read(1);
+    const make = ScrollHandle.new;
+    ScrollHandle.new = () => assert.fail("Herdr can't make a scroll handle in a draw");
+    try {
+      assert.ok(text(p.draw()).includes("Doc 1"));
+    } finally {
+      ScrollHandle.new = make;
+    }
+    assert.equal(p.docs.scrolls.get(key("d1.md")).offset().y, 0);
+    p.cx.soon(p.cx);
+  }
+  p.docs.scrolls.delete(key("d1.md"));
+  assert.ok(text(p.draw()).includes("Doc 1"));
+  p.docs.scrolls.get(key("d1.md")).offset = () => {
+    throw new Error("unrelated error");
+  };
+  assert.throws(p.draw, /unrelated error/);
+});
+
 test("a doc that's up in another tab of Herdr's keeps its tab here", async () => {
   const p = await day();
   p.read(1, 2);
