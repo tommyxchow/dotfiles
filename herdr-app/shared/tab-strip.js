@@ -193,7 +193,8 @@ export class TabStrip {
     }
     return had;
   }
-  // What each tab's width goes by: a name as STANDS has it, and what else a tab shows at once.
+  // What each tab's width goes by: a name as STANDS has it, and what else a tab shows at once. So is the name of one with a `page` in it, which
+  // only changes as you go to another: back from a doc within three seconds, the tab stood as wide as its title around the word Docs (2026-12-29).
   settled(tabs, cx) {
     const now = Date.now();
     this.names = new Map(
@@ -201,7 +202,7 @@ export class TabStrip {
         const was = this.names.get(id),
           isSame = was?.name === says.name,
           at = isSame ? was.at : now;
-        if (!was || (isSame && !was.waits) || now - was.at >= STANDS) return [id, { ...says, at }];
+        if (!was || says.page || (isSame && !was.waits) || now - was.at >= STANDS) return [id, { ...says, at }];
         if (!isSame) cx.timer.after(STANDS + 20, (cx) => cx.notify());
         return [id, { ...was, name: says.name, at, waits: true }];
       }),

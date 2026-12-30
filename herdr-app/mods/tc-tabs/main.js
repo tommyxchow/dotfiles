@@ -820,6 +820,7 @@ export default class Tabs extends View {
       return {
         id: tab.id,
         name: [name, quiet].join(),
+        page: face.page,
         want: usual + px,
         besides: usual + px + more <= TAB_MOST ? more : 0,
       };

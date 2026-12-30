@@ -312,6 +312,20 @@ test("a name that stood gives its tab the new one's room at once, as when you go
   assert.equal(r.draw()[0], 140);
 });
 
+test("a page's tab has the room of each page you go to at once, however short the last one was open", (t) => {
+  let now = 1e6;
+  t.mock.method(Date, "now", () => now);
+  const r = row([80, 100], 900),
+    goes = (name, want) => {
+      now += 500;
+      r.tabs[0] = { id: "t0", name, want, page: true };
+      return r.draw()[0];
+    };
+  goes("Docs", 80);
+  assert.equal(goes("Agent cards worth looking at", 240), 240);
+  assert.equal(goes("Docs", 80), 80);
+});
+
 test("a name that keeps changing moves no other tab, and one that stands takes its room", (t) => {
   let now = 1e6;
   t.mock.method(Date, "now", () => now);

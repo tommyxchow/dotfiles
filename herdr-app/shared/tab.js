@@ -154,6 +154,7 @@ export function tabFace(tab, panes, live) {
     task: names.isTurned ? names.quiet : names.lead,
     isTask: Boolean(program?.agent && !title && !given),
     given: Boolean(given),
+    page: Boolean(!program && pageOn(lead)),
     agent: Boolean(program?.agent),
     state,
     asks,
