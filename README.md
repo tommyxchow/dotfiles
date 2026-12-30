@@ -289,7 +289,10 @@ installed on first need.
 
 The status line publishes model, effort, and context as terminal labels, and for
 OpenCode 2 the `opencode/tc-context` plugin publishes the same labels after
-each turn. `hq` starts its workers as its own children with no tab of their
+each turn. Its agent card keeps the full-window percentage and estimates
+tokens left before an automatic summary from the model's input limit and
+the project's buffer. A large tool result can bring the summary forward.
+`hq` starts its workers as its own children with no tab of their
 own, so each shows once, nested under it in the agents list. Clicking one opens
 it over the current tab, one wait covers all of them, and the screen stays on hq.
 

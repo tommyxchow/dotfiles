@@ -55,6 +55,18 @@ function inOrder(list, rowOf) {
 
 const counted = (counts) => (counts.added || counts.removed ? counts : null); // A renamed file or a changed picture has no lines.
 
+function contextOf({ ctx, ctxhigh, ctxleft }) {
+  const [, percent, tokens] = /^(\d+)% (\S+)$/.exec(ctxhigh || ctx || "") ?? [];
+  if (!percent) return null;
+  let says = `Context ${percent}% full`;
+  // Only OpenCode includes the window. Ignore an old estimate if Claude took over its terminal.
+  if (tokens.includes("/") && ctxleft) {
+    if (ctxleft === "0K") says += " · Summary due";
+    else says += ` · ${ctxleft === "<1K" ? ctxleft : `~${ctxleft}`} to summary`;
+  }
+  return { percent: Number(percent), high: Boolean(ctxhigh), says };
+}
+
 // A row and the rest of its checkout's work, a line each, for a card. What CI came to is the first of them, as the last of its `steps`
 // says it, and a pull request's own line says the rest of it.
 function plainLines(row, steps) {
@@ -505,13 +517,10 @@ export class Work {
   // The part of its card that has no words of its own: how full it is, where its work stands and what it did
   // lately, as plain data, since the Home page draws it too (shared/home-data.js).
   more(k, { row, did, steps } = this.of(k), now = Date.now()) {
-    const label = k.labels ?? {},
-      high = Boolean(label.ctxhigh),
-      [, percent] = /^(\d+)% \S+$/.exec(label.ctxhigh || label.ctx || "") ?? [];
     return {
       finished: this.finishedBy(k),
       work: [branchLine(this.pipeline.folders?.[k.cwd]?.branch), ...plainLines(row, steps)].filter(Boolean),
-      context: percent ? { percent: Number(percent), high, says: `Context ${percent}% full` } : null,
+      context: contextOf(k.labels ?? {}),
       did: did
         .slice(0, LATELY)
         .map((entry) => ({ id: entry.id, kind: entry.kind, title: titleOf(entry), at: day(entry.at, { now }) })),

@@ -1799,7 +1799,7 @@ const WORKERS = {
               steps: STEPS[1][1],
               time: "Build since 9:50am, at work for 2m, usually 5 to 10m",
               work: [branch, lines],
-              context: { percent: 42, says: "Context 42% full" },
+              context: { percent: 12, says: "Context 12% full · ~183K to summary" },
             },
           ),
         ],

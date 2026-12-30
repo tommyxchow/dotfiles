@@ -1,7 +1,7 @@
 // In the Herdr desktop app, publish this OpenCode session's model, effort, and
 // context use as labels on its terminal, the same `model`, `effort`, `ctx`, and
 // `ctxhigh` .claude/statusline-command.sh writes for Claude Code, with the model's
-// window after the tokens, which Claude Code's go without. The
+// window after the tokens and `ctxleft` for room before a summary. The
 // tc-side sidebar mod's agents list draws a row's model and effort and its context bar from
 // them, and an OpenCode hq reads its own `ctx` with `hc get`. It also saves each
 // finished turn's reply for hq, as save-close.sh does for a Claude worker. In or
@@ -48,21 +48,40 @@ function tok(n) {
 }
 
 const windows = new Map();
-async function contextWindow(model) {
-  const key = `${model.providerID}/${model.id}`;
+async function modelLimits(model, directory) {
+  const key = JSON.stringify([directory, model.providerID, model.id]);
   if (!windows.has(key)) {
-    const models = await server("model.list");
+    const models = await server("model.list", "--param", `location[directory]=${directory}`);
     const found = models?.find((m) => m.providerID === model.providerID && m.id === model.id);
     if (!found?.limit?.context) return undefined;
-    windows.set(key, found.limit.context);
+    windows.set(key, found.limit);
   }
   return windows.get(key);
 }
 
-const CLEARED = ["model=", "effort=", "ctx=", "ctxhigh="];
+const EMPTY_CONTEXT = ["ctx=", "ctxhigh=", "ctxleft="];
+const CLEARED = ["model=", "effort=", ...EMPTY_CONTEXT];
 
-// Null means the read failed, so the labels already there stay put.
-async function labelsFor(sessionID) {
+// OpenCode's calculateCeiling in packages/core/src/session/compaction.ts.
+// The next request can include new tool results, so this is an estimate.
+async function summaryAt({ input, context }, client, location) {
+  const entries = await client.config.get({ location }, { signal: AbortSignal.timeout(2000) });
+  const settings = {};
+  for (const entry of entries) {
+    if (entry.type === "document") Object.assign(settings, entry.info.compaction);
+  }
+  if (settings.auto === false) return null;
+  const window = input ? Math.min(input, context) : context;
+  const buffer =
+    typeof settings.buffer === "string"
+      ? Math.round((window * Number.parseFloat(settings.buffer)) / 100)
+      : settings.buffer;
+  if (buffer < window) return window - buffer;
+  return window - Math.max(Math.floor(window * 0.15), window >= 32_000 ? 16_000 : 0);
+}
+
+// Null keeps the last successful read of this session.
+async function labelsFor(sessionID, client, location) {
   // The newest two entries are a finished turn's idle record and its last
   // reply, whose token counts are the prompt's size. Anything more pulls in
   // whole tool outputs.
@@ -82,15 +101,20 @@ async function labelsFor(sessionID) {
   if (!last) return messages.length ? null : CLEARED;
   const effort = `effort=${last.model?.variant ?? ""}`;
   const model = `model=${last.model?.id ?? ""}`;
-  const window = last.model ? await contextWindow(last.model) : undefined;
+  const limits = last.model && location?.directory ? await modelLimits(last.model, location.directory) : undefined;
   // `input` excludes cached tokens here. This is the sum OpenCode's footer shows.
   const { input = 0, output = 0, reasoning = 0, cache = {} } = last.tokens;
   const used = input + output + reasoning + (cache.read ?? 0) + (cache.write ?? 0);
-  if (!window || !used) return [model, effort, "ctx=", "ctxhigh="];
+  if (!limits || !used) return [model, effort, ...EMPTY_CONTEXT];
+  const window = limits.context;
+  const ceiling = await summaryAt(limits, client, location).catch(() => null);
+  const room = ceiling ? Math.max(0, ceiling - used) : null;
+  const left = room === null ? "" : room > 0 && room < 1000 ? "<1K" : tok(room);
   const pct = Math.min(100, Math.floor((used * 100) / window));
   const label = `${pct}% ${tok(used)}/${tok(window)}`;
-  if (pct >= CTX_HIGH_PCT && window >= CTX_HIGH_MIN_WINDOW) return [model, effort, `ctxhigh=${label}`, "ctx="];
-  return [model, effort, `ctx=${label}`, "ctxhigh="];
+  // Same advance warning as Claude's statusline for a limit below the full window.
+  const high = (pct >= CTX_HIGH_PCT && window >= CTX_HIGH_MIN_WINDOW) || (ceiling && used >= ceiling * 0.8);
+  return [model, effort, ...(high ? [`ctxhigh=${label}`, "ctx="] : [`ctx=${label}`, "ctxhigh="]), `ctxleft=${left}`];
 }
 
 // hq reads a worker's whole last reply from closes/<name>.md, since its screen
@@ -353,18 +377,24 @@ function setup(api) {
 
   let chain = Promise.resolve();
   let disposed = false;
+  let published;
   function publish() {
     const sessionID = routeSession();
     chain = chain.then(async () => {
-      const labels = sessionID ? await labelsFor(sessionID) : CLEARED;
       // The numbers follow the view, but answers belong to the top session, even with a nested subagent open.
       let owner = sessionID;
+      let location;
       while (owner) {
         const session = api.data.session.get(owner) ?? (await server("session.get", "--param", `sessionID=${owner}`));
+        if (owner === sessionID) location = session?.location;
         if (!session?.parentID) break;
         owner = session.parentID;
       }
-      if (!disposed) await run("hc", ["label", terminal, `tc.session=${owner ?? ""}`, ...(labels ?? [])]);
+      const labels = sessionID ? await labelsFor(sessionID, api.client, location) : CLEARED;
+      // A queued message or failed read must never carry a different session's warning over.
+      const update = labels ?? (sessionID === published ? [] : CLEARED);
+      if (!disposed && (await run("hc", ["label", terminal, `tc.session=${owner ?? ""}`, ...update])) !== null)
+        published = sessionID;
     });
   }
 

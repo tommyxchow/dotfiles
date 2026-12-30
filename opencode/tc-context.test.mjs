@@ -114,6 +114,125 @@ test("the terminal keeps the top parent's id while viewing subagents and forgets
   );
 });
 
+async function publishContext(t, { model, tokens, config = [], next }) {
+  const { syncBuiltinESMExports } = await import("node:module"),
+    { default: child } = await import("node:child_process"),
+    labels = [];
+  let sessionID = "ses_context",
+    directory = root,
+    checkRoute;
+  t.mock.method(globalThis, "setInterval", (fn) => {
+    checkRoute = fn;
+  });
+  t.mock.method(child, "execFile", (command, args, _, done) => {
+    if (command === "hc") labels.push(args.slice(2));
+    const catalog = next?.directory && args.includes(`location[directory]=${next.directory}`) ? next.model : model;
+    const data =
+      args[1] === "model.list" ? [catalog] : tokens ? [{ type: "assistant", model, tokens }] : [{ type: "user" }];
+    done(null, JSON.stringify({ data }));
+  });
+  syncBuiltinESMExports();
+  const before = process.env.HC_TERMINAL_ID;
+  process.env.HC_TERMINAL_ID = "t1";
+  const { default: plugin } = await import("./tc-context/tui.js");
+  const stop = plugin.setup({
+    client: {
+      config: {
+        get: async ({ location }) => {
+          if (location.directory !== directory) throw Error("wrong project");
+          if (config instanceof Error) throw config;
+          return config.map((compaction) => ({ type: "document", info: { compaction } }));
+        },
+      },
+    },
+    ui: { router: { current: () => ({ type: "session", sessionID }) } },
+    data: { listen: () => () => {}, session: { get: () => ({ location: { directory } }) } },
+  });
+  t.after(() => {
+    if (before) process.env.HC_TERMINAL_ID = before;
+    else delete process.env.HC_TERMINAL_ID;
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  await new Promise(setImmediate);
+  if (next) {
+    sessionID = "ses_next";
+    directory = next.directory ?? root;
+    tokens = next.tokens;
+    checkRoute();
+    await new Promise(setImmediate);
+  }
+  stop();
+  await new Promise(setImmediate);
+  assert.ok(labels.at(-1).includes("ctxleft="), "the next program starts without an estimate");
+  if (next) return labels.slice(0, -1);
+  return labels[0].filter((item) => item.startsWith("ctx"));
+}
+
+const astra = { providerID: "openai", id: "gpt-6.3-astra", limit: { context: 400_000, input: 272_000 } };
+
+test("a new session with only a question clears the previous session's warning", async (t) => {
+  const [first, second] = await publishContext(t, { model: astra, tokens: { input: 230_000 }, next: {} });
+  assert.ok(first.includes("ctxleft=1K"));
+  assert.deepEqual(second, ["tc.session=ses_next", "model=", "effort=", "ctx=", "ctxhigh=", "ctxleft="]);
+});
+
+test("each project supplies its own limits for the same model", async (t) => {
+  const tokens = { input: 110_000 };
+  const next = {
+    directory: path.join(root, "smaller"),
+    tokens,
+    model: { ...astra, limit: { context: 400_000, input: 128_000 } },
+  };
+  const [first, second] = await publishContext(t, { model: astra, tokens, next });
+  assert.ok(first.includes("ctxleft=121K"));
+  assert.ok(second.includes("ctxleft=0K"));
+  assert.ok(second.includes("ctxhigh=27% 110K/400K"));
+});
+
+test("Astra warns before the summary and keeps the full window on the terminal", async (t) => {
+  const tokens = { input: 1200, output: 500, reasoning: 300, cache: { read: 227000, write: 1000 } };
+  assert.deepEqual(await publishContext(t, { model: astra, tokens }), ["ctxhigh=57% 230K/400K", "ctx=", "ctxleft=1K"]);
+});
+
+test("Sol uses the project's percentage buffer over the global buffer", async (t) => {
+  const model = { providerID: "openai", id: "gpt-6.2-sol", limit: { context: 628_000, input: 500_000 } };
+  assert.deepEqual(
+    await publishContext(t, { model, tokens: { input: 320_000 }, config: [{ buffer: 3000 }, { buffer: "20%" }] }),
+    ["ctxhigh=50% 320K/628K", "ctx=", "ctxleft=80K"],
+  );
+});
+
+for (const [reason, config] of [
+  ["disabled", [{ auto: false }, { buffer: "20%" }]],
+  ["unavailable", new Error("config offline")],
+]) {
+  test(`when automatic summaries are ${reason}, only the total remains`, async (t) => {
+    assert.deepEqual(await publishContext(t, { model: astra, tokens: { input: 230_000 }, config }), [
+      "ctx=57% 230K/400K",
+      "ctxhigh=",
+      "ctxleft=",
+    ]);
+  });
+}
+
+for (const [id, limit, used, buffer, expected] of [
+  ["before-warning", astra.limit, 184_959, undefined, ["ctx=46% 185K/400K", "ctxhigh=", "ctxleft=46K"]],
+  ["at-warning", astra.limit, 184_960, undefined, ["ctxhigh=46% 185K/400K", "ctx=", "ctxleft=46K"]],
+  ["just-before-summary", astra.limit, 231_100, undefined, ["ctxhigh=57% 231K/400K", "ctx=", "ctxleft=<1K"]],
+  ["at-summary", astra.limit, 231_200, undefined, ["ctxhigh=57% 231K/400K", "ctx=", "ctxleft=0K"]],
+  ["missing-input", { context: 64_000 }, 30_000, undefined, ["ctx=46% 30K/64K", "ctxhigh=", "ctxleft=18K"]],
+  ["smaller-context", { context: 64_000, input: 90_000 }, 61_000, 4000, ["ctxhigh=95% 61K/64K", "ctx=", "ctxleft=0K"]],
+  ["oversized-buffer", { context: 20_000 }, 12_000, 20_000, ["ctx=60% 12K/20K", "ctxhigh=", "ctxleft=5K"]],
+  ["whole-million", { context: 1_000_000 }, 500_000, undefined, ["ctxhigh=50% 500K/1M", "ctx=", "ctxleft=350K"]],
+  ["unknown-window", {}, 1000, undefined, ["ctx=", "ctxhigh=", "ctxleft="]],
+]) {
+  test(`terminal context: ${id}`, async (t) => {
+    const model = { providerID: "local", id, limit };
+    assert.deepEqual(await publishContext(t, { model, tokens: { input: used }, config: [{ buffer }] }), expected);
+  });
+}
+
 test("a finished turn outside the desktop app saves the docs", (t) => {
   const message = turn(t, {});
   assert.match(message, /^nav\/plan\.md changed, saved when /);

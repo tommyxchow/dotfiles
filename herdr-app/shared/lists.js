@@ -49,6 +49,7 @@ const LIST = "terminals";
 const OFTEN = [
   ["labels", "ctx"],
   ["labels", "ctxhigh"],
+  ["labels", "ctxleft"],
   ["labels", "usage"],
   ["labels", "limits"],
   ["report", "msg"],

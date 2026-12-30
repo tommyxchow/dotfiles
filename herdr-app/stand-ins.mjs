@@ -131,7 +131,8 @@ const PARTS = [
       "tc.goal": "Customers get one reminder for a receipt they never opened, and no more",
       model: "gpt-6.3-astra",
       effort: "high",
-      ctx: "42% 172K/400K",
+      ctxhigh: "57% 230K/400K",
+      ctxleft: "1K",
     },
   },
   {

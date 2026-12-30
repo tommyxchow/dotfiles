@@ -1029,6 +1029,25 @@ test("a reused name only shows work since this agent started, even as the live l
   assert.deepEqual(cards(), [["1", "0"]], "a terminal back at the shell still has its old name");
 });
 
+test("an OpenCode card shows the approximate room before a summary beside the full-window percentage", async () => {
+  const workers = [
+    worker("nav", { labels: { ctxhigh: "57% 230K/400K", ctxleft: "1K" } }),
+    worker("shop", { labels: { ctx: "50% 314K/628K", ctxleft: "111K" } }),
+    worker("sync", { labels: { ctxhigh: "58% 233K/400K", ctxleft: "0K" } }),
+    worker("close", { labels: { ctxhigh: "57% 231K/400K", ctxleft: "<1K" } }),
+    worker("old", { labels: { ctx: "39% 156K", ctxleft: "1K" } }),
+    worker("other", { labels: { ctx: "5% 20K/400K" } }),
+  ].map((agent) => ({ ...agent, program: { key: "opencode", name: "OpenCode", agent: true } }));
+  const page = await sidebar({ workers });
+  const card = (name) => text(page.rest(name));
+  assert.match(card("nav"), /Context 57% full.*~1K to summary/);
+  assert.match(card("shop"), /Context 50% full.*~111K to summary/);
+  assert.match(card("sync"), /Context 58% full.*Summary due/);
+  assert.match(card("close"), /Context 57% full.*· <1K to summary/);
+  assert.doesNotMatch(card("old"), /summary/i);
+  assert.doesNotMatch(card("other"), /summary/i);
+});
+
 test("resting on an agent shows its task, steps, last words, what it did today and how full it is", async () => {
   const screen = { code: 0, stdout: "● Bash(ls)\n  ⎿  a\n\n● The nav waits now.\n  Next is its test.\n\n> \n" },
     at = Date.now();
