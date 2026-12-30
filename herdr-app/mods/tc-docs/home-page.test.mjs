@@ -6799,6 +6799,27 @@ for (const view of ["list", "board", "timeline"]) {
     settle();
     assert.deepEqual(titles(page).sort(), [2, 3]);
   });
+  test(`${view}: changing projects on a busy Home keeps the requests and their switch in every frame`, async () => {
+    const { showOnly } = await loadMod("../shared/projects.js"),
+      page = await across([want(4, "next", HOUR, { project: "shop", asked: Date.now() - 3 * DAY })]);
+    Object.assign(page.docs, { width: 1440, height: 2100 });
+    if (view === "timeline") for (let i = 0; i < 3; i++) page.click("asked-before");
+    page.draw();
+    Object.defineProperty(page.docs.motion, "spent", { get: () => 25 });
+    for (const project of ["billing", "empty", null, "shop", null]) {
+      showOnly(project);
+      for (let i = 0; i < 3; i++) {
+        const frame = page.draw(),
+          requests = find(frame, "section-asked");
+        assert.ok(requests && find(requests, "asked-as-list"), `${project ?? "All"}, frame ${i + 1}`);
+        if (project === "empty") assert.match(text(requests), /Nothing you asked/);
+        if (!project && view === "timeline") {
+          assert.ok(find(requests, "asked-4"));
+          assert.equal(find(requests, "asked-1"), null, "still on the earlier day");
+        }
+      }
+    }
+  });
   test(`${view}: Undo and its words belong to the original project and All`, async () => {
     const { showOnly } = await loadMod("../shared/projects.js"),
       page = await across();

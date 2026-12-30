@@ -338,6 +338,7 @@ export class HomePage {
           [HOME, AGENTS].map((id) => `bar-${id}`),
         ),
     );
+    this.views.reserve = 1; // The next project's requests need a fresh view even when the page has no time left.
     if (cx) this.views.ahead(cx); // So each part has a draw of its own from the first one on.
     this.rings = new HomeRings((then) => this.onPage(then));
     this.animals = new Map(); // Each drawing's top and bottom, counted up from the landscape's bottom.
@@ -936,9 +937,14 @@ export class HomePage {
     }
     if (part === today && !view.at.two && !view.log.ready) return null;
     if (part === dayLine && view.at.two) return null; // Or a draw that ran out of time leaves a box for it.
-    // One that's old from being away has its turn however late, as its view draws again anyway, and would draw what was true before.
-    if (!this.round.has(id, view.motion) && !(this.views.isOld(this.viewId(id)) && this.round.skips !== id))
-      return this.asItWas(t, view, part, id);
+    // A different project's drawing can't stand in for this one. The empty request heading is drawn
+    // directly on the page, so there's no view to keep on the following frames either.
+    if (!this.round.has(id, view.motion)) {
+      const key = this.viewId(id),
+        requests = (part === asked || part === board) && view.log.ready,
+        fresh = view.switched || this.views.isOld(key) || (requests && !this.views.draws.has(key));
+      if (!fresh || this.round.skips === id) return this.asItWas(t, view, part, id);
+    }
     const el = partOf("tc-docs", `Home's ${id}`, () => this.drawn(t, view, part, cx, id));
     this.had.set(id, {
       any: Boolean(el),
@@ -987,6 +993,7 @@ export class HomePage {
         return section("asked", askedHeading(t, view, {}), div().text_color(t.dim).child(words));
       }
     }
+    if (part === asked || part === board) this.views.prepare(this.viewId(id));
     const own = OWN.get(part);
     if (!own)
       return APART.get(part)(view)
@@ -1498,6 +1505,7 @@ export class HomePage {
       stands: this.stands,
       isHeld: Boolean(kept),
       scope,
+      switched,
       byProject: this.byProject,
       toggleProjects: (cx) => {
         this.byProject = !this.byProject;
