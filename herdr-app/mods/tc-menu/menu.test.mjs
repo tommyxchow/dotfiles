@@ -257,7 +257,7 @@ test("the + menu offers only Claude Code and OpenCode, by click or by number, wh
   const menu = await open({ tab: "new" }, { shared: { "new-menu.agents": { "": known } }, knownAgents: known });
   assert.deepEqual(menu.names(), ["Terminal", "claude1", "opencode2", ...PAGES]);
   menu.keys("2", "3");
-  assert.deepEqual(menu.ran(), [["tab.new", { space: "s1", argv: ["opencode"] }]]);
+  assert.deepEqual(menu.ran(), [["tab.new", { space: "s1", argv: ["opencode", "mini"] }]]);
 });
 
 test("the + menu leaves out the one that isn't installed, and names both when neither is", async () => {

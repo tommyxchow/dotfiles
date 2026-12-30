@@ -10,7 +10,10 @@ import { hqAccount } from "./account.js";
 export const STARTS = ["claude", "opencode"];
 
 export function agentCommand(agent, space) {
-  if (agent.key !== "claude" || spaces().find((s) => (space ? s.id === space : s.active))?.machine) return agent.run;
+  if (spaces().find((s) => (space ? s.id === space : s.active))?.machine) return agent.run;
+  // Mini, OpenCode's small one. Another computer's may not have it, and Herdr doesn't say.
+  if (agent.key === "opencode") return [agent.run[0], "mini", ...agent.run.slice(1)];
+  if (agent.key !== "claude") return agent.run;
   if (hqAccount(terminals()) !== "claude2") return agent.run;
   // hc starts an executable directly. A .cmd wrapper would cut a multiline prompt.
   const command =
@@ -31,7 +34,10 @@ export async function startAgent({ name, folder, space = null, task }, cx) {
   const agent = (await knownAgents()).find((one) => one.installed && STARTS.includes(one.key));
   if (!agent) throw new Error("no agent is installed here");
   const before = new Set(tabs().map(({ id }) => id));
-  run("tab.new", { name, argv: agentCommand(agent, space), task, focus: false, folder, ...(space && { space }) });
+  const argv = agentCommand(agent, space),
+    // Herdr puts a first message right after the command, and Mini takes none there (2.7.0).
+    first = task && argv[1] === "mini" ? { argv: [...argv, `--prompt=${task}`] } : { argv, task };
+  run("tab.new", { name, ...first, focus: false, folder, ...(space && { space }) });
   for (let waited = 0; waited < UP_MS; waited += LOOK_MS) {
     await cx.sleep(LOOK_MS);
     // By its own new tab, since another session can start meanwhile.
