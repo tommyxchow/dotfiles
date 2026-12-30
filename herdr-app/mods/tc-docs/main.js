@@ -2933,8 +2933,9 @@ export default class Docs extends View {
     if (own) this.handTab(doc, to, { at, known }, cx);
     if (!known) this.tidy(cx);
     if (!this.turning) this.sayBar();
-    // Over the bar, so the section name moves nothing.
-    if (next.part)
+    // Over the bar, so the section name moves nothing. Only for a key: the card on an arrow has just said it, and over the new doc it covered words.
+    this.said.leave();
+    if (next.part && !clicked)
       this.said.say(
         `Section: ${next.part}`,
         { over: () => (this.doc() ? this.barTop(this.doc()) : this.height) },

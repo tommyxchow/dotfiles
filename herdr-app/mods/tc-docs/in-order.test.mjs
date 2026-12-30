@@ -270,14 +270,17 @@ test("the left and right keys turn the page too, but not from a box, held down, 
   assert.equal(p.title(), "Ask one");
 });
 
-test("after a press into another section its name shows over the bar for a moment", async () => {
+test("a key into another section says its name over the bar for a moment, and an arrow, whose card just said it, doesn't", async () => {
   const p = await open();
   p.docs.show(p.doc("Ask two").key, p.cx);
   await p.click("turn-on");
+  assert.equal(p.docs.said.now, null);
+  p.docs.show(p.doc("Ask two").key, p.cx);
+  await p.key("right");
   assert.equal(p.docs.said.now.words, "Section: Still waiting");
-  await p.click("turn-on");
+  await p.key("right");
   assert.equal(p.docs.said.now.words, "Section: Unread");
-  await p.click("turn-on");
+  await p.key("right");
   assert.equal(p.docs.said.now, null, "the same one");
 });
 
