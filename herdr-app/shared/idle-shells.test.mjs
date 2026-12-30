@@ -261,9 +261,15 @@ test(
         "$t = New-Object Timers.Timer 60000; [void](Register-ObjectEvent $t Elapsed -Action { 1 }); $t.Start(); 'ready'",
       ),
     ]);
-    const said = run(lookWindows([plain, timed], [plain, timed]))
-      .split(/\r?\n/)
-      .filter((line) => line.startsWith("runs "));
-    assert.deepEqual(said, [`runs ${plain} 1`, `runs ${timed} 2`]);
+    // The prompt can be ready before the pipe answers. Wait for both replies in one look, never retry a wrong count.
+    const expected = [`runs ${plain} 1`, `runs ${timed} 2`];
+    let said;
+    for (const until = Date.now() + 40_000; ;) {
+      said = run(lookWindows([plain, timed], [plain, timed]))
+        .split(/\r?\n/)
+        .filter((line) => line.startsWith("runs "));
+      if (said.length >= expected.length || said.some((line) => !expected.includes(line)) || Date.now() >= until) break;
+    }
+    assert.deepEqual(said, expected);
   },
 );

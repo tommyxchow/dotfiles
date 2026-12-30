@@ -323,7 +323,10 @@ const setShells = (spaces, at = {}) => {
     return {
       code: 0,
       stdout: Object.entries(pids)
-        .map(([address, pid]) => `on ${pid} ${pid}${of(address).beside ?? ""}\nruns ${pid} 1\n${pid} 1 -`)
+        .map(([address, pid]) => {
+          const { beside = "", silent } = of(address);
+          return `on ${pid} ${pid}${beside}\n${silent ? "" : `runs ${pid} 1\n`}${pid} 1 -`;
+        })
         .join("\n"),
     };
   };
@@ -377,6 +380,7 @@ test("it asks for anything but an idle shell, and for whatever can't be told", a
   await asks({ k1: { program: claude } }, undefined, "an agent at rest");
   await asks({ k1: { program: { name: "Vite" } } }, undefined, "a server");
   await asks({ k2: { beside: " 900" } }, undefined, "a job in the background of a shell");
+  await asks({ k2: { silent: true } }, undefined, "only two of the three PowerShells answered");
   await asks({ k0: { last: `${PROMPT} while(1){Start-Sleep 1}` } }, undefined, "a loop inside the shell");
   await asks(
     {},
