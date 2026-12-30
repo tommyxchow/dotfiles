@@ -968,8 +968,13 @@ export function needs(t, view, cx) {
                       .when(!hangs, (e) => e.self_start().mt((headline * 1.2 - tick) / 2)),
                   ),
                 )
-                .when(Boolean(said.lead), (e) => e.child(div().flex_none().child(said.lead)))
-                .child(div().min_w(0).child(said.says)),
+                // A separate number aligns with the last baseline of wrapped words, reading “things need / 26 you”.
+                .when(Boolean(said.lead) && left >= 0, (e) => e.child(div().flex_none().child(said.lead)))
+                .child(
+                  div()
+                    .min_w(0)
+                    .child(left < 0 ? pretty(words) : said.says),
+                ),
             )
             .when(beside && Boolean(line), (e) => e.child(onHeadline(line, headline))),
         )

@@ -2561,6 +2561,11 @@ test("in a narrow pane a closed card has only its question, and the rest is on h
   assert.equal(await ends(300), "");
 });
 
+test("a wrapping Home headline reads from its number, even with only the folded sidebar beside it", async () => {
+  const page = await mod({ ...shared(asks([doc(1), doc(2)], { open: 25, requests: [{}] }), work()), width: 218 });
+  assert.match(text(page.at("section-needs")), /^26 things need you/);
+});
+
 test("what stands beside a headline is on the line its letters stand on", async () => {
   const { onHeadline } = await loadMod("tc-docs/home-parts.js"),
     { div } = await import("gpui-kit"),
