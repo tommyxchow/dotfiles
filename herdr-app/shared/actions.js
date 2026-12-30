@@ -54,5 +54,9 @@ export function actionButton(
     .w(labelWidth({ to, label: own }, room))
     .when(Boolean(own), (b) => b.px(LABEL_PAD))
     .justify_center()
-    .map(tipOn(t, id, does ?? (to && goesPx(to) > room ? goes(to) : null), tipNaming(t, does ? who : [to])));
+    .map(
+      to && !does && goesPx(to) > room
+        ? tipOn(t, id, goes(to), { ...tipNaming(t, [to]), cut: TEXT, px: goesPx(to) })
+        : tipOn(t, id, does, tipNaming(t, who)),
+    );
 }
