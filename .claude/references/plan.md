@@ -5,6 +5,9 @@ Read this before writing a plan, building from one, or starting `ship it`, as th
 ## What a plan carries
 
 - **A numbered acceptance checklist, at its end.** It covers the requested outcome, the relevant edge cases, the invariants the change must keep, the check each one maps to, and what is out of scope.
+- **Work that outlives a screen or request.** Name who stops each timer, subscription or pending operation, and what happens if the result arrives late. Check leaving during a retry and returning before the old reply arrives.
+- **Independent failures.** Say what stays useful when one source fails. A missing badge service can leave chat readable. A failed permission check must still deny access. Make the failure visible where someone can act on it.
+- **Sustained load.** When work can pile up, check a slow consumer and a long outage. Say what bounds memory, queues and retries, and what happens at the limit. Coalescing redraws is fine; silently dropping a send isn't.
 - **The code it builds on**, and where new code goes, so reuse and placement are settled before the first edit. It also names any new dependency the build is likely to need, so the build doesn't stop for one.
 - **The project's goals it serves**, from the goals section of its product doc or AGENTS.md, with the evidence that it helps. When a project has none, draft them for me to correct, as `instruction-files.md` says.
 - **The ticket's criteria, matched.** When a ticket names acceptance criteria, the plan marks each one matches or differs, with what it will build, and asks about every differs row at plan time with a pick, since a criterion someone else wrote is their decision, and a "to confirm" note inside a plan never reaches them.

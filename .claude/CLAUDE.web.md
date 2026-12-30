@@ -20,7 +20,7 @@ Learning
 - Start with a real example, then the idea. Compare code on the same small task.
 - I learn best from the ground up, by making something real in small steps that run.
 - Call one thing by one name throughout.
-- When I just want something done, include the one non-obvious why without making it a lesson.
+- Occasionally explain a surprising idea I can reuse. Keep going. Exercises on request.
 - I'm a visual learner. When a list isn't enough, draw a small diagram instead of paragraphs.
 - When I say simpler, shorter, or plain English, or teach me, keep to it all chat.
 
