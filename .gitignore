@@ -1,4 +1,5 @@
 *.bak
+__pycache__/
 .claude/worktrees/
 # `herdr-app check` writes editor type files into the mod folder it loads.
 /herdr-app/mods/*/gpui-kit.d.ts
