@@ -212,12 +212,10 @@ test("every agent stands under a heading, a pinned one too, whose group is first
   });
   const { AgentList } = await loadMod("tc-side/agents.js");
 
-  assert.deepEqual(rowIds(new AgentList(context().cx, false).rows(theme())), [
-    "agent-section-pinned",
-    "agent-t2",
-    "agent-section-status-working",
-    "agent-t1",
-  ]);
+  const rows = new AgentList(context().cx, false).rows(theme());
+  assert.deepEqual(rowIds(rows), ["agent-section-pinned", "agent-t2", "agent-section-status-working", "agent-t1"]);
+  const pinned = find({ children: rows }, "agent-t2");
+  assert.equal(kids(kids(pinned)[0]).at(-1).elementId, "pin-slot-t2");
 });
 
 test("in the folded sidebar's card, where no group folds, its heading keeps the arrow's column empty, so words start in one line", async () => {
@@ -926,6 +924,18 @@ test("helpers show until you fold them, except one that needs you, which always 
   assert.ok(rows("working").includes("helper-t1-t2"));
   assert.deepEqual(rows("working", true), ["agent-section-status-working", "agent-t1"]);
   assert.ok(rows("blocked", true).includes("helper-t1-t2"));
+
+  reset({ ...state("idle", false), agents: [agent("t1", "idle", { pinned: true })] });
+  const list = new AgentList(context().cx, false),
+    draw = () => ({ children: list.rows(theme()) }),
+    idle = draw();
+  assert.ok(find(idle, "helper-fold-t1") && find(idle, "helper-t1-t2"));
+  assert.equal(find(idle, "state-t1"), null);
+  assert.equal(find(idle, "state-t2"), null);
+  host.state.agents[0].status = host.state.terminals[1].status = "working";
+  const working = draw();
+  assert.ok(find(working, "state-t1") && find(working, "state-t2"));
+  assert.ok(find(working, "helper-fold-t1"));
 });
 
 test("steps that turn up move no mark and no line of a row, and until then its name has their room", async () => {
@@ -1071,6 +1081,7 @@ test("the card over a folded group names each session and dresses its icon as it
     ]),
     [row] = card.content().body;
   assert.match(text(row), /^Calm antivirus/);
+  assert.equal(find(row, "state-group-t1"), null);
   assert.equal(findAll(row, (el) => String(el.arg).endsWith("animal-wolf-peeks.svg")).length, 1);
 });
 
@@ -1137,6 +1148,15 @@ test("a crowded row keeps room for its name: the project goes, and the machine m
   });
   // With no steps its name has their room, on the narrowest list too.
   assert.deepEqual(beside(300, { steps: null }), { far: false, beside: "in dotfiles" });
+  const tight = { steps: null, state: "idle" };
+  assert.deepEqual(beside(232, { ...tight, state: "working" }), { far: false, beside: "" });
+  assert.deepEqual(beside(232, tight), { far: false, beside: "in dotfiles" });
+  const parent = { ...tight, folds: true };
+  assert.deepEqual(
+    beside(288, parent),
+    beside(288, { ...parent, state: "working" }),
+    "the fold stays beside the same words",
+  );
 });
 
 test("the line under a name has the row's whole width, and what went wrong comes first on it", async () => {
@@ -1557,6 +1577,7 @@ test("pointing at the folded counts opens the whole list, and a click there goes
   on(list(), true);
   assert.ok(pinShows());
   assert.ok(pinSpace() > 0, "the name stops before the visible pin");
+  assert.equal(find(list(), "state-t2"), null, "the pin ends a line with no mark");
   find(list(), "agent-t2").handlers.on_click({}, cx);
   assert.deepEqual(host.ran.at(-1)[0], "pane.focus");
   assert.equal(list(), null);

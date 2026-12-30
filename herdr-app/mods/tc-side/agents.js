@@ -297,6 +297,8 @@ const SHIPPED = "hq-shipped",
 const PIN_PX = ICON + 4;
 // The arrow that folds an agent's helpers, with how many there are.
 const FOLD_PX = 40;
+// Leave this much after a helper fold so a single mark can appear without moving the arrow.
+const FOLD_CLEAR = STEPS_H + GAP;
 // The least a name gets, seven letters or so, before its machine's goes. Its project never takes any of it: what the work is comes first.
 const NAME_LEAST_PX = 56;
 // Each agent's detail: its own name (`ownName`), else its own title, else the tab
@@ -387,6 +389,11 @@ export const AGENT_ROW = {
 // What the steps at the end of a name's line have, or no more than one mark's room where the list is too narrow for five. It goes by the list and not by
 // the row, so each step is in line down all of them, and what else is in a row (a fold, a machine's name) takes from its name.
 export const stepsPx = (width) => (width - 32 - INDENT_PX >= STEPS_FROM_PX ? ROW_PX : STEPS_H);
+// Idle has no mark of its own. Keep the space for a working ring even when the list draws it over the row.
+function endWidth({ state, steps }, room) {
+  const width = endPx(steps, room);
+  return state === "idle" && width === STEPS_H ? 0 : width;
+}
 function mark(t, status) {
   return h_flex()
     .w(MARK_PX)
@@ -759,12 +766,12 @@ export class AgentList {
 
   // How it stands, at the end of its name's line: its five steps, with its state as the mark of the one it's at, or that mark alone (rowEnd).
   // `row` is the id of the row's highlight, and `over` whether the pointer is on it.
-  stands(t, k, status, { ring = true, row = `agent-${k?.address}`, over = this.hovered === k?.address } = {}) {
+  stands(t, k, status, end, { ring = true, row = `agent-${k?.address}`, over = this.hovered === k?.address } = {}) {
     const id = k?.address ?? "none",
       tip = `stands-${id}`;
     // Made only under the pointer and until it has faded, since a long list has one in each row.
     const says = k && (over || t.motion.tips?.lives(tip, row)) ? this.standing(k, status) : null;
-    return rowEnd(t, id, this.endOf(k, status), { room: this.stepsPx(), ring }).map(tipOn(t, tip, says));
+    return rowEnd(t, id, end, { room: this.stepsPx(), ring }).map(tipOn(t, tip, says));
   }
   // That mark in words: how it stands and since when, "Waiting for its tests since 7:40am", and under it the step that's at and since when.
   // Null for one at rest with no steps, which has no mark.
@@ -834,13 +841,15 @@ export class AgentList {
 
   // What has room on a name's line beside the name: the machine first, which the row's card doesn't say, then the project,
   // which it does, where none of its task's words go for it. Which animal it is only the card says, since you seldom need that.
-  besideName(title, { room, machine, project, folds, lead, steps = null }) {
-    const taken = endPx(steps, this.stepsPx()) + (lead ? 0 : GAP + PIN_PX) + GAP + (folds ? FOLD_PX + 2 * GAP : 0),
+  besideName(title, { room, machine, project, folds, lead, state, steps = null }) {
+    const width = endWidth({ state, steps }, this.stepsPx()),
+      marks = width ? width + GAP : folds ? FOLD_CLEAR : 0,
+      taken = marks + (lead ? 0 : GAP + PIN_PX) + (folds ? FOLD_PX + 2 * GAP : 0),
       px = Math.ceil(textPx(title, TEXT)),
       free = room - taken - Math.min(NAME_LEAST_PX, px),
       machinePx = machine ? Math.min(Math.ceil(textPx(machine, TEXT)), Math.round(this.width / 5)) + GAP : 0,
       // Keep the machine on the same line when the steps arrive beside a longer name.
-      far = Boolean(machine) && machinePx + this.stepsPx() - endPx(steps, this.stepsPx()) <= free;
+      far = Boolean(machine) && machinePx + this.stepsPx() + GAP - marks <= free;
     const left = free - (far ? machinePx : 0) - Math.max(0, px - NAME_LEAST_PX),
       near = Boolean(project) && NAME_GAP + textPx(project, TEXT) <= left;
     return { far, beside: near ? project : "" };
@@ -1014,7 +1023,8 @@ export class AgentList {
       room = windowTall() - 2 * CARD_CLEAR - CARD_TOP - lines * LINE_HIGH,
       gap = Math.max(ROWS_CLOSE, Math.min(STEP, Math.floor(room / Math.max(1, everyone.length - 1)))),
       px = (words) => textPx(words, TEXT) * 1.04,
-      marks = CARD_APART + Math.max(...ends.map(({ steps }) => endPx(steps))),
+      widest = Math.max(0, ...ends.map((end) => endWidth(end, ROW_PX))),
+      marks = widest ? CARD_APART + widest : 0,
       // As its row has it, the project comes only where it fits beside the whole name.
       placed = everyone.map(({ name, address, place }) => {
         const wide = place ? px(called(name, address)) + NAME_GAP + px(place) : 0;
@@ -1074,12 +1084,14 @@ export class AgentList {
                 )
                 .when(Boolean(left), (el) => el.child(div().truncate().text_color(t.muted).child(left))),
             )
-            .child(
-              h_flex()
-                .h(LINE_HIGH)
-                .flex_none()
-                .items_center()
-                .child(rowEnd(t, `group-${address}`, ends[i])),
+            .when(endWidth(ends[i], ROW_PX) > 0, (el) =>
+              el.child(
+                h_flex()
+                  .h(LINE_HIGH)
+                  .flex_none()
+                  .items_center()
+                  .child(rowEnd(t, `group-${address}`, ends[i])),
+              ),
             ),
         ),
       });
@@ -1387,13 +1399,15 @@ export class AgentList {
       where = [tab !== name && tab, full && !(isMany() && !lead) && a.space_name !== name && a.space_name]
         .filter(Boolean)
         .join(" · ");
+    const end = this.endOf(k, a.status);
+    const marked = endWidth(end, this.stepsPx()) > 0;
     const { far, beside } = this.besideName(title, {
       room,
       machine,
       project: says,
       folds: members.length > 0,
       lead,
-      steps: this.endOf(k, a.status).steps,
+      ...end,
     });
     const helperStatus = members.reduce((top, kid) => (urgency(kid.status) > urgency(top) ? kid.status : top), null);
     const showPin = a.pinned || t.motion.has?.(`agent-${a.address}`);
@@ -1512,19 +1526,26 @@ export class AgentList {
             ),
           )
           // The fold sits beside the name, so the free width comes after it.
-          .when(members.length > 0, (el) => el.child(div().flex_1()))
+          .when(members.length > 0, (el) =>
+            el.child(
+              div()
+                .flex_1()
+                .when(!marked, (space) => space.min_w(FOLD_CLEAR)),
+            ),
+          )
           // Keep the keyboard stop in place. Only a visible pin needs room between the name and the steps.
           .when(!lead, (el) =>
             el.child(
               h_flex()
                 .id(`pin-slot-${a.address}`)
                 .w(PIN_PX)
+                .when(!marked, (slot) => slot.justify_end())
                 .when(!showPin, (slot) => slot.ml(-PIN_PX - GAP))
                 .flex_none()
                 .child(pin()),
             ),
           )
-          .child(this.stands(t, k, a.status, { ring: t === list })),
+          .when(marked, (el) => el.child(this.stands(t, k, a.status, end, { ring: t === list }))),
       )
       // One with nothing to say for a moment keeps the line, so what's under it stays where it is.
       .when(Boolean(status) || lined, (el) =>
@@ -1546,6 +1567,7 @@ export class AgentList {
     // 24: the row's 8 on the right, and the list's 8 on each side.
     const room = this.width - 24 - left - indent;
     const says = plain ? null : this.status(t, k, status, { room });
+    const end = plain ? null : this.endOf(k, status);
     const row = v_flex()
       .id(`helper-${parent}-${k.address}`)
       .pl(left)
@@ -1573,9 +1595,9 @@ export class AgentList {
           .when(Boolean(pic), (el) => el.child(div().w(ICON).flex_none().child(pic)))
           .child(nameWords(t, called(helperName(k), k.address), this.needsYou(k, status), k.address).flex_1())
           // With no mark to come, the name has the whole line.
-          .when(!plain, (el) =>
+          .when(end && endWidth(end, this.stepsPx()) > 0, (el) =>
             el.child(
-              this.stands(t, k, status, {
+              this.stands(t, k, status, end, {
                 row: `helper-${parent}-${k.address}`,
                 over: t.motion.has?.(`helper-${parent}-${k.address}`),
               }),
