@@ -25,7 +25,7 @@ const COLUMN = 620,
 // `item` is the question as Home has it (NEEDS in shared/home-data.js), or null for the moment until it's told. `answer` is what's picked, of
 // Pressed (answer-rows.js), with what's written, and `box` where that's typed (home-words.js). `on` has what a press does: { pick, send, skip, aside, open }, where `open` leads to where one with no choices is
 // answered, as { label, go }.
-export function askPage(t, item, answer, place, { width, height, top, scroll, box }, on) {
+export function askPage(t, item, answer, place, { width, height, top, scroll, after, onSize, box }, on) {
   const pad = width < 700 ? 24 : 40,
     column = Math.min(COLUMN, width - 2 * pad),
     left = Math.round((width - column) / 2),
@@ -33,6 +33,9 @@ export function askPage(t, item, answer, place, { width, height, top, scroll, bo
   const from = [item?.from, item?.doc, item?.at && day(item.at)].filter(Boolean).join(" · ");
   const says = place.last && answer ? sendWords(t, answer.to, ready, answer.app) : SEND_ON;
   const bar = floatRow()
+    .max_w_full()
+    .flex_wrap()
+    .justify_end()
     .child(
       div()
         .id("tour-place")
@@ -76,7 +79,7 @@ export function askPage(t, item, answer, place, { width, height, top, scroll, bo
             .ml(left)
             // About a third down where there's room, since it's all there is on the page.
             .pt(Math.max(top, Math.round(height * 0.16)))
-            .pb(96)
+            .pb(after)
             .text_size(TEXT)
             .children(
               item
@@ -123,5 +126,5 @@ export function askPage(t, item, answer, place, { width, height, top, scroll, bo
         ),
     )
     .children(scrollBar(t, "ask-page", scroll))
-    .child(floatBar(t, "float-ask", [bar], { left, width: column }));
+    .child(floatBar(t, "float-ask", [bar], { left, width: column, onSize }));
 }

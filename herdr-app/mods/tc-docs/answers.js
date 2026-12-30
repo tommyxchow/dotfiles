@@ -3049,15 +3049,16 @@ export class Answers {
         .when(recommends, (e) => e.min_w(tookPx(takesAll[way]) + FLOAT_GAP + sendPx(label)))
         .when(waysPx > 0, (e) =>
           e
+            .flex_wrap()
             .child(
               button("skip-question", "Skip", tour.skip)
                 .map(tipOn(t, "skip-question", SKIP_TIP))
-                .when(!one, (b) => b.flex_1().justify_center()),
+                .when(!one, (b) => b.flex_1().min_w(tookPx("Skip")).justify_center()),
             )
             .child(
               button("aside-question", "Set aside", tour.aside)
                 .map(tipOn(t, "aside-question", ASIDE_TIP))
-                .when(!one, (b) => b.flex_1().justify_center()),
+                .when(!one, (b) => b.flex_1().min_w(tookPx("Set aside")).justify_center()),
             ),
         )
         .when(recommends, (e) =>

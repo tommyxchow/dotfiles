@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, nested, find, text } from "../../test/fake-host.mjs";
+import { host, loadMod, nested, find, findAll, style, text } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { openDocs, overlay } from "../../test/open-docs.mjs";
 
@@ -786,6 +786,15 @@ async function walk({ asks = (all) => [...all, loose()], ...more } = {}) {
     at: page.at,
   };
 }
+
+test("the last answer can scroll clear of a question bar that wrapped to three lines", async () => {
+  const page = await walk({ asks: PICTURED, width: 218 });
+  const bar = page.at("float-ask-in");
+  assert.ok(bar.handlers.on_size_change);
+  bar.handlers.on_size_change({ width: 168, height: 102 }, page.cx);
+  const column = findAll(page.draw(), (el) => style(el, "pb") && find(el, "own-ask")).at(-1);
+  assert.ok(style(column, "pb") >= 102 + style(page.at("float-ask"), "bottom"));
+});
 
 test("the walk asks one question at a time: the quick ones first, Send opens the next, and it says how far you are", async () => {
   const box = mailbox(),

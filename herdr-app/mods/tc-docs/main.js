@@ -3418,6 +3418,13 @@ export default class Docs extends View {
         height: this.height,
         top: this.top(),
         scroll: this.askScroll,
+        after: Math.max(AFTER, FLOAT_UP + (this.askBarHeight ?? 0) + 2 * OVER_BAR),
+        onSize: (size, cx) => {
+          const tall = size.height / (settings().zoom ?? 1);
+          if (tall === this.askBarHeight) return;
+          this.askBarHeight = tall;
+          cx.notify();
+        },
         box,
       },
       {
