@@ -1182,7 +1182,15 @@ export class Comments {
     const was = changed && (more ? null : this.was(t, c, inside - ends - FOOT_GAP));
     // What it says comes first, and how it stands is a detail at the end of its line, or under it.
     const stands = h_flex()
-      .h(LINE)
+      // Below the comment, use the bubble's column too before moving Edit and Remove to the next line.
+      .map((e) =>
+        ends > inside
+          ? e
+              .min_h(LINE)
+              .ml(SIDE - WORDS_AT)
+              .flex_wrap()
+          : e.h(LINE),
+      )
       .flex_none()
       .gap(8)
       .items_center()
