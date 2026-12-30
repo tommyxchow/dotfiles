@@ -155,10 +155,7 @@ const SIDE = 2,
 // What a tab has before its picture and after its slot, and the gap on either side of its name. After the slot it's less, so
 // the ×'s box is as far from the tab's end as from its top.
 const END = 8,
-  GAP = 7,
-  // Its session's other name, after the first: how far, and how much fainter, since a tab's ink can be the color of what's open in it.
-  QUIET_GAP = 6,
-  QUIET = 0.62;
+  GAP = 7;
 // Where the first tab stands, from the pane's left edge. A card has it on its own edge. With no gaps there's a line beside the sidebar,
 // which it's as far from as from the one under it. Either way its picture is right over the one in a pane's heading (tc-pane).
 const PICTURE_AT = 15;
@@ -182,8 +179,13 @@ const WHERE_MOST = 340,
 // words are here too. The tabs leave this much for it,
 // whatever it says and also beside a split, so none of them moves as you go from one to another. The three that show at the least come first.
 const PLACE = 90;
-// Its session's two names beside each other.
-const bothPx = ({ name, quiet }, size) => Math.ceil(textPx(name, size) * 1.04) + QUIET_GAP + textPx(quiet, size);
+// What a tab here shows. An agent's has its session's name alone, whichever of its two leads elsewhere: its picture is who it is, and the card on
+// it has the animal's name (2026-12-29).
+const faceIn = (tab, all, live) => {
+  const face = tabFace(tab, all, live);
+  face.name = face.task; // On the face itself, since a copy would read what its agent says.
+  return face;
+};
 const openTabs = (n) => count(n, "open tab");
 
 // How large a tab's × is.
@@ -690,17 +692,7 @@ export default class Tabs extends View {
               .child(pic),
           ),
         )
-        .child(
-          face.quiet && !squeeze && bothPx(face, size) <= least
-            ? h_flex()
-                .flex_1()
-                .min_w(0)
-                .gap(QUIET_GAP)
-                .whitespace_nowrap()
-                .child(div().flex_none().child(face.name))
-                .child(div().flex_none().map(textStyle.detail).opacity(QUIET).child(face.quiet))
-            : tabName(div().flex_1().min_w(0), face.name, room, size, { names, least, most }),
-        )
+        .child(tabName(div().flex_1().min_w(0), face.name, room, size, { names, least, most }))
         .when(!squeeze && Boolean(tab.zoomed), (el) =>
           el.child(svg("mods/tc-docs/minimize-2.svg").size(UNZOOM).ml(GAP).flex_none().text_color(t.picked)),
         )
@@ -718,7 +710,7 @@ export default class Tabs extends View {
   }
   faceOf(id) {
     const tab = this.tabOf(id);
-    return tab ? tabFace(tab, panes(), liveTerminals()) : null;
+    return tab ? faceIn(tab, panes(), liveTerminals()) : null;
   }
   ghost(t, look, id) {
     const tab = (this.held = this.tabOf(id) ?? this.held); // It's gone once its pane is there, a moment before this is.
@@ -806,24 +798,15 @@ export default class Tabs extends View {
       (onSheet.find((p) => p.zoomed) ?? (onSheet.length === 1 ? onSheet[0] : null))?.program_background ?? null;
     const sheet = sheetColor && { color: sheetColor, ink: inkOn(sheetColor) };
     const alone = onSheet.length === 1 ? onSheet[0] : null;
-    const faces = new Map(shown.map((tab) => [tab.id, tabFace(tab, allPanes, live)]));
+    const faces = new Map(shown.map((tab) => [tab.id, faceIn(tab, allPanes, live)]));
     this.strip.labels.inFont(t);
     const listed = tabWidth - button >= least,
       names = shown.map((tab) => faces.get(tab.id).name);
     const wants = (tab) => {
       const face = faces.get(tab.id),
-        { name, quiet } = face,
-        usual = around(face, tab, marked(face)),
-        size = this.strip.labels.size(tab.id, name),
-        px = namePx(name, size),
-        more = quiet ? bothPx(face, size) - px : 0; // Its session's other name comes only where every tab is whole with it.
-      return {
-        id: tab.id,
-        name: [name, quiet].join(),
-        page: face.page,
-        want: usual + px,
-        besides: usual + px + more <= TAB_MOST ? more : 0,
-      };
+        { name, settled } = face,
+        size = this.strip.labels.size(tab.id, name);
+      return { id: tab.id, name, settled, want: around(face, tab, marked(face)) + namePx(name, size) };
     };
     this.strip.fit(
       shown.map(wants),

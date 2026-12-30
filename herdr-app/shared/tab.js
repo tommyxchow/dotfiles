@@ -154,7 +154,8 @@ export function tabFace(tab, panes, live) {
     task: names.isTurned ? names.quiet : names.lead,
     isTask: Boolean(program?.agent && !title && !given),
     given: Boolean(given),
-    page: Boolean(!program && pageOn(lead)),
+    // Whether its name is none that counts or spins: a page's, or an agent's that has no title yet.
+    settled: !given && (program?.agent ? name === fallbackName(program) : Boolean(!program && pageOn(lead))),
     agent: Boolean(program?.agent),
     state,
     asks,

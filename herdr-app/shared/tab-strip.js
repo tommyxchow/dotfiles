@@ -77,7 +77,7 @@ export class TabStrip {
     this.moving = null;
     this.swipe = { at: 0, side: false };
     this.notched = 0;
-    this.names = new Map(); // What each tab's width goes by, by its id, as { want, besides }, with its last `name` and since when it's that (`at`).
+    this.names = new Map(); // What each tab's width goes by, by its id, as { want }, with its last `name` and since when it's that (`at`).
     this.last = null; // How the tabs last shared the room: { of, same, sideways, takes, cut, closed }.
     this.fresh = ""; // What they last shared it anew for.
     this.over = false; // Whether the pointer is on the row, about to press,
@@ -89,8 +89,7 @@ export class TabStrip {
     this.busy = () => false; // Whether one is being dragged, which would jump off the pointer if it took another width.
   }
 
-  // Shares `room` among `tabs`, each { id, name, want }, with how wide it is to say all it has, and `besides` for what it adds only where all of
-  // them have the room. `open` is the open one's id, which stays in sight, or null while one is dragged, `of` what else the row goes by, like
+  // Shares `room` among `tabs`, each { id, name, want }, with how wide it is to say all it has. `open` is the open one's id, which stays in sight, or null while one is dragged, `of` what else the row goes by, like
   // its width, and `button` the room of the list of them all, once the row goes sideways.
   // Nothing changes width while the pointer is on the row or a swipe moves it. Then each keeps what it had, and a new one takes what's free. But
   // one that comes where another closed ends where that one did, so its × is under the pointer that closes one after another.
@@ -103,9 +102,7 @@ export class TabStrip {
       some = all - button,
       most = down(TAB_MOST + gap),
       narrow = down(NARROW + gap),
-      wantsOf = (wide) => said.map((one) => Math.min(most, up(wide(one) + gap))),
-      both = wantsOf(({ want, besides = 0 }) => want + besides),
-      wants = sum(both) <= all ? both : wantsOf(({ want }) => want),
+      wants = said.map(({ want }) => Math.min(most, up(want + gap))),
       { last } = this,
       kept = this.over ? this.replaced(tabs) : (last?.takes ?? new Map()),
       isNew = tabs.map(({ id }) => !kept.has(id)),
@@ -193,8 +190,9 @@ export class TabStrip {
     }
     return had;
   }
-  // What each tab's width goes by: a name as STANDS has it, and what else a tab shows at once. So is the name of one with a `page` in it, which
-  // only changes as you go to another: back from a doc within three seconds, the tab stood as wide as its title around the word Docs (2026-12-29).
+  // What each tab's width goes by: a name as STANDS has it, and what else a tab shows at once. So is a name that's `settled`, a page's or that
+  // of a session with no title yet, which none counts in: back from a doc within three seconds, the tab stood as wide as its title around the word
+  // Docs (2026-12-29).
   settled(tabs, cx) {
     const now = Date.now();
     this.names = new Map(
@@ -202,7 +200,7 @@ export class TabStrip {
         const was = this.names.get(id),
           isSame = was?.name === says.name,
           at = isSame ? was.at : now;
-        if (!was || says.page || (isSame && !was.waits) || now - was.at >= STANDS) return [id, { ...says, at }];
+        if (!was || says.settled || (isSame && !was.waits) || now - was.at >= STANDS) return [id, { ...says, at }];
         if (!isSame) cx.timer.after(STANDS + 20, (cx) => cx.notify());
         return [id, { ...was, name: says.name, at, waits: true }];
       }),

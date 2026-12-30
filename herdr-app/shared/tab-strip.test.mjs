@@ -318,7 +318,7 @@ test("a page's tab has the room of each page you go to at once, however short th
   const r = row([80, 100], 900),
     goes = (name, want) => {
       now += 500;
-      r.tabs[0] = { id: "t0", name, want, page: true };
+      r.tabs[0] = { id: "t0", name, want, settled: true };
       return r.draw()[0];
     };
   goes("Docs", 80);

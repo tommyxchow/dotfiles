@@ -438,16 +438,39 @@ test("a tab is as wide as its name, its mark and its ×, and none changes while 
   assert.deepEqual(widths(), own.slice(0, 3), "a window made wider");
 });
 
-test("its session's other name is in a tab only where every tab has the room, and the tab is wider for it", async () => {
-  const { row, tab } = await open({ names: ["one", "two"], shared: { "tc.side.worn": { "k-one": "wolf" } } }),
-    look = () => [text(tab("one")).includes("Wolf"), style(tab("one"), "w")];
-  const [says, wide] = look();
-  assert.equal(says, true);
-  assert.ok(wide > style(tab("two"), "w") + 20);
-  row.rowWidth = 330;
-  const [still, narrower] = look();
-  assert.equal(still, false);
-  assert.ok(narrower <= style(tab("two"), "w") + 4, `${narrower}`);
+test("an agent's tab has its picture and its session's name, not its animal's, with no room left for that", async () => {
+  const wide = async (worn, more = {}) => {
+    const { tab } = await open({ names: ["one", "two"], shared: { "tc.side.worn": worn }, ...more });
+    return [text(tab("one")), style(tab("one"), "w")];
+  };
+  // One that just opened has no title yet, and its name is long enough to reach under the ×.
+  const fresh = {
+    panes: [{ tab: "one", terminal: "k-one", program: claude }],
+    spaces: spacesOf(["one", "two"], "one"),
+  };
+  for (const tab of fresh.spaces[0].tabs) tab.named = false;
+  const [says, px] = await wide({ "k-one": "wolf" }, fresh);
+  assert.equal(says, "New session");
+  assert.deepEqual([says, px], await wide({}, fresh));
+  assert.deepEqual(await wide({ "k-one": "wolf" }), await wide({}));
+});
+
+test("a session that just opened has the room of its first name at once", async (t) => {
+  let now = 1e6;
+  t.mock.method(Date, "now", () => now);
+  const spaces = spacesOf(["one", "two"], "one");
+  for (const tab of spaces[0].tabs) tab.named = false;
+  const pane = { tab: "one", terminal: "k-one", cwd: "C:/a-long-folder-for-the-shop" },
+    r = await open({ spaces, panes: [{ ...pane, program: { name: "pwsh", shell: true } }] }),
+    px = () => (r.draw(), style(r.tab("one"), "w"));
+  const shell = px();
+  now += 900;
+  host.state.panes = [{ ...pane, program: claude }];
+  const first = px();
+  assert.equal(text(r.tab("one")), "New session");
+  assert.ok(first < shell - 20, `${first} after ${shell}`);
+  now += 5000;
+  assert.equal(px(), first);
 });
 
 test("the open tab keeps its × and its place in the tab as its name gets longer, and one after another closes under the same spot", async () => {
@@ -689,14 +712,12 @@ test("the tab follows the name's measured width when the app font draws wider", 
   assert.ok(find(r.draw(), "measure-one"), "a new app font gets a new measurement");
 });
 
-test("a wider font gives both the session name and the quiet name more room", async () => {
+test("a wider font gives the name more room", async () => {
   const r = await open({ shared: { "tc.side.worn": { "k-one": "wolf" } } }),
     width = () => style(r.tab("one"), "w");
   const before = width();
-  assert.match(text(r.tab("one")), /Wolf/);
   find(r.draw(), "measure-one").handlers.on_size_change({ width: 46 }, r.cx);
-  assert.ok(width() > before + 40, "both names are about twice as wide");
-  assert.match(text(r.tab("one")), /Wolf/);
+  assert.ok(width() > before + 10);
 });
 
 test("a closed tab taking a tiny tab's place keeps its picture and skips the ×", async () => {
