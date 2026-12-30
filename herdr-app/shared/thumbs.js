@@ -9,6 +9,7 @@ import { h_flex } from "gpui-base";
 import { isDark, lookOf } from "./look.js";
 import { opens } from "./saved-picture.js";
 import { inTheme } from "./spot.js";
+import { unlessCut } from "./unless-cut.js";
 
 // With `THUMB_DOWN` it ends with a title of two lines and who it's by, which is most of them, so it adds no height to those, and it's nearly twice
 // as wide as that, as a screen is. `THUMB_DOWN` puts it as far under the card's top as it is from its side, and `THUMB_GAP` is the room to the words.
@@ -18,7 +19,8 @@ export const THUMB = { wide: 96, high: 52 },
 const INSIDE = { wide: THUMB.wide - 2, high: THUMB.high - 2 }; // Of its edge.
 // Around one that's whole, so it reads as a small thing in a frame and never touches the round corners.
 const AIR = 6;
-const LIMIT_MS = 20_000; // For a few of them, which take a fraction of a second.
+const LIMIT_MS = 20_000, // For a few of them, which take a fraction of a second.
+  CUT_MS = LIMIT_MS + 5000; // When Herdr has ended it on the way.
 
 // How it's shown, in the pixels it's drawn at: `part` of it, filling the frame, or whole and never larger than it is.
 export function thumbSize({ width, height }) {
@@ -45,11 +47,19 @@ export class Thumbs {
     this.waiting.push(...[saved.dark, saved.light].filter((one) => one && !one.thumb));
     if (this.making) return;
     this.making = true;
-    try {
-      while (this.waiting.length) if (await this.make(this.waiting.splice(0))) cx.notify();
-    } finally {
-      this.making = false;
+    const tried = new Set();
+    while (this.waiting.length) {
+      const some = this.waiting.splice(0);
+      try {
+        if (await unlessCut(cx, this.make(some), CUT_MS)) cx.notify();
+      } catch (e) {
+        console.log(`no thumbnails: ${e?.message ?? e}`);
+        // One that was cut off gets one more try.
+        if (e?.isCut) this.waiting.push(...some.filter((one) => !tried.has(one)));
+        for (const one of some) tried.add(one);
+      }
     }
+    this.making = false;
   }
   // True when there's a new one to draw.
   async make(all) {

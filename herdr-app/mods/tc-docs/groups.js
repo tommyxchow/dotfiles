@@ -19,6 +19,7 @@ import { HELD, isStill, lightsWords } from "./shared/motion.js";
 import { AROUND_IMAGE, captionOf, imageBox, within } from "./shared/page.js";
 import { ringedDot } from "./shared/ringed.js";
 import { tipOn } from "./shared/tip.js";
+import { unlessCut } from "./shared/unless-cut.js";
 import { helperOnPc } from "./shared/where.js";
 import { questionsIn, startOf } from "./questions.js";
 import { pretty } from "./shared/pretty.js";
@@ -42,6 +43,7 @@ const LEAST_HIGH = 240,
   OVER = 1.25,
   WINDOW = 9 / 16;
 const LIMIT_MS = 20_000,
+  CUT_MS = LIMIT_MS + 5000, // What a batch takes at most when nothing ended it.
   FEW = 12; // How many small copies are made in one go.
 
 const known = new WeakMap(); // Every draw asks, for every piece.
@@ -241,45 +243,58 @@ export class Groups {
     if (this.making) return;
     this.making = true;
     cx.spawn(async (cx) => {
-      const home = appHome().replace(/\\/g, "/"),
-        folder = this.waiting[0].path.split("/")[0],
-        // Herdr throws at once where it may not list the folder, as in a private window, and then each is drawn as it is.
-        there = async () => {
-          try {
-            return new Set(await fs.readdir(`${home}/${folder}`));
-          } catch {
-            return new Set();
-          }
-        },
-        nameOf = ({ path, name }) => path.replace(/\.\w+$/, `-${name}.png`);
-      await cx.sleep(0); // The rest of the group is asked for in the same draw.
       while (this.waiting.length) {
-        const some = this.waiting.splice(0, FEW),
-          before = await there(),
-          jobs = some.filter((one) => !before.has(nameOf(one).split("/").at(-1)));
-        if (jobs.length)
-          await helperOnPc(
-            "tc-side/small-picture.mjs",
-            [
-              JSON.stringify(
-                jobs.map((one) => ({
-                  from: `${home}/${one.path}`,
-                  to: `${home}/${nameOf(one)}`,
-                  width: one.width,
-                  height: one.height,
-                })),
-              ),
-            ],
-            { timeout: LIMIT_MS },
-          ).catch((e) => console.log(`tc-docs: no small pictures: ${e?.message ?? e}`));
-        const now = await there();
-        // One that couldn't be made is drawn as it is.
-        for (const one of some)
-          this.small.set(one.key, now.has(nameOf(one).split("/").at(-1)) ? nameOf(one) : one.path);
+        let some = [];
+        const batch = async () => {
+          await cx.sleep(0); // The rest of the group is asked for in the same draw.
+          some = this.waiting.splice(0, FEW);
+          await this.makeSome(some);
+        };
+        // Herdr can end a step of this on a busy computer without a word. Every strip then stayed empty until its page was closed (2026-12-29).
+        await unlessCut(cx, batch(), CUT_MS).catch((e) => {
+          console.log(`tc-docs: small pictures: ${e?.message ?? e}`);
+          const late = some.length ? some : this.waiting.splice(0, FEW);
+          for (const one of late) if (one.again) this.small.set(one.key, one.path);
+          // Before the rest of a long doc, since they were asked for first.
+          this.waiting.unshift(...late.filter((one) => !one.again).map((one) => ({ ...one, again: true })));
+        });
         cx.notify();
       }
       this.making = false;
     });
+  }
+  async makeSome(some) {
+    const home = appHome().replace(/\\/g, "/"),
+      folder = some[0].path.split("/")[0],
+      // Herdr throws at once where it may not list the folder, as in a private window, and then each is drawn as it is.
+      there = async () => {
+        try {
+          return new Set(await fs.readdir(`${home}/${folder}`));
+        } catch {
+          return new Set();
+        }
+      },
+      nameOf = ({ path, name }) => path.replace(/\.\w+$/, `-${name}.png`),
+      before = await there(),
+      jobs = some.filter((one) => !before.has(nameOf(one).split("/").at(-1)));
+    if (jobs.length)
+      await helperOnPc(
+        "tc-side/small-picture.mjs",
+        [
+          JSON.stringify(
+            jobs.map((one) => ({
+              from: `${home}/${one.path}`,
+              to: `${home}/${nameOf(one)}`,
+              width: one.width,
+              height: one.height,
+            })),
+          ),
+        ],
+        { timeout: LIMIT_MS },
+      ).catch((e) => console.log(`tc-docs: no small pictures: ${e?.message ?? e}`));
+    const now = await there();
+    // One that couldn't be made is drawn as it is.
+    for (const one of some) this.small.set(one.key, now.has(nameOf(one).split("/").at(-1)) ? nameOf(one) : one.path);
   }
 
   // What drawPiece takes as `group`, for the picture that shows. `picture(i)` is what's known of one, and `marks(i)` says whether a comment is

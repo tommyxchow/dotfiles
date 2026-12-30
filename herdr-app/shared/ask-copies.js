@@ -6,9 +6,11 @@ import { appHome } from "herdr";
 import * as fs from "fs/promises";
 import { forTheme, sizeOf } from "./doc-images.js";
 import { SLOW } from "./skeleton.js";
+import { unlessCut } from "./unless-cut.js";
 import { helperOnPc } from "./where.js";
 
-const LIMIT_MS = 20_000; // For all the smaller copies of one look, which take about a second.
+const LIMIT_MS = 20_000, // For all the smaller copies of one look, which take about a second.
+  CUT_MS = LIMIT_MS + 5000; // When Herdr has ended that on the way.
 
 export class AskCopies {
   // `copies` is that folder's name, `copy` its copier, made once for the whole mod, or a second page would empty what the first one draws, and
@@ -82,7 +84,11 @@ export class AskCopies {
       const found = await Promise.all(
         fresh.map(async ({ file }) => ({
           size: null,
-          ...(await this.copy(file, file, (ms) => cx.sleep(ms)).catch(() => null)),
+          ...(await unlessCut(
+            cx,
+            this.copy(file, file, (ms) => cx.sleep(ms)),
+            CUT_MS,
+          ).catch(() => null)),
         })),
       );
       // How big each is, before the smaller copies are made, which take a while.
@@ -96,8 +102,8 @@ export class AskCopies {
       });
       if (sized.length) this.came(cx);
       const lights = found.filter(({ light }) => light).map((of) => ({ of, path: of.light, size: of.size }));
-      await this.shrink([...found.filter(({ path, size }) => path && size), ...lights]).catch((e) =>
-        console.log(`${this.copies}: no smaller pictures: ${e?.message ?? e}`),
+      await unlessCut(cx, this.shrink([...found.filter(({ path, size }) => path && size), ...lights]), CUT_MS).catch(
+        (e) => console.log(`${this.copies}: no smaller pictures: ${e?.message ?? e}`),
       );
       for (const { of, path } of lights) of.light = path;
       const was = fresh.map(({ file }) => this.known.get(file));
