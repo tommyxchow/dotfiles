@@ -28,11 +28,6 @@
   "prompt": {
     "image_preview": true
   },
-  "mini": {
-    "tools": "show",
-    "turn_summary": "hide",
-    "splash": "hide"
-  },
   "tabs": {
     "mode": "off"
   },
