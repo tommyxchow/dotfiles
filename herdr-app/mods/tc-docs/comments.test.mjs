@@ -200,6 +200,12 @@ test("answers and comments go together, each as what it is, and comments alone l
   await page.click(`choice-${q.key}-b`);
   await page.write("Which way", "Is there a third?");
   assert.match(bar(), /^1 of 2 answered, 1 unsent comment/);
+  page.docs.width = 272; // A 320px window with the sidebar folded.
+  const counts = page.at("answer-counts");
+  for (const words of ["1 of 2 answered", "1 unsent comment"])
+    assert.ok(findAll(counts, (el) => text(el) === words).length, `${words} fits on its own line`);
+  page.docs.width = 1400;
+  assert.match(bar(), /^1 of 2 answered, 1 unsent comment/);
   await page.click("answers-send");
   assert.equal(
     page.sent[1][2],

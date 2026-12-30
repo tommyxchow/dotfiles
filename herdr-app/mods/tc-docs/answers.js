@@ -2907,9 +2907,7 @@ export class Answers {
         [
           asks && (tour ? saysPlace(tour) : `${answered} of ${asked.length} ${does}`),
           comments && `${comments} unsent comment${comments === 1 ? "" : "s"}`,
-        ]
-          .filter(Boolean)
-          .join(", "),
+        ].filter(Boolean),
       counts = counted(sent && sent === answered ? "sent" : "answered");
     const on = to.address ? onward() : null, // The next doc, whether or not this one is ready to go on from.
       goesOn = Boolean(on) && (Boolean(tour) || this.allAnswered(doc));
@@ -2944,7 +2942,7 @@ export class Answers {
           // On the walk no other words are ever on it, so it's as wide in every doc, and where you just pressed it.
           on && label !== "Send" ? Math.max(onPx, tour ? 0 : wordsPx(long ? "Send" : named) + 26) : 0,
         ),
-      sayPx = figuresPx(counted("answered"), TEXT) + 2 * FLOAT_WORDS,
+      sayPx = figuresPx(counted("answered").join(", "), TEXT) + 2 * FLOAT_WORDS,
       px = (label) => sendPx(label) + (beforePx ? beforePx + FLOAT_GAP : 0);
     const laid = (ahead) => {
       const stepped = sayPx + STEPS_ROOM - 2 * FLOAT_WORDS,
@@ -2966,8 +2964,15 @@ export class Answers {
     };
     const beside = tools && tools.wide + sayPx <= room ? laid(tools.wide) : null,
       { steps, label, one, led, wide } = beside && (beside.one || !short) ? beside : laid(0);
-    const count = figures(counts, TEXT),
-      drawn = figuresPx(counts, TEXT),
+    // Both counts can be wider than a row even with the buttons below. Keep each on its own line then.
+    const stacked = counts.length > 1 && sayPx > room,
+      together = counts.join(", "),
+      count = stacked
+        ? v_flex()
+            .items_center()
+            .children(counts.map((line) => figures(line, TEXT)))
+        : figures(together, TEXT),
+      drawn = figuresPx(together, TEXT),
       says = (ends) =>
         steps
           ? floatSteps(
@@ -3112,7 +3117,7 @@ export class Answers {
           : []),
         ...(one
           ? [leads(led, says(buttons())).id("answer-bar")]
-          : [leads(led, says()).id("answer-says").h(ROW).mb(FLOAT_GAP), buttons().id("answer-bar")]),
+          : [leads(led, says()).id("answer-says").min_h(ROW).mb(FLOAT_GAP), buttons().id("answer-bar")]),
       ],
     };
   }
