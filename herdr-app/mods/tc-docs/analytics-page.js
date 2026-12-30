@@ -76,6 +76,7 @@ export const ANALYTICS = "analytics";
 const LEAD = typeSize.lead, // A question, a step over the words under it.
   LINE = 18, // One line of those.
   NAMES = 84, // Beside a chart, for what its marks are.
+  LIST_GAP = 64, // From those to the list beside the chart, or they'd read as a part of it.
   COLUMN = 1040, // As wide as one column of questions gets.
   ABREAST = 1960, // From here on there are two of them.
   STACKED = 812, // Under this a list goes under its chart: beside it, who used the most would have no room for a name, its chats and a bar.
@@ -377,7 +378,7 @@ export class AnalyticsPage {
   }
   questions(t, span, { room, abreast }) {
     const stacked = room < STACKED,
-      wide = stacked ? room : Math.round(room * 0.62),
+      wide = stacked ? room : Math.round(room * 0.62) - 16,
       size = { room, wide, stacked, tall: abreast },
       look = [span.v, span.at, this.period, room, wide, abreast].join(" ");
     const one = (id, has, draw) =>
@@ -442,19 +443,20 @@ export class AnalyticsPage {
 
   // The question, its answer under it, and while the pointer is on a day what that day had. The answer has the lines the longest of all those
   // needs, so nothing under it moves.
-  ask(t, span, { room, question, answer, read = null, end = null }, body) {
+  // `within` is how wide its chart is where a list stands beside that, since words that ran on over the list looked like the list's own.
+  ask(t, span, { room, within = room, question, answer, read = null, end = null }, body) {
     // The switch is at the question's right, and its words end before it. Where that leaves the question no room, or the words more than two lines,
     // it goes on a line of its own under them.
     const beside = end ? room - end.px - 16 : room,
-      { wide, lines } = once(span, `lines ${question} ${answer} ${room}`, () => {
+      { isBeside, wide, lines } = once(span, `lines ${question} ${answer} ${room}`, () => {
         const all = [answer, ...(read ? span.days.map((day, i) => `${fullName(day, span)}  ${read(i)}`) : [])],
           most = Math.max(...all.map((words) => textPx(words, TEXT))) * 1.04,
           linesIn = (wide) => Math.ceil(most / wide),
-          wide = textPx(question, LEAD) * 1.06 <= beside && (!end || linesIn(beside) <= 2) ? beside : room;
-        return { wide, lines: Math.min(3, linesIn(wide)) };
+          isBeside = textPx(question, LEAD) * 1.06 <= beside && (!end || linesIn(Math.min(beside, within)) <= 2),
+          wide = Math.min(isBeside ? beside : room, within);
+        return { isBeside, wide, lines: Math.min(3, linesIn(wide)) };
       }),
-      i = read ? this.pointed.at : null,
-      isBeside = wide === beside;
+      i = read ? this.pointed.at : null;
     const words = div()
       .h(lines * LINE)
       .w(wide)
@@ -514,7 +516,7 @@ export class AnalyticsPage {
           .children(list ? [list] : [])
       : h_flex()
           .items_start()
-          .gap(48)
+          .gap(LIST_GAP)
           .child(chart)
           .children(list ? [list] : []);
   }
@@ -523,7 +525,7 @@ export class AnalyticsPage {
     return {
       plot,
       slots: slotsIn(span.days.length, plot, span.days.length > 7 ? 3 : 14),
-      list: stacked ? room : room - wide - 48,
+      list: stacked ? room : room - wide - LIST_GAP,
     };
   }
 
@@ -606,8 +608,15 @@ export class AnalyticsPage {
       return this.ask(
         t,
         span,
-        { room, question, answer: effortSays(its, span), end },
-        effortDrawn(t, its, span, { room, chart: size.wide, list: listRoom, stacked, low: stacked ? 0 : tall + AXIS }),
+        { room, within: size.wide, question, answer: effortSays(its, span), end },
+        effortDrawn(t, its, span, {
+          room,
+          chart: size.wide,
+          list: listRoom,
+          apart: LIST_GAP,
+          stacked,
+          low: stacked ? 0 : tall + AXIS,
+        }),
       );
     const { parts, most, tops } = once(span, `parts ${split} ${hue(t, "usage")}`, () => {
       const parts = usageParts(usage, split).map((part, k) => ({ ...part, color: hue(t, "usage", k) })),
@@ -677,7 +686,7 @@ export class AnalyticsPage {
     return this.ask(
       t,
       span,
-      { room, question, answer, end, read: (i) => usageOn(span, split, i) },
+      { room, within: size.wide, question, answer, end, read: (i) => usageOn(span, split, i) },
       this.beside(size, this.days(t, span, slots, chart, names), usage.sessions.length ? list() : null),
     );
   }
@@ -757,6 +766,7 @@ export class AnalyticsPage {
       span,
       {
         room,
+        within: size.wide,
         question: "Is it getting faster to ship?",
         answer: once(span, "faster", () => fasterSays(span)),
         read: (i) => fasterOn(span, i),
@@ -970,6 +980,7 @@ export class AnalyticsPage {
       span,
       {
         room,
+        within: size.wide,
         question: "When do agents wait for you?",
         answer: once(span, "waits", () => waitsSay(span)),
         read: (i) => waitsOn(span, i),

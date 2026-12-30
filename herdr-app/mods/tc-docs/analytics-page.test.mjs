@@ -560,6 +560,27 @@ test("nothing is wider than the page, however narrow, and the switch goes under 
   assert.ok(style(words, "w") < 740, `${style(words, "w")} wide`);
 });
 
+test("an answer never runs on over the list beside its chart", async () => {
+  for (const make of [heavy, inLanes])
+    for (const width of [900, 1300, 2600]) {
+      const it = open({ width, make });
+      await it.tick();
+      for (const question of [
+        "Where did the usage go?",
+        "Is it getting faster to ship?",
+        "When do agents wait for you?",
+      ]) {
+        const whole = findAll(it.draw(), (el) => style(el, "w") > 0 && text(el).startsWith(question)).at(-1),
+          [, words] = kids(whole),
+          list = findAll(whole, (el) => style(el, "w") && /^(Sessions that|The slowest|The longest)/.test(text(el))).at(
+            -1,
+          ),
+          chart = style(whole, "w") - style(list, "w");
+        assert.ok(style(words, "w") < chart, `${question} at ${width}: ${style(words, "w")} of ${chart}`);
+      }
+    }
+});
+
 // A press at a spot of a day's strip of dots, as Herdr says it, with the window at a zoom of 1.5.
 const pressAt = (it, day, x, y, how = "on_mouse_down") => {
   const strip = find(it.draw(), `faster-days-day-${day}`),

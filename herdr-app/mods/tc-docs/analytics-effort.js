@@ -99,7 +99,7 @@ export function namesOver(widths, px, wide) {
 }
 
 // `chart` and `list` are how much room the two have, one over the other when `stacked`, and `low` how tall it is at least.
-export function effortDrawn(t, { lanes, isCompared }, span, { room, chart, list, stacked, low }) {
+export function effortDrawn(t, { lanes, isCompared }, span, { room, chart, list, apart, stacked, low }) {
   const period = periodOf(span),
     says = [`This ${period}`, `Last ${period}`],
     when = Math.max(...says.map((one) => textPx(one, TEXT))) + 12,
@@ -249,5 +249,5 @@ export function effortDrawn(t, { lanes, isCompared }, span, { room, chart, list,
         .children(hasShipped ? [cell().child("Shipped")] : []),
     )
     .children(lanes.flatMap((lane, k) => [row(lane, k), ...lane.inside.map((one) => row(one))]));
-  return (stacked ? v_flex().gap(24) : h_flex().items_start().gap(48)).min_h(low).child(bars).child(table);
+  return (stacked ? v_flex().gap(24) : h_flex().items_start().gap(apart)).min_h(low).child(bars).child(table);
 }
