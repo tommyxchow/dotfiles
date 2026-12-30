@@ -15,7 +15,7 @@ What may move, what a mark that turns costs, and how something opens, slides or 
   - **A mark that turns is cheap in one place only**, about 3ms a step (seven agents at work, 2026-12-22): in the mod's own view, with no `Popup` (a closed one counts),
     `Popover`, `Menu`, `scrollBar` or `.hover()` that changes opacity anywhere in that view. With one of those, or in a view inside
     another, Herdr lays out the whole mod at each step, eight times a second for as long as an agent works: 21ms for the sidebar, 27ms
-    for Files. So put the other thing in a view of its own with `RowViews.part`, and draw a row's mark over it from the list, with
+    for Files. So put the other thing in a view of its own with `RowViews.part` (a `scrollBar` with `drags: false`, and its `dragBar` in the list's own view, or no drag moves the list), and draw a row's mark over it from the list, with
     `row`'s `over`, as the sidebar does with the ring of a session at work and the one of its step. Home's sections leave the place of theirs empty and the page
     draws them over (`tc-docs/home-rings.js`): seven there cost no more than none (12/25), and a card or tooltip still covers them. Where neither fits,
     the mark is a circle half full, since a ring that stands still looks stuck, and one in a view within another is that by itself (`canTurn` in shared/work-states.js). A card

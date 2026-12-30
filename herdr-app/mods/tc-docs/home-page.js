@@ -96,7 +96,7 @@ import { Round, RowViews } from "./shared/row-views.js";
 import { changeKey } from "./shared/changed.js";
 import { Clicks } from "./shared/work-rows.js";
 import { scrollAnchor } from "./shared/page.js";
-import { scrollBar } from "./shared/scroll-bar.js";
+import { dragBar, scrollBar } from "./shared/scroll-bar.js";
 import { HEAD as HEAD_TALL, MELTS } from "./shared/page-edge.js";
 import { down, goesFree, standsAt, staysAt } from "./shared/stays-down.js";
 import { pretty } from "./shared/pretty.js";
@@ -1730,11 +1730,25 @@ export class HomePage {
       )
       .children(summary ? [summary] : [])
       .child(
+        div()
+          .absolute()
+          .top(0)
+          .bottom(0)
+          .left(0)
+          .map((el) => (split ? el.w(split) : el.right(0)))
+          .child(dragBar(`page-${id}`, scroll)),
+      )
+      .children(
+        split
+          ? [div().absolute().top(0).bottom(0).left(split).right(0).child(dragBar("home-summary", this.summaryScroll))]
+          : [],
+      )
+      .child(
         this.views.part(
           t,
           `bar-${id}`,
           (t) => {
-            const main = scrollBar(t, `page-${id}`, scroll);
+            const main = scrollBar(t, `page-${id}`, scroll, { drags: false });
             if (!split) return div().size_full().children(main);
             return div()
               .size_full()
@@ -1746,7 +1760,7 @@ export class HomePage {
                   .bottom(0)
                   .left(split)
                   .right(0)
-                  .children(scrollBar(t, "home-summary", this.summaryScroll)),
+                  .children(scrollBar(t, "home-summary", this.summaryScroll, { drags: false })),
               );
           },
           div().absolute().inset_0(),

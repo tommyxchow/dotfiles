@@ -15,6 +15,7 @@ import {
   nested,
   windowOf,
 } from "../../test/fake-host.mjs";
+import { bars } from "../../test/bars.mjs";
 import { dear, turning } from "../../test/turning.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
 
@@ -2531,6 +2532,12 @@ test("the rings in the list turn where a step of them is cheap, once each row is
   // Beside those in the hills, once they're made (town-alive.js).
   assert.equal(turning(draw()).turns.filter(({ at }) => !/^(town-lives|alive)-/.test(at)).length, 3);
   assert.deepEqual(dear(draw()), []);
+  const { drives, stuck } = bars(draw());
+  assert.ok(
+    drives.includes("sheet-agents"),
+    "a drag on the bar moves the list, which is in another view than what's drawn of the bar",
+  );
+  assert.deepEqual(stuck, []);
 });
 
 test("helpers stand where they belong in the draw that has the news, and a shell among them writes nothing", async () => {

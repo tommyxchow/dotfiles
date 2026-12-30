@@ -143,7 +143,7 @@ import { tipOn } from "./shared/tip.js";
 import { YOURS, rowMark, stateMark } from "./shared/work-states.js";
 import { agents, inDraw, read, setShared, terminals, writes } from "./shared/one-read.js";
 import { RowViews, onView } from "./shared/row-views.js";
-import { scrollBar } from "./shared/scroll-bar.js";
+import { dragBar, scrollBar } from "./shared/scroll-bar.js";
 import { down, isOnItsWay, standsAt, staysDown } from "./shared/stays-down.js";
 import { SESSION_FACTS, SESSION_SHOWN, SHOWN_LASTS } from "./shared/session-window.js";
 import { hear, tell, tellKept, told, wake } from "./shared/tell.js";
@@ -1541,6 +1541,7 @@ export default class SheetSide extends View {
                     )
                     .children(inList),
                 )
+                .child(dragBar("sheet-agents", this.scroll))
                 .child(
                   this.views.part(
                     t,
@@ -1551,7 +1552,7 @@ export default class SheetSide extends View {
                         .children(
                           // Into the plain color even where the light over a short Inbox just reaches: it has all but ended there, and a row
                           // cut under the heading with no fade says nothing of the ones above it.
-                          scrollBar(t, "sheet-agents", this.scroll, { fades: t.chrome, stays: true }),
+                          scrollBar(t, "sheet-agents", this.scroll, { fades: t.chrome, stays: true, drags: false }),
                         ),
                     div().absolute().inset_0(),
                   ),

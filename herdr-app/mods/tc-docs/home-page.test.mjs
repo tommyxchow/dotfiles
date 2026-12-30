@@ -1,5 +1,6 @@
 // Home and Agents, drawn whole through Docs.
 import "../../test/midday.mjs";
+import { bars } from "../../test/bars.mjs";
 import { lookOfWords } from "../../test/words-look.mjs";
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -363,6 +364,19 @@ test("the summary scrolls beside requests and rejoins them when the two columns 
         assert.notEqual(style(side, "track_scroll"), style(main, "track_scroll"));
       }
     }
+  }
+});
+
+test("a drag on either scroll bar of Home moves its list, though what's drawn of them is in a view of its own", async () => {
+  for (const [width, all] of [
+    [1300, ["home-summary", "page-home"]],
+    [700, ["page-home"]],
+  ]) {
+    const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "working")], width });
+    page.draw();
+    const { drives, stuck } = bars(page.draw());
+    for (const id of all) assert.ok(drives.includes(id), id);
+    assert.deepEqual(stuck, []);
   }
 });
 

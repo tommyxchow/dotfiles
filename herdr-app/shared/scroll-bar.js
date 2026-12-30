@@ -181,6 +181,57 @@ const fade = (id, scroll, color, round, lit, filled, line, goesOn) =>
       ).size_full(),
     );
 
+// Where a list's bar runs, which the drawn one and the one that takes the drags share.
+const placed = ({ ends = /** @type {number | number[]} */ (0), right = 0, sideways = false, table = null }) => {
+  // Keep the drag on a fixed track. Clip its thumb to the visible table, never into the blank
+  // margin. If the margin would swallow a short thumb, keep the track inside both margins.
+  const edge = table?.edge ?? 0;
+  if (table && table.room ** 2 / (table.width + 2 * edge) < edge + LEAST) ends = edge;
+  const [first, last] = both(ends);
+  return {
+    edge,
+    ends,
+    first,
+    last,
+    over: () =>
+      sideways
+        ? div().absolute().bottom(0).left(0).right(0).h(BAR_ROOM)
+        : div().absolute().top(first).bottom(last).left(0).right(right),
+  };
+};
+// What takes the drags and presses, unseen. `scrollBar` has it, unless what it draws is in a view of its own (`drags: false`): Herdr pairs a bar with
+// its list by name within one view only, so from another the bar lit up and nothing moved (2026-12-29). Then this goes right after the list, in its
+// view, with the same `id`, `scroll` and place. It has nothing that makes a turning mark beside it dear.
+export function dragBar(
+  id,
+  scroll,
+  { ends = /** @type {number | number[]} */ (0), right = 0, sideways = false, table = null } = {},
+) {
+  const { first, last, over } = placed({ ends, right, sideways, table });
+  return over()
+    .overflow_hidden()
+    .opacity(UNSEEN)
+    .child(
+      div()
+        .absolute()
+        .top(sideways ? -STRIP : 0)
+        .bottom(sideways ? -NUDGE : 0)
+        .left(sideways ? first : 0)
+        .right(sideways ? last : -NUDGE)
+        .child(
+          (sideways ? Scrollbar.horizontal(id) : Scrollbar.vertical(id))
+            .mode("always")
+            .viewport_from_layout()
+            .when(table && first > 0, (el) => el.scroll_size(table.width, scroll.content_size().height))
+            .when(!sideways && first + last !== 0 && thumbAt(scroll) !== null, (el) =>
+              el.scroll_size(scroll.content_size().width, scroll.content_size().height - first - last),
+            )
+            .absolute()
+            .inset_0(),
+        ),
+    );
+}
+
 // Goes after the list in a `relative()` box of its size: `id` and `scroll` are the list's own, and the list scrolls with
 // `overflow_y_scroll()`. `right` is less than 0 for a bar past the list's side, like one whose
 // rows end closer to it than 8px, and `ends` is how far it keeps from the list's own top and bottom, for a list that runs to a box's round corners, or both of those apart (`levelWith`). It shows while the pointer is on the list or drags the bar, and takes no room.
@@ -205,17 +256,12 @@ export function scrollBar(
     table = null,
     lit = /** @returns {number} */ () => 0,
     goesOn = null,
+    drags = true,
   } = {},
 ) {
-  // Keep the drag on a fixed track. Clip its thumb to the visible table, never into the blank
-  // margin. If the margin would swallow a short thumb, keep the track inside both margins.
-  const edge = table?.edge ?? 0;
-  if (table && table.room ** 2 / (table.width + 2 * edge) < edge + LEAST) ends = edge;
-  const [first, last] = both(ends),
-    over = () =>
-      sideways
-        ? div().absolute().bottom(0).left(0).right(0).h(BAR_ROOM)
-        : div().absolute().top(first).bottom(last).left(0).right(right);
+  const at = placed({ ends, right, sideways, table }),
+    { edge, first, over } = at;
+  ends = at.ends;
   // One row in a list of its own: Herdr asks for it on each frame, once the list has its place, so it's never a step behind.
   const thumb = (color, { wide, right }, name, drawn = (el) => el) =>
     v_virtual_list(
@@ -293,28 +339,7 @@ export function scrollBar(
             }),
         ]
       : []),
-    over()
-      .overflow_hidden()
-      .opacity(UNSEEN)
-      .child(
-        div()
-          .absolute()
-          .top(sideways ? -STRIP : 0)
-          .bottom(sideways ? -NUDGE : 0)
-          .left(sideways ? first : 0)
-          .right(sideways ? last : -NUDGE)
-          .child(
-            (sideways ? Scrollbar.horizontal(id) : Scrollbar.vertical(id))
-              .mode("always")
-              .viewport_from_layout()
-              .when(table && first > 0, (el) => el.scroll_size(table.width, scroll.content_size().height))
-              .when(!sideways && first + last !== 0 && thumbAt(scroll) !== null, (el) =>
-                el.scroll_size(scroll.content_size().width, scroll.content_size().height - first - last),
-              )
-              .absolute()
-              .inset_0(),
-          ),
-      ),
+    ...(drags ? [dragBar(id, scroll, { ends, right, sideways, table })] : []),
     (stays || sideways ? over().id(`${id}-bar`) : seen(over().id(`${id}-bar`)))
       .child(strip().child(thumb(`${t.dim}99`, REST, "thumb")))
       .child(
