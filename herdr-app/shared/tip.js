@@ -438,7 +438,9 @@ export class Tips {
   ) {
     if (words.looks) this.steady.add(id);
     const interactive = this.on === id && (rich(words) || this.preview?.shows(id));
-    const face = faceOf(t, words, {
+    const view = windowRoom(),
+      face = faceOf(t, words, {
+        view,
         draws,
         adds,
         aside,
@@ -462,7 +464,6 @@ export class Tips {
               height: topRight.size,
             }
           : hit,
-      view = windowRoom(),
       // In a window with room on neither side of the list it's over it after all, or Herdr would push it onto what it's about.
       hasRoom = !its || Math.max(view.right - its.x - its.width, its.x - view.left) >= wide + GAP,
       beside =

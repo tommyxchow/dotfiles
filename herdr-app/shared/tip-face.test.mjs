@@ -15,6 +15,20 @@ const { theme } = await import("herdr");
 const t = dress(theme()),
   shown = (tip) => text(div().map(faceOf(t, tip).boxed(true)));
 
+test("Send and its shortcut stay inside the window even with a long next title", (test) => {
+  const was = globalThis.window;
+  test.after(() => (globalThis.window = was));
+  globalThis.window = { ...was, viewport_size: () => ({ width: 266, height: 400 }) };
+  const tip = {
+    title:
+      "Send to HQ, then open “Move every saved card and billing address to the new checkout tables, one country at a time, and keep the old ones readable until the last”",
+    keys: ["Ctrl", "Enter"],
+    under: "Closes this one. Ctrl+click pins it.",
+  };
+  assert.ok(faceOf(t, tip).wide <= 266 - 16);
+  assert.match(shown(tip), /CtrlEnter/);
+});
+
 test("a long text of more than one sentence has its first one as the title", () => {
   const words = "The PC is ready. You describe a scene, and a session builds it from code and shows it to you.",
     named = "A name that goes on for a good while without ever coming to the end of its only sentence";

@@ -26,6 +26,7 @@ import { selectable, copyMark } from "./select.js";
 import { evenLines, textPx } from "./lines.js";
 import { ICON, ROW, TEXT, cardWidth, inkOn, lookOf, nested, raised, tipFill, typeSize, textStyle } from "./look.js";
 import { uiFont } from "./interface-font.js";
+import { windowRoom } from "./place.js";
 
 // The room beside and over the words: tight round a few of them, and nearly a card's round more.
 const PILL_X = 9,
@@ -126,8 +127,8 @@ const cap = (t, key, radius) =>
 export function faceOf(
   t,
   tip,
-  /** @type {{ draws?: (words: string, read?: Function) => Iterable<import("gpui-kit").NativeElement>, adds?: number | ((words: string) => number), least?: number, aside?: boolean, preview?: string }} */
-  { draws = null, adds = 0, least = 0, aside = false, preview = null } = {},
+  /** @type {{ draws?: (words: string, read?: Function) => Iterable<import("gpui-kit").NativeElement>, adds?: number | ((words: string) => number), least?: number, aside?: boolean, preview?: string, view?: ReturnType<typeof windowRoom> }} */
+  { draws = null, adds = 0, least = 0, aside = false, preview = null, view = windowRoom() } = {},
 ) {
   const {
     title,
@@ -143,10 +144,12 @@ export function faceOf(
   } = given(draws ? tip : parted(tip));
   const lead = icon ? ICON + MARK_GAP : 0,
     tail = (keys.length ? keysPx(keys) : 0) + ends.reduce((sum, { text }) => sum + MARK_GAP + textPx(text, TEXT), 0);
-  const short = shortener(aside || whole ? MOST_ASIDE : MOST),
+  // At the edge of a window use the box's full measure, without the slack evenLines allows between words.
+  const most = Math.max(Math.min(LINE, view.right - view.left - 2 * (FACE_X + 1)), picture?.wide ?? 0),
+    measure = most < LINE ? (words) => textPx(words, TEXT) : undefined,
+    short = shortener(aside || whole ? MOST_ASIDE : MOST),
     more = (words) => (typeof adds === "function" ? adds(words) : adds),
-    broken = (words, room) => words.split("\n").flatMap((line) => evenLines(line, TEXT, room - more(line)));
-  const most = Math.max(LINE, picture?.wide ?? 0),
+    broken = (words, room) => words.split("\n").flatMap((line) => evenLines(line, TEXT, room - more(line), measure)),
     heading = title ? short(title) : "",
     heads = title ? broken(heading, most - lead - tail) : [],
     marked = rows.some((row) => row.icon) ? ICON + MARK_GAP : 0, // So the values line up where only some have one.
@@ -159,7 +162,7 @@ export function faceOf(
     facts = rows.map((row, i) => ({
       ...row,
       value: values[i],
-      lines: evenLines(values[i], TEXT, most - lead - name - COLUMN - marked),
+      lines: evenLines(values[i], TEXT, most - lead - name - COLUMN - marked, measure),
     }));
   // Numbers are compared by their ends, so they share the right edge, in digits of one width. Facts in words, or with a sign before
   // them, are read from their start and share that.
@@ -170,7 +173,7 @@ export function faceOf(
   const pill = heads.length === 1 && !unders.length && !codes.length && !rows.length && !picture;
   const px = (lines) => Math.max(0, ...lines.map((line) => textPx(line, TEXT) + more(line)));
   const wide = Math.max(
-    least,
+    Math.min(least, most),
     lead + px(heads) + tail,
     lead + px(unders),
     lead + Math.max(0, ...codes.map(codeWordsPx)),
