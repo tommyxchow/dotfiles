@@ -7,6 +7,7 @@
 // nothing is added to it any more. Dollars are list prices, as in token-spend.mjs, and stay as they were counted when a price changes.
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { listTranscripts } from "../plugins/tc/skills/hq/watch.mjs";
 import { KEEP_DAYS, dayOf } from "../herdr-app/shared/activity.js";
@@ -151,20 +152,65 @@ const parsed = (line) => {
 // their path, which still does once one is gone. No git is started, since this asks about hundreds of folders. "" is none.
 const HERDR_TREE = /[\\/]\.herdr[\\/]worktrees[\\/]([^\\/]+)[\\/]/;
 export function projectOf(cwd) {
-  const tree = HERDR_TREE.exec(`${cwd}/`)?.[1];
-  if (tree) return tree;
+  return HERDR_TREE.exec(`${cwd}/`)?.[1] ?? repoOf(cwd)?.name ?? "";
+}
+// The main checkout of the repo a folder is in, as { folder, name }, or null.
+function repoOf(cwd) {
+  const as = (folder) => ({ folder, name: path.basename(folder) });
   for (let at = cwd; ; at = path.dirname(at)) {
     const git = path.join(at, ".git");
     try {
-      if (fs.statSync(git).isDirectory()) return path.basename(at);
+      if (fs.statSync(git).isDirectory()) return as(at);
       // A worktree's says where it lives in the main one: gitdir: /code/shop/.git/worktrees/nav
       const main = /^gitdir: (.+?)[\\/](?:\.git|\.bare)[\\/]worktrees[\\/]/.exec(fs.readFileSync(git, "utf8"))?.[1];
-      return path.basename(main ?? at);
+      return as(main ?? at);
     } catch {
       /* Not this one. */
     }
-    if (path.dirname(at) === at) return "";
+    if (path.dirname(at) === at) return null;
   }
+}
+
+// Where throwaway repos are, each folder as it can be written.
+const tempFolders = () => {
+  const own = os.tmpdir(),
+    all = [own, "/tmp", "/private/tmp", path.join(os.homedir(), ".local/state")]; // The last is where our programs keep theirs.
+  try {
+    all.push(fs.realpathSync(own));
+  } catch {
+    /* As it's written, then. */
+  }
+  return all;
+};
+const plain = (folder) => `${folder.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase()}/`;
+// A test run makes repos of its own in the temp folder, and each was listed as a project. Their usage counts, but without a project. One with the
+// name of a repo that's worked on elsewhere is a copy of that, and has the name, which waits in `thrown` until that repo is seen. A worktree there
+// is where its main checkout is, kept as `repo` since the worktree goes. Goes over every session kept, so days counted before this are right too.
+function withoutThrowaways(sessions, temp) {
+  const folders = temp.map(plain),
+    isIn = (folder) => folders.some((one) => plain(folder).startsWith(one)),
+    named = Object.values(sessions).filter(({ project, thrown }) => project || thrown),
+    real = new Set(),
+    inTemp = [];
+  let changed = false;
+  for (const one of named) {
+    if (one.cwd && isIn(one.cwd) && one.repo === undefined) {
+      one.repo = repoOf(one.cwd)?.folder ?? one.cwd;
+      changed = true;
+    }
+    if (one.cwd && isIn(one.repo ?? one.cwd)) inTemp.push(one);
+    else real.add(one.project);
+  }
+  for (const one of inTemp) {
+    const name = one.project || one.thrown,
+      isCopy = real.has(name);
+    if (isCopy === Boolean(one.project)) continue;
+    one.project = isCopy ? name : "";
+    if (isCopy) delete one.thrown;
+    else one.thrown = name;
+    changed = true;
+  }
+  return changed;
 }
 
 function addModel(day, id, name, level, tokens, units) {
@@ -209,9 +255,11 @@ function openCode(state, file, now) {
           .filter((n) => Number.isSafeInteger(n) && n > 0)
           .reduce((a, b) => a + b, 0);
       if (!n || !Number.isSafeInteger(seq) || !/^ses_[\w-]+$/.test(id)) continue;
-      if (state.sessions[id]?.project === undefined) {
+      const one = (state.sessions[id] ??= {});
+      if (one.project === undefined || one.cwd === undefined) {
         if (!projects.has(directory)) projects.set(directory, directory ? projectOf(directory) : "");
-        (state.sessions[id] ??= {}).project = projects.get(directory);
+        one.project ??= projects.get(directory);
+        one.cwd = directory ?? "";
         changed = true;
       }
       // A reread belongs to the original row, even after travel or an effort change.
@@ -305,7 +353,10 @@ function newestDay(state) {
 
 // Reads on for `ms`. Gives { state, left, all, unread }: how many bytes there still are to read, and of how many, and `unread` has each file with
 // some, by when it was last written. Null if another writer got there first.
-export function readUsage(dir, { projectsDir, openCodeDb, now = Date.now(), ms = Infinity, clock = Date.now }) {
+export function readUsage(
+  dir,
+  { projectsDir, openCodeDb, now = Date.now(), ms = Infinity, clock = Date.now, temp = tempFolders() },
+) {
   const before = snapshot(dir),
     state = loadUsage(dir, before),
     ids = new Ids(dir, before === null),
@@ -371,7 +422,8 @@ export function readUsage(dir, { projectsDir, openCodeDb, now = Date.now(), ms =
   // Since when all is counted: the day after the newest file that isn't read to its end.
   const since = unread.length ? windowStart(0, Math.max(...unread.map(({ mtimeMs }) => mtimeMs))) : from;
   if (state.whole === null || since < state.whole) state.whole = since;
-  const changed = openCode(state, openCodeDb, now),
+  const added = openCode(state, openCodeDb, now),
+    changed = withoutThrowaways(state.sessions, temp) || added,
     latest = newestDay(state),
     wasClosed = state.closed,
     closeThrough = latest === null ? "" : dayOf(windowStart(OPEN_DAYS + 1, latest));

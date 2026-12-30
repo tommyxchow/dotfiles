@@ -670,6 +670,45 @@ test("a session's project is its repo, also from a worktree, one that's gone, an
   assert.equal(projectOf("C:\\Users\\sam\\.herdr\\worktrees\\billing\\gone"), "billing");
 });
 
+test("a test run's own repo in the temp folder is no project, its usage counts, and a copy of a real repo there is that repo's", () => {
+  const d = desk(),
+    home = tempFolder("throwaways-"),
+    temp = [join(home, "Temp")],
+    from = (folder, id) => {
+      const cwd = join(home, folder);
+      mkdirSync(join(cwd, ".git"), { recursive: true });
+      d.add(`${id}.jsonl`, reply(id, NOON).replaceAll('"/code/shop"', JSON.stringify(cwd)));
+    },
+    projects = (state) => Object.fromEntries(Object.entries(state.sessions).map(([id, one]) => [id, one.project]));
+  from("code/shop", "real");
+  from("Temp/run/shop", "copy");
+  from("Temp/run/base-confetti-1", "thrown");
+  from("Temporary/billing", "beside");
+  // As they were counted before.
+  assert.equal(projects(d.read({ temp: [] }).state).thrown, "base-confetti-1");
+  const { state } = d.read({ temp });
+  assert.deepEqual(projects(state), { real: "shop", copy: "shop", thrown: "", beside: "billing" });
+  assert.deepEqual(dollarsOn({ state }, NOON).thrown, [1, 0]);
+  assert.equal(projects(JSON.parse(readFileSync(usageFile(d.dir), "utf8"))).thrown, "", "and it's kept that way");
+});
+
+test("a copy in the temp folder that's read before its repo gets its name back, and a worktree there is its repo's", () => {
+  const d = desk(),
+    home = tempFolder("copies-"),
+    temp = [join(home, "Temp")],
+    add = (cwd, id) => d.add(`${id}.jsonl`, reply(id, NOON).replaceAll('"/code/shop"', JSON.stringify(cwd))),
+    projects = ({ state }) => Object.fromEntries(Object.entries(state.sessions).map(([id, one]) => [id, one.project]));
+  for (const folder of ["Temp/run/shop/.git", "code/shop/.git", "code/billing/.git", "Temp/nav"])
+    mkdirSync(join(home, folder), { recursive: true });
+  writeFileSync(join(home, "Temp/nav/.git"), `gitdir: ${join(home, "code/billing/.git/worktrees/nav")}\n`);
+  add(join(home, "Temp/run/shop"), "copy");
+  add(join(home, "Temp/nav"), "tree");
+  assert.deepEqual(projects(d.read({ temp })), { copy: "", tree: "billing" });
+  rmSync(join(home, "Temp/nav"), { recursive: true });
+  add(join(home, "code/shop"), "real");
+  assert.deepEqual(projects(d.read({ temp })), { copy: "shop", tree: "billing", real: "shop" });
+});
+
 test("a new price leaves the days whose chats Claude Code has deleted as they were counted", () => {
   const d = desk();
   d.add("old.jsonl", reply("a1", NOON - 40 * DAY), NOON - 40 * DAY);
