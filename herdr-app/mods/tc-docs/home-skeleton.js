@@ -128,7 +128,7 @@ const headed = (t, { px, rows: [top] }) => {
 };
 
 // How far up the day's headline starts, and the space under it.
-const DAY_HEADED = { up: 6, low: 22 };
+const DAY_HEADED = { up: 3, low: 19 };
 // The day (home-numbers.js): two for its headline, the line its squares stand on, and a bar for each part of its numbers, or one for what it says with none of them.
 const theDay = (t, { rows: its = [] }) => {
   const [first] = its;

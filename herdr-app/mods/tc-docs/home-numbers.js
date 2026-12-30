@@ -66,10 +66,12 @@ const HEADLINE = 84; // The longest one Today has.
 const set = (words) => pretty(curly(words)).replace(/(\d) (?=\p{Ll})/gu, `$1${HOLD}`);
 // What the day is headed with, over its picture: the headline Today has, in the same letters. It stands nearer to its heading than to the picture,
 // which it says nothing about.
+// How far the headline stands up toward the heading, so their two highlights are one pixel apart. Any more and both light up at once.
+const HEAD_UP = 7;
 function headed(t, title, side, go) {
   return pressable(t, "today-headline", h_flex().items_start().gap(8), go)
     .py(4)
-    .mt(-10)
+    .mt(-HEAD_UP)
     .line_height(`${HEAD_LINE}px`)
     .child(
       div()
@@ -412,7 +414,7 @@ export function today(view, now = Date.now()) {
         open,
         isDrawn && path && !head ? IN_IT : null,
       ),
-      ...(head ? [headed(t, head.title, at.side, open.go).mb(10)] : []),
+      ...(head ? [headed(t, head.title, at.side, open.go).mb(HEAD_UP)] : []),
       ...(isDrawn
         ? [
             picture(t, view, day, now, open),
