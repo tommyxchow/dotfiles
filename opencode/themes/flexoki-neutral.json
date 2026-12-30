@@ -123,7 +123,7 @@
       "string": "$hue.cyan.400",
       "number": "$hue.purple.400",
       "type": "$hue.yellow.400",
-      "comment": "$text.faint",
+      "comment": "#656564",
       "operator": "#4a4a49",
       "punctuation": "#4a4a49"
     },
@@ -400,7 +400,7 @@
       }
     },
     "syntax": {
-      "comment": "$text.faint",
+      "comment": "#8b8984",
       "operator": "#b7b5ac",
       "punctuation": "#b7b5ac"
     },
