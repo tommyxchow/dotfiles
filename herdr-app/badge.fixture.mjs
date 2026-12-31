@@ -9,7 +9,7 @@ import { nodeAs } from "./test/node-as.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
 
 const root = tempFolder("badge-test-");
-process.on("exit", () => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
+process.on("exit", () => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
 const who = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"];
 const git = (cwd, ...args) =>
   execFileSync("git", ["-C", cwd, ...who, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
