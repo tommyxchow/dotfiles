@@ -14,7 +14,7 @@ export const readFile = (...args) => {
 // A test can stand in for the disk here, to have a page close in the middle: `through(name, args, work)` gives what the call does.
 export const gate = { through: async (_name, _args, work) => work() };
 export const writeFile = async (...args) => {
-  await slow.write?.(...args);
+  if (slow.write) await slow.write(...args); // With none it's written before this comes back, which tests count on.
   writeFileSync(...args);
 };
 // Herdr's folder is only made up in most tests (herdr.mjs), and nothing is made on the disk for it.

@@ -11,14 +11,14 @@ const git = (...args) =>
 const files = [...new Set(git("ls-files", "-co", "--exclude-standard"))].filter((file) => existsSync(file)),
   all = new Set(files),
   byName = Map.groupBy(files, (file) => path.posix.basename(file));
-const QUOTED = /(["'`])((?:[\w@.$ {}-]+\/|\.{1,2}\/)*[\w@.-]+\.[a-z]\w{0,6})\1/gi;
+const QUOTED = /(["'`])((?:[\w@.$ {}-]+\/|\.{1,2}\/)*(?:\$\{\w+\})?[\w@.-]+\.[a-z]\w{0,6})\1/gi;
 
 // Where a quoted name can lead: beside the file, else to every file whose path ends in it. The installer puts herdr-app/shared
 // in each panel's own folder, so "./shared/x.js" there is one of those too.
 function named(from, name) {
   const beside = path.posix.join(path.posix.dirname(from), name);
   if (all.has(beside)) return [beside];
-  const end = name.replace(/^(?:\.{1,2}\/)+/, "").replace(/^.*[{}$ ][^/]*\//, "");
+  const end = name.replace(/^(?:\.{1,2}\/)+/, "").replace(/^.*[{}$ ][^/]*\/|^.*\}/, "");
   return (byName.get(path.posix.basename(end)) ?? []).filter((file) => `/${file}`.endsWith(`/${end}`));
 }
 const links = new Map();

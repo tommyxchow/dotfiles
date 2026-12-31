@@ -41,5 +41,10 @@ test("a test covers what it imports, and what it finds by listing a folder", () 
     "app/globs.test.mjs",
     "app/tests/named.test.mjs",
   ]);
+  // As test/fake-host.mjs names each stand-in, which a red CI showed was missed (2026-12-30).
+  put("app/fakes/disk.mjs", "");
+  put("app/fakes.mjs", "const map = { disk: `${fakes}disk.mjs` };");
+  put("app/tests/fakes.test.mjs", 'import "../fakes.mjs";');
+  assert.deepEqual(covers("app/fakes/disk.mjs"), ["app/tests/fakes.test.mjs"]);
   for (const file of ["app/draws/deep/b.svg", "other/c.svg"]) assert.deepEqual(covers(file), [], file);
 });
