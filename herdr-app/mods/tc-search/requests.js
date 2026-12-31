@@ -6,7 +6,7 @@ import { home, readTextFile } from "herdr";
 import { ACTIVITY_DIR, Heard, answersOf, asksInSteps, dayIn, linesIn } from "./shared/activity.js";
 import { nowOf, standsMark } from "./shared/asked-now.js";
 import { together } from "./shared/carry-on.js";
-import { openRequest } from "./shared/docs-open.js";
+import { openRequest } from "./shared/open-page.js";
 import { job } from "./shared/stalls.js";
 import { readdir } from "./shared/where.js";
 import { Words } from "./shared/words.js";

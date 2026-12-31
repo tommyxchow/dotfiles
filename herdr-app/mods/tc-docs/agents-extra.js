@@ -2,7 +2,7 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { dayOf } from "./shared/activity.js";
-import { openActivity } from "./shared/docs-open.js";
+import { openActivity } from "./shared/open-page.js";
 import { clock } from "./shared/format.js";
 import { harnessOf } from "./shared/harness.js";
 import { called } from "./shared/session-name.js";

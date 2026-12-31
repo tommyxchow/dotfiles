@@ -83,7 +83,7 @@ Herdr's limits on a draw, a press and a timer, and who is drawn when something c
     that says where it is: Herdr can be stopped in between, and an old one would carry old answers over newer ones.
     Where the write has to be shared, `run` a command of the panel's own too, and it does it before the draw the write brings, and not
     after it. The Inbox's doc button drew the doc you were leaving once more first, 196ms where it's about 100 now (`ask` in
-    `shared/docs-open.js`). What `hear` runs only asks for a draw: it's still in the turn of the panel that told, with that one's
+    `shared/open-page.js`). What `hear` runs only asks for a draw: it's still in the turn of the panel that told, with that one's
     `localStorage` and `props()`, and so are a sleep and a timer it starts. Docs did a press in the row over it that way for two hours,
     and a middle click on one tab closed all but the open one (2026-12-24).
   - **Herdr draws no mod while an edge is dragged**, only all of them once it's let go. A mod that's drawn at each step asked for it

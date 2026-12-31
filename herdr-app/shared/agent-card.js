@@ -19,7 +19,7 @@ import { forChat } from "./for-chat.js";
 import { fullBar } from "./full-bar.js";
 import { called, toldAs } from "./session-name.js";
 import { wholeSentences } from "./last-words.js";
-import { openDoc } from "./docs-open.js";
+import { openDoc } from "./open-page.js";
 import { day } from "./format.js";
 import { lights, lightsWords } from "./motion.js";
 import { openChange } from "./open-changes.js";

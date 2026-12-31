@@ -4,7 +4,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { activityTime, entryLine, entrySays } from "./shared/day-line.js";
 import { allSays, dayRows } from "./shared/day-rows.js";
-import { openActivity } from "./shared/docs-open.js";
+import { openActivity } from "./shared/open-page.js";
 import { drawnPx } from "./shared/lines.js";
 import { here, inRepo, projectIn, usualIn } from "./shared/projects.js";
 import { GAP, INDENT_PX } from "./shared/row.js";

@@ -159,7 +159,7 @@ function closingSession(address, warned) {
   };
 }
 
-// Closing one of these while it sends stops it before it notes what went, so the same could go again (closeHalf in docs-open.js
+// Closing one of these while it sends stops it before it notes what went, so the same could go again (closeHalf in open-page.js
 // asks it for half a page).
 const SENDERS = [
   { mod: MOD, name: "Docs", sending: pageSending },

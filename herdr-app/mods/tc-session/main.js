@@ -14,7 +14,7 @@ import { agents, checking, closeOverlay, exec, panes, props, run, spaces, theme 
 import { terminals } from "./shared/one-read.js";
 import { appIcon } from "./shared/app-icon.js";
 import { iconButton, textButton } from "./shared/buttons.js";
-import { openDoc } from "./shared/docs-open.js";
+import { openDoc } from "./shared/open-page.js";
 import { figures } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
 import { called } from "./shared/session-name.js";

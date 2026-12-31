@@ -5,7 +5,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { rowAnimal } from "./shared/plays.js";
 import { goalOf } from "./shared/agent-card.js";
-import { openDoc } from "./shared/docs-open.js";
+import { openDoc } from "./shared/open-page.js";
 import { figures } from "./shared/figures.js";
 import { day, duration } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";

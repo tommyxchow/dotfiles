@@ -13,7 +13,7 @@ import { isPutAway, isStarted, mayOpen, missedSays } from "./shared/request-do.j
 import { PICTURE, resultIn } from "./shared/request-pictures.js";
 import { whereIn } from "./shared/steps-view.js";
 import { plainly } from "./shared/titles.js";
-import { openActivity } from "./shared/docs-open.js";
+import { openActivity } from "./shared/open-page.js";
 import { entryMenu } from "./shared/activity-view.js";
 import { putOut } from "./shared/motion.js";
 import { landedOf } from "./asked-landed.js";

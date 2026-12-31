@@ -9,7 +9,7 @@ import { toldKept } from "./shared/tell.js";
 import { appIcon } from "./shared/app-icon.js";
 import { goToSession } from "./shared/doc-session.js";
 import { slash } from "./shared/doc-paths.js";
-import { openDoc, openPage } from "./shared/docs-open.js";
+import { openDoc, openPage } from "./shared/open-page.js";
 import { DOC_LIST, taskOf } from "./shared/docs-page.js";
 import { ICON } from "./shared/look.js";
 import { MOD as PAGES_MOD, PAGES } from "./shared/pages.js";

@@ -12,7 +12,7 @@ import { entryMenu } from "./shared/activity-view.js";
 import { STANDS, standsMark } from "./shared/asked-now.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { capital, isHq } from "./shared/decision.js";
-import { openActivity } from "./shared/docs-open.js";
+import { openActivity } from "./shared/open-page.js";
 import { dayOf as dateOf, waitsFor, newestOnTop, unanswered } from "./shared/activity.js";
 import { after } from "./shared/asked-settled.js";
 import { clock, day, daysAgo } from "./shared/format.js";

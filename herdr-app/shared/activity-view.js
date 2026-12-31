@@ -17,7 +17,7 @@ import { goToSession, sessionFinder } from "./doc-session.js";
 import { called, toldAs } from "./session-name.js";
 import { linkTip } from "./link-says.js";
 import { codeWords } from "./code-font.js";
-import { inDocs } from "./docs-open.js";
+import { inDocs } from "./open-page.js";
 import { appsIn } from "./harness.js";
 import { ICON, TEXT, lookOf, textStyle } from "./look.js";
 import { offersCopy } from "./open-menu.js";

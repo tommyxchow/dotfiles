@@ -33,7 +33,7 @@ async function desk(panes = [{ pane: "k", tab: "t", terminal: "session" }], { op
     readTextFile: async (path) => FILES[path.slice(FOLDER.length + 1)] ?? null,
   });
   const { default: Docs } = await loadMod("tc-docs/main.js"),
-    open = await loadMod("../shared/docs-open.js"),
+    open = await loadMod("../shared/open-page.js"),
     pages = await loadMod("../shared/pages.js");
   const { state } = host,
     up = new Map(), // Each page that runs, by its pane.

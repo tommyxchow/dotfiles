@@ -1334,7 +1334,7 @@ test("the × of a page on half the window doesn't close it while its answers are
     });
   await page.click(page.choice(0, "b"));
   await page.click("answers-send");
-  const { closeHalf } = await loadMod("../shared/docs-open.js");
+  const { closeHalf } = await loadMod("../shared/open-page.js");
   host.ran.length = 0;
   closeHalf();
   assert.ok(!host.ran.some(([name]) => name === "pane.close"));

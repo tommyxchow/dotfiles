@@ -12,7 +12,7 @@ import { openChange } from "./shared/open-changes.js";
 import { actionButton, labelWidth } from "./shared/actions.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { BLANK } from "./shared/cheer.js";
-import { openDoc, openList } from "./shared/docs-open.js";
+import { openDoc, openList } from "./shared/open-page.js";
 import { CHANGE, asGrouped, manyRow, opensLine, pickItems, pickRow } from "./shared/pick-rows.js";
 import { NAME_GAP, iconPx, named as naming } from "./shared/session-line.js";
 import { inPlace } from "./shared/cloud-row.js";

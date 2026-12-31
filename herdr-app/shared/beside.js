@@ -13,7 +13,7 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { closeOverlay, focused, layout, notify, openOverlay, props, run, settings, shared } from "herdr";
-import { PLACES } from "./docs-open.js";
+import { PLACES } from "./open-page.js";
 import { isUpSince, panesOf, stripsOf } from "./edges.js";
 import { GAP_PX, apart } from "./gaps.js";
 import { textPx } from "./lines.js";
@@ -65,7 +65,7 @@ const LOOK_MS = 50,
 const MOVES = ["left", "top", "opacity"];
 
 const within = (tab) => panes().filter((pane) => pane.tab === tab);
-// What only fits in a tab once: each of our pages (docs-open.js), and Files and Changes, which follow the session beside them.
+// What only fits in a tab once: each of our pages (open-page.js), and Files and Changes, which follow the session beside them.
 const onceIn = (pane) => (pane.mod === MOD ? pageIn(pane.pane) : (pane.mod ?? null));
 const nameOf = (one) => (PANELS.find(({ mod }) => mod === one) ?? pageOf(one))?.name ?? "That";
 

@@ -3,7 +3,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { kindIcon } from "./shared/activity-view.js";
-import { openActivity } from "./shared/docs-open.js";
+import { openActivity } from "./shared/open-page.js";
 import { day, daysAgo } from "./shared/format.js";
 import { drawnPx, linesOf, wide } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";

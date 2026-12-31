@@ -11,7 +11,7 @@ import { animal } from "./shared/animals.js";
 import { CHARACTERS, drawing } from "./shared/figure.js";
 import { SMALL } from "./home-style.js";
 import { dayOf } from "./shared/activity.js";
-import { openActivity } from "./shared/docs-open.js";
+import { openActivity } from "./shared/open-page.js";
 import { textPx } from "./shared/lines.js";
 import { lookOf, shortCorner, textStyle } from "./shared/look.js";
 import { HELD, isStill } from "./shared/motion.js";

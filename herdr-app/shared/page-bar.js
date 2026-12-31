@@ -10,7 +10,7 @@ import { panes, spaces } from "./one-read.js";
 import { iconButton, shortButton, toggleButton } from "./buttons.js";
 import { changeKey, onHeading } from "./changed.js";
 import { cornerDot } from "./news-dot.js";
-import { PLACES, closeHalf, onHalf, usual, whyNot } from "./docs-open.js";
+import { PLACES, closeHalf, onHalf, usual, whyNot } from "./open-page.js";
 import { TODAY } from "./docs-page.js";
 import { fieldDoor } from "./field.js";
 import { figures, figuresPx } from "./figures.js";

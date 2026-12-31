@@ -392,7 +392,7 @@ import {
 import { SEND_LIMIT } from "./shared/doc-answers.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { slash } from "./shared/doc-paths.js";
-import { inDocs, openDoc } from "./shared/docs-open.js";
+import { inDocs, openDoc } from "./shared/open-page.js";
 import {
   machineOf,
   basename,

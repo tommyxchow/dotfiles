@@ -9,7 +9,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { focused, run } from "herdr";
-import { PLACES, pressPage } from "./docs-open.js";
+import { PLACES, pressPage } from "./open-page.js";
 import { BETWEEN, FRAME, GLYPH, pageCell } from "./folded.js";
 import { count } from "./format.js";
 import { apart } from "./gaps.js";

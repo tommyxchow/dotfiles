@@ -25,7 +25,7 @@ export const NAMED = "tc.docs.named";
 const openedAs = (tab) => (panes().some((p) => p.tab === tab.id && p.terminal) ? [] : PAGES.map((page) => page.name));
 export const gave = (tab, first = openedAs(tab)) => (shared(NAMED)?.[tab.id] ?? first).includes(tab.name);
 
-// What the page was asked to show last (docs-open.js), and which page it's for: `pane`, or `key` for one about to be made.
+// What the page was asked to show last (open-page.js), and which page it's for: `pane`, or `key` for one about to be made.
 export const HANDOFF = "tc.docs.open";
 // Told like which page is up (`SHOWS`), and for the same reason, but never kept: after a restart nobody is waiting for it, and one saved later
 // would come over a newer one. What's in shared state is from a panel older than this one, so the newer of the two counts.

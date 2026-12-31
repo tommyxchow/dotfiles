@@ -22,7 +22,7 @@
 // - The copy button by a doc's title, on its row, or by a heading copies where that is, its title and
 //   path, to paste to a session. The one by words just selected copies those words and where they are, on one line,
 //   and one beside it opens a comment on them.
-// - The doc on screen and its section are kept in shared state (HERE in shared/docs-open.js), where a
+// - The doc on screen and its section are kept in shared state (HERE in shared/open-page.js), where a
 //   session looks up what "this doc" means.
 // - Find marks every match in the open doc and scrolls to one, with the Changes panel's keys:
 //   Ctrl+F, Enter, Shift+Enter and Escape.
@@ -360,7 +360,7 @@ import {
   turnTo,
   setUsual,
   takeOverPlace,
-} from "./shared/docs-open.js";
+} from "./shared/open-page.js";
 import { docIn, docShown, leftIn, sayDoc } from "./shared/doc-tab.js";
 import {
   MOD,
@@ -1949,7 +1949,7 @@ export default class Docs extends View {
 
   // `press=<command>` is the row over the page, whose clicks slide the page as any other's do.
   runCommand(command, cx, clicked = false) {
-    if (command === "asked") this.takeHandoff(cx); // What `ask` in docs-open.js just told.
+    if (command === "asked") this.takeHandoff(cx); // What `ask` in open-page.js just told.
     else if (command === "press=keys") this.handle.focus(); // From a list in the row that closed with nothing picked.
     else if (command.startsWith("press=")) {
       this.todayPage.someone();

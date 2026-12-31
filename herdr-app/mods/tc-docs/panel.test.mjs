@@ -390,7 +390,7 @@ test("a doc pressed anywhere after the docs couldn't be read reads them again, o
 });
 
 test("a page on screen turns to a doc asked for elsewhere before it's drawn again, and one it isn't for stays", async () => {
-  const { openDoc } = await loadMod("../shared/docs-open.js"),
+  const { openDoc } = await loadMod("../shared/open-page.js"),
     tab = { id: "tab1", active: true },
     { docs } = await open(DOCS, {
       spaces: [{ id: "s1", active: true, tabs: [tab] }],
@@ -408,7 +408,7 @@ test("a page on screen turns to a doc asked for elsewhere before it's drawn agai
 });
 
 test("a page asked for a doc uses its cx before it takes it, which is where a copy that an install replaced ends", async () => {
-  const { openDoc } = await loadMod("../shared/docs-open.js"),
+  const { openDoc } = await loadMod("../shared/open-page.js"),
     { docs, cx } = await open(DOCS, {
       spaces: [{ id: "s1", active: true, tabs: [{ id: "tab1", active: true }] }],
       panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }],
@@ -1797,7 +1797,7 @@ test("only the page in the tab that was asked turns to what was asked for", asyn
       { id: "tab2", name: "Docs", named: true },
     ]),
     [one, two] = w.pages,
-    { openPage } = await loadMod("../shared/docs-open.js");
+    { openPage } = await loadMod("../shared/open-page.js");
   w.tick(4);
   w.front(1);
   w.tick(4);
@@ -1821,7 +1821,7 @@ const everyTick = (w) => {
 test("a button still turns the page while the docs can't be read", async () => {
   const w = await two(),
     [{ page, cx }] = w.pages,
-    { openPage } = await loadMod("../shared/docs-open.js");
+    { openPage } = await loadMod("../shared/open-page.js");
   saidNow["tc.docs.shows"] = { tab1: "agents" };
   const list = page.docs;
   page.docs = null;
@@ -1838,7 +1838,7 @@ test("a button still turns the page while the docs can't be read", async () => {
 
 test("a name Herdr refuses holds nothing else up, and a computer still loading keeps what its tabs showed", async () => {
   const w = await two(),
-    { namePanes } = await loadMod("../shared/docs-open.js"),
+    { namePanes } = await loadMod("../shared/open-page.js"),
     { sayPage } = await loadMod("../shared/pages.js");
   saidNow["tc.docs.shows"] = { tab1: "home", "mini/tab7": "agents", gone: "activity" };
   let asks = 0;
@@ -1901,7 +1901,7 @@ test("a tab the command palette made shows the page it names, or gives way to th
 });
 
 test("a second tab of one page closes once it's out of sight", async () => {
-  const { tidyTwins } = await loadMod("../shared/docs-open.js"),
+  const { tidyTwins } = await loadMod("../shared/open-page.js"),
     page = (tab, more) => ({ pane: `p-${tab}`, tab, mod: "tc-docs", ...more });
   // Fresh ids each time, since each tab is asked to close once.
   let n = 0;
@@ -2013,7 +2013,7 @@ test("the ⋯ at every page's top right moves it, and where it went is where pag
 });
 
 test("with nothing to go next to, the menu keeps the places beside it, off, and says why", async () => {
-  const { whyNot } = await loadMod("../shared/docs-open.js"),
+  const { whyNot } = await loadMod("../shared/open-page.js"),
     page2 = { pane: "p2", mod: "tc-docs", tab: "tab1" };
   for (const [panes, why] of [
     [[page2], "This space has nothing to put it next to"],
@@ -2140,7 +2140,7 @@ test("a page opened in its own tab moves back to the terminal it was opened from
   const two = [TERM, { pane: "p5", tab: "tab3", terminal: "t5" }],
     spaces = [{ active: true, tabs: [{ id: "tab1" }, { id: "tab2" }, { id: "tab3" }] }];
   const { docs, cx } = await open(DOCS, { focused: { tab: "tab3", pane: "p5" }, panes: two, spaces });
-  const { openPage, openDoc } = await loadMod("../shared/docs-open.js");
+  const { openPage, openDoc } = await loadMod("../shared/open-page.js");
   openDoc(`${PLANS}/asks.md`);
   host.state.focused = { tab: "tab2", pane: "p3" };
   host.state.panes = [...two, { pane: "p3", mod: "tc-docs", tab: "tab2" }];
@@ -2463,7 +2463,7 @@ test("an old answer that went doesn't hide what a doc asks now", async () => {
 
 test("a Markdown file from outside the docs folders opens to be read, and never joins the docs", async () => {
   const { docs, cx, draw } = await open(DOCS, here),
-    { openDoc } = await loadMod("../shared/docs-open.js"),
+    { openDoc } = await loadMod("../shared/open-page.js"),
     path = "/fake/home/code/CLAUDE.md",
     before = docs.docs.length,
     { readTextFile } = host.state;
@@ -4658,7 +4658,7 @@ test("a pin made on another page shows in a list that's up, and the list's next 
 });
 
 test("a change's picture opens over the page that's on screen, or over Home with none, and keeps Home visible", async () => {
-  const { openPicture } = await loadMod("../shared/docs-open.js");
+  const { openPicture } = await loadMod("../shared/open-page.js");
   const row = await open(DOCS, { props: SIDEBAR, ...SESSION });
   host.ran.length = 0;
   openPicture("/d/two.png");
@@ -6359,7 +6359,7 @@ test("a doc opened from the sidebar joins the ones that are open, and brings and
       focused: { tab: "tab1", pane: "p1" },
       panes: [{ pane: "p1", mod: "tc-docs", tab: "tab1" }],
     }),
-    { openDoc } = await loadMod("../shared/docs-open.js"),
+    { openDoc } = await loadMod("../shared/open-page.js"),
     theirs = storage({ open: JSON.stringify([key("two.md")]) });
   p.docs.me = "p1";
   await fromElsewhere(() => openDoc(`${PLANS}/three.md`), theirs);
@@ -6484,7 +6484,7 @@ test("a press on a page's button does nothing in its draw that no draw may, what
   ]) {
     const w = await tabbed(DOCS, [{ id: "tab1", name: "Docs", named: true }]),
       [{ page, cx }] = w.pages,
-      { openPage } = await loadMod("../shared/docs-open.js");
+      { openPage } = await loadMod("../shared/open-page.js");
     w.tick(4);
     await later();
     before({ page, cx });
@@ -6502,7 +6502,7 @@ test("a press on a page's button does nothing in its draw that no draw may, what
 });
 
 test("tabs brought back from a session are there in the page's first draw, on Docs, wherever the page was left", async () => {
-  const { openTabsBack } = await loadMod("../shared/docs-open.js"),
+  const { openTabsBack } = await loadMod("../shared/open-page.js"),
     gone = ["report.md", "b.md"].map(key),
     files = { ...DOCS, "b.md": "# B\n\nWords.\n" };
   for (const left of ["home", null, key("asks.md")]) {
@@ -6531,7 +6531,7 @@ test("tabs brought back from a session are there in the page's first draw, on Do
 
 test("tabs come back past a pane that's zoomed over the page too, and stay on the doc it shows", async () => {
   const p = await day(),
-    { openTabsBack } = await loadMod("../shared/docs-open.js");
+    { openTabsBack } = await loadMod("../shared/open-page.js");
   p.docs.me = "p1";
   host.state.panes = [
     { pane: "p1", mod: "tc-docs", tab: "tab1", name: "Docs" },
@@ -8555,7 +8555,7 @@ async function behind(more = {}) {
   host.state.panes[1] = { pane: "p2", terminal: "t9", tab: "tab2" };
   w.pages.pop();
   const { tabFace } = await loadMod("../shared/tab.js"),
-    { openDoc } = await loadMod("../shared/docs-open.js");
+    { openDoc } = await loadMod("../shared/open-page.js");
   const turn = () => {
       page.comeBack();
       page.takeHandoff(cx);

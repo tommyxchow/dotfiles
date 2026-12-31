@@ -5,7 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
-import { openDoc } from "./shared/docs-open.js";
+import { openDoc } from "./shared/open-page.js";
 import { WORK } from "./shared/home-data.js";
 import { ICON, lookOf, nested } from "./shared/look.js";
 import { opens } from "./shared/saved-picture.js";

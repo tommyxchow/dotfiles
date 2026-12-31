@@ -3,7 +3,7 @@
 
 import { exec, home } from "herdr";
 import { setShared, shared } from "./shared/one-read.js";
-import { openDoc } from "./shared/docs-open.js";
+import { openDoc } from "./shared/open-page.js";
 import { DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
 import { slash } from "./shared/doc-paths.js";
 import { dayOf } from "./shared/activity.js";

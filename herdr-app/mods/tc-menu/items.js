@@ -8,7 +8,7 @@ import { exec, focused, openOverlay, panes, readTextFile, run, spaces } from "he
 import { setShared, terminals } from "./shared/one-read.js";
 import { apartRow, besideRows } from "./shared/beside.js";
 import { closePane, closeSpace, closeTab, holdsHq, removeWorktree } from "./shared/close-tab.js";
-import { PLACES, besideWhat, isThere, openAt, openDoc, openPageTab, whyNot } from "./shared/docs-open.js";
+import { PLACES, besideWhat, isThere, openAt, openDoc, openPageTab, whyNot } from "./shared/open-page.js";
 import { goToSession } from "./shared/doc-session.js";
 import { dismiss } from "./shared/failures.js";
 import { hiddenRepos, hideRepo, showRepo } from "./shared/hidden-repos.js";

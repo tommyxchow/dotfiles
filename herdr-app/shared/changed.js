@@ -8,7 +8,7 @@ import { setShared, shared } from "./one-read.js";
 import { changesIn, timeUsed, opened } from "./changed-parts.js";
 import { counting } from "./counted.js";
 import { keepLater, toldKept } from "./tell.js";
-import { openActivity } from "./docs-open.js";
+import { openActivity } from "./open-page.js";
 import { CardParts, HoverCards, CARD_ENDS, CARD_SIDE, CARD_ROOM, WIDTH, STEP } from "./hover-card.js";
 import { fileOf, linkTo, LINK_PAD } from "./activity-view.js";
 import { imageCopier } from "./doc-images.js";

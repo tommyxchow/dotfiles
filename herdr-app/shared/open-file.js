@@ -8,7 +8,7 @@ import { exec, home, notify, run, window } from "herdr";
 import { setShared } from "./one-read.js";
 import { pictureKind } from "./doc-images.js";
 import { slash } from "./doc-paths.js";
-import { openDoc, openPicture } from "./docs-open.js";
+import { openDoc, openPicture } from "./open-page.js";
 import { usesProgram } from "./outward.js";
 import { linux, openOnPc, readdir, seenOnPc } from "./where.js";
 

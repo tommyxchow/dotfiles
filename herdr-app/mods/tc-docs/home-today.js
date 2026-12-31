@@ -10,7 +10,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { home, shared } from "herdr";
 import { hue } from "./shared/charts.js";
 import { slash } from "./shared/doc-paths.js";
-import { openActivity, openDoc, openPage } from "./shared/docs-open.js";
+import { openActivity, openDoc, openPage } from "./shared/open-page.js";
 import { DOC_LIST, TODAY } from "./shared/docs-page.js";
 import { figures } from "./shared/figures.js";
 import { duration } from "./shared/format.js";

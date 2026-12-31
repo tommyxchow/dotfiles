@@ -14,7 +14,7 @@ import { showFile } from "./shared/ask-picture.js";
 import { NEW, unreadDot } from "./shared/changed.js";
 import { lengthOn } from "./shared/clip-mark.js";
 import { imageCopier } from "./shared/doc-images.js";
-import { inDocs, openRequest } from "./shared/docs-open.js";
+import { inDocs, openRequest } from "./shared/open-page.js";
 import { count, thousands } from "./shared/format.js";
 import { flat } from "./shared/decision.js";
 import { shippedWords } from "./shared/gist.js";
