@@ -156,7 +156,7 @@ function installed() {
   return join(to, "doc-pictures.mjs");
 }
 // The page's own files and programs are real from here on, on a screen with `fine` pixels for each of Herdr's: 1 on most, 2 on a Mac, whatever
-// this runs on. Comes back with what the helper is asked.
+// this runs on. Comes back with the pictures each run of the helper is asked for.
 function realProgram(fine) {
   const list = host.state.exec,
     helper = installed(),
@@ -169,9 +169,9 @@ function realProgram(fine) {
   };
   host.state.exec = async (program, args, ...more) => {
     if (!`${args?.[0]}`.endsWith("doc-pictures.mjs")) return list(program, args, ...more);
-    asked.push(args);
-    const ask = fine && args[1].endsWith(".json") && JSON.parse(readFileSync(args[1], "utf8"));
-    if (ask) writeFileSync(args[1], JSON.stringify({ ...ask, fine }));
+    const ask = args[1].endsWith(".json") && JSON.parse(readFileSync(args[1], "utf8"));
+    asked.push(ask ? ask.pictures : []);
+    if (ask && fine) writeFileSync(args[1], JSON.stringify({ ...ask, fine }));
     return new Promise((done) =>
       execFile(process.execPath, [helper, ...args.slice(1)], (error, stdout, stderr) =>
         done({ code: error ? 1 : 0, stdout, stderr }),
@@ -205,7 +205,13 @@ test("a doc of 72 pictures shows every one, reads none of them itself, and has t
   assert.equal(shown.filter((one) => one?.path && existsSync(`${home}/${one.path}`)).length, 72);
   assert.ok(shown.every(({ size }) => size.width === 2560));
   assert.equal(existsSync(`${home}/docs-images`), false, "none went through the panel");
-  assert.equal(asked.length, 1);
+  // One run does them all, or on a slow computer, where it stops after 15 seconds, the next does only what's left.
+  assert.equal(asked[0].length, 72);
+  for (const [i, { length }] of asked.entries())
+    assert.ok(
+      !i || length < asked[i - 1].length,
+      `run ${i + 1} asked again for what was done: ${asked.map((a) => a.length)}`,
+    );
   if (process.platform !== "linux")
     for (const { path } of shown) {
       const { width } = imageSize(readFileSync(`${home}/${path}`));
