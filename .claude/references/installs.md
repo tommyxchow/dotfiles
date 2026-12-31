@@ -4,9 +4,9 @@ Read this before you offer or install a tool or library, suggest a service or an
 
 ## Which ones to offer
 
-- **Offer only a well-known, widely used, maintained one**, and prefer one with years of use behind it. A good newer one can still be offered after a harder look, at who makes it and how its bugs get handled.
+- **Offer only one that's maintained and does the job well**, and among several, pick by who's behind it: the platform's or framework's own team, then people with a proven record in that exact area, like long-time maintainers of respected projects or engineers and designers known for that work, then a widely used one with years of releases. For sign-ins, money, encryption, or stored data, years of wide use come before a name. Take an unknown author only when nothing else fits, and after reading the code. Say who makes it and why they're credible when you offer it.
 - **A service or an account goes by the same bar**: a free way first, then one that's still really popular today, and no sign-up at some random site.
-- **Check its official page or registry entry first, and install only from there**: the exact name, the publisher, recent releases, and open advisories, since lookalike packages are a common attack.
+- **Check its official page or registry entry first, and install only from there**: the exact name, the publisher, the license, recent releases, open issues, and open advisories, since lookalike packages are a common attack. A strong name doesn't skip this.
 - **A new client-side dependency** comes with its bundle cost when you ask me about it.
 - **Before you move a pinned or patched package**, look for the reason, which is usually in the commit or AGENTS.md.
 
