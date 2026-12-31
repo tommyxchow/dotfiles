@@ -32,6 +32,14 @@ Install from the main checkout, never from a linked worktree. The installer stop
 in one and names the checkout to use, since its links would break once the
 worktree is removed.
 
+## On a work computer
+
+A checkout whose `origin` isn't `github.com/tommyxchow/dotfiles` is the work copy. There, never suggest,
+quote an install line for, or install a tool that `outside-tools.txt` marks `personal` or doesn't have, unless
+`work-tools.txt` says `fine`. That goes for every section below, The stack page too. The installer already leaves
+those out, and names one that's on the computer in a `NOTE`, or in a `WARN` once Tommy has said no to it. Put
+that line in the report and take nothing away until he says so.
+
 ## Pull
 
 From the repo: `git fetch` then `git pull --ff-only`. Skip pull on a brand-new
@@ -515,7 +523,8 @@ When Herdr ships a redesign or a design update, check the Herdr-defaults rule in
 `docs/stack.md` tells Tommy what they use on every computer. Read it against this one:
 
 - **Missing here:** name each tool on the page that this computer doesn't have, with its step from
-  "By hand on a new computer". Leave out what the page says is for one system or only where it's needed.
+  "By hand on a new computer". Leave out what the page says is for one system or only where it's needed,
+  and on a work computer what's personal only.
 - **Missing from the page:** compare `claude mcp list`, the installed apps, and what this resync added or
   dropped with it. Fix a row that's wrong. A new tool Tommy works with gets a row, and one that's personal to a
   computer, like a game, doesn't. The repo is public, so no account, work tool, or private repo is named.

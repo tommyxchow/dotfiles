@@ -594,6 +594,16 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
 
 ## Plugins and outside skills
 
+- **An outside tool is personal only until I say it's fine at work (2026-12-31).** I don't want to set something
+  up here, like it, resync to work, and have it "leaking data and all that". `outside-tools.txt` marks each one,
+  a script stops the sync at any I haven't answered for, and my picks for work live in the work copy alone.
+  - *A written step* lost, since one already let a work name through the other way.
+  - *Saying here what's fine at work* lost, since this repo is public. So it only ever says personal, or that I
+    haven't said, and a home session can't clear a tool for work.
+  - *A setting that says "this is a work computer"* lost, since a new laptop could miss it. Where the clone came
+    from is already there, and anything that isn't surely home counts as work.
+  - *A hook that blocks such a tool in each session* lost, since Claude Code's own `deniedMcpServers` does it.
+
 - **`tc` stays in the marketplace catalog; do not install it on claude.ai.**
   The catalog entry serves machines that install the plugin instead of running
   the installer. On claude.ai the plugin only surfaces in chat; it

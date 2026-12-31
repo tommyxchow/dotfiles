@@ -25,7 +25,7 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
 
    **The brief names the sites the work needs**, like `releases.herdr.dev` for Herdr, and you check them against the Default environment's list before you start it. One that's missing is mine to add, so ask me first.
 
-   The cloud has no Mobbin, so a `lookup` helper searches it here first and returns words: what each app does, the pick, and what was turned down. A picture you open yourself is 1,000 pixels wide at most.
+   The cloud has no Mobbin, so where it's connected here a `lookup` helper searches it first and returns words: what each app does, the pick, and what was turned down. A picture you open yourself is 1,000 pixels wide at most.
 
    **Herdr's panels go there too**: looks, words, clicks and tests all work. The brief says to put `herdr-app/cloud.sh` before any command that opens a window, as `herdr-app/guide/cloud-session.md` shows. What stays here is motion, the hills' included, the title bar, the clipboard, notifications, and Ctrl held with the pointer, which Herdr doesn't see there. The session that lands the branch runs `node herdr-app/stress.mjs` here and takes the pictures I see.
 3. **Pick the model and effort by `~/.claude/references/models.md`**, unless I named them. It's the one table every session picks from, and it says when this computer's own `~/.local/state/hq/builders.md` goes before it. Read both before you start a worker, and pass the model by its short name, like `--model sonnet`. The usual split is that you find the cause and plan on Opus and Sonnet builds, so a brief for Sonnet names the cause, the files and the check that judges it. When you can't name those yet, the job isn't Sonnet's.

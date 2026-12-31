@@ -196,6 +196,16 @@ test("commits mode flags a committed denylist file and ignores removed lines", (
   assert.doesNotMatch(result.stdout, /quillfeather/);
 });
 
+test("commits mode flags work's own picks of tools, which only belong in the work copy", () => {
+  const { dir, git } = repo();
+  writeFileSync(join(dir, "work-tools.txt"), "fine|steady|open|nothing|brew:steady\n");
+  git("add", ".");
+  git("commit", "-q", "--no-verify", "-m", "chore: picks");
+  const { status, stdout } = scanLast(dir);
+  assert.equal(status, 1);
+  assert.match(stdout, /denylist file: work-tools\.txt/);
+});
+
 test("commits mode skips this test file's planted lines and nothing else", () => {
   const { dir, git } = repo();
   execFileSync("git", ["-C", dir, "checkout", "-q", "-b", "work"]);

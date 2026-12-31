@@ -9,6 +9,7 @@ failed=0
 
 HOME="$tmp/home"
 mkdir -p "$HOME"
+left_out() { return 1; } # As at home. install-outside-tools.test.sh has the work computer.
 . "$here/install-claude-config.sh"
 
 made_up_config='{

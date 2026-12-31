@@ -288,8 +288,8 @@ const SECRETS = [
 // Which of a hit's kinds are a secret, for docs-backup, which has no use for the rest.
 export const SECRET_KINDS = new Set(SECRETS.map(([kind]) => kind));
 
-// A file named like the denylist. Committing one would publish it.
-const DENYLIST_FILE = /(?:^|\/)(?:leak-)?denylist(?:\.txt)?$/i;
+// A file named like the denylist, or work's own picks of tools. Committing one here would publish it.
+const DENYLIST_FILE = /(?:^|\/)(?:(?:leak-)?denylist(?:\.txt)?|work-tools\.txt)$/i;
 
 // This script's tests and its hook's tests plant made-up identifiers on
 // purpose, so a commit scan skips their added lines. Nothing else is skipped.
@@ -554,7 +554,7 @@ export function scanCommits(revArgs, matchers = [], cwd = process.cwd()) {
           line: 0,
           kind: "denylist file",
           match: file,
-          text: "a file named like the leak-check denylist",
+          text: "a file that only belongs at work",
         });
       }
       for (const hit of scanLine(file, matchers)) hits.push({ source: `${short} path`, line: 0, ...hit, text: file });

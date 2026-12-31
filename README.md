@@ -24,7 +24,8 @@ It installs no programs. For each command-line tool the repo calls that isn't
 on PATH, it prints what breaks and the winget or Homebrew line to run: a
 `WARN` for a needed tool like `jq`, a `NOTE` for an optional one like
 `ffmpeg`. The list, one line per tool, is
-`machine-tools.sh`.
+`machine-tools.sh`. On a work copy it leaves out what `outside-tools.txt` marks
+personal only.
 
 On a fresh machine you can also clone, open this repo in Claude Code or
 OpenCode 2, and say **resync**, which follows `docs/resync.md`.
@@ -63,6 +64,7 @@ first, then stops without changing anything (`install-turn.pl`; test:
 | `fonts/*/*.otf`, `fonts/*/*.ttf` | copied into this user's font folder by `install-fonts.sh`: `~/Library/Fonts` on macOS, `%LOCALAPPDATA%\Microsoft\Windows\Fonts` on Windows, under a name for each version, since Windows keeps a loaded font's file open, and registered under the current user so Windows loads it at sign-in, and `~/.local/share/fonts/dotfiles` on Linux, followed by `fc-cache`. These include Figtree, Allo TT for Herdr, the serifs listed below for Docs, and Nordwand Mono for VS Code, Cursor and Ghostty with its classic `l`, `m`, `r` and `f` (stylistic set `ss01`). Symbols Nerd Font is the icon fallback VS Code and Cursor list after it, so prompt and file icons draw in their terminal; Ghostty has those icons built in. Test: `bash install-fonts.test.sh` |
 | `.claude/settings.json` | `~/.claude/settings.json` |
 | `install-claude-config.sh` | sets `leftArrowOpensAgents` to `false` in `~/.claude.json`, the one file Claude Code reads that key from, so Left at an empty prompt does nothing instead of backgrounding the session into the agents view (`claude agents` still opens it); written only when it differs, and never creates the file on your own computer. In a Claude Code cloud session it makes the file and adds Parallel's web search there too. Test: `bash install-claude-config.test.sh` |
+| `outside-tools.txt` | nothing linked: every outside tool, what it sends to whom, and which are personal only. `install-outside-tools.sh` keeps those from being suggested on a work copy, and `bin/work-tools.mjs` checks what a sync brings there (test: `node --test bin/work-tools.test.mjs`). `docs/upstream.md` has the steps |
 | `.claude/CLAUDE.md` | `~/.claude/CLAUDE.md` |
 | `.claude/CLAUDE.md` | `~/.config/opencode/AGENTS.md` (OpenCode 2 user-global instructions) |
 | `.claude/references/` | `~/.claude/references` (situational rules the global file tells agents to read) |

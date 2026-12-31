@@ -279,7 +279,7 @@ wait_with_npm() {
     now="$(cd "$HOME" && npm config get min-release-age 2>/dev/null)" || return 0
     case "$now" in
       undefined)
-        printf "  NOTE  npm here is too old to wait three days before it takes a new release: npm install -g npm@11 updates it\n"
+        printf "  NOTE  npm here is too old to wait three days before it takes a new release; to update it: npm install -g npm@11\n"
         return ;;
       null)
         # A work machine's can be one you may not write.
@@ -371,10 +371,14 @@ for dir in "$HOME/.agents/skills" "$HOME/.agents" "$HOME/.config/opencode/skills
   rmdir "$dir" 2>/dev/null || true
 done
 
+# Which outside tools stay off a work computer. Everything below asks it first.
+. "$DOTFILES/install-outside-tools.sh"
+
 # Outside tools the repo calls. The list, and the install line for each
 # platform, is in machine-tools.sh, so adding a tool is one line there.
 . "$DOTFILES/machine-tools.sh"
 check_tools "$PLATFORM"
+check_work_tools
 
 # Claude Code settings that live only in ~/.claude.json, so no link can carry
 # them. Left at an empty prompt otherwise backgrounds the session and opens the

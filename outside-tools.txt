@@ -1,0 +1,53 @@
+# Every outside tool this setup installs, connects to or sends a session to, and what leaves the computer when it's used.
+# One a line: name|personal or open|what it sends, and to whom|how to spot it
+#
+# personal: never on a work computer. A new tool always starts here, and one with no row counts as this too.
+# open: it was here before 2026-12-31 and Tommy hasn't said yet. Don't add another.
+#
+# This file is public, so it never says a tool is fine at work: only the work copy's own work-tools.txt does. A row that
+# changes is asked about there again. docs/upstream.md has the steps, and bin/work-tools.mjs and install-outside-tools.sh
+# read this. How to spot it: command:<on PATH>, winget:, brew:, npm:, pypi:, linux:, mcp:<name or host>, plugin:, market:,
+# skill:<owner/repo>, script:<host piped into a shell>, site:<host>. What each sends was looked up on 2026-12-31.
+
+parallel|personal|every search and every page address, to Parallel, whose terms don't say how long it keeps them|mcp:parallel mcp:mcp.parallel.ai site:parallel.ai
+mobbin|personal|every search in words, kept with your account by Mobbin|mcp:mobbin mcp:mobbin.com mcp:api.mobbin.com skill:mobbin/skills site:mobbin.com
+yt-dlp|personal|the address of the video, to the site it's on, and a look for updates to GitHub|command:yt-dlp winget:yt-dlp.yt-dlp brew:yt-dlp pypi:yt-dlp repo:yt-dlp/yt-dlp
+deno|personal|a look for updates to Deno, and whatever the code it runs sends|command:deno winget:denoland.deno brew:deno npm:deno script:deno.land
+
+claude-code|open|your prompts, the code a session reads and what its commands print, to Anthropic or the provider that's set. A cloud session gets the whole repo|command:claude linux:claude-code
+claude-in-chrome|open|pictures and the text of the pages it works on, to Anthropic|mcp:claude-in-chrome
+opencode|open|your prompts and the code it reads, to whichever model provider is signed in|command:opencode script:opencode.ai
+gh|open|what you do on GitHub, and since April 2026 a report of each command you run, unless it's turned off|command:gh winget:github.cli brew:gh linux:gh skill:cli/cli
+docs-backup|open|your docs, memory notes and activity log, to a private GitHub repo, once it's turned on|command:docs-backup
+herdr|open|one anonymous count a day of agents, layouts and tabs to Herdr, unless it's turned off|command:herdr-app command:hc brew:herdr-app site:releases.herdr.dev
+chrome-devtools|open|nothing to Google with the settings here. On its own it reports usage and page addresses|command:chrome-devtools npm:chrome-devtools-mcp skill:chromedevtools/chrome-devtools-mcp
+fxtwitter|open|the number of the X post you share, to the volunteers who run FxTwitter|site:api.fxtwitter.com site:fxtwitter.com
+release-check|open|names of npm packages, to npm and to Google's list of security holes|command:release-check site:registry.npmjs.org site:api.osv.dev
+vscode|open|nothing to Microsoft with the settings here. Its extensions can send their own|command:code site:code.visualstudio.com
+flutter|open|crash reports and usage counts to Google, unless it's turned off|command:flutter site:docs.flutter.dev
+next|open|counts of builds and machine details to Vercel, unless it's turned off|npm:next npm:@next/codemod
+expo|open|anonymous usage of its tools to Expo, unless it's turned off|npm:expo npm:expo-doctor
+shadcn|open|names of the parts it looks up, to shadcn/ui|npm:shadcn skill:shadcn-ui/ui
+npm|open|names of the packages you install, your address and Node's version, to npm|command:npm npm:npm npm:pnpm npm:pnpx npm:pnx npm:yarn
+bun|open|names of the packages you install, to npm|command:bun winget:oven-sh.bun brew:oven-sh/bun/bun npm:bun npm:bunx
+typescript-language-server|open|maybe the names of packages a project uses, to npm, to get their types|command:typescript-language-server npm:typescript-language-server npm:typescript plugin:typescript-lsp plugin:typescript-lsp@claude-plugins-official
+uv|open|names of the Python packages it installs, to PyPI|command:uv winget:astral-sh.uv brew:uv
+skill-scanner|open|nothing with the options used here. It has others that would send files off|pypi:cisco-ai-skill-scanner
+skills-cli|open|the name of each skill it installs, to skills.sh. Not used here: the README says not to|npm:skills
+modern-web-guidance|open|usage reports, on by default. Not used here: the docs only say why it was dropped|npm:modern-web-guidance
+
+hex|open|nothing: it turns speech into words on the computer itself, after it downloads its model|command:hex brew:anomalyco/tap/hex skill:anomalyco/hex
+emil|open|nothing: text an agent reads|plugin:emil plugin:emil@emilkowalski market:emilkowalski/skills
+interfaces|open|nothing: text an agent reads|plugin:interfaces plugin:interfaces@interfaces market:jakubkrehel/skills
+frontend-design|open|nothing: text an agent reads|plugin:frontend-design plugin:frontend-design@claude-plugins-official
+react-best-practices|open|nothing: text an agent reads|skill:vercel-labs/agent-skills
+dotfiles|open|nothing: this repo|market:tommyxchow/dotfiles repo:tommyxchow/dotfiles
+jq|open|nothing|command:jq winget:jqlang.jq brew:jq linux:jq
+node|open|nothing|command:node winget:openjs.nodejs.lts brew:node site:nodejs.org
+curl|open|only what it's told to|command:curl winget:curl.curl brew:curl linux:curl
+ffmpeg|open|nothing|command:ffmpeg command:ffprobe winget:gyan.ffmpeg brew:ffmpeg
+zsh|open|nothing|command:zsh brew:zsh linux:zsh
+macmon|open|nothing|command:macmon brew:macmon
+oxfmt|open|nothing found|npm:oxfmt npm:oxlint
+linux-basics|open|nothing: what a new Linux here starts with|linux:git linux:openssh-client linux:unzip linux:ripgrep linux:perl linux:python3 linux:build-essential linux:bubblewrap linux:socat linux:google-chrome-stable
+github-actions|open|nothing from the computer: they run on GitHub|action:actions/checkout action:actions/setup-node action:oven-sh/setup-bun action:actions/upload-artifact

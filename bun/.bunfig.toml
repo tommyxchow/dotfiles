@@ -1,7 +1,7 @@
 # Bun's settings for every project on this machine. A project's own bunfig.toml wins over it.
 [install]
 # Bun takes a release the minute it's published, which is when a hijacked package does its harm. Three
-# days (in seconds) let nearly all get caught first. bunx reads this file, though not a project's.
+# days (in seconds) let nearly all get caught first. A project's own doesn't count for bunx; this one does.
 minimumReleaseAge = 259200
 # Where `bun add -g` puts a tool's command. Bun's own folder isn't on PATH when winget or Homebrew installed it, and this one is.
 globalBinDir = "~/.local/bin"

@@ -4,6 +4,7 @@
 # what counts as present is exactly the stubs, and checks the lines it prints.
 here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/machine-tools.sh"
+left_out() { return 1; } # As at home. install-outside-tools.test.sh has the work computer.
 tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0

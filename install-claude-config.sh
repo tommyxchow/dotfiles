@@ -52,10 +52,12 @@ set_claude_global_config() {
 #   account's connectors (github.com/anthropics/claude-code/issues/116505), so
 #   this can go once it does. Claude Code's docs say a setup script can read
 #   CLAUDE_CODE_REMOTE, which is never true on a computer of one's own, so
-#   nothing changes there. Setup runs before Claude Code first starts, so the
+#   nothing changes there. A work copy's cloud doesn't get it, since Parallel is
+#   personal only, and sessions there use Claude's own search. Setup runs before Claude Code first starts, so the
 #   file is made here, and the keys set after this one find it.
 set_claude_cloud_config() {
   [ "${CLAUDE_CODE_REMOTE:-}" = true ] || return 0
+  ! left_out parallel || return 0
   if [ ! -s "$HOME/.claude.json" ]; then
     (umask 077 && printf '{}\n' > "$HOME/.claude.json") 2> /dev/null || true
   fi

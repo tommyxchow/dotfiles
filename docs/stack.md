@@ -4,7 +4,7 @@ What I use on every computer, what each thing is for, and how it gets there.
 
 **To see what's missing on a computer,** open this repo in Claude Code and say **resync**. It installs what it can, then reads this page against that computer. For the command-line tools alone, `./install.sh` names each missing one with the line that installs it.
 
-Under "Set up by", **installer** means `./install.sh` does it, **resync** means a session does it when I say resync, and **me** means it's in [By hand on a new computer](#by-hand-on-a-new-computer). Everything runs on Mac and Windows unless its row says otherwise.
+Under "Set up by", **installer** means `./install.sh` does it, **resync** means a session does it when I say resync, and **me** means it's in [By hand on a new computer](#by-hand-on-a-new-computer). Everything runs on Mac and Windows unless its row says otherwise. **Personal only** means never on a work computer: [the list](../outside-tools.txt) says what each outside tool sends, and [the sync](upstream.md#what-may-come-to-work) stops at one I haven't cleared.
 
 ## Talking to agents
 
@@ -30,7 +30,7 @@ Under "Set up by", **installer** means `./install.sh` does it, **resync** means 
 | Tool | What it's for | Set up by |
 | --- | --- | --- |
 | **VS Code** | The Flutter debugger, and typing for longer than a small edit, which Files in Herdr does. Its settings, keys and [fonts](../README.md#what-gets-linked) come from here; its extensions don't. | me, then installer |
-| **Command-line tools** | `jq`, `node`, `gh`, `bun`, `curl`, `typescript-language-server`, `chrome-devtools`, `uv`, `ffmpeg`, `yt-dlp`, `deno`, and `zsh` on a Mac. [What breaks without each](../machine-tools.sh). | me |
+| **Command-line tools** | `jq`, `node`, `gh`, `bun`, `curl`, `typescript-language-server`, `chrome-devtools`, `uv`, `ffmpeg`, and `zsh` on a Mac, plus `yt-dlp` and `deno`, which are personal only. [What breaks without each](../machine-tools.sh). | me |
 | **Flutter** | Phone apps, with Android Studio, and Xcode on a Mac. | me |
 | **Ghostty** | A plain terminal, Mac only. | me, then installer |
 
@@ -40,7 +40,7 @@ Under "Set up by", **installer** means `./install.sh` does it, **resync** means 
 | --- | --- | --- |
 | **Claude in Chrome** | Everyday browsing on sites I'm signed in to. | me |
 | **`chrome-devtools`** | A page that's slow, broken or being built, in a clean browser or mine. [How sessions use it](../.claude/references/browser.md). | me |
-| **Mobbin** | How real apps solved a screen. It needs an account, so it's only where I set it up. | me |
+| **Mobbin** | How real apps solved a screen. Personal only: it needs an account, and what's searched goes to Mobbin. | me |
 | **Claude Code plugins** | `emil` for motion and polish, `interfaces` for layout, color, type and wording, `frontend-design` for a look that isn't a template, and `typescript-lsp` for finding type errors. | resync |
 | **Other people's skills** | `gh` for GitHub, `react-best-practices`, `shadcn`, `chrome-devtools-cli`, `debug-optimize-lcp` for slow pages, `hex` and `hex-annotate`. [Where each comes from](resync.md#third-party-skills). | resync |
 
@@ -48,7 +48,7 @@ Under "Set up by", **installer** means `./install.sh` does it, **resync** means 
 
 | Tool | What it's for | Set up by |
 | --- | --- | --- |
-| **Parallel** | Web search and page reading for sessions. Free, with no sign-in. | me |
+| **Parallel** | Web search and page reading for sessions. Free, with no sign-in. Personal only, since every search goes to Parallel. At work, sessions use Claude's own search. | me |
 | **Blender** | Pictures, clips and 3D models that a session builds from code. Only set up on Windows so far. | me |
 | **[next-template](https://github.com/tommyxchow/next-template)** | What a new web project starts from: Next.js, React, TypeScript, Tailwind and shadcn/ui, ready for Vercel or Cloudflare. [The full list](https://github.com/tommyxchow/next-template#stack). | nothing to set up |
 
@@ -62,9 +62,9 @@ In this order. From step 3 on, a session can help with the rest.
 4. **[Herdr](https://github.com/herdrdev/herdr-app#install).** On a Mac that's `brew install --cask herdr-app`. Open it, then say **resync** again for my panels.
 5. **Claude Code's dictation.** Type `/voice hold` once in Herdr and allow the microphone. [If nothing asks](https://code.claude.com/docs/en/voice-dictation#terminal-not-listed-in-macos-microphone-settings), its docs have the fix.
 6. **Chrome:** add the [Claude in Chrome extension](https://chromewebstore.google.com/detail/claude/fcoeoabgfenejglbffodgkkbkcdhcgfn), sign in, and turn it on by default in `/chrome`. For `chrome-devtools`, turn on the switch at `chrome://inspect/#remote-debugging`, and press Allow when Chrome asks.
-7. **Search:** `claude mcp add --transport http --scope user parallel https://mcp.parallel.ai/mcp`
+7. **Search, personal only:** `claude mcp add --transport http --scope user parallel https://mcp.parallel.ai/mcp`
 8. **Sign-ins that are left:** `opencode auth login` only for a provider this computer has a plan for, and the Claude app on my phone.
 9. **Windows Terminal,** only if I use OpenCode in it: [five shortcuts](../README.md#what-gets-linked) to paste into its settings.
 10. **claude.ai and grok.com:** paste in [the short rules](../.claude/CLAUDE.web.md).
-11. **When I need them:** [VS Code](https://code.visualstudio.com/download), [Flutter](https://docs.flutter.dev/install), [Ghostty](https://ghostty.org/download), [Blender](https://www.blender.org/download/), [Mobbin](https://mobbin.com/mcp), and `docs-backup on <owner/repo>` for a daily copy of my docs, memory notes, activity log and HQ's notes, never on a work computer.
+11. **When I need them:** [VS Code](https://code.visualstudio.com/download), [Flutter](https://docs.flutter.dev/install), [Ghostty](https://ghostty.org/download), [Blender](https://www.blender.org/download/), [Mobbin](https://mobbin.com/mcp) (personal only), and `docs-backup on <owner/repo>` for a daily copy of my docs, memory notes, activity log and HQ's notes, never on a work computer.
     - **[Hex](https://github.com/anomalyco/hex), to dictate everywhere with my words.** On a Mac that's `brew install --cask anomalyco/tap/hex`. Finish its own setup, then say **resync** for my settings and words. On a Mac it asks for Microphone, and for Screen Recording the first time I use Annotate. From macOS 27.3 it also asks for [System & App Protection Override](https://support.apple.com/en-us/149699), which was Accessibility before, and Hex 3.9.1 only finishes its setup with the full one, **Bypass System Protections**, [not with chosen apps](https://github.com/anomalyco/hex/issues/4233). That gives it full control of the Mac.

@@ -4,6 +4,7 @@ Read this before you offer or install a tool or library, suggest a service or an
 
 ## Which ones to offer
 
+- **A new third-party tool is personal only until I say it's fine at work.** Say what it sends and to whom when you offer it, and in this setup's own repo give it a `personal` row in `outside-tools.txt`. On a work computer, never offer or install one that's personal only or missing from that list, unless the work copy's `work-tools.txt` says fine, and use what's there instead, like Chrome or the built-in search.
 - **Offer only one that's maintained and does the job well**, and among several, pick by who's behind it: the platform's or framework's own team, then people with a proven record in that exact area, like long-time maintainers of respected projects or engineers and designers known for that work, then a widely used one with years of releases. For sign-ins, money, encryption, or stored data, years of wide use come before a name. Take an unknown author only when nothing else fits, and after reading the code. Say who makes it and why they're credible when you offer it.
 - **A service or an account goes by the same bar**: a free way first, then one that's still really popular today, and no sign-up at some random site.
 - **Check its official page or registry entry first, and install only from there**: the exact name, the publisher, the license, recent releases, open issues, and open advisories, since lookalike packages are a common attack. A strong name doesn't skip this.

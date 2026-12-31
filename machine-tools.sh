@@ -6,7 +6,8 @@
 # One tool per line: name|needed or optional|Windows line|macOS line|what
 # breaks without it. An empty Windows or macOS line means the tool isn't
 # checked on that platform. Elsewhere the line is the shared one when both
-# match, or a plain "install <tool>". Package ids were checked with
+# match, or a plain "install <tool>". Each has a row in outside-tools.txt too, which says
+# whether it's personal only: on a work copy such a one is never suggested. Package ids were checked with
 # `winget show --id` and formulae.brew.sh on 2026-12-07, Bun's with bun.com on 2026-12-23, and yt-dlp's and Deno's
 # on 2026-12-31. winget's yt-dlp would bring a second ffmpeg, hence --skip-dependencies.
 MACHINE_TOOLS='
@@ -38,6 +39,10 @@ check_tools() {
       *) if [ "$win" = "$mac" ]; then line=$win; else line="install $name"; fi ;;
     esac
     [ -n "$line" ] || continue
+    if left_out "$name"; then
+      printf "  SKIP  %s (personal only: outside-tools.txt)\n" "$name"
+      continue
+    fi
     if command -v "$name" >/dev/null 2>&1; then
       present="${present:+$present, }$name"
     else

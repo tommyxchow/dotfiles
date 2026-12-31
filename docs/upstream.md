@@ -58,6 +58,20 @@ from there, and never clone the fork again.
   work-only file, if none is there yet, telling every session to add a name
   to the denylist when one turns up.
 
+## What may come to work
+
+An outside tool I like at home could arrive at work with a sync, get used there, and send work's data to a
+company nobody there approved. So the other direction has a script as well: `bin/work-tools.mjs`.
+
+- **`outside-tools.txt`**, here, has a row for each outside tool: what it sends, and `personal` or `open`. `personal`
+  never goes to work. `open` is one that was here before 2026-12-31 and that I haven't marked. A new one is always
+  `personal`, and a tool with no row counts as that too. This repo is public, so the list never says one is fine at work.
+- **`work-tools.txt`**, in the fork only, holds my picks for work: `fine` or `out`, each with the row I answered for.
+  When that row changes later, like a tool that starts to send more, I'm asked again. Only my own answer puts one of
+  those there. A session can add `none` for a program that's no outside tool, and nothing else.
+  `leak-check` stops a push of that file to this repo.
+- **The installer** in the fork suggests nothing that's personal only, and says when such a tool is on the computer.
+
 ## 1. At work: `upstream note`
 
 When I say `upstream note` in the fork, build the note and put it on the
@@ -101,7 +115,7 @@ fork, or send anything anywhere.
    reworded generically.
 6. Strip everything that identifies work: company or product names, internal
    repos, hosts, URLs, ticket ids, people, internal tools or services,
-   proprietary code, and secrets. If an idea can't be stated without them,
+   proprietary code, secrets, and which outside tools are allowed there. If an idea can't be stated without them,
    leave it out and only count it.
 7. Write the note to a temporary file and copy it only through the checker,
    from the copy of this repo that step 1 got, since the fork's own copy can
@@ -288,9 +302,38 @@ ever pushed to this repo.
    in the fork's history and, with approval, run `git merge -s ours --no-edit
    <first hash>`. Then sync the rest as usual.
 
+   **Then check which outside tools come with it, before anything is changed.** Take the check itself from the
+   target, since the fork's own can be older, and run it where both commits are. `$scratch` is a new temporary folder:
+
+   ```bash
+   mkdir -p "$scratch/check"
+   git archive "$target" bin/work-tools.mjs bin/work-tools-find.mjs outside-tools.txt | tar -xf - -C "$scratch/check"
+   node "$scratch/check/bin/work-tools.mjs" check "$last" "$target" <fork>/work-tools.txt
+   ```
+
+   Exit 0 means nothing to ask in what it can see. **On 1, stop and ask me**, all in one message: each tool, what it
+   sends, and your pick, which is `out` for a personal one. For one it says isn't on the list, find out first what it
+   sends, and for a settings file it couldn't read, read it first. Write my answers with the same script and run the check again until it exits 0:
+   `answer fine <target> <fork>/work-tools.txt <name>...`, and the same with `out`. On 2 it couldn't run, so
+   fix that first. Never go on without it, and never answer for me.
+
+   Two kinds need no question. It names a page a doc only links to without stopping, and asks once something uses that
+   address. A program that's part of the system, or a word that's no program at all, you settle yourself after reading
+   its place: `answer none <target> <fork>/work-tools.txt command:<name>...`. The last run lists those, so put that
+   line in the close, with what it says it can't see.
+
+   When the fork has no `work-tools.txt` yet, also run `look` from there and put what it lists in the same message:
+   the personal ones that are on this laptop already. It only reports, and I decide what goes.
+
+   For each server I say no to, add its address to `deniedMcpServers` in the fork's `.claude/settings.json`, like
+   `{ "serverUrl": "https://mcp.parallel.ai/*" }`. Claude Code then refuses to connect to it, or to add it again
+   (tried on Windows, 2026-12-31). Where the check says a settings file would turn a tool on by itself, take it out of
+   the fork's copy of that file.
+
 3. Take the shared files as they are here, adapted wording included, since
    shared files stay identical. Bring over the rest of what this repo tracks
-   the way the fork already does, and leave the fork's work-only files alone.
+   the way the fork already does, and leave the fork's work-only files alone,
+   `work-tools.txt` included.
    A computer's plan, accounts and who builds there stay in its own state
    folder, like `~/.local/state/hq/builders.md`. A line about them that an
    earlier sync brought goes, even where the fork edited it.
