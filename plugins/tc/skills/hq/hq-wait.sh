@@ -572,7 +572,8 @@ carry() {
       }
       # hc can list a new one before it knows that an agent runs in it.
       if (stood == "-" && (address in at) && at[address] != "-") stood = "starting"
-      if (stood ~ /^(blocked|error)$/ && at[address] == "working" && now[address] == was) stood = "working"
+      # Seen as anything but stopped since, even done, so a second prompt in the same turn is news.
+      if (stood ~ /^(blocked|error)$/ && (address in at) && at[address] !~ /^(blocked|error|ended|exited|-)$/ && now[address] == was) stood = "working"
       print address, name, was, stood
     }
     FILENAME == ARGV[1] { told[$1] = $2; as[$1] = $3; next }
@@ -642,8 +643,19 @@ keep_since() {
 # Stopped while it notes what it told, those notes go back to what they were,
 # since HQ may never read what a stopped run printed.
 noting=""
+# The other notes a stopped run takes back, each as it was, or gone where there was none.
+notes() {
+  printf '%s\n' "$errors_told" "$quiet_told" "$today-told" "$reviewed-told"
+  [ ! -e "$empty" ] || printf '%s\n' "$autopilot"
+}
+unnote() {
+  local note
+  while IFS= read -r note; do
+    if [ -f "$made/${note##*/}" ]; then cp -p "$made/${note##*/}" "$note"; else rm -f "$note"; fi
+  done < <(notes)
+}
 trap 'kill "$!" "$watch_pid" 2>/dev/null; rm -f "$can_go" "$can_go.$$"
-  [ -z "$noting" ] || { cp "$made/list-was" "$handoff"; cp "$made/answers-were" "$answers_told"; } 2>/dev/null
+  [ -z "$noting" ] || { cp "$made/list-was" "$handoff"; cp "$made/answers-were" "$answers_told"; unnote; } 2>/dev/null
   [ ! -e "$made/held" ] || { read -r by _ <"$awake" && [ "$by" != $$ ] || rm -f "$awake"; } 2>/dev/null
   cleanup; exit 143' TERM INT HUP
 
@@ -967,16 +979,19 @@ fi
 # All of it is out, so now it's noted as told.
 cp "$handoff" "$made/list-was" 2>/dev/null
 cp "$answers_told" "$made/answers-were" 2>/dev/null
+# A note's age decides when Today and the next review are due.
+while IFS= read -r note; do cp -p "$note" "$made/${note##*/}" 2>/dev/null; done < <(notes)
 noting=1
 [ ! -e "$before.ok" ] || { carry "$moved.told" "$moved" "$moved.now" >"$before.new" && keep "$before.new"; }
 keep_since
 [ ! -e "$empty" ] || printf '%s\nby itself\n' "$(date +%s)" >"$autopilot"
-[ -z "$day" ] || { rm -f "$today"; : >"$today-told"; }
+[ -z "$day" ] || : >"$today-told"
 [ -z "$landed" ] || : >"$reviewed-told"
 [ -z "$failed" ] || { { tail -n 200 "$errors_told" 2>/dev/null; printf '%s\n' "$failed" | cut -f1; } >"$errors_told.new" && mv "$errors_told.new" "$errors_told"; }
 [ ! -s "$silent" ] || { { tail -n 200 "$quiet_told" 2>/dev/null; cut -f1 "$silent"; } >"$quiet_told.new" && mv "$quiet_told.new" "$quiet_told"; }
 # One step for the rest, since from here a stop would come after the end.
 trap '' TERM INT HUP
+[ -z "$day" ] || rm -f "$today"
 [ ! -e "$made/held" ] || echo "$$ rest" >"$awake"
 if [ -n "$closed" ]; then
   # With those told before and still there, by name. One that came since the look isn't among them.

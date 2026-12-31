@@ -1,7 +1,41 @@
 #!/usr/bin/env bash
 # Tests for hq-wait.sh, with untouched.sh and inbox-check.sh. Run with bash.
-parts="answers away landed sessions quiet closes"
+parts="answers away landed sessions quiet closes notes"
 . "$(dirname "$0")/hq-wait.fixture.sh" || exit 1
+
+if [ "$1" = notes ]; then
+# Stop the wait on the very next command after it writes the note, even when the write is a shell builtin.
+stop_after_note() {
+  cat >"$stub/stop-after" <<'EOF'
+unset BASH_ENV
+trap 'if [[ ${BASHPID:-$$} = $$ && $stop_note -nt $stop_marker ]]; then trap - DEBUG; kill -TERM "$$"; fi' DEBUG
+EOF
+  touch -t 202101010000 "$stub/marker"
+  stop_note="$1" stop_marker="$stub/marker" BASH_ENV="$stub/stop-after" HQ_WAIT_TOTAL=15 bash "$hq/hq-wait.sh" 100 >/dev/null
+  [ "$?" = 143 ] || { echo "FAIL  did not stop after writing $1"; failed=1; }
+}
+
+reset
+today="$state/today"
+reviewed="$state/landed-reviewed"
+echo '8 new on Today' >"$today"
+: >"$today-looked"
+repo() { git -C "$tmp/repo" -c user.name=me -c user.email=me@example.com "$@"; }
+repo init -q
+repo commit -qm first --allow-empty
+repo rev-parse HEAD >"$reviewed"
+echo 'let it be seen' >"$tmp/repo/panel.js"
+repo add panel.js && repo commit -qm second && repo update-ref refs/remotes/origin/main HEAD
+touch -t 202001010000 "$reviewed" "$reviewed-told" "$today-told"
+# The child's news ends even a wait that wrongly thinks both notices were already told.
+echo '{"children":[{"status":"done","terminal":"t3","turn":2}],"ended":true,"reason":"children"}' >"$stub/news"
+stop_after_note "$today-told"
+[ "$today-told" -ot "$stub/marker" ] || { echo "FAIL  Today lost the time of its earlier notice"; failed=1; }
+stop_after_note "$reviewed-told"
+out=$(HQ_WAIT_TOTAL=15 bash "$hq/hq-wait.sh"); code=$?
+check "Today comes back after the wait stopped while noting it" 0 "^8 new on Today$" "$code" "$out"
+check "the review comes back after the wait stopped while noting it" 0 "^1 commit with code " "$code" "$out"
+fi
 
 if [ "$1" = answers ]; then
 # answer <to> <answer's other fields as JSON> [typed]: a line as activity.mjs
@@ -380,7 +414,32 @@ children t7g nav 1 working >"$stub/ls"
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "a return for something else tells it" 0 "^tc-docs: stopped at Herdr's 50ms limit" "$code" "$out"
 rm -f "$stub/ls"
+# A wait stopped in the instant it notes what it told says it again.
+reset
+rm -f "$HOME/.local/state/hq/errors-told"
+panel_error "stopped as noted" 2026-12-25 >"$HOME/.local/state/herdr-errors.jsonl"
+real_mv=$(command -v mv)
+printf '#!/bin/bash\n"%s" "$@"\ncase "$*" in *errors-told) kill -TERM "$PPID" ;; esac\n' "$real_mv" >"$stub/bin/mv"
+chmod +x "$stub/bin/mv"
+children t7g nav 1 working >"$stub/ls"
+HQ_WAIT_TOTAL=15 bash "$hq/hq-wait.sh" >/dev/null 2>&1
+rm "$stub/bin/mv"
+out=$(HQ_WAIT_TOTAL=15 bash "$hq/hq-wait.sh"); code=$?
+check "a panel error, in a run stopped as it noted it" 0 "^tc-docs: stopped as noted" "$code" "$out"
 rm -f "$HOME/.local/state/herdr-errors.jsonl"
+
+# A second prompt in one turn is news, when no look saw the worker at work after the first.
+reset
+children t7g nav 2 working t7c third 0 working >"$stub/ls"
+(within 30 started; children t7g nav 2 blocked t7c third 0 working >"$stub/ls") &
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "the first prompt is told" 0 "^t7g nav: .*blocked$" "$code" "$out"
+children t7g nav 2 done t7c third 0 working >"$stub/ls"
+quiet_for "a worker done after its prompt was told"
+children t7g nav 2 blocked t7c third 0 working >"$stub/ls"
+out=$(HQ_WAIT_TOTAL=15 bash "$hq/hq-wait.sh"); code=$?
+check "and so is the next one of the same turn" 0 "^t7g nav: .*blocked$" "$code" "$out"
+rm -f "$stub/ls"
 
 # last_said <minutes ago> <what>: how the transcript of the worker `busy` ends, with nothing after it.
 last_said() {
