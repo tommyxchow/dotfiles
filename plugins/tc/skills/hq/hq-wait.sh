@@ -8,7 +8,8 @@
 # question in Docs, in the sidebar, or in its own terminal, "reason: away" once
 # I have left the computer for 20 minutes, "reason: slow" with each step of the
 # work that got slower, repeat failures and late replies every ten minutes, "reason: error"
-# with each way one of our Herdr panels failed to draw, once a day, "reason: quiet"
+# with each way one of our Herdr panels failed to draw, once a day, and one that
+# is only slow and not new just with the next return, "reason: quiet"
 # with a child that reads as working but has written nothing for 45 minutes,
 # once per silence, since its background job can hang, "reason: cloud" with a
 # cloud session that waits on me, or when nobody has looked at one for a while,
@@ -166,12 +167,17 @@ his_own() {
 # Where Herdr's panels log a draw that failed (herdr-app/shared/error-log.js), and which HQ was told of, by the day.
 errors="$HOME/.local/state/herdr-errors.jsonl"
 errors_told="$HOME/.local/state/hq/errors-told"
-# Each not told yet, as "<its key> <its day><tab><what to say>". A day starts at 5am here, as slow-steps has it.
+# Each not told yet, as "<its key> <its day><tab><what to say>". A day starts at 5am here, as slow-steps has it. With `urgent`, only
+# those that end a wait: all but one that is only slow and that HQ was told of on another day, which comes with the next return.
 new_errors() {
   [ -s "$errors" ] && [ -d "${errors_told%/*}" ] || return 0
   tr -d '\r' <"$errors" |
     jq -r '"\(.key) \(.last | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601 - 18000 | strflocaltime("%Y-%m-%d"))\t\(.panel): \(.says)\(if .drawing == "" then "" else ", drawing " + .drawing end), \(.count) in all, last \(.last)\(if .trace[0] then ". At " + .trace[0] else "" end)"' 2>/dev/null |
-    tr -d '\r' | TOLD="$errors_told" awk -F '\t' 'BEGIN { while ((getline line < ENVIRON["TOLD"]) > 0) told[line] = 1 } !($1 in told)'
+    tr -d '\r' | TOLD="$errors_told" URGENT="$1" awk -F '\t' '
+      function kind(key) { sub(/ [^ ]*$/, "", key); return key }
+      BEGIN { while ((getline line < ENVIRON["TOLD"]) > 0) { told[line] = 1; known[kind(line)] = 1 } }
+      ($1 in told) || (ENVIRON["URGENT"] != "" && kind($1) in known && $1 ~ / \| (stopped at Herdr.s [0-9]+ms limit for one draw|the window keeps standing still for over [0-9]+ms)/) { next }
+      { print }'
 }
 # new_landed: the code on this repo's main since the last commit a review read, which HQ keeps in $reviewed, once three hours have
 # passed since then and since HQ was last told. With none noted, it's all since landed-review.txt began. origin/main is
@@ -679,7 +685,7 @@ fi
     look_today
     # Its time is taken before the read, so one logged meanwhile is read at the next look.
     if [ "$errors_looked" -nt "$errors" ]; then found=
-    else touch "$errors_looked"; found=$(new_errors)
+    else touch "$errors_looked"; found=$(new_errors urgent)
     fi
     gone_quiet "$moved.now" >"$silent"
     in_cloud

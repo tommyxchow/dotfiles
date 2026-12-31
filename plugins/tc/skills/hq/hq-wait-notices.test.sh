@@ -369,6 +369,18 @@ quiet_for "an error told today was told again"
 panel_error "no title" 2026-12-24 >"$HOME/.local/state/herdr-errors.jsonl"
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "and one that's back another day is told again" 0 "^tc-docs: no title" "$code" "$out"
+# One that's only slow ends a wait the first time. After that it comes with the next return.
+slow="stopped at Herdr's 50ms limit for one draw"
+panel_error "$slow" 2026-12-23 >"$HOME/.local/state/herdr-errors.jsonl"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a panel that's slow for the first time" 0 "^tc-docs: stopped at Herdr's 50ms limit" "$code" "$out"
+panel_error "$slow" 2026-12-24 >"$HOME/.local/state/herdr-errors.jsonl"
+quiet_for "one known to be slow, back another day"
+children t7g nav 1 working >"$stub/ls"
+(within 30 started; children t7g nav 1 blocked >"$stub/ls") &
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a return for something else tells it" 0 "^tc-docs: stopped at Herdr's 50ms limit" "$code" "$out"
+rm -f "$stub/ls"
 rm -f "$HOME/.local/state/herdr-errors.jsonl"
 
 # last_said <minutes ago> <what>: how the transcript of the worker `busy` ends, with nothing after it.
