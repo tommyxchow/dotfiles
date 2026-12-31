@@ -2903,7 +2903,7 @@ const toldOf = (ask, group) => ({
   who: ask.boardKey ? ask.who : null,
   via: Boolean(ask.boardKey),
 });
-// What was picked or sent is kept already, so with no Docs row to hear this, nothing here has failed.
+// What was picked or sent is kept already, so with no Docs part in the sidebar to hear this, nothing here has failed.
 function tellDocs(words) {
   try {
     run(`tc-docs.${words}`);

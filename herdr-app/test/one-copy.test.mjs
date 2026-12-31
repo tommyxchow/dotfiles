@@ -125,7 +125,7 @@ function looksIn(name, order) {
 }
 for (const [who, props] of [
   ["an open page", null],
-  ["the sidebar's row", { part: "row" }],
+  ["the part in the sidebar", { part: "sidebar" }],
 ])
   test(`docs that come in to ${who} copy each list once`, async () => {
     let saves = 0;

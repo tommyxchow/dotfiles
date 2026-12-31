@@ -4,7 +4,8 @@
 // of its own, with a blue dot before each section that's new since you read it, blue behind what's new among older words,
 // and a small one at the bottom that steps through those (changes.js).
 //
-// - `{ part: "row" }` is the sidebar's place for the page buttons where its top row has no room for them (pages-row.js). Anything else is the page.
+// - `{ part: "sidebar" }` is the one in the sidebar. It draws the page buttons where the top row has no room for them (sidebar-pages.js), and does
+//   what goes on with no page open: it sends your answers and keeps the docs that need you. Anything else is the page.
 // - Home and Agents are home-page.js, and Activity, the log of what agents shipped and what was decided, activity-page.js.
 //   Analytics, how the week or the month went in charts, is analytics-page.js. Each is drawn in place of a doc, so Back, Forward and a reload treat it as one.
 // - It reads the folders in shared/docs-page.js and never edits a doc.
@@ -241,7 +242,7 @@ import { awayButton, signIcon, goTo as toSession } from "./home-parts.js";
 import { setBudget } from "./home-facts.js";
 import { budgetIn } from "./shared/usage.js";
 import { copyWidth } from "./picture-size.js";
-import { fitPages, pagesRow } from "./pages-row.js";
+import { fitPages, sidebarPages } from "./sidebar-pages.js";
 import { BACK, GROW, ImageView, UNDER_MS, pictureShade } from "./image-view.js";
 import { Said } from "./said.js";
 import { STRANDED, forTheme, pictureIn, pictureKind, sameSize, waits } from "./shared/doc-images.js";
@@ -869,13 +870,16 @@ class Behind extends View {
 }
 
 const DAY_LINE = "home.day-line";
+// "row" is what the layout called it until 2026-12-31. An install writes the layout last, and one held back for an older Herdr keeps the old one,
+// where this would draw a whole page in the sidebar. The old word can go in March 2027.
+const SIDEBAR_PARTS = ["sidebar", "row"];
 
 export default class Docs extends View {
   init(_props, cx) {
-    this.row = props()?.part === "row";
+    this.inSidebar = SIDEBAR_PARTS.includes(props()?.part);
     this.onlyPicture = props()?.part === "picture" ? props() : null;
     if (!checking()) {
-      if (!this.row) {
+      if (!this.inSidebar) {
         void clearOldSends(cx);
         bindCopy(cx);
         cx.bind_keys(
@@ -931,7 +935,7 @@ export default class Docs extends View {
     this.docs = lastDocs();
     this.visitors = new Map(); // Files from outside the docs folders, by their keys, for as long as the page is here.
     this.error = null;
-    if (!this.row) {
+    if (!this.inSidebar) {
       // Its doc's, for a question's picture, and an agent's own is in none.
       const alone = this.onlyPicture && (this.onlyPicture.doc?.key ?? null);
       this.open = this.onlyPicture ? [alone].filter(Boolean) : openDocs();
@@ -1240,14 +1244,14 @@ export default class Docs extends View {
     }
     // A check renders once and reports anything still waiting, so it loads nothing.
     if (checking()) return;
-    if (this.row) lend(this.motion, cx);
+    if (this.inSidebar) lend(this.motion, cx);
     firstRun();
     fromBefore();
-    if (this.row) {
+    if (this.inSidebar) {
       forgetReplies();
       nameReplies();
     }
-    this.wasTyping = this.row || this.onlyPicture ? null : keeps.back();
+    this.wasTyping = this.inSidebar || this.onlyPicture ? null : keeps.back();
     if (this.onlyPicture?.pair && this.onlyPicture.doc) {
       const doc = pairSource();
       if (doc) {
@@ -1274,12 +1278,12 @@ export default class Docs extends View {
     }
     this.askedAt = Date.now(); // Herdr can drop the task before it even starts.
     cx.spawn((cx) => this.load(cx, true));
-    if (!this.row && !this.docs) {
+    if (!this.inSidebar && !this.docs) {
       this.wait.start(cx, () => !this.docs && !this.error);
       if (!this.onlyPicture) cx.spawn((cx) => this.readEarly(cx));
     }
     for (const dir of folders()) cx.spawn((cx) => this.watch(dir, cx));
-    if (this.row) {
+    if (this.inSidebar) {
       hear(this, cx, [...PAGE_COUNTS, SHOWS, LIGHT, SIDEBAR_ROOM], (cx) => cx.notify()); // The buttons are its own while the sidebar is folded.
       this.keepUp(cx);
       cx.timer.every(1000, (cx) => {
@@ -1296,7 +1300,7 @@ export default class Docs extends View {
     if (this.docs) {
       this.tidyOpen(cx);
       this.takeHandoff(cx);
-    } // The row's list is here already, so no other doc flashes by.
+    } // The list of the part in the sidebar is here already, so no other doc flashes by.
     hear(this, cx, [WHY, TESTING, HANDOFF], (cx) => cx.notify());
     const hasClosed = ownClosed();
     hear(this, cx, [CLOSED], (cx) => hasClosed() && cx.notify());
@@ -1743,7 +1747,7 @@ export default class Docs extends View {
     this.error = null;
     grouped(docs); // Both go through every doc, the first time by its words, which is too long for a draw.
     reads(docs);
-    if (!this.row && !this.onlyPicture) {
+    if (!this.inSidebar && !this.onlyPicture) {
       this.tidyOpen(cx);
       this.listIn(cx);
     }
@@ -1765,7 +1769,7 @@ export default class Docs extends View {
       // What changed in the open doc is worked out here, or the draw that brings it would do it.
       const ready = async (docs) => {
         await pictures;
-        const open = this.row ? null : docs.find(({ key }) => key === this.active);
+        const open = this.inSidebar ? null : docs.find(({ key }) => key === this.active);
         if (open) {
           this.recall(open, cx); // Not waited for: the list is worth more than the words that were there before.
           await marksReady(open, wait);
@@ -1782,27 +1786,27 @@ export default class Docs extends View {
       docs = lastDocs() ?? docs; // Two loads can wait for the same moment, and the older one can come out last.
       job("docs coming in", () =>
         oneRead(() => {
-          if (!this.row) {
+          if (!this.inSidebar) {
             this.holdOver(docs);
             this.keepHeights(docs); // After that, which goes by how it was.
           }
           // The bar that's up in the open doc stays up through the save, even one that rewrites the doc after it was read.
-          const open = this.row ? null : this.doc(),
+          const open = this.inSidebar ? null : this.doc(),
             up = open && this.changed.now && this.changed.on === marks(open).pieces,
             first = !this.docs;
           this.docs = docs;
           // A stroke can end before the picture window's next tick. Move its targets with the doc.
           if (this.onlyPicture?.pair && this.zoomed?.set && this.zoomed.set.doc.hash !== this.doc()?.hash)
             this.readImage(this.zoomed, cx);
-          if (!this.row && !this.onlyPicture) this.followMoved(); // Before what's typed is looked after, which is by the open doc.
+          if (!this.inSidebar && !this.onlyPicture) this.followMoved(); // Before what's typed is looked after, which is by the open doc.
           // A box being typed in goes over to its question as it is now before the next draw, which would leave it out and take its keyboard.
           if (open && this.answers.typingAt(open) >= 0 && this.doc()) this.answers.tick(this.doc());
           if (up && this.doc()) this.keepShown(this.doc());
           this.error = null;
           read = true;
           this.readList = true; // A list from the last copy doesn't end retries.
-          if (this.row) follow(this.docs); // Here too, so an answered doc its session edits doesn't ask for a second first.
-          if (!this.row && !this.onlyPicture) {
+          if (this.inSidebar) follow(this.docs); // Here too, so an answered doc its session edits doesn't ask for a second first.
+          if (!this.inSidebar && !this.onlyPicture) {
             this.tidyOpen(cx);
             if (this.doc() && !this.order.all.length) this.putInOrder(this.doc());
             if (first) this.listIn(cx);
@@ -1812,13 +1816,13 @@ export default class Docs extends View {
       );
       this.readWords(cx);
       if (!this.onlyPicture) this.picturesAhead(cx);
-      if (!this.row)
+      if (!this.inSidebar)
         cx.spawn(async (cx) => {
           const sessions = sessionFinder();
           await this.harnesses.learn(this.docs, (doc) => sessions.of(doc, taskName(doc)));
           cx.notify();
         });
-      if (!this.row) for (const [id, known] of this.images) if (!known.path) this.lookAgain(id);
+      if (!this.inSidebar) for (const [id, known] of this.images) if (!known.path) this.lookAgain(id);
     } catch (e) {
       if (e === LET_GO) return false; // Still on after all, it reads them again (holdDocs).
       this.error = String(e?.message ?? e);
@@ -2834,12 +2838,12 @@ export default class Docs extends View {
     // Herdr calls this too, as a view goes, and then what's only told is saved. Not for a doc's own tab, which each turn of the page closes:
     // that wrote it all in the middle of the slide, and every write draws every panel.
     if (typeof key !== "string") saveKept(true);
-    // The Send bar, the sidebar's row and a question's picture have no docs open.
+    // The Send bar, the part in the sidebar and a question's picture have no docs open.
     if (this.onlyPicture) {
       this.comments.shut();
       pictureGone(props()?.overlay);
     }
-    if (this.sender || this.row || this.onlyPicture) return;
+    if (this.sender || this.inSidebar || this.onlyPicture) return;
     this.keepTyped();
     this.sync();
     const at = this.open.indexOf(key),
@@ -5567,7 +5571,7 @@ export default class Docs extends View {
       job.over = true;
     });
   }
-  // The pictures of what you're likely to open next: open and pinned docs, and those saved in the last day, the newest first. The sidebar's row
+  // The pictures of what you're likely to open next: open and pinned docs, and those saved in the last day, the newest first. The part in the sidebar
   // does it too, since there can be no page up for days. It doesn't know how wide one is, so it goes by the last one there was.
   picturesAhead(cx) {
     const { docs } = this; // As they are now, since there can be none by the time this goes on.
@@ -5579,7 +5583,7 @@ export default class Docs extends View {
       await learnSizes(docs, rest);
       await preparePictures(
         docs.filter(likely).sort((a, b) => b.at - a.at),
-        (doc) => (this.row ? LIKELY_ROOM : this.pictureRoom(doc)),
+        (doc) => (this.inSidebar ? LIKELY_ROOM : this.pictureRoom(doc)),
         rest,
       );
       await tidyPictures((ms) => cx.sleep(ms));
@@ -5893,9 +5897,9 @@ export default class Docs extends View {
     }
   }
 
-  // ---- the sidebar row
+  // ---- the part in the sidebar
 
-  sidebarRow(t, cx) {
+  sidebarPart(t, cx) {
     // The ones that need you are in the sidebar's Inbox section, with a count of their own.
     this.unread = (this.docs && grouped(this.docs).updated.length) || 0;
     // After the draw, since both draw again. macOS's own buttons come and go with full screen, which changes no size here.
@@ -5914,7 +5918,7 @@ export default class Docs extends View {
         fitPages();
         if (!was || pagesPlace() !== "top") cx.notify();
       })
-      .when(this.width > 0, (e) => e.child(pagesRow(t)));
+      .when(this.width > 0, (e) => e.child(sidebarPages(t)));
   }
 
   // ---- the list
@@ -12068,7 +12072,7 @@ export default class Docs extends View {
   }
 
   render(cx) {
-    const doc = !this.row && !this.sender && !this.onlyPicture && this.doc();
+    const doc = !this.inSidebar && !this.sender && !this.onlyPicture && this.doc();
     if (doc && !this.hasScroll(doc)) {
       if (!this.spareScroll) return div(); // The next frame already waits on the refill.
       this.resetScroll(doc, this.spareScroll);
@@ -12090,7 +12094,7 @@ export default class Docs extends View {
       this.laid.delete(key);
       this.standsNow = null;
     }
-    if (!this.row && !this.sender && !this.onlyPicture) {
+    if (!this.inSidebar && !this.sender && !this.onlyPicture) {
       this.home.skeleton.drawn(cx);
       this.sayBarSoon(cx);
       this.sayDrawn();
@@ -12192,7 +12196,7 @@ export default class Docs extends View {
     this.widening.now();
     const t = dress(motion.on(theme(), cx));
     if (this.sender) return this.sender.render(t);
-    if (this.row) return this.sidebarRow(t, cx);
+    if (this.inSidebar) return this.sidebarPart(t, cx);
     if (this.onlyPicture) return this.alonePicture(t, cx);
     this.groups.measures = this.pairs.measures = false; // A draw that was cut off never got to say so.
     this.lookUp(cx);

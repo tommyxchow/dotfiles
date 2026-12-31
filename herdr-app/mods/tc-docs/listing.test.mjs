@@ -104,7 +104,7 @@ test("a doc with a dash, a curly quote or an accent in its name or folder is the
       return null;
     }
   };
-  // The sidebar row and a page read at once, and neither may have a list without them, even for a moment.
+  // The Docs part in the sidebar and a page read at once, and neither may have a list without them, even for a moment.
   const store = await import("./store.js?names"),
     load = () => store.loadDocs(() => new Promise((done) => setImmediate(done)));
   store.holdDocs();

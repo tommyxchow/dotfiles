@@ -734,7 +734,7 @@ test("a note being typed isn't lost when another doc is opened, and comes back w
 
 test("the wait command remembers the session that asks", async () => {
   await open({ from: null });
-  host.state.props = { part: "row" };
+  host.state.props = { part: "sidebar" };
   const { default: Docs } = await loadMod("tc-docs/main.js"),
     row = new Docs(),
     cx = { notify() {}, sleep: () => Promise.resolve(), timer: { every() {}, after() {} } };
@@ -941,7 +941,7 @@ test("a doc whose questions are all live already, or set aside, isn't one that n
   assert.deepEqual(needing(), ["Picks"]);
   const rest = (...keys) => {
     host.state.shared["tc.side.at-rest"] = keys.map((key) => ({ path, key, id: null }));
-    followSends(); // As the row does each second.
+    followSends(); // As the part in the sidebar does each second.
   };
   rest(other.q[0]);
   assert.deepEqual(needing(), ["Picks"], "one of them still waits");
@@ -1157,9 +1157,9 @@ test("a doc told it needs nothing while its answers were going still counts as r
   assert.ok(host.state.shared["tc.docs"].done[KEY]);
 });
 
-// The sidebar's row of the Docs page, which takes the commands, beside a page already open.
+// The Docs part in the sidebar, which takes the commands, beside a page already open.
 async function rowOf() {
-  host.state.props = { part: "row" };
+  host.state.props = { part: "sidebar" };
   const { default: Docs } = await loadMod("tc-docs/main.js"),
     row = new Docs(),
     cx = { notify() {}, sleep: () => Promise.resolve(), timer: { every() {}, after() {} } };
@@ -3383,7 +3383,7 @@ test("what was on its way when Docs closed comes back saying it may have arrived
     words: "20b",
     went: { [q[0]]: { pick: "b" } },
   });
-  host.state.props = { part: "row" };
+  host.state.props = { part: "sidebar" };
   const { default: Docs } = await loadMod("tc-docs/main.js"),
     row = new Docs(),
     ticks = [],
@@ -4075,7 +4075,7 @@ test("a doc's answers are compared with its questions again only once either cha
 
 test("what the docs ask is gone through again once something changed, and not every second", async (t) => {
   const page = await open();
-  host.state.props = { part: "row" };
+  host.state.props = { part: "sidebar" };
   const { default: Docs } = await loadMod("tc-docs/main.js"),
     row = new Docs(),
     ticks = [],

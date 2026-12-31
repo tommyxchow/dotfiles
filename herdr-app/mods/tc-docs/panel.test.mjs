@@ -85,7 +85,7 @@ const DOCS = {
 const here = { spaces: [{ id: "s1", active: true, tabs: [{ id: "tab1" }, { id: "tab2" }] }] };
 
 // The part of the sidebar for the page buttons, which hears the commands too.
-const ROW = { part: "row" };
+const SIDEBAR = { part: "sidebar" };
 const sidebarAt = (width, px = blocksTall(true).pages) => ({
   id: "root",
   children: [{ id: "sidebar", size: { px: width }, children: [{ id: "pages", size: { px } }] }],
@@ -116,7 +116,7 @@ async function open(files = DOCS, { width = 1400, ...state } = {}) {
     writeTextFile: async (path, text) => {
       if (path.includes("/docs-were/")) writeFileSync(path, text);
     },
-    ...(state.props === ROW && { layout: sidebarAt(48) }), // Folded, where the part has the page buttons.
+    ...(state.props === SIDEBAR && { layout: sidebarAt(48) }), // Folded, where the part has the page buttons.
     ...state,
   });
   hush(0); // The last test's page can still be sliding.
@@ -149,7 +149,7 @@ async function page(width = 1400) {
 // The page under the row that tc-pane draws in its header, whose presses the page hears at once.
 function withRow(docs, row, cx) {
   const page = docs.render(cx);
-  if (docs.row || docs.sender) return page; // Neither has one.
+  if (docs.inSidebar || docs.sender) return page; // Neither has one.
   docs.home.views.settle(cx); // Which Herdr does a moment after the draw.
   row.width = docs.width;
   row.press = (command) => docs.obey(`press=${command}`, cx);
@@ -1447,7 +1447,7 @@ test("the time the count says on hover is when the version it compares with was 
 });
 
 test("a command marks docs read or done by path, without showing them", async () => {
-  const { docs } = await open(DOCS, { props: ROW, ...here });
+  const { docs } = await open(DOCS, { props: SIDEBAR, ...here });
   host.ran.length = 0;
   const status = (name) => {
     const s = host.state.shared["tc.docs"],
@@ -1474,7 +1474,7 @@ test("a command marks docs read or done by path, without showing them", async ()
 test("the sidebar hears which docs are worth a read, until one is opened or waved off", async () => {
   const worth = (title) =>
     `# ${title}\n\nVerdict: good, nothing for you\n\n**Worth knowing:** Wait for the session.\n\n![a](a.png)\n\n${"Some words on it. ".repeat(60)}\n`;
-  const { docs, cx } = await open({ "a.md": worth("A"), "b.md": worth("B") }, { props: ROW, ...here }),
+  const { docs, cx } = await open({ "a.md": worth("A"), "b.md": worth("B") }, { props: SIDEBAR, ...here }),
     listed = () => host.state.shared["tc.docs.reads"].map(({ title }) => title).sort(),
     say = async (command) => {
       host.command(`tc-docs.${command}`);
@@ -1508,7 +1508,7 @@ test("the sidebar hears which docs are worth a read, until one is opened or wave
 test("a short name that fits several docs marks none of them, and one that fits a single doc still works", async (t) => {
   const { docs } = await open(
     { "nav/plan.md": DOCS["asks.md"], "menu/plan.md": DOCS["asks.md"], "menu/report.md": DOCS["report.md"] },
-    { props: ROW, ...here },
+    { props: SIDEBAR, ...here },
   );
   const done = (name) => host.state.shared["tc.docs"].done[docs.doc(key(name)).key] !== undefined,
     said = t.mock.method(console, "log", () => {});
@@ -1715,14 +1715,27 @@ const unreadIn = ({ draw, cx }) => {
 
 const button = (tree, page) => find(tree, `page-${page}`);
 test("the sidebar's line goes without an error", async () => {
-  const { docs, cx } = await open(DOCS, { props: ROW });
+  const { docs, cx } = await open(DOCS, { props: SIDEBAR });
   docs.close(cx);
 });
 
 const SESSION = { focused: { tab: "tab1", pane: "p1" }, panes: [{ pane: "p1", tab: "tab1", terminal: "t1" }] };
 
+test("a layout from before the part got its name still has the page buttons in the sidebar, and no page there", async () => {
+  const layout = sidebarAt(48);
+  for (const props of [{ part: "row" }, SIDEBAR]) {
+    const { docs, draw, cx } = await open(DOCS, { ...SESSION, props, layout });
+    const drawn = draw();
+    assert.ok(find(drawn, "pages-part") && button(drawn, "docs"), props.part);
+    assert.equal(find(drawn, "docs-list"), null);
+    docs.close(cx);
+  }
+  const { draw } = await open(DOCS, SESSION);
+  assert.equal(find(draw(), "pages-part"), null, "a page isn't the sidebar's");
+});
+
 test("a page's button opens it in its own tab, or under the session, which keeps the keyboard, and pressed again closes nothing", async () => {
-  const { draw, cx } = await open(DOCS, { props: ROW, ...SESSION });
+  const { draw, cx } = await open(DOCS, { props: SIDEBAR, ...SESSION });
   for (const [page, name] of [
     ["docs", "Docs"],
     ["home", "Home"],
@@ -1933,7 +1946,7 @@ test("a second tab of one page closes once it's out of sight", async () => {
 
 test("where pages open puts the page beside the session, or in one tab of its own per space", async () => {
   const { draw, cx } = await open(DOCS, {
-    props: ROW,
+    props: SIDEBAR,
     ...SESSION,
     spaces: [{ active: true, tabs: [{ id: "tab1" }, { id: "tab2" }] }],
   });
@@ -1965,7 +1978,7 @@ const openedIn = (menu, draw) => {
     menu.open = false;
     return tree;
   },
-  inMenu = ({ row, draw }) => openedIn(row.look, draw);
+  inMenu = ({ row, draw }) => openedIn(row.pageMenu, draw);
 const moveTo = async (page, place) => {
   const row = find(inMenu(page), `place-${place}`);
   click(row, page.cx);
@@ -2158,7 +2171,7 @@ test("what was picked in Settings before the choice left it is taken over once, 
     // Only the settings are given here: a doc read as "{}" stays that way for later tests once it is 5 seconds old.
     const readTextFile = async (path) =>
       path.endsWith("/settings.json") ? settings : DOCS[path.slice(PLANS.length + 1)];
-    await open(DOCS, { props: ROW, ...SESSION, shared: { layout: "tc", ...shared }, readTextFile });
+    await open(DOCS, { props: SIDEBAR, ...SESSION, shared: { layout: "tc", ...shared }, readTextFile });
     await settle();
     return host.state.shared["tc.docs.opens-in"];
   };
@@ -2299,7 +2312,7 @@ test("the doc's menu sets the font docs are read in, and it's kept with everythi
       return docs.bar().tools.font;
     },
     pick = (font) => {
-      const option = find(openedIn(row.look, draw), `font-${font}`);
+      const option = find(openedIn(row.pageMenu, draw), `font-${font}`);
       assert.ok(option, `the menu offers ${font}`);
       click(option, cx);
       return [saidOf(FONT), face()];
@@ -3034,8 +3047,8 @@ test("the list's shape is kept for the next start as sizes, with no word of a do
 
 const unreadHeading = (tree) => text(find(tree, "docs-list")).match(/Unread ?(\d*)/)[1];
 
-test("a first read of the docs that Herdr dropped is asked for again, by a page and by the sidebar's row", async () => {
-  for (const part of [null, "row"]) {
+test("a first read of the docs that Herdr dropped is asked for again, by a page and by the Docs part in the sidebar", async () => {
+  for (const part of [null, "sidebar"]) {
     let asked = 0;
     const list = async () => ({ code: 0, stdout: "", stderr: "" });
     host.reset({
@@ -4646,7 +4659,7 @@ test("a pin made on another page shows in a list that's up, and the list's next 
 
 test("a change's picture opens over the page that's on screen, or over Home with none, and keeps Home visible", async () => {
   const { openPicture } = await loadMod("../shared/docs-open.js");
-  const row = await open(DOCS, { props: ROW, ...SESSION });
+  const row = await open(DOCS, { props: SIDEBAR, ...SESSION });
   host.ran.length = 0;
   openPicture("/d/two.png");
   const sent = saidNow["tc.docs.open"];
@@ -5278,10 +5291,10 @@ async function midway() {
   return { files, docs, draw, cx, doc, scroll, measure, resize, anchor };
 }
 
-// The sidebar row in a window whose tabs act as Herdr's do, hearing one command at a time.
+// The Docs part in the sidebar in a window whose tabs act as Herdr's do, hearing one command at a time.
 async function row(files) {
   const opened = await open(files, {
-    props: ROW,
+    props: SIDEBAR,
     focused: SESSION.focused,
     panes: [...SESSION.panes],
     spaces: [{ id: "s1", active: true, tabs: [{ id: "tab1", name: "1" }] }],
@@ -7334,7 +7347,7 @@ test("the sidebar hears which docs need you, newest first, and one marked done l
 });
 
 test("a doc opened from the sidebar shows in a tab of its own", async () => {
-  await open(DOCS, { props: ROW, ...SESSION });
+  await open(DOCS, { props: SIDEBAR, ...SESSION });
   host.command(`tc-docs.read=${PLANS}/asks.md`);
   await settle();
 
@@ -9173,7 +9186,7 @@ test("the menu at the end of a doc's row marks it done and not done, and a doc t
       here,
     ),
     line = () => {
-      row.look.setOpen(true, cx);
+      row.pageMenu.setOpen(true, cx);
       return find(draw(), "mark-done");
     },
     needs = () => host.state.shared["tc.docs.needs"].map(({ title }) => title);
@@ -9295,7 +9308,7 @@ test("a doc settled while the list is behind another tab isn't there in the firs
 
 test("the sidebar's page buttons are drawn again as the window's light changes", async () => {
   const { sayLight } = await loadMod("../shared/window-light.js"),
-    { cx } = await open(DOCS, { props: ROW });
+    { cx } = await open(DOCS, { props: SIDEBAR });
   let drew = 0;
   cx.notify = () => drew++;
   for (const stands of ["needs", "calm"]) {

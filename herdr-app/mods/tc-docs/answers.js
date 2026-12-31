@@ -217,7 +217,7 @@ export function holdsWords(doc, goes = null) {
   );
 }
 
-// The sidebar's row marks a doc done after reading it again, in case this page is closed first or can't.
+// The Docs part in the sidebar marks a doc done after reading it again, in case this page is closed first or can't.
 function tellRow(key, what = "answered") {
   try {
     run(`tc-docs.${what}=${key}`);
@@ -879,7 +879,7 @@ const lineId = (q, option, answer, width) => `line-${q.key}|${width}|${saysOf(op
 const choiceAtPart = new WeakMap();
 
 // How long until answers that just went have closed up. Until then nothing else writes or reads a doc, on the page or on
-// the sidebar's row, since each of those draws the whole page again and takes a frame from the move.
+// the Docs part in the sidebar, since each of those draws the whole page again and takes a frame from the move.
 let goes = 0;
 // Nor while the sidebar's fill slides to another page. A clock set back in the middle doesn't make it longer.
 export const playing = () => {
@@ -1093,7 +1093,7 @@ export class Answers {
     return this.sending(doc) || [...this.onWay.values()].some(({ key }) => key === doc.key);
   }
 
-  // Finishes what this page was sending as it reloaded. Of a page that's gone the row does it, once it has been quiet (`bringBack`).
+  // Finishes what this page was sending as it reloaded. Of a page that's gone the part in the sidebar does it, once it has been quiet (`bringBack`).
   resume(docs, cx) {
     for (const [key, left, behind] of this.cutOff()) {
       const doc = docs.find((one) => one.key === key);
@@ -1791,7 +1791,7 @@ export class Answers {
         cx.notify();
         await cx.sleep(GOES_MS);
         if (goes === ends) goes = 0; // Unless another was sent since.
-        followSends(true); // The sidebar's row and the tab's dot go once this has played, since that draws them all.
+        followSends(true); // The Docs part in the sidebar and the tab's dot go once this has played, since that draws them all.
         if (!back && !again && !just) this.wentBy?.(doc, list, cx); // The walk goes on by itself, to the one it's at.
       };
     let shown = to.address ? shows() : null;

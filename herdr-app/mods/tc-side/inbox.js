@@ -1,4 +1,4 @@
-// The sidebar's Inbox, under the Docs row: the questions waiting on the person, each answered in
+// The sidebar's Inbox, under the page buttons: the questions waiting on the person, each answered in
 // place, by a choice or in your own words (own-words.js), and the docs that need them otherwise. It's always there, and says when nothing needs you.
 // Under that is Decided, right under what waits: what was decided for you and can still be changed, and then the last few questions you
 // answered. It starts closed. Then, while nothing
@@ -5740,7 +5740,7 @@ const number = (t, n, color = t.muted) =>
     .map(textStyle.emphasis)
     .text_color(color)
     .child(String(n));
-// The Docs sidebar row opens it, where the person has the page set to open.
+// The Docs part in the sidebar opens it, where the person has the page set to open.
 // At one question, for a row that has one.
 const openDoc = (path, ask = null) =>
   run(`tc-docs.read=${path}${ask ? `#${ask.id ?? ask.again?.key ?? ask.key}` : ""}`);

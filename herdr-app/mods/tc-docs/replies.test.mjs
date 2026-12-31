@@ -489,7 +489,7 @@ test("what's in the box as the doc moves is saved where the doc is now, also bef
     all = () => host.state.shared["tc.docs.comments"] ?? {};
   await page.write("First", "Added before.");
   await page.start("Second", "Half a thought.");
-  // As the sidebar's row does, which sees it first.
+  // As the Docs part in the sidebar does, which sees it first.
   const { [KEY]: was } = all();
   Object.assign(host.state.shared, { "tc.docs.moved": { [KEY]: to }, "tc.docs.comments": { [KEY]: was, [to]: was } });
   await page.click("comment-add");

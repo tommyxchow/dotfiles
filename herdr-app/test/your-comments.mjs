@@ -1,4 +1,4 @@
-// The comments you write on docs, for a test: two panes of Docs on the same two docs, the sidebar's row that finishes what a page was sending, the Inbox's
+// The comments you write on docs, for a test: two panes of Docs on the same two docs, the Docs part in the sidebar that finishes what a page was sending, the Inbox's
 // way of sending comments, and an HQ that gets them late, not at all, or never says, and that answers some of them under the comment itself. comments-any-order.test.mjs does things to them at random.
 import { STOPPED, Words, heldIn, random } from "./any-order.mjs";
 import { div } from "./fake-modules/gpui-kit.mjs";
@@ -223,8 +223,8 @@ export async function begins(it, { isSends = false, calm = false, stops = Number
           { Answering } = await load("mods/tc-side/answering.js"),
           row = new Docs(),
           answering = new Answering(() => []);
-        host.state.props = { part: "row" };
-        row.init({ part: "row" }, cx);
+        host.state.props = { part: "sidebar" };
+        row.init({ part: "sidebar" }, cx);
         host.state.props = null;
         cx.timer.every(1000, (cx) => {
           answering.renew();

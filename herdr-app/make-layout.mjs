@@ -43,14 +43,14 @@ const OURS = {
 };
 
 // The buttons for our five pages where the sidebar's top row has no room for them: a column with it folded,
-// and a line in a very narrow one. tc-docs gives it the height that takes (pages-row.js); with none in it, it's as thin as
+// and a line in a very narrow one. tc-docs gives it the height that takes (sidebar-pages.js); with none in it, it's as thin as
 // Herdr makes a part.
 const PAGES = {
   id: "pages",
   type: "block",
   size: { px: PAGES_OPEN },
   min: PAGES_OPEN,
-  content: { mod: "tc-docs", props: { part: "row" } },
+  content: { mod: "tc-docs", props: { part: "sidebar" } },
 };
 
 // Under it, all the sidebar's lists as one block: what waits on you, Spaces and Agents. Herdr's layout has a block for each of
@@ -237,7 +237,7 @@ export function tcLayout(main, version, { panels } = CUSTOM, before = null) {
 // no word of it. Each has to be there by its mod, and one of the sidebar's by its part.
 const SIDEBAR = [
   ["sidebar-top", "tc-side", "top"],
-  ["pages", "tc-docs", "row"],
+  ["pages", "tc-docs", "sidebar"],
   [LISTS, "tc-side", "lists"],
   ["sidebar-footer", "tc-side", "foot"],
 ];

@@ -438,7 +438,7 @@ test("copies aren't tidied before what was kept is read, since each would look l
   }
 });
 
-test("the sidebar's row has pictures made ahead too, so a doc saved while no Docs page is up opens with them", async (t) => {
+test("the Docs part in the sidebar has pictures made ahead too, so a doc saved while no Docs page is up opens with them", async (t) => {
   // As wide as that screen can show it.
   for (const [fine, wide] of [
     [1, 960],

@@ -26,7 +26,7 @@ export const isToday = ({ key }) => key === TODAY;
 export const isEarlierDay = ({ key }) => /^~\/\.local\/state\/today\/\d{4}-\d\d-\d\d\.md$/.test(key);
 
 // Herdr's shared state under this key lists the docs that need the person, newest first, as
-// { path, title, ask, why, at, asked, points }, where `asked` is when it asked, `why` is why they have it and `points` start its summary. The Docs sidebar row keeps it current.
+// { path, title, ask, why, at, asked, points }, where `asked` is when it asked, `why` is why they have it and `points` start its summary. The Docs part in the sidebar keeps it current.
 export const NEEDS_DOCS = "tc.docs.needs";
 // Those worth a read in a quiet moment, best first, as { path, title, says, minutes, pictures, why, at, points }, where `says`
 // is why it's worth it and `pictures` how many it has. None of them needs anyone (tc-docs/reads.js).

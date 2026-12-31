@@ -163,7 +163,7 @@ export function probe(view, cx, mod) {
       }
     });
   }
-  // The sidebar's row for Docs does the steps, since it's there in every space, where a page isn't.
+  // The Docs part in the sidebar does the steps, since it's there in every space, where a page isn't.
   if (mod !== "tc-docs" || !row) return;
   let busy = false; // Each copy's own, since a reload strands what the old one was waiting for.
   cx.timer.every(BEAT, () => {

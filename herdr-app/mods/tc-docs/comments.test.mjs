@@ -5602,7 +5602,7 @@ for (const [has, then] of [
     assert.ok(host.state.shared["tc.docs.comments"][NEW].list.every(({ sent }) => sent));
   });
 
-// The sidebar's row, which looks each second, and a wait that lasts as long as it says.
+// The Docs part in the sidebar, which looks each second, and a wait that lasts as long as it says.
 const looksOn = async (t, pages, row, n) => {
     for (let i = 0; i < n; i++) {
       await seconds(t, [...pages, { docs: { answers: { renew: () => row.docs.finishes?.renew() } } }], 1);
@@ -5681,7 +5681,7 @@ test("a Send that another page took over, as the computer slept, doesn't go from
   const { sleep } = page.cx;
   page.cx.sleep = async (ms) => {
     await sleep(ms);
-    while (!went.length) await settle(); // It hears nothing until the row has sent it, and it came back.
+    while (!went.length) await settle(); // It hears nothing until the part in the sidebar has sent it, and it came back.
   };
   await looksOn(t, [], row, 200);
   assert.deepEqual(went, ["Two."]);
@@ -5754,7 +5754,7 @@ for (const then of ["the doc moves back", "both pages reload"])
     assert.deepEqual(went, ["One.", "Two."]);
   });
 
-test("a send that the row looks up isn't taken up by its own page too, as that loads meanwhile", async (t) => {
+test("a send that the part in the sidebar looks up isn't taken up by its own page too, as that loads meanwhile", async (t) => {
   const page = await open(),
     row = await page.page(),
     went = [];

@@ -408,7 +408,7 @@ test("each page on a copy that let go by mistake reads its docs again", async ()
   );
 });
 
-test("a page that waits for the row's list has it as soon as it's in, with no timer in between", async () => {
+test("a page that waits for the sidebar part's list has it as soon as it's in, with no timer in between", async () => {
   host.reset({
     appHome: tempFolder("first-read-"),
     window: { platform: "macos", visible: true },

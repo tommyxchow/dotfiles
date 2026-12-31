@@ -5135,7 +5135,7 @@ test("an answer to a question HQ took off the board is forgotten", async () => {
   assert.deepEqual(host.state.shared["tc.side.answers"].said, {});
 });
 
-// What the Docs sidebar row says one doc asks.
+// What the Docs part in the sidebar says one doc asks.
 const asking = (more = {}) => ({
   key: "~/.claude/plans/picks.md",
   path: PICKS,

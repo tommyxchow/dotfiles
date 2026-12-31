@@ -428,7 +428,7 @@ test("what you've read isn't forgotten when Herdr ends while the list of it is w
   assert.equal(next.store.marks(next.docs[0]).parts, 1);
 });
 
-test("what you read stays known when the row and a page are on two copies of the code", async () => {
+test("what you read stays known when the part in the sidebar and a page are on two copies of the code", async () => {
   const files = { "one.md": { text: "# One\n\nFirst.\n", at: OLD }, "two.md": { text: "# Two\n\nFirst.\n", at: OLD } },
     pc = machine(files),
     [row, page] = [await pc.start(), await pc.start()],

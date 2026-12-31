@@ -55,7 +55,7 @@ import { changeSteps, LOST } from "./was.js";
 const holds = () => ({ parsed: new Map(), latest: null, asked: 0, landed: 0 });
 let held = together("docs", globalThis.TC_STORE_CODE, holds),
   { parsed } = held;
-// Those being read now. The sidebar row and each page load them all, so whichever wakes next reads on where the last left off.
+// Those being read now. The Docs part in the sidebar and each page load them all, so whichever wakes next reads on where the last left off.
 const reading = new Map();
 
 const SAME_SECOND = 5000; // With room for a slow listing.
@@ -72,12 +72,12 @@ export async function stillAsRead({ path }) {
 }
 
 // The last list any copy loaded. Listing takes up to a second on Windows, so a page that
-// opens starts from the sidebar row's.
+// opens starts from the list of the part in the sidebar.
 let unsaved = Boolean(held.latest); // Whether what's saved for the next start may not have all of it.
 export const lastDocs = () => held.latest;
 
 // Herdr keeps the code of every load of a panel in memory until the engine all panels share is replaced, along with all that
-// code holds, and never tells it that it's out. Here that's every doc. The row and the pages can be on copies of the same code
+// code holds, and never tells it that it's out. Here that's every doc. The part in the sidebar and the pages can be on copies of the same code
 // too, each with docs of its own, so a copy is out only once none of its panels runs any more: each says so every second, and one
 // that the others don't hear for this many of theirs lets its docs go.
 const COPIES = Symbol.for("tc-docs.copies"),
@@ -145,7 +145,7 @@ async function readInSteps(path, text, rest) {
   return mine.read;
 }
 
-// Saves a part of what was read for the next start, if any changed, and gives whether more is left. The sidebar row asks each second.
+// Saves a part of what was read for the next start, if any changed, and gives whether more is left. The Docs part in the sidebar asks each second.
 export function saveRead(now) {
   if (unsaved && held.latest)
     unsaved = saveOne(
@@ -167,7 +167,7 @@ async function whole(one, rest) {
 }
 
 // The window can't draw while docs are read, so they're read one after another, and once this much time has gone into it
-// there's a wait. One after every step would take far longer in all, since a wait can last a whole frame. The sidebar row and
+// there's a wait. One after every step would take far longer in all, since a wait can last a whole frame. The Docs part in the sidebar and
 // each page load at once, so one whose wait ends right as another stops waits again, or they'd take turns with no gap.
 // The very first read, as Herdr starts, holds up an empty page, so it stops less often: two thirds of it was waiting, as each
 // wait then takes 50 to 90ms.
@@ -202,7 +202,7 @@ function aside(wait) {
   };
 }
 
-// The sidebar row and each page ask for the first read at once. One does it and the others wait for that, unless it stops
+// The Docs part in the sidebar and each page ask for the first read at once. One does it and the others wait for that, unless it stops
 // getting on, since the page doing it can close midway. Listing alone has taken over two seconds on a full PC. One that asks
 // later, or because a file was saved, can want what came after the listing, so it reads again, and `meanwhile` hears of that first list.
 // While the disk gives nothing, each that takes over adds its reads to those still waited for, so the next one waits twice as long.
@@ -472,7 +472,7 @@ export async function readyWords(docs, wait) {
 }
 
 // Which docs were read and which verdicts were marked done, in Herdr's shared state so the
-// sidebar row and every copy of the page agree. `since` is three days before the first run:
+// Docs part in the sidebar and every copy of the page agree. `since` is three days before the first run:
 // docs older than that start out read, so the first visit isn't a wall of new ones.
 const STATE = "tc.docs";
 const DAY = 86400000;
@@ -737,7 +737,7 @@ export function picturesNew(doc) {
   pictured.set(doc, { before, many });
   return many;
 }
-// Both of these go through every doc, and Home and the sidebar's row ask at each draw. So what came out is kept until the docs are read
+// Both of these go through every doc, and Home and the Docs part in the sidebar ask at each draw. So what came out is kept until the docs are read
 // again, one is opened, read or waved off, or the hour is another, as a doc gets too old by the day.
 const HOUR = DAY / 24,
   worked = new Map(); // By what works it out: { now, made }.
@@ -824,7 +824,7 @@ function reopen(doc) {
 // The lines each doc had when it was read (`lines`, at `at`) and the time before that (`before`, at `beforeAt`). They are
 // too long for the shared state, which every mod reads, and a page's own storage is kept by its
 // props, so a doc read in one page would look unread in another: they get a file.
-// The row's copy of the code and a page's can both run (COPIES), and each writes the whole file, so they share what's in it: with a list of
+// The sidebar part's copy of the code and a page's can both run (COPIES), and each writes the whole file, so they share what's in it: with a list of
 // its own, the last to write took out what the other had read since.
 const LINES = "docs-read.json",
   READ_LINES = Symbol.for("tc-docs.read-lines");

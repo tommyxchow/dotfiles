@@ -4,7 +4,7 @@
 // wide icon buttons where they don't. Only the page you're on is filled, and with none open, like on an agent's tab, none is. With
 // more than one up, that's the one you used last, and the others have a line around them. A right click puts one on any side.
 // Folded they're a column under it, with search over them, and beside macOS's own buttons in a very narrow sidebar a line under it
-// (tc-docs/pages-row.js). A count follows the name, takes the icon's place in a tight row, or becomes a dot (`waitsOn`).
+// (tc-docs/sidebar-pages.js). A count follows the name, takes the icon's place in a tight row, or becomes a dot (`waitsOn`).
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";

@@ -28,11 +28,11 @@ export function fitPages() {
 }
 
 // A slice of the sidebar's panel, as each of its parts is (frame.js).
-export function pagesRow(t) {
+export function sidebarPages(t) {
   const width = sidebarWidth();
-  return sidePanel(t, { y: startOf(findNode(layout(), SIDEBAR.id), ID), width, narrow: !expanded(width) }, inRow(t));
+  return sidePanel(t, { y: startOf(findNode(layout(), SIDEBAR.id), ID), width, narrow: !expanded(width) }, pages(t));
 }
-function inRow(t) {
+function pages(t) {
   const place = pagesPlace();
   if (place === "top") return div();
   return (

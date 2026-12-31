@@ -134,7 +134,7 @@ export async function open({
   };
   // The row over the pages, which hears what a session asks of Docs. A page hears it too, as every panel does in Herdr.
   const row = new Docs();
-  host.state.props = { part: "row" };
+  host.state.props = { part: "sidebar" };
   row.init(null, cx);
   host.state.props = {};
   const shown = await page();

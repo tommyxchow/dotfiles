@@ -236,7 +236,7 @@ export const anySending = () =>
     ...Object.values(read(ANSWERS) ?? {}).map(({ sending }) => sending),
     ...Object.values(read(BOARD_ANSWERS)?.sending ?? {}),
   ].some((at) => Date.now() - (at ?? 0) < SEND_LIMIT);
-// One of a page that closed during it is still under way until the sidebar's row has found out whether it arrived, which it begins a few
+// One of a page that closed during it is still under way until the Docs part in the sidebar has found out whether it arrived, which it begins a few
 // seconds after that limit (`bringBack` in tc-docs). Taken for over before that, it would be sent again, or its mark written over.
 const FOUND_OUT = 15_000;
 const underWay = (at, isPages) => Date.now() - (at ?? 0) < SEND_LIMIT + (isPages ? FOUND_OUT : 0);
@@ -258,7 +258,7 @@ export const unsettled = (doc) => {
   return underWay(kept.sending, isPages(kept));
 };
 // Whether a page's send was cut off and is still to be looked up, though its time is over, as where the sidebar was closed or the computer
-// asleep. The next one to send from the doc gives the sidebar's row this long from its press, `since`, to do that.
+// asleep. The next one to send from the doc gives the Docs part in the sidebar this long from its press, `since`, to do that.
 export const waitsForLook = (doc, since) =>
   !unsettled(doc) && isPages(answersTo(doc)) && Date.now() - since < FOUND_OUT;
 export const NOT_SENDING = {
