@@ -79,8 +79,9 @@ function price(units, unpriced = false) {
 }
 
 // A rate takes seven recorded outcomes, even if more jobs finished.
-function returns(t, row) {
-  const rate = row.known >= 7 && `${Math.round((100 * row.sentBack) / row.known)}%`;
+const rateOf = (row) => row.known >= 7 && `${Math.round((100 * row.sentBack) / row.known)}%`;
+function returns(t, row, hasRates) {
+  const rate = rateOf(row);
   return (
     h_flex()
       .gap(FACT_GAP)
@@ -89,39 +90,48 @@ function returns(t, row) {
           .text_color(t.muted)
           .child(figures(row.known ? `${thousands(row.sentBack)} of ${thousands(row.known)}` : "–", TEXT)),
       )
-      // Its own column, also with no rate yet, so the counts end on one line.
-      .child(
-        h_flex()
-          .w(figuresPx("100%", TEXT))
-          .justify_end()
-          .children(rate ? [figures(rate, TEXT)] : []),
+      // Its own column, also for one with no rate yet, so the counts end on one line. With no rate at all there's none.
+      .children(
+        hasRates
+          ? [
+              h_flex()
+                .w(figuresPx("100%", TEXT))
+                .justify_end()
+                .children(rate ? [figures(rate, TEXT)] : []),
+            ]
+          : [],
       )
   );
 }
 
-// Its maker's icon, its name in medium and its effort lighter. One with no icon starts where the names do.
-const modelCell = (t, { name, effort, model }) => {
+// Its maker's icon, its name in medium and its effort lighter. With an icon to line up with (`hasIcons`), a model with none starts where the names
+// do, and what's no model starts at the edge, like the total. In a narrow pane the icon alone says Claude and the effort is
+// under the name, or the version would be cut off.
+const modelCell = (t, { name, effort, model }, { hasIcons, narrow }) => {
   const maker = makerIcon(name);
   return h_flex()
     .gap(FACT_GAP)
     .items_center()
-    .child(
-      div()
-        .w(ICON)
-        .flex_none()
-        .children(maker ? [programMark(maker, ICON, t.foreground)] : []),
+    .children(
+      model && hasIcons
+        ? [
+            div()
+              .w(ICON)
+              .flex_none()
+              .children(maker ? [programMark(maker, ICON, t.foreground)] : []),
+          ]
+        : [],
     )
     .child(
-      h_flex()
+      (narrow ? v_flex() : h_flex().gap(5))
         .min_w(0)
-        .gap(5)
         .child(
           div()
             .min_w(0)
             .truncate()
             .map(textStyle.label)
             .when(!model, (el) => el.text_color(t.muted))
-            .child(name),
+            .child(narrow && maker ? name.replace(/^Claude /, "") : name),
         )
         .children(effort ? [div().flex_none().text_color(t.muted).child(effort)] : []),
     );
@@ -145,22 +155,22 @@ function table(t, groups, room, byProject, jobs = false) {
         (jobs ? ["Jobs", "Sent back"] : ["List price", "Tokens", "Calls"]).map((text, i) => cell(i).child(text)),
       );
   const total = {};
-  const draw = (row, id) => {
+  const draw = (row, id, its = { hasIcons: false, hasRates: false }) => {
     const label = row === total ? "Known total" : row.label;
     return line()
-      .h(30)
+      .h(narrow && row.effort ? 48 : 30)
       .text_size(TEXT)
       .text_color(t.foreground)
       .when(row === total, (el) => el.border_t_1().border_color(t.border).map(textStyle.emphasis))
       .child(
         name()
           .when(row === total, (el) => el.child(label))
-          .when(row !== total, (el) => el.child(modelCell(t, row)))
+          .when(row !== total, (el) => el.child(modelCell(t, row, { ...its, narrow })))
           .map(tipOn(t, id, label, { cut: TEXT })),
       )
       .children(
         jobs
-          ? [cell(0).child(figures(thousands(row.jobs), TEXT)), cell(1).child(returns(t, row))]
+          ? [cell(0).child(figures(thousands(row.jobs), TEXT)), cell(1).child(returns(t, row, its.hasRates))]
           : [row.units, row.tokens, row.calls].map((n, k) => {
               const full = k === 0 ? price(n, row.unpriced) : Number.isSafeInteger(n) ? thousands(n) : "–",
                 short = figuresPx(full, TEXT) > widths[k] && n != null,
@@ -176,8 +186,9 @@ function table(t, groups, room, byProject, jobs = false) {
       );
   };
   const prefix = jobs ? "job" : "model";
-  const tables = groups.map(({ project, rows }, index) =>
-    v_flex()
+  const tables = groups.map(({ project, rows }, index) => {
+    const its = { hasIcons: rows.some(({ name }) => makerIcon(name)), hasRates: rows.some(rateOf) };
+    return v_flex()
       .w(room)
       .flex_none()
       .children(
@@ -199,10 +210,10 @@ function table(t, groups, room, byProject, jobs = false) {
       .children(
         rows.map((row, i) => {
           add(total, row);
-          return draw(row, `${prefix}-${index}-${i}`);
+          return draw(row, `${prefix}-${index}-${i}`, its);
         }),
-      ),
-  );
+      );
+  });
   if (!jobs && (groups.length > 1 || groups[0]?.rows.length > 1)) tables.push(draw(total, "models-total"));
   return tables;
 }

@@ -4,7 +4,7 @@ import { UNITS_PER_DOLLAR } from "../../../bin/token-spend.mjs";
 import { empty, first, heavy, modelReply, numbers, things } from "../../parts/tc-parts/made-up-numbers.js";
 import { find, findAll, host, kids, loadMod, nested, style, text, theme } from "../../test/fake-host.mjs";
 import { textPx } from "../../shared/lines.js";
-import { TEXT } from "../../shared/look.js";
+import { ICON, TEXT } from "../../shared/look.js";
 
 const { plainly } = await import("../../shared/pretty.js");
 const { AnalyticsPage } = await loadMod("tc-docs/analytics-page.js");
@@ -282,6 +282,30 @@ test("sub-cent amounts add up to the same rounded total in All and Project", asy
   assert.match(it.says(), /Opus<\$0\.01.*Known total\$0\.02303/);
 });
 
+test("a list of models keeps no empty column, and a narrow one never cuts off which model it is", async () => {
+  const response = measured();
+  response.models.week.push(
+    { project: "shop", model: "future", units: null, tokens: 4, calls: 1, unpriced: true },
+    { project: "shop", model: "gpt-6.3-astra", effort: "medium", units: null, tokens: 4, calls: 1, unpriced: true },
+  );
+  for (const width of [1100, 390]) {
+    const it = open({ run: () => response, width });
+    await it.tick();
+    it.press("analytics-view-models");
+    // The room for an icon with none in it.
+    const empties = () => findAll(it.draw(), (n) => style(n, "w") === ICON && !kids(n).length).length;
+    assert.equal(empties(), 1, "only the model with no icon, beside one that has one");
+    assert.match(it.says(), width < 600 ? /(?<!Claude )Opus 5\.6/ : /Claude Opus 5\.6/);
+    const its = findAll(it.draw(), (n) => text(n) === "GPT-6.3 Astramedium").at(-1);
+    assert.equal(
+      its.kind,
+      width < 600 ? "v_flex" : "h_flex",
+      "the effort goes under the name before it takes room from it",
+    );
+    it.press("analytics-split-project");
+    assert.equal(empties(), 1, "and none for what's no model, alone in its project");
+  }
+});
 test("unpriced calls remain visible, even with a known price for the same model, and missing counts stay unknown", async () => {
   const response = measured();
   response.models.week.push(

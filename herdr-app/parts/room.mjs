@@ -81,6 +81,13 @@ export const MEANT = [
   },
   {
     kind: "column",
+    id: /^analytics$/,
+    part: /^analytics-page: Models/,
+    by: 14,
+    why: "a model whose maker has no icon, whose name stays in line with those of the others",
+  },
+  {
+    kind: "column",
     id: /^row-commit/,
     why: "a commit with nothing to open has no arrow, and its words stay in line with the others'",
   },
