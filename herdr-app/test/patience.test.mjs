@@ -11,7 +11,7 @@ test("a wait gives back what came, also with the test's clock and timers standin
   assert.equal(await until(() => ++looks > 150 && "it"), "it");
 });
 
-// Eleven red runs in the week to 2026-12-31 were a test that gave up too soon on a slow computer, each time with a number of its own.
+// A number of its own fits the computer it was written on, and a slower one then fails the test.
 test("no test says for itself how long it waits for something to come", () => {
   const root = join(import.meta.dirname, "../.."),
     files = execFileSync(

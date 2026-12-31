@@ -26,8 +26,8 @@ A new check starts on manual runs, and joins pushes or a schedule after three gr
 
 `.github/workflows/check.yml` queues every push to `main` for Windows. The
 running suite finishes and only the newest push waits. It runs every test
-in parts side by side, the suites that cover the
-push in the first. Neither workflow runs the installer. CI runs only on `main`, so a push to any other
+in parts side by side, which take about as long as each other. When one regularly takes twice
+as long as the rest, `node .github/github-tests.mjs seconds` measures the tests again. Neither workflow runs the installer. CI runs only on `main`, so a push to any other
 branch here ends in `NO RESULT`.
 
 `mac.yml` and `empty-room.yml` run on the latest `main` a few times a day.

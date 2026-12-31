@@ -42,13 +42,13 @@ jobs:
     strategy:
       # Let the others finish, so one push shows every failure.
       fail-fast: false
-      # In parts, since GitHub shows what failed in a job only once that job ends. The first shell part holds the
-      # suites that cover the push. On Dec 26 two Node parts took 390s and 487s, over 90s slower than before.
-      # Three Node and five shell parts plus the code check leave two of GitHub's 20 runners free during two
-      # pushes. Two of the four before-push jobs may wait. Recheck the split if pushes regularly take over
-      # five minutes or before-push jobs start falling back to local runs.
+      # In parts, since GitHub shows what failed in a job only once that job ends. Each starts with its share of the
+      # suites that cover the push. Four of each, since the Node tests take 5,400 seconds five at a time and the
+      # suites 2,700 two at a time (2026-12-31), so all eight end together but for how fast their machines are, and
+      # that differs by 1.7 times. Eight parts plus the code check leave two of GitHub's 20 runners free during
+      # two pushes.
       matrix:
-        tests: [node 1/3, node 2/3, node 3/3, shell 1/5, shell 2/5, shell 3/5, shell 4/5, shell 5/5]
+        tests: [node 1/4, node 2/4, node 3/4, node 4/4, shell 1/4, shell 2/4, shell 3/4, shell 4/4]
     runs-on: windows-latest
     # The tests' own limit comes first: a step that runs out of time fails the run, and a job that does only cancels it.
     timeout-minutes: 20

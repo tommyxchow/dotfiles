@@ -1,5 +1,6 @@
-// How long a test waits for what should happen, in one place, so a slow computer makes a test slower and never red. GitHub's Windows can
-// take ten times as long as this PC, and 11 times in the week to 2026-12-31 a test there ran out of a time of its own, each fixed by itself.
+// How long a test waits for what should happen, in one place, so a slow computer makes a test slower and never red. The same
+// tests took 1.7 times as long on one of GitHub's Windows machines as on the next, and in the week to 2026-12-31 a test there gave up too
+// soon 25 times, each time with a number of its own.
 //
 //   await until(() => came)                    the usual one: until it's so, checked again and again, and it fails if it never is
 //   for (const waits = patience(); !came && waits();) await step()      for a loop that does something of its own meanwhile
