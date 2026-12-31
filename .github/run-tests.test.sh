@@ -99,7 +99,7 @@ subscribe("child_process", ({ process: file }) => {
 EOF
   begins
   out=$(NODE_OPTIONS=--require=./late.mjs NODE_FILE_LIMIT=60 NODE_LIMIT=620 bash "$run" node) && fail "the group budget fails the run"
-  grep -Fxq "::error::a/spins.test.mjs didn't finish: the run was out of time" <<<"$out" &&
+  grep -Eq "^::error::a/spins.test.mjs didn't finish: the run was out of time, [0-9]+s after it started$" <<<"$out" &&
     ! grep -q 'hung:' <<<"$out" || fail "a file cut short by the group budget isn't called hung"
   git add a
   # Force one worker so a healthy file is still queued when the time runs out.

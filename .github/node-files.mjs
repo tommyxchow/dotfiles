@@ -77,11 +77,16 @@ subscribe("child_process", ({ process: child }) => {
       return;
     }
     queued.delete(name);
+    const began = process.uptime();
     const limit = Number(process.env.NODE_FILE_LIMIT ?? 600);
     // Name slow files even if they started too late for their full allowance before GitHub stops the step.
     const slow = setTimeout(() => console.log(`\n${name} still running after 180s`), 180_000);
     const timer = after(Math.min(limit, remaining), () => {
-      const reason = remaining < limit ? "didn't finish: the run was out of time" : `hung: stopped after ${limit}s`;
+      // With how long it had, or one cut at the end of a long run reads as one that hangs.
+      const reason =
+        remaining < limit
+          ? `didn't finish: the run was out of time, ${Math.round(process.uptime() - began)}s after it started`
+          : `hung: stopped after ${limit}s`;
       console.log(`\n::error::${name} ${reason}`);
       process.exitCode = 1;
       // An exited process no longer owns its PID. A program it started can still hold either pipe open.
