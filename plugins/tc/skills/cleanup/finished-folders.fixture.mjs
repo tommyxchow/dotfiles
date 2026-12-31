@@ -1,6 +1,6 @@
 // Made-up repos with work folders, for the two suites of finished-folders.mjs.
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
 import { look } from "./finished-folders.mjs";
@@ -16,7 +16,8 @@ export function write(path, text = "x\n") {
 // A repo with a remote, and a home folder of its own, copied from the first one since Git takes a second to make it. Every folder made
 // here was last used a day ago.
 export function made() {
-  const home = tempFolder("finished-"),
+  // The real path, as Git says it: on GitHub the temp folder goes by a short one, like RUNNER~1.
+  const home = realpathSync.native(tempFolder("finished-")),
     main = join(home, "Developer", "app"),
     origin = join(home, "origin.git"),
     git = (at, ...args) =>
